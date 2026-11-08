@@ -4,6 +4,7 @@ import {DaemonClient} from './sdk.mjs';
 import {recoveryLease,touchRecovery} from './recovery-access.mjs';
 import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
 import {archived} from './terminal-lease.mjs';
+import {readCoordinatorLease} from './coordinator-lease.mjs';
 export class ManagedBridge{
  constructor({directory,runtimeFile,log}){Object.assign(this,{directory,runtimeFile,log});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load){
@@ -37,7 +38,7 @@ export class ManagedBridge{
  async binding(){
   if(this.unbound||!this.intent?.agentId)return null;const handoff=await readStopHandoff(this.directory,this.sid);
   if(!handoff&&Date.now()-(this.lastTouch??0)>10000){await recoveryLease(this.directory,this.sid,()=>touchRecovery(this.directory,this.sid));this.lastTouch=Date.now();}
-  if(this.booted){try{const lease=JSON.parse(fs.readFileSync(path.join(this.directory,'coordinator.lock'),'utf8'));process.kill(lease.pid,0);if(Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>15000)this.booted=false;}catch{this.booted=false;}}
+  if(this.booted){try{const lease=await readCoordinatorLease(this.directory);if(!lease)this.booted=false;else{process.kill(lease.pid,0);if(Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>15000)this.booted=false;}}catch{this.booted=false;}}
   if(!this.booted){
    const c=new DaemonClient({url:this.runtime.url,clientId:'managed-start-check',clientType:'cli',reconnect:{enabled:false}});
    try{await c.connect();const response=await c.fetchAgent({agentId:this.intent.agentId});
