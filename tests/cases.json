@@ -78,7 +78,8 @@
     "m5-6-d2",
     "m5-6-ui",
     "m5-6-r1",
-    "m5-6-r2"
+    "m5-6-r2",
+    "m5-6-r3"
   ],
   "requiredProfiles": {
     "A": {
@@ -271,7 +272,8 @@
         "m5-6-d1",
         "m5-6-d2",
         "m5-6-r1",
-        "m5-6-r2"
+        "m5-6-r2",
+        "m5-6-r3"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -993,7 +995,8 @@
         "m5-6-d1",
         "m5-6-d2",
         "m5-6-r1",
-        "m5-6-r2"
+        "m5-6-r2",
+        "m5-6-r3"
       ],
       "ui": [
         "m5-6-ui"
@@ -1057,6 +1060,11 @@
     "m5-6-r2": {
       "unit": [
         "m5-6-r2"
+      ]
+    },
+    "m5-6-r3": {
+      "unit": [
+        "m5-6-r3"
       ]
     }
   },
@@ -7169,6 +7177,28 @@
         {
           "id": "assert-m5-6-r2-1",
           "name": "M5-6 R2 sidechain approval replay keeps time order and idle waits for fresh message tail"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r3",
+      "file": "m5-6-rw1-r3.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r3"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r3",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r3-1",
+          "name": "M5-6 R3 exit card live and persisted replay share explicit completed terminal state"
         }
       ]
     }

@@ -58,7 +58,7 @@ export function terminalState({lines,ended=false,present=true}){
 const reasons={menu:'菜单或确认框',draft:'输入框里有内容（如果是灰色的建议文字，可以在 /config 里关掉 Prompt suggestions）','transcript-view':'详细记录视图','no-prompt':'看不到输入框（可能已退回 shell）','no-capture':'无法截取画面',ended:'终端里的 Claude 已退出'};
 const active=e=>['queued','writing','verifying'].includes(e.state);
 const terminalStateName=e=>['delivered','expired','cancelled','unverified'].includes(e.state);
-const label=e=>e.state==='verifying'&&e.claudeQueuedAt!==undefined?'已排队，Claude 这一轮结束后处理':({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
+const label=e=>e.state==='cancelled'&&e.reason==='Claude 已退出'?'Claude 已退出':e.state==='verifying'&&e.claudeQueuedAt!==undefined?'已排队，Claude 这一轮结束后处理':({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const progressLabel=e=>({queued:'排队',writing:'送入中',verifying:'送入中',delivered:'已送达',expired:'已作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const preview=e=>Array.from(String(e?.display??e?.body??'').replace(/\s+/g,' ').trim()).slice(0,20).join('');
 const slim=e=>({id:e.id,display:e.display,body:e.body,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
@@ -166,8 +166,8 @@ export class DeliveryQueue{
   if(compact&&e.compactionTitle){title=e.compactionTitle;text=title;status='completed';}
   else if(compact&&e.compactionIncomplete){title='压缩未完成，请查看终端';text=title;status='failed';}
   else if(compact&&!title&&['writing','verifying','delivered'].includes(e.state)){title='正在压缩上下文…';text=title;status='in_progress';}
-  const l=label(e),body=text??(l+(e.reason?'：'+e.reason:'')+(e.state==='unverified'&&e.claudeQueuedAt===undefined?'\n可能留在输入框里，请到终端看一眼':'')+this.progressText(e));
-  const u={sessionUpdate:'tool_call_update',toolCallId:'delivery-'+e.id,title:'送入终端 · '+(title??l+(e.reason?'（'+e.reason+'）':'')),kind:'other',status:status??(active(e)?'in_progress':['delivered','cancelled'].includes(e.state)?'completed':'failed'),rawInput:{messageId:e.id,source:e.source,...(reconciled?{reconciled:true}:{}),...(e.claudeQueuedAt!==undefined?{claudeQueued:true}:{})},content:[{type:'content',content:{type:'text',text:body}}]};
+  const l=label(e),body=text??(l+(e.reason&&e.reason!==l?'：'+e.reason:'')+(e.state==='unverified'&&e.claudeQueuedAt===undefined?'\n可能留在输入框里，请到终端看一眼':'')+this.progressText(e));
+  const u={sessionUpdate:'tool_call_update',toolCallId:'delivery-'+e.id,title:'送入终端 · '+(title??l+(e.reason&&e.reason!==l?'（'+e.reason+'）':'')),kind:'other',status:status??(active(e)?'in_progress':['delivered','cancelled'].includes(e.state)?'completed':'failed'),rawInput:{messageId:e.id,source:e.source,...(reconciled?{reconciled:true}:{}),...(e.claudeQueuedAt!==undefined?{claudeQueued:true}:{})},content:[{type:'content',content:{type:'text',text:body}}]};
   if(e.compactionTitle||e.compactionIncomplete||title==='正在压缩上下文…'){u.title=title;u.content=[{type:'content',content:{type:'text',text:title}}];u.rawInput.compaction=true;}
   e.cardSnapshot=u;
   if(!silent&&(!e.cardClosed||force))this.emit(u);
@@ -221,7 +221,8 @@ export class DeliveryQueue{
   }
   this.kick();return result;
  }
- settle(e,state,reason=''){const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered';e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined,force:true,reconciled});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
+ settle(e,state,reason=''){const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered'||state==='cancelled'&&reason==='Claude 已退出';e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined,force:true,reconciled});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
+ terminalEnded(){for(const e of this.state.entries.filter(e=>e.state==='verifying'))this.settle(e,e.claudeQueuedAt===undefined?'cancelled':'unverified',e.claudeQueuedAt===undefined?'Claude 已退出':'Claude 已退出，排队消息尚未核实；请检查对话记录');}
  receipts(e){
   if(!e.transcriptPath||e.startOffset===undefined)return [];
   let b;try{b=fs.readFileSync(e.transcriptPath);}catch(err){if(err.code==='ENOENT'&&e.awaitingTranscript)return [];throw err;}
@@ -310,7 +311,7 @@ export class DeliveryQueue{
   if(e.state==='verifying'){
    if(await this.closeDirectMenu(e))return;
    try{if(this.match(e))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});}
-   if(e.claudeQueuedAt!==undefined){let frame;try{frame=await this.inspect();}catch(err){this.log('delivery-inspect-error',{error:String(err)});}if(frame?.reason==='ended'){this.settle(e,'unverified','Claude 已退出，排队消息尚未核实；请检查对话记录');return;}}
+   let frame;try{frame=await this.inspect();}catch(err){this.log('delivery-inspect-error',{error:String(err)});}if(frame?.reason==='ended'){this.terminalEnded();return;}
    if(this.now()>=e.verifyDeadline){let capture;try{capture=await this.inspect();}catch(err){capture={error:String(err)};}this.log('delivery-unverified',{id:e.id,capture});this.settle(e,'unverified',e.claudeQueuedAt!==undefined?'排队等待超过 30 分钟，尚未核实；请检查对话记录后再决定是否重发':'会话记录中未找到对应用户记录');}
   }
  }

@@ -86,7 +86,7 @@ export class Activity{
   if(this.now()-a.start>=this.maxMs){this.finish('end_turn','终端轮次已达到 6 小时上限，请检查终端');this.endExternal('超时');return;}
   const f=await this.queue.inspect();if(this.closed||a!==(this.active??this.external))return;
   if(f.reason==='menu'&&this.active&&await this.queue.checkDirectMenus?.(a.entries)){this.checkDelivery();return;}
-  if(f.reason==='ended'){this.finish('end_turn','终端里的 Claude 已退出');this.endExternal('终端已结束');return;}
+  if(f.reason==='ended'){this.queue.terminalEnded?.();this.finish('end_turn','终端里的 Claude 已退出');this.endExternal('终端已结束');return;}
   if(f.busy){a.busySeen=true;a.idleSince=null;a.noPromptSince=null;}
   else if(this.shellFrame(f)){
    a.noPromptSince??=this.now();
