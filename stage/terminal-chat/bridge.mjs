@@ -96,7 +96,7 @@ function replayCompletionsBefore(t){
 }
 function replayBefore(at){
  const t=Date.parse(at);if(!Number.isFinite(t))return;
- while(replayPending.length&&replayPending[0].createdAt<=t)replayDelivery(replayPending.shift());
+ while(replayPending.length&&replayPending[0].createdAt<=t){const entry=replayPending.shift();replayCompletionsBefore(entry.createdAt);replayDelivery(entry);}
  replayCompletionsBefore(t);
 }
 const deliveryUpdate=u=>{if(!replayingCards&&!u.rawInput?.compaction&&!u.rawInput?.reconciled&&!u.rawInput?.claudeQueued&&u.sessionUpdate==='tool_call_update'&&!activity?.active?.entries.includes(u.rawInput?.messageId)&&!activity?.pending(u.rawInput?.messageId)&&!activity?.transferredId(u.rawInput?.messageId))return;forward(u);activity?.checkDelivery();};
@@ -230,7 +230,7 @@ async function bind(sid){
   // Recorded entries were emitted at their user row. Whatever never matched a
   // transcript row goes last; undated leftovers keep queue order.
   const tailEntries=[...replayPending,...delivery.allEntries().filter(e=>!replaySeen.has(e.id))].filter((e,i,a)=>a.findIndex(x=>x.id===e.id)===i).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
-  for(const e of tailEntries)replayDelivery(e);
+  for(const e of tailEntries){replayCompletionsBefore(e.createdAt??-Infinity);replayDelivery(e);}
   replayPending=[];replayCompletionsBefore(Infinity);replayInteractionUpdates=[];replayProjectedInteractions.clear();replaying=false;replayingCards=false;
  }
  streaming.finishReplay();
