@@ -26112,11 +26112,11 @@
       "adopted": true
     },
     {
-      "oldCase": "M5-6 R20 submitted client ID avoids replay repair after fresh tail",
+      "oldCase": "M5-6 R20 restore trigger identity is not the replayed historical user identity",
       "oldFile": "tests/r3/m5-6-rw4-r20.test.mjs",
       "newCaseId": "m5-6-r20",
       "newAssertionId": "assert-m5-6-r20-1",
-      "responsibility": "M5-6 R20 submitted client ID avoids replay repair after fresh tail",
+      "responsibility": "M5-6 R20 restore trigger identity is not the replayed historical user identity",
       "suite": "unit",
       "profiles": [
         "all",
@@ -26128,11 +26128,11 @@
       "adopted": true
     },
     {
-      "oldCase": "M5-6 R20 old users without matching client identity still repair once",
+      "oldCase": "M5-6 R20 equal text without matching provider and client IDs cannot establish identity",
       "oldFile": "tests/r3/m5-6-rw4-r20.test.mjs",
       "newCaseId": "m5-6-r20",
       "newAssertionId": "assert-m5-6-r20-2",
-      "responsibility": "M5-6 R20 old users without matching client identity still repair once",
+      "responsibility": "M5-6 R20 equal text without matching provider and client IDs cannot establish identity",
       "suite": "unit",
       "profiles": [
         "all",

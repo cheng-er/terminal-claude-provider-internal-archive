@@ -7871,11 +7871,11 @@
       "assertions": [
         {
           "id": "assert-m5-6-r20-1",
-          "name": "M5-6 R20 submitted client ID avoids replay repair after fresh tail"
+          "name": "M5-6 R20 restore trigger identity is not the replayed historical user identity"
         },
         {
           "id": "assert-m5-6-r20-2",
-          "name": "M5-6 R20 old users without matching client identity still repair once"
+          "name": "M5-6 R20 equal text without matching provider and client IDs cannot establish identity"
         },
         {
           "id": "assert-m5-6-r20-3",
