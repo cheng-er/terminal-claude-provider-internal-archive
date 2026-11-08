@@ -292,7 +292,7 @@ export class DeliveryQueue{
     if(this.paused||this.closed||!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId)){
      // Still under the terminal lease, before any paste. Migration cannot race
      // this rollback; persist queued even when its newly-created gate blocks save.
-     e.state='queued';this.save({beforeWriteRollback:true});this.card(e);return;
+     e.state='queued';delete e.startOffset;delete e.attemptAt;delete e.verifyDeadline;delete e.awaitingTranscript;this.save({beforeWriteRollback:true});this.card(e);return;
     }
     const paste='\x1b[200~'+e.body+'\x1b[201~',bytes=Buffer.byteLength(paste,'utf8'),lines=Math.max(1,e.body.split('\n').length);
     // I4: Claude's per-line stability initial value is 0ms (U, not calibrated).

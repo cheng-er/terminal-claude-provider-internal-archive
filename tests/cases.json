@@ -92,7 +92,8 @@
     "m5-6-r12",
     "m5-6-r12-ui",
     "m5-6-r13",
-    "m5-6-r14"
+    "m5-6-r14",
+    "m5-6-r15"
   ],
   "requiredProfiles": {
     "A": {
@@ -296,7 +297,8 @@
         "m5-6-r11",
         "m5-6-r12",
         "m5-6-r13",
-        "m5-6-r14"
+        "m5-6-r14",
+        "m5-6-r15"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1032,7 +1034,8 @@
         "m5-6-r11",
         "m5-6-r12",
         "m5-6-r13",
-        "m5-6-r14"
+        "m5-6-r14",
+        "m5-6-r15"
       ],
       "ui": [
         "m5-6-ui",
@@ -1169,6 +1172,11 @@
     "m5-6-r14": {
       "unit": [
         "m5-6-r14"
+      ]
+    },
+    "m5-6-r15": {
+      "unit": [
+        "m5-6-r15"
       ]
     }
   },
@@ -7606,6 +7614,28 @@
         {
           "id": "assert-m5-6-r14-1",
           "name": "M5-6 R14 completion stat failure still emits card and notice once with deterministic time"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r15",
+      "file": "m5-6-rw2-r15.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r15"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "m5-6-r15",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r15-1",
+          "name": "M5-6 R15 pre-paste rollback later cancelled cannot fence previous late receipt"
         }
       ]
     }

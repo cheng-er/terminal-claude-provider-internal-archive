@@ -25787,6 +25787,22 @@
       "originalProblem": "m5-6-r14",
       "failureBoundary": "C7 versus frozen rework 2 candidate",
       "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R15 pre-paste rollback later cancelled cannot fence previous late receipt",
+      "oldFile": "tests/r3/m5-6-rw2-r15.test.mjs",
+      "newCaseId": "m5-6-r15",
+      "newAssertionId": "assert-m5-6-r15-1",
+      "responsibility": "M5-6 R15 pre-paste rollback later cancelled cannot fence previous late receipt",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r15"
+      ],
+      "originalProblem": "m5-6-r15",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
     }
   ],
   "nonCaseMarkers": [
