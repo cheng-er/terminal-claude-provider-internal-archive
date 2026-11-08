@@ -74,7 +74,8 @@
     "m5-6-b2",
     "m5-6-c1",
     "m5-6-c2",
-    "m5-6-d1"
+    "m5-6-d1",
+    "m5-6-d2"
   ],
   "requiredProfiles": {
     "A": {
@@ -264,7 +265,8 @@
         "m5-6-b2",
         "m5-6-c1",
         "m5-6-c2",
-        "m5-6-d1"
+        "m5-6-d1",
+        "m5-6-d2"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -981,7 +983,8 @@
         "m5-6-b2",
         "m5-6-c1",
         "m5-6-c2",
-        "m5-6-d1"
+        "m5-6-d1",
+        "m5-6-d2"
       ]
     },
     "m5-6-a2": {
@@ -1022,6 +1025,11 @@
     "m5-6-d1": {
       "unit": [
         "m5-6-d1"
+      ]
+    },
+    "m5-6-d2": {
+      "unit": [
+        "m5-6-d2"
       ]
     }
   },
@@ -7025,6 +7033,32 @@
         {
           "id": "assert-m5-6-d1-2",
           "name": "M5-6 D1 real fetch errors still surface instead of masquerading as missing agent"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-d2",
+      "file": "m5-6-d2.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-d2"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "d2",
+      "assertions": [
+        {
+          "id": "assert-m5-6-d2-1",
+          "name": "M5-6 D2 unsupported child record logs partial skip while valid progress remains available"
+        },
+        {
+          "id": "assert-m5-6-d2-2",
+          "name": "M5-6 D2 unreadable child transcript logs unavailable and does not invent progress"
         }
       ]
     }
