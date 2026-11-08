@@ -64,7 +64,9 @@
     "m5-5c-s1-i2",
     "m5-5c-s1-paging",
     "m5-5c-s1-permission-click",
-    "m5-5c-s2-control-diagnostic"
+    "m5-5c-s2-control-diagnostic",
+    "m5-6-a1",
+    "m5-6"
   ],
   "requiredProfiles": {
     "A": {
@@ -245,7 +247,8 @@
         "m5-5b-s2",
         "m5-5b-c3",
         "m5-5c",
-        "m5-5c-s1-paging"
+        "m5-5c-s1-paging",
+        "m5-6-a1"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -945,6 +948,16 @@
     "m5-5c-s2-control-diagnostic": {
       "ui": [
         "ui-020f2e2441568886"
+      ]
+    },
+    "m5-6-a1": {
+      "unit": [
+        "m5-6-a1"
+      ]
+    },
+    "m5-6": {
+      "unit": [
+        "m5-6-a1"
       ]
     }
   },
@@ -6694,6 +6707,40 @@
         {
           "id": "assert-413c8da4de4a9c55",
           "name": "M5-5c S1 paged native timeline over 1000 entries reconciles reasoning chronologically without replay duplicates"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-a1",
+      "file": "m5-6-a1.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-a1"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "a1",
+      "assertions": [
+        {
+          "id": "assert-m5-6-a1-1",
+          "name": "M5-6 A1 exact whole pasted wrapper is delivered"
+        },
+        {
+          "id": "assert-m5-6-a1-2",
+          "name": "M5-6 A1 different partial mismatched and nested wrappers cannot match"
+        },
+        {
+          "id": "assert-m5-6-a1-3",
+          "name": "M5-6 A1 transcript-only timeline shows original text on live and replay"
+        },
+        {
+          "id": "assert-m5-6-a1-4",
+          "name": "M5-6 A1 actual bridge live and reload emit one unwrapped user bubble"
         }
       ]
     }

@@ -1,6 +1,7 @@
 import {compareRows} from '../shared/order.mjs';
 import {localCommand,localStdout,compactionTitle} from '../../local-command.mjs';
 import {SubagentProgress} from '../../subagents.mjs';
+import {pastedContent} from '../../pasted-content.mjs';
 import {taskNotification,TaskNotifications} from '../../task-notifications.mjs';
 // Shell text is inspected, never evaluated. Backslashes in Windows paths are literal.
 export function tokenize(command){
@@ -120,7 +121,7 @@ export class Normalizer {
    });return;
   }
   if(Object.hasOwn(record,'origin')&&record.origin?.kind!=='human')return;
-  const text=textOf(content);
+  const text=pastedContent(textOf(content));
   if(!record.isMeta&&!record.isCompactSummary&&text.trimStart().startsWith('<bash-input>')){
    const command=tag(text,'bash-input');if(command){this.last={type:'user',at:Date.parse(at)};this.touch({id:rid,kind:'user',text:'! '+command,at});}return;
   }

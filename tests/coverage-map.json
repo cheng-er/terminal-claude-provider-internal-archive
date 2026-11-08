@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 791,
+  "mapped": 795,
   "modules": 122,
   "replacements": 1,
   "mappings": [
@@ -24881,6 +24881,70 @@
       ],
       "originalProblem": "S2 foreground replay timing diagnosis",
       "failureBoundary": "first already-fresh snapshot cannot incur retries; suppressed native user watermark still gets a repair attempt",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 A1 exact whole pasted wrapper is delivered",
+      "oldFile": "tests/r3/m5-6-a1.test.mjs",
+      "newCaseId": "m5-6-a1",
+      "newAssertionId": "assert-m5-6-a1-1",
+      "responsibility": "M5-6 A1 exact whole pasted wrapper is delivered",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-a1"
+      ],
+      "originalProblem": "a1",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 A1 different partial mismatched and nested wrappers cannot match",
+      "oldFile": "tests/r3/m5-6-a1.test.mjs",
+      "newCaseId": "m5-6-a1",
+      "newAssertionId": "assert-m5-6-a1-2",
+      "responsibility": "M5-6 A1 different partial mismatched and nested wrappers cannot match",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-a1"
+      ],
+      "originalProblem": "a1",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 A1 transcript-only timeline shows original text on live and replay",
+      "oldFile": "tests/r3/m5-6-a1.test.mjs",
+      "newCaseId": "m5-6-a1",
+      "newAssertionId": "assert-m5-6-a1-3",
+      "responsibility": "M5-6 A1 transcript-only timeline shows original text on live and replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-a1"
+      ],
+      "originalProblem": "a1",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 A1 actual bridge live and reload emit one unwrapped user bubble",
+      "oldFile": "tests/r3/m5-6-a1.test.mjs",
+      "newCaseId": "m5-6-a1",
+      "newAssertionId": "assert-m5-6-a1-4",
+      "responsibility": "M5-6 A1 actual bridge live and reload emit one unwrapped user bubble",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-a1"
+      ],
+      "originalProblem": "a1",
+      "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }
   ],
