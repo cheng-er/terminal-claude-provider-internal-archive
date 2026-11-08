@@ -76,7 +76,8 @@
     "m5-6-c2",
     "m5-6-d1",
     "m5-6-d2",
-    "m5-6-ui"
+    "m5-6-ui",
+    "m5-6-r1"
   ],
   "requiredProfiles": {
     "A": {
@@ -267,7 +268,8 @@
         "m5-6-c1",
         "m5-6-c2",
         "m5-6-d1",
-        "m5-6-d2"
+        "m5-6-d2",
+        "m5-6-r1"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -987,7 +989,8 @@
         "m5-6-c1",
         "m5-6-c2",
         "m5-6-d1",
-        "m5-6-d2"
+        "m5-6-d2",
+        "m5-6-r1"
       ],
       "ui": [
         "m5-6-ui"
@@ -1041,6 +1044,11 @@
     "m5-6-ui": {
       "ui": [
         "m5-6-ui"
+      ]
+    },
+    "m5-6-r1": {
+      "unit": [
+        "m5-6-r1"
       ]
     }
   },
@@ -7109,6 +7117,28 @@
         {
           "id": "assert-m5-6-ui-4",
           "name": "refresh preserves message and completed approval order with matching receipt cards"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r1",
+      "file": "m5-6-rw1-r1.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r1"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r1",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r1-1",
+          "name": "M5-6 R1 later same text owns its receipt with or without intervening delivery"
         }
       ]
     }

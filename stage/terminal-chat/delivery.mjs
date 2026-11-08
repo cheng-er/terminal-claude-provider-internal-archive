@@ -226,7 +226,9 @@ export class DeliveryQueue{
   if(!e.transcriptPath||e.startOffset===undefined)return [];
   let b;try{b=fs.readFileSync(e.transcriptPath);}catch(err){if(err.code==='ENOENT'&&e.awaitingTranscript)return [];throw err;}
   if(e.awaitingTranscript){e.awaitingTranscript=false;this.save();}if(b.length<e.startOffset)throw Error('核实期间会话记录被截断');
-  return b.subarray(e.startOffset).toString('utf8').split('\n').slice(0,-1).flatMap(s=>{try{return [JSON.parse(s)];}catch{return [];}});
+  const entries=this.allEntries(),index=entries.findIndex(x=>x.id===e.id),next=entries.slice(index+1).find(x=>x.sessionId===e.sessionId&&x.transcriptPath===e.transcriptPath&&Number.isFinite(x.startOffset));
+  const end=next?Math.min(b.length,next.startOffset):b.length;
+  return b.subarray(e.startOffset,Math.max(e.startOffset,end)).toString('utf8').split('\n').slice(0,-1).flatMap(s=>{try{return [JSON.parse(s)];}catch{return [];}});
  }
  match(e,{settle=true}={}){
   const claimed=new Set(Object.keys(this.state.recordMap));
@@ -244,7 +246,7 @@ export class DeliveryQueue{
  }
  displayRecord(record){
   let id=this.state.recordMap[record.uuid];
-  if(!id)for(const e of this.state.entries.filter(e=>['writing','verifying'].includes(e.state)||e.state==='unverified')){try{this.match(e);}catch(err){this.log('delivery-verify-error',{error:String(err)});}if(this.state.recordMap[record.uuid]){id=this.state.recordMap[record.uuid];break;}}
+  if(!id)for(const e of [...this.state.entries.filter(e=>['writing','verifying'].includes(e.state)),...this.state.entries.filter(e=>e.state==='unverified')]){try{this.match(e);}catch(err){this.log('delivery-verify-error',{error:String(err)});}if(this.state.recordMap[record.uuid]){id=this.state.recordMap[record.uuid];break;}}
   return id?this.findEntry(id):undefined;
  }
  observeCompaction(record){
