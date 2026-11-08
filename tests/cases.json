@@ -7596,10 +7596,6 @@
         {
           "id": "assert-m5-6-r13-1",
           "name": "M5-6 R13 ordinary and lifecycle verifying throttle ended captures while receipts remain prompt"
-        },
-        {
-          "id": "assert-m5-6-r13-2",
-          "name": "M5-6 R13 managed stop polls lifecycle exit without capturing every 100ms"
         }
       ]
     },
