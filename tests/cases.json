@@ -84,7 +84,8 @@
     "m5-6-r5",
     "m5-6-r6",
     "m5-6-r7",
-    "m5-6-r8"
+    "m5-6-r8",
+    "m5-6-r9"
   ],
   "requiredProfiles": {
     "A": {
@@ -282,7 +283,8 @@
         "m5-6-r4",
         "m5-6-r6",
         "m5-6-r7",
-        "m5-6-r8"
+        "m5-6-r8",
+        "m5-6-r9"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1011,7 +1013,8 @@
         "m5-6-r4",
         "m5-6-r6",
         "m5-6-r7",
-        "m5-6-r8"
+        "m5-6-r8",
+        "m5-6-r9"
       ],
       "ui": [
         "m5-6-ui",
@@ -1106,6 +1109,11 @@
     "m5-6-r8": {
       "unit": [
         "m5-6-r8"
+      ]
+    },
+    "m5-6-r9": {
+      "unit": [
+        "m5-6-r9"
       ]
     }
   },
@@ -7363,6 +7371,28 @@
         {
           "id": "assert-m5-6-r8-1",
           "name": "M5-6 R8 replay pending always allow refreshes rule snapshot before permission RPC"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r9",
+      "file": "m5-6-rw1-r9.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r9"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r9",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r9-1",
+          "name": "M5-6 R9 queue operations do not postpone active or external quiet timers"
         }
       ]
     }

@@ -61,7 +61,7 @@ export class Activity{
   if(['Stop','StopFailure'].includes(event.hook_event_name)){if(this.active){const delivered=this.queue.state.entries.some(e=>this.active.entries.includes(e.id)&&e.state==='delivered');if(delivered){if(event.hook_event_name==='StopFailure'){const a=this.active;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type:'StopFailure',message:String(event.error??'Claude 本轮出错')});}finally{this.finishing=false;}}else this.finish('end_turn');}}this.endExternal(event.hook_event_name==='StopFailure'?'出错':'完成');}
  }
  recordText(content){return typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b?.type==='text').map(b=>b.text??'').join(''):'';}
- record(r,{replay=false}={}){const at=this.now();this.lastRecordAt=at;if(this.active)this.active.lastRecordAt=at;if(this.external)this.external.lastRecordAt=at;
+ record(r,{replay=false}={}){if(r.type==='queue-operation')return;const at=this.now();this.lastRecordAt=at;if(this.active)this.active.lastRecordAt=at;if(this.external)this.external.lastRecordAt=at;
   // A delivered task notification is evidence of a real autonomous wake-up.
   // ACP has no unsolicited turn-start: show work through the existing external
   // activity card, without manufacturing a prompt or changing foreground RPCs.
