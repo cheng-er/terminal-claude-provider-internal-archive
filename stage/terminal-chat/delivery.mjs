@@ -114,7 +114,7 @@ export class DeliveryQueue{
   this.lifecycle=lifecycle;
   this.managed=managed;
   Object.assign(this,{directory,terminalId,runId,inspect,write,emit,inputInvalidated,log,now,verifyMs,pollMs,pause,retainMs,retainCount,archiveCount});
-  this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;
+  this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;this.queuedChecks=new Map();
   try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
   catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
   try{const a=JSON.parse(fs.readFileSync(this.archiveFile,'utf8'));this.archived=Array.isArray(a.entries)?a.entries:[];}catch(e){if(e.code!=='ENOENT')throw e;this.archived=[];}
@@ -309,14 +309,17 @@ export class DeliveryQueue{
    }catch(err){if(e.state==='queued')throw err;this.settle(e,'unverified','终端写入未核实：'+String(err));}
   }
   if(e.state==='verifying'){
+   if(e.claudeQueuedAt!==undefined&&this.now()<(this.queuedChecks.get(e.id)??0)&&this.now()<e.verifyDeadline)return;
    if(await this.closeDirectMenu(e))return;
    try{if(this.match(e))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});}
+   if(e.claudeQueuedAt!==undefined)this.queuedChecks.set(e.id,this.now()+5000);
    let frame;try{frame=await this.inspect();}catch(err){this.log('delivery-inspect-error',{error:String(err)});}if(frame?.reason==='ended'){this.terminalEnded();return;}
    if(this.now()>=e.verifyDeadline){let capture;try{capture=await this.inspect();}catch(err){capture={error:String(err)};}this.log('delivery-unverified',{id:e.id,capture});this.settle(e,'unverified',e.claudeQueuedAt!==undefined?'排队等待超过 30 分钟，尚未核实；请检查对话记录后再决定是否重发':'会话记录中未找到对应用户记录');}
   }
  }
  kick(){if(this.closed||this.running||this.timer||this.paused||!this.state.entries.some(active))return;this.timer=setTimeout(()=>{this.timer=null;void this.run();},0);}
- async run(){if(this.running||this.closed)return;this.running=true;try{await this.step();}catch(e){this.log('delivery-worker-error',{error:String(e)});}finally{this.running=false;if(!this.closed&&!this.paused&&this.state.entries.some(active))this.timer=setTimeout(()=>{this.timer=null;void this.run();},this.pollMs);}}
+ nextPollDelay(){const e=this.state.entries.find(active);return e?.state==='verifying'&&e.claudeQueuedAt!==undefined?Math.min(5000,Math.max(1,e.verifyDeadline-this.now())):this.pollMs;}
+ async run(){if(this.running||this.closed)return;this.running=true;try{await this.step();}catch(e){this.log('delivery-worker-error',{error:String(e)});}finally{this.running=false;if(!this.closed&&!this.paused&&this.state.entries.some(active))this.timer=setTimeout(()=>{this.timer=null;void this.run();},this.nextPollDelay());}}
  async pauseQueue(){this.paused=true;clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,5));}
  resumeQueue(){if(!this.paused)return;this.paused=false;this.kick();}
  cancel(){for(const e of this.state.entries.filter(e=>e.state==='queued'))this.settle(e,'cancelled');}

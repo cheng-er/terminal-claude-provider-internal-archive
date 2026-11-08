@@ -81,7 +81,8 @@
     "m5-6-r2",
     "m5-6-r3",
     "m5-6-r4",
-    "m5-6-r5"
+    "m5-6-r5",
+    "m5-6-r6"
   ],
   "requiredProfiles": {
     "A": {
@@ -276,7 +277,8 @@
         "m5-6-r1",
         "m5-6-r2",
         "m5-6-r3",
-        "m5-6-r4"
+        "m5-6-r4",
+        "m5-6-r6"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1002,7 +1004,8 @@
         "m5-6-r1",
         "m5-6-r2",
         "m5-6-r3",
-        "m5-6-r4"
+        "m5-6-r4",
+        "m5-6-r6"
       ],
       "ui": [
         "m5-6-ui",
@@ -1082,6 +1085,11 @@
     "m5-6-r5": {
       "ui": [
         "m5-6-r5"
+      ]
+    },
+    "m5-6-r6": {
+      "unit": [
+        "m5-6-r6"
       ]
     }
   },
@@ -7273,6 +7281,28 @@
         {
           "id": "assert-m5-6-r5-4",
           "name": "refresh preserves message and completed approval order with matching receipt cards"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r6",
+      "file": "m5-6-rw1-r6.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r6"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r6",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r6-1",
+          "name": "M5-6 R6 Claude queued checks read transcript and capture at most once per five seconds"
         }
       ]
     }
