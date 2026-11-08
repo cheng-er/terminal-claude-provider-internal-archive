@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 806,
+  "mapped": 807,
   "modules": 122,
   "replacements": 1,
   "mappings": [
@@ -25120,6 +25120,22 @@
         "m5-6-b1"
       ],
       "originalProblem": "b1",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 B2 completed approval stays after triggering user in live and cold replay",
+      "oldFile": "tests/r3/m5-6-b2.test.mjs",
+      "newCaseId": "m5-6-b2",
+      "newAssertionId": "assert-m5-6-b2-1",
+      "responsibility": "M5-6 B2 completed approval stays after triggering user in live and cold replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-b2"
+      ],
+      "originalProblem": "b2",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }

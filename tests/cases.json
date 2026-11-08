@@ -70,7 +70,8 @@
     "m5-6-a2",
     "m5-6-a3",
     "m5-6-a4",
-    "m5-6-b1"
+    "m5-6-b1",
+    "m5-6-b2"
   ],
   "requiredProfiles": {
     "A": {
@@ -256,7 +257,8 @@
         "m5-6-a2",
         "m5-6-a3",
         "m5-6-a4",
-        "m5-6-b1"
+        "m5-6-b1",
+        "m5-6-b2"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -969,7 +971,8 @@
         "m5-6-a2",
         "m5-6-a3",
         "m5-6-a4",
-        "m5-6-b1"
+        "m5-6-b1",
+        "m5-6-b2"
       ]
     },
     "m5-6-a2": {
@@ -990,6 +993,11 @@
     "m5-6-b1": {
       "unit": [
         "m5-6-b1"
+      ]
+    },
+    "m5-6-b2": {
+      "unit": [
+        "m5-6-b2"
       ]
     }
   },
@@ -6889,6 +6897,28 @@
         {
           "id": "assert-m5-6-b1-2",
           "name": "M5-6 B1 empty text image foreground still requires user tail freshness"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-b2",
+      "file": "m5-6-b2.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-b2"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "b2",
+      "assertions": [
+        {
+          "id": "assert-m5-6-b2-1",
+          "name": "M5-6 B2 completed approval stays after triggering user in live and cold replay"
         }
       ]
     }

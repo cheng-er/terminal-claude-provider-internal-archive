@@ -87,7 +87,7 @@ const update=u=>{if(u.toolCallId&&streaming?.hasPending()){deferredTools.set(u.t
 function flushTools(){if(streaming?.hasPending())return;for(const u of deferredTools.values())forward(u);deferredTools.clear();}
 // Delivery cards belong exclusively to the foreground that created them.
 // On load, replay frozen snapshots only; never update them from a later turn.
-let replayingCards=false,replaying=false,replaySeen=new Set(),replayPending=[];
+let replayingCards=false,replaying=false,replaySeen=new Set(),replayPending=[],replayInteractionUpdates=[];
 const recorded=e=>!!(e.recordId&&delivery?.state.recordMap[e.recordId]===e.id);
 function replayDelivery(e){if(!e||replaySeen.has(e.id))return;replaySeen.add(e.id);delivery.replayEntry(e);}
 function replayBefore(at){
@@ -224,7 +224,7 @@ async function bind(sid){
   // transcript row goes last; undated leftovers keep queue order.
   const tailEntries=[...replayPending,...delivery.allEntries().filter(e=>!replaySeen.has(e.id))].filter((e,i,a)=>a.findIndex(x=>x.id===e.id)===i).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
   for(const e of tailEntries)replayDelivery(e);
-  replayPending=[];replaying=false;replayingCards=false;
+  replayPending=[];for(const u of replayInteractionUpdates)update(u);replayInteractionUpdates=[];replaying=false;replayingCards=false;
  }
  streaming.finishReplay();
  if(restarted)text('restart-cancelled-'+randomUUID(),`重启前有 ${restarted} 条消息没有送出，已取消，请重新发送。`);
@@ -255,7 +255,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
   const client=terminalClient??barrier?.observation?.client;if(!client||!agentId)throw Error('无法撤销过期卡片：daemon 尚未连接');
   const {agent}=await client.fetchAgent({agentId});
   for(const request of agent?.pendingPermissions??[]){const raw=request.metadata?.rawRequest;if(raw?._meta?.['terminal-chat/request-id']===row.id&&raw.toolCall?.toolCallId===row.params.toolCall.toolCallId)await client.respondToPermissionAndWait(agentId,request.id,{behavior:'deny'});}
- },emit:u=>{if(u.sessionUpdate==='tool_call_update')interactionCompletions.set(u.toolCallId,u);update(u);},log});
+ },emit:u=>{if(u.sessionUpdate==='tool_call_update')interactionCompletions.set(u.toolCallId,u);if(replaying)replayInteractionUpdates.push(u);else update(u);},log});
  const commandCwd=JSON.parse(await fs.promises.readFile(regFile,'utf8')).cwd;
  const fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false});
  commands=nativeCommands&&commandCwd?nativeCommands.open(commandCwd,{fresh:freshCommands,fallback:fallbackCommands,onUpdate:(u,next)=>{if(sessionId===sid&&!transportClosed){commands=next;update(u);}}}):fallbackCommands;freshCommands=false;
