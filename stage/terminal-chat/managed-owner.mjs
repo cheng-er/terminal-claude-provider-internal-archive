@@ -234,11 +234,13 @@ export class ManagedOwner{
   const unsubscribeInput=client.subscribeConnectionStatus?.(state=>{if(state.status!=='connected')inputInvalid=true;});
   const inspect=async()=>{const r=await readJson(registrationPath(this.directory,b.terminalId));if(r&&(r.runId!==b.runId||r.managedAgentId!==b.agentId||r.sessionId!==reg.sessionId||r.ended&&!isSessionSwitchEnd(r.endReason)))inputInvalid=true;if(r?.ended&&!(r.pendingSessionStart&&isSessionSwitchEnd(r.endReason)&&activeVisibleManagedRun(this.directory,r)))return {ready:false,reason:'ended',ended:true,present:true};const frame=await client.captureTerminal(b.terminalId,{stripAnsi:true});if(frame?.error||!Array.isArray(frame?.lines))throw Error(frame?.error??'没有终端画面');const f=terminalState({lines:frame.lines});return {...f,present:true,promptText:promptDraft(frame.lines,f),ready:f.ready&&!f.busy,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,awaitingTranscript:!r.userPromptSeen&&r.sessions?.some(s=>s.sessionId===r.sessionId&&s.awaitingTranscript&&!s.userPromptSeen)===true};};
   const queue=new DeliveryQueue({directory:this.directory,terminalId:b.terminalId,runId:b.runId+'-exit',lifecycle:true,inspect,inputInvalidated:()=>inputInvalid||client.isConnected===false,write:async(id,data)=>client.sendTerminalInput(id,{type:'input',data}),emit:()=>{},log:this.log,pollMs:100});
+  let lastFrame,nextFrameAt=0;
   try{while(this.now()<end){if(signal?.aborted)throw signal.reason;
    const exited=await readJson(path.join(this.directory,'launch',b.runId+'.exit.json'));
    const response=await client.listTerminals();if(response?.error||!Array.isArray(response?.terminals))throw Error(response?.error??'终端查询失败');const live=response.terminals.some(t=>t.id===b.terminalId);
    if(!live||exited?.runId===b.runId){if(live)await client.killTerminal(b.terminalId);b.state='archived';return;}
-   const frame=await inspect();
+   if(queue.state.entries.some(e=>e.state==='writing')){await this.pause(100);continue;}
+   let frame=lastFrame;if(!queued&&!entered||this.now()>=nextFrameAt){frame=await inspect();lastFrame=frame;nextFrameAt=this.now()+2000;}
    if(forceHidden&&frame.reason==='draft'&&!entered&&!queued){
     const stable=await withTerminalLease(this.directory,b.terminalId,async()=>{await assertOwned();const f=await stableExitDraft(inspect,{now:this.now,pause:this.pause,assertCurrent:assertOwned});if(f.exitDraftStable){const r=await client.sendTerminalInput(b.terminalId,{type:'input',data:'\r'});if(r?.error)throw Error(r.error);entered=true;}return f;},{signal});
     if(!stable.exitDraftStable&&!stable.ended){await closeHidden();return;}
