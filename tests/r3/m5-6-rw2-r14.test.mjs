@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {InteractionBridge} from '../../stage/terminal-chat/interactions.mjs';
+test('M5-6 R14 completion stat failure still emits card and notice once with deterministic time',async t=>{
+ const directory=fs.mkdtempSync(path.join(process.env.TEMP,'m5-6-rw2-r14-')),dir=directory+'/interactions/r';fs.mkdirSync(dir,{recursive:true});t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));const file=dir+'/done.json',update={sessionUpdate:'tool_call_update',toolCallId:'done',status:'completed'},notice={sessionUpdate:'agent_message_chunk',messageId:'notice',content:{type:'text',text:'notice'}};
+ fs.writeFileSync(file,JSON.stringify({id:'done',questionIndex:0,state:'answered',httpFinished:true,context:{terminalId:'t',runEpoch:'r',sessionId:'s'},params:{},completion:{update,notice}}));const out=[],logs=[],b=new InteractionBridge({directory,terminalId:'t',runId:'r',sessionId:'s',requestPermission(){},emit:(...x)=>out.push(x),log:(...x)=>logs.push(x)});t.after(()=>b.close());
+ const stat=fs.statSync;try{fs.statSync=function(p,...args){if(path.resolve(p)===path.resolve(file))throw Object.assign(Error('injected vanished mailbox'),{code:'ENOENT'});return stat.call(this,p,...args);};await b.poll();await b.poll();}finally{fs.statSync=stat;}
+ assert.equal(out.length,2);assert.deepEqual(out[0],[update,{completion:true,at:0}]);assert.deepEqual(out[1],[notice]);assert(!logs.some(x=>x[0]==='interaction-row-error'));
+});

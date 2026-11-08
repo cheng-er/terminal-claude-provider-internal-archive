@@ -91,7 +91,8 @@
     "m5-6-rw1-restart-failure",
     "m5-6-r12",
     "m5-6-r12-ui",
-    "m5-6-r13"
+    "m5-6-r13",
+    "m5-6-r14"
   ],
   "requiredProfiles": {
     "A": {
@@ -294,7 +295,8 @@
         "m5-6-r10",
         "m5-6-r11",
         "m5-6-r12",
-        "m5-6-r13"
+        "m5-6-r13",
+        "m5-6-r14"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1029,7 +1031,8 @@
         "m5-6-r10",
         "m5-6-r11",
         "m5-6-r12",
-        "m5-6-r13"
+        "m5-6-r13",
+        "m5-6-r14"
       ],
       "ui": [
         "m5-6-ui",
@@ -1161,6 +1164,11 @@
     "m5-6-r13": {
       "unit": [
         "m5-6-r13"
+      ]
+    },
+    "m5-6-r14": {
+      "unit": [
+        "m5-6-r14"
       ]
     }
   },
@@ -7576,6 +7584,28 @@
         {
           "id": "assert-m5-6-r13-2",
           "name": "M5-6 R13 managed stop polls lifecycle exit without capturing every 100ms"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r14",
+      "file": "m5-6-rw2-r14.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r14"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "m5-6-r14",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r14-1",
+          "name": "M5-6 R14 completion stat failure still emits card and notice once with deterministic time"
         }
       ]
     }
