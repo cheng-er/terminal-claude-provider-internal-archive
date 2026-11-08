@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 822,
+  "mapped": 823,
   "modules": 122,
   "replacements": 2,
   "mappings": [
@@ -25380,6 +25380,22 @@
         "m5-6-r1"
       ],
       "originalProblem": "r1",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 R2 sidechain approval replay keeps time order and idle waits for fresh message tail",
+      "oldFile": "tests/r3/m5-6-rw1-r2.test.mjs",
+      "newCaseId": "m5-6-r2",
+      "newAssertionId": "assert-m5-6-r2-1",
+      "responsibility": "M5-6 R2 sidechain approval replay keeps time order and idle waits for fresh message tail",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r2"
+      ],
+      "originalProblem": "r2",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }

@@ -44,7 +44,7 @@ export class InteractionBridge{
     if(row.params&&row.state!=='answered'&&!this.withdrawn.has(row.id)&&!this.withdrawing.has(row.id)&&Date.now()>=(this.retryAfter.get(row.id)??0)){
      this.withdrawing.add(row.id);Promise.resolve().then(()=>this.withdrawPermission(row)).then(()=>{this.withdrawn.add(row.id);this.retryAfter.delete(row.id);}).catch(e=>{this.retryAfter.set(row.id,Date.now()+1000);this.log('interaction-withdraw-error',{id:row.id,error:String(e)});}).finally(()=>this.withdrawing.delete(row.id));
     }
-    if(!this.sent.has(row.id+':finished')){this.sent.add(row.id+':finished');if(row.params)this.emit(row.completion.update);if(row.completion.notice)this.emit(row.completion.notice);if(row.completion.error)this.log('interaction-error',{id:row.id,error:row.completion.error});}
+    if(!this.sent.has(row.id+':finished')){this.sent.add(row.id+':finished');if(row.params)this.emit(row.completion.update,{completion:true,at:fs.statSync(path.join(interactionDir(this.directory,this.runId),row.id+'.json')).mtimeMs});if(row.completion.notice)this.emit(row.completion.notice);if(row.completion.error)this.log('interaction-error',{id:row.id,error:row.completion.error});}
    }
   }catch(e){this.log('interaction-row-error',{id:row.id,error:String(e)});}
  }

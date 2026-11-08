@@ -96,7 +96,7 @@ function uniqueRepairs(updates){
 }
 export class ReadinessBarrier {
  constructor({agentId,url,emit,log,timeoutMs=10000,reconcileAttempts=20,reconcileDelayMs=100,userReplaySuppressed=false,observe=observeOwnState,keepAlive=false,onState}){
-  Object.assign(this,{agentId,url,emit,log,timeoutMs,reconcileAttempts,reconcileDelayMs,userReplaySuppressed,observe,keepAlive,onState});this.phase='history';this.buffer=[];this.replay=[];this.closed=false;
+  Object.assign(this,{agentId,url,emit,log,timeoutMs,reconcileAttempts,reconcileDelayMs,userReplaySuppressed,observe,keepAlive,onState});this.phase='history';this.buffer=[];this.replay=[];this.closed=false;this.nonWatermarks=new WeakSet();
  }
  async prepare(){
   try{
@@ -122,11 +122,13 @@ export class ReadinessBarrier {
   if(state.status==='idle')this.open(true);
  }
  push(update){if(this.closed)return;if(['buffering','reconciling'].includes(this.phase))this.buffer.push(update);else{if(this.phase==='history')this.replay.push(update);this.emit(update);}}
+ excludeReplayWatermark(update){this.nonWatermarks.add(update);}
  async freshTimeline(){
   // ACP ignores replayed user chunks inside an already submitted foreground
   // turn. They cannot be a freshness watermark there; repair still uses the
   // complete replay below, including genuinely missing users.
-  const tail=replayTail((typeof this.userReplaySuppressed==='function'?this.userReplaySuppressed():this.userReplaySuppressed)?this.replay.filter(u=>u.sessionUpdate!=='user_message_chunk'):this.replay);if(!tail.length)return [];
+  const eligible=this.replay.filter(u=>!this.nonWatermarks.has(u));
+  const tail=replayTail((typeof this.userReplaySuppressed==='function'?this.userReplaySuppressed():this.userReplaySuppressed)?eligible.filter(u=>u.sessionUpdate!=='user_message_chunk'):eligible);if(!tail.length)return [];
   for(let attempt=1;attempt<=this.reconcileAttempts;attempt++){
    if(this.closed||this.phase!=='reconciling')throw Error('历史对账已结束');
    const remaining=this.deadline-Date.now();if(remaining<=0)break;

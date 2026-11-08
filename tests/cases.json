@@ -77,7 +77,8 @@
     "m5-6-d1",
     "m5-6-d2",
     "m5-6-ui",
-    "m5-6-r1"
+    "m5-6-r1",
+    "m5-6-r2"
   ],
   "requiredProfiles": {
     "A": {
@@ -269,7 +270,8 @@
         "m5-6-c2",
         "m5-6-d1",
         "m5-6-d2",
-        "m5-6-r1"
+        "m5-6-r1",
+        "m5-6-r2"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -990,7 +992,8 @@
         "m5-6-c2",
         "m5-6-d1",
         "m5-6-d2",
-        "m5-6-r1"
+        "m5-6-r1",
+        "m5-6-r2"
       ],
       "ui": [
         "m5-6-ui"
@@ -1049,6 +1052,11 @@
     "m5-6-r1": {
       "unit": [
         "m5-6-r1"
+      ]
+    },
+    "m5-6-r2": {
+      "unit": [
+        "m5-6-r2"
       ]
     }
   },
@@ -7139,6 +7147,28 @@
         {
           "id": "assert-m5-6-r1-1",
           "name": "M5-6 R1 later same text owns its receipt with or without intervening delivery"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r2",
+      "file": "m5-6-rw1-r2.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r2"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r2",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r2-1",
+          "name": "M5-6 R2 sidechain approval replay keeps time order and idle waits for fresh message tail"
         }
       ]
     }
