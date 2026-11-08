@@ -82,7 +82,8 @@
     "m5-6-r3",
     "m5-6-r4",
     "m5-6-r5",
-    "m5-6-r6"
+    "m5-6-r6",
+    "m5-6-r7"
   ],
   "requiredProfiles": {
     "A": {
@@ -278,7 +279,8 @@
         "m5-6-r2",
         "m5-6-r3",
         "m5-6-r4",
-        "m5-6-r6"
+        "m5-6-r6",
+        "m5-6-r7"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1005,7 +1007,8 @@
         "m5-6-r2",
         "m5-6-r3",
         "m5-6-r4",
-        "m5-6-r6"
+        "m5-6-r6",
+        "m5-6-r7"
       ],
       "ui": [
         "m5-6-ui",
@@ -1090,6 +1093,11 @@
     "m5-6-r6": {
       "unit": [
         "m5-6-r6"
+      ]
+    },
+    "m5-6-r7": {
+      "unit": [
+        "m5-6-r7"
       ]
     }
   },
@@ -7303,6 +7311,28 @@
         {
           "id": "assert-m5-6-r6-1",
           "name": "M5-6 R6 Claude queued checks read transcript and capture at most once per five seconds"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r7",
+      "file": "m5-6-rw1-r7.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r7"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r7",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r7-1",
+          "name": "M5-6 R7 partial skip cannot suppress later unavailable warning for same child file"
         }
       ]
     }

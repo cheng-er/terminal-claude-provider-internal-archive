@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 830,
+  "mapped": 831,
   "modules": 122,
   "replacements": 2,
   "mappings": [
@@ -25512,6 +25512,22 @@
         "m5-6-r6"
       ],
       "originalProblem": "r6",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 R7 partial skip cannot suppress later unavailable warning for same child file",
+      "oldFile": "tests/r3/m5-6-rw1-r7.test.mjs",
+      "newCaseId": "m5-6-r7",
+      "newAssertionId": "assert-m5-6-r7-1",
+      "responsibility": "M5-6 R7 partial skip cannot suppress later unavailable warning for same child file",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r7"
+      ],
+      "originalProblem": "r7",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }

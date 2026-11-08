@@ -60,7 +60,7 @@ export const subagentDirectory=p=>path.join(path.dirname(p),path.basename(p,'.js
 export class SubagentReader {
  constructor(){this.readers=new Map();this.session=null;this.warned=new Set();}
  async close(){await Promise.all([...this.readers.values()].map(r=>r.close()));this.readers.clear();this.session=null;this.warned.clear();}
- warn(key,error,warnings){if(this.warned.has(key))return;this.warned.add(key);warnings.push((typeof error==='string'?'子智能体记录已跳过部分内容：':'子智能体记录暂不可用：')+path.basename(key)+'（'+String(error.code??error.message??error)+'）');}
+ warn(key,error,warnings){const categoryKey=key+':'+(typeof error==='string'?'partial':'unavailable');if(this.warned.has(categoryKey))return;this.warned.add(categoryKey);warnings.push((typeof error==='string'?'子智能体记录已跳过部分内容：':'子智能体记录暂不可用：')+path.basename(key)+'（'+String(error.code??error.message??error)+'）');}
  async poll(reg){
   const session=reg.sessionId+':'+reg.transcriptPath;if(this.session!==session){await this.close();this.session=session;}
   const directory=subagentDirectory(reg.transcriptPath),agents=[],warnings=[];

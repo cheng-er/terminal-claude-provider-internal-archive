@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {SubagentReader} from '../../stage/terminal-chat/plugin/server/reader.mjs';
+test('M5-6 R7 partial skip cannot suppress later unavailable warning for same child file',()=>{const r=new SubagentReader(),warnings=[];for(let i=0;i<2;i++){r.warn('agent.jsonl','unknown record',warnings);r.warn('agent.jsonl',Object.assign(Error('unreadable'),{code:'EPERM'}),warnings);}assert.equal(warnings.length,2);assert.match(warnings[0],/已跳过部分内容/);assert.match(warnings[1],/暂不可用/);});
