@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 802,
+  "mapped": 803,
   "modules": 122,
   "replacements": 1,
   "mappings": [
@@ -25056,6 +25056,22 @@
         "m5-6-a2"
       ],
       "originalProblem": "a2",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 A3 context local command is delivered and card completed on B5c",
+      "oldFile": "tests/r3/m5-6-a3.test.mjs",
+      "newCaseId": "m5-6-a3",
+      "newAssertionId": "assert-m5-6-a3-1",
+      "responsibility": "M5-6 A3 context local command is delivered and card completed on B5c",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-a3"
+      ],
+      "originalProblem": "a3",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }

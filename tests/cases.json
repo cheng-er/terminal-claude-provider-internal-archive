@@ -67,7 +67,8 @@
     "m5-5c-s2-control-diagnostic",
     "m5-6-a1",
     "m5-6",
-    "m5-6-a2"
+    "m5-6-a2",
+    "m5-6-a3"
   ],
   "requiredProfiles": {
     "A": {
@@ -250,7 +251,8 @@
         "m5-5c",
         "m5-5c-s1-paging",
         "m5-6-a1",
-        "m5-6-a2"
+        "m5-6-a2",
+        "m5-6-a3"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -960,12 +962,18 @@
     "m5-6": {
       "unit": [
         "m5-6-a1",
-        "m5-6-a2"
+        "m5-6-a2",
+        "m5-6-a3"
       ]
     },
     "m5-6-a2": {
       "unit": [
         "m5-6-a2"
+      ]
+    },
+    "m5-6-a3": {
+      "unit": [
+        "m5-6-a3"
       ]
     }
   },
@@ -6795,6 +6803,28 @@
         {
           "id": "assert-m5-6-a2-7",
           "name": "M5-6 A2 reader retains evidenced enqueue dequeue remove records"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-a3",
+      "file": "m5-6-a3.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-a3"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "a3",
+      "assertions": [
+        {
+          "id": "assert-m5-6-a3-1",
+          "name": "M5-6 A3 context local command is delivered and card completed on B5c"
         }
       ]
     }
