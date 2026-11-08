@@ -58,7 +58,7 @@ export function terminalState({lines,ended=false,present=true}){
 const reasons={menu:'菜单或确认框',draft:'输入框里有内容（如果是灰色的建议文字，可以在 /config 里关掉 Prompt suggestions）','transcript-view':'详细记录视图','no-prompt':'看不到输入框（可能已退回 shell）','no-capture':'无法截取画面',ended:'终端里的 Claude 已退出'};
 const active=e=>['queued','writing','verifying'].includes(e.state);
 const terminalStateName=e=>['delivered','expired','cancelled','unverified'].includes(e.state);
-const label=e=>({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
+const label=e=>e.state==='verifying'&&e.claudeQueuedAt!==undefined?'已排队，Claude 这一轮结束后处理':({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const progressLabel=e=>({queued:'排队',writing:'送入中',verifying:'送入中',delivered:'已送达',expired:'已作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const preview=e=>Array.from(String(e?.display??e?.body??'').replace(/\s+/g,' ').trim()).slice(0,20).join('');
 const slim=e=>({id:e.id,display:e.display,body:e.body,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
@@ -118,7 +118,7 @@ export class DeliveryQueue{
   try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
   catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
   try{const a=JSON.parse(fs.readFileSync(this.archiveFile,'utf8'));this.archived=Array.isArray(a.entries)?a.entries:[];}catch(e){if(e.code!=='ENOENT')throw e;this.archived=[];}
-  for(const e of this.state.entries){if(['writing','verifying'].includes(e.state)){e.state='verifying';e.recovered=true;e.verifyDeadline=this.now()+verifyMs;}delete e.cardSeq;}
+  for(const e of this.state.entries){if(['writing','verifying'].includes(e.state)){e.state='verifying';e.recovered=true;if(e.claudeQueuedAt===undefined)e.verifyDeadline=this.now()+verifyMs;}delete e.cardSeq;}
   this.prune();
  }
  allEntries(){return [...this.archived,...this.state.entries];}
@@ -160,14 +160,14 @@ export class DeliveryQueue{
   if(!ids.length)return '';
   return '\n前面转入的消息：\n'+ids.map((id,i)=>{const x=this.findEntry(id);return '#'+(i+1)+'「'+(x?preview(x):id)+'」：'+(x?progressLabel(x):'已取消');}).join('\n');
  }
- render(e,{title=null,text=null,status=null,silent=false,force=false}={}){
+ render(e,{title=null,text=null,status=null,silent=false,force=false,reconciled=false}={}){
   if(e.cardClosed&&!force)return;
   const compact=/^\/compact(?:\s|$)/.test(e.body?.trim());
   if(compact&&e.compactionTitle){title=e.compactionTitle;text=title;status='completed';}
   else if(compact&&e.compactionIncomplete){title='压缩未完成，请查看终端';text=title;status='failed';}
   else if(compact&&!title&&['writing','verifying','delivered'].includes(e.state)){title='正在压缩上下文…';text=title;status='in_progress';}
-  const l=label(e),body=text??(l+(e.reason?'：'+e.reason:'')+(e.state==='unverified'?'\n可能留在输入框里，请到终端看一眼':'')+this.progressText(e));
-  const u={sessionUpdate:'tool_call_update',toolCallId:'delivery-'+e.id,title:'送入终端 · '+(title??l+(e.reason?'（'+e.reason+'）':'')),kind:'other',status:status??(active(e)?'in_progress':['delivered','cancelled'].includes(e.state)?'completed':'failed'),rawInput:{messageId:e.id,source:e.source},content:[{type:'content',content:{type:'text',text:body}}]};
+  const l=label(e),body=text??(l+(e.reason?'：'+e.reason:'')+(e.state==='unverified'&&e.claudeQueuedAt===undefined?'\n可能留在输入框里，请到终端看一眼':'')+this.progressText(e));
+  const u={sessionUpdate:'tool_call_update',toolCallId:'delivery-'+e.id,title:'送入终端 · '+(title??l+(e.reason?'（'+e.reason+'）':'')),kind:'other',status:status??(active(e)?'in_progress':['delivered','cancelled'].includes(e.state)?'completed':'failed'),rawInput:{messageId:e.id,source:e.source,...(reconciled?{reconciled:true}:{}),...(e.claudeQueuedAt!==undefined?{claudeQueued:true}:{})},content:[{type:'content',content:{type:'text',text:body}}]};
   if(e.compactionTitle||e.compactionIncomplete||title==='正在压缩上下文…'){u.title=title;u.content=[{type:'content',content:{type:'text',text:title}}];u.rawInput.compaction=true;}
   e.cardSnapshot=u;
   if(!silent&&(!e.cardClosed||force))this.emit(u);
@@ -221,7 +221,7 @@ export class DeliveryQueue{
   }
   this.kick();return result;
  }
- settle(e,state,reason=''){const wasTerminal=terminalStateName(e);e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed,force:true});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
+ settle(e,state,reason=''){const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered';e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined,force:true,reconciled});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
  receipts(e){
   if(!e.transcriptPath||e.startOffset===undefined)return [];
   let b;try{b=fs.readFileSync(e.transcriptPath);}catch(err){if(err.code==='ENOENT'&&e.awaitingTranscript)return [];throw err;}
@@ -231,7 +231,11 @@ export class DeliveryQueue{
  match(e,{settle=true}={}){
   const claimed=new Set(Object.keys(this.state.recordMap));
   for(const r of this.receipts(e)){
-   if(r.sessionId!==e.sessionId||r.isSidechain||!r.uuid||claimed.has(r.uuid))continue;
+   if(r.sessionId!==e.sessionId||r.isSidechain)continue;
+   if(r.type==='queue-operation'&&r.operation==='enqueue'&&r.content===e.body&&e.state==='verifying'&&e.claudeQueuedAt===undefined){
+    e.claudeQueuedAt=this.now();e.verifyDeadline=e.claudeQueuedAt+1800000;e.reason='';this.render(e,{force:true});this.save();
+   }
+   if(!r.uuid||claimed.has(r.uuid))continue;
    const queued=r.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human';
    const content=r.message?.content??r.content;
    const value=localCommand(r)?.text??(queued?r.attachment.prompt:r.type==='user'?(typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b.type==='text').map(b=>b.text??'').join('\n'):null):null);
@@ -240,7 +244,7 @@ export class DeliveryQueue{
  }
  displayRecord(record){
   let id=this.state.recordMap[record.uuid];
-  if(!id)for(const e of this.state.entries.filter(e=>['writing','verifying'].includes(e.state)||(e.state==='unverified'&&this.now()-(e.finishedAt??0)<=120000))){try{this.match(e,{settle:e.state!=='unverified'});}catch(err){this.log('delivery-verify-error',{error:String(err)});}if(this.state.recordMap[record.uuid]){id=this.state.recordMap[record.uuid];break;}}
+  if(!id)for(const e of this.state.entries.filter(e=>['writing','verifying'].includes(e.state)||e.state==='unverified')){try{this.match(e);}catch(err){this.log('delivery-verify-error',{error:String(err)});}if(this.state.recordMap[record.uuid]){id=this.state.recordMap[record.uuid];break;}}
   return id?this.findEntry(id):undefined;
  }
  observeCompaction(record){
@@ -262,7 +266,7 @@ export class DeliveryQueue{
   this.emit({sessionUpdate:'agent_message_chunk',messageId:'menu-closed-'+e.id,content:{type:'text',text:notice+(example?' 可以改用 '+example+'。':'')}});this.log('delivery-menu-closed',{id:e.id,closed});this.settle(e,'cancelled',closed?'交互界面已自动关闭':'界面未关闭，已停止转发');return true;
  }
  async checkDirectMenus(ids){return withTerminalLease(this.directory,this.terminalId,async()=>{if(this.closed||this.paused||takeoverGate(this.directory,this.terminalId,this.runId)||archived(this.directory,this.terminalId,this.runId))return false;const e=this.state.entries.findLast(e=>ids?.includes(e.id)&&['verifying','delivered'].includes(e.state));return e?this.closeDirectMenu(e):false;});}
- async step(){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId))return;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');return;}return this.stepOwned();});}
+ async step(){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId))return;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');for(const e of this.state.entries.filter(e=>e.state==='verifying'&&e.claudeQueuedAt!==undefined))this.settle(e,'unverified','对话已归档，排队消息尚未核实；请检查对话记录');return;}return this.stepOwned();});}
  async stepOwned(){
   if(this.paused||this.closed)return;
   const e=this.state.entries.find(active);if(!e)return;
@@ -304,7 +308,8 @@ export class DeliveryQueue{
   if(e.state==='verifying'){
    if(await this.closeDirectMenu(e))return;
    try{if(this.match(e))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});}
-   if(this.now()>=e.verifyDeadline){let capture;try{capture=await this.inspect();}catch(err){capture={error:String(err)};}this.log('delivery-unverified',{id:e.id,capture});this.settle(e,'unverified','会话记录中未找到对应用户记录');}
+   if(e.claudeQueuedAt!==undefined){let frame;try{frame=await this.inspect();}catch(err){this.log('delivery-inspect-error',{error:String(err)});}if(frame?.reason==='ended'){this.settle(e,'unverified','Claude 已退出，排队消息尚未核实；请检查对话记录');return;}}
+   if(this.now()>=e.verifyDeadline){let capture;try{capture=await this.inspect();}catch(err){capture={error:String(err)};}this.log('delivery-unverified',{id:e.id,capture});this.settle(e,'unverified',e.claudeQueuedAt!==undefined?'排队等待超过 30 分钟，尚未核实；请检查对话记录后再决定是否重发':'会话记录中未找到对应用户记录');}
   }
  }
  kick(){if(this.closed||this.running||this.timer||this.paused||!this.state.entries.some(active))return;this.timer=setTimeout(()=>{this.timer=null;void this.run();},0);}

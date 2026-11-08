@@ -93,7 +93,7 @@ function replayBefore(at){
  const t=Date.parse(at);if(!Number.isFinite(t))return;
  while(replayPending.length&&replayPending[0].createdAt<=t)replayDelivery(replayPending.shift());
 }
-const deliveryUpdate=u=>{if(!replayingCards&&!u.rawInput?.compaction&&u.sessionUpdate==='tool_call_update'&&!activity?.active?.entries.includes(u.rawInput?.messageId)&&!activity?.pending(u.rawInput?.messageId)&&!activity?.transferredId(u.rawInput?.messageId))return;forward(u);activity?.checkDelivery();};
+const deliveryUpdate=u=>{if(!replayingCards&&!u.rawInput?.compaction&&!u.rawInput?.reconciled&&!u.rawInput?.claudeQueued&&u.sessionUpdate==='tool_call_update'&&!activity?.active?.entries.includes(u.rawInput?.messageId)&&!activity?.pending(u.rawInput?.messageId)&&!activity?.transferredId(u.rawInput?.messageId))return;forward(u);activity?.checkDelivery();};
 const text=(messageId,value,user=false)=>update({sessionUpdate:user?'user_message_chunk':'agent_message_chunk',messageId,content:{type:'text',text:value}});
 function publish(){
  const delta=normalizer.delta(version);version=delta.version;

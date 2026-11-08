@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';import path from 'node:path';
 import {TranscriptExtras} from '../../transcript-extras.mjs';
 import {taskNotification} from '../../task-notifications.mjs';
-const canonical=r=>['assistant','user','system','ai-title','custom-title'].includes(r?.type)||(r?.type==='queue-operation'&&!!taskNotification(r))||(r?.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human');
+const canonical=r=>['assistant','user','system','ai-title','custom-title'].includes(r?.type)||(r?.type==='queue-operation'&&(['enqueue','dequeue','remove'].includes(r.operation)||!!taskNotification(r)))||(r?.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human');
 const identity=s=>[s.dev,String(s.ino),s.birthtimeMs].join(':');
 const decoder=new TextDecoder('utf-8',{fatal:true});
 function parse(bytes,offset,warnings){if(bytes.at(-1)===13)bytes=bytes.subarray(0,-1);if(!bytes.length)return null;
