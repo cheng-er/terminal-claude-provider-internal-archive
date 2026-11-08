@@ -20,6 +20,7 @@ export async function withTakeoverLease(directory, key, work, { waitMs = 12000 }
   const file = path.join(directory, `${key}.lock`), token = randomUUID(), end = Date.now() + waitMs;
   let handle;
   while (!handle) {
+   try {
     ordinary(file);
     try {
       handle = await fsp.open(file, 'wx');
@@ -56,6 +57,11 @@ export async function withTakeoverLease(directory, key, work, { waitMs = 12000 }
       if (Date.now() >= end) throw Error('Takeover session lease busy');
       await pause(10);
     }
+   } catch (error) {
+    if (handle || process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+    if (Date.now() >= end) throw Error('Takeover session lease busy', {cause:error});
+    await pause(10);
+   }
   }
   try { return await work(); }
   finally {

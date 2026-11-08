@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 807,
+  "mapped": 810,
   "modules": 122,
   "replacements": 1,
   "mappings": [
@@ -25136,6 +25136,54 @@
         "m5-6-b2"
       ],
       "originalProblem": "b2",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 C1 Windows open and owner read contention retry within lease deadline",
+      "oldFile": "tests/r3/m5-6-c1.test.mjs",
+      "newCaseId": "m5-6-c1",
+      "newAssertionId": "assert-m5-6-c1-1",
+      "responsibility": "M5-6 C1 Windows open and owner read contention retry within lease deadline",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-c1"
+      ],
+      "originalProblem": "c1",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 C1 sustained Windows contention is bounded and permission errors are not swallowed",
+      "oldFile": "tests/r3/m5-6-c1.test.mjs",
+      "newCaseId": "m5-6-c1",
+      "newAssertionId": "assert-m5-6-c1-2",
+      "responsibility": "M5-6 C1 sustained Windows contention is bounded and permission errors are not swallowed",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-c1"
+      ],
+      "originalProblem": "c1",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 C1 six lanes fifty real concurrent lease rounds retain one owner",
+      "oldFile": "tests/r3/m5-6-c1.test.mjs",
+      "newCaseId": "m5-6-c1",
+      "newAssertionId": "assert-m5-6-c1-3",
+      "responsibility": "M5-6 C1 six lanes fifty real concurrent lease rounds retain one owner",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-c1"
+      ],
+      "originalProblem": "c1",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }

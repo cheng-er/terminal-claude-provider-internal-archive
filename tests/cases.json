@@ -71,7 +71,8 @@
     "m5-6-a3",
     "m5-6-a4",
     "m5-6-b1",
-    "m5-6-b2"
+    "m5-6-b2",
+    "m5-6-c1"
   ],
   "requiredProfiles": {
     "A": {
@@ -258,7 +259,8 @@
         "m5-6-a3",
         "m5-6-a4",
         "m5-6-b1",
-        "m5-6-b2"
+        "m5-6-b2",
+        "m5-6-c1"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -972,7 +974,8 @@
         "m5-6-a3",
         "m5-6-a4",
         "m5-6-b1",
-        "m5-6-b2"
+        "m5-6-b2",
+        "m5-6-c1"
       ]
     },
     "m5-6-a2": {
@@ -998,6 +1001,11 @@
     "m5-6-b2": {
       "unit": [
         "m5-6-b2"
+      ]
+    },
+    "m5-6-c1": {
+      "unit": [
+        "m5-6-c1"
       ]
     }
   },
@@ -6919,6 +6927,36 @@
         {
           "id": "assert-m5-6-b2-1",
           "name": "M5-6 B2 completed approval stays after triggering user in live and cold replay"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-c1",
+      "file": "m5-6-c1.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-c1"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "c1",
+      "assertions": [
+        {
+          "id": "assert-m5-6-c1-1",
+          "name": "M5-6 C1 Windows open and owner read contention retry within lease deadline"
+        },
+        {
+          "id": "assert-m5-6-c1-2",
+          "name": "M5-6 C1 sustained Windows contention is bounded and permission errors are not swallowed"
+        },
+        {
+          "id": "assert-m5-6-c1-3",
+          "name": "M5-6 C1 six lanes fifty real concurrent lease rounds retain one owner"
         }
       ]
     }
