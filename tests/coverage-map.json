@@ -3,9 +3,9 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 816,
+  "mapped": 821,
   "modules": 122,
-  "replacements": 1,
+  "replacements": 2,
   "mappings": [
     {
       "oldCase": "r1-fixes.test.mjs:4:external running card updates no faster than fifteen seconds",
@@ -1201,7 +1201,7 @@
       "oldLine": 90,
       "newCaseId": "module-d2ff577047400861",
       "newAssertionId": "assert-9bbb2f2cd1f5fe15",
-      "responsibility": "M4 unverified entry can be claimed for dedupe for two minutes without card changes",
+      "responsibility": "M5-6 late exact receipts settle unverified entries and update cards beyond two minutes",
       "suite": "unit",
       "profiles": [
         "A",
@@ -1210,9 +1210,9 @@
         "legacy-all"
       ],
       "originalProblem": "M4 unverified entry can be claimed for dedupe for two minutes without card changes",
-      "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/r2-fixes.test.mjs:90",
-      "newAssertion": "M4 unverified entry can be claimed for dedupe for two minutes without card changes",
-      "relationship": "preserved",
+      "failureBoundary": "M5-6 A2 explicitly replaces the historical no-card-update and two-minute contract with exact late-receipt settlement; original source and prior evidence retained",
+      "newAssertion": "M5-6 late exact receipts settle unverified entries and update cards beyond two minutes",
+      "relationship": "replacement",
       "rawSideEffects": "paired run manifests: raw SDK calls; module-local fake counters remain original assertions",
       "dynamicName": false,
       "oldSource": {
@@ -1224,7 +1224,7 @@
       },
       "newSource": {
         "file": "tests/r3/r2-fixes.test.mjs",
-        "sha256": "dfbaa01ca3c390b2aae969e427231751998d075ecce480d7219fbd28c98e104e",
+        "sha256": "cd1f96522cda315d0b1b901c61b96d2f4dbe2f584fe885d02a76e434e06a0c07",
         "assertionId": "assert-9bbb2f2cd1f5fe15"
       }
     },
@@ -25281,6 +25281,90 @@
       ],
       "originalProblem": "d2",
       "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 1630-character wrapped paste delivered with one original user bubble",
+      "oldFile": "tests/r3/m5-6-ui.mjs",
+      "newCaseId": "m5-6-ui",
+      "newAssertionId": "assert-m5-6-ui-1",
+      "responsibility": "1630-character wrapped paste delivered with one original user bubble",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-ui",
+        "ui"
+      ],
+      "originalProblem": "A1/A2/B2 isolated UI",
+      "failureBoundary": "exact native timeline identity and screenshot states",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 busy follow-up visibly queued until receipt",
+      "oldFile": "tests/r3/m5-6-ui.mjs",
+      "newCaseId": "m5-6-ui",
+      "newAssertionId": "assert-m5-6-ui-2",
+      "responsibility": "busy follow-up visibly queued until receipt",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-ui",
+        "ui"
+      ],
+      "originalProblem": "A1/A2/B2 isolated UI",
+      "failureBoundary": "exact native timeline identity and screenshot states",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 queued card changes in place to delivered",
+      "oldFile": "tests/r3/m5-6-ui.mjs",
+      "newCaseId": "m5-6-ui",
+      "newAssertionId": "assert-m5-6-ui-3",
+      "responsibility": "queued card changes in place to delivered",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-ui",
+        "ui"
+      ],
+      "originalProblem": "A1/A2/B2 isolated UI",
+      "failureBoundary": "exact native timeline identity and screenshot states",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 refresh preserves message and completed approval order with matching receipt cards",
+      "oldFile": "tests/r3/m5-6-ui.mjs",
+      "newCaseId": "m5-6-ui",
+      "newAssertionId": "assert-m5-6-ui-4",
+      "responsibility": "refresh preserves message and completed approval order with matching receipt cards",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-ui",
+        "ui"
+      ],
+      "originalProblem": "A1/A2/B2 isolated UI",
+      "failureBoundary": "exact native timeline identity and screenshot states",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 B2 final UI found lost result after replay completion",
+      "oldFile": "tests/r3/m5-6-b2.test.mjs",
+      "newCaseId": "m5-6-b2",
+      "newAssertionId": "assert-m5-6-b2-2",
+      "responsibility": "M5-6 B2 replayed approval retains subsequent tool result exactly as live",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-b2"
+      ],
+      "originalProblem": "deferred approval update overwrote already projected tool-result content",
+      "failureBoundary": "First polish candidate versus corrected frozen candidate",
       "adopted": true
     }
   ],

@@ -87,15 +87,15 @@ test('I5 bind cancels unwritten messages from the previous bridge and emits one 
  const q=JSON.parse(fs.readFileSync(path.join(registry,'delivery','run-x.json'),'utf8'));assert.deepEqual(q.entries.map(e=>[e.id,e.state,e.reason]),[['m1','cancelled','对话程序重启'],['m2','cancelled','对话程序重启']]);
  const msgs=out.split('\n').filter(Boolean).map(l=>JSON.parse(l));assert.ok(msgs.some(m=>m.method==='session/update'&&String(m.params.update.content?.text??'').includes('重启前有 2 条消息没有送出，已取消，请重新发送。')));
 });
-test('M4 unverified entry can be claimed for dedupe for two minutes without card changes',async()=>{
+test('M5-6 late exact receipts settle unverified entries and update cards beyond two minutes',async()=>{
  const directory=dir(),file=path.join(directory,'t.jsonl');fs.writeFileSync(file,JSON.stringify({type:'user',uuid:'late',sessionId:'s',message:{content:'late-body'}})+'\n');
  const q=new DeliveryQueue({directory,terminalId:'t',runId:'r',inspect:async()=>({ready:false}),write(){},emit(){},now:()=>5000});q.kick=()=>{};
- const [e]=q.enqueue({messageId:'late',prompt:[{type:'text',text:'late-body'}]});e.state='unverified';e.reason='会话记录中未找到对应用户记录';e.finishedAt=2000;e.transcriptPath=file;e.startOffset=0;e.sessionId='s';q.card(e);const snapshot=structuredClone(e.cardSnapshot);
+ const [e]=q.enqueue({messageId:'late',prompt:[{type:'text',text:'late-body'}]});e.state='unverified';e.reason='会话记录中未找到对应用户记录';e.finishedAt=2000;e.transcriptPath=file;e.startOffset=0;e.sessionId='s';q.card(e);
  q.displayRecord({uuid:'late',sessionId:'s'});
- assert.equal(e.state,'unverified');assert.deepEqual(e.cardSnapshot,snapshot);assert.equal(q.state.recordMap.late,'late');
+ assert.equal(e.state,'delivered');assert.equal(e.cardSnapshot.status,'completed');assert.equal(q.state.recordMap.late,'late');
  const q2=new DeliveryQueue({directory:dir(),terminalId:'t2',runId:'r',inspect:async()=>({ready:false}),write(){},emit(){},now:()=>200000});q2.kick=()=>{};
  const [f]=q2.enqueue({messageId:'old',prompt:[{type:'text',text:'late-body'}]});f.state='unverified';f.finishedAt=1000;f.startOffset=0;f.transcriptPath=file;f.sessionId='s';q2.save();
- q2.displayRecord({uuid:'old',sessionId:'s'});assert.equal(q2.state.recordMap.old,undefined);
+ q2.displayRecord({uuid:'late',sessionId:'s'});assert.equal(f.state,'delivered');assert.equal(f.cardSnapshot.status,'completed');assert.equal(q2.state.recordMap.late,'old');
  await q.close();await q2.close();
 });
 test('I4/M3 headerless hook is empty 200 without scanning or writing; coordinator survives offline daemon',async()=>{

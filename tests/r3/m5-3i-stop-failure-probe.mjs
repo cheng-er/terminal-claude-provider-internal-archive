@@ -23,7 +23,7 @@ let timer;await Promise.race([drain,new Promise(r=>timer=setTimeout(r,mode==='dr
 const raw=JSON.parse(fs.readFileSync(file)),journalFile=path.join(directory,'terminal-writes','stop-'+sid+'.json'),journal=fs.existsSync(journalFile)?JSON.parse(fs.readFileSync(journalFile)):null;
 let visible=raw;if(product.readStopHandoff)visible=await product.readStopHandoff(directory,sid,raw);
 if(journal){
- put(path.join(directory,'coordinator.lock'),{pid:process.pid});
+ put(path.join(directory,'coordinator.lock'),{pid:process.pid,token:'fixture-live-coordinator'});
  const bridge=new ManagedBridge({directory,log(){}});Object.assign(bridge,{sid,intent:{...intent,recoveryRequired:false},booted:true});bridge.save=async()=>{throw Error('handoff view must bypass the held write lease');};
  visible=await bridge.binding();assert.equal(visible.state,journal.binding.state);
  const nextRun={...raw,runId:'new-run',epoch:2};put(file,nextRun);assert.equal(await product.readStopHandoff(directory,sid),undefined,'old handoff cannot suppress current run refresh');assert.deepEqual(await product.readStopHandoff(directory,sid,nextRun),nextRun);put(file,raw);

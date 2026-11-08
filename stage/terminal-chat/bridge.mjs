@@ -87,7 +87,7 @@ const update=u=>{if(u.toolCallId&&streaming?.hasPending()){deferredTools.set(u.t
 function flushTools(){if(streaming?.hasPending())return;for(const u of deferredTools.values())forward(u);deferredTools.clear();}
 // Delivery cards belong exclusively to the foreground that created them.
 // On load, replay frozen snapshots only; never update them from a later turn.
-let replayingCards=false,replaying=false,replaySeen=new Set(),replayPending=[],replayInteractionUpdates=[];
+let replayingCards=false,replaying=false,replaySeen=new Set(),replayPending=[],replayInteractionUpdates=[],replayProjectedInteractions=new Set();
 const recorded=e=>!!(e.recordId&&delivery?.state.recordMap[e.recordId]===e.id);
 function replayDelivery(e){if(!e||replaySeen.has(e.id))return;replaySeen.add(e.id);delivery.replayEntry(e);}
 function replayBefore(at){
@@ -122,11 +122,13 @@ function publish(){
   else if(row.kind==='tool'){
    const known=sentTools.has(row.toolId);sentTools.add(row.toolId);
    const unknown=row.state==='unknown';
-   update({sessionUpdate:known?'tool_call_update':'tool_call',toolCallId:row.toolId,
+   const toolUpdate={sessionUpdate:known?'tool_call_update':'tool_call',toolCallId:row.toolId,
     title:row.description+(unknown?'（状态未知）':'')+(interactionCompletions.has(row.toolId)?' · '+interactionCompletions.get(row.toolId).title:''),kind:interactionCompletions.get(row.toolId)?.kind??({Bash:'execute',PowerShell:'execute',Read:'read',Edit:'edit',Write:'edit',Grep:'search',Glob:'search'})[row.name]??'other',
     status:({running:'in_progress',complete:'completed',failed:'failed',unknown:'failed'})[row.state],
     rawOutput:unknown?{message:'状态未知：没有收到工具结束记录'}:row.state==='failed'?{message:outputs.get(row.toolId)??'工具执行失败'}:undefined,
-    rawInput:inputs.get(row.toolId),content:[...(interactionCompletions.get(row.toolId)?.content??[]),...(exitPlans.has(row.toolId)?[{type:'content',content:{type:'text',text:exitPlans.get(row.toolId)}}]:unknown?[{type:'content',content:{type:'text',text:'状态未知：没有收到工具结束记录'}}]:row.notificationText?[{type:'content',content:{type:'text',text:row.notificationText}}]:outputs.has(row.toolId)?[{type:'content',content:{type:'text',text:outputs.get(row.toolId)}}]:[]),...(row.subagentText?[{type:'content',content:{type:'text',text:row.subagentText}}]:[])]});
+    rawInput:inputs.get(row.toolId),content:[...(interactionCompletions.get(row.toolId)?.content??[]),...(exitPlans.has(row.toolId)?[{type:'content',content:{type:'text',text:exitPlans.get(row.toolId)}}]:unknown?[{type:'content',content:{type:'text',text:'状态未知：没有收到工具结束记录'}}]:row.notificationText?[{type:'content',content:{type:'text',text:row.notificationText}}]:outputs.has(row.toolId)?[{type:'content',content:{type:'text',text:outputs.get(row.toolId)}}]:[]),...(row.subagentText?[{type:'content',content:{type:'text',text:row.subagentText}}]:[])]};
+   update(toolUpdate);
+   if(replaying&&interactionCompletions.has(row.toolId)&&!replayProjectedInteractions.has(row.toolId)){replayProjectedInteractions.add(row.toolId);if(!['complete','failed'].includes(row.state))update(interactionCompletions.get(row.toolId));}
   }
  }
 }
@@ -203,7 +205,7 @@ async function refresh(){
 async function bind(sid){
  if(sessionId!==sid)interactionCompletions.clear();
  interactions?.close();interactions=null;
- deferredTools.clear();streaming=null;replaying=false;replayingCards=false;replaySeen=new Set();replayPending=[];
+ deferredTools.clear();streaming=null;replaying=false;replayingCards=false;replaySeen=new Set();replayPending=[];replayInteractionUpdates=[];replayProjectedInteractions.clear();
  await activity?.close();activity=null;
  await delivery?.close();await terminalClient?.close();terminalClient=null;
  await hub?.close();await barrier?.close();await reader.close();await childReader.close();reader=transcriptReader();normalizer=new Normalizer();version=0;for(const item of localOutputs.values())clearTimeout(item.timer);localOutputs.clear();localOutputSent.clear();sentTools.clear();outputs.clear();inputs.clear();messageIds.clear();exitPlans.clear();registration=null;warning=null;clearPending=false;
@@ -224,7 +226,7 @@ async function bind(sid){
   // transcript row goes last; undated leftovers keep queue order.
   const tailEntries=[...replayPending,...delivery.allEntries().filter(e=>!replaySeen.has(e.id))].filter((e,i,a)=>a.findIndex(x=>x.id===e.id)===i).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
   for(const e of tailEntries)replayDelivery(e);
-  replayPending=[];for(const u of replayInteractionUpdates)update(u);replayInteractionUpdates=[];replaying=false;replayingCards=false;
+  replayPending=[];for(const u of replayInteractionUpdates)if(!replayProjectedInteractions.has(u.toolCallId))update(u);replayInteractionUpdates=[];replayProjectedInteractions.clear();replaying=false;replayingCards=false;
  }
  streaming.finishReplay();
  if(restarted)text('restart-cancelled-'+randomUUID(),`重启前有 ${restarted} 条消息没有送出，已取消，请重新发送。`);

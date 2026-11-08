@@ -75,7 +75,8 @@
     "m5-6-c1",
     "m5-6-c2",
     "m5-6-d1",
-    "m5-6-d2"
+    "m5-6-d2",
+    "m5-6-ui"
   ],
   "requiredProfiles": {
     "A": {
@@ -301,7 +302,8 @@
         "ui-a45de5792b5e9965",
         "m5-5a-ui",
         "m5-5b-ui",
-        "m5-5c-ui"
+        "m5-5c-ui",
+        "m5-6-ui"
       ]
     },
     "native": {
@@ -569,7 +571,8 @@
         "ui-a45de5792b5e9965",
         "m5-5a-ui",
         "m5-5b-ui",
-        "m5-5c-ui"
+        "m5-5c-ui",
+        "m5-6-ui"
       ]
     },
     "legacy-ui": {
@@ -985,6 +988,9 @@
         "m5-6-c2",
         "m5-6-d1",
         "m5-6-d2"
+      ],
+      "ui": [
+        "m5-6-ui"
       ]
     },
     "m5-6-a2": {
@@ -1030,6 +1036,11 @@
     "m5-6-d2": {
       "unit": [
         "m5-6-d2"
+      ]
+    },
+    "m5-6-ui": {
+      "ui": [
+        "m5-6-ui"
       ]
     }
   },
@@ -1268,7 +1279,7 @@
       "tags": [
         "inherited"
       ],
-      "responsibility": "C2 every frame whose status line has esc-to is busy; C2 activity fallback does not end the real turn before frame 113 and waits thirty seconds; G8 replacement window transfers five unwritten messages in order without Esc; G8 closing the bridge during the cancel window never sends Esc; I1 stream files are per run; truncation resets offset and bad lines do not fail refresh; I1 delivery queue prunes terminal entries into a slim bounded replay snapshot; I2 unbound bridge writes no files and answers the prompt visibly; I5 bind cancels unwritten messages from the previous bridge and emits one notice; M4 unverified entry can be claimed for dedupe for two minutes without card changes; I4/M3 headerless hook is empty 200 without scanning or writing; coordinator survives offline daemon",
+      "responsibility": "C2 every frame whose status line has esc-to is busy; C2 activity fallback does not end the real turn before frame 113 and waits thirty seconds; G8 replacement window transfers five unwritten messages in order without Esc; G8 closing the bridge during the cancel window never sends Esc; I1 stream files are per run; truncation resets offset and bad lines do not fail refresh; I1 delivery queue prunes terminal entries into a slim bounded replay snapshot; I2 unbound bridge writes no files and answers the prompt visibly; I5 bind cancels unwritten messages from the previous bridge and emits one notice; M5-6 late exact receipts settle unverified entries and update cards beyond two minutes; I4/M3 headerless hook is empty 200 without scanning or writing; coordinator survives offline daemon",
       "assertions": [
         {
           "id": "assert-39d77824d55adbc7",
@@ -1304,7 +1315,7 @@
         },
         {
           "id": "assert-9bbb2f2cd1f5fe15",
-          "name": "M4 unverified entry can be claimed for dedupe for two minutes without card changes"
+          "name": "M5-6 late exact receipts settle unverified entries and update cards beyond two minutes"
         },
         {
           "id": "assert-817a4b89f46fdc43",
@@ -6951,6 +6962,10 @@
         {
           "id": "assert-m5-6-b2-1",
           "name": "M5-6 B2 completed approval stays after triggering user in live and cold replay"
+        },
+        {
+          "id": "assert-m5-6-b2-2",
+          "name": "M5-6 B2 replayed approval retains subsequent tool result exactly as live"
         }
       ]
     },
@@ -7059,6 +7074,41 @@
         {
           "id": "assert-m5-6-d2-2",
           "name": "M5-6 D2 unreadable child transcript logs unavailable and does not invent progress"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-ui",
+      "file": "m5-6-ui.mjs",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-ui",
+        "ui"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "ui",
+      "assertions": [
+        {
+          "id": "assert-m5-6-ui-1",
+          "name": "1630-character wrapped paste delivered with one original user bubble"
+        },
+        {
+          "id": "assert-m5-6-ui-2",
+          "name": "busy follow-up visibly queued until receipt"
+        },
+        {
+          "id": "assert-m5-6-ui-3",
+          "name": "queued card changes in place to delivered"
+        },
+        {
+          "id": "assert-m5-6-ui-4",
+          "name": "refresh preserves message and completed approval order with matching receipt cards"
         }
       ]
     }
