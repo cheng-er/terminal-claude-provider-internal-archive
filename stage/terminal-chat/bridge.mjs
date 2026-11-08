@@ -262,7 +262,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
   const client=terminalClient??barrier?.observation?.client;if(!client||!agentId)throw Error('无法撤销过期卡片：daemon 尚未连接');
   const {agent}=await client.fetchAgent({agentId});
   for(const request of agent?.pendingPermissions??[]){const raw=request.metadata?.rawRequest;if(raw?._meta?.['terminal-chat/request-id']===row.id&&raw.toolCall?.toolCallId===row.params.toolCall.toolCallId)await client.respondToPermissionAndWait(agentId,request.id,{behavior:'deny'});}
- },emit:(u,meta)=>{if(u.sessionUpdate==='tool_call_update')interactionCompletions.set(u.toolCallId,u);if(replaying)replayInteractionUpdates.push({update:u,at:meta?.at??-Infinity});else update(u);},log});
+ },emit:(u,meta)=>{if(meta?.completion&&u.sessionUpdate==='tool_call_update')interactionCompletions.set(u.toolCallId,u);if(replaying&&meta?.completion)replayInteractionUpdates.push({update:u,at:meta?.at??-Infinity});else update(u);},log});
  const commandCwd=JSON.parse(await fs.promises.readFile(regFile,'utf8')).cwd;
  const fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false});
  commands=nativeCommands&&commandCwd?nativeCommands.open(commandCwd,{fresh:freshCommands,fallback:fallbackCommands,onUpdate:(u,next)=>{if(sessionId===sid&&!transportClosed){commands=next;update(u);}}}):fallbackCommands;freshCommands=false;

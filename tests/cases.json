@@ -83,7 +83,8 @@
     "m5-6-r4",
     "m5-6-r5",
     "m5-6-r6",
-    "m5-6-r7"
+    "m5-6-r7",
+    "m5-6-r8"
   ],
   "requiredProfiles": {
     "A": {
@@ -280,7 +281,8 @@
         "m5-6-r3",
         "m5-6-r4",
         "m5-6-r6",
-        "m5-6-r7"
+        "m5-6-r7",
+        "m5-6-r8"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1008,7 +1010,8 @@
         "m5-6-r3",
         "m5-6-r4",
         "m5-6-r6",
-        "m5-6-r7"
+        "m5-6-r7",
+        "m5-6-r8"
       ],
       "ui": [
         "m5-6-ui",
@@ -1098,6 +1101,11 @@
     "m5-6-r7": {
       "unit": [
         "m5-6-r7"
+      ]
+    },
+    "m5-6-r8": {
+      "unit": [
+        "m5-6-r8"
       ]
     }
   },
@@ -7333,6 +7341,28 @@
         {
           "id": "assert-m5-6-r7-1",
           "name": "M5-6 R7 partial skip cannot suppress later unavailable warning for same child file"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r8",
+      "file": "m5-6-rw1-r8.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r8"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r8",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r8-1",
+          "name": "M5-6 R8 replay pending always allow refreshes rule snapshot before permission RPC"
         }
       ]
     }
