@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {manifest} from './r4-run.mjs';
+const [name,command,...args]=process.argv.slice(2);
+if(!name||!command)throw Error('sol-run name command args');
+process.chdir(import.meta.dirname);
+for(const a of args.filter(a=>a.endsWith('.test.mjs')))if(!fs.existsSync(a))throw Error('Missing test: '+a);
+const treeHash=manifest().treeHash,cwd=process.cwd();
+const log=fs.createWriteStream(path.resolve('../../logs/m5-2-r4-'+name+'.log'));
+log.write(JSON.stringify({treeHash,cwd})+'\ncommand='+JSON.stringify([command,...args])+'\n');
+const child=spawn(command,args,{windowsHide:true,env:{...process.env,M5_ACCEPT_CLOSE_DIALOG:'1'},stdio:['ignore','pipe','pipe']});
+let output='';for(const stream of [child.stdout,child.stderr])stream.on('data',b=>{output+=b;log.write(b);});
+child.on('error',e=>{log.write(String(e));process.exitCode=1;});
+child.on('close',code=>{const changed=manifest().treeHash!==treeHash;log.end('\nexit='+code+'\ncodeChanged='+changed+'\n');console.log(JSON.stringify({name,exit:code,changed,tail:output.slice(-2200)}));process.exitCode=changed?1:code??1;});
+child.on('exit',()=>setTimeout(()=>{child.stdout.destroy();child.stderr.destroy();},100));

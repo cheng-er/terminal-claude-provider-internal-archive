@@ -1,0 +1,1 @@
+﻿import fs from 'node:fs';const file=new URL('../../stage/terminal-chat/commands.mjs',import.meta.url);fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace("String(text).replace(/[", "String(text).replace(/\\r\\n?/g,'\\n').replace(/["));

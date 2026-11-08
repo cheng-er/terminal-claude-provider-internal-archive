@@ -1,0 +1,17 @@
+import fs from 'node:fs';import path from 'node:path';import assert from 'node:assert/strict';import {mRoot} from './support/snapshot.mjs';import {sha256} from './support/manifest.mjs';
+const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
+const before=path.join(mRoot,'artifacts/runs/m5-3h-before-06-restart'),after=path.join(mRoot,'artifacts/runs/m5-3h-final-06-restart');
+const b=read(path.join(before,'m5-3h-archived-sequence.json')),a=read(path.join(after,'m5-3h-archived-sequence.json'));
+assert.equal(b.creates,2);assert.equal(b.stops,1);assert(b.events.some(e=>e.event.includes('sendTerminalInput')&&e.event.includes('/exit')));assert.deepEqual(b.events.filter(e=>e.event==='createTerminal').map(e=>e.binding.epoch),[2,3]);
+assert.equal(a.creates,1);assert.equal(a.stops,0);assert(!a.events.some(e=>e.event.includes('sendTerminalInput')));assert.deepEqual(a.events.filter(e=>e.event==='createTerminal').map(e=>e.binding.epoch),[2]);
+assert(b.events.filter(e=>e.event==='createTerminal'||e.event==='stop').every(e=>e.lease?.token&&e.source));
+const knownRoot=path.join(mRoot,'artifacts/runs/m5-3h-final-06-known-fail'),known=read(path.join(knownRoot,'s1t-known-restart-sequence.json')),kill=known.events.findIndex(e=>e.event==='kill'),refresh=known.events.findIndex((e,i)=>i>kill&&e.event==='listTerminals'),create=known.events.findIndex(e=>e.event==='createTerminal');assert(kill>=0&&refresh>kill&&create>refresh);assert.equal(known.result.state,'starting');
+const gate=read(path.join(mRoot,'logs/m5-3h-final-gate.json'));assert(gate.complete);const ui=[];
+for(const r of gate.records.filter(r=>r.suite==='ui')){assert.equal(r.exit,0);assert(r.cleanup);const workload=read(r.manifest).runs.find(x=>x.file==='sol-reset-runtime.mjs');assert(workload);const operationEnd=Date.parse(workload.end),root=path.dirname(r.manifest),initial=read(path.join(root,'evidence/m5-3f-hotfix-scenarios.json')).facts.initial,dir=path.join(root,'evidence/registry');
+ const launches=fs.readdirSync(path.join(dir,'launch')).filter(n=>n.endsWith('.json')&&!/\.(settings|exit)\.json$/.test(n)).map(n=>read(path.join(dir,'launch',n))).filter(b=>b.agentId===initial.agentId&&Date.parse(b.startedAt)<=operationEnd).sort((a,b)=>a.epoch-b.epoch);
+ assert.deepEqual(launches.map(b=>b.epoch),[1,2]);const restored=launches[1],file=path.join(root,'evidence/test-logs/fake-'+restored.runId+'.ndjson'),events=fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse);
+ assert(!events.some(e=>e.event==='submit'&&e.text==='/exit'&&e.at<=operationEnd));assert(events.some(e=>e.event==='submit'&&e.text==='RV hello one'));
+ const rv=read(path.join(root,'evidence/m5-3f-e2e.json'));assert.equal(rv.checks.length,12);assert(rv.checks.every(c=>c.ok));assert(!rv.error);
+ ui.push({profile:r.profile,manifest:r.manifest,agentId:initial.agentId,epochs:launches.map(b=>b.epoch),restoredRunId:restored.runId,restoredFakeHash:sha256(fs.readFileSync(file)),operationEnd,exitSubmitsDuringOperation:0,rvChecks:12});
+}
+const result={at:new Date().toISOString(),passed:true,classification:'confirmed independent product defects; no shared-fixture isolation or RV wait needed',minimalBefore:{creates:b.creates,stops:b.stops,epochs:[2,3],file:path.join(before,'m5-3h-archived-sequence.json')},minimalAfter:{creates:a.creates,stops:a.stops,epochs:[2],file:path.join(after,'m5-3h-archived-sequence.json')},stale:{kill,refresh,create,state:known.result.state},ui};fs.writeFileSync(path.join(mRoot,'logs/m5-3h-restart-adjudication.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));

@@ -1,0 +1,1 @@
+﻿import fs from 'node:fs';const f=new URL('upgrade.test.mjs',import.meta.url);fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace('["README.md","hook/notify.mjs"','["process-created.mjs","title-sync.mjs","README.md","hook/notify.mjs"'));

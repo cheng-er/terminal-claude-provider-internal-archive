@@ -1,0 +1,2 @@
+import fs from 'node:fs';const url=new URL('./m5-3-scenarios.mjs',import.meta.url);let s=fs.readFileSync(url,'utf8');const from="out.facts.restarted=restarted;",to="out.facts.restarted=restarted;await wait(()=>ui.js('document.body.innerText.includes(\"已按新的思考强度 low 重启终端\")'));out.facts.restartNoticeVisible='已按新的思考强度 low 重启终端';";
+if(!s.includes(from))throw Error('missing notice insertion');fs.writeFileSync(url,s.replace(from,to));

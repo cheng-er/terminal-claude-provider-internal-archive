@@ -1,0 +1,1 @@
+﻿import fs from 'node:fs';const p=new URL('../../stage/terminal-chat/commands.mjs',import.meta.url);fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace("'privacy','statusline'","'privacy','privacy-settings','tui','statusline'"));

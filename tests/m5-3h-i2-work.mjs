@@ -1,0 +1,7 @@
+import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {mRoot} from './support/snapshot.mjs';
+const hash='47864cee4bc21755c8b1aaaa0b3481d9eb78997c66cf84568f15f3342fffe4f4',baseline='5b9f923d2a1f973f4180f0913b9d368f926530628551a35b08642371cdb2eb3b';
+const gate=path.join(mRoot,'logs/m5-3h-final-05.json');while(!JSON.parse(fs.readFileSync(gate)).complete)await new Promise(r=>setTimeout(r,1000));
+async function run(args,label){const child=spawn(process.execPath,args,{windowsHide:true,stdio:['ignore','pipe','pipe']});let output='';for(const s of [child.stdout,child.stderr])s.on('data',b=>output+=b);const exit=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);});fs.writeFileSync(path.join(mRoot,'logs/m5-3h-'+label+'.log'),JSON.stringify({args,exit})+'\n'+output);console.log(JSON.stringify({label,exit}));return exit;}
+await run([path.join(mRoot,'tests/m5-3h-gates.mjs'),hash,'performance-05','B5continue'],'performance-05-driver');
+if(await run([path.join(mRoot,'tests/m5-3h-i2-install.mjs')],'i2-install'))throw Error('diagnostic install failed');
+for(const [name,h]of [['baseline',baseline],['candidate',hash]])await run([path.join(mRoot,'tests/support/run.mjs'),'--sut',path.join(mRoot,'artifacts/snapshots',h,'terminal-chat'),'--expected-tree-hash',h,'--suite','unit','--profile','i2-diagnostic','--run-root',path.join(mRoot,'artifacts/runs/m5-3h-i2-'+name)],'i2-'+name);

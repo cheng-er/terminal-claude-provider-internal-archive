@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {spawnSync} from 'node:child_process';
+for(const active of [false,true])test('quarantined evidence is informational; active corrupt JSON still blocks: '+active,t=>{
+ const d=fs.mkdtempSync(path.join(import.meta.dirname,'.test-3f-r4-pf-'));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));
+ const put=(f,s)=>{fs.mkdirSync(path.dirname(d+'/'+f),{recursive:true});fs.writeFileSync(d+'/'+f,s);};put('interaction-corrupt/run/evidence.json','{');put('interaction-corrupt/run/raw','broken');put('bindings.json.corrupt-11111111-1111-1111-1111-111111111111','{');put('bindings.json','{"v":1,"bindings":{}}');if(active){put('interactions/run/bad.json','{');put('managed/z.json','{"state":"close-timeout"}');}
+ const snapshot=()=>fs.readdirSync(d,{recursive:true}).sort().map(n=>{const f=d+'/'+n,s=fs.statSync(f);return s.isFile()?[n,s.mtimeMs,fs.readFileSync(f).toString('base64')]:[n];}),before=snapshot();
+ const r=spawnSync(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/tools/rollback-preflight.mjs'),d],{encoding:'utf8',windowsHide:true});assert.equal(r.status,active?1:0,r.stderr);const result=JSON.parse(r.stdout);assert.equal(result.safe,!active);assert.equal(result.counts.quarantinedEvidence,3);assert.equal(result.quarantinedEvidence.length,3);assert.equal(result.badJson.length,active?1:0);assert.equal(result.closeTimeout.length,active?1:0);assert.deepEqual(snapshot(),before);
+});

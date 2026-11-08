@@ -1,0 +1,2 @@
+﻿from pathlib import Path
+p=Path('m5/tests/r3/m5-3g-r1-proof.mjs');s=p.read_text(encoding='utf-8').replace("const units=[checked('final-A',494)","const extra=[checked('final-fixes',10),checked('final-review-repro',2),checked('final-legacy-online'),checked('final-legacy-stage')];\nconst units=[checked('final-A',494)").replace('onlineHash:audit.onlineHash,units,scenes','onlineHash:audit.onlineHash,extra,units,scenes');p.write_text(s,encoding='utf-8')

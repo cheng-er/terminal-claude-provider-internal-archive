@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+const file='m5/stage/terminal-chat/managed-owner.mjs';let s=fs.readFileSync(file,'utf8');
+const old="    if(this.draining){await entry.handoff('协调器关闭，停止尚未完成');return;}\r\n";
+if(!s.includes(old))throw Error('drain guard missing');s=s.replace(old,'');
+s=s.replace("     if(current.runId===b.runId&&!current.recoveryRestart", "     if(j.stopped&&b.notice?.kind==='stop-persist-failed')b.notice=null;\r\n     if(current.runId===b.runId&&!current.recoveryRestart");
+fs.writeFileSync(file,s);
+const probe='m5/tests/r3/m5-3i-stop-failure-probe.mjs';let p=fs.readFileSync(probe,'utf8');
+p=p.replace("await Promise.race([drain,pause(mode==='drain'?17000:1500)]);", "let timer;await Promise.race([drain,new Promise(r=>timer=setTimeout(r,mode==='drain'?17000:1500))]);clearTimeout(timer);");
+p=p.replace("console.log(JSON.stringify(result));process.exit(0);", "console.log(JSON.stringify(result));if(!drained)process.exit(0);");
+fs.writeFileSync(probe,p);

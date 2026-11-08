@@ -1,0 +1,8 @@
+import fs from 'node:fs';import path from 'node:path';
+const file='logs/m5-5b-c1-diagnostics.json',d=JSON.parse(fs.readFileSync(file));
+const records=d.records.map(r=>{const dir=path.dirname(r.manifest),m=JSON.parse(fs.readFileSync(r.manifest)),reset=m.runs.find(x=>x.file==='sol-reset-runtime.mjs'),obs=dir+'/evidence/test-logs/m5-5b-reset-observation.ndjson';
+ const states=fs.existsSync(obs)?fs.readFileSync(obs,'utf8').trim().split('\n').map(JSON.parse).map(x=>({at:x.at,state:x.binding.state,epoch:x.binding.epoch,runId:x.binding.runId,terminalId:x.binding.terminalId,recoveryStart:x.binding.recoveryStart,lastRestartRequest:x.binding.lastRestartRequest,recoveryRestart:x.binding.recoveryRestart})):[];
+ const error=reset?.exitCode!==0?fs.readFileSync(reset.log,'utf8').split('\n').filter(l=>/Error:|at file:/.test(l)).join('\n'):null;
+ return {...r,testHash:m.testHash,resetExit:reset?.exitCode,resetFailure:error,states};});
+const rates=Object.fromEntries(['B5a','B5b-c0'].map(label=>{const rows=records.filter(r=>r.label===label);return [label,{runs:rows.length,failed:rows.filter(r=>r.resetExit!==0).length,fixturePredecessorFailures:rows.filter(r=>r.runs?.[0]?.exitCode!==0).length}];}));
+const out={diagnosticOnly:true,records,rates,corpusHashes:[...new Set(records.map(r=>r.testHash))]};fs.writeFileSync('logs/m5-5b-c1-incidence.json',JSON.stringify(out,null,2));console.log(JSON.stringify({rates,corpusHashes:out.corpusHashes,states:records.map(r=>({id:r.id,resetExit:r.resetExit,states:r.states.map(s=>({state:s.state,epoch:s.epoch,marker:!!s.recoveryStart,receipt:s.recoveryRestart?.status,request:!!s.lastRestartRequest}))}))}));

@@ -1,0 +1,80 @@
+[
+  {
+    "type": "user",
+    "uuid": "compact-real-0",
+    "sessionId": "compact-session",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "isSidechain": false,
+    "message": {
+      "role": "user",
+      "content": "/compact"
+    }
+  },
+  {
+    "type": "file-history-snapshot",
+    "uuid": "compact-real-1",
+    "sessionId": "compact-session",
+    "timestamp": "2026-01-01T00:00:01.000Z"
+  },
+  {
+    "type": "system",
+    "uuid": "compact-real-2",
+    "sessionId": "compact-session",
+    "timestamp": "2026-01-01T00:00:02.000Z",
+    "subtype": "compact_boundary",
+    "isSidechain": false,
+    "compactMetadata": {
+      "trigger": "manual",
+      "preTokens": 460918,
+      "postTokens": 37205
+    },
+    "content": "Conversation compacted"
+  },
+  {
+    "type": "user",
+    "uuid": "compact-real-3",
+    "sessionId": "compact-session",
+    "timestamp": "2026-01-01T00:00:03.000Z",
+    "isCompactSummary": true,
+    "isSidechain": false,
+    "isVisibleInTranscriptOnly": true,
+    "message": {
+      "role": "user",
+      "content": "placeholder compact summary"
+    }
+  },
+  {
+    "type": "user",
+    "uuid": "compact-real-4",
+    "sessionId": "compact-session",
+    "timestamp": "2026-01-01T00:00:04.000Z",
+    "isMeta": true,
+    "isSidechain": false,
+    "message": {
+      "role": "user",
+      "content": "<local-command-caveat>placeholder caveat</local-command-caveat>"
+    }
+  },
+  {
+    "type": "user",
+    "uuid": "compact-real-5",
+    "sessionId": "compact-session",
+    "timestamp": "2026-01-01T00:00:05.000Z",
+    "isSidechain": false,
+    "message": {
+      "role": "user",
+      "content": "<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>"
+    }
+  },
+  {
+    "type": "user",
+    "uuid": "compact-real-6",
+    "sessionId": "compact-session",
+    "timestamp": "2026-01-01T00:00:06.000Z",
+    "isSidechain": false,
+    "message": {
+      "role": "user",
+      "content": "<local-command-stdout>\u001b[2mCompacted (ctrl+o to see full summary)\u001b[22m</local-command-stdout>"
+    }
+  }
+]

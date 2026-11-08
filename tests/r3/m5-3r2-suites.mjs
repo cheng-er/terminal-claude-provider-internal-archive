@@ -1,0 +1,2 @@
+﻿import fs from 'node:fs';import {spawnSync} from 'node:child_process';
+for(const name of ['final-A','final-B']){const f=new URL('../../logs/m5-3r2-intermediate-'+name+'.log',import.meta.url),line=fs.readFileSync(f,'utf8').split('\n')[1],argv=JSON.parse(line.slice('command='.length));const p=spawnSync(process.execPath,[new URL('m5-3r2-run.mjs',import.meta.url).pathname.replace(/^\/([A-Z]:)/,'$1'),name,...argv],{stdio:'inherit',windowsHide:true});if(p.status)process.exit(p.status);}

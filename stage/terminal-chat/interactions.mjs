@@ -1,0 +1,52 @@
+// Per-request mailbox; coordinator generations and HTTP owners are explicit.
+import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
+import {atomicJson} from './registration.mjs';
+import {ownerProcessAlive} from './process-created.mjs';
+export const interactionDir=(directory,runId)=>{if(!/^[a-zA-Z0-9_-]{1,128}$/.test(runId))throw Error('Invalid interaction run');return path.join(directory,'interactions',runId);};
+const put=(file,row)=>{const tmp=file+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(row));fs.renameSync(tmp,file);};
+export function ownerAlive(directory,owner){
+ if(!owner)return true; // Legacy rows remain bounded by their deadline.
+ return ownerProcessAlive(owner);
+}
+export function invalidate(file,row,reason){
+ const text='已失效',completion={state:'cancelled',reason,statusText:text,body:'',update:{sessionUpdate:'tool_call_update',toolCallId:row.params?.toolCall?.toolCallId,title:text,kind:'other',status:'completed',content:[{type:'content',content:{type:'text',text}}]}};
+ const cancelled={...row,state:'cancelled',httpFinished:false,invalidated:true,completion};put(file,cancelled);try{fs.unlinkSync(file.replace(/\.json$/,'.answer'));}catch(e){if(e.code!=='ENOENT')throw e;}return cancelled;
+}
+export function interactionRows(directory,runId,{forceOwner,recoverLegacy=false,now=Date.now()}={}){
+ if(runId===undefined||runId===null)return [];
+ const dir=interactionDir(directory,runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code==='ENOENT')return [];throw e;}
+ return names.filter(n=>/^[-a-z0-9]+\.json$/i.test(n)).flatMap(n=>{
+  const file=path.join(dir,n);
+  try{let row=JSON.parse(fs.readFileSync(file,'utf8'));if(!row||typeof row!=='object'||!row.context||typeof row.id!=='string'||!['pending','answered','expired','cancelled'].includes(row.state))throw Error('Invalid interaction record');if(row.state==='pending'&&((forceOwner&&row.owner?.token!==forceOwner)||recoverLegacy&&!row.owner||Number.isFinite(row.deadline)&&now>=row.deadline||!ownerAlive(directory,row.owner)))row=invalidate(file,row,'owner_or_deadline_lost');return [row];}
+  catch(error){if(error.code==='ENOENT')return [];return [{id:n.slice(0,-5),runId,corrupt:true,state:'blocked',file:n,code:error.code??'INVALID_JSON'}];}
+ });
+}
+export const pendingInteraction=(directory,runId)=>interactionRows(directory,runId).some(r=>r.corrupt||r.state==='pending');
+export function recoverInteractions(directory,forceOwner){let runs=[];try{runs=fs.readdirSync(path.join(directory,'interactions'));}catch(e){if(e.code==='ENOENT')return;throw e;}for(const run of runs)interactionRows(directory,run,{forceOwner,recoverLegacy:true});}
+export function cleanupInteractions(directory,runId){if(!runId)return;interactionDir(directory,runId);for(const sub of ['interactions','notifications']){const root=path.join(directory,sub),dir=path.join(root,runId);if(!path.resolve(dir).startsWith(path.resolve(root)+path.sep)||[root,dir].some(p=>fs.existsSync(p)&&fs.lstatSync(p).isSymbolicLink()))throw Error('Interaction directory must be an owned ordinary path');if(sub==='interactions')for(const row of interactionRows(directory,runId).filter(r=>r.corrupt)){const evidence=path.join(directory,'interaction-corrupt',runId);fs.mkdirSync(evidence,{recursive:true});fs.copyFileSync(path.join(dir,row.file),path.join(evidence,randomUUID()+'-'+row.file));}fs.rmSync(dir,{recursive:true,force:true});}}
+export class InteractionBridge{
+ constructor({directory,terminalId,runId,sessionId,requestPermission,withdrawPermission=async()=>{},emit,log=()=>{}}){Object.assign(this,{directory,terminalId,runId,sessionId,requestPermission,withdrawPermission,emit,log});this.sent=new Set();this.withdrawn=new Set();this.withdrawing=new Set();this.retryAfter=new Map();this.closed=false;}
+ async poll(){
+  if(this.closed)return;
+  for(const row of interactionRows(this.directory,this.runId))try{
+   if(row.corrupt){const key='corrupt:'+row.id;if(!this.sent.has(key)){this.sent.add(key);this.log('interaction-row-corrupt',{runId:this.runId,file:row.file,code:row.code});this.emit({sessionUpdate:'agent_message_chunk',messageId:'interaction-corrupt-'+this.runId+'-'+row.id,content:{type:'text',text:'审批记录损坏，已暂停这个终端的消息投递。请用 /restart-terminal 核验并重开，或保留现场交维护者处理。'}});}continue;}
+   if(row.context.terminalId!==this.terminalId||row.context.runEpoch!==this.runId||row.context.sessionId!==this.sessionId)continue;
+   const key=row.id+':'+row.questionIndex;
+   if(row.state==='pending'&&!this.sent.has(key)){
+    // The ACP provider prefers its cached tool snapshot over request params.
+    // Refresh that same identity before the RPC so saved rules are reviewable.
+    if(row.params?.options?.some(option=>option.kind==='allow_always'))this.emit({sessionUpdate:'tool_call_update',...row.params.toolCall});
+    this.sent.add(key);Promise.resolve().then(()=>this.requestPermission({...row.params,_meta:{'terminal-chat/request-id':row.id,'terminal-chat/question-index':row.questionIndex}})).then(response=>{
+     if(!this.closed&&interactionRows(this.directory,this.runId).some(r=>r.id===row.id&&r.state==='pending'&&r.questionIndex===row.questionIndex))return atomicJson(path.join(interactionDir(this.directory,this.runId),row.id+'.answer'),{id:row.id,context:row.context,questionIndex:row.questionIndex,response});
+    }).catch(e=>this.log('interaction-rpc-error',{id:row.id,error:String(e)}));
+   }
+   if(row.state!=='pending'&&(row.httpFinished||row.invalidated)){
+    if(row.params&&row.state!=='answered'&&!this.withdrawn.has(row.id)&&!this.withdrawing.has(row.id)&&Date.now()>=(this.retryAfter.get(row.id)??0)){
+     this.withdrawing.add(row.id);Promise.resolve().then(()=>this.withdrawPermission(row)).then(()=>{this.withdrawn.add(row.id);this.retryAfter.delete(row.id);}).catch(e=>{this.retryAfter.set(row.id,Date.now()+1000);this.log('interaction-withdraw-error',{id:row.id,error:String(e)});}).finally(()=>this.withdrawing.delete(row.id));
+    }
+    if(!this.sent.has(row.id+':finished')){this.sent.add(row.id+':finished');if(row.params)this.emit(row.completion.update);if(row.completion.notice)this.emit(row.completion.notice);if(row.completion.error)this.log('interaction-error',{id:row.id,error:row.completion.error});}
+   }
+  }catch(e){this.log('interaction-row-error',{id:row.id,error:String(e)});}
+ }
+ close(){this.closed=true;}
+}

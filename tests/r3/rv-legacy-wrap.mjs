@@ -1,0 +1,1 @@
+process.env.TERMINAL_MIRROR_REGISTRY="D:\\CCSwitch\\RemoteAgent\\jobs\\collab-hardening-1101\\m5\\tests\\r3/sol-registry";await import('./fake-claude.mjs');

@@ -1,0 +1,6 @@
+﻿from pathlib import Path
+p=Path('m5/tests/r3/m5-3g-r1-session-scenes.mjs');s=p.read_text(encoding='utf-8');s=s.replace("let uuid=switched.sessionId;", "let uuid=switched.sessionId,pendingLogCount;")
+needle="assert(!row().visibleExited);\n   if(!exitProof&&!fallback)"
+repl="assert(!row().visibleExited);\n   if(fallback){await sleep(2200);const pending=read(dir+'/runs/'+visible.runId+'.json').pendingSessionStart;const records=fs.readdirSync(dir).filter(n=>/^terminal-chat-coordinator-.*\\.ndjson(?:\\.1)?$/.test(n)).flatMap(n=>fs.readFileSync(dir+'/'+n,'utf8').split('\\n').filter(Boolean).map(line=>{try{return JSON.parse(line);}catch{return {};}}));pendingLogCount=records.filter(r=>r.event==='takeover-session-follow-pending'&&r.key===sid&&r.startId===pending.startId).length;assert.equal(pendingLogCount,1);}\n   if(!exitProof&&!fallback)"
+assert needle in s;s=s.replace(needle,repl).replace('out.cases.push({tag,agent:', 'out.cases.push({tag,pendingLogCount,agent:');p.write_text(s,encoding='utf-8')
+p=Path('m5/tests/r3/m5-3g-r1-proof.mjs');s=p.read_text(encoding='utf-8').replace("const notices=read", "assert.equal(sessions.cases.at(-1).pendingLogCount,1);\nconst notices=read");p.write_text(s,encoding='utf-8')

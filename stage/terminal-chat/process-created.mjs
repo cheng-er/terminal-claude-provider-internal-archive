@@ -1,0 +1,31 @@
+﻿import fs from 'node:fs/promises';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
+const run=promisify(execFile);
+async function queryCreated(pid){
+ if(process.platform==='win32'){
+  const {stdout}=await run('powershell.exe',['-NoProfile','-NonInteractive','-Command',`[Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().Ticks.ToString()`],{encoding:'utf8',windowsHide:true,timeout:5000});
+  const value=stdout.trim();if(!/^\d+$/.test(value))throw Error('Owner process creation time unavailable');return value;
+ }
+ const stat=await fs.readFile('/proc/'+pid+'/stat','utf8');return stat.slice(stat.lastIndexOf(')')+2).split(' ')[19];
+}
+// Each live PID is queried once, including failures. kill(0) remains the cheap
+// poll; an observed exit evicts the identity before the PID can be seen again.
+export function createProcessIdentity({query=queryCreated,kill=pid=>process.kill(pid,0),log=(event,detail)=>console.error(JSON.stringify({event,...detail}))}={}){
+ const cache=new Map(),killErrors=new Set();
+ const entry=(pid,logger=log)=>{
+  if(!Number.isInteger(pid)||pid<1)throw Error('Invalid owner PID');
+  if(cache.has(pid))return cache.get(pid);
+  const row={value:undefined};cache.set(pid,row);
+  row.ready=Promise.resolve().then(()=>query(pid)).then(value=>row.value=value).catch(e=>{row.value=null;logger('interaction-owner-identity-unavailable',{pid,code:e.code??'QUERY_FAILED'});return null;});return row;
+ };
+ return {
+  read:(pid,logger)=>entry(pid,logger).ready,
+  alive(owner,logger=log){
+   try{kill(owner.pid);}catch(e){if(e.code==='ESRCH'){cache.delete(owner.pid);killErrors.delete(owner.pid);return false;}if(!killErrors.has(owner.pid)){killErrors.add(owner.pid);logger('interaction-owner-liveness-unavailable',{pid:owner.pid,code:e.code??'QUERY_FAILED'});}return true;}
+   if(!owner.processCreated)return true;
+   const row=entry(owner.pid,logger);return row.value==null||row.value===owner.processCreated;
+  }
+ };
+}
+const identities=createProcessIdentity();
+export const processCreated=(pid,log)=>identities.read(pid,log);
+export const ownerProcessAlive=(owner,log)=>identities.alive(owner,log);

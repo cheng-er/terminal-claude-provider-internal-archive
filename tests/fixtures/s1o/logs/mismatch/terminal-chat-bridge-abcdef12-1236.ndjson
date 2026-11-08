@@ -1,0 +1,1 @@
+{"at":"2026-11-06T00:00:30.000Z","pid":103,"vendor":"0.15.2","daemon":"0.15.3","override":false,"event":"vendor-version-mismatch","direction":"vendor-version-mismatch","message":{"vendor":"0.15.2","daemon":"0.15.3","override":false}}

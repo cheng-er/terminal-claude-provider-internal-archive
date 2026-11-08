@@ -1,0 +1,11 @@
+import {registerHooks} from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+const file=process.env.M5_ISOLATED_CONFIG,root=process.env.M5_RUN_ROOT;
+const rel=file&&root&&path.relative(path.resolve(root),path.resolve(file));
+if(!file||!root||!rel||rel.startsWith('..')||path.isAbsolute(rel))throw Error('Explicit run-root isolation config required');
+if(fs.lstatSync(file).isSymbolicLink()||!fs.lstatSync(file).isFile()||path.relative(fs.realpathSync(root),fs.realpathSync(file)).startsWith('..'))throw Error('Isolation config must be a run-owned regular file');
+const c=JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+const providers=['claude','codex','copilot','cursor','opencode','pi','omp','kimi','kiro','trae','mock','mock-slow'];
+if(providers.some(p=>c.agents?.providers?.[p]?.enabled!==false)||c.daemon?.usage?.enabled!==false||c.pluginsEnabled!==false)throw Error('Unsafe isolation config');
+registerHooks({load(url,context,next){const r=next(url,context);if(url.endsWith('/plugins/builtin/index.js')){const source=String(r.source),needle='list = builtinPlugins';if(!source.includes(needle))throw Error('Builtin loader changed; refuse startup');console.log(JSON.stringify({msg:'M5 isolation enforced',claudeProvider:false,claudeUsageSource:false,usage:false,pid:process.pid}));return {...r,source:source.replace(needle,'list = []')};}return r;}});

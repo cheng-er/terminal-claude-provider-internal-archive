@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {mRoot} from './snapshot.mjs';
+import {sha256} from './manifest.mjs';
+const [runName,label]=process.argv.slice(2);assert(/^[a-z0-9-]+$/i.test(runName)&&/^[a-z0-9-]+$/i.test(label));
+const root=path.join(mRoot,'artifacts/runs',runName),files=fs.readdirSync(root).filter(f=>/^boundary-\d+\.ndjson$/.test(f));
+const events=files.flatMap(file=>fs.readFileSync(path.join(root,file),'utf8').split('\n').filter(Boolean).map(s=>({...JSON.parse(s),trace:file})));
+const guarded=new Set(events.filter(e=>e.type==='bindings').map(e=>e.pid)),children=events.filter(e=>e.type==='process'&&e.pid&&e.args?.some(a=>/(?:coordinator|bridge)\.mjs$/.test(a)));
+const result={runName,algorithmHash:sha256(fs.readFileSync(import.meta.filename)),childCount:children.length,withGuard:children.filter(e=>guarded.has(e.pid)).length,withoutGuard:children.filter(e=>!guarded.has(e.pid)),sources:files.map(file=>({file,sha256:sha256(fs.readFileSync(path.join(root,file)))}))};
+result.pass=result.childCount>0&&result.withoutGuard.length===0;
+fs.writeFileSync(path.join(mRoot,'logs/s1t-guard-preload-audit-'+label+'.json'),JSON.stringify(result,null,2));
+console.log(JSON.stringify({childCount:result.childCount,withGuard:result.withGuard,withoutGuard:result.withoutGuard.length,pass:result.pass}));assert(result.pass);

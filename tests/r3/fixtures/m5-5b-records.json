@@ -1,0 +1,142 @@
+{
+  "parent": [
+    {
+      "parentUuid": null,
+      "isSidechain": false,
+      "type": "assistant",
+      "uuid": "parent-use",
+      "timestamp": "2026-01-01T00:00:00.000Z",
+      "sessionId": "session-fixture",
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "parent-tool",
+            "name": "Agent",
+            "input": {
+              "description": "placeholder task",
+              "subagent_type": "Explore",
+              "run_in_background": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "parentUuid": null,
+      "isSidechain": false,
+      "type": "user",
+      "uuid": "parent-launch",
+      "timestamp": "2026-01-01T00:00:00.000Z",
+      "sessionId": "session-fixture",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "parent-tool",
+            "content": "placeholder launch"
+          }
+        ]
+      },
+      "toolUseResult": {
+        "isAsync": true,
+        "status": "async_launched",
+        "agentId": "child-agent",
+        "description": "placeholder task"
+      }
+    }
+  ],
+  "child": [
+    {
+      "parentUuid": null,
+      "isSidechain": true,
+      "type": "assistant",
+      "uuid": "child-use",
+      "timestamp": "2026-01-01T00:00:00.000Z",
+      "sessionId": "session-fixture",
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "thinking",
+            "thinking": "placeholder thinking"
+          },
+          {
+            "type": "tool_use",
+            "id": "child-read",
+            "name": "Read",
+            "input": {
+              "file_path": "placeholder.txt"
+            }
+          }
+        ]
+      },
+      "agentId": "child-agent"
+    },
+    {
+      "parentUuid": null,
+      "isSidechain": true,
+      "type": "user",
+      "uuid": "child-result",
+      "timestamp": "2026-01-01T00:00:00.000Z",
+      "sessionId": "session-fixture",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "child-read",
+            "content": "placeholder file"
+          }
+        ]
+      },
+      "agentId": "child-agent"
+    },
+    {
+      "parentUuid": null,
+      "isSidechain": true,
+      "type": "assistant",
+      "uuid": "child-answer",
+      "timestamp": "2026-01-01T00:00:00.000Z",
+      "sessionId": "session-fixture",
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "placeholder child answer 占位"
+          }
+        ]
+      },
+      "agentId": "child-agent"
+    }
+  ],
+  "notification": {
+    "parentUuid": null,
+    "isSidechain": false,
+    "type": "user",
+    "uuid": "notification",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "sessionId": "session-fixture",
+    "message": {
+      "role": "user",
+      "content": "<task-notification>\n<task-id>child-agent</task-id>\n<tool-use-id>parent-tool</tool-use-id>\n<status>completed</status>\n<summary>placeholder completion</summary>\n<result>placeholder result</result>\n</task-notification>"
+    },
+    "origin": {
+      "kind": "task-notification",
+      "producer": "placeholder",
+      "runId": "placeholder"
+    },
+    "promptSource": "system",
+    "turnOrigin": "task_notification"
+  },
+  "queue": {
+    "type": "queue-operation",
+    "operation": "enqueue",
+    "timestamp": "2026-01-01T00:00:00.000Z",
+    "sessionId": "session-fixture",
+    "content": "<task-notification>\n<task-id>child-agent</task-id>\n<tool-use-id>parent-tool</tool-use-id>\n<status>completed</status>\n<summary>placeholder completion</summary>\n<result>placeholder result</result>\n</task-notification>"
+  }
+}

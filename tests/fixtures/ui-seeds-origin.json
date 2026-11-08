@@ -1,0 +1,6 @@
+{
+  "source": "tests/r3/fixture/m5-3e.avif",
+  "bytes": 315,
+  "sha256": "1fa6442f7801f77983a4277f91942e2df12265d816a6be5626ca5aca031b0d3e",
+  "reason": "inherited unsupported-format file picker fixture, copied as immutable input; historical original unchanged"
+}

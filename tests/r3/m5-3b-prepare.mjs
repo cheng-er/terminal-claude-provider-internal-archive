@@ -1,0 +1,4 @@
+﻿import fs from 'node:fs';const root=import.meta.dirname;
+for(const f of ['run.mjs','start-web.ps1','stop-web.ps1','stop-daemon.ps1','cleanup.ps1','health.ps1','audit.mjs','ui-extra.mjs','manual-title.mjs','title-persist.mjs','manual-persist.mjs','isolation.mjs','setup.mjs']){const src=root+'/m5-3r3-'+f,actual=fs.existsSync(src)?src:root+'/m5-3r2-'+f;fs.writeFileSync(root+'/m5-3b-'+f,fs.readFileSync(actual,'utf8').replaceAll('m5-3r3','m5-3b').replaceAll('m5-3r2','m5-3b'));}
+fs.copyFileSync(root+'/../../logs/m5-3-final-code-sha256.json',root+'/../../logs/m5-3b-before-code-sha256.json');
+let file=root+'/m5-3b-audit.mjs',s=fs.readFileSync(file,'utf8').replaceAll('m5-2-final-code-sha256.json','m5-3b-before-code-sha256.json').replaceAll('m5-3-final-code-sha256.json','m5-3b-final-code-sha256.json');fs.writeFileSync(file,s);

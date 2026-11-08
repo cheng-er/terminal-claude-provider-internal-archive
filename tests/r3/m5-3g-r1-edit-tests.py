@@ -1,0 +1,4 @@
+﻿from pathlib import Path
+p=Path('m5/tests/r3/m5-3g-r1-fixes.test.mjs');s=p.read_text(encoding='utf-8').replace('pending(f,undefined)','pending(f,null)').replace("assert.equal(read(h.dir+'/intents/'+h.sid+'.json').sessionFallbackNoticeAck,'fallback-1');", "await waitFor(()=>read(h.dir+'/intents/'+h.sid+'.json').sessionFallbackNoticeAck==='fallback-1');");p.write_text(s,encoding='utf-8')
+p=Path('m5/tests/r3/m5-3g-session.test.mjs');s=p.read_text(encoding='utf-8-sig').replace('await assert.rejects(f.poll(),/transcript/);','await f.poll();').replace('if(pending)await assert.rejects(f.poll(),/transcript/);else await f.poll();','await f.poll();').replace('await assert.rejects(f.poll());','await assert.rejects(f.worker.followVisibleSession(f.current(),f.state,async()=>{}));');p.write_text(s,encoding='utf-8')
+

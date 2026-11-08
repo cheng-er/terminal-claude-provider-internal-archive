@@ -1,0 +1,9 @@
+import fs from 'node:fs';import path from 'node:path';import {spawn,spawnSync} from 'node:child_process';
+const m=path.resolve(import.meta.dirname,'..'),hashes={B5a:'aa9e03bab152b9f15378c2dc69144ea5734a9213f8d00998f63558d3db5ea81b','B5b-c0':'3ae0a67673611278bef69f99c3efdc67265cad1225adb379ec9d5645f9e3a002'},records=[];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+for(let i=1;i<=5;i++)for(const [label,hash]of Object.entries(hashes)){
+ const id='c1-diag-'+label+'-'+i;for(;;){const x=spawnSync('powershell',['-NoProfile','-Command',"$p=@(Get-NetTCPConnection -State Listen -LocalPort 6960,18460 -ErrorAction SilentlyContinue);if($p.Count){$p | Select-Object LocalPort,OwningProcess | ConvertTo-Json -Compress;exit 2};exit 0"],{encoding:'utf8',windowsHide:true});if(x.status===0)break;if(x.status!==2)throw Error(x.stderr);console.log('Waiting for existing listeners '+x.stdout);await sleep(10000);}
+ const child=spawn(process.execPath,[path.join(m,'tests/m5-5b-run.mjs'),hash,'ui','reset-diagnostic',id],{cwd:m,windowsHide:true,stdio:['ignore','pipe','pipe']});let output='';for(const s of [child.stdout,child.stderr])s.on('data',b=>output+=b);const exitCode=await new Promise((r,j)=>{child.on('error',j);child.on('close',r);});
+ const file=path.join(m,'artifacts/runs/m5-5b-'+id+'/manifest.json'),receipt=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):null;
+ const record={label,iteration:i,id,hash,diagnosticOnly:true,exitCode,manifest:file,counts:receipt?.counts,validation:receipt?.validation,cleanup:receipt?.cleanup?.ok,runs:receipt?.runs?.map(r=>({file:r.file,exitCode:r.exitCode,counts:r.counts,failures:r.failures,log:r.log})),error:receipt?.error,output};records.push(record);fs.writeFileSync(path.join(m,'logs/m5-5b-c1-diagnostics.json'),JSON.stringify({diagnosticOnly:true,records},null,2));console.log(JSON.stringify(record));if(!receipt?.cleanup?.ok)throw Error('Diagnostic cleanup failed; stop before further runs');
+}

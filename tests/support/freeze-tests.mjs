@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {mRoot} from './snapshot.mjs';
+import {sha256} from './manifest.mjs';
+import {corpusSources,hashTestCorpus,excludedCorpusInventory} from './corpus-scope.mjs';
+const files=corpusSources(mRoot),corpusScope=excludedCorpusInventory(mRoot);
+const runner=fs.readFileSync(path.join(import.meta.dirname,'run.mjs'),'utf8'),harness=JSON.parse(runner.match(/const harness=(\[[^;]+\])/)[1].replaceAll("'",'"'));
+const core=harness.map(file=>({file,sha256:sha256(fs.readFileSync(path.join(import.meta.dirname,file)))})),catalog=sha256(fs.readFileSync(path.join(mRoot,'tests/cases.json'))),legacy=sha256(fs.readFileSync(path.join(mRoot,'tests/fixtures/legacy-upgrade.test.mjs')));
+const testHash=hashTestCorpus({files,core,catalog,legacy});
+const label=process.argv[2]??'final';if(!/^[a-z0-9-]+$/.test(label))throw Error('invalid freeze label');const target=path.join(mRoot,'logs/s1t-test-freeze-'+label+'.json');if(fs.existsSync(target))throw Error('final freeze already exists; do not overwrite');
+fs.writeFileSync(target,JSON.stringify({at:new Date().toISOString(),testHash,node:process.version,files,core,catalog,legacy,corpusScope,authorization:'M5-3i 补充 2; M5-4-S1-T-补充5.md',policy:'Both final phase gates must match this testHash; actual rebound execution hashes remain separately recorded. Only the four expressly authorized prefixes are excluded. Any other core/source/catalog edit requires a new freeze and reruns.'},null,2));
+console.log(JSON.stringify({testHash,sources:files.length,core:core.length}));

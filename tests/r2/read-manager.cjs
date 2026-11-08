@@ -1,0 +1,1 @@
+const fs=require('fs');fs.writeFileSync(__dirname+'/logs/source-agent-manager.js',fs.readFileSync('C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/agent/agent-manager.js'));

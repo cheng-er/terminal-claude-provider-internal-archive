@@ -1,0 +1,3 @@
+import fs from 'node:fs';import {DaemonClient} from '../../stage/terminal-chat/sdk.mjs';
+const root=import.meta.dirname,c=new DaemonClient({url:'ws://127.0.0.1:6960/ws',clientId:'m4-gate',clientType:'cli',reconnect:{enabled:false}});await c.connect();
+try{console.log(await c.reloadDaemonConfig());const r=await c.createAgent({workspaceId:JSON.parse(fs.readFileSync(root+'/fixture/workspace.json')).workspace.id,config:{provider:'gate-probe',cwd:root+'/fixture/cwd',title:'M4 Gate 1 · Offline ACP'}});fs.writeFileSync(root+'/fixture/gate-agent.json',JSON.stringify(r));console.log(r.id);}finally{await c.close();}

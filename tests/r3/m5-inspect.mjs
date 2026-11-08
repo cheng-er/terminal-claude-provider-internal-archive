@@ -1,0 +1,3 @@
+import fs from 'node:fs';import {DaemonClient} from '../../stage/terminal-chat/sdk.mjs';import {connect,click,js,shot,close,sleep} from './cdp.mjs';
+const info=JSON.parse(fs.readFileSync(import.meta.dirname+'/fixture/m5-agent.json'));const c=new DaemonClient({url:'ws://127.0.0.1:6960/ws',clientId:'m5-inspect',clientType:'cli',reconnect:{enabled:false}});
+try{await c.connect();console.log(JSON.stringify(await c.fetchAgentTimeline(info.agentId,{limit:100})));await connect();await click('[data-testid="workspace-tab-agent_'+info.agentId+'"]');await sleep(1500);console.log(await js('document.body.innerText'));await shot('m5-2-notice-debug');}finally{await c.close();await close();}

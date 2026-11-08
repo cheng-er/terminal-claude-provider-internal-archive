@@ -1,0 +1,5 @@
+﻿from pathlib import Path
+p=Path('m5/tests/r3/fake-claude.mjs');s=p.read_text(encoding='utf-8').replace("let rewriteImages=false,exitTranscript=true,switchSource;", "let rewriteImages=false,exitTranscript=true,switchSource,hookCwd=process.env.TERMINAL_CHAT_MANAGED_AGENT?process.cwd():root+'/fixture/cwd';")
+s=s.replace("cwd:process.env.TERMINAL_CHAT_MANAGED_AGENT?process.cwd():root+'/fixture/cwd'",'cwd:hookCwd').replace("log('hook',{eventName:event,status:r.status,err:r.stderr})", "log('hook',{eventName:event,status:r.status,err:r.stderr,cwd:hookCwd})").replace("sessionId,workspaceId,lazy,program:","sessionId,workspaceId,lazy,launchCwd:hookCwd,program:")
+s=s.replace("    input='';if(autoBusy", "   if(input.startsWith('FAKE_BASH_CD ')){const target=path.resolve(hookCwd,input.slice(13)),old=hookCwd;fs.mkdirSync(target,{recursive:true});append('assistant',[{type:'tool_use',id:randomUUID(),name:'Bash',input:{command:'cd '+target}}]);hookCwd=target;log('bash-cd',{from:old,to:hookCwd});}\n    input='';if(autoBusy")
+p.write_text(s,encoding='utf-8')

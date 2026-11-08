@@ -1,0 +1,3 @@
+import fs from 'node:fs';import {connect,click,js,shot,close,sleep} from './cdp.mjs';
+const p=JSON.parse(fs.readFileSync(new URL('../../logs/m5-2-r3-p12.json',import.meta.url)));
+try{await connect();await click('[data-testid$="'+p.background.workspace.id+'"]');await sleep(300);await click('[data-testid=workspace-new-tab-button]');await sleep(300);await shot('m5-2-p1-terminal-picker');console.log(await js('document.body.innerText'));console.log(await js(`Array.from(document.querySelectorAll('[data-testid]')).map(e=>e.getAttribute('data-testid')).filter(x=>/terminal|tab|menu/.test(x))`));}finally{await close();}

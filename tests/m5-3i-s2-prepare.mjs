@@ -1,0 +1,14 @@
+import fs from 'node:fs';import path from 'node:path';import assert from 'node:assert/strict';
+import {mRoot} from './support/snapshot.mjs';import {manifest,sha256} from './support/manifest.mjs';
+const read=f=>JSON.parse(fs.readFileSync(path.join(mRoot,f),'utf8').replace(/^\uFEFF/,'')),hash=manifest(path.join(mRoot,'stage/terminal-chat')).treeHash;
+assert.equal(hash,'fcdc8994a2850abf603425726ae5301669a0942926ae199cfb22d06b399daaa7');
+const target=path.join(mRoot,'logs/m5-3i-s2-start.json');assert(!fs.existsSync(target));
+const prior=read('logs/m5-3i-r2-start.json'),extra=['m5-3i-stop-receipt.test.mjs','m5-3i-stop-failure.test.mjs','m5-3i-stop-failure-probe.mjs','m5-3i-stop-failure-client.mjs'].map(f=>({file:'tests/r3/'+f,sha256:sha256(fs.readFileSync(path.join(mRoot,'tests/r3',f)))}));
+fs.writeFileSync(target,JSON.stringify({at:new Date().toISOString(),hash,protectedFiles:[...prior.protectedFiles,...extra],product:manifest(path.join(mRoot,'stage/terminal-chat'))},null,2));
+for(const name of ['final-convergence.json','final-code-sha256.json','final-health.json','delivery-sha256.json'])fs.copyFileSync(path.join(mRoot,'logs/m5-3i-'+name),path.join(mRoot,'logs/m5-3i-s2-prior-'+name));
+fs.copyFileSync(path.join(mRoot,'tests/m5-3i-proof.mjs'),path.join(mRoot,'logs/m5-3i-s2-prior-proof.mjs'));fs.copyFileSync(path.join(mRoot,'M5-3i-实施报告.md'),path.join(mRoot,'logs/m5-3i-s2-prior-report.md'));
+let p=path.join(mRoot,'tests/support/adapter.mjs'),s=fs.readFileSync(p,'utf8');s=s.replace("['owned.mjs','owned.test.mjs'","['corpus-scope.mjs','owned.mjs','owned.test.mjs'");fs.writeFileSync(p,s);
+const catalogPath=path.join(mRoot,'tests/cases.json'),c=read('tests/cases.json'),name='exact corpus exclusions preserve drift detection for every other source',id='m5-3i-s2-corpus-scope',profiles=['A','legacy-A','self','legacy-self'];
+const entry={id,file:'m5-3i-corpus-scope.test.mjs',suite:'unit',profiles,required:true,tags:['regression','corpus-scope','drift-guard'],assertions:[{id:'assert-'+sha256(name).slice(0,16),name}]};c.cases.push(entry);for(const p of profiles)c.requiredProfiles[p].unit.push(id);fs.writeFileSync(catalogPath,JSON.stringify(c,null,2));
+const coverage=read('tests/coverage-map.json');coverage.m5_3i_supplement2={authorization:'M5-3i 补充 2',productHash:hash,cases:[entry],excludedPrefixes:['tests/r3/s1l-','tests/r3/s1o-','tests/fixtures/s1l/','tests/fixtures/s1o/'],contracts:['only exact prefixes excluded; external files untouched','freeze, runtime enumeration and testHash share exclusion rules','outside-prefix addition changes testHash','all final runs use identical testHash; modified core requires full rerun']};fs.writeFileSync(path.join(mRoot,'tests/coverage-map.json'),JSON.stringify(coverage,null,2));
+console.log(JSON.stringify({hash,protectedFiles:prior.protectedFiles.length+extra.length}));

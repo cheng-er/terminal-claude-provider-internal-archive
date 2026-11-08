@@ -1,0 +1,1 @@
+const fs=require('fs');const r="D:\\CCSwitch\\RemoteAgent\\jobs\\collab-hardening-1101\\m4";const a='C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/';for(const [name,p]of [['envelope','server/agent/agent-messages/envelope.js'],['session','server/session.js']])fs.writeFileSync(r+'/logs/source-'+name+'.js',fs.readFileSync(a+p));

@@ -1,0 +1,7 @@
+import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {mRoot} from './snapshot.mjs';
+const b='9b992893df6f9095ed84d380a8386437465e9a58c16b276074e0de005fdae37e',c='6a017b93a6f5cfb8247415eaa39664896e920030d3c16961c3bbacb3bb04aee1',results=[];
+for(const [n,hash,suite,profile]of [['03-b5b-ui',b,'ui','m5-5c-s1-diagnostic'],['04-b5b-i2',b,'unit','m5-5c-s1-i2'],['05-c1-i2',c,'unit','m5-5c-s1-i2']]){
+ const runRoot=path.join(mRoot,'artifacts/runs/m5-5c-s1-'+n),log=path.join(mRoot,'logs/m5-5c-s1-'+n+'.log'),args=[path.join(mRoot,'tests/support/run.mjs'),'--sut',path.join(mRoot,'artifacts/snapshots',hash,'terminal-chat'),'--expected-tree-hash',hash,'--suite',suite,'--profile',profile,'--run-root',runRoot],fd=fs.openSync(log,'wx');
+ const child=spawn(process.execPath,args,{cwd:path.dirname(mRoot),windowsHide:true,stdio:['ignore',fd,fd]});const exitCode=await new Promise((r,j)=>{child.on('close',r);child.on('error',j);});fs.closeSync(fd);const receipt=JSON.parse(fs.readFileSync(path.join(runRoot,'manifest.json')));results.push({diagnostic:true,command:[process.execPath,...args],cwd:path.dirname(mRoot),hash,exitCode,runRoot,counts:receipt.counts,failures:receipt.runs.flatMap(r=>r.failures??[]),cleanup:receipt.cleanup.ok});fs.writeFileSync(path.join(mRoot,'logs/m5-5c-s1-diagnostics.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results.at(-1)));
+}
+process.exitCode=results.some(r=>r.exitCode!==0)?1:0;

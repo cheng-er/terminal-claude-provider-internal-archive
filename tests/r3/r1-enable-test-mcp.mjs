@@ -1,0 +1,2 @@
+import fs from 'node:fs';import {DaemonClient} from '../../stage/terminal-chat/sdk.mjs';import {root,aid} from './common.mjs';
+const file=root+'/paseo-home/config.json',config=JSON.parse(fs.readFileSync(file));config.agents.providers['terminal-claude'].options.supportsMcpServers=true;fs.writeFileSync(file,JSON.stringify(config,null,2));const c=new DaemonClient({url:'ws://127.0.0.1:6960/ws',clientId:'m4-test-mcp'});await c.connect();try{await c.reloadDaemonConfig();await c.refreshAgent(aid('r1-alpha'));}finally{await c.close();}

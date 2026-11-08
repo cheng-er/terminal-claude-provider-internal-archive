@@ -1,0 +1,436 @@
+// ACP terminal chat: durable delivery and read-only transcript projection.
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import {randomUUID} from 'node:crypto';
+import {TranscriptReader,SubagentReader,subagentDirectory} from './plugin/server/reader.mjs';
+import {Normalizer} from './plugin/server/parser.mjs';
+import {ChangeHub} from './plugin/server/changes.mjs';
+import {ReadinessBarrier} from './readiness.mjs';
+import {StringDecoder} from 'node:string_decoder';
+import {createLogger,acpSummary,processLogFile} from './logging.mjs';
+import {registrationPath,observeTranscript,withRegistrationLock,writeRegistration,isSessionSwitchEnd} from './registration.mjs';
+import {DaemonClient} from './sdk.mjs';
+import {localEndpoint} from './readiness.mjs';
+import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
+import {Activity} from './activity.mjs';
+import {Streaming} from './streaming.mjs';
+import {ManagedBridge,notice as resumeNotice} from './managed-bridge.mjs';
+import {missingRecoveryNotice} from './recovery-access.mjs';
+import {InteractionBridge,pendingInteraction} from './interactions.mjs';
+import {discoverCommands,routeCommand,handleSettingsCommand,commandNotice,forwardNotice,NativeCommands} from './commands.mjs';
+import {LocalOutputChoices} from './local-command.mjs';
+import {readTakeover,takeoverGate} from './takeover-state.mjs';
+import {blocksDelivery} from './takeover.mjs';
+import {saveImages} from './attachments.mjs';
+import os from 'node:os';import {ResumeGuard,readResumePrompt,configOptions} from './managed-contract.mjs';
+import {fallbackNotice} from './hook/notify.mjs';
+import {throwIfCancelled,pauseControl} from './control.mjs';
+import {TitleSync} from './title-sync.mjs';
+import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
+const insideInstall=p=>{const rel=path.relative(import.meta.dirname,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
+function runtimeRegistry(){
+ const parent=path.dirname(import.meta.dirname),files=[];
+ if(process.env.TERMINAL_CHAT_RUNTIME)files.push(process.env.TERMINAL_CHAT_RUNTIME);
+ files.push(path.join(parent,'terminal-chat-state','terminal-chat-runtime.json'),path.join(parent,'terminal-chat-runtime.json'),path.join(import.meta.dirname,'terminal-chat-runtime.json'));
+ for(const file of files){try{const c=JSON.parse(fs.readFileSync(file,'utf8'));if(typeof c.registry==='string'&&path.isAbsolute(c.registry)&&!insideInstall(c.registry))return c.registry;}catch{}}
+ return null;
+}
+// The install directory is never a registry default: without an explicit or
+// runtime-derived absolute location there is nothing to bind and nothing is written.
+const directory=process.env.TERMINAL_CHAT_REGISTRY?(path.isAbsolute(process.env.TERMINAL_CHAT_REGISTRY)&&!insideInstall(process.env.TERMINAL_CHAT_REGISTRY)?process.env.TERMINAL_CHAT_REGISTRY:null):runtimeRegistry();
+let terminalId=process.env.TERMINAL_CHAT_ID;
+let runId=process.env.TERMINAL_CHAT_RUN_ID;
+if(runId&&!/^[a-zA-Z0-9_-]{1,128}$/.test(runId))throw Error('Invalid run binding');
+let regFile=directory&&terminalId?registrationPath(directory,terminalId,runId):null;
+const logDirectory=process.env.TERMINAL_CHAT_LOG_DIR??(process.env.TERMINAL_CHAT_LOG?path.dirname(process.env.TERMINAL_CHAT_LOG):undefined);
+const logFile=processLogFile(logDirectory,'bridge',process.env.PASEO_AGENT_ID||terminalId);
+const log=createLogger(logFile);
+let freshCommands=false;
+const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd,signal)=>{
+ const client=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-command-list-'+randomUUID(),clientType:'cli',reconnect:{enabled:false}});
+ const abort=()=>{void client.close();};signal.addEventListener('abort',abort,{once:true});
+ try{if(signal.aborted)throw Error('command list cancelled');await client.connect();if(signal.aborted)throw Error('command list cancelled');const response=await client.listCommands({agentId:'draft-'+randomUUID(),draftConfig:{provider:'claude',cwd,model:'claude-opus-5-5',modeId:'default'}}),payload=response?.payload??response;if(payload?.error)throw Error(String(payload.error));return payload?.commands;}
+ finally{signal.removeEventListener('abort',abort);await client.close();}
+}}):null;
+const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),log));
+log('process',{terminalId,event:'start'});
+const send=message=>{process.stdout.write(JSON.stringify(message)+'\n');log('out',acpSummary(message));};
+let transportClosed=false;
+const displayNotice=(messageId,value)=>new Promise((resolve,reject)=>{
+ if(transportClosed||process.stdout.destroyed){reject(Error('ACP transport closed'));return;}
+ const message={jsonrpc:'2.0',method:'session/update',params:{sessionId,update:{sessionUpdate:'agent_message_chunk',messageId,content:{type:'text',text:value}}}};
+ process.stdout.write(JSON.stringify(message)+'\n',error=>{if(error)reject(error);else{log('out',acpSummary(message));resolve();}});
+});
+process.stdout.on('error',error=>{transportClosed=true;currentPrompt?.controller.abort();log('transport-error',{error:String(error)});});
+const result=(id,value)=>send({jsonrpc:'2.0',id,result:value});
+const permissionReplies=new Map();
+function requestPermission(params){const id='permission-'+randomUUID();return new Promise((resolve,reject)=>{permissionReplies.set(id,{resolve,reject});send({jsonrpc:'2.0',id,method:'session/request_permission',params});});}
+// A native durable timeline must not be replaced by M1's 300-row panel tail.
+let boundOptions,interactions,commands,boundAgentId,pendingTitle,titleSync,titleUpdating=false;
+function flushTitle(){if(!pendingTitle||titleUpdating||!terminalClient||!boundAgentId||!titleSync)return;const title=pendingTitle,agentId=boundAgentId,client=terminalClient,sync=titleSync;titleUpdating=true;void sync.apply(client,title).then(applied=>{if(applied!==false&&boundAgentId===agentId&&pendingTitle===title)pendingTitle=null;}).catch(e=>log('title-update-error',{error:String(e)})).finally(()=>titleUpdating=false);}
+const transcriptReader=()=>new TranscriptReader({window:Infinity,getModel:()=>boundOptions?.model});
+let sessionId, hub, barrier, delivery, activity, streaming, terminalClient, reader=transcriptReader(), childReader=new SubagentReader(), normalizer=new Normalizer(), version=0, registration, warning,clearPending=false;
+const outputs=new Map(),inputs=new Map(),sentTools=new Set(),messageIds=new Map();
+const localOutputs=new Map(),localOutputSent=new Set();
+const localOutputChoices=directory?new LocalOutputChoices({directory}):null;
+function showLocalOutput(row){const chosen=localOutputChoices?.choose(row)??row;text(row.id,chosen.text);localOutputSent.add(row.id);clearTimeout(localOutputs.get(row.id)?.timer);localOutputs.delete(row.id);}
+function flushLocalOutputs({force=false}={}){for(const [id,item]of localOutputs){if(force||item.row.format==='markdown'||Date.now()-item.at>=1500){try{showLocalOutput(item.row);}catch(e){log('local-output-persist-failed',{id,error:String(e)});}}}}
+const exitPlans=new Map();
+const interactionCompletions=new Map();
+const notificationSeen=new Set();
+const emitUpdate=u=>send({jsonrpc:'2.0',method:'session/update',params:{sessionId,update:u}});
+const deferredTools=new Map();
+const forward=u=>barrier?barrier.push(u):emitUpdate(u);
+const update=u=>{if(u.toolCallId&&streaming?.hasPending()){deferredTools.set(u.toolCallId,u);return;}if(u.toolCallId)deferredTools.delete(u.toolCallId);forward(u);};
+function flushTools(){if(streaming?.hasPending())return;for(const u of deferredTools.values())forward(u);deferredTools.clear();}
+// Delivery cards belong exclusively to the foreground that created them.
+// On load, replay frozen snapshots only; never update them from a later turn.
+let replayingCards=false,replaying=false,replaySeen=new Set(),replayPending=[];
+const recorded=e=>!!(e.recordId&&delivery?.state.recordMap[e.recordId]===e.id);
+function replayDelivery(e){if(!e||replaySeen.has(e.id))return;replaySeen.add(e.id);delivery.replayEntry(e);}
+function replayBefore(at){
+ const t=Date.parse(at);if(!Number.isFinite(t))return;
+ while(replayPending.length&&replayPending[0].createdAt<=t)replayDelivery(replayPending.shift());
+}
+const deliveryUpdate=u=>{if(!replayingCards&&!u.rawInput?.compaction&&u.sessionUpdate==='tool_call_update'&&!activity?.active?.entries.includes(u.rawInput?.messageId)&&!activity?.pending(u.rawInput?.messageId)&&!activity?.transferredId(u.rawInput?.messageId))return;forward(u);activity?.checkDelivery();};
+const text=(messageId,value,user=false)=>update({sessionUpdate:user?'user_message_chunk':'agent_message_chunk',messageId,content:{type:'text',text:value}});
+function publish(){
+ const delta=normalizer.delta(version);version=delta.version;
+ for(const row of delta.rows){
+  if(replaying)replayBefore(row.at);
+  if(row.localOutput){if(!localOutputSent.has(row.id)){if(localOutputChoices?.read(row.id))showLocalOutput(row);else{const pending=localOutputs.get(row.id);if(pending&&Date.now()-pending.at>=1500)flushLocalOutputs();if(!localOutputSent.has(row.id)){const timer=pending?.timer??setTimeout(()=>flushLocalOutputs(),1500);localOutputs.set(row.id,{row,at:pending?.at??Date.now(),timer});flushLocalOutputs();}}}continue;}
+  flushLocalOutputs({force:true});
+  if(row.kind==='compaction'){
+   const entry=delivery?.findEntry(delivery?.state.recordMap[row.commandId])??delivery?.allEntries().find(e=>e.compactionRecordId===row.id.replace(/^compact:/,''));
+   if(entry){if(replaying)replayDelivery(entry);continue;}
+   const known=sentTools.has(row.id);sentTools.add(row.id);update({sessionUpdate:known?'tool_call_update':'tool_call',toolCallId:row.id,title:row.title,kind:'other',status:row.status,content:[{type:'content',content:{type:'text',text:row.title}}]});continue;
+  }
+  if(['assistant','user','divider'].includes(row.kind)){
+   if(row.kind==='assistant'&&streaming?.suppress(row.id))continue;
+   if(row.kind==='user'){
+    const mapped=delivery?.state.recordMap[row.id];
+    if(mapped){if(replaying)replayDelivery(delivery.findEntry(mapped));continue;}
+   }
+   if(row.kind==='divider'&&row.text==='会话已清空'){clearPending=true;continue;}
+   const id=row.kind==='assistant'?(messageIds.get(row.id.replace(/:\d+$/,''))??row.id):row.id;
+   text(id,row.kind==='divider'?'\n── '+row.text+' ──\n':row.text,row.kind==='user');
+   // Paseo buffers user chunks until a non-user update, even outside a turn.
+   if(row.kind==='user')text('flush-'+row.id,'');
+  }
+  else if(row.kind==='tool'){
+   const known=sentTools.has(row.toolId);sentTools.add(row.toolId);
+   const unknown=row.state==='unknown';
+   update({sessionUpdate:known?'tool_call_update':'tool_call',toolCallId:row.toolId,
+    title:row.description+(unknown?'（状态未知）':'')+(interactionCompletions.has(row.toolId)?' · '+interactionCompletions.get(row.toolId).title:''),kind:interactionCompletions.get(row.toolId)?.kind??({Bash:'execute',PowerShell:'execute',Read:'read',Edit:'edit',Write:'edit',Grep:'search',Glob:'search'})[row.name]??'other',
+    status:({running:'in_progress',complete:'completed',failed:'failed',unknown:'failed'})[row.state],
+    rawOutput:unknown?{message:'状态未知：没有收到工具结束记录'}:row.state==='failed'?{message:outputs.get(row.toolId)??'工具执行失败'}:undefined,
+    rawInput:inputs.get(row.toolId),content:[...(interactionCompletions.get(row.toolId)?.content??[]),...(exitPlans.has(row.toolId)?[{type:'content',content:{type:'text',text:exitPlans.get(row.toolId)}}]:unknown?[{type:'content',content:{type:'text',text:'状态未知：没有收到工具结束记录'}}]:row.notificationText?[{type:'content',content:{type:'text',text:row.notificationText}}]:outputs.has(row.toolId)?[{type:'content',content:{type:'text',text:outputs.get(row.toolId)}}]:[]),...(row.subagentText?[{type:'content',content:{type:'text',text:row.subagentText}}]:[])]});
+  }
+ }
+}
+function accept(record){
+ if(record.isSidechain){normalizer.accept(record);return;}
+ delivery?.displayRecord(record);
+ delivery?.observeCompaction(record);
+ activity?.record(record,{replay:replaying});
+ streaming?.transcript(record);
+ for(const u of reader.extras.observe(record)){if(u.sessionUpdate==='session_info_update')pendingTitle=u.title;if(u.sessionUpdate==='tool_call'){if(sentTools.has(u.toolCallId))continue;sentTools.add(u.toolCallId);exitPlans.set(u.toolCallId,u.rawInput.plan);}update(u);}
+ if(record.type==='assistant')messageIds.set(record.uuid??record.id,record.message?.id??record.uuid??record.id);
+ const blocks=Array.isArray(record.message?.content)?record.message.content:[];
+ const unsupported=blocks.filter(b=>!['text','thinking','tool_use','tool_result','image'].includes(b.type)).length;
+ if(unsupported)log.count('unsupported-blocks','blocks',{count:unsupported});
+ for(const b of blocks){
+  if(b.type==='tool_use')inputs.set(b.id,b.input);
+  if(b.type==='tool_result'){
+   const raw=typeof b.content==='string'?b.content:Array.isArray(b.content)?b.content.flatMap(c=>c.type==='text'?[c.text??'']:c.type==='image'?['[图片]']:[]).join('\n'):'';
+   outputs.set(b.tool_use_id,new StringDecoder('utf8').write(Buffer.from(raw).subarray(0,4000)));
+  }
+ }
+ const before=normalizer.version;normalizer.accept(record);
+ if(normalizer.version===before)log.count('skipped-record',record.type,{type:record.type});
+ // Auxiliary identities follow the same bounded window as the M1 tool cache.
+ for(const map of [outputs,inputs,messageIds])while(map.size>1200)map.delete(map.keys().next().value);
+}
+async function refresh(){
+ if(!terminalId||!directory||!regFile)return false;
+ try{
+  streaming?.poll();
+  if(!/^[a-zA-Z0-9_-]{1,128}$/.test(terminalId))throw Error('终端绑定无效');
+  const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));
+  if(reg.v!==1||reg.terminalId!==terminalId||!reg.sessionId||!path.isAbsolute(reg.transcriptPath)||(process.env.TERMINAL_CHAT_WORKSPACE&&reg.workspaceId!==process.env.TERMINAL_CHAT_WORKSPACE))throw Error('登记文件无效或工作区身份不符');
+  delivery?.observeInputRegistration?.(reg);
+  await interactions?.poll();
+  if(reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(notificationSeen.has(n.id))continue;notificationSeen.add(n.id);if(n.terminalId===terminalId&&n.runId===runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,runId))text('fallback-permission-'+n.id,fallbackNotice);fs.unlinkSync(path.join(dir,name));}while(notificationSeen.size>2000)notificationSeen.delete(notificationSeen.values().next().value);}
+  const sessions=reg.sessions??[{sessionId:reg.sessionId,transcriptPath:reg.transcriptPath}];
+  const current=reader.current;
+  const index=current?sessions.findIndex(s=>s.sessionId===current.sessionId&&s.transcriptPath===current.path):0;
+  let count=0;
+  for(const session of sessions.slice(Math.max(index,0))){
+   const pendingFirstWrite=delivery?.state.entries.some(e=>e.sessionId===session.sessionId&&e.awaitingTranscript&&['writing','verifying'].includes(e.state)&&Date.now()<e.verifyDeadline);
+   if(pendingFirstWrite){try{await fs.promises.stat(session.transcriptPath);}catch(e){if(e.code==='ENOENT')continue;throw e;}}
+   const switching=reader.current&&(reader.current.sessionId!==session.sessionId||reader.current.path!==session.transcriptPath);
+   const polled=await reader.poll({...session,userPromptSeen:session.userPromptSeen||(session.sessionId===reg.sessionId&&reg.userPromptSeen)});count+=polled.records.length;
+   if(!polled.waiting&&!session.snapshotEmpty)await observeTranscript(directory,reg,session);
+   // Auxiliary reads must never discard main records whose cursor advanced.
+   let children;try{children=await childReader.poll(session);}catch(e){const warnings=[];childReader.warn(subagentDirectory(session.transcriptPath),e,warnings);children={agents:[],warnings};}let childrenAccepted=false;
+   const acceptChildren=()=>{if(childrenAccepted)return;childrenAccepted=true;for(const child of children.agents){normalizer.acceptSubagent(null,child);publish();for(const record of child.records){normalizer.acceptSubagent(record,child);publish();}count+=child.records.length;}};
+   const boundary=()=>{normalizer.endUnresolved();publish();normalizer.segment++;normalizer.subagents.agents.clear();text('segment-'+normalizer.segment,clearPending?'\n── 会话已清空并切换 ──\n':'\n── 会话已切换 ──\n');clearPending=false;};
+   // Buffer history before parent declarations, as native sidechain replay does.
+   // Completed parent cards can leave the ordinary window later in this pass.
+   if(!polled.rotated||!switching)acceptChildren();
+   for(let i=0;i<polled.records.length;i++){
+    if(polled.rotated&&switching&&i===polled.previousCount){boundary();acceptChildren();}
+    accept(polled.records[i]);publish();
+   }
+   if(polled.rotated&&switching&&polled.records.length===polled.previousCount)boundary();
+   acceptChildren();
+   for(const w of children.warnings)log('warning',{warning:w});
+   for(const w of polled.warnings)log.count('warning',String(w).replace(/\d+/g,'#'),{warning:w});
+  }
+  publish();flushLocalOutputs({force:replaying});flushTools();flushTitle();streaming?.drainLifecycle();
+  if(reg.ended&&!isSessionSwitchEnd(reg.endReason)&&!registration?.ended){normalizer.endUnresolved();publish();text('terminal-ended','终端已结束');}
+  registration=reg;warning=null;
+  hub?.watch([directory,path.dirname(regFile),path.dirname(reg.transcriptPath),subagentDirectory(reg.transcriptPath),path.join(directory,'streams'),...(runId?[path.join(directory,'interactions',runId)]:[])]);
+  return count>0;
+ }catch(e){
+  const message='无法读取终端会话：'+(e.code??e.message);
+  if(warning!==message){warning=message;text('warning-'+randomUUID(),message);log('warning',message);}
+  return false;
+ }
+}
+async function bind(sid){
+ if(sessionId!==sid)interactionCompletions.clear();
+ interactions?.close();interactions=null;
+ deferredTools.clear();streaming=null;replaying=false;replayingCards=false;replaySeen=new Set();replayPending=[];
+ await activity?.close();activity=null;
+ await delivery?.close();await terminalClient?.close();terminalClient=null;
+ await hub?.close();await barrier?.close();await reader.close();await childReader.close();reader=transcriptReader();normalizer=new Normalizer();version=0;for(const item of localOutputs.values())clearTimeout(item.timer);localOutputs.clear();localOutputSent.clear();sentTools.clear();outputs.clear();inputs.clear();messageIds.clear();exitPlans.clear();registration=null;warning=null;clearPending=false;
+ sessionId=sid;
+ pendingTitle=null;boundAgentId=null;titleSync=null;
+ if(!await connectRun(sid))return;
+ // I5: turns from the previous bridge process are gone. Never deliver their
+ // unwritten entries; surface one visible notice instead.
+ const restarted=delivery.cancelQueued('对话程序重启');
+ delivery.freezeWritten(delivery.state.entries.map(e=>e.id));
+ activity=new Activity({queue:delivery,result:(id,stopReason)=>result(id,{stopReason}),fail:(id,error)=>send({jsonrpc:'2.0',id,error:{code:-32001,message:error.type+': '+error.message,data:{type:error.type}}}),emit:update,log});
+ streaming=new Streaming({directory,terminalId,runId,emit:update,activity,log});streaming.poll({replay:true});
+ replayPending=delivery.allEntries().filter(e=>!recorded(e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
+ replayingCards=true;replaying=true;
+ try{await refresh();}
+ finally{
+  // Recorded entries were emitted at their user row. Whatever never matched a
+  // transcript row goes last; undated leftovers keep queue order.
+  const tailEntries=[...replayPending,...delivery.allEntries().filter(e=>!replaySeen.has(e.id))].filter((e,i,a)=>a.findIndex(x=>x.id===e.id)===i).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
+  for(const e of tailEntries)replayDelivery(e);
+  replayPending=[];replaying=false;replayingCards=false;
+ }
+ streaming.finishReplay();
+ if(restarted)text('restart-cancelled-'+randomUUID(),`重启前有 ${restarted} 条消息没有送出，已取消，请重新发送。`);
+ delivery.kick();
+ hub=new ChangeHub(refresh,{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});hub.watch([directory]);hub.start();
+ update(commands.update);
+}
+async function rebindProjection(sid){
+ if(sessionId!==sid||!activity||!streaming||!reader)throw Error('接管必须保留当前会话投影');
+ interactions?.close();interactions=null;await hub?.close();await delivery?.close();
+ if(!await connectRun(sid,{reuseProjection:true}))throw Error('接管目标尚未就绪');
+ activity.queue=delivery;streaming.rebind({terminalId,runId});
+ // The same reader offset/UUID identity reads the entire missing suffix,
+ // including physical terminal input received before the managed binding moved.
+ await refresh();delivery.kick();
+ hub=new ChangeHub(refresh,{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});hub.watch([directory]);hub.start();update(commands.update);
+}
+async function connectRun(sid,{reuseProjection=false}={}){
+ let valid=false;
+ if(directory&&terminalId&&regFile){try{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));valid=reg.v===1&&reg.terminalId===terminalId&&(!runId||reg.runId===runId)&&!(process.env.TERMINAL_CHAT_WORKSPACE&&reg.workspaceId!==process.env.TERMINAL_CHAT_WORKSPACE);}catch{}}
+ if(!valid){
+  if(reuseProjection)throw Error('接管改绑登记身份无效');
+  // No terminal binding: no queue, no files, no daemon connection.
+  delivery=null;activity=null;streaming=null;registration=null;barrier=null;return false;
+ }
+ await withRegistrationLock(directory,terminalId,async()=>{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));const current=JSON.parse(await fs.promises.readFile(registrationPath(directory,terminalId),'utf8'));if(current.runId===reg.runId)await writeRegistration(directory,{...current,acpSessionId:sid});});
+ interactions=new InteractionBridge({directory,terminalId,runId,sessionId:sid,requestPermission,withdrawPermission:async row=>{
+  const client=terminalClient??barrier?.observation?.client;if(!client||!agentId)throw Error('无法撤销过期卡片：daemon 尚未连接');
+  const {agent}=await client.fetchAgent({agentId});
+  for(const request of agent?.pendingPermissions??[]){const raw=request.metadata?.rawRequest;if(raw?._meta?.['terminal-chat/request-id']===row.id&&raw.toolCall?.toolCallId===row.params.toolCall.toolCallId)await client.respondToPermissionAndWait(agentId,request.id,{behavior:'deny'});}
+ },emit:u=>{if(u.sessionUpdate==='tool_call_update')interactionCompletions.set(u.toolCallId,u);update(u);},log});
+ const commandCwd=JSON.parse(await fs.promises.readFile(regFile,'utf8')).cwd;
+ const fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false});
+ commands=nativeCommands&&commandCwd?nativeCommands.open(commandCwd,{fresh:freshCommands,fallback:fallbackCommands,onUpdate:(u,next)=>{if(sessionId===sid&&!transportClosed){commands=next;update(u);}}}):fallbackCommands;freshCommands=false;
+ let agentId=process.env.PASEO_AGENT_ID;
+ if(!agentId){try{agentId=JSON.parse(fs.readFileSync(path.join(directory,'bindings.json'),'utf8')).bindings[terminalId]?.agentId;}catch{}}
+ if(reuseProjection&&agentId!==boundAgentId)throw Error('接管改绑 agent 身份不符');
+ boundAgentId=agentId;
+ if(!reuseProjection&&agentId){titleSync=new TitleSync({directory,agentId});await titleSync.ready;}
+ if(!reuseProjection){barrier=new ReadinessBarrier({agentId,url:process.env.TERMINAL_CHAT_DAEMON_URL??process.env.TERMINAL_MIRROR_DAEMON_URL,emit:emitUpdate,log,keepAlive:true,userReplaySuppressed:!!currentPrompt,timeoutMs:Math.min(10000,Math.max(25,Number(process.env.TERMINAL_CHAT_READY_TIMEOUT_MS??10000)))});
+ await barrier.prepare();
+ terminalClient=barrier.observation?.client??null;}
+ const boundTerminalId=terminalId,boundRunId=runId;
+ let inputBinding;
+ const connectionEvidence=new WeakMap();
+ delivery=new DeliveryQueue({directory,terminalId,runId,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false,log,emit:deliveryUpdate,
+  inputInvalidated:()=>{
+   if(inputBinding?.invalidated||terminalId!==boundTerminalId||runId!==boundRunId||terminalClient!==inputBinding?.client||terminalClient?.isConnected===false)return true;
+   if(inputBinding?.connection.losses!==inputBinding?.losses)return true;
+   // refresh has already observed this record; never read registration here.
+   const r=registration;
+   return r&&r!==inputBinding?.observedRegistration&&(r.terminalId!==boundTerminalId||r.runId!==boundRunId||r.sessionId!==inputBinding?.sessionId||r.transcriptPath!==inputBinding?.transcriptPath||r.ended&&!isSessionSwitchEnd(r.endReason));
+  },
+  inspect:async()=>{
+   // Activity shares inspect. An in-flight input unit keeps its original binding;
+   // concurrent polls must neither capture again nor replace its loss baseline.
+   if(delivery?.state.entries.some(e=>e.state==='writing'))return {ready:false,reason:'writing'};
+   const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));
+   if(reg.v!==1||reg.terminalId!==terminalId||(runId&&reg.runId!==runId)||(process.env.TERMINAL_CHAT_WORKSPACE&&reg.workspaceId!==process.env.TERMINAL_CHAT_WORKSPACE))throw Error('写入登记身份无效');
+   if(reg.ended)return {ready:false,reason:isSessionSwitchEnd(reg.endReason)?'正在切换会话':'ended'};
+   if(pendingInteraction(directory,runId))return {ready:false,reason:'请先处理上面的审批或提问，处理完会自动发送；如果直接在对话里发新消息，上面的卡片可能会被取消'};
+   if(!terminalClient){const c=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+terminalId,clientType:'cli',reconnect:{enabled:false}});try{await c.connect();terminalClient=c;}catch(e){await c.close();throw e;}}
+   const {terminals}=await terminalClient.listTerminals();const present=terminals.some(t=>t.id===terminalId&&(!t.workspaceId||t.workspaceId===reg.workspaceId));
+   if(!present)return {ready:false,reason:'ended'};
+   const capture=await terminalClient.captureTerminal(terminalId,{stripAnsi:true});
+   // An inspect already awaiting RPCs can finish after paste. Keep the binding
+   // fixed for the whole writing unit, including its latched loss evidence.
+   if(delivery?.state.entries.some(e=>e.state==='writing'))return {ready:false,reason:'writing'};
+   let connection=connectionEvidence.get(terminalClient);
+   if(!connection){connection={losses:0};connectionEvidence.set(terminalClient,connection);terminalClient.subscribeConnectionStatus?.(state=>{if(state.status!=='connected')connection.losses++;});}
+   inputBinding={client:terminalClient,connection,losses:connection.losses,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,observedRegistration:registration};
+   return {...terminalState({lines:capture.lines,present}),lines:capture.lines,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,awaitingTranscript:!reg.userPromptSeen&&reg.sessions?.some(s=>s.sessionId===reg.sessionId&&s.transcriptPath===reg.transcriptPath&&s.awaitingTranscript&&!s.userPromptSeen)===true};
+  },
+  write:async(target,data)=>{if(target!==terminalId)throw Error('终端写入绑定不符');terminalClient.sendTerminalInput(terminalId,{type:'input',data});}
+ });
+ delivery.canCloseMenu=()=>!pendingInteraction(directory,runId)&&!activity?.active?.busySeen;
+ delivery.observeInputRegistration=r=>{if(inputBinding&&(r.terminalId!==boundTerminalId||r.runId!==boundRunId||r.sessionId!==inputBinding.sessionId||r.transcriptPath!==inputBinding.transcriptPath||r.ended&&!isSessionSwitchEnd(r.endReason)))inputBinding.invalidated=true;};
+ return true;
+}
+
+const managedRuntime=process.env.TERMINAL_CHAT_RUNTIME;
+const managed=!terminalId&&directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log}):null;
+let managedTimer,managedPolling=false,takeoverNotice;
+const noticeInFlight=new Set();
+async function deliverManagedNotice(binding,suffix=''){
+ const event=managedNoticeEvent(binding);
+ if(!event||managed.intent.noticeAck===event.id||noticeInFlight.has(event.id))return false;
+ noticeInFlight.add(event.id);
+ try{
+  // Go through the transport callback, not a readiness buffer: an enqueued
+  // update is not evidence of display. No ack is saved on a failed write.
+  await displayNotice('managed-notice-'+event.id,event.text+suffix);
+  await managed.acknowledgeNotice(event.id);return true;
+ }finally{noticeInFlight.delete(event.id);}
+}
+async function pollManaged(){
+ if(!managed?.sid||managed.unbound||!managed.intent?.agentId||managedPolling)return;managedPolling=true;
+ let rebindBefore;
+ try{const b=await managed.binding();if(!b)return;
+  const takeover=readTakeover(directory,managed.sid),restored=takeover?.recovery?.hiddenRestartCompleted||takeover?.recovery?.inPlaceRestored,takeoverText=restored?null:takeover?.visibleExited?'终端里的 Claude 已退出，请用 /restart-terminal 切回隐藏模式':takeover?.failure?.notice??(takeover&&blocksDelivery(takeover)?'正在接管终端，新的消息暂不接收':null);
+  const takeoverEvent=takeover&&JSON.stringify([takeover.operation,takeover.visibleExited?'visible-exit':takeover.failure?.id??(takeover.failure?'legacy-failure':'pending')]);
+  if(takeoverText&&takeoverNotice!==takeoverEvent&&managed.intent.takeoverNoticeAck!==takeoverEvent){await displayNotice('takeover-status-'+takeoverEvent,takeoverText);await managed.acknowledgeTakeover(takeoverEvent);takeoverNotice=takeoverEvent;}
+  if(!takeoverText)takeoverNotice=null;
+  const fallback=takeover?.sessionFallbackNotice;
+  if(fallback?.id&&managed.intent.sessionFallbackNoticeAck!==fallback.id){await displayNotice('takeover-session-fallback-'+fallback.id,fallback.text);await managed.acknowledgeSessionFallback(fallback.id);}
+
+  const event=managedNoticeEvent(b);
+  if(event&&!commandOwnsNotice(event,currentPrompt,transportClosed)&&await deliverManagedNotice(b))update({sessionUpdate:'available_commands_update',availableCommands:[{name:'restart-terminal',description:'核验终端状态并重试失败的启动'}]});
+  if(b.state==='running'&&b.terminalId&&(terminalId!==b.terminalId||runId!==b.runId)){
+   const migrate=!!activity&&!!takeover&&(takeover.source.runId===runId||takeover.target?.runId===runId||takeover.recovery?.fromSource?.runId===runId);
+   await hub?.close();
+   rebindBefore={terminalId,runId,regFile,boundOptions};
+   boundOptions=b.effectiveOptions;
+   terminalId=b.terminalId;runId=b.runId;regFile=registrationPath(directory,terminalId,runId);
+   if(migrate)await rebindProjection(managed.sid);else{await bind(managed.sid);barrier?.arm();}
+   rebindBefore=null;
+   // Managed binding exists only after daemon registration and configured overrides.
+   // Unlike terminal-first load, that commit has already happened before bind().
+   if(!migrate)await barrier?.open(true);
+   if(b.effectiveOptions)update({sessionUpdate:'config_option_update',configOptions:configOptions(b.effectiveOptions)});
+   if(commands)update(commands.update);
+  }
+ }catch(e){if(rebindBefore)({terminalId,runId,regFile,boundOptions}=rebindBefore);log('managed-poll-error',{error:String(e)});}finally{managedPolling=false;}
+}
+function watchManaged(){if(managed.unbound||!managed.intent?.agentId)return;if(!managedTimer)managedTimer=setInterval(()=>{void pollManaged();},250);void pollManaged();}
+async function readyManaged(restart=false,signal,explicit=false){
+ throwIfCancelled(signal);
+ let restartRequest;const before=await managed.binding();throwIfCancelled(signal);
+ if(restart){throwIfCancelled(signal);const requestId=randomUUID();currentPrompt.noticeOperation=requestId;restartRequest=await managed.requestResume({restart:true,explicit,requestId});currentPrompt.noticeOperation=restartRequest;watchManaged();}
+ await pollManaged();let b=await managed.binding();if(b?.state==='recovery-missing'&&!restart)throw Error(b.error);if(['stopped','start-failed','close-timeout'].includes(b?.state)){throwIfCancelled(signal);await managed.requestResume();}
+ const restartFromRunId=managed.intent.restartTarget?.runId??before?.runId;
+ const end=Date.now()+40000;
+ while(Date.now()<end){throwIfCancelled(signal);await pollManaged();b=await managed.binding();if(b?.state==='recovery-missing'&&!restart)throw Error(b.error);const restartReady=!restart||managed.restartReady(b,restartRequest,restartFromRunId);if(!managedPolling&&b?.state==='running'&&activity&&delivery&&runId===b.runId&&restartReady&&!blocksDelivery(readTakeover(directory,managed.sid)))return b;await pauseControl(100,signal);}
+ throw Error('终端尚未就绪，请检查启动日志后重试');
+}
+let queue=Promise.resolve(),cancelEpoch=0,currentPrompt;
+async function fastCancel(message){
+ if(message.params?.sessionId&&message.params.sessionId!==sessionId){if(message.id!==undefined)send({jsonrpc:'2.0',id:message.id,error:{code:-32602,message:'Session identity mismatch'}});return;}
+ cancelEpoch++;currentPrompt?.controller.abort();log('in',acpSummary(message));
+ try{await activity?.cancel();if(message.id!==undefined)result(message.id,{});}catch(e){log('cancel-error',{error:String(e)});if(message.id!==undefined)send({jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
+}
+readline.createInterface({input:process.stdin}).on('line',line=>{
+ // Reverse RPC responses cannot wait behind an outstanding prompt or restart.
+ try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){void fastCancel(reply);return;}if(!reply.method&&permissionReplies.has(reply.id)){const pending=permissionReplies.get(reply.id);permissionReplies.delete(reply.id);if(reply.error)pending.reject(Error(reply.error.message));else pending.resolve(reply.result);return;}}catch{}
+ const receivedCancelEpoch=cancelEpoch;
+ queue=queue.then(async()=>{
+  let m,promptTask;try{m=JSON.parse(line);log('in',acpSummary(m));const p=m.params??{};
+   if(m.method==='initialize')result(m.id,{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true}},agentInfo:{name:'terminal-claude',version:'0.2'},authMethods:[]});
+   else if(m.method==='session/new'){freshCommands=true;const sid='terminal-'+randomUUID();if(managed){sessionId=sid;const response=await managed.open(sid,p.cwd,false);result(m.id,{sessionId:sid,...response});watchManaged();}else{await bind(sid);result(m.id,{sessionId:sid,models:{currentModelId:'readonly',availableModels:[{modelId:'readonly',name:'终端对话'}]}});barrier?.arm();}}
+   else if(m.method==='session/load'){if(managed){sessionId=p.sessionId;const response=await managed.open(p.sessionId,p.cwd,true);result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}else{await bind(p.sessionId);result(m.id,{});barrier?.arm();}resumeGuard.loaded(p.sessionId);}
+   else if(managed&&['session/set_config_option','session/set_mode'].includes(m.method)){const {notice,...response}=await managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);result(m.id,response);if(notice)text('managed-options-'+randomUUID(),notice);}
+   else if(m.method==='session/prompt'){
+    if(receivedCancelEpoch!==cancelEpoch){result(m.id,{stopReason:'cancelled'});return;}
+    promptTask={id:m.id,controller:new AbortController()};currentPrompt=promptTask;const signal=promptTask.controller.signal;throwIfCancelled(signal);
+    const body=parseMessage((p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n')).body;
+    const currentBinding=managed?await managed.binding():null,hiddenManaged=!!managed&&managed.runtime.hiddenTerminal!==false&&currentBinding?.terminalVisible!==true;
+    const settingsRoute=routeCommand(body,{managed:hiddenManaged});
+    if(settingsRoute){clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,managed);if(options)update({sessionUpdate:'config_option_update',configOptions:options});text('settings-command-'+randomUUID(),notice);result(m.id,{stopReason:'end_turn'});return;}
+    const routed=commands?.route(body);
+    if(routed?.destination==='bridge'&&!managed){text('traditional-command-'+randomUUID(),routed.command==='show-terminal'?'终端位于当前项目工作区，终端编号 '+terminalId:'这个对话绑定的是传统终端；请在该终端退出后用原 sessionId 恢复。');result(m.id,{stopReason:'end_turn'});return;}
+    if(resumeGuard.intercept(p.sessionId,body)){text('managed-resume-'+randomUUID(),resumeNotice);result(m.id,{stopReason:'end_turn'});return;}
+    if(managed&&body.trim()==='/take-over'){
+     clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;
+     if(currentBinding?.terminalVisible){text('takeover-visible-'+randomUUID(),'终端已在项目工作区，可直接操作；退出后可用 /restart-terminal 切回隐藏模式');result(m.id,{stopReason:'end_turn'});return;}
+     const existing=readTakeover(directory,managed.sid);
+     if(existing&&blocksDelivery(existing)&&existing.state!=='failed'){text('takeover-busy-'+randomUUID(),'正在接管终端，请稍候');result(m.id,{stopReason:'end_turn'});return;}
+     if(!existing||existing.recovery?.inPlaceRestored||existing.recovery?.hiddenRestartCompleted)await readyManaged(false,signal);
+     const binding=await managed.binding();
+     if(!binding?.transcriptPath||!fs.existsSync(binding.transcriptPath)){text('takeover-empty-'+randomUUID(),'请先发送一条消息，建立可恢复的会话后再用 /take-over');result(m.id,{stopReason:'end_turn'});return;}
+     throwIfCancelled(signal);await managed.requestTakeover();text('takeover-request-'+randomUUID(),'正在把同一会话接到项目工作区的可操作终端');result(m.id,{stopReason:'end_turn'});return;
+    }
+    if(managed?.runtime.hiddenTerminal&&body.trim()==='/show-terminal'){text('managed-viewer-'+randomUUID(),await managed.showTerminal());result(m.id,{stopReason:'end_turn'});return;}
+    if(managed&&body.trim()==='/restart-terminal'){
+     let restarted;try{restarted=await readyManaged(true,signal,true);}catch(e){throwIfCancelled(signal);const failed=await managed.binding();if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;await deliverManagedNotice(failed);result(m.id,{stopReason:'end_turn'});return;}
+     throwIfCancelled(signal);if(!await deliverManagedNotice(restarted,'\n终端 Claude 已就绪'))text('managed-restart-'+randomUUID(),'终端 Claude 已就绪');result(m.id,{stopReason:'end_turn'});return;
+    }
+    if(managed?.unbound){text('managed-unbound-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});return;}
+    if(managed){const row=readTakeover(directory,managed.sid),pending=managed.intent.takeoverRequest&&managed.intent.takeoverRequest!==currentBinding?.lastTakeoverRequest;
+     if(blocksDelivery(row)||pending){clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;text('takeover-message-'+randomUUID(),row?.visibleExited?'终端里的 Claude 已退出，请用 /restart-terminal 切回隐藏模式':'正在接管终端，消息没有送出，请完成后重新发送');result(m.id,{stopReason:'end_turn'});return;}
+     await readyManaged(false,signal);
+    }
+    if(managed&&await managed.hasPendingOptions()){
+     clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;
+     const end=Date.now()+1800000;
+     while(activity?.active||pendingInteraction(directory,runId)||(await delivery.inspect()).busy){throwIfCancelled(signal);if(Date.now()>=end)throw Error('仍在等待本轮结束或审批/提问，请处理后重发');await pauseControl(100,signal);}
+     throwIfCancelled(signal);const prior=(await managed.binding())?.effectiveOptions??{},labels={effort:'思考强度',model:'模型',mode:'权限模式'},changed=Object.keys(labels).filter(k=>prior[k]!==managed.options[k]).map(k=>labels[k]+' '+managed.options[k]);
+     try{await readyManaged(true,signal);text('options-restarted-'+randomUUID(),'已按新的'+changed.join('、')+' 重启终端');}catch(e){throwIfCancelled(signal);text('options-restart-failed-'+randomUUID(),'按新选项重启失败：'+e.message+'。消息尚未送出；可以用 /restart-terminal 重试，成功后请重新发送消息。');result(m.id,{stopReason:'end_turn'});return;}
+    }
+    throwIfCancelled(signal);if(!delivery){emitUpdate({sessionUpdate:'agent_message_chunk',messageId:'unbound-'+randomUUID(),content:{type:'text',text:'这个对话没有绑定终端'}});result(m.id,{stopReason:'end_turn'});}
+    else{
+     let attachmentPaths=[];
+     if(p.prompt?.some(b=>b.type==='image')){
+      try{
+       if(!boundAgentId||typeof p.messageId!=='string'||!p.messageId)throw Error('图片缺少稳定的对话或消息编号，请重新发送');
+       const raw=p.prompt.filter(b=>b.type==='text').map(b=>b.text??'').join('\n');
+       if(raw.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/).length!==1)throw Error('多来源批量消息的图片归属不明确，请分开发送');
+       const images=await saveImages({agentId:boundAgentId,messageKey:p.messageId,blocks:p.prompt},{root:path.join(directory,'attachments')});
+       attachmentPaths=images.paths;
+       for(const rejected of images.rejected)text('image-rejected-'+randomUUID(),`第 ${p.prompt.slice(0,rejected.index+1).filter(b=>b.type==='image').length} 张图片未接收：${rejected.reason}`);
+       if(!attachmentPaths.length&&!body.trim()){result(m.id,{stopReason:'end_turn'});return;}
+      }catch(error){text('image-error-'+randomUUID(),'图片未发送：'+error.message);result(m.id,{stopReason:'end_turn'});return;}
+     }
+     throwIfCancelled(signal);const notice=forwardNotice(body);if(notice)text('command-forward-'+randomUUID(),notice);const entries=delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);activity.open(m.id,entries);
+    }
+   }
+   else if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Unsupported ACP method'}});
+  }catch(e){if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',String(e));if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e)}});}
+  finally{if(promptTask)try{await managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}if(currentPrompt===promptTask){currentPrompt=null;if(managed&&!transportClosed)void pollManaged();}}
+ });
+}).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();for(const p of permissionReplies.values())p.reject(Error('ACP transport closed'));permissionReplies.clear();await queue;await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();await log.flushCounts();process.exit(0);});

@@ -1,0 +1,23 @@
+{
+  "note": "Before/at/after each early command-event floor (Orca claude-hook-event-versions.ts:8-14, F only) and the full-profile floor 2.1.318 (manual ledger). Synthetic versions; no real CLI.",
+  "cases": [
+    {"version": null, "profileId": "unknown-baseline-v1", "events": ["Stop", "SubagentStop", "UserPromptSubmit", "SessionStart"]},
+    {"version": "1.0.30", "profileId": "trimmed-v1", "events": []},
+    {"version": "1.0.31", "profileId": "trimmed-v1", "events": ["Stop"]},
+    {"version": "1.0.32", "profileId": "trimmed-v1", "events": ["Stop"]},
+    {"version": "1.0.40", "profileId": "trimmed-v1", "events": ["Stop"]},
+    {"version": "1.0.41", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop"]},
+    {"version": "1.0.42", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop"]},
+    {"version": "1.0.52", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop"]},
+    {"version": "1.0.53", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop", "UserPromptSubmit"]},
+    {"version": "1.0.54", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop", "UserPromptSubmit"]},
+    {"version": "1.0.61", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop", "UserPromptSubmit"]},
+    {"version": "1.0.62", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop", "UserPromptSubmit", "SessionStart"]},
+    {"version": "1.0.63", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop", "UserPromptSubmit", "SessionStart"]},
+    {"version": "1.10.0", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop", "UserPromptSubmit", "SessionStart"]},
+    {"version": "2.1.317", "profileId": "trimmed-v1", "events": ["Stop", "SubagentStop", "UserPromptSubmit", "SessionStart"]},
+    {"version": "2.1.318", "profileId": "full-v1", "events": ["SessionStart", "UserPromptSubmit", "SessionEnd", "MessageDisplay", "Stop", "StopFailure", "PermissionRequest", "PreToolUse", "Notification"]},
+    {"version": "2.1.319", "profileId": "full-v1", "events": ["SessionStart", "UserPromptSubmit", "SessionEnd", "MessageDisplay", "Stop", "StopFailure", "PermissionRequest", "PreToolUse", "Notification"]},
+    {"version": "3.0.0", "profileId": "full-v1", "events": ["SessionStart", "UserPromptSubmit", "SessionEnd", "MessageDisplay", "Stop", "StopFailure", "PermissionRequest", "PreToolUse", "Notification"]}
+  ]
+}

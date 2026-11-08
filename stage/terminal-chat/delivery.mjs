@@ -1,0 +1,316 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {archived,withTerminalLease} from './terminal-lease.mjs';
+import {routeCommand,commandNotice,PARAMETER_FORMS} from './commands.mjs';
+import {localCommand,compactionTitle} from './local-command.mjs';
+import {takeoverGate} from './takeover-state.mjs';
+import {buildPromptText} from './attachments.mjs';
+const compactionStarted=e=>e.startOffset!==undefined||e.attemptAt!==undefined||['writing','verifying','delivered','unverified'].includes(e.state);
+
+export const defaults={agentMessages:'allow',sourceWindowMs:600000,sourceLimit:6,conversationWindowMs:3600000,conversationLimit:30,pauseMs:1800000};
+export function runtime(directory){
+ try{const local=path.join(directory,'terminal-chat-runtime.json'),file=process.env.TERMINAL_CHAT_RUNTIME??(fs.existsSync(local)?local:path.join(path.dirname(directory),'terminal-chat-runtime.json'));const c=JSON.parse(fs.readFileSync(file,'utf8'));const r={...defaults,agentMessages:c.agentMessages==='block'?'block':'allow'};
+ for(const k of Object.keys(defaults).filter(k=>k!=='agentMessages'))if(Number.isFinite(c[k])&&c[k]>0)r[k]=c[k];return r;
+ }catch{return {...defaults};}
+}
+export const sanitize=s=>String(s).replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,'');
+const decode=s=>/[<>]|&(?!amp;|lt;|gt;|quot;|apos;)/.test(s)?null:s.replace(/&(amp|lt|gt|quot|apos);/g,(_,e)=>({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"})[e]);
+export function parseMessage(raw){
+ const human={human:true,kind:'human',source:'human',body:sanitize(raw),display:raw};
+ if(!raw.trimStart().startsWith('<paseo-system'))return human;
+ const scheduled=/^<paseo-system>\n([\s\S]*)\n<\/paseo-system>$/.exec(raw);
+ if(scheduled)return {human:false,kind:'scheduled',source:'scheduled',body:'【Paseo 定时任务】\n'+sanitize(scheduled[1]),display:raw};
+ const m=/^<paseo-system((?:\s+[a-z-]+="[^"<>]*")+)>\n([\s\S]*)\n<\/paseo-system>$/.exec(raw),a=new Map();let valid=!!m;
+ if(m)for(const [,k,v]of m[1].matchAll(/\s+([a-z-]+)="([^"<>]*)"/g)){if(a.has(k)||decode(v)===null)valid=false;a.set(k,decode(v));}
+ const body=m?decode(m[2]):null;
+ valid&&=body!==null&&a.get('version')==='1'&&!!a.get('message-id');
+ const kind=a.get('kind'),id=a.get('source-agent-id'),title=sanitize(a.get('source-agent-title')??'未命名').replace(/\s+/g,' '),event=a.get('event');
+ if(valid&&kind==='user-message'&&!a.has('source-agent-id')&&!a.has('event'))return {...human,body:sanitize(body)};
+ if(valid&&id&&(kind==='agent-message'||(kind==='agent-notification'&&['finished','errored','permission-required','closed'].includes(event)))){
+  const header=kind==='agent-message'?`【来自 Paseo 智能体「${title}」${sanitize(id).slice(0,8)}】`:`【Paseo 通知：${event}｜${title}】`;
+  return {human:false,kind,source:id,body:header+'\n'+sanitize(body),display:raw};
+ }
+ return {human:false,kind:'unknown',source:'unknown',body:'【来自 Paseo 智能体：来源不明】\n'+sanitize(raw),display:raw};
+}
+export function terminalState({lines,ended=false,present=true}){
+ if(ended||!present)return {ready:false,reason:'ended'};
+ if(!Array.isArray(lines))return {ready:false,reason:'no-capture'};
+ const cleaned=lines.map(l=>String(l).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g,'').trimEnd());while(cleaned.length&&!cleaned.at(-1).trim())cleaned.pop();
+ const tail=cleaned.slice(-30);
+ const rule=l=>/^\s*[─━]{8,}\s*$/u.test(l);
+ const borders=tail.map((l,i)=>rule(l)?i:-1).filter(i=>i>=0),bottom=borders.at(-1),top=borders.at(-2);
+ const area=top===undefined?[]:tail.slice(top+1,bottom),footer=bottom===undefined?tail:tail.slice(bottom+1);
+ const near=bottom!==undefined&&tail.length-bottom<=8;
+ const structure=near&&area.length>0&&/^\s*❯(?:\s|$)/u.test(area[0]);
+ const visible=(structure?[...area,...footer]:tail.slice(-16)).join('\n');
+ if(/Showing detailed transcript|ctrl\+o to (?:collapse|exit)/i.test(visible))return {ready:false,reason:'transcript-view'};
+ if(/^\s*❯\s*\d+[.)]/mu.test(visible)||/Review your answers|Enter to select|Esc to cancel|Allow this|Do you want to proceed|accept edits/i.test(visible))return {ready:false,reason:'menu'};
+ if(!structure)return {ready:false,reason:'no-prompt'};
+ if(footer.some(l=>/^\s*(?:PS\s+.*>|[A-Za-z]:\\.*>|[$#](?:\s|$))/.test(l)))return {ready:false,reason:'no-prompt'};
+ const footerText=footer.join('\n');
+ const above=top===undefined?'':tail.slice(Math.max(0,top-6),top).join(' ');
+ const busy=/esc to\b/i.test(footerText)||(/…/.test(above)&&/(?:\b\d+[sm]\b|\bthinking\b|\bthought\b|\btokens\b|\beffort\b)/i.test(above));
+ if(area[0].replace(/^\s*❯\s*/u,'').trim()||area.slice(1).some(l=>l.trim()))return {ready:false,reason:'draft',box:true,busy};
+ return {ready:true,reason:'ready',box:true,busy};
+}
+const reasons={menu:'菜单或确认框',draft:'输入框里有内容（如果是灰色的建议文字，可以在 /config 里关掉 Prompt suggestions）','transcript-view':'详细记录视图','no-prompt':'看不到输入框（可能已退回 shell）','no-capture':'无法截取画面',ended:'终端里的 Claude 已退出'};
+const active=e=>['queued','writing','verifying'].includes(e.state);
+const terminalStateName=e=>['delivered','expired','cancelled','unverified'].includes(e.state);
+const label=e=>({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
+const progressLabel=e=>({queued:'排队',writing:'送入中',verifying:'送入中',delivered:'已送达',expired:'已作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
+const preview=e=>Array.from(String(e?.display??e?.body??'').replace(/\s+/g,' ').trim()).slice(0,20).join('');
+const slim=e=>({id:e.id,display:e.display,body:e.body,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
+// B3i evidence only: no controller head exists yet. Missing, inconsistent or
+// unreadable evidence is unknown and cannot authorize deletion.
+export function deliveryDeletionEligible(directory,runId){
+ if(!/^[a-zA-Z0-9_-]{1,128}$/.test(runId??''))return false;
+ const read=file=>JSON.parse(fs.readFileSync(path.join(directory,file),'utf8'));
+ const optional=file=>{try{return read(file);}catch(e){if(e.code==='ENOENT')return undefined;throw e;}};
+ const names=sub=>{try{return fs.readdirSync(path.join(directory,sub)).filter(n=>n.endsWith('.json'));}catch(e){if(e.code==='ENOENT')return [];throw e;}};
+ try{
+  // Lifecycle queues have no run registration. Prefer a real run of the same
+  // name; only a missing <run>-exit registration delegates to its owner.
+  let ownerId=runId,reg=optional('runs/'+runId+'.json');
+  if(reg===undefined&&runId.endsWith('-exit')){ownerId=runId.slice(0,-5);reg=read('runs/'+ownerId+'.json');}
+  const state=read('bindings.json');
+  if(!reg||reg.v!==1||reg.runId!==ownerId||!/^[a-zA-Z0-9_-]{1,128}$/.test(reg.terminalId??'')||reg.ended!==true||typeof reg.endReason!=='string'||!reg.endReason||['clear','resume'].includes(reg.endReason))return false;
+  if(state.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings)||state.history!==undefined&&!Array.isArray(state.history))return false;
+  let archiveConfirmed=false;
+  for(const [terminalId,b]of Object.entries(state.bindings))if(b.runId===ownerId){if(terminalId!==reg.terminalId||b.archived!==true)return false;archiveConfirmed=true;}
+  for(const b of state.history??[])if(b.runId===ownerId){if(b.terminalId!==reg.terminalId||b.archived!==true)return false;archiveConfirmed=true;}
+  const current=optional(reg.terminalId+'.json');
+  if(current&&(current.v!==1||current.terminalId!==reg.terminalId||!current.runId||current.runId===ownerId&&(current.ended!==true||!current.endReason||['clear','resume'].includes(current.endReason))))return false;
+  for(const name of names('managed')){
+   const b=read('managed/'+name);
+   if(b.runId===ownerId){if(b.terminalId!==reg.terminalId||b.state!=='archived'||b.nativeArchived!==true)return false;archiveConfirmed=true;}
+  }
+  // A replay file has no run identity in v1; its filename owns the entries.
+  // Check both ledgers before deleting either, including cross-run references.
+  const ownedIds=new Set([ownerId,runId]);
+  if(optional('runs/'+ownerId+'-exit.json')===undefined)ownedIds.add(ownerId+'-exit');
+  for(const sub of ['delivery','delivery-replay'])for(const name of names(sub)){
+   const ledger=read(sub+'/'+name),ledgerId=name.slice(0,-5),owned=ownedIds.has(ledgerId);
+   if(owned&&(ledger.v!==1||!Array.isArray(ledger.entries)||ledger.runId!==undefined&&ledger.runId!==ledgerId||ledger.terminalId!==undefined&&ledger.terminalId!==reg.terminalId))return false;
+   for(const e of ledger.entries??[])if((owned||ownedIds.has(e.runId))&&!(['delivered','expired','cancelled'].includes(e.state)||archiveConfirmed&&(e.state==='unverified'||e.state==='verifying'&&Number.isFinite(e.verifyDeadline)&&e.verifyDeadline<Date.now())))return false;
+  }
+  return true;
+ }catch{return false;}
+}
+export function cleanupDeliveryFiles(directory,{runId,olderThanMs}={}){
+ const removed=[];
+ for(const sub of ['delivery','delivery-replay']){
+  const dir=path.join(directory,sub);
+  if(runId&&deliveryDeletionEligible(directory,runId))try{fs.unlinkSync(path.join(dir,runId+'.json'));removed.push(sub+'/'+runId+'.json');}catch(e){if(e.code!=='ENOENT')throw e;}
+  if(Number.isFinite(olderThanMs)){let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
+   for(const name of names)if(name.endsWith('.json')){const file=path.join(dir,name);try{if(Date.now()-fs.statSync(file).mtimeMs>olderThanMs&&deliveryDeletionEligible(directory,name.slice(0,-5))){fs.unlinkSync(file);removed.push(sub+'/'+name);}}catch(e){if(e.code!=='ENOENT')throw e;}}
+  }
+ }
+ return removed;
+}
+export class DeliveryQueue{
+ constructor({directory,terminalId,runId,managed=false,inspect,write,emit,inputInvalidated=()=>false,log=()=>{},now=Date.now,verifyMs=20000,pollMs=1000,pause=ms=>new Promise(r=>setTimeout(r,ms)),retainMs=7*24*3600*1000,retainCount=500,archiveCount=2000,lifecycle=false}){
+  this.lifecycle=lifecycle;
+  this.managed=managed;
+  Object.assign(this,{directory,terminalId,runId,inspect,write,emit,inputInvalidated,log,now,verifyMs,pollMs,pause,retainMs,retainCount,archiveCount});
+  this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;
+  try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
+  catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
+  try{const a=JSON.parse(fs.readFileSync(this.archiveFile,'utf8'));this.archived=Array.isArray(a.entries)?a.entries:[];}catch(e){if(e.code!=='ENOENT')throw e;this.archived=[];}
+  for(const e of this.state.entries){if(['writing','verifying'].includes(e.state)){e.state='verifying';e.recovered=true;e.verifyDeadline=this.now()+verifyMs;}delete e.cardSeq;}
+  this.prune();
+ }
+ allEntries(){return [...this.archived,...this.state.entries];}
+ findEntry(id){return this.state.entries.find(e=>e.id===id)??this.archived.find(e=>e.id===id);}
+ saveArchive(){
+  if(!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId))return false;
+  try{fs.mkdirSync(path.dirname(this.archiveFile),{recursive:true});const tmp=this.archiveFile+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify({v:1,entries:this.archived}));fs.renameSync(tmp,this.archiveFile);}catch(e){this.log('delivery-archive-error',{error:String(e)});}
+ }
+ prune(){
+  const cutoff=this.now()-this.retainMs;
+  const terminal=this.state.entries.filter(terminalStateName),keep=[],move=[];
+  let over=Math.max(0,terminal.length-this.retainCount);
+  for(const e of this.state.entries){
+   if(!terminalStateName(e)){keep.push(e);continue;}
+   const old=Number.isFinite(e.finishedAt)&&e.finishedAt<cutoff;
+   if(old||over>0){if(!old)over--;move.push(e);}else keep.push(e);
+  }
+  if(move.length){
+   const known=new Set(this.archived.map(e=>e.id));
+   for(const e of move)if(!known.has(e.id)){this.archived.push(slim(e));known.add(e.id);}
+   if(this.archived.length>this.archiveCount)this.archived=this.archived.slice(-this.archiveCount);
+   this.state.entries=keep;this.saveArchive();
+  }
+  const valid=new Set([...keep,...this.archived].map(e=>e.id));
+  for(const [uuid,id]of Object.entries(this.state.recordMap))if(!valid.has(id))delete this.state.recordMap[uuid];
+  const keys=Object.keys(this.state.recordMap);if(keys.length>this.archiveCount)for(const k of keys.slice(0,keys.length-this.archiveCount))delete this.state.recordMap[k];
+ }
+ save({beforeWriteRollback=false}={}){
+  if(!this.lifecycle&&!beforeWriteRollback&&takeoverGate(this.directory,this.terminalId,this.runId))return false;
+  if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))for(const e of this.state.entries.filter(e=>e.state==='queued')){e.state='cancelled';e.reason='对话已归档';e.finishedAt=this.now();this.render(e,{force:true});}
+  fs.mkdirSync(path.dirname(this.file),{recursive:true});const tmp=this.file+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(this.state));
+  try{for(let attempt=0;;attempt++){try{fs.renameSync(tmp,this.file);break;}catch(e){
+   if(process.platform!=='win32'||!['EPERM','EACCES','EBUSY'].includes(e.code)||attempt>=8)throw e;
+   this.log('delivery-store-contention',{attempt:attempt+1,code:e.code});Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5);
+  }}}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
+ }
+ progressText(e){
+  const ids=e.progressFor??[];
+  if(!ids.length)return '';
+  return '\n前面转入的消息：\n'+ids.map((id,i)=>{const x=this.findEntry(id);return '#'+(i+1)+'「'+(x?preview(x):id)+'」：'+(x?progressLabel(x):'已取消');}).join('\n');
+ }
+ render(e,{title=null,text=null,status=null,silent=false,force=false}={}){
+  if(e.cardClosed&&!force)return;
+  const compact=/^\/compact(?:\s|$)/.test(e.body?.trim());
+  if(compact&&e.compactionTitle){title=e.compactionTitle;text=title;status='completed';}
+  else if(compact&&e.compactionIncomplete){title='压缩未完成，请查看终端';text=title;status='failed';}
+  else if(compact&&!title&&['writing','verifying','delivered'].includes(e.state)){title='正在压缩上下文…';text=title;status='in_progress';}
+  const l=label(e),body=text??(l+(e.reason?'：'+e.reason:'')+(e.state==='unverified'?'\n可能留在输入框里，请到终端看一眼':'')+this.progressText(e));
+  const u={sessionUpdate:'tool_call_update',toolCallId:'delivery-'+e.id,title:'送入终端 · '+(title??l+(e.reason?'（'+e.reason+'）':'')),kind:'other',status:status??(active(e)?'in_progress':['delivered','cancelled'].includes(e.state)?'completed':'failed'),rawInput:{messageId:e.id,source:e.source},content:[{type:'content',content:{type:'text',text:body}}]};
+  if(e.compactionTitle||e.compactionIncomplete||title==='正在压缩上下文…'){u.title=title;u.content=[{type:'content',content:{type:'text',text:title}}];u.rawInput.compaction=true;}
+  e.cardSnapshot=u;
+  if(!silent&&(!e.cardClosed||force))this.emit(u);
+ }
+ card(e,opts={}){this.render(e,opts);this.save();}
+ refreshProgress(id){for(const owner of this.state.entries)if(!owner.cardClosed&&owner.progressFor?.includes(id))this.card(owner);}
+ replayEntry(e){if(!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())&&(e.compactionIncomplete&&!compactionStarted(e)||e.cardClosed&&e.cardSnapshot?.status==='in_progress')){if(compactionStarted(e))e.compactionIncomplete=true;else delete e.compactionIncomplete;this.render(e,{force:true,silent:true});if(this.archived.includes(e))this.saveArchive();else this.save();}this.emit({sessionUpdate:'user_message_chunk',messageId:e.id,content:{type:'text',text:e.display}});this.emit({sessionUpdate:'agent_message_chunk',messageId:'flush-delivery-'+e.id,content:{type:'text',text:''}});if(e.cardSnapshot)this.emit(e.cardSnapshot);}
+ replay({onlyUnmatched=false}={}){for(const e of this.allEntries()){if(onlyUnmatched&&e.recordId&&this.state.recordMap[e.recordId]===e.id)continue;this.replayEntry(e);}}
+ freezeWritten(ids){for(const e of this.state.entries.filter(e=>ids.includes(e.id)&&!e.cardClosed&&(['writing','verifying'].includes(e.state)||e.state==='delivered'&&!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())))){if(!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim()))e.compactionIncomplete=true;e.cardClosed=true;this.card(e,{force:true,title:'已写入终端，结果见对话记录',status:'completed'});}this.save();}
+ closeCards(ids){for(const e of this.state.entries.filter(e=>ids.includes(e.id)&&!e.cardClosed)){if(compactionStarted(e)&&!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())){e.compactionIncomplete=true;e.cardClosed=true;this.render(e,{force:true});continue;}if(e.state==='queued')this.settle(e,'cancelled');else if(['writing','verifying'].includes(e.state)){e.cardClosed=true;this.card(e,{force:true,title:'已写入终端，结果见对话记录',status:'completed'});}e.cardClosed=true;}this.save();}
+ freezeQueued(ids){for(const e of this.state.entries.filter(e=>ids.includes(e.id)&&e.state==='queued'&&!e.cardClosed)){e.cardClosed=true;this.card(e,{force:true,title:'已暂停：有新消息就转过去继续送，否则取消',text:'结果见最新一张卡或下方说明',status:'completed'});}this.save();}
+ transfer(ids,ownerId){
+  const moved=this.state.entries.filter(e=>ids.includes(e.id)&&e.state==='queued');
+  for(const e of moved){e.cardClosed=true;this.render(e,{force:true,title:'已转入下一条消息继续送，进度见最新一张卡',status:'completed',silent:true});}
+  const owner=this.findEntry(ownerId);
+  if(owner){const ordered=this.state.entries.filter(e=>ids.includes(e.id)).map(e=>e.id);owner.progressFor=[...new Set([...(owner.progressFor??[]),...ordered,owner.id])];if(!owner.cardClosed)this.render(owner);}
+  this.save();return moved.map(e=>e.id);
+ }
+ stopPending(ids){
+  const canceled=this.state.entries.filter(e=>ids.includes(e.id)&&e.state==='queued');
+  for(const e of canceled){e.state='cancelled';e.reason='已取消';e.finishedAt=this.now();e.cardClosed=true;this.render(e,{force:true,title:'已取消',text:'已取消',status:'failed',silent:true});}
+  this.save();return {count:canceled.length,previews:canceled.map(preview)};
+ }
+ cancelEntries(ids,reason=''){for(const e of this.state.entries.filter(e=>ids.includes(e.id)&&e.state==='queued'))this.settle(e,'cancelled',reason);}
+ cancelPending(ids,reason=''){return this.stopPending(ids);}
+ cancelQueued(reason='对话程序重启'){const queued=this.state.entries.filter(e=>e.state==='queued');for(const e of queued)this.settle(e,'cancelled',reason);return queued.length;}
+ enqueue({prompt=[],messageId,attachmentPaths=[]},turnId){
+  const gate=!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId);if(gate)throw Error(gate);
+  const raw=prompt.filter(b=>b.type==='text').map(b=>b.text??'').join('\n'),image=attachmentPaths.length>0||prompt.some(b=>b.type==='image');
+  const parts=raw.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/);
+  if(attachmentPaths.length&&parts.length!==1)throw Error('多来源批量消息不能共用一组附件');
+  const result=[];
+  for(const [i,part]of parts.entries()){
+   const parsed=parseMessage(part),id=parts.length===1?(messageId??randomUUID()):(part.match(/message-id="([^"]+)"/)?.[1]??messageId+'-'+i);
+   const old=this.findEntry(id);if(old){this.card(old);result.push(old);continue;}
+   const cfg=runtime(this.directory),rate=this.state.rate,now=this.now();
+   if(parsed.human){rate.pausedUntil=0;rate.events=[];}
+   if(rate.pausedUntil&&rate.pausedUntil<=now){rate.pausedUntil=0;rate.events=[];}
+   rate.events=rate.events.filter(x=>now-x.at<cfg.conversationWindowMs);
+   const e={...parsed,id,image,body:buildPromptText(parsed.body,attachmentPaths),attachmentPaths,createdAt:now,state:'queued',reason:'等待检查终端',...(turnId?{turnId}:{})},route=routeCommand(parsed.body,{managed:this.managed});
+   if(route){e.state='expired';e.reason=commandNotice(route);}
+   else if(Array.from(parsed.human?e.body:e.body.slice(e.body.indexOf('\n')+1)).length>20000){e.state='expired';e.reason='超过 20000 字';}
+   else if(image&&!attachmentPaths.length){e.state='expired';e.reason='图片尚未保存，不能发送；请重新附图';}
+   else if(!e.body.trim()||(!parsed.human&&!part.trim())){e.state='expired';e.reason='没有可发送的文字';}
+   else if(!parsed.human&&cfg.agentMessages==='block'){e.state='expired';e.reason='智能体消息已关闭';}
+   else if(!parsed.human){
+    if(!rate.pausedUntil&&(rate.events.filter(x=>x.source===e.source&&now-x.at<cfg.sourceWindowMs).length>=cfg.sourceLimit||rate.events.length>=cfg.conversationLimit)){rate.pausedUntil=now+cfg.pauseMs;this.emit({sessionUpdate:'agent_message_chunk',messageId:'rate-'+e.id,content:{type:'text',text:'频率保护：已暂停转发非真人消息，真人发消息或 30 分钟后恢复'}});}
+    if(rate.pausedUntil){e.state='expired';e.reason='频率保护';}else rate.events.push({source:e.source,at:now});
+   }
+   this.state.entries.push(e);if(terminalStateName(e))this.prune();this.card(e);result.push(e);
+  }
+  this.kick();return result;
+ }
+ settle(e,state,reason=''){const wasTerminal=terminalStateName(e);e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed,force:true});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
+ receipts(e){
+  if(!e.transcriptPath||e.startOffset===undefined)return [];
+  let b;try{b=fs.readFileSync(e.transcriptPath);}catch(err){if(err.code==='ENOENT'&&e.awaitingTranscript)return [];throw err;}
+  if(e.awaitingTranscript){e.awaitingTranscript=false;this.save();}if(b.length<e.startOffset)throw Error('核实期间会话记录被截断');
+  return b.subarray(e.startOffset).toString('utf8').split('\n').slice(0,-1).flatMap(s=>{try{return [JSON.parse(s)];}catch{return [];}});
+ }
+ match(e,{settle=true}={}){
+  const claimed=new Set(Object.keys(this.state.recordMap));
+  for(const r of this.receipts(e)){
+   if(r.sessionId!==e.sessionId||r.isSidechain||!r.uuid||claimed.has(r.uuid))continue;
+   const queued=r.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human';
+   const content=r.message?.content??r.content;
+   const value=localCommand(r)?.text??(queued?r.attachment.prompt:r.type==='user'?(typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b.type==='text').map(b=>b.text??'').join('\n'):null):null);
+   if(value===e.body){this.state.recordMap[r.uuid]=e.id;e.recordId=r.uuid;if(settle)this.settle(e,'delivered');else this.save();return true;}
+  }return false;
+ }
+ displayRecord(record){
+  let id=this.state.recordMap[record.uuid];
+  if(!id)for(const e of this.state.entries.filter(e=>['writing','verifying'].includes(e.state)||(e.state==='unverified'&&this.now()-(e.finishedAt??0)<=120000))){try{this.match(e,{settle:e.state!=='unverified'});}catch(err){this.log('delivery-verify-error',{error:String(err)});}if(this.state.recordMap[record.uuid]){id=this.state.recordMap[record.uuid];break;}}
+  return id?this.findEntry(id):undefined;
+ }
+ observeCompaction(record){
+  if(record.type!=='system'||record.subtype!=='compact_boundary'||record.compactMetadata?.trigger!=='manual')return false;
+  const e=this.allEntries().findLast(e=>e.sessionId===record.sessionId&&/^\/compact(?:\s|$)/.test(e.body?.trim())&&!e.compactionTitle&&['writing','verifying','delivered'].includes(e.state));
+  if(!e)return false;e.compactionTitle=compactionTitle(record.compactMetadata);e.compactionRecordId=record.uuid;this.render(e,{force:true});this.save();if(this.archived.includes(e))this.saveArchive();return true;
+ }
+ async closeDirectMenu(e){
+  if(this.lifecycle||!this.managed||!e.human||!/^\/\S/.test(e.body)||e.menuChecked||e.modelStarted||this.canCloseMenu?.()===false||this.inputInvalidated())return false;
+  const records=this.receipts(e);if(records.some(r=>r.sessionId===e.sessionId&&(r.type==='assistant'||r.type==='progress'||r.type==='system'&&r.subtype==='turn_duration'))){e.modelStarted=true;this.save();return false;}
+  const frame=await this.inspect();if(frame.reason!=='menu'||frame.sessionId!==e.sessionId||frame.transcriptPath!==e.transcriptPath||this.inputInvalidated()||this.canCloseMenu?.()===false)return false;
+  if(this.receipts(e).some(r=>r.sessionId===e.sessionId&&r.type==='assistant')){e.modelStarted=true;this.save();return false;}
+  // Hook-backed permission/question/plan UI never yields reason=menu in bridge inspect.
+  // Persist before the single Esc. A crash or an unchanged frame can never retry it.
+  e.menuChecked=true;if(this.now()-(this.state.lastEscAt??-Infinity)<2000){this.save();return false;}
+  this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');await this.pause(100);
+  const after=await this.inspect(),closed=after.reason!=='menu'&&after.box===true,example=PARAMETER_FORMS[e.body.match(/^\/(\S+)/)?.[1]];
+  const notice=closed?'这个命令在终端里打开了需要选择的界面，聊天里没法操作，已自动关闭。':'这个命令在终端里打开了需要选择的界面，已按一次 Esc，但未确认界面关闭；不会再次按 Esc。';
+  this.emit({sessionUpdate:'agent_message_chunk',messageId:'menu-closed-'+e.id,content:{type:'text',text:notice+(example?' 可以改用 '+example+'。':'')}});this.log('delivery-menu-closed',{id:e.id,closed});this.settle(e,'cancelled',closed?'交互界面已自动关闭':'界面未关闭，已停止转发');return true;
+ }
+ async checkDirectMenus(ids){return withTerminalLease(this.directory,this.terminalId,async()=>{if(this.closed||this.paused||takeoverGate(this.directory,this.terminalId,this.runId)||archived(this.directory,this.terminalId,this.runId))return false;const e=this.state.entries.findLast(e=>ids?.includes(e.id)&&['verifying','delivered'].includes(e.state));return e?this.closeDirectMenu(e):false;});}
+ async step(){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId))return;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');return;}return this.stepOwned();});}
+ async stepOwned(){
+  if(this.paused||this.closed)return;
+  const e=this.state.entries.find(active);if(!e)return;
+  if(e.state==='queued'){
+   if(this.now()-e.createdAt>=1800000){this.settle(e,'expired','排队超过 30 分钟');return;}
+   let first,second;
+   try{first=await this.inspect();}catch(err){first={ready:false,reason:'no-capture'};this.log('delivery-inspect-error',{error:String(err)});}
+   if(this.paused||this.closed||e.state!=='queued')return;
+   if(first.reason==='ended'){this.settle(e,'expired',reasons.ended);return;}
+   if(!first.ready){const reason=reasons[first.reason]??first.reason;if(e.reason!==reason){e.reason=reason;this.save();this.card(e);}return;}
+   try{second=await this.inspect();}catch{second={ready:false,reason:'no-capture'};}
+   if(this.paused||this.closed||e.state!=='queued')return;
+   if(!second.ready){if(second.reason==='ended')this.settle(e,'expired',reasons.ended);else{e.reason=reasons[second.reason]??second.reason;this.save();this.card(e);}return;}
+   if(first.sessionId!==second.sessionId||first.transcriptPath!==second.transcriptPath){e.reason='会话正在切换';this.save();this.card(e);return;}
+   if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');return;}
+   try{
+    e.transcriptPath=second.transcriptPath;e.sessionId=second.sessionId;
+    try{e.startOffset=fs.statSync(e.transcriptPath).size;}catch(err){if(err.code!=='ENOENT')throw err;if(!first.awaitingTranscript||!second.awaitingTranscript||this.state.transcriptStarted?.[e.sessionId]){e.reason=this.managed?'会话记录尚未出现，请用 /restart-terminal 检查并重试':'会话记录尚未出现，请到原终端检查 Claude 会话后重试';this.card(e);return;}e.startOffset=0;e.awaitingTranscript=true;}
+    e.state='writing';e.attemptAt=this.now();e.verifyDeadline=this.now()+this.verifyMs;e.reason='';(this.state.transcriptStarted??={})[e.sessionId]=true;this.save();this.card(e);
+    if(this.paused||this.closed||!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId)){
+     // Still under the terminal lease, before any paste. Migration cannot race
+     // this rollback; persist queued even when its newly-created gate blocks save.
+     e.state='queued';this.save({beforeWriteRollback:true});this.card(e);return;
+    }
+    const paste='\x1b[200~'+e.body+'\x1b[201~',bytes=Buffer.byteLength(paste,'utf8'),lines=Math.max(1,e.body.split('\n').length);
+    // I4: Claude's per-line stability initial value is 0ms (U, not calibrated).
+    // The throughput belongs to the PTY host, not the CLI command's OS.
+    const lineStabilityMs=0,enterDelayMs=500+Math.ceil(bytes/(process.platform==='win32'?64:4096))+lines*lineStabilityMs;
+    if(this.inputInvalidated())throw Error('写入前连接或身份已失效');
+    await this.write(this.terminalId,paste);
+    await this.pause(enterDelayMs);
+    // Paste is the write boundary: finish the submission even during cancel.
+    // Only cached positive identity/connection invalidation may stop this unit.
+    if(this.inputInvalidated())throw Error('正文可能留在原终端输入框，提交未确认：连接或身份已失效');
+    await this.write(this.terminalId,'\r');
+    if(e.state==='writing'){e.state='verifying';this.save();this.card(e);}
+   }catch(err){if(e.state==='queued')throw err;this.settle(e,'unverified','终端写入未核实：'+String(err));}
+  }
+  if(e.state==='verifying'){
+   if(await this.closeDirectMenu(e))return;
+   try{if(this.match(e))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});}
+   if(this.now()>=e.verifyDeadline){let capture;try{capture=await this.inspect();}catch(err){capture={error:String(err)};}this.log('delivery-unverified',{id:e.id,capture});this.settle(e,'unverified','会话记录中未找到对应用户记录');}
+  }
+ }
+ kick(){if(this.closed||this.running||this.timer||this.paused||!this.state.entries.some(active))return;this.timer=setTimeout(()=>{this.timer=null;void this.run();},0);}
+ async run(){if(this.running||this.closed)return;this.running=true;try{await this.step();}catch(e){this.log('delivery-worker-error',{error:String(e)});}finally{this.running=false;if(!this.closed&&!this.paused&&this.state.entries.some(active))this.timer=setTimeout(()=>{this.timer=null;void this.run();},this.pollMs);}}
+ async pauseQueue(){this.paused=true;clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,5));}
+ resumeQueue(){if(!this.paused)return;this.paused=false;this.kick();}
+ cancel(){for(const e of this.state.entries.filter(e=>e.state==='queued'))this.settle(e,'cancelled');}
+ async escape(frame){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&(takeoverGate(this.directory,this.terminalId,this.runId)||archived(this.directory,this.terminalId,this.runId)))return false;if(!frame.box||!frame.busy||frame.reason==='menu'||frame.reason==='ended'||this.now()-(this.state.lastEscAt??-Infinity)<2000)return false;this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');return true;});}
+ async close(){this.closed=true;clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,10));}
+}

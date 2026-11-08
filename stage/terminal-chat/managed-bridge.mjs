@@ -1,0 +1,85 @@
+import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
+import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,notice} from './managed-contract.mjs';
+import {DaemonClient} from './sdk.mjs';
+import {recoveryLease,touchRecovery} from './recovery-access.mjs';
+import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
+import {archived} from './terminal-lease.mjs';
+export class ManagedBridge{
+ constructor({directory,runtimeFile,log}){Object.assign(this,{directory,runtimeFile,log});this.options=defaults();this.intent=null;}
+ async open(sid,cwd,load){
+  return recoveryLease(this.directory,sid,async()=>{
+  this.sid=sid;const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));const b=await readJson(managedPath(this.directory,sid));
+  if(b&&b.agentId!==process.env.PASEO_AGENT_ID)throw Error('此终端会话已属于另一个 agent；请恢复原对话，不要重复导入');
+  this.options=old?.pendingOptions??b?.pendingOptions??old?.options??b?.options??defaults();
+  const pendingRestart=old?.restartRequest&&(old.restartRequest!==b?.lastRestartRequest||b?.recoveryRestart?.status==='pending');
+  this.intent={...old,acpSessionId:sid,agentId:process.env.PASEO_AGENT_ID,cwd,pendingOptions:this.options,activateRequest:randomUUID(),recoveryRequired:!!load||!!old?.recoveryRequired,restartRequest:pendingRestart?old.restartRequest:undefined,restartTarget:pendingRestart?old.restartTarget:undefined};
+  for(const k of ['recoveryPromptRunId','restartFromRunId','restartPromptId','awaitingPrompt'])delete this.intent[k];this.promptRestartRequest=undefined;
+  this.unbound=!!load&&!old&&!b;this.committed=!!old||!!b;
+  const runtime=JSON.parse(fs.readFileSync(this.runtimeFile,'utf8'));
+  if(!runtime.managedEnabled)throw Error('对话优先未在 runtime 启用');
+  this.runtime=runtime;
+  if(this.committed||load){await touchRecovery(this.directory,sid);this.lastTouch=Date.now();}
+  return {configOptions:configOptions(b?.effectiveOptions??this.options)};
+  });
+ }
+ async save(){if(!this.committed||this.unbound)return;await recoveryLease(this.directory,this.sid,async()=>{await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();await atomicJson(path.join(this.directory,'intents',this.sid+'.json'),this.intent);});}
+ async set(id,value){const b=await readJson(managedPath(this.directory,this.sid));
+  const nativeNotice=id==='effort'?await setThinkingOption.call({config:{model:this.options.model},activeForegroundTurnId:b?.state==='running'?'pending-next-message':undefined},value):undefined;
+  // ACP applyConfiguredOverrides skips values already reported by load. Every
+  // actual set must remain a user preference, including undoing a pending choice.
+  const before=this.options;this.options=select(this.options,id,value);this.intent.pendingOptions=this.options;await this.save();
+  const effective=b?.effectiveOptions??this.options,changed=Object.keys(this.options).filter(k=>this.options[k]!==before[k]);
+  const labels={model:'模型',effort:'思考强度',mode:'权限模式'};
+  const message=changed.map(k=>this.options[k]===effective[k]?`${labels[k]}：${this.options[k]}（已取消待生效的改动，当前 ${effective[k]}）`:`${labels[k]}：${this.options[k]}（下一条消息生效，当前 ${effective[k]}）`).join('；');
+  return {configOptions:configOptions(this.options),...(b?.state==='running'&&message?{notice:message}:{}),...(nativeNotice?{_meta:{'terminal-chat/native-notice':nativeNotice}}:{})};
+ }
+ async hasPendingOptions(){const b=await readJson(managedPath(this.directory,this.sid));return !!b?.effectiveOptions&&Object.keys(this.options).some(k=>this.options[k]!==b.effectiveOptions[k]);}
+ async binding(){
+  if(this.unbound||!this.intent?.agentId)return null;const handoff=await readStopHandoff(this.directory,this.sid);
+  if(!handoff&&Date.now()-(this.lastTouch??0)>10000){await recoveryLease(this.directory,this.sid,()=>touchRecovery(this.directory,this.sid));this.lastTouch=Date.now();}
+  if(this.booted){try{const lease=JSON.parse(fs.readFileSync(path.join(this.directory,'coordinator.lock'),'utf8'));process.kill(lease.pid,0);if(Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>15000)this.booted=false;}catch{this.booted=false;}}
+  if(!this.booted){
+   const c=new DaemonClient({url:this.runtime.url,clientId:'managed-start-check',clientType:'cli',reconnect:{enabled:false}});
+   try{await c.connect();const response=await c.fetchAgent({agentId:this.intent.agentId});
+    if(response?.agent?.persistence?.sessionId===this.sid){
+     this.committed=true;if(!handoff)await this.save();
+     const child=spawn(process.execPath,[path.join(import.meta.dirname,'managed-boot.mjs'),this.directory,this.runtime.url,this.runtimeFile],{stdio:'ignore',windowsHide:true});
+     await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Coordinator boot failed')));});this.booted=true;
+    }
+   }finally{await c.close();}
+  }
+  const b=await readJson(managedPath(this.directory,this.sid));
+  if(!handoff&&b&&b.state!=='recovery-missing'&&(!this.intent.recoveryRequired||this.intent.restartRequest)&&(!this.intent.restartRequest||b.lastRestartRequest===this.intent.restartRequest&&b.state==='running')){this.intent.recoveryRequired=true;delete this.intent.restartRequest;await this.save();}
+  return readStopHandoff(this.directory,this.sid,b);
+ }
+ async requestResume({restart=false,explicit=false,requestId=randomUUID()}={}){
+  await recoveryLease(this.directory,this.sid,async()=>{
+   const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),b=await readJson(managedPath(this.directory,this.sid));
+   this.intent={...this.intent,...current,pendingOptions:this.options};for(const k of ['recoveryPromptRunId','restartFromRunId','restartPromptId','awaitingPrompt'])delete this.intent[k];
+   this.intent.resumeRequest=requestId;
+   if(restart){this.unbound=false;this.committed=true;this.promptRestartRequest=requestId;Object.assign(this.intent,{restartRequest:requestId,restartExplicit:explicit,restartTarget:b?{agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,terminalId:b.terminalId,provider:'terminal-claude',resumeSourceRunId:b.recoveryStart?.sourceRunId??b.runId,resumeSessionId:b.freshSession?null:b.claudeSessionId??null}:undefined});}
+   await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();await atomicJson(file,this.intent);
+  });return requestId;
+ }
+ restartReady(b,requestId,fromRunId){
+  const receipt=b?.recoveryRestart;
+  if(b?.terminalId&&(receipt?.requestId===requestId||b.state==='running'&&b.lastRestartRequest===requestId)&&archived(this.directory,b.terminalId,b.runId))throw Error('Recovery startup interrupted by stop');
+  if(receipt?.requestId===requestId&&receipt.status==='failed')throw Error(receipt.error??'Recovery startup failed');
+  if([b?.lastRestartRequest,b?.lastVisibleRestartRequest].includes(requestId)&&['start-failed','start-uncertain','close-timeout'].includes(b?.state))throw Error(b.error??'Recovery startup is uncertain');
+  return b?.state==='running'&&b.lastRestartRequest===requestId&&(b.runId!==fromRunId||receipt?.requestId===requestId&&receipt.status==='ready'&&receipt.runId===b.runId&&receipt.epoch===b.epoch);
+ }
+ async finishPrompt(){
+  const requestId=this.promptRestartRequest;this.promptRestartRequest=undefined;delete this.intent.restartTarget;if(!requestId)return;
+  await recoveryLease(this.directory,this.sid,async()=>{const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),binding=managedPath(this.directory,this.sid),b=await readJson(binding);if(current?.resumeRequest===requestId){delete current.restartTarget;await atomicJson(file,current);}if(b?.recoveryRestart?.requestId===requestId){delete b.recoveryRestart;await atomicJson(binding,b);}});
+ }
+ async acknowledgeTakeover(id){this.intent.takeoverNoticeAck=id;await this.save();}
+ async acknowledgeSessionFallback(id){this.intent.sessionFallbackNoticeAck=id;await this.save();}
+ async requestTakeover(){this.intent.takeoverRequest=randomUUID();await this.save();}
+ async acknowledgeNotice(id){this.intent.noticeAck=id;await this.save();}
+ async showTerminal(){const b=await this.binding();if(!b?.terminalId)throw Error('终端尚未启动');const c=new DaemonClient({url:this.runtime.url,clientId:'terminal-claude-show',clientType:'cli',reconnect:{enabled:false}});try{await c.connect();
+  if(b.terminalVisible)return '可操作终端位于工作区“'+b.workspaceName+'”，终端编号 '+b.terminalId+'。';
+  const existing=(await c.listTerminals()).terminals.find(t=>t.id===this.intent.viewerId&&t.workspaceId===b.workspaceId);if(existing)return '只读查看终端已在工作区“'+b.workspaceName+'”打开。';
+  const result=await c.createTerminal(b.cwd,'终端 Claude · '+Array.from(b.title).slice(0,20).join(''),undefined,{workspaceId:b.workspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-viewer.mjs'),this.directory,this.sid]});if(result.error)throw Error(result.error);this.intent.viewerId=result.terminal.id;await this.save();const title='终端 Claude · '+Array.from(b.title).slice(0,20).join('');const renamed=await c.renameTerminal({terminalId:result.terminal.id,title});if(renamed.error)throw Error(renamed.error);return '已在工作区“'+b.workspaceName+'”打开只读查看终端“'+title+'”。输入不会发送到 Claude，关闭查看标签不影响 Claude。';
+ }finally{await c.close();}}
+}
+export {notice};

@@ -1,0 +1,9 @@
+import fs from 'node:fs';
+const file=new URL('../../stage/terminal-chat/delivery.mjs',import.meta.url);let s=fs.readFileSync(file,'utf8');
+s=s.replace('card(e){const label=', 'card(e){if(e.cardClosed)return;const label=');
+s=s.replace("this.card(e);}}\n enqueue", "}}\n closeCards(ids){for(const e of this.state.entries.filter(e=>ids.includes(e.id)&&!e.cardClosed)){if(e.state==='queued')this.settle(e,'cancelled');else if(['writing','verifying'].includes(e.state))this.emit({sessionUpdate:'tool_call_update',toolCallId:'delivery-'+e.id,title:'送入终端 · 已写入终端，结果见对话记录',kind:'other',status:'completed',rawInput:{messageId:e.id},content:[{type:'content',content:{type:'text',text:'已写入终端，结果见对话记录'}}]});e.cardClosed=true;}this.save();}\n enqueue");
+fs.writeFileSync(file,s);
+const setup=fs.readFileSync(new URL('./native-setup.mjs',import.meta.url),'utf8').replace("['native-alpha','native-beta']","['r1-alpha','r1-beta']");fs.writeFileSync(new URL('./r1-setup.mjs',import.meta.url),setup);
+let ui=fs.readFileSync(new URL('./native-ui.mjs',import.meta.url),'utf8').replace("name='native-alpha'","name='r1-alpha'").replaceAll("logs/native-ui", "logs/r1-native-ui");
+ui=ui.replace("check('one final delivery card per message',e.duplicateCards.length===0,e.duplicateCards);", "check('new IDs unique before reload',e.duplicateCards.length===0,e.duplicateCards);await c.reloadAgent(aid(name));await sleep(4000);const history=(await c.fetchAgentTimeline(aid(name),{limit:1000})).entries.map(x=>x.item);const cards=history.filter(x=>x.type==='tool_call');check('all history IDs unique after reload',new Set(cards.map(x=>x.callId)).size===cards.length);check('history cards retained after reload',cards.length===e.timeline.filter(x=>x.type==='tool_call').length);await shot('r1-reload-unique');");
+fs.writeFileSync(new URL('./r1-native-ui.mjs',import.meta.url),ui);

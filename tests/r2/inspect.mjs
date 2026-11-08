@@ -1,0 +1,2 @@
+import fs from 'node:fs';import {DaemonClient} from '../../stage/terminal-chat/sdk.mjs';import {aid,tid,root} from './common.mjs';
+const c=new DaemonClient({url:'ws://127.0.0.1:6960/ws',clientId:'m4-inspect',clientType:'cli',reconnect:{enabled:false}});await c.connect();try{const cap=await c.captureTerminal(tid('alpha'),{stripAnsi:true});fs.writeFileSync(root+'/logs/capture.json',JSON.stringify(cap,null,2));console.log(JSON.stringify(cap));}finally{await c.close();}

@@ -1,0 +1,3 @@
+﻿from pathlib import Path
+p=Path('m5/tests/r3/m5-3g-r1-proof.mjs');s=p.read_text(encoding='utf-8').replace("checked('final-A',494)","checked('final-A',495)").replace('A:494','A:495').replace("checked('final-fixes',10)","checked('final-fixes',11)");p.write_text(s,encoding='utf-8')
+p=Path('m5/tests/r3/m5-3g-r1-report.py');s=p.read_text(encoding='utf-8').replace('新增 10 项','新增 11 项').replace('新增定向（已计入 A）/ final-fixes.log | 0 | 10','新增定向（已计入 A）/ final-fixes.log | 0 | 11').replace('| 494 |','| 495 |').replace('命令 B 一次为', '快速连续两次切换的红测也为 0/1，修正后分别覆盖 pending/增长/SessionEnd 三种佐证状态：先校验中间 B 的 SessionStart，候选不足时仍投影 B，确认回到 A 时推进 generation/startId。命令 B 一次为');p.write_text(s,encoding='utf-8')

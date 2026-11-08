@@ -1,0 +1,4 @@
+﻿import fs from 'node:fs';
+const root=import.meta.dirname+'/../../';
+const file=root+'stage/terminal-chat/deployment.mjs';let s=fs.readFileSync(file,'utf8');s=s.replace("return !hooks.length&&removed&&ownedGroup(g,event)?[]:[{...g,hooks}];", "if(!own.httpHooks.PermissionRequest)return hooks.length||Object.keys(g).length>1?[{...g,hooks}]:[];return !hooks.length&&removed&&ownedGroup(g,event)?[]:[{...g,hooks}];");fs.writeFileSync(file,s);
+const web=import.meta.dirname+'/r2-hook-web.mjs';s=fs.readFileSync(web,'utf8').replace('new HookInteractions({directory,log,now:', 'new HookInteractions({directory,log,recover:false,now:').replace("server.listen(port,'127.0.0.1',resolve);});", "server.listen(port,'127.0.0.1',resolve);}).catch(e=>{interactions.close();throw e;});interactions.activate();");fs.writeFileSync(web,s);

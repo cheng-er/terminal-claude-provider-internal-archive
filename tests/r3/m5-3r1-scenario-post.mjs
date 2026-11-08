@@ -1,0 +1,4 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';
+const root=import.meta.dirname,out=JSON.parse(fs.readFileSync(root+'/../../logs/m5-3r1-scenarios.json')),original=out.facts.original,events=fs.readFileSync(root+'/logs/fake-'+original.runId+'.ndjson','utf8').trim().split('\n').map(JSON.parse),busy=events.find(e=>e.event==='submit'&&e.text==='M5-3 busy before change'),escape=events.find(e=>e.event==='escape'&&e.at>busy.at),exit=events.find(e=>e.event==='submit'&&e.text==='/exit');
+assert(escape&&escape.at<exit.at);assert(exit.at-busy.at<15000);const expected='已按新的思考强度 low 重启终端';assert.equal(out.facts.restartNoticeVisible,expected);
+const result={checks:['busy send interrupted by native Esc before /exit','live UI restart notice lists effort only'],busyToExitMs:exit.at-busy.at,notice:expected};fs.writeFileSync(root+'/../../logs/m5-3r1-scenario-post.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));

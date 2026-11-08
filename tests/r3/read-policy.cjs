@@ -1,0 +1,1 @@
+const fs=require('fs');const b='C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/';for(const [name,p]of [['tool-policy','server/agent/paseo-tool-policy.js'],['config','config.js']]){if(fs.existsSync(b+p))fs.writeFileSync(__dirname+'/logs/source-'+name+'.js',fs.readFileSync(b+p));}

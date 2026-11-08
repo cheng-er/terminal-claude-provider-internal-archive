@@ -1,0 +1,6 @@
+﻿from pathlib import Path
+root=Path('m5/stage/terminal-chat')
+p=root/'hook/register.mjs';s=p.read_text(encoding='utf-8').replace('transcriptPath:p.transcript_path,cwd:p.cwd,event:', 'transcriptPath:p.transcript_path,cwd:launchCwd,hookCwd:p.cwd,event:');p.write_text(s,encoding='utf-8')
+p=root/'managed-launcher.mjs';s=p.read_text(encoding='utf-8').replace('TERMINAL_CHAT_MANAGED_RUN:job.runId,','TERMINAL_CHAT_MANAGED_RUN:job.runId,TERMINAL_CHAT_LAUNCH_CWD:job.cwd,');p.write_text(s,encoding='utf-8')
+p=root/'takeover.mjs';s=p.read_text(encoding='utf-8');s=s.replace('sameCwd(reg.cwd, restored.cwd)','sameRegistrationCwd(reg, restored.cwd)').replace('sameCwd(reg.cwd, source.cwd)','sameRegistrationCwd(reg, source.cwd)').replace('sameCwd(reg.cwd, row.source.cwd)','sameRegistrationCwd(reg, row.source.cwd)');p.write_text(s,encoding='utf-8')
+p=root/'takeover-worker.mjs';s=p.read_text(encoding='utf-8').replace('StaleEpochError,visibleSource}', 'StaleEpochError,visibleSource,sameRegistrationCwd}').replace('cwdKey(r.cwd)!==cwdKey(current.cwd)','!sameRegistrationCwd(r,current.cwd)').replace('cwdKey(reg.cwd)!==cwdKey(source.cwd)','!sameRegistrationCwd(reg,source.cwd)').replace('cwdKey(reg.cwd)===cwdKey(row.source.cwd)','sameRegistrationCwd(reg,row.source.cwd)');p.write_text(s,encoding='utf-8')

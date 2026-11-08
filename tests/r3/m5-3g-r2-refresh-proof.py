@@ -1,0 +1,3 @@
+﻿from pathlib import Path
+p=Path('m5/tests/r3/m5-3g-r2-proof.mjs');s=p.read_text(encoding='utf-8').replace("const extra=[", "const refreshGate=read(logs+'/m5-3g-r2-rollback-refresh.json');assert.equal(refreshGate.before.safe,false);assert.equal(refreshGate.after.safe,true);checked('final-rollback-refresh');\nconst extra=[");p.write_text(s,encoding='utf-8')
+p=Path('m5/tests/r3/m5-3g-r2-final.mjs');s=p.read_text(encoding='utf-8').replace("check('final-notices'", "check('final-rollback-refresh',process.execPath,'m5-3g-r2-rollback-refresh.mjs');check('final-notices'");p.write_text(s,encoding='utf-8')

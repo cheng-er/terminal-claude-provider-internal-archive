@@ -1,0 +1,1 @@
+﻿import fs from 'node:fs';const f=new URL('m5-3r2-fixes.test.mjs',import.meta.url);fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace("writes++;title=p.name;return {accepted:true};", "writes++;title=p.name;"));

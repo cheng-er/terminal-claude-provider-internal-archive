@@ -1,0 +1,1 @@
+﻿import fs from 'node:fs';const src=fs.readFileSync(new URL('m5-3r2-title-persist.mjs',import.meta.url),'utf8').replaceAll('m5-3r2-title-agent','m5-3r2-manual-agent').replaceAll('m5-3r2-title-persist.json','m5-3r2-manual-persist.json');fs.writeFileSync(new URL('m5-3r2-manual-persist.mjs',import.meta.url),src);

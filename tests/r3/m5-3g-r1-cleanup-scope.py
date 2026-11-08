@@ -1,0 +1,3 @@
+﻿from pathlib import Path
+p=Path('m5/tests/r3/m5-3g-r1-cleanup.ps1');s=p.read_text(encoding='utf-8');needle="$registry=[IO.Path]::GetFullPath((Join-Path $taskRoot 'sol-registry'))";s=s.replace(needle,needle+"\n$ownedRoots=@($homeRoot,$registry,(Join-Path $taskRoot 'browser-profile-m5-2-r4')) | ForEach-Object {$_.Replace('\\','/').ToLowerInvariant()}\nfunction Test-OwnedRoot([string]$cmd){\n $normalized=$cmd.Replace('\\','/').ToLowerInvariant()\n foreach($ownedRoot in $ownedRoots){if($normalized.Contains($ownedRoot)){return $true}}\n return $false\n}")
+old="$cmd.Contains('/paseo-home-r4') -or $cmd.Contains('/sol-registry') -or $cmd.Contains('/browser-profile-m5-2-r4')";s=s.replace(old,'(Test-OwnedRoot $cmd)');p.write_text(s,encoding='utf-8')

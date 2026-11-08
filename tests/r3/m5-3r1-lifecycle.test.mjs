@@ -1,0 +1,35 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {spawn,spawnSync} from 'node:child_process';import {once} from 'node:events';
+import {InteractionBridge,interactionRows,pendingInteraction,cleanupInteractions,recoverInteractions} from '../../stage/terminal-chat/interactions.mjs';import {HookInteractions} from '../../stage/terminal-chat/hook-interactions.mjs';import {notifyPermission,fallbackNotice} from '../../stage/terminal-chat/hook/notify.mjs';import {createPermissionRequest} from '../../stage/terminal-chat/permission.mjs';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),wait=async f=>{const end=Date.now()+4000;while(!await f()){if(Date.now()>end)throw Error('wait timed out');await sleep(10);}};
+const tmp=()=>fs.mkdtempSync(path.join(import.meta.dirname,'tmp/m5-3r1-lifecycle-'));
+const put=(f,r)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,JSON.stringify(r));};
+test('I2 real HTTP holder exits, replacement owner/new bridge cancel orphan without reissuing it',async()=>{
+ const directory=tmp(),reg={v:1,terminalId:'t',runId:'run',sessionId:'c',managedAgentId:'a',managedSessionId:'acp'};put(directory+'/t.json',reg);
+ const trace={directory,startedAt:Date.now()},child=spawn(process.execPath,[import.meta.dirname+'/m5-3r1-owner-fixture.mjs',directory],{windowsHide:true,stdio:['pipe','pipe','inherit']});let replacement;
+ try{const [data]=await once(child.stdout,'data'),port=Number(data.toString().trim());trace.listeningAt=Date.now();trace.port=port;trace.pid=child.pid;trace.ready=JSON.parse(fs.readFileSync(directory+'/owner-ready.json'));assert.equal(trace.ready.owner.pid,child.pid);assert(trace.ready.at<=trace.listeningAt,'fixture ready signal must precede the four-second request deadline');const request=fetch(`http://127.0.0.1:${port}/terminal-chat/PermissionRequest`,{method:'POST',headers:{'X-Paseo-Terminal-Id':'t'},body:JSON.stringify({session_id:'c',hook_event_name:'PermissionRequest',tool_name:'Bash',tool_use_id:'tool',tool_input:{command:'echo safe'}})}).then(async r=>{const body=await r.text();trace.response={at:Date.now(),status:r.status,body};return body;}).catch(e=>{trace.response={at:Date.now(),error:String(e)};return null;});
+  await wait(()=>pendingInteraction(directory,'run'));const pending=interactionRows(directory,'run')[0];assert.equal(pending.owner.pid,child.pid);assert(pending.deadline>Date.now());
+  child.stdin.write('EXIT');await once(child,'exit');await request;assert.equal(pendingInteraction(directory,'run'),false);
+  replacement=new HookInteractions({directory});recoverInteractions(directory);let choices=0,withdraw=0;const updates=[];const b=new InteractionBridge({directory,terminalId:'t',runId:'run',sessionId:'acp',requestPermission:async()=>choices++,withdrawPermission:async()=>withdraw++,emit:u=>updates.push(u)});await b.poll();await sleep(10);assert.equal(choices,0);assert.equal(withdraw,1);assert.equal(updates[0].title,'已失效');assert.equal(interactionRows(directory,'run')[0].httpFinished,false);b.close();cleanupInteractions(directory,'run');assert(!fs.existsSync(directory+'/interactions/run'));
+ }finally{trace.finishedAt=Date.now();trace.rows=interactionRows(directory,'run');if(fs.existsSync(directory+'/owner-ready.json'))trace.ready=JSON.parse(fs.readFileSync(directory+'/owner-ready.json'));replacement?.close();if(child.exitCode===null){child.stdin.write('EXIT');await once(child,'exit');}fs.writeFileSync(path.join(import.meta.dirname,'logs/m5-5c-s1-i2.json'),JSON.stringify(trace,null,2));}
+});
+test('new HTTP owner cancels preceding generation even when old PID is still alive',()=>{
+ const directory=tmp(),first=new HookInteractions({directory});put(directory+'/interactions/run/r.json',{id:'r',context:{},state:'pending',deadline:Date.now()+100000,owner:first.owner,params:{toolCall:{toolCallId:'tool'}}});const second=new HookInteractions({directory});try{assert.equal(pendingInteraction(directory,'run'),false);assert.equal(interactionRows(directory,'run')[0].state,'cancelled');}finally{first.close();second.close();}
+});
+test('independent permission_prompt signal only writes for matching hidden managed session',async()=>{
+ const directory=tmp(),reg={terminalId:'t',runId:'run',sessionId:'c',managedAgentId:'a'};put(directory+'/t.json',reg);const input={hook_event_name:'Notification',notification_type:'permission_prompt',session_id:'c'};
+ assert.equal(await notifyPermission(input,{directory,terminalId:'t'}),true);const names=fs.readdirSync(directory+'/notifications/run');assert.equal(JSON.parse(fs.readFileSync(directory+'/notifications/run/'+names[0])).text,fallbackNotice);
+ assert.equal(await notifyPermission({...input,session_id:'other'},{directory,terminalId:'t'}),false);
+ assert.equal(await notifyPermission({...input,session_id:'other'},{directory,terminalId:'t',managedRun:'run',managedAgent:'a'}),true);assert.equal(await notifyPermission({...input,session_id:'other'},{directory,terminalId:'t',managedRun:'different',managedAgent:'a'}),false);
+ put(directory+'/t.json',{...reg,terminalVisible:true});assert.equal(await notifyPermission(input,{directory,terminalId:'t'}),false);
+});
+test('M8 hidden HTTP abort says cancelled; traditional still says handled in terminal',async()=>{
+ for(const managed of [false,true]){const context={sessionId:'acp',claudeSessionId:'c',terminalId:'t',runEpoch:'run'},c=createPermissionRequest({managed,context,hookTimeoutSeconds:1800,hook:{session_id:'c',hook_event_name:'PermissionRequest',tool_name:'Bash',tool_input:{}}},{getContext:()=>context});c.terminalHandled();assert.equal((await c.result).statusText,managed?'已取消':'已在终端处理');}
+});
+test('M7 invalid pure-rule source exits distinct 42 before committing vendor replacement',()=>{
+ const p=spawnSync(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/vendor-sync.mjs'),'--rules-only','--rules-source',tmp()+'/missing'],{encoding:'utf8',windowsHide:true});assert.equal(p.status,42);assert.match(p.stderr,/PURE_RULE_SYNC_FAILED/);
+});
+test('private Notification command runs as independent Node process without an HTTP owner',()=>{
+ const directory=tmp();put(directory+'/runtime.json',{registry:directory});put(directory+'/t.json',{terminalId:'t',runId:'run',sessionId:'registered',managedAgentId:'a'});
+ const p=spawnSync(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/hook/notify.mjs'),'--runtime',directory+'/runtime.json'],{encoding:'utf8',windowsHide:true,env:{...process.env,PASEO_TERMINAL_ID:'t',TERMINAL_CHAT_MANAGED_RUN:'run',TERMINAL_CHAT_MANAGED_AGENT:'a'},input:JSON.stringify({hook_event_name:'Notification',notification_type:'permission_prompt',session_id:'different-causing-409'})});
+ assert.equal(p.status,0,p.stderr);const files=fs.readdirSync(directory+'/notifications/run');assert.equal(files.length,1);const n=JSON.parse(fs.readFileSync(directory+'/notifications/run/'+files[0]));assert.equal(n.sessionId,'registered');assert.equal(n.notificationSessionId,'different-causing-409');assert.equal(n.text,fallbackNotice);
+});

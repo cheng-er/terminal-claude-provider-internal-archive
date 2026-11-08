@@ -1,0 +1,3 @@
+﻿from pathlib import Path
+p=Path('m5/tests/r3/m5-3g-r1-proof.mjs');s=p.read_text(encoding='utf-8').replace("const extra=[checked('final-fixes',11)","const extra=[checked('final-legacy-prompt',1),checked('final-fixes',11)");p.write_text(s,encoding='utf-8')
+p=Path('m5/tests/r3/m5-3g-r1-report.py');s=p.read_text(encoding='utf-8').replace('后续 UserPromptSubmit 归属 A。','后续 UserPromptSubmit 归属 A。另用实际 ACP bridge 子进程加载传统 run，断言回选后的 prompt 作为 user_message_chunk 正常显示，再验证正常退出后的新进程 resume A 建立新 run。').replace('| 验收 stuck-reselect 脚本副本', '| 传统回选后真实 ACP prompt 投影 / final-legacy-prompt.log | 0 | 1 | 0 | 0 |\n| 验收 stuck-reselect 脚本副本').replace('初始 red 为 1/8', '开发早期还修正了默认参数、异步 ack 等 fixture 断言，以及旧测试仍期待 poll 抛错的断言，修正后按新契约重跑通过；初始 red 为 1/8');p.write_text(s,encoding='utf-8')

@@ -1,0 +1,109 @@
+// Foreground ACP lifecycle and conservative cancel/replace discrimination.
+import {randomUUID} from 'node:crypto';
+import {localCommand,localStdout} from './local-command.mjs';
+import {taskNotification} from './task-notifications.mjs';
+export class Activity{
+ constructor({queue,result,fail,emit,log=()=>{},now=Date.now,windowMs=600,maxMs=21600000,pollMs=1000,fallbackMs=30000}){Object.assign(this,{queue,result,fail,emit,log,now,windowMs,maxMs,pollMs,fallbackMs});this.active=null;this.external=null;this.closed=false;this.pendingIds=new Set();this.transferred=new Set();}
+ pending(id){return this.pendingIds.has(id);}
+ transferredId(id){return this.transferred.has(id);}
+ open(id,entries){
+  clearTimeout(this.cancelTimer);this.cancelTimer=null;
+  if(this.active)this.finish('cancelled','前台轮次已被替换');
+  this.endExternal('前台对话接续');
+  const transfer=[...this.pendingIds];this.pendingIds.clear();
+  this.queue.resumeQueue?.();
+  let all=entries??[];
+  if(transfer.length){const ids=new Set([...transfer,...all.map(e=>e.id)]);all=this.queue.state.entries.filter(e=>ids.has(e.id));}
+  this.active={id,entries:all.map(e=>e.id),start:this.now(),busySeen:false,idleSince:null,lastRecordAt:this.now()};
+  if(transfer.length){
+   const owner=(entries??[]).at(-1)?.id;
+   this.transferred=new Set(transfer);
+   try{this.queue.transfer?.(transfer,owner);}finally{this.transferred.clear();}
+  }
+  for(const e of all)this.queue.card?.(e);
+  this.kick();this.checkDelivery();
+ }
+ finish(stopReason='end_turn',reason=''){const a=this.active;if(!a||this.finishing)return;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.pendingIds.clear();this.transferred.clear();this.queue.resumeQueue?.();if(reason)this.emit({sessionUpdate:'agent_message_chunk',messageId:'turn-end-'+randomUUID(),content:{type:'text',text:reason}});this.result(a.id,stopReason);this.log('foreground-finished',{id:a.id,stopReason,reason});}finally{this.finishing=false;}}
+ checkDelivery(){if(!this.active||this.cancelling)return;const entries=this.queue.state.entries.filter(e=>this.active.entries.includes(e.id));if(entries.length&&entries.every(e=>['expired','unverified','cancelled'].includes(e.state)))this.finish('end_turn');}
+ async cancel(){
+  if(this.closed||this.cancelTimer||this.cancelling)return;
+  this.cancelling=true;
+  try{
+  const a=this.active;
+  if(a){
+   if(this.queue.pauseQueue)await this.queue.pauseQueue();
+   if(this.closed||this.active!==a)return;
+   const pending=a.entries.filter(id=>this.queue.state?.entries?.some(e=>e.id===id&&e.state==='queued'));
+   this.queue.freezeWritten?.(a.entries);
+   this.pendingIds=new Set(pending);
+   this.queue.freezeQueued?.(pending);
+   this.active=null;
+   this.result(a.id,'cancelled');
+   this.log('foreground-finished',{id:a.id,stopReason:'cancelled',reason:'session/cancel'});
+  }
+  clearTimeout(this.cancelTimer);
+  const at=this.now();this.log('cancel-window-start',{at,windowMs:this.windowMs});
+  this.cancelTimer=setTimeout(async()=>{
+   this.cancelTimer=null;
+   const ids=[...this.pendingIds];this.pendingIds.clear();
+   if(ids.length){
+    const stopped=this.queue.stopPending?.(ids)??{count:0,previews:[]};
+    this.queue.resumeQueue?.();
+    if(stopped.count)this.emit({sessionUpdate:'agent_message_chunk',messageId:'stop-cancelled-'+randomUUID(),content:{type:'text',text:`已取消 ${stopped.count} 条还没送出的消息：`+stopped.previews.map(x=>'「'+x+'」').join('、')}});
+   }else this.queue.resumeQueue?.();
+   if(this.closed||this.active)return;
+   try{const frame=await this.queue.inspect();if(this.closed||this.active)return;const sent=await this.queue.escape(frame);this.log('cancel-window-result',{at,sent,reason:frame.reason});if(!sent)this.emit({sessionUpdate:'agent_message_chunk',messageId:'stop-suppressed-'+randomUUID(),content:{type:'text',text:'未发送 Esc：终端未确认正在工作，或正在菜单/确认框中，或距离上一次 Esc 不足 2 秒'}});}catch(e){this.log('stop-error',{error:String(e)});}
+  },this.windowMs);
+  }finally{this.cancelling=false;}
+ }
+ hook(event){
+  if(event.hook_event_name==='UserPromptSubmit'){if(!this.active&&!this.external)this.external={id:'work-'+(event.turn_id??randomUUID()),start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()};this.kick();}
+  if(['Stop','StopFailure'].includes(event.hook_event_name)){if(this.active){const delivered=this.queue.state.entries.some(e=>this.active.entries.includes(e.id)&&e.state==='delivered');if(delivered){if(event.hook_event_name==='StopFailure'){const a=this.active;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type:'StopFailure',message:String(event.error??'Claude 本轮出错')});}finally{this.finishing=false;}}else this.finish('end_turn');}}this.endExternal(event.hook_event_name==='StopFailure'?'出错':'完成');}
+ }
+ recordText(content){return typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b?.type==='text').map(b=>b.text??'').join(''):'';}
+ record(r,{replay=false}={}){const at=this.now();this.lastRecordAt=at;if(this.active)this.active.lastRecordAt=at;if(this.external)this.external.lastRecordAt=at;
+  // A delivered task notification is evidence of a real autonomous wake-up.
+  // ACP has no unsolicited turn-start: show work through the existing external
+  // activity card, without manufacturing a prompt or changing foreground RPCs.
+  if(!replay&&r.type==='user'&&r.origin?.kind==='task-notification'&&taskNotification(r)&&!this.active&&!this.external){this.external={id:'autonomous-'+(r.uuid??randomUUID()),start:at,last:0,busySeen:false,lastRecordAt:at,autonomous:true};this.externalCard();this.kick();}
+  if(this.external?.autonomous&&r.type==='assistant'&&r.message?.stop_reason==='end_turn')this.endExternal('完成');
+  const command=localCommand(r),entryId=this.queue.state.recordMap?.[r.uuid];if(command&&this.active?.entries.includes(entryId))this.active.localCommand={entryId,sessionId:r.sessionId};
+  if(localStdout(r)!==null&&this.active?.localCommand?.sessionId===r.sessionId&&this.queue.state.entries.some(e=>e.id===this.active.localCommand.entryId&&e.state==='delivered'))this.finish('end_turn');
+  if(r.type==='user'&&/^\[Request interrupted/.test(this.recordText(r.message?.content??r.content))){this.finish('end_turn','终端本轮已中断');this.endExternal('已中断');}}
+ endExternal(label){if(!this.external)return;this.externalCard(label);this.external=null;}
+ externalCard(label='Claude 正在工作'){const a=this.external;if(!a)return;const seconds=Math.floor((this.now()-a.start)/1000);this.emit({sessionUpdate:'tool_call_update',toolCallId:a.id,title:label+' · '+seconds+'s',kind:'other',status:label==='Claude 正在工作'?'in_progress':label==='出错'?'failed':'completed',content:[{type:'content',content:{type:'text',text:label+'，用时 '+seconds+' 秒'}}]});a.last=this.now();}
+ kick(){if(this.closed||this.timer||this.polling||(!this.active&&!this.external))return;this.timer=setTimeout(()=>{this.timer=null;void this.poll();},this.pollMs);}
+ shellFrame(f){
+  if(f.reason!=='no-prompt'||f.box||!Array.isArray(f.lines))return false;
+  const lines=f.lines.map(l=>String(l));
+  if(!lines.some(l=>l.trim()))return false;
+  const text=lines.join('\n');
+  if(/[─━]{8,}/u.test(text)||/esc to\b/i.test(text)||/Enter to select|Esc to cancel|Review your answers|Do you want to proceed/i.test(text))return false;
+  return true;
+ }
+ async poll(){if(this.closed)return;this.polling=true;try{
+  this.checkDelivery();const a=this.active??this.external;if(!a)return;
+  if(this.now()-a.start>=this.maxMs){this.finish('end_turn','终端轮次已达到 6 小时上限，请检查终端');this.endExternal('超时');return;}
+  const f=await this.queue.inspect();if(this.closed||a!==(this.active??this.external))return;
+  if(f.reason==='menu'&&this.active&&await this.queue.checkDirectMenus?.(a.entries)){this.checkDelivery();return;}
+  if(f.reason==='ended'){this.finish('end_turn','终端里的 Claude 已退出');this.endExternal('终端已结束');return;}
+  if(f.busy){a.busySeen=true;a.idleSince=null;a.noPromptSince=null;}
+  else if(this.shellFrame(f)){
+   a.noPromptSince??=this.now();
+   const quiet=Math.max(a.noPromptSince,a.lastRecordAt??a.start);
+   if(this.now()-quiet>=this.fallbackMs){
+    if(this.active){const old=this.active;this.queue.closeCards?.(old.entries);this.active=null;this.fail(old.id,{type:'TerminalExited',message:'终端 Claude 已退出'});this.log('foreground-finished',{id:old.id,stopReason:'failed',reason:'终端 Claude 已退出'});}
+    this.endExternal('终端已退出');return;
+   }
+  }
+  else if(f.box&&f.reason!=='menu'){
+   a.noPromptSince=null;
+   a.idleSince??=this.now();
+   const quiet=Math.max(a.idleSince,a.lastRecordAt??a.start);
+   const delivered=!this.active||this.queue.state.entries.some(e=>this.active.entries.includes(e.id)&&e.state==='delivered');
+   if(delivered&&this.now()-quiet>=this.fallbackMs){this.finish('end_turn');this.endExternal('完成');return;}
+  }else {a.idleSince=null;a.noPromptSince=null;}
+  if(this.external&&(this.external.last===0||this.now()-this.external.last>=15000))this.externalCard();
+ }catch(e){this.log('activity-inspect-error',{error:String(e)});}finally{this.polling=false;this.kick();}}
+ async close(){this.closed=true;clearTimeout(this.timer);clearTimeout(this.cancelTimer);while(this.polling)await new Promise(r=>setTimeout(r,10));}
+}
