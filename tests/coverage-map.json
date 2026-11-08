@@ -25803,6 +25803,185 @@
       "originalProblem": "m5-6-r16",
       "failureBoundary": "C7 versus frozen rework 2 candidate",
       "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R17 single question separates labels and descriptions and preserves answer identity",
+      "oldFile": "tests/r3/m5-6-rw3-r17.test.mjs",
+      "newCaseId": "m5-6-r17",
+      "newAssertionId": "assert-m5-6-r17-1",
+      "responsibility": "M5-6 R17 single question separates labels and descriptions and preserves answer identity",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r17",
+        "m5-6-question"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "C8 versus frozen rework 3 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R17 multi question keeps toggle submit and original ordered label answers",
+      "oldFile": "tests/r3/m5-6-rw3-r17.test.mjs",
+      "newCaseId": "m5-6-r17",
+      "newAssertionId": "assert-m5-6-r17-2",
+      "responsibility": "M5-6 R17 multi question keeps toggle submit and original ordered label answers",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r17",
+        "m5-6-question"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "C8 versus frozen rework 3 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R17 question without descriptions uses short instruction instead of raw input fallback",
+      "oldFile": "tests/r3/m5-6-rw3-r17.test.mjs",
+      "newCaseId": "m5-6-r17",
+      "newAssertionId": "assert-m5-6-r17-3",
+      "responsibility": "M5-6 R17 question without descriptions uses short instruction instead of raw input fallback",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r17",
+        "m5-6-question"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "C8 versus frozen rework 3 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "1440px single card contains buttons descriptions and one question; exact label answer",
+      "oldFile": "tests/r3/m5-6-rw3-question-ui.mjs",
+      "newCaseId": "m5-6-r17-ui",
+      "newAssertionId": "assert-m5-6-r17-ui-1",
+      "responsibility": "1440px single card contains buttons descriptions and one question; exact label answer",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r17-ui"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "real isolated Paseo 0.15.2 render and exact answer mapping",
+      "adopted": true
+    },
+    {
+      "oldCase": "1440px multi card contains buttons descriptions and one question; exact label answer",
+      "oldFile": "tests/r3/m5-6-rw3-question-ui.mjs",
+      "newCaseId": "m5-6-r17-ui",
+      "newAssertionId": "assert-m5-6-r17-ui-2",
+      "responsibility": "1440px multi card contains buttons descriptions and one question; exact label answer",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r17-ui"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "real isolated Paseo 0.15.2 render and exact answer mapping",
+      "adopted": true
+    },
+    {
+      "oldCase": "1440px empty-single card contains buttons descriptions and one question; exact label answer",
+      "oldFile": "tests/r3/m5-6-rw3-question-ui.mjs",
+      "newCaseId": "m5-6-r17-ui",
+      "newAssertionId": "assert-m5-6-r17-ui-3",
+      "responsibility": "1440px empty-single card contains buttons descriptions and one question; exact label answer",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r17-ui"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "real isolated Paseo 0.15.2 render and exact answer mapping",
+      "adopted": true
+    },
+    {
+      "oldCase": "1440px empty-multi card contains buttons descriptions and one question; exact label answer",
+      "oldFile": "tests/r3/m5-6-rw3-question-ui.mjs",
+      "newCaseId": "m5-6-r17-ui",
+      "newAssertionId": "assert-m5-6-r17-ui-4",
+      "responsibility": "1440px empty-multi card contains buttons descriptions and one question; exact label answer",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r17-ui"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "real isolated Paseo 0.15.2 render and exact answer mapping",
+      "adopted": true
+    },
+    {
+      "oldCase": "390px single card contains buttons descriptions and one question; exact label answer",
+      "oldFile": "tests/r3/m5-6-rw3-question-ui.mjs",
+      "newCaseId": "m5-6-r17-ui",
+      "newAssertionId": "assert-m5-6-r17-ui-5",
+      "responsibility": "390px single card contains buttons descriptions and one question; exact label answer",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r17-ui"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "real isolated Paseo 0.15.2 render and exact answer mapping",
+      "adopted": true
+    },
+    {
+      "oldCase": "390px multi card contains buttons descriptions and one question; exact label answer",
+      "oldFile": "tests/r3/m5-6-rw3-question-ui.mjs",
+      "newCaseId": "m5-6-r17-ui",
+      "newAssertionId": "assert-m5-6-r17-ui-6",
+      "responsibility": "390px multi card contains buttons descriptions and one question; exact label answer",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r17-ui"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "real isolated Paseo 0.15.2 render and exact answer mapping",
+      "adopted": true
+    },
+    {
+      "oldCase": "390px empty-single card contains buttons descriptions and one question; exact label answer",
+      "oldFile": "tests/r3/m5-6-rw3-question-ui.mjs",
+      "newCaseId": "m5-6-r17-ui",
+      "newAssertionId": "assert-m5-6-r17-ui-7",
+      "responsibility": "390px empty-single card contains buttons descriptions and one question; exact label answer",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r17-ui"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "real isolated Paseo 0.15.2 render and exact answer mapping",
+      "adopted": true
+    },
+    {
+      "oldCase": "390px empty-multi card contains buttons descriptions and one question; exact label answer",
+      "oldFile": "tests/r3/m5-6-rw3-question-ui.mjs",
+      "newCaseId": "m5-6-r17-ui",
+      "newAssertionId": "assert-m5-6-r17-ui-8",
+      "responsibility": "390px empty-multi card contains buttons descriptions and one question; exact label answer",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r17-ui"
+      ],
+      "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
+      "failureBoundary": "real isolated Paseo 0.15.2 render and exact answer mapping",
+      "adopted": true
     }
   ],
   "nonCaseMarkers": [

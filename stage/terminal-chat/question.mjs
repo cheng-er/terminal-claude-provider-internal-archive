@@ -35,11 +35,14 @@ class QuestionRequest extends Interaction {
     const q = this.#input.questions?.[this.#index];
     if (!q || this.state !== 'pending') return null;
     const title=q.question+(q.multiSelect?'\n已选：'+(q.options.filter((_,i)=>this.#selected.has(i)).map(o=>o.label).join('、')||'无'):'');
-    const choices=q.options.map((o,i)=>({optionId:`${this.requestId}:${this.#revision}:${i}`,name:(q.multiSelect?(this.#selected.has(i)?'取消 ':'选 '):'')+o.label+(o.description?` — ${o.description}`:''),kind:'allow_once'}));
+    const choices=q.options.map((o,i)=>({optionId:`${this.requestId}:${this.#revision}:${i}`,name:(q.multiSelect?(this.#selected.has(i)?'取消 ':'选 '):'')+o.label,kind:'allow_once'}));
     if(q.multiSelect&&this.#selected.size)choices.push({optionId:`${this.requestId}:${this.#revision}:submit`,name:'提交',kind:'allow_once'});
+    const descriptions=q.options.filter(o=>o.description).map(o=>`· ${o.label}：${o.description}`).join('\n');
+    // Empty chooser content falls back to rawInput JSON in Paseo 0.15.2.
+    const detail=descriptions||(q.multiSelect?'选择所需选项后提交。':'请选择下方选项。');
     return {
       sessionId: this.context.sessionId,
-      toolCall: { toolCallId: this.toolCallId, title, kind: 'other', status: 'pending', rawInput: structuredClone(q), content: [textContent(title)] },
+      toolCall: { toolCallId: this.toolCallId, title, kind: 'other', status: 'pending', rawInput: structuredClone(q), content: [textContent(detail)] },
       options: choices,
     };
   }

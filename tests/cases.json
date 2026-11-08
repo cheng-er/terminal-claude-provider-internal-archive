@@ -94,7 +94,10 @@
     "m5-6-r13",
     "m5-6-r14",
     "m5-6-r15",
-    "m5-6-r16"
+    "m5-6-r16",
+    "m5-6-r17",
+    "m5-6-question",
+    "m5-6-r17-ui"
   ],
   "requiredProfiles": {
     "A": {
@@ -300,7 +303,8 @@
         "m5-6-r13",
         "m5-6-r14",
         "m5-6-r15",
-        "m5-6-r16"
+        "m5-6-r16",
+        "m5-6-r17"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -608,7 +612,8 @@
         "m5-5c-ui",
         "m5-6-ui",
         "m5-6-r5",
-        "m5-6-r12-ui"
+        "m5-6-r12-ui",
+        "m5-6-r17-ui"
       ]
     },
     "legacy-ui": {
@@ -1038,12 +1043,14 @@
         "m5-6-r13",
         "m5-6-r14",
         "m5-6-r15",
-        "m5-6-r16"
+        "m5-6-r16",
+        "m5-6-r17"
       ],
       "ui": [
         "m5-6-ui",
         "m5-6-r5",
-        "m5-6-r12-ui"
+        "m5-6-r12-ui",
+        "m5-6-r17-ui"
       ]
     },
     "m5-6-a2": {
@@ -1185,6 +1192,26 @@
     "m5-6-r16": {
       "unit": [
         "m5-6-r16"
+      ]
+    },
+    "m5-6-r17": {
+      "unit": [
+        "m5-6-r17"
+      ]
+    },
+    "m5-6-question": {
+      "unit": [
+        "module-370318b0f31f84f2",
+        "module-40b0a7f44bce5e4e",
+        "module-28df63d855f80c43",
+        "module-aefc06c1af91ea77",
+        "module-8b2bb1716c34b8ac",
+        "m5-6-r17"
+      ]
+    },
+    "m5-6-r17-ui": {
+      "ui": [
+        "m5-6-r17-ui"
       ]
     }
   },
@@ -1978,7 +2005,8 @@
         "A",
         "legacy-A",
         "all",
-        "legacy-all"
+        "legacy-all",
+        "m5-6-question"
       ],
       "tags": [
         "inherited"
@@ -2008,7 +2036,8 @@
         "A",
         "legacy-A",
         "all",
-        "legacy-all"
+        "legacy-all",
+        "m5-6-question"
       ],
       "tags": [
         "inherited"
@@ -2481,7 +2510,8 @@
         "A",
         "legacy-A",
         "all",
-        "legacy-all"
+        "legacy-all",
+        "m5-6-question"
       ],
       "tags": [
         "inherited"
@@ -2737,7 +2767,8 @@
         "A",
         "legacy-A",
         "all",
-        "legacy-all"
+        "legacy-all",
+        "m5-6-question"
       ],
       "tags": [
         "inherited"
@@ -2779,7 +2810,8 @@
         "A",
         "legacy-A",
         "all",
-        "legacy-all"
+        "legacy-all",
+        "m5-6-question"
       ],
       "tags": [
         "inherited"
@@ -7662,6 +7694,88 @@
         {
           "id": "assert-m5-6-r16-1",
           "name": "M5-6 R16 literal whole wrapper matches raw text or one exact outer unwrap"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r17",
+      "file": "m5-6-rw3-r17.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r17",
+        "m5-6-question"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "R17 ACP tool chooser label and detail contract",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r17-1",
+          "name": "M5-6 R17 single question separates labels and descriptions and preserves answer identity"
+        },
+        {
+          "id": "assert-m5-6-r17-2",
+          "name": "M5-6 R17 multi question keeps toggle submit and original ordered label answers"
+        },
+        {
+          "id": "assert-m5-6-r17-3",
+          "name": "M5-6 R17 question without descriptions uses short instruction instead of raw input fallback"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r17-ui",
+      "file": "m5-6-rw3-question-ui.mjs",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r17-ui"
+      ],
+      "counter": "checks",
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "R17 real ACP chooser desktop and mobile geometry",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r17-ui-1",
+          "name": "1440px single card contains buttons descriptions and one question; exact label answer"
+        },
+        {
+          "id": "assert-m5-6-r17-ui-2",
+          "name": "1440px multi card contains buttons descriptions and one question; exact label answer"
+        },
+        {
+          "id": "assert-m5-6-r17-ui-3",
+          "name": "1440px empty-single card contains buttons descriptions and one question; exact label answer"
+        },
+        {
+          "id": "assert-m5-6-r17-ui-4",
+          "name": "1440px empty-multi card contains buttons descriptions and one question; exact label answer"
+        },
+        {
+          "id": "assert-m5-6-r17-ui-5",
+          "name": "390px single card contains buttons descriptions and one question; exact label answer"
+        },
+        {
+          "id": "assert-m5-6-r17-ui-6",
+          "name": "390px multi card contains buttons descriptions and one question; exact label answer"
+        },
+        {
+          "id": "assert-m5-6-r17-ui-7",
+          "name": "390px empty-single card contains buttons descriptions and one question; exact label answer"
+        },
+        {
+          "id": "assert-m5-6-r17-ui-8",
+          "name": "390px empty-multi card contains buttons descriptions and one question; exact label answer"
         }
       ]
     }
