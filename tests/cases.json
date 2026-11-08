@@ -79,7 +79,8 @@
     "m5-6-ui",
     "m5-6-r1",
     "m5-6-r2",
-    "m5-6-r3"
+    "m5-6-r3",
+    "m5-6-r4"
   ],
   "requiredProfiles": {
     "A": {
@@ -273,7 +274,8 @@
         "m5-6-d2",
         "m5-6-r1",
         "m5-6-r2",
-        "m5-6-r3"
+        "m5-6-r3",
+        "m5-6-r4"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -996,7 +998,8 @@
         "m5-6-d2",
         "m5-6-r1",
         "m5-6-r2",
-        "m5-6-r3"
+        "m5-6-r3",
+        "m5-6-r4"
       ],
       "ui": [
         "m5-6-ui"
@@ -1065,6 +1068,11 @@
     "m5-6-r3": {
       "unit": [
         "m5-6-r3"
+      ]
+    },
+    "m5-6-r4": {
+      "unit": [
+        "m5-6-r4"
       ]
     }
   },
@@ -7199,6 +7207,28 @@
         {
           "id": "assert-m5-6-r3-1",
           "name": "M5-6 R3 exit card live and persisted replay share explicit completed terminal state"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r4",
+      "file": "m5-6-rw1-r4.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r4"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r4",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r4-1",
+          "name": "M5-6 R4 repeated same id closing tags never partially unwrap"
         }
       ]
     }

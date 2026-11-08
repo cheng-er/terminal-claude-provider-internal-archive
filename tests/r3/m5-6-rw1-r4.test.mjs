@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {pastedContent} from '../../stage/terminal-chat/pasted-content.mjs';
+test('M5-6 R4 repeated same id closing tags never partially unwrap',()=>{const wrap=x=>'\n\n<pasted_content id="x">\n'+x+'\n</pasted_content id="x">\n';for(const input of [wrap('A')+wrap('B'),wrap(wrap('A'))])assert.equal(pastedContent(input),input);for(const body of ['A','A \n'])assert.equal(pastedContent(wrap(body)),body);});

@@ -1,5 +1,5 @@
 // Evidence: m5-6-evidence-records.json, cases.longPaste. Strip one whole wrapper only.
 export function pastedContent(text){
  if(typeof text!=='string')return text;
- return /^\n\n<pasted_content id="([^"\n]+)">\n([\s\S]*)\n<\/pasted_content id="\1">\n$/.exec(text)?.[2]??text;
+ return /^\n\n<pasted_content id="([^"\n]+)">\n((?:(?!\n<\/pasted_content id="\1">\n)[\s\S])*)\n<\/pasted_content id="\1">\n$/.exec(text)?.[2]??text;
 }
