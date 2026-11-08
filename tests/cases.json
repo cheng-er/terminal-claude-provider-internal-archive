@@ -88,7 +88,9 @@
     "m5-6-r9",
     "m5-6-r10",
     "m5-6-r11",
-    "m5-6-rw1-restart-failure"
+    "m5-6-rw1-restart-failure",
+    "m5-6-r12",
+    "m5-6-r12-ui"
   ],
   "requiredProfiles": {
     "A": {
@@ -289,7 +291,8 @@
         "m5-6-r8",
         "m5-6-r9",
         "m5-6-r10",
-        "m5-6-r11"
+        "m5-6-r11",
+        "m5-6-r12"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -596,7 +599,8 @@
         "m5-5b-ui",
         "m5-5c-ui",
         "m5-6-ui",
-        "m5-6-r5"
+        "m5-6-r5",
+        "m5-6-r12-ui"
       ]
     },
     "legacy-ui": {
@@ -1021,11 +1025,13 @@
         "m5-6-r8",
         "m5-6-r9",
         "m5-6-r10",
-        "m5-6-r11"
+        "m5-6-r11",
+        "m5-6-r12"
       ],
       "ui": [
         "m5-6-ui",
-        "m5-6-r5"
+        "m5-6-r5",
+        "m5-6-r12-ui"
       ]
     },
     "m5-6-a2": {
@@ -1137,6 +1143,16 @@
       "ui": [
         "ui-2ddf36b085cbb686",
         "ui-60deb427db8fcdd6"
+      ]
+    },
+    "m5-6-r12": {
+      "unit": [
+        "m5-6-r12"
+      ]
+    },
+    "m5-6-r12-ui": {
+      "ui": [
+        "m5-6-r12-ui"
       ]
     }
   },
@@ -7462,6 +7478,70 @@
         {
           "id": "assert-m5-6-r11-1",
           "name": "M5-6 R11 string and split array text use identical exact unwrap for match and display"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r12",
+      "file": "m5-6-rw2-r12.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r12"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r11",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r12-1",
+          "name": "M5-6 R12 one persisted copy plus load replay confirms without repair"
+        },
+        {
+          "id": "assert-m5-6-r12-2",
+          "name": "M5-6 R12 many persisted copies with tools updated in place confirm without repair"
+        },
+        {
+          "id": "assert-m5-6-r12-3",
+          "name": "M5-6 R12 current load missing short thought repairs once despite old copies and beta"
+        },
+        {
+          "id": "assert-m5-6-r12-4",
+          "name": "M5-6 R12 current load missing user repairs once despite old matching IDs"
+        },
+        {
+          "id": "assert-m5-6-r12-5",
+          "name": "M5-6 R12 old tail cannot acknowledge freshness of current load"
+        },
+        {
+          "id": "assert-m5-6-r12-6",
+          "name": "M5-6 R12 manual refresh single timeline preserves no-repair behavior"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r12-ui",
+      "file": "m5-6-rw2-resume-ui.mjs",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r12-ui"
+      ],
+      "counter": "checks",
+      "required": true,
+      "assertions": [
+        {
+          "id": "assert-m5-6-r12-ui-1",
+          "name": "persistence resume completes without incomplete notice"
+        },
+        {
+          "id": "assert-m5-6-r12-ui-2",
+          "name": "restored UI displays answer exactly once"
         }
       ]
     }

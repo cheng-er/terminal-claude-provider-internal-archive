@@ -19,10 +19,16 @@ export function observeOwnState(agentId,url,onState,onVersion){
   // observed after arm() can acknowledge this particular new/load operation.
   await api.agents.list({subscribe:{}});
  })();
- const timeline=async()=>{
+ const timeline=async(loadStartedAt)=>{
   const entries=[];let cursor;
   // Each before-page is older than everything already collected.
-  do{const page=await client.fetchAgentTimeline(agentId,{limit:1000,...(cursor?{direction:'before',cursor}:{})});entries.unshift(...page.entries.map(e=>e.item));if(!page.hasOlder)break;const next=page.startCursor;if(!next||JSON.stringify(next)===JSON.stringify(cursor))throw Error('历史分页游标没有推进');cursor=next;}while(!closed);
+  do{const page=await client.fetchAgentTimeline(agentId,{limit:1000,...(cursor?{direction:'before',cursor}:{})});entries.unshift(...page.entries.filter(e=>{
+   // Persistence resume appends messages/thoughts to old copies. Tools alone
+   // update in place and must remain visible even at an old timeline position.
+   if(loadStartedAt===undefined||e.item.type==='tool_call')return true;
+   const at=Date.parse(e.timestamp);if(!Number.isFinite(at))throw Error('历史条目缺少有效时间戳，无法划分本次加载');
+   return at>=loadStartedAt;
+  }).map(e=>e.item));if(!page.hasOlder)break;const next=page.startCursor;if(!next||JSON.stringify(next)===JSON.stringify(cursor))throw Error('历史分页游标没有推进');cursor=next;}while(!closed);
   return entries;
  };
  return {ready,close,timeline,client};
@@ -97,6 +103,8 @@ function uniqueRepairs(updates){
 export class ReadinessBarrier {
  constructor({agentId,url,emit,log,timeoutMs=10000,reconcileAttempts=20,reconcileDelayMs=100,userReplaySuppressed=false,observe=observeOwnState,keepAlive=false,onState}){
   Object.assign(this,{agentId,url,emit,log,timeoutMs,reconcileAttempts,reconcileDelayMs,userReplaySuppressed,observe,keepAlive,onState});this.phase='history';this.buffer=[];this.replay=[];this.closed=false;this.nonWatermarks=new WeakSet();
+  // Constructed before bind emits any replay, not arm() after replay is sent.
+  this.loadStartedAt=Date.now();
  }
  async prepare(){
   try{
@@ -133,7 +141,7 @@ export class ReadinessBarrier {
    if(this.closed||this.phase!=='reconciling')throw Error('历史对账已结束');
    const remaining=this.deadline-Date.now();if(remaining<=0)break;
    let timer,entries;
-   try{entries=await Promise.race([this.observation.timeline(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('历史快照等待超时')),remaining);})]);}
+   try{entries=await Promise.race([this.observation.timeline(this.loadStartedAt),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('历史快照等待超时')),remaining);})]);}
    finally{clearTimeout(timer);}
    if(this.closed||this.phase!=='reconciling')throw Error('历史对账已结束');
    if(!missingReplay(this.replay,entries).some(u=>replayId(u)===replayId(tail.at(-1))))return entries;

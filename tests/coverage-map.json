@@ -25611,6 +25611,134 @@
       "originalProblem": "r11",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R12 one persisted copy plus load replay confirms without repair",
+      "oldFile": "tests/r3/m5-6-rw2-r12.test.mjs",
+      "newCaseId": "m5-6-r12",
+      "newAssertionId": "assert-m5-6-r12-1",
+      "responsibility": "M5-6 R12 one persisted copy plus load replay confirms without repair",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r12"
+      ],
+      "originalProblem": "R12",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R12 many persisted copies with tools updated in place confirm without repair",
+      "oldFile": "tests/r3/m5-6-rw2-r12.test.mjs",
+      "newCaseId": "m5-6-r12",
+      "newAssertionId": "assert-m5-6-r12-2",
+      "responsibility": "M5-6 R12 many persisted copies with tools updated in place confirm without repair",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r12"
+      ],
+      "originalProblem": "R12",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R12 current load missing short thought repairs once despite old copies and beta",
+      "oldFile": "tests/r3/m5-6-rw2-r12.test.mjs",
+      "newCaseId": "m5-6-r12",
+      "newAssertionId": "assert-m5-6-r12-3",
+      "responsibility": "M5-6 R12 current load missing short thought repairs once despite old copies and beta",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r12"
+      ],
+      "originalProblem": "R12",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R12 current load missing user repairs once despite old matching IDs",
+      "oldFile": "tests/r3/m5-6-rw2-r12.test.mjs",
+      "newCaseId": "m5-6-r12",
+      "newAssertionId": "assert-m5-6-r12-4",
+      "responsibility": "M5-6 R12 current load missing user repairs once despite old matching IDs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r12"
+      ],
+      "originalProblem": "R12",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R12 old tail cannot acknowledge freshness of current load",
+      "oldFile": "tests/r3/m5-6-rw2-r12.test.mjs",
+      "newCaseId": "m5-6-r12",
+      "newAssertionId": "assert-m5-6-r12-5",
+      "responsibility": "M5-6 R12 old tail cannot acknowledge freshness of current load",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r12"
+      ],
+      "originalProblem": "R12",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R12 manual refresh single timeline preserves no-repair behavior",
+      "oldFile": "tests/r3/m5-6-rw2-r12.test.mjs",
+      "newCaseId": "m5-6-r12",
+      "newAssertionId": "assert-m5-6-r12-6",
+      "responsibility": "M5-6 R12 manual refresh single timeline preserves no-repair behavior",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r12"
+      ],
+      "originalProblem": "R12",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "persistence resume completes without incomplete notice",
+      "oldFile": "tests/r3/m5-6-rw2-resume-ui.mjs",
+      "newCaseId": "m5-6-r12-ui",
+      "newAssertionId": "assert-m5-6-r12-ui-1",
+      "responsibility": "persistence resume completes without incomplete notice",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r12-ui"
+      ],
+      "originalProblem": "R12",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "restored UI displays answer exactly once",
+      "oldFile": "tests/r3/m5-6-rw2-resume-ui.mjs",
+      "newCaseId": "m5-6-r12-ui",
+      "newAssertionId": "assert-m5-6-r12-ui-2",
+      "responsibility": "restored UI displays answer exactly once",
+      "suite": "ui",
+      "profiles": [
+        "ui",
+        "m5-6",
+        "m5-6-r12-ui"
+      ],
+      "originalProblem": "R12",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
     }
   ],
   "nonCaseMarkers": [
