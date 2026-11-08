@@ -98,7 +98,8 @@
     "m5-6-r17",
     "m5-6-question",
     "m5-6-r17-ui",
-    "m5-6-r19"
+    "m5-6-r19",
+    "m5-6-r20"
   ],
   "requiredProfiles": {
     "A": {
@@ -306,7 +307,8 @@
         "m5-6-r15",
         "m5-6-r16",
         "m5-6-r17",
-        "m5-6-r19"
+        "m5-6-r19",
+        "m5-6-r20"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1047,7 +1049,8 @@
         "m5-6-r15",
         "m5-6-r16",
         "m5-6-r17",
-        "m5-6-r19"
+        "m5-6-r19",
+        "m5-6-r20"
       ],
       "ui": [
         "m5-6-ui",
@@ -1220,6 +1223,11 @@
     "m5-6-r19": {
       "unit": [
         "m5-6-r19"
+      ]
+    },
+    "m5-6-r20": {
+      "unit": [
+        "m5-6-r20"
       ]
     }
   },
@@ -7834,6 +7842,36 @@
         {
           "id": "assert-m5-6-r19-8",
           "name": "M5-6 R19 ended tail thought=true waits for current snapshot without duplicate replay"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r20",
+      "file": "m5-6-rw4-r20.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r20"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "m5-6-r20",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r20-1",
+          "name": "M5-6 R20 submitted client ID avoids replay repair after fresh tail"
+        },
+        {
+          "id": "assert-m5-6-r20-2",
+          "name": "M5-6 R20 old users without matching client identity still repair once"
+        },
+        {
+          "id": "assert-m5-6-r20-3",
+          "name": "M5-6 R20 submitted user never substitutes for fresh tool watermark"
         }
       ]
     }

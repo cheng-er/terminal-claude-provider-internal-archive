@@ -19,17 +19,20 @@ export function observeOwnState(agentId,url,onState,onVersion){
   // observed after arm() can acknowledge this particular new/load operation.
   await api.agents.list({subscribe:{}});
  })();
- const timeline=async(loadStartedAt)=>{
-  const entries=[];let cursor;
+ const timeline=async(loadStartedAt,onSubmittedUsers)=>{
+  const entries=[],submittedUsers=[];let cursor;
   // Each before-page is older than everything already collected.
   do{const page=await client.fetchAgentTimeline(agentId,{limit:1000,...(cursor?{direction:'before',cursor}:{})});entries.unshift(...page.entries.filter(e=>{
    // Merged tools keep their position but take the new entry's timestamp.
    // Old tools/cards must not acknowledge this load before its replay arrives.
    if(loadStartedAt===undefined)return true;
    const at=Date.parse(e.timestamp);if(!Number.isFinite(at))throw Error('历史条目缺少有效时间戳，无法划分本次加载');
+   // Submitted prompt echoes keep the original receipt time. Collect them
+   // separately for identity reconciliation; they are never fresh watermarks.
+   if(at<loadStartedAt&&e.item.type==='user_message'&&e.item.clientMessageId)submittedUsers.push(e.item);
    return at>=loadStartedAt;
   }).map(e=>e.item));if(!page.hasOlder)break;const next=page.startCursor;if(!next||JSON.stringify(next)===JSON.stringify(cursor))throw Error('历史分页游标没有推进');cursor=next;}while(!closed);
-  return entries;
+  onSubmittedUsers?.(submittedUsers);return entries;
  };
  return {ready,close,timeline,client};
 }
@@ -137,14 +140,19 @@ export class ReadinessBarrier {
   // complete replay below, including genuinely missing users.
   const eligible=this.replay.filter(u=>!this.nonWatermarks.has(u));
   const tail=replayTail((typeof this.userReplaySuppressed==='function'?this.userReplaySuppressed():this.userReplaySuppressed)?eligible.filter(u=>u.sessionUpdate!=='user_message_chunk'):eligible);if(!tail.length)return [];
+  const replayUsers=new Set(this.replay.filter(u=>u.sessionUpdate==='user_message_chunk'&&u.messageId).map(u=>u.messageId));
   for(let attempt=1;attempt<=this.reconcileAttempts;attempt++){
    if(this.closed||this.phase!=='reconciling')throw Error('历史对账已结束');
    const remaining=this.deadline-Date.now();if(remaining<=0)break;
-   let timer,entries;
-   try{entries=await Promise.race([this.observation.timeline(this.loadStartedAt),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('历史快照等待超时')),remaining);})]);}
+   let timer,entries,submittedUsers=[];
+   try{entries=await Promise.race([this.observation.timeline(this.loadStartedAt,users=>submittedUsers=users),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('历史快照等待超时')),remaining);})]);}
    finally{clearTimeout(timer);}
    if(this.closed||this.phase!=='reconciling')throw Error('历史对账已结束');
-   if(!missingReplay(this.replay,entries).some(u=>replayId(u)===replayId(tail.at(-1))))return entries;
+   if(!missingReplay(this.replay,entries).some(u=>replayId(u)===replayId(tail.at(-1)))){
+    // Only after the new tail arrives may exact submitted client identities
+    // satisfy user content. Current rows take precedence; text checks stay strict.
+    return [...submittedUsers.filter(i=>replayUsers.has(i.clientMessageId)).map(i=>({...i,messageId:i.clientMessageId})),...entries];
+   }
    this.log('ready-snapshot-stale',{agentId:this.agentId,attempt,tail:replayId(tail.at(-1))});
    if(attempt<this.reconcileAttempts){const delay=Math.min(this.reconcileDelayMs,this.deadline-Date.now());if(delay<=0)break;await new Promise(resolve=>setTimeout(resolve,delay));}
   }

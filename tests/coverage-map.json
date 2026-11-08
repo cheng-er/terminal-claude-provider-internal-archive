@@ -26110,6 +26110,54 @@
       "originalProblem": "m5-6-r19",
       "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
       "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R20 submitted client ID avoids replay repair after fresh tail",
+      "oldFile": "tests/r3/m5-6-rw4-r20.test.mjs",
+      "newCaseId": "m5-6-r20",
+      "newAssertionId": "assert-m5-6-r20-1",
+      "responsibility": "M5-6 R20 submitted client ID avoids replay repair after fresh tail",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r20"
+      ],
+      "originalProblem": "m5-6-r20",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R20 old users without matching client identity still repair once",
+      "oldFile": "tests/r3/m5-6-rw4-r20.test.mjs",
+      "newCaseId": "m5-6-r20",
+      "newAssertionId": "assert-m5-6-r20-2",
+      "responsibility": "M5-6 R20 old users without matching client identity still repair once",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r20"
+      ],
+      "originalProblem": "m5-6-r20",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R20 submitted user never substitutes for fresh tool watermark",
+      "oldFile": "tests/r3/m5-6-rw4-r20.test.mjs",
+      "newCaseId": "m5-6-r20",
+      "newAssertionId": "assert-m5-6-r20-3",
+      "responsibility": "M5-6 R20 submitted user never substitutes for fresh tool watermark",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r20"
+      ],
+      "originalProblem": "m5-6-r20",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
     }
   ],
   "nonCaseMarkers": [
