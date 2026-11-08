@@ -258,9 +258,10 @@ async function connectRun(sid,{reuseProjection=false}={}){
   delivery=null;activity=null;streaming=null;registration=null;barrier=null;return false;
  }
  await withRegistrationLock(directory,terminalId,async()=>{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));const current=JSON.parse(await fs.promises.readFile(registrationPath(directory,terminalId),'utf8'));if(current.runId===reg.runId)await writeRegistration(directory,{...current,acpSessionId:sid});});
+ let withdrawAgentMissing=false;
  interactions=new InteractionBridge({directory,terminalId,runId,sessionId:sid,requestPermission,withdrawPermission:async row=>{
   const client=terminalClient??barrier?.observation?.client;if(!client||!agentId)throw Error('无法撤销过期卡片：daemon 尚未连接');
-  const {agent}=await client.fetchAgent({agentId});
+  const response=await client.fetchAgent({agentId}),agent=response?.agent;if(!agent){if(!withdrawAgentMissing)log('interaction-withdraw-skipped',{id:row.id,reason:'agent-unavailable'});withdrawAgentMissing=true;return false;}withdrawAgentMissing=false;
   for(const request of agent?.pendingPermissions??[]){const raw=request.metadata?.rawRequest;if(raw?._meta?.['terminal-chat/request-id']===row.id&&raw.toolCall?.toolCallId===row.params.toolCall.toolCallId)await client.respondToPermissionAndWait(agentId,request.id,{behavior:'deny'});}
  },emit:(u,meta)=>{if(meta?.completion&&u.sessionUpdate==='tool_call_update')interactionCompletions.set(u.toolCallId,u);if(replaying&&meta?.completion)replayInteractionUpdates.push({update:u,at:meta?.at??-Infinity});else update(u);},log});
  const commandCwd=JSON.parse(await fs.promises.readFile(regFile,'utf8')).cwd;

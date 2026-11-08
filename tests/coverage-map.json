@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 833,
+  "mapped": 834,
   "modules": 122,
   "replacements": 2,
   "mappings": [
@@ -25560,6 +25560,22 @@
         "m5-6-r9"
       ],
       "originalProblem": "r9",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 R10 missing withdraw agent logs once without errors and retries after recovery",
+      "oldFile": "tests/r3/m5-6-rw1-r10.test.mjs",
+      "newCaseId": "m5-6-r10",
+      "newAssertionId": "assert-m5-6-r10-1",
+      "responsibility": "M5-6 R10 missing withdraw agent logs once without errors and retries after recovery",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r10"
+      ],
+      "originalProblem": "r10",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }
