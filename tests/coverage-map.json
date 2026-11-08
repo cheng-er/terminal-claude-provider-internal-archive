@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 825,
+  "mapped": 829,
   "modules": 122,
   "replacements": 2,
   "mappings": [
@@ -25429,6 +25429,74 @@
       ],
       "originalProblem": "r4",
       "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R5 1630-character wrapped paste delivered with one original user bubble",
+      "oldFile": "tests/r3/tests/r3/m5-6-rw1-r5-ui.mjs",
+      "newCaseId": "m5-6-r5",
+      "newAssertionId": "assert-m5-6-r5-1",
+      "responsibility": "1630-character wrapped paste delivered with one original user bubble",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r5",
+        "ui"
+      ],
+      "originalProblem": "R5",
+      "failureBoundary": "trailing whitespace live and replay projection",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R5 busy follow-up visibly queued until receipt",
+      "oldFile": "tests/r3/tests/r3/m5-6-rw1-r5-ui.mjs",
+      "newCaseId": "m5-6-r5",
+      "newAssertionId": "assert-m5-6-r5-2",
+      "responsibility": "busy follow-up visibly queued until receipt",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r5",
+        "ui"
+      ],
+      "originalProblem": "R5",
+      "failureBoundary": "trailing whitespace live and replay projection",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R5 queued card changes in place to delivered",
+      "oldFile": "tests/r3/tests/r3/m5-6-rw1-r5-ui.mjs",
+      "newCaseId": "m5-6-r5",
+      "newAssertionId": "assert-m5-6-r5-3",
+      "responsibility": "queued card changes in place to delivered",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r5",
+        "ui"
+      ],
+      "originalProblem": "R5",
+      "failureBoundary": "trailing whitespace live and replay projection",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R5 refresh preserves message and completed approval order with matching receipt cards",
+      "oldFile": "tests/r3/tests/r3/m5-6-rw1-r5-ui.mjs",
+      "newCaseId": "m5-6-r5",
+      "newAssertionId": "assert-m5-6-r5-4",
+      "responsibility": "refresh preserves message and completed approval order with matching receipt cards",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r5",
+        "ui"
+      ],
+      "originalProblem": "R5",
+      "failureBoundary": "trailing whitespace live and replay projection",
       "adopted": true
     }
   ],

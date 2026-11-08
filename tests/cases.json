@@ -80,7 +80,8 @@
     "m5-6-r1",
     "m5-6-r2",
     "m5-6-r3",
-    "m5-6-r4"
+    "m5-6-r4",
+    "m5-6-r5"
   ],
   "requiredProfiles": {
     "A": {
@@ -311,7 +312,8 @@
         "m5-5a-ui",
         "m5-5b-ui",
         "m5-5c-ui",
-        "m5-6-ui"
+        "m5-6-ui",
+        "m5-6-r5"
       ]
     },
     "native": {
@@ -580,7 +582,8 @@
         "m5-5a-ui",
         "m5-5b-ui",
         "m5-5c-ui",
-        "m5-6-ui"
+        "m5-6-ui",
+        "m5-6-r5"
       ]
     },
     "legacy-ui": {
@@ -1002,7 +1005,8 @@
         "m5-6-r4"
       ],
       "ui": [
-        "m5-6-ui"
+        "m5-6-ui",
+        "m5-6-r5"
       ]
     },
     "m5-6-a2": {
@@ -1073,6 +1077,11 @@
     "m5-6-r4": {
       "unit": [
         "m5-6-r4"
+      ]
+    },
+    "m5-6-r5": {
+      "ui": [
+        "m5-6-r5"
       ]
     }
   },
@@ -7229,6 +7238,41 @@
         {
           "id": "assert-m5-6-r4-1",
           "name": "M5-6 R4 repeated same id closing tags never partially unwrap"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r5",
+      "file": "m5-6-rw1-r5-ui.mjs",
+      "suite": "ui",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r5",
+        "ui"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r5",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r5-1",
+          "name": "1630-character wrapped paste delivered with one original user bubble"
+        },
+        {
+          "id": "assert-m5-6-r5-2",
+          "name": "busy follow-up visibly queued until receipt"
+        },
+        {
+          "id": "assert-m5-6-r5-3",
+          "name": "queued card changes in place to delivered"
+        },
+        {
+          "id": "assert-m5-6-r5-4",
+          "name": "refresh preserves message and completed approval order with matching receipt cards"
         }
       ]
     }
