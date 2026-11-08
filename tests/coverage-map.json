@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 812,
+  "mapped": 814,
   "modules": 122,
   "replacements": 1,
   "mappings": [
@@ -25216,6 +25216,38 @@
         "m5-6-c2"
       ],
       "originalProblem": "c2",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 D1 missing agent safely logs once preserves pending title and recovers",
+      "oldFile": "tests/r3/m5-6-d1.test.mjs",
+      "newCaseId": "m5-6-d1",
+      "newAssertionId": "assert-m5-6-d1-1",
+      "responsibility": "M5-6 D1 missing agent safely logs once preserves pending title and recovers",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-d1"
+      ],
+      "originalProblem": "d1",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 D1 real fetch errors still surface instead of masquerading as missing agent",
+      "oldFile": "tests/r3/m5-6-d1.test.mjs",
+      "newCaseId": "m5-6-d1",
+      "newAssertionId": "assert-m5-6-d1-2",
+      "responsibility": "M5-6 D1 real fetch errors still surface instead of masquerading as missing agent",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-d1"
+      ],
+      "originalProblem": "d1",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }

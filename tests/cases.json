@@ -73,7 +73,8 @@
     "m5-6-b1",
     "m5-6-b2",
     "m5-6-c1",
-    "m5-6-c2"
+    "m5-6-c2",
+    "m5-6-d1"
   ],
   "requiredProfiles": {
     "A": {
@@ -262,7 +263,8 @@
         "m5-6-b1",
         "m5-6-b2",
         "m5-6-c1",
-        "m5-6-c2"
+        "m5-6-c2",
+        "m5-6-d1"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -978,7 +980,8 @@
         "m5-6-b1",
         "m5-6-b2",
         "m5-6-c1",
-        "m5-6-c2"
+        "m5-6-c2",
+        "m5-6-d1"
       ]
     },
     "m5-6-a2": {
@@ -1014,6 +1017,11 @@
     "m5-6-c2": {
       "unit": [
         "m5-6-c2"
+      ]
+    },
+    "m5-6-d1": {
+      "unit": [
+        "m5-6-d1"
       ]
     }
   },
@@ -6991,6 +6999,32 @@
         {
           "id": "assert-m5-6-c2-2",
           "name": "M5-6 C2 invalid coordinator lease has bounded explicit failure"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-d1",
+      "file": "m5-6-d1.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-d1"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "d1",
+      "assertions": [
+        {
+          "id": "assert-m5-6-d1-1",
+          "name": "M5-6 D1 missing agent safely logs once preserves pending title and recovers"
+        },
+        {
+          "id": "assert-m5-6-d1-2",
+          "name": "M5-6 D1 real fetch errors still surface instead of masquerading as missing agent"
         }
       ]
     }

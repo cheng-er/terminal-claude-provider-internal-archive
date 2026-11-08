@@ -263,7 +263,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
  if(!agentId){try{agentId=JSON.parse(fs.readFileSync(path.join(directory,'bindings.json'),'utf8')).bindings[terminalId]?.agentId;}catch{}}
  if(reuseProjection&&agentId!==boundAgentId)throw Error('接管改绑 agent 身份不符');
  boundAgentId=agentId;
- if(!reuseProjection&&agentId){titleSync=new TitleSync({directory,agentId});await titleSync.ready;}
+ if(!reuseProjection&&agentId){titleSync=new TitleSync({directory,agentId,log});await titleSync.ready;}
  if(!reuseProjection){barrier=new ReadinessBarrier({agentId,url:process.env.TERMINAL_CHAT_DAEMON_URL??process.env.TERMINAL_MIRROR_DAEMON_URL,emit:emitUpdate,log,keepAlive:true,userReplaySuppressed:()=>nativeTextPromptId!==null,timeoutMs:Math.min(10000,Math.max(25,Number(process.env.TERMINAL_CHAT_READY_TIMEOUT_MS??10000)))});
  await barrier.prepare();
  terminalClient=barrier.observation?.client??null;}
