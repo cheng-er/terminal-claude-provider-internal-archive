@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 803,
+  "mapped": 804,
   "modules": 122,
   "replacements": 1,
   "mappings": [
@@ -25072,6 +25072,22 @@
         "m5-6-a3"
       ],
       "originalProblem": "a3",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 A4 exit without transcript receipt reaches bounded terminal entry and card",
+      "oldFile": "tests/r3/m5-6-a4.test.mjs",
+      "newCaseId": "m5-6-a4",
+      "newAssertionId": "assert-m5-6-a4-1",
+      "responsibility": "M5-6 A4 exit without transcript receipt reaches bounded terminal entry and card",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-a4"
+      ],
+      "originalProblem": "a4",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }
