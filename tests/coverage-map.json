@@ -26158,6 +26158,22 @@
       "originalProblem": "m5-6-r20",
       "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
       "adopted": true
+    },
+    {
+      "oldCase": "M5-6 N4 cancelled pre-paste compact cold replay remains cancelled without incomplete compaction",
+      "oldFile": "tests/r3/m5-6-rw4-n4.test.mjs",
+      "newCaseId": "m5-6-n4",
+      "newAssertionId": "assert-m5-6-n4-1",
+      "responsibility": "M5-6 N4 cancelled pre-paste compact cold replay remains cancelled without incomplete compaction",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-n4"
+      ],
+      "originalProblem": "m5-6-n4",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
     }
   ],
   "nonCaseMarkers": [
