@@ -23,9 +23,9 @@ export function observeOwnState(agentId,url,onState,onVersion){
   const entries=[];let cursor;
   // Each before-page is older than everything already collected.
   do{const page=await client.fetchAgentTimeline(agentId,{limit:1000,...(cursor?{direction:'before',cursor}:{})});entries.unshift(...page.entries.filter(e=>{
-   // Persistence resume appends messages/thoughts to old copies. Tools alone
-   // update in place and must remain visible even at an old timeline position.
-   if(loadStartedAt===undefined||e.item.type==='tool_call')return true;
+   // Merged tools keep their position but take the new entry's timestamp.
+   // Old tools/cards must not acknowledge this load before its replay arrives.
+   if(loadStartedAt===undefined)return true;
    const at=Date.parse(e.timestamp);if(!Number.isFinite(at))throw Error('历史条目缺少有效时间戳，无法划分本次加载');
    return at>=loadStartedAt;
   }).map(e=>e.item));if(!page.hasOlder)break;const next=page.startCursor;if(!next||JSON.stringify(next)===JSON.stringify(cursor))throw Error('历史分页游标没有推进');cursor=next;}while(!closed);

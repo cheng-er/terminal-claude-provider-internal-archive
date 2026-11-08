@@ -25982,6 +25982,134 @@
       "originalProblem": "R17 option descriptions overflow native ACP chooser buttons and question repeats",
       "failureBoundary": "real isolated Paseo 0.15.2 render and exact answer mapping",
       "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R19 tool tail thought=false waits for current snapshot without duplicate replay",
+      "oldFile": "tests/r3/m5-6-rw4-r19.test.mjs",
+      "newCaseId": "m5-6-r19",
+      "newAssertionId": "assert-m5-6-r19-1",
+      "responsibility": "M5-6 R19 tool tail thought=false waits for current snapshot without duplicate replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r19"
+      ],
+      "originalProblem": "m5-6-r19",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R19 tool tail thought=true waits for current snapshot without duplicate replay",
+      "oldFile": "tests/r3/m5-6-rw4-r19.test.mjs",
+      "newCaseId": "m5-6-r19",
+      "newAssertionId": "assert-m5-6-r19-2",
+      "responsibility": "M5-6 R19 tool tail thought=true waits for current snapshot without duplicate replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r19"
+      ],
+      "originalProblem": "m5-6-r19",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R19 cancelled tail thought=false waits for current snapshot without duplicate replay",
+      "oldFile": "tests/r3/m5-6-rw4-r19.test.mjs",
+      "newCaseId": "m5-6-r19",
+      "newAssertionId": "assert-m5-6-r19-3",
+      "responsibility": "M5-6 R19 cancelled tail thought=false waits for current snapshot without duplicate replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r19"
+      ],
+      "originalProblem": "m5-6-r19",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R19 cancelled tail thought=true waits for current snapshot without duplicate replay",
+      "oldFile": "tests/r3/m5-6-rw4-r19.test.mjs",
+      "newCaseId": "m5-6-r19",
+      "newAssertionId": "assert-m5-6-r19-4",
+      "responsibility": "M5-6 R19 cancelled tail thought=true waits for current snapshot without duplicate replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r19"
+      ],
+      "originalProblem": "m5-6-r19",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R19 unverified tail thought=false waits for current snapshot without duplicate replay",
+      "oldFile": "tests/r3/m5-6-rw4-r19.test.mjs",
+      "newCaseId": "m5-6-r19",
+      "newAssertionId": "assert-m5-6-r19-5",
+      "responsibility": "M5-6 R19 unverified tail thought=false waits for current snapshot without duplicate replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r19"
+      ],
+      "originalProblem": "m5-6-r19",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R19 unverified tail thought=true waits for current snapshot without duplicate replay",
+      "oldFile": "tests/r3/m5-6-rw4-r19.test.mjs",
+      "newCaseId": "m5-6-r19",
+      "newAssertionId": "assert-m5-6-r19-6",
+      "responsibility": "M5-6 R19 unverified tail thought=true waits for current snapshot without duplicate replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r19"
+      ],
+      "originalProblem": "m5-6-r19",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R19 ended tail thought=false waits for current snapshot without duplicate replay",
+      "oldFile": "tests/r3/m5-6-rw4-r19.test.mjs",
+      "newCaseId": "m5-6-r19",
+      "newAssertionId": "assert-m5-6-r19-7",
+      "responsibility": "M5-6 R19 ended tail thought=false waits for current snapshot without duplicate replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r19"
+      ],
+      "originalProblem": "m5-6-r19",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R19 ended tail thought=true waits for current snapshot without duplicate replay",
+      "oldFile": "tests/r3/m5-6-rw4-r19.test.mjs",
+      "newCaseId": "m5-6-r19",
+      "newAssertionId": "assert-m5-6-r19-8",
+      "responsibility": "M5-6 R19 ended tail thought=true waits for current snapshot without duplicate replay",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r19"
+      ],
+      "originalProblem": "m5-6-r19",
+      "failureBoundary": "C9 versus frozen rework 4 candidate; Paseo 0.15.2 timestamp and identity semantics",
+      "adopted": true
     }
   ],
   "nonCaseMarkers": [

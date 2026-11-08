@@ -12,9 +12,10 @@ function check(t,scenario){
  const item=u=>u.toolCallId?{type:'tool_call',callId:u.toolCallId,status:'completed'}:{type:u.sessionUpdate==='agent_thought_chunk'?'reasoning':u.sessionUpdate==='user_message_chunk'?'user_message':'assistant_message',...(u.sessionUpdate==='agent_thought_chunk'?{}:{messageId:u.messageId}),text:u.content.text};
  let seq=0;const env=(u,old)=>({provider:'terminal-claude',item:item(u),timestamp:new Date(Date.now()+(old?-3600000:1000)).toISOString(),seqStart:++seq,seqEnd:seq,sourceSeqRanges:[],collapsed:false});
  const copies=scenario==='refresh'?0:scenario==='many'?5:1,entries=[];for(let i=0;i<copies;i++)entries.push(...replay.filter(u=>!u.toolCallId||i===0).map(u=>env(u,true)));
- // Existing tools keep their old position/timestamp; only their state changes.
- const current=replay.filter(u=>(!copies||!u.toolCallId)&&!(scenario==='lost-thought'&&u.messageId==='short')&&!(scenario==='lost-message'&&u.messageId==='u')&&!(scenario==='stale'&&u.messageId==='answer'));
- entries.push(...current.map(u=>env(u,false)));fs.writeFileSync(new URL('./timeline.json',import.meta.url),JSON.stringify(entries));
+ // Paseo timeline-projection.js:92 keeps a tool's position but takes the new
+ // entry timestamp. Unchanged old message/thought copies keep old timestamps.
+ const current=replay.filter(u=>!(scenario==='lost-thought'&&u.messageId==='short')&&!(scenario==='lost-message'&&u.messageId==='u')&&!(scenario==='stale'&&u.messageId==='answer'));
+ for(const u of current){const next=env(u,false),at=entries.findIndex(e=>u.toolCallId&&e.item.callId===u.toolCallId);if(at<0)entries.push(next);else entries[at]={...entries[at],item:next.item,timestamp:next.timestamp,seqEnd:next.seqEnd};}fs.writeFileSync(new URL('./timeline.json',import.meta.url),JSON.stringify(entries));
  for(const u of replay)b.push(u);b.arm();await b.open(true);await b.open(true);
  const repairs=out.slice(replay.length),expected=scenario==='lost-thought'?[replay[1]]:scenario==='lost-message'?[replay[0]]:[];
  if(scenario==='stale'){assert(logs.some(x=>x[0]==='ready-timeout'));assert(logs.some(x=>x[0]==='ready-snapshot-stale'));assert(!logs.some(x=>x[0]==='ready-reconcile-error'&&!String(x[1]?.error).includes('快照')));assert.equal(repairs.filter(u=>u.content?.text===incompleteNotice).length,1);}

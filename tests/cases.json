@@ -97,7 +97,8 @@
     "m5-6-r16",
     "m5-6-r17",
     "m5-6-question",
-    "m5-6-r17-ui"
+    "m5-6-r17-ui",
+    "m5-6-r19"
   ],
   "requiredProfiles": {
     "A": {
@@ -304,7 +305,8 @@
         "m5-6-r14",
         "m5-6-r15",
         "m5-6-r16",
-        "m5-6-r17"
+        "m5-6-r17",
+        "m5-6-r19"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1044,7 +1046,8 @@
         "m5-6-r14",
         "m5-6-r15",
         "m5-6-r16",
-        "m5-6-r17"
+        "m5-6-r17",
+        "m5-6-r19"
       ],
       "ui": [
         "m5-6-ui",
@@ -1212,6 +1215,11 @@
     "m5-6-r17-ui": {
       "ui": [
         "m5-6-r17-ui"
+      ]
+    },
+    "m5-6-r19": {
+      "unit": [
+        "m5-6-r19"
       ]
     }
   },
@@ -7776,6 +7784,56 @@
         {
           "id": "assert-m5-6-r17-ui-8",
           "name": "390px empty-multi card contains buttons descriptions and one question; exact label answer"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r19",
+      "file": "m5-6-rw4-r19.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r19"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "m5-6-r19",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r19-1",
+          "name": "M5-6 R19 tool tail thought=false waits for current snapshot without duplicate replay"
+        },
+        {
+          "id": "assert-m5-6-r19-2",
+          "name": "M5-6 R19 tool tail thought=true waits for current snapshot without duplicate replay"
+        },
+        {
+          "id": "assert-m5-6-r19-3",
+          "name": "M5-6 R19 cancelled tail thought=false waits for current snapshot without duplicate replay"
+        },
+        {
+          "id": "assert-m5-6-r19-4",
+          "name": "M5-6 R19 cancelled tail thought=true waits for current snapshot without duplicate replay"
+        },
+        {
+          "id": "assert-m5-6-r19-5",
+          "name": "M5-6 R19 unverified tail thought=false waits for current snapshot without duplicate replay"
+        },
+        {
+          "id": "assert-m5-6-r19-6",
+          "name": "M5-6 R19 unverified tail thought=true waits for current snapshot without duplicate replay"
+        },
+        {
+          "id": "assert-m5-6-r19-7",
+          "name": "M5-6 R19 ended tail thought=false waits for current snapshot without duplicate replay"
+        },
+        {
+          "id": "assert-m5-6-r19-8",
+          "name": "M5-6 R19 ended tail thought=true waits for current snapshot without duplicate replay"
         }
       ]
     }
