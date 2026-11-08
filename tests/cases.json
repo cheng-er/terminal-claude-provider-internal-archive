@@ -93,7 +93,8 @@
     "m5-6-r12-ui",
     "m5-6-r13",
     "m5-6-r14",
-    "m5-6-r15"
+    "m5-6-r15",
+    "m5-6-r16"
   ],
   "requiredProfiles": {
     "A": {
@@ -298,7 +299,8 @@
         "m5-6-r12",
         "m5-6-r13",
         "m5-6-r14",
-        "m5-6-r15"
+        "m5-6-r15",
+        "m5-6-r16"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1035,7 +1037,8 @@
         "m5-6-r12",
         "m5-6-r13",
         "m5-6-r14",
-        "m5-6-r15"
+        "m5-6-r15",
+        "m5-6-r16"
       ],
       "ui": [
         "m5-6-ui",
@@ -1177,6 +1180,11 @@
     "m5-6-r15": {
       "unit": [
         "m5-6-r15"
+      ]
+    },
+    "m5-6-r16": {
+      "unit": [
+        "m5-6-r16"
       ]
     }
   },
@@ -7636,6 +7644,28 @@
         {
           "id": "assert-m5-6-r15-1",
           "name": "M5-6 R15 pre-paste rollback later cancelled cannot fence previous late receipt"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r16",
+      "file": "m5-6-rw2-r16.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r16"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "m5-6-r16",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r16-1",
+          "name": "M5-6 R16 literal whole wrapper matches raw text or one exact outer unwrap"
         }
       ]
     }

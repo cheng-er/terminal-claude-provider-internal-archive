@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
+test('M5-6 R16 literal whole wrapper matches raw text or one exact outer unwrap',async t=>{
+ const directory=fs.mkdtempSync(path.join(process.env.TEMP,'m5-6-rw2-r16-')),file=directory+'/t.jsonl';const body='\n\n<pasted_content id="x">\nexample\n</pasted_content id="x">\n',q=new DeliveryQueue({directory,terminalId:'t',runId:'r',emit(){},inspect(){},write(){}});q.kick=()=>{};t.after(async()=>{await q.close();fs.rmSync(directory,{recursive:true,force:true});});
+ for(const content of [body,[{type:'text',text:body}], '\n\n<pasted_content id="outer">\n'+body+'\n</pasted_content id="outer">\n']){const e={id:'m',body,state:'verifying',sessionId:'s',transcriptPath:file,startOffset:0};q.state.entries=[e];q.state.recordMap={};fs.writeFileSync(file,JSON.stringify({type:'user',uuid:'u',sessionId:'s',message:{content}})+'\n');assert(q.match(e));assert.equal(e.state,'delivered');}
+ const e={id:'bad',body,state:'verifying',sessionId:'s',transcriptPath:file,startOffset:0};q.state.entries=[e];q.state.recordMap={};fs.writeFileSync(file,JSON.stringify({type:'user',uuid:'bad',sessionId:'s',message:{content:body+'suffix'}})+'\n');assert(!q.match(e));
+});

@@ -242,7 +242,7 @@ export class DeliveryQueue{
    const queued=r.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human';
    const content=r.message?.content??r.content;
    const value=localCommand(r)?.text??(queued?r.attachment.prompt:r.type==='user'?userContentText(content):null);
-   if(value===e.body){this.state.recordMap[r.uuid]=e.id;e.recordId=r.uuid;if(settle)this.settle(e,'delivered');else this.save();return true;}
+   if(value===e.body||r.type==='user'&&userContentText(content,false)===e.body){this.state.recordMap[r.uuid]=e.id;e.recordId=r.uuid;if(settle)this.settle(e,'delivered');else this.save();return true;}
   }return false;
  }
  displayRecord(record){

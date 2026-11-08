@@ -25803,6 +25803,22 @@
       "originalProblem": "m5-6-r15",
       "failureBoundary": "C7 versus frozen rework 2 candidate",
       "adopted": true
+    },
+    {
+      "oldCase": "M5-6 R16 literal whole wrapper matches raw text or one exact outer unwrap",
+      "oldFile": "tests/r3/m5-6-rw2-r16.test.mjs",
+      "newCaseId": "m5-6-r16",
+      "newAssertionId": "assert-m5-6-r16-1",
+      "responsibility": "M5-6 R16 literal whole wrapper matches raw text or one exact outer unwrap",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r16"
+      ],
+      "originalProblem": "m5-6-r16",
+      "failureBoundary": "C7 versus frozen rework 2 candidate",
+      "adopted": true
     }
   ],
   "nonCaseMarkers": [
