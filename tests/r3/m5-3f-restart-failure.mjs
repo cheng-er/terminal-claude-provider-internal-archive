@@ -18,7 +18,7 @@ try{
  await wait(()=>js('document.body.innerText.includes("按新选项重启失败")'));assert(!fake(first).some(r=>r.event==='submit'&&r.text==='M5-3 must not deliver on failure'));await shot('m5-3-restart-failed');out.checks.push('changed-option restart failure visible; message not written');
  await c.sendAgentMessage(a.id,'/restart-terminal',{messageId:randomUUID()});const second=await fixtureReady(),argv=fake(second).find(r=>r.event==='ready').args;assert.equal(argv[argv.indexOf('--resume')+1],first.claudeSessionId);assert.equal(argv[argv.indexOf('--effort')+1],'low');out.checks.push('explicit retry resumes original Claude session with new effort');
  await c.sendAgentMessage(a.id,'M5-3 resend after retry',{messageId:randomUUID()});await wait(()=>fake(second).some(r=>r.event==='submit'&&r.text==='M5-3 resend after retry'));out.checks.push('resubmitted text delivered only after successful retry');out.facts={first,second};
-}catch(e){out.error=e.stack;process.exitCode=1;}finally{
+}catch(e){out.error=e.stack;out.checks.push({name:'restart failure scenario aborted: '+e.message,ok:false});try{out.facts.failureBinding=binding();out.facts.failureFake=out.facts.failureBinding?fake(out.facts.failureBinding):[];out.facts.failureAgent=a?await c.fetchAgent(a.id):null;}catch(diagnosticError){out.facts.diagnosticError=String(diagnosticError);}process.exitCode=1;}finally{
  if(a){await c.archiveAgent(a.id);await wait(()=>binding()?.state==='archived').catch(e=>{out.cleanupError=String(e);process.exitCode=1;});}
  fs.writeFileSync(runtimeFile,JSON.stringify(runtime));await stopOwner();await c.close();await close();fs.writeFileSync(root+'/../../logs/m5-3f-restart-failure.json',JSON.stringify(out,null,2));console.log(JSON.stringify(out));
 }

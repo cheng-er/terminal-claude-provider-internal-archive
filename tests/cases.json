@@ -87,7 +87,8 @@
     "m5-6-r8",
     "m5-6-r9",
     "m5-6-r10",
-    "m5-6-r11"
+    "m5-6-r11",
+    "m5-6-rw1-restart-failure"
   ],
   "requiredProfiles": {
     "A": {
@@ -1130,6 +1131,12 @@
     "m5-6-r11": {
       "unit": [
         "m5-6-r11"
+      ]
+    },
+    "m5-6-rw1-restart-failure": {
+      "ui": [
+        "ui-2ddf36b085cbb686",
+        "ui-60deb427db8fcdd6"
       ]
     }
   },
@@ -4830,7 +4837,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "tags": [
         "inherited",
@@ -4910,7 +4918,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "tags": [
         "inherited",

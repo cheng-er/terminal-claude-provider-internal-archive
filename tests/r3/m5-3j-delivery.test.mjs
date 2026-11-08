@@ -12,24 +12,24 @@ function fixture(t){
 }
 async function send(t,raw,{duringPause=()=>{},invalidated=()=>false}={}){
  const directory=fixture(t),transcriptPath=path.join(directory,'transcript.jsonl');fs.writeFileSync(transcriptPath,'');
- const received=[],pauses=[];let inspections=0;
+ const received=[],pauses=[],inspectionsAtWrite=[];let inspections=0;
  const q=new DeliveryQueue({directory,terminalId:'t',runId:'r',emit(){},inputInvalidated:invalidated,
   inspect:async()=>{inspections++;return {ready:true,sessionId:'s',transcriptPath};},
-  write:async(id,data)=>received.push({id,data}),pause:async ms=>{pauses.push(ms);await duringPause(q);}});
+  write:async(id,data)=>{inspectionsAtWrite.push(inspections);received.push({id,data});},pause:async ms=>{pauses.push(ms);await duringPause(q);}});
  q.kick=()=>{};const [entry]=q.enqueue({prompt:[{type:'text',text:raw}],messageId:'m'});
- await q.step();await q.close();return {received,pauses,inspections,entry};
+ await q.step();await q.close();return {received,pauses,inspections,inspectionsAtWrite,entry};
 }
 test('M5-3j Enter uses complete UTF-8 paste bytes for short Chinese emoji multiline and 20000 code points',async t=>{
  const samples=[['short','hello',501],['Chinese','中文',501],['emoji','😀',501],['multiline','a\r\n中\n😀',501],['Chinese limit','中'.repeat(20000),1438],['emoji limit','😀'.repeat(20000),1751],['sanitized','a\x03\r\n中',501],['envelope','<paseo-system version="1" kind="agent-message" message-id="m" source-agent-id="source" source-agent-title="'+'A'.repeat(100)+'">\n'+'😀'.repeat(20000)+'\n</paseo-system>',null]];
  for(const [name,raw,expected]of samples){const r=await send(t,raw),frame='\x1b[200~'+r.entry.body+'\x1b[201~',delay=500+Math.ceil(Buffer.byteLength(frame,'utf8')/64);
   assert.deepEqual(r.pauses,[delay],name);if(expected!==null)assert.equal(delay,expected,name);
-  assert.deepEqual(r.received,[{id:'t',data:frame},{id:'t',data:'\r'}],name+' raw fake PTY writes');assert.equal(r.inspections,2,'no capture between paste and Enter');
+  assert.deepEqual(r.received,[{id:'t',data:frame},{id:'t',data:'\r'}],name+' raw fake PTY writes');assert.deepEqual(r.inspectionsAtWrite,[2,2],'no capture between paste and Enter');
   if(name==='envelope')assert(delay>1751,'envelope bytes must not be capped');
  }
 });
 test('M5-3j ordinary cancellation and gate changes during delay still submit exactly once',async t=>{
  const r=await send(t,'cancel me',{duringPause:q=>{q.cancel();q.paused=true;beginArchive(q.directory,'t','r');}});
- assert.deepEqual(r.pauses,[501]);assert.deepEqual(r.received.map(x=>x.data),['\x1b[200~cancel me\x1b[201~','\r']);assert.equal(r.inspections,2);
+ assert.deepEqual(r.pauses,[501]);assert.deepEqual(r.received.map(x=>x.data),['\x1b[200~cancel me\x1b[201~','\r']);assert.deepEqual(r.inspectionsAtWrite,[2,2]);
 });
 test('M5-3j observed connection loss or identity replacement stops Enter without another capture',async t=>{
  for(const reason of ['connection-lost','identity-changed']){let observed=false;const r=await send(t,reason,{duringPause:()=>{observed=true;},invalidated:()=>observed&&reason});

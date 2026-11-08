@@ -16768,7 +16768,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "lazy managed startup, non-bypass mode, process-only --settings injection",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:24",
@@ -16801,7 +16802,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "first lazy message delivered",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:26",
@@ -16834,7 +16836,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "message queues without terminal input while approval is pending",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:30",
@@ -16867,7 +16870,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "native approval button allowed once, queued message delivered after HTTP settlement",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:31",
@@ -16900,7 +16904,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "approval reject response",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:33",
@@ -16933,7 +16938,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "single-select question returns exact label",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:34",
@@ -16966,7 +16972,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "explicit free text denied; fake Claude switches to prose question",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:35",
@@ -16999,7 +17006,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "terminal-first abort withdraws one native chooser only; second card still works",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:39",
@@ -17032,7 +17040,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "managed deadline denies and native chooser is removed without closing session",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:40",
@@ -17065,7 +17074,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "ExitPlanMode plan body and approval share the same tool identity",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:41",
@@ -17098,7 +17108,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "plan, recorded thinking and native usage 131 / 200000 visible",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:44",
@@ -17131,7 +17142,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "revert pending option cancels restart",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:45",
@@ -17164,7 +17176,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "next message restarts with original session after terminal becomes ready, including native cancellation",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:47",
@@ -17197,7 +17210,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "visible-terminal policy returns empty HTTP on expiry",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-scenarios.mjs:52",
@@ -17230,7 +17244,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "changed-option restart failure visible; message not written",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-restart-failure.mjs:18",
@@ -17264,7 +17279,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "explicit retry resumes original Claude session with new effort",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-restart-failure.mjs:19",
@@ -17298,7 +17314,8 @@
         "all",
         "legacy-all",
         "ui",
-        "legacy-ui"
+        "legacy-ui",
+        "m5-6-rw1-restart-failure"
       ],
       "originalProblem": "resubmitted text delivered only after successful retry",
       "failureBoundary": "same historical product boundary and assertions retained; paths/fixtures rebound; original predicates at tests/r3/m5-3f-restart-failure.mjs:20",
