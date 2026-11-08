@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 804,
+  "mapped": 806,
   "modules": 122,
   "replacements": 1,
   "mappings": [
@@ -25088,6 +25088,38 @@
         "m5-6-a4"
       ],
       "originalProblem": "a4",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 B1 reconnect after text handler returns retains native foreground suppression",
+      "oldFile": "tests/r3/m5-6-b1.test.mjs",
+      "newCaseId": "m5-6-b1",
+      "newAssertionId": "assert-m5-6-b1-1",
+      "responsibility": "M5-6 B1 reconnect after text handler returns retains native foreground suppression",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-b1"
+      ],
+      "originalProblem": "b1",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 B1 empty text image foreground still requires user tail freshness",
+      "oldFile": "tests/r3/m5-6-b1.test.mjs",
+      "newCaseId": "m5-6-b1",
+      "newAssertionId": "assert-m5-6-b1-2",
+      "responsibility": "M5-6 B1 empty text image foreground still requires user tail freshness",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-b1"
+      ],
+      "originalProblem": "b1",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }

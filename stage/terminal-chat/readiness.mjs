@@ -126,7 +126,7 @@ export class ReadinessBarrier {
   // ACP ignores replayed user chunks inside an already submitted foreground
   // turn. They cannot be a freshness watermark there; repair still uses the
   // complete replay below, including genuinely missing users.
-  const tail=replayTail(this.userReplaySuppressed?this.replay.filter(u=>u.sessionUpdate!=='user_message_chunk'):this.replay);if(!tail.length)return [];
+  const tail=replayTail((typeof this.userReplaySuppressed==='function'?this.userReplaySuppressed():this.userReplaySuppressed)?this.replay.filter(u=>u.sessionUpdate!=='user_message_chunk'):this.replay);if(!tail.length)return [];
   for(let attempt=1;attempt<=this.reconcileAttempts;attempt++){
    if(this.closed||this.phase!=='reconciling')throw Error('历史对账已结束');
    const remaining=this.deadline-Date.now();if(remaining<=0)break;

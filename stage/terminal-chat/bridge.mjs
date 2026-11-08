@@ -55,7 +55,8 @@ const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd
 }}):null;
 const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),log));
 log('process',{terminalId,event:'start'});
-const send=message=>{process.stdout.write(JSON.stringify(message)+'\n');log('out',acpSummary(message));};
+let nativeTextPromptId=null;
+const send=message=>{if(message.id===nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))nativeTextPromptId=null;process.stdout.write(JSON.stringify(message)+'\n');log('out',acpSummary(message));};
 let transportClosed=false;
 const displayNotice=(messageId,value)=>new Promise((resolve,reject)=>{
  if(transportClosed||process.stdout.destroyed){reject(Error('ACP transport closed'));return;}
@@ -263,7 +264,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
  if(reuseProjection&&agentId!==boundAgentId)throw Error('接管改绑 agent 身份不符');
  boundAgentId=agentId;
  if(!reuseProjection&&agentId){titleSync=new TitleSync({directory,agentId});await titleSync.ready;}
- if(!reuseProjection){barrier=new ReadinessBarrier({agentId,url:process.env.TERMINAL_CHAT_DAEMON_URL??process.env.TERMINAL_MIRROR_DAEMON_URL,emit:emitUpdate,log,keepAlive:true,userReplaySuppressed:!!currentPrompt,timeoutMs:Math.min(10000,Math.max(25,Number(process.env.TERMINAL_CHAT_READY_TIMEOUT_MS??10000)))});
+ if(!reuseProjection){barrier=new ReadinessBarrier({agentId,url:process.env.TERMINAL_CHAT_DAEMON_URL??process.env.TERMINAL_MIRROR_DAEMON_URL,emit:emitUpdate,log,keepAlive:true,userReplaySuppressed:()=>nativeTextPromptId!==null,timeoutMs:Math.min(10000,Math.max(25,Number(process.env.TERMINAL_CHAT_READY_TIMEOUT_MS??10000)))});
  await barrier.prepare();
  terminalClient=barrier.observation?.client??null;}
  const boundTerminalId=terminalId,boundRunId=runId;
@@ -377,6 +378,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
    else if(managed&&['session/set_config_option','session/set_mode'].includes(m.method)){const {notice,...response}=await managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);result(m.id,response);if(notice)text('managed-options-'+randomUUID(),notice);}
    else if(m.method==='session/prompt'){
     if(receivedCancelEpoch!==cancelEpoch){result(m.id,{stopReason:'cancelled'});return;}
+    nativeTextPromptId=(p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n').trim()?m.id:null;
     promptTask={id:m.id,controller:new AbortController()};currentPrompt=promptTask;const signal=promptTask.controller.signal;throwIfCancelled(signal);
     const body=parseMessage((p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n')).body;
     const currentBinding=managed?await managed.binding():null,hiddenManaged=!!managed&&managed.runtime.hiddenTerminal!==false&&currentBinding?.terminalVisible!==true;

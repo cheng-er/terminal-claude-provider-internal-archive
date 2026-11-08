@@ -69,7 +69,8 @@
     "m5-6",
     "m5-6-a2",
     "m5-6-a3",
-    "m5-6-a4"
+    "m5-6-a4",
+    "m5-6-b1"
   ],
   "requiredProfiles": {
     "A": {
@@ -254,7 +255,8 @@
         "m5-6-a1",
         "m5-6-a2",
         "m5-6-a3",
-        "m5-6-a4"
+        "m5-6-a4",
+        "m5-6-b1"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -966,7 +968,8 @@
         "m5-6-a1",
         "m5-6-a2",
         "m5-6-a3",
-        "m5-6-a4"
+        "m5-6-a4",
+        "m5-6-b1"
       ]
     },
     "m5-6-a2": {
@@ -982,6 +985,11 @@
     "m5-6-a4": {
       "unit": [
         "m5-6-a4"
+      ]
+    },
+    "m5-6-b1": {
+      "unit": [
+        "m5-6-b1"
       ]
     }
   },
@@ -6855,6 +6863,32 @@
         {
           "id": "assert-m5-6-a4-1",
           "name": "M5-6 A4 exit without transcript receipt reaches bounded terminal entry and card"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-b1",
+      "file": "m5-6-b1.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-b1"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "b1",
+      "assertions": [
+        {
+          "id": "assert-m5-6-b1-1",
+          "name": "M5-6 B1 reconnect after text handler returns retains native foreground suppression"
+        },
+        {
+          "id": "assert-m5-6-b1-2",
+          "name": "M5-6 B1 empty text image foreground still requires user tail freshness"
         }
       ]
     }
