@@ -3,7 +3,7 @@
   "generatedAt": "2026-11-07T07:56:49.591Z",
   "caseManifest": "tests/cases.json",
   "policy": "Supplements 4 and 7: legacy entrypoints remain available while any confirmed or suspected baseline product gap is unresolved. No archive index generated in S1-T; historical reports/logs unchanged.",
-  "mapped": 834,
+  "mapped": 835,
   "modules": 122,
   "replacements": 2,
   "mappings": [
@@ -25576,6 +25576,22 @@
         "m5-6-r10"
       ],
       "originalProblem": "r10",
+      "failureBoundary": "B5c versus frozen polish candidate",
+      "adopted": true
+    },
+    {
+      "oldCase": "M5-6 M5-6 R11 string and split array text use identical exact unwrap for match and display",
+      "oldFile": "tests/r3/m5-6-rw1-r11.test.mjs",
+      "newCaseId": "m5-6-r11",
+      "newAssertionId": "assert-m5-6-r11-1",
+      "responsibility": "M5-6 R11 string and split array text use identical exact unwrap for match and display",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r11"
+      ],
+      "originalProblem": "r11",
       "failureBoundary": "B5c versus frozen polish candidate",
       "adopted": true
     }

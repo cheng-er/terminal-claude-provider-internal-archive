@@ -86,7 +86,8 @@
     "m5-6-r7",
     "m5-6-r8",
     "m5-6-r9",
-    "m5-6-r10"
+    "m5-6-r10",
+    "m5-6-r11"
   ],
   "requiredProfiles": {
     "A": {
@@ -286,7 +287,8 @@
         "m5-6-r7",
         "m5-6-r8",
         "m5-6-r9",
-        "m5-6-r10"
+        "m5-6-r10",
+        "m5-6-r11"
       ],
       "integration": [
         "scene-cff86eca930e8904",
@@ -1017,7 +1019,8 @@
         "m5-6-r7",
         "m5-6-r8",
         "m5-6-r9",
-        "m5-6-r10"
+        "m5-6-r10",
+        "m5-6-r11"
       ],
       "ui": [
         "m5-6-ui",
@@ -1122,6 +1125,11 @@
     "m5-6-r10": {
       "unit": [
         "m5-6-r10"
+      ]
+    },
+    "m5-6-r11": {
+      "unit": [
+        "m5-6-r11"
       ]
     }
   },
@@ -7423,6 +7431,28 @@
         {
           "id": "assert-m5-6-r10-1",
           "name": "M5-6 R10 missing withdraw agent logs once without errors and retries after recovery"
+        }
+      ]
+    },
+    {
+      "id": "m5-6-r11",
+      "file": "m5-6-rw1-r11.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-6",
+        "m5-6-r11"
+      ],
+      "required": true,
+      "tags": [
+        "m5-6",
+        "fake-only"
+      ],
+      "responsibility": "r11",
+      "assertions": [
+        {
+          "id": "assert-m5-6-r11-1",
+          "name": "M5-6 R11 string and split array text use identical exact unwrap for match and display"
         }
       ]
     }
