@@ -1,0 +1,96 @@
+{
+  "runs": [
+    {
+      "run": "attention-final",
+      "exitCode": 0,
+      "counts": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "skip": 0
+      },
+      "testHash": "aca1cdab50076c401af830bc8b371c197fdfc8bf22e4a1a74b2d514d51bd3d13",
+      "fixtureHash": "e25dd024c30ff41b17f1addb4947f1d2243901723942a8e52e1915f80aecdbae",
+      "beforeHash": "3c5938fa603d6ffe29ae5ca36c3afc81311cd046bfeee9531ea31efa2e4c4603",
+      "afterHash": "3c5938fa603d6ffe29ae5ca36c3afc81311cd046bfeee9531ea31efa2e4c4603",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "paseo": "0.15.2"
+    },
+    {
+      "run": "target-final",
+      "exitCode": 0,
+      "counts": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "skip": 0
+      },
+      "testHash": "aca1cdab50076c401af830bc8b371c197fdfc8bf22e4a1a74b2d514d51bd3d13",
+      "fixtureHash": "e25dd024c30ff41b17f1addb4947f1d2243901723942a8e52e1915f80aecdbae",
+      "beforeHash": "3c5938fa603d6ffe29ae5ca36c3afc81311cd046bfeee9531ea31efa2e4c4603",
+      "afterHash": "3c5938fa603d6ffe29ae5ca36c3afc81311cd046bfeee9531ea31efa2e4c4603",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "paseo": "0.15.2"
+    },
+    {
+      "run": "unit-all",
+      "exitCode": 0,
+      "counts": {
+        "tests": 775,
+        "pass": 775,
+        "fail": 0,
+        "skip": 0
+      },
+      "testHash": "aca1cdab50076c401af830bc8b371c197fdfc8bf22e4a1a74b2d514d51bd3d13",
+      "fixtureHash": "e25dd024c30ff41b17f1addb4947f1d2243901723942a8e52e1915f80aecdbae",
+      "beforeHash": "3c5938fa603d6ffe29ae5ca36c3afc81311cd046bfeee9531ea31efa2e4c4603",
+      "afterHash": "3c5938fa603d6ffe29ae5ca36c3afc81311cd046bfeee9531ea31efa2e4c4603",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "paseo": "0.15.2"
+    },
+    {
+      "run": "ui",
+      "exitCode": 0,
+      "counts": {
+        "tests": 18,
+        "pass": 18,
+        "fail": 0,
+        "skip": 0
+      },
+      "testHash": "aca1cdab50076c401af830bc8b371c197fdfc8bf22e4a1a74b2d514d51bd3d13",
+      "fixtureHash": "e25dd024c30ff41b17f1addb4947f1d2243901723942a8e52e1915f80aecdbae",
+      "beforeHash": "3c5938fa603d6ffe29ae5ca36c3afc81311cd046bfeee9531ea31efa2e4c4603",
+      "afterHash": "3c5938fa603d6ffe29ae5ca36c3afc81311cd046bfeee9531ea31efa2e4c4603",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "paseo": "0.15.2"
+    }
+  ],
+  "sourceCorpusUnchanged": true,
+  "redTargetSources": [
+    {
+      "source": "tests/r3/m5-7-rw1-replay.test.mjs",
+      "redHash": "3d6d62cb71551d36824b8fcf0100e2a33168d2b92d53d42ca5627e381b9aec6f",
+      "currentHash": "3d6d62cb71551d36824b8fcf0100e2a33168d2b92d53d42ca5627e381b9aec6f"
+    },
+    {
+      "source": "tests/r3/m5-7-rw1-slow.test.mjs",
+      "redHash": "3dd74bdeb547cd2d71906697e440bd497f51f7fa9bccf564179ada994fcf8489",
+      "currentHash": "3dd74bdeb547cd2d71906697e440bd497f51f7fa9bccf564179ada994fcf8489"
+    }
+  ],
+  "treeHash": "3c5938fa603d6ffe29ae5ca36c3afc81311cd046bfeee9531ea31efa2e4c4603",
+  "files": 271,
+  "originalSupplementCopySha256": "0a4cf7b74d46a79b21dff9e740d454c36b164f86ebf8efc25cdf10e15a9dc6a1"
+}
