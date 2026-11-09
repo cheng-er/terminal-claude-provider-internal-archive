@@ -100,7 +100,8 @@
     "m5-6-r17-ui",
     "m5-6-r19",
     "m5-6-r20",
-    "m5-6-n4"
+    "m5-6-n4",
+    "m5-7"
   ],
   "requiredProfiles": {
     "A": {
@@ -1236,6 +1237,12 @@
     "m5-6-n4": {
       "unit": [
         "m5-6-n4"
+      ]
+    },
+    "m5-7": {
+      "unit": [
+        "m5-7-a",
+        "m5-7-b"
       ]
     }
   },
@@ -7902,6 +7909,72 @@
         {
           "id": "assert-m5-6-n4-1",
           "name": "M5-6 N4 cancelled pre-paste compact cold replay remains cancelled without incomplete compaction"
+        }
+      ]
+    },
+    {
+      "id": "m5-7-a",
+      "file": "m5-7-notifications.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "m5-7",
+        "all"
+      ],
+      "required": true,
+      "tags": [
+        "m5-7",
+        "fake-only"
+      ],
+      "responsibility": "m5-7-a",
+      "assertions": [
+        {
+          "id": "m5-7-a-0",
+          "name": "M5-7 A same terminal turn Stop then idle_prompt maps to two attention states"
+        },
+        {
+          "id": "m5-7-a-1",
+          "name": "M5-7 A ACP focus cannot suppress terminal attention but visible terminal focus can"
+        }
+      ]
+    },
+    {
+      "id": "m5-7-b",
+      "file": "m5-7-receipts.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "m5-7",
+        "all"
+      ],
+      "required": true,
+      "tags": [
+        "m5-7",
+        "fake-only"
+      ],
+      "responsibility": "m5-7-b",
+      "assertions": [
+        {
+          "id": "m5-7-b-0",
+          "name": "M5-7 B quick verified text emits no receipt through replay duplicate and reload"
+        },
+        {
+          "id": "m5-7-b-1",
+          "name": "M5-7 B threshold inclusive slow receipt completes in place and survives reload"
+        },
+        {
+          "id": "m5-7-b-2",
+          "name": "M5-7 B real Claude queue immediately visible and late match reconciles same card"
+        },
+        {
+          "id": "m5-7-b-3",
+          "name": "M5-7 B interleaving queue failure cancellation and legacy card preserve evidence"
+        },
+        {
+          "id": "m5-7-b-4",
+          "name": "M5-7 B commands attachments and blocked terminal keep immediate status"
+        },
+        {
+          "id": "m5-7-b-5",
+          "name": "M5-7 B deadline timer exposes stalled write and quick success reversal remains auditable"
         }
       ]
     }

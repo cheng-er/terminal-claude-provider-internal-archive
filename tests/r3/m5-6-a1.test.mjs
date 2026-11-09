@@ -11,7 +11,7 @@ test('M5-6 A1 transcript-only timeline shows original text on live and replay',(
 test('M5-6 A1 actual bridge live and reload emit one unwrapped user bubble',async t=>{
  const h=await bridgeHarness(t,{configure:({dist})=>{const file=dist+'/daemon-client.js';fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('content:this.body','content:"\\n\\n<pasted_content id=\\"b079\\">\\n"+this.body+"\\n</pasted_content id=\\"b079\\">\\n"'));return [];}});
  h.send({jsonrpc:'2.0',id:40,method:'session/prompt',params:{sessionId:h.sid,messageId:'long',prompt:[{type:'text',text:body}]}});
- await waitFor(()=>h.messages.some(m=>m.params?.update?.toolCallId==='delivery-long'&&m.params.update.title.includes('已送达')),8000);
+ await waitFor(()=>JSON.parse(fs.readFileSync(h.dir+'/delivery/'+h.reg.runId+'.json','utf8')).entries.some(e=>e.id==='long'&&e.state==='delivered'),8000);assert(!h.messages.some(m=>m.params?.update?.toolCallId==='delivery-long'));
  assert.equal(h.messages.filter(m=>m.params?.update?.sessionUpdate==='user_message_chunk'&&m.params.update.content.text===body).length,0,'native prompt already owns live user bubble');
  const ledger=JSON.parse(fs.readFileSync(h.dir+'/delivery/hidden-run.json','utf8')),receipt=JSON.parse(fs.readFileSync(h.file,'utf8').trim().split('\n').at(-1));
  const cold=await bridgeHarness(t,{configure:({dir})=>{const reg=JSON.parse(fs.readFileSync(dir+'/hidden.json','utf8'));receipt.sessionId=reg.sessionId;ledger.entries.forEach(e=>{e.sessionId=reg.sessionId;e.transcriptPath=dir+'/transcript.jsonl';});fs.mkdirSync(dir+'/delivery',{recursive:true});fs.writeFileSync(dir+'/delivery/hidden-run.json',JSON.stringify(ledger));fs.appendFileSync(dir+'/transcript.jsonl',JSON.stringify(receipt)+'\n');return [];}});

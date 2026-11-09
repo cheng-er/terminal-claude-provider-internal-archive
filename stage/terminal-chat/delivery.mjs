@@ -9,6 +9,7 @@ import {buildPromptText} from './attachments.mjs';
 import {userContentText} from './pasted-content.mjs';
 const compactionStarted=e=>e.startOffset!==undefined||e.attemptAt!==undefined||['writing','verifying','delivered','unverified'].includes(e.state);
 
+export const FAST_RECEIPT_MS=3000;
 export const defaults={agentMessages:'allow',sourceWindowMs:600000,sourceLimit:6,conversationWindowMs:3600000,conversationLimit:30,pauseMs:1800000};
 export function runtime(directory){
  try{const local=path.join(directory,'terminal-chat-runtime.json'),file=process.env.TERMINAL_CHAT_RUNTIME??(fs.existsSync(local)?local:path.join(path.dirname(directory),'terminal-chat-runtime.json'));const c=JSON.parse(fs.readFileSync(file,'utf8'));const r={...defaults,agentMessages:c.agentMessages==='block'?'block':'allow'};
@@ -61,7 +62,7 @@ const terminalStateName=e=>['delivered','expired','cancelled','unverified'].incl
 const label=e=>e.state==='cancelled'&&e.reason==='Claude 已退出'?'Claude 已退出':e.state==='verifying'&&e.claudeQueuedAt!==undefined?'已排队，Claude 这一轮结束后处理':({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const progressLabel=e=>({queued:'排队',writing:'送入中',verifying:'送入中',delivered:'已送达',expired:'已作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const preview=e=>Array.from(String(e?.display??e?.body??'').replace(/\s+/g,' ').trim()).slice(0,20).join('');
-const slim=e=>({id:e.id,display:e.display,body:e.body,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
+const slim=e=>({id:e.id,display:e.display,body:e.body,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,receiptPolicy:e.receiptPolicy,receiptVisible:e.receiptVisible,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
 // B3i evidence only: no controller head exists yet. Missing, inconsistent or
 // unreadable evidence is unknown and cannot authorize deletion.
 export function deliveryDeletionEligible(directory,runId){
@@ -114,7 +115,7 @@ export class DeliveryQueue{
   this.lifecycle=lifecycle;
   this.managed=managed;
   Object.assign(this,{directory,terminalId,runId,inspect,write,emit,inputInvalidated,log,now,verifyMs,pollMs,pause,retainMs,retainCount,archiveCount});
-  this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;this.queuedChecks=new Map();this.endedChecks=new Map();
+  this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;this.receiptTimers=new Map();this.queuedChecks=new Map();this.endedChecks=new Map();
   try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
   catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
   try{const a=JSON.parse(fs.readFileSync(this.archiveFile,'utf8'));this.archived=Array.isArray(a.entries)?a.entries:[];}catch(e){if(e.code!=='ENOENT')throw e;this.archived=[];}
@@ -160,8 +161,24 @@ export class DeliveryQueue{
   if(!ids.length)return '';
   return '\n前面转入的消息：\n'+ids.map((id,i)=>{const x=this.findEntry(id);return '#'+(i+1)+'「'+(x?preview(x):id)+'」：'+(x?progressLabel(x):'已取消');}).join('\n');
  }
+ clearReceiptTimer(e){clearTimeout(this.receiptTimers.get(e.id));this.receiptTimers.delete(e.id);}
+ receiptNeeded(e){
+  if(e.receiptPolicy!=='defer-text-v1'||e.receiptVisible||e.cardSnapshot)return true;
+  if(e.state==='delivered')return false;
+  return !active(e)||e.claudeQueuedAt!==undefined||e.progressFor?.length||this.now()-e.createdAt>=FAST_RECEIPT_MS||e.state==='queued'&&e.reason!=='等待检查终端';
+ }
  render(e,{title=null,text=null,status=null,silent=false,force=false,reconciled=false}={}){
   if(e.cardClosed&&!force)return;
+  if(!this.receiptNeeded(e)&&!title&&!reconciled){
+   if(active(e)&&!this.closed&&!this.receiptTimers.has(e.id)){
+    const timer=setTimeout(()=>{this.receiptTimers.delete(e.id);this.card(e);},Math.max(1,FAST_RECEIPT_MS-(this.now()-e.createdAt)));
+    timer.unref?.();this.receiptTimers.set(e.id,timer);
+   }
+   if(!active(e))this.clearReceiptTimer(e);
+   return;
+  }
+  this.clearReceiptTimer(e);
+  if(e.receiptPolicy==='defer-text-v1')e.receiptVisible=true;
   const compact=/^\/compact(?:\s|$)/.test(e.body?.trim());
   if(compact&&e.compactionTitle){title=e.compactionTitle;text=title;status='completed';}
   else if(compact&&e.compactionIncomplete){title='压缩未完成，请查看终端';text=title;status='failed';}
@@ -174,7 +191,7 @@ export class DeliveryQueue{
  }
  card(e,opts={}){this.render(e,opts);this.save();}
  refreshProgress(id){for(const owner of this.state.entries)if(!owner.cardClosed&&owner.progressFor?.includes(id))this.card(owner);}
- replayEntry(e){if(!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())&&(e.compactionIncomplete&&!compactionStarted(e)||e.cardClosed&&e.cardSnapshot?.status==='in_progress')){if(compactionStarted(e))e.compactionIncomplete=true;else delete e.compactionIncomplete;this.render(e,{force:true,silent:true});if(this.archived.includes(e))this.saveArchive();else this.save();}this.emit({sessionUpdate:'user_message_chunk',messageId:e.id,content:{type:'text',text:e.display}});this.emit({sessionUpdate:'agent_message_chunk',messageId:'flush-delivery-'+e.id,content:{type:'text',text:''}});if(e.cardSnapshot)this.emit(e.cardSnapshot);}
+ replayEntry(e){if(e.receiptPolicy==='defer-text-v1'&&!e.cardSnapshot){this.render(e,{silent:true});if(this.archived.includes(e))this.saveArchive();else this.save();}if(!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())&&(e.compactionIncomplete&&!compactionStarted(e)||e.cardClosed&&e.cardSnapshot?.status==='in_progress')){if(compactionStarted(e))e.compactionIncomplete=true;else delete e.compactionIncomplete;this.render(e,{force:true,silent:true});if(this.archived.includes(e))this.saveArchive();else this.save();}this.emit({sessionUpdate:'user_message_chunk',messageId:e.id,content:{type:'text',text:e.display}});this.emit({sessionUpdate:'agent_message_chunk',messageId:'flush-delivery-'+e.id,content:{type:'text',text:''}});if(e.cardSnapshot)this.emit(e.cardSnapshot);}
  replay({onlyUnmatched=false}={}){for(const e of this.allEntries()){if(onlyUnmatched&&e.recordId&&this.state.recordMap[e.recordId]===e.id)continue;this.replayEntry(e);}}
  freezeWritten(ids){for(const e of this.state.entries.filter(e=>ids.includes(e.id)&&!e.cardClosed&&(['writing','verifying'].includes(e.state)||e.state==='delivered'&&!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())))){if(!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim()))e.compactionIncomplete=true;e.cardClosed=true;this.card(e,{force:true,title:'已写入终端，结果见对话记录',status:'completed'});}this.save();}
  closeCards(ids){for(const e of this.state.entries.filter(e=>ids.includes(e.id)&&!e.cardClosed)){if(compactionStarted(e)&&!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())){e.compactionIncomplete=true;e.cardClosed=true;this.render(e,{force:true});continue;}if(e.state==='queued')this.settle(e,'cancelled');else if(['writing','verifying'].includes(e.state)){e.cardClosed=true;this.card(e,{force:true,title:'已写入终端，结果见对话记录',status:'completed'});}e.cardClosed=true;}this.save();}
@@ -216,6 +233,10 @@ export class DeliveryQueue{
    else if(!parsed.human){
     if(!rate.pausedUntil&&(rate.events.filter(x=>x.source===e.source&&now-x.at<cfg.sourceWindowMs).length>=cfg.sourceLimit||rate.events.length>=cfg.conversationLimit)){rate.pausedUntil=now+cfg.pauseMs;this.emit({sessionUpdate:'agent_message_chunk',messageId:'rate-'+e.id,content:{type:'text',text:'频率保护：已暂停转发非真人消息，真人发消息或 30 分钟后恢复'}});}
     if(rate.pausedUntil){e.state='expired';e.reason='频率保护';}else rate.events.push({source:e.source,at:now});
+   }
+   if(parsed.human&&!image&&!/^\s*\//.test(e.body)&&e.state==='queued'){
+    e.receiptPolicy='defer-text-v1';
+    if(this.state.entries.some(active))e.receiptVisible=true;
    }
    this.state.entries.push(e);if(terminalStateName(e))this.prune();this.card(e);result.push(e);
   }
@@ -273,6 +294,7 @@ export class DeliveryQueue{
  async stepOwned(){
   if(this.paused||this.closed)return;
   const e=this.state.entries.find(active);if(!e)return;
+  if(e.receiptPolicy==='defer-text-v1'&&!e.cardSnapshot&&this.now()-e.createdAt>=FAST_RECEIPT_MS)this.card(e);
   if(e.state==='queued'){
    if(this.now()-e.createdAt>=1800000){this.settle(e,'expired','排队超过 30 分钟');return;}
    let first,second;
@@ -325,5 +347,5 @@ export class DeliveryQueue{
  resumeQueue(){if(!this.paused)return;this.paused=false;this.kick();}
  cancel(){for(const e of this.state.entries.filter(e=>e.state==='queued'))this.settle(e,'cancelled');}
  async escape(frame){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&(takeoverGate(this.directory,this.terminalId,this.runId)||archived(this.directory,this.terminalId,this.runId)))return false;if(!frame.box||!frame.busy||frame.reason==='menu'||frame.reason==='ended'||this.now()-(this.state.lastEscAt??-Infinity)<2000)return false;this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');return true;});}
- async close(){this.closed=true;clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,10));}
+ async close(){this.closed=true;for(const timer of this.receiptTimers.values())clearTimeout(timer);this.receiptTimers.clear();clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,10));}
 }

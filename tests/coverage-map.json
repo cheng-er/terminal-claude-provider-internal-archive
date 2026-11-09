@@ -58567,5 +58567,13 @@
     "ui": "artifacts/runs/m5-5b-c3-ui/manifest.json",
     "duplicate": "logs/m5-5b-c3-duplicate-evidence.json",
     "duplicateStatus": "unresolved; no probabilistic reruns; no speculative fix"
+  },
+  "m5_7": {
+    "cases": [
+      "m5-7-a",
+      "m5-7-b"
+    ],
+    "notification": "Actual 0.15.2 hook resolver and focus policy, no live UI claim",
+    "receipts": "fake clock 2999/3000ms; queue; late match; interleave; reload; failure; legacy; command and attachment"
   }
 }
