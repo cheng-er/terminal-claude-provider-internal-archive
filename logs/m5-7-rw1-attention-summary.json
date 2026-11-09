@@ -1,0 +1,281 @@
+{
+  "mode": "real isolated daemon, fake Claude and actual browser pointer focus; no installed changes",
+  "phases": [
+    {
+      "name": "ACP focused ordinary round",
+      "startedAt": 1794200761967,
+      "endedAt": 1794200763920,
+      "browser": [
+        {
+          "channel": "terminal_attention_required",
+          "reason": "finished",
+          "shouldNotify": true,
+          "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+          "target": {
+            "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+            "workspaceId": "wks_a608f7a4821d9890"
+          }
+        },
+        {
+          "channel": "agent_attention_required",
+          "reason": "finished",
+          "shouldNotify": false,
+          "agentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+          "target": {
+            "serverId": "srv_ouIlR5UIOcyX",
+            "workspaceId": "wks_9bf0490d499f0db9",
+            "agentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+            "reason": "finished"
+          }
+        }
+      ],
+      "pushCalls": 0
+    },
+    {
+      "name": "ACP away ordinary round and idle prompt",
+      "startedAt": 1794200764998,
+      "endedAt": 1794200767234,
+      "browser": [
+        {
+          "channel": "terminal_attention_required",
+          "reason": "finished",
+          "shouldNotify": true,
+          "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+          "target": {
+            "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+            "workspaceId": "wks_a608f7a4821d9890"
+          }
+        },
+        {
+          "channel": "agent_attention_required",
+          "reason": "finished",
+          "shouldNotify": true,
+          "agentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+          "target": {
+            "serverId": "srv_ouIlR5UIOcyX",
+            "workspaceId": "wks_9bf0490d499f0db9",
+            "agentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+            "reason": "finished"
+          }
+        },
+        {
+          "channel": "terminal_attention_required",
+          "reason": "needs_input",
+          "shouldNotify": true,
+          "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+          "target": {
+            "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+            "workspaceId": "wks_a608f7a4821d9890"
+          }
+        }
+      ],
+      "pushCalls": 0
+    },
+    {
+      "name": "ACP permission actual request",
+      "startedAt": 1794200767235,
+      "endedAt": 1794200768790,
+      "browser": [
+        {
+          "channel": "terminal_attention_required",
+          "reason": "needs_input",
+          "shouldNotify": true,
+          "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+          "target": {
+            "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+            "workspaceId": "wks_a608f7a4821d9890"
+          }
+        },
+        {
+          "channel": "agent_attention_required",
+          "reason": "permission",
+          "shouldNotify": true,
+          "agentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+          "target": {
+            "serverId": "srv_ouIlR5UIOcyX",
+            "workspaceId": "wks_9bf0490d499f0db9",
+            "agentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+            "reason": "permission"
+          }
+        },
+        {
+          "channel": "terminal_attention_required",
+          "reason": "finished",
+          "shouldNotify": true,
+          "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+          "target": {
+            "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+            "workspaceId": "wks_a608f7a4821d9890"
+          }
+        }
+      ],
+      "pushCalls": 0
+    },
+    {
+      "name": "ACP question actual request",
+      "startedAt": 1794200768790,
+      "endedAt": 1794200770319,
+      "browser": [
+        {
+          "channel": "terminal_attention_required",
+          "reason": "needs_input",
+          "shouldNotify": true,
+          "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+          "target": {
+            "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+            "workspaceId": "wks_a608f7a4821d9890"
+          }
+        },
+        {
+          "channel": "agent_attention_required",
+          "reason": "permission",
+          "shouldNotify": true,
+          "agentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+          "target": {
+            "serverId": "srv_ouIlR5UIOcyX",
+            "workspaceId": "wks_9bf0490d499f0db9",
+            "agentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+            "reason": "permission"
+          }
+        },
+        {
+          "channel": "terminal_attention_required",
+          "reason": "finished",
+          "shouldNotify": true,
+          "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+          "target": {
+            "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+            "workspaceId": "wks_a608f7a4821d9890"
+          }
+        }
+      ],
+      "pushCalls": 0
+    },
+    {
+      "name": "ACP autonomous delivered task round",
+      "startedAt": 1794200770322,
+      "endedAt": 1794200774138,
+      "browser": [
+        {
+          "channel": "terminal_attention_required",
+          "reason": "finished",
+          "shouldNotify": true,
+          "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+          "target": {
+            "terminalId": "938fba12-39a2-438a-b4bb-ddfde981bfe7",
+            "workspaceId": "wks_a608f7a4821d9890"
+          }
+        }
+      ],
+      "pushCalls": 0
+    },
+    {
+      "name": "ordinary visible terminal control",
+      "startedAt": 1794200774139,
+      "endedAt": 1794200779184,
+      "browser": [
+        {
+          "channel": "terminal_attention_required",
+          "reason": "finished",
+          "shouldNotify": true,
+          "terminalId": "0fd4aafb-a2db-46e1-9549-d6042827ee6e",
+          "target": {
+            "terminalId": "0fd4aafb-a2db-46e1-9549-d6042827ee6e",
+            "workspaceId": "wks_9bf0490d499f0db9"
+          }
+        }
+      ],
+      "pushCalls": 0
+    }
+  ],
+  "heartbeats": [
+    {
+      "phase": "ACP away ordinary round and idle prompt",
+      "type": "client_heartbeat",
+      "deviceType": "web",
+      "focusedAgentId": null,
+      "focusedTerminalId": null,
+      "lastActivityAt": "2026-11-09T05:06:05.148Z",
+      "appVisible": true,
+      "appVisibilityChangedAt": "2026-11-09T05:06:00.392Z"
+    },
+    {
+      "phase": "ACP permission actual request",
+      "type": "client_heartbeat",
+      "deviceType": "web",
+      "focusedAgentId": null,
+      "focusedTerminalId": null,
+      "lastActivityAt": "2026-11-09T05:06:07.567Z",
+      "appVisible": true,
+      "appVisibilityChangedAt": "2026-11-09T05:06:00.392Z"
+    },
+    {
+      "phase": "ACP permission actual request",
+      "type": "client_heartbeat",
+      "deviceType": "web",
+      "focusedAgentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+      "focusedTerminalId": null,
+      "lastActivityAt": "2026-11-09T05:06:07.693Z",
+      "appVisible": true,
+      "appVisibilityChangedAt": "2026-11-09T05:06:00.392Z"
+    },
+    {
+      "phase": "ACP question actual request",
+      "type": "client_heartbeat",
+      "deviceType": "web",
+      "focusedAgentId": null,
+      "focusedTerminalId": null,
+      "lastActivityAt": "2026-11-09T05:06:08.886Z",
+      "appVisible": true,
+      "appVisibilityChangedAt": "2026-11-09T05:06:00.392Z"
+    },
+    {
+      "phase": "ACP question actual request",
+      "type": "client_heartbeat",
+      "deviceType": "web",
+      "focusedAgentId": "434ff6b2-98ba-4835-82d2-af2829d0d607",
+      "focusedTerminalId": null,
+      "lastActivityAt": "2026-11-09T05:06:09.286Z",
+      "appVisible": true,
+      "appVisibilityChangedAt": "2026-11-09T05:06:00.392Z"
+    },
+    {
+      "phase": "ACP autonomous delivered task round",
+      "type": "client_heartbeat",
+      "deviceType": "web",
+      "focusedAgentId": null,
+      "focusedTerminalId": null,
+      "lastActivityAt": "2026-11-09T05:06:10.401Z",
+      "appVisible": true,
+      "appVisibilityChangedAt": "2026-11-09T05:06:00.392Z"
+    },
+    {
+      "phase": "ordinary visible terminal control",
+      "type": "client_heartbeat",
+      "deviceType": "web",
+      "focusedAgentId": null,
+      "focusedTerminalId": null,
+      "lastActivityAt": "2026-11-09T05:06:10.401Z",
+      "appVisible": true,
+      "appVisibilityChangedAt": "2026-11-09T05:06:00.392Z"
+    }
+  ],
+  "setupPushSends": [
+    {
+      "time": 1794200760100,
+      "tokenCount": 0
+    }
+  ],
+  "autonomousCards": [
+    {
+      "id": "autonomous-6eed31ae-4a8c-4ca6-b0ca-3735c955a468",
+      "status": "completed"
+    }
+  ],
+  "limitations": [
+    "native desktop notification click not exercised by headless web",
+    "no per-terminal suppression option in public createTerminal or terminal activity route; enableTerminalAgentHooks is global",
+    "no native agent finished attention observed for autonomous tool-card lifecycle",
+    "six online sample ownership not reread"
+  ]
+}

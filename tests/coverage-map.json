@@ -58575,5 +58575,37 @@
     ],
     "notification": "Actual 0.15.2 hook resolver and focus policy, no live UI claim",
     "receipts": "fake clock 2999/3000ms; queue; late match; interleave; reload; failure; legacy; command and attachment"
+  },
+  "m5_7_rw1": {
+    "R1": {
+      "case": "m5-7-rw1-attention",
+      "mode": "real 0.15.2 isolated daemon, offline fake Claude, actual browser focus, signed terminal route, original supplemental hook copy",
+      "limits": [
+        "desktop notification click unverified",
+        "no product notification suppression change",
+        "six online samples remain summary-only"
+      ]
+    },
+    "R2": {
+      "case": "m5-7-rw1-r2",
+      "invariants": [
+        "800/2500 entries, two replays, zero save/saveArchive",
+        "one stable user ID per entry per replay",
+        "new snapshot persisted, visible v1 retained, save error propagates"
+      ]
+    },
+    "R3": {
+      "case": "m5-7-rw1-r3",
+      "invariants": [
+        "displayRecord 2999/3000/3100ms before timer",
+        "same terminal card ID",
+        "quiet old success stays quiet on reload"
+      ]
+    },
+    "deferred": [
+      "B-M1 first-check before timer",
+      "B-M2 paused receipt timer"
+    ],
+    "B_M3": "final gates must bind same final corpus hash"
   }
 }

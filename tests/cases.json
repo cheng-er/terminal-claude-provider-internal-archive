@@ -101,7 +101,9 @@
     "m5-6-r19",
     "m5-6-r20",
     "m5-6-n4",
-    "m5-7"
+    "m5-7",
+    "m5-7-rw1-attention",
+    "m5-7-rw1"
   ],
   "requiredProfiles": {
     "A": {
@@ -1243,6 +1245,17 @@
       "unit": [
         "m5-7-a",
         "m5-7-b"
+      ]
+    },
+    "m5-7-rw1-attention": {
+      "ui": [
+        "m5-7-rw1-attention"
+      ]
+    },
+    "m5-7-rw1": {
+      "unit": [
+        "m5-7-rw1-r2",
+        "m5-7-rw1-r3"
       ]
     }
   },
@@ -7975,6 +7988,82 @@
         {
           "id": "m5-7-b-5",
           "name": "M5-7 B deadline timer exposes stalled write and quick success reversal remains auditable"
+        }
+      ]
+    },
+    {
+      "id": "m5-7-rw1-attention",
+      "file": "m5-7-rw1-attention.mjs",
+      "suite": "ui",
+      "profiles": [
+        "m5-7-rw1-attention"
+      ],
+      "required": true,
+      "counter": "checks",
+      "assertions": [
+        {
+          "id": "m5-7-rw1-attention-1",
+          "name": "real isolated terminal and agent attention channels"
+        }
+      ]
+    },
+    {
+      "id": "m5-7-rw1-r2",
+      "file": "m5-7-rw1-replay.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-7-rw1"
+      ],
+      "required": true,
+      "tags": [
+        "m5-7-rw1",
+        "fake-only"
+      ],
+      "assertions": [
+        {
+          "id": "m5-7-rw1-r2-0",
+          "name": "M5-7 RW1 R2 replay no-card live and archive zero writes 300"
+        },
+        {
+          "id": "m5-7-rw1-r2-1",
+          "name": "M5-7 RW1 R2 replay no-card live and archive zero writes 2000"
+        },
+        {
+          "id": "m5-7-rw1-r2-2",
+          "name": "M5-7 RW1 R2 new replay card persists once visible card replays unchanged and errors propagate"
+        }
+      ]
+    },
+    {
+      "id": "m5-7-rw1-r3",
+      "file": "m5-7-rw1-slow.test.mjs",
+      "suite": "unit",
+      "profiles": [
+        "all",
+        "m5-7-rw1"
+      ],
+      "required": true,
+      "tags": [
+        "m5-7-rw1",
+        "fake-only"
+      ],
+      "assertions": [
+        {
+          "id": "m5-7-rw1-r3-0",
+          "name": "M5-7 RW1 R3 displayRecord confirms before timer at 2999"
+        },
+        {
+          "id": "m5-7-rw1-r3-1",
+          "name": "M5-7 RW1 R3 displayRecord confirms before timer at 3000"
+        },
+        {
+          "id": "m5-7-rw1-r3-2",
+          "name": "M5-7 RW1 R3 displayRecord confirms before timer at 3100"
+        },
+        {
+          "id": "m5-7-rw1-r3-3",
+          "name": "M5-7 RW1 R3 slow confirm updates existing ID and old quiet success stays quiet"
         }
       ]
     }
