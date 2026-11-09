@@ -1,0 +1,40 @@
+{
+  "kind": "source-and-isolated-function-reproduction; no live UI or local notification ownership claim",
+  "version": "Paseo 0.15.2",
+  "files": [
+    {
+      "path": "probe/source-0.15.2/node_modules/@getpaseo/server/dist/server/terminal/agent-hooks/claude/claude.js",
+      "sha256": "7835ce1848fdfa3ba5b9c26cc57fbf639f2ff469c671597e5a76dcd7340d7217"
+    },
+    {
+      "path": "probe/source-0.15.2/node_modules/@getpaseo/server/dist/server/server/websocket-server.js",
+      "sha256": "4f5a770d175334cb06cf7dbbba42714a2bf5fd5d6f16aae9682226a7ce64d466"
+    },
+    {
+      "path": "probe/source-0.15.2/node_modules/@getpaseo/server/dist/server/server/agent-attention-policy.js",
+      "sha256": "91aca31aaa7d09468b4e8b8ce4cb44e985f0e94e9760821774c689a945116aa3"
+    },
+    {
+      "path": "probe/source-0.15.2/node_modules/@getpaseo/server/dist/server/server/agent/providers/acp-agent.js",
+      "sha256": "990441004f0857d62e639a4210185eaedb58f33619e760781eaf4bf928431c2d"
+    }
+  ],
+  "sampleOwnership": "Parent ledger summary only; six live samples not revalidated",
+  "controlledSequence": "Same-path actual resolveActivity: UserPromptSubmit -> running; Stop -> idle; Notification idle_prompt -> needs-input",
+  "callPath": [
+    "terminal activity transition",
+    "websocket-server resolveTerminalAttentionReason",
+    "broadcastTerminalAttention",
+    "computeNotificationPlan terminal focusTarget",
+    "push payload terminalId/cwd/workspaceId"
+  ],
+  "gap": "No hidden-terminal to ACP agent mapping in broadcastTerminalAttention; tool_call_update translates to timeline, cannot replace terminal notification focus or navigation",
+  "notVerified": [
+    "visible desktop notification",
+    "click navigation",
+    "autonomous actual notification",
+    "AskUserQuestion/PermissionRequest desktop route",
+    "interleaved terminal turn dedup and reconnect"
+  ],
+  "onlineWrites": 0
+}
