@@ -243,7 +243,7 @@ export class DeliveryQueue{
   }
   this.kick();return result;
  }
- settle(e,state,reason=''){const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered'||state==='cancelled'&&reason==='Claude 已退出';e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined,force:true,reconciled});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
+ settle(e,state,reason=''){if(state==='delivered'&&active(e)&&e.receiptPolicy==='defer-text-v1'&&this.now()-e.createdAt>=FAST_RECEIPT_MS)e.receiptVisible=true;const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered'||state==='cancelled'&&reason==='Claude 已退出';e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined,force:true,reconciled});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
  terminalEnded(){for(const e of this.state.entries.filter(e=>e.state==='verifying'))this.settle(e,e.claudeQueuedAt===undefined?'cancelled':'unverified',e.claudeQueuedAt===undefined?'Claude 已退出':'Claude 已退出，排队消息尚未核实；请检查对话记录');}
  receipts(e){
   if(!e.transcriptPath||e.startOffset===undefined)return [];
