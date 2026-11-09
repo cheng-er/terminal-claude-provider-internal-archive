@@ -1,0 +1,183 @@
+{
+  "records": [
+    {
+      "name": "m5-7-red",
+      "exitCode": 1,
+      "counts": {
+        "tests": 7,
+        "pass": 5,
+        "fail": 2,
+        "skip": 0
+      },
+      "validation": {
+        "ok": false,
+        "errors": [
+          "test failure"
+        ]
+      },
+      "beforeHash": "c76b7eaaafaa06275a4ab701539e98c33c2cd49f814e34aafa23cb5243efebbb",
+      "afterHash": "c76b7eaaafaa06275a4ab701539e98c33c2cd49f814e34aafa23cb5243efebbb",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "versions": "0.15.2",
+      "testHash": "bd97792a28fa91a65243fbf806fde98be00c59cc8c97e5dc2048fd3eec02605f",
+      "fixtureHash": "498c06ca0e23755cbfb7c06103460cb95eb40bc1c3d448e70b49d7a3b7075a23"
+    },
+    {
+      "name": "m5-7-green",
+      "exitCode": 1,
+      "counts": {
+        "tests": 7,
+        "pass": 5,
+        "fail": 2,
+        "skip": 0
+      },
+      "validation": {
+        "ok": false,
+        "errors": [
+          "test failure"
+        ]
+      },
+      "beforeHash": "24df08fb5a6d4955124b32e972b65e89ec7647eddd16cd158c831e3348952674",
+      "afterHash": "24df08fb5a6d4955124b32e972b65e89ec7647eddd16cd158c831e3348952674",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "versions": "0.15.2",
+      "testHash": "bd97792a28fa91a65243fbf806fde98be00c59cc8c97e5dc2048fd3eec02605f",
+      "fixtureHash": "498c06ca0e23755cbfb7c06103460cb95eb40bc1c3d448e70b49d7a3b7075a23"
+    },
+    {
+      "name": "m5-7-green2",
+      "exitCode": 0,
+      "counts": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "skip": 0
+      },
+      "validation": {
+        "ok": true,
+        "errors": []
+      },
+      "beforeHash": "c3c30f49873ff7f8f78b763055ee8d5dbc564e401bef11960572baeab274784a",
+      "afterHash": "c3c30f49873ff7f8f78b763055ee8d5dbc564e401bef11960572baeab274784a",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "versions": "0.15.2",
+      "testHash": "bd97792a28fa91a65243fbf806fde98be00c59cc8c97e5dc2048fd3eec02605f",
+      "fixtureHash": "498c06ca0e23755cbfb7c06103460cb95eb40bc1c3d448e70b49d7a3b7075a23"
+    },
+    {
+      "name": "m5-7-unit-all",
+      "exitCode": 1,
+      "counts": {
+        "tests": 767,
+        "pass": 764,
+        "fail": 3,
+        "skip": 0
+      },
+      "validation": {
+        "ok": false,
+        "errors": [
+          "test failure"
+        ]
+      },
+      "beforeHash": "c3c30f49873ff7f8f78b763055ee8d5dbc564e401bef11960572baeab274784a",
+      "afterHash": "c3c30f49873ff7f8f78b763055ee8d5dbc564e401bef11960572baeab274784a",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "versions": "0.15.2",
+      "testHash": "bd97792a28fa91a65243fbf806fde98be00c59cc8c97e5dc2048fd3eec02605f",
+      "fixtureHash": "498c06ca0e23755cbfb7c06103460cb95eb40bc1c3d448e70b49d7a3b7075a23"
+    },
+    {
+      "name": "m5-7-final-target",
+      "exitCode": 0,
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "skip": 0
+      },
+      "validation": {
+        "ok": true,
+        "errors": []
+      },
+      "beforeHash": "dfa99df72f86e016a85e48e488161776dbdc6e8cc50f78a1faec87f2c5ad2a46",
+      "afterHash": "dfa99df72f86e016a85e48e488161776dbdc6e8cc50f78a1faec87f2c5ad2a46",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "versions": "0.15.2",
+      "testHash": "589f6a0218a4b1b916f7b9f9633bb409e9265003aaf55553a177d3819e23b4ed",
+      "fixtureHash": "498c06ca0e23755cbfb7c06103460cb95eb40bc1c3d448e70b49d7a3b7075a23"
+    },
+    {
+      "name": "m5-7-final-unit-all",
+      "exitCode": 0,
+      "counts": {
+        "tests": 768,
+        "pass": 768,
+        "fail": 0,
+        "skip": 0
+      },
+      "validation": {
+        "ok": true,
+        "errors": []
+      },
+      "beforeHash": "dfa99df72f86e016a85e48e488161776dbdc6e8cc50f78a1faec87f2c5ad2a46",
+      "afterHash": "dfa99df72f86e016a85e48e488161776dbdc6e8cc50f78a1faec87f2c5ad2a46",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "versions": "0.15.2",
+      "testHash": "589f6a0218a4b1b916f7b9f9633bb409e9265003aaf55553a177d3819e23b4ed",
+      "fixtureHash": "498c06ca0e23755cbfb7c06103460cb95eb40bc1c3d448e70b49d7a3b7075a23"
+    },
+    {
+      "name": "m5-7-final-ui",
+      "exitCode": 0,
+      "counts": {
+        "tests": 18,
+        "pass": 18,
+        "fail": 0,
+        "skip": 0
+      },
+      "validation": {
+        "ok": true,
+        "errors": []
+      },
+      "beforeHash": "dfa99df72f86e016a85e48e488161776dbdc6e8cc50f78a1faec87f2c5ad2a46",
+      "afterHash": "dfa99df72f86e016a85e48e488161776dbdc6e8cc50f78a1faec87f2c5ad2a46",
+      "cleanup": true,
+      "processCheck": 0,
+      "browserChildCleanup": 0,
+      "node": "v24.16.0",
+      "versions": "0.15.2",
+      "testHash": "589f6a0218a4b1b916f7b9f9633bb409e9265003aaf55553a177d3819e23b4ed",
+      "fixtureHash": "498c06ca0e23755cbfb7c06103460cb95eb40bc1c3d448e70b49d7a3b7075a23"
+    }
+  ],
+  "productHash": "dfa99df72f86e016a85e48e488161776dbdc6e8cc50f78a1faec87f2c5ad2a46",
+  "files": 271,
+  "snapshotHash": "dfa99df72f86e016a85e48e488161776dbdc6e8cc50f78a1faec87f2c5ad2a46",
+  "longTextDeliveries": [
+    {
+      "id": "1a6547f3-4db7-4682-be57-9f367333f59a",
+      "state": "delivered",
+      "elapsedMs": 990,
+      "hasCard": false,
+      "recordId": "0c127ad6-2958-4a06-860a-8685c719e97a"
+    }
+  ]
+}
