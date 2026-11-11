@@ -65,6 +65,7 @@ const displayNotice=(messageId,value)=>new Promise((resolve,reject)=>{
 });
 process.stdout.on('error',error=>{transportClosed=true;currentPrompt?.controller.abort();log('transport-error',{error:String(error)});});
 const result=(id,value)=>send({jsonrpc:'2.0',id,result:value});
+const lifecycleGeneration=process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION??randomUUID();let lifecycleSequence=0;
 const permissionReplies=new Map();
 function requestPermission(params){const id='permission-'+randomUUID();return new Promise((resolve,reject)=>{permissionReplies.set(id,{resolve,reject});send({jsonrpc:'2.0',id,method:'session/request_permission',params});});}
 // A native durable timeline must not be replaced by M1's 300-row panel tail.
@@ -221,7 +222,7 @@ async function bind(sid){
  // unwritten entries; surface one visible notice instead.
  const restarted=delivery.cancelQueued('对话程序重启');
  delivery.freezeWritten(delivery.state.entries.map(e=>e.id));
- activity=new Activity({queue:delivery,result:(id,stopReason)=>result(id,{stopReason}),fail:(id,error)=>send({jsonrpc:'2.0',id,error:{code:-32001,message:error.type+': '+error.message,data:{type:error.type}}}),emit:update,log});
+ activity=new Activity({queue:delivery,formal:process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1',lifecycle:event=>{if(process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1')send({jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});},result:(id,stopReason)=>result(id,{stopReason}),fail:(id,error)=>send({jsonrpc:'2.0',id,error:{code:-32001,message:error.type+': '+error.message,data:{type:error.type}}}),emit:update,log});
  streaming=new Streaming({directory,terminalId,runId,emit:update,activity,log});streaming.poll({replay:true});
  replayPending=delivery.allEntries().filter(e=>!recorded(e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
  replayingCards=true;replaying=true;

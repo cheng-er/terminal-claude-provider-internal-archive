@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Activity} from '../../stage/terminal-chat/activity.mjs';
+function fixture() {
+  const events = [], results = [], failures=[];
+  const queue = {state: {entries: [{id: 'message', state: 'delivered'}]}, inspect: async () => ({busy: true}), escape: async () => true, pauseQueue: async () => {}, resumeQueue() {}, freezeWritten() {}, closeCards() {}};
+  const activity = new Activity({queue, formal: true, lifecycle: event => events.push(event), result: (...args) => results.push(args), fail: (...args)=>failures.push(args), emit() {}, pollMs: 60000});
+  return {activity, queue, events, results, failures};
+}
+test('direct input publishes an unsolicited turn with terminal outcome', async () => {
+  const f = fixture();
+  f.activity.hook({hook_event_name: 'UserPromptSubmit', turn_id: 'direct'});
+  assert.equal(f.events[0]?.state, 'started');
+  f.activity.hook({hook_event_name: 'Stop'});
+  assert.equal(f.events.at(-1)?.state, 'completed');
+  await f.activity.close();
+});
+test('failed Escape preserves current turn and reports failure', async () => {
+ const f=fixture();f.activity.open('prompt',[{id:'message'}]);f.queue.escape=async()=>false;
+ await assert.rejects(f.activity.cancel(),/stop unconfirmed/);
+ assert.equal(f.results.length,0);assert.equal(f.activity.active.id,'prompt');await f.activity.close();
+});
+test('terminal exit fails the foreground and old hook cannot close a newer turn',async()=>{
+ const f=fixture();f.activity.open('prompt',[{id:'message'}]);
+ f.activity.hook({hook_event_name:'UserPromptSubmit',turn_id:'new'});
+ f.activity.hook({hook_event_name:'Stop',turn_id:'old'});assert.equal(f.results.length,0);
+ f.queue.inspect=async()=>({reason:'ended'});await f.activity.poll();
+ assert.equal(f.failures[0][1].type,'TerminalExited');assert.equal(f.results.length,0);await f.activity.close();
+});
+test('replayed interruption does not stop a current foreground', async () => {
+  const f = fixture();
+  f.activity.open('prompt', [{id: 'message'}]);
+  f.activity.record({type: 'user', message: {content: '[Request interrupted by user]'}}, {replay: true});
+  assert.equal(f.results.length, 0);
+  await f.activity.close();
+});
+test('formal cancellation waits for actual terminal interruption', async () => {
+  const f = fixture();
+  f.activity.open('prompt', [{id: 'message'}]);
+  const cancellation = f.activity.cancel();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(f.results.length, 0);
+  f.activity.record({type: 'user', message: {content: '[Request interrupted by user]'}});
+  await cancellation;
+  assert.equal(f.results.at(-1)?.[1], 'cancelled');
+  await f.activity.close();
+});
+for(const fault of ['slow inspect','inspect rejection','escape rejection'])test('stop fault '+fault+' restores queue and preserves process',async()=>{
+ const f=fixture();let resumed=0;f.activity.stopTimeoutMs=5;f.queue.resumeQueue=()=>resumed++;
+ f.activity.open('prompt',[{id:'message'}]);
+ if(fault==='slow inspect')f.queue.inspect=async()=>{await new Promise(resolve=>setTimeout(resolve,20));return {busy:true};};
+ if(fault==='inspect rejection')f.queue.inspect=async()=>{throw Error('inspect failed');};
+ if(fault==='escape rejection')f.queue.escape=async()=>{throw Error('escape failed');};
+ await assert.rejects(f.activity.cancel(),error=>error.code==='STOP_UNCONFIRMED');
+ assert.equal(f.results.length,0);assert(resumed>0);await f.activity.close();
+});

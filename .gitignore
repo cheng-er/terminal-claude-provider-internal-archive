@@ -21,6 +21,7 @@
 !/tests/r2/
 /tests/r2/*/
 !/tests/r3/
+!/tests/m6/
 /tests/r3/*
 !/tests/r3/*.mjs
 !/tests/r3/*.cjs

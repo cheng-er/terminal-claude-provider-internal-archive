@@ -9,6 +9,8 @@ import {terminalState} from './delivery.mjs';import {buildLaunchSpec,launchArgum
 import {interactionDir,invalidate,ownerAlive} from './interactions.mjs';
 import {migrateDelivery} from './takeover-delivery.mjs';
 import {promptDraft,stableExitDraft} from './exit-draft.mjs';
+import {terminalSessionId} from './provider-persistence.mjs';
+import {runtimeForBinding} from './agent-launch-runtime.mjs';
 const read=async f=>{try{return JSON.parse(await fs.readFile(f,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 const names=async d=>{try{return await fs.readdir(d);}catch(e){if(e.code==='ENOENT')return [];throw e;}};
 const same=(a,b)=>a?.terminalId===b?.terminalId&&a?.runId===b?.runId;
@@ -24,7 +26,7 @@ export class TakeoverWorker{
   let row=readTakeover(this.directory,key);const requested=intent.takeoverRequest&&intent.takeoverRequest!==b?.lastTakeoverRequest;
   if(!row&&!requested)return false;
   const identity=await client.fetchAgent({agentId:intent.agentId});if(identity.error)throw Error(identity.error);
-  const agent=identity.agent;if(!b||b.agentId!==intent.agentId||!agent||agent.provider!=='terminal-claude'||agent.persistence?.sessionId!==key||agent.workspaceId!==b.workspaceId||!cwdKey(agent.cwd)||cwdKey(agent.cwd)!==cwdKey(b.cwd))throw Error('接管 agent/ACP/project 身份不符');
+  const agent=identity.agent;if(!b||b.agentId!==intent.agentId||!agent||agent.provider!=='terminal-claude'||terminalSessionId(agent.persistence)!==key||agent.workspaceId!==b.workspaceId||!cwdKey(agent.cwd)||cwdKey(agent.cwd)!==cwdKey(b.cwd))throw Error('接管 agent/ACP/project 身份不符');
   const api=this.api(client,state,save);
   const launch=work=>{const task=(async()=>{try{await work();}catch(e){this.log('takeover-error',{key,error:String(e)});if(!(e instanceof StaleEpochError))await recoveryLease(this.directory,key,async()=>{const fresh=await read(this.file(key));if(fresh){fresh.notice={id:randomUUID(),text:'接管未完成：'+e.message};await this.o.persist(this.file(key),fresh);}});}finally{
    if(requested)await recoveryLease(this.directory,key,async()=>{const fresh=await read(this.file(key));if(fresh){fresh.lastTakeoverRequest=intent.takeoverRequest;await this.o.persist(this.file(key),fresh);}});
@@ -226,7 +228,7 @@ export class TakeoverWorker{
     launch:(ctx,spec)=>effect(ctx,'launch',spec,async markDispatch=>{
      const b=await read(keyFile(ctx.key)),job=path.join(directory,'launch',spec.runId+'.json'),launchName='terminal-claude-takeover-'+spec.runId;
      if(!b||b.agentId!==spec.agentId)throw Error('启动归属不符');
-     const built=await buildLaunchSpec({directory,runtime:this.runtime,binding:{...b,cwd:spec.cwd,workspaceId:spec.workspaceId,launchName},runId:spec.runId,sessionId:b.claudeSessionId,effectiveOptions:spec.effectiveOptions,visible:true,terminalWorkspaceId:spec.workspaceId});
+     const built=await buildLaunchSpec({directory,runtime:await runtimeForBinding(directory,this.runtime,b),binding:{...b,cwd:spec.cwd,workspaceId:spec.workspaceId,launchName},runId:spec.runId,sessionId:b.claudeSessionId,effectiveOptions:spec.effectiveOptions,visible:true,terminalWorkspaceId:spec.workspaceId});
      if(spec.program!==built.program||JSON.stringify(spec.args)!==JSON.stringify(built.args))throw Error('接管启动参数与共享 LaunchSpec 不一致');
      await atomicJson(job,built);
      await ctx.assertCurrent();await markDispatch();const r=await client.createTerminal(spec.cwd,launchName,undefined,{workspaceId:spec.workspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-launcher.mjs'),job]});if(r.error||!r.terminal?.id)throw Error(r.error??'未获得可见终端 ID');return {terminalId:r.terminal.id,runId:spec.runId,workspaceId:spec.workspaceId,cwd:spec.cwd,visible:true};

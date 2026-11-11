@@ -6,6 +6,8 @@ import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
 import {recoveryLease,accessPath,missingRecoveryNotice} from './recovery-access.mjs';
 import {cleanupInteractions} from './interactions.mjs';
 import {buildLaunchSpec,launchArguments} from './launch-spec.mjs';
+import {terminalSessionId} from './provider-persistence.mjs';
+import {runtimeForBinding} from './agent-launch-runtime.mjs';
 import {TakeoverWorker} from './takeover-worker.mjs';
 import {allowsHiddenStart} from './takeover.mjs';
 import {readTakeover,activeVisibleManagedRun} from './takeover-state.mjs';
@@ -143,7 +145,7 @@ export class ManagedOwner{
     return;
    }
    this.missingAgents.delete(intent.acpSessionId);
-   if(agent.provider!=='terminal-claude'||agent.persistence?.sessionId!==intent.acpSessionId){await fs.unlink(path.join(this.directory,'intents',intent.acpSessionId+'.json'));return;}
+   if(agent.provider!=='terminal-claude'||terminalSessionId(agent.persistence)!==intent.acpSessionId){this.log('managed-identity-conflict',{agentId:intent.agentId,sessionId:intent.acpSessionId});return;}
    if((!b||b.state==='recovery-missing')&&intent.recoveryRequired&&!intent.restartRequest){
     await this.persist(file,{v:1,agentId:agent.id,acpSessionId:intent.acpSessionId,cwd:agent.cwd,workspaceId:agent.workspaceId,state:'recovery-missing',epoch:0,pendingOptions:intent.pendingOptions??intent.options,error:missingRecoveryNotice});return;
    }
@@ -217,7 +219,7 @@ export class ManagedOwner{
   b.effectiveOptions={...b.pendingOptions};
   b.epoch++;b.runId=randomUUID();b.terminalId=null;b.launchName='terminal-claude-'+b.runId;b.state='starting';b.startedAt=new Date().toISOString();b.error=null;b.terminalName='终端 Claude · '+Array.from(b.title??b.agentId).slice(0,20).join('');
   const job=path.join(this.directory,'launch',b.runId+'.json');
-  const spec=await buildLaunchSpec({directory:this.directory,runtime:this.runtime,binding:b});if(recoverySourceRunId)b.recoveryStart={sourceRunId:recoverySourceRunId,agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,provider:'terminal-claude',resumeSessionId:spec.claudeSessionId,options:{...spec.effectiveOptions},program:spec.program,args:spec.args};await atomicJson(job,spec);await atomicJson(file,b);
+  const spec=await buildLaunchSpec({directory:this.directory,runtime:await runtimeForBinding(this.directory,this.runtime,b),binding:b});if(recoverySourceRunId)b.recoveryStart={sourceRunId:recoverySourceRunId,agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,provider:'terminal-claude',resumeSessionId:spec.claudeSessionId,options:{...spec.effectiveOptions},program:spec.program,args:spec.args};await atomicJson(job,spec);await atomicJson(file,b);
   const response=await client.createTerminal(b.cwd,b.launchName,undefined,{workspaceId:b.terminalWorkspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-launcher.mjs'),job]});
   if(response.error||!response.terminal?.id)throw Error(response.error??'Terminal creation returned no id');
   b.terminalId=response.terminal.id;if(b.recoveryStart)b.recoveryStart.terminalId=b.terminalId;await atomicJson(file,b);const renamed=await client.renameTerminal({terminalId:b.terminalId,title:b.terminalName});if(renamed.error)throw Error(renamed.error);this.log('managed-started',{agentId:b.agentId,terminalId:b.terminalId,runId:b.runId,args:spec.args});

@@ -5,6 +5,8 @@ import {recoveryLease,touchRecovery} from './recovery-access.mjs';
 import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
 import {archived} from './terminal-lease.mjs';
 import {readCoordinatorLease} from './coordinator-lease.mjs';
+import {terminalSessionId} from './provider-persistence.mjs';
+import {sessionIdentityEnvironment} from './agent-launch-runtime.mjs';
 export class ManagedBridge{
  constructor({directory,runtimeFile,log}){Object.assign(this,{directory,runtimeFile,log});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load){
@@ -14,6 +16,7 @@ export class ManagedBridge{
   this.options=old?.pendingOptions??b?.pendingOptions??old?.options??b?.options??defaults();
   const pendingRestart=old?.restartRequest&&(old.restartRequest!==b?.lastRestartRequest||b?.recoveryRestart?.status==='pending');
   this.intent={...old,acpSessionId:sid,agentId:process.env.PASEO_AGENT_ID,cwd,pendingOptions:this.options,activateRequest:randomUUID(),recoveryRequired:!!load||!!old?.recoveryRequired,restartRequest:pendingRestart?old.restartRequest:undefined,restartTarget:pendingRestart?old.restartTarget:undefined};
+  if(process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1')this.intent.daemonEnv=sessionIdentityEnvironment(process.env);
   for(const k of ['recoveryPromptRunId','restartFromRunId','restartPromptId','awaitingPrompt'])delete this.intent[k];this.promptRestartRequest=undefined;
   this.unbound=!!load&&!old&&!b;this.committed=!!old||!!b;
   const runtime=JSON.parse(fs.readFileSync(this.runtimeFile,'utf8'));
@@ -42,7 +45,7 @@ export class ManagedBridge{
   if(!this.booted){
    const c=new DaemonClient({url:this.runtime.url,clientId:'managed-start-check',clientType:'cli',reconnect:{enabled:false}});
    try{await c.connect();const response=await c.fetchAgent({agentId:this.intent.agentId});
-    if(response?.agent?.persistence?.sessionId===this.sid){
+    if(terminalSessionId(response?.agent?.persistence)===this.sid){
      this.committed=true;if(!handoff)await this.save();
      const child=spawn(process.execPath,[path.join(import.meta.dirname,'managed-boot.mjs'),this.directory,this.runtime.url,this.runtimeFile],{stdio:'ignore',windowsHide:true});
      await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Coordinator boot failed')));});this.booted=true;
