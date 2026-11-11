@@ -1,0 +1,23 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (4.8185ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (0.847ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (0.6933ms)
+✔ CLI missing path is reported separately from identity errors (0.636ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (3.1973ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (135.88ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (276.1232ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (17.1588ms)
+✔ spawn errors and nonzero CLI exit remain visible (202.6994ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (1.6802ms)
+✔ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (177.8305ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (75.458ms)
+✔ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (26.1943ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1008.4006
+COMMAND=node --test tests/m6-identity.test.mjs
+EXIT_CODE=0

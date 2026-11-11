@@ -1,0 +1,32 @@
+COMMAND=node --test tests/m6-identity.test.mjs
+✖ launch binds the daemon agent rather than a creator identity (6.1724ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 97.5607
+
+✖ failing tests:
+
+test at tests\m6-identity.test.mjs:3:1
+✖ launch binds the daemon agent rather than a creator identity (6.1724ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'bound-agent'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-identity.test.mjs:3:513)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'bound-agent',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+EXIT_CODE=1
