@@ -1,0 +1,30 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (7.2579ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (2.1432ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (0.7283ms)
+✔ CLI missing path is reported separately from identity errors (0.6207ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (3.9299ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (150.7795ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (291.9013ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (22.8298ms)
+✔ spawn errors and nonzero CLI exit remain visible (201.6812ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (3.5354ms)
+✔ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (188.6196ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (80.6788ms)
+✔ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (33.4855ms)
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (157.3684ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (162.052ms)
+✔ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (136.7455ms)
+✔ inline percent-variable expansion occurs in the caller shell before the local command (154.2812ms)
+✔ documents current race: an already spawned CLI can write after the binding switches run (158.9646ms)
+✔ managed launcher publishes the shell-free descriptor for fake Claude subprocesses (271.9651ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2114.1328
+COMMAND=node --test tests/m6-identity.test.mjs
+SOURCE_A=be4c9a6583525b61ed9cfbe80ae081f93791cc32 + B supplement whitelist overlay
+EXIT_CODE=0

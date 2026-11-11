@@ -48,6 +48,9 @@ export function prepareNativeCli(job,jobFile){
  const dir=path.join(job.registry,'launch',job.runId+'.bin');fs.mkdirSync(dir,{recursive:true});
  const runner=path.join(dir,'paseo-runner.mjs');
  fs.writeFileSync(runner,`import {runNativeCli} from ${JSON.stringify(pathToFileURL(fileURLToPath(import.meta.url)).href)};runNativeCli(${JSON.stringify(jobFile)},process.argv.slice(2));\n`);
+ // A structured caller can bypass shell parsing entirely. Identity still comes
+ // from the job and is revalidated by runNativeCli, never from this descriptor.
+ fs.writeFileSync(path.join(dir,'paseo-command.json'),JSON.stringify({program:process.execPath,args:[runner],env:{ELECTRON_RUN_AS_NODE:'1'}}));
  if(process.platform==='win32')fs.writeFileSync(path.join(dir,'paseo.cmd'),'@echo off\r\n@set "ELECTRON_RUN_AS_NODE=1"\r\n@'+cmdToken(process.execPath)+' '+cmdToken(runner)+' %*\r\n@exit /b %errorlevel%\r\n');
  else fs.writeFileSync(path.join(dir,'paseo'),'#!/bin/sh\nexec '+[process.execPath,runner].map(s=>"'"+s.replaceAll("'","'\\''")+"'").join(' ')+' "$@"\n',{mode:0o700});
  return dir;

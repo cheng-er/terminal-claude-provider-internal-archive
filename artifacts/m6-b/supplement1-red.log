@@ -1,0 +1,49 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (4.9404ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (0.7335ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (0.5904ms)
+✔ CLI missing path is reported separately from identity errors (0.494ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (2.805ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (136.5379ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (291.8322ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (16.7891ms)
+✔ spawn errors and nonzero CLI exit remain visible (192.7239ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (1.8911ms)
+✔ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (194.3894ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (73.942ms)
+✔ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (29.7824ms)
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (155.7508ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (174.3974ms)
+✖ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (7.4976ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1371.6135
+
+✖ failing tests:
+
+test at tests\m6-identity.test.mjs:26:1
+✖ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (7.4976ms)
+  AssertionError [ERR_ASSERTION]: Got unwanted rejection: prepareNativeCli must generate a shell-free entry descriptor
+  Actual message: "ENOENT: no such file or directory, access 'C:\Users\程环宇\.paseo\worktrees\1qvms7fx\terminal-native-identity-1111\artifacts\m6-b\中文 空格\16\launch\run-one.bin\paseo-command.json'"
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-identity.test.mjs:26:194)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: Error: ENOENT: no such file or directory, access 'C:\Users\程环宇\.paseo\worktrees\1qvms7fx\terminal-native-identity-1111\artifacts\m6-b\中文 空格\16\launch\run-one.bin\paseo-command.json'
+        at async Object.access (node:internal/fs/promises:1424:10)
+        at async waitForActual (node:assert:615:5)
+        at async strict.doesNotReject (node:assert:758:33)
+        at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-identity.test.mjs:26:194)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:974:7),
+    expected: undefined,
+    operator: 'doesNotReject',
+    diff: 'simple'
+  }
+COMMAND=node --test tests/m6-identity.test.mjs
+EXIT_CODE=1

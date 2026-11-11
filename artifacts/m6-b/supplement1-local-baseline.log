@@ -1,0 +1,45 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (5.6286ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (0.6367ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (0.5378ms)
+✔ CLI missing path is reported separately from identity errors (0.5022ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (4.3331ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (140.5781ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (283.3162ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (17.6669ms)
+✔ spawn errors and nonzero CLI exit remain visible (222.8043ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (5.6134ms)
+✔ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (184.3111ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (77.1884ms)
+✖ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (19.2878ms)
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (162.8671ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (168.6991ms)
+✔ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (251.7317ms)
+✔ inline percent-variable expansion occurs in the caller shell before the local command (168.3815ms)
+✔ documents current race: an already spawned CLI can write after the binding switches run (168.2939ms)
+✔ managed launcher publishes the shell-free descriptor for fake Claude subprocesses (278.269ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 18
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2245.4077
+
+✖ failing tests:
+
+test at tests\m6-identity.test.mjs:21:1
+✖ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (19.2878ms)
+  Error: Trusted session.open.config.env is required
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-identity.mjs:7:49)
+      at nativeIdentity (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-identity.mjs:11:16)
+      at buildLaunchSpec (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/launch-spec.mjs:11:17)
+      at ManagedOwner.start (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/managed-owner.mjs:220:20)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-identity.test.mjs:21:1194)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'IDENTITY_MISSING'
+  }
+COMMAND=node --test tests/m6-identity.test.mjs
+SOURCE=B old owner without A intent integration
+EXIT_CODE=1

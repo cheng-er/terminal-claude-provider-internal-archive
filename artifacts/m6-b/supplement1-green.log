@@ -1,0 +1,29 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (6.5034ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (0.8675ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (2.0606ms)
+✔ CLI missing path is reported separately from identity errors (0.78ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (4.7994ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (147.959ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (310.584ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (21.4313ms)
+✔ spawn errors and nonzero CLI exit remain visible (208.1771ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (3.3993ms)
+✔ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (190.6733ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (79.5585ms)
+✔ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (37.9576ms)
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (169.5503ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (163.6967ms)
+✔ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (144.5195ms)
+✔ inline percent-variable expansion occurs in the caller shell before the local command (158.9508ms)
+✔ documents current race: an already spawned CLI can write after the binding switches run (158.197ms)
+✔ managed launcher publishes the shell-free descriptor for fake Claude subprocesses (271.8922ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2182.2662
+COMMAND=node --test tests/m6-identity.test.mjs
+EXIT_CODE=0

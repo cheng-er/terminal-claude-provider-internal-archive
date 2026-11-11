@@ -1,0 +1,50 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (4.383ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (0.6777ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (0.5792ms)
+✔ CLI missing path is reported separately from identity errors (0.6077ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (3.0412ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (145.6049ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (325.8175ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (16.4313ms)
+✔ spawn errors and nonzero CLI exit remain visible (191.5512ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (2.256ms)
+✔ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (179.8601ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (79.3399ms)
+✔ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (27.1567ms)
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (146.4821ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (146.2187ms)
+✔ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (131.2455ms)
+✔ inline percent-variable expansion occurs in the caller shell before the local command (146.4546ms)
+✖ documents current race: an already spawned CLI can write after the binding switches run (64.0951ms)
+✔ managed launcher publishes the shell-free descriptor for fake Claude subprocesses (264.0568ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 18
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1967.1519
+
+✖ failing tests:
+
+test at tests\m6-identity.test.mjs:28:1
+✖ documents current race: an already spawned CLI can write after the binding switches run (64.0951ms)
+  AssertionError [ERR_ASSERTION]: IDENTITY_CONFLICT: Conflicting current binding runId
+
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-identity.test.mjs:28:1569)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+COMMAND=node --test tests/m6-identity.test.mjs
+EXIT_CODE=1

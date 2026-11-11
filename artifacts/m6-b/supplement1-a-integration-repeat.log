@@ -1,0 +1,30 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (7.2365ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (0.9221ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (0.9117ms)
+✔ CLI missing path is reported separately from identity errors (0.5995ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (4.4704ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (142.0357ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (301.8177ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (64.9444ms)
+✔ spawn errors and nonzero CLI exit remain visible (227.3952ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (3.1294ms)
+✔ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (185.7383ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (80.3654ms)
+✔ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (35.5599ms)
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (153.8899ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (150.2192ms)
+✔ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (337.0153ms)
+✔ inline percent-variable expansion occurs in the caller shell before the local command (231.6861ms)
+✔ documents current race: an already spawned CLI can write after the binding switches run (193.1607ms)
+✔ managed launcher publishes the shell-free descriptor for fake Claude subprocesses (269.5737ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2480.0804
+COMMAND=node --test tests/m6-identity.test.mjs
+SOURCE_A=be4c9a6583525b61ed9cfbe80ae081f93791cc32 + final B supplement overlay
+EXIT_CODE=0
