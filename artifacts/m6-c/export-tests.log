@@ -1,0 +1,26 @@
+✔ real product writers export provenance and a deterministic private plan (257.5614ms)
+✔ patch keeps all other raw fields, including unknown fields, through official upsert (429.6205ms)
+✔ unsupported version (243.6131ms)
+✔ missing run (229.548ms)
+✔ missing queue (232.4747ms)
+✔ missing transcript (223.1741ms)
+✔ unknown registry file (226.1827ms)
+✔ corrupt registry JSON (225.2379ms)
+✔ managed missing state (230.7493ms)
+✔ orphan queue (230.9204ms)
+✔ queue writing (223.6512ms)
+✔ pending approval (232.9685ms)
+✔ HTTP completion uncertain (227.4639ms)
+✔ duplicate agent record (244.0488ms)
+✔ binding conflict (241.2101ms)
+✔ managed state joins separate sources without inventing generation (237.857ms)
+✔ history and old runs remain visible and their transcripts are hashed (233.8365ms)
+✔ entire snapshot change invalidates plan, including new files (241.3217ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4503.3512

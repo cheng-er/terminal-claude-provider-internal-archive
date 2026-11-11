@@ -17,7 +17,7 @@ export function decodePluginHandle(handle){
  return p;
 }
 
-export function preflight(options){
+export function preflight(options,io=fs){
  const issues=[],snapshots=new Map(),mappings=[],counts={agents:0,queued:0,writing:0,verifying:0,unverified:0,settled:0,approvals:0};
  const issue=(code,location='input')=>issues.push({code,location});
  for(const key of ['sourceRegistry','candidate','version','config'])if(!options?.[key]||!path.isAbsolute(options[key]))throw Error('Explicit absolute --'+key+' is required');
@@ -26,9 +26,9 @@ export function preflight(options){
   // No implicit paths, home-directory search, credential files, or symbolic links.
   if(/credentials|\.key$|\.env(?:$|\.)/i.test(path.basename(file))){issue('CREDENTIAL_PATH',label);return;}
   try{
-   const absolute=path.resolve(file),real=fs.realpathSync(absolute);
+   const absolute=path.resolve(file),real=io.realpathSync(absolute);
    if(path.normalize(real).toLowerCase()!==path.normalize(absolute).toLowerCase()){issue('SYMLINK_PATH',label);return;}
-   const bytes=fs.readFileSync(absolute);snapshots.set(label,{file:absolute,hash:hash(bytes)});
+   const bytes=io.readFileSync(absolute);snapshots.set(label,{file:absolute,hash:hash(bytes)});
    if(!json)return bytes;
    let data;try{data=JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,''));}catch{issue('INVALID_JSON',label);return;}
    const scan=value=>{if(!value||typeof value!=='object')return;for(const [k,v] of Object.entries(value)){if(forbidden.test(k))issue('CREDENTIAL_FIELD',label);else scan(v);}};scan(data);return data;
@@ -46,7 +46,7 @@ export function preflight(options){
    const loc='agents/'+index;counts.agents++;
    if(!object(a)){issue('INVALID_AGENT',loc);return;}
    for(const k of identityKeys){if(!id(a[k]))issue('MISSING_IDENTITY',loc+'/'+k);else if(unique[k].has(a[k]))issue('DUPLICATE_IDENTITY',loc+'/'+k);else unique[k].add(a[k]);}
-   if(!Number.isInteger(a.generation)||a.generation<1||!Number.isInteger(a.epoch)||a.epoch<1)issue('INVALID_GENERATION',loc);
+   if(!Number.isInteger(a.generation)||a.generation<1||!(a.bindingMode==='traditional'&&a.epoch===null)&&(!Number.isInteger(a.epoch)||a.epoch<1))issue('INVALID_GENERATION',loc);
    const b=a.binding;
    if(!object(b))issue('MISSING_BINDING',loc);
    else for(const [bk,ak] of [['agentId','agentId'],['sessionId','claudeSessionId'],['runId','runId'],['terminalId','terminalId'],['generation','generation'],['epoch','epoch']])if(b[bk]!==a[ak])issue('BINDING_CONFLICT',loc+'/'+bk);
@@ -70,7 +70,7 @@ export function preflight(options){
       if(['queued','writing','verifying','unverified'].includes(e.state)){counts[e.state]++;issue('DELIVERY_'+e.state.toUpperCase(),label);}
       else if(['delivered','expired','cancelled'].includes(e.state))counts.settled++;
       else issue('UNKNOWN_DELIVERY_STATE',label);
-      if(e.sessionId!==undefined&&e.sessionId!==a.claudeSessionId)issue('DELIVERY_SESSION_CONFLICT',label);
+      if(e.sessionId!==undefined&&![a.claudeSessionId,...(a.knownClaudeSessionIds??[])].includes(e.sessionId))issue('DELIVERY_SESSION_CONFLICT',label);
      }
     }else if(kind==='approvals'){
      if(!Array.isArray(data)){issue('INVALID_APPROVALS',label);continue;}
@@ -85,7 +85,7 @@ export function preflight(options){
   });
  }
  // Catch concurrent edits during the read; a freeze/lease is still mandatory at cutover.
- for(const [label,s] of snapshots)try{if(hash(fs.readFileSync(s.file))!==s.hash)issue('SOURCE_CHANGED_DURING_READ',label);}catch{issue('SOURCE_CHANGED_DURING_READ',label);}
+ for(const [label,s] of snapshots)try{if(hash(io.readFileSync(s.file))!==s.hash)issue('SOURCE_CHANGED_DURING_READ',label);}catch{issue('SOURCE_CHANGED_DURING_READ',label);}
  const files=Object.fromEntries([...snapshots].filter(([k])=>k!=='candidate').map(([k,v])=>[k,v.hash]).sort(([a],[b])=>a.localeCompare(b)));
  const sourceSnapshotHash=hash(canonical(files)),candidateHash=candidate?hash(candidate):null;
  if(options.expectedSourceHash&&sourceSnapshotHash!==options.expectedSourceHash)issue('SOURCE_CHANGED');

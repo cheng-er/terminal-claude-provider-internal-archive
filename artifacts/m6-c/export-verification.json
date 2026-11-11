@@ -1,0 +1,38 @@
+{
+  "testExit": 0,
+  "tests": 57,
+  "pass": 57,
+  "fail": 0,
+  "skipped": 0,
+  "syntaxChecks": {
+    "stage/terminal-chat/native-migration.mjs": 0,
+    "stage/terminal-chat/native-migration-cli.mjs": 0,
+    "stage/terminal-chat/native-migration-export.mjs": 0
+  },
+  "cliExit": 2,
+  "offlineChecksPassed": true,
+  "productionReady": false,
+  "privacyPassed": true,
+  "coverage": {
+    "files": 12,
+    "agentRecords": 1,
+    "validAgentRecords": 1,
+    "targetAgents": 1,
+    "otherProviders": 0,
+    "runs": 1,
+    "managed": 0,
+    "bindings": 1,
+    "mappedBindings": 1,
+    "historyBindings": 0,
+    "transcripts": 1,
+    "unclassified": 0
+  },
+  "productionGates": [
+    "OFFLINE_EXCLUSIVE_STORAGE_OWNER_REQUIRED",
+    "EXACT_RAW_RECORD_BACKUP_AND_ROLLBACK_UNREHEARSED",
+    "BRIDGE_HANDLE_ADAPTER_END_TO_END_UNVERIFIED",
+    "NO_PUBLIC_HANDLE_UPDATE_API_IDENTIFIED",
+    "POST_RESUME_FIELD_RETENTION_UNVERIFIED",
+    "TIMELINE_REPLAY_NOTIFICATION_DEDUP_UNVERIFIED"
+  ]
+}

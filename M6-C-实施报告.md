@@ -1,6 +1,6 @@
 # M6-C 实施报告
 
-状态：DONE_WITH_CONCERNS。完成授权范围内的只读离线 inventory/plan、合成测试及迁移/回退操作准备；生产迁移被明确阻断，不宣称整体通过。基线 5ad8bdd，工作区 terminal-native-migration-1111。本地提交不推送。
+状态：DONE_WITH_CONCERNS。原交付提交 3bf7a38；补充1已增加产品格式冻结快照导出和完整字段保护的 handle patch 计划，见下方增量章节。生产迁移仍阻断，不宣称整体通过。基线 5ad8bdd，工作区 terminal-native-migration-1111。本地提交不推送。
 
 ## 交付
 
@@ -29,3 +29,27 @@
 4. 当前只做计划，没有备份、迁移、清理或回退执行功能。真实备份完整性/凭据排除、生产停写锁、故障恢复与清理失败注入、多文件候选包、桥接历史/消息/通知无重复均未验证。操作文档明确这些门槛，缺失时不允许上线。
 
 任务单允许独立只读 inventory/plan，并允许产出阻断器；本次按此边界交付。全部实际写入均是本工作区白名单源码/文档和 artifacts 下自有合成 fixture/证据，没有读写真实 registry、凭据、用户配置或线上端口，没有发送会话消息。
+
+## 补充1：产品格式导出与 patch 计划
+
+本节更新上面的原交付限制：现在已实现冻结快照导出，不再要求人工拼最终清单。`native-migration-export.mjs:30` 显式读取本工作区合成快照；版本只支持已核对的 **0.16.0-beta.1**。枚举整个快照，逐文件记录类型/引用/字节 hash，连接原始 agent record、bindings/history、managed、runs、terminal registration、delivery/replay、interaction 和 transcript/timeline 来源。未知文件、版本、孤儿队列/绑定、缺文件、身份/文件名冲突均阻断，不按空数据兜底。保留 sourceStates、runInventory、历史绑定与原始记录引用。
+
+`native-migration.mjs:20` 新增内存只读 IO 接口，供导出器直接调用现有预检，不落盘归一化临时文件。传统绑定 epoch=null，以真实 runId 表示进程代次，不编造 managed epoch；旧 session 的已结算消息允许匹配 registration.sessions 里的历史 Claude session，避免把正常 clear 历史误判成错绑。
+
+`native-migration-export.mjs:13` 生成两处 handle 叶子 patch：编码 sessionId 和 metadata.pluginProviderPersistence，保留原始 nativeHandle、自定义 metadata、record 所有其他字段。计划包含源字节 hash、变更前后语义 hash、未改字段 hash、原/目标文件引用与回退原件引用。**不输出整条 record、launchEnv、标题或正文，不提供 apply。** 非同 provider 重映射、旧根目录文件需要 relocation 时另行阻断。
+
+新增测试实际调用产品 `hook/register.register`、`DeliveryQueue.save/saveArchive`，并用已安装官方 **AgentStorage.upsert** 和 **InMemoryAgentTimelineStore** 写出合成 agent 文件及 timeline rows。不是人工手写最终归一化清单。测试还在另一个自有目录用官方 upsert 重演 leaf patch，直接读回磁盘 JSON，与含未知字段、nativeHandle、metadata、launchEnv 占位字段的预期记录逐字段相等；同时证实官方 parseStoredAgentRecord 会裁剪未知字段。未运行 daemon、模型或 A 的活跃数据。
+
+最新联合验证：`node --test tests/m6-migration.test.mjs tests/m6-migration-export.test.mjs`，**退出0；57/57通过，失败0、跳过0**（原31＋新增26）。`export-combined-tests.log` / `export-verification.json` 保存完整日志和退出码。三模块语法检查、CLI 产品快照模式及差异检查见同一汇总。新增首次测试缺实现的失败记录为 `export-red.log`。早期18项日志 `export-tests.log` 只是中间证据，最终以57项联合日志为准。
+
+稳定合成快照 `artifacts/m6-c/export-sample` 含12个文件，已移除 launchEnv 占位字段；输出 `export-plan.json` 盘点1个 agent、1个 binding、1个 run、1份 transcript，未知文件0，offlineChecksPassed=true，productionReady=false。原始样例中的文本仅为测试占位内容，输出计划不包含正文或凭据。快照移动时通过显式 transcriptMap 映射冻结副本，禁止追读原绝对路径。
+
+## 补充1：更新入口核实与剩余门槛
+
+官方证据：`artifacts/m6-c/export-official-evidence.txt`。
+
+- `client/daemon-client.js:2212` 的 updateAgent 仅发 name/labels；metadata 更新不接收 persistence。`:2379` 的 resumeAgent 发 handle/overrides，服务端 `session.js:3676` 调 manager 时 agentId 参数为 **undefined**；manager `:923` / `:928` 此时走 idFactory。故不能调用该公共请求冒充旧 agent 的 handle 更新。未发现可直接保留指定旧 agentId 的公共更新入口，不宣称已证明所有潜在接口都不存在。
+- 官方导出的内部 `AgentStorage.upsert`（`:228` / `:253`）可将**原始完整 record 的叶子合并结果**写回；不是稳定公开的迁移 API。不能用 `storage.get()` / parser 返回值替代原件：`:79` 的旧字段折叠与`:89` 的 schema 会丢未知字段。源码`:424` 计算目标目录，旧布局可能 relocation，`:263` 吞掉旧文件清理错误；本工具对 relocation 另报具体阻断，未执行或模拟为成功。
+- 即时磁盘字段保留已经合成验证；daemon 恢复后的再持久化字段保留、历史回放/通知去重未验证。补充模式使用六项具体 productionGates（独占离线存储所有者、原件备份/回退、bridge端到端适配、未确认公共更新入口、恢复后字段保留、回放通知去重），不使用原独立归一化模式的硬编码 PRODUCTION_ADAPTER_UNVERIFIED 作为唯一理由。
+- 仍需主会话决定：是否批准后续仅离线使用版本锁定的官方内部存储组件；停 daemon/bridge/coordinator/清理写者的互斥证明；不含凭据且可恢复完整字段的备份方案；恢复后兼容性及无重复验收。A 的 managed-bridge/owner 修复未重复修改，也未据此假定已经通过。
+- timeline 输入是**官方 timeline store 导出的 rows 文件**，不是伪称已读所有部署环境的 durable DB；其实际持久化位置与完整导出路径由主会话提供冻结副本。附件、通知、launch 等已知目录只保留引用与 hash，不宣称已完成语义恢复验证；未知/孤儿对象保留问题清单。缺少文件不是空历史或空队列。

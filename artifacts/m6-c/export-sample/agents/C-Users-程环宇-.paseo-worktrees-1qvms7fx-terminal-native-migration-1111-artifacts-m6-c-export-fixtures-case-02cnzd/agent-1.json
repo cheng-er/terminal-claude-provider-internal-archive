@@ -1,0 +1,37 @@
+{
+  "id": "agent-1",
+  "provider": "terminal-claude",
+  "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-migration-1111\\artifacts\\m6-c\\export-fixtures\\case-02cnzd",
+  "workspaceId": "ws-1",
+  "createdAt": "2026-11-11T00:00:00Z",
+  "updatedAt": "2026-11-11T00:00:00Z",
+  "title": "BODY-SENTINEL",
+  "labels": {
+    "test": "kept"
+  },
+  "metadata": {
+    "arbitrary": {
+      "keep": 1
+    }
+  },
+  "lastStatus": "idle",
+  "resumeOnStartup": true,
+  "config": {
+    "model": "readonly"
+  },
+  "persistence": {
+    "provider": "terminal-claude",
+    "sessionId": "terminal-acp-1",
+    "nativeHandle": {
+      "keep": true
+    },
+    "metadata": {
+      "custom": {
+        "keep": 2
+      }
+    }
+  },
+  "unknownFutureField": {
+    "keep": 3
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "productVersion": "0.16.0-beta.1",
+  "registry": "registry",
+  "agents": "agents",
+  "timelines": {
+    "agent-1": "timelines/agent-1.json"
+  },
+  "transcriptMap": {
+    "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-migration-1111\\artifacts\\m6-c\\export-fixtures\\case-02cnzd\\transcripts\\claude-1.jsonl": "transcripts/claude-1.jsonl"
+  }
+}

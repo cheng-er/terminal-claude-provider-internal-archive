@@ -1,0 +1,270 @@
+Paseo server 0.16.0-beta.1
+server/dist/server/server/agent/agent-storage.js
+79: // COMPAT(featureValues): added in v0.15.0, remove after 2027-05-01.
+80: function foldLegacyRecordFields(record) {
+81:     const { features, config, controls, ...rest } = record;
+82:     return {
+83:         ...rest,
+84:         ...(config ? { config: foldFeatureValues(config) } : { config }),
+85:         ...((controls ?? features) ? { controls: controls ?? controlsFromFeatures(features) } : {}),
+86:     };
+87: }
+88: const STORED_AGENT_SCHEMA = RAW_STORED_AGENT_SCHEMA.transform(foldLegacyRecordFields);
+89: export function parseStoredAgentRecord(value) {
+90:     return STORED_AGENT_SCHEMA.parse(value);
+91: }
+92: export class AgentStorage {
+93:     constructor(baseDir, logger) {
+94:         this.cache = new Map();
+95:         this.pathById = new Map();
+96:         this.pathsById = new Map();
+97:         this.pendingWrites = new Map();
+98:         this.deleting = new Set();
+99:         this.daemonAgentIdsByExecution = new Map();
+100:         this.daemonExecutionKeysByAgentId = new Map();
+101:         this.idsByWorkspace = new Map();
+102:         this.workspaceById = new Map();
+103:         this.activeIds = new Set();
+104:         this.promptTimeByAgent = new Map();
+105:         this.promptTimes = new Map();
+106:         this.loaded = false;
+107:         this.loadPromise = null;
+108:         this.baseDir = baseDir;
+109:         this.logger = logger.child({ module: "agent", component: "agent-storage" });
+110:     }
+111:     async initialize() {
+112:         await this.load();
+113:     }
+114:     async listAll() {
+115:         await this.load();
+116:         return Array.from(this.cache.values());
+
+server/dist/server/server/agent/agent-storage.js
+228:     async upsert(record) {
+229:         await this.load();
+230:         await this.queueRecordWrite(record);
+231:     }
+232:     queueRecordWrite(record) {
+233:         return this.queueRecordMutation(record.id, () => record);
+234:     }
+235:     queueRecordMutation(agentId, mutate) {
+236:         const prev = this.pendingWrites.get(agentId) ?? Promise.resolve();
+237:         const next = prev.then(async () => {
+238:             if (this.deleting.has(agentId)) {
+239:                 return undefined;
+240:             }
+241:             const record = mutate(this.cache.get(agentId) ?? null);
+242:             await this.writeRecord(record);
+243:             return undefined;
+244:         });
+245:         const tracked = next.finally(() => {
+246:             if (this.pendingWrites.get(agentId) === tracked) {
+247:                 this.pendingWrites.delete(agentId);
+248:             }
+249:         });
+250:         this.pendingWrites.set(agentId, tracked);
+251:         return tracked;
+252:     }
+253:     async writeRecord(record) {
+254:         const agentId = record.id;
+255:         const nextPath = this.buildRecordPath(record);
+256:         const previousPath = this.pathById.get(agentId);
+257:         await writeJsonFileAtomic(nextPath, record);
+258:         this.addIndexedPath(agentId, nextPath);
+259:         if (previousPath && previousPath !== nextPath) {
+260:             try {
+261:                 await fs.unlink(previousPath);
+262:             }
+263:             catch {
+264:                 // ignore cleanup errors
+265:             }
+266:             this.removeIndexedPath(agentId, previousPath);
+267:         }
+268:         this.cache.set(agentId, record);
+269:         this.indexOwner(record);
+270:         this.pathById.set(agentId, nextPath);
+
+server/dist/server/server/agent/agent-storage.js
+370:     async scanDisk() {
+371:         let entries = [];
+372:         try {
+373:             entries = await fs.readdir(this.baseDir, { withFileTypes: true });
+374:         }
+375:         catch (error) {
+376:             if (error.code === "ENOENT") {
+377:                 return;
+378:             }
+379:             throw error;
+380:         }
+381:         const rootRecordPaths = entries
+382:             .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+383:             .map((entry) => path.join(this.baseDir, entry.name));
+384:         const projectDirs = entries
+385:             .filter((entry) => entry.isDirectory())
+386:             .map((entry) => path.join(this.baseDir, entry.name));
+387:         const projectFileLists = await Promise.all(projectDirs.map(async (projectDir) => {
+388:             try {
+389:                 const files = await fs.readdir(projectDir, { withFileTypes: true });
+390:                 return files
+391:                     .filter((file) => file.isFile() && file.name.endsWith(".json"))
+392:                     .map((file) => path.join(projectDir, file.name));
+393:             }
+394:             catch {
+395:                 return [];
+396:             }
+397:         }));
+398:         const allFilePaths = [...rootRecordPaths, ...projectFileLists.flat()];
+399:         const loaded = await Promise.all(allFilePaths.map(async (filePath) => {
+400:             const record = await this.readRecordFile(filePath);
+401:             return record ? { record, filePath } : null;
+402:         }));
+403:         for (const item of loaded) {
+404:             if (!item)
+405:                 continue;
+406:             const { record, filePath } = item;
+407:             this.cache.set(record.id, record);
+408:             this.indexOwner(record);
+409:             this.pathById.set(record.id, filePath);
+410:             this.addIndexedPath(record.id, filePath);
+411:         }
+412:     }
+413:     async readRecordFile(filePath) {
+414:         try {
+415:             const content = await fs.readFile(filePath, "utf8");
+416:             const parsed = JSON.parse(content);
+417:             return parseStoredAgentRecord(parsed);
+418:         }
+419:         catch (error) {
+420:             this.logger.error({ err: error, filePath }, "Skipping invalid agent record");
+421:             return null;
+422:         }
+423:     }
+424:     buildRecordPath(record) {
+425:         const projectDir = projectDirNameFromCwd(record.cwd);
+426:         return path.join(this.baseDir, projectDir, `${record.id}.json`);
+
+server/dist/server/server/agent/agent-manager.js
+920:     // Reconstruct an agent from provider persistence. Callers should explicitly
+921:     // hydrate timeline history after resume.
+922:     resumeAgentFromPersistence(handle, overrides, agentId, options, resumeOptions) {
+923:         const resolvedAgentId = validateAgentId(agentId ?? this.idFactory(), "resumeAgentFromPersistence");
+924:         return this.trackAgentRegistrationOperation(this.runLifecycleMutation(resolvedAgentId, () => this.resumeAgentFromPersistenceInternal(handle, overrides, resolvedAgentId, options, resumeOptions)));
+925:     }
+926:     async resumeAgentFromPersistenceInternal(handle, overrides, agentId, options, resumeOptions) {
+927:         this.assertAcceptingAgentRegistrations();
+928:         const resolvedAgentId = validateAgentId(agentId ?? this.idFactory(), "resumeAgentFromPersistence");
+929:         const metadata = (handle.metadata ?? {});
+930:         const mergedConfig = {
+931:             ...metadata,
+932:             ...overrides,
+933:             provider: handle.provider,
+934:         };
+935:         // Decide residency from durable state inside the lifecycle lane. A loader may
+936:         // have read the record before a queued archive or restore completed. Residency is
+937:         // settled before the config is prepared, because a history load reads an archived
+938:         // agent whose working directory may be gone.
+939:         const record = this.registry ? await this.registry.get(resolvedAgentId) : null;
+940:         const purpose = await resolveResumePurpose(record, resumeOptions?.purpose, mergedConfig.cwd);
+941:         const currentResumeOptions = { purpose };
+942:         const launchEnv = record?.launchEnv;
+943:         const workspaceId = resolveResumeWorkspaceId({ options, record });
+944:         const { storedConfig, launchConfig, paseoToolPolicy } = await this.prepareSessionConfig(mergedConfig, resolvedAgentId, { purpose, env: launchEnv });
+945:         const client = this.requireClient(handle.provider);
+946:         const available = await client.isAvailable();
+947:         if (!available) {
+948:             throw new Error(`Provider '${handle.provider}' is not available. Please ensure the CLI is installed.`);
+949:         }
+950:         this.paseoToolPolicies.set(resolvedAgentId, paseoToolPolicy);
+951:         const launchContext = await this.buildLaunchContext(resolvedAgentId, client, storedConfig.cwd, paseoToolPolicy, launchEnv, {
+952:             reason: "resume",
+953:             purpose,
+954:             workspaceId,
+955:             title: record?.title ?? mergedConfig.title ?? null,
+956:             ...agentEntityData(record ?? options),
+957:         });
+958:         const providerLaunchConfig = this.resolveProviderLaunchConfig(launchConfig, launchContext);
+959:         const launchedOptions = this.launchOptionsFor({ client, own: storedConfig.providerOptions });
+960:         const session = await client.resumeSession(handle, providerLaunchConfig, launchContext, currentResumeOptions);
+961:         if (purpose === "history")
+962:             this.historySessions.add(session);
+963:         await this.requireExternalMcpSupport(session, providerLaunchConfig, launchContext);
+964:         return this.registerSession(session, storedConfig, resolvedAgentId, {
+965:             launchedOptions,
+966:             ...options,
+967:             // The caller read its metadata before this turn in the lane; a setMetadata queued ahead of
+968:             // it has saved a newer record, the one the open hooks saw.
+969:             ...(record ? { metadata: record.metadata } : {}),
+970:             workspaceId,
+971:             launchEnv,
+972:             persistence: handle,
+973:             restoring: true,
+974:         });
+
+server/dist/server/server/agent/agent-manager.js
+1768:     async writeStoredMetadata(agentId, patch) {
+1769:         const registry = this.requireRegistry();
+1770:         const record = await registry.get(agentId);
+1771:         if (!record) {
+1772:             throw new Error(`Agent not found: ${agentId}`);
+1773:         }
+1774:         const nextRecord = {
+1775:             ...record,
+1776:             ...(patch.title ? { title: patch.title } : {}),
+1777:             ...(patch.labels ? { labels: applyRecordPatch(record.labels, patch.labels) } : {}),
+1778:             ...(patch.metadata ? { metadata: applyRecordPatch(record.metadata, patch.metadata) } : {}),
+1779:             updatedAt: this.nextStoredUpdatedAt(record),
+1780:         };
+1781:         await registry.upsert(nextRecord);
+1782:         return nextRecord;
+
+client/dist/daemon-client.js
+2212:     async updateAgent(agentId, updates) {
+2213:         const requestId = this.createRequestId();
+2214:         const message = SessionInboundMessageSchema.parse({
+2215:             type: "update_agent_request",
+2216:             agentId,
+2217:             ...(updates.name !== undefined ? { name: updates.name } : {}),
+2218:             ...(updates.labels && Object.keys(updates.labels).length > 0
+2219:                 ? { labels: updates.labels }
+2220:                 : {}),
+2221:             requestId,
+2222:         });
+
+client/dist/daemon-client.js
+2379:     async resumeAgent(handle, overrides) {
+2380:         const requestId = this.createRequestId();
+2381:         const message = SessionInboundMessageSchema.parse({
+2382:             type: "resume_agent_request",
+2383:             requestId,
+2384:             handle,
+2385:             ...(overrides ? { overrides } : {}),
+2386:         });
+
+server/dist/server/server/session.js
+3660:                     id: uuidv4(),
+3661:                     timestamp: new Date(),
+3662:                     type: "error",
+3663:                     content: "Unable to resume agent: missing persistence handle",
+3664:                 },
+3665:             });
+3666:             return;
+3667:         }
+3668:         this.sessionLogger.info({ sessionId: handle.sessionId, provider: handle.provider }, `Resuming agent ${handle.sessionId} (${handle.provider})`);
+3669:         try {
+3670:             const matched = await this.unarchiveAgentByHandle(handle);
+3671:             const effectiveOverrides = matched
+3672:                 ? { ...buildConfigOverrides(matched.record), ...overrides }
+3673:                 : overrides;
+3674:             let snapshot;
+3675:             try {
+3676:                 snapshot = await this.agentManager.resumeAgentFromPersistence(handle, effectiveOverrides, undefined, { workspaceId: matched?.record.workspaceId });
+3677:             }
+3678:             catch (error) {
+3679:                 if (matched?.didUnarchive && matched.originalArchivedAt) {
+3680:                     await this.agentManager.archiveSnapshot(matched.record.id, matched.originalArchivedAt);
+3681:                 }
+3682:                 throw error;
+3683:             }
+3684:             await unarchiveAgentState(this.agentStorage, this.agentManager, snapshot.id);
+3685:             await this.agentManager.hydrateTimelineFromProvider(snapshot.id);
+3686:             await this.agentUpdates.forwardLiveAgent(snapshot);

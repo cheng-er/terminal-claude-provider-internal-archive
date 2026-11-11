@@ -14,7 +14,7 @@
 
 ## 显式输入与运行
 
-`sourceRegistry` 是 **C 的归一化离线索引文件**，不是线上 registry 目录，也不是官方 agent-storage 文件格式。不得把线上存储直接喂入；本轮只用合成 fixture。将来需独立审阅的导出适配器从停写快照提取这些字段，并证明没有遗漏的 agent、历史、队列和审批。未做导出完整性校验前不能把 eligibleForRehearsal 当成安全结论。
+`sourceRegistry` 是 **C 的归一化离线索引文件**，不是线上 registry 目录，也不是官方 agent-storage 文件格式。不得把线上存储直接喂入；本轮只用合成 fixture。补充1增加产品格式冻结快照导出模式，见文末；未做部署环境完整导出校验前不能把 eligibleForRehearsal 当成安全结论。
 
 索引格式为 `{v:1,format:"m6-offline-inventory",agents:[...]}`。每项必填 agentId/acpSessionId/claudeSessionId/runId/terminalId、正整数 generation/epoch、idle/stopped/closed 状态、旧 handle，以及 binding。binding 的 agentId/sessionId(Claude)/runId/terminalId/generation/epoch 必须逐项对应。五类身份各自必须唯一；合法历史代次由后续导出器另行表示，不能把旧代次伪装为当前记录。
 
@@ -66,3 +66,27 @@ timeline、delivery-replay、消息去重索引和完成通知 ack 必须随映�
 ## 尚未验证
 
 没有真实 registry/凭据访问、真实模型、daemon、网络调用、真实上线、真实备份或恢复。没有测试文件删除/清理失败后的事务恢复，因为工具根本不提供任何写入/删除/cleanup；CLI 拒绝 cleanup 的无副作用性已测。这些不是已通过的生产故障注入。多文件候选包、原生存储覆盖率、生产锁、官方迁移 API、通知去重和实际桥接恢复均待 A/B 与主会话验证。
+
+## 补充1：直接检查产品格式冻结快照
+
+新增入口仍是只读 CLI：
+
+```powershell
+$frozen = Join-Path (Get-Location) 'artifacts/m6-c/export-sample'
+node stage/terminal-chat/native-migration-cli.mjs `
+  --snapshotRoot $frozen --snapshotManifest (Join-Path $frozen snapshot.json) `
+  --candidate (Join-Path $frozen candidate.json) `
+  --version (Join-Path $frozen version.json) `
+  --config (Join-Path $frozen config.json)
+# 退出2；stdout 是完整盘点、问题、projections、patches 与六项具体生产门槛。
+```
+
+snapshot.json 只描述冻结副本布局：`{v:1,productVersion:"0.16.0-beta.1",registry:"registry",agents:"agents",timelines:{agentId:"相对路径"},transcriptMap:{原绝对路径:"冻结副本相对路径"}}`。所有输入都必须显式位于 snapshotRoot 内。agents 使用官方存储的根目录/项目子目录 JSON 文件；registry 是实际产品目录格式。timelines 是官方 timeline store 的 rows 导出文件，不是归一化空数组占位。缺失 rows 或 ledger 阻断；不自动创建。
+
+目录只读枚举两次并比较全量文件 hash，新建/消失文件也会触发变化；可传 `--expectedSnapshotHash <前值>` 和 `--expectedCandidateHash <前值>` 复核。输出重定向到**冻结根目录外**，否则下次会被当作新增未知源文件。导出器用内存元数据投影调用旧 preflight，输出含源文件引用/hash，无正文、标题或 launchEnv。传统 epoch 明确为 null；generation 来自真实 registration，managed epoch 来自 managed 记录，交叉关联不一致直接阻断。
+
+patches 只给出原 record 中两处 handle 变更，包含 beforeByteHash、before/afterSemanticHash、preservedFieldsHash、plannedWriteRef。它们不是备份或执行授权。使用元数据和 plugin: 双表示，与官方持久化格式一致；保留原 metadata 的其他键与 nativeHandle。provider 变更不在该叶子计划内。旧根布局可能使官方 upsert 迁移文件目录，必须单独审阅并覆盖清理失败，当前阻断。
+
+**受支持路径的边界：**已核对的公共 updateAgent 不改 handle；公共 resumeAgent 在服务器端传 undefined agentId，会走新 ID 分配，不能用于本次保留旧 ID。版本锁定的官方内部 AgentStorage.upsert 可以写完整原始 record，但不等于稳定公开迁移 API。必须先停 daemon 和所有 registry 写者并持有进程外独占锁，记录源 hash，保持原文件布局；从**原始 JSON**克隆、只合并计划叶子，不能从 storage.get 的裁剪结果重建原件。仅合成目录已验证即时落盘字段保留，实际使用仍需主会话裁定。
+
+后续如批准离线执行，应在前述部署步骤3完成可恢复原件备份后才运行官方组件；在同一独占边界内校验精确版本、候选/source hash、record 文件路径和其他字段 hash。所有写入等待完成后核对磁盘结果，保留旧原件引用；任一错误停止，不运行清理或启动另一写者。回退先停新写者，确认无新投递增量，再恢复同版本程序及精确原件；恢复后的再持久化和回放通知去重必须独立验收。六项 productionGates 没有被本工具消除，offlineChecksPassed 仅表示此冻结快照的已实现检查通过。
