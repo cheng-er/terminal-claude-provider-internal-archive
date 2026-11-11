@@ -1,0 +1,48 @@
+// Interactive PTY fixture for the unmodified terminal entry point.
+import fs from 'node:fs';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {register} from '../../stage/terminal-chat/hook/register.mjs';
+const root=process.env.M6_FAKE_ROOT;
+if(!root||!process.env.TERMINAL_CHAT_MANAGED_AGENT)throw Error('M6 managed PTY required');
+fs.mkdirSync(root,{recursive:true});
+const resume=process.argv.indexOf('--resume');
+const sid=resume>=0?process.argv[resume+1]:randomUUID(),file=path.join(root,sid+'.jsonl');
+if(!fs.existsSync(file))fs.writeFileSync(file,'');
+let input='',busy=false,turn,timer,buffer='',pasting=false;
+const log=(event,extra={})=>fs.appendFileSync(path.join(root,'process.ndjson'),JSON.stringify({event,pid:process.pid,agentId:process.env.PASEO_AGENT_ID,runId:process.env.TERMINAL_CHAT_MANAGED_RUN,...extra})+'\n');
+async function hook(name){
+ if(['SessionStart','UserPromptSubmit','SessionEnd'].includes(name))return register(JSON.stringify({hook_event_name:name,source:'startup',session_id:sid,transcript_path:file,cwd:process.cwd()}));
+ const response=await fetch('http://127.0.0.1:19468/terminal-chat/'+name,{method:'POST',headers:{'Content-Type':'application/json','X-Paseo-Terminal-Id':process.env.PASEO_TERMINAL_ID},body:JSON.stringify({hook_event_name:name,session_id:sid,turn_id:turn})});
+ if(!response.ok)throw Error('Hook rejected '+response.status);
+}
+function append(type,text,extra={}){fs.appendFileSync(file,JSON.stringify({type,uuid:randomUUID(),sessionId:sid,timestamp:new Date().toISOString(),message:{role:type,content:text,...(type==='assistant'?{stop_reason:'end_turn'}:{})},...extra})+'\n');}
+function render(){process.stdout.write('\x1b[2J\x1b[H'+[...(busy?['✻ Working… (1m 58s · ↓ 9.6k tokens)']:[]),'─'.repeat(60),'❯ '+input,'─'.repeat(60),'  ⏵⏵ bypass permissions on · '+(busy?'esc to interrupt':''),'  ● high · /effort'].join('\r\n')+'\r\n');}
+process.stdin.setRawMode(true);process.stdin.resume();
+process.stdin.on('data',async bytes=>{
+ buffer+=bytes.toString('utf8');
+ while(buffer){
+  if(pasting){
+   const end=buffer.indexOf('\x1b[201~');
+   if(end<0){const keep=Math.min(5,buffer.length);input+=buffer.slice(0,-keep||undefined);buffer=buffer.slice(-keep);break;}
+   input+=buffer.slice(0,end);buffer=buffer.slice(end+6);pasting=false;continue;
+  }
+  if(buffer.startsWith('\x1b[200~')){pasting=true;buffer=buffer.slice(6);continue;}
+  if('\x1b[200~'.startsWith(buffer)&&buffer.length>1)break;
+  const ch=buffer[0];buffer=buffer.slice(1);
+  if(ch==='\r'||ch==='\n'){
+   if(!input.trim())continue;
+   const body=input;input='';turn=randomUUID();
+   if(body==='/exit'){await hook('SessionEnd');log('exited');process.exit(0);}
+   if(body==='M6_AUTONOMOUS')append('user','<task-notification><task-id>synthetic-child</task-id><status>completed</status><summary>Wake parent</summary></task-notification>',{origin:{kind:'task-notification'}});
+   else{await hook('UserPromptSubmit');append('user',body);}
+   busy=true;log('started');render();
+   clearTimeout(timer);timer=setTimeout(async()=>{append('assistant','Synthetic completed');busy=false;render();await hook('Stop');log('completed');},5000);
+  }else if(ch==='\x1b'){
+   clearTimeout(timer);append('user','[Request interrupted by user]');busy=false;render();log('interrupted');
+  }else input+=ch;
+ }
+ render();
+});
+await new Promise(resolve=>setTimeout(resolve,500));
+log('started-process');await hook('SessionStart');render();

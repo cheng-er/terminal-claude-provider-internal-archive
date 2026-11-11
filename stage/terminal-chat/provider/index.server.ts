@@ -1,5 +1,7 @@
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
+import {PromptBinding} from './server/prompt-binding.mjs';
+import {bridgeConnector} from './server/transport.mjs';
 
 export default function contribute(server) {
   server.registerProvider({
@@ -10,16 +12,51 @@ export default function contribute(server) {
     command: ['node'],
     async connect(request) {
       let receive = () => {};
-      const adapter = runAcpProvider({
+      const options = {
         id: 'terminal-claude', label: 'Terminal Claude', command: ['node'],
         transformers: [{notification(notification, context) {
           if (notification.method === '_terminal_chat/turn') {
             receive({...notification.params, sessionId: context.sessionId});
           }
         }}],
-      });
-      const connection = await adapter.connect(request);
-      const wrapped = wrapTerminalConnection(connection);
+      };
+      const catalog = await runAcpProvider(options).connect(request);
+      const listeners = new Set();
+      const sessions = new Map();
+      const emit = event => listeners.forEach(listener => listener(event));
+      const unsubscribeCatalog = catalog.onEvent(emit);
+      const aggregate = {
+        version: catalog.version,
+        capabilities: catalog.capabilities,
+        onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
+        async send(input) {
+          if (input.type === 'session.open') {
+            if (sessions.has(input.sessionId)) throw Error('Session already open');
+            const binding = new PromptBinding();
+            const {command, ...sessionOptions} = options;
+            const connection = await runAcpProvider({...sessionOptions, connector: bridgeConnector(request.launch, input.config.env, binding)}).connect(request);
+            const unsubscribe = connection.onEvent(emit);
+            sessions.set(input.sessionId, {binding, connection, unsubscribe});
+            await connection.send(input);
+            return;
+          }
+          if (!('sessionId' in input)) {await catalog.send(input); return;}
+          const session = sessions.get(input.sessionId);
+          if (!session) throw Error('Unknown terminal session');
+          if (input.type === 'session.prompt') {
+            await session.binding.admit(input.prompt.clientMessageId, () => session.connection.send(input));
+          } else {
+            await session.connection.send(input);
+          }
+        },
+        async close() {
+          unsubscribeCatalog();
+          for (const session of sessions.values()) {session.unsubscribe(); session.binding.close();}
+          await Promise.all([catalog.close(), ...[...sessions.values()].map(session => session.connection.close())]);
+          sessions.clear(); listeners.clear();
+        },
+      };
+      const wrapped = wrapTerminalConnection(aggregate);
       receive = wrapped.receive;
       return wrapped.connection;
     },

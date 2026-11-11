@@ -1,4 +1,4 @@
-param([switch]$Product)
+param([switch]$Product,[switch]$Pty)
 $ErrorActionPreference='Stop'
 $work=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $run=Join-Path $work 'artifacts/m6'
@@ -7,9 +7,17 @@ New-Item -ItemType Directory -Force (Join-Path $run 'home') | Out-Null
 $providers=@{}
 foreach($id in @('claude','codex','copilot','cursor','opencode','pi','omp','kimi','kiro','trae','mock','mock-slow')){$providers[$id]=@{enabled=$false}}
 $config=@{daemon=@{listen='127.0.0.1:19660';relay=@{enabled=$false};usage=@{enabled=$false}};pluginsEnabled=$true;plugins=@{'m6-terminal-probe'=@{source='directory';path=(Join-Path $PSScriptRoot 'provider');enabled=$true}};agents=@{providers=$providers};features=@{dictation=@{enabled=$false};voiceMode=@{enabled=$false}}}
-if($Product){
+if($Product -or $Pty){
  $config.plugins=@{'terminal-claude-provider'=@{source='directory';path=(Join-Path $work 'stage/terminal-chat/provider');enabled=$true}}
  $config.agents.providers['terminal-claude']=@{command=@('C:\Program Files\nodejs\node.exe',(Join-Path $PSScriptRoot 'fake-acp.mjs'))}
+}
+if($Pty){
+ $registry=Join-Path $run 'pty-registry'
+ New-Item -ItemType Directory -Force $registry | Out-Null
+ $runtimeFile=Join-Path $registry 'terminal-chat-runtime.json'
+ $runtime=@{managedEnabled=$true;hiddenTerminal=$true;registry=$registry;url='ws://127.0.0.1:19660/ws';hookPort=19468;claudePath='C:\Program Files\nodejs\node.exe';claudeArgs=@((Join-Path $PSScriptRoot 'fake-claude.mjs'));launcherEnv=@{M6_FAKE_ROOT=(Join-Path $run 'pty-fake')};paseoCli=@{program='C:\Program Files\Paseo\Paseo.exe';args=@('C:\Program Files\Paseo\resources\app.asar.unpacked\dist\daemon\node-entrypoint-runner.js','node-script','C:\Program Files\Paseo\resources\app.asar\node_modules\@getpaseo\cli\dist\index.js')}}
+ [IO.File]::WriteAllText($runtimeFile,($runtime|ConvertTo-Json -Depth 15),[Text.UTF8Encoding]::new($false))
+ $config.agents.providers['terminal-claude']=@{command=@('C:\Program Files\nodejs\node.exe',(Join-Path $work 'stage/terminal-chat/bridge.mjs'));env=@{TERMINAL_CHAT_RUNTIME=$runtimeFile;TERMINAL_CHAT_REGISTRY=$registry;TERMINAL_CHAT_DAEMON_URL='ws://127.0.0.1:19660/ws';TERMINAL_CHAT_LOG_DIR=$registry;TERMINAL_CHAT_PASEO_CONFIG=(Join-Path $run 'home/config.json')}}
 }
 [IO.File]::WriteAllText((Join-Path $run 'home/config.json'),($config|ConvertTo-Json -Depth 20),[Text.UTF8Encoding]::new($false))
 foreach($key in @('PASEO_HOME','PASEO_HOST','PASEO_LISTEN','PASEO_AGENT_ID','PASEO_TERMINAL_ID','PASEO_ACTIVITY_TOKEN','PASEO_TERMINAL_ACTIVITY_URL','PASEO_WORKSPACE_ID')){Remove-Item "Env:$key" -ErrorAction SilentlyContinue}

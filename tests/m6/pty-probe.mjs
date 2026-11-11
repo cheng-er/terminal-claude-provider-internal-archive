@@ -1,0 +1,53 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+const {DaemonClient}=await import(pathToFileURL('C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js'));
+const root=path.resolve(import.meta.dirname,'../../artifacts/m6');
+const client=new DaemonClient({url:'ws://127.0.0.1:19660/ws',clientId:'m6-real-bridge-probe',clientType:'cli',appVersion:'0.16.0-beta.1',reconnect:{enabled:false}});
+const results=[],snapshots=[];
+setTimeout(()=>{console.error('PTY probe timed out');process.exit(1);},65000).unref();
+async function wait(label,read){for(let i=0;i<300;i++){const value=await read();if(value){results.push({label,passed:true});return value;}await new Promise(resolve=>setTimeout(resolve,100));}throw Error('Timed out '+label);}
+try{
+ await client.connect();const cwd=path.join(root,'pty-project');fs.mkdirSync(cwd,{recursive:true});
+ const agent=await client.createAgent({config:{provider:'terminal-claude',cwd,title:'M6 full terminal bridge'}});
+ fs.writeFileSync(path.join(root,'pty-agent.json'),JSON.stringify(agent,null,2));
+ const current=async()=>{const response=await client.fetchAgent(agent.id);snapshots.push(response.agent);return response.agent;};
+ const messageId='m6-pty-'+randomUUID();
+ await client.sendAgentMessage(agent.id,'M6 PTY task',{messageId});
+ await wait('PTY running',async()=> (await current()).status==='running');
+ const binding=await wait('managed binding',()=>{
+  const directory=path.join(root,'pty-registry/managed');if(!fs.existsSync(directory))return;
+  return fs.readdirSync(directory).map(name=>JSON.parse(fs.readFileSync(path.join(directory,name),'utf8'))).find(row=>row.agentId===agent.id&&row.terminalId&&row.state==='running');
+ });
+ const intent=JSON.parse(fs.readFileSync(path.join(root,'pty-registry/intents',binding.acpSessionId+'.json'),'utf8'));
+ assert.equal(intent.daemonEnv.PASEO_AGENT_ID,agent.id);assert.equal(intent.daemonEnv.PASEO_WORKSPACE_ID,agent.workspaceId);assert.equal(intent.daemonEnv.PASEO_AGENT_CWD,cwd);
+ results.push({label:'per-agent daemon environment',passed:true,hasHome:!!intent.daemonEnv.PASEO_HOME,hasHost:!!intent.daemonEnv.PASEO_HOST});
+ const processEvents=()=>fs.existsSync(path.join(root,'pty-fake/process.ndjson'))?fs.readFileSync(path.join(root,'pty-fake/process.ndjson'),'utf8').trim().split('\n').map(line=>JSON.parse(line)).filter(row=>row.agentId===agent.id):[];
+ await wait('fake Claude received task',()=>processEvents().some(row=>row.event==='started'));
+ const deliveryFile=path.join(root,'pty-registry/delivery',binding.runId+'.json');
+ assert(JSON.parse(fs.readFileSync(deliveryFile,'utf8')).entries.some(row=>row.id===messageId));
+ results.push({label:'actual prompt messageId preserved',passed:true});
+ await client.cancelAgent(agent.id);
+ await wait('PTY interruption confirmed',()=>processEvents().some(row=>row.event==='interrupted'));
+ await wait('PTY idle after stop',async()=> (await current()).status==='idle');
+ await client.subscribeTerminal(binding.terminalId);
+ client.sendTerminalInput(binding.terminalId,{type:'input',data:'M6 direct terminal input\r'});
+ await wait('direct terminal running',async()=> (await current()).status==='running');
+ await wait('direct terminal idle',async()=> (await current()).status==='idle');
+ client.sendTerminalInput(binding.terminalId,{type:'input',data:'M6_AUTONOMOUS\r'});
+ await wait('background notification running',async()=> (await current()).status==='running');
+ await wait('background notification idle',async()=> (await current()).status==='idle');
+ const imageId='m6-image-'+randomUUID();
+ const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+ await client.sendAgentMessage(agent.id,'M6 image task',{messageId:imageId,images:[{data:png,mimeType:'image/png'}]});
+ await wait('image received by terminal',()=>JSON.parse(fs.readFileSync(deliveryFile,'utf8')).entries.some(row=>row.id===imageId&&row.attachmentPaths?.length===1&&row.state==='delivered'));
+ await wait('image idle',async()=> (await current()).status==='idle');
+ const before=processEvents().filter(row=>row.event==='started').length;
+ await client.sendAgentMessage(agent.id,'M6 image task',{messageId:imageId,images:[{data:png,mimeType:'image/png'}]});
+ await new Promise(resolve=>setTimeout(resolve,1500));
+ assert.equal(processEvents().filter(row=>row.event==='started').length,before);
+ results.push({label:'identical image id does not repeat terminal input',passed:true});
+ console.log(JSON.stringify(results,null,2));
+}finally{fs.writeFileSync(path.join(root,'pty-results.json'),JSON.stringify({results,snapshots},null,2));await client.close();}
