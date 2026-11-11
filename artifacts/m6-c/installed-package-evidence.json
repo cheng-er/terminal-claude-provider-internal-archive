@@ -1,0 +1,10 @@
+{
+  "version": "0.16.0-beta.1",
+  "source": "C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server",
+  "files": {
+    "package.json": "d14e36b4a302616e975d10e54c5b17605acad43e2761712175cae5f3e4992aa3",
+    "dist/server/server/agent/plugin-provider.js": "f78c955c6f5ff7c468797223341c8587e1134cc5ad6ca34b8efb69b69498ee3c",
+    "dist/server/server/agent/agent-storage.js": "f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6",
+    "dist/server/server/agent/agent-manager.js": "9e4f6be2406afdfd4792dc08e48d281b35fbf31b4b12158011e2dfa8e48acb66"
+  }
+}

@@ -1,0 +1,39 @@
+✔ normal inventory is deterministic, read-only and never production-ready (19.4146ms)
+✔ duplicate agentId blocks (10.0368ms)
+✔ duplicate acpSessionId blocks (10.2047ms)
+✔ duplicate claudeSessionId blocks (9.2156ms)
+✔ duplicate runId blocks (8.4381ms)
+✔ duplicate terminalId blocks (7.8425ms)
+✔ missing binding (6.5521ms)
+✔ generation conflict (6.2819ms)
+✔ epoch conflict (7.009ms)
+✔ running (6.8768ms)
+✔ missing file (7.818ms)
+✔ corrupt JSON (7.2744ms)
+✔ unsettled approval (6.3243ms)
+✔ invalid queue identity (6.5636ms)
+✔ outside reference (6.8127ms)
+✔ credentials rejected (6.7884ms)
+✔ invalid config (6.2914ms)
+✔ actual version mismatch (6.3032ms)
+✔ replay corruption (7.5811ms)
+✔ handle mismatch (6.2254ms)
+✔ missing history (6.7493ms)
+✔ read error (5.8473ms)
+✔ delivery queued blocks without resending (5.4638ms)
+✔ delivery writing blocks without resending (7.3375ms)
+✔ delivery verifying blocks without resending (5.7668ms)
+✔ delivery unverified blocks without resending (8.4313ms)
+✔ settled entries and resolved approvals can be inventoried (7.1273ms)
+✔ source and candidate changes invalidate prior snapshot (13.0071ms)
+✔ both official handle representations decode and legacy rejects (0.2791ms)
+✔ plugin encoding is an explicit configuration choice (6.526ms)
+✔ CLI missing args, blocked plan, and forbidden cleanup return distinct evidence without writes (217.5385ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 543.8755

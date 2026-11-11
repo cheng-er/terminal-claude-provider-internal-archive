@@ -1,0 +1,178 @@
+agent-manager.js
+1060:         const provider = handle?.provider ?? existing.provider;
+1061:         const client = this.requireClient(provider);
+1062:         const refreshConfig = {
+1063:             ...existing.config,
+1064:             ...overrides,
+1065:             provider,
+1066:         };
+1067:         const { storedConfig, launchConfig, paseoToolPolicy } = await this.prepareSessionConfig(refreshConfig, agentId, { env: existing.launchEnv });
+1068:         const hadPreviousPaseoToolPolicy = this.paseoToolPolicies.has(agentId);
+1069:         const previousPaseoToolPolicy = this.paseoToolPolicies.get(agentId);
+1070:         const launchContext = await this.buildLaunchContext(agentId, client, storedConfig.cwd, paseoToolPolicy, existing.launchEnv, {
+1071:             reason: "refresh",
+1072:             purpose: "interactive",
+1073:             workspaceId: existing.workspaceId,
+1074:             title: await this.resolveInitialPersistedTitle(agentId, existing.config, null),
+1075:             labels: existing.labels,
+1076:             metadata: existing.metadata,
+1077:         });
+1078:         const providerLaunchConfig = this.resolveProviderLaunchConfig(launchConfig, launchContext);
+1079:         if (Object.keys(stripInternalPaseoMcpServer(providerLaunchConfig).mcpServers ?? {}).length > 0 &&
+1080:             existing.session.capabilities.supportsMcpServers !== true) {
+1081:             throw this.unsupportedMcpError(providerLaunchConfig, launchContext);
+1082:         }
+1083:         let session;
+1084:         let closedExisting;
+1085:         let handedToRegistration = false;
+1086:         try {
+1087:             // A persisted thread can have only one writer, even when its turn is idle.
+1088:             await this.closeReloadedSession(existing.session, agentId);
+1089:             await this.drainSessionEvents(agentId);
+1090:             this.cancelRunningProviderSubagents(agentId);
+1091:             this.clearBackgroundWork(agentId);
+1092:             closedExisting = this.prepareAgentForClosure(existing, "agent reloaded");
+1093:             await this.persistSnapshot(closedExisting);
+1094:             this.assertAcceptingAgentRegistrations();
+1095:             this.paseoToolPolicies.set(agentId, paseoToolPolicy);
+1096:             const launchedOptions = this.launchOptionsFor({ client, own: storedConfig.providerOptions });
+1097:             session = handle
+1098:                 ? await client.resumeSession(handle, providerLaunchConfig, launchContext)
+1099:                 : await client.createSession(providerLaunchConfig, launchContext);
+1100:             await this.requireExternalMcpSupport(session, providerLaunchConfig, launchContext);
+1101:             this.assertAcceptingAgentRegistrations();
+1102:             if (rehydrateFromDisk) {
+1103:                 // Wipe the in-memory timeline so registerSession mints a new epoch and
+1104:                 // hydrateTimelineFromProvider re-streams the freshly read provider history.
+1105:                 this.timelineStore.delete(agentId);
+1106:                 for (const event of this.providerSubagents.deleteParent(agentId)) {
+1107:                     this.dispatch({ type: "provider_subagent", event });
+1108:                 }
+1109:             }
+1110:             // Preserve existing labels and timeline during reload.
+1111:             handedToRegistration = true;
+1112:             return this.registerSession(session, storedConfig, agentId, {
+1113:                 launchedOptions,
+1114:                 labels: existing.labels,
+1115:                 metadata: existing.metadata,
+
+agent-manager.js
+1490:             return;
+1491:         }
+1492:         try {
+1493:             await callback(agentId);
+1494:         }
+1495:         catch (error) {
+1496:             this.logger.warn({ err: error, agentId }, "onAgentArchived callback failed");
+1497:         }
+1498:     }
+1499:     dispatchStoredAgentState(record) {
+1500:         const updatedAt = new Date(record.updatedAt);
+1501:         const attention = extractAttention(record);
+1502:         this.dispatch({
+1503:             type: "agent_state",
+1504:             agent: {
+1505:                 id: record.id,
+1506:                 provider: record.provider,
+1507:                 cwd: record.cwd,
+1508:                 workspaceId: record.workspaceId,
+1509:                 owner: record.owner,
+1510:                 session: null,
+1511:                 capabilities: STORED_AGENT_CAPABILITIES,
+1512:                 config: buildStoredAgentConfig(record),
+1513:                 runtimeInfo: record.runtimeInfo,
+1514:                 lifecycle: "closed",
+1515:                 createdAt: new Date(record.createdAt),
+1516:                 updatedAt,
+1517:                 availableModes: [],
+1518:                 controls: record.controls,
+1519:                 effectiveOptions: this.effectiveOptionsFor(record.provider, record.config?.providerOptions ?? undefined),
+1520:                 currentModeId: record.lastModeId ?? null,
+1521:                 pendingPermissions: new Map(),
+1522:                 bufferedPermissionResolutions: new Map(),
+1523:                 inFlightPermissionResponses: new Set(),
+1524:                 pendingReplacement: false,
+1525:                 activeForegroundTurnId: null,
+1526:                 activeTurnId: null,
+1527:                 activeTurnStartedAt: null,
+1528:                 foregroundTurnWaiters: new Set(),
+
+plugin-provider.js
+780:     async resumeSession(handle, overrides, launchContext) {
+781:         if (!overrides?.cwd) {
+782:             throw new Error(`Plugin provider '${this.provider}' requires cwd to resume a session`);
+783:         }
+784:         return await this.openSession({
+785:             config: { ...overrides, provider: this.provider, cwd: overrides.cwd },
+786:             launchContext,
+787:             persistence: decodePersistence(handle),
+788:             history: "replay",
+789:             persist: true,
+790:         });
+
+plugin-provider.js
+851:     async openSession(input) {
+852:         const sessionId = randomUUID();
+853:         const bridge = await this.runtime.openSession({
+854:             sessionId,
+855:             config: mapSessionConfig(input.config, input.launchContext, input.persist),
+856:             persistence: input.persistence,
+857:             history: input.history,
+858:         });
+859:         const forget = () => {
+860:             for (const [id, owner] of this.rootsBySession) {
+861:                 if (owner === session)
+862:                     this.rootsBySession.delete(id);
+863:             }
+864:         };
+865:         const bind = (next) => {
+866:             this.rootsBySession.set(next.id, session);
+867:             this.attachPendingChildren();
+868:         };
+869:         const config = mapSessionConfig(input.config, input.launchContext, input.persist);
+870:         const session = new PluginAgentSession(this.provider, bridge, forget, async (persistence, state, options) => {
+871:             forget();
+872:             return await this.runtime.openSession({
+873:                 sessionId: randomUUID(),
+874:                 config: {
+875:                     ...config,
+
+plugin-provider.js
+1660: function persistenceHandle(provider, persistence) {
+1661:     return {
+1662:         provider,
+1663:         sessionId: encodePersistence(persistence),
+1664:         metadata: { pluginProviderPersistence: persistence },
+1665:     };
+1666: }
+1667: function encodePersistence(persistence) {
+1668:     return `plugin:${JSON.stringify(persistence)}`;
+1669: }
+1670: function decodePersistence(handle) {
+1671:     const fromMetadata = handle.metadata?.pluginProviderPersistence;
+1672:     if (fromMetadata !== undefined) {
+1673:         return ProviderPersistenceSchema.parse(fromMetadata);
+1674:     }
+1675:     return decodePersistenceId(handle.sessionId);
+1676: }
+1677: const ProviderPersistenceSchema = z
+1678:     .object({ version: z.number().int().nonnegative(), data: z.json() })
+1679:     .strict();
+1680: function decodePersistenceId(id) {
+1681:     if (!id.startsWith("plugin:"))
+1682:         throw new Error("Invalid plugin provider persistence handle");
+1683:     return ProviderPersistenceSchema.parse(JSON.parse(id.slice("plugin:".length)));
+1684: }
+
+agent-storage.js
+30: const PERSISTENCE_HANDLE_SCHEMA = z
+31:     .object({
+32:     provider: z.string(),
+33:     sessionId: z.string(),
+34:     nativeHandle: z.any().optional(),
+35:     metadata: z.record(z.string(), z.any()).optional(),
+36: })
+37:     .nullable()
+38:     .optional();
+39: const RAW_STORED_AGENT_SCHEMA = z.object({
+40:     id: z.string(),

@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "kind": "offline-plan",
+  "dryRun": true,
+  "productionReady": false,
+  "eligibleForRehearsal": true,
+  "actualPaseoVersion": "0.16.0-beta.1",
+  "candidateHash": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+  "sourceSnapshotHash": "5c762b304f2b766cd59324e334c2e4eb4d53dfc0f4fa0ff63539fac54b38a44e",
+  "files": {
+    "agents/0/approvals": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "agents/0/queue": "0fd1a0290e8acb692149b55faa0a4347753f557ab8cbeda3dbfa29083780032e",
+    "agents/0/replay": "f52ba1e229e8ffe61b70a7cc46db9c997a2076efb283bf61e83bd64d1bb9923e",
+    "agents/0/timeline": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "config": "d0dd43126238b63f13f6dc39f084665e496293ed96f0828c64b82a5556018ed6",
+    "registry": "1ce957ad08ffca0745d6141d4bdd93e41a426089cdfef3c141a01886a27fb46b",
+    "version": "283b006af6df8aa9938cd5aea78841dbeeaec9b0609de249d97ffa768f84cd3d"
+  },
+  "counts": {
+    "agents": 1,
+    "queued": 0,
+    "writing": 0,
+    "verifying": 0,
+    "unverified": 0,
+    "settled": 0,
+    "approvals": 0
+  },
+  "mappings": [
+    {
+      "agentId": "agent-1",
+      "acpSessionId": "terminal-acp-1",
+      "claudeSessionId": "claude-1",
+      "runId": "run-1",
+      "terminalId": "term-1",
+      "generation": 1,
+      "epoch": 1,
+      "proposedHandle": {
+        "provider": "terminal-claude",
+        "sessionId": "terminal-acp-1",
+        "metadata": {
+          "pluginProviderPersistence": {
+            "version": 1,
+            "data": {
+              "sessionId": "terminal-acp-1"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "policy": {
+    "resendUncertain": false,
+    "replayEmitsNewMessages": false,
+    "replayEmitsCompletionNotifications": false,
+    "createReplacementAgent": false,
+    "cleanupAllowed": false,
+    "exclusiveWriterRequired": true,
+    "backupContainsCredentials": false,
+    "backupCreated": false
+  },
+  "issues": [
+    {
+      "code": "PRODUCTION_ADAPTER_UNVERIFIED",
+      "location": "integration"
+    }
+  ]
+}
