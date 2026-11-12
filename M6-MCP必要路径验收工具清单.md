@@ -1,0 +1,95 @@
+# M6-MCP 必要路径验收工具清单
+
+组合树：`C:/Users/程环宇/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112`
+基线 HEAD：`d283350930c2637d47733d92544f95b6423f10fe`
+组合产品 HEAD：`240cf49fc110023b3c45c6a6f1825fc2a3e6988a`
+Node：`v26.13.0`
+本清单只整理**现存**材料测试、HTTP 边界和 listener 测试的命令与证据，供下一段 HTTPS 接线复用；本段未新建空框架，未把历史未跑项写成通过。
+
+## 0. 本段组合检查（已实跑）
+
+| 检查 | 命令 | 结果 | 证据 |
+|---|---|---|---|
+| 工作树干净 | `git status --porcelain=v1`（开工前后） | 空 | 本报告 |
+| 产品字节 | `Get-FileHash -Algorithm SHA256` 六文件 | 6/6 与任务单期望逐字匹配 | `artifacts/m6-ds-integration-base/verification.json` |
+| stage 差异范围 | `git diff --name-status d283350 -- stage` | 仅 A `hook-request-target.mjs`、M `hook-server.mjs`、A `native-mcp-tls-listener.mjs`，共 272 insertions | 同上 |
+| 语法 | `node --check` 五项产品 | 5/5 exit 0；`native-mcp-private-config.mjs` 本段未变，只核 SHA | 同上 |
+| 空白 | `git -c core.whitespace=cr-at-eol diff --check d283350`；`git diff --check` | 均 exit 0 | 同上 |
+| HTTP 19 项 | `node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs` | exit 0；tests 19 / pass 19 / fail 0 / cancelled 0 / skipped 0 / duration 3282.0442 ms | `artifacts/m6-ds-integration-base/http-19.log`（首次 ENOENT 环境失败原样保留在 `http-19-attempt1-enoent.log`） |
+
+运行前置：`tests/r3/tmp` 是 `.gitignore` 忽略的运行时父目录，必须存在；本段只在本地创建该目录，未改测试。首次运行为此报 `ENOENT mkdtemp`，不是断言失败。
+
+## 1. 材料测试（DS1a 私密 store / registry TLS）
+
+| 项目 | 精确命令 | 历史结果（已验，不在本段重跑） | 证据 |
+|---|---|---|---|
+| TLS 九项 | `node --test --test-timeout=45000 tests/m6-mcp-registry-tls.test.mjs` | 9 tests / 9 pass / 0 fail，exit 0 | `artifacts/m6-ds-tls-store/green-new-tests-tap.log`；索引 `evidence-index.md` |
+| 私密配置十二项 | `node --test --test-timeout=45000 tests/m6-mcp-private-config.test.mjs` | 12 tests / 12 pass / 0 fail，exit 0 | `artifacts/m6-ds-tls-store/green-private-tap.log` |
+| 返工1（末次 owner await 后复核） | `node --test --test-timeout=45000 tests/m6-mcp-registry-tls-rework1.test.mjs` | 8 tests / 8 pass / 0 fail，exit 0（原 TLS 9/9 同轮绿） | `rework1-main-short-tap.log`、`rework1-green-short-tap.log`、`rework1-evidence-index.md` |
+| 返工2（keyRoot 生成前拦截） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-registry-tls-rework2.test.mjs` | 7 tests / 7 pass / 0 fail，exit 0 | `rework2-green-tap.log`、`rework2-r2a.json`、`rework2-command-exits.json` |
+| 返工3（不复制含密钥源到 decoy） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-registry-tls-rework2.test.mjs` | 8 tests / 8 pass / 0 fail，exit 0 | `rework3-green-tap.log`、`rework3-r2b-green.json`、`rework3-command-exits.json` |
+
+边界说明：
+
+- 上述历史证据分别在 `74517c7`、`2620d74`、`303b098` 等固定基线上取得，本组合树未重跑；不能把历史日志当成对 `240cf49` 的新鲜验证。
+- DS1a 报告记录 identity 19 项在 Node v26 + 中文空格路径下有 5 个既有失败（基线同样失败），与本路径产品无关；本段按任务单未重跑。
+- 材料测试只证明 store/TLS 原语；不证明 coordinator 已接线、证书已安装或原版 Claude 已使用该材料。
+
+## 2. HTTP 边界
+
+| 项目 | 精确命令 | 结果 | 证据 |
+|---|---|---|---|
+| 原 hook HTTP 基线 | `node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs` | 历史基线 11 pass / 0 fail，exit 0 | `artifacts/m6-ds-http-boundary/baseline-r3-http.log` |
+| 新边界测试 | `node --test --test-timeout=45000 tests/m6-http-namespace.test.mjs` | 历史红 1 pass / 7 fail，exit 1；修后 8 pass / 0 fail，exit 0 | `red-new-tests.log`、`green-new-tests.log` |
+| 三文件联合（本段已实跑） | `node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs` | exit 0；19 pass / 0 fail / 0 skipped / 0 cancelled | `artifacts/m6-ds-integration-base/http-19.log`；历史同轮 `artifacts/m6-ds-http-boundary/final-three-files.log` |
+| 旧 HTTP MCP 边界后对照 | `node --test --test-timeout=45000 tests/m6/mcp-coordinator.test.mjs` | 基线 7/7 通过；边界后 0 pass / 7 fail，实际 404 | `baseline-mcp-coordinator.log`、`old-http-mcp-test-after-boundary.log` |
+
+边界说明：
+
+- `hook-request-target.mjs` 把 `/native-mcp*`、`/native-cli*` 等保留命名空间前置拒绝（400/404），不读 body/Authorization；原 `/terminal-chat/*` 路由与校验保持。
+- **旧 HTTP MCP 路径现被切断**：`mcp-coordinator.test.mjs` 的 7 项旧断言按设计得到 404，不能把该失败当成产品回归，也不能据此宣称原 MCP 可用。本段按任务单未重跑旧 7 项。
+- HTTP 边界只覆盖 hook HTTP 入口；不覆盖 HTTPS listener、coordinator 转发或真实 MCP 业务。
+
+## 3. HTTPS listener
+
+| 项目 | 精确命令 | 历史结果（已验，不在本段重跑） | 证据 |
+|---|---|---|---|
+| listener 正式 suite | `node --test --test-timeout=45000 tests/m6-mcp-tls-listener.test.mjs` | 27 tests / 27 pass / 0 fail / 0 skip / 0 cancel，exit 0 | `artifacts/m6-ds-https-listener/rework1-green-suite.log` |
+| listener 返工1定点探针 | `node --test --test-timeout=45000 tests/m6-mcp-tls-listener-rework1-probe.mjs` | 11 tests / 11 pass / 0 fail，exit 0 | `artifacts/m6-ds-https-listener/rework1-green-probe.log`、`rework1-facts-v26.13.0.json` |
+| Electron 生命周期定点 | Node v24.20.0 / Electron 44.2.0 下运行同探针 | 6 tests / 6 pass，exit 0 | `rework1-electron-lifecycle.log`、`rework1-facts-v24.20.0.json` |
+
+边界说明：
+
+- listener 测试使用 `127.0.0.1:0` 随机 loopback 端口，不绑定固定端口；测试只启动自有 HTTPS server，不启动 daemon、真实 Claude 或真实 MCP。
+- 已验范围是 listener 主机本身：TLS 下限、错 CA/SAN、Host/Origin/forwarded/路径/方法/body、EADDRINUSE、close gate、keepalive 503、真实 C settlement、server error、物理 close。尚未接入 coordinator 的启动/路由。
+
+## 4. 上游 261 项联合基线（仅引用，不在本段重跑）
+
+- 命令入口：`node tests/m6/run-integrated-ebb9.mjs`；实际 Node 参数含 `--test-timeout=45000 --test-concurrency=6 --test-reporter=tap`。
+- 结果：261/261，fail/skipped/cancelled 0，exit 0，78.32 秒；证据 `artifacts/m6/integrated-ebb9/joint.log`、`joint-result.json`，见 `M6-已审合并验证.md:19`。
+- 该基线为 `ebb9d79` 的已审 A/B 合并验证，与本组合树 `240cf49` 不同；不能把 261 当成对本组合的全量验收。
+
+## 5. 明确未覆盖（下一段补工具，本段不建空框架）
+
+| 层 | 当前未覆盖内容 | 现状 |
+|---|---|---|
+| coordinator 接线 | listener 启动/停止、`mcp.handle` 路由、共享 hook server 挂载、transport 与 coordinator 的组装 | 本组合只有模块与单测，没有运行接线；上游 `M6-MCP-契约.md` 的接线检查点不在本树 |
+| 启动信任 | 证书/私钥生成后的部署、用户 CA/trust root、环境变量/配置写入、启动时信任失败路径 | 未实现、未验证；不得改用户 CA/env/配置 |
+| 原版 Claude | 真实 Claude 进程、`--mcp-config`/逐 run 配置注入、同名服务器优先级冲突、真实终端会话 | 未运行；历史证据只到 fixture/fakeClaude 或纯单测 |
+| 业务层 | 真实 MCP initialize/tools/call、上游鉴权与 bearer、工具业务语义、长请求/断线结算、模型与 UI 路径 | 未验证；不能宣称 MCP 产品可用 |
+| 部署 | 安装包、daemon、迁移、默认入口切换 | 未做；本组合**不能独立部署**：旧 HTTP 路径已被 404 切断，HTTPS 尚未接线 |
+
+## 6. 下一段建议补的验收工具（待建立，不在本清单冒充已验）
+
+1. coordinator + listener + transport 的组合启动/停止测试：真实随机 loopback，核对监听、路由、gate、关闭与资源回收。
+2. 启动信任负例：材料缺失/ACL 扩大/证书不受信/端口占用，确认显式失败且不回落旧 HTTP。
+3. 原版 Claude 端到端：受控 fakeClaude 先覆盖配置注入与路由，再评估真实 Claude；同名服务器冲突必须显式阻断。
+4. 业务层：initialize/tools/list/call、上游鉴权失败、长请求与断线 unknown、结算失败仍关闭。
+5. 旧 HTTP 7 项的替换/迁移方案：由主会话裁定，不能在接线时静默改旧断言凑绿。
+
+## 7. 复跑约束
+
+- 不启动 daemon/Claude/模型/浏览器；不使用 `16868/18468/19660/19468/19662`，不触碰历史 PID 30336。
+- 仅自有随机 loopback；私钥/证书正文不入日志/git；不读活跃 runtime，不改用户 CA/env/配置。
+- 局部测试外控 120 秒；只清理自己创建且有身份账本的 ChildProcess/临时目录。
+- 先确认 `tests/r3/tmp` 存在；若缺失，只创建该 gitignored 运行目录，不改测试。

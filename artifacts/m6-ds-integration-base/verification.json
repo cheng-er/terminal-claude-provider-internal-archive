@@ -1,0 +1,85 @@
+{
+  "segment": "M6-DS MCP necessary-path isolated integration, first segment",
+  "tree": "C:/Users/程环宇/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112",
+  "node": "v26.13.0",
+  "baseHead": "d283350930c2637d47733d92544f95b6423f10fe",
+  "finalHead": "240cf49fc110023b3c45c6a6f1825fc2a3e6988a",
+  "worktreeCleanAtEnd": true,
+  "cherryPicks": [
+    {"order": 1, "source": "4c34be4944c5e108428701d40082c91476828e11", "result": "2dfe279dabb005d7be16d3a721fc3f7d4cb71edc", "conflict": false},
+    {"order": 2, "source": "e1c36d17c80a81d0ea18d661eb2d47a88899d1be", "result": "d5d5160702ee936ce7d0f7646212c423c6f23b2b", "conflict": false},
+    {"order": 3, "source": "6432d172c13e112d48ad91be7923dbd32097f090", "result": "832c5c6e5d3cc44a6e981d817072c3a7adc2604e", "conflict": false},
+    {"order": 4, "source": "394c3aa3f9bafdb5afb840be59840871c2cd2a64", "result": "9dcb1e2e350b82712dab9e9df042c3c0385d903c", "conflict": false},
+    {"order": 5, "source": "8a40d1eb3885960dccf6cd63a71172bfb43e5feb", "result": "d2c83d1ed2abb6e0874035c8e117e6c448461878", "conflict": false},
+    {"order": 6, "source": "45cb6b8ef251898e90407d68a9f74f74ddebde26", "result": "240cf49fc110023b3c45c6a6f1825fc2a3e6988a", "conflict": false}
+  ],
+  "productHashes": [
+    {"file": "stage/terminal-chat/native-mcp-registry-tls.mjs", "expected": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266", "actual": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266", "match": true},
+    {"file": "stage/terminal-chat/native-mcp-private-config.mjs", "expected": "9cd30f624b22fd082a821e6253d5e88ae514d982f6cd9a9ce830071a49ac567c", "actual": "9cd30f624b22fd082a821e6253d5e88ae514d982f6cd9a9ce830071a49ac567c", "match": true},
+    {"file": "stage/terminal-chat/hook-server.mjs", "expected": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade", "actual": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade", "match": true},
+    {"file": "stage/terminal-chat/hook-request-target.mjs", "expected": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3", "actual": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3", "match": true},
+    {"file": "stage/terminal-chat/native-mcp-tls-listener.mjs", "expected": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354", "actual": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354", "match": true},
+    {"file": "stage/terminal-chat/native-mcp-transport.mjs", "expected": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548", "actual": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548", "match": true}
+  ],
+  "stageDiffFromBase": {
+    "command": "git diff --name-status d283350 -- stage",
+    "files": [
+      {"status": "A", "path": "stage/terminal-chat/hook-request-target.mjs", "insertions": 20},
+      {"status": "M", "path": "stage/terminal-chat/hook-server.mjs", "insertions": 14},
+      {"status": "A", "path": "stage/terminal-chat/native-mcp-tls-listener.mjs", "insertions": 238}
+    ],
+    "totalInsertions": 272
+  },
+  "checks": {
+    "nodeCheck": {
+      "files": [
+        "stage/terminal-chat/native-mcp-registry-tls.mjs",
+        "stage/terminal-chat/hook-server.mjs",
+        "stage/terminal-chat/hook-request-target.mjs",
+        "stage/terminal-chat/native-mcp-tls-listener.mjs",
+        "stage/terminal-chat/native-mcp-transport.mjs"
+      ],
+      "exitCodes": [0, 0, 0, 0, 0],
+      "note": "native-mcp-private-config.mjs unchanged in this segment; verified by SHA256 only"
+    },
+    "whitespace": {
+      "command": "git -c core.whitespace=cr-at-eol diff --check d283350",
+      "exit": 0,
+      "bareCommand": "git diff --check",
+      "bareExit": 0
+    }
+  },
+  "tests": {
+    "command": "node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs",
+    "attempts": [
+      {
+        "attempt": 1,
+        "exit": 1,
+        "cause": "ENOENT: tests/r3/tmp parent directory missing (gitignored runtime directory); no product or assertion failure",
+        "log": "artifacts/m6-ds-integration-base/http-19-attempt1-enoent.log",
+        "logEncoding": "UTF-16LE (PowerShell *> default)"
+      },
+      {
+        "attempt": 2,
+        "exit": 0,
+        "tests": 19,
+        "pass": 19,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "durationMs": 3282.0442,
+        "log": "artifacts/m6-ds-integration-base/http-19.log",
+        "logSha256": "c354b957b98ee45c931ffc455c88bb18da70259bbb4c3af68c220f8197d9fdd8"
+      }
+    ],
+    "note": "tests/r3/tmp was created locally as the gitignored runtime parent required by mkdtemp; no test, stage or pin file was modified"
+  },
+  "notRunByInstruction": [
+    "TLS9 (tests/m6-mcp-registry-tls.test.mjs historical run)",
+    "private12 (tests/m6-mcp-private-config.test.mjs historical run)",
+    "listener27 (tests/m6-mcp-tls-listener.test.mjs historical run)",
+    "261 full joint suite",
+    "old HTTP MCP7 (tests/m6/mcp-coordinator.test.mjs, known 404 after boundary)"
+  ]
+}

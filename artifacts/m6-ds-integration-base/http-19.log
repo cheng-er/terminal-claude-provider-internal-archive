@@ -1,0 +1,28 @@
+✔ H1 reserved MCP/CLI roots, subpaths and queries return empty 404 for every method without touching extension or state (53.3058ms)
+✔ H2 a slow never-ending body still receives the reserved rejection without invoking extension (7.6915ms)
+✔ H2 fake request proves Authorization getter and body iterator are untouched and callbacks cannot opt out (0.3124ms)
+✔ H3 direct handler rejects ambiguous and non-canonical targets with 400 before extension (0.2721ms)
+✔ H3 raw HTTP ambiguous targets are refused without reaching extension (9.9556ms)
+ℹ Node llhttp rejects raw control characters before the product handler; the H3 direct-handler test is the product coverage for that case.
+✔ H4 lookalike namespaces and query-only references pass through to the original extension (7.7821ms)
+✔ H5 original hook routing, validation and unmanaged empty 200 are unchanged (15.1985ms)
+✔ H6 repeated rejected requests and client aborts leave no unhandled error or leaked connection (69.1136ms)
+✔ real HTTP -> mailbox -> ACP reply -> HTTP finish -> exactly one card; queued input never typed into a chooser (265.8477ms)
+✔ free-text/malformed questions are explicit denies without opening a chooser (12.95ms)
+✔ hidden real HTTP expiry and late answer cannot reverse it (82.8406ms)
+✔ visible real HTTP expiry and late answer cannot reverse it (77.183ms)
+✔ HTTP abort affects only its own card; concurrent second request remains answerable (61.039ms)
+✔ multi select toggles, removes, submits labels in original option order, mixes with single (3.604ms)
+✔ toggle does not extend deadline; managed and traditional expiry still differ (0.3383ms)
+✔ explicit free-text denied; implicit CLI Other and fixed Other labels remain supported (0.8117ms)
+✔ wrong session or wrong revision never changes selected choices; duplicate clicks rejected (0.1814ms)
+✔ real HTTP multi-select emits successive revisions and only completes HTTP on final submit (281.9316ms)
+✔ failed withdrawals do not spin on repeated mailbox changes or block the next chooser (9.0013ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3282.0442

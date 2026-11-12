@@ -1,0 +1,55 @@
+# M6 DS MCP 基础整合 — 实际命令与退出码
+# 树: C:\Users\程环宇\.paseo\worktrees\1qvms7fx\terminal-native-ds-mcp-integration-1112
+# 基线 HEAD: d283350930c2637d47733d92544f95b6423f10fe
+# 最终 HEAD: 240cf49fc110023b3c45c6a6f1825fc2a3e6988a
+# Node: v26.13.0
+# 日期: 2026-11-12
+
+git status --porcelain=v1 -b
+# -> 只有分支行，无改动
+
+git rev-parse HEAD
+# -> d283350930c2637d47733d92544f95b6423f10fe
+
+git cat-file -t 4c34be49 e1c36d17 6432d172 394c3aa3 8a40d1eb 45cb6b8e
+# -> commit（6/6 存在）
+
+git cherry-pick 4c34be4944c5e108428701d40082c91476828e11 e1c36d17c80a81d0ea18d661eb2d47a88899d1be 6432d172c13e112d48ad91be7923dbd32097f090 394c3aa3f9bafdb5afb840be59840871c2cd2a64 8a40d1eb3885960dccf6cd63a71172bfb43e5feb 45cb6b8ef251898e90407d68a9f74f74ddebde26
+# -> EXIT=0，6 个提交依次落为 2dfe279 d5d5160 832c5c6 9dcb1e2 d2c83d1 240cf49，无冲突
+
+Get-FileHash -Algorithm SHA256 native-mcp-registry-tls.mjs,native-mcp-private-config.mjs,hook-server.mjs,hook-request-target.mjs,native-mcp-tls-listener.mjs,native-mcp-transport.mjs
+# -> 6/6 与任务单期望逐字匹配（见 verification.json）
+
+git diff --stat d283350 -- stage
+# -> stage/terminal-chat/hook-request-target.mjs | 20 ++
+#    stage/terminal-chat/hook-server.mjs | 14 ++
+#    stage/terminal-chat/native-mcp-tls-listener.mjs | 238 ++++
+#    3 files changed, 272 insertions(+)
+
+git diff d283350 --name-status -- stage
+# -> A hook-request-target.mjs; M hook-server.mjs; A native-mcp-tls-listener.mjs
+
+node --check stage/terminal-chat/native-mcp-registry-tls.mjs
+node --check stage/terminal-chat/hook-server.mjs
+node --check stage/terminal-chat/hook-request-target.mjs
+node --check stage/terminal-chat/native-mcp-tls-listener.mjs
+node --check stage/terminal-chat/native-mcp-transport.mjs
+# -> 5/5 exit 0
+# native-mcp-private-config.mjs 本段未变（hash 匹配），按任务单只核 hash
+
+git -c core.whitespace=cr-at-eol diff --check d283350
+# -> EXIT=0
+git diff --check
+# -> EXIT=0
+
+node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs
+# -> 第一次 EXIT=1：ENOENT tests/r3/tmp（被 .gitignore 忽略的运行时父目录不存在，非断言失败）
+#    原始日志 http-19-attempt1-enoent.log（PowerShell *> 默认 UTF-16LE）
+# -> 创建 tests/r3/tmp（gitignored 运行目录）后原命令重跑：EXIT=0
+#    tests 19 / pass 19 / fail 0 / cancelled 0 / skipped 0 / todo 0 / duration_ms 3282.0442
+#    原始日志 http-19.log（cmd 重定向，UTF-8）
+
+git status --porcelain=v1
+# -> 空
+
+# 未运行（按任务单）：TLS9、private12、listener27、261 全量、旧 HTTP MCP7
