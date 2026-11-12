@@ -164,6 +164,23 @@ R5 只补测试，不改产品：新增 `tests/m6-mcp-coordinator-tls-early-list
 
 清理：新 suite 的每个 case 在 `artifacts/m6-ds3b1-https-run/<case>-<uuid>/`，TLS 自有 `run-*` 根由 fixture 删除；短根 `.m6tls` 由执行者按本次绝对路径清理；不写/不复制私钥；不触碰禁用端口或历史 PID 30336。
 
+### 3d-1 返工 1（R1 迁移 / R2 close 辨错 / 扩大 prepareRun 降级）
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 返工 1 新 HTTPS suite 绿（系统 Node） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-https-coordinator.test.mjs` | 13 tests / 13 pass / 0 fail / 0 skip / 0 cancel；exit 0；149.90s | `artifacts/m6-ds3b1-https-run/rework1/green-system.log` |
+| 返工 1 新 HTTPS suite 绿（固定 Node24） | 同命令 + Node24 | 13/13；exit 0；152.95s | `rework1/green-node24.log` |
+| R1 迁移测试（99b8a43） | `--test-name-pattern='G4/G5/G7 migrated'` 在 99b8a43 短路径副本 | 1/1 pass；产品已满足，补测试保护 | `rework1/r1-migrated-on-99b8a43.log` |
+| R1 辨错变异 | 副本删 `existingRun` https 期望后同 pattern | 0/1 fail；`MCP_PRIVATE_HTTPS_EXPECTED` | `rework1/mut-r1-existing-run-https.log` |
+| R2 close 变异 | 副本让 `mcp.close` 清理后必抛；G6 正常关闭 | 0/1 fail；`independent close failure` | `rework1/mut-close-after-cleanup.log` |
+| 99b8a43 扩大降级红 | 99b8a43 副本 `--test-name-pattern='G8 expanded'` | 0/1 fail；旧产品无 `mcpRunDegradable` | `rework1/red-g8-expanded-on-99b8a43.log` |
+| DS3a 回归 | 同 §3d DS3a 命令 | 26/26；exit 0；111.64s | `rework1/ds3a-regression.log` |
+| DS1b + private12 | 同 §3d DS1b 命令 | 25/25；exit 0；93.10s | `rework1/ds1b-private12.log` |
+| 定点回归六文件 | 同 §3c 六文件命令 | 36/36；exit 0；86.99s | `rework1/regression-targeted.log` |
+| HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19/19；exit 0；3.29s | `rework1/http19.log` |
+
+说明：R1 的旧 7 项→新断言映射见实施报告「返工 1」表；R2 的 fixture close 已传播 mcp.close/listener.close，`dispose` 仅供 `t.after` 尽力清理。扩大降级由 `ManagedOwner.mcpRunDegradable` 承担，acceptMcp 的 `mcpDegradable` 不变。
+
 ## 4. 上游 261 项联合基线（仅引用，不在本段重跑）
 
 - 命令入口：`node tests/m6/run-integrated-ebb9.mjs`；实际 Node 参数含 `--test-timeout=45000 --test-concurrency=6 --test-reporter=tap`。

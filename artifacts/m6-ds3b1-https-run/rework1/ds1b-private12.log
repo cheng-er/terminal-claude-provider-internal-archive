@@ -1,0 +1,34 @@
+鉁?T5 current, pending and post-await formal checks reject stale authority; same physical refresh keeps run CA/ref (16582.5287ms)
+鉁?T5c launcher rechecks original binding and independent context after its last await (7848.7881ms)
+鉁?T5b pending takeover HTTPS target passes only with dispatched target context and current source generation (9979.0518ms)
+鉁?T6 program/hash/runtime/CA mismatches refuse before spawn; normal child env carries only the verified CA (13754.1891ms)
+鉁?T7 CA env is local, empty/same-path accepted, conflicts rejected without reading or changing user files (17179.6036ms)
+鉁?T8b child-process create write failure and write+cleanup failure keep primary failure and protected orphan (14798.1302ms)
+鉁?T8 read EIO and removal failure preserve the primary failure and never publish a usable reference (12736.9478ms)
+鉁?T1 HTTPS run config is a protected three-file public-trust attachment with a fresh bearer (13974.4932ms)
+鉁?T2 HTTPS expectation is mandatory and strict; legacy HTTP and ambiguous origins are explicit rejects (10022.4816ms)
+鉁?T3 owner failure, unresolved sends, argument mutation, CA change and stale lease fail closed (20423.7576ms)
+鉁?T3b real lease release during readTrust cannot publish; late gate flip blocks creation (10775.7939ms)
+鉁?T3c extra caller arguments cannot displace the internal lease; expired second owner await always rejects (11236.9244ms)
+鉁?T4 record/config/CA tamper, ACL, junction and registry/time mismatch are rejected without key copies (24251.7441ms)
+鉁?snapshot references contain no cap/path; reading requires exact freshly supplied formal open and generation type (3405.5667ms)
+鉁?run config contains independent local bearer and no upstream cap or snapshot ref; Windows owner/protected DACL is verified (3486.0329ms)
+鉁?run config rejects generation syntax collisions arbitrary targets and unexpected reference fields (1071.7335ms)
+鉁?config content digest and owner are checked each read; no arbitrary file path is accepted (2737.3925ms)
+鉁?ACL broadening and private-root reparse are rejected without silently repairing access (3090.8041ms)
+鉁?locked methods consume scoped opaque lease without reacquiring; ordinary calls cannot borrow another task lock (2745.806ms)
+鉁?shared unresolved request blocks new snapshots run configs and revocation, and settlement releases exactly that fence (3420.506ms)
+鉁?managed launcher appends only the verified private local config without strict mode or exposing secrets in job/receipt (3268.8339ms)
+鉁?managed launcher refuses upstream refs wrong run metadata digest corruption and absent trusted root before child starts (4295.7122ms)
+鉁?formal refresh preserves local run route/config while old launch job and rotated config refs lose authority (6131.0915ms)
+鉁?launcher waits for parent recovery lease release; parent returns terminal creation before waiting for child readiness (2257.5406ms)
+鉁?pending takeover config requires dispatched target context and independently current source formal generation (2621.4941ms)
+鈩?tests 25
+鈩?suites 0
+鈩?pass 25
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 93101.8166
+EXIT=0

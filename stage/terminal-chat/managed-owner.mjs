@@ -50,6 +50,17 @@ export class ManagedOwner{
   await recoveryLease(this.directory,sid,async()=>{const file=managedPath(this.directory,sid),b=await readJson(file),status=this.mcpRefresh.status(sid);if(!b?.mcpAvailability||!status||['done','cancelled'].includes(status.state))return;this.setMcpAvailability(b,b.mcpAvailability.code,status);await this.persist(file,b);});
  }
  mcpDegradable(error){return blockedRunCodes.has(error.code)&&!['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT'].includes(error.code);}
+ mcpRunDegradable(error){
+  const blocked=new Set(['MCP_RUN_UNRESOLVED','MCP_RECEIPT_UNRESOLVED','MCP_SETTLEMENT_FAILED','MCP_RECEIPT_MISMATCH','MCP_EVIDENCE_INVALID']);
+  const allowed=(value,seen=new WeakSet())=>{
+   if(!value||typeof value!=='object'||seen.has(value))return false;
+   seen.add(value);
+   const children=[...(Array.isArray(value.errors)?value.errors:[]),...('cause'in value&&value.cause!==undefined?[value.cause]:[])];
+   if(children.length)return children.every(child=>allowed(child,seen))&&(typeof value.code!=='string'||value.code.startsWith('MCP_')&&!blocked.has(value.code));
+   return typeof value.code==='string'&&value.code.startsWith('MCP_')&&!blocked.has(value.code)&&!value.code.startsWith('NATIVE_RUN_');
+  };
+  return allowed(error);
+ }
  async acceptMcp(b,intent,agent,{lease,file}){
   if(!this.mcp)return b;
   if(agent.archivedAt){this.mcpRefresh.cancel(b.acpSessionId);this.mcp.revokeAuthority(b.acpSessionId);this.clearMcpAvailability(b);return b;}
@@ -324,7 +335,7 @@ export class ManagedOwner{
   const job=path.join(this.directory,'launch',b.runId+'.json');
   if(this.mcp)try{const launch=await this.mcp.prepareRun(b,{lease});if(launch)b.nativeMcpLaunchContext=launch;else delete b.nativeMcpLaunchContext;}
   catch(error){
-   if(!this.mcpDegradable(error))throw error;
+   if(!this.mcpRunDegradable(error))throw error;
    delete b.nativeMcpLaunchContext;this.setMcpAvailability(b,error.code);this.log('managed-mcp-unavailable',{sessionId:b.acpSessionId,code:error.code});
   }
   const spec=await buildLaunchSpec({directory:this.directory,runtime:await runtimeForBinding(this.directory,this.runtime,b),binding:b});this.mcp?.attachJob(spec,b.nativeMcpLaunchContext);if(recoverySourceRunId)b.recoveryStart={sourceRunId:recoverySourceRunId,agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,provider:'terminal-claude',resumeSessionId:spec.claudeSessionId,options:{...spec.effectiveOptions},program:spec.program,args:spec.args};await atomicJson(job,spec);await this.persist(file,b);

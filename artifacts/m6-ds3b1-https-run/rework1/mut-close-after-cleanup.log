@@ -1,0 +1,21 @@
+鉁?G6 an in-flight HTTPS flow is settled before close resolves (12952.1852ms)
+鈩?tests 1
+鈩?suites 0
+鈩?pass 0
+鈩?fail 1
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 13452.5507
+
+鉁?failing tests:
+
+test at tests\m6-mcp-https-coordinator.test.mjs:109:1
+鉁?G6 an in-flight HTTPS flow is settled before close resolves (12952.1852ms)
+  Error: independent close failure
+      at Object.close (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-mutclose/stage/terminal-chat/native-mcp-coordinator.mjs:134:62)
+      at async Object.close (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-mutclose/tests/m6-mcp-https-coordinator-fixture.mjs:43:73)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-mutclose/tests/m6-mcp-https-coordinator.test.mjs:118:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+EXIT=1

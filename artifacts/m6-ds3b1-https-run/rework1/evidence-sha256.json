@@ -1,0 +1,67 @@
+{
+  "createdAt": "2026-11-12T19:28:58.015Z",
+  "baseline": "99b8a43aabf52947bb711d3bc5182d55d86ee68e",
+  "logs": [
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/debug-g8-expanded.log",
+      "bytes": 533,
+      "sha256": "99dc2b806004ff67607361e3d0b3109677c07850b65d9e2f48538c91dec0875b"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/debug-new-suite.log",
+      "bytes": 1271,
+      "sha256": "16bdbe75a1478657652eaf22d168fed83eb3569d4d453dbc2ca856e4d3c4569c"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/ds1b-private12.log",
+      "bytes": 3192,
+      "sha256": "10981c4170c1ddd5dda1727104f28f765861ddf835b781144e63eec5fdfd65b5"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/ds3a-regression.log",
+      "bytes": 2560,
+      "sha256": "b309eea39cf3bc33b2463ddb4d34b992ba9f4b1ad977b6edf7975212ddd10b3a"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/green-node24.log",
+      "bytes": 1478,
+      "sha256": "38dae27acf65b41ab151a308575c93d27899616815a870f6d49416dd2faef419"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/green-system.log",
+      "bytes": 1477,
+      "sha256": "92b85d65ebbf8024b25d5a28b9c220347f46c863b8163eed417e8ce0451339d7"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/http19.log",
+      "bytes": 2194,
+      "sha256": "e4a614d0df6faa063289ff8da623709640fbb1f42d09e395d1feb892b3e8aa5d"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/mut-close-after-cleanup.log",
+      "bytes": 1019,
+      "sha256": "5c2c4bcc0890d6d78403729a7766e9bb67eb37894bdb1924c40d47a6cc7983aa"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/mut-r1-existing-run-https.log",
+      "bytes": 1928,
+      "sha256": "e7c1328de6aaf2573c15b359c1e2596101d043f524bc8717cb747eafb201a66d"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/r1-migrated-on-99b8a43.log",
+      "bytes": 248,
+      "sha256": "5bcab249cd2726e5409f2129c621326a9eaf342c7dde542c7e55da552e89e5e0"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/red-g8-expanded-on-99b8a43.log",
+      "bytes": 1012,
+      "sha256": "89260a1573a8de8325d36f1206ea396c5ed62b6ba0da22da5e74774eafa4b27d"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework1/regression-targeted.log",
+      "bytes": 3471,
+      "sha256": "bcf649b5e5f11adc28b3fa86a6c704b112c1400ae6165fce7241a76e0703d6f0"
+    }
+  ],
+  "note": "DS3b-1 rework1 evidence; product hashes in hashes.json."
+}

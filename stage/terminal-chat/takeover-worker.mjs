@@ -212,7 +212,7 @@ export class TakeoverWorker{
      // local file to fresh upstream; historical launch/job/receipt stays intact.
      try{launch=await this.o.mcp.prepareRun(target,{lease,pending:true,runConfig:launch.runConfig});}
      catch(error){
-      if(!this.o.mcpDegradable(error))throw error;
+      if(!this.o.mcpRunDegradable(error))throw error;
       degraded=true;launch=null;delete current.nativeMcpLaunchContext;
       this.o.setMcpAvailability(current,error.code);this.log('managed-mcp-unavailable',{sessionId:ctx.key,code:error.code});
      }
@@ -267,7 +267,7 @@ export class TakeoverWorker{
       const launch=await this.o.mcp.prepareRun({...b,runId:spec.runId,state:'starting',terminalVisible:true},{lease,pending:true});
       return launch?{...spec,nativeMcpLaunchContext:launch}:spec;
      }catch(error){
-      if(!this.o.mcpDegradable(error))throw error;
+      if(!this.o.mcpRunDegradable(error))throw error;
       delete b.nativeMcpLaunchContext;this.o.setMcpAvailability(b,error.code);this.log('managed-mcp-unavailable',{sessionId:ctx.key,code:error.code});await this.o.persist(keyFile(ctx.key),b);
       const next={...spec};delete next.nativeMcpLaunchContext;return next;
      }

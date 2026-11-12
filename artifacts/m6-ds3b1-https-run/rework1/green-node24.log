@@ -1,0 +1,22 @@
+鉁?G1 prepareRun signs an HTTPS run bound to the live listener origin and public CA (18841.4975ms)
+鉁?G2/G4 formal refresh reuses the same HTTPS run config through existingRun and revokes the stale formal (18735.3742ms)
+鉁?G4/G5/G7 migrated old coordinator behaviors: periods, CA, reconnect, pending target and failed publication (41096.5262ms)
+鉁?G3 HTTP namespace rejects the HTTPS bearer and legacy HTTP records are explicit (11425.2045ms)
+鉁?G5 a pending HTTPS target has no admission until the binding commit (13069.0214ms)
+鉁?G6 an in-flight HTTPS flow is settled before close resolves (13635.9675ms)
+鉁?G6 a listener server-error closes with an error and preserves settled receipt evidence (13532.4552ms)
+鉁?G7 a restarted coordinator rejects the old HTTPS route and requires a new formal open (22320.1007ms)
+鉁?G8 managed-owner start degrades blocked prepareRun codes but keeps receipt/unknown errors blocking (19.9174ms)
+鉁?G8 expanded prepareRun degradation covers MCP_TLS/MCP_PRIVATE positives, blocking codes, aggregates and non-MCP errors (74.1965ms)
+鉁?G8 acceptMcp keeps its original blockedRunCodes behavior (0.7636ms)
+鉁?G8 takeover prepareLaunch degrades a blocked prepareRun and keeps receipt/unknown errors blocking (34.0789ms)
+鉁?G8 takeover switch degrades a blocked prepareRun and persists no MCP context (26.8493ms)
+鈩?tests 13
+鈩?suites 0
+鈩?pass 13
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 152950.7592
+EXIT=0

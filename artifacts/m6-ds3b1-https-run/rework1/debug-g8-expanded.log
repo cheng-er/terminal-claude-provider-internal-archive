@@ -1,0 +1,13 @@
+鉁?G8 expanded prepareRun degradation covers MCP_TLS/MCP_PRIVATE positives, blocking codes, aggregates and non-MCP errors (64.2219ms)
+鉁?G8 acceptMcp keeps its original blockedRunCodes behavior (0.891ms)
+鉁?G8 takeover prepareLaunch degrades a blocked prepareRun and keeps receipt/unknown errors blocking (25.1422ms)
+鉁?G8 takeover switch degrades a blocked prepareRun and persists no MCP context (23.0417ms)
+鈩?tests 4
+鈩?suites 0
+鈩?pass 4
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 234.3617
+EXIT=0

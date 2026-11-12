@@ -114,3 +114,70 @@ formal open/refresh、pending 只获启动许可、unknown 阻断、issuedOpen �
 ## 9. 证据
 
 `artifacts/m6-ds3b1-https-run/`：`green-system.log`、`green-node24.log`、`red-new-suite-on-88dbed9.log`、三个 `mut-*.log`、`ds3a-regression.log`、`ds1b-private12.log`、`regression-targeted.log`、`http19.log`、`hashes.json`、`manifest.json`、`evidence-sha256.json`。
+
+## 返工 1（R1/R2 测试与扩大降级）
+
+状态：DONE。基线/父提交 `99b8a43aabf52947bb711d3bc5182d55d86ee68e`；本返工独立本地提交。产品只改 `managed-owner.mjs`、`takeover-worker.mjs`（prepareRun 专用降级）；`native-mcp-coordinator.mjs` 的 HTTPS 签发逻辑保持 99b8a43 不变。
+
+### 1. R1：旧 7 项迁移映射
+
+新增 `G4/G5/G7 migrated old coordinator behaviors: periods, CA, reconnect, pending target and failed publication`（test:55），并补 G2/G4/G5 断言。旧 `tests/m6/mcp-coordinator.test.mjs` 7 项逐条对应：
+
+| 旧用例（删除文件 :33 起） | 新测试/断言 |
+|---|---|
+| 1. real store guard + transport route through formal refresh | G2/G4：真实 receipt 的 generation 分别属于 first/second formal；run ref 完整保留；`ca.pem` 字节等于 h.ca.certPem；两次 HTTPS 请求均 200 |
+| 2. old proposal cannot poison accepted issued tuple | 迁移测试：`accept(refreshed, first.intent)` 被拒后，当前 route 再请求仍 200 |
+| 3. disconnect/new connection refuse old files until new formal | 迁移测试中段：`mcp.invalidate()` 后 route 503；`connecting/connected` 后旧 formal accept 拒绝、route 仍 503；新 formal accept+commit 后 200 |
+| 4. pending target no admission before binding commit | G5：pending prepare 后 route 503；commit+observe 后 200。迁移测试另验 source→pending target 交替：target commit 前 503，commit 后 200，源 route 变 503 |
+| 5. failed launch context publication revokes admission | 迁移测试：注入 managed 文件 rename EIO 后 accept 拒绝，文件字节不变，target route 503；重试旧 proposal 被 `MCP_OPEN_SUPERSEDED` 拒；新 formal 后恢复 200 |
+| 6. verified existing target rebinds same private run config after formal refresh | 迁移测试：target 用 `runConfig:prior.runConfig` 重新 prepare，run ref 相同、openGeneration 更新，commit 前 503、commit 后 200 |
+| 7. replacing coordinator ownership revokes old listener | 沿用 DS3a F4（锁替换后 listener 停 accepting、旧请求 503/拒绝）与 G7（重启后旧 HTTPS route 503） |
+
+R1 产品在 99b8a43 已满足：同一迁移测试在 99b8a43 副本 **1/1 pass**（`r1-migrated-on-99b8a43.log`）。辨错变异：在副本删除 `existingRun` 的 https 期望，迁移测试 **0/1 fail**（`mut-r1-existing-run-https.log`，`MCP_PRIVATE_HTTPS_EXPECTED`）。
+
+### 2. R2：close 传播与 G6 即时核对
+
+- fixture `close` 不再吞异常：mcp.close/listener.close 错误分别收集并按 AggregateError/单错抛出；`dispose` 仅供 `t.after` 尽力清理并吞异常。
+- G6 正常关闭（test:109）：`await h.close()` 后、等待客户端前，立即断言 receipt 存在、无 in-flight、至少 complete/unknown；再断言客户端请求被拒/结束。
+- G6 listener server-error（test:123）：在途请求后触发真实 listener server error，断言 `h.close()` 以错误结束，且 close 后 receipt 无 in-flight、保留 complete/unknown，客户端结束。
+- 辨错：副本让 `mcp.close()` 完成清理后必抛 `independent close failure`，G6 正常关闭 **0/1 fail**（`mut-close-after-cleanup.log`），旧“吞异常”实现会误绿。
+
+### 3. 主会话扩大 prepareRun 降级
+
+- 新增 `ManagedOwner.mcpRunDegradable(error)`（`managed-owner.mjs:53`），与 acceptMcp 使用的 `mcpDegradable`（`:52`）分开；acceptMcp 语义不变（`G8 acceptMcp ...` test:188）。
+- 规则：错误 code 以 `MCP_` 开头且不属于 `MCP_RUN_UNRESOLVED`、`MCP_RECEIPT_UNRESOLVED`、`MCP_SETTLEMENT_FAILED`、`MCP_RECEIPT_MISMATCH`、`MCP_EVIDENCE_INVALID` 及全部 `NATIVE_RUN_*`；AggregateError/带 cause 的任一内层命中阻断集合或非 MCP 前缀即整体阻断；非 MCP 错误（EIO/未知）阻断。
+- `start`（`managed-owner.mjs:336-339`）、takeover `switch`（`takeover-worker.mjs:213-218`）、`prepareLaunch`（`:267-272`）只把 prepareRun 这次调用包入 catch；既有 context 代际检查、外层 `assertNativeRunChangeAllowed`/recoveryLease 不动。降级后清活动 binding 的 context、写 availability/notice、新 job 无 MCP 字段，不复用旧 ref、不报告签发成功。
+- 测试：`G8 expanded ...`（test:170）覆盖 MCP_TLS_OWNER_REJECTED、MCP_PRIVATE_ROUTE_CONFLICT、MCP_PRIVATE_CORRUPT 降级；阻断集合 5 个 code、NATIVE_RUN_SEND_UNRESOLVED/RECEIPT_CORRUPT、EIO/UNKNOWN、混合 AggregateError、带阻断 cause 各一条；三个调用点均有正/负例。
+- 历史材料边界：`switch` 的历史 row.launch/spec、launch receipt、原 job 保留旧 `nativeMcpLaunchContext`/`nativeMcpRunConfig`（launchProof 依赖其核对已派发目标），本段不删；被撤销的是活动 binding 的 context 与旧 route 的准入。两类结果分开写，不声称历史材料全清理，也不声称已启动目标从未带 `--mcp-config`。
+
+### 4. 返工验证
+
+| 项目 | exit/计数/时间 | 证据 |
+|---|---|---|
+| 新 HTTPS suite / 系统 Node | 0；13 tests / 13 pass / 0 fail / 0 skip / 0 cancel；149.90s | `rework1/green-system.log` |
+| 新 HTTPS suite / 固定 Node24 | 0；13/13；152.95s | `rework1/green-node24.log` |
+| 99b8a43 迁移测试 | 0；1/1 pass（产品已满足） | `rework1/r1-migrated-on-99b8a43.log` |
+| R1 辨错变异 | 1；0/1 fail | `rework1/mut-r1-existing-run-https.log` |
+| R2 close 变异 | 1；0/1 fail | `rework1/mut-close-after-cleanup.log` |
+| 99b8a43 G8 扩大降级 | 1；0/1 fail（旧产品无 mcpRunDegradable） | `rework1/red-g8-expanded-on-99b8a43.log` |
+| DS3a 回归 | 0；26/26；111.64s | `rework1/ds3a-regression.log` |
+| DS1b + private12 | 0；25/25；93.10s | `rework1/ds1b-private12.log` |
+| 定点回归六文件 | 0；36/36；86.99s | `rework1/regression-targeted.log` |
+| HTTP19 | 0；19/19；3.29s | `rework1/http19.log` |
+
+### 5. 改动位置（返工）
+
+- `stage/terminal-chat/managed-owner.mjs:52-65`：新增 `mcpRunDegradable`，保留 `mcpDegradable` 供 acceptMcp。
+- `stage/terminal-chat/managed-owner.mjs:336-339`：start 的 prepareRun 改用扩大判定。
+- `stage/terminal-chat/takeover-worker.mjs:213-218,267-272`：switch/prepareLaunch 改用扩大判定；context 代际检查仍在 catch 外。
+- `tests/m6-mcp-https-coordinator.test.mjs:55,109,123,170,188`：R1 迁移、G6 正常/server-error、扩大降级、acceptMcp 回归。
+- `tests/m6-mcp-https-coordinator-fixture.mjs:41-43`：close 传播、dispose、serverError。
+- `M6-MCP必要路径验收工具清单.md` §3d-1：返工 1 命令、变异与结果。
+
+### 6. 残余边界
+
+- R1 迁移测试在 99b8a43 已通过，说明产品旧行为已满足；本轮补的是长期回归保护，不是产品修复。
+- 扩大降级仅限 prepareRun 调用点；acceptMcp 对 `MCP_TLS_*` 仍按原 blockedRunCodes 阻断（回归保护已加）。
+- `switch` 历史 job/spec/receipt 保留旧 MCP 字段是设计要求；活动 binding 已清、旧 route 不再准入，两者不混写。
+- G6/G7 仍是进程内真实 listener + fake upstream；DS3b-2 再做真实 daemon/Claude 端到端。
+- 未改用户 CA/env/配置；未触碰禁用端口或历史 PID 30336。

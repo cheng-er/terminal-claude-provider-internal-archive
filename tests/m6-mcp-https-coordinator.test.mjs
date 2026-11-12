@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
+import https from 'node:https';
 import {randomUUID,createHash} from 'node:crypto';
 import {makeHttpsCoordinator} from './m6-mcp-https-coordinator-fixture.mjs';
 import {createHookHandler} from '../stage/terminal-chat/hook-server.mjs';
@@ -51,6 +52,32 @@ test('G2/G4 formal refresh reuses the same HTTPS run config through existingRun 
  await assert.rejects(h.accept(refreshed,first.intent));
 });
 
+test('G4/G5/G7 migrated old coordinator behaviors: periods, CA, reconnect, pending target and failed publication',async t=>{
+ const h=await makeHttpsCoordinator(t),first=await h.formal();
+ let b=await h.accept({agentId:'actor',acpSessionId:h.sid,state:'new',epoch:0},first.intent);
+ b={...b,runId:'independent',epoch:1,state:'starting'};b.nativeMcpLaunchContext=await h.prepare(b);await h.commit(b);
+ const ref=b.nativeMcpLaunchContext.runConfig,caPath=path.join(h.f.privateRoot,ref.id,'ca.pem'),ca=await fs.readFile(caPath),auth=await h.authFor(ref,b);
+ assert.equal(ca.toString(),h.ca.certPem);
+ const request=()=>new Promise((resolve,reject)=>{const req=https.request(h.tlsState.origin+auth.routePath,{method:'POST',ca,rejectUnauthorized:true,agent:false,headers:{authorization:'Bearer '+auth.secret,'content-type':'application/json'}},res=>{res.resume();res.on('end',()=>resolve(res.statusCode));});req.on('error',reject);req.end(JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'}));});
+ assert.equal(await request(),200);
+ const second=await h.formal();b=await h.accept(b,second.intent);await h.commit(b);
+ assert.deepEqual(b.nativeMcpLaunchContext.runConfig,ref);assert.deepEqual(await fs.readFile(caPath),ca);assert.equal(await request(),200);
+ for(let i=0;i<50&&nativeRunStatus({directory:h.directory,sessionId:h.sid}).some(row=>row.phase==='in-flight');i++)await new Promise(resolve=>setTimeout(resolve,20));
+ const rows=nativeRunStatus({directory:h.directory,sessionId:h.sid});assert.deepEqual(new Set(rows.map(row=>row.generation)),new Set([first.issued.generation,second.issued.generation]));assert(rows.every(row=>row.phase==='complete'));
+ await assert.rejects(h.accept(b,first.intent));assert.equal(await request(),200);
+ await h.mcp.invalidate();assert.equal(await request(),503);await h.mcp.connected(await h.mcp.connecting());await assert.rejects(h.accept(b,second.intent));assert.equal(await request(),503);
+ b=await h.accept(b,(await h.formal()).intent);await h.commit(b);assert.equal(await request(),200);
+ let target={...b,runId:'independent-target',epoch:2,state:'starting'};const prior=await h.prepare(target,{pending:true});target.nativeMcpLaunchContext=prior;b=await h.accept(b,(await h.formal()).intent);await h.commit(b);
+ target.nativeMcpLaunchContext=await h.prepare(target,{pending:true,runConfig:prior.runConfig});assert.deepEqual(target.nativeMcpLaunchContext.runConfig,prior.runConfig);assert.notEqual(target.nativeMcpLaunchContext.openGeneration,prior.openGeneration);
+ const targetAuth=await h.authFor(prior.runConfig,target),tr=()=>h.httpsRequest({routePath:targetAuth.routePath,secret:targetAuth.secret,body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/list'})});
+ assert.equal((await tr()).status,503);await h.commit(target);assert.equal((await tr()).status,200);assert.equal(await request(),503);
+ const next=await h.formal(),file=path.join(h.directory,'managed',h.sid+'.json'),before=await fs.readFile(file),rename=fs.rename;
+ fs.rename=async(from,to)=>{if(to===file)throw Object.assign(Error('independent injected publication'),{code:'EIO'});return rename(from,to);};
+ try{await assert.rejects(h.accept(target,next.intent),{code:'EIO'});}finally{fs.rename=rename;}
+ assert.deepEqual(await fs.readFile(file),before);assert.equal((await tr()).status,503);await assert.rejects(h.accept(target,next.intent),{code:'MCP_OPEN_SUPERSEDED'});
+ target=await h.accept(target,(await h.formal()).intent);await h.commit(target);assert.equal((await tr()).status,200);
+});
+
 test('G3 HTTP namespace rejects the HTTPS bearer and legacy HTTP records are explicit',async t=>{
  const h=await makeHttpsCoordinator(t),{intent}=await h.formal();
  let binding={agentId:'actor',acpSessionId:h.sid,state:'new',epoch:0};
@@ -88,8 +115,24 @@ test('G6 an in-flight HTTPS flow is settled before close resolves',async t=>{
  const auth=await h.authFor(launch.runConfig,runBinding);
  const request=h.httpsRequest({routePath:auth.routePath,secret:auth.secret,body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}).then(value=>({value}),error=>({error}));
  for(let i=0;i<50&&h.upstreamHits()===0;i++)await new Promise(resolve=>setTimeout(resolve,20));assert.equal(h.upstreamHits(),1);
- await h.close();const result=await request;assert(result.error||result.value);
- const rows=nativeRunStatus({directory:h.directory,sessionId:h.sid});assert(rows.some(row=>row.phase==='complete'||row.phase==='unknown'),JSON.stringify(rows));
+ await h.close();
+ const rows=nativeRunStatus({directory:h.directory,sessionId:h.sid});assert(rows.length>=1,JSON.stringify(rows));assert(rows.every(row=>row.phase!=='in-flight'),JSON.stringify(rows));assert(rows.some(row=>row.phase==='complete'||row.phase==='unknown'),JSON.stringify(rows));
+ const result=await request;assert(result.error||result.value);
+});
+
+test('G6 a listener server-error closes with an error and preserves settled receipt evidence',async t=>{
+ const h=await makeHttpsCoordinator(t,{upstreamDelayMs:400}),{intent}=await h.formal();
+ let binding={agentId:'actor',acpSessionId:h.sid,state:'new',epoch:0};
+ binding=await h.accept(binding,intent);
+ const runBinding={...binding,runId:'run-g6b',epoch:1,state:'starting'};
+ const launch=await h.prepare(runBinding);runBinding.nativeMcpLaunchContext=launch;await h.commit(runBinding);
+ const auth=await h.authFor(launch.runConfig,runBinding);
+ const request=h.httpsRequest({routePath:auth.routePath,secret:auth.secret,body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}).then(value=>({value}),error=>({error}));
+ for(let i=0;i<50&&h.upstreamHits()===0;i++)await new Promise(resolve=>setTimeout(resolve,20));assert.equal(h.upstreamHits(),1);
+ h.serverError();await new Promise(resolve=>setTimeout(resolve,50));
+ await assert.rejects(h.close());
+ const rows=nativeRunStatus({directory:h.directory,sessionId:h.sid});assert(rows.length>=1,JSON.stringify(rows));assert(rows.every(row=>row.phase!=='in-flight'),JSON.stringify(rows));assert(rows.some(row=>row.phase==='complete'||row.phase==='unknown'),JSON.stringify(rows));
+ const result=await request;assert(result.error||result.value);
 });
 
 test('G7 a restarted coordinator rejects the old HTTPS route and requires a new formal open',async t=>{
@@ -124,19 +167,50 @@ test('G8 managed-owner start degrades blocked prepareRun codes but keeps receipt
  }
 });
 
+test('G8 expanded prepareRun degradation covers MCP_TLS/MCP_PRIVATE positives, blocking codes, aggregates and non-MCP errors',async t=>{
+ const directory=path.resolve('artifacts/m6-ds3b1-https-run/g8-expanded-'+randomUUID()),sid='terminal-g8x',agentId='actor',options=defaults();
+ await fs.mkdir(path.join(directory,'intents'),{recursive:true});t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const intent={agentId,acpSessionId:sid,pendingOptions:options,daemonEnv:{PASEO_AGENT_ID:agentId,PASEO_WORKSPACE_ID:'workspace',PASEO_AGENT_CWD:directory}};await atomicJson(path.join(directory,'intents',sid+'.json'),intent);
+ const runtime={hiddenTerminal:false,claudePath:process.execPath,claudeArgs:[],url:'ws://127.0.0.1:1/ws',paseoCli:{program:process.execPath,args:[]}},file=path.join(directory,'managed',sid+'.json');
+ const base={v:1,agentId,acpSessionId:sid,cwd:directory,workspaceId:'workspace',state:'new',epoch:0,pendingOptions:options,effectiveOptions:options,title:'owned'};
+ const run=async error=>{await atomicJson(file,base);let created=0;const client={createTerminal:async()=>{created++;return {terminal:{id:'term-g8x'}};},renameTerminal:async()=>({})};const mcp={context:{snapshot:()=>({bootToken:'b',connectionNonce:'c'})},prepareRun:async()=>{throw error;},attachJob(){},observeBinding(){},revokeAuthority(){}};const owner=new ManagedOwner({directory,runtime,log(){},mcp});let resolved=true;try{await owner.start(client,{...base},file,{});}catch{resolved=false;}const persisted=await readJson(file).catch(()=>null);return {resolved,created,persisted};};
+ const tls=await run(Object.assign(Error('MCP_TLS_OWNER_REJECTED'),{code:'MCP_TLS_OWNER_REJECTED'}));assert.equal(tls.resolved,true);assert.equal(tls.created,1);assert.equal(tls.persisted.mcpAvailability?.code,'MCP_TLS_OWNER_REJECTED');
+ const priv=await run(Object.assign(Error('MCP_PRIVATE_ROUTE_CONFLICT'),{code:'MCP_PRIVATE_ROUTE_CONFLICT'}));assert.equal(priv.resolved,true);assert.equal(priv.created,1);assert.equal(priv.persisted.mcpAvailability?.code,'MCP_PRIVATE_ROUTE_CONFLICT');
+ const corrupt=await run(Object.assign(Error('MCP_PRIVATE_CORRUPT'),{code:'MCP_PRIVATE_CORRUPT'}));assert.equal(corrupt.resolved,true);assert.equal(corrupt.created,1);
+ const allMcp=new AggregateError([Object.assign(Error('MCP_TLS_OWNER_REJECTED'),{code:'MCP_TLS_OWNER_REJECTED'}),Object.assign(Error('MCP_PRIVATE_CORRUPT'),{code:'MCP_PRIVATE_CORRUPT'})]);const aggregate=await run(allMcp);assert.equal(aggregate.resolved,true);assert.equal(aggregate.created,1);
+ for(const code of ['MCP_RUN_UNRESOLVED','MCP_RECEIPT_UNRESOLVED','MCP_SETTLEMENT_FAILED','MCP_RECEIPT_MISMATCH','MCP_EVIDENCE_INVALID','NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT','EIO','UNKNOWN_FAILURE']){
+  const result=await run(Object.assign(Error(code),{code}));assert.equal(result.resolved,false,code);assert.equal(result.created,0,code);
+ }
+ const mixed=await run(new AggregateError([Object.assign(Error('MCP_TLS_OWNER_REJECTED'),{code:'MCP_TLS_OWNER_REJECTED'}),Object.assign(Error('MCP_RUN_UNRESOLVED'),{code:'MCP_RUN_UNRESOLVED'})]));assert.equal(mixed.resolved,false);assert.equal(mixed.created,0);
+ const caused=await run(Object.assign(Error('MCP_TLS_OWNER_REJECTED'),{code:'MCP_TLS_OWNER_REJECTED',cause:Object.assign(Error('MCP_EVIDENCE_INVALID'),{code:'MCP_EVIDENCE_INVALID'})}));assert.equal(caused.resolved,false);assert.equal(caused.created,0);
+});
+
+test('G8 acceptMcp keeps its original blockedRunCodes behavior',async t=>{
+ const directory=path.resolve('artifacts/m6-ds3b1-https-run/g8-accept-'+randomUUID()),sid='terminal-g8a',agentId='actor';
+ t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const makeMcp=code=>({context:{snapshot:()=>({bootToken:'b',connectionNonce:'c'})},acceptOpen:async()=>{throw Object.assign(Error(code),{code});},observeBinding(){},revokeAuthority(){}});
+ const binding={agentId,acpSessionId:sid,state:'starting',runId:'run-g8a',epoch:1},intent={agentId,acpSessionId:sid},agent={id:agentId,archivedAt:null};
+ const tolerant=new ManagedOwner({directory,runtime:{},log(){},mcp:makeMcp('MCP_UPSTREAM_UNAVAILABLE')});
+ const next=await tolerant.acceptMcp({...binding},intent,agent,{lease:{},file:path.join(directory,'managed',sid+'.json')});assert.equal(next.mcpAvailability?.code,'MCP_UPSTREAM_UNAVAILABLE');
+ const strict=new ManagedOwner({directory,runtime:{},log(){},mcp:makeMcp('MCP_TLS_OWNER_REJECTED')});
+ await assert.rejects(strict.acceptMcp({...binding},intent,agent,{lease:{},file:path.join(directory,'managed',sid+'.json')}),{code:'MCP_TLS_OWNER_REJECTED'});
+});
+
 test('G8 takeover prepareLaunch degrades a blocked prepareRun and keeps receipt/unknown errors blocking',async t=>{
  const directory=path.resolve('artifacts/m6-ds3b1-https-run/g8-takeover-'+randomUUID()),sid='terminal-g8t',agentId='actor';
  await fs.mkdir(path.join(directory,'managed'),{recursive:true});t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const binding={v:1,agentId,acpSessionId:sid,cwd:directory,workspaceId:'workspace',runId:'source-run',epoch:1,state:'running',claudeSessionId:'session-g8t',effectiveOptions:{},pendingOptions:{},title:'owned'},file=path.join(directory,'managed',sid+'.json');
  await atomicJson(file,binding);
- const owner={directory,runtime:{},log(){},mcp:{prepareRun:async()=>{throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});}},persist:async(file,b)=>atomicJson(file,b),setMcpAvailability(b,code){b.mcpAvailability={version:1,source:'native-mcp-control',code,challengeHash:'x',state:'blocked',message:'unavailable'};},mcpDegradable(error){return ['MCP_UPSTREAM_UNAVAILABLE','MCP_OPEN_SUPERSEDED'].includes(error.code);}};
+ const owner={directory,runtime:{},log(){},mcp:{prepareRun:async()=>{throw Object.assign(Error('MCP_TLS_OWNER_REJECTED'),{code:'MCP_TLS_OWNER_REJECTED'});}},persist:async(file,b)=>atomicJson(file,b),setMcpAvailability(b,code){b.mcpAvailability={version:1,source:'native-mcp-control',code,challengeHash:'x',state:'blocked',message:'unavailable'};},mcpDegradable(error){return ['MCP_UPSTREAM_UNAVAILABLE','MCP_OPEN_SUPERSEDED'].includes(error.code);},mcpRunDegradable(error){return ManagedOwner.prototype.mcpRunDegradable.call(owner,error);}};
  const worker=new TakeoverWorker(owner),ctx={key:sid,operation:'op',operationId:'op',epoch:1,assertCurrent:async()=>({operation:'op',effects:{},source:{runId:'source-run'}})},spec={runId:'target-run',agentId,cwd:directory,workspaceId:'workspace',visible:true,program:'x',args:[],effectiveOptions:{}};
  const result=await worker.api({}, {}, async()=>{}).d.terminal.prepareLaunch(ctx,spec);
- assert.equal(result.nativeMcpLaunchContext,undefined);const persisted=await readJson(file);assert.equal(persisted.mcpAvailability?.code,'MCP_UPSTREAM_UNAVAILABLE');assert.equal(persisted.nativeMcpLaunchContext,undefined);
- for(const code of ['NATIVE_RUN_RECEIPT_CORRUPT','NATIVE_RUN_SEND_UNRESOLVED','UNKNOWN_FAILURE']){
-  const bad={...owner,mcp:{prepareRun:async()=>{throw Object.assign(Error(code),{code});}},mcpDegradable:error=>owner.mcpDegradable(error)};
+ assert.equal(result.nativeMcpLaunchContext,undefined);const persisted=await readJson(file);assert.equal(persisted.mcpAvailability?.code,'MCP_TLS_OWNER_REJECTED');assert.equal(persisted.nativeMcpLaunchContext,undefined);
+ for(const code of ['NATIVE_RUN_RECEIPT_CORRUPT','NATIVE_RUN_SEND_UNRESOLVED','UNKNOWN_FAILURE','MCP_RUN_UNRESOLVED','MCP_RECEIPT_UNRESOLVED','MCP_SETTLEMENT_FAILED','MCP_RECEIPT_MISMATCH','MCP_EVIDENCE_INVALID']){
+  const bad={...owner,mcp:{prepareRun:async()=>{throw Object.assign(Error(code),{code});}},mcpDegradable:error=>owner.mcpDegradable(error),mcpRunDegradable:error=>owner.mcpRunDegradable(error)};
   const w=new TakeoverWorker(bad);await assert.rejects(w.api({}, {}, async()=>{}).d.terminal.prepareLaunch(ctx,spec));
  }
+ const mixed={...owner,mcp:{prepareRun:async()=>{throw new AggregateError([Object.assign(Error('MCP_TLS_OWNER_REJECTED'),{code:'MCP_TLS_OWNER_REJECTED'}),Object.assign(Error('MCP_RUN_UNRESOLVED'),{code:'MCP_RUN_UNRESOLVED'})]);}}};
+ await assert.rejects(new TakeoverWorker(mixed).api({}, {}, async()=>{}).d.terminal.prepareLaunch(ctx,spec));
 });
 
 test('G8 takeover switch degrades a blocked prepareRun and persists no MCP context',async t=>{
@@ -157,7 +231,7 @@ test('G8 takeover switch degrades a blocked prepareRun and persists no MCP conte
  const ctx={key:sid,operation,operationId:operation,epoch:1,assertCurrent:async()=>row};
  const arg={expected:{agentId:actor,runId:sourceRun,terminalId:'hidden-g8',epoch:1},next,registration:{startId:'target-start'}};
  const client={listTerminals:async()=>({terminals:[{id:terminalId,runId:targetRun,workspaceId,name:'terminal-claude-takeover-'+targetRun}]})};
- const owner={directory,runtime:{},log(){},mcp:{prepareRun:async(_binding,{runConfig:given})=>{assert.equal(given,runConfig);throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});}},persist:async(file,b)=>atomicJson(file,b),setMcpAvailability(b,code){b.mcpAvailability={version:1,source:'native-mcp-control',code,challengeHash:'x',state:'blocked',message:'unavailable'};},mcpDegradable(error){return error.code==='MCP_UPSTREAM_UNAVAILABLE';}};
+ const owner={directory,runtime:{},log(){},mcp:{prepareRun:async(_binding,{runConfig:given})=>{assert.equal(given,runConfig);throw Object.assign(Error('MCP_PRIVATE_ROUTE_CONFLICT'),{code:'MCP_PRIVATE_ROUTE_CONFLICT'});}},persist:async(file,b)=>atomicJson(file,b),setMcpAvailability(b,code){b.mcpAvailability={version:1,source:'native-mcp-control',code,challengeHash:'x',state:'blocked',message:'unavailable'};},mcpDegradable(error){return error.code==='MCP_UPSTREAM_UNAVAILABLE';},mcpRunDegradable(error){return ManagedOwner.prototype.mcpRunDegradable.call(owner,error);}};
  const worker=new TakeoverWorker(owner);await worker.api(client,{bindings:{'hidden-g8':{agentId:actor,runId:sourceRun,workspaceId,managed:true}}},async()=>{}).d.bindings.switch(ctx,arg);
- const persisted=await readJson(file);assert.equal(persisted.nativeMcpLaunchContext,undefined);assert.equal(persisted.mcpAvailability?.code,'MCP_UPSTREAM_UNAVAILABLE');
+ const persisted=await readJson(file);assert.equal(persisted.nativeMcpLaunchContext,undefined);assert.equal(persisted.mcpAvailability?.code,'MCP_PRIVATE_ROUTE_CONFLICT');
 });
