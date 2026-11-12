@@ -1,7 +1,7 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
 import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,notice} from './managed-contract.mjs';
 import {DaemonClient} from './sdk.mjs';
-import {recoveryLease,touchRecovery,assertIssuedOpen,issueMcpOpen} from './recovery-access.mjs';
+import {recoveryLease,touchRecovery,assertIssuedOpen,issueMcpOpen,readIssuedOpen} from './recovery-access.mjs';
 import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
 import {archived} from './terminal-lease.mjs';
 import {readCoordinatorLease} from './coordinator-lease.mjs';
@@ -32,13 +32,16 @@ export class ManagedBridge{
    // Boot publishes the public connection challenge before owner.tick needs
    // this session lease. It does not wait for SessionStart or mark us bound.
    await this.bootCoordinator();
-   const context=await readReadyMcpContext(this.directory,runtime.url,{log:this.log});
-   this.issuedOpen=await issueMcpOpen(this.directory,sid,{agentId:this.intent.agentId,lifecycleGeneration:process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION,context,lease});
-   const store=await createNativeMcpPrivateStore({directory:this.directory,privateRoot:runtime.nativeMcpPrivateRoot});
-   // Issuance is deliberately never rolled back after any later failure.
-   const ref=this.mcpSnapshot?await store.locked.createUpstreamSnapshot({owner:{agentId:this.intent.agentId,sessionId:sid,generation:this.issuedOpen.generation},upstream:this.mcpSnapshot.upstream,lease}):null;
-   this.intent.nativeMcpOpen={version:1,generation:this.issuedOpen.generation,ref};
-   if(this.committed||load)await atomicJson(path.join(this.directory,'intents',sid+'.json'),this.intent);
+   const context=await this.mcpBootContext(runtime);
+   if(!context){this.issuedOpen=await readIssuedOpen(this.directory,sid).catch(()=>null);delete this.intent.nativeMcpOpen;if(this.committed||load)await atomicJson(path.join(this.directory,'intents',sid+'.json'),this.intent);}
+   else{
+    this.issuedOpen=await issueMcpOpen(this.directory,sid,{agentId:this.intent.agentId,lifecycleGeneration:process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION,context,lease});
+    const store=await createNativeMcpPrivateStore({directory:this.directory,privateRoot:runtime.nativeMcpPrivateRoot});
+    // Issuance is deliberately never rolled back after any later failure.
+    const ref=this.mcpSnapshot?await store.locked.createUpstreamSnapshot({owner:{agentId:this.intent.agentId,sessionId:sid,generation:this.issuedOpen.generation},upstream:this.mcpSnapshot.upstream,lease}):null;
+    this.intent.nativeMcpOpen={version:1,generation:this.issuedOpen.generation,ref};
+    if(this.committed||load)await atomicJson(path.join(this.directory,'intents',sid+'.json'),this.intent);
+   }
   }else{
    this.issuedOpen=null;delete this.intent.nativeMcpOpen;await assertIssuedOpen(this.directory,sid,null);
   }
@@ -46,6 +49,32 @@ export class ManagedBridge{
   this.openFailed=false;
   return {configOptions:configOptions(b?.effectiveOptions??this.options)};
   });
+ }
+ async mcpBootContext(runtime){
+  const complete=runtime.nativeMcpHttpsPort!==undefined&&runtime.nativeMcpTlsRef!==undefined&&runtime.nativeMcpTlsVerification!==undefined;
+  if(!complete){
+   // A legacy/incomplete runtime never publishes a current MCP context. A short
+   // probe preserves an already-ready local context without the old 20s wait.
+   try{return await readReadyMcpContext(this.directory,runtime.url,{timeoutMs:1000,pollMs:50,log:this.log});}catch{return null;}
+  }
+  if(await this.mcpListenerStatus(10000)!=='available')return null;
+  return readReadyMcpContext(this.directory,runtime.url,{log:this.log});
+ }
+ async mcpListenerStatus(limitMs){
+  const deadline=Date.now()+limitMs;let pid=null,startedAt=0;
+  while(Date.now()<deadline){
+   if(pid===null)try{const lease=await readCoordinatorLease(this.directory,{timeoutMs:250});pid=lease?.pid??null;startedAt=Date.parse(lease?.startedAt??'')||0;}catch{pid=null;}
+   if(pid!==null){
+    let text='';try{text=await fs.promises.readFile(path.join(this.directory,'terminal-chat-coordinator-'+pid+'.ndjson'),'utf8');}catch(error){if(error.code!=='ENOENT')throw error;}
+    for(const line of text.split('\n')){if(!line)continue;let row;try{row=JSON.parse(line);}catch{continue;}
+     if(startedAt&&!(Date.parse(row.at)>=startedAt-1000))continue;
+     if(row.event==='mcp-listening')return 'available';
+     if(row.event==='mcp-unavailable'||row.event==='mcp-disabled')return 'unavailable';
+    }
+   }
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  return 'unavailable';
  }
  async assertCurrentOpen(){if(this.openFailed)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});await assertIssuedOpen(this.directory,this.sid,this.issuedOpen);}
  async bootCoordinator(){

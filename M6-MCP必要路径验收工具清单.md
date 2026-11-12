@@ -75,6 +75,25 @@ Node：`v26.13.0`
 
 层级：只覆盖 run 记录/公开 CA 副本、verify/readAuth/revoke、原 launcher 的 program/hash/CA env 与末次 context 复核；不覆盖 coordinator 启动 listener、真实 Claude、业务 MCP 或部署。每 test 45s，单次运行外控 240s；失败注入仅在本 fixture 内替换 `fs.readFileSync` 并在 finally 还原，产品无测试故障开关。
 
+## 3c. DS3a coordinator TLS 接线（本段新增）
+
+前置：系统 Node `v26.13.0` 与固定 Node24 `D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe`（SHA256 `1c331340fa6cac5e4294725959070a143fa0507195a78ad77eed7943f719aac9`）；pinned OpenSSL `C:/Program Files/Git/usr/bin/openssl.exe`（SHA256 `063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4`）；Windows 当前用户。不启动真实 daemon/Claude/模型；不占用 `16868/18468/19660/19468/19662`；coordinator 的 daemon 连接由测试 fake SDK preload 提供；监听端口由测试用 `net.listen(0)` 临时分配；不读写真实 runtime、用户 CA、环境变量。
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 新 suite 红（aefdda4 原产品） | 在 aefdda4 的短路径副本中 `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 --test-name-pattern='F1 coordinator|F2 an incomplete|F3 invalid TLS policy|F4 prepareRun|F5 graceful close|F6 a running' tests/m6-mcp-coordinator-tls.test.mjs` | 0 pass / 6 fail；失败均为行为性（等待 `mcp-listening`/`mcp-disabled`/`mcp-unavailable` 超时；`prepareRun` 缺拒绝），无 `ERR_MODULE_NOT_FOUND` | `artifacts/m6-ds3a-coordinator-tls/red-baseline-subset.log` |
+| 新 suite 绿（系统 Node） | `node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 17 tests / 17 pass / 0 fail / 0 skip / 0 cancel；exit 0；89.44s | `artifacts/m6-ds3a-coordinator-tls/green-final-system.log` |
+| 新 suite 绿（固定 Node24） | `& 'D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe' --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 17 tests / 17 pass / 0 fail；exit 0；88.34s | `green-final-node24.log` |
+| 定点回归 | `node --test --test-timeout=45000 tests/m6/coordinator-flow.test.mjs tests/m6/mcp-admission-period.test.mjs tests/m6/mcp-issued.test.mjs tests/m6/mcp-refresh-cycles.test.mjs tests/m6/mcp-open-publication.test.mjs tests/m6/mcp-takeover-recovery.test.mjs` | 36 tests / 36 pass / 0 fail；exit 0；90.24s | `regression-targeted-final2.log`；首次 35/36 的 Windows `EPERM rename` 瞬态见 `regression-targeted-final.log`，单文件重跑 7/7 见 `regression-admission-period-retry.log` |
+| HTTP19 | 先 `New-Item -ItemType Directory -Force tests/r3/tmp`，再 `node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs` | 19 tests / 19 pass / 0 fail；exit 0；3.32s | `http19-final.log` |
+| 旧 HTTP MCP 7 项（预期红，不计回归） | `node --test --test-timeout=45000 tests/m6/mcp-coordinator.test.mjs` | 0 pass / 7 fail；exit 1；实际 404 vs 预期 200/503 | `old-mcp-coordinator-expected-red.log` |
+
+边界与清理：
+
+- 每个 case 在 `artifacts/m6-ds3a-coordinator-tls/<case>-<uuid>/`；TLS 材料由 `tests/m6-mcp-registry-tls-fixtures.mjs` 生成，测试只删除本次自有的 `run-*` 根；子进程在 `t.after` 中 kill/await；不写、不复制私钥到证据。
+- 故障注入只在 `tests/m6-mcp-coordinator-tls-preload.mjs` 的子进程内替换（首次 `coordinator.lock` 读、`https.createServer` 的 server error、`mcp.close` 失败），子进程退出即消失；产品无测试故障开关。
+- 覆盖 F1 监听/TLS/HTTP hooks、F2 旧/不全 runtime 与 open 降级、F3 五类 bootstrap 失败、F4 锁丢失与 prepareRun 谓词、F5 关闭顺序/在途结算/结算失败、F6 运行中 server-error、F7 同 ref/端口重启。未覆盖 prepareRun HTTPS URL、三处 `https` 期望、真实 Claude、业务 MCP 与部署（DS3b）。
+
 ## 4. 上游 261 项联合基线（仅引用，不在本段重跑）
 
 - 命令入口：`node tests/m6/run-integrated-ebb9.mjs`；实际 Node 参数含 `--test-timeout=45000 --test-concurrency=6 --test-reporter=tap`。
@@ -85,7 +104,7 @@ Node：`v26.13.0`
 
 | 层 | 当前未覆盖内容 | 现状 |
 |---|---|---|
-| coordinator 接线 | listener 启动/停止、`mcp.handle` 路由、共享 hook server 挂载、transport 与 coordinator 的组装 | 本组合只有模块与单测，没有运行接线；`M6-MCP-契约.md` 实际在树内，但其接线检查点不等于本组合已接线 |
+| coordinator 接线 | listener 启动/停止、`mcp.handle` 路由、共享 hook server 挂载、transport 与 coordinator 的组装 | DS3a 已接 bootstrap、HTTPS listener 生命周期、锁丢失撤权、关闭顺序与不可用降级（见 §3c）；prepareRun HTTPS URL、三处 `https` 期望、真实端到端仍未接线（DS3b） |
 | 启动信任 | 证书/私钥生成后的部署、用户 CA/trust root、环境变量/配置写入、启动时信任失败路径 | 本段 DS1b 只做 run 公开 CA 副本与原 launcher 消费；部署、用户信任库和一般 CA 兼容未验证；不得改用户 CA/env/配置 |
 | 原版 Claude | 真实 Claude 进程、`--mcp-config`/逐 run 配置注入、同名服务器优先级冲突、真实终端会话 | 树内已有原 Claude 无模型 MCP 证据（如 261 联合基线），但与本组合 `240cf49` 未实跑；本段测试用系统 Node `.exe` + 无模型子 fixture，不能等同真实 Claude 产品 |
 | 业务层 | 真实 MCP initialize/tools/call、上游鉴权与 bearer、工具业务语义、长请求/断线结算、模型与 UI 路径 | 未验证；不能宣称 MCP 产品可用 |

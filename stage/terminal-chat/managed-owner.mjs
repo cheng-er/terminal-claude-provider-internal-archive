@@ -27,7 +27,7 @@ export class ManagedSessionErrors extends AggregateError{
 export const stopHandoffPath=(directory,sid)=>{managedPath(directory,sid);return path.join(directory,'terminal-writes','stop-'+sid+'.json');};
 export async function readStopHandoff(directory,sid,b){const provided=b!==undefined,j=await readJson(stopHandoffPath(directory,sid));if(!j)return b;b??=await readJson(managedPath(directory,sid));return b&&j.v===1&&j.binding?.agentId===b.agentId&&j.binding.runId===b.runId&&j.binding.epoch===b.epoch?j.binding:provided?b:undefined;}
 export class ManagedOwner{
- constructor({directory,runtime,log,mcp}){Object.assign(this,{directory,runtime,log,mcp});this.loaded=new Set();this.stops=new Map();this.pendingStops=new Set();this.stopRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));this.takeover=new TakeoverWorker(this);if(mcp)this.mcpRefresh=createMcpRefreshScheduler({directory,mcp,log,changed:sid=>this.persistMcpAvailability(sid)});}
+ constructor({directory,runtime,log,mcp,mcpStatus}){Object.assign(this,{directory,runtime,log,mcp,mcpStatus:mcpStatus??null});this.loaded=new Set();this.stops=new Map();this.pendingStops=new Set();this.stopRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));this.takeover=new TakeoverWorker(this);if(mcp)this.mcpRefresh=createMcpRefreshScheduler({directory,mcp,log,changed:sid=>this.persistMcpAvailability(sid)});}
  async drain(){
   this.mcpRefresh?.close();
   this.flushPendingStops();
@@ -39,7 +39,7 @@ export class ManagedOwner{
  }
  async persist(file,b){try{const old=await readJson(file);if(JSON.stringify(old)!==JSON.stringify(b))await atomicJson(file,b);this.mcp?.observeBinding(b);}catch(error){this.mcp?.revokeAuthority(b.acpSessionId);throw error;}}
  setMcpAvailability(b,code,status){
-  const context=this.mcp.context.snapshot(),challengeHash=status?.challengeHash??createHash('sha256').update(JSON.stringify([context.bootToken,context.connectionNonce])).digest('hex');
+  const context=this.mcp?.context?.snapshot(),challengeHash=status?.challengeHash??createHash('sha256').update(JSON.stringify([context?.bootToken??null,context?.connectionNonce??null])).digest('hex');
   const failed=status?.state==='failed',active=['queued','validating','running','awaiting-open'].includes(status?.state),message=failed?'Paseo 工具连接未恢复，请刷新对话后重试。':active?'Paseo 工具暂不可用，正在恢复连接。':'Paseo 工具连接不可用，请刷新对话后重试。';
   b.mcpAvailability={version:1,source:'native-mcp-control',code:failed?status.code:code,challengeHash,state:status?.state??'blocked',message};
   if(!b.notice||b.notice.kind==='mcp-control-unavailable')b.notice={id:'mcp-control:'+b.acpSessionId+':'+challengeHash+':'+b.mcpAvailability.code,kind:'mcp-control-unavailable',text:message};
@@ -252,6 +252,7 @@ export class ManagedOwner{
    b.pendingOptions=intent.pendingOptions??intent.options;b.title=agent.title??agent.id.slice(0,20);b.workspaceName=project?.workspaceName??b.workspaceName??path.basename(agent.cwd);
    if(b.agentId!==agent.id){this.log('managed-identity-conflict',{agentId:agent.id,owner:b.agentId});return;}
    if(this.mcp)b=await this.acceptMcp(b,intent,agent,{lease,file});
+   else{const unavailable=this.mcpStatus?.();if(unavailable&&!agent.archivedAt)this.setMcpAvailability(b,unavailable.code);}
    const decision=action(agent,b);
    if(decision==='stop'){if(!['archived','close-timeout'].includes(b.state))this.scheduleStop(client,b,terminals,state,save,intent,file,true,{lease});else{await this.archiveBinding(b,state,save);await this.deactivate(intent);}return;}
    // A stop may finish after the coordinator sampled terminals for this tick.
