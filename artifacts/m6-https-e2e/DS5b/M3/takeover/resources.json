@@ -1,0 +1,26 @@
+﻿[
+    {
+        "ProcessId":  44700,
+        "ParentProcessId":  9892,
+        "CreationDate":  "2026-11-12T22:20:22.8496670Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5-m3take-142017\\home\" "
+    },
+    {
+        "ProcessId":  11356,
+        "ParentProcessId":  44700,
+        "CreationDate":  "2026-11-12T22:20:23.2601210Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\scripts\\supervisor-entrypoint.js\""
+    },
+    {
+        "ProcessId":  24188,
+        "ParentProcessId":  11356,
+        "CreationDate":  "2026-11-12T22:20:23.4375720Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\daemon-worker.js\""
+    },
+    {
+        "ProcessId":  44336,
+        "ParentProcessId":  24188,
+        "CreationDate":  "2026-11-12T22:20:24.9120230Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process.js\""
+    }
+]

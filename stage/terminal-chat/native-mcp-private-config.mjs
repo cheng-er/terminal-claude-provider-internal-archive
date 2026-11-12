@@ -122,6 +122,31 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
  const policy=parseTlsVerification(tlsVerification);
  const registryTls=createRegistryTlsNamespace({directory,privateRoot,windowsAcl,tlsVerification});
  windowsAcl({operation:'init',root:privateRoot});
+ const aclCache=new Map(),aclCacheLimit=128;
+ const normalized=file=>{try{return fs.realpathSync.native?fs.realpathSync.native(file):fs.realpathSync(file);}catch{throw Error('identity unavailable');}};
+ const identityOf=file=>{
+  const link=fs.lstatSync(file);if(link.isSymbolicLink())throw Error('identity unavailable');
+  const stat=fs.statSync(file,{bigint:true});if(!stat.isFile()&&!stat.isDirectory())throw Error('identity unavailable');
+  return [normalized(file),stat.dev.toString(),stat.ino.toString(),stat.size.toString(),stat.mtimeMs.toString(),stat.ctimeMs.toString()].join('|');
+ };
+ const lockFingerprint=()=>{try{const row=JSON.parse(fs.readFileSync(path.join(directory,'coordinator.lock'),'utf8'));if(!Number.isSafeInteger(row?.pid)||typeof row.token!=='string'||!row.token)return null;return row.pid+':'+row.token;}catch{return null;}};
+ function cachedRead(input,generation){
+  if(typeof generation!=='string')return windowsAcl(input);
+  const lock=lockFingerprint();if(!lock)return windowsAcl(input);
+  const folder=path.join(privateRoot,input.id);
+  if(input.exact){let names,dirs;try{dirs=fs.readdirSync(folder,{withFileTypes:true});names=dirs.filter(entry=>entry.isFile()).map(entry=>entry.name);}catch{return windowsAcl(input);}if(dirs.some(entry=>entry.isDirectory())||names.length!==input.names.length||input.names.some(name=>!names.includes(name)))return windowsAcl(input);}
+  let ids;try{ids=[identityOf(privateRoot),identityOf(folder),...input.names.map(name=>identityOf(path.join(folder,name)))];}catch{return windowsAcl(input);}
+  const cacheKey=JSON.stringify([input.id,input.names,input.exact??false,generation,lock,ids]);
+  const cached=aclCache.get(cacheKey);
+  if(cached){
+   const files=[];try{for(const name of input.names){const file=path.join(folder,name),before=identityOf(file),content=fs.readFileSync(file,'utf8'),after=identityOf(file);if(before!==after)return windowsAcl(input);files.push({name,content,sddl:cached.files[name]});}}catch{return windowsAcl(input);}
+   return {sid:cached.sid,rootSddl:cached.rootSddl,folderSddl:cached.folderSddl,files};
+  }
+  const result=windowsAcl(input),files=Object.fromEntries(result.files.map(file=>[file.name,file.sddl]));
+  aclCache.set(cacheKey,{sid:result.sid,rootSddl:result.rootSddl,folderSddl:result.folderSddl,files});
+  if(aclCache.size>aclCacheLimit)aclCache.delete(aclCache.keys().next().value);
+  return result;
+ }
  const context=owner=>({directory,sessionId:owner.sessionId});
  const names=(kind,transport='http')=>kind==='run-config'?(transport==='https'?['record.json','config.json','ca.pem']:['record.json','config.json']):['record.json'];
  function ownerOfRow(row,expected,kind){
@@ -132,7 +157,7 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
  function readRecord(ref,expected,kind){
   ref=reference(ref,kind);const owner=ownerCopy(expected,kind==='run-config');
   if(ref.generation!==owner.generation)throw fail('MCP_PRIVATE_OWNER_MISMATCH');
-  const result=windowsAcl({operation:'read',root:privateRoot,id:ref.id,names:['record.json']});
+  const result=cachedRead({operation:'read',root:privateRoot,id:ref.id,names:['record.json']},owner.generation);
   let row;try{row=JSON.parse(result.files.find(f=>f.name==='record.json').content);}catch{throw fail('MCP_PRIVATE_CORRUPT');}
   ownerOfRow(row,expected,kind);
   if(row.id!==ref.id)throw fail('MCP_PRIVATE_OWNER_MISMATCH');
@@ -140,7 +165,7 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
  }
  function read(ref,expected,kind,transport){
   const record=readRecord(ref,expected,kind);
-  const result=windowsAcl({operation:'read',root:privateRoot,id:record.ref.id,names:names(kind,transport),exact:true});
+  const result=cachedRead({operation:'read',root:privateRoot,id:record.ref.id,names:names(kind,transport),exact:true},record.owner.generation);
   return {...record,result};
  }
  function create(owner,kind,fields,config,extraFiles=[],verify){

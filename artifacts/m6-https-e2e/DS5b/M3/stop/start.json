@@ -1,0 +1,18 @@
+{
+    "daemonCommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5-m3stop-142305\\home\" ",
+    "runId":  "ds5-m3stop-142305",
+    "daemonUrl":  "ws://127.0.0.1:7892/ws",
+    "occupiedHttps":  false,
+    "startedAt":  "2026-11-12T22:23:13.7899897Z",
+    "version":  1,
+    "root":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5-m3stop-142305",
+    "ports":  {
+                  "hook":  7893,
+                  "daemon":  7892,
+                  "https":  7894
+              },
+    "launcherGate":  false,
+    "daemonPid":  44756,
+    "wrongCa":  false,
+    "holderPid":  null
+}

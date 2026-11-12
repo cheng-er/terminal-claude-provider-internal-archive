@@ -4,8 +4,8 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
-export const FIXED_C_COMMIT='7e27d1c';
-export const FIXED_C_SHA256='3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548';
+export const FIXED_C_COMMIT='bf3732e';
+export const FIXED_C_SHA256='aa1868a29c3f64e2c402084cb951bab5eb84084e1a8bff8872a2336d244b8180';
 export function fixedCSource(){
  const supplied=process.env.M6_FIXED_C_MODULE;let source;
  if(supplied){if(!path.isAbsolute(supplied))throw Error('FIXED_C_PATH_INVALID: M6_FIXED_C_MODULE must be absolute');source=fs.readFileSync(supplied);}

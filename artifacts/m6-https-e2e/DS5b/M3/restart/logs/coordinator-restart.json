@@ -1,0 +1,18 @@
+{
+  "oldLock": {
+    "pid": 1840,
+    "token": "3ddf5b97-c132-4df4-93ab-8a31170ab5a1",
+    "startedAt": "2026-11-12T22:22:26.672Z"
+  },
+  "freshLock": {
+    "pid": 20172,
+    "token": "673aa648-aa60-46ff-8feb-62fc85d82e64",
+    "startedAt": "2026-11-12T22:22:40.806Z"
+  },
+  "stale": {
+    "error": "ECONNREFUSED"
+  },
+  "route": "/native-mcp/0f62dd9d5efe4b5bb79c85e7b39b9d4a",
+  "runId": "dd3e7905-9583-4d20-98ed-988857691af1",
+  "receipts": 8
+}

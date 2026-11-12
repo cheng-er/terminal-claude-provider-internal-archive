@@ -1,0 +1,43 @@
+{
+  "status": {
+    "version": 1,
+    "pid": 2884,
+    "token": "fa156a16-6fa3-4a67-b27d-aa40663037ed",
+    "state": "unavailable",
+    "code": "EADDRINUSE",
+    "at": "2026-11-12T22:24:02.698Z"
+  },
+  "binding": {
+    "state": "running",
+    "terminalId": "121eb639-14e9-41af-bbcb-dfdbf71ff05c",
+    "nativeMcpLaunchContext": null,
+    "mcpAvailability": {
+      "version": 1,
+      "source": "native-mcp-control",
+      "code": "EADDRINUSE",
+      "challengeHash": "95cb9b4f84ceff132cc7a875d8c192bf4997016a939ee64141c1fd628c0e8738",
+      "state": "blocked",
+      "message": "Paseo 工具连接不可用，请刷新对话后重试。"
+    },
+    "notice": {
+      "id": "mcp-control:terminal-2052a708-0d8b-444e-b63b-9b93b9748549:95cb9b4f84ceff132cc7a875d8c192bf4997016a939ee64141c1fd628c0e8738:EADDRINUSE",
+      "kind": "mcp-control-unavailable",
+      "text": "Paseo 工具连接不可用，请刷新对话后重试。"
+    }
+  },
+  "notice": {
+    "id": "mcp-control:terminal-2052a708-0d8b-444e-b63b-9b93b9748549:95cb9b4f84ceff132cc7a875d8c192bf4997016a939ee64141c1fd628c0e8738:EADDRINUSE",
+    "kind": "mcp-control-unavailable",
+    "text": "Paseo 工具连接不可用，请刷新对话后重试。"
+  },
+  "started": {
+    "event": "started-process",
+    "pid": 31996,
+    "agentId": "62032864-7289-430f-8a15-9bb58f8270eb",
+    "runId": "8842ecec-2f2e-40d9-9bb3-a49ddff5be63",
+    "mcpConfigPresent": false,
+    "nodeExtraCaCertsKeys": 0,
+    "nodeExtraCaCertsMatchesRunCa": null
+  },
+  "holderPid": 7660
+}

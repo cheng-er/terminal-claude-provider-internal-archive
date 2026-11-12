@@ -1,0 +1,32 @@
+{
+  "results": [
+    {
+      "label": "binding carries HTTPS context",
+      "passed": true
+    },
+    {
+      "label": "listener available",
+      "passed": true
+    },
+    {
+      "label": "MCP before stop",
+      "passed": true
+    },
+    {
+      "label": "coordinator exits",
+      "passed": true
+    },
+    {
+      "label": "HTTPS listener closes",
+      "passed": true
+    },
+    {
+      "label": "HTTPS port is closed",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "receipts": 4,
+  "unknownReceipts": 0,
+  "bindingState": "running"
+}
