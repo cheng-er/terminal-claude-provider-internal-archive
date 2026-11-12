@@ -1,0 +1,54 @@
+{
+  "baseCommit": "1596a4b",
+  "candidateSourceHashes": {
+    "coordinator.mjs": "c7b08f31c7513032c285f2ef14fc89fa87cf26ce3de7d8ebd16d4bb05c558be9",
+    "managed-owner.mjs": "65423d134e5847e38ee0d95040a618bdb109bd0a23afb58343595dbd8ec29a2e",
+    "managed-notice.mjs": "276ff4b88c5ff0a45f9c8840ac2d2df15f5ef7990be2891bd54eccd2808d4f4c",
+    "native-mcp-coordinator.mjs": "63b634b9697f56a0a23e19a33880e2cc19e808cccc58f3708eb68b095638abdb",
+    "native-mcp-refresh.mjs": "80d81d68deb7081c3e644ca23fec81b59fcaf8e84a10fcd1a3318722fc33b422",
+    "takeover.mjs": "dbefa2b6e812f1403980fdbbac4315f0a3956b8555d74fac284b64bf580f9eff",
+    "takeover-worker.mjs": "4d8a7e9084ed894ddbf5fdf92f64a7e84a14880aebd793f52ddab148f421e427"
+  },
+  "results": [
+    {
+      "label": "initial physical task started",
+      "passed": true,
+      "elapsedMs": 3846
+    },
+    {
+      "label": "initial task idle",
+      "passed": true,
+      "elapsedMs": 5078
+    },
+    {
+      "label": "initial managed run ready",
+      "passed": true,
+      "elapsedMs": 2
+    },
+    {
+      "label": "initial MCP receipts settled",
+      "passed": true,
+      "elapsedMs": 95
+    },
+    {
+      "label": "initial official read-only MCP tools",
+      "passed": true,
+      "toolCount": 40
+    },
+    {
+      "label": "long physical task started before daemon restart",
+      "passed": true,
+      "elapsedMs": 629
+    }
+  ],
+  "agentId": "49ca330e-4097-49d9-8726-4e2ad2557a5a",
+  "sessionId": "terminal-ccfe64b3-5579-468a-8157-68adb84096d0",
+  "passed": false,
+  "error": {
+    "name": "AssertionError",
+    "code": "ERR_ASSERTION",
+    "message": "The expression evaluated to a falsy value:\n\n  assert(value?.CommandLine.includes(path.join(root,'home'))&&value.CommandLine.includes('daemon'))\n",
+    "stack": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(value?.CommandLine.includes(path.join(root,'home'))&&value.CommandLine.includes('daemon'))\n\n    at daemonIdentity (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/lifecycle-daemon-probe.mjs:6:255)\n    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/lifecycle-daemon-probe.mjs:10:202"
+  },
+  "unknownUnchanged": true
+}

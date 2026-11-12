@@ -1,5 +1,13 @@
 # A 续接锚点
 
+## 最新续接：1596 返工1候选（优先于下文历史记录）
+
+优先读 `M6-A-返工1报告.md`。本轮仅A产品生命周期/停止/接管返工，B/C文件与d804 pin未变；B5b66237候选未合，别预接新API。I-1生命周期与MCP授权解耦，锁外单flight公开refresh真正open；普通sid错误聚合可见、健康map不撤。停止持opaque lease只登记，tick finally外锁后执行，新锁核当前请求与run；unknown gate不松。I-2已applied先核原真实target/effect/job/双登记，不要求旧prepare许可fresh；未dispatch旧job拒绝、未知不重发、binding写失败route不激活。
+
+定向171/171 exit0；实际coordinator16/daemon19/pending-applied15，控制器均exit0、历史unknown字节不变，路径artifacts/m6/lifecycle-1596。source hash、pin与官方3文件核对final-checks.json。首轮fixture失败、旧1596 stop断言红证据保留。当前产品完成本轮候选后暂停，需原Opus复验，不能当原目标完成。
+
+I-3明确同用户非沙箱：ACL面向其他用户，未主动把cap注入Claude不意味着同用户工具无法读取私密根/任意HTTP。M1同步PS停顿/M2 route与私密记录回收登记债务。本轮自己的root17456及其重启后child42628等按原stop脚本核身份清理，19660/19468空；C六dirty与任务单保留，未知收据不清。后续仍缺真实在途MCP断线/unknown、长MCP并行CLI、传统终端全路径、60min、模型/UI，旧迁移字段损失仍阻断。
+
 本页是本 worktree 的实施续接记录，不是长期记忆。最后更新：2026-11-11 PT（日志UTC已跨11-12）。继续实施，不发最终完成回调。主会话为 a8882bd1-5bc4-41bb-9646-0d78b3deae27；仅向主会话报告，不派智能体、不读记忆库、不联系其他worker派活。
 
 ## 范围与状态

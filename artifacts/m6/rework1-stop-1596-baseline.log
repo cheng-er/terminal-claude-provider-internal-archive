@@ -1,0 +1,39 @@
+TAP version 13
+# Subtest: ordinary stop starts immediately while recovery lease is held
+not ok 1 - ordinary stop starts immediately while recovery lease is held
+  ---
+  duration_ms: 116.3343
+  type: 'test'
+  location: 'C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0\\tests\\r3\\m5-3i-stop-race.test.mjs:44:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    do not defer ordinary stop behind recovery lease
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0/tests/r3/m5-3i-stop-race.test.mjs:47:131
+    withNativeRunLease.waitMs.waitMs (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0/stage/terminal-chat/native-run-guard.mjs:58:48)
+    file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0/stage/terminal-chat/native-run-guard.mjs:18:48
+    AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+    file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0/stage/terminal-chat/native-run-guard.mjs:18:34
+    withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0/stage/terminal-chat/terminal-lease.mjs:14:58)
+    withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0/stage/terminal-chat/native-run-guard.mjs:15:9)
+    withNativeRunChange (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0/stage/terminal-chat/native-run-guard.mjs:57:9)
+    recoveryLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0/stage/terminal-chat/recovery-access.mjs:7:50)
+    TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0/tests/r3/m5-3i-stop-race.test.mjs:47:8)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 478.0883

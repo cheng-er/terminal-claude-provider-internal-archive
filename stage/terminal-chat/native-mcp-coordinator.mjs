@@ -115,7 +115,7 @@ export async function createNativeMcpCoordinator({directory,runtime,url,bootToke
    const entry={identity:Object.freeze(id),ref,pending},route=routeFor(entry,auth);staged.set(key(id),entry);routes.set(route.routePath,route);
    return Object.freeze({version:1,runConfig:ref,openGeneration:open.generation});
   },
-  observeBinding,revokeAuthority,
+  observeBinding,revokeAuthority,revokeRun:clearRun,
   attachJob(job,launch){if(launch){job.nativeMcpRunConfig=launch.runConfig;job.nativeMcpOpenGeneration=launch.openGeneration;}return job;},
   async handle(req,res){
    const pathname=typeof req.url==='string'?req.url.split('?')[0]:'',route=routes.get(pathname);

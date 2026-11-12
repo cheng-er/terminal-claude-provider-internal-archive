@@ -1,0 +1,249 @@
+{
+  "baseCommit": "1596a4b",
+  "candidateSourceHashes": {
+    "coordinator.mjs": "c7b08f31c7513032c285f2ef14fc89fa87cf26ce3de7d8ebd16d4bb05c558be9",
+    "managed-owner.mjs": "65423d134e5847e38ee0d95040a618bdb109bd0a23afb58343595dbd8ec29a2e",
+    "managed-notice.mjs": "276ff4b88c5ff0a45f9c8840ac2d2df15f5ef7990be2891bd54eccd2808d4f4c",
+    "native-mcp-coordinator.mjs": "63b634b9697f56a0a23e19a33880e2cc19e808cccc58f3708eb68b095638abdb",
+    "native-mcp-refresh.mjs": "80d81d68deb7081c3e644ca23fec81b59fcaf8e84a10fcd1a3318722fc33b422",
+    "takeover.mjs": "dbefa2b6e812f1403980fdbbac4315f0a3956b8555d74fac284b64bf580f9eff",
+    "takeover-worker.mjs": "4d8a7e9084ed894ddbf5fdf92f64a7e84a14880aebd793f52ddab148f421e427"
+  },
+  "results": [
+    {
+      "label": "initial physical task started",
+      "passed": true,
+      "elapsedMs": 3604
+    },
+    {
+      "label": "initial task idle",
+      "passed": true,
+      "elapsedMs": 5052
+    },
+    {
+      "label": "initial managed run ready",
+      "passed": true,
+      "elapsedMs": 1
+    },
+    {
+      "label": "initial MCP receipts settled",
+      "passed": true,
+      "elapsedMs": 91
+    },
+    {
+      "label": "initial official read-only MCP tools",
+      "passed": true,
+      "toolCount": 40
+    },
+    {
+      "label": "long physical task started before daemon restart",
+      "passed": true,
+      "elapsedMs": 552
+    },
+    {
+      "label": "public restartServer preserves terminals request acknowledged",
+      "passed": true
+    },
+    {
+      "label": "daemon client reconnects",
+      "passed": true,
+      "elapsedMs": 1947
+    },
+    {
+      "label": "connection challenge changed and is ready",
+      "passed": true,
+      "elapsedMs": 1947
+    },
+    {
+      "label": "automatic fresh open reaches provider gate",
+      "passed": true,
+      "elapsedMs": 1554
+    },
+    {
+      "label": "daemon reconnect rejects old route before real fresh open without new receipt",
+      "passed": true
+    },
+    {
+      "label": "new formal generation restored same physical run",
+      "passed": true,
+      "elapsedMs": 4617
+    },
+    {
+      "label": "actual unfinished physical work restores native running",
+      "passed": true
+    },
+    {
+      "label": "real Esc is physically observed",
+      "passed": true,
+      "elapsedMs": 1
+    },
+    {
+      "label": "native idle follows confirmed physical stop",
+      "passed": true,
+      "elapsedMs": 1
+    },
+    {
+      "label": "MCP receipts all complete",
+      "passed": true,
+      "elapsedMs": 84
+    },
+    {
+      "label": "history refresh receives actual new formal generation",
+      "passed": true,
+      "elapsedMs": 0
+    },
+    {
+      "label": "history refresh accepted without replay",
+      "passed": true,
+      "elapsedMs": 1
+    },
+    {
+      "label": "same run local route and original input set survive daemon restart and history refresh",
+      "passed": true
+    }
+  ],
+  "agentId": "da25ba87-44e3-4886-a0d0-1c69932f2202",
+  "sessionId": "terminal-0c90a7ec-9199-4f37-b13b-4e1434d4b6ff",
+  "before": {
+    "daemon": {
+      "pid": 17436,
+      "created": "/Date(1794462991300)/",
+      "commandHash": "e5a70d19f111dacf9b2944c2014bc0b44142f04dacafb52091d3d513d3387671",
+      "ancestry": [
+        {
+          "pid": 17436,
+          "created": "/Date(1794462991300)/",
+          "commandHash": "e5a70d19f111dacf9b2944c2014bc0b44142f04dacafb52091d3d513d3387671"
+        },
+        {
+          "pid": 29012,
+          "created": "/Date(1794462991119)/",
+          "commandHash": "75de356c6e5e269d368876a8f6559ec87cec5f026cf7b78ae6ea0d558533f855"
+        },
+        {
+          "pid": 17456,
+          "created": "/Date(1794462990715)/",
+          "commandHash": "eecfc30d4936a9c8721ef0c223bfb235487ff6e87df5ba65367075740a7b0fd2"
+        }
+      ]
+    },
+    "coordinator": {
+      "pid": 33352,
+      "created": "/Date(1794463034117)/",
+      "commandHash": "4b6ac51e38116cb5cfceb6e1cdaba3de7e3f757d931c78c92a1ca043f4a8c8a9",
+      "bootHash": "5a3d5413721e81d8059617c683995a06888101ebdb75fa31cee0ca5d0a58279e",
+      "nonceHash": "49625f6030a642a86b990e1f3b514061ae8b4d8f86bfbd49687c4434ef801dec"
+    },
+    "physical": {
+      "terminalId": "8ec15098-0660-4a40-8f96-37555a02b7c2",
+      "runId": "79ae1b6c-e4c1-4b25-8f09-76db5dcce01e",
+      "epoch": 1,
+      "claudeSessionId": "e16827c1-3b31-4ec3-ae93-4816bec59c9e",
+      "fake": {
+        "pid": 43444,
+        "created": "/Date(1794463249783)/",
+        "commandHash": "b138aec6cfc95e74a5589852f7a51705f13ee27c9bf835bbad3eec3d8c589bed"
+      },
+      "launcher": {
+        "pid": 32732,
+        "created": "/Date(1794463249033)/",
+        "commandHash": "d5ab789be112d7874004427dda3ebac2cfedc05dfd34ed6e2f915a181310523e"
+      },
+      "starts": 1,
+      "submitted": 2,
+      "deliveryIds": [
+        "753ab149-bf6c-46b5-8ebd-e2452d27850f",
+        "a3b65a8b-0607-4a5c-809c-f8e73c11b22c"
+      ]
+    },
+    "local": {
+      "ref": {
+        "version": 1,
+        "kind": "run-config",
+        "id": "f8c7de16-4a3e-4fab-8d96-10ef192b1634",
+        "generation": "1dd6584d-223d-4266-94b9-17fbf8f1e46f"
+      },
+      "routeHash": "1e775f3bc893fd8eaa6b33f7f9df522a19e7a9ced802feeb545a12217354b4cb",
+      "configHash": "ac247e88b26d790ed30c3ea9e19e5fd428a40950693061de562dd8531c163c38",
+      "aclEvidenceId": "25cf7969bd0611f11edb3a66d7622af35212904017e6e275aa6ddf9b22de4165"
+    },
+    "issued": {
+      "version": 1,
+      "agentId": "da25ba87-44e3-4886-a0d0-1c69932f2202",
+      "ordinal": 1,
+      "generation": "1_07860b5e-91d2-47ee-893f-247b6ff11a61:0d9c3391-060d-4cd3-b2bd-8b8ddb21e258:c0e0fad8-bfd6-4b0c-b9d6-aeaf147124e2"
+    }
+  },
+  "after": {
+    "daemon": {
+      "pid": 42628,
+      "created": "/Date(1794463266351)/",
+      "commandHash": "e5a70d19f111dacf9b2944c2014bc0b44142f04dacafb52091d3d513d3387671",
+      "ancestry": [
+        {
+          "pid": 42628,
+          "created": "/Date(1794463266351)/",
+          "commandHash": "e5a70d19f111dacf9b2944c2014bc0b44142f04dacafb52091d3d513d3387671"
+        },
+        {
+          "pid": 29012,
+          "created": "/Date(1794462991119)/",
+          "commandHash": "75de356c6e5e269d368876a8f6559ec87cec5f026cf7b78ae6ea0d558533f855"
+        },
+        {
+          "pid": 17456,
+          "created": "/Date(1794462990715)/",
+          "commandHash": "eecfc30d4936a9c8721ef0c223bfb235487ff6e87df5ba65367075740a7b0fd2"
+        }
+      ]
+    },
+    "coordinator": {
+      "pid": 33352,
+      "created": "/Date(1794463034117)/",
+      "commandHash": "4b6ac51e38116cb5cfceb6e1cdaba3de7e3f757d931c78c92a1ca043f4a8c8a9",
+      "bootHash": "5a3d5413721e81d8059617c683995a06888101ebdb75fa31cee0ca5d0a58279e",
+      "nonceHash": "10f07edd59e6ffc53b07f53f4b32c2f42321b4237fd2434abc8269dad3e74c8a"
+    },
+    "physical": {
+      "terminalId": "8ec15098-0660-4a40-8f96-37555a02b7c2",
+      "runId": "79ae1b6c-e4c1-4b25-8f09-76db5dcce01e",
+      "epoch": 1,
+      "claudeSessionId": "e16827c1-3b31-4ec3-ae93-4816bec59c9e",
+      "fake": {
+        "pid": 43444,
+        "created": "/Date(1794463249783)/",
+        "commandHash": "b138aec6cfc95e74a5589852f7a51705f13ee27c9bf835bbad3eec3d8c589bed"
+      },
+      "launcher": {
+        "pid": 32732,
+        "created": "/Date(1794463249033)/",
+        "commandHash": "d5ab789be112d7874004427dda3ebac2cfedc05dfd34ed6e2f915a181310523e"
+      },
+      "starts": 1,
+      "submitted": 2,
+      "deliveryIds": [
+        "753ab149-bf6c-46b5-8ebd-e2452d27850f",
+        "a3b65a8b-0607-4a5c-809c-f8e73c11b22c"
+      ]
+    },
+    "local": {
+      "ref": {
+        "version": 1,
+        "kind": "run-config",
+        "id": "f8c7de16-4a3e-4fab-8d96-10ef192b1634",
+        "generation": "1dd6584d-223d-4266-94b9-17fbf8f1e46f"
+      },
+      "routeHash": "1e775f3bc893fd8eaa6b33f7f9df522a19e7a9ced802feeb545a12217354b4cb",
+      "configHash": "ac247e88b26d790ed30c3ea9e19e5fd428a40950693061de562dd8531c163c38",
+      "aclEvidenceId": "25cf7969bd0611f11edb3a66d7622af35212904017e6e275aa6ddf9b22de4165"
+    },
+    "issued": {
+      "version": 1,
+      "agentId": "da25ba87-44e3-4886-a0d0-1c69932f2202",
+      "ordinal": 3,
+      "generation": "3_c34d7d3f-56a3-4586-8e4a-69385716d8b2:0d9c3391-060d-4cd3-b2bd-8b8ddb21e258:f8226a81-819a-4678-b7c9-7c2a53d0c942"
+    }
+  },
+  "passed": true,
+  "unknownUnchanged": true
+}

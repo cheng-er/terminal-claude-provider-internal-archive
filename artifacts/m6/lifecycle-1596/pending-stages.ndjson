@@ -1,0 +1,22 @@
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794463395367}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":3625,"at":1794463398992}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794463398993}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5088,"at":1794463404081}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794463404081}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":1,"at":1794463404082}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794463409094}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":82,"at":1794463409176}
+{"event":"begin","label":"target passes launcher verify and pauses before SessionStart","timeoutMs":20000,"at":1794463410631}
+{"event":"passed","label":"target passes launcher verify and pauses before SessionStart","passed":true,"elapsedMs":3988,"at":1794463414619}
+{"event":"begin","label":"actual terminal creation has durable applied receipt","timeoutMs":20000,"at":1794463414619}
+{"event":"passed","label":"actual terminal creation has durable applied receipt","passed":true,"elapsedMs":1,"at":1794463414620}
+{"event":"begin","label":"old coordinator exits while target is already physically dispatched","timeoutMs":20000,"at":1794463415205}
+{"event":"passed","label":"old coordinator exits while target is already physically dispatched","passed":true,"elapsedMs":809,"at":1794463416014}
+{"event":"begin","label":"new coordinator ready before target registration","timeoutMs":20000,"at":1794463416015}
+{"event":"passed","label":"new coordinator ready before target registration","passed":true,"elapsedMs":13368,"at":1794463429383}
+{"event":"begin","label":"pending recovery accepts genuine fresh formal open","timeoutMs":12000,"at":1794463429384}
+{"event":"passed","label":"pending recovery accepts genuine fresh formal open","passed":true,"elapsedMs":5029,"at":1794463434413}
+{"event":"begin","label":"same dispatched physical target dual-registers and commits after restart","timeoutMs":30000,"at":1794463434419}
+{"event":"passed","label":"same dispatched physical target dual-registers and commits after restart","passed":true,"elapsedMs":3661,"at":1794463438080}
+{"event":"begin","label":"MCP receipts all complete","timeoutMs":20000,"at":1794463444118}
+{"event":"passed","label":"MCP receipts all complete","passed":true,"elapsedMs":91,"at":1794463444209}

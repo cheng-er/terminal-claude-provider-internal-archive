@@ -1,0 +1,179 @@
+{
+  "baseCommit": "1596a4b",
+  "candidateSourceHashes": {
+    "coordinator.mjs": "c7b08f31c7513032c285f2ef14fc89fa87cf26ce3de7d8ebd16d4bb05c558be9",
+    "managed-owner.mjs": "65423d134e5847e38ee0d95040a618bdb109bd0a23afb58343595dbd8ec29a2e",
+    "managed-notice.mjs": "276ff4b88c5ff0a45f9c8840ac2d2df15f5ef7990be2891bd54eccd2808d4f4c",
+    "native-mcp-coordinator.mjs": "63b634b9697f56a0a23e19a33880e2cc19e808cccc58f3708eb68b095638abdb",
+    "native-mcp-refresh.mjs": "80d81d68deb7081c3e644ca23fec81b59fcaf8e84a10fcd1a3318722fc33b422",
+    "takeover.mjs": "dbefa2b6e812f1403980fdbbac4315f0a3956b8555d74fac284b64bf580f9eff",
+    "takeover-worker.mjs": "4d8a7e9084ed894ddbf5fdf92f64a7e84a14880aebd793f52ddab148f421e427"
+  },
+  "results": [
+    {
+      "label": "initial physical task started",
+      "passed": true,
+      "elapsedMs": 3625
+    },
+    {
+      "label": "initial task idle",
+      "passed": true,
+      "elapsedMs": 5088
+    },
+    {
+      "label": "initial managed run ready",
+      "passed": true,
+      "elapsedMs": 1
+    },
+    {
+      "label": "initial MCP receipts settled",
+      "passed": true,
+      "elapsedMs": 82
+    },
+    {
+      "label": "initial official read-only MCP tools",
+      "passed": true,
+      "toolCount": 40
+    },
+    {
+      "label": "target passes launcher verify and pauses before SessionStart",
+      "passed": true,
+      "elapsedMs": 3988
+    },
+    {
+      "label": "actual terminal creation has durable applied receipt",
+      "passed": true,
+      "elapsedMs": 1
+    },
+    {
+      "label": "old coordinator exits while target is already physically dispatched",
+      "passed": true,
+      "elapsedMs": 809
+    },
+    {
+      "label": "new coordinator ready before target registration",
+      "passed": true,
+      "elapsedMs": 13368
+    },
+    {
+      "label": "pending recovery accepts genuine fresh formal open",
+      "passed": true,
+      "elapsedMs": 5029
+    },
+    {
+      "label": "new coordinator consumes applied effect without retrying launch before registration",
+      "passed": true
+    },
+    {
+      "label": "same dispatched physical target dual-registers and commits after restart",
+      "passed": true,
+      "elapsedMs": 3661
+    },
+    {
+      "label": "MCP receipts all complete",
+      "passed": true,
+      "elapsedMs": 91
+    },
+    {
+      "label": "original job launch receipt input set and target config preserved",
+      "passed": true
+    },
+    {
+      "label": "repeated recovery poll neither starts a second target nor replays input",
+      "passed": true
+    }
+  ],
+  "agentId": "73062009-c99e-46fa-9054-58ac49d1da53",
+  "sessionId": "terminal-4a056b95-9790-4c43-bcf5-006077d28777",
+  "before": {
+    "coordinator": {
+      "pid": 33352,
+      "created": "/Date(1794463034117)/",
+      "commandHash": "4b6ac51e38116cb5cfceb6e1cdaba3de7e3f757d931c78c92a1ca043f4a8c8a9",
+      "bootHash": "5a3d5413721e81d8059617c683995a06888101ebdb75fa31cee0ca5d0a58279e",
+      "nonceHash": "10f07edd59e6ffc53b07f53f4b32c2f42321b4237fd2434abc8269dad3e74c8a"
+    },
+    "issued": {
+      "version": 1,
+      "agentId": "73062009-c99e-46fa-9054-58ac49d1da53",
+      "ordinal": 1,
+      "generation": "1_816d59b9-1cc4-4b80-af52-77dd063f56ff:0d9c3391-060d-4cd3-b2bd-8b8ddb21e258:f8226a81-819a-4678-b7c9-7c2a53d0c942"
+    },
+    "sourcePhysical": {
+      "terminalId": "712e5717-2ee3-461b-a87f-76d4fd9ccfe8",
+      "runId": "9d34cfe7-6d9a-44d6-aecc-c6ee5e1bd602",
+      "epoch": 1,
+      "claudeSessionId": "99cf96fb-6d6c-4245-a868-c997841d595a",
+      "fake": {
+        "pid": 24908,
+        "created": "/Date(1794463397683)/",
+        "commandHash": "5bce836e103028137ec2a17eaec4babbc4edc2b509284b786704830e4047eab4"
+      },
+      "launcher": {
+        "pid": 42592,
+        "created": "/Date(1794463396939)/",
+        "commandHash": "75d4a004987c09ab9cb6d6030e0d1ef37bf437e5922d3ab37490acde1a1eebc0"
+      },
+      "starts": 1,
+      "submitted": 1,
+      "deliveryIds": [
+        "24b72196-e980-453d-9a5a-2484c1d83e1b"
+      ]
+    },
+    "operation": "36ab93b8-54a3-4598-8959-32b896b06cdd",
+    "targetRunId": "2e182a85-2ead-4d35-ab8c-9e6cb8b6bc39",
+    "jobHash": "08b02a4dbe868c607d28de81009e46ff188e26e7cdabf8a40f645349bf19b1a5",
+    "receiptHash": "9a1874787e712740ceffd470c5f2e9072766b3d69cbce3e7b89ec9b4bc8f3ba3"
+  },
+  "after": {
+    "coordinator": {
+      "pid": 3764,
+      "created": "/Date(1794463427108)/",
+      "commandHash": "4b6ac51e38116cb5cfceb6e1cdaba3de7e3f757d931c78c92a1ca043f4a8c8a9",
+      "bootHash": "f539f26ba9405a738ce139a75f5e05220917628e8fac116085e347dc41a09ca0",
+      "nonceHash": "3865d00984ed85f8503ff7cd1a434f39109dcaf3af83af41c6337b0472d05ce4"
+    },
+    "issued": {
+      "version": 1,
+      "agentId": "73062009-c99e-46fa-9054-58ac49d1da53",
+      "ordinal": 2,
+      "generation": "2_eaa39a64-fcb1-4a1e-a483-08f8c622028f:5637319b-4a02-4153-a5e8-f7206649118e:88042147-832c-4a37-acda-9334a90221ee"
+    },
+    "physical": {
+      "terminalId": "1f3ac4f4-436a-4e4b-8e0e-6bf542ab856c",
+      "runId": "2e182a85-2ead-4d35-ab8c-9e6cb8b6bc39",
+      "epoch": 1,
+      "claudeSessionId": "99cf96fb-6d6c-4245-a868-c997841d595a",
+      "fake": {
+        "pid": 44296,
+        "created": "/Date(1794463414017)/",
+        "commandHash": "775316e363b91b9d89371f869323b1503a872d8cedcf4fdedf90644112a7db0c"
+      },
+      "launcher": {
+        "pid": 8928,
+        "created": "/Date(1794463413207)/",
+        "commandHash": "4092b29d09757195c8da93733cfa0c10d640d7e87e397a7276ac19a7cfdc3a01"
+      },
+      "starts": 1,
+      "submitted": 1,
+      "deliveryIds": [
+        "24b72196-e980-453d-9a5a-2484c1d83e1b"
+      ]
+    },
+    "local": {
+      "ref": {
+        "version": 1,
+        "kind": "run-config",
+        "id": "53f971fc-5ddb-41e0-966e-6232387e0928",
+        "generation": "ddd62410-f8ad-49d5-9ad8-83e9a7c7a7a2"
+      },
+      "routeHash": "67ea9510ed8e54a257ea77737000ffa39e1b0f0703b01c0b5a4efc385b818e90",
+      "configHash": "8fc6dc26e1f6998c2367f9fea23c49c5986ad0b1f2f8fb5aae4d2b310494e1dd",
+      "aclEvidenceId": "25cf7969bd0611f11edb3a66d7622af35212904017e6e275aa6ddf9b22de4165"
+    },
+    "jobHash": "08b02a4dbe868c607d28de81009e46ff188e26e7cdabf8a40f645349bf19b1a5",
+    "receiptHash": "9a1874787e712740ceffd470c5f2e9072766b3d69cbce3e7b89ec9b4bc8f3ba3"
+  },
+  "passed": true,
+  "unknownUnchanged": true
+}

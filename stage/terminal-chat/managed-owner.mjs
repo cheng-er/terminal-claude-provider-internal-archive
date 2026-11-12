@@ -8,22 +8,29 @@ import {cleanupInteractions} from './interactions.mjs';
 import {buildLaunchSpec,launchArguments} from './launch-spec.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {runtimeForBinding} from './agent-launch-runtime.mjs';
-import {assertNativeRunChangeAllowed,withNativeRunChange} from './native-run-guard.mjs';
+import {assertNativeRunChangeAllowed,assertNativeRunLease,withNativeRunChange} from './native-run-guard.mjs';
 import {TakeoverWorker} from './takeover-worker.mjs';
 import {allowsHiddenStart} from './takeover.mjs';
 import {readTakeover,activeVisibleManagedRun} from './takeover-state.mjs';
 import {retainedArchives,cleanupAttachments} from './attachment-retention.mjs';
 import {promptDraft,stableExitDraft} from './exit-draft.mjs';
 import {visibleRestartTimeoutNotice} from './managed-notice.mjs';
+import {createMcpRefreshScheduler} from './native-mcp-refresh.mjs';
+import {createHash} from 'node:crypto';
 export const managedPath=(dir,sid)=>{if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid))throw Error('Invalid managed session');return path.join(dir,'managed',sid+'.json');};
 export async function readJson(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
 export const STOP_RETRY_LIMIT=3,STOP_RETRY_MS=1000,STOP_DRAIN_MS=15000;
 const blockedRunCodes=new Set(['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT','MCP_UPSTREAM_UNAVAILABLE','MCP_OPEN_SUPERSEDED','MCP_OPEN_RECORD_CORRUPT','MCP_PRIVATE_OWNER_MISMATCH','MCP_PRIVATE_ACL_FAILED','MCP_PRIVATE_PATH_INVALID','MCP_PRIVATE_REF_INVALID','MCP_PRIVATE_CORRUPT']);
+export class ManagedSessionErrors extends AggregateError{
+ constructor(failures){super(failures.map(row=>row.error),'Managed session reconciliation failed');this.code='MANAGED_SESSION_ERRORS';this.failures=failures;}
+}
 export const stopHandoffPath=(directory,sid)=>{managedPath(directory,sid);return path.join(directory,'terminal-writes','stop-'+sid+'.json');};
 export async function readStopHandoff(directory,sid,b){const provided=b!==undefined,j=await readJson(stopHandoffPath(directory,sid));if(!j)return b;b??=await readJson(managedPath(directory,sid));return b&&j.v===1&&j.binding?.agentId===b.agentId&&j.binding.runId===b.runId&&j.binding.epoch===b.epoch?j.binding:provided?b:undefined;}
 export class ManagedOwner{
- constructor({directory,runtime,log,mcp}){Object.assign(this,{directory,runtime,log,mcp});this.loaded=new Set();this.stops=new Map();this.stopRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));this.takeover=new TakeoverWorker(this);}
+ constructor({directory,runtime,log,mcp}){Object.assign(this,{directory,runtime,log,mcp});this.loaded=new Set();this.stops=new Map();this.pendingStops=new Set();this.stopRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));this.takeover=new TakeoverWorker(this);if(mcp)this.mcpRefresh=createMcpRefreshScheduler({directory,mcp,log,changed:sid=>this.persistMcpAvailability(sid)});}
  async drain(){
+  this.mcpRefresh?.close();
+  this.flushPendingStops();
   this.draining=true;let takeoverDone=false;this.takeover.close().then(()=>takeoverDone=true,e=>{takeoverDone=true;this.log('managed-drain-takeover-error',{error:String(e)});});
   const end=Date.now()+STOP_DRAIN_MS;
   while((this.stops.size||!takeoverDone)&&Date.now()<end){this.retryStops();await Promise.race([...this.stops.values(),new Promise(r=>setTimeout(r,100))]);}
@@ -31,17 +38,55 @@ export class ManagedOwner{
   if(pending.length){this.log('managed-stop-drain-deadline',{pending:pending.length,limitMs:STOP_DRAIN_MS});await Promise.race([Promise.all(pending.map(e=>e.handoff('协调器关闭，停止记录尚未完成'))),new Promise(r=>setTimeout(r,1000))]);}
  }
  async persist(file,b){try{const old=await readJson(file);if(JSON.stringify(old)!==JSON.stringify(b))await atomicJson(file,b);this.mcp?.observeBinding(b);}catch(error){this.mcp?.revokeAuthority(b.acpSessionId);throw error;}}
+ setMcpAvailability(b,code,status){
+  const context=this.mcp.context.snapshot(),challengeHash=status?.challengeHash??createHash('sha256').update(JSON.stringify([context.bootToken,context.connectionNonce])).digest('hex');
+  const failed=status?.state==='failed',message=failed?'Paseo 工具连接未恢复，请刷新对话后重试。':status?'Paseo 工具暂不可用，正在恢复连接。':'Paseo 工具连接不可用，请刷新对话后重试。';
+  b.mcpAvailability={version:1,source:'native-mcp-control',code:failed?status.code:code,challengeHash,state:status?.state??'blocked',message};
+  if(!b.notice||b.notice.kind==='mcp-control-unavailable')b.notice={id:'mcp-control:'+b.acpSessionId+':'+challengeHash+':'+b.mcpAvailability.code,kind:'mcp-control-unavailable',text:message};
+ }
+ clearMcpAvailability(b){if(b.mcpAvailability?.source==='native-mcp-control')delete b.mcpAvailability;if(b.notice?.kind==='mcp-control-unavailable')delete b.notice;}
+ async persistMcpAvailability(sid){
+  if(this.draining||this.closed)return;
+  await recoveryLease(this.directory,sid,async()=>{const file=managedPath(this.directory,sid),b=await readJson(file),status=this.mcpRefresh.status(sid);if(!b?.mcpAvailability||!status||['done','cancelled'].includes(status.state))return;this.setMcpAvailability(b,b.mcpAvailability.code,status);await this.persist(file,b);});
+ }
+ async acceptMcp(b,intent,agent,{lease,file}){
+  if(!this.mcp)return b;
+  if(agent.archivedAt){this.mcpRefresh.cancel(b.acpSessionId);this.mcp.revokeAuthority(b.acpSessionId);this.clearMcpAvailability(b);return b;}
+  try{b=await this.mcp.acceptOpen(b,intent,{lease,file});this.mcpRefresh.recovered(b.acpSessionId);this.clearMcpAvailability(b);return b;}
+  catch(error){
+   // Authorization may block MCP and new launches, never independent physical
+   // observations or confirmed stop. The outer native receipt gate is intact.
+   if(!blockedRunCodes.has(error.code)||['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT'].includes(error.code))throw error;
+   const status=intent.nativeMcpOpen&&!agent.archivedAt?this.mcpRefresh.request({agentId:b.agentId,sessionId:b.acpSessionId}):null;
+   this.setMcpAvailability(b,error.code,status);this.log('managed-mcp-unavailable',{sessionId:b.acpSessionId,code:error.code});return b;
+  }
+ }
  async deactivate(intent){const from=path.join(this.directory,'intents',intent.acpSessionId+'.json'),to=path.join(this.directory,'intents-done',intent.acpSessionId+'.json');await fs.mkdir(path.dirname(to),{recursive:true});try{await fs.rename(from,to);}catch(e){if(e.code!=='ENOENT')throw e;}}
  async archiveBinding(b,state,save){let changed=false;for(const v of Object.values(state.bindings)){if(v.managed&&(v.agentId===b.agentId||v.runId===b.runId)&&!v.archived){v.archived=true;v.archivedAt=new Date().toISOString();changed=true;}}if(changed)await save();}
- scheduleStop(client,b,terminals,state,save,intent,file,deactivate=true){
+ scheduleStop(client,b,terminals,state,save,intent,file,deactivate=true,{lease}={}){
   assertNativeRunChangeAllowed({directory:this.directory,sessionId:b.acpSessionId});
+  if(lease)assertNativeRunLease({directory:this.directory,sessionId:b.acpSessionId},lease);
+  this.mcpRefresh?.cancel(b.acpSessionId);
+  this.clearMcpAvailability(b);
+  this.mcp?.revokeRun?.(b.acpSessionId);
   const sid=b.acpSessionId;if(this.stops.has(sid)||this.closed)return;this.stopContext={client,terminals};
+  const stopIdentity=Object.freeze(Object.fromEntries(['agentId','acpSessionId','runId','epoch','terminalId'].map(key=>[key,b[key]]))),restartRequest=intent.restartRequest,restartTarget=intent.restartTarget?structuredClone(intent.restartTarget):null;
+  const validateStop=async()=>{
+   const current=await readJson(file),currentIntent=await readJson(path.join(this.directory,'intents',sid+'.json'));
+   const superseded=()=>Object.assign(Error('Stop request no longer owns the current run'),{code:'MANAGED_STOP_SUPERSEDED'});
+   if(!current||Object.keys(stopIdentity).some(key=>current[key]!==stopIdentity[key])||!currentIntent||currentIntent.agentId!==stopIdentity.agentId||currentIntent.acpSessionId!==sid)throw superseded();
+   if(deactivate){
+    if(typeof client.fetchAgent!=='function')throw Object.assign(Error('Current stop identity unavailable'),{code:'MANAGED_STOP_IDENTITY_UNAVAILABLE'});
+    const response=await client.fetchAgent({agentId:stopIdentity.agentId});if(response?.error)throw Object.assign(Error('Current stop identity unavailable'),{code:'MANAGED_STOP_IDENTITY_UNAVAILABLE'});
+    if(response?.agent&&(response.agent.id!==stopIdentity.agentId||response.agent.provider!=='terminal-claude'||terminalSessionId(response.agent.persistence)!==sid||!response.agent.archivedAt))throw superseded();
+   }else if(!restartRequest||currentIntent.restartRequest!==restartRequest||restartTarget&&JSON.stringify(currentIntent.restartTarget??null)!==JSON.stringify(restartTarget))throw superseded();
+  };
   const recoveryPending=!!b.recoveryStart||b.recoveryRestart?.status==='pending';delete b.recoveryStart;
   if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error='Recovery startup interrupted by stop';}
   const controller=new AbortController(),journal=stopHandoffPath(this.directory,sid),leaseBusy=e=>e?.message==='Terminal write lease busy';
   const persistStop=async()=>{if(entry.finished||this.closed)return;const current=await readJson(file);if(current?.runId===b.runId&&!current.recoveryRestart&&b.recoveryRestart?.status!=='failed')delete b.recoveryRestart;await this.persist(file,b);};
   let resolve,prepared=!recoveryPending,stopFinished=false,actualStopped=false,needsSave=false,terminalAt,phase='receipt';
-  const finish=()=>{entry.finished=true;this.stopRetries.delete(sid);this.stopJobs.delete(sid);this.stops.delete(sid);resolve();};
+  const finish=()=>{entry.finished=true;this.pendingStops.delete(entry);this.stopRetries.delete(sid);this.stopJobs.delete(sid);this.stops.delete(sid);resolve();};
   const failure=error=>{b.state='close-timeout';b.error='退出失败：'+error;b.notice={id:randomUUID(),operationId:!deactivate?intent.restartRequest:undefined,text:b.error};};
   const entry={nextAt:0,attempt:0,finished:false,handoff:(reason,locked=false)=>{
    try{assertNativeRunChangeAllowed({directory:this.directory,sessionId:sid});}catch(error){this.log('managed-stop-blocked',{sessionId:sid,code:error.code});finish();return Promise.resolve();}
@@ -52,11 +97,13 @@ export class ManagedOwner{
    entry.ending=(locked?writeHandoff():withNativeRunChange({directory:this.directory,sessionId:sid},writeHandoff)).catch(error=>{this.log('managed-stop-handoff-blocked',{sessionId:sid,code:error.code??'HANDOFF_FAILED'});finish();});return entry.ending;
   },run:()=>{
    entry.active=attempt().catch(async e=>{if(entry.ending||entry.finished)return;const eligible=leaseBusy(e)||actualStopped;
+    if(e.code==='MANAGED_STOP_SUPERSEDED'){this.log('managed-stop-superseded',{sessionId:sid,runId:stopIdentity.runId});finish();return;}
     if(!eligible||entry.attempt>=STOP_RETRY_LIMIT||this.closed){await entry.handoff(String(e));return;}
     entry.nextAt=this.now()+STOP_RETRY_MS;this.stopRetries.set(sid,entry);this.log('managed-stop-retry',{sessionId:sid,runId:b.runId,phase,attempt:++entry.attempt,retryMs:STOP_RETRY_MS,error:String(e)});
    });
   }};
   const attempt=()=>withNativeRunChange({directory:this.directory,sessionId:sid},async()=>{
+   await validateStop();
    if(this.draining&&!stopFinished){await entry.handoff('协调器关闭，停止尚未完成',true);return;}
    if(!prepared){phase='receipt';try{await persistStop();}catch(e){if(entry.ending||entry.finished)return;this.log('managed-stop-receipt-deferred',{sessionId:sid,runId:b.runId,error:String(e)});if(b.terminalId)beginArchive(this.directory,b.terminalId,b.runId);}prepared=true;}
    if(entry.ending||entry.finished||this.closed)return;
@@ -71,8 +118,9 @@ export class ManagedOwner{
    phase='deactivate';const current=await readJson(path.join(this.directory,'intents',sid+'.json'));if(actualStopped&&deactivate&&current&&current.activateRequest===intent.activateRequest&&current.resumeRequest===intent.resumeRequest)await this.deactivate(intent);
    try{await fs.unlink(journal);}catch(e){if(e.code!=='ENOENT')throw e;}finish();
   },{signal:controller.signal});
-  const task=new Promise(done=>resolve=done);this.stops.set(sid,task);this.stopJobs.set(sid,entry);entry.run();
+  const task=new Promise(done=>resolve=done);this.stops.set(sid,task);this.stopJobs.set(sid,entry);if(lease)this.pendingStops.add(entry);else entry.run();
  }
+ flushPendingStops(){for(const entry of this.pendingStops){this.pendingStops.delete(entry);if(!entry.finished&&!this.closed)entry.run();}}
  retryStops(client,terminals){if(client)this.stopContext={client,terminals};for(const [sid,entry]of this.stopRetries){if(this.now()<entry.nextAt)continue;this.stopRetries.delete(sid);this.log('managed-stop-retry-attempt',{sessionId:sid,attempt:entry.attempt});entry.run();}}
  async recoverStops(terminals,state,save){
   const dir=path.join(this.directory,'terminal-writes');let names;try{names=await fs.readdir(dir);}catch(e){if(e.code==='ENOENT')return;throw e;}
@@ -129,8 +177,10 @@ export class ManagedOwner{
   if(Date.now()>=this.nextCleanup){await this.cleanup(state,save,terminals);this.nextCleanup=Date.now()+6*3600000;}
   const dir=path.join(this.directory,'intents');let names=[];try{names=await fs.readdir(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
   names=names.filter(n=>n.endsWith('.json')).sort();const offset=(this.cursor??0)%Math.max(names.length,1);const batch=[...names.slice(offset),...names.slice(0,offset)].slice(0,32);this.cursor=offset+batch.length;
-  for(const name of batch){
+  const failures=[];
+  try{for(const name of batch){let sessionId;try{
    let intent=await readJson(path.join(dir,name));if(!intent?.agentId){await fs.unlink(path.join(dir,name));continue;}
+   sessionId=intent.acpSessionId;
    const file=managedPath(this.directory,intent.acpSessionId);let b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
    if(this.stops.has(intent.acpSessionId))continue;
    if(this.mcp&&b&&(readTakeover(this.directory,intent.acpSessionId)||intent.takeoverRequest)){
@@ -141,11 +191,11 @@ export class ManagedOwner{
      if(!freshIntent||!freshBinding)return;
      const response=await client.fetchAgent({agentId:freshIntent.agentId});if(response?.error)throw Error(response.error);const agent=response?.agent;
      if(!agent||agent.id!==freshBinding.agentId||freshIntent.agentId!==freshBinding.agentId||agent.provider!=='terminal-claude'||terminalSessionId(agent.persistence)!==freshIntent.acpSessionId)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});
-     b=await this.mcp.acceptOpen(freshBinding,freshIntent,{lease,file});intent=freshIntent;
+     b=await this.acceptMcp(freshBinding,freshIntent,agent,{lease,file});intent=freshIntent;await this.persist(file,b);
     });}catch(error){if(!blockedRunCodes.has(error.code))throw error;this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:error.code});continue;}
    }
    try{if(await this.takeover.poll(client,state,save,intent,b))continue;}
-   catch(e){this.log('managed-takeover-poll-skipped',{sessionId:intent.acpSessionId,error:String(e)});continue;}
+   catch(error){throw error;}
    try{await recoveryLease(this.directory,intent.acpSessionId,async lease=>{
     intent=await readJson(path.join(dir,name));if(!intent?.agentId)return;
     b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
@@ -163,7 +213,9 @@ export class ManagedOwner{
     if(!blockedRunCodes.has(error.code))throw error;
     this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:error.code});
    }
-  }
+  }catch(error){if(blockedRunCodes.has(error.code))this.log('managed-run-blocked',{sessionId,code:error.code});else{failures.push({sessionId,file:name,error});this.log('managed-session-error',{sessionId,file:name,code:error.code??'MANAGED_SESSION_ERROR',error:String(error)});}}}}
+  finally{this.flushPendingStops();this.mcpRefresh?.flush(client);}
+  if(failures.length)throw new ManagedSessionErrors(failures);
  }
  async tickBinding(client,terminals,state,save,intent,file,b,lease){
    if(b?.state==='archived'&&b.nativeArchived!==false&&b.lastActivation===intent.activateRequest&&b.lastResumeRequest===intent.resumeRequest){await this.archiveBinding(b,state,save);await this.deactivate(intent);return;}
@@ -172,7 +224,7 @@ export class ManagedOwner{
     const first=this.missingAgents.get(intent.acpSessionId),now=this.now();
     if(first===undefined){this.missingAgents.set(intent.acpSessionId,now);return;}
     if(now-first<10000)return;
-    if(b){this.log('managed-agent-deleted',{agentId:intent.agentId});this.scheduleStop(client,b,terminals,state,save,intent,file);}else await this.deactivate(intent);
+    if(b){this.log('managed-agent-deleted',{agentId:intent.agentId});this.scheduleStop(client,b,terminals,state,save,intent,file,true,{lease});}else await this.deactivate(intent);
     return;
    }
    this.missingAgents.delete(intent.acpSessionId);
@@ -185,9 +237,9 @@ export class ManagedOwner{
    delete b.recoverySourceRunId;delete b.previousRunId;delete b.startActivation;
    b.pendingOptions=intent.pendingOptions??intent.options;b.title=agent.title??agent.id.slice(0,20);b.workspaceName=project?.workspaceName??b.workspaceName??path.basename(agent.cwd);
    if(b.agentId!==agent.id){this.log('managed-identity-conflict',{agentId:agent.id,owner:b.agentId});return;}
-   if(this.mcp)b=await this.mcp.acceptOpen(b,intent,{lease,file});
+   if(this.mcp)b=await this.acceptMcp(b,intent,agent,{lease,file});
    const decision=action(agent,b);
-   if(decision==='stop'){if(!['archived','close-timeout'].includes(b.state))this.scheduleStop(client,b,terminals,state,save,intent,file);else{await this.archiveBinding(b,state,save);await this.deactivate(intent);}return;}
+   if(decision==='stop'){if(!['archived','close-timeout'].includes(b.state))this.scheduleStop(client,b,terminals,state,save,intent,file,true,{lease});else{await this.archiveBinding(b,state,save);await this.deactivate(intent);}return;}
    // A stop may finish after the coordinator sampled terminals for this tick.
    // Do not consume this session's request when its fresh query is unavailable.
    if(b.state!=='new'&&(b.state==='archived'||intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest)){
@@ -198,7 +250,7 @@ export class ManagedOwner{
    if(terminal)b.terminalId=terminal.id;
    const reg=b.terminalId?await readJson(registrationPath(this.directory,b.terminalId)):null;
    const identity=reg?.managedAgentId===b.agentId&&reg?.managedSessionId===b.acpSessionId&&reg?.runId===b.runId;
-   if(b.state==='close-timeout'){if(intent.noticeAck===b.notice?.id&&intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest){b.lastResumeRequest=intent.resumeRequest;this.scheduleStop(client,b,terminals,state,save,intent,file,false);}return;}
+   if(b.state==='close-timeout'){if(intent.noticeAck===b.notice?.id&&intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest){b.lastResumeRequest=intent.resumeRequest;this.scheduleStop(client,b,terminals,state,save,intent,file,false,{lease});}else await this.persist(file,b);return;}
    if(identity&&reg.sessionId)b.claudeSessionId=reg.sessionId;
    if(await this.absorbRecoveryRestart(b,intent,terminal,reg)&&!identity){await this.persist(file,b);return;}
 
@@ -209,10 +261,10 @@ export class ManagedOwner{
     // A prepared takeover recovery uses this SAME request for stop AND start.
     // Consume it in start(), after the archived source has passed the durable gate.
     if(!readTakeover(this.directory,intent.acpSessionId)?.recovery?.hiddenRestartReady)b.lastRestartRequest=intent.restartRequest;
-    b.lastResumeRequest=intent.resumeRequest;this.scheduleStop(client,b,terminals,state,save,intent,file,false);return;
+    b.lastResumeRequest=intent.resumeRequest;this.scheduleStop(client,b,terminals,state,save,intent,file,false,{lease});return;
    }
    if(terminal&&identity&&!reg.ended){
-    b.state='running';delete b.recoveryStart;if(b.recoveryRestart?.status==='pending')b.recoveryRestart.status='ready';b.error=null;b.transcriptPath=reg.transcriptPath;
+    const wasRunning=b.state==='running';b.state='running';delete b.recoveryStart;if(b.recoveryRestart?.status==='pending')b.recoveryRestart.status='ready';if(!wasRunning)b.error=null;b.transcriptPath=reg.transcriptPath;
     if(b.pendingRestartNotice){b.notice={...b.pendingRestartNotice,runId:b.runId};delete b.pendingRestartNotice;}
     const next={...state.bindings[b.terminalId],agentId:b.agentId,runId:b.runId,lastStartId:reg.startId,workspaceId:b.workspaceId,createdAt:b.startedAt,archived:false,managed:true};
     if(JSON.stringify(state.bindings[b.terminalId])!==JSON.stringify(next)){state.bindings[b.terminalId]=next;await save();}await this.persist(file,b);return;
@@ -230,7 +282,7 @@ export class ManagedOwner{
     if(terminal){b.state='start-failed';b.error='启动失败，可重试：仍有活终端，未重复启动';await this.persist(file,b);return;}
 
     try{await this.start(client,b,file,{recoverySourceRunId:b.state==='archived'&&b.nativeArchived!==false?b.runId:undefined,lease});this.loaded.add(b.acpSessionId);}catch(e){b.state='start-failed';b.error='启动失败，可重试：'+String(e.message);b.terminalAt=new Date().toISOString();delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}await this.persist(file,b);this.log('managed-start-error',{agentId:b.agentId,error:b.error});}
-   }else if(b.state==='running'){b.state='stopped';b.terminalAt=new Date().toISOString();b.error='终端 Claude 已停止，下次发消息时恢复';await this.archiveBinding(b,state,save);await this.persist(file,b);}
+   }else if(b.state==='running'){this.mcpRefresh?.cancel(b.acpSessionId);this.clearMcpAvailability(b);b.state='stopped';b.terminalAt=new Date().toISOString();b.error='终端 Claude 已停止，下次发消息时恢复';await this.archiveBinding(b,state,save);await this.persist(file,b);}
    if(['stopped','start-failed'].includes(b.state)&&!terminal){delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}b.terminalAt??=new Date().toISOString();await this.persist(file,b);await this.deactivate(intent);}
  }
 

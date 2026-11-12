@@ -1,0 +1,17 @@
+{
+  "baseCommit": "1596a4b58c6f458e867c189f93efd0a0f30f681b",
+  "candidateSourceHashes": {
+    "coordinator.mjs": "c7b08f31c7513032c285f2ef14fc89fa87cf26ce3de7d8ebd16d4bb05c558be9",
+    "managed-owner.mjs": "65423d134e5847e38ee0d95040a618bdb109bd0a23afb58343595dbd8ec29a2e",
+    "managed-notice.mjs": "276ff4b88c5ff0a45f9c8840ac2d2df15f5ef7990be2891bd54eccd2808d4f4c",
+    "native-mcp-coordinator.mjs": "63b634b9697f56a0a23e19a33880e2cc19e808cccc58f3708eb68b095638abdb",
+    "native-mcp-refresh.mjs": "80d81d68deb7081c3e644ca23fec81b59fcaf8e84a10fcd1a3318722fc33b422",
+    "takeover.mjs": "dbefa2b6e812f1403980fdbbac4315f0a3956b8555d74fac284b64bf580f9eff",
+    "takeover-worker.mjs": "4d8a7e9084ed894ddbf5fdf92f64a7e84a14880aebd793f52ddab148f421e427"
+  },
+  "copiedServer": {
+    "lifecycle.mjs": "468fe137c771a06f88e25ff75f26a0f9886c7324f1d769e744769f52a517b3c7",
+    "prompt-binding.mjs": "f436a70954e8eb02ecd40951d9a3b414910d0bb00c761bdb89005c9c532ba404",
+    "transport.mjs": "bf35e0fa686ba5965671321bd534ce428ea2ff59c40a90c1269f8fb1f167ec5b"
+  }
+}

@@ -1,0 +1,44 @@
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794463013840}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":7558,"at":1794463021398}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794463021398}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5079,"at":1794463026477}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794463026477}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":1,"at":1794463026478}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794463031977}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":83,"at":1794463032060}
+{"event":"begin","label":"original coordinator exited without stopping physical run","timeoutMs":20000,"at":1794463033727}
+{"event":"passed","label":"original coordinator exited without stopping physical run","passed":true,"elapsedMs":669,"at":1794463034396}
+{"event":"begin","label":"new coordinator has fresh ready challenge","timeoutMs":20000,"at":1794463034396}
+{"event":"passed","label":"new coordinator has fresh ready challenge","passed":true,"elapsedMs":1770,"at":1794463036166}
+{"event":"begin","label":"automatic public refresh reaches genuine provider open","timeoutMs":20000,"at":1794463036166}
+{"event":"passed","label":"automatic public refresh reaches genuine provider open","passed":true,"elapsedMs":1,"at":1794463036167}
+{"event":"begin","label":"genuine fresh open accepted for same physical run","timeoutMs":30000,"at":1794463036180}
+{"event":"passed","label":"genuine fresh open accepted for same physical run","passed":true,"elapsedMs":6437,"at":1794463042617}
+{"event":"begin","label":"MCP receipts all complete","timeoutMs":20000,"at":1794463049156}
+{"event":"passed","label":"MCP receipts all complete","passed":true,"elapsedMs":90,"at":1794463049246}
+{"event":"begin","label":"single corrupt sid error is observable","timeoutMs":20000,"at":1794463049248}
+{"event":"passed","label":"single corrupt sid error is observable","passed":true,"elapsedMs":555,"at":1794463049803}
+{"event":"begin","label":"MCP receipts all complete","timeoutMs":20000,"at":1794463054089}
+{"event":"passed","label":"MCP receipts all complete","passed":true,"elapsedMs":82,"at":1794463054171}
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794463554624}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":3747,"at":1794463558371}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794463558372}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5077,"at":1794463563449}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794463563449}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":1,"at":1794463563450}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794463569156}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":88,"at":1794463569244}
+{"event":"begin","label":"original coordinator exited without stopping physical run","timeoutMs":20000,"at":1794463571640}
+{"event":"passed","label":"original coordinator exited without stopping physical run","passed":true,"elapsedMs":927,"at":1794463572567}
+{"event":"begin","label":"new coordinator has fresh ready challenge","timeoutMs":20000,"at":1794463572568}
+{"event":"passed","label":"new coordinator has fresh ready challenge","passed":true,"elapsedMs":2911,"at":1794463575479}
+{"event":"begin","label":"automatic public refresh reaches genuine provider open","timeoutMs":20000,"at":1794463575479}
+{"event":"passed","label":"automatic public refresh reaches genuine provider open","passed":true,"elapsedMs":1,"at":1794463575480}
+{"event":"begin","label":"genuine fresh open accepted for same physical run","timeoutMs":30000,"at":1794463575498}
+{"event":"passed","label":"genuine fresh open accepted for same physical run","passed":true,"elapsedMs":7155,"at":1794463582653}
+{"event":"begin","label":"MCP receipts all complete","timeoutMs":20000,"at":1794463591425}
+{"event":"passed","label":"MCP receipts all complete","passed":true,"elapsedMs":78,"at":1794463591503}
+{"event":"begin","label":"single corrupt sid error is observable","timeoutMs":20000,"at":1794463591504}
+{"event":"passed","label":"single corrupt sid error is observable","passed":true,"elapsedMs":557,"at":1794463592061}
+{"event":"begin","label":"MCP receipts all complete","timeoutMs":20000,"at":1794463596567}
+{"event":"passed","label":"MCP receipts all complete","passed":true,"elapsedMs":93,"at":1794463596660}

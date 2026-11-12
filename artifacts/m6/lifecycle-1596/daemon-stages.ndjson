@@ -1,0 +1,38 @@
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794463109093}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":3846,"at":1794463112939}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794463112939}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5078,"at":1794463118017}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794463118017}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":2,"at":1794463118019}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794463122986}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":95,"at":1794463123081}
+{"event":"begin","label":"long physical task started before daemon restart","timeoutMs":20000,"at":1794463123091}
+{"event":"passed","label":"long physical task started before daemon restart","passed":true,"elapsedMs":629,"at":1794463123720}
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794463247470}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":3604,"at":1794463251074}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794463251075}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5052,"at":1794463256127}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794463256127}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":1,"at":1794463256128}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794463261063}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":91,"at":1794463261154}
+{"event":"begin","label":"long physical task started before daemon restart","timeoutMs":20000,"at":1794463261163}
+{"event":"passed","label":"long physical task started before daemon restart","passed":true,"elapsedMs":552,"at":1794463261715}
+{"event":"begin","label":"daemon client reconnects","timeoutMs":20000,"at":1794463266192}
+{"event":"passed","label":"daemon client reconnects","passed":true,"elapsedMs":1947,"at":1794463268139}
+{"event":"begin","label":"connection challenge changed and is ready","timeoutMs":20000,"at":1794463268140}
+{"event":"passed","label":"connection challenge changed and is ready","passed":true,"elapsedMs":1947,"at":1794463270087}
+{"event":"begin","label":"automatic fresh open reaches provider gate","timeoutMs":20000,"at":1794463270088}
+{"event":"passed","label":"automatic fresh open reaches provider gate","passed":true,"elapsedMs":1554,"at":1794463271642}
+{"event":"begin","label":"new formal generation restored same physical run","timeoutMs":30000,"at":1794463271651}
+{"event":"passed","label":"new formal generation restored same physical run","passed":true,"elapsedMs":4617,"at":1794463276268}
+{"event":"begin","label":"real Esc is physically observed","timeoutMs":20000,"at":1794463276304}
+{"event":"passed","label":"real Esc is physically observed","passed":true,"elapsedMs":1,"at":1794463276305}
+{"event":"begin","label":"native idle follows confirmed physical stop","timeoutMs":20000,"at":1794463276305}
+{"event":"passed","label":"native idle follows confirmed physical stop","passed":true,"elapsedMs":1,"at":1794463276306}
+{"event":"begin","label":"MCP receipts all complete","timeoutMs":20000,"at":1794463283544}
+{"event":"passed","label":"MCP receipts all complete","passed":true,"elapsedMs":84,"at":1794463283628}
+{"event":"begin","label":"history refresh receives actual new formal generation","timeoutMs":20000,"at":1794463286001}
+{"event":"passed","label":"history refresh receives actual new formal generation","passed":true,"elapsedMs":0,"at":1794463286001}
+{"event":"begin","label":"history refresh accepted without replay","timeoutMs":20000,"at":1794463286002}
+{"event":"passed","label":"history refresh accepted without replay","passed":true,"elapsedMs":1,"at":1794463286003}

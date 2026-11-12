@@ -1,0 +1,7 @@
+{
+  "commit": "1596a4b58c6f458e867c189f93efd0a0f30f681b",
+  "snapshot": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\baseline-1596-stop-66de032f-317f-479d-826f-68651ab247d0",
+  "command": "node --test --test-timeout=45000 --test-name-pattern=ordinary stop starts immediately tests/r3/m5-3i-stop-race.test.mjs",
+  "exitCode": 1,
+  "matchedFailure": true
+}

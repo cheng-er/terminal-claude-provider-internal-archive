@@ -6,9 +6,12 @@ export function managedNoticeEvent(binding){
  // A retained success notice must not lend its already-acked ID to a later
  // startup/stop failure. Legacy errors get a stable ID scoped to the operation.
  const notice=visibleTimeout||!binding.error||binding.notice?.text===binding.error?binding.notice:null;
- const text=visibleTimeout?visibleRestartTimeoutNotice:binding.error??notice?.text;
+ const originalText=visibleTimeout?visibleRestartTimeoutNotice:binding.error??notice?.text;
+ const control=binding.mcpAvailability?.source==='native-mcp-control'?binding.mcpAvailability:null;
+ const combined=!!(control?.message&&originalText&&originalText!==control.message),text=combined?originalText+'\n'+control.message:originalText??control?.message;
  if(!text)return null;
- return {id:notice?.id??JSON.stringify([binding.runId,binding.epoch,binding.state,binding.lastVisibleRestartRequest??binding.lastRestartRequest,text]),
+ const originalId=notice?.id??JSON.stringify([binding.runId,binding.epoch,binding.state,binding.lastVisibleRestartRequest??binding.lastRestartRequest,originalText??text]);
+ return {id:combined?JSON.stringify([originalId,'native-mcp-control',control.challengeHash,control.code]):originalId,
   operationId:notice?.operationId,text,commandResult:visibleTimeout||notice?.kind==='forced-restart'};
 }
 

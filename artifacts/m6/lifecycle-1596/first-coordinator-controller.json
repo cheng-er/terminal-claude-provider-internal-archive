@@ -1,0 +1,8 @@
+﻿{
+    "scenario":  "coordinator",
+    "deadlineSeconds":  120,
+    "created":  "\/Date(1794463007310)\/",
+    "timedOut":  false,
+    "pid":  6440,
+    "exitCode":  null
+}

@@ -12,6 +12,7 @@ import {promptDraft,stableExitDraft} from './exit-draft.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {runtimeForBinding} from './agent-launch-runtime.mjs';
 import {nativeLaunchPermit} from './native-identity.mjs';
+import {isDeepStrictEqual} from 'node:util';
 const read=async f=>{try{return JSON.parse(await fs.readFile(f,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 const names=async d=>{try{return await fs.readdir(d);}catch(e){if(e.code==='ENOENT')return [];throw e;}};
 const same=(a,b)=>a?.terminalId===b?.terminalId&&a?.runId===b?.runId;
@@ -152,6 +153,24 @@ export class TakeoverWorker{
    if(matches.length&&(!job||job.runId!==runId||job.agentId!==row.source.agentId||job.acpSessionId!==ctx.key||cwdKey(job.cwd)!==cwdKey(row.source.cwd)))throw Error('不确定可见终端归属');
    return {row,job,terminal:matches[0],absentCertain:!matches.length&&!!(target||ownedReg||launchReceipt?.dispatched===false)};
   };
+  const launchProof=async(ctx,r,{required=false}={})=>{
+   const row=await ctx.assertCurrent();
+   if(r?.kind!=='launch'||r.operationId!==row.effects.launch?.operationId||r.key!==ctx.key||!isDeepStrictEqual(r.arg,row.launch))throw Error('启动历史回执归属不符');
+   const {terminal,job}=await visibleRun(ctx,r.arg);
+   if(!terminal){if(required)throw Error('已派发目标终端缺失');return null;}
+   if(!job||job.agentId!==row.source.agentId||job.acpSessionId!==ctx.key||job.runId!==r.arg.runId||job.workspaceId!==row.source.workspaceId||job.terminalWorkspaceId!==row.source.workspaceId||job.terminalVisible!==true||job.claudeSessionId!==row.source.sessionId||cwdKey(job.cwd)!==cwdKey(row.source.cwd)||job.program!==r.arg.program||!isDeepStrictEqual(job.args,r.arg.args)||!isDeepStrictEqual(job.effectiveOptions,r.arg.effectiveOptions))throw Error('已派发目标启动身份不符');
+   const context=r.arg.nativeMcpLaunchContext;
+   if(context&&(!isDeepStrictEqual(job.nativeMcpRunConfig,context.runConfig)||job.nativeMcpOpenGeneration!==context.openGeneration))throw Error('已派发目标配置历史不符');
+   const permit=job.nativeLaunchPermit;
+   if(context||permit){
+    if(permit?.version!==1||permit.operation!==row.operation||!Number.isSafeInteger(permit.epoch)||permit.epoch<1||permit.epoch>row.epoch||!Number.isSafeInteger(job.epoch)||permit.source?.epoch!==job.epoch||permit.source?.claudeSessionId!==row.source.sessionId)throw Error('已派发启动许可历史不符');
+    for(const key of ['agentId','acpSessionId','runId','terminalId','cwd','workspaceId','terminalWorkspaceId'])if(permit.source[key]!==row.source[key])throw Error('已派发启动来源历史不符');
+   }
+   if(r.status==='applied'){
+    if(r.value?.terminalId!==terminal.id||r.value.runId!==r.arg.runId||r.value.workspaceId!==r.arg.workspaceId||cwdKey(r.value.cwd)!==cwdKey(r.arg.cwd)||r.value.visible!==true)throw Error('已派发目标回执身份不符');return r.value;
+   }
+   return {terminalId:terminal.id,runId:r.arg.runId,workspaceId:r.arg.workspaceId,cwd:r.arg.cwd,visible:true};
+  };
   const localKinds=new Set(['pause','release','invalidate','reopen','suppress','switch']);
   const applyLocal=async(ctx,kind,arg,lease)=>{
    if(kind==='pause'){await atomicJson(runGatePath(directory,arg.source.runId),{key:ctx.key,operation:(await ctx.assertCurrent()).operation,epoch:ctx.epoch});return null;}
@@ -183,8 +202,10 @@ export class TakeoverWorker{
    if(kind==='switch')return withRegistrationLock(directory,arg.next.terminalId,async()=>{
     await ctx.assertCurrent();const current=await read(keyFile(ctx.key));if(!current||current.agentId!==arg.expected.agentId||!same(current,arg.expected)&&!same(current,arg.next))throw Error('接管绑定已变化');
     const row=await ctx.assertCurrent();let launch=row.launch?.nativeMcpLaunchContext;
+    const launchReceipt=await read(receiptFile({...ctx,operationId:row.effects.launch?.operationId}));
+    if(launchReceipt?.status!=='applied'||(await launchProof(ctx,launchReceipt,{required:true})).terminalId!==arg.next.terminalId)throw Error('切换目标启动回执不符');
     const reg=await read(registrationPath(directory,arg.next.terminalId)),snap=await read(registrationPath(directory,arg.next.terminalId,arg.next.runId));
-    for(const r of [reg,snap])if(!same(r,arg.next)||r?.sessionId!==arg.next.sessionId||r?.startId!==arg.registration.startId||r?.terminalVisible!==true||r?.managedAgentId!==arg.next.agentId||r?.managedSessionId!==ctx.key||r?.workspaceId!==arg.next.workspaceId)throw Error('可见登记复核失败');
+    for(const r of [reg,snap])if(!same(r,arg.next)||r?.sessionId!==arg.next.sessionId||r?.startId!==arg.registration.startId||r?.terminalVisible!==true||r?.managedAgentId!==arg.next.agentId||r?.managedSessionId!==ctx.key||r?.workspaceId!==arg.next.workspaceId||r.ended)throw Error('可见登记复核失败');
     if(this.o.mcp&&launch){
      const target={...current,runId:arg.next.runId,terminalId:arg.next.terminalId,state:'running',terminalVisible:true};
      // A real SessionStart establishes the existing physical target. Rebind its
@@ -219,7 +240,7 @@ export class TakeoverWorker{
   };
   return new Takeover({store:new JsonTakeoverStore(path.join(directory,'takeover'),{lease:(_,key,fn)=>recoveryLease(directory,key,fn)}),id:randomUUID,clock:{now:Date.now,sleep:async ms=>{await sleep(ms);if(this.closing)throw new StaleEpochError();}},
    bindings:{read:async ctx=>{await ctx.assertCurrent();const b=await read(keyFile(ctx.key));if(!b)throw Error('受管绑定丢失');return this.source(b);},switch:(ctx,arg)=>local(ctx,'switch',arg)},
-   registration:{read:async(ctx,{target})=>{await ctx.assertCurrent();const a=await read(registrationPath(directory,target.terminalId)),b=await read(registrationPath(directory,target.terminalId,target.runId));if(!a||!b)return null;if(!same(a,target)||!same(b,target)||a.startId!==b.startId||a.terminalVisible!==b.terminalVisible)throw Error('两份登记不一致');return a;}},
+   registration:{read:async(ctx,{target})=>{const row=await ctx.assertCurrent();if(row.launch?.runId===target.runId){const effect=row.effects.launch,r=await read(receiptFile({...ctx,operationId:effect?.operationId}));if(r?.status!=='applied')throw Error('目标启动尚无已确认回执');const proof=await launchProof(ctx,r,{required:true});if(proof.terminalId!==target.terminalId)throw Error('目标终端回执不符');}const a=await read(registrationPath(directory,target.terminalId)),b=await read(registrationPath(directory,target.terminalId,target.runId));if(!a||!b)return null;if(!same(a,target)||!same(b,target)||a.startId!==b.startId||a.terminalVisible!==b.terminalVisible)throw Error('两份登记不一致');return a;}},
    queue:{pause:(ctx,arg)=>local(ctx,'pause',arg),release:(ctx,arg)=>local(ctx,'release',arg)},
    cards:{read:async(ctx,{source})=>{await ctx.assertCurrent();return (await this.cards(source)).filter(({row})=>row.state==='pending'||row.invalidated&&!row.httpFinished&&ownerAlive(directory,row.owner));},invalidate:(ctx,arg)=>local(ctx,'invalidate',arg),reopenRun:(ctx,arg)=>local(ctx,'reopen',arg)},
    owner:{setSuppressed:(ctx,arg)=>local(ctx,'suppress',arg)},
@@ -260,12 +281,12 @@ export class TakeoverWorker{
      else await close(ctx,s,markDispatch);return null;
     })},
    receipts:{read:ctx=>locked(ctx,async lease=>{
-    const file=receiptFile(ctx),r=await read(file);if(!r)return {status:'unknown'};if(r.operationId!==ctx.operationId||r.key!==ctx.key)throw Error('副作用回执归属不符');if(r.status==='applied')return {status:'applied',value:r.value};
+    const file=receiptFile(ctx),r=await read(file);if(!r)return {status:'unknown'};if(r.operationId!==ctx.operationId||r.key!==ctx.key)throw Error('副作用回执归属不符');if(r.status==='applied')return {status:'applied',value:r.kind==='launch'?await launchProof(ctx,r,{required:true}):r.value};
     let value;
     if(!localKinds.has(r.kind)&&r.dispatched===false)return {status:'absent'};
     if(localKinds.has(r.kind))value=await applyLocal(ctx,r.kind,r.arg,lease);
     else if(r.kind==='launch'){
-     const {terminal,job}=await visibleRun(ctx,r.arg);if(!terminal||job?.agentId!==r.arg.agentId||job?.acpSessionId!==ctx.key)return {status:'unknown'};value={terminalId:terminal.id,runId:r.arg.runId,workspaceId:r.arg.workspaceId,cwd:r.arg.cwd,visible:true};
+     value=await launchProof(ctx,r);if(!value)return {status:'unknown'};
     }else if(r.kind==='close'){
      const f=await this.inspect(client,r.arg.source);if(f.present)return {status:'unknown'};value=null;
     }else if(r.kind==='write'){

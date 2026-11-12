@@ -56,7 +56,7 @@ A 的 `createMcpAdmissionAdapter` 内部始终调用真实 B adapter：捕获当
 
 ## 真实 coordinator/owner 接线检查点（d804651 后）
 
-现已启用隔离 NativeMcp runtime 并真实走通：正式 open→同 ACL 私密快照→coordinator 原 lease 核 issued/owner→独立 binding/context→逐 run launcher 配置→fakeClaude 原生 PTY 内的官方 MCP SDK→本机 route→原官方工具。上游 cap 未传给 Claude，未使用早期 memory receiver；coordinator 仅持受核的引用，每次 begin 同 lease 异步读取 run→upstream→run、ACL与当前 issued，返回前同步核 map/challenge/连接。共享 hook listener 先挂独立 route，不改变原 hook 业务。断线同步 abort period/撤 map，关闭 transport 结算失败也继续关闭共享 server；不得因失败清收据。
+现已启用隔离 NativeMcp runtime 并真实走通：正式 open→同 ACL 私密快照→coordinator 原 lease 核 issued/owner→独立 binding/context→逐 run launcher 配置→fakeClaude 原生 PTY 内的官方 MCP SDK→本机 route→原官方工具。上游 cap 未主动注入 Claude env/config，未使用早期 memory receiver；coordinator 仅持受核的引用，每次 begin 同 lease 异步读取 run→upstream→run、ACL与当前 issued，返回前同步核 map/challenge/连接。共享 hook listener 先挂独立 route，不改变原 hook 业务。断线同步 abort period/撤 map，关闭 transport 结算失败也继续关闭共享 server；不得因失败清收据。
 
 acceptOpen 对同 ordinal 仅接受完全同 tuple/ref 的幂等读取；旧 proposal 被拒绝不能误毒化已接受、仍合法的当前 map。此例不适用于 issued 已推进或连接失效：旧授权立即不可用。新版断言有红绿证据。cleanup 撤 map 并保留已有 issuedOpen 的单调计数记录，不能在同有效挑战下删计数复活旧 ref；损坏记录拒绝清理。
 
@@ -68,3 +68,17 @@ acceptOpen 对同 ordinal 仅接受完全同 tuple/ref 的幂等读取；旧 pro
 - **verify 之后、SessionStart 之前刷新**：真实目标进程暂停；pending route 503 且无业务收据。双登记/SessionStart、operation/epoch/source/target及原私密 config owner 校验后，在同 guard 内将该 physical target 的原 ref 绑定当前正式 generation，再落 current binding，最后允许业务准入。未改历史 job hash/row.launch/effect.arg；只启动一个目标。visible done 分支随后再次 refresh 保留同 run/ref，原 local config 继续工作，重复 poll 不再切换。
 
 以上时间控制 preload 仅为受控负例；最终环境已用无 LauncherGate 的正常启动恢复，真实 CLI 默认/拒绝/unknown/终端子环境重验通过。尚未关闭的产品边界仍包括长 MCP 与独立同 run CLI 的并行准入、实际 MCP 在途断线/原物理终端跨重启恢复、真实模型/UI及传统终端全路径；不能据本检查点宣称原生整体等价。
+
+## 1596 审查返工后的生命周期与安全边界
+
+本机制保障受管正常通道的身份、代次、准入和重试正确性，不构成 agent/run 安全沙箱。不防同一 Windows 用户权限下主动读取私密根或发任意 HTTP 的进程，包括被管 Claude 的工具。owner/protected DACL 针对其他用户；未主动把 daemon cap 注入 Claude env/config，不代表同用户 Claude 无法读取该 cap。撤回任何由“私密文件”推导出的同用户强隔离保证；本轮不引入新 OS 账户或全内存 IPC。
+
+MCP 授权失败只阻断本机工具业务、新启动和换代；无未决时仍处理归档、真实物理停止及终端结束观察。binding 的 `mcpAvailability` 独立于物理 `state`，通知以 `source=native-mcp-control` 标识；恢复仅清本模块字段，不覆盖权限/停止错误。真实断线立即撤 map，普通已连接 sid 的本地错误聚合可见且不换全局 nonce。unknown/corrupt 收据仍走原全未决门槛，不能以生命周期修复为由豁免。
+
+`refreshAgent` 只在原 recovery lease 外调用。原锁内核 agent/provider/persistence、当前 challenge 和未决；按 sid+boot/nonce 单 flight，RPC 超时不释放未返回调用以重发，失败持续可见。RPC 应答不能授权，须实际正式 open 新发行 issuedOpen，再核快照/绑定。停止/归档取消调度；旧回执不能续权。
+
+接管恢复先核持久 applied/dispatch 效果与唯一实际 target、原 job/permit/双登记，再原 switch guard 内消费已发生效果并重绑新 formal generation；不为已 applied 的旧 launch 再求旧 prepareLaunch。未派发旧 job 仍拒绝，不确定 dispatched 仍阻断不重发；历史 job/row.launch/receipt.arg 不改，当前 binding 写成前 route 不可业务准入。
+
+停止请求在持锁 caller 内只校验 opaque lease 并登记；tick 的 finally 在外锁释放后取新锁执行。新锁内重读并核 agent/sid/run/epoch/terminal 与归档/重启请求，旧 run 不得停止新 run。drain 对尚未启动队列明确交接，不遗留永不 resolve 的 stops；全未决 gate 保持。
+
+登记债务：同步 PowerShell ACL/进程检查会产生明显停顿；当前私密记录与 route 尚无完整回收机制。二者本轮不改缓存策略、不自动删文件，需后续测量与保留未决语义的回收设计。普通非受管终端完整发送仍未验收。

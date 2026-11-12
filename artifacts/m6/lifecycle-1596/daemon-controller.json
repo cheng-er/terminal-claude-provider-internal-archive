@@ -1,0 +1,8 @@
+﻿{
+    "scenario":  "daemon",
+    "deadlineSeconds":  120,
+    "created":  "\/Date(1794463243484)\/",
+    "timedOut":  false,
+    "pid":  30864,
+    "exitCode":  0
+}
