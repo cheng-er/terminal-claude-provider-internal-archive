@@ -65,9 +65,9 @@ test('invalid key, chain, SAN, purpose and validity materials never publish a re
  for(const bad of [expired,future,short,long])await rejectMaterials(makeMaterials(ca,bad),'MCP_TLS_POLICY_REJECTED');
  const expiredCa=makeCa(f.base,{name:'expired-ca',start:now-7200000,end:now-3600000}),futureCa=makeCa(f.base,{name:'future-ca',start:now+3600000,end:now+7200000}),shortCa=makeCa(f.base,{name:'short-ca',start:now-3600000,end:now+30000});
  for(const badCa of [expiredCa,futureCa,shortCa]){const badLeaf=makeLeaf(badCa,f.base,{name:'leaf-'+badCa.dir.slice(-6)});await rejectMaterials(makeMaterials(badCa,badLeaf),'MCP_TLS_POLICY_REJECTED');}
- const encKey=makeKey(path.join(f.base,'pki','enc'),'enc-key.pem',['genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:2048','-aes-256-cbc','-pass','pass:m6-test']);
+ const encKey=makeKey(f.base,'enc-key',['genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:2048','-aes-256-cbc','-pass','pass:m6-test']);
  await rejectMaterials({keyPem:fs.readFileSync(encKey,'utf8'),certPem:leaf.certPem,caPem:ca.certPem},'MCP_TLS_KEY_INVALID');
- const smallKey=makeKey(path.join(f.base,'pki','small'),'small-key.pem',['genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:1024']),smallLeaf=makeLeaf(ca,f.base,{name:'small',keyPath:smallKey});
+ const smallKey=makeKey(f.base,'small-key',['genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:1024']),smallLeaf=makeLeaf(ca,f.base,{name:'small',keyPath:smallKey});
  await rejectMaterials(makeMaterials(ca,smallLeaf),'MCP_TLS_KEY_INVALID');
  await assert.rejects(()=>f.store.registryTls.provision({materials:{...materials,extra:'x'},assertRegistryOwner:()=>true}),{code:'MCP_TLS_REQUEST_INVALID'});
  await assert.rejects(()=>f.store.registryTls.provision({materials:{...materials,certPem:leaf.certPem+ca.certPem},assertRegistryOwner:()=>true}),{code:'MCP_TLS_REQUEST_INVALID'});

@@ -1,0 +1,81 @@
+{
+  "runRoot": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\2bc96940",
+  "base": {
+    "owner": "S-1-5-21-4132925253-873484518-2861138376-1001",
+    "rules": [
+      {
+        "sid": "S-1-5-21-4132925253-873484518-2861138376-1002",
+        "rights": 1179817,
+        "type": "Allow",
+        "inherited": true
+      },
+      {
+        "sid": "S-1-5-18",
+        "rights": 2032127,
+        "type": "Allow",
+        "inherited": true
+      },
+      {
+        "sid": "S-1-5-32-544",
+        "rights": 2032127,
+        "type": "Allow",
+        "inherited": true
+      },
+      {
+        "sid": "S-1-5-21-4132925253-873484518-2861138376-1001",
+        "rights": 2032127,
+        "type": "Allow",
+        "inherited": true
+      }
+    ],
+    "protected": false
+  },
+  "privateRoot": {
+    "owner": "S-1-5-21-4132925253-873484518-2861138376-1001",
+    "rules": [
+      {
+        "sid": "S-1-5-21-4132925253-873484518-2861138376-1001",
+        "rights": 2032127,
+        "type": "Allow",
+        "inherited": false
+      }
+    ],
+    "protected": true
+  },
+  "keyRoot": {
+    "owner": "S-1-5-21-4132925253-873484518-2861138376-1001",
+    "rules": [
+      {
+        "sid": "S-1-5-21-4132925253-873484518-2861138376-1001",
+        "rights": 2032127,
+        "type": "Allow",
+        "inherited": false
+      }
+    ],
+    "protected": true
+  },
+  "keyPaths": [
+    "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\2bc96940\\rework1-key-root-07765668-5bcc-4f00-9e19-204497c1c383\\pki\\ca-key-ca-40e8c469-bf46-4501-adae-6483e86f377f.pem",
+    "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\2bc96940\\rework1-key-root-07765668-5bcc-4f00-9e19-204497c1c383\\pki\\leaf-key-leaf-cf280a55-1d87-4e82-aae3-f80c9f646057.pem",
+    "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\2bc96940\\rework1-key-root-07765668-5bcc-4f00-9e19-204497c1c383\\pki\\probe-key-33fd5d35-b9f8-4366-b1c7-399f018f27bc.pem"
+  ],
+  "reviewStyle": {
+    "privateRoot": {
+      "owner": "S-1-5-21-4132925253-873484518-2861138376-1001",
+      "rules": [
+        {
+          "sid": "S-1-5-21-4132925253-873484518-2861138376-1001",
+          "rights": 2032127,
+          "type": "Allow",
+          "inherited": false
+        }
+      ],
+      "protected": true
+    },
+    "keyPaths": [
+      "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\2bc96940\\rework1-review-style-8ae8dd4b-fdc6-4a7f-b1ce-e63f3e9ad218\\private\\ca-key-ca-4ae0eea8-96cc-435f-a755-8ef3a92abbbc.pem",
+      "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\2bc96940\\rework1-review-style-8ae8dd4b-fdc6-4a7f-b1ce-e63f3e9ad218\\private\\leaf-key-leaf-09a7be84-0299-48be-be42-7c3fe9214a17.pem"
+    ]
+  },
+  "unsafeBaseRefused": true
+}

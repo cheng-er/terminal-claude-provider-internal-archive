@@ -84,6 +84,7 @@ function identityOf(registry,sid,parsed){
  return Object.freeze({version:1,registryPath:registry.registryPath,registryDevice:registry.registryDevice,registryInode:registry.registryInode,ownerSid:sid,caSha256:parsed.caSha256,leafSha256:parsed.certSha256,leafSpkiSha256:parsed.leafSpkiSha256,caNotBefore:parsed.caNotBefore,caNotAfter:parsed.caNotAfter,leafNotBefore:parsed.leafNotBefore,leafNotAfter:parsed.leafNotAfter});
 }
 function samePhysical(a,b){return a.registryPath===b.registryPath&&a.registryDevice===b.registryDevice&&a.registryInode===b.registryInode;}
+function sameStored(a,b){return a.keyPem===b.keyPem&&a.certPem===b.certPem&&a.caPem===b.caPem&&identityKeys.every(key=>a.identity[key]===b.identity[key]);}
 function storedFiles(result){
  if(!object(result)||!Array.isArray(result.files)||typeof result.sid!=='string'||!sidPattern.test(result.sid))throw fail('MCP_TLS_CORRUPT');
  const files=new Map;for(const file of result.files){if(!object(file)||typeof file.name!=='string'||typeof file.content!=='string'||typeof file.sddl!=='string'||files.has(file.name))throw fail('MCP_TLS_CORRUPT');files.set(file.name,file.content);}
@@ -141,11 +142,16 @@ export function createRegistryTlsNamespace({directory,privateRoot,windowsAcl,tls
   if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
   const parsed=validateMaterials(materials,activePolicy),sid=aclIdentity(),id=randomUUID(),identity=identityOf(baseline,sid,parsed),record=JSON.stringify({version:1,kind:'registry-tls',id,identity,materials:{keySha256:parsed.keySha256,certSha256:parsed.certSha256,caSha256:parsed.caSha256}}),ref=Object.freeze({version:1,kind:'registry-tls',id,sha256:digest(record)});
   windowsAcl({operation:'create',root:privateRoot,id,files:[{name:'record.json',content:record},{name:'key.pem',content:materials.keyPem},{name:'cert.pem',content:materials.certPem},{name:'ca.pem',content:materials.caPem}]});
-  const result=windowsAcl({operation:'read',root:privateRoot,id,names:fileNames,exact:true}),stored=verifyStored(ref,result,activePolicy,baseline,sid);
-  if(stored.keyPem!==materials.keyPem||stored.certPem!==materials.certPem||stored.caPem!==materials.caPem)throw fail('MCP_TLS_CORRUPT');
-  opensslVerify(path.join(privateRoot,id,'ca.pem'),path.join(privateRoot,id,'cert.pem'));
-  const finalRegistry=physicalRegistry();if(!samePhysical(baseline,finalRegistry))throw fail('MCP_TLS_REGISTRY_MISMATCH');
+  const initial=windowsAcl({operation:'read',root:privateRoot,id,names:fileNames,exact:true}),initialStored=verifyStored(ref,initial,activePolicy,baseline,sid);
+  if(initialStored.keyPem!==materials.keyPem||initialStored.certPem!==materials.certPem||initialStored.caPem!==materials.caPem)throw fail('MCP_TLS_CORRUPT');
+  if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
   await requireOwner(assertRegistryOwner);
+  if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
+  const before=windowsAcl({operation:'read',root:privateRoot,id,names:fileNames,exact:true}),beforeStored=verifyStored(ref,before,activePolicy,baseline,sid);
+  if(!sameStored(initialStored,beforeStored))throw fail('MCP_TLS_CORRUPT');
+  opensslVerify(path.join(privateRoot,id,'ca.pem'),path.join(privateRoot,id,'cert.pem'));
+  const after=windowsAcl({operation:'read',root:privateRoot,id,names:fileNames,exact:true}),afterStored=verifyStored(ref,after,activePolicy,baseline,sid);
+  if(!sameStored(beforeStored,afterStored)||afterStored.keyPem!==materials.keyPem||afterStored.certPem!==materials.certPem||afterStored.caPem!==materials.caPem)throw fail('MCP_TLS_CORRUPT');
   if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
   return ref;
  }
@@ -153,12 +159,17 @@ export function createRegistryTlsNamespace({directory,privateRoot,windowsAcl,tls
   const activePolicy=configured(),currentRef=reference(ref),assertRegistryOwner=readOwner(options),baseline=physicalRegistry();
   await requireOwner(assertRegistryOwner);
   if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
-  const result=windowsAcl({operation:'read',root:privateRoot,id:currentRef.id,names:fileNames,exact:true}),stored=verifyStored(currentRef,result,activePolicy,baseline);
-  opensslVerify(path.join(privateRoot,currentRef.id,'ca.pem'),path.join(privateRoot,currentRef.id,'cert.pem'));
+  const initial=windowsAcl({operation:'read',root:privateRoot,id:currentRef.id,names:fileNames,exact:true}),initialStored=verifyStored(currentRef,initial,activePolicy,baseline);
   if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
   await requireOwner(assertRegistryOwner);
   if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
-  return trust?Object.freeze({caPath:path.join(privateRoot,currentRef.id,'ca.pem'),caSha256:stored.identity.caSha256,leafSpkiSha256:stored.identity.leafSpkiSha256,identity:stored.identity}):Object.freeze({keyPem:stored.keyPem,certPem:stored.certPem,caPem:stored.caPem,identity:stored.identity});
+  const before=windowsAcl({operation:'read',root:privateRoot,id:currentRef.id,names:fileNames,exact:true}),beforeStored=verifyStored(currentRef,before,activePolicy,baseline);
+  if(!sameStored(initialStored,beforeStored))throw fail('MCP_TLS_CORRUPT');
+  opensslVerify(path.join(privateRoot,currentRef.id,'ca.pem'),path.join(privateRoot,currentRef.id,'cert.pem'));
+  const after=windowsAcl({operation:'read',root:privateRoot,id:currentRef.id,names:fileNames,exact:true}),afterStored=verifyStored(currentRef,after,activePolicy,baseline);
+  if(!sameStored(beforeStored,afterStored))throw fail('MCP_TLS_CORRUPT');
+  if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
+  return trust?Object.freeze({caPath:path.join(privateRoot,currentRef.id,'ca.pem'),caSha256:afterStored.identity.caSha256,leafSpkiSha256:afterStored.identity.leafSpkiSha256,identity:afterStored.identity}):Object.freeze({keyPem:afterStored.keyPem,certPem:afterStored.certPem,caPem:afterStored.caPem,identity:afterStored.identity});
  }
  return Object.freeze({
   provision,

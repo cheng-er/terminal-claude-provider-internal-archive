@@ -1,0 +1,60 @@
+{
+  "ref": {
+    "version": 1,
+    "kind": "registry-tls",
+    "id": "c3625dfb-4a16-4b8d-9cfd-3251c4116867",
+    "sha256": "086b07711a525d977a112c5be641ea2c16696bd657f9f41b0edec057ca1e8738"
+  },
+  "identity": {
+    "version": 1,
+    "registryPath": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\d0f16fe6\\tls-1ba8c816-d0e6-401f-b1ac-4dae52d79e37\\registry",
+    "registryDevice": "1966370691",
+    "registryInode": "14918173768111850",
+    "ownerSid": "S-1-5-21-4132925253-873484518-2861138376-1001",
+    "caSha256": "018d25a41477987942ac0d39fc9f2a2a614eabf372c725bf1858197be0f893f3",
+    "leafSha256": "b27ac2debf273e618f696c38aa65b0cacab151aaef195d444488ec6469312794",
+    "leafSpkiSha256": "3a276e9d86e5ec6c76e23e67d9c24b080b4f14e6ba15c58b388ad26e6121261e",
+    "caNotBefore": "2026-11-12T13:31:36.000Z",
+    "caNotAfter": "2026-11-13T13:32:36.000Z",
+    "leafNotBefore": "2026-11-12T13:31:36.000Z",
+    "leafNotAfter": "2026-11-13T13:32:36.000Z"
+  },
+  "acl": {
+    "root": {
+      "owner": "S-1-5-21-4132925253-873484518-2861138376-1001",
+      "rules": [
+        {
+          "sid": "S-1-5-21-4132925253-873484518-2861138376-1001",
+          "rights": 2032127,
+          "type": "Allow",
+          "inherited": false
+        }
+      ],
+      "protected": true
+    },
+    "folder": {
+      "owner": "S-1-5-21-4132925253-873484518-2861138376-1001",
+      "rules": [
+        {
+          "sid": "S-1-5-21-4132925253-873484518-2861138376-1001",
+          "rights": 2032127,
+          "type": "Allow",
+          "inherited": false
+        }
+      ],
+      "protected": true
+    },
+    "key": {
+      "owner": "S-1-5-21-4132925253-873484518-2861138376-1001",
+      "rules": [
+        {
+          "sid": "S-1-5-21-4132925253-873484518-2861138376-1001",
+          "rights": 2032127,
+          "type": "Allow",
+          "inherited": false
+        }
+      ],
+      "protected": true
+    }
+  }
+}

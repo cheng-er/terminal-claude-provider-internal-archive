@@ -1,0 +1,166 @@
+﻿鉁?final owner await ca.pem change rejects readTrust (2672.8791ms)
+鉁?final owner await root DACL grant rejects readServer (2815.616ms)
+鉁?final owner await record change rejects readServer (2430.0348ms)
+鉁?final owner await folder and file DACL grants reject (2801.0847ms)
+鉁?final owner await key.pem change rejects readServer (2437.2419ms)
+鉁?provision final owner await ca.pem change does not publish (1938.1744ms)
+鉁?provision final owner await root DACL grant does not publish (2253.1963ms)
+鉁?fixture generates private keys only under a verified protected root and refuses unprotected roots (368.1302ms)
+鈩?tests 8
+鈩?suites 0
+鈩?pass 0
+鈩?fail 8
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 17870.929
+
+鉁?failing tests:
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:17:1
+鉁?final owner await ca.pem change rejects readTrust (2672.8791ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'MCP_TLS_CORRUPT'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:20:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'MCP_TLS_CORRUPT',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:23:1
+鉁?final owner await root DACL grant rejects readServer (2815.616ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'MCP_PRIVATE_ACL_FAILED'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:26:60)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'MCP_PRIVATE_ACL_FAILED',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:29:1
+鉁?final owner await record change rejects readServer (2430.0348ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'MCP_TLS_CORRUPT'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:32:47)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'MCP_TLS_CORRUPT',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:35:1
+鉁?final owner await folder and file DACL grants reject (2801.0847ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'MCP_PRIVATE_ACL_FAILED'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:38:50)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'MCP_PRIVATE_ACL_FAILED',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:44:1
+鉁?final owner await key.pem change rejects readServer (2437.2419ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'MCP_TLS_CORRUPT'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:47:44)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'MCP_TLS_CORRUPT',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:50:1
+鉁?provision final owner await ca.pem change does not publish (1938.1744ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'MCP_TLS_CORRUPT'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:53:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'MCP_TLS_CORRUPT',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:56:1
+鉁?provision final owner await root DACL grant does not publish (2253.1963ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'MCP_PRIVATE_ACL_FAILED'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:59:60)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'MCP_PRIVATE_ACL_FAILED',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:62:1
+鉁?fixture generates private keys only under a verified protected root and refuses unprotected roots (368.1302ms)
+  AssertionError [ERR_ASSERTION]: makeStore must expose the verified key generation root
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:64:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+EXIT=1

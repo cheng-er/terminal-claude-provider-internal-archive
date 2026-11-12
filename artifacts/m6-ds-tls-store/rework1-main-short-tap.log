@@ -1,0 +1,19 @@
+﻿鉁?normal provision and reads return exact immutable materials, pinned record digest and registry identity (10335.9076ms)
+鉁?forged references, wrong registries and physical registry replacement are rejected without fallback (5886.4946ms)
+鉁?invalid key, chain, SAN, purpose and validity materials never publish a reference (6078.5223ms)
+鉁?broadened DACL, reparse replacement and byte tampering are rejected without repair (23579.5534ms)
+鈩?owner replacement capability: environment-blocked exit 1307
+鉁?owner assertion failures and registry changes across the await never publish or return materials (10947.3416ms)
+鉁?store IO and pinned tool failures leave no reference and no readable half material (21615.6452ms)
+鉁?missing policy, malformed policy and non-Windows reject TLS without breaking old store calls (5706.2601ms)
+鉁?concurrent provisions keep independent UUIDs and materials while lost owner never publishes (12162.9411ms)
+鉁?EC P-256 and P-384 private keys are accepted while RSA-1024 is not (7749.9373ms)
+鈩?tests 9
+鈩?suites 0
+鈩?pass 9
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 104370.207
+EXIT=0

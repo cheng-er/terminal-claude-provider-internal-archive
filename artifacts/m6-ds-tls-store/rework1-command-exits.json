@@ -1,0 +1,59 @@
+{
+  "baselineCommit": "74517c74332a6c3abbe1d55ea8c3037deef3847b",
+  "outerTimeoutMs": 120000,
+  "note": "Exit codes are the actual Node test process exit captured after each command; signal was not raised. A trailing EXIT= line is appended in every log. The long-path attempt is retained as environment evidence, not as a product result.",
+  "commands": [
+    {
+      "name": "rework1-red-fixed-74517c7",
+      "argv": ["node", "--test", "--test-timeout=45000", "tests/m6-mcp-registry-tls-rework1.test.mjs"],
+      "exit": 1,
+      "signal": null,
+      "durationMs": 17870.9293,
+      "counts": "8 tests / 0 pass / 8 fail",
+      "log": "rework1-red-tap.log"
+    },
+    {
+      "name": "rework1-green-short",
+      "argv": ["node", "--test", "--test-timeout=45000", "tests/m6-mcp-registry-tls-rework1.test.mjs"],
+      "env": {"M6_TLS_SHORT_ROOT": "1"},
+      "exit": 0,
+      "signal": null,
+      "durationMs": 35997.4042,
+      "counts": "8 tests / 8 pass / 0 fail",
+      "log": "rework1-green-short-tap.log"
+    },
+    {
+      "name": "rework1-main-tls-short",
+      "argv": ["node", "--test", "--test-timeout=45000", "tests/m6-mcp-registry-tls.test.mjs"],
+      "env": {"M6_TLS_SHORT_ROOT": "1"},
+      "exit": 0,
+      "signal": null,
+      "durationMs": 104370.207,
+      "counts": "9 tests / 9 pass / 0 fail",
+      "log": "rework1-main-short-tap.log"
+    },
+    {
+      "name": "rework1-private",
+      "argv": ["node", "--test", "--test-timeout=45000", "tests/m6-mcp-private-config.test.mjs"],
+      "exit": 0,
+      "signal": null,
+      "durationMs": 27344.5185,
+      "counts": "12 tests / 12 pass / 0 fail",
+      "log": "rework1-private-tap.log"
+    },
+    {
+      "name": "rework1-long-path-attempt",
+      "argv": ["node", "--test", "--test-timeout=45000", "tests/m6-mcp-registry-tls-rework1.test.mjs"],
+      "exit": 1,
+      "signal": null,
+      "durationMs": 35266.199,
+      "counts": "8 tests / 6 pass / 2 fail (one fixture-test bug and OpenSSL File name too long; not product)",
+      "log": "rework1-green-tap.log"
+    }
+  ],
+  "checks": [
+    {"name": "node --check five JS", "exit": 0},
+    {"name": "git -c core.whitespace=cr-at-eol diff --check", "exit": 0},
+    {"name": "secret/PEM scan", "result": "clean"}
+  ]
+}

@@ -1,0 +1,17 @@
+﻿鉁?final owner await ca.pem change rejects readTrust (5335.9761ms)
+鉁?final owner await root DACL grant rejects readServer (4375.1887ms)
+鉁?final owner await record change rejects readServer (4191.0884ms)
+鉁?final owner await folder and file DACL grants reject (5663.8158ms)
+鉁?final owner await key.pem change rejects readServer (4072.731ms)
+鉁?provision final owner await ca.pem change does not publish (2964.14ms)
+鉁?provision final owner await root DACL grant does not publish (3137.1205ms)
+鉁?fixture generates private keys only under a verified protected root and refuses unprotected roots (6066.5347ms)
+鈩?tests 8
+鈩?suites 0
+鈩?pass 8
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 35997.4042
+EXIT=0

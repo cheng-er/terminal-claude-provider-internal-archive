@@ -1,0 +1,12 @@
+{
+  "mode": "M6_TLS_SHORT_ROOT=1",
+  "shortRootBase": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls",
+  "runRootExample": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\2bc96940",
+  "longPathError": "File name too long (OpenSSL ca -selfsign; preserved in rework1-green-tap.log)",
+  "blockedCases": "material/policy TLS tests now pass in rework1-main-short-tap.log under the short fixture",
+  "shortGreenLogs": ["rework1-green-short-tap.log", "rework1-main-short-tap.log"],
+  "globalTempChanged": false,
+  "externalSharedRootUsed": false,
+  "productPathApiChanged": false,
+  "reviewSnapshotModified": false
+}

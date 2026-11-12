@@ -1,0 +1,62 @@
+﻿鉁?final owner await ca.pem change rejects readTrust (6044.4247ms)
+鉁?final owner await root DACL grant rejects readServer (5955.3607ms)
+鉁?final owner await record change rejects readServer (4429.8146ms)
+鉁?final owner await folder and file DACL grants reject (5957.2876ms)
+鉁?final owner await key.pem change rejects readServer (4578.8302ms)
+鉁?provision final owner await ca.pem change does not publish (3076.9508ms)
+鉁?provision final owner await root DACL grant does not publish (1194.0961ms)
+鉁?fixture generates private keys only under a verified protected root and refuses unprotected roots (3840.4084ms)
+鈩?tests 8
+鈩?suites 0
+鈩?pass 6
+鈩?fail 2
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 35266.199
+
+鉁?failing tests:
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:17:1
+鉁?final owner await ca.pem change rejects readTrust (6044.4247ms)
+  Error: MCP_TLS_CORRUPT
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:9:39)
+      at verifyStored (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:106:207)
+      at read (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:162:123)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:20:82)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    code: 'MCP_TLS_CORRUPT'
+  }
+
+test at tests\m6-mcp-registry-tls-rework1.test.mjs:56:1
+鉁?provision final owner await root DACL grant does not publish (1194.0961ms)
+  Error: Command failed: C:/Program Files/Git/usr/bin/openssl.exe ca -batch -selfsign -config C:\Users\绋嬬幆瀹嘰.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-ds-tls-store\run-44856-1794490259352\rework1-provision-acl-b5d260a9-4d0d-49ba-9829-a606221057e2\pki\work-ca-ca-d1f313eb-21b1-4267-abfd-4e84e514c321\ca.cnf -keyfile C:\Users\绋嬬幆瀹嘰.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-ds-tls-store\run-44856-1794490259352\rework1-provision-acl-b5d260a9-4d0d-49ba-9829-a606221057e2\pki\ca-key-ca-d1f313eb-21b1-4267-abfd-4e84e514c321.pem -in C:\Users\绋嬬幆瀹嘰.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-ds-tls-store\run-44856-1794490259352\rework1-provision-acl-b5d260a9-4d0d-49ba-9829-a606221057e2\pki\work-ca-ca-d1f313eb-21b1-4267-abfd-4e84e514c321\ca.csr -out C:\Users\绋嬬幆瀹嘰.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-ds-tls-store\run-44856-1794490259352\rework1-provision-acl-b5d260a9-4d0d-49ba-9829-a606221057e2\pki\ca-ca-d1f313eb-21b1-4267-abfd-4e84e514c321.pem -startdate 20261112133030Z -enddate 20261113133130Z -extfile C:\Users\绋嬬幆瀹嘰.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-ds-tls-store\run-44856-1794490259352\rework1-provision-acl-b5d260a9-4d0d-49ba-9829-a606221057e2\pki\work-ca-ca-d1f313eb-21b1-4267-abfd-4e84e514c321\ca.cnf -extensions ca_ext -notext
+  Using configuration from C:\Users\绋嬬幆瀹嘰.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-ds-tls-store\run-44856-1794490259352\rework1-provision-acl-b5d260a9-4d0d-49ba-9829-a606221057e2\pki\work-ca-ca-d1f313eb-21b1-4267-abfd-4e84e514c321\ca.cnf
+  Warning: -enddate or -not_after option overriding -days option
+  Check that the request matches the signature
+  Signature ok
+  The Subject's Distinguished Name is as follows
+  commonName            :ASN.1 12:'M6 Test CA'
+  Certificate is to be certified until Nov 13 13:31:30 2026 GMT (1 days)
+
+  Write out database with 1 new entries
+  File name too long
+
+      at genericNodeError (node:internal/errors:999:15)
+      at wrappedFn (node:internal/errors:544:14)
+      at checkExecSyncError (node:child_process:990:11)
+      at execFileSync (node:child_process:1026:15)
+      at openssl (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-fixtures.mjs:26:31)
+      at makeCa (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-fixtures.mjs:79:2)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework1.test.mjs:57:61)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 1,
+    signal: null,
+    output: [ null, '', "Using configuration from C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\artifacts\\m6-ds-tls-store\\run-44856-1794490259352\\rework1-provision-acl-b5d260a9-4d0d-49ba-9829-a606221057e2\\pki\\work-ca-ca-d1f313eb-21b1-4267-abfd-4e84e514c321\\ca.cnf\nWarning: -enddate or -not_after option overriding -days option\nCheck that the request matches the signature\nSignature ok\nThe Subject's Distinguished Name is as follows\ncommonName            :ASN.1 12:'M6 Test CA'\nCertificate is to be certified until Nov 13 13:31:30 2026 GMT (1 days)\n\nWrite out database with 1 new entries\nFile name too long\n" ],
+    pid: 35344,
+    stdout: '',
+    stderr: "Using configuration from C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\artifacts\\m6-ds-tls-store\\run-44856-1794490259352\\rework1-provision-acl-b5d260a9-4d0d-49ba-9829-a606221057e2\\pki\\work-ca-ca-d1f313eb-21b1-4267-abfd-4e84e514c321\\ca.cnf\nWarning: -enddate or -not_after option overriding -days option\nCheck that the request matches the signature\nSignature ok\nThe Subject's Distinguished Name is as follows\ncommonName            :ASN.1 12:'M6 Test CA'\nCertificate is to be certified until Nov 13 13:31:30 2026 GMT (1 days)\n\nWrite out database with 1 new entries\nFile name too long\n"
+  }
+EXIT=1
