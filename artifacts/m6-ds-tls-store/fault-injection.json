@@ -1,0 +1,75 @@
+{
+  "openssl-hash": {
+    "status": 0,
+    "signal": null,
+    "code": "MCP_TLS_OPENSSL_UNTRUSTED",
+    "hasCause": false
+  },
+  "openssl-timeout": {
+    "status": 0,
+    "signal": null,
+    "code": "MCP_TLS_VERIFY_FAILED",
+    "hasCause": true
+  },
+  "openssl-nonzero": {
+    "status": 0,
+    "signal": null,
+    "code": "MCP_TLS_VERIFY_FAILED",
+    "hasCause": true
+  },
+  "create-eio": {
+    "status": 0,
+    "signal": null,
+    "code": "MCP_PRIVATE_ACL_FAILED",
+    "hasCause": true
+  },
+  "read-eio": {
+    "status": 0,
+    "signal": null,
+    "code": "MCP_PRIVATE_ACL_FAILED",
+    "hasCause": true
+  },
+  "read-openssl-nonzero": {
+    "status": 0,
+    "signal": null,
+    "code": "MCP_TLS_VERIFY_FAILED",
+    "hasCause": true
+  },
+  "partial-create": {
+    "status": 0,
+    "code": "MCP_PRIVATE_CORRUPT",
+    "hasCause": true
+  },
+  "orphans": {
+    "count": 5,
+    "protected": true,
+    "adopted": false,
+    "halfSetUnreadable": true,
+    "cleanup": [
+      {
+        "name": "0668f470-85eb-4532-920b-757a64274594",
+        "removed": true
+      },
+      {
+        "name": "273a59fa-41e3-4b14-a3d1-a7d77c0f202d",
+        "removed": true
+      },
+      {
+        "name": "38b7344c-bc98-400a-b8ca-9a57f186410d",
+        "removed": true
+      },
+      {
+        "name": "49e7a515-3e5f-4b19-908b-ad83dbd11cff",
+        "removed": true
+      },
+      {
+        "name": "f7129145-ee99-44a2-ae6a-647bd0e9907a",
+        "removed": true
+      }
+    ]
+  },
+  "oldRunConfig": {
+    "bytesUnchanged": true,
+    "verify": "ok"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "ids": [
+    "5e2e1323-fa65-4320-bfba-b48f659b6a5c",
+    "fc4edac6-f0e5-4d99-9001-e00a1167235d"
+  ],
+  "distinct": true,
+  "materialsIndependent": true,
+  "lostOwner": {
+    "status": "rejected",
+    "code": "MCP_TLS_OWNER_REJECTED"
+  },
+  "registryLockClaimed": false
+}

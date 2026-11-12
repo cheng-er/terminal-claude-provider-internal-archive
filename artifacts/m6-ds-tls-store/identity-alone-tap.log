@@ -1,0 +1,205 @@
+鉁?launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (253.3062ms)
+鉁?missing authority, mismatched agent/workspace/cwd and provider session as identity fail (1045.336ms)
+鉁?ambiguous or inconsistent daemon target and launcher identity pollution fail (627.8259ms)
+鉁?CLI missing path is reported separately from identity errors (1.8929ms)
+鉁?recovery and run switch rebuild identity; stale persisted identity is rejected (215.1944ms)
+鉁?legacy jobs with no authority and stale current run fail with exit receipts (364.5786ms)
+鉁?fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (463.1174ms)
+鉁?Windows cmd CLI descriptors support Chinese space paths and arguments (25.9045ms)
+鉁?spawn errors and nonzero CLI exit remain visible (475.8815ms)
+鉁?terminal identity mismatch is refused; job env cannot inject terminal activity identity (223.0669ms)
+鉁?generated CLI wrapper keeps command failures observable and refuses obsolete jobs (1066.8976ms)
+鉁?Windows cmd descriptor propagates exact Unicode arguments to a fake executable (96.7641ms)
+鉁?ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (64.3367ms)
+鉁?actual local paseo command preserves supported inline shell quoting and literal special characters (353.4304ms)
+鉁?actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (368.8472ms)
+鉁?generated direct descriptor preserves arbitrary argv and prompt-file through real child process (977.6994ms)
+鉁?inline percent-variable expansion occurs in the caller shell before the local command (342.1454ms)
+鉁?guarded run changes cannot cross a spawned CLI admission and old target never sends afterward (816.0782ms)
+鉁?managed launcher publishes the shell-free descriptor for fake Claude subprocesses (797.383ms)
+鈩?tests 19
+鈩?suites 0
+鈩?pass 14
+鈩?fail 5
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 8688.025
+
+鉁?failing tests:
+
+test at tests\m6-identity.test.mjs:15:1
+鉁?fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (463.1174ms)
+  AssertionError [ERR_ASSERTION]: node:internal/modules/cjs/loader:1607
+    throw err;
+    ^
+
+  Error: Cannot find module 'C:\Users\缁嬪骞嗙€瑰槹.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-b\娑擃厽鏋?缁岀儤鐗竆1794487482897-27072\7\launch\run-one.bin\paseo-runner.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+      at Module._load (node:internal/modules/cjs/loader:1370:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+
+  Node.js v26.13.0
+
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-identity.test.mjs:15:888)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-identity.test.mjs:21:1
+鉁?Windows cmd descriptor propagates exact Unicode arguments to a fake executable (96.7641ms)
+  AssertionError [ERR_ASSERTION]: node:internal/modules/cjs/loader:1607
+    throw err;
+    ^
+
+  Error: Cannot find module 'C:\Users\缁嬪骞嗙€瑰槹.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-b\娑擃厽鏋?缁岀儤鐗竆1794487482897-27072\12\print args.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+      at Module._load (node:internal/modules/cjs/loader:1370:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+
+  Node.js v26.13.0
+
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-identity.test.mjs:21:608)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-identity.test.mjs:25:1
+鉁?actual local paseo command preserves supported inline shell quoting and literal special characters (353.4304ms)
+  AssertionError [ERR_ASSERTION]: node:internal/modules/cjs/loader:1607
+    throw err;
+    ^
+
+  Error: Cannot find module 'C:\Users\缁嬪骞嗙€瑰槹.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-b\娑擃厽鏋?缁岀儤鐗竆1794487482897-27072\14\launch\run-one.bin\paseo-runner.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+      at Module._load (node:internal/modules/cjs/loader:1370:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+
+  Node.js v26.13.0
+
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-identity.test.mjs:25:301)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-identity.test.mjs:26:1
+鉁?actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (368.8472ms)
+  AssertionError [ERR_ASSERTION]: node:internal/modules/cjs/loader:1607
+    throw err;
+    ^
+
+  Error: Cannot find module 'C:\Users\缁嬪骞嗙€瑰槹.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-b\娑擃厽鏋?缁岀儤鐗竆1794487482897-27072\15\launch\run-one.bin\paseo-runner.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+      at Module._load (node:internal/modules/cjs/loader:1370:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+
+  Node.js v26.13.0
+
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-identity.test.mjs:26:427)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-identity.test.mjs:36:1
+鉁?inline percent-variable expansion occurs in the caller shell before the local command (342.1454ms)
+  AssertionError [ERR_ASSERTION]: node:internal/modules/cjs/loader:1607
+    throw err;
+    ^
+
+  Error: Cannot find module 'C:\Users\缁嬪骞嗙€瑰槹.paseo\worktrees\1qvms7fx\terminal-native-ds-tls-store-1112\artifacts\m6-b\娑擃厽鏋?缁岀儤鐗竆1794487482897-27072\17\launch\run-one.bin\paseo-runner.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+      at Module._load (node:internal/modules/cjs/loader:1370:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+
+  Node.js v26.13.0
+
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-identity.test.mjs:36:275)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+EXIT=1

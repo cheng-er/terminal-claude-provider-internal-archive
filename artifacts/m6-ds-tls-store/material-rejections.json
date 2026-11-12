@@ -1,0 +1,11 @@
+{
+  "wrongKey": "MCP_TLS_KEY_INVALID",
+  "wrongCa": "MCP_TLS_CERT_INVALID",
+  "cnOnly": "MCP_TLS_CERT_INVALID",
+  "wrongIp": "MCP_TLS_CERT_INVALID",
+  "nonServerAuth": "MCP_TLS_CERT_INVALID",
+  "timePolicy": "MCP_TLS_POLICY_REJECTED",
+  "encryptedKey": "MCP_TLS_KEY_INVALID",
+  "smallRsa": "MCP_TLS_KEY_INVALID",
+  "orphans": 0
+}

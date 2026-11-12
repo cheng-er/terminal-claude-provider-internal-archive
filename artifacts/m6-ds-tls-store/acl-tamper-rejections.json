@@ -1,0 +1,12 @@
+{
+  "file": "MCP_PRIVATE_ACL_FAILED",
+  "folder": "MCP_PRIVATE_ACL_FAILED",
+  "root": "MCP_PRIVATE_ACL_FAILED",
+  "reparse": "MCP_PRIVATE_PATH_INVALID",
+  "keyTamper": "MCP_TLS_CORRUPT",
+  "certTamper": "MCP_TLS_CORRUPT",
+  "recordTamper": "MCP_TLS_CORRUPT",
+  "extraFile": "MCP_PRIVATE_CORRUPT",
+  "ownerReplacement": "environment-blocked",
+  "ownerExit": 1307
+}

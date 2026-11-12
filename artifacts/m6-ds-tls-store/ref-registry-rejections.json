@@ -1,0 +1,5 @@
+{
+  "forged": "MCP_TLS_REF_INVALID",
+  "wrongRegistry": "MCP_TLS_REGISTRY_MISMATCH",
+  "physicalReplacement": "MCP_TLS_REGISTRY_MISMATCH"
+}

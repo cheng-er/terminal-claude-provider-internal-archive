@@ -1,0 +1,161 @@
+鉁?normal provision and reads return exact immutable materials, pinned record digest and registry identity (774.2174ms)
+鉁?forged references, wrong registries and physical registry replacement are rejected without fallback (814.5198ms)
+鉁?invalid key, chain, SAN, purpose and validity materials never publish a reference (2125.3183ms)
+鉁?broadened DACL, reparse replacement and byte tampering are rejected without repair (770.2096ms)
+鉁?owner assertion failures and registry changes across the await never publish or return materials (739.7119ms)
+鉁?store IO and pinned tool failures leave no reference and no readable half material (1178.119ms)
+鉁?missing policy, malformed policy and non-Windows reject TLS without breaking old store calls (1654.8985ms)
+鉁?concurrent provisions keep independent UUIDs and materials while lost owner never publishes (1210.549ms)
+鉁?EC P-256 and P-384 private keys are accepted while RSA-1024 is not (1806.801ms)
+鈩?tests 9
+鈩?suites 0
+鈩?pass 0
+鈩?fail 9
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 11495.6269
+
+鉁?failing tests:
+
+test at tests\m6-mcp-registry-tls.test.mjs:15:1
+鉁?normal provision and reads return exact immutable materials, pinned record digest and registry identity (774.2174ms)
+  Error: MCP_TLS_NOT_IMPLEMENTED
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:1:32)
+      at Object.missing (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:6:32)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:18:38)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    code: 'MCP_TLS_NOT_IMPLEMENTED'
+  }
+
+test at tests\m6-mcp-registry-tls.test.mjs:35:1
+鉁?forged references, wrong registries and physical registry replacement are rejected without fallback (814.5198ms)
+  Error: MCP_TLS_NOT_IMPLEMENTED
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:1:32)
+      at Object.missing (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:6:32)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:36:101)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'MCP_TLS_NOT_IMPLEMENTED'
+  }
+
+test at tests\m6-mcp-registry-tls.test.mjs:53:1
+鉁?invalid key, chain, SAN, purpose and validity materials never publish a reference (2125.3183ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'MCP_TLS_NOT_IMPLEMENTED'
+  -   code: 'MCP_TLS_KEY_INVALID'
+    }
+
+      at async reject (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:55:35)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:57:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: MCP_TLS_NOT_IMPLEMENTED
+        at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:1:32)
+        at Object.missing (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:6:32)
+        at assert.rejects.code.code (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:55:80)
+        at waitForActual (node:assert:601:21)
+        at strict.rejects (node:assert:738:31)
+        at reject (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:55:48)
+        at rejectMaterials (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:56:38)
+        at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:57:8)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:974:7),
+    expected: { code: 'MCP_TLS_KEY_INVALID' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls.test.mjs:81:1
+鉁?broadened DACL, reparse replacement and byte tampering are rejected without repair (770.2096ms)
+  Error: MCP_TLS_NOT_IMPLEMENTED
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:1:32)
+      at Object.missing (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:6:32)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:82:101)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'MCP_TLS_NOT_IMPLEMENTED'
+  }
+
+test at tests\m6-mcp-registry-tls.test.mjs:105:1
+鉁?owner assertion failures and registry changes across the await never publish or return materials (739.7119ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'MCP_TLS_NOT_IMPLEMENTED'
+  -   code: 'MCP_TLS_OWNER_REJECTED'
+    }
+
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:107:53)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: MCP_TLS_NOT_IMPLEMENTED
+        at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:1:32)
+        at Object.missing (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:6:32)
+        at assert.rejects.code (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:107:98)
+        at waitForActual (node:assert:601:21)
+        at strict.rejects (node:assert:738:31)
+        at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:107:66)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:974:7),
+    expected: { code: 'MCP_TLS_OWNER_REJECTED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls.test.mjs:129:1
+鉁?store IO and pinned tool failures leave no reference and no readable half material (1178.119ms)
+  Error: MCP_TLS_NOT_IMPLEMENTED
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:1:32)
+      at Object.missing (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:6:32)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:132:40)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'MCP_TLS_NOT_IMPLEMENTED'
+  }
+
+test at tests\m6-mcp-registry-tls.test.mjs:161:1
+鉁?missing policy, malformed policy and non-Windows reject TLS without breaking old store calls (1654.8985ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:167:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'MCP_TLS_POLICY_INVALID' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-registry-tls.test.mjs:181:1
+鉁?concurrent provisions keep independent UUIDs and materials while lost owner never publishes (1210.549ms)
+  Error: MCP_TLS_NOT_IMPLEMENTED
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:1:32)
+      at Object.missing (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:6:32)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:183:59)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'MCP_TLS_NOT_IMPLEMENTED'
+  }
+
+test at tests\m6-mcp-registry-tls.test.mjs:191:1
+鉁?EC P-256 and P-384 private keys are accepted while RSA-1024 is not (1806.801ms)
+  Error: MCP_TLS_NOT_IMPLEMENTED
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:1:32)
+      at Object.missing (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/stage/terminal-chat/native-mcp-registry-tls.mjs:6:32)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls.test.mjs:193:192)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'MCP_TLS_NOT_IMPLEMENTED'
+  }
+EXIT=1

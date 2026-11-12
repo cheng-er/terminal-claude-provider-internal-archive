@@ -5,6 +5,7 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {withNativeRunLease,assertNativeRunLease,assertNativeRunChangeAllowed,validGeneration,nativeMcpUpstream} from './native-run-guard.mjs';
+import {createRegistryTlsNamespace} from './native-mcp-registry-tls.mjs';
 
 const fail=code=>Object.assign(Error(code),{code});
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -62,6 +63,7 @@ if($v.operation -eq 'init'){
  @{sid=$sid.Value;sddl=$proof} | ConvertTo-Json -Compress;exit
 }
 $rootProof=Verify $v.root $true
+if($v.operation -eq 'identity'){@{sid=$sid.Value;rootSddl=$rootProof} | ConvertTo-Json -Compress;exit}
 $folder=[IO.Path]::Combine($v.root,$v.id)
 if($v.operation -eq 'create'){
  if([IO.Directory]::Exists($folder)){throw 'MCP_PRIVATE_CORRUPT'}
@@ -76,6 +78,11 @@ if($v.operation -eq 'create'){
  @{ok=$true} | ConvertTo-Json -Compress;exit
 }
 $folderProof=Verify $folder $true
+if($v.exact){
+ $actual=@([IO.Directory]::GetFiles($folder) | ForEach-Object {[IO.Path]::GetFileName($_)})
+ if(@([IO.Directory]::GetDirectories($folder)).Count -ne 0 -or $actual.Count -ne @($v.names).Count){throw 'MCP_PRIVATE_CORRUPT'}
+ foreach($name in $actual){if($v.names -notcontains $name){throw 'MCP_PRIVATE_CORRUPT'}}
+}
 $result=@()
 foreach($name in $v.names){
  $file=[IO.Path]::Combine($folder,$name);CheckPath $file
@@ -104,12 +111,13 @@ function windowsAcl(input){
  try{
   return JSON.parse(execFileSync(executable,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(aclScript,'utf16le').toString('base64')],{input:JSON.stringify(input),encoding:'utf8',windowsHide:true,maxBuffer:4194304,timeout:15000,stdio:['pipe','pipe','pipe']}));
  }catch(e){
-  const code=String(e.stderr??'').match(/MCP_PRIVATE_(?:PATH_INVALID|CORRUPT|ACL_FAILED)/)?.[0]??'MCP_PRIVATE_ACL_FAILED';throw fail(code);
+  const code=String(e.stderr??'').match(/MCP_PRIVATE_(?:PATH_INVALID|CORRUPT|ACL_FAILED)/)?.[0]??'MCP_PRIVATE_ACL_FAILED',error=fail(code);error.cause={code:e.code,status:e.status,signal:e.signal};throw error;
  }
 }
 
-export async function createNativeMcpPrivateStore({directory,privateRoot}){
+export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVerification}){
  if(!path.isAbsolute(directory??'')||!path.isAbsolute(privateRoot??'')||path.resolve(privateRoot)!==privateRoot||!fs.existsSync(path.dirname(privateRoot)))throw fail('MCP_PRIVATE_PATH_INVALID');
+ const registryTls=createRegistryTlsNamespace({directory,privateRoot,windowsAcl,tlsVerification});
  windowsAcl({operation:'init',root:privateRoot});
  const context=owner=>({directory,sessionId:owner.sessionId});
  const names=kind=>kind==='run-config'?['record.json','config.json']:['record.json'];
@@ -158,7 +166,7 @@ export async function createNativeMcpPrivateStore({directory,privateRoot}){
   locked[name]=async(...args)=>{const owner=ownerOf(args),lease=(creating?args[0]:args[1])?.lease;assertNativeRunLease(context(owner),lease);return operation(...args);};
   store[name]=async(...args)=>{const owner=ownerOf(args);return withNativeRunLease(context(owner),()=>operation(...args));};
  }
- return Object.freeze({...store,locked:Object.freeze(locked)});
+ return Object.freeze({...store,locked:Object.freeze(locked),registryTls});
 }
 function configAuth(content,serverName){
  let config;try{config=JSON.parse(content);}catch{throw fail('MCP_PRIVATE_CORRUPT');}

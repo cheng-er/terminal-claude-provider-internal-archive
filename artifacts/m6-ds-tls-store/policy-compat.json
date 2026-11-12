@@ -1,0 +1,8 @@
+{
+  "missingPolicy": "MCP_TLS_POLICY_REQUIRED",
+  "malformedPolicy": "MCP_TLS_POLICY_INVALID",
+  "preexistingRootAcl": "MCP_PRIVATE_ACL_FAILED",
+  "nonWindows": "MCP_TLS_PLATFORM_UNSUPPORTED",
+  "lockedTls": false,
+  "tlsRefToOldApis": "MCP_PRIVATE_REF_INVALID"
+}

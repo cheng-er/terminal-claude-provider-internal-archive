@@ -1,0 +1,9 @@
+{
+  "falsey": "MCP_TLS_OWNER_REJECTED",
+  "thenableRejection": "MCP_TLS_OWNER_REJECTED",
+  "thrownErrorCause": "owner-down",
+  "nonErrorCause": "non-error",
+  "trueThenFalse": "MCP_TLS_OWNER_REJECTED",
+  "registrySwapDuringProvision": "MCP_TLS_REGISTRY_MISMATCH",
+  "registrySwapDuringRead": "MCP_TLS_REGISTRY_MISMATCH"
+}
