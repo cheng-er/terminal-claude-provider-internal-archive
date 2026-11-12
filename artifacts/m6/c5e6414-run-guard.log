@@ -1,0 +1,26 @@
+✔ local send refuses implicit waiting without spawning or silently appending no-wait (94.4025ms)
+✔ send option policy requires an actual explicit no-wait flag, never a prompt value (0.3825ms)
+✔ receipt is durable before CLI startup and contains no prompt or full command (83.0358ms)
+✔ send admission and run mutation share one lock, and old run never admits afterward (145.719ms)
+✔ concurrent sends serialize their actual child admission (225.9689ms)
+✔ a failed CLI exit is unknown, blocks sends and changes, and never automatically resends (86.5702ms)
+✔ spawn ENOENT proves no writer started and does not leave unknown admission (14.2711ms)
+✔ timeout leaves durable unknown even with a live child and requires explicit termination proof (558.1175ms)
+✔ existing recovery lease is shared; locked writer can assert without nesting another lease (43.1135ms)
+✔ malformed receipt records explicitly block recovery (7.9525ms)
+✔ parent crash cannot release child admission fence; child exit alone does not erase orphan receipt (198.0669ms)
+✔ launcher starts a durably authorized pending takeover target while send still requires committed binding (444.7473ms)
+✔ pending startup rejects failed phases, stale operation/epoch, forged target or source and missing dispatch authority (1366.5773ms)
+✔ ordinary wait/run commands pass through without send timeout or unknown-admission records (455.3384ms)
+✔ pending launch accepts a matching applied dispatch receipt and refuses a different actual terminal (10.063ms)
+✔ an archived current binding cannot send even when identity and run tuple still match (75.5682ms)
+✔ a sender queued behind run replacement revalidates inside the lock and never starts an old writer (24.9586ms)
+✔ invalid job run paths are refused before writing any launch exit receipt (103.9305ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4024.6808

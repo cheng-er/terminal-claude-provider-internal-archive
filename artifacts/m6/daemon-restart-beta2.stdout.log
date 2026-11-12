@@ -1,0 +1,34 @@
+[
+  {
+    "label": "physical task started before daemon restart",
+    "passed": true
+  },
+  {
+    "label": "official restart acknowledged",
+    "passed": true
+  },
+  {
+    "label": "daemon client reconnects",
+    "passed": true
+  },
+  {
+    "label": "live physical work restores running",
+    "passed": true
+  },
+  {
+    "label": "same agent and session without replaying submitted input",
+    "passed": true
+  },
+  {
+    "label": "stop after daemon restart physically confirmed",
+    "passed": true
+  },
+  {
+    "label": "native idle after confirmed stop",
+    "passed": true
+  },
+  {
+    "label": "history refresh remains idle without a repeated task",
+    "passed": true
+  }
+]

@@ -1,0 +1,728 @@
+{
+  "results": [
+    {
+      "label": "physical task started before daemon restart",
+      "passed": true
+    },
+    {
+      "label": "official restart acknowledged",
+      "passed": true
+    },
+    {
+      "label": "daemon client reconnects",
+      "passed": true
+    },
+    {
+      "label": "live physical work restores running",
+      "passed": true
+    },
+    {
+      "label": "same agent and session without replaying submitted input",
+      "passed": true
+    },
+    {
+      "label": "stop after daemon restart physically confirmed",
+      "passed": true
+    },
+    {
+      "label": "native idle after confirmed stop",
+      "passed": true
+    },
+    {
+      "label": "history refresh remains idle without a repeated task",
+      "passed": true
+    }
+  ],
+  "snapshots": [
+    {
+      "at": "2026-11-12T01:35:30.337Z",
+      "agent": {
+        "id": "a8e17a1a-7ef5-4850-b35b-9c6cbd5f54f8",
+        "provider": "terminal-claude",
+        "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project",
+        "workspaceId": "wks_5f03445232ff85b7",
+        "model": "claude-opus-5-5",
+        "thinkingOptionId": "medium",
+        "effectiveThinkingOptionId": "medium",
+        "runtimeInfo": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "model": "claude-opus-5-5",
+          "thinkingOptionId": "medium",
+          "modeId": null
+        },
+        "createdAt": "2026-11-12T01:35:23.750Z",
+        "updatedAt": "2026-11-12T01:35:25.870Z",
+        "lastUserMessageAt": "2026-11-12T01:35:23.779Z",
+        "status": "idle",
+        "activeTurn": null,
+        "capabilities": {
+          "supportsStreaming": true,
+          "supportsSessionPersistence": true,
+          "supportsSessionListing": false,
+          "supportsDynamicModes": true,
+          "supportsMcpServers": true,
+          "supportsNativePaseoTools": false,
+          "supportsReasoningStream": true,
+          "supportsToolInvocations": true,
+          "supportsRewindConversation": false,
+          "supportsRewindFiles": false,
+          "supportsRewindBoth": false
+        },
+        "currentModeId": null,
+        "availableModes": [],
+        "features": [
+          {
+            "type": "select",
+            "id": "mode",
+            "label": "权限模式",
+            "value": "default",
+            "options": [
+              {
+                "id": "default",
+                "label": "default"
+              },
+              {
+                "id": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "id": "plan",
+                "label": "plan"
+              },
+              {
+                "id": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "options": {
+          "mode": "default"
+        },
+        "controls": [
+          {
+            "type": "select",
+            "key": "mode",
+            "label": "权限模式",
+            "choices": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "value": "plan",
+                "label": "plan"
+              },
+              {
+                "value": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "pendingPermissions": [],
+        "persistence": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "metadata": {
+            "pluginProviderPersistence": {
+              "version": 1,
+              "data": {
+                "sessionId": "terminal-0eec1b20-fb89-4627-9119-3015f36d4f50"
+              }
+            },
+            "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project"
+          }
+        },
+        "title": "M6 daemon restart work",
+        "labels": {},
+        "metadata": {},
+        "archivedAt": null,
+        "requiresAttention": false,
+        "attentionReason": null,
+        "attentionTimestamp": null
+      }
+    },
+    {
+      "at": "2026-11-12T01:35:30.451Z",
+      "agent": {
+        "id": "a8e17a1a-7ef5-4850-b35b-9c6cbd5f54f8",
+        "provider": "terminal-claude",
+        "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project",
+        "workspaceId": "wks_5f03445232ff85b7",
+        "model": "claude-opus-5-5",
+        "thinkingOptionId": "medium",
+        "effectiveThinkingOptionId": "medium",
+        "runtimeInfo": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "model": "claude-opus-5-5",
+          "thinkingOptionId": "medium",
+          "modeId": null
+        },
+        "createdAt": "2026-11-12T01:35:23.750Z",
+        "updatedAt": "2026-11-12T01:35:25.870Z",
+        "lastUserMessageAt": "2026-11-12T01:35:23.779Z",
+        "status": "idle",
+        "activeTurn": null,
+        "capabilities": {
+          "supportsStreaming": true,
+          "supportsSessionPersistence": true,
+          "supportsSessionListing": false,
+          "supportsDynamicModes": true,
+          "supportsMcpServers": true,
+          "supportsNativePaseoTools": false,
+          "supportsReasoningStream": true,
+          "supportsToolInvocations": true,
+          "supportsRewindConversation": false,
+          "supportsRewindFiles": false,
+          "supportsRewindBoth": false
+        },
+        "currentModeId": null,
+        "availableModes": [],
+        "features": [
+          {
+            "type": "select",
+            "id": "mode",
+            "label": "权限模式",
+            "value": "default",
+            "options": [
+              {
+                "id": "default",
+                "label": "default"
+              },
+              {
+                "id": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "id": "plan",
+                "label": "plan"
+              },
+              {
+                "id": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "options": {
+          "mode": "default"
+        },
+        "controls": [
+          {
+            "type": "select",
+            "key": "mode",
+            "label": "权限模式",
+            "choices": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "value": "plan",
+                "label": "plan"
+              },
+              {
+                "value": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "pendingPermissions": [],
+        "persistence": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "metadata": {
+            "pluginProviderPersistence": {
+              "version": 1,
+              "data": {
+                "sessionId": "terminal-0eec1b20-fb89-4627-9119-3015f36d4f50"
+              }
+            },
+            "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project"
+          }
+        },
+        "title": "M6 daemon restart work",
+        "labels": {},
+        "metadata": {},
+        "archivedAt": null,
+        "requiresAttention": false,
+        "attentionReason": null,
+        "attentionTimestamp": null
+      }
+    },
+    {
+      "at": "2026-11-12T01:35:30.559Z",
+      "agent": {
+        "id": "a8e17a1a-7ef5-4850-b35b-9c6cbd5f54f8",
+        "provider": "terminal-claude",
+        "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project",
+        "workspaceId": "wks_5f03445232ff85b7",
+        "model": "claude-opus-5-5",
+        "thinkingOptionId": "medium",
+        "effectiveThinkingOptionId": "medium",
+        "runtimeInfo": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "model": "claude-opus-5-5",
+          "thinkingOptionId": "medium",
+          "modeId": null
+        },
+        "createdAt": "2026-11-12T01:35:23.750Z",
+        "updatedAt": "2026-11-12T01:35:30.526Z",
+        "lastUserMessageAt": "2026-11-12T01:35:23.779Z",
+        "status": "running",
+        "activeTurn": {
+          "turnId": "recovered-7cc1506f-fb31-4c1d-a980-0b449a14a3ff",
+          "startedAt": "2026-11-12T01:35:30.526Z"
+        },
+        "capabilities": {
+          "supportsStreaming": true,
+          "supportsSessionPersistence": true,
+          "supportsSessionListing": false,
+          "supportsDynamicModes": true,
+          "supportsMcpServers": true,
+          "supportsNativePaseoTools": false,
+          "supportsReasoningStream": true,
+          "supportsToolInvocations": true,
+          "supportsRewindConversation": false,
+          "supportsRewindFiles": false,
+          "supportsRewindBoth": false
+        },
+        "currentModeId": null,
+        "availableModes": [],
+        "features": [
+          {
+            "type": "select",
+            "id": "mode",
+            "label": "权限模式",
+            "value": "default",
+            "options": [
+              {
+                "id": "default",
+                "label": "default"
+              },
+              {
+                "id": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "id": "plan",
+                "label": "plan"
+              },
+              {
+                "id": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "options": {
+          "mode": "default"
+        },
+        "controls": [
+          {
+            "type": "select",
+            "key": "mode",
+            "label": "权限模式",
+            "choices": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "value": "plan",
+                "label": "plan"
+              },
+              {
+                "value": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "pendingPermissions": [],
+        "persistence": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "metadata": {
+            "pluginProviderPersistence": {
+              "version": 1,
+              "data": {
+                "sessionId": "terminal-0eec1b20-fb89-4627-9119-3015f36d4f50"
+              }
+            },
+            "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project"
+          }
+        },
+        "title": "M6 daemon restart work",
+        "labels": {},
+        "metadata": {},
+        "archivedAt": null,
+        "requiresAttention": false,
+        "attentionReason": null,
+        "attentionTimestamp": null
+      }
+    },
+    {
+      "at": "2026-11-12T01:35:30.560Z",
+      "agent": {
+        "id": "a8e17a1a-7ef5-4850-b35b-9c6cbd5f54f8",
+        "provider": "terminal-claude",
+        "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project",
+        "workspaceId": "wks_5f03445232ff85b7",
+        "model": "claude-opus-5-5",
+        "thinkingOptionId": "medium",
+        "effectiveThinkingOptionId": "medium",
+        "runtimeInfo": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "model": "claude-opus-5-5",
+          "thinkingOptionId": "medium",
+          "modeId": null
+        },
+        "createdAt": "2026-11-12T01:35:23.750Z",
+        "updatedAt": "2026-11-12T01:35:30.526Z",
+        "lastUserMessageAt": "2026-11-12T01:35:23.779Z",
+        "status": "running",
+        "activeTurn": {
+          "turnId": "recovered-7cc1506f-fb31-4c1d-a980-0b449a14a3ff",
+          "startedAt": "2026-11-12T01:35:30.526Z"
+        },
+        "capabilities": {
+          "supportsStreaming": true,
+          "supportsSessionPersistence": true,
+          "supportsSessionListing": false,
+          "supportsDynamicModes": true,
+          "supportsMcpServers": true,
+          "supportsNativePaseoTools": false,
+          "supportsReasoningStream": true,
+          "supportsToolInvocations": true,
+          "supportsRewindConversation": false,
+          "supportsRewindFiles": false,
+          "supportsRewindBoth": false
+        },
+        "currentModeId": null,
+        "availableModes": [],
+        "features": [
+          {
+            "type": "select",
+            "id": "mode",
+            "label": "权限模式",
+            "value": "default",
+            "options": [
+              {
+                "id": "default",
+                "label": "default"
+              },
+              {
+                "id": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "id": "plan",
+                "label": "plan"
+              },
+              {
+                "id": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "options": {
+          "mode": "default"
+        },
+        "controls": [
+          {
+            "type": "select",
+            "key": "mode",
+            "label": "权限模式",
+            "choices": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "value": "plan",
+                "label": "plan"
+              },
+              {
+                "value": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "pendingPermissions": [],
+        "persistence": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "metadata": {
+            "pluginProviderPersistence": {
+              "version": 1,
+              "data": {
+                "sessionId": "terminal-0eec1b20-fb89-4627-9119-3015f36d4f50"
+              }
+            },
+            "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project"
+          }
+        },
+        "title": "M6 daemon restart work",
+        "labels": {},
+        "metadata": {},
+        "archivedAt": null,
+        "requiresAttention": false,
+        "attentionReason": null,
+        "attentionTimestamp": null
+      }
+    },
+    {
+      "at": "2026-11-12T01:35:30.608Z",
+      "agent": {
+        "id": "a8e17a1a-7ef5-4850-b35b-9c6cbd5f54f8",
+        "provider": "terminal-claude",
+        "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project",
+        "workspaceId": "wks_5f03445232ff85b7",
+        "model": "claude-opus-5-5",
+        "thinkingOptionId": "medium",
+        "effectiveThinkingOptionId": "medium",
+        "runtimeInfo": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "model": "claude-opus-5-5",
+          "thinkingOptionId": "medium",
+          "modeId": null
+        },
+        "createdAt": "2026-11-12T01:35:23.750Z",
+        "updatedAt": "2026-11-12T01:35:30.604Z",
+        "lastUserMessageAt": "2026-11-12T01:35:23.779Z",
+        "status": "idle",
+        "activeTurn": null,
+        "capabilities": {
+          "supportsStreaming": true,
+          "supportsSessionPersistence": true,
+          "supportsSessionListing": false,
+          "supportsDynamicModes": true,
+          "supportsMcpServers": true,
+          "supportsNativePaseoTools": false,
+          "supportsReasoningStream": true,
+          "supportsToolInvocations": true,
+          "supportsRewindConversation": false,
+          "supportsRewindFiles": false,
+          "supportsRewindBoth": false
+        },
+        "currentModeId": null,
+        "availableModes": [],
+        "features": [
+          {
+            "type": "select",
+            "id": "mode",
+            "label": "权限模式",
+            "value": "default",
+            "options": [
+              {
+                "id": "default",
+                "label": "default"
+              },
+              {
+                "id": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "id": "plan",
+                "label": "plan"
+              },
+              {
+                "id": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "options": {
+          "mode": "default"
+        },
+        "controls": [
+          {
+            "type": "select",
+            "key": "mode",
+            "label": "权限模式",
+            "choices": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "value": "plan",
+                "label": "plan"
+              },
+              {
+                "value": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "pendingPermissions": [],
+        "persistence": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "metadata": {
+            "pluginProviderPersistence": {
+              "version": 1,
+              "data": {
+                "sessionId": "terminal-0eec1b20-fb89-4627-9119-3015f36d4f50"
+              }
+            },
+            "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project"
+          }
+        },
+        "title": "M6 daemon restart work",
+        "labels": {},
+        "metadata": {},
+        "archivedAt": null,
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "attentionTimestamp": "2026-11-12T01:35:30.604Z"
+      }
+    },
+    {
+      "at": "2026-11-12T01:35:31.937Z",
+      "agent": {
+        "id": "a8e17a1a-7ef5-4850-b35b-9c6cbd5f54f8",
+        "provider": "terminal-claude",
+        "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project",
+        "workspaceId": "wks_5f03445232ff85b7",
+        "model": "claude-opus-5-5",
+        "thinkingOptionId": "medium",
+        "effectiveThinkingOptionId": "medium",
+        "runtimeInfo": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "model": "claude-opus-5-5",
+          "thinkingOptionId": "medium",
+          "modeId": null
+        },
+        "createdAt": "2026-11-12T01:35:23.750Z",
+        "updatedAt": "2026-11-12T01:35:30.604Z",
+        "lastUserMessageAt": "2026-11-12T01:35:23.779Z",
+        "status": "idle",
+        "activeTurn": null,
+        "capabilities": {
+          "supportsStreaming": true,
+          "supportsSessionPersistence": true,
+          "supportsSessionListing": false,
+          "supportsDynamicModes": true,
+          "supportsMcpServers": true,
+          "supportsNativePaseoTools": false,
+          "supportsReasoningStream": true,
+          "supportsToolInvocations": true,
+          "supportsRewindConversation": false,
+          "supportsRewindFiles": false,
+          "supportsRewindBoth": false
+        },
+        "currentModeId": null,
+        "availableModes": [],
+        "features": [
+          {
+            "type": "select",
+            "id": "mode",
+            "label": "权限模式",
+            "value": "default",
+            "options": [
+              {
+                "id": "default",
+                "label": "default"
+              },
+              {
+                "id": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "id": "plan",
+                "label": "plan"
+              },
+              {
+                "id": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "options": {
+          "mode": "default"
+        },
+        "controls": [
+          {
+            "type": "select",
+            "key": "mode",
+            "label": "权限模式",
+            "choices": [
+              {
+                "value": "default",
+                "label": "default"
+              },
+              {
+                "value": "acceptEdits",
+                "label": "acceptEdits"
+              },
+              {
+                "value": "plan",
+                "label": "plan"
+              },
+              {
+                "value": "bypassPermissions",
+                "label": "bypassPermissions"
+              }
+            ]
+          }
+        ],
+        "pendingPermissions": [],
+        "persistence": {
+          "provider": "terminal-claude",
+          "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-0eec1b20-fb89-4627-9119-3015f36d4f50\"}}",
+          "metadata": {
+            "pluginProviderPersistence": {
+              "version": 1,
+              "data": {
+                "sessionId": "terminal-0eec1b20-fb89-4627-9119-3015f36d4f50"
+              }
+            },
+            "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\daemon-restart-project"
+          }
+        },
+        "title": "M6 daemon restart work",
+        "labels": {},
+        "metadata": {},
+        "archivedAt": null,
+        "requiresAttention": true,
+        "attentionReason": "finished",
+        "attentionTimestamp": "2026-11-12T01:35:30.604Z"
+      }
+    }
+  ]
+}
