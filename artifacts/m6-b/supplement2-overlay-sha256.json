@@ -1,0 +1,26 @@
+{
+    "overlayMatchesFinal":  true,
+    "overlay":  [
+                    {
+                        "sha256":  "09DB3D817C7F28A347524DF886E9B1DC29E50E13F2848754FAE8976103C923DB",
+                        "file":  "stage/terminal-chat/native-identity.mjs"
+                    },
+                    {
+                        "sha256":  "21870D61AA2D4AB84A65DA0E18E1C3777C1BD046CBAFC1ECDEB7EDFA183FCCE5",
+                        "file":  "stage/terminal-chat/native-run-guard.mjs"
+                    },
+                    {
+                        "sha256":  "7502035640CE09AB47ED6EE254A34D8F2EF65AE7F47AB9088A8957B58F2CE631",
+                        "file":  "stage/terminal-chat/managed-launcher.mjs"
+                    },
+                    {
+                        "sha256":  "7906DFA42C40C115CF0E766C1AA0BE2D60E862D28A60B30709008E37B8CD0594",
+                        "file":  "tests/m6-identity.test.mjs"
+                    },
+                    {
+                        "sha256":  "237ACF30641514C63A5D0813E90185EF815E21E40A63ADEAA9EA07CB784AB416",
+                        "file":  "tests/m6-run-guard.test.mjs"
+                    }
+                ],
+    "sourceCommit":  "672b981c844759f7b87cd17d086e7f8bfc3473c1"
+}

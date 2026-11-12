@@ -1,0 +1,48 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (5.9697ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (0.898ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (0.707ms)
+✔ CLI missing path is reported separately from identity errors (2.7104ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (4.5923ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (165.4122ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (328.6706ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (22.9358ms)
+✔ spawn errors and nonzero CLI exit remain visible (255.5047ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (2.7993ms)
+✔ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (214.5657ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (82.4742ms)
+✔ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (29.0521ms)
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (169.162ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (185.7578ms)
+✔ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (356.968ms)
+✔ inline percent-variable expansion occurs in the caller shell before the local command (195.6347ms)
+✔ guarded run changes cannot cross a spawned CLI admission and old target never sends afterward (318.497ms)
+✔ managed launcher publishes the shell-free descriptor for fake Claude subprocesses (341.49ms)
+✔ local send refuses implicit waiting without spawning or silently appending no-wait (90.2582ms)
+✔ send option policy requires an actual explicit no-wait flag, never a prompt value (0.5485ms)
+✔ receipt is durable before CLI startup and contains no prompt or full command (90.2921ms)
+✔ send admission and run mutation share one lock, and old run never admits afterward (157.1003ms)
+✔ concurrent sends serialize their actual child admission (227.569ms)
+✔ a failed CLI exit is unknown, blocks sends and changes, and never automatically resends (90.559ms)
+✔ spawn ENOENT proves no writer started and does not leave unknown admission (14.6078ms)
+✔ timeout leaves durable unknown even with a live child and requires explicit termination proof (565.9836ms)
+✔ existing recovery lease is shared; locked writer can assert without nesting another lease (49.3442ms)
+✔ malformed receipt records explicitly block recovery (8.0065ms)
+✔ parent crash cannot release child admission fence; child exit alone does not erase orphan receipt (213.8972ms)
+✔ launcher starts a durably authorized pending takeover target while send still requires committed binding (409.2427ms)
+✔ pending startup rejects failed phases, stale operation/epoch, forged target or source and missing dispatch authority (1331.7239ms)
+✔ ordinary wait/run commands pass through without send timeout or unknown-admission records (439.3563ms)
+✔ pending launch accepts a matching applied dispatch receipt and refuses a different actual terminal (16.9606ms)
+✔ an archived current binding cannot send even when identity and run tuple still match (86.002ms)
+✔ a sender queued behind run replacement revalidates inside the lock and never starts an old writer (23.7527ms)
+✔ invalid job run paths are refused before writing any launch exit receipt (76.6836ms)
+ℹ tests 37
+ℹ suites 0
+ℹ pass 37
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4011.7276
+COMMAND=node --test tests/m6-identity.test.mjs tests/m6-run-guard.test.mjs
+SOURCE_A=672b981c844759f7b87cd17d086e7f8bfc3473c1 + final B whitelist overlay; A writer patches not applied
+EXIT_CODE=0

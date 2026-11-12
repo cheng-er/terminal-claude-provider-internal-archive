@@ -1,0 +1,26 @@
+✔ local send refuses implicit waiting without spawning or silently appending no-wait (78.2095ms)
+✔ send option policy requires an actual explicit no-wait flag, never a prompt value (0.3632ms)
+✔ receipt is durable before CLI startup and contains no prompt or full command (79.5774ms)
+✔ send admission and run mutation share one lock, and old run never admits afterward (149.8797ms)
+✔ concurrent sends serialize their actual child admission (238.9334ms)
+✔ a failed CLI exit is unknown, blocks sends and changes, and never automatically resends (105.1629ms)
+✔ spawn ENOENT proves no writer started and does not leave unknown admission (13.4191ms)
+✔ timeout leaves durable unknown even with a live child and requires explicit termination proof (563.8337ms)
+✔ existing recovery lease is shared; locked writer can assert without nesting another lease (43.7674ms)
+✔ malformed receipt records explicitly block recovery (6.5193ms)
+✔ parent crash cannot release child admission fence; child exit alone does not erase orphan receipt (256.794ms)
+✔ launcher starts a durably authorized pending takeover target while send still requires committed binding (391.7236ms)
+✔ pending startup rejects failed phases, stale operation/epoch, forged target or source and missing dispatch authority (1172.7762ms)
+✔ ordinary wait/run commands pass through without send timeout or unknown-admission records (448.4953ms)
+✔ pending launch accepts a matching applied dispatch receipt and refuses a different actual terminal (20.7088ms)
+✔ an archived current binding cannot send even when identity and run tuple still match (73.1484ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3731.0062
+COMMAND=node --test tests/m6-run-guard.test.mjs
+EXIT_CODE=0

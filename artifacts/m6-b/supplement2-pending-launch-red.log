@@ -1,0 +1,31 @@
+✖ launcher starts a durably authorized pending takeover target while send still requires committed binding (81.189ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 161.2648
+
+✖ failing tests:
+
+test at tests\m6-run-guard.test.mjs:37:1
+✖ launcher starts a durably authorized pending takeover target while send still requires committed binding (81.189ms)
+  AssertionError [ERR_ASSERTION]: Claude launch failed: Conflicting current binding runId
+
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-run-guard.test.mjs:37:377)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+COMMAND=node --test --test-name-pattern=durably-authorized-pending tests/m6-run-guard.test.mjs
+EXIT_CODE=1

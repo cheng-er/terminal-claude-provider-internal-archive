@@ -1,0 +1,21 @@
+✔ local send refuses implicit waiting without spawning or silently appending no-wait (81.8222ms)
+✔ send option policy requires an actual explicit no-wait flag, never a prompt value (0.4065ms)
+✔ receipt is durable before CLI startup and contains no prompt or full command (82.2004ms)
+✔ send admission and run mutation share one lock, and old run never admits afterward (151.6997ms)
+✔ concurrent sends serialize their actual child admission (252.3813ms)
+✔ a failed CLI exit is unknown, blocks sends and changes, and never automatically resends (87.1212ms)
+✔ spawn ENOENT proves no writer started and does not leave unknown admission (13.9168ms)
+✔ timeout leaves durable unknown even with a live child and requires explicit termination proof (559.9869ms)
+✔ existing recovery lease is shared; locked writer can assert without nesting another lease (46.7802ms)
+✔ malformed or orphan in-flight records block recovery regardless of age or dead owner PID (7.1264ms)
+✔ parent crash cannot release child admission fence; child exit alone does not erase orphan receipt (232.7212ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1602.7917
+COMMAND=node --test tests/m6-run-guard.test.mjs
+EXIT_CODE=0

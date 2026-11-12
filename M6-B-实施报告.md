@@ -150,3 +150,125 @@ Windows inline 不能通用保证：调用方 cmd 会先展开 %NAME%，/v:on �
 本次增量提交号以随后的本地 Git 提交为准，主会话应在已合入08e363d/4c135f2的A基线上应用；报告的当前实现提交号记录于最终回报。未修改A、用户配置、安装包或全局PATH，未执行真实消息。
 
 最终复跑：supplement1-a-integration-repeat.log 同一 A基线+最终增量再次19/19通过，0失败、0跳过、退出0；supplement1-checks.log 记录语法检查及隔离副本叠加文件与最终源文件hash一致。
+
+## 补充2交付：本地发送互斥、未知凭据、pending target启动（2026-11-11）
+
+状态：本地候选实现。**竞态未整体关闭**：A 的 owner/takeover/recovery/清理写者尚未接线；默认 paseo send 的原生等待语义尚未兼容。不能据此宣称整体原生编排目标完成。
+
+基准：只读 A 固定提交 672b981c844759f7b87cd17d086e7f8bfc3473c1（已合入本线d6cdd08）。通过 git show 复制该提交的279个已跟踪产品文件至本线 artifacts/m6-b/supplement2-a-snapshot，再叠加本线白名单文件；没有在A工作区写文件、提交或运行测试，没有启动daemon或真实Claude。
+
+### 模块接口与可靠性边界
+
+新增 stage/terminal-chat/native-run-guard.mjs。互斥与 recoveryLease 使用同一个 terminal-writes/recovery-<sessionId>.lock。机械锁允许既有的死父PID回收，但发送凭据完全独立，不能随锁、PID、年龄或超时自动清除。
+
+```js
+// 调用方尚未持有 recoveryLease 时，整个换代临界区使用此函数。
+await withNativeRunChange({directory,sessionId}, async () => {
+  // 在锁内重新读取当前binding，然后修改run/epoch/身份或删除记录。
+}, {waitMs:12000});
+
+// 已经在 recoveryLease 内时，只做同步断言，绝不能再次套共享锁。
+assertNativeRunChangeAllowed({directory,sessionId});
+
+// 发送者：锁内执行assertCurrent，落盘in-flight后才spawn官方直接CLI。
+await runGuardedNativeCli({
+  directory, sessionId, identity: job,
+  assertCurrent: () => assertCurrentBinding(job),
+  command: {program: cli.program, args: [...cli.args, ...userArgs]},
+  env, cwd: job.cwd, resultKind:'admitted', timeoutMs:30000,
+});
+```
+
+每次发送的 attemptId 是凭据随机标识，不是 agent 身份。凭据位置 native-send-receipts/<真实ACP sessionId>/<attemptId>.json；保存 agent/run/epoch、ownerPid、childPid、phase/result/时间，不保存正文、完整argv或凭据值。写临时文件、fsync文件并rename成功后才spawn。phase 为 in-flight / unknown / complete。
+
+- 官方直接CLI的明确 --no-wait 成功退出：complete/admitted，随后释放锁。这里只保证“在换代前已准入”，queued消息可能在之后才被接收方执行。
+- spawn ENOENT等明确未启动：complete/not-started。CLI非零、信号退出、超时或中途记账失败：unknown或保留原in-flight，持续阻止后续发送与换代。超时不假定子进程已经终止，也不自动重发。
+- 父包装器崩溃：子进程采用detached执行，可能继续发送。旧机械锁被恢复后，in-flight凭据仍阻断换代；即使后来子进程自行退出，也不自动改写孤儿凭据。
+- nativeRunStatus(context) 可只读查看；破损凭据显式阻断，不能当成空目录。
+- reconcileNativeSend(context,{attemptId,evidence,verify}) 是显式对账接口。evidence.kind 仅允许 admission-result（admitted/rejected）或 writers-terminated，必须有可追溯reference；受信协调器/操作者的verify必须明确返回true。parent-exited、单纯超时、空证明、校验false都拒绝。writers-terminated的结果仍标为 writers-terminated-outcome-unknown，不把未知发送变成未发送，不安排重试。生产验证必须覆盖这个attempt的所有写者及子孙进程，不能仅kill(pid,0)观察一个可复用PID；测试里的无子孙fake由测试追踪退出。
+
+这不是抗本地文件篡改的签名安全边界；持久性验证针对进程崩溃，未验证断电/文件系统损坏场景。原始证据目录不可由清理任务自动删除。未知凭据无默认过期或清除接口。
+
+### 原命令兼容性：明确受限，尚不是最终行为
+
+只读安装包核对详见 supplement2-cli-boundary.md。官方send先获得 send_agent_message_response accepted=true；有sourceAgentId时server在enqueue后回queued，不等provider dispatch。CLI默认随后waitForFinish(...,600000)，--no-wait才跳过模型等待；当前 runSendCommand 公开签名没有准入回调/可注入client参数。
+
+候选局部入口仅为 send / agent send 的**显式 --no-wait**开启发送互斥，不改变任何用户参数。默认send在spawn前以 NATIVE_SEND_REQUIRES_NO_WAIT 拒绝，不产生进行中凭据。正文中的 --no-wait 作为 --prompt 值不算有效开关。命令必须在其选项之前；未知send选项、根选项位于命令前会显式拒绝。最终CLI目标必须为直接executable描述，.cmd/.bat作为最终目标拒绝（局部paseo.cmd引导器仍可用）。send准入deadline当前30秒，失败保留unknown；这是候选限制，不是原生等价承诺。
+
+普通run/wait/inspect等非send命令保持原CLI执行、等待及退出码，不加30秒超时，不建unknown发送凭据。它们仅在启动前核对当前binding，**本轮不保护这些命令内部的其他写入**，也不宣称全部CLI写入已fenced。真实绑定现在还要求state为starting或running；同tuple已archived/缺state也拒绝，避免归档旧写者继续借身份发送。
+
+最小保留默认send原语义方案（未实现、需主会话另裁）：给官方CLI在 sendAgentMessage 返回处增加受信私有IPC admission事件，父包装器先把本attempt的准入结果落盘、释放共享锁，然后继续等待同一原CLI进程的waitForFinish与原输出/退出码。不复制发送/等待实现，不把原命令偷偷改成no-wait，不用目标running或日志文字猜回执。官方SDK已有sendAgentMessage / waitForFinish两个方法，但直接另写SDK发送器会形成替代路由，不是本轮交付。当前安装包无公开IPC钩子，且本线禁止改安装包/核心，因此默认命令兼容问题未解决。版本钉住的启动时SDK观察钩子只是后续可评估选项，尚未实现或授权用于生产。
+
+若把默认send强行放进当前“锁持有到进程结束”的模型，它会长期阻止同session的bridge保存/owner换代/其他发送；当完成条件又依赖这些动作时形成等待环。不同子agent的回报通常拿自己的session锁，不等于必然死锁，不能混为一谈。显式no-wait走server enqueue准入路径，不等接收方provider或模型完成，源session锁只持有到该回执；并发fake证明同session后续写者在回执后可继续。没有真实daemon的死锁集成验证，不能据合成测试宣称所有锁顺序已经验证。
+
+### pending target：只允许启动，不提前授予发送身份
+
+新增 nativeLaunchPermit(binding,{operation,epoch}) 与 assertLaunchBinding(job,ambient)。managed-launcher 改用后者；runNativeCli 继续只用严格 assertCurrentBinding，且发送校验在共享锁内。正常初启/恢复无permit时仍必须匹配当前binding。
+
+A 的 takeover-worker.mjs:229–234 在 effect('launch') 已持 recoveryLease 的代码中，构造built后、atomicJson(job,built)前追加：
+
+```js
+import {nativeLaunchPermit} from './native-identity.mjs';
+// 在现有锁内，ctx.assertCurrent() 返回当前durable takeover row。
+const current = await ctx.assertCurrent();
+built.nativeLaunchPermit = nativeLaunchPermit(b, {
+  operation: current.operation,
+  epoch: ctx.epoch,
+});
+await atomicJson(job,built);
+// 原顺序不变：ctx.assertCurrent → markDispatch → createTerminal。
+```
+
+精确字段 nativeLaunchPermit={version:1,operation,epoch,source:{agentId,acpSessionId,runId,epoch,terminalId,claudeSessionId,cwd,workspaceId,terminalWorkspaceId}}；source来自仍有效的旧managed binding，target已有字段来自buildLaunchSpec，不把permit写进managed binding。source.epoch是managed epoch，顶层epoch是takeover epoch，二者不能混用。
+
+launcher只接受durable takeover/<sid>.json满足v=1、key/operation/epoch一致、state=launching、无failure；source全tuple与当前旧binding一致；targetrun不同，Claude session保持source UUID，freshSession=false、可见workspace/项目/cwd/program/args/effectiveOptions与row.launch逐项一致，args含该UUID的--resume。row.effects.launch必须是同operation的pending/done。还要求 takeover-effects/sha256(operation+':launch').json 中同key/kind/operationId/arg的launch已dispatched=true或applied；done必须对应applied。若已有row.target或applied返回terminalId，必须与实际PASEO_TERMINAL_ID一致。failed/registered/switched/done阶段的pending job重放、旧operation/epoch、伪造目标或source、无dispatch凭据一律拒绝。
+
+该许可不使pending run成为当前发送者。真实fake验证：目标launcher能启动；相同目标局部send在binding切换提交前拒绝且不产生发送；提交后才准入。启动校验没有再拿一层同名锁，避免createTerminal在已有effect锁内启动时嵌套等待。它是启动授权的快照校验，原子换代仍依赖A下列临界区接线；不声称独立B改动能封住A所有并发状态变化。
+
+### A固定提交的写者清单及精确接线位置
+
+完整固定提交检索证据 supplement2-fixed-writers.log。不能只在persist()前再读一次或只保护start：锁必须覆盖重新读取、准入检查、整个授权变更/销毁副作用与提交。以下均为建议，A文件未修改。
+
+| 写者/固定行 | 变更 | 最小接线 |
+|---|---|---|
+| managed-owner.mjs:121–133 tick的recoveryLease | 进入tickBinding，创建binding、恢复/改选项重启、归档、原生映射 | 锁内重新读intent/b后、调用tickBinding前 assertNativeRunChangeAllowed({directory:this.directory,sessionId:intent.acpSessionId})；未知错误须保持旧run并可见阻断，不转成重新发送/启动成功 |
+| managed-owner.mjs:205–225 start | 220分配新run/epoch、terminal workspace/新job、写managed | 调用方必须持共享锁；在函数首任何b字段修改前assert。直接调用者用withNativeRunChange，已在tick锁内者只assert，不重入锁 |
+| managed-owner.mjs:34–68 scheduleStop | 关闭终端、归档、persist、deactivate、handoff | 当前stop动作在persistStop的锁外；需把实际stop/kill到归档/提交放同一共享锁内。拆persistStop为锁内实现避免再次withTerminalLease；未知发送时不能先kill再尝试锁，也不能绕过guard写新有效handoff状态 |
+| managed-owner.mjs:73–83 recoverStops | 旧handoff回放、state/原生映射/intent清理 | 77现有recovery锁进入后先assert再读取/应用；遇阻断不要删journal。handoffSeen不能在失败后永久屏蔽对账后重试，未知状态下不自动重发CLI |
+| managed-owner.mjs:86–108 cleanup | 删除managed/intents/access、launch/exit、archive、attachments、state.bindings | 95现有逐sid recovery锁内先assert再删；后面的launch/exit等全局循环也须映射run→sid并走同guard，无法确定归属则保留。绝不按7天等年龄清除native-send-receipts中的in-flight/unknown |
+| managed-owner.mjs:32–33 deactivate/archiveBinding，:150/153新建或recovery-missing，:255–278吸收恢复 | 身份记录/可恢复依据或状态变化 | 仅在已受保护的调用链下执行；不能新增绕过锁的直接调用。吸收恢复即使不换run也需同锁，避免删除唯一对账凭据 |
+| takeover-worker.mjs:143 locked(ctx,fn)，:155–205 applyLocal/effect | pause/suppress/switch、kill、旧映射退休/新映射发布、queue迁移 | locked的recoveryLease内部在ctx.assertCurrent后assertNativeRunChangeAllowed；保持到副作用与回执提交。switch仍需现有注册锁，统一顺序recovery→registration/terminal，不能反向重入 |
+| takeover-worker.mjs:63 followVisibleSession、:103/106、其它recoveryLease回调 | Claude session选择、当前可见来源与相关binding写入 | 现有外层recovery锁内先assert；内置noop lease的store不得再套共享锁 |
+| takeover-worker.mjs:213注入JsonTakeoverStore lease；takeover.mjs:110/122/135/141/163/199/268/453/494 | 请求、recover/restart/import/in-place restoration的operation/epoch/CAS与新launch run | 将store的lease注入改为recoveryLease内先assert再fn，覆盖所有CAS；#save虽已CAS，不能只校epoch而忽略未知发送 |
+| managed-bridge.mjs:13/26 open/save、:59 requestResume等 | intent.daemonEnv/身份来源、恢复请求目标 | 现有recovery锁中，涉及身份/目标重建先assert；纯touch/读取可保留。不要用共享runtime代替逐agent intent |
+| coordinator.mjs:103–138传统登记迁移/创建/退役/映射；hook/register.mjs与registration.mjs登记写者 | legacy run/agent映射与session登记 | 本轮传统终端尚未启用本guard；后续必须先建立同一真实provider session guard上下文，把这些写者一起接入，不能先给legacy一个可发送入口后遗忘换代写者 |
+
+注入例（A现有持锁函数，不增加嵌套锁）：
+```js
+const locked = (ctx, fn) => recoveryLease(directory,ctx.key,async () => {
+  await ctx.assertCurrent();
+  assertNativeRunChangeAllowed({directory,sessionId:ctx.key});
+  return fn();
+});
+```
+
+A清理/恢复错误处理必须把 NATIVE_RUN_SEND_UNRESOLVED、NATIVE_RUN_RECEIPT_CORRUPT 视为“需要对账的阻断”，不能按原先仅识别lease busy的重试分支认定safe，也不能父PID死亡就删除send凭据。当前模块只有发送入口接上；上表写者未接入前，原竞争仍可由不合作的直接写者触发。
+
+### 传统终端后续最小接口
+
+原进程显式入口与受控resume是两条不同路径：前者只能让调用者显式使用绝对路径或结构化描述，不能给已启动Claude/父shell补环境；后者能让之后的子进程自然继承正确身份/PATH，但必须按既有恢复产品确认旧进程结束并保留同一Claude UUID。
+
+后续显式入口可复用runGuardedNativeCli：输入应是A已核验的daemonSessionEnv、真实provider sessionId、native agent/labels/persistence、live terminal、legacy registration与bindings映射；提供专用assertLegacyCurrent回调，在共享锁内核对真实agent/run/epoch/terminal/session/workspace/cwd/连接tuple。身份仍来自session.open，guard键使用该真实provider会话标识；不随机造agentId，也不写假的managed/<sid>.json。coordinator/register/legacy清理必须用同一上下文锁并保留未知发送凭据。缺少可追溯provider session或无法核验时明确拒绝；不能自动重启/导入。本轮没有实现传统终端接入或重启真实Claude。
+
+### 验证、位置和交付限制
+
+- 新独立tests/m6-run-guard.test.mjs共18项；加原19项，A固定672b981产品源码+本线最终叠加执行 node --test tests/m6-identity.test.mjs tests/m6-run-guard.test.mjs 为37通过/0失败/0跳过，退出0（supplement2-a-final.log）。候选测试使用fake进程/屏障，不含真实daemon/Claude。
+- supplement2-red.log：默认send原先会启动CLI，新增限制测试先失败，1项失败/退出1。supplement2-pending-launch-red.log：授权pending target仍被旧current-run检查拒绝，1项失败/退出1。原检查后换代风险保留在补充1日志；现行身份测试改为assert无过期准入，不再把漏洞复现当成安全通过。
+- 真实进程覆盖：并发发送、send→换代和换代→排队旧send、old run/archived拒绝、父崩溃而detached子仍存活、子后来退出也不自动清孤儿、CLI失败/ENOENT/超时、机械锁争用、破损凭据、显式证据拒绝/恢复、不自动重发。超时只测fake的短deadline；普通wait/run测试使用短fake及透传源码核对，没有实际等待十分钟。
+- pending启动覆盖合法pending/applied dispatch；15个坏阶段/operation/epoch/source/target/session/path/workspace/program/argv/receipt反例；实际send提交前拒绝、提交后准入。全部只是本地候选，不替代A的真实PTY接管复验。
+- 本线原旧owner未含A intent接线，直接本分支联合测试仍会在身份测试13失败；最终supplement2-local-final.log为36通过/1失败/0跳过，退出1；唯一失败仍是测试13缺A intent接线，A固定候选37/37通过。没有通过回退共享runtime或跳过测试消除依赖。
+- 未覆盖：A全部写者接线、默认send原等待语义、非send写入fencing、真实PTY/daemon和线上迁移、真实传统终端、生产进程树死亡证明、断电恢复。
+
+精确导出与当前行号见最终回报；接口模块native-run-guard提供 nativeRunStatus / assertNativeRunChangeAllowed / withNativeRunChange / nativeCliMode / runGuardedNativeCli / reconcileNativeSend；native-identity新增 nativeLaunchPermit / assertLaunchBinding。只修改白名单及本单新增的模块/测试，证据全部在artifacts/m6-b，未推送。
+
+补充2关键行：native-run-guard.mjs:17 状态读取，:27 阻断未知凭据，:31 共用互斥，:56 发送前持久凭据与子进程管理，:94 显式对账；native-identity.mjs:65 当前发送身份校验，:71 启动permit构造，:77 pending target启动核对，:106 CLI分流。managed-launcher.mjs:5 先验证回执位置，避免非法run路径进入退出回执写入；普通有效job不变。最终增量commit见本次回报。

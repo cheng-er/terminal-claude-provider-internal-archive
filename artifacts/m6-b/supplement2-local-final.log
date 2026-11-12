@@ -1,0 +1,63 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (7.0911ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (0.9069ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (1.8401ms)
+✔ CLI missing path is reported separately from identity errors (0.7003ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (4.3149ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (190.7967ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (349.2745ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (19.3412ms)
+✔ spawn errors and nonzero CLI exit remain visible (243.7219ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (2.479ms)
+✔ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (214.2807ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (79.082ms)
+✖ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (14.9024ms)
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (171.8232ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (211.5451ms)
+✔ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (305.8776ms)
+✔ inline percent-variable expansion occurs in the caller shell before the local command (166.69ms)
+✔ guarded run changes cannot cross a spawned CLI admission and old target never sends afterward (315.0345ms)
+✔ managed launcher publishes the shell-free descriptor for fake Claude subprocesses (302.707ms)
+✔ local send refuses implicit waiting without spawning or silently appending no-wait (107.723ms)
+✔ send option policy requires an actual explicit no-wait flag, never a prompt value (0.3691ms)
+✔ receipt is durable before CLI startup and contains no prompt or full command (89.9654ms)
+✔ send admission and run mutation share one lock, and old run never admits afterward (150.2377ms)
+✔ concurrent sends serialize their actual child admission (220.2366ms)
+✔ a failed CLI exit is unknown, blocks sends and changes, and never automatically resends (100.5231ms)
+✔ spawn ENOENT proves no writer started and does not leave unknown admission (15.4333ms)
+✔ timeout leaves durable unknown even with a live child and requires explicit termination proof (561.9213ms)
+✔ existing recovery lease is shared; locked writer can assert without nesting another lease (49.6422ms)
+✔ malformed receipt records explicitly block recovery (5.5698ms)
+✔ parent crash cannot release child admission fence; child exit alone does not erase orphan receipt (217.4185ms)
+✔ launcher starts a durably authorized pending takeover target while send still requires committed binding (418.1189ms)
+✔ pending startup rejects failed phases, stale operation/epoch, forged target or source and missing dispatch authority (1284.3962ms)
+✔ ordinary wait/run commands pass through without send timeout or unknown-admission records (447.391ms)
+✔ pending launch accepts a matching applied dispatch receipt and refuses a different actual terminal (10.3343ms)
+✔ an archived current binding cannot send even when identity and run tuple still match (73.9683ms)
+✔ a sender queued behind run replacement revalidates inside the lock and never starts an old writer (26.6403ms)
+✔ invalid job run paths are refused before writing any launch exit receipt (84.8691ms)
+ℹ tests 37
+ℹ suites 0
+ℹ pass 36
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3980.9402
+
+✖ failing tests:
+
+test at tests\m6-identity.test.mjs:21:1
+✖ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (14.9024ms)
+  Error: Trusted session.open.config.env is required
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-identity.mjs:10:49)
+      at nativeIdentity (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-identity.mjs:14:16)
+      at buildLaunchSpec (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/launch-spec.mjs:11:17)
+      at ManagedOwner.start (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/managed-owner.mjs:220:20)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-identity.test.mjs:21:1194)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'IDENTITY_MISSING'
+  }
+COMMAND=node --test tests/m6-identity.test.mjs tests/m6-run-guard.test.mjs
+SOURCE=B old owner without A intent wiring
+EXIT_CODE=1
