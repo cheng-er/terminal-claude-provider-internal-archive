@@ -1,0 +1,70 @@
+{
+    "sourceRoot":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m2final-125827",
+    "files":  [
+                  {
+                      "path":  "logs/native-mcp-probe.stdout.log",
+                      "sha256":  "D54FB610963EEC57302EE86A63DDF738EEFFB83D171AAB1D3BED6371B42C48A9",
+                      "bytes":  2271
+                  },
+                  {
+                      "path":  "logs/native-mcp-probe.stderr.log",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/native-mcp-probe.exit.txt",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/native-mcp-results.json",
+                      "sha256":  "DB915583EC077DACDDAE15A309A4573227254112FCD3A629FF2E5C592A64F7FC",
+                      "bytes":  2604
+                  },
+                  {
+                      "path":  "logs/native-mcp-owned-agents.json",
+                      "sha256":  "5DCBE1AFE6D47AF232A6297A512B6254E884A304066836FF9DAE5F0745CC4D85",
+                      "bytes":  277
+                  },
+                  {
+                      "path":  "logs/https-requests.ndjson",
+                      "sha256":  "1656F03F6635F55064AF15780F95BEA3197C8626A2D6B8F73F4389A04C6AB8A1",
+                      "bytes":  11795
+                  },
+                  {
+                      "path":  "logs/daemon.stdout.log",
+                      "sha256":  "CC2E6C825E006808FD73BDF8026C9C7085D9D435A006F27CF69957A8652745E4",
+                      "bytes":  72561
+                  },
+                  {
+                      "path":  "logs/daemon.stderr.log",
+                      "sha256":  "122360C90F04025FDE1ABC5F3866FC0EDF93D29CA88F045F118A0C23216D3AE7",
+                      "bytes":  626
+                  },
+                  {
+                      "path":  "evidence/prepare.json",
+                      "sha256":  "F1046C5088D07AA1B63FEBEA1E30A1DE1C281DC323F52F2C30E4DD0FD512328B",
+                      "bytes":  2987
+                  },
+                  {
+                      "path":  "run.json",
+                      "sha256":  "BD3B62A0505E7E1B80102ECAC372B2463676F2C7BF23BCF459457052C0E78FF1",
+                      "bytes":  1628
+                  },
+                  {
+                      "path":  "start.json",
+                      "sha256":  "A15CFF979A82849EBC7EE3F070B838A0D14D155E087F011740CE6D90FFE97EE1",
+                      "bytes":  1025
+                  },
+                  {
+                      "path":  "resources.json",
+                      "sha256":  "548609F07A955CABC48209EB2743C94D0C4C366D2F1318935D1CB9D3A0742099",
+                      "bytes":  1701
+                  },
+                  {
+                      "path":  "stop.json",
+                      "sha256":  "D04A3A1799F6F13B67BEB8463FE20D9242AEB1111AE21F4CB518CC72FD6D49F8",
+                      "bytes":  5892
+                  }
+              ]
+}
