@@ -40,7 +40,7 @@ export class ManagedOwner{
  async persist(file,b){try{const old=await readJson(file);if(JSON.stringify(old)!==JSON.stringify(b))await atomicJson(file,b);this.mcp?.observeBinding(b);}catch(error){this.mcp?.revokeAuthority(b.acpSessionId);throw error;}}
  setMcpAvailability(b,code,status){
   const context=this.mcp.context.snapshot(),challengeHash=status?.challengeHash??createHash('sha256').update(JSON.stringify([context.bootToken,context.connectionNonce])).digest('hex');
-  const failed=status?.state==='failed',message=failed?'Paseo 工具连接未恢复，请刷新对话后重试。':status?'Paseo 工具暂不可用，正在恢复连接。':'Paseo 工具连接不可用，请刷新对话后重试。';
+  const failed=status?.state==='failed',active=['queued','validating','running','awaiting-open'].includes(status?.state),message=failed?'Paseo 工具连接未恢复，请刷新对话后重试。':active?'Paseo 工具暂不可用，正在恢复连接。':'Paseo 工具连接不可用，请刷新对话后重试。';
   b.mcpAvailability={version:1,source:'native-mcp-control',code:failed?status.code:code,challengeHash,state:status?.state??'blocked',message};
   if(!b.notice||b.notice.kind==='mcp-control-unavailable')b.notice={id:'mcp-control:'+b.acpSessionId+':'+challengeHash+':'+b.mcpAvailability.code,kind:'mcp-control-unavailable',text:message};
  }
@@ -52,7 +52,7 @@ export class ManagedOwner{
  async acceptMcp(b,intent,agent,{lease,file}){
   if(!this.mcp)return b;
   if(agent.archivedAt){this.mcpRefresh.cancel(b.acpSessionId);this.mcp.revokeAuthority(b.acpSessionId);this.clearMcpAvailability(b);return b;}
-  try{b=await this.mcp.acceptOpen(b,intent,{lease,file});this.mcpRefresh.recovered(b.acpSessionId);this.clearMcpAvailability(b);return b;}
+  try{b=await this.mcp.acceptOpen(b,intent,{lease,file});this.mcpRefresh.recovered(b.acpSessionId,this.mcp.verifiedOpen?.(b.acpSessionId));this.clearMcpAvailability(b);return b;}
   catch(error){
    // Authorization may block MCP and new launches, never independent physical
    // observations or confirmed stop. The outer native receipt gate is intact.
@@ -69,25 +69,37 @@ export class ManagedOwner{
   this.mcpRefresh?.cancel(b.acpSessionId);
   this.clearMcpAvailability(b);
   this.mcp?.revokeRun?.(b.acpSessionId);
-  const sid=b.acpSessionId;if(this.stops.has(sid)||this.closed)return;this.stopContext={client,terminals};
+  const sid=b.acpSessionId;if(this.stops.has(sid)||this.closed)return;this.updateStopContext(client,terminals);
   const stopIdentity=Object.freeze(Object.fromEntries(['agentId','acpSessionId','runId','epoch','terminalId'].map(key=>[key,b[key]]))),restartRequest=intent.restartRequest,restartTarget=intent.restartTarget?structuredClone(intent.restartTarget):null;
-  const validateStop=async()=>{
+  const stopUnavailable=cause=>Object.assign(new Error('Current stop identity or connection unconfirmed',{cause}),{code:'MANAGED_STOP_IDENTITY_UNAVAILABLE',stage:'identity'});
+  const checkStopOwner=async()=>{
    const current=await readJson(file),currentIntent=await readJson(path.join(this.directory,'intents',sid+'.json'));
    const superseded=()=>Object.assign(Error('Stop request no longer owns the current run'),{code:'MANAGED_STOP_SUPERSEDED'});
    if(!current||Object.keys(stopIdentity).some(key=>current[key]!==stopIdentity[key])||!currentIntent||currentIntent.agentId!==stopIdentity.agentId||currentIntent.acpSessionId!==sid)throw superseded();
+   if(!deactivate&&(!restartRequest||currentIntent.restartRequest!==restartRequest||restartTarget&&JSON.stringify(currentIntent.restartTarget??null)!==JSON.stringify(restartTarget)))throw superseded();
+   return superseded;
+  };
+  const validateStop=async()=>{
+   const superseded=await checkStopOwner(),current=this.stopContext;
+   const confirmed=()=>{if(this.stopContext!==current||current?.client?.isConnected!==true)throw stopUnavailable(Object.assign(Error('Stop client changed or disconnected'),{code:'STOP_CONTEXT_CHANGED'}));};
+   confirmed();
    if(deactivate){
-    if(typeof client.fetchAgent!=='function')throw Object.assign(Error('Current stop identity unavailable'),{code:'MANAGED_STOP_IDENTITY_UNAVAILABLE'});
-    const response=await client.fetchAgent({agentId:stopIdentity.agentId});if(response?.error)throw Object.assign(Error('Current stop identity unavailable'),{code:'MANAGED_STOP_IDENTITY_UNAVAILABLE'});
-    if(response?.agent&&(response.agent.id!==stopIdentity.agentId||response.agent.provider!=='terminal-claude'||terminalSessionId(response.agent.persistence)!==sid||!response.agent.archivedAt))throw superseded();
-   }else if(!restartRequest||currentIntent.restartRequest!==restartRequest||restartTarget&&JSON.stringify(currentIntent.restartTarget??null)!==JSON.stringify(restartTarget))throw superseded();
+    let response;try{if(typeof current.client.fetchAgent!=='function')throw Error('fetchAgent unavailable');response=await current.client.fetchAgent({agentId:stopIdentity.agentId});if(response?.error)throw response.error;}
+    catch(cause){throw stopUnavailable(cause);}
+    confirmed();await checkStopOwner();confirmed();
+    // The official SDK returns exactly null for a successful not-found reply.
+    // Undefined/empty/malformed replies are never deletion evidence.
+    if(response!==null){if(!response?.agent)throw stopUnavailable(Error('Agent identity response missing'));const agent=response.agent;if(agent.id!==stopIdentity.agentId||agent.provider!=='terminal-claude'||terminalSessionId(agent.persistence)!==sid||!agent.archivedAt)throw superseded();}
+   }
+   return current;
   };
   const recoveryPending=!!b.recoveryStart||b.recoveryRestart?.status==='pending';delete b.recoveryStart;
   if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error='Recovery startup interrupted by stop';}
   const controller=new AbortController(),journal=stopHandoffPath(this.directory,sid),leaseBusy=e=>e?.message==='Terminal write lease busy';
   const persistStop=async()=>{if(entry.finished||this.closed)return;const current=await readJson(file);if(current?.runId===b.runId&&!current.recoveryRestart&&b.recoveryRestart?.status!=='failed')delete b.recoveryRestart;await this.persist(file,b);};
-  let resolve,prepared=!recoveryPending,stopFinished=false,actualStopped=false,needsSave=false,terminalAt,phase='receipt';
+  let resolve,prepared=!recoveryPending,stopFinished=false,actualStopped=false,needsSave=false,terminalAt,phase='identity';
   const finish=()=>{entry.finished=true;this.pendingStops.delete(entry);this.stopRetries.delete(sid);this.stopJobs.delete(sid);this.stops.delete(sid);resolve();};
-  const failure=error=>{b.state='close-timeout';b.error='退出失败：'+error;b.notice={id:randomUUID(),operationId:!deactivate?intent.restartRequest:undefined,text:b.error};};
+  const failure=error=>{b.state='close-timeout';if(phase==='identity'){b.stopFailure={stage:'identity',code:entry.lastError?.code??'MANAGED_STOP_UNCONFIRMED',causeCode:entry.lastError?.cause?.code??null};b.error='身份核验/连接未确认，未执行停止：'+b.stopFailure.code;}else b.error='退出失败：'+error;b.notice={id:randomUUID(),operationId:!deactivate?intent.restartRequest:undefined,text:b.error};};
   const entry={nextAt:0,attempt:0,finished:false,handoff:(reason,locked=false)=>{
    try{assertNativeRunChangeAllowed({directory:this.directory,sessionId:sid});}catch(error){this.log('managed-stop-blocked',{sessionId:sid,code:error.code});finish();return Promise.resolve();}
    if(entry.ending)return entry.ending;controller.abort(Error(reason));
@@ -96,19 +108,21 @@ export class ManagedOwner{
    };
    entry.ending=(locked?writeHandoff():withNativeRunChange({directory:this.directory,sessionId:sid},writeHandoff)).catch(error=>{this.log('managed-stop-handoff-blocked',{sessionId:sid,code:error.code??'HANDOFF_FAILED'});finish();});return entry.ending;
   },run:()=>{
-   entry.active=attempt().catch(async e=>{if(entry.ending||entry.finished)return;const eligible=leaseBusy(e)||actualStopped;
+   entry.active=attempt().catch(async e=>{if(entry.ending||entry.finished)return;entry.lastError=e;const eligible=leaseBusy(e)||e.code==='MANAGED_STOP_IDENTITY_UNAVAILABLE'||actualStopped;
     if(e.code==='MANAGED_STOP_SUPERSEDED'){this.log('managed-stop-superseded',{sessionId:sid,runId:stopIdentity.runId});finish();return;}
     if(!eligible||entry.attempt>=STOP_RETRY_LIMIT||this.closed){await entry.handoff(String(e));return;}
     entry.nextAt=this.now()+STOP_RETRY_MS;this.stopRetries.set(sid,entry);this.log('managed-stop-retry',{sessionId:sid,runId:b.runId,phase,attempt:++entry.attempt,retryMs:STOP_RETRY_MS,error:String(e)});
    });
   }};
   const attempt=()=>withNativeRunChange({directory:this.directory,sessionId:sid},async()=>{
-   await validateStop();
+   phase='identity';const currentContext=await validateStop();
+   if(entry.ending||entry.finished||this.closed)return;
    if(this.draining&&!stopFinished){await entry.handoff('协调器关闭，停止尚未完成',true);return;}
    if(!prepared){phase='receipt';try{await persistStop();}catch(e){if(entry.ending||entry.finished)return;this.log('managed-stop-receipt-deferred',{sessionId:sid,runId:b.runId,error:String(e)});if(b.terminalId)beginArchive(this.directory,b.terminalId,b.runId);}prepared=true;}
    if(entry.ending||entry.finished||this.closed)return;
    if(!stopFinished){
-    phase='stop';try{const current=this.stopContext;if(!current?.client)throw Error('Current client unavailable');await this.stop(current.client,b,current.terminals,{explicitRestart:!deactivate&&intent.restartExplicit===true,operationId:!deactivate?intent.restartRequest:undefined,signal:controller.signal});}
+    await checkStopOwner();if(this.stopContext!==currentContext||currentContext.client.isConnected!==true)throw stopUnavailable(Error('Stop client changed'));
+    phase='stop';delete b.stopFailure;try{await this.stop(currentContext.client,b,currentContext.terminals,{explicitRestart:!deactivate&&intent.restartExplicit===true,operationId:!deactivate?intent.restartRequest:undefined,signal:controller.signal});}
     catch(e){if(entry.ending||entry.finished)return;if(leaseBusy(e))throw e;failure(e.message??String(e));this.log('managed-stop-error',{sessionId:sid,error:b.error});}
     if(entry.ending||entry.finished||this.closed)return;stopFinished=true;actualStopped=b.state==='archived';terminalAt=new Date().toISOString();
     if(b.state==='close-timeout'&&!b.notice)b.notice={id:randomUUID(),operationId:!deactivate?intent.restartRequest:undefined,text:b.error??'退出失败，请检查终端'};
@@ -121,7 +135,8 @@ export class ManagedOwner{
   const task=new Promise(done=>resolve=done);this.stops.set(sid,task);this.stopJobs.set(sid,entry);if(lease)this.pendingStops.add(entry);else entry.run();
  }
  flushPendingStops(){for(const entry of this.pendingStops){this.pendingStops.delete(entry);if(!entry.finished&&!this.closed)entry.run();}}
- retryStops(client,terminals){if(client)this.stopContext={client,terminals};for(const [sid,entry]of this.stopRetries){if(this.now()<entry.nextAt)continue;this.stopRetries.delete(sid);this.log('managed-stop-retry-attempt',{sessionId:sid,attempt:entry.attempt});entry.run();}}
+ updateStopContext(client,terminals){if(this.stopContext?.client===client)this.stopContext.terminals=terminals;else this.stopContext={client,terminals};}
+ retryStops(client,terminals){if(client)this.updateStopContext(client,terminals);for(const [sid,entry]of this.stopRetries){if(this.now()<entry.nextAt)continue;this.stopRetries.delete(sid);this.log('managed-stop-retry-attempt',{sessionId:sid,attempt:entry.attempt});entry.run();}}
  async recoverStops(terminals,state,save){
   const dir=path.join(this.directory,'terminal-writes');let names;try{names=await fs.readdir(dir);}catch(e){if(e.code==='ENOENT')return;throw e;}
   for(const name of names.filter(n=>/^stop-terminal-[a-zA-Z0-9-]+\.json$/.test(n)).slice(0,32)){
@@ -173,7 +188,7 @@ export class ManagedOwner{
   let changed=false;for(const [id,b]of Object.entries(state.bindings)){if(b.managed&&b.archived&&Date.parse(b.archivedAt)<cutoff){delete state.bindings[id];changed=true;}}if(changed)await save();
  }
  async tick(client,terminals,state,save){
-  this.stopContext={client,terminals};this.retryStops(client,terminals);await this.recoverStops(terminals,state,save);
+  this.updateStopContext(client,terminals);this.retryStops(client,terminals);await this.recoverStops(terminals,state,save);
   if(Date.now()>=this.nextCleanup){await this.cleanup(state,save,terminals);this.nextCleanup=Date.now()+6*3600000;}
   const dir=path.join(this.directory,'intents');let names=[];try{names=await fs.readdir(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
   names=names.filter(n=>n.endsWith('.json')).sort();const offset=(this.cursor??0)%Math.max(names.length,1);const batch=[...names.slice(offset),...names.slice(0,offset)].slice(0,32);this.cursor=offset+batch.length;
@@ -194,8 +209,7 @@ export class ManagedOwner{
      b=await this.acceptMcp(freshBinding,freshIntent,agent,{lease,file});intent=freshIntent;await this.persist(file,b);
     });}catch(error){if(!blockedRunCodes.has(error.code))throw error;this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:error.code});continue;}
    }
-   try{if(await this.takeover.poll(client,state,save,intent,b))continue;}
-   catch(error){throw error;}
+   if(await this.takeover.poll(client,state,save,intent,b))continue;
    try{await recoveryLease(this.directory,intent.acpSessionId,async lease=>{
     intent=await readJson(path.join(dir,name));if(!intent?.agentId)return;
     b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
@@ -213,7 +227,7 @@ export class ManagedOwner{
     if(!blockedRunCodes.has(error.code))throw error;
     this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:error.code});
    }
-  }catch(error){if(blockedRunCodes.has(error.code))this.log('managed-run-blocked',{sessionId,code:error.code});else{failures.push({sessionId,file:name,error});this.log('managed-session-error',{sessionId,file:name,code:error.code??'MANAGED_SESSION_ERROR',error:String(error)});}}}}
+  }catch(error){if(blockedRunCodes.has(error.code))this.log('managed-run-blocked',{sessionId,code:error.code});else{failures.push({sessionId,file:name,error});this.log('managed-session-error',{sessionId,file:name,code:error.code??'MANAGED_SESSION_ERROR',name:error.name});}}}}
   finally{this.flushPendingStops();this.mcpRefresh?.flush(client);}
   if(failures.length)throw new ManagedSessionErrors(failures);
  }

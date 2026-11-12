@@ -1,0 +1,180 @@
+{
+  "results": [
+    {
+      "label": "original coordinator ready for the single fresh legacy registration",
+      "passed": true,
+      "elapsedMs": 865
+    }
+  ],
+  "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+  "cwdHash": "5ec2e5490df8bf452dbac5482b5584096531d829746f4777ba7e16132129fa18",
+  "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+  "newIdempotencyKey": "terminal-chat:f51dbfd6-c343-4631-b719-4571034dfe68:26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+  "existingAgentForTerminal": false,
+  "coordinator": {
+    "pid": 9488,
+    "created": "/Date(1794467849860)/",
+    "commandHash": "4b6ac51e38116cb5cfceb6e1cdaba3de7e3f757d931c78c92a1ca043f4a8c8a9",
+    "bootHash": "1c0cb93597649d0d1fca41d29d5f35001c6f4e9a0fc69a07ef2699f3de64544f",
+    "nonceHash": "61a44b916695a8db58d9d5efd0f882835d774e80c547916b7728f22994b074b6"
+  },
+  "coordinatorSource": {
+    "path": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\stage\\terminal-chat\\coordinator.mjs",
+    "sha256": "750fa2893d360afb64fe28939dec9553fd14f1595ff2c37ef1db27abcc97b76c",
+    "modifiedAt": "2026-11-12T06:57:32.061Z"
+  },
+  "passed": false,
+  "error": {
+    "code": "M6_STAGE_TIMEOUT",
+    "name": "Error",
+    "message": "Timed out fresh create reaches manager input and official default normalization",
+    "stack": "Error: Timed out fresh create reaches manager input and official default normalization\n    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/lifecycle-1596-common.mjs:53:645\n    at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/rework2-model-probe.mjs:11:2"
+  },
+  "traces": [
+    {
+      "event": "formal-session.open",
+      "sessionId": "b498a8cb-8cfa-433d-815a-0e0232abce58",
+      "agentId": "3fd42c70-0b4d-43a6-b85d-e8925cf46a49",
+      "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+      "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+      "hasModel": true,
+      "model": "claude-opus-5-5",
+      "inputKeys": [
+        "config",
+        "history",
+        "requestId",
+        "sessionId",
+        "type"
+      ]
+    },
+    {
+      "event": "formal-session.open",
+      "sessionId": "706bafe4-2e27-4030-b5b8-a1b91ffa8361",
+      "agentId": "3fd42c70-0b4d-43a6-b85d-e8925cf46a49",
+      "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+      "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+      "hasModel": true,
+      "model": "claude-opus-5-5",
+      "inputKeys": [
+        "config",
+        "history",
+        "requestId",
+        "sessionId",
+        "type"
+      ]
+    },
+    {
+      "event": "formal-session.open",
+      "sessionId": "0c2cb5bd-a481-4533-952c-41b9b6e80334",
+      "agentId": "3fd42c70-0b4d-43a6-b85d-e8925cf46a49",
+      "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+      "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+      "hasModel": true,
+      "model": "claude-opus-5-5",
+      "inputKeys": [
+        "config",
+        "history",
+        "requestId",
+        "sessionId",
+        "type"
+      ]
+    },
+    {
+      "event": "formal-session.open",
+      "sessionId": "a8bb20e0-9b12-41ab-b789-da609b4d213c",
+      "agentId": "3fd42c70-0b4d-43a6-b85d-e8925cf46a49",
+      "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+      "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+      "hasModel": true,
+      "model": "claude-opus-5-5",
+      "inputKeys": [
+        "config",
+        "history",
+        "requestId",
+        "sessionId",
+        "type"
+      ]
+    },
+    {
+      "event": "formal-session.open",
+      "sessionId": "78b804dc-3097-4001-8e3f-5efb7319379a",
+      "agentId": "3fd42c70-0b4d-43a6-b85d-e8925cf46a49",
+      "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+      "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+      "hasModel": true,
+      "model": "claude-opus-5-5",
+      "inputKeys": [
+        "config",
+        "history",
+        "requestId",
+        "sessionId",
+        "type"
+      ]
+    },
+    {
+      "event": "formal-session.open",
+      "sessionId": "e6ea4b3b-8352-4bfe-ae0d-62939d26b8aa",
+      "agentId": "3fd42c70-0b4d-43a6-b85d-e8925cf46a49",
+      "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+      "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+      "hasModel": true,
+      "model": "claude-opus-5-5",
+      "inputKeys": [
+        "config",
+        "history",
+        "requestId",
+        "sessionId",
+        "type"
+      ]
+    },
+    {
+      "event": "formal-session.open",
+      "sessionId": "0f813e56-62b3-4613-a65c-a55c20704270",
+      "agentId": "3fd42c70-0b4d-43a6-b85d-e8925cf46a49",
+      "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+      "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+      "hasModel": true,
+      "model": "claude-opus-5-5",
+      "inputKeys": [
+        "config",
+        "history",
+        "requestId",
+        "sessionId",
+        "type"
+      ]
+    },
+    {
+      "event": "formal-session.open",
+      "sessionId": "d6e14ed7-6fe8-4d8c-b7fc-cdb01fee1bed",
+      "agentId": "3fd42c70-0b4d-43a6-b85d-e8925cf46a49",
+      "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+      "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+      "hasModel": true,
+      "model": "claude-opus-5-5",
+      "inputKeys": [
+        "config",
+        "history",
+        "requestId",
+        "sessionId",
+        "type"
+      ]
+    },
+    {
+      "event": "formal-session.open",
+      "sessionId": "2c62b7be-0643-4137-96c9-41041763dbd8",
+      "agentId": "3fd42c70-0b4d-43a6-b85d-e8925cf46a49",
+      "terminalId": "f51dbfd6-c343-4631-b719-4571034dfe68",
+      "runId": "26543d6c-dc2a-487c-bb72-77fd91e9e0dc",
+      "hasModel": true,
+      "model": "claude-opus-5-5",
+      "inputKeys": [
+        "config",
+        "history",
+        "requestId",
+        "sessionId",
+        "type"
+      ]
+    }
+  ],
+  "unknownUnchanged": true
+}

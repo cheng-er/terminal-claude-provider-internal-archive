@@ -1,0 +1,44 @@
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794466304036}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":7725,"at":1794466311761}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794466311764}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5055,"at":1794466316819}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794466316820}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":0,"at":1794466316820}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794466321762}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":87,"at":1794466321849}
+{"event":"begin","label":"first unmanaged terminal mirrored through actual coordinator","timeoutMs":20000,"at":1794466323521}
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794466682224}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":7842,"at":1794466690066}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794466690066}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5085,"at":1794466695151}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794466695151}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":1,"at":1794466695152}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794466700520}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":91,"at":1794466700611}
+{"event":"begin","label":"first unmanaged terminal mirrored through actual coordinator","timeoutMs":20000,"at":1794466702406}
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794469066985}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":7509,"at":1794469074494}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794469074495}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5090,"at":1794469079585}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794469079585}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":1,"at":1794469079586}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794469084494}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":84,"at":1794469084578}
+{"event":"begin","label":"first unmanaged terminal mirrored through actual coordinator","timeoutMs":20000,"at":1794469086249}
+{"event":"passed","label":"first unmanaged terminal mirrored through actual coordinator","passed":true,"elapsedMs":1499,"at":1794469087748}
+{"event":"begin","label":"bad managed sid does not block traditional create","timeoutMs":20000,"at":1794469088016}
+{"event":"passed","label":"bad managed sid does not block traditional create","passed":true,"elapsedMs":1184,"at":1794469089200}
+{"event":"begin","label":"bad managed sid does not block traditional end and archive","timeoutMs":20000,"at":1794469089201}
+{"event":"passed","label":"bad managed sid does not block traditional end and archive","passed":true,"elapsedMs":3197,"at":1794469092398}
+{"event":"begin","label":"repeated managed aggregation is safely observable","timeoutMs":20000,"at":1794469092402}
+{"event":"passed","label":"repeated managed aggregation is safely observable","passed":true,"elapsedMs":0,"at":1794469092402}
+{"event":"begin","label":"MCP receipts all complete","timeoutMs":20000,"at":1794469096389}
+{"event":"passed","label":"MCP receipts all complete","passed":true,"elapsedMs":87,"at":1794469096476}
+{"event":"begin","label":"owned coordinator gracefully exits","timeoutMs":20000,"at":1794469097491}
+{"event":"passed","label":"owned coordinator gracefully exits","passed":true,"elapsedMs":616,"at":1794469098107}
+{"event":"begin","label":"fresh boot ready","timeoutMs":20000,"at":1794469098108}
+{"event":"passed","label":"fresh boot ready","passed":true,"elapsedMs":1065,"at":1794469099173}
+{"event":"begin","label":"new real formal proof restores the same run","timeoutMs":30000,"at":1794469099173}
+{"event":"passed","label":"new real formal proof restores the same run","passed":true,"elapsedMs":4980,"at":1794469104153}
+{"event":"begin","label":"MCP receipts all complete","timeoutMs":20000,"at":1794469110121}
+{"event":"passed","label":"MCP receipts all complete","passed":true,"elapsedMs":92,"at":1794469110213}

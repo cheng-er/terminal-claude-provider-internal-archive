@@ -1,5 +1,11 @@
 # A 续接锚点
 
+## 最新：返工2候选（优先）
+
+读 `M6-A-返工2报告.md`。N1 typed aggregate隔离到coordinator继续传统处理；N2当前client/原cause/原限额身份核验与准确未执行stop；N3/N4只用真实verified issued/owner/challenge作baseline、迟到不复活、next单flight；N5旧M5 fixture明确更新原性质。传统现代ACP按续裁保留readonly固定绑定标识/new-load共同configOptions，同值幂等其余拒绝，managed配置不变。71联合/4coor/3正式协议/17实际判据通过；删参旧失败与缺normalize动态一跳诊断exit1保留，不再补跑。
+
+最后root29844等已按账本清理，19660/19468及桥接/协调器/launcher空，C6dirty/任务单保留，unknown不清。B新候选未合/d804 pin未改，不预接新API。稳定提交后产品/git暂停给主会话/原Opus；传统完整发送、长MCP/CLI并行、在途unknown、60min/模型/UI/迁移门槛仍在。
+
 ## 最新续接：1596 返工1候选（优先于下文历史记录）
 
 优先读 `M6-A-返工1报告.md`。本轮仅A产品生命周期/停止/接管返工，B/C文件与d804 pin未变；B5b66237候选未合，别预接新API。I-1生命周期与MCP授权解耦，锁外单flight公开refresh真正open；普通sid错误聚合可见、健康map不撤。停止持opaque lease只登记，tick finally外锁后执行，新锁核当前请求与run；unknown gate不松。I-2已applied先核原真实target/effect/job/双登记，不要求旧prepare许可fresh；未dispatch旧job拒绝、未知不重发、binding写失败route不激活。

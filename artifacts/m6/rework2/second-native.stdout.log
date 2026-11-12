@@ -1,0 +1,10 @@
+{
+  "passed": false,
+  "count": 5,
+  "error": {
+    "name": "Error",
+    "code": "M6_STAGE_TIMEOUT",
+    "message": "Timed out first unmanaged terminal mirrored through actual coordinator",
+    "stack": "Error: Timed out first unmanaged terminal mirrored through actual coordinator\n    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/lifecycle-1596-common.mjs:53:645\n    at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/rework2-coordinator-probe.mjs:10:64"
+  }
+}

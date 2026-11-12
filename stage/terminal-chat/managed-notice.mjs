@@ -2,17 +2,18 @@ export const visibleRestartTimeoutNotice='终端没有按时退出。请到项�
 
 export function managedNoticeEvent(binding){
  if(!binding)return null;
- const visibleTimeout=binding.state==='close-timeout'&&binding.terminalVisible===true;
+ const visibleFailure=binding.state==='close-timeout'&&binding.terminalVisible===true;
+ const visibleTimeout=visibleFailure&&binding.stopFailure?.stage!=='identity';
  // A retained success notice must not lend its already-acked ID to a later
  // startup/stop failure. Legacy errors get a stable ID scoped to the operation.
- const notice=visibleTimeout||!binding.error||binding.notice?.text===binding.error?binding.notice:null;
+ const notice=visibleFailure||!binding.error||binding.notice?.text===binding.error?binding.notice:null;
  const originalText=visibleTimeout?visibleRestartTimeoutNotice:binding.error??notice?.text;
  const control=binding.mcpAvailability?.source==='native-mcp-control'?binding.mcpAvailability:null;
  const combined=!!(control?.message&&originalText&&originalText!==control.message),text=combined?originalText+'\n'+control.message:originalText??control?.message;
  if(!text)return null;
  const originalId=notice?.id??JSON.stringify([binding.runId,binding.epoch,binding.state,binding.lastVisibleRestartRequest??binding.lastRestartRequest,originalText??text]);
  return {id:combined?JSON.stringify([originalId,'native-mcp-control',control.challengeHash,control.code]):originalId,
-  operationId:notice?.operationId,text,commandResult:visibleTimeout||notice?.kind==='forced-restart'};
+  operationId:notice?.operationId,text,commandResult:visibleFailure||notice?.kind==='forced-restart'};
 }
 
 // Ownership is local to the live ACP command; the event and its ack are durable.

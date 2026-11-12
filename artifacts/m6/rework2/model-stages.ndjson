@@ -1,0 +1,3 @@
+{"event":"begin","label":"original coordinator ready for the single fresh legacy registration","timeoutMs":20000,"at":1794467849893}
+{"event":"passed","label":"original coordinator ready for the single fresh legacy registration","passed":true,"elapsedMs":865,"at":1794467850758}
+{"event":"begin","label":"fresh create reaches manager input and official default normalization","timeoutMs":20000,"at":1794467851314}

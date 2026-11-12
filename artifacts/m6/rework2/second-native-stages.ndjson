@@ -1,0 +1,18 @@
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794466304036}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":7725,"at":1794466311761}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794466311764}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5055,"at":1794466316819}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794466316820}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":0,"at":1794466316820}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794466321762}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":87,"at":1794466321849}
+{"event":"begin","label":"first unmanaged terminal mirrored through actual coordinator","timeoutMs":20000,"at":1794466323521}
+{"event":"begin","label":"initial physical task started","timeoutMs":20000,"at":1794466682224}
+{"event":"passed","label":"initial physical task started","passed":true,"elapsedMs":7842,"at":1794466690066}
+{"event":"begin","label":"initial task idle","timeoutMs":20000,"at":1794466690066}
+{"event":"passed","label":"initial task idle","passed":true,"elapsedMs":5085,"at":1794466695151}
+{"event":"begin","label":"initial managed run ready","timeoutMs":20000,"at":1794466695151}
+{"event":"passed","label":"initial managed run ready","passed":true,"elapsedMs":1,"at":1794466695152}
+{"event":"begin","label":"initial MCP receipts settled","timeoutMs":20000,"at":1794466700520}
+{"event":"passed","label":"initial MCP receipts settled","passed":true,"elapsedMs":91,"at":1794466700611}
+{"event":"begin","label":"first unmanaged terminal mirrored through actual coordinator","timeoutMs":20000,"at":1794466702406}

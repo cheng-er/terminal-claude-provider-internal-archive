@@ -1,0 +1,59 @@
+{
+  "candidateSourceMatched": true,
+  "native": {
+    "passed": 17,
+    "exitCode": 0,
+    "unresolvedUnchanged": true,
+    "legacyWithoutManagedRuns": 2
+  },
+  "suites": {
+    "rework2-final-joint.log": {
+      "tests": 71,
+      "pass": 71,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0
+    },
+    "rework2-N1-final.log": {
+      "tests": 4,
+      "pass": 4,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0
+    },
+    "rework2/traditional-protocol-final.log": {
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0
+    },
+    "rework2/traditional-protocol-node.log": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0
+    },
+    "rework2/traditional-node-child.log": {
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0
+    }
+  },
+  "managedBranchesMatched": true,
+  "managedBranchHashes": {
+    "else if(m.method==='session/new')": "6ced6a63aa3c6fbb96a0e6af2d4fc6f29e095ecc886bc5c8b2db9ff17743400f",
+    "else if(m.method==='session/load')": "5e0979f40321b75fdff56480e383641206b09f3631f607f648ba3a2971c01987",
+    "else if(managed&&['session/set_config_option'": "2c2bae8af3a20859acf926f3875a7437b58e7efbd1209c730e18b711a54d672f"
+  },
+  "reviewedBAndPinUnchanged": true,
+  "officialPhysicalFiles": 3,
+  "knownDiagnostics": {
+    "firstNative": false,
+    "secondNative": false,
+    "modelDiagnostic": false
+  }
+}

@@ -18,7 +18,8 @@ function fixture(t,label){
  const bridge=new ManagedBridge({directory,log(){}});Object.assign(bridge,{sid,intent:{...intent},promptRestartRequest:'restart'});
  const owner=new ManagedOwner({directory,runtime:{},log(){}});
  t.after(async()=>{await owner.drain();assert.equal(owned.cleanup().ok,true);});
- return {directory,sid,file,intentFile,intent,b,bridge,owner};
+ const client={isConnected:true,fetchAgent:async()=>({agent:{id:b.agentId,provider:'terminal-claude',persistence:{sessionId:sid},archivedAt:new Date().toISOString()}})};
+ return {directory,sid,file,intentFile,intent,b,bridge,owner,client};
 }
 
 test('finishPrompt stale read cannot overwrite scheduleStop archived persistence',async t=>{
@@ -31,7 +32,7 @@ test('finishPrompt stale read cannot overwrite scheduleStop archived persistence
  let finish,stop;
  try{
   finish=f.bridge.finishPrompt();await read.promise;
-  f.owner.scheduleStop({},structuredClone(f.b),[],{bindings:{}},async()=>{},f.intent,f.file);
+  f.owner.scheduleStop(f.client,structuredClone(f.b),[],{bindings:{}},async()=>{},f.intent,f.file);
   stop=f.owner.stops.get(f.sid);assert(stop);
   const order=await Promise.race([stop.then(()=>{events.push({event:'owner-persisted',binding:JSON.parse(fs.readFileSync(f.file))});return 'persisted';}),contended.promise]);
   events.push({event:'release-bridge',order});release.resolve();await finish;await stop;
@@ -41,11 +42,11 @@ test('finishPrompt stale read cannot overwrite scheduleStop archived persistence
  }finally{release.resolve();await Promise.allSettled([finish,stop].filter(Boolean));fsp.readFile=nativeRead;fs.openSync=nativeOpen;}
 });
 
-test('ordinary stop starts immediately while recovery lease is held',async t=>{
+test('ordinary stop is registered under the explicit lease and starts only after release',async t=>{
  const f=fixture(t,'immediate');delete f.b.recoveryRestart;write(f.file,f.b);
  let called=false;const nativeStop=f.owner.stop.bind(f.owner);f.owner.stop=async(...args)=>{called=true;return nativeStop(...args);};
- await recoveryLease(f.directory,f.sid,async()=>{f.owner.scheduleStop({},f.b,[],{bindings:{}},async()=>{},f.intent,f.file);assert.equal(called,true,'do not defer ordinary stop behind recovery lease');});
- await f.owner.drain();assert.equal(JSON.parse(fs.readFileSync(f.file)).state,'archived');
+ let task;await recoveryLease(f.directory,f.sid,async lease=>{f.owner.scheduleStop(f.client,f.b,[],{bindings:{}},async()=>{},f.intent,f.file,true,{lease});assert.equal(called,false,'physical stop must not reenter the caller lease');task=f.owner.stops.get(f.sid);assert(task);});
+ f.owner.flushPendingStops();await task;assert.equal(called,true);assert.equal(JSON.parse(fs.readFileSync(f.file)).state,'archived');
 });
 
 test('absorbed restart prompt clears markers and later save cannot revive them',async t=>{

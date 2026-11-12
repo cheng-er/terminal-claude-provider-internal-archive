@@ -1,0 +1,204 @@
+{
+  "baseCommit": "f320eb64cc854b843846121fb96022d437fc4ddb",
+  "sourceHashes": {
+    "coordinator.mjs": "9f721df6e0aba95c4c43169398a74cfe3eb5255a04c07a6341a439acee6c4681",
+    "managed-owner.mjs": "c81e4d432d389fc0f5c22d11b4b35d26f4aabc2d70a93beff7e56962141c6dc2",
+    "native-mcp-coordinator.mjs": "dfb5e89c15888a7392738ef6deb71c8c089da8ad13c575be08314ae7bc9da62e",
+    "native-mcp-refresh.mjs": "459c153660161be0e40a5ba7016d736c79237aafe1e41f7430bfbb5f0672f2f5",
+    "managed-notice.mjs": "d3d06161dbccf5b7d7236bbaaa00be5e267aab2fd0ff3d2437583bccaef47e80",
+    "bridge.mjs": "b03930364b5cda873607a3d6c28bb892b9ddf01fe9c6261152174713fabba5b5",
+    "traditional-config.mjs": "69aa9750c1551aa64b834a7d0fe5912c2ed6e00d2a467384d58ba6d5cdc9f910"
+  },
+  "results": [
+    {
+      "label": "initial physical task started",
+      "passed": true,
+      "elapsedMs": 7509
+    },
+    {
+      "label": "initial task idle",
+      "passed": true,
+      "elapsedMs": 5090
+    },
+    {
+      "label": "initial managed run ready",
+      "passed": true,
+      "elapsedMs": 1
+    },
+    {
+      "label": "initial MCP receipts settled",
+      "passed": true,
+      "elapsedMs": 84
+    },
+    {
+      "label": "initial official read-only MCP tools",
+      "passed": true,
+      "toolCount": 40
+    },
+    {
+      "label": "first unmanaged terminal mirrored through actual coordinator",
+      "passed": true,
+      "elapsedMs": 1499
+    },
+    {
+      "label": "bad managed sid does not block traditional create",
+      "passed": true,
+      "elapsedMs": 1184
+    },
+    {
+      "label": "bad managed sid does not block traditional end and archive",
+      "passed": true,
+      "elapsedMs": 3197
+    },
+    {
+      "label": "traditional mirror uses the original terminal binding without any managed process or input",
+      "passed": true
+    },
+    {
+      "label": "repeated managed aggregation is safely observable",
+      "passed": true,
+      "elapsedMs": 0
+    },
+    {
+      "label": "MCP receipts all complete",
+      "passed": true,
+      "elapsedMs": 87
+    },
+    {
+      "label": "healthy managed map nonce and original physical input set survive persistent bad sid",
+      "passed": true
+    },
+    {
+      "label": "owned coordinator gracefully exits",
+      "passed": true,
+      "elapsedMs": 616
+    },
+    {
+      "label": "fresh boot ready",
+      "passed": true,
+      "elapsedMs": 1065
+    },
+    {
+      "label": "new real formal proof restores the same run",
+      "passed": true,
+      "elapsedMs": 4980
+    },
+    {
+      "label": "MCP receipts all complete",
+      "passed": true,
+      "elapsedMs": 92
+    },
+    {
+      "label": "fresh proof completes recovery once without an automatic refresh storm",
+      "passed": true
+    }
+  ],
+  "agentId": "52e1fbcb-b046-47b4-8f8c-7fb328047759",
+  "sessionId": "terminal-849e732b-b47c-4e31-9ac0-7e65eee95714",
+  "before": {
+    "coordinator": {
+      "pid": 43336,
+      "created": "/Date(1794469064979)/",
+      "commandHash": "4b6ac51e38116cb5cfceb6e1cdaba3de7e3f757d931c78c92a1ca043f4a8c8a9",
+      "bootHash": "a8acc5e84fdb4e6a8bf96af5ff599fba1491722af75bba22d43e063385ea6b08",
+      "nonceHash": "d33021b39c82ae76b9a463e1d520e24afb79df3ab3c25f7f52b7b304c70ca3b3"
+    },
+    "physical": {
+      "terminalId": "a46ce774-a6a3-42a7-a6c4-bf74096f6e70",
+      "runId": "2aebce24-538b-44a9-bd4a-a6a55804b0d5",
+      "epoch": 1,
+      "claudeSessionId": "e89074da-0fc3-4c54-9fcd-34e7989a5272",
+      "fake": {
+        "pid": 3052,
+        "created": "/Date(1794469071359)/",
+        "commandHash": "de438c94f5b8f3f8cae7d381a1734a76e1b3f738a4424a4f07797b219dfc7401"
+      },
+      "launcher": {
+        "pid": 15060,
+        "created": "/Date(1794469070573)/",
+        "commandHash": "7123ecd78b7fffedcb4ed0a79bda4f933652b98b2bc28cf02a6562e6338e77ec"
+      },
+      "starts": 1,
+      "submitted": 1,
+      "deliveryIds": [
+        "27c377a7-076f-4726-a0c9-48d686275312"
+      ]
+    },
+    "local": {
+      "ref": {
+        "version": 1,
+        "kind": "run-config",
+        "id": "43642f39-79d7-4a82-8864-490694ec6062",
+        "generation": "4568df11-ce58-41ce-a7e5-74044e7c55e9"
+      },
+      "routeHash": "3c94d5833b8d972412ad730a3ca113c5bda8be710be7fff990961a27c773b86a",
+      "configHash": "a17bf1bc51f8e4b70b457ae7843f19e29eb5b79ac8bd1a10e7c9dd0000ca68e9",
+      "aclEvidenceId": "25cf7969bd0611f11edb3a66d7622af35212904017e6e275aa6ddf9b22de4165"
+    }
+  },
+  "legacy": [
+    {
+      "agentId": "4d27fab9-993d-4d33-97b9-180cb7cfc6d9",
+      "sessionId": "terminal-a81fd89a-1096-4fdd-8ada-b78fad0acf91",
+      "terminalId": "4217de50-c68c-4f01-b469-702e8107ed0c",
+      "runId": "1bd0e8c9-0857-4876-92e3-56784ea4d768",
+      "managed": false
+    },
+    {
+      "agentId": "a76ca46b-d18c-47b2-aeca-15d524ccaa89",
+      "sessionId": "terminal-b18ed3ae-1460-491d-a015-79b3c739b93b",
+      "terminalId": "759d9322-03f6-48d8-bfca-dd91fa3676ee",
+      "runId": "722290be-750f-4844-8a91-ba538dadbb00",
+      "managed": false
+    }
+  ],
+  "after": {
+    "coordinator": {
+      "pid": 43740,
+      "created": "/Date(1794469097844)/",
+      "commandHash": "4b6ac51e38116cb5cfceb6e1cdaba3de7e3f757d931c78c92a1ca043f4a8c8a9",
+      "bootHash": "38a32984630f26645c4cfe751df27bd4dc9b395d5acb4d29b478db9d07b09034",
+      "nonceHash": "dbb9977d1dbf1760fa18f53dbc54913c5ae84ecce7502eb6317007cabafa7295"
+    },
+    "physical": {
+      "terminalId": "a46ce774-a6a3-42a7-a6c4-bf74096f6e70",
+      "runId": "2aebce24-538b-44a9-bd4a-a6a55804b0d5",
+      "epoch": 1,
+      "claudeSessionId": "e89074da-0fc3-4c54-9fcd-34e7989a5272",
+      "fake": {
+        "pid": 3052,
+        "created": "/Date(1794469071359)/",
+        "commandHash": "de438c94f5b8f3f8cae7d381a1734a76e1b3f738a4424a4f07797b219dfc7401"
+      },
+      "launcher": {
+        "pid": 15060,
+        "created": "/Date(1794469070573)/",
+        "commandHash": "7123ecd78b7fffedcb4ed0a79bda4f933652b98b2bc28cf02a6562e6338e77ec"
+      },
+      "starts": 1,
+      "submitted": 1,
+      "deliveryIds": [
+        "27c377a7-076f-4726-a0c9-48d686275312"
+      ]
+    },
+    "local": {
+      "ref": {
+        "version": 1,
+        "kind": "run-config",
+        "id": "43642f39-79d7-4a82-8864-490694ec6062",
+        "generation": "4568df11-ce58-41ce-a7e5-74044e7c55e9"
+      },
+      "routeHash": "3c94d5833b8d972412ad730a3ca113c5bda8be710be7fff990961a27c773b86a",
+      "configHash": "a17bf1bc51f8e4b70b457ae7843f19e29eb5b79ac8bd1a10e7c9dd0000ca68e9",
+      "aclEvidenceId": "25cf7969bd0611f11edb3a66d7622af35212904017e6e275aa6ddf9b22de4165"
+    },
+    "issued": {
+      "version": 1,
+      "agentId": "52e1fbcb-b046-47b4-8f8c-7fb328047759",
+      "ordinal": 2,
+      "generation": "2_b3d3bf54-7443-490e-8587-c80a1fcffcd8:da65d3e9-4486-46e9-af63-7150f9c8c2e6:bc6ad61f-30ce-4057-9208-d6163a4515b7"
+    }
+  },
+  "passed": true,
+  "unknownUnchanged": true
+}

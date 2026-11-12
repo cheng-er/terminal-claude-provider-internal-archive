@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: official beta2 adapter accepts fixed readonly modern new/load and idempotent configuration
+ok 1 - official beta2 adapter accepts fixed readonly modern new/load and idempotent configuration
+  ---
+  duration_ms: 1589.6791
+  type: 'test'
+  ...
+# Subtest: traditional raw ACP rejects wrong session/value/id/mode and leaves the terminal input queue empty
+ok 2 - traditional raw ACP rejects wrong session/value/id/mode and leaves the terminal input queue empty
+  ---
+  duration_ms: 451.3363
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2232.2302

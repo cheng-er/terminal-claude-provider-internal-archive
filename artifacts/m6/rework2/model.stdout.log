@@ -1,0 +1,10 @@
+{
+  "passed": false,
+  "count": 1,
+  "error": {
+    "code": "M6_STAGE_TIMEOUT",
+    "name": "Error",
+    "message": "Timed out fresh create reaches manager input and official default normalization",
+    "stack": "Error: Timed out fresh create reaches manager input and official default normalization\n    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/lifecycle-1596-common.mjs:53:645\n    at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/rework2-model-probe.mjs:11:2"
+  }
+}

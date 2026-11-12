@@ -1,0 +1,14 @@
+{
+  "results": [],
+  "runId": "1cc467be-5113-49cc-a9c8-a5695f68c10f",
+  "cwdHash": "f69fa861b42a84271da741a7d5dd59aa093d356fca1262132e29bc3b0b72e17a",
+  "passed": false,
+  "error": {
+    "code": "ERR_ASSERTION",
+    "name": "AssertionError",
+    "message": "The expression evaluated to a falsy value:\n\n  assert(!reply.error&&reply.terminal?.id)\n",
+    "stack": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(!reply.error&&reply.terminal?.id)\n\n    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/rework2-model-probe.mjs:7:243\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)"
+  },
+  "traces": [],
+  "unknownUnchanged": true
+}

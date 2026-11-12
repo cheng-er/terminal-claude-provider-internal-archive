@@ -28,6 +28,7 @@ import {fallbackNotice} from './hook/notify.mjs';
 import {throwIfCancelled,pauseControl} from './control.mjs';
 import {TitleSync} from './title-sync.mjs';
 import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
+import {traditionalConfigOptions,confirmTraditionalConfig} from './traditional-config.mjs';
 const insideInstall=p=>{const rel=path.relative(import.meta.dirname,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
 function runtimeRegistry(){
  const parent=path.dirname(import.meta.dirname),files=[];
@@ -384,8 +385,9 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  queue=queue.then(async()=>{
   let m,promptTask;try{m=JSON.parse(line);log('in',acpSummary(m));const p=m.params??{};
    if(m.method==='initialize')result(m.id,{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true}},agentInfo:{name:'terminal-claude',version:'0.2'},authMethods:[]});
-   else if(m.method==='session/new'){freshCommands=true;const sid='terminal-'+randomUUID();if(managed){sessionId=sid;const response=await managed.open(sid,p.cwd,false,{mcpServers:p.mcpServers});result(m.id,{sessionId:sid,...response});watchManaged();}else{await bind(sid);result(m.id,{sessionId:sid,models:{currentModelId:'readonly',availableModels:[{modelId:'readonly',name:'终端对话'}]}});barrier?.arm();}}
-   else if(m.method==='session/load'){if(managed){sessionId=p.sessionId;const response=await managed.open(p.sessionId,p.cwd,true,{mcpServers:p.mcpServers});result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}else{await bind(p.sessionId);result(m.id,{});barrier?.arm();}resumeGuard.loaded(p.sessionId);}
+   else if(m.method==='session/new'){freshCommands=true;const sid='terminal-'+randomUUID();if(managed){sessionId=sid;const response=await managed.open(sid,p.cwd,false,{mcpServers:p.mcpServers});result(m.id,{sessionId:sid,...response});watchManaged();}else{await bind(sid);result(m.id,{sessionId:sid,configOptions:traditionalConfigOptions()});barrier?.arm();}}
+   else if(m.method==='session/load'){if(managed){sessionId=p.sessionId;const response=await managed.open(p.sessionId,p.cwd,true,{mcpServers:p.mcpServers});result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}else{await bind(p.sessionId);result(m.id,{configOptions:traditionalConfigOptions()});barrier?.arm();}resumeGuard.loaded(p.sessionId);}
+   else if(!managed&&m.method==='session/set_config_option')result(m.id,confirmTraditionalConfig(p,{sessionId,bound:!!delivery&&!!registration&&registration.terminalId===terminalId&&registration.runId===runId}));
    else if(managed&&['session/set_config_option','session/set_mode'].includes(m.method)){const {notice,...response}=await managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);result(m.id,response);if(notice)text('managed-options-'+randomUUID(),notice);}
    else if(m.method==='session/prompt'){
     if(receivedCancelEpoch!==cancelEpoch){result(m.id,{stopReason:'cancelled'});return;}

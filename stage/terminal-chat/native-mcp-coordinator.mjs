@@ -115,6 +115,8 @@ export async function createNativeMcpCoordinator({directory,runtime,url,bootToke
    const entry={identity:Object.freeze(id),ref,pending},route=routeFor(entry,auth);staged.set(key(id),entry);routes.set(route.routePath,route);
    return Object.freeze({version:1,runConfig:ref,openGeneration:open.generation});
   },
+  // In-process proof consumed immediately after acceptOpen under its lease.
+  verifiedOpen(sid){const open=opens.get(sid),value=context.snapshot();return open&&activeConnection()&&context.matches(open.generation)?Object.freeze({issued:Object.freeze({...open.issued}),bootToken:value.bootToken,connectionNonce:value.connectionNonce}):null;},
   observeBinding,revokeAuthority,revokeRun:clearRun,
   attachJob(job,launch){if(launch){job.nativeMcpRunConfig=launch.runConfig;job.nativeMcpOpenGeneration=launch.openGeneration;}return job;},
   async handle(req,res){

@@ -1,0 +1,88 @@
+{
+  "baseCommit": "f320eb64cc854b843846121fb96022d437fc4ddb",
+  "sourceHashes": {
+    "coordinator.mjs": "9f721df6e0aba95c4c43169398a74cfe3eb5255a04c07a6341a439acee6c4681",
+    "managed-owner.mjs": "c81e4d432d389fc0f5c22d11b4b35d26f4aabc2d70a93beff7e56962141c6dc2",
+    "native-mcp-coordinator.mjs": "dfb5e89c15888a7392738ef6deb71c8c089da8ad13c575be08314ae7bc9da62e",
+    "native-mcp-refresh.mjs": "5837be2524d7aeff08bbc56c82315b2c76f6012569ce1151d19d0ad94875b4e8",
+    "managed-notice.mjs": "276ff4b88c5ff0a45f9c8840ac2d2df15f5ef7990be2891bd54eccd2808d4f4c"
+  },
+  "results": [
+    {
+      "label": "initial physical task started",
+      "passed": true,
+      "elapsedMs": 7725
+    },
+    {
+      "label": "initial task idle",
+      "passed": true,
+      "elapsedMs": 5055
+    },
+    {
+      "label": "initial managed run ready",
+      "passed": true,
+      "elapsedMs": 0
+    },
+    {
+      "label": "initial MCP receipts settled",
+      "passed": true,
+      "elapsedMs": 87
+    },
+    {
+      "label": "initial official read-only MCP tools",
+      "passed": true,
+      "toolCount": 40
+    }
+  ],
+  "agentId": "73a8c3db-f77e-4ea7-b454-5232980d2e4d",
+  "sessionId": "terminal-c6cec15a-dcff-402f-ba8e-4598cb859e23",
+  "before": {
+    "coordinator": {
+      "pid": 42536,
+      "created": "/Date(1794466302048)/",
+      "commandHash": "4b6ac51e38116cb5cfceb6e1cdaba3de7e3f757d931c78c92a1ca043f4a8c8a9",
+      "bootHash": "b1fcd2e709f13057c5b364ccdc9efdb8f443de14a58e74e1583e964d56aafdb0",
+      "nonceHash": "0b6beb4a5d3019601f90e9d3e135a85a5f5b5509940c1b95b07e9401c92c2810"
+    },
+    "physical": {
+      "terminalId": "fdcd19fc-0b0f-4f41-945a-64d74541a2ce",
+      "runId": "e08ec90b-3dad-47ba-952e-5cbf79c0168e",
+      "epoch": 1,
+      "claudeSessionId": "aaf0b543-2b54-4230-93f3-c8dd29e38d5d",
+      "fake": {
+        "pid": 6088,
+        "created": "/Date(1794466309169)/",
+        "commandHash": "c1e0d16daf336c6bc46fab2ff2683d232136a03a66012497c471de779e9e2d9e"
+      },
+      "launcher": {
+        "pid": 7148,
+        "created": "/Date(1794466308434)/",
+        "commandHash": "f94dccfc887a95b4fc2b86efa1a4079a4dae6856055bd02214ae671888871421"
+      },
+      "starts": 1,
+      "submitted": 1,
+      "deliveryIds": [
+        "761b368c-c04c-4c6e-99e7-d8865117d561"
+      ]
+    },
+    "local": {
+      "ref": {
+        "version": 1,
+        "kind": "run-config",
+        "id": "68101acb-225e-4d3e-b442-19f8de1b22e3",
+        "generation": "6e4a1c56-2592-4cae-bdd7-37b74aeab6ac"
+      },
+      "routeHash": "df6f5e1f5008849e7e93ea74f4f343ecf1afc1397ec1d9c06eaf1f8862f4a711",
+      "configHash": "251a6aa20598251c41379d5cffd4c81c74bc41d38774a9216a782b8fdd20fedf",
+      "aclEvidenceId": "25cf7969bd0611f11edb3a66d7622af35212904017e6e275aa6ddf9b22de4165"
+    }
+  },
+  "passed": false,
+  "error": {
+    "name": "Error",
+    "code": "M6_STAGE_TIMEOUT",
+    "message": "Timed out first unmanaged terminal mirrored through actual coordinator",
+    "stack": "Error: Timed out first unmanaged terminal mirrored through actual coordinator\n    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/lifecycle-1596-common.mjs:53:645\n    at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/rework2-coordinator-probe.mjs:10:64"
+  },
+  "unknownUnchanged": true
+}

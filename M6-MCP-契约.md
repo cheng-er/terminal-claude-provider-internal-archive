@@ -30,7 +30,7 @@
 
 官方 capability 是进程级，caller query 与 terminal run 都未获得已验证的服务端绑定。当前 B 的 CLI/run guard 不能自动覆盖 Claude 直接发出的 MCP HTTP 请求，不能宣称 MCP 已完成 run fencing。产品直接下发 capability 尚未获批准。
 
-主会话已裁定采用 run 专属本机透明入口，可信上游固定 caller，原版 Claude 不持有 daemon cap。C 独立实现 native-mcp-transport.mjs handler，复用 coordinator listener；B 提供共享准入原语与私有 launcher 配置；A 后续负责真实 guard/恢复/配置映射接线。锁内核验 run 并先落在途，锁外转发，完整响应结算，断连标记 unknown 且不自动重试。只复用官方工具，不复制任务系统。当前尚未集成，不能声称 MCP run fencing 已关闭。
+主会话已裁定采用 run 专属本机透明入口，可信上游固定 caller，原版 Claude 不持有 daemon cap（此历史措辞已由末节收窄为“未主动注入 env/config”，不保证同用户进程无法读取）。C 独立实现 native-mcp-transport.mjs handler，复用 coordinator listener；B 提供共享准入原语与私有 launcher 配置；A 后续负责真实 guard/恢复/配置映射接线。锁内核验 run 并先落在途，锁外转发，完整响应结算，断连标记 unknown 且不自动重试。只复用官方工具，不复制任务系统。当前尚未集成，不能声称 MCP run fencing 已关闭。
 
 后续裁定允许最小 per-open 私密上游快照来跨 bridge/coordinator 进程：复用 B 同一私密目录/Windows owner ACL，普通 intent 仅 opaque 引用/generation；coordinator 在原 guard 内验证后绑定 run/epoch到内存。没有 HTTP 上游登记端点，数据面 bearer 不作控制许可。快照原子发布，拒绝链接/越界替换、旧代引用；重启先失效，收到本轮正式 open 才重绑，不能凭历史文件存在授权。更新/撤销遵守全未决门槛。B 的 factory/store/lease 接口目前仅提议或未提交候选，待稳定合入后接线，不引用其未提交实现冒充交付。
 
@@ -82,3 +82,9 @@ MCP 授权失败只阻断本机工具业务、新启动和换代；无未决时�
 停止请求在持锁 caller 内只校验 opaque lease 并登记；tick 的 finally 在外锁释放后取新锁执行。新锁内重读并核 agent/sid/run/epoch/terminal 与归档/重启请求，旧 run 不得停止新 run。drain 对尚未启动队列明确交接，不遗留永不 resolve 的 stops；全未决 gate 保持。
 
 登记债务：同步 PowerShell ACL/进程检查会产生明显停顿；当前私密记录与 route 尚无完整回收机制。二者本轮不改缓存策略、不自动删文件，需后续测量与保留未决语义的回收设计。普通非受管终端完整发送仍未验收。
+
+## 返工2状态与传统固定绑定补充
+
+恢复baseline只来自原lease内刚通过acceptOpen的issued/owner/challenge，内部verifiedOpen返回不可变证明；proposal、迟到ack或generation大小不是证明。同代失败不重置；成功后新失效可排下一周期，原RPC未完仍单flight。超时/取消的晚回执不改failed/cancelled，stop/close清next；旧finally只处理仍归自己的合法entry。UI不把done/failed/cancelled说成正在恢复，unknown gate不松。
+
+传统session的readonly是固定绑定标记；现代new/load同返唯一readonly的configOptions，标签“绑定现有终端（模型在终端设置）”。正确绑定session/configId的同值才确认，其余模型/选项/session/mode拒绝，零终端指令。managed目录/配置不变。正式beta2 adapter schema及new/load/配置已验证；传统完整发送仍待验收，详M6-A-返工2报告.md。

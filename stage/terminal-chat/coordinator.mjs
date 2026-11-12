@@ -9,7 +9,7 @@ import {createLogger,processLogFile} from './logging.mjs';
 import {atomicJson,registrationPath,withRegistrationLock,writeRegistration,runSnapshot,freezeRegistration,isRegistryDirectory} from './registration.mjs';
 import {startHookServer} from './hook-server.mjs';
 import {cleanupDeliveryFiles} from './delivery.mjs';
-import {ManagedOwner} from './managed-owner.mjs';
+import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
 import {cleanupAttachments} from './attachment-retention.mjs';
 import {recoverInteractions,cleanupInteractions} from './interactions.mjs';
 import {createNativeMcpCoordinator} from './native-mcp-coordinator.mjs';
@@ -95,11 +95,16 @@ try{
    if(!client){
     clientVerified=false;client=new DaemonClient({url,clientId:'terminal-chat-coordinator',clientType:'cli',reconnect:{enabled:false}});const candidate=client;let wasConnected=false;
     unsubscribeConnection=client.subscribeConnectionStatus(status=>{if(client!==candidate)return;if(status.status==='connected')wasConnected=true;else if(wasConnected){wasConnected=false;if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}});
-    const nonce=await mcp?.connecting();await client.connect();compareVersions(client,log);clientVerified=true;if(mcp)await mcp.connected(nonce);
+    const nonce=await mcp?.connecting();await client.connect();clientVerified=compareVersions(client,log);if(!clientVerified)throw Object.assign(Error('Daemon version unavailable or mismatched'),{code:'DAEMON_VERSION_UNVERIFIED'});if(mcp)await mcp.connected(nonce);
    }
    const {terminals}=await client.listTerminals(),live=new Map(terminals.map(t=>[t.id,t]));
    if(offlineSince!==null){log('daemon-recovered',{offlineMs:Date.now()-offlineSince});log.flushCounts();offlineSince=null;retryMs=500;}
-   if(managed)await managed.tick(client,terminals,state,save);
+   if(managed)try{await managed.tick(client,terminals,state,save);}catch(error){
+    if(!(error instanceof ManagedSessionErrors)||!clientVerified||client.isConnected!==true)throw error;
+    // Keep original errors in the typed aggregate; log only safe attribution.
+    log('coordinator-managed-session-errors',{failures:error.failures.map(({sessionId,file,error:cause})=>({sessionId,file,name:cause.name,code:cause.code??'MANAGED_SESSION_ERROR'}))});
+   }
+   if(client.isConnected!==true)throw Object.assign(Error('Daemon connection unavailable'),{code:'DAEMON_CONNECTION_UNAVAILABLE'});
    const entries=await discover(directory,terminals);
    let knownAgents;
    for(const entry of entries){
