@@ -1,0 +1,75 @@
+{
+    "sourceRoot":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m1final-125735",
+    "files":  [
+                  {
+                      "path":  "evidence/m1-handshake.json",
+                      "sha256":  "30FA0CDAA12ADD9D81CD9913DF97A981D2C30940BA0B427DB54A48C5DBDD7BD4",
+                      "bytes":  3023
+                  },
+                  {
+                      "path":  "evidence/m1-results.json",
+                      "sha256":  "A9A15B824E5D339E0A25BC4CC29A70101E8AC3DB72ABA59CAF2E9823C69F6859",
+                      "bytes":  702
+                  },
+                  {
+                      "path":  "evidence/prepare.json",
+                      "sha256":  "87D7BC85BE15208B2CFB5CF460CDED8B1224B8D1B962F5C3F9F681DDE4326729",
+                      "bytes":  3237
+                  },
+                  {
+                      "path":  "evidence/wrong-ca.pem",
+                      "sha256":  "8D157CF0E457FDDFC8DF23538619573AD750C31436C54FE567EC9381A9A1E04F",
+                      "bytes":  1261
+                  },
+                  {
+                      "path":  "logs/claude-handshake.stdout.log",
+                      "sha256":  "44F7DB4D978AF3DFD539B185AA8533A4EFF746E3F111707F8311990C50DA6182",
+                      "bytes":  731
+                  },
+                  {
+                      "path":  "logs/claude-handshake.stderr.log",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/claude-handshake.exit.txt",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/https-requests.ndjson",
+                      "sha256":  "EB5ADD48D8170D7961817A83C34F8FCD372B46834428D4801BAF75E9B53B84B3",
+                      "bytes":  4381
+                  },
+                  {
+                      "path":  "logs/daemon.stdout.log",
+                      "sha256":  "05802639D4E93AE0DC6678D1AD5C9E6FB73EC73F8CB623A567125D1A4839F667",
+                      "bytes":  30085
+                  },
+                  {
+                      "path":  "logs/daemon.stderr.log",
+                      "sha256":  "C4B1F6E27B88EA1D376550721D79187D11321B7FF7DD7AB3A3734C3FDFD00D69",
+                      "bytes":  276
+                  },
+                  {
+                      "path":  "run.json",
+                      "sha256":  "2D516893C1664A2884755C2A1ACC373B9D6A41ED7A06F5546FF70FD90F977032",
+                      "bytes":  1880
+                  },
+                  {
+                      "path":  "start.json",
+                      "sha256":  "16CC74FA96E12D2FEA41EFAEF53D95637FC5786B5804C432801B5952306C9C4F",
+                      "bytes":  1028
+                  },
+                  {
+                      "path":  "resources.json",
+                      "sha256":  "645D3F4B106B712E5B76BF6892E8BBB81BBEDE7BF66D6FF3B597B7B9240196EE",
+                      "bytes":  1699
+                  },
+                  {
+                      "path":  "stop.json",
+                      "sha256":  "8D5953F3F071599ACA9F2E6AD5DCA462C9D437D5FF5D0FD73FE47B25FD79E278",
+                      "bytes":  4019
+                  }
+              ]
+}
