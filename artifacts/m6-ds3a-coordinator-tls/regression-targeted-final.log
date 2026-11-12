@@ -1,0 +1,67 @@
+鉁?N1 actual coordinator continues discover create and end after real managed poll failure (414.8181ms)
+鉁?N1 actual coordinator never enters unmanaged create/end on a genuinely lost connection (339.1206ms)
+鉁?N1 traditional create uses the fixed readonly binding marker and retains original identity contract (343.6997ms)
+鉁?N1 an unverified daemon version cannot proceed into traditional create/end (311.2014ms)
+鉁?a current period admits and settles through the real guard (21.0834ms)
+鉁?an aborted period before begin cannot leave a receipt (1.1139ms)
+鉁?revocation while waiting for the real lease cannot write a new receipt (18.8701ms)
+鉁?a revoke between durable begin and handoff returns the exact receipt (17.3708ms)
+鉁?a replace between durable begin and handoff returns the exact receipt (20.0045ms)
+鉁?a failed final authority read still carries the exact durable receipt to settlement (14.6968ms)
+鉁?real transport retains the durable receipt if revocation settlement cannot write (41.2659ms)
+鉁?touch preserves issued authority and an old instance cannot adopt a newer open (23.0401ms)
+鉁?corrupt access metadata never initializes a replacement counter (2.9384ms)
+鉁?ordinal overflow and foreign owner preserve the exact issued record (12.2314ms)
+鉁?formal open publishes an opaque reference, monotonic issuance and exact private owner (7286.5546ms)
+鉁?issuance publication failure preserves the prior complete authority (3252.5509ms)
+鉁?intent publication failure after private creation consumes the ordinal and never restores old authority (8131.1227ms)
+鉁?N3 verified recovery permits a second controlled loss under the same challenge (77.7394ms)
+鉁?N4 timeout then late success remains failed and cannot storm (107.4774ms)
+鉁?N4 timeout then late error remains failed and cannot storm (107.9354ms)
+鉁?N3 fresh proof before old RPC settles queues a second loss without parallel RPC or old ack pollution (46.4801ms)
+鉁?N4 stop cancel removes next before the old RPC settles (46.8781ms)
+鉁?N4 close removes next before the old RPC settles (45.9701ms)
+鉁?N3 an unverified proposal or wrong challenge cannot count as fresh recovery (63.0148ms)
+鉁?N3 a verified new challenge received before old RPC completion becomes the next failure baseline (62.6164ms)
+鉁?N3 fresh validation while identity IO is pending prevents an unnecessary RPC (47.0371ms)
+鉁?N3 successive challenge changes while an old RPC is pending retain only the latest queued cycle (46.8534ms)
+鉁?N4 stopping remains latched for old proof; only a later verified resume can rearm after the old RPC ends (62.1766ms)
+鉁?I-2 full launch recovery consumes the applied target after fresh open and coordinator loss (15731.7815ms)
+鉁?I-2 dispatched uncertain launch never retries or guesses success (13130.7014ms)
+鉁?I-2 a proven not-dispatched stale job still requires valid launch authorization (12145.8271ms)
+鉁?I-2 an applied missing target is rejected before switch (8061.9134ms)
+鉁?I-2 an applied foreign-job target is rejected before switch (8311.6734ms)
+鉁?I-2 an applied multiple target is rejected before switch (8157.3844ms)
+鉁?I-2 confirmed dispatch waits for actual dual registration without launching again (13191.6639ms)
+鉁?I-2 a failed current-binding publication leaves the old run and no target business receipt (14070.6002ms)
+鈩?tests 36
+鈩?suites 0
+鈩?pass 35
+鈩?fail 1
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 93168.1841
+
+鉁?failing tests:
+
+test at tests\m6\mcp-admission-period.test.mjs:38:1
+鉁?a failed final authority read still carries the exact durable receipt to settlement (14.6968ms)
+  Error: EPERM: operation not permitted, rename 'C:\Users\绋嬬幆瀹嘰.paseo\worktrees\1qvms7fx\terminal-native-ds3a-coordinator-tls-1112\artifacts\m6\mcp-period-6ba6b5a6-f455-42d6-982d-0908d4f2f7b6\native-send-receipts\terminal-period\c2cf0855-80d4-46c2-ac99-f42b36fdb004.json.e4508727-8df8-4b3a-9184-5c1f3c95d0ff.tmp' -> 'C:\Users\绋嬬幆瀹嘰.paseo\worktrees\1qvms7fx\terminal-native-ds3a-coordinator-tls-1112\artifacts\m6\mcp-period-6ba6b5a6-f455-42d6-982d-0908d4f2f7b6\native-send-receipts\terminal-period\c2cf0855-80d4-46c2-ac99-f42b36fdb004.json'
+      at Object.renameSync (node:fs:1357:11)
+      at save (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/stage/terminal-chat/native-run-guard.mjs:35:5)
+      at withNativeRunLease.waitMs.waitMs (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/stage/terminal-chat/native-run-guard.mjs:223:4)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at settle (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/stage/terminal-chat/native-run-guard.mjs:212:17)
+      at Object.unknown (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/stage/terminal-chat/native-run-guard.mjs:277:69) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'rename',
+    path: 'C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6\\mcp-period-6ba6b5a6-f455-42d6-982d-0908d4f2f7b6\\native-send-receipts\\terminal-period\\c2cf0855-80d4-46c2-ac99-f42b36fdb004.json.e4508727-8df8-4b3a-9184-5c1f3c95d0ff.tmp',
+    dest: 'C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6\\mcp-period-6ba6b5a6-f455-42d6-982d-0908d4f2f7b6\\native-send-receipts\\terminal-period\\c2cf0855-80d4-46c2-ac99-f42b36fdb004.json'
+  }
+EXIT=1

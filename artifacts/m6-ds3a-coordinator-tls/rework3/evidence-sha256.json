@@ -1,0 +1,52 @@
+{
+  "createdAt": "2026-11-12T18:00:44.053Z",
+  "baseline": "8a4085cc50a59ebd520892dc01273b1f952432b5",
+  "files": [
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/debug-r5.log",
+      "bytes": 244,
+      "sha256": "1bc11969bf070f37f72b09158a3bd8cb2742f44c7f4fa494093bd36e790067a3"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/green-node24.log",
+      "bytes": 2557,
+      "sha256": "8d12518e81ea1ccde4e7bef792cae6c7332f4bcf0c303d362297dc070a1734d5"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/green-system.log",
+      "bytes": 2556,
+      "sha256": "96c058528ef78e7c5475fa9a940496694eb2264cb836fb73c8f6ae376913ef5e"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/hashes.json",
+      "bytes": 210,
+      "sha256": "030bc41bf6493401d7633b6a5d9bae46d88eebd3df337f62e8d3afc1e80cb508"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/http19.log",
+      "bytes": 2194,
+      "sha256": "5f6bdc58099f2c7f15c17465b55c19349c1c991dec27cde0c8e3ae87e14dbf9a"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/manifest.json",
+      "bytes": 4201,
+      "sha256": "1878de4b46d5d4b6c99cca22e3296754553306fff4df3c9c07de50e2f6a7117f"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/mut-no-latch.log",
+      "bytes": 1073,
+      "sha256": "d105c641de00ee9064a5da8b8d86fe0d3f4a0c39ba53ba6bfe9001178ad4aabb"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/mut-no-serial.log",
+      "bytes": 1093,
+      "sha256": "a13eeb5188028158bd46e683f8113637ec183b8094c1f16f6d67ad09b6f7ec70"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/regression-targeted.log",
+      "bytes": 3469,
+      "sha256": "746ef00c4f74384b780a6dfb7eab94b2bb4d4744b7f0e0bb6a7d1f26ab44e9f3"
+    }
+  ],
+  "note": "rework3 test-only evidence; product stage unchanged."
+}

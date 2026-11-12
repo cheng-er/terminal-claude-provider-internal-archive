@@ -1,0 +1,122 @@
+{
+  "baseline": "9fa695643d8cedfcf743b6b91311a313fab6292d",
+  "generatedAt": "2026-11-12T17:37:29.932Z",
+  "changed": [
+    {
+      "file": "stage/terminal-chat/coordinator.mjs",
+      "baselineSha256": "b4aa558e46f6594c5de79da35ec0700b6c5e735bbf7eacffb7c29304588fd49b",
+      "currentSha256": "4253a8ac513bbded8f88e5573ae7346515829575d89bd04b21b961f4d8f3c8c4",
+      "changed": true
+    }
+  ],
+  "verified": [
+    {
+      "file": "stage/terminal-chat/native-mcp-registry-tls.mjs",
+      "sha256": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266",
+      "baselineSha256": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-tls-listener.mjs",
+      "sha256": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354",
+      "baselineSha256": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-transport.mjs",
+      "sha256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+      "baselineSha256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-run-guard.mjs",
+      "sha256": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+      "baselineSha256": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/hook-request-target.mjs",
+      "sha256": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3",
+      "baselineSha256": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/hook-server.mjs",
+      "sha256": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade",
+      "baselineSha256": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-private-config.mjs",
+      "sha256": "68e7f30a1bf48eea5e4f4c3b592528382a8226886c5c809f2e44001d3497d7f6",
+      "baselineSha256": "68e7f30a1bf48eea5e4f4c3b592528382a8226886c5c809f2e44001d3497d7f6",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/managed-launcher.mjs",
+      "sha256": "5d42dfda0d8c39ef6dacc0aa090eb78d48baa2209225b70d2bac2ac3c44e1337",
+      "baselineSha256": "5d42dfda0d8c39ef6dacc0aa090eb78d48baa2209225b70d2bac2ac3c44e1337",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-launch-trust.mjs",
+      "sha256": "4d7e35cb22c60e61b177d60cf625dfb6e11419df2407ef20e76d8313af0bd9ca",
+      "baselineSha256": "4d7e35cb22c60e61b177d60cf625dfb6e11419df2407ef20e76d8313af0bd9ca",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-context.mjs",
+      "sha256": "6b25fb7e8d9f56205586442f36c03478dc9c6630baa986ca73e404d6102a9d59",
+      "baselineSha256": "6b25fb7e8d9f56205586442f36c03478dc9c6630baa986ca73e404d6102a9d59",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-admission.mjs",
+      "sha256": "c93a0959c89857c6c4a2810b634f6cca2fa8e4214abd1cddf1fdc373bf674ba3",
+      "baselineSha256": "c93a0959c89857c6c4a2810b634f6cca2fa8e4214abd1cddf1fdc373bf674ba3",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-open.mjs",
+      "sha256": "d74206099598c127a589d7e98662457db184ef1a2a00dd2a3c42b35d75dd32c2",
+      "baselineSha256": "d74206099598c127a589d7e98662457db184ef1a2a00dd2a3c42b35d75dd32c2",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-refresh.mjs",
+      "sha256": "459c153660161be0e40a5ba7016d736c79237aafe1e41f7430bfbb5f0672f2f5",
+      "baselineSha256": "459c153660161be0e40a5ba7016d736c79237aafe1e41f7430bfbb5f0672f2f5",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/coordinator-lease.mjs",
+      "sha256": "9bd2ffe70994b0cc8dd100c698ab0f94501557aa9fd12065b6b257f3b3194d93",
+      "baselineSha256": "9bd2ffe70994b0cc8dd100c698ab0f94501557aa9fd12065b6b257f3b3194d93",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/managed-boot.mjs",
+      "sha256": "d2ba2079a8a07098760040ebf552525979ebc212c8c13fab85751586d6b2d1a2",
+      "baselineSha256": "d2ba2079a8a07098760040ebf552525979ebc212c8c13fab85751586d6b2d1a2",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/hook-interactions.mjs",
+      "sha256": "212a7cee9430ff27aa6d88fea788307ad479726488aefb3ce30355f37000fad7",
+      "baselineSha256": "212a7cee9430ff27aa6d88fea788307ad479726488aefb3ce30355f37000fad7",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/managed-owner.mjs",
+      "sha256": "f8f8fd75f94df78095506f197cdba69de294a12b496fab3e03db1dce8f26115c",
+      "baselineSha256": "f8f8fd75f94df78095506f197cdba69de294a12b496fab3e03db1dce8f26115c",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-coordinator.mjs",
+      "sha256": "1ed325d7222380ca95f96e8c52f5bb4e23bae03af8453fa236c052688eed704e",
+      "baselineSha256": "1ed325d7222380ca95f96e8c52f5bb4e23bae03af8453fa236c052688eed704e",
+      "unchanged": true
+    }
+  ]
+}

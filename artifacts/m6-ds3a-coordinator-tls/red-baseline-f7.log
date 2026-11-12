@@ -1,0 +1,20 @@
+鉁?F7 the same TLS ref and port rebind after a clean restart and old authority is not reused (24127.2752ms)
+鈩?tests 1
+鈩?suites 0
+鈩?pass 0
+鈩?fail 1
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 24482.2769
+
+鉁?failing tests:
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:314:1
+鉁?F7 the same TLS ref and port rebind after a clean restart and old authority is not reused (24127.2752ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:40:47.531Z","pid":44736,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\.m6tls\\0fa26eb6\\tls-73be5d51-931d-43bf-ada4-c638c85d4b96\\registry","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\.m6tls\\0fa26eb6\\tls-73be5d51-931d-43bf-ada4-c638c85d4b96\\registry"}},{"at":"2026-11-12T16:40:47.536Z","pid":44736,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:319:23)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+EXIT=1

@@ -75,6 +75,68 @@ Node：`v26.13.0`
 
 层级：只覆盖 run 记录/公开 CA 副本、verify/readAuth/revoke、原 launcher 的 program/hash/CA env 与末次 context 复核；不覆盖 coordinator 启动 listener、真实 Claude、业务 MCP 或部署。每 test 45s，单次运行外控 240s；失败注入仅在本 fixture 内替换 `fs.readFileSync` 并在 finally 还原，产品无测试故障开关。
 
+## 3c. DS3a coordinator TLS 接线（本段新增）
+
+前置：系统 Node `v26.13.0` 与固定 Node24 `D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe`（SHA256 `1c331340fa6cac5e4294725959070a143fa0507195a78ad77eed7943f719aac9`）；pinned OpenSSL `C:/Program Files/Git/usr/bin/openssl.exe`（SHA256 `063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4`）；Windows 当前用户。不启动真实 daemon/Claude/模型；不占用 `16868/18468/19660/19468/19662`；coordinator 的 daemon 连接由测试 fake SDK preload 提供；监听端口由测试用 `net.listen(0)` 临时分配；不读写真实 runtime、用户 CA、环境变量。
+
+**长路径前置（返工 1 起必须）**：本 suite 的 TLS fixture 在长路径下会因 OpenSSL `File name too long` 失败。所有新 suite 命令都必须在测试子进程环境设 `M6_TLS_SHORT_ROOT=1`（短根为 cwd 下 `.m6tls`）；该变量只传给本次测试子进程，不改用户环境。命令示例：`M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs`。
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 新 suite 红（aefdda4 原产品） | 在 aefdda4 的短路径副本中 `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 --test-name-pattern='F1 coordinator|F2 an incomplete|F3 invalid TLS policy|F4 prepareRun|F5 graceful close|F6 a running' tests/m6-mcp-coordinator-tls.test.mjs` | 0 pass / 6 fail；失败均为行为性（等待 `mcp-listening`/`mcp-disabled`/`mcp-unavailable` 超时；`prepareRun` 缺拒绝），无 `ERR_MODULE_NOT_FOUND` | `artifacts/m6-ds3a-coordinator-tls/red-baseline-subset.log` |
+| 新 suite 绿（系统 Node） | `node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 17 tests / 17 pass / 0 fail / 0 skip / 0 cancel；exit 0；89.44s | `artifacts/m6-ds3a-coordinator-tls/green-final-system.log` |
+| 新 suite 绿（固定 Node24） | `& 'D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe' --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 17 tests / 17 pass / 0 fail；exit 0；88.34s | `green-final-node24.log` |
+| 定点回归 | `node --test --test-timeout=45000 tests/m6/coordinator-flow.test.mjs tests/m6/mcp-admission-period.test.mjs tests/m6/mcp-issued.test.mjs tests/m6/mcp-refresh-cycles.test.mjs tests/m6/mcp-open-publication.test.mjs tests/m6/mcp-takeover-recovery.test.mjs` | 36 tests / 36 pass / 0 fail；exit 0；90.24s | `regression-targeted-final2.log`；首次 35/36 的 Windows `EPERM rename` 瞬态见 `regression-targeted-final.log`，单文件重跑 7/7 见 `regression-admission-period-retry.log` |
+| HTTP19 | 先 `New-Item -ItemType Directory -Force tests/r3/tmp`，再 `node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs` | 19 tests / 19 pass / 0 fail；exit 0；3.32s | `http19-final.log` |
+| 旧 HTTP MCP 7 项（预期红，不计回归） | `node --test --test-timeout=45000 tests/m6/mcp-coordinator.test.mjs` | 0 pass / 7 fail；exit 1；实际 404 vs 预期 200/503 | `old-mcp-coordinator-expected-red.log` |
+
+### 3c-1 返工 1（显式 `native-mcp-status.json`）
+
+R1 删除了 bridge 读 coordinator ndjson 的 `mcpListenerStatus`，改为 coordinator 用 `atomicJson` 覆盖写 `native-mcp-status.json`（`version/pid/token/state/code/at`），bridge 只在状态文件 pid/token 与当前 lease 一致时采信；`available` 后 `readReadyMcpContext` 失败也降级。R2 新增 listenerAlive gate、逐缺字段、状态文件六种边界、完整 runtime bootstrap/server-error 后的真实 ManagedBridge open 回归。返工后新 suite 为 24 tests。
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 返工 1 新 suite 绿（系统 Node） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 24 tests / 24 pass / 0 fail / 0 skip / 0 cancel；exit 0；96.19s | `artifacts/m6-ds3a-coordinator-tls/rework1/green-system.log` |
+| 返工 1 新 suite 绿（固定 Node24） | `M6_TLS_SHORT_ROOT=1 & '<node24>' --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 24 tests / 24 pass / 0 fail；exit 0；96.72s | `rework1/green-node24.log` |
+| R1/R2 红（0c03506 原产品） | 在 0c03506 短路径副本中 `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 --test-name-pattern='R1 a running server error|R2 status file' tests/m6-mcp-coordinator-tls.test.mjs` | 0 pass / 2 fail；exit 1；server-error open 27.20s 后 `MCP_UPSTREAM_UNAVAILABLE`，状态文件测试 10.05s 未采信显式状态 | `rework1/red-r1-status-on-0c03506.log` |
+| listenerAlive 变异 | 在自有 mut 副本删除 `&&listenerAlive()` 后同命令 `--test-name-pattern='R2 listenerAlive'` | 0 pass / 1 fail；exit 1；`Missing expected rejection` | `rework1/mut-listener-gate.log` |
+| 返工 1 定点回归 | 同 §3c 六文件命令 | 36 tests / 36 pass / 0 fail；exit 0；88.13s | `rework1/regression-targeted.log` |
+| 返工 1 HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19 tests / 19 pass / 0 fail；exit 0；3.30s | `rework1/http19.log` |
+
+### 3c-2 返工 2（R4 状态发布串行化与终态闩锁）
+
+R4 修复：coordinator 内维护一条状态发布链，前一次 `atomicJson` 完成后才写下一次，并每轮取最新期望状态；`unavailable`/`disabled` 进入终态闩锁，之后 `available`/`starting` 一律跳过；主循环 `mcp.connecting()/connected()` 前检查 `mcpCurrent()`（未关闭、闩锁未触发、listener 仍就绪、未停止），`connected` 后若已失效立即 `invalidate`，防止 ready context 复活。新增 `tests/m6-mcp-coordinator-tls-slow-status.mjs` 只延迟 available 的 temp rename 1600ms，用于复现独验时序。
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 返工 2 新 suite 绿（系统 Node） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 25 tests / 25 pass / 0 fail / 0 skip / 0 cancel；exit 0；103.25s | `artifacts/m6-ds3a-coordinator-tls/rework2/green-system.log` |
+| 返工 2 新 suite 绿（固定 Node24） | `M6_TLS_SHORT_ROOT=1 & '<node24>' --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 25 tests / 25 pass / 0 fail；exit 0；102.93s | `rework2/green-node24.log` |
+| R4 红（9fa6956 原产品） | 在 9fa6956 短路径副本中 `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 --test-name-pattern='R4 a delayed' tests/m6-mcp-coordinator-tls.test.mjs` | 0 pass / 1 fail；exit 1；最终状态被 late available 覆盖为 `available` | `rework2/red-r4-on-9fa6956.log` |
+| 返工 2 定点回归 | 同 §3c 六文件命令 | 36 tests / 36 pass / 0 fail；exit 0；86.37s | `rework2/regression-targeted.log` |
+| 返工 2 HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19 tests / 19 pass / 0 fail；exit 0；3.28s | `rework2/http19.log` |
+| 语法/空白 | `node --check` coordinator + 两个测试 seam；`git -c core.whitespace=cr-at-eol diff --check` | 均 exit 0 | `rework2/hashes.json` |
+
+### 3c-3 返工 3（R5 early-listener 测试，仅测试）
+
+R5 只补测试，不改产品：新增 `tests/m6-mcp-coordinator-tls-early-listener.mjs`，在真实 listener 已 `listen`、尚未从 `startNativeMcpTlsListener` 返回 coordinator 时触发 `server.emit('error')`；新增 `R5 a listener server error before the listener returns locks MCP unavailable and prevents open issuance`，断言最终 status `unavailable`、context 非 ready、真实 `ManagedBridge.open` 有限时间完成且不签 open。
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 返工 3 新 suite 绿（系统 Node） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 26 tests / 26 pass / 0 fail / 0 skip / 0 cancel；exit 0；111.36s | `artifacts/m6-ds3a-coordinator-tls/rework3/green-system.log` |
+| 返工 3 新 suite 绿（固定 Node24） | `M6_TLS_SHORT_ROOT=1 & '<node24>' --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 26 tests / 26 pass / 0 fail；exit 0；110.37s | `rework3/green-node24.log` |
+| 删终态闩锁变异 / R5 | 自有 mut 副本删除 `if(state==='unavailable'||state==='disabled')mcpStatusTerminal=...;` 后 `--test-name-pattern='R5 a listener'` | 0/1 fail；exit 1；最终 status 停留 available | `rework3/mut-no-latch.log` |
+| 删串行链变异 / R4 | 自有 mut 副本用逐次 `atomicJson` 替换发布链后 `--test-name-pattern='R4 a delayed'` | 0/1 fail；exit 1；最终 status 停留 available | `rework3/mut-no-serial.log` |
+| 返工 3 定点回归 | 同 §3c 六文件命令 | 36/36 pass；exit 0；85.06s | `rework3/regression-targeted.log` |
+| 返工 3 HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19/19 pass；exit 0；3.30s | `rework3/http19.log` |
+
+本段 **stage 无改动**（`git diff --name-status 8a4085c -- stage` 为空）；只新增测试 seam 和测试。证据见 `rework3/manifest.json`、`hashes.json`、`evidence-sha256.json`。
+
+边界与清理：
+
+- 每个 case 在 `artifacts/m6-ds3a-coordinator-tls/<case>-<uuid>/`；TLS 材料由 `tests/m6-mcp-registry-tls-fixtures.mjs` 生成，测试只删除本次自有的 `run-*` 根；短根 `.m6tls` 在测试后由执行者按本次绝对路径清理。子进程在 `t.after` 中 kill/await；不写、不复制私钥到证据。
+- 故障注入只在 `tests/m6-mcp-coordinator-tls-preload.mjs` 的子进程内替换（首次 `coordinator.lock` 读、`https.createServer` 的 server error、`mcp.close` 失败），子进程退出即消失；产品无测试故障开关。
+- 覆盖 F1 监听/TLS/HTTP hooks、F2 旧/不全 runtime 与 open 降级、F3 五类 bootstrap 失败、F4 锁丢失与 prepareRun 谓词、F5 关闭顺序/在途结算/结算失败、F6 运行中 server-error、F7 同 ref/端口重启。未覆盖 prepareRun HTTPS URL、三处 `https` 期望、真实 Claude、业务 MCP 与部署（DS3b）。
+
 ## 4. 上游 261 项联合基线（仅引用，不在本段重跑）
 
 - 命令入口：`node tests/m6/run-integrated-ebb9.mjs`；实际 Node 参数含 `--test-timeout=45000 --test-concurrency=6 --test-reporter=tap`。
@@ -85,7 +147,7 @@ Node：`v26.13.0`
 
 | 层 | 当前未覆盖内容 | 现状 |
 |---|---|---|
-| coordinator 接线 | listener 启动/停止、`mcp.handle` 路由、共享 hook server 挂载、transport 与 coordinator 的组装 | 本组合只有模块与单测，没有运行接线；`M6-MCP-契约.md` 实际在树内，但其接线检查点不等于本组合已接线 |
+| coordinator 接线 | listener 启动/停止、`mcp.handle` 路由、共享 hook server 挂载、transport 与 coordinator 的组装 | DS3a 已接 bootstrap、HTTPS listener 生命周期、锁丢失撤权、关闭顺序与不可用降级（见 §3c）；prepareRun HTTPS URL、三处 `https` 期望、真实端到端仍未接线（DS3b） |
 | 启动信任 | 证书/私钥生成后的部署、用户 CA/trust root、环境变量/配置写入、启动时信任失败路径 | 本段 DS1b 只做 run 公开 CA 副本与原 launcher 消费；部署、用户信任库和一般 CA 兼容未验证；不得改用户 CA/env/配置 |
 | 原版 Claude | 真实 Claude 进程、`--mcp-config`/逐 run 配置注入、同名服务器优先级冲突、真实终端会话 | 树内已有原 Claude 无模型 MCP 证据（如 261 联合基线），但与本组合 `240cf49` 未实跑；本段测试用系统 Node `.exe` + 无模型子 fixture，不能等同真实 Claude 产品 |
 | 业务层 | 真实 MCP initialize/tools/call、上游鉴权与 bearer、工具业务语义、长请求/断线结算、模型与 UI 路径 | 未验证；不能宣称 MCP 产品可用 |

@@ -1,0 +1,17 @@
+鉁?F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MCP-free (6815.9307ms)
+鉁?F2 a complete runtime missing port disables MCP (687.938ms)
+鉁?F2 a complete runtime missing tlsRef disables MCP (690.2109ms)
+鉁?F2 a complete runtime missing verification disables MCP (700.6742ms)
+鉁?R2 listenerAlive gate rejects prepareRun, acceptOpen and verifiedOpen without invalidating the connection (541.5796ms)
+鉁?R2 status file missing, mismatch, corrupt, starting timeout, EISDIR and context failure all degrade (1651.3839ms)
+鉁?R1 a full-runtime bootstrap failure lets the real bridge open continue with an unavailable notice (1330.356ms)
+鉁?R1 a running server error lets the real bridge open continue with an unavailable notice (7869.778ms)
+鈩?tests 8
+鈩?suites 0
+鈩?pass 8
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 35089.5377
+EXIT=0

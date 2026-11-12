@@ -1,0 +1,178 @@
+{
+  "createdAt": "2026-11-12T17:15:29.333Z",
+  "firstRound": [
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/checks.log",
+      "bytes": 84,
+      "sha256": "dc918b131bc86e26f796550b844e0b78da52bed98742d227436c1af25464ab7e"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/green-attempt1.log",
+      "bytes": 13022,
+      "sha256": "8a61c0582bdff9747352e457d2cc09c6c0708a6dadb7643a4714508c41784ba0"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/green-attempt2.log",
+      "bytes": 1635,
+      "sha256": "1e0e21b6ea14d1d3ec16ab71787694c92b8863a83ea63b44774ed00b3771114c"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/green-final-node24.log",
+      "bytes": 1634,
+      "sha256": "69d38513605a54f6d0d5647cbfa00b33a45bfa4015144b3b70fe261754ffae5e"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/green-final-system.log",
+      "bytes": 1636,
+      "sha256": "02d3f21cf3720a57cc23f3e52dde0c2e1be067442d2990e816b0120893a5afb0"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/green-node24.log",
+      "bytes": 1639,
+      "sha256": "6de83f4f1f6bbfdd284b4a8bc7113393cca009d7ea47cb38e27872c6ddea6384"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/hashes.json",
+      "bytes": 5618,
+      "sha256": "3d57109bf423f8b376ba57401a45402c738f4b26a04ea03a981f35a3cd0556ce"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/http19-final.log",
+      "bytes": 2194,
+      "sha256": "e281089b87f519446de06131896c1f5c31d1f3e2c476415edb0d5d7e7d15eddf"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/http19.log",
+      "bytes": 2190,
+      "sha256": "9d86e8b099091a19a67a290e4f9b5e258d7f640b40d16caf4bbf0106dca6c628"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/manifest.json",
+      "bytes": 10332,
+      "sha256": "0308e8ecebfaabfcb7f5724ae4be1d5b2914e1e3ba2dcafeca5d2038f13c8e65"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/old-mcp-coordinator-expected-red.log",
+      "bytes": 6463,
+      "sha256": "1387d772a2a53e0b551affb9d7ac97a1266fc776cf619f3b7a5d08996103bc03"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/red-baseline-f7.log",
+      "bytes": 1657,
+      "sha256": "04c702147551cd63691ad6856b9dbdb68af6775e901ed56efcda1697d42579d1"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/red-baseline-subset.log",
+      "bytes": 8380,
+      "sha256": "1628c5fccd975a1d4dc0d4335e74bcf533bd66aa28ec402a0af91f73282cd328"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/regression-admission-period-retry.log",
+      "bytes": 717,
+      "sha256": "7882fd02cae80a0bdd88728df1bc794b68bf47aa51f25ae9e65fed3256d9fc64"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/regression-targeted-final.log",
+      "bytes": 6425,
+      "sha256": "bd61b5e48404680bfcff3cb660e450457229838b456dde294bac55e1d58193d1"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/regression-targeted-final2.log",
+      "bytes": 3469,
+      "sha256": "249d733399a2df1b9fd2dcbdcdccad7849f5b4046e391b5b670dc017439bcdbd"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/regression-targeted.log",
+      "bytes": 3473,
+      "sha256": "2496961c105aae4dd68ae851df01801e0ca5fdba2fbbd3c024178acdf41321ba"
+    }
+  ],
+  "rework1": [
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework1/debug-new-tests.log",
+      "bytes": 886,
+      "sha256": "c4b668923cf974fea51217fe9c1fbe61d6c4eb69832eeec505bc715d1a252c1e"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework1/green-node24.log",
+      "bytes": 2306,
+      "sha256": "c3efb91e79d3654214c67acf6795b9f8d1d10e61bd35483451c83c34018bfd27"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework1/green-system.log",
+      "bytes": 2302,
+      "sha256": "691a3e91803d4fe9a5971b7cfe8b698f9faa3358783499120762a2377b3c9809"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework1/hashes.json",
+      "bytes": 5063,
+      "sha256": "e5d1ab53dfdfbebbe63d8fc360be029c1ab0b0fa6dd6f87426ea059bab6db9d7"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework1/http19.log",
+      "bytes": 2192,
+      "sha256": "015b3d39c98d34694a4bcbbcf4243ade0e8a47a2bf717279ec4a5e5029d58e45"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework1/mut-listener-gate.log",
+      "bytes": 991,
+      "sha256": "63e09e7f7772347590363f2626cd69eb4d4f9f3435323cc9f33a8f96f73a4514"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework1/red-r1-status-on-0c03506.log",
+      "bytes": 2309,
+      "sha256": "e1dd250ca3f7a71d5d9f912325f88c6a1432baea96c80cb0e8b908a438c6dd77"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework1/regression-targeted.log",
+      "bytes": 3471,
+      "sha256": "fc62f6d8bfa7a33cf1b33ace3692d177369493a85564b468bf971ac749711f83"
+    }
+  ],
+  "note": "firstRound hashes correspond to the 0c03506 evidence set; current product HEAD differs, so they are historical, not the rework product hash.",
+  "checks": {
+    "firstRoundManifestProductCommit": "0c0350628335862f616894620e1b102ce905c413",
+    "firstRoundProductHashesMatchCommit": true,
+    "firstRound": [
+      {
+        "file": "stage/terminal-chat/coordinator.mjs",
+        "recorded": "18b5f1f7e021255005397f8831c258904e1be6e8ba4ca9880e9adde872fccef3",
+        "recomputedFromCommit": "18b5f1f7e021255005397f8831c258904e1be6e8ba4ca9880e9adde872fccef3",
+        "match": true
+      },
+      {
+        "file": "stage/terminal-chat/managed-bridge.mjs",
+        "recorded": "1b81dd500c8e72f328c1db9ee83f074316ca65edf2c146c04eb67958e824dea5",
+        "recomputedFromCommit": "1b81dd500c8e72f328c1db9ee83f074316ca65edf2c146c04eb67958e824dea5",
+        "match": true
+      },
+      {
+        "file": "stage/terminal-chat/managed-owner.mjs",
+        "recorded": "f8f8fd75f94df78095506f197cdba69de294a12b496fab3e03db1dce8f26115c",
+        "recomputedFromCommit": "f8f8fd75f94df78095506f197cdba69de294a12b496fab3e03db1dce8f26115c",
+        "match": true
+      },
+      {
+        "file": "stage/terminal-chat/native-mcp-coordinator.mjs",
+        "recorded": "1ed325d7222380ca95f96e8c52f5bb4e23bae03af8453fa236c052688eed704e",
+        "recomputedFromCommit": "1ed325d7222380ca95f96e8c52f5bb4e23bae03af8453fa236c052688eed704e",
+        "match": true
+      }
+    ],
+    "reworkProductHashesMatchCurrent": true,
+    "rework": [
+      {
+        "file": "stage/terminal-chat/coordinator.mjs",
+        "recorded": "b4aa558e46f6594c5de79da35ec0700b6c5e735bbf7eacffb7c29304588fd49b",
+        "current": "b4aa558e46f6594c5de79da35ec0700b6c5e735bbf7eacffb7c29304588fd49b",
+        "match": true
+      },
+      {
+        "file": "stage/terminal-chat/managed-bridge.mjs",
+        "recorded": "6bfb688cbd8708f8a0e4b37617144eabb8aed5baf27fa6736f94b9261655e8d6",
+        "current": "6bfb688cbd8708f8a0e4b37617144eabb8aed5baf27fa6736f94b9261655e8d6",
+        "match": true
+      }
+    ]
+  }
+}

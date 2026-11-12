@@ -1,0 +1,35 @@
+鉁?F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MCP-free (6297.8566ms)
+鉁?F2 an incomplete runtime disables MCP and hooks keep working (697.659ms)
+鉁?F2 a complete runtime missing port disables MCP (672.9471ms)
+鉁?F2 a complete runtime missing tlsRef disables MCP (722.3711ms)
+鉁?F2 a complete runtime missing verification disables MCP (687.3255ms)
+鉁?F2 formal open does not wait for a legacy MCP context (1034.2017ms)
+鉁?F2 the owner exposes MCP unavailable without stopping or archiving the binding (16.7693ms)
+鉁?F2 managed start proceeds without MCP and creates the terminal (14.1558ms)
+鉁?F3 invalid TLS policy enters mcp-unavailable and keeps hooks alive (682.164ms)
+鉁?F3 a malformed TLS ref enters mcp-unavailable with the module code (1173.5668ms)
+鉁?F3 a corrupt TLS record enters mcp-unavailable and leaves no listener (5563.4372ms)
+鉁?F3 an owner rejection entered by the real bootstrap enters mcp-unavailable (5350.7637ms)
+鉁?F3 an occupied port enters mcp-unavailable without stealing the port (6216.4206ms)
+鉁?F4 replacing the coordinator lock stops accepting and revokes MCP before the next heartbeat (6727.5174ms)
+鉁?F4 prepareRun rejects immediately when the lock predicate is false (528.7214ms)
+鉁?R2 listenerAlive gate rejects prepareRun, acceptOpen and verifiedOpen without invalidating the connection (342.7427ms)
+鉁?R2 status file missing, mismatch, corrupt, starting timeout, EISDIR and context failure all degrade (1844.5562ms)
+鉁?F5 graceful close follows invalidate, stop accepting, mcp close, listener close (6301.12ms)
+鉁?F5 an in-flight MCP flow settles before close resolves (6255.0051ms)
+鉁?F5 a settlement failure is aggregated and the listener still closes (6142.8801ms)
+鉁?F6 a running listener server error turns MCP unavailable while hooks continue (7193.792ms)
+鉁?R1 a full-runtime bootstrap failure lets the real bridge open continue with an unavailable notice (1331.0894ms)
+鉁?R1 a running server error lets the real bridge open continue with an unavailable notice (8217.1447ms)
+鉁?R4 a delayed available publication cannot overwrite server-error unavailable or revive context and issue an open (8045.3485ms)
+鉁?R5 a listener server error before the listener returns locks MCP unavailable and prevents open issuance (6138.9508ms)
+鉁?F7 the same TLS ref and port rebind after a clean restart and old authority is not reused (8278.8277ms)
+鈩?tests 26
+鈩?suites 0
+鈩?pass 26
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 111362.2817
+EXIT=0

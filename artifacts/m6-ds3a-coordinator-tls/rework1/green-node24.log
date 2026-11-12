@@ -1,0 +1,33 @@
+鉁?F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MCP-free (6213.2598ms)
+鉁?F2 an incomplete runtime disables MCP and hooks keep working (679.3259ms)
+鉁?F2 a complete runtime missing port disables MCP (688.1197ms)
+鉁?F2 a complete runtime missing tlsRef disables MCP (693.0532ms)
+鉁?F2 a complete runtime missing verification disables MCP (701.537ms)
+鉁?F2 formal open does not wait for a legacy MCP context (1057.7562ms)
+鉁?F2 the owner exposes MCP unavailable without stopping or archiving the binding (125.6257ms)
+鉁?F2 managed start proceeds without MCP and creates the terminal (45.5213ms)
+鉁?F3 invalid TLS policy enters mcp-unavailable and keeps hooks alive (700.6931ms)
+鉁?F3 a malformed TLS ref enters mcp-unavailable with the module code (1178.2928ms)
+鉁?F3 a corrupt TLS record enters mcp-unavailable and leaves no listener (5490.6004ms)
+鉁?F3 an owner rejection entered by the real bootstrap enters mcp-unavailable (5136.7967ms)
+鉁?F3 an occupied port enters mcp-unavailable without stealing the port (6260.263ms)
+鉁?F4 replacing the coordinator lock stops accepting and revokes MCP before the next heartbeat (6186.3535ms)
+鉁?F4 prepareRun rejects immediately when the lock predicate is false (536.9125ms)
+鉁?R2 listenerAlive gate rejects prepareRun, acceptOpen and verifiedOpen without invalidating the connection (364.5798ms)
+鉁?R2 status file missing, mismatch, corrupt, starting timeout, EISDIR and context failure all degrade (1885.5637ms)
+鉁?F5 graceful close follows invalidate, stop accepting, mcp close, listener close (6255.8452ms)
+鉁?F5 an in-flight MCP flow settles before close resolves (6282.3698ms)
+鉁?F5 a settlement failure is aggregated and the listener still closes (6247.8552ms)
+鉁?F6 a running listener server error turns MCP unavailable while hooks continue (7264.8163ms)
+鉁?R1 a full-runtime bootstrap failure lets the real bridge open continue with an unavailable notice (1313.8555ms)
+鉁?R1 a running server error lets the real bridge open continue with an unavailable notice (7934.0213ms)
+鉁?F7 the same TLS ref and port rebind after a clean restart and old authority is not reused (8540.6031ms)
+鈩?tests 24
+鈩?suites 0
+鈩?pass 24
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 96718.7023
+EXIT=0

@@ -1,0 +1,133 @@
+{
+  "job": "DS3a rework3 R5 early-listener regression (tests only)",
+  "baseline": "8a4085cc50a59ebd520892dc01273b1f952432b5",
+  "branch": "terminal-native-ds3a-coordinator-tls-1112",
+  "systemNode": "v26.13.0",
+  "node24": {
+    "path": "D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe",
+    "sha256": "1c331340fa6cac5e4294725959070a143fa0507195a78ad77eed7943f719aac9"
+  },
+  "openssl": {
+    "path": "C:/Program Files/Git/usr/bin/openssl.exe",
+    "sha256": "063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4"
+  },
+  "stageChanged": false,
+  "newTestFiles": [
+    "tests/m6-mcp-coordinator-tls-early-listener.mjs"
+  ],
+  "evidence": [
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/debug-r5.log",
+      "bytes": 244,
+      "sha256": "1bc11969bf070f37f72b09158a3bd8cb2742f44c7f4fa494093bd36e790067a3"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/green-node24.log",
+      "bytes": 2557,
+      "sha256": "8d12518e81ea1ccde4e7bef792cae6c7332f4bcf0c303d362297dc070a1734d5"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/green-system.log",
+      "bytes": 2556,
+      "sha256": "96c058528ef78e7c5475fa9a940496694eb2264cb836fb73c8f6ae376913ef5e"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/http19.log",
+      "bytes": 2194,
+      "sha256": "5f6bdc58099f2c7f15c17465b55c19349c1c991dec27cde0c8e3ae87e14dbf9a"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/mut-no-latch.log",
+      "bytes": 1073,
+      "sha256": "d105c641de00ee9064a5da8b8d86fe0d3f4a0c39ba53ba6bfe9001178ad4aabb"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/mut-no-serial.log",
+      "bytes": 1093,
+      "sha256": "a13eeb5188028158bd46e683f8113637ec183b8094c1f16f6d67ad09b6f7ec70"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework3/regression-targeted.log",
+      "bytes": 3469,
+      "sha256": "746ef00c4f74384b780a6dfb7eab94b2bb4d4744b7f0e0bb6a7d1f26ab44e9f3"
+    }
+  ],
+  "commands": [
+    {
+      "name": "new-suite-system",
+      "command": "M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs",
+      "exit": 0,
+      "tests": 26,
+      "pass": 26,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 111362.2817,
+      "log": "green-system.log"
+    },
+    {
+      "name": "new-suite-node24",
+      "command": "M6_TLS_SHORT_ROOT=1 <node24> --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs",
+      "exit": 0,
+      "tests": 26,
+      "pass": 26,
+      "fail": 0,
+      "durationMs": 110372.323,
+      "log": "green-node24.log"
+    },
+    {
+      "name": "no-latch-mutation-R5",
+      "command": "remove latch line; --test-name-pattern='R5 a listener'",
+      "exit": 1,
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "note": "final status available; early listener R5 detected",
+      "log": "mut-no-latch.log"
+    },
+    {
+      "name": "no-serial-mutation-R4",
+      "command": "remove serial chain; --test-name-pattern='R4 a delayed'",
+      "exit": 1,
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "note": "final status available; R4 detected",
+      "log": "mut-no-serial.log"
+    },
+    {
+      "name": "targeted-regressions",
+      "command": "node --test --test-timeout=45000 <six files>",
+      "exit": 0,
+      "tests": 36,
+      "pass": 36,
+      "fail": 0,
+      "durationMs": 85060.3031,
+      "log": "regression-targeted.log"
+    },
+    {
+      "name": "http19",
+      "command": "node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs",
+      "exit": 0,
+      "tests": 19,
+      "pass": 19,
+      "fail": 0,
+      "log": "http19.log"
+    }
+  ],
+  "resources": {
+    "leftoverNodeProcessesOfWorktree": 0,
+    "ourListeningSockets": 0,
+    "forbiddenPortsPreexisting": [
+      16868,
+      18468
+    ],
+    "forbiddenPortsTouched": false,
+    "shortRootRemoved": true,
+    "tempMutationsRemoved": true
+  },
+  "outOfScope": [
+    "R4 product already fixed; no product changes this round",
+    "F6/F7 HTTPS route cases -> DS3b"
+  ]
+}

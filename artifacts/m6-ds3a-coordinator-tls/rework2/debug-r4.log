@@ -1,0 +1,12 @@
+鉁?F4 replacing the coordinator lock stops accepting and revokes MCP before the next heartbeat (6714.6325ms)
+鉁?F5 graceful close follows invalidate, stop accepting, mcp close, listener close (6412.6507ms)
+鉁?R4 a delayed available publication cannot overwrite server-error unavailable or revive context and issue an open (8316.7915ms)
+鈩?tests 3
+鈩?suites 0
+鈩?pass 3
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 36682.332
+EXIT=0

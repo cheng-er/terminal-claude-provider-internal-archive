@@ -16,12 +16,12 @@ const same=(a,b)=>a&&b&&['agentId','sessionId','runId','epoch'].every(key=>a[key
 const refEqual=(a,b)=>a===null&&b===null||a&&b&&['version','kind','id','generation'].every(key=>a[key]===b[key]);
 const key=id=>JSON.stringify([id.sessionId,id.runId,id.epoch]);
 const publishable=b=>['starting','running'].includes(b.state)&&(!b.ownerSuppressed||b.terminalVisible===true);
-export async function createNativeMcpCoordinator({directory,runtime,url,bootToken,log=()=>{},connectionAlive=()=>true}){
- const store=await createNativeMcpPrivateStore({directory,privateRoot:runtime.nativeMcpPrivateRoot});
+export async function createNativeMcpCoordinator({directory,runtime,url,bootToken,log=()=>{},connectionAlive=()=>true,tlsVerification,https=()=>null,listenerAlive=()=>true,ownerAlive=null}){
+ const store=await createNativeMcpPrivateStore({directory,privateRoot:runtime.nativeMcpPrivateRoot,tlsVerification});
  const context=createMcpContext({directory,url,bootToken,processCreated:await processCreated(process.pid,log)});
  const opens=new Map(),runs=new Map(),staged=new Map(),routes=new Map(),seen=new Map();
  let connected=false,closing=false,connection=new AbortController();
- const activeConnection=()=>connected&&!closing&&!connection.signal.aborted&&connectionAlive();
+ const activeConnection=()=>connected&&!closing&&!connection.signal.aborted&&connectionAlive()&&listenerAlive();
  const clearRun=sid=>{runs.get(sid)?.controller.abort();runs.delete(sid);};
  const clearOpen=sid=>{clearRun(sid);opens.get(sid)?.controller.abort();opens.delete(sid);};
  const current=id=>{
@@ -70,7 +70,7 @@ export async function createNativeMcpCoordinator({directory,runtime,url,bootToke
  }
  function revokeAuthority(sid){const prior=seen.get(sid);if(prior)seen.set(sid,{...prior,blocked:true});clearOpen(sid);}
  const loseConnection=()=>{connected=false;connection.abort();for(const sid of [...opens.keys()])clearOpen(sid);};
- return Object.freeze({store,context,
+ return Object.freeze({store,context,tls:()=>https(),
   async connecting(){loseConnection();connection=new AbortController();return context.connecting();},
   async connected(nonce){
    if(!connectionAlive())throw fail('MCP_UPSTREAM_UNAVAILABLE');await context.connected(nonce);
@@ -105,6 +105,7 @@ export async function createNativeMcpCoordinator({directory,runtime,url,bootToke
    }
   },
   async prepareRun(binding,{lease,pending=false,runConfig}){
+   if(ownerAlive&&!await ownerAlive())throw fail('MCP_UPSTREAM_UNAVAILABLE');
    const sid=binding.acpSessionId,open=opens.get(sid);
    if(!activeConnection()||!open||!context.matches(open.generation)||open.agentId!==binding.agentId)throw fail('MCP_UPSTREAM_UNAVAILABLE');
    checkIssued(await readIssuedOpen(directory,sid),open);if(open.ref===null)return null;

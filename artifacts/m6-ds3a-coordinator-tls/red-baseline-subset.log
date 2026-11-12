@@ -1,0 +1,71 @@
+鉁?F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MCP-free (24908.6292ms)
+鉁?F2 an incomplete runtime disables MCP and hooks keep working (20143.2216ms)
+鉁?F3 invalid TLS policy enters mcp-unavailable and keeps hooks alive (20075.0315ms)
+鉁?F4 prepareRun rejects immediately when the lock predicate is false (524.673ms)
+鉁?F5 graceful close follows invalidate, stop accepting, mcp close, listener close (24283.5561ms)
+鉁?F6 a running listener server error turns MCP unavailable while hooks continue (24341.2539ms)
+鈩?tests 6
+鈩?suites 0
+鈩?pass 0
+鈩?fail 6
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 114686.4222
+
+鉁?failing tests:
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:83:1
+鉁?F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MCP-free (24908.6292ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:30:07.013Z","pid":39676,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\.m6tls\\654318c3\\tls-c7a73be1-2c36-4f18-9d8e-7954983c903e\\registry","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\.m6tls\\654318c3\\tls-c7a73be1-2c36-4f18-9d8e-7954983c903e\\registry"}},{"at":"2026-11-12T16:30:07.019Z","pid":39676,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:87:18)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:103:1
+鉁?F2 an incomplete runtime disables MCP and hooks keep working (20143.2216ms)
+  Error: timed out waiting for mcp-disabled; rows=[{"at":"2026-11-12T16:30:27.128Z","pid":28908,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\artifacts\\m6-ds3a-coordinator-tls\\f2-disabled-61894fb6-f295-4974-819d-58b6ddc4cc19","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\artifacts\\m6-ds3a-coordinator-tls\\f2-disabled-61894fb6-f295-4974-819d-58b6ddc4cc19"}},{"at":"2026-11-12T16:30:27.132Z","pid":28908,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:106:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:155:1
+鉁?F3 invalid TLS policy enters mcp-unavailable and keeps hooks alive (20075.0315ms)
+  Error: timed out waiting for mcp-unavailable; rows=[{"at":"2026-11-12T16:30:47.306Z","pid":22332,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\artifacts\\m6-ds3a-coordinator-tls\\f3-policy-d3626e9c-1450-4d14-abc7-69da5613cedb","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\artifacts\\m6-ds3a-coordinator-tls\\f3-policy-d3626e9c-1450-4d14-abc7-69da5613cedb"}},{"at":"2026-11-12T16:30:47.311Z","pid":22332,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:158:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:222:1
+鉁?F4 prepareRun rejects immediately when the lock predicate is false (524.673ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:232:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'MCP_UPSTREAM_UNAVAILABLE' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:235:1
+鉁?F5 graceful close follows invalidate, stop accepting, mcp close, listener close (24283.5561ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:31:11.993Z","pid":35172,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\.m6tls\\654318c3\\tls-6192bf2a-f416-4e08-b5b5-2ba27adc24f7\\registry","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\.m6tls\\654318c3\\tls-6192bf2a-f416-4e08-b5b5-2ba27adc24f7\\registry"}},{"at":"2026-11-12T16:31:11.998Z","pid":35172,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:239:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:293:1
+鉁?F6 a running listener server error turns MCP unavailable while hooks continue (24341.2539ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:31:36.310Z","pid":14984,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\.m6tls\\654318c3\\tls-21fc751b-de96-4345-b8b7-48d8e4810e11\\registry","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\AppData\\Local\\Temp\\ds3a-baseline-aefdda4\\.m6tls\\654318c3\\tls-21fc751b-de96-4345-b8b7-48d8e4810e11\\registry"}},{"at":"2026-11-12T16:31:36.314Z","pid":14984,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3a-baseline-aefdda4/tests/m6-mcp-coordinator-tls.test.mjs:297:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+EXIT=1

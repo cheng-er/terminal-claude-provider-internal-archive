@@ -1,0 +1,144 @@
+鉁?real private store guard and transport keep a physical run route through formal refresh (9958.3147ms)
+鉁?an old proposal cannot poison the already accepted current issued tuple (14644.4356ms)
+鉁?disconnect and a new connection refuse old files until a genuine new formal open (8727.9357ms)
+鉁?pending target does not gain business admission before the independent binding commit (10967.6277ms)
+鉁?failed launch context publication revokes admission and needs another formal open (11117.6047ms)
+鉁?a verified existing target rebinds its same private run config after a formal refresh (15385.7855ms)
+鉁?replacing coordinator ownership revokes the old listener before its next heartbeat (7017.2061ms)
+鈩?tests 7
+鈩?suites 0
+鈩?pass 0
+鈩?fail 7
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 77979.8083
+
+鉁?failing tests:
+
+test at tests\m6\mcp-coordinator.test.mjs:32:1
+鉁?real private store guard and transport keep a physical run route through formal refresh (9958.3147ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  404 !== 200
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6/mcp-coordinator.test.mjs:33:103)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6\mcp-coordinator.test.mjs:37:1
+鉁?an old proposal cannot poison the already accepted current issued tuple (14644.4356ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  404 !== 200
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6/mcp-coordinator.test.mjs:38:168)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6\mcp-coordinator.test.mjs:40:1
+鉁?disconnect and a new connection refuse old files until a genuine new formal open (8727.9357ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  404 !== 503
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6/mcp-coordinator.test.mjs:41:128)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 503,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6\mcp-coordinator.test.mjs:43:1
+鉁?pending target does not gain business admission before the independent binding commit (10967.6277ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  404 !== 503
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6/mcp-coordinator.test.mjs:44:129)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 503,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6\mcp-coordinator.test.mjs:46:1
+鉁?failed launch context publication revokes admission and needs another formal open (11117.6047ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  404 !== 503
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6/mcp-coordinator.test.mjs:49:60)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 503,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6\mcp-coordinator.test.mjs:51:1
+鉁?a verified existing target rebinds its same private run config after a formal refresh (15385.7855ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  404 !== 503
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6/mcp-coordinator.test.mjs:56:9)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 503,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6\mcp-coordinator.test.mjs:58:1
+鉁?replacing coordinator ownership revokes the old listener before its next heartbeat (7017.2061ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  404 !== 200
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6/mcp-coordinator.test.mjs:59:91)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+EXIT=1

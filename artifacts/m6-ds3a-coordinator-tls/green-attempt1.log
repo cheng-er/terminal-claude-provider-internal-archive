@@ -1,0 +1,99 @@
+鉁?F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MCP-free (24219.9778ms)
+鉁?F2 an incomplete runtime disables MCP and hooks keep working (717.6957ms)
+鉁?F2 formal open does not wait for a legacy MCP context (1075.8116ms)
+鉁?F2 the owner exposes MCP unavailable without stopping or archiving the binding (27.9732ms)
+鉁?F2 managed start proceeds without MCP and creates the terminal (26.2413ms)
+鉁?F3 invalid TLS policy enters mcp-unavailable and keeps hooks alive (713.1987ms)
+鉁?F3 a malformed TLS ref enters mcp-unavailable with the module code (1232.0193ms)
+鉁?F3 a corrupt TLS record enters mcp-unavailable and leaves no listener (5914.3511ms)
+鉁?F3 an owner rejection entered by the real bootstrap enters mcp-unavailable (4991.8265ms)
+鉁?F3 an occupied port enters mcp-unavailable without stealing the port (5450.52ms)
+鉁?F4 replacing the coordinator lock stops accepting and revokes MCP before the next heartbeat (24312.2267ms)
+鉁?F4 prepareRun rejects immediately when the lock predicate is false (548.3367ms)
+鉁?F5 graceful close follows invalidate, stop accepting, mcp close, listener close (24258.6732ms)
+鉁?F5 an in-flight MCP flow settles before close resolves (45013.4321ms)
+鉁?F5 a settlement failure is aggregated and the listener still closes (24663.8415ms)
+鉁?F6 a running listener server error turns MCP unavailable while hooks continue (24489.7615ms)
+鉁?F7 the same TLS ref and port rebind after a clean restart and old authority is not reused (24385.7836ms)
+鈩?tests 17
+鈩?suites 0
+鈩?pass 9
+鈩?fail 7
+鈩?cancelled 1
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 212390.6588
+
+鉁?failing tests:
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:82:1
+鉁?F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MCP-free (24219.9778ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:12:03.667Z","pid":19936,"code":"MCP_TLS_REGISTRY_MISMATCH","event":"mcp-unavailable","direction":"mcp-unavailable","message":{"code":"MCP_TLS_REGISTRY_MISMATCH"}},{"at":"2026-11-12T16:12:03.683Z","pid":19936,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f1-78940ffa-147f-4b76-9976-3b41475ad693","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f1-78940ffa-147f-4b76-9976-3b41475ad693"}},{"at":"2026-11-12T16:12:03.686Z","pid":19936,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:85:18)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:190:1
+鉁?F3 an occupied port enters mcp-unavailable without stealing the port (5450.52ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'MCP_TLS_REGISTRY_MISMATCH'
+  - 'EADDRINUSE'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:195:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'MCP_TLS_REGISTRY_MISMATCH',
+    expected: 'EADDRINUSE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:203:1
+鉁?F4 replacing the coordinator lock stops accepting and revokes MCP before the next heartbeat (24312.2267ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:12:48.114Z","pid":9904,"code":"MCP_TLS_REGISTRY_MISMATCH","event":"mcp-unavailable","direction":"mcp-unavailable","message":{"code":"MCP_TLS_REGISTRY_MISMATCH"}},{"at":"2026-11-12T16:12:48.132Z","pid":9904,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f4-d2d1a4a0-6787-4775-890c-f9bde608936d","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f4-d2d1a4a0-6787-4775-890c-f9bde608936d"}},{"at":"2026-11-12T16:12:48.135Z","pid":9904,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:206:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:229:1
+鉁?F5 graceful close follows invalidate, stop accepting, mcp close, listener close (24258.6732ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:13:13.814Z","pid":11912,"code":"MCP_TLS_REGISTRY_MISMATCH","event":"mcp-unavailable","direction":"mcp-unavailable","message":{"code":"MCP_TLS_REGISTRY_MISMATCH"}},{"at":"2026-11-12T16:13:13.850Z","pid":11912,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f5-order-eb8474da-0497-4a43-9cb1-2fa5f60ba8ce","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f5-order-eb8474da-0497-4a43-9cb1-2fa5f60ba8ce"}},{"at":"2026-11-12T16:13:13.854Z","pid":11912,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:232:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:243:1
+鉁?F5 an in-flight MCP flow settles before close resolves (45013.4321ms)
+  'test timed out after 45000ms'
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:272:1
+鉁?F5 a settlement failure is aggregated and the listener still closes (24663.8415ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:14:22.648Z","pid":22200,"code":"MCP_TLS_REGISTRY_MISMATCH","event":"mcp-unavailable","direction":"mcp-unavailable","message":{"code":"MCP_TLS_REGISTRY_MISMATCH"}},{"at":"2026-11-12T16:14:22.650Z","pid":22200,"code":"MCP_SETTLEMENT_FAILED","event":"mcp-close-error","direction":"mcp-close-error","message":{"code":"MCP_SETTLEMENT_FAILED"}},{"at":"2026-11-12T16:14:22.665Z","pid":22200,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f5-error-d28a7bf8-9bdb-4f0b-a1d9-87b0f386ea84","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f5-error-d28a7bf8-9bdb-4f0b-a1d9-87b0f386ea84"}},{"at":"2026-11-12T16:14:22.667Z","pid":22200,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:275:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:283:1
+鉁?F6 a running listener server error turns MCP unavailable while hooks continue (24489.7615ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:14:47.126Z","pid":28708,"code":"MCP_TLS_REGISTRY_MISMATCH","event":"mcp-unavailable","direction":"mcp-unavailable","message":{"code":"MCP_TLS_REGISTRY_MISMATCH"}},{"at":"2026-11-12T16:14:47.146Z","pid":28708,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f6-af4ab204-7379-4fca-8a5a-68db6018ab21","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f6-af4ab204-7379-4fca-8a5a-68db6018ab21"}},{"at":"2026-11-12T16:14:47.149Z","pid":28708,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:286:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-mcp-coordinator-tls.test.mjs:303:1
+鉁?F7 the same TLS ref and port rebind after a clean restart and old authority is not reused (24385.7836ms)
+  Error: timed out waiting for mcp-listening; rows=[{"at":"2026-11-12T16:15:11.496Z","pid":5188,"code":"MCP_TLS_REGISTRY_MISMATCH","event":"mcp-unavailable","direction":"mcp-unavailable","message":{"code":"MCP_TLS_REGISTRY_MISMATCH"}},{"at":"2026-11-12T16:15:11.515Z","pid":5188,"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f7-9e12f1d4-d7cf-4fb1-920e-bc358af4dcaa","event":"start","direction":"start","message":{"url":"ws://127.0.0.1:1/ws","directory":"C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3a-coordinator-tls-1112\\artifacts\\m6-ds3a-coordinator-tls\\f7-9e12f1d4-d7cf-4fb1-920e-bc358af4dcaa"}},{"at":"2026-11-12T16:15:11.517Z","pid":5188,"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false,"event":"vendor-version-match","direction":"vendor-version-match","message":{"vendor":"0.16.0-beta.2","daemon":"0.16.0-beta.2","override":false}}]
+      at waitForEvent (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:38:8)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-coordinator-tls.test.mjs:307:23)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+EXIT=1

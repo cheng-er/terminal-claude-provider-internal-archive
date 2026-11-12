@@ -1,0 +1,34 @@
+鉁?F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MCP-free (6171.4063ms)
+鉁?F2 an incomplete runtime disables MCP and hooks keep working (682.0383ms)
+鉁?F2 a complete runtime missing port disables MCP (694.035ms)
+鉁?F2 a complete runtime missing tlsRef disables MCP (685.8339ms)
+鉁?F2 a complete runtime missing verification disables MCP (675.852ms)
+鉁?F2 formal open does not wait for a legacy MCP context (1079.492ms)
+鉁?F2 the owner exposes MCP unavailable without stopping or archiving the binding (22.2859ms)
+鉁?F2 managed start proceeds without MCP and creates the terminal (34.7009ms)
+鉁?F3 invalid TLS policy enters mcp-unavailable and keeps hooks alive (688.8329ms)
+鉁?F3 a malformed TLS ref enters mcp-unavailable with the module code (1153.2943ms)
+鉁?F3 a corrupt TLS record enters mcp-unavailable and leaves no listener (5354.7904ms)
+鉁?F3 an owner rejection entered by the real bootstrap enters mcp-unavailable (5015.1212ms)
+鉁?F3 an occupied port enters mcp-unavailable without stealing the port (6237.4117ms)
+鉁?F4 replacing the coordinator lock stops accepting and revokes MCP before the next heartbeat (6592.3622ms)
+鉁?F4 prepareRun rejects immediately when the lock predicate is false (495.3809ms)
+鉁?R2 listenerAlive gate rejects prepareRun, acceptOpen and verifiedOpen without invalidating the connection (342.2457ms)
+鉁?R2 status file missing, mismatch, corrupt, starting timeout, EISDIR and context failure all degrade (1834.1428ms)
+鉁?F5 graceful close follows invalidate, stop accepting, mcp close, listener close (6174.6901ms)
+鉁?F5 an in-flight MCP flow settles before close resolves (6162.7702ms)
+鉁?F5 a settlement failure is aggregated and the listener still closes (6019.3242ms)
+鉁?F6 a running listener server error turns MCP unavailable while hooks continue (7210.0851ms)
+鉁?R1 a full-runtime bootstrap failure lets the real bridge open continue with an unavailable notice (1291.3757ms)
+鉁?R1 a running server error lets the real bridge open continue with an unavailable notice (7799.9841ms)
+鉁?R4 a delayed available publication cannot overwrite server-error unavailable or revive context and issue an open (7682.695ms)
+鉁?F7 the same TLS ref and port rebind after a clean restart and old authority is not reused (8334.143ms)
+鈩?tests 25
+鈩?suites 0
+鈩?pass 25
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 103250.1416
+EXIT=0
