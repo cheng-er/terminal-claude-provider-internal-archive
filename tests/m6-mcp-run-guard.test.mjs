@@ -1,11 +1,10 @@
+import {loadFixedC} from './m6-fixed-c-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import http from 'node:http';
-import {execFileSync} from 'node:child_process';
-import {pathToFileURL} from 'node:url';
 import {createNativeMcpRunAdapter,nativeRunStatus,withNativeRunChange,reconcileNativeSend,withNativeRunLease,assertNativeRunLease,withNativeAdmissionRecord} from '../stage/terminal-chat/native-run-guard.mjs';
 
 const root=path.resolve('artifacts/m6-b/mcp-guard-'+process.pid+'-'+Date.now());
@@ -208,7 +207,7 @@ test('CLI overlap fails immediately with explicit unresolved code and never star
 
 let transportModule;
 async function realC(){
- if(!transportModule){fs.mkdirSync(root,{recursive:true});const file=path.join(root,'C-7e27d1c-native-mcp-transport.mjs');fs.writeFileSync(file,execFileSync('git',['show','7e27d1c:stage/terminal-chat/native-mcp-transport.mjs']));transportModule=import(pathToFileURL(file));}
+ if(!transportModule){fs.mkdirSync(root,{recursive:true});transportModule=loadFixedC(root);}
  return transportModule;
 }
 const listen=server=>new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',()=>resolve(server.address().port));});

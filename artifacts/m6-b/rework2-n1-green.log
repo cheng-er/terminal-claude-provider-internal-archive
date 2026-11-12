@@ -1,0 +1,34 @@
+{"phase":"after-settle","mcpSettle":"second-begin-admitted"}
+{
+ "waitMs": 3000,
+ "delayMs": 1500,
+ "mcpSettle": "second-begin-admitted",
+ "cliSend": {
+  "code": 0,
+  "resolvedAfterSettleMs": 1458
+ },
+ "rows": [
+  {
+   "channel": "cli",
+   "phase": "complete",
+   "result": "admitted",
+   "errorCode": null
+  },
+  {
+   "channel": "mcp",
+   "phase": "complete",
+   "result": "mcp-complete",
+   "errorCode": null
+  },
+  {
+   "channel": "mcp",
+   "phase": "in-flight",
+   "result": null,
+   "errorCode": null
+  }
+ ],
+ "nextMcpBegin": "admitted"
+}
+
+DRIVER_EXIT=0
+ASSERT_EXIT=0

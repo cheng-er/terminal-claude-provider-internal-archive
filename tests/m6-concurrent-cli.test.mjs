@@ -1,11 +1,10 @@
+import {loadFixedC} from './m6-fixed-c-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import http from 'node:http';
-import {spawnSync,execFileSync} from 'node:child_process';
-import {pathToFileURL} from 'node:url';
 import {wrapFakeCli} from './m6-cli-admission-fixture.mjs';
 import {createNativeMcpRunAdapter,nativeRunStatus,withNativeRunChange,withNativeAdmissionRecord,assertNativeRunLease} from '../stage/terminal-chat/native-run-guard.mjs';
 import {runObservedNativeCli,captureNativeCliPin} from '../stage/terminal-chat/native-cli-admission.mjs';
@@ -105,7 +104,7 @@ function rpc(port,id){return new Promise((resolve,reject)=>{const req=http.reque
 test('real C loopback long MCP and child report finish while canonical CLI waits outside the shared lease',async()=>{
  const f=await fixture(),entered=deferred(),release=deferred();let calls=0;
  const upstream=http.createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;const m=JSON.parse(body);calls++;if(m.id===1){entered.resolve();await release.promise;}if(!res.destroyed)res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:m.id,result:{ok:true}}));});const port=await listen(upstream);f.setUpstream({url:`http://127.0.0.1:${port}/mcp/agents?callerAgentId=concurrent-agent`,headers:{}});
- const cfile=path.join(f.directory,'C-7e27d1c.mjs');fs.writeFileSync(cfile,execFileSync('git',['show','7e27d1c:stage/terminal-chat/native-mcp-transport.mjs']));const {createNativeMcpTransport}=await import(pathToFileURL(cfile));const transport=createNativeMcpTransport({routePath:'/native-mcp/concurrentroute',secret:'SYNTHETIC-LOCAL-RUN-SECRET-1234567890',identity:f.identity,adapter:f.adapter}),local=http.createServer((req,res)=>{void transport.handle(req,res);}),localPort=await listen(local),w=await waiter(f);let sending;
+ const {createNativeMcpTransport}=await loadFixedC(f.directory);const transport=createNativeMcpTransport({routePath:'/native-mcp/concurrentroute',secret:'SYNTHETIC-LOCAL-RUN-SECRET-1234567890',identity:f.identity,adapter:f.adapter}),local=http.createServer((req,res)=>{void transport.handle(req,res);}),localPort=await listen(local),w=await waiter(f);let sending;
  try{const long=rpc(localPort,1);await entered.promise;sending=f.adapter.createCliSender({...f.runtime,env:{...f.runtime.env,NATIVE_TEST_WAIT_SCRIPT:w.file}}).send(['send','target','message']);sending.catch(()=>{});await until(()=>fs.existsSync(w.ready));assert.equal((await rpc(localPort,2)).status,200);assert.equal(calls,2);release.resolve();assert.equal((await long).status,200);fs.writeFileSync(w.go,'go');assert.equal((await sending).code,23);await until(()=>nativeRunStatus(f.context).every(r=>r.phase==='complete'));await withNativeRunChange(f.context,()=>{});
  }finally{release.resolve();fs.writeFileSync(w.go,'go');if(sending)await sending.catch(()=>{});await transport.close();local.closeAllConnections();upstream.closeAllConnections();await Promise.all([new Promise(r=>local.close(r)),new Promise(r=>upstream.close(r))]);}
 });

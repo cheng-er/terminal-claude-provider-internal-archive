@@ -1,0 +1,12 @@
+true
+✔ real C loopback admits new MCP while original CLI stays in flight at pre-ready (874.8502ms)
+✔ real C loopback admits new MCP while original CLI stays in flight at response (747.5472ms)
+✔ real C loopback completes its long request while CLI is still waiting on its admitted write response (1105.3287ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1741.6376

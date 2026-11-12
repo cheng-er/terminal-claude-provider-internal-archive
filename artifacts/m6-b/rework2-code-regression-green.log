@@ -1,0 +1,11 @@
+✔ changed binary/module pin and incorrect hook identity prevent a send (608.5429ms)
+✔ a byte-identical but different client module cannot impersonate the CLI actual factory class (515.6812ms)
+✔ a child exiting before the audited observer gate is verified remains unknown (701.1203ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1238.9248

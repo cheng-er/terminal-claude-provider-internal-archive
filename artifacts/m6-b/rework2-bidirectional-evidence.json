@@ -1,0 +1,175 @@
+[
+  {
+    "kind": "bidirectional-pre-ready",
+    "rows": [
+      {
+        "version": 1,
+        "channel": "mcp",
+        "attemptId": "5dedbf8c-0c4a-42b6-b6ac-622da401deb2",
+        "agentId": "phase-agent",
+        "sessionId": "terminal-phases",
+        "runId": "phase-run",
+        "epoch": 1,
+        "generation": "formal:phase:1",
+        "requestRef": "718b9059-296c-4f51-b26e-1402f60f9094",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "ownerPid": 32752,
+        "phase": "complete",
+        "startedAt": "2026-11-12T07:22:35.044Z",
+        "result": "mcp-complete",
+        "evidence": {
+          "kind": "rpc-result",
+          "httpStatus": 200,
+          "rpcId": 1
+        },
+        "finishedAt": "2026-11-12T07:22:35.141Z"
+      },
+      {
+        "version": 1,
+        "attemptId": "82d156a6-289c-4260-b7ac-5d03575bc5c2",
+        "sessionId": "terminal-phases",
+        "agentId": "phase-agent",
+        "runId": "phase-run",
+        "epoch": 1,
+        "generation": "formal:phase:1",
+        "ownerPid": 32752,
+        "childPid": 15468,
+        "phase": "complete",
+        "startedAt": "2026-11-12T07:22:34.826Z",
+        "requestId": "2d85f59e-d61b-4b30-ade7-ba4f6302e183",
+        "clientMessageId": "e8a68419-b77a-4b9e-8423-2c418ed4f916",
+        "result": "admitted",
+        "deliveryStatus": "queued",
+        "finishedAt": "2026-11-12T07:22:35.259Z"
+      },
+      {
+        "version": 1,
+        "channel": "mcp",
+        "attemptId": "b7bcbf39-370f-4a85-82d8-e9d7ecd4aa0b",
+        "agentId": "phase-agent",
+        "sessionId": "terminal-phases",
+        "runId": "phase-run",
+        "epoch": 1,
+        "generation": "formal:phase:1",
+        "requestRef": "2b13eff9-f9b3-4dcf-805c-dba5f3a75a8c",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "ownerPid": 32752,
+        "phase": "complete",
+        "startedAt": "2026-11-12T07:22:35.274Z",
+        "result": "mcp-complete",
+        "evidence": {
+          "kind": "rpc-result",
+          "httpStatus": 200,
+          "rpcId": 1
+        },
+        "finishedAt": "2026-11-12T07:22:35.280Z"
+      }
+    ]
+  },
+  {
+    "kind": "bidirectional-response",
+    "rows": [
+      {
+        "version": 1,
+        "attemptId": "13aae0ca-1f87-4664-84c0-8b6e131f4fb5",
+        "sessionId": "terminal-phases",
+        "agentId": "phase-agent",
+        "runId": "phase-run",
+        "epoch": 1,
+        "generation": "formal:phase:1",
+        "ownerPid": 32752,
+        "childPid": 3360,
+        "phase": "complete",
+        "startedAt": "2026-11-12T07:22:36.008Z",
+        "requestId": "6ac418b6-3419-4280-987b-338b4dc89825",
+        "clientMessageId": "bc9e52b2-c0cd-4476-a326-39e199521e9f",
+        "result": "admitted",
+        "deliveryStatus": "queued",
+        "finishedAt": "2026-11-12T07:22:36.525Z"
+      },
+      {
+        "version": 1,
+        "channel": "mcp",
+        "attemptId": "33962865-2c50-45c5-a9c0-1af83d5b0f61",
+        "agentId": "phase-agent",
+        "sessionId": "terminal-phases",
+        "runId": "phase-run",
+        "epoch": 1,
+        "generation": "formal:phase:1",
+        "requestRef": "543cf405-8530-43a6-a2cb-b19e237d9039",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "ownerPid": 32752,
+        "phase": "complete",
+        "startedAt": "2026-11-12T07:22:36.544Z",
+        "result": "mcp-complete",
+        "evidence": {
+          "kind": "rpc-result",
+          "httpStatus": 200,
+          "rpcId": 1
+        },
+        "finishedAt": "2026-11-12T07:22:36.550Z"
+      },
+      {
+        "version": 1,
+        "channel": "mcp",
+        "attemptId": "f76c995a-ee47-4140-a0c9-d313575abcfa",
+        "agentId": "phase-agent",
+        "sessionId": "terminal-phases",
+        "runId": "phase-run",
+        "epoch": 1,
+        "generation": "formal:phase:1",
+        "requestRef": "78930e90-599b-4005-9882-cd10696dd05e",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "ownerPid": 32752,
+        "phase": "complete",
+        "startedAt": "2026-11-12T07:22:36.386Z",
+        "result": "mcp-complete",
+        "evidence": {
+          "kind": "rpc-result",
+          "httpStatus": 200,
+          "rpcId": 1
+        },
+        "finishedAt": "2026-11-12T07:22:36.502Z"
+      }
+    ]
+  },
+  {
+    "kind": "reserved-timeout-during-MCP-IO",
+    "notified": 0,
+    "receipt": {
+      "version": 1,
+      "attemptId": "a7ac5a93-eb09-4710-b8a4-e7a2ef8289dc",
+      "sessionId": "terminal-phases",
+      "agentId": "phase-agent",
+      "runId": "phase-run",
+      "epoch": 1,
+      "generation": "formal:phase:1",
+      "ownerPid": 32752,
+      "childPid": null,
+      "phase": "complete",
+      "startedAt": "2026-11-12T07:22:55.602Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "errorCode": "NATIVE_CLI_ADMISSION_TIMEOUT",
+      "finishedAt": "2026-11-12T07:22:56.860Z"
+    }
+  },
+  {
+    "kind": "real-C-pre-ready",
+    "status": 200,
+    "forwarded": 1
+  },
+  {
+    "kind": "real-C-response",
+    "status": 200,
+    "forwarded": 1
+  },
+  {
+    "kind": "fixed-C",
+    "sha256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548"
+  }
+]

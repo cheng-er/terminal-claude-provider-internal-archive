@@ -1,0 +1,243 @@
+✔ MCP begins before same-adapter CLI completes at pre-ready, while takeover and second CLI stay blocked (1241.8429ms)
+✔ MCP begins before same-adapter CLI completes at response, while takeover and second CLI stay blocked (1256.3654ms)
+✔ CLI proof rejects clone mismatch without granting a new MCP receipt (1152.2317ms)
+✔ CLI proof rejects agentId mismatch without granting a new MCP receipt (1118.257ms)
+✔ CLI proof rejects runId mismatch without granting a new MCP receipt (1046.3959ms)
+✔ CLI proof rejects epoch mismatch without granting a new MCP receipt (1046.1527ms)
+✔ CLI proof rejects generation mismatch without granting a new MCP receipt (1100.8268ms)
+✔ CLI proof rejects pid mismatch without granting a new MCP receipt (937.5536ms)
+✔ CLI proof rejects phase mismatch without granting a new MCP receipt (978.5757ms)
+✔ CLI proof rejects attempt mismatch without granting a new MCP receipt (988.2544ms)
+✔ CLI proof rejects ids mismatch without granting a new MCP receipt (976.4969ms)
+✔ MCP settlement cannot revoke CLI proof and CLI cancellation cannot revoke a different active MCP (1636.8903ms)
+✔ MCP final check rejects CLI cancellation during its initial async read (1621.764ms)
+✔ MCP final check rejects CLI cancellation during its upstream async read (1665.8149ms)
+✔ MCP final check rejects CLI cancellation during its final async read (1559.638ms)
+✔ reserved CLI proof is synchronously revoked on timeout while MCP awaits IO and writer registration cannot drain (1829.4339ms)
+✔ IPC loss after request ack withdraws CLI proof before MCP final IO check (1764.4623ms)
+✔ result settlement lock timeout revokes CLI before a blocked MCP getter resumes (1799.9458ms)
+✔ failed writer stage cannot authorize MCP by replaying its last exact in-flight row (676.31ms)
+✔ failed request stage cannot authorize MCP by replaying its last exact in-flight row (823.3861ms)
+✔ failed result stage cannot authorize MCP by replaying its last exact in-flight row (1261.7047ms)
+✔ reservation save followed by lease release failure leaves in-flight but no active proof or listener (502.6049ms)
+✔ real C loopback admits new MCP while original CLI stays in flight at pre-ready (766.0763ms)
+✔ real C loopback admits new MCP while original CLI stays in flight at response (744.7339ms)
+✔ fixed C snapshot override validates reviewed bytes rather than accepting another transport (479.0094ms)
+✔ default send releases the admission lock, preserves argv and waits beyond the admission deadline (2426.621ms)
+✔ post-admission wait may read after run changes but cannot perform another business write (817.2519ms)
+✔ original stdout and late wait exit status remain unchanged (937.1311ms)
+✔ explicit original-method rejection settles rejection and does not cause automatic retry (808.8128ms)
+✖ changed binary/module pin and incorrect hook identity prevent a send (725.8263ms)
+✔ duplicate authenticated admission is idempotent and forged IPC cannot authorize a send result (1368.6629ms)
+✔ admission receipt write failure blocks run changes and does not release the CLI into its wait (761.2976ms)
+✔ stdout that resembles an admission response never settles an unknown in-flight send (1901.198ms)
+✔ after admission a dead parent leaves a read-only child and a durable settled result (831.9705ms)
+✔ actual official CLI uses the pinned original method, retains default wait/output and adds no finish subscription (12755.174ms)
+✖ a byte-identical but different client module cannot impersonate the CLI actual factory class (433.2646ms)
+✔ the shared admission primitive cannot be marked complete through its metadata callback (219.5353ms)
+✔ writer-PID journal failure aborts before go and does not leave the parent awaiting an untracked child (383.9284ms)
+✔ existing MCP complete settles while CLI waits outside the lease at pre-ready (1473.6689ms)
+✔ existing MCP unknown settles while CLI waits outside the lease at pre-ready (1218.877ms)
+✔ existing MCP complete settles while CLI waits outside the lease at response (1494.8578ms)
+✔ existing MCP unknown settles while CLI waits outside the lease at response (1339.0691ms)
+✔ resident send returns failed not-started promptly without depending on a never-exiting child (1084.6485ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: 9aac3442-3dde-4af7-ad13-12de8ff50bc1 child 41488: kill-failed
+✔ failed cleanup is observable and bounded without replacing the original admission error (2209.3386ms)
+✔ authority identity changes between registration and request deny the single write (918.2637ms)
+✔ authority generation changes between registration and request deny the single write (918.6715ms)
+✔ spawned cancellation before any verified gate stays unknown even after own child cleanup (1603.2772ms)
+✔ late writer registration after cancel cannot go or resurrect its receipt (1183.8839ms)
+✔ late writer registration after changed-authority cannot go or resurrect its receipt (1079.2349ms)
+✔ late writer registration after registration-failure cannot go or resurrect its receipt (1233.1358ms)
+✔ cancellation after durable reservation but before spawn never creates a child (669.3046ms)
+✔ result settlement uses the original tuple after formal generation changes following ack (942.4972ms)
+✔ result lock failure retains original admission evidence and pending receipt without replay (1732.6027ms)
+✔ a lock release error after durable admitted cannot downgrade it or abort the original wait (912.3462ms)
+✔ real C loopback completes its long request while CLI is still waiting on its admitted write response (1325.1442ms)
+✔ standalone OS parent returns nonzero on ready-before-request cancel and closes only its child (969.9211ms)
+✔ standalone OS parent returns nonzero on ready-before-request timeout and closes only its child (1732.5296ms)
+✔ actual generated runner returns timeout failure without zero exit or unsettled TLA (30891.6968ms)
+✔ Electron capture parent is explicitly rejected before it can silently omit the physical archive (107.6405ms)
+✔ system Node capture parent pins the physical archive and still probes the actual Electron factory child (1272.3507ms)
+✔ declared directory or missing pin inputs fail explicitly rather than disappearing through file filters (743.0413ms)
+✔ same real adapter admits canonical default send beside long MCP and releases its lock before the original wait (926.4484ms)
+✔ old standalone CLI still rejects every unresolved MCP and never receives the private concurrent allowance (403.2927ms)
+✔ initial async authority read revoke-active creates no new CLI receipt (561.7125ms)
+✔ initial async authority read abort creates no new CLI receipt (514.5948ms)
+✔ initial async authority read getter-error creates no new CLI receipt (447.6317ms)
+✔ unknown orphan wrong identity formal generation and another unresolved CLI all reject before spawn (2294.1683ms)
+✔ request-ack rechecks revoke-active after async authority reading without any original business write (738.8419ms)
+✔ request-ack rechecks abort after async authority reading without any original business write (623.5569ms)
+✔ request-ack rechecks period after async authority reading without any original business write (701.7751ms)
+✔ request-ack rechecks getter-error after async authority reading without any original business write (696.082ms)
+✔ sender defensively copies trusted config rejects noncanonical commands and an old formal period (744.3018ms)
+✔ actual changed code pin and a forged allowance fail before any CLI writer record (730.4743ms)
+✖ a child exiting before the audited observer gate is verified remains unknown (911.6578ms)
+✔ request-ack exempts only the exact original own CLI row after async IO (578.6204ms)
+✔ CLI initial journal failure never publishes a premature write or settled ack (360.4246ms)
+✔ CLI request-ids journal failure never publishes a premature write or settled ack (675.5305ms)
+✔ CLI complete journal failure never publishes a premature write or settled ack (696.8684ms)
+✔ timeout cannot release the scoped lease while the async request check is still executing (1692.9259ms)
+✔ period cancellation after request ack keeps an unknown receipt even after the writer exits (801.0373ms)
+✔ real C loopback long MCP and child report finish while canonical CLI waits outside the shared lease (812.2749ms)
+✔ duplicate request cannot enter concurrent async request validation or receive a late ack (870.1132ms)
+✔ snapshot references contain no cap/path; reading requires exact freshly supplied formal open and generation type (3840.5153ms)
+✔ run config contains independent local bearer and no upstream cap or snapshot ref; Windows owner/protected DACL is verified (2778.3678ms)
+✔ run config rejects generation syntax collisions arbitrary targets and unexpected reference fields (1375.7421ms)
+✔ config content digest and owner are checked each read; no arbitrary file path is accepted (1677.7102ms)
+✔ ACL broadening and private-root reparse are rejected without silently repairing access (2111.9169ms)
+✔ locked methods consume scoped opaque lease without reacquiring; ordinary calls cannot borrow another task lock (2096.8487ms)
+✔ shared unresolved request blocks new snapshots run configs and revocation, and settlement releases exactly that fence (2629.6016ms)
+✔ managed launcher appends only the verified private local config without strict mode or exposing secrets in job/receipt (2196.5132ms)
+✔ managed launcher refuses upstream refs wrong run metadata digest corruption and absent trusted root before child starts (4530.5528ms)
+✔ formal refresh preserves local run route/config while old launch job and rotated config refs lose authority (3795.5556ms)
+✔ launcher waits for parent recovery lease release; parent returns terminal creation before waiting for child readiness (1698.4223ms)
+✔ pending takeover config requires dispatched target context and independently current source formal generation (1956.714ms)
+✔ MCP begin journals before synchronous receipt callback, unlocks while unresolved, and returns only trusted upstream (21.2636ms)
+✔ same adapter admits parallel requests only for complete current identity and exact generation (33.6119ms)
+✔ recreated adapter cannot infer active ownership from live PID; orphan receipt survives restart (8.8915ms)
+✔ unknown is durable, idempotent, blocks new requests and cannot pass CLI reconciliation (22.2343ms)
+✔ settlement checks receipt identity request and generation, and is idempotent only for identical evidence (22.5793ms)
+✔ begin fails closed before disk for pending old generation and invalid upstream snapshots (22.5209ms)
+✔ async getters receive the same scoped lease and can read the real Windows private store under that lease (1517.9625ms)
+✔ synchronous getter compatibility includes the scoped lease and a final same-generation run read (12.9871ms)
+✔ async snapshot errors missing values and changed generations create no new receipt and release the lease (36.6262ms)
+✔ async upstream getter rejects a foreign opaque lease without persisting an admission (4.7239ms)
+✔ abort during local async IO does not release the lease early or create an admission (45.8333ms)
+✔ abort during upstream async read prevents persistence after that read completes (4.1165ms)
+✔ abort during final-run async read prevents persistence after that read completes (3.6673ms)
+✔ begin owns the recovery lease throughout async reads and observes revocation before persistence (39.6267ms)
+✔ mutable run snapshot generation is copied before awaiting upstream IO and cannot silently renew authority (3.6944ms)
+✔ request and upstream snapshots are copied so mutation during final async read cannot change the admitted tuple or target (15.3ms)
+✔ activity revoked by settlement timeout during upstream await is rechecked immediately before new admission (45.6085ms)
+✔ activity revoked by settlement timeout during final-run await is rechecked immediately before new admission (60.7017ms)
+✔ onReceipt throw or cancellation after durable begin leaves accessible unknown receipt (29.6637ms)
+✔ completion failure retains in-flight record, removes active proof and preserves a later unknown (26.6869ms)
+✔ settlement lock timeout revokes activity after complete then unknown without clearing the durable request (86.621ms)
+✔ settlement lock timeout revokes activity after complete without clearing the durable request (47.6521ms)
+✔ settlement lock timeout revokes activity after unknown without clearing the durable request (48.4475ms)
+✔ a matching settlement that fails scoped lock acquisition also revokes activity before row matching (12.5489ms)
+✔ receipt read failure revokes matching activity even when the durable row cannot be inspected (13.6757ms)
+✔ failed settlement with any incorrect tuple cannot revoke either original active request (553.4319ms)
+✔ receipt result metadata rejects invalid shapes and evidence never stores request body or upstream capability (23.5007ms)
+✔ malformed persisted MCP completion cannot impersonate a settled CLI or erase the run-change fence (9.411ms)
+✔ locked operations require this async call context, not another task in the same live process (4.2303ms)
+✔ opaque lease cannot be reactivated by escaped async descendants or used for another session or changed token (4.4146ms)
+✔ CLI overlap fails immediately with explicit unresolved code and never starts another official writer (11.2254ms)
+✔ C actual transport + durable adapter allows same-run child report during long RPC while blocking takeover (133.5463ms)
+✔ C actual transport close persists unknown and restart cannot erase or replay the live HTTP outcome (20.6955ms)
+✔ C close settlement failure reports MCP_SETTLEMENT_FAILED and retains the durable receipt (25.7878ms)
+✔ C close settlement lock timeout retains receipt and prevents subsequent admission after the unrelated lock releases (49.8917ms)
+✔ local default send observes admission without appending no-wait (858.906ms)
+✔ routing preserves official send options and does not parse or rewrite prompt values (0.4187ms)
+✔ receipt is durable before CLI startup and contains no prompt or full command (1163.6566ms)
+✔ send admission and run mutation share one lock, and old run never admits afterward (1644.3594ms)
+✔ concurrent sends serialize their actual child admission (1913.4639ms)
+✔ a failed CLI exit is unknown, blocks sends and changes, and never automatically resends (1409.8518ms)
+✔ missing declared CLI file is rejected during capture before any writer receipt exists (413.9403ms)
+✔ spawn ENOENT from missing cwd with a valid pinned executable settles not-started without unknown (723.4152ms)
+✔ timeout leaves durable unknown even with a live child and requires explicit termination proof (2786.2714ms)
+✔ existing recovery lease is shared; locked writer can assert without nesting another lease (768.9795ms)
+✔ malformed receipt records explicitly block recovery (341.9685ms)
+✔ parent crash cannot release child admission fence; child exit alone does not erase orphan receipt (1093.5826ms)
+✔ launcher starts a durably authorized pending takeover target while send still requires committed binding (1149.7193ms)
+✔ pending startup rejects failed phases, stale operation/epoch, forged target or source and missing dispatch authority (6028.7715ms)
+✔ ordinary wait/run commands pass through without send timeout or unknown-admission records (1080.2791ms)
+✔ pending launch accepts a matching applied dispatch receipt and refuses a different actual terminal (299.1494ms)
+✔ an archived current binding cannot send even when identity and run tuple still match (458.1414ms)
+✔ a sender queued behind run replacement revalidates inside the lock and never starts an old writer (589.9657ms)
+✔ invalid job run paths are refused before writing any launch exit receipt (342.6087ms)
+ℹ tests 148
+ℹ suites 0
+ℹ pass 145
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 55116.9699
+
+✖ failing tests:
+
+test at tests\m6-cli-admission.test.mjs:16:1
+✖ changed binary/module pin and incorrect hook identity prevent a send (725.8263ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'NATIVE_CLI_IPC_LOST'
+  -   code: 'NATIVE_CLI_START_FAILED'
+    }
+
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-cli-admission.test.mjs:16:485)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: NATIVE_CLI_IPC_LOST; CLI admission unknown; do not retry automatically
+        at abort (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:93:39)
+        at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:128:59)
+        at ChildProcess.wrapper (node:events:639:12)
+        at ChildProcess.emit (node:events:514:20)
+        at finish (node:internal/child_process:988:14)
+        at process.processTicksAndRejections (node:internal/process/task_queues:85:11),
+    expected: { code: 'NATIVE_CLI_START_FAILED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-cli-admission.test.mjs:59:1
+✖ a byte-identical but different client module cannot impersonate the CLI actual factory class (433.2646ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'NATIVE_CLI_IPC_LOST'
+  -   code: 'NATIVE_CLI_START_FAILED'
+    }
+
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-cli-admission.test.mjs:59:240)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: NATIVE_CLI_IPC_LOST; CLI admission unknown; do not retry automatically
+        at abort (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:93:39)
+        at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:128:59)
+        at ChildProcess.wrapper (node:events:639:12)
+        at ChildProcess.emit (node:events:514:20)
+        at finish (node:internal/child_process:988:14)
+        at process.processTicksAndRejections (node:internal/process/task_queues:85:11),
+    expected: { code: 'NATIVE_CLI_START_FAILED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-concurrent-cli.test.mjs:70:1
+✖ a child exiting before the audited observer gate is verified remains unknown (911.6578ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'NATIVE_CLI_IPC_LOST'
+  -   code: 'NATIVE_CLI_START_FAILED'
+    }
+
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-concurrent-cli.test.mjs:73:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: NATIVE_CLI_IPC_LOST; CLI admission unknown; do not retry automatically
+        at abort (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:93:39)
+        at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:128:59)
+        at ChildProcess.wrapper (node:events:639:12)
+        at ChildProcess.emit (node:events:514:20)
+        at finish (node:internal/child_process:988:14)
+        at process.processTicksAndRejections (node:internal/process/task_queues:85:11),
+    expected: { code: 'NATIVE_CLI_START_FAILED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }

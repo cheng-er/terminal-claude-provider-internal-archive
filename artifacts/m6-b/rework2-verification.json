@@ -1,0 +1,129 @@
+{
+  "baseline": "09c77cab64219f32e6a585fe60e6506a669d331b",
+  "scope": "N1 same-adapter bidirectional CLI/MCP active proofs; no external route",
+  "systemNode": "v26.13.0",
+  "official": {
+    "cli": "0.16.0-beta.2",
+    "client": "0.16.0-beta.2",
+    "node": "24.20.0",
+    "electron": "44.2.0"
+  },
+  "files": {
+    "stage/terminal-chat/native-run-guard.mjs": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+    "stage/terminal-chat/native-cli-admission.mjs": "4f87f5d54163f57d6b6c973a8eff193097ecb86141d580b96f7e1aa0508b71c0",
+    "tests/m6-bidirectional-cli.test.mjs": "760b4c690d39bd02f56f6ae7a18f08fd162e16a32df28f5abd917bf52bdd225b",
+    "tests/m6-cli-phases.test.mjs": "4fdbaea612f14c10331e63beefffdf5cff2d9bd4258c7ac615b4d1ac57ad053f",
+    "tests/m6-cli-phases-fixture.mjs": "5c1a8cb802fb68eb4368addfca7f25458ff51b6340a93f1e2b68243b2260886c",
+    "tests/m6-fixed-c-fixture.mjs": "6fb2ef339d1517f6589113e4bfee9bd03321e112648de3de23208f1e62cf8322",
+    "tests/m6-concurrent-cli.test.mjs": "8da34a7b9777ac362ec93466d590e3a82a444df8b4e4a3e0cdd61b10ca1889f5",
+    "tests/m6-mcp-run-guard.test.mjs": "87b5db5cfcafb7198542801688116039cf5139a6c68e48680e1f6cbc7ce3e2c0"
+  },
+  "C": {
+    "commit": "7e27d1c",
+    "sha256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+    "export": "artifacts/m6-b/rework2-fixed-C.mjs",
+    "override": "M6_FIXED_C_MODULE"
+  },
+  "logs": [
+    {
+      "file": "artifacts/m6-b/rework2-n1-red.log",
+      "exitCode": 1
+    },
+    {
+      "file": "artifacts/m6-b/rework2-n1-green.log",
+      "exitCode": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework2-code-regression-red.log",
+      "exitCode": 1,
+      "tests": 148,
+      "pass": 145,
+      "fail": 3,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework2-code-regression-green.log",
+      "exitCode": 0,
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework2-final.log",
+      "exitCode": 0,
+      "tests": 150,
+      "pass": 150,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework2-snapshot-C.log",
+      "exitCode": 0,
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "gitProbeExit": 128
+    },
+    {
+      "file": "artifacts/m6-b/rework2-review-snapshot-env-failure.log",
+      "exitCode": 1,
+      "tests": 20,
+      "pass": 19,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework2-snapshot-setup-first.log",
+      "exitCode": 0,
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "gitProbeExit": 0,
+      "acceptedAsNoGitProof": false
+    },
+    {
+      "file": "artifacts/m6-b/rework2-write-handoff-red.log",
+      "exitCode": 1,
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework2-write-handoff-green.log",
+      "exitCode": 0,
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  ],
+  "finalSuiteCommand": "node --test tests/m6-bidirectional-cli.test.mjs tests/m6-cli-phases.test.mjs tests/m6-concurrent-cli.test.mjs tests/m6-cli-admission.test.mjs tests/m6-mcp-run-guard.test.mjs tests/m6-cli-pin-capture.test.mjs tests/m6-run-guard.test.mjs tests/m6-mcp-private-config.test.mjs",
+  "snapshot": {
+    "command": "node --test --test-name-pattern='real C loopback' tests/m6-cli-phases.test.mjs tests/m6-bidirectional-cli.test.mjs",
+    "gitCeiling": "parent of own snapshot",
+    "gitProbeExit": 128,
+    "exitCode": 0,
+    "tests": 3,
+    "sourceHashes": {
+      "stage/terminal-chat/native-run-guard.mjs": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+      "stage/terminal-chat/native-cli-admission.mjs": "4f87f5d54163f57d6b6c973a8eff193097ecb86141d580b96f7e1aa0508b71c0",
+      "tests/m6-bidirectional-cli.test.mjs": "760b4c690d39bd02f56f6ae7a18f08fd162e16a32df28f5abd917bf52bdd225b",
+      "tests/m6-cli-phases.test.mjs": "4fdbaea612f14c10331e63beefffdf5cff2d9bd4258c7ac615b4d1ac57ad053f",
+      "tests/m6-cli-phases-fixture.mjs": "5c1a8cb802fb68eb4368addfca7f25458ff51b6340a93f1e2b68243b2260886c",
+      "tests/m6-fixed-c-fixture.mjs": "6fb2ef339d1517f6589113e4bfee9bd03321e112648de3de23208f1e62cf8322"
+    }
+  },
+  "finalAReviewedTreePinRecaptureRequired": true
+}

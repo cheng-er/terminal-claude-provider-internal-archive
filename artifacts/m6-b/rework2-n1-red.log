@@ -1,0 +1,52 @@
+{"phase":"after-settle","mcpSettle":"second-begin-rejected:MCP_RUN_UNRESOLVED"}
+{
+ "waitMs": 3000,
+ "delayMs": 1500,
+ "mcpSettle": "second-begin-rejected:MCP_RUN_UNRESOLVED",
+ "cliSend": {
+  "code": 0,
+  "resolvedAfterSettleMs": 1287
+ },
+ "rows": [
+  {
+   "channel": "cli",
+   "phase": "complete",
+   "result": "admitted",
+   "errorCode": null
+  },
+  {
+   "channel": "mcp",
+   "phase": "complete",
+   "result": "mcp-complete",
+   "errorCode": null
+  }
+ ],
+ "nextMcpBegin": "admitted"
+}
+
+DRIVER_EXIT=0
+node : node:internal/modules/run_main:111
+所在位置 行:2 字符: 1
++ node artifacts/m6-b/rework2-n1-assert.mjs artifacts/m6-b/rework2-fixe ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (node:internal/modules/run_main:111:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected MCP begin before CLI completion
+    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/artifacts/m
+6-b/rework2-n1-assert.mjs:1:289
+    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)
+    at async node:internal/modules/esm/loader:650:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v26.13.0

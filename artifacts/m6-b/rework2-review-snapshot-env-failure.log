@@ -1,0 +1,149 @@
+TAP version 13
+# Subtest: existing MCP complete settles while CLI waits outside the lease at pre-ready
+ok 1 - existing MCP complete settles while CLI waits outside the lease at pre-ready
+  ---
+  duration_ms: 912.1427
+  type: 'test'
+  ...
+# Subtest: existing MCP unknown settles while CLI waits outside the lease at pre-ready
+ok 2 - existing MCP unknown settles while CLI waits outside the lease at pre-ready
+  ---
+  duration_ms: 830.1202
+  type: 'test'
+  ...
+# Subtest: existing MCP complete settles while CLI waits outside the lease at response
+ok 3 - existing MCP complete settles while CLI waits outside the lease at response
+  ---
+  duration_ms: 900.5125
+  type: 'test'
+  ...
+# Subtest: existing MCP unknown settles while CLI waits outside the lease at response
+ok 4 - existing MCP unknown settles while CLI waits outside the lease at response
+  ---
+  duration_ms: 930.226
+  type: 'test'
+  ...
+# Subtest: resident send returns failed not-started promptly without depending on a never-exiting child
+ok 5 - resident send returns failed not-started promptly without depending on a never-exiting child
+  ---
+  duration_ms: 696.7115
+  type: 'test'
+  ...
+# NATIVE_CLI_CLEANUP_INCOMPLETE: ef8995e8-2c9e-4203-8661-e77efe0ebf51 child 25464: kill-failed
+# Subtest: failed cleanup is observable and bounded without replacing the original admission error
+ok 6 - failed cleanup is observable and bounded without replacing the original admission error
+  ---
+  duration_ms: 1646.6485
+  type: 'test'
+  ...
+# Subtest: authority identity changes between registration and request deny the single write
+ok 7 - authority identity changes between registration and request deny the single write
+  ---
+  duration_ms: 655.1378
+  type: 'test'
+  ...
+# Subtest: authority generation changes between registration and request deny the single write
+ok 8 - authority generation changes between registration and request deny the single write
+  ---
+  duration_ms: 593.833
+  type: 'test'
+  ...
+# Subtest: spawned cancellation before any verified gate stays unknown even after own child cleanup
+ok 9 - spawned cancellation before any verified gate stays unknown even after own child cleanup
+  ---
+  duration_ms: 1065.4298
+  type: 'test'
+  ...
+# Subtest: late writer registration after cancel cannot go or resurrect its receipt
+ok 10 - late writer registration after cancel cannot go or resurrect its receipt
+  ---
+  duration_ms: 862.7986
+  type: 'test'
+  ...
+# Subtest: late writer registration after changed-authority cannot go or resurrect its receipt
+ok 11 - late writer registration after changed-authority cannot go or resurrect its receipt
+  ---
+  duration_ms: 857.7933
+  type: 'test'
+  ...
+# Subtest: late writer registration after registration-failure cannot go or resurrect its receipt
+ok 12 - late writer registration after registration-failure cannot go or resurrect its receipt
+  ---
+  duration_ms: 877.2788
+  type: 'test'
+  ...
+# Subtest: cancellation after durable reservation but before spawn never creates a child
+ok 13 - cancellation after durable reservation but before spawn never creates a child
+  ---
+  duration_ms: 488.8783
+  type: 'test'
+  ...
+# Subtest: result settlement uses the original tuple after formal generation changes following ack
+ok 14 - result settlement uses the original tuple after formal generation changes following ack
+  ---
+  duration_ms: 692.7449
+  type: 'test'
+  ...
+# Subtest: result lock failure retains original admission evidence and pending receipt without replay
+ok 15 - result lock failure retains original admission evidence and pending receipt without replay
+  ---
+  duration_ms: 1398.4386
+  type: 'test'
+  ...
+# Subtest: a lock release error after durable admitted cannot downgrade it or abort the original wait
+ok 16 - a lock release error after durable admitted cannot downgrade it or abort the original wait
+  ---
+  duration_ms: 711.3932
+  type: 'test'
+  ...
+# fatal: not a git repository (or any of the parent directories): .git
+# Subtest: real C loopback completes its long request while CLI is still waiting on its admitted write response
+not ok 17 - real C loopback completes its long request while CLI is still waiting on its admitted write response
+  ---
+  duration_ms: 430.7874
+  type: 'test'
+  location: 'D:\\CCSwitch\\RemoteAgent\\jobs\\collab-hardening-1101\\m6-native-1111\\review-B-09c77ca\\snapshot\\tests\\m6-cli-phases.test.mjs:100:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Command failed: git show 7e27d1c:stage/terminal-chat/native-mcp-transport.mjs
+    fatal: not a git repository (or any of the parent directories): .git
+
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    genericNodeError (node:internal/errors:999:15)
+    wrappedFn (node:internal/errors:544:14)
+    checkExecSyncError (node:child_process:990:11)
+    execFileSync (node:child_process:1026:15)
+    TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/review-B-09c77ca/snapshot/tests/m6-cli-phases.test.mjs:103:63)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: standalone OS parent returns nonzero on ready-before-request cancel and closes only its child
+ok 18 - standalone OS parent returns nonzero on ready-before-request cancel and closes only its child
+  ---
+  duration_ms: 765.3768
+  type: 'test'
+  ...
+# Subtest: standalone OS parent returns nonzero on ready-before-request timeout and closes only its child
+ok 19 - standalone OS parent returns nonzero on ready-before-request timeout and closes only its child
+  ---
+  duration_ms: 1481.0359
+  type: 'test'
+  ...
+# Subtest: actual generated runner returns timeout failure without zero exit or unsettled TLA
+ok 20 - actual generated runner returns timeout failure without zero exit or unsettled TLA
+  ---
+  duration_ms: 30688.3523
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 19
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 47596.9573
+exit 1

@@ -1,0 +1,18 @@
+git : fatal: not a git repository (or any of the parent directories): .git
+所在位置 行:10 字符: 1
++ git rev-parse --is-inside-work-tree *> $snapshotLog
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (fatal: not a gi...ectories): .git:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+✔ real C loopback admits new MCP while original CLI stays in flight at pre-ready (1469.835ms)
+✔ real C loopback admits new MCP while original CLI stays in flight at response (1442.7952ms)
+✔ real C loopback completes its long request while CLI is still waiting on its admitted write response (1640.7926ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3077.2521
