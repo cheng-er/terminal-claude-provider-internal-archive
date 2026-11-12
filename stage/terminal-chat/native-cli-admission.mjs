@@ -74,34 +74,37 @@ export async function probeNativeCliPin(config){
 function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWriter,authorizeRequest,invalidate,signal,timeoutMs,stdio}){
  const nonce=randomBytes(32).toString('hex'),config={pin,attemptId,nonce,parentPid:process.pid,agentId};
  let child,ready=false,authorized=false,requestIdentity=null,terminal=null,acknowledged=false,failed=false,timer,admitResolve,admitReject,exitResolve;
- let requestClaimed=false,writerReady=false,goSent=false,pendingOutcome=null,cleanupTimer,cleanupLimit;
+ let requestClaimed=false,writerReady=false,goSent=false,pendingOutcome=null,cleanupTimer,cleanupLimit,disconnectTimer,writeStopped=false,observedExit=null,closed=false;
  const tasks=new Set(),cleanup={status:'not-needed'};
  const admission=new Promise((r,j)=>{admitResolve=r;admitReject=j;}),completion=new Promise(r=>exitResolve=r);
  const deliver=(kind,value)=>{if(tasks.size){pendingOutcome??={kind,value};return;}if(kind==='resolve')admitResolve(value);else admitReject(value);};
- const send=type=>{if(!child.connected){if(type==='request-ack')abort('NATIVE_CLI_IPC_LOST');return;}try{child.send({protocol:PROTOCOL,type,attemptId,nonce},e=>{if(e&&!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');});}catch{if(!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');}};
+ const noRequestExit=()=>ready&&writerReady&&goSent&&!requestClaimed&&!authorized;
+ const send=type=>{if((writeStopped&&['go','request-ack'].includes(type))||!child.connected){if(type==='request-ack')abort('NATIVE_CLI_IPC_LOST');return;}try{child.send({protocol:PROTOCOL,type,attemptId,nonce},e=>{if(e&&!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');});}catch{if(!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');}};
  const cleanUnstarted=()=>{
   if(cleanup.status!=='not-needed')return;cleanup.status='pending';cleanup.childPid=child.pid;cleanup.startedAt=Date.now();
+  if(closed){Object.assign(cleanup,{status:'closed',closedAt:Date.now(),exitCode:child.exitCode,signal:child.signalCode});return;}
   // This ChildProcess handle belongs to this attempt. Never look up/kill by
   // PID or name. Give the verified gate time to close, then bound cleanup.
   cleanupTimer=setTimeout(()=>{try{if(child.exitCode===null&&child.signalCode===null&&!child.kill('SIGKILL'))cleanup.status='kill-failed';}catch(e){cleanup.status='kill-failed';cleanup.errorCode=e.code??'CLEANUP_FAILED';}},100);
-  cleanupLimit=setTimeout(()=>{if(cleanup.status==='pending')cleanup.status='timeout';cleanup.timedOut=true;try{if(child.connected)child.disconnect();}catch(e){cleanup.channelErrorCode=e.code??'IPC_DISCONNECT_FAILED';}cancel?.removeEventListener('abort',onAbort);process.stderr.write(`NATIVE_CLI_CLEANUP_INCOMPLETE: ${attemptId} child ${child.pid}: ${cleanup.status}\n`);child.unref();child.channel?.unref();},500);
+  cleanupLimit=setTimeout(()=>{if(cleanup.status==='pending')cleanup.status='timeout';cleanup.timedOut=true;try{if(child.connected)child.disconnect();for(const stream of [child.stdin,child.stdout,child.stderr])stream?.destroy();}catch(e){cleanup.channelErrorCode=e.code??'IPC_DISCONNECT_FAILED';}cancel?.removeEventListener('abort',onAbort);process.stderr.write(`NATIVE_CLI_CLEANUP_INCOMPLETE: ${attemptId} child ${child.pid}: ${cleanup.status}\n`);child.unref();child.channel?.unref();},500);
  };
- const abort=code=>{if(failed)return;failed=true;invalidate?.();cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);send('abort');child?.unref();child?.channel?.unref();
+ const abort=code=>{if(failed)return;failed=true;writeStopped=true;invalidate?.();cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);clearTimeout(disconnectTimer);send('abort');child?.unref();child?.channel?.unref();
   // Only a verified ready observer plus an unpublished request-ack proves no
   // business writer was authorized. A PID/parent exit is never that proof.
   if(ready&&!authorized){terminal={kind:'not-started',errorCode:code};cleanUnstarted();deliver('resolve',terminal);}
   else deliver('reject',Object.assign(new Error(code+'; CLI admission unknown; do not retry automatically'),{code}));
  };
  const track=promise=>{const task=Promise.resolve(promise).catch(e=>abort(e.code??'NATIVE_CLI_REQUEST_REJECTED'));tasks.add(task);void task.finally(()=>{tasks.delete(task);if(!tasks.size&&pendingOutcome){const outcome=pendingOutcome;pendingOutcome=null;deliver(outcome.kind,outcome.value);}});};
- const go=()=>{if(ready&&writerReady&&!goSent&&!failed&&!terminal){goSent=true;send('go');}};
+ const go=()=>{if(ready&&writerReady&&!goSent&&!failed&&!terminal&&!writeStopped){goSent=true;send('go');}};
  const confirm=()=>{check(terminal,'No terminal admission evidence');acknowledged=true;send('settled');};
  child=spawn(command.program,['--import',SELF,...command.prefixArgs,...command.userArgs],{cwd,env:{...env,[ENV]:JSON.stringify(config)},stdio:[...(typeof stdio==='string'?[stdio,stdio,stdio]:stdio??['inherit','inherit','inherit']),'ipc'],windowsHide:true,detached:true});
- timer=setTimeout(()=>abort('NATIVE_CLI_ADMISSION_TIMEOUT'),timeoutMs);
- child.once('error',e=>{invalidate?.();cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);if(!terminal){if(child.pid===undefined&&!authorized){terminal={kind:'not-started'};deliver('resolve',terminal);}else abort('NATIVE_CLI_START_FAILED');}exitResolve({code:1,error:e});});
+ timer=setTimeout(()=>abort(observedExit&&noRequestExit()?'NATIVE_CLI_OUTPUT_DRAIN_TIMEOUT':'NATIVE_CLI_ADMISSION_TIMEOUT'),timeoutMs);
+ child.once('error',e=>{writeStopped=true;invalidate?.();cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);clearTimeout(disconnectTimer);if(!terminal){if(child.pid===undefined&&!authorized){terminal={kind:'not-started'};deliver('resolve',terminal);}else abort('NATIVE_CLI_START_FAILED');}exitResolve({code:1,error:e});});
  child.on('message',m=>{
   if(failed)return;
   try{
    check(m?.protocol===PROTOCOL&&m.attemptId===attemptId&&m.nonce===nonce&&m.pid===child.pid,'Unexpected private CLI IPC identity');
+   if(writeStopped){if(!terminal&&m.type!=='ready'){if(m.type==='request')requestClaimed=true;abort(ready?'NATIVE_CLI_IPC_LOST':'NATIVE_CLI_START_FAILED');}return;}
    if(m.type==='ready'){
     check(!ready&&m.parentPid===process.pid&&JSON.stringify(m.proof)===JSON.stringify(expectedProof(pin)),'CLI hook preflight failed');ready=true;go();return;
    }
@@ -109,7 +112,7 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWri
    if(m.type==='request'){
     check(!requestClaimed&&!authorized&&!terminal&&typeof m.requestId==='string'&&typeof m.messageId==='string','Invalid/duplicate CLI request');
     requestClaimed=true;requestIdentity={requestId:m.requestId,messageId:m.messageId};
-    const commit=()=>{if(failed||terminal)return;validatePin(command,pin);update({requestId:m.requestId,clientMessageId:m.messageId});authorized=true;send('request-ack');};
+    const commit=()=>{if(failed||terminal||writeStopped)return;validatePin(command,pin);update({requestId:m.requestId,clientMessageId:m.messageId});if(failed||terminal||writeStopped)return;authorized=true;send('request-ack');};
     if(!authorizeRequest){commit();return;}
     // Claim synchronously before any await. Keep the recovery lease until local
     // preparation drains, including timeout/cancel/child-close failure paths.
@@ -119,19 +122,26 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWri
     check(authorized&&m.requestId===requestIdentity.requestId&&m.messageId===requestIdentity.messageId,'Admission without the authorized request');
     const value={kind:m.type,requestId:m.requestId,messageId:m.messageId,status:m.status??null};
     if(terminal){check(JSON.stringify(terminal)===JSON.stringify(value),'Conflicting duplicate admission IPC');if(acknowledged)send('settled');return;}
-    terminal=value;cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);deliver('resolve',value);return;
+    terminal=value;cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);clearTimeout(disconnectTimer);deliver('resolve',value);return;
    }
    if(m.type==='unknown'){abort('NATIVE_SEND_RESULT_UNKNOWN');return;}
    fail('NATIVE_CLI_OBSERVER_INVALID','Unexpected CLI observer event');
   }catch(e){abort(e.code??'NATIVE_CLI_OBSERVER_INVALID');}
  });
- child.once('disconnect',()=>{invalidate?.();if(!terminal)abort(ready?'NATIVE_CLI_IPC_LOST':'NATIVE_CLI_START_FAILED');});
+ child.once('disconnect',()=>{
+  writeStopped=true;invalidate?.();if(terminal||failed)return;
+  if(!noRequestExit()){abort(ready?'NATIVE_CLI_IPC_LOST':'NATIVE_CLI_START_FAILED');return;}
+  // EOF normally precedes close for help/local validation. Revoke immediately,
+  // but preserve the real exit and drain output under the ORIGINAL deadline.
+  if(!observedExit)disconnectTimer=setTimeout(()=>{if(!terminal&&!failed&&!observedExit)abort('NATIVE_CLI_IPC_LOST');},250);
+ });
+ child.once('exit',(code,signal)=>{writeStopped=true;invalidate?.();observedExit={code,signal};clearTimeout(disconnectTimer);if(!terminal&&!failed&&!noRequestExit())abort(ready?(authorized?'NATIVE_SEND_RESULT_UNKNOWN':'NATIVE_CLI_IPC_LOST'):'NATIVE_CLI_START_FAILED');});
  child.once('close',(code,signal)=>{
-  invalidate?.();cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);clearTimeout(cleanupTimer);clearTimeout(cleanupLimit);if(cleanup.status!=='not-needed')Object.assign(cleanup,{status:'closed',closedAt:Date.now(),exitCode:code,signal});if(!terminal&&!failed){if(ready&&!authorized){terminal={kind:'not-started'};deliver('resolve',terminal);}else abort(authorized?'NATIVE_SEND_RESULT_UNKNOWN':'NATIVE_CLI_START_FAILED');}
+  closed=true;writeStopped=true;invalidate?.();cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);clearTimeout(disconnectTimer);clearTimeout(cleanupTimer);clearTimeout(cleanupLimit);if(cleanup.status!=='not-needed')Object.assign(cleanup,{status:'closed',closedAt:Date.now(),exitCode:code,signal});if(!terminal&&!failed){if(noRequestExit()){terminal={kind:'not-started'};deliver('resolve',terminal);}else abort(ready?'NATIVE_CLI_IPC_LOST':'NATIVE_CLI_START_FAILED');}
   exitResolve({code:terminal?.errorCode?(code||1):(code??1),signal});
  });
  const cancel=signal,onAbort=()=>{invalidate?.();if(!terminal)abort('NATIVE_CLI_CANCELLED');};cancel?.addEventListener('abort',onAbort,{once:true});if(cancel?.aborted)onAbort();
- if(registerWriter){if(child.pid!==undefined)track(Promise.resolve().then(()=>registerWriter(child.pid,()=>!failed&&!terminal)).then(()=>{writerReady=true;go();}));else writerReady=true;}
+ if(registerWriter){if(child.pid!==undefined)track(Promise.resolve().then(()=>registerWriter(child.pid,()=>!failed&&!terminal&&!writeStopped)).then(()=>{if(!writeStopped&&!failed&&!terminal){writerReady=true;go();}}));else writerReady=true;}
  else try{update({childPid:child.pid??null});writerReady=true;}catch{abort('NATIVE_RUN_RECEIPT_WRITE_FAILED');}
  return {admission,completion,confirm,abort,cleanup,childPid:child.pid};
 }

@@ -1,0 +1,31 @@
+{"cliExit0":{"code":1,"error":"NATIVE_CLI_IPC_LOST","receipt":{"phase":"complete","result":"not-started","errorCode":"NATIVE_CLI_IPC_LOST"}},"cliExit2":{"code":1,"error":"NATIVE_CLI_IPC_LOST","receipt":{"phase":"complete","result":"not-started","errorCode":"NATIVE_CLI_IPC_LOST"}}}
+
+DRIVER_EXIT=0
+node : node:internal/modules/run_main:111
+所在位置 行:8 字符: 1
++ node artifacts/m6-b/rework3-exit-assert.mjs artifacts/m6-b/rework3-fi ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (node:internal/modules/run_main:111:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+1 !== 0
+
+    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/artifacts/m
+6-b/rework3-exit-assert.mjs:1:336
+    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)
+    at async node:internal/modules/esm/loader:650:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 1,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.13.0

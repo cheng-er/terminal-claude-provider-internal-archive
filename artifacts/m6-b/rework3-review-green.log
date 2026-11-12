@@ -1,0 +1,4 @@
+{"cliExit0":{"code":0,"error":null,"receipt":{"phase":"complete","result":"not-started","errorCode":null}},"cliExit2":{"code":2,"error":null,"receipt":{"phase":"complete","result":"not-started","errorCode":null}}}
+
+DRIVER_EXIT=0
+ASSERT_EXIT=0

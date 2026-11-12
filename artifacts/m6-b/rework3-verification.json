@@ -1,0 +1,106 @@
+{
+  "baseline": "67fb23174fcea9083a907aba539f5d640192b02c",
+  "scope": "R1 zero-request exit only; no guard/identity/API/C/daemon changes",
+  "files": {
+    "stage/terminal-chat/native-cli-admission.mjs": "32e64457843b4cf5d85ae7292769708119617903134343f3adee90bf8c31c352",
+    "tests/m6-no-send-exit.test.mjs": "5572a35d4773c7bd429b95f515cfff298d680bba89dcf4ef5314632827fff28e",
+    "artifacts/m6-b/rework3-test-runner.mjs": "0112ad06069bd6f9ac58318169af7d8acd1bf14eda0e070dd4679655ee6f8e62"
+  },
+  "unchanged": {
+    "stage/terminal-chat/native-run-guard.mjs": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+    "stage/terminal-chat/native-identity.mjs": "c3879b6a46849007ffea699978593f1855553f2cfdac176438cf63db76f8fbb1"
+  },
+  "confirmationMs": 250,
+  "confirmationDoesNotExtendOriginalDeadline": true,
+  "originalOutputDrainDeadline": true,
+  "logs": [
+    {
+      "file": "artifacts/m6-b/rework3-review-red.log",
+      "exitCode": 1
+    },
+    {
+      "file": "artifacts/m6-b/rework3-review-green.log",
+      "exitCode": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework3-no-send-first.log",
+      "exitCode": 1,
+      "tests": 15,
+      "pass": 4,
+      "fail": 11,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework3-no-send-second.log",
+      "exitCode": 1,
+      "tests": 15,
+      "pass": 13,
+      "fail": 2,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework3-tail-green.log",
+      "exitCode": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework3-final-first.log",
+      "exitCode": 1,
+      "tests": 133,
+      "pass": 132,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework3-eperm-focused.log",
+      "exitCode": 0,
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework3-final.log",
+      "exitCode": 0,
+      "tests": 133,
+      "pass": 133,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  ],
+  "systemNode": "v26.13.0",
+  "official": {
+    "cli": "0.16.0-beta.2",
+    "client": "0.16.0-beta.2",
+    "node": "24.20.0",
+    "electron": "44.2.0"
+  },
+  "boundedRunner": {
+    "exitCode": 0,
+    "signal": null,
+    "timedOut": false,
+    "files": [
+      "tests/m6-no-send-exit.test.mjs",
+      "tests/m6-cli-admission.test.mjs",
+      "tests/m6-cli-phases.test.mjs",
+      "tests/m6-bidirectional-cli.test.mjs",
+      "tests/m6-concurrent-cli.test.mjs",
+      "tests/m6-mcp-run-guard.test.mjs"
+    ],
+    "historyRestored": true
+  },
+  "currentRoundActorCount": 0,
+  "preExistingActorsNotTouched": [
+    30336
+  ],
+  "finalPinRecaptureRequired": true
+}

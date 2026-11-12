@@ -1,0 +1,70 @@
+✔ standalone OS parent preserves no-send exit 0 and stdout/stderr bytes (852.9073ms)
+✔ generated OS parent preserves no-send exit 0 and stdout/stderr bytes (845.2526ms)
+✔ standalone OS parent preserves no-send exit 2 and stdout/stderr bytes (835.0217ms)
+✔ generated OS parent preserves no-send exit 2 and stdout/stderr bytes (849.343ms)
+✔ disconnect stops new go/ack immediately, revokes proof and fails a live zero-request child after the window (1155.6917ms)
+✔ cancel in the zero-request confirmation window never becomes help success (1507.9287ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: c0415045-2cb1-42a0-a329-93aa398bf93d child 33100: kill-failed
+✔ deadline in the zero-request confirmation window never becomes help success (3442.2336ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: 226df8ab-1710-4e49-8456-9ca62e1eb733 child 29744: kill-failed
+✔ late-request in the zero-request confirmation window never becomes help success (1520.4655ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: a4af3cc5-cae6-4a3e-aa21-d22858786ba6 child 44076: kill-failed
+✔ a shutdown outside the 250ms confirmation window is conservatively failed (1156.0446ms)
+✔ disconnect during writer local IO cannot send late go or hide revocation (651.0315ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: a29aa5b4-a814-4426-ada5-72e6e214d337 child 34460: timeout
+✔ disconnect during writer local IO cannot send late go or hide IO failure (608.7238ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: 89354e6a-5829-48f9-81c7-84bb078cb0cc child 11760: timeout
+✔ claimed request without ack is failure even if child exits while authorization getter drains (630.1237ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: d5586d95-8f4a-42c6-9719-ae481fc95c98 child 26584: timeout
+✖ exit evidence does not discard stdout/stderr tails before close (964.3706ms)
+✖ exit evidence does not wait forever for inherited streams (971.3756ms)
+✔ real audited CLI help and local argument error retain original codes/bytes with no daemon connection (3416.8337ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 13
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19497.5173
+
+✖ failing tests:
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ exit evidence does not discard stdout/stderr tails before close (964.3706ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'head-out'
+  - 'head-outtail-out'
+             ^
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-no-send-exit.test.mjs:61:352)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'head-out',
+    expected: 'head-outtail-out',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ exit evidence does not wait forever for inherited streams (971.3756ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 1
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-no-send-exit.test.mjs:61:108)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

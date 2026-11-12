@@ -1,0 +1,14 @@
+{
+  "exitCode": 1,
+  "signal": null,
+  "timedOut": false,
+  "files": [
+    "tests/m6-no-send-exit.test.mjs",
+    "tests/m6-cli-admission.test.mjs",
+    "tests/m6-cli-phases.test.mjs",
+    "tests/m6-bidirectional-cli.test.mjs",
+    "tests/m6-concurrent-cli.test.mjs",
+    "tests/m6-mcp-run-guard.test.mjs"
+  ],
+  "historyRestored": true
+}

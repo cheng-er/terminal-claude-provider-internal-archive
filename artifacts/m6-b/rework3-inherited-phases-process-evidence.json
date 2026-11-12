@@ -1,0 +1,159 @@
+[
+  {
+    "kind": "resident-cancel",
+    "elapsed": 126,
+    "cleanup": {
+      "status": "closed",
+      "childPid": 24812,
+      "startedAt": 1794471874371,
+      "closedAt": 1794471874488,
+      "exitCode": null,
+      "signal": "SIGKILL"
+    },
+    "receipt": {
+      "version": 1,
+      "attemptId": "e551327f-3860-4c2c-94ce-6beef8aa6d03",
+      "sessionId": "terminal-phases",
+      "agentId": "phase-agent",
+      "runId": "phase-run",
+      "epoch": 1,
+      "generation": "formal:phase:1",
+      "ownerPid": 7788,
+      "childPid": 24812,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:34.195Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "errorCode": "NATIVE_CLI_CANCELLED",
+      "finishedAt": "2026-11-12T08:24:34.372Z"
+    }
+  },
+  {
+    "kind": "cleanup-failed",
+    "error": "NATIVE_CLI_CANCELLED",
+    "cleanup": {
+      "status": "kill-failed",
+      "childPid": 26060,
+      "startedAt": 1794471875399,
+      "timedOut": true
+    }
+  },
+  {
+    "kind": "real-C-settlement",
+    "status": 200,
+    "rows": [
+      {
+        "version": 1,
+        "attemptId": "928e234e-f5ef-47b1-8380-af705f373345",
+        "sessionId": "terminal-phases",
+        "agentId": "phase-agent",
+        "runId": "phase-run",
+        "epoch": 1,
+        "generation": "formal:phase:1",
+        "ownerPid": 7788,
+        "childPid": 12096,
+        "phase": "complete",
+        "startedAt": "2026-11-12T08:24:47.191Z",
+        "requestId": "7eac22b3-173f-4c9b-b5d9-bebc044876a0",
+        "clientMessageId": "812955d2-c986-4ff5-9d92-a23e3cf57869",
+        "result": "admitted",
+        "deliveryStatus": "queued",
+        "finishedAt": "2026-11-12T08:24:47.742Z"
+      },
+      {
+        "version": 1,
+        "channel": "mcp",
+        "attemptId": "f57ca06e-dbe5-40bd-9a99-efd38ee1dbc8",
+        "agentId": "phase-agent",
+        "sessionId": "terminal-phases",
+        "runId": "phase-run",
+        "epoch": 1,
+        "generation": "formal:phase:1",
+        "requestRef": "3bc36531-8e4c-446b-a166-124e5d62ca21",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "ownerPid": 7788,
+        "phase": "complete",
+        "startedAt": "2026-11-12T08:24:47.111Z",
+        "result": "mcp-complete",
+        "evidence": {
+          "kind": "rpc-result",
+          "httpStatus": 200,
+          "rpcId": 1,
+          "responseBytes": 45
+        },
+        "finishedAt": "2026-11-12T08:24:47.510Z"
+      }
+    ]
+  },
+  {
+    "kind": "standalone-cancel",
+    "parent": {
+      "code": 1,
+      "at": 1794471888918
+    },
+    "childAlive": false,
+    "receipt": {
+      "version": 1,
+      "attemptId": "ce77929e-1384-4a9c-a900-bd07826b153c",
+      "sessionId": "terminal-phases",
+      "agentId": "phase-agent",
+      "runId": "phase-run",
+      "epoch": 1,
+      "ownerPid": 25376,
+      "childPid": 30448,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:48.539Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "errorCode": "NATIVE_CLI_CANCELLED",
+      "finishedAt": "2026-11-12T08:24:48.801Z"
+    }
+  },
+  {
+    "kind": "standalone-timeout",
+    "parent": {
+      "code": 1,
+      "at": 1794471890676
+    },
+    "childAlive": false,
+    "receipt": {
+      "version": 1,
+      "attemptId": "3bcc7fc1-1c56-4bb4-bc9f-2de4399bb734",
+      "sessionId": "terminal-phases",
+      "agentId": "phase-agent",
+      "runId": "phase-run",
+      "epoch": 1,
+      "ownerPid": 9756,
+      "childPid": 32640,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:49.689Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "errorCode": "NATIVE_CLI_ADMISSION_TIMEOUT",
+      "finishedAt": "2026-11-12T08:24:50.560Z"
+    }
+  },
+  {
+    "kind": "generated-runner",
+    "code": 1,
+    "elapsed": 30334,
+    "receipt": {
+      "version": 1,
+      "attemptId": "84598947-2fcc-40a8-bc67-0022d4df8cd7",
+      "sessionId": "terminal-phases",
+      "agentId": "phase-agent",
+      "runId": "phase-run",
+      "epoch": 1,
+      "ownerPid": 28760,
+      "childPid": 16012,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:51.452Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "errorCode": "NATIVE_CLI_ADMISSION_TIMEOUT",
+      "finishedAt": "2026-11-12T08:25:21.529Z"
+    },
+    "childAlive": false
+  }
+]

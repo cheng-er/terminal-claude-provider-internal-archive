@@ -1,0 +1,11 @@
+✔ exit evidence does not discard stdout/stderr tails before close (1162.1001ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: be563324-4909-489a-afae-8f4f398f08d3 child 12464: timeout
+✔ exit evidence does not wait forever for held streams (2389.6165ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3659.4069

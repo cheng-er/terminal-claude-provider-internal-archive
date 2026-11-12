@@ -1,0 +1,292 @@
+✖ standalone OS parent preserves no-send exit 0 and stdout/stderr bytes (514.9814ms)
+✖ generated OS parent preserves no-send exit 0 and stdout/stderr bytes (518.8127ms)
+✖ standalone OS parent preserves no-send exit 2 and stdout/stderr bytes (511.0407ms)
+✖ generated OS parent preserves no-send exit 2 and stdout/stderr bytes (526.8721ms)
+✖ disconnect stops new go/ack immediately, revokes proof and fails a live zero-request child after the window (534.0395ms)
+✖ cancel in the zero-request confirmation window never becomes help success (511.6326ms)
+✖ deadline in the zero-request confirmation window never becomes help success (593.3265ms)
+✖ late-request in the zero-request confirmation window never becomes help success (546.7021ms)
+✖ a shutdown outside the 250ms confirmation window is conservatively failed (505.792ms)
+✔ disconnect during writer local IO cannot send late go or hide revocation (600.0791ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: f07b9aa2-8fe8-4f85-80a7-8a41eb9a76c0 child 39088: timeout
+✔ disconnect during writer local IO cannot send late go or hide IO failure (568.261ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: d07c557a-c99a-4c18-a946-10f4d8eade6b child 16900: timeout
+✔ claimed request without ack is failure even if child exits while authorization getter drains (629.6996ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: b9b6a2ee-98b7-4ea8-87e9-26f75828defa child 7852: timeout
+✖ exit evidence does not discard stdout/stderr tails before close (514.4693ms)
+✖ exit evidence does not wait forever for inherited streams (549.5233ms)
+✔ real audited CLI help and local argument error retain original codes/bytes with no daemon connection (3437.2189ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 4
+ℹ fail 11
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11151.7877
+
+✖ failing tests:
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ standalone OS parent preserves no-send exit 0 and stdout/stderr bytes (514.9814ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ generated OS parent preserves no-send exit 0 and stdout/stderr bytes (518.8127ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ standalone OS parent preserves no-send exit 2 and stdout/stderr bytes (511.0407ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ generated OS parent preserves no-send exit 2 and stdout/stderr bytes (526.8721ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ disconnect stops new go/ack immediately, revokes proof and fails a live zero-request child after the window (534.0395ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ cancel in the zero-request confirmation window never becomes help success (511.6326ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ deadline in the zero-request confirmation window never becomes help success (593.3265ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ late-request in the zero-request confirmation window never becomes help success (546.7021ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ a shutdown outside the 250ms confirmation window is conservatively failed (505.792ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ exit evidence does not discard stdout/stderr tails before close (514.4693ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)
+
+test at tests\m6-no-send-exit.test.mjs:15:26
+✖ exit evidence does not wait forever for inherited streams (549.5233ms)
+  Error: CLI pin probe failed: file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18
+  function fail(code,message){throw Object.assign(new Error(message),{code});}
+                                                  ^
+
+  Error: CLI factory importer differs from pin
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:18:49)
+      at check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:19:35)
+      at inspectModules (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:31:2)
+      at probeNativeCliPin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:71:22)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/[eval1]:1:187
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'NATIVE_CLI_OBSERVER_INVALID'
+  }
+
+  Node.js v26.13.0
+
+      at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:65:79)
+      at ChildProcess.wrapper (node:events:639:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5)

@@ -1,0 +1,299 @@
+[
+  {
+    "kind": "standalone",
+    "code": 0,
+    "stdout": "dXNhZ2U6IHBhc2VvIHNlbmQg5biu5YqpDQrlsL7ooYwK",
+    "stderr": "",
+    "receipt": {
+      "version": 1,
+      "attemptId": "a1252ef0-b0e4-46e6-8bbc-62da3bcf249b",
+      "sessionId": "terminal-phases",
+      "agentId": "phase-agent",
+      "runId": "phase-run",
+      "epoch": 1,
+      "ownerPid": 14848,
+      "childPid": 40564,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:29.886Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "finishedAt": "2026-11-12T08:24:30.067Z"
+    },
+    "childAlive": false
+  },
+  {
+    "kind": "generated",
+    "code": 0,
+    "stdout": "dXNhZ2U6IHBhc2VvIHNlbmQg5biu5YqpDQrlsL7ooYwK",
+    "stderr": "",
+    "receipt": {
+      "version": 1,
+      "attemptId": "98168a9f-b23c-40ee-8da7-2e481f35e78c",
+      "sessionId": "terminal-phases",
+      "agentId": "phase-agent",
+      "runId": "phase-run",
+      "epoch": 1,
+      "ownerPid": 30768,
+      "childPid": 15892,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:31.055Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "finishedAt": "2026-11-12T08:24:31.287Z"
+    },
+    "childAlive": false
+  },
+  {
+    "kind": "standalone",
+    "code": 2,
+    "stdout": "dXNhZ2U6IHBhc2VvIHNlbmQg5biu5YqpDQrlsL7ooYwK",
+    "stderr": "YXJndW1lbnQgZXJyb3Ig5Lit5paHCg==",
+    "receipt": {
+      "version": 1,
+      "attemptId": "3d10e648-7ae2-481f-9996-2d9b3d5196e4",
+      "sessionId": "terminal-phases",
+      "agentId": "phase-agent",
+      "runId": "phase-run",
+      "epoch": 1,
+      "ownerPid": 26500,
+      "childPid": 36976,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:32.488Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "finishedAt": "2026-11-12T08:24:32.706Z"
+    },
+    "childAlive": false
+  },
+  {
+    "kind": "generated",
+    "code": 2,
+    "stdout": "dXNhZ2U6IHBhc2VvIHNlbmQg5biu5YqpDQrlsL7ooYwK",
+    "stderr": "YXJndW1lbnQgZXJyb3Ig5Lit5paHCg==",
+    "receipt": {
+      "version": 1,
+      "attemptId": "6ca5d4d0-3c52-46bc-9306-7448a9f63f19",
+      "sessionId": "terminal-phases",
+      "agentId": "phase-agent",
+      "runId": "phase-run",
+      "epoch": 1,
+      "ownerPid": 17032,
+      "childPid": 40400,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:33.869Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "finishedAt": "2026-11-12T08:24:34.088Z"
+    },
+    "childAlive": false
+  },
+  {
+    "kind": "live-disconnect",
+    "error": "NATIVE_CLI_IPC_LOST",
+    "cleanup": {
+      "status": "closed",
+      "childPid": 23676,
+      "startedAt": 1794471877784,
+      "closedAt": 1794471877913,
+      "exitCode": null,
+      "signal": "SIGKILL"
+    }
+  },
+  {
+    "kind": "window-boundary",
+    "originalIntendedExit": 0,
+    "observed": 1,
+    "error": "NATIVE_CLI_IPC_LOST"
+  },
+  {
+    "kind": "tail-drained",
+    "stdout": "head-outtail-out",
+    "stderr": "head-errtail-err",
+    "exitAt": 1794471890374,
+    "lastDataAt": 1794471890730,
+    "closeAt": 1794471890730
+  },
+  {
+    "kind": "drain-timeout",
+    "error": "NATIVE_CLI_OUTPUT_DRAIN_TIMEOUT",
+    "cleanup": {
+      "status": "closed",
+      "childPid": 28688,
+      "startedAt": 1794471893140,
+      "timedOut": true,
+      "closedAt": 1794471893655,
+      "exitCode": 0,
+      "signal": null
+    }
+  },
+  {
+    "kind": "official-help",
+    "code": 0,
+    "stdout": "VXNhZ2U6IHBhc2VvIHNlbmQgW29wdGlvbnNdIDxpZD4gW3Byb21wdF0KClNlbmQgYSBtZXNzYWdlL3Rhc2sgdG8gYW4gZXhpc3RpbmcgYWdlbnQKCkFyZ3VtZW50czoKICBpZCAgICAgICAgICAgICAgICAgICAgIEFnZW50IElEIChvciBwcmVmaXgpCiAgcHJvbXB0ICAgICAgICAgICAgICAgICBUaGUgbWVzc2FnZSB0byBzZW5kCgpPcHRpb25zOgogIC0tcHJvbXB0IDx0ZXh0PiAgICAgICAgUHJvdmlkZSB0aGUgbWVzc2FnZSBpbmxpbmUgYXMgYSBmbGFnCiAgLS1wcm9tcHQtZmlsZSA8cGF0aD4gICBSZWFkIHRoZSBtZXNzYWdlIGZyb20gYSBVVEYtOCB0ZXh0IGZpbGUKICAtLWltYWdlIDxwYXRoPiAgICAgICAgIEF0dGFjaCBpbWFnZShzKSB0byB0aGUgbWVzc2FnZSAoZGVmYXVsdDogW10pCiAgLS1iZWhhdmlvciA8YmVoYXZpb3I+ICBBY3RpdmUtdHVybiBiZWhhdmlvciAoYWdlbnQgZGVmYXVsdDogc3RlZXI7IG90aGVyd2lzZToKICAgICAgICAgICAgICAgICAgICAgICAgIGludGVycnVwdCkgKGNob2ljZXM6ICJpbnRlcnJ1cHQiLCAic3RlZXIiKQogIC0tbm8td2FpdCAgICAgICAgICAgICAgUmV0dXJuIGltbWVkaWF0ZWx5IHdpdGhvdXQgd2FpdGluZyBmb3IgY29tcGxldGlvbgogIC0tanNvbiAgICAgICAgICAgICAgICAgT3V0cHV0IGluIEpTT04gZm9ybWF0CiAgLS1ob3N0IDxob3N0PiAgICAgICAgICBFeHBsaWNpdCBkYWVtb24gZW5kcG9pbnQ6IGhvc3Q6cG9ydCwgVENQLCBzb2NrZXQsIFNTSCwKICAgICAgICAgICAgICAgICAgICAgICAgIG9yIHBhaXJpbmcgVVJMIChkZWZhdWx0OiBsb2NhbCBob21lKQogIC0taG9tZSA8cGF0aD4gICAgICAgICAgU2VsZWN0IGEgbG9jYWwgZGFlbW9uIGhvbWUgKGRlZmF1bHQ6IH4vLnBhc2VvKQogIC1vLCAtLWZvcm1hdCA8Zm9ybWF0PiAgb3V0cHV0IGZvcm1hdDogdGFibGUsIGpzb24sIHlhbWwgKGRlZmF1bHQ6ICJ0YWJsZSIpCiAgLXEsIC0tcXVpZXQgICAgICAgICAgICBtaW5pbWFsIG91dHB1dCAoSURzIG9ubHkpCiAgLS1uby1oZWFkZXJzICAgICAgICAgICBvbWl0IHRhYmxlIGhlYWRlcnMKICAtLW5vLWNvbG9yICAgICAgICAgICAgIGRpc2FibGUgY29sb3JlZCBvdXRwdXQKICAtdiwgLS12ZXJzaW9uICAgICAgICAgIG91dHB1dCB0aGUgdmVyc2lvbiBudW1iZXIKICAtaCwgLS1oZWxwICAgICAgICAgICAgIGRpc3BsYXkgaGVscCBmb3IgY29tbWFuZAo=",
+    "stderr": "",
+    "receipt": {
+      "version": 1,
+      "attemptId": "91dbb8c7-b1d4-4495-a9ce-b171ad7c4d17",
+      "sessionId": "terminal-nosend-official",
+      "agentId": "nosend-agent",
+      "runId": "nosend-run",
+      "epoch": 1,
+      "ownerPid": 37464,
+      "childPid": 23536,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:55.435Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "finishedAt": "2026-11-12T08:24:56.208Z"
+    },
+    "pin": {
+      "version": 1,
+      "observerSha256": "32e64457843b4cf5d85ae7292769708119617903134343f3adee90bf8c31c352",
+      "adapterSha256": {
+        "runGuard": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+        "lease": "7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e"
+      },
+      "program": "C:\\Program Files\\Paseo\\Paseo.exe",
+      "prefixArgs": [
+        "--import",
+        "file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/artifacts/m6-b/rework3-official-1794471893828-37464/no-connect.mjs",
+        "--disable-warning=DEP0040",
+        "C:/Program Files/Paseo/resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js",
+        "node-script",
+        "C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/index.js"
+      ],
+      "clientModule": "C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js",
+      "hostModule": "C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/node/index.js",
+      "cliEntry": "C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/index.js",
+      "cliClientModule": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\utils\\client.js",
+      "factorySpecifier": "@getpaseo/client/node",
+      "files": [
+        {
+          "path": "C:\\Program Files\\Paseo\\Paseo.exe",
+          "sha256": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e"
+        },
+        {
+          "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
+          "sha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"
+        },
+        {
+          "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
+          "sha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"
+        },
+        {
+          "path": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-identity-1111\\artifacts\\m6-b\\rework3-official-1794471893828-37464\\no-connect.mjs",
+          "sha256": "c0bf5d4a95fe758eaa09a346e1062e79a8ebf7c9bfef42f3c0a8e616f2215035"
+        },
+        {
+          "path": "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+          "sha256": "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66"
+        }
+      ],
+      "moduleURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js",
+      "factoryURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/node/index.js",
+      "clientImporterURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/utils/client.js",
+      "nodeVersion": "24.20.0",
+      "electronVersion": "44.2.0",
+      "clientVersion": "0.16.0-beta.2",
+      "cliVersion": "0.16.0-beta.2",
+      "methods": {
+        "sendAgentMessage": "1f159b90ba928c40f6e25e434ffd04d2ff2b41ae3a598ce4788b171f23540c04",
+        "sendRequest": "e2abf5870c71dfb38e13075431e7d9a80d680eba3b53c825e8e4aac055f6cfb8",
+        "sendSessionPayload": "bb44564e2abf0e81d3a50e3a099aa264c0013460a78c60f94c81c598cef74548",
+        "waitForFinish": "51f0dea26277a6b5e4ac8ad6612a2050d1f81d58826599645eed7d01fae39118",
+        "close": "21f5fd94e52330de20f1b270cb2e777120645f04208f48823cbb9213eeb614e2"
+      }
+    },
+    "events": {
+      "disconnect": 1794471896194,
+      "exit": 1794471896208,
+      "close": 1794471896208
+    },
+    "exitAfterDisconnectMs": 14
+  },
+  {
+    "kind": "official-argument-error",
+    "code": 1,
+    "stdout": "",
+    "stderr": "ZXJyb3I6IHVua25vd24gb3B0aW9uICctLWRlZmluaXRlbHktaW52YWxpZC1vcHRpb24nCg==",
+    "receipt": {
+      "version": 1,
+      "attemptId": "49733c41-a661-4d83-9d94-4d9b2145742a",
+      "sessionId": "terminal-nosend-official",
+      "agentId": "nosend-agent",
+      "runId": "nosend-run",
+      "epoch": 1,
+      "ownerPid": 37464,
+      "childPid": 19928,
+      "phase": "complete",
+      "startedAt": "2026-11-12T08:24:56.940Z",
+      "result": "not-started",
+      "deliveryStatus": null,
+      "finishedAt": "2026-11-12T08:24:57.702Z"
+    },
+    "pin": {
+      "version": 1,
+      "observerSha256": "32e64457843b4cf5d85ae7292769708119617903134343f3adee90bf8c31c352",
+      "adapterSha256": {
+        "runGuard": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+        "lease": "7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e"
+      },
+      "program": "C:\\Program Files\\Paseo\\Paseo.exe",
+      "prefixArgs": [
+        "--import",
+        "file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/artifacts/m6-b/rework3-official-1794471893828-37464/no-connect.mjs",
+        "--disable-warning=DEP0040",
+        "C:/Program Files/Paseo/resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js",
+        "node-script",
+        "C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/index.js"
+      ],
+      "clientModule": "C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js",
+      "hostModule": "C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/node/index.js",
+      "cliEntry": "C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/index.js",
+      "cliClientModule": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\utils\\client.js",
+      "factorySpecifier": "@getpaseo/client/node",
+      "files": [
+        {
+          "path": "C:\\Program Files\\Paseo\\Paseo.exe",
+          "sha256": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e"
+        },
+        {
+          "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
+          "sha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"
+        },
+        {
+          "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
+          "sha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"
+        },
+        {
+          "path": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-identity-1111\\artifacts\\m6-b\\rework3-official-1794471893828-37464\\no-connect.mjs",
+          "sha256": "c0bf5d4a95fe758eaa09a346e1062e79a8ebf7c9bfef42f3c0a8e616f2215035"
+        },
+        {
+          "path": "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+          "sha256": "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66"
+        }
+      ],
+      "moduleURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js",
+      "factoryURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/node/index.js",
+      "clientImporterURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/utils/client.js",
+      "nodeVersion": "24.20.0",
+      "electronVersion": "44.2.0",
+      "clientVersion": "0.16.0-beta.2",
+      "cliVersion": "0.16.0-beta.2",
+      "methods": {
+        "sendAgentMessage": "1f159b90ba928c40f6e25e434ffd04d2ff2b41ae3a598ce4788b171f23540c04",
+        "sendRequest": "e2abf5870c71dfb38e13075431e7d9a80d680eba3b53c825e8e4aac055f6cfb8",
+        "sendSessionPayload": "bb44564e2abf0e81d3a50e3a099aa264c0013460a78c60f94c81c598cef74548",
+        "waitForFinish": "51f0dea26277a6b5e4ac8ad6612a2050d1f81d58826599645eed7d01fae39118",
+        "close": "21f5fd94e52330de20f1b270cb2e777120645f04208f48823cbb9213eeb614e2"
+      }
+    },
+    "events": {
+      "disconnect": 1794471897689,
+      "exit": 1794471897702,
+      "close": 1794471897702
+    },
+    "exitAfterDisconnectMs": 13
+  }
+]
