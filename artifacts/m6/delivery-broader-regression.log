@@ -1,0 +1,43 @@
+✔ external running card updates no faster than fifteen seconds (0.8296ms)
+✔ old in-flight idle capture cannot finish replacement foreground (2.2621ms)
+✔ cancel during first capture remains cancelled even when old capture says ended (8.5612ms)
+✔ M3 agent without runtime env reads deployed sibling runtime configuration (3.1286ms)
+✔ Esc requires busy normal box, rejects menus/idle, persists two-second cooldown (7.3349ms)
+✔ foreground six-hour limit terminates with explanation (0.2295ms)
+✔ incomplete stream defers Stop until transcript fills gap; StopFailure never waits for missing final (4.9028ms)
+✔ cancel freezes writing card; later verification only updates the saved final snapshot; reload replays one final card (7.628ms)
+✖ non-prefix live stays unchanged; warning contains lengths/count but no body; replay uses full transcript with same ID (1.9272ms)
+✔ 20000 body characters accepted regardless of header; 20001 rejected (6.3205ms)
+✔ StopFailure ends with structured native failure (0.5225ms)
+✔ allowlist appends exact owned URLs once; rollback original bytes (19.0813ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 158.1926
+
+✖ failing tests:
+
+test at tests\r2\r1-fixes.test.mjs:12:1
+✖ non-prefix live stays unchanged; warning contains lengths/count but no body; replay uses full transcript with same ID (1.9272ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  false !== true
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/r2/r1-fixes.test.mjs:12:724)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

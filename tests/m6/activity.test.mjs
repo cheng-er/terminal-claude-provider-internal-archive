@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
+import {withTerminalLease} from '../../stage/terminal-chat/terminal-lease.mjs';
 function fixture() {
   const events = [], results = [], failures=[];
   const queue = {state: {entries: [{id: 'message', state: 'delivered'}]}, inspect: async () => ({busy: true}), escape: async () => true, pauseQueue: async () => {}, resumeQueue() {}, freezeWritten() {}, closeCards() {}};
@@ -53,6 +58,24 @@ for(const fault of ['slow inspect','inspect rejection','escape rejection'])test(
  if(fault==='escape rejection')f.queue.escape=async()=>{throw Error('escape failed');};
  await assert.rejects(f.activity.cancel(),error=>error.code==='STOP_UNCONFIRMED');
  assert.equal(f.results.length,0);assert(resumed>0);await f.activity.close();
+});
+for(const phase of ['inspect','escape'])test('stop deadline settles even when '+phase+' never returns',async()=>{
+ const f=fixture();let resumed=0;f.activity.stopTimeoutMs=5;f.queue.resumeQueue=()=>resumed++;
+ f.activity.open('prompt',[{id:'message'}]);f.queue[phase]=()=>new Promise(()=>{});
+ const observed=await Promise.race([f.activity.cancel().then(()=>({completed:true}),error=>({code:error.code})),new Promise(resolve=>setTimeout(()=>resolve({hung:true}),80))]);
+ await f.activity.close();assert.equal(observed.code,'STOP_UNCONFIRMED');assert(resumed>0);assert.equal(f.results.length,0);
+});
+test('timed out Escape cannot write after terminal lease releases into a new turn',async()=>{
+ const f=fixture(),writes=[],directory=path.resolve('artifacts/m6/late-escape-'+randomUUID());fs.mkdirSync(directory,{recursive:true});
+ const delivery=new DeliveryQueue({directory,terminalId:'terminal-stop',runId:'run',inspect:async()=>({ready:false}),write:async(_,data)=>writes.push(data),emit(){}});
+ let release,entered;const locked=new Promise(resolve=>entered=resolve),gate=new Promise(resolve=>release=resolve);
+ const holder=withTerminalLease(directory,'terminal-stop',async()=>{entered();await gate;});await locked;
+ f.queue.inspect=async()=>({box:true,busy:true});f.queue.escape=(...args)=>delivery.escape(...args);f.activity.stopTimeoutMs=10;
+ try{
+  f.activity.open('old',[{id:'message'}]);await assert.rejects(f.activity.cancel(),error=>error.code==='STOP_UNCONFIRMED');
+  f.activity.open('new',[{id:'message'}]);release();await holder;await new Promise(resolve=>setTimeout(resolve,35));
+  assert.deepEqual(writes,[]);assert.equal(f.activity.active.id,'new');assert.equal(delivery.state.lastEscAt,undefined);
+ }finally{release();await holder;await f.activity.close();await delivery.close();}
 });
 test('completed history creates no turn, unfinished history requires live running evidence',async()=>{
  const f=fixture();

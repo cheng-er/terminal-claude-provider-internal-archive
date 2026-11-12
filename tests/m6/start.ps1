@@ -3,6 +3,8 @@ $ErrorActionPreference='Stop'
 $work=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $run=Join-Path $work 'artifacts/m6'
 if(Get-NetTCPConnection -LocalPort 19660,19468 -State Listen -ErrorAction SilentlyContinue){throw 'M6 port occupied'}
+& 'C:\Program Files\nodejs\node.exe' (Join-Path $PSScriptRoot 'check-runtime-version.mjs')
+if($LASTEXITCODE -ne 0){throw 'M6 runtime differs from reviewed vendor; no daemon started'}
 New-Item -ItemType Directory -Force (Join-Path $run 'home') | Out-Null
 $providers=@{}
 foreach($id in @('claude','codex','copilot','cursor','opencode','pi','omp','kimi','kiro','trae','mock','mock-slow')){$providers[$id]=@{enabled=$false}}

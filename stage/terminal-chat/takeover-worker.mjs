@@ -11,6 +11,7 @@ import {migrateDelivery} from './takeover-delivery.mjs';
 import {promptDraft,stableExitDraft} from './exit-draft.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {runtimeForBinding} from './agent-launch-runtime.mjs';
+import {nativeLaunchPermit} from './native-identity.mjs';
 const read=async f=>{try{return JSON.parse(await fs.readFile(f,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 const names=async d=>{try{return await fs.readdir(d);}catch(e){if(e.code==='ENOENT')return [];throw e;}};
 const same=(a,b)=>a?.terminalId===b?.terminalId&&a?.runId===b?.runId;
@@ -230,6 +231,8 @@ export class TakeoverWorker{
      if(!b||b.agentId!==spec.agentId)throw Error('启动归属不符');
      const built=await buildLaunchSpec({directory,runtime:await runtimeForBinding(directory,this.runtime,b),binding:{...b,cwd:spec.cwd,workspaceId:spec.workspaceId,launchName},runId:spec.runId,sessionId:b.claudeSessionId,effectiveOptions:spec.effectiveOptions,visible:true,terminalWorkspaceId:spec.workspaceId});
      if(spec.program!==built.program||JSON.stringify(spec.args)!==JSON.stringify(built.args))throw Error('接管启动参数与共享 LaunchSpec 不一致');
+     const current=await ctx.assertCurrent();
+     built.nativeLaunchPermit=nativeLaunchPermit(b,{operation:current.operation,epoch:ctx.epoch});
      await atomicJson(job,built);
      await ctx.assertCurrent();await markDispatch();const r=await client.createTerminal(spec.cwd,launchName,undefined,{workspaceId:spec.workspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-launcher.mjs'),job]});if(r.error||!r.terminal?.id)throw Error(r.error??'未获得可见终端 ID');return {terminalId:r.terminal.id,runId:spec.runId,workspaceId:spec.workspaceId,cwd:spec.cwd,visible:true};
     }),

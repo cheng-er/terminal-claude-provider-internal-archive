@@ -1,0 +1,50 @@
+✖ stop deadline settles even when inspect never returns (88.5288ms)
+✖ stop deadline settles even when escape never returns (92.9597ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 267.1285
+
+✖ failing tests:
+
+test at tests\m6\activity.test.mjs:57:41
+✖ stop deadline settles even when inspect never returns (88.5288ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'STOP_UNCONFIRMED'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/activity.test.mjs:61:34)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'STOP_UNCONFIRMED',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6\activity.test.mjs:57:41
+✖ stop deadline settles even when escape never returns (92.9597ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'STOP_UNCONFIRMED'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/activity.test.mjs:61:34)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'STOP_UNCONFIRMED',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -8,6 +8,7 @@ import {createLogger,processLogFile} from '../logging.mjs';
 import {withRegistrationLock,writeRegistration,freezeRegistration,isRegistryDirectory,isSessionSwitchEnd,transcriptSnapshot} from '../registration.mjs';
 import {currentManagedRun,activeVisibleManagedRun} from '../takeover-state.mjs';
 import {appendStream} from '../streaming.mjs';
+import {recoveryLease} from '../recovery-access.mjs';
 
 export const defaultRegistry=fileURLToPath(new URL('../registry/',import.meta.url));
 const text=v=>typeof v==='string'&&v.length>0;
@@ -35,7 +36,7 @@ export async function register(input,env=process.env){
   let p;try{p=JSON.parse(input);}catch{return {written:false};}
   if(!p||typeof p!=='object')return {written:false};
   if(!['SessionStart','UserPromptSubmit','SessionEnd'].includes(p.hook_event_name)||!text(p.session_id)||!text(p.transcript_path)||!path.isAbsolute(p.transcript_path)||!text(p.cwd)||!text(env.PASEO_WORKSPACE_ID))return {written:false};
-  return await withRegistrationLock(dir,terminalId,async()=>{
+  const write=()=>withRegistrationLock(dir,terminalId,async()=>{
   const file=path.join(dir,terminalId+'.json');let previous=null;
   try{previous=JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
   if(env.TERMINAL_CHAT_MANAGED_SESSION&&!currentManagedRun(dir,{managedSessionId:env.TERMINAL_CHAT_MANAGED_SESSION,managedAgentId:env.TERMINAL_CHAT_MANAGED_AGENT,runId:env.TERMINAL_CHAT_MANAGED_RUN,terminalId,workspaceId:env.PASEO_WORKSPACE_ID}))return {written:false};
@@ -87,6 +88,7 @@ export async function register(input,env=process.env){
   await activity(record);
   return {written:true};
   });
+  return env.TERMINAL_CHAT_MANAGED_SESSION?await recoveryLease(dir,env.TERMINAL_CHAT_MANAGED_SESSION,write):await write();
  }catch(e){
   // Never record exception messages or hook payloads: they may contain prompt text or secrets.
   const log=createLogger(processLogFile(dir,'register',terminalId));log('register-error',{terminalId,code:/^[A-Z0-9_]+$/.test(e.code??'')?e.code:'INVALID_INPUT'});await log.flush();

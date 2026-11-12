@@ -1,13 +1,14 @@
 # M6 原版 Claude 逐 run MCP 透传契约
 
-2026-11-12 PT。本页为产品接线方案，尚未实现或验收。launch-spec/managed-launcher 由 B 负责，A 不并行修改。
+2026-11-11 PT。本页为待裁定的产品接线方案，尚未实现或验收。launch-spec/managed-launcher 由 B 负责，A 不并行修改。日志 UTC 跨日不改变本轮 PT 日期。
 
 ## 已验证边界
 
-- 官方 session.open.config.mcpServers.paseo 是 daemon 生成的 HTTP capability，URL 绑定当前 agentId，包含进程级鉴权。只改 callerAgentId query 不能通过认证。
+- 官方 session.open.config.mcpServers.paseo 是 daemon 生成的配置，URL 携带当前 callerAgentId，Bearer 是进程级 capability。C 的源码核对表明，HTTP 鉴权本身没有 agent/run 参数，caller query 在鉴权后读取，不能把 query 等同于服务端身份绑定。实际隔离无密码 daemon 中，原 A+cap、同 cap 改为自有 B query、无 cap+正确自有 A 三组均 initialize HTTP 200、tools/call HTTP 200，create_agent 成功，parent 归属分别匹配 query。证据 artifacts/m6/mcp-boundary-results.json。SDK 的 GET 405 仅表示不支持可选 SSE，不是认证失败。本结论限本轮自有合成会话。
 - 隔离 daemon 默认 daemon.mcp.injectIntoAgents=false。fixture 显式启用该隔离配置后才能取得正式配置，不能把“缺配置”当成用户全局 MCP 服务器。
 - 官方 ACP adapter 把该配置传入原 bridge 的 session/new/load.params.mcpServers。现有 bridge 尚未转交原版 Claude。
-- 本轮 fixture 仅将当前 parent 的正式 capability 经 127.0.0.1:19662 单向 POST 交给同一测试驱动的内存 Map。无 GET 读取接口，无 token/URL/header 落盘或日志。结束后清空 Map 并关闭 receiver。已通过实际 send/create 的完成、失败、权限和两次历史回放检查。
+- 本轮 fixture 仅将当前 parent 的正式配置经 127.0.0.1:19662 单向 POST 交给同一测试驱动的内存 Map，并由 fixture 核对 query 与当前 open 的 agentId 一致。这是 fixture 自检，不能据此声称服务端已做 agent/run 绑定。无 GET 读取接口，无 token/URL/header 落盘或日志。结束后清空 Map 并关闭 receiver。已通过实际 send/create 的完成、失败、权限和两次历史回放检查。
+- 早期裸请求的 -32601 出现在 MCP 注入未启用时，尚不能归因于鉴权拒绝。此前契约对此作出了错误推断，现已撤回。
 - CLI send 自身使用 sendAgentMessage 与 waitForFinish。它与原生 MCP finishSubscriptions 的后台通知登记是两个入口，需分别验收。
 
 ## 提议的数据路径
@@ -27,6 +28,6 @@
 
 ## 尚未关闭的旧 run 风险
 
-官方 capability 绑定 agent，未绑定 terminal run。当前 B 的 CLI/run guard 不能自动覆盖 Claude 直接发出的 MCP HTTP 请求，不能宣称 MCP 已完成 run fencing。
+官方 capability 是进程级，caller query 与 terminal run 都未获得已验证的服务端绑定。当前 B 的 CLI/run guard 不能自动覆盖 Claude 直接发出的 MCP HTTP 请求，不能宣称 MCP 已完成 run fencing。产品直接下发 capability 尚未获批准。
 
-后续需主会话裁定当前运行策略。若需要在切换后即时阻断旧 MCP 请求，可以采用 run 专属本机传输代理，复用 B 的准入/换代互斥验证后转发正式 capability，原版 Claude 只持有该 run 的代理入口。该代理只转发 MCP，不复制工具、timeline 或权限业务逻辑。此方案仍需设计核查和单独验证，当前候选继续保留此缺口。
+主会话已裁定采用 run 专属本机透明入口，可信上游固定 caller，原版 Claude 不持有 daemon cap。C 独立实现 native-mcp-transport.mjs handler，复用 coordinator listener；B 提供共享准入原语与私有 launcher 配置；A 后续负责真实 guard/恢复/配置映射接线。锁内核验 run 并先落在途，锁外转发，完整响应结算，断连标记 unknown 且不自动重试。只复用官方工具，不复制任务系统。当前尚未集成，不能声称 MCP run fencing 已关闭。

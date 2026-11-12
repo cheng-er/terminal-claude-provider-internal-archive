@@ -12,7 +12,7 @@ if(!fs.existsSync(file))fs.writeFileSync(file,'');
 let input='',busy=false,turn,timer,buffer='',pasting=false;
 const log=(event,extra={})=>fs.appendFileSync(path.join(root,'process.ndjson'),JSON.stringify({event,pid:process.pid,agentId:process.env.PASEO_AGENT_ID,runId:process.env.TERMINAL_CHAT_MANAGED_RUN,...extra})+'\n');
 async function hook(name){
- if(['SessionStart','UserPromptSubmit','SessionEnd'].includes(name))return register(JSON.stringify({hook_event_name:name,source:'startup',session_id:sid,transcript_path:file,cwd:process.cwd()}));
+ if(['SessionStart','UserPromptSubmit','SessionEnd'].includes(name))return register(JSON.stringify({hook_event_name:name,source:resume>=0?'resume':'startup',...(name==='SessionEnd'?{reason:'prompt_input_exit'}:{}),session_id:sid,transcript_path:file,cwd:process.cwd()}));
  const response=await fetch('http://127.0.0.1:19468/terminal-chat/'+name,{method:'POST',headers:{'Content-Type':'application/json','X-Paseo-Terminal-Id':process.env.PASEO_TERMINAL_ID},body:JSON.stringify({hook_event_name:name,session_id:sid,turn_id:turn})});
  if(!response.ok)throw Error('Hook rejected '+response.status);
 }

@@ -1,0 +1,6 @@
+﻿M6 runtime differs from reviewed vendor; no daemon started
+所在位置 C:\Users\程环宇\.paseo\worktrees\1qvms7fx\terminal-native-1112\tests\m6\start.ps1:7 字符: 25
++ ... CODE -ne 0){throw 'M6 runtime differs from reviewed vendor; no daemon ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (M6 runtime diff... daemon started:String) [], RuntimeException
+    + FullyQualifiedErrorId : M6 runtime differs from reviewed vendor; no daemon started

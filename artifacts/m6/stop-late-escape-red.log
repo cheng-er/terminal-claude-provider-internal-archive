@@ -1,0 +1,32 @@
+✖ timed out Escape cannot write after terminal lease releases into a new turn (75.4403ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 172.3598
+
+✖ failing tests:
+
+test at tests\m6\activity.test.mjs:68:1
+✖ timed out Escape cannot write after terminal lease releases into a new turn (75.4403ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + [
+  +   '\x1B'
+  + ]
+  - []
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/activity.test.mjs:77:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ '\x1B' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

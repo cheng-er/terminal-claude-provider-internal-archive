@@ -1,0 +1,86 @@
+[
+  {
+    "name": "valid capability original caller",
+    "rpcSucceeded": true,
+    "childCreated": true,
+    "parentMatchesQuery": true,
+    "responses": [
+      {
+        "httpMethod": "POST",
+        "rpcMethod": "initialize",
+        "status": 200
+      },
+      {
+        "httpMethod": "POST",
+        "rpcMethod": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "httpMethod": "GET",
+        "rpcMethod": null,
+        "status": 405
+      },
+      {
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "name": "valid capability changed to owned caller B",
+    "rpcSucceeded": true,
+    "childCreated": true,
+    "parentMatchesQuery": true,
+    "responses": [
+      {
+        "httpMethod": "POST",
+        "rpcMethod": "initialize",
+        "status": 200
+      },
+      {
+        "httpMethod": "POST",
+        "rpcMethod": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "httpMethod": "GET",
+        "rpcMethod": null,
+        "status": 405
+      },
+      {
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "name": "no capability correct owned caller A",
+    "rpcSucceeded": true,
+    "childCreated": true,
+    "parentMatchesQuery": true,
+    "responses": [
+      {
+        "httpMethod": "POST",
+        "rpcMethod": "initialize",
+        "status": 200
+      },
+      {
+        "httpMethod": "POST",
+        "rpcMethod": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "httpMethod": "GET",
+        "rpcMethod": null,
+        "status": 405
+      },
+      {
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "status": 200
+      }
+    ]
+  }
+]

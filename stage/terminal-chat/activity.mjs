@@ -80,15 +80,27 @@ export class Activity{
   this.queue.freezeWritten?.(a.entries??[]);
   let resolve,reject;
   const promise=new Promise((ok,fail)=>{resolve=ok;reject=fail;});
-  const timer=setTimeout(()=>reject(Object.assign(Error('Terminal stop was not confirmed'),{code:'STOP_UNCONFIRMED'})),this.stopTimeoutMs);
+  const controller=new AbortController();
+  let expired=false;
+  const timer=setTimeout(()=>{expired=true;const error=Object.assign(Error('Terminal stop was not confirmed'),{code:'STOP_UNCONFIRMED'});controller.abort(error);reject(error);},this.stopTimeoutMs);
   void promise.catch(()=>{});
   this.stopConfirmation={promise,resolve,reject,timer};
   try{
    const written=(a.entries??[]).some(id=>this.queue.state.entries.some(e=>e.id===id&&e.state!=='queued'&&e.state!=='cancelled'));
    if(this.active&&!written){this.finish('cancelled');resolve();}
-   else if(!await this.queue.escape(await this.queue.inspect()))throw Error('Terminal rejected Escape, stop unconfirmed');
+   else{
+    let frame;
+    for(let attempt=0;attempt<5;attempt++){
+     frame=await Promise.race([this.queue.inspect(),promise.then(()=>null)]);
+     if(expired)throw Error('Terminal stop inspection timed out');
+     if((this.active??this.external)!==a)break;
+     if(frame.busy||['menu','ended'].includes(frame.reason))break;
+     await new Promise(done=>setTimeout(done,50));
+    }
+    if((this.active??this.external)===a&&!await Promise.race([this.queue.escape(frame,{signal:controller.signal,isCurrent:()=>!this.closed&&!controller.signal.aborted&&(this.active??this.external)===a}),promise.then(()=>true)]))throw Error('Terminal rejected Escape, stop unconfirmed');
+   }
    await promise;
-  }catch(error){error.code='STOP_UNCONFIRMED';throw error;}finally{clearTimeout(timer);this.stopConfirmation=null;this.queue.resumeQueue?.();}
+  }catch(error){error.code='STOP_UNCONFIRMED';throw error;}finally{controller.abort(Error('Stop operation ended'));clearTimeout(timer);this.stopConfirmation=null;this.queue.resumeQueue?.();}
  }
  startExternal(value){this.external=value;this.lifecycle({turnId:value.id,state:'started'});}
  hook(event){

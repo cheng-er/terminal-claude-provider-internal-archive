@@ -1,0 +1,30 @@
+[
+  {
+    "label": "takeover visible terminal",
+    "passed": true
+  },
+  {
+    "label": "takeover preserves agent and Claude identity",
+    "passed": true
+  },
+  {
+    "label": "visible running",
+    "passed": true
+  },
+  {
+    "label": "visible task idle",
+    "passed": true
+  },
+  {
+    "label": "refresh running",
+    "passed": true
+  },
+  {
+    "label": "refresh idle",
+    "passed": true
+  },
+  {
+    "label": "refresh preserves original agent and ACP sid",
+    "passed": true
+  }
+]

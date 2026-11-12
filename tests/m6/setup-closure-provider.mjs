@@ -14,7 +14,7 @@ export default function fixture(server) {
   server.registerProvider({...provider, async connect(request) {
    const connection=await provider.connect(request);
    return {...connection, async send(input) {
-    if(input.type==='session.open'&&input.config.title==='M6 closure parent'){
+    if(input.type==='session.open'&&['M6 closure parent','M6 MCP boundary caller A'].includes(input.config.title)){
      const receiver=new URL('http://127.0.0.1:19662/');
      if(receiver.href!=='http://127.0.0.1:19662/')throw Error('Unexpected fixture receiver');
      const capability=input.config.mcpServers.paseo;

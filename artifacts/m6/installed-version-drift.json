@@ -1,0 +1,43 @@
+{
+  "observedAt": "2026-11-12T01:10:51.491Z",
+  "asarModifiedAt": "2026-11-11T18:20:34.000Z",
+  "rows": [
+    {
+      "name": "package.json",
+      "sha256": "6dfdcd4c69ed38ae54624ee5139551446b0adc982b55858d170839ced7168a72",
+      "version": "0.16.0-beta.2"
+    },
+    {
+      "name": "node_modules\\@getpaseo\\server\\package.json",
+      "sha256": "ffc847100d6eba97211d4e1693dc6180d1f4330663cf632c20811f467ff6cbf8",
+      "version": "0.16.0-beta.2"
+    },
+    {
+      "name": "node_modules\\@getpaseo\\client\\package.json",
+      "sha256": "e581a58645ca4de8f0668726c56508c1da47ef16606cb0f6404291e5886d8023",
+      "version": "0.16.0-beta.2"
+    },
+    {
+      "name": "node_modules\\@getpaseo\\cli\\package.json",
+      "sha256": "b446a75e1da12159a37efa0c5909e582bd02cd29ef2d80f667f3bb256820bc31",
+      "version": "0.16.0-beta.2"
+    },
+    {
+      "name": "node_modules\\@getpaseo\\plugin\\package.json",
+      "sha256": "a427df2bafe90e17a60f0ab1f8325a3937433976d1867abd9170b4dcf6dba710",
+      "version": "0.16.0-beta.2"
+    },
+    {
+      "name": "node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\plugin-provider.js",
+      "sha256": "f78c955c6f5ff7c468797223341c8587e1134cc5ad6ca34b8efb69b69498ee3c"
+    },
+    {
+      "name": "node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\agent-storage.js",
+      "sha256": "f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6"
+    },
+    {
+      "name": "node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\providers\\acp-agent.js",
+      "sha256": "b6b4726013b239bcecff9705d120adabe1dea5a95fd6eece909080a1ff590bc9"
+    }
+  ]
+}
