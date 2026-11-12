@@ -1,0 +1,19 @@
+鉁?real HTTP -> mailbox -> ACP reply -> HTTP finish -> exactly one card; queued input never typed into a chooser (357.3801ms)
+鉁?free-text/malformed questions are explicit denies without opening a chooser (18.678ms)
+鉁?hidden real HTTP expiry and late answer cannot reverse it (91.7407ms)
+鉁?visible real HTTP expiry and late answer cannot reverse it (91.1005ms)
+鉁?HTTP abort affects only its own card; concurrent second request remains answerable (66.298ms)
+鉁?multi select toggles, removes, submits labels in original option order, mixes with single (4.4345ms)
+鉁?toggle does not extend deadline; managed and traditional expiry still differ (0.307ms)
+鉁?explicit free-text denied; implicit CLI Other and fixed Other labels remain supported (0.7211ms)
+鉁?wrong session or wrong revision never changes selected choices; duplicate clicks rejected (0.2055ms)
+鉁?real HTTP multi-select emits successive revisions and only completes HTTP on final submit (341.9812ms)
+鉁?failed withdrawals do not spin on repeated mailbox changes or block the next chooser (9.7114ms)
+鈩?tests 11
+鈩?suites 0
+鈩?pass 11
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 763.6693

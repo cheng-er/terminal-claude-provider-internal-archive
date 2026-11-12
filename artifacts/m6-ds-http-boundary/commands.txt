@@ -1,0 +1,9 @@
+baseline a31836bec476aa112392696bd638979e03b54989
+red new tests: exit 1 (1 pass / 7 fail)
+green new tests: exit 0 (8 pass / 0 fail / 0 skipped)
+final three files: exit 0 (19 pass / 0 fail / 0 skipped)
+baseline r3 two files: exit 0 (11 pass / 0 fail)
+baseline mcp-coordinator: exit 0 (7 pass / 0 fail)
+old mcp-coordinator after boundary: exit 1 (0 pass / 7 fail, intentional HTTP MCP 404)
+node --check changed JS: exit 0 (three files)
+git diff --check: exit 0

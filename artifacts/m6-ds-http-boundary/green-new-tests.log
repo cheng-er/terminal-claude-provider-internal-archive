@@ -1,0 +1,17 @@
+✔ H1 reserved MCP/CLI roots, subpaths and queries return empty 404 for every method without touching extension or state (63.7601ms)
+✔ H2 a slow never-ending body still receives the reserved rejection without invoking extension (8.4809ms)
+✔ H2 fake request proves Authorization getter and body iterator are untouched and callbacks cannot opt out (0.4893ms)
+✔ H3 direct handler rejects ambiguous and non-canonical targets with 400 before extension (0.3784ms)
+✔ H3 raw HTTP ambiguous targets are refused without reaching extension (14.2019ms)
+ℹ Node llhttp rejects raw control characters before the product handler; the H3 direct-handler test is the product coverage for that case.
+✔ H4 lookalike namespaces and query-only references pass through to the original extension (9.6974ms)
+✔ H5 original hook routing, validation and unmanaged empty 200 are unchanged (19.9127ms)
+✔ H6 repeated rejected requests and client aborts leave no unhandled error or leaked connection (75.7565ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3328.5088

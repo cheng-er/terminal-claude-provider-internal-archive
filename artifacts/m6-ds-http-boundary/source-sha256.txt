@@ -1,0 +1,3 @@
+c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade  stage/terminal-chat/hook-server.mjs
+827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3  stage/terminal-chat/hook-request-target.mjs
+8727a6b67ed99aedad5901ff0f459c1a87d9e048e5507efc0cfedafa2f8fed1c  tests/m6-http-namespace.test.mjs

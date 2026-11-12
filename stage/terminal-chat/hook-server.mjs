@@ -2,10 +2,24 @@ import http from 'node:http';import fs from 'node:fs/promises';import path from 
 import {appendStream} from './streaming.mjs';
 import {currentManagedRun} from './takeover-state.mjs';
 import {HookInteractions} from './hook-interactions.mjs';
+import {classifyHookRequestTarget} from './hook-request-target.mjs';
+// Reject without reading the body or Authorization. Connection: close lets a
+// still-streaming client receive the answer; resuming discards bounded input
+// instead of buffering it and never waits for EOF before rejecting.
+function rejectHttp(req,res,status){
+ if(res.destroyed)return;
+ if(res.headersSent){res.destroy();return;}
+ res.writeHead(status,{'Content-Length':'0','Connection':'close','Cache-Control':'no-store'}).end();
+ req.on?.('error',()=>{});
+ req.resume?.();
+}
 export function createHookHandler({directory,log=()=>{},interactions=new HookInteractions({directory,log}),handleRequest}){
  return async(req,res)=>{
   const receivedAt=Date.now();
   try{
+   const target=classifyHookRequestTarget(req.url);
+   if(target==='invalid'){rejectHttp(req,res,400);return;}
+   if(target==='reserved'){rejectHttp(req,res,404);return;}
    if(handleRequest&&await handleRequest(req,res))return;
    if(req.method!=='POST'||!/^\/terminal-chat\/(MessageDisplay|Stop|StopFailure|PermissionRequest|PreToolUse)$/.test(req.url)){res.writeHead(404).end();return;}
    let body='';for await(const b of req){body+=b;if(Buffer.byteLength(body)>1048576){res.writeHead(413).end();return;}}

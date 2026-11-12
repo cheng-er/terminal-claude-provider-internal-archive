@@ -1,0 +1,140 @@
+鉁?H1 reserved MCP/CLI roots, subpaths and queries return empty 404 for every method without touching extension or state (60.8809ms)
+鉁?H2 a slow never-ending body still receives the reserved rejection without invoking extension (8.766ms)
+鉁?H2 fake request proves Authorization getter and body iterator are untouched and callbacks cannot opt out (0.4305ms)
+鉁?H3 direct handler rejects ambiguous and non-canonical targets with 400 before extension (0.1575ms)
+鉁?H3 raw HTTP ambiguous targets are refused without reaching extension (7.4994ms)
+鉁?H4 lookalike namespaces and query-only references pass through to the original extension (6.9299ms)
+鉁?H5 original hook routing, validation and unmanaged empty 200 are unchanged (18.5319ms)
+鉁?H6 repeated rejected requests and client aborts leave no unhandled error or leaked connection (5.5504ms)
+鈩?tests 8
+鈩?suites 0
+鈩?pass 1
+鈩?fail 7
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 3272.2763
+
+鉁?failing tests:
+
+test at tests\m6-http-namespace.test.mjs:84:1
+鉁?H1 reserved MCP/CLI roots, subpaths and queries return empty 404 for every method without touching extension or state (60.8809ms)
+  AssertionError [ERR_ASSERTION]: /native-mcp GET
+
+  200 !== 404
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-http-boundary-1112/tests/m6-http-namespace.test.mjs:91:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-http-namespace.test.mjs:100:1
+鉁?H2 a slow never-ending body still receives the reserved rejection without invoking extension (8.766ms)
+  AssertionError [ERR_ASSERTION]: /native-mcp/slow
+
+  500 !== 404
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-http-boundary-1112/tests/m6-http-namespace.test.mjs:105:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-http-namespace.test.mjs:112:1
+鉁?H2 fake request proves Authorization getter and body iterator are untouched and callbacks cannot opt out (0.4305ms)
+  AssertionError [ERR_ASSERTION]: /native-mcp/x
+
+  null !== 404
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-http-boundary-1112/tests/m6-http-namespace.test.mjs:122:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-http-namespace.test.mjs:131:1
+鉁?H3 direct handler rejects ambiguous and non-canonical targets with 400 before extension (0.1575ms)
+  AssertionError [ERR_ASSERTION]: "/native-mcp%2froute"
+
+  null !== 400
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-http-boundary-1112/tests/m6-http-namespace.test.mjs:146:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-http-namespace.test.mjs:154:1
+鉁?H3 raw HTTP ambiguous targets are refused without reaching extension (7.4994ms)
+  AssertionError [ERR_ASSERTION]: "/native-mcp%2froute"
+
+  200 !== 400
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-http-boundary-1112/tests/m6-http-namespace.test.mjs:160:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-http-namespace.test.mjs:172:1
+鉁?H4 lookalike namespaces and query-only references pass through to the original extension (6.9299ms)
+  AssertionError [ERR_ASSERTION]: /native-mcp-other
+  + actual - expected
+
+  + '9\r\nextension\r\n0\r\n\r\n'
+  - 'extension'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-http-boundary-1112/tests/m6-http-namespace.test.mjs:178:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '9\r\nextension\r\n0\r\n\r\n',
+    expected: 'extension',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-http-namespace.test.mjs:217:1
+鉁?H6 repeated rejected requests and client aborts leave no unhandled error or leaked connection (5.5504ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  200 !== 404
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-http-boundary-1112/tests/m6-http-namespace.test.mjs:225:31)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
