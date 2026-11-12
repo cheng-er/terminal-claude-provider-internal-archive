@@ -276,3 +276,39 @@ F3/F6 的 open 测试使用真实 `ManagedBridge.open`、真实 coordinator 子�
 2. bridge 在 server-error **之前**已读到 available 且 context 已 ready 的窄竞态仍可能签发一次 open；coordinator 的 `listenerAlive/activeConnection` 会拒绝该 open，owner 既有通道显示不可用。该竞态不是 R4 的 late-overwrite/context-revive，未在本段扩大处理。
 3. F6 真实在途 HTTPS route 结算、F7 已发布旧 HTTPS route 拒绝仍按裁定转 DS3b。
 4. 未启动真实 daemon/Claude/模型/浏览器；未改用户 CA/env/配置；未触碰禁用端口或历史 PID 30336。
+
+## 返工 3（只补 R5 测试，不改产品）
+
+状态：DONE。基线/父提交 `8a4085cc50a59ebd520892dc01273b1f952432b5`；本返工独立本地提交。**stage 无改动**；只新增测试 seam 和测试。
+
+### 1. R5 测试
+
+- 新增 `tests/m6-mcp-coordinator-tls-early-listener.mjs`：测试子进程内 hook `native-mcp-tls-listener.mjs?real`，在真实 HTTPS server 已 `listen`、但 `startNativeMcpTlsListener` 尚未返回 coordinator 时 `server.emit('error')`，等待 30ms 后返回。无产品故障开关。
+- 新增 `R5 a listener server error before the listener returns locks MCP unavailable and prevents open issuance`（test:436）：等待 `mcp-unavailable`/`mcp-close-end`，断言最终 status `unavailable`、context `ready:false`、真实 `ManagedBridge.open` <5s、`openFailed:false`、无 `nativeMcpOpen`。
+- 现有 25 项保持通过，合计 26 项。
+
+### 2. 辨错证据
+
+| 变异 | 检查 | 结果 | 证据 |
+|---|---|---|---|
+| 删终态闩锁（`mcpStatusTerminal={state,code};`） | R5 early-listener | 0/1 fail，exit 1；最终 status 停留 available | `rework3/mut-no-latch.log` |
+| 用逐次 `atomicJson` 替换发布链 | 原 R4 delayed available | 0/1 fail，exit 1；最终 status 停留 available | `rework3/mut-no-serial.log` |
+
+两条变异副本均从当前提交复制，只改该行/该段，运行后丢弃；未改实施树。
+
+### 3. 验证
+
+| 项目 | exit/计数/时间 | 证据 |
+|---|---|---|
+| 新 suite / 系统 Node | 0；26 tests / 26 pass / 0 fail / 0 skip / 0 cancel；111.36s | `rework3/green-system.log` |
+| 新 suite / 固定 Node24 | 0；26/26；110.37s | `rework3/green-node24.log` |
+| 定点回归 | 0；36/36；85.06s | `rework3/regression-targeted.log` |
+| HTTP19 | 0；19/19；3.30s | `rework3/http19.log` |
+| stage | `git diff --name-status 8a4085c -- stage` 为空；`node --check` 测试 seam exit 0；`git diff --check` exit 0 | `rework3/hashes.json` |
+
+### 4. 残余边界
+
+- 产品行为与返工 2 相同；本轮不重开 R4，只把 early-listener 分支纳入长期回归。
+- 返工 2 的窄边界（server-error 前 bridge 已读 available 且 context ready 可能签发一次 open，但 authority gate 拒绝）仍转 DS3b 整合处理。
+- F6 真实在途 HTTPS route 结算、F7 已发布旧 HTTPS route 拒绝仍转 DS3b。
+- 未启动真实 daemon/Claude/模型/浏览器；未改用户 CA/env/配置；未触碰禁用端口或历史 PID 30336。

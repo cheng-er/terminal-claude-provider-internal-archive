@@ -25,6 +25,7 @@ const root=path.join(work,'artifacts','m6-ds3a-coordinator-tls');
 const coordinator=path.join(work,'stage','terminal-chat','coordinator.mjs');
 const preload=pathToFileURL(path.join(import.meta.dirname,'m6-mcp-coordinator-tls-preload.mjs')).href;
 const slowStatus=pathToFileURL(path.join(import.meta.dirname,'m6-mcp-coordinator-tls-slow-status.mjs')).href;
+const earlyListener=pathToFileURL(path.join(import.meta.dirname,'m6-mcp-coordinator-tls-early-listener.mjs')).href;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const freePort=()=>new Promise((resolve,reject)=>{const server=net.createServer();server.once('error',reject);server.listen(0,'127.0.0.1',()=>{const {port}=server.address();server.close(()=>resolve(port));});});
 async function makeCase(t,name,{cleanup=true}={}){const dir=path.join(root,name+'-'+randomUUID());await fs.mkdir(dir,{recursive:true});if(cleanup)t.after(()=>fs.rm(dir,{recursive:true,force:true}));return dir;}
@@ -420,6 +421,23 @@ test('R4 a delayed available publication cannot overwrite server-error unavailab
  cleanupTls(t,f);
  await waitForEvent(h,'mcp-unavailable',{predicate:row=>row.code==='MCP_TLS_LISTENER_SERVER_ERROR'});
  await waitForEvent(h,'mcp-listening');
+ await waitForCall(h,'mcp-close-end',{timeout:10000});
+ const status=await waitStatusFile(directory,row=>row.state==='unavailable',{timeout:8000});assert.equal(status.state,'unavailable');
+ await delay(300);let context={ready:false};try{context=JSON.parse(await fs.readFile(path.join(directory,'native-mcp-context.json'),'utf8'));}catch{}
+ assert.equal(context.ready,false);
+ const runtime={...JSON.parse(await fs.readFile(path.join(directory,'terminal-chat-runtime.json'),'utf8')),managedEnabled:true,url:'ws://127.0.0.1:1/ws'};
+ const runtimeFile=path.join(directory,'bridge-runtime.json');await fs.writeFile(runtimeFile,JSON.stringify(runtime));await fs.mkdir(path.join(directory,'intents'),{recursive:true});
+ formalEnv(t,'actor');const bridge=new ManagedBridge({directory,runtimeFile,log(){},mcpStatusTimeoutMs:500,mcpContextTimeoutMs:500});bridge.bootCoordinator=async()=>{};
+ const started=Date.now();await bridge.open(sid,directory,true,{mcpServers:[]});const elapsed=Date.now()-started;
+ assert.equal(bridge.openFailed,false);assert(elapsed<5000,'open waited '+elapsed+'ms');assert.equal(bridge.intent.nativeMcpOpen,undefined);
+ assert.equal((await stopCoordinator(h)).code,1);
+});
+
+test('R5 a listener server error before the listener returns locks MCP unavailable and prevents open issuance',async t=>{
+ const {f,tlsRef}=await tlsFixture(),httpsPort=await freePort(),hookPort=await freePort(),directory=f.registry,sid='terminal-r5early';
+ const h=await startCoordinator(t,{name:'r5-early',dir:directory,runtime:fullRuntime({privateRoot:f.privateRoot,port:httpsPort,tlsRef,hookPort}),extraPreloads:[earlyListener]});
+ cleanupTls(t,f);
+ await waitForEvent(h,'mcp-unavailable',{predicate:row=>row.code==='MCP_TLS_LISTENER_SERVER_ERROR'});
  await waitForCall(h,'mcp-close-end',{timeout:10000});
  const status=await waitStatusFile(directory,row=>row.state==='unavailable',{timeout:8000});assert.equal(status.state,'unavailable');
  await delay(300);let context={ready:false};try{context=JSON.parse(await fs.readFile(path.join(directory,'native-mcp-context.json'),'utf8'));}catch{}

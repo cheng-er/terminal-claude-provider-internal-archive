@@ -116,6 +116,21 @@ R4 修复：coordinator 内维护一条状态发布链，前一次 `atomicJson` 
 | 返工 2 HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19 tests / 19 pass / 0 fail；exit 0；3.28s | `rework2/http19.log` |
 | 语法/空白 | `node --check` coordinator + 两个测试 seam；`git -c core.whitespace=cr-at-eol diff --check` | 均 exit 0 | `rework2/hashes.json` |
 
+### 3c-3 返工 3（R5 early-listener 测试，仅测试）
+
+R5 只补测试，不改产品：新增 `tests/m6-mcp-coordinator-tls-early-listener.mjs`，在真实 listener 已 `listen`、尚未从 `startNativeMcpTlsListener` 返回 coordinator 时触发 `server.emit('error')`；新增 `R5 a listener server error before the listener returns locks MCP unavailable and prevents open issuance`，断言最终 status `unavailable`、context 非 ready、真实 `ManagedBridge.open` 有限时间完成且不签 open。
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 返工 3 新 suite 绿（系统 Node） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 26 tests / 26 pass / 0 fail / 0 skip / 0 cancel；exit 0；111.36s | `artifacts/m6-ds3a-coordinator-tls/rework3/green-system.log` |
+| 返工 3 新 suite 绿（固定 Node24） | `M6_TLS_SHORT_ROOT=1 & '<node24>' --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 26 tests / 26 pass / 0 fail；exit 0；110.37s | `rework3/green-node24.log` |
+| 删终态闩锁变异 / R5 | 自有 mut 副本删除 `if(state==='unavailable'||state==='disabled')mcpStatusTerminal=...;` 后 `--test-name-pattern='R5 a listener'` | 0/1 fail；exit 1；最终 status 停留 available | `rework3/mut-no-latch.log` |
+| 删串行链变异 / R4 | 自有 mut 副本用逐次 `atomicJson` 替换发布链后 `--test-name-pattern='R4 a delayed'` | 0/1 fail；exit 1；最终 status 停留 available | `rework3/mut-no-serial.log` |
+| 返工 3 定点回归 | 同 §3c 六文件命令 | 36/36 pass；exit 0；85.06s | `rework3/regression-targeted.log` |
+| 返工 3 HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19/19 pass；exit 0；3.30s | `rework3/http19.log` |
+
+本段 **stage 无改动**（`git diff --name-status 8a4085c -- stage` 为空）；只新增测试 seam 和测试。证据见 `rework3/manifest.json`、`hashes.json`、`evidence-sha256.json`。
+
 边界与清理：
 
 - 每个 case 在 `artifacts/m6-ds3a-coordinator-tls/<case>-<uuid>/`；TLS 材料由 `tests/m6-mcp-registry-tls-fixtures.mjs` 生成，测试只删除本次自有的 `run-*` 根；短根 `.m6tls` 在测试后由执行者按本次绝对路径清理。子进程在 `t.after` 中 kill/await；不写、不复制私钥到证据。
