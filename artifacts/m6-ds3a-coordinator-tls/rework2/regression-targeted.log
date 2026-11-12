@@ -1,0 +1,45 @@
+鉁?N1 actual coordinator continues discover create and end after real managed poll failure (363.3813ms)
+鉁?N1 actual coordinator never enters unmanaged create/end on a genuinely lost connection (295.3878ms)
+鉁?N1 traditional create uses the fixed readonly binding marker and retains original identity contract (332.086ms)
+鉁?N1 an unverified daemon version cannot proceed into traditional create/end (295.0682ms)
+鉁?a current period admits and settles through the real guard (18.2393ms)
+鉁?an aborted period before begin cannot leave a receipt (2.3947ms)
+鉁?revocation while waiting for the real lease cannot write a new receipt (27.5909ms)
+鉁?a revoke between durable begin and handoff returns the exact receipt (14.3949ms)
+鉁?a replace between durable begin and handoff returns the exact receipt (14.9222ms)
+鉁?a failed final authority read still carries the exact durable receipt to settlement (15.408ms)
+鉁?real transport retains the durable receipt if revocation settlement cannot write (49.8319ms)
+鉁?touch preserves issued authority and an old instance cannot adopt a newer open (16.928ms)
+鉁?corrupt access metadata never initializes a replacement counter (1.9741ms)
+鉁?ordinal overflow and foreign owner preserve the exact issued record (9.938ms)
+鉁?formal open publishes an opaque reference, monotonic issuance and exact private owner (6565.9099ms)
+鉁?issuance publication failure preserves the prior complete authority (2691.954ms)
+鉁?intent publication failure after private creation consumes the ordinal and never restores old authority (6823.4635ms)
+鉁?N3 verified recovery permits a second controlled loss under the same challenge (68.3522ms)
+鉁?N4 timeout then late success remains failed and cannot storm (108.9721ms)
+鉁?N4 timeout then late error remains failed and cannot storm (107.8064ms)
+鉁?N3 fresh proof before old RPC settles queues a second loss without parallel RPC or old ack pollution (47.5168ms)
+鉁?N4 stop cancel removes next before the old RPC settles (46.8489ms)
+鉁?N4 close removes next before the old RPC settles (47.6293ms)
+鉁?N3 an unverified proposal or wrong challenge cannot count as fresh recovery (62.9171ms)
+鉁?N3 a verified new challenge received before old RPC completion becomes the next failure baseline (62.5984ms)
+鉁?N3 fresh validation while identity IO is pending prevents an unnecessary RPC (46.9585ms)
+鉁?N3 successive challenge changes while an old RPC is pending retain only the latest queued cycle (46.952ms)
+鉁?N4 stopping remains latched for old proof; only a later verified resume can rearm after the old RPC ends (62.6989ms)
+鉁?I-2 full launch recovery consumes the applied target after fresh open and coordinator loss (13618.9844ms)
+鉁?I-2 dispatched uncertain launch never retries or guesses success (11511.2814ms)
+鉁?I-2 a proven not-dispatched stale job still requires valid launch authorization (11472.284ms)
+鉁?I-2 an applied missing target is rejected before switch (7872.6279ms)
+鉁?I-2 an applied foreign-job target is rejected before switch (7846.981ms)
+鉁?I-2 an applied multiple target is rejected before switch (7861.049ms)
+鉁?I-2 confirmed dispatch waits for actual dual registration without launching again (12395.9675ms)
+鉁?I-2 a failed current-binding publication leaves the old run and no target business receipt (13468.8577ms)
+鈩?tests 36
+鈩?suites 0
+鈩?pass 36
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 86365.4878
+EXIT=0

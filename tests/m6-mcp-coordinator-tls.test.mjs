@@ -24,6 +24,7 @@ const work=path.resolve(import.meta.dirname,'..');
 const root=path.join(work,'artifacts','m6-ds3a-coordinator-tls');
 const coordinator=path.join(work,'stage','terminal-chat','coordinator.mjs');
 const preload=pathToFileURL(path.join(import.meta.dirname,'m6-mcp-coordinator-tls-preload.mjs')).href;
+const slowStatus=pathToFileURL(path.join(import.meta.dirname,'m6-mcp-coordinator-tls-slow-status.mjs')).href;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const freePort=()=>new Promise((resolve,reject)=>{const server=net.createServer();server.once('error',reject);server.listen(0,'127.0.0.1',()=>{const {port}=server.address();server.close(()=>resolve(port));});});
 async function makeCase(t,name,{cleanup=true}={}){const dir=path.join(root,name+'-'+randomUUID());await fs.mkdir(dir,{recursive:true});if(cleanup)t.after(()=>fs.rm(dir,{recursive:true,force:true}));return dir;}
@@ -49,7 +50,7 @@ async function waitForCall(h,event,{timeout=15000,predicate=()=>true}={}){
  }
  throw Error('timed out waiting for call '+event+'; calls='+JSON.stringify(await readCalls(h)));
 }
-async function startCoordinator(t,{name,dir,runtime,inject={}}){
+async function startCoordinator(t,{name,dir,runtime,inject={},extraPreloads=[]}){
  const directory=dir??await makeCase(t,name,{cleanup:false});
  const calls=path.join(directory,'calls.ndjson');
  const value=typeof runtime==='function'?runtime(directory):runtime;
@@ -57,7 +58,8 @@ async function startCoordinator(t,{name,dir,runtime,inject={}}){
  const fixture=path.join(directory,'fixture.json');
  await fs.writeFile(fixture,JSON.stringify({calls,version:'0.16.0-beta.2',terminals:[],agents:{},...inject}));
  const env={...process.env,NODE_OPTIONS:'',M6_COORDINATOR_TLS_FIXTURE:fixture};delete env.TERMINAL_CHAT_RUNTIME;
- const child=spawn(process.execPath,['--import',preload,coordinator,'--registry',directory,'--url','ws://127.0.0.1:1/ws'],{env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+ const imports=[];for(const item of extraPreloads)imports.push('--import',item);imports.push('--import',preload,coordinator,'--registry',directory,'--url','ws://127.0.0.1:1/ws');
+ const child=spawn(process.execPath,imports,{env,windowsHide:true,stdio:['ignore','pipe','pipe']});
  let stderr='',stdout='';child.stderr.on('data',chunk=>stderr+=chunk);child.stdout.on('data',chunk=>stdout+=chunk);
  const exit=new Promise(resolve=>child.once('exit',(code,signal)=>resolve({code,signal})));
  const handle={dir:directory,calls,child,exit,stderr:()=>stderr,stdout:()=>stdout,exited:false};exit.then(()=>{handle.exited=true;});
@@ -250,6 +252,7 @@ test('F4 replacing the coordinator lock stops accepting and revokes MCP before t
  await fs.writeFile(lockFile,JSON.stringify({...lease,token:randomUUID()}));
  await waitForCall(h,'listener-stop-accepting',{timeout:5000});
  await waitStatusFile(h.dir,row=>row.state==='unavailable'&&(row.code==='MCP_COORDINATOR_LEASE_LOST'||row.code==='MCP_COORDINATOR_STOPPED'),{timeout:5000});
+ await delay(500);assert.notEqual((await readStatusFile(h.dir)).state,'available');
  const request=await httpsRequest({port:httpsPort,path:'/',ca:ca.certPem}).then(value=>({status:value.status}),error=>({error}));
  assert(request.status===503||request.error,'new HTTPS request succeeded after lock loss');
  const result=await stopCoordinator(h);
@@ -312,6 +315,7 @@ test('F5 graceful close follows invalidate, stop accepting, mcp close, listener 
  cleanupTls(t,f);
  await waitForEvent(h,'mcp-listening');
  assert.equal((await stopCoordinator(h)).code,0);
+ assert.equal((await readStatusFile(h.dir)).state,'unavailable');
  const calls=await readCalls(h),at=event=>calls.findIndex(row=>row.event===event);
  for(const event of ['mcp-invalidate','listener-stop-accepting','mcp-close-start','mcp-close-end','listener-close-start','listener-close-end'])assert(at(event)>=0,event+' was not recorded');
  assert(at('mcp-invalidate')<at('listener-stop-accepting'));
@@ -408,6 +412,24 @@ test('R1 a running server error lets the real bridge open continue with an unava
  assert.equal(bridge.openFailed,false);assert(elapsed<5000,'open waited '+elapsed+'ms');assert.equal(bridge.intent.nativeMcpOpen,undefined);
  const binding=await waitBinding(directory,sid,row=>row.mcpAvailability?.code);assert.equal(binding.state,'running');assert.equal(binding.archived,undefined);assert.equal(binding.notice?.kind,'mcp-control-unavailable');
  const result=await stopCoordinator(h);assert.equal(result.code,1);
+});
+
+test('R4 a delayed available publication cannot overwrite server-error unavailable or revive context and issue an open',async t=>{
+ const {f,tlsRef}=await tlsFixture(),httpsPort=await freePort(),hookPort=await freePort(),directory=f.registry,sid='terminal-r4race';
+ const h=await startCoordinator(t,{name:'r4-race',dir:directory,runtime:fullRuntime({privateRoot:f.privateRoot,port:httpsPort,tlsRef,hookPort}),inject:{injectServerErrorMs:100},extraPreloads:[slowStatus]});
+ cleanupTls(t,f);
+ await waitForEvent(h,'mcp-unavailable',{predicate:row=>row.code==='MCP_TLS_LISTENER_SERVER_ERROR'});
+ await waitForEvent(h,'mcp-listening');
+ await waitForCall(h,'mcp-close-end',{timeout:10000});
+ const status=await waitStatusFile(directory,row=>row.state==='unavailable',{timeout:8000});assert.equal(status.state,'unavailable');
+ await delay(300);let context={ready:false};try{context=JSON.parse(await fs.readFile(path.join(directory,'native-mcp-context.json'),'utf8'));}catch{}
+ assert.equal(context.ready,false);
+ const runtime={...JSON.parse(await fs.readFile(path.join(directory,'terminal-chat-runtime.json'),'utf8')),managedEnabled:true,url:'ws://127.0.0.1:1/ws'};
+ const runtimeFile=path.join(directory,'bridge-runtime.json');await fs.writeFile(runtimeFile,JSON.stringify(runtime));await fs.mkdir(path.join(directory,'intents'),{recursive:true});
+ formalEnv(t,'actor');const bridge=new ManagedBridge({directory,runtimeFile,log(){},mcpStatusTimeoutMs:500,mcpContextTimeoutMs:500});bridge.bootCoordinator=async()=>{};
+ const started=Date.now();await bridge.open(sid,directory,true,{mcpServers:[]});const elapsed=Date.now()-started;
+ assert.equal(bridge.openFailed,false);assert(elapsed<5000,'open waited '+elapsed+'ms');assert.equal(bridge.intent.nativeMcpOpen,undefined);
+ assert.equal((await stopCoordinator(h)).code,1);
 });
 
 async function waitReadyContext(directory,{timeout=10000}={}){

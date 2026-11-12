@@ -229,3 +229,50 @@ F3/F6 的 open 测试使用真实 `ManagedBridge.open`、真实 coordinator 子�
 3. 运行期 `available` 被读到时若 server-error 恰在 `readReadyMcpContext` 期间发生，bridge 可能仍签发一次 open；coordinator 的 `activeConnection/listenerAlive` 会拒绝该 open，owner 现有通道会显示不可用。该竞态未作为已证实签发问题；R1 回归测试的是错误后 open。
 4. F6 的真实在途 HTTPS route 结算、F7 对已发布旧 HTTPS route 的拒绝，按裁定转 DS3b；本段 F5 的 legacy HTTP route 只验证 transport 结算原语。
 5. 未启动真实 daemon/Claude/模型/浏览器；未改用户 CA/env/配置；未触碰禁用端口或历史 PID 30336。
+
+## 返工 2（只修 R4）
+
+状态：DONE。基线/父提交 `9fa695643d8cedfcf743b6b91311a313fab6292d`；本返工独立本地提交。只改 `coordinator.mjs`，未改已验模块、`native-mcp-context`、`atomicJson`、`logging`、listener。
+
+### 1. R4 修复
+
+- **状态发布串行链**（`coordinator.mjs:37-58`）：`mcpStatusDesired` 保存最新期望状态，`publishMcpStatus` 一次只 `await atomicJson` 一次；写完后若期望已变，继续写下一次。每次循环取当时最新的 `mcpStatusDesired`，不在入队时捕获旧值。慢的 available rename 会阻塞后续 unavailable；最终落盘顺序与最新状态一致。
+- **终态闩锁**：`queueMcpStatus` 在 `unavailable`/`disabled` 入队时同步设置 `mcpStatusTerminal`；之后 `available`/`starting` 调用直接返回，不再发布。bootstrap 的 available 只有在闩锁未触发且 listener 仍就绪时调用。锁丢失、server-error、关闭都会先设闩锁再入链。
+- **context 不复活**（`coordinator.mjs:58,152`）：新增 `mcpCurrent=()=>!!mcp&&!mcpStatusTerminal&&mcpListenerReady&&!stopped`；主循环在 `mcp.connecting()` 前、`mcp.connected(nonce)` 前各检查一次；`connected` 返回后若 `mcpCurrent()` 已为 false（server-error/lock/close/stop），立即 `mcp.invalidate()` 把 ready 写回 false。bootstrap 成功路径也只在 `!mcpStatusTerminal` 时设 `mcpListenerReady=true` 并发布 available。
+- 旧/不全 runtime、bridge 状态文件读取、1s 短探测、owner notice 均保持返工 1 行为；未新增模块或 schema 字段。
+
+### 2. 测试
+
+| 项目 | 测试/结果 |
+|---|---|
+| R4 正式回归 | `R4 a delayed available publication cannot overwrite server-error unavailable or revive context and issue an open`（test:417）：慢 available rename 1600ms + 100ms server-error；最终 status `unavailable`、context `ready:false`、真实 `ManagedBridge.open` <5s、无 `nativeMcpOpen`。新 25 项全绿 |
+| 锁丢失不再 available | F4 在状态 unavailable 后延时 500ms 再读，断言不是 available（test:255） |
+| 关闭不再 available | F5 graceful close 在 stop 后断言状态 unavailable（test:318） |
+| 原有 24 项 | 全部保持通过 |
+
+### 3. 红绿证据
+
+| 项目 | exit/计数/时间 | 证据 |
+|---|---|---|
+| 新 suite / 系统 Node | 0；25 tests / 25 pass / 0 fail / 0 skip / 0 cancel；103.25s | `rework2/green-system.log` |
+| 新 suite / 固定 Node24 | 0；25/25；102.93s | `rework2/green-node24.log` |
+| R4 红（9fa6956） | 1；0/1 fail；最终状态被 late available 覆盖为 `available` | `rework2/red-r4-on-9fa6956.log` |
+| 定点回归 | 0；36/36；86.37s | `rework2/regression-targeted.log` |
+| HTTP19 | 0；19/19；3.28s | `rework2/http19.log` |
+| 语法/空白 | `node --check` coordinator + 两个测试 seam exit 0；`git -c core.whitespace=cr-at-eol diff --check` exit 0 | `rework2/hashes.json` |
+
+### 4. 改动位置（返工 2）
+
+- `stage/terminal-chat/coordinator.mjs:37-58`：状态发布链、最新期望状态、终态闩锁、`mcpCurrent`。
+- `stage/terminal-chat/coordinator.mjs:94,102,107,111,114,125,231`：disabled/starting/available/unavailable/lease-lost/stopped 改走 `queueMcpStatus`；available 受闩锁保护。
+- `stage/terminal-chat/coordinator.mjs:152`：主循环 connecting/connected 前检查，connected 后失效立即 invalidate。
+- `tests/m6-mcp-coordinator-tls.test.mjs:255,318,417`：锁丢失/关闭不再 available、R4 时序回归。
+- `tests/m6-mcp-coordinator-tls-slow-status.mjs`：测试专用延迟 seam。
+- `M6-MCP必要路径验收工具清单.md` §3c-2：返工 2 命令、短根前置、结果。
+
+### 5. 返工 2 残余边界
+
+1. R4 已消除“late available 覆盖 unavailable”和“关闭后 connected 重写 ready context”。状态链的最终落盘为最新期望状态；终态闩锁在进程内单实例有效，重启后由新 lock token/新状态覆盖。
+2. bridge 在 server-error **之前**已读到 available 且 context 已 ready 的窄竞态仍可能签发一次 open；coordinator 的 `listenerAlive/activeConnection` 会拒绝该 open，owner 既有通道显示不可用。该竞态不是 R4 的 late-overwrite/context-revive，未在本段扩大处理。
+3. F6 真实在途 HTTPS route 结算、F7 已发布旧 HTTPS route 拒绝仍按裁定转 DS3b。
+4. 未启动真实 daemon/Claude/模型/浏览器；未改用户 CA/env/配置；未触碰禁用端口或历史 PID 30336。

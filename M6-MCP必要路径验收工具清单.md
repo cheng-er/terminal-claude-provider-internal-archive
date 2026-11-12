@@ -103,6 +103,19 @@ R1 删除了 bridge 读 coordinator ndjson 的 `mcpListenerStatus`，改为 coor
 | 返工 1 定点回归 | 同 §3c 六文件命令 | 36 tests / 36 pass / 0 fail；exit 0；88.13s | `rework1/regression-targeted.log` |
 | 返工 1 HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19 tests / 19 pass / 0 fail；exit 0；3.30s | `rework1/http19.log` |
 
+### 3c-2 返工 2（R4 状态发布串行化与终态闩锁）
+
+R4 修复：coordinator 内维护一条状态发布链，前一次 `atomicJson` 完成后才写下一次，并每轮取最新期望状态；`unavailable`/`disabled` 进入终态闩锁，之后 `available`/`starting` 一律跳过；主循环 `mcp.connecting()/connected()` 前检查 `mcpCurrent()`（未关闭、闩锁未触发、listener 仍就绪、未停止），`connected` 后若已失效立即 `invalidate`，防止 ready context 复活。新增 `tests/m6-mcp-coordinator-tls-slow-status.mjs` 只延迟 available 的 temp rename 1600ms，用于复现独验时序。
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 返工 2 新 suite 绿（系统 Node） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 25 tests / 25 pass / 0 fail / 0 skip / 0 cancel；exit 0；103.25s | `artifacts/m6-ds3a-coordinator-tls/rework2/green-system.log` |
+| 返工 2 新 suite 绿（固定 Node24） | `M6_TLS_SHORT_ROOT=1 & '<node24>' --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 25 tests / 25 pass / 0 fail；exit 0；102.93s | `rework2/green-node24.log` |
+| R4 红（9fa6956 原产品） | 在 9fa6956 短路径副本中 `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 --test-name-pattern='R4 a delayed' tests/m6-mcp-coordinator-tls.test.mjs` | 0 pass / 1 fail；exit 1；最终状态被 late available 覆盖为 `available` | `rework2/red-r4-on-9fa6956.log` |
+| 返工 2 定点回归 | 同 §3c 六文件命令 | 36 tests / 36 pass / 0 fail；exit 0；86.37s | `rework2/regression-targeted.log` |
+| 返工 2 HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19 tests / 19 pass / 0 fail；exit 0；3.28s | `rework2/http19.log` |
+| 语法/空白 | `node --check` coordinator + 两个测试 seam；`git -c core.whitespace=cr-at-eol diff --check` | 均 exit 0 | `rework2/hashes.json` |
+
 边界与清理：
 
 - 每个 case 在 `artifacts/m6-ds3a-coordinator-tls/<case>-<uuid>/`；TLS 材料由 `tests/m6-mcp-registry-tls-fixtures.mjs` 生成，测试只删除本次自有的 `run-*` 根；短根 `.m6tls` 在测试后由执行者按本次绝对路径清理。子进程在 `t.after` 中 kill/await；不写、不复制私钥到证据。

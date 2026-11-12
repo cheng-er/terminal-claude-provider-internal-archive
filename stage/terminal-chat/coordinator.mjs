@@ -34,7 +34,28 @@ for(let attempt=0;!lease;attempt++)try{lease=await fs.open(lock,'wx');}catch(e){
 }
 await lease.writeFile(JSON.stringify({pid:process.pid,token,startedAt:new Date().toISOString()}));await lease.close();
 const assertRegistryOwner=async()=>{try{const value=JSON.parse(await fs.readFile(lock,'utf8'));return value?.pid===process.pid&&value?.token===token;}catch{return false;}};
-const writeMcpStatus=async(state,code=null)=>{try{await atomicJson(mcpStatusFile,{version:1,pid:process.pid,token,state,code,at:new Date().toISOString()});}catch(error){log('mcp-status-write-error',{code:error.code??'MCP_STATUS_WRITE_FAILED'});}};
+let mcpStatusDesired=null,mcpStatusPublishing=null,mcpStatusTerminal=null;
+async function publishMcpStatus(){
+ try{
+  while(mcpStatusDesired){
+   const current=mcpStatusDesired;
+   try{await atomicJson(mcpStatusFile,{version:1,pid:process.pid,token,state:current.state,code:current.code,at:new Date().toISOString()});}
+   catch(error){log('mcp-status-write-error',{code:error.code??'MCP_STATUS_WRITE_FAILED'});}
+   if(mcpStatusDesired===current)mcpStatusDesired=null;
+  }
+ }finally{
+  mcpStatusPublishing=null;
+  if(mcpStatusDesired)mcpStatusPublishing=publishMcpStatus();
+ }
+}
+const queueMcpStatus=(state,code=null)=>{
+ if(mcpStatusTerminal&&(state==='available'||state==='starting'))return mcpStatusPublishing??Promise.resolve();
+ if(state==='unavailable'||state==='disabled')mcpStatusTerminal={state,code};
+ mcpStatusDesired={state,code};
+ if(!mcpStatusPublishing)mcpStatusPublishing=publishMcpStatus();
+ return mcpStatusPublishing;
+};
+const mcpCurrent=()=>!!mcp&&!mcpStatusTerminal&&mcpListenerReady&&!stopped;
 const stateFile=path.join(directory,'bindings.json'),save=()=>atomicJson(stateFile,state);
 process.on('SIGTERM',()=>stopped=true);process.on('SIGINT',()=>stopped=true);
 const pause=async ms=>{const until=Date.now()+ms;while(!stopped&&Date.now()<until)await new Promise(r=>setTimeout(r,Math.min(250,until-Date.now())));};
@@ -70,7 +91,7 @@ try{
  let runtime={};try{runtime=JSON.parse(await fs.readFile(runtimeFile,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
  const hasNativeMcp=!!runtime.nativeMcpPrivateRoot,completeNativeMcp=hasNativeMcp&&runtime.nativeMcpHttpsPort!==undefined&&runtime.nativeMcpTlsRef!==undefined&&runtime.nativeMcpTlsVerification!==undefined;
  if(hasNativeMcp&&!completeNativeMcp){
-  mcpStatusEnabled=true;mcpUnavailable={code:'MCP_DISABLED'};await writeMcpStatus('disabled','MCP_DISABLED');
+  mcpStatusEnabled=true;mcpUnavailable={code:'MCP_DISABLED'};await queueMcpStatus('disabled','MCP_DISABLED');
   log('mcp-disabled',{reason:runtime.nativeMcpHttpsPort===undefined&&runtime.nativeMcpTlsRef===undefined&&runtime.nativeMcpTlsVerification===undefined?'legacy-runtime':'incomplete-runtime'});
  }
  if(completeNativeMcp){
@@ -78,19 +99,19 @@ try{
   const onMcpUnavailable=async reason=>{
    mcpListenerReady=false;
    if(reason==='close')return;
-   const code='MCP_TLS_LISTENER_SERVER_ERROR';mcpUnavailable={code};await writeMcpStatus('unavailable',code);log('mcp-unavailable',{code,reason});
+   const code='MCP_TLS_LISTENER_SERVER_ERROR';mcpUnavailable={code};await queueMcpStatus('unavailable',code);log('mcp-unavailable',{code,reason});
    if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));
    return mcp?.close().catch(error=>{log('mcp-close-error',{code:error.code??'MCP_SETTLEMENT_FAILED'});throw error;});
   };
   try{
-   await writeMcpStatus('starting',null);
+   await queueMcpStatus('starting',null);
    mcp=await createNativeMcpCoordinator({directory,runtime,url,bootToken:token,log,connectionAlive:()=>!stopped&&client?.isConnected===true,tlsVerification:runtime.nativeMcpTlsVerification,https:()=>tlsState,listenerAlive:()=>mcpListenerReady,ownerAlive:assertRegistryOwner});
    const material=await mcp.store.registryTls.readServer(runtime.nativeMcpTlsRef,{assertRegistryOwner});
    mcpListener=await startNativeMcpTlsListener({port:runtime.nativeMcpHttpsPort,tls:{keyPem:material.keyPem,certPem:material.certPem},handleRequest:(req,res)=>mcp.handle(req,res),onUnavailable:onMcpUnavailable});
-   tlsState=Object.freeze({origin:mcpListener.origin,tlsRef:Object.freeze({...runtime.nativeMcpTlsRef}),assertRegistryOwner});mcpListenerReady=true;await writeMcpStatus('available',null);
+   tlsState=Object.freeze({origin:mcpListener.origin,tlsRef:Object.freeze({...runtime.nativeMcpTlsRef}),assertRegistryOwner});if(!mcpStatusTerminal){mcpListenerReady=true;await queueMcpStatus('available',null);}
    log('mcp-listening',{origin:mcpListener.origin,tlsRef:tlsState.tlsRef.id});
   }catch(error){
-   const code=error?.code??'MCP_BOOTSTRAP_FAILED';mcpListenerReady=false;mcpUnavailable={code};await writeMcpStatus('unavailable',code);log('mcp-unavailable',{code});
+   const code=error?.code??'MCP_BOOTSTRAP_FAILED';mcpListenerReady=false;mcpUnavailable={code};await queueMcpStatus('unavailable',code);log('mcp-unavailable',{code});
    try{mcpListener?.stopAccepting();}catch{}
    try{await mcpListener?.close();}catch(closeError){log('mcp-listener-close-error',{code:closeError?.code??'MCP_TLS_LISTENER_CLOSE_FAILED'});}
    mcpListener=null;tlsState=null;
@@ -101,7 +122,7 @@ try{
  managed=runtime.managedEnabled?new ManagedOwner({directory,runtime:{...runtime,url},log,mcp,mcpStatus:()=>mcpUnavailable}):null;
  if(runtime.hookPort)hookServer=await startHookServer({directory,port:runtime.hookPort,log});
  recoverInteractions(directory);
- heartbeat=setInterval(async()=>{try{if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)throw Error('Coordinator lease replaced');const at=new Date();await fs.utimes(lock,at,at);}catch{stopped=true;mcpListenerReady=false;if(mcpStatusEnabled)void writeMcpStatus('unavailable','MCP_COORDINATOR_LEASE_LOST');try{mcpListener?.stopAccepting();}catch{}if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}},2000);
+ heartbeat=setInterval(async()=>{try{if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)throw Error('Coordinator lease replaced');const at=new Date();await fs.utimes(lock,at,at);}catch{stopped=true;mcpListenerReady=false;if(mcpStatusEnabled)void queueMcpStatus('unavailable','MCP_COORDINATOR_LEASE_LOST');try{mcpListener?.stopAccepting();}catch{}if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}},2000);
  try{
   state=JSON.parse(await fs.readFile(stateFile,'utf8'));
   if(state?.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings))throw new SyntaxError('Invalid bindings shape');
@@ -128,7 +149,7 @@ try{
    if(!client){
     clientVerified=false;client=new DaemonClient({url,clientId:'terminal-chat-coordinator',clientType:'cli',reconnect:{enabled:false}});const candidate=client;let wasConnected=false;
     unsubscribeConnection=client.subscribeConnectionStatus(status=>{if(client!==candidate)return;if(status.status==='connected')wasConnected=true;else if(wasConnected){wasConnected=false;if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}});
-    const nonce=await mcp?.connecting();await client.connect();clientVerified=compareVersions(client,log);if(!clientVerified)throw Object.assign(Error('Daemon version unavailable or mismatched'),{code:'DAEMON_VERSION_UNVERIFIED'});if(mcp)await mcp.connected(nonce);
+    const nonce=mcpCurrent()?await mcp.connecting():undefined;await client.connect();clientVerified=compareVersions(client,log);if(!clientVerified)throw Object.assign(Error('Daemon version unavailable or mismatched'),{code:'DAEMON_VERSION_UNVERIFIED'});if(nonce!==undefined&&mcpCurrent()){await mcp.connected(nonce);if(!mcpCurrent())await mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}
    }
    const {terminals}=await client.listTerminals(),live=new Map(terminals.map(t=>[t.id,t]));
    if(offlineSince!==null){log('daemon-recovered',{offlineMs:Date.now()-offlineSince});log.flushCounts();offlineSince=null;retryMs=500;}
@@ -207,7 +228,7 @@ try{
  }
 }finally{
  const failures=[];
- if(mcpStatusEnabled)await writeMcpStatus('unavailable','MCP_COORDINATOR_STOPPED');
+ if(mcpStatusEnabled)await queueMcpStatus('unavailable','MCP_COORDINATOR_STOPPED');
  if(mcp)try{await mcp.invalidate();}catch(error){failures.push(error);}
  try{mcpListener?.stopAccepting();}catch(error){failures.push(error);}
  mcpListenerReady=false;

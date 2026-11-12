@@ -1,0 +1,37 @@
+{
+  "createdAt": "2026-11-12T17:38:21.771Z",
+  "baseline": "9fa695643d8cedfcf743b6b91311a313fab6292d",
+  "logs": [
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework2/debug-r4.log",
+      "bytes": 460,
+      "sha256": "c6c7352684de1fcd3f0704afb44657dcde6fcf2d96e803856151abe26998f2a0"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework2/green-node24.log",
+      "bytes": 2438,
+      "sha256": "95415903e2198554d42daf4bca76cfad1bf978c2dc3326d609d16967e058488e"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework2/green-system.log",
+      "bytes": 2434,
+      "sha256": "e90215fe3108b427263a88bccfb64d8880891a4c0aa4680fa1fdec1117435450"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework2/http19.log",
+      "bytes": 2192,
+      "sha256": "7ad26ce6389024a94449f16579a3cdc2c15353738c057b4b49dc32be5db5eeae"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework2/red-r4-on-9fa6956.log",
+      "bytes": 1093,
+      "sha256": "a027125b90bafc148885a2e0a3f10f2b958f9865b4eb6cf4bfde7f4781c299a3"
+    },
+    {
+      "file": "artifacts/m6-ds3a-coordinator-tls/rework2/regression-targeted.log",
+      "bytes": 3465,
+      "sha256": "5bb00c340de32c151bd9a4ba5eb8bb3ab92b88454955fb1813b7dc07942c9062"
+    }
+  ],
+  "note": "rework2 evidence hashes; product hashes in rework2/hashes.json."
+}
