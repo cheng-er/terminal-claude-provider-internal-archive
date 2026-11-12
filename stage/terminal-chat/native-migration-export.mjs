@@ -9,10 +9,11 @@ const identifier=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
 const stable=v=>JSON.stringify(v,(_,x)=>object(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a.localeCompare(b))):x);
 const slash=v=>v.split(path.sep).join('/');
 const reviewPins={'dist/server/server/agent/agent-storage.js':'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6','dist/server/server/atomic-file.js':'93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c','dist/server/server/agent/agent-projections.js':'b5e54ba2a754e53c62602e8d0b778925820198b38f245988b912be1f622b1a65'};
+export const MIGRATION_COMPONENT_PINS=Object.freeze({'0.16.0-beta.1':Object.freeze({...reviewPins}),'0.16.0-beta.2':Object.freeze({...reviewPins})});
 const fieldClasses=new Set(['retained','expected-operation','contract-normalization','unrecognized-field-loss','unexplained-loss','unexplained-addition','unexplained-change']);
 const reviewHash=h=>h===null||typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
 function validFieldReview(r){
- if(!object(r)||r.kind!=='official-field-review'||r.engine!=='m6-c-field-boundary-v1'||r.scope!=='component-only'||r.productVersion!=='0.16.0-beta.1'||Object.entries(reviewPins).some(([k,h])=>r.componentHashes?.[k]!==h))return false;
+ if(!object(r)||r.kind!=='official-field-review'||r.engine!=='m6-c-field-boundary-v1'||r.scope!=='component-only'||!Object.hasOwn(MIGRATION_COMPONENT_PINS,r.productVersion)||Object.entries(MIGRATION_COMPONENT_PINS[r.productVersion]).some(([k,h])=>r.componentHashes?.[k]!==h))return false;
  const validRow=row=>object(row)&&typeof row.path==='string'&&row.path.startsWith('/')&&reviewHash(row.beforeHash)&&reviewHash(row.afterHash);
  if(!Array.isArray(r.arms)||r.arms.length!==2||!r.arms.every(object)||r.arms.map(a=>a.arm).join(',')!=='legacy,converted')return false;
  if(r.arms.some(a=>!Array.isArray(a.transitions)||!a.transitions.every(object)||a.transitions.map(t=>t.chain).join(',')!=='cold-load,title-write,apply-snapshot'||a.transitions.some(t=>!Array.isArray(t.rows)||!t.rows.length||t.rows.some(row=>!validRow(row)||!fieldClasses.has(row.classification)||row.classification==='retained'&&row.beforeHash!==row.afterHash))))return false;
@@ -66,7 +67,7 @@ export function exportSnapshot(options){
  const manifestRef=refOf(options.snapshotManifest),manifest=json(manifestRef);
  for(const [k,kind]of [['snapshotManifest','snapshot-manifest'],['candidate','candidate'],['version','package-version'],['config','conversion-config']])mark(refOf(options[k]),kind);
  if(!object(manifest)||manifest.v!==1)throw Error('Invalid snapshot manifest');
- if(manifest.productVersion!=='0.16.0-beta.1')issue('UNSUPPORTED_PRODUCT_VERSION',manifestRef);
+ if(!Object.hasOwn(MIGRATION_COMPONENT_PINS,manifest.productVersion))issue('UNSUPPORTED_PRODUCT_VERSION',manifestRef);
  const config=json(refOf(options.config)),version=json(refOf(options.version));
  if(config?.persistenceVersion!==1||config?.sessionKey!=='sessionId')issue('UNSUPPORTED_TERMINAL_PERSISTENCE_CONTRACT',refOf(options.config));
  if(version?.version!==manifest.productVersion)issue('SNAPSHOT_VERSION_CONFLICT',manifestRef);
@@ -118,6 +119,7 @@ export function exportSnapshot(options){
   if(reviewRef!==undefined){
    const acceptedRef=requireFile(reviewRef,'official-field-review','MISSING_FIELD_REVIEW'),review=acceptedRef?json(acceptedRef):undefined;
    if(!validFieldReview(review))issue('INVALID_FIELD_REVIEW',ref);
+   else if(review.productVersion!==manifest.productVersion)issue('FIELD_REVIEW_VERSION_MISMATCH',ref);
    else if(review.sourceSHA256!==reviewState.sourceSHA256)issue('FIELD_REVIEW_SOURCE_MISMATCH',ref);
    else {
     const allRows=review.arms.flatMap(a=>Array.isArray(a.transitions)?a.transitions.flatMap(t=>Array.isArray(t.rows)?t.rows:[]):[]),lossClasses=new Set(['unrecognized-field-loss','unexplained-loss','unexplained-addition','unexplained-change']);

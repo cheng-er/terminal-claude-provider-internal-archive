@@ -1,0 +1,23 @@
+{
+  "version": "0.16.0-beta.2",
+  "segments": [
+    {
+      "file": "bootstrap.js",
+      "startMarker": "const createAgentMcpSession = async",
+      "endMarker": "app.post(agentMcpRoute, handleAgentMcpRequest);",
+      "beta1SegmentSHA256": "f32a3193e7dc96af8e9579974659af228d54e430900a26ec47af190cf90d186f",
+      "beta2SegmentSHA256": "f32a3193e7dc96af8e9579974659af228d54e430900a26ec47af190cf90d186f",
+      "equal": true
+    },
+    {
+      "file": "agent/agent-manager.js",
+      "startMarker": "const paseoToolPolicy = this.paseoToolsEnabled",
+      "endMarker": "return { storedConfig, launchConfig, paseoToolPolicy };",
+      "beta1SegmentSHA256": "783896cac03422b90497a1c6d36a00090fa72bd73c058a0ca5885368fbb33d49",
+      "beta2SegmentSHA256": "783896cac03422b90497a1c6d36a00090fa72bd73c058a0ca5885368fbb33d49",
+      "equal": true
+    }
+  ],
+  "pinsChanged": false,
+  "unseenChangedRegionsNotCertified": true
+}

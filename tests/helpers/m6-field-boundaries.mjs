@@ -51,7 +51,7 @@ function runtimeInput(r){
   config:{...r.config,provider:r.provider,cwd:r.cwd,title:r.title},labels:r.labels,metadata:r.metadata,lifecycle:r.lastStatus,currentModeId:r.lastModeId,launchEnv:r.launchEnv,runtimeInfo:r.runtimeInfo,controls:r.controls,persistence:r.persistence,lastError:r.lastError,
   attention:{requiresAttention:r.requiresAttention??false,attentionReason:r.attentionReason,attentionTimestamp:r.attentionTimestamp?new Date(r.attentionTimestamp):undefined},internal:r.internal,background:r.background,owner:r.owner};
 }
-export async function auditFieldPair({root,ownershipFile,ownerToken,file,AgentStorage,controlsFromFeatures,parseFeature,componentHashes,logger}){
+export async function auditFieldPair({root,ownershipFile,ownerToken,file,AgentStorage,controlsFromFeatures,parseFeature,productVersion,componentHashes,logger}){
  const parent=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../artifacts/m6-c/rehearsal-fixtures'),relative=path.relative(parent,root);
  if(!relative||relative.startsWith('..')||path.isAbsolute(relative)||!path.basename(root).startsWith('case-'))throw Error('OWNERSHIP_REQUIRED');
  const marker=JSON.parse(fs.readFileSync(ownershipFile));if(marker.kind!=='m6-c-synthetic-fixture'||marker.root!==root||marker.ownerToken!==ownerToken)throw Error('OWNERSHIP_REQUIRED');
@@ -77,7 +77,7 @@ export async function auditFieldPair({root,ownershipFile,ownerToken,file,AgentSt
   }
  }
  const all=arms.flatMap(a=>a.transitions.flatMap(t=>t.rows)),paths=items=>[...new Set(items.map(r=>r.path))].sort();
- return {schemaVersion:1,kind:'official-field-review',engine:'m6-c-field-boundary-v1',scope:'component-only',productVersion:'0.16.0-beta.1',componentHashes,sourceSHA256:hash(bytes),
+ return {schemaVersion:1,kind:'official-field-review',engine:'m6-c-field-boundary-v1',scope:'component-only',productVersion,componentHashes,sourceSHA256:hash(bytes),
   arms,crossArm,baselineLossPaths:paths(arms[0].transitions.flatMap(t=>t.rows).filter(r=>blocking(r)&&r.afterHash===null)),normalizationPaths:paths(all.filter(r=>r.classification==='contract-normalization')),
   migrationAdditionalLossPaths:paths(crossArm.filter(r=>r.classification==='migration-additional-loss')),migrationAdditionalChangePaths:paths(crossArm.filter(r=>r.classification==='migration-additional-change')),
   blockingPaths:paths([...all.filter(blocking),...crossArm.filter(r=>r.classification!=='migration-target')]),daemonRestoreVerified:false};

@@ -5,17 +5,11 @@ import {fileURLToPath} from 'node:url';
 import {pathToFileURL} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {planHandlePatch} from '../../stage/terminal-chat/native-migration-export.mjs';
+import {planHandlePatch,MIGRATION_COMPONENT_PINS} from '../../stage/terminal-chat/native-migration-export.mjs';
 
 export const fixtureParent=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../artifacts/m6-c/rehearsal-fixtures');
-const version='0.16.0-beta.1';
 const electron='C:/Program Files/Paseo/Paseo.exe';
 const server='C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server';
-const pinned={
- 'dist/server/server/agent/agent-storage.js':'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6',
- 'dist/server/server/atomic-file.js':'93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c',
- 'dist/server/server/agent/agent-projections.js':'b5e54ba2a754e53c62602e8d0b778925820198b38f245988b912be1f622b1a65',
-};
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const parse=b=>JSON.parse(b.toString('utf8').replace(/^\uFEFF/,''));
 const json=b=>Buffer.from(JSON.stringify(b,null,2));
@@ -42,16 +36,17 @@ function component(o,request){
  guard(o);
  const code=`(async()=>{
  const fs=require('fs'),crypto=require('crypto'),path=require('path');const base=${JSON.stringify(server)},input=${JSON.stringify(request)},root=${JSON.stringify(o.root)},agents=${JSON.stringify(o.agentsRoot)};
- if(JSON.parse(fs.readFileSync(base+'/package.json')).version!==${JSON.stringify(version)})throw Error('OFFICIAL_VERSION_MISMATCH');
- for(const [f,h]of Object.entries(${JSON.stringify(pinned)}))if(crypto.createHash('sha256').update(fs.readFileSync(base+'/'+f)).digest('hex')!==h)throw Error('OFFICIAL_HASH_MISMATCH');
+ const version=JSON.parse(fs.readFileSync(base+'/package.json')).version,pins=${JSON.stringify(MIGRATION_COMPONENT_PINS)};
+ if(!Object.hasOwn(pins,version)||${JSON.stringify(request.mode==='seed'?null:parse(fs.readFileSync(o.versionFile)).version)}!==null&&version!==${JSON.stringify(request.mode==='seed'?null:parse(fs.readFileSync(o.versionFile)).version)})throw Error('OFFICIAL_VERSION_MISMATCH');
+ const pinned=pins[version];for(const [f,h]of Object.entries(pinned))if(crypto.createHash('sha256').update(fs.readFileSync(base+'/'+f)).digest('hex')!==h)throw Error('OFFICIAL_HASH_MISMATCH');
  const inside=p=>{const r=path.relative(root,p);if(!r||r==='..'||r.startsWith('..'+path.sep)||path.isAbsolute(r))throw Error('OUTSIDE_OWNED_ROOT');};
  if(input.injectWriteFailure){const rename=fs.promises.rename;fs.promises.rename=async(a,b)=>{if(b===input.file)throw Object.assign(Error('INJECTED_WRITE_FAILURE'),{code:'EIO'});return rename(a,b);};}
  const {AgentStorage}=await import('file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/agent/agent-storage.js');
  const logger={child(){return this},error(){throw Error('OFFICIAL_PARSE_FAILURE')},warn(){throw Error('OFFICIAL_WARNING')}};const s=new AgentStorage(agents,logger);await s.initialize();
- if(input.mode==='seed'){const files=[];for(const record of input.records){const file=s.buildRecordPath(record);inside(file);await s.upsert(record);files.push(file);}process.stdout.write(JSON.stringify({files,version:${JSON.stringify(version)}}));}
+ if(input.mode==='seed'){const files=[];for(const record of input.records){const file=s.buildRecordPath(record);inside(file);await s.upsert(record);files.push(file);}process.stdout.write(JSON.stringify({files,version}));}
  else if(input.mode==='upsert'){inside(input.file);if(s.buildRecordPath(input.record)!==input.file)throw Error('RELOCATION_FORBIDDEN');await s.upsert(input.record);process.stdout.write(JSON.stringify({written:true}));}
  else if(input.mode==='reload-rewrite'){inside(input.file);const loaded=await s.get(input.agentId);const loadedUnknownField=Object.hasOwn(loaded,'unknownFutureField');await s.setTitle(input.agentId,'SYNTHETIC-RELOADED');const raw=JSON.parse(fs.readFileSync(input.file,'utf8'));process.stdout.write(JSON.stringify({loadedUnknownField,persistedUnknownField:Object.hasOwn(raw,'unknownFutureField'),sameAgentId:raw.id===input.agentId}));}
- else if(input.mode==='field-audit'){inside(input.file);const {auditFieldPair}=await import(${JSON.stringify(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)),'m6-field-boundaries.mjs')).href)});const {controlsFromFeatures}=await import('file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/protocol/dist/option-controls.js');const {AgentFeatureSchema}=await import('file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/messages.js');const result=await auditFieldPair({root,ownershipFile:${JSON.stringify(o.ownershipFile)},ownerToken:${JSON.stringify(o.ownerToken)},file:input.file,AgentStorage,controlsFromFeatures,parseFeature:f=>AgentFeatureSchema.parse(f),componentHashes:${JSON.stringify(pinned)},logger});process.stdout.write(JSON.stringify(result));}
+ else if(input.mode==='field-audit'){inside(input.file);const {auditFieldPair}=await import(${JSON.stringify(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)),'m6-field-boundaries.mjs')).href)});const {controlsFromFeatures}=await import('file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/protocol/dist/option-controls.js');const {AgentFeatureSchema}=await import('file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/messages.js');const result=await auditFieldPair({root,ownershipFile:${JSON.stringify(o.ownershipFile)},ownerToken:${JSON.stringify(o.ownerToken)},file:input.file,AgentStorage,controlsFromFeatures,parseFeature:f=>AgentFeatureSchema.parse(f),productVersion:version,componentHashes:pinned,logger});process.stdout.write(JSON.stringify(result));}
  else throw Error('UNKNOWN_TEST_COMPONENT_MODE');
  })().catch(e=>{process.stdout.write(JSON.stringify({error:/^[A-Z0-9_]+$/.test(e.message)?e.message:'OFFICIAL_WRITE_FAILED'}));process.exitCode=1;});`;
  const p=spawnSync(electron,['-'],{input:code,encoding:'utf8',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});
@@ -61,9 +56,9 @@ function component(o,request){
 export function createFixture(count=2){
  fs.mkdirSync(fixtureParent,{recursive:true});const root=fs.mkdtempSync(path.join(fixtureParent,'case-')),sourceRoot=path.join(root,'source'),agentsRoot=path.join(sourceRoot,'agents');fs.mkdirSync(agentsRoot,{recursive:true});fs.mkdirSync(path.join(sourceRoot,'workspace'));
  const o={root,ownerToken:randomUUID(),ownershipFile:path.join(root,'.m6-c-owner.json'),sourceRoot,agentsRoot,transactionRoot:path.join(root,'transaction'),versionFile:path.join(sourceRoot,'version.json'),configFile:path.join(sourceRoot,'config.json'),candidateFile:path.join(sourceRoot,'candidate.json'),unmodifiedFile:path.join(sourceRoot,'delivery.json'),records:[path.join(agentsRoot,'seed-pending.json')]};
- fs.writeFileSync(o.ownershipFile,json({kind:'m6-c-synthetic-fixture',root,ownerToken:o.ownerToken}));fs.writeFileSync(o.versionFile,json({version}));fs.writeFileSync(o.configFile,json({providerId:'terminal-claude',persistenceVersion:1,sessionKey:'sessionId'}));fs.writeFileSync(o.candidateFile,json({synthetic:true}));fs.writeFileSync(o.unmodifiedFile,json({v:1,entries:[{id:'message-1',state:'delivered',body:'BODY-SENTINEL'}],recordMap:{'record-1':'message-1'}}));fs.writeFileSync(path.join(sourceRoot,'transcript.jsonl'),JSON.stringify({type:'user',uuid:'record-1',message:{content:'BODY-SENTINEL'}})+'\n');
+ fs.writeFileSync(o.ownershipFile,json({kind:'m6-c-synthetic-fixture',root,ownerToken:o.ownerToken}));fs.writeFileSync(o.versionFile,json({version:'seed-pending'}));fs.writeFileSync(o.configFile,json({providerId:'terminal-claude',persistenceVersion:1,sessionKey:'sessionId'}));fs.writeFileSync(o.candidateFile,json({synthetic:true}));fs.writeFileSync(o.unmodifiedFile,json({v:1,entries:[{id:'message-1',state:'delivered',body:'BODY-SENTINEL'}],recordMap:{'record-1':'message-1'}}));fs.writeFileSync(path.join(sourceRoot,'transcript.jsonl'),JSON.stringify({type:'user',uuid:'record-1',message:{content:'BODY-SENTINEL'}})+'\n');
  const records=Array.from({length:count},(_,i)=>({id:'agent-'+(i+1),provider:'terminal-claude',cwd:path.join(sourceRoot,'workspace'),createdAt:'2026-11-11T00:00:00Z',updatedAt:'2026-11-11T00:00:00Z',workspaceId:'ws-1',title:'BODY-SENTINEL',labels:{keep:'yes'},metadata:{nested:{keep:true}},lastStatus:'idle',config:{model:'readonly'},launchEnv:{TOKEN:'SYNTHETIC-ENV-SENTINEL'},persistence:{provider:'terminal-claude',sessionId:'terminal-acp-'+(i+1),nativeHandle:{keep:true},metadata:{custom:'kept'}},unknownFutureField:{keep:i+1}}));
- o.records=component(o,{mode:'seed',records}).files;
+ const seeded=component(o,{mode:'seed',records});o.records=seeded.files;fs.writeFileSync(o.versionFile,json({version:seeded.version}));
  // Noncanonical whitespace/CRLF intentionally proves byte-exact rollback.
  fs.writeFileSync(o.records[0],Buffer.from(JSON.stringify(records[0],null,1).replace(/\n/g,'\r\n')+'\r\n'));
  return o;
@@ -100,7 +95,7 @@ function compare(o,manifest,mode){
 }
 const canonicalPath=(agents,raw)=>{const {root}=path.win32.parse(raw.cwd),tail=raw.cwd.slice(root.length).replace(/[\\/]+$/,''),drive=root.replace(/[:\\/]+/g,'-').replace(/^-+|-+$/g,'');return path.join(agents,tail?(drive?drive+'-':'')+tail.replace(/[\\/]+/g,'-'):(drive||'root'),raw.id+'.json');};
 export function rehearse(o,hooks={}){return locked(o,()=>{
- if(parse(fs.readFileSync(o.versionFile)).version!==version)fail('VERSION_MISMATCH');
+ const version=parse(fs.readFileSync(o.versionFile)).version;if(!Object.hasOwn(MIGRATION_COMPONENT_PINS,version))fail('VERSION_MISMATCH');const pinned=MIGRATION_COMPONENT_PINS[version];
  if(fs.existsSync(o.transactionRoot)){
   const {manifest,journal}=loadTransaction(o);
   if(['rolled-back','aborted-before-write'].includes(journal.phase)){compare(o,manifest,'original');return journal;}

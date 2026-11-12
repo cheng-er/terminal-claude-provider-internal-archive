@@ -1,0 +1,37 @@
+✖ authorized beta.2 snapshot version is supported explicitly (265.04ms)
+✖ component version table is exact, immutable and retains beta.1 pins (0.4723ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 397.2657
+
+✖ failing tests:
+
+test at tests\m6-migration-export.test.mjs:117:1
+✖ authorized beta.2 snapshot version is supported explicitly (265.04ms)
+  AssertionError [ERR_ASSERTION]: [{"code":"UNSUPPORTED_PRODUCT_VERSION","location":"snapshot.json"}]
+
+  false !== true
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-migration-1111/tests/m6-migration-export.test.mjs:120:43)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-migration-export.test.mjs:122:1
+✖ component version table is exact, immutable and retains beta.1 pins (0.4723ms)
+  TypeError [Error]: Cannot convert undefined or null to object
+      at Object.keys (<anonymous>)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-migration-1111/tests/m6-migration-export.test.mjs:123:131)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

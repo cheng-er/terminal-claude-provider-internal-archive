@@ -6,12 +6,15 @@ import {spawnSync} from 'node:child_process';
 import {register} from '../stage/terminal-chat/hook/register.mjs';
 import {atomicJson} from '../stage/terminal-chat/registration.mjs';
 import {DeliveryQueue} from '../stage/terminal-chat/delivery.mjs';
-import {exportSnapshot, planHandlePatch} from '../stage/terminal-chat/native-migration-export.mjs';
+import {exportSnapshot, planHandlePatch,MIGRATION_COMPONENT_PINS} from '../stage/terminal-chat/native-migration-export.mjs';
 
 const root=path.resolve('artifacts/m6-c/export-fixtures');fs.mkdirSync(root,{recursive:true});
 const electron='C:/Program Files/Paseo/Paseo.exe';
 const official='file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/agent/';
-function officialRun(code){const p=spawnSync(electron,['-'],{input:code,encoding:'utf8',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});assert.equal(p.status,0,p.stderr);assert.ok(!p.stderr,p.stderr);return p.stdout;}
+function officialRun(code){
+ const check=`{const fs=require('fs'),crypto=require('crypto'),base='C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server',pins=${JSON.stringify(MIGRATION_COMPONENT_PINS)},version=JSON.parse(fs.readFileSync(base+'/package.json')).version;if(!Object.hasOwn(pins,version))throw Error('OFFICIAL_VERSION_MISMATCH');for(const [f,h]of Object.entries(pins[version]))if(crypto.createHash('sha256').update(fs.readFileSync(base+'/'+f)).digest('hex')!==h)throw Error('OFFICIAL_HASH_MISMATCH');}\n`;
+ const p=spawnSync(electron,['-'],{input:check+code,encoding:'utf8',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});assert.equal(p.status,0,p.stderr);assert.ok(!p.stderr,p.stderr);return p.stdout;
+}
 async function fixture(){
  const dir=fs.mkdtempSync(path.join(root,'case-')),registry=path.join(dir,'registry'),agents=path.join(dir,'agents');
  fs.mkdirSync(path.join(dir,'transcripts'));fs.mkdirSync(path.join(dir,'timelines'));
@@ -113,4 +116,13 @@ test('version-locked terminal patch rejects unsupported persistence contracts',a
 test('official storage BOM and malformed persistence types block export',async()=>{
  const f=await fixture();fs.writeFileSync(f.agentFile,Buffer.concat([Buffer.from('\uFEFF'),fs.readFileSync(f.agentFile)]));assert.ok(codes(exportSnapshot(f.options)).includes('OFFICIAL_STORAGE_BOM_UNSUPPORTED'));
  const raw=JSON.parse(fs.readFileSync(f.agentFile,'utf8').replace(/^\uFEFF/,''));raw.persistence.sessionId=42;fs.writeFileSync(f.agentFile,JSON.stringify(raw));assert.ok(codes(exportSnapshot(f.options)).includes('UNKNOWN_ACP_SESSION'));
+});
+test('authorized beta.2 snapshot version is supported explicitly',async()=>{
+ const f=await fixture();
+ const manifest=JSON.parse(fs.readFileSync(path.join(f.dir,'snapshot.json')));manifest.productVersion='0.16.0-beta.2';f.put('snapshot.json',manifest);f.put('version.json',{version:'0.16.0-beta.2'});f.put('config.json',{providerId:'terminal-claude',persistenceVersion:1,sessionKey:'sessionId',handleMode:'plugin-id',targetPaseoVersion:'0.16.0-beta.2'});
+ const p=exportSnapshot(f.options);assert.equal(p.offlineChecksPassed,true,JSON.stringify(p.issues));assert.equal(p.actualPaseoVersion,'0.16.0-beta.2');
+});
+test('component version table is exact, immutable and retains beta.1 pins',async()=>{
+ const {MIGRATION_COMPONENT_PINS:pins}=await import('../stage/terminal-chat/native-migration-export.mjs');assert.deepEqual(Object.keys(pins),['0.16.0-beta.1','0.16.0-beta.2']);
+ assert.equal(pins['0.16.0-beta.1']['dist/server/server/agent/agent-storage.js'],'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6');assert.equal(Object.keys(pins['0.16.0-beta.2']).length,3);assert.equal(pins['0.16.0-beta.3'],undefined);assert.ok(Object.isFrozen(pins)&&Object.values(pins).every(Object.isFrozen));
 });

@@ -1,0 +1,284 @@
+Installed 0.16.0-beta.2 read-only source
+auth.js
+1: import { compare, hashSync } from "bcryptjs";
+2: import { timingSafeEqual } from "node:crypto";
+3: import { matchesLocalCredential } from "./local-credential.js";
+4: export const DAEMON_PASSWORD_BCRYPT_COST = 12;
+5: export async function isBearerTokenValidAsync(input) {
+6:     if (!input.password) {
+7:         return true;
+8:     }
+9:     if (input.token === null) {
+10:         return false;
+11:     }
+12:     return compare(input.token, input.password);
+13: }
+14: export function hashDaemonPassword(password) {
+15:     return hashSync(password, DAEMON_PASSWORD_BCRYPT_COST);
+16: }
+17: export function extractHttpBearerToken(value) {
+18:     if (!value) {
+19:         return null;
+20:     }
+21:     const [scheme, ...tokenParts] = value.trim().split(/\s+/);
+22:     if (scheme !== "Bearer" || tokenParts.length !== 1) {
+23:         return null;
+24:     }
+25:     return tokenParts[0] ?? null;
+26: }
+27: export function extractWsBearerProtocol(value) {
+28:     if (!value) {
+29:         return null;
+30:     }
+31:     for (const protocol of value.split(",")) {
+32:         const trimmed = protocol.trim();
+33:         const segments = trimmed.split(".");
+34:         if (segments[0] === "paseo" && segments[1] === "bearer" && segments.length >= 3) {
+35:             return trimmed;
+36:         }
+37:     }
+38:     return null;
+39: }
+40: export function extractWsBearerToken(protocol) {
+41:     if (!protocol) {
+42:         return null;
+43:     }
+44:     const segments = protocol.split(".");
+45:     if (segments[0] !== "paseo" || segments[1] !== "bearer" || segments.length < 3) {
+46:         return null;
+47:     }
+48:     return segments.slice(2).join(".");
+49: }
+50: export function createRequireBearerMiddleware(auth, onReject) {
+51:     const password = auth?.password;
+52:     return (req, res, next) => {
+53:         if (!password || shouldBypassBearerAuth(req.method, req.path)) {
+54:             next();
+55:             return;
+56:         }
+57:         void (async () => {
+58:             try {
+59:                 const token = extractHttpBearerToken(req.header("authorization"));
+60:                 const localCredential = req.path === "/api/status" ? auth?.localCredential?.() : null;
+61:                 const isLocal = localCredential !== null &&
+62:                     localCredential !== undefined &&
+63:                     token !== null &&
+64:                     matchesLocalCredential(localCredential, token);
+65:                 if (!isLocal && !(await isBearerTokenValidAsync({ password, token }))) {
+66:                     onReject?.({
+67:                         path: req.path,
+68:                         method: req.method,
+69:                         hasToken: token !== null,
+70:                     });
+71:                     res.status(401).json({ error: "Unauthorized" });
+72:                     return;
+73:                 }
+74:                 next();
+75:             }
+76:             catch (error) {
+77:                 next(error);
+78:             }
+79:         })();
+80:     };
+81: }
+82: const SELF_AUTHENTICATING_ROUTES = new Set(["/api/files/download", "/mcp/agents"]);
+83: function isBearerFreeRoute(path) {
+84:     return path === "/api/health" || SELF_AUTHENTICATING_ROUTES.has(path);
+85: }
+86: export function shouldBypassBearerAuth(method, path) {
+87:     if (method === "OPTIONS") {
+88:         return true;
+89:     }
+90:     return isBearerFreeRoute(path);
+91: }
+92: /**
+93:  * Authorizes a request to the Agent MCP endpoint (/mcp/agents), which is exempt
+94:  * from the global daemon-password middleware. Accepts either the per-daemon-run
+95:  * capability token the daemon injects into its own agents' configs and MCP
+96:  * client, or a valid daemon-password bearer (so existing password-authenticated
+97:  * callers keep working). When no daemon password is configured the endpoint is
+98:  * open, matching the global middleware's behavior.
+99:  */
+100: export async function isAgentMcpRequestAuthorized(input) {
+101:     if (!input.password) {
+102:         return true;
+103:     }
+104:     const token = extractHttpBearerToken(input.authorizationHeader);
+105:     if (input.capabilityToken !== null && token !== null) {
+106:         // Constant-time compare; length-guard first because timingSafeEqual throws
+107:         // on differing buffer lengths.
+108:         const provided = Buffer.from(token);
+109:         const expected = Buffer.from(input.capabilityToken);
+110:         if (provided.length === expected.length && timingSafeEqual(provided, expected)) {
+111:             return true;
+112:         }
+113:     }
+114:     return isBearerTokenValidAsync({ password: input.password, token });
+115: }
+116: //# sourceMappingURL=auth.js.map
+agent/runtime-mcp-config.js
+1: export const PASEO_MCP_SERVER_NAME = "paseo";
+2: const PASEO_MCP_PATHNAME = "/mcp/agents";
+3: export function stripInternalPaseoMcpServer(config) {
+4:     const mcpServers = config.mcpServers;
+5:     if (!mcpServers) {
+6:         return config;
+7:     }
+8:     const paseoServer = mcpServers[PASEO_MCP_SERVER_NAME];
+9:     if (!paseoServer || !isInternalPaseoMcpServer(paseoServer)) {
+10:         return config;
+11:     }
+12:     const nextMcpServers = { ...mcpServers };
+13:     delete nextMcpServers[PASEO_MCP_SERVER_NAME];
+14:     const next = { ...config };
+15:     if (Object.keys(nextMcpServers).length > 0) {
+16:         next.mcpServers = nextMcpServers;
+17:     }
+18:     else {
+19:         delete next.mcpServers;
+20:     }
+21:     return next;
+22: }
+23: export function withRuntimePaseoMcpServer(params) {
+24:     const storedConfig = stripInternalPaseoMcpServer(params.config);
+25:     if (!params.mcpBaseUrl || storedConfig.mcpServers?.[PASEO_MCP_SERVER_NAME]) {
+26:         return storedConfig;
+27:     }
+28:     return {
+29:         ...storedConfig,
+30:         mcpServers: {
+31:             [PASEO_MCP_SERVER_NAME]: {
+32:                 type: "http",
+33:                 url: `${params.mcpBaseUrl}?callerAgentId=${params.agentId}`,
+34:                 ...(params.mcpAuthToken
+35:                     ? { headers: { Authorization: `Bearer ${params.mcpAuthToken}` } }
+36:                     : {}),
+37:             },
+38:             ...storedConfig.mcpServers,
+39:         },
+40:     };
+41: }
+42: function isInternalPaseoMcpServer(config) {
+43:     if (config.type !== "http" && config.type !== "sse") {
+44:         return false;
+45:     }
+46:     try {
+47:         return new URL(config.url).pathname === PASEO_MCP_PATHNAME;
+48:     }
+49:     catch {
+50:         return false;
+51:     }
+52: }
+53: //# sourceMappingURL=runtime-mcp-config.js.map
+bootstrap.js
+424:     const agentMcpAuthToken = randomUUID();
+425:     const listenTarget = parseListenString(config.listen);
+426:     const app = express();
+427:     app.set("trust proxy", resolveExpressTrustProxySetting(config));
+bootstrap.js
+1196:         const createAgentMcpSession = async (callerAgentId) => {
+1197:             const agentMcpServer = await createAgentMcpServer(createAgentToolHostDependencies({
+1198:                 callerAgentId,
+1199:                 paseoToolPolicy: callerAgentId
+1200:                     ? agentManager.getPaseoToolPolicy(callerAgentId)
+1201:                     : undefined,
+1202:             }));
+1203:             // Stateless mode: each HTTP request builds a fresh server + transport that is
+1204:             // torn down when the response closes, so no per-session state is retained between
+1205:             // requests. The agent control plane only lists and calls tools, neither of which
+1206:             // needs cross-request state, so sessions would only pin memory for the life of the
+1207:             // daemon (agents that exit without a clean DELETE never get reaped).
+1208:             const transport = new StreamableHTTPServerTransport({
+1209:                 sessionIdGenerator: undefined,
+1210:                 // NOTE: We enforce a Vite-like host allowlist at the app/websocket layer.
+1211:                 // StreamableHTTPServerTransport's built-in check requires exact Host header matches.
+1212:                 enableDnsRebindingProtection: false,
+1213:             });
+1214:             Object.assign(transport, {
+1215:                 onerror: (err) => {
+1216:                     logger.error({ err }, "Agent MCP transport error");
+1217:                 },
+1218:             });
+1219:             await agentMcpServer.connect(transport);
+1220:             return { server: agentMcpServer, transport };
+1221:         };
+1222:         const runAgentMcpRequest = async (req, res) => {
+bootstrap.js
+1222:         const runAgentMcpRequest = async (req, res) => {
+1223:             if (!mcpEnabled) {
+1224:                 res.status(404).json({ error: "Agent MCP endpoint disabled" });
+1225:                 return;
+1226:             }
+1227:             // This route is exempt from the global daemon-password middleware, so it
+1228:             // authenticates here using the injected capability token (or a valid
+1229:             // daemon password). Without this, a password-protected daemon would be
+1230:             // wide open on its agent control plane.
+1231:             if (!(await isAgentMcpRequestAuthorized({
+1232:                 password: config.auth?.password,
+1233:                 capabilityToken: agentMcpAuthToken,
+1234:                 authorizationHeader: req.header("authorization"),
+1235:             }))) {
+1236:                 res.status(401).json({ error: "Unauthorized" });
+1237:                 return;
+1238:             }
+1239:             if (config.mcpDebug) {
+1240:                 logger.debug({
+1241:                     method: req.method,
+1242:                     url: req.originalUrl,
+1243:                     sessionId: req.header("mcp-session-id"),
+1244:                     authorization: req.header("authorization") ? MCP_DEBUG_SECRET : undefined,
+1245:                     body: describeMcpDebugPayload(req.body),
+1246:                 }, "Agent MCP request");
+1247:             }
+1248:             try {
+1249:                 // Stateless: GET (standalone SSE) and DELETE (session termination) have no
+1250:                 // meaning without sessions. The MCP client tolerates 405 on the GET stream
+1251:                 // and never issues a DELETE because it is never handed a session id.
+1252:                 if (req.method !== "POST") {
+1253:                     res.status(405).json({
+1254:                         jsonrpc: "2.0",
+1255:                         error: {
+1256:                             code: -32000,
+1257:                             message: "Method not allowed",
+1258:                         },
+1259:                         id: null,
+1260:                     });
+1261:                     return;
+1262:                 }
+1263:                 const callerAgentIdRaw = req.query.callerAgentId;
+1264:                 let callerAgentId;
+1265:                 if (typeof callerAgentIdRaw === "string") {
+1266:                     callerAgentId = callerAgentIdRaw;
+1267:                 }
+1268:                 else if (Array.isArray(callerAgentIdRaw) && typeof callerAgentIdRaw[0] === "string") {
+1269:                     callerAgentId = callerAgentIdRaw[0];
+1270:                 }
+1271:                 const { server, transport } = await createAgentMcpSession(callerAgentId);
+1272:                 res.on("close", () => {
+1273:                     void transport.close();
+1274:                     void server.close();
+1275:                 });
+1276:                 await transport.handleRequest(req, res, req.body);
+1277:             }
+1278:             catch (err) {
+1279:                 logger.error({ err }, "Failed to handle Agent MCP request");
+1280:                 if (!res.headersSent) {
+1281:                     res.status(500).json({
+1282:                         jsonrpc: "2.0",
+1283:                         error: {
+1284:                             code: -32603,
+1285:                             message: "Internal MCP server error",
+1286:                         },
+1287:                         id: null,
+1288:                     });
+1289:                 }
+1290:             }
+1291:         };
+1292:         const handleAgentMcpRequest = (req, res) => {
+1293:             void runAgentMcpRequest(req, res);
+1294:         };
+1295:         app.post(agentMcpRoute, handleAgentMcpRequest);
+1296:         app.get(agentMcpRoute, handleAgentMcpRequest);
+1297:         app.delete(agentMcpRoute, handleAgentMcpRequest);
+1298:         logger.info({ route: agentMcpRoute, enabled: mcpEnabled }, "Agent MCP route mounted");
+1299:     }

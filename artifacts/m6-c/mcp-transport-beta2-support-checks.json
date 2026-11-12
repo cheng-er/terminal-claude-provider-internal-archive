@@ -1,0 +1,11 @@
+{
+  "packageVersion": "0.16.0-beta.2",
+  "testExit": 0,
+  "tests": 96,
+  "pass": 96,
+  "fail": 0,
+  "skipped": 0,
+  "originalFieldArtifactsRestored": true,
+  "daemonStarted": false,
+  "beta1BinaryRerun": false
+}

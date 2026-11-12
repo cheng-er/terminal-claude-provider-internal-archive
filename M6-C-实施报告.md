@@ -116,3 +116,13 @@
 2. 分别在cold open/ready、setTitle、配置更新及一次合成turn完成后的落盘点导出原始record。重点核对**真实provider.describePersistence或persistence事件重新生成的handle**：官方plugin-provider的persistenceHandle会构造新handle，本轮runtimeInput沿用已加载handle，未覆盖这个真实差异。逐路径检查nativeHandle、自定义metadata及全部非目标字段，不得因组件测试保留就预判daemon也保留。
 3. 用相同操作与精确白名单比较两组：明确报告baseline同样变化、仅转换组变化，以及规则外损失。兼容折叠必须满足上表的精确值/hash关系；无关字段损失即保留现场并阻断。真实时间因新操作推进与同一时刻格式规范化应分开记录。
 4. 原件包含未知字段或实际历史/队列/审批/通知时，不能把本次合成记录的零新增损失当豁免；继续执行补充2的回放、receipt/ack及完成通知计数步骤。由主会话裁定真实字段边界与损失处理，C不越权启动daemon或替核心补字段。
+
+## 补充5授权增量：精确beta.2组件支持（独立于MCP传输实现）
+
+安装包外部更新到 **0.16.0-beta.2** 后，旧beta.1-only装载器按约定报OFFICIAL_VERSION_MISMATCH；不把它当成功。主会话核查并明确批准双版本表后，新增导出 `MIGRATION_COMPONENT_PINS`：只接受 **0.16.0-beta.1 / 0.16.0-beta.2**，每个版本精确锁定agent-storage、atomic-file、agent-projections三份SHA-256，表及内部项冻结。两版这三份源码hash相同，beta.1条目与历史证据保持不变。没有通配版本或跳过hash。
+
+两个官方组件装载入口（rehearsal helper与export测试helper）先读实际包版本，再逐份验证该版本对应hash，才import/使用组件；rehearsal写回还要求fixture的目标版本与实际组件版本一致。新fixture记录实测版本，审阅收据记录实际组件版本；产品预检按相同精确表校验收据，并拒绝收据/目标快照版本不符。增加beta.2正例、双版本精确/不可变表测试，保留未知版本、错误源码hash、错误收据版本等拒绝路径。
+
+只读差异证据 `artifacts/m6-c/mcp-transport-beta2-hashes.json`：auth/runtime-MCP和三份锁定组件等hash未变；bootstrap、agent-manager整文件变更。`mcp-transport-beta2-segments.json`显示已冻结MCP HTTP/stateless处理片段及运行时MCP注入片段逐字相同。未认证其余变更区域、真实daemon/provider恢复或通知回放。
+
+验证：四份迁移/字段测试联合 **96/96通过，退出0，失败/跳过0**，见 `mcp-transport-beta2-support-tests.log` / `mcp-transport-beta2-support-checks.json`；新双版本测试先2项失败再修复，红测日志 `mcp-transport-beta2-support-red.log`。本次运行在beta.2安装环境，不宣称重新运行了历史beta.1二进制。保留工作区原有六份字段产物的字节内容与未提交状态；未与未收尾的native-mcp-transport实现绑成同一提交。
