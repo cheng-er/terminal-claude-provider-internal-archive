@@ -1,0 +1,6 @@
+{
+  "status": "closed",
+  "requiresAttention": true,
+  "attentionReason": "error",
+  "lastError": "Plugin process exited: terminal-claude-provider"
+}

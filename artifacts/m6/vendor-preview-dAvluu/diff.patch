@@ -1,0 +1,1158 @@
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\NOTICE" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\NOTICE"
+index 39fc8d8..f7277d2 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\NOTICE"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\NOTICE"
+@@ -1,3 +1,3 @@
+-Paseo 0.16.0-beta.1 — Copyright Mohamed Boudra. Apache-2.0, see LICENSE.
++Paseo 0.16.0-beta.2 — Copyright Mohamed Boudra. Apache-2.0, see LICENSE.
+ Pure task-state and provider-notices copied byte-for-byte; usage/compaction and thinking validation/setter extracted verbatim from claude/agent.js via vendor-sync.mjs --rules-only.
+ No provider, query, process startup or API code is included. Source hashes and files are pinned in VERSION.json. Existing claude-model-manifest.mjs is unchanged.
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\VERSION.json" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\VERSION.json"
+index f40d121..a5f90bc 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\VERSION.json"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\VERSION.json"
+@@ -1,8 +1,8 @@
+ {
+   "schema": 1,
+   "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar",
+-  "paseoVersion": "0.16.0-beta.1",
+-  "syncedAt": "2026-11-12T00:01:02.859Z",
++  "paseoVersion": "0.16.0-beta.2",
++  "syncedAt": "2026-11-12T01:15:48.083Z",
+   "entries": [
+     "@getpaseo/client/dist/daemon-client.js",
+     "@getpaseo/client/dist/index.js"
+@@ -10,12 +10,12 @@
+   "packages": [
+     {
+       "name": "@getpaseo/client",
+-      "version": "0.16.0-beta.1",
++      "version": "0.16.0-beta.2",
+       "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\client"
+     },
+     {
+       "name": "@getpaseo/protocol",
+-      "version": "0.16.0-beta.1",
++      "version": "0.16.0-beta.2",
+       "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\protocol"
+     },
+     {
+@@ -25,7 +25,7 @@
+     },
+     {
+       "name": "@getpaseo/relay",
+-      "version": "0.16.0-beta.1",
++      "version": "0.16.0-beta.2",
+       "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\relay"
+     },
+     {
+@@ -79,7 +79,7 @@
+     "node_modules/@getpaseo/client/dist/terminals/index.js": "2a328b6b07d970b3136493869acaf7c87e946aba32a8b86ad588abcdb86bf9b4",
+     "node_modules/@getpaseo/client/dist/timeline-subscription/index.js": "cdbdc1f10b19470c1396cd78c5511d7135cb0cf5956cf4c40650df2125546eb7",
+     "node_modules/@getpaseo/client/LICENSE": "0a63a0251c524c61cbc2d308d6511d324924d5075b4b30d07a33a390d42cca37",
+-    "node_modules/@getpaseo/client/package.json": "6ddf1d6bc52a147bd8d8143301427f6fd5007ce48f6d4180422445d649f65684",
++    "node_modules/@getpaseo/client/package.json": "e581a58645ca4de8f0668726c56508c1da47ef16606cb0f6404291e5886d8023",
+     "node_modules/@getpaseo/protocol/dist/agent-labels.js": "d1dcf60ad4a2a0c73a6f569c9534bcf2fc9e6d813ef030603b5f4611f5a213f7",
+     "node_modules/@getpaseo/protocol/dist/agent-lifecycle.js": "fb275fd9b9144e83c96e359f3e580c62a2a880b8b6411ebf01142af5b2252e54",
+     "node_modules/@getpaseo/protocol/dist/agent-message.js": "ea8e17be57c94b299b229332d477e9083aeba5c8de2b0f2730d12e0fcc18f395",
+@@ -123,7 +123,7 @@
+     "node_modules/@getpaseo/protocol/dist/websocket-message-limit.js": "6528f58bf8128732d5aa59ab21306549b019277340d465b688f7057b48f383f4",
+     "node_modules/@getpaseo/protocol/dist/workspace-labels.js": "dfaf7c4ad3c1ac2755e861b9dcb5a8f42c0cdde581c1ebce880da989b9b8e02d",
+     "node_modules/@getpaseo/protocol/LICENSE": "0a63a0251c524c61cbc2d308d6511d324924d5075b4b30d07a33a390d42cca37",
+-    "node_modules/@getpaseo/protocol/package.json": "55e549ec1a0d669853e9240445e72ba509a4b0ea76b83669de14e91ae61ba872",
++    "node_modules/@getpaseo/protocol/package.json": "87a48bcf2a8e5ac492b590650a51e03d90b3627762d05517c49ddb5f569fb9bd",
+     "node_modules/@getpaseo/relay/dist/base64.js": "26c8947057483b6939ea58d712617ac5f9ff95e720404c8a0e779e105152bb38",
+     "node_modules/@getpaseo/relay/dist/crypto.js": "7d45536ad443b045c24b8b5d897bc937486b6e4dc7e17752312fa4dc6a919882",
+     "node_modules/@getpaseo/relay/dist/e2ee.js": "403ed08b84a58475f6692639bb5465f97b64d224acc6588550426d998af98791",
+@@ -135,7 +135,7 @@
+     "node_modules/@getpaseo/relay/dist/protected-records.js": "d2f93be717760c43c59a8cf887e61b3ed11dda61e352abe193c2faafcf9265ed",
+     "node_modules/@getpaseo/relay/dist/secure-channel.js": "b32732aa425f33fb845740c96ff6e09d9ecb54c7b67d841a25a00cadc5a8099e",
+     "node_modules/@getpaseo/relay/LICENSE": "0a63a0251c524c61cbc2d308d6511d324924d5075b4b30d07a33a390d42cca37",
+-    "node_modules/@getpaseo/relay/package.json": "d73acff4580cbf2f0290f5ba7f5d35be7e917f1ff7e83c1d9e35e392b6bcda66",
++    "node_modules/@getpaseo/relay/package.json": "c2845a37d3c4fe656d9357f0a8edc7ac3815223468d56953d91ce13808880c50",
+     "node_modules/@noble/ciphers/_arx.js": "ead142ba410404c0698bb80e0d6f77780799bb77a9e3b098cf0f9fca1c486e37",
+     "node_modules/@noble/ciphers/_poly1305.js": "5d2afd73b40dbafb7b6740c6e6388e7123c79a4e57306861b28c5734925fa84d",
+     "node_modules/@noble/ciphers/_polyval.js": "735b078133e0c5a97dd984a21389f152dc7958b283f52504f6f0906ded243fa5",
+@@ -269,10 +269,10 @@
+     "task-state.mjs": "514e17f1f0ea7700a74f7ed52be65cf0370195a8b1bc9860f0fcf715ef424433",
+     "LICENSE": "79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3",
+     "claude-model-manifest.mjs": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5",
+-    "NOTICE": "bb7905f867828a35e1d2c06e3af6df7d62224404eac41f1b3e1c79633c37a2a5"
++    "NOTICE": "dd287a3401bffa2a8db9066687ccb44f721b252bad04c426be396b425422b38e"
+   },
+   "pureRules": {
+-    "source": "Paseo 0.16.0-beta.1 read-only source",
++    "source": "Paseo 0.16.0-beta.2 read-only source",
+     "sourceAgentSha256": "4932cc7b75da8c302f6bdeb0601686eb365484aa4082f36055f2175e30c8b007",
+     "modelManifestSha256": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5",
+     "entries": [
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\package.json" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\node_modules\\@getpaseo\\client\\package.json"
+index 785e2dc..d7cda16 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\package.json"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\node_modules\\@getpaseo\\client\\package.json"
+@@ -1,6 +1,6 @@
+ {
+   "name": "@getpaseo/client",
+-  "version": "0.16.0-beta.1",
++  "version": "0.16.0-beta.2",
+   "description": "Paseo client SDK package",
+   "license": "Apache-2.0",
+   "files": [
+@@ -49,8 +49,8 @@
+     "measure:diff-materialization": "tsx scripts/measure-diff-materialization.ts"
+   },
+   "dependencies": {
+-    "@getpaseo/protocol": "0.16.0-beta.1",
+-    "@getpaseo/relay": "0.16.0-beta.1",
++    "@getpaseo/protocol": "0.16.0-beta.2",
++    "@getpaseo/relay": "0.16.0-beta.2",
+     "ws": "^8.20.0",
+     "zod": "^4.4.3"
+   },
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\package.json" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\node_modules\\@getpaseo\\protocol\\package.json"
+index 56a3ddb..bf81c7d 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\package.json"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\node_modules\\@getpaseo\\protocol\\package.json"
+@@ -1,6 +1,6 @@
+ {
+   "name": "@getpaseo/protocol",
+-  "version": "0.16.0-beta.1",
++  "version": "0.16.0-beta.2",
+   "description": "Paseo shared protocol schemas and wire types",
+   "license": "Apache-2.0",
+   "files": [
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\package.json" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\node_modules\\@getpaseo\\relay\\package.json"
+index bec31bf..dc4fb97 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\package.json"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\candidate\\vendor\\node_modules\\@getpaseo\\relay\\package.json"
+@@ -1,6 +1,6 @@
+ {
+   "name": "@getpaseo/relay",
+-  "version": "0.16.0-beta.1",
++  "version": "0.16.0-beta.2",
+   "description": "Paseo relay for bridging daemon and client connections",
+   "license": "Apache-2.0",
+   "files": [
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\agent-manager.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\agent-manager.js"
+index f0c3c1d..c25abf6 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\agent-manager.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\agent-manager.js"
+@@ -886,6 +886,7 @@ export class AgentManager {
+             purpose: "interactive",
+             workspaceId: options.workspaceId ?? null,
+             title: options.initialTitle ?? storedConfig.title ?? null,
++            background: options.background,
+             labels: options.labels ?? {},
+             metadata: options.metadata ?? {},
+         });
+@@ -953,6 +954,7 @@ export class AgentManager {
+             purpose,
+             workspaceId,
+             title: record?.title ?? mergedConfig.title ?? null,
++            background: options?.background,
+             ...agentEntityData(record ?? options),
+         });
+         const providerLaunchConfig = this.resolveProviderLaunchConfig(launchConfig, launchContext);
+@@ -1072,6 +1074,7 @@ export class AgentManager {
+             purpose: "interactive",
+             workspaceId: existing.workspaceId,
+             title: await this.resolveInitialPersistedTitle(agentId, existing.config, null),
++            background: existing.background,
+             labels: existing.labels,
+             metadata: existing.metadata,
+         });
+@@ -1363,8 +1366,8 @@ export class AgentManager {
+             this.dispatch({ type: "provider_subagent", event });
+         }
+     }
+-    async archiveAgent(agentId) {
+-        return this.runLifecycleMutation(agentId, () => this.archiveAgentUnlocked(agentId));
++    async archiveAgent(agentId, archivedAt) {
++        return this.runLifecycleMutation(agentId, () => this.archiveAgentUnlocked(agentId, archivedAt));
+     }
+     async archiveAgentUnlocked(agentId, requestedArchivedAt) {
+         const agent = this.requireAgent(agentId);
+@@ -1392,12 +1395,13 @@ export class AgentManager {
+         if (!stored) {
+             throw new Error(`Agent ${agentId} not found in storage after snapshot`);
+         }
+-        const { archivedAt } = await this.markRecordArchived(stored, requestedArchivedAt);
+-        agent.updatedAt = new Date(archivedAt);
++        const archivedRecord = await this.markRecordArchived(stored, requestedArchivedAt);
++        const { archivedAt } = archivedRecord;
++        agent.updatedAt = new Date(archivedRecord.updatedAt);
+         await this.closeAgentRuntime(agentId);
+         await this.syncNativeArchiveState(stored.provider, stored.persistence, "archive");
+         this.discardRetainedAgentState(agentId);
+-        await this.cascadeArchiveChildren(stored);
++        await this.cascadeArchiveChildren(archivedRecord);
+         return { archivedAt };
+     }
+     // Children created via the MCP `create_agent` tool carry the parent-agent-id
+@@ -1436,10 +1440,10 @@ export class AgentManager {
+                     }
+                 }
+                 else if (this.agents.has(currentChild.id)) {
+-                    await this.archiveAgentUnlocked(currentChild.id);
++                    await this.archiveAgentUnlocked(currentChild.id, parent.archivedAt);
+                 }
+                 else {
+-                    await this.archiveSnapshotUnlocked(currentChild.id, new Date().toISOString());
++                    await this.archiveSnapshotUnlocked(currentChild.id, parent.archivedAt);
+                 }
+             });
+         }
+@@ -1455,13 +1459,13 @@ export class AgentManager {
+                 if (!current || getParentAgentIdFromLabels(current.labels) !== parentAgentId) {
+                     return;
+                 }
+-                await this.archiveAgentUnlocked(current.id);
++                await this.archiveAgentUnlocked(current.id, parent.archivedAt);
+             });
+         }
+     }
+     async markRecordArchived(record, archivedAt = new Date().toISOString()) {
+         const archivedRecord = await this.persistArchivedRecord(record, {
+-            archivedAt,
++            archivedAt: record.archivedAt ?? archivedAt,
+             updatedAt: archivedAt,
+         });
+         if (this.agents.has(record.id)) {
+@@ -1910,7 +1914,7 @@ export class AgentManager {
+         if (!nextRecord.internal)
+             this.dispatchStoredAgentState(nextRecord);
+         await this.fireAgentArchived(agentId);
+-        await this.cascadeArchiveChildren(record);
++        await this.cascadeArchiveChildren(nextRecord);
+         return nextRecord;
+     }
+     async unarchiveSnapshot(agentId, updates) {
+@@ -4370,6 +4374,7 @@ export class AgentManager {
+                 purpose: opening?.purpose ?? "interactive",
+                 env: { ...env },
+                 title: opening?.title ?? null,
++                background: opening?.background === true,
+                 ...agentEntityData(opening),
+                 tools: [],
+                 mcpServers: {},
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\providers\\codex-app-server-agent.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\providers\\codex-app-server-agent.js"
+index e34d259..cf539d6 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\providers\\codex-app-server-agent.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\providers\\codex-app-server-agent.js"
+@@ -833,6 +833,26 @@ export function mapCodexPlanToToolCall(params) {
+         },
+     };
+ }
++// Codex reports each model-stream reconnect as an `error` notification with `willRetry: true`.
++// One status line per reconnect run shows the latest attempt and settles when the turn moves on.
++function mapCodexStreamRetryToStatusLine(retry, outcome) {
++    const base = {
++        type: "tool_call",
++        callId: retry.callId,
++        name: "codex_retry",
++        detail: {
++            type: "plain_text",
++            label: outcome.status === "completed" ? "Reconnected" : retry.message,
++            ...(retry.details ? { text: retry.details } : {}),
++            icon: "sparkles",
++        },
++        metadata: { synthetic: true, source: "codex_stream_retry" },
++    };
++    if (outcome.status === "failed") {
++        return { ...base, status: "failed", error: outcome.error };
++    }
++    return { ...base, status: outcome.status, error: null };
++}
+ function buildPlanPermissionActions(options) {
+     const actions = [
+         {
+@@ -1720,6 +1740,24 @@ const TurnCompletedNotificationSchema = z
+         .passthrough(),
+ })
+     .passthrough();
++const TurnErrorNotificationSchema = z
++    .object({
++    threadId: z.string().optional(),
++    willRetry: z.boolean(),
++    error: z
++        .object({
++        message: z.string(),
++        additionalDetails: z.string().nullable().optional(),
++    })
++        .passthrough(),
++})
++    .passthrough();
++const WarningNotificationSchema = z
++    .object({
++    threadId: z.string().nullable().optional(),
++    message: z.string(),
++})
++    .passthrough();
+ const TurnPlanUpdatedNotificationSchema = z
+     .object({
+     threadId: z.string().optional(),
+@@ -2004,6 +2042,28 @@ const CodexNotificationSchema = z.union([
+         method,
+         params,
+     })),
++    z.object({ method: z.literal("error"), params: TurnErrorNotificationSchema }).transform(({ params }) => ({
++        kind: "turn_error",
++        message: params.error.message,
++        details: params.error.additionalDetails ?? null,
++        willRetry: params.willRetry,
++        threadId: params.threadId ?? null,
++    })),
++    z.object({ method: z.literal("error"), params: z.unknown() }).transform(({ method, params }) => ({
++        kind: "invalid_payload",
++        method,
++        params,
++    })),
++    z.object({ method: z.literal("warning"), params: WarningNotificationSchema }).transform(({ params }) => ({
++        kind: "warning",
++        message: params.message,
++        threadId: params.threadId ?? null,
++    })),
++    z.object({ method: z.literal("warning"), params: z.unknown() }).transform(({ method, params }) => ({
++        kind: "invalid_payload",
++        method,
++        params,
++    })),
+     z
+         .object({ method: z.literal("turn/plan/updated"), params: TurnPlanUpdatedNotificationSchema })
+         .transform(({ params }) => ({
+@@ -2611,6 +2671,9 @@ export class CodexAppServerAgentSession {
+         this.pendingFileChangeOutputDeltas = new Map();
+         this.pendingToolCallDetails = new Map();
+         this.pendingAssistantMessageBoundary = false;
++        // The root turn's model-stream reconnect run that has not yet resumed or ended.
++        this.activeStreamRetry = null;
++        this.shownWarningMessages = new Set();
+         this.terminalCommandByProcessId = new Map();
+         // The root thread's still-running command process ids, keyed by the native turn that
+         // started them. Codex's `thread/backgroundTerminals/list` carries no turn, so
+@@ -2693,6 +2756,9 @@ export class CodexAppServerAgentSession {
+         });
+     }
+     async connect() {
++        // A replacement process must not inherit the previous process's queued events.
++        if (this.connectionState === "disconnected")
++            await this.pendingNotifications;
+         if (this.closed) {
+             throw this.createClosedError();
+         }
+@@ -2739,7 +2805,7 @@ export class CodexAppServerAgentSession {
+         }
+         this.client = client;
+         client.setUnexpectedTerminationHandler((error) => {
+-            this.handleUnexpectedTermination(error);
++            this.pendingNotifications = this.queueUnexpectedTermination(error);
+         });
+         client.setNotificationHandler((method, params) => this.handleNotification(method, params));
+         this.registerRequestHandlers();
+@@ -2805,12 +2871,22 @@ export class CodexAppServerAgentSession {
+             turnId: this.activeForegroundTurnId ?? undefined,
+         };
+     }
++    async queueUnexpectedTermination(error) {
++        this.connectionState = "disconnected";
++        this.background.stop();
++        // Finish notifications already received from this process before ending
++        // their turn, so queued retry notices cannot reopen a failed retry row.
++        await this.pendingNotifications;
++        if (!this.closed)
++            this.handleUnexpectedTermination(error);
++    }
+     handleUnexpectedTermination(error) {
+         this.connectionState = "disconnected";
+         this.background.stop();
+         const hasActiveRootTurn = this.activeForegroundTurnId !== null || this.currentTurnId !== null;
+         this.clearPendingPermissions({ preservePlanApprovals: !hasActiveRootTurn });
+         if (hasActiveRootTurn) {
++            this.settleStreamRetry({ status: "failed", error: error.message });
+             this.emitEvent({
+                 type: "turn_failed",
+                 provider: CODEX_PROVIDER,
+@@ -4149,6 +4225,7 @@ export class CodexAppServerAgentSession {
+         this.clearPendingPermissions();
+         this.pendingToolCallDetails.clear();
+         this.pendingSubAgentNotificationsByThreadId.clear();
++        this.settleStreamRetry({ status: "canceled" });
+         this.subscribers.clear();
+         this.startupEvents = null;
+         this.activeForegroundTurnId = null;
+@@ -4539,6 +4616,16 @@ export class CodexAppServerAgentSession {
+             await this.dispatchSubAgentNotification(parsed, route.callId);
+             return;
+         }
++        // Root model output means the stream is back. Steering messages and asynchronous
++        // child activity arrive independently of the root stream, so neither proves recovery.
++        const startedItemType = parsed.kind === "item_started" ? normalizeCodexThreadItemType(parsed.item.type) : null;
++        if (parsed.kind === "agent_message_delta" ||
++            parsed.kind === "reasoning_delta" ||
++            (parsed.kind === "item_started" &&
++                startedItemType !== "userMessage" &&
++                startedItemType !== "subAgentActivity")) {
++            this.settleStreamRetry({ status: "completed" });
++        }
+         if (parsed.kind === "turn_completed" ||
+             parsed.kind === "exec_command_started" ||
+             parsed.kind === "exec_command_completed" ||
+@@ -4604,6 +4691,12 @@ export class CodexAppServerAgentSession {
+             case "turn_completed":
+                 this.handleTurnCompletedNotification(parsed);
+                 return;
++            case "turn_error":
++                this.handleTurnErrorNotification(parsed);
++                return;
++            case "warning":
++                this.handleWarningNotification(parsed);
++                return;
+             case "plan_updated":
+                 this.handlePlanUpdatedNotification(parsed);
+                 return;
+@@ -5130,17 +5223,17 @@ export class CodexAppServerAgentSession {
+             this.terminalProcessIdsByTurnId.delete(this.currentTurnId);
+         }
+         if (parsed.status === "failed") {
+-            this.emitEvent({
+-                type: "turn_failed",
+-                provider: CODEX_PROVIDER,
+-                error: parsed.errorMessage ?? "Codex turn failed",
+-            });
++            const error = parsed.errorMessage ?? "Codex turn failed";
++            this.settleStreamRetry({ status: "failed", error });
++            this.emitEvent({ type: "turn_failed", provider: CODEX_PROVIDER, error });
+         }
+         else if (parsed.status === "interrupted") {
++            this.settleStreamRetry({ status: "canceled" });
+             this.dismissInterruptedAsyncQuestions();
+             this.emitEvent({ type: "turn_canceled", provider: CODEX_PROVIDER, reason: "interrupted" });
+         }
+         else {
++            this.settleStreamRetry({ status: "completed" });
+             if (this.planModeEnabled && this.latestPlanResult?.text) {
+                 this.emitSyntheticPlanApprovalRequest(this.latestPlanResult.text);
+             }
+@@ -5158,6 +5251,46 @@ export class CodexAppServerAgentSession {
+         this.pendingSubAgentNotificationsByThreadId.clear();
+         this.resetTurnTrackingState();
+     }
++    handleTurnErrorNotification(parsed) {
++        // A final error is followed by `turn/completed`, which reports it as the turn's failure.
++        if (!parsed.willRetry) {
++            return;
++        }
++        this.activeStreamRetry = {
++            callId: this.activeStreamRetry?.callId ?? `codex-retry:${randomUUID()}`,
++            message: parsed.message,
++            details: parsed.details,
++        };
++        this.emitEvent({
++            type: "timeline",
++            provider: CODEX_PROVIDER,
++            item: mapCodexStreamRetryToStatusLine(this.activeStreamRetry, { status: "running" }),
++        });
++    }
++    handleWarningNotification(parsed) {
++        // Codex repeats some warnings on every turn, such as missing metadata for a custom model.
++        if (this.shownWarningMessages.has(parsed.message)) {
++            return;
++        }
++        this.shownWarningMessages.add(parsed.message);
++        this.emitEvent({
++            type: "timeline",
++            provider: CODEX_PROVIDER,
++            item: { type: "notification", level: "warning", message: parsed.message },
++        });
++    }
++    settleStreamRetry(outcome) {
++        const retry = this.activeStreamRetry;
++        if (!retry) {
++            return;
++        }
++        this.activeStreamRetry = null;
++        this.emitEvent({
++            type: "timeline",
++            provider: CODEX_PROVIDER,
++            item: mapCodexStreamRetryToStatusLine(retry, outcome),
++        });
++    }
+     resetTurnTrackingState() {
+         this.latestPlanResult = null;
+         this.emittedItemStartedIds.clear();
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\providers\\pi\\extensions\\pi-subagents\\index.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\providers\\pi\\extensions\\pi-subagents\\index.js"
+index 356715b..dc95508 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\providers\\pi\\extensions\\pi-subagents\\index.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\agent\\providers\\pi\\extensions\\pi-subagents\\index.js"
+@@ -8,6 +8,7 @@ const Args = z
+     task: z.string().trim().min(1).optional(),
+     async: z.boolean().optional(),
+     action: z.unknown().optional(),
++    message: z.string().optional(),
+ })
+     .passthrough();
+ const Row = z
+@@ -67,6 +68,14 @@ export const piSubagents = {
+     createSession: () => {
+         const callsByRun = new Map();
+         const readSessions = new Set();
++        // Pi resumes append to the source transcript, but each attempt has its own timeline reader.
++        const rememberSession = (id, file) => {
++            const key = JSON.stringify([id, file]);
++            if (readSessions.has(key))
++                return false;
++            readSessions.add(key);
++            return true;
++        };
+         /** Keyed by async directory, which both status.json and the completion notice carry. */
+         const asyncRuns = new Map();
+         const rememberAsyncRun = (details, call) => {
+@@ -89,8 +98,7 @@ export const piSubagents = {
+                         ? "failed"
+                         : "completed",
+                 });
+-                if (row.sessionFile && !readSessions.has(row.sessionFile)) {
+-                    readSessions.add(row.sessionFile);
++                if (row.sessionFile && rememberSession(id, row.sessionFile)) {
+                     childSessions.push({ id, file: row.sessionFile });
+                 }
+             }
+@@ -114,9 +122,40 @@ export const piSubagents = {
+             }
+             return subagents.length ? { subagents, childSessions } : undefined;
+         };
++        const mapResume = (call, description) => {
++            // A resume can reject or only reattach to existing work. Declare a new attempt only once
++            // Pi confirms it launched an async single run; its new directory owns all later signals.
++            if (call.status !== "completed")
++                return undefined;
++            const details = Details.safeParse(typeof call.result === "object" ? call.result?.details : null);
++            if (!details.success ||
++                details.data.mode !== "single" ||
++                !details.data.asyncId ||
++                !details.data.asyncDir ||
++                details.data.results.length !== 0)
++                return undefined;
++            callsByRun.set(details.data.runId ?? details.data.asyncId, call.callId);
++            rememberAsyncRun(details.data, call);
++            return {
++                subagents: [
++                    {
++                        type: "upsert",
++                        id: call.callId,
++                        title: "Subagent",
++                        description,
++                        toolCallId: call.callId,
++                        status: "running",
++                    },
++                ],
++            };
++        };
+         const mapSpawn = (call) => {
+             const args = Args.safeParse(call.args);
+-            if (!args.success || args.data.action !== undefined || !args.data.agent || !args.data.task)
++            if (!args.success)
++                return undefined;
++            if (args.data.action === "resume")
++                return mapResume(call, args.data.message ?? args.data.task);
++            if (args.data.action !== undefined || !args.data.agent || !args.data.task)
+                 return undefined;
+             const detail = {
+                 type: "sub_agent",
+@@ -194,8 +233,7 @@ export const piSubagents = {
+                     const file = owner ? line.match(/^Session file: (.+)$/)?.[1] : undefined;
+                     if (!owner || !file)
+                         continue;
+-                    if (!readSessions.has(file)) {
+-                        readSessions.add(file);
++                    if (rememberSession(owner, file)) {
+                         childSessions.push({ id: owner, file });
+                     }
+                     owner = undefined;
+@@ -223,8 +261,7 @@ export const piSubagents = {
+                         const id = parsed.data.steps.length === 1 ? run.owner : `${run.owner}:${index}`;
+                         const status = asyncChildStatus(parsed.data.state, step.status);
+                         subagents.push({ type: "upsert", id, title: step.agent, status });
+-                        if (step.sessionFile && !readSessions.has(step.sessionFile)) {
+-                            readSessions.add(step.sessionFile);
++                        if (step.sessionFile && rememberSession(id, step.sessionFile)) {
+                             childSessions.push({ id, file: step.sessionFile });
+                         }
+                     }
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\auto-archive-on-merge\\archive-if-safe.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\auto-archive-on-merge\\archive-if-safe.js"
+index b83d47f..f7722be 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\auto-archive-on-merge\\archive-if-safe.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\auto-archive-on-merge\\archive-if-safe.js"
+@@ -44,9 +44,9 @@ export async function archiveIfSafe(input) {
+             agentStorage: options.agentStorage,
+             findWorkspaceIdForCwd: options.findWorkspaceIdForCwd,
+             listActiveWorkspaces: options.listActiveWorkspaces,
+-            archiveWorkspaceRecord: (workspaceIdToArchive) => options.archiveWorkspaceRecord(workspaceIdToArchive, {
++            archiveWorkspaceRecord: (workspaceIdToArchive, archivedAt) => options.archiveWorkspaceRecord(workspaceIdToArchive, {
+                 autoArchivedChangeRequestUrl: pullRequest.url,
+-            }),
++            }, archivedAt),
+             emitWorkspaceUpdatesForWorkspaceIds: options.emitWorkspaceUpdatesForWorkspaceIds,
+             markWorkspaceArchiving: options.markWorkspaceArchiving,
+             clearWorkspaceArchiving: options.clearWorkspaceArchiving,
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\bootstrap.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\bootstrap.js"
+index 02f33f3..5765f06 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\bootstrap.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\bootstrap.js"
+@@ -1,5 +1,6 @@
++import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
+ import { createRestartRecovery } from "./agent/restart-recovery/index.js";
+-import { sendPromptToAgent } from "./agent/agent-prompt.js";
++import { sendPromptToAgent, unarchiveAgentState } from "./agent/agent-prompt.js";
+ import { createIdleRuntimeCleanup } from "./agent/idle-runtime-cleanup/index.js";
+ import { createFinishSubscriptions, createFinishObservation, createJsonFinishSubscriptionStore, } from "./agent/finish-subscriptions/index.js";
+ import { createWorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
+@@ -650,6 +651,12 @@ export async function createPaseoDaemon(config, rootLogger, dependencies = {}) {
+         }
+     });
+     const workspaceProvisioning = createWorkspaceProvisioningService({
++        unarchiveWorkspaceAgents: (request) => unarchiveWorkspaceAgents({
++            ...request,
++            agentStorage,
++            unarchiveAgent: (id) => unarchiveAgentState(agentStorage, agentManager, id),
++            sessionLogger: logger,
++        }),
+         lifecycle: pluginRuntime,
+         serverId,
+         projectRegistry,
+@@ -762,11 +769,12 @@ export async function createPaseoDaemon(config, rootLogger, dependencies = {}) {
+         workspaceGitService,
+         workspaceRuntimeStore,
+     });
+-    const archiveWorkspaceRecordExternal = async (workspaceId, context) => {
++    const archiveWorkspaceRecordExternal = async (workspaceId, context, archivedAt) => {
+         const existingWorkspace = await archivePersistedWorkspaceRecord({
+             workspaceId,
+             workspaceRegistry,
+             context,
++            archivedAt,
+         });
+         if (!existingWorkspace || existingWorkspace.archivedAt)
+             return;
+@@ -926,7 +934,7 @@ export async function createPaseoDaemon(config, rootLogger, dependencies = {}) {
+         findWorkspaceIdForCwd: findWorkspaceIdForCwdExternal,
+         listActiveWorkspaces: listActiveWorkspacesExternal,
+         getWorkspace: (workspaceIdToGet) => workspaceRegistry.get(workspaceIdToGet),
+-        archiveWorkspaceRecord: archiveWorkspaceRecordExternal,
++        archiveWorkspaceRecord: (workspaceIdToArchive, archivedAt) => archiveWorkspaceRecordExternal(workspaceIdToArchive, undefined, archivedAt),
+         emitWorkspaceUpdatesForWorkspaceIds: emitWorkspaceUpdatesExternal,
+         markWorkspaceArchiving: markWorkspaceArchivingExternal,
+         clearWorkspaceArchiving: clearWorkspaceArchivingExternal,
+@@ -946,7 +954,7 @@ export async function createPaseoDaemon(config, rootLogger, dependencies = {}) {
+         archiveAgentForClose: (agentId) => archiveAgentCommand({ agentManager, agentStorage, logger }, agentId),
+         findWorkspaceIdForCwd: findWorkspaceIdForCwdExternal,
+         listActiveWorkspaces: listActiveWorkspacesExternal,
+-        archiveWorkspaceRecord: archiveWorkspaceRecordExternal,
++        archiveWorkspaceRecord: (workspaceId) => archiveWorkspaceRecordExternal(workspaceId),
+         emit: emitExternalSessionMessage,
+         emitAgentRemove: async () => undefined,
+         emitWorkspaceUpdatesForWorkspaceIds: emitWorkspaceUpdatesExternal,
+@@ -1025,7 +1033,7 @@ export async function createPaseoDaemon(config, rootLogger, dependencies = {}) {
+             findWorkspaceIdForCwd: findWorkspaceIdForCwdExternal,
+             listActiveWorkspaces: listActiveWorkspacesExternal,
+             getWorkspace: (workspaceIdToGet) => workspaceRegistry.get(workspaceIdToGet),
+-            archiveWorkspaceRecord: archiveWorkspaceRecordExternal,
++            archiveWorkspaceRecord: (workspaceIdToArchive, archivedAt) => archiveWorkspaceRecordExternal(workspaceIdToArchive, undefined, archivedAt),
+             emitWorkspaceUpdatesForWorkspaceIds: emitWorkspaceUpdatesExternal,
+             markWorkspaceArchiving: markWorkspaceArchivingExternal,
+             clearWorkspaceArchiving: clearWorkspaceArchivingExternal,
+@@ -1130,7 +1138,7 @@ export async function createPaseoDaemon(config, rootLogger, dependencies = {}) {
+         workspaceGitService,
+         findWorkspaceIdForCwd: findWorkspaceIdForCwdExternal,
+         listActiveWorkspaces: listActiveWorkspacesExternal,
+-        archiveWorkspaceRecord: archiveWorkspaceRecordExternal,
++        archiveWorkspaceRecord: (workspaceId, archivedAt) => archiveWorkspaceRecordExternal(workspaceId, undefined, archivedAt),
+         emitWorkspaceUpdatesForWorkspaceIds: emitWorkspaceUpdatesExternal,
+         workspaceRegistry,
+         projectRegistry,
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\lifecycle\\index.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\lifecycle\\index.js"
+index c5a27eb..f32e3c1 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\lifecycle\\index.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\lifecycle\\index.js"
+@@ -69,6 +69,8 @@ const beforeSchemas = {
+         reason: z.enum(["create", "resume", "refresh", "import"]),
+         purpose: z.enum(["interactive", "history"]),
+         title: z.string().nullable(),
++        // Optional so a plugin that returns its own object keeps working; omitted means unchanged.
++        background: z.boolean().optional(),
+         labels: z.record(z.string(), z.string()),
+         // Optional so a plugin that returns its own object keeps working; omitted means unchanged.
+         metadata: z.record(z.string(), z.custom()).optional(),
+@@ -110,6 +112,7 @@ export function describeHookAgent(agent) {
+         provider: agent.provider,
+         cwd: agent.cwd,
+         title: agent.title ?? null,
++        background: agent.background === true,
+         metadata: agent.metadata,
+     };
+ }
+@@ -152,23 +155,28 @@ export function publishAgentStream(lifecycle, agent, event) {
+         });
+     }
+ }
++// Omitted `background` and `metadata` mean unchanged, so a hook returning its own object keeps working.
++function changesSessionOpenTarget(previous, next) {
++    return (previous.agentId !== next.agentId ||
++        previous.workspaceId !== next.workspaceId ||
++        previous.provider !== next.provider ||
++        previous.cwd !== next.cwd ||
++        previous.reason !== next.reason ||
++        previous.purpose !== next.purpose ||
++        previous.title !== next.title ||
++        (next.background !== undefined && previous.background !== next.background) ||
++        !isDeepStrictEqual(previous.labels, next.labels) ||
++        (next.metadata !== undefined && !isDeepStrictEqual(previous.metadata, next.metadata)));
++}
+ export async function validateBeforeResult(name, input, output) {
+     const result = validateBeforeRequest(name, output);
+     if (name === "agent.open.before") {
+         const previous = beforeSchemas["agent.open.before"].parse(input);
+         const next = beforeSchemas["agent.open.before"].parse(result);
+-        if (previous.agentId !== next.agentId ||
+-            previous.workspaceId !== next.workspaceId ||
+-            previous.provider !== next.provider ||
+-            previous.cwd !== next.cwd ||
+-            previous.reason !== next.reason ||
+-            previous.purpose !== next.purpose ||
+-            previous.title !== next.title ||
+-            !isDeepStrictEqual(previous.labels, next.labels) ||
+-            (next.metadata !== undefined && !isDeepStrictEqual(previous.metadata, next.metadata))) {
++        if (changesSessionOpenTarget(previous, next)) {
+             throw new Error("agent.open.before hooks can only change env, tools, and mcpServers");
+         }
+-        return { ...result, metadata: previous.metadata };
++        return { ...result, background: previous.background, metadata: previous.metadata };
+     }
+     if (name === "agent.create.before") {
+         const previous = beforeSchemas["agent.create.before"].parse(input);
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process-protocol.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process-protocol.js"
+index d1df5cd..a72f18d 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process-protocol.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process-protocol.js"
+@@ -45,6 +45,7 @@ export const PluginProcessRequestSchema = z.discriminatedUnion("type", [
+             provider: z.string(),
+             cwd: z.string(),
+             title: z.string().nullable(),
++            background: z.boolean(),
+             metadata: z.record(z.string(), z.custom()),
+         })
+             .strict(),
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\runtime.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\runtime.js"
+index 41d622c..b325938 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\runtime.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\runtime.js"
+@@ -105,9 +105,9 @@ function spawnPluginChild() {
+         stdio: ["ignore", "pipe", "pipe", "ipc"],
+     });
+ }
++// Kill only. Node never emits "close" for a child whose IPC channel the parent disconnected, and
++// "close" is how the runtime learns that a plugin exited; the channel closes with the process.
+ function terminatePluginChild(child) {
+-    if (child.connected)
+-        child.disconnect();
+     if (!child.killed)
+         child.kill();
+ }
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\session.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\session.js"
+index dbbb868..72174bd 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\session.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\session.js"
+@@ -70,7 +70,7 @@ import { AgentConfigSession } from "./session/agent-config/agent-config-session.
+ import { ProjectConfigSession } from "./session/project-config/project-config-session.js";
+ import { DaemonSession } from "./session/daemon/daemon-session.js";
+ import { HubExecutionController } from "./hub/execution-controller.js";
+-import { archivePersistedWorkspaceRecord, archiveWorkspaceContents, } from "./workspace-archive-service.js";
++import { archivePersistedWorkspaceRecord, archiveWorkspaceContents, unarchiveWorkspaceAgents, } from "./workspace-archive-service.js";
+ import { renameCurrentBranch as renameCurrentBranchDefault } from "../utils/checkout-git.js";
+ import { createGitMutationService, } from "./session/git-mutation/git-mutation-service.js";
+ import { createWorkspaceProvisioningService, } from "./session/workspace-provisioning/workspace-provisioning-service.js";
+@@ -371,6 +371,12 @@ export class Session {
+         });
+         this.workspaceAutoName = workspaceAutoName;
+         this.workspaceProvisioning = createWorkspaceProvisioningService({
++            unarchiveWorkspaceAgents: (request) => unarchiveWorkspaceAgents({
++                ...request,
++                agentStorage: this.agentStorage,
++                unarchiveAgent: (id) => unarchiveAgentState(this.agentStorage, this.agentManager, id),
++                sessionLogger: this.sessionLogger,
++            }),
+             withCheckoutLock: this.workspaceBaseBranch.withCheckoutLock,
+             lifecycle: this.pluginRuntime,
+             serverId,
+@@ -2939,13 +2945,14 @@ export class Session {
+             const removedWorkspaceIds = [];
+             try {
+                 for (const workspaceId of activeWorkspaceIds) {
++                    const archivedAt = new Date().toISOString();
+                     await archiveWorkspaceContents({
+                         agentManager: this.agentManager,
+                         agentStorage: this.agentStorage,
+                         killTerminalsForWorkspace: (id) => this.terminalController.killTerminalsForWorkspace(id),
+                         sessionLogger: this.sessionLogger,
+-                    }, workspaceId);
+-                    await this.archiveWorkspaceRecord(workspaceId);
++                    }, workspaceId, archivedAt);
++                    await this.archiveWorkspaceRecord(workspaceId, archivedAt);
+                     removedWorkspaceIds.push(workspaceId);
+                 }
+                 await this.projectRegistry.remove(resolvedProjectId);
+@@ -4247,7 +4254,7 @@ export class Session {
+             agentStorage: this.agentStorage,
+             findWorkspaceIdForCwd: (cwd) => this.findWorkspaceIdForCwd(cwd),
+             listActiveWorkspaces: () => this.listActiveWorkspaceRefs(),
+-            archiveWorkspaceRecord: (workspaceId) => this.archiveWorkspaceRecord(workspaceId),
++            archiveWorkspaceRecord: (workspaceId, archivedAt) => this.archiveWorkspaceRecord(workspaceId, archivedAt),
+             emit: (message) => this.emit(message),
+             emitWorkspaceUpdatesForWorkspaceIds: (workspaceIds) => this.emitWorkspaceUpdatesForWorkspaceIds(workspaceIds),
+             markWorkspaceArchiving: (workspaceIds, archivingAt) => this.markWorkspaceArchiving(workspaceIds, archivingAt),
+@@ -6044,7 +6051,7 @@ export class Session {
+                     findWorkspaceIdForCwd: (cwd) => this.findWorkspaceIdForCwd(cwd),
+                     getWorkspace: (workspaceId) => this.workspaceRegistry.get(workspaceId),
+                     listActiveWorkspaces: () => this.listActiveWorkspaceRefs(),
+-                    archiveWorkspaceRecord: (workspaceId) => this.archiveWorkspaceRecord(workspaceId),
++                    archiveWorkspaceRecord: (workspaceId, archivedAt) => this.archiveWorkspaceRecord(workspaceId, archivedAt),
+                     emitWorkspaceUpdatesForWorkspaceIds: (workspaceIds) => this.emitWorkspaceUpdatesForWorkspaceIds(workspaceIds),
+                     markWorkspaceArchiving: (workspaceIds, archivingAt) => this.markWorkspaceArchiving(workspaceIds, archivingAt),
+                     clearWorkspaceArchiving: (workspaceIds) => this.clearWorkspaceArchiving(workspaceIds),
+@@ -6134,11 +6141,8 @@ export class Session {
+         if (workspace.archivedAt) {
+             await this.workspaceRecovery.restore(workspaceId);
+         }
+-        const results = await Promise.allSettled(input.agentIds.map((agentId) => unarchiveAgentState(this.agentStorage, this.agentManager, agentId)));
+-        for (const [index, result] of results.entries()) {
+-            if (result.status === "rejected") {
+-                this.sessionLogger.warn({ err: result.reason, workspaceId, agentId: input.agentIds[index] }, "Failed to unarchive agent while undoing workspace archive");
+-            }
++        else if (input.archivedAt) {
++            await this.workspaceProvisioning.ensureWorkspaceRecordUnarchived(workspace, input.archivedAt);
+         }
+         await this.publishRecoveredWorkspace(workspaceId);
+     }
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\session\\workspace-provisioning\\workspace-provisioning-service.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\session\\workspace-provisioning\\workspace-provisioning-service.js"
+index 6b683d3..94fc063 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\session\\workspace-provisioning\\workspace-provisioning-service.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\session\\workspace-provisioning\\workspace-provisioning-service.js"
+@@ -277,7 +277,7 @@ export function createWorkspaceProvisioningService(deps) {
+             ? snapshot.forge.pullRequest.url
+             : workspace.autoArchivedChangeRequestUrl;
+     }
+-    async function ensureWorkspaceRecordUnarchived(workspace) {
++    async function ensureWorkspaceRecordUnarchived(workspace, archivedAt = workspace.archivedAt) {
+         const project = await projectRegistry.get(workspace.projectId);
+         if (!project)
+             throw new Error(`Unknown project: ${workspace.projectId}`);
+@@ -322,10 +322,17 @@ export function createWorkspaceProvisioningService(deps) {
+                 });
+             }
+         }
+-        if (!next)
+-            return workspace;
+-        await workspaceRegistry.upsert(next);
+-        return next;
++        if (next)
++            await workspaceRegistry.upsert(next);
++        // A canceled archive supplies a modern stamp before the record itself is archived.
++        if (archivedAt) {
++            await deps.unarchiveWorkspaceAgents({
++                workspaceId: workspace.workspaceId,
++                archivedAt,
++                allowLegacyFallback: Boolean(workspace.archivedAt),
++            });
++        }
++        return next ?? workspace;
+     }
+     async function refreshWorkspaceRecord(workspace) {
+         const checkout = await observeWorkspaceCheckout(workspace.cwd);
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\workspace-archive-operations.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\workspace-archive-operations.js"
+index 6ebe9e4..4a665e7 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\workspace-archive-operations.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\workspace-archive-operations.js"
+@@ -1,5 +1,4 @@
+ import { WorkspaceArchiveCanceledError } from "./workspace-archive-service.js";
+-const DEFAULT_UNDO_RETENTION_MS = 10 * 60000;
+ /**
+  * One lane per workspace for archive and its undo, shared by every session on the daemon.
+  *
+@@ -10,17 +9,10 @@ const DEFAULT_UNDO_RETENTION_MS = 10 * 60000;
+  *
+  * Each call claims the lane synchronously, so whichever request arrives last decides the
+  * workspace's final state no matter how the earlier work interleaves.
+- *
+- * The agents an archive took down are kept in memory for the undo window. An archive that took
+- * nothing down, such as a repeat archive from a stale client, leaves them alone. After a daemon
+- * restart, undo still restores the workspace but its agents stay archived.
+  */
+ export class WorkspaceArchiveOperations {
+-    constructor(options = {}) {
++    constructor() {
+         this.lanes = new Map();
+-        this.undoable = new Map();
+-        this.undoRetentionMs = options.undoRetentionMs ?? DEFAULT_UNDO_RETENTION_MS;
+-        this.now = options.now ?? Date.now;
+     }
+     archive(workspaceId, run) {
+         const current = this.lanes.get(workspaceId);
+@@ -32,18 +24,12 @@ export class WorkspaceArchiveOperations {
+             await settled(current?.done);
+             try {
+                 const result = await run(controller.signal);
+-                if (result.archivedWorkspaceIds.length > 0 || result.newlyArchivedAgentIds.length > 0) {
+-                    this.retainUndoable(workspaceId, result.newlyArchivedAgentIds);
+-                }
+                 return { kind: "archived", result };
+             }
+             catch (error) {
+                 if (!(error instanceof WorkspaceArchiveCanceledError))
+                     throw error;
+-                if (error.recordArchived || error.newlyArchivedAgentIds.length > 0) {
+-                    this.retainUndoable(workspaceId, error.newlyArchivedAgentIds);
+-                }
+-                return { kind: "canceled" };
++                return { kind: "canceled", archivedAt: error.archivedAt };
+             }
+         })();
+         this.claim(workspaceId, { kind: "archiving", controller, done });
+@@ -56,16 +42,8 @@ export class WorkspaceArchiveOperations {
+         }
+         current?.controller.abort();
+         const done = (async () => {
+-            await settled(current?.done);
+-            const agentIds = this.takeUndoable(workspaceId);
+-            try {
+-                await restore({ agentIds });
+-            }
+-            catch (error) {
+-                // Keep the agents for a retry; the archive they came from is still the latest one.
+-                this.retainUndoable(workspaceId, agentIds);
+-                throw error;
+-            }
++            const outcome = current?.kind === "archiving" ? await current.done.catch(() => undefined) : undefined;
++            await restore({ archivedAt: outcome?.kind === "canceled" ? outcome.archivedAt : undefined });
+         })();
+         this.claim(workspaceId, { kind: "undoing", done });
+         return done;
+@@ -78,21 +56,6 @@ export class WorkspaceArchiveOperations {
+         };
+         void entry.done.then(release, release);
+     }
+-    retainUndoable(workspaceId, agentIds) {
+-        const now = this.now();
+-        for (const [id, entry] of this.undoable) {
+-            if (entry.expiresAt <= now)
+-                this.undoable.delete(id);
+-        }
+-        this.undoable.set(workspaceId, { agentIds, expiresAt: now + this.undoRetentionMs });
+-    }
+-    takeUndoable(workspaceId) {
+-        const entry = this.undoable.get(workspaceId);
+-        this.undoable.delete(workspaceId);
+-        if (!entry || entry.expiresAt <= this.now())
+-            return [];
+-        return entry.agentIds;
+-    }
+ }
+ async function settled(promise) {
+     if (!promise)
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\workspace-archive-service.js" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\workspace-archive-service.js"
+index 73e4526..5253e19 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\workspace-archive-service.js"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\dist\\server\\server\\workspace-archive-service.js"
+@@ -3,16 +3,11 @@ import { deletePaseoWorktree, isPaseoOwnedWorktreeCwd, runWorktreeTeardownComman
+ import { createRealpathAwarePathMatcher } from "../utils/path.js";
+ import { runWithGitCommandPriority } from "../utils/run-git-command.js";
+ import { WorkspaceAutomationBlockedError } from "./workspace-automation-gate.js";
+-/**
+- * The archive stopped at a checkpoint because its signal aborted. Whatever ran before the
+- * checkpoint stays done; `newlyArchivedAgentIds` and `recordArchived` say how far it got so the
+- * canceller can put it back.
+- */
++// Cancellation carries the operation stamp even before the workspace record is archived.
+ export class WorkspaceArchiveCanceledError extends Error {
+-    constructor(newlyArchivedAgentIds, recordArchived) {
++    constructor(archivedAt) {
+         super("Workspace archive was canceled");
+-        this.newlyArchivedAgentIds = newlyArchivedAgentIds;
+-        this.recordArchived = recordArchived;
++        this.archivedAt = archivedAt;
+         this.name = "WorkspaceArchiveCanceledError";
+     }
+ }
+@@ -40,10 +35,10 @@ export async function archiveByScope(dependencies, request) {
+     return runWithGitCommandPriority("high", () => archiveByScopeWithPriority(dependencies, request));
+ }
+ async function archiveByScopeWithPriority(dependencies, request) {
+-    const progress = { newlyArchivedAgentIds: new Set(), recordArchived: false };
++    const archivedAt = new Date().toISOString();
+     const checkpoint = () => {
+         if (request.signal?.aborted) {
+-            throw new WorkspaceArchiveCanceledError(Array.from(progress.newlyArchivedAgentIds), progress.recordArchived);
++            throw new WorkspaceArchiveCanceledError(archivedAt);
+         }
+     };
+     checkpoint();
+@@ -61,7 +56,7 @@ async function archiveByScopeWithPriority(dependencies, request) {
+             await dependencies.emitWorkspaceUpdatesForWorkspaceIds(targetWorkspaceIds);
+         }
+         checkpoint();
+-        const { archivedAgents, archivedWorkspaceIds } = await archiveTargetRecords(dependencies, targetWorkspaceIds, { requestId: request.requestId, checkpoint, progress });
++        const { archivedAgents, archivedWorkspaceIds } = await archiveTargetRecords(dependencies, targetWorkspaceIds, { requestId: request.requestId, checkpoint, archivedAt });
+         checkpoint();
+         if (target.backing?.mainRepoRoot) {
+             try {
+@@ -81,7 +76,6 @@ async function archiveByScopeWithPriority(dependencies, request) {
+         }
+         return {
+             archivedAgentIds: Array.from(archivedAgents),
+-            newlyArchivedAgentIds: Array.from(progress.newlyArchivedAgentIds),
+             archivedWorkspaceIds,
+             removedDirectory,
+             ...(directoryLeftBehind ? { directoryLeftBehind } : {}),
+@@ -203,16 +197,12 @@ async function archiveTargetRecords(dependencies, targetWorkspaceIds, options) {
+     const archivedAgents = new Set();
+     const archivedWorkspaceIds = [];
+     const results = await Promise.allSettled(targetWorkspaceIds.map(async (workspaceId) => {
+-        const contents = await archiveWorkspaceContentsWithProgress(dependencies, workspaceId);
+-        for (const agentId of contents.newlyArchivedAgentIds) {
+-            options.progress.newlyArchivedAgentIds.add(agentId);
+-        }
++        const contents = await archiveWorkspaceContents(dependencies, workspaceId, options.archivedAt);
+         // Agents and terminals are down, the record is not: an abort here leaves the workspace
+-        // listed, and the canceller restores the agents it reports.
++        // listed, and cancellation restores agents carrying this operation stamp.
+         options.checkpoint();
+-        await dependencies.archiveWorkspaceRecord(workspaceId);
+-        options.progress.recordArchived = true;
+-        return { workspaceId, agents: contents.agentIds };
++        await dependencies.archiveWorkspaceRecord(workspaceId, options.archivedAt);
++        return { workspaceId, agents: contents };
+     }));
+     for (const result of results) {
+         if (result.status === "fulfilled") {
+@@ -222,7 +212,7 @@ async function archiveTargetRecords(dependencies, targetWorkspaceIds, options) {
+             }
+         }
+         else if (result.reason instanceof WorkspaceArchiveCanceledError) {
+-            throw new WorkspaceArchiveCanceledError(Array.from(options.progress.newlyArchivedAgentIds), options.progress.recordArchived);
++            throw result.reason;
+         }
+         else {
+             dependencies.sessionLogger?.warn({ err: result.reason, requestId: options.requestId }, "archiveByScope workspace teardown failed; continuing");
+@@ -322,10 +312,7 @@ function uniqueTeardownTargets(targets) {
+ // its persisted-but-not-running agent snapshots, and its terminals. Scoped by
+ // workspaceId so a sibling workspace sharing the same directory is untouched.
+ // Returns the set of archived agent ids.
+-export async function archiveWorkspaceContents(dependencies, workspaceId) {
+-    return (await archiveWorkspaceContentsWithProgress(dependencies, workspaceId)).agentIds;
+-}
+-async function archiveWorkspaceContentsWithProgress(dependencies, workspaceId) {
++export async function archiveWorkspaceContents(dependencies, workspaceId, archivedAt = new Date().toISOString()) {
+     const archivedAgents = new Set();
+     const liveAgents = dependencies.agentManager
+         .listAgents({ includeInternal: true })
+@@ -344,44 +331,28 @@ async function archiveWorkspaceContentsWithProgress(dependencies, workspaceId) {
+     for (const record of matchingStoredRecords) {
+         archivedAgents.add(record.id);
+     }
+-    const archivedAt = new Date().toISOString();
+     const agentIdsToArchive = [
+         ...new Set([
+             ...liveAgents.map((agent) => agent.id),
+             ...matchingStoredRecords.filter((record) => !record.archivedAt).map((record) => record.id),
+         ]),
+     ];
+-    // Undo brings back only what this archive took down. Internal agents are retired rather than
+-    // archived, and an agent loaded only to read its history was archived before this request.
+-    const restorableAgentIds = new Set(agentIdsToArchive);
+-    for (const agent of liveAgents) {
+-        if (agent.internal)
+-            restorableAgentIds.delete(agent.id);
+-    }
+-    for (const record of matchingStoredRecords) {
+-        if (record.archivedAt)
+-            restorableAgentIds.delete(record.id);
+-    }
+     const [agentResults, [terminalResult]] = await Promise.all([
+         Promise.allSettled(agentIdsToArchive.map((agentId) => dependencies.agentManager.getAgent(agentId)
+-            ? dependencies.agentManager.archiveAgent(agentId)
++            ? dependencies.agentManager.archiveAgent(agentId, archivedAt)
+             : dependencies.agentManager.archiveSnapshot(agentId, archivedAt))),
+         Promise.allSettled([dependencies.killTerminalsForWorkspace(workspaceId)]),
+     ]);
+-    const newlyArchivedAgentIds = [];
+     for (const [index, result] of agentResults.entries()) {
+         const agentId = agentIdsToArchive[index];
+         if (result.status === "rejected") {
+             dependencies.sessionLogger?.warn({ err: result.reason, workspaceId, agentId }, "Workspace archive teardown step failed; continuing");
+         }
+-        else if (restorableAgentIds.has(agentId)) {
+-            newlyArchivedAgentIds.push(agentId);
+-        }
+     }
+     if (terminalResult?.status === "rejected") {
+         dependencies.sessionLogger?.warn({ err: terminalResult.reason, workspaceId }, "Workspace archive teardown step failed; continuing");
+     }
+-    return { agentIds: archivedAgents, newlyArchivedAgentIds };
++    return archivedAgents;
+ }
+ // True when, after archiving
+ // the in-scope records, no active workspace still points at targetDir. Derived
+@@ -450,4 +421,24 @@ export async function archivePersistedWorkspaceRecord(input) {
+     await input.workspaceRegistry.archive(input.workspaceId, archivedAt, input.context);
+     return existingWorkspace;
+ }
++export async function unarchiveWorkspaceAgents(input) {
++    const { workspaceId, archivedAt, allowLegacyFallback = true } = input;
++    const records = await input.agentStorage.listByWorkspace(workspaceId);
++    const exact = records.filter((record) => record.archivedAt === archivedAt);
++    // COMPAT(workspaceArchiveStamp): added in v0.15.3; remove after 2027-05-09 once old workspace archives no longer need restoration.
++    const matching = exact.length > 0 || !allowLegacyFallback
++        ? exact
++        : records.filter((record) => {
++            if (!record.archivedAt)
++                return false;
++            const age = Date.parse(archivedAt) - Date.parse(record.archivedAt);
++            return age >= 0 && age <= 60000;
++        });
++    const results = await Promise.allSettled(matching.map((record) => input.unarchiveAgent(record.id)));
++    for (const [index, result] of results.entries()) {
++        if (result.status === "rejected") {
++            input.sessionLogger?.warn({ err: result.reason, workspaceId, agentId: matching[index].id }, "Failed to unarchive workspace agent");
++        }
++    }
++}
+ //# sourceMappingURL=workspace-archive-service.js.map
+\ No newline at end of file
+diff --git "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\package.json" "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\package.json"
+index d028e0e..eac9a7b 100644
+--- "a/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\server\\package.json"
++++ "b/C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu\\source\\node_modules\\@getpaseo\\server\\package.json"
+@@ -1,6 +1,6 @@
+ {
+   "name": "@getpaseo/server",
+-  "version": "0.16.0-beta.1",
++  "version": "0.16.0-beta.2",
+   "description": "Paseo backend server",
+   "license": "Apache-2.0",
+   "files": [
+@@ -109,11 +109,11 @@
+     "@agentclientprotocol/sdk": "^0.17.1",
+     "@anthropic-ai/claude-agent-sdk": "0.3.246",
+     "@anthropic-ai/sdk": "^0.104.2",
+-    "@getpaseo/client": "0.16.0-beta.1",
+-    "@getpaseo/highlight": "0.16.0-beta.1",
+-    "@getpaseo/plugin": "0.16.0-beta.1",
+-    "@getpaseo/protocol": "0.16.0-beta.1",
+-    "@getpaseo/relay": "0.16.0-beta.1",
++    "@getpaseo/client": "0.16.0-beta.2",
++    "@getpaseo/highlight": "0.16.0-beta.2",
++    "@getpaseo/plugin": "0.16.0-beta.2",
++    "@getpaseo/protocol": "0.16.0-beta.2",
++    "@getpaseo/relay": "0.16.0-beta.2",
+     "@isaacs/ttlcache": "^2.1.4",
+     "@modelcontextprotocol/sdk": "1.29.0",
+     "@opencode-ai/sdk": "1.14.46",

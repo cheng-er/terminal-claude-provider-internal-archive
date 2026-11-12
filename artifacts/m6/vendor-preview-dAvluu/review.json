@@ -1,0 +1,11 @@
+{
+  "from": "0.16.0-beta.1",
+  "to": "0.16.0-beta.2",
+  "target": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-beta2-base\\stage\\terminal-chat",
+  "beforeHash": "a5f96f85d7918d629d530a8626745427373b67f0c7a4b69eca2db67c51746952",
+  "candidate": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu/candidate",
+  "candidateHash": "3ab776796456ae9e5314e54e57894d01057ab6caba6fc607ca4d1bfb9309f9f4",
+  "diffJson": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu/diff.json",
+  "diffPatch": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-dAvluu/diff.patch",
+  "reviewHash": "53dc58f14f00bc0e2b0243ec3ce5490c44c12a4b032738972c7ab2f60100f3e6"
+}

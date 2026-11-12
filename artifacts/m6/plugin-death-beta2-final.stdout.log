@@ -1,0 +1,33 @@
+[
+  {
+    "label": "physical work started",
+    "passed": true
+  },
+  {
+    "label": "plugin loss reports explicit native failure",
+    "passed": true
+  },
+  {
+    "label": "plugin failure status and reason",
+    "passed": true,
+    "status": "closed",
+    "attentionReason": "error",
+    "error": "Plugin process exited: terminal-claude-provider"
+  },
+  {
+    "label": "plugin loss does not repeat physical input",
+    "passed": true
+  },
+  {
+    "label": "replacement plugin restores working turn",
+    "passed": true
+  },
+  {
+    "label": "replacement plugin confirms physical stop",
+    "passed": true
+  },
+  {
+    "label": "native idle after recovered stop",
+    "passed": true
+  }
+]

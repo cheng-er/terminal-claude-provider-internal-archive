@@ -1,0 +1,6 @@
+{
+    "ProcessId":  38832,
+    "ParentProcessId":  28824,
+    "CreationDate":  "\/Date(1794446727246)\/",
+    "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process.js\""
+}

@@ -1,0 +1,70 @@
+{
+  "id": "9d76471e-1887-45af-9794-3cd05c4cd0f9",
+  "provider": "terminal-claude",
+  "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\persistence-fields\\case-8ebd119d-6589-4626-a976-4747cc1f6871\\workspace",
+  "workspaceId": "wks_de5eba7cbccbe3a4",
+  "createdAt": "2026-11-11T00:00:00.000Z",
+  "updatedAt": "2026-11-11T00:00:00.000Z",
+  "lastActivityAt": "2026-11-11T00:00:00.000Z",
+  "lastUserMessageAt": null,
+  "title": "M6 field original",
+  "labels": {
+    "m6.synthetic": "field-pair"
+  },
+  "metadata": {
+    "nested": {
+      "keep": true
+    }
+  },
+  "lastStatus": "idle",
+  "lastModeId": "default",
+  "config": {
+    "modeId": "default",
+    "model": "claude-opus-5-5",
+    "thinkingOptionId": "medium",
+    "providerOptions": {
+      "mode": "default"
+    }
+  },
+  "launchEnv": {
+    "M6_FIELD_MARKER": "synthetic-only"
+  },
+  "runtimeInfo": {
+    "provider": "terminal-claude",
+    "sessionId": "terminal-fields-7202ac0c-f716-4c30-9368-b0cdcfcdd407",
+    "model": "claude-opus-5-5",
+    "thinkingOptionId": "medium",
+    "modeId": "default",
+    "extra": {
+      "title": "M6 field original",
+      "updatedAt": null
+    }
+  },
+  "controls": [
+    {
+      "type": "toggle",
+      "key": "auto_accept",
+      "label": "Auto Accept",
+      "description": "Automatically approves ACP permission prompts.",
+      "tooltip": "Auto accept permission prompts",
+      "icon": "shield-check"
+    }
+  ],
+  "persistence": {
+    "provider": "terminal-claude",
+    "sessionId": "terminal-fields-7202ac0c-f716-4c30-9368-b0cdcfcdd407",
+    "nativeHandle": "terminal-fields-7202ac0c-f716-4c30-9368-b0cdcfcdd407",
+    "metadata": {
+      "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\persistence-fields\\case-8ebd119d-6589-4626-a976-4747cc1f6871\\workspace",
+      "title": "M6 field original",
+      "custom": {
+        "keep": true
+      }
+    }
+  },
+  "requiresAttention": false,
+  "attentionReason": null,
+  "attentionTimestamp": null,
+  "internal": false,
+  "resumeOnStartup": false
+}

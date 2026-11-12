@@ -1,0 +1,31 @@
+[
+  {
+    "label": "physical task started",
+    "passed": true
+  },
+  {
+    "label": "bridge loss explicit error",
+    "passed": true
+  },
+  {
+    "label": "reopened physical task running",
+    "passed": true
+  },
+  {
+    "label": "recovery retains identity without repeat input",
+    "passed": true
+  },
+  {
+    "label": "recovered task stop confirmed",
+    "passed": true
+  },
+  {
+    "label": "recovered task idle",
+    "passed": true
+  },
+  {
+    "label": "completed history refresh stays idle",
+    "passed": true,
+    "snapshotsBeforeRefresh": 6
+  }
+]

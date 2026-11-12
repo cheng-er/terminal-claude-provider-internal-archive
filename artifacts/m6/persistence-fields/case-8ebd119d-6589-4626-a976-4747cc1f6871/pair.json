@@ -1,0 +1,24 @@
+{
+  "kind": "m6-owned-field-pair",
+  "version": "0.16.0-beta.2",
+  "originalSHA256": "14ca56d2f70a001b3f269fe00c0be407d7e3f31ddd9250a99ef4081f6d471c96",
+  "work": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\persistence-fields\\case-8ebd119d-6589-4626-a976-4747cc1f6871",
+  "groups": [
+    {
+      "name": "legacy",
+      "arm": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\persistence-fields\\case-8ebd119d-6589-4626-a976-4747cc1f6871\\legacy",
+      "home": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\persistence-fields\\case-8ebd119d-6589-4626-a976-4747cc1f6871\\legacy\\home",
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\persistence-fields\\case-8ebd119d-6589-4626-a976-4747cc1f6871\\legacy\\home\\agents\\C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-1112-artifacts-m6-persistence-fields-case-8ebd119d-6589-4626-a976-4747cc1f6871-workspace\\9d76471e-1887-45af-9794-3cd05c4cd0f9.json",
+      "id": "9d76471e-1887-45af-9794-3cd05c4cd0f9",
+      "sid": "terminal-fields-7202ac0c-f716-4c30-9368-b0cdcfcdd407"
+    },
+    {
+      "name": "converted",
+      "arm": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\persistence-fields\\case-8ebd119d-6589-4626-a976-4747cc1f6871\\converted",
+      "home": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\persistence-fields\\case-8ebd119d-6589-4626-a976-4747cc1f6871\\converted\\home",
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\persistence-fields\\case-8ebd119d-6589-4626-a976-4747cc1f6871\\converted\\home\\agents\\C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-1112-artifacts-m6-persistence-fields-case-8ebd119d-6589-4626-a976-4747cc1f6871-workspace\\9d76471e-1887-45af-9794-3cd05c4cd0f9.json",
+      "id": "9d76471e-1887-45af-9794-3cd05c4cd0f9",
+      "sid": "terminal-fields-7202ac0c-f716-4c30-9368-b0cdcfcdd407"
+    }
+  ]
+}

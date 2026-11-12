@@ -1,0 +1,52 @@
+{
+  "reviewHash": "53dc58f14f00bc0e2b0243ec3ce5490c44c12a4b032738972c7ab2f60100f3e6",
+  "manifestChecked": 214,
+  "upstreamChecked": 207,
+  "vendorRows": 215,
+  "vendorChanged": 5,
+  "sourceRows": 620,
+  "sourceChanged": 13,
+  "failures": [],
+  "critical": [
+    {
+      "name": "dist/server/server/agent/plugin-provider.js",
+      "file": "node_modules/@getpaseo/server/dist/server/server/agent/plugin-provider.js",
+      "before": "f78c955c6f5ff7c468797223341c8587e1134cc5ad6ca34b8efb69b69498ee3c",
+      "after": "f78c955c6f5ff7c468797223341c8587e1134cc5ad6ca34b8efb69b69498ee3c",
+      "equal": true
+    },
+    {
+      "name": "dist/server/server/agent/providers/acp-agent.js",
+      "file": "node_modules/@getpaseo/server/dist/server/server/agent/providers/acp-agent.js",
+      "before": "b6b4726013b239bcecff9705d120adabe1dea5a95fd6eece909080a1ff590bc9",
+      "after": "b6b4726013b239bcecff9705d120adabe1dea5a95fd6eece909080a1ff590bc9",
+      "equal": true
+    },
+    {
+      "name": "dist/server/server/agent/agent-storage.js",
+      "file": "node_modules/@getpaseo/server/dist/server/server/agent/agent-storage.js",
+      "before": "f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6",
+      "after": "f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6",
+      "equal": true
+    },
+    {
+      "name": "dist/server/server/auth.js",
+      "file": "node_modules/@getpaseo/server/dist/server/server/auth.js",
+      "before": "81ef57d4b3a9836ebd090efeefad64fb2c348b37c65e71f2001ac9a788ff382f",
+      "after": "81ef57d4b3a9836ebd090efeefad64fb2c348b37c65e71f2001ac9a788ff382f",
+      "equal": true
+    }
+  ],
+  "pureRules": {
+    "source": "Paseo 0.16.0-beta.2 read-only source",
+    "sourceAgentSha256": "4932cc7b75da8c302f6bdeb0601686eb365484aa4082f36055f2175e30c8b007",
+    "modelManifestSha256": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5",
+    "entries": [
+      "claude-usage-rules.mjs",
+      "claude-thinking-rules.mjs",
+      "provider-notices.mjs",
+      "task-state.mjs",
+      "claude-model-manifest.mjs"
+    ]
+  }
+}

@@ -20,11 +20,20 @@ try{
  const events=()=>fs.existsSync(path.join(root,'pty-fake/process.ndjson'))?fs.readFileSync(path.join(root,'pty-fake/process.ndjson'),'utf8').trim().split('\n').map(JSON.parse).filter(event=>event.agentId===agent.id):[];
  await client.sendAgentMessage(agent.id,'M6_LONG_TASK',{messageId});
  await wait('physical task started',()=>events().some(event=>event.event==='started'));
- const candidates=fs.readdirSync(registry).filter(name=>name.startsWith('terminal-chat-bridge-'+agent.id.slice(0,8)+'-'));
+ const candidates=fs.readdirSync(registry).filter(name=>name.startsWith('terminal-chat-bridge-'+agent.id.slice(0,8)+'-')).filter(name=>fs.readFileSync(path.join(registry,name),'utf8').trim().split('\n').filter(Boolean).map(JSON.parse).some(row=>row.direction==='in'&&row.method==='session/prompt'&&row.params?.sessionId===sid));
  assert.equal(candidates.length,1);
  const start=JSON.parse(fs.readFileSync(path.join(registry,candidates[0]),'utf8').split('\n')[0]);
- const command='$p=Get-CimInstance Win32_Process -Filter "ProcessId='+start.pid+'"; if(-not $p -or -not $p.CommandLine.Contains($env:M6_EXPECTED_BRIDGE)){throw "Bridge PID identity mismatch"}; $p | Select-Object ProcessId,CreationDate,CommandLine | ConvertTo-Json; Stop-Process -Id $p.ProcessId';
- const receipt=execFileSync('powershell',['-NoProfile','-Command',command],{encoding:'utf8',env:{...process.env,M6_EXPECTED_BRIDGE:path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs')},windowsHide:true});
+ const command=`$owned=Get-Content -Raw -Encoding UTF8 $env:M6_OWNED_LEDGER | ConvertFrom-Json
+$rootProcess=Get-CimInstance Win32_Process -Filter "ProcessId=$($owned.ProcessId)"
+if(-not $rootProcess -or $rootProcess.CommandLine -ne $owned.CommandLine){throw 'Owned daemon identity mismatch'}
+$created=$rootProcess | Select-Object CreationDate | ConvertTo-Json | ConvertFrom-Json
+if($created.CreationDate -ne $owned.CreationDate){throw 'Owned daemon creation changed'}
+$all=@(Get-CimInstance Win32_Process);$ids=[Collections.Generic.HashSet[uint32]]::new();[void]$ids.Add([uint32]$owned.ProcessId)
+do{$changed=$false;foreach($row in $all){if($ids.Contains([uint32]$row.ParentProcessId)-and $ids.Add([uint32]$row.ProcessId)){$changed=$true}}}while($changed)
+$p=$all | Where-Object {$_.ProcessId -eq ${start.pid}}
+if(-not $p -or -not $ids.Contains([uint32]$p.ProcessId) -or -not $p.CommandLine.Contains($env:M6_EXPECTED_BRIDGE) -or $p.CreationDate -lt $rootProcess.CreationDate){throw 'Bridge PID identity mismatch'}
+$p | Select-Object ProcessId,ParentProcessId,CreationDate,CommandLine | ConvertTo-Json; Stop-Process -Id $p.ProcessId -ErrorAction Stop`;
+ const receipt=execFileSync('powershell',['-NoProfile','-Command',command],{encoding:'utf8',env:{...process.env,M6_EXPECTED_BRIDGE:path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs'),M6_OWNED_LEDGER:path.join(root,'resources.json')},windowsHide:true});
  fs.writeFileSync(path.join(root,'crashed-owned-bridge.json'),receipt);
  await wait('bridge loss explicit error',async()=>(await state()).status==='error');
  await client.refreshAgent(agent.id);

@@ -1,0 +1,60 @@
+[
+  {
+    "label": "PTY running",
+    "passed": true
+  },
+  {
+    "label": "managed binding",
+    "passed": true
+  },
+  {
+    "label": "per-agent daemon environment",
+    "passed": true,
+    "hasHome": true,
+    "hasHost": false
+  },
+  {
+    "label": "fake Claude received task",
+    "passed": true
+  },
+  {
+    "label": "actual prompt messageId preserved",
+    "passed": true
+  },
+  {
+    "label": "PTY interruption confirmed",
+    "passed": true
+  },
+  {
+    "label": "PTY idle after stop",
+    "passed": true
+  },
+  {
+    "label": "direct terminal running",
+    "passed": true
+  },
+  {
+    "label": "direct terminal idle",
+    "passed": true
+  },
+  {
+    "label": "background notification running",
+    "passed": true
+  },
+  {
+    "label": "background notification idle",
+    "passed": true
+  },
+  {
+    "label": "image received by terminal",
+    "passed": true
+  },
+  {
+    "label": "image idle",
+    "passed": true
+  },
+  {
+    "label": "identical image id does not repeat terminal input",
+    "passed": true
+  }
+]

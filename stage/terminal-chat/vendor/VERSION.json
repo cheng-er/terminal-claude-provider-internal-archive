@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar",
-  "paseoVersion": "0.16.0-beta.1",
-  "syncedAt": "2026-11-12T00:01:02.859Z",
+  "paseoVersion": "0.16.0-beta.2",
+  "syncedAt": "2026-11-12T01:15:48.083Z",
   "entries": [
     "@getpaseo/client/dist/daemon-client.js",
     "@getpaseo/client/dist/index.js"
@@ -10,12 +10,12 @@
   "packages": [
     {
       "name": "@getpaseo/client",
-      "version": "0.16.0-beta.1",
+      "version": "0.16.0-beta.2",
       "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\client"
     },
     {
       "name": "@getpaseo/protocol",
-      "version": "0.16.0-beta.1",
+      "version": "0.16.0-beta.2",
       "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\protocol"
     },
     {
@@ -25,7 +25,7 @@
     },
     {
       "name": "@getpaseo/relay",
-      "version": "0.16.0-beta.1",
+      "version": "0.16.0-beta.2",
       "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\relay"
     },
     {
@@ -79,7 +79,7 @@
     "node_modules/@getpaseo/client/dist/terminals/index.js": "2a328b6b07d970b3136493869acaf7c87e946aba32a8b86ad588abcdb86bf9b4",
     "node_modules/@getpaseo/client/dist/timeline-subscription/index.js": "cdbdc1f10b19470c1396cd78c5511d7135cb0cf5956cf4c40650df2125546eb7",
     "node_modules/@getpaseo/client/LICENSE": "0a63a0251c524c61cbc2d308d6511d324924d5075b4b30d07a33a390d42cca37",
-    "node_modules/@getpaseo/client/package.json": "6ddf1d6bc52a147bd8d8143301427f6fd5007ce48f6d4180422445d649f65684",
+    "node_modules/@getpaseo/client/package.json": "e581a58645ca4de8f0668726c56508c1da47ef16606cb0f6404291e5886d8023",
     "node_modules/@getpaseo/protocol/dist/agent-labels.js": "d1dcf60ad4a2a0c73a6f569c9534bcf2fc9e6d813ef030603b5f4611f5a213f7",
     "node_modules/@getpaseo/protocol/dist/agent-lifecycle.js": "fb275fd9b9144e83c96e359f3e580c62a2a880b8b6411ebf01142af5b2252e54",
     "node_modules/@getpaseo/protocol/dist/agent-message.js": "ea8e17be57c94b299b229332d477e9083aeba5c8de2b0f2730d12e0fcc18f395",
@@ -123,7 +123,7 @@
     "node_modules/@getpaseo/protocol/dist/websocket-message-limit.js": "6528f58bf8128732d5aa59ab21306549b019277340d465b688f7057b48f383f4",
     "node_modules/@getpaseo/protocol/dist/workspace-labels.js": "dfaf7c4ad3c1ac2755e861b9dcb5a8f42c0cdde581c1ebce880da989b9b8e02d",
     "node_modules/@getpaseo/protocol/LICENSE": "0a63a0251c524c61cbc2d308d6511d324924d5075b4b30d07a33a390d42cca37",
-    "node_modules/@getpaseo/protocol/package.json": "55e549ec1a0d669853e9240445e72ba509a4b0ea76b83669de14e91ae61ba872",
+    "node_modules/@getpaseo/protocol/package.json": "87a48bcf2a8e5ac492b590650a51e03d90b3627762d05517c49ddb5f569fb9bd",
     "node_modules/@getpaseo/relay/dist/base64.js": "26c8947057483b6939ea58d712617ac5f9ff95e720404c8a0e779e105152bb38",
     "node_modules/@getpaseo/relay/dist/crypto.js": "7d45536ad443b045c24b8b5d897bc937486b6e4dc7e17752312fa4dc6a919882",
     "node_modules/@getpaseo/relay/dist/e2ee.js": "403ed08b84a58475f6692639bb5465f97b64d224acc6588550426d998af98791",
@@ -135,7 +135,7 @@
     "node_modules/@getpaseo/relay/dist/protected-records.js": "d2f93be717760c43c59a8cf887e61b3ed11dda61e352abe193c2faafcf9265ed",
     "node_modules/@getpaseo/relay/dist/secure-channel.js": "b32732aa425f33fb845740c96ff6e09d9ecb54c7b67d841a25a00cadc5a8099e",
     "node_modules/@getpaseo/relay/LICENSE": "0a63a0251c524c61cbc2d308d6511d324924d5075b4b30d07a33a390d42cca37",
-    "node_modules/@getpaseo/relay/package.json": "d73acff4580cbf2f0290f5ba7f5d35be7e917f1ff7e83c1d9e35e392b6bcda66",
+    "node_modules/@getpaseo/relay/package.json": "c2845a37d3c4fe656d9357f0a8edc7ac3815223468d56953d91ce13808880c50",
     "node_modules/@noble/ciphers/_arx.js": "ead142ba410404c0698bb80e0d6f77780799bb77a9e3b098cf0f9fca1c486e37",
     "node_modules/@noble/ciphers/_poly1305.js": "5d2afd73b40dbafb7b6740c6e6388e7123c79a4e57306861b28c5734925fa84d",
     "node_modules/@noble/ciphers/_polyval.js": "735b078133e0c5a97dd984a21389f152dc7958b283f52504f6f0906ded243fa5",
@@ -269,10 +269,10 @@
     "task-state.mjs": "514e17f1f0ea7700a74f7ed52be65cf0370195a8b1bc9860f0fcf715ef424433",
     "LICENSE": "79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3",
     "claude-model-manifest.mjs": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5",
-    "NOTICE": "bb7905f867828a35e1d2c06e3af6df7d62224404eac41f1b3e1c79633c37a2a5"
+    "NOTICE": "dd287a3401bffa2a8db9066687ccb44f721b252bad04c426be396b425422b38e"
   },
   "pureRules": {
-    "source": "Paseo 0.16.0-beta.1 read-only source",
+    "source": "Paseo 0.16.0-beta.2 read-only source",
     "sourceAgentSha256": "4932cc7b75da8c302f6bdeb0601686eb365484aa4082f36055f2175e30c8b007",
     "modelManifestSha256": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5",
     "entries": [
