@@ -72,3 +72,12 @@ B只读提议：../terminal-native-identity-1111/artifacts/m6-b/M6-B-MCP-API-pro
 UI host unavailable、browsers=[]；独立Edge/profile命令自动审批拒绝原文blocked by policy，命令未执行，禁止重试。没碰用户窗口，无UI通过。固定agent与触发说明M6-UI验收步骤.md。
 
 最终交付更新M6-阶段1报告.md/M6-实施报告.md/M6-部署与回退.md，本地commit、不推送部署。四态首行DONE/DONE_WITH_CONCERNS/NEEDS_CONTEXT/BLOCKED，没完成不报DONE。当前任务仍实施中，不用中间回执触发最终完成回调。
+## 最新续接：A MCP 发布检查点（733c6a3 后）
+
+已在 recovery-access.mjs 增 issuedOpen，schema/事务失败语义见 M6-MCP-契约.md 末节。ManagedBridge 仅 runtime.nativeMcpPrivateRoot + 正式 ACP open 时 boot/read 当前公开挑战、原 guard 中发行、B private store 创建上游快照、intent 发布 opaque ref。save/requestResume/finishPrompt/定时 touch 对实例 tuple 做同锁校验；新 open 发布中失败的实例不能再 save。runtime 未启用 MCP root，不影响原无 MCP 路径。
+
+新增 native-mcp-context.mjs（公开 freshness）、native-mcp-admission.mjs（真实 B adapter 外薄封装）及五份 tests/m6/mcp-*.test.mjs。79/79 本树单测 exit0（artifacts/m6/mcp-a-prewire-joint.log），有界45s。定向 Windows 发布3项使用真实 B store/owner ACL和当前进程 public context，boot 被测试隔离，不是实际 coordinator/PTY 通过。合成私密临时目录按 store.revoke 删除，原 daemon cap 无落盘证据。
+
+untracked native-mcp-coordinator.mjs 是未接入原型，不应作为成品/验收。下一步重写其 run getters，等待主会话合 B0fc074c（run→upstream→run 同 lease await，末次 signal/全未决再核）；C09bb8db+832fb66 也待主合，不能改 C transport 测试。当前无自有 daemon/19660或19468 listener；先复核资源再启动。产品/git 暂停窗口交主会话后等其解除。新 guard 合入后重新显式审阅 pin sourceCommit 并 system Node capture，不复用旧 pin。
+
+主会话已批准 admission 薄封装：当前 period/map + request signal→B，B return 后无 await 同步再核；失败只携原 receipt/generation 交 C unknown，不自己重结算。已通过真实 B/C 的合成 HTTP + unknown 故障测试；真实 daemon 断线事件/owner/takeover/route refresh 接线仍未做。不要把本轮79视为原生 MCP 等价或目标整体通过。

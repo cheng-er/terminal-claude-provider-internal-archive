@@ -1,6 +1,6 @@
 # M6 原版 Claude 逐 run MCP 透传契约
 
-2026-11-11 PT。本页为待裁定的产品接线方案，尚未实现或验收。launch-spec/managed-launcher 由 B 负责，A 不并行修改。日志 UTC 跨日不改变本轮 PT 日期。
+2026-11-11 PT。此页保留方案演进证据；末节为当前已裁定契约与实现边界，不能将前面的早期提议当成产品通过。launch-spec/managed-launcher 由 B 负责，A 不并行修改。日志 UTC 跨日不改变本轮 PT 日期。
 
 ## 已验证边界
 
@@ -33,3 +33,23 @@
 主会话已裁定采用 run 专属本机透明入口，可信上游固定 caller，原版 Claude 不持有 daemon cap。C 独立实现 native-mcp-transport.mjs handler，复用 coordinator listener；B 提供共享准入原语与私有 launcher 配置；A 后续负责真实 guard/恢复/配置映射接线。锁内核验 run 并先落在途，锁外转发，完整响应结算，断连标记 unknown 且不自动重试。只复用官方工具，不复制任务系统。当前尚未集成，不能声称 MCP run fencing 已关闭。
 
 后续裁定允许最小 per-open 私密上游快照来跨 bridge/coordinator 进程：复用 B 同一私密目录/Windows owner ACL，普通 intent 仅 opaque 引用/generation；coordinator 在原 guard 内验证后绑定 run/epoch到内存。没有 HTTP 上游登记端点，数据面 bearer 不作控制许可。快照原子发布，拒绝链接/越界替换、旧代引用；重启先失效，收到本轮正式 open 才重绑，不能凭历史文件存在授权。更新/撤销遵守全未决门槛。B 的 factory/store/lease 接口目前仅提议或未提交候选，待稳定合入后接线，不引用其未提交实现冒充交付。
+
+## 当前裁定与 A 发布检查点（基于 733c6a3）
+
+B 的真实 private store/adapter/launcher 已合入 733c6a3；其随后同锁异步 getter 增量 0fc074c 尚待主会话合入。A 不修改 B guard、store、launcher 或 C transport。当前 A 只完成正式 open 发布、实例写者校验与准入交接封装，coordinator/owner/共享 listener 尚未接入，runtime 未启用 nativeMcpPrivateRoot，不能据定向测试声称产品 MCP 可用。
+
+发行权威复用 `recovery-access/<sid>.json`：
+
+```json
+{"accessedAt":0,"issuedOpen":{"version":1,"agentId":"actor","ordinal":1,"generation":"1_lifecycle:boot:connection"}}
+```
+
+`issuedOpen` 恰为这四个字段，ordinal 为正 safe integer，只能在正式 open 的原 recovery lease 及全未决门槛内递增；generation 为 `ordinal_lifecycleGeneration:bootToken:connectionNonce`，严格 ASCII/type/总长 128 检查，溢出或超长拒绝，不截断、不回绕。boot/nonce 为公开 freshness 挑战，不能充当认证。每次连接换 nonce；断线或重启先撤可信内存映射，旧文件不能自行续权。
+
+普通 intent 新字段为 `nativeMcpOpen:{version:1,generation,ref}`，ref 仅 B opaque upstream-open 引用（无正式 MCP 时为 null），不含上游 URL/header/cap。bridge 仅在本次真正的 ACP new/load 收到配置后发行并创建私密快照，实例持有自己的 issued tuple；save/requestResume/finishPrompt/定时 touch 在同锁内对独立当前记录校验，不从磁盘读取新 tuple 替旧实例续权。普通 touch 合并保留 issuedOpen；损坏记录不能按缺失重新初始化。
+
+发行记录、私密快照和 intent 并非多文件原子事务。发行前写失败允许此前仍完整有效的实例继续工作；发行推进后的任何失败不回滚、不复用 ordinal、不恢复旧授权。失败的新实例也不得 save 发布半新 intent，必须等待新的正式 open。实际 Windows store 定向验证覆盖正常发布、同连接两次 open 旧实例失权、无 MCP 的 null 标记、发行原子 rename 故障及私密创建后 intent rename 故障；后两者区分了 ordinal 是否已消费。尚需补私密创建/owner context 发布/清理和真实进程退出故障点。
+
+两种代次独立：adapter receipt.generation 为当前正式 open generation；同 physical run 的本地 run-config generation/route/secret/ref 在普通 refresh 保持。binding（pending 为 row.launch）独立记录 `nativeMcpLaunchContext:{version:1,runConfig:ref,openGeneration}`，job 持有 ref + nativeMcpOpenGeneration 并与该独立上下文比对。上游更新、上下文更新、换代与清理都受原全部未决门槛；不能凭 abort 清收据。
+
+A 的 `createMcpAdmissionAdapter` 内部始终调用真实 B adapter：捕获当前 period/map，将 period signal 与 C request signal 合并传 B；B 返回后同步再次比较原 period/map，失败携原 receipt/generation 交 C 标 unknown，无额外 await、重发或自行重复结算。断线应先同步 abort/撤 map，新授权用新 controller。此交接检查只能拒绝新的准入，不能撤回已经转发的副作用；转发后失败不能伪报 canceled/complete。真实 B/C 合成 HTTP 测试已验证结算写失败留下原 in-flight，并由 C.close 明确报 MCP_SETTLEMENT_FAILED；实际 daemon 连接接线仍待完成。

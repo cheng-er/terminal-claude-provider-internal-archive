@@ -1,0 +1,25 @@
+file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/mcp-issued.test.mjs:6
+import {recoveryLease,touchRecovery,accessPath,readIssuedOpen,issueMcpOpen,assertIssuedOpen} from '../../stage/terminal-chat/recovery-access.mjs';
+                                                                           ^^^^^^^^^^^^^^^^
+SyntaxError: The requested module '../../stage/terminal-chat/recovery-access.mjs' does not provide an export named 'assertIssuedOpen'
+    at #asyncInstantiate (node:internal/modules/esm/module_job:463:21)
+    at async ModuleJob.run (node:internal/modules/esm/module_job:561:5)
+    at async node:internal/modules/esm/loader:650:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)
+
+Node.js v26.13.0
+✖ tests\m6\mcp-issued.test.mjs (76.8618ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 81.439
+
+✖ failing tests:
+
+test at tests\m6\mcp-issued.test.mjs:1:1
+✖ tests\m6\mcp-issued.test.mjs (76.8618ms)
+  'test failed'

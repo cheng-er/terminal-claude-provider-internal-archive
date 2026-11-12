@@ -1,0 +1,40 @@
+✔ superseded bridge cannot write through save (15.4158ms)
+✔ superseded bridge cannot write through requestResume (11.1958ms)
+✔ superseded bridge cannot write through finishPrompt (9.355ms)
+✔ superseded bridge cannot write through binding-touch (9.4263ms)
+✔ a legacy bridge without an issued record retains its write path (17.5574ms)
+✔ open refuses a foreign intent before adopting or replacing its identity (9.5854ms)
+✔ only current connected challenge accepts a freshly composed open generation (1.8314ms)
+✔ failed publication never enables the new connection (2.1481ms)
+✔ an old connection completion cannot reactivate after disconnect (0.2057ms)
+✔ generation bounds reject without truncating or changing the caller value (0.0886ms)
+✔ disconnect during initial publication cannot turn a null nonce into connected authority (0.1898ms)
+✔ touch preserves issued authority and an old instance cannot adopt a newer open (13.4389ms)
+✔ corrupt access metadata never initializes a replacement counter (1.8021ms)
+✔ ordinal overflow and foreign owner preserve the exact issued record (6.968ms)
+✔ formal ManagedBridge receives ACP configuration only in memory (7.0705ms)
+✔ official ACP array becomes an immutable fixed-caller snapshot (0.4294ms)
+✔ absent official paseo configuration is explicit and does not use global settings (0.0983ms)
+✔ MCP open rejects duplicate paseo without echoing configuration (0.1637ms)
+✔ MCP open rejects case alias paseo without echoing configuration (0.0579ms)
+✔ MCP open rejects duplicate header without echoing configuration (0.0793ms)
+✔ MCP open rejects duplicate caller without echoing configuration (0.0639ms)
+✔ MCP open rejects caller case alias without echoing configuration (0.0604ms)
+✔ MCP open rejects wrong caller without echoing configuration (0.0688ms)
+✔ MCP open rejects wrong type without echoing configuration (0.0727ms)
+✔ MCP open rejects wrong port without echoing configuration (0.0494ms)
+✔ MCP open rejects remote host without echoing configuration (0.0415ms)
+✔ MCP open rejects userinfo without echoing configuration (0.046ms)
+✔ MCP open rejects redirect path without echoing configuration (0.0316ms)
+✔ MCP open rejects header injection without echoing configuration (0.0319ms)
+✔ MCP open rejects hop header without echoing configuration (0.0273ms)
+✔ MCP open rejects missing agent without echoing configuration (0.0255ms)
+✔ MCP open rejects missing generation without echoing configuration (0.0171ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 440.1171

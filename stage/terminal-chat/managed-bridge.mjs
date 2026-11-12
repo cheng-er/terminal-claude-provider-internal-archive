@@ -1,18 +1,22 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
 import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,notice} from './managed-contract.mjs';
 import {DaemonClient} from './sdk.mjs';
-import {recoveryLease,touchRecovery} from './recovery-access.mjs';
+import {recoveryLease,touchRecovery,assertIssuedOpen,issueMcpOpen} from './recovery-access.mjs';
 import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
 import {archived} from './terminal-lease.mjs';
 import {readCoordinatorLease} from './coordinator-lease.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {sessionIdentityEnvironment} from './agent-launch-runtime.mjs';
 import {mcpOpenSnapshot} from './native-mcp-open.mjs';
+import {readReadyMcpContext} from './native-mcp-context.mjs';
+import {createNativeMcpPrivateStore} from './native-mcp-private-config.mjs';
 export class ManagedBridge{
  constructor({directory,runtimeFile,log}){Object.assign(this,{directory,runtimeFile,log});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load,{mcpServers}={}){
-  return recoveryLease(this.directory,sid,async()=>{
+  this.openFailed=true;
+  return recoveryLease(this.directory,sid,async lease=>{
   this.sid=sid;const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));const b=await readJson(managedPath(this.directory,sid));
+  if(old&&old.agentId!==process.env.PASEO_AGENT_ID)throw Object.assign(Error('MANAGED_IDENTITY_CONFLICT'),{code:'MANAGED_IDENTITY_CONFLICT'});
   if(b&&b.agentId!==process.env.PASEO_AGENT_ID)throw Error('此终端会话已属于另一个 agent；请恢复原对话，不要重复导入');
   this.options=old?.pendingOptions??b?.pendingOptions??old?.options??b?.options??defaults();
   const pendingRestart=old?.restartRequest&&(old.restartRequest!==b?.lastRestartRequest||b?.recoveryRestart?.status==='pending');
@@ -24,11 +28,31 @@ export class ManagedBridge{
   if(!runtime.managedEnabled)throw Error('对话优先未在 runtime 启用');
   this.runtime=runtime;
   this.mcpSnapshot=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1'?mcpOpenSnapshot({servers:mcpServers,agentId:process.env.PASEO_AGENT_ID,sessionId:sid,generation:process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION,daemonUrl:runtime.url}):null;
+  if(runtime.nativeMcpPrivateRoot&&process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1'){
+   // Boot publishes the public connection challenge before owner.tick needs
+   // this session lease. It does not wait for SessionStart or mark us bound.
+   await this.bootCoordinator();
+   const context=await readReadyMcpContext(this.directory,runtime.url,{log:this.log});
+   this.issuedOpen=await issueMcpOpen(this.directory,sid,{agentId:this.intent.agentId,lifecycleGeneration:process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION,context,lease});
+   const store=await createNativeMcpPrivateStore({directory:this.directory,privateRoot:runtime.nativeMcpPrivateRoot});
+   // Issuance is deliberately never rolled back after any later failure.
+   const ref=this.mcpSnapshot?await store.locked.createUpstreamSnapshot({owner:{agentId:this.intent.agentId,sessionId:sid,generation:this.issuedOpen.generation},upstream:this.mcpSnapshot.upstream,lease}):null;
+   this.intent.nativeMcpOpen={version:1,generation:this.issuedOpen.generation,ref};
+   if(this.committed||load)await atomicJson(path.join(this.directory,'intents',sid+'.json'),this.intent);
+  }else{
+   this.issuedOpen=null;delete this.intent.nativeMcpOpen;await assertIssuedOpen(this.directory,sid,null);
+  }
   if(this.committed||load){await touchRecovery(this.directory,sid);this.lastTouch=Date.now();}
+  this.openFailed=false;
   return {configOptions:configOptions(b?.effectiveOptions??this.options)};
   });
  }
- async save(){if(!this.committed||this.unbound)return;await recoveryLease(this.directory,this.sid,async()=>{await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();await atomicJson(path.join(this.directory,'intents',this.sid+'.json'),this.intent);});}
+ async assertCurrentOpen(){if(this.openFailed)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});await assertIssuedOpen(this.directory,this.sid,this.issuedOpen);}
+ async bootCoordinator(){
+  const child=spawn(process.execPath,[path.join(import.meta.dirname,'managed-boot.mjs'),this.directory,this.runtime.url,this.runtimeFile],{stdio:'ignore',windowsHide:true});
+  await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Coordinator boot failed')));});
+ }
+ async save(){if(!this.committed||this.unbound)return;await recoveryLease(this.directory,this.sid,async()=>{await this.assertCurrentOpen();await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();await atomicJson(path.join(this.directory,'intents',this.sid+'.json'),this.intent);});}
  async set(id,value){const b=await readJson(managedPath(this.directory,this.sid));
   const nativeNotice=id==='effort'?await setThinkingOption.call({config:{model:this.options.model},activeForegroundTurnId:b?.state==='running'?'pending-next-message':undefined},value):undefined;
   // ACP applyConfiguredOverrides skips values already reported by load. Every
@@ -42,15 +66,14 @@ export class ManagedBridge{
  async hasPendingOptions(){const b=await readJson(managedPath(this.directory,this.sid));return !!b?.effectiveOptions&&Object.keys(this.options).some(k=>this.options[k]!==b.effectiveOptions[k]);}
  async binding(){
   if(this.unbound||!this.intent?.agentId)return null;const handoff=await readStopHandoff(this.directory,this.sid);
-  if(!handoff&&Date.now()-(this.lastTouch??0)>10000){await recoveryLease(this.directory,this.sid,()=>touchRecovery(this.directory,this.sid));this.lastTouch=Date.now();}
+  if(!handoff&&Date.now()-(this.lastTouch??0)>10000){await recoveryLease(this.directory,this.sid,async()=>{await this.assertCurrentOpen();await touchRecovery(this.directory,this.sid);});this.lastTouch=Date.now();}
   if(this.booted){try{const lease=await readCoordinatorLease(this.directory);if(!lease)this.booted=false;else{process.kill(lease.pid,0);if(Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>15000)this.booted=false;}}catch{this.booted=false;}}
   if(!this.booted){
    const c=new DaemonClient({url:this.runtime.url,clientId:'managed-start-check',clientType:'cli',reconnect:{enabled:false}});
    try{await c.connect();const response=await c.fetchAgent({agentId:this.intent.agentId});
     if(terminalSessionId(response?.agent?.persistence)===this.sid){
      this.committed=true;if(!handoff)await this.save();
-     const child=spawn(process.execPath,[path.join(import.meta.dirname,'managed-boot.mjs'),this.directory,this.runtime.url,this.runtimeFile],{stdio:'ignore',windowsHide:true});
-     await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Coordinator boot failed')));});this.booted=true;
+     await this.bootCoordinator();this.booted=true;
     }
    }finally{await c.close();}
   }
@@ -60,6 +83,7 @@ export class ManagedBridge{
  }
  async requestResume({restart=false,explicit=false,requestId=randomUUID()}={}){
   await recoveryLease(this.directory,this.sid,async()=>{
+   await this.assertCurrentOpen();
    const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),b=await readJson(managedPath(this.directory,this.sid));
    this.intent={...this.intent,...current,pendingOptions:this.options};for(const k of ['recoveryPromptRunId','restartFromRunId','restartPromptId','awaitingPrompt'])delete this.intent[k];
    this.intent.resumeRequest=requestId;
@@ -76,7 +100,7 @@ export class ManagedBridge{
  }
  async finishPrompt(){
   const requestId=this.promptRestartRequest;this.promptRestartRequest=undefined;delete this.intent.restartTarget;if(!requestId)return;
-  await recoveryLease(this.directory,this.sid,async()=>{const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),binding=managedPath(this.directory,this.sid),b=await readJson(binding);if(current?.resumeRequest===requestId){delete current.restartTarget;await atomicJson(file,current);}if(b?.recoveryRestart?.requestId===requestId){delete b.recoveryRestart;await atomicJson(binding,b);}});
+  await recoveryLease(this.directory,this.sid,async()=>{await this.assertCurrentOpen();const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),binding=managedPath(this.directory,this.sid),b=await readJson(binding);if(current?.resumeRequest===requestId){delete current.restartTarget;await atomicJson(file,current);}if(b?.recoveryRestart?.requestId===requestId){delete b.recoveryRestart;await atomicJson(binding,b);}});
  }
  async acknowledgeTakeover(id){this.intent.takeoverNoticeAck=id;await this.save();}
  async acknowledgeSessionFallback(id){this.intent.sessionFallbackNoticeAck=id;await this.save();}

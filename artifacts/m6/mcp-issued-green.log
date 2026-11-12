@@ -1,0 +1,16 @@
+✔ only current connected challenge accepts a freshly composed open generation (1.9059ms)
+✔ failed publication never enables the new connection (1.7935ms)
+✔ an old connection completion cannot reactivate after disconnect (0.1662ms)
+✔ generation bounds reject without truncating or changing the caller value (0.0851ms)
+✔ disconnect during initial publication cannot turn a null nonce into connected authority (0.1723ms)
+✔ touch preserves issued authority and an old instance cannot adopt a newer open (14.4892ms)
+✔ corrupt access metadata never initializes a replacement counter (2.1561ms)
+✔ ordinal overflow and foreign owner preserve the exact issued record (22.7253ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 151.0668

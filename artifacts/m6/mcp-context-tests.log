@@ -1,0 +1,13 @@
+✔ only current connected challenge accepts a freshly composed open generation (1.6403ms)
+✔ failed publication never enables the new connection (1.9794ms)
+✔ an old connection completion cannot reactivate after disconnect (0.1667ms)
+✔ generation bounds reject without truncating or changing the caller value (0.0841ms)
+✔ disconnect during initial publication cannot turn a null nonce into connected authority (0.1736ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 93.1121
