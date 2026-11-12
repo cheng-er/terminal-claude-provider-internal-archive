@@ -9,12 +9,17 @@ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
 const canonical=value=>JSON.stringify(value,Object.keys(value).sort());
 const forbidden=/^(?:token|.*token|password|secret|.*secret|api[_-]?key|authorization|credentials|launchEnv|env)$/i;
 
-// Mirrors Paseo 0.16.0-beta.1 plugin-provider.js:1670-1683; no runtime import.
-export function decodePluginHandle(handle){
- const fromMetadata=handle?.metadata?.pluginProviderPersistence;
- const p=fromMetadata!==undefined?fromMetadata:JSON.parse(String(handle?.sessionId).startsWith('plugin:')?handle.sessionId.slice(7):'invalid');
- if(!object(p)||Object.keys(p).sort().join(',')!=='data,version'||!Number.isInteger(p.version)||p.version<0||p.data===undefined)throw Error('Invalid plugin provider persistence');
- return p;
+// Official shapes, with stricter migration consistency checks aligned with A's decoder.
+export function decodePluginHandle(handle,sessionKey='sessionId'){
+ const parse=p=>{if(!object(p)||Object.keys(p).sort().join(',')!=='data,version'||p.version!==1||!object(p.data)||typeof p.data[sessionKey]!=='string'||!p.data[sessionKey])throw Error('Invalid plugin provider persistence');return p;};
+ const metadata=handle?.metadata?.pluginProviderPersistence,id=handle?.sessionId;
+ const fromMetadata=metadata===undefined?undefined:parse(metadata);
+ const fromEncoded=typeof id==='string'&&id.startsWith('plugin:')?parse(JSON.parse(id.slice(7))):undefined;
+ if(fromMetadata&&(fromEncoded&&(fromEncoded.data[sessionKey]!==fromMetadata.data[sessionKey]||fromEncoded.version!==fromMetadata.version)||!fromEncoded&&id&&id!==fromMetadata.data[sessionKey])){
+  throw Object.assign(Error('Conflicting persistence identities'),{code:'PERSISTENCE_IDENTITY_CONFLICT'});
+ }
+ if(!fromMetadata&&!fromEncoded)throw Error('Invalid plugin provider persistence');
+ return fromMetadata??fromEncoded;
 }
 
 export function preflight(options,io=fs){
@@ -53,7 +58,7 @@ export function preflight(options,io=fs){
    if(!['idle','stopped','closed'].includes(a.status))issue('ACTIVE_SESSION',loc);
    if(!object(a.handle)||!id(a.handle.provider)||typeof a.handle.sessionId!=='string')issue('MISSING_HANDLE',loc);
    else if(a.handle.metadata?.pluginProviderPersistence!==undefined||a.handle.sessionId.startsWith('plugin:')){
-    try{const p=decodePluginHandle(a.handle);if(!validConfig||p.version!==config.persistenceVersion||p.data?.[config.sessionKey]!==a.acpSessionId)issue('HANDLE_CONFLICT',loc);}catch{issue('INVALID_PLUGIN_HANDLE',loc);}
+    try{const p=decodePluginHandle(a.handle,config?.sessionKey);if(!validConfig||p.version!==config.persistenceVersion||p.data?.[config.sessionKey]!==a.acpSessionId)issue('HANDLE_CONFLICT',loc);}catch(e){issue(e.code==='PERSISTENCE_IDENTITY_CONFLICT'?e.code:'INVALID_PLUGIN_HANDLE',loc);}
    }else if(a.handle.sessionId!==a.acpSessionId)issue('HANDLE_CONFLICT',loc);
    for(const kind of ['timeline','queue','replay','approvals']){
     const relative=a.files?.[kind],label=loc+'/'+kind;

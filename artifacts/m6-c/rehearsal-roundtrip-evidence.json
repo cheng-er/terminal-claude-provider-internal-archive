@@ -1,0 +1,42 @@
+{
+  "fixtureRef": "artifacts/m6-c/rehearsal-fixtures/case-2fFL3v",
+  "phase": "rolled-back",
+  "manifestHash": "74f56e7bb9a4e395be9965963d74f38ee18e8bf205c75041366df01580a4e96e",
+  "version": "0.16.0-beta.1",
+  "pinnedComponents": {
+    "dist/server/server/agent/agent-storage.js": "f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6",
+    "dist/server/server/atomic-file.js": "93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c",
+    "dist/server/server/agent/agent-projections.js": "b5e54ba2a754e53c62602e8d0b778925820198b38f245988b912be1f622b1a65"
+  },
+  "sourceFiles": {
+    "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-rehearsal-fixtures-case-2fFL3v-source-workspace/agent-1.json": "7ccbca683c61ce285380989ad148c587391ec1fce7a36695e89b41298ec4b4b3",
+    "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-rehearsal-fixtures-case-2fFL3v-source-workspace/agent-2.json": "0ac0faa989e8ad9d424ea9f564bc58fb32ef3953b7803275ce404ec2d7a0993e",
+    "candidate.json": "1b7ae3a8b24032dece6b9615402748a68d63e25f0bdfdb9da6bf7d7cef86e6e2",
+    "config.json": "e9fd098dd00233fb97e51f333833d47197e4cfdfa91f432f99a1bf21623ca940",
+    "delivery.json": "51f7549f1ae1194dbadf4fc76fb4f48d4db15ab79643ebc5ce9565459fb75842",
+    "transcript.jsonl": "b8226274095d3e882379f4907f4af70edfded0ad2d3c91de7634032113d7e9f4",
+    "version.json": "1f5c8c995f6f2eb57afdb4793c5d11f0b5534f90904c52acf6112d8ed72915bb"
+  },
+  "records": [
+    {
+      "agentId": "agent-1",
+      "ref": "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-rehearsal-fixtures-case-2fFL3v-source-workspace/agent-1.json",
+      "beforeHash": "7ccbca683c61ce285380989ad148c587391ec1fce7a36695e89b41298ec4b4b3",
+      "migratedHash": "1322a3ccb2bf44347280da60d819b1df8eeea17e65e6304fd006874ebe789918",
+      "restoredHash": "7ccbca683c61ce285380989ad148c587391ec1fce7a36695e89b41298ec4b4b3",
+      "backupHash": "7ccbca683c61ce285380989ad148c587391ec1fce7a36695e89b41298ec4b4b3"
+    },
+    {
+      "agentId": "agent-2",
+      "ref": "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-rehearsal-fixtures-case-2fFL3v-source-workspace/agent-2.json",
+      "beforeHash": "0ac0faa989e8ad9d424ea9f564bc58fb32ef3953b7803275ce404ec2d7a0993e",
+      "migratedHash": "d28456fcfc1754d4f5bb66ee8f73c455c8cb586a598098f33c92e5a3ceea51ca",
+      "restoredHash": "0ac0faa989e8ad9d424ea9f564bc58fb32ef3953b7803275ce404ec2d7a0993e",
+      "backupHash": "0ac0faa989e8ad9d424ea9f564bc58fb32ef3953b7803275ce404ec2d7a0993e"
+    }
+  ],
+  "rawBytesRestored": true,
+  "productionStopProven": false,
+  "actualDaemonResumeTested": false,
+  "notificationReplayTested": false
+}

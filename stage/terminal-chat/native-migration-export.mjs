@@ -11,9 +11,12 @@ const slash=v=>v.split(path.sep).join('/');
 
 // A reviewable leaf patch, not an apply API. Values never contain the source record.
 export function planHandlePatch(raw,config,acpSessionId){
- if(!object(raw?.persistence)||!object(config)||!identifier(acpSessionId)||!identifier(config.providerId)||!identifier(config.sessionKey)||!Number.isInteger(config.persistenceVersion)||config.persistenceVersion<0)throw Error('Invalid patch inputs');
+ if(!identifier(raw?.id)||!object(raw?.persistence)||typeof raw.persistence.sessionId!=='string'||!raw.persistence.sessionId||!object(config)||!identifier(acpSessionId)||!identifier(config.providerId)||config.sessionKey!=='sessionId'||config.persistenceVersion!==1)throw Error('Invalid patch inputs or unsupported terminal persistence contract');
  if(raw.provider!==config.providerId||raw.persistence.provider!==config.providerId)throw Error('Provider remap requires separate review');
- const persistence={version:config.persistenceVersion,data:{[config.sessionKey]:acpSessionId}};
+ const encoded=raw.persistence.metadata?.pluginProviderPersistence!==undefined||raw.persistence.sessionId?.startsWith('plugin:');
+ const decoded=encoded?decodePluginHandle(raw.persistence,config.sessionKey):null;
+ if((decoded?.data[config.sessionKey]??raw.persistence.sessionId)!==acpSessionId||decoded&&decoded.version!==config.persistenceVersion)throw Error('Source persistence identity/version mismatch');
+ const persistence={version:config.persistenceVersion,data:{...(decoded?.data??{}),[config.sessionKey]:acpSessionId}};
  const next=structuredClone(raw);next.persistence.sessionId='plugin:'+JSON.stringify(persistence);
  if(next.persistence.metadata!==undefined&&!object(next.persistence.metadata))throw Error('Invalid existing metadata');
  next.persistence.metadata={...next.persistence.metadata,pluginProviderPersistence:persistence};
@@ -55,6 +58,7 @@ export function exportSnapshot(options){
  if(!object(manifest)||manifest.v!==1)throw Error('Invalid snapshot manifest');
  if(manifest.productVersion!=='0.16.0-beta.1')issue('UNSUPPORTED_PRODUCT_VERSION',manifestRef);
  const config=json(refOf(options.config)),version=json(refOf(options.version));
+ if(config?.persistenceVersion!==1||config?.sessionKey!=='sessionId')issue('UNSUPPORTED_TERMINAL_PERSISTENCE_CONTRACT',refOf(options.config));
  if(version?.version!==manifest.productVersion)issue('SNAPSHOT_VERSION_CONFLICT',manifestRef);
  if(!safeRef(manifest.registry)||!safeRef(manifest.agents))throw Error('Explicit relative registry and agents roots required');
  const registryRoot=slash(manifest.registry).replace(/\/$/,''),agentRoot=slash(manifest.agents).replace(/\/$/,'');
@@ -67,7 +71,7 @@ export function exportSnapshot(options){
  for(const ref of bytes.keys()){
   if(kinds.has(ref))continue;
   if(ref.startsWith(agentRoot+'/')&&ref.endsWith('.json')){
-   mark(ref,'agent-record');const raw=json(ref);if(object(raw))raws.push({ref,raw});else issue('INVALID_AGENT_RECORD',ref);continue;
+   mark(ref,'agent-record');if(bytes.get(ref).subarray(0,3).equals(Buffer.from([0xef,0xbb,0xbf])))issue('OFFICIAL_STORAGE_BOM_UNSUPPORTED',ref);const raw=json(ref);if(object(raw))raws.push({ref,raw});else issue('INVALID_AGENT_RECORD',ref);continue;
   }
   if(!ref.startsWith(registryRoot+'/'))continue;
   const sub=ref.slice(registryRoot.length+1),segment=sub.split('/')[0];
@@ -99,7 +103,7 @@ export function exportSnapshot(options){
   if(seenAgents.has(raw.id))issue('DUPLICATE_AGENT_RECORD',ref);seenAgents.add(raw.id);
   if(raw.provider!=='terminal-claude')continue;
   let sid=raw.persistence?.sessionId;
-  if(raw.persistence?.metadata?.pluginProviderPersistence!==undefined||sid?.startsWith('plugin:'))try{sid=decodePluginHandle(raw.persistence).data?.[config?.sessionKey];}catch{issue('INVALID_PLUGIN_HANDLE',ref);sid=null;}
+  if(raw.persistence?.metadata?.pluginProviderPersistence!==undefined||typeof sid==='string'&&sid.startsWith('plugin:'))try{sid=decodePluginHandle(raw.persistence,config?.sessionKey).data?.[config?.sessionKey];}catch(e){issue(e.code==='PERSISTENCE_IDENTITY_CONFLICT'?e.code:'INVALID_PLUGIN_HANDLE',ref);sid=null;}
   if(!identifier(sid)){issue('UNKNOWN_ACP_SESSION',ref);continue;}
   const matches=bindings.filter(b=>b.agentId===raw.id);
   if(matches.length!==1){issue(matches.length?'AMBIGUOUS_BINDING':'MISSING_BINDING',ref);continue;}
@@ -166,7 +170,7 @@ export function exportSnapshot(options){
  const checked=preflight({sourceRegistry:path.join(virtualRoot,'registry.json'),candidate:options.candidate,version:options.version,config:options.config,expectedCandidateHash:options.expectedCandidateHash},{realpathSync:f=>f,readFileSync:f=>{const b=documents.get(f);if(!b)throw Error('Missing virtual reference');return b;}});
  issues.push(...checked.issues.filter(i=>i.code!=='PRODUCTION_ADAPTER_UNVERIFIED'));
  const offlineChecksPassed=issues.length===0;
- const productionGates=['OFFLINE_EXCLUSIVE_STORAGE_OWNER_REQUIRED','EXACT_RAW_RECORD_BACKUP_AND_ROLLBACK_UNREHEARSED','BRIDGE_HANDLE_ADAPTER_END_TO_END_UNVERIFIED','NO_PUBLIC_HANDLE_UPDATE_API_IDENTIFIED','POST_RESUME_FIELD_RETENTION_UNVERIFIED','TIMELINE_REPLAY_NOTIFICATION_DEDUP_UNVERIFIED'];
+ const productionGates=['OFFLINE_EXCLUSIVE_STORAGE_OWNER_REQUIRED','EXACT_RAW_RECORD_BACKUP_AND_ROLLBACK_UNREHEARSED','BRIDGE_HANDLE_ADAPTER_END_TO_END_UNVERIFIED','NO_PUBLIC_HANDLE_UPDATE_API_IDENTIFIED','OFFICIAL_RELOAD_REWRITE_UNKNOWN_FIELD_LOSS_REQUIRES_REVIEW','TIMELINE_REPLAY_NOTIFICATION_DEDUP_UNVERIFIED'];
  return {schemaVersion:1,kind:'product-snapshot-plan',dryRun:true,productionReady:false,offlineChecksPassed,sourceSnapshotHash,candidateHash:checked.candidateHash,actualPaseoVersion:version?.version??null,
   coverage:{files:bytes.size,agentRecords:origins.filter(o=>o.kind==='agent-record').length,validAgentRecords:raws.length,targetAgents:inventory.agents.length,otherProviders:raws.filter(a=>a.raw.provider!=='terminal-claude').length,runs:runs.size,managed:managed.size,bindings:bindings.length,mappedBindings:usedBindings.size,historyBindings:bindingHistory.length,transcripts:transcriptRefs.size,unclassified:origins.filter(o=>o.kind==='unclassified').length},
   runInventory:[...runs.values()].map(({ref,row})=>({ref,runId:row.runId,terminalId:row.terminalId??null,sessionId:row.sessionId??null,generation:row.generation??null,ended:row.ended??null,endReason:row.endReason??null,mapped:usedRuns.has(row.runId),sessions:(row.sessions??[]).map(s=>({sessionId:s.sessionId??null,transcriptRef:manifest.transcriptMap?.[s.transcriptPath]??(typeof s.transcriptPath==='string'?refOf(s.transcriptPath):null),snapshotUnavailable:s.snapshotUnavailable??null}))})),

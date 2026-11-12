@@ -1,0 +1,83 @@
+{
+  "aSourceSHA256": "f041de0e4bf5e033b7180f067f2a449415d2d813eb324f5beb25131dcfa3d52c",
+  "cases": [
+    {
+      "name": "legacy",
+      "a": {
+        "accepted": true,
+        "id": "terminal-A"
+      },
+      "c": {
+        "accepted": true,
+        "id": "terminal-A"
+      },
+      "equal": true
+    },
+    {
+      "name": "encoded",
+      "a": {
+        "accepted": true,
+        "id": "terminal-A"
+      },
+      "c": {
+        "accepted": true,
+        "id": "terminal-A"
+      },
+      "equal": true
+    },
+    {
+      "name": "metadata",
+      "a": {
+        "accepted": true,
+        "id": "terminal-A"
+      },
+      "c": {
+        "accepted": true,
+        "id": "terminal-A"
+      },
+      "equal": true
+    },
+    {
+      "name": "dual",
+      "a": {
+        "accepted": true,
+        "id": "terminal-A"
+      },
+      "c": {
+        "accepted": true,
+        "id": "terminal-A"
+      },
+      "equal": true
+    },
+    {
+      "name": "encoded-conflict",
+      "a": {
+        "accepted": false
+      },
+      "c": {
+        "accepted": false
+      },
+      "equal": true
+    },
+    {
+      "name": "legacy-conflict",
+      "a": {
+        "accepted": false
+      },
+      "c": {
+        "accepted": false
+      },
+      "equal": true
+    },
+    {
+      "name": "invalid-version",
+      "a": {
+        "accepted": false
+      },
+      "c": {
+        "accepted": false
+      },
+      "equal": true
+    }
+  ]
+}

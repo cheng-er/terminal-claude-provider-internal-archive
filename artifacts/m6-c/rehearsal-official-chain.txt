@@ -1,0 +1,158 @@
+Paseo 0.16.0-beta.1: model-free component reload plus snapshot call-chain evidence
+agent/agent-storage.js
+79: // COMPAT(featureValues): added in v0.15.0, remove after 2027-05-01.
+80: function foldLegacyRecordFields(record) {
+81:     const { features, config, controls, ...rest } = record;
+82:     return {
+83:         ...rest,
+84:         ...(config ? { config: foldFeatureValues(config) } : { config }),
+85:         ...((controls ?? features) ? { controls: controls ?? controlsFromFeatures(features) } : {}),
+86:     };
+87: }
+88: const STORED_AGENT_SCHEMA = RAW_STORED_AGENT_SCHEMA.transform(foldLegacyRecordFields);
+89: export function parseStoredAgentRecord(value) {
+90:     return STORED_AGENT_SCHEMA.parse(value);
+
+agent/agent-storage.js
+210:     async get(agentId) {
+211:         await this.load();
+212:         return this.cache.get(agentId) ?? null;
+213:     }
+214:     async listByProviderSession(provider, providerHandleId) {
+215:         await this.load();
+216:         return Array.from(this.cache.values()).filter((record) => record.persistence?.provider === provider &&
+217:             (record.persistence.sessionId === providerHandleId ||
+218:                 record.persistence.nativeHandle === providerHandleId));
+219:     }
+220:     async listByWorkspace(workspaceId) {
+221:         return this.listByWorkspaces([workspaceId], { includeArchived: true });
+222:     }
+223:     async findByDaemonExecution(owner) {
+224:         await this.load();
+225:         const agentId = this.daemonAgentIdsByExecution.get(daemonExecutionKey(owner));
+226:         return agentId ? (this.cache.get(agentId) ?? null) : null;
+227:     }
+228:     async upsert(record) {
+229:         await this.load();
+230:         await this.queueRecordWrite(record);
+231:     }
+232:     queueRecordWrite(record) {
+233:         return this.queueRecordMutation(record.id, () => record);
+234:     }
+235:     queueRecordMutation(agentId, mutate) {
+236:         const prev = this.pendingWrites.get(agentId) ?? Promise.resolve();
+237:         const next = prev.then(async () => {
+238:             if (this.deleting.has(agentId)) {
+239:                 return undefined;
+240:             }
+241:             const record = mutate(this.cache.get(agentId) ?? null);
+242:             await this.writeRecord(record);
+243:             return undefined;
+
+agent/agent-storage.js
+304:     async applySnapshot(agent, options) {
+305:         await this.load();
+306:         const hasTitleOverride = options !== undefined && Object.prototype.hasOwnProperty.call(options, "title");
+307:         const hasInternalOverride = options !== undefined && Object.prototype.hasOwnProperty.call(options, "internal");
+308:         await this.queueRecordMutation(agent.id, (existing) => {
+309:             const record = toStoredAgentRecord(agent, {
+310:                 title: hasTitleOverride ? (options?.title ?? null) : (existing?.title ?? null),
+311:                 createdAt: existing?.createdAt,
+312:                 internal: hasInternalOverride ? options?.internal : (agent.internal ?? existing?.internal),
+313:             });
+314:             // Preserve soft-delete/archive status across snapshot flushes. The
+315:             // projection runs inside the per-agent write queue so it cannot commit a
+316:             // stale pre-archive record after the archive mutation.
+317:             if (existing && existing.archivedAt !== undefined) {
+318:                 record.archivedAt = existing.archivedAt;
+319:             }
+320:             // Background is fixed at creation; a runtime opened without it cannot clear it.
+321:             if (existing?.background)
+322:                 record.background = true;
+323:             record.resumeOnStartup =
+324:                 existing?.resumeOnStartup && agent.lifecycle !== "idle" && agent.lifecycle !== "error";
+325:             return record;
+326:         });
+327:     }
+328:     async setTitle(agentId, title) {
+329:         await this.load();
+330:         await this.waitForPendingWrite(agentId);
+331:         const record = await this.get(agentId);
+332:         if (!record) {
+333:             throw new Error(`Agent ${agentId} not found`);
+334:         }
+335:         await this.upsert({ ...record, title });
+336:     }
+
+agent/agent-storage.js
+399:         const loaded = await Promise.all(allFilePaths.map(async (filePath) => {
+400:             const record = await this.readRecordFile(filePath);
+401:             return record ? { record, filePath } : null;
+402:         }));
+403:         for (const item of loaded) {
+404:             if (!item)
+405:                 continue;
+406:             const { record, filePath } = item;
+407:             this.cache.set(record.id, record);
+408:             this.indexOwner(record);
+409:             this.pathById.set(record.id, filePath);
+410:             this.addIndexedPath(record.id, filePath);
+411:         }
+412:     }
+413:     async readRecordFile(filePath) {
+414:         try {
+415:             const content = await fs.readFile(filePath, "utf8");
+416:             const parsed = JSON.parse(content);
+417:             return parseStoredAgentRecord(parsed);
+418:         }
+419:         catch (error) {
+420:             this.logger.error({ err: error, filePath }, "Skipping invalid agent record");
+421:             return null;
+
+agent/agent-manager.js
+3346:     async persistSnapshot(agent, options) {
+3347:         if (!this.registry) {
+3348:             return;
+3349:         }
+3350:         // Don't persist internal agents - they're ephemeral system tasks
+3351:         if (agent.internal) {
+3352:             return;
+3353:         }
+3354:         await this.registry.applySnapshot(agent, options);
+3355:     }
+
+agent/agent-projections.js
+23: export function toStoredAgentRecord(agent, options) {
+24:     const createdAt = options?.createdAt ?? agent.createdAt.toISOString();
+25:     const config = buildSerializableConfig(agent.config);
+26:     const persistence = sanitizePersistenceHandle(agent.persistence);
+27:     const runtimeInfo = sanitizeRuntimeInfo(agent.runtimeInfo);
+28:     return {
+29:         id: agent.id,
+30:         provider: agent.provider,
+31:         cwd: agent.cwd,
+32:         workspaceId: agent.workspaceId,
+33:         createdAt,
+34:         updatedAt: agent.updatedAt.toISOString(),
+35:         lastActivityAt: agent.updatedAt.toISOString(),
+36:         lastUserMessageAt: agent.lastUserMessageAt ? agent.lastUserMessageAt.toISOString() : null,
+37:         title: options?.title ?? null,
+38:         labels: agent.labels,
+39:         metadata: agent.metadata,
+40:         lastStatus: agent.lifecycle,
+41:         lastModeId: agent.currentModeId ?? config?.modeId ?? null,
+42:         config: config ?? null,
+43:         launchEnv: agent.launchEnv ? { ...agent.launchEnv } : undefined,
+44:         runtimeInfo,
+45:         controls: normalizeControls(agent.controls),
+46:         persistence,
+47:         lastError: agent.lastError ?? undefined,
+48:         requiresAttention: agent.attention.requiresAttention,
+49:         attentionReason: agent.attention.requiresAttention ? agent.attention.attentionReason : null,
+50:         attentionTimestamp: agent.attention.requiresAttention
+51:             ? agent.attention.attentionTimestamp.toISOString()
+52:             : null,
+53:         internal: options?.internal,
+54:         ...(agent.background ? { background: true } : {}),
+55:         owner: agent.owner,
+56:     };

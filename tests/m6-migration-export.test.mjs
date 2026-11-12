@@ -96,3 +96,21 @@ test('old raw configuration and archival history stay represented',async()=>{
  const state=JSON.parse(fs.readFileSync(path.join(f.registry,'bindings.json')));state.history=[{agentId:'old-agent',terminalId:'term-1',runId:'old-run',archived:true}];f.put('registry/bindings.json',state);
  const p=exportSnapshot(f.options);assert.equal(p.bindingHistory[0].agentId,'old-agent');assert.equal(p.coverage.historyBindings,1);assert.ok(codes(p).includes('UNMAPPED_BINDING'));assert.equal(p.patches[0].rawRecordRequired,true);
 });
+for(const form of ['encoded','legacy'])test('conflicting '+form+' and metadata identities block export and direct patch',async()=>{
+ const f=await fixture(),raw=f.agent();raw.persistence.sessionId=form==='encoded'?'plugin:'+JSON.stringify({version:1,data:{sessionId:'terminal-A'}}):'terminal-A';raw.persistence.metadata.pluginProviderPersistence={version:1,data:{sessionId:'terminal-B'}};fs.writeFileSync(f.agentFile,JSON.stringify(raw));
+ const p=exportSnapshot(f.options);assert.ok(codes(p).includes('PERSISTENCE_IDENTITY_CONFLICT'));assert.equal(p.offlineChecksPassed,false);assert.equal(p.patches.length,0);
+ assert.throws(()=>planHandlePatch(raw,{providerId:'terminal-claude',persistenceVersion:1,sessionKey:'sessionId'},'terminal-B'));
+});
+test('independent patch rejects a requested identity different from its raw source',()=>{
+ const raw={id:'agent-1',provider:'terminal-claude',persistence:{provider:'terminal-claude',sessionId:'terminal-A'}};
+ assert.throws(()=>planHandlePatch(raw,{providerId:'terminal-claude',persistenceVersion:1,sessionKey:'sessionId'},'terminal-B'));
+});
+test('version-locked terminal patch rejects unsupported persistence contracts',async()=>{
+ const f=await fixture();f.put('config.json',{providerId:'terminal-claude',persistenceVersion:2,sessionKey:'sessionId',handleMode:'plugin-id',targetPaseoVersion:'0.16.0-beta.1'});
+ assert.ok(codes(exportSnapshot(f.options)).includes('UNSUPPORTED_TERMINAL_PERSISTENCE_CONTRACT'));
+ assert.throws(()=>planHandlePatch(f.agent(),{providerId:'terminal-claude',persistenceVersion:2,sessionKey:'sessionId'},'terminal-acp-1'));
+});
+test('official storage BOM and malformed persistence types block export',async()=>{
+ const f=await fixture();fs.writeFileSync(f.agentFile,Buffer.concat([Buffer.from('\uFEFF'),fs.readFileSync(f.agentFile)]));assert.ok(codes(exportSnapshot(f.options)).includes('OFFICIAL_STORAGE_BOM_UNSUPPORTED'));
+ const raw=JSON.parse(fs.readFileSync(f.agentFile,'utf8').replace(/^\uFEFF/,''));raw.persistence.sessionId=42;fs.writeFileSync(f.agentFile,JSON.stringify(raw));assert.ok(codes(exportSnapshot(f.options)).includes('UNKNOWN_ACP_SESSION'));
+});

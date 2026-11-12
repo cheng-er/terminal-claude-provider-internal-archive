@@ -90,3 +90,13 @@ patches 只给出原 record 中两处 handle 变更，包含 beforeByteHash、be
 **受支持路径的边界：**已核对的公共 updateAgent 不改 handle；公共 resumeAgent 在服务器端传 undefined agentId，会走新 ID 分配，不能用于本次保留旧 ID。版本锁定的官方内部 AgentStorage.upsert 可以写完整原始 record，但不等于稳定公开迁移 API。必须先停 daemon 和所有 registry 写者并持有进程外独占锁，记录源 hash，保持原文件布局；从**原始 JSON**克隆、只合并计划叶子，不能从 storage.get 的裁剪结果重建原件。仅合成目录已验证即时落盘字段保留，实际使用仍需主会话裁定。
 
 后续如批准离线执行，应在前述部署步骤3完成可恢复原件备份后才运行官方组件；在同一独占边界内校验精确版本、候选/source hash、record 文件路径和其他字段 hash。所有写入等待完成后核对磁盘结果，保留旧原件引用；任一错误停止，不运行清理或启动另一写者。回退先停新写者，确认无新投递增量，再恢复同版本程序及精确原件；恢复后的再持久化和回放通知去重必须独立验收。六项 productionGates 没有被本工具消除，offlineChecksPassed 仅表示此冻结快照的已实现检查通过。
+
+## 补充2：测试专用迁移与原件回退
+
+运行 `node --test tests/m6-migration-rehearsal.test.mjs`。测试仅在自身创建、有所有权标识的 artifacts/m6-c/rehearsal-fixtures/case-* 内演练，没有公开 apply/rollback CLI。官方内部组件锁定0.16.0-beta.1及三份源码hash；根、源、目标、备份和版本文件均显式约束在同一自有根。演练 backup 可以含自造占位环境字段，不能把这一许可用于真实凭据备份。
+
+完整 manifest 先记录所有源文件hash与每个目标的前后字节hash，原件备份以wx拒绝覆盖。备份未完成不写源；每次 upsert 前复核全量 hash，写后核对计划精确字节及未改文件。回退在写第一件前验证全部备份与全部目标，遇到计划外更改立即阻断；恢复的是原字节。部分完成或退出后只允许显式恢复，不能自动重发消息或重建agent。演练锁不代表生产停写，进程退出恢复也不代表断电持久性保证。
+
+当前迁移 decoder 比官方优先级更严格：metadata、plugin:编码和旧裸sid相互矛盾时直接阻断；patch规划独立验证来源sid，不能静默改写冲突。A当前契约version1/data.sessionId以外的版本明确阻断。官方storage不接受BOM原件，因此导出也明确阻断该格式。
+
+冷加载后官方get/setTitle/upsert裁剪未知字段已实测，生产gate已细化为OFFICIAL_RELOAD_REWRITE_UNKNOWN_FIELD_LOSS_REQUIRES_REVIEW。即时upsert字段一致与原字节回退通过，仍不能据此推断daemon恢复后的字段保留或replay通知去重；交主会话与A按实施报告末节的合成输入及明确计数期望继续验证。

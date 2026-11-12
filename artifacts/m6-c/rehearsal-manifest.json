@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "kind": "synthetic-migration-backup",
+  "ownerToken": "733cce67-f1d7-4566-947c-bbe0214ed26e",
+  "version": "0.16.0-beta.1",
+  "pinnedComponents": {
+    "dist/server/server/agent/agent-storage.js": "f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6",
+    "dist/server/server/atomic-file.js": "93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c",
+    "dist/server/server/agent/agent-projections.js": "b5e54ba2a754e53c62602e8d0b778925820198b38f245988b912be1f622b1a65"
+  },
+  "sourceFiles": {
+    "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-rehearsal-fixtures-case-2fFL3v-source-workspace/agent-1.json": "7ccbca683c61ce285380989ad148c587391ec1fce7a36695e89b41298ec4b4b3",
+    "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-rehearsal-fixtures-case-2fFL3v-source-workspace/agent-2.json": "0ac0faa989e8ad9d424ea9f564bc58fb32ef3953b7803275ce404ec2d7a0993e",
+    "candidate.json": "1b7ae3a8b24032dece6b9615402748a68d63e25f0bdfdb9da6bf7d7cef86e6e2",
+    "config.json": "e9fd098dd00233fb97e51f333833d47197e4cfdfa91f432f99a1bf21623ca940",
+    "delivery.json": "51f7549f1ae1194dbadf4fc76fb4f48d4db15ab79643ebc5ce9565459fb75842",
+    "transcript.jsonl": "b8226274095d3e882379f4907f4af70edfded0ad2d3c91de7634032113d7e9f4",
+    "version.json": "1f5c8c995f6f2eb57afdb4793c5d11f0b5534f90904c52acf6112d8ed72915bb"
+  },
+  "records": [
+    {
+      "agentId": "agent-1",
+      "ref": "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-rehearsal-fixtures-case-2fFL3v-source-workspace/agent-1.json",
+      "backupRef": "backup/0.bin",
+      "beforeHash": "7ccbca683c61ce285380989ad148c587391ec1fce7a36695e89b41298ec4b4b3",
+      "afterHash": "1322a3ccb2bf44347280da60d819b1df8eeea17e65e6304fd006874ebe789918",
+      "patch": {
+        "agentId": "agent-1",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/persistence/sessionId",
+            "value": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-acp-1\"}}"
+          },
+          {
+            "op": "add",
+            "path": "/persistence/metadata/pluginProviderPersistence",
+            "value": {
+              "version": 1,
+              "data": {
+                "sessionId": "terminal-acp-1"
+              }
+            }
+          }
+        ],
+        "beforeSemanticHash": "a0a03a07113af5ce51662832cdf0ef058c1c26c9e6673e0e746ce6b429b2d5ff",
+        "afterSemanticHash": "db0ed0d0e54fdc9b8c3afe003e5097fa044f4f47e2f6eb674470e54a1f9fc4e5",
+        "preservedFieldsHash": "8766f088460b243acda4739ea9655216b84bf1c7c9ee4331c004795fb355fb6e",
+        "changedPaths": [
+          "/persistence/sessionId",
+          "/persistence/metadata/pluginProviderPersistence"
+        ],
+        "preservesUnknownFields": true,
+        "rawRecordRequired": true,
+        "rollback": {
+          "strategy": "restore-exact-original-record-under-exclusive-offline-owner",
+          "originalSemanticHash": "a0a03a07113af5ce51662832cdf0ef058c1c26c9e6673e0e746ce6b429b2d5ff"
+        }
+      }
+    },
+    {
+      "agentId": "agent-2",
+      "ref": "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-rehearsal-fixtures-case-2fFL3v-source-workspace/agent-2.json",
+      "backupRef": "backup/1.bin",
+      "beforeHash": "0ac0faa989e8ad9d424ea9f564bc58fb32ef3953b7803275ce404ec2d7a0993e",
+      "afterHash": "d28456fcfc1754d4f5bb66ee8f73c455c8cb586a598098f33c92e5a3ceea51ca",
+      "patch": {
+        "agentId": "agent-2",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/persistence/sessionId",
+            "value": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-acp-2\"}}"
+          },
+          {
+            "op": "add",
+            "path": "/persistence/metadata/pluginProviderPersistence",
+            "value": {
+              "version": 1,
+              "data": {
+                "sessionId": "terminal-acp-2"
+              }
+            }
+          }
+        ],
+        "beforeSemanticHash": "cbb73f09fccb4561218730234b7b8cd0a2bbe91fb5d78554cea9d775f9d9751b",
+        "afterSemanticHash": "90553073da233138dc76ae2e166fe118a36a9dd9e560b2ac2773a8a81079b8ab",
+        "preservedFieldsHash": "7bd0933161c0dac1270d55d7f8efe7c5f9c177d4101f446f326a00659d811b01",
+        "changedPaths": [
+          "/persistence/sessionId",
+          "/persistence/metadata/pluginProviderPersistence"
+        ],
+        "preservesUnknownFields": true,
+        "rawRecordRequired": true,
+        "rollback": {
+          "strategy": "restore-exact-original-record-under-exclusive-offline-owner",
+          "originalSemanticHash": "cbb73f09fccb4561218730234b7b8cd0a2bbe91fb5d78554cea9d775f9d9751b"
+        }
+      }
+    }
+  ]
+}
