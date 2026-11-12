@@ -53,3 +53,18 @@ B 的真实 private store/adapter/launcher 已合入 733c6a3；其随后同锁�
 两种代次独立：adapter receipt.generation 为当前正式 open generation；同 physical run 的本地 run-config generation/route/secret/ref 在普通 refresh 保持。binding（pending 为 row.launch）独立记录 `nativeMcpLaunchContext:{version:1,runConfig:ref,openGeneration}`，job 持有 ref + nativeMcpOpenGeneration 并与该独立上下文比对。上游更新、上下文更新、换代与清理都受原全部未决门槛；不能凭 abort 清收据。
 
 A 的 `createMcpAdmissionAdapter` 内部始终调用真实 B adapter：捕获当前 period/map，将 period signal 与 C request signal 合并传 B；B 返回后同步再次比较原 period/map，失败携原 receipt/generation 交 C 标 unknown，无额外 await、重发或自行重复结算。断线应先同步 abort/撤 map，新授权用新 controller。此交接检查只能拒绝新的准入，不能撤回已经转发的副作用；转发后失败不能伪报 canceled/complete。真实 B/C 合成 HTTP 测试已验证结算写失败留下原 in-flight，并由 C.close 明确报 MCP_SETTLEMENT_FAILED；实际 daemon 连接接线仍待完成。
+
+## 真实 coordinator/owner 接线检查点（d804651 后）
+
+现已启用隔离 NativeMcp runtime 并真实走通：正式 open→同 ACL 私密快照→coordinator 原 lease 核 issued/owner→独立 binding/context→逐 run launcher 配置→fakeClaude 原生 PTY 内的官方 MCP SDK→本机 route→原官方工具。上游 cap 未传给 Claude，未使用早期 memory receiver；coordinator 仅持受核的引用，每次 begin 同 lease 异步读取 run→upstream→run、ACL与当前 issued，返回前同步核 map/challenge/连接。共享 hook listener 先挂独立 route，不改变原 hook 业务。断线同步 abort period/撤 map，关闭 transport 结算失败也继续关闭共享 server；不得因失败清收据。
+
+acceptOpen 对同 ordinal 仅接受完全同 tuple/ref 的幂等读取；旧 proposal 被拒绝不能误毒化已接受、仍合法的当前 map。此例不适用于 issued 已推进或连接失效：旧授权立即不可用。新版断言有红绿证据。cleanup 撤 map 并保留已有 issuedOpen 的单调计数记录，不能在同有效挑战下删计数复活旧 ref；损坏记录拒绝清理。
+
+同 physical run refresh 保留 local run-config/route/secret/ref，只更新正式 generation 和独立上下文。pending/done takeover 分支也必须在原 lease 内重新读 intent/binding/issued，核正式 agent/provider/persistence 后接新 open，不能被 poll 提前返回绕过。新增可选 prepareLaunch 在原 Takeover CAS 内记录启动上下文；历史 job/row.launch/effect.arg 不为 refresh 改写。
+
+两个实际对照已分开验证：
+
+- **verify 之前刷新**：测试 preload 只暂停自有 launcher 在配置验证前；新 open 后释放，真实 B 报 MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH，目标程序未 spawn、无 MCP 收据，失败 attempt/intent 保留，无自动新 attempt。该故障 fixture 的第一轮仅 provider env 注入未到达 daemon 创建的终端，超时失败保留；改为隔离 daemon 的时间控制 import 后通过。未改变身份、配置内容或验证结果。
+- **verify 之后、SessionStart 之前刷新**：真实目标进程暂停；pending route 503 且无业务收据。双登记/SessionStart、operation/epoch/source/target及原私密 config owner 校验后，在同 guard 内将该 physical target 的原 ref 绑定当前正式 generation，再落 current binding，最后允许业务准入。未改历史 job hash/row.launch/effect.arg；只启动一个目标。visible done 分支随后再次 refresh 保留同 run/ref，原 local config 继续工作，重复 poll 不再切换。
+
+以上时间控制 preload 仅为受控负例；最终环境已用无 LauncherGate 的正常启动恢复，真实 CLI 默认/拒绝/unknown/终端子环境重验通过。尚未关闭的产品边界仍包括长 MCP 与独立同 run CLI 的并行准入、实际 MCP 在途断线/原物理终端跨重启恢复、真实模型/UI及传统终端全路径；不能据本检查点宣称原生整体等价。

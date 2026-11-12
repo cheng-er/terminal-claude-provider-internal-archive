@@ -1,0 +1,72 @@
+[
+  {
+    "label": "initial local MCP running",
+    "passed": true
+  },
+  {
+    "label": "initial local MCP terminal result",
+    "passed": true
+  },
+  {
+    "label": "parent SessionStart after launcher verify",
+    "passed": true
+  },
+  {
+    "label": "initial parent idle",
+    "passed": true
+  },
+  {
+    "label": "actual MCP initialize/list settled under physical run",
+    "passed": true,
+    "receiptCount": 4
+  },
+  {
+    "label": "fresh open updates formal generation",
+    "passed": true
+  },
+  {
+    "label": "refreshed local MCP send running",
+    "passed": true
+  },
+  {
+    "label": "refreshed local MCP send terminal result",
+    "passed": true
+  },
+  {
+    "label": "child launched from original official MCP",
+    "passed": true
+  },
+  {
+    "label": "child source preserves parent identity",
+    "passed": true
+  },
+  {
+    "label": "child completion wakes parent",
+    "passed": true
+  },
+  {
+    "label": "parent finishes continuation",
+    "passed": true
+  },
+  {
+    "label": "local MCP create running",
+    "passed": true
+  },
+  {
+    "label": "local MCP create terminal result",
+    "passed": true
+  },
+  {
+    "label": "actual local MCP create has correct native parent",
+    "passed": true,
+    "agentId": "f543a8ee-5b6a-40f6-950d-ecb0b87fe98a"
+  },
+  {
+    "label": "created child completion wakes original parent",
+    "passed": true
+  },
+  {
+    "label": "created child callback parent idle",
+    "passed": true
+  }
+]

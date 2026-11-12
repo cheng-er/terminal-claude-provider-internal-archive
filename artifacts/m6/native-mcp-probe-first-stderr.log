@@ -1,0 +1,7 @@
+SyntaxError: Unexpected end of JSON input
+    at JSON.parse (<anonymous>)
+    at read (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/native-mcp-probe.mjs:11:35)
+    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/native-mcp-probe.mjs:21:56
+    at wait (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/native-mcp-probe.mjs:10:99)
+    at async execute (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/native-mcp-probe.mjs:21:16)
+    at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/native-mcp-probe.mjs:23:2

@@ -1,0 +1,13 @@
+{
+  "parentId": "ff9d8a37-0d5a-4bee-b780-e5b57a90e8b4",
+  "results": [
+    {
+      "label": "source running",
+      "passed": true
+    },
+    {
+      "label": "source idle",
+      "passed": true
+    }
+  ]
+}

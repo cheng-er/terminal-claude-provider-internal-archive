@@ -1,0 +1,25 @@
+✖ a corrupt private MCP open in a takeover branch cannot disconnect healthy sessions (8.9817ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 126.2886
+
+✖ failing tests:
+
+test at tests\m6\run-writers.test.mjs:53:1
+✖ a corrupt private MCP open in a takeover branch cannot disconnect healthy sessions (8.9817ms)
+  Error: MCP_PRIVATE_CORRUPT
+      at Object.acceptOpen (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/run-writers.test.mjs:57:91)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/managed-owner.mjs:143:23
+      at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/native-run-guard.mjs:18:14
+      at async withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/terminal-lease.mjs:14:52)
+      at async ManagedOwner.tick (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/managed-owner.mjs:138:9)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/run-writers.test.mjs:59:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    code: 'MCP_PRIVATE_CORRUPT'
+  }

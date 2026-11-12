@@ -1,4 +1,4 @@
-param([switch]$Product,[switch]$Pty,[switch]$Closure)
+param([switch]$Product,[switch]$Pty,[switch]$Closure,[switch]$NativeMcp,[switch]$LauncherGate)
 $ErrorActionPreference='Stop'
 $work=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $run=Join-Path $work 'artifacts/m6'
@@ -20,6 +20,7 @@ if($Pty){
  $runtime=@{managedEnabled=$true;hiddenTerminal=$true;registry=$registry;url='ws://127.0.0.1:19660/ws';hookPort=19468;claudePath='C:\Program Files\nodejs\node.exe';claudeArgs=@((Join-Path $PSScriptRoot 'fake-claude.mjs'));launcherEnv=@{M6_FAKE_ROOT=(Join-Path $run 'pty-fake')};paseoCli=@{program='C:\Program Files\Paseo\Paseo.exe';args=@('C:\Program Files\Paseo\resources\app.asar.unpacked\dist\daemon\node-entrypoint-runner.js','node-script','C:\Program Files\Paseo\resources\app.asar\node_modules\@getpaseo\cli\dist\index.js')}}
  $runtime.paseoCli=Get-Content -Raw -Encoding UTF8 (Join-Path $run 'reviewed-cli.json') | ConvertFrom-Json
  $runtime.launcherEnv.NODE_OPTIONS='' # The synthetic child does not inherit the daemon-only isolation loader.
+ if($NativeMcp){$runtime.nativeMcpPrivateRoot=Join-Path $env:LOCALAPPDATA 'Paseo-M6-private-terminal-native-1112';$runtime.nativeMcpExistingServerNames=@()}
  [IO.File]::WriteAllText($runtimeFile,($runtime|ConvertTo-Json -Depth 15),[Text.UTF8Encoding]::new($false))
  $config.agents.providers['terminal-claude']=@{command=@('C:\Program Files\nodejs\node.exe',(Join-Path $work 'stage/terminal-chat/bridge.mjs'));env=@{TERMINAL_CHAT_RUNTIME=$runtimeFile;TERMINAL_CHAT_REGISTRY=$registry;TERMINAL_CHAT_DAEMON_URL='ws://127.0.0.1:19660/ws';TERMINAL_CHAT_LOG_DIR=$registry;TERMINAL_CHAT_PASEO_CONFIG=(Join-Path $run 'home/config.json')}}
 }
@@ -30,10 +31,13 @@ if($Closure){
  $config.plugins['terminal-claude-provider'].path=Join-Path $run 'closure-provider'
  $config.daemon.mcp=@{enabled=$true;injectIntoAgents=$true}
 }
+if($NativeMcp){if(-not $Pty){throw 'Native MCP fixture requires PTY'};$config.daemon.mcp=@{enabled=$true;injectIntoAgents=$true}}
+if($LauncherGate -and -not $NativeMcp){throw 'Launcher gate is a NativeMcp fault fixture only'}
 [IO.File]::WriteAllText((Join-Path $run 'home/config.json'),($config|ConvertTo-Json -Depth 20),[Text.UTF8Encoding]::new($false))
 foreach($key in @('PASEO_HOME','PASEO_HOST','PASEO_LISTEN','PASEO_AGENT_ID','PASEO_TERMINAL_ID','PASEO_ACTIVITY_TOKEN','PASEO_TERMINAL_ACTIVITY_URL','PASEO_WORKSPACE_ID')){Remove-Item "Env:$key" -ErrorAction SilentlyContinue}
 $env:M6_ROOT=$run
 $env:NODE_OPTIONS='--import="'+([uri](Join-Path $PSScriptRoot 'isolation-preload.mjs')).AbsoluteUri+'"'
+if($LauncherGate){$env:NODE_OPTIONS+=' --import="'+([uri](Join-Path $PSScriptRoot 'launcher-verify-gate.mjs')).AbsoluteUri+'"'}
 $env:ELECTRON_RUN_AS_NODE='1'
 $env:PASEO_NODE_ENV='production'
 $env:PASEO_RELAY_ENABLED='false'

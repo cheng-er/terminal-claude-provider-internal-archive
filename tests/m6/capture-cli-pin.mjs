@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {captureNativeCliPin} from '../../stage/terminal-chat/native-cli-admission.mjs';
 if(process.versions.electron)throw Error('Use the system Node parent so ASAR is inspected as a physical archive; the pin probe spawns reviewed Electron');
 const root=path.resolve(import.meta.dirname,'../..'),out=path.join(root,'artifacts/m6');
-const reviewedSourceCommit='8bfc147838e0ca3ce6f0205d7cfeb34b1c37e232';
+const reviewedSourceCommit='d804651bfbc00715ab0e5928e4543551a8193f3c';
 const reviewed=JSON.parse(fs.readFileSync(path.join(root,'artifacts/m6-b/supplement3-production-pin.json'),'utf8')).admissionPin;
 const cli={program:'C:/Program Files/Paseo/Paseo.exe',args:['--disable-warning=DEP0040','C:/Program Files/Paseo/resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js','node-script','C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/index.js']};
 cli.program=path.resolve(cli.program);cli.args=cli.args.map(arg=>path.isAbsolute(arg)?path.resolve(arg):arg);

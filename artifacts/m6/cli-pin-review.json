@@ -1,14 +1,14 @@
 {
-  "reviewedSourceCommit": "8bfc147838e0ca3ce6f0205d7cfeb34b1c37e232",
+  "reviewedSourceCommit": "d804651bfbc00715ab0e5928e4543551a8193f3c",
   "officialBaseline": "artifacts/m6-b/supplement3-production-pin.json",
   "officialFingerprintsMatched": true,
   "localFingerprintsMatched": true,
   "observerSha256": "3758b682c5e43055eae6d36f0dc1c26ba778867008d43c7aeccec1d79a6a58e3",
   "adapterSha256": {
-    "runGuard": "11a528bc5ed780932be90c90ae4abca9474a1d6cf69ae78a7be6d2bb2aac03ef",
+    "runGuard": "3df6f37e10def53e8feb3aa8eb82b978a60fc05e436639a44b55c7230bc82f40",
     "lease": "7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e"
   },
   "cliVersion": "0.16.0-beta.2",
   "nodeVersion": "24.20.0",
-  "createdAt": "2026-11-12T02:20:08.364Z"
+  "createdAt": "2026-11-12T03:59:35.208Z"
 }

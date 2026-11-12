@@ -1,0 +1,15 @@
+[
+  {
+    "label": "final normal PTY local MCP tools respond",
+    "passed": true
+  },
+  {
+    "label": "final parent completes truthfully",
+    "passed": true
+  },
+  {
+    "label": "final current coordinator ownership accepts and settles original MCP",
+    "passed": true,
+    "receiptCount": 4
+  }
+]

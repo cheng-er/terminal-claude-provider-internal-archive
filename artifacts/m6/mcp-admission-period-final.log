@@ -1,0 +1,15 @@
+✔ a current period admits and settles through the real guard (15.8289ms)
+✔ an aborted period before begin cannot leave a receipt (0.9377ms)
+✔ revocation while waiting for the real lease cannot write a new receipt (14.8537ms)
+✔ a revoke between durable begin and handoff returns the exact receipt (13.507ms)
+✔ a replace between durable begin and handoff returns the exact receipt (8.9465ms)
+✔ a failed final authority read still carries the exact durable receipt to settlement (9.0273ms)
+✔ real transport retains the durable receipt if revocation settlement cannot write (38.6697ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 197.5758

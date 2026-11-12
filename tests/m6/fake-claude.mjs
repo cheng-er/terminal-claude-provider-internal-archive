@@ -4,6 +4,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
+import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 const root=process.env.M6_FAKE_ROOT;
 if(!root||!process.env.TERMINAL_CHAT_MANAGED_AGENT)throw Error('M6 managed PTY required');
 fs.mkdirSync(root,{recursive:true});
@@ -39,13 +40,21 @@ process.stdin.on('data',async bytes=>{
    if(body==='M6_AUTONOMOUS')append('user','<task-notification><task-id>synthetic-child</task-id><status>completed</status><summary>Wake parent</summary></task-notification>',{origin:{kind:'task-notification'}});
    else{await hook('UserPromptSubmit');append('user',body);}
    busy=true;log('started');render();
+   if(command==='M6_RUN_MCP'){
+    const at=process.argv.indexOf('--mcp-config'),configFile=at>=0?process.argv[at+1]:undefined;
+    if(!configFile)throw Error('Owned run MCP configuration is missing');
+    const child=spawn('C:/Program Files/Paseo/Paseo.exe',['--disable-warning=DEP0040','C:/Program Files/Paseo/resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js','node-script',path.join(import.meta.dirname,'terminal-mcp-client.mjs'),configFile,path.join(root,'mcp-request-'+process.env.PASEO_AGENT_ID+'.json')],{env:{...process.env,ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:''},windowsHide:true,stdio:['ignore','pipe','pipe']});
+    let stdout='',stderr='';child.stdout.on('data',d=>stdout+=d);child.stderr.on('data',d=>stderr+=d);const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
+    await atomicJson(path.join(root,'mcp-result-'+process.env.PASEO_AGENT_ID+'.json'),{code,stdout,stderr,sourceAgentId:process.env.PASEO_AGENT_ID,hasNativeMcpConfig:true});
+    append('assistant','Synthetic terminal MCP finished');busy=false;render();await hook(code===0?'Stop':'StopFailure');log('mcp-finished',{code});continue;
+   }
    if(command==='M6_RUN_CLI'){
     const request=JSON.parse(fs.readFileSync(path.join(root,'cli-request-'+process.env.PASEO_AGENT_ID+'.json'),'utf8'));
     if(request.parentId!==process.env.PASEO_AGENT_ID||typeof request.targetId!=='string'||typeof request.prompt!=='string')throw Error('Invalid owned CLI fixture');
     const cli=JSON.parse(fs.readFileSync(process.env.TERMINAL_CHAT_PASEO_COMMAND_FILE,'utf8'));
     const child=spawn(cli.program,[...cli.args,'send',request.targetId,request.prompt,'--json'],{env:{...process.env,...cli.env},windowsHide:true,stdio:['ignore','pipe','pipe']});
     let stdout='',stderr='';child.stdout.on('data',d=>stdout+=d);child.stderr.on('data',d=>stderr+=d);const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
-    fs.writeFileSync(path.join(root,'cli-result-'+process.env.PASEO_AGENT_ID+'.json'),JSON.stringify({code,stdout,stderr,sourceAgentId:process.env.PASEO_AGENT_ID,hasUnreviewedNodeOptions:!!process.env.NODE_OPTIONS}));
+    await atomicJson(path.join(root,'cli-result-'+process.env.PASEO_AGENT_ID+'.json'),{code,stdout,stderr,sourceAgentId:process.env.PASEO_AGENT_ID,hasUnreviewedNodeOptions:!!process.env.NODE_OPTIONS});
     append('assistant','Synthetic terminal CLI finished');busy=false;render();await hook(code===0?'Stop':'StopFailure');log('cli-finished',{code});continue;
    }
    if(command==='M6_PERMISSION'){
@@ -64,4 +73,11 @@ process.stdin.on('data',async bytes=>{
  render();
 });
 await new Promise(resolve=>setTimeout(resolve,500));
+if(process.env.TERMINAL_CHAT_TERMINAL_VISIBLE==='1'){
+ const gate=path.join(root,'mcp-sessionstart-gate-'+process.env.PASEO_AGENT_ID+'.json');
+ if(fs.existsSync(gate)&&JSON.parse(fs.readFileSync(gate,'utf8')).hold){
+  log('waiting-sessionstart');const deadline=Date.now()+20000;
+  while(JSON.parse(fs.readFileSync(gate,'utf8')).hold){if(Date.now()>deadline)throw Error('Owned SessionStart gate expired');await new Promise(resolve=>setTimeout(resolve,50));}
+ }
+}
 log('started-process');await hook('SessionStart');render();

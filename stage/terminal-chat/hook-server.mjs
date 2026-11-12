@@ -2,10 +2,11 @@ import http from 'node:http';import fs from 'node:fs/promises';import path from 
 import {appendStream} from './streaming.mjs';
 import {currentManagedRun} from './takeover-state.mjs';
 import {HookInteractions} from './hook-interactions.mjs';
-export function createHookHandler({directory,log=()=>{},interactions=new HookInteractions({directory,log})}){
+export function createHookHandler({directory,log=()=>{},interactions=new HookInteractions({directory,log}),handleRequest}){
  return async(req,res)=>{
   const receivedAt=Date.now();
   try{
+   if(handleRequest&&await handleRequest(req,res))return;
    if(req.method!=='POST'||!/^\/terminal-chat\/(MessageDisplay|Stop|StopFailure|PermissionRequest|PreToolUse)$/.test(req.url)){res.writeHead(404).end();return;}
    let body='';for await(const b of req){body+=b;if(Buffer.byteLength(body)>1048576){res.writeHead(413).end();return;}}
    const event=JSON.parse(body);if(!['MessageDisplay','Stop','StopFailure','PermissionRequest','PreToolUse'].includes(event.hook_event_name)||req.url!==('/terminal-chat/'+event.hook_event_name)||typeof event.session_id!=='string'){res.writeHead(400).end();return;}
@@ -27,10 +28,10 @@ export function createHookHandler({directory,log=()=>{},interactions=new HookInt
   }catch(e){if(!res.headersSent)res.writeHead(e.code==='ENOENT'?404:500).end();log('http-hook-error',{code:e.code??'INVALID_INPUT'});}
  };
 }
-export async function startHookServer({directory,port,log=()=>{}}){
+export async function startHookServer({directory,port,log=()=>{},handleRequest}){
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid hook port');
  await fs.mkdir(path.join(directory,'streams'),{recursive:true});
- const interactions=new HookInteractions({directory,log,recover:false}),server=http.createServer(createHookHandler({directory,log,interactions}));
+ const interactions=new HookInteractions({directory,log,recover:false}),server=http.createServer(createHookHandler({directory,log,interactions,handleRequest}));
  try{await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});interactions.activate();}catch(e){interactions.close();if(server.listening)server.close();throw e;}
  return {server,close:()=>{interactions.close();return new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}};
 }

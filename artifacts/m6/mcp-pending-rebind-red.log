@@ -1,0 +1,36 @@
+✖ a verified existing target rebinds its same private run config after a formal refresh (7500.5348ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7610.2697
+
+✖ failing tests:
+
+test at tests\m6\mcp-coordinator.test.mjs:50:1
+✖ a verified existing target rebinds its same private run config after a formal refresh (7500.5348ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+  +   generation: 'e41a2d43-4b56-4e05-8bbd-dcbf962ac3de',
+  +   id: 'e6937a40-b6a8-4440-831e-c84dc77d15ab',
+  -   generation: '68f1958c-eb3f-42de-a33e-84fbb5beabcc',
+  -   id: 'f2d58f52-6e19-4761-abd9-fd493b73cbe0',
+      kind: 'run-config',
+      version: 1
+    }
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/mcp-coordinator.test.mjs:54:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { version: 1, kind: 'run-config', id: 'e6937a40-b6a8-4440-831e-c84dc77d15ab', generation: 'e41a2d43-4b56-4e05-8bbd-dcbf962ac3de' },
+    expected: { version: 1, kind: 'run-config', id: 'f2d58f52-6e19-4761-abd9-fd493b73cbe0', generation: '68f1958c-eb3f-42de-a33e-84fbb5beabcc' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

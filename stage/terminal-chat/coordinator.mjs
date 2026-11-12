@@ -12,6 +12,7 @@ import {cleanupDeliveryFiles} from './delivery.mjs';
 import {ManagedOwner} from './managed-owner.mjs';
 import {cleanupAttachments} from './attachment-retention.mjs';
 import {recoverInteractions,cleanupInteractions} from './interactions.mjs';
+import {createNativeMcpCoordinator} from './native-mcp-coordinator.mjs';
 const arg=name=>{const index=process.argv.indexOf('--'+name);return index<0?undefined:process.argv[index+1];};
 const rawDirectory=arg('registry');
 if(!isRegistryDirectory(rawDirectory))throw Error('registry must be a non-empty absolute path');
@@ -19,7 +20,7 @@ const directory=path.resolve(rawDirectory),url=arg('url'),endpoint=new URL(url);
 if(endpoint.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(endpoint.hostname))throw Error('Only local websocket endpoints are supported');
 await fs.mkdir(directory,{recursive:true});
 const lock=path.join(directory,'coordinator.lock'),token=randomUUID(),log=createLogger(processLogFile(directory,'coordinator'));
-let lease,client,hookServer,stopped=false,heartbeat,state,offlineSince=null,retryMs=500,recoverBindings=false,idleSince=null,managed; 
+let lease,client,hookServer,mcp,unsubscribeConnection,stopped=false,heartbeat,state,offlineSince=null,retryMs=500,recoverBindings=false,idleSince=null,managed;
 for(let attempt=0;!lease;attempt++)try{lease=await fs.open(lock,'wx');}catch(e){
  if(e.code!=='EEXIST')throw e;
  let stat;try{stat=await fs.stat(lock);}catch(err){if(err.code==='ENOENT')continue;throw err;}
@@ -63,8 +64,9 @@ async function endBinding(terminalId,binding,reason,cleanupDelivery=false){
 try{
  const runtimeFile=process.env.TERMINAL_CHAT_RUNTIME??path.join(directory,'terminal-chat-runtime.json');
  let runtime={};try{runtime=JSON.parse(await fs.readFile(runtimeFile,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
- managed=runtime.managedEnabled?new ManagedOwner({directory,runtime:{...runtime,url},log}):null;
- if(runtime.hookPort)hookServer=await startHookServer({directory,port:runtime.hookPort,log});
+ mcp=runtime.nativeMcpPrivateRoot?await createNativeMcpCoordinator({directory,runtime,url,bootToken:token,log,connectionAlive:()=>!stopped&&client?.isConnected===true}):null;
+ managed=runtime.managedEnabled?new ManagedOwner({directory,runtime:{...runtime,url},log,mcp}):null;
+ if(runtime.hookPort)hookServer=await startHookServer({directory,port:runtime.hookPort,log,handleRequest:mcp?.handle});
  recoverInteractions(directory);
  heartbeat=setInterval(async()=>{try{if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token){stopped=true;return;}const at=new Date();await fs.utimes(lock,at,at);}catch{stopped=true;}},2000);
  try{
@@ -90,7 +92,11 @@ try{
   if(!activeBindings&&!managed?.stops.size&&!await hasLiveRegistration()){idleSince??=Date.now();if(Date.now()-idleSince>=idleExitMs){log('idle-exit',{idleMs:Date.now()-idleSince});break;}}else idleSince=null;
   let delay=500;
   try{
-   if(!client){client=new DaemonClient({url,clientId:'terminal-chat-coordinator',clientType:'cli',reconnect:{enabled:false}});await client.connect();compareVersions(client,log);}
+   if(!client){
+    client=new DaemonClient({url,clientId:'terminal-chat-coordinator',clientType:'cli',reconnect:{enabled:false}});const candidate=client;let wasConnected=false;
+    unsubscribeConnection=client.subscribeConnectionStatus(status=>{if(client!==candidate)return;if(status.status==='connected')wasConnected=true;else if(wasConnected){wasConnected=false;if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}});
+    const nonce=await mcp?.connecting();await client.connect();compareVersions(client,log);if(mcp)await mcp.connected(nonce);
+   }
    const {terminals}=await client.listTerminals(),live=new Map(terminals.map(t=>[t.id,t]));
    if(offlineSince!==null){log('daemon-recovered',{offlineMs:Date.now()-offlineSince});log.flushCounts();offlineSince=null;retryMs=500;}
    if(managed)await managed.tick(client,terminals,state,save);
@@ -148,6 +154,7 @@ try{
    }
   }catch(e){
    offlineSince??=Date.now();log.count('error',e.code??e.message,{error:String(e)});
+  if(mcp)try{await mcp.invalidate();}catch(error){log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'});}unsubscribeConnection?.();unsubscribeConnection=undefined;
   try{await client?.close();}catch{}client=null;
   delay=retryMs;retryMs=Math.min(30000,retryMs*2);
   }
@@ -155,9 +162,14 @@ try{
   await pause(delay);
  }
 }finally{
- await managed?.drain();
- await hookServer?.close();
+ const failures=[];
+ if(mcp)try{await mcp.invalidate();}catch(error){failures.push(error);}
+ try{await managed?.drain();}catch(error){failures.push(error);}
+ try{await mcp?.close();}catch(error){failures.push(error);}
+ try{await hookServer?.close();}catch(error){failures.push(error);}
+ unsubscribeConnection?.();
  clearInterval(heartbeat);try{await client?.close();}catch{}
  try{if(JSON.parse(await fs.readFile(lock,'utf8')).token===token)await fs.unlink(lock);}catch{}
  log('stop',{offlineMs:offlineSince===null?0:Date.now()-offlineSince});await log.flushCounts();
+ if(failures.length)throw new AggregateError(failures,'Coordinator shutdown has unresolved resources');
 }

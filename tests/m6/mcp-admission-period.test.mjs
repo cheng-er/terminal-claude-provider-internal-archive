@@ -35,6 +35,12 @@ for(const mode of ['revoke','replace'])test('a '+mode+' between durable begin an
  const rows=nativeRunStatus({directory:f.directory,sessionId:identity.sessionId});assert.equal(rows[0].attemptId,original.receipt);assert.equal(rows[0].phase,'in-flight');
  await adapter.unknown({...f.args,...original,reason:'PERIOD_REVOKED'});assert.equal(nativeRunStatus({directory:f.directory,sessionId:identity.sessionId})[0].phase,'unknown');
 });
+test('a failed final authority read still carries the exact durable receipt to settlement',async()=>{
+ const f=await fixture();let reads=0;
+ const adapter=createMcpAdmissionAdapter({adapter:f.adapter,getAuthority:()=>{if(++reads>1)throw Error('injected authority read failure');return f.get();}});
+ let failed;try{await adapter.begin(f.args);}catch(error){failed=error;}assert.equal(failed?.code,'MCP_UPSTREAM_UNAVAILABLE');
+ const [row]=nativeRunStatus({directory:f.directory,sessionId:identity.sessionId});assert.equal(failed.receipt,row.attemptId);assert.equal(failed.generation,row.generation);await adapter.unknown({...f.args,receipt:failed.receipt,generation:failed.generation,reason:'AUTHORITY_READ_FAILED'});
+});
 test('real transport retains the durable receipt if revocation settlement cannot write',async t=>{
  const f=await fixture();let completeCalls=0,unknownCalls=0;
  const adapter=createMcpAdmissionAdapter({adapter:{...f.adapter,async begin(a){const result=await f.adapter.begin(a);f.revoke();return result;},async complete(a){completeCalls++;return f.adapter.complete(a);},async unknown(){unknownCalls++;throw Error('injected unavailable settlement');}},getAuthority:f.get});

@@ -140,7 +140,7 @@ export class TakeoverWorker{
  }
  api(client,state,save){
   const directory=this.directory,keyFile=key=>this.file(key),log=this.log;
-  const locked=(ctx,fn)=>recoveryLease(directory,ctx.key,async()=>{await ctx.assertCurrent();return fn();});
+  const locked=(ctx,fn)=>recoveryLease(directory,ctx.key,async lease=>{await ctx.assertCurrent();return fn(lease);});
   const receiptFile=ctx=>path.join(directory,'takeover-effects',createHash('sha256').update(ctx.operationId).digest('hex')+'.json');
   const visibleRun=async(ctx,{runId,workspaceId})=>{
    const row=await ctx.assertCurrent(),launchEffect=row.effects.launch,launchReceipt=launchEffect?await read(receiptFile({...ctx,operationId:launchEffect.operationId})):null;
@@ -153,7 +153,7 @@ export class TakeoverWorker{
    return {row,job,terminal:matches[0],absentCertain:!matches.length&&!!(target||ownedReg||launchReceipt?.dispatched===false)};
   };
   const localKinds=new Set(['pause','release','invalidate','reopen','suppress','switch']);
-  const applyLocal=async(ctx,kind,arg)=>{
+  const applyLocal=async(ctx,kind,arg,lease)=>{
    if(kind==='pause'){await atomicJson(runGatePath(directory,arg.source.runId),{key:ctx.key,operation:(await ctx.assertCurrent()).operation,epoch:ctx.epoch});return null;}
    if(kind==='release'){
     const result=await migrateDelivery(directory,arg,ctx.assertCurrent);
@@ -182,12 +182,19 @@ export class TakeoverWorker{
    }
    if(kind==='switch')return withRegistrationLock(directory,arg.next.terminalId,async()=>{
     await ctx.assertCurrent();const current=await read(keyFile(ctx.key));if(!current||current.agentId!==arg.expected.agentId||!same(current,arg.expected)&&!same(current,arg.next))throw Error('接管绑定已变化');
+    const row=await ctx.assertCurrent();let launch=row.launch?.nativeMcpLaunchContext;
     const reg=await read(registrationPath(directory,arg.next.terminalId)),snap=await read(registrationPath(directory,arg.next.terminalId,arg.next.runId));
     for(const r of [reg,snap])if(!same(r,arg.next)||r?.sessionId!==arg.next.sessionId||r?.startId!==arg.registration.startId||r?.terminalVisible!==true||r?.managedAgentId!==arg.next.agentId||r?.managedSessionId!==ctx.key||r?.workspaceId!==arg.next.workspaceId)throw Error('可见登记复核失败');
+    if(this.o.mcp&&launch){
+     const target={...current,runId:arg.next.runId,terminalId:arg.next.terminalId,state:'running',terminalVisible:true};
+     // A real SessionStart establishes the existing physical target. Rebind its
+     // local file to fresh upstream; historical launch/job/receipt stays intact.
+     launch=await this.o.mcp.prepareRun(target,{lease,pending:true,runConfig:launch.runConfig});
+    }else if(this.o.mcp&&current.nativeMcpLaunchContext)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});
     const old=state.bindings[arg.expected.terminalId];if(old){if(old.agentId!==arg.expected.agentId||old.runId!==arg.expected.runId)throw Error('旧映射归属不符');state.bindings[arg.expected.terminalId]={...old,retired:true,archived:true,archivedAt:new Date().toISOString(),replacedBy:arg.next.terminalId};}
     const target=state.bindings[arg.next.terminalId];if(target&&(target.agentId!==arg.next.agentId||target.runId!==arg.next.runId))throw Error('目标映射已占用');
     state.bindings[arg.next.terminalId]={...target,agentId:arg.next.agentId,acpSessionId:ctx.key,runId:arg.next.runId,claudeSessionId:arg.next.sessionId,lastStartId:reg.startId,workspaceId:arg.next.workspaceId,createdAt:current.startedAt,managed:true,archived:false,terminalVisible:true,ownerSuppressed:true,takeoverEpoch:ctx.epoch};await save();
-    await this.o.persist(keyFile(ctx.key),{...current,terminalId:arg.next.terminalId,runId:arg.next.runId,terminalWorkspaceId:arg.next.workspaceId,claudeSessionId:arg.next.sessionId,state:'running',terminalVisible:true,ownerSuppressed:true,takeoverEpoch:ctx.epoch,transcriptPath:reg.transcriptPath,error:null,launchName:'terminal-claude-takeover-'+arg.next.runId});
+    await this.o.persist(keyFile(ctx.key),{...current,...(launch?{nativeMcpLaunchContext:launch}:{}),terminalId:arg.next.terminalId,runId:arg.next.runId,terminalWorkspaceId:arg.next.workspaceId,claudeSessionId:arg.next.sessionId,state:'running',terminalVisible:true,ownerSuppressed:true,takeoverEpoch:ctx.epoch,transcriptPath:reg.transcriptPath,error:null,launchName:'terminal-claude-takeover-'+arg.next.runId});
     const intent=await read(path.join(directory,'intents',ctx.key+'.json'));
     if(intent?.viewerId&&intent.viewerId!==arg.next.terminalId){
      const response=await client.listTerminals();if(response.error||!Array.isArray(response.terminals))throw Error(response.error??'查看终端查询失败');
@@ -198,14 +205,14 @@ export class TakeoverWorker{
    });
    throw Error('Unknown local takeover effect');
   };
-  const effect=(ctx,kind,arg,work)=>locked(ctx,async()=>{
+  const effect=(ctx,kind,arg,work)=>locked(ctx,async lease=>{
    const file=receiptFile(ctx),old=await read(file);if(old?.status==='applied')return old.value;
    if(old&&old.dispatched!==false)throw Error('接管副作用未对账');
    await atomicJson(file,{v:1,operationId:ctx.operationId,key:ctx.key,kind,arg,status:'pending',dispatched:false});
    const markDispatch=()=>atomicJson(file,{v:1,operationId:ctx.operationId,key:ctx.key,kind,arg,status:'pending',dispatched:true});
-   const value=(await work(markDispatch))??null;await ctx.assertCurrent();await atomicJson(file,{v:1,operationId:ctx.operationId,key:ctx.key,kind,arg,status:'applied',value});return value;
+   const value=(await work(markDispatch,lease))??null;await ctx.assertCurrent();await atomicJson(file,{v:1,operationId:ctx.operationId,key:ctx.key,kind,arg,status:'applied',value});return value;
   });
-  const local=(ctx,kind,arg)=>effect(ctx,kind,arg,()=>applyLocal(ctx,kind,arg));
+  const local=(ctx,kind,arg)=>effect(ctx,kind,arg,(_dispatch,lease)=>applyLocal(ctx,kind,arg,lease));
   const close=async(ctx,source,markDispatch=async()=>{})=>{
    const frame=await this.inspect(client,source);if(frame.present&&!frame.ended&&!frame.processExited)throw Error('Claude 尚未退出，未关闭终端');
    if(frame.present){await ctx.assertCurrent();await markDispatch();const r=await client.killTerminal(source.terminalId);if(r?.error)throw Error(r.error);}return null;
@@ -226,12 +233,20 @@ export class TakeoverWorker{
      const data=arg.input.kind==='text'?'\x1b[200~'+arg.input.text+'\x1b[201~':arg.input.kind==='enter'?'\r':'\x1b';
      await markDispatch();const r=await client.sendTerminalInput(arg.terminalId,{type:'input',data});if(r?.error)throw Error(r.error);return {dispatched:true};
     })),close:(ctx,{source})=>effect(ctx,'close',{source},markDispatch=>close(ctx,source,markDispatch)),
+    prepareLaunch:(ctx,spec)=>!this.o.mcp?spec:locked(ctx,async lease=>{
+     const b=await read(keyFile(ctx.key));if(!b||b.agentId!==spec.agentId)throw Error('MCP pending launch identity mismatch');
+     if(spec.nativeMcpLaunchContext){if(spec.nativeMcpLaunchContext.openGeneration!==b.nativeMcpLaunchContext?.openGeneration)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});return spec;}
+     const launch=await this.o.mcp.prepareRun({...b,runId:spec.runId,state:'starting',terminalVisible:true},{lease,pending:true});
+     return launch?{...spec,nativeMcpLaunchContext:launch}:spec;
+    }),
     launch:(ctx,spec)=>effect(ctx,'launch',spec,async markDispatch=>{
      const b=await read(keyFile(ctx.key)),job=path.join(directory,'launch',spec.runId+'.json'),launchName='terminal-claude-takeover-'+spec.runId;
      if(!b||b.agentId!==spec.agentId)throw Error('启动归属不符');
      const built=await buildLaunchSpec({directory,runtime:await runtimeForBinding(directory,this.runtime,b),binding:{...b,cwd:spec.cwd,workspaceId:spec.workspaceId,launchName},runId:spec.runId,sessionId:b.claudeSessionId,effectiveOptions:spec.effectiveOptions,visible:true,terminalWorkspaceId:spec.workspaceId});
      if(spec.program!==built.program||JSON.stringify(spec.args)!==JSON.stringify(built.args))throw Error('接管启动参数与共享 LaunchSpec 不一致');
      const current=await ctx.assertCurrent();
+     if(this.o.mcp&&spec.nativeMcpLaunchContext?.openGeneration!==b.nativeMcpLaunchContext?.openGeneration)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});
+     this.o.mcp?.attachJob(built,spec.nativeMcpLaunchContext);
      built.nativeLaunchPermit=nativeLaunchPermit(b,{operation:current.operation,epoch:ctx.epoch});
      await atomicJson(job,built);
      await ctx.assertCurrent();await markDispatch();const r=await client.createTerminal(spec.cwd,launchName,undefined,{workspaceId:spec.workspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-launcher.mjs'),job]});if(r.error||!r.terminal?.id)throw Error(r.error??'未获得可见终端 ID');return {terminalId:r.terminal.id,runId:spec.runId,workspaceId:spec.workspaceId,cwd:spec.cwd,visible:true};
@@ -244,11 +259,11 @@ export class TakeoverWorker{
      if(!frame.processExited){const b={...job,claudeSessionId:s.sessionId,terminalId:t.id};await markDispatch();await this.o.stop(client,b,response.terminals);if(b.state!=='archived')throw Error(b.error??'可见终端未退出');}
      else await close(ctx,s,markDispatch);return null;
     })},
-   receipts:{read:ctx=>locked(ctx,async()=>{
+   receipts:{read:ctx=>locked(ctx,async lease=>{
     const file=receiptFile(ctx),r=await read(file);if(!r)return {status:'unknown'};if(r.operationId!==ctx.operationId||r.key!==ctx.key)throw Error('副作用回执归属不符');if(r.status==='applied')return {status:'applied',value:r.value};
     let value;
     if(!localKinds.has(r.kind)&&r.dispatched===false)return {status:'absent'};
-    if(localKinds.has(r.kind))value=await applyLocal(ctx,r.kind,r.arg);
+    if(localKinds.has(r.kind))value=await applyLocal(ctx,r.kind,r.arg,lease);
     else if(r.kind==='launch'){
      const {terminal,job}=await visibleRun(ctx,r.arg);if(!terminal||job?.agentId!==r.arg.agentId||job?.acpSessionId!==ctx.key)return {status:'unknown'};value={terminalId:terminal.id,runId:r.arg.runId,workspaceId:r.arg.workspaceId,cwd:r.arg.cwd,visible:true};
     }else if(r.kind==='close'){

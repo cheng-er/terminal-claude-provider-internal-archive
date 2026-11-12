@@ -10,7 +10,8 @@ export function createMcpAdmissionAdapter({adapter,getAuthority}){
    const signal=AbortSignal.any([period.signal,...(arg.signal?[arg.signal]:[])]);
    const receipt=await adapter.begin({...arg,signal});
    // No await between this final check and handing the exact receipt to C.
-   if(signal.aborted||getAuthority(arg.identity)!==period)throw unavailable(receipt);
+   let latest;try{latest=getAuthority(arg.identity);}catch{throw unavailable(receipt);}
+   if(signal.aborted||latest!==period)throw unavailable(receipt);
    return receipt;
   },
   complete:arg=>adapter.complete(arg),unknown:arg=>adapter.unknown(arg),

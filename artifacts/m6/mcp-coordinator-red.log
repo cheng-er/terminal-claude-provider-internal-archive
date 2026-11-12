@@ -1,0 +1,33 @@
+✔ real private store guard and transport keep a physical run route through formal refresh (7369.2487ms)
+✖ an old proposal cannot poison the already accepted current issued tuple (4927.7945ms)
+✔ disconnect and a new connection refuse old files until a genuine new formal open (6509.0969ms)
+✔ pending target does not gain business admission before the independent binding commit (6331.009ms)
+✔ failed launch context publication revokes admission and needs another formal open (8015.3821ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 4
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33247.49
+
+✖ failing tests:
+
+test at tests\m6\mcp-coordinator.test.mjs:33:1
+✖ an old proposal cannot poison the already accepted current issued tuple (4927.7945ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  503 !== 200
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/mcp-coordinator.test.mjs:34:168)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 503,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,1306 @@
+TAP version 13
+# Subtest: direct input publishes an unsolicited turn with terminal outcome
+ok 1 - direct input publishes an unsolicited turn with terminal outcome
+  ---
+  duration_ms: 1.1045
+  type: 'test'
+  ...
+# Subtest: failed Escape preserves current turn and reports failure
+ok 2 - failed Escape preserves current turn and reports failure
+  ---
+  duration_ms: 0.6511
+  type: 'test'
+  ...
+# Subtest: terminal exit fails the foreground and old hook cannot close a newer turn
+ok 3 - terminal exit fails the foreground and old hook cannot close a newer turn
+  ---
+  duration_ms: 0.2245
+  type: 'test'
+  ...
+# Subtest: replayed interruption does not stop a current foreground
+ok 4 - replayed interruption does not stop a current foreground
+  ---
+  duration_ms: 2.6571
+  type: 'test'
+  ...
+# Subtest: formal cancellation waits for actual terminal interruption
+ok 5 - formal cancellation waits for actual terminal interruption
+  ---
+  duration_ms: 11.321
+  type: 'test'
+  ...
+# Subtest: stop fault slow inspect restores queue and preserves process
+ok 6 - stop fault slow inspect restores queue and preserves process
+  ---
+  duration_ms: 15.3439
+  type: 'test'
+  ...
+# Subtest: stop fault inspect rejection restores queue and preserves process
+ok 7 - stop fault inspect rejection restores queue and preserves process
+  ---
+  duration_ms: 0.2968
+  type: 'test'
+  ...
+# Subtest: stop fault escape rejection restores queue and preserves process
+ok 8 - stop fault escape rejection restores queue and preserves process
+  ---
+  duration_ms: 0.1362
+  type: 'test'
+  ...
+# Subtest: stop deadline settles even when inspect never returns
+ok 9 - stop deadline settles even when inspect never returns
+  ---
+  duration_ms: 15.3448
+  type: 'test'
+  ...
+# Subtest: stop deadline settles even when escape never returns
+ok 10 - stop deadline settles even when escape never returns
+  ---
+  duration_ms: 15.1821
+  type: 'test'
+  ...
+# Subtest: timed out Escape cannot write after terminal lease releases into a new turn
+ok 11 - timed out Escape cannot write after terminal lease releases into a new turn
+  ---
+  duration_ms: 63.3198
+  type: 'test'
+  ...
+# Subtest: completed history creates no turn, unfinished history requires live running evidence
+ok 12 - completed history creates no turn, unfinished history requires live running evidence
+  ---
+  duration_ms: 0.412
+  type: 'test'
+  ...
+# Subtest: a fast terminal failure survives delayed delivery acknowledgement
+ok 13 - a fast terminal failure survives delayed delivery acknowledgement
+  ---
+  duration_ms: 0.1928
+  type: 'test'
+  ...
+# Subtest: unsolicited lifecycle rejects duplicates and old generations
+ok 14 - unsolicited lifecycle rejects duplicates and old generations
+  ---
+  duration_ms: 1.6764
+  type: 'test'
+  ...
+# Subtest: verified open replaces generation and late old events cannot claim it
+ok 15 - verified open replaces generation and late old events cannot claim it
+  ---
+  duration_ms: 4.3316
+  type: 'test'
+  ...
+# Subtest: interrupt acknowledgement waits for terminal confirmation
+ok 16 - interrupt acknowledgement waits for terminal confirmation
+  ---
+  duration_ms: 0.2744
+  type: 'test'
+  ...
+# Subtest: unconfirmed stop fails explicitly
+ok 17 - unconfirmed stop fails explicitly
+  ---
+  duration_ms: 30.6285
+  type: 'test'
+  ...
+# Subtest: failed interrupt clears timer and emits one failure
+ok 18 - failed interrupt clears timer and emits one failure
+  ---
+  duration_ms: 31.0915
+  type: 'test'
+  ...
+# Subtest: recovery events wait for ready and preserve order during the open boundary
+ok 19 - recovery events wait for ready and preserve order during the open boundary
+  ---
+  duration_ms: 15.811
+  type: 'test'
+  ...
+# Subtest: a current period admits and settles through the real guard
+ok 20 - a current period admits and settles through the real guard
+  ---
+  duration_ms: 17.1903
+  type: 'test'
+  ...
+# Subtest: an aborted period before begin cannot leave a receipt
+ok 21 - an aborted period before begin cannot leave a receipt
+  ---
+  duration_ms: 1.2767
+  type: 'test'
+  ...
+# Subtest: revocation while waiting for the real lease cannot write a new receipt
+ok 22 - revocation while waiting for the real lease cannot write a new receipt
+  ---
+  duration_ms: 20.2875
+  type: 'test'
+  ...
+# Subtest: a revoke between durable begin and handoff returns the exact receipt
+ok 23 - a revoke between durable begin and handoff returns the exact receipt
+  ---
+  duration_ms: 12.6598
+  type: 'test'
+  ...
+# Subtest: a replace between durable begin and handoff returns the exact receipt
+ok 24 - a replace between durable begin and handoff returns the exact receipt
+  ---
+  duration_ms: 13.3281
+  type: 'test'
+  ...
+# Subtest: a failed final authority read still carries the exact durable receipt to settlement
+ok 25 - a failed final authority read still carries the exact durable receipt to settlement
+  ---
+  duration_ms: 12.5276
+  type: 'test'
+  ...
+# Subtest: real transport retains the durable receipt if revocation settlement cannot write
+ok 26 - real transport retains the durable receipt if revocation settlement cannot write
+  ---
+  duration_ms: 58.0349
+  type: 'test'
+  ...
+# Subtest: superseded bridge cannot write through save
+ok 27 - superseded bridge cannot write through save
+  ---
+  duration_ms: 15.2066
+  type: 'test'
+  ...
+# Subtest: superseded bridge cannot write through requestResume
+ok 28 - superseded bridge cannot write through requestResume
+  ---
+  duration_ms: 12.6911
+  type: 'test'
+  ...
+# Subtest: superseded bridge cannot write through finishPrompt
+ok 29 - superseded bridge cannot write through finishPrompt
+  ---
+  duration_ms: 9.3605
+  type: 'test'
+  ...
+# Subtest: superseded bridge cannot write through binding-touch
+ok 30 - superseded bridge cannot write through binding-touch
+  ---
+  duration_ms: 10.8708
+  type: 'test'
+  ...
+# Subtest: a legacy bridge without an issued record retains its write path
+ok 31 - a legacy bridge without an issued record retains its write path
+  ---
+  duration_ms: 14.5898
+  type: 'test'
+  ...
+# Subtest: open refuses a foreign intent before adopting or replacing its identity
+ok 32 - open refuses a foreign intent before adopting or replacing its identity
+  ---
+  duration_ms: 9.9587
+  type: 'test'
+  ...
+# Subtest: only current connected challenge accepts a freshly composed open generation
+ok 33 - only current connected challenge accepts a freshly composed open generation
+  ---
+  duration_ms: 2.3625
+  type: 'test'
+  ...
+# Subtest: failed publication never enables the new connection
+ok 34 - failed publication never enables the new connection
+  ---
+  duration_ms: 2.0528
+  type: 'test'
+  ...
+# Subtest: an old connection completion cannot reactivate after disconnect
+ok 35 - an old connection completion cannot reactivate after disconnect
+  ---
+  duration_ms: 0.195
+  type: 'test'
+  ...
+# Subtest: generation bounds reject without truncating or changing the caller value
+ok 36 - generation bounds reject without truncating or changing the caller value
+  ---
+  duration_ms: 0.1081
+  type: 'test'
+  ...
+# Subtest: disconnect during initial publication cannot turn a null nonce into connected authority
+ok 37 - disconnect during initial publication cannot turn a null nonce into connected authority
+  ---
+  duration_ms: 0.1738
+  type: 'test'
+  ...
+# Subtest: real private store guard and transport keep a physical run route through formal refresh
+ok 38 - real private store guard and transport keep a physical run route through formal refresh
+  ---
+  duration_ms: 7742.457
+  type: 'test'
+  ...
+# Subtest: an old proposal cannot poison the already accepted current issued tuple
+ok 39 - an old proposal cannot poison the already accepted current issued tuple
+  ---
+  duration_ms: 6417.6786
+  type: 'test'
+  ...
+# Subtest: disconnect and a new connection refuse old files until a genuine new formal open
+ok 40 - disconnect and a new connection refuse old files until a genuine new formal open
+  ---
+  duration_ms: 6972.4927
+  type: 'test'
+  ...
+# Subtest: pending target does not gain business admission before the independent binding commit
+ok 41 - pending target does not gain business admission before the independent binding commit
+  ---
+  duration_ms: 6179.3166
+  type: 'test'
+  ...
+# Subtest: failed launch context publication revokes admission and needs another formal open
+ok 42 - failed launch context publication revokes admission and needs another formal open
+  ---
+  duration_ms: 7790.2682
+  type: 'test'
+  ...
+# Subtest: a verified existing target rebinds its same private run config after a formal refresh
+ok 43 - a verified existing target rebinds its same private run config after a formal refresh
+  ---
+  duration_ms: 7711.8228
+  type: 'test'
+  ...
+# Subtest: touch preserves issued authority and an old instance cannot adopt a newer open
+ok 44 - touch preserves issued authority and an old instance cannot adopt a newer open
+  ---
+  duration_ms: 36.266
+  type: 'test'
+  ...
+# Subtest: corrupt access metadata never initializes a replacement counter
+ok 45 - corrupt access metadata never initializes a replacement counter
+  ---
+  duration_ms: 2.8629
+  type: 'test'
+  ...
+# Subtest: ordinal overflow and foreign owner preserve the exact issued record
+ok 46 - ordinal overflow and foreign owner preserve the exact issued record
+  ---
+  duration_ms: 10.1431
+  type: 'test'
+  ...
+# Subtest: formal open publishes an opaque reference, monotonic issuance and exact private owner
+ok 47 - formal open publishes an opaque reference, monotonic issuance and exact private owner
+  ---
+  duration_ms: 4472.4726
+  type: 'test'
+  ...
+# Subtest: issuance publication failure preserves the prior complete authority
+ok 48 - issuance publication failure preserves the prior complete authority
+  ---
+  duration_ms: 2107.8493
+  type: 'test'
+  ...
+# Subtest: intent publication failure after private creation consumes the ordinal and never restores old authority
+ok 49 - intent publication failure after private creation consumes the ordinal and never restores old authority
+  ---
+  duration_ms: 5278.6057
+  type: 'test'
+  ...
+# Subtest: formal ManagedBridge receives ACP configuration only in memory
+ok 50 - formal ManagedBridge receives ACP configuration only in memory
+  ---
+  duration_ms: 6.2766
+  type: 'test'
+  ...
+# Subtest: official ACP array becomes an immutable fixed-caller snapshot
+ok 51 - official ACP array becomes an immutable fixed-caller snapshot
+  ---
+  duration_ms: 0.3533
+  type: 'test'
+  ...
+# Subtest: absent official paseo configuration is explicit and does not use global settings
+ok 52 - absent official paseo configuration is explicit and does not use global settings
+  ---
+  duration_ms: 0.0983
+  type: 'test'
+  ...
+# Subtest: MCP open rejects duplicate paseo without echoing configuration
+ok 53 - MCP open rejects duplicate paseo without echoing configuration
+  ---
+  duration_ms: 0.1858
+  type: 'test'
+  ...
+# Subtest: MCP open rejects case alias paseo without echoing configuration
+ok 54 - MCP open rejects case alias paseo without echoing configuration
+  ---
+  duration_ms: 0.0704
+  type: 'test'
+  ...
+# Subtest: MCP open rejects duplicate header without echoing configuration
+ok 55 - MCP open rejects duplicate header without echoing configuration
+  ---
+  duration_ms: 0.0977
+  type: 'test'
+  ...
+# Subtest: MCP open rejects duplicate caller without echoing configuration
+ok 56 - MCP open rejects duplicate caller without echoing configuration
+  ---
+  duration_ms: 0.0787
+  type: 'test'
+  ...
+# Subtest: MCP open rejects caller case alias without echoing configuration
+ok 57 - MCP open rejects caller case alias without echoing configuration
+  ---
+  duration_ms: 0.0759
+  type: 'test'
+  ...
+# Subtest: MCP open rejects wrong caller without echoing configuration
+ok 58 - MCP open rejects wrong caller without echoing configuration
+  ---
+  duration_ms: 0.0971
+  type: 'test'
+  ...
+# Subtest: MCP open rejects wrong type without echoing configuration
+ok 59 - MCP open rejects wrong type without echoing configuration
+  ---
+  duration_ms: 0.1079
+  type: 'test'
+  ...
+# Subtest: MCP open rejects wrong port without echoing configuration
+ok 60 - MCP open rejects wrong port without echoing configuration
+  ---
+  duration_ms: 0.059
+  type: 'test'
+  ...
+# Subtest: MCP open rejects remote host without echoing configuration
+ok 61 - MCP open rejects remote host without echoing configuration
+  ---
+  duration_ms: 0.0514
+  type: 'test'
+  ...
+# Subtest: MCP open rejects userinfo without echoing configuration
+ok 62 - MCP open rejects userinfo without echoing configuration
+  ---
+  duration_ms: 0.0373
+  type: 'test'
+  ...
+# Subtest: MCP open rejects redirect path without echoing configuration
+ok 63 - MCP open rejects redirect path without echoing configuration
+  ---
+  duration_ms: 0.0269
+  type: 'test'
+  ...
+# Subtest: MCP open rejects header injection without echoing configuration
+ok 64 - MCP open rejects header injection without echoing configuration
+  ---
+  duration_ms: 0.0371
+  type: 'test'
+  ...
+# Subtest: MCP open rejects hop header without echoing configuration
+ok 65 - MCP open rejects hop header without echoing configuration
+  ---
+  duration_ms: 0.0288
+  type: 'test'
+  ...
+# Subtest: MCP open rejects missing agent without echoing configuration
+ok 66 - MCP open rejects missing agent without echoing configuration
+  ---
+  duration_ms: 0.0288
+  type: 'test'
+  ...
+# Subtest: MCP open rejects missing generation without echoing configuration
+ok 67 - MCP open rejects missing generation without echoing configuration
+  ---
+  duration_ms: 0.0181
+  type: 'test'
+  ...
+# Subtest: single decoder accepts legacy and official plugin handles and rejects conflicts
+ok 68 - single decoder accepts legacy and official plugin handles and rejects conflicts
+  ---
+  duration_ms: 0.6886
+  type: 'test'
+  ...
+# Subtest: owner preserves conflicting intent and emits identity conflict
+ok 69 - owner preserves conflicting intent and emits identity conflict
+  ---
+  duration_ms: 7.7958
+  type: 'test'
+  ...
+# Subtest: launch runtime isolates each agent and rejects mismatched identity
+ok 70 - launch runtime isolates each agent and rejects mismatched identity
+  ---
+  duration_ms: 3.1
+  type: 'test'
+  ...
+# Subtest: per-session admission binds actual RPC and preserves content
+ok 71 - per-session admission binds actual RPC and preserves content
+  ---
+  duration_ms: 17.6368
+  type: 'test'
+  ...
+# Subtest: pending send responds to timeout and invalidates subsequent admission
+ok 72 - pending send responds to timeout and invalidates subsequent admission
+  ---
+  duration_ms: 14.7869
+  type: 'test'
+  ...
+# Subtest: pending send responds to close and invalidates subsequent admission
+ok 73 - pending send responds to close and invalidates subsequent admission
+  ---
+  duration_ms: 0.3104
+  type: 'test'
+  ...
+# Subtest: pending send responds to send rejection and invalidates subsequent admission
+ok 74 - pending send responds to send rejection and invalidates subsequent admission
+  ---
+  duration_ms: 0.1723
+  type: 'test'
+  ...
+# Subtest: missing admission and mismatched ids fail explicitly
+ok 75 - missing admission and mismatched ids fail explicitly
+  ---
+  duration_ms: 0.206
+  type: 'test'
+  ...
+# Subtest: serialization timeout invalidates transport before a late RPC can use a newer identity
+ok 76 - serialization timeout invalidates transport before a late RPC can use a newer identity
+  ---
+  duration_ms: 0.2235
+  type: 'test'
+  ...
+# Subtest: managed recovery, start and stop refuse unresolved native sends before mutation
+ok 77 - managed recovery, start and stop refuse unresolved native sends before mutation
+  ---
+  duration_ms: 11.5357
+  type: 'test'
+  ...
+# Subtest: managed registration cannot rewrite identity while send outcome is unknown
+ok 78 - managed registration cannot rewrite identity while send outcome is unknown
+  ---
+  duration_ms: 10.3303
+  type: 'test'
+  ...
+# Subtest: cleanup preserves managed and launch evidence behind unresolved sends
+ok 79 - cleanup preserves managed and launch evidence behind unresolved sends
+  ---
+  duration_ms: 9.1974
+  type: 'test'
+  ...
+# Subtest: one unresolved session does not prevent the owner from reconciling other sessions
+ok 80 - one unresolved session does not prevent the owner from reconciling other sessions
+  ---
+  duration_ms: 12.9975
+  type: 'test'
+  ...
+# Subtest: one corrupt session does not prevent the owner from reconciling other sessions
+ok 81 - one corrupt session does not prevent the owner from reconciling other sessions
+  ---
+  duration_ms: 11.8559
+  type: 'test'
+  ...
+# Subtest: ordinary owner error ECONNRESET keeps the exact error object
+ok 82 - ordinary owner error ECONNRESET keeps the exact error object
+  ---
+  duration_ms: 3.7121
+  type: 'test'
+  ...
+# Subtest: ordinary owner error ORDINARY_FAILURE keeps the exact error object
+ok 83 - ordinary owner error ORDINARY_FAILURE keeps the exact error object
+  ---
+  duration_ms: 4.4763
+  type: 'test'
+  ...
+# Subtest: a corrupt private MCP open in a takeover branch cannot disconnect healthy sessions
+ok 84 - a corrupt private MCP open in a takeover branch cannot disconnect healthy sessions
+  ---
+  duration_ms: 8.1676
+  type: 'test'
+  ...
+# Subtest: G22 replacement prompt within window suppresses Esc, preserves foreground
+ok 85 - G22 replacement prompt within window suppresses Esc, preserves foreground
+  ---
+  duration_ms: 71.8856
+  type: 'test'
+  ...
+# Subtest: G23 real stop waits window and writes one Esc
+ok 86 - G23 real stop waits window and writes one Esc
+  ---
+  duration_ms: 60.3455
+  type: 'test'
+  ...
+# Subtest: Stop closes foreground; rejected/unverified ends without activity polling
+ok 87 - Stop closes foreground; rejected/unverified ends without activity polling
+  ---
+  duration_ms: 0.6725
+  type: 'test'
+  ...
+# Subtest: M5-3f R2-M2 takeOver resumes done/pendingVisibleExit after process loss with delivery closed
+ok 88 - M5-3f R2-M2 takeOver resumes done/pendingVisibleExit after process loss with delivery closed
+  ---
+  duration_ms: 192.9577
+  type: 'test'
+  ...
+# Subtest: normal: resume original session in visible project; commit only after registration; retain queue dedup
+ok 89 - normal: resume original session in visible project; commit only after registration; retain queue dedup
+  ---
+  duration_ms: 146.0021
+  type: 'test'
+  ...
+# Subtest: persist all required states in order; requested gates queue and owner before effects
+ok 90 - persist all required states in order; requested gates queue and owner before effects
+  ---
+  duration_ms: 142.7044
+  type: 'test'
+  ...
+# Subtest: busy terminal: Esc precedes /exit body and Enter, never writes to new terminal
+ok 91 - busy terminal: Esc precedes /exit body and Enter, never writes to new terminal
+  ---
+  duration_ms: 154.7567
+  type: 'test'
+  ...
+# Subtest: pending cards invalidated before Esc/exit; late answers cannot reopen run
+ok 92 - pending cards invalidated before Esc/exit; late answers cannot reopen run
+  ---
+  duration_ms: 160.9528
+  type: 'test'
+  ...
+# Subtest: wait policy lets card settle without invalidation
+ok 93 - wait policy lets card settle without invalidation
+  ---
+  duration_ms: 140.2996
+  type: 'test'
+  ...
+# Subtest: card timeout fails closed, keeps original binding and exact retry notice
+ok 94 - card timeout fails closed, keeps original binding and exact retry notice
+  ---
+  duration_ms: 94.2181
+  type: 'test'
+  ...
+# Subtest: SessionEnd timeout never force-closes hidden terminal or switches binding
+ok 95 - SessionEnd timeout never force-closes hidden terminal or switches binding
+  ---
+  duration_ms: 85.6842
+  type: 'test'
+  ...
+# Subtest: stop accepts identity-checked ended receipt without /exit
+ok 96 - stop accepts identity-checked ended receipt without /exit
+  ---
+  duration_ms: 150.0813
+  type: 'test'
+  ...
+# Subtest: stop accepts identity-checked processExited receipt without /exit
+ok 97 - stop accepts identity-checked processExited receipt without /exit
+  ---
+  duration_ms: 144.1197
+  type: 'test'
+  ...
+# Subtest: stop accepts identity-checked present receipt without /exit
+ok 98 - stop accepts identity-checked present receipt without /exit
+  ---
+  duration_ms: 132.834
+  type: 'test'
+  ...
+# Subtest: stop rejects another run/session receipt before writing or closing
+ok 99 - stop rejects another run/session receipt before writing or closing
+  ---
+  duration_ms: 109.6907
+  type: 'test'
+  ...
+# Subtest: registration timeout preserves old session and allows explicit hidden-restart handoff
+ok 100 - registration timeout preserves old session and allows explicit hidden-restart handoff
+  ---
+  duration_ms: 160.3986
+  type: 'test'
+  ...
+# Subtest: registration mismatch terminalId cannot change binding
+ok 101 - registration mismatch terminalId cannot change binding
+  ---
+  duration_ms: 113.7528
+  type: 'test'
+  ...
+# Subtest: registration mismatch runId cannot change binding
+ok 102 - registration mismatch runId cannot change binding
+  ---
+  duration_ms: 123.4106
+  type: 'test'
+  ...
+# Subtest: registration mismatch sessionId cannot change binding
+ok 103 - registration mismatch sessionId cannot change binding
+  ---
+  duration_ms: 130.3638
+  type: 'test'
+  ...
+# Subtest: registration mismatch workspaceId cannot change binding
+ok 104 - registration mismatch workspaceId cannot change binding
+  ---
+  duration_ms: 140.2361
+  type: 'test'
+  ...
+# Subtest: registration mismatch cwd cannot change binding
+ok 105 - registration mismatch cwd cannot change binding
+  ---
+  duration_ms: 133.9632
+  type: 'test'
+  ...
+# Subtest: registration mismatch startId cannot change binding
+ok 106 - registration mismatch startId cannot change binding
+  ---
+  duration_ms: 110.4312
+  type: 'test'
+  ...
+# Subtest: registration mismatch managedAgentId cannot change binding
+ok 107 - registration mismatch managedAgentId cannot change binding
+  ---
+  duration_ms: 106.9285
+  type: 'test'
+  ...
+# Subtest: registration mismatch managedSessionId cannot change binding
+ok 108 - registration mismatch managedSessionId cannot change binding
+  ---
+  duration_ms: 117.935
+  type: 'test'
+  ...
+# Subtest: registration mismatch v cannot change binding
+ok 109 - registration mismatch v cannot change binding
+  ---
+  duration_ms: 108.3685
+  type: 'test'
+  ...
+# Subtest: registration mismatch ended cannot change binding
+ok 110 - registration mismatch ended cannot change binding
+  ---
+  duration_ms: 112.0335
+  type: 'test'
+  ...
+# Subtest: revalidates SessionStart immediately before binding switch
+ok 111 - revalidates SessionStart immediately before binding switch
+  ---
+  duration_ms: 160.5147
+  type: 'test'
+  ...
+# Subtest: pause before-effect failure: retry resumes without duplicate writes/launch/commit
+ok 112 - pause before-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 315.0454
+  type: 'test'
+  ...
+# Subtest: pause after-effect failure: retry resumes without duplicate writes/launch/commit
+ok 113 - pause after-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 230.6477
+  type: 'test'
+  ...
+# Subtest: suppress before-effect failure: retry resumes without duplicate writes/launch/commit
+ok 114 - suppress before-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 250.4961
+  type: 'test'
+  ...
+# Subtest: suppress after-effect failure: retry resumes without duplicate writes/launch/commit
+ok 115 - suppress after-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 294.7506
+  type: 'test'
+  ...
+# Subtest: invalidate before-effect failure: retry resumes without duplicate writes/launch/commit
+ok 116 - invalidate before-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 315.3626
+  type: 'test'
+  ...
+# Subtest: invalidate after-effect failure: retry resumes without duplicate writes/launch/commit
+ok 117 - invalidate after-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 261.5033
+  type: 'test'
+  ...
+# Subtest: write before-effect failure: retry resumes without duplicate writes/launch/commit
+ok 118 - write before-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 185.9884
+  type: 'test'
+  ...
+# Subtest: write after-effect failure: retry resumes without duplicate writes/launch/commit
+ok 119 - write after-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 216.1591
+  type: 'test'
+  ...
+# Subtest: close before-effect failure: retry resumes without duplicate writes/launch/commit
+ok 120 - close before-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 242.6769
+  type: 'test'
+  ...
+# Subtest: close after-effect failure: retry resumes without duplicate writes/launch/commit
+ok 121 - close after-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 226.6523
+  type: 'test'
+  ...
+# Subtest: launch before-effect failure: retry resumes without duplicate writes/launch/commit
+ok 122 - launch before-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 196.176
+  type: 'test'
+  ...
+# Subtest: launch after-effect failure: retry resumes without duplicate writes/launch/commit
+ok 123 - launch after-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 220.509
+  type: 'test'
+  ...
+# Subtest: switch before-effect failure: retry resumes without duplicate writes/launch/commit
+ok 124 - switch before-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 230.8949
+  type: 'test'
+  ...
+# Subtest: switch after-effect failure: retry resumes without duplicate writes/launch/commit
+ok 125 - switch after-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 220.5577
+  type: 'test'
+  ...
+# Subtest: release before-effect failure: retry resumes without duplicate writes/launch/commit
+ok 126 - release before-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 200.4269
+  type: 'test'
+  ...
+# Subtest: release after-effect failure: retry resumes without duplicate writes/launch/commit
+ok 127 - release after-effect failure: retry resumes without duplicate writes/launch/commit
+  ---
+  duration_ms: 239.9479
+  type: 'test'
+  ...
+# Subtest: restart from durable requested checkpoint with JSON reopen
+ok 128 - restart from durable requested checkpoint with JSON reopen
+  ---
+  duration_ms: 216.5642
+  type: 'test'
+  ...
+# Subtest: restart from durable frozen checkpoint with JSON reopen
+ok 129 - restart from durable frozen checkpoint with JSON reopen
+  ---
+  duration_ms: 239.8713
+  type: 'test'
+  ...
+# Subtest: restart from durable stopping checkpoint with JSON reopen
+ok 130 - restart from durable stopping checkpoint with JSON reopen
+  ---
+  duration_ms: 193.4223
+  type: 'test'
+  ...
+# Subtest: restart from durable stopped checkpoint with JSON reopen
+ok 131 - restart from durable stopped checkpoint with JSON reopen
+  ---
+  duration_ms: 184.7743
+  type: 'test'
+  ...
+# Subtest: restart from durable launching checkpoint with JSON reopen
+ok 132 - restart from durable launching checkpoint with JSON reopen
+  ---
+  duration_ms: 173.3163
+  type: 'test'
+  ...
+# Subtest: restart from durable registered checkpoint with JSON reopen
+ok 133 - restart from durable registered checkpoint with JSON reopen
+  ---
+  duration_ms: 232.461
+  type: 'test'
+  ...
+# Subtest: restart from durable switched checkpoint with JSON reopen
+ok 134 - restart from durable switched checkpoint with JSON reopen
+  ---
+  duration_ms: 224.4259
+  type: 'test'
+  ...
+# Subtest: process loss after journal pause:pending; idempotent adapter reconciliation
+ok 135 - process loss after journal pause:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 245.5508
+  type: 'test'
+  ...
+# Subtest: process loss after journal pause:done; idempotent adapter reconciliation
+ok 136 - process loss after journal pause:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 297.3248
+  type: 'test'
+  ...
+# Subtest: process loss after journal suppress:pending; idempotent adapter reconciliation
+ok 137 - process loss after journal suppress:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 259.426
+  type: 'test'
+  ...
+# Subtest: process loss after journal suppress:done; idempotent adapter reconciliation
+ok 138 - process loss after journal suppress:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 262.5296
+  type: 'test'
+  ...
+# Subtest: process loss after journal invalidate:pending; idempotent adapter reconciliation
+ok 139 - process loss after journal invalidate:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 239.8587
+  type: 'test'
+  ...
+# Subtest: process loss after journal invalidate:done; idempotent adapter reconciliation
+ok 140 - process loss after journal invalidate:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 240.6893
+  type: 'test'
+  ...
+# Subtest: process loss after journal escape:pending; idempotent adapter reconciliation
+ok 141 - process loss after journal escape:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 225.227
+  type: 'test'
+  ...
+# Subtest: process loss after journal escape:done; idempotent adapter reconciliation
+ok 142 - process loss after journal escape:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 245.9939
+  type: 'test'
+  ...
+# Subtest: process loss after journal exit-text:pending; idempotent adapter reconciliation
+ok 143 - process loss after journal exit-text:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 233.8916
+  type: 'test'
+  ...
+# Subtest: process loss after journal exit-text:done; idempotent adapter reconciliation
+ok 144 - process loss after journal exit-text:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 226.5677
+  type: 'test'
+  ...
+# Subtest: process loss after journal exit-enter:pending; idempotent adapter reconciliation
+ok 145 - process loss after journal exit-enter:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 231.1423
+  type: 'test'
+  ...
+# Subtest: process loss after journal exit-enter:done; idempotent adapter reconciliation
+ok 146 - process loss after journal exit-enter:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 236.3997
+  type: 'test'
+  ...
+# Subtest: process loss after journal close:pending; idempotent adapter reconciliation
+ok 147 - process loss after journal close:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 277.9838
+  type: 'test'
+  ...
+# Subtest: process loss after journal close:done; idempotent adapter reconciliation
+ok 148 - process loss after journal close:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 208.5017
+  type: 'test'
+  ...
+# Subtest: process loss after journal launch:pending; idempotent adapter reconciliation
+ok 149 - process loss after journal launch:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 193.0087
+  type: 'test'
+  ...
+# Subtest: process loss after journal launch:done; idempotent adapter reconciliation
+ok 150 - process loss after journal launch:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 188.1488
+  type: 'test'
+  ...
+# Subtest: process loss after journal switch:pending; idempotent adapter reconciliation
+ok 151 - process loss after journal switch:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 205.1095
+  type: 'test'
+  ...
+# Subtest: process loss after journal switch:done; idempotent adapter reconciliation
+ok 152 - process loss after journal switch:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 255.1463
+  type: 'test'
+  ...
+# Subtest: process loss after journal release:pending; idempotent adapter reconciliation
+ok 153 - process loss after journal release:pending; idempotent adapter reconciliation
+  ---
+  duration_ms: 209.058
+  type: 'test'
+  ...
+# Subtest: process loss after journal release:done; idempotent adapter reconciliation
+ok 154 - process loss after journal release:done; idempotent adapter reconciliation
+  ---
+  duration_ms: 311.2748
+  type: 'test'
+  ...
+# Subtest: two concurrent /take-over requests from separate machines launch once
+ok 155 - two concurrent /take-over requests from separate machines launch once
+  ---
+  duration_ms: 216.5122
+  type: 'test'
+  ...
+# Subtest: epoch replacement rejects delayed old-generation adapter write and store update
+ok 156 - epoch replacement rejects delayed old-generation adapter write and store update
+  ---
+  duration_ms: 196.9312
+  type: 'test'
+  ...
+# Subtest: owner stays suppressed after successful takeover, including after another request/recovery
+ok 157 - owner stays suppressed after successful takeover, including after another request/recovery
+  ---
+  duration_ms: 164.7549
+  type: 'test'
+  ...
+# Subtest: terminal input rejects {"kind":"key","key":"Ctrl+C"}
+ok 158 - terminal input rejects {"kind":"key","key":"Ctrl+C"}
+  ---
+  duration_ms: 0.1652
+  type: 'test'
+  ...
+# Subtest: terminal input rejects {"kind":"text","text":"\\u001b[A"}
+ok 159 - terminal input rejects {"kind":"text","text":"\\u001b[A"}
+  ---
+  duration_ms: 0.0394
+  type: 'test'
+  ...
+# Subtest: terminal input rejects {"kind":"text","text":"/exit\\r"}
+ok 160 - terminal input rejects {"kind":"text","text":"/exit\\r"}
+  ---
+  duration_ms: 0.0239
+  type: 'test'
+  ...
+# Subtest: terminal input rejects {"kind":"enter","text":"oops"}
+ok 161 - terminal input rejects {"kind":"enter","text":"oops"}
+  ---
+  duration_ms: 0.0213
+  type: 'test'
+  ...
+# Subtest: terminal input rejects {"kind":"escape","data":"\\u0003"}
+ok 162 - terminal input rejects {"kind":"escape","data":"\\u0003"}
+  ---
+  duration_ms: 0.0198
+  type: 'test'
+  ...
+# Subtest: terminal input rejects {"kind":"text","text":""}
+ok 163 - terminal input rejects {"kind":"text","text":""}
+  ---
+  duration_ms: 0.0151
+  type: 'test'
+  ...
+# Subtest: terminal input allows only clean body, Enter, Esc
+ok 164 - terminal input allows only clean body, Enter, Esc
+  ---
+  duration_ms: 0.0712
+  type: 'test'
+  ...
+# Subtest: source conflict freezes without writing and options never use pending values
+ok 165 - source conflict freezes without writing and options never use pending values
+  ---
+  duration_ms: 35.6883
+  type: 'test'
+  ...
+# Subtest: launch uses current effective args/options even if pending options changed
+ok 166 - launch uses current effective args/options even if pending options changed
+  ---
+  duration_ms: 164.5593
+  type: 'test'
+  ...
+# Subtest: launch rejects mismatched terminalId before reading registration/commit
+ok 167 - launch rejects mismatched terminalId before reading registration/commit
+  ---
+  duration_ms: 114.4825
+  type: 'test'
+  ...
+# Subtest: launch rejects mismatched runId before reading registration/commit
+ok 168 - launch rejects mismatched runId before reading registration/commit
+  ---
+  duration_ms: 113.2943
+  type: 'test'
+  ...
+# Subtest: launch rejects mismatched workspaceId before reading registration/commit
+ok 169 - launch rejects mismatched workspaceId before reading registration/commit
+  ---
+  duration_ms: 248.4824
+  type: 'test'
+  ...
+# Subtest: launch rejects mismatched cwd before reading registration/commit
+ok 170 - launch rejects mismatched cwd before reading registration/commit
+  ---
+  duration_ms: 176.5247
+  type: 'test'
+  ...
+# Subtest: launch rejects mismatched visible before reading registration/commit
+ok 171 - launch rejects mismatched visible before reading registration/commit
+  ---
+  duration_ms: 128.9882
+  type: 'test'
+  ...
+# Subtest: invalid effective argv rejected before persistence: ["--resume=x"]
+ok 172 - invalid effective argv rejected before persistence: ["--resume=x"]
+  ---
+  duration_ms: 1.0595
+  type: 'test'
+  ...
+# Subtest: invalid effective argv rejected before persistence: ["--continue"]
+ok 173 - invalid effective argv rejected before persistence: ["--continue"]
+  ---
+  duration_ms: 0.8056
+  type: 'test'
+  ...
+# Subtest: invalid effective argv rejected before persistence: ["--session-id","x"]
+ok 174 - invalid effective argv rejected before persistence: ["--session-id","x"]
+  ---
+  duration_ms: 0.7719
+  type: 'test'
+  ...
+# Subtest: invalid effective argv rejected before persistence: ["-r"]
+ok 175 - invalid effective argv rejected before persistence: ["-r"]
+  ---
+  duration_ms: 0.6445
+  type: 'test'
+  ...
+# Subtest: invalid effective argv rejected before persistence: ["-c"]
+ok 176 - invalid effective argv rejected before persistence: ["-c"]
+  ---
+  duration_ms: 0.7136
+  type: 'test'
+  ...
+# Subtest: invalid effective argv rejected before persistence: ["x\\n/exit"]
+ok 177 - invalid effective argv rejected before persistence: ["x\\n/exit"]
+  ---
+  duration_ms: 0.6542
+  type: 'test'
+  ...
+# Subtest: failed visible launch -> hidden restart -> verified completion -> fresh /take-over
+ok 178 - failed visible launch -> hidden restart -> verified completion -> fresh /take-over
+  ---
+  duration_ms: 345.7801
+  type: 'test'
+  ...
+# Subtest: hidden restart completion rejects foreign registration without releasing queue
+ok 179 - hidden restart completion rejects foreign registration without releasing queue
+  ---
+  duration_ms: 152.6271
+  type: 'test'
+  ...
+# Subtest: rollback cleanup failure keeps durable owner gate; rerun handoff safely
+ok 180 - rollback cleanup failure keeps durable owner gate; rerun handoff safely
+  ---
+  duration_ms: 170.568
+  type: 'test'
+  ...
+# Subtest: postcommit failure never advertises unsafe hidden restart or unsent guarantee
+ok 181 - postcommit failure never advertises unsafe hidden restart or unsent guarantee
+  ---
+  duration_ms: 179.8881
+  type: 'test'
+  ...
+# Subtest: switched checkpoint recovery revalidates live run before releasing queue
+ok 182 - switched checkpoint recovery revalidates live run before releasing queue
+  ---
+  duration_ms: 183.466
+  type: 'test'
+  ...
+# Subtest: uncertain switch committed externally: hidden restart refused, recovery reconciles commit
+ok 183 - uncertain switch committed externally: hidden restart refused, recovery reconciles commit
+  ---
+  duration_ms: 170.5074
+  type: 'test'
+  ...
+# Subtest: JSON CAS is fenced across instances and survives child exit, with no open handles
+ok 184 - JSON CAS is fenced across instances and survives child exit, with no open handles
+  ---
+  duration_ms: 126.8657
+  type: 'test'
+  ...
+# Subtest: I-1 timeout retries text/Enter under a new attempt, once per attempt
+ok 185 - I-1 timeout retries text/Enter under a new attempt, once per attempt
+  ---
+  duration_ms: 191.3514
+  type: 'test'
+  ...
+# Subtest: I-1 swallowed Esc can be sent again on a new takeover attempt
+ok 186 - I-1 swallowed Esc can be sent again on a new takeover attempt
+  ---
+  duration_ms: 328.7564
+  type: 'test'
+  ...
+# Subtest: I-3 M4: busy for multiple polls invokes raw Esc adapter only once
+ok 187 - I-3 M4: busy for multiple polls invokes raw Esc adapter only once
+  ---
+  duration_ms: 210.5983
+  type: 'test'
+  ...
+# Subtest: I-2 current hidden binding may change run after completed rollback
+ok 188 - I-2 current hidden binding may change run after completed rollback
+  ---
+  duration_ms: 249.5303
+  type: 'test'
+  ...
+# Subtest: M-1 concurrent retries return current records, never stale-epoch errors
+ok 189 - M-1 concurrent retries return current records, never stale-epoch errors
+  ---
+  duration_ms: 192.4588
+  type: 'test'
+  ...
+# Subtest: I-5 registration terminalVisible is mandatory before committing visible binding
+ok 190 - I-5 registration terminalVisible is mandatory before committing visible binding
+  ---
+  duration_ms: 129.9751
+  type: 'test'
+  ...
+# Subtest: M-3 pre-exit failure restores in place and bumps epoch before unfreezing
+ok 191 - M-3 pre-exit failure restores in place and bumps epoch before unfreezing
+  ---
+  duration_ms: 98.7928
+  type: 'test'
+  ...
+# Subtest: new attempt never submits /exit into a menu or a nonempty prompt
+ok 192 - new attempt never submits /exit into a menu or a nonempty prompt
+  ---
+  duration_ms: 115.0093
+  type: 'test'
+  ...
+# Subtest: unknown pending write receipt stays frozen and never invokes raw write again
+ok 193 - unknown pending write receipt stays frozen and never invokes raw write again
+  ---
+  duration_ms: 96.3638
+  type: 'test'
+  ...
+# Subtest: visible Claude exit follows traditional notice, explicit restart resumes same session hidden
+ok 194 - visible Claude exit follows traditional notice, explicit restart resumes same session hidden
+  ---
+  duration_ms: 259.1822
+  type: 'test'
+  ...
+# Subtest: M-4 rejects "2J"
+ok 195 - M-4 rejects "2J"
+  ---
+  duration_ms: 0.2352
+  type: 'test'
+  ...
+# Subtest: M-4 rejects ""
+ok 196 - M-4 rejects ""
+  ---
+  duration_ms: 0.0509
+  type: 'test'
+  ...
+# Subtest: M-4 rejects "‮/exit"
+ok 197 - M-4 rejects "‮/exit"
+  ---
+  duration_ms: 0.0895
+  type: 'test'
+  ...
+# Subtest: M-4 rejects "⁦/exit"
+ok 198 - M-4 rejects "⁦/exit"
+  ---
+  duration_ms: 0.0325
+  type: 'test'
+  ...
+# Subtest: M-5 rejects {"sessionId":"not-uuid"}
+ok 199 - M-5 rejects {"sessionId":"not-uuid"}
+  ---
+  duration_ms: 1.5207
+  type: 'test'
+  ...
+# Subtest: M-5 rejects {"effectiveArgs":["--fork-session"]}
+ok 200 - M-5 rejects {"effectiveArgs":["--fork-session"]}
+  ---
+  duration_ms: 1.2267
+  type: 'test'
+  ...
+# Subtest: M-5 rejects {"effectiveArgs":["--fork-session=true"]}
+ok 201 - M-5 rejects {"effectiveArgs":["--fork-session=true"]}
+  ---
+  duration_ms: 1.2499
+  type: 'test'
+  ...
+# Subtest: M-6 Windows cwd equality handles case and trailing separators
+ok 202 - M-6 Windows cwd equality handles case and trailing separators
+  ---
+  duration_ms: 159.1766
+  type: 'test'
+  ...
+# Subtest: JSON refuses invalid keys/corrupt gates and live leases are not evicted by age
+ok 203 - JSON refuses invalid keys/corrupt gates and live leases are not evicted by age
+  ---
+  duration_ms: 38.8529
+  type: 'test'
+  ...
+# Subtest: JSON reclaims a dead child lease and produces one self-contained backup file
+ok 204 - JSON reclaims a dead child lease and produces one self-contained backup file
+  ---
+  duration_ms: 87.4561
+  type: 'test'
+  ...
+# Subtest: in-place restoration process restart rechecks the original live run
+ok 205 - in-place restoration process restart rechecks the original live run
+  ---
+  duration_ms: 67.2711
+  type: 'test'
+  ...
+# Subtest: R2-I1 reopen run admits new cards but preserves old request tombstones and rejects stale epoch
+ok 206 - R2-I1 reopen run admits new cards but preserves old request tombstones and rejects stale epoch
+  ---
+  duration_ms: 146.4779
+  type: 'test'
+  ...
+# Subtest: R2-M7 N15 rejects stale source before any effect and preserves rollback record
+ok 207 - R2-M7 N15 rejects stale source before any effect and preserves rollback record
+  ---
+  duration_ms: 100.8639
+  type: 'test'
+  ...
+# Subtest: R2-I2 visible exit after commit resumes forward across switch-receipt
+ok 208 - R2-I2 visible exit after commit resumes forward across switch-receipt
+  ---
+  duration_ms: 279.0415
+  type: 'test'
+  ...
+# Subtest: R2-I2 visible exit after commit resumes forward across switched
+ok 209 - R2-I2 visible exit after commit resumes forward across switched
+  ---
+  duration_ms: 238.3022
+  type: 'test'
+  ...
+# Subtest: R2-I2 visible exit after commit resumes forward across release-before
+ok 210 - R2-I2 visible exit after commit resumes forward across release-before
+  ---
+  duration_ms: 266.3667
+  type: 'test'
+  ...
+# Subtest: R2-I2 visible exit after commit resumes forward across release-after
+ok 211 - R2-I2 visible exit after commit resumes forward across release-after
+  ---
+  duration_ms: 287.7442
+  type: 'test'
+  ...
+# Subtest: R2-I2 visible exit after commit resumes forward across done-pending
+ok 212 - R2-I2 visible exit after commit resumes forward across done-pending
+  ---
+  duration_ms: 496.9645
+  type: 'test'
+  ...
+# Subtest: R2-I2 visible exit after commit resumes forward across exit-notified
+ok 213 - R2-I2 visible exit after commit resumes forward across exit-notified
+  ---
+  duration_ms: 225.6635
+  type: 'test'
+  ...
+# Subtest: R2-M1 owned /exit draft receives only Enter, foreign draft never receives it
+ok 214 - R2-M1 owned /exit draft receives only Enter, foreign draft never receives it
+  ---
+  duration_ms: 311.9174
+  type: 'test'
+  ...
+# Subtest: R2-M2 recycles old empty lock, keeps fresh empty lock and old live lock
+ok 215 - R2-M2 recycles old empty lock, keeps fresh empty lock and old live lock
+  ---
+  duration_ms: 42.4587
+  type: 'test'
+  ...
+# Subtest: R2-M3 rename backoff exceeds 40ms and cleans current/stale temps without touching other keys
+ok 216 - R2-M3 rename backoff exceeds 40ms and cleans current/stale temps without touching other keys
+  ---
+  duration_ms: 1356.6647
+  type: 'test'
+  ...
+1..216
+# tests 216
+# suites 0
+# pass 216
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 43057.2361

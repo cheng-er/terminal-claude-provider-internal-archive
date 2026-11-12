@@ -1,0 +1,86 @@
+{
+  "version": "0.16.0-beta.2",
+  "checks": [
+    {
+      "name": "native-mcp",
+      "count": 17,
+      "passed": 17,
+      "exitCode": 0
+    },
+    {
+      "name": "native-mcp-events",
+      "count": 12,
+      "passed": 12,
+      "exitCode": 0
+    },
+    {
+      "name": "native-mcp-takeover",
+      "count": 13,
+      "passed": 13,
+      "exitCode": 0
+    },
+    {
+      "name": "native-mcp-preverify",
+      "count": 8,
+      "passed": 8,
+      "exitCode": 0
+    },
+    {
+      "name": "direct-cli",
+      "count": 6,
+      "passed": 6,
+      "exitCode": 0
+    },
+    {
+      "name": "cli-failures",
+      "count": 5,
+      "passed": 5,
+      "exitCode": 0
+    },
+    {
+      "name": "terminal-cli",
+      "count": 4,
+      "passed": 4,
+      "exitCode": 0
+    }
+  ],
+  "unit": {
+    "count": 217,
+    "pass": 217,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "exitCode": 0,
+    "log": "mcp-a-integrated-final2-joint.log"
+  },
+  "admissionPin": {
+    "reviewedSourceCommit": "d804651bfbc00715ab0e5928e4543551a8193f3c",
+    "officialFingerprintsMatched": true,
+    "localFingerprintsMatched": true
+  },
+  "normalFinalStartup": {
+    "launcherGate": false,
+    "terminalChildNodeOptionsEmpty": true,
+    "cliSourceCorrect": true
+  },
+  "ownedResources": {
+    "lastDaemonPid": 5076,
+    "stopped": true,
+    "ports": [
+      19660,
+      19468
+    ],
+    "listenersRemaining": 0
+  },
+  "concerns": [
+    "long MCP and independent same-run CLI concurrency remains fail-closed",
+    "in-flight MCP disconnect and physical-run restart recovery not yet verified",
+    "real model/UI/traditional terminals/60min idle/migration loss gates remain"
+  ],
+  "historicalUnknownSnapshotUnchanged": true,
+  "finalOwnershipSmoke": {
+    "count": 3,
+    "passed": 3,
+    "exitCode": 0
+  }
+}

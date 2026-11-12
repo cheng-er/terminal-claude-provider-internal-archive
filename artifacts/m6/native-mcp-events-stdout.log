@@ -1,0 +1,51 @@
+[
+  {
+    "label": "failure actual terminal MCP send",
+    "passed": true
+  },
+  {
+    "label": "failure callback delivered",
+    "passed": true
+  },
+  {
+    "label": "failure callback parent continuation running",
+    "passed": true
+  },
+  {
+    "label": "failure parent continuation idle",
+    "passed": true
+  },
+  {
+    "label": "permission actual terminal MCP send",
+    "passed": true
+  },
+  {
+    "label": "permission callback delivered",
+    "passed": true
+  },
+  {
+    "label": "permission callback parent continuation running",
+    "passed": true
+  },
+  {
+    "label": "permission child completes after allow",
+    "passed": true
+  },
+  {
+    "label": "permission child completion callback delivered",
+    "passed": true
+  },
+  {
+    "label": "permission final callback parent running",
+    "passed": true
+  },
+  {
+    "label": "permission parent continuation idle",
+    "passed": true
+  },
+  {
+    "label": "two real formal refresh replays add no completion or permission callback",
+    "passed": true,
+    "noticeCount": 3
+  }
+]

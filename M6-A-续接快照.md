@@ -81,3 +81,19 @@ UI host unavailable、browsers=[]；独立Edge/profile命令自动审批拒绝�
 untracked native-mcp-coordinator.mjs 是未接入原型，不应作为成品/验收。下一步重写其 run getters，等待主会话合 B0fc074c（run→upstream→run 同 lease await，末次 signal/全未决再核）；C09bb8db+832fb66 也待主合，不能改 C transport 测试。当前无自有 daemon/19660或19468 listener；先复核资源再启动。产品/git 暂停窗口交主会话后等其解除。新 guard 合入后重新显式审阅 pin sourceCommit 并 system Node capture，不复用旧 pin。
 
 主会话已批准 admission 薄封装：当前 period/map + request signal→B，B return 后无 await 同步再核；失败只携原 receipt/generation 交 C unknown，不自己重结算。已通过真实 B/C 的合成 HTTP + unknown 故障测试；真实 daemon 断线事件/owner/takeover/route refresh 接线仍未做。不要把本轮79视为原生 MCP 等价或目标整体通过。
+
+## 最新：A run-bound MCP 已真实接线检查点
+
+基线 d804651；当前源码新增 native-mcp-coordinator.mjs 已实装，不再是前节未接线草稿。接 coordinator/共享 hook listener/owner/takeover，getters 原同 lease run→upstream→run，读取 issued/binding/private owner ACL 后同步复核 map/challenge/连接；C 外薄封装带 period/request 组合 signal，最终 reader 抛错也保留原 receipt。启动先 boot public context→正式 open 发行发布，真实 createTerminal先返回→父锁释放→B launcher verify→SessionStart 已实证。不要修改 B guard/store/launcher 或 C transport。
+
+已通过：217/217受影响联合exit0；真实 beta.2 daemon+fakeClaude PTY NativeMcp17（工具/send/create/完成/refresh）、events12（失败/权限/完成唤醒+两次重放）、takeover13（verify后暂停SessionStart并refresh、原目标不重启、job/row.launch/receipt.arg不改、done再刷新）、preverify8（verify前refresh旧job真实B拒绝、无目标程序/no receipt、失败保留）。正常最后环境三组CLI6/5/4 exit0，旧unknown记录不清不重发。pin显式 sourceCommit=d804651，system Node父捕获，官方3文件/方法和本地observer/guard/lease全匹配；B文件未再变。旧CLI生成证据另保留 cli-before-product-mcp。
+
+Takeover必需适配：poll tasks.has/done原会绕过fresh open，因此 owner在这些分支的原recovery lease内重新读intent/binding/issued并核官方provider/persistence，再acceptOpen。可选prepareLaunch让纯Takeover在自身CAS内记录新target启动context，不外改其revision。真实SessionStart双登记验证后，switch在原lease调用prepareRun({runConfig:原target ref,pending:true})重绑当前formal gen；只在durable current binding后observe授权，不改历史launch/job/effect.arg。pending始终无业务准入。
+
+受控preverify fixture仅tests/launcher-verify-gate.mjs + start.ps1 -LauncherGate，暂停原B验证前的时间。第一轮provider.env不沿RPC传入终端导致gate没启用，保留first超时；改隔离daemon NODE_OPTIONS import仅在本轮自有launcher按gate文件暂停。最终已正常 -Pty -NativeMcp 重启、正常CLI全过，没有该preload。fakeClaude/CLI的NODE_OPTIONS始终为空。另首轮MCP JSON结果改atomicJson、takeover applied收据断言修fixture，first-*均留存。
+
+当前所有自有进程已按账本核身份停止；最后daemon5076已停，19660/19468无监听。重启前复核资源，不依旧PID盲操作。私密上游/本地secret继续只在当前用户B私密机制下，不读入报告/git；不清有unknown的旧证据。六份C随机field dirty继续保留未暂存；任务单untracked。
+
+剩余不能宣称完成：长MCP与同run独立CLI仍fail-closed（未做到原生并行等价）；实际在途MCP断线、同physical Claude跨coordinator/daemon重启、60min回收、传统终端全路径、真实模型/UI及旧迁移字段门槛。下一步可先交主会话稳定提交审阅，再推进这些实际边界；不要因本批真实任务回报通过就结束原目标。主会话finish callback仍启用，中间提交回执用send_agent_prompt notifyOnFinish:false，不发最终完成回复。
+
+最终补 coordinator.lock 归属换代测试与读者核验：旧listener即使心跳未发现换锁，也须在每次getRunSnapshot本地IO后核pid/token，再同步复核map/connection。red日志mcp-coordinator-lease-red.log；217/217最终联合mcp-a-integrated-final2-joint.log。正常实际daemon+PTY所有权烟测3项exit0后，最后daemon5076已按账本停止。收尾pending私密损坏隔离用统一blockedRunCodes，不吞普通错误；新增红测在mcp-owner-isolation-red.log。

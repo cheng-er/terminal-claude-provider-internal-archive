@@ -1,0 +1,17 @@
+{
+  "parentId": "1b391adc-e1d9-4216-ae8b-f8f49bbbcc3c",
+  "results": [
+    {
+      "label": "source running",
+      "passed": true
+    },
+    {
+      "label": "source idle",
+      "passed": true
+    },
+    {
+      "label": "target passed launcher verify before SessionStart",
+      "passed": true
+    }
+  ]
+}

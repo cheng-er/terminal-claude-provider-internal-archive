@@ -381,6 +381,10 @@ export class Takeover {
   }
 
   async #launch(row) {
+    if (this.d.terminal.prepareLaunch) {
+      const launch = await this.d.terminal.prepareLaunch(this.#context(row), copy(row.launch));
+      if (JSON.stringify(launch) !== JSON.stringify(row.launch)) await this.#save(row, { launch });
+    }
     const target = await this.#effect(row, 'launch', ctx => this.d.terminal.launch(ctx, copy(row.launch)));
     this.#validateTarget(row, target);
     if (!row.target) await this.#save(row, { target });
