@@ -56,6 +56,25 @@ test('T2d ACL-only change either changes identity and is revalidated or is docum
  if(changed)assert.equal(status,503);else assert.equal(status,200);
 });
 
+test('T2e cache-hit race: ACL change after key sampling but before content read rejects',async t=>{
+ const {h,ref,owner}=await ready(t);const file=path.join(h.f.privateRoot,ref.id,'config.json'),opts={expectedOwner:owner,https:{origin:h.tlsState.origin,tlsRef:h.tlsRef}};
+ await h.mcp.store.verifyRunConfig(ref,opts);
+ const original=fsSync.readFileSync;let reads=0,triggered=false;
+ fsSync.readFileSync=function(p,...args){if(String(p)===path.join(h.f.privateRoot,ref.id,'record.json')&&++reads===3){execFileSync('icacls',[file,'/grant','*S-1-1-0:(R)'],{windowsHide:true,stdio:'pipe'});triggered=true;}return original.call(this,p,...args);};
+ let accepted=false,error;try{await h.mcp.store.verifyRunConfig(ref,opts);accepted=true;}catch(e){error=e.code;}finally{fsSync.readFileSync=original;}
+ let nextRejected=false;try{await h.mcp.store.verifyRunConfig(ref,opts);}catch{nextRejected=true;}
+ t.diagnostic(JSON.stringify({triggered,accepted,error,nextRejected}));assert(triggered);assert(nextRejected);assert.equal(accepted,false,'cached ACL proof authorized content sampled from a different file identity');
+});
+
+test('T2f cache-fill race: ACL change after full ACL verification before the after-identity sample rejects',async t=>{
+ const {h,ref,owner}=await ready(t);const file=path.join(h.f.privateRoot,ref.id,'config.json'),opts={expectedOwner:owner,https:{origin:h.tlsState.origin,tlsRef:h.tlsRef}};
+ fsSync.utimesSync(file,new Date(Date.now()-5000),new Date(Date.now()-5000));
+ const original=fsSync.statSync;let stats=0,triggered=false;
+ fsSync.statSync=function(p,...args){if(String(p)===file&&++stats===3){execFileSync('icacls',[file,'/grant','*S-1-1-0:(R)'],{windowsHide:true,stdio:'pipe'});triggered=true;}return original.call(this,p,...args);};
+ let accepted=false,error;try{await h.mcp.store.verifyRunConfig(ref,opts);accepted=true;}catch(e){error=e.code;}finally{fsSync.statSync=original;}
+ t.diagnostic(JSON.stringify({triggered,accepted,error}));assert(triggered);assert.equal(accepted,false,'full ACL verification accepted a file identity that changed before cache fill');
+});
+
 test('T3 warm admission p95 is at most 300ms',{timeout:120000},async t=>{
  const {h,auth,ref,owner,intent}=await ready(t);const body=tools().body;
  assert.equal((await h.httpsRequest({routePath:auth.routePath,secret:auth.secret,body})).status,200);

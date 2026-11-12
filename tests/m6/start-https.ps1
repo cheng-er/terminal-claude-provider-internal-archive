@@ -1,4 +1,4 @@
-param([switch]$WrongCa,[switch]$OccupyHttpsPort,[switch]$LauncherGate,[int]$DaemonPort=0,[int]$HookPort=0,[int]$HttpsPort=0,[string]$RunId='')
+param([switch]$WrongCa,[switch]$OccupyHttpsPort,[switch]$LauncherGate,[int]$DaemonPort=0,[int]$HookPort=0,[int]$HttpsPort=0,[string]$RunId='',[string]$ClaudePath=$env:M6_REAL_CLAUDE_PATH)
 $ErrorActionPreference='Stop'
 $work=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $base=[IO.Path]::GetFullPath((Join-Path $work 'artifacts/m6-https'))
@@ -97,8 +97,10 @@ try{
  }
  if(-not $listening){throw 'Isolated daemon startup timed out'}
  Record-Tree $daemon.Id
+ $recorder=Start-Process 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $PSScriptRoot 'record-https-processes.ps1'),'-Root',$root,'-DaemonPid',$daemon.Id) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $root 'logs/recorder.stdout.log') -RedirectStandardError (Join-Path $root 'logs/recorder.stderr.log')
+ $recorderInfo=Get-CimInstance Win32_Process -Filter "ProcessId=$($recorder.Id)";Add-ProcessRecord $recorderInfo
  Save-Resources
- $start=@{version=1;runId=$RunId;root=$root;ports=@{daemon=$DaemonPort;hook=$HookPort;https=$HttpsPort};daemonUrl=$daemonUrl;daemonPid=$daemon.Id;daemonCommandLine=[string](Get-CimInstance Win32_Process -Filter "ProcessId=$($daemon.Id)").CommandLine;startedAt=(Get-Date).ToUniversalTime().ToString('o');holderPid=if($holder){$holder.Id}else{$null};occupiedHttps=[bool]$OccupyHttpsPort;launcherGate=[bool]$LauncherGate;wrongCa=[bool]$WrongCa}
+ $start=@{version=1;runId=$RunId;root=$root;ports=@{daemon=$DaemonPort;hook=$HookPort;https=$HttpsPort};daemonUrl=$daemonUrl;daemonPid=$daemon.Id;daemonCommandLine=[string](Get-CimInstance Win32_Process -Filter "ProcessId=$($daemon.Id)").CommandLine;startedAt=(Get-Date).ToUniversalTime().ToString('o');holderPid=if($holder){$holder.Id}else{$null};occupiedHttps=[bool]$OccupyHttpsPort;launcherGate=[bool]$LauncherGate;wrongCa=[bool]$WrongCa;claudeRealPath=$ClaudePath;recorderPid=$recorder.Id}
  [IO.File]::WriteAllText((Join-Path $root 'start.json'),($start|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
  Write-Output $root
 }catch{

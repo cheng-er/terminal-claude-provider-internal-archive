@@ -1,0 +1,43 @@
+{
+  "results": [
+    {
+      "label": "coordinator publishes unavailable status",
+      "passed": true
+    },
+    {
+      "label": "terminal starts despite unavailable MCP",
+      "passed": true
+    },
+    {
+      "label": "binding carries MCP unavailable notice",
+      "passed": true
+    },
+    {
+      "label": "synthetic terminal starts without --mcp-config",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "status": {
+    "version": 1,
+    "pid": 1504,
+    "token": "c4f6d80f-639b-4a91-a73d-e836bd08fccb",
+    "state": "unavailable",
+    "code": "EADDRINUSE",
+    "at": "2026-11-12T23:28:48.938Z"
+  },
+  "notice": {
+    "id": "mcp-control:terminal-14a70052-cf7c-4ebb-bfe7-18ff0c76efa1:95cb9b4f84ceff132cc7a875d8c192bf4997016a939ee64141c1fd628c0e8738:EADDRINUSE",
+    "kind": "mcp-control-unavailable",
+    "text": "Paseo 工具连接不可用，请刷新对话后重试。"
+  },
+  "started": {
+    "event": "started-process",
+    "pid": 43520,
+    "agentId": "478b558f-f8c7-432c-bd0e-a97b00f25c1f",
+    "runId": "1829171d-1d6e-47db-9ebe-dee9beda6327",
+    "mcpConfigPresent": false,
+    "nodeExtraCaCertsKeys": 0,
+    "nodeExtraCaCertsMatchesRunCa": null
+  }
+}

@@ -6,7 +6,7 @@
 提交：DS5a `bf3732e`；DS5b 为本报告所在提交（最终 HEAD 见 git log）
 产品改动：`stage/terminal-chat/native-mcp-transport.mjs`、`stage/terminal-chat/native-mcp-private-config.mjs`；未改 registry-tls、HTTPS listener、launcher、coordinator.mjs、managed-bridge、managed-owner、takeover-worker。`git diff --stat 0f0a47f -- stage` 仅上述两个产品文件。
 
-环境：系统 Node `v26.13.0`；固定 Node24 `D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe`（`v24.22.2`）；隔离 daemon `0.16.0-beta.2`；原 Claude `2.1.322`（SHA256 `345996b4…beb298`）。原 Claude 只在 B 方法白名单环境跑 `mcp list`，无真实凭据、不调模型。
+环境：系统 Node `v26.13.0`；固定 Node24 `D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe`（`v24.22.2`）；隔离 daemon `0.16.0-beta.2`；**返工 1 重跑时当前安装的原 Claude 为 `2.1.323 (Claude Code)`，SHA256 `5064e6e0…3fd13`**（DS5 原提交期间该文件曾自动更新；2.1.322/`345996…` 只属于 run1）。原 Claude 只在 B 方法白名单环境跑 `mcp list`，无真实凭据、不调模型。
 
 ## 1. 修复
 
@@ -101,11 +101,13 @@ T2 变异：
 
 `tests/m6/https-claude-handshake-probe.mjs` 已去掉 `MCP_PROTOCOL_NEGOTIATION=legacy`、`MCP_TIMEOUT`、`MCP_CONNECT_TIMEOUT_MS`；B 方法其余隔离环境不变。判据增加 `discover` 和 `toolsComplete`（stdout 不含 `tools fetch failed`）。
 
-| 运行 | discover | initialize | tools/list | Connected | 无 tools fetch failed | 错误 CA 请求/bearer | 请求数 |
-|---|---|---|---|---|---|---|---|
-| run1 | 200 | 200 | 200 | true | true | 0 / 0 | 5 |
-| run2 | 200 | 200 | 200 | true | true | 0 / 0 | 5 |
-| run3 | 200 | 200 | 200 | true | true | 0 / 0 | 5 |
+| 运行 | Claude 版本 / SHA256 | discover | initialize | tools/list | Connected | 无 tools fetch failed | 错误 CA 请求/bearer | 请求数 |
+|---|---|---|---|---|---|---|---|---|
+| run1 | 2.1.323 / `5064e6e0…3fd13` | 200 | 200 | 200 | true | true | 0 / 0（完整时段） | 5 |
+| run2 | 2.1.323 / `5064e6e0…3fd13` | 200 | 200 | 200 | true | true | 0 / 0（完整时段） | 5 |
+| run3 | 2.1.323 / `5064e6e0…3fd13` | 200 | 200 | 200 | true | true | 0 / 0（完整时段） | 5 |
+
+三次均使用同一基准哈希（`M6_CLAUDE_BASELINE_SHA256`）且 `shaMatches=true`；错误 CA 的 0 请求按 observer 完整时段计数（`periodRequestCount`），不只按正确 bearer 过滤。
 
 三次 `m1-handshake.json` 均 `passed:true`；实际 stdout 为 `paseo: https://127.0.0.1:<port>/native-mcp/... (HTTP) - ✓ Connected`，无 `tools fetch failed`。证据：`DS5b/M1/run{1,2,3}/`。
 
@@ -153,3 +155,43 @@ listener27 的 `FIXED_C_SHA256` 原本绑定 `7e27d1c` 的 transport；DS5a 合�
 - `DS5b/timing/`：修前 store/上游数据、修前 p95、修后系统/Node24 p95、T2 变异日志。
 
 清理：本段所有隔离 run 均经 `stop-https.ps1` 按 `resources.json` 结束；工作树 clean，不监听禁用端口，真实 Paseo 16868 未动。
+
+## 9. 返工 1（验收 I1/I2/I3）
+
+### I1：ACL 证明与实际读取身份绑定
+
+`native-mcp-private-config.mjs:125-160` 重写缓存断言：
+
+- 缓存值保存 `ids`（root/folder/每个文件的规范化路径+dev/ino/size/mtime/ctime）。
+- 命中：读取前当前 ids 必须与缓存 ids 完全一致；每个文件读取前身份必须等于当前 ids 对应项，读取后再次相等；root/folder 读取后重核；lock 重核；任一不符走完整校验。
+- miss：完整 `windowsAcl` 前取 before ids，校验并读取后取 after ids；before≠after 或 lock 变化则拒绝本次（`MCP_PRIVATE_ACL_FAILED`），不写缓存。after 取样后的窗口与未缓存版本相同，属已声明同 SID 边界。
+- 内容/owner/config SHA/bearer/route/CA/upstream/receipt 仍每请求核对。
+
+测试：`tests/m6-mcp-ds5-admission.test.mjs` 新增 T2e（命中路径 key 取样后改 ACL）和 T2f（miss 填充时完整校验后、after 取样前改 ACL）。对 `ee4281a`：T2e `accepted=true` 红；T2f `triggered=false` 红；返工后两条均 `MCP_PRIVATE_ACL_FAILED` 通过。证据 `DS5-rework1/red-i1-ee4281a.log`、`green-new-suites-system.log`。
+
+### I2：stop 只从已核验资源扩展
+
+`tests/m6/stop-https.ps1:13-49` 重写：
+
+- 先按 `resources.json` 逐条核对当前 `CreationDate` 与 `CommandLine`；只有完全一致者进入 `trusted`。
+- 只从 `trusted` 根向下扩展；子进程创建时间不得早于父记录；不再按命令行子串补入，也不再把未核验旧 PID 加入 owned。
+- `untrustedCandidates` 只记录在 `stop.json`，不授予结束权限。
+- 结束只针对 `trusted` + 已扩展子树的 `killRecords`，逐个再次核对身份；未知/身份变化只跳过。
+- 为记录启动后出现的 terminal-worker/coordinator/launcher/fakeClaude，`start-https.ps1` 启动 `record-https-processes.ps1`，把当前 run 根命令行对应的进程身份写入 `resources.json`（记录的是当前身份，不沿用历史 PID）；stop 仍只信任 resources。
+- 新增 `tests/m6/stop-https-simulation.ps1`：PID 复用无关父/子不被结束；正常资源树完整结束。对 `ee4281a` 红（killed `100002`，`Owned processes remain: 100001`）；修复后 `pid-reuse-unrelated` killed=`{}`、`normal-owned-tree` killed=`{100001,100002}`，exit 0。证据 `red-i2-ee4281a.log`、`green-i2.log`。
+- 真实 M1 run 复验 stop：leftoverPorts=0、leftoverProcs=0。
+
+### I3：默认 Claude 版本/哈希与 wrapper
+
+- 探针路径改为 `start.json.claudeRealPath`（`start-https.ps1` 新增 `-ClaudePath`），不再写死；`run-https-probe.ps1` 新增 `-ResultFile` 并读取 probe 写入的 `M6_PROBE_EXIT_FILE` 真实退出码；结果文件缺失即失败。
+- 探针每次启动读取 `claude.exe --version` 与 SHA256；`M6_CLAUDE_BASELINE_SHA256`/`M6_CLAUDE_BASELINE_VERSION` 为必填基准，哈希/版本不符立即失败；总判据加入 `shaMatches`/`versionMatches`。
+- 本机当前 Claude：`2.1.323 (Claude Code)`，SHA256 `5064e6e0572dca86257363ca04d48653eef20ef27f1bd04b504ed7199ed3fd13`。返工三次均使用该基准：run1/2/3 全 `passed:true`，discover/initialize/tools 200、Connected、无 tools fetch failed；错误 CA `periodRequestCount=0`、bearer=0。
+- wrapper 负例：无基准时 probe 退出文件写 1，wrapper `-ResultFile` 缺失检查 exit 1（`DS5-rework1/wrapper-missing-result.log`）；基准哈希错误时 probe 在读取路径后立即失败，wrapper exit 1 且不生成 m1-handshake（`DS5-rework1/wrapper-bad-baseline.log`）。不再用 wrapper 0 判绿。
+- 更正：DS5 原提交 run1 为 2.1.322/`345996…`，run2/3 已自动更新为 2.1.323/`5064…`；“2.1.322 三连”不成立。实际三连为 2.1.323/`5064…`。部署风险：Claude 自动更新会使 runtime 固定 `claudeSha256` 失效，launcher 会拒绝启动；需在部署/升级时重算或显式固定版本。
+
+### 返工 1 验证
+
+- 新 suite：系统 Node 8/8、Node24 8/8（T1+T2a–f+T3）。
+- 修后 warm HTTPS 准入：系统 p95 `63.08ms`（verify 12.28ms、upstream 5.54ms）；Node24 p95 `65.17ms`（verify 8.91ms、upstream 5.21ms）。
+- 回归：HTTPS16 16/16、DS3a 26/26、DS1b+private12 25/25、定点六文件 36/36、HTTP19 19/19、TLS9 9/9、listener27 27/27。
+- 证据目录：`artifacts/m6-https-e2e/DS5-rework1/`（红/绿/变异、M1 run1–3、wrapper 负例、回归日志）。

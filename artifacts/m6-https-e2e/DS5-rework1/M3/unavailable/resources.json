@@ -1,0 +1,80 @@
+[
+    {
+        "ProcessId":  20172,
+        "ParentProcessId":  44780,
+        "CreationDate":  "2026-11-12T23:28:33.3120290Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\tests\\m6\\hold-port.mjs 8708 "
+    },
+    {
+        "ProcessId":  13628,
+        "ParentProcessId":  44780,
+        "CreationDate":  "2026-11-12T23:28:39.5722290Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1unavail2-152833\\home\" "
+    },
+    {
+        "ProcessId":  8032,
+        "ParentProcessId":  13628,
+        "CreationDate":  "2026-11-12T23:28:39.9484980Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\scripts\\supervisor-entrypoint.js\""
+    },
+    {
+        "ProcessId":  11704,
+        "ParentProcessId":  8032,
+        "CreationDate":  "2026-11-12T23:28:40.1092910Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\daemon-worker.js\""
+    },
+    {
+        "ProcessId":  38400,
+        "ParentProcessId":  11704,
+        "CreationDate":  "2026-11-12T23:28:41.2926850Z",
+        "CommandLine":  ""
+    },
+    {
+        "ProcessId":  19336,
+        "ParentProcessId":  38400,
+        "CreationDate":  "2026-11-12T23:28:41.3214040Z",
+        "CommandLine":  ""
+    },
+    {
+        "ProcessId":  31884,
+        "ParentProcessId":  11704,
+        "CreationDate":  "2026-11-12T23:28:41.4734140Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process.js\""
+    },
+    {
+        "ProcessId":  36824,
+        "ParentProcessId":  44780,
+        "CreationDate":  "2026-11-12T23:28:42.5964000Z",
+        "CommandLine":  "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo -NoProfile -ExecutionPolicy Bypass -File C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\tests\\m6\\record-https-processes.ps1 -Root C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1unavail2-152833 -DaemonPid 13628 "
+    },
+    {
+        "ProcessId":  35788,
+        "ParentProcessId":  27440,
+        "CreationDate":  "2026-11-12T23:28:41.0269710Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1unavail2-152833\\home\\terminal-worker\\0.16.0-beta.2-180abfae8e33\\terminal-worker.mjs --paseo-terminal-worker 86b3e9af-ccd6-4961-9c76-52761d93fa67 --paseo-home C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1unavail2-152833\\home --paseo-version 0.16.0-beta.2 --runtime 0.16.0-beta.2-180abfae8e33"
+    },
+    {
+        "ProcessId":  1504,
+        "ParentProcessId":  20020,
+        "CreationDate":  "2026-11-12T23:28:46.8520090Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\coordinator.mjs --registry C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1unavail2-152833\\registry --url ws://127.0.0.1:8706/ws"
+    },
+    {
+        "ProcessId":  26000,
+        "ParentProcessId":  32240,
+        "CreationDate":  "2026-11-12T23:28:49.1299870Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\coordinator.mjs --registry C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1unavail2-152833\\registry --url ws://127.0.0.1:8706/ws"
+    },
+    {
+        "ProcessId":  28764,
+        "ParentProcessId":  35788,
+        "CreationDate":  "2026-11-12T23:28:51.1785250Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\managed-launcher.mjs C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1unavail2-152833\\registry\\launch\\1829171d-1d6e-47db-9ebe-dee9beda6327.json"
+    },
+    {
+        "ProcessId":  43520,
+        "ParentProcessId":  28764,
+        "CreationDate":  "2026-11-12T23:28:51.3822600Z",
+        "CommandLine":  "\"C:/Program Files/nodejs/node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\tests\\m6\\fake-claude.mjs --add-dir C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1unavail2-152833\\registry\\attachments --model claude-opus-5-5 --effort medium --permission-mode default --settings C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1unavail2-152833\\registry\\launch\\1829171d-1d6e-47db-9ebe-dee9beda6327.settings.json"
+    }
+]

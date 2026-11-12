@@ -1,0 +1,106 @@
+[
+  {
+    "label": "initial managed binding running",
+    "passed": true
+  },
+  {
+    "label": "isolated HTTPS listener available",
+    "passed": true
+  },
+  {
+    "label": "initial local MCP running",
+    "passed": true
+  },
+  {
+    "label": "initial local MCP terminal result",
+    "passed": true
+  },
+  {
+    "label": "parent SessionStart after launcher verify",
+    "passed": true
+  },
+  {
+    "label": "initial parent idle",
+    "passed": true
+  },
+  {
+    "label": "launcher private run config points at this HTTPS origin and run CA",
+    "passed": true
+  },
+  {
+    "label": "owned launcher starts one synthetic terminal",
+    "passed": true
+  },
+  {
+    "label": "launcher child env has exactly one NODE_EXTRA_CA_CERTS for this run CA",
+    "passed": true
+  },
+  {
+    "label": "HTTPS listener observed initialize and tools/list with the run bearer",
+    "passed": true,
+    "requestCount": 4
+  },
+  {
+    "label": "actual MCP initialize/list settled under physical run",
+    "passed": true,
+    "receiptCount": 4
+  },
+  {
+    "label": "HTTP hook namespace never invokes the HTTPS MCP handler",
+    "passed": true,
+    "httpStatus": 404
+  },
+  {
+    "label": "fresh open updates formal generation",
+    "passed": true
+  },
+  {
+    "label": "same physical formal refresh keeps route ref and CA",
+    "passed": true
+  },
+  {
+    "label": "refreshed local MCP send running",
+    "passed": true
+  },
+  {
+    "label": "refreshed local MCP send terminal result",
+    "passed": true
+  },
+  {
+    "label": "child launched from original official MCP",
+    "passed": true
+  },
+  {
+    "label": "child source preserves parent identity",
+    "passed": true
+  },
+  {
+    "label": "child completion wakes parent",
+    "passed": true
+  },
+  {
+    "label": "parent finishes continuation",
+    "passed": true
+  },
+  {
+    "label": "local MCP create running",
+    "passed": true
+  },
+  {
+    "label": "local MCP create terminal result",
+    "passed": true
+  },
+  {
+    "label": "actual local MCP create has correct native parent",
+    "passed": true,
+    "agentId": "5c65da0d-bf82-411b-a845-5c15031a815f"
+  },
+  {
+    "label": "created child completion wakes original parent",
+    "passed": true
+  },
+  {
+    "label": "created child callback parent idle",
+    "passed": true
+  }
+]

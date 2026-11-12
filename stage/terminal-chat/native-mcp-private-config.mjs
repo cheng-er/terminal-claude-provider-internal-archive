@@ -130,22 +130,32 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
   return [normalized(file),stat.dev.toString(),stat.ino.toString(),stat.size.toString(),stat.mtimeMs.toString(),stat.ctimeMs.toString()].join('|');
  };
  const lockFingerprint=()=>{try{const row=JSON.parse(fs.readFileSync(path.join(directory,'coordinator.lock'),'utf8'));if(!Number.isSafeInteger(row?.pid)||typeof row.token!=='string'||!row.token)return null;return row.pid+':'+row.token;}catch{return null;}};
+ function snapshot(input){
+  const folder=path.join(privateRoot,input.id);
+  if(input.exact){const entries=fs.readdirSync(folder,{withFileTypes:true}),names=entries.filter(entry=>entry.isFile()).map(entry=>entry.name);if(entries.some(entry=>entry.isDirectory())||names.length!==input.names.length||input.names.some(name=>!names.includes(name)))throw fail('MCP_PRIVATE_CORRUPT');}
+  return {folder,ids:[identityOf(privateRoot),identityOf(folder),...input.names.map(name=>identityOf(path.join(folder,name)))]};
+ }
+ const sameIds=(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index]);
+ function fullRead(input,generation,lock){
+  let before;try{before=snapshot(input);}catch{return windowsAcl(input);}
+  const result=windowsAcl(input);
+  let after;try{after=snapshot(input);}catch{throw fail('MCP_PRIVATE_ACL_FAILED');}
+  if(!sameIds(before.ids,after.ids)||lockFingerprint()!==lock)throw fail('MCP_PRIVATE_ACL_FAILED');
+  const cacheKey=JSON.stringify([input.id,input.names,input.exact??false,generation,lock,after.ids]),files=Object.fromEntries(result.files.map(file=>[file.name,file.sddl]));
+  aclCache.set(cacheKey,{sid:result.sid,rootSddl:result.rootSddl,folderSddl:result.folderSddl,files,ids:after.ids});
+  if(aclCache.size>aclCacheLimit)aclCache.delete(aclCache.keys().next().value);
+  return result;
+ }
  function cachedRead(input,generation){
   if(typeof generation!=='string')return windowsAcl(input);
   const lock=lockFingerprint();if(!lock)return windowsAcl(input);
-  const folder=path.join(privateRoot,input.id);
-  if(input.exact){let names,dirs;try{dirs=fs.readdirSync(folder,{withFileTypes:true});names=dirs.filter(entry=>entry.isFile()).map(entry=>entry.name);}catch{return windowsAcl(input);}if(dirs.some(entry=>entry.isDirectory())||names.length!==input.names.length||input.names.some(name=>!names.includes(name)))return windowsAcl(input);}
-  let ids;try{ids=[identityOf(privateRoot),identityOf(folder),...input.names.map(name=>identityOf(path.join(folder,name)))];}catch{return windowsAcl(input);}
-  const cacheKey=JSON.stringify([input.id,input.names,input.exact??false,generation,lock,ids]);
-  const cached=aclCache.get(cacheKey);
-  if(cached){
-   const files=[];try{for(const name of input.names){const file=path.join(folder,name),before=identityOf(file),content=fs.readFileSync(file,'utf8'),after=identityOf(file);if(before!==after)return windowsAcl(input);files.push({name,content,sddl:cached.files[name]});}}catch{return windowsAcl(input);}
+  let current;try{current=snapshot(input);}catch{return windowsAcl(input);}
+  const cacheKey=JSON.stringify([input.id,input.names,input.exact??false,generation,lock,current.ids]),cached=aclCache.get(cacheKey);
+  if(cached&&sameIds(current.ids,cached.ids)){
+   const files=[];try{for(const [index,name] of input.names.entries()){const file=path.join(current.folder,name),before=identityOf(file);if(before!==current.ids[index+2])return fullRead(input,generation,lock);const content=fs.readFileSync(file,'utf8'),after=identityOf(file);if(after!==before)return fullRead(input,generation,lock);files.push({name,content,sddl:cached.files[name]});}if(identityOf(privateRoot)!==current.ids[0]||identityOf(current.folder)!==current.ids[1]||lockFingerprint()!==lock)return fullRead(input,generation,lock);}catch{return fullRead(input,generation,lock);}
    return {sid:cached.sid,rootSddl:cached.rootSddl,folderSddl:cached.folderSddl,files};
   }
-  const result=windowsAcl(input),files=Object.fromEntries(result.files.map(file=>[file.name,file.sddl]));
-  aclCache.set(cacheKey,{sid:result.sid,rootSddl:result.rootSddl,folderSddl:result.folderSddl,files});
-  if(aclCache.size>aclCacheLimit)aclCache.delete(aclCache.keys().next().value);
-  return result;
+  return fullRead(input,generation,lock);
  }
  const context=owner=>({directory,sessionId:owner.sessionId});
  const names=(kind,transport='http')=>kind==='run-config'?(transport==='https'?['record.json','config.json','ca.pem']:['record.json','config.json']):['record.json'];

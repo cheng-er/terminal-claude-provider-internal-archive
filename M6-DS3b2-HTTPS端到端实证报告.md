@@ -46,10 +46,10 @@ M0 自检：`& tests/m6/selfcheck-https.ps1`，exit 0。证据：`artifacts/m6-h
 
 - 正常 CA：listener observer 记录 5 个请求，bearer SHA256 全部一致：`initialize` 200、`notifications/initialized` 202、GET 405、`tools/list` 200、`notifications/cancelled` 200；Claude stdout 含 `paseo: https://127.0.0.1:12272/native-mcp/... (HTTP) - ✓ Connected`，同时含 `tools fetch failed — Request timed out`。
 - 错误 CA（另生成无关 CA）：0 个 HTTP 请求、0 个 bearer；Claude stdout 无 `Connected`，报 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`。
-- 原 Claude 实际 SHA 与期望一致；进程 exit 0 不作为判据，判据是服务端 observer 与 stdout。
+- 原 Claude 程序身份：DS3b-2 原提交 run1 为 `2.1.322`/`345996…beb298`，与当时期望一致；run2/run3 期间该安装文件已自动更新为 `2.1.323`/`5064e6e0…3fd13`，因此**不能声称指定 2.1.322 连续三次**。进程 exit 0 不作为判据，判据是服务端 observer 与 stdout。返工 1 已按当前安装版本重跑（见 §9）。
 - 证据：`M1/evidence/m1-handshake.json`、`M1/logs/https-requests.ndjson`、`M1/logs/claude-handshake.stdout.log`、`M1/evidence/prepare.json`、`M1/evidence/wrong-ca.pem`（只含公开 CA）。
 
-限定：原 Claude 2.1.322 默认先发 `server/discover`（协议 `2026-07-28`）；隔离 daemon `0.16.0-beta.2` 不支持该方法，返回 400 并留下 `UNVERIFIED_RPC_TERMINAL` unknown receipt，后续 `initialize` 因 `NATIVE_RUN_SEND_UNRESOLVED` 得到 503。M1 通过 `MCP_PROTOCOL_NEGOTIATION=legacy` 让真实客户端直接走 initialize；`MCP_TIMEOUT/MCP_CONNECT_TIMEOUT_MS=30000` 仅为本机隔离 daemon 的请求延迟留余量（5s 时 `notifications/initialized` 会 503）。隔离白名单未放宽。
+限定：原 Claude（DS3b-2 期间 run1 为 2.1.322，run2/run3 已自动更新为 2.1.323）默认先发 `server/discover`（协议 `2026-07-28`）；隔离 daemon `0.16.0-beta.2` 不支持该方法，返回 400 并留下 `UNVERIFIED_RPC_TERMINAL` unknown receipt，后续 `initialize` 因 `NATIVE_RUN_SEND_UNRESOLVED` 得到 503。本次 M1 通过 `MCP_PROTOCOL_NEGOTIATION=legacy` 绕过，`MCP_TIMEOUT/MCP_CONNECT_TIMEOUT_MS=30000` 仅为本机隔离 daemon 的请求延迟留余量；该 legacy 绕过已由 DS5/返工 1 的产品修复取代（见 §9）。隔离白名单未放宽。
 
 ## 4. M2：隔离 daemon + launcher/PTY + fakeClaude 业务链
 
@@ -122,3 +122,10 @@ stop 场景本次运行没有 unknown receipt（unknown=0），所以“unknown 
 - 未提交私钥、bearer、完整 config 或响应正文；`M1/evidence/wrong-ca.pem` 只是公开 CA 证书。证据敏感模式扫描（`PRIVATE KEY`、`Bearer <token>`、`"secret"`、`bodyText`）均无命中。
 - run 根 `artifacts/m6-https/*` 保留为本地运行现场；stop 只结束 `resources.json`/`start.json` 身份一致的进程，并按创建时间 + 命令行核对；未监听/连接禁用端口，未触碰真实 Paseo 16868 与历史 PID 30336。
 - 测试材料 1 天有效；过期后只能 MCP 不可用，轮换另段处理。
+
+## 9. 返工 1：验收 I1/I2/I3 对 M1 证据的更正
+
+- **版本更正**：DS3b-2 原提交的 run1 是 2.1.322/SHA `345996…`，run2/run3 已是 2.1.323/SHA `5064e6e0…3fd13`；原报告“2.1.322 三连”不成立，已在上文 §3 修正。DS5 返工 1 以当前安装的 2.1.323 为基准重跑三次，三次哈希一致（`5064e6e0…3fd13`），正常 CA 均 observe discover→initialize→tools/list、Connected、无 `tools fetch failed`；错误 CA 完整时段 0 请求、0 bearer（见 `M6-DS5-默认协议修复报告.md` §9 与 `artifacts/m6-https-e2e/DS5-rework1/M1/run1..3`）。
+- **路径/退出码修复**：探针不再写死原 Claude 路径，改读 `start.json.claudeRealPath`；`run-https-probe.ps1` 接收 `-ResultFile` 并读取 `M6_PROBE_EXIT_FILE`，结果缺失/真实退出非 0 即失败。验收方 ENOENT 的原因是探针写死路径，已消除；负例 `wrapper-missing-result.log` 证明 wrapper 不再用 0 判绿。
+- **缓存与 stop**：I1 已把 ACL 证明绑定到实际读取身份（命中/填充竞态 T2e/T2f）；I2 stop 只从核对 CreationDate/CommandLine 的资源根扩展，不再按命令行子串授予结束权限，并加 PID 复用模拟测试。详见 `M6-DS5-默认协议修复报告.md` §9。
+- **部署风险**：Claude 自动更新会使 runtime 固定 `claudeSha256` 失效；需在部署/升级时重算或显式固定版本。

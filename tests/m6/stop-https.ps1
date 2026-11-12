@@ -17,23 +17,32 @@ function Add-Record($process){
  $script:resources+=,[pscustomobject]@{ProcessId=[int]$process.ProcessId;ParentProcessId=[int]$process.ParentProcessId;CreationDate=(Stamp $process);CommandLine=[string]$process.CommandLine}
 }
 $all=Get-CimInstance Win32_Process
-foreach($process in $all){
- if($process.CommandLine -and $process.CommandLine.IndexOf($root,[StringComparison]::OrdinalIgnoreCase) -ge 0){Add-Record $process}
-}
-$owned=New-Object System.Collections.Generic.HashSet[int]
-foreach($record in $resources){[void]$owned.Add([int]$record.ProcessId)}
-$changed=$true
-while($changed){$changed=$false;foreach($process in $all){if($owned.Contains([int]$process.ParentProcessId) -and -not $owned.Contains([int]$process.ProcessId)){[void]$owned.Add([int]$process.ProcessId);Add-Record $process;$changed=$true}}}
-$before16868=@(Get-NetTCPConnection -LocalPort 16868 -State Listen -ErrorAction SilentlyContinue|Select-Object LocalAddress,LocalPort,OwningProcess)
-$checked=@()
+$byPid=@{};foreach($process in $all){$byPid[[int]$process.ProcessId]=$process}
+$trusted=@{};$checked=@()
 foreach($record in $resources){
- $actual=$null
- try{$actual=Get-CimInstance Win32_Process -Filter "ProcessId=$($record.ProcessId)"}catch{}
+ $actual=$byPid[[int]$record.ProcessId]
  if(-not $actual){$checked+=[pscustomobject]@{ProcessId=$record.ProcessId;state='exited';killed=$false};continue}
  if((Stamp $actual) -ne $record.CreationDate -or [string]$actual.CommandLine -ne $record.CommandLine){$checked+=[pscustomobject]@{ProcessId=$record.ProcessId;state='identity-changed';killed=$false};continue}
- $checked+=[pscustomobject]@{ProcessId=$record.ProcessId;state='owned';killed=$true}
+ $trusted[[int]$record.ProcessId]=[pscustomobject]@{record=$record;creation=$record.CreationDate}
 }
-$sorted=@($resources|Sort-Object ProcessId -Descending)
+$expanded=@{};$queue=@($trusted.Keys)
+while($queue.Count -gt 0){
+ $parentPid=[int]$queue[0];if($queue.Count -eq 1){$queue=@()}else{$queue=@($queue[1..($queue.Count-1)])}
+ $parent=$trusted[$parentPid];if(-not $parent){$parent=$expanded[$parentPid]};if(-not $parent){continue}
+ foreach($process in $all){
+  $childPid=[int]$process.ProcessId
+  if([int]$process.ParentProcessId -ne $parentPid -or $trusted.ContainsKey($childPid) -or $expanded.ContainsKey($childPid)){continue}
+  $childCreation=Stamp $process
+  if([datetime]$childCreation -lt [datetime]$parent.creation){continue}
+  $expanded[$childPid]=[pscustomobject]@{record=$process;creation=$childCreation};Add-Record $process;$queue+=,$childPid
+ }
+}
+$killPids=@($trusted.Keys)+@($expanded.Keys)
+$killRecords=@($resources|Where-Object{$killPids -contains [int]$_.ProcessId})
+$candidates=@($all|Where-Object{$_.CommandLine -and $_.CommandLine.IndexOf($root,[StringComparison]::OrdinalIgnoreCase) -ge 0 -and $killPids -notcontains [int]$_.ProcessId}|ForEach-Object{[pscustomobject]@{ProcessId=$_.ProcessId;Name=$_.Name;reason='command-line-only'}})
+$before16868=@(Get-NetTCPConnection -LocalPort 16868 -State Listen -ErrorAction SilentlyContinue|Select-Object LocalAddress,LocalPort,OwningProcess)
+$checked=@($checked)+@($killRecords|ForEach-Object{[pscustomobject]@{ProcessId=$_.ProcessId;state='owned';killed=$true}})
+$sorted=@($killRecords|Sort-Object ProcessId -Descending)
 foreach($record in $sorted){
  $actual=$null;try{$actual=Get-CimInstance Win32_Process -Filter "ProcessId=$($record.ProcessId)"}catch{}
  if(-not $actual){continue}
@@ -42,11 +51,13 @@ foreach($record in $sorted){
 }
 $deadline=(Get-Date).AddSeconds(30)
 do{
- $alive=@($resources|Where-Object{Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ProcessId)" -ErrorAction SilentlyContinue})
+ $alive=@($killRecords|Where-Object{$actual=Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ProcessId)" -ErrorAction SilentlyContinue;if(-not $actual){return $false};(Stamp $actual) -eq $_.CreationDate -and [string]$actual.CommandLine -eq $_.CommandLine})
  if($alive.Count -eq 0){break}
  Start-Sleep -Milliseconds 200
 }while((Get-Date) -lt $deadline)
 if($alive.Count -ne 0){throw "Owned processes remain: $($alive.ProcessId -join ',')"}
+$coordinatorLock=Join-Path $root 'registry\coordinator.lock'
+if(Test-Path -LiteralPath $coordinatorLock){try{$lock=Get-Content -Raw -Encoding UTF8 $coordinatorLock|ConvertFrom-Json;if($lock.token){[IO.File]::WriteAllText((Join-Path $root 'registry\stop-request.json'),('{"token":"'+$lock.token+'"}'),[Text.UTF8Encoding]::new($false));$lockDeadline=(Get-Date).AddSeconds(10);do{if(-not (Get-CimInstance Win32_Process -Filter "ProcessId=$($lock.pid)" -ErrorAction SilentlyContinue)){break};Start-Sleep -Milliseconds 200}while((Get-Date) -lt $lockDeadline)}}catch{}}
 $ports=@([int]$start.ports.daemon,[int]$start.ports.hook,[int]$start.ports.https)
 $portDeadline=(Get-Date).AddSeconds(20)
 do{
@@ -59,6 +70,6 @@ $after16868=@(Get-NetTCPConnection -LocalPort 16868 -State Listen -ErrorAction S
 $beforeKey=($before16868|ForEach-Object{"$($_.LocalAddress):$($_.OwningProcess)"}|Sort-Object) -join '|'
 $afterKey=($after16868|ForEach-Object{"$($_.LocalAddress):$($_.OwningProcess)"}|Sort-Object) -join '|'
 if($beforeKey -ne $afterKey){throw 'Real Paseo 16868 listener identity changed'}
-$result=@{version=1;root=$root;stoppedAt=(Get-Date).ToUniversalTime().ToString('o');ports=$ports;processes=$checked;realPaseoBefore=$before16868;realPaseoAfter=$after16868;realPaseoUnchanged=$true}
+$result=@{version=1;root=$root;stoppedAt=(Get-Date).ToUniversalTime().ToString('o');ports=$ports;processes=$checked;untrustedCandidates=$candidates;realPaseoBefore=$before16868;realPaseoAfter=$after16868;realPaseoUnchanged=$true}
 [IO.File]::WriteAllText((Join-Path $root 'stop.json'),($result|ConvertTo-Json -Depth 10),[Text.UTF8Encoding]::new($false))
 Write-Output ('Stopped '+$root+' processes='+$checked.Count)
