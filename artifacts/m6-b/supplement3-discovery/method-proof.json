@@ -1,0 +1,1 @@
+{"sameClass":true,"originalCalled":true,"request":{"type":"send_agent_message_request","requestId":"7eca70f3-d7e3-4388-b181-ef8643ed974d","messageId":"fd135980-302a-41c5-ae99-ab85bdb85668","sourceAgentId":"offline-probe-agent"},"after":["wait_for_finish_request","close"],"receipt":{"deliveryStatus":"queued"}}

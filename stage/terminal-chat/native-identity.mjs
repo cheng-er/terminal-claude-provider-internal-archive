@@ -4,7 +4,8 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {spawn} from 'node:child_process';
-import {nativeCliMode,runGuardedNativeCli} from './native-run-guard.mjs';
+import {nativeCliMode} from './native-run-guard.mjs';
+import {runObservedNativeCli} from './native-cli-admission.mjs';
 
 const terminalKeys=new Set(['PASEO_TERMINAL_ID','PASEO_WORKSPACE_ID','PASEO_ACTIVITY_TOKEN','PASEO_TERMINAL_ACTIVITY_URL']);
 function fail(code,message){throw Object.assign(new Error(message),{code});}
@@ -27,7 +28,7 @@ export function nativeIdentity({binding,daemonEnv,url,runId=binding.runId}){
 export function validateCli(cli){
  if(!cli||typeof cli.program!=='string'||!path.isAbsolute(cli.program)||!Array.isArray(cli.args??[])||!(cli.args??[]).every(x=>typeof x==='string'&&!/[\0\r\n]/.test(x)))fail('CLI_PATH_INVALID','runtime.paseoCli requires an absolute program and string args');
  try{if(!fs.statSync(cli.program).isFile())throw Error();}catch{fail('CLI_PATH_MISSING','Paseo CLI program is missing');}
- return {program:cli.program,args:cli.args??[]};
+ return {program:cli.program,args:cli.args??[],...(cli.admissionPin?{admissionPin:cli.admissionPin}:{})};
 }
 export function nativeEnvironment(job,ambient,{cli=false}={}){
  const id=job.nativeIdentity;if(!id||id.version!==1)fail('IDENTITY_MISSING','Launch job needs a fresh trusted nativeIdentity');
@@ -106,6 +107,6 @@ export function assertLaunchBinding(job,ambient=process.env){
 export async function runNativeCli(jobFile,args){
  try{const job=JSON.parse(fs.readFileSync(jobFile,'utf8'));const resultKind=nativeCliMode(args),cli=validateCli(job.paseoCli),env=nativeEnvironment(job,process.env,{cli:true});
   if(resultKind==='passthrough'){assertCurrentBinding(job);const command=commandFor(cli.program,[...cli.args,...args]);await new Promise((resolve,reject)=>{const child=spawn(command.program,command.args,{cwd:job.cwd,env,stdio:'inherit',shell:false,windowsHide:true,windowsVerbatimArguments:command.windowsVerbatimArguments});child.once('error',reject);child.once('close',code=>{process.exitCode=code??1;resolve();});});return;}
-  await runGuardedNativeCli({directory:job.registry,sessionId:job.acpSessionId,identity:job,assertCurrent:()=>assertCurrentBinding(job),command:{program:cli.program,args:[...cli.args,...args]},env,cwd:job.cwd,resultKind});}
+  const result=await runObservedNativeCli({directory:job.registry,sessionId:job.acpSessionId,identity:job,assertCurrent:()=>assertCurrentBinding(job),command:{program:cli.program,prefixArgs:cli.args,userArgs:args},pin:cli.admissionPin,env,cwd:job.cwd});process.exitCode=result.code;}
  catch(e){console.error(`${e.code??'CLI_FAILED'}: ${e.message}`);process.exitCode=Number.isInteger(e.receipt?.exitCode)&&e.receipt.exitCode!==0?e.receipt.exitCode:1;}
 }

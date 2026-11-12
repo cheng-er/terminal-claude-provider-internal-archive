@@ -272,3 +272,65 @@ A清理/恢复错误处理必须把 NATIVE_RUN_SEND_UNRESOLVED、NATIVE_RUN_RECE
 精确导出与当前行号见最终回报；接口模块native-run-guard提供 nativeRunStatus / assertNativeRunChangeAllowed / withNativeRunChange / nativeCliMode / runGuardedNativeCli / reconcileNativeSend；native-identity新增 nativeLaunchPermit / assertLaunchBinding。只修改白名单及本单新增的模块/测试，证据全部在artifacts/m6-b，未推送。
 
 补充2关键行：native-run-guard.mjs:17 状态读取，:27 阻断未知凭据，:31 共用互斥，:56 发送前持久凭据与子进程管理，:94 显式对账；native-identity.mjs:65 当前发送身份校验，:71 启动permit构造，:77 pending target启动核对，:106 CLI分流。managed-launcher.mjs:5 先验证回执位置，避免非法run路径进入退出回执写入；普通有效job不变。最终增量commit见本次回报。
+
+## 补充3候选：默认send原语义与私有IPC（稳定点，版本漂移复核中）
+
+本节替代补充2的“必须显式--no-wait”候选限制。代码已实现默认send及--no-wait的同一准入观察路径；没有复制发送/等待，也不再以CLI退出0认定准入。A的所有写者接线、MCP闭环及真实daemon验收仍不属于本线完成结论。
+
+环境漂移处置：稳定e18386b保留。本轮已执行的安装包探针，其实际metadata为 CLI/client 0.16.0-beta.2、Node24.20.0；这些不是beta.1通过证据。此前标beta.1的A接口证据保留原标签；本线早期未同时记录package版本/hash的只读片段不能反推为beta.1。当前先冻结可评估代码，待beta.1→beta.2源码差异审计后再按beta.2重跑，不改pin来消除差异。supplement3-pre-audit-pin.json仅保留旧观测指纹；由于观察器/共享模块后续有修改，它不能直接作为当前运行配置。
+
+### 原方法、模块身份和读写边界
+
+新增native-cli-admission.mjs，仅对这一次CLI子进程添加--import本地观察模块（Windows使用file URL）。原program/prefix/userArgs不改写；普通CLI仍用官方parser。没有改Program Files、daemon或原版Claude。CLI不转成MCP，也不新增finishSubscriptions。
+
+只读核对的调用链：官方CLI utils/client.js从@getpaseo/client/node导入createHostClient；该工厂直接构造daemon-client.js的DaemonClient。send命令的runSendCommand先await sendAgentMessage，成功时默认await waitForFinish(...,600000)，显式--no-wait才跳过；之后只构造输出、close和退出。sendAgentMessage在原sendRequest中生成并携带原requestId/messageId；accepted=false由原方法抛错，accepted=true才返回receipt。server对于sourceAgentId路径在enqueue后返回queued准入，不等模型完成。
+
+连接兼容层connection/index.js与connection/legacy.js的prepareRequest对send_agent_message_request和wait_for_finish_request使用identity，finish为空函数；checkout.diff等才有额外unsubscribe，不属于send路径。原CLI不登记finishSubscriptions，不能把原生MCP完成通知能力归给普通CLI。
+
+captureNativeCliPin在部署预检时捕获：实际executable、prefix脚本/物理app.asar等SHA256；CLI importer解析到的真实factory URL；factory实例的原型必须等于所钉client类；五个原方法sendAgentMessage/sendRequest/sendSessionPayload/waitForFinish/close的toString SHA256；Node/Electron/client/CLI版本；本地观察器、run-guard和lease代码指纹。子进程启动前、握手时和准许请求前重核。仅字节相同的另一份class不能冒充CLI实际工厂的class。pin捕获不是每次发送自动学习新版本，安装包/适配器变化应拒绝，必须先审核再重新生成。
+
+### 状态协议及锁释放点
+
+1. 共享recovery锁内重核当前binding，先持久化in-flight。之后才spawn官方CLI，使用专有IPC fd；attemptId、256bit随机nonce、父PID和真实child.pid绑定会话，不传正文/凭据。
+2. 子模块完成hash、实际factory/class及原方法校验，封住三个发送入口，发送ready。未得到父go前，CLI主入口不运行。
+3. 原SDK运行到sendRequest时，观察器报告原requestId/messageId；父侧先落盘，再发request-ack。没有这个ACK，原SDK不会发出请求。sourceAgentId必须等于当前权威agent。
+4. 原sendAgentMessage成功返回明确receipt后，才报告admitted。明确accepted=false报告rejected。父侧原子落盘complete/结果，然后退出共享锁，最后给settled ACK。
+5. 子模块收到settled后才把原方法返回给原CLI，CLI继续其原waitForFinish/输出/退出；等待阶段无本地30秒deadline。父侧只在锁外await同一个进程完成。
+6. 等待阶段禁止第二次sendAgentMessage或其他业务写入；sendRequest/sendSessionPayload仅允许原wait_for_finish_request。更换run后旧进程可以完成已有读取，不能再发消息。
+
+消息准入只看原方法与私有IPC，不看stdout、running状态或exit0。重复且完全一致的结果幂等；假PID/attempt/nonce、冲突或无对应request的结果拒绝。未收到准入且请求曾获发送授权时，断链/超时/父死/结果写盘失败保留unknown/in-flight并阻断换代；绝不自动重发。明确没有发放request授权、受控钩子仍挡住写入且子进程已退出时记not-started，不把它记成admitted。已admitted后等待失败、模型错误或父死亡不降为“发送未知”，也不重发；子进程后续写入仍被封住。
+
+### A所需最小接线
+
+原runtimeForBinding与pending-target启动许可不变；只在runtime.paseoCli中增加admissionPin，并由buildLaunchSpec原样保留。未提供/不匹配pin的send在发消息前拒绝，不能退回exit0方案。
+
+```js
+// 只在审核部署时运行；env必须是明确的Node/Electron Node启动环境。
+const admissionPin = await captureNativeCliPin({
+  program: trustedCli.program,
+  args: trustedCli.args,
+  clientModule: path.join(resources,'app.asar/node_modules/@getpaseo/client/dist/daemon-client.js'),
+  hostModule: path.join(resources,'app.asar/node_modules/@getpaseo/client/dist/node/index.js'),
+}, {env: trustedProbeEnv});
+runtime.paseoCli = {...trustedCli, admissionPin};
+```
+
+普通send/agent send及继承的--json、--format、--host/--home等选项只参与路由识别，原数组传给官方parser；已移除补充2的send参数白名单。用户正文、--prompt、--prompt-file、图片参数不由观察器读取或改写。--no-wait保持官方原含义。普通run/wait等仍透传，不加准入超时，也不冒称其内部写入已fenced。当前启动方式要求直接Node/Electron Node executable；Paseo.exe必须显式ELECTRON_RUN_AS_NODE=1。非空NODE_OPTIONS为未审预加载，显式拒绝，不静默删除。Windows .cmd最终目标与任意自定义CLI布局尚未验证。
+
+共享模块新增withNativeAdmissionRecord(context,observe)：在同一recovery锁中先创建进行中凭据；observe只可更新childPid和原requestId/clientMessageId，不能通过metadata callback直接把phase改为complete。明确结果由该原语结算后释放锁。旧runGuardedNativeCli的exit-based实现已删除，调用者改用runObservedNativeCli。原未知凭据对账/禁止自动清除规则保持。这个原语目前只接CLI，不新增MCP代理。
+
+### 验证记录与待完成项
+
+- e18386b默认send限制已用git show隔离回放：退出1、NATIVE_SEND_REQUIRES_NO_WAIT，代码位于supplement3-baseline，未执行实际发送。
+- 稳定点的合成与官方离线预观测：此前联合48/48、0跳过（supplement3-a-joint-first.log），其中官方程序探针记录beta.2；因环境漂移，现在仅作为该指纹下的预观测，不能代替版本迁移审计。
+- 最新纯mock稳定点会在supplement3-checkpoint-mocks.log记录（实际官方CLI用name-pattern明确排除），待版本差异审计后给beta.2最终重跑结果。
+- 官方离线探针仅替换连接/传输，真正的sendAgentMessage/sendRequest/sendSessionPayload/waitForFinish/close仍运行，原CLI parser、参数文件读取、输出及退出与无观察器基准比较。四情形为默认、no-wait、明确拒绝、等待错误；没有daemon、模型、真实credential或线上连接。
+- 失败证据保留：Windows --import原始路径需file URL；Electron对app.asar根路径须临时读物理归档hash并恢复reader mode。没有通过关掉校验或仅改版本号解决。
+
+### MCP契约v1：仅对接建议，暂未实施
+
+已读D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/M6-MCP-接线契约-v1.md。下一步应在同native-run-guard状态目录增加短锁begin/complete/unknown薄接口：begin锁内核current非pending run与固定generation，先落盘in-flight，立即同步onReceipt({receipt,generation})，再释放锁返回不可变upstream快照；长HTTP/SSE不持锁，但未决条目仍被assertNativeRunChangeAllowed看到。complete/unknown都在短锁内按原receipt/identity/generation结算，不能因当前run变化而丢弃unknown。没有新队列、没有复制C传输层。
+
+建议普通job只持privateMcpConfigRef={version:1,owner:{agentId,sessionId,runId,epoch,generation},path,digest,verificationRef}；A保管并核验真正upstream与私密配置，launcher只接受该次run已验证引用，不从intent复制capability/secret，不转发旧run到新run。验证引用必须包含Windows owner/ACL实证，而不是依赖0600。具体字段由A/B与C契约对齐后再实施；本轮未加--mcp-config、未改用户全局MCP、未落正式capability、未测试ACL，也未让普通CLI新增MCP订阅。
+
+补充3稳定点验证：supplement3-checkpoint-mocks.log 为50项中49通过、0失败、1明确跳过（官方安装包探针），退出0。首次负向name-pattern未排除该探针，已保留supplement3-checkpoint-filter-failure.log并纠正为测试声明中的显式开关；不会把该次49/49记录当成纯mock或迁移验收。稳定点尚待beta.1→beta.2来源差异审计和目标重跑。另覆盖writer PID记账失败：父侧先装事件处理再更新PID，失败会中止go、保留unknown且不会挂住一个未追踪子进程。

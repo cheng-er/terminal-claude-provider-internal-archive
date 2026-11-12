@@ -1,0 +1,21 @@
+✖ actual official CLI uses the pinned original method, retains default wait/output and adds no finish subscription (16432.3909ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16531.7273
+
+✖ failing tests:
+
+test at tests\m6-cli-admission.test.mjs:22:1
+✖ actual official CLI uses the pinned original method, retains default wait/output and adds no finish subscription (16432.3909ms)
+  Error: Test barrier timeout
+      at until (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-cli-admission.test.mjs:7:108)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-cli-admission.test.mjs:38:46)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+COMMAND=node --test --test-name-pattern='actual official CLI' tests/m6-cli-admission.test.mjs
+EXIT_CODE=1

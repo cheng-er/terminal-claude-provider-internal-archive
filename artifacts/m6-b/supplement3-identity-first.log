@@ -1,0 +1,74 @@
+✔ launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct (221.8367ms)
+✔ missing authority, mismatched agent/workspace/cwd and provider session as identity fail (1112.0159ms)
+✔ ambiguous or inconsistent daemon target and launcher identity pollution fail (624.1627ms)
+✔ CLI missing path is reported separately from identity errors (1.9897ms)
+✔ recovery and run switch rebuild identity; stale persisted identity is rejected (223.493ms)
+✔ legacy jobs with no authority and stale current run fail with exit receipts (353.441ms)
+✔ fake Claude and generated paseo command propagate trusted identity, project workspace and exit status (728.4963ms)
+✔ Windows cmd CLI descriptors support Chinese space paths and arguments (34.7749ms)
+✔ spawn errors and nonzero CLI exit remain visible (445.7804ms)
+✔ terminal identity mismatch is refused; job env cannot inject terminal activity identity (232.8854ms)
+✖ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (810.1587ms)
+✔ Windows cmd descriptor propagates exact Unicode arguments to a fake executable (85.4566ms)
+✖ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (24.1999ms)
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (608.5857ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (619.5003ms)
+✔ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (921.6517ms)
+✔ inline percent-variable expansion occurs in the caller shell before the local command (606.3133ms)
+✖ guarded run changes cannot cross a spawned CLI admission and old target never sends afterward (5246.8937ms)
+✔ managed launcher publishes the shell-free descriptor for fake Claude subprocesses (724.5779ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 16
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13725.7211
+
+✖ failing tests:
+
+test at tests\m6-identity.test.mjs:20:1
+✖ generated CLI wrapper keeps command failures observable and refuses obsolete jobs (810.1587ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  1 !== 17
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-identity.test.mjs:20:779)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 17,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-identity.test.mjs:22:1
+✖ ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs (24.1999ms)
+  Error: Trusted session.open.config.env is required
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-identity.mjs:11:49)
+      at nativeIdentity (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-identity.mjs:15:16)
+      at buildLaunchSpec (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/launch-spec.mjs:11:17)
+      at ManagedOwner.start (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/managed-owner.mjs:220:20)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-identity.test.mjs:22:1194)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'IDENTITY_MISSING'
+  }
+
+test at tests\m6-identity.test.mjs:37:1
+✖ guarded run changes cannot cross a spawned CLI admission and old target never sends afterward (5246.8937ms)
+  Error: ENOENT: no such file or directory, access 'C:\Users\程环宇\.paseo\worktrees\1qvms7fx\terminal-native-identity-1111\artifacts\m6-b\中文 空格\1794444253752-5108\18\race.ready'
+      at async Object.access (node:internal/fs/promises:1424:10)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-identity.test.mjs:42:53)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'access',
+    path: 'C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-identity-1111\\artifacts\\m6-b\\中文 空格\\1794444253752-5108\\18\\race.ready'
+  }
+COMMAND=node --test tests/m6-identity.test.mjs
+EXIT_CODE=1

@@ -1,0 +1,21 @@
+✔ default send releases the admission lock, preserves argv and waits beyond the admission deadline (2109.092ms)
+✔ post-admission wait may read after run changes but cannot perform another business write (482.9895ms)
+✔ original stdout and late wait exit status remain unchanged (531.3469ms)
+✔ explicit original-method rejection settles rejection and does not cause automatic retry (472.5096ms)
+✔ changed binary/module pin and incorrect hook identity prevent a send (475.6314ms)
+✔ duplicate authenticated admission is idempotent and forged IPC cannot authorize a send result (936.2166ms)
+✔ admission receipt write failure blocks run changes and does not release the CLI into its wait (466.4461ms)
+✔ stdout that resembles an admission response never settles an unknown in-flight send (1808.0056ms)
+✔ after admission a dead parent leaves a read-only child and a durable settled result (576.8152ms)
+✔ actual official CLI uses the pinned original method, retains default wait/output and adds no finish subscription (6583.5243ms)
+✔ a byte-identical but different client module cannot impersonate the CLI actual factory class (403.7729ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14933.6431
+COMMAND=node --test tests/m6-cli-admission.test.mjs
+EXIT_CODE=0

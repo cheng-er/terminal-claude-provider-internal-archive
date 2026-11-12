@@ -1,0 +1,6 @@
+{
+  "command": "stable e18386b default send",
+  "exitCode": 1,
+  "stdout": "",
+  "stderr": "NATIVE_SEND_REQUIRES_NO_WAIT: Use send --no-wait explicitly for admission, then query completion separately; no arguments were changed\n"
+}

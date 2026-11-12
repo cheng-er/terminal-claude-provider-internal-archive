@@ -1,0 +1,82 @@
+✔ local default send observes admission without appending no-wait (550.8921ms)
+✔ routing preserves official send options and does not parse or rewrite prompt values (0.2411ms)
+✔ receipt is durable before CLI startup and contains no prompt or full command (668.4457ms)
+✔ send admission and run mutation share one lock, and old run never admits afterward (1001.3459ms)
+✔ concurrent sends serialize their actual child admission (1152.0728ms)
+✖ a failed CLI exit is unknown, blocks sends and changes, and never automatically resends (717.802ms)
+✖ spawn ENOENT proves no writer started and does not leave unknown admission (227.5182ms)
+✖ timeout leaves durable unknown even with a live child and requires explicit termination proof (1040.5358ms)
+✔ existing recovery lease is shared; locked writer can assert without nesting another lease (548.119ms)
+✔ malformed receipt records explicitly block recovery (265.0963ms)
+✔ parent crash cannot release child admission fence; child exit alone does not erase orphan receipt (803.4533ms)
+✔ launcher starts a durably authorized pending takeover target while send still requires committed binding (850.9471ms)
+✔ pending startup rejects failed phases, stale operation/epoch, forged target or source and missing dispatch authority (4754.986ms)
+✔ ordinary wait/run commands pass through without send timeout or unknown-admission records (905.6924ms)
+✔ pending launch accepts a matching applied dispatch receipt and refuses a different actual terminal (254.1358ms)
+✔ an archived current binding cannot send even when identity and run tuple still match (364.517ms)
+✔ a sender queued behind run replacement revalidates inside the lock and never starts an old writer (518.4066ms)
+✔ invalid job run paths are refused before writing any launch exit receipt (317.0541ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 15
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15032.1269
+
+✖ failing tests:
+
+test at tests\m6-run-guard.test.mjs:28:1
+✖ a failed CLI exit is unknown, blocks sends and changes, and never automatically resends (717.802ms)
+  AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+
+  Caught error:
+
+  Error: NATIVE_CLI_IPC_LOST; CLI admission unknown; do not retry automatically
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-run-guard.test.mjs:28:260)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: NATIVE_CLI_IPC_LOST; CLI admission unknown; do not retry automatically
+        at abort (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:56:149)
+        at ChildProcess.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:84:44)
+        at ChildProcess.wrapper (node:events:639:12)
+        at ChildProcess.emit (node:events:514:20)
+        at finish (node:internal/child_process:988:14)
+        at process.processTicksAndRejections (node:internal/process/task_queues:85:11),
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-run-guard.test.mjs:29:1
+✖ spawn ENOENT proves no writer started and does not leave unknown admission (227.5182ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'result')
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-run-guard.test.mjs:29:283)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-run-guard.test.mjs:30:1
+✖ timeout leaves durable unknown even with a live child and requires explicit termination proof (1040.5358ms)
+  AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+
+  Caught error:
+
+  Error: NATIVE_CLI_ADMISSION_TIMEOUT; CLI admission unknown; do not retry automatically
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-run-guard.test.mjs:30:153)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: NATIVE_CLI_ADMISSION_TIMEOUT; CLI admission unknown; do not retry automatically
+        at abort (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:56:149)
+        at Timeout.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-cli-admission.mjs:60:23)
+        at listOnTimeout (node:internal/timers:685:17)
+        at process.processTimers (node:internal/timers:618:7),
+    operator: 'rejects',
+    diff: 'simple'
+  }
+COMMAND=node --test tests/m6-run-guard.test.mjs
+EXIT_CODE=1

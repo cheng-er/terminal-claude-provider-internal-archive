@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {spawn} from 'node:child_process';
 import {withTerminalLease} from './terminal-lease.mjs';
 
 function error(code,message){return Object.assign(new Error(message),{code});}
@@ -36,57 +35,37 @@ export async function withNativeRunChange(context,work,{waitMs=12000,signal}={})
   assertNativeRunChangeAllowed(context);return work();
  },{waitMs,signal});
 }
+// The observer reports a real original-method receipt; process exit is never
+// an admission result. Its CLI completion promise is awaited OUTSIDE this lock.
+export async function withNativeAdmissionRecord({directory,sessionId,identity,assertCurrent,waitMs=12000},observe){
+ return withNativeRunChange({directory,sessionId},async()=>{
+  await assertCurrent();const attemptId=randomUUID(),file=path.join(session(directory,sessionId),attemptId+'.json');
+  let row={version:1,attemptId,sessionId,agentId:identity.agentId,runId:identity.runId,epoch:identity.epoch??null,ownerPid:process.pid,childPid:null,phase:'in-flight',startedAt:new Date().toISOString()};save(file,row);
+  const persist=fields=>{row={...row,...fields};save(file,row);};
+  const update=fields=>{
+   if(!fields||Object.keys(fields).some(k=>!['childPid','requestId','clientMessageId'].includes(k)))throw error('NATIVE_SEND_METADATA_INVALID','Observer may update only writer PID and original request/message IDs');
+   if(Object.hasOwn(fields,'childPid')&&fields.childPid!==null&&(!Number.isSafeInteger(fields.childPid)||fields.childPid<1))throw error('NATIVE_SEND_METADATA_INVALID','Invalid writer PID');
+   for(const key of ['requestId','clientMessageId'])if(Object.hasOwn(fields,key)&&(typeof fields[key]!=='string'||!fields[key]||fields[key].length>512))throw error('NATIVE_SEND_METADATA_INVALID','Invalid original request/message ID');
+   persist(fields);
+  };
+  try{
+   const evidence=await observe({attemptId,update});
+   if(!['admitted','rejected','not-started'].includes(evidence?.kind))throw error('NATIVE_SEND_RESULT_UNKNOWN','No verified CLI admission result');
+   persist({phase:'complete',result:evidence.kind,deliveryStatus:evidence.status??null,finishedAt:new Date().toISOString()});return {receipt:row,evidence};
+  }catch(e){
+   try{persist({phase:'unknown',result:'unknown',errorCode:e.code??'NATIVE_CLI_OBSERVER_FAILED',finishedAt:new Date().toISOString()});}
+   catch{throw Object.assign(error('NATIVE_RUN_RECEIPT_WRITE_FAILED','Admission receipt write failed; pending/unknown evidence remains blocking'),{receipt:row});}
+   throw Object.assign(e,{receipt:row});
+  }
+ },{waitMs});
+}
 export function nativeCliMode(args){
  if(!Array.isArray(args)||!args.every(a=>typeof a==='string'))throw error('NATIVE_CLI_ARGUMENT_INVALID','CLI arguments must be strings');
- if(args[0]?.startsWith('-')&&!['--help','--version','-h','-V'].includes(args[0]))throw error('NATIVE_CLI_ARGUMENT_UNSUPPORTED','Put the CLI command before its options in the guarded entry');
- if(args[0]==='agent'&&args[1]?.startsWith('-')&&!['--help','-h'].includes(args[1]))throw error('NATIVE_CLI_ARGUMENT_UNSUPPORTED','Put the agent subcommand before its options in the guarded entry');
- const start=args[0]==='send'?1:args[0]==='agent'&&args[1]==='send'?2:null;
- if(start===null)return 'passthrough';
- let noWait=false;
- const values=new Set(['--prompt','--prompt-file','--image','--behavior','--host','--home']);
- for(let i=start;i<args.length;i++){
-  const arg=args[i];if(arg==='--')break;
-  if(arg==='--no-wait'){noWait=true;continue;}
-  if(values.has(arg)){i++;continue;}
-  if(arg.startsWith('-')&&arg!=='--json'&&!/^(--prompt|--prompt-file|--image|--behavior|--host|--home)=/.test(arg))throw error('NATIVE_CLI_ARGUMENT_UNSUPPORTED','Unsupported send option in guarded entry');
- }
- if(!noWait)throw error('NATIVE_SEND_REQUIRES_NO_WAIT','Use send --no-wait explicitly for admission, then query completion separately; no arguments were changed');
- return 'admitted';
-}
-export async function runGuardedNativeCli({directory,sessionId,identity,assertCurrent,command,cwd,env,resultKind='admitted',timeoutMs=30000,waitMs=12000,stdio='inherit'}){
- if(!Number.isFinite(timeoutMs)||timeoutMs<=0||!['admitted','command-exit'].includes(resultKind))throw error('NATIVE_RUN_INVALID','Invalid CLI deadline or result kind');
- if(typeof assertCurrent!=='function')throw error('NATIVE_RUN_INVALID','A current-binding assertion is required');
- if(/\.(cmd|bat)$/i.test(command.program))throw error('NATIVE_CLI_DIRECT_REQUIRED','Guarded CLI requires the direct executable descriptor');
- const context={directory,sessionId};
- return withNativeRunChange(context,async()=>{
-  await assertCurrent();
-  const attemptId=randomUUID(),file=path.join(session(directory,sessionId),attemptId+'.json');
-  let row={version:1,attemptId,sessionId,agentId:identity.agentId,runId:identity.runId,epoch:identity.epoch??null,ownerPid:process.pid,childPid:null,phase:'in-flight',startedAt:new Date().toISOString()};
-  save(file,row); // Must finish before spawn. No prompt, argv or secrets persisted.
-  return new Promise((resolve,reject)=>{
-   let child,timer,finished=false,spawned=false;
-   const finish=(code,cause,{notStarted=false,timedOut=false}={})=>{
-    if(finished)return;finished=true;clearTimeout(timer);
-    const ok=!cause&&code===0;
-    row={...row,phase:ok||notStarted?'complete':'unknown',result:ok?resultKind:notStarted?'not-started':'unknown',exitCode:code??null,errorCode:cause?.code??null,finishedAt:new Date().toISOString()};
-    try{save(file,row);}catch(e){child?.unref();reject(error('NATIVE_RUN_RECEIPT_WRITE_FAILED','Receipt update failed; original pending receipt remains blocking'));return;}
-    if(timedOut)child?.unref();
-    if(ok)resolve({code:0,receipt:row});
-    else if(notStarted)reject(Object.assign(cause,{receipt:row}));
-    else reject(Object.assign(error('NATIVE_SEND_RESULT_UNKNOWN',`Native CLI outcome unknown (${cause?.code??'exit '+code}); receipt ${attemptId} blocks this run; do not retry automatically`),{receipt:row}));
-   };
-   try{
-    child=spawn(command.program,command.args,{cwd,env,stdio,shell:false,windowsHide:true,detached:true,windowsVerbatimArguments:command.windowsVerbatimArguments});
-    child.once('spawn',()=>{
-     spawned=true;row={...row,childPid:child.pid};
-     try{save(file,row);}catch(e){finish(null,error('NATIVE_RUN_RECEIPT_WRITE_FAILED','Child started but receipt update failed'));child.unref();}
-    });
-    child.once('error',e=>finish(null,e,{notStarted:!spawned&&!child.pid}));
-    child.once('close',code=>finish(code));
-    timer=setTimeout(()=>finish(null,error('NATIVE_CLI_TIMEOUT','CLI admission deadline exceeded'),{timedOut:true}),timeoutMs);
-   }catch(e){finish(null,e,{notStarted:!spawned&&!child?.pid});}
-  });
- },{waitMs});
+ // Routing only; the original CLI remains the option/argument parser.
+ const values=new Set(['--host','--home','--format','-o']);let i=0;
+ const skip=()=>{while(i<args.length&&args[i].startsWith('-')){const a=args[i++];if(a==='--')break;if(values.has(a))i++;}};
+ skip();if(args[i]==='agent'){i++;skip();}
+ return args[i]==='send'?'observed':'passthrough';
 }
 // Deliberate recovery only. No PID/age heuristic and no automatic retry. The
 // verifier belongs to the trusted coordinator/operator and must prove this

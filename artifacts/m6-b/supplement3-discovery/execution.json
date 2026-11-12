@@ -1,0 +1,6 @@
+{
+  "status": 0,
+  "signal": null,
+  "stdout": "{\n  \"agentId\": \"target\",\n  \"status\": \"completed\",\n  \"message\": \"Agent completed processing the message\"\n}\n",
+  "stderr": ""
+}

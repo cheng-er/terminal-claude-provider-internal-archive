@@ -1,0 +1,39 @@
+✔ default send releases the admission lock, preserves argv and waits beyond the admission deadline (2153.7451ms)
+✔ post-admission wait may read after run changes but cannot perform another business write (547.7789ms)
+✔ original stdout and late wait exit status remain unchanged (677.5919ms)
+✔ explicit original-method rejection settles rejection and does not cause automatic retry (542.9948ms)
+✔ changed binary/module pin and incorrect hook identity prevent a send (539.8506ms)
+✔ duplicate authenticated admission is idempotent and forged IPC cannot authorize a send result (1135.4029ms)
+✔ admission receipt write failure blocks run changes and does not release the CLI into its wait (541.2426ms)
+✔ stdout that resembles an admission response never settles an unknown in-flight send (1834.2688ms)
+✔ after admission a dead parent leaves a read-only child and a durable settled result (643.3458ms)
+✔ actual official CLI uses the pinned original method, retains default wait/output and adds no finish subscription (7137.7687ms)
+✔ a byte-identical but different client module cannot impersonate the CLI actual factory class (459.0975ms)
+✔ local default send observes admission without appending no-wait (570.3507ms)
+✔ routing preserves official send options and does not parse or rewrite prompt values (0.2533ms)
+✔ receipt is durable before CLI startup and contains no prompt or full command (670.203ms)
+✔ send admission and run mutation share one lock, and old run never admits afterward (1037.0935ms)
+✔ concurrent sends serialize their actual child admission (1341.4487ms)
+✔ a failed CLI exit is unknown, blocks sends and changes, and never automatically resends (1122.3532ms)
+✔ spawn ENOENT proves no writer started and does not leave unknown admission (272.4304ms)
+✔ timeout leaves durable unknown even with a live child and requires explicit termination proof (2598.3177ms)
+✔ existing recovery lease is shared; locked writer can assert without nesting another lease (531.8925ms)
+✔ malformed receipt records explicitly block recovery (229.6644ms)
+✔ parent crash cannot release child admission fence; child exit alone does not erase orphan receipt (816.8213ms)
+✔ launcher starts a durably authorized pending takeover target while send still requires committed binding (856.8453ms)
+✔ pending startup rejects failed phases, stale operation/epoch, forged target or source and missing dispatch authority (4748.619ms)
+✔ ordinary wait/run commands pass through without send timeout or unknown-admission records (982.4548ms)
+✔ pending launch accepts a matching applied dispatch receipt and refuses a different actual terminal (266.6928ms)
+✔ an archived current binding cannot send even when identity and run tuple still match (397.4461ms)
+✔ a sender queued behind run replacement revalidates inside the lock and never starts an old writer (586.5213ms)
+✔ invalid job run paths are refused before writing any launch exit receipt (389.093ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 17539.7062
+COMMAND=node --test tests/m6-cli-admission.test.mjs tests/m6-run-guard.test.mjs
+EXIT_CODE=0
