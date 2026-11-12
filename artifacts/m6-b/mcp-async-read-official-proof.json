@@ -1,0 +1,200 @@
+{
+  "pin": {
+    "version": 1,
+    "observerSha256": "3758b682c5e43055eae6d36f0dc1c26ba778867008d43c7aeccec1d79a6a58e3",
+    "adapterSha256": {
+      "runGuard": "3df6f37e10def53e8feb3aa8eb82b978a60fc05e436639a44b55c7230bc82f40",
+      "lease": "7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e"
+    },
+    "program": "C:\\Program Files\\Paseo\\Paseo.exe",
+    "prefixArgs": [
+      "--import",
+      "file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/artifacts/m6-b/admission-1794454605751-38352/official-cli/offline-only-transport.mjs",
+      "--disable-warning=DEP0040",
+      "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+      "node-script",
+      "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js"
+    ],
+    "clientModule": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\client\\dist\\daemon-client.js",
+    "hostModule": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\client\\dist\\node\\index.js",
+    "cliEntry": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js",
+    "cliClientModule": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\utils\\client.js",
+    "factorySpecifier": "@getpaseo/client/node",
+    "files": [
+      {
+        "path": "C:\\Program Files\\Paseo\\Paseo.exe",
+        "sha256": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e"
+      },
+      {
+        "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
+        "sha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"
+      },
+      {
+        "path": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-identity-1111\\artifacts\\m6-b\\admission-1794454605751-38352\\official-cli\\offline-only-transport.mjs",
+        "sha256": "b6fa175a083add86a1d0030b35889a462c9842bdbea6ea5a788218df0892e2bd"
+      },
+      {
+        "path": "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+        "sha256": "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66"
+      }
+    ],
+    "moduleURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js",
+    "factoryURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/node/index.js",
+    "clientImporterURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/utils/client.js",
+    "nodeVersion": "24.20.0",
+    "electronVersion": "44.2.0",
+    "clientVersion": "0.16.0-beta.2",
+    "cliVersion": "0.16.0-beta.2",
+    "methods": {
+      "sendAgentMessage": "1f159b90ba928c40f6e25e434ffd04d2ff2b41ae3a598ce4788b171f23540c04",
+      "sendRequest": "e2abf5870c71dfb38e13075431e7d9a80d680eba3b53c825e8e4aac055f6cfb8",
+      "sendSessionPayload": "bb44564e2abf0e81d3a50e3a099aa264c0013460a78c60f94c81c598cef74548",
+      "waitForFinish": "51f0dea26277a6b5e4ac8ad6612a2050d1f81d58826599645eed7d01fae39118",
+      "close": "21f5fd94e52330de20f1b270cb2e777120645f04208f48823cbb9213eeb614e2"
+    }
+  },
+  "scenarios": [
+    {
+      "mode": "default",
+      "baselineExit": 0,
+      "observedExit": 0,
+      "stdoutEqual": true,
+      "stderrEqual": true,
+      "receipt": {
+        "version": 1,
+        "attemptId": "573a5a68-e27d-43c0-b9d6-45c39692f374",
+        "sessionId": "terminal-official-cli",
+        "agentId": "observed-agent",
+        "runId": "old-run",
+        "epoch": 1,
+        "ownerPid": 38352,
+        "childPid": 36524,
+        "phase": "complete",
+        "startedAt": "2026-11-12T03:36:54.877Z",
+        "requestId": "6e843e9c-fac7-41d4-93af-16a2fe181795",
+        "clientMessageId": "3486266d-25f5-4390-851f-672982dc4143",
+        "result": "admitted",
+        "deliveryStatus": "queued",
+        "finishedAt": "2026-11-12T03:36:55.714Z"
+      },
+      "wire": [
+        {
+          "type": "send_agent_message_request",
+          "requestId": "6e843e9c-fac7-41d4-93af-16a2fe181795",
+          "messageId": "3486266d-25f5-4390-851f-672982dc4143",
+          "source": "observed-agent",
+          "textHash": "808568a260b24000616f80a34e6563addd6f46832853e6263bdaf3bc8c666e2b"
+        },
+        {
+          "type": "wait_for_finish_request",
+          "requestId": "3ef0f501-3f89-4d2f-84bd-bbd1c6c2a903",
+          "textHash": null
+        }
+      ]
+    },
+    {
+      "mode": "no-wait",
+      "baselineExit": 0,
+      "observedExit": 0,
+      "stdoutEqual": true,
+      "stderrEqual": true,
+      "receipt": {
+        "version": 1,
+        "attemptId": "5266b6f8-f098-4cb8-9b7e-f289cbfeb0e3",
+        "sessionId": "terminal-official-cli",
+        "agentId": "observed-agent",
+        "runId": "old-run",
+        "epoch": 1,
+        "ownerPid": 38352,
+        "childPid": 37608,
+        "phase": "complete",
+        "startedAt": "2026-11-12T03:36:56.396Z",
+        "requestId": "ece5d783-0e8c-48e3-a1e6-5371c465e429",
+        "clientMessageId": "81cf9619-1ff4-4df4-bf82-19690359544e",
+        "result": "admitted",
+        "deliveryStatus": "queued",
+        "finishedAt": "2026-11-12T03:36:57.201Z"
+      },
+      "wire": [
+        {
+          "type": "send_agent_message_request",
+          "requestId": "ece5d783-0e8c-48e3-a1e6-5371c465e429",
+          "messageId": "81cf9619-1ff4-4df4-bf82-19690359544e",
+          "source": "observed-agent",
+          "textHash": "808568a260b24000616f80a34e6563addd6f46832853e6263bdaf3bc8c666e2b"
+        }
+      ]
+    },
+    {
+      "mode": "rejected",
+      "baselineExit": 1,
+      "observedExit": 1,
+      "stdoutEqual": true,
+      "stderrEqual": true,
+      "receipt": {
+        "version": 1,
+        "attemptId": "fc1bc63a-decd-47a6-9643-7fce8471c67c",
+        "sessionId": "terminal-official-cli",
+        "agentId": "observed-agent",
+        "runId": "old-run",
+        "epoch": 1,
+        "ownerPid": 38352,
+        "childPid": 26496,
+        "phase": "complete",
+        "startedAt": "2026-11-12T03:36:57.852Z",
+        "requestId": "fe41daea-09b8-4485-ab2f-afebb7263752",
+        "clientMessageId": "4b27f0da-3161-4013-816b-e052cd19492c",
+        "result": "rejected",
+        "deliveryStatus": null,
+        "finishedAt": "2026-11-12T03:36:58.667Z"
+      },
+      "wire": [
+        {
+          "type": "send_agent_message_request",
+          "requestId": "fe41daea-09b8-4485-ab2f-afebb7263752",
+          "messageId": "4b27f0da-3161-4013-816b-e052cd19492c",
+          "source": "observed-agent",
+          "textHash": "808568a260b24000616f80a34e6563addd6f46832853e6263bdaf3bc8c666e2b"
+        }
+      ]
+    },
+    {
+      "mode": "wait-error",
+      "baselineExit": 0,
+      "observedExit": 0,
+      "stdoutEqual": true,
+      "stderrEqual": true,
+      "receipt": {
+        "version": 1,
+        "attemptId": "ea482085-83d4-4147-8871-e42181b77a1b",
+        "sessionId": "terminal-official-cli",
+        "agentId": "observed-agent",
+        "runId": "old-run",
+        "epoch": 1,
+        "ownerPid": 38352,
+        "childPid": 41472,
+        "phase": "complete",
+        "startedAt": "2026-11-12T03:36:59.331Z",
+        "requestId": "30fa16aa-2622-4da0-aee1-61d2454c9f8e",
+        "clientMessageId": "8a8b0936-9922-4842-b1b7-9df38e7e6271",
+        "result": "admitted",
+        "deliveryStatus": "queued",
+        "finishedAt": "2026-11-12T03:37:00.177Z"
+      },
+      "wire": [
+        {
+          "type": "send_agent_message_request",
+          "requestId": "30fa16aa-2622-4da0-aee1-61d2454c9f8e",
+          "messageId": "8a8b0936-9922-4842-b1b7-9df38e7e6271",
+          "source": "observed-agent",
+          "textHash": "808568a260b24000616f80a34e6563addd6f46832853e6263bdaf3bc8c666e2b"
+        },
+        {
+          "type": "wait_for_finish_request",
+          "requestId": "1bc9756e-31c5-488b-8a55-7f5512557384",
+          "textHash": null
+        }
+      ]
+    }
+  ]
+}

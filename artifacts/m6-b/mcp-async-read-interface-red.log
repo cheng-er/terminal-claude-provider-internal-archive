@@ -1,0 +1,174 @@
+✔ MCP begin journals before synchronous receipt callback, unlocks while unresolved, and returns only trusted upstream (14.9654ms)
+✔ same adapter admits parallel requests only for complete current identity and exact generation (21.2279ms)
+✔ recreated adapter cannot infer active ownership from live PID; orphan receipt survives restart (5.8763ms)
+✔ unknown is durable, idempotent, blocks new requests and cannot pass CLI reconciliation (15.7414ms)
+✔ settlement checks receipt identity request and generation, and is idempotent only for identical evidence (12.8735ms)
+✔ begin fails closed before disk for pending old generation and invalid upstream snapshots (12.3117ms)
+✖ async getters receive the same scoped lease and can read the real Windows private store under that lease (657.9126ms)
+✖ synchronous getter compatibility includes the scoped lease and a final same-generation run read (1.6849ms)
+✔ async snapshot errors missing values and changed generations create no new receipt and release the lease (18.0783ms)
+✖ async upstream getter rejects a foreign opaque lease without persisting an admission (2.2513ms)
+✖ abort during local async IO does not release the lease early or create an admission (1.5099ms)
+✖ begin owns the recovery lease throughout async reads and observes revocation before persistence (2.5054ms)
+✔ mutable run snapshot generation is copied before awaiting upstream IO and cannot silently renew authority (1.6128ms)
+✖ upstream is copied before the final async run read so later object mutation cannot change the returned target (2.4968ms)
+✖ activity revoked by settlement timeout during upstream await is rechecked immediately before new admission (10.3588ms)
+✖ activity revoked by settlement timeout during final-run await is rechecked immediately before new admission (9.6495ms)
+✔ onReceipt throw or cancellation after durable begin leaves accessible unknown receipt (11.1587ms)
+✔ completion failure retains in-flight record, removes active proof and preserves a later unknown (14.6944ms)
+✔ settlement lock timeout revokes activity after complete then unknown without clearing the durable request (82.8201ms)
+✔ settlement lock timeout revokes activity after complete without clearing the durable request (77.6667ms)
+✔ settlement lock timeout revokes activity after unknown without clearing the durable request (47.1616ms)
+✔ a matching settlement that fails scoped lock acquisition also revokes activity before row matching (8.6009ms)
+✔ receipt read failure revokes matching activity even when the durable row cannot be inspected (8.6493ms)
+✔ failed settlement with any incorrect tuple cannot revoke either original active request (568.3387ms)
+✔ receipt result metadata rejects invalid shapes and evidence never stores request body or upstream capability (12.5948ms)
+✔ malformed persisted MCP completion cannot impersonate a settled CLI or erase the run-change fence (7.3391ms)
+✔ locked operations require this async call context, not another task in the same live process (2.4796ms)
+✔ opaque lease cannot be reactivated by escaped async descendants or used for another session or changed token (3.3079ms)
+✔ CLI overlap fails immediately with explicit unresolved code and never starts another official writer (6.8679ms)
+✔ C actual transport + durable adapter allows same-run child report during long RPC while blocking takeover (87.8909ms)
+✔ C actual transport close persists unknown and restart cannot erase or replay the live HTTP outcome (14.8923ms)
+✔ C close settlement failure reports MCP_SETTLEMENT_FAILED and retains the durable receipt (15.8369ms)
+✔ C close settlement lock timeout retains receipt and prevents subsequent admission after the unrelated lock releases (56.5381ms)
+ℹ Error: Test "async snapshot errors missing values and changed generations create no new receipt and release the lease" at tests\m6-mcp-run-guard.test.mjs:86:1 generated asynchronous activity after the test ended. This activity created the error "Error: synthetic local read failure" and would have caused the test to fail, but instead triggered an unhandledRejection event.
+ℹ Error: Test "async upstream getter rejects a foreign opaque lease without persisting an admission" at tests\m6-mcp-run-guard.test.mjs:93:1 generated asynchronous activity after the test ended. This activity created the error "Error: This call requires its own active recovery lease context" and would have caused the test to fail, but instead triggered an unhandledRejection event.
+ℹ Error: Test "abort during local async IO does not release the lease early or create an admission" at tests\m6-mcp-run-guard.test.mjs:97:1 generated asynchronous activity after the test ended. This activity created the error "TypeError: Cannot destructure property 'lease' of 'undefined' as it is undefined." and would have caused the test to fail, but instead triggered an unhandledRejection event.
+ℹ Error: Test "begin owns the recovery lease throughout async reads and observes revocation before persistence" at tests\m6-mcp-run-guard.test.mjs:104:1 generated asynchronous activity after the test ended. This activity created the error "Error: This call requires its own active recovery lease context" and would have caused the test to fail, but instead triggered an unhandledRejection event.
+ℹ tests 33
+ℹ suites 0
+ℹ pass 25
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1909.4921
+
+✖ failing tests:
+
+test at tests\m6-mcp-run-guard.test.mjs:71:1
+✖ async getters receive the same scoped lease and can read the real Windows private store under that lease (657.9126ms)
+  TypeError [Error]: Cannot destructure property 'lease' of 'undefined' as it is undefined.
+      at getRunSnapshot (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:75:87)
+      at withNativeRunLease.waitMs.waitMs (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:141:18)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:15:9)
+      at Object.begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:140:10)
+      at begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:18:37)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:76:40)
+
+test at tests\m6-mcp-run-guard.test.mjs:81:1
+✖ synchronous getter compatibility includes the scoped lease and a final same-generation run read (1.6849ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'lease')
+      at getRunSnapshot (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:83:88)
+      at withNativeRunLease.waitMs.waitMs (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:141:18)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:15:9)
+      at Object.begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:140:10)
+      at begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:18:37)
+      at admitted (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:20:75)
+
+test at tests\m6-mcp-run-guard.test.mjs:93:1
+✖ async upstream getter rejects a foreign opaque lease without persisting an admission (2.2513ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'MCP_UPSTREAM_UNAVAILABLE'
+  -   code: 'NATIVE_RUN_LOCK_REQUIRED'
+    }
+
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:95:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: Current formal upstream unavailable
+        at error (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:7:51)
+        at withNativeRunLease.waitMs.waitMs (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:148:65)
+        at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:48
+        at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+        at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:34
+        at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/terminal-lease.mjs:14:58)
+        at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:15:9)
+        at Object.begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:140:10)
+        at begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:18:37)
+        at assert.rejects.code (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:95:27),
+    expected: { code: 'NATIVE_RUN_LOCK_REQUIRED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:97:1
+✖ abort during local async IO does not release the lease early or create an admission (1.5099ms)
+  Error: Run is not the committed formal identity
+      at error (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:7:51)
+      at withNativeRunLease.waitMs.waitMs (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:142:141)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:15:9)
+      at Object.begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:140:10)
+      at begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:18:37)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:100:16) {
+    code: 'MCP_RUN_REJECTED'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:104:1
+✖ begin owns the recovery lease throughout async reads and observes revocation before persistence (2.5054ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:108:28)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /Terminal write lease busy/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:115:1
+✖ upstream is copied before the final async run read so later object mutation cannot change the returned target (2.4968ms)
+  Error: Run is not the committed formal identity
+      at error (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:7:51)
+      at withNativeRunLease.waitMs.waitMs (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:142:141)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:18:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:15:9)
+      at Object.begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/stage/terminal-chat/native-run-guard.mjs:140:10)
+      at begin (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:18:37)
+      at admitted (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:20:75) {
+    code: 'MCP_RUN_REJECTED'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:120:45
+✖ activity revoked by settlement timeout during upstream await is rechecked immediately before new admission (10.3588ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:124:121)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /Terminal write lease busy/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:120:45
+✖ activity revoked by settlement timeout during final-run await is rechecked immediately before new admission (9.6495ms)
+  Error: begin returned before local read
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:124:74
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:124:6)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

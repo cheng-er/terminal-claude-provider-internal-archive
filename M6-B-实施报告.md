@@ -461,3 +461,24 @@ A父owner/takeover必须createTerminal先返回并释放recovery锁，再等待S
 联合回归在原B目录内A固定f663987只读snapshot覆盖当前13文件，未覆盖旧88220a0历史证据清单，新增mcp-settle-revocation-overlay.json记本轮SHA。六套相同命令合计89/89、失败/跳过/取消0、退出0（mcp-settle-revocation-joint.log）；含private/launcher12、原CLI/身份54、共享guard23，实际官方beta.2 CLI四场景离线对照继续通过（本轮mcp-settle-revocation-official-proof.json）。13文件语法与overlay一致性及diff检查通过（mcp-settle-revocation-checks.json）。无真实daemon/模型/secret，未修改A或旧提交。
 
 本次是88220a0之后独立修复提交；88220a0及其82项是历史候选证据，不能用来否认上述缺陷。A应合入本次修复并独立复测，再从最终审阅树重新捕获CLI pin（run-guard hash已变）。此前CLI与长MCP重叠拒绝、真实daemon/Claude/完成订阅和真实父子无锁环等候选边界保持，未宣称整体原生等价。
+## 独立增量：MCP getter 同锁异步本地读取（基线df8f27a）
+
+已定点读取主会话M6-B-异步同锁读取补充.md，按原6.1 Sol工作线在B目录实施；不改A/C/store/安装包或生产配置，不接真实cap/模型。原同步-only getter约束由本节兼容扩展替代。已同步A/主会话并获确认成功路径两次run读取及最后await后的重检顺序；没有新增接口/锁层/ALS体系。
+
+精确签名：getRunSnapshot(identity,{lease})与getUpstreamSnapshot({identity,generation,lease})，可返回原值或Promise。begin在原withNativeRunLease async callback内顺序await run→upstream→run；成功路径run读取两次，错误/取消提前退出。三次使用同一opaque lease，旧同步getter可忽略新增参数兼容。A的getter只读本地JSON/ACL/issuedOpen/current binding/内存连接映射，可以调用store.locked.readUpstreamSnapshot；禁止HTTP/daemon RPC，不再外包一层锁、不把lease传子进程。store不需要修改。
+
+进入await前复制冻结请求四元身份、requestRef、方法等，AbortSignal保持可观察。每次run返回立即复制/校验原始identity/generation/state；upstream返回后立即核同formal-generation并克隆URL/headers。末次run必须仍committed、完整同身份、同正式代次。A两次读取都要在异步IO结束前核当前正式映射，不得拿await前缓存续权。最后一个await后检查signal/原lease/全部未决与完整active证据，再同步fsync落in-flight、同步onReceipt，期间不再await；之后才按原机制放锁给C转发。
+
+关键竞态：df8f27a的settle可能在begin持锁await本地IO时取锁超时，并在finally撤掉原请求active。因此首次未决检查不能跨await沿用。本次提取同一checkPending逻辑并在首次run之后和最后await之后各调用；未决原收据保留且其active被撤时，新请求在落盘前MCP_RUN_UNRESOLVED，onReceipt不触发。df8f27a的完整元组撤销、错误元组保护、C.close失败保留收据均未回退。
+
+异常/缺快照/代次变化/错误lease/落盘前abort均无新receipt，await的本地IO实际完成后才退出lease；没有Promise.race取消、没有给产品网络流/模型等待添加deadline。waitMs仍仅限制取锁等待。已落盘后onReceipt异常/触发abort仍同步标unknown并携原receipt/generation，保留旧规则。
+
+先红测两阶段：旧df8f27a同步接口下新增测试33项25过/8失败，退出1，mcp-async-read-interface-red.log；随后只加入同锁await但尚未加最后checkPending的临时本地实现，两个竞态测试（upstream await与final-run await期间settle锁超时撤active）均错误准入，2/2失败、退出1，mcp-async-read-revalidation-red.log。临时不安全版本未提交。加入末次未决重检后通过。旧“合法async getter必须拒绝”的断言按此次明确授权替换为合法异步/同步兼容及异步异常拒绝回归，旧身份/pending/代次/上游负例保留。
+
+新增12项覆盖：真实Windows store.locked在同lease/ALS scope可读，run→upstream→run计数2/1；同步兼容；10种读取异常/缺失/身份/代次/撤权子场景；错误opaque lease；三个IO阶段abort与等待IO结束才释放锁；竞争换代拿不到锁；退出后旧lease失效；可变请求/run/upstream对象不能跨await改变准入元组/目标；两个撤active竞态均不落新收据。原结算双超时/错误tuple和C.close回归全部保留。
+
+最终按补充单做有界相关验证：node --test tests/m6-mcp-run-guard.test.mjs tests/m6-mcp-private-config.test.mjs tests/m6-cli-admission.test.mjs，60/60、失败/跳过/取消0、退出0（mcp-async-read-related.log；guard35/private12/admission13），未重复无关全量。包含实际官方beta.2 CLI离线四场景原等待/输出/退出对照（mcp-async-read-official-proof.json），没有添加CLI finish订阅。两个变更JS文件语法及diff检查通过，SHA见mcp-async-read-checks.json。store/launcher/A/C产品无改动。
+
+未决边界：B只核getter末次返回及signal当时可见状态，不能独自证明A真实daemon断线事件何时撤销映射/触发取消，或放锁至C实际HTTP转发间的物理连接窗口。A负责fresh issuedOpen/连接nonce、即时撤权、只读getter履约及真实连接验证；B不从旧文件/缓存自动恢复授权、不在锁内发RPC证明连通。此前CLI与未决长MCP重叠拒绝等候选边界不变，不能扩大为产品整体原生等价通过。guard源码hash改变，A必须从最终集成审阅树重新capture CLI pin，旧pin不能复用。
+
+关键位置：native-run-guard.mjs:138原始快照复制，:144共享未决校验，:153同lease顺序await，:165最后await后的同步gate；tests/m6-mcp-run-guard.test.mjs:71真实store同scope，:97/104三个阶段abort，:123可变对象隔离，:129两阶段撤active竞态。精确API文档已更新artifacts/m6-b/M6-B-MCP-API-proposal.md。本次独立提交，不改写df8f27a及此前提交。

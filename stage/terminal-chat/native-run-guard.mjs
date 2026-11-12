@@ -135,29 +135,46 @@ export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamS
  };
  const context=identity=>({directory,sessionId:identity.sessionId});
  function validateArg(a){if(!object(a)||!validIdentity(a.identity)||!validRequestRef(a.requestRef))throw error('MCP_RUN_REJECTED','Complete run identity and request reference required');}
+ function runCopy(value,identity){
+  if(!object(value))throw error('MCP_RUN_REJECTED','Current formal run snapshot required');
+  const source=value.identity,snapshot={identity:object(source)?Object.freeze(Object.fromEntries(['agentId','sessionId','runId','epoch'].map(k=>[k,source[k]]))):null,generation:value.generation,state:value.state};
+  if(snapshot.state!=='committed'||!sameIdentity(snapshot.identity,identity)||!validGeneration(snapshot.generation))throw error('MCP_RUN_REJECTED','Run is not the committed formal identity');
+  return Object.freeze(snapshot);
+ }
+ function checkPending(identity,generation,requestRef){
+  const rows=nativeRunStatus(context(identity)),pending=rows.filter(r=>r.phase!=='complete');
+  if(pending.some(r=>r.channel!=='mcp'||r.phase!=='in-flight'||!sameIdentity(r,identity)||r.generation!==generation||!activeMatches(r.attemptId,r,r.requestRef,r.generation)))throw error('MCP_RUN_UNRESOLVED','Unknown or orphan request blocks admission');
+  if(rows.some(r=>r.channel==='mcp'&&r.requestRef===requestRef))throw error('MCP_RUN_UNRESOLVED','Request reference already exists; requests are never automatically replayed');
+ }
  async function begin(a){
   validateArg(a);if(typeof a.onReceipt!=='function'||!['POST','GET','DELETE'].includes(a.httpMethod)||a.rpcMethod!==null&&(typeof a.rpcMethod!=='string'||!a.rpcMethod||a.rpcMethod.length>256))throw error('MCP_RUN_REJECTED','Invalid MCP request metadata');
-  return withNativeRunLease(context(a.identity),()=>{
-   const current=getRunSnapshot(Object.freeze({...a.identity}));
-   if(!object(current)||current.state!=='committed'||!sameIdentity(current.identity,a.identity)||!validGeneration(current.generation))throw error('MCP_RUN_REJECTED','Run is not the committed formal identity');
-   const generation=current.generation;
-   const pending=nativeRunStatus(context(a.identity)).filter(r=>r.phase!=='complete');
-   if(pending.some(r=>r.channel!=='mcp'||r.phase!=='in-flight'||!sameIdentity(r,a.identity)||r.generation!==generation||!activeMatches(r.attemptId,r,r.requestRef,r.generation)))throw error('MCP_RUN_UNRESOLVED','Unknown or orphan request blocks admission');
-   if(nativeRunStatus(context(a.identity)).some(r=>r.channel==='mcp'&&r.requestRef===a.requestRef))throw error('MCP_RUN_UNRESOLVED','Request reference already exists; requests are never automatically replayed');
-   const snapshot=getUpstreamSnapshot({identity:Object.freeze({...a.identity}),generation});
+  const identity=Object.freeze(Object.fromEntries(['agentId','sessionId','runId','epoch'].map(k=>[k,a.identity[k]]))),request=Object.freeze({identity,requestRef:a.requestRef,httpMethod:a.httpMethod,rpcMethod:a.rpcMethod,onReceipt:a.onReceipt,signal:a.signal});
+  const checkAbort=()=>{if(request.signal?.aborted)throw error('MCP_RUN_REJECTED','Request aborted before durable begin');};
+  return withNativeRunLease(context(identity),async lease=>{
+   const current=runCopy(await getRunSnapshot(identity,{lease}),identity),generation=current.generation;checkAbort();
+   checkPending(identity,generation,request.requestRef);
+   const snapshot=await getUpstreamSnapshot({identity,generation,lease});checkAbort();
    if(!object(snapshot)||snapshot.generation!==generation)throw error('MCP_UPSTREAM_UNAVAILABLE','Current formal upstream unavailable');
-   const upstream=nativeMcpUpstream(snapshot.upstream,a.identity.agentId),attemptId=randomUUID(),file=path.join(session(directory,a.identity.sessionId),attemptId+'.json');
-   const row={version:1,channel:'mcp',attemptId,...Object.fromEntries(['agentId','sessionId','runId','epoch'].map(k=>[k,a.identity[k]])),generation,requestRef:a.requestRef,httpMethod:a.httpMethod,rpcMethod:a.rpcMethod,ownerPid:process.pid,phase:'in-flight',startedAt:new Date().toISOString()};
+   const upstream=nativeMcpUpstream(snapshot.upstream,identity.agentId);
+   const latest=runCopy(await getRunSnapshot(identity,{lease}),identity);
+   if(latest.generation!==generation)throw error('MCP_RUN_REJECTED','Formal generation changed during local snapshot reads');
+   assertNativeRunLease(context(identity),lease);checkAbort();
+   // Settlement can time out and revoke private activity while our local IO
+   // awaits under this same lease. Recheck AFTER the last await; keep the rest
+   // of persistence/onReceipt synchronous so that proof cannot change midway.
+   checkPending(identity,generation,request.requestRef);
+   const attemptId=randomUUID(),file=path.join(session(directory,identity.sessionId),attemptId+'.json');
+   const row={version:1,channel:'mcp',attemptId,...identity,generation,requestRef:request.requestRef,httpMethod:request.httpMethod,rpcMethod:request.rpcMethod,ownerPid:process.pid,phase:'in-flight',startedAt:new Date().toISOString()};
    save(file,row);
    try{
-    const notified=a.onReceipt({receipt:attemptId,generation});if(notified?.then)throw error('MCP_RUN_REJECTED','Receipt callback must be synchronous');
-    if(a.signal?.aborted)throw error('MCP_RUN_REJECTED','Request aborted after durable begin');
-    active.set(attemptId,Object.freeze({identity:Object.freeze(Object.fromEntries(['agentId','sessionId','runId','epoch'].map(k=>[k,a.identity[k]]))),requestRef:a.requestRef,generation}));return Object.freeze({receipt:attemptId,generation,upstream});
+    const notified=request.onReceipt({receipt:attemptId,generation});if(notified?.then)throw error('MCP_RUN_REJECTED','Receipt callback must be synchronous');
+    if(request.signal?.aborted)throw error('MCP_RUN_REJECTED','Request aborted after durable begin');
+    active.set(attemptId,Object.freeze({identity,requestRef:request.requestRef,generation}));return Object.freeze({receipt:attemptId,generation,upstream});
    }catch(e){
     try{save(file,{...row,phase:'unknown',errorCode:'MCP_BEGIN_FAILED_AFTER_RECEIPT'});}catch{throw Object.assign(error('MCP_SETTLEMENT_FAILED','Pending begin receipt could not be marked unknown'),{receipt:attemptId,generation});}
     throw Object.assign(e,{receipt:attemptId,generation});
    }
-  },{waitMs,signal:a.signal});
+  },{waitMs,signal:request.signal});
  }
  async function settle(a,unknown){
   // Capture ownership from immutable private evidence BEFORE lock acquisition

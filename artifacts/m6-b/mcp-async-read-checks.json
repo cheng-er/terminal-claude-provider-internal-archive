@@ -1,0 +1,19 @@
+{
+  "implementationBase": "df8f27ae932d59e615625b18ccf5ba42ef37b1d2",
+  "files": [
+    {
+      "file": "stage/terminal-chat/native-run-guard.mjs",
+      "sha256": "3df6f37e10def53e8feb3aa8eb82b978a60fc05e436639a44b55c7230bc82f40",
+      "syntaxExit": 0,
+      "stderr": ""
+    },
+    {
+      "file": "tests/m6-mcp-run-guard.test.mjs",
+      "sha256": "48d8e789cae5ab746814b325ba92b0ea50d7ea8041ba66d58294951e3b31f447",
+      "syntaxExit": 0,
+      "stderr": ""
+    }
+  ],
+  "diffCheckExit": 0,
+  "allPassed": true
+}

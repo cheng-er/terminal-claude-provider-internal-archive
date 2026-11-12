@@ -12,6 +12,8 @@ type Generation=number|string; // 非负safe integer或 /^[a-zA-Z0-9_.:-]{1,128}
 type PrivateRef={version:1,kind:'upstream-open'|'run-config',id:string,generation:Generation};
 type Receipt=string; // 同native-send-receipts目录中的attemptId；不是agent身份
 type Upstream={url:string,headers:Record<string,string>};
+type NativeRunLease=object; // B分发的opaque引用；空对象不能伪造，通过私有WeakMap与scope校验
+type MaybePromise<T>=T|Promise<T>;
 ```
 
 A将正式ACP `params.mcpServers:[{name,type,url,headers:[{name,value}]}]`做纯转换并核验目标。headers转换成普通对象前拒绝大小写重复名，尤其重复Authorization；仅接受A已核对的loopback HTTP `/mcp/agents`，callerAgentId恰一次且等于正式agent。不能从terminal传入任意URL/headers建立可信映射。
@@ -21,13 +23,13 @@ A将正式ACP `params.mcpServers:[{name,type,url,headers:[{name,value}]}]`做纯
 ```ts
 createNativeMcpRunAdapter({
  directory:string,
- getRunSnapshot:(identity:Identity)=>null|{
+ getRunSnapshot:(identity:Identity,context:{lease:NativeRunLease})=>MaybePromise<null|{
    identity:Identity,generation:Generation,state:'committed'|'pending'|'revoked'
- },
- getUpstreamSnapshot:(arg:{identity:Identity,generation:Generation})=>null|{
+ }>,
+ getUpstreamSnapshot:(arg:{identity:Identity,generation:Generation,lease:NativeRunLease})=>MaybePromise<null|{
    generation:Generation,upstream:Upstream
- },
- waitMs?:number, // 默认12000，只有锁/本地IO，无网络等待
+ }>,
+ waitMs?:number, // 默认12000，仅取锁等待上限；不race/超时截断已开始的本地IO
 }):{
  begin(arg:{identity:Identity,requestRef:string,httpMethod:string,rpcMethod:string|null,
    signal?:AbortSignal,onReceipt:(v:{receipt:Receipt,generation:Generation})=>void
@@ -40,7 +42,13 @@ createNativeMcpRunAdapter({
 }
 ```
 
-getRunSnapshot/getUpstreamSnapshot为A可信**同步内存读取**，不在锁内做HTTP/daemon RPC，也不能把普通intent内容当正式open证明。begin在共享recovery锁内核current、非pending、完整identity和固定generation；落同一native-send-receipts中的channel=mcp/in-flight记录后立即同步onReceipt，再释放锁返回不可变副本。抛错若已落盘，error.receipt/error.generation可得且原记录自行保留unknown。MCP begin成功绝不按CLI admitted语义提前settled。
+getRunSnapshot/getUpstreamSnapshot为A可信**本地只读getter**，可同步返回或返回Promise；允许同锁本地JSON/ACL/IO（包括store.locked.readUpstreamSnapshot），禁止HTTP/daemon RPC，不能把普通intent内容当正式open证明。begin在原withNativeRunLease的async callback内顺序await：getRunSnapshot(identity,{lease})→getUpstreamSnapshot({identity,generation,lease})→再次getRunSnapshot(identity,{lease})。三次传同一opaque lease，旧同步getter可忽略新增参数而兼容；不能再包外层锁或跨进程传lease。A须支持成功准入路径两次run只读核验（错误/取消会提前终止），均在异步读取结束前核独立issuedOpen/current binding/当前连接映射，不能把await前缓存当新授权。
+
+首次run返回后立即复制并校验原始identity/generation/state；上游返回后立即核同代并克隆URL/headers；末次run返回后再次复制校验，必须仍为完整同identity、committed、同formal-generation。请求identity/requestRef/方法等也在进入await前复制固定；AbortSignal刻意保持可观测。每次IO结束观察取消，最后一个await后校验signal、原lease及**全部未决/完整active证据**，随后同步落同一native-send-receipts中的channel=mcp/in-flight、fsync、同步onReceipt、放锁，期间不再await。不能只沿用上游异步读取之前的未决检查，因为df8f27a结算超时会在等锁失败的finally撤active。
+
+异常、缺快照、错代/身份/committed、错误lease或落盘前取消均无新receipt；本地IO必须实际完成后才退出lease，不以Promise.race取消/超时提前放锁让旧IO继续。没有新增网络流或模型等待deadline。已落盘后的异常/取消仍保留unknown并回报error.receipt/error.generation。MCP begin成功绝不按CLI admitted语义提前settled。
+
+B仅能复核getter末次返回及signal当时可见的撤权状态；A真实daemon断线事件何时撤销映射/触发signal、以及放锁到HTTP转发之间的物理断线窗口，不能由B本地测试独自证明。A须接即时撤权/取消及真实连接实证，B不会从磁盘/缓存自行恢复授权或为了证明连通性在锁内发RPC。
 
 并发策略：换代/更新/撤销/清理仍阻断**全部未决**。仅该adapter实例内active集合确认的同完整identity/formal-generation MCP in-flight可并发；未知、孤儿（包括同PID重新建adapter）和CLI未决阻断。CLI独立进程目前不能证明该集合中的活跃性，遇未决MCP立即NATIVE_RUN_SEND_UNRESOLVED，写者不启动，既有CLI等待不持锁；这是一项明确候选限制，不能当作原生等价最终通过。A需在集成场景核需求/既有认证通道后给最小解决方案，B未另造HTTP端点。没有仅凭PID或时间放宽准入。
 
@@ -92,4 +100,4 @@ launcher是独立进程，普通验证要取得自己的锁。A owner/takeover�
 
 ## 当前已实现与顺序
 
-默认send实现abbefa0，beta.2审计eda5378，部署捕获父进程修复2930c14，spawn阶段测试修复570e288均为既交固定点。MCP factory/store/launcher现为B待提交本地候选；A需接fresh正式open快照、全写者gate、可信映射与C handler。真实cap、真实daemon默认send/finishSubscriptions和Claude启动行为仍由A统一集成实证。产品不能使用C fake adapter，不重复C透明传输。
+默认send实现abbefa0，beta.2审计eda5378，部署捕获父进程修复2930c14，spawn阶段测试修复570e288均为既交固定点。MCP factory/store/launcher候选88220a0，结算失败撤活跃证明修复df8f27a；同锁异步读取为本轮兼容增量。A需接fresh正式open快照、全写者gate、可信映射与C handler。真实cap、真实daemon默认send/finishSubscriptions和Claude启动行为仍由A统一集成实证。产品不能使用C fake adapter，不重复C透明传输。
