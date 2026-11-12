@@ -1,0 +1,49 @@
+{
+  "baseCommit": "2620d74cb9bf7768f41dcfa8d5d5217f1b0c7c27",
+  "outerTimeoutMs": 120000,
+  "note": "Exit codes are the actual Node test process exits; the child process itself exits 0 in both red and green because it records fixture behavior. Signal was not raised. Red evidence is the fixture cache passing the three paths into the interceptor; all intercepted keyouts have executed=false.",
+  "commands": [
+    {
+      "name": "rework2-red-fixed-2620d74",
+      "argv": ["node", "--test", "--test-timeout=45000", "tests/m6-mcp-registry-tls-rework2.test.mjs"],
+      "env": {"M6_TLS_SHORT_ROOT": "1", "M6_REWORK2_RED": "1"},
+      "exit": 1,
+      "signal": null,
+      "durationMs": 5688.2596,
+      "counts": "1 top test + 6 subtests: 1 pass / 6 fail; expected codes were REVIEW_STOP_UNPROTECTED_KEYOUT with keyoutCalls 1",
+      "childExit": 0,
+      "log": "rework2-red-tap.log",
+      "json": "rework2-r2a-red.json"
+    },
+    {
+      "name": "rework2-green",
+      "argv": ["node", "--test", "--test-timeout=45000", "tests/m6-mcp-registry-tls-rework2.test.mjs"],
+      "env": {"M6_TLS_SHORT_ROOT": "1"},
+      "exit": 0,
+      "signal": null,
+      "durationMs": 8115.5442,
+      "counts": "7 tests / 7 pass / 0 fail",
+      "childExit": 0,
+      "log": "rework2-green-tap.log",
+      "json": "rework2-r2a.json"
+    },
+    {
+      "name": "rework2-fixture-normal",
+      "argv": ["node", "--test", "--test-timeout=45000", "--test-name-pattern=fixture generates private keys", "tests/m6-mcp-registry-tls-rework1.test.mjs"],
+      "env": {"M6_TLS_SHORT_ROOT": "1"},
+      "exit": 0,
+      "signal": null,
+      "durationMs": 8137.7802,
+      "counts": "1 test / 1 pass / 0 fail",
+      "log": "rework2-fixture-green-tap.log",
+      "json": "rework2-fixture-proof.json"
+    }
+  ],
+  "checks": [
+    {"name": "node --check changed test JS", "exit": 0},
+    {"name": "git -c core.whitespace=cr-at-eol diff --check", "exit": 0},
+    {"name": "stage diff against 2620d74", "result": "empty"},
+    {"name": "secret/PEM scan", "result": "clean"},
+    {"name": "source hashes", "file": "rework2-source-hashes.json", "match": true}
+  ]
+}

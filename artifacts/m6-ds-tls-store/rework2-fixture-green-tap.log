@@ -1,0 +1,10 @@
+﻿鉁?fixture generates private keys only under a verified protected root and refuses unprotected roots (8024.6553ms)
+鈩?tests 1
+鈩?suites 0
+鈩?pass 1
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 8137.7802
+EXIT=0
