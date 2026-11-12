@@ -1,0 +1,12 @@
+鉁?G6 an in-flight HTTPS flow is settled before close resolves (12890.4042ms)
+鉁?G8 managed-owner start degrades blocked prepareRun codes but keeps receipt/unknown errors blocking (36.2484ms)
+鉁?G8 takeover prepareLaunch degrades a blocked prepareRun and keeps receipt/unknown errors blocking (13.9459ms)
+鈩?tests 3
+鈩?suites 0
+鈩?pass 3
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 13392.1086
+EXIT=0

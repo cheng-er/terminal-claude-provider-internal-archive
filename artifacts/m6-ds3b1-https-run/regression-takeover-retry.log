@@ -1,0 +1,17 @@
+鉁?I-2 full launch recovery consumes the applied target after fresh open and coordinator loss (12563.2866ms)
+鉁?I-2 dispatched uncertain launch never retries or guesses success (11357.3297ms)
+鉁?I-2 a proven not-dispatched stale job still requires valid launch authorization (11388.6993ms)
+鉁?I-2 an applied missing target is rejected before switch (7791.3983ms)
+鉁?I-2 an applied foreign-job target is rejected before switch (7804.1481ms)
+鉁?I-2 an applied multiple target is rejected before switch (7840.1451ms)
+鉁?I-2 confirmed dispatch waits for actual dual registration without launching again (12381.4239ms)
+鉁?I-2 a failed current-binding publication leaves the old run and no target business receipt (13357.9979ms)
+鈩?tests 8
+鈩?suites 0
+鈩?pass 8
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 84596.6492
+EXIT=0

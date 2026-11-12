@@ -49,6 +49,7 @@ export class ManagedOwner{
   if(this.draining||this.closed)return;
   await recoveryLease(this.directory,sid,async()=>{const file=managedPath(this.directory,sid),b=await readJson(file),status=this.mcpRefresh.status(sid);if(!b?.mcpAvailability||!status||['done','cancelled'].includes(status.state))return;this.setMcpAvailability(b,b.mcpAvailability.code,status);await this.persist(file,b);});
  }
+ mcpDegradable(error){return blockedRunCodes.has(error.code)&&!['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT'].includes(error.code);}
  async acceptMcp(b,intent,agent,{lease,file}){
   if(!this.mcp)return b;
   if(agent.archivedAt){this.mcpRefresh.cancel(b.acpSessionId);this.mcp.revokeAuthority(b.acpSessionId);this.clearMcpAvailability(b);return b;}
@@ -56,7 +57,7 @@ export class ManagedOwner{
   catch(error){
    // Authorization may block MCP and new launches, never independent physical
    // observations or confirmed stop. The outer native receipt gate is intact.
-   if(!blockedRunCodes.has(error.code)||['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT'].includes(error.code))throw error;
+   if(!this.mcpDegradable(error))throw error;
    const status=intent.nativeMcpOpen&&!agent.archivedAt?this.mcpRefresh.request({agentId:b.agentId,sessionId:b.acpSessionId}):null;
    this.setMcpAvailability(b,error.code,status);this.log('managed-mcp-unavailable',{sessionId:b.acpSessionId,code:error.code});return b;
   }
@@ -321,7 +322,11 @@ export class ManagedOwner{
   b.effectiveOptions={...b.pendingOptions};
   b.epoch++;b.runId=randomUUID();b.terminalId=null;b.launchName='terminal-claude-'+b.runId;b.state='starting';b.startedAt=new Date().toISOString();b.error=null;b.terminalName='终端 Claude · '+Array.from(b.title??b.agentId).slice(0,20).join('');
   const job=path.join(this.directory,'launch',b.runId+'.json');
-  if(this.mcp){const launch=await this.mcp.prepareRun(b,{lease});if(launch)b.nativeMcpLaunchContext=launch;else delete b.nativeMcpLaunchContext;}
+  if(this.mcp)try{const launch=await this.mcp.prepareRun(b,{lease});if(launch)b.nativeMcpLaunchContext=launch;else delete b.nativeMcpLaunchContext;}
+  catch(error){
+   if(!this.mcpDegradable(error))throw error;
+   delete b.nativeMcpLaunchContext;this.setMcpAvailability(b,error.code);this.log('managed-mcp-unavailable',{sessionId:b.acpSessionId,code:error.code});
+  }
   const spec=await buildLaunchSpec({directory:this.directory,runtime:await runtimeForBinding(this.directory,this.runtime,b),binding:b});this.mcp?.attachJob(spec,b.nativeMcpLaunchContext);if(recoverySourceRunId)b.recoveryStart={sourceRunId:recoverySourceRunId,agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,provider:'terminal-claude',resumeSessionId:spec.claudeSessionId,options:{...spec.effectiveOptions},program:spec.program,args:spec.args};await atomicJson(job,spec);await this.persist(file,b);
   const response=await client.createTerminal(b.cwd,b.launchName,undefined,{workspaceId:b.terminalWorkspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-launcher.mjs'),job]});
   if(response.error||!response.terminal?.id)throw Error(response.error??'Terminal creation returned no id');

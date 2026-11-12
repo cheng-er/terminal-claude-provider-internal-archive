@@ -1,0 +1,41 @@
+鉁?G1 prepareRun signs an HTTPS run bound to the live listener origin and public CA (18608.586ms)
+鉁?G2/G4 formal refresh reuses the same HTTPS run config through existingRun and revokes the stale formal (18325.6787ms)
+鉁?G3 HTTP namespace rejects the HTTPS bearer and legacy HTTP records are explicit (10908.5655ms)
+鉁?G5 a pending HTTPS target has no admission until the binding commit (12862.8054ms)
+鉁?G6 an in-flight HTTPS flow is settled before close resolves (11097.5996ms)
+鉁?G7 a restarted coordinator rejects the old HTTPS route and requires a new formal open (21441.5148ms)
+鉁?G8 managed-owner start degrades blocked prepareRun codes but keeps receipt/unknown errors blocking (20.1347ms)
+鉁?G8 takeover prepareLaunch degrades a blocked prepareRun and keeps receipt/unknown errors blocking (7.6726ms)
+鈩?tests 8
+鈩?suites 0
+鈩?pass 6
+鈩?fail 2
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 93410.3626
+
+鉁?failing tests:
+
+test at tests\m6-mcp-https-coordinator.test.mjs:82:1
+鉁?G6 an in-flight HTTPS flow is settled before close resolves (11097.5996ms)
+  AssertionError [ERR_ASSERTION]: []
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-https-coordinator.test.mjs:91:70)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-https-coordinator.test.mjs:126:1
+鉁?G8 takeover prepareLaunch degrades a blocked prepareRun and keeps receipt/unknown errors blocking (7.6726ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'prepareLaunch')
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds3a-coordinator-tls-1112/tests/m6-mcp-https-coordinator.test.mjs:133:61)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+EXIT=1

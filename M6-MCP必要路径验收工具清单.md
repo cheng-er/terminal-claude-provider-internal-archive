@@ -88,7 +88,7 @@ Node：`v26.13.0`
 | 新 suite 绿（固定 Node24） | `& 'D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe' --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 17 tests / 17 pass / 0 fail；exit 0；88.34s | `green-final-node24.log` |
 | 定点回归 | `node --test --test-timeout=45000 tests/m6/coordinator-flow.test.mjs tests/m6/mcp-admission-period.test.mjs tests/m6/mcp-issued.test.mjs tests/m6/mcp-refresh-cycles.test.mjs tests/m6/mcp-open-publication.test.mjs tests/m6/mcp-takeover-recovery.test.mjs` | 36 tests / 36 pass / 0 fail；exit 0；90.24s | `regression-targeted-final2.log`；首次 35/36 的 Windows `EPERM rename` 瞬态见 `regression-targeted-final.log`，单文件重跑 7/7 见 `regression-admission-period-retry.log` |
 | HTTP19 | 先 `New-Item -ItemType Directory -Force tests/r3/tmp`，再 `node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs` | 19 tests / 19 pass / 0 fail；exit 0；3.32s | `http19-final.log` |
-| 旧 HTTP MCP 7 项（预期红，不计回归） | `node --test --test-timeout=45000 tests/m6/mcp-coordinator.test.mjs` | 0 pass / 7 fail；exit 1；实际 404 vs 预期 200/503 | `old-mcp-coordinator-expected-red.log` |
+| 旧 HTTP MCP 7 项（已由 DS3b-1 替代） | `tests/m6/mcp-coordinator.test.mjs` 已删除；新 HTTPS suite 见 §3d | 历史 0/7 仅存 `old-mcp-coordinator-expected-red.log`；不再计入回归 | 同左 |
 
 ### 3c-1 返工 1（显式 `native-mcp-status.json`）
 
@@ -136,6 +136,33 @@ R5 只补测试，不改产品：新增 `tests/m6-mcp-coordinator-tls-early-list
 - 每个 case 在 `artifacts/m6-ds3a-coordinator-tls/<case>-<uuid>/`；TLS 材料由 `tests/m6-mcp-registry-tls-fixtures.mjs` 生成，测试只删除本次自有的 `run-*` 根；短根 `.m6tls` 在测试后由执行者按本次绝对路径清理。子进程在 `t.after` 中 kill/await；不写、不复制私钥到证据。
 - 故障注入只在 `tests/m6-mcp-coordinator-tls-preload.mjs` 的子进程内替换（首次 `coordinator.lock` 读、`https.createServer` 的 server error、`mcp.close` 失败），子进程退出即消失；产品无测试故障开关。
 - 覆盖 F1 监听/TLS/HTTP hooks、F2 旧/不全 runtime 与 open 降级、F3 五类 bootstrap 失败、F4 锁丢失与 prepareRun 谓词、F5 关闭顺序/在途结算/结算失败、F6 运行中 server-error、F7 同 ref/端口重启。未覆盖 prepareRun HTTPS URL、三处 `https` 期望、真实 Claude、业务 MCP 与部署（DS3b）。
+
+## 3d. DS3b-1 coordinator HTTPS run 签发（本段新增）
+
+前置：同 DS3a 的系统 Node `v26.13.0`、固定 Node24（SHA256 同 §3c）、pinned OpenSSL、Windows 当前用户；不启动真实 daemon/Claude/模型；daemon 连接用 fake；新 suite 用进程内真实 HTTPS listener、真实 TLS store 与 fake upstream，不监听固定端口；`M6_TLS_SHORT_ROOT=1` 必须设在测试子进程。
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 新 HTTPS suite 绿（系统 Node） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-https-coordinator.test.mjs` | 9 tests / 9 pass / 0 fail / 0 skip / 0 cancel；exit 0；97.00s | `artifacts/m6-ds3b1-https-run/green-system.log` |
+| 新 HTTPS suite 绿（固定 Node24） | `M6_TLS_SHORT_ROOT=1 & '<node24>' --test --test-timeout=45000 tests/m6-mcp-https-coordinator.test.mjs` | 9/9；exit 0；95.59s | `green-node24.log` |
+| 红（88dbed9 原产品） | 在 88dbed9 短路径副本中同命令 | 0 pass / 9 fail；exit 1；G1 等拿到 `MCP_PRIVATE_LEGACY_HTTP`，G8 start 直接抛 `MCP_UPSTREAM_UNAVAILABLE` | `red-new-suite-on-88dbed9.log` |
+| 去 getRunSnapshot https 期望 | 自有 mut 副本删该处 `readExpectation(tlsState())` 后 G1 | 0/1 fail，exit 1；请求 503 | `mut-no-get-snapshot-https.log` |
+| 去 existingRun https 期望 | 自有 mut 副本删该处后 G2/G4 | 0/1 fail，exit 1；`MCP_PRIVATE_HTTPS_EXPECTED` | `mut-no-existing-run-https.log` |
+| 去 prepareRun readRunAuth https 期望 | 自有 mut 副本删该处后 G1 | 0/1 fail，exit 1；`MCP_PRIVATE_HTTPS_EXPECTED` | `mut-no-prepare-run-auth-https.log` |
+| DS3a 回归 | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 26/26 pass；exit 0；110.10s | `ds3a-regression.log` |
+| DS1b + private12 | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs tests/m6-mcp-private-config.test.mjs` | 25/25 pass；exit 0；93.54s（13+12） | `ds1b-private12.log` |
+| 定点回归六文件 | 同 §3c 六文件命令 | 36/36 pass；exit 0；84.30s | `regression-targeted.log` |
+| HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19/19 pass；exit 0；3.30s | `http19.log` |
+
+旧测试处置：
+
+| 文件 | 处置 |
+|---|---|
+| `tests/m6/mcp-coordinator.test.mjs` | 删除；旧 HTTP 7 项由 `tests/m6-mcp-https-coordinator.test.mjs` 的 G1–G9 替代，不再计入 |
+| `tests/m6/mcp-takeover-recovery.test.mjs` | 保留为 legacy 工厂级测试（无 https 期望，8/8），不属于 coordinator 产品路径；本轮回归通过 |
+| `tests/m6/mcp-overlap.integrated-ebb9.mjs`、`tests/m6/lifecycle-1596-common.mjs` | 保留为历史证据脚本，未改、未运行、不计入 |
+
+清理：新 suite 的每个 case 在 `artifacts/m6-ds3b1-https-run/<case>-<uuid>/`，TLS 自有 `run-*` 根由 fixture 删除；短根 `.m6tls` 由执行者按本次绝对路径清理；不写/不复制私钥；不触碰禁用端口或历史 PID 30336。
 
 ## 4. 上游 261 项联合基线（仅引用，不在本段重跑）
 

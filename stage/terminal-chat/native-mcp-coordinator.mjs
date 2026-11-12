@@ -22,6 +22,8 @@ export async function createNativeMcpCoordinator({directory,runtime,url,bootToke
  const opens=new Map(),runs=new Map(),staged=new Map(),routes=new Map(),seen=new Map();
  let connected=false,closing=false,connection=new AbortController();
  const activeConnection=()=>connected&&!closing&&!connection.signal.aborted&&connectionAlive()&&listenerAlive();
+ const tlsState=()=>{const value=https();return value?Object.freeze({origin:value.origin,tlsRef:value.tlsRef,assertRegistryOwner:value.assertRegistryOwner}):null;};
+ const readExpectation=tls=>tls?{https:{origin:tls.origin,tlsRef:tls.tlsRef}}:{};
  const clearRun=sid=>{runs.get(sid)?.controller.abort();runs.delete(sid);};
  const clearOpen=sid=>{clearRun(sid);opens.get(sid)?.controller.abort();opens.delete(sid);};
  const current=id=>{
@@ -35,7 +37,7 @@ export async function createNativeMcpCoordinator({directory,runtime,url,bootToke
   const issued=await readIssuedOpen(directory,id.sessionId);checkIssued(issued,run.open);
   const binding=JSON.parse(await fs.readFile(path.join(directory,'managed',id.sessionId+'.json'),'utf8'));
   if(!same(identity(binding),id)||!publishable(binding)||!refEqual(binding.nativeMcpLaunchContext?.runConfig,run.ref)||binding.nativeMcpLaunchContext?.openGeneration!==run.generation)throw fail('MCP_RUN_REJECTED');
-  await store.locked.verifyRunConfig(run.ref,{expectedOwner:{...id,generation:run.ref.generation},lease});
+  await store.locked.verifyRunConfig(run.ref,{expectedOwner:{...id,generation:run.ref.generation},...readExpectation(tlsState()),lease});
   const coordinator=await readCoordinatorLease(directory);
   if(coordinator?.pid!==process.pid||coordinator.token!==bootToken)throw fail('MCP_UPSTREAM_UNAVAILABLE');
   // No IO or await after checking the current period/connection at return.
@@ -65,7 +67,7 @@ export async function createNativeMcpCoordinator({directory,runtime,url,bootToke
  }
  async function existingRun(binding,open,lease){
   const ref=binding.nativeMcpLaunchContext?.runConfig;if(!ref)return null;
-  const id=identity(binding),auth=await store.locked.readRunAuth(ref,{expectedOwner:{...id,generation:ref.generation},lease});
+  const id=identity(binding),auth=await store.locked.readRunAuth(ref,{expectedOwner:{...id,generation:ref.generation},...readExpectation(tlsState()),lease});
   const entry={identity:Object.freeze(id),ref,pending:false};return {entry,route:routeFor(entry,auth)};
  }
  function revokeAuthority(sid){const prior=seen.get(sid);if(prior)seen.set(sid,{...prior,blocked:true});clearOpen(sid);}
@@ -109,9 +111,10 @@ export async function createNativeMcpCoordinator({directory,runtime,url,bootToke
    const sid=binding.acpSessionId,open=opens.get(sid);
    if(!activeConnection()||!open||!context.matches(open.generation)||open.agentId!==binding.agentId)throw fail('MCP_UPSTREAM_UNAVAILABLE');
    checkIssued(await readIssuedOpen(directory,sid),open);if(open.ref===null)return null;
-   const id=identity(binding),generation=randomUUID(),routePath='/native-mcp/'+randomUUID().replaceAll('-','');
-   const ref=runConfig??await store.locked.createRunConfig({owner:{...id,generation},serverName:'paseo',localUrl:'http://127.0.0.1:'+runtime.hookPort+routePath,existingServerNames:runtime.nativeMcpExistingServerNames??[],lease});
-   const auth=await store.locked.readRunAuth(ref,{expectedOwner:{...id,generation:ref.generation},lease});
+   const id=identity(binding),generation=randomUUID(),routePath='/native-mcp/'+randomUUID().replaceAll('-',''),tls=tlsState();
+   const localUrl=tls?tls.origin+routePath:'http://127.0.0.1:'+runtime.hookPort+routePath;
+   const ref=runConfig??await store.locked.createRunConfig({owner:{...id,generation},serverName:'paseo',localUrl,existingServerNames:runtime.nativeMcpExistingServerNames??[],...(tls?{https:tls}:{}),lease});
+   const auth=await store.locked.readRunAuth(ref,{expectedOwner:{...id,generation:ref.generation},...readExpectation(tls),lease});
    if(!activeConnection()||opens.get(sid)!==open||!context.matches(open.generation))throw fail('MCP_UPSTREAM_UNAVAILABLE');
    const entry={identity:Object.freeze(id),ref,pending},route=routeFor(entry,auth);staged.set(key(id),entry);routes.set(route.routePath,route);
    return Object.freeze({version:1,runConfig:ref,openGeneration:open.generation});

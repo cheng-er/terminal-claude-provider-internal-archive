@@ -201,7 +201,7 @@ export class TakeoverWorker{
    }
    if(kind==='switch')return withRegistrationLock(directory,arg.next.terminalId,async()=>{
     await ctx.assertCurrent();const current=await read(keyFile(ctx.key));if(!current||current.agentId!==arg.expected.agentId||!same(current,arg.expected)&&!same(current,arg.next))throw Error('接管绑定已变化');
-    const row=await ctx.assertCurrent();let launch=row.launch?.nativeMcpLaunchContext;
+    const row=await ctx.assertCurrent();let launch=row.launch?.nativeMcpLaunchContext,degraded=false;
     const launchReceipt=await read(receiptFile({...ctx,operationId:row.effects.launch?.operationId}));
     if(launchReceipt?.status!=='applied'||(await launchProof(ctx,launchReceipt,{required:true})).terminalId!==arg.next.terminalId)throw Error('切换目标启动回执不符');
     const reg=await read(registrationPath(directory,arg.next.terminalId)),snap=await read(registrationPath(directory,arg.next.terminalId,arg.next.runId));
@@ -210,12 +210,18 @@ export class TakeoverWorker{
      const target={...current,runId:arg.next.runId,terminalId:arg.next.terminalId,state:'running',terminalVisible:true};
      // A real SessionStart establishes the existing physical target. Rebind its
      // local file to fresh upstream; historical launch/job/receipt stays intact.
-     launch=await this.o.mcp.prepareRun(target,{lease,pending:true,runConfig:launch.runConfig});
+     try{launch=await this.o.mcp.prepareRun(target,{lease,pending:true,runConfig:launch.runConfig});}
+     catch(error){
+      if(!this.o.mcpDegradable(error))throw error;
+      degraded=true;launch=null;delete current.nativeMcpLaunchContext;
+      this.o.setMcpAvailability(current,error.code);this.log('managed-mcp-unavailable',{sessionId:ctx.key,code:error.code});
+     }
     }else if(this.o.mcp&&current.nativeMcpLaunchContext)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});
     const old=state.bindings[arg.expected.terminalId];if(old){if(old.agentId!==arg.expected.agentId||old.runId!==arg.expected.runId)throw Error('旧映射归属不符');state.bindings[arg.expected.terminalId]={...old,retired:true,archived:true,archivedAt:new Date().toISOString(),replacedBy:arg.next.terminalId};}
     const target=state.bindings[arg.next.terminalId];if(target&&(target.agentId!==arg.next.agentId||target.runId!==arg.next.runId))throw Error('目标映射已占用');
     state.bindings[arg.next.terminalId]={...target,agentId:arg.next.agentId,acpSessionId:ctx.key,runId:arg.next.runId,claudeSessionId:arg.next.sessionId,lastStartId:reg.startId,workspaceId:arg.next.workspaceId,createdAt:current.startedAt,managed:true,archived:false,terminalVisible:true,ownerSuppressed:true,takeoverEpoch:ctx.epoch};await save();
-    await this.o.persist(keyFile(ctx.key),{...current,...(launch?{nativeMcpLaunchContext:launch}:{}),terminalId:arg.next.terminalId,runId:arg.next.runId,terminalWorkspaceId:arg.next.workspaceId,claudeSessionId:arg.next.sessionId,state:'running',terminalVisible:true,ownerSuppressed:true,takeoverEpoch:ctx.epoch,transcriptPath:reg.transcriptPath,error:null,launchName:'terminal-claude-takeover-'+arg.next.runId});
+    const next={...current,...(launch?{nativeMcpLaunchContext:launch}:{}),terminalId:arg.next.terminalId,runId:arg.next.runId,terminalWorkspaceId:arg.next.workspaceId,claudeSessionId:arg.next.sessionId,state:'running',terminalVisible:true,ownerSuppressed:true,takeoverEpoch:ctx.epoch,transcriptPath:reg.transcriptPath,error:null,launchName:'terminal-claude-takeover-'+arg.next.runId};if(degraded)delete next.nativeMcpLaunchContext;
+    await this.o.persist(keyFile(ctx.key),next);
     const intent=await read(path.join(directory,'intents',ctx.key+'.json'));
     if(intent?.viewerId&&intent.viewerId!==arg.next.terminalId){
      const response=await client.listTerminals();if(response.error||!Array.isArray(response.terminals))throw Error(response.error??'查看终端查询失败');
@@ -257,8 +263,14 @@ export class TakeoverWorker{
     prepareLaunch:(ctx,spec)=>!this.o.mcp?spec:locked(ctx,async lease=>{
      const b=await read(keyFile(ctx.key));if(!b||b.agentId!==spec.agentId)throw Error('MCP pending launch identity mismatch');
      if(spec.nativeMcpLaunchContext){if(spec.nativeMcpLaunchContext.openGeneration!==b.nativeMcpLaunchContext?.openGeneration)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});return spec;}
-     const launch=await this.o.mcp.prepareRun({...b,runId:spec.runId,state:'starting',terminalVisible:true},{lease,pending:true});
-     return launch?{...spec,nativeMcpLaunchContext:launch}:spec;
+     try{
+      const launch=await this.o.mcp.prepareRun({...b,runId:spec.runId,state:'starting',terminalVisible:true},{lease,pending:true});
+      return launch?{...spec,nativeMcpLaunchContext:launch}:spec;
+     }catch(error){
+      if(!this.o.mcpDegradable(error))throw error;
+      delete b.nativeMcpLaunchContext;this.o.setMcpAvailability(b,error.code);this.log('managed-mcp-unavailable',{sessionId:ctx.key,code:error.code});await this.o.persist(keyFile(ctx.key),b);
+      const next={...spec};delete next.nativeMcpLaunchContext;return next;
+     }
     }),
     launch:(ctx,spec)=>effect(ctx,'launch',spec,async markDispatch=>{
      const b=await read(keyFile(ctx.key)),job=path.join(directory,'launch',spec.runId+'.json'),launchName='terminal-claude-takeover-'+spec.runId;

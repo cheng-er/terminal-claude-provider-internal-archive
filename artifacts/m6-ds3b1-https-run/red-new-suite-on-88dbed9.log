@@ -1,0 +1,155 @@
+鉁?G1 prepareRun signs an HTTPS run bound to the live listener origin and public CA (8157.2183ms)
+鉁?G2/G4 formal refresh reuses the same HTTPS run config through existingRun and revokes the stale formal (7971.3895ms)
+鉁?G3 HTTP namespace rejects the HTTPS bearer and legacy HTTP records are explicit (8013.0425ms)
+鉁?G5 a pending HTTPS target has no admission until the binding commit (7841.2619ms)
+鉁?G6 an in-flight HTTPS flow is settled before close resolves (7942.0045ms)
+鉁?G7 a restarted coordinator rejects the old HTTPS route and requires a new formal open (8167.606ms)
+鉁?G8 managed-owner start degrades blocked prepareRun codes but keeps receipt/unknown errors blocking (6.9515ms)
+鉁?G8 takeover prepareLaunch degrades a blocked prepareRun and keeps receipt/unknown errors blocking (8.0166ms)
+鉁?G8 takeover switch degrades a blocked prepareRun and persists no MCP context (20.1137ms)
+鈩?tests 9
+鈩?suites 0
+鈩?pass 0
+鈩?fail 9
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 48256.816
+
+鉁?failing tests:
+
+test at tests\m6-mcp-https-coordinator.test.mjs:16:1
+鉁?G1 prepareRun signs an HTTPS run bound to the live listener origin and public CA (8157.2183ms)
+  Error: MCP_PRIVATE_LEGACY_HTTP
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:12:32)
+      at readRunAuth (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:223:48)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:106
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as readRunAuth] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:65)
+      at Object.authFor (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator-fixture.mjs:37:49) {
+    code: 'MCP_PRIVATE_LEGACY_HTTP'
+  }
+
+test at tests\m6-mcp-https-coordinator.test.mjs:38:1
+鉁?G2/G4 formal refresh reuses the same HTTPS run config through existingRun and revokes the stale formal (7971.3895ms)
+  Error: MCP_PRIVATE_LEGACY_HTTP
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:12:32)
+      at readRunAuth (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:223:48)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:106
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as readRunAuth] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:65)
+      at Object.authFor (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator-fixture.mjs:37:49) {
+    code: 'MCP_PRIVATE_LEGACY_HTTP'
+  }
+
+test at tests\m6-mcp-https-coordinator.test.mjs:54:1
+鉁?G3 HTTP namespace rejects the HTTPS bearer and legacy HTTP records are explicit (8013.0425ms)
+  Error: MCP_PRIVATE_LEGACY_HTTP
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:12:32)
+      at readRunAuth (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:223:48)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:106
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as readRunAuth] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:65)
+      at Object.authFor (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator-fixture.mjs:37:49) {
+    code: 'MCP_PRIVATE_LEGACY_HTTP'
+  }
+
+test at tests\m6-mcp-https-coordinator.test.mjs:70:1
+鉁?G5 a pending HTTPS target has no admission until the binding commit (7841.2619ms)
+  Error: MCP_PRIVATE_LEGACY_HTTP
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:12:32)
+      at readRunAuth (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:223:48)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:106
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as readRunAuth] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:65)
+      at Object.authFor (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator-fixture.mjs:37:49) {
+    code: 'MCP_PRIVATE_LEGACY_HTTP'
+  }
+
+test at tests\m6-mcp-https-coordinator.test.mjs:82:1
+鉁?G6 an in-flight HTTPS flow is settled before close resolves (7942.0045ms)
+  Error: MCP_PRIVATE_LEGACY_HTTP
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:12:32)
+      at readRunAuth (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:223:48)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:106
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as readRunAuth] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:65)
+      at Object.authFor (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator-fixture.mjs:37:49) {
+    code: 'MCP_PRIVATE_LEGACY_HTTP'
+  }
+
+test at tests\m6-mcp-https-coordinator.test.mjs:95:1
+鉁?G7 a restarted coordinator rejects the old HTTPS route and requires a new formal open (8167.606ms)
+  Error: MCP_PRIVATE_LEGACY_HTTP
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:12:32)
+      at readRunAuth (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:223:48)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:106
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as readRunAuth] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-mcp-private-config.mjs:246:65)
+      at Object.authFor (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator-fixture.mjs:37:49) {
+    code: 'MCP_PRIVATE_LEGACY_HTTP'
+  }
+
+test at tests\m6-mcp-https-coordinator.test.mjs:109:1
+鉁?G8 managed-owner start degrades blocked prepareRun codes but keeps receipt/unknown errors blocking (6.9515ms)
+  Error: MCP_UPSTREAM_UNAVAILABLE
+      at Object.prepareRun (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator.test.mjs:117:126)
+      at ManagedOwner.start (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/managed-owner.mjs:324:44)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator.test.mjs:118:100)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'MCP_UPSTREAM_UNAVAILABLE'
+  }
+
+test at tests\m6-mcp-https-coordinator.test.mjs:127:1
+鉁?G8 takeover prepareLaunch degrades a blocked prepareRun and keeps receipt/unknown errors blocking (8.0166ms)
+  Error: MCP_UPSTREAM_UNAVAILABLE
+      at Object.prepareRun (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator.test.mjs:132:90)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/takeover-worker.mjs:260:36
+      at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:14
+      at async withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/terminal-lease.mjs:14:52)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator.test.mjs:134:15)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'MCP_UPSTREAM_UNAVAILABLE'
+  }
+
+test at tests\m6-mcp-https-coordinator.test.mjs:142:1
+鉁?G8 takeover switch degrades a blocked prepareRun and persists no MCP context (20.1137ms)
+  Error: MCP_UPSTREAM_UNAVAILABLE
+      at Object.prepareRun (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator.test.mjs:160:146)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/takeover-worker.mjs:213:30
+      at async withRegistrationLock (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/registration.mjs:14:62)
+      at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/takeover-worker.mjs:234:17
+      at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/native-run-guard.mjs:19:14
+      at async withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/stage/terminal-chat/terminal-lease.mjs:14:52)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/AppData/Local/Temp/ds3b1-red-base/tests/m6-mcp-https-coordinator.test.mjs:161:41)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'MCP_UPSTREAM_UNAVAILABLE'
+  }
+EXIT=1

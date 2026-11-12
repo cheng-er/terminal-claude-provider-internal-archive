@@ -1,0 +1,29 @@
+鉁?H1 reserved MCP/CLI roots, subpaths and queries return empty 404 for every method without touching extension or state (52.1923ms)
+鉁?H2 a slow never-ending body still receives the reserved rejection without invoking extension (6.8427ms)
+鉁?H2 fake request proves Authorization getter and body iterator are untouched and callbacks cannot opt out (0.3347ms)
+鉁?H3 direct handler rejects ambiguous and non-canonical targets with 400 before extension (0.2339ms)
+鉁?H3 raw HTTP ambiguous targets are refused without reaching extension (9.647ms)
+鈩?Node llhttp rejects raw control characters before the product handler; the H3 direct-handler test is the product coverage for that case.
+鉁?H4 lookalike namespaces and query-only references pass through to the original extension (8.1275ms)
+鉁?H5 original hook routing, validation and unmanaged empty 200 are unchanged (15.5326ms)
+鉁?H6 repeated rejected requests and client aborts leave no unhandled error or leaked connection (76.2221ms)
+鉁?real HTTP -> mailbox -> ACP reply -> HTTP finish -> exactly one card; queued input never typed into a chooser (286.8617ms)
+鉁?free-text/malformed questions are explicit denies without opening a chooser (13.4674ms)
+鉁?hidden real HTTP expiry and late answer cannot reverse it (87.2196ms)
+鉁?visible real HTTP expiry and late answer cannot reverse it (91.9122ms)
+鉁?HTTP abort affects only its own card; concurrent second request remains answerable (76.253ms)
+鉁?multi select toggles, removes, submits labels in original option order, mixes with single (3.1818ms)
+鉁?toggle does not extend deadline; managed and traditional expiry still differ (0.2824ms)
+鉁?explicit free-text denied; implicit CLI Other and fixed Other labels remain supported (0.7062ms)
+鉁?wrong session or wrong revision never changes selected choices; duplicate clicks rejected (0.1804ms)
+鉁?real HTTP multi-select emits successive revisions and only completes HTTP on final submit (278.9044ms)
+鉁?failed withdrawals do not spin on repeated mailbox changes or block the next chooser (5.5033ms)
+鈩?tests 19
+鈩?suites 0
+鈩?pass 19
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 3297.3755
+EXIT=0
