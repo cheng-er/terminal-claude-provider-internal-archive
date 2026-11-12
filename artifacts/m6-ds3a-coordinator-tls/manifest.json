@@ -1,0 +1,276 @@
+{
+  "job": "DS3a coordinator TLS bootstrap and unavailable degradation",
+  "baseline": "aefdda443b5b1285df0b528987cecf58bb026add",
+  "branch": "terminal-native-ds3a-coordinator-tls-1112",
+  "systemNode": "v26.13.0",
+  "node24": {
+    "path": "D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe",
+    "version": "v24.22.2",
+    "sha256": "1c331340fa6cac5e4294725959070a143fa0507195a78ad77eed7943f719aac9"
+  },
+  "openssl": {
+    "path": "C:/Program Files/Git/usr/bin/openssl.exe",
+    "sha256": "063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4"
+  },
+  "changedFiles": [
+    {
+      "file": "stage/terminal-chat/coordinator.mjs",
+      "baselineSha256": "9f721df6e0aba95c4c43169398a74cfe3eb5255a04c07a6341a439acee6c4681",
+      "currentSha256": "18b5f1f7e021255005397f8831c258904e1be6e8ba4ca9880e9adde872fccef3"
+    },
+    {
+      "file": "stage/terminal-chat/managed-bridge.mjs",
+      "baselineSha256": "da8fb10b4f6eb3b74e6a00be3567472556b0060cb43b4396a2a173b36e0514bb",
+      "currentSha256": "1b81dd500c8e72f328c1db9ee83f074316ca65edf2c146c04eb67958e824dea5"
+    },
+    {
+      "file": "stage/terminal-chat/managed-owner.mjs",
+      "baselineSha256": "c81e4d432d389fc0f5c22d11b4b35d26f4aabc2d70a93beff7e56962141c6dc2",
+      "currentSha256": "f8f8fd75f94df78095506f197cdba69de294a12b496fab3e03db1dce8f26115c"
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-coordinator.mjs",
+      "baselineSha256": "dfb5e89c15888a7392738ef6deb71c8c089da8ad13c575be08314ae7bc9da62e",
+      "currentSha256": "1ed325d7222380ca95f96e8c52f5bb4e23bae03af8453fa236c052688eed704e"
+    }
+  ],
+  "newFiles": [
+    {
+      "file": "tests/m6-mcp-coordinator-tls.test.mjs",
+      "sha256": "658760f52400fcfcfc5c45d677bf3e3bf9294e5f47d2549053c7d0778750189c",
+      "bytes": 28008
+    },
+    {
+      "file": "tests/m6-mcp-coordinator-tls-preload.mjs",
+      "sha256": "69e344ce1ad724e1f7dbd28af1bc1be1cc66e2f5552c2d300166997f3afbc4b7",
+      "bytes": 4602
+    }
+  ],
+  "verifiedModulesUnchanged": [
+    {
+      "file": "stage/terminal-chat/native-mcp-registry-tls.mjs",
+      "sha256": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266",
+      "baselineSha256": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-tls-listener.mjs",
+      "sha256": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354",
+      "baselineSha256": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-transport.mjs",
+      "sha256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+      "baselineSha256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-run-guard.mjs",
+      "sha256": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+      "baselineSha256": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/hook-request-target.mjs",
+      "sha256": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3",
+      "baselineSha256": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/hook-server.mjs",
+      "sha256": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade",
+      "baselineSha256": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-private-config.mjs",
+      "sha256": "68e7f30a1bf48eea5e4f4c3b592528382a8226886c5c809f2e44001d3497d7f6",
+      "baselineSha256": "68e7f30a1bf48eea5e4f4c3b592528382a8226886c5c809f2e44001d3497d7f6",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/managed-launcher.mjs",
+      "sha256": "5d42dfda0d8c39ef6dacc0aa090eb78d48baa2209225b70d2bac2ac3c44e1337",
+      "baselineSha256": "5d42dfda0d8c39ef6dacc0aa090eb78d48baa2209225b70d2bac2ac3c44e1337",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-launch-trust.mjs",
+      "sha256": "4d7e35cb22c60e61b177d60cf625dfb6e11419df2407ef20e76d8313af0bd9ca",
+      "baselineSha256": "4d7e35cb22c60e61b177d60cf625dfb6e11419df2407ef20e76d8313af0bd9ca",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-context.mjs",
+      "sha256": "6b25fb7e8d9f56205586442f36c03478dc9c6630baa986ca73e404d6102a9d59",
+      "baselineSha256": "6b25fb7e8d9f56205586442f36c03478dc9c6630baa986ca73e404d6102a9d59",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-admission.mjs",
+      "sha256": "c93a0959c89857c6c4a2810b634f6cca2fa8e4214abd1cddf1fdc373bf674ba3",
+      "baselineSha256": "c93a0959c89857c6c4a2810b634f6cca2fa8e4214abd1cddf1fdc373bf674ba3",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-open.mjs",
+      "sha256": "d74206099598c127a589d7e98662457db184ef1a2a00dd2a3c42b35d75dd32c2",
+      "baselineSha256": "d74206099598c127a589d7e98662457db184ef1a2a00dd2a3c42b35d75dd32c2",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-refresh.mjs",
+      "sha256": "459c153660161be0e40a5ba7016d736c79237aafe1e41f7430bfbb5f0672f2f5",
+      "baselineSha256": "459c153660161be0e40a5ba7016d736c79237aafe1e41f7430bfbb5f0672f2f5",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/coordinator-lease.mjs",
+      "sha256": "9bd2ffe70994b0cc8dd100c698ab0f94501557aa9fd12065b6b257f3b3194d93",
+      "baselineSha256": "9bd2ffe70994b0cc8dd100c698ab0f94501557aa9fd12065b6b257f3b3194d93",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/managed-boot.mjs",
+      "sha256": "d2ba2079a8a07098760040ebf552525979ebc212c8c13fab85751586d6b2d1a2",
+      "baselineSha256": "d2ba2079a8a07098760040ebf552525979ebc212c8c13fab85751586d6b2d1a2",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/hook-interactions.mjs",
+      "sha256": "212a7cee9430ff27aa6d88fea788307ad479726488aefb3ce30355f37000fad7",
+      "baselineSha256": "212a7cee9430ff27aa6d88fea788307ad479726488aefb3ce30355f37000fad7",
+      "unchanged": true
+    }
+  ],
+  "commands": [
+    {
+      "name": "node-check",
+      "command": "node --check <4 product + 2 test files>",
+      "exit": 0,
+      "log": "checks.log"
+    },
+    {
+      "name": "diff-check",
+      "command": "git -c core.whitespace=cr-at-eol diff --check",
+      "exit": 0,
+      "log": "checks.log"
+    },
+    {
+      "name": "new-suite-system",
+      "command": "node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs",
+      "exit": 0,
+      "tests": 17,
+      "pass": 17,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 89437.0885,
+      "log": "green-final-system.log"
+    },
+    {
+      "name": "new-suite-node24",
+      "command": "node-v24.22.2 --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs",
+      "exit": 0,
+      "tests": 17,
+      "pass": 17,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 88342.1716,
+      "log": "green-final-node24.log"
+    },
+    {
+      "name": "targeted-regressions",
+      "command": "node --test --test-timeout=45000 tests/m6/coordinator-flow.test.mjs tests/m6/mcp-admission-period.test.mjs tests/m6/mcp-issued.test.mjs tests/m6/mcp-refresh-cycles.test.mjs tests/m6/mcp-open-publication.test.mjs tests/m6/mcp-takeover-recovery.test.mjs",
+      "exit": 0,
+      "tests": 36,
+      "pass": 36,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 90244.2661,
+      "log": "regression-targeted-final2.log"
+    },
+    {
+      "name": "targeted-regressions-transient",
+      "command": "same as above",
+      "exit": 1,
+      "tests": 36,
+      "pass": 35,
+      "fail": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "note": "Windows EPERM rename in mcp-admission-period; isolated rerun 7/7",
+      "log": "regression-targeted-final.log"
+    },
+    {
+      "name": "admission-period-retry",
+      "command": "node --test --test-timeout=45000 tests/m6/mcp-admission-period.test.mjs",
+      "exit": 0,
+      "tests": 7,
+      "pass": 7,
+      "fail": 0,
+      "log": "regression-admission-period-retry.log"
+    },
+    {
+      "name": "http19",
+      "command": "node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs",
+      "exit": 0,
+      "tests": 19,
+      "pass": 19,
+      "fail": 0,
+      "log": "http19-final.log"
+    },
+    {
+      "name": "old-http-mcp-expected-red",
+      "command": "node --test --test-timeout=45000 tests/m6/mcp-coordinator.test.mjs",
+      "exit": 1,
+      "tests": 7,
+      "pass": 0,
+      "fail": 7,
+      "note": "expected: HTTP namespace pre-reject turns old 200/503 into 404",
+      "log": "old-mcp-coordinator-expected-red.log"
+    },
+    {
+      "name": "red-baseline-subset",
+      "command": "M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 --test-name-pattern=... tests/m6-mcp-coordinator-tls.test.mjs (aefdda4 short-path copy)",
+      "exit": 1,
+      "tests": 6,
+      "pass": 0,
+      "fail": 6,
+      "note": "behavioral red only; no ERR_MODULE_NOT_FOUND",
+      "log": "red-baseline-subset.log"
+    },
+    {
+      "name": "red-baseline-f7",
+      "command": "same baseline, F7 pattern",
+      "exit": 1,
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "note": "timeout waiting for mcp-listening",
+      "log": "red-baseline-f7.log"
+    }
+  ],
+  "resources": {
+    "leftoverNodeProcessesOfWorktree": 0,
+    "ourListeningSockets": 0,
+    "forbiddenPortListenersPreexisting": [
+      16868,
+      18468
+    ],
+    "forbiddenPortsTouched": false,
+    "tempBaseline": "removed",
+    "repoBaselineCopy": "removed",
+    "debugScripts": "removed"
+  },
+  "outOfScope": [
+    "prepareRun HTTPS URL and three https expectations (DS3b)",
+    "real Claude / real daemon / model",
+    "business MCP initialize/tools/call",
+    "deployment and CA lifecycle/rotation"
+  ],
+  "productCommit": "0c0350628335862f616894620e1b102ce905c413"
+}

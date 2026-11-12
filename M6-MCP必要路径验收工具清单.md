@@ -79,6 +79,8 @@ Node：`v26.13.0`
 
 前置：系统 Node `v26.13.0` 与固定 Node24 `D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe`（SHA256 `1c331340fa6cac5e4294725959070a143fa0507195a78ad77eed7943f719aac9`）；pinned OpenSSL `C:/Program Files/Git/usr/bin/openssl.exe`（SHA256 `063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4`）；Windows 当前用户。不启动真实 daemon/Claude/模型；不占用 `16868/18468/19660/19468/19662`；coordinator 的 daemon 连接由测试 fake SDK preload 提供；监听端口由测试用 `net.listen(0)` 临时分配；不读写真实 runtime、用户 CA、环境变量。
 
+**长路径前置（返工 1 起必须）**：本 suite 的 TLS fixture 在长路径下会因 OpenSSL `File name too long` 失败。所有新 suite 命令都必须在测试子进程环境设 `M6_TLS_SHORT_ROOT=1`（短根为 cwd 下 `.m6tls`）；该变量只传给本次测试子进程，不改用户环境。命令示例：`M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs`。
+
 | 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
 |---|---|---|---|
 | 新 suite 红（aefdda4 原产品） | 在 aefdda4 的短路径副本中 `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 --test-name-pattern='F1 coordinator|F2 an incomplete|F3 invalid TLS policy|F4 prepareRun|F5 graceful close|F6 a running' tests/m6-mcp-coordinator-tls.test.mjs` | 0 pass / 6 fail；失败均为行为性（等待 `mcp-listening`/`mcp-disabled`/`mcp-unavailable` 超时；`prepareRun` 缺拒绝），无 `ERR_MODULE_NOT_FOUND` | `artifacts/m6-ds3a-coordinator-tls/red-baseline-subset.log` |
@@ -88,9 +90,22 @@ Node：`v26.13.0`
 | HTTP19 | 先 `New-Item -ItemType Directory -Force tests/r3/tmp`，再 `node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs` | 19 tests / 19 pass / 0 fail；exit 0；3.32s | `http19-final.log` |
 | 旧 HTTP MCP 7 项（预期红，不计回归） | `node --test --test-timeout=45000 tests/m6/mcp-coordinator.test.mjs` | 0 pass / 7 fail；exit 1；实际 404 vs 预期 200/503 | `old-mcp-coordinator-expected-red.log` |
 
+### 3c-1 返工 1（显式 `native-mcp-status.json`）
+
+R1 删除了 bridge 读 coordinator ndjson 的 `mcpListenerStatus`，改为 coordinator 用 `atomicJson` 覆盖写 `native-mcp-status.json`（`version/pid/token/state/code/at`），bridge 只在状态文件 pid/token 与当前 lease 一致时采信；`available` 后 `readReadyMcpContext` 失败也降级。R2 新增 listenerAlive gate、逐缺字段、状态文件六种边界、完整 runtime bootstrap/server-error 后的真实 ManagedBridge open 回归。返工后新 suite 为 24 tests。
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 返工 1 新 suite 绿（系统 Node） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 24 tests / 24 pass / 0 fail / 0 skip / 0 cancel；exit 0；96.19s | `artifacts/m6-ds3a-coordinator-tls/rework1/green-system.log` |
+| 返工 1 新 suite 绿（固定 Node24） | `M6_TLS_SHORT_ROOT=1 & '<node24>' --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs` | 24 tests / 24 pass / 0 fail；exit 0；96.72s | `rework1/green-node24.log` |
+| R1/R2 红（0c03506 原产品） | 在 0c03506 短路径副本中 `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 --test-name-pattern='R1 a running server error|R2 status file' tests/m6-mcp-coordinator-tls.test.mjs` | 0 pass / 2 fail；exit 1；server-error open 27.20s 后 `MCP_UPSTREAM_UNAVAILABLE`，状态文件测试 10.05s 未采信显式状态 | `rework1/red-r1-status-on-0c03506.log` |
+| listenerAlive 变异 | 在自有 mut 副本删除 `&&listenerAlive()` 后同命令 `--test-name-pattern='R2 listenerAlive'` | 0 pass / 1 fail；exit 1；`Missing expected rejection` | `rework1/mut-listener-gate.log` |
+| 返工 1 定点回归 | 同 §3c 六文件命令 | 36 tests / 36 pass / 0 fail；exit 0；88.13s | `rework1/regression-targeted.log` |
+| 返工 1 HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19 tests / 19 pass / 0 fail；exit 0；3.30s | `rework1/http19.log` |
+
 边界与清理：
 
-- 每个 case 在 `artifacts/m6-ds3a-coordinator-tls/<case>-<uuid>/`；TLS 材料由 `tests/m6-mcp-registry-tls-fixtures.mjs` 生成，测试只删除本次自有的 `run-*` 根；子进程在 `t.after` 中 kill/await；不写、不复制私钥到证据。
+- 每个 case 在 `artifacts/m6-ds3a-coordinator-tls/<case>-<uuid>/`；TLS 材料由 `tests/m6-mcp-registry-tls-fixtures.mjs` 生成，测试只删除本次自有的 `run-*` 根；短根 `.m6tls` 在测试后由执行者按本次绝对路径清理。子进程在 `t.after` 中 kill/await；不写、不复制私钥到证据。
 - 故障注入只在 `tests/m6-mcp-coordinator-tls-preload.mjs` 的子进程内替换（首次 `coordinator.lock` 读、`https.createServer` 的 server error、`mcp.close` 失败），子进程退出即消失；产品无测试故障开关。
 - 覆盖 F1 监听/TLS/HTTP hooks、F2 旧/不全 runtime 与 open 降级、F3 五类 bootstrap 失败、F4 锁丢失与 prepareRun 谓词、F5 关闭顺序/在途结算/结算失败、F6 运行中 server-error、F7 同 ref/端口重启。未覆盖 prepareRun HTTPS URL、三处 `https` 期望、真实 Claude、业务 MCP 与部署（DS3b）。
 

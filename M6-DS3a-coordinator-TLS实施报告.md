@@ -168,3 +168,64 @@ Object.freeze({origin, tlsRef:Object.freeze({version,kind,id,sha256}), assertReg
 - 测试：`tests/m6-mcp-coordinator-tls.test.mjs`、`tests/m6-mcp-coordinator-tls-preload.mjs`。
 - 文档：本报告；`M6-MCP必要路径验收工具清单.md` §3c/§5 更新。
 - 证据：`artifacts/m6-ds3a-coordinator-tls/`（`manifest.json`、`hashes.json`、红/绿/回归/HTTP19 日志）。
+
+## 返工 1（独验 R1–R3）
+
+状态：DONE。基线/父提交 `0c0350628335862f616894620e1b102ce905c413`；本返工独立本地提交。R1–R3 全部处理；F6 真实在途 HTTPS route 结算、F7 已发布旧 HTTPS route 拒绝两项按裁定转 DS3b。
+
+### 1. R1 状态通道
+
+- **删除** `ManagedBridge.mcpListenerStatus`（不再读 coordinator ndjson，不把诊断日志当控制通道）。
+- coordinator 在 registry 目录用现有 `atomicJson` 整体覆盖写 `native-mcp-status.json`，内容固定为 `{version:1,pid,token,state,code,at}`；`token` 为本次 `coordinator.lock` token，不含 origin/TLS/secret/路径。
+- 写入时机（`coordinator.mjs:37,73,81,86,90,93,104,210`）：进入 MCP 流程 `starting`；旧/不全 runtime `disabled` + `MCP_DISABLED`；listener 就绪 `available`；bootstrap 失败 `unavailable` + 模块码；运行中 server-error `unavailable` + `MCP_TLS_LISTENER_SERVER_ERROR`；锁丢失 `unavailable` + `MCP_COORDINATOR_LEASE_LOST`；关闭 `unavailable` + `MCP_COORDINATOR_STOPPED`。
+- bridge 读取（`managed-bridge.mjs:65-90`）：先 `readCoordinatorLease` 取当前 pid/token，仅当状态文件 pid/token 与 lease 完全一致才采信；缺失、pid/token 不一致、解析失败、`starting` 超时（默认 10s，`mcpStatusTimeoutMs` 可缩短）→ 一律 null/不可用。读取异常（EISDIR/EPERM 等）立即降级，不抛出。
+- `available` 时才走 `readReadyMcpContext`；该步失败/超时（默认 20s，`mcpContextTimeoutMs` 可缩短）记录 `mcp-context-unavailable` 并返回 null，open 继续，不再抛 `MCP_UPSTREAM_UNAVAILABLE` 卡住终端。
+- 旧/不全 runtime 的 1s 短探测保留，不读状态文件。`native-mcp-context` 的结构与 `ready` 语义未改。
+
+### 2. R2 测试补齐
+
+| 缺口 | 新增测试 | 结果 |
+|---|---|---|
+| listenerAlive gate | `R2 listenerAlive gate rejects prepareRun, acceptOpen and verifiedOpen without invalidating the connection`（test:272） | 绿；删除 `&&listenerAlive()` 变异后 0/1 fail（`Missing expected rejection`） |
+| F2 逐缺字段 | `F2 a complete runtime missing port/tlsRef/verification disables MCP`（test:135 起 3 项） | 绿；均 `mcp-disabled.reason=incomplete-runtime`，状态文件 `disabled/MCP_DISABLED`，hooks 200，exit 0 |
+| F3 bootstrap 失败后的正式 open | `R1 a full-runtime bootstrap failure lets the real bridge open continue with an unavailable notice`（test:386） | 绿；open <5s、无 `nativeMcpOpen`、binding 保持 running、`mcp-control-unavailable`，code `MCP_TLS_POLICY_INVALID` |
+| F6 server-error 后的正式 open | `R1 a running server error lets the real bridge open continue with an unavailable notice`（test:399） | 绿；真实 coordinator + preload server error 后 open <5s、无 `nativeMcpOpen`、notice 存在、binding 保持 running |
+| 状态文件边界 | `R2 status file missing, mismatch, corrupt, starting timeout, EISDIR and context failure all degrade`（test:291） | 绿；缺失/pid 错/token 错/损坏/starting 超时/EISDIR/available 但 context 失败均 null；匹配 available + ready context 正例成功 |
+| F1 状态 | F1 新增 available/pid/token/code 断言 | 绿 |
+| F4/F6 状态 | F4 新增 lease lost/stopped unavailable 断言；F6 新增 server-error 状态断言 | 绿 |
+
+F3/F6 的 open 测试使用真实 `ManagedBridge.open`、真实 coordinator 子进程、真实 status 文件/lease 和 fake daemon；preload 只替换 fake SDK、server-error 与关闭顺序/失败 seam。未用 legacy HTTP 合成 route 冒充 HTTPS 在途/旧 route。
+
+### 3. R3 证据
+
+- 首轮证据仍在 `artifacts/m6-ds3a-coordinator-tls/`（`manifest.json`、`hashes.json`、红/绿/回归/HTTP19 日志），本轮以 `git add -f` 纳入提交。
+- 返工证据在 `artifacts/m6-ds3a-coordinator-tls/rework1/`：`green-system.log`、`green-node24.log`、`red-r1-status-on-0c03506.log`、`mut-listener-gate.log`、`regression-targeted.log`、`http19.log`，以及 `evidence-sha256.json`。
+- 首轮 `manifest.json` 的 `productCommit` 为 `0c03506…`，其 `changedFiles` 对应该提交；本轮 HEAD 已变，首轮 hash 只作历史证据，不作为本轮产品 hash 结论。`evidence-sha256.json` 记录首轮与返工证据文件的 SHA256 及字节数。
+
+### 4. 返工验证
+
+| 项目 | 命令/结果 | 证据 |
+|---|---|---|
+| 新 suite / 系统 Node | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs`；24/24 pass，exit 0，96.19s | `rework1/green-system.log` |
+| 新 suite / 固定 Node24 | 同命令 + Node24；24/24 pass，exit 0，96.72s | `rework1/green-node24.log` |
+| R1/R2 红（0c03506） | 短路径副本，`--test-name-pattern='R1 a running server error|R2 status file'`；0/2 fail，exit 1；server-error open 27.20s 后 `MCP_UPSTREAM_UNAVAILABLE`，状态文件测试 10.05s | `rework1/red-r1-status-on-0c03506.log` |
+| listenerAlive 变异 | 自有 mut 副本删除 `&&listenerAlive()`；0/1 fail，exit 1 | `rework1/mut-listener-gate.log` |
+| 定点回归 | 六文件同原单；36/36 pass，exit 0，88.13s | `rework1/regression-targeted.log` |
+| HTTP19 | 同原单；19/19 pass，exit 0，3.30s | `rework1/http19.log` |
+| 语法/空白 | `node --check` 6 文件 exit 0；`git -c core.whitespace=cr-at-eol diff --check` exit 0 | 本报告/`rework1/evidence-sha256.json` |
+
+### 5. 改动位置（返工）
+
+- `stage/terminal-chat/coordinator.mjs:24,37`：状态文件路径与 `writeMcpStatus`。
+- `stage/terminal-chat/coordinator.mjs:73,77,81,86,90,93,104,210`：disabled/starting/available/unavailable/lease-lost/stopped 写入。
+- `stage/terminal-chat/managed-bridge.mjs:14,53-90`：`mcpStatusTimeoutMs`/`mcpContextTimeoutMs`、`readMcpStatus`、lease 绑定、context 失败降级。
+- `tests/m6-mcp-coordinator-tls.test.mjs:135,272,291,386,399`：F2 逐缺字段、listenerAlive、状态文件、F3/F6 正式 open 回归。
+- `M6-MCP必要路径验收工具清单.md` §3c：`M6_TLS_SHORT_ROOT=1` 前置与返工 1 命令/结果。
+
+### 6. 返工残余边界
+
+1. 状态文件是瞬时覆盖记录，不是业务 schema；每次启动覆盖，旧文件 pid/token 不匹配即不采信。
+2. bridge 在完整 runtime 下最多等状态 10s（可配置）；`available` 后 context 最多等 20s（可配置），失败均降级继续 open。状态文件写失败只记诊断，bridge 以缺失/超时按不可用处理。
+3. 运行期 `available` 被读到时若 server-error 恰在 `readReadyMcpContext` 期间发生，bridge 可能仍签发一次 open；coordinator 的 `activeConnection/listenerAlive` 会拒绝该 open，owner 现有通道会显示不可用。该竞态未作为已证实签发问题；R1 回归测试的是错误后 open。
+4. F6 的真实在途 HTTPS route 结算、F7 对已发布旧 HTTPS route 的拒绝，按裁定转 DS3b；本段 F5 的 legacy HTTP route 只验证 transport 结算原语。
+5. 未启动真实 daemon/Claude/模型/浏览器；未改用户 CA/env/配置；未触碰禁用端口或历史 PID 30336。

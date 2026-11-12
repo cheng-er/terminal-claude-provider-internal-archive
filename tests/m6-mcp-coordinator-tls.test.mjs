@@ -17,6 +17,8 @@ import {defaults} from '../stage/terminal-chat/managed-contract.mjs';
 import {atomicJson} from '../stage/terminal-chat/registration.mjs';
 import {managedNoticeEvent} from '../stage/terminal-chat/managed-notice.mjs';
 import {nativeRunStatus} from '../stage/terminal-chat/native-run-guard.mjs';
+import {createMcpContext} from '../stage/terminal-chat/native-mcp-context.mjs';
+import {processCreated} from '../stage/terminal-chat/process-created.mjs';
 
 const work=path.resolve(import.meta.dirname,'..');
 const root=path.join(work,'artifacts','m6-ds3a-coordinator-tls');
@@ -78,7 +80,24 @@ async function writeHookRegistration(directory){await fs.writeFile(path.join(dir
 async function assertPortClosed(port){await assert.rejects(new Promise((resolve,reject)=>{const socket=net.connect(port,'127.0.0.1',()=>{socket.destroy();resolve();});socket.once('error',reject);}),/ECONNREFUSED/);}
 async function tlsFixture(){const f=await makeStore();const ca=makeCa(f.base),leaf=makeLeaf(ca,f.base),tlsRef=await f.store.registryTls.provision({materials:makeMaterials(ca,leaf),assertRegistryOwner:()=>true});return {f,ca,leaf,tlsRef};}
 const cleanupTls=(t,f)=>t.after(()=>fs.rm(f.base,{recursive:true,force:true}));
-function fullRuntime({dir,privateRoot,port,tlsRef,hookPort}){return {managedEnabled:false,hookPort,nativeMcpPrivateRoot:privateRoot,nativeMcpHttpsPort:port,nativeMcpTlsRef:tlsRef,nativeMcpTlsVerification:tlsVerification};}
+function fullRuntime({dir,privateRoot,port,tlsRef,hookPort,managedEnabled=false,verification=tlsVerification}){return {managedEnabled,hookPort,nativeMcpPrivateRoot:privateRoot,nativeMcpHttpsPort:port,nativeMcpTlsRef:tlsRef,nativeMcpTlsVerification:verification};}
+const statusPath=directory=>path.join(directory,'native-mcp-status.json');
+async function readStatusFile(directory){try{return JSON.parse(await fs.readFile(statusPath(directory),'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
+async function waitStatusFile(directory,predicate,{timeout=15000}={}){
+ const deadline=Date.now()+timeout;
+ while(Date.now()<deadline){const row=await readStatusFile(directory);if(row&&predicate(row))return row;await delay(100);}
+ throw Error('status file did not match; last='+JSON.stringify(await readStatusFile(directory)));
+}
+async function prepareManagedSession(directory,sid,agentId,terminalId,workspaceId,runId,sessionId){
+ const options=defaults();
+ await atomicJson(path.join(directory,'managed',sid+'.json'),{v:1,agentId,acpSessionId:sid,cwd:directory,workspaceId,terminalWorkspaceId:workspaceId,runId,epoch:1,terminalId,claudeSessionId:sessionId,state:'running',pendingOptions:options,effectiveOptions:options});
+ await atomicJson(path.join(directory,terminalId+'.json'),{v:1,terminalId,runId,sessionId,managedAgentId:agentId,managedSessionId:sid,workspaceId,cwd:directory,startId:'start',generation:0,transcriptPath:path.join(directory,'transcript.jsonl'),ended:false});
+}
+async function waitBinding(directory,sid,predicate,{timeout=15000}={}){
+ const file=path.join(directory,'managed',sid+'.json'),deadline=Date.now()+timeout;
+ while(Date.now()<deadline){try{const row=JSON.parse(await fs.readFile(file,'utf8'));if(predicate(row))return row;}catch{}await delay(100);}
+ throw Error('binding did not match; last='+await fs.readFile(file,'utf8').catch(()=>'<missing>'));
+}
 
 test('F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MCP-free',async t=>{
  const {f,ca,tlsRef}=await tlsFixture(),httpsPort=await freePort(),hookPort=await freePort();
@@ -87,6 +106,8 @@ test('F1 coordinator binds the provisioned HTTPS listener and HTTP hooks stay MC
  const listening=await waitForEvent(h,'mcp-listening');
  assert.equal(listening.origin,'https://127.0.0.1:'+httpsPort);
  assert.equal(listening.tlsRef,tlsRef.id);
+ const status=await readStatusFile(h.dir),lease=JSON.parse(await fs.readFile(path.join(h.dir,'coordinator.lock'),'utf8'));
+ assert.equal(status.state,'available');assert.equal(status.pid,h.child.pid);assert.equal(status.token,lease.token);assert.equal(status.code,null);
  const page=await httpsRequest({port:httpsPort,path:'/',ca:ca.certPem});
  assert.equal(page.status,404);
  await writeHookRegistration(h.dir);
@@ -110,6 +131,20 @@ test('F2 an incomplete runtime disables MCP and hooks keep working',async t=>{
  assert.equal((await httpRequest({port:hookPort,path:'/terminal-chat/Stop',method:'POST',headers:{'x-paseo-terminal-id':'terminal-hook'},body:JSON.stringify({hook_event_name:'Stop',session_id:'session-hook'})})).status,200);
  assert.equal((await stopCoordinator(h)).code,0);
 });
+
+for(const missing of ['port','tlsRef','verification']){
+ test('F2 a complete runtime missing '+missing+' disables MCP',async t=>{
+  const hookPort=await freePort(),httpsPort=await freePort(),ref={version:1,kind:'registry-tls',id:randomUUID(),sha256:'a'.repeat(64)};
+  const h=await startCoordinator(t,{name:'f2-missing-'+missing,runtime:dir=>{const value={managedEnabled:false,hookPort,nativeMcpPrivateRoot:path.join(dir,'private'),nativeMcpHttpsPort:httpsPort,nativeMcpTlsRef:ref,nativeMcpTlsVerification:tlsVerification};if(missing==='port')delete value.nativeMcpHttpsPort;if(missing==='tlsRef')delete value.nativeMcpTlsRef;if(missing==='verification')delete value.nativeMcpTlsVerification;return value;}});
+  const disabled=await waitForEvent(h,'mcp-disabled');assert.equal(disabled.reason,'incomplete-runtime');
+  const lock=JSON.parse(await fs.readFile(path.join(h.dir,'coordinator.lock'),'utf8')),status=await readStatusFile(h.dir);
+  assert.equal(status.state,'disabled');assert.equal(status.code,'MCP_DISABLED');assert.equal(status.pid,h.child.pid);assert.equal(status.token,lock.token);
+  assert.equal((await readCoordinatorLog(h)).some(row=>row.event==='mcp-listening'),false);
+  await writeHookRegistration(h.dir);
+  assert.equal((await httpRequest({port:hookPort,path:'/terminal-chat/Stop',method:'POST',headers:{'x-paseo-terminal-id':'terminal-hook'},body:JSON.stringify({hook_event_name:'Stop',session_id:'session-hook'})})).status,200);
+  assert.equal((await stopCoordinator(h)).code,0);
+ });
+}
 
 test('F2 formal open does not wait for a legacy MCP context',async t=>{
  const directory=await makeCase(t,'f2-open'),sid='terminal-f2b',runtimeFile=path.join(directory,'runtime.json');
@@ -157,6 +192,7 @@ test('F3 invalid TLS policy enters mcp-unavailable and keeps hooks alive',async 
  const h=await startCoordinator(t,{name:'f3-policy',runtime:dir=>({managedEnabled:false,hookPort,nativeMcpPrivateRoot:path.join(dir,'private'),nativeMcpHttpsPort:httpsPort,nativeMcpTlsRef:{version:1,kind:'registry-tls',id:randomUUID(),sha256:'a'.repeat(64)},nativeMcpTlsVerification:{...tlsVerification,maxValidityMs:-1}})});
  const unavailable=await waitForEvent(h,'mcp-unavailable');
  assert.equal(unavailable.code,'MCP_TLS_POLICY_INVALID');
+ const status=await readStatusFile(h.dir);assert.equal(status.state,'unavailable');assert.equal(status.code,'MCP_TLS_POLICY_INVALID');
  assert.equal((await readCoordinatorLog(h)).some(row=>row.event==='mcp-listening'),false);
  await writeHookRegistration(h.dir);
  assert.equal((await httpRequest({port:hookPort,path:'/terminal-chat/Stop',method:'POST',headers:{'x-paseo-terminal-id':'terminal-hook'},body:JSON.stringify({hook_event_name:'Stop',session_id:'session-hook'})})).status,200);
@@ -213,6 +249,7 @@ test('F4 replacing the coordinator lock stops accepting and revokes MCP before t
  const lockFile=path.join(h.dir,'coordinator.lock'),lease=JSON.parse(await fs.readFile(lockFile,'utf8'));
  await fs.writeFile(lockFile,JSON.stringify({...lease,token:randomUUID()}));
  await waitForCall(h,'listener-stop-accepting',{timeout:5000});
+ await waitStatusFile(h.dir,row=>row.state==='unavailable'&&(row.code==='MCP_COORDINATOR_LEASE_LOST'||row.code==='MCP_COORDINATOR_STOPPED'),{timeout:5000});
  const request=await httpsRequest({port:httpsPort,path:'/',ca:ca.certPem}).then(value=>({status:value.status}),error=>({error}));
  assert(request.status===503||request.error,'new HTTPS request succeeded after lock loss');
  const result=await stopCoordinator(h);
@@ -230,6 +267,43 @@ test('F4 prepareRun rejects immediately when the lock predicate is false',async 
  const binding=await recoveryLease(directory,sid,lease=>mcp.acceptOpen({agentId:'actor',acpSessionId:sid,state:'new',epoch:0},intent,{lease,file:path.join(directory,'managed',sid+'.json')}));
  await fs.writeFile(lock,JSON.stringify({pid:process.pid,token:randomUUID(),startedAt:new Date().toISOString()}));
  await assert.rejects(recoveryLease(directory,sid,lease=>mcp.prepareRun({...binding,runId:'run-f4',epoch:1,state:'starting'},{lease})),{code:'MCP_UPSTREAM_UNAVAILABLE'});
+});
+
+test('R2 listenerAlive gate rejects prepareRun, acceptOpen and verifiedOpen without invalidating the connection',async t=>{
+ const directory=await makeCase(t,'r2-listener-gate',{cleanup:false}),privateRoot=path.join(directory,'private'),lock=path.join(directory,'coordinator.lock'),bootToken=randomUUID();
+ await fs.writeFile(lock,JSON.stringify({pid:process.pid,token:bootToken,startedAt:new Date().toISOString()}));
+ let alive=true;
+ const mcp=await createNativeMcpCoordinator({directory,runtime:{nativeMcpPrivateRoot:privateRoot,hookPort:1},url:'ws://127.0.0.1:1/ws',bootToken,connectionAlive:()=>true,listenerAlive:()=>alive});
+ t.after(async()=>{try{await mcp.close();}catch{}try{await fs.rm(privateRoot,{recursive:true,force:true});}catch{}await fs.rm(directory,{recursive:true,force:true});});
+ await mcp.connected(await mcp.connecting());
+ const sid='terminal-r2gate';
+ const issue=async()=>recoveryLease(directory,sid,async lease=>{const issued=await issueMcpOpen(directory,sid,{agentId:'actor',lifecycleGeneration:randomUUID(),context:mcp.context.snapshot(),lease});return {agentId:'actor',acpSessionId:sid,nativeMcpOpen:{version:1,generation:issued.generation,ref:null}};});
+ const accept=proposal=>recoveryLease(directory,sid,lease=>mcp.acceptOpen({agentId:'actor',acpSessionId:sid,state:'new',epoch:0},proposal,{lease,file:path.join(directory,'managed',sid+'.json')}));
+ const binding=await accept(await issue());
+ assert(mcp.verifiedOpen(sid),'verifiedOpen should be present while listenerAlive');
+ await recoveryLease(directory,sid,lease=>mcp.prepareRun({...binding,runId:'run-r2',epoch:1,state:'starting'},{lease}));
+ alive=false;
+ await assert.rejects(recoveryLease(directory,sid,lease=>mcp.prepareRun({...binding,runId:'run-r2b',epoch:2,state:'starting'},{lease})),{code:'MCP_UPSTREAM_UNAVAILABLE'});
+ assert.equal(mcp.verifiedOpen(sid),null);
+ await assert.rejects(accept(await issue()),{code:'MCP_UPSTREAM_UNAVAILABLE'});
+});
+
+test('R2 status file missing, mismatch, corrupt, starting timeout, EISDIR and context failure all degrade',async t=>{
+ const directory=await makeCase(t,'r2-status'),runtime={managedEnabled:true,url:'ws://127.0.0.1:1/ws',nativeMcpPrivateRoot:path.join(directory,'private'),nativeMcpHttpsPort:1,nativeMcpTlsRef:{version:1,kind:'registry-tls',id:randomUUID(),sha256:'a'.repeat(64)},nativeMcpTlsVerification:tlsVerification};
+ const bridge=new ManagedBridge({directory,runtimeFile:path.join(directory,'runtime.json'),log(){},mcpStatusTimeoutMs:300,mcpContextTimeoutMs:300});
+ await fs.writeFile(path.join(directory,'coordinator.lock'),JSON.stringify({pid:process.pid,token:'current',startedAt:new Date().toISOString()}));
+ const file=statusPath(directory),write=row=>fs.writeFile(file,JSON.stringify({version:1,pid:process.pid,token:'current',state:'unavailable',code:'R2_TEST',at:new Date().toISOString(),...row}));
+ const measure=async()=>{const started=Date.now();const value=await bridge.mcpBootContext(runtime);return {value,elapsed:Date.now()-started};};
+ let result=await measure();assert.equal(result.value,null);assert(result.elapsed>=200&&result.elapsed<2000,'missing '+result.elapsed);
+ await write({pid:process.pid+1});result=await measure();assert.equal(result.value,null);assert(result.elapsed>=200&&result.elapsed<2000,'pid mismatch '+result.elapsed);
+ await write({token:'old-token'});result=await measure();assert.equal(result.value,null);assert(result.elapsed>=200&&result.elapsed<2000,'token mismatch '+result.elapsed);
+ await fs.writeFile(file,'{bad');result=await measure();assert.equal(result.value,null);assert(result.elapsed<1000,'corrupt '+result.elapsed);
+ await write({state:'starting',code:null});result=await measure();assert.equal(result.value,null);assert(result.elapsed>=200&&result.elapsed<2000,'starting '+result.elapsed);
+ await write({state:'available',code:null});result=await measure();assert.equal(result.value,null);assert(result.elapsed>=200&&result.elapsed<2000,'context failure '+result.elapsed);
+ await fs.rm(file);await fs.mkdir(file);result=await measure();assert.equal(result.value,null);assert(result.elapsed<1500,'eisdir '+result.elapsed);
+ await fs.rm(file,{recursive:true,force:true});
+ const context=createMcpContext({directory,url:runtime.url,bootToken:'current',processCreated:await processCreated(process.pid,()=>{})});await context.connected(await context.connecting());
+ await write({state:'available',code:null});result=await measure();assert.equal(result.value?.ready,true);assert(result.elapsed<2000,'ready context '+result.elapsed);
 });
 
 test('F5 graceful close follows invalidate, stop accepting, mcp close, listener close',async t=>{
@@ -297,6 +371,7 @@ test('F6 a running listener server error turns MCP unavailable while hooks conti
  await waitForEvent(h,'mcp-listening');
  const unavailable=await waitForEvent(h,'mcp-unavailable',{predicate:row=>row.code==='MCP_TLS_LISTENER_SERVER_ERROR'});
  assert.equal(unavailable.reason,'server-error');
+ const status=await readStatusFile(h.dir);assert.equal(status.state,'unavailable');assert.equal(status.code,'MCP_TLS_LISTENER_SERVER_ERROR');
  await waitForCall(h,'mcp-close-end',{timeout:10000});
  await writeHookRegistration(h.dir);
  assert.equal((await httpRequest({port:hookPort,path:'/terminal-chat/Stop',method:'POST',headers:{'x-paseo-terminal-id':'terminal-hook'},body:JSON.stringify({hook_event_name:'Stop',session_id:'session-hook'})})).status,200);
@@ -304,6 +379,35 @@ test('F6 a running listener server error turns MCP unavailable while hooks conti
  assert(request.error||request.status===503);
  const result=await stopCoordinator(h);
  assert.equal(result.code,1);assert(h.stderr().includes('injected server error'),h.stderr());
+});
+
+function formalEnv(t,agentId){const keys=['PASEO_AGENT_ID','TERMINAL_CHAT_FORMAL_PROVIDER','TERMINAL_CHAT_LIFECYCLE_GENERATION'],before=Object.fromEntries(keys.map(key=>[key,process.env[key]]));Object.assign(process.env,{PASEO_AGENT_ID:agentId,TERMINAL_CHAT_FORMAL_PROVIDER:'1',TERMINAL_CHAT_LIFECYCLE_GENERATION:randomUUID()});t.after(()=>{for(const key of keys)if(before[key]===undefined)delete process.env[key];else process.env[key]=before[key];});}
+
+test('R1 a full-runtime bootstrap failure lets the real bridge open continue with an unavailable notice',async t=>{
+ const hookPort=await freePort(),httpsPort=await freePort(),sid='terminal-r1f3',agentId='actor',terminalId='term-r1f3',workspaceId='ws',runId='run-r1f3',sessionId=randomUUID();
+ const h=await startCoordinator(t,{name:'r1-f3-open',runtime:dir=>({managedEnabled:true,hookPort,nativeMcpPrivateRoot:path.join(dir,'private'),nativeMcpHttpsPort:httpsPort,nativeMcpTlsRef:{version:1,kind:'registry-tls',id:randomUUID(),sha256:'a'.repeat(64)},nativeMcpTlsVerification:{...tlsVerification,maxValidityMs:-1}}),inject:{terminals:[{id:terminalId,workspaceId,name:'owned'}],agents:{[agentId]:{id:agentId,provider:'terminal-claude',persistence:{sessionId:sid},cwd:process.cwd(),workspaceId,title:'owned'}}}});
+ await prepareManagedSession(h.dir,sid,agentId,terminalId,workspaceId,runId,sessionId);
+ await waitForEvent(h,'mcp-unavailable');
+ formalEnv(t,agentId);
+ const bridge=new ManagedBridge({directory:h.dir,runtimeFile:path.join(h.dir,'terminal-chat-runtime.json'),log(){},mcpStatusTimeoutMs:2000,mcpContextTimeoutMs:500});bridge.bootCoordinator=async()=>{};
+ const started=Date.now();await bridge.open(sid,h.dir,true,{mcpServers:[]});const elapsed=Date.now()-started;
+ assert.equal(bridge.openFailed,false);assert(elapsed<5000,'open waited '+elapsed+'ms');assert.equal(bridge.intent.nativeMcpOpen,undefined);
+ const binding=await waitBinding(h.dir,sid,row=>row.mcpAvailability?.code);assert.equal(binding.state,'running');assert.equal(binding.archived,undefined);assert.equal(binding.notice?.kind,'mcp-control-unavailable');assert.equal(binding.mcpAvailability.code,'MCP_TLS_POLICY_INVALID');
+ assert.equal((await stopCoordinator(h)).code,0);
+});
+
+test('R1 a running server error lets the real bridge open continue with an unavailable notice',async t=>{
+ const {f,tlsRef}=await tlsFixture(),httpsPort=await freePort(),hookPort=await freePort(),directory=f.registry,sid='terminal-r1f6',agentId='actor',terminalId='term-r1f6',workspaceId='ws',runId='run-r1f6',sessionId=randomUUID();
+ const h=await startCoordinator(t,{name:'r1-f6-open',dir:directory,runtime:fullRuntime({privateRoot:f.privateRoot,port:httpsPort,tlsRef,hookPort,managedEnabled:true}),inject:{terminals:[{id:terminalId,workspaceId,name:'owned'}],agents:{[agentId]:{id:agentId,provider:'terminal-claude',persistence:{sessionId:sid},cwd:directory,workspaceId,title:'owned'}},injectServerErrorMs:1200}});
+ cleanupTls(t,f);
+ await prepareManagedSession(directory,sid,agentId,terminalId,workspaceId,runId,sessionId);
+ await waitForEvent(h,'mcp-listening');await waitForEvent(h,'mcp-unavailable',{predicate:row=>row.code==='MCP_TLS_LISTENER_SERVER_ERROR'});await waitForCall(h,'mcp-close-end',{timeout:10000});
+ formalEnv(t,agentId);
+ const bridge=new ManagedBridge({directory,runtimeFile:path.join(directory,'terminal-chat-runtime.json'),log(){},mcpStatusTimeoutMs:2000,mcpContextTimeoutMs:500});bridge.bootCoordinator=async()=>{};
+ const started=Date.now();await bridge.open(sid,directory,true,{mcpServers:[]});const elapsed=Date.now()-started;
+ assert.equal(bridge.openFailed,false);assert(elapsed<5000,'open waited '+elapsed+'ms');assert.equal(bridge.intent.nativeMcpOpen,undefined);
+ const binding=await waitBinding(directory,sid,row=>row.mcpAvailability?.code);assert.equal(binding.state,'running');assert.equal(binding.archived,undefined);assert.equal(binding.notice?.kind,'mcp-control-unavailable');
+ const result=await stopCoordinator(h);assert.equal(result.code,1);
 });
 
 async function waitReadyContext(directory,{timeout=10000}={}){

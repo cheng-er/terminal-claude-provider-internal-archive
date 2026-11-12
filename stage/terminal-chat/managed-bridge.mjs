@@ -11,7 +11,7 @@ import {mcpOpenSnapshot} from './native-mcp-open.mjs';
 import {readReadyMcpContext} from './native-mcp-context.mjs';
 import {createNativeMcpPrivateStore} from './native-mcp-private-config.mjs';
 export class ManagedBridge{
- constructor({directory,runtimeFile,log}){Object.assign(this,{directory,runtimeFile,log});this.options=defaults();this.intent=null;}
+ constructor({directory,runtimeFile,log,mcpStatusTimeoutMs=10000,mcpContextTimeoutMs=20000}){Object.assign(this,{directory,runtimeFile,log,mcpStatusTimeoutMs,mcpContextTimeoutMs});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load,{mcpServers}={}){
   this.openFailed=true;
   return recoveryLease(this.directory,sid,async lease=>{
@@ -55,26 +55,33 @@ export class ManagedBridge{
   if(!complete){
    // A legacy/incomplete runtime never publishes a current MCP context. A short
    // probe preserves an already-ready local context without the old 20s wait.
-   try{return await readReadyMcpContext(this.directory,runtime.url,{timeoutMs:1000,pollMs:50,log:this.log});}catch{return null;}
+   try{return await readReadyMcpContext(this.directory,runtime.url,{timeoutMs:1000,pollMs:50,log:this.log??(()=>{})});}catch{return null;}
   }
-  if(await this.mcpListenerStatus(10000)!=='available')return null;
-  return readReadyMcpContext(this.directory,runtime.url,{log:this.log});
+  const status=await this.readMcpStatus(this.mcpStatusTimeoutMs);
+  if(!status||status.state!=='available')return null;
+  try{return await readReadyMcpContext(this.directory,runtime.url,{timeoutMs:this.mcpContextTimeoutMs,log:this.log??(()=>{})});}
+  catch(error){this.log?.('mcp-context-unavailable',{code:error.code??'MCP_UPSTREAM_UNAVAILABLE'});return null;}
  }
- async mcpListenerStatus(limitMs){
-  const deadline=Date.now()+limitMs;let pid=null,startedAt=0;
+ async readMcpStatus(limitMs){
+  const deadline=Date.now()+limitMs;let sawStarting=false;
   while(Date.now()<deadline){
-   if(pid===null)try{const lease=await readCoordinatorLease(this.directory,{timeoutMs:250});pid=lease?.pid??null;startedAt=Date.parse(lease?.startedAt??'')||0;}catch{pid=null;}
-   if(pid!==null){
-    let text='';try{text=await fs.promises.readFile(path.join(this.directory,'terminal-chat-coordinator-'+pid+'.ndjson'),'utf8');}catch(error){if(error.code!=='ENOENT')throw error;}
-    for(const line of text.split('\n')){if(!line)continue;let row;try{row=JSON.parse(line);}catch{continue;}
-     if(startedAt&&!(Date.parse(row.at)>=startedAt-1000))continue;
-     if(row.event==='mcp-listening')return 'available';
-     if(row.event==='mcp-unavailable'||row.event==='mcp-disabled')return 'unavailable';
+   let lease;try{lease=await readCoordinatorLease(this.directory,{timeoutMs:250});}catch{lease=null;}
+   if(lease){
+    let row;
+    try{row=JSON.parse(await fs.promises.readFile(path.join(this.directory,'native-mcp-status.json'),'utf8'));}
+    catch(error){
+     if(error.code==='ENOENT'){await new Promise(resolve=>setTimeout(resolve,100));continue;}
+     this.log?.('mcp-status-unreadable',{code:error.code??'MCP_STATUS_READ_FAILED'});return null;
+    }
+    if(row?.version===1&&row.pid===lease.pid&&row.token===lease.token){
+     if(row.state==='available'||row.state==='unavailable'||row.state==='disabled')return {state:row.state,code:typeof row.code==='string'?row.code:null};
+     if(row.state==='starting')sawStarting=true;
+     else{this.log?.('mcp-status-invalid',{code:'MCP_STATUS_INVALID'});return null;}
     }
    }
    await new Promise(resolve=>setTimeout(resolve,100));
   }
-  return 'unavailable';
+  this.log?.('mcp-status-timeout',{code:sawStarting?'MCP_STATUS_STARTING_TIMEOUT':'MCP_STATUS_TIMEOUT'});return null;
  }
  async assertCurrentOpen(){if(this.openFailed)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});await assertIssuedOpen(this.directory,this.sid,this.issuedOpen);}
  async bootCoordinator(){
