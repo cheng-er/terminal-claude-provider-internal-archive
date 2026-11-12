@@ -1,0 +1,110 @@
+✖ T5 current, pending and post-await formal checks reject stale authority; same physical refresh keeps run CA/ref (3889.7028ms)
+✖ T5b pending takeover HTTPS target passes only with dispatched target context and current source generation (4057.8809ms)
+✖ T6 program/hash/runtime/CA mismatches refuse before spawn; normal child env carries only the verified CA (3961.5246ms)
+✖ T7 CA env is local, empty/same-path accepted, conflicts rejected without reading or changing user files (4019.5876ms)
+✖ T8 read EIO and removal failure preserve the primary failure and never publish a usable reference (4080.6184ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20193.7152
+
+✖ failing tests:
+
+test at tests\m6-mcp-https-launch.test.mjs:17:1
+✖ T5 current, pending and post-await formal checks reject stale authority; same physical refresh keeps run CA/ref (3889.7028ms)
+  Error: MCP_PRIVATE_TARGET_INVALID
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:10:32)
+      at createRunConfig (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:144:205)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:103
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as createRunConfig] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:65)
+      at Object.create (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/tests/m6-mcp-https-fixture.mjs:20:39) {
+    code: 'MCP_PRIVATE_TARGET_INVALID'
+  }
+
+test at tests\m6-mcp-https-launch.test.mjs:28:1
+✖ T5b pending takeover HTTPS target passes only with dispatched target context and current source generation (4057.8809ms)
+  Error: MCP_PRIVATE_TARGET_INVALID
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:10:32)
+      at createRunConfig (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:144:205)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:103
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as createRunConfig] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:65)
+      at Object.create (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/tests/m6-mcp-https-fixture.mjs:20:39) {
+    code: 'MCP_PRIVATE_TARGET_INVALID'
+  }
+
+test at tests\m6-mcp-https-launch.test.mjs:40:1
+✖ T6 program/hash/runtime/CA mismatches refuse before spawn; normal child env carries only the verified CA (3961.5246ms)
+  Error: MCP_PRIVATE_TARGET_INVALID
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:10:32)
+      at createRunConfig (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:144:205)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:103
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as createRunConfig] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:65)
+      at Object.create (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/tests/m6-mcp-https-fixture.mjs:20:39) {
+    code: 'MCP_PRIVATE_TARGET_INVALID'
+  }
+
+test at tests\m6-mcp-https-launch.test.mjs:52:1
+✖ T7 CA env is local, empty/same-path accepted, conflicts rejected without reading or changing user files (4019.5876ms)
+  Error: MCP_PRIVATE_TARGET_INVALID
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:10:32)
+      at createRunConfig (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:144:205)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:103
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:48
+      at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:34
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:16:9)
+      at store.<computed> [as createRunConfig] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:65)
+      at Object.create (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/tests/m6-mcp-https-fixture.mjs:20:39) {
+    code: 'MCP_PRIVATE_TARGET_INVALID'
+  }
+
+test at tests\m6-mcp-https-launch.test.mjs:68:1
+✖ T8 read EIO and removal failure preserve the primary failure and never publish a usable reference (4080.6184ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    Comparison {
+  +   code: 'MCP_PRIVATE_TARGET_INVALID'
+  -   code: 'EIO'
+    }
+  
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/tests/m6-mcp-https-launch.test.mjs:72:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: MCP_PRIVATE_TARGET_INVALID
+        at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:10:32)
+        at createRunConfig (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:144:205)
+        at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:103
+        at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:48
+        at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:66:14)
+        at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:19:34
+        at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/terminal-lease.mjs:14:58)
+        at withNativeRunLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-run-guard.mjs:16:9)
+        at store.<computed> [as createRunConfig] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/stage/terminal-chat/native-mcp-private-config.mjs:167:65)
+        at Object.create (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/tests/m6-mcp-https-fixture.mjs:20:39),
+    expected: { code: 'EIO' },
+    operator: 'rejects',
+    diff: 'simple'
+  }

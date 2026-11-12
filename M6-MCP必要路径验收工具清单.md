@@ -46,7 +46,7 @@ Node：`v26.13.0`
 
 边界说明：
 
-- `hook-request-target.mjs` 把 `/native-mcp*`、`/native-cli*` 等保留命名空间前置拒绝（400/404），不读 body/Authorization；原 `/terminal-chat/*` 路由与校验保持。
+- `hook-request-target.mjs` 只对精确的 `/native-mcp/`、`/native-cli/` 命名空间前缀前置拒绝（400/404），不读 body/Authorization；`/native-mcpish`、`/native-mcp-other` 等 lookalike 不等于被拒绝，仍按原路由规则处理。原 `/terminal-chat/*` 路由与校验保持。
 - **旧 HTTP MCP 路径现被切断**：`mcp-coordinator.test.mjs` 的 7 项旧断言按设计得到 404，不能把该失败当成产品回归，也不能据此宣称原 MCP 可用。本段按任务单未重跑旧 7 项。
 - HTTP 边界只覆盖 hook HTTP 入口；不覆盖 HTTPS listener、coordinator 转发或真实 MCP 业务。
 
@@ -63,6 +63,18 @@ Node：`v26.13.0`
 - listener 测试使用 `127.0.0.1:0` 随机 loopback 端口，不绑定固定端口；测试只启动自有 HTTPS server，不启动 daemon、真实 Claude 或真实 MCP。
 - 已验范围是 listener 主机本身：TLS 下限、错 CA/SAN、Host/Origin/forwarded/路径/方法/body、EADDRINUSE、close gate、keepalive 503、真实 C settlement、server error、物理 close。尚未接入 coordinator 的启动/路由。
 
+## 3b. DS1b HTTPS run 配置与 launcher 启动信任
+
+前置：系统 Node `v26.13.0`；已验 pinned OpenSSL；受保护短根 `.m6tls`（`M6_TLS_SHORT_ROOT=1`）或自有 `artifacts/m6-ds-tls-store/run-*`；不启动 daemon/真实 Claude/模型/监听端口。测试 fixture 只清理自己的 `runRoot`，新证据只写 `artifacts/m6-ds-https-run/`。
+
+| 项目 | 精确命令 | 结果 | 证据 |
+|---|---|---|---|
+| 新两 suite 红（HEAD 产品） | `node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs`；`node --test --test-timeout=45000 tests/m6-mcp-https-launch.test.mjs` | 分别 4/4 fail、5/5 fail；exit 1 | `artifacts/m6-ds-https-run/run-red.log`、`launch-red.log` |
+| 新两 suite 绿（联合） | `node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs` | 9 tests / 9 pass / 0 fail / 0 skip / 0 cancel；exit 0；69.39s | `artifacts/m6-ds-https-run/final-green.log` |
+| 旧 private12 回归 | `node --test --test-timeout=45000 tests/m6-mcp-private-config.test.mjs` | 12 tests / 12 pass / 0 fail；exit 0；36.75s | `artifacts/m6-ds-https-run/private12-green.log` |
+
+层级：只覆盖 run 记录/公开 CA 副本、verify/readAuth/revoke、原 launcher 的 program/hash/CA env 与末次 context 复核；不覆盖 coordinator 启动 listener、真实 Claude、业务 MCP 或部署。每 test 45s，单次运行外控 240s；失败注入仅在本 fixture 内替换 `fs.readFileSync` 并在 finally 还原，产品无测试故障开关。
+
 ## 4. 上游 261 项联合基线（仅引用，不在本段重跑）
 
 - 命令入口：`node tests/m6/run-integrated-ebb9.mjs`；实际 Node 参数含 `--test-timeout=45000 --test-concurrency=6 --test-reporter=tap`。
@@ -73,9 +85,9 @@ Node：`v26.13.0`
 
 | 层 | 当前未覆盖内容 | 现状 |
 |---|---|---|
-| coordinator 接线 | listener 启动/停止、`mcp.handle` 路由、共享 hook server 挂载、transport 与 coordinator 的组装 | 本组合只有模块与单测，没有运行接线；上游 `M6-MCP-契约.md` 的接线检查点不在本树 |
-| 启动信任 | 证书/私钥生成后的部署、用户 CA/trust root、环境变量/配置写入、启动时信任失败路径 | 未实现、未验证；不得改用户 CA/env/配置 |
-| 原版 Claude | 真实 Claude 进程、`--mcp-config`/逐 run 配置注入、同名服务器优先级冲突、真实终端会话 | 未运行；历史证据只到 fixture/fakeClaude 或纯单测 |
+| coordinator 接线 | listener 启动/停止、`mcp.handle` 路由、共享 hook server 挂载、transport 与 coordinator 的组装 | 本组合只有模块与单测，没有运行接线；`M6-MCP-契约.md` 实际在树内，但其接线检查点不等于本组合已接线 |
+| 启动信任 | 证书/私钥生成后的部署、用户 CA/trust root、环境变量/配置写入、启动时信任失败路径 | 本段 DS1b 只做 run 公开 CA 副本与原 launcher 消费；部署、用户信任库和一般 CA 兼容未验证；不得改用户 CA/env/配置 |
+| 原版 Claude | 真实 Claude 进程、`--mcp-config`/逐 run 配置注入、同名服务器优先级冲突、真实终端会话 | 树内已有原 Claude 无模型 MCP 证据（如 261 联合基线），但与本组合 `240cf49` 未实跑；本段测试用系统 Node `.exe` + 无模型子 fixture，不能等同真实 Claude 产品 |
 | 业务层 | 真实 MCP initialize/tools/call、上游鉴权与 bearer、工具业务语义、长请求/断线结算、模型与 UI 路径 | 未验证；不能宣称 MCP 产品可用 |
 | 部署 | 安装包、daemon、迁移、默认入口切换 | 未做；本组合**不能独立部署**：旧 HTTP 路径已被 404 切断，HTTPS 尚未接线 |
 

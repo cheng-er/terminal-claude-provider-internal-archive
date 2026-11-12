@@ -1,0 +1,41 @@
+# DS1b — 实际命令与退出码
+# 树: C:\Users\程环宇\.paseo\worktrees\1qvms7fx\terminal-native-ds-mcp-integration-1112
+# 基线 HEAD: f75c52ca20b8d1235f26dd7ecec563308ed09ea0
+# 任务单 SHA256: d3a1bc944036c3ccdd08959ad57fd59a5f0321b5aef42751c357a065a1b6cd2c
+# Node: v26.13.0
+
+node --check stage/terminal-chat/native-mcp-launch-trust.mjs
+node --check stage/terminal-chat/native-mcp-private-config.mjs
+node --check stage/terminal-chat/managed-launcher.mjs
+node --check tests/m6-mcp-https-fixture.mjs
+node --check tests/m6-mcp-https-run.test.mjs
+node --check tests/m6-mcp-https-launch.test.mjs
+# -> 6/6 exit 0
+
+git diff --check
+# -> exit 0
+
+# 红证据：临时恢复 HEAD f75c52c 的两个产品文件，保留新 helper/tests；跑完原样恢复并复核 SHA
+node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs
+# -> exit 1; tests 4 / pass 0 / fail 4; artifacts/m6-ds-https-run/run-red.log
+node --test --test-timeout=45000 tests/m6-mcp-https-launch.test.mjs
+# -> exit 1; tests 5 / pass 0 / fail 5; artifacts/m6-ds-https-run/launch-red.log
+
+# 绿：两套新 suite 联合
+node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs
+# -> exit 0; tests 9 / pass 9 / fail 0 / cancelled 0 / skipped 0; duration 69387.2288 ms
+#    artifacts/m6-ds-https-run/final-green.log
+
+# 旧 private12 回归
+node --test --test-timeout=45000 tests/m6-mcp-private-config.test.mjs
+# -> exit 0; tests 12 / pass 12 / fail 0 / skipped 0; duration 36748.1785 ms
+#    artifacts/m6-ds-https-run/private12-green.log
+
+# 白名单/字节
+git diff --name-status f75c52c -- stage
+# -> M managed-launcher.mjs; M native-mcp-private-config.mjs; helper 为未跟踪新增
+# 未改: registry-tls(8e1c... 等旧 hash 已核), listener, transport, hook-server, hook-request-target, run-guard
+
+# 资源
+# 未启动 daemon/真实 Claude/模型/浏览器/监听端口；未触碰 16868/18468/19660/19468/19662/PID30336；
+# 测试 runRoot 已由 cleanupRunRoot 清理，无残留 ChildProcess。

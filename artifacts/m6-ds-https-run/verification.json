@@ -1,0 +1,79 @@
+{
+  "segment": "DS1b HTTPS run config and original launcher startup trust",
+  "tree": "C:/Users/程环宇/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112",
+  "baseHead": "f75c52ca20b8d1235f26dd7ecec563308ed09ea0",
+  "taskOrderSha256": "d3a1bc944036c3ccdd08959ad57fd59a5f0321b5aef42751c357a065a1b6cd2c",
+  "node": "v26.13.0",
+  "changedFiles": [
+    {"path": "stage/terminal-chat/native-mcp-private-config.mjs", "status": "modified", "sha256": "68e7f30a1bf48eea5e4f4c3b592528382a8226886c5c809f2e44001d3497d7f6"},
+    {"path": "stage/terminal-chat/managed-launcher.mjs", "status": "modified", "sha256": "5d42dfda0d8c39ef6dacc0aa090eb78d48baa2209225b70d2bac2ac3c44e1337"},
+    {"path": "stage/terminal-chat/native-mcp-launch-trust.mjs", "status": "added", "sha256": "4d7e35cb22c60e61b177d60cf625dfb6e11419df2407ef20e76d8313af0bd9ca"},
+    {"path": "tests/m6-mcp-https-fixture.mjs", "status": "added", "sha256": "925dfaadf4f2f3577f8f8683cf6c5a7f47c100808b7832f05b01520c5158d53c"},
+    {"path": "tests/m6-mcp-https-run.test.mjs", "status": "added", "sha256": "388f24c38befaded3557bea7cc7cd01b9572c26f0f054e3e1752c8cd2b60a12e"},
+    {"path": "tests/m6-mcp-https-launch.test.mjs", "status": "added", "sha256": "47678c48ef404cdd8a0c55f297dc9cecceb46b7222ce1f1b6ff3e6221cb2e57f"}
+  ],
+  "untouchedVerifiedHashes": [
+    {"path": "stage/terminal-chat/native-mcp-registry-tls.mjs", "sha256": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266", "expected": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266", "match": true},
+    {"path": "stage/terminal-chat/native-mcp-tls-listener.mjs", "sha256": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354", "expected": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354", "match": true},
+    {"path": "stage/terminal-chat/native-mcp-transport.mjs", "sha256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548", "expected": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548", "match": true},
+    {"path": "stage/terminal-chat/hook-server.mjs", "sha256": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade", "expected": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade", "match": true},
+    {"path": "stage/terminal-chat/hook-request-target.mjs", "sha256": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3", "expected": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3", "match": true},
+    {"path": "stage/terminal-chat/native-run-guard.mjs", "sha256": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2", "expectedFromPriorReview": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2", "match": true}
+  ],
+  "stageDiffFromBase": {
+    "modified": ["stage/terminal-chat/managed-launcher.mjs", "stage/terminal-chat/native-mcp-private-config.mjs"],
+    "added": ["stage/terminal-chat/native-mcp-launch-trust.mjs"],
+    "trackedStat": "2 files changed, 138 insertions(+), 27 deletions(-)",
+    "note": "helper is untracked until the report commit; no listener/registry-tls/transport/guard edits"
+  },
+  "tests": {
+    "newSuitesCommand": "node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs",
+    "red": {
+      "procedure": "temporarily restored HEAD f75c52c versions of the two modified product files, kept new helper/tests, ran each suite, then restored working copies byte-for-byte and rechecked SHA",
+      "run": {"exit": 1, "tests": 4, "pass": 0, "fail": 4, "log": "artifacts/m6-ds-https-run/run-red.log", "logSha256": "fd22077415fa81949a3e47d7e754450a497a9460ba855cb4102a1f1beaf06fe5"},
+      "launch": {"exit": 1, "tests": 5, "pass": 0, "fail": 5, "log": "artifacts/m6-ds-https-run/launch-red.log", "logSha256": "b9b9a53e4c9183f984281e17a5f01effc3be533e6843bc34c1be3be5602e4ddc"}
+    },
+    "green": {
+      "exit": 0,
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "durationMs": 69387.2288,
+      "log": "artifacts/m6-ds-https-run/final-green.log",
+      "logSha256": "071c681bb9ae2b068c16ab1f5b55ac1417930ea673d158b0e520ab832080be57"
+    },
+    "legacyPrivate12": {
+      "command": "node --test --test-timeout=45000 tests/m6-mcp-private-config.test.mjs",
+      "exit": 0,
+      "tests": 12,
+      "pass": 12,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 36748.1785,
+      "log": "artifacts/m6-ds-https-run/private12-green.log",
+      "logSha256": "9a8528c81d893cd67fe09f6c3260fff8a299661b45ed59c75d9507a6d72593b6"
+    }
+  },
+  "staticChecks": {
+    "nodeCheck": {"files": 6, "exits": [0, 0, 0, 0, 0, 0]},
+    "gitDiffCheck": 0,
+    "gitCachedCheckNonLogs": 0,
+    "rawRedLogWhitespace": "raw Node test output retains trailing whitespace; logs were not edited, per raw-evidence rule",
+    "sensitiveScan": "no literal PRIVATE KEY/CERTIFICATE/Bearer material in changed/new files"
+  },
+  "resources": {
+    "daemonStarted": false,
+    "realClaudeStarted": false,
+    "modelOrBrowserStarted": false,
+    "listeningPortsStarted": false,
+    "forbiddenPortsTouched": [],
+    "historicalPid30336Touched": false,
+    "userCaEnvOrConfigChanged": false,
+    "fixtureRunRootsRemaining": 0,
+    "childProcessesRemaining": 0
+  },
+  "t8Limitation": "Read EIO and removal failure are injected by replacing fs.readFileSync / removing the fixture private root and restored in finally. Create-write EIO has no safe injection point because product writes through windowsAcl's PowerShell child and has no test fault switch; no fake success was observed."
+}

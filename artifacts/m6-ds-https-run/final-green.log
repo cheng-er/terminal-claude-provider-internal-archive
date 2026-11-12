@@ -1,0 +1,17 @@
+✔ T5 current, pending and post-await formal checks reject stale authority; same physical refresh keeps run CA/ref (16215.3543ms)
+✔ T5b pending takeover HTTPS target passes only with dispatched target context and current source generation (9812.1964ms)
+✔ T6 program/hash/runtime/CA mismatches refuse before spawn; normal child env carries only the verified CA (13447.957ms)
+✔ T7 CA env is local, empty/same-path accepted, conflicts rejected without reading or changing user files (16864.6506ms)
+✔ T8 read EIO and removal failure preserve the primary failure and never publish a usable reference (12832.9831ms)
+✔ T1 HTTPS run config is a protected three-file public-trust attachment with a fresh bearer (13700.3905ms)
+✔ T2 HTTPS expectation is mandatory and strict; legacy HTTP and ambiguous origins are explicit rejects (9780.4923ms)
+✔ T3 owner failure, unresolved sends, argument mutation, CA change and stale lease fail closed (20221.2629ms)
+✔ T4 record/config/CA tamper, ACL, junction and registry/time mismatch are rejected without key copies (24675.6589ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69387.2288

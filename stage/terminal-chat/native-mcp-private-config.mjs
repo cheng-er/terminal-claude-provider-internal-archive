@@ -3,9 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
+import {isDeepStrictEqual} from 'node:util';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {withNativeRunLease,assertNativeRunLease,assertNativeRunChangeAllowed,validGeneration,nativeMcpUpstream} from './native-run-guard.mjs';
 import {createRegistryTlsNamespace} from './native-mcp-registry-tls.mjs';
+import {parseHttpsOrigin,parseLocalHttpsUrl,parseRegistryTlsRef,sameTlsRef,parseTlsIdentity,parseTlsVerification,assertTlsIdentityCurrent,physicalRegistry,verifyLaunchProgram} from './native-mcp-launch-trust.mjs';
 
 const fail=code=>Object.assign(Error(code),{code});
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -117,46 +119,121 @@ function windowsAcl(input){
 
 export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVerification}){
  if(!path.isAbsolute(directory??'')||!path.isAbsolute(privateRoot??'')||path.resolve(privateRoot)!==privateRoot||!fs.existsSync(path.dirname(privateRoot)))throw fail('MCP_PRIVATE_PATH_INVALID');
+ const policy=parseTlsVerification(tlsVerification);
  const registryTls=createRegistryTlsNamespace({directory,privateRoot,windowsAcl,tlsVerification});
  windowsAcl({operation:'init',root:privateRoot});
  const context=owner=>({directory,sessionId:owner.sessionId});
- const names=kind=>kind==='run-config'?['record.json','config.json']:['record.json'];
- function read(ref,expected,kind){
+ const names=(kind,transport='http')=>kind==='run-config'?(transport==='https'?['record.json','config.json','ca.pem']:['record.json','config.json']):['record.json'];
+ function ownerOfRow(row,expected,kind){
+  const owner=ownerCopy(expected,kind==='run-config');
+  if(!object(row)||row.version!==1||typeof row.id!=='string'||row.kind!==kind||!sameOwner(row.owner,owner))throw fail('MCP_PRIVATE_OWNER_MISMATCH');
+  return owner;
+ }
+ function readRecord(ref,expected,kind){
   ref=reference(ref,kind);const owner=ownerCopy(expected,kind==='run-config');
   if(ref.generation!==owner.generation)throw fail('MCP_PRIVATE_OWNER_MISMATCH');
-  const result=windowsAcl({operation:'read',root:privateRoot,id:ref.id,names:names(kind)});
+  const result=windowsAcl({operation:'read',root:privateRoot,id:ref.id,names:['record.json']});
   let row;try{row=JSON.parse(result.files.find(f=>f.name==='record.json').content);}catch{throw fail('MCP_PRIVATE_CORRUPT');}
-  if(!object(row)||row.version!==1||row.id!==ref.id||row.kind!==kind||!sameOwner(row.owner,owner))throw fail('MCP_PRIVATE_OWNER_MISMATCH');
-  return {row,owner,result};
+  ownerOfRow(row,expected,kind);
+  if(row.id!==ref.id)throw fail('MCP_PRIVATE_OWNER_MISMATCH');
+  return {row,owner,ref,result};
  }
- function create(owner,kind,fields,config){
+ function read(ref,expected,kind,transport){
+  const record=readRecord(ref,expected,kind);
+  const result=windowsAcl({operation:'read',root:privateRoot,id:record.ref.id,names:names(kind,transport),exact:true});
+  return {...record,result};
+ }
+ function create(owner,kind,fields,config,extraFiles=[],verify){
   assertNativeRunChangeAllowed(context(owner));const id=randomUUID(),row={version:1,id,kind,owner,...fields};
   const files=[{name:'record.json',content:JSON.stringify(row)}];if(config!==undefined)files.push({name:'config.json',content:config});
-  windowsAcl({operation:'create',root:privateRoot,id,files});return Object.freeze({version:1,kind,id,generation:owner.generation});
+  files.push(...extraFiles);windowsAcl({operation:'create',root:privateRoot,id,files});
+  if(verify)verify({id,row,files});
+  return Object.freeze({version:1,kind,id,generation:owner.generation});
  }
+ function transportOf(row){
+  if(row.transport===undefined)return 'http';
+  if(row.transport==='https')return 'https';
+  throw fail('MCP_PRIVATE_CORRUPT');
+ }
+ function httpsExpectation(value){
+  if(!object(value)||Object.keys(value).length!==2||Object.keys(value).some(k=>!['origin','tlsRef'].includes(k)))throw fail('MCP_PRIVATE_TLS_EXPECTATION_INVALID');
+  const origin=parseHttpsOrigin(value.origin),tlsRef=parseRegistryTlsRef(value.tlsRef);
+  return Object.freeze({origin,tlsRef});
+ }
+ function assertHttpsRecord(row,expected){
+  let recordRef,tlsIdentity;try{recordRef=parseRegistryTlsRef(row.tlsRef);tlsIdentity=parseTlsIdentity(row.tlsIdentity);}catch{throw fail('MCP_PRIVATE_CORRUPT');}
+  if(!sameTlsRef(recordRef,expected.tlsRef)||row.origin!==expected.origin||typeof row.caSha256!=='string'||!/^[a-f0-9]{64}$/.test(row.caSha256)||row.caSha256!==tlsIdentity.caSha256)throw fail('MCP_PRIVATE_TLS_EXPECTATION_MISMATCH');
+  return {tlsRef:recordRef,tlsIdentity};
+ }
+ function aclEvidence(result){return digest(JSON.stringify({sid:result.sid,root:result.rootSddl,folder:result.folderSddl,files:result.files.map(f=>({name:f.name,sddl:f.sddl}))}));}
  const operations={
   createUpstreamSnapshot({owner,upstream}){owner=ownerCopy(owner,false);return create(owner,'upstream-open',{upstream:nativeMcpUpstream(upstream,owner.agentId)});},
   readUpstreamSnapshot(ref,{expectedOpen}){const {row,owner}=read(ref,expectedOpen,'upstream-open');return Object.freeze({owner,upstream:nativeMcpUpstream(row.upstream,owner.agentId)});},
-  createRunConfig({owner,serverName,localUrl,existingServerNames}){
+  async createRunConfig({owner,serverName,localUrl,existingServerNames,https}){
    owner=ownerCopy(owner,true);
-   if(typeof serverName!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(serverName)||!Array.isArray(existingServerNames)||!existingServerNames.every(v=>typeof v==='string')||existingServerNames.some(v=>v.toLowerCase()===serverName.toLowerCase()))throw fail('MCP_PRIVATE_SERVER_COLLISION');
-   let url;try{url=new URL(localUrl);}catch{throw fail('MCP_PRIVATE_TARGET_INVALID');}
-   if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||url.username||url.password||url.search||url.hash||!/^\/native-mcp\/[a-zA-Z0-9_-]{8,128}$/.test(url.pathname))throw fail('MCP_PRIVATE_TARGET_INVALID');
-   const secret=randomBytes(32).toString('base64url'),config=JSON.stringify({mcpServers:{[serverName]:{type:'http',url:url.href,headers:{Authorization:'Bearer '+secret}}}});
-   return create(owner,'run-config',{serverName,sha256:digest(config)},config);
+   const servers=Array.isArray(existingServerNames)?[...existingServerNames]:null;
+   if(typeof serverName!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(serverName)||!servers||!servers.every(v=>typeof v==='string')||servers.some(v=>v.toLowerCase()===serverName.toLowerCase()))throw fail('MCP_PRIVATE_SERVER_COLLISION');
+   if(https===undefined){
+    let url;try{url=new URL(localUrl);}catch{throw fail('MCP_PRIVATE_TARGET_INVALID');}
+    if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||url.username||url.password||url.search||url.hash||!/^\/native-mcp\/[a-zA-Z0-9_-]{8,128}$/.test(url.pathname))throw fail('MCP_PRIVATE_TARGET_INVALID');
+    const secret=randomBytes(32).toString('base64url'),config=JSON.stringify({mcpServers:{[serverName]:{type:'http',url:url.href,headers:{Authorization:'Bearer '+secret}}}});
+    return create(owner,'run-config',{serverName,sha256:digest(config)},config);
+   }
+   if(!object(https)||Object.keys(https).length!==3||Object.keys(https).some(k=>!['origin','tlsRef','assertRegistryOwner'].includes(k))||typeof https.assertRegistryOwner!=='function')throw fail('MCP_PRIVATE_HTTPS_INVALID');
+   const origin=parseHttpsOrigin(https.origin),tlsRef=parseRegistryTlsRef(https.tlsRef),routePath=parseLocalHttpsUrl(localUrl,origin);
+   const trust=await registryTls.readTrust(tlsRef,{assertRegistryOwner:https.assertRegistryOwner});
+   const caPem=fs.readFileSync(trust.caPath,'utf8');
+   if(digest(caPem)!==trust.caSha256)throw fail('MCP_PRIVATE_CA_MISMATCH');
+   const tlsIdentity=assertTlsIdentityCurrent(trust.identity,caPem,directory,windowsAcl({operation:'identity',root:privateRoot}).sid,policy);
+   const secret=randomBytes(32).toString('base64url'),url=origin+routePath,config=JSON.stringify({mcpServers:{[serverName]:{type:'http',url,headers:{Authorization:'Bearer '+secret}}}});
+   const fields={serverName,sha256:digest(config),transport:'https',origin,tlsRef:Object.freeze({...tlsRef}),caSha256:trust.caSha256,tlsIdentity};
+   const ref=create(owner,'run-config',fields,config,[{name:'ca.pem',content:caPem}],({id,row})=>{
+    const result=windowsAcl({operation:'read',root:privateRoot,id,names:['record.json','config.json','ca.pem'],exact:true});
+    const recordFile=result.files.find(f=>f.name==='record.json'),configFile=result.files.find(f=>f.name==='config.json'),caFile=result.files.find(f=>f.name==='ca.pem');
+    if(recordFile.content!==JSON.stringify(row)||digest(configFile.content)!==row.sha256||digest(caFile.content)!==row.caSha256)throw fail('MCP_PRIVATE_CORRUPT');
+    assertTlsIdentityCurrent(row.tlsIdentity,caFile.content,directory,result.sid,policy);
+   });
+   return ref;
   },
-  verifyRunConfig(ref,{expectedOwner}){
-   const {row,owner,result}=read(ref,expectedOwner,'run-config'),file=result.files.find(f=>f.name==='config.json');
+  verifyRunConfig(ref,{expectedOwner,https}){
+   const record=readRecord(ref,expectedOwner,'run-config');
+   if(https!==undefined){
+    const expected=httpsExpectation(https);
+    if(transportOf(record.row)!=='https')throw fail('MCP_PRIVATE_LEGACY_HTTP');
+    assertHttpsRecord(record.row,expected);
+    const {row,owner,result}=read(record.ref,expectedOwner,'run-config','https'),file=result.files.find(f=>f.name==='config.json'),caFile=result.files.find(f=>f.name==='ca.pem'),{tlsRef,tlsIdentity}=assertHttpsRecord(row,expected);
+    if(digest(file.content)!==row.sha256)throw fail('MCP_PRIVATE_CORRUPT');
+    configAuth(file.content,row.serverName,expected.origin);
+    if(digest(caFile.content)!==row.caSha256)throw fail('MCP_PRIVATE_CA_MISMATCH');
+    assertTlsIdentityCurrent(tlsIdentity,caFile.content,directory,result.sid,policy);
+    return Object.freeze({path:path.join(privateRoot,ref.id,'config.json'),sha256:row.sha256,owner,aclEvidenceId:aclEvidence(result),transport:'https',origin:row.origin,tlsRef,caPath:path.join(privateRoot,ref.id,'ca.pem'),caSha256:row.caSha256,tlsIdentity});
+   }
+   if(transportOf(record.row)!=='http')throw fail('MCP_PRIVATE_HTTPS_EXPECTED');
+   const {row,owner,result}=read(record.ref,expectedOwner,'run-config','http'),file=result.files.find(f=>f.name==='config.json');
    if(digest(file.content)!==row.sha256)throw fail('MCP_PRIVATE_CORRUPT');
    configAuth(file.content,row.serverName);
-   return Object.freeze({path:path.join(privateRoot,ref.id,'config.json'),sha256:row.sha256,owner,aclEvidenceId:digest(JSON.stringify({sid:result.sid,root:result.rootSddl,folder:result.folderSddl,files:result.files.map(f=>({name:f.name,sddl:f.sddl}))}))});
+   return Object.freeze({path:path.join(privateRoot,ref.id,'config.json'),sha256:row.sha256,owner,aclEvidenceId:aclEvidence(result)});
   },
-  readRunAuth(ref,{expectedOwner}){
-   const {row,result}=read(ref,expectedOwner,'run-config'),file=result.files.find(f=>f.name==='config.json');if(digest(file.content)!==row.sha256)throw fail('MCP_PRIVATE_CORRUPT');return configAuth(file.content,row.serverName);
+  readRunAuth(ref,{expectedOwner,https}){
+   const record=readRecord(ref,expectedOwner,'run-config');
+   if(https!==undefined){
+    const expected=httpsExpectation(https);
+    if(transportOf(record.row)!=='https')throw fail('MCP_PRIVATE_LEGACY_HTTP');
+    assertHttpsRecord(record.row,expected);
+    const {row,result}=read(record.ref,expectedOwner,'run-config','https'),file=result.files.find(f=>f.name==='config.json'),caFile=result.files.find(f=>f.name==='ca.pem'),{tlsRef,tlsIdentity}=assertHttpsRecord(row,expected);
+    if(digest(file.content)!==row.sha256)throw fail('MCP_PRIVATE_CORRUPT');
+    const auth=configAuth(file.content,row.serverName,expected.origin);
+    if(digest(caFile.content)!==row.caSha256)throw fail('MCP_PRIVATE_CA_MISMATCH');
+    assertTlsIdentityCurrent(tlsIdentity,caFile.content,directory,result.sid,policy);
+    return Object.freeze({...auth,transport:'https',origin:row.origin,tlsRef});
+   }
+   if(transportOf(record.row)!=='http')throw fail('MCP_PRIVATE_HTTPS_EXPECTED');
+   const {row,result}=read(record.ref,expectedOwner,'run-config','http'),file=result.files.find(f=>f.name==='config.json');if(digest(file.content)!==row.sha256)throw fail('MCP_PRIVATE_CORRUPT');return configAuth(file.content,row.serverName);
   },
   revoke(ref,{expectedOwner}){
    if(!['upstream-open','run-config'].includes(ref?.kind))throw fail('MCP_PRIVATE_REF_INVALID');
-   const {owner}=read(ref,expectedOwner,ref.kind);assertNativeRunChangeAllowed(context(owner));windowsAcl({operation:'remove',root:privateRoot,id:ref.id,names:names(ref.kind)});
+   const record=readRecord(ref,expectedOwner,ref.kind),transport=ref.kind==='run-config'?transportOf(record.row):'http';
+   const {owner}=read(record.ref,expectedOwner,ref.kind,transport);assertNativeRunChangeAllowed(context(owner));windowsAcl({operation:'remove',root:privateRoot,id:ref.id,names:names(ref.kind,transport)});
   },
  };
  const locked={},store={};
@@ -168,11 +245,14 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
  }
  return Object.freeze({...store,locked:Object.freeze(locked),registryTls});
 }
-function configAuth(content,serverName){
+function configAuth(content,serverName,origin){
  let config;try{config=JSON.parse(content);}catch{throw fail('MCP_PRIVATE_CORRUPT');}
  if(!object(config)||Object.keys(config).length!==1||!object(config.mcpServers)||Object.keys(config.mcpServers).length!==1||!Object.hasOwn(config.mcpServers,serverName))throw fail('MCP_PRIVATE_CORRUPT');
  const server=config.mcpServers[serverName];let url;try{url=new URL(server.url);}catch{throw fail('MCP_PRIVATE_CORRUPT');}
- if(Object.keys(server).length!==3||server.type!=='http'||url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||url.username||url.password||url.search||url.hash||!/^\/native-mcp\/[a-zA-Z0-9_-]{8,128}$/.test(url.pathname)||!object(server.headers)||Object.keys(server.headers).length!==1||!/^Bearer [a-zA-Z0-9_-]{43}$/.test(server.headers.Authorization??''))throw fail('MCP_PRIVATE_CORRUPT');
+ const common=Object.keys(server).length===3&&server.type==='http'&&!url.username&&!url.password&&!url.search&&!url.hash&&/^\/native-mcp\/[a-zA-Z0-9_-]{8,128}$/.test(url.pathname)&&object(server.headers)&&Object.keys(server.headers).length===1&&/^Bearer [a-zA-Z0-9_-]{43}$/.test(server.headers.Authorization??'');
+ if(origin===undefined){
+  if(!common||url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw fail('MCP_PRIVATE_CORRUPT');
+ }else if(!common||url.protocol!=='https:'||url.hostname!=='127.0.0.1'||!url.port||Number(url.port)===443||url.origin!==origin)throw fail('MCP_PRIVATE_CORRUPT');
  return Object.freeze({routePath:url.pathname,secret:server.headers.Authorization.slice(7)});
 }
 
@@ -180,19 +260,44 @@ function configAuth(content,serverName){
 // open/config generations. A maintains this independent launch context only
 // after a fresh verified formal open. Live Claude retains its local route on
 // upstream-only refresh; local config and formal-open generations are distinct.
+function launchAuthority(job,mode){
+ const binding=JSON.parse(fs.readFileSync(path.join(job.registry,'managed',job.acpSessionId+'.json'),'utf8'));
+ const authority=mode==='pending-target'?JSON.parse(fs.readFileSync(path.join(job.registry,'takeover',job.acpSessionId+'.json'),'utf8')).launch?.nativeMcpLaunchContext:binding.nativeMcpLaunchContext;
+ return {binding,authority};
+}
+function assertLaunchAuthority(job,mode,binding,authority,ref){
+ if(!object(authority)||authority.version!==1||!validGeneration(authority.openGeneration)||authority.openGeneration!==job.nativeMcpOpenGeneration)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
+ const currentRef=reference(authority.runConfig,'run-config');if(!['version','kind','id','generation'].every(k=>currentRef[k]===ref[k]))throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
+ if(mode==='pending-target'&&authority.openGeneration!==binding.nativeMcpLaunchContext?.openGeneration)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
+}
 export async function verifiedNativeMcpLaunchConfig(job,assertLaunch){
  return withNativeRunLease({directory:job.registry,sessionId:job.acpSessionId},async lease=>{
-  const mode=assertLaunch(),binding=JSON.parse(fs.readFileSync(path.join(job.registry,'managed',job.acpSessionId+'.json'),'utf8'));
-  const authority=mode==='pending-target'?JSON.parse(fs.readFileSync(path.join(job.registry,'takeover',job.acpSessionId+'.json'),'utf8')).launch?.nativeMcpLaunchContext:binding.nativeMcpLaunchContext;
+  const mode=assertLaunch(),{binding,authority}=launchAuthority(job,mode);
   if(!job.nativeMcpRunConfig&&!authority&&!binding.nativeMcpLaunchContext)return null;
   if(!job.nativeMcpRunConfig)throw fail('MCP_PRIVATE_REF_REQUIRED');
   const ref=reference(job.nativeMcpRunConfig,'run-config');
-  if(!object(authority)||authority.version!==1||!validGeneration(authority.openGeneration)||authority.openGeneration!==job.nativeMcpOpenGeneration)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
-  const currentRef=reference(authority.runConfig,'run-config');if(!['version','kind','id','generation'].every(k=>currentRef[k]===ref[k]))throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
-  if(mode==='pending-target'&&authority.openGeneration!==binding.nativeMcpLaunchContext?.openGeneration)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
+  assertLaunchAuthority(job,mode,binding,authority,ref);
   if(!path.isAbsolute(job.runtimeFile??''))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
   let runtime;try{runtime=JSON.parse(fs.readFileSync(job.runtimeFile,'utf8'));}catch{throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');}
   if(!path.isAbsolute(runtime.nativeMcpPrivateRoot??''))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+  const port=runtime.nativeMcpHttpsPort,tlsRefValue=runtime.nativeMcpTlsRef;
+  if((port===undefined)!==(tlsRefValue===undefined))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+  if(port!==undefined){
+   if(!Number.isSafeInteger(port)||port<1||port>65535||port===443)throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+   const origin='https://127.0.0.1:'+port,tlsRef=parseRegistryTlsRef(tlsRefValue),policy=parseTlsVerification(runtime.nativeMcpTlsVerification);
+   if(!policy||typeof runtime.claudePath!=='string'||!path.isAbsolute(runtime.claudePath)||typeof runtime.claudeSha256!=='string'||!/^[a-f0-9]{64}$/.test(runtime.claudeSha256))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+   const defaultFile=path.join(job.registry,'terminal-chat-runtime.json');
+   let jobReal,defaultReal;try{jobReal=fs.realpathSync.native?fs.realpathSync.native(job.runtimeFile):fs.realpathSync(job.runtimeFile);defaultReal=fs.realpathSync.native?fs.realpathSync.native(defaultFile):fs.realpathSync(defaultFile);}catch{throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');}
+   if(jobReal!==defaultReal)throw fail('MCP_PRIVATE_RUNTIME_UNSUPPORTED');
+   const store=await createNativeMcpPrivateStore({directory:job.registry,privateRoot:runtime.nativeMcpPrivateRoot});
+   const verified=await store.locked.verifyRunConfig(ref,{expectedOwner:{agentId:job.agentId,sessionId:job.acpSessionId,runId:job.runId,epoch:job.epoch,generation:ref.generation},https:{origin,tlsRef},lease});
+   const mode2=assertLaunch();if(mode2!==mode)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
+   const current=launchAuthority(job,mode2);assertLaunchAuthority(job,mode2,current.binding,current.authority,ref);
+   if(!isDeepStrictEqual(current.authority,authority))throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
+   const program=verifyLaunchProgram(job.program,runtime.claudePath,runtime.claudeSha256);
+   if(verified.origin!==origin||!sameTlsRef(verified.tlsRef,tlsRef))throw fail('MCP_PRIVATE_TLS_EXPECTATION_MISMATCH');
+   return Object.freeze({...verified,claudePath:runtime.claudePath,claudeSha256:runtime.claudeSha256,program,tlsVerification:policy});
+  }
   const store=await createNativeMcpPrivateStore({directory:job.registry,privateRoot:runtime.nativeMcpPrivateRoot});
   return store.locked.verifyRunConfig(ref,{expectedOwner:{agentId:job.agentId,sessionId:job.acpSessionId,runId:job.runId,epoch:job.epoch,generation:ref.generation},lease});
  });
