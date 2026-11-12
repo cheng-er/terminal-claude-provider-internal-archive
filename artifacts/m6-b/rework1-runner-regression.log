@@ -1,0 +1,12 @@
+✔ actual local paseo command preserves supported inline shell quoting and literal special characters (1095.9281ms)
+✔ actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion (1052.3417ms)
+✔ generated direct descriptor preserves arbitrary argv and prompt-file through real child process (1620.7057ms)
+✔ managed launcher publishes the shell-free descriptor for fake Claude subprocesses (1234.6217ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5126.4423

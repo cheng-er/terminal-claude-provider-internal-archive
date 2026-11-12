@@ -1,0 +1,91 @@
+{
+  "baseline": "5b662371932fccd8002b8b7cf3e6cf212d28ed39",
+  "scope": "I-1/I-2 internal phased CLI admission only; no external IPC or product route",
+  "logs": [
+    {
+      "file": "artifacts/m6-b/rework1-review-exit-red.log",
+      "exitCode": 0,
+      "note": "Driver exits 0 while reproducing bad parent exit / starved MCP outcome"
+    },
+    {
+      "file": "artifacts/m6-b/rework1-review-starve-red.log",
+      "exitCode": 0,
+      "note": "Driver exits 0 while reproducing bad parent exit / starved MCP outcome"
+    },
+    {
+      "file": "artifacts/m6-b/rework1-review-exit-green.log",
+      "exitCode": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework1-review-starve-green.log",
+      "exitCode": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework1-durable-release-red.log",
+      "exitCode": 1,
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework1-durable-release-green.log",
+      "exitCode": 0,
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework1-final.log",
+      "exitCode": 0,
+      "tests": 123,
+      "pass": 123,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework1-runner-regression.log",
+      "exitCode": 0,
+      "tests": 4,
+      "pass": 4,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    {
+      "file": "artifacts/m6-b/rework1-phases-fast.log",
+      "exitCode": 1,
+      "tests": 40,
+      "pass": 39,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  ],
+  "files": {
+    "stage/terminal-chat/native-run-guard.mjs": "d5a67fea345b94b6a8439ce8d7eb2a5fdbe1c96ff520f7f7fa3a2236a8380c7f",
+    "stage/terminal-chat/native-cli-admission.mjs": "41baa305706f28685948f349d405bf952d50e3c348637a3a007b1e1bfa3cea93",
+    "stage/terminal-chat/native-identity.mjs": "c3879b6a46849007ffea699978593f1855553f2cfdac176438cf63db76f8fbb1",
+    "tests/m6-cli-phases.test.mjs": "8fa2ae970e85552e61a86583ff9355cb0165baa5777ce63aa814a3f18411e65f",
+    "tests/m6-concurrent-cli.test.mjs": "fc0f8bef0076e94e1d909beaef67279617475bedd677d646d40f528cf32604ab"
+  },
+  "systemNode": "v26.13.0",
+  "official": {
+    "cli": "0.16.0-beta.2",
+    "client": "0.16.0-beta.2",
+    "node": "24.20.0",
+    "electron": "44.2.0"
+  },
+  "finalSuiteCommand": "node --test tests/m6-cli-phases.test.mjs tests/m6-concurrent-cli.test.mjs tests/m6-cli-admission.test.mjs tests/m6-mcp-run-guard.test.mjs tests/m6-cli-pin-capture.test.mjs tests/m6-run-guard.test.mjs tests/m6-mcp-private-config.test.mjs",
+  "runnerCommand": "node --test --test-name-pattern='actual local paseo|generated direct descriptor|managed launcher publishes' tests/m6-identity.test.mjs",
+  "reviewDriverParameters": {
+    "waitMs": 200,
+    "delayMs": 1500
+  },
+  "CCommit": "7e27d1c",
+  "finalPinRecaptureRequired": true
+}

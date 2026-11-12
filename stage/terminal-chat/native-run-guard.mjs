@@ -72,24 +72,32 @@ export function withNativeCliAdmission(capability,observe){
  const run=cliAdmissions.get(capability);if(!run)throw error('NATIVE_CLI_ADMISSION_REQUIRED','A private same-adapter CLI sender is required');
  cliAdmissions.delete(capability);return run(observe);
 }
-async function recordNativeAdmission({directory,sessionId,identity,generation},observe,makeRequestChecks){
+function nativeAdmissionJournal({directory,sessionId,identity,generation}){
   const attemptId=randomUUID(),file=path.join(session(directory,sessionId),attemptId+'.json');
   let row={version:1,attemptId,sessionId,agentId:identity.agentId,runId:identity.runId,epoch:identity.epoch??null,...(generation===undefined?{}:{generation}),ownerPid:process.pid,childPid:null,phase:'in-flight',startedAt:new Date().toISOString()};save(file,row);
-  const persist=fields=>{row={...row,...fields};save(file,row);};
+  const persist=fields=>{const next={...row,...fields};save(file,next);row=next;};
   const update=fields=>{
    if(!fields||Object.keys(fields).some(k=>!['childPid','requestId','clientMessageId'].includes(k)))throw error('NATIVE_SEND_METADATA_INVALID','Observer may update only writer PID and original request/message IDs');
    if(Object.hasOwn(fields,'childPid')&&fields.childPid!==null&&(!Number.isSafeInteger(fields.childPid)||fields.childPid<1))throw error('NATIVE_SEND_METADATA_INVALID','Invalid writer PID');
    for(const key of ['requestId','clientMessageId'])if(Object.hasOwn(fields,key)&&(typeof fields[key]!=='string'||!fields[key]||fields[key].length>512))throw error('NATIVE_SEND_METADATA_INVALID','Invalid original request/message ID');
    persist(fields);
   };
-  try{
-   const evidence=await observe({attemptId,update,...makeRequestChecks?.(()=>row)});
+  const finish=evidence=>{
    if(!['admitted','rejected','not-started'].includes(evidence?.kind))throw error('NATIVE_SEND_RESULT_UNKNOWN','No verified CLI admission result');
+   if(evidence.kind!=='not-started'&&(typeof row.requestId!=='string'||typeof row.clientMessageId!=='string'||evidence.requestId!==row.requestId||evidence.messageId!==row.clientMessageId))throw error('NATIVE_CLI_RECEIPT_MISMATCH','Admission result differs from the original request/message IDs');
    persist({phase:'complete',result:evidence.kind,deliveryStatus:evidence.status??null,...(typeof evidence.errorCode==='string'&&/^[a-zA-Z0-9_:-]{1,128}$/.test(evidence.errorCode)?{errorCode:evidence.errorCode}:{}),finishedAt:new Date().toISOString()});return {receipt:row,evidence};
+  };
+  const assertExact=()=>{if(!nativeRunStatus({directory,sessionId}).some(r=>JSON.stringify(r)===JSON.stringify(row)))throw error('NATIVE_CLI_RECEIPT_MISMATCH','CLI receipt changed between admission phases');};
+  return {attemptId,update,finish,assertExact,get row(){return row;},unknown:e=>persist({phase:'unknown',result:'unknown',errorCode:e.code??'NATIVE_CLI_OBSERVER_FAILED',finishedAt:new Date().toISOString()})};
+}
+async function recordNativeAdmission(context,observe){
+  const journal=nativeAdmissionJournal(context);let evidence;
+  try{
+   evidence=await observe({attemptId:journal.attemptId,update:journal.update});return journal.finish(evidence);
   }catch(e){
-   try{persist({phase:'unknown',result:'unknown',errorCode:e.code??'NATIVE_CLI_OBSERVER_FAILED',finishedAt:new Date().toISOString()});}
-   catch{throw Object.assign(error('NATIVE_RUN_RECEIPT_WRITE_FAILED','Admission receipt write failed; pending/unknown evidence remains blocking'),{receipt:row});}
-   throw Object.assign(e,{receipt:row});
+   try{journal.unknown(e);}
+   catch{throw Object.assign(error('NATIVE_RUN_RECEIPT_WRITE_FAILED','Admission receipt write failed; pending/unknown evidence remains blocking'),{receipt:journal.row,admissionEvidence:evidence});}
+   throw Object.assign(e,{receipt:journal.row,admissionEvidence:evidence});
   }
 }
 function nativeCliCommand(args,agentNamespace=true){
@@ -220,10 +228,29 @@ export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamS
    const userArgs=[...argv],cancel=signal?AbortSignal.any([period,signal]):period,capability=Object.freeze({});
    const assertCurrent=async lease=>{const snapshot=runCopy(await getRunSnapshot(identity,{lease}),identity);if(snapshot.generation!==generation)throw error('MCP_RUN_REJECTED','CLI sender belongs to another formal generation');};
    const assertReady=(lease,own)=>{assertNativeRunLease(context(identity),lease);if(cancel.aborted)throw error('MCP_RUN_REJECTED','CLI admission period was revoked');checkPending(identity,generation,undefined,own);};
-   cliAdmissions.set(capability,observe=>withNativeRunLease(context(identity),async lease=>{
-    await assertCurrent(lease);assertReady(lease);
-    return recordNativeAdmission({directory,sessionId:identity.sessionId,identity,generation},observe,getRow=>({prepareRequest:()=>assertCurrent(lease),assertRequest:()=>assertReady(lease,getRow())}));
-   },{waitMs,signal:cancel}));
+   cliAdmissions.set(capability,async observe=>{
+    // External startup/connection/response waits never own the recovery lease.
+    // Only these local journal/authority phases acquire the original lock.
+    const journal=await withNativeRunLease(context(identity),async lease=>{await assertCurrent(lease);assertReady(lease);return nativeAdmissionJournal({directory,sessionId:identity.sessionId,identity,generation});},{waitMs,signal:cancel});
+    const authorize=work=>withNativeRunLease(context(identity),async lease=>{
+     journal.assertExact();await assertCurrent(lease);assertReady(lease,journal.row);return work();
+    },{waitMs,signal:cancel});
+    const settle=work=>withNativeRunLease(context(identity),lease=>{assertNativeRunLease(context(identity),lease);journal.assertExact();return work();},{waitMs});
+    let evidence;
+    try{
+     // Cancellation after reservation is certain not-started only while no
+     // child exists. The observer owns all classifications after spawn.
+     evidence=cancel.aborted?{kind:'not-started',errorCode:'NATIVE_CLI_CANCELLED'}:await observe({attemptId:journal.attemptId,update:journal.update,registerWriter:(pid,live)=>authorize(()=>{if(!live())throw error('NATIVE_CLI_CANCELLED','CLI startup already ended');journal.update({childPid:pid});}),authorizeRequest:commit=>authorize(commit)});
+     return await settle(()=>journal.finish(evidence));
+    }catch(e){
+     // finish() updates the private row only AFTER durable save. A subsequent
+     // lease-release error must not rewrite that terminal result as unknown.
+     if(journal.row.phase==='complete')throw Object.assign(e,{receipt:journal.row,admissionEvidence:evidence});
+     try{await settle(()=>journal.unknown(e));}
+     catch{throw Object.assign(error('NATIVE_RUN_RECEIPT_WRITE_FAILED','CLI phase could not persist a result; original pending evidence remains blocking'),{receipt:journal.row,admissionEvidence:evidence,cause:e});}
+     throw Object.assign(e,{receipt:journal.row,admissionEvidence:evidence});
+    }
+   });
    try{
     const {runObservedNativeCli}=await import('./native-cli-admission.mjs');
     return await runObservedNativeCli({directory,sessionId:identity.sessionId,identity,command:{...command,userArgs},pin,env,cwd,stdio,timeoutMs,waitMs,signal:cancel,admission:capability});

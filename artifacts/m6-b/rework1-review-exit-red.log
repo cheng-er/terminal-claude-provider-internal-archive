@@ -1,0 +1,44 @@
+{
+ "control-admitted": {
+  "parentStatus": 0,
+  "parentSignal": null,
+  "parentMs": 378,
+  "parentStderr": "",
+  "childExit": {
+   "code": 0
+  },
+  "parentExitFile": {
+   "code": 0,
+   "at": 1794462923207
+  },
+  "childExitMinusParentExitMs": -9,
+  "receipts": [
+   {
+    "phase": "complete",
+    "result": "admitted",
+    "errorCode": null
+   }
+  ]
+ },
+ "timeout-after-ready-before-request": {
+  "parentStatus": 0,
+  "parentSignal": null,
+  "parentMs": 3291,
+  "parentStderr": "CHILD_ERR Repeated CLI send forbidden",
+  "childExit": {
+   "code": 1
+  },
+  "parentExitFile": {
+   "code": 0,
+   "at": 1794462924416
+  },
+  "childExitMinusParentExitMs": 2086,
+  "receipts": [
+   {
+    "phase": "complete",
+    "result": "not-started",
+    "errorCode": "NATIVE_CLI_ADMISSION_TIMEOUT"
+   }
+  ]
+ }
+}

@@ -1,0 +1,25 @@
+{"phase":"after-settle","mcpSettle":"failed:Terminal write lease busy"}
+{
+ "waitMs": 200,
+ "delayMs": 1500,
+ "mcpSettle": "failed:Terminal write lease busy",
+ "cliSend": {
+  "code": 1,
+  "resolvedAfterSettleMs": 1080
+ },
+ "rows": [
+  {
+   "channel": "cli",
+   "phase": "complete",
+   "result": "not-started",
+   "errorCode": "MCP_RUN_UNRESOLVED"
+  },
+  {
+   "channel": "mcp",
+   "phase": "in-flight",
+   "result": null,
+   "errorCode": null
+  }
+ ],
+ "nextMcpBegin": "rejected:MCP_RUN_UNRESOLVED"
+}

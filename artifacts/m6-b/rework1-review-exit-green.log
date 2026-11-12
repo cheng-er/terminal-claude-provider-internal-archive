@@ -1,0 +1,42 @@
+{
+ "control-admitted": {
+  "parentStatus": 0,
+  "parentSignal": null,
+  "parentMs": 388,
+  "parentStderr": "",
+  "childExit": {
+   "code": 0
+  },
+  "parentExitFile": {
+   "code": 0,
+   "at": 1794464014184
+  },
+  "childExitMinusParentExitMs": -8,
+  "receipts": [
+   {
+    "phase": "complete",
+    "result": "admitted",
+    "errorCode": null
+   }
+  ]
+ },
+ "timeout-after-ready-before-request": {
+  "parentStatus": 1,
+  "parentSignal": null,
+  "parentMs": 1295,
+  "parentStderr": "",
+  "childExit": null,
+  "parentExitFile": {
+   "code": 1,
+   "at": 1794464015482
+  },
+  "childExitMinusParentExitMs": null,
+  "receipts": [
+   {
+    "phase": "complete",
+    "result": "not-started",
+    "errorCode": "NATIVE_CLI_ADMISSION_TIMEOUT"
+   }
+  ]
+ }
+}

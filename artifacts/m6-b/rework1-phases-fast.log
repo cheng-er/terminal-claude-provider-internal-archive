@@ -1,0 +1,63 @@
+✔ existing MCP complete settles while CLI waits outside the lease at pre-ready (962.1282ms)
+✔ existing MCP unknown settles while CLI waits outside the lease at pre-ready (887.2828ms)
+✔ existing MCP complete settles while CLI waits outside the lease at response (985.2992ms)
+✔ existing MCP unknown settles while CLI waits outside the lease at response (1013.1753ms)
+✔ resident send returns failed not-started promptly without depending on a never-exiting child (840.5448ms)
+NATIVE_CLI_CLEANUP_INCOMPLETE: ca80aefa-7bff-4584-8cda-e89f50b3c388 child 37408: kill-failed
+✔ failed cleanup is observable and bounded without replacing the original admission error (1706.5298ms)
+✔ authority identity changes between registration and request deny the single write (692.0036ms)
+✔ authority generation changes between registration and request deny the single write (670.0314ms)
+✔ spawned cancellation before any verified gate stays unknown even after own child cleanup (1193.1039ms)
+✔ late writer registration after cancel cannot go or resurrect its receipt (787.4226ms)
+✔ late writer registration after changed-authority cannot go or resurrect its receipt (806.4611ms)
+✔ late writer registration after registration-failure cannot go or resurrect its receipt (839.1607ms)
+✔ cancellation after durable reservation but before spawn never creates a child (503.5567ms)
+✔ result settlement uses the original tuple after formal generation changes following ack (746.9992ms)
+✔ result lock failure retains original admission evidence and pending receipt without replay (862.1226ms)
+✖ real C loopback completes its long request while CLI is still waiting on its admitted write response (452.2231ms)
+✔ standalone OS parent returns nonzero on ready-before-request cancel and closes only its child (794.6585ms)
+✔ standalone OS parent returns nonzero on ready-before-request timeout and closes only its child (1494.4064ms)
+✔ actual generated runner returns timeout failure without zero exit or unsettled TLA (30689.7511ms)
+✔ same real adapter admits canonical default send beside long MCP and releases its lock before the original wait (570.8593ms)
+✔ old standalone CLI still rejects every unresolved MCP and never receives the private concurrent allowance (268.7869ms)
+✔ initial async authority read revoke-active creates no new CLI receipt (347.7892ms)
+✔ initial async authority read abort creates no new CLI receipt (326.6526ms)
+✔ initial async authority read getter-error creates no new CLI receipt (327.3843ms)
+✔ unknown orphan wrong identity formal generation and another unresolved CLI all reject before spawn (1444.1118ms)
+✔ request-ack rechecks revoke-active after async authority reading without any original business write (540.1966ms)
+✔ request-ack rechecks abort after async authority reading without any original business write (487.7918ms)
+✔ request-ack rechecks period after async authority reading without any original business write (509.7801ms)
+✔ request-ack rechecks getter-error after async authority reading without any original business write (494.8696ms)
+✔ sender defensively copies trusted config rejects noncanonical commands and an old formal period (538.5096ms)
+✔ actual changed code pin and a forged allowance fail before any CLI writer record (509.9227ms)
+✔ a child exiting before the audited observer gate is verified remains unknown (668.9745ms)
+✔ request-ack exempts only the exact original own CLI row after async IO (438.2508ms)
+✔ CLI initial journal failure never publishes a premature write or settled ack (274.564ms)
+✔ CLI request-ids journal failure never publishes a premature write or settled ack (505.4218ms)
+✔ CLI complete journal failure never publishes a premature write or settled ack (488.1374ms)
+✔ timeout cannot release the scoped lease while the async request check is still executing (1545.4696ms)
+✔ period cancellation after request ack keeps an unknown receipt even after the writer exits (624.5705ms)
+✔ real C loopback long MCP and child report finish while canonical CLI waits outside the shared lease (623.8602ms)
+✔ duplicate request cannot enter concurrent async request validation or receive a late ack (747.2317ms)
+ℹ tests 40
+ℹ suites 0
+ℹ pass 39
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 161672.1673
+
+✖ failing tests:
+
+test at tests\m6-cli-phases.test.mjs:92:1
+✖ real C loopback completes its long request while CLI is still waiting on its admitted write response (452.2231ms)
+  Error: INVALID_TRANSPORT_CONFIG
+      at failure (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/artifacts/m6-b/rework1-phases-1794463448995-32676/f79e99ac-314d-44a4-9eb9-d78d6f62d3bd/C-7e27d1c.mjs:14:35)
+      at createNativeMcpTransport (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/artifacts/m6-b/rework1-phases-1794463448995-32676/f79e99ac-314d-44a4-9eb9-d78d6f62d3bd/C-7e27d1c.mjs:56:381)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-cli-phases.test.mjs:95:276)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'INVALID_TRANSPORT_CONFIG'
+  }

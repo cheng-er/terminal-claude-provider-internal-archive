@@ -1,0 +1,9 @@
+✔ a lock release error after durable admitted cannot downgrade it or abort the original wait (1004.0047ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1125.9057

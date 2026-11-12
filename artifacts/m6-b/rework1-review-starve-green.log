@@ -1,0 +1,25 @@
+{"phase":"after-settle","mcpSettle":"settled"}
+{
+ "waitMs": 200,
+ "delayMs": 1500,
+ "mcpSettle": "settled",
+ "cliSend": {
+  "code": 0,
+  "resolvedAfterSettleMs": 1273
+ },
+ "rows": [
+  {
+   "channel": "cli",
+   "phase": "complete",
+   "result": "admitted",
+   "errorCode": null
+  },
+  {
+   "channel": "mcp",
+   "phase": "complete",
+   "result": "mcp-complete",
+   "errorCode": null
+  }
+ ],
+ "nextMcpBegin": "admitted"
+}

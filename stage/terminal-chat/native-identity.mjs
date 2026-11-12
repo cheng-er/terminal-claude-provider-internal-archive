@@ -51,7 +51,7 @@ export function prepareNativeCli(job,jobFile){
  validateCli(job.paseoCli);
  const dir=path.join(job.registry,'launch',job.runId+'.bin');fs.mkdirSync(dir,{recursive:true});
  const runner=path.join(dir,'paseo-runner.mjs');
- fs.writeFileSync(runner,`import {runNativeCli} from ${JSON.stringify(pathToFileURL(fileURLToPath(import.meta.url)).href)};runNativeCli(${JSON.stringify(jobFile)},process.argv.slice(2));\n`);
+ fs.writeFileSync(runner,`import {runNativeCli} from ${JSON.stringify(pathToFileURL(fileURLToPath(import.meta.url)).href)};process.exitCode=1;await runNativeCli(${JSON.stringify(jobFile)},process.argv.slice(2));\n`);
  // A structured caller can bypass shell parsing entirely. Identity still comes
  // from the job and is revalidated by runNativeCli, never from this descriptor.
  fs.writeFileSync(path.join(dir,'paseo-command.json'),JSON.stringify({program:process.execPath,args:[runner],env:{ELECTRON_RUN_AS_NODE:'1'}}));
@@ -107,6 +107,6 @@ export function assertLaunchBinding(job,ambient=process.env){
 export async function runNativeCli(jobFile,args){
  try{const job=JSON.parse(fs.readFileSync(jobFile,'utf8'));const resultKind=nativeCliMode(args),cli=validateCli(job.paseoCli),env=nativeEnvironment(job,process.env,{cli:true});
   if(resultKind==='passthrough'){assertCurrentBinding(job);const command=commandFor(cli.program,[...cli.args,...args]);await new Promise((resolve,reject)=>{const child=spawn(command.program,command.args,{cwd:job.cwd,env,stdio:'inherit',shell:false,windowsHide:true,windowsVerbatimArguments:command.windowsVerbatimArguments});child.once('error',reject);child.once('close',code=>{process.exitCode=code??1;resolve();});});return;}
-  const result=await runObservedNativeCli({directory:job.registry,sessionId:job.acpSessionId,identity:job,assertCurrent:()=>assertCurrentBinding(job),command:{program:cli.program,prefixArgs:cli.args,userArgs:args},pin:cli.admissionPin,env,cwd:job.cwd});process.exitCode=result.code;}
+  const result=await runObservedNativeCli({directory:job.registry,sessionId:job.acpSessionId,identity:job,assertCurrent:()=>assertCurrentBinding(job),command:{program:cli.program,prefixArgs:cli.args,userArgs:args},pin:cli.admissionPin,env,cwd:job.cwd});if(result.error)console.error(`${result.error.code??'CLI_FAILED'}: ${result.error.message}`);process.exitCode=result.code;}
  catch(e){console.error(`${e.code??'CLI_FAILED'}: ${e.message}`);process.exitCode=Number.isInteger(e.receipt?.exitCode)&&e.receipt.exitCode!==0?e.receipt.exitCode:1;}
 }

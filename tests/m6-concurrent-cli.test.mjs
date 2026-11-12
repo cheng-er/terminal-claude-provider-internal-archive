@@ -53,7 +53,7 @@ test('unknown orphan wrong identity formal generation and another unresolved CLI
 });
 for(const mode of ['revoke-active','abort','period','getter-error'])test(`request-ack rechecks ${mode} after async authority reading without any original business write`,async()=>{
  const f=await fixture(),parent=await mcp(f),entered=deferred(),release=deferred();let reads=0;
- f.setReader(async(id,{lease})=>{assertNativeRunLease(f.context,lease);if(++reads===2){entered.resolve();await release.promise;assertNativeRunLease(f.context,lease);if(mode==='getter-error')throw Error('synthetic local IO failure');}return {identity:f.identity,generation:mode==='period'&&reads===2?'formal:new':'formal:1',state:'committed'};});
+ f.setReader(async(id,{lease})=>{assertNativeRunLease(f.context,lease);if(++reads===3){entered.resolve();await release.promise;assertNativeRunLease(f.context,lease);if(mode==='getter-error')throw Error('synthetic local IO failure');}return {identity:f.identity,generation:mode==='period'&&reads===3?'formal:new':'formal:1',state:'committed'};});
  const sender=f.adapter.createCliSender(f.runtime),outcome=sender.send(['send','target','message']).then(value=>({value}),error=>({error}));
  try{await Promise.race([entered.promise,outcome.then(v=>{throw v.error??Error('CLI finished before request validation');})]);if(mode==='revoke-active')await assert.rejects(()=>complete(f,parent),/lease busy/);if(mode==='abort')f.period.abort();await assert.rejects(()=>withNativeRunChange(f.context,()=>{}, {waitMs:30}),/lease busy/);}finally{release.resolve();}
  const result=await outcome;assert.equal(result.value?.receipt.result,'not-started',result.error?.stack);assert.equal(result.value.receipt.phase,'complete');assert.equal(fs.existsSync(f.marker),false);assert.equal(nativeRunStatus(f.context).find(r=>r.channel==='mcp').phase,'in-flight');
@@ -75,10 +75,10 @@ test('a child exiting before the audited observer gate is verified remains unkno
 });
 test('request-ack exempts only the exact original own CLI row after async IO',async()=>{
  const f=await fixture(),entered=deferred(),release=deferred();let reads=0;
- f.setReader(async id=>{if(++reads===2){entered.resolve();await release.promise;}return {identity:id,generation:'formal:1',state:'committed'};});
+ f.setReader(async id=>{if(++reads===3){entered.resolve();await release.promise;}return {identity:id,generation:'formal:1',state:'committed'};});
  const outcome=f.adapter.createCliSender(f.runtime).send(['send','target','message']).then(value=>({value}),error=>({error}));await entered.promise;
  const row=nativeRunStatus(f.context)[0],file=path.join(f.directory,'native-send-receipts',f.identity.sessionId,row.attemptId+'.json');fs.writeFileSync(file,JSON.stringify({...row,requestId:'forged-own-row'}));release.resolve();
- const r=await outcome;assert.equal(r.value?.receipt.result,'not-started',r.error?.stack);assert.equal(r.value.receipt.errorCode,'NATIVE_CLI_RECEIPT_MISMATCH');assert.equal(fs.existsSync(f.marker),false);
+ const r=await outcome;assert.equal(r.error?.code,'NATIVE_RUN_RECEIPT_WRITE_FAILED');assert.equal(r.error.cause.code,'NATIVE_CLI_RECEIPT_MISMATCH');assert.equal(nativeRunStatus(f.context)[0].phase,'in-flight');assert.equal(fs.existsSync(f.marker),false);await assert.rejects(()=>mcp(f),{code:'MCP_RUN_UNRESOLVED'});
 });
 for(const failure of ['initial','request-ids','complete'])test(`CLI ${failure} journal failure never publishes a premature write or settled ack`,async()=>{
  const f=await fixture(),sender=f.adapter.createCliSender(f.runtime),rename=fs.renameSync;
@@ -88,7 +88,7 @@ for(const failure of ['initial','request-ids','complete'])test(`CLI ${failure} j
 });
 test('timeout cannot release the scoped lease while the async request check is still executing',async()=>{
  const f=await fixture(),entered=deferred(),release=deferred();let reads=0,ended=false;
- f.setReader(async(id,{lease})=>{if(++reads===2){entered.resolve();await release.promise;assertNativeRunLease(f.context,lease);}return {identity:id,generation:'formal:1',state:'committed'};});
+ f.setReader(async(id,{lease})=>{if(++reads===3){entered.resolve();await release.promise;assertNativeRunLease(f.context,lease);}return {identity:id,generation:'formal:1',state:'committed'};});
  const sender=f.adapter.createCliSender({...f.runtime,timeoutMs:1000}),outcome=sender.send(['send','target','message']).then(value=>({value}),error=>({error})).finally(()=>{ended=true;});
  try{await Promise.race([entered.promise,outcome.then(v=>{throw v.error??Error('ended before preparation');})]);await new Promise(r=>setTimeout(r,1100));assert.equal(ended,false);await assert.rejects(()=>withNativeRunChange(f.context,()=>{}, {waitMs:30}),/lease busy/);}finally{release.resolve();}
  const r=await outcome;assert.equal(r.value?.receipt.result,'not-started',r.error?.stack);assert.equal(r.value.receipt.errorCode,'NATIVE_CLI_ADMISSION_TIMEOUT');assert.equal(fs.existsSync(f.marker),false);
@@ -112,8 +112,8 @@ test('real C loopback long MCP and child report finish while canonical CLI waits
 test('duplicate request cannot enter concurrent async request validation or receive a late ack',async()=>{
  const f=await fixture(),entry=f.runtime.command.prefixArgs[0],original=fs.readFileSync(entry,'utf8');fs.writeFileSync(entry,`const oldSend=process.send.bind(process);process.send=(m,...rest)=>{if(m.type==='request')oldSend(m);return oldSend(m,...rest);};\n`+original);
  f.runtime.pin=await captureNativeCliPin({program:f.runtime.command.program,args:f.runtime.command.prefixArgs,clientModule:f.runtime.pin.clientModule,hostModule:f.runtime.pin.hostModule,factorySpecifier:'./fixture-host.mjs'});
- const entered=deferred(),release=deferred();let reads=0;f.setReader(async id=>{if(++reads===2){entered.resolve();await release.promise;}return {identity:id,generation:'formal:1',state:'committed'};});
+ const entered=deferred(),release=deferred();let reads=0;f.setReader(async id=>{if(++reads===3){entered.resolve();await release.promise;}return {identity:id,generation:'formal:1',state:'committed'};});
  const sender=f.adapter.createCliSender(f.runtime),outcome=sender.send(['send','target','message']).then(value=>({value}),error=>({error}));
  try{await Promise.race([entered.promise,outcome.then(v=>{throw v.error??Error('CLI finished before request validation');})]);await new Promise(r=>setTimeout(r,30));await assert.rejects(()=>withNativeRunChange(f.context,()=>{}, {waitMs:30}),/lease busy/);}finally{release.resolve();}
- const r=await outcome;assert.equal(r.value?.receipt.result,'not-started',r.error?.stack);assert.equal(reads,2);assert.equal(fs.existsSync(f.marker),false);
+ const r=await outcome;assert.equal(r.value?.receipt.result,'not-started',r.error?.stack);assert.equal(reads,3);assert.equal(fs.existsSync(f.marker),false);
 });
