@@ -41,6 +41,7 @@ async function inspectModules(config){
  return {DaemonClient,proof:{moduleURL,factoryURL:pathToFileURL(fs.realpathSync(factoryPath)).href,clientImporterURL:pathToFileURL(importer).href,nodeVersion:process.versions.node,electronVersion:process.versions.electron??null,clientVersion:version(config.clientModule),cliVersion:version(config.cliEntry),methods:hashes}};
 }
 export async function captureNativeCliPin({program,args,clientModule,hostModule,factorySpecifier='@getpaseo/client/node',files=[]},{env=process.env,timeoutMs=10000}={}){
+ if(process.versions.electron)fail('NATIVE_CLI_CAPTURE_REQUIRES_SYSTEM_NODE','CLI deployment pin capture requires a system Node parent; the factory probe and actual CLI may still run in Electron Node mode');
  check(!env.NODE_OPTIONS,'Unpinned NODE_OPTIONS are not permitted during CLI pin capture');
  if(/^paseo(?:\.exe)?$/i.test(path.basename(program)))check(env.ELECTRON_RUN_AS_NODE==='1','Paseo executable requires explicit Electron Node mode');
  const marker=args.indexOf('node-script'),cliEntry=marker>=0?args[marker+1]:args.find(a=>path.isAbsolute(a));
@@ -49,7 +50,11 @@ export async function captureNativeCliPin({program,args,clientModule,hostModule,
  const targets=new Set([fs.realpathSync(program),...files,clientModule,hostModule,cliClientModule]);
  for(const arg of args){let value=arg;try{if(value.startsWith('file:'))value=fileURLToPath(value);}catch{}if(path.isAbsolute(value))targets.add(value);}
  const ordinary=new Set();for(const target of targets){const match=target.match(/^(.*?\.asar)(?:[\\/]|$)/);ordinary.add(match?match[1]:target);}
- const hashes=[...ordinary].filter(p=>fs.statSync(p).isFile()).map(p=>({path:fs.realpathSync(p),sha256:fileHash(p)}));
+ const hashes=[...ordinary].map(p=>{
+  let stat;try{stat=fs.statSync(p);}catch{fail('NATIVE_CLI_PIN_FILE_INVALID','Every declared CLI pin input must be an existing physical file');}
+  if(!stat.isFile())fail('NATIVE_CLI_PIN_FILE_INVALID','Every declared CLI pin input must be a physical file; directories cannot be silently omitted');
+  return {path:fs.realpathSync(p),sha256:fileHash(p)};
+ });
  const config={clientModule,hostModule,cliEntry,cliClientModule,factorySpecifier};
  const proof=await new Promise((resolve,reject)=>{
   const code=`import {probeNativeCliPin} from ${JSON.stringify(SELF)};await probeNativeCliPin(${JSON.stringify(config)});`;

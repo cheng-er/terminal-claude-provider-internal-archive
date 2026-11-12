@@ -390,3 +390,11 @@ A固定源码a9c1a94eb37172f607a60de7845edf52d444a46e经git show复制到本线�
 未覆盖/仍需集成：A统一beta.2 daemon与PTY、全部真实写者并发、普通非send命令内部写入fencing、生产网络/重连/大图像、POSIX、MCP真实共享adapter及Windows私有配置ACL。MCP v1薄接口/引用建议已读契约并写在上节，**本轮没有C假适配器产品接线、没有实现C传输、没有--mcp-config或正式capability写入**。下一阶段MCP begin必须保持in-flight后短锁返回，不能借CLI admitted结算语义提前清掉长响应凭据。
 
 关键位置：native-cli-admission.mjs:43 部署时捕获pin，:109 官方CLI准入观察/锁外等待；native-run-guard.mjs:40 共享在途凭据事务；native-identity.mjs:107 局部入口接入。实现提交abbefa0不因版本复核改写；本节与审计证据单独增量提交。
+
+## 独立修复：部署 pin 捕获父进程边界（2026-11-12）
+
+A实测缺口已先红测复现：Electron 44.2.0父进程原capture返回成功，但files仅Paseo.exe/runner，缺物理app.asar；原始证据pin-parent-before-fix.json，pin-parent-red.log退出1。根因是Electron虚拟目录stat视图进入isFile filter后被静默丢弃。
+
+最小修复：captureNativeCliPin入口若process.versions.electron存在，明确抛NATIVE_CLI_CAPTURE_REQUIRES_SYSTEM_NODE，文案要求system Node部署捕获；实际factory probe子进程与CLI仍允许已审Electron Node模式。所有归一物理pin输入取消filter，目录/不存在文件抛NATIVE_CLI_PIN_FILE_INVALID，不能静默漏钉。未改安装包、daemon或已交提交。
+
+新tests/m6-cli-pin-capture.test.mjs三项：真实Electron父被拒、系统Node父确含.exe/原始asar/runner并以实际Electron子核factory、声明目录和缺文件明确失败。联合node --test tests/m6-cli-pin-capture.test.mjs tests/m6-cli-admission.test.mjs：16/16，失败/跳过0，退出0（pin-parent-tests.log）；含真实官方CLI离线四场景原等待/输出/退出对照。其余MCP候选仍未提交，不在本次小提交中。该观察模块源码变动后A须从最终审阅树重新捕获pin，不能复用abbefa0/eda5378历史pin。B未连接统一daemon。

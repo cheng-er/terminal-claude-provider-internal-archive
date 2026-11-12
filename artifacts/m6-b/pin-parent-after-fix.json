@@ -1,0 +1,5 @@
+{
+  "code": "NATIVE_CLI_CAPTURE_REQUIRES_SYSTEM_NODE",
+  "message": "CLI deployment pin capture requires a system Node parent; the factory probe and actual CLI may still run in Electron Node mode",
+  "parentElectron": "44.2.0"
+}

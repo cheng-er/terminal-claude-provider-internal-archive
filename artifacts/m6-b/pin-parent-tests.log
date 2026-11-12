@@ -1,0 +1,24 @@
+✔ default send releases the admission lock, preserves argv and waits beyond the admission deadline (2157.5541ms)
+✔ post-admission wait may read after run changes but cannot perform another business write (493.9694ms)
+✔ original stdout and late wait exit status remain unchanged (543.0108ms)
+✔ explicit original-method rejection settles rejection and does not cause automatic retry (484.15ms)
+✔ changed binary/module pin and incorrect hook identity prevent a send (484.4983ms)
+✔ duplicate authenticated admission is idempotent and forged IPC cannot authorize a send result (981.0207ms)
+✔ admission receipt write failure blocks run changes and does not release the CLI into its wait (463.8834ms)
+✔ stdout that resembles an admission response never settles an unknown in-flight send (1807.0016ms)
+✔ after admission a dead parent leaves a read-only child and a durable settled result (594.8211ms)
+✔ actual official CLI uses the pinned original method, retains default wait/output and adds no finish subscription (6704.7382ms)
+✔ a byte-identical but different client module cannot impersonate the CLI actual factory class (422.113ms)
+✔ the shared admission primitive cannot be marked complete through its metadata callback (210.2648ms)
+✔ writer-PID journal failure aborts before go and does not leave the parent awaiting an untracked child (358.2477ms)
+✔ Electron capture parent is explicitly rejected before it can silently omit the physical archive (99.0375ms)
+✔ system Node capture parent pins the physical archive and still probes the actual Electron factory child (971.8843ms)
+✔ declared directory or missing pin inputs fail explicitly rather than disappearing through file filters (461.9714ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15816.2908
