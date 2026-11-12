@@ -1,0 +1,50 @@
+{
+    "sourceRoot":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3restart-125356",
+    "files":  [
+                  {
+                      "path":  "logs/coordinator-restart.stdout.log",
+                      "sha256":  "E644F3B7301D9777891DEB3DAE0ADB92CBF2924590B035A98876E5F7492B3918",
+                      "bytes":  773
+                  },
+                  {
+                      "path":  "logs/coordinator-restart.stderr.log",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/coordinator-restart.exit.txt",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/coordinator-restart.json",
+                      "sha256":  "A9903E04F870BBFD14C15EDC51442F28E858F14A0DA975E3C6BA898B6DF72A30",
+                      "bytes":  446
+                  },
+                  {
+                      "path":  "logs/https-requests.ndjson",
+                      "sha256":  "E341F727893AAA1A87E8CF98A5DFAE067BAB3DA9F45B09E36293B53E3C5D4455",
+                      "bytes":  7708
+                  },
+                  {
+                      "path":  "run.json",
+                      "sha256":  "FFF282A367C4DE698AA77328A28CEEC3BFDC7D7DCBCBA810027FE239EE93E6B9",
+                      "bytes":  1644
+                  },
+                  {
+                      "path":  "start.json",
+                      "sha256":  "38309A494B3D74BE29BE8244EA7BD779E6F55AA967063E842509ED0DCE1B5F71",
+                      "bytes":  1031
+                  },
+                  {
+                      "path":  "resources.json",
+                      "sha256":  "4699058D9F3A76880F36A3246C7F1171F89612A8AA86DE3C8E42120429D73AF4",
+                      "bytes":  2590
+                  },
+                  {
+                      "path":  "stop.json",
+                      "sha256":  "557BF3D2D8B992D34B1BB3510E2D2C8B3890D835AB010A83C52D2D3CC0A88154",
+                      "bytes":  4588
+                  }
+              ]
+}

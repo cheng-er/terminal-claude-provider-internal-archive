@@ -1,0 +1,65 @@
+{
+    "sourceRoot":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3unavail-125520",
+    "files":  [
+                  {
+                      "path":  "logs/mcp-unavailable.stdout.log",
+                      "sha256":  "BCB650AB846EF382418AAC77A541784D6D2EA5B1C424E920BC2BACA7E0ADAF6F",
+                      "bytes":  1172
+                  },
+                  {
+                      "path":  "logs/mcp-unavailable.stderr.log",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/mcp-unavailable.exit.txt",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/mcp-unavailable.json",
+                      "sha256":  "6D08C0400E6DA2EBF177C671DA089337032A9974FAB9143D4C635B3AE8F3368B",
+                      "bytes":  1517
+                  },
+                  {
+                      "path":  "logs/mcp-unavailable-results.json",
+                      "sha256":  "232AD1644BA6947DAD9E5DBC0B9BB342437B55F3EA7F915FB29DB77181C48C76",
+                      "bytes":  450
+                  },
+                  {
+                      "path":  "logs/holder.stdout.log",
+                      "sha256":  "A477ABF72F3EA0CEC60340C70468B4A5F6506E829AE9AE7250E2A0D7EF9E47BB",
+                      "bytes":  13
+                  },
+                  {
+                      "path":  "logs/holder.stderr.log",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/https-requests.ndjson",
+                      "sha256":  "2F2FC1A4001765808869E014B2E8A1B1741EB44702469FF7B96140F9A3BA1824",
+                      "bytes":  1703
+                  },
+                  {
+                      "path":  "run.json",
+                      "sha256":  "CC68FF21DF2BFAC2BAD386DE5B9C00A58D44D7459DAD6121D64AFC79D934594B",
+                      "bytes":  1644
+                  },
+                  {
+                      "path":  "start.json",
+                      "sha256":  "8841AD9A149D46DBC25B73C332A3C5B009654BF4CDC630E3BA256A05A75C0264",
+                      "bytes":  1031
+                  },
+                  {
+                      "path":  "resources.json",
+                      "sha256":  "6AB259299A7BC665D77DA1D07469935B16C730514F633C65BE4665DE8245314B",
+                      "bytes":  2538
+                  },
+                  {
+                      "path":  "stop.json",
+                      "sha256":  "24CCF62B724810B03C062FED2A21D755397E0D76E3014F2CC46ECA7B34F295FD",
+                      "bytes":  4596
+                  }
+              ]
+}

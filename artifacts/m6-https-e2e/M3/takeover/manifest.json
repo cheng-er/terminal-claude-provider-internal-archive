@@ -1,0 +1,55 @@
+{
+    "sourceRoot":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3take-125113",
+    "files":  [
+                  {
+                      "path":  "logs/takeover.stdout.log",
+                      "sha256":  "008A1B86A7641A1515285CA1E6159F257C823D4E39196C26B6FDF956B5445671",
+                      "bytes":  1112
+                  },
+                  {
+                      "path":  "logs/takeover.stderr.log",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "logs/takeover.exit.txt",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "bytes":  0
+                  },
+                  {
+                      "path":  "native-mcp-takeover-results.json",
+                      "sha256":  "BC360C8F969797ED0747EF2789773A6E439E4CF6607881C9A1C9400C51645520",
+                      "bytes":  1288
+                  },
+                  {
+                      "path":  "logs/https-requests.ndjson",
+                      "sha256":  "17EC25C91AB91CB24569827C18B93A419D4360D8D824DA727B9350D3B9A2E13A",
+                      "bytes":  8351
+                  },
+                  {
+                      "path":  "evidence/prepare.json",
+                      "sha256":  "16A7955E97E425A89992ED346B2C4CC677EC892AFD41D2D7D9D9B29C0FC2D398",
+                      "bytes":  2979
+                  },
+                  {
+                      "path":  "run.json",
+                      "sha256":  "1AFBC716B3142C7BEEE4B0F1F7EE52065EF4113080A70E1925F45D5800EE8A91",
+                      "bytes":  1620
+                  },
+                  {
+                      "path":  "start.json",
+                      "sha256":  "6ACDCC0A66316FD7337565116D13B0293392E9327DAD579F644722F3D74BB84C",
+                      "bytes":  1022
+                  },
+                  {
+                      "path":  "resources.json",
+                      "sha256":  "B1DE781926B42ACB2D4A32E6502D170C3926E9BD420ADB9598BC12CB3594F850",
+                      "bytes":  2498
+                  },
+                  {
+                      "path":  "stop.json",
+                      "sha256":  "7650C3DB92DF8707D72EDCD5BB97D24F97FD449975E4BAFE4E96303B990C8AAF",
+                      "bytes":  4773
+                  }
+              ]
+}
