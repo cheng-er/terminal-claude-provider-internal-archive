@@ -6,5 +6,7 @@
     "IP:127.0.0.2"
   ],
   "encryptedKey": "aes256-no-passphrase",
+  "actualCertsRootProtected": true,
+  "actualCertsRootOwnerSid": true,
   "secretsInReport": false
 }

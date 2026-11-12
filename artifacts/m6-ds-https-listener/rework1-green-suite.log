@@ -1,0 +1,36 @@
+✔ L1 real HTTPS host forwards through the fixed C transport to a real loopback upstream (36.1344ms)
+✔ L1 minimum TLS1.2 is negotiated and TLS1.1 is rejected (7.1856ms)
+✔ L2 plain HTTP, wrong CA, wrong IP SAN and a same-port impostor never reach the handler (17.5712ms)
+✔ L3 host, origin, forwarded headers and path checks run before the handler; MCP methods and body pass intact (65.8677ms)
+✔ L4 EADDRINUSE preserves the original error, calls no callback and does not fall back (2.8237ms)
+✔ L4 rejects invalid config and TLS material without listening (1.9775ms)
+✔ L5 close gate rejects a new request on an active keepalive connection and waits for onUnavailable settlement (51.0696ms)
+✔ L5 stopAccepting leaves an idle keepalive connection able to receive only a 503 (106.7331ms)
+✔ L5 real C close remains pending until the original settlement is released (47.2712ms)
+✔ L6 startup failure preserves the main error when cleanup also fails (2.2784ms)
+✔ L6 synchronous EIO still closes sockets/listener and rejects with the original error (4.5639ms)
+✔ L6 string and undefined onUnavailable failures are preserved (2.5368ms)
+✔ L6 real C settlement failure is not swallowed and the listener still closes (8.5341ms)
+✔ L6 repeated close and stopAccepting share one callback; a concurrent server error is observable (26.8565ms)
+✔ L6 a server runtime error without an earlier close still calls onUnavailable once (6.3436ms)
+✔ L7 handler false, throw and throw-after-headers produce finite sanitized responses (71.3272ms)
+✔ L7 a client disconnect leaves no unhandled rejection and the listener stays usable (278.3575ms)
+✔ F1 runtime server error auto-closes owned idle socket after settlement without caller close (90.7328ms)
+✔ F1 runtime error with failed settlement still auto-closes and preserves both failures (91.9202ms)
+✔ F2 synchronous reentrant close receives the same pending Promise and waits for settlement (107.8463ms)
+✔ F2 reentrant close preserves EIO, non-Error and undefined reasons with one callback (60.4901ms)
+✔ F2 onUnavailable returning its own close Promise is rejected as a cycle, not completed (2.0929ms)
+✔ F3 server.close throw fault still physically closes and preserves the original error (60.6322ms)
+✔ F3 server.close callback fault still physically closes and preserves the original error (61.3777ms)
+✔ F3 startup address mismatch with cleanup fault releases the real listener and preserves diagnostics (2.6213ms)
+✔ F4 actual certificate generation directory is protected under the current owner (0.1829ms)
+✔ L8 import has no listener side effect and the fixed C bytes are unchanged (89.3209ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3095.6511
+[exit=0]

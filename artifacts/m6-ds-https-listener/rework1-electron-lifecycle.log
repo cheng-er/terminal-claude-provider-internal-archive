@@ -1,0 +1,21 @@
+TEST_RUNTIME v24.20.0 44.2.0
+{"case":"P1","callbacks":1,"serverClosed":true,"clientDestroyed":true,"listening":false}
+鉁?P1 runtime server error automatically finishes owned idle socket after settlement (214.5081ms)
+{"case":"P2","callbacks":1,"samePromise":true,"innerSettledBeforeGateRelease":false,"clientDestroyed":false}
+鉁?P2 callback reentry receives exactly the same close Promise (91.3961ms)
+{"case":"P3-throw","success":false,"sameError":true,"listening":false,"actualClose":true}
+鉁?P3 server.close throw failure cannot imply physical close (2.3792ms)
+{"case":"P3-callback","success":false,"sameError":true,"listening":false,"actualClose":true}
+鉁?P3 server.close callback failure cannot imply physical close (1.5795ms)
+鉁?P7 idle keepalive stop gate survives standard Node close and waits for settlement (150.1058ms)
+{"case":"P9","mainCode":"MCP_TLS_LISTENER_ADDRESS_MISMATCH","unavailable":0,"listening":false,"physicalAddress":null}
+鉁?P9 startup address mismatch plus cleanup throw leaves no listener (1.9883ms)
+鈩?tests 6
+鈩?suites 0
+鈩?pass 6
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 2446.0318
+[exit=0]

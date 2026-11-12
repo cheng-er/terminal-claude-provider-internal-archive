@@ -1,0 +1,28 @@
+TEST_RUNTIME v26.13.0 standalone
+{"case":"P1","callbacks":1,"serverClosed":true,"clientDestroyed":true,"listening":false}
+✔ P1 runtime server error automatically finishes owned idle socket after settlement (234.5012ms)
+{"case":"P2","callbacks":1,"samePromise":true,"innerSettledBeforeGateRelease":false,"clientDestroyed":false}
+✔ P2 callback reentry receives exactly the same close Promise (78.782ms)
+{"case":"P3-throw","success":false,"sameError":true,"listening":false,"actualClose":true}
+✔ P3 server.close throw failure cannot imply physical close (2.9999ms)
+{"case":"P3-callback","success":false,"sameError":true,"listening":false,"actualClose":true}
+ACL [{"path":"C:\\Users\\程环宇\\AppData\\Local\\Temp\\m6-ds-https-listener-5DYbn7\\certs","owner":"DESKTOP-038SI6V\\程环宇","protected":true,"sddl":"O:S-1-5-21-4132925253-873484518-2861138376-1001G:S-1-5-21-4132925253-873484518-2861138376-513D:P(A;OICI;FA;;;S-1-5-21-4132925253-873484518-2861138376-1001)","currentSid":"S-1-5-21-4132925253-873484518-2861138376-1001"},{"path":"C:\\Users\\程环宇\\AppData\\Local\\Temp\\m6-ds-https-listener-5DYbn7","owner":"DESKTOP-038SI6V\\程环宇","protected":false,"sddl":"O:S-1-5-21-4132925253-873484518-2861138376-1001G:S-1-5-21-4132925253-873484518-2861138376-513D:AI(A;OICIID;0x1301bf;;;S-1-5-21-4132925253-873484518-2861138376-1002)(A;OICIID;0x1301bf;;;S-1-5-21-224466893-2913471132-2409400837-278881292)(A;OICIID;0x1301ff;;;S-1-5-21-1122055228-2481830853-1909275718-1348222898)(A;OICIID;0x1301ff;;;S-1-5-21-1347069931-24234292-3315737713-2016693768)(A;OICIID;0x1301ff;;;S-1-5-21-4132925253-873484518-2861138376-1002)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;S-1-5-21-4132925253-873484518-2861138376-1001)","currentSid":"S-1-5-21-4132925253-873484518-2861138376-1001"}]
+✔ P3 server.close callback failure cannot imply physical close (2.3722ms)
+✔ P4 fixture generation directory is protected before first OpenSSL (0.1552ms)
+✔ P5 raw preflight denies before handler body/auth and forwards methods (41.422ms)
+✔ P6 TLS identity negative controls send zero application credentials (13.738ms)
+✔ P7 idle keepalive stop gate survives standard Node close and waits for settlement (140.0994ms)
+✔ P8 thrown Error string undefined preserved after physical close (4.9733ms)
+{"case":"P9","mainCode":"MCP_TLS_LISTENER_ADDRESS_MISMATCH","unavailable":0,"listening":false,"physicalAddress":null}
+✔ P9 startup address mismatch plus cleanup throw leaves no listener (2.1727ms)
+SESSION_RESUMED true
+✔ P10 default TLS1.2 session resumption remains enabled (5.882ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2844.9368
+[exit=0]

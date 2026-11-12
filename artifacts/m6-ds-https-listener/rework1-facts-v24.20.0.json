@@ -1,0 +1,69 @@
+[
+  {
+    "acl": [
+      {
+        "path": "C:\\Users\\程环宇\\AppData\\Local\\Temp\\m6-ds-https-listener-hvBFHj\\certs",
+        "owner": "DESKTOP-038SI6V\\程环宇",
+        "protected": true,
+        "sddl": "O:S-1-5-21-4132925253-873484518-2861138376-1001G:S-1-5-21-4132925253-873484518-2861138376-513D:P(A;OICI;FA;;;S-1-5-21-4132925253-873484518-2861138376-1001)",
+        "currentSid": "S-1-5-21-4132925253-873484518-2861138376-1001"
+      },
+      {
+        "path": "C:\\Users\\程环宇\\AppData\\Local\\Temp\\m6-ds-https-listener-hvBFHj",
+        "owner": "DESKTOP-038SI6V\\程环宇",
+        "protected": false,
+        "sddl": "O:S-1-5-21-4132925253-873484518-2861138376-1001G:S-1-5-21-4132925253-873484518-2861138376-513D:AI(A;OICIID;0x1301bf;;;S-1-5-21-4132925253-873484518-2861138376-1002)(A;OICIID;0x1301bf;;;S-1-5-21-224466893-2913471132-2409400837-278881292)(A;OICIID;0x1301ff;;;S-1-5-21-1122055228-2481830853-1909275718-1348222898)(A;OICIID;0x1301ff;;;S-1-5-21-1347069931-24234292-3315737713-2016693768)(A;OICIID;0x1301ff;;;S-1-5-21-4132925253-873484518-2861138376-1002)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;S-1-5-21-4132925253-873484518-2861138376-1001)",
+        "currentSid": "S-1-5-21-4132925253-873484518-2861138376-1001"
+      }
+    ]
+  },
+  {
+    "case": "P1",
+    "callbacks": 1,
+    "serverClosed": true,
+    "clientDestroyed": true,
+    "listening": false
+  },
+  {
+    "case": "P2",
+    "callbacks": 1,
+    "samePromise": true,
+    "innerSettledBeforeGateRelease": false,
+    "clientDestroyed": false
+  },
+  {
+    "case": "P3-throw",
+    "success": false,
+    "sameError": true,
+    "listening": false,
+    "actualClose": true
+  },
+  {
+    "case": "P3-callback",
+    "success": false,
+    "sameError": true,
+    "listening": false,
+    "actualClose": true
+  },
+  {
+    "case": "P7-baseline",
+    "nativeCloseEvent": true,
+    "idleSocketClosed": true
+  },
+  {
+    "case": "P7",
+    "calls": 1,
+    "gatePendingBeforeRelease": true,
+    "closed": true
+  },
+  {
+    "case": "P9",
+    "mainCode": "MCP_TLS_LISTENER_ADDRESS_MISMATCH",
+    "unavailable": 0,
+    "listening": false,
+    "physicalAddress": null
+  },
+  {
+    "materialsRemoved": true
+  }
+]

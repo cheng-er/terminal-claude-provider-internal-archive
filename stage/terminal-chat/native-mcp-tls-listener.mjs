@@ -6,6 +6,8 @@ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
 const loopback=address=>address==='127.0.0.1'||address==='::1'||address==='::ffff:127.0.0.1';
 const route=/^\/native-mcp\/[a-zA-Z0-9_-]{8,128}$/;
 const none=Symbol('none');
+const CLOSE_CONFIRM_MS=1000;
+const nativeHttpsClose=https.Server.prototype.close;
 
 function classifyPath(value){
  if(typeof value!=='string'||!value.startsWith('/'))return 400;
@@ -36,18 +38,12 @@ export async function startNativeMcpTlsListener({port,tls:material,handleRequest
  const sockets=new Set();
  let accepting=true,listening=false;
  let boundPort=0,origin='';
- let closePromise=null,unavailableStarted=false,unavailablePromise=null;
- let serverFailure=none,closedResolve;
+ let shutdownPromise=null,shutdownResolve=null,shutdownReject=null;
+ let settlementStarted=false,settlementPromise=null;
+ let closeRequested=false,rescueStarted=false;
+ let closeRequestFailure=none,rescueFailure=none,unconfirmedFailure=none;
+ let serverFailure=none,physicalClosed=false,closedResolve;
  const closedPromise=new Promise(resolve=>{closedResolve=resolve;});
-
- const settleUnavailable=reason=>{
-  if(unavailableStarted)return unavailablePromise;
-  unavailableStarted=true;
-  try{unavailablePromise=Promise.resolve(onUnavailable(reason));}
-  catch(error){unavailablePromise=Promise.reject(error);}
-  unavailablePromise.catch(()=>{});
-  return unavailablePromise;
- };
 
  let server;
  try{
@@ -56,6 +52,101 @@ export async function startNativeMcpTlsListener({port,tls:material,handleRequest
   throw fail('MCP_TLS_LISTENER_INVALID_TLS',error);
  }
  if(typeof server.closeIdleConnections==='function')server.closeIdleConnections=()=>{};
+
+ function waitPhysical(milliseconds){
+  if(physicalClosed)return Promise.resolve(true);
+  return new Promise(resolve=>{
+   let timer=setTimeout(()=>{cleanup();resolve(false);},milliseconds);
+   const done=()=>{cleanup();resolve(true);};
+   const cleanup=()=>{clearTimeout(timer);server.off('close',done);};
+   server.once('close',done);
+   if(physicalClosed)done();
+  });
+ }
+
+ function rescueClose(){
+  if(rescueStarted)return;
+  rescueStarted=true;
+  try{
+   nativeHttpsClose.call(server,error=>{
+    if(error&&error.code!=='ERR_SERVER_NOT_RUNNING'&&rescueFailure===none)rescueFailure=error;
+   });
+  }catch(error){
+   if(rescueFailure===none)rescueFailure=error;
+  }
+ }
+
+ function recordCloseRequestFailure(error){
+  if(closeRequestFailure===none)closeRequestFailure=error;
+  rescueClose();
+ }
+
+ function requestServerClose(){
+  if(closeRequested)return;
+  closeRequested=true;
+  try{
+   server.close(error=>{
+    if(error&&error.code!=='ERR_SERVER_NOT_RUNNING')recordCloseRequestFailure(error);
+   });
+  }catch(error){
+   recordCloseRequestFailure(error);
+  }
+ }
+
+ function stopAccepting(){
+  if(!accepting)return;
+  accepting=false;
+  requestServerClose();
+ }
+
+ function settleUnavailable(reason){
+  if(settlementStarted)return settlementPromise;
+  settlementStarted=true;
+  let resolve,reject;
+  settlementPromise=new Promise((res,rej)=>{resolve=res;reject=rej;});
+  settlementPromise.catch(()=>{});
+  let result;
+  try{result=onUnavailable(reason);}
+  catch(error){reject(error);return settlementPromise;}
+  if(result===shutdownPromise||result===settlementPromise){reject(fail('MCP_TLS_LISTENER_UNAVAILABLE_CYCLE'));return settlementPromise;}
+  Promise.resolve(result).then(value=>{
+   if(value===shutdownPromise||value===settlementPromise)reject(fail('MCP_TLS_LISTENER_UNAVAILABLE_CYCLE'));
+   else resolve(value);
+  },reject);
+  return settlementPromise;
+ }
+
+ async function confirmPhysicalClose(){
+  if(physicalClosed&&server.listening===false)return;
+  if(await waitPhysical(CLOSE_CONFIRM_MS)&&physicalClosed&&server.listening===false)return;
+  rescueClose();
+  if(await waitPhysical(CLOSE_CONFIRM_MS)&&physicalClosed&&server.listening===false)return;
+  if(unconfirmedFailure===none)unconfirmedFailure=fail('MCP_TLS_LISTENER_CLOSE_UNCONFIRMED');
+ }
+
+ async function performShutdown(reason){
+  stopAccepting();
+  const settlement=settleUnavailable(reason);
+  let settlementFailure=none;
+  try{await settlement;}catch(error){settlementFailure=error;}
+  for(const socket of sockets)socket.destroy();
+  await confirmPhysicalClose();
+  const values=[serverFailure,settlementFailure,closeRequestFailure,rescueFailure,unconfirmedFailure];
+  const failures=[];
+  for(const value of values)if(value!==none&&!failures.includes(value))failures.push(value);
+  if(failures.length===1)throw failures[0];
+  if(failures.length>1)throw new AggregateError(failures,'MCP_TLS_LISTENER_CLOSE_FAILED',{cause:failures[0]});
+ }
+
+ function beginShutdown(reason){
+  if(shutdownPromise)return shutdownPromise;
+  shutdownPromise=new Promise((resolve,reject)=>{shutdownResolve=resolve;shutdownReject=reject;});
+  shutdownPromise.catch(()=>{});
+  performShutdown(reason).then(shutdownResolve,shutdownReject);
+  return shutdownPromise;
+ }
+
+ function close(){return beginShutdown('close');}
 
  function onRequest(req,res){
   handleSafely(req,res).catch(()=>dropped(res));
@@ -88,8 +179,7 @@ export async function startNativeMcpTlsListener({port,tls:material,handleRequest
  const onServerError=error=>{
   if(!listening)return;
   if(serverFailure===none)serverFailure=error;
-  stopAccepting();
-  void settleUnavailable('server-error');
+  void beginShutdown('server-error');
  };
 
  server.on('error',onServerError);
@@ -99,7 +189,7 @@ export async function startNativeMcpTlsListener({port,tls:material,handleRequest
   socket.on('error',()=>{});
  });
  server.on('tlsClientError',()=>{});
- server.on('close',()=>{listening=false;closedResolve();});
+ server.on('close',()=>{physicalClosed=true;listening=false;closedResolve();});
 
  try{
   await new Promise((resolve,reject)=>{
@@ -119,43 +209,29 @@ export async function startNativeMcpTlsListener({port,tls:material,handleRequest
    server.listen(port,'127.0.0.1');
   });
  }catch(error){
-  listening=false;
-  server.off('error',onServerError);
-  server.on('error',()=>{});
-  try{server.close(()=>{});}catch{}
+  await cleanupStartupFailure(error);
   throw error;
  }
 
- function stopAccepting(){
-  if(!accepting)return;
-  accepting=false;
+ async function cleanupStartupFailure(mainError){
   try{
-   server.close(error=>{
-    if(error&&error.code!=='ERR_SERVER_NOT_RUNNING'&&serverFailure===none)serverFailure=error;
-    closedResolve();
-   });
-  }catch(error){
-   if(serverFailure===none)serverFailure=error;
-   closedResolve();
-  }
- }
-
- function close(){
-  if(closePromise)return closePromise;
-  closePromise=(async()=>{
-   stopAccepting();
-   const settlement=settleUnavailable('close');
-   let settlementFailure=none;
-   try{await settlement;}catch(error){settlementFailure=error;}
-   for(const socket of sockets)socket.destroy();
-   await closedPromise;
+   server.off('error',onServerError);
+   server.on('error',()=>{});
+   if(!server.listening){
+    try{server.close(()=>{});}catch(cleanupError){mainError.cleanupError=cleanupError;}
+    return;
+   }
+   requestServerClose();
+   await confirmPhysicalClose();
+   const values=[closeRequestFailure,rescueFailure,unconfirmedFailure];
    const failures=[];
-   if(serverFailure!==none)failures.push(serverFailure);
-   if(settlementFailure!==none)failures.push(settlementFailure);
-   if(failures.length===1)throw failures[0];
-   if(failures.length>1)throw new AggregateError(failures,'MCP_TLS_LISTENER_CLOSE_FAILED',{cause:failures[0]});
-  })();
-  return closePromise;
+   for(const value of values)if(value!==none&&!failures.includes(value))failures.push(value);
+   if(failures.length)mainError.cleanupError=failures.length===1?failures[0]:new AggregateError(failures,'MCP_TLS_LISTENER_STARTUP_CLEANUP_FAILED',{cause:failures[0]});
+   if(!physicalClosed||server.listening)mainError.resourceUnclosed=true;
+  }catch(cleanupError){
+   if(mainError.cleanupError===undefined)mainError.cleanupError=cleanupError;
+   if(!physicalClosed||server.listening)mainError.resourceUnclosed=true;
+  }
  }
 
  return Object.freeze({origin,stopAccepting,close});

@@ -520,6 +520,208 @@ test('L7 a client disconnect leaves no unhandled rejection and the listener stay
  await listener.close();
 });
 
+test('F1 runtime server error auto-closes owned idle socket after settlement without caller close',async t=>{
+ const unhandled=unhandledTracker(t);
+ const gate=deferred();
+ let callbacks=0,captured,client;
+ const port=await reservePort();
+ const listener=await startNativeMcpTlsListener({
+  port,tls:materials.server,
+  handleRequest:(req,res)=>{captured=req.socket.server;res.writeHead(200).end('ok');return true;},
+  onUnavailable:reason=>{callbacks++;assert.equal(reason,'server-error');return gate.promise;},
+ });
+ t.after(async()=>{gate.resolve();await closeListener(listener);});
+ client=await openTls({port,ca:materials.ca});
+ client.write(`GET /native-mcp/abcdefgh HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`);
+ await client.waitForText('ok','initial response');
+ await pause(30);
+ let closed=false;
+ captured.once('close',()=>{closed=true;});
+ const runtime=Error('owned-runtime');
+ captured.emit('error',runtime);
+ await until(()=>callbacks===1,'runtime error callback');
+ assert.equal(closed,false);
+ assert.equal(client.socket.destroyed,false);
+ gate.resolve();
+ await until(()=>closed&&!captured.listening,'runtime auto close');
+ await client.waitClose();
+ await pause(30);
+ assert.deepEqual(unhandled,[]);
+ const outcome=await listener.close().then(()=>({ok:true}),error=>({ok:false,error}));
+ assert.equal(outcome.ok,false);
+ assert.equal(outcome.error,runtime);
+ assert.equal(callbacks,1);
+});
+
+test('F1 runtime error with failed settlement still auto-closes and preserves both failures',async t=>{
+ const unhandled=unhandledTracker(t);
+ const settlement='owned-settlement';
+ let captured,client;
+ const port=await reservePort();
+ const listener=await startNativeMcpTlsListener({
+  port,tls:materials.server,
+  handleRequest:(req,res)=>{captured=req.socket.server;res.writeHead(200).end('ok');return true;},
+  onUnavailable:()=>{throw settlement;},
+ });
+ t.after(async()=>{await closeListener(listener);});
+ client=await openTls({port,ca:materials.ca});
+ client.write(`GET /native-mcp/abcdefgh HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`);
+ await client.waitForText('ok','initial response');
+ await pause(30);
+ let closed=false;
+ captured.once('close',()=>{closed=true;});
+ const runtime=Error('owned-runtime');
+ captured.emit('error',runtime);
+ await until(()=>closed&&!captured.listening,'runtime auto close with failed settlement');
+ await client.waitClose();
+ await pause(30);
+ assert.deepEqual(unhandled,[]);
+ const outcome=await listener.close().then(()=>({ok:true}),error=>({ok:false,error}));
+ assert.equal(outcome.ok,false);
+ assert.ok(outcome.error instanceof AggregateError);
+ assert.ok(outcome.error.errors.includes(runtime));
+ assert.ok(outcome.error.errors.includes(settlement));
+});
+
+test('F2 synchronous reentrant close receives the same pending Promise and waits for settlement',async t=>{
+ const gate=deferred();
+ let listener,inner,calls=0,client;
+ const port=await reservePort();
+ listener=await startNativeMcpTlsListener({
+  port,tls:materials.server,
+  handleRequest:(req,res)=>{res.writeHead(200).end('ok');return true;},
+  onUnavailable:()=>{calls++;inner=listener.close();return gate.promise;},
+ });
+ t.after(async()=>{gate.resolve();await closeListener(listener);});
+ client=await openTls({port,ca:materials.ca});
+ client.write(`GET /native-mcp/abcdefgh HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`);
+ await client.waitForText('ok','initial reentry');
+ await pause(30);
+ const outer=listener.close();
+ assert.strictEqual(inner,outer);
+ let settled=false;
+ outer.then(()=>{settled=true;},()=>{settled=true;});
+ await pause(50);
+ assert.equal(settled,false);
+ assert.equal(client.socket.destroyed,false);
+ gate.resolve();
+ await outer;
+ await client.waitClose();
+ assert.equal(calls,1);
+});
+
+test('F2 reentrant close preserves EIO, non-Error and undefined reasons with one callback',async t=>{
+ for(const reason of [Object.assign(Error('owned EIO'),{code:'EIO'}),'owned-reentry-string',undefined]){
+  let listener,inner,calls=0,client;
+  const port=await reservePort();
+  listener=await startNativeMcpTlsListener({
+   port,tls:materials.server,
+   handleRequest:(req,res)=>{res.writeHead(200).end('ok');return true;},
+   onUnavailable:()=>{calls++;inner=listener.close();throw reason;},
+  });
+  try{
+   client=await openTls({port,ca:materials.ca});
+   client.write(`GET /native-mcp/abcdefgh HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`);
+   await client.waitForText('ok','initial reentry failure');
+   const outer=listener.close();
+   assert.strictEqual(inner,outer);
+   const outcome=await outer.then(()=>({ok:true}),error=>({ok:false,error}));
+   assert.equal(outcome.ok,false);
+   assert.equal(outcome.error,reason);
+   assert.equal(calls,1);
+   await client.waitClose();
+  }finally{
+   await closeListener(listener);
+   client?.destroy();
+  }
+ }
+});
+
+test('F2 onUnavailable returning its own close Promise is rejected as a cycle, not completed',async t=>{
+ let listener;
+ const port=await reservePort();
+ listener=await startNativeMcpTlsListener({
+  port,tls:materials.server,
+  handleRequest:()=>true,
+  onUnavailable:()=>listener.close(),
+ });
+ t.after(async()=>{await closeListener(listener);});
+ const outcome=await listener.close().then(()=>({ok:true}),error=>({ok:false,error}));
+ assert.equal(outcome.ok,false);
+ assert.equal(outcome.error.code,'MCP_TLS_LISTENER_UNAVAILABLE_CYCLE');
+});
+
+for(const mode of ['throw','callback'])test('F3 server.close '+mode+' fault still physically closes and preserves the original error',async t=>{
+ let captured,client;
+ const port=await reservePort();
+ const listener=await startNativeMcpTlsListener({
+  port,tls:materials.server,
+  handleRequest:(req,res)=>{captured=req.socket.server;res.writeHead(200).end('ok');return true;},
+  onUnavailable:()=>{},
+ });
+ t.after(async()=>{await closeListener(listener);client?.destroy();});
+ client=await openTls({port,ca:materials.ca});
+ client.write(`GET /native-mcp/abcdefgh HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`);
+ await client.waitForText('ok','initial fault injection');
+ await pause(30);
+ const original=captured.close;
+ let actualClose=false;
+ captured.once('close',()=>{actualClose=true;});
+ const injected=Error('owned-close-'+mode);
+ captured.close=function(callback){if(mode==='throw')throw injected;queueMicrotask(()=>callback(injected));return this;};
+ try{
+  const outcome=await listener.close().then(()=>({ok:true}),error=>({ok:false,error}));
+  assert.equal(outcome.ok,false);
+  assert.equal(outcome.error,injected);
+  assert.equal(actualClose,true);
+  assert.equal(captured.listening,false);
+  const probe=net.createServer();
+  await listenServer(probe,port);
+  await closeServer(probe);
+ }finally{
+  captured.close=original;
+ }
+});
+
+test('F3 startup address mismatch with cleanup fault releases the real listener and preserves diagnostics',async t=>{
+ const originalCreate=https.createServer;
+ let captured,realClose,realAddress;
+ const cleanupError=Error('owned-startup-cleanup');
+ https.createServer=function(...args){
+  captured=originalCreate.apply(this,args);
+  realClose=captured.close;
+  realAddress=captured.address;
+  captured.address=function(){const address=realAddress.call(this);return address?{...address,port:address.port===65535?65534:address.port+1}:address;};
+  captured.close=()=>{throw cleanupError;};
+  return captured;
+ };
+ const port=await reservePort();
+ let unavailable=0;
+ try{
+  const error=await startNativeMcpTlsListener({port,tls:materials.server,handleRequest:()=>true,onUnavailable:()=>{unavailable++;}}).then(()=>null,value=>value);
+  assert.equal(error.code,'MCP_TLS_LISTENER_ADDRESS_MISMATCH');
+  assert.equal(error.cleanupError,cleanupError);
+  assert.equal(unavailable,0);
+  assert.equal(captured.listening,false);
+  const probe=net.createServer();
+  await listenServer(probe,port);
+  await closeServer(probe);
+ }finally{
+  https.createServer=originalCreate;
+  if(captured){
+   captured.close=realClose;
+   captured.address=realAddress;
+   if(captured.listening)await closeServer(captured);
+  }
+ }
+});
+
+test('F4 actual certificate generation directory is protected under the current owner',()=>{
+ assert.equal(materials.acl.protected,true);
+ assert.equal(materials.acl.ownerSid,materials.acl.currentSid);
+ assert.match(materials.acl.sddl,/D:P/);
+});
+
 test('L8 import has no listener side effect and the fixed C bytes are unchanged',async t=>{
  const moduleFile=fileURLToPath(new URL('../stage/terminal-chat/native-mcp-tls-listener.mjs',import.meta.url));
  const moduleUrl=pathToFileURL(moduleFile).href;

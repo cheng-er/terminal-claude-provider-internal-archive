@@ -1,0 +1,143 @@
+TEST_RUNTIME v26.13.0 standalone
+{"case":"P1","callbacks":1,"serverClosed":false,"clientDestroyed":false,"listening":false}
+✖ P1 runtime server error automatically finishes owned idle socket after settlement (231.1297ms)
+{"case":"P2","callbacks":1,"samePromise":false,"innerSettledBeforeGateRelease":true,"clientDestroyed":true}
+✖ P2 callback reentry receives exactly the same close Promise (92.4767ms)
+{"case":"P3-throw","success":false,"sameError":true,"listening":true,"actualClose":false}
+✖ P3 server.close throw failure cannot imply physical close (2.6728ms)
+{"case":"P3-callback","success":false,"sameError":true,"listening":true,"actualClose":false}
+ACL [{"path":"C:\\Users\\程环宇\\AppData\\Local\\Temp\\m6-ds-https-listener-EO44ve\\private\\certs","owner":"DESKTOP-038SI6V\\程环宇","protected":false,"sddl":"O:S-1-5-21-4132925253-873484518-2861138376-1001G:S-1-5-21-4132925253-873484518-2861138376-513D:(A;OICIID;FA;;;S-1-5-21-4132925253-873484518-2861138376-1001)","currentSid":"S-1-5-21-4132925253-873484518-2861138376-1001"},{"path":"C:\\Users\\程环宇\\AppData\\Local\\Temp\\m6-ds-https-listener-EO44ve\\private","owner":"DESKTOP-038SI6V\\程环宇","protected":true,"sddl":"O:S-1-5-21-4132925253-873484518-2861138376-1001G:S-1-5-21-4132925253-873484518-2861138376-513D:P(A;OICI;FA;;;S-1-5-21-4132925253-873484518-2861138376-1001)","currentSid":"S-1-5-21-4132925253-873484518-2861138376-1001"}]
+✖ P3 server.close callback failure cannot imply physical close (1.8784ms)
+✖ P4 fixture generation directory is protected before first OpenSSL (0.2325ms)
+✔ P5 raw preflight denies before handler body/auth and forwards methods (35.6984ms)
+✔ P6 TLS identity negative controls send zero application credentials (12.352ms)
+✔ P7 idle keepalive stop gate survives standard Node close and waits for settlement (148.2055ms)
+✔ P8 thrown Error string undefined preserved after physical close (4.8701ms)
+{"case":"P9","mainCode":"MCP_TLS_LISTENER_ADDRESS_MISMATCH","unavailable":0,"listening":true,"physicalAddress":{"address":"127.0.0.1","family":"IPv4","port":12004}}
+✖ P9 startup address mismatch plus cleanup throw leaves no listener (1.7624ms)
+SESSION_RESUMED true
+✔ P10 default TLS1.2 session resumption remains enabled (4.8996ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 5
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2310.1562
+
+✖ failing tests:
+
+test at tests\m6-mcp-tls-listener-rework1-probe.mjs:31:1
+✖ P1 runtime server error automatically finishes owned idle socket after settlement (231.1297ms)
+  AssertionError [ERR_ASSERTION]: runtime error must clean resources without caller close
+
+  false !== true
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-https-listener-1112/tests/m6-mcp-tls-listener-rework1-probe.mjs:40:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-tls-listener-rework1-probe.mjs:44:1
+✖ P2 callback reentry receives exactly the same close Promise (92.4767ms)
+  AssertionError [ERR_ASSERTION]: reentrant close must share Promise
+  + actual - expected
+
+    Promise {
+  +   Symbol(async_id_symbol): 553,
+  -   Symbol(async_id_symbol): 552,
+      Symbol(trigger_async_id_symbol): 539,
+      undefined
+    }
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-https-listener-1112/tests/m6-mcp-tls-listener-rework1-probe.mjs:51:58)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [Promise],
+    expected: [Promise],
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-tls-listener-rework1-probe.mjs:55:40
+✖ P3 server.close throw failure cannot imply physical close (2.6728ms)
+  AssertionError [ERR_ASSERTION]: close must not settle before physical close
+
+  false !== true
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-https-listener-1112/tests/m6-mcp-tls-listener-rework1-probe.mjs:63:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-tls-listener-rework1-probe.mjs:55:40
+✖ P3 server.close callback failure cannot imply physical close (1.8784ms)
+  AssertionError [ERR_ASSERTION]: close must not settle before physical close
+
+  false !== true
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-https-listener-1112/tests/m6-mcp-tls-listener-rework1-probe.mjs:63:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-tls-listener-rework1-probe.mjs:67:1
+✖ P4 fixture generation directory is protected before first OpenSSL (0.2325ms)
+  AssertionError [ERR_ASSERTION]: actual certs cwd must be protected
+
+  false !== true
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-https-listener-1112/tests/m6-mcp-tls-listener-rework1-probe.mjs:68:48)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-tls-listener-rework1-probe.mjs:115:1
+✖ P9 startup address mismatch plus cleanup throw leaves no listener (1.7624ms)
+  AssertionError [ERR_ASSERTION]: startup failure must clean real listener
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-https-listener-1112/tests/m6-mcp-tls-listener-rework1-probe.mjs:121:258)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+[exit=1]

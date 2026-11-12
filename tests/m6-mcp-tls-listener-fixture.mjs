@@ -156,46 +156,77 @@ function pair(cwd,name){
  return {keyPem:fs.readFileSync(path.join(cwd,name+'.key'),'utf8'),certPem:fs.readFileSync(path.join(cwd,name+'.crt'),'utf8')};
 }
 
+function readDirectoryAcl(target){
+ const executable=path.join(process.env.SystemRoot??'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+ const script=String.raw`
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+$p=$env:M6_ACL_PATH
+$a=Get-Acl -LiteralPath $p
+$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$owner=$a.GetOwner([Security.Principal.SecurityIdentifier]).Value
+@{path=$p;owner=$a.Owner;ownerSid=$owner;protected=$a.AreAccessRulesProtected;sddl=$a.Sddl;currentSid=$sid} | ConvertTo-Json -Compress
+`;
+ try{
+  return JSON.parse(execFileSync(executable,['-NoLogo','-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8',windowsHide:true,timeout:15000,env:{...process.env,M6_ACL_PATH:target}}));
+ }catch{
+  throw Error('TEST_ACL_READ_FAILED');
+ }
+}
+
+function approvedRoot(base){
+ const tempRoot=fs.realpathSync(os.tmpdir());
+ const realRoot=fs.realpathSync(base);
+ if(!realRoot.startsWith(tempRoot+path.sep)||!path.basename(realRoot).startsWith('m6-ds-https-listener-'))throw Error('TEST_ROOT_INVALID');
+ return realRoot;
+}
+
 export async function createTestMaterials(){
  const actual=sha256File(OPENSSL_PATH).toUpperCase();
  if(actual!==OPENSSL_SHA256)throw Error('OPENSSL_HASH_MISMATCH');
  const base=fs.mkdtempSync(path.join(os.tmpdir(),'m6-ds-https-listener-'));
- const privateRoot=path.join(base,'private');
- await createNativeMcpPrivateStore({directory:base,privateRoot});
- const cwd=path.join(privateRoot,'certs');
- fs.mkdirSync(cwd,{recursive:true});
- writeExtension(cwd,'good.ext','IP:127.0.0.1');
- writeExtension(cwd,'wrong-ip.ext','IP:127.0.0.2');
- makeCa(cwd,'ca');
- makeCa(cwd,'wrong-ca');
- makeLeaf(cwd,'server','ca','good.ext');
- makeLeaf(cwd,'wrong-ip','ca','wrong-ip.ext');
- makeLeaf(cwd,'wrong-ca-server','wrong-ca','good.ext');
- openssl(cwd,['genrsa','-aes256','-passout','pass:synthetic-test-pass','-out','encrypted.key','2048']);
- const materials={
-  base,
-  ca:fs.readFileSync(path.join(cwd,'ca.crt'),'utf8'),
-  wrongCa:fs.readFileSync(path.join(cwd,'wrong-ca.crt'),'utf8'),
-  server:pair(cwd,'server'),
-  wrongIp:pair(cwd,'wrong-ip'),
-  wrongCaServer:pair(cwd,'wrong-ca-server'),
-  encryptedKeyPem:fs.readFileSync(path.join(cwd,'encrypted.key'),'utf8'),
- };
- fs.mkdirSync(artifactsRoot,{recursive:true});
- fs.writeFileSync(path.join(artifactsRoot,'tls-material.json'),JSON.stringify({
-  opensslSha256:OPENSSL_SHA256,
-  validityDays:1,
-  sans:['IP:127.0.0.1','IP:127.0.0.2'],
-  encryptedKey:'aes256-no-passphrase',
-  secretsInReport:false,
- },null,2));
- return materials;
+ try{
+  const cwd=path.join(base,'certs');
+  await createNativeMcpPrivateStore({directory:base,privateRoot:cwd});
+  const acl=readDirectoryAcl(cwd);
+  if(!acl||acl.protected!==true||acl.ownerSid!==acl.currentSid)throw Error('TEST_CERTS_ACL_UNPROTECTED');
+  writeExtension(cwd,'good.ext','IP:127.0.0.1');
+  writeExtension(cwd,'wrong-ip.ext','IP:127.0.0.2');
+  makeCa(cwd,'ca');
+  makeCa(cwd,'wrong-ca');
+  makeLeaf(cwd,'server','ca','good.ext');
+  makeLeaf(cwd,'wrong-ip','ca','wrong-ip.ext');
+  makeLeaf(cwd,'wrong-ca-server','wrong-ca','good.ext');
+  openssl(cwd,['genrsa','-aes256','-passout','pass:synthetic-test-pass','-out','encrypted.key','2048']);
+  const materials={
+   base,
+   certsRoot:cwd,
+   acl,
+   ca:fs.readFileSync(path.join(cwd,'ca.crt'),'utf8'),
+   wrongCa:fs.readFileSync(path.join(cwd,'wrong-ca.crt'),'utf8'),
+   server:pair(cwd,'server'),
+   wrongIp:pair(cwd,'wrong-ip'),
+   wrongCaServer:pair(cwd,'wrong-ca-server'),
+   encryptedKeyPem:fs.readFileSync(path.join(cwd,'encrypted.key'),'utf8'),
+  };
+  fs.mkdirSync(artifactsRoot,{recursive:true});
+  fs.writeFileSync(path.join(artifactsRoot,'tls-material.json'),JSON.stringify({
+   opensslSha256:OPENSSL_SHA256,
+   validityDays:1,
+   sans:['IP:127.0.0.1','IP:127.0.0.2'],
+   encryptedKey:'aes256-no-passphrase',
+   actualCertsRootProtected:acl.protected,
+   actualCertsRootOwnerSid:acl.ownerSid===acl.currentSid,
+   secretsInReport:false,
+  },null,2));
+  return materials;
+ }catch(error){
+  try{approvedRoot(base);fs.rmSync(base,{recursive:true,force:true});}catch{}
+  throw error;
+ }
 }
 
 export async function cleanupTestMaterials(materials){
- const tempRoot=fs.realpathSync(os.tmpdir());
- const realRoot=fs.realpathSync(materials.base);
- if(!realRoot.startsWith(tempRoot+path.sep)||!path.basename(realRoot).startsWith('m6-ds-https-listener-'))throw Error('TEST_ROOT_INVALID');
+ approvedRoot(materials.base);
  fs.rmSync(materials.base,{recursive:true,force:true});
  const existsAfter=fs.existsSync(materials.base);
  fs.mkdirSync(artifactsRoot,{recursive:true});
