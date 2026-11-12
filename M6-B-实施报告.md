@@ -398,3 +398,8 @@ A实测缺口已先红测复现：Electron 44.2.0父进程原capture返回成功
 最小修复：captureNativeCliPin入口若process.versions.electron存在，明确抛NATIVE_CLI_CAPTURE_REQUIRES_SYSTEM_NODE，文案要求system Node部署捕获；实际factory probe子进程与CLI仍允许已审Electron Node模式。所有归一物理pin输入取消filter，目录/不存在文件抛NATIVE_CLI_PIN_FILE_INVALID，不能静默漏钉。未改安装包、daemon或已交提交。
 
 新tests/m6-cli-pin-capture.test.mjs三项：真实Electron父被拒、系统Node父确含.exe/原始asar/runner并以实际Electron子核factory、声明目录和缺文件明确失败。联合node --test tests/m6-cli-pin-capture.test.mjs tests/m6-cli-admission.test.mjs：16/16，失败/跳过0，退出0（pin-parent-tests.log）；含真实官方CLI离线四场景原等待/输出/退出对照。其余MCP候选仍未提交，不在本次小提交中。该观察模块源码变动后A须从最终审阅树重新捕获pin，不能复用abbefa0/eda5378历史pin。B未连接统一daemon。
+## 独立测试修复：capture拒绝与spawn失败分别验证（2026-11-12）
+
+A联合复测暴露旧spawn ENOENT用例现被严格capture提前拦下。B已复现相同失败（spawn-phase-red.log，退出1）；根因与主会话一致，无生产回退。原缺program场景保留零receipt、允许换代等断言，并明确期望capture的NATIVE_CLI_PIN_FILE_INVALID，另断言没有实际写者输出。新增完整合法program/pin加缺失cwd，在真实spawn环节获得ENOENT：结果code=1/error.code=ENOENT、持久receipt complete/not-started、childPid=null、无unknown、未执行写者、允许换代。没有把进程失败当准入成功。
+
+node --test tests/m6-run-guard.test.mjs tests/m6-cli-pin-capture.test.mjs tests/m6-cli-admission.test.mjs：35/35，失败/跳过0、退出0（spawn-phase-tests.log）。这是独立测试/证据增量，仅改测试与本报告，不捆MCP/私密store/launcher候选，保持新严格预检。A可在8bfc147后的当前版重跑完整54项。
