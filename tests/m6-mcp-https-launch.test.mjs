@@ -74,17 +74,16 @@ test('T7 CA env is local, empty/same-path accepted, conflicts rejected without r
 });
 
 test('T8b child-process create write failure and write+cleanup failure keep primary failure and protected orphan',async()=>{
- const evidence=path.resolve('artifacts/m6-ds-https-run/rework1');fs.mkdirSync(evidence,{recursive:true});const dir=fs.mkdtempSync(path.join(evidence,'fault-')),script=path.join(dir,'fault-child.mjs');
+ const evidence=path.resolve('artifacts/m6-ds-https-run/rework2');fs.mkdirSync(evidence,{recursive:true});const dir=fs.mkdtempSync(path.join(evidence,'fault-')),script=path.join(dir,'fault-child.mjs');
  const fixtureUrl=pathToFileURL(path.resolve('tests/m6-mcp-https-fixture.mjs')).href,registryUrl=pathToFileURL(path.resolve('tests/m6-mcp-registry-tls-fixtures.mjs')).href;
  fs.writeFileSync(script,`import assert from 'node:assert/strict';
 import fs from 'node:fs';import path from 'node:path';import cp from 'node:child_process';import {syncBuiltinESMExports} from 'node:module';
 import {httpsFixture} from ${JSON.stringify(fixtureUrl)};
 import {cleanupRunRoot,assertAcl} from ${JSON.stringify(registryUrl)};
 const out={};
+const f=await httpsFixture(),original=cp.execFileSync,orphans=()=>fs.readdirSync(f.f.privateRoot).filter(n=>n!==f.tlsRef.id).sort();
+const patch=fn=>{cp.execFileSync=fn;syncBuiltinESMExports();};
 try{
- const f=await httpsFixture(),original=cp.execFileSync,orphans=()=>fs.readdirSync(f.f.privateRoot).filter(n=>n!==f.tlsRef.id).sort();
- const patch=fn=>{cp.execFileSync=fn;syncBuiltinESMExports();};
- const inject=(args,script)=>{const copy=[...args],i=copy.indexOf('-EncodedCommand')+1;copy[i]=Buffer.from(script,'utf16le').toString('base64');return copy;};
  patch(function(exe,args,options){let p;try{p=JSON.parse(options?.input);}catch{};if(p?.operation==='create'&&p.root===f.f.privateRoot&&p.files?.some(x=>x.name==='config.json')){const copy=[...args],i=copy.indexOf('-EncodedCommand')+1;let s=Buffer.from(copy[i],'base64').toString('utf16le').replace('$stream.Flush($true)','$stream.Flush($true);throw "INJECTED_WRITE_EIO"');copy[i]=Buffer.from(s,'utf16le').toString('base64');return original.call(cp,exe,copy,options);}return original.call(cp,exe,args,options);});
  const failed=[];let primary;const before=orphans();try{await f.create();}catch(e){primary=e;}const failed1=orphans().filter(id=>!before.includes(id));failed.push(...failed1);
  out.create={code:primary?.code,causeStatus:primary?.cause?.status,orphans:failed1.map(id=>({id,files:fs.readdirSync(path.join(f.f.privateRoot,id)).sort()}))};
@@ -97,7 +96,7 @@ try{
  assert.ok(primary2);assert.ok(cleanup);assert.equal(out.combo.goodStill,true);assert.equal(out.combo.orphans,2);assert.equal(out.combo.failed.length,2);for(const row of out.combo.failed)assertAcl(path.join(f.f.privateRoot,row.id));
  patch(original);const fresh=await f.create({owner:{...f.runOwner,runId:'run-three',epoch:3}});out.combo.freshId=fresh.id;out.combo.orphansAfter=failed.filter(id=>fs.existsSync(path.join(f.f.privateRoot,id))).length;
  assert.notEqual(fresh.id,failed1[0]);assert.ok(fs.existsSync(path.join(f.f.privateRoot,failed1[0])));assert.equal(out.combo.orphansAfter,2);
-}finally{cleanupRunRoot();}
+}finally{patch(original);cleanupRunRoot();}
 console.log(JSON.stringify(out));
 `);
  const r=spawnSync(process.execPath,[script],{cwd:process.cwd(),env:{...process.env,M6_TLS_SHORT_ROOT:'1'},encoding:'utf8',timeout:120000});

@@ -169,7 +169,8 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
  const operations={
   createUpstreamSnapshot({owner,upstream}){owner=ownerCopy(owner,false);return create(owner,'upstream-open',{upstream:nativeMcpUpstream(upstream,owner.agentId)});},
   readUpstreamSnapshot(ref,{expectedOpen}){const {row,owner}=read(ref,expectedOpen,'upstream-open');return Object.freeze({owner,upstream:nativeMcpUpstream(row.upstream,owner.agentId)});},
-  async createRunConfig({owner,serverName,localUrl,existingServerNames,https},guard={}){
+  async createRunConfig({owner,serverName,localUrl,existingServerNames,https},guard){
+   if(!guard||!guard.lease)throw fail('NATIVE_RUN_LOCK_REQUIRED');
    owner=ownerCopy(owner,true);
    const servers=Array.isArray(existingServerNames)?[...existingServerNames]:null;
    if(typeof serverName!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(serverName)||!servers||!servers.every(v=>typeof v==='string')||servers.some(v=>v.toLowerCase()===serverName.toLowerCase()))throw fail('MCP_PRIVATE_SERVER_COLLISION');
@@ -185,7 +186,7 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
    const caPem=fs.readFileSync(trust.caPath,'utf8');
    if(digest(caPem)!==trust.caSha256)throw fail('MCP_PRIVATE_CA_MISMATCH');
    const tlsIdentity=assertTlsIdentityCurrent(trust.identity,caPem,directory,windowsAcl({operation:'identity',root:privateRoot}).sid,policy);
-   if(guard.lease)assertNativeRunLease(context(owner),guard.lease);
+   assertNativeRunLease(context(owner),guard.lease);
    const secret=randomBytes(32).toString('base64url'),url=origin+routePath,config=JSON.stringify({mcpServers:{[serverName]:{type:'http',url,headers:{Authorization:'Bearer '+secret}}}});
    const fields={serverName,sha256:digest(config),transport:'https',origin,tlsRef:Object.freeze({...tlsRef}),caSha256:trust.caSha256,tlsIdentity};
    const ref=create(owner,'run-config',fields,config,[{name:'ca.pem',content:caPem}],({id,row})=>{
@@ -237,12 +238,12 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
    const {owner}=read(record.ref,expectedOwner,ref.kind,transport);assertNativeRunChangeAllowed(context(owner));windowsAcl({operation:'remove',root:privateRoot,id:ref.id,names:names(ref.kind,transport)});
   },
  };
- const locked={},store={};
+ const locked={},store={},arity={createUpstreamSnapshot:1,readUpstreamSnapshot:2,createRunConfig:1,verifyRunConfig:2,readRunAuth:2,revoke:2};
  for(const [name,operation]of Object.entries(operations)){
-  const creating=name.startsWith('create');
+  const creating=name.startsWith('create'),declared=args=>args.slice(0,arity[name]);
   const ownerOf=args=>ownerCopy(creating?args[0]?.owner:name==='readUpstreamSnapshot'?args[1]?.expectedOpen:args[1]?.expectedOwner,name==='createRunConfig'||name==='verifyRunConfig'||name==='readRunAuth'||name==='revoke'&&args[0]?.kind==='run-config');
-  locked[name]=async(...args)=>{const owner=ownerOf(args),lease=(creating?args[0]:args[1])?.lease;assertNativeRunLease(context(owner),lease);return operation(...args,{lease});};
-  store[name]=async(...args)=>{const owner=ownerOf(args);return withNativeRunLease(context(owner),lease=>operation(...args,{lease}));};
+  locked[name]=async(...args)=>{const owner=ownerOf(args),lease=(creating?args[0]:args[1])?.lease;assertNativeRunLease(context(owner),lease);return operation(...declared(args),{lease});};
+  store[name]=async(...args)=>{const owner=ownerOf(args);return withNativeRunLease(context(owner),lease=>operation(...declared(args),{lease}));};
  }
  return Object.freeze({...store,locked:Object.freeze(locked),registryTls});
 }

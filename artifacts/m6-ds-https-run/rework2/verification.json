@@ -1,0 +1,41 @@
+{
+  "segment": "DS1b rework 2 (N1 internal lease channel, N2 fault-child restoration)",
+  "tree": "C:/Users/程环宇/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112",
+  "baseHead": "5b8773ddbd0661ae61f0c9dfca143866eb9a0eb3",
+  "taskOrderSha256": "d3a1bc944036c3ccdd08959ad57fd59a5f0321b5aef42751c357a065a1b6cd2c",
+  "node": {"system": "v26.13.0", "fixed24": "v24.22.2", "fixed24Sha256": "1c331340fa6cac5e4294725959070a143fa0507195a78ad77eed7943f719aac9"},
+  "changedFiles": [
+    {"path": "stage/terminal-chat/native-mcp-private-config.mjs", "sha256": "88ca55fab3b8da3796737172c5f281a99350219b3e8a90379c9eff2213d6f6be"},
+    {"path": "tests/m6-mcp-https-run.test.mjs", "sha256": "e2b7f4e3cd18fcdad1bd90d803130ed70ce7e420686be37fe55d75d4c02f3bfc"},
+    {"path": "tests/m6-mcp-https-launch.test.mjs", "sha256": "fa5731caadc13f91bcba4deecc05b34a9030569ab561cd01482b2a5d8fe85a95"}
+  ],
+  "n1": {
+    "test": "T3c extra caller arguments cannot displace the internal lease; expired second owner await always rejects",
+    "red": {"exit": 1, "log": "artifacts/m6-ds-https-run/rework2/n1-red.log", "logSha256": "c1e99268f563d0a76d6668f946af9be054531a91eda7ef82fa7d1f892808f39b", "observed": "Missing expected rejection; NATIVE_RUN_LOCK_REQUIRED absent for extra {} / undefined"},
+    "green": {"exit": 0, "tests": 13, "pass": 13, "fail": 0, "cancelled": 0, "skipped": 0, "log": "artifacts/m6-ds-https-run/rework2/green-node26.log", "logSha256": "bf9a26378884d38dab9c5d7abbc94a704f34c3ec525ac8c66ebc31b37c291b19"},
+    "fix": "declare per-operation arity; wrappers forward only declared caller args and pass the internal {lease} separately; createRunConfig requires an internal lease and unconditionally reasserts it after readTrust; extra caller args ignored for all six operations"
+  },
+  "n2": {
+    "fix": "T8b child keeps original execFileSync and patch outside try; finally restores binding via syncBuiltinESMExports before cleanupRunRoot; evidence now written under rework2",
+    "faultResult": "artifacts/m6-ds-https-run/rework2/fault-result.json",
+    "faultResultSha256": "6e29307d7ed72cab14acb535ae88dc2e029015ab5042feca996dc46c34dbf565",
+    "rework1EvidenceRestored": {"path": "artifacts/m6-ds-https-run/rework1/fault-result.json", "sha256": "f0f7999022acf9243500abae28d1044a24f24daa7bf5910652f9ef4869fe9055"}
+  },
+  "tests": {
+    "node26New": {"command": "node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs", "exit": 0, "tests": 13, "pass": 13, "fail": 0, "cancelled": 0, "skipped": 0, "durationMs": 126510.3253, "log": "artifacts/m6-ds-https-run/rework2/green-node26.log"},
+    "node26Private12": {"command": "node --test --test-timeout=45000 tests/m6-mcp-private-config.test.mjs", "exit": 0, "tests": 12, "pass": 12, "fail": 0, "skipped": 0, "durationMs": 38677.9898, "log": "artifacts/m6-ds-https-run/rework2/private12-node26.log", "logSha256": "e45d16b1a7ffe7471f7041c4e007477486ea3f72169828fc5083966247d002da"},
+    "node24New": {"command": "fixed node-v24.22.2 --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs", "exit": 0, "tests": 13, "pass": 13, "fail": 0, "cancelled": 0, "skipped": 0, "durationMs": 100299.847, "log": "artifacts/m6-ds-https-run/rework2/green-node24.log", "logSha256": "653a8d7dfaa4d111036cfbc67ce50973114248e476e6b017aed2b04156de2ea9"}
+  },
+  "staticChecks": {"nodeCheck": "3/3 exit 0", "gitDiffCheck": 0, "stageDiff": "only private-config + two tests; managed-launcher/helper unchanged from rework1", "sensitiveScan": "no literal PEM/private key/real bearer in changed files"},
+  "resources": {
+    "daemonStarted": false,
+    "realClaudeStarted": false,
+    "modelOrBrowserStarted": false,
+    "listeningPortsStarted": false,
+    "forbiddenPortsTouched": [],
+    "historicalPid30336Touched": false,
+    "userCaEnvOrConfigChanged": false,
+    "fixtureRunRootsRemaining": 0,
+    "childProcessesRemaining": 0
+  }
+}

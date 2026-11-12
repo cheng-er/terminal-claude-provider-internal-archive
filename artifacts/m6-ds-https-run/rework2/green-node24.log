@@ -1,0 +1,21 @@
+﻿鉁?T5 current, pending and post-await formal checks reject stale authority; same physical refresh keeps run CA/ref (17946.9282ms)
+鉁?T5c launcher rechecks original binding and independent context after its last await (8125.4403ms)
+鉁?T5b pending takeover HTTPS target passes only with dispatched target context and current source generation (10570.3662ms)
+鉁?T6 program/hash/runtime/CA mismatches refuse before spawn; normal child env carries only the verified CA (14725.3746ms)
+鉁?T7 CA env is local, empty/same-path accepted, conflicts rejected without reading or changing user files (18320.0155ms)
+鉁?T8b child-process create write failure and write+cleanup failure keep primary failure and protected orphan (16291.0645ms)
+鉁?T8 read EIO and removal failure preserve the primary failure and never publish a usable reference (14061.5911ms)
+鉁?T1 HTTPS run config is a protected three-file public-trust attachment with a fresh bearer (15247.1446ms)
+鉁?T2 HTTPS expectation is mandatory and strict; legacy HTTP and ambiguous origins are explicit rejects (10488.6687ms)
+鉁?T3 owner failure, unresolved sends, argument mutation, CA change and stale lease fail closed (21647.2813ms)
+鉁?T3b real lease release during readTrust cannot publish; late gate flip blocks creation (11933.2806ms)
+鉁?T3c extra caller arguments cannot displace the internal lease; expired second owner await always rejects (12044.3723ms)
+鉁?T4 record/config/CA tamper, ACL, junction and registry/time mismatch are rejected without key copies (27017.6318ms)
+鈩?tests 13
+鈩?suites 0
+鈩?pass 13
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 100299.847

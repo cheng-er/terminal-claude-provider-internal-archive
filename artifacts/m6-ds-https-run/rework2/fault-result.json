@@ -1,0 +1,36 @@
+{
+  "create": {
+    "code": "MCP_PRIVATE_ACL_FAILED",
+    "causeStatus": 1,
+    "orphans": [
+      {
+        "id": "c9fb6244-afb2-4d8d-ac9c-9ddae970564f",
+        "files": [
+          "record.json"
+        ]
+      }
+    ]
+  },
+  "combo": {
+    "primary": "MCP_PRIVATE_ACL_FAILED",
+    "cleanup": "MCP_PRIVATE_ACL_FAILED",
+    "goodStill": true,
+    "orphans": 2,
+    "failed": [
+      {
+        "id": "c9fb6244-afb2-4d8d-ac9c-9ddae970564f",
+        "files": [
+          "record.json"
+        ]
+      },
+      {
+        "id": "0d2c39a9-2f6e-4615-8f06-105821792201",
+        "files": [
+          "record.json"
+        ]
+      }
+    ],
+    "freshId": "8d234781-1b26-454b-9d01-705dd78f7d67",
+    "orphansAfter": 2
+  }
+}

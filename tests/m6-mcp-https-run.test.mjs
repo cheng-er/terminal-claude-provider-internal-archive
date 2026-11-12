@@ -95,6 +95,24 @@ test('T3b real lease release during readTrust cannot publish; late gate flip blo
  assert.deepEqual(fs.readdirSync(g.f.privateRoot).filter(name=>name!==g.tlsRef.id),[]);
 });
 
+test('T3c extra caller arguments cannot displace the internal lease; expired second owner await always rejects',async()=>{
+ const f=await httpsFixture(),dirs=()=>fs.readdirSync(f.f.privateRoot).filter(name=>name!==f.tlsRef.id).sort();
+ for(const extra of [{},undefined,{lease:{}}]){
+  let enter,release,calls=0;const entered=new Promise(r=>enter=r),hold=new Promise(r=>release=r);let late;
+  await withNativeRunLease({directory:f.f.registry,sessionId:f.runOwner.sessionId},async lease=>{
+   const input={owner:f.runOwner,serverName:'paseo-native-run',localUrl:f.localUrl,existingServerNames:[],https:{...f.expected,assertRegistryOwner:async()=>{calls++;if(calls===2){enter();await hold;}return true;}},lease};
+   late=f.f.store.locked.createRunConfig(input,extra);await entered;
+  });
+  release();
+  await assert.rejects(()=>late,{code:'NATIVE_RUN_LOCK_REQUIRED'});
+  assert.equal(calls,2);assert.deepEqual(dirs(),[]);
+ }
+ let ref;await withNativeRunLease({directory:f.f.registry,sessionId:f.runOwner.sessionId},async lease=>{
+  ref=await f.f.store.locked.createRunConfig({owner:f.runOwner,serverName:'paseo-native-run',localUrl:f.localUrl,existingServerNames:[],https:{...f.expected,assertRegistryOwner:()=>true},lease});
+ });
+ assert.equal(ref.kind,'run-config');assert.ok((await f.f.store.readRunAuth(ref,{expectedOwner:f.runOwner,https:f.expected})).secret);
+});
+
 test('T4 record/config/CA tamper, ACL, junction and registry/time mismatch are rejected without key copies',async()=>{
  const f=await httpsFixture(),ref=await f.create(),folder=path.join(f.f.privateRoot,ref.id),paths={record:path.join(folder,'record.json'),config:path.join(folder,'config.json'),ca:path.join(folder,'ca.pem')},original={record:fs.readFileSync(paths.record),config:fs.readFileSync(paths.config),ca:fs.readFileSync(paths.ca)};
  assert.equal(fs.readFileSync(path.join(f.f.privateRoot,f.tlsRef.id,'key.pem'),'utf8'),f.leaf.keyPem);assert.equal(fs.existsSync(path.join(folder,'key.pem')),false);

@@ -1,0 +1,33 @@
+# DS1b 返工 2 — 实际命令与退出码
+# 基线 HEAD: 5b8773ddbd0661ae61f0c9dfca143866eb9a0eb3
+# 系统 Node v26.13.0；固定 Node24 v24.22.2（SHA 1c331340...aac9）
+
+# N1 红（临时恢复 5b8773d 产品，保留 T3c；跑完原样恢复并核 SHA）
+node --test --test-timeout=45000 --test-name-pattern=T3c tests/m6-mcp-https-run.test.mjs
+# -> exit 1; T3c Missing expected rejection（extra {} / undefined 未拒绝）
+#    artifacts/m6-ds-https-run/rework2/n1-red.log
+
+# Node26 绿（N1 修复后）
+node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs
+# -> exit 0; tests 13 / pass 13 / fail 0 / cancelled 0 / skipped 0; 126510.3253 ms
+#    rework2/green-node26.log
+node --test --test-timeout=45000 tests/m6-mcp-private-config.test.mjs
+# -> exit 0; tests 12 / pass 12 / fail 0 / skipped 0; 38677.9898 ms
+#    rework2/private12-node26.log
+
+# 固定 Node24 绿
+D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs
+# -> exit 0; tests 13 / pass 13 / fail 0 / cancelled 0 / skipped 0; 100299.847 ms
+#    rework2/green-node24.log
+
+# 静态/白名单
+node --check 3 个改动 JS -> 3/3 exit 0
+git diff --check -> exit 0
+git diff --stat 5b8773d -> 3 files changed（private-config + 两测试）
+# 修复：arity 表只转发声明实参；内部 {lease} 独立传入；createRunConfig 要求内部 lease 并
+# 在 readTrust 后无条件重核；多余 caller 实参不再能顶替 guard。
+# N2：T8b child 的 original/patch 移到 try 外，finally 先恢复绑定再 cleanup；证据写 rework2。
+# 首轮 rework1/fault-result.json 已恢复为提交字节（SHA f0f799...9055）。
+
+# 资源：无 daemon/真实 Claude/模型/浏览器/监听端口；无禁端口/PID30336/用户 CA/env；
+# runRoot 已清理，无残留子进程。
