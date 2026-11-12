@@ -1,0 +1,31 @@
+✔ MCP begin journals before synchronous receipt callback, unlocks while unresolved, and returns only trusted upstream (13.8719ms)
+✔ same adapter admits parallel requests only for complete current identity and exact generation (23.4045ms)
+✔ recreated adapter cannot infer active ownership from live PID; orphan receipt survives restart (6.0536ms)
+✔ unknown is durable, idempotent, blocks new requests and cannot pass CLI reconciliation (13.98ms)
+✔ settlement checks receipt identity request and generation, and is idempotent only for identical evidence (13.5098ms)
+✔ begin fails closed before disk for pending old generation invalid upstream and async trust callbacks (14.1925ms)
+✔ onReceipt throw or cancellation after durable begin leaves accessible unknown receipt (9.5329ms)
+✔ completion failure retains in-flight record, removes active proof and preserves a later unknown (12.306ms)
+✔ settlement lock timeout revokes activity after complete then unknown without clearing the durable request (70.3274ms)
+✔ settlement lock timeout revokes activity after complete without clearing the durable request (46.6191ms)
+✔ settlement lock timeout revokes activity after unknown without clearing the durable request (47.3859ms)
+✔ a matching settlement that fails scoped lock acquisition also revokes activity before row matching (38.6222ms)
+✔ receipt read failure revokes matching activity even when the durable row cannot be inspected (9.4637ms)
+✔ failed settlement with any incorrect tuple cannot revoke either original active request (547.2362ms)
+✔ receipt result metadata rejects invalid shapes and evidence never stores request body or upstream capability (13.9168ms)
+✔ malformed persisted MCP completion cannot impersonate a settled CLI or erase the run-change fence (7.1511ms)
+✔ locked operations require this async call context, not another task in the same live process (2.6506ms)
+✔ opaque lease cannot be reactivated by escaped async descendants or used for another session or changed token (2.5457ms)
+✔ CLI overlap fails immediately with explicit unresolved code and never starts another official writer (7.8133ms)
+✔ C actual transport + durable adapter allows same-run child report during long RPC while blocking takeover (92.0564ms)
+✔ C actual transport close persists unknown and restart cannot erase or replay the live HTTP outcome (14.4462ms)
+✔ C close settlement failure reports MCP_SETTLEMENT_FAILED and retains the durable receipt (15.905ms)
+✔ C close settlement lock timeout retains receipt and prevents subsequent admission after the unrelated lock releases (42.3524ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1155.913

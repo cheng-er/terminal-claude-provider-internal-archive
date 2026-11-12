@@ -1,0 +1,72 @@
+{
+  "baseCommit": "f663987283a9584b7aa77780b1205bad4ce12286",
+  "implementationBase": "88220a0fa133c570d31472ec15127ca6a3b74c77",
+  "snapshot": "C:\\Users\\\u7a0b\u73af\u5b87\\.paseo\\worktrees\\1qvms7fx\\terminal-native-identity-1111\\artifacts\\m6-b\\mcp-a-f663987",
+  "overlay": [
+    {
+      "file": "stage/terminal-chat/native-identity.mjs",
+      "sha256": "0a92efe8af99ecbbaa9dcc8ae0f90b112e44e36af0773d1cd397c204b5ab112d",
+      "overlayEqual": true
+    },
+    {
+      "file": "stage/terminal-chat/launch-spec.mjs",
+      "sha256": "0f3f24f2f735b0280e050e752c0106ddb15c575ea6fc51097479b77313cb968f",
+      "overlayEqual": true
+    },
+    {
+      "file": "stage/terminal-chat/managed-launcher.mjs",
+      "sha256": "c754e34f547a7270a0742c4833e22472cebaae9ec0cf11200c63d216af1be1c0",
+      "overlayEqual": true
+    },
+    {
+      "file": "stage/terminal-chat/native-run-guard.mjs",
+      "sha256": "56c52c4e969f7f4a149a01387f51fb11638eb661421c1f23736c191e9cef4d38",
+      "overlayEqual": true
+    },
+    {
+      "file": "stage/terminal-chat/native-cli-admission.mjs",
+      "sha256": "3758b682c5e43055eae6d36f0dc1c26ba778867008d43c7aeccec1d79a6a58e3",
+      "overlayEqual": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-private-config.mjs",
+      "sha256": "6dc6ef14e7a55efb5df6651bde68253a9bfad31dfa509c5b5ebb6ac9c8299153",
+      "overlayEqual": true
+    },
+    {
+      "file": "tests/m6-identity.test.mjs",
+      "sha256": "c76e33bff2d367fe4ae7ec56f65d0aaa75ab42f60ef408bebee120352764531e",
+      "overlayEqual": true
+    },
+    {
+      "file": "tests/m6-run-guard.test.mjs",
+      "sha256": "51ec16c71cf97a120a0df7a3d1c418162dcec4fd7b796c8ce8419a23b5d3d04d",
+      "overlayEqual": true
+    },
+    {
+      "file": "tests/m6-cli-admission-fixture.mjs",
+      "sha256": "cb24532091d0e6b498bfb522de30a148deec2f8389c5d994eea4eb7e23c28a79",
+      "overlayEqual": true
+    },
+    {
+      "file": "tests/m6-cli-admission.test.mjs",
+      "sha256": "b225fce97d311882aa3301262488d18a4f95b9387e18e6b25fc11d288fc3def4",
+      "overlayEqual": true
+    },
+    {
+      "file": "tests/m6-cli-pin-capture.test.mjs",
+      "sha256": "52cf5ecfc04bf01e9e3f604b35e868b9dab7eb3dfb6357927c83336ea501bae6",
+      "overlayEqual": true
+    },
+    {
+      "file": "tests/m6-mcp-run-guard.test.mjs",
+      "sha256": "e06845030ed54df8961aff6420e22b479ecd025d6603fa8bc2e5e9b60d4a54c6",
+      "overlayEqual": true
+    },
+    {
+      "file": "tests/m6-mcp-private-config.test.mjs",
+      "sha256": "85d95c1404f0a6990867a46d159708e3f6578f28235338fdded0efe5412de621",
+      "overlayEqual": true
+    }
+  ]
+}

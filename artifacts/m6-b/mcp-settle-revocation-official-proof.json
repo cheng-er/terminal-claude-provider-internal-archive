@@ -1,0 +1,200 @@
+{
+  "pin": {
+    "version": 1,
+    "observerSha256": "3758b682c5e43055eae6d36f0dc1c26ba778867008d43c7aeccec1d79a6a58e3",
+    "adapterSha256": {
+      "runGuard": "56c52c4e969f7f4a149a01387f51fb11638eb661421c1f23736c191e9cef4d38",
+      "lease": "7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e"
+    },
+    "program": "C:\\Program Files\\Paseo\\Paseo.exe",
+    "prefixArgs": [
+      "--import",
+      "file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/artifacts/m6-b/mcp-a-f663987/artifacts/m6-b/admission-1794451824147-1844/official-cli/offline-only-transport.mjs",
+      "--disable-warning=DEP0040",
+      "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+      "node-script",
+      "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js"
+    ],
+    "clientModule": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\client\\dist\\daemon-client.js",
+    "hostModule": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\client\\dist\\node\\index.js",
+    "cliEntry": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js",
+    "cliClientModule": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\utils\\client.js",
+    "factorySpecifier": "@getpaseo/client/node",
+    "files": [
+      {
+        "path": "C:\\Program Files\\Paseo\\Paseo.exe",
+        "sha256": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e"
+      },
+      {
+        "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
+        "sha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"
+      },
+      {
+        "path": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-identity-1111\\artifacts\\m6-b\\mcp-a-f663987\\artifacts\\m6-b\\admission-1794451824147-1844\\official-cli\\offline-only-transport.mjs",
+        "sha256": "b6fa175a083add86a1d0030b35889a462c9842bdbea6ea5a788218df0892e2bd"
+      },
+      {
+        "path": "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+        "sha256": "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66"
+      }
+    ],
+    "moduleURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js",
+    "factoryURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/node/index.js",
+    "clientImporterURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/utils/client.js",
+    "nodeVersion": "24.20.0",
+    "electronVersion": "44.2.0",
+    "clientVersion": "0.16.0-beta.2",
+    "cliVersion": "0.16.0-beta.2",
+    "methods": {
+      "sendAgentMessage": "1f159b90ba928c40f6e25e434ffd04d2ff2b41ae3a598ce4788b171f23540c04",
+      "sendRequest": "e2abf5870c71dfb38e13075431e7d9a80d680eba3b53c825e8e4aac055f6cfb8",
+      "sendSessionPayload": "bb44564e2abf0e81d3a50e3a099aa264c0013460a78c60f94c81c598cef74548",
+      "waitForFinish": "51f0dea26277a6b5e4ac8ad6612a2050d1f81d58826599645eed7d01fae39118",
+      "close": "21f5fd94e52330de20f1b270cb2e777120645f04208f48823cbb9213eeb614e2"
+    }
+  },
+  "scenarios": [
+    {
+      "mode": "default",
+      "baselineExit": 0,
+      "observedExit": 0,
+      "stdoutEqual": true,
+      "stderrEqual": true,
+      "receipt": {
+        "version": 1,
+        "attemptId": "5944baf8-e396-4575-9cd3-81d2a888460d",
+        "sessionId": "terminal-official-cli",
+        "agentId": "observed-agent",
+        "runId": "old-run",
+        "epoch": 1,
+        "ownerPid": 1844,
+        "childPid": 33736,
+        "phase": "complete",
+        "startedAt": "2026-11-12T02:50:34.767Z",
+        "requestId": "fc385dda-6568-4f16-82e3-fce5ecdb9414",
+        "clientMessageId": "c61617bf-3ad8-4d34-9bb6-4bf01d35832b",
+        "result": "admitted",
+        "deliveryStatus": "queued",
+        "finishedAt": "2026-11-12T02:50:35.656Z"
+      },
+      "wire": [
+        {
+          "type": "send_agent_message_request",
+          "requestId": "fc385dda-6568-4f16-82e3-fce5ecdb9414",
+          "messageId": "c61617bf-3ad8-4d34-9bb6-4bf01d35832b",
+          "source": "observed-agent",
+          "textHash": "808568a260b24000616f80a34e6563addd6f46832853e6263bdaf3bc8c666e2b"
+        },
+        {
+          "type": "wait_for_finish_request",
+          "requestId": "11f24ec9-28eb-48b0-9f4e-60366fc7577e",
+          "textHash": null
+        }
+      ]
+    },
+    {
+      "mode": "no-wait",
+      "baselineExit": 0,
+      "observedExit": 0,
+      "stdoutEqual": true,
+      "stderrEqual": true,
+      "receipt": {
+        "version": 1,
+        "attemptId": "b14ff1c4-7926-4ea1-b871-1bfdd7eb8c21",
+        "sessionId": "terminal-official-cli",
+        "agentId": "observed-agent",
+        "runId": "old-run",
+        "epoch": 1,
+        "ownerPid": 1844,
+        "childPid": 33104,
+        "phase": "complete",
+        "startedAt": "2026-11-12T02:50:36.373Z",
+        "requestId": "10b27934-deb5-4efa-9070-7b0e3a4181e1",
+        "clientMessageId": "f13b56ce-4bc5-40e0-8a55-3bede784f916",
+        "result": "admitted",
+        "deliveryStatus": "queued",
+        "finishedAt": "2026-11-12T02:50:37.198Z"
+      },
+      "wire": [
+        {
+          "type": "send_agent_message_request",
+          "requestId": "10b27934-deb5-4efa-9070-7b0e3a4181e1",
+          "messageId": "f13b56ce-4bc5-40e0-8a55-3bede784f916",
+          "source": "observed-agent",
+          "textHash": "808568a260b24000616f80a34e6563addd6f46832853e6263bdaf3bc8c666e2b"
+        }
+      ]
+    },
+    {
+      "mode": "rejected",
+      "baselineExit": 1,
+      "observedExit": 1,
+      "stdoutEqual": true,
+      "stderrEqual": true,
+      "receipt": {
+        "version": 1,
+        "attemptId": "1f24788b-ad59-48a3-8a4a-1d7972d80d2e",
+        "sessionId": "terminal-official-cli",
+        "agentId": "observed-agent",
+        "runId": "old-run",
+        "epoch": 1,
+        "ownerPid": 1844,
+        "childPid": 38212,
+        "phase": "complete",
+        "startedAt": "2026-11-12T02:50:37.836Z",
+        "requestId": "d668b054-04b4-4683-813e-8df5fae91013",
+        "clientMessageId": "3f7d6cf6-af20-4593-b8e7-4077fc6600f8",
+        "result": "rejected",
+        "deliveryStatus": null,
+        "finishedAt": "2026-11-12T02:50:38.672Z"
+      },
+      "wire": [
+        {
+          "type": "send_agent_message_request",
+          "requestId": "d668b054-04b4-4683-813e-8df5fae91013",
+          "messageId": "3f7d6cf6-af20-4593-b8e7-4077fc6600f8",
+          "source": "observed-agent",
+          "textHash": "808568a260b24000616f80a34e6563addd6f46832853e6263bdaf3bc8c666e2b"
+        }
+      ]
+    },
+    {
+      "mode": "wait-error",
+      "baselineExit": 0,
+      "observedExit": 0,
+      "stdoutEqual": true,
+      "stderrEqual": true,
+      "receipt": {
+        "version": 1,
+        "attemptId": "723fc939-f0ac-4ab9-b98b-5398a172eaac",
+        "sessionId": "terminal-official-cli",
+        "agentId": "observed-agent",
+        "runId": "old-run",
+        "epoch": 1,
+        "ownerPid": 1844,
+        "childPid": 13560,
+        "phase": "complete",
+        "startedAt": "2026-11-12T02:50:39.330Z",
+        "requestId": "bb37c4ca-5061-46e8-9eec-3be195fb6afd",
+        "clientMessageId": "f25be050-1d46-49fe-bf21-16b424d02d32",
+        "result": "admitted",
+        "deliveryStatus": "queued",
+        "finishedAt": "2026-11-12T02:50:40.167Z"
+      },
+      "wire": [
+        {
+          "type": "send_agent_message_request",
+          "requestId": "bb37c4ca-5061-46e8-9eec-3be195fb6afd",
+          "messageId": "f25be050-1d46-49fe-bf21-16b424d02d32",
+          "source": "observed-agent",
+          "textHash": "808568a260b24000616f80a34e6563addd6f46832853e6263bdaf3bc8c666e2b"
+        },
+        {
+          "type": "wait_for_finish_request",
+          "requestId": "cc764dc3-2722-49fb-8e01-731319af618b",
+          "textHash": null
+        }
+      ]
+    }
+  ]
+}

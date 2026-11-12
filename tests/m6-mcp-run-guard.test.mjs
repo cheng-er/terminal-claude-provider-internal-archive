@@ -9,15 +9,20 @@ import {pathToFileURL} from 'node:url';
 import {createNativeMcpRunAdapter,nativeRunStatus,withNativeRunChange,reconcileNativeSend,withNativeRunLease,assertNativeRunLease,withNativeAdmissionRecord} from '../stage/terminal-chat/native-run-guard.mjs';
 
 const root=path.resolve('artifacts/m6-b/mcp-guard-'+process.pid+'-'+Date.now());
-function fixture(){
+function fixture(extra={}){
  const directory=path.join(root,randomUUID()),identity={agentId:'agent-one',sessionId:'terminal-mcp-test',runId:'run-one',epoch:1};
  let current={identity,generation:'open:1',state:'committed'};
- const options={directory,getRunSnapshot:()=>current,getUpstreamSnapshot:()=>({generation:current.generation,upstream:{url:'http://127.0.0.1:12345/mcp/agents?callerAgentId=agent-one',headers:{Authorization:'Bearer SYNTHETIC-UPSTREAM-SECRET'}}})};
+ const options={directory,getRunSnapshot:()=>current,getUpstreamSnapshot:()=>({generation:current.generation,upstream:{url:'http://127.0.0.1:12345/mcp/agents?callerAgentId=agent-one',headers:{Authorization:'Bearer SYNTHETIC-UPSTREAM-SECRET'}}}),...extra};
  return {directory,identity,options,adapter:createNativeMcpRunAdapter(options),context:{directory,sessionId:identity.sessionId},setCurrent:v=>{current=v;}};
 }
 const begin=(f,extra={})=>f.adapter.begin({identity:f.identity,requestRef:randomUUID(),httpMethod:'POST',rpcMethod:'tools/call',onReceipt:()=>{},...extra});
 const complete=(f,r,extra={})=>f.adapter.complete({...r,identity:f.identity,requestRef:r.requestRef,evidence:{kind:'rpc-result',httpStatus:200,rpcId:1,responseBytes:20},...extra});
 async function admitted(f){const requestRef=randomUUID();return {...await begin(f,{requestRef}),requestRef};}
+async function holdRecoveryInOtherScope(f){
+ let entered,release;const ready=new Promise(r=>entered=r),gate=new Promise(r=>release=r);
+ const held=withNativeRunLease(f.context,async()=>{entered();await gate;});await ready;
+ return async()=>{release();await held;};
+}
 
 test('MCP begin journals before synchronous receipt callback, unlocks while unresolved, and returns only trusted upstream',async()=>{
  const f=fixture();let notified=false;
@@ -75,6 +80,30 @@ test('completion failure retains in-flight record, removes active proof and pres
  assert.equal(nativeRunStatus(f.context)[0].phase,'in-flight');await assert.rejects(()=>begin(f),{code:'MCP_RUN_UNRESOLVED'});
  await f.adapter.unknown({...r,identity:f.identity,reason:'COMPLETE_SETTLEMENT_FAILED'});assert.equal(nativeRunStatus(f.context)[0].phase,'unknown');
 });
+for(const methods of [['complete','unknown'],['complete'],['unknown']])test(`settlement lock timeout revokes activity after ${methods.join(' then ')} without clearing the durable request`,async()=>{
+ const f=fixture({waitMs:30}),r=await admitted(f),release=await holdRecoveryInOtherScope(f),before=nativeRunStatus(f.context);
+ try{for(const method of methods)await assert.rejects(()=>method==='complete'?complete(f,r):f.adapter.unknown({...r,identity:f.identity,reason:'TRANSPORT_SETTLEMENT_FAILED'}),/Terminal write lease busy/);}finally{await release();}
+ assert.deepEqual(nativeRunStatus(f.context),before);assert.equal(before[0].phase,'in-flight');
+ await assert.rejects(()=>begin(f),{code:'MCP_RUN_UNRESOLVED'});assert.equal(nativeRunStatus(f.context).length,1);
+ await assert.rejects(()=>withNativeRunChange(f.context,()=>{}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+});
+test('a matching settlement that fails scoped lock acquisition also revokes activity before row matching',async()=>{
+ const f=fixture(),r=await admitted(f);
+ await withNativeRunLease(f.context,()=>assert.rejects(()=>complete(f,r),{code:'NATIVE_RUN_LOCK_REENTRY'}));
+ assert.equal(nativeRunStatus(f.context)[0].phase,'in-flight');await assert.rejects(()=>begin(f),{code:'MCP_RUN_UNRESOLVED'});
+});
+test('receipt read failure revokes matching activity even when the durable row cannot be inspected',async()=>{
+ const f=fixture(),r=await admitted(f),file=path.join(f.directory,'native-send-receipts',f.identity.sessionId,r.receipt+'.json'),before=fs.readFileSync(file);
+ fs.writeFileSync(file,'{');try{await assert.rejects(()=>complete(f,r),{code:'NATIVE_RUN_RECEIPT_CORRUPT'});}finally{fs.writeFileSync(file,before);}
+ assert.equal(nativeRunStatus(f.context)[0].phase,'in-flight');await assert.rejects(()=>begin(f),{code:'MCP_RUN_UNRESOLVED'});
+});
+test('failed settlement with any incorrect tuple cannot revoke either original active request',async()=>{
+ const f=fixture({waitMs:30}),a=await admitted(f),b=await admitted(f),release=await holdRecoveryInOtherScope(f);
+ const wrong=[{receipt:b.receipt},{receipt:randomUUID()},{requestRef:b.requestRef},{generation:'open:2'},{generation:0},{generation:'bad generation'},{requestRef:''},{identity:null},...['agentId','sessionId','runId','epoch'].map(key=>({identity:{...f.identity,[key]:key==='epoch'?2:key==='sessionId'?'terminal-other':'other'}}))];
+ try{for(const extra of wrong){await assert.rejects(()=>complete(f,a,extra));await assert.rejects(()=>f.adapter.unknown({...a,identity:f.identity,reason:'WRONG_TUPLE',...extra}));}}finally{await release();}
+ const c=await admitted(f);assert.equal(nativeRunStatus(f.context).length,3);
+ await complete(f,a);await complete(f,b);await complete(f,c);await withNativeRunChange(f.context,()=>{});
+});
 test('receipt result metadata rejects invalid shapes and evidence never stores request body or upstream capability',async()=>{
  const f=fixture(),r=await admitted(f);
  for(const evidence of [{kind:'rpc-result',httpStatus:500},{kind:'notification-accepted',httpStatus:200},{kind:'not-forwarded',httpStatus:200},{kind:'rpc-result',httpStatus:200,prompt:'SECRET'}, {kind:'rpc-result',httpStatus:200,rpcId:{secret:true}}])await assert.rejects(()=>complete(f,r,{evidence}),{code:'MCP_EVIDENCE_INVALID'});
@@ -120,8 +149,8 @@ function post(port,secret,id){
  const result=new Promise((resolve,reject)=>{req.on('error',reject);req.on('response',res=>{const chunks=[];res.on('data',c=>chunks.push(c));res.on('error',reject);res.on('end',()=>resolve({status:res.statusCode,body:Buffer.concat(chunks).toString()}));});});result.catch(()=>{});
  req.end(JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name:'synthetic'}}));return {req,result};
 }
-async function transportFixture(t){
- const f=fixture();let release,started,received=0;const entered=new Promise(r=>started=r),barrier=new Promise(r=>release=r);
+async function transportFixture(t,options={}){
+ const f=fixture(options);let release,started,received=0;const entered=new Promise(r=>started=r),barrier=new Promise(r=>release=r);
  const upstream=http.createServer(async(req,res)=>{const chunks=[];for await(const c of req)chunks.push(c);const rpc=JSON.parse(Buffer.concat(chunks));received++;if(rpc.id===1){started();await barrier;}if(!res.destroyed)res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:rpc.id,result:{ok:true}}));});
  const upstreamPort=await listen(upstream);f.options.getUpstreamSnapshot=()=>({generation:'open:1',upstream:{url:`http://127.0.0.1:${upstreamPort}/mcp/agents?callerAgentId=agent-one`,headers:{Authorization:'Bearer SYNTHETIC-UPSTREAM-SECRET'}}});f.adapter=createNativeMcpRunAdapter(f.options);
  const {createNativeMcpTransport}=await realC(),secret='SYNTHETIC-LOCAL-RUN-SECRET-1234567890',transport=createNativeMcpTransport({routePath:'/native-mcp/abcdefghijk',secret,identity:f.identity,adapter:f.adapter}),local=http.createServer((req,res)=>{transport.handle(req,res).then(handled=>{if(!handled)res.writeHead(404).end();});}),port=await listen(local);
@@ -152,4 +181,11 @@ test('C close settlement failure reports MCP_SETTLEMENT_FAILED and retains the d
  // close remembers its failed settlement; the independent server cleanup in
  // this fixture still needs to run, without claiming that it was reconciled.
  await f.adapter.unknown({...nativeRunStatus(f.context)[0],receipt:nativeRunStatus(f.context)[0].attemptId,identity:f.identity,reason:'EXPLICIT_TEST_STORAGE_RESTORED'});
+});
+test('C close settlement lock timeout retains receipt and prevents subsequent admission after the unrelated lock releases',async t=>{
+ const f=await transportFixture(t,{waitMs:30}),long=post(f.port,f.secret,1);await f.entered;
+ const release=await holdRecoveryInOtherScope(f),before=nativeRunStatus(f.context);
+ try{await assert.rejects(()=>f.transport.close(),{code:'MCP_SETTLEMENT_FAILED'});f.expectCloseFailure();}finally{await release();}
+ await assert.rejects(()=>long.result);assert.deepEqual(nativeRunStatus(f.context),before);assert.equal(before[0].phase,'in-flight');
+ await assert.rejects(()=>begin(f),{code:'MCP_RUN_UNRESOLVED'});assert.equal(nativeRunStatus(f.context).length,1);assert.equal(f.received(),1);
 });

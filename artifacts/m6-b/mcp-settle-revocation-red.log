@@ -1,0 +1,117 @@
+✔ MCP begin journals before synchronous receipt callback, unlocks while unresolved, and returns only trusted upstream (16.5012ms)
+✔ same adapter admits parallel requests only for complete current identity and exact generation (24.5288ms)
+✔ recreated adapter cannot infer active ownership from live PID; orphan receipt survives restart (6.6519ms)
+✔ unknown is durable, idempotent, blocks new requests and cannot pass CLI reconciliation (15.6413ms)
+✔ settlement checks receipt identity request and generation, and is idempotent only for identical evidence (16.3277ms)
+✔ begin fails closed before disk for pending old generation invalid upstream and async trust callbacks (17.4215ms)
+✔ onReceipt throw or cancellation after durable begin leaves accessible unknown receipt (18.0344ms)
+✔ completion failure retains in-flight record, removes active proof and preserves a later unknown (15.3995ms)
+✖ settlement lock timeout revokes activity after complete then unknown without clearing the durable request (82.3261ms)
+✖ settlement lock timeout revokes activity after complete without clearing the durable request (43.4236ms)
+✖ settlement lock timeout revokes activity after unknown without clearing the durable request (47.3097ms)
+✖ a matching settlement that fails scoped lock acquisition also revokes activity before row matching (10.317ms)
+✖ receipt read failure revokes matching activity even when the durable row cannot be inspected (12.0212ms)
+✔ failed settlement with any incorrect tuple cannot revoke either original active request (554.4485ms)
+✔ receipt result metadata rejects invalid shapes and evidence never stores request body or upstream capability (12.9792ms)
+✔ malformed persisted MCP completion cannot impersonate a settled CLI or erase the run-change fence (7.0337ms)
+✔ locked operations require this async call context, not another task in the same live process (2.5672ms)
+✔ opaque lease cannot be reactivated by escaped async descendants or used for another session or changed token (2.6638ms)
+✔ CLI overlap fails immediately with explicit unresolved code and never starts another official writer (6.4863ms)
+✔ C actual transport + durable adapter allows same-run child report during long RPC while blocking takeover (92.4537ms)
+✔ C actual transport close persists unknown and restart cannot erase or replay the live HTTP outcome (16.7024ms)
+✔ C close settlement failure reports MCP_SETTLEMENT_FAILED and retains the durable receipt (17.3101ms)
+✖ C close settlement lock timeout retains receipt and prevents subsequent admission after the unrelated lock releases (56.842ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 17
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1186.7368
+
+✖ failing tests:
+
+test at tests\m6-mcp-run-guard.test.mjs:83:72
+✖ settlement lock timeout revokes activity after complete then unknown without clearing the durable request (82.3261ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:87:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'MCP_RUN_UNRESOLVED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:83:72
+✖ settlement lock timeout revokes activity after complete without clearing the durable request (43.4236ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:87:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'MCP_RUN_UNRESOLVED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:83:72
+✖ settlement lock timeout revokes activity after unknown without clearing the durable request (47.3097ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:87:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'MCP_RUN_UNRESOLVED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:90:1
+✖ a matching settlement that fails scoped lock acquisition also revokes activity before row matching (10.317ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:93:64)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'MCP_RUN_UNRESOLVED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:95:1
+✖ receipt read failure revokes matching activity even when the durable row cannot be inspected (12.0212ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:98:64)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'MCP_RUN_UNRESOLVED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-run-guard.test.mjs:185:1
+✖ C close settlement lock timeout retains receipt and prevents subsequent admission after the unrelated lock releases (56.842ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-run-guard.test.mjs:190:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'MCP_RUN_UNRESOLVED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }

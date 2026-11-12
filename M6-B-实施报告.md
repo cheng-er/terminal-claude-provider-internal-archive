@@ -448,3 +448,16 @@ A父owner/takeover必须createTerminal先返回并释放recovery锁，再等待S
 13文件node --check、当前文件与覆盖SHA一致性、git diff --check全部通过（mcp-final-checks.json）。新增核心定位：native-run-guard.mjs:130真实adapter，:11私有scope lease，:102拒绝CLI对账MCP；native-mcp-private-config.mjs:26实际ACL、:111统一store、:175独立launcher上下文；tests/m6-mcp-run-guard.test.mjs:132实际C组合、tests/m6-mcp-private-config.test.mjs:88两代次、:96父子锁、:110 pending目标。
 
 交A时需重新从最终集成审阅树捕获CLI pin，因为run-guard源码hash变化。未覆盖：统一daemon实际MCP/模型完成与权限闭环、长期Claude正式refresh、所有A生命周期写者、真实父子无锁环、传统非受管终端。不能报告“竞态已整体关闭”或“原生等价通过”。本增量只提交B白名单模块/测试/API文档/本报告/无secret证据，不改A/安装包/用户配置/线上，不派活、不读长期记忆库。
+## 独立修复：结算在取锁/读盘前失败也必须撤销活跃证明（88220a0后）
+
+主会话给定mcp-settle-lock-result.json已定点读取，证实complete/unknown均锁超时后新begin曾被错误放行。B先加红测：23项中17过/6失败、跳过0、退出1（mcp-settle-revocation-red.log）。六个失败对应双锁超时、单complete超时、单unknown超时、同scope取锁拒绝、读收据失败、C实际transport.close锁超时；均因本应MCP_RUN_UNRESOLVED的新begin仍被放行。错误元组不误撤销的合法控制组在修复前已通过。
+
+根因：原settle只有读到row且元组匹配才把matching置true，finally因此漏掉取锁/读盘等更早失败；active又只保存requestRef，不能在未读盘时完整确认撤销归属。
+
+最小修复仅native-run-guard.mjs：active改存冻结的完整四元identity+requestRef+formal-generation，以receipt为键；begin也按完整内部证据认活跃。settle进入取锁之前按全部字段捕获原请求的撤销资格，参数验证与取锁/读盘/结算纳入同一try，finally撤销那个已确认的原请求，而非依赖晚到的磁盘matching。错误receipt、identity任一字段、requestRef、generation或类型不能误撤合法请求。磁盘in-flight/unknown不清除、不伪造complete、不新增重试/旁路。C签名及store/launcher代码均未修改。
+
+新增7项回归：complete/unknown双超时、各自一次超时、scope取锁拒绝、读盘异常；释放无关async scope所持recovery锁后，均拒新begin且原收据逐字段不变；12种错误元组对complete和unknown都失败后，两条合法请求仍可并行并正常结算；C真实7e27d1c transport.close锁超时明确MCP_SETTLEMENT_FAILED，保留原in-flight收据，放锁后仍不能新准入，HTTP上游仅一次。原EIO结算失败/unknown等16项断言全部保留。局部23/23、失败/跳过0、退出0（mcp-settle-revocation-tests.log）。
+
+联合回归在原B目录内A固定f663987只读snapshot覆盖当前13文件，未覆盖旧88220a0历史证据清单，新增mcp-settle-revocation-overlay.json记本轮SHA。六套相同命令合计89/89、失败/跳过/取消0、退出0（mcp-settle-revocation-joint.log）；含private/launcher12、原CLI/身份54、共享guard23，实际官方beta.2 CLI四场景离线对照继续通过（本轮mcp-settle-revocation-official-proof.json）。13文件语法与overlay一致性及diff检查通过（mcp-settle-revocation-checks.json）。无真实daemon/模型/secret，未修改A或旧提交。
+
+本次是88220a0之后独立修复提交；88220a0及其82项是历史候选证据，不能用来否认上述缺陷。A应合入本次修复并独立复测，再从最终审阅树重新捕获CLI pin（run-guard hash已变）。此前CLI与长MCP重叠拒绝、真实daemon/Claude/完成订阅和真实父子无锁环等候选边界保持，未宣称整体原生等价。

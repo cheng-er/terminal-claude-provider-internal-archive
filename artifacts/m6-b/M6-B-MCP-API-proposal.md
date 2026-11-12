@@ -46,6 +46,8 @@ getRunSnapshot/getUpstreamSnapshot为A可信**同步内存读取**，不在锁�
 
 complete/unknown只拿短锁按原receipt+identity+requestRef+generation结算；不因当前run已变而忘记旧凭据。C的证据无需B解释工具业务；complete持久化失败仍保留in-flight，C再unknown；unknown写失败必须抛出并保持原记录，支持C.close的MCP_SETTLEMENT_FAILED。不得自动重发或按父PID/时间删记录。错误码：身份/pending/旧run为MCP_RUN_REJECTED；未决为MCP_RUN_UNRESOLVED；缺上游为MCP_UPSTREAM_UNAVAILABLE。
 
+88220a0后独立修复：active证据包含冻结的完整identity/requestRef/formal-generation，以receipt作键。结算在取锁/读盘之前按完整元组捕获其原请求的撤销资格，finally无论单次/双次锁超时、scope取锁拒绝或读盘失败都撤销该内存活跃证明；不依赖读到row后才matching=true。错误元组不会撤销另一合法请求。落盘in-flight/unknown原样保留，释放锁后新begin仍MCP_RUN_UNRESOLVED；C.close失败仍保留收据。不变更C接口、不添加自动清理或重发。
+
 MCP行显式channel=mcp，完整requestRef/generation/identity绑定；complete结果为mcp-complete及有界transport evidence。unknown幂等但不能被晚到complete或CLI的reconcileNativeSend admission-result/writers-terminated清掉。未提供自动MCP未知对账/清理接口；需要可信新证据的后续显式裁定。
 
 ## 同一私密文件/ACL机制（已新增native-mcp-private-config.mjs）

@@ -1,0 +1,84 @@
+{
+  "files": [
+    {
+      "file": "stage/terminal-chat/native-identity.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "stage/terminal-chat/launch-spec.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "stage/terminal-chat/managed-launcher.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "stage/terminal-chat/native-run-guard.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "stage/terminal-chat/native-cli-admission.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-private-config.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "tests/m6-identity.test.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "tests/m6-run-guard.test.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "tests/m6-cli-admission-fixture.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "tests/m6-cli-admission.test.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "tests/m6-cli-pin-capture.test.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "tests/m6-mcp-run-guard.test.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    },
+    {
+      "file": "tests/m6-mcp-private-config.test.mjs",
+      "syntaxExit": 0,
+      "overlayStillMatches": true,
+      "stderr": ""
+    }
+  ],
+  "diffCheckExit": 0,
+  "allPassed": true
+}

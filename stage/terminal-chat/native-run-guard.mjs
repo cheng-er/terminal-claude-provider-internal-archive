@@ -130,6 +130,9 @@ function evidenceCopy(e){
 export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamSnapshot,waitMs=12000}){
  if(!path.isAbsolute(directory??'')||typeof getRunSnapshot!=='function'||typeof getUpstreamSnapshot!=='function')throw error('MCP_RUN_REJECTED','Trusted run and upstream readers required');
  const active=new Map();
+ const activeMatches=(receipt,identity,requestRef,generation)=>{
+  const proof=active.get(receipt);return !!proof&&sameIdentity(proof.identity,identity)&&proof.requestRef===requestRef&&proof.generation===generation;
+ };
  const context=identity=>({directory,sessionId:identity.sessionId});
  function validateArg(a){if(!object(a)||!validIdentity(a.identity)||!validRequestRef(a.requestRef))throw error('MCP_RUN_REJECTED','Complete run identity and request reference required');}
  async function begin(a){
@@ -139,7 +142,7 @@ export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamS
    if(!object(current)||current.state!=='committed'||!sameIdentity(current.identity,a.identity)||!validGeneration(current.generation))throw error('MCP_RUN_REJECTED','Run is not the committed formal identity');
    const generation=current.generation;
    const pending=nativeRunStatus(context(a.identity)).filter(r=>r.phase!=='complete');
-   if(pending.some(r=>r.channel!=='mcp'||r.phase!=='in-flight'||!sameIdentity(r,a.identity)||r.generation!==generation||active.get(r.attemptId)!==r.requestRef))throw error('MCP_RUN_UNRESOLVED','Unknown or orphan request blocks admission');
+   if(pending.some(r=>r.channel!=='mcp'||r.phase!=='in-flight'||!sameIdentity(r,a.identity)||r.generation!==generation||!activeMatches(r.attemptId,r,r.requestRef,r.generation)))throw error('MCP_RUN_UNRESOLVED','Unknown or orphan request blocks admission');
    if(nativeRunStatus(context(a.identity)).some(r=>r.channel==='mcp'&&r.requestRef===a.requestRef))throw error('MCP_RUN_UNRESOLVED','Request reference already exists; requests are never automatically replayed');
    const snapshot=getUpstreamSnapshot({identity:Object.freeze({...a.identity}),generation});
    if(!object(snapshot)||snapshot.generation!==generation)throw error('MCP_UPSTREAM_UNAVAILABLE','Current formal upstream unavailable');
@@ -149,7 +152,7 @@ export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamS
    try{
     const notified=a.onReceipt({receipt:attemptId,generation});if(notified?.then)throw error('MCP_RUN_REJECTED','Receipt callback must be synchronous');
     if(a.signal?.aborted)throw error('MCP_RUN_REJECTED','Request aborted after durable begin');
-    active.set(attemptId,a.requestRef);return Object.freeze({receipt:attemptId,generation,upstream});
+    active.set(attemptId,Object.freeze({identity:Object.freeze(Object.fromEntries(['agentId','sessionId','runId','epoch'].map(k=>[k,a.identity[k]]))),requestRef:a.requestRef,generation}));return Object.freeze({receipt:attemptId,generation,upstream});
    }catch(e){
     try{save(file,{...row,phase:'unknown',errorCode:'MCP_BEGIN_FAILED_AFTER_RECEIPT'});}catch{throw Object.assign(error('MCP_SETTLEMENT_FAILED','Pending begin receipt could not be marked unknown'),{receipt:attemptId,generation});}
     throw Object.assign(e,{receipt:attemptId,generation});
@@ -157,12 +160,15 @@ export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamS
   },{waitMs,signal:a.signal});
  }
  async function settle(a,unknown){
-  validateArg(a);if(!/^[a-f0-9-]{36}$/.test(a.receipt??'')||!validGeneration(a.generation))throw error('MCP_RECEIPT_MISMATCH','Exact receipt and generation required');
-  let matching=false;
-  try{return await withNativeRunLease(context(a.identity),()=>{
+  // Capture ownership from immutable private evidence BEFORE lock acquisition
+  // or disk reads. Either may fail, yet this exact request is no longer proven
+  // active. A mismatched tuple must never revoke another legitimate request.
+  const activeReceipt=activeMatches(a?.receipt,a?.identity,a?.requestRef,a?.generation)?a.receipt:null;
+  try{
+   validateArg(a);if(!/^[a-f0-9-]{36}$/.test(a.receipt??'')||!validGeneration(a.generation))throw error('MCP_RECEIPT_MISMATCH','Exact receipt and generation required');
+   return await withNativeRunLease(context(a.identity),()=>{
    const row=nativeRunStatus(context(a.identity)).find(r=>r.attemptId===a.receipt);
    if(!row||row.channel!=='mcp'||!sameIdentity(row,a.identity)||row.requestRef!==a.requestRef||row.generation!==a.generation)throw error('MCP_RECEIPT_MISMATCH','Receipt does not match original request');
-   matching=true;
    const evidence=unknown?null:evidenceCopy(a.evidence);
    if(unknown&&(typeof a.reason!=='string'||!/^[a-zA-Z0-9_.:-]{1,128}$/.test(a.reason)))throw error('MCP_EVIDENCE_INVALID','Bounded unknown reason code required');
    if(row.phase==='complete'){
@@ -172,7 +178,8 @@ export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamS
    if(!unknown&&row.phase==='unknown')throw error('MCP_RECEIPT_UNRESOLVED','Unknown request requires explicit reconciliation, not late completion');
    if(unknown&&row.phase==='unknown')return;
    save(path.join(session(directory,a.identity.sessionId),a.receipt+'.json'),{...row,phase:unknown?'unknown':'complete',...(unknown?{errorCode:a.reason}:{result:'mcp-complete',evidence}),finishedAt:new Date().toISOString()});
-  },{waitMs});}finally{if(matching)active.delete(a.receipt);}
+   },{waitMs});
+  }finally{if(activeReceipt!==null)active.delete(activeReceipt);}
  }
  return Object.freeze({begin,complete:a=>settle(a,false),unknown:a=>settle(a,true)});
 }
