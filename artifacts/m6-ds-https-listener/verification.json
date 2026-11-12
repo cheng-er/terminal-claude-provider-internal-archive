@@ -1,0 +1,62 @@
+{
+  "baseline": "a31836bec476aa112392696bd638979e03b54989",
+  "headAtVerification": "a31836bec476aa112392696bd638979e03b54989",
+  "node": "v26.13.0",
+  "command": "node --test --test-timeout=45000 tests/m6-mcp-tls-listener.test.mjs",
+  "red": {
+    "log": "artifacts/m6-ds-https-listener/01-red.log",
+    "exit": 1,
+    "reason": "ERR_MODULE_NOT_FOUND for stage/terminal-chat/native-mcp-tls-listener.mjs",
+    "tests": 1,
+    "pass": 0,
+    "fail": 1
+  },
+  "green": {
+    "log": "artifacts/m6-ds-https-listener/05-green-final.log",
+    "exit": 0,
+    "tests": 18,
+    "pass": 18,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "syntax": {
+    "command": "node --check stage/terminal-chat/native-mcp-tls-listener.mjs; node --check tests/m6-mcp-tls-listener.test.mjs; node --check tests/m6-mcp-tls-listener-fixture.mjs",
+    "exit": 0
+  },
+  "diffCheck": {
+    "command": "git diff --check",
+    "exit": 0
+  },
+  "hashes": {
+    "fixedC": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+    "module": "b2309063fa55e580c1645982a4e8ca9017e4a9fa946c79b4bf6a4cef14067085",
+    "test": "f2df28c7e06883a3db61420ffa5b4eb8ce0ea3a6e01d0f045b81940096d3153c",
+    "fixture": "c8bc2dcd7f87bf47ca0c669de1132b209d094905e19ac26866896e76f55e81df",
+    "openssl": "063E62DCC027FC5DBB1343DE631F02A9291F8B1DF0B4E37012E49A03D525AAD4"
+  },
+  "tlsMaterial": {
+    "generator": "C:/Program Files/Git/usr/bin/openssl.exe",
+    "validityDays": 1,
+    "privateRoot": "created through createNativeMcpPrivateStore before material generation",
+    "san": ["IP:127.0.0.1", "IP:127.0.0.2"],
+    "cleanup": "artifacts/m6-ds-https-listener/tls-material-cleanup.json",
+    "existsAfter": false
+  },
+  "scope": {
+    "newFiles": [
+      "stage/terminal-chat/native-mcp-tls-listener.mjs",
+      "tests/m6-mcp-tls-listener.test.mjs",
+      "tests/m6-mcp-tls-listener-fixture.mjs"
+    ],
+    "modifiedTrackedFiles": [],
+    "fixedCBytesUnchanged": true
+  },
+  "resources": {
+    "testRunnerExited": true,
+    "temporaryRootsRemaining": 0,
+    "helperChildProcesses": ["openssl certificate generation", "node import side-effect check"],
+    "daemonOrModelProcesses": 0,
+    "prohibitedPortsUsed": false
+  }
+}

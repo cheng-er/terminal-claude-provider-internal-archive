@@ -1,0 +1,10 @@
+{
+  "opensslSha256": "063E62DCC027FC5DBB1343DE631F02A9291F8B1DF0B4E37012E49A03D525AAD4",
+  "validityDays": 1,
+  "sans": [
+    "IP:127.0.0.1",
+    "IP:127.0.0.2"
+  ],
+  "encryptedKey": "aes256-no-passphrase",
+  "secretsInReport": false
+}
