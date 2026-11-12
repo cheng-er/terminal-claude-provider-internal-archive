@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "kind": "product-snapshot-plan",
+  "dryRun": true,
+  "productionReady": false,
+  "offlineChecksPassed": true,
+  "sourceSnapshotHash": "8558655198375d5fef3f54fa96f3768ae14d37f56402c70287de58007b3b22fe",
+  "candidateHash": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+  "actualPaseoVersion": "0.16.0-beta.1",
+  "coverage": {
+    "files": 12,
+    "agentRecords": 1,
+    "validAgentRecords": 1,
+    "targetAgents": 1,
+    "otherProviders": 0,
+    "runs": 1,
+    "managed": 0,
+    "bindings": 1,
+    "mappedBindings": 1,
+    "historyBindings": 0,
+    "transcripts": 1,
+    "unclassified": 0
+  },
+  "runInventory": [
+    {
+      "ref": "registry/runs/0b3e3054-5a72-40bc-aa05-a308eeee89e1.json",
+      "runId": "0b3e3054-5a72-40bc-aa05-a308eeee89e1",
+      "terminalId": "term-1",
+      "sessionId": "claude-1",
+      "generation": 1,
+      "ended": false,
+      "endReason": null,
+      "mapped": true,
+      "sessions": [
+        {
+          "sessionId": "claude-1",
+          "transcriptRef": "transcripts/claude-1.jsonl",
+          "snapshotUnavailable": null
+        }
+      ]
+    }
+  ],
+  "inventory": {
+    "v": 1,
+    "format": "m6-offline-inventory",
+    "agents": [
+      {
+        "agentId": "agent-1",
+        "acpSessionId": "terminal-acp-1",
+        "claudeSessionId": "claude-1",
+        "knownClaudeSessionIds": [
+          "claude-1"
+        ],
+        "runId": "0b3e3054-5a72-40bc-aa05-a308eeee89e1",
+        "terminalId": "term-1",
+        "generation": 1,
+        "epoch": null,
+        "bindingMode": "traditional",
+        "status": "idle",
+        "handle": {
+          "provider": "terminal-claude",
+          "sessionId": "terminal-acp-1"
+        },
+        "files": {
+          "queue": "projection/agent-1/queue.json",
+          "replay": "projection/agent-1/replay.json",
+          "approvals": "projection/agent-1/approvals.json",
+          "timeline": "projection/agent-1/timeline.json"
+        },
+        "source": {
+          "agent": "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-export-fixtures-case-02cnzd/agent-1.json",
+          "binding": "current",
+          "run": "registry/runs/0b3e3054-5a72-40bc-aa05-a308eeee89e1.json",
+          "managed": null
+        },
+        "binding": {
+          "agentId": "agent-1",
+          "sessionId": "claude-1",
+          "runId": "0b3e3054-5a72-40bc-aa05-a308eeee89e1",
+          "terminalId": "term-1",
+          "generation": 1,
+          "epoch": null
+        },
+        "sourceStates": {
+          "agentStatus": "idle",
+          "managedState": null,
+          "registrationEnded": false,
+          "bindingArchived": false
+        }
+      }
+    ]
+  },
+  "projections": {
+    "projection/agent-1/queue.json": {
+      "v": 1,
+      "terminalId": "term-1",
+      "runId": "0b3e3054-5a72-40bc-aa05-a308eeee89e1",
+      "entries": [
+        {
+          "id": "message-1",
+          "state": "delivered",
+          "sessionId": "claude-1",
+          "sourceHash": "2751713eb140e133bd0ddd63ab87bdb0fbc8cae45264aca15ff799d388e9288b"
+        }
+      ]
+    },
+    "projection/agent-1/replay.json": {
+      "v": 1,
+      "entries": []
+    },
+    "projection/agent-1/approvals.json": [],
+    "projection/agent-1/timeline.json": [
+      {
+        "seq": 1,
+        "type": "user_message",
+        "sourceHash": "ca8df51543620a8fdaa97d8efcc48be36e2041a430f8d88a1e183223ee320ecf"
+      }
+    ]
+  },
+  "bindingHistory": [],
+  "origins": [
+    {
+      "ref": "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-export-fixtures-case-02cnzd/agent-1.json",
+      "kind": "agent-record",
+      "sha256": "d091eb5b1c41b9176247a08562b8a635d1c1a56f646d1623f7995a875910ce32",
+      "bytes": 776
+    },
+    {
+      "ref": "candidate.json",
+      "kind": "candidate",
+      "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+      "bytes": 18
+    },
+    {
+      "ref": "config.json",
+      "kind": "conversion-config",
+      "sha256": "e1cbe49f98b91922c4425976ddf1c3f2cbcdff48f3857456c71373697dae44d5",
+      "bytes": 142
+    },
+    {
+      "ref": "registry/bindings.json",
+      "kind": "bindings",
+      "sha256": "94d74e7f4121b528154686b96ae8e7978312aa1357d1a73f43fe2c950f83069f",
+      "bytes": 161
+    },
+    {
+      "ref": "registry/delivery-replay/0b3e3054-5a72-40bc-aa05-a308eeee89e1.json",
+      "kind": "delivery-replay",
+      "sha256": "f52ba1e229e8ffe61b70a7cc46db9c997a2076efb283bf61e83bd64d1bb9923e",
+      "bytes": 20
+    },
+    {
+      "ref": "registry/delivery/0b3e3054-5a72-40bc-aa05-a308eeee89e1.json",
+      "kind": "delivery",
+      "sha256": "112857a1aecc30b764facba092f1afc499da667027ae13ba016a0643151a3c31",
+      "bytes": 300
+    },
+    {
+      "ref": "registry/runs/0b3e3054-5a72-40bc-aa05-a308eeee89e1.json",
+      "kind": "run-registration",
+      "sha256": "14b50bee44ba36096f2a30aeaf8fe4ecaf6eeac713b71a8859c99333c562ce50",
+      "bytes": 1088
+    },
+    {
+      "ref": "registry/term-1.json",
+      "kind": "terminal-registration",
+      "sha256": "14b50bee44ba36096f2a30aeaf8fe4ecaf6eeac713b71a8859c99333c562ce50",
+      "bytes": 1088
+    },
+    {
+      "ref": "snapshot.json",
+      "kind": "snapshot-manifest",
+      "sha256": "a1cca5aca5a846410942dfeabeb1bd27cf717d2256e68ccbfdc7985f785933e1",
+      "bytes": 380
+    },
+    {
+      "ref": "timelines/agent-1.json",
+      "kind": "official-timeline-export",
+      "sha256": "fd2b93939c12fe7f2a32318ddc8d1c8768b81e5784bb3e198330abc58054f6fb",
+      "bytes": 219
+    },
+    {
+      "ref": "transcripts/claude-1.jsonl",
+      "kind": "transcript",
+      "sha256": "b8226274095d3e882379f4907f4af70edfded0ad2d3c91de7634032113d7e9f4",
+      "bytes": 72
+    },
+    {
+      "ref": "version.json",
+      "kind": "package-version",
+      "sha256": "283b006af6df8aa9938cd5aea78841dbeeaec9b0609de249d97ffa768f84cd3d",
+      "bytes": 27
+    }
+  ],
+  "patches": [
+    {
+      "agentId": "agent-1",
+      "operations": [
+        {
+          "op": "replace",
+          "path": "/persistence/sessionId",
+          "value": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-acp-1\"}}"
+        },
+        {
+          "op": "add",
+          "path": "/persistence/metadata/pluginProviderPersistence",
+          "value": {
+            "version": 1,
+            "data": {
+              "sessionId": "terminal-acp-1"
+            }
+          }
+        }
+      ],
+      "beforeSemanticHash": "90b678817406b0a9db9d853f1a7a1103e130d3e2ce7d48a2d25352e5c7a486b6",
+      "afterSemanticHash": "94a407f8fc06adc184f717af0117f8ed59232ebabb617929ca9233e90aa4ee70",
+      "preservedFieldsHash": "79ef1fa99c4b54b16ac49d53813cf62bde49e3bc2b4971242c4ea7e6d2bb4856",
+      "changedPaths": [
+        "/persistence/sessionId",
+        "/persistence/metadata/pluginProviderPersistence"
+      ],
+      "preservesUnknownFields": true,
+      "rawRecordRequired": true,
+      "rollback": {
+        "strategy": "restore-exact-original-record-under-exclusive-offline-owner",
+        "originalSemanticHash": "90b678817406b0a9db9d853f1a7a1103e130d3e2ce7d48a2d25352e5c7a486b6"
+      },
+      "recordRef": "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-export-fixtures-case-02cnzd/agent-1.json",
+      "plannedWriteRef": "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-export-fixtures-case-02cnzd/agent-1.json",
+      "storagePathUnchanged": true,
+      "beforeByteHash": "d091eb5b1c41b9176247a08562b8a635d1c1a56f646d1623f7995a875910ce32",
+      "strategy": "offline-internal-AgentStorage.upsert-with-raw-merged-record"
+    }
+  ],
+  "fieldReviews": [
+    {
+      "recordRef": "agents/C-Users-程环宇-.paseo-worktrees-1qvms7fx-terminal-native-migration-1111-artifacts-m6-c-export-fixtures-case-02cnzd/agent-1.json",
+      "sourceSHA256": "d091eb5b1c41b9176247a08562b8a635d1c1a56f646d1623f7995a875910ce32",
+      "status": "required"
+    }
+  ],
+  "productionGates": [
+    "OFFLINE_EXCLUSIVE_STORAGE_OWNER_REQUIRED",
+    "EXACT_RAW_RECORD_BACKUP_AND_ROLLBACK_UNREHEARSED",
+    "BRIDGE_HANDLE_ADAPTER_END_TO_END_UNVERIFIED",
+    "NO_PUBLIC_HANDLE_UPDATE_API_IDENTIFIED",
+    "DAEMON_FIELD_RETENTION_UNVERIFIED",
+    "TIMELINE_REPLAY_NOTIFICATION_DEDUP_UNVERIFIED",
+    "OFFICIAL_FIELD_BOUNDARY_REVIEW_REQUIRED"
+  ],
+  "issues": []
+}

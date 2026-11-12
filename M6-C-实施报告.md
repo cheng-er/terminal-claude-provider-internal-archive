@@ -1,6 +1,6 @@
 # M6-C 实施报告
 
-状态：DONE_WITH_CONCERNS。前序提交 3bf7a38、4d1ae20；补充2完成自有合成 fixture 的备份、迁移、故障恢复与原字节回退演练，并修复身份冲突门槛，见末尾增量章节。生产迁移仍阻断，不宣称整体通过。基线 5ad8bdd，工作区 terminal-native-migration-1111。本地提交不推送。
+状态：DONE_WITH_CONCERNS。前序提交 3bf7a38、4d1ae20、e3b1392；补充3完成旧/转换handle的同链字段对照与源hash绑定的字段审阅接线，结果见末节。生产迁移仍阻断，不宣称整体通过。基线 5ad8bdd，工作区 terminal-native-migration-1111。本地提交不推送。
 
 ## 交付
 
@@ -78,3 +78,41 @@
 2. 输入固定 messageId/clientMessageId、timeline seq/providerMessageId、delivery.recordMap、已结算 receipt、已确认 notice ID；queued/writing/verifying/unverified 与未结算审批必须先阻断。恢复/重启两次，不发送新消息，期望已有消息ID与数量保持、终端 write 次数0、新 user message0、新 completion notice0、receipt/ack 无新增。然后仅由合成 provider 产生一次真实新 turn，期望新增完成通知恰好1次；再次 replay 该历史仍不新增。对比每轮 fetchAgent.activeTurn/status、timeline与notice ledger，不用“看起来正常”作为去重证据。
 
 本轮 lock 是 fixture 中合作调用者的文件wx锁，可拒绝同进程及跨进程并发；死锁恢复核对旧 PID 已退出后才认领。**这不是实际生产停写证明**，不覆盖 daemon/bridge/coordinator/维护写者、PID身份复用处理或恶意写者。测试覆盖进程退出恢复，不覆盖断电/fsync、ACL/mtime还原、真实磁盘故障。生产的无凭据完整备份、实际停写、恢复后字段保留与通知回放仍未通过；六项 productionGates 继续保留，不因85项自测而视为整体验收。
+
+## 补充3：同链字段对照与裁定
+
+本节细化补充2结论：**unknownFutureField 是两组官方冷加载的相同基线裁剪，不是已证明的迁移新增损失；不能据此推断所有真实会话损坏。** 六组对照（完整字段、旧兼容字段、合法null/空值、controls优先级、无未知字段、额外未知嵌套字段）均未观察到本组件链上的迁移新增非目标字段损失/变化。合法已覆盖字段在无未知字段组中无非目标损失。含未知字段组仍阻断，基线已有行为不构成实际损失豁免。
+
+`tests/helpers/m6-field-boundaries.mjs:54` 在两组独立目录使用同一已锁定官方组件：upsert种子→新AgentStorage冷加载/get→setTitle→再次冷加载→applySnapshot。旧handle组保留原件，转换组只执行已审阅的两个handle叶子patch；两组用同一原始字段及固定操作输入，原source文件hash在审阅前后保持相同。runtimeInput是构造的组件调用参数，不是daemon实际恢复，未模拟provider会重新生成哪个handle。
+
+所有对照只输出JSON路径、分类和前后hash；没有正文、环境值或完整record。`field-boundary-summary.json` 汇总，六份 `field-boundary-{full,legacy,nullable,precedence,supported,unknown-nested}.json` 保存逐路径证据；共1779条同组阶段记录，另含跨组差异。官方规则位置见 `field-boundary-official-rules.txt`。fixture类型经过实际官方storage读取校验，nativeHandle覆盖对象及字符串合法类型。
+
+| 字段/情况 | 本轮证据与可执行裁定 |
+| --- | --- |
+| `/id`、`/cwd`、`/workspaceId`、非空labels/metadata及嵌套值、`persistence.nativeHandle`、`persistence.metadata`自定义项、非空config各合法项、launchEnv、runtimeInfo.extra、controls | 本组件链保留；按源hash审阅，仍需A验证真实provider恢复后的handle生成与再持久化 |
+| `persistence.sessionId`、新增`persistence.metadata.pluginProviderPersistence`及原空metadata容器展开 | 仅这两处协议目标允许迁移变化；其余handle项不得被归入目标豁免 |
+| `config.featureValues`→`config.providerOptions` | 精确浅合并，已有providerOptions同名键优先；其他值变化阻断 |
+| `features`→`controls` | 官方AgentFeatureSchema识别后的描述字段经官方controlsFromFeatures转换；已有controls优先。未被官方schema识别的feature成员不能借整段删除当规范化 |
+| ISO时间字符串添加毫秒等 | 只允许对应projection字段转为**同一时刻**的toISOString结果；不能把任意时间变化算规范化 |
+| 合法null/空配置、空persistence.metadata、null lastError、background=false、idle时resumeOnStartup | 仅按已核对的serialization/applySnapshot精确规则规范化：空配置归null、特定空项省略、false background省略、null lastError省略、idle时resumeOnStartup清false；未知字段不在规则内 |
+| `/unknownFutureField/keep`，以及额外的config/persistence/runtimeInfo未知字段 | 两组冷加载均丢弃；保留原件并FIELD_LOSS_REQUIRES_REVIEW阻断，禁止自动搬到metadata、删除或后台补写 |
+| 真实daemon、provider.describePersistence重建、终端绑定、完整历史及通知回放 | 本轮未运行，继续交A验证；组件零新增损失不是这些路径的通过证明 |
+
+审阅规则是窄范围精确预期，不是复制全schema。feature成员识别直接使用官方AgentFeatureSchema；产品export不加载官方服务。新增反例测试确保错误providerOptions值、任意metadata丢失和未知feature成员不能被称作兼容折叠。
+
+## 补充3：离线预检接线与验证
+
+`native-migration-export.mjs` 新增 `fieldReviews` 元数据。没有审阅收据时明确status=required，并添加 **OFFICIAL_FIELD_BOUNDARY_REVIEW_REQUIRED** 生产门槛；现有offlineChecksPassed只代表此前已实现的清单检查，不能当作字段审阅通过。快照manifest可显式提供 `fieldReviews:{agentId:"冻结根内审阅JSON相对路径"}`。
+
+收据必须为component-only作用域，绑定原record字节SHA-256、0.16.0-beta.1、三份已核对源码hash及完整两组/三阶段结构；缺文件、格式错误、源hash不符分别阻断。预检从逐路径记录重算损失，不以汇总里“新增损失为0”放行；原生基线损失仍输出 **FIELD_LOSS_REQUIRES_REVIEW**。收据只是可审阅离线证据，不是签名授权，也不能清除DAEMON_FIELD_RETENTION_UNVERIFIED或其他生产门槛。没有全schema手抄、自动搬字段、核心修改或新apply。
+
+验证命令：`node --test tests/m6-migration.test.mjs tests/m6-migration-export.test.mjs tests/m6-migration-rehearsal.test.mjs tests/m6-migration-fields.test.mjs`。最新 **94/94通过，退出0，失败0、跳过0**；新增9项字段测试。完整日志 `field-boundary-combined-tests.log`，语法检查/CLI退出码/隐私检查汇总 `field-boundary-verification.json`。早期缺实现红测 `field-boundary-red.log`。正常CLI仍退出2、productionReady=false；缺收据时显式要求字段审阅。
+
+首轮联合为93/94，其中一项旧演练因Windows journal rename返回EPERM失败，原因未确认；日志保留为 `field-boundary-combined-first.log`。同一测试不改代码定点复跑1/1通过，随后同一联合命令不改代码复跑94/94通过。未给journal增加吞错、自动重试或生产修复；此间歇性环境限制仍供主会话复核。
+
+## 补充3：交A的最小验证步骤
+
+1. 仅在A已批准的合成provider/隔离daemon中，以同一冻结原件各建一份旧handle与转换handle数据，保持相同旧agentId和合法nativeHandle、自定义persistence.metadata、labels/metadata、config、launchEnv。串行或完全独立存储运行，不能让两组写同一份记录。保留原件/hash。
+2. 分别在cold open/ready、setTitle、配置更新及一次合成turn完成后的落盘点导出原始record。重点核对**真实provider.describePersistence或persistence事件重新生成的handle**：官方plugin-provider的persistenceHandle会构造新handle，本轮runtimeInput沿用已加载handle，未覆盖这个真实差异。逐路径检查nativeHandle、自定义metadata及全部非目标字段，不得因组件测试保留就预判daemon也保留。
+3. 用相同操作与精确白名单比较两组：明确报告baseline同样变化、仅转换组变化，以及规则外损失。兼容折叠必须满足上表的精确值/hash关系；无关字段损失即保留现场并阻断。真实时间因新操作推进与同一时刻格式规范化应分开记录。
+4. 原件包含未知字段或实际历史/队列/审批/通知时，不能把本次合成记录的零新增损失当豁免；继续执行补充2的回放、receipt/ack及完成通知计数步骤。由主会话裁定真实字段边界与损失处理，C不越权启动daemon或替核心补字段。

@@ -1,0 +1,216 @@
+Paseo 0.16.0-beta.1: exact field-boundary rules
+server/dist/server/server/agent/agent-storage.js
+79: // COMPAT(featureValues): added in v0.15.0, remove after 2027-05-01.
+80: function foldLegacyRecordFields(record) {
+81:     const { features, config, controls, ...rest } = record;
+82:     return {
+83:         ...rest,
+84:         ...(config ? { config: foldFeatureValues(config) } : { config }),
+85:         ...((controls ?? features) ? { controls: controls ?? controlsFromFeatures(features) } : {}),
+86:     };
+87: }
+88: const STORED_AGENT_SCHEMA = RAW_STORED_AGENT_SCHEMA.transform(foldLegacyRecordFields);
+89: export function parseStoredAgentRecord(value) {
+90:     return STORED_AGENT_SCHEMA.parse(value);
+
+server/dist/server/server/agent/agent-storage.js
+304:     async applySnapshot(agent, options) {
+305:         await this.load();
+306:         const hasTitleOverride = options !== undefined && Object.prototype.hasOwnProperty.call(options, "title");
+307:         const hasInternalOverride = options !== undefined && Object.prototype.hasOwnProperty.call(options, "internal");
+308:         await this.queueRecordMutation(agent.id, (existing) => {
+309:             const record = toStoredAgentRecord(agent, {
+310:                 title: hasTitleOverride ? (options?.title ?? null) : (existing?.title ?? null),
+311:                 createdAt: existing?.createdAt,
+312:                 internal: hasInternalOverride ? options?.internal : (agent.internal ?? existing?.internal),
+313:             });
+314:             // Preserve soft-delete/archive status across snapshot flushes. The
+315:             // projection runs inside the per-agent write queue so it cannot commit a
+316:             // stale pre-archive record after the archive mutation.
+317:             if (existing && existing.archivedAt !== undefined) {
+318:                 record.archivedAt = existing.archivedAt;
+319:             }
+320:             // Background is fixed at creation; a runtime opened without it cannot clear it.
+321:             if (existing?.background)
+322:                 record.background = true;
+323:             record.resumeOnStartup =
+324:                 existing?.resumeOnStartup && agent.lifecycle !== "idle" && agent.lifecycle !== "error";
+325:             return record;
+326:         });
+327:     }
+328:     async setTitle(agentId, title) {
+329:         await this.load();
+330:         await this.waitForPendingWrite(agentId);
+331:         const record = await this.get(agentId);
+332:         if (!record) {
+333:             throw new Error(`Agent ${agentId} not found`);
+334:         }
+335:         await this.upsert({ ...record, title });
+
+server/dist/server/server/agent/agent-projections.js
+23: export function toStoredAgentRecord(agent, options) {
+24:     const createdAt = options?.createdAt ?? agent.createdAt.toISOString();
+25:     const config = buildSerializableConfig(agent.config);
+26:     const persistence = sanitizePersistenceHandle(agent.persistence);
+27:     const runtimeInfo = sanitizeRuntimeInfo(agent.runtimeInfo);
+28:     return {
+29:         id: agent.id,
+30:         provider: agent.provider,
+31:         cwd: agent.cwd,
+32:         workspaceId: agent.workspaceId,
+33:         createdAt,
+34:         updatedAt: agent.updatedAt.toISOString(),
+35:         lastActivityAt: agent.updatedAt.toISOString(),
+36:         lastUserMessageAt: agent.lastUserMessageAt ? agent.lastUserMessageAt.toISOString() : null,
+37:         title: options?.title ?? null,
+38:         labels: agent.labels,
+39:         metadata: agent.metadata,
+40:         lastStatus: agent.lifecycle,
+41:         lastModeId: agent.currentModeId ?? config?.modeId ?? null,
+42:         config: config ?? null,
+43:         launchEnv: agent.launchEnv ? { ...agent.launchEnv } : undefined,
+44:         runtimeInfo,
+45:         controls: normalizeControls(agent.controls),
+46:         persistence,
+47:         lastError: agent.lastError ?? undefined,
+48:         requiresAttention: agent.attention.requiresAttention,
+49:         attentionReason: agent.attention.requiresAttention ? agent.attention.attentionReason : null,
+50:         attentionTimestamp: agent.attention.requiresAttention
+51:             ? agent.attention.attentionTimestamp.toISOString()
+52:             : null,
+53:         internal: options?.internal,
+54:         ...(agent.background ? { background: true } : {}),
+55:         owner: agent.owner,
+56:     };
+
+server/dist/server/server/agent/agent-projections.js
+301: function buildSerializableConfig(config) {
+302:     const serializable = {};
+303:     if (config.modeId) {
+304:         serializable.modeId = config.modeId;
+305:     }
+306:     if (config.model) {
+307:         serializable.model = config.model;
+308:     }
+309:     if (config.thinkingOptionId) {
+310:         serializable.thinkingOptionId = config.thinkingOptionId;
+311:     }
+312:     if (config.providerOptions !== undefined) {
+313:         const providerOptions = sanitizeOptionalJson(config.providerOptions);
+314:         if (providerOptions && isJsonObject(providerOptions)) {
+315:             serializable.providerOptions = providerOptions;
+316:         }
+317:     }
+318:     if (config.toolPolicy) {
+319:         serializable.toolPolicy = {
+320:             preapproved: config.toolPolicy.preapproved.map((grant) => ({ ...grant })),
+321:         };
+322:     }
+323:     if (config.systemPrompt) {
+324:         serializable.systemPrompt = config.systemPrompt;
+325:     }
+326:     if (config.mcpServers) {
+327:         serializable.mcpServers = config.mcpServers;
+328:     }
+329:     return Object.keys(serializable).length ? serializable : null;
+
+server/dist/server/server/agent/agent-projections.js
+339: function sanitizePersistenceHandle(handle) {
+340:     if (!handle) {
+341:         return null;
+342:     }
+343:     const sanitized = {
+344:         provider: handle.provider,
+345:         sessionId: handle.sessionId,
+346:     };
+347:     if (handle.nativeHandle !== undefined) {
+348:         sanitized.nativeHandle = handle.nativeHandle;
+349:     }
+350:     const metadata = sanitizeMetadata(handle.metadata);
+351:     if (metadata !== undefined) {
+352:         sanitized.metadata = metadata;
+353:     }
+354:     return sanitized;
+
+server/dist/server/server/agent/agent-projections.js
+380: function sanitizeOptionalJson(value) {
+381:     if (value === undefined) {
+382:         return undefined;
+383:     }
+384:     if (value === null) {
+385:         return null;
+386:     }
+387:     if (Array.isArray(value)) {
+388:         const sanitized = value
+389:             .map((item) => sanitizeOptionalJson(item))
+390:             .filter((item) => item !== undefined);
+391:         return sanitized;
+392:     }
+393:     if (value instanceof Date) {
+394:         return value.toISOString();
+395:     }
+396:     if (typeof value === "object") {
+397:         const result = {};
+398:         for (const [key, val] of Object.entries(value)) {
+399:             const sanitized = sanitizeOptionalJson(val);
+400:             if (sanitized !== undefined) {
+401:                 result[key] = sanitized;
+402:             }
+403:         }
+404:         return Object.keys(result).length ? result : undefined;
+405:     }
+406:     if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+407:         return value;
+408:     }
+409:     return undefined;
+410: }
+411: function isJsonObject(value) {
+412:     return typeof value === "object" && value !== null && !Array.isArray(value);
+413: }
+414: function sanitizeMetadata(value) {
+415:     const sanitized = sanitizeOptionalJson(value);
+416:     if (!sanitized || !isJsonObject(sanitized)) {
+417:         return undefined;
+418:     }
+419:     return sanitized;
+
+server/dist/server/server/agent/option-controls.js
+58: export function foldFeatureValues(config) {
+59:     const { featureValues, ...rest } = config;
+60:     if (!featureValues || Object.keys(featureValues).length === 0)
+61:         return rest;
+62:     return { ...rest, providerOptions: { ...featureValues, ...rest.providerOptions } };
+63: }
+
+protocol/dist/option-controls.js
+53: /** A recorded feature's value is not carried over: controls hold no state, only `options` do. */
+54: function controlFromFeature(feature) {
+55:     const descriptor = {
+56:         key: feature.id,
+57:         label: feature.label,
+58:         ...describe(feature),
+59:     };
+60:     if (feature.type === "toggle") {
+61:         return { type: "toggle", ...descriptor };
+62:     }
+63:     const defaultChoice = feature.options.find((option) => option.isDefault);
+64:     return {
+65:         type: "select",
+66:         ...descriptor,
+67:         ...(feature.desktopTrigger ? { desktopTrigger: feature.desktopTrigger } : {}),
+68:         ...(defaultChoice ? { defaultValue: defaultChoice.id } : {}),
+69:         choices: feature.options.map((option) => ({
+70:             value: option.id,
+71:             label: option.label,
+72:             ...(option.description ? { description: option.description } : {}),
+73:         })),
+74:     };
+75: }
+76: /** Agent records and daemons that predate controls carry `features`; their descriptors become controls. */
+77: export function controlsFromFeatures(features) {
+78:     return (features ?? []).map(controlFromFeature);
+79: }
+80: /** The options a list of `features` stands for: each feature's value under its id. */
+81: export function optionsFromFeatures(features) {
+82:     return Object.fromEntries((features ?? []).map((feature) => [feature.id, feature.value]));
+83: }

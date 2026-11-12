@@ -1,0 +1,155 @@
+{
+  "productVersion": "0.16.0-beta.1",
+  "scope": "component-only",
+  "cases": [
+    {
+      "case": "full",
+      "sourceSHA256": "2a2c03962422630a6c54f0fcd639e8cd762bbd794c324741a84c4cc32f9b3f27",
+      "rows": 296,
+      "baselineLossPaths": [
+        "/unknownFutureField/keep"
+      ],
+      "normalizationPaths": [
+        "/lastActivityAt",
+        "/lastError",
+        "/lastUserMessageAt",
+        "/resumeOnStartup",
+        "/updatedAt"
+      ],
+      "blockingPaths": [
+        "/unknownFutureField/keep"
+      ],
+      "migrationAdditionalLossPaths": [],
+      "migrationAdditionalChangePaths": []
+    },
+    {
+      "case": "legacy",
+      "sourceSHA256": "1570f4c1fe736630ab1da23ca8b5652d8421d56492f0a89e94e144192433b92e",
+      "rows": 314,
+      "baselineLossPaths": [
+        "/unknownFutureField/keep"
+      ],
+      "normalizationPaths": [
+        "/config/featureValues/flag",
+        "/config/featureValues/legacyFlag",
+        "/config/providerOptions/legacyFlag",
+        "/controls/0/key",
+        "/controls/0/label",
+        "/controls/0/type",
+        "/features/0/id",
+        "/features/0/label",
+        "/features/0/type",
+        "/features/0/value",
+        "/lastActivityAt",
+        "/lastError",
+        "/lastUserMessageAt",
+        "/resumeOnStartup",
+        "/updatedAt"
+      ],
+      "blockingPaths": [
+        "/unknownFutureField/keep"
+      ],
+      "migrationAdditionalLossPaths": [],
+      "migrationAdditionalChangePaths": []
+    },
+    {
+      "case": "nullable",
+      "sourceSHA256": "8081c68b2c65549364b4aa47e32961d23c8acc3c5172b38cd9d7470ea1d288cf",
+      "rows": 259,
+      "baselineLossPaths": [
+        "/unknownFutureField/keep"
+      ],
+      "normalizationPaths": [
+        "/background",
+        "/config",
+        "/config/mcpServers",
+        "/config/modeId",
+        "/config/model",
+        "/config/providerOptions",
+        "/config/systemPrompt",
+        "/config/thinkingOptionId",
+        "/lastActivityAt",
+        "/lastError",
+        "/lastUserMessageAt",
+        "/persistence/metadata",
+        "/resumeOnStartup",
+        "/updatedAt"
+      ],
+      "blockingPaths": [
+        "/unknownFutureField/keep"
+      ],
+      "migrationAdditionalLossPaths": [],
+      "migrationAdditionalChangePaths": []
+    },
+    {
+      "case": "precedence",
+      "sourceSHA256": "cdea0b47533c2a8714d578d51379af4998c7feaf0309c51506f84eea8945f31c",
+      "rows": 314,
+      "baselineLossPaths": [
+        "/unknownFutureField/keep"
+      ],
+      "normalizationPaths": [
+        "/config/featureValues/flag",
+        "/config/featureValues/legacyFlag",
+        "/config/providerOptions/legacyFlag",
+        "/features/0/id",
+        "/features/0/label",
+        "/features/0/type",
+        "/features/0/value",
+        "/lastActivityAt",
+        "/lastError",
+        "/lastUserMessageAt",
+        "/resumeOnStartup",
+        "/updatedAt"
+      ],
+      "blockingPaths": [
+        "/unknownFutureField/keep"
+      ],
+      "migrationAdditionalLossPaths": [],
+      "migrationAdditionalChangePaths": []
+    },
+    {
+      "case": "supported",
+      "sourceSHA256": "fb4af18ec59dca5e5a857feadd3605b091a60220df4f9351afb927b502f69183",
+      "rows": 294,
+      "baselineLossPaths": [],
+      "normalizationPaths": [
+        "/lastActivityAt",
+        "/lastError",
+        "/lastUserMessageAt",
+        "/resumeOnStartup",
+        "/updatedAt"
+      ],
+      "blockingPaths": [],
+      "migrationAdditionalLossPaths": [],
+      "migrationAdditionalChangePaths": []
+    },
+    {
+      "case": "unknown-nested",
+      "sourceSHA256": "8585574b5efd9c6542e287f35183a2dd76e31dc6711b8fddee59f7bd06caa9d9",
+      "rows": 302,
+      "baselineLossPaths": [
+        "/config/futureOption/keep",
+        "/persistence/futureHandleField/keep",
+        "/runtimeInfo/futureRuntimeField/keep",
+        "/unknownFutureField/keep"
+      ],
+      "normalizationPaths": [
+        "/lastActivityAt",
+        "/lastError",
+        "/lastUserMessageAt",
+        "/resumeOnStartup",
+        "/updatedAt"
+      ],
+      "blockingPaths": [
+        "/config/futureOption/keep",
+        "/persistence/futureHandleField/keep",
+        "/runtimeInfo/futureRuntimeField/keep",
+        "/unknownFutureField/keep"
+      ],
+      "migrationAdditionalLossPaths": [],
+      "migrationAdditionalChangePaths": []
+    }
+  ],
+  "daemonRestoreVerified": false
+}

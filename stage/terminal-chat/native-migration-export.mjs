@@ -8,6 +8,16 @@ const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const identifier=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
 const stable=v=>JSON.stringify(v,(_,x)=>object(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a.localeCompare(b))):x);
 const slash=v=>v.split(path.sep).join('/');
+const reviewPins={'dist/server/server/agent/agent-storage.js':'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6','dist/server/server/atomic-file.js':'93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c','dist/server/server/agent/agent-projections.js':'b5e54ba2a754e53c62602e8d0b778925820198b38f245988b912be1f622b1a65'};
+const fieldClasses=new Set(['retained','expected-operation','contract-normalization','unrecognized-field-loss','unexplained-loss','unexplained-addition','unexplained-change']);
+const reviewHash=h=>h===null||typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
+function validFieldReview(r){
+ if(!object(r)||r.kind!=='official-field-review'||r.engine!=='m6-c-field-boundary-v1'||r.scope!=='component-only'||r.productVersion!=='0.16.0-beta.1'||Object.entries(reviewPins).some(([k,h])=>r.componentHashes?.[k]!==h))return false;
+ const validRow=row=>object(row)&&typeof row.path==='string'&&row.path.startsWith('/')&&reviewHash(row.beforeHash)&&reviewHash(row.afterHash);
+ if(!Array.isArray(r.arms)||r.arms.length!==2||!r.arms.every(object)||r.arms.map(a=>a.arm).join(',')!=='legacy,converted')return false;
+ if(r.arms.some(a=>!Array.isArray(a.transitions)||!a.transitions.every(object)||a.transitions.map(t=>t.chain).join(',')!=='cold-load,title-write,apply-snapshot'||a.transitions.some(t=>!Array.isArray(t.rows)||!t.rows.length||t.rows.some(row=>!validRow(row)||!fieldClasses.has(row.classification)||row.classification==='retained'&&row.beforeHash!==row.afterHash))))return false;
+ return Array.isArray(r.crossArm)&&r.crossArm.every(row=>validRow(row)&&['migration-target','migration-additional-loss','migration-additional-change'].includes(row.classification));
+}
 
 // A reviewable leaf patch, not an apply API. Values never contain the source record.
 export function planHandlePatch(raw,config,acpSessionId){
@@ -85,7 +95,7 @@ export function exportSnapshot(options){
    if(['terminal-writes','takeovers','interaction-corrupt'].includes(segment))issue('UNSETTLED_RECOVERY_ARTIFACT',ref);
   }
  }
- const inventory={v:1,format:'m6-offline-inventory',agents:[]},patches=[],seenAgents=new Set(),usedRuns=new Set(),usedBindings=new Set(),usedManaged=new Set();
+ const inventory={v:1,format:'m6-offline-inventory',agents:[]},patches=[],fieldReviews=[],seenAgents=new Set(),usedRuns=new Set(),usedBindings=new Set(),usedManaged=new Set();
  const projections={};
  const project=(ref,data)=>{projections[ref]=data;return ref;};
  const transcriptRefs=new Set();
@@ -102,6 +112,20 @@ export function exportSnapshot(options){
   if(!identifier(raw.id)||typeof raw.cwd!=='string'||typeof raw.provider!=='string'||typeof raw.createdAt!=='string'||typeof raw.updatedAt!=='string'){issue('INVALID_AGENT_RECORD',ref);continue;}
   if(seenAgents.has(raw.id))issue('DUPLICATE_AGENT_RECORD',ref);seenAgents.add(raw.id);
   if(raw.provider!=='terminal-claude')continue;
+  // An explicit, source-bound offline receipt; never import a server/parser here.
+  const reviewRef=manifest.fieldReviews?.[raw.id],reviewState={recordRef:ref,sourceSHA256:hash(bytes.get(ref)),status:'required'};
+  fieldReviews.push(reviewState);
+  if(reviewRef!==undefined){
+   const acceptedRef=requireFile(reviewRef,'official-field-review','MISSING_FIELD_REVIEW'),review=acceptedRef?json(acceptedRef):undefined;
+   if(!validFieldReview(review))issue('INVALID_FIELD_REVIEW',ref);
+   else if(review.sourceSHA256!==reviewState.sourceSHA256)issue('FIELD_REVIEW_SOURCE_MISMATCH',ref);
+   else {
+    const allRows=review.arms.flatMap(a=>Array.isArray(a.transitions)?a.transitions.flatMap(t=>Array.isArray(t.rows)?t.rows:[]):[]),lossClasses=new Set(['unrecognized-field-loss','unexplained-loss','unexplained-addition','unexplained-change']);
+    const losses=[...allRows.filter(r=>lossClasses.has(r.classification)),...review.crossArm.filter(r=>r.classification!=='migration-target')];
+    reviewState.lossPaths=[...new Set(losses.map(r=>r.path).filter(p=>typeof p==='string'))].sort();reviewState.status=losses.length?'blocked':'reviewed-component-only';reviewState.reviewRef=acceptedRef;
+    if(losses.length)issue('FIELD_LOSS_REQUIRES_REVIEW',ref);
+   }
+  }
   let sid=raw.persistence?.sessionId;
   if(raw.persistence?.metadata?.pluginProviderPersistence!==undefined||typeof sid==='string'&&sid.startsWith('plugin:'))try{sid=decodePluginHandle(raw.persistence,config?.sessionKey).data?.[config?.sessionKey];}catch(e){issue(e.code==='PERSISTENCE_IDENTITY_CONFLICT'?e.code:'INVALID_PLUGIN_HANDLE',ref);sid=null;}
   if(!identifier(sid)){issue('UNKNOWN_ACP_SESSION',ref);continue;}
@@ -170,9 +194,10 @@ export function exportSnapshot(options){
  const checked=preflight({sourceRegistry:path.join(virtualRoot,'registry.json'),candidate:options.candidate,version:options.version,config:options.config,expectedCandidateHash:options.expectedCandidateHash},{realpathSync:f=>f,readFileSync:f=>{const b=documents.get(f);if(!b)throw Error('Missing virtual reference');return b;}});
  issues.push(...checked.issues.filter(i=>i.code!=='PRODUCTION_ADAPTER_UNVERIFIED'));
  const offlineChecksPassed=issues.length===0;
- const productionGates=['OFFLINE_EXCLUSIVE_STORAGE_OWNER_REQUIRED','EXACT_RAW_RECORD_BACKUP_AND_ROLLBACK_UNREHEARSED','BRIDGE_HANDLE_ADAPTER_END_TO_END_UNVERIFIED','NO_PUBLIC_HANDLE_UPDATE_API_IDENTIFIED','OFFICIAL_RELOAD_REWRITE_UNKNOWN_FIELD_LOSS_REQUIRES_REVIEW','TIMELINE_REPLAY_NOTIFICATION_DEDUP_UNVERIFIED'];
+ const productionGates=['OFFLINE_EXCLUSIVE_STORAGE_OWNER_REQUIRED','EXACT_RAW_RECORD_BACKUP_AND_ROLLBACK_UNREHEARSED','BRIDGE_HANDLE_ADAPTER_END_TO_END_UNVERIFIED','NO_PUBLIC_HANDLE_UPDATE_API_IDENTIFIED','DAEMON_FIELD_RETENTION_UNVERIFIED','TIMELINE_REPLAY_NOTIFICATION_DEDUP_UNVERIFIED'];
+ if(fieldReviews.some(r=>r.status==='required'))productionGates.push('OFFICIAL_FIELD_BOUNDARY_REVIEW_REQUIRED');
  return {schemaVersion:1,kind:'product-snapshot-plan',dryRun:true,productionReady:false,offlineChecksPassed,sourceSnapshotHash,candidateHash:checked.candidateHash,actualPaseoVersion:version?.version??null,
   coverage:{files:bytes.size,agentRecords:origins.filter(o=>o.kind==='agent-record').length,validAgentRecords:raws.length,targetAgents:inventory.agents.length,otherProviders:raws.filter(a=>a.raw.provider!=='terminal-claude').length,runs:runs.size,managed:managed.size,bindings:bindings.length,mappedBindings:usedBindings.size,historyBindings:bindingHistory.length,transcripts:transcriptRefs.size,unclassified:origins.filter(o=>o.kind==='unclassified').length},
   runInventory:[...runs.values()].map(({ref,row})=>({ref,runId:row.runId,terminalId:row.terminalId??null,sessionId:row.sessionId??null,generation:row.generation??null,ended:row.ended??null,endReason:row.endReason??null,mapped:usedRuns.has(row.runId),sessions:(row.sessions??[]).map(s=>({sessionId:s.sessionId??null,transcriptRef:manifest.transcriptMap?.[s.transcriptPath]??(typeof s.transcriptPath==='string'?refOf(s.transcriptPath):null),snapshotUnavailable:s.snapshotUnavailable??null}))})),
-  inventory,projections,bindingHistory,origins,patches,productionGates,issues:issues.sort((a,b)=>a.location.localeCompare(b.location)||a.code.localeCompare(b.code))};
+  inventory,projections,bindingHistory,origins,patches,fieldReviews,productionGates,issues:issues.sort((a,b)=>a.location.localeCompare(b.location)||a.code.localeCompare(b.code))};
 }

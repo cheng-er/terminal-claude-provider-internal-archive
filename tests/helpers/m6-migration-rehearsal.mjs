@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {pathToFileURL} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {planHandlePatch} from '../../stage/terminal-chat/native-migration-export.mjs';
@@ -50,6 +51,7 @@ function component(o,request){
  if(input.mode==='seed'){const files=[];for(const record of input.records){const file=s.buildRecordPath(record);inside(file);await s.upsert(record);files.push(file);}process.stdout.write(JSON.stringify({files,version:${JSON.stringify(version)}}));}
  else if(input.mode==='upsert'){inside(input.file);if(s.buildRecordPath(input.record)!==input.file)throw Error('RELOCATION_FORBIDDEN');await s.upsert(input.record);process.stdout.write(JSON.stringify({written:true}));}
  else if(input.mode==='reload-rewrite'){inside(input.file);const loaded=await s.get(input.agentId);const loadedUnknownField=Object.hasOwn(loaded,'unknownFutureField');await s.setTitle(input.agentId,'SYNTHETIC-RELOADED');const raw=JSON.parse(fs.readFileSync(input.file,'utf8'));process.stdout.write(JSON.stringify({loadedUnknownField,persistedUnknownField:Object.hasOwn(raw,'unknownFutureField'),sameAgentId:raw.id===input.agentId}));}
+ else if(input.mode==='field-audit'){inside(input.file);const {auditFieldPair}=await import(${JSON.stringify(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)),'m6-field-boundaries.mjs')).href)});const {controlsFromFeatures}=await import('file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/protocol/dist/option-controls.js');const {AgentFeatureSchema}=await import('file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/messages.js');const result=await auditFieldPair({root,ownershipFile:${JSON.stringify(o.ownershipFile)},ownerToken:${JSON.stringify(o.ownerToken)},file:input.file,AgentStorage,controlsFromFeatures,parseFeature:f=>AgentFeatureSchema.parse(f),componentHashes:${JSON.stringify(pinned)},logger});process.stdout.write(JSON.stringify(result));}
  else throw Error('UNKNOWN_TEST_COMPONENT_MODE');
  })().catch(e=>{process.stdout.write(JSON.stringify({error:/^[A-Z0-9_]+$/.test(e.message)?e.message:'OFFICIAL_WRITE_FAILED'}));process.exitCode=1;});`;
  const p=spawnSync(electron,['-'],{input:code,encoding:'utf8',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});
@@ -153,3 +155,4 @@ function rollbackLocked(o,hooks={}){
 export const rollback=(o,hooks={})=>locked(o,()=>rollbackLocked(o,hooks));
 export const recover=o=>locked(o,()=>rollbackLocked(o),true);
 export function officialReloadRewrite(o,file){return locked(o,()=>{if(!o.records.includes(file))fail('OUTSIDE_OWNED_ROOT');return component(o,{mode:'reload-rewrite',file,agentId:parse(fs.readFileSync(file)).id});});}
+export function reviewFieldBoundary(o,file){return locked(o,()=>{if(!o.records.includes(file))fail('OUTSIDE_OWNED_ROOT');return component(o,{mode:'field-audit',file});});}

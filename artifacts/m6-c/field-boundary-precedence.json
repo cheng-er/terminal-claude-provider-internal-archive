@@ -1,0 +1,2048 @@
+{
+  "schemaVersion": 1,
+  "kind": "official-field-review",
+  "engine": "m6-c-field-boundary-v1",
+  "scope": "component-only",
+  "productVersion": "0.16.0-beta.1",
+  "componentHashes": {
+    "dist/server/server/agent/agent-storage.js": "f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6",
+    "dist/server/server/atomic-file.js": "93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c",
+    "dist/server/server/agent/agent-projections.js": "b5e54ba2a754e53c62602e8d0b778925820198b38f245988b912be1f622b1a65"
+  },
+  "sourceSHA256": "cdea0b47533c2a8714d578d51379af4998c7feaf0309c51506f84eea8945f31c",
+  "arms": [
+    {
+      "arm": "legacy",
+      "transitions": [
+        {
+          "chain": "cold-load",
+          "rows": [
+            {
+              "path": "/archivedAt",
+              "classification": "retained",
+              "beforeHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3",
+              "afterHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3"
+            },
+            {
+              "path": "/attentionReason",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/attentionTimestamp",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/background",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/featureValues/flag",
+              "classification": "contract-normalization",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": null
+            },
+            {
+              "path": "/config/featureValues/legacyFlag",
+              "classification": "contract-normalization",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": null
+            },
+            {
+              "path": "/config/mcpServers/synthetic/args",
+              "classification": "retained",
+              "beforeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "afterHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/command",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/config/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/config/providerOptions/flag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/providerOptions/keep/nested",
+              "classification": "retained",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+            },
+            {
+              "path": "/config/providerOptions/legacyFlag",
+              "classification": "contract-normalization",
+              "beforeHash": null,
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/systemPrompt",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/config/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/kind",
+              "classification": "retained",
+              "beforeHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e",
+              "afterHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/server",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/tool",
+              "classification": "retained",
+              "beforeHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75",
+              "afterHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75"
+            },
+            {
+              "path": "/controls/0/key",
+              "classification": "retained",
+              "beforeHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a",
+              "afterHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a"
+            },
+            {
+              "path": "/controls/0/label",
+              "classification": "retained",
+              "beforeHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644",
+              "afterHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644"
+            },
+            {
+              "path": "/controls/0/type",
+              "classification": "retained",
+              "beforeHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591",
+              "afterHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591"
+            },
+            {
+              "path": "/createdAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/cwd",
+              "classification": "retained",
+              "beforeHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074",
+              "afterHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074"
+            },
+            {
+              "path": "/features/0/id",
+              "classification": "contract-normalization",
+              "beforeHash": "abeb3416721014b9904a2202a73e96cbb1ddf20856c74abb81305764263a0eff",
+              "afterHash": null
+            },
+            {
+              "path": "/features/0/label",
+              "classification": "contract-normalization",
+              "beforeHash": "61a07e44bce3a9e0d5be7581d9d9313b8465c34b32faa11e3c42326822b4f396",
+              "afterHash": null
+            },
+            {
+              "path": "/features/0/type",
+              "classification": "contract-normalization",
+              "beforeHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591",
+              "afterHash": null
+            },
+            {
+              "path": "/features/0/value",
+              "classification": "contract-normalization",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": null
+            },
+            {
+              "path": "/id",
+              "classification": "retained",
+              "beforeHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e",
+              "afterHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e"
+            },
+            {
+              "path": "/internal",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/labels/keep",
+              "classification": "retained",
+              "beforeHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c",
+              "afterHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c"
+            },
+            {
+              "path": "/lastActivityAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/lastError",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/lastModeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/lastStatus",
+              "classification": "retained",
+              "beforeHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae",
+              "afterHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae"
+            },
+            {
+              "path": "/lastUserMessageAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/launchEnv/TOKEN",
+              "classification": "retained",
+              "beforeHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b",
+              "afterHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b"
+            },
+            {
+              "path": "/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/metadata/nested/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/metadata/custom",
+              "classification": "retained",
+              "beforeHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301",
+              "afterHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301"
+            },
+            {
+              "path": "/persistence/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/persistence/nativeHandle/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/persistence/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/requiresAttention",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/resumeOnStartup",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/extra/retained/nested",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/runtimeInfo/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/runtimeInfo/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/runtimeInfo/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/runtimeInfo/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/title",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/unknownFutureField/keep",
+              "classification": "unrecognized-field-loss",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": null
+            },
+            {
+              "path": "/updatedAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/workspaceId",
+              "classification": "retained",
+              "beforeHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4",
+              "afterHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4"
+            }
+          ]
+        },
+        {
+          "chain": "title-write",
+          "rows": [
+            {
+              "path": "/archivedAt",
+              "classification": "retained",
+              "beforeHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3",
+              "afterHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3"
+            },
+            {
+              "path": "/attentionReason",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/attentionTimestamp",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/background",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/args",
+              "classification": "retained",
+              "beforeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "afterHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/command",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/config/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/config/providerOptions/flag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/providerOptions/keep/nested",
+              "classification": "retained",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+            },
+            {
+              "path": "/config/providerOptions/legacyFlag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/systemPrompt",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/config/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/kind",
+              "classification": "retained",
+              "beforeHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e",
+              "afterHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/server",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/tool",
+              "classification": "retained",
+              "beforeHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75",
+              "afterHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75"
+            },
+            {
+              "path": "/controls/0/key",
+              "classification": "retained",
+              "beforeHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a",
+              "afterHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a"
+            },
+            {
+              "path": "/controls/0/label",
+              "classification": "retained",
+              "beforeHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644",
+              "afterHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644"
+            },
+            {
+              "path": "/controls/0/type",
+              "classification": "retained",
+              "beforeHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591",
+              "afterHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591"
+            },
+            {
+              "path": "/createdAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/cwd",
+              "classification": "retained",
+              "beforeHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074",
+              "afterHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074"
+            },
+            {
+              "path": "/id",
+              "classification": "retained",
+              "beforeHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e",
+              "afterHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e"
+            },
+            {
+              "path": "/internal",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/labels/keep",
+              "classification": "retained",
+              "beforeHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c",
+              "afterHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c"
+            },
+            {
+              "path": "/lastActivityAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/lastError",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/lastModeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/lastStatus",
+              "classification": "retained",
+              "beforeHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae",
+              "afterHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae"
+            },
+            {
+              "path": "/lastUserMessageAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/launchEnv/TOKEN",
+              "classification": "retained",
+              "beforeHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b",
+              "afterHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b"
+            },
+            {
+              "path": "/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/metadata/nested/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/metadata/custom",
+              "classification": "retained",
+              "beforeHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301",
+              "afterHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301"
+            },
+            {
+              "path": "/persistence/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/persistence/nativeHandle/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/persistence/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/requiresAttention",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/resumeOnStartup",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/extra/retained/nested",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/runtimeInfo/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/runtimeInfo/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/runtimeInfo/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/runtimeInfo/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/title",
+              "classification": "expected-operation",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "2389e0024ed6e88c0d215ecabe4382cd000c5bd59fe21dfa688c708f0a2eafe4"
+            },
+            {
+              "path": "/updatedAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/workspaceId",
+              "classification": "retained",
+              "beforeHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4",
+              "afterHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4"
+            }
+          ]
+        },
+        {
+          "chain": "apply-snapshot",
+          "rows": [
+            {
+              "path": "/archivedAt",
+              "classification": "retained",
+              "beforeHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3",
+              "afterHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3"
+            },
+            {
+              "path": "/attentionReason",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/attentionTimestamp",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/background",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/args",
+              "classification": "retained",
+              "beforeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "afterHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/command",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/config/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/config/providerOptions/flag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/providerOptions/keep/nested",
+              "classification": "retained",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+            },
+            {
+              "path": "/config/providerOptions/legacyFlag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/systemPrompt",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/config/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/kind",
+              "classification": "retained",
+              "beforeHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e",
+              "afterHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/server",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/tool",
+              "classification": "retained",
+              "beforeHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75",
+              "afterHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75"
+            },
+            {
+              "path": "/controls/0/key",
+              "classification": "retained",
+              "beforeHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a",
+              "afterHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a"
+            },
+            {
+              "path": "/controls/0/label",
+              "classification": "retained",
+              "beforeHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644",
+              "afterHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644"
+            },
+            {
+              "path": "/controls/0/type",
+              "classification": "retained",
+              "beforeHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591",
+              "afterHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591"
+            },
+            {
+              "path": "/createdAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/cwd",
+              "classification": "retained",
+              "beforeHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074",
+              "afterHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074"
+            },
+            {
+              "path": "/id",
+              "classification": "retained",
+              "beforeHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e",
+              "afterHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e"
+            },
+            {
+              "path": "/internal",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/labels/keep",
+              "classification": "retained",
+              "beforeHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c",
+              "afterHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c"
+            },
+            {
+              "path": "/lastActivityAt",
+              "classification": "contract-normalization",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "2766a75abe21bdf203e0993a458bd71e92be0e5ade06daf107a94691949a8c79"
+            },
+            {
+              "path": "/lastError",
+              "classification": "contract-normalization",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": null
+            },
+            {
+              "path": "/lastModeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/lastStatus",
+              "classification": "retained",
+              "beforeHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae",
+              "afterHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae"
+            },
+            {
+              "path": "/lastUserMessageAt",
+              "classification": "contract-normalization",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "2766a75abe21bdf203e0993a458bd71e92be0e5ade06daf107a94691949a8c79"
+            },
+            {
+              "path": "/launchEnv/TOKEN",
+              "classification": "retained",
+              "beforeHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b",
+              "afterHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b"
+            },
+            {
+              "path": "/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/metadata/nested/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/metadata/custom",
+              "classification": "retained",
+              "beforeHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301",
+              "afterHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301"
+            },
+            {
+              "path": "/persistence/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/persistence/nativeHandle/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/persistence/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/requiresAttention",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/resumeOnStartup",
+              "classification": "contract-normalization",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/runtimeInfo/extra/retained/nested",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/runtimeInfo/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/runtimeInfo/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/runtimeInfo/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/runtimeInfo/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/title",
+              "classification": "retained",
+              "beforeHash": "2389e0024ed6e88c0d215ecabe4382cd000c5bd59fe21dfa688c708f0a2eafe4",
+              "afterHash": "2389e0024ed6e88c0d215ecabe4382cd000c5bd59fe21dfa688c708f0a2eafe4"
+            },
+            {
+              "path": "/updatedAt",
+              "classification": "contract-normalization",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "2766a75abe21bdf203e0993a458bd71e92be0e5ade06daf107a94691949a8c79"
+            },
+            {
+              "path": "/workspaceId",
+              "classification": "retained",
+              "beforeHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4",
+              "afterHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "arm": "converted",
+      "transitions": [
+        {
+          "chain": "cold-load",
+          "rows": [
+            {
+              "path": "/archivedAt",
+              "classification": "retained",
+              "beforeHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3",
+              "afterHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3"
+            },
+            {
+              "path": "/attentionReason",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/attentionTimestamp",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/background",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/featureValues/flag",
+              "classification": "contract-normalization",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": null
+            },
+            {
+              "path": "/config/featureValues/legacyFlag",
+              "classification": "contract-normalization",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": null
+            },
+            {
+              "path": "/config/mcpServers/synthetic/args",
+              "classification": "retained",
+              "beforeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "afterHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/command",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/config/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/config/providerOptions/flag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/providerOptions/keep/nested",
+              "classification": "retained",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+            },
+            {
+              "path": "/config/providerOptions/legacyFlag",
+              "classification": "contract-normalization",
+              "beforeHash": null,
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/systemPrompt",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/config/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/kind",
+              "classification": "retained",
+              "beforeHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e",
+              "afterHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/server",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/tool",
+              "classification": "retained",
+              "beforeHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75",
+              "afterHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75"
+            },
+            {
+              "path": "/controls/0/key",
+              "classification": "retained",
+              "beforeHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a",
+              "afterHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a"
+            },
+            {
+              "path": "/controls/0/label",
+              "classification": "retained",
+              "beforeHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644",
+              "afterHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644"
+            },
+            {
+              "path": "/controls/0/type",
+              "classification": "retained",
+              "beforeHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591",
+              "afterHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591"
+            },
+            {
+              "path": "/createdAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/cwd",
+              "classification": "retained",
+              "beforeHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074",
+              "afterHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074"
+            },
+            {
+              "path": "/features/0/id",
+              "classification": "contract-normalization",
+              "beforeHash": "abeb3416721014b9904a2202a73e96cbb1ddf20856c74abb81305764263a0eff",
+              "afterHash": null
+            },
+            {
+              "path": "/features/0/label",
+              "classification": "contract-normalization",
+              "beforeHash": "61a07e44bce3a9e0d5be7581d9d9313b8465c34b32faa11e3c42326822b4f396",
+              "afterHash": null
+            },
+            {
+              "path": "/features/0/type",
+              "classification": "contract-normalization",
+              "beforeHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591",
+              "afterHash": null
+            },
+            {
+              "path": "/features/0/value",
+              "classification": "contract-normalization",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": null
+            },
+            {
+              "path": "/id",
+              "classification": "retained",
+              "beforeHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e",
+              "afterHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e"
+            },
+            {
+              "path": "/internal",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/labels/keep",
+              "classification": "retained",
+              "beforeHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c",
+              "afterHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c"
+            },
+            {
+              "path": "/lastActivityAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/lastError",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/lastModeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/lastStatus",
+              "classification": "retained",
+              "beforeHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae",
+              "afterHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae"
+            },
+            {
+              "path": "/lastUserMessageAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/launchEnv/TOKEN",
+              "classification": "retained",
+              "beforeHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b",
+              "afterHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b"
+            },
+            {
+              "path": "/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/metadata/nested/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/metadata/custom",
+              "classification": "retained",
+              "beforeHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301",
+              "afterHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301"
+            },
+            {
+              "path": "/persistence/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/persistence/metadata/pluginProviderPersistence/data/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/persistence/metadata/pluginProviderPersistence/version",
+              "classification": "retained",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+            },
+            {
+              "path": "/persistence/nativeHandle/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/persistence/sessionId",
+              "classification": "retained",
+              "beforeHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41",
+              "afterHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41"
+            },
+            {
+              "path": "/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/requiresAttention",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/resumeOnStartup",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/extra/retained/nested",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/runtimeInfo/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/runtimeInfo/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/runtimeInfo/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/runtimeInfo/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/title",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/unknownFutureField/keep",
+              "classification": "unrecognized-field-loss",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": null
+            },
+            {
+              "path": "/updatedAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/workspaceId",
+              "classification": "retained",
+              "beforeHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4",
+              "afterHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4"
+            }
+          ]
+        },
+        {
+          "chain": "title-write",
+          "rows": [
+            {
+              "path": "/archivedAt",
+              "classification": "retained",
+              "beforeHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3",
+              "afterHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3"
+            },
+            {
+              "path": "/attentionReason",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/attentionTimestamp",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/background",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/args",
+              "classification": "retained",
+              "beforeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "afterHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/command",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/config/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/config/providerOptions/flag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/providerOptions/keep/nested",
+              "classification": "retained",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+            },
+            {
+              "path": "/config/providerOptions/legacyFlag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/systemPrompt",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/config/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/kind",
+              "classification": "retained",
+              "beforeHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e",
+              "afterHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/server",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/tool",
+              "classification": "retained",
+              "beforeHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75",
+              "afterHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75"
+            },
+            {
+              "path": "/controls/0/key",
+              "classification": "retained",
+              "beforeHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a",
+              "afterHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a"
+            },
+            {
+              "path": "/controls/0/label",
+              "classification": "retained",
+              "beforeHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644",
+              "afterHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644"
+            },
+            {
+              "path": "/controls/0/type",
+              "classification": "retained",
+              "beforeHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591",
+              "afterHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591"
+            },
+            {
+              "path": "/createdAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/cwd",
+              "classification": "retained",
+              "beforeHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074",
+              "afterHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074"
+            },
+            {
+              "path": "/id",
+              "classification": "retained",
+              "beforeHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e",
+              "afterHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e"
+            },
+            {
+              "path": "/internal",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/labels/keep",
+              "classification": "retained",
+              "beforeHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c",
+              "afterHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c"
+            },
+            {
+              "path": "/lastActivityAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/lastError",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/lastModeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/lastStatus",
+              "classification": "retained",
+              "beforeHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae",
+              "afterHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae"
+            },
+            {
+              "path": "/lastUserMessageAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/launchEnv/TOKEN",
+              "classification": "retained",
+              "beforeHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b",
+              "afterHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b"
+            },
+            {
+              "path": "/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/metadata/nested/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/metadata/custom",
+              "classification": "retained",
+              "beforeHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301",
+              "afterHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301"
+            },
+            {
+              "path": "/persistence/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/persistence/metadata/pluginProviderPersistence/data/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/persistence/metadata/pluginProviderPersistence/version",
+              "classification": "retained",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+            },
+            {
+              "path": "/persistence/nativeHandle/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/persistence/sessionId",
+              "classification": "retained",
+              "beforeHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41",
+              "afterHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41"
+            },
+            {
+              "path": "/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/requiresAttention",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/resumeOnStartup",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/extra/retained/nested",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/runtimeInfo/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/runtimeInfo/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/runtimeInfo/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/runtimeInfo/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/title",
+              "classification": "expected-operation",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "2389e0024ed6e88c0d215ecabe4382cd000c5bd59fe21dfa688c708f0a2eafe4"
+            },
+            {
+              "path": "/updatedAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/workspaceId",
+              "classification": "retained",
+              "beforeHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4",
+              "afterHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4"
+            }
+          ]
+        },
+        {
+          "chain": "apply-snapshot",
+          "rows": [
+            {
+              "path": "/archivedAt",
+              "classification": "retained",
+              "beforeHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3",
+              "afterHash": "bb1493cf44434fd0c21de2ac28d2fa187b93224d7f159c44f2220ea2f8dab3e3"
+            },
+            {
+              "path": "/attentionReason",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/attentionTimestamp",
+              "classification": "retained",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "path": "/background",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/args",
+              "classification": "retained",
+              "beforeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "afterHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            {
+              "path": "/config/mcpServers/synthetic/command",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/config/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/config/providerOptions/flag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/providerOptions/keep/nested",
+              "classification": "retained",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+            },
+            {
+              "path": "/config/providerOptions/legacyFlag",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/config/systemPrompt",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/config/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/kind",
+              "classification": "retained",
+              "beforeHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e",
+              "afterHash": "7c5c4ba60297f1adc7a83b8b86eeb7c355f6846ca0b2a04f88f94e98a978a21e"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/server",
+              "classification": "retained",
+              "beforeHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a",
+              "afterHash": "85da8434c70bf817c2ac9335166317668a0ec40e2b135919aa200edbd2e9d23a"
+            },
+            {
+              "path": "/config/toolPolicy/preapproved/0/tool",
+              "classification": "retained",
+              "beforeHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75",
+              "afterHash": "dd04afac1bebb050783a245ed0d88633759f352c85d4ab3bea3d416bf2019c75"
+            },
+            {
+              "path": "/controls/0/key",
+              "classification": "retained",
+              "beforeHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a",
+              "afterHash": "262330f986ad87fc1ab762270716f3c948bf0bc0ccf8ca905cb455e7a391150a"
+            },
+            {
+              "path": "/controls/0/label",
+              "classification": "retained",
+              "beforeHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644",
+              "afterHash": "730c418d8748b19bf5f6a00aecfb9ee5ea173b81e3a0b57d9e28e8c7ed59a644"
+            },
+            {
+              "path": "/controls/0/type",
+              "classification": "retained",
+              "beforeHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591",
+              "afterHash": "1257cd322eadb4dab7f912f5c0ad0b8261361712b5752e321db47d9229739591"
+            },
+            {
+              "path": "/createdAt",
+              "classification": "retained",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc"
+            },
+            {
+              "path": "/cwd",
+              "classification": "retained",
+              "beforeHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074",
+              "afterHash": "c6fd6f9f1c05afdcef7e29a3c91bb1b1af56ed79ced031d334baf8ea92cfe074"
+            },
+            {
+              "path": "/id",
+              "classification": "retained",
+              "beforeHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e",
+              "afterHash": "7484fdaa9e1963d0bd2d362e9ff3febd384346894c9faf0f2ce584c0f3e6917e"
+            },
+            {
+              "path": "/internal",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/labels/keep",
+              "classification": "retained",
+              "beforeHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c",
+              "afterHash": "6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c"
+            },
+            {
+              "path": "/lastActivityAt",
+              "classification": "contract-normalization",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "2766a75abe21bdf203e0993a458bd71e92be0e5ade06daf107a94691949a8c79"
+            },
+            {
+              "path": "/lastError",
+              "classification": "contract-normalization",
+              "beforeHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "afterHash": null
+            },
+            {
+              "path": "/lastModeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/lastStatus",
+              "classification": "retained",
+              "beforeHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae",
+              "afterHash": "7d124c1a7f40100adef282ef87a08885f5818b6dbb3a186b5fa7208f8774e9ae"
+            },
+            {
+              "path": "/lastUserMessageAt",
+              "classification": "contract-normalization",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "2766a75abe21bdf203e0993a458bd71e92be0e5ade06daf107a94691949a8c79"
+            },
+            {
+              "path": "/launchEnv/TOKEN",
+              "classification": "retained",
+              "beforeHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b",
+              "afterHash": "7c9c79da5bb734ba97fc8151bdda5caae4c833a29ebae8d6bd3201f419a0164b"
+            },
+            {
+              "path": "/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/metadata/nested/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/metadata/custom",
+              "classification": "retained",
+              "beforeHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301",
+              "afterHash": "4cb7a5ce5c08a57513438c0de18bb935ec68aba9f3871778a6471373aee1c301"
+            },
+            {
+              "path": "/persistence/metadata/extra/text",
+              "classification": "retained",
+              "beforeHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0",
+              "afterHash": "e1d12e71afe71a45623b399e0e6ac66ea95ad394c99c826de094f5a330776db0"
+            },
+            {
+              "path": "/persistence/metadata/pluginProviderPersistence/data/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/persistence/metadata/pluginProviderPersistence/version",
+              "classification": "retained",
+              "beforeHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+              "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+            },
+            {
+              "path": "/persistence/nativeHandle/keep",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/persistence/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/persistence/sessionId",
+              "classification": "retained",
+              "beforeHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41",
+              "afterHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41"
+            },
+            {
+              "path": "/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/requiresAttention",
+              "classification": "retained",
+              "beforeHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/resumeOnStartup",
+              "classification": "contract-normalization",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+            },
+            {
+              "path": "/runtimeInfo/extra/retained/nested",
+              "classification": "retained",
+              "beforeHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+              "afterHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            },
+            {
+              "path": "/runtimeInfo/modeId",
+              "classification": "retained",
+              "beforeHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba",
+              "afterHash": "1080a60800d9e5bddc69f51489c636a776bacaadb5368f46db4aa0947c67e3ba"
+            },
+            {
+              "path": "/runtimeInfo/model",
+              "classification": "retained",
+              "beforeHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384",
+              "afterHash": "c4a495e79b15dcf180ed0df69f5474cd0fef107a3a0c1b5674e2683b63df6384"
+            },
+            {
+              "path": "/runtimeInfo/provider",
+              "classification": "retained",
+              "beforeHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab",
+              "afterHash": "87618739a509e429dd555e725ffadcc1d8a01da74ab764d158d1ce1f531853ab"
+            },
+            {
+              "path": "/runtimeInfo/sessionId",
+              "classification": "retained",
+              "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+              "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+            },
+            {
+              "path": "/runtimeInfo/thinkingOptionId",
+              "classification": "retained",
+              "beforeHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9",
+              "afterHash": "60d4c90eee5e731df8d3ef2891de541d2e755ff8ee9db358e26bdec49f6e0db9"
+            },
+            {
+              "path": "/title",
+              "classification": "retained",
+              "beforeHash": "2389e0024ed6e88c0d215ecabe4382cd000c5bd59fe21dfa688c708f0a2eafe4",
+              "afterHash": "2389e0024ed6e88c0d215ecabe4382cd000c5bd59fe21dfa688c708f0a2eafe4"
+            },
+            {
+              "path": "/updatedAt",
+              "classification": "contract-normalization",
+              "beforeHash": "d73aaaf381a240a2b6fca4472438785ec0d2e0ee6fe15a115fddba07dd2a12bc",
+              "afterHash": "2766a75abe21bdf203e0993a458bd71e92be0e5ade06daf107a94691949a8c79"
+            },
+            {
+              "path": "/workspaceId",
+              "classification": "retained",
+              "beforeHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4",
+              "afterHash": "a42f327b3f9e75d439e93083d4148181219927a9a999c1088cca6ecb90d659d4"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "crossArm": [
+    {
+      "stage": "source",
+      "path": "/persistence/metadata/pluginProviderPersistence/data/sessionId",
+      "classification": "migration-target",
+      "beforeHash": null,
+      "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+    },
+    {
+      "stage": "source",
+      "path": "/persistence/metadata/pluginProviderPersistence/version",
+      "classification": "migration-target",
+      "beforeHash": null,
+      "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+    },
+    {
+      "stage": "source",
+      "path": "/persistence/sessionId",
+      "classification": "migration-target",
+      "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+      "afterHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41"
+    },
+    {
+      "stage": "cold-load",
+      "path": "/persistence/metadata/pluginProviderPersistence/data/sessionId",
+      "classification": "migration-target",
+      "beforeHash": null,
+      "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+    },
+    {
+      "stage": "cold-load",
+      "path": "/persistence/metadata/pluginProviderPersistence/version",
+      "classification": "migration-target",
+      "beforeHash": null,
+      "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+    },
+    {
+      "stage": "cold-load",
+      "path": "/persistence/sessionId",
+      "classification": "migration-target",
+      "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+      "afterHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41"
+    },
+    {
+      "stage": "title-write",
+      "path": "/persistence/metadata/pluginProviderPersistence/data/sessionId",
+      "classification": "migration-target",
+      "beforeHash": null,
+      "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+    },
+    {
+      "stage": "title-write",
+      "path": "/persistence/metadata/pluginProviderPersistence/version",
+      "classification": "migration-target",
+      "beforeHash": null,
+      "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+    },
+    {
+      "stage": "title-write",
+      "path": "/persistence/sessionId",
+      "classification": "migration-target",
+      "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+      "afterHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41"
+    },
+    {
+      "stage": "apply-snapshot",
+      "path": "/persistence/metadata/pluginProviderPersistence/data/sessionId",
+      "classification": "migration-target",
+      "beforeHash": null,
+      "afterHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c"
+    },
+    {
+      "stage": "apply-snapshot",
+      "path": "/persistence/metadata/pluginProviderPersistence/version",
+      "classification": "migration-target",
+      "beforeHash": null,
+      "afterHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+    },
+    {
+      "stage": "apply-snapshot",
+      "path": "/persistence/sessionId",
+      "classification": "migration-target",
+      "beforeHash": "d29177fdad1ffa2d283bb2d79e8df95ee5f811256bcd3896d2049dc6465a6f6c",
+      "afterHash": "bcec73696b4f6c90a084d90b350856a8c30abd1108c9529e3f9472ab9f9dbd41"
+    }
+  ],
+  "baselineLossPaths": [
+    "/unknownFutureField/keep"
+  ],
+  "normalizationPaths": [
+    "/config/featureValues/flag",
+    "/config/featureValues/legacyFlag",
+    "/config/providerOptions/legacyFlag",
+    "/features/0/id",
+    "/features/0/label",
+    "/features/0/type",
+    "/features/0/value",
+    "/lastActivityAt",
+    "/lastError",
+    "/lastUserMessageAt",
+    "/resumeOnStartup",
+    "/updatedAt"
+  ],
+  "migrationAdditionalLossPaths": [],
+  "migrationAdditionalChangePaths": [],
+  "blockingPaths": [
+    "/unknownFutureField/keep"
+  ],
+  "daemonRestoreVerified": false
+}

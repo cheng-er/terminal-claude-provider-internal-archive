@@ -100,3 +100,11 @@ patches 只给出原 record 中两处 handle 变更，包含 beforeByteHash、be
 当前迁移 decoder 比官方优先级更严格：metadata、plugin:编码和旧裸sid相互矛盾时直接阻断；patch规划独立验证来源sid，不能静默改写冲突。A当前契约version1/data.sessionId以外的版本明确阻断。官方storage不接受BOM原件，因此导出也明确阻断该格式。
 
 冷加载后官方get/setTitle/upsert裁剪未知字段已实测，生产gate已细化为OFFICIAL_RELOAD_REWRITE_UNKNOWN_FIELD_LOSS_REQUIRES_REVIEW。即时upsert字段一致与原字节回退通过，仍不能据此推断daemon恢复后的字段保留或replay通知去重；交主会话与A按实施报告末节的合成输入及明确计数期望继续验证。
+
+## 补充3：字段边界审阅
+
+运行 `node --test tests/m6-migration-fields.test.mjs`，测试在自有标识根内创建旧/转换handle两组，执行相同官方cold/get→setTitle→cold/get→applySnapshot组件链。输出只含字段路径、分类、hash。合成未知字段的两组相同裁剪与迁移额外损失分开列出；含实际未解释损失时仍阻断，无未知字段合法组无非目标损失不代表真实daemon已验收。
+
+冻结快照的snapshot.json可增加 `fieldReviews:{agentId:"审阅收据相对路径"}`。export只读校验收据格式、源码版本/hash及原record字节hash，不自行加载官方server。缺收据显示required并保留生产字段审阅门槛；损失收据输出FIELD_LOSS_REQUIRES_REVIEW，源不符输出FIELD_REVIEW_SOURCE_MISMATCH。离线收据不清除真实daemon字段保留门槛，也不授权apply。
+
+执行前按实施报告补充3的裁定表逐字段核对。仅允许两处handle目标及精确有据的兼容折叠/serialization规则；其他损失保留原件交主会话。尤其需A检查真实provider重新describePersistence后是否仍保留nativeHandle和自定义metadata，本轮组件适配输入未覆盖该过程。

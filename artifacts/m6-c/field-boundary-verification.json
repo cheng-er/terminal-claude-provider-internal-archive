@@ -1,0 +1,29 @@
+{
+  "testExit": 0,
+  "tests": 94,
+  "pass": 94,
+  "fail": 0,
+  "skipped": 0,
+  "syntaxChecks": {
+    "stage/terminal-chat/native-migration-export.mjs": 0,
+    "tests/helpers/m6-field-boundaries.mjs": 0,
+    "tests/helpers/m6-migration-rehearsal.mjs": 0,
+    "tests/m6-migration-fields.test.mjs": 0
+  },
+  "cliExit": 2,
+  "productionReady": false,
+  "fieldReviewRequired": true,
+  "privacyPassed": true,
+  "cases": 6,
+  "rows": 1779,
+  "migrationAdditionalLosses": 0,
+  "migrationAdditionalChanges": 0,
+  "daemonRestoreVerified": false,
+  "priorRun": {
+    "tests": 94,
+    "pass": 93,
+    "fail": 1,
+    "reason": "EPERM during test journal rename; cause unconfirmed",
+    "targetedRecheckPassed": true
+  }
+}
