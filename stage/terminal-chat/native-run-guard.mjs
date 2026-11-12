@@ -1,9 +1,29 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {withTerminalLease} from './terminal-lease.mjs';
 
 function error(code,message){return Object.assign(new Error(message),{code});}
+const runLeaseScope=new AsyncLocalStorage(),leases=new WeakMap();
+// Mechanical recovery lease only. Mutating callers must ALSO enforce the
+// unresolved-receipt gate. The opaque context cannot be reconstructed from PID.
+export async function withNativeRunLease(context,work,options={}){
+ session(context.directory,context.sessionId);
+ const inherited=leases.get(runLeaseScope.getStore());
+ if(inherited?.active&&inherited.directory===context.directory&&inherited.sessionId===context.sessionId)throw error('NATIVE_RUN_LOCK_REENTRY','Use the scoped locked operation instead of acquiring the recovery lease twice');
+ return withTerminalLease(context.directory,'recovery-'+context.sessionId,async()=>{
+  const file=path.join(context.directory,'terminal-writes','recovery-'+context.sessionId+'.lock');
+  const lease=Object.freeze({}),metadata={directory:context.directory,sessionId:context.sessionId,token:JSON.parse(fs.readFileSync(file,'utf8')).token,active:true};leases.set(lease,metadata);
+  try{return await runLeaseScope.run(lease,()=>work(lease));}finally{metadata.active=false;}
+ },options);
+}
+export function assertNativeRunLease(context,lease){
+ const metadata=leases.get(lease);
+ if(!metadata||runLeaseScope.getStore()!==lease||!metadata.active||metadata.directory!==context.directory||metadata.sessionId!==context.sessionId)throw error('NATIVE_RUN_LOCK_REQUIRED','This call requires its own active recovery lease context');
+ const held=JSON.parse(fs.readFileSync(path.join(context.directory,'terminal-writes','recovery-'+context.sessionId+'.lock'),'utf8'));
+ if(held.pid!==process.pid||held.token!==metadata.token)throw error('NATIVE_RUN_LOCK_REQUIRED','Recovery lease context changed');
+}
 function session(directory,sessionId){
  if(!path.isAbsolute(directory)||!/^terminal-[a-zA-Z0-9-]+$/.test(sessionId??''))throw error('NATIVE_RUN_INVALID','Absolute registry and managed session identity required');
  return path.join(directory,'native-send-receipts',sessionId);
@@ -17,7 +37,10 @@ export function nativeRunStatus({directory,sessionId}){
  const dir=session(directory,sessionId);let names;try{names=fs.readdirSync(dir);}catch(e){if(e.code==='ENOENT')return [];throw e;}
  return names.filter(n=>n.endsWith('.json')).sort().map(name=>{
   let row;try{row=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));}catch{throw error('NATIVE_RUN_RECEIPT_CORRUPT','Unreadable native send receipt blocks this session');}
-  if(!row||typeof row!=='object'||Array.isArray(row)||row.version!==1||row.sessionId!==sessionId||!/^[a-f0-9-]{36}$/.test(row.attemptId??'')||name!==row.attemptId+'.json'||typeof row.agentId!=='string'||!row.agentId||typeof row.runId!=='string'||!row.runId||!Number.isSafeInteger(row.ownerPid)||row.ownerPid<=0||!['in-flight','unknown','complete'].includes(row.phase)||row.phase==='complete'&&!['admitted','command-exit','not-started','rejected','writers-terminated-outcome-unknown'].includes(row.result))throw error('NATIVE_RUN_RECEIPT_CORRUPT','Invalid native send receipt blocks this session');
+  if(!row||typeof row!=='object'||Array.isArray(row)||row.version!==1||row.sessionId!==sessionId||!/^[a-f0-9-]{36}$/.test(row.attemptId??'')||name!==row.attemptId+'.json'||typeof row.agentId!=='string'||!row.agentId||typeof row.runId!=='string'||!row.runId||!Number.isSafeInteger(row.ownerPid)||row.ownerPid<=0||!['in-flight','unknown','complete'].includes(row.phase)||row.phase==='complete'&&!['admitted','command-exit','not-started','rejected','writers-terminated-outcome-unknown','mcp-complete'].includes(row.result))throw error('NATIVE_RUN_RECEIPT_CORRUPT','Invalid native send receipt blocks this session');
+  if(row.channel==='mcp'&&(!validIdentity(row)||!validGeneration(row.generation)||!validRequestRef(row.requestRef)||row.phase==='complete'&&row.result!=='mcp-complete')||row.channel!==undefined&&row.channel!=='mcp')throw error('NATIVE_RUN_RECEIPT_CORRUPT','Invalid MCP receipt blocks this session');
+  if(row.result==='mcp-complete'&&row.channel!=='mcp')throw error('NATIVE_RUN_RECEIPT_CORRUPT','MCP completion has no channel identity');
+  if(row.channel==='mcp'&&row.phase==='complete')try{evidenceCopy(row.evidence);}catch{throw error('NATIVE_RUN_RECEIPT_CORRUPT','MCP completion has no valid transport evidence');}
   return row;
  });
 }
@@ -31,8 +54,8 @@ export async function withNativeRunChange(context,work,{waitMs=12000,signal}={})
  session(context.directory,context.sessionId);
  // Same key as recoveryLease, including its dead-parent lock recovery. Durable
  // receipts below remain blocking even when that mechanical lock is recovered.
- return withTerminalLease(context.directory,'recovery-'+context.sessionId,async()=>{
-  assertNativeRunChangeAllowed(context);return work();
+ return withNativeRunLease(context,async lease=>{
+  assertNativeRunChangeAllowed(context);return work(lease);
  },{waitMs,signal});
 }
 // The observer reports a real original-method receipt; process exit is never
@@ -76,9 +99,80 @@ export async function reconcileNativeSend(context,{attemptId,evidence,verify},{w
  session(context.directory,context.sessionId);
  return withTerminalLease(context.directory,'recovery-'+context.sessionId,async()=>{
   const row=nativeRunStatus(context).find(r=>r.attemptId===attemptId);if(!row)throw error('NATIVE_SEND_RECEIPT_MISSING','Native send receipt missing');
+  if(row.channel==='mcp')throw error('NATIVE_SEND_PROOF_REQUIRED','MCP requests require their own request/generation settlement evidence');
   if(row.phase==='complete')throw error('NATIVE_SEND_ALREADY_RESOLVED','Receipt is already resolved');
   if(await verify({...row},{...evidence})!==true)throw error('NATIVE_SEND_PROOF_REJECTED','Evidence did not establish a safe resolution');
   const resolved={...row,phase:'complete',result:evidence.kind==='admission-result'?evidence.result:'writers-terminated-outcome-unknown',resolution:{kind:evidence.kind,reference:evidence.reference},resolvedAt:new Date().toISOString()};
   save(path.join(session(context.directory,context.sessionId),attemptId+'.json'),resolved);return resolved;
  },{waitMs});
+}
+
+const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+export const validGeneration=v=>Number.isSafeInteger(v)&&v>=0||typeof v==='string'&&/^[a-zA-Z0-9_.:-]{1,128}$/.test(v);
+const validRequestRef=v=>typeof v==='string'&&/^[a-zA-Z0-9_.:-]{1,128}$/.test(v);
+function validIdentity(v){return object(v)&&['agentId','sessionId','runId'].every(k=>typeof v[k]==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v[k]))&&/^terminal-[a-zA-Z0-9-]+$/.test(v.sessionId)&&Number.isSafeInteger(v.epoch)&&v.epoch>=0;}
+const sameIdentity=(a,b)=>validIdentity(a)&&validIdentity(b)&&['agentId','sessionId','runId','epoch'].every(k=>a[k]===b[k]);
+export function nativeMcpUpstream(value,agentId){
+ if(!object(value)||typeof value.url!=='string'||!object(value.headers))throw error('MCP_UPSTREAM_UNAVAILABLE','Trusted upstream snapshot required');
+ let url;try{url=new URL(value.url);}catch{throw error('MCP_UPSTREAM_UNAVAILABLE','Invalid upstream snapshot');}
+ if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||url.username||url.password||url.hash||url.pathname!=='/mcp/agents'||url.searchParams.getAll('callerAgentId').length!==1||url.searchParams.get('callerAgentId')!==agentId)throw error('MCP_UPSTREAM_UNAVAILABLE','Upstream target does not match formal caller');
+ const headers={},seen=new Set();
+ for(const [key,header]of Object.entries(value.headers)){
+  const lower=key.toLowerCase();if(!/^[!#$%&'*+.^_`|~0-9a-z-]+$/.test(lower)||seen.has(lower)||typeof header!=='string'||/[\r\n\0]/.test(header)||['host','connection','content-length','transfer-encoding','upgrade','trailer','proxy-authorization','proxy-authenticate'].includes(lower))throw error('MCP_UPSTREAM_UNAVAILABLE','Invalid trusted upstream headers');
+  seen.add(lower);headers[lower]=header;
+ }
+ return Object.freeze({url:url.href,headers:Object.freeze(headers)});
+}
+function evidenceCopy(e){
+ if(!object(e)||Object.keys(e).some(k=>!['kind','httpStatus','rpcId','responseBytes'].includes(k))||!['rpc-result','rpc-error','notification-accepted','not-forwarded'].includes(e.kind)||!Number.isInteger(e.httpStatus)||e.httpStatus<100||e.httpStatus>599||(['rpc-result','rpc-error'].includes(e.kind)&&!(e.httpStatus>=200&&e.httpStatus<300))||e.kind==='notification-accepted'&&e.httpStatus!==202||e.kind==='not-forwarded'&&e.httpStatus!==405||Object.hasOwn(e,'rpcId')&&!(typeof e.rpcId==='string'||Number.isSafeInteger(e.rpcId))||Object.hasOwn(e,'responseBytes')&&(!Number.isSafeInteger(e.responseBytes)||e.responseBytes<0))throw error('MCP_EVIDENCE_INVALID','Verified bounded transport evidence required');
+ return Object.fromEntries(['kind','httpStatus','rpcId','responseBytes'].filter(k=>Object.hasOwn(e,k)).map(k=>[k,e[k]]));
+}
+export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamSnapshot,waitMs=12000}){
+ if(!path.isAbsolute(directory??'')||typeof getRunSnapshot!=='function'||typeof getUpstreamSnapshot!=='function')throw error('MCP_RUN_REJECTED','Trusted run and upstream readers required');
+ const active=new Map();
+ const context=identity=>({directory,sessionId:identity.sessionId});
+ function validateArg(a){if(!object(a)||!validIdentity(a.identity)||!validRequestRef(a.requestRef))throw error('MCP_RUN_REJECTED','Complete run identity and request reference required');}
+ async function begin(a){
+  validateArg(a);if(typeof a.onReceipt!=='function'||!['POST','GET','DELETE'].includes(a.httpMethod)||a.rpcMethod!==null&&(typeof a.rpcMethod!=='string'||!a.rpcMethod||a.rpcMethod.length>256))throw error('MCP_RUN_REJECTED','Invalid MCP request metadata');
+  return withNativeRunLease(context(a.identity),()=>{
+   const current=getRunSnapshot(Object.freeze({...a.identity}));
+   if(!object(current)||current.state!=='committed'||!sameIdentity(current.identity,a.identity)||!validGeneration(current.generation))throw error('MCP_RUN_REJECTED','Run is not the committed formal identity');
+   const generation=current.generation;
+   const pending=nativeRunStatus(context(a.identity)).filter(r=>r.phase!=='complete');
+   if(pending.some(r=>r.channel!=='mcp'||r.phase!=='in-flight'||!sameIdentity(r,a.identity)||r.generation!==generation||active.get(r.attemptId)!==r.requestRef))throw error('MCP_RUN_UNRESOLVED','Unknown or orphan request blocks admission');
+   if(nativeRunStatus(context(a.identity)).some(r=>r.channel==='mcp'&&r.requestRef===a.requestRef))throw error('MCP_RUN_UNRESOLVED','Request reference already exists; requests are never automatically replayed');
+   const snapshot=getUpstreamSnapshot({identity:Object.freeze({...a.identity}),generation});
+   if(!object(snapshot)||snapshot.generation!==generation)throw error('MCP_UPSTREAM_UNAVAILABLE','Current formal upstream unavailable');
+   const upstream=nativeMcpUpstream(snapshot.upstream,a.identity.agentId),attemptId=randomUUID(),file=path.join(session(directory,a.identity.sessionId),attemptId+'.json');
+   const row={version:1,channel:'mcp',attemptId,...Object.fromEntries(['agentId','sessionId','runId','epoch'].map(k=>[k,a.identity[k]])),generation,requestRef:a.requestRef,httpMethod:a.httpMethod,rpcMethod:a.rpcMethod,ownerPid:process.pid,phase:'in-flight',startedAt:new Date().toISOString()};
+   save(file,row);
+   try{
+    const notified=a.onReceipt({receipt:attemptId,generation});if(notified?.then)throw error('MCP_RUN_REJECTED','Receipt callback must be synchronous');
+    if(a.signal?.aborted)throw error('MCP_RUN_REJECTED','Request aborted after durable begin');
+    active.set(attemptId,a.requestRef);return Object.freeze({receipt:attemptId,generation,upstream});
+   }catch(e){
+    try{save(file,{...row,phase:'unknown',errorCode:'MCP_BEGIN_FAILED_AFTER_RECEIPT'});}catch{throw Object.assign(error('MCP_SETTLEMENT_FAILED','Pending begin receipt could not be marked unknown'),{receipt:attemptId,generation});}
+    throw Object.assign(e,{receipt:attemptId,generation});
+   }
+  },{waitMs,signal:a.signal});
+ }
+ async function settle(a,unknown){
+  validateArg(a);if(!/^[a-f0-9-]{36}$/.test(a.receipt??'')||!validGeneration(a.generation))throw error('MCP_RECEIPT_MISMATCH','Exact receipt and generation required');
+  let matching=false;
+  try{return await withNativeRunLease(context(a.identity),()=>{
+   const row=nativeRunStatus(context(a.identity)).find(r=>r.attemptId===a.receipt);
+   if(!row||row.channel!=='mcp'||!sameIdentity(row,a.identity)||row.requestRef!==a.requestRef||row.generation!==a.generation)throw error('MCP_RECEIPT_MISMATCH','Receipt does not match original request');
+   matching=true;
+   const evidence=unknown?null:evidenceCopy(a.evidence);
+   if(unknown&&(typeof a.reason!=='string'||!/^[a-zA-Z0-9_.:-]{1,128}$/.test(a.reason)))throw error('MCP_EVIDENCE_INVALID','Bounded unknown reason code required');
+   if(row.phase==='complete'){
+    if(!unknown&&JSON.stringify(row.evidence)===JSON.stringify(evidence))return;
+    throw error('MCP_RECEIPT_MISMATCH','Receipt already settled with different evidence');
+   }
+   if(!unknown&&row.phase==='unknown')throw error('MCP_RECEIPT_UNRESOLVED','Unknown request requires explicit reconciliation, not late completion');
+   if(unknown&&row.phase==='unknown')return;
+   save(path.join(session(directory,a.identity.sessionId),a.receipt+'.json'),{...row,phase:unknown?'unknown':'complete',...(unknown?{errorCode:a.reason}:{result:'mcp-complete',evidence}),finishedAt:new Date().toISOString()});
+  },{waitMs});}finally{if(matching)active.delete(a.receipt);}
+ }
+ return Object.freeze({begin,complete:a=>settle(a,false),unknown:a=>settle(a,true)});
 }

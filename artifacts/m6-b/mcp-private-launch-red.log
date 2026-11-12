@@ -1,0 +1,51 @@
+✖ managed launcher appends only the verified private local config without strict mode or exposing secrets in job/receipt (835.2333ms)
+✖ managed launcher refuses upstream refs wrong run metadata digest corruption and absent trusted root before child starts (1236.0435ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2167.1592
+
+✖ failing tests:
+
+test at tests\m6-mcp-private-config.test.mjs:72:1
+✖ managed launcher appends only the verified private local config without strict mode or exposing secrets in job/receipt (835.2333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    [
+      '--existing-option',
+  -   '--mcp-config',
+  -   'C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-identity-1111\\artifacts\\m6-b\\mcp-private-15516-1794449576454\\8b2befa0-e699-429f-81c5-ff515f7e223f\\private\\51dbc367-3d42-44e3-a74e-e168218486d2\\config.json'
+    ]
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-private-config.test.mjs:74:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ '--existing-option' ],
+    expected: [ '--existing-option', '--mcp-config', 'C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-identity-1111\\artifacts\\m6-b\\mcp-private-15516-1794449576454\\8b2befa0-e699-429f-81c5-ff515f7e223f\\private\\51dbc367-3d42-44e3-a74e-e168218486d2\\config.json' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-mcp-private-config.test.mjs:77:1
+✖ managed launcher refuses upstream refs wrong run metadata digest corruption and absent trusted root before child starts (1236.0435ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 1
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-mcp-private-config.test.mjs:79:149)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

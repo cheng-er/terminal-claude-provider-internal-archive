@@ -403,3 +403,48 @@ A实测缺口已先红测复现：Electron 44.2.0父进程原capture返回成功
 A联合复测暴露旧spawn ENOENT用例现被严格capture提前拦下。B已复现相同失败（spawn-phase-red.log，退出1）；根因与主会话一致，无生产回退。原缺program场景保留零receipt、允许换代等断言，并明确期望capture的NATIVE_CLI_PIN_FILE_INVALID，另断言没有实际写者输出。新增完整合法program/pin加缺失cwd，在真实spawn环节获得ENOENT：结果code=1/error.code=ENOENT、持久receipt complete/not-started、childPid=null、无unknown、未执行写者、允许换代。没有把进程失败当准入成功。
 
 node --test tests/m6-run-guard.test.mjs tests/m6-cli-pin-capture.test.mjs tests/m6-cli-admission.test.mjs：35/35，失败/跳过0、退出0（spawn-phase-tests.log）。这是独立测试/证据增量，仅改测试与本报告，不捆MCP/私密store/launcher候选，保持新严格预检。A可在8bfc147后的当前版重跑完整54项。
+## MCP v1：真实共享收据、Windows私密store及launcher引用候选（2026-11-12）
+
+本增量父提交570e288；此前abbefa0/eda5378/2930c14/570e288保持不改写。以下是B本地可集成实现，不代表统一daemon/真实Claude/原生MCP闭环已验收。精确API及A接线要求已同步A/主会话，完整签名见artifacts/m6-b/M6-B-MCP-API-proposal.md（现更新为已实现候选）。没有HTTP登记端点、控制bearer、第二套发送系统或C传输复制。
+
+### 共享收据与锁
+
+native-run-guard.mjs:130导出createNativeMcpRunAdapter，接口begin/complete/unknown按C7e27d1c v1。getRunSnapshot/getUpstreamSnapshot是A可信同步内存读取，不能拿旧intent或terminal输入当当前正式open权威。begin在同recovery锁内核完整agent/sid/run/epoch和formal-generation，fsync同native-send-receipts中的channel=mcp/in-flight后立即同步onReceipt，再释放锁，C随后执行HTTP。网络/模型等待不持锁；本请求未决仍阻断所有换代、配置新建/撤销及清理。
+
+仅该adapter实例active集合确认的同完整身份/正式代次请求可并行。unknown、同PID新建adapter的孤儿、旧代次和CLI未决一律阻断，无PID/时间清除。complete/unknown短锁核原receipt/requestRef/identity/generation；完成证据有界且只存RPC终态元数据。失败保留in-flight/unknown并撤掉活跃证明；C.close双结算失败保持收据并抛MCP_SETTLEMENT_FAILED。MCP拒绝旧reconcileNativeSend的CLI admission-result与writers-terminated路径，unknown也不被晚到complete清掉。未实施MCP未知自动对账/重试接口。
+
+native-run-guard.mjs:11/21的withNativeRunLease/assertNativeRunLease沿用唯一recovery机械锁，公开lease为冻结空对象，WeakMap私有保存active/token/context，AsyncLocalStorage核本调用scope；退出后逃逸任务、无关同PID任务、不同sid或换token均拒绝。withNativeRunChange仍先查全部未决，只新增向work(lease)传参。A现有recoveryLease=withNativeRunChange wrapper保持；内部store.locked调用传该lease。禁止跨进程借父lease。相同scope重入普通方法明确NATIVE_RUN_LOCK_REENTRY，不长等自己。
+
+明确候选限制：独立CLI进程不能证明coordinator active集合，CLI与未决长MCP重叠时立即NATIVE_RUN_SEND_UNRESOLVED，官方子程序不启动，不制造新unknown；回归断言小于1秒返回。这不是原生等价最终通过。A需要结合真实集成需求/既有认证通道提出最小证明方案，B没有另造HTTP端点。普通CLI已准入后的原等待仍在锁外，语义、输出、退出保留。
+
+### 同一私密文件/ACL机制
+
+native-mcp-private-config.mjs:111导出createNativeMcpPrivateStore({directory,privateRoot})。六个普通方法自行拿同recovery锁；store.locked同名六方法要求本scope lease：两个create在单参数加lease，其余在第二options加lease。factory只准备privateRoot，不拿session锁，可在A guard内初始化后调用locked方法。
+
+upstream-open与run-config使用同一privateRoot/受ACL保护的随机UUID子目录。ref严格只有version/kind/id/generation。per-open快照含正式agent/sid/正式generation和A已验证的真实上游，只能由可信bridge/coordinator使用；intent保存opaque引用/generation。readUpstreamSnapshot必须独立提供A当前fresh正式open的expectedOpen；库不从旧文件恢复授权。A负责bootToken/daemon连接nonce及正式open组合generation，重启新open刷新后才能读入可信内存映射。旧文件即使ACL合法也不是当前授权。
+
+本地run config是独立随机32字节run bearer及本机/native-mcp路由，只存一个明确serverName；大小写冲突拒绝，不覆盖paseo、不默认strict。真实上游cap、snapshot ref不进入Claude env/mcp-config/普通job或launch receipt。verifyRunConfig仅返回path/sha256/owner/aclEvidenceId，readRunAuth只给coordinator构造C handler。创建与撤销同guard查全部未决；没有原地换cap的旁路API。
+
+实际Windows5.1/.NET ACL机制：每个目录与文件先用当前用户SID显式FullControl、关闭继承的DACL安全创建，再写正文；每次操作核root/子目录/文件owner和ACL，拒绝reparse祖先、额外主体/继承。配置按UTF8原始字节摘要校验。敏感数据仅结构化stdin/stdout在私有子进程管道内，不进命令行、env、job或日志。实际Get-Acl证据mcp-windows-acl-proof.json，Everyone增权和junction均实测拒绝。仅支持Windows；该ACL不隔离同一Windows SID的其他进程/管理员。未做断电耐久性或跨SID登录实测，不能把这些未测边界说成通过。
+
+### launcher：独立授权上下文与两代次
+
+managed-launcher.mjs:14调用verifiedNativeMcpLaunchConfig（native-mcp-private-config.mjs:175）。可信job.runtimeFile里runtime.nativeMcpPrivateRoot固定根；job.nativeMcpRunConfig只含本地ref，job.nativeMcpOpenGeneration是正式open代次。当前managed binding独立维护nativeMcpLaunchContext:{version:1,runConfig:Ref,openGeneration}；pending target则必须在原已授权takeover row.launch/spec/effect receipt中有该context，并匹配source binding的当前formal-generation。
+
+验证时在子进程自己的同recovery锁内重新assertLaunchBinding，按完整ref及独立context核job代次，再核私密文件的完整RunOwner与ACL/摘要。不能直接用ref.generation证明当前formal open；context要求MCP而job删ref也拒绝。只有验证后追加--mcp-config path；其余原参数保留。没有MCP的旧job/binding保持参数行为。pending启动许可仍不能发消息，C adapter要求committed当前run，无初始化特许旁路。
+
+ref.generation是本地config代次，adapter receipt.generation是正式open代次。A同run正式refresh保留本地route/secret/ref，在无未决的同guard中原子更新fresh上游映射/context；现有Claude不需要重读文件。旧job因旧openGeneration拒绝；明确轮换本地config后，旧ref即使文件保留也拒绝。B回归验证复用本地auth/路径与旧job/旧ref拒绝，真实长期Claude/handler撤销由A验证。
+
+A父owner/takeover必须createTerminal先返回并释放recovery锁，再等待SessionStart；子launcher验证需要自己的锁。B真实fake子进程屏障已证明该调用约定可运行、父持锁时子尚不启动Claude，释放后成功；这不等于实际daemon createTerminal/SessionStart已证明无锁环。该真实链、fresh上下文事务/失败回滚、旧handler撤销与native finishSubscriptions均归A集成实证。
+
+### 验证与证据
+
+先红测：mcp-shared-guard-red.log（缺factory）、mcp-opaque-lease-red.log（公开可变lease）、mcp-private-store-red.log（缺store）、mcp-private-launch-red.log（缺引用验证）、mcp-store-reentry-red.log（同scope自等）、mcp-corrupt-receipt-red.log（伪完成可穿gate），均退出1后对应修复。早期C close结算失败测试的cleanup因close继续抛错曾留下测试server，已修正test finally清理并停止该次测试进程；最终同场景重新通过，生产没有吞close失败。
+
+最终采用本worktree内git archive A固定f663987的stage/tests只读快照，再覆盖B当前13个源码/测试文件（mcp-build-a-snapshot.py、mcp-joint-overlay.json记录1240基线文件及逐文件SHA）。没有写A目录或连接daemon。命令：node --test tests/m6-identity.test.mjs tests/m6-run-guard.test.mjs tests/m6-cli-admission.test.mjs tests/m6-cli-pin-capture.test.mjs tests/m6-mcp-run-guard.test.mjs tests/m6-mcp-private-config.test.mjs。
+
+最终82/82、失败/跳过/取消0、退出0，mcp-joint-f663987.log。其中原identity19、run-guard19、CLI admission13、pin3、MCP guard16、private/launcher12。含官方beta.2实际factory/原方法四场景离线输出与退出对照（mcp-official-cli-proof.json）；不增加CLI finish订阅。C模块直接从7e27d1c原始git blob加载，以真实B adapter和真实本地HTTP验证并行长请求/换代阻断、关闭unknown、结算失败收据保留，没有使用C假adapter作为产品实现。上下游均本fixture随机loopback端口，真实cap未使用。
+
+13文件node --check、当前文件与覆盖SHA一致性、git diff --check全部通过（mcp-final-checks.json）。新增核心定位：native-run-guard.mjs:130真实adapter，:11私有scope lease，:102拒绝CLI对账MCP；native-mcp-private-config.mjs:26实际ACL、:111统一store、:175独立launcher上下文；tests/m6-mcp-run-guard.test.mjs:132实际C组合、tests/m6-mcp-private-config.test.mjs:88两代次、:96父子锁、:110 pending目标。
+
+交A时需重新从最终集成审阅树捕获CLI pin，因为run-guard源码hash变化。未覆盖：统一daemon实际MCP/模型完成与权限闭环、长期Claude正式refresh、所有A生命周期写者、真实父子无锁环、传统非受管终端。不能报告“竞态已整体关闭”或“原生等价通过”。本增量只提交B白名单模块/测试/API文档/本报告/无secret证据，不改A/安装包/用户配置/线上，不派活、不读长期记忆库。
