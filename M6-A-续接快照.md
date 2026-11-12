@@ -1,10 +1,14 @@
 # A 续接锚点
 
-## 最新：返工2候选（优先）
+## 最新：返工2本轮已复验通过（优先）
+
+源码9be45941599cddf57808e6394375113f3dec7eda的N1-N5/传统现代ACP已由原Opus判通过，主会话接受范围结论。仅补部署/续接/返工2报告三文档后继续产品/git稳定暂停；不合B、不改pin、不起服务。
+
+尚缺最终用户可见状态门槛：运行期daemon升级/版本不符或无法核实会暂停整轮协调，受管/传统镜像同步、创建、结束可能暂停，实际终端未必停；旧UI running/idle不能当新鲜结论。现只有日志、没有用户提示。恢复须安装/vendor兼容审核及连接恢复后的真正正式open，不绕版本门、不复用旧cap、不清unknown重发。未来须提供用户可见且不谎报已停止的状态，可靠提示通道另定，不能盲写不可信连接；本轮未实现。
 
 读 `M6-A-返工2报告.md`。N1 typed aggregate隔离到coordinator继续传统处理；N2当前client/原cause/原限额身份核验与准确未执行stop；N3/N4只用真实verified issued/owner/challenge作baseline、迟到不复活、next单flight；N5旧M5 fixture明确更新原性质。传统现代ACP按续裁保留readonly固定绑定标识/new-load共同configOptions，同值幂等其余拒绝，managed配置不变。71联合/4coor/3正式协议/17实际判据通过；删参旧失败与缺normalize动态一跳诊断exit1保留，不再补跑。
 
-最后root29844等已按账本清理，19660/19468及桥接/协调器/launcher空，C6dirty/任务单保留，unknown不清。B新候选未合/d804 pin未改，不预接新API。稳定提交后产品/git暂停给主会话/原Opus；传统完整发送、长MCP/CLI并行、在途unknown、60min/模型/UI/迁移门槛仍在。
+最后root29844等已按账本清理，19660/19468及桥接/协调器/launcher空，C6dirty/任务单保留，unknown不清。B新候选未合/d804 pin未改，不预接新API。产品/git继续暂停；传统完整发送、长MCP/CLI并行、在途unknown、60min/模型/UI/迁移门槛仍在。持锁scheduleStop漏传lease的即时拒绝建议保留内部契约债务，生产调用点已核，本次不扩改。
 
 ## 最新续接：1596 返工1候选（优先于下文历史记录）
 
