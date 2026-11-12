@@ -1,0 +1,70 @@
+{
+    "runId":  "selfcheck-20261112-130038",
+    "version":  1,
+    "before16868":  [
+                        {
+                            "LocalAddress":  "fd7a:115c:a1e0::9101:dc4",
+                            "LocalPort":  16868,
+                            "OwningProcess":  42080
+                        },
+                        {
+                            "LocalAddress":  "127.0.0.1",
+                            "LocalPort":  16868,
+                            "OwningProcess":  5596
+                        },
+                        {
+                            "LocalAddress":  "100.107.13.96",
+                            "LocalPort":  16868,
+                            "OwningProcess":  42080
+                        }
+                    ],
+    "passed":  true,
+    "ports":  [
+                  1360,
+                  1361,
+                  1362
+              ],
+    "after16868":  [
+                       {
+                           "LocalAddress":  "fd7a:115c:a1e0::9101:dc4",
+                           "LocalPort":  16868,
+                           "OwningProcess":  42080
+                       },
+                       {
+                           "LocalAddress":  "127.0.0.1",
+                           "LocalPort":  16868,
+                           "OwningProcess":  5596
+                       },
+                       {
+                           "LocalAddress":  "100.107.13.96",
+                           "LocalPort":  16868,
+                           "OwningProcess":  42080
+                       }
+                   ],
+    "realPaseoUnchanged":  true,
+    "afterStop":  [
+                      {
+                          "LocalAddress":  "fd7a:115c:a1e0::9101:dc4",
+                          "LocalPort":  16868,
+                          "OwningProcess":  42080
+                      },
+                      {
+                          "LocalAddress":  "127.0.0.1",
+                          "LocalPort":  16868,
+                          "OwningProcess":  5596
+                      },
+                      {
+                          "LocalAddress":  "100.107.13.96",
+                          "LocalPort":  16868,
+                          "OwningProcess":  42080
+                      }
+                  ],
+    "daemonPid":  5284,
+    "listenersAfterStart":  [
+                                {
+                                    "LocalAddress":  "127.0.0.1",
+                                    "LocalPort":  1360,
+                                    "OwningProcess":  22428
+                                }
+                            ]
+}

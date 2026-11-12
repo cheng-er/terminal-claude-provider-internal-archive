@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "root": "C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\selfcheck-20261112-130038",
+  "registry": "C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\selfcheck-20261112-130038\\registry",
+  "privateRoot": "C:\\Users\\绋嬬幆瀹嘰\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\selfcheck-20261112-130038\\private",
+  "httpsPort": 1362,
+  "tlsRef": {
+    "version": 1,
+    "kind": "registry-tls",
+    "id": "59ae4b4f-b1d2-4af4-b3c6-3f00a3191352",
+    "sha256": "ad56c104c190e4057a5bf91dccc69012c9078634c247bfd9cfced5d8c85b336f"
+  },
+  "caSha256": "8452ba47512c36d4d979202d38b6cdd7907ca5f43958bcabe1477d48e4463ec6",
+  "leafSha256": "fc5aa75b48d51c5330fdcb1fd9c77b1551c74752d8e6da730c61648290461c1d",
+  "leafSpkiSha256": "a01661e730019f5a6cbd5b1d6ecc67eed5ae7c543c32c0dada57d2e53caf662f",
+  "claudeSha256": "14319838b3f355e0398c13569a90270bce4fc68f25189f58c59b03dadae0e6d5",
+  "wrongCa": null,
+  "lockReleased": true
+}
+C:\Users\程环宇\.paseo\worktrees\1qvms7fx\terminal-native-ds3b2-https-e2e-1112\artifacts\m6-https\selfcheck-20261112-130038
