@@ -1,0 +1,41 @@
+{
+  "commit": "733c6a306f7b355d15699263b4bd0b8d6d0677d4",
+  "runtime": "v26.13.0",
+  "testSHA256": "539ee1bcf6fd36f213befe33115d63c23436b342e438cfbb82e69097f14813f9",
+  "moduleSHA256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+  "realStallReproduced": false,
+  "experiments": [
+    {
+      "name": "baseline",
+      "exitCode": 0,
+      "signal": null,
+      "ownerDeadlineMs": 5000,
+      "timedOut": false,
+      "durationMs": 140
+    },
+    {
+      "name": "lower-bind-failure",
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "ownerDeadlineMs": 1600,
+      "timedOut": true,
+      "durationMs": 1640
+    },
+    {
+      "name": "body-fails-with-pending-begin",
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "ownerDeadlineMs": 1600,
+      "timedOut": true,
+      "durationMs": 1648
+    },
+    {
+      "name": "one-bind-retry",
+      "exitCode": 0,
+      "signal": null,
+      "ownerDeadlineMs": 5000,
+      "timedOut": false,
+      "durationMs": 137
+    }
+  ]
+}

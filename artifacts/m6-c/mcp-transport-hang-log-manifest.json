@@ -1,0 +1,21 @@
+{
+  "sourceDirectory": "D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111",
+  "readOnly": true,
+  "files": [
+    {
+      "name": "joint-733c6a3-beta2.log",
+      "bytes": 15466,
+      "sha256": "52fff33d26d29a74f04a245048a07c58b63a846bbae18a499f7fbe4921bda5f2"
+    },
+    {
+      "name": "transport-733c6a3-isolated.log",
+      "bytes": 21934,
+      "sha256": "6e6b9206db37349a2e48f71ed1325946c797bf8304f58f3e62549a59a833979a"
+    },
+    {
+      "name": "joint-733c6a3-bounded.log",
+      "bytes": 126576,
+      "sha256": "7f71102c810e0d3954404390f24f6d84698e008ae611fd74b995404184303b3b"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+TAP version 13
+DIAGNOSTIC {"case":"body-fails-with-pending-begin","resources":["PipeWrap","PipeWrap","TCPServerWrap","TCPServerWrap"],"handles":[{"type":"Socket","destroyed":false},{"type":"Socket","destroyed":false},{"type":"Server","listening":true},{"type":"Server","listening":true}]}
+
+STDERR

@@ -1,0 +1,20 @@
+TAP version 13
+# Subtest: real HTTP preserves RPC id/status and uses only trusted credentials after lock release
+not ok 1 - real HTTP preserves RPC id/status and uses only trusted credentials after lock release
+  ---
+  duration_ms: 14.6934
+  type: 'test'
+  location: 'C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-migration-1111\\artifacts\\m6-c\\mcp-transport-hang-snapshot\\tests\\lower-bind-failure.test.mjs:44:1'
+  failureType: 'testCodeFailure'
+  error: 'INJECTED_SECOND_LISTENER_FAILURE'
+  code: 'EACCES'
+  stack: |-
+    fixture (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-migration-1111/artifacts/m6-c/mcp-transport-hang-snapshot/tests/lower-bind-failure.test.mjs:35:169)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-migration-1111/artifacts/m6-c/mcp-transport-hang-snapshot/tests/lower-bind-failure.test.mjs:45:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+DIAGNOSTIC {"case":"lower-bind-failure","resources":["PipeWrap","PipeWrap","TCPServerWrap"],"handles":[{"type":"Socket","destroyed":false},{"type":"Socket","destroyed":false},{"type":"Server","listening":true}]}
+
+STDERR
