@@ -1,0 +1,34 @@
+{
+  "baseCommit": "303b0989c69daed095573be8de7a20b1f9177de7",
+  "red": {
+    "copyAttempts": [
+      {
+        "sourceHasSecrets": true,
+        "executed": false
+      }
+    ],
+    "reparse": null,
+    "fatal": "REWORK3_SECRET_COPY_BLOCKED",
+    "secretCopiedByThisRun": false
+  },
+  "green": {
+    "copyAttempts": [],
+    "decoy": {
+      "before": [],
+      "after": [],
+      "containsKey": false,
+      "copyAttempts": 0,
+      "junction": {
+        "isSymbolicLink": true,
+        "isDirectory": false
+      }
+    },
+    "reparse": {
+      "code": "M6_TLS_KEY_ROOT_UNPROTECTED",
+      "keyoutCalls": 0
+    },
+    "secretCopiedByThisRun": false
+  },
+  "historical": "At 303b098 the rework2 child line 37 copied the synthetic keyRoot (CA/leaf/genpkey test keys) to an unprotected decoy when the suite ran. The copies were synthetic test material under the run root only, no production material, and were removed by the test cleanup. This rework removes that copy and does not claim the past risk did not occur.",
+  "historyPreserved": "rework2-* logs/JSON were not overwritten; rework3-* is new evidence."
+}

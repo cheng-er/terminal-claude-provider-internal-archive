@@ -1,0 +1,73 @@
+{
+  "exit": 0,
+  "signal": null,
+  "output": {
+    "cases": [
+      {
+        "name": "makeCa",
+        "code": "M6_TLS_KEY_ROOT_UNPROTECTED",
+        "keyoutCalls": 0
+      },
+      {
+        "name": "makeLeaf",
+        "code": "M6_TLS_KEY_ROOT_UNPROTECTED",
+        "keyoutCalls": 0
+      },
+      {
+        "name": "makeKey",
+        "code": "M6_TLS_KEY_ROOT_UNPROTECTED",
+        "keyoutCalls": 0
+      }
+    ],
+    "normal": {
+      "ok": true,
+      "keyoutCalls": 3
+    },
+    "reparse": null,
+    "cleanup": true,
+    "fatal": {
+      "code": "REWORK3_SECRET_COPY_BLOCKED",
+      "message": "REWORK3_SECRET_COPY_BLOCKED"
+    },
+    "keyouts": [
+      {
+        "keyPath": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\129edfd2\\r2a-57e02cc8-91f1-455d-aaf3-ff5e1f0fd6d3\\pki\\ca-key-setup-7f8a0faf-55d1-4f37-8da9-968798c706f7.pem",
+        "secure": true,
+        "executed": true
+      },
+      {
+        "keyPath": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\129edfd2\\r2a-57e02cc8-91f1-455d-aaf3-ff5e1f0fd6d3\\pki\\leaf-key-setup-leaf-8b35d79f-69aa-48bf-8d31-129e09a1c0f2.pem",
+        "secure": true,
+        "executed": true
+      },
+      {
+        "keyPath": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\129edfd2\\r2a-57e02cc8-91f1-455d-aaf3-ff5e1f0fd6d3\\pki\\setup-key-0801ade2-741a-4a14-a1f5-771c11ead94e.pem",
+        "secure": true,
+        "executed": true
+      },
+      {
+        "keyPath": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\129edfd2\\r2a-57e02cc8-91f1-455d-aaf3-ff5e1f0fd6d3\\pki\\ca-key-ok-ca-7cd45ccc-7404-4adc-918d-67794276bfb6.pem",
+        "secure": true,
+        "executed": true
+      },
+      {
+        "keyPath": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\129edfd2\\r2a-57e02cc8-91f1-455d-aaf3-ff5e1f0fd6d3\\pki\\leaf-key-ok-leaf-ff70445f-a9b8-4e6d-b14e-cd4e89734191.pem",
+        "secure": true,
+        "executed": true
+      },
+      {
+        "keyPath": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\129edfd2\\r2a-57e02cc8-91f1-455d-aaf3-ff5e1f0fd6d3\\pki\\ok-key-dc483aad-b91d-4c45-9289-7ea0de6b17db.pem",
+        "secure": true,
+        "executed": true
+      }
+    ],
+    "copyAttempts": [
+      {
+        "source": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\129edfd2\\r2a-57e02cc8-91f1-455d-aaf3-ff5e1f0fd6d3\\pki",
+        "dest": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds-tls-store-1112\\.m6tls\\129edfd2\\r2a-57e02cc8-91f1-455d-aaf3-ff5e1f0fd6d3\\decoy-root",
+        "sourceHasSecrets": true,
+        "executed": false
+      }
+    ]
+  }
+}

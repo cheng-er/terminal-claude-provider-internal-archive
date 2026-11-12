@@ -1,0 +1,19 @@
+﻿鈻?R2a every key generation path rechecks the current protected keyRoot before OpenSSL
+  鉁?makeCa rejects before OpenSSL and writes no key (0.4418ms)
+  鉁?makeLeaf rejects before OpenSSL and writes no key (0.0635ms)
+  鉁?makeKey rejects before OpenSSL and writes no key (0.0536ms)
+  鉁?reparse root rejects before OpenSSL and writes no key (0.059ms)
+  鉁?normal CA/leaf/key generation after ACL restore still succeeds (0.0916ms)
+  鉁?all executed OpenSSL keyouts saw a currently protected parent (0.067ms)
+  鉁?reparse decoy stayed empty and no key copy was attempted (0.3453ms)
+鉁?R2a every key generation path rechecks the current protected keyRoot before OpenSSL (7791.1906ms)
+鈩?child exit=0 signal=null
+鈩?tests 8
+鈩?suites 0
+鈩?pass 8
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 7874.7957
+EXIT=0

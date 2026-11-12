@@ -1,0 +1,30 @@
+{
+  "baseCommit": "303b0989c69daed095573be8de7a20b1f9177de7",
+  "branch": "terminal-native-ds-tls-store-1112",
+  "files": {
+    "tests/m6-mcp-registry-tls-rework2-child.mjs": {
+      "sha256": "452f4a2b10f94aa88c3d6ada2d92e60935da8242a3703f4f7a44a5b0ee605096",
+      "bytes": 4858
+    },
+    "tests/m6-mcp-registry-tls-rework2.test.mjs": {
+      "sha256": "421119c3c18a86acac88a2ea6b79da2effed17fba0b99e53179bc4b456537fe0",
+      "bytes": 2340
+    },
+    "stage/terminal-chat/native-mcp-registry-tls.mjs": {
+      "sha256": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266",
+      "bytes": 17716
+    },
+    "stage/terminal-chat/native-mcp-private-config.mjs": {
+      "sha256": "9cd30f624b22fd082a821e6253d5e88ae514d982f6cd9a9ce830071a49ac567c",
+      "bytes": 15377
+    },
+    "tests/m6-mcp-registry-tls-fixtures.mjs": {
+      "sha256": "a8e2b5e77eb6c447180d01f7855142ca2c811eca4b6418771ab31d98069b8bae",
+      "bytes": 8589
+    },
+    "C:/Program Files/Git/usr/bin/openssl.exe": {
+      "sha256": "063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4",
+      "bytes": 1005028
+    }
+  }
+}

@@ -1,0 +1,37 @@
+﻿鉁?R2a every key generation path rechecks the current protected keyRoot before OpenSSL (7252.0613ms)
+鈩?child exit=0 signal=null
+鈩?tests 1
+鈩?suites 0
+鈩?pass 0
+鈩?fail 1
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 7337.9752
+
+鉁?failing tests:
+
+test at tests\m6-mcp-registry-tls-rework2.test.mjs:7:1
+鉁?R2a every key generation path rechecks the current protected keyRoot before OpenSSL (7252.0613ms)
+  AssertionError [ERR_ASSERTION]: R2a child fatal: {"code":"REWORK3_SECRET_COPY_BLOCKED","message":"REWORK3_SECRET_COPY_BLOCKED"}
+  + actual - expected
+
+  + {
+  +   code: 'REWORK3_SECRET_COPY_BLOCKED',
+  +   message: 'REWORK3_SECRET_COPY_BLOCKED'
+  + }
+  - undefined
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-tls-store-1112/tests/m6-mcp-registry-tls-rework2.test.mjs:13:9)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { code: 'REWORK3_SECRET_COPY_BLOCKED', message: 'REWORK3_SECRET_COPY_BLOCKED' },
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+EXIT=1

@@ -1,0 +1,38 @@
+{
+  "baseCommit": "303b0989c69daed095573be8de7a20b1f9177de7",
+  "outerTimeoutMs": 120000,
+  "note": "Exit codes are the actual Node test process exits; the child exits 0 in both runs because it records the guard/decoy result. Signal was not raised. The red run intentionally blocks fs.cpSync before any secret copy, so no synthetic private key is written to the decoy.",
+  "commands": [
+    {
+      "name": "rework3-red-fixed-303b098",
+      "argv": ["node", "--test", "--test-timeout=45000", "tests/m6-mcp-registry-tls-rework2.test.mjs"],
+      "env": {"M6_TLS_SHORT_ROOT": "1", "M6_REWORK3_RED": "1"},
+      "exit": 1,
+      "signal": null,
+      "durationMs": 7337.9752,
+      "counts": "1 test / 0 pass / 1 fail; child fatal REWORK3_SECRET_COPY_BLOCKED; copyAttempts=1 executed=false",
+      "childExit": 0,
+      "log": "rework3-red-tap.log",
+      "json": "rework3-r2b-red.json"
+    },
+    {
+      "name": "rework3-green",
+      "argv": ["node", "--test", "--test-timeout=45000", "tests/m6-mcp-registry-tls-rework2.test.mjs"],
+      "env": {"M6_TLS_SHORT_ROOT": "1"},
+      "exit": 0,
+      "signal": null,
+      "durationMs": 7874.7957,
+      "counts": "8 tests / 8 pass / 0 fail; child exit 0"
+      ,"childExit": 0,
+      "log": "rework3-green-tap.log",
+      "json": "rework3-r2b-green.json"
+    }
+  ],
+  "checks": [
+    {"name": "node --check changed test JS", "exit": 0},
+    {"name": "git diff 303b098 -- stage tests/m6-mcp-registry-tls-fixtures.mjs", "result": "empty"},
+    {"name": "git -c core.whitespace=cr-at-eol diff --check", "exit": 0},
+    {"name": "secret/PEM scan", "result": "clean"},
+    {"name": "source hashes", "file": "rework3-source-hashes.json", "match": true}
+  ]
+}
