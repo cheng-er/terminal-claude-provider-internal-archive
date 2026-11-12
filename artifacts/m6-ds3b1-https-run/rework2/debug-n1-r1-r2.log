@@ -1,0 +1,13 @@
+鉁?G7 replacing the coordinator lock rejects the next old HTTPS route request before any listener monitor (13951.0326ms)
+鉁?G6 a receipt settlement write failure rejects close and preserves the exact in-flight evidence (12654.2313ms)
+鉁?G8 expanded prepareRun degradation covers MCP_TLS/MCP_PRIVATE positives, blocking codes, aggregates and non-MCP errors (268.188ms)
+鉁?G8 switch degradation matrix covers TLS/PRIVATE positives and all blocking classes (338.0032ms)
+鈩?tests 4
+鈩?suites 0
+鈩?pass 4
+鈩?fail 0
+鈩?cancelled 0
+鈩?skipped 0
+鈩?todo 0
+鈩?duration_ms 27348.8211
+EXIT=0

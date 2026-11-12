@@ -51,13 +51,15 @@ export class ManagedOwner{
  }
  mcpDegradable(error){return blockedRunCodes.has(error.code)&&!['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT'].includes(error.code);}
  mcpRunDegradable(error){
-  const blocked=new Set(['MCP_RUN_UNRESOLVED','MCP_RECEIPT_UNRESOLVED','MCP_SETTLEMENT_FAILED','MCP_RECEIPT_MISMATCH','MCP_EVIDENCE_INVALID']);
-  const allowed=(value,seen=new WeakSet())=>{
-   if(!value||typeof value!=='object'||seen.has(value))return false;
-   seen.add(value);
+  const blocked=new Set(['MCP_RUN_UNRESOLVED','MCP_RECEIPT_UNRESOLVED','MCP_SETTLEMENT_FAILED','MCP_RECEIPT_MISMATCH','MCP_EVIDENCE_INVALID']),memo=new WeakMap();
+  const allowed=(value,path=new Set())=>{
+   if(!value||typeof value!=='object')return false;
+   if(memo.has(value))return memo.get(value);
+   if(path.has(value))return false;
+   path.add(value);
    const children=[...(Array.isArray(value.errors)?value.errors:[]),...('cause'in value&&value.cause!==undefined?[value.cause]:[])];
-   if(children.length)return children.every(child=>allowed(child,seen))&&(typeof value.code!=='string'||value.code.startsWith('MCP_')&&!blocked.has(value.code));
-   return typeof value.code==='string'&&value.code.startsWith('MCP_')&&!blocked.has(value.code)&&!value.code.startsWith('NATIVE_RUN_');
+   const result=children.length?children.every(child=>allowed(child,path))&&(typeof value.code!=='string'||value.code.startsWith('MCP_')&&!blocked.has(value.code)):typeof value.code==='string'&&value.code.startsWith('MCP_')&&!blocked.has(value.code)&&!value.code.startsWith('NATIVE_RUN_');
+   path.delete(value);memo.set(value,result);return result;
   };
   return allowed(error);
  }

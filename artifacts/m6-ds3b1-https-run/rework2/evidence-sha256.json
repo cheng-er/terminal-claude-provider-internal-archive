@@ -1,0 +1,62 @@
+{
+  "createdAt": "2026-11-12T19:58:47.222Z",
+  "baseline": "985e45b8fcf674b71b009e47f77ec1f6e279f851",
+  "logs": [
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/debug-n1-r1-r2.log",
+      "bytes": 593,
+      "sha256": "e7d397cf69839e7b3124f5ec17f283d2184de7c5d3042099e6ce1fb2026454a3"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/ds1b-private12.log",
+      "bytes": 3190,
+      "sha256": "376f7dd4c27183acc2e4ae2e358f08365268a64e296a4aef6b613d6cd79e444f"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/ds3a-regression.log",
+      "bytes": 2558,
+      "sha256": "000844607cee8cc205d3a94f42fc203eb5454c2e6c0d6b76f682f439d30c90c7"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/green-node24.log",
+      "bytes": 1811,
+      "sha256": "f13ac2d9dd382a594a51825b2bf5daaae0d9fd0a6554239194e0b62e8345fc7c"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/green-system.log",
+      "bytes": 1809,
+      "sha256": "e9e1914038d62d2f12d87ac0386baf97e8ef9f03509b1ae4e8c883f344528cb6"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/http19.log",
+      "bytes": 2194,
+      "sha256": "ff071742a0d2f03d4e177492e82755d0ebdabee2d693f973251825ce8d4d0d16"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/mut-r1-7-lock-check.log",
+      "bytes": 1070,
+      "sha256": "2d4308e725658acd5e785f7c493734c0e389430dd2941571a0e9cf5434a157b1"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/mut-r2-settlement-swallow.log",
+      "bytes": 1019,
+      "sha256": "a795ba74c4e7f84e0932f11a1ff3a1392b0d815aa0e652dae6da53171959e064"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/r1-7-lock-on-985e45b.log",
+      "bytes": 243,
+      "sha256": "774a5749039979357893805f443b7d9bb19d3d0fd9717e006c426d82ac6a04be"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/red-n1-duplicate-shared-on-985e45b.log",
+      "bytes": 1011,
+      "sha256": "2102da2546e98da687384cddc7a9bf53fc97337891be05a435dd80fba683cdc0"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/regression-targeted.log",
+      "bytes": 3470,
+      "sha256": "8053514bbbbca269d820d4371cf98f6f7c544baeb7d8e732de7e89a4dfc0ba08"
+    }
+  ],
+  "note": "DS3b-1 rework2 evidence; product hashes in hashes.json."
+}

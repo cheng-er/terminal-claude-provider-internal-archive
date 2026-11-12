@@ -1,0 +1,321 @@
+{
+  "job": "DS3b-1 rework2 N1 shared-reference cycle fix, R1-7 lock replacement, R2 settlement write failure, switch matrix",
+  "baseline": "985e45b8fcf674b71b009e47f77ec1f6e279f851",
+  "branch": "terminal-native-ds3a-coordinator-tls-1112",
+  "systemNode": "v26.13.0",
+  "node24": {
+    "path": "D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe",
+    "sha256": "1c331340fa6cac5e4294725959070a143fa0507195a78ad77eed7943f719aac9"
+  },
+  "openssl": {
+    "path": "C:/Program Files/Git/usr/bin/openssl.exe",
+    "sha256": "063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4"
+  },
+  "changedFiles": [
+    {
+      "file": "stage/terminal-chat/managed-owner.mjs",
+      "baselineSha256": "80e6ac2db088f314811a9f2d6eeada7fda27ad4d0ef6bd7dc1b8416e0b1ad10b",
+      "currentSha256": "7c839cb3d978c3d128e7b709e2ff9f4a5933fced6f43dbe42679dabdb1e54d55",
+      "changed": true
+    }
+  ],
+  "verifiedModulesUnchanged": [
+    {
+      "file": "stage/terminal-chat/native-mcp-registry-tls.mjs",
+      "sha256": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266",
+      "baselineSha256": "a83ebb1db522307faf5820c508eb3b094f5528cf8fb936153a86584b76d42266",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-tls-listener.mjs",
+      "sha256": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354",
+      "baselineSha256": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-transport.mjs",
+      "sha256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+      "baselineSha256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-run-guard.mjs",
+      "sha256": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+      "baselineSha256": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/hook-request-target.mjs",
+      "sha256": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3",
+      "baselineSha256": "827a7666186da5fafa7fc2a2f07a367ba7abe51d066ebcba4719a4e63c6769a3",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/hook-server.mjs",
+      "sha256": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade",
+      "baselineSha256": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-private-config.mjs",
+      "sha256": "88ca55fab3b8da3796737172c5f281a99350219b3e8a90379c9eff2213d6f6be",
+      "baselineSha256": "88ca55fab3b8da3796737172c5f281a99350219b3e8a90379c9eff2213d6f6be",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/managed-launcher.mjs",
+      "sha256": "fed4ccfc39064a034e42d798f3e36b8fd89b40d128b1372195da35caa65375e1",
+      "baselineSha256": "fed4ccfc39064a034e42d798f3e36b8fd89b40d128b1372195da35caa65375e1",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-launch-trust.mjs",
+      "sha256": "4d7e35cb22c60e61b177d60cf625dfb6e11419df2407ef20e76d8313af0bd9ca",
+      "baselineSha256": "4d7e35cb22c60e61b177d60cf625dfb6e11419df2407ef20e76d8313af0bd9ca",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-context.mjs",
+      "sha256": "6b25fb7e8d9f56205586442f36c03478dc9c6630baa986ca73e404d6102a9d59",
+      "baselineSha256": "6b25fb7e8d9f56205586442f36c03478dc9c6630baa986ca73e404d6102a9d59",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-admission.mjs",
+      "sha256": "c93a0959c89857c6c4a2810b634f6cca2fa8e4214abd1cddf1fdc373bf674ba3",
+      "baselineSha256": "c93a0959c89857c6c4a2810b634f6cca2fa8e4214abd1cddf1fdc373bf674ba3",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-open.mjs",
+      "sha256": "d74206099598c127a589d7e98662457db184ef1a2a00dd2a3c42b35d75dd32c2",
+      "baselineSha256": "d74206099598c127a589d7e98662457db184ef1a2a00dd2a3c42b35d75dd32c2",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-refresh.mjs",
+      "sha256": "459c153660161be0e40a5ba7016d736c79237aafe1e41f7430bfbb5f0672f2f5",
+      "baselineSha256": "459c153660161be0e40a5ba7016d736c79237aafe1e41f7430bfbb5f0672f2f5",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/coordinator-lease.mjs",
+      "sha256": "9bd2ffe70994b0cc8dd100c698ab0f94501557aa9fd12065b6b257f3b3194d93",
+      "baselineSha256": "9bd2ffe70994b0cc8dd100c698ab0f94501557aa9fd12065b6b257f3b3194d93",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/managed-boot.mjs",
+      "sha256": "d2ba2079a8a07098760040ebf552525979ebc212c8c13fab85751586d6b2d1a2",
+      "baselineSha256": "d2ba2079a8a07098760040ebf552525979ebc212c8c13fab85751586d6b2d1a2",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/hook-interactions.mjs",
+      "sha256": "212a7cee9430ff27aa6d88fea788307ad479726488aefb3ce30355f37000fad7",
+      "baselineSha256": "212a7cee9430ff27aa6d88fea788307ad479726488aefb3ce30355f37000fad7",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/coordinator.mjs",
+      "sha256": "4253a8ac513bbded8f88e5573ae7346515829575d89bd04b21b961f4d8f3c8c4",
+      "baselineSha256": "4253a8ac513bbded8f88e5573ae7346515829575d89bd04b21b961f4d8f3c8c4",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/managed-bridge.mjs",
+      "sha256": "6bfb688cbd8708f8a0e4b37617144eabb8aed5baf27fa6736f94b9261655e8d6",
+      "baselineSha256": "6bfb688cbd8708f8a0e4b37617144eabb8aed5baf27fa6736f94b9261655e8d6",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/native-mcp-coordinator.mjs",
+      "sha256": "4ffc8f54e518591eb04074244fea605e175541d3e8fefd5f384adbbeb50614be",
+      "baselineSha256": "4ffc8f54e518591eb04074244fea605e175541d3e8fefd5f384adbbeb50614be",
+      "unchanged": true
+    },
+    {
+      "file": "stage/terminal-chat/takeover-worker.mjs",
+      "sha256": "01e9e334631d779d88db3c2ffbe4dfccaaf2e58d83102a602b670ca7920699f1",
+      "baselineSha256": "01e9e334631d779d88db3c2ffbe4dfccaaf2e58d83102a602b670ca7920699f1",
+      "unchanged": true
+    }
+  ],
+  "evidence": [
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/debug-n1-r1-r2.log",
+      "bytes": 593,
+      "sha256": "e7d397cf69839e7b3124f5ec17f283d2184de7c5d3042099e6ce1fb2026454a3"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/ds1b-private12.log",
+      "bytes": 3190,
+      "sha256": "376f7dd4c27183acc2e4ae2e358f08365268a64e296a4aef6b613d6cd79e444f"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/ds3a-regression.log",
+      "bytes": 2558,
+      "sha256": "000844607cee8cc205d3a94f42fc203eb5454c2e6c0d6b76f682f439d30c90c7"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/green-node24.log",
+      "bytes": 1811,
+      "sha256": "f13ac2d9dd382a594a51825b2bf5daaae0d9fd0a6554239194e0b62e8345fc7c"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/green-system.log",
+      "bytes": 1809,
+      "sha256": "e9e1914038d62d2f12d87ac0386baf97e8ef9f03509b1ae4e8c883f344528cb6"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/http19.log",
+      "bytes": 2194,
+      "sha256": "ff071742a0d2f03d4e177492e82755d0ebdabee2d693f973251825ce8d4d0d16"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/mut-r1-7-lock-check.log",
+      "bytes": 1070,
+      "sha256": "2d4308e725658acd5e785f7c493734c0e389430dd2941571a0e9cf5434a157b1"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/mut-r2-settlement-swallow.log",
+      "bytes": 1019,
+      "sha256": "a795ba74c4e7f84e0932f11a1ff3a1392b0d815aa0e652dae6da53171959e064"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/r1-7-lock-on-985e45b.log",
+      "bytes": 243,
+      "sha256": "774a5749039979357893805f443b7d9bb19d3d0fd9717e006c426d82ac6a04be"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/red-n1-duplicate-shared-on-985e45b.log",
+      "bytes": 1011,
+      "sha256": "2102da2546e98da687384cddc7a9bf53fc97337891be05a435dd80fba683cdc0"
+    },
+    {
+      "file": "artifacts/m6-ds3b1-https-run/rework2/regression-targeted.log",
+      "bytes": 3470,
+      "sha256": "8053514bbbbca269d820d4371cf98f6f7c544baeb7d8e732de7e89a4dfc0ba08"
+    }
+  ],
+  "commands": [
+    {
+      "name": "new-suite-system",
+      "command": "M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-https-coordinator.test.mjs",
+      "exit": 0,
+      "tests": 16,
+      "pass": 16,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 173924.1335,
+      "log": "green-system.log"
+    },
+    {
+      "name": "new-suite-node24",
+      "command": "same + node24",
+      "exit": 0,
+      "tests": 16,
+      "pass": 16,
+      "fail": 0,
+      "durationMs": 176193.7348,
+      "log": "green-node24.log"
+    },
+    {
+      "name": "n1-red-985e45b",
+      "command": "985e45b copy --test-name-pattern='G8 expanded'",
+      "exit": 1,
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "note": "duplicate AggregateError members were blocked",
+      "log": "red-n1-duplicate-shared-on-985e45b.log"
+    },
+    {
+      "name": "r1-7-lock-985e45b",
+      "command": "985e45b copy --test-name-pattern='G7 replacing the coordinator lock'",
+      "exit": 0,
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "durationMs": 13988.699,
+      "log": "r1-7-lock-on-985e45b.log"
+    },
+    {
+      "name": "r1-7-mutation",
+      "command": "delete getRunSnapshot pid/token condition; lock test",
+      "exit": 1,
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "note": "200 !== 503",
+      "log": "mut-r1-7-lock-check.log"
+    },
+    {
+      "name": "r2-settlement-mutation",
+      "command": "native-run-guard settlement save swallows; G6 settlement test",
+      "exit": 1,
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "note": "Missing expected rejection",
+      "log": "mut-r2-settlement-swallow.log"
+    },
+    {
+      "name": "ds3a-regression",
+      "command": "M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-coordinator-tls.test.mjs",
+      "exit": 0,
+      "tests": 26,
+      "pass": 26,
+      "fail": 0,
+      "durationMs": 108424.0935,
+      "log": "ds3a-regression.log"
+    },
+    {
+      "name": "ds1b-private12",
+      "command": "M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs tests/m6-mcp-private-config.test.mjs",
+      "exit": 0,
+      "tests": 25,
+      "pass": 25,
+      "fail": 0,
+      "durationMs": 92092.9216,
+      "log": "ds1b-private12.log"
+    },
+    {
+      "name": "targeted-regressions",
+      "command": "node --test --test-timeout=45000 <six files>",
+      "exit": 0,
+      "tests": 36,
+      "pass": 36,
+      "fail": 0,
+      "durationMs": 84326.5326,
+      "log": "regression-targeted.log"
+    },
+    {
+      "name": "http19",
+      "command": "node --test --test-timeout=45000 tests/r3/m5-3-http.test.mjs tests/r3/m5-3b-multi.test.mjs tests/m6-http-namespace.test.mjs",
+      "exit": 0,
+      "tests": 19,
+      "pass": 19,
+      "fail": 0,
+      "durationMs": 3278.2655,
+      "log": "http19.log"
+    }
+  ],
+  "resources": {
+    "leftoverNodeProcessesOfWorktree": 0,
+    "ourListeningSockets": 0,
+    "forbiddenPortsPreexisting": [
+      16868,
+      18468
+    ],
+    "forbiddenPortsTouched": false,
+    "shortRootRemoved": true,
+    "tempMutationAndRedCopiesRemoved": true
+  },
+  "outOfScope": [
+    "DS3b-2 isolated runtime and real daemon/Claude",
+    "real upstream business MCP",
+    "deployment/rotation"
+  ]
+}

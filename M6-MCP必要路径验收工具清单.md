@@ -181,6 +181,23 @@ R5 只补测试，不改产品：新增 `tests/m6-mcp-coordinator-tls-early-list
 
 说明：R1 的旧 7 项→新断言映射见实施报告「返工 1」表；R2 的 fixture close 已传播 mcp.close/listener.close，`dispose` 仅供 `t.after` 尽力清理。扩大降级由 `ManagedOwner.mcpRunDegradable` 承担，acceptMcp 的 `mcpDegradable` 不变。
 
+### 3d-2 返工 2（N1 共享引用 / R1-7 锁替换 / R2 结算写失败 / switch 矩阵）
+
+| 项目 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| 返工 2 新 HTTPS suite 绿（系统 Node） | `M6_TLS_SHORT_ROOT=1 node --test --test-timeout=45000 tests/m6-mcp-https-coordinator.test.mjs` | 16 tests / 16 pass / 0 fail / 0 skip / 0 cancel；exit 0；173.92s | `artifacts/m6-ds3b1-https-run/rework2/green-system.log` |
+| 返工 2 新 HTTPS suite 绿（固定 Node24） | 同命令 + Node24 | 16/16；exit 0；176.19s | `rework2/green-node24.log` |
+| N1 正例红（985e45b） | `--test-name-pattern='G8 expanded'` 在 985e45b 副本 | 0/1 fail（重复成员） | `rework2/red-n1-duplicate-shared-on-985e45b.log` |
+| R1-7 产品已满足（985e45b） | `--test-name-pattern='G7 replacing the coordinator lock'` | 1/1 pass | `rework2/r1-7-lock-on-985e45b.log` |
+| R1-7 辨错变异 | 副本删除 `getRunSnapshot` pid/token 条件后同 pattern | 0/1 fail；200 !== 503 | `rework2/mut-r1-7-lock-check.log` |
+| R2 结算写失败辨错变异 | 副本让 `native-run-guard` settlement save 吞异常；G6 settlement pattern | 0/1 fail；Missing expected rejection | `rework2/mut-r2-settlement-swallow.log` |
+| DS3a 回归 | 同 §3d DS3a 命令 | 26/26；exit 0；108.42s | `rework2/ds3a-regression.log` |
+| DS1b + private12 | 同 §3d DS1b 命令 | 25/25；exit 0；92.09s | `rework2/ds1b-private12.log` |
+| 定点回归六文件 | 同 §3c 六文件命令 | 36/36；exit 0；84.33s | `rework2/regression-targeted.log` |
+| HTTP19 | 同 §3c HTTP19 命令（先建 `tests/r3/tmp`） | 19/19；exit 0；3.28s | `rework2/http19.log` |
+
+说明：N1 只拒绝递归路径上的真实环，重复成员/共享 cause 属降级正例；R1-7 为真实 HTTPS 请求期锁核对，R2-补充为精确 `attemptId` 的 settlement 写 EIO。switch 矩阵 11 项见测试 `G8 switch degradation matrix ...`。
+
 ## 4. 上游 261 项联合基线（仅引用，不在本段重跑）
 
 - 命令入口：`node tests/m6/run-integrated-ebb9.mjs`；实际 Node 参数含 `--test-timeout=45000 --test-concurrency=6 --test-reporter=tap`。

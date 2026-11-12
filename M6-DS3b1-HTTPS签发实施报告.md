@@ -131,7 +131,7 @@ formal open/refresh、pending 只获启动许可、unknown 阻断、issuedOpen �
 | 4. pending target no admission before binding commit | G5：pending prepare 后 route 503；commit+observe 后 200。迁移测试另验 source→pending target 交替：target commit 前 503，commit 后 200，源 route 变 503 |
 | 5. failed launch context publication revokes admission | 迁移测试：注入 managed 文件 rename EIO 后 accept 拒绝，文件字节不变，target route 503；重试旧 proposal 被 `MCP_OPEN_SUPERSEDED` 拒；新 formal 后恢复 200 |
 | 6. verified existing target rebinds same private run config after formal refresh | 迁移测试：target 用 `runConfig:prior.runConfig` 重新 prepare，run ref 相同、openGeneration 更新，commit 前 503、commit 后 200 |
-| 7. replacing coordinator ownership revokes old listener | 沿用 DS3a F4（锁替换后 listener 停 accepting、旧请求 503/拒绝）与 G7（重启后旧 HTTPS route 503） |
+| 7. replacing coordinator ownership revokes old listener | 新增 `G7 replacing the coordinator lock...`（test:98）：真实 HTTPS run 先 200；替换 lock token 后不等 listener 停止立即再请求 503，upstreamHits 保持 1；DS3a F4 与 G7 重启仍保留为补充 |
 
 R1 产品在 99b8a43 已满足：同一迁移测试在 99b8a43 副本 **1/1 pass**（`r1-migrated-on-99b8a43.log`）。辨错变异：在副本删除 `existingRun` 的 https 期望，迁移测试 **0/1 fail**（`mut-r1-existing-run-https.log`，`MCP_PRIVATE_HTTPS_EXPECTED`）。
 
@@ -179,5 +179,66 @@ R1 产品在 99b8a43 已满足：同一迁移测试在 99b8a43 副本 **1/1 pass
 - R1 迁移测试在 99b8a43 已通过，说明产品旧行为已满足；本轮补的是长期回归保护，不是产品修复。
 - 扩大降级仅限 prepareRun 调用点；acceptMcp 对 `MCP_TLS_*` 仍按原 blockedRunCodes 阻断（回归保护已加）。
 - `switch` 历史 job/spec/receipt 保留旧 MCP 字段是设计要求；活动 binding 已清、旧 route 不再准入，两者不混写。
+- G6/G7 仍是进程内真实 listener + fake upstream；DS3b-2 再做真实 daemon/Claude 端到端。
+- 未改用户 CA/env/配置；未触碰禁用端口或历史 PID 30336。
+
+## 返工 2（N1 共享引用误判、R1-7 锁替换、R2 结算写失败、switch 矩阵）
+
+状态：DONE。基线 `985e45b8fcf674b71b009e47f77ec1f6e279f851`；本返工独立本地提交。产品只改 `managed-owner.mjs` 的 `mcpRunDegradable`；连同上一轮，产品仍只在 `managed-owner.mjs`/`takeover-worker.mjs`，未改 `native-mcp-coordinator.mjs` 与 DS3a 的 `coordinator.mjs`/`managed-bridge.mjs`。
+
+### 1. N1：只拒绝递归路径上的真实环
+
+- `mcpRunDegradable` 改为“路径访问栈 + WeakMap 完成结果缓存”：进入对象时压入 `path`，返回时 `path.delete` 并把结果写入 `memo`；同一对象在兄弟分支重复出现时直接复用完成结果，不再误判为环。真实环仍返回 false；混入阻断 code、非 `MCP_` 内层错误仍整体阻断。
+- 先红：`985e45b` 副本跑 `G8 expanded` **0/1 fail**，失败在“重复成员应启动”断言（`red-n1-duplicate-shared-on-985e45b.log`）。
+- 后绿：当前产品 `G8 expanded` 覆盖 `AggregateError([leaf,leaf])`、`AggregateError([leaf],{cause:leaf})` 两种共享引用正例必须启动；真实环 `a.cause=b;b.cause=a` 与混入阻断 code 的负例仍阻断。
+- 位置：`stage/terminal-chat/managed-owner.mjs:53-67`；`start` 调用点 `:340`。
+
+### 2. R1-7：锁被替换后旧 route 立即被拒
+
+- 新增 `G7 replacing the coordinator lock rejects the next old HTTPS route request before any listener monitor`（test:98），迁入 `lock-test.txt`：真实 HTTPS run 先请求 200 → 替换 `coordinator.lock` token → 不等 listener 停止立即再请求 → 503，`upstreamHits` 仍为 1。
+- 产品已满足：`985e45b` 副本 **1/1 pass**（`r1-7-lock-on-985e45b.log`）。
+- 辨错：副本删除 `getRunSnapshot` 的 `coordinator.pid/token` 拒绝条件，新测试 **0/1 fail**，实际 200 而非 503（`mut-r1-7-lock-check.log`）。
+- 报告映射表第 7 条已改为该测试；DS3a F4 与 G7 重启保留为补充。
+
+### 3. R2-补充：结算写失败保留精确证据
+
+- 新增 `G6 a receipt settlement write failure rejects close and preserves the exact in-flight evidence`（test:146）：真实 HTTPS 请求到达 upstream、精确 `attemptId` 为 `in-flight` 后，仅对该 receipt 文件的 `fs.renameSync` 注入 EIO，`finally` 恢复；`h.close()` 以错误结束，close 后同一 `attemptId` 仍存在且 phase 为 `unknown`/`in-flight`。
+- 产品已满足：当前/基线测试 1/1 pass。
+- 辨错：副本让 `native-run-guard` 的 settlement save 吞掉异常，测试 **0/1 fail**，`Missing expected rejection`（`mut-r2-settlement-swallow.log`）。
+
+### 4. Minor：switch 负例矩阵
+
+- 新增 `G8 switch degradation matrix covers TLS/PRIVATE positives and all blocking classes`（test:240）：`MCP_TLS_OWNER_REJECTED`、`MCP_PRIVATE_ROUTE_CONFLICT` 正例；`MCP_RUN_UNRESOLVED`、`MCP_RECEIPT_UNRESOLVED`、`MCP_SETTLEMENT_FAILED`、`MCP_RECEIPT_MISMATCH`、`MCP_EVIDENCE_INVALID` 5 个阻断 code；`NATIVE_RUN_SEND_UNRESOLVED`、`NATIVE_RUN_RECEIPT_CORRUPT`；`EIO`、`UNKNOWN_FAILURE`。11/11 与独验矩阵一致。
+
+### 5. 返工 2 验证
+
+| 项目 | exit/计数/时间 | 证据 |
+|---|---|---|
+| 新 HTTPS suite / 系统 Node | 0；16 tests / 16 pass / 0 fail / 0 skip / 0 cancel；173.92s | `rework2/green-system.log` |
+| 新 HTTPS suite / 固定 Node24 | 0；16/16；176.19s | `rework2/green-node24.log` |
+| N1 正例红（985e45b） | 1；0/1 fail（重复成员） | `rework2/red-n1-duplicate-shared-on-985e45b.log` |
+| R1-7 产品已满足（985e45b） | 0；1/1 pass | `rework2/r1-7-lock-on-985e45b.log` |
+| R1-7 辨错变异 | 1；0/1 fail；200 !== 503 | `rework2/mut-r1-7-lock-check.log` |
+| R2 结算写失败辨错变异 | 1；0/1 fail；Missing expected rejection | `rework2/mut-r2-settlement-swallow.log` |
+| DS3a 回归 | 0；26/26；108.42s | `rework2/ds3a-regression.log` |
+| DS1b + private12 | 0；25/25；92.09s | `rework2/ds1b-private12.log` |
+| 定点回归六文件 | 0；36/36；84.33s | `rework2/regression-targeted.log` |
+| HTTP19 | 0；19/19；3.28s | `rework2/http19.log` |
+
+### 6. 改动位置（返工 2）
+
+- `stage/terminal-chat/managed-owner.mjs:53-67`：`mcpRunDegradable` 改为路径栈 + 完成结果缓存。
+- `stage/terminal-chat/managed-owner.mjs:340`：start 使用扩大判定。
+- `tests/m6-mcp-https-coordinator.test.mjs:98`：R1-7 锁替换立即拒绝。
+- `tests/m6-mcp-https-coordinator.test.mjs:146`：G6 结算写失败保留 attemptId 证据。
+- `tests/m6-mcp-https-coordinator.test.mjs:191`：N1 重复成员/共享 cause/真实环。
+- `tests/m6-mcp-https-coordinator.test.mjs:240`：switch 11 项矩阵。
+- `M6-MCP必要路径验收工具清单.md` §3d-2：返工 2 命令、变异与结果。
+
+### 7. 残余边界
+
+- N1 的完成结果缓存是保守的：某对象在一条含环路径上判定 false 后，若另一条无环路径再次引用它，仍沿用 false；真实环本就应阻断，共享无环引用已由正例覆盖。
+- R2-补充只注入 receipt 文件 `renameSync` 的 EIO；未覆盖磁盘满、fsync 失败等其他写故障。
+- 长迁移组合测试仍约 40s，距 45s/项上限较近；系统 Node/Node24 均已通过。
 - G6/G7 仍是进程内真实 listener + fake upstream；DS3b-2 再做真实 daemon/Claude 端到端。
 - 未改用户 CA/env/配置；未触碰禁用端口或历史 PID 30336。
