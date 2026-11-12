@@ -1,0 +1,74 @@
+✖ same real adapter admits canonical default send beside long MCP and releases its lock before the original wait (212.7582ms)
+✔ old standalone CLI still rejects every unresolved MCP and never receives the private concurrent allowance (253.7974ms)
+✖ unknown orphan wrong identity formal generation and another unresolved CLI all reject before spawn (205.2728ms)
+✖ request-ack rechecks revoke-active after async authority reading without any original business write (195.2454ms)
+✖ request-ack rechecks abort after async authority reading without any original business write (195.0462ms)
+✖ request-ack rechecks period after async authority reading without any original business write (200.0889ms)
+✖ sender defensively copies trusted config rejects noncanonical commands and an old formal period (191.4238ms)
+✖ duplicate request cannot enter concurrent async request validation or receive a late ack (404.7887ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 1
+ℹ fail 7
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1964.7918
+
+✖ failing tests:
+
+test at tests\m6-concurrent-cli.test.mjs:23:1
+✖ same real adapter admits canonical default send beside long MCP and releases its lock before the original wait (212.7582ms)
+  TypeError [Error]: f.adapter.createCliSender is not a function
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-concurrent-cli.test.mjs:24:81)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\m6-concurrent-cli.test.mjs:33:1
+✖ unknown orphan wrong identity formal generation and another unresolved CLI all reject before spawn (205.2728ms)
+  TypeError [Error]: adapter.createCliSender is not a function
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-concurrent-cli.test.mjs:41:24)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-concurrent-cli.test.mjs:44:54
+✖ request-ack rechecks revoke-active after async authority reading without any original business write (195.2454ms)
+  TypeError [Error]: f.adapter.createCliSender is not a function
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-concurrent-cli.test.mjs:47:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-concurrent-cli.test.mjs:44:54
+✖ request-ack rechecks abort after async authority reading without any original business write (195.0462ms)
+  TypeError [Error]: f.adapter.createCliSender is not a function
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-concurrent-cli.test.mjs:47:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-concurrent-cli.test.mjs:44:54
+✖ request-ack rechecks period after async authority reading without any original business write (200.0889ms)
+  TypeError [Error]: f.adapter.createCliSender is not a function
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-concurrent-cli.test.mjs:47:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-concurrent-cli.test.mjs:51:1
+✖ sender defensively copies trusted config rejects noncanonical commands and an old formal period (191.4238ms)
+  TypeError [Error]: f.adapter.createCliSender is not a function
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-concurrent-cli.test.mjs:52:43)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\m6-concurrent-cli.test.mjs:56:1
+✖ duplicate request cannot enter concurrent async request validation or receive a late ack (404.7887ms)
+  TypeError [Error]: f.adapter.createCliSender is not a function
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-identity-1111/tests/m6-concurrent-cli.test.mjs:60:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

@@ -4,7 +4,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
-import {withNativeAdmissionRecord} from './native-run-guard.mjs';
+import {withNativeAdmissionRecord,withNativeCliAdmission} from './native-run-guard.mjs';
 const SELF=pathToFileURL(fileURLToPath(import.meta.url)).href,ENV='TERMINAL_CHAT_CLI_ADMISSION',PROTOCOL='paseo-native-admission-v1';
 const methods=['sendAgentMessage','sendRequest','sendSessionPayload','waitForFinish','close'];
 const adapterFiles={runGuard:fileURLToPath(new URL('./native-run-guard.mjs',import.meta.url)),lease:fileURLToPath(new URL('./terminal-lease.mjs',import.meta.url))};
@@ -71,16 +71,23 @@ export async function probeNativeCliPin(config){
  const {proof}=await inspectModules(config);check(!!process.send,'Pin probe requires private IPC');
  await new Promise((resolve,reject)=>process.send({protocol:PROTOCOL,type:'pin',pid:process.pid,proof},e=>e?reject(e):resolve()));process.disconnect();
 }
-function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,timeoutMs,stdio}){
+function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,prepareRequest,assertRequest,signal,timeoutMs,stdio}){
  const nonce=randomBytes(32).toString('hex'),config={pin,attemptId,nonce,parentPid:process.pid,agentId};
  let child,ready=false,authorized=false,requestIdentity=null,terminal=null,acknowledged=false,failed=false,timer,admitResolve,admitReject,exitResolve;
+ let requestClaimed=false,requestTask=null,pendingOutcome=null;
  const admission=new Promise((r,j)=>{admitResolve=r;admitReject=j;}),completion=new Promise(r=>exitResolve=r);
+ const deliver=(kind,value)=>{if(requestTask){pendingOutcome??={kind,value};return;}if(kind==='resolve')admitResolve(value);else admitReject(value);};
  const send=type=>{if(child.connected)try{child.send({protocol:PROTOCOL,type,attemptId,nonce},e=>{if(e&&!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');});}catch{if(!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');}};
- const abort=code=>{if(failed)return;failed=true;clearTimeout(timer);send('abort');child?.unref();child?.channel?.unref();admitReject(Object.assign(new Error(code+'; CLI admission unknown; do not retry automatically'),{code}));};
+ const abort=code=>{if(failed)return;failed=true;clearTimeout(timer);send('abort');child?.unref();child?.channel?.unref();
+  // Only a verified ready observer plus an unpublished request-ack proves no
+  // business writer was authorized. A PID/parent exit is never that proof.
+  if(ready&&!authorized){terminal={kind:'not-started',errorCode:code};deliver('resolve',terminal);}
+  else deliver('reject',Object.assign(new Error(code+'; CLI admission unknown; do not retry automatically'),{code}));
+ };
  const confirm=()=>{check(terminal,'No terminal admission evidence');acknowledged=true;send('settled');};
  child=spawn(command.program,['--import',SELF,...command.prefixArgs,...command.userArgs],{cwd,env:{...env,[ENV]:JSON.stringify(config)},stdio:[...(typeof stdio==='string'?[stdio,stdio,stdio]:stdio??['inherit','inherit','inherit']),'ipc'],windowsHide:true,detached:true});
  timer=setTimeout(()=>abort('NATIVE_CLI_ADMISSION_TIMEOUT'),timeoutMs);
- child.once('error',e=>{clearTimeout(timer);if(!authorized&&!terminal){terminal={kind:'not-started'};admitResolve(terminal);}else abort('NATIVE_CLI_START_FAILED');exitResolve({code:1,error:e});});
+ child.once('error',e=>{clearTimeout(timer);if(child.pid===undefined&&!authorized&&!terminal){terminal={kind:'not-started'};deliver('resolve',terminal);}else abort('NATIVE_CLI_START_FAILED');exitResolve({code:1,error:e});});
  child.on('message',m=>{
   if(failed)return;
   try{
@@ -90,14 +97,20 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,timeoutMs,s
    }
    check(ready,'CLI action before hook readiness');
    if(m.type==='request'){
-    check(!authorized&&!terminal&&typeof m.requestId==='string'&&typeof m.messageId==='string','Invalid/duplicate CLI request');
-    validatePin(command,pin);requestIdentity={requestId:m.requestId,messageId:m.messageId};update({requestId:m.requestId,clientMessageId:m.messageId});authorized=true;send('request-ack');return;
+    check(!requestClaimed&&!authorized&&!terminal&&typeof m.requestId==='string'&&typeof m.messageId==='string','Invalid/duplicate CLI request');
+    requestClaimed=true;requestIdentity={requestId:m.requestId,messageId:m.messageId};
+    const commit=()=>{if(failed||terminal)return;validatePin(command,pin);assertRequest?.();update({requestId:m.requestId,clientMessageId:m.messageId});authorized=true;send('request-ack');};
+    if(!prepareRequest){commit();return;}
+    // Claim synchronously before any await. Keep the recovery lease until local
+    // preparation drains, including timeout/cancel/child-close failure paths.
+    const task=Promise.resolve().then(()=>prepareRequest()).then(commit).catch(e=>abort(e.code??'NATIVE_CLI_REQUEST_REJECTED'));requestTask=task;
+    void task.finally(()=>{if(requestTask===task){requestTask=null;const outcome=pendingOutcome;pendingOutcome=null;if(outcome)deliver(outcome.kind,outcome.value);}});return;
    }
    if(m.type==='admitted'||m.type==='rejected'){
     check(authorized&&m.requestId===requestIdentity.requestId&&m.messageId===requestIdentity.messageId,'Admission without the authorized request');
     const value={kind:m.type,requestId:m.requestId,messageId:m.messageId,status:m.status??null};
     if(terminal){check(JSON.stringify(terminal)===JSON.stringify(value),'Conflicting duplicate admission IPC');if(acknowledged)send('settled');return;}
-    terminal=value;clearTimeout(timer);admitResolve(value);return;
+    terminal=value;clearTimeout(timer);deliver('resolve',value);return;
    }
    if(m.type==='unknown'){abort('NATIVE_SEND_RESULT_UNKNOWN');return;}
    fail('NATIVE_CLI_OBSERVER_INVALID','Unexpected CLI observer event');
@@ -105,21 +118,21 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,timeoutMs,s
  });
  child.once('disconnect',()=>{if(!terminal&&authorized)abort('NATIVE_CLI_IPC_LOST');});
  child.once('close',(code,signal)=>{
-  clearTimeout(timer);if(!terminal&&!failed){if(!authorized){terminal={kind:'not-started'};admitResolve(terminal);}else abort('NATIVE_SEND_RESULT_UNKNOWN');}
-  exitResolve({code:code??1,signal});
+  cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);if(!terminal&&!failed){if(ready&&!authorized){terminal={kind:'not-started'};deliver('resolve',terminal);}else abort(authorized?'NATIVE_SEND_RESULT_UNKNOWN':'NATIVE_CLI_START_FAILED');}
+  exitResolve({code:terminal?.errorCode?(code||1):(code??1),signal});
  });
+ const cancel=signal,onAbort=()=>{if(!terminal)abort('NATIVE_CLI_CANCELLED');};cancel?.addEventListener('abort',onAbort,{once:true});if(cancel?.aborted)onAbort();
  try{update({childPid:child.pid??null});}catch{abort('NATIVE_RUN_RECEIPT_WRITE_FAILED');}
  return {admission,completion,confirm,abort};
 }
-export async function runObservedNativeCli({directory,sessionId,identity,assertCurrent,command,pin,env,cwd,timeoutMs=30000,waitMs=12000,stdio}){
+export async function runObservedNativeCli({directory,sessionId,identity,assertCurrent,command,pin,env,cwd,timeoutMs=30000,waitMs=12000,stdio,signal,admission}){
  check(Number.isFinite(timeoutMs)&&timeoutMs>0,'A positive admission deadline is required');
  if(env.NODE_OPTIONS)fail('NATIVE_CLI_OBSERVER_INVALID','NODE_OPTIONS must be explicitly cleared for the pinned CLI subprocess');
  if(pin?.electronVersion||/^paseo(?:\.exe)?$/i.test(path.basename(command.program)))check(env.ELECTRON_RUN_AS_NODE==='1','Pinned Electron CLI requires explicit Node mode');
  validatePin(command,pin);let execution;
  try{
-  const result=await withNativeAdmissionRecord({directory,sessionId,identity,assertCurrent,waitMs},async({attemptId,update})=>{
-   execution=spawnObserver({command,pin,env,cwd,attemptId,agentId:identity.agentId,update,timeoutMs,stdio});return execution.admission;
-  });
+  const observe=async({attemptId,update,prepareRequest,assertRequest})=>{execution=spawnObserver({command,pin,env,cwd,attemptId,agentId:identity.agentId,update,prepareRequest,assertRequest,signal,timeoutMs,stdio});return execution.admission;};
+  const result=await (admission?withNativeCliAdmission(admission,observe):withNativeAdmissionRecord({directory,sessionId,identity,assertCurrent,waitMs},observe));
   if(result.evidence.kind!=='not-started')execution.confirm();
   const exit=await execution.completion;return {...exit,receipt:result.receipt};
  }catch(e){execution?.abort('NATIVE_RUN_RECEIPT_WRITE_FAILED');throw e;}

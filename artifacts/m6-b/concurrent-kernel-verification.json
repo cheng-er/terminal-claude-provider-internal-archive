@@ -1,0 +1,54 @@
+{
+  "baseline": "2a0e8149591bf2e76dfe644a555bdf9dcd909f98",
+  "scope": "internal same-realAdapter CLI admission kernel only; no external route",
+  "results": [
+    {
+      "log": "artifacts\\m6-b\\concurrent-kernel-red.log",
+      "exitCode": 1,
+      "tests": 8,
+      "pass": 1,
+      "fail": 7,
+      "skipped": 0
+    },
+    {
+      "log": "artifacts\\m6-b\\concurrent-kernel-gate-red.log",
+      "exitCode": 1,
+      "tests": 1,
+      "pass": 0,
+      "fail": 1,
+      "skipped": 0
+    },
+    {
+      "log": "artifacts\\m6-b\\concurrent-kernel-related.log",
+      "exitCode": 1,
+      "tests": 90,
+      "pass": 88,
+      "fail": 2,
+      "skipped": 0
+    },
+    {
+      "log": "artifacts\\m6-b\\concurrent-kernel-final.log",
+      "exitCode": 0,
+      "tests": 103,
+      "pass": 103,
+      "fail": 0,
+      "skipped": 0
+    }
+  ],
+  "command": "node --test tests/m6-concurrent-cli.test.mjs tests/m6-cli-admission.test.mjs tests/m6-mcp-run-guard.test.mjs tests/m6-cli-pin-capture.test.mjs tests/m6-run-guard.test.mjs tests/m6-mcp-private-config.test.mjs",
+  "systemNode": "v26.13.0",
+  "officialVersions": {
+    "cli": "0.16.0-beta.2",
+    "client": "0.16.0-beta.2",
+    "node": "24.20.0",
+    "electron": "44.2.0"
+  },
+  "CCommit": "7e27d1c",
+  "files": {
+    "stage/terminal-chat/native-run-guard.mjs": "e95974937e5ce36909d19f5020a277573a14b21aa7e120f9e0ac3b4d13cf865d",
+    "stage/terminal-chat/native-cli-admission.mjs": "5df44933879d6f6923f423a5d32e71566cf340c833c1ec41a6b9e1471e47157b",
+    "tests/m6-concurrent-cli.test.mjs": "d03ce12a7787486cf46cd34ef5837f2f80d7dd1d8f14483b13f34247b76c7796",
+    "tests/m6-cli-admission.test.mjs": "fdcc344c26bccd5187b7f252061dd0ac96faa300011ed50c2c8509c98bb4f97e"
+  },
+  "officialPinRequiresFinalTreeRecapture": true
+}

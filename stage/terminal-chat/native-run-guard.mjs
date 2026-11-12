@@ -6,6 +6,7 @@ import {withTerminalLease} from './terminal-lease.mjs';
 
 function error(code,message){return Object.assign(new Error(message),{code});}
 const runLeaseScope=new AsyncLocalStorage(),leases=new WeakMap();
+const cliAdmissions=new WeakMap();
 // Mechanical recovery lease only. Mutating callers must ALSO enforce the
 // unresolved-receipt gate. The opaque context cannot be reconstructed from PID.
 export async function withNativeRunLease(context,work,options={}){
@@ -62,8 +63,18 @@ export async function withNativeRunChange(context,work,{waitMs=12000,signal}={})
 // an admission result. Its CLI completion promise is awaited OUTSIDE this lock.
 export async function withNativeAdmissionRecord({directory,sessionId,identity,assertCurrent,waitMs=12000},observe){
  return withNativeRunChange({directory,sessionId},async()=>{
-  await assertCurrent();const attemptId=randomUUID(),file=path.join(session(directory,sessionId),attemptId+'.json');
-  let row={version:1,attemptId,sessionId,agentId:identity.agentId,runId:identity.runId,epoch:identity.epoch??null,ownerPid:process.pid,childPid:null,phase:'in-flight',startedAt:new Date().toISOString()};save(file,row);
+  await assertCurrent();return recordNativeAdmission({directory,sessionId,identity},observe);
+ },{waitMs});
+}
+// Internal module bridge: only createCliSender can mint this one-use capability.
+// No pending-policy boolean, lease, or active evidence crosses a process boundary.
+export function withNativeCliAdmission(capability,observe){
+ const run=cliAdmissions.get(capability);if(!run)throw error('NATIVE_CLI_ADMISSION_REQUIRED','A private same-adapter CLI sender is required');
+ cliAdmissions.delete(capability);return run(observe);
+}
+async function recordNativeAdmission({directory,sessionId,identity,generation},observe,makeRequestChecks){
+  const attemptId=randomUUID(),file=path.join(session(directory,sessionId),attemptId+'.json');
+  let row={version:1,attemptId,sessionId,agentId:identity.agentId,runId:identity.runId,epoch:identity.epoch??null,...(generation===undefined?{}:{generation}),ownerPid:process.pid,childPid:null,phase:'in-flight',startedAt:new Date().toISOString()};save(file,row);
   const persist=fields=>{row={...row,...fields};save(file,row);};
   const update=fields=>{
    if(!fields||Object.keys(fields).some(k=>!['childPid','requestId','clientMessageId'].includes(k)))throw error('NATIVE_SEND_METADATA_INVALID','Observer may update only writer PID and original request/message IDs');
@@ -72,24 +83,24 @@ export async function withNativeAdmissionRecord({directory,sessionId,identity,as
    persist(fields);
   };
   try{
-   const evidence=await observe({attemptId,update});
+   const evidence=await observe({attemptId,update,...makeRequestChecks?.(()=>row)});
    if(!['admitted','rejected','not-started'].includes(evidence?.kind))throw error('NATIVE_SEND_RESULT_UNKNOWN','No verified CLI admission result');
-   persist({phase:'complete',result:evidence.kind,deliveryStatus:evidence.status??null,finishedAt:new Date().toISOString()});return {receipt:row,evidence};
+   persist({phase:'complete',result:evidence.kind,deliveryStatus:evidence.status??null,...(typeof evidence.errorCode==='string'&&/^[a-zA-Z0-9_:-]{1,128}$/.test(evidence.errorCode)?{errorCode:evidence.errorCode}:{}),finishedAt:new Date().toISOString()});return {receipt:row,evidence};
   }catch(e){
    try{persist({phase:'unknown',result:'unknown',errorCode:e.code??'NATIVE_CLI_OBSERVER_FAILED',finishedAt:new Date().toISOString()});}
    catch{throw Object.assign(error('NATIVE_RUN_RECEIPT_WRITE_FAILED','Admission receipt write failed; pending/unknown evidence remains blocking'),{receipt:row});}
    throw Object.assign(e,{receipt:row});
   }
- },{waitMs});
 }
-export function nativeCliMode(args){
+function nativeCliCommand(args,agentNamespace=true){
  if(!Array.isArray(args)||!args.every(a=>typeof a==='string'))throw error('NATIVE_CLI_ARGUMENT_INVALID','CLI arguments must be strings');
  // Routing only; the original CLI remains the option/argument parser.
  const values=new Set(['--host','--home','--format','-o']);let i=0;
  const skip=()=>{while(i<args.length&&args[i].startsWith('-')){const a=args[i++];if(a==='--')break;if(values.has(a))i++;}};
- skip();if(args[i]==='agent'){i++;skip();}
- return args[i]==='send'?'observed':'passthrough';
+ skip();if(agentNamespace&&args[i]==='agent'){i++;skip();}
+ return args[i];
 }
+export function nativeCliMode(args){return nativeCliCommand(args)==='send'?'observed':'passthrough';}
 // Deliberate recovery only. No PID/age heuristic and no automatic retry. The
 // verifier belongs to the trusted coordinator/operator and must prove this
 // exact attempt's admission or that ALL its writers have stopped.
@@ -141,10 +152,11 @@ export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamS
   if(snapshot.state!=='committed'||!sameIdentity(snapshot.identity,identity)||!validGeneration(snapshot.generation))throw error('MCP_RUN_REJECTED','Run is not the committed formal identity');
   return Object.freeze(snapshot);
  }
- function checkPending(identity,generation,requestRef){
+ function checkPending(identity,generation,requestRef,own){
   const rows=nativeRunStatus(context(identity)),pending=rows.filter(r=>r.phase!=='complete');
-  if(pending.some(r=>r.channel!=='mcp'||r.phase!=='in-flight'||!sameIdentity(r,identity)||r.generation!==generation||!activeMatches(r.attemptId,r,r.requestRef,r.generation)))throw error('MCP_RUN_UNRESOLVED','Unknown or orphan request blocks admission');
-  if(rows.some(r=>r.channel==='mcp'&&r.requestRef===requestRef))throw error('MCP_RUN_UNRESOLVED','Request reference already exists; requests are never automatically replayed');
+  if(own&&(!sameIdentity(own,identity)||own.channel!==undefined||own.generation!==generation||own.phase!=='in-flight'||own.ownerPid!==process.pid||!rows.some(r=>JSON.stringify(r)===JSON.stringify(own))))throw error('NATIVE_CLI_RECEIPT_MISMATCH','Own in-flight receipt changed before write authorization');
+  if(pending.some(r=>r.attemptId!==own?.attemptId&&(r.channel!=='mcp'||r.phase!=='in-flight'||!sameIdentity(r,identity)||r.generation!==generation||!activeMatches(r.attemptId,r,r.requestRef,r.generation))))throw error('MCP_RUN_UNRESOLVED','Unknown or orphan request blocks admission');
+  if(requestRef!==undefined&&rows.some(r=>r.channel==='mcp'&&r.requestRef===requestRef))throw error('MCP_RUN_UNRESOLVED','Request reference already exists; requests are never automatically replayed');
  }
  async function begin(a){
   validateArg(a);if(typeof a.onReceipt!=='function'||!['POST','GET','DELETE'].includes(a.httpMethod)||a.rpcMethod!==null&&(typeof a.rpcMethod!=='string'||!a.rpcMethod||a.rpcMethod.length>256))throw error('MCP_RUN_REJECTED','Invalid MCP request metadata');
@@ -198,5 +210,25 @@ export function createNativeMcpRunAdapter({directory,getRunSnapshot,getUpstreamS
    },{waitMs});
   }finally{if(activeReceipt!==null)active.delete(activeReceipt);}
  }
- return Object.freeze({begin,complete:a=>settle(a,false),unknown:a=>settle(a,true)});
+ function createCliSender(config){
+  if(!validIdentity(config?.identity)||!validGeneration(config.generation)||!path.isAbsolute(config.command?.program??'')||!Array.isArray(config.command?.prefixArgs)||!config.command.prefixArgs.every(v=>typeof v==='string')||!path.isAbsolute(config.cwd??'')||!object(config.env)||config.env.PASEO_AGENT_ID!==config.identity.agentId||!(config.signal instanceof AbortSignal))throw error('NATIVE_CLI_RUNTIME_INVALID','Trusted fixed run, generation, CLI runtime and period signal required');
+  const identity=Object.freeze(Object.fromEntries(['agentId','sessionId','runId','epoch'].map(k=>[k,config.identity[k]]))),generation=config.generation;
+  const freeze=value=>{if(object(value)||Array.isArray(value)){for(const child of Object.values(value))freeze(child);Object.freeze(value);}return value;};
+  const pin=freeze(JSON.parse(JSON.stringify(config.pin))),command=Object.freeze({program:config.command.program,prefixArgs:Object.freeze([...config.command.prefixArgs])}),env=Object.freeze({...config.env}),cwd=config.cwd,period=config.signal,timeoutMs=config.timeoutMs??30000,stdio=Array.isArray(config.stdio)?[...config.stdio]:config.stdio;
+  return Object.freeze({async send(argv,{signal}={}){
+   if(nativeCliCommand(argv,false)!=='send')throw error('NATIVE_CLI_COMMAND_REJECTED','This internal sender accepts canonical send only');
+   const userArgs=[...argv],cancel=signal?AbortSignal.any([period,signal]):period,capability=Object.freeze({});
+   const assertCurrent=async lease=>{const snapshot=runCopy(await getRunSnapshot(identity,{lease}),identity);if(snapshot.generation!==generation)throw error('MCP_RUN_REJECTED','CLI sender belongs to another formal generation');};
+   const assertReady=(lease,own)=>{assertNativeRunLease(context(identity),lease);if(cancel.aborted)throw error('MCP_RUN_REJECTED','CLI admission period was revoked');checkPending(identity,generation,undefined,own);};
+   cliAdmissions.set(capability,observe=>withNativeRunLease(context(identity),async lease=>{
+    await assertCurrent(lease);assertReady(lease);
+    return recordNativeAdmission({directory,sessionId:identity.sessionId,identity,generation},observe,getRow=>({prepareRequest:()=>assertCurrent(lease),assertRequest:()=>assertReady(lease,getRow())}));
+   },{waitMs,signal:cancel}));
+   try{
+    const {runObservedNativeCli}=await import('./native-cli-admission.mjs');
+    return await runObservedNativeCli({directory,sessionId:identity.sessionId,identity,command:{...command,userArgs},pin,env,cwd,stdio,timeoutMs,waitMs,signal:cancel,admission:capability});
+   }finally{cliAdmissions.delete(capability);}
+  }});
+ }
+ return Object.freeze({begin,complete:a=>settle(a,false),unknown:a=>settle(a,true),createCliSender});
 }
