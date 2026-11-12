@@ -1,0 +1,31 @@
+✔ T5 current, pending and post-await formal checks reject stale authority; same physical refresh keeps run CA/ref (15713.2324ms)
+✖ T5c launcher rechecks original binding and independent context after its last await (7326.3227ms)
+✔ T5b pending takeover HTTPS target passes only with dispatched target context and current source generation (9595.5336ms)
+✔ T6 program/hash/runtime/CA mismatches refuse before spawn; normal child env carries only the verified CA (13131.2785ms)
+✔ T7 CA env is local, empty/same-path accepted, conflicts rejected without reading or changing user files (16230.207ms)
+✔ T8b child-process create write failure and write+cleanup failure keep primary failure and protected orphan (14291.8812ms)
+✔ T8 read EIO and removal failure preserve the primary failure and never publish a usable reference (13021.2289ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 6
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 89529.6504
+
+✖ failing tests:
+
+test at tests\m6-mcp-https-launch.test.mjs:29:1
+✖ T5c launcher rechecks original binding and independent context after its last await (7326.3227ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to: 0
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/tests/m6-mcp-https-launch.test.mjs:33:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 0,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }

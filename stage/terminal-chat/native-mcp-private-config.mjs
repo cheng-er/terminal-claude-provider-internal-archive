@@ -169,7 +169,7 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
  const operations={
   createUpstreamSnapshot({owner,upstream}){owner=ownerCopy(owner,false);return create(owner,'upstream-open',{upstream:nativeMcpUpstream(upstream,owner.agentId)});},
   readUpstreamSnapshot(ref,{expectedOpen}){const {row,owner}=read(ref,expectedOpen,'upstream-open');return Object.freeze({owner,upstream:nativeMcpUpstream(row.upstream,owner.agentId)});},
-  async createRunConfig({owner,serverName,localUrl,existingServerNames,https}){
+  async createRunConfig({owner,serverName,localUrl,existingServerNames,https},guard={}){
    owner=ownerCopy(owner,true);
    const servers=Array.isArray(existingServerNames)?[...existingServerNames]:null;
    if(typeof serverName!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(serverName)||!servers||!servers.every(v=>typeof v==='string')||servers.some(v=>v.toLowerCase()===serverName.toLowerCase()))throw fail('MCP_PRIVATE_SERVER_COLLISION');
@@ -185,6 +185,7 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
    const caPem=fs.readFileSync(trust.caPath,'utf8');
    if(digest(caPem)!==trust.caSha256)throw fail('MCP_PRIVATE_CA_MISMATCH');
    const tlsIdentity=assertTlsIdentityCurrent(trust.identity,caPem,directory,windowsAcl({operation:'identity',root:privateRoot}).sid,policy);
+   if(guard.lease)assertNativeRunLease(context(owner),guard.lease);
    const secret=randomBytes(32).toString('base64url'),url=origin+routePath,config=JSON.stringify({mcpServers:{[serverName]:{type:'http',url,headers:{Authorization:'Bearer '+secret}}}});
    const fields={serverName,sha256:digest(config),transport:'https',origin,tlsRef:Object.freeze({...tlsRef}),caSha256:trust.caSha256,tlsIdentity};
    const ref=create(owner,'run-config',fields,config,[{name:'ca.pem',content:caPem}],({id,row})=>{
@@ -240,8 +241,8 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
  for(const [name,operation]of Object.entries(operations)){
   const creating=name.startsWith('create');
   const ownerOf=args=>ownerCopy(creating?args[0]?.owner:name==='readUpstreamSnapshot'?args[1]?.expectedOpen:args[1]?.expectedOwner,name==='createRunConfig'||name==='verifyRunConfig'||name==='readRunAuth'||name==='revoke'&&args[0]?.kind==='run-config');
-  locked[name]=async(...args)=>{const owner=ownerOf(args),lease=(creating?args[0]:args[1])?.lease;assertNativeRunLease(context(owner),lease);return operation(...args);};
-  store[name]=async(...args)=>{const owner=ownerOf(args);return withNativeRunLease(context(owner),()=>operation(...args));};
+  locked[name]=async(...args)=>{const owner=ownerOf(args),lease=(creating?args[0]:args[1])?.lease;assertNativeRunLease(context(owner),lease);return operation(...args,{lease});};
+  store[name]=async(...args)=>{const owner=ownerOf(args);return withNativeRunLease(context(owner),lease=>operation(...args,{lease}));};
  }
  return Object.freeze({...store,locked:Object.freeze(locked),registryTls});
 }
@@ -269,6 +270,12 @@ function assertLaunchAuthority(job,mode,binding,authority,ref){
  if(!object(authority)||authority.version!==1||!validGeneration(authority.openGeneration)||authority.openGeneration!==job.nativeMcpOpenGeneration)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
  const currentRef=reference(authority.runConfig,'run-config');if(!['version','kind','id','generation'].every(k=>currentRef[k]===ref[k]))throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
  if(mode==='pending-target'&&authority.openGeneration!==binding.nativeMcpLaunchContext?.openGeneration)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
+}
+export function assertNativeMcpLaunchContext(job,mode){
+ if(!job.nativeMcpRunConfig)throw fail('MCP_PRIVATE_REF_REQUIRED');
+ const ref=reference(job.nativeMcpRunConfig,'run-config'),{binding,authority}=launchAuthority(job,mode);
+ assertLaunchAuthority(job,mode,binding,authority,ref);
+ return ref;
 }
 export async function verifiedNativeMcpLaunchConfig(job,assertLaunch){
  return withNativeRunLease({directory:job.registry,sessionId:job.acpSessionId},async lease=>{

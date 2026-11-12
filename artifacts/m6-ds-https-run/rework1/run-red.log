@@ -1,0 +1,29 @@
+✔ T1 HTTPS run config is a protected three-file public-trust attachment with a fresh bearer (13225.3651ms)
+✔ T2 HTTPS expectation is mandatory and strict; legacy HTTP and ambiguous origins are explicit rejects (9295.5299ms)
+✔ T3 owner failure, unresolved sends, argument mutation, CA change and stale lease fail closed (19353.8072ms)
+✖ T3b real lease release during readTrust cannot publish; late gate flip blocks creation (6436.1974ms)
+✔ T4 record/config/CA tamper, ACL, junction and registry/time mismatch are rejected without key copies (24158.4777ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 4
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 72691.8873
+
+✖ failing tests:
+
+test at tests\m6-mcp-https-run.test.mjs:83:1
+✖ T3b real lease release during readTrust cannot publish; late gate flip blocks creation (6436.1974ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112/tests/m6-mcp-https-run.test.mjs:91:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'NATIVE_RUN_LOCK_REQUIRED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }

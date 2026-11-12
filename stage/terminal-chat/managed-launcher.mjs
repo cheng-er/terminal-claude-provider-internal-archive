@@ -1,7 +1,7 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';
 import {hookSettings} from './hook-settings.mjs';
 import {nativeEnvironment,prepareNativeCli,assertLaunchBinding,commandFor} from './native-identity.mjs';
-import {verifiedNativeMcpLaunchConfig} from './native-mcp-private-config.mjs';
+import {verifiedNativeMcpLaunchConfig,assertNativeMcpLaunchContext} from './native-mcp-private-config.mjs';
 import {verifyLaunchProgram,assertLaunchCaCurrent,applyNodeExtraCa} from './native-mcp-launch-trust.mjs';
 const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(!path.isAbsolute(job.registry??'')||!/^[a-zA-Z0-9_-]{1,128}$/.test(job.runId??''))throw Error('Invalid launch receipt location');
@@ -12,7 +12,9 @@ try{
  assertLaunchBinding(job);let env=nativeEnvironment(job,process.env),bin=prepareNativeCli(job,path.resolve(process.argv[2]));
  const pathKey=Object.keys(env).find(k=>k.toLowerCase()==='path')??'PATH';env[pathKey]=bin+path.delimiter+(env[pathKey]??'');
  env.TERMINAL_CHAT_PASEO_COMMAND_FILE=path.join(bin,'paseo-command.json');
- const mcp=await verifiedNativeMcpLaunchConfig(job,()=>assertLaunchBinding(job));if(mcp)job.args.push('--mcp-config',mcp.path);
+ const mcp=await verifiedNativeMcpLaunchConfig(job,()=>assertLaunchBinding(job));
+ if(mcp?.transport==='https'){const launchMode=assertLaunchBinding(job);assertNativeMcpLaunchContext(job,launchMode);}
+ if(mcp)job.args.push('--mcp-config',mcp.path);
  if(job.hookPort){const settingsFile=path.join(job.registry,'launch',job.runId+'.settings.json');fs.writeFileSync(settingsFile,JSON.stringify(hookSettings({port:job.hookPort,runtimeFile:job.runtimeFile})));job.args.push('--settings',settingsFile);}
  if(mcp?.transport==='https'){
   verifyLaunchProgram(job.program,mcp.claudePath,mcp.claudeSha256);

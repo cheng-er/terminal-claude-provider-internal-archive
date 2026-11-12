@@ -98,7 +98,7 @@ createRunConfig({owner,serverName,localUrl,existingServerNames,
 3. **CA 兼容范围窄**：首阶段只支持单值、物理同一 `caPath` 的 `NODE_EXTRA_CA_CERTS`；不支持任意既有额外 CA/多值/bundle，冲突时明确拒绝。
 4. **同 SID 瞬态边界**：record/CA 是受保护公开信任附件，不是监听健康证明，也不是同用户沙箱；不宣称跨进程文件事务。
 5. **孤儿处理**：写入后复核失败可能留下受保护孤儿；不自动采用/清除，符合任务单。
-6. **T8 注入限制**：读 EIO 与移除失败已实测；create-write EIO 因产品经 PowerShell child 写入且无测试故障开关，没有安全注入点，未伪造通过。
+6. **T8 注入限制（返工 1 已补证）**：读 EIO 与移除失败已实测；create-write 失败及“写入失败+清理失败”组合已用自有子进程内的 `child_process.execFileSync` + `syncBuiltinESMExports` 局部替换成功注入，仅匹配本次 fixture root，finally 还原，未加产品故障开关。原“无安全注入点”说法已撤回。
 7. **程序限制**：只接受 native `.exe`；未来端到端必须绑定原 Claude 实际程序与 hash，不能沿用测试 Node。
 8. **旧 HTTP 未升级**：旧低层方法保持兼容，旧文件不升级；旧 HTTP 不是新路径可用证明。未部署、未重捕最终 pin。
 
@@ -114,4 +114,44 @@ createRunConfig({owner,serverName,localUrl,existingServerNames,
 - `stage/terminal-chat/native-mcp-launch-trust.mjs:101`：`NODE_EXTRA_CA_CERTS` 本地注入/冲突拒绝。
 - `stage/terminal-chat/managed-launcher.mjs:17`：HTTPS 模式 program/CA 复核与子 env 注入。
 - `artifacts/m6-ds-https-run/verification.json`：文件 SHA、红绿命令/计数、未触碰 hash、资源 0。
-- `artifacts/m6-ds-https-run/final-green.log`、`private12-green.log`：最终原始日志。
+- `artifacts/m6-ds-https-run/final-green.log`、`private12-green.log`：首轮原始日志。
+
+## 8. 返工 1（独验 R1–R3）
+
+基线：`aefdda443b5b1285df0b528987cecf58bb026add`。本轮只修 R1/R2 产品缺口，补 R3 测试证据；未扩大范围。
+
+### R1 — 真实 lease 在 `readTrust` 期间结束后仍发布
+
+- 红：新增 `T3b`，真实 `withNativeRunLease` + 可控 Promise；lease 回调结束、锁释放后放行 owner Promise。aefdda4 产品返回可用 Ref，测试按预期失败：`run-red.log` exit 1，tests 5 / pass 4 / fail 1。
+- 修：`createRunConfig` 接收原 opaque lease；在 `readTrust` 及同步 CA/identity 复核之后、`create` 发布之前，调用原 `assertNativeRunLease` 重核同一 lease；`create` 继续做全未决 gate 检查。ordinary/locked 两条路径都由包装器传入原 lease，未新增锁/授权表/store。
+- 绿：`green-node26.log` 12/12；`green-node24.log` 12/12。另补“末次 await 中 gate 从允许变为未决”断言：在 owner 回调内写入本次自有未决 receipt，创建被 `NATIVE_RUN_SEND_UNRESOLVED` 拒绝，且无 run 目录。
+- 位置：`stage/terminal-chat/native-mcp-private-config.mjs:244`（wrapper 传 lease）、`:188`（末次 await 后重核）。
+
+### R2 — launcher 自身最后 await 后未重核 context/身份
+
+- 红：新增 `T5c`，真实 launcher + 本次自有 preload；在 helper 最终 program 检查触发时用 `queueMicrotask` 把 managed binding 的 `openGeneration` 从 formal:1 改为 formal:2。aefdda4 launcher 仍 spawn，测试失败：`launch-red.log` exit 1，tests 7 / pass 6 / fail 1。
+- 修：导出 `assertNativeMcpLaunchContext(job,mode)`，与 helper 内复核共用 `launchAuthority`/`assertLaunchAuthority`；`managed-launcher` 在 `await verifiedNativeMcpLaunchConfig` 返回后、推入 `--mcp-config`/spawn 之前，重新调用原 `assertLaunchBinding(job)` 并重核 current/pending context/ref/formal。未改 takeover 产品、历史 job/launch/receipt。
+- 绿：同上 12/12 双 Node；T5b pending 正常路径仍通过。
+- 位置：`stage/terminal-chat/native-mcp-private-config.mjs:274`（导出复核）、`stage/terminal-chat/managed-launcher.mjs:16`（最后 await 后重核）。
+
+### R3 — 写入失败与清理失败组合缺证
+
+- 新增 `T8b`：自有子进程内局部替换 `child_process.execFileSync` 并 `syncBuiltinESMExports`，只匹配本次 fixture root 的 `create`/`remove`；finally 还原。未增加产品故障开关，未复制私钥。
+- 证据 `rework1/fault-result.json`：create 失败保留 `MCP_PRIVATE_ACL_FAILED`、无 Ref、留下 `record.json` 部分受保护孤儿；随后 write 失败叠加 remove 失败，主失败与清理失败均保留，已成功 Ref 仍可读；两个受保护孤儿均未被自动采用/清理，恢复后新 create 获得新 UUID。
+- 该组为测试证据补齐，未发现需修改的产品行为；原报告“无安全注入点”说法已更正。
+- 位置：`tests/m6-mcp-https-launch.test.mjs` 的 `T8b`；证据 `artifacts/m6-ds-https-run/rework1/`。
+
+### 返工验证
+
+- Node26 新两 suite：exit 0；12/12；`rework1/green-node26.log`（99.42s）。
+- Node26 private12：exit 0；12/12；`rework1/private12-node26.log`（38.83s）。
+- 固定 Node24.22.2 新两 suite：exit 0；12/12；`rework1/green-node24.log`（96.72s）；Node24 SHA 与派单一致。
+- `node --check` 4/4 exit 0；`git diff --check` exit 0；diff 仅 2 产品 + 2 测试。
+- 资源：无 daemon/真实 Claude/模型/浏览器/监听端口；无禁端口/PID30336/用户 CA/env；无残留 run 根/子进程。
+
+### 残余边界
+
+- 仍未接 coordinator/listener、真实 Claude、业务 MCP 或部署；不能据此宣称整体产品通过。
+- R1 只保证“同一 lease 在末次 await 后仍有效才发布”；同 SID 文件替换的 OS 级瞬态边界保留。
+- R2 的重核与 spawn 之间仍是同步窗口；不宣称跨进程文件事务。
+- R3 的注入限于测试自有子进程和本次 fixture root。

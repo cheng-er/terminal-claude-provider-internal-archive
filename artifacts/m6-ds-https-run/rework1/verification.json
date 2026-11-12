@@ -1,0 +1,49 @@
+{
+  "segment": "DS1b rework 1 (R1 lease publish, R2 launcher post-await context, R3 write/cleanup evidence)",
+  "tree": "C:/Users/程环宇/.paseo/worktrees/1qvms7fx/terminal-native-ds-mcp-integration-1112",
+  "baseHead": "aefdda443b5b1285df0b528987cecf58bb026add",
+  "taskOrderSha256": "d3a1bc944036c3ccdd08959ad57fd59a5f0321b5aef42751c357a065a1b6cd2c",
+  "node": {"system": "v26.13.0", "fixed24": "v24.22.2", "fixed24Sha256": "1c331340fa6cac5e4294725959070a143fa0507195a78ad77eed7943f719aac9"},
+  "changedFiles": [
+    {"path": "stage/terminal-chat/native-mcp-private-config.mjs", "sha256": "48b9bc97b5f45d1ddff857c6fb6fa1cc4383ce185021673af52ff2fe198018a6"},
+    {"path": "stage/terminal-chat/managed-launcher.mjs", "sha256": "fed4ccfc39064a034e42d798f3e36b8fd89b40d128b1372195da35caa65375e1"},
+    {"path": "tests/m6-mcp-https-run.test.mjs", "sha256": "35c6a25a7766d03c50962d0a6d4e905da70447e914f008798c323523826d2717"},
+    {"path": "tests/m6-mcp-https-launch.test.mjs", "sha256": "278046e7a5e5e0bbbeac1b02332f2e79c9b634368d428766a9c3810606ca39f7"}
+  ],
+  "r1": {
+    "test": "T3b real lease release during readTrust cannot publish; late gate flip blocks creation",
+    "red": {"exit": 1, "tests": 5, "pass": 4, "fail": 1, "log": "artifacts/m6-ds-https-run/rework1/run-red.log", "logSha256": "bbeac2d003b4038a09a46b45f9daa77829624110876b33b80ad27fbc6c753b6c"},
+    "green": {"exit": 0, "tests": 12, "pass": 12, "fail": 0, "log": "artifacts/m6-ds-https-run/rework1/green-node26.log", "logSha256": "81cc60996b0d856522854f7e21cb7693863930f668fc72f26d9ca2b3c6d84405"},
+    "fix": "pass opaque lease to async operation; reassert same lease after readTrust before create; create keeps unresolved gate check"
+  },
+  "r2": {
+    "test": "T5c launcher rechecks original binding and independent context after its last await",
+    "red": {"exit": 1, "tests": 7, "pass": 6, "fail": 1, "log": "artifacts/m6-ds-https-run/rework1/launch-red.log", "logSha256": "f883cbcc8998793da8e2d67de81af5f4920a51a953fc29a336bc438dce140d6e"},
+    "green": {"exit": 0, "tests": 12, "pass": 12, "fail": 0, "log": "artifacts/m6-ds-https-run/rework1/green-node26.log", "logSha256": "81cc60996b0d856522854f7e21cb7693863930f668fc72f26d9ca2b3c6d84405"},
+    "fix": "export assertNativeMcpLaunchContext; managed-launcher after its last await re-calls assertLaunchBinding and checks independent current/pending context before mutating args/spawn"
+  },
+  "r3": {
+    "test": "T8b child-process create write failure and write+cleanup failure keep primary failure and protected orphan",
+    "faultResult": "artifacts/m6-ds-https-run/rework1/fault-result.json",
+    "faultResultSha256": "f0f7999022acf9243500abae28d1044a24f24daa7bf5910652f9ef4869fe9055",
+    "observed": {"createCode": "MCP_PRIVATE_ACL_FAILED", "partialOrphanFiles": ["record.json"], "cleanupCode": "MCP_PRIVATE_ACL_FAILED", "goodStillReadable": true, "failedOrphans": 2, "orphansAfterFreshCreate": 2},
+    "fix": "test-only injection via child_process.execFileSync + syncBuiltinESMExports in own child process, matching only this fixture root; finally restores; no product fault switch"
+  },
+  "tests": {
+    "node26New": {"command": "node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs", "exit": 0, "tests": 12, "pass": 12, "fail": 0, "cancelled": 0, "skipped": 0, "durationMs": 99415.5649, "log": "artifacts/m6-ds-https-run/rework1/green-node26.log"},
+    "node26Private12": {"command": "node --test --test-timeout=45000 tests/m6-mcp-private-config.test.mjs", "exit": 0, "tests": 12, "pass": 12, "fail": 0, "skipped": 0, "durationMs": 38830.6341, "log": "artifacts/m6-ds-https-run/rework1/private12-node26.log", "logSha256": "e41bc7f27875d872d0a8a1da1924fbb707d87af3fdcc747ca58db1cb1161c7c5"},
+    "node24New": {"command": "fixed node-v24.22.2 --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs", "exit": 0, "tests": 12, "pass": 12, "fail": 0, "cancelled": 0, "skipped": 0, "durationMs": 96720.483, "log": "artifacts/m6-ds-https-run/rework1/green-node24.log", "logSha256": "ccea9f815e23c42d28742458ed5d73062f20d443fd954ca39a1402ecd2da8d3a"}
+  },
+  "staticChecks": {"nodeCheck": "4/4 exit 0", "gitDiffCheck": 0, "stageDiff": "only private-config, managed-launcher, two tests", "sensitiveScan": "no literal PEM/private key/real bearer in changed files"},
+  "resources": {
+    "daemonStarted": false,
+    "realClaudeStarted": false,
+    "modelOrBrowserStarted": false,
+    "listeningPortsStarted": false,
+    "forbiddenPortsTouched": [],
+    "historicalPid30336Touched": false,
+    "userCaEnvOrConfigChanged": false,
+    "fixtureRunRootsRemaining": 0,
+    "childProcessesRemaining": 0
+  }
+}

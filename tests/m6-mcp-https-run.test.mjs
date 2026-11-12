@@ -5,7 +5,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {createNativeMcpPrivateStore} from '../stage/terminal-chat/native-mcp-private-config.mjs';
-import {createNativeMcpRunAdapter} from '../stage/terminal-chat/native-run-guard.mjs';
+import {createNativeMcpRunAdapter,withNativeRunLease} from '../stage/terminal-chat/native-run-guard.mjs';
 import {cleanupRunRoot,assertAcl,sha256} from './m6-mcp-registry-tls-fixtures.mjs';
 import {httpsFixture,independentStore} from './m6-mcp-https-fixture.mjs';
 
@@ -78,6 +78,21 @@ test('T3 owner failure, unresolved sends, argument mutation, CA change and stale
  let calls=0;await assert.rejects(()=>g.create({https:{origin:g.origin,tlsRef:g.tlsRef,assertRegistryOwner:async()=>{calls++;if(calls===2)fs.appendFileSync(registryCa,' ');return true;}}}),{code:/^(MCP_TLS_CORRUPT|MCP_TLS_VERIFY_FAILED)$/});
  const h=await httpsFixture();
  await assert.rejects(()=>h.f.store.locked.createRunConfig({owner:h.runOwner,serverName:'paseo-native-run',localUrl:h.localUrl,existingServerNames:[],https:{origin:h.origin,tlsRef:h.tlsRef,assertRegistryOwner:()=>true},lease:{}}),{code:'NATIVE_RUN_LOCK_REQUIRED'});
+});
+
+test('T3b real lease release during readTrust cannot publish; late gate flip blocks creation',async()=>{
+ const f=await httpsFixture(),dirs=()=>fs.readdirSync(f.f.privateRoot).filter(name=>name!==f.tlsRef.id).sort();
+ let started,release;const entered=new Promise(r=>started=r),hold=new Promise(r=>release=r);let late;
+ await withNativeRunLease({directory:f.f.registry,sessionId:f.runOwner.sessionId},async lease=>{
+  late=f.f.store.locked.createRunConfig({owner:f.runOwner,serverName:'paseo-native-run',localUrl:f.localUrl,existingServerNames:[],https:{...f.expected,assertRegistryOwner:async()=>{started();await hold;return true;}},lease});
+  await entered;
+ });
+ release();
+ await assert.rejects(()=>late,{code:'NATIVE_RUN_LOCK_REQUIRED'});
+ assert.deepEqual(dirs(),[]);
+ const g=await httpsFixture();let wrote=false;
+ await assert.rejects(()=>g.f.store.createRunConfig({owner:g.runOwner,serverName:'paseo-native-run',localUrl:g.localUrl,existingServerNames:[],https:{...g.expected,assertRegistryOwner:async()=>{if(!wrote){wrote=true;const dir=path.join(g.f.registry,'native-send-receipts',g.runOwner.sessionId),attemptId=randomUUID();fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,attemptId+'.json'),JSON.stringify({version:1,sessionId:g.runOwner.sessionId,attemptId,agentId:g.runOwner.agentId,runId:g.runOwner.runId,ownerPid:process.pid,phase:'in-flight'}));}return true;}}}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+ assert.deepEqual(fs.readdirSync(g.f.privateRoot).filter(name=>name!==g.tlsRef.id),[]);
 });
 
 test('T4 record/config/CA tamper, ACL, junction and registry/time mismatch are rejected without key copies',async()=>{

@@ -1,0 +1,35 @@
+# DS1b 返工 1 — 实际命令与退出码
+# 基线 HEAD: aefdda443b5b1285df0b528987cecf58bb026add
+# 系统 Node v26.13.0；固定 Node24 v24.22.2（SHA 1c331340...aac9）
+
+# 红（当前 aefdda4 产品 + 新回归测试）
+node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs
+# -> exit 1; tests 5 / pass 4 / fail 1（T3b）; rework1/run-red.log
+node --test --test-timeout=45000 tests/m6-mcp-https-launch.test.mjs
+# -> exit 1; tests 7 / pass 6 / fail 1（T5c）; rework1/launch-red.log
+
+# Node26 绿
+node --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs
+# -> exit 0; tests 12 / pass 12 / fail 0 / cancelled 0 / skipped 0; 99415.5649 ms
+#    rework1/green-node26.log
+node --test --test-timeout=45000 tests/m6-mcp-private-config.test.mjs
+# -> exit 0; tests 12 / pass 12 / fail 0 / skipped 0; 38830.6341 ms
+#    rework1/private12-node26.log
+
+# 固定 Node24 绿
+D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe --test --test-timeout=45000 tests/m6-mcp-https-run.test.mjs tests/m6-mcp-https-launch.test.mjs
+# -> exit 0; tests 12 / pass 12 / fail 0 / cancelled 0 / skipped 0; 96720.483 ms
+#    rework1/green-node24.log
+
+# 静态/白名单
+node --check 4 个改动 JS -> 4/4 exit 0
+git diff --check -> exit 0
+git diff --stat aefdda4 -- stage tests -> 4 files changed, 69 insertions(+), 6 deletions(-)
+
+# R3 子进程故障注入结果
+# rework1/fault-result.json: create code=MCP_PRIVATE_ACL_FAILED, partial orphan=[record.json],
+# cleanup code=MCP_PRIVATE_ACL_FAILED, goodStill=true, failedOrphans=2, orphansAfter=2.
+# 注入仅匹配本次 fixture root，child_process.execFileSync + syncBuiltinESMExports，finally 还原。
+
+# 资源：未启动 daemon/真实 Claude/模型/浏览器/监听端口；未碰禁端口/PID30336/用户 CA/env；
+# 测试 runRoot 与 .m6tls 已由 cleanupRunRoot 清理，无残留子进程。

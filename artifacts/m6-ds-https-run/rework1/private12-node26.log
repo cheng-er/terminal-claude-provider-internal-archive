@@ -1,0 +1,20 @@
+✔ snapshot references contain no cap/path; reading requires exact freshly supplied formal open and generation type (3466.0356ms)
+✔ run config contains independent local bearer and no upstream cap or snapshot ref; Windows owner/protected DACL is verified (3477.4094ms)
+✔ run config rejects generation syntax collisions arbitrary targets and unexpected reference fields (1037.4225ms)
+✔ config content digest and owner are checked each read; no arbitrary file path is accepted (2699.6956ms)
+✔ ACL broadening and private-root reparse are rejected without silently repairing access (3103.3759ms)
+✔ locked methods consume scoped opaque lease without reacquiring; ordinary calls cannot borrow another task lock (2720.019ms)
+✔ shared unresolved request blocks new snapshots run configs and revocation, and settlement releases exactly that fence (3544.5592ms)
+✔ managed launcher appends only the verified private local config without strict mode or exposing secrets in job/receipt (3186.2478ms)
+✔ managed launcher refuses upstream refs wrong run metadata digest corruption and absent trusted root before child starts (4134.5178ms)
+✔ formal refresh preserves local run route/config while old launch job and rotated config refs lose authority (6180.5261ms)
+✔ launcher waits for parent recovery lease release; parent returns terminal creation before waiting for child readiness (2591.0916ms)
+✔ pending takeover config requires dispatched target context and independently current source formal generation (2601.8856ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 38830.6341
