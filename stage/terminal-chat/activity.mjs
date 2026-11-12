@@ -7,6 +7,7 @@ export class Activity{
  pending(id){return this.pendingIds.has(id);}
  transferredId(id){return this.transferred.has(id);}
  open(id,entries){
+  this.pendingTerminalHook=null;
   clearTimeout(this.cancelTimer);this.cancelTimer=null;
   if(this.active)this.finish('cancelled','前台轮次已被替换');
   this.endExternal('前台对话接续');
@@ -24,7 +25,14 @@ export class Activity{
   this.kick();this.checkDelivery();
  }
  finish(stopReason='end_turn',reason=''){const a=this.active;if(!a||this.finishing)return;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.pendingIds.clear();this.transferred.clear();this.queue.resumeQueue?.();if(reason)this.emit({sessionUpdate:'agent_message_chunk',messageId:'turn-end-'+randomUUID(),content:{type:'text',text:reason}});this.result(a.id,stopReason);this.log('foreground-finished',{id:a.id,stopReason,reason});}finally{this.finishing=false;}}
- checkDelivery(){if(!this.active||this.cancelling)return;const entries=this.queue.state.entries.filter(e=>this.active.entries.includes(e.id));if(entries.length&&entries.every(e=>['expired','unverified','cancelled'].includes(e.state))){if(this.formal)this.failActive('DeliveryUnconfirmed','消息投递未确认');else this.finish('end_turn');}}
+ checkDelivery(){
+  if(!this.active||this.cancelling)return;
+  const entries=this.queue.state.entries.filter(e=>this.active.entries.includes(e.id));
+  if(this.pendingTerminalHook&&entries.some(e=>e.state==='delivered')){
+   const event=this.pendingTerminalHook;this.pendingTerminalHook=null;this.hook(event);return;
+  }
+  if(entries.length&&entries.every(e=>['expired','unverified','cancelled'].includes(e.state))){if(this.formal)this.failActive('DeliveryUnconfirmed','消息投递未确认');else this.finish('end_turn');}
+ }
  failActive(type,message){const a=this.active;if(!a)return;this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type,message});}
  async cancel(){
   if(this.formal)return this.confirmedCancel();
@@ -87,6 +95,7 @@ export class Activity{
   const current=this.active??this.external;
   if(['Stop','StopFailure'].includes(event.hook_event_name)&&event.turn_id&&current?.hookTurnId&&event.turn_id!==current.hookTurnId)return;
   if(event.hook_event_name==='UserPromptSubmit'&&this.active)this.active.hookTurnId=event.turn_id;
+  if(this.formal&&this.active&&['Stop','StopFailure'].includes(event.hook_event_name)&&!this.queue.state.entries.some(entry=>this.active.entries.includes(entry.id)&&entry.state==='delivered')){this.pendingTerminalHook=event;return;}
   if(event.hook_event_name==='UserPromptSubmit'){if(!this.active&&!this.external)this.startExternal({id:'work-'+(event.turn_id??randomUUID()),hookTurnId:event.turn_id,start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()});this.kick();}
   if(['Stop','StopFailure'].includes(event.hook_event_name)){if(this.active){const delivered=this.queue.state.entries.some(e=>this.active.entries.includes(e.id)&&e.state==='delivered');if(delivered){if(event.hook_event_name==='StopFailure'){const a=this.active;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type:'StopFailure',message:String(event.error??'Claude 本轮出错')});}finally{this.finishing=false;}}else this.finish('end_turn');}}this.endExternal(event.hook_event_name==='StopFailure'?'出错':'完成');this.stopConfirmation?.resolve();}
  }

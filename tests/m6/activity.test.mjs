@@ -62,3 +62,9 @@ test('completed history creates no turn, unfinished history requires live runnin
  f.activity.record({type:'user',uuid:'working',timestamp:'2026-01-01T00:00:02Z',message:{content:'current'}},{replay:true});
  f.activity.recover(undefined,{busy:true});assert.equal(f.events[0].state,'started');await f.activity.close();
 });
+test('a fast terminal failure survives delayed delivery acknowledgement',async()=>{
+ const f=fixture();f.queue.state.entries[0].state='verifying';f.activity.open('prompt',[{id:'message'}]);
+ f.activity.hook({hook_event_name:'StopFailure',error:'instant failure'});
+ assert.equal(f.failures.length,0);f.queue.state.entries[0].state='delivered';f.activity.checkDelivery();
+ assert.equal(f.failures.length,1);await f.activity.close();
+});

@@ -33,10 +33,19 @@ process.stdin.on('data',async bytes=>{
   if(ch==='\r'||ch==='\n'){
    if(!input.trim())continue;
    const body=input;input='';turn=randomUUID();
+   const command=body.startsWith('【来自 Paseo 智能体')?body.slice(body.indexOf('\n')+1):body;
    if(body==='/exit'){await hook('SessionEnd');log('exited');process.exit(0);}
    if(body==='M6_AUTONOMOUS')append('user','<task-notification><task-id>synthetic-child</task-id><status>completed</status><summary>Wake parent</summary></task-notification>',{origin:{kind:'task-notification'}});
    else{await hook('UserPromptSubmit');append('user',body);}
    busy=true;log('started');render();
+   if(command==='M6_PERMISSION'){
+    const response=await fetch('http://127.0.0.1:19468/terminal-chat/PermissionRequest',{method:'POST',headers:{'Content-Type':'application/json','X-Paseo-Terminal-Id':process.env.PASEO_TERMINAL_ID},body:JSON.stringify({hook_event_name:'PermissionRequest',session_id:sid,tool_name:'Bash',tool_use_id:'permission-'+turn,tool_input:{command:'echo synthetic',description:'M6 synthetic permission'}})});
+    if(!response.ok)throw Error('Permission hook rejected '+response.status);
+    await response.text();log('permission-resolved');
+   }
+   if(command==='M6_FAIL'){
+    append('assistant','Synthetic failure');busy=false;render();await hook('StopFailure');log('failed');continue;
+   }
    clearTimeout(timer);timer=setTimeout(async()=>{append('assistant','Synthetic completed');busy=false;render();await hook('Stop');log('completed');},body==='M6_LONG_TASK'?15000:5000);
   }else if(ch==='\x1b'){
    clearTimeout(timer);append('user','[Request interrupted by user]');busy=false;render();log('interrupted');
