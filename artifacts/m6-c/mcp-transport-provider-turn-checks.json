@@ -1,0 +1,11 @@
+{
+  "testExit": 0,
+  "tests": 101,
+  "pass": 101,
+  "fail": 0,
+  "skipped": 0,
+  "syntaxCheck": 0,
+  "originalFieldArtifactsRestored": true,
+  "aActiveCaseRead": false,
+  "realDaemonStarted": false
+}

@@ -126,3 +126,22 @@ test('component version table is exact, immutable and retains beta.1 pins',async
  const {MIGRATION_COMPONENT_PINS:pins}=await import('../stage/terminal-chat/native-migration-export.mjs');assert.deepEqual(Object.keys(pins),['0.16.0-beta.1','0.16.0-beta.2']);
  assert.equal(pins['0.16.0-beta.1']['dist/server/server/agent/agent-storage.js'],'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6');assert.equal(Object.keys(pins['0.16.0-beta.2']).length,3);assert.equal(pins['0.16.0-beta.3'],undefined);assert.ok(Object.isFrozen(pins)&&Object.values(pins).every(Object.isFrozen));
 });
+test('provider turn review identifies present nativeHandle including null without disclosing values',async()=>{
+ const f=await fixture(),raw=f.agent();raw.persistence.nativeHandle=null;fs.writeFileSync(f.agentFile,JSON.stringify(raw));const p=exportSnapshot(f.options);
+ assert.ok(p.fieldReviews[0].providerTurnReviewPaths.includes('/persistence/nativeHandle'));assert.ok(p.productionGates.includes('FORMAL_PROVIDER_TURN_FIELD_REVIEW_REQUIRED'));assert.equal(p.productionReady,false);
+});
+test('provider turn review lists custom metadata, preserves title risk and escapes JSON pointers',async()=>{
+ const f=await fixture(),raw=f.agent();delete raw.persistence.nativeHandle;raw.config.mcpServers={synthetic:{}};raw.persistence.metadata={cwd:raw.cwd,mcpServers:{synthetic:{}},pluginProviderPersistence:{version:1,data:{sessionId:'terminal-acp-1'}},title:'SYNTHETIC-TITLE','custom/key~name':'PRIVATE-FIELD-SENTINEL'};fs.writeFileSync(f.agentFile,JSON.stringify(raw));const p=exportSnapshot(f.options);
+ assert.deepEqual(p.fieldReviews[0].providerTurnReviewPaths,['/persistence/metadata/custom~1key~0name','/persistence/metadata/title']);assert.ok(!JSON.stringify(p).includes('PRIVATE-FIELD-SENTINEL'));
+});
+test('only formal persistence and manager-rebuilt fields do not create this extra gate',async()=>{
+ const f=await fixture(),raw=f.agent();delete raw.persistence.nativeHandle;raw.config.mcpServers={synthetic:{}};raw.persistence.metadata={cwd:raw.cwd,mcpServers:{synthetic:{}},pluginProviderPersistence:{version:1,data:{sessionId:'terminal-acp-1'}}};fs.writeFileSync(f.agentFile,JSON.stringify(raw));const p=exportSnapshot(f.options);
+ assert.deepEqual(p.fieldReviews[0].providerTurnReviewPaths,[]);assert.ok(!p.productionGates.includes('FORMAL_PROVIDER_TURN_FIELD_REVIEW_REQUIRED'));assert.ok(p.productionGates.includes('DAEMON_FIELD_RETENTION_UNVERIFIED'));assert.equal(p.productionReady,false);
+});
+test('empty custom metadata is conservatively reviewed without claiming a proven additional loss',async()=>{
+ const f=await fixture(),raw=f.agent();delete raw.persistence.nativeHandle;raw.persistence.metadata={custom:{}};fs.writeFileSync(f.agentFile,JSON.stringify(raw));const p=exportSnapshot(f.options);
+ assert.deepEqual(p.fieldReviews[0].providerTurnReviewPaths,['/persistence/metadata/custom']);assert.ok(p.productionGates.includes('FORMAL_PROVIDER_TURN_FIELD_REVIEW_REQUIRED'));
+});
+test('cwd and mcpServers are not exempt without the verified reconstruction preconditions',async()=>{
+ const f=await fixture(),raw=f.agent();delete raw.persistence.nativeHandle;raw.persistence.metadata={cwd:raw.cwd+'-different',mcpServers:{synthetic:{}}};fs.writeFileSync(f.agentFile,JSON.stringify(raw));const p=exportSnapshot(f.options);assert.deepEqual(p.fieldReviews[0].providerTurnReviewPaths,['/persistence/metadata/cwd','/persistence/metadata/mcpServers']);
+});

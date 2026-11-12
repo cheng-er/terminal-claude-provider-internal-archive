@@ -1,0 +1,25 @@
+Beta.2 static evidence only; A active paired case not read by C
+agent/plugin-provider.js SHA256=f78c955c6f5ff7c468797223341c8587e1134cc5ad6ca34b8efb69b69498ee3c
+1660: function persistenceHandle(provider, persistence) {
+1661:     return {
+1662:         provider,
+1663:         sessionId: encodePersistence(persistence),
+1664:         metadata: { pluginProviderPersistence: persistence },
+1665:     };
+1666: }
+
+agent/agent-manager.js SHA256=9e448f74df5ac6bfcc273eef6dc553c9c751dc2aa0ed9f08f2804ac02d9b2751
+196: function normalizePersistenceForConfig(handle, config) {
+197:     if (!handle) {
+198:         return null;
+199:     }
+200:     const { mcpServers: _launchMcpServers, ...metadata } = handle.metadata ?? {};
+201:     return {
+202:         ...handle,
+203:         metadata: {
+204:             ...metadata,
+205:             cwd: config.cwd,
+206:             ...(config.mcpServers ? { mcpServers: config.mcpServers } : {}),
+207:         },
+208:     };
+209: }

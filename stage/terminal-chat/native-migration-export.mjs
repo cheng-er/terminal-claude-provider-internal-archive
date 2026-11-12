@@ -115,6 +115,15 @@ export function exportSnapshot(options){
   if(raw.provider!=='terminal-claude')continue;
   // An explicit, source-bound offline receipt; never import a server/parser here.
   const reviewRef=manifest.fieldReviews?.[raw.id],reviewState={recordRef:ref,sourceSHA256:hash(bytes.get(ref)),status:'required'};
+  // Formal provider reconstructs only its protocol handle. This is a review risk,
+  // not proof that every empty value is an additional loss over native behavior.
+  const turnPaths=[];
+  if(object(raw.persistence)&&Object.hasOwn(raw.persistence,'nativeHandle'))turnPaths.push('/persistence/nativeHandle');
+  if(object(raw.persistence?.metadata))for(const key of Object.keys(raw.persistence.metadata)){
+   const rebuilt=key==='pluginProviderPersistence'||key==='cwd'&&raw.persistence.metadata.cwd===raw.cwd||key==='mcpServers'&&object(raw.config?.mcpServers)&&stable(raw.config.mcpServers)===stable(raw.persistence.metadata.mcpServers);
+   if(!rebuilt)turnPaths.push('/persistence/metadata/'+key.replace(/~/g,'~0').replace(/\//g,'~1'));
+  }
+  reviewState.providerTurnReviewPaths=turnPaths.sort();
   fieldReviews.push(reviewState);
   if(reviewRef!==undefined){
    const acceptedRef=requireFile(reviewRef,'official-field-review','MISSING_FIELD_REVIEW'),review=acceptedRef?json(acceptedRef):undefined;
@@ -198,6 +207,7 @@ export function exportSnapshot(options){
  const offlineChecksPassed=issues.length===0;
  const productionGates=['OFFLINE_EXCLUSIVE_STORAGE_OWNER_REQUIRED','EXACT_RAW_RECORD_BACKUP_AND_ROLLBACK_UNREHEARSED','BRIDGE_HANDLE_ADAPTER_END_TO_END_UNVERIFIED','NO_PUBLIC_HANDLE_UPDATE_API_IDENTIFIED','DAEMON_FIELD_RETENTION_UNVERIFIED','TIMELINE_REPLAY_NOTIFICATION_DEDUP_UNVERIFIED'];
  if(fieldReviews.some(r=>r.status==='required'))productionGates.push('OFFICIAL_FIELD_BOUNDARY_REVIEW_REQUIRED');
+ if(fieldReviews.some(r=>r.providerTurnReviewPaths.length))productionGates.push('FORMAL_PROVIDER_TURN_FIELD_REVIEW_REQUIRED');
  return {schemaVersion:1,kind:'product-snapshot-plan',dryRun:true,productionReady:false,offlineChecksPassed,sourceSnapshotHash,candidateHash:checked.candidateHash,actualPaseoVersion:version?.version??null,
   coverage:{files:bytes.size,agentRecords:origins.filter(o=>o.kind==='agent-record').length,validAgentRecords:raws.length,targetAgents:inventory.agents.length,otherProviders:raws.filter(a=>a.raw.provider!=='terminal-claude').length,runs:runs.size,managed:managed.size,bindings:bindings.length,mappedBindings:usedBindings.size,historyBindings:bindingHistory.length,transcripts:transcriptRefs.size,unclassified:origins.filter(o=>o.kind==='unclassified').length},
   runInventory:[...runs.values()].map(({ref,row})=>({ref,runId:row.runId,terminalId:row.terminalId??null,sessionId:row.sessionId??null,generation:row.generation??null,ended:row.ended??null,endReason:row.endReason??null,mapped:usedRuns.has(row.runId),sessions:(row.sessions??[]).map(s=>({sessionId:s.sessionId??null,transcriptRef:manifest.transcriptMap?.[s.transcriptPath]??(typeof s.transcriptPath==='string'?refOf(s.transcriptPath):null),snapshotUnavailable:s.snapshotUnavailable??null}))})),

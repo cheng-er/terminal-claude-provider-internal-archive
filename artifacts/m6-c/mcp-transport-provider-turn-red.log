@@ -1,0 +1,81 @@
+✖ provider turn review identifies present nativeHandle including null without disclosing values (266.2793ms)
+✖ provider turn review lists custom metadata, preserves title risk and escapes JSON pointers (250.9459ms)
+✖ only formal persistence and manager-rebuilt fields do not create this extra gate (238.0544ms)
+✖ empty custom metadata is conservatively reviewed without claiming a proven additional loss (237.5612ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1096.9292
+
+✖ failing tests:
+
+test at tests\m6-migration-export.test.mjs:129:1
+✖ provider turn review identifies present nativeHandle including null without disclosing values (266.2793ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'includes')
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-migration-1111/tests/m6-migration-export.test.mjs:131:54)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\m6-migration-export.test.mjs:133:1
+✖ provider turn review lists custom metadata, preserves title risk and escapes JSON pointers (250.9459ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + undefined
+  - [
+  -   '/persistence/metadata/custom~1key~0name',
+  -   '/persistence/metadata/title'
+  - ]
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-migration-1111/tests/m6-migration-export.test.mjs:135:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: [ '/persistence/metadata/custom~1key~0name', '/persistence/metadata/title' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-migration-export.test.mjs:137:1
+✖ only formal persistence and manager-rebuilt fields do not create this extra gate (238.0544ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+
+  undefined !== []
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-migration-1111/tests/m6-migration-export.test.mjs:139:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\m6-migration-export.test.mjs:141:1
+✖ empty custom metadata is conservatively reviewed without claiming a proven additional loss (237.5612ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + undefined
+  - [
+  -   '/persistence/metadata/custom'
+  - ]
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-migration-1111/tests/m6-migration-export.test.mjs:143:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: [ '/persistence/metadata/custom' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

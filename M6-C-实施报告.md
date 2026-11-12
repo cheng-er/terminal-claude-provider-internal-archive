@@ -126,3 +126,15 @@
 只读差异证据 `artifacts/m6-c/mcp-transport-beta2-hashes.json`：auth/runtime-MCP和三份锁定组件等hash未变；bootstrap、agent-manager整文件变更。`mcp-transport-beta2-segments.json`显示已冻结MCP HTTP/stateless处理片段及运行时MCP注入片段逐字相同。未认证其余变更区域、真实daemon/provider恢复或通知回放。
 
 验证：四份迁移/字段测试联合 **96/96通过，退出0，失败/跳过0**，见 `mcp-transport-beta2-support-tests.log` / `mcp-transport-beta2-support-checks.json`；新双版本测试先2项失败再修复，红测日志 `mcp-transport-beta2-support-red.log`。本次运行在beta.2安装环境，不宣称重新运行了历史beta.1二进制。保留工作区原有六份字段产物的字节内容与未提交状态；未与未收尾的native-mcp-transport实现绑成同一提交。
+
+## 真实turn后字段风险：最小预检补充
+
+主会话转述A的beta.2真实paired case：cold/ready/title/config两组保留nativeHandle及自定义persistence.metadata，真实turn后converted丢失而legacy保留；unknownFutureField仍是两组cold共同裁剪。本线**未读取A活跃case**，不把组件96项通过当作抵消该实际迁移新增损失的证据。旧会话迁移继续阻断；不改核心、自动搬字段或后台补写。
+
+经主会话同意，仅在既有`fieldReviews`添加`providerTurnReviewPaths`（路径，无值），有风险路径时增加具体生产门槛 **FORMAL_PROVIDER_TURN_FIELD_REVIEW_REQUIRED**；所有原门槛与productionReady=false保留，不改patch或新增审阅体系。该列表不改变原有清单/组件层的offlineChecksPassed含义，更不代表真实恢复已经通过。
+
+检测：存在nativeHandle（含null）列`/persistence/nativeHandle`；persistence.metadata的非协议键按JSON Pointer转义列出，title等不凭猜测豁免。`pluginProviderPersistence`是正式协议键；cwd仅在值等于原record.cwd时按已核manager重建规则豁免；mcpServers仅在原record.config.mcpServers是对象且与metadata中值一致时豁免，缺少重建前提仍列待审。豁免只针对这一条风险提示，不承诺真实值/通知/恢复已经保留。空自定义对象也只标“待审风险”，不冒称每项都已证实是迁移额外损失。
+
+只读beta.2源码证据：`artifacts/m6-c/mcp-transport-provider-turn-source.txt`。plugin-provider.persistenceHandle只构造provider/sessionId/metadata.pluginProviderPersistence；manager.normalizePersistenceForConfig仅明确重建cwd及有配置时的mcpServers。没有读取/输出字段值或真实凭据。
+
+新增5项测试覆盖nativeHandle存在、非协议metadata/title、正式可重建字段对照、JSON Pointer `/`/`~`转义、空对象风险、重建前提不成立；先失败再修。四份迁移/字段测试最新 **101/101通过，退出0，失败/跳过0**，见 `mcp-transport-provider-turn-tests.log` / `mcp-transport-provider-turn-checks.json`，红测 `mcp-transport-provider-turn-red.log`。原六份未提交字段产物字节保持不变；本补充与版本提交83f523f、MCP传输提交7e27d1c分别交付。
