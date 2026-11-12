@@ -92,7 +92,7 @@ export class Activity{
  }
  recordText(content){return typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b?.type==='text').map(b=>b.text??'').join(''):'';}
  record(r,{replay=false}={}){if(r.type==='queue-operation')return;const at=this.now();this.lastRecordAt=at;if(this.active)this.active.lastRecordAt=at;if(this.external)this.external.lastRecordAt=at;
-  if(replay&&this.formal)return;
+  if(replay&&this.formal){this.replayRecord(r);return;}
   // A delivered task notification is evidence of a real autonomous wake-up.
   // ACP has no unsolicited turn-start: show work through the existing external
   // activity card, without manufacturing a prompt or changing foreground RPCs.
@@ -102,6 +102,19 @@ export class Activity{
   if(localStdout(r)!==null&&this.active?.localCommand?.sessionId===r.sessionId&&this.queue.state.entries.some(e=>e.id===this.active.localCommand.entryId&&e.state==='delivered'))this.finish('end_turn');
   if(r.type==='user'&&/^\[Request interrupted/.test(this.recordText(r.message?.content??r.content))){this.finish(this.formal?'cancelled':'end_turn','终端本轮已中断');this.endExternal('已中断');this.stopConfirmation?.resolve();}}
  endExternal(label){if(!this.external)return;const a=this.external;this.externalCard(label);this.external=null;const state=label==='完成'?'completed':label==='已中断'?'canceled':'failed';this.lifecycle({turnId:a.id,state,...(state==='failed'?{error:{message:label}}:{})});}
+ replayRecord(record){
+  const at=Date.parse(record.timestamp??'')||0;
+  const text=this.recordText(record.message?.content??record.content);
+  if(record.type==='user'&&!record.isMeta&&text.trim())this.recoveryRecord={at,pending:!/^\[Request interrupted/.test(text),turnId:'recovered-'+(record.uuid??randomUUID())};
+  if(record.type==='assistant'&&record.message?.stop_reason==='end_turn'||localStdout(record)!==null)this.recoveryRecord={at,pending:false};
+ }
+ recover(hook,frame){
+  const candidate=hook&&(!this.recoveryRecord||hook.at>=this.recoveryRecord.at)?hook:this.recoveryRecord;
+  if(!candidate?.pending||this.active||this.external)return;
+  this.startExternal({id:candidate.turnId,start:this.now(),last:0,busySeen:!!frame.busy,lastRecordAt:this.now(),autonomous:true});
+  if(!frame.busy&&frame.reason!=='menu')this.endExternal('恢复时无法确认终端运行状态');
+  else this.kick();
+ }
  externalCard(label='Claude 正在工作'){const a=this.external;if(!a)return;const seconds=Math.floor((this.now()-a.start)/1000);this.emit({sessionUpdate:'tool_call_update',toolCallId:a.id,title:label+' · '+seconds+'s',kind:'other',status:label==='Claude 正在工作'?'in_progress':label==='出错'?'failed':'completed',content:[{type:'content',content:{type:'text',text:label+'，用时 '+seconds+' 秒'}}]});a.last=this.now();}
  kick(){if(this.closed||this.timer||this.polling||(!this.active&&!this.external))return;this.timer=setTimeout(()=>{this.timer=null;void this.poll();},this.pollMs);}
  shellFrame(f){

@@ -54,3 +54,11 @@ for(const fault of ['slow inspect','inspect rejection','escape rejection'])test(
  await assert.rejects(f.activity.cancel(),error=>error.code==='STOP_UNCONFIRMED');
  assert.equal(f.results.length,0);assert(resumed>0);await f.activity.close();
 });
+test('completed history creates no turn, unfinished history requires live running evidence',async()=>{
+ const f=fixture();
+ f.activity.record({type:'user',uuid:'old',timestamp:'2026-01-01T00:00:00Z',message:{content:'prior'}},{replay:true});
+ f.activity.record({type:'assistant',timestamp:'2026-01-01T00:00:01Z',message:{stop_reason:'end_turn'}},{replay:true});
+ f.activity.recover(undefined,{busy:false,box:true});assert.equal(f.events.length,0);
+ f.activity.record({type:'user',uuid:'working',timestamp:'2026-01-01T00:00:02Z',message:{content:'current'}},{replay:true});
+ f.activity.recover(undefined,{busy:true});assert.equal(f.events[0].state,'started');await f.activity.close();
+});

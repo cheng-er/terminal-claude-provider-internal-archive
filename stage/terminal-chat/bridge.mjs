@@ -220,7 +220,8 @@ async function bind(sid){
  if(!await connectRun(sid))return;
  // I5: turns from the previous bridge process are gone. Never deliver their
  // unwritten entries; surface one visible notice instead.
- const restarted=delivery.cancelQueued('对话程序重启');
+ const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1';
+ const restarted=formal?0:delivery.cancelQueued('对话程序重启');
  delivery.freezeWritten(delivery.state.entries.map(e=>e.id));
  activity=new Activity({queue:delivery,formal:process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1',lifecycle:event=>{if(process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1')send({jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});},result:(id,stopReason)=>result(id,{stopReason}),fail:(id,error)=>send({jsonrpc:'2.0',id,error:{code:-32001,message:error.type+': '+error.message,data:{type:error.type}}}),emit:update,log});
  streaming=new Streaming({directory,terminalId,runId,emit:update,activity,log});streaming.poll({replay:true});
@@ -235,6 +236,7 @@ async function bind(sid){
   replayPending=[];replayCompletionsBefore(Infinity);replayInteractionUpdates=[];replayProjectedInteractions.clear();replaying=false;replayingCards=false;
  }
  streaming.finishReplay();
+ if(formal)activity.recover(streaming.recoveryActivity(),await delivery.inspect());
  if(restarted)text('restart-cancelled-'+randomUUID(),`重启前有 ${restarted} 条消息没有送出，已取消，请重新发送。`);
  delivery.kick();
  hub=new ChangeHub(refresh,{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});hub.watch([directory]);hub.start();

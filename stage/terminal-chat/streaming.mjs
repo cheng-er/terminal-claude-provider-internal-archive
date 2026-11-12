@@ -16,6 +16,19 @@ export class Streaming{
  finishReplay(){for(const m of this.messages.values())if(m.replay){m.replay=false;if(!m.confirmed)this.update(m,m.replayed);}}
  hasPending(){return [...this.messages.values()].some(m=>!m.confirmed&&!m.failed&&(m.final===null||m.next<=m.final));}
  drainLifecycle(){const events=this.lifecycle??[];if(events.some(e=>e.hook_event_name==='StopFailure'))for(const m of this.messages.values())if(!m.confirmed)m.failed=true;if(this.hasPending())return;for(const e of events)this.activity.hook(e);this.lifecycle=[];}
+ recoveryActivity(){
+  let latest;
+  for(const file of [this.file+'.1',this.file]){
+   let source;try{source=fs.readFileSync(file,'utf8');}catch(error){if(error.code==='ENOENT')continue;throw error;}
+   for(const line of source.split('\n')){
+    if(!line)continue;
+    let event;try{event=JSON.parse(line);}catch{continue;}
+    if(event.runId!==this.runId||!['UserPromptSubmit','Stop','StopFailure'].includes(event.hook_event_name))continue;
+    latest={at:event.receivedAt??0,pending:event.hook_event_name==='UserPromptSubmit',turnId:'recovered-hook-'+this.runId+'-'+event.receivedAt};
+   }
+  }
+  return latest;
+ }
  update(m,text){if(text)this.emit({sessionUpdate:'agent_message_chunk',messageId:'stream-'+m.key,content:{type:'text',text}});m.emitted+=text;}
  process(line,lineOffset,replay){
   let e;try{e=JSON.parse(line);}catch{this.log.count?.('stream-bad-line','parse',{bytes:Buffer.byteLength(line)});return;}

@@ -1,21 +1,27 @@
 // One admission per session remains held until its actual ACP RPC is serialized.
 export class PromptBinding {
-  constructor() {
+  constructor({timeoutMs = 30000} = {}) {
     this.lane = Promise.resolve();
     this.pending = null;
     this.closed = false;
+    this.timeoutMs = timeoutMs;
   }
   admit(clientMessageId, send) {
     const operation = this.lane.then(async () => {
       if (this.closed) throw Error('Prompt transport is closed');
-      let resolve, reject;
-      const serialized = new Promise((ok, fail) => {resolve = ok; reject = fail;});
+      let resolveSerialized, rejectAdmission;
+      const serialized = new Promise(resolve => {resolveSerialized = resolve;});
+      const aborted = new Promise((resolve, reject) => {rejectAdmission = reject;});
       void serialized.catch(() => {});
-      const timer = setTimeout(() => reject(Error('ACP prompt serialization timed out')), 30000);
-      this.pending = {clientMessageId, resolve, reject};
+      void aborted.catch(() => {});
+      const timer = setTimeout(() => this.close(Error('ACP prompt serialization timed out')), this.timeoutMs);
+      this.pending = {clientMessageId, resolve: resolveSerialized, reject: rejectAdmission};
       try {
-        await send();
-        await serialized;
+        const sent = Promise.resolve().then(send);
+        await Promise.race([Promise.all([sent, serialized]), aborted]);
+      } catch (error) {
+        this.close(error);
+        throw error;
       } finally {
         clearTimeout(timer);
         this.pending = null;
@@ -25,6 +31,7 @@ export class PromptBinding {
     return operation;
   }
   serialize(message) {
+    if (this.closed) throw Error('Prompt transport is closed');
     if (message.method !== 'session/prompt') return message;
     if (!this.pending || message.id === undefined) throw Error('ACP prompt has no admitted identity');
     if (message.params.messageId && message.params.messageId !== this.pending.clientMessageId) throw Error('ACP prompt identity conflicts with admission');
@@ -32,8 +39,8 @@ export class PromptBinding {
     this.pending.resolve({rpcId: message.id});
     return value;
   }
-  close() {
+  close(error = Error('Prompt transport closed before serialization')) {
     this.closed = true;
-    this.pending?.reject(Error('Prompt transport closed before serialization'));
+    this.pending?.reject(error);
   }
 }

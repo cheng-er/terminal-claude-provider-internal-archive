@@ -37,7 +37,7 @@ process.stdin.on('data',async bytes=>{
    if(body==='M6_AUTONOMOUS')append('user','<task-notification><task-id>synthetic-child</task-id><status>completed</status><summary>Wake parent</summary></task-notification>',{origin:{kind:'task-notification'}});
    else{await hook('UserPromptSubmit');append('user',body);}
    busy=true;log('started');render();
-   clearTimeout(timer);timer=setTimeout(async()=>{append('assistant','Synthetic completed');busy=false;render();await hook('Stop');log('completed');},5000);
+   clearTimeout(timer);timer=setTimeout(async()=>{append('assistant','Synthetic completed');busy=false;render();await hook('Stop');log('completed');},body==='M6_LONG_TASK'?15000:5000);
   }else if(ch==='\x1b'){
    clearTimeout(timer);append('user','[Request interrupted by user]');busy=false;render();log('interrupted');
   }else input+=ch;

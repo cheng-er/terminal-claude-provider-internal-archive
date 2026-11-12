@@ -14,16 +14,28 @@ export function bridgeConnector(launch, env, binding) {
       child.kill();
     };
     child.stderr.on('data', () => {});
-    child.stdin.on('error', error => {if (!closing) reader?.error(error);});
-    child.on('error', error => {if (!closing) reader?.error(error);});
+    const fail = error => {
+      binding.close(error);
+      if (!closing) reader?.error(error);
+      close();
+    };
+    child.stdin.on('error', fail);
+    child.on('error', fail);
     return {
       readable: new ReadableStream({
         start(controller) {
           reader = controller;
           lines.on('line', line => {
+            if (closing) return;
             try {controller.enqueue(JSON.parse(line));} catch (error) {controller.error(error); close();}
           });
-          child.on('close', () => {if (!closing) {closing = true; controller.close();}});
+          child.on('close', () => {
+            if (!closing) {
+              binding.close(Error('Bridge process exited'));
+              closing = true;
+              controller.close();
+            }
+          });
         },
         cancel: close,
       }),

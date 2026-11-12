@@ -105,7 +105,7 @@ function syncRules(targetDirectory=destination,source,sourceVersion){
   const a=agent.indexOf('    '+start,agent.indexOf('class ClaudeContextUsageState {'));if(a<0)throw Error('Missing '+start);const end=agent.indexOf('\n    }',a)+6;if(end<6)throw Error('Missing method boundary');return agent.slice(a,end);
  }).join('\n');
  const thinking=section('function isClaudeThinkingEffort(value) {','const MAX_RECENT_STDERR_CHARS');
- const setter=section('    async setThinkingOption(thinkingOptionId) {','    async setFeature(').replace('    async setThinkingOption(', 'export async function setThinkingOption(');
+ const setter=section('    async setThinkingOption(thinkingOptionId) {','    async applyOptions(').replace('    async setThinkingOption(', 'export async function setThinkingOption(');
  const metadata=section('function readCompactionMetadata(source) {','function normalizeHistoryBlocks(');
  const func=name=>{const a=agent.indexOf('function '+name+'(');if(a<0)throw Error('Missing pure helper '+name);return agent.slice(a,agent.indexOf('\n}',a)+2);};
  const toObject=func('isObjectRecord')+'\n'+func('toObjectRecord');
