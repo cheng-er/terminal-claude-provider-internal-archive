@@ -1,0 +1,18 @@
+{
+  "beforeAssertionKinds": {
+    "equal": 88,
+    "deepEqual": 4,
+    "ok": 12,
+    "rejects": 1,
+    "throws": 2
+  },
+  "afterAssertionKinds": {
+    "equal": 88,
+    "deepEqual": 4,
+    "ok": 12,
+    "rejects": 1,
+    "throws": 2
+  },
+  "assertionKindsUnchanged": true,
+  "testSHA256": "7392fc64dfeb6e3e37a5aa7dd05f52ca157c2737b52ee73ffdff1450dca16287"
+}

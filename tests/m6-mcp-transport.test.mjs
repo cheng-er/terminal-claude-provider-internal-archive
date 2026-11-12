@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {once} from 'node:events';
 import {randomInt} from 'node:crypto';
 import {createNativeMcpTransport} from '../stage/terminal-chat/native-mcp-transport.mjs';
 
@@ -10,16 +9,45 @@ const identity={agentId:'agent-1',sessionId:'terminal-session-1',runId:'run-1',e
 const routePath='/native-mcp/synthetic-run-1';
 const rpc=(id=1)=>JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name:'synthetic',arguments:{text:'synthetic'}}});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const testWaitMs=15000;
+async function waitFor(promise,label,onTimeout=()=>{}){
+ let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>{try{onTimeout();}catch(error){reject(error);return;}reject(Error('Synthetic test deadline: '+label));},testWaitMs);})]);}finally{clearTimeout(timer);}
+}
+function waitEvent(emitter,event,label){
+ return new Promise((resolve,reject)=>{
+  const cleanup=()=>{clearTimeout(timer);emitter.off(event,ready);emitter.off('error',error);emitter.off('close',closed);};
+  const ready=()=>{cleanup();resolve();},error=e=>{cleanup();reject(e);},closed=()=>error(Error('Synthetic stream closed before '+label));
+  const timer=setTimeout(()=>{error(Error('Synthetic test deadline: '+label));emitter.destroy();},testWaitMs);
+  emitter.once(event,ready);emitter.once('error',error);emitter.once('close',closed);
+ });
+}
+function closeServer(server){return new Promise((resolve,reject)=>server.close(error=>{if(error&&error.code!=='ERR_SERVER_NOT_RUNNING')reject(error);else resolve();}));}
 function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};}
-async function listenRandom(server){
- for(let i=0;i<30;i++)try{await new Promise((resolve,reject)=>{const error=e=>reject(e);server.once('error',error);server.listen(randomInt(49152,65536),'127.0.0.1',()=>{server.off('error',error);resolve();});});return;}catch(e){if(e.code!=='EADDRINUSE')throw e;}
+async function listenRandom(server,label){
+ for(let i=0;i<30;i++)try{await new Promise((resolve,reject)=>{
+  const cleanup=()=>{clearTimeout(timer);server.off('error',error);server.off('listening',ready);};
+  const error=e=>{cleanup();reject(e);},ready=()=>{cleanup();resolve();};
+  const timer=setTimeout(()=>error(Error('Synthetic test deadline: '+label)),testWaitMs);
+  server.once('error',error);server.once('listening',ready);
+  try{server.listen(randomInt(49152,65536),'127.0.0.1');}catch(e){error(e);}
+ });return;}catch(e){if(e.code!=='EADDRINUSE')throw e;}
  throw Error('Synthetic loopback port unavailable');
 }
 async function fixture(t,{upstream,adapter:hooks={},options={}}={}){
  const calls=[],events=[],receipts=new Map(),logs=[],state={current:true,pending:false,generation:1,lock:false};
- const upper=http.createServer(async(req,res)=>{calls.push({url:req.url,headers:req.headers,lock:state.lock});let body='';for await(const c of req)body+=c;const message=body?JSON.parse(body):null;
+ const servers=[],sockets=new Set(),clients=new Set();let transport;
+ const ownServer=server=>{servers.push(server);server.on('connection',socket=>{sockets.add(socket);socket.once('close',()=>sockets.delete(socket));});return server;};
+ // Registered before any listener or transport construction can fail.
+ t.after(async()=>{
+  for(const client of clients)client.destroy();for(const socket of sockets)socket.destroy();
+  const closing=servers.map(server=>{server.closeAllConnections();return closeServer(server);});
+  if(transport)closing.push(transport.close().catch(e=>{if(!hooks.expectedCloseFailure)throw e;assert.equal(e.code,'MCP_SETTLEMENT_FAILED');}));
+  const results=await waitFor(Promise.allSettled(closing),'fixture cleanup',()=>{for(const socket of sockets)socket.destroy();for(const server of servers)server.closeAllConnections();});
+  const failures=results.filter(r=>r.status==='rejected').map(r=>r.reason);if(failures.length)throw new AggregateError(failures,'Synthetic fixture cleanup failed');
+ });
+ const upper=ownServer(http.createServer(async(req,res)=>{calls.push({url:req.url,headers:req.headers,lock:state.lock});let body='';for await(const c of req)body+=c;const message=body?JSON.parse(body):null;
   if(upstream)await upstream(req,res,message,state);else{res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({jsonrpc:'2.0',id:message.id,result:{ok:true}}));}
- });await listenRandom(upper);
+ }));await listenRandom(upper,'upper listener');
  const upstreamUrl=`http://127.0.0.1:${upper.address().port}/mcp/agents?callerAgentId=agent-1`;
  const adapter={async begin(context){events.push('begin');state.lock=true;try{
   assert.equal(context.httpMethod==='POST'?typeof context.rpcMethod==='string':context.rpcMethod===null,true);
@@ -31,13 +59,14 @@ async function fixture(t,{upstream,adapter:hooks={},options={}}={}){
  }finally{state.lock=false;}},
  async complete(context){events.push('complete');if(hooks.complete)await hooks.complete(context);receipts.get(context.receipt).phase='complete';receipts.get(context.receipt).evidence=context.evidence;},
  async unknown(context){events.push('unknown');if(hooks.unknown)await hooks.unknown(context);receipts.get(context.receipt).phase='unknown';receipts.get(context.receipt).reason=context.reason;}};
- const transport=createNativeMcpTransport({routePath,secret:localSecret,identity,adapter,log:(...data)=>logs.push(data),...options});
- const lower=http.createServer((req,res)=>{void transport.handle(req,res).then(handled=>{if(!handled&&!res.destroyed)res.writeHead(404).end();});});await listenRandom(lower);
- t.after(async()=>{try{await transport.close();}catch(e){if(!hooks.expectedCloseFailure)throw e;assert.equal(e.code,'MCP_SETTLEMENT_FAILED');}finally{upper.closeAllConnections();lower.closeAllConnections();await Promise.all([new Promise(r=>upper.close(r)),new Promise(r=>lower.close(r))]);}});
- const request=({method='POST',body=rpc(),headers={},path=routePath,pauseResponse=0}={})=>new Promise((resolve,reject)=>{
-  const req=http.request({host:'127.0.0.1',port:lower.address().port,path,method,headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json',...headers}},res=>{const chunks=[];if(pauseResponse){res.pause();setTimeout(()=>res.resume(),pauseResponse);}res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks).toString()}));res.on('error',reject);});req.on('error',reject);req.end(body);
- });
- const settled=async()=>{for(let i=0;i<100&&[...receipts.values()].some(r=>r.phase==='in-flight');i++)await pause(5);};
+ transport=createNativeMcpTransport({routePath,secret:localSecret,identity,adapter,log:(...data)=>logs.push(data),...options});
+ const lower=ownServer(http.createServer((req,res)=>{void transport.handle(req,res).then(handled=>{if(!handled&&!res.destroyed)res.writeHead(404).end();});}));await listenRandom(lower,'lower listener');
+ const request=({method='POST',body=rpc(),headers={},path=routePath,pauseResponse=0}={})=>{
+  let req,resume;const pending=new Promise((resolve,reject)=>{
+   req=http.request({host:'127.0.0.1',port:lower.address().port,path,method,headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json',...headers}},res=>{const chunks=[];if(pauseResponse){res.pause();resume=setTimeout(()=>res.resume(),pauseResponse);}res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks).toString()}));res.on('error',reject);res.on('close',()=>{if(!res.complete)reject(Error('Synthetic response closed before end'));});});clients.add(req);req.once('close',()=>clients.delete(req));req.on('error',reject);req.end(body);
+  });return waitFor(pending,'HTTP '+method,()=>req.destroy()).finally(()=>clearTimeout(resume));
+ };
+ const settled=async()=>{const deadline=Date.now()+testWaitMs;while([...receipts.values()].some(r=>r.phase==='in-flight')){if(Date.now()>=deadline)throw Error('Synthetic test deadline: receipt settlement');await pause(5);}};
  const changeGeneration=next=>{if([...receipts.values()].some(r=>r.phase!=='complete'))throw Error('MCP_RUN_UNRESOLVED');state.generation=next;};
  return {transport,upper,lower,request,settled,state,calls,events,receipts,logs,upstreamUrl,changeGeneration};
 }
@@ -59,7 +88,7 @@ test('SSE frames survive chunk splits, notification order and UTF8 boundaries',a
 });
 test('large SSE uses real backpressure and does not retain a run lock for its lifetime',async t=>{
  let drained=0;const size=2*1024*1024,expected='data: '+JSON.stringify({jsonrpc:'2.0',id:1,result:{padding:'x'.repeat(size)}})+'\n\n';
- const f=await fixture(t,{upstream:async(req,res,msg,state)=>{assert.equal(state.lock,false);res.writeHead(200,{'content-type':'text/event-stream'});if(!res.write(expected)){await once(res,'drain');drained++;}res.end();}});const r=await f.request({pauseResponse:60});await f.settled();assert.equal(r.body,expected);assert.ok(drained>0);assert.equal([...f.receipts.values()][0].phase,'complete');
+ const f=await fixture(t,{upstream:async(req,res,msg,state)=>{assert.equal(state.lock,false);res.writeHead(200,{'content-type':'text/event-stream'});if(!res.write(expected)){await waitEvent(res,'drain','upstream drain');drained++;}res.end();}});const r=await f.request({pauseResponse:60});await f.settled();assert.equal(r.body,expected);assert.ok(drained>0);assert.equal([...f.receipts.values()][0].phase,'complete');
 });
 for(const [name,body,type,status] of [
  ['mismatched id',JSON.stringify({jsonrpc:'2.0',id:2,result:{}}),'application/json',200],
@@ -72,21 +101,21 @@ test('matched JSON-RPC error is a terminal error, never a retry instruction',asy
 test('redirect is not followed and does not disclose Location',async t=>{const f=await fixture(t,{upstream:async(req,res)=>res.writeHead(307,{Location:'http://127.0.0.1:1/private'}).end()});const r=await f.request();await f.settled();assert.equal(r.status,502);assert.equal(r.headers.location,undefined);assert.equal(f.calls.length,1);assert.equal([...f.receipts.values()][0].phase,'unknown');});
 test('upstream session id is rejected rather than carried into another generation',async t=>{const f=await fixture(t,{upstream:async(req,res)=>res.writeHead(200,{'content-type':'application/json','Mcp-Session-Id':'unsupported'}).end('{}')});assert.equal((await f.request()).status,502);await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');});
 test('begin receipt survives an exception and logs never contain network errors/secrets',async t=>{const f=await fixture(t,{adapter:{begin:async()=>{throw Error('private '+upperSecret+' http://private.invalid');}}});assert.equal((await f.request()).status,503);await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,0);assert.ok(!JSON.stringify(f.logs).includes(upperSecret));assert.ok(!JSON.stringify(f.logs).includes('private.invalid'));});
-test('complete and unknown failures preserve the original in-flight receipt',async t=>{const f=await fixture(t,{adapter:{expectedCloseFailure:true,complete:async()=>{throw Error(upperSecret);},unknown:async()=>{throw Error(localSecret);}}});await f.request();await pause(20);assert.equal([...f.receipts.values()][0].phase,'in-flight');assert.deepEqual(f.events,['begin','complete','unknown']);assert.ok(f.logs.some(row=>JSON.stringify(row).includes('SETTLEMENT_FAILED')));assert.ok(!JSON.stringify(f.logs).includes(localSecret));assert.ok(!JSON.stringify(f.logs).includes(upperSecret));await assert.rejects(f.transport.close(),{code:'MCP_SETTLEMENT_FAILED'});});
+test('complete and unknown failures preserve the original in-flight receipt',async t=>{const f=await fixture(t,{adapter:{expectedCloseFailure:true,complete:async()=>{throw Error(upperSecret);},unknown:async()=>{throw Error(localSecret);}}});await f.request();await pause(20);assert.equal([...f.receipts.values()][0].phase,'in-flight');assert.deepEqual(f.events,['begin','complete','unknown']);assert.ok(f.logs.some(row=>JSON.stringify(row).includes('SETTLEMENT_FAILED')));assert.ok(!JSON.stringify(f.logs).includes(localSecret));assert.ok(!JSON.stringify(f.logs).includes(upperSecret));await assert.rejects(waitFor(f.transport.close(),'close failed settlement'),{code:'MCP_SETTLEMENT_FAILED'});});
 test('downstream abort before begin returns still settles every persisted receipt unknown',async t=>{
  const gate=deferred(),started=deferred();const f=await fixture(t,{adapter:{begin:async()=>{started.resolve();await gate.promise;}}});
- const client=http.request({host:'127.0.0.1',port:f.lower.address().port,path:routePath,method:'POST',headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json'}});client.on('error',()=>{});client.end(rpc());await started.promise;client.destroy();await pause(10);gate.resolve();await f.settled();assert.equal(f.calls.length,0);assert.equal([...f.receipts.values()][0].phase,'unknown');
+ try{const client=http.request({host:'127.0.0.1',port:f.lower.address().port,path:routePath,method:'POST',headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json'}});client.on('error',()=>{});client.end(rpc());await waitFor(started.promise,'begin started');client.destroy();await pause(10);gate.resolve();await f.settled();assert.equal(f.calls.length,0);assert.equal([...f.receipts.values()][0].phase,'unknown');}finally{gate.resolve();}
 });
 test('handler close during begin cannot forget a receipt or start upstream traffic',async t=>{
- const gate=deferred(),started=deferred();const f=await fixture(t,{adapter:{begin:async()=>{started.resolve();await gate.promise;}}});const client=f.request().catch(()=>null);await started.promise;const closed=f.transport.close();gate.resolve();await closed;await client;assert.equal(f.calls.length,0);assert.equal([...f.receipts.values()][0].phase,'unknown');
+ const gate=deferred(),started=deferred();const f=await fixture(t,{adapter:{begin:async()=>{started.resolve();await gate.promise;}}});try{const client=f.request().catch(()=>null);await waitFor(started.promise,'begin started');const closed=f.transport.close();gate.resolve();await waitFor(closed,'close during begin');await client;assert.equal(f.calls.length,0);assert.equal([...f.receipts.values()][0].phase,'unknown');}finally{gate.resolve();}
 });
 test('downstream disconnect and handler shutdown of a long stream never imply cancellation',async t=>{
- const opened=deferred();const f=await fixture(t,{upstream:async(req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write(': keepalive\n\n');opened.resolve();}});const client=f.request().catch(()=>null);await opened.promise;assert.equal(f.state.lock,false);assert.equal([...f.receipts.values()][0].phase,'in-flight');await f.transport.close();await client;assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,1);
+ const opened=deferred();const f=await fixture(t,{upstream:async(req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write(': keepalive\n\n');opened.resolve();}});const client=f.request().catch(()=>null);await waitFor(opened.promise,'SSE opened');assert.equal(f.state.lock,false);assert.equal([...f.receipts.values()][0].phase,'in-flight');await waitFor(f.transport.close(),'close long stream');await client;assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,1);
 });
 test('concurrent requests keep independent receipts; generation changes only affect later requests',async t=>{
  const gate=deferred(),opened=deferred();let sequence=0;const f=await fixture(t,{upstream:async(req,res,msg)=>{if(++sequence===1){opened.resolve();await gate.promise;}res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:msg.id,result:{}}));}});
- const a=f.request({body:rpc(10)});await opened.promise;const b=await f.request({body:rpc(11)});assert.equal(b.status,200);assert.equal(f.state.lock,false);assert.ok([...f.receipts.values()].some(r=>r.phase==='in-flight'));assert.throws(()=>f.changeGeneration(2),/MCP_RUN_UNRESOLVED/);
- gate.resolve();await a;await f.settled();f.changeGeneration(2);await f.request({body:rpc(12)});await f.settled();assert.deepEqual([...f.receipts.values()].map(r=>r.generation),[1,1,2]);assert.equal(f.calls.length,3);
+ const a=f.request({body:rpc(10)});try{await waitFor(opened.promise,'first concurrent RPC opened');const b=await f.request({body:rpc(11)});assert.equal(b.status,200);assert.equal(f.state.lock,false);assert.ok([...f.receipts.values()].some(r=>r.phase==='in-flight'));assert.throws(()=>f.changeGeneration(2),/MCP_RUN_UNRESOLVED/);
+ gate.resolve();await a;await f.settled();f.changeGeneration(2);await f.request({body:rpc(12)});await f.settled();assert.deepEqual([...f.receipts.values()].map(r=>r.generation),[1,1,2]);assert.equal(f.calls.length,3);}finally{gate.resolve();await a.catch(()=>{});}
 });
 test('unknown transport outcomes block later sends and generation changes in the injected guard',async t=>{
  const f=await fixture(t,{upstream:async(req,res)=>res.writeHead(200,{'content-type':'application/json'}).end('{}')});await f.request();await f.settled();assert.equal((await f.request()).status,503);assert.equal(f.calls.length,1);assert.throws(()=>f.changeGeneration(2),/MCP_RUN_UNRESOLVED/);
@@ -102,13 +131,13 @@ test('a failed complete falls back to unknown rather than claiming settlement su
 });
 test('downstream independently disconnecting from a long SSE call is unknown',async t=>{
  const opened=deferred();const f=await fixture(t,{upstream:async(req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write(': waiting\n\n');opened.resolve();}});
- const client=http.request({host:'127.0.0.1',port:f.lower.address().port,path:routePath,method:'POST',headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json'}},res=>{res.on('data',()=>res.destroy());res.on('error',()=>{});});client.on('error',()=>{});client.end(rpc());await opened.promise;await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,1);
+ const client=http.request({host:'127.0.0.1',port:f.lower.address().port,path:routePath,method:'POST',headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json'}},res=>{res.on('data',()=>res.destroy());res.on('error',()=>{});});client.on('error',()=>{});client.end(rpc());await waitFor(opened.promise,'disconnect SSE opened');await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,1);
 });
 test('a genuinely truncated upstream HTTP stream never completes a receipt',async t=>{
  const f=await fixture(t,{upstream:async(req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write('data: {"jsonrpc":"2.0",');setImmediate(()=>res.destroy());}});await f.request().catch(()=>null);await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,1);
 });
 test('network refusal is sanitized and never retried',async t=>{
- const f=await fixture(t);await new Promise(r=>f.upper.close(r));assert.equal((await f.request()).status,503);await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.ok(!JSON.stringify(f.logs).includes(f.upstreamUrl));assert.ok(!JSON.stringify(f.logs).includes(upperSecret));
+ const f=await fixture(t);await waitFor(closeServer(f.upper),'close refused upstream');assert.equal((await f.request()).status,503);await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.ok(!JSON.stringify(f.logs).includes(f.upstreamUrl));assert.ok(!JSON.stringify(f.logs).includes(upperSecret));
 });
 test('evidence limits do not truncate the forwarded JSON/SSE bodies',async t=>{
  for(const type of ['application/json','text/event-stream']){
@@ -138,4 +167,4 @@ test('an HTTP 202 end alone cannot settle a request that has an RPC id',async t=
 test('invalid UTF8 JSON and non-JSON content do not create terminal evidence',async t=>{for(const [body,type]of [[Buffer.from([0xff]),'application/json'],['synthetic','text/plain']]){const f=await fixture(t,{upstream:async(req,res)=>res.writeHead(200,{'content-type':type}).end(body)});await f.request();await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');}});
 test('a mixed request/result SSE message is not accepted as a verified response',async t=>{const body='data: '+JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',result:{}})+'\n\n';const f=await fixture(t,{upstream:async(req,res)=>res.writeHead(200,{'content-type':'text/event-stream'}).end(body)});await f.request();await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');});
 test('unmatched routes fall through without admission or changing another handler response',async t=>{const f=await fixture(t);assert.equal((await f.request({path:'/other-handler'})).status,404);assert.equal(f.receipts.size,0);assert.equal(f.calls.length,0);});
-test('closed handler rejects new requests without creating new receipts',async t=>{const f=await fixture(t);await f.transport.close();assert.equal((await f.request()).status,503);assert.equal(f.receipts.size,0);assert.equal(f.calls.length,0);});
+test('closed handler rejects new requests without creating new receipts',async t=>{const f=await fixture(t);await waitFor(f.transport.close(),'close idle handler');assert.equal((await f.request()).status,503);assert.equal(f.receipts.size,0);assert.equal(f.calls.length,0);});

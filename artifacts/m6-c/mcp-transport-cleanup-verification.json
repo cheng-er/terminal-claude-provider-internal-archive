@@ -1,0 +1,68 @@
+{
+  "testSHA256": "7392fc64dfeb6e3e37a5aa7dd05f52ca157c2737b52ee73ffdff1450dca16287",
+  "productSHA256": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+  "historicalRedCommit": "09bb8db",
+  "realJointTriggerKnown": false,
+  "experiments": [
+    {
+      "name": "lower-bind-failure",
+      "exitCode": 1,
+      "signal": null,
+      "controllerKill": false,
+      "deadlineMs": 20000,
+      "durationMs": 121,
+      "originalError": "INJECTED_SECOND_LISTENER_FAILURE",
+      "originalErrorVisible": true,
+      "probe": {
+        "networkResources": [],
+        "networkHandles": []
+      },
+      "accepted": true
+    },
+    {
+      "name": "body-fails-with-pending-begin",
+      "exitCode": 1,
+      "signal": null,
+      "controllerKill": false,
+      "deadlineMs": 20000,
+      "durationMs": 123,
+      "originalError": "INJECTED_ASSERTION_BEFORE_GATE_RELEASE",
+      "originalErrorVisible": true,
+      "probe": {
+        "networkResources": [],
+        "networkHandles": []
+      },
+      "accepted": true
+    },
+    {
+      "name": "node",
+      "exitCode": 0,
+      "signal": null,
+      "controllerKill": false,
+      "deadlineMs": 60000,
+      "durationMs": 719,
+      "runtime": "v26.13.0",
+      "tests": 52,
+      "pass": 52,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "accepted": true
+    },
+    {
+      "name": "electron",
+      "exitCode": 0,
+      "signal": null,
+      "controllerKill": false,
+      "deadlineMs": 60000,
+      "durationMs": 682,
+      "runtime": "v24.20.0",
+      "tests": 52,
+      "pass": 52,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "accepted": true
+    }
+  ]
+}

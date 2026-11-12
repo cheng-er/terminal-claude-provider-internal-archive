@@ -1,0 +1,325 @@
+TEST_RUNTIME v24.20.0
+TAP version 13
+# Subtest: real HTTP preserves RPC id/status and uses only trusted credentials after lock release
+ok 1 - real HTTP preserves RPC id/status and uses only trusted credentials after lock release
+  ---
+  duration_ms: 24.4025
+  type: 'test'
+  ...
+# Subtest: host is rejected without upstream traffic
+ok 2 - host is rejected without upstream traffic
+  ---
+  duration_ms: 3.211
+  type: 'test'
+  ...
+# Subtest: origin is rejected without upstream traffic
+ok 3 - origin is rejected without upstream traffic
+  ---
+  duration_ms: 2.3725
+  type: 'test'
+  ...
+# Subtest: secret is rejected without upstream traffic
+ok 4 - secret is rejected without upstream traffic
+  ---
+  duration_ms: 2.2638
+  type: 'test'
+  ...
+# Subtest: caller query is rejected without upstream traffic
+ok 5 - caller query is rejected without upstream traffic
+  ---
+  duration_ms: 2.2608
+  type: 'test'
+  ...
+# Subtest: upstream query is rejected without upstream traffic
+ok 6 - upstream query is rejected without upstream traffic
+  ---
+  duration_ms: 2.0426
+  type: 'test'
+  ...
+# Subtest: caller header is rejected without upstream traffic
+ok 7 - caller header is rejected without upstream traffic
+  ---
+  duration_ms: 2.2013
+  type: 'test'
+  ...
+# Subtest: address header is rejected without upstream traffic
+ok 8 - address header is rejected without upstream traffic
+  ---
+  duration_ms: 3.1374
+  type: 'test'
+  ...
+# Subtest: authorization override is rejected without upstream traffic
+ok 9 - authorization override is rejected without upstream traffic
+  ---
+  duration_ms: 2.5491
+  type: 'test'
+  ...
+# Subtest: session id is rejected without upstream traffic
+ok 10 - session id is rejected without upstream traffic
+  ---
+  duration_ms: 2.0766
+  type: 'test'
+  ...
+# Subtest: resume id is rejected without upstream traffic
+ok 11 - resume id is rejected without upstream traffic
+  ---
+  duration_ms: 1.7813
+  type: 'test'
+  ...
+# Subtest: old run remains rejected on each request
+ok 12 - old run remains rejected on each request
+  ---
+  duration_ms: 1.9588
+  type: 'test'
+  ...
+# Subtest: pending run remains rejected on each request
+ok 13 - pending run remains rejected on each request
+  ---
+  duration_ms: 1.9784
+  type: 'test'
+  ...
+# Subtest: GET returns stateless 405 with no upstream session
+ok 14 - GET returns stateless 405 with no upstream session
+  ---
+  duration_ms: 2.3097
+  type: 'test'
+  ...
+# Subtest: DELETE returns stateless 405 with no upstream session
+ok 15 - DELETE returns stateless 405 with no upstream session
+  ---
+  duration_ms: 1.7755
+  type: 'test'
+  ...
+# Subtest: trusted upstream caller mismatch is rejected without a network request
+ok 16 - trusted upstream caller mismatch is rejected without a network request
+  ---
+  duration_ms: 2.0373
+  type: 'test'
+  ...
+# Subtest: SSE frames survive chunk splits, notification order and UTF8 boundaries
+ok 17 - SSE frames survive chunk splits, notification order and UTF8 boundaries
+  ---
+  duration_ms: 245.1002
+  type: 'test'
+  ...
+# Subtest: large SSE uses real backpressure and does not retain a run lock for its lifetime
+ok 18 - large SSE uses real backpressure and does not retain a run lock for its lifetime
+  ---
+  duration_ms: 98.0792
+  type: 'test'
+  ...
+# Subtest: mismatched id retains unknown rather than pretending terminal completion
+ok 19 - mismatched id retains unknown rather than pretending terminal completion
+  ---
+  duration_ms: 3.4294
+  type: 'test'
+  ...
+# Subtest: SSE truncated frame retains unknown rather than pretending terminal completion
+ok 20 - SSE truncated frame retains unknown rather than pretending terminal completion
+  ---
+  duration_ms: 2.8665
+  type: 'test'
+  ...
+# Subtest: SSE wrong id retains unknown rather than pretending terminal completion
+ok 21 - SSE wrong id retains unknown rather than pretending terminal completion
+  ---
+  duration_ms: 3.3913
+  type: 'test'
+  ...
+# Subtest: 401 retains unknown rather than pretending terminal completion
+ok 22 - 401 retains unknown rather than pretending terminal completion
+  ---
+  duration_ms: 2.9561
+  type: 'test'
+  ...
+# Subtest: 503 retains unknown rather than pretending terminal completion
+ok 23 - 503 retains unknown rather than pretending terminal completion
+  ---
+  duration_ms: 2.6108
+  type: 'test'
+  ...
+# Subtest: notification 202 is transport acceptance, not a fabricated RPC/tool result
+ok 24 - notification 202 is transport acceptance, not a fabricated RPC/tool result
+  ---
+  duration_ms: 2.8087
+  type: 'test'
+  ...
+# Subtest: matched JSON-RPC error is a terminal error, never a retry instruction
+ok 25 - matched JSON-RPC error is a terminal error, never a retry instruction
+  ---
+  duration_ms: 3.2571
+  type: 'test'
+  ...
+# Subtest: redirect is not followed and does not disclose Location
+ok 26 - redirect is not followed and does not disclose Location
+  ---
+  duration_ms: 3.8917
+  type: 'test'
+  ...
+# Subtest: upstream session id is rejected rather than carried into another generation
+ok 27 - upstream session id is rejected rather than carried into another generation
+  ---
+  duration_ms: 2.8336
+  type: 'test'
+  ...
+# Subtest: begin receipt survives an exception and logs never contain network errors/secrets
+ok 28 - begin receipt survives an exception and logs never contain network errors/secrets
+  ---
+  duration_ms: 2.3063
+  type: 'test'
+  ...
+# Subtest: complete and unknown failures preserve the original in-flight receipt
+ok 29 - complete and unknown failures preserve the original in-flight receipt
+  ---
+  duration_ms: 23.8829
+  type: 'test'
+  ...
+# Subtest: downstream abort before begin returns still settles every persisted receipt unknown
+ok 30 - downstream abort before begin returns still settles every persisted receipt unknown
+  ---
+  duration_ms: 31.143
+  type: 'test'
+  ...
+# Subtest: handler close during begin cannot forget a receipt or start upstream traffic
+ok 31 - handler close during begin cannot forget a receipt or start upstream traffic
+  ---
+  duration_ms: 2.6366
+  type: 'test'
+  ...
+# Subtest: downstream disconnect and handler shutdown of a long stream never imply cancellation
+ok 32 - downstream disconnect and handler shutdown of a long stream never imply cancellation
+  ---
+  duration_ms: 2.6727
+  type: 'test'
+  ...
+# Subtest: concurrent requests keep independent receipts; generation changes only affect later requests
+ok 33 - concurrent requests keep independent receipts; generation changes only affect later requests
+  ---
+  duration_ms: 5.7633
+  type: 'test'
+  ...
+# Subtest: unknown transport outcomes block later sends and generation changes in the injected guard
+ok 34 - unknown transport outcomes block later sends and generation changes in the injected guard
+  ---
+  duration_ms: 2.8252
+  type: 'test'
+  ...
+# Subtest: begin can return a structured receipt on failure even without onReceipt notification
+ok 35 - begin can return a structured receipt on failure even without onReceipt notification
+  ---
+  duration_ms: 2.12
+  type: 'test'
+  ...
+# Subtest: a broken adapter reporting two persisted receipts cannot make the handler forget either
+ok 36 - a broken adapter reporting two persisted receipts cannot make the handler forget either
+  ---
+  duration_ms: 1.7789
+  type: 'test'
+  ...
+# Subtest: a failed complete falls back to unknown rather than claiming settlement success
+ok 37 - a failed complete falls back to unknown rather than claiming settlement success
+  ---
+  duration_ms: 2.3081
+  type: 'test'
+  ...
+# Subtest: downstream independently disconnecting from a long SSE call is unknown
+ok 38 - downstream independently disconnecting from a long SSE call is unknown
+  ---
+  duration_ms: 9.9845
+  type: 'test'
+  ...
+# Subtest: a genuinely truncated upstream HTTP stream never completes a receipt
+ok 39 - a genuinely truncated upstream HTTP stream never completes a receipt
+  ---
+  duration_ms: 15.8091
+  type: 'test'
+  ...
+# Subtest: network refusal is sanitized and never retried
+ok 40 - network refusal is sanitized and never retried
+  ---
+  duration_ms: 3.1404
+  type: 'test'
+  ...
+# Subtest: evidence limits do not truncate the forwarded JSON/SSE bodies
+ok 41 - evidence limits do not truncate the forwarded JSON/SSE bodies
+  ---
+  duration_ms: 5.0848
+  type: 'test'
+  ...
+# Subtest: malformed, batch, invalid UTF8 and oversized requests cause no admission or upstream calls
+ok 42 - malformed, batch, invalid UTF8 and oversized requests cause no admission or upstream calls
+  ---
+  duration_ms: 3.9847
+  type: 'test'
+  ...
+# Subtest: SSE CRLF and CR line boundaries are accepted without reframing
+ok 43 - SSE CRLF and CR line boundaries are accepted without reframing
+  ---
+  duration_ms: 5.531
+  type: 'test'
+  ...
+# Subtest: duplicate SSE terminals and malformed UTF8 retain unknown
+ok 44 - duplicate SSE terminals and malformed UTF8 retain unknown
+  ---
+  duration_ms: 5.5216
+  type: 'test'
+  ...
+# Subtest: non-allowlisted request and response headers are not used as a side channel
+ok 45 - non-allowlisted request and response headers are not used as a side channel
+  ---
+  duration_ms: 2.705
+  type: 'test'
+  ...
+# Subtest: compressed upstream data is not stripped of encoding and forwarded as corrupt JSON
+ok 46 - compressed upstream data is not stripped of encoding and forwarded as corrupt JSON
+  ---
+  duration_ms: 2.4327
+  type: 'test'
+  ...
+# Subtest: notification with an unexpected response body remains unresolved
+ok 47 - notification with an unexpected response body remains unresolved
+  ---
+  duration_ms: 3.0545
+  type: 'test'
+  ...
+# Subtest: an HTTP 202 end alone cannot settle a request that has an RPC id
+ok 48 - an HTTP 202 end alone cannot settle a request that has an RPC id
+  ---
+  duration_ms: 2.8014
+  type: 'test'
+  ...
+# Subtest: invalid UTF8 JSON and non-JSON content do not create terminal evidence
+ok 49 - invalid UTF8 JSON and non-JSON content do not create terminal evidence
+  ---
+  duration_ms: 4.4731
+  type: 'test'
+  ...
+# Subtest: a mixed request/result SSE message is not accepted as a verified response
+ok 50 - a mixed request/result SSE message is not accepted as a verified response
+  ---
+  duration_ms: 2.426
+  type: 'test'
+  ...
+# Subtest: unmatched routes fall through without admission or changing another handler response
+ok 51 - unmatched routes fall through without admission or changing another handler response
+  ---
+  duration_ms: 1.894
+  type: 'test'
+  ...
+# Subtest: closed handler rejects new requests without creating new receipts
+ok 52 - closed handler rejects new requests without creating new receipts
+  ---
+  duration_ms: 2.0039
+  type: 'test'
+  ...
+1..52
+# tests 52
+# suites 0
+# pass 52
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 598.381
+
+STDERR
