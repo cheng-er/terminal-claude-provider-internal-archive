@@ -1,0 +1,17 @@
+[?9001h[?1004h[?25l[2J[m[HUsage: paseo send [options] <id> [prompt][3;1HSend a message/task to an existing agent[5;1HArguments:
+  id                     Agent ID (or prefix)
+  prompt                 The message to send[9;1HOptions:
+  --prompt <text>        Provide the message inline as a flag
+  --prompt-file <path>   Read the message from a UTF-8 text file
+  --image <path>         Attach image(s) to the message (default: [])
+  --behavior <behavior>  Active-turn behavior (agent default: steer; otherwise: interrupt) (choices: "interrupt", "steer")
+  --no-wait              Return immediately without waiting for completion
+  --json                 Output in JSON format
+  --host <host>          Explicit daemon endpoint: host:port, TCP, socket, SSH, or pairing URL (default: local home)
+  --home <path>          Select a local daemon home (default: ~/.paseo)
+  -o, --format <format>  output format: table, json, yaml (default: "table")
+  -q, --quiet            minimal output (IDs only)
+  --no-headers           omit table headers
+  --no-color             disable colored output]0;C:\Program Files\nodejs\node.exe[?25h
+  -v, --version          output the version number
+  -h, --help             display help for command

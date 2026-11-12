@@ -1,0 +1,56 @@
+{
+  "physical": {
+    "pid": 34568,
+    "stdin": {
+      "isatty": false,
+      "isTTY": null
+    },
+    "stdout": {
+      "isatty": true,
+      "isTTY": true,
+      "columns": 60,
+      "rows": 30
+    },
+    "stderr": {
+      "isatty": true,
+      "isTTY": true,
+      "columns": 60,
+      "rows": 30
+    }
+  },
+  "projected": false,
+  "effective": {
+    "pid": 34568,
+    "stdin": {
+      "isatty": false,
+      "isTTY": null
+    },
+    "stdout": {
+      "isatty": true,
+      "isTTY": true,
+      "columns": 60,
+      "rows": 30
+    },
+    "stderr": {
+      "isatty": true,
+      "isTTY": true,
+      "columns": 60,
+      "rows": 30
+    }
+  },
+  "presentationEnv": {
+    "TERM": "dumb",
+    "COLORTERM": "",
+    "TERM_PROGRAM": null,
+    "TERM_PROGRAM_VERSION": null,
+    "CI": null,
+    "CI_NAME": null,
+    "FORCE_COLOR": null,
+    "NO_COLOR": "1",
+    "TF_BUILD": null,
+    "AGENT_NAME": null,
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "LC_CTYPE": "C.UTF-8"
+  }
+}

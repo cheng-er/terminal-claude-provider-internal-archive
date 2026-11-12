@@ -1,0 +1,8 @@
+{
+  "startedAt": "2026-11-12T10:02:26.225Z",
+  "finishedAt": "2026-11-12T10:03:56.867Z",
+  "pid": 43608,
+  "code": null,
+  "signal": "SIGTERM",
+  "timedOut": true
+}

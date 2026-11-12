@@ -1,0 +1,106 @@
+{
+  "startedAt": "2026-11-12T10:02:26.322Z",
+  "finishedAt": "2026-11-12T10:02:27.822Z",
+  "code": 0,
+  "timedOut": false,
+  "parent": {
+    "pid": 36980,
+    "parentPid": 43608,
+    "recordedAt": "2026-11-12T10:02:26.418Z",
+    "stdin": {
+      "isatty": true,
+      "isTTY": true
+    },
+    "stdout": {
+      "isatty": true,
+      "isTTY": true,
+      "columns": 60,
+      "rows": 30
+    },
+    "stderr": {
+      "isatty": true,
+      "isTTY": true,
+      "columns": 60,
+      "rows": 30
+    }
+  },
+  "child": {
+    "physical": {
+      "pid": 34568,
+      "stdin": {
+        "isatty": false,
+        "isTTY": null
+      },
+      "stdout": {
+        "isatty": true,
+        "isTTY": true,
+        "columns": 60,
+        "rows": 30
+      },
+      "stderr": {
+        "isatty": true,
+        "isTTY": true,
+        "columns": 60,
+        "rows": 30
+      }
+    },
+    "projected": false,
+    "effective": {
+      "pid": 34568,
+      "stdin": {
+        "isatty": false,
+        "isTTY": null
+      },
+      "stdout": {
+        "isatty": true,
+        "isTTY": true,
+        "columns": 60,
+        "rows": 30
+      },
+      "stderr": {
+        "isatty": true,
+        "isTTY": true,
+        "columns": 60,
+        "rows": 30
+      }
+    },
+    "presentationEnv": {
+      "TERM": "dumb",
+      "COLORTERM": "",
+      "TERM_PROGRAM": null,
+      "TERM_PROGRAM_VERSION": null,
+      "CI": null,
+      "CI_NAME": null,
+      "FORCE_COLOR": null,
+      "NO_COLOR": "1",
+      "TF_BUILD": null,
+      "AGENT_NAME": null,
+      "LANG": "C.UTF-8",
+      "LC_ALL": "C.UTF-8",
+      "LC_CTYPE": "C.UTF-8"
+    }
+  },
+  "spawn": {
+    "parentPid": 36980,
+    "childPid": 34568,
+    "stdio": [
+      "inherit",
+      "inherit",
+      "inherit",
+      "ipc"
+    ],
+    "detached": true,
+    "windowsHide": true,
+    "spawnedAt": "2026-11-12T10:02:26.455Z",
+    "businessArgs": [
+      "send",
+      "--help"
+    ],
+    "privateAdmissionPreload": false
+  },
+  "childExit": {
+    "code": 0,
+    "at": "2026-11-12T10:02:26.811Z"
+  },
+  "physicalTtyQualified": true
+}

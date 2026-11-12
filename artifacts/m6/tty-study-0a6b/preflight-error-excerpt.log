@@ -1,0 +1,13 @@
+﻿Error: ENOENT,  not found in C:\Program Files\Paseo\resources\app.asar
+    at createError (node:electron/js2c/node_init:2:2120)
+    at readFileFromArchiveSync (node:electron/js2c/node_init:2:10338)
+    at Object.readFileSync (node:electron/js2c/node_init:2:11122)
+    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/artifacts/m6/tty-study-0a6b/experiment.mjs:5:147
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:116:5) {
+  code: 'ENOENT',
+  errno: -2
+}
+
+Node.js v24.20.0

@@ -1,0 +1,90 @@
+{
+  "adapterHash": "b6fa175a083add86a1d0030b35889a462c9842bdbea6ea5a788218df0892e2bd",
+  "elapsedMs": 1433,
+  "records": [
+    {
+      "name": "60-help-pty",
+      "label": "help",
+      "width": 60,
+      "kind": "pty",
+      "redirect": null,
+      "code": 0,
+      "timedOut": false,
+      "facts": {
+        "physical": {
+          "pid": 6728,
+          "stdin": {
+            "isatty": false,
+            "isTTY": null
+          },
+          "stdout": {
+            "isatty": false,
+            "isTTY": null,
+            "columns": null,
+            "rows": null
+          },
+          "stderr": {
+            "isatty": false,
+            "isTTY": null,
+            "columns": null,
+            "rows": null
+          }
+        },
+        "projected": false,
+        "effective": {
+          "pid": 6728,
+          "stdin": {
+            "isatty": false,
+            "isTTY": null
+          },
+          "stdout": {
+            "isatty": false,
+            "isTTY": null,
+            "columns": null,
+            "rows": null
+          },
+          "stderr": {
+            "isatty": false,
+            "isTTY": null,
+            "columns": null,
+            "rows": null
+          }
+        },
+        "presentationEnv": {
+          "TERM": "dumb",
+          "COLORTERM": "",
+          "TERM_PROGRAM": null,
+          "TERM_PROGRAM_VERSION": null,
+          "CI": null,
+          "CI_NAME": null,
+          "FORCE_COLOR": null,
+          "NO_COLOR": "1",
+          "TF_BUILD": null,
+          "AGENT_NAME": null,
+          "LANG": "C.UTF-8",
+          "LC_ALL": "C.UTF-8",
+          "LC_CTYPE": "C.UTF-8"
+        }
+      },
+      "streams": {
+        "stdout": {
+          "bytes": 1199,
+          "sha256": "7facece2ddc10d890c6514bc00ed8d74df01a1e09e9b3f197f39759646ca5ae7",
+          "ansi": false,
+          "lf": 25,
+          "cr": 0
+        },
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "ansi": false,
+          "lf": 0,
+          "cr": 0
+        }
+      },
+      "loadBeforeCache": true,
+      "wireCount": 0
+    }
+  ],
+  "comparisons": []
+}

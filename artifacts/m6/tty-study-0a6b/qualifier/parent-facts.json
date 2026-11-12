@@ -1,0 +1,21 @@
+{
+  "pid": 36980,
+  "parentPid": 43608,
+  "recordedAt": "2026-11-12T10:02:26.418Z",
+  "stdin": {
+    "isatty": true,
+    "isTTY": true
+  },
+  "stdout": {
+    "isatty": true,
+    "isTTY": true,
+    "columns": 60,
+    "rows": 30
+  },
+  "stderr": {
+    "isatty": true,
+    "isTTY": true,
+    "columns": 60,
+    "rows": 30
+  }
+}

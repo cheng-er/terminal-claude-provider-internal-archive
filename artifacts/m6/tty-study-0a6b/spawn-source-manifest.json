@@ -1,0 +1,18 @@
+﻿[
+    {
+        "sha256":  "32e64457843b4cf5d85ae7292769708119617903134343f3adee90bf8c31c352",
+        "file":  "native-cli-admission.mjs"
+    },
+    {
+        "sha256":  "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+        "file":  "native-run-guard.mjs"
+    },
+    {
+        "sha256":  "c3879b6a46849007ffea699978593f1855553f2cfdac176438cf63db76f8fbb1",
+        "file":  "native-identity.mjs"
+    },
+    {
+        "sha256":  "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66",
+        "file":  "installed-unpacked-node-entrypoint-runner.js"
+    }
+]

@@ -1,0 +1,110 @@
+[
+  {
+    "path": "node_modules/@getpaseo/cli/dist/commands/agent/send.js",
+    "sha256": "484dc9e64af2efa95fc73f95b7060339ff3801c53f8f91d28a1f92e61341b608",
+    "bytes": 7145,
+    "local": "node_modules__@getpaseo__cli__dist__commands__agent__send.js"
+  },
+  {
+    "path": "node_modules/@getpaseo/cli/dist/index.js",
+    "sha256": "8620d03c3e7e6776c3bfc4d22a8875f92209a563612fe7cda63dea7512f83c09",
+    "bytes": 227,
+    "local": "node_modules__@getpaseo__cli__dist__index.js"
+  },
+  {
+    "path": "node_modules/@getpaseo/cli/dist/output/table.js",
+    "sha256": "ad9d3e8d46c3dc94f2c962e867d86effa0b5dbde576ff51cd9fe6f20797d2e05",
+    "bytes": 4712,
+    "local": "node_modules__@getpaseo__cli__dist__output__table.js"
+  },
+  {
+    "path": "node_modules/@getpaseo/cli/dist/output/with-output.js",
+    "sha256": "15c03fa34074a473557e1564d497e184f5204a5374dbb2a7747bd544735ec753",
+    "bytes": 3041,
+    "local": "node_modules__@getpaseo__cli__dist__output__with-output.js"
+  },
+  {
+    "path": "node_modules/@getpaseo/cli/dist/utils/command-options.js",
+    "sha256": "8175550257f6a444e8b63b06702613af029e35918524ea70494c37290e23b4a1",
+    "bytes": 2123,
+    "local": "node_modules__@getpaseo__cli__dist__utils__command-options.js"
+  },
+  {
+    "path": "node_modules/chalk/source/vendor/supports-color/index.js",
+    "sha256": "e82368a5f05d145e33de6ae3464056511664b620735ef58d1800a7bcda6691e5",
+    "bytes": 3965,
+    "local": "node_modules__chalk__source__vendor__supports-color__index.js"
+  },
+  {
+    "path": "node_modules/chalk/source/index.js",
+    "sha256": "64b22b1c442e6d460069807b521bf0a84e112c00c2b4163bc59deab20a9292db",
+    "bytes": 5902,
+    "local": "node_modules__chalk__source__index.js"
+  },
+  {
+    "path": "node_modules/node-pty/lib/windowsTerminal.js",
+    "sha256": "b05d53d49cf9f422c2836029676ac2829f59cc14f5bbbbfaafa08382ff044267",
+    "bytes": 8422,
+    "local": "node_modules__node-pty__lib__windowsTerminal.js"
+  },
+  {
+    "path": "node_modules/node-pty/lib/windowsPtyAgent.js",
+    "sha256": "4f503c377b11cbd113e1f32b3932fdc35e8132b0e647f4c6b70dc84224127c53",
+    "bytes": 13941,
+    "local": "node_modules__node-pty__lib__windowsPtyAgent.js"
+  },
+  {
+    "path": "node_modules/node-pty/package.json",
+    "sha256": "0ba068713e9f7b3cd4a4aa64b42d5046fb0c1f9570fd27b5bb495cd8650865ce",
+    "bytes": 1020,
+    "local": "node_modules__node-pty__package.json"
+  },
+  {
+    "path": "node_modules/@getpaseo/cli/dist/cli.js",
+    "sha256": "4380997b565ed0ab3cfa2631cd07f208c1a9b5bd16e8e00fe809c0c98fd5cd8c",
+    "bytes": 8408,
+    "local": "node_modules__@getpaseo__cli__dist__cli.js"
+  },
+  {
+    "path": "node_modules/@getpaseo/cli/dist/output/render.js",
+    "sha256": "9c26ad02360ee8d0eb5635b138a05c13c6b989442c98be6d261660430f3f6e56",
+    "bytes": 2718,
+    "local": "node_modules__@getpaseo__cli__dist__output__render.js"
+  },
+  {
+    "path": "node_modules/commander/lib/help.js",
+    "sha256": "c7d6ad897ebec52adeaf217b230eaf1298e6bc04c800f408c898811616a51b5a",
+    "bytes": 14779,
+    "local": "node_modules__commander__lib__help.js"
+  },
+  {
+    "path": "node_modules/commander/lib/command.js",
+    "sha256": "f92b14348d67ebab914c56d538da80afaf30e0343acee6eadcc01ca197753e6f",
+    "bytes": 78147,
+    "local": "node_modules__commander__lib__command.js"
+  },
+  {
+    "path": "node_modules/node-pty/lib/index.js",
+    "sha256": "17e79806518ab350cd7d729dcc94154c5d770ea03e38e53684c5a8618065f99c",
+    "bytes": 1942,
+    "local": "node_modules__node-pty__lib__index.js"
+  },
+  {
+    "path": "node_modules/@getpaseo/cli/dist/run.js",
+    "sha256": "49b38f3d80070a7510725dc731f7d49e15a60624e6879a2bf8a70d0f851fe73e",
+    "bytes": 2357,
+    "local": "node_modules__@getpaseo__cli__dist__run.js"
+  },
+  {
+    "path": "node_modules/@getpaseo/cli/dist/utils/client.js",
+    "sha256": "93c8d521bad096aebb19e89b95d50ba9f5f505261e73ea135b5dee30ad953b3f",
+    "bytes": 8699,
+    "local": "node_modules__@getpaseo__cli__dist__utils__client.js"
+  },
+  {
+    "path": "node_modules/@getpaseo/cli/dist/utils/errors.js",
+    "sha256": "56f3a1de352a66679c21b4dc58d16b38e1d2941d0a7fb08174073a346430fba6",
+    "bytes": 245,
+    "local": "node_modules__@getpaseo__cli__dist__utils__errors.js"
+  }
+]

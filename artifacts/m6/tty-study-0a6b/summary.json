@@ -1,0 +1,231 @@
+{
+  "sourceCommit": "0a6b13fde1e01c6f6ddac913d47970fbabd80005",
+  "executedCliCases": 2,
+  "plannedMainCap": 30,
+  "fullMatrixExecuted": false,
+  "projectedCasesExecuted": 0,
+  "qualifyingCase": {
+    "startedAt": "2026-11-12T10:02:26.322Z",
+    "finishedAt": "2026-11-12T10:02:27.822Z",
+    "code": 0,
+    "timedOut": false,
+    "parent": {
+      "pid": 36980,
+      "parentPid": 43608,
+      "recordedAt": "2026-11-12T10:02:26.418Z",
+      "stdin": {
+        "isatty": true,
+        "isTTY": true
+      },
+      "stdout": {
+        "isatty": true,
+        "isTTY": true,
+        "columns": 60,
+        "rows": 30
+      },
+      "stderr": {
+        "isatty": true,
+        "isTTY": true,
+        "columns": 60,
+        "rows": 30
+      }
+    },
+    "child": {
+      "physical": {
+        "pid": 34568,
+        "stdin": {
+          "isatty": false,
+          "isTTY": null
+        },
+        "stdout": {
+          "isatty": true,
+          "isTTY": true,
+          "columns": 60,
+          "rows": 30
+        },
+        "stderr": {
+          "isatty": true,
+          "isTTY": true,
+          "columns": 60,
+          "rows": 30
+        }
+      },
+      "projected": false,
+      "effective": {
+        "pid": 34568,
+        "stdin": {
+          "isatty": false,
+          "isTTY": null
+        },
+        "stdout": {
+          "isatty": true,
+          "isTTY": true,
+          "columns": 60,
+          "rows": 30
+        },
+        "stderr": {
+          "isatty": true,
+          "isTTY": true,
+          "columns": 60,
+          "rows": 30
+        }
+      },
+      "presentationEnv": {
+        "TERM": "dumb",
+        "COLORTERM": "",
+        "TERM_PROGRAM": null,
+        "TERM_PROGRAM_VERSION": null,
+        "CI": null,
+        "CI_NAME": null,
+        "FORCE_COLOR": null,
+        "NO_COLOR": "1",
+        "TF_BUILD": null,
+        "AGENT_NAME": null,
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+        "LC_CTYPE": "C.UTF-8"
+      }
+    },
+    "spawn": {
+      "parentPid": 36980,
+      "childPid": 34568,
+      "stdio": [
+        "inherit",
+        "inherit",
+        "inherit",
+        "ipc"
+      ],
+      "detached": true,
+      "windowsHide": true,
+      "spawnedAt": "2026-11-12T10:02:26.455Z",
+      "businessArgs": [
+        "send",
+        "--help"
+      ],
+      "privateAdmissionPreload": false
+    },
+    "childExit": {
+      "code": 0,
+      "at": "2026-11-12T10:02:26.811Z"
+    },
+    "physicalTtyQualified": true
+  },
+  "qualifyingController": {
+    "startedAt": "2026-11-12T10:02:26.225Z",
+    "finishedAt": "2026-11-12T10:03:56.867Z",
+    "pid": 43608,
+    "code": null,
+    "signal": "SIGTERM",
+    "timedOut": true
+  },
+  "directGuiController": {
+    "startedAt": "2026-11-12T09:57:32.458Z",
+    "finishedAt": "2026-11-12T09:57:33.998Z",
+    "pid": 13592,
+    "code": 1,
+    "signal": null,
+    "timedOut": false
+  },
+  "rawComparison": {
+    "equal": false,
+    "firstDifferentByte": 473,
+    "gui": {
+      "bytes": 1199,
+      "sha256": "7facece2ddc10d890c6514bc00ed8d74df01a1e09e9b3f197f39759646ca5ae7",
+      "lf": 25,
+      "cr": 0,
+      "ansi": false
+    },
+    "physical60": {
+      "bytes": 1149,
+      "sha256": "2fcefc25ac5504cd16ef47029244dba3f2742d90e631107fbd1980662c75dd2b",
+      "lf": 23,
+      "cr": 0,
+      "ansi": false
+    },
+    "stderrEqual": true,
+    "nativeApiText": {
+      "bytes": 1253,
+      "sha256": "d895815e6a79010774a3eeecd5ea5ae47d4d475f4e35c3ada59adf5a94db1ab3",
+      "lf": 17,
+      "cr": 17,
+      "ansi": true
+    },
+    "normalizationApplied": false
+  },
+  "unchanged": [
+    {
+      "file": "artifacts/m6/reviewed-cli.json",
+      "sha256": "155e42e6c1145fabb4ac70864342967d30fdc4d0b47fe96d38c978c1c3f5750d",
+      "matched": true
+    },
+    {
+      "file": "artifacts/m6/cli-pin-review.json",
+      "sha256": "12f4bb16f2700766680d233e370cb7aca2cdc5799262ed4c78bf4462e55d9490",
+      "matched": true
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-full.json",
+      "sha256": "68124b3a00e28848dfbeb29ab257f0944f7ddeb6c23a14373cf0b1b19c75f359",
+      "matched": true
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-legacy.json",
+      "sha256": "74b53536626d1e2d6c539a35cd319a2aa753a13c58f286e8256909b49efea532",
+      "matched": true
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-nullable.json",
+      "sha256": "750efbf5fb3cd687c8b45322998f73a1355e3b1c47235ac3cbc8b066d046c866",
+      "matched": true
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-precedence.json",
+      "sha256": "9e74da31db48e214bd24f7ea5af1f00cdf068d05c9c881478ae6f31297aa3f12",
+      "matched": true
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-supported.json",
+      "sha256": "b33f6d375378c13276c0994f6382a88c84411fe6149a84d2c9a3b29a63d2eab2",
+      "matched": true
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-unknown-nested.json",
+      "sha256": "105e8111a94a24e0662940a967cfb2383417f9dee1ebddee772e54a02a55acdb",
+      "matched": true
+    },
+    {
+      "file": "artifacts/m6/integrated-ebb9/reviewed-cli.json",
+      "sha256": "cd95a10a36c215a57eeeff26749105a7798e8b0c184b43bf85ec8fa2c91c91c4",
+      "matched": true
+    },
+    {
+      "file": "artifacts/m6/integrated-ebb9/cli-pin-review.json",
+      "sha256": "de6e74a5483d4621af256ea7faa8e1c9939e06e204876cffd753df880c9a0200",
+      "matched": true
+    },
+    {
+      "file": "isolated-unknown/terminal-614a8f4f-47b4-4fc1-88bc-9273f7ae1bdd/0a48011d-8374-42d8-ba8a-54ccba2a8ce6",
+      "sha256": "9470f16ae6cf6d260c1e7518ed75b5c959b89e200f2628aa2ada44df6b6626b1",
+      "matched": true
+    },
+    {
+      "file": "isolated-unknown/terminal-7ff6261b-7791-4754-a451-6479526f129d/2f9927d0-42aa-45fe-b4a5-d149d77c2842",
+      "sha256": "a8cf98a6f5026541b60e28d6d6004270f61c66bf433c17f64b917df7e92837ec",
+      "matched": true
+    },
+    {
+      "file": "isolated-unknown/terminal-f0e50cd2-040c-43a1-80f4-b28697426039/0f65748c-b05a-4f7c-ad3e-7be8859b1b38",
+      "sha256": "fc8c9abcda7460ef666ab053d4acd90607940ec4620a26e8d948bcc6656f7a10",
+      "matched": true
+    }
+  ],
+  "limits": [
+    "Two help cases only; no completed/rejected/error/120-column/mixed/candidate-projection execution.",
+    "Physical TTY case finished in 1.5s, but the Electron probe retained unidentified active resources until the 90s parent watchdog terminated it.",
+    "TERM=dumb and NO_COLOR=1 were inherited and unchanged; no forced color sample.",
+    "Raw tee records original write arguments. The node-pty API exposes decoded text, not separate native byte streams.",
+    "The current presentation prototype was not exercised or integrated with B private admission preload.",
+    "actualDaemonTarget in the preceding integration evidence was only the single fixture environment check, not atomic HOME/factory endpoint authority."
+  ]
+}

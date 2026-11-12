@@ -1,0 +1,6 @@
+const fs=require('node:fs'),path=require('node:path'),{createHash}=require('node:crypto'),{extractFile,listPackage}=require('D:/CCSwitch/RemoteAgent/shell-0.5.3/node_modules/@electron/asar/lib/asar.js');
+const archive='C:/Program Files/Paseo/resources/app.asar',sha=b=>createHash('sha256').update(b).digest('hex'),out=__dirname;
+const names=process.argv.slice(2);if(!names.length){console.log(listPackage(archive).filter(n=>/\/(?:@getpaseo\/cli\/dist\/(?:output|utils)\/[^/]+\.js|chalk\/source\/(?:index.js|vendor\/supports-color\/index.js)|node-pty\/(?:lib\/windowsTerminal.js|lib\/windowsPtyAgent.js|package.json))$/.test(n.replaceAll('\\','/'))).join('\n'));process.exit(0);}
+let manifest=fs.existsSync(path.join(out,'source-manifest.json'))?JSON.parse(fs.readFileSync(path.join(out,'source-manifest.json'))):[];
+for(const name of names){if(!name.startsWith('node_modules/')||name.includes('..'))throw Error('Source-only whitelist');const bytes=extractFile(archive,path.normalize(name)),filename=name.replaceAll('/','__');fs.writeFileSync(path.join(out,filename),bytes);manifest=manifest.filter(v=>v.path!==name);manifest.push({path:name,sha256:sha(bytes),bytes:bytes.length,local:filename});console.log(name+' '+sha(bytes)+' '+bytes.length);}
+fs.writeFileSync(path.join(out,'source-manifest.json'),JSON.stringify(manifest,null,2));

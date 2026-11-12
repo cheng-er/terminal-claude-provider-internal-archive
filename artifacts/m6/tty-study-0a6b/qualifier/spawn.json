@@ -1,0 +1,18 @@
+{
+  "parentPid": 36980,
+  "childPid": 34568,
+  "stdio": [
+    "inherit",
+    "inherit",
+    "inherit",
+    "ipc"
+  ],
+  "detached": true,
+  "windowsHide": true,
+  "spawnedAt": "2026-11-12T10:02:26.455Z",
+  "businessArgs": [
+    "send",
+    "--help"
+  ],
+  "privateAdmissionPreload": false
+}

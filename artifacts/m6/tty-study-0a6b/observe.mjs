@@ -1,0 +1,15 @@
+// Test-only observation/presentation prototype. Physical pipe handles stay pipes.
+import fs from 'node:fs';import path from 'node:path';import tty from 'node:tty';import net from 'node:net';import {registerHooks,syncBuiltinESMExports} from 'node:module';
+const directory=process.env.M6_TTY_CASE;if(!directory||!directory.includes('tty-study-0a6b'))throw Error('Owned TTY case required');
+const facts=()=>({pid:process.pid,stdin:{isatty:tty.isatty(0),isTTY:process.stdin.isTTY??null},stdout:{isatty:tty.isatty(1),isTTY:process.stdout.isTTY??null,columns:process.stdout.columns??null,rows:process.stdout.rows??null},stderr:{isatty:tty.isatty(2),isTTY:process.stderr.isTTY??null,columns:process.stderr.columns??null,rows:process.stderr.rows??null}});
+const physical=facts(),contextFile=process.env.M6_TTY_CONTEXT_FILE;let projected=false;
+if(contextFile){const v=JSON.parse(fs.readFileSync(contextFile,'utf8')),original=tty.isatty;for(const name of ['stdout','stderr']){const s=v[name];if(!s||typeof s.isatty!=='boolean'||![true,false,null].includes(s.isTTY)||s.columns!==null&&(!Number.isInteger(s.columns)||s.columns<1||s.columns>1000))throw Error('Invalid presentation facts');for(const [key,value]of Object.entries({isTTY:s.isTTY??undefined,columns:s.columns??undefined}))Object.defineProperty(process[name],key,{value,configurable:true,writable:true});}
+ tty.isatty=function(fd){return fd===1?v.stdout.isatty:fd===2?v.stderr.isatty:Reflect.apply(original,this,[fd]);};syncBuiltinESMExports();projected=true;
+}
+const presentationEnv=Object.fromEntries(['TERM','COLORTERM','TERM_PROGRAM','TERM_PROGRAM_VERSION','CI','CI_NAME','FORCE_COLOR','NO_COLOR','TF_BUILD','AGENT_NAME','LANG','LC_ALL','LC_CTYPE'].map(k=>[k,Object.hasOwn(process.env,k)?process.env[k]:null]));
+fs.writeFileSync(path.join(directory,'facts.json'),JSON.stringify({physical,projected,effective:facts(),presentationEnv},null,2));
+const chunks={stdout:[],stderr:[]},writes=[],loads=[];
+for(const name of ['stdout','stderr']){const stream=process[name],original=stream.write;stream.write=function(...args){const chunk=args[0];chunks[name].push(Buffer.isBuffer(chunk)?Buffer.from(chunk):Buffer.from(chunk,typeof args[1]==='string'?args[1]:'utf8'));const returned=Reflect.apply(original,this,args);writes.push({stream:name,bytes:chunks[name].at(-1).length,returnValue:returned,callbackPassedUnchanged:typeof args.at(-1)==='function'});return returned;};}
+registerHooks({load(url,context,next){if(url.includes('/chalk/')||url.includes('/commander/')||url.endsWith('/@getpaseo/cli/dist/index.js'))loads.push({url,presentationReady:true,projected});return next(url,context);}});
+net.Socket.prototype.connect=function(){fs.writeFileSync(path.join(directory,'network-attempt'),'blocked');throw Error('TTY_STUDY_NETWORK_BLOCKED');};
+process.on('exit',code=>{for(const name of ['stdout','stderr'])fs.writeFileSync(path.join(directory,'raw-'+name+'.bin'),Buffer.concat(chunks[name]));fs.writeFileSync(path.join(directory,'observation.json'),JSON.stringify({code,writes,loads},null,2));});

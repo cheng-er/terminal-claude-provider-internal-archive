@@ -1,0 +1,78 @@
+{
+  "code": 0,
+  "writes": [
+    {
+      "stream": "stdout",
+      "bytes": 1149,
+      "returnValue": true,
+      "callbackPassedUnchanged": false
+    }
+  ],
+  "loads": [
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/index.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/chalk/source/index.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/chalk/source/vendor/ansi-styles/index.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/chalk/source/vendor/supports-color/index.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/chalk/source/utilities.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/commander/esm.mjs",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/commander/index.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/commander/lib/argument.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/commander/lib/error.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/commander/lib/command.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/commander/lib/help.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/commander/lib/option.js",
+      "presentationReady": true,
+      "projected": false
+    },
+    {
+      "url": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/commander/lib/suggestSimilar.js",
+      "presentationReady": true,
+      "projected": false
+    }
+  ]
+}
