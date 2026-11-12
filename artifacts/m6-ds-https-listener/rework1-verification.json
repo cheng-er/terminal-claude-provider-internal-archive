@@ -1,0 +1,82 @@
+{
+  "baseline": "394c3aa3f9bafdb5afb840be59840871c2cd2a64",
+  "implementationCommit": "8a40d1eb3885960dccf6cd63a71172bfb43e5feb",
+  "node": "v26.13.0",
+  "electron": {
+    "program": "C:/Program Files/Paseo/Paseo.exe",
+    "sha256": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e",
+    "node": "v24.20.0",
+    "electron": "44.2.0"
+  },
+  "redProbe": {
+    "log": "artifacts/m6-ds-https-listener/rework1-red-probe.log",
+    "exit": 1,
+    "tests": 11,
+    "pass": 5,
+    "fail": 6,
+    "failed": ["P1", "P2", "P3-throw", "P3-callback", "P4", "P9"],
+    "facts": "artifacts/m6-ds-https-listener/rework1-red-facts-v26.13.0.json"
+  },
+  "greenProbe": {
+    "log": "artifacts/m6-ds-https-listener/rework1-green-probe.log",
+    "exit": 0,
+    "tests": 11,
+    "pass": 11,
+    "fail": 0,
+    "facts": "artifacts/m6-ds-https-listener/rework1-facts-v26.13.0.json"
+  },
+  "greenSuite": {
+    "log": "artifacts/m6-ds-https-listener/rework1-green-suite.log",
+    "exit": 0,
+    "tests": 27,
+    "pass": 27,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "electronLifecycle": {
+    "log": "artifacts/m6-ds-https-listener/rework1-electron-lifecycle.log",
+    "exit": 0,
+    "tests": 6,
+    "pass": 6,
+    "fail": 0,
+    "pattern": "^P[12379] ",
+    "facts": "artifacts/m6-ds-https-listener/rework1-facts-v24.20.0.json"
+  },
+  "syntax": {
+    "command": "node --check stage/terminal-chat/native-mcp-tls-listener.mjs; node --check tests/m6-mcp-tls-listener.test.mjs; node --check tests/m6-mcp-tls-listener-fixture.mjs; node --check tests/m6-mcp-tls-listener-rework1-probe.mjs",
+    "exit": 0
+  },
+  "diffCheck": {
+    "command": "git -c core.whitespace=cr-at-eol diff --check",
+    "exit": 0
+  },
+  "hashes": {
+    "fixedC": "3a05fbbff5bdee06dfede9354a0a3c90746fee68dc42c9d40ba945c8f94cc548",
+    "listener": "8e1c71aafe3912fadbd0f5755f590ad4cf81699f1735d5b967de372fe18ae354",
+    "test": "5fef9ee3ae02988ef9940325222d862b7fb42c1502692edf24f543b2dd4062b4",
+    "fixture": "e7666ddb945d5d3526b3e5df884eee11a88077ef2d950ea859381fc53b19b9fd",
+    "probe": "76799b32972889d80b8319fc155e79665c00ae9c108b0b6e5844466e60cf9c06",
+    "openssl": "063E62DCC027FC5DBB1343DE631F02A9291F8B1DF0B4E37012E49A03D525AAD4"
+  },
+  "tlsMaterial": {
+    "actualCertsRootProtected": true,
+    "actualCertsRootOwnerSid": true,
+    "cleanup": "artifacts/m6-ds-https-listener/tls-material-cleanup.json",
+    "existsAfter": false,
+    "metadata": "artifacts/m6-ds-https-listener/tls-material.json"
+  },
+  "scope": {
+    "modifiedProduct": ["stage/terminal-chat/native-mcp-tls-listener.mjs"],
+    "modifiedTests": ["tests/m6-mcp-tls-listener.test.mjs", "tests/m6-mcp-tls-listener-fixture.mjs"],
+    "addedProbe": "tests/m6-mcp-tls-listener-rework1-probe.mjs",
+    "fixedCBytesUnchanged": true,
+    "coordinatorOrStoreWired": false
+  },
+  "resources": {
+    "temporaryRootsRemaining": 0,
+    "daemonOrModelProcesses": 0,
+    "prohibitedPortsUsed": false,
+    "testChildProcesses": ["node test runner", "openssl certificate generation", "Electron in ELECTRON_RUN_AS_NODE mode"]
+  }
+}
