@@ -1,0 +1,28 @@
+[
+  {
+    "label": "caller managed terminal ready",
+    "passed": true
+  },
+  {
+    "label": "caller setup idle",
+    "passed": true
+  },
+  {
+    "label": "official CLI receipt admitted before default wait completes",
+    "passed": true
+  },
+  {
+    "label": "same run lock is released while official CLI still waits",
+    "passed": true
+  },
+  {
+    "label": "official CLI default waits for actual child completion",
+    "passed": true,
+    "elapsedMs": 8820,
+    "exitCode": 0
+  },
+  {
+    "label": "CLI target receives correct agent provenance on isolated daemon",
+    "passed": true
+  }
+]

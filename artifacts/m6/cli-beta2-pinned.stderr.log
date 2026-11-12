@@ -1,0 +1,9 @@
+file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/cli-probe.mjs:13
+async function wait(label,read){for(let i=0;i<300;i++){const value=await read();if(value){results.push({label,passed:true});return value;}await new Promise(resolve=>setTimeout(resolve,100));}throw Error('Timed out '+label);}
+                                                                                                                                                                                                     ^
+
+Error: Timed out official CLI receipt admitted before default wait completes
+    at wait (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/cli-probe.mjs:13:198)
+    at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/cli-probe.mjs:31:17
+
+Node.js v24.20.0

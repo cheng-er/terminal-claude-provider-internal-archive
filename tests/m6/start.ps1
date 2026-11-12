@@ -18,6 +18,8 @@ if($Pty){
  New-Item -ItemType Directory -Force $registry | Out-Null
  $runtimeFile=Join-Path $registry 'terminal-chat-runtime.json'
  $runtime=@{managedEnabled=$true;hiddenTerminal=$true;registry=$registry;url='ws://127.0.0.1:19660/ws';hookPort=19468;claudePath='C:\Program Files\nodejs\node.exe';claudeArgs=@((Join-Path $PSScriptRoot 'fake-claude.mjs'));launcherEnv=@{M6_FAKE_ROOT=(Join-Path $run 'pty-fake')};paseoCli=@{program='C:\Program Files\Paseo\Paseo.exe';args=@('C:\Program Files\Paseo\resources\app.asar.unpacked\dist\daemon\node-entrypoint-runner.js','node-script','C:\Program Files\Paseo\resources\app.asar\node_modules\@getpaseo\cli\dist\index.js')}}
+ $runtime.paseoCli=Get-Content -Raw -Encoding UTF8 (Join-Path $run 'reviewed-cli.json') | ConvertFrom-Json
+ $runtime.launcherEnv.NODE_OPTIONS='' # The synthetic child does not inherit the daemon-only isolation loader.
  [IO.File]::WriteAllText($runtimeFile,($runtime|ConvertTo-Json -Depth 15),[Text.UTF8Encoding]::new($false))
  $config.agents.providers['terminal-claude']=@{command=@('C:\Program Files\nodejs\node.exe',(Join-Path $work 'stage/terminal-chat/bridge.mjs'));env=@{TERMINAL_CHAT_RUNTIME=$runtimeFile;TERMINAL_CHAT_REGISTRY=$registry;TERMINAL_CHAT_DAEMON_URL='ws://127.0.0.1:19660/ws';TERMINAL_CHAT_LOG_DIR=$registry;TERMINAL_CHAT_PASEO_CONFIG=(Join-Path $run 'home/config.json')}}
 }

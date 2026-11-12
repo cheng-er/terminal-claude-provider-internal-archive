@@ -1,0 +1,57 @@
+(node:32604) [DEP0180] DeprecationWarning: fs.Stats constructor is deprecated.
+(Use `Paseo --trace-deprecation ...` to show where the warning was created)
+node:internal/modules/run_main:122
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Reviewed official CLI fingerprint changed: files
++ actual - expected
+
+  [
+    {
+      path: 'C:\\Program Files\\Paseo\\Paseo.exe',
+      sha256: '953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e'
+    },
+    {
+-     path: 'C:\\Program Files\\Paseo\\resources\\app.asar',
+-     sha256: '962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4'
+-   },
+-   {
+      path: 'C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js',
+      sha256: '1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66'
+    }
+  ]
+
+    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/capture-cli-pin.mjs:15:151
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [
+    {
+      path: 'C:\\Program Files\\Paseo\\Paseo.exe',
+      sha256: '953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e'
+    },
+    {
+      path: 'C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js',
+      sha256: '1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66'
+    }
+  ],
+  expected: [
+    {
+      path: 'C:\\Program Files\\Paseo\\Paseo.exe',
+      sha256: '953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e'
+    },
+    {
+      path: 'C:\\Program Files\\Paseo\\resources\\app.asar',
+      sha256: '962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4'
+    },
+    {
+      path: 'C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js',
+      sha256: '1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66'
+    }
+  ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.20.0
