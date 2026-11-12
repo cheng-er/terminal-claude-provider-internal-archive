@@ -1,0 +1,30 @@
+[
+  {
+    "label": "first physical task started",
+    "passed": true
+  },
+  {
+    "label": "official ACP unsupported steer falls back to confirmed interruption",
+    "passed": true
+  },
+  {
+    "label": "replacement message delivered with original id",
+    "passed": true
+  },
+  {
+    "label": "replacement physical task completes",
+    "passed": true
+  },
+  {
+    "label": "image physically delivered before disconnect",
+    "passed": true
+  },
+  {
+    "label": "image task idle after client reconnect",
+    "passed": true
+  },
+  {
+    "label": "same image id across client reconnect and provider refresh never resubmits",
+    "passed": true
+  }
+]

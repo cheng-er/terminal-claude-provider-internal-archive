@@ -7,9 +7,10 @@ import {archived} from './terminal-lease.mjs';
 import {readCoordinatorLease} from './coordinator-lease.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {sessionIdentityEnvironment} from './agent-launch-runtime.mjs';
+import {mcpOpenSnapshot} from './native-mcp-open.mjs';
 export class ManagedBridge{
  constructor({directory,runtimeFile,log}){Object.assign(this,{directory,runtimeFile,log});this.options=defaults();this.intent=null;}
- async open(sid,cwd,load){
+ async open(sid,cwd,load,{mcpServers}={}){
   return recoveryLease(this.directory,sid,async()=>{
   this.sid=sid;const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));const b=await readJson(managedPath(this.directory,sid));
   if(b&&b.agentId!==process.env.PASEO_AGENT_ID)throw Error('此终端会话已属于另一个 agent；请恢复原对话，不要重复导入');
@@ -22,6 +23,7 @@ export class ManagedBridge{
   const runtime=JSON.parse(fs.readFileSync(this.runtimeFile,'utf8'));
   if(!runtime.managedEnabled)throw Error('对话优先未在 runtime 启用');
   this.runtime=runtime;
+  this.mcpSnapshot=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1'?mcpOpenSnapshot({servers:mcpServers,agentId:process.env.PASEO_AGENT_ID,sessionId:sid,generation:process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION,daemonUrl:runtime.url}):null;
   if(this.committed||load){await touchRecovery(this.directory,sid);this.lastTouch=Date.now();}
   return {configOptions:configOptions(b?.effectiveOptions??this.options)};
   });

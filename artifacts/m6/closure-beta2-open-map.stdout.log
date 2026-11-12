@@ -1,0 +1,67 @@
+[
+  {
+    "label": "completed notification reaches parent",
+    "passed": true
+  },
+  {
+    "label": "completed parent continuation running",
+    "passed": true
+  },
+  {
+    "label": "completed parent continuation idle",
+    "passed": true
+  },
+  {
+    "label": "failed notification reaches parent",
+    "passed": true
+  },
+  {
+    "label": "failed parent continuation running",
+    "passed": true
+  },
+  {
+    "label": "failed parent continuation idle",
+    "passed": true
+  },
+  {
+    "label": "permission notification reaches parent",
+    "passed": true
+  },
+  {
+    "label": "permission parent continuation running",
+    "passed": true
+  },
+  {
+    "label": "permission child resumes and completes",
+    "passed": true
+  },
+  {
+    "label": "permission child final completion callback",
+    "passed": true
+  },
+  {
+    "label": "permission completion wakes parent",
+    "passed": true
+  },
+  {
+    "label": "permission parent continuation idle",
+    "passed": true
+  },
+  {
+    "label": "native child parent ownership retained",
+    "passed": true
+  },
+  {
+    "label": "created child completion callback",
+    "passed": true
+  },
+  {
+    "label": "created child callback parent idle",
+    "passed": true
+  },
+  {
+    "label": "two refresh replays add no completion notice",
+    "passed": true,
+    "noticeCount": 5
+  }
+]

@@ -1,0 +1,25 @@
+✔ official ACP array becomes an immutable fixed-caller snapshot (2.454ms)
+✔ absent official paseo configuration is explicit and does not use global settings (0.1024ms)
+✔ MCP open rejects duplicate paseo without echoing configuration (0.2486ms)
+✔ MCP open rejects case alias paseo without echoing configuration (0.5197ms)
+✔ MCP open rejects duplicate header without echoing configuration (0.1218ms)
+✔ MCP open rejects duplicate caller without echoing configuration (0.067ms)
+✔ MCP open rejects caller case alias without echoing configuration (0.072ms)
+✔ MCP open rejects wrong caller without echoing configuration (0.0707ms)
+✔ MCP open rejects wrong type without echoing configuration (0.0573ms)
+✔ MCP open rejects wrong port without echoing configuration (0.0872ms)
+✔ MCP open rejects remote host without echoing configuration (0.0538ms)
+✔ MCP open rejects userinfo without echoing configuration (0.0519ms)
+✔ MCP open rejects redirect path without echoing configuration (0.0473ms)
+✔ MCP open rejects header injection without echoing configuration (0.0449ms)
+✔ MCP open rejects hop header without echoing configuration (0.0352ms)
+✔ MCP open rejects missing agent without echoing configuration (0.0222ms)
+✔ MCP open rejects missing generation without echoing configuration (0.0255ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 88.8733

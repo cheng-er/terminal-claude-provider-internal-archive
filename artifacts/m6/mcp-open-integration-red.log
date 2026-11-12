@@ -1,0 +1,30 @@
+✖ formal ManagedBridge receives ACP configuration only in memory (5.625ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 375.9865
+
+✖ failing tests:
+
+test at tests\m6\mcp-open.test.mjs:10:1
+✖ formal ManagedBridge receives ACP configuration only in memory (5.625ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - '19908c0c-02a3-4f30-8350-e4dd71827779'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/mcp-open.test.mjs:16:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: '19908c0c-02a3-4f30-8350-e4dd71827779',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
