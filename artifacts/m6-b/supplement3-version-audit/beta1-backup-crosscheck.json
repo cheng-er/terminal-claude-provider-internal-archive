@@ -1,0 +1,28 @@
+{
+  "source": "C:\\Users\\\u7a0b\u73af\u5b87\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\vendor-preview-jTxasH\\source\\node_modules\\@getpaseo\\client",
+  "declaredVersion": "0.16.0-beta.1",
+  "files": [
+    {
+      "file": "dist/daemon-client.js",
+      "backupSha256": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+      "npmBeta1Sha256": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+      "matches": true
+    },
+    {
+      "file": "dist/node/index.js",
+      "available": false
+    },
+    {
+      "file": "dist/connection/index.js",
+      "backupSha256": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e",
+      "npmBeta1Sha256": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e",
+      "matches": true
+    },
+    {
+      "file": "dist/connection/legacy.js",
+      "backupSha256": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899",
+      "npmBeta1Sha256": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899",
+      "matches": true
+    }
+  ]
+}

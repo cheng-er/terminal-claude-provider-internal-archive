@@ -1,0 +1,46 @@
+{
+  "target": "0.16.0-beta.2",
+  "source": "Official npm versioned tarballs, SHA-512 SRI verified before extraction",
+  "compiledJsSummary": [
+    {
+      "package": "cli",
+      "sameJs": 150,
+      "changedJs": 0,
+      "changed": [],
+      "installedMatchesBeta2": 149,
+      "installedMissing": 0,
+      "installedMismatches": [
+        "dist/commands/plugin/scaffold.js"
+      ]
+    },
+    {
+      "package": "client",
+      "sameJs": 26,
+      "changedJs": 0,
+      "changed": [],
+      "installedMatchesBeta2": 26,
+      "installedMissing": 0,
+      "installedMismatches": []
+    },
+    {
+      "package": "protocol",
+      "sameJs": 80,
+      "changedJs": 0,
+      "changed": [],
+      "installedMatchesBeta2": 80,
+      "installedMissing": 0,
+      "installedMismatches": []
+    }
+  ],
+  "all256CompiledJsIdenticalBetweenBeta1AndBeta2": true,
+  "installedMatchesNpmBeta2ExceptScaffoldCR": true,
+  "packageJsonParsedFieldsEqual": true,
+  "beta1BackupPresentMatches": 3,
+  "beta1BackupFilesChecked": 4,
+  "oldBeta1ExecutableAvailable": false,
+  "limitations": [
+    "No beta.1 executable run is claimed",
+    "No real daemon, model, or A shared ports were used",
+    "Scaffold CR bytes are recorded, not waived in runtime pin validation"
+  ]
+}

@@ -1,0 +1,3 @@
+{"node":"24.20.0","client":"0.16.0-beta.2","cli":"0.16.0-beta.2","observerSha256":"6542cb2b47d23e4ec0d3649f054db7e86aa01e4404ccbe8f642b5a4156d0949b","files":[{"path":"C:\\Program Files\\Paseo\\Paseo.exe","sha256":"953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e"},{"path":"C:\\Program Files\\Paseo\\resources\\app.asar","sha256":"962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"},{"path":"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js","sha256":"1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66"}]}
+COMMAND=node supplement3-capture-production-pin.mjs (after source delta audit)
+EXIT_CODE=0

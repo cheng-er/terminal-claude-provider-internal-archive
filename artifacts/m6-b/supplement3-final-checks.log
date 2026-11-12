@@ -1,0 +1,7 @@
+COMMAND=node --check stage/terminal-chat/native-identity.mjs EXIT_CODE=0
+COMMAND=node --check stage/terminal-chat/native-run-guard.mjs EXIT_CODE=0
+COMMAND=node --check stage/terminal-chat/native-cli-admission.mjs EXIT_CODE=0
+COMMAND=node --check tests/m6-identity.test.mjs EXIT_CODE=0
+COMMAND=node --check tests/m6-run-guard.test.mjs EXIT_CODE=0
+COMMAND=node --check tests/m6-cli-admission.test.mjs EXIT_CODE=0
+COMMAND=node --check tests/m6-cli-admission-fixture.mjs EXIT_CODE=0

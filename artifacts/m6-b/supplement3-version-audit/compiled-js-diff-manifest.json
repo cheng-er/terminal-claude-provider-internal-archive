@@ -1,0 +1,1877 @@
+{
+  "verifiedTarballs": [
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.1",
+      "url": "https://registry.npmjs.org/@getpaseo%2fcli/0.16.0-beta.1",
+      "tarball": "https://registry.npmjs.org/@getpaseo/cli/-/cli-0.16.0-beta.1.tgz",
+      "integrity": "sha512-fahHzocbzA2PyNEN+YHoDYIxdiada3lvdovDEIjgo506DRKS/qTVABnrsfTe1yWtdjFsCKsbNJsdc1kmBctgow==",
+      "compiledJsFiles": 150
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.2",
+      "url": "https://registry.npmjs.org/@getpaseo%2fcli/0.16.0-beta.2",
+      "tarball": "https://registry.npmjs.org/@getpaseo/cli/-/cli-0.16.0-beta.2.tgz",
+      "integrity": "sha512-G0IJ+73fz9HbL4guRboVCfAMwzQqsdMHuLUEzpzpnXvBCHXajai+PMu07hCk1HATg3mHa2bBjLqQ+bQaDBycEA==",
+      "compiledJsFiles": 150
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.1",
+      "url": "https://registry.npmjs.org/@getpaseo%2fclient/0.16.0-beta.1",
+      "tarball": "https://registry.npmjs.org/@getpaseo/client/-/client-0.16.0-beta.1.tgz",
+      "integrity": "sha512-uU5+myB+MKU4igthR1vioJEc8VFFeGsJB8t2xUKsrgUC3e1jP3408cBc4iUkDEp7LaMqCV5Nih8I/ECmFqHoHA==",
+      "compiledJsFiles": 26
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.2",
+      "url": "https://registry.npmjs.org/@getpaseo%2fclient/0.16.0-beta.2",
+      "tarball": "https://registry.npmjs.org/@getpaseo/client/-/client-0.16.0-beta.2.tgz",
+      "integrity": "sha512-T7NInK3/731BzDOn+8Wdl7kYSJ+/CVqbW9EMjXhtZSZy2TSPni42Ag4tv1t5b9tw7Lu4uJP7jpXvUKN2hYZxTw==",
+      "compiledJsFiles": 26
+    },
+    {
+      "package": "protocol",
+      "version": "0.16.0-beta.1",
+      "url": "https://registry.npmjs.org/@getpaseo%2fprotocol/0.16.0-beta.1",
+      "tarball": "https://registry.npmjs.org/@getpaseo/protocol/-/protocol-0.16.0-beta.1.tgz",
+      "integrity": "sha512-RU/Q8OxRWGJ4NSGSZV0Y9j8/12SCgcA/ulxfldgmtnxBRV1upfW6c6ao7sK9Bz0mQ5vZfxpLNVSzKqheChoKgw==",
+      "compiledJsFiles": 80
+    },
+    {
+      "package": "protocol",
+      "version": "0.16.0-beta.2",
+      "url": "https://registry.npmjs.org/@getpaseo%2fprotocol/0.16.0-beta.2",
+      "tarball": "https://registry.npmjs.org/@getpaseo/protocol/-/protocol-0.16.0-beta.2.tgz",
+      "integrity": "sha512-w3LynGf+Q0mT9XlKVHnXlNeH/wCpaZcBATYJMh61kiQMNsjKrf61x1kOp9Vutst3nyts0iABVAYVHd+DnUxESQ==",
+      "compiledJsFiles": 80
+    }
+  ],
+  "summary": [
+    {
+      "package": "cli",
+      "sameJs": 150,
+      "changedJs": 0,
+      "changed": [],
+      "installedMatchesBeta2": 149,
+      "installedMissing": 0,
+      "installedMismatches": [
+        "dist/commands/plugin/scaffold.js"
+      ]
+    },
+    {
+      "package": "client",
+      "sameJs": 26,
+      "changedJs": 0,
+      "changed": [],
+      "installedMatchesBeta2": 26,
+      "installedMissing": 0,
+      "installedMismatches": []
+    },
+    {
+      "package": "protocol",
+      "sameJs": 80,
+      "changedJs": 0,
+      "changed": [],
+      "installedMatchesBeta2": 80,
+      "installedMissing": 0,
+      "installedMismatches": []
+    }
+  ],
+  "files": [
+    {
+      "package": "cli",
+      "file": "dist/classify.js",
+      "beta1": "1ab08f320da71cd377908fb645ed9f17484e8e131a43922e9d80edc0679ba8cd",
+      "beta2": "1ab08f320da71cd377908fb645ed9f17484e8e131a43922e9d80edc0679ba8cd",
+      "installed": "1ab08f320da71cd377908fb645ed9f17484e8e131a43922e9d80edc0679ba8cd"
+    },
+    {
+      "package": "cli",
+      "file": "dist/cli.js",
+      "beta1": "4380997b565ed0ab3cfa2631cd07f208c1a9b5bd16e8e00fe809c0c98fd5cd8c",
+      "beta2": "4380997b565ed0ab3cfa2631cd07f208c1a9b5bd16e8e00fe809c0c98fd5cd8c",
+      "installed": "4380997b565ed0ab3cfa2631cd07f208c1a9b5bd16e8e00fe809c0c98fd5cd8c"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/archive.js",
+      "beta1": "e4ec9634ad616d26537a0fba2a776354b8039e9d94f6d2a513c0a316e6453319",
+      "beta2": "e4ec9634ad616d26537a0fba2a776354b8039e9d94f6d2a513c0a316e6453319",
+      "installed": "e4ec9634ad616d26537a0fba2a776354b8039e9d94f6d2a513c0a316e6453319"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/attach.js",
+      "beta1": "e484485c939c6422398ca45178e96d58a909b2f240118ab982e54f8cc89c67f0",
+      "beta2": "e484485c939c6422398ca45178e96d58a909b2f240118ab982e54f8cc89c67f0",
+      "installed": "e484485c939c6422398ca45178e96d58a909b2f240118ab982e54f8cc89c67f0"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/delete.js",
+      "beta1": "bac803507475911d4b1567a079957209bf4904a63a11e19e0297d3f42ffe97c9",
+      "beta2": "bac803507475911d4b1567a079957209bf4904a63a11e19e0297d3f42ffe97c9",
+      "installed": "bac803507475911d4b1567a079957209bf4904a63a11e19e0297d3f42ffe97c9"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/detach.js",
+      "beta1": "6292296c63b3336a77dfcd7c03c3434420bb268056f1ed05ce04b2c52680dd80",
+      "beta2": "6292296c63b3336a77dfcd7c03c3434420bb268056f1ed05ce04b2c52680dd80",
+      "installed": "6292296c63b3336a77dfcd7c03c3434420bb268056f1ed05ce04b2c52680dd80"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/import.js",
+      "beta1": "515c4f7d3227804cab499cc825c5feeebdf16557d3fa5940c03692c2db25b894",
+      "beta2": "515c4f7d3227804cab499cc825c5feeebdf16557d3fa5940c03692c2db25b894",
+      "installed": "515c4f7d3227804cab499cc825c5feeebdf16557d3fa5940c03692c2db25b894"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/index.js",
+      "beta1": "31ddf0deb0666d0837b34185fea3e4cd067a15023af32a68286f075a98e777dd",
+      "beta2": "31ddf0deb0666d0837b34185fea3e4cd067a15023af32a68286f075a98e777dd",
+      "installed": "31ddf0deb0666d0837b34185fea3e4cd067a15023af32a68286f075a98e777dd"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/inspect.js",
+      "beta1": "04ce73aca8f49ecbe43302cee5d203e8b46f09a3af676c7a8a97288811d68040",
+      "beta2": "04ce73aca8f49ecbe43302cee5d203e8b46f09a3af676c7a8a97288811d68040",
+      "installed": "04ce73aca8f49ecbe43302cee5d203e8b46f09a3af676c7a8a97288811d68040"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/logs.js",
+      "beta1": "370ff5ba8433820f110e31acac9d1d14643472c5d474b8b1183d271f6990f075",
+      "beta2": "370ff5ba8433820f110e31acac9d1d14643472c5d474b8b1183d271f6990f075",
+      "installed": "370ff5ba8433820f110e31acac9d1d14643472c5d474b8b1183d271f6990f075"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/ls.js",
+      "beta1": "429ed10a5c88815f62ef8c6096e39d010e55ffb1f2edb66a807ce1a9d4f02b55",
+      "beta2": "429ed10a5c88815f62ef8c6096e39d010e55ffb1f2edb66a807ce1a9d4f02b55",
+      "installed": "429ed10a5c88815f62ef8c6096e39d010e55ffb1f2edb66a807ce1a9d4f02b55"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/mode.js",
+      "beta1": "200c74856c0b9fb038cc284c29e6accb42306aae54103c63fded72467034470e",
+      "beta2": "200c74856c0b9fb038cc284c29e6accb42306aae54103c63fded72467034470e",
+      "installed": "200c74856c0b9fb038cc284c29e6accb42306aae54103c63fded72467034470e"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/open.js",
+      "beta1": "68d9a38aa6a31ce975202dc380731041b0abdef3f1f7f7df150ab0708dad2117",
+      "beta2": "68d9a38aa6a31ce975202dc380731041b0abdef3f1f7f7df150ab0708dad2117",
+      "installed": "68d9a38aa6a31ce975202dc380731041b0abdef3f1f7f7df150ab0708dad2117"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/reload.js",
+      "beta1": "433aa94accd274954ee1d3be7c56ab5b4dc8a309cf9039dda54d6a6f40a81c4f",
+      "beta2": "433aa94accd274954ee1d3be7c56ab5b4dc8a309cf9039dda54d6a6f40a81c4f",
+      "installed": "433aa94accd274954ee1d3be7c56ab5b4dc8a309cf9039dda54d6a6f40a81c4f"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/run.js",
+      "beta1": "9266ac26d1368b6bc858c2238e01a8801f9cdb8a174d5b81e0d412f5d5192d45",
+      "beta2": "9266ac26d1368b6bc858c2238e01a8801f9cdb8a174d5b81e0d412f5d5192d45",
+      "installed": "9266ac26d1368b6bc858c2238e01a8801f9cdb8a174d5b81e0d412f5d5192d45"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/send.js",
+      "beta1": "484dc9e64af2efa95fc73f95b7060339ff3801c53f8f91d28a1f92e61341b608",
+      "beta2": "484dc9e64af2efa95fc73f95b7060339ff3801c53f8f91d28a1f92e61341b608",
+      "installed": "484dc9e64af2efa95fc73f95b7060339ff3801c53f8f91d28a1f92e61341b608"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/stop.js",
+      "beta1": "7936b8670691b5344403c69a660b301ccf4d1ed9e80a538250225a8775f3abf9",
+      "beta2": "7936b8670691b5344403c69a660b301ccf4d1ed9e80a538250225a8775f3abf9",
+      "installed": "7936b8670691b5344403c69a660b301ccf4d1ed9e80a538250225a8775f3abf9"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/update.js",
+      "beta1": "cb32643486d0b69c2ff2455dbbe199f407d473194e0a61639c3aca482ab175f4",
+      "beta2": "cb32643486d0b69c2ff2455dbbe199f407d473194e0a61639c3aca482ab175f4",
+      "installed": "cb32643486d0b69c2ff2455dbbe199f407d473194e0a61639c3aca482ab175f4"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/wait.js",
+      "beta1": "a64af5241a623db233f59e7ca4d7123924232c5dcdff8e6b2432ff1f6e1f51c2",
+      "beta2": "a64af5241a623db233f59e7ca4d7123924232c5dcdff8e6b2432ff1f6e1f51c2",
+      "installed": "a64af5241a623db233f59e7ca4d7123924232c5dcdff8e6b2432ff1f6e1f51c2"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/clone.js",
+      "beta1": "5541b8b9c30e3f5e8fadd0d903ba39fa792a75faa6bbcac7e3268964153910e2",
+      "beta2": "5541b8b9c30e3f5e8fadd0d903ba39fa792a75faa6bbcac7e3268964153910e2",
+      "installed": "5541b8b9c30e3f5e8fadd0d903ba39fa792a75faa6bbcac7e3268964153910e2"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/config.js",
+      "beta1": "1428a36ebbbf9fa377ac0180fe656cda44a043fc87b05cf117cf61de11567f41",
+      "beta2": "1428a36ebbbf9fa377ac0180fe656cda44a043fc87b05cf117cf61de11567f41",
+      "installed": "1428a36ebbbf9fa377ac0180fe656cda44a043fc87b05cf117cf61de11567f41"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/index.js",
+      "beta1": "7efc0d1d69fa9276c29a11cdb58da9b1e348cfc4d13ba21b34cb474042ee098d",
+      "beta2": "7efc0d1d69fa9276c29a11cdb58da9b1e348cfc4d13ba21b34cb474042ee098d",
+      "installed": "7efc0d1d69fa9276c29a11cdb58da9b1e348cfc4d13ba21b34cb474042ee098d"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/local-daemon.js",
+      "beta1": "9f60e5ddedeebd6ea7a493af8306ea63569a21f7319b7bce1f3726894b0366f7",
+      "beta2": "9f60e5ddedeebd6ea7a493af8306ea63569a21f7319b7bce1f3726894b0366f7",
+      "installed": "9f60e5ddedeebd6ea7a493af8306ea63569a21f7319b7bce1f3726894b0366f7"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/pair.js",
+      "beta1": "e940d56ef8330152f8b75fa296b4e70d83a30dfbbe64b39af826e683a3db3cfb",
+      "beta2": "e940d56ef8330152f8b75fa296b4e70d83a30dfbbe64b39af826e683a3db3cfb",
+      "installed": "e940d56ef8330152f8b75fa296b4e70d83a30dfbbe64b39af826e683a3db3cfb"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/reload.js",
+      "beta1": "5b302ae00c2d4348af1b32f79bcdddcc641092ce6a4775391b83f490d080a766",
+      "beta2": "5b302ae00c2d4348af1b32f79bcdddcc641092ce6a4775391b83f490d080a766",
+      "installed": "5b302ae00c2d4348af1b32f79bcdddcc641092ce6a4775391b83f490d080a766"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/restart.js",
+      "beta1": "b52e456d15cf35d1475979f1e982578304ceaa59770236a6be70d13c799ced18",
+      "beta2": "b52e456d15cf35d1475979f1e982578304ceaa59770236a6be70d13c799ced18",
+      "installed": "b52e456d15cf35d1475979f1e982578304ceaa59770236a6be70d13c799ced18"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/runtime-toolchain.js",
+      "beta1": "c397f4dad36fb3573c832fe8d96d12c7252fd6637381ffdc9362818e0f375fbb",
+      "beta2": "c397f4dad36fb3573c832fe8d96d12c7252fd6637381ffdc9362818e0f375fbb",
+      "installed": "c397f4dad36fb3573c832fe8d96d12c7252fd6637381ffdc9362818e0f375fbb"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/set-password.js",
+      "beta1": "c4c86767d9e2ec32330b0000deaff85196feaf6b47eb0a4bd684baca48f6b779",
+      "beta2": "c4c86767d9e2ec32330b0000deaff85196feaf6b47eb0a4bd684baca48f6b779",
+      "installed": "c4c86767d9e2ec32330b0000deaff85196feaf6b47eb0a4bd684baca48f6b779"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/start.js",
+      "beta1": "0f78c30f71d905b75f182d5befcc505894316a1d35a34b5d1446e4f7d3100b5f",
+      "beta2": "0f78c30f71d905b75f182d5befcc505894316a1d35a34b5d1446e4f7d3100b5f",
+      "installed": "0f78c30f71d905b75f182d5befcc505894316a1d35a34b5d1446e4f7d3100b5f"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/status.js",
+      "beta1": "efc05d02fbc836ccf2bbdb731334d6231173073c7eac73d18dc2568197722904",
+      "beta2": "efc05d02fbc836ccf2bbdb731334d6231173073c7eac73d18dc2568197722904",
+      "installed": "efc05d02fbc836ccf2bbdb731334d6231173073c7eac73d18dc2568197722904"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/daemon/stop.js",
+      "beta1": "db8cd924f7ae7340913543e5530c1807c7e01a8f141c70446ba55681593e8d39",
+      "beta2": "db8cd924f7ae7340913543e5530c1807c7e01a8f141c70446ba55681593e8d39",
+      "installed": "db8cd924f7ae7340913543e5530c1807c7e01a8f141c70446ba55681593e8d39"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/heartbeat/index.js",
+      "beta1": "be4370a93aac4371f0f5b349d7d48472930ba62c89a3f42ed752d0bf114e76ee",
+      "beta2": "be4370a93aac4371f0f5b349d7d48472930ba62c89a3f42ed752d0bf114e76ee",
+      "installed": "be4370a93aac4371f0f5b349d7d48472930ba62c89a3f42ed752d0bf114e76ee"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hooks.js",
+      "beta1": "1eccc2aacc2dd409c9ca9b089561ae930ff323f57671845423eb6e7a63ee76f1",
+      "beta2": "1eccc2aacc2dd409c9ca9b089561ae930ff323f57671845423eb6e7a63ee76f1",
+      "installed": "1eccc2aacc2dd409c9ca9b089561ae930ff323f57671845423eb6e7a63ee76f1"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/host/index.js",
+      "beta1": "af715da78987407f3a2632362587c2fcd048e587021cb15a5786adbfc197d1e4",
+      "beta2": "af715da78987407f3a2632362587c2fcd048e587021cb15a5786adbfc197d1e4",
+      "installed": "af715da78987407f3a2632362587c2fcd048e587021cb15a5786adbfc197d1e4"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/authority.js",
+      "beta1": "d1b6a92409fcf99c646607cb9e441631f5d0eb0f368f2bfe18d7e75f15755d52",
+      "beta2": "d1b6a92409fcf99c646607cb9e441631f5d0eb0f368f2bfe18d7e75f15755d52",
+      "installed": "d1b6a92409fcf99c646607cb9e441631f5d0eb0f368f2bfe18d7e75f15755d52"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/connect.js",
+      "beta1": "2f29b2ca683b538016485e4eab3318b0de4f1db9c7b86136b25ef1749cb35cad",
+      "beta2": "2f29b2ca683b538016485e4eab3318b0de4f1db9c7b86136b25ef1749cb35cad",
+      "installed": "2f29b2ca683b538016485e4eab3318b0de4f1db9c7b86136b25ef1749cb35cad"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/credentials.js",
+      "beta1": "98e34fe3cdf87a366b8225f08e70125f3d4a08ae80d7f502e60ae0a3cdb9ef58",
+      "beta2": "98e34fe3cdf87a366b8225f08e70125f3d4a08ae80d7f502e60ae0a3cdb9ef58",
+      "installed": "98e34fe3cdf87a366b8225f08e70125f3d4a08ae80d7f502e60ae0a3cdb9ef58"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/daemon-client.js",
+      "beta1": "685284bdf0aad9b6dcaa714aa8eec556c2e0a9d115e828f59471fb8aa4a0fd0c",
+      "beta2": "685284bdf0aad9b6dcaa714aa8eec556c2e0a9d115e828f59471fb8aa4a0fd0c",
+      "installed": "685284bdf0aad9b6dcaa714aa8eec556c2e0a9d115e828f59471fb8aa4a0fd0c"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/deploy-bundle.js",
+      "beta1": "d433cd48f1d1163ab5cb7432f04920f35333ec3874a05be30038ac5d53f32c9b",
+      "beta2": "d433cd48f1d1163ab5cb7432f04920f35333ec3874a05be30038ac5d53f32c9b",
+      "installed": "d433cd48f1d1163ab5cb7432f04920f35333ec3874a05be30038ac5d53f32c9b"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/deploy-triggers.js",
+      "beta1": "8ff145608e8acf751f03e1c51cc6cf3f39ec9097c959af8666aee1f35c153a92",
+      "beta2": "8ff145608e8acf751f03e1c51cc6cf3f39ec9097c959af8666aee1f35c153a92",
+      "installed": "8ff145608e8acf751f03e1c51cc6cf3f39ec9097c959af8666aee1f35c153a92"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/deploy.js",
+      "beta1": "981f438bb256a8988236c984b020266aec6c38f431a89dc386d105c878c58676",
+      "beta2": "981f438bb256a8988236c984b020266aec6c38f431a89dc386d105c878c58676",
+      "installed": "981f438bb256a8988236c984b020266aec6c38f431a89dc386d105c878c58676"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/disconnect.js",
+      "beta1": "685db76544c1357557957120140c4662c34528fdfbca4b406843ab2fa1c161d9",
+      "beta2": "685db76544c1357557957120140c4662c34528fdfbca4b406843ab2fa1c161d9",
+      "installed": "685db76544c1357557957120140c4662c34528fdfbca4b406843ab2fa1c161d9"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/error.js",
+      "beta1": "793297dd7f708fcbb901804ab3640cef6e216f60da09c3a50c2a4bf7635cb2e0",
+      "beta2": "793297dd7f708fcbb901804ab3640cef6e216f60da09c3a50c2a4bf7635cb2e0",
+      "installed": "793297dd7f708fcbb901804ab3640cef6e216f60da09c3a50c2a4bf7635cb2e0"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/export.js",
+      "beta1": "1769f9d8f57b7999f3b1d2091483ec06b1a7eebb1e8836ae2149f8e3647a024a",
+      "beta2": "1769f9d8f57b7999f3b1d2091483ec06b1a7eebb1e8836ae2149f8e3647a024a",
+      "installed": "1769f9d8f57b7999f3b1d2091483ec06b1a7eebb1e8836ae2149f8e3647a024a"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/help.js",
+      "beta1": "0d239cbd0b783a615d8efac23c0fcb0f5cd55fd32b3dd19f7027367a3522b9ba",
+      "beta2": "0d239cbd0b783a615d8efac23c0fcb0f5cd55fd32b3dd19f7027367a3522b9ba",
+      "installed": "0d239cbd0b783a615d8efac23c0fcb0f5cd55fd32b3dd19f7027367a3522b9ba"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/hub-client/index.js",
+      "beta1": "e71860115aed7c40cccef3003ee2ff3373ed7c4ffc7cac1f93b3653741e1d66f",
+      "beta2": "e71860115aed7c40cccef3003ee2ff3373ed7c4ffc7cac1f93b3653741e1d66f",
+      "installed": "e71860115aed7c40cccef3003ee2ff3373ed7c4ffc7cac1f93b3653741e1d66f"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/hub-client/internal/contracts.js",
+      "beta1": "da9b136a1e8f1660a1bb4730e0d0779af60b182187550c192e2f1b00fd86c0e9",
+      "beta2": "da9b136a1e8f1660a1bb4730e0d0779af60b182187550c192e2f1b00fd86c0e9",
+      "installed": "da9b136a1e8f1660a1bb4730e0d0779af60b182187550c192e2f1b00fd86c0e9"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/hub-client/internal/problem.js",
+      "beta1": "a88bfa1758209b82e14a5a354493049bcdd87c73acef0c85b0e5c0f761450957",
+      "beta2": "a88bfa1758209b82e14a5a354493049bcdd87c73acef0c85b0e5c0f761450957",
+      "installed": "a88bfa1758209b82e14a5a354493049bcdd87c73acef0c85b0e5c0f761450957"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/hub-client/internal/transport.js",
+      "beta1": "96859a6889254cbca3bf80ab2416f6a84306721a0edea2c6979bacaf1a3b60a8",
+      "beta2": "96859a6889254cbca3bf80ab2416f6a84306721a0edea2c6979bacaf1a3b60a8",
+      "installed": "96859a6889254cbca3bf80ab2416f6a84306721a0edea2c6979bacaf1a3b60a8"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/index.js",
+      "beta1": "9c9b7f3bca5abf99075606dc4c62aba26cafb33ee725036642895dbc8faa0796",
+      "beta2": "9c9b7f3bca5abf99075606dc4c62aba26cafb33ee725036642895dbc8faa0796",
+      "installed": "9c9b7f3bca5abf99075606dc4c62aba26cafb33ee725036642895dbc8faa0796"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/init-plan.js",
+      "beta1": "f612807789787f8f11b65d08428f57fda31ff038bad8136d7fe6c936950d7bf8",
+      "beta2": "f612807789787f8f11b65d08428f57fda31ff038bad8136d7fe6c936950d7bf8",
+      "installed": "f612807789787f8f11b65d08428f57fda31ff038bad8136d7fe6c936950d7bf8"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/init.js",
+      "beta1": "67d7f77cecf7427ec4de8c6adf60afbc8a7c170973becf2d27693d8004145510",
+      "beta2": "67d7f77cecf7427ec4de8c6adf60afbc8a7c170973becf2d27693d8004145510",
+      "installed": "67d7f77cecf7427ec4de8c6adf60afbc8a7c170973becf2d27693d8004145510"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/login-flow.js",
+      "beta1": "e8957541ba230fa61cdcd5ceb6d677a48ff263340736fe990d6f4a8a48067438",
+      "beta2": "e8957541ba230fa61cdcd5ceb6d677a48ff263340736fe990d6f4a8a48067438",
+      "installed": "e8957541ba230fa61cdcd5ceb6d677a48ff263340736fe990d6f4a8a48067438"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/login.js",
+      "beta1": "a2ef83e5046ea3fe76cb566eb45d8ebceaa13886972b11487a7efbe6464c6225",
+      "beta2": "a2ef83e5046ea3fe76cb566eb45d8ebceaa13886972b11487a7efbe6464c6225",
+      "installed": "a2ef83e5046ea3fe76cb566eb45d8ebceaa13886972b11487a7efbe6464c6225"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/logout.js",
+      "beta1": "d96afd5125c5587fa9261d11c8c612607acc626de9610ca8303654daf7a3338e",
+      "beta2": "d96afd5125c5587fa9261d11c8c612607acc626de9610ca8303654daf7a3338e",
+      "installed": "d96afd5125c5587fa9261d11c8c612607acc626de9610ca8303654daf7a3338e"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/origin.js",
+      "beta1": "b3b87aac8d892046ae453f6a8209219e95e57c61a64f95bbe0a5916af0d09be8",
+      "beta2": "b3b87aac8d892046ae453f6a8209219e95e57c61a64f95bbe0a5916af0d09be8",
+      "installed": "b3b87aac8d892046ae453f6a8209219e95e57c61a64f95bbe0a5916af0d09be8"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/permissions.js",
+      "beta1": "f4653f8372bdbdbba19db717a55af2232e9347cf68692a96b5a1314d27f82f8d",
+      "beta2": "f4653f8372bdbdbba19db717a55af2232e9347cf68692a96b5a1314d27f82f8d",
+      "installed": "f4653f8372bdbdbba19db717a55af2232e9347cf68692a96b5a1314d27f82f8d"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/projects.js",
+      "beta1": "0e741c16baf6d2852c9a078949f2550adcbec7237973eefa8f9cc5471688b83d",
+      "beta2": "0e741c16baf6d2852c9a078949f2550adcbec7237973eefa8f9cc5471688b83d",
+      "installed": "0e741c16baf6d2852c9a078949f2550adcbec7237973eefa8f9cc5471688b83d"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/reporter.js",
+      "beta1": "59b4d5d0232caf654acf9dacc57bc64b4ec4d9f4ec05b02957c95e7067b7c2c3",
+      "beta2": "59b4d5d0232caf654acf9dacc57bc64b4ec4d9f4ec05b02957c95e7067b7c2c3",
+      "installed": "59b4d5d0232caf654acf9dacc57bc64b4ec4d9f4ec05b02957c95e7067b7c2c3"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/starter-agent-runtime.js",
+      "beta1": "83ae339da49100efba5b56ed4a103633aa9ff27d9f389b0963660b84865746c7",
+      "beta2": "83ae339da49100efba5b56ed4a103633aa9ff27d9f389b0963660b84865746c7",
+      "installed": "83ae339da49100efba5b56ed4a103633aa9ff27d9f389b0963660b84865746c7"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/starter-trigger.js",
+      "beta1": "e4742115ad10f5bdc5d3f875830b076afc6c07530ae393fbd3c281128ee0c51f",
+      "beta2": "e4742115ad10f5bdc5d3f875830b076afc6c07530ae393fbd3c281128ee0c51f",
+      "installed": "e4742115ad10f5bdc5d3f875830b076afc6c07530ae393fbd3c281128ee0c51f"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/hub/status-output.js",
+      "beta1": "e77fbc1ee69b473d19d9de2a445cb36861c666df289aa1e896b4a4a110036448",
+      "beta2": "e77fbc1ee69b473d19d9de2a445cb36861c666df289aa1e896b4a4a110036448",
+      "installed": "e77fbc1ee69b473d19d9de2a445cb36861c666df289aa1e896b4a4a110036448"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/onboard.js",
+      "beta1": "49de6faa2e104825309182aba101cef64c5d31c8fc96ce0c537c56c9cf3e33ad",
+      "beta2": "49de6faa2e104825309182aba101cef64c5d31c8fc96ce0c537c56c9cf3e33ad",
+      "installed": "49de6faa2e104825309182aba101cef64c5d31c8fc96ce0c537c56c9cf3e33ad"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/open.js",
+      "beta1": "3f110249952d9418233fc0b7a388640005fac833a3d1e9d6c05bc7679a0d1681",
+      "beta2": "3f110249952d9418233fc0b7a388640005fac833a3d1e9d6c05bc7679a0d1681",
+      "installed": "3f110249952d9418233fc0b7a388640005fac833a3d1e9d6c05bc7679a0d1681"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/permit/allow.js",
+      "beta1": "249ca5833165d678214208a84e884ae73de1f3b6e8c65b5ce4329ef8f9845533",
+      "beta2": "249ca5833165d678214208a84e884ae73de1f3b6e8c65b5ce4329ef8f9845533",
+      "installed": "249ca5833165d678214208a84e884ae73de1f3b6e8c65b5ce4329ef8f9845533"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/permit/deny.js",
+      "beta1": "85d14e9555d3f88e838822f7f6584c8488f13a123fa61a48a308cafa3229481b",
+      "beta2": "85d14e9555d3f88e838822f7f6584c8488f13a123fa61a48a308cafa3229481b",
+      "installed": "85d14e9555d3f88e838822f7f6584c8488f13a123fa61a48a308cafa3229481b"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/permit/index.js",
+      "beta1": "a6b5c2503fd7be35d33b0d94dd5af17914d675b36f3eebc086a5fb059097e0ea",
+      "beta2": "a6b5c2503fd7be35d33b0d94dd5af17914d675b36f3eebc086a5fb059097e0ea",
+      "installed": "a6b5c2503fd7be35d33b0d94dd5af17914d675b36f3eebc086a5fb059097e0ea"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/permit/ls.js",
+      "beta1": "c49c2870df87b038a179ee10fff536fa2b8ed43ec64b19dd2b9eabdbfaeaac36",
+      "beta2": "c49c2870df87b038a179ee10fff536fa2b8ed43ec64b19dd2b9eabdbfaeaac36",
+      "installed": "c49c2870df87b038a179ee10fff536fa2b8ed43ec64b19dd2b9eabdbfaeaac36"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/plugin/index.js",
+      "beta1": "8f9ccc798f7812ee05cb32d34b6284b21e8111cf01a6a780eab1cf6251e6334d",
+      "beta2": "8f9ccc798f7812ee05cb32d34b6284b21e8111cf01a6a780eab1cf6251e6334d",
+      "installed": "8f9ccc798f7812ee05cb32d34b6284b21e8111cf01a6a780eab1cf6251e6334d"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/plugin/scaffold.js",
+      "beta1": "265fa23be31e8302d2cb94beecbe9d2ea9613ede682970105ec4ba79b74dac59",
+      "beta2": "265fa23be31e8302d2cb94beecbe9d2ea9613ede682970105ec4ba79b74dac59",
+      "installed": "3d9db111372d386f7f548449a3d027c30bd09fd5f2e7647538424a6303225554"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/plugin/shared.js",
+      "beta1": "ed346b2cc70ae69a1884192f1921e3cff640fd06a8ca9e5e9bdde96958570027",
+      "beta2": "ed346b2cc70ae69a1884192f1921e3cff640fd06a8ca9e5e9bdde96958570027",
+      "installed": "ed346b2cc70ae69a1884192f1921e3cff640fd06a8ca9e5e9bdde96958570027"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/plugin/update.js",
+      "beta1": "42f9724ec8feff7e8fdcd37b0ab08ce89fbfcd6c34802c7278ebed9c065d8b83",
+      "beta2": "42f9724ec8feff7e8fdcd37b0ab08ce89fbfcd6c34802c7278ebed9c065d8b83",
+      "installed": "42f9724ec8feff7e8fdcd37b0ab08ce89fbfcd6c34802c7278ebed9c065d8b83"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/project/create.js",
+      "beta1": "ccfa8a5a696b2a0499278de031a274b5f3881f9b033893992f9a1dc46c3a1f52",
+      "beta2": "ccfa8a5a696b2a0499278de031a274b5f3881f9b033893992f9a1dc46c3a1f52",
+      "installed": "ccfa8a5a696b2a0499278de031a274b5f3881f9b033893992f9a1dc46c3a1f52"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/project/delete.js",
+      "beta1": "c12c63477c40173265e16c8921f1c033547419296aff1da0b143f873cfd654dc",
+      "beta2": "c12c63477c40173265e16c8921f1c033547419296aff1da0b143f873cfd654dc",
+      "installed": "c12c63477c40173265e16c8921f1c033547419296aff1da0b143f873cfd654dc"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/project/index.js",
+      "beta1": "74247b2ed130f8a159613545b446721320070f3527fb86edda7270010ed70b2d",
+      "beta2": "74247b2ed130f8a159613545b446721320070f3527fb86edda7270010ed70b2d",
+      "installed": "74247b2ed130f8a159613545b446721320070f3527fb86edda7270010ed70b2d"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/project/ls.js",
+      "beta1": "796cdc775ce6545bc4965a1d575c10cd31d8051ccaecb697ffbb8a753ceed98e",
+      "beta2": "796cdc775ce6545bc4965a1d575c10cd31d8051ccaecb697ffbb8a753ceed98e",
+      "installed": "796cdc775ce6545bc4965a1d575c10cd31d8051ccaecb697ffbb8a753ceed98e"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/project/rename.js",
+      "beta1": "2453cd30d5826ce9fe05a98500a301b2970a344ad65536fc6418f5da1e8a4b70",
+      "beta2": "2453cd30d5826ce9fe05a98500a301b2970a344ad65536fc6418f5da1e8a4b70",
+      "installed": "2453cd30d5826ce9fe05a98500a301b2970a344ad65536fc6418f5da1e8a4b70"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/project/shared.js",
+      "beta1": "258329292b906dc4f65824c0cfdf176750fec0e0fc8389dce48b18016f227c3e",
+      "beta2": "258329292b906dc4f65824c0cfdf176750fec0e0fc8389dce48b18016f227c3e",
+      "installed": "258329292b906dc4f65824c0cfdf176750fec0e0fc8389dce48b18016f227c3e"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/provider/diagnostic.js",
+      "beta1": "a3af7bef5f67c3cad5a7e2a3904cda5cd4e9922665b6758ed24e3fef2bdb3eb9",
+      "beta2": "a3af7bef5f67c3cad5a7e2a3904cda5cd4e9922665b6758ed24e3fef2bdb3eb9",
+      "installed": "a3af7bef5f67c3cad5a7e2a3904cda5cd4e9922665b6758ed24e3fef2bdb3eb9"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/provider/index.js",
+      "beta1": "c126683130f982e3811429bf0e2c004f321d4a4597a0182df3db0702446403e8",
+      "beta2": "c126683130f982e3811429bf0e2c004f321d4a4597a0182df3db0702446403e8",
+      "installed": "c126683130f982e3811429bf0e2c004f321d4a4597a0182df3db0702446403e8"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/provider/ls.js",
+      "beta1": "8d7d619bba71f2f5359c84d09f1c3390564e814806dcd4eefee3184dfe6c41e8",
+      "beta2": "8d7d619bba71f2f5359c84d09f1c3390564e814806dcd4eefee3184dfe6c41e8",
+      "installed": "8d7d619bba71f2f5359c84d09f1c3390564e814806dcd4eefee3184dfe6c41e8"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/provider/models.js",
+      "beta1": "259e92f5ac22bf0acdfd47485fc8db014c842ad0dd8db1cebb1b970c697adeee",
+      "beta2": "259e92f5ac22bf0acdfd47485fc8db014c842ad0dd8db1cebb1b970c697adeee",
+      "installed": "259e92f5ac22bf0acdfd47485fc8db014c842ad0dd8db1cebb1b970c697adeee"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/create.js",
+      "beta1": "0075ce6721ee22c5a1fbce51b0bed7d56e7c1e3acffa089bd057415cd85bede3",
+      "beta2": "0075ce6721ee22c5a1fbce51b0bed7d56e7c1e3acffa089bd057415cd85bede3",
+      "installed": "0075ce6721ee22c5a1fbce51b0bed7d56e7c1e3acffa089bd057415cd85bede3"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/delete.js",
+      "beta1": "c88002239e0cd07b2ffc545b6d11e5ff1c0d4f822433c93671df025756e6a16c",
+      "beta2": "c88002239e0cd07b2ffc545b6d11e5ff1c0d4f822433c93671df025756e6a16c",
+      "installed": "c88002239e0cd07b2ffc545b6d11e5ff1c0d4f822433c93671df025756e6a16c"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/index.js",
+      "beta1": "bed6af00f71ec086d9d17880d3e202179a438bdc0eea8edb6b92eedac9d166ce",
+      "beta2": "bed6af00f71ec086d9d17880d3e202179a438bdc0eea8edb6b92eedac9d166ce",
+      "installed": "bed6af00f71ec086d9d17880d3e202179a438bdc0eea8edb6b92eedac9d166ce"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/inspect.js",
+      "beta1": "77ba21aee35f687f2b7201bff5dbfd9d4192cf063053a0e76eca66d0d8eba89b",
+      "beta2": "77ba21aee35f687f2b7201bff5dbfd9d4192cf063053a0e76eca66d0d8eba89b",
+      "installed": "77ba21aee35f687f2b7201bff5dbfd9d4192cf063053a0e76eca66d0d8eba89b"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/logs.js",
+      "beta1": "35fe4d66f3ee06af86eb56e6f8a7cbd595e190459326bcaa5ee1379ef817d54c",
+      "beta2": "35fe4d66f3ee06af86eb56e6f8a7cbd595e190459326bcaa5ee1379ef817d54c",
+      "installed": "35fe4d66f3ee06af86eb56e6f8a7cbd595e190459326bcaa5ee1379ef817d54c"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/ls.js",
+      "beta1": "4f30b1a069ccf33c132ea86c01fa2417c1c2adfc9fee0787b0aa7cb234dadb8a",
+      "beta2": "4f30b1a069ccf33c132ea86c01fa2417c1c2adfc9fee0787b0aa7cb234dadb8a",
+      "installed": "4f30b1a069ccf33c132ea86c01fa2417c1c2adfc9fee0787b0aa7cb234dadb8a"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/pause.js",
+      "beta1": "bd6b51cbeb66d0e543e403238a4168a33bb7d6e763ce7fcb86aa157ef093411a",
+      "beta2": "bd6b51cbeb66d0e543e403238a4168a33bb7d6e763ce7fcb86aa157ef093411a",
+      "installed": "bd6b51cbeb66d0e543e403238a4168a33bb7d6e763ce7fcb86aa157ef093411a"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/resume.js",
+      "beta1": "2dfacb0103dca2ed363e6136687571c281634ae033b04486635fcac415ea13f5",
+      "beta2": "2dfacb0103dca2ed363e6136687571c281634ae033b04486635fcac415ea13f5",
+      "installed": "2dfacb0103dca2ed363e6136687571c281634ae033b04486635fcac415ea13f5"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/run-once.js",
+      "beta1": "8e2a7f2ef06be4a42c70c252ac232174166498b76246b35b4a630baa4c009a1c",
+      "beta2": "8e2a7f2ef06be4a42c70c252ac232174166498b76246b35b4a630baa4c009a1c",
+      "installed": "8e2a7f2ef06be4a42c70c252ac232174166498b76246b35b4a630baa4c009a1c"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/schema.js",
+      "beta1": "9c1438a76b4786712b0f3350f0a50636632e983841ed59bfd0d6b59fb6120a9a",
+      "beta2": "9c1438a76b4786712b0f3350f0a50636632e983841ed59bfd0d6b59fb6120a9a",
+      "installed": "9c1438a76b4786712b0f3350f0a50636632e983841ed59bfd0d6b59fb6120a9a"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/shared.js",
+      "beta1": "78e6e168de2ba2af20920077a69d1ffdf3d6646e3c4d7873bf688dbddfa7c5bd",
+      "beta2": "78e6e168de2ba2af20920077a69d1ffdf3d6646e3c4d7873bf688dbddfa7c5bd",
+      "installed": "78e6e168de2ba2af20920077a69d1ffdf3d6646e3c4d7873bf688dbddfa7c5bd"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/types.js",
+      "beta1": "01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2",
+      "beta2": "01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2",
+      "installed": "01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/schedule/update.js",
+      "beta1": "5d2b9e05c4d9f929f4e03d6bd88a67861ced078996cf8642d59f74983392ad2b",
+      "beta2": "5d2b9e05c4d9f929f4e03d6bd88a67861ced078996cf8642d59f74983392ad2b",
+      "installed": "5d2b9e05c4d9f929f4e03d6bd88a67861ced078996cf8642d59f74983392ad2b"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/script/index.js",
+      "beta1": "f0785e8495a47275eba9d795f0cdaf0b3fa97b81726d67643d472b91bd67cfed",
+      "beta2": "f0785e8495a47275eba9d795f0cdaf0b3fa97b81726d67643d472b91bd67cfed",
+      "installed": "f0785e8495a47275eba9d795f0cdaf0b3fa97b81726d67643d472b91bd67cfed"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/script/ls.js",
+      "beta1": "8028a4b96c3fb7e249311581f0dce3475525879cfba52f3cd75427db087a3a0c",
+      "beta2": "8028a4b96c3fb7e249311581f0dce3475525879cfba52f3cd75427db087a3a0c",
+      "installed": "8028a4b96c3fb7e249311581f0dce3475525879cfba52f3cd75427db087a3a0c"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/script/schema.js",
+      "beta1": "1c390b1c57d5e70ed9b07f16c4e80bd33fe277ff04dc94b3ff61a919b3296296",
+      "beta2": "1c390b1c57d5e70ed9b07f16c4e80bd33fe277ff04dc94b3ff61a919b3296296",
+      "installed": "1c390b1c57d5e70ed9b07f16c4e80bd33fe277ff04dc94b3ff61a919b3296296"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/script/shared.js",
+      "beta1": "8600d3d99ef49f116f798211a87f221d36da53f294611d2e4d2bb523e71e8694",
+      "beta2": "8600d3d99ef49f116f798211a87f221d36da53f294611d2e4d2bb523e71e8694",
+      "installed": "8600d3d99ef49f116f798211a87f221d36da53f294611d2e4d2bb523e71e8694"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/script/start.js",
+      "beta1": "8f6f29283f70bdcb252863c6c90a17faabcf349c65f4b52e024425e039b031c4",
+      "beta2": "8f6f29283f70bdcb252863c6c90a17faabcf349c65f4b52e024425e039b031c4",
+      "installed": "8f6f29283f70bdcb252863c6c90a17faabcf349c65f4b52e024425e039b031c4"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/script/stop.js",
+      "beta1": "80b414f985244630098f5ed0322cddcede275b0a0046fe044ca52b7924fa1c54",
+      "beta2": "80b414f985244630098f5ed0322cddcede275b0a0046fe044ca52b7924fa1c54",
+      "installed": "80b414f985244630098f5ed0322cddcede275b0a0046fe044ca52b7924fa1c54"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/speech/index.js",
+      "beta1": "715b4bc864f63cad968105f7948d48363fff92d47c5490973cd70387596321bd",
+      "beta2": "715b4bc864f63cad968105f7948d48363fff92d47c5490973cd70387596321bd",
+      "installed": "715b4bc864f63cad968105f7948d48363fff92d47c5490973cd70387596321bd"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/terminal/capture.js",
+      "beta1": "c4b0df68fb1426b2a3efe58019e0b5da31abb120cb1ab0a7497b729ace2304df",
+      "beta2": "c4b0df68fb1426b2a3efe58019e0b5da31abb120cb1ab0a7497b729ace2304df",
+      "installed": "c4b0df68fb1426b2a3efe58019e0b5da31abb120cb1ab0a7497b729ace2304df"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/terminal/create.js",
+      "beta1": "486c3c94a52dbdb69134195ba4b39931b29937415b0881665abb6fd07a65b0d3",
+      "beta2": "486c3c94a52dbdb69134195ba4b39931b29937415b0881665abb6fd07a65b0d3",
+      "installed": "486c3c94a52dbdb69134195ba4b39931b29937415b0881665abb6fd07a65b0d3"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/terminal/index.js",
+      "beta1": "70ec5e510829ef1d1631c35cb5c01f51887907b40d5782201ede900129cbb78f",
+      "beta2": "70ec5e510829ef1d1631c35cb5c01f51887907b40d5782201ede900129cbb78f",
+      "installed": "70ec5e510829ef1d1631c35cb5c01f51887907b40d5782201ede900129cbb78f"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/terminal/kill.js",
+      "beta1": "4b57171dba632814dc4b07b975733de46c81bc09579fbd4c2ece49ca32ed127e",
+      "beta2": "4b57171dba632814dc4b07b975733de46c81bc09579fbd4c2ece49ca32ed127e",
+      "installed": "4b57171dba632814dc4b07b975733de46c81bc09579fbd4c2ece49ca32ed127e"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/terminal/ls.js",
+      "beta1": "5e7e46711a8843dc58445b6d5b5d212c902253ea72a38e408b2a807473d38d8a",
+      "beta2": "5e7e46711a8843dc58445b6d5b5d212c902253ea72a38e408b2a807473d38d8a",
+      "installed": "5e7e46711a8843dc58445b6d5b5d212c902253ea72a38e408b2a807473d38d8a"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/terminal/schema.js",
+      "beta1": "ddaa9a53efbd09c7e866be3c2855a3e01ffd04843bd6f3eb8de338becdbf810b",
+      "beta2": "ddaa9a53efbd09c7e866be3c2855a3e01ffd04843bd6f3eb8de338becdbf810b",
+      "installed": "ddaa9a53efbd09c7e866be3c2855a3e01ffd04843bd6f3eb8de338becdbf810b"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/terminal/send-keys.js",
+      "beta1": "c2d26570caf90be234e6f4d37ea2cd1e8f9171d897b08dc076477fe6ffd89c74",
+      "beta2": "c2d26570caf90be234e6f4d37ea2cd1e8f9171d897b08dc076477fe6ffd89c74",
+      "installed": "c2d26570caf90be234e6f4d37ea2cd1e8f9171d897b08dc076477fe6ffd89c74"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/terminal/shared.js",
+      "beta1": "4ca9f1ff59e9dba54139f8356d68d6b81c175df633aaa6111dd271483c704f09",
+      "beta2": "4ca9f1ff59e9dba54139f8356d68d6b81c175df633aaa6111dd271483c704f09",
+      "installed": "4ca9f1ff59e9dba54139f8356d68d6b81c175df633aaa6111dd271483c704f09"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/usage/index.js",
+      "beta1": "531fc9a1d874baf8e3bb5844b85e0b675ff629eefb53f702d475a7fd1a80ac8e",
+      "beta2": "531fc9a1d874baf8e3bb5844b85e0b675ff629eefb53f702d475a7fd1a80ac8e",
+      "installed": "531fc9a1d874baf8e3bb5844b85e0b675ff629eefb53f702d475a7fd1a80ac8e"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/usage/presentation.js",
+      "beta1": "6334e868169c8b4ca984154b5bb9c0d2075532e020977d518c3711b34b7717c0",
+      "beta2": "6334e868169c8b4ca984154b5bb9c0d2075532e020977d518c3711b34b7717c0",
+      "installed": "6334e868169c8b4ca984154b5bb9c0d2075532e020977d518c3711b34b7717c0"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/workspace/archive.js",
+      "beta1": "d079721291935a830626ba8cfd687d084038b53f409e2057f2db149999119400",
+      "beta2": "d079721291935a830626ba8cfd687d084038b53f409e2057f2db149999119400",
+      "installed": "d079721291935a830626ba8cfd687d084038b53f409e2057f2db149999119400"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/workspace/create.js",
+      "beta1": "f9a14d6fefc48023c2b5203fe6b9a2910db9b120c3a85a3a5406f9e0bcf6d9dd",
+      "beta2": "f9a14d6fefc48023c2b5203fe6b9a2910db9b120c3a85a3a5406f9e0bcf6d9dd",
+      "installed": "f9a14d6fefc48023c2b5203fe6b9a2910db9b120c3a85a3a5406f9e0bcf6d9dd"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/workspace/index.js",
+      "beta1": "edef5c16f6aaef9bd2848ac825378feaef3e1ec179a74fd6106f5211370b6f02",
+      "beta2": "edef5c16f6aaef9bd2848ac825378feaef3e1ec179a74fd6106f5211370b6f02",
+      "installed": "edef5c16f6aaef9bd2848ac825378feaef3e1ec179a74fd6106f5211370b6f02"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/workspace/ls.js",
+      "beta1": "3c75c712affb9e8a5f2c4cf222c2a90be0c0752d9cb139729fd2a0ace205a453",
+      "beta2": "3c75c712affb9e8a5f2c4cf222c2a90be0c0752d9cb139729fd2a0ace205a453",
+      "installed": "3c75c712affb9e8a5f2c4cf222c2a90be0c0752d9cb139729fd2a0ace205a453"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/workspace/rename.js",
+      "beta1": "793ae2531f8f1c1e54db3ad463793e102139ccacb9b03beea758dd3d9ebcc8ed",
+      "beta2": "793ae2531f8f1c1e54db3ad463793e102139ccacb9b03beea758dd3d9ebcc8ed",
+      "installed": "793ae2531f8f1c1e54db3ad463793e102139ccacb9b03beea758dd3d9ebcc8ed"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/workspace/setup.js",
+      "beta1": "bfbf2c0cbd38280e5a9fc10b34c0a09397a566cd692e152ba242184c50e171c9",
+      "beta2": "bfbf2c0cbd38280e5a9fc10b34c0a09397a566cd692e152ba242184c50e171c9",
+      "installed": "bfbf2c0cbd38280e5a9fc10b34c0a09397a566cd692e152ba242184c50e171c9"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/workspace/shared.js",
+      "beta1": "3ebf4bc181e742fb3fed52c3d55bf1e2651092c742271ffdaa2a0e09c4db5f84",
+      "beta2": "3ebf4bc181e742fb3fed52c3d55bf1e2651092c742271ffdaa2a0e09c4db5f84",
+      "installed": "3ebf4bc181e742fb3fed52c3d55bf1e2651092c742271ffdaa2a0e09c4db5f84"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/worktree/archive.js",
+      "beta1": "323cc3510b7138213530d65a82f7a0ef30a22d6d8c574465385f2b739c17d0c8",
+      "beta2": "323cc3510b7138213530d65a82f7a0ef30a22d6d8c574465385f2b739c17d0c8",
+      "installed": "323cc3510b7138213530d65a82f7a0ef30a22d6d8c574465385f2b739c17d0c8"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/worktree/create-input.js",
+      "beta1": "c4b2515aee82c418eb4f5923dcc252e04f7ad88524c02a660206d169fe3e3248",
+      "beta2": "c4b2515aee82c418eb4f5923dcc252e04f7ad88524c02a660206d169fe3e3248",
+      "installed": "c4b2515aee82c418eb4f5923dcc252e04f7ad88524c02a660206d169fe3e3248"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/worktree/create.js",
+      "beta1": "cd3ea0f6b2e25e521e9bdfb4e3efc51215968388481f96ae6e16c6e2fdd75e91",
+      "beta2": "cd3ea0f6b2e25e521e9bdfb4e3efc51215968388481f96ae6e16c6e2fdd75e91",
+      "installed": "cd3ea0f6b2e25e521e9bdfb4e3efc51215968388481f96ae6e16c6e2fdd75e91"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/worktree/index.js",
+      "beta1": "b4f36db785d5d3a354522eee3bb5b9c31e73cb5e880f440c4e01e44f6880b681",
+      "beta2": "b4f36db785d5d3a354522eee3bb5b9c31e73cb5e880f440c4e01e44f6880b681",
+      "installed": "b4f36db785d5d3a354522eee3bb5b9c31e73cb5e880f440c4e01e44f6880b681"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/worktree/ls.js",
+      "beta1": "f8a78028304249e36849b82e4a48e1387e200a0a1e9403d5847024e50bda6341",
+      "beta2": "f8a78028304249e36849b82e4a48e1387e200a0a1e9403d5847024e50bda6341",
+      "installed": "f8a78028304249e36849b82e4a48e1387e200a0a1e9403d5847024e50bda6341"
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/worktree/repository-directory.js",
+      "beta1": "cf6d4b98fa48f9d869e37ac0aea0457071691ddae77f743e1dc990283d7dedac",
+      "beta2": "cf6d4b98fa48f9d869e37ac0aea0457071691ddae77f743e1dc990283d7dedac",
+      "installed": "cf6d4b98fa48f9d869e37ac0aea0457071691ddae77f743e1dc990283d7dedac"
+    },
+    {
+      "package": "cli",
+      "file": "dist/index.js",
+      "beta1": "8620d03c3e7e6776c3bfc4d22a8875f92209a563612fe7cda63dea7512f83c09",
+      "beta2": "8620d03c3e7e6776c3bfc4d22a8875f92209a563612fe7cda63dea7512f83c09",
+      "installed": "8620d03c3e7e6776c3bfc4d22a8875f92209a563612fe7cda63dea7512f83c09"
+    },
+    {
+      "package": "cli",
+      "file": "dist/output/index.js",
+      "beta1": "a446a6e4efafdb6df61b8041fadb8cb521a0666db09181da75f2dc4c90d621a3",
+      "beta2": "a446a6e4efafdb6df61b8041fadb8cb521a0666db09181da75f2dc4c90d621a3",
+      "installed": "a446a6e4efafdb6df61b8041fadb8cb521a0666db09181da75f2dc4c90d621a3"
+    },
+    {
+      "package": "cli",
+      "file": "dist/output/json.js",
+      "beta1": "1014d8da8bda6d27e45e57a8818abf491309fa365ce9c271d5f4d58491026bf6",
+      "beta2": "1014d8da8bda6d27e45e57a8818abf491309fa365ce9c271d5f4d58491026bf6",
+      "installed": "1014d8da8bda6d27e45e57a8818abf491309fa365ce9c271d5f4d58491026bf6"
+    },
+    {
+      "package": "cli",
+      "file": "dist/output/pairing.js",
+      "beta1": "57cbf7a9e5a79ed0d1d06b6b91f5599a1de725750890b84faf579a6dc9a74c6b",
+      "beta2": "57cbf7a9e5a79ed0d1d06b6b91f5599a1de725750890b84faf579a6dc9a74c6b",
+      "installed": "57cbf7a9e5a79ed0d1d06b6b91f5599a1de725750890b84faf579a6dc9a74c6b"
+    },
+    {
+      "package": "cli",
+      "file": "dist/output/quiet.js",
+      "beta1": "f23a47fb14131da6feaac64e9d8dc33394ea644d975de7a953b30c9c00bd47a9",
+      "beta2": "f23a47fb14131da6feaac64e9d8dc33394ea644d975de7a953b30c9c00bd47a9",
+      "installed": "f23a47fb14131da6feaac64e9d8dc33394ea644d975de7a953b30c9c00bd47a9"
+    },
+    {
+      "package": "cli",
+      "file": "dist/output/render.js",
+      "beta1": "9c26ad02360ee8d0eb5635b138a05c13c6b989442c98be6d261660430f3f6e56",
+      "beta2": "9c26ad02360ee8d0eb5635b138a05c13c6b989442c98be6d261660430f3f6e56",
+      "installed": "9c26ad02360ee8d0eb5635b138a05c13c6b989442c98be6d261660430f3f6e56"
+    },
+    {
+      "package": "cli",
+      "file": "dist/output/table.js",
+      "beta1": "ad9d3e8d46c3dc94f2c962e867d86effa0b5dbde576ff51cd9fe6f20797d2e05",
+      "beta2": "ad9d3e8d46c3dc94f2c962e867d86effa0b5dbde576ff51cd9fe6f20797d2e05",
+      "installed": "ad9d3e8d46c3dc94f2c962e867d86effa0b5dbde576ff51cd9fe6f20797d2e05"
+    },
+    {
+      "package": "cli",
+      "file": "dist/output/types.js",
+      "beta1": "df6622f860c16f801271b5d4923e8b4688d9de968eb7edc822d1bc8055bf4137",
+      "beta2": "df6622f860c16f801271b5d4923e8b4688d9de968eb7edc822d1bc8055bf4137",
+      "installed": "df6622f860c16f801271b5d4923e8b4688d9de968eb7edc822d1bc8055bf4137"
+    },
+    {
+      "package": "cli",
+      "file": "dist/output/with-output.js",
+      "beta1": "15c03fa34074a473557e1564d497e184f5204a5374dbb2a7747bd544735ec753",
+      "beta2": "15c03fa34074a473557e1564d497e184f5204a5374dbb2a7747bd544735ec753",
+      "installed": "15c03fa34074a473557e1564d497e184f5204a5374dbb2a7747bd544735ec753"
+    },
+    {
+      "package": "cli",
+      "file": "dist/output/yaml.js",
+      "beta1": "474b3fe5e426d597bd6108d6e538b9eceb290b369611200bf383cc90b04a92d8",
+      "beta2": "474b3fe5e426d597bd6108d6e538b9eceb290b369611200bf383cc90b04a92d8",
+      "installed": "474b3fe5e426d597bd6108d6e538b9eceb290b369611200bf383cc90b04a92d8"
+    },
+    {
+      "package": "cli",
+      "file": "dist/run.js",
+      "beta1": "49b38f3d80070a7510725dc731f7d49e15a60624e6879a2bf8a70d0f851fe73e",
+      "beta2": "49b38f3d80070a7510725dc731f7d49e15a60624e6879a2bf8a70d0f851fe73e",
+      "installed": "49b38f3d80070a7510725dc731f7d49e15a60624e6879a2bf8a70d0f851fe73e"
+    },
+    {
+      "package": "cli",
+      "file": "dist/ssh/ssh-tunnel.js",
+      "beta1": "261959ca89efe123d31831e8d1792f01c45567443cb77fce1142b07a0a6ceaa3",
+      "beta2": "261959ca89efe123d31831e8d1792f01c45567443cb77fce1142b07a0a6ceaa3",
+      "installed": "261959ca89efe123d31831e8d1792f01c45567443cb77fce1142b07a0a6ceaa3"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/agent-directory.js",
+      "beta1": "f05301d61847cb2b0203b58f0c19a86ac51bc2b9c125a6e58a54782fe19a4e38",
+      "beta2": "f05301d61847cb2b0203b58f0c19a86ac51bc2b9c125a6e58a54782fe19a4e38",
+      "installed": "f05301d61847cb2b0203b58f0c19a86ac51bc2b9c125a6e58a54782fe19a4e38"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/caller-agent.js",
+      "beta1": "8e7e12c2db50f112fa20b741ad3b903bf88f7b7538c77709c3cb87aba7ccd182",
+      "beta2": "8e7e12c2db50f112fa20b741ad3b903bf88f7b7538c77709c3cb87aba7ccd182",
+      "installed": "8e7e12c2db50f112fa20b741ad3b903bf88f7b7538c77709c3cb87aba7ccd182"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/client-id.js",
+      "beta1": "7f7ce48f091480ea1dec54e6b32c98a11ba563943ea7feee841c92ab3ac3da2e",
+      "beta2": "7f7ce48f091480ea1dec54e6b32c98a11ba563943ea7feee841c92ab3ac3da2e",
+      "installed": "7f7ce48f091480ea1dec54e6b32c98a11ba563943ea7feee841c92ab3ac3da2e"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/client.js",
+      "beta1": "93c8d521bad096aebb19e89b95d50ba9f5f505261e73ea135b5dee30ad953b3f",
+      "beta2": "93c8d521bad096aebb19e89b95d50ba9f5f505261e73ea135b5dee30ad953b3f",
+      "installed": "93c8d521bad096aebb19e89b95d50ba9f5f505261e73ea135b5dee30ad953b3f"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/command-options.js",
+      "beta1": "8175550257f6a444e8b63b06702613af029e35918524ea70494c37290e23b4a1",
+      "beta2": "8175550257f6a444e8b63b06702613af029e35918524ea70494c37290e23b4a1",
+      "installed": "8175550257f6a444e8b63b06702613af029e35918524ea70494c37290e23b4a1"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/daemon-target.js",
+      "beta1": "c542b194b33922fd7f7832df7bbc9523fb5557b04067b3ab5258d1f06243e3f9",
+      "beta2": "c542b194b33922fd7f7832df7bbc9523fb5557b04067b3ab5258d1f06243e3f9",
+      "installed": "c542b194b33922fd7f7832df7bbc9523fb5557b04067b3ab5258d1f06243e3f9"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/duration.js",
+      "beta1": "9d67bc0459972fc303bf4f8ffea0b55806090945c553b9cd742e5813f7e2a0b8",
+      "beta2": "9d67bc0459972fc303bf4f8ffea0b55806090945c553b9cd742e5813f7e2a0b8",
+      "installed": "9d67bc0459972fc303bf4f8ffea0b55806090945c553b9cd742e5813f7e2a0b8"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/errors.js",
+      "beta1": "56f3a1de352a66679c21b4dc58d16b38e1d2941d0a7fb08174073a346430fba6",
+      "beta2": "56f3a1de352a66679c21b4dc58d16b38e1d2941d0a7fb08174073a346430fba6",
+      "installed": "56f3a1de352a66679c21b4dc58d16b38e1d2941d0a7fb08174073a346430fba6"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/paths.js",
+      "beta1": "5ad0ae1f0983543dd5bef9c9f5958749b30ad0458de50e6553d86222ff6d0d8b",
+      "beta2": "5ad0ae1f0983543dd5bef9c9f5958749b30ad0458de50e6553d86222ff6d0d8b",
+      "installed": "5ad0ae1f0983543dd5bef9c9f5958749b30ad0458de50e6553d86222ff6d0d8b"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/provider-model.js",
+      "beta1": "99bbbdcb3fbd541d51b77265e19b5d71502c2b216a39189b61e81851317ea80f",
+      "beta2": "99bbbdcb3fbd541d51b77265e19b5d71502c2b216a39189b61e81851317ea80f",
+      "installed": "99bbbdcb3fbd541d51b77265e19b5d71502c2b216a39189b61e81851317ea80f"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/timeline.js",
+      "beta1": "342adf926eba8cfeafa59479ef288e49bfd7fcc4f6912bc81bff49e95700097a",
+      "beta2": "342adf926eba8cfeafa59479ef288e49bfd7fcc4f6912bc81bff49e95700097a",
+      "installed": "342adf926eba8cfeafa59479ef288e49bfd7fcc4f6912bc81bff49e95700097a"
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/wait-for-stop.js",
+      "beta1": "defb9c03c50b88830b1405cc69ec460bf86a1a464fbb0b306a1905606b3f7e82",
+      "beta2": "defb9c03c50b88830b1405cc69ec460bf86a1a464fbb0b306a1905606b3f7e82",
+      "installed": "defb9c03c50b88830b1405cc69ec460bf86a1a464fbb0b306a1905606b3f7e82"
+    },
+    {
+      "package": "cli",
+      "file": "dist/version.js",
+      "beta1": "1a609cbba8af19004872e25674838de7d517569e8b39fe76ccf99de1e5395460",
+      "beta2": "1a609cbba8af19004872e25674838de7d517569e8b39fe76ccf99de1e5395460",
+      "installed": "1a609cbba8af19004872e25674838de7d517569e8b39fe76ccf99de1e5395460"
+    },
+    {
+      "package": "client",
+      "file": "dist/compat/legacy-provider-options.js",
+      "beta1": "948c20f373498572453906d2b60027439f8333bc42b81da8f8f4293913c1992d",
+      "beta2": "948c20f373498572453906d2b60027439f8333bc42b81da8f8f4293913c1992d",
+      "installed": "948c20f373498572453906d2b60027439f8333bc42b81da8f8f4293913c1992d"
+    },
+    {
+      "package": "client",
+      "file": "dist/compat/normalize-provider-models.js",
+      "beta1": "088295589fcdc5db22c897a9ef568b5ff0aa112df045bebef53763abc94823cf",
+      "beta2": "088295589fcdc5db22c897a9ef568b5ff0aa112df045bebef53763abc94823cf",
+      "installed": "088295589fcdc5db22c897a9ef568b5ff0aa112df045bebef53763abc94823cf"
+    },
+    {
+      "package": "client",
+      "file": "dist/connection/index.js",
+      "beta1": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e",
+      "beta2": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e",
+      "installed": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e"
+    },
+    {
+      "package": "client",
+      "file": "dist/connection/legacy-workspaces.js",
+      "beta1": "0fe8eabda107c0aee61ae53351f023b2aaba03b2f6346e28795279b9bff6215e",
+      "beta2": "0fe8eabda107c0aee61ae53351f023b2aaba03b2f6346e28795279b9bff6215e",
+      "installed": "0fe8eabda107c0aee61ae53351f023b2aaba03b2f6346e28795279b9bff6215e"
+    },
+    {
+      "package": "client",
+      "file": "dist/connection/legacy.js",
+      "beta1": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899",
+      "beta2": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899",
+      "installed": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899"
+    },
+    {
+      "package": "client",
+      "file": "dist/connection/owned.js",
+      "beta1": "ca89c9bd28a1a1e7e07cc2d8210b936760a9ec2859a0efe988a2afb62ba83d14",
+      "beta2": "ca89c9bd28a1a1e7e07cc2d8210b936760a9ec2859a0efe988a2afb62ba83d14",
+      "installed": "ca89c9bd28a1a1e7e07cc2d8210b936760a9ec2859a0efe988a2afb62ba83d14"
+    },
+    {
+      "package": "client",
+      "file": "dist/creation/index.js",
+      "beta1": "0430cdf440e1922f82998b1c351ef5f13c1b5b7903b3edb847b736bb3d46eac1",
+      "beta2": "0430cdf440e1922f82998b1c351ef5f13c1b5b7903b3edb847b736bb3d46eac1",
+      "installed": "0430cdf440e1922f82998b1c351ef5f13c1b5b7903b3edb847b736bb3d46eac1"
+    },
+    {
+      "package": "client",
+      "file": "dist/daemon-client-relay-e2ee-transport.js",
+      "beta1": "be417a0af59c9e3a1ca0e37c99df61e597bbdffccfcbe6f8d72eeea1ba5dddd9",
+      "beta2": "be417a0af59c9e3a1ca0e37c99df61e597bbdffccfcbe6f8d72eeea1ba5dddd9",
+      "installed": "be417a0af59c9e3a1ca0e37c99df61e597bbdffccfcbe6f8d72eeea1ba5dddd9"
+    },
+    {
+      "package": "client",
+      "file": "dist/daemon-client-runtime-metrics.js",
+      "beta1": "48a72b4d6847fefbc27a64e350a834f0d87743303b2bd4f191071df0ef124f7a",
+      "beta2": "48a72b4d6847fefbc27a64e350a834f0d87743303b2bd4f191071df0ef124f7a",
+      "installed": "48a72b4d6847fefbc27a64e350a834f0d87743303b2bd4f191071df0ef124f7a"
+    },
+    {
+      "package": "client",
+      "file": "dist/daemon-client-transport-types.js",
+      "beta1": "31c101bfe26493c709e4af9a2376359bfde66f32e6df6c77843eb31748b87a4f",
+      "beta2": "31c101bfe26493c709e4af9a2376359bfde66f32e6df6c77843eb31748b87a4f",
+      "installed": "31c101bfe26493c709e4af9a2376359bfde66f32e6df6c77843eb31748b87a4f"
+    },
+    {
+      "package": "client",
+      "file": "dist/daemon-client-transport-utils.js",
+      "beta1": "098072fa533ac4753f825bbc7e99d0a3898981baf57970f482821ec2ca3f973e",
+      "beta2": "098072fa533ac4753f825bbc7e99d0a3898981baf57970f482821ec2ca3f973e",
+      "installed": "098072fa533ac4753f825bbc7e99d0a3898981baf57970f482821ec2ca3f973e"
+    },
+    {
+      "package": "client",
+      "file": "dist/daemon-client-transport.js",
+      "beta1": "20d4eefa4661129aeca30edbe9f743a40b8bff5a18f4076b835e35b596703ff5",
+      "beta2": "20d4eefa4661129aeca30edbe9f743a40b8bff5a18f4076b835e35b596703ff5",
+      "installed": "20d4eefa4661129aeca30edbe9f743a40b8bff5a18f4076b835e35b596703ff5"
+    },
+    {
+      "package": "client",
+      "file": "dist/daemon-client-websocket-transport.js",
+      "beta1": "4f9a632165e930c6b4c4d3a7a47a638855c4a1b264235331fe3c3baddfbb17a0",
+      "beta2": "4f9a632165e930c6b4c4d3a7a47a638855c4a1b264235331fe3c3baddfbb17a0",
+      "installed": "4f9a632165e930c6b4c4d3a7a47a638855c4a1b264235331fe3c3baddfbb17a0"
+    },
+    {
+      "package": "client",
+      "file": "dist/daemon-client.js",
+      "beta1": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+      "beta2": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+      "installed": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1"
+    },
+    {
+      "package": "client",
+      "file": "dist/diff/index.js",
+      "beta1": "d2c8e7f5c2ac86ab5d74da1e62353b76c626655395dcf7f6e71d5f8207c3b3e6",
+      "beta2": "d2c8e7f5c2ac86ab5d74da1e62353b76c626655395dcf7f6e71d5f8207c3b3e6",
+      "installed": "d2c8e7f5c2ac86ab5d74da1e62353b76c626655395dcf7f6e71d5f8207c3b3e6"
+    },
+    {
+      "package": "client",
+      "file": "dist/diff/stream.js",
+      "beta1": "153b75624a3756135eed4c4e663fa9e0ab0239ad5723d02c590859222a2b26d4",
+      "beta2": "153b75624a3756135eed4c4e663fa9e0ab0239ad5723d02c590859222a2b26d4",
+      "installed": "153b75624a3756135eed4c4e663fa9e0ab0239ad5723d02c590859222a2b26d4"
+    },
+    {
+      "package": "client",
+      "file": "dist/hosts/index.js",
+      "beta1": "4d727299d0b90a8c541fe327b46acff553a9476ab11c546c21d7bb0305ba8c35",
+      "beta2": "4d727299d0b90a8c541fe327b46acff553a9476ab11c546c21d7bb0305ba8c35",
+      "installed": "4d727299d0b90a8c541fe327b46acff553a9476ab11c546c21d7bb0305ba8c35"
+    },
+    {
+      "package": "client",
+      "file": "dist/index.js",
+      "beta1": "4d0a97e375fe37881bd9ad53db90f51b8b3811c219c4c06dc3b8b8fdf06b63c3",
+      "beta2": "4d0a97e375fe37881bd9ad53db90f51b8b3811c219c4c06dc3b8b8fdf06b63c3",
+      "installed": "4d0a97e375fe37881bd9ad53db90f51b8b3811c219c4c06dc3b8b8fdf06b63c3"
+    },
+    {
+      "package": "client",
+      "file": "dist/legacy-usage-icons.js",
+      "beta1": "6674c20ea6de3d562101957a450731aab5a702a75c71869e8fbc40dd2e25be8c",
+      "beta2": "6674c20ea6de3d562101957a450731aab5a702a75c71869e8fbc40dd2e25be8c",
+      "installed": "6674c20ea6de3d562101957a450731aab5a702a75c71869e8fbc40dd2e25be8c"
+    },
+    {
+      "package": "client",
+      "file": "dist/node/buffering.js",
+      "beta1": "da29eb70830e17797e3515992fc60089d657171372e8f5e742fd33977c86d3cc",
+      "beta2": "da29eb70830e17797e3515992fc60089d657171372e8f5e742fd33977c86d3cc",
+      "installed": "da29eb70830e17797e3515992fc60089d657171372e8f5e742fd33977c86d3cc"
+    },
+    {
+      "package": "client",
+      "file": "dist/node/index.js",
+      "beta1": "6ef4a656076563c5ffd12d6f7bac3f1f832dab9a6478534c0f3415c999fde578",
+      "beta2": "6ef4a656076563c5ffd12d6f7bac3f1f832dab9a6478534c0f3415c999fde578",
+      "installed": "6ef4a656076563c5ffd12d6f7bac3f1f832dab9a6478534c0f3415c999fde578"
+    },
+    {
+      "package": "client",
+      "file": "dist/node/ssh-tunnel.js",
+      "beta1": "a3c129d5ff2e6aa014a2fe444dc87384e4024ab6381b57378d6cf2711197e3e9",
+      "beta2": "a3c129d5ff2e6aa014a2fe444dc87384e4024ab6381b57378d6cf2711197e3e9",
+      "installed": "a3c129d5ff2e6aa014a2fe444dc87384e4024ab6381b57378d6cf2711197e3e9"
+    },
+    {
+      "package": "client",
+      "file": "dist/provider-snapshots/index.js",
+      "beta1": "8f20739ab57646f9c7cc5c4955ef7a8fcbe3596c80fd0bff582d8b0d40c6490b",
+      "beta2": "8f20739ab57646f9c7cc5c4955ef7a8fcbe3596c80fd0bff582d8b0d40c6490b",
+      "installed": "8f20739ab57646f9c7cc5c4955ef7a8fcbe3596c80fd0bff582d8b0d40c6490b"
+    },
+    {
+      "package": "client",
+      "file": "dist/terminal-stream-router.js",
+      "beta1": "70a2d8b02da79eee2802f300374bc76ed856a2860d0f2a9a1ab87d7e8a2b3b32",
+      "beta2": "70a2d8b02da79eee2802f300374bc76ed856a2860d0f2a9a1ab87d7e8a2b3b32",
+      "installed": "70a2d8b02da79eee2802f300374bc76ed856a2860d0f2a9a1ab87d7e8a2b3b32"
+    },
+    {
+      "package": "client",
+      "file": "dist/terminals/index.js",
+      "beta1": "2a328b6b07d970b3136493869acaf7c87e946aba32a8b86ad588abcdb86bf9b4",
+      "beta2": "2a328b6b07d970b3136493869acaf7c87e946aba32a8b86ad588abcdb86bf9b4",
+      "installed": "2a328b6b07d970b3136493869acaf7c87e946aba32a8b86ad588abcdb86bf9b4"
+    },
+    {
+      "package": "client",
+      "file": "dist/timeline-subscription/index.js",
+      "beta1": "cdbdc1f10b19470c1396cd78c5511d7135cb0cf5956cf4c40650df2125546eb7",
+      "beta2": "cdbdc1f10b19470c1396cd78c5511d7135cb0cf5956cf4c40650df2125546eb7",
+      "installed": "cdbdc1f10b19470c1396cd78c5511d7135cb0cf5956cf4c40650df2125546eb7"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/addresses.js",
+      "beta1": "7609da77a8960f5986ff45d29d07675caf21e0ccbcd2b0e7258c771bc321179d",
+      "beta2": "7609da77a8960f5986ff45d29d07675caf21e0ccbcd2b0e7258c771bc321179d",
+      "installed": "7609da77a8960f5986ff45d29d07675caf21e0ccbcd2b0e7258c771bc321179d"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/agent-attention-notification.js",
+      "beta1": "2bf44f8b2e21a2c7b0dd9b1de40d9540c1c635fbcd3c4291e6cff5df39e90f1b",
+      "beta2": "2bf44f8b2e21a2c7b0dd9b1de40d9540c1c635fbcd3c4291e6cff5df39e90f1b",
+      "installed": "2bf44f8b2e21a2c7b0dd9b1de40d9540c1c635fbcd3c4291e6cff5df39e90f1b"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/agent-deep-link.js",
+      "beta1": "a769beaca6926f55223bd2614eeff2e96ea5fc5c9fa9e1c1c1b956d2afba692d",
+      "beta2": "a769beaca6926f55223bd2614eeff2e96ea5fc5c9fa9e1c1c1b956d2afba692d",
+      "installed": "a769beaca6926f55223bd2614eeff2e96ea5fc5c9fa9e1c1c1b956d2afba692d"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/agent-labels.js",
+      "beta1": "d1dcf60ad4a2a0c73a6f569c9534bcf2fc9e6d813ef030603b5f4611f5a213f7",
+      "beta2": "d1dcf60ad4a2a0c73a6f569c9534bcf2fc9e6d813ef030603b5f4611f5a213f7",
+      "installed": "d1dcf60ad4a2a0c73a6f569c9534bcf2fc9e6d813ef030603b5f4611f5a213f7"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/agent-lifecycle.js",
+      "beta1": "fb275fd9b9144e83c96e359f3e580c62a2a880b8b6411ebf01142af5b2252e54",
+      "beta2": "fb275fd9b9144e83c96e359f3e580c62a2a880b8b6411ebf01142af5b2252e54",
+      "installed": "fb275fd9b9144e83c96e359f3e580c62a2a880b8b6411ebf01142af5b2252e54"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/agent-message.js",
+      "beta1": "ea8e17be57c94b299b229332d477e9083aeba5c8de2b0f2730d12e0fcc18f395",
+      "beta2": "ea8e17be57c94b299b229332d477e9083aeba5c8de2b0f2730d12e0fcc18f395",
+      "installed": "ea8e17be57c94b299b229332d477e9083aeba5c8de2b0f2730d12e0fcc18f395"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/agent-profile.js",
+      "beta1": "3fe9508c31f6c81540e413336c55c4bf45659cbc52a1e3735dd8dd903150bd0c",
+      "beta2": "3fe9508c31f6c81540e413336c55c4bf45659cbc52a1e3735dd8dd903150bd0c",
+      "installed": "3fe9508c31f6c81540e413336c55c4bf45659cbc52a1e3735dd8dd903150bd0c"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/agent-state-bucket.js",
+      "beta1": "69f406d2ee4effe0da013afe04ca3f285d693e97878b05b75ba4a3a658ae63dd",
+      "beta2": "69f406d2ee4effe0da013afe04ca3f285d693e97878b05b75ba4a3a658ae63dd",
+      "installed": "69f406d2ee4effe0da013afe04ca3f285d693e97878b05b75ba4a3a658ae63dd"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/agent-title-limits.js",
+      "beta1": "0dbfbc541eb452fa117a1cf70c66d2011b35f92cc232763fea5ee6b5d7e0fed8",
+      "beta2": "0dbfbc541eb452fa117a1cf70c66d2011b35f92cc232763fea5ee6b5d7e0fed8",
+      "installed": "0dbfbc541eb452fa117a1cf70c66d2011b35f92cc232763fea5ee6b5d7e0fed8"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/agent-types.js",
+      "beta1": "f7048e275f63c83b2512b46807fbf6e4e722dbd83cb580c1314c19e6931d74d6",
+      "beta2": "f7048e275f63c83b2512b46807fbf6e4e722dbd83cb580c1314c19e6931d74d6",
+      "installed": "f7048e275f63c83b2512b46807fbf6e4e722dbd83cb580c1314c19e6931d74d6"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/binary-frames/demux.js",
+      "beta1": "508ff62a5551bbe48d945ef01c047af596696526efc98f83b0d84c885bde9171",
+      "beta2": "508ff62a5551bbe48d945ef01c047af596696526efc98f83b0d84c885bde9171",
+      "installed": "508ff62a5551bbe48d945ef01c047af596696526efc98f83b0d84c885bde9171"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/binary-frames/diff.js",
+      "beta1": "e0bbd5aaa4d9116a388214b05dbf9738e50e45474b44e0306c744ffe9ce21c9a",
+      "beta2": "e0bbd5aaa4d9116a388214b05dbf9738e50e45474b44e0306c744ffe9ce21c9a",
+      "installed": "e0bbd5aaa4d9116a388214b05dbf9738e50e45474b44e0306c744ffe9ce21c9a"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/binary-frames/file-transfer.js",
+      "beta1": "4bf534d8a0b7de9b74ddf29ee8f105cabef2e68ea47fb94466412d9214ef5387",
+      "beta2": "4bf534d8a0b7de9b74ddf29ee8f105cabef2e68ea47fb94466412d9214ef5387",
+      "installed": "4bf534d8a0b7de9b74ddf29ee8f105cabef2e68ea47fb94466412d9214ef5387"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/binary-frames/host-route.js",
+      "beta1": "0254e718edc0fac197615ce5e7442fb790092c25e28551e5d901ea73f25dde0e",
+      "beta2": "0254e718edc0fac197615ce5e7442fb790092c25e28551e5d901ea73f25dde0e",
+      "installed": "0254e718edc0fac197615ce5e7442fb790092c25e28551e5d901ea73f25dde0e"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/binary-frames/index.js",
+      "beta1": "c712e533f5a2e5049e212213ceb655f4c3bc9277f9b14ffe9e3d0f0a43fc474d",
+      "beta2": "c712e533f5a2e5049e212213ceb655f4c3bc9277f9b14ffe9e3d0f0a43fc474d",
+      "installed": "c712e533f5a2e5049e212213ceb655f4c3bc9277f9b14ffe9e3d0f0a43fc474d"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/binary-frames/plugin.js",
+      "beta1": "20ea01ed423d80d9eef8d780f94acce09910927aa75d46d7a85a68d17928af65",
+      "beta2": "20ea01ed423d80d9eef8d780f94acce09910927aa75d46d7a85a68d17928af65",
+      "installed": "20ea01ed423d80d9eef8d780f94acce09910927aa75d46d7a85a68d17928af65"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/binary-frames/terminal.js",
+      "beta1": "d1894418da209f6bc23b9ac65a0a85232cac90f30c17926224ddbc932fa027e6",
+      "beta2": "d1894418da209f6bc23b9ac65a0a85232cac90f30c17926224ddbc932fa027e6",
+      "installed": "d1894418da209f6bc23b9ac65a0a85232cac90f30c17926224ddbc932fa027e6"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/branch-slug.js",
+      "beta1": "f2e17eaafd2fe1ba4f5e81934fb9b62f5055ed44f2d17c56e7bcec72c3245227",
+      "beta2": "f2e17eaafd2fe1ba4f5e81934fb9b62f5055ed44f2d17c56e7bcec72c3245227",
+      "installed": "f2e17eaafd2fe1ba4f5e81934fb9b62f5055ed44f2d17c56e7bcec72c3245227"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/browser-automation/capabilities.js",
+      "beta1": "81b57c02f470abea80d9ed0bf3196b16531c712fc7e1640289a88e049ced36e1",
+      "beta2": "81b57c02f470abea80d9ed0bf3196b16531c712fc7e1640289a88e049ced36e1",
+      "installed": "81b57c02f470abea80d9ed0bf3196b16531c712fc7e1640289a88e049ced36e1"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/browser-automation/rpc-schemas.js",
+      "beta1": "e8f3a44d5acf9b3379f58fa637ae1c73b0f5e25a0feb5ec28d291fd9c4dd37bc",
+      "beta2": "e8f3a44d5acf9b3379f58fa637ae1c73b0f5e25a0feb5ec28d291fd9c4dd37bc",
+      "installed": "e8f3a44d5acf9b3379f58fa637ae1c73b0f5e25a0feb5ec28d291fd9c4dd37bc"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/chat/rpc-schemas.js",
+      "beta1": "219e276a9077e8e98a37bf4053baefbbd7ddb7a0c14f0d68d0d8368ba206b35d",
+      "beta2": "219e276a9077e8e98a37bf4053baefbbd7ddb7a0c14f0d68d0d8368ba206b35d",
+      "installed": "219e276a9077e8e98a37bf4053baefbbd7ddb7a0c14f0d68d0d8368ba206b35d"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/chat/types.js",
+      "beta1": "8bc31c69a94eb28579139ea5f85b422fb616480a7962c63542e7e6f73824de6c",
+      "beta2": "8bc31c69a94eb28579139ea5f85b422fb616480a7962c63542e7e6f73824de6c",
+      "installed": "8bc31c69a94eb28579139ea5f85b422fb616480a7962c63542e7e6f73824de6c"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/check-traits.js",
+      "beta1": "a3f899acbe82795bde81f2328accb7c7c2dafda1036a72104cb54918dd633c28",
+      "beta2": "a3f899acbe82795bde81f2328accb7c7c2dafda1036a72104cb54918dd633c28",
+      "installed": "a3f899acbe82795bde81f2328accb7c7c2dafda1036a72104cb54918dd633c28"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/chunked-transport.js",
+      "beta1": "e2d57be02c7294e691188eefdfe141cc7826af88eef0b2d61038fac94e80187a",
+      "beta2": "e2d57be02c7294e691188eefdfe141cc7826af88eef0b2d61038fac94e80187a",
+      "installed": "e2d57be02c7294e691188eefdfe141cc7826af88eef0b2d61038fac94e80187a"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/client-capabilities.js",
+      "beta1": "acdd3f77065693819920bb13d5d5dcb8bd8db7bf2bf50f1de716f236193fbe97",
+      "beta2": "acdd3f77065693819920bb13d5d5dcb8bd8db7bf2bf50f1de716f236193fbe97",
+      "installed": "acdd3f77065693819920bb13d5d5dcb8bd8db7bf2bf50f1de716f236193fbe97"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/connection-offer.js",
+      "beta1": "78761454025ff3d327f7d4f6821de408c058e683a9436383e85903045413572b",
+      "beta2": "78761454025ff3d327f7d4f6821de408c058e683a9436383e85903045413572b",
+      "installed": "78761454025ff3d327f7d4f6821de408c058e683a9436383e85903045413572b"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/daemon-endpoints.js",
+      "beta1": "f920db287a63bc73f5893ee0b657dc3374545897a135b3eb09782a020bec1df0",
+      "beta2": "f920db287a63bc73f5893ee0b657dc3374545897a135b3eb09782a020bec1df0",
+      "installed": "f920db287a63bc73f5893ee0b657dc3374545897a135b3eb09782a020bec1df0"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/error-utils.js",
+      "beta1": "5f2207ec5d9bd51e88ffae2708bb5c423ba35ea85665373c8e221017e23807c5",
+      "beta2": "5f2207ec5d9bd51e88ffae2708bb5c423ba35ea85665373c8e221017e23807c5",
+      "installed": "5f2207ec5d9bd51e88ffae2708bb5c423ba35ea85665373c8e221017e23807c5"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/forge-manifest.js",
+      "beta1": "1f7305fce4e5923efeb5e32f73a4f05e545231a486da715b9404bb9f322ad802",
+      "beta2": "1f7305fce4e5923efeb5e32f73a4f05e545231a486da715b9404bb9f322ad802",
+      "installed": "1f7305fce4e5923efeb5e32f73a4f05e545231a486da715b9404bb9f322ad802"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/generated/validation/ws-outbound-schema-metadata.js",
+      "beta1": "18d3724da44d4f558a00c4f0976f2b83212e57d9d11d75f685ccc903d66258ea",
+      "beta2": "18d3724da44d4f558a00c4f0976f2b83212e57d9d11d75f685ccc903d66258ea",
+      "installed": "18d3724da44d4f558a00c4f0976f2b83212e57d9d11d75f685ccc903d66258ea"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/generated/validation/ws-outbound.aot.js",
+      "beta1": "dcc093f810af60a2d80c0914dbf278f8f8a4f2996e1e73946933b2f463311e22",
+      "beta2": "dcc093f810af60a2d80c0914dbf278f8f8a4f2996e1e73946933b2f463311e22",
+      "installed": "dcc093f810af60a2d80c0914dbf278f8f8a4f2996e1e73946933b2f463311e22"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/git-remote.js",
+      "beta1": "c1e942d0166af8496840b2d52a8b456f2ded0210966e83f12fd164f15cfbbb22",
+      "beta2": "c1e942d0166af8496840b2d52a8b456f2ded0210966e83f12fd164f15cfbbb22",
+      "installed": "c1e942d0166af8496840b2d52a8b456f2ded0210966e83f12fd164f15cfbbb22"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/gitea-status.js",
+      "beta1": "e82da02b2cc12ff0eb50870b69bf1bca74910d257ad108627905d56000920669",
+      "beta2": "e82da02b2cc12ff0eb50870b69bf1bca74910d257ad108627905d56000920669",
+      "installed": "e82da02b2cc12ff0eb50870b69bf1bca74910d257ad108627905d56000920669"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/gitlab-pipeline.js",
+      "beta1": "a5a526f57edfadf572bba831702c88f55e1e1aa956598177c9d5935f558b03e3",
+      "beta2": "a5a526f57edfadf572bba831702c88f55e1e1aa956598177c9d5935f558b03e3",
+      "installed": "a5a526f57edfadf572bba831702c88f55e1e1aa956598177c9d5935f558b03e3"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/host-connection-schema.js",
+      "beta1": "7609ef43d8499fdd87293403c84f148d85c8151639d8fa89550ea96ed6607c9e",
+      "beta2": "7609ef43d8499fdd87293403c84f148d85c8151639d8fa89550ea96ed6607c9e",
+      "installed": "7609ef43d8499fdd87293403c84f148d85c8151639d8fa89550ea96ed6607c9e"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/host-target.js",
+      "beta1": "d93be6138d72ec758b3020b86720136537e1105f85735bf8983d96dcab1f962c",
+      "beta2": "d93be6138d72ec758b3020b86720136537e1105f85735bf8983d96dcab1f962c",
+      "installed": "d93be6138d72ec758b3020b86720136537e1105f85735bf8983d96dcab1f962c"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/hosts.js",
+      "beta1": "178215e63859703559ebd466444d5d3c05d2ef79f9945f34fbd03eeaa9c08645",
+      "beta2": "178215e63859703559ebd466444d5d3c05d2ef79f9945f34fbd03eeaa9c08645",
+      "installed": "178215e63859703559ebd466444d5d3c05d2ef79f9945f34fbd03eeaa9c08645"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/literal-union.js",
+      "beta1": "9bafb319da2d217f201b0e8239aaa3a303041c79d6b835fb40aca3e64b0ed527",
+      "beta2": "9bafb319da2d217f201b0e8239aaa3a303041c79d6b835fb40aca3e64b0ed527",
+      "installed": "9bafb319da2d217f201b0e8239aaa3a303041c79d6b835fb40aca3e64b0ed527"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/loop/rpc-schemas.js",
+      "beta1": "099cb3fb372f90049648b69deb99990762d6f0d6083f0d09fbae00cb5fc03a07",
+      "beta2": "099cb3fb372f90049648b69deb99990762d6f0d6083f0d09fbae00cb5fc03a07",
+      "installed": "099cb3fb372f90049648b69deb99990762d6f0d6083f0d09fbae00cb5fc03a07"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/messages.js",
+      "beta1": "fc34a1ae963a37cf0c00fb3b87298c1b2abff5c6c88c163edeabe1d967d1926d",
+      "beta2": "fc34a1ae963a37cf0c00fb3b87298c1b2abff5c6c88c163edeabe1d967d1926d",
+      "installed": "fc34a1ae963a37cf0c00fb3b87298c1b2abff5c6c88c163edeabe1d967d1926d"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/option-controls.js",
+      "beta1": "3d31b563209bf3f54c7e8daa58286785bb50a625725d9bca669d3446cc72dcba",
+      "beta2": "3d31b563209bf3f54c7e8daa58286785bb50a625725d9bca669d3446cc72dcba",
+      "installed": "3d31b563209bf3f54c7e8daa58286785bb50a625725d9bca669d3446cc72dcba"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/paseo-config-schema.js",
+      "beta1": "46196b354916602f8cadb87fe4690755c2e98d5305648864841cab41309469c7",
+      "beta2": "46196b354916602f8cadb87fe4690755c2e98d5305648864841cab41309469c7",
+      "installed": "46196b354916602f8cadb87fe4690755c2e98d5305648864841cab41309469c7"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/paseo-tool-call-detail.js",
+      "beta1": "87e45b335a548aa9be624fc1a86a306a9d43b9c28313997d7cafd3be647bd14a",
+      "beta2": "87e45b335a548aa9be624fc1a86a306a9d43b9c28313997d7cafd3be647bd14a",
+      "installed": "87e45b335a548aa9be624fc1a86a306a9d43b9c28313997d7cafd3be647bd14a"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/paseo-tool-presentation/agent-message.js",
+      "beta1": "89a151528deb10c72b61a1672ca9112783b675308e9e9c0c28e73687db177d8d",
+      "beta2": "89a151528deb10c72b61a1672ca9112783b675308e9e9c0c28e73687db177d8d",
+      "installed": "89a151528deb10c72b61a1672ca9112783b675308e9e9c0c28e73687db177d8d"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/paseo-tool-presentation/catalog.js",
+      "beta1": "431717f4fb89b7882236e908d5d1a34867a215739b21cbe9481271a30bc25ff3",
+      "beta2": "431717f4fb89b7882236e908d5d1a34867a215739b21cbe9481271a30bc25ff3",
+      "installed": "431717f4fb89b7882236e908d5d1a34867a215739b21cbe9481271a30bc25ff3"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/paseo-tool-presentation/detail-sections.js",
+      "beta1": "b370e4b6a07e08d7b849f47acaa41fbd705b55a30df7771b6f7628c321508a8f",
+      "beta2": "b370e4b6a07e08d7b849f47acaa41fbd705b55a30df7771b6f7628c321508a8f",
+      "installed": "b370e4b6a07e08d7b849f47acaa41fbd705b55a30df7771b6f7628c321508a8f"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/paseo-tool-presentation/index.js",
+      "beta1": "135b23089a9e3f9483d529ef1e272f35947f7686cc895110dc3ba33072d616bb",
+      "beta2": "135b23089a9e3f9483d529ef1e272f35947f7686cc895110dc3ba33072d616bb",
+      "installed": "135b23089a9e3f9483d529ef1e272f35947f7686cc895110dc3ba33072d616bb"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/paseo-tool-presentation/summary-text.js",
+      "beta1": "dc313f6bb59a47727d62c283186b02ad3ae4debf8d673417d9d466caeb0526f3",
+      "beta2": "dc313f6bb59a47727d62c283186b02ad3ae4debf8d673417d9d466caeb0526f3",
+      "installed": "dc313f6bb59a47727d62c283186b02ad3ae4debf8d673417d9d466caeb0526f3"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/path-utils.js",
+      "beta1": "18bd69e1a13efbeec59e3cf8f1e4babf4aaccb278012ea14a2f52c364253fbf2",
+      "beta2": "18bd69e1a13efbeec59e3cf8f1e4babf4aaccb278012ea14a2f52c364253fbf2",
+      "installed": "18bd69e1a13efbeec59e3cf8f1e4babf4aaccb278012ea14a2f52c364253fbf2"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/plugin-config.js",
+      "beta1": "0f60f870d62d9a07d22362d5354fed27dd6c92822f57dccb07671ded14117ad5",
+      "beta2": "0f60f870d62d9a07d22362d5354fed27dd6c92822f57dccb07671ded14117ad5",
+      "installed": "0f60f870d62d9a07d22362d5354fed27dd6c92822f57dccb07671ded14117ad5"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/plugin-overview.js",
+      "beta1": "b31cec26398ef0d0c3750901527b4d4a88ed2683bb3af4be0c299c541a908a17",
+      "beta2": "b31cec26398ef0d0c3750901527b4d4a88ed2683bb3af4be0c299c541a908a17",
+      "installed": "b31cec26398ef0d0c3750901527b4d4a88ed2683bb3af4be0c299c541a908a17"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/plugin-registry.js",
+      "beta1": "b99ba2bbbb40179a8fe5520b9042678b0fa9d5e021a1c4adc6d4382b01f5ef89",
+      "beta2": "b99ba2bbbb40179a8fe5520b9042678b0fa9d5e021a1c4adc6d4382b01f5ef89",
+      "installed": "b99ba2bbbb40179a8fe5520b9042678b0fa9d5e021a1c4adc6d4382b01f5ef89"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/plugin-requirements.js",
+      "beta1": "2ce485d81876d4f77e1e9d5e2bfd6138b5b8477e7275ee600967414aeb38facd",
+      "beta2": "2ce485d81876d4f77e1e9d5e2bfd6138b5b8477e7275ee600967414aeb38facd",
+      "installed": "2ce485d81876d4f77e1e9d5e2bfd6138b5b8477e7275ee600967414aeb38facd"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/plugin-source-reference.js",
+      "beta1": "c6fcee5d1d30620fa0823d1a910e03e97b74f84e1b200d6c2131f2e8ea8fca99",
+      "beta2": "c6fcee5d1d30620fa0823d1a910e03e97b74f84e1b200d6c2131f2e8ea8fca99",
+      "installed": "c6fcee5d1d30620fa0823d1a910e03e97b74f84e1b200d6c2131f2e8ea8fca99"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/provider-config.js",
+      "beta1": "b947297aa8c46f676fb61fde02f6792c06169e3afdd7cf96bd47f75ce7627305",
+      "beta2": "b947297aa8c46f676fb61fde02f6792c06169e3afdd7cf96bd47f75ce7627305",
+      "installed": "b947297aa8c46f676fb61fde02f6792c06169e3afdd7cf96bd47f75ce7627305"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/provider-icon-names.js",
+      "beta1": "448d7775d634d78aff1b5e0bd27fc1ba04a687086b163425c5a2f363f1c20931",
+      "beta2": "448d7775d634d78aff1b5e0bd27fc1ba04a687086b163425c5a2f363f1c20931",
+      "installed": "448d7775d634d78aff1b5e0bd27fc1ba04a687086b163425c5a2f363f1c20931"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/provider-manifest.js",
+      "beta1": "0af826339f7ab4a587ac893e47160f5a273d850e74586f8999c66c0561ee3921",
+      "beta2": "0af826339f7ab4a587ac893e47160f5a273d850e74586f8999c66c0561ee3921",
+      "installed": "0af826339f7ab4a587ac893e47160f5a273d850e74586f8999c66c0561ee3921"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/provider-snapshot-codec.js",
+      "beta1": "fcc05322c3dc972a155cab80ead4d82faaf6e7acf7ecea6f2112b23172f62a52",
+      "beta2": "fcc05322c3dc972a155cab80ead4d82faaf6e7acf7ecea6f2112b23172f62a52",
+      "installed": "fcc05322c3dc972a155cab80ead4d82faaf6e7acf7ecea6f2112b23172f62a52"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/schedule/cadence.js",
+      "beta1": "738ea986b3c217d87c08cda5cd3d6e93e2c8c031b32657f89c0f21d5c85bf7f7",
+      "beta2": "738ea986b3c217d87c08cda5cd3d6e93e2c8c031b32657f89c0f21d5c85bf7f7",
+      "installed": "738ea986b3c217d87c08cda5cd3d6e93e2c8c031b32657f89c0f21d5c85bf7f7"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/schedule/cron-expression.js",
+      "beta1": "41612f198e20f3a9080d64692fda251790ec6064af9d432f6e0e2fcadd185c83",
+      "beta2": "41612f198e20f3a9080d64692fda251790ec6064af9d432f6e0e2fcadd185c83",
+      "installed": "41612f198e20f3a9080d64692fda251790ec6064af9d432f6e0e2fcadd185c83"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/schedule/rpc-schemas.js",
+      "beta1": "820ba6c34c793669a4859777c7862f4f8721836feffd0497e3f881e30744e13f",
+      "beta2": "820ba6c34c793669a4859777c7862f4f8721836feffd0497e3f881e30744e13f",
+      "installed": "820ba6c34c793669a4859777c7862f4f8721836feffd0497e3f881e30744e13f"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/schedule/types.js",
+      "beta1": "8f99ac6cba90adf76d4937af63611e563fe1c4a0197d6d44ecfd1aacf338398b",
+      "beta2": "8f99ac6cba90adf76d4937af63611e563fe1c4a0197d6d44ecfd1aacf338398b",
+      "installed": "8f99ac6cba90adf76d4937af63611e563fe1c4a0197d6d44ecfd1aacf338398b"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/search/text-match.js",
+      "beta1": "769c8b50ee828d83e30e79c514b921efbeff8819343fedbadc740e194c69cc01",
+      "beta2": "769c8b50ee828d83e30e79c514b921efbeff8819343fedbadc740e194c69cc01",
+      "installed": "769c8b50ee828d83e30e79c514b921efbeff8819343fedbadc740e194c69cc01"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/speech/rpc-schemas.js",
+      "beta1": "0bb2c4d734c9a64638927f3a9f87d1b4e9b68094e5fab7de94585c9f9abbf476",
+      "beta2": "0bb2c4d734c9a64638927f3a9f87d1b4e9b68094e5fab7de94585c9f9abbf476",
+      "installed": "0bb2c4d734c9a64638927f3a9f87d1b4e9b68094e5fab7de94585c9f9abbf476"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/ssh-transport.js",
+      "beta1": "1c581d87cb228a2d31d85add0c0b3f102dfb6df56c4b3a3aa2e89de3a6814cbe",
+      "beta2": "1c581d87cb228a2d31d85add0c0b3f102dfb6df56c4b3a3aa2e89de3a6814cbe",
+      "installed": "1c581d87cb228a2d31d85add0c0b3f102dfb6df56c4b3a3aa2e89de3a6814cbe"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/terminal-activity.js",
+      "beta1": "27dedd07115476c8c68601bd3036b87f5591bb353e04c2baba7de0b56554a539",
+      "beta2": "27dedd07115476c8c68601bd3036b87f5591bb353e04c2baba7de0b56554a539",
+      "installed": "27dedd07115476c8c68601bd3036b87f5591bb353e04c2baba7de0b56554a539"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/terminal-input-mode.js",
+      "beta1": "44181dee20a6b937de7ddcaf6bcbbd3d7fd035bad7863011ca5b9b57cbadca42",
+      "beta2": "44181dee20a6b937de7ddcaf6bcbbd3d7fd035bad7863011ca5b9b57cbadca42",
+      "installed": "44181dee20a6b937de7ddcaf6bcbbd3d7fd035bad7863011ca5b9b57cbadca42"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/terminal-key-input.js",
+      "beta1": "62ebf7947f16e32e8d9f7d5fba03e672e5fcfaa0742c946e366a5bcb066bd2ee",
+      "beta2": "62ebf7947f16e32e8d9f7d5fba03e672e5fcfaa0742c946e366a5bcb066bd2ee",
+      "installed": "62ebf7947f16e32e8d9f7d5fba03e672e5fcfaa0742c946e366a5bcb066bd2ee"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/terminal-profile.js",
+      "beta1": "6d9844f791ad63f39df9799eaf81e08059dcd070c0f3477dc5c94232cd4056e2",
+      "beta2": "6d9844f791ad63f39df9799eaf81e08059dcd070c0f3477dc5c94232cd4056e2",
+      "installed": "6d9844f791ad63f39df9799eaf81e08059dcd070c0f3477dc5c94232cd4056e2"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/terminal-profiles.js",
+      "beta1": "2400fd34204465b3a2bfc76e78253e164ae012d5015f0066b2e96fe31ae5101c",
+      "beta2": "2400fd34204465b3a2bfc76e78253e164ae012d5015f0066b2e96fe31ae5101c",
+      "installed": "2400fd34204465b3a2bfc76e78253e164ae012d5015f0066b2e96fe31ae5101c"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/terminal-stream-protocol.js",
+      "beta1": "2d2817fd762117a9264bc96de221154b8fc4fecfda39ad339739bbdec85e995a",
+      "beta2": "2d2817fd762117a9264bc96de221154b8fc4fecfda39ad339739bbdec85e995a",
+      "installed": "2d2817fd762117a9264bc96de221154b8fc4fecfda39ad339739bbdec85e995a"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/terminal-subscription-key.js",
+      "beta1": "09f81c297807b915077eacf7a9e9cc22adf24459497cf81e37bbb3e7e637b335",
+      "beta2": "09f81c297807b915077eacf7a9e9cc22adf24459497cf81e37bbb3e7e637b335",
+      "installed": "09f81c297807b915077eacf7a9e9cc22adf24459497cf81e37bbb3e7e637b335"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/timeline-identity.js",
+      "beta1": "01b61b4d65858030fbac3b43e547d7e7f4a1b9425e7a1b82d0a356f4235ac8c2",
+      "beta2": "01b61b4d65858030fbac3b43e547d7e7f4a1b9425e7a1b82d0a356f4235ac8c2",
+      "installed": "01b61b4d65858030fbac3b43e547d7e7f4a1b9425e7a1b82d0a356f4235ac8c2"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/timeline-turn.js",
+      "beta1": "5af47c033ae29b4738ff7b2643d0829d1cc41a75e21c9c74f690285c580cc957",
+      "beta2": "5af47c033ae29b4738ff7b2643d0829d1cc41a75e21c9c74f690285c580cc957",
+      "installed": "5af47c033ae29b4738ff7b2643d0829d1cc41a75e21c9c74f690285c580cc957"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/tool-call-display.js",
+      "beta1": "56536d6448474fbe455258cbb099a9a047b41b6c160d3b4d8dc23dd68564ffd2",
+      "beta2": "56536d6448474fbe455258cbb099a9a047b41b6c160d3b4d8dc23dd68564ffd2",
+      "installed": "56536d6448474fbe455258cbb099a9a047b41b6c160d3b4d8dc23dd68564ffd2"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/tool-name-normalization.js",
+      "beta1": "7e2123e11ee9ddb683c3008ea1a9ee2794a120124a42f72537d552084c29b921",
+      "beta2": "7e2123e11ee9ddb683c3008ea1a9ee2794a120124a42f72537d552084c29b921",
+      "installed": "7e2123e11ee9ddb683c3008ea1a9ee2794a120124a42f72537d552084c29b921"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/validation/ws-outbound-envelope.js",
+      "beta1": "84d2e079e36630dccf7dbde38fa2aa7f7bfaa7c3c8821f323aa5aca8a8187b4c",
+      "beta2": "84d2e079e36630dccf7dbde38fa2aa7f7bfaa7c3c8821f323aa5aca8a8187b4c",
+      "installed": "84d2e079e36630dccf7dbde38fa2aa7f7bfaa7c3c8821f323aa5aca8a8187b4c"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/validation/ws-outbound.js",
+      "beta1": "efb005cab0b9a8a19ff74e396ea6f1a5620c655091c428b804b96487b3ad6bb8",
+      "beta2": "efb005cab0b9a8a19ff74e396ea6f1a5620c655091c428b804b96487b3ad6bb8",
+      "installed": "efb005cab0b9a8a19ff74e396ea6f1a5620c655091c428b804b96487b3ad6bb8"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/websocket-message-limit.js",
+      "beta1": "6528f58bf8128732d5aa59ab21306549b019277340d465b688f7057b48f383f4",
+      "beta2": "6528f58bf8128732d5aa59ab21306549b019277340d465b688f7057b48f383f4",
+      "installed": "6528f58bf8128732d5aa59ab21306549b019277340d465b688f7057b48f383f4"
+    },
+    {
+      "package": "protocol",
+      "file": "dist/workspace-labels.js",
+      "beta1": "dfaf7c4ad3c1ac2755e861b9dcb5a8f42c0cdde581c1ebce880da989b9b8e02d",
+      "beta2": "dfaf7c4ad3c1ac2755e861b9dcb5a8f42c0cdde581c1ebce880da989b9b8e02d",
+      "installed": "dfaf7c4ad3c1ac2755e861b9dcb5a8f42c0cdde581c1ebce880da989b9b8e02d"
+    }
+  ]
+}

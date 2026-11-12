@@ -1,0 +1,16 @@
+[
+  {
+    "package": "cli",
+    "installedVersion": "0.16.0-beta.2",
+    "npmVersion": "0.16.0-beta.2",
+    "differentKeys": {},
+    "exportsEqual": true
+  },
+  {
+    "package": "client",
+    "installedVersion": "0.16.0-beta.2",
+    "npmVersion": "0.16.0-beta.2",
+    "differentKeys": {},
+    "exportsEqual": true
+  }
+]

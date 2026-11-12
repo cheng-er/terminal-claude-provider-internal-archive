@@ -334,3 +334,59 @@ runtime.paseoCli = {...trustedCli, admissionPin};
 建议普通job只持privateMcpConfigRef={version:1,owner:{agentId,sessionId,runId,epoch,generation},path,digest,verificationRef}；A保管并核验真正upstream与私密配置，launcher只接受该次run已验证引用，不从intent复制capability/secret，不转发旧run到新run。验证引用必须包含Windows owner/ACL实证，而不是依赖0600。具体字段由A/B与C契约对齐后再实施；本轮未加--mcp-config、未改用户全局MCP、未落正式capability、未测试ACL，也未让普通CLI新增MCP订阅。
 
 补充3稳定点验证：supplement3-checkpoint-mocks.log 为50项中49通过、0失败、1明确跳过（官方安装包探针），退出0。首次负向name-pattern未排除该探针，已保留supplement3-checkpoint-filter-failure.log并纠正为测试声明中的显式开关；不会把该次49/49记录当成纯mock或迁移验收。稳定点尚待beta.1→beta.2来源差异审计和目标重跑。另覆盖writer PID记账失败：父侧先装事件处理再更新PID，失败会中止go、保留unknown且不会挂住一个未追踪子进程。
+
+## 补充3 beta.2定标复核完成（以本节目标版本和证据为准）
+
+实现稳定提交：abbefa04075b7e982c5dbc2a3bf042a9d682e05d。主会话通知版本漂移后，本线先交此实现点，再独立比较官方发布源码、重定实际factory/class，并在beta.2目标上复跑；没有为通过而放宽校验或仅替换版本号。
+
+### 来源与实际差异
+
+对官方npm的[@getpaseo/cli beta.1](https://registry.npmjs.org/@getpaseo%2fcli/0.16.0-beta.1)、[beta.2](https://registry.npmjs.org/@getpaseo%2fcli/0.16.0-beta.2)及同版本client/protocol下载版本化tarball，先验证registry dist.integrity的SHA-512，再读取文件。可重现脚本和完整hash清单在artifacts/m6-b/supplement3-version-audit。
+
+- CLI150、client26、protocol80，共256个dist/*.js在beta.1与beta.2之间逐字节完全相同。send入口、官方parser、客户端工厂、原DaemonClient、send/wait/close、连接兼容层均在清单内。
+- package.json的变化是自身版本及内部@getpaseo依赖版本从beta.1升到beta.2。两版client的./node export映射不变。
+- 当前安装的beta.2有255个JS与npm beta.2逐字节相同；唯一例外cli/dist/commands/plugin/scaffold.js仅插件模板中的CRLF字节不同。移除CR后相同，完整差异以JSON转义形式保留；**运行pin仍比较原始文件/归档hash，未做换行归一化或豁免**。该模块不在send执行链。
+- 当前安装cli/client package.json的解析字段与npm beta.2全部一致，原始hash差别是序列化差别，不是export/依赖内容差别。
+- A冻结beta.1备份可取得的daemon-client.js及connection/index.js、legacy.js共3份，均与npm beta.1原字节匹配；该备份未带node/index.js，明确记为不可用，不能假装四项齐全。beta.1工厂比较来自已验SRI的官方发布包。
+- 没有beta.1 executable的独立冻结副本，因此不宣称重跑了旧beta.1应用。早期未记录包版本/程序hash的B片段保留“版本未独立确定”；有配套beta.2 pin的预观测只归beta.2。A既有beta.1 daemon证据保持其原标签，不用本次结果改写。
+
+源码审计结论仅针对上述CLI/client/protocol编译源及send调用链；不是整个Paseo应用/binary的beta.1→beta.2等价声明。daemon统一实例、auth/storage/MCP链路继续由A/C验收。
+
+### 重新钉住的实际beta.2
+
+| 项目 | 实际值 |
+|---|---|
+| CLI/client | 0.16.0-beta.2 / 0.16.0-beta.2 |
+| 原CLI执行环境 | Node24.20.0；Electron44.2.0；显式ELECTRON_RUN_AS_NODE=1 |
+| executable | C:/Program Files/Paseo/Paseo.exe |
+| executable SHA256 | 953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e |
+| 物理app.asar SHA256 | 962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4 |
+| node-entrypoint-runner SHA256 | 1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66 |
+| 原sendAgentMessage方法SHA256 | 1f159b90ba928c40f6e25e434ffd04d2ff2b41ae3a598ce4788b171f23540c04 |
+| 原waitForFinish方法SHA256 | 51f0dea26277a6b5e4ac8ad6612a2050d1f81d58826599645eed7d01fae39118 |
+| 本地观察器SHA256 | 6542cb2b47d23e4ec0d3649f054db7e86aa01e4404ccbe8f642b5a4156d0949b |
+
+实际CLI importer为app.asar/node_modules/@getpaseo/cli/dist/utils/client.js，解析到client/dist/node/index.js的createHostClient；其样本的真实prototype必须等于client/dist/daemon-client.js的DaemonClient.prototype。该链路已在真实原版CLI中观察原方法调用；字节相同但独立加载的class反例被拒绝。五个原方法的完整hash、实际module/factory/importer file URL、适配器hash均在supplement3-production-pin.json中。该pin属于本工作区已审核代码；A合并后应在其最终部署代码上重新捕获/核对适配器指纹，不能复制pre-audit pin或在发送时自动学习新版本。
+
+### beta.2重跑结果与精确边界
+
+A固定源码a9c1a94eb37172f607a60de7845edf52d444a46e经git show复制到本线隔离副本，叠加abbefa0最终源；node --test tests/m6-identity.test.mjs tests/m6-run-guard.test.mjs tests/m6-cli-admission.test.mjs 为 **50通过、0失败、0跳过、退出0**，见supplement3-beta2-final.log与overlay hash清单。没有在A工作区运行/写入。
+
+其中实际Paseo.exe+官方CLI测试用离线传输适配器替换connect/底层transport，保留官方parser与五个原方法；不是daemon集成测试，没有模型、真实credential或线上连接：
+
+| 官方命令情形 | 无观察器原CLI退出 | 观察器退出 | stdout/stderr | 共享凭据 |
+|---|---:|---:|---|---|
+| 默认send | 0 | 0 | 逐字节相同 | admitted；锁释放后仍等待 |
+| 显式--no-wait | 0 | 0 | 逐字节相同 | admitted；不新增等待 |
+| 明确拒绝 | 1 | 1 | 逐字节相同 | rejected，不重发 |
+| 等待返回error | 0 | 0 | 逐字节相同、原error结果保持 | 仍为admitted，不误标unknown |
+
+最后一项的退出0是原CLI已有行为，不代表模型成功，本线未改成假成功或擅改退出码。等待阶段的非零退出另有fake29回归，原样保留。默认等待与等待error两情形均先确认准入凭据落盘、共享锁可进行换代，再结束原wait；wire仅有send_agent_message_request和wait_for_finish_request，no-wait/拒绝仅send。没有finish subscription，也没有把CLI变成MCP。
+
+最终对照摘要为supplement3-beta2-official-proof.json：包含四情形退出、stdout/stderr相等标记、原request/message IDs、source和正文hash，不含正文/credentials。完整CLI/client/protocol hash清单、npm SRI、beta.1备份交叉核对及scaffold CR差异另存版本审计目录。
+
+完成范围：默认paseo send不再要求用户加--no-wait；原参数/多行文件/等待/输出/退出保持。CLI缺pin、指纹/实际类不符、未审NODE_OPTIONS或启动模式不符时仍明确拒绝发送。仅准入阶段有deadline；准入之后的原等待没有本地30秒上限。
+
+未覆盖/仍需集成：A统一beta.2 daemon与PTY、全部真实写者并发、普通非send命令内部写入fencing、生产网络/重连/大图像、POSIX、MCP真实共享adapter及Windows私有配置ACL。MCP v1薄接口/引用建议已读契约并写在上节，**本轮没有C假适配器产品接线、没有实现C传输、没有--mcp-config或正式capability写入**。下一阶段MCP begin必须保持in-flight后短锁返回，不能借CLI admitted结算语义提前清掉长响应凭据。
+
+关键位置：native-cli-admission.mjs:43 部署时捕获pin，:109 官方CLI准入观察/锁外等待；native-run-guard.mjs:40 共享在途凭据事务；native-identity.mjs:107 局部入口接入。实现提交abbefa0不因版本复核改写；本节与审计证据单独增量提交。

@@ -1,0 +1,21 @@
+{
+  "name": "@getpaseo/client",
+  "version": "0.16.0-beta.2",
+  "dist": {
+    "shasum": "2b4ee621252552f6fe3de8465b8ca5dc79248303",
+    "tarball": "https://registry.npmjs.org/@getpaseo/client/-/client-0.16.0-beta.2.tgz",
+    "fileCount": 55,
+    "integrity": "sha512-T7NInK3/731BzDOn+8Wdl7kYSJ+/CVqbW9EMjXhtZSZy2TSPni42Ag4tv1t5b9tw7Lu4uJP7jpXvUKN2hYZxTw==",
+    "signatures": [
+      {
+        "sig": "MEQCIHNyPYwuRhEUAtKde89PjY+vBlbdFirFg0ATVkWoSY2aAiAT/G6FcK4Kn05RusylLVQmVTxbYaZ0sT2ybyMGN7RI/g==",
+        "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+      },
+      {
+        "sig": "MEYCIQDhy/t3RvmvlIdw8jXyu33BZv0KTy1kmqajXk3bs0PkSgIhAK8c+hzOt7MCXqDwv8py4fpRW/yVpkQJX8upFyJSYvdc",
+        "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+      }
+    ],
+    "unpackedSize": 544981
+  }
+}

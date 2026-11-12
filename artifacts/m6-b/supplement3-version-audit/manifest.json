@@ -1,0 +1,306 @@
+{
+  "registriesVerifiedSRI": true,
+  "files": [
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.1",
+      "file": "package.json",
+      "sha256": "1caed2d5c0c6d3bac5c2502d82b48ac19c2146a6b9f0822593fb1cfbd25665a3",
+      "tarballIntegrity": "sha512-fahHzocbzA2PyNEN+YHoDYIxdiada3lvdovDEIjgo506DRKS/qTVABnrsfTe1yWtdjFsCKsbNJsdc1kmBctgow=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.1",
+      "file": "dist/index.js",
+      "sha256": "8620d03c3e7e6776c3bfc4d22a8875f92209a563612fe7cda63dea7512f83c09",
+      "tarballIntegrity": "sha512-fahHzocbzA2PyNEN+YHoDYIxdiada3lvdovDEIjgo506DRKS/qTVABnrsfTe1yWtdjFsCKsbNJsdc1kmBctgow=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.1",
+      "file": "dist/run.js",
+      "sha256": "49b38f3d80070a7510725dc731f7d49e15a60624e6879a2bf8a70d0f851fe73e",
+      "tarballIntegrity": "sha512-fahHzocbzA2PyNEN+YHoDYIxdiada3lvdovDEIjgo506DRKS/qTVABnrsfTe1yWtdjFsCKsbNJsdc1kmBctgow=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.1",
+      "file": "dist/cli.js",
+      "sha256": "4380997b565ed0ab3cfa2631cd07f208c1a9b5bd16e8e00fe809c0c98fd5cd8c",
+      "tarballIntegrity": "sha512-fahHzocbzA2PyNEN+YHoDYIxdiada3lvdovDEIjgo506DRKS/qTVABnrsfTe1yWtdjFsCKsbNJsdc1kmBctgow=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.1",
+      "file": "dist/commands/agent/send.js",
+      "sha256": "484dc9e64af2efa95fc73f95b7060339ff3801c53f8f91d28a1f92e61341b608",
+      "tarballIntegrity": "sha512-fahHzocbzA2PyNEN+YHoDYIxdiada3lvdovDEIjgo506DRKS/qTVABnrsfTe1yWtdjFsCKsbNJsdc1kmBctgow=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.1",
+      "file": "dist/utils/client.js",
+      "sha256": "93c8d521bad096aebb19e89b95d50ba9f5f505261e73ea135b5dee30ad953b3f",
+      "tarballIntegrity": "sha512-fahHzocbzA2PyNEN+YHoDYIxdiada3lvdovDEIjgo506DRKS/qTVABnrsfTe1yWtdjFsCKsbNJsdc1kmBctgow=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.1",
+      "file": "dist/utils/command-options.js",
+      "sha256": "8175550257f6a444e8b63b06702613af029e35918524ea70494c37290e23b4a1",
+      "tarballIntegrity": "sha512-fahHzocbzA2PyNEN+YHoDYIxdiada3lvdovDEIjgo506DRKS/qTVABnrsfTe1yWtdjFsCKsbNJsdc1kmBctgow=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.1",
+      "file": "dist/utils/daemon-target.js",
+      "sha256": "c542b194b33922fd7f7832df7bbc9523fb5557b04067b3ab5258d1f06243e3f9",
+      "tarballIntegrity": "sha512-fahHzocbzA2PyNEN+YHoDYIxdiada3lvdovDEIjgo506DRKS/qTVABnrsfTe1yWtdjFsCKsbNJsdc1kmBctgow=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.2",
+      "file": "package.json",
+      "sha256": "927cc5ef16039aa83aa1f7939774bd86098414dcf65639edee9a9ce5227c0dd0",
+      "tarballIntegrity": "sha512-G0IJ+73fz9HbL4guRboVCfAMwzQqsdMHuLUEzpzpnXvBCHXajai+PMu07hCk1HATg3mHa2bBjLqQ+bQaDBycEA=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.2",
+      "file": "dist/index.js",
+      "sha256": "8620d03c3e7e6776c3bfc4d22a8875f92209a563612fe7cda63dea7512f83c09",
+      "tarballIntegrity": "sha512-G0IJ+73fz9HbL4guRboVCfAMwzQqsdMHuLUEzpzpnXvBCHXajai+PMu07hCk1HATg3mHa2bBjLqQ+bQaDBycEA=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.2",
+      "file": "dist/run.js",
+      "sha256": "49b38f3d80070a7510725dc731f7d49e15a60624e6879a2bf8a70d0f851fe73e",
+      "tarballIntegrity": "sha512-G0IJ+73fz9HbL4guRboVCfAMwzQqsdMHuLUEzpzpnXvBCHXajai+PMu07hCk1HATg3mHa2bBjLqQ+bQaDBycEA=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.2",
+      "file": "dist/cli.js",
+      "sha256": "4380997b565ed0ab3cfa2631cd07f208c1a9b5bd16e8e00fe809c0c98fd5cd8c",
+      "tarballIntegrity": "sha512-G0IJ+73fz9HbL4guRboVCfAMwzQqsdMHuLUEzpzpnXvBCHXajai+PMu07hCk1HATg3mHa2bBjLqQ+bQaDBycEA=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.2",
+      "file": "dist/commands/agent/send.js",
+      "sha256": "484dc9e64af2efa95fc73f95b7060339ff3801c53f8f91d28a1f92e61341b608",
+      "tarballIntegrity": "sha512-G0IJ+73fz9HbL4guRboVCfAMwzQqsdMHuLUEzpzpnXvBCHXajai+PMu07hCk1HATg3mHa2bBjLqQ+bQaDBycEA=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.2",
+      "file": "dist/utils/client.js",
+      "sha256": "93c8d521bad096aebb19e89b95d50ba9f5f505261e73ea135b5dee30ad953b3f",
+      "tarballIntegrity": "sha512-G0IJ+73fz9HbL4guRboVCfAMwzQqsdMHuLUEzpzpnXvBCHXajai+PMu07hCk1HATg3mHa2bBjLqQ+bQaDBycEA=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.2",
+      "file": "dist/utils/command-options.js",
+      "sha256": "8175550257f6a444e8b63b06702613af029e35918524ea70494c37290e23b4a1",
+      "tarballIntegrity": "sha512-G0IJ+73fz9HbL4guRboVCfAMwzQqsdMHuLUEzpzpnXvBCHXajai+PMu07hCk1HATg3mHa2bBjLqQ+bQaDBycEA=="
+    },
+    {
+      "package": "cli",
+      "version": "0.16.0-beta.2",
+      "file": "dist/utils/daemon-target.js",
+      "sha256": "c542b194b33922fd7f7832df7bbc9523fb5557b04067b3ab5258d1f06243e3f9",
+      "tarballIntegrity": "sha512-G0IJ+73fz9HbL4guRboVCfAMwzQqsdMHuLUEzpzpnXvBCHXajai+PMu07hCk1HATg3mHa2bBjLqQ+bQaDBycEA=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.1",
+      "file": "package.json",
+      "sha256": "ba94c2100441cbdc90ba4c51021e4f35780f37dc028a257695de2730551ddf14",
+      "tarballIntegrity": "sha512-uU5+myB+MKU4igthR1vioJEc8VFFeGsJB8t2xUKsrgUC3e1jP3408cBc4iUkDEp7LaMqCV5Nih8I/ECmFqHoHA=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.1",
+      "file": "dist/daemon-client.js",
+      "sha256": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+      "tarballIntegrity": "sha512-uU5+myB+MKU4igthR1vioJEc8VFFeGsJB8t2xUKsrgUC3e1jP3408cBc4iUkDEp7LaMqCV5Nih8I/ECmFqHoHA=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.1",
+      "file": "dist/node/index.js",
+      "sha256": "6ef4a656076563c5ffd12d6f7bac3f1f832dab9a6478534c0f3415c999fde578",
+      "tarballIntegrity": "sha512-uU5+myB+MKU4igthR1vioJEc8VFFeGsJB8t2xUKsrgUC3e1jP3408cBc4iUkDEp7LaMqCV5Nih8I/ECmFqHoHA=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.1",
+      "file": "dist/connection/index.js",
+      "sha256": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e",
+      "tarballIntegrity": "sha512-uU5+myB+MKU4igthR1vioJEc8VFFeGsJB8t2xUKsrgUC3e1jP3408cBc4iUkDEp7LaMqCV5Nih8I/ECmFqHoHA=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.1",
+      "file": "dist/connection/legacy.js",
+      "sha256": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899",
+      "tarballIntegrity": "sha512-uU5+myB+MKU4igthR1vioJEc8VFFeGsJB8t2xUKsrgUC3e1jP3408cBc4iUkDEp7LaMqCV5Nih8I/ECmFqHoHA=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.2",
+      "file": "package.json",
+      "sha256": "2a4192c320ced695e9da09ac5f56ac3429f3a3821fb61c3385fef7526c260b72",
+      "tarballIntegrity": "sha512-T7NInK3/731BzDOn+8Wdl7kYSJ+/CVqbW9EMjXhtZSZy2TSPni42Ag4tv1t5b9tw7Lu4uJP7jpXvUKN2hYZxTw=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.2",
+      "file": "dist/daemon-client.js",
+      "sha256": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+      "tarballIntegrity": "sha512-T7NInK3/731BzDOn+8Wdl7kYSJ+/CVqbW9EMjXhtZSZy2TSPni42Ag4tv1t5b9tw7Lu4uJP7jpXvUKN2hYZxTw=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.2",
+      "file": "dist/node/index.js",
+      "sha256": "6ef4a656076563c5ffd12d6f7bac3f1f832dab9a6478534c0f3415c999fde578",
+      "tarballIntegrity": "sha512-T7NInK3/731BzDOn+8Wdl7kYSJ+/CVqbW9EMjXhtZSZy2TSPni42Ag4tv1t5b9tw7Lu4uJP7jpXvUKN2hYZxTw=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.2",
+      "file": "dist/connection/index.js",
+      "sha256": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e",
+      "tarballIntegrity": "sha512-T7NInK3/731BzDOn+8Wdl7kYSJ+/CVqbW9EMjXhtZSZy2TSPni42Ag4tv1t5b9tw7Lu4uJP7jpXvUKN2hYZxTw=="
+    },
+    {
+      "package": "client",
+      "version": "0.16.0-beta.2",
+      "file": "dist/connection/legacy.js",
+      "sha256": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899",
+      "tarballIntegrity": "sha512-T7NInK3/731BzDOn+8Wdl7kYSJ+/CVqbW9EMjXhtZSZy2TSPni42Ag4tv1t5b9tw7Lu4uJP7jpXvUKN2hYZxTw=="
+    }
+  ],
+  "comparison": [
+    {
+      "package": "cli",
+      "file": "package.json",
+      "beta1Sha256": "1caed2d5c0c6d3bac5c2502d82b48ac19c2146a6b9f0822593fb1cfbd25665a3",
+      "beta2Sha256": "927cc5ef16039aa83aa1f7939774bd86098414dcf65639edee9a9ce5227c0dd0",
+      "installedSha256": "b446a75e1da12159a37efa0c5909e582bd02cd29ef2d80f667f3bb256820bc31",
+      "beta1EqualsBeta2": false,
+      "installedEqualsNpmBeta2": false
+    },
+    {
+      "package": "cli",
+      "file": "dist/index.js",
+      "beta1Sha256": "8620d03c3e7e6776c3bfc4d22a8875f92209a563612fe7cda63dea7512f83c09",
+      "beta2Sha256": "8620d03c3e7e6776c3bfc4d22a8875f92209a563612fe7cda63dea7512f83c09",
+      "installedSha256": "8620d03c3e7e6776c3bfc4d22a8875f92209a563612fe7cda63dea7512f83c09",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "cli",
+      "file": "dist/run.js",
+      "beta1Sha256": "49b38f3d80070a7510725dc731f7d49e15a60624e6879a2bf8a70d0f851fe73e",
+      "beta2Sha256": "49b38f3d80070a7510725dc731f7d49e15a60624e6879a2bf8a70d0f851fe73e",
+      "installedSha256": "49b38f3d80070a7510725dc731f7d49e15a60624e6879a2bf8a70d0f851fe73e",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "cli",
+      "file": "dist/cli.js",
+      "beta1Sha256": "4380997b565ed0ab3cfa2631cd07f208c1a9b5bd16e8e00fe809c0c98fd5cd8c",
+      "beta2Sha256": "4380997b565ed0ab3cfa2631cd07f208c1a9b5bd16e8e00fe809c0c98fd5cd8c",
+      "installedSha256": "4380997b565ed0ab3cfa2631cd07f208c1a9b5bd16e8e00fe809c0c98fd5cd8c",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "cli",
+      "file": "dist/commands/agent/send.js",
+      "beta1Sha256": "484dc9e64af2efa95fc73f95b7060339ff3801c53f8f91d28a1f92e61341b608",
+      "beta2Sha256": "484dc9e64af2efa95fc73f95b7060339ff3801c53f8f91d28a1f92e61341b608",
+      "installedSha256": "484dc9e64af2efa95fc73f95b7060339ff3801c53f8f91d28a1f92e61341b608",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/client.js",
+      "beta1Sha256": "93c8d521bad096aebb19e89b95d50ba9f5f505261e73ea135b5dee30ad953b3f",
+      "beta2Sha256": "93c8d521bad096aebb19e89b95d50ba9f5f505261e73ea135b5dee30ad953b3f",
+      "installedSha256": "93c8d521bad096aebb19e89b95d50ba9f5f505261e73ea135b5dee30ad953b3f",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/command-options.js",
+      "beta1Sha256": "8175550257f6a444e8b63b06702613af029e35918524ea70494c37290e23b4a1",
+      "beta2Sha256": "8175550257f6a444e8b63b06702613af029e35918524ea70494c37290e23b4a1",
+      "installedSha256": "8175550257f6a444e8b63b06702613af029e35918524ea70494c37290e23b4a1",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "cli",
+      "file": "dist/utils/daemon-target.js",
+      "beta1Sha256": "c542b194b33922fd7f7832df7bbc9523fb5557b04067b3ab5258d1f06243e3f9",
+      "beta2Sha256": "c542b194b33922fd7f7832df7bbc9523fb5557b04067b3ab5258d1f06243e3f9",
+      "installedSha256": "c542b194b33922fd7f7832df7bbc9523fb5557b04067b3ab5258d1f06243e3f9",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "client",
+      "file": "package.json",
+      "beta1Sha256": "ba94c2100441cbdc90ba4c51021e4f35780f37dc028a257695de2730551ddf14",
+      "beta2Sha256": "2a4192c320ced695e9da09ac5f56ac3429f3a3821fb61c3385fef7526c260b72",
+      "installedSha256": "e581a58645ca4de8f0668726c56508c1da47ef16606cb0f6404291e5886d8023",
+      "beta1EqualsBeta2": false,
+      "installedEqualsNpmBeta2": false
+    },
+    {
+      "package": "client",
+      "file": "dist/daemon-client.js",
+      "beta1Sha256": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+      "beta2Sha256": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+      "installedSha256": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "client",
+      "file": "dist/node/index.js",
+      "beta1Sha256": "6ef4a656076563c5ffd12d6f7bac3f1f832dab9a6478534c0f3415c999fde578",
+      "beta2Sha256": "6ef4a656076563c5ffd12d6f7bac3f1f832dab9a6478534c0f3415c999fde578",
+      "installedSha256": "6ef4a656076563c5ffd12d6f7bac3f1f832dab9a6478534c0f3415c999fde578",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "client",
+      "file": "dist/connection/index.js",
+      "beta1Sha256": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e",
+      "beta2Sha256": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e",
+      "installedSha256": "293648442a218e19bad0a6d36bb9d49faf7ce4e7469f1fe96a8ae01c46659e4e",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    },
+    {
+      "package": "client",
+      "file": "dist/connection/legacy.js",
+      "beta1Sha256": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899",
+      "beta2Sha256": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899",
+      "installedSha256": "45f89d8b47957bee5d9306077e50bf76e07dbf1a13c732962f7af6daa6eb2899",
+      "beta1EqualsBeta2": true,
+      "installedEqualsNpmBeta2": true
+    }
+  ]
+}

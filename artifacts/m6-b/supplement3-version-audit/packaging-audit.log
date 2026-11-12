@@ -1,0 +1,20 @@
+INSTALLED_SCAFFOLD_ONLY_CR_DIFFERENCE True
+[
+  {
+    "package": "cli",
+    "installedVersion": "0.16.0-beta.2",
+    "npmVersion": "0.16.0-beta.2",
+    "differentKeys": {},
+    "exportsEqual": true
+  },
+  {
+    "package": "client",
+    "installedVersion": "0.16.0-beta.2",
+    "npmVersion": "0.16.0-beta.2",
+    "differentKeys": {},
+    "exportsEqual": true
+  }
+]
+BETA1_BACKUP_MATCHES 3 4
+COMMAND=python audit-installed-packaging.py
+EXIT_CODE=0

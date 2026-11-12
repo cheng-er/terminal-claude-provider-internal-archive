@@ -1,0 +1,35 @@
+{
+    "overlayMatchesCurrent":  true,
+    "sourceCommit":  "a9c1a94eb37172f607a60de7845edf52d444a46e",
+    "files":  [
+                  {
+                      "sha256":  "0A92EFE8AF99ECBBAA9DCC8AE0F90B112E44E36AF0773D1CD397C204B5AB112D",
+                      "file":  "stage/terminal-chat/native-identity.mjs"
+                  },
+                  {
+                      "sha256":  "11A528BC5ED780932BE90C90AE4ABCA9474A1D6CF69AE78A7BE6D2BB2AAC03EF",
+                      "file":  "stage/terminal-chat/native-run-guard.mjs"
+                  },
+                  {
+                      "sha256":  "6542CB2B47D23E4EC0D3649F054DB7E86AA01E4404CCBE8F642B5A4156D0949B",
+                      "file":  "stage/terminal-chat/native-cli-admission.mjs"
+                  },
+                  {
+                      "sha256":  "C76E33BFF2D367FE4AE7EC56F65D0AAA75AB42F60EF408BEBEE120352764531E",
+                      "file":  "tests/m6-identity.test.mjs"
+                  },
+                  {
+                      "sha256":  "29B666FB72F6B5E2B2556766A0BD669E70DE23C091DBC915A726619B9C60C3B3",
+                      "file":  "tests/m6-run-guard.test.mjs"
+                  },
+                  {
+                      "sha256":  "B225FCE97D311882AA3301262488D18A4F95B9387E18E6B25FC11D288FC3DEF4",
+                      "file":  "tests/m6-cli-admission.test.mjs"
+                  },
+                  {
+                      "sha256":  "CB24532091D0E6B498BFB522DE30A148DEEC2F8389C5D994EEA4EB7E23C28A79",
+                      "file":  "tests/m6-cli-admission-fixture.mjs"
+                  }
+              ],
+    "implementationCommit":  "abbefa04075b7e982c5dbc2a3bf042a9d682e05d"
+}
