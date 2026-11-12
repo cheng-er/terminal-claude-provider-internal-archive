@@ -1,0 +1,18 @@
+✔ single decoder accepts legacy and official plugin handles and rejects conflicts (0.6844ms)
+✔ owner preserves conflicting intent and emits identity conflict (6.3472ms)
+✔ launch runtime isolates each agent and rejects mismatched identity (2.0462ms)
+✔ managed recovery, start and stop refuse unresolved native sends before mutation (9.1494ms)
+✔ managed registration cannot rewrite identity while send outcome is unknown (6.875ms)
+✔ cleanup preserves managed and launch evidence behind unresolved sends (6.3876ms)
+✔ one unresolved session does not prevent the owner from reconciling other sessions (7.8963ms)
+✔ one corrupt session does not prevent the owner from reconciling other sessions (7.366ms)
+✔ ordinary owner error ECONNRESET keeps the exact error object (3.5729ms)
+✔ ordinary owner error ORDINARY_FAILURE keeps the exact error object (2.7189ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 173.4658

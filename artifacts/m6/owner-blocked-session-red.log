@@ -1,0 +1,27 @@
+✖ one blocked session does not prevent the owner from reconciling other sessions (10.7092ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 118.8187
+
+✖ failing tests:
+
+test at tests\m6\run-writers.test.mjs:38:1
+✖ one blocked session does not prevent the owner from reconciling other sessions (10.7092ms)
+  Error: Native send 388cd495-fb02-4ef3-b3e1-24aad8a89b83 has an unresolved result; reconcile evidence before changing run or sending again
+      at error (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/native-run-guard.mjs:6:51)
+      at assertNativeRunChangeAllowed (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/native-run-guard.mjs:28:26)
+      at withTerminalLease.waitMs.waitMs (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/native-run-guard.mjs:35:3)
+      at withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/terminal-lease.mjs:14:58)
+      at withNativeRunChange (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/native-run-guard.mjs:34:9)
+      at recoveryLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/recovery-access.mjs:5:50)
+      at ManagedOwner.tick (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/managed-owner.mjs:135:10)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/tests/m6/run-writers.test.mjs:43:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    code: 'NATIVE_RUN_SEND_UNRESOLVED'
+  }

@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {spawn} from 'node:child_process';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
 const root=process.env.M6_FAKE_ROOT;
 if(!root||!process.env.TERMINAL_CHAT_MANAGED_AGENT)throw Error('M6 managed PTY required');
@@ -38,6 +39,15 @@ process.stdin.on('data',async bytes=>{
    if(body==='M6_AUTONOMOUS')append('user','<task-notification><task-id>synthetic-child</task-id><status>completed</status><summary>Wake parent</summary></task-notification>',{origin:{kind:'task-notification'}});
    else{await hook('UserPromptSubmit');append('user',body);}
    busy=true;log('started');render();
+   if(command==='M6_RUN_CLI'){
+    const request=JSON.parse(fs.readFileSync(path.join(root,'cli-request-'+process.env.PASEO_AGENT_ID+'.json'),'utf8'));
+    if(request.parentId!==process.env.PASEO_AGENT_ID||typeof request.targetId!=='string'||typeof request.prompt!=='string')throw Error('Invalid owned CLI fixture');
+    const cli=JSON.parse(fs.readFileSync(process.env.TERMINAL_CHAT_PASEO_COMMAND_FILE,'utf8'));
+    const child=spawn(cli.program,[...cli.args,'send',request.targetId,request.prompt,'--json'],{env:{...process.env,...cli.env},windowsHide:true,stdio:['ignore','pipe','pipe']});
+    let stdout='',stderr='';child.stdout.on('data',d=>stdout+=d);child.stderr.on('data',d=>stderr+=d);const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
+    fs.writeFileSync(path.join(root,'cli-result-'+process.env.PASEO_AGENT_ID+'.json'),JSON.stringify({code,stdout,stderr,sourceAgentId:process.env.PASEO_AGENT_ID,hasUnreviewedNodeOptions:!!process.env.NODE_OPTIONS}));
+    append('assistant','Synthetic terminal CLI finished');busy=false;render();await hook(code===0?'Stop':'StopFailure');log('cli-finished',{code});continue;
+   }
    if(command==='M6_PERMISSION'){
     const response=await fetch('http://127.0.0.1:19468/terminal-chat/PermissionRequest',{method:'POST',headers:{'Content-Type':'application/json','X-Paseo-Terminal-Id':process.env.PASEO_TERMINAL_ID},body:JSON.stringify({hook_event_name:'PermissionRequest',session_id:sid,tool_name:'Bash',tool_use_id:'permission-'+turn,tool_input:{command:'echo synthetic',description:'M6 synthetic permission'}})});
     if(!response.ok)throw Error('Permission hook rejected '+response.status);

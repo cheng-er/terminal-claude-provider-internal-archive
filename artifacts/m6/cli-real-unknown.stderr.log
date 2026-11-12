@@ -1,0 +1,8 @@
+NATIVE_CLI_ADMISSION_TIMEOUT: NATIVE_CLI_ADMISSION_TIMEOUT; CLI admission unknown; do not retry automatically
+{
+  "error": {
+    "code": "DAEMON_REQUEST_TIMEOUT",
+    "name": "DaemonConnectionError",
+    "message": "Timeout waiting for message (60000ms)"
+  }
+}

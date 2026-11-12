@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "attemptId": "0f65748c-b05a-4f7c-ad3e-7be8859b1b38",
+  "sessionId": "terminal-f0e50cd2-040c-43a1-80f4-b28697426039",
+  "agentId": "e985eed0-8865-41ed-af09-4c5005f71715",
+  "runId": "bd40e554-b84a-45d4-a753-56ede4acf8c3",
+  "epoch": 1,
+  "ownerPid": 23364,
+  "childPid": 14552,
+  "phase": "unknown",
+  "startedAt": "2026-11-12T02:39:53.164Z",
+  "requestId": "523d6ee3-6f33-491c-b62d-bb979d29b226",
+  "clientMessageId": "47aba3b6-0b4a-422f-ba74-801d0c83438a",
+  "result": "unknown",
+  "errorCode": "NATIVE_CLI_ADMISSION_TIMEOUT",
+  "finishedAt": "2026-11-12T02:40:23.208Z"
+}

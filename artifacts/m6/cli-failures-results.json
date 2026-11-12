@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "label": "official rejected request settles as rejected and permits run reconciliation",
+      "passed": true
+    },
+    {
+      "label": "proxy withholds the exact original admission response",
+      "passed": true
+    },
+    {
+      "label": "native guard records original request identity while result is pending",
+      "passed": true
+    },
+    {
+      "label": "lost admission response remains unknown despite real daemon execution",
+      "passed": true
+    },
+    {
+      "label": "unknown blocks later send and run changes without a second wire request",
+      "passed": true
+    }
+  ],
+  "wireCount": 1,
+  "heldCount": 1,
+  "admissionAccepted": true,
+  "physicalBefore": 1,
+  "physicalAfter": 2
+}

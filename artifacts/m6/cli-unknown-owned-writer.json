@@ -1,0 +1,6 @@
+{
+    "ProcessId":  14552,
+    "ParentProcessId":  23364,
+    "CreationDate":  "\/Date(1794451193174)\/",
+    "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --import file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-1112/stage/terminal-chat/native-cli-admission.mjs --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" send 51f80255-504f-4742-bf02-8b008916a6ee \"M6 actual unknown admission\" --host ws://127.0.0.1:9671/ws --json"
+}

@@ -18,7 +18,7 @@
   {
     "label": "official CLI default waits for actual child completion",
     "passed": true,
-    "elapsedMs": 8820,
+    "elapsedMs": 9041,
     "exitCode": 0
   },
   {

@@ -132,7 +132,7 @@ export class ManagedOwner{
    if(this.stops.has(intent.acpSessionId))continue;
    try{if(await this.takeover.poll(client,state,save,intent,b))continue;}
    catch(e){this.log('managed-takeover-poll-skipped',{sessionId:intent.acpSessionId,error:String(e)});continue;}
-   await recoveryLease(this.directory,intent.acpSessionId,async()=>{
+   try{await recoveryLease(this.directory,intent.acpSessionId,async()=>{
     intent=await readJson(path.join(dir,name));if(!intent?.agentId)return;
     b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
     const row=readTakeover(this.directory,intent.acpSessionId);
@@ -145,7 +145,10 @@ export class ManagedOwner{
      await this.tickBinding(client,fresh,state,save,intent,file,b);return;
     }
     await this.tickBinding(client,terminals,state,save,intent,file,b);
-   });
+   });}catch(error){
+    if(!['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT'].includes(error.code))throw error;
+    this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:error.code});
+   }
   }
  }
  async tickBinding(client,terminals,state,save,intent,file,b){
