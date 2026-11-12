@@ -1,0 +1,121 @@
+{
+  "kind": "native-http-hook-feasibility",
+  "startedAt": "2026-11-12T10:47:02.182Z",
+  "binary": {
+    "path": "C:/Program Files/nodejs/node_global/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+    "version": "2.1.322",
+    "sha256": "345996b4bdbae21d817f750fae2f34cbf8d81224a5444c78136091d121beb298",
+    "actualDeploymentBindingProven": false
+  },
+  "cases": [
+    {
+      "name": "normal",
+      "port": 12035,
+      "claude": {
+        "code": 0,
+        "signal": null,
+        "timedOut": false,
+        "elapsedMs": 536,
+        "ownership": {
+          "ProcessId": 15212,
+          "ParentProcessId": 38220,
+          "CreationDate": "/Date(1794480423238)/",
+          "CommandLine": "\"C:/Program Files/nodejs/node_global/node_modules/@anthropic-ai/claude-code/bin/claude.exe\" --init-only --settings C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\https-hooks-3e7\\hooks-tls-中文-850f1a53-67e4-4624-8287-fb8694954871\\normal-home\\settings.json --setting-sources= --strict-mcp-config --mcp-config \"{\\\"mcpServers\\\":{}}\""
+        },
+        "envKeys": [
+          "ANTHROPIC_API_KEY",
+          "ANTHROPIC_BASE_URL",
+          "APPDATA",
+          "AWS_CONFIG_FILE",
+          "AWS_SHARED_CREDENTIALS_FILE",
+          "AZURE_CONFIG_DIR",
+          "CLAUDE_CODE_CERT_STORE",
+          "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+          "CLAUDE_CODE_MANAGED_SETTINGS_PATH",
+          "CLAUDE_CODE_TMPDIR",
+          "CLAUDE_CONFIG_DIR",
+          "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+          "CLOUDSDK_CONFIG",
+          "COMSPEC",
+          "DISABLE_AUTOUPDATER",
+          "DISABLE_ERROR_REPORTING",
+          "DISABLE_TELEMETRY",
+          "DISABLE_UPDATES",
+          "ENABLE_CLAUDEAI_MCP_SERVERS",
+          "GIT_CONFIG_GLOBAL",
+          "GIT_CONFIG_NOSYSTEM",
+          "HOME",
+          "HOMEDRIVE",
+          "HOMEPATH",
+          "LOCALAPPDATA",
+          "MCP_CONNECT_TIMEOUT_MS",
+          "MCP_TIMEOUT",
+          "NODE_EXTRA_CA_CERTS",
+          "OS",
+          "PATH",
+          "PROCESSOR_ARCHITECTURE",
+          "SystemDrive",
+          "SystemRoot",
+          "TEMP",
+          "TMP",
+          "TMPDIR",
+          "USERPROFILE",
+          "WINDIR",
+          "XDG_CACHE_HOME",
+          "XDG_CONFIG_HOME",
+          "XDG_DATA_HOME",
+          "XDG_STATE_HOME"
+        ],
+        "args": [
+          "--init-only",
+          "--settings",
+          "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\https-hooks-3e7\\hooks-tls-中文-850f1a53-67e4-4624-8287-fb8694954871\\normal-home\\settings.json",
+          "--setting-sources=",
+          "--strict-mcp-config",
+          "--mcp-config",
+          "{\"mcpServers\":{}}"
+        ],
+        "stdoutBytes": 0,
+        "stderrBytes": 251,
+        "extraCaChineseWarning": true,
+        "credentialPaths": "fixture-only",
+        "noPrompt": true
+      },
+      "requests": [],
+      "tlsErrors": []
+    }
+  ],
+  "secretsCommitted": false,
+  "acl": {
+    "ownerOnly": true,
+    "protected": true
+  },
+  "openssl": "OpenSSL 3.5.6 7 Apr 2026 (Library: OpenSSL 3.5.6 7 Apr 2026)",
+  "certificates": {
+    "normal": {
+      "caSha256": "b89be58af6ebdf9669446a01975e806f94f10f265e6874a600cb5ca1e19f03d0",
+      "leafSha256": "269d0f6ffefc3c344e121a11c762520cb5fdb456e53fb1158ec5da7721a13459"
+    },
+    "wrong": {
+      "caSha256": "98b46dd11979ae148a87d98a9fd496da9f1c7ae9225b0c42ff873276fc8d0443",
+      "leafSha256": "274a35496c509c2c5088fa6dd3dceb9a5869bd79cdfe5b59c8ab119056b234ff"
+    },
+    "validityDays": 1,
+    "san": "IP:127.0.0.1"
+  },
+  "stoppedAfterNormal": true,
+  "criteria": {
+    "normalNativeHttp": false,
+    "wrongAttempted": false,
+    "wrongZeroHttp": false,
+    "noChildTimeout": true
+  },
+  "transportFeasibility": false,
+  "cleanup": {
+    "verifiedAbsoluteFixture": true,
+    "existsAfter": false
+  },
+  "globalTimeout": false,
+  "finishedAt": "2026-11-12T10:47:03.783Z"
+}

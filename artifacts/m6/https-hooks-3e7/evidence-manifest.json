@@ -1,0 +1,72 @@
+﻿[
+    {
+        "sha256":  "d8f6e2aec68887fa10f734e1c01f60d6fadcc99ea2f29926a3385d0f9c3489b0",
+        "file":  "动态计划.md",
+        "bytes":  3960
+    },
+    {
+        "sha256":  "6c003d196bc9af582fbbfbca9b59177ac6f1a368fd831bbf2dd23014420332f2",
+        "file":  "inspect.cjs",
+        "bytes":  1224
+    },
+    {
+        "sha256":  "f0839c306a15b7f86fe92116b04365e0fd266de41464db323ceb98805d0053e2",
+        "file":  "range.cjs",
+        "bytes":  1068
+    },
+    {
+        "sha256":  "9ad73609415dcc9dc640d65e5488100357c2a4a45ee9feb82232a60351db2ccd",
+        "file":  "symbol.cjs",
+        "bytes":  1176
+    },
+    {
+        "sha256":  "f318e9e93758afb99b9d11bb4e558e13a1d17d52654a58db68445cbf91e8766d",
+        "file":  "collect.cjs",
+        "bytes":  2893
+    },
+    {
+        "sha256":  "683c261e1a06a12c5df7ae7af335d2d7a5244cceb31fff265982bd21ee9d4c0c",
+        "file":  "probe.mjs",
+        "bytes":  11018
+    },
+    {
+        "sha256":  "f55f22a001f400ccf1f1044940e2da04ebf459c040ffe86e451524be1b5c5402",
+        "file":  "probe-result.json",
+        "bytes":  4014
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "normal.stdout.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "c7a10f496beb885b1f3130a5a459ac34d43aa77cc658f3562f5cc4aaee4dcc8e",
+        "file":  "normal.stderr.log",
+        "bytes":  251
+    },
+    {
+        "sha256":  "ec04899a3a4277cef363ed495ff77ce921a4b2c6cc20a64232bbed6082b4110a",
+        "file":  "source-evidence.json",
+        "bytes":  20497
+    },
+    {
+        "sha256":  "0a053e4052640c3c65e09ac8acd8bf6e2d64931c0c6db2e809151ca76f25245d",
+        "file":  "product-source-manifest.json",
+        "bytes":  1904
+    },
+    {
+        "sha256":  "365c7f5ce5de30599b856febed147d41a6f945da7fdf7f8d3aa5f2635052adae",
+        "file":  "execution-record.json",
+        "bytes":  592
+    },
+    {
+        "sha256":  "61522a47d093d77d9631179b7311ddfbe8d154d039d93ade69b6c63019c1695b",
+        "file":  "cleanup.json",
+        "bytes":  515
+    },
+    {
+        "sha256":  "2d8073f46886165cca7b8dab361da564c1029185f0f926545492ca1c6dba3989",
+        "file":  "syntax.json",
+        "bytes":  563
+    }
+]

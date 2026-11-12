@@ -1,0 +1,112 @@
+{
+  "binary": "C:/Program Files/nodejs/node_global/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+  "sha256": "345996b4bdbae21d817f750fae2f34cbf8d81224a5444c78136091d121beb298",
+  "version": "2.1.322",
+  "source": [
+    {
+      "name": "init-only-option",
+      "offset": 310304900,
+      "length": 650,
+      "sha256": "da7a4accde0b073e31d14cb8b21601386c416090691f5236a7f509a7df19fe89",
+      "text": " normally. Sets CLAUDE_CODE_SAFE_MODE=1.\",()=>!0).addOption(new Ps(\"--init\",\"Run Setup hooks with init trigger, then continue\").hideHelp()).addOption(new Ps(\"--init-only\",\"Run Setup and SessionStart:startup hooks, then exit\").hideHelp()).addOption(new Ps(\"--maintenance\",\"Run Setup hooks with maintenance trigger, then continue\").hideHelp()).addOption(new Ps(\"--output-format <format>\",'Output format (only works with --print): \"text\" (default), \"json\" (single result), or \"stream-json\" (realtime streaming)').choices([\"text\",\"json\",\"stream-json\"])).addOption(new Ps(\"--json-schema <schema>\",'JSON Schema for structured output validation (only works "
+    },
+    {
+      "name": "init-only-bind",
+      "offset": 309951980,
+      "length": 650,
+      "sha256": "7ca8d9e83ede1d9d5e1e0f4b02c9936e71638e9682d585f5cf543e5d0fc64002",
+      "text": "et s=ePn(Tt);if(s)return kn(`Error: Invalid --agents configuration:\n${s}${nt?`\n(read from ${nt})`:\"\"}`)}let Re=o.agent;if(Re)process.env.CLAUDE_CODE_AGENT=Re;let{outputFormat:B,inputFormat:te}=o,ie=bt().viewMode,ge=iVe(),ue=o.verbose??(ie?ie===\"verbose\":ge?!1:Ii(\"verbose\",!1).value),$e=o.print,Ue=o.init??!1,rt=o.initOnly??!1,Vo=o.maintenance??!1;gra(!$e&&process.stdout.isTTY===!0,(s)=>{console.log(s)});let io=o.disableSlashCommands||!1;J3s(io);let Yo=jCi(o.autocompact),Ko=h4t()?o.worktree:void 0,ao=typeof Ko===\"string\"?Ko:void 0,ke=Ko!==void 0,Dn;if(ao){let s=xio(ao);if(s!==null)Dn=s,ao=void 0}let xn=h4t()&&o.tmux===!0;if(xn){if(!ke)return kn"
+    },
+    {
+      "name": "init-only-exit",
+      "offset": 309993350,
+      "length": 800,
+      "sha256": "bc4d96b068d0fe330cb92c44c262dbcf70a6418d5a3e512ef1ae4d11595a5841",
+      "text": "{deferToCleanup:I,storageV5:S})}),Bo(\"action_after_plugins_init\");let Zd=rt||Ue?\"init\":Vo?\"maintenance\":null;if(rt)return yM(),await Age(K,{kind:\"setup\",trigger:\"init\",forceSyncExecution:!0,storageV5:S,credentials:y}),await Age(K,{kind:\"session-start\",source:\"startup\",forceSyncExecution:!0,storageV5:S,credentials:y}),la(0),{kind:\"exited\"};let Oi={allowedTools:me,appendSystemPrompt:It,appendSystemPromptCli:zo,appendSystemPromptHead:ld,asWrittenMcpEntries:bo,claudeaiConfigPromise:on,cliAgents:Rd,credentials:y,currentCwd:Io,debug:A,jsonSchema:mt,sdkUrl:Oe,sessionMirror:no,systemPrompt:Xo,systemPromptCli:Xn,thinkingConfig:We,thinkingConfigExplicit:xo,thinkingDisplayFlag:Pr,thinkingEnabled:Qd,advisorModel:mn,agentCli:Re,agentDefinitions:cn,agentSetting:_r,autoCompactWindow:Yo,cloudAttachId:Pt,c"
+    },
+    {
+      "name": "explicit-settings-file",
+      "offset": 304693520,
+      "length": 1900,
+      "sha256": "b5fd1f234649e6dcabf7b13e5a2e357da6b8c0a6b29fdedec7ddef5f7ab7a5d7",
+      "text": "function uba(e){try{let r=e.trim(),a=r.startsWith(\"{\")&&r.endsWith(\"}\"),g;if(a){let o=Ze(r);if(!o)return kn(\"Error: Invalid JSON provided to --settings\");let s=LIr(o);g=C$e(\"claude-settings\",\".json\",{contentHash:s}),m3s(s)}else{let o=e,s=e,c;try{if(zT(e))o=mo(ae(),e).resolvedPath,s=o;else{let n=gx(ae(),e);o=n.resolvedPath,s=P(n.linksResolvedPath??n.resolvedPath)}c=iU(o,fp)}catch(n){if(PLo(n))return kn(`Error: Cannot use settings file ${e}: ${d(n)}`);if(K(n))return kn(`Error: Settings file not found: ${o}`);if(v(n)===\"ERR_FILE_TOO_LARGE\")return kn(`Error: Settings file exceeds the ${fp/1048576}MiB limit: ${o}`);if(khe(n)||kU(n))return kn(`Error: Cannot use settings file (${d(n)}): ${o}`);throw n}let f=i.CLAUDE_CODE_BRIDGE_SETTINGS_BINDING,m=f?.slice(f.indexOf(\":\")+1)??\"\",u=h(i.CLAUDE_JOB_DIR??\"\"),p=i.CLAUDE_CODE_SESSION_KIND===\"bg\"&&/^[0-9a-f]{8}$/.test(u)?`Run \\`claude respawn ${u}\\` in a terminal`:\"Restart `claude remote-control`\";if(f!==void 0&&!(/^[0-9a-f]{64}:/.test(f)&&E(m)))return kn(`Error: The settings file ${e} can't be checked, because what Remote Control recorded of it is damaged, so this session did not start. ${p} to use it as it is now.`);if((e===m||s===m)&&gvo(s,c)!==f)return kn(`Error: The settings file ${e} has changed since Remote Control started, so this session did not start. ${p} to use it as it is now.`);g=s,h3s(c)}u3s(g),Zn()}catch(r){if(r instanceof Error)t(`Error processing --settings: ${d(r)}`,{level:\"error\"});return kn(`Error processing settings: ${d(r)}`)}}function fba(e){let r=Ze(e.trim(),!1);if(!D(r)){t(\"--managed-settings ignored: invalid JSON object\",{level:\"warn\"}),RNo(!0);return}let{tier:a,organization:g,memberLost:o}=N8i(r);if(o)RNo(!0);g3s(a,g),Zn()}function l(e){try{let r=fKn(e);DNo(r),Zn()}catch(r){if(r instanceof Error)t(`Invalid --setting-sources flag: ${d(r)}`,{level:\"error\"});return kn(`Error processing --setting-sources: ${d("
+    },
+    {
+      "name": "empty-sources-retain-flags",
+      "offset": 289444459,
+      "length": 1300,
+      "sha256": "17afc9f65437e9f1ad9e034a658b6f4b411ff7fcd5d4fa93cd605ee7e9b64e1d",
+      "text": "function fKn(e){if(e===\"\")return[];let n=e.split(\",\").map((o)=>o.trim()),t=[];for(let o of n){let i=r.find(([s])=>s===o);if(!i){let s=r.map(([c])=>c).join(\", \");throw Error(`Invalid setting source: ${o}. Valid options are: ${s}`)}t.push(i[1])}return t}function g(e){let n=r.filter(([,t])=>e.includes(t)).map(([t])=>t);return n.length===r.length?void 0:n.join(\",\")}function nPe(){if(eC())return;return g(SOe())}function lWs(){let e=nPe();return e===void 0?[]:[`--setting-sources=${e}`]}function $o(){let e=Vot(),n=Zo();if(n.enabledSources?.allowed===e)return n.enabledSources.result;let t=new Set(e);t.add(\"flagSettings\"),t.add(\"policySettings\");let o=ci.filter((i)=>t.has(i));return n.enabledSources={allowed:e,result:o},o}function qt(e){return $o().includes(e)}var Yb=[\"userSettings\",\"projectSettings\",\"localSettings\"],sx=[\"projectSettings\",\"localSettings\"],Lf=new Set(sx),u={userSettings:\"user\",projectSettings:\"project\",localSettings:\"local\"},r=Yb.map((e)=>[u[e],e]);var $me=[\"localSettings\",\"projectSettings\",\"userSettings\"],pKn=\"--settings (inline JSON)\",YOa=[\"auto\",\"bypassPermissions\"],kIo=\"organizationFreeFormSettings\";\nexport{Zo,tW,Zn,cKn,kia,via,Eia,Tia,AK,Cia,WUr,ci,eA,uKn,FT,aWs,fKn,nPe,lWs,$o,qt,Yb,sx,Lf,$me,pKn,YOa,kIo};\n\u0000// @bun @bytecode\n// (c) Anthropic PBC. All rights reserved. "
+    },
+    {
+      "name": "session-start-dispatch",
+      "offset": 309860578,
+      "length": 600,
+      "sha256": "ba510fc2705369dda60b6b06c15515d52b84e014726e24a7e110de8bd2ba7490",
+      "text": "function Age(e,o){switch(o.kind){case\"session-start\":{let n=await qce(e,o.source,{sessionId:o.sessionId,agentType:o.agentType,model:o.model,forceSyncExecution:o.forceSyncExecution,orphaned:o.orphaned,newPluginsOnly:o.newPluginsOnly,storageV5:o.storageV5,credentials:o.credentials});if(o.orphaned?.aborted)return n;let r=PJt();if(r)D7t(r);return n}case\"setup\":return APi(e,o.trigger,{forceSyncExecution:o.forceSyncExecution,storageV5:o.storageV5,credentials:o.credentials})}}function Br(e,o){if(!o)return e;if(!e)return o;return`${e.replace(/\\r?\\n$/,\"\")}\n\n${o}`}import{randomUUID as Dc}from\"crypto\";fu"
+    },
+    {
+      "name": "session-start-matcher",
+      "offset": 302628350,
+      "length": 1250,
+      "sha256": "a05eb4dd2d91947a8e2b767aec7174b93067adfa925d0b93cd2c02c9f5174c93",
+      "text": "r S9r=_De.raiseSessionEnd;var rya=_De.setSessionEndRaiser;var kDe=\"startup-hook-hold\";function Tcs(e,n,r,s,h,y,S,w=Eu,N,V,Y,ke,ne,ve){let Ce=r!==void 0?{id:wE(r),project:e.project}:e,Re={...Op(Ce,_y()),hook_event_name:\"SessionStart\",source:n,agent_type:h,model:y,session_title:s??by(Ce.id),...V};return w9r({session:e,hookInput:Re,matchQuery:n,signal:S,timeoutMs:w,forceSyncExecution:N,agentContext:Y,selection:ke,storageV5:ne,credentials:ve})}async function*w9r({session:e,hookInput:n,matchQuery:r,signal:s,timeoutMs:h,forceSyncExecution:y,storageV5:S,credentials:w,agentContext:N,selection:V}){RC(\"hook_exec\",kDe);try{yield*AD({session:e,hookInput:n,toolUseID:xpt(),matchQuery:r,signal:s,timeoutMs:h,forceSyncExecution:y,agentContext:N,...V,storageV5:S,credentials:w})}finally{AC(\"hook_exec\",kDe)}}async function*Ccs(e,n,r,s=Eu,h,y,S){let w={...Op(e,_y()),hook_event_name:\"Setup\",trigger:n};RC(\"hook_exec\",kDe);try{yield*AD({session:e,hookInput:w,toolUseID:xpt(),matchQuery:n,signal:r,timeoutMs:s,forceSyncExecution:h,storageV5:y,credentials:S})}finally{AC(\"hook_exec\",kDe)}}async function*Rlo(e,n,r,s,h=Eu,y,S,w){let N={...Op(e.session,_y()),hook_event_name:\"SubagentStart\",agent_id:n,agent_type:r};yield*AD({session:e.session,hookInput:N,toolUseI"
+    },
+    {
+      "name": "hooks-global-enable-gate",
+      "offset": 301183510,
+      "length": 1200,
+      "sha256": "7efe647f97587967cdf9b6fe4101613663d90cb8098ef24db0827ffc9cab5f21",
+      "text": "urn e.pendingHookSessionTitle=void 0,n}async function qce(e,n,{sessionId:r,sessionTitle:s,agentType:h,model:y,forceSyncExecution:S,resumedMessages:w,storageV5:N,credentials:V,signal:Y,orphaned:ke,agentContext:ne,newPluginsOnly:ve,envFileSessionId:Ce,progress:Re,holdHooksUntil:xe}={}){let He=w!==void 0?EOr(w,y,r,{credentials:V,storageV5:N}):void 0;if(hr(\"hooks\"))return[];if(xe!==void 0){if(await xe(),ke?.aborted)return[]}let Ne=wMe(),Ke=Re?.rows??[],Je=Re?.additionalContexts??[],st=[],tt,pt=!1,Tt=!Ne.hasDispatched&&(n===\"startup\"||n===\"resume\"&&w?.length===0)&&ne===void 0&&ve===void 0;Ne.hasDispatched=!0;let _t=Tcs(e,n,r,s,h??OS(),y,Y,void 0,S,He,ne,{newPluginsOnly:ve,envFileSessionId:Ce,launcherHookEnv:J4t(Tt),onMatched:(wt,It)=>{if(Ne.hooksDispatched+=It,n===\"compact\")return;let Rt=ve?[]:Gst(Ne,wt).stoodFor.values();for(let Dt of Rt)Ne.pluginsSucceeded.add(Dt);for(let Dt of wt)Ne.pluginsCovered.set(Dt.pluginId,Un(Dt.pluginName))}},N,V);if(I_()&&(ro()||e0()===null))t(ro()?\"Skipping plugin hooks - safe mode disables installed plugins (managed settings-file hooks still run; built-in plugins load regardless)\":\"Skipping plugin hooks - allowManagedHooksOnly is enabled and no managed plu"
+    },
+    {
+      "name": "workspace-trust-gate",
+      "offset": 302724650,
+      "length": 1050,
+      "sha256": "1dbb661c0aefb7cae612733f7c19f748345aa09300854d88e77c08238097954f",
+      "text": "t r=n.filter(({hook:s})=>YSr(s));return new Map(r.length>0&&e()?r.map(({hook:s,typeName:h})=>[s,h??bV(s)]):[])}async function*v8r({session:e,hookInput:n,extendedHookInput:r,toolUseID:s,matchQuery:h,signal:y,timeoutMs:S=Eu,toolUseContext:w,sessionHooks:N,messages:V,forceSyncExecution:Y,suppressPerInvocationTelemetry:ke,managedHooksOnly:ne,skipSessionFunctionHooks:ve,sessionFunctionHooksOnly:Ce,managedHooksExcluded:Re,askedAbove:xe,newPluginsOnly:He,onMatched:Ne,envFileSessionId:Ke,launcherHookEnv:Je,launcherHooksOnly:st,storageV5:tt,credentials:pt,agentContext:Tt}){let _t=n.hook_event_name,wt=h?`${_t}:${h}`:_t,It=w?.storageV5??tt,Rt=w?.credentials??pt;if(yz()){t(`Skipping ${wt} hook execution - workspace trust not accepted`);return}let Dt=w?w.sessionHooksRegistry:N,Ut=w?.getAppState(),Zt=w?.remoteCall!==void 0,an=rf(()=>Fyr(w)),mn=Db(w,_t,e.id),kn=w?.remoteCall!==void 0&&UM(Dt,mn,_t,{managedHooksOnly:ne}).length>0?await r8r(w.remoteCall,w.storageV5,Ut):void 0,oo=Zt||!A7()?void 0:await rKn(It),vn=jg()?.owedList(_t,n);if(vn!==void 0)awai"
+    },
+    {
+      "name": "trust-noninteractive",
+      "offset": 292197650,
+      "length": 850,
+      "sha256": "db060ef633834360d877a1d9f4cd36ef6546707eb7b536d039fbadbf0d3b1ecb",
+      "text": "ialogSeen\",\"workflowSizeGuideline\"];function LPa(e){return tPo.includes(e)}var XSa=[\"allowedTools\",\"hasTrustDialogAccepted\"];function HGn(){ve().setTrustAccepted(!1)}function Vs(){if(zi())return!1;let e=ve();if(e.trustAccepted)return!0;let n=JD();if(n)e.setTrustAccepted(!0);return n}function NC(){if(ye())return!0;return Vs()}function og(e){let n=e??Bs();return n!==null&&Adn(n)}function Adn(e){return oUe(sUe(e))}function $a(){return q()||ame()?{}:fe()}var ime=\"no workspace trust record counts in this process, because CLAUDE_CODE_IGNORE_PERSISTED_TRUST is set (a self-hosted runner sets it when started with --trust-workspace false, and for a session that starts without the project setting source)\";function ame(){return rIo()}function oUe(e){if(K6s(e))return!1;return $a().projects?.[e]?.hasTrustDialogAccepted===!0}function _0(e){return sUe(e?"
+    },
+    {
+      "name": "native-http-dispatch",
+      "offset": 302738550,
+      "length": 850,
+      "sha256": "0d835c8781f71a6dfa3238c48b375c0fe87a125a64422ca50ecc41bdfcd0900e",
+      "text": "e===\"hook_success\"||Yc.type===\"hook_non_blocking_error\")Yc.command=wu,Yc.durationMs=Date.now()-td}yield Mc,au?.();return}if(fr.type===\"http\"){sTe(yl,wt,_t);let gu=await(Ki?X6e(El,oa.sent,Aa,{hookIndex:Ci,toolUseID:s}):ZMt)(fr,_t,La,y,S,kn&&r9t(kn.env),kn?void 0:nKn(fr),yc!==void 0);if(au?.(),gu.aborted){Fm({hookId:yl,hookName:wt,hookEvent:_t,output:\"Hook cancelled\",stdout:\"\",stderr:\"\",exitCode:void 0,outcome:\"cancelled\"}),yield{message:on({type:\"hook_cancelled\",hookName:wt,toolUseID:s,hookEvent:_t,command:wu,timedOut:!y?.aborted,timeoutMs:fr.timeout?fr.timeout*1000:S}),outcome:\"cancelled\",hook:fr};return}let ah=gu.withheld===!0&&q();if(ah&&_t===\"PermissionRequest\"){Fm({hookId:yl,hookName:wt,hookEvent:_t,output:gu.error??\"\",stdout:\"\",stderr:gu.error??\"\",exitCode:void 0,outcome:\"error\"}),yield lko(fr);return}if(ah&&_t===\"PreToolUse\"){Fm({ho"
+    },
+    {
+      "name": "native-http-options",
+      "offset": 302604300,
+      "length": 950,
+      "sha256": "b1350adf6c07f715fa1fa6e44c8000a5bd0ce7f7b3c19cb5675af56a7037f4af",
+      "text": "\"tool_container\":\"other\"),mode:f(rW(e)?\"block\":\"continue\")}),Tt)throw Je.error}let st=`Hooks: HTTP hook POST${w?\"\":` to ${e.url}`}`;if(Re)t(`${st} (via sandbox proxy :${Re.port})`);else if(xe)t(`${st} (via env-var proxy)`);else t(st);let tt=await vd.post(e.url,r,{headers:Ce,signal:ne,responseType:\"text\",validateStatus:()=>!0,maxRedirects:0,proxy:Re??!1,lookup:Ke?azn:void 0});ve();let pt=tt.data??\"\";return t(`Hooks: HTTP hook response status ${tt.status}, body length ${pt.length}`),{ok:tt.status>=200&&tt.status<300,statusCode:tt.status,body:pt}}catch(Ce){if(ve(),ne.aborted)return{ok:!1,body:\"\",aborted:!0};let Re=Xn(Ce),xe=w?`the request failed${Re===void 0?\"\":` (${Re})`}`:d(Ce);return t(`Hooks: HTTP hook error: ${xe}`,{level:\"error\"}),{ok:!1,body:\"\",error:xe}}}var uzn=\"hook-dispatch-hold\",e9r=60000,czn=1200000,t9r=180000,n9r=new Map([[\"command\",\"num_command\"],[\"prompt\",\"num_prompt\"],[\"agent\",\"num_agent\"],[\"http\",\"num_http\"],[\"mcp_tool\",\""
+    },
+    {
+      "name": "http-url-env-guard",
+      "offset": 302602361,
+      "length": 2100,
+      "sha256": "57ad6a4c71c21b14dd8eccbe75686ab0ed0b13ed24f2a9ef6657cfdcd047a363",
+      "text": "async function ZMt(e,n,r,s,h=Eu,y,S,w,{isRepoHookOfThisContainer:N,flagLists:V}={}){if(Od()&&N!==!0)return t(\"HTTP hook not sent: claude mcp serve --transport http never sends HTTP hooks but those that its session asks it to send.\",{level:\"warn\"}),{ok:!1,body:\"\",error:\"HTTP hook not sent: claude mcp serve --transport http never sends HTTP hooks but those that its session asks it to send.\",withheld:!0};if(q())return a(Error(\"an HTTP hook got past keepWhileDiskless in a diskless session and was not sent\")),{ok:!1,body:\"\",withheld:!0,error:`HTTP hook not sent: ${psn}`};let Y=QXr(V);if(Y.allowedUrls!==void 0){if(!Y.allowedUrls.some((Re)=>_5(e.url,Re))){let Re=`HTTP hook blocked: ${w?\"its URL\":e.url} does not match any pattern in allowedHttpHookUrls`;return t(Re,{level:\"warn\"}),{ok:!1,body:\"\",error:Re}}}let ke=e.timeout?e.timeout*1000:h,{signal:ne,cleanup:ve}=rs(s,{timeoutMs:ke});try{let Ce={\"Content-Type\":\"application/json\"};if(e.headers){let Tt=e.allowedEnvVars??[],_t=Y.allowedEnvVars!==void 0?Tt.filter((Dt)=>Y.allowedEnvVars.includes(Dt)):Tt,wt=new Set(_t),It=new Set(jjs().flatMap((Dt)=>Dt.httpHookAllowedEnvVars??[])),Rt=S?.blankList??e3();for(let[Dt,Ut]of Object.entries(e.headers))Ce[Dt]=ZXr(Ut,wt,It,y??S?.env,Rt)}let Re=await XXr(),xe=!Re&&Cm()!==void 0&&!cy(e.url),He=Cm(),Ne=y===void 0?void 0:Cm(y);if(y!==void 0&&(He!==Ne||(He!==void 0||Ne!==void 0)&&cy(e.url,Crt()??\"\")!==cy(e.url,Crt(y)??\"\")||VXr.some((Tt)=>process.env[Tt]!==y[Tt])))return t(\"HTTP hook not sent: this process's proxy, TLS trust or resolver settings differ from the person's own environment\",{level:\"warn\"}),ve(),{ok:!1,body:\"\",error:\"HTTP hook not sent: this process's proxy, TLS trust or resolver settings differ from the person's own environment\"};let Ke=!Re&&!xe,Je=Ke?szn(e.url):void 0;if(Je!==void 0){let Tt=k(YXr,!1);if(l(\"tengu_http_hook_blocked_address\",{hook_event:f(n),reason:f(Je.range),enabled:Tt,source:f(SV(e)?\"organization\":N===!0?\"tool_container\":\"other\"),mode:f(rW(e)?\"block\":\"continue\")}),Tt)throw Je.error}let st=`Hooks: HTTP hook POST${w?\"\":` to ${e.url}`}`;if(Re)t(`${st} (via sandbox p"
+    },
+    {
+      "name": "mcp-explicit-tls-ca",
+      "offset": 312829388,
+      "length": 914,
+      "sha256": "3a0c16a4a4d705ca408aa9b1410ad6f8a179ecd13091e15d7035bab0fd1e0f18",
+      "text": "e1g6hz.js\";import{t}from\"B:/~BUN/root/chunk-0jhvpnke.js\";import{Cm,_a}from\"B:/~BUN/root/chunk-gtrsh9fv.js\";import{Tme}from\"B:/~BUN/root/chunk-5e9rx446.js\";import{readFile as p}from\"fs/promises\";async function ice(r){if(Nro()?.serves?.(r))return{..._a({url:r}),proxy:!1,redirect:\"error\"};if(!Cm()){let e=Tme();if(e.HTTPS_PROXY&&URL.parse(r)?.protocol===\"https:\"){let n={url:e.HTTPS_PROXY,noProxy:e.NO_PROXY},i=_a({url:r,fallbackProxy:n});if(i.proxy===void 0||!e.SSL_CERT_FILE)return i;let a;try{a=await p(e.SSL_CERT_FILE,\"utf8\")}catch(o){t(`MCP agent-proxy fallback: failed to read CA bundle: ${o instanceof Error?o.message:String(o)}`,{level:\"warn\"})}return _a({url:r,fallbackProxy:{...n,ca:a}})}}return _a({url:r})}\nexport{ice};\n\u0000// @bun @bytecode\n// (c) Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements outlined here: https://code.claude.com/docs/en/legal-and-compliance.\n\n// Version: 2"
+    },
+    {
+      "name": "application-ca-file-read",
+      "offset": 290888660,
+      "length": 1840,
+      "sha256": "8455b801eb3d7397464672588b5f52c2e195f65054fe23409bfa950b3badddc8",
+      "text": "_OPTIONS --use-system-ca or --use-openssl-ca) leaves out the runtime's bundled roots, and ${K}. NODE_EXTRA_CA_CERTS only adds to the store; it does not count on its own.`,\"No certificate authority to trust\");if(s&&e.extraCACerts?.path===s){let S=e.extraCACerts.content,w=new Set(D.map((q)=>q.trim())),T=S.replace(/^\\n{1,2}|\\n{1,2}$/g,\"\").split(/\\n{1,2}(?=-----BEGIN CERTIFICATE-----)/).every((q)=>w.has(q));k=T?[]:re([{pem:S,source:\"NODE_EXTRA_CA_CERTS\"}],u,n,e.warnedExtraCerts,E),h=T?[S]:k,b=T||k.length>0,t(b?`CA certs: Appended extra certificates from NODE_EXTRA_CA_CERTS (${s})${T?\": all of them were already trusted from the CA store, so each is listed once\":\"\"}`:`CA certs: Nothing from NODE_EXTRA_CA_CERTS (${s}) is left to append`)}let x=Date.now(),X=e.servedCertificates.filter((S)=>!(new Date(S.validFrom).getTime()>x)&&new Date(S.validTo).getTime()>x),R=a||i.CLAUDE_CODE_DISABLE_LOOPED_CROSS_CERT_DROP?{list:D,alone:D,judged:void 0}:Tt(D,B,h,X),o=L([...R.list,...k]),y=0,_=a?{kept:o,dropped:0}:qe(o,(S,w)=>{if(y++,h.some((T)=>T.includes(S.trim())))be(\"selfNamed\",w,e.warnedExtraCerts)},E);return{list:_.kept,dropped:_.dropped,selfNamedDropped:y,storeCerts:R.alone,appendedExtraCerts:b,wantsBundled:d,wantsSystem:l,judged:R.judged,served:X}}function vt(e,a){e.trustOverrideSeen||=fe(),e.storeCertificates=void 0;let n=i.NODE_EXTRA_CA_CERTS;if(n&&e.extraCACerts?.path!==n)try{let O=ae().readFileSync(n,{encoding:\"utf8\"});e.extraCACerts={path:n,content:O}}catch(O){if(t(`CA certs: Failed to read NODE_EXTRA_CA_CERTS file (${n}): ${O}`,{level:\"error\"}),z(\"read_failed\"))m(\"ca_certs_load\",\"read_failed\")}let{list:r,dropped:s,selfNamedDropped:d,storeCerts:l,appendedExtraCerts:f,wantsBundled:A,wantsSystem:E,judged:F,served:M}=Ge(e,a,Y);if(F!==void 0)e.droppedCrossCertificates=F.dropped,e.servedCertificates=M.filter((O)=>F.looping.s"
+    }
+  ]
+}

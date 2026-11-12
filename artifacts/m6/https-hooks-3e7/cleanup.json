@@ -1,0 +1,23 @@
+﻿{
+    "knownDescendants":  [
+
+                         ],
+    "checkedAt":  "2026-11-12T11:00:19.9072309Z",
+    "knownPids":  [
+                      15212,
+                      38220
+                  ],
+    "liveKnown":  [
+
+                  ],
+    "additionalStops":  0,
+    "historical30336Touched":  false,
+    "ownedListener":  [
+
+                      ],
+    "certificateKeyFilesRemaining":  0,
+    "probeNamespace":  [
+
+                       ],
+    "privateRootsRemaining":  0
+}

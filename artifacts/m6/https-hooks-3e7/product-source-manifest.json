@@ -1,0 +1,60 @@
+{
+  "commit": "3e7c5283dc48d38496664f741b211c7f59151b90",
+  "product": [
+    {
+      "file": "deployment.mjs",
+      "sha256": "e572fd73bfb9f9bc05a7e09811cb5e132a678422e979ea3502f60bc1704064fb",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "agent-launch-runtime.mjs",
+      "sha256": "8adcd37290400c90cc5ea3886535fe4997208d83016c8777e07f8a5169bc8a6a",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "launch-spec.mjs",
+      "sha256": "0f3f24f2f735b0280e050e752c0106ddb15c575ea6fc51097479b77313cb968f",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "managed-launcher.mjs",
+      "sha256": "c754e34f547a7270a0742c4833e22472cebaae9ec0cf11200c63d216af1be1c0",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "hook-settings.mjs",
+      "sha256": "6366ae7cdf2f758ad127e66111630d1629193bbc7724fdfeec6ea696d9b7ff6e",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "hook-server.mjs",
+      "sha256": "f442e9b5ec83cf2ab88207a91f204686dd46d0e8c8267428be0f2f818c57b8e7",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "hook-interactions.mjs",
+      "sha256": "212a7cee9430ff27aa6d88fea788307ad479726488aefb3ce30355f37000fad7",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "hook/register.mjs",
+      "sha256": "de857da0f11ba1cbffff9e43d18e27f4437489d9aa9b8346589a39b58af290b6",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "hook/notify.mjs",
+      "sha256": "bc0d0115c36f18926f2b7da8ead31ec3eb3a3d313335678c8474ba951ba3c999",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "coordinator.mjs",
+      "sha256": "9f721df6e0aba95c4c43169398a74cfe3eb5255a04c07a6341a439acee6c4681",
+      "matchedFixedSource": true
+    },
+    {
+      "file": "native-mcp-coordinator.mjs",
+      "sha256": "dfb5e89c15888a7392738ef6deb71c8c089da8ad13c575be08314ae7bc9da62e",
+      "matchedFixedSource": true
+    }
+  ]
+}

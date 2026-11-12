@@ -1,0 +1,27 @@
+﻿[
+    {
+        "exitCode":  0,
+        "file":  "inspect.cjs",
+        "nativeClaudeStarted":  false
+    },
+    {
+        "exitCode":  0,
+        "file":  "range.cjs",
+        "nativeClaudeStarted":  false
+    },
+    {
+        "exitCode":  0,
+        "file":  "symbol.cjs",
+        "nativeClaudeStarted":  false
+    },
+    {
+        "exitCode":  0,
+        "file":  "collect.cjs",
+        "nativeClaudeStarted":  false
+    },
+    {
+        "exitCode":  0,
+        "file":  "probe.mjs",
+        "nativeClaudeStarted":  false
+    }
+]

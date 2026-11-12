@@ -1,0 +1,16 @@
+{
+  "program": "C:/Program Files/nodejs/node.exe",
+  "args": [
+    "artifacts/m6/https-hooks-3e7/probe.mjs"
+  ],
+  "observedProcessExitCode": 1,
+  "startedAt": "2026-11-12T10:47:02.182Z",
+  "finishedAt": "2026-11-12T10:47:03.783Z",
+  "actualClaudeCases": 1,
+  "normalClaudeCode": 0,
+  "wrongExecuted": false,
+  "noRepeat": true,
+  "globalTimeout": false,
+  "stdout": "Aggregate criteria are in probe-result.json; original Claude streams are normal.stdout.log and normal.stderr.log.",
+  "powershellProgressSeen": "CLIXML first-use module progress in wrapper output, not a Claude/TLS result."
+}
