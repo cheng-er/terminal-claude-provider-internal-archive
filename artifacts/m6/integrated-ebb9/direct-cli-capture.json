@@ -1,0 +1,5 @@
+{
+  "stdout": "{\n  \"agentId\": \"1eeb25cb-e665-48f4-852c-33f543f2fbaa\",\n  \"status\": \"completed\",\n  \"message\": \"Agent completed processing the message\"\n}\n",
+  "stderr": "",
+  "exitCode": 0
+}

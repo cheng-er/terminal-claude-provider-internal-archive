@@ -1,0 +1,6 @@
+﻿{
+    "ProcessId":  13428,
+    "ParentProcessId":  33388,
+    "CreationDate":  "\/Date(1794474717589)\/",
+    "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\home\" "
+}

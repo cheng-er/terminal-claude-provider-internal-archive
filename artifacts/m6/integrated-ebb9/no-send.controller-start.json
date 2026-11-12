@@ -1,0 +1,10 @@
+{
+  "startedAt": "2026-11-12T09:17:05.651Z",
+  "pid": 31112,
+  "program": "C:/Program Files/Paseo/Paseo.exe",
+  "args": [
+    "--disable-warning=DEP0040",
+    "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\tests\\m6\\no-send.integrated-ebb9.mjs"
+  ],
+  "deadlineMs": 90000
+}

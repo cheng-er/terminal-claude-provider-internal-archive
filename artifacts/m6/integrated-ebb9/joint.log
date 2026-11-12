@@ -1,0 +1,1581 @@
+TAP version 13
+# Subtest: MCP begins before same-adapter CLI completes at pre-ready, while takeover and second CLI stay blocked
+ok 1 - MCP begins before same-adapter CLI completes at pre-ready, while takeover and second CLI stay blocked
+  ---
+  duration_ms: 1264.4006
+  type: 'test'
+  ...
+# Subtest: MCP begins before same-adapter CLI completes at response, while takeover and second CLI stay blocked
+ok 2 - MCP begins before same-adapter CLI completes at response, while takeover and second CLI stay blocked
+  ---
+  duration_ms: 1142.3551
+  type: 'test'
+  ...
+# Subtest: CLI proof rejects clone mismatch without granting a new MCP receipt
+ok 3 - CLI proof rejects clone mismatch without granting a new MCP receipt
+  ---
+  duration_ms: 1151.8803
+  type: 'test'
+  ...
+# Subtest: CLI proof rejects agentId mismatch without granting a new MCP receipt
+ok 4 - CLI proof rejects agentId mismatch without granting a new MCP receipt
+  ---
+  duration_ms: 1090.3001
+  type: 'test'
+  ...
+# Subtest: CLI proof rejects runId mismatch without granting a new MCP receipt
+ok 5 - CLI proof rejects runId mismatch without granting a new MCP receipt
+  ---
+  duration_ms: 1107.6114
+  type: 'test'
+  ...
+# Subtest: CLI proof rejects epoch mismatch without granting a new MCP receipt
+ok 6 - CLI proof rejects epoch mismatch without granting a new MCP receipt
+  ---
+  duration_ms: 1063.3718
+  type: 'test'
+  ...
+# Subtest: CLI proof rejects generation mismatch without granting a new MCP receipt
+ok 7 - CLI proof rejects generation mismatch without granting a new MCP receipt
+  ---
+  duration_ms: 1111.4242
+  type: 'test'
+  ...
+# Subtest: CLI proof rejects pid mismatch without granting a new MCP receipt
+ok 8 - CLI proof rejects pid mismatch without granting a new MCP receipt
+  ---
+  duration_ms: 1013.7142
+  type: 'test'
+  ...
+# Subtest: CLI proof rejects phase mismatch without granting a new MCP receipt
+ok 9 - CLI proof rejects phase mismatch without granting a new MCP receipt
+  ---
+  duration_ms: 1105.9422
+  type: 'test'
+  ...
+# Subtest: CLI proof rejects attempt mismatch without granting a new MCP receipt
+ok 10 - CLI proof rejects attempt mismatch without granting a new MCP receipt
+  ---
+  duration_ms: 1079.846
+  type: 'test'
+  ...
+# Subtest: CLI proof rejects ids mismatch without granting a new MCP receipt
+ok 11 - CLI proof rejects ids mismatch without granting a new MCP receipt
+  ---
+  duration_ms: 1046.0822
+  type: 'test'
+  ...
+# Subtest: MCP settlement cannot revoke CLI proof and CLI cancellation cannot revoke a different active MCP
+ok 12 - MCP settlement cannot revoke CLI proof and CLI cancellation cannot revoke a different active MCP
+  ---
+  duration_ms: 1658.1887
+  type: 'test'
+  ...
+# Subtest: MCP final check rejects CLI cancellation during its initial async read
+ok 13 - MCP final check rejects CLI cancellation during its initial async read
+  ---
+  duration_ms: 1594.5666
+  type: 'test'
+  ...
+# Subtest: MCP final check rejects CLI cancellation during its upstream async read
+ok 14 - MCP final check rejects CLI cancellation during its upstream async read
+  ---
+  duration_ms: 1637.7507
+  type: 'test'
+  ...
+# Subtest: MCP final check rejects CLI cancellation during its final async read
+ok 15 - MCP final check rejects CLI cancellation during its final async read
+  ---
+  duration_ms: 1718.775
+  type: 'test'
+  ...
+# Subtest: reserved CLI proof is synchronously revoked on timeout while MCP awaits IO and writer registration cannot drain
+ok 16 - reserved CLI proof is synchronously revoked on timeout while MCP awaits IO and writer registration cannot drain
+  ---
+  duration_ms: 1968.4078
+  type: 'test'
+  ...
+# Subtest: IPC loss after request ack withdraws CLI proof before MCP final IO check
+ok 17 - IPC loss after request ack withdraws CLI proof before MCP final IO check
+  ---
+  duration_ms: 1910.3068
+  type: 'test'
+  ...
+# Subtest: result settlement lock timeout revokes CLI before a blocked MCP getter resumes
+ok 18 - result settlement lock timeout revokes CLI before a blocked MCP getter resumes
+  ---
+  duration_ms: 1834.4002
+  type: 'test'
+  ...
+# Subtest: result write failure revokes CLI before the next recovery-lock holder can borrow its proof
+ok 19 - result write failure revokes CLI before the next recovery-lock holder can borrow its proof
+  ---
+  duration_ms: 1769.0614
+  type: 'test'
+  ...
+# Subtest: failed writer stage cannot authorize MCP by replaying its last exact in-flight row
+ok 20 - failed writer stage cannot authorize MCP by replaying its last exact in-flight row
+  ---
+  duration_ms: 875.4196
+  type: 'test'
+  ...
+# Subtest: failed request stage cannot authorize MCP by replaying its last exact in-flight row
+ok 21 - failed request stage cannot authorize MCP by replaying its last exact in-flight row
+  ---
+  duration_ms: 1005.0538
+  type: 'test'
+  ...
+# Subtest: failed result stage cannot authorize MCP by replaying its last exact in-flight row
+ok 22 - failed result stage cannot authorize MCP by replaying its last exact in-flight row
+  ---
+  duration_ms: 894.0845
+  type: 'test'
+  ...
+# Subtest: reservation save followed by lease release failure leaves in-flight but no active proof or listener
+ok 23 - reservation save followed by lease release failure leaves in-flight but no active proof or listener
+  ---
+  duration_ms: 655.8153
+  type: 'test'
+  ...
+# Subtest: durable CLI removes listeners and late callbacks cannot revoke MCP or kill the original wait
+ok 24 - durable CLI removes listeners and late callbacks cannot revoke MCP or kill the original wait
+  ---
+  duration_ms: 966.7187
+  type: 'test'
+  ...
+# Subtest: real C loopback admits new MCP while original CLI stays in flight at pre-ready
+ok 25 - real C loopback admits new MCP while original CLI stays in flight at pre-ready
+  ---
+  duration_ms: 908.0972
+  type: 'test'
+  ...
+# Subtest: real C loopback admits new MCP while original CLI stays in flight at response
+ok 26 - real C loopback admits new MCP while original CLI stays in flight at response
+  ---
+  duration_ms: 920.7755
+  type: 'test'
+  ...
+# Subtest: fixed C snapshot override validates reviewed bytes rather than accepting another transport
+ok 27 - fixed C snapshot override validates reviewed bytes rather than accepting another transport
+  ---
+  duration_ms: 545.08
+  type: 'test'
+  ...
+# Subtest: default send releases the admission lock, preserves argv and waits beyond the admission deadline
+ok 28 - default send releases the admission lock, preserves argv and waits beyond the admission deadline
+  ---
+  duration_ms: 2388.3222
+  type: 'test'
+  ...
+# Subtest: post-admission wait may read after run changes but cannot perform another business write
+ok 29 - post-admission wait may read after run changes but cannot perform another business write
+  ---
+  duration_ms: 811.5883
+  type: 'test'
+  ...
+# Subtest: original stdout and late wait exit status remain unchanged
+ok 30 - original stdout and late wait exit status remain unchanged
+  ---
+  duration_ms: 803.1053
+  type: 'test'
+  ...
+# Subtest: explicit original-method rejection settles rejection and does not cause automatic retry
+ok 31 - explicit original-method rejection settles rejection and does not cause automatic retry
+  ---
+  duration_ms: 792.9693
+  type: 'test'
+  ...
+# Subtest: changed binary/module pin and incorrect hook identity prevent a send
+ok 32 - changed binary/module pin and incorrect hook identity prevent a send
+  ---
+  duration_ms: 844.6038
+  type: 'test'
+  ...
+# Subtest: duplicate authenticated admission is idempotent and forged IPC cannot authorize a send result
+ok 33 - duplicate authenticated admission is idempotent and forged IPC cannot authorize a send result
+  ---
+  duration_ms: 1452.4273
+  type: 'test'
+  ...
+# Subtest: admission receipt write failure blocks run changes and does not release the CLI into its wait
+ok 34 - admission receipt write failure blocks run changes and does not release the CLI into its wait
+  ---
+  duration_ms: 693.7964
+  type: 'test'
+  ...
+# Subtest: stdout that resembles an admission response never settles an unknown in-flight send
+ok 35 - stdout that resembles an admission response never settles an unknown in-flight send
+  ---
+  duration_ms: 1955.8079
+  type: 'test'
+  ...
+# Subtest: after admission a dead parent leaves a read-only child and a durable settled result
+ok 36 - after admission a dead parent leaves a read-only child and a durable settled result
+  ---
+  duration_ms: 841.0621
+  type: 'test'
+  ...
+# Subtest: actual official CLI uses the pinned original method, retains default wait/output and adds no finish subscription
+ok 37 - actual official CLI uses the pinned original method, retains default wait/output and adds no finish subscription
+  ---
+  duration_ms: 13075.0206
+  type: 'test'
+  ...
+# Subtest: a byte-identical but different client module cannot impersonate the CLI actual factory class
+ok 38 - a byte-identical but different client module cannot impersonate the CLI actual factory class
+  ---
+  duration_ms: 636.0943
+  type: 'test'
+  ...
+# Subtest: the shared admission primitive cannot be marked complete through its metadata callback
+ok 39 - the shared admission primitive cannot be marked complete through its metadata callback
+  ---
+  duration_ms: 362.1414
+  type: 'test'
+  ...
+# Subtest: writer-PID journal failure aborts before go and does not leave the parent awaiting an untracked child
+ok 40 - writer-PID journal failure aborts before go and does not leave the parent awaiting an untracked child
+  ---
+  duration_ms: 427.5643
+  type: 'test'
+  ...
+# Subtest: existing MCP complete settles while CLI waits outside the lease at pre-ready
+ok 41 - existing MCP complete settles while CLI waits outside the lease at pre-ready
+  ---
+  duration_ms: 1421.6926
+  type: 'test'
+  ...
+# Subtest: existing MCP unknown settles while CLI waits outside the lease at pre-ready
+ok 42 - existing MCP unknown settles while CLI waits outside the lease at pre-ready
+  ---
+  duration_ms: 1184.6467
+  type: 'test'
+  ...
+# Subtest: existing MCP complete settles while CLI waits outside the lease at response
+ok 43 - existing MCP complete settles while CLI waits outside the lease at response
+  ---
+  duration_ms: 1359.1715
+  type: 'test'
+  ...
+# Subtest: existing MCP unknown settles while CLI waits outside the lease at response
+ok 44 - existing MCP unknown settles while CLI waits outside the lease at response
+  ---
+  duration_ms: 1300.9718
+  type: 'test'
+  ...
+# Subtest: resident send returns failed not-started promptly without depending on a never-exiting child
+ok 45 - resident send returns failed not-started promptly without depending on a never-exiting child
+  ---
+  duration_ms: 1088.6063
+  type: 'test'
+  ...
+# NATIVE_CLI_CLEANUP_INCOMPLETE: f459a9fb-f01b-4cb4-a5a7-49c7d18969cf child 39400: kill-failed
+# Subtest: failed cleanup is observable and bounded without replacing the original admission error
+ok 46 - failed cleanup is observable and bounded without replacing the original admission error
+  ---
+  duration_ms: 2207.1351
+  type: 'test'
+  ...
+# Subtest: authority identity changes between registration and request deny the single write
+ok 47 - authority identity changes between registration and request deny the single write
+  ---
+  duration_ms: 908.8798
+  type: 'test'
+  ...
+# Subtest: authority generation changes between registration and request deny the single write
+ok 48 - authority generation changes between registration and request deny the single write
+  ---
+  duration_ms: 1005.0709
+  type: 'test'
+  ...
+# Subtest: spawned cancellation before any verified gate stays unknown even after own child cleanup
+ok 49 - spawned cancellation before any verified gate stays unknown even after own child cleanup
+  ---
+  duration_ms: 1707.6167
+  type: 'test'
+  ...
+# Subtest: late writer registration after cancel cannot go or resurrect its receipt
+ok 50 - late writer registration after cancel cannot go or resurrect its receipt
+  ---
+  duration_ms: 1243.4015
+  type: 'test'
+  ...
+# Subtest: late writer registration after changed-authority cannot go or resurrect its receipt
+ok 51 - late writer registration after changed-authority cannot go or resurrect its receipt
+  ---
+  duration_ms: 1076.9799
+  type: 'test'
+  ...
+# Subtest: late writer registration after registration-failure cannot go or resurrect its receipt
+ok 52 - late writer registration after registration-failure cannot go or resurrect its receipt
+  ---
+  duration_ms: 1077.1226
+  type: 'test'
+  ...
+# Subtest: cancellation after durable reservation but before spawn never creates a child
+ok 53 - cancellation after durable reservation but before spawn never creates a child
+  ---
+  duration_ms: 737.7961
+  type: 'test'
+  ...
+# Subtest: result settlement uses the original tuple after formal generation changes following ack
+ok 54 - result settlement uses the original tuple after formal generation changes following ack
+  ---
+  duration_ms: 1070.6832
+  type: 'test'
+  ...
+# Subtest: result lock failure retains original admission evidence and pending receipt without replay
+ok 55 - result lock failure retains original admission evidence and pending receipt without replay
+  ---
+  duration_ms: 1118.6759
+  type: 'test'
+  ...
+# Subtest: a lock release error after durable admitted cannot downgrade it or abort the original wait
+ok 56 - a lock release error after durable admitted cannot downgrade it or abort the original wait
+  ---
+  duration_ms: 991.6249
+  type: 'test'
+  ...
+# Subtest: real C loopback completes its long request while CLI is still waiting on its admitted write response
+ok 57 - real C loopback completes its long request while CLI is still waiting on its admitted write response
+  ---
+  duration_ms: 1152.5936
+  type: 'test'
+  ...
+# Subtest: standalone OS parent returns nonzero on ready-before-request cancel and closes only its child
+ok 58 - standalone OS parent returns nonzero on ready-before-request cancel and closes only its child
+  ---
+  duration_ms: 1180.7874
+  type: 'test'
+  ...
+# Subtest: standalone OS parent returns nonzero on ready-before-request timeout and closes only its child
+ok 59 - standalone OS parent returns nonzero on ready-before-request timeout and closes only its child
+  ---
+  duration_ms: 1787.2633
+  type: 'test'
+  ...
+# Subtest: actual generated runner returns timeout failure without zero exit or unsettled TLA
+ok 60 - actual generated runner returns timeout failure without zero exit or unsettled TLA
+  ---
+  duration_ms: 30923.4427
+  type: 'test'
+  ...
+# Subtest: Electron capture parent is explicitly rejected before it can silently omit the physical archive
+ok 61 - Electron capture parent is explicitly rejected before it can silently omit the physical archive
+  ---
+  duration_ms: 117.6388
+  type: 'test'
+  ...
+# Subtest: system Node capture parent pins the physical archive and still probes the actual Electron factory child
+ok 62 - system Node capture parent pins the physical archive and still probes the actual Electron factory child
+  ---
+  duration_ms: 1120.2472
+  type: 'test'
+  ...
+# Subtest: declared directory or missing pin inputs fail explicitly rather than disappearing through file filters
+ok 63 - declared directory or missing pin inputs fail explicitly rather than disappearing through file filters
+  ---
+  duration_ms: 588.1473
+  type: 'test'
+  ...
+# Subtest: same real adapter admits canonical default send beside long MCP and releases its lock before the original wait
+ok 64 - same real adapter admits canonical default send beside long MCP and releases its lock before the original wait
+  ---
+  duration_ms: 881.9422
+  type: 'test'
+  ...
+# Subtest: old standalone CLI still rejects every unresolved MCP and never receives the private concurrent allowance
+ok 65 - old standalone CLI still rejects every unresolved MCP and never receives the private concurrent allowance
+  ---
+  duration_ms: 408.6851
+  type: 'test'
+  ...
+# Subtest: initial async authority read revoke-active creates no new CLI receipt
+ok 66 - initial async authority read revoke-active creates no new CLI receipt
+  ---
+  duration_ms: 489.1863
+  type: 'test'
+  ...
+# Subtest: initial async authority read abort creates no new CLI receipt
+ok 67 - initial async authority read abort creates no new CLI receipt
+  ---
+  duration_ms: 496.6146
+  type: 'test'
+  ...
+# Subtest: initial async authority read getter-error creates no new CLI receipt
+ok 68 - initial async authority read getter-error creates no new CLI receipt
+  ---
+  duration_ms: 437.0758
+  type: 'test'
+  ...
+# Subtest: unknown orphan wrong identity formal generation and another unresolved CLI all reject before spawn
+ok 69 - unknown orphan wrong identity formal generation and another unresolved CLI all reject before spawn
+  ---
+  duration_ms: 2263.8461
+  type: 'test'
+  ...
+# Subtest: request-ack rechecks revoke-active after async authority reading without any original business write
+ok 70 - request-ack rechecks revoke-active after async authority reading without any original business write
+  ---
+  duration_ms: 769.1966
+  type: 'test'
+  ...
+# Subtest: request-ack rechecks abort after async authority reading without any original business write
+ok 71 - request-ack rechecks abort after async authority reading without any original business write
+  ---
+  duration_ms: 709.3571
+  type: 'test'
+  ...
+# Subtest: request-ack rechecks period after async authority reading without any original business write
+ok 72 - request-ack rechecks period after async authority reading without any original business write
+  ---
+  duration_ms: 668.1894
+  type: 'test'
+  ...
+# Subtest: request-ack rechecks getter-error after async authority reading without any original business write
+ok 73 - request-ack rechecks getter-error after async authority reading without any original business write
+  ---
+  duration_ms: 633.5235
+  type: 'test'
+  ...
+# Subtest: sender defensively copies trusted config rejects noncanonical commands and an old formal period
+ok 74 - sender defensively copies trusted config rejects noncanonical commands and an old formal period
+  ---
+  duration_ms: 775.9072
+  type: 'test'
+  ...
+# Subtest: actual changed code pin and a forged allowance fail before any CLI writer record
+ok 75 - actual changed code pin and a forged allowance fail before any CLI writer record
+  ---
+  duration_ms: 781.5692
+  type: 'test'
+  ...
+# Subtest: a child exiting before the audited observer gate is verified remains unknown
+ok 76 - a child exiting before the audited observer gate is verified remains unknown
+  ---
+  duration_ms: 972.925
+  type: 'test'
+  ...
+# Subtest: request-ack exempts only the exact original own CLI row after async IO
+ok 77 - request-ack exempts only the exact original own CLI row after async IO
+  ---
+  duration_ms: 635.4532
+  type: 'test'
+  ...
+# Subtest: CLI initial journal failure never publishes a premature write or settled ack
+ok 78 - CLI initial journal failure never publishes a premature write or settled ack
+  ---
+  duration_ms: 483.3419
+  type: 'test'
+  ...
+# Subtest: CLI request-ids journal failure never publishes a premature write or settled ack
+ok 79 - CLI request-ids journal failure never publishes a premature write or settled ack
+  ---
+  duration_ms: 626.8432
+  type: 'test'
+  ...
+# Subtest: CLI complete journal failure never publishes a premature write or settled ack
+ok 80 - CLI complete journal failure never publishes a premature write or settled ack
+  ---
+  duration_ms: 739.6406
+  type: 'test'
+  ...
+# Subtest: timeout cannot release the scoped lease while the async request check is still executing
+ok 81 - timeout cannot release the scoped lease while the async request check is still executing
+  ---
+  duration_ms: 1756.1396
+  type: 'test'
+  ...
+# Subtest: period cancellation after request ack keeps an unknown receipt even after the writer exits
+ok 82 - period cancellation after request ack keeps an unknown receipt even after the writer exits
+  ---
+  duration_ms: 802.3652
+  type: 'test'
+  ...
+# Subtest: real C loopback long MCP and child report finish while canonical CLI waits outside the shared lease
+ok 83 - real C loopback long MCP and child report finish while canonical CLI waits outside the shared lease
+  ---
+  duration_ms: 805.8607
+  type: 'test'
+  ...
+# Subtest: duplicate request cannot enter concurrent async request validation or receive a late ack
+ok 84 - duplicate request cannot enter concurrent async request validation or receive a late ack
+  ---
+  duration_ms: 993.7271
+  type: 'test'
+  ...
+# Subtest: launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct
+ok 85 - launch binds daemon agent rather than creator; terminal and CLI workspace remain distinct
+  ---
+  duration_ms: 403.1714
+  type: 'test'
+  ...
+# Subtest: missing authority, mismatched agent/workspace/cwd and provider session as identity fail
+ok 86 - missing authority, mismatched agent/workspace/cwd and provider session as identity fail
+  ---
+  duration_ms: 1624.0621
+  type: 'test'
+  ...
+# Subtest: ambiguous or inconsistent daemon target and launcher identity pollution fail
+ok 87 - ambiguous or inconsistent daemon target and launcher identity pollution fail
+  ---
+  duration_ms: 819.4435
+  type: 'test'
+  ...
+# Subtest: CLI missing path is reported separately from identity errors
+ok 88 - CLI missing path is reported separately from identity errors
+  ---
+  duration_ms: 2.4557
+  type: 'test'
+  ...
+# Subtest: recovery and run switch rebuild identity; stale persisted identity is rejected
+ok 89 - recovery and run switch rebuild identity; stale persisted identity is rejected
+  ---
+  duration_ms: 372.5733
+  type: 'test'
+  ...
+# Subtest: legacy jobs with no authority and stale current run fail with exit receipts
+ok 90 - legacy jobs with no authority and stale current run fail with exit receipts
+  ---
+  duration_ms: 564.2001
+  type: 'test'
+  ...
+# Subtest: fake Claude and generated paseo command propagate trusted identity, project workspace and exit status
+ok 91 - fake Claude and generated paseo command propagate trusted identity, project workspace and exit status
+  ---
+  duration_ms: 1217.8075
+  type: 'test'
+  ...
+# Subtest: Windows cmd CLI descriptors support Chinese space paths and arguments
+ok 92 - Windows cmd CLI descriptors support Chinese space paths and arguments
+  ---
+  duration_ms: 27.2879
+  type: 'test'
+  ...
+# Subtest: spawn errors and nonzero CLI exit remain visible
+ok 93 - spawn errors and nonzero CLI exit remain visible
+  ---
+  duration_ms: 860.4277
+  type: 'test'
+  ...
+# Subtest: terminal identity mismatch is refused; job env cannot inject terminal activity identity
+ok 94 - terminal identity mismatch is refused; job env cannot inject terminal activity identity
+  ---
+  duration_ms: 352.5753
+  type: 'test'
+  ...
+# Subtest: generated CLI wrapper keeps command failures observable and refuses obsolete jobs
+ok 95 - generated CLI wrapper keeps command failures observable and refuses obsolete jobs
+  ---
+  duration_ms: 1355.6732
+  type: 'test'
+  ...
+# Subtest: Windows cmd descriptor propagates exact Unicode arguments to a fake executable
+ok 96 - Windows cmd descriptor propagates exact Unicode arguments to a fake executable
+  ---
+  duration_ms: 138.918
+  type: 'test'
+  ...
+# Subtest: ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs
+ok 97 - ManagedOwner initial launch and recovery consume runtime authority and regenerate per-run jobs
+  ---
+  duration_ms: 88.9573
+  type: 'test'
+  ...
+# Subtest: actual local paseo command preserves supported inline shell quoting and literal special characters
+ok 98 - actual local paseo command preserves supported inline shell quoting and literal special characters
+  ---
+  duration_ms: 855.4603
+  type: 'test'
+  ...
+# Subtest: actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion
+ok 99 - actual local paseo --prompt-file preserves exact multiline UTF-8 bytes without shell expansion
+  ---
+  duration_ms: 961.5584
+  type: 'test'
+  ...
+# Subtest: generated direct descriptor preserves arbitrary argv and prompt-file through real child process
+ok 100 - generated direct descriptor preserves arbitrary argv and prompt-file through real child process
+  ---
+  duration_ms: 1358.9619
+  type: 'test'
+  ...
+# Subtest: inline percent-variable expansion occurs in the caller shell before the local command
+ok 101 - inline percent-variable expansion occurs in the caller shell before the local command
+  ---
+  duration_ms: 988.5371
+  type: 'test'
+  ...
+# Subtest: guarded run changes cannot cross a spawned CLI admission and old target never sends afterward
+ok 102 - guarded run changes cannot cross a spawned CLI admission and old target never sends afterward
+  ---
+  duration_ms: 1060.6413
+  type: 'test'
+  ...
+# Subtest: managed launcher publishes the shell-free descriptor for fake Claude subprocesses
+ok 103 - managed launcher publishes the shell-free descriptor for fake Claude subprocesses
+  ---
+  duration_ms: 998.0177
+  type: 'test'
+  ...
+# Subtest: MCP begin journals before synchronous receipt callback, unlocks while unresolved, and returns only trusted upstream
+ok 104 - MCP begin journals before synchronous receipt callback, unlocks while unresolved, and returns only trusted upstream
+  ---
+  duration_ms: 20.3896
+  type: 'test'
+  ...
+# Subtest: same adapter admits parallel requests only for complete current identity and exact generation
+ok 105 - same adapter admits parallel requests only for complete current identity and exact generation
+  ---
+  duration_ms: 35.4795
+  type: 'test'
+  ...
+# Subtest: recreated adapter cannot infer active ownership from live PID; orphan receipt survives restart
+ok 106 - recreated adapter cannot infer active ownership from live PID; orphan receipt survives restart
+  ---
+  duration_ms: 8.7533
+  type: 'test'
+  ...
+# Subtest: unknown is durable, idempotent, blocks new requests and cannot pass CLI reconciliation
+ok 107 - unknown is durable, idempotent, blocks new requests and cannot pass CLI reconciliation
+  ---
+  duration_ms: 17.8902
+  type: 'test'
+  ...
+# Subtest: settlement checks receipt identity request and generation, and is idempotent only for identical evidence
+ok 108 - settlement checks receipt identity request and generation, and is idempotent only for identical evidence
+  ---
+  duration_ms: 24.3205
+  type: 'test'
+  ...
+# Subtest: begin fails closed before disk for pending old generation and invalid upstream snapshots
+ok 109 - begin fails closed before disk for pending old generation and invalid upstream snapshots
+  ---
+  duration_ms: 18.6156
+  type: 'test'
+  ...
+# Subtest: async getters receive the same scoped lease and can read the real Windows private store under that lease
+ok 110 - async getters receive the same scoped lease and can read the real Windows private store under that lease
+  ---
+  duration_ms: 1355.5171
+  type: 'test'
+  ...
+# Subtest: synchronous getter compatibility includes the scoped lease and a final same-generation run read
+ok 111 - synchronous getter compatibility includes the scoped lease and a final same-generation run read
+  ---
+  duration_ms: 10.8267
+  type: 'test'
+  ...
+# Subtest: async snapshot errors missing values and changed generations create no new receipt and release the lease
+ok 112 - async snapshot errors missing values and changed generations create no new receipt and release the lease
+  ---
+  duration_ms: 31.1279
+  type: 'test'
+  ...
+# Subtest: async upstream getter rejects a foreign opaque lease without persisting an admission
+ok 113 - async upstream getter rejects a foreign opaque lease without persisting an admission
+  ---
+  duration_ms: 2.7308
+  type: 'test'
+  ...
+# Subtest: abort during local async IO does not release the lease early or create an admission
+ok 114 - abort during local async IO does not release the lease early or create an admission
+  ---
+  duration_ms: 38.8426
+  type: 'test'
+  ...
+# Subtest: abort during upstream async read prevents persistence after that read completes
+ok 115 - abort during upstream async read prevents persistence after that read completes
+  ---
+  duration_ms: 3.6896
+  type: 'test'
+  ...
+# Subtest: abort during final-run async read prevents persistence after that read completes
+ok 116 - abort during final-run async read prevents persistence after that read completes
+  ---
+  duration_ms: 2.8224
+  type: 'test'
+  ...
+# Subtest: begin owns the recovery lease throughout async reads and observes revocation before persistence
+ok 117 - begin owns the recovery lease throughout async reads and observes revocation before persistence
+  ---
+  duration_ms: 39.2666
+  type: 'test'
+  ...
+# Subtest: mutable run snapshot generation is copied before awaiting upstream IO and cannot silently renew authority
+ok 118 - mutable run snapshot generation is copied before awaiting upstream IO and cannot silently renew authority
+  ---
+  duration_ms: 2.5719
+  type: 'test'
+  ...
+# Subtest: request and upstream snapshots are copied so mutation during final async read cannot change the admitted tuple or target
+ok 119 - request and upstream snapshots are copied so mutation during final async read cannot change the admitted tuple or target
+  ---
+  duration_ms: 11.4537
+  type: 'test'
+  ...
+# Subtest: activity revoked by settlement timeout during upstream await is rechecked immediately before new admission
+ok 120 - activity revoked by settlement timeout during upstream await is rechecked immediately before new admission
+  ---
+  duration_ms: 49.4407
+  type: 'test'
+  ...
+# Subtest: activity revoked by settlement timeout during final-run await is rechecked immediately before new admission
+ok 121 - activity revoked by settlement timeout during final-run await is rechecked immediately before new admission
+  ---
+  duration_ms: 47.8867
+  type: 'test'
+  ...
+# Subtest: onReceipt throw or cancellation after durable begin leaves accessible unknown receipt
+ok 122 - onReceipt throw or cancellation after durable begin leaves accessible unknown receipt
+  ---
+  duration_ms: 21.9715
+  type: 'test'
+  ...
+# Subtest: completion failure retains in-flight record, removes active proof and preserves a later unknown
+ok 123 - completion failure retains in-flight record, removes active proof and preserves a later unknown
+  ---
+  duration_ms: 16.1223
+  type: 'test'
+  ...
+# Subtest: settlement lock timeout revokes activity after complete then unknown without clearing the durable request
+ok 124 - settlement lock timeout revokes activity after complete then unknown without clearing the durable request
+  ---
+  duration_ms: 89.2737
+  type: 'test'
+  ...
+# Subtest: settlement lock timeout revokes activity after complete without clearing the durable request
+ok 125 - settlement lock timeout revokes activity after complete without clearing the durable request
+  ---
+  duration_ms: 46.1284
+  type: 'test'
+  ...
+# Subtest: settlement lock timeout revokes activity after unknown without clearing the durable request
+ok 126 - settlement lock timeout revokes activity after unknown without clearing the durable request
+  ---
+  duration_ms: 51.0196
+  type: 'test'
+  ...
+# Subtest: a matching settlement that fails scoped lock acquisition also revokes activity before row matching
+ok 127 - a matching settlement that fails scoped lock acquisition also revokes activity before row matching
+  ---
+  duration_ms: 12.1699
+  type: 'test'
+  ...
+# Subtest: receipt read failure revokes matching activity even when the durable row cannot be inspected
+ok 128 - receipt read failure revokes matching activity even when the durable row cannot be inspected
+  ---
+  duration_ms: 15.1324
+  type: 'test'
+  ...
+# Subtest: failed settlement with any incorrect tuple cannot revoke either original active request
+ok 129 - failed settlement with any incorrect tuple cannot revoke either original active request
+  ---
+  duration_ms: 589.9881
+  type: 'test'
+  ...
+# Subtest: receipt result metadata rejects invalid shapes and evidence never stores request body or upstream capability
+ok 130 - receipt result metadata rejects invalid shapes and evidence never stores request body or upstream capability
+  ---
+  duration_ms: 18.5737
+  type: 'test'
+  ...
+# Subtest: malformed persisted MCP completion cannot impersonate a settled CLI or erase the run-change fence
+ok 131 - malformed persisted MCP completion cannot impersonate a settled CLI or erase the run-change fence
+  ---
+  duration_ms: 9.1658
+  type: 'test'
+  ...
+# Subtest: locked operations require this async call context, not another task in the same live process
+ok 132 - locked operations require this async call context, not another task in the same live process
+  ---
+  duration_ms: 3.1955
+  type: 'test'
+  ...
+# Subtest: opaque lease cannot be reactivated by escaped async descendants or used for another session or changed token
+ok 133 - opaque lease cannot be reactivated by escaped async descendants or used for another session or changed token
+  ---
+  duration_ms: 4.0815
+  type: 'test'
+  ...
+# Subtest: CLI overlap fails immediately with explicit unresolved code and never starts another official writer
+ok 134 - CLI overlap fails immediately with explicit unresolved code and never starts another official writer
+  ---
+  duration_ms: 6.7114
+  type: 'test'
+  ...
+# Subtest: C actual transport + durable adapter allows same-run child report during long RPC while blocking takeover
+ok 135 - C actual transport + durable adapter allows same-run child report during long RPC while blocking takeover
+  ---
+  duration_ms: 59.2805
+  type: 'test'
+  ...
+# Subtest: C actual transport close persists unknown and restart cannot erase or replay the live HTTP outcome
+ok 136 - C actual transport close persists unknown and restart cannot erase or replay the live HTTP outcome
+  ---
+  duration_ms: 20.1121
+  type: 'test'
+  ...
+# Subtest: C close settlement failure reports MCP_SETTLEMENT_FAILED and retains the durable receipt
+ok 137 - C close settlement failure reports MCP_SETTLEMENT_FAILED and retains the durable receipt
+  ---
+  duration_ms: 20.7213
+  type: 'test'
+  ...
+# Subtest: C close settlement lock timeout retains receipt and prevents subsequent admission after the unrelated lock releases
+ok 138 - C close settlement lock timeout retains receipt and prevents subsequent admission after the unrelated lock releases
+  ---
+  duration_ms: 43.6856
+  type: 'test'
+  ...
+# Subtest: standalone OS parent preserves no-send exit 0 and stdout/stderr bytes
+ok 139 - standalone OS parent preserves no-send exit 0 and stdout/stderr bytes
+  ---
+  duration_ms: 1534.2449
+  type: 'test'
+  ...
+# Subtest: generated OS parent preserves no-send exit 0 and stdout/stderr bytes
+ok 140 - generated OS parent preserves no-send exit 0 and stdout/stderr bytes
+  ---
+  duration_ms: 1453.9072
+  type: 'test'
+  ...
+# Subtest: standalone OS parent preserves no-send exit 2 and stdout/stderr bytes
+ok 141 - standalone OS parent preserves no-send exit 2 and stdout/stderr bytes
+  ---
+  duration_ms: 1308.5124
+  type: 'test'
+  ...
+# Subtest: generated OS parent preserves no-send exit 2 and stdout/stderr bytes
+ok 142 - generated OS parent preserves no-send exit 2 and stdout/stderr bytes
+  ---
+  duration_ms: 1516.0924
+  type: 'test'
+  ...
+# Subtest: normal no-send code survives exit before delayed/duplicate disconnect callbacks
+ok 143 - normal no-send code survives exit before delayed/duplicate disconnect callbacks
+  ---
+  duration_ms: 1504.0446
+  type: 'test'
+  ...
+# Subtest: normal no-send code survives close before delayed/duplicate disconnect callbacks
+ok 144 - normal no-send code survives close before delayed/duplicate disconnect callbacks
+  ---
+  duration_ms: 1402.0037
+  type: 'test'
+  ...
+# Subtest: disconnect stops new go/ack immediately, revokes proof and fails a live zero-request child after the window
+ok 145 - disconnect stops new go/ack immediately, revokes proof and fails a live zero-request child after the window
+  ---
+  duration_ms: 1701.6114
+  type: 'test'
+  ...
+# Subtest: cancel in the zero-request confirmation window never becomes help success
+ok 146 - cancel in the zero-request confirmation window never becomes help success
+  ---
+  duration_ms: 1727.9655
+  type: 'test'
+  ...
+# Subtest: deadline in the zero-request confirmation window never becomes help success
+ok 147 - deadline in the zero-request confirmation window never becomes help success
+  ---
+  duration_ms: 3555.1364
+  type: 'test'
+  ...
+# Subtest: late-request in the zero-request confirmation window never becomes help success
+ok 148 - late-request in the zero-request confirmation window never becomes help success
+  ---
+  duration_ms: 1665.1754
+  type: 'test'
+  ...
+# Subtest: a shutdown outside the 250ms confirmation window is conservatively failed
+ok 149 - a shutdown outside the 250ms confirmation window is conservatively failed
+  ---
+  duration_ms: 1602.6472
+  type: 'test'
+  ...
+# Subtest: disconnect during writer local IO cannot send late go or hide revocation
+ok 150 - disconnect during writer local IO cannot send late go or hide revocation
+  ---
+  duration_ms: 1118.878
+  type: 'test'
+  ...
+# NATIVE_CLI_CLEANUP_INCOMPLETE: d6373e64-14af-450b-9f97-6645ca5a6fef child 15764: timeout
+# Subtest: disconnect during writer local IO cannot send late go or hide IO failure
+ok 151 - disconnect during writer local IO cannot send late go or hide IO failure
+  ---
+  duration_ms: 1074.0696
+  type: 'test'
+  ...
+# NATIVE_CLI_CLEANUP_INCOMPLETE: cf6f64e3-5403-478f-ad99-3d85374229d7 child 25464: timeout
+# Subtest: claimed request without ack is failure even if child exits while authorization getter drains
+ok 152 - claimed request without ack is failure even if child exits while authorization getter drains
+  ---
+  duration_ms: 1088.2912
+  type: 'test'
+  ...
+# NATIVE_CLI_CLEANUP_INCOMPLETE: f5b06f58-a0a6-41d1-aad3-1c97cd508b01 child 43608: timeout
+# Subtest: exit evidence does not discard stdout/stderr tails before close
+ok 153 - exit evidence does not discard stdout/stderr tails before close
+  ---
+  duration_ms: 1704.3568
+  type: 'test'
+  ...
+# NATIVE_CLI_CLEANUP_INCOMPLETE: d197814c-73ca-4694-a02d-afb1dd563373 child 3600: timeout
+# Subtest: exit evidence does not wait forever for held streams
+ok 154 - exit evidence does not wait forever for held streams
+  ---
+  duration_ms: 2896.9883
+  type: 'test'
+  ...
+# Subtest: real audited CLI help and local argument error retain original codes/bytes with no daemon connection
+ok 155 - real audited CLI help and local argument error retain original codes/bytes with no daemon connection
+  ---
+  duration_ms: 4480.388
+  type: 'test'
+  ...
+# Subtest: local default send observes admission without appending no-wait
+ok 156 - local default send observes admission without appending no-wait
+  ---
+  duration_ms: 783.5898
+  type: 'test'
+  ...
+# Subtest: routing preserves official send options and does not parse or rewrite prompt values
+ok 157 - routing preserves official send options and does not parse or rewrite prompt values
+  ---
+  duration_ms: 0.2785
+  type: 'test'
+  ...
+# Subtest: receipt is durable before CLI startup and contains no prompt or full command
+ok 158 - receipt is durable before CLI startup and contains no prompt or full command
+  ---
+  duration_ms: 987.8557
+  type: 'test'
+  ...
+# Subtest: send admission and run mutation share one lock, and old run never admits afterward
+ok 159 - send admission and run mutation share one lock, and old run never admits afterward
+  ---
+  duration_ms: 1605.3247
+  type: 'test'
+  ...
+# Subtest: concurrent sends serialize their actual child admission
+ok 160 - concurrent sends serialize their actual child admission
+  ---
+  duration_ms: 1573.6103
+  type: 'test'
+  ...
+# Subtest: a failed CLI exit is unknown, blocks sends and changes, and never automatically resends
+ok 161 - a failed CLI exit is unknown, blocks sends and changes, and never automatically resends
+  ---
+  duration_ms: 1213.8541
+  type: 'test'
+  ...
+# Subtest: missing declared CLI file is rejected during capture before any writer receipt exists
+ok 162 - missing declared CLI file is rejected during capture before any writer receipt exists
+  ---
+  duration_ms: 311.6094
+  type: 'test'
+  ...
+# Subtest: spawn ENOENT from missing cwd with a valid pinned executable settles not-started without unknown
+ok 163 - spawn ENOENT from missing cwd with a valid pinned executable settles not-started without unknown
+  ---
+  duration_ms: 821.2565
+  type: 'test'
+  ...
+# Subtest: timeout leaves durable unknown even with a live child and requires explicit termination proof
+ok 164 - timeout leaves durable unknown even with a live child and requires explicit termination proof
+  ---
+  duration_ms: 2765.1669
+  type: 'test'
+  ...
+# Subtest: existing recovery lease is shared; locked writer can assert without nesting another lease
+ok 165 - existing recovery lease is shared; locked writer can assert without nesting another lease
+  ---
+  duration_ms: 805.4376
+  type: 'test'
+  ...
+# Subtest: malformed receipt records explicitly block recovery
+ok 166 - malformed receipt records explicitly block recovery
+  ---
+  duration_ms: 312.1288
+  type: 'test'
+  ...
+# Subtest: parent crash cannot release child admission fence; child exit alone does not erase orphan receipt
+ok 167 - parent crash cannot release child admission fence; child exit alone does not erase orphan receipt
+  ---
+  duration_ms: 1232.1624
+  type: 'test'
+  ...
+# Subtest: launcher starts a durably authorized pending takeover target while send still requires committed binding
+ok 168 - launcher starts a durably authorized pending takeover target while send still requires committed binding
+  ---
+  duration_ms: 1229.7748
+  type: 'test'
+  ...
+# Subtest: pending startup rejects failed phases, stale operation/epoch, forged target or source and missing dispatch authority
+ok 169 - pending startup rejects failed phases, stale operation/epoch, forged target or source and missing dispatch authority
+  ---
+  duration_ms: 5689.6603
+  type: 'test'
+  ...
+# Subtest: ordinary wait/run commands pass through without send timeout or unknown-admission records
+ok 170 - ordinary wait/run commands pass through without send timeout or unknown-admission records
+  ---
+  duration_ms: 1053.7696
+  type: 'test'
+  ...
+# Subtest: pending launch accepts a matching applied dispatch receipt and refuses a different actual terminal
+ok 171 - pending launch accepts a matching applied dispatch receipt and refuses a different actual terminal
+  ---
+  duration_ms: 251.3035
+  type: 'test'
+  ...
+# Subtest: an archived current binding cannot send even when identity and run tuple still match
+ok 172 - an archived current binding cannot send even when identity and run tuple still match
+  ---
+  duration_ms: 419.0705
+  type: 'test'
+  ...
+# Subtest: a sender queued behind run replacement revalidates inside the lock and never starts an old writer
+ok 173 - a sender queued behind run replacement revalidates inside the lock and never starts an old writer
+  ---
+  duration_ms: 569.6111
+  type: 'test'
+  ...
+# Subtest: invalid job run paths are refused before writing any launch exit receipt
+ok 174 - invalid job run paths are refused before writing any launch exit receipt
+  ---
+  duration_ms: 333.4098
+  type: 'test'
+  ...
+# Subtest: N1 actual coordinator continues discover create and end after real managed poll failure
+ok 175 - N1 actual coordinator continues discover create and end after real managed poll failure
+  ---
+  duration_ms: 361.5801
+  type: 'test'
+  ...
+# Subtest: N1 actual coordinator never enters unmanaged create/end on a genuinely lost connection
+ok 176 - N1 actual coordinator never enters unmanaged create/end on a genuinely lost connection
+  ---
+  duration_ms: 340.2657
+  type: 'test'
+  ...
+# Subtest: N1 traditional create uses the fixed readonly binding marker and retains original identity contract
+ok 177 - N1 traditional create uses the fixed readonly binding marker and retains original identity contract
+  ---
+  duration_ms: 343.7241
+  type: 'test'
+  ...
+# Subtest: N1 an unverified daemon version cannot proceed into traditional create/end
+ok 178 - N1 an unverified daemon version cannot proceed into traditional create/end
+  ---
+  duration_ms: 294.6871
+  type: 'test'
+  ...
+# Subtest: a current period admits and settles through the real guard
+ok 179 - a current period admits and settles through the real guard
+  ---
+  duration_ms: 19.1154
+  type: 'test'
+  ...
+# Subtest: an aborted period before begin cannot leave a receipt
+ok 180 - an aborted period before begin cannot leave a receipt
+  ---
+  duration_ms: 0.8728
+  type: 'test'
+  ...
+# Subtest: revocation while waiting for the real lease cannot write a new receipt
+ok 181 - revocation while waiting for the real lease cannot write a new receipt
+  ---
+  duration_ms: 22.9233
+  type: 'test'
+  ...
+# Subtest: a revoke between durable begin and handoff returns the exact receipt
+ok 182 - a revoke between durable begin and handoff returns the exact receipt
+  ---
+  duration_ms: 11.3949
+  type: 'test'
+  ...
+# Subtest: a replace between durable begin and handoff returns the exact receipt
+ok 183 - a replace between durable begin and handoff returns the exact receipt
+  ---
+  duration_ms: 11.1011
+  type: 'test'
+  ...
+# Subtest: a failed final authority read still carries the exact durable receipt to settlement
+ok 184 - a failed final authority read still carries the exact durable receipt to settlement
+  ---
+  duration_ms: 13.0883
+  type: 'test'
+  ...
+# Subtest: real transport retains the durable receipt if revocation settlement cannot write
+ok 185 - real transport retains the durable receipt if revocation settlement cannot write
+  ---
+  duration_ms: 42.373
+  type: 'test'
+  ...
+# Subtest: real private store guard and transport keep a physical run route through formal refresh
+ok 186 - real private store guard and transport keep a physical run route through formal refresh
+  ---
+  duration_ms: 9996.007
+  type: 'test'
+  ...
+# Subtest: an old proposal cannot poison the already accepted current issued tuple
+ok 187 - an old proposal cannot poison the already accepted current issued tuple
+  ---
+  duration_ms: 8208.9603
+  type: 'test'
+  ...
+# Subtest: disconnect and a new connection refuse old files until a genuine new formal open
+ok 188 - disconnect and a new connection refuse old files until a genuine new formal open
+  ---
+  duration_ms: 7414.3505
+  type: 'test'
+  ...
+# Subtest: pending target does not gain business admission before the independent binding commit
+ok 189 - pending target does not gain business admission before the independent binding commit
+  ---
+  duration_ms: 6423.8034
+  type: 'test'
+  ...
+# Subtest: failed launch context publication revokes admission and needs another formal open
+ok 190 - failed launch context publication revokes admission and needs another formal open
+  ---
+  duration_ms: 8176.8551
+  type: 'test'
+  ...
+# Subtest: a verified existing target rebinds its same private run config after a formal refresh
+ok 191 - a verified existing target rebinds its same private run config after a formal refresh
+  ---
+  duration_ms: 8180.4738
+  type: 'test'
+  ...
+# Subtest: replacing coordinator ownership revokes the old listener before its next heartbeat
+ok 192 - replacing coordinator ownership revokes the old listener before its next heartbeat
+  ---
+  duration_ms: 5242.0283
+  type: 'test'
+  ...
+# Subtest: I-1 stale MCP cannot suppress archived hidden stop
+ok 193 - I-1 stale MCP cannot suppress archived hidden stop
+  ---
+  duration_ms: 61.7463
+  type: 'test'
+  ...
+# Subtest: I-1 stale MCP cannot suppress archived visible stop
+ok 194 - I-1 stale MCP cannot suppress archived visible stop
+  ---
+  duration_ms: 25.6927
+  type: 'test'
+  ...
+# Subtest: I-1 absent traditional proposal cannot freeze observed terminal exit or grant MCP
+ok 195 - I-1 absent traditional proposal cannot freeze observed terminal exit or grant MCP
+  ---
+  duration_ms: 21.3647
+  type: 'test'
+  ...
+# Subtest: I-1 a live terminal keeps running and exposes MCP unavailability without losing unrelated notice
+ok 196 - I-1 a live terminal keeps running and exposes MCP unavailability without losing unrelated notice
+  ---
+  duration_ms: 21.8683
+  type: 'test'
+  ...
+# Subtest: I-1 unknown native receipt still blocks stop and automatic provider refresh
+ok 197 - I-1 unknown native receipt still blocks stop and automatic provider refresh
+  ---
+  duration_ms: 76.6422
+  type: 'test'
+  ...
+# Subtest: I-1 stop scheduled under the real recovery lease reaches physical stop after lease release
+ok 198 - I-1 stop scheduled under the real recovery lease reaches physical stop after lease release
+  ---
+  duration_ms: 38.2951
+  type: 'test'
+  ...
+# Subtest: I-1 ordinary single sid failure remains observable while healthy sid advances
+ok 199 - I-1 ordinary single sid failure remains observable while healthy sid advances
+  ---
+  duration_ms: 11.3663
+  type: 'test'
+  ...
+# Subtest: I-1 held-lease stop queue deduplicates and acquires a new lease exactly once
+ok 200 - I-1 held-lease stop queue deduplicates and acquires a new lease exactly once
+  ---
+  duration_ms: 34.6201
+  type: 'test'
+  ...
+# Subtest: I-1 another sid error cannot strand a queued physical stop
+ok 201 - I-1 another sid error cannot strand a queued physical stop
+  ---
+  duration_ms: 30.6917
+  type: 'test'
+  ...
+# Subtest: I-1 drain before dispatch explicitly hands off instead of claiming a physical stop
+ok 202 - I-1 drain before dispatch explicitly hands off instead of claiming a physical stop
+  ---
+  duration_ms: 20.2445
+  type: 'test'
+  ...
+# Subtest: I-1 changing the run during the queue gap rejects the old stop without touching the new binding
+ok 203 - I-1 changing the run during the queue gap rejects the old stop without touching the new binding
+  ---
+  duration_ms: 26.2966
+  type: 'test'
+  ...
+# Subtest: I-1 a new unknown in the queue gap blocks physical stop and retains its exact bytes
+ok 204 - I-1 a new unknown in the queue gap blocks physical stop and retains its exact bytes
+  ---
+  duration_ms: 30.9332
+  type: 'test'
+  ...
+# Subtest: N3 verified recovery permits a second controlled loss under the same challenge
+ok 205 - N3 verified recovery permits a second controlled loss under the same challenge
+  ---
+  duration_ms: 67.5074
+  type: 'test'
+  ...
+# Subtest: N4 timeout then late success remains failed and cannot storm
+ok 206 - N4 timeout then late success remains failed and cannot storm
+  ---
+  duration_ms: 107.1863
+  type: 'test'
+  ...
+# Subtest: N4 timeout then late error remains failed and cannot storm
+ok 207 - N4 timeout then late error remains failed and cannot storm
+  ---
+  duration_ms: 108.4789
+  type: 'test'
+  ...
+# Subtest: N3 fresh proof before old RPC settles queues a second loss without parallel RPC or old ack pollution
+ok 208 - N3 fresh proof before old RPC settles queues a second loss without parallel RPC or old ack pollution
+  ---
+  duration_ms: 45.4255
+  type: 'test'
+  ...
+# Subtest: N4 stop cancel removes next before the old RPC settles
+ok 209 - N4 stop cancel removes next before the old RPC settles
+  ---
+  duration_ms: 46.9206
+  type: 'test'
+  ...
+# Subtest: N4 close removes next before the old RPC settles
+ok 210 - N4 close removes next before the old RPC settles
+  ---
+  duration_ms: 62.2612
+  type: 'test'
+  ...
+# Subtest: N3 an unverified proposal or wrong challenge cannot count as fresh recovery
+ok 211 - N3 an unverified proposal or wrong challenge cannot count as fresh recovery
+  ---
+  duration_ms: 62.0134
+  type: 'test'
+  ...
+# Subtest: N3 a verified new challenge received before old RPC completion becomes the next failure baseline
+ok 212 - N3 a verified new challenge received before old RPC completion becomes the next failure baseline
+  ---
+  duration_ms: 93.364
+  type: 'test'
+  ...
+# Subtest: N3 fresh validation while identity IO is pending prevents an unnecessary RPC
+ok 213 - N3 fresh validation while identity IO is pending prevents an unnecessary RPC
+  ---
+  duration_ms: 47.0358
+  type: 'test'
+  ...
+# Subtest: N3 successive challenge changes while an old RPC is pending retain only the latest queued cycle
+ok 214 - N3 successive challenge changes while an old RPC is pending retain only the latest queued cycle
+  ---
+  duration_ms: 94.7144
+  type: 'test'
+  ...
+# Subtest: N4 stopping remains latched for old proof; only a later verified resume can rearm after the old RPC ends
+ok 215 - N4 stopping remains latched for old proof; only a later verified resume can rearm after the old RPC ends
+  ---
+  duration_ms: 61.161
+  type: 'test'
+  ...
+# Subtest: I-1 refresh is single flight and the public RPC runs outside the original recovery lease
+ok 216 - I-1 refresh is single flight and the public RPC runs outside the original recovery lease
+  ---
+  duration_ms: 49.9752
+  type: 'test'
+  ...
+# Subtest: I-1 unresolved native evidence prevents automatic refresh without changing original bytes
+ok 217 - I-1 unresolved native evidence prevents automatic refresh without changing original bytes
+  ---
+  duration_ms: 31.1078
+  type: 'test'
+  ...
+# Subtest: I-1 a failed refresh is not repeated every tick; a new verified challenge permits one new attempt
+ok 218 - I-1 a failed refresh is not repeated every tick; a new verified challenge permits one new attempt
+  ---
+  duration_ms: 30.9023
+  type: 'test'
+  ...
+# Subtest: I-1 a public acknowledgement without a fresh open expires visibly and does not authorize or retry
+ok 219 - I-1 a public acknowledgement without a fresh open expires visibly and does not authorize or retry
+  ---
+  duration_ms: 47.3313
+  type: 'test'
+  ...
+# Subtest: I-1 cancelling a queued stop/archive refresh never calls the public RPC
+ok 220 - I-1 cancelling a queued stop/archive refresh never calls the public RPC
+  ---
+  duration_ms: 14.6511
+  type: 'test'
+  ...
+# Subtest: I-1 a challenge change invalidates an old validation and starts only the newer control request
+ok 221 - I-1 a challenge change invalidates an old validation and starts only the newer control request
+  ---
+  duration_ms: 45.727
+  type: 'test'
+  ...
+# Subtest: I-1 a timed out RPC remains single flight until it really settles
+ok 222 - I-1 a timed out RPC remains single flight until it really settles
+  ---
+  duration_ms: 61.6146
+  type: 'test'
+  ...
+# Subtest: I-2 full launch recovery consumes the applied target after fresh open and coordinator loss
+ok 223 - I-2 full launch recovery consumes the applied target after fresh open and coordinator loss
+  ---
+  duration_ms: 9564.5879
+  type: 'test'
+  ...
+# Subtest: I-2 dispatched uncertain launch never retries or guesses success
+ok 224 - I-2 dispatched uncertain launch never retries or guesses success
+  ---
+  duration_ms: 7253.0496
+  type: 'test'
+  ...
+# Subtest: I-2 a proven not-dispatched stale job still requires valid launch authorization
+ok 225 - I-2 a proven not-dispatched stale job still requires valid launch authorization
+  ---
+  duration_ms: 6488.3664
+  type: 'test'
+  ...
+# Subtest: I-2 an applied missing target is rejected before switch
+ok 226 - I-2 an applied missing target is rejected before switch
+  ---
+  duration_ms: 4526.6286
+  type: 'test'
+  ...
+# Subtest: I-2 an applied foreign-job target is rejected before switch
+ok 227 - I-2 an applied foreign-job target is rejected before switch
+  ---
+  duration_ms: 4488.3226
+  type: 'test'
+  ...
+# Subtest: I-2 an applied multiple target is rejected before switch
+ok 228 - I-2 an applied multiple target is rejected before switch
+  ---
+  duration_ms: 4466.7464
+  type: 'test'
+  ...
+# Subtest: I-2 confirmed dispatch waits for actual dual registration without launching again
+ok 229 - I-2 confirmed dispatch waits for actual dual registration without launching again
+  ---
+  duration_ms: 6971.8043
+  type: 'test'
+  ...
+# Subtest: I-2 a failed current-binding publication leaves the old run and no target business receipt
+ok 230 - I-2 a failed current-binding publication leaves the old run and no target business receipt
+  ---
+  duration_ms: 7141.1604
+  type: 'test'
+  ...
+# Subtest: managed recovery, start and stop refuse unresolved native sends before mutation
+ok 231 - managed recovery, start and stop refuse unresolved native sends before mutation
+  ---
+  duration_ms: 12.2416
+  type: 'test'
+  ...
+# Subtest: managed registration cannot rewrite identity while send outcome is unknown
+ok 232 - managed registration cannot rewrite identity while send outcome is unknown
+  ---
+  duration_ms: 10.145
+  type: 'test'
+  ...
+# Subtest: cleanup preserves managed and launch evidence behind unresolved sends
+ok 233 - cleanup preserves managed and launch evidence behind unresolved sends
+  ---
+  duration_ms: 8.7946
+  type: 'test'
+  ...
+# Subtest: one unresolved session does not prevent the owner from reconciling other sessions
+ok 234 - one unresolved session does not prevent the owner from reconciling other sessions
+  ---
+  duration_ms: 11.9717
+  type: 'test'
+  ...
+# Subtest: one corrupt session does not prevent the owner from reconciling other sessions
+ok 235 - one corrupt session does not prevent the owner from reconciling other sessions
+  ---
+  duration_ms: 11.2184
+  type: 'test'
+  ...
+# Subtest: ordinary owner error ECONNRESET keeps the exact error object
+ok 236 - ordinary owner error ECONNRESET keeps the exact error object
+  ---
+  duration_ms: 4.8049
+  type: 'test'
+  ...
+# Subtest: ordinary owner error ORDINARY_FAILURE keeps the exact error object
+ok 237 - ordinary owner error ORDINARY_FAILURE keeps the exact error object
+  ---
+  duration_ms: 6.4867
+  type: 'test'
+  ...
+# Subtest: a corrupt private MCP open in a takeover branch cannot disconnect healthy sessions
+ok 238 - a corrupt private MCP open in a takeover branch cannot disconnect healthy sessions
+  ---
+  duration_ms: 18.4827
+  type: 'test'
+  ...
+# Subtest: N2 transient identity error retries after interval using only the new current client
+ok 239 - N2 transient identity error retries after interval using only the new current client
+  ---
+  duration_ms: 34.1694
+  type: 'test'
+  ...
+# Subtest: N2 persistent identity failures stop at the existing retry limit and report no attempted stop
+ok 240 - N2 persistent identity failures stop at the existing retry limit and report no attempted stop
+  ---
+  duration_ms: 26.3062
+  type: 'test'
+  ...
+# Subtest: N2 an asynchronous identity response cannot stop a changed runId
+ok 241 - N2 an asynchronous identity response cannot stop a changed runId
+  ---
+  duration_ms: 21.1485
+  type: 'test'
+  ...
+# Subtest: N2 an asynchronous identity response cannot stop a changed epoch
+ok 242 - N2 an asynchronous identity response cannot stop a changed epoch
+  ---
+  duration_ms: 15.4337
+  type: 'test'
+  ...
+# Subtest: N2 an asynchronous identity response cannot stop a changed terminalId
+ok 243 - N2 an asynchronous identity response cannot stop a changed terminalId
+  ---
+  duration_ms: 14.7244
+  type: 'test'
+  ...
+# Subtest: N2 an asynchronous identity response cannot stop a changed agentId
+ok 244 - N2 an asynchronous identity response cannot stop a changed agentId
+  ---
+  duration_ms: 15.1349
+  type: 'test'
+  ...
+# Subtest: N2 an old client result cannot authorize stop through a newly installed client
+ok 245 - N2 an old client result cannot authorize stop through a newly installed client
+  ---
+  duration_ms: 32.906
+  type: 'test'
+  ...
+# Subtest: N2 only official SDK null absence preserves deleted-agent stop; empty replies remain unconfirmed
+ok 246 - N2 only official SDK null absence preserves deleted-agent stop; empty replies remain unconfirmed
+  ---
+  duration_ms: 55.2986
+  type: 'test'
+  ...
+# Subtest: N2 unknown evidence blocks a later identity retry and preserves the receipt
+ok 247 - N2 unknown evidence blocks a later identity retry and preserves the receipt
+  ---
+  duration_ms: 16.2335
+  type: 'test'
+  ...
+# Subtest: N2 drain handoff during a slow validation releases the original lease without a late stop
+ok 248 - N2 drain handoff during a slow validation releases the original lease without a late stop
+  ---
+  duration_ms: 34.4115
+  type: 'test'
+  ...
+# Subtest: N2 a withdrawn archive and an old restart request both terminate the old stop
+ok 249 - N2 a withdrawn archive and an old restart request both terminate the old stop
+  ---
+  duration_ms: 27.5851
+  type: 'test'
+  ...
+# Subtest: N2 visible identity failure reports no attempted stop and still finishes its command result
+ok 250 - N2 visible identity failure reports no attempted stop and still finishes its command result
+  ---
+  duration_ms: 0.3212
+  type: 'test'
+  ...
+# Subtest: official ACP protocol runs all three cases in installed Electron without skips
+ok 251 - official ACP protocol runs all three cases in installed Electron without skips
+  ---
+  duration_ms: 4968.7642
+  type: 'test'
+  ...
+# Subtest: cancel after restart request returns durable forced notice to poll
+ok 252 - cancel after restart request returns durable forced notice to poll
+  ---
+  duration_ms: 1345.8827
+  type: 'test'
+  ...
+# Subtest: cancel after restart request returns durable timeout notice to poll
+ok 253 - cancel after restart request returns durable timeout notice to poll
+  ---
+  duration_ms: 1475.8842
+  type: 'test'
+  ...
+# Subtest: forced event is unacked while live command owns it; disconnect then load displays it
+ok 254 - forced event is unacked while live command owns it; disconnect then load displays it
+  ---
+  duration_ms: 1333.7721
+  type: 'test'
+  ...
+# Subtest: visible timeout produced with closed bridge is displayed then durably acked on load
+ok 255 - visible timeout produced with closed bridge is displayed then durably acked on load
+  ---
+  duration_ms: 403.7931
+  type: 'test'
+  ...
+# Subtest: normal forced restart delivers exactly one result and persistent ack
+ok 256 - normal forced restart delivers exactly one result and persistent ack
+  ---
+  duration_ms: 1921.2469
+  type: 'test'
+  ...
+# Subtest: only exact live operation owns an event, with cancellation and transport fenced
+ok 257 - only exact live operation owns an event, with cancellation and transport fenced
+  ---
+  duration_ms: 0.3467
+  type: 'test'
+  ...
+# Subtest: a stale acked success notice cannot hide a new error or explicit retry with identical text
+ok 258 - a stale acked success notice cannot hide a new error or explicit retry with identical text
+  ---
+  duration_ms: 0.0683
+  type: 'test'
+  ...
+# Subtest: finishPrompt stale read cannot overwrite scheduleStop archived persistence
+ok 259 - finishPrompt stale read cannot overwrite scheduleStop archived persistence
+  ---
+  duration_ms: 158.967
+  type: 'test'
+  ...
+# Subtest: ordinary stop is registered under the explicit lease and starts only after release
+ok 260 - ordinary stop is registered under the explicit lease and starts only after release
+  ---
+  duration_ms: 130.6351
+  type: 'test'
+  ...
+# Subtest: absorbed restart prompt clears markers and later save cannot revive them
+ok 261 - absorbed restart prompt clears markers and later save cannot revive them
+  ---
+  duration_ms: 137.1468
+  type: 'test'
+  ...
+1..261
+# tests 261
+# suites 0
+# pass 261
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 78320.5267

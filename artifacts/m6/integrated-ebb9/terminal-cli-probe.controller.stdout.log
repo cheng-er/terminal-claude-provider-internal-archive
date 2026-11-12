@@ -1,0 +1,18 @@
+[
+  {
+    "label": "new healthy session starts despite another unknown receipt",
+    "passed": true
+  },
+  {
+    "label": "actual PTY fake Claude child runs official default CLI to completion",
+    "passed": true
+  },
+  {
+    "label": "caller native lifecycle ends after terminal child finishes",
+    "passed": true
+  },
+  {
+    "label": "terminal descendant keeps true sender and earlier unknown evidence untouched",
+    "passed": true
+  }
+]

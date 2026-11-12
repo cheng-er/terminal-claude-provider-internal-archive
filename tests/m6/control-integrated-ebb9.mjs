@@ -1,0 +1,11 @@
+import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';
+const work=path.resolve(import.meta.dirname,'../..'),out=path.join(work,'artifacts/m6/integrated-ebb9'),name=process.argv[2];
+if(!/^[a-z-]+$/.test(name??''))throw Error('Named verification fixture required');
+const script=path.join(import.meta.dirname,name+'.integrated-ebb9.mjs'),args=['--disable-warning=DEP0040',script],env={...process.env,ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:''};
+const startedAt=new Date().toISOString(),child=spawn('C:/Program Files/Paseo/Paseo.exe',args,{cwd:work,env,windowsHide:true,stdio:['ignore','pipe','pipe']});let timedOut=false;
+const stdout=fs.createWriteStream(path.join(out,name+'.controller.stdout.log')),stderr=fs.createWriteStream(path.join(out,name+'.controller.stderr.log'));child.stdout.pipe(stdout);child.stderr.pipe(stderr);
+fs.writeFileSync(path.join(out,name+'.controller-start.json'),JSON.stringify({startedAt,pid:child.pid,program:'C:/Program Files/Paseo/Paseo.exe',args,deadlineMs:90000},null,2));
+const timer=setTimeout(()=>{timedOut=true;child.kill();},90000);
+const result=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>resolve({code,signal}));});clearTimeout(timer);
+await Promise.all([new Promise(r=>stdout.end(r)),new Promise(r=>stderr.end(r))]);
+const record={startedAt,finishedAt:new Date().toISOString(),pid:child.pid,...result,timedOut};fs.writeFileSync(path.join(out,name+'.controller-result.json'),JSON.stringify(record,null,2));console.log(JSON.stringify(record));process.exitCode=timedOut?124:result.code??1;

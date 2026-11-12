@@ -1,0 +1,242 @@
+{
+  "head": "ebb9d79f038d0da87a2e9a9f7cc7f17a7d62bc2f",
+  "validationCommit": "ebb9d79f038d0da87a2e9a9f7cc7f17a7d62bc2f",
+  "verifiedAt": "2026-11-12T09:34:20.708Z",
+  "source": [
+    {
+      "file": "native-run-guard.mjs",
+      "sha256": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+      "matchesReviewedHead": true
+    },
+    {
+      "file": "native-cli-admission.mjs",
+      "sha256": "32e64457843b4cf5d85ae7292769708119617903134343f3adee90bf8c31c352",
+      "matchesReviewedHead": true
+    },
+    {
+      "file": "native-identity.mjs",
+      "sha256": "c3879b6a46849007ffea699978593f1855553f2cfdac176438cf63db76f8fbb1",
+      "matchesReviewedHead": true
+    },
+    {
+      "file": "coordinator.mjs",
+      "sha256": "9f721df6e0aba95c4c43169398a74cfe3eb5255a04c07a6341a439acee6c4681",
+      "matchesReviewedHead": true
+    },
+    {
+      "file": "managed-owner.mjs",
+      "sha256": "c81e4d432d389fc0f5c22d11b4b35d26f4aabc2d70a93beff7e56962141c6dc2",
+      "matchesReviewedHead": true
+    },
+    {
+      "file": "native-mcp-coordinator.mjs",
+      "sha256": "dfb5e89c15888a7392738ef6deb71c8c089da8ad13c575be08314ae7bc9da62e",
+      "matchesReviewedHead": true
+    },
+    {
+      "file": "native-mcp-refresh.mjs",
+      "sha256": "459c153660161be0e40a5ba7016d736c79237aafe1e41f7430bfbb5f0672f2f5",
+      "matchesReviewedHead": true
+    },
+    {
+      "file": "managed-notice.mjs",
+      "sha256": "d3d06161dbccf5b7d7236bbaaa00be5e267aab2fd0ff3d2437583bccaef47e80",
+      "matchesReviewedHead": true
+    },
+    {
+      "file": "bridge.mjs",
+      "sha256": "b03930364b5cda873607a3d6c28bb892b9ddf01fe9c6261152174713fabba5b5",
+      "matchesReviewedHead": true
+    },
+    {
+      "file": "traditional-config.mjs",
+      "sha256": "69aa9750c1551aa64b834a7d0fe5912c2ed6e00d2a467384d58ba6d5cdc9f910",
+      "matchesReviewedHead": true
+    }
+  ],
+  "officialPhysicalFilesMatched": 3,
+  "runtimeAndActualLaunchPinMatched": true,
+  "fiveEnvironmentBindings": {
+    "agentId": true,
+    "cwd": true,
+    "workspaceId": true,
+    "home": true,
+    "actualDaemonTarget": true
+  },
+  "previousEvidenceBytesUnchanged": true,
+  "oldPinsAndCFieldsUnchanged": true,
+  "unknownRetained": {
+    "terminal-614a8f4f-47b4-4fc1-88bc-9273f7ae1bdd/0a48011d-8374-42d8-ba8a-54ccba2a8ce6": {
+      "phase": "unknown",
+      "sha256": "9470f16ae6cf6d260c1e7518ed75b5c959b89e200f2628aa2ada44df6b6626b1"
+    },
+    "terminal-7ff6261b-7791-4754-a451-6479526f129d/2f9927d0-42aa-45fe-b4a5-d149d77c2842": {
+      "phase": "unknown",
+      "sha256": "a8cf98a6f5026541b60e28d6d6004270f61c66bf433c17f64b917df7e92837ec"
+    },
+    "terminal-f0e50cd2-040c-43a1-80f4-b28697426039/0f65748c-b05a-4f7c-ad3e-7be8859b1b38": {
+      "phase": "unknown",
+      "sha256": "fc8c9abcda7460ef666ab053d4acd90607940ec4620a26e8d948bcc6656f7a10"
+    }
+  },
+  "healthyNewPhysicalRuns": 8,
+  "physicalStartPerRun": 1,
+  "defaultCli": [
+    {
+      "label": "caller managed terminal ready",
+      "passed": true
+    },
+    {
+      "label": "caller setup idle",
+      "passed": true
+    },
+    {
+      "label": "official CLI receipt admitted before default wait completes",
+      "passed": true
+    },
+    {
+      "label": "same run lock is released while official CLI still waits",
+      "passed": true
+    },
+    {
+      "label": "official CLI default waits for actual child completion",
+      "passed": true,
+      "elapsedMs": 8760,
+      "exitCode": 0
+    },
+    {
+      "label": "CLI target receives correct agent provenance on isolated daemon",
+      "passed": true
+    }
+  ],
+  "terminalCli": [
+    {
+      "label": "new healthy session starts despite another unknown receipt",
+      "passed": true
+    },
+    {
+      "label": "actual PTY fake Claude child runs official default CLI to completion",
+      "passed": true
+    },
+    {
+      "label": "caller native lifecycle ends after terminal child finishes",
+      "passed": true
+    },
+    {
+      "label": "terminal descendant keeps true sender and earlier unknown evidence untouched",
+      "passed": true
+    }
+  ],
+  "nativeMcp": [
+    {
+      "label": "initial local MCP running",
+      "passed": true
+    },
+    {
+      "label": "initial local MCP terminal result",
+      "passed": true
+    },
+    {
+      "label": "parent SessionStart after launcher verify",
+      "passed": true
+    },
+    {
+      "label": "initial parent idle",
+      "passed": true
+    },
+    {
+      "label": "actual MCP initialize/list settled under physical run",
+      "passed": true,
+      "receiptCount": 4
+    },
+    {
+      "label": "fresh open updates formal generation",
+      "passed": true
+    },
+    {
+      "label": "refreshed local MCP send running",
+      "passed": true
+    },
+    {
+      "label": "refreshed local MCP send terminal result",
+      "passed": true
+    },
+    {
+      "label": "child launched from original official MCP",
+      "passed": true
+    },
+    {
+      "label": "child source preserves parent identity",
+      "passed": true
+    },
+    {
+      "label": "child completion wakes parent",
+      "passed": true
+    },
+    {
+      "label": "parent finishes continuation",
+      "passed": true
+    },
+    {
+      "label": "local MCP create running",
+      "passed": true
+    },
+    {
+      "label": "local MCP create terminal result",
+      "passed": true
+    },
+    {
+      "label": "actual local MCP create has correct native parent",
+      "passed": true,
+      "agentId": "6adfe22c-d5c3-4cb8-acc6-0241c710d7ad"
+    },
+    {
+      "label": "created child completion wakes original parent",
+      "passed": true
+    },
+    {
+      "label": "created child callback parent idle",
+      "passed": true
+    }
+  ],
+  "noSend": [
+    {
+      "label": "help original bytes and exit code",
+      "passed": true,
+      "exitCode": 0,
+      "stdoutBytes": 3874,
+      "stderrBytes": 0,
+      "stdoutSha256": "cf97817de72c0ce40aec83ba5334e01ff53b02fcb026b5cca0627eb001cad963",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "bad-args original bytes and exit code",
+      "passed": true,
+      "exitCode": 1,
+      "stdoutBytes": 0,
+      "stderrBytes": 50,
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSha256": "97a50e81b89aed324fd4bd10339e792b22cc4b861421ab9734470b6d300901f9"
+    },
+    {
+      "label": "local bad send has only complete/not-started audit, no RPC IDs or PTY business event; unresolved bytes unchanged",
+      "passed": true,
+      "auditReceipts": 1
+    }
+  ],
+  "externalCliOverlap": [
+    {
+      "label": "real official MCP in-flight rejects independent product CLI without send RPC or duplicate delivery",
+      "passed": true,
+      "exitCode": 1,
+      "cliStartedAt": "2026-11-12T09:22:36.962Z",
+      "cliFinishedAt": "2026-11-12T09:22:37.403Z",
+      "mcpStartedAt": "2026-11-12T09:22:36.943Z",
+      "mcpFinishedAt": "2026-11-12T09:22:39.821Z",
+      "cliCompletedBeforeRpc": true,
+      "attemptId": "b5fc9150-2b2a-4c0a-9953-fb05d4ff7320",
+      "createdAgentId": "aaf538d8-f9c7-4313-a894-bba499219ecf",
+      "terminalSource": "acf50d18-f325-467e-b843-ddf39e6c5772"
+    }
+  ]
+}

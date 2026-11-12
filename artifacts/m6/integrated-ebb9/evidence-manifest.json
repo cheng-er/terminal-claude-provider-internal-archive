@@ -1,0 +1,297 @@
+﻿[
+    {
+        "sha256":  "5a7db5d55d5046a4d01b9f0f06f858d7290e8c8c5c734042c5b7e1d6e0a1678f",
+        "file":  "cleanup-first-sweep.json",
+        "bytes":  12194
+    },
+    {
+        "sha256":  "30abd99184a64723107e5778a28d2fe7974ddcfc067953a747a68e2393384871",
+        "file":  "cleanup.json",
+        "bytes":  920
+    },
+    {
+        "sha256":  "de6e74a5483d4621af256ea7faa8e1c9939e06e204876cffd753df880c9a0200",
+        "file":  "cli-pin-review.json",
+        "bytes":  601
+    },
+    {
+        "sha256":  "7f4df8555225343da185269d711c1cc4b75b821aaa459004375ef94647a179fb",
+        "file":  "daemon.stderr.log",
+        "bytes":  348
+    },
+    {
+        "sha256":  "04b5c3fd4e92171fdd785d8a550a1c6af276261ee9f370a1513d2d08993ff21b",
+        "file":  "direct-cli-agents.json",
+        "bytes":  110
+    },
+    {
+        "sha256":  "c4ef696603e6216b7dc81983df637507d17b5d7cb6d5c6d2d2cc9f6eb0643f8e",
+        "file":  "direct-cli-capture.json",
+        "bytes":  204
+    },
+    {
+        "sha256":  "670636057bce1dea81fdee12ad65a8af97389300a64f4dc929816cf6faea92a9",
+        "file":  "direct-cli-results.json",
+        "bytes":  592
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "direct-cli.stderr.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "8d8f7163f7e597dcd19391fd2f5e504f1381c619829a14aff3310019c7ff4c70",
+        "file":  "direct-cli.stdout.log",
+        "bytes":  136
+    },
+    {
+        "sha256":  "b2cb0adf76ea32824d6218551cd17526488dc7c2770b29741f01e08230c8b11b",
+        "file":  "final-verification.json",
+        "bytes":  7164
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "first-window-mcp-overlap-cli.stderr.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "d361c1e881987f9b7bbd375e68d312b0f7e7f5f04bffd45e343f838baf6966c3",
+        "file":  "first-window-mcp-overlap-cli.stdout.log",
+        "bytes":  136
+    },
+    {
+        "sha256":  "84fc0649757f5a21eb76a493b9548e058d934507f71f8d190eb471d3ef9c0610",
+        "file":  "first-window-mcp-overlap-results.json",
+        "bytes":  1322
+    },
+    {
+        "sha256":  "f4f1557ab4f6e175b2f86943aa19ac8b3eac23bbb1346ec285b273180fd3c6e4",
+        "file":  "first-window-mcp-overlap.controller-result.json",
+        "bytes":  157
+    },
+    {
+        "sha256":  "990355b34ff7f49e84d5c1bdf6c2449e9227a9cd95e45ca99eeb7be8ac6afbbb",
+        "file":  "first-window-mcp-overlap.controller-start.json",
+        "bytes":  305
+    },
+    {
+        "sha256":  "36077b9152350a8763c8ca8314b2294274f6d86de92a73e8e9c00ba0c73d04ea",
+        "file":  "first-window-mcp-overlap.controller.stderr.log",
+        "bytes":  545
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "first-window-mcp-overlap.controller.stdout.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "4f4b32761b8fe709186258b20bdac9d8423f069eafbbdf823045631ed5c3509d",
+        "file":  "fixture-corrections.json",
+        "bytes":  2602
+    },
+    {
+        "sha256":  "690859a63bb47bdc7ca5feecfe375433c01b6d4feb64ed18bbf5842835f7bce4",
+        "file":  "fixture-syntax.json",
+        "bytes":  1228
+    },
+    {
+        "sha256":  "9e3bf2ec7d0ce9458a3facb30fe88e209d23a0e1e074d65067821e212eed7595",
+        "file":  "generated-fixtures.json",
+        "bytes":  1155
+    },
+    {
+        "sha256":  "8ebf65faad91bc4d049bbd992e0412fc1b092c3b0fc1f3c90c83334681a53d7f",
+        "file":  "joint-plan.json",
+        "bytes":  6667
+    },
+    {
+        "sha256":  "b292d0b7c9437e3e60c54330af2849edd25eacf884d6d4cca640d0ca18e52866",
+        "file":  "joint-result.json",
+        "bytes":  710
+    },
+    {
+        "sha256":  "b17024863b9c7a69a14e8ece90b02ec1984f6034f3259b08785cafb4ee5b1798",
+        "file":  "joint.log",
+        "bytes":  62839
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "joint.stderr.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "joint.stdout.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "9118e972450e9e7599f05c87577c0b48d4eae04d2c94b450a2221bbd3f833c82",
+        "file":  "mcp-overlap-cli.stderr.log",
+        "bytes":  159
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "mcp-overlap-cli.stdout.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "c6be1b492ab9517b04c797c57a24a5c3d495a5e23a19987738939f896fa06709",
+        "file":  "mcp-overlap-results.json",
+        "bytes":  1922
+    },
+    {
+        "sha256":  "1267bfc5870870c72493e233951bb9cdb49fe2a4c1e03c5f1b617f7b53a75a46",
+        "file":  "mcp-overlap.controller-result.json",
+        "bytes":  157
+    },
+    {
+        "sha256":  "a2df464db0b473b5c2bdf75816aac273d141e2746cec0e603e798dd24e5d0673",
+        "file":  "mcp-overlap.controller-start.json",
+        "bytes":  305
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "mcp-overlap.controller.stderr.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "b6ad8585c0ecf070a7a12ce3eeed8684a7243843fdfd8aec9e4e5a5040ffdca8",
+        "file":  "mcp-overlap.controller.stdout.log",
+        "bytes":  502
+    },
+    {
+        "sha256":  "97953f561b03ec0739abe4e854dd26aa110eebda575571253a0bd460ff6146f0",
+        "file":  "native-mcp-owned-agents.json",
+        "bytes":  256
+    },
+    {
+        "sha256":  "d3fb8b097dc8fe33e91eb99d1beddfb56275aa9eccd062d3dd64437a43e14c1d",
+        "file":  "native-mcp-probe.controller-result.json",
+        "bytes":  157
+    },
+    {
+        "sha256":  "7b5c737a6a30cc5754475743c3327faa0809245d75b59eedaeefa0a15f7cd218",
+        "file":  "native-mcp-probe.controller-start.json",
+        "bytes":  310
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "native-mcp-probe.controller.stderr.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "c6a885e9774b851b55573451ca180c25f99dcb2249a14127da4bc393dc74d6e5",
+        "file":  "native-mcp-probe.controller.stdout.log",
+        "bytes":  1446
+    },
+    {
+        "sha256":  "05dc560864270610e30186f8965b53c36f83c38f629f3966d2aedbaa7d25d561",
+        "file":  "native-mcp-results.json",
+        "bytes":  1711
+    },
+    {
+        "sha256":  "97a50e81b89aed324fd4bd10339e792b22cc4b861421ab9734470b6d300901f9",
+        "file":  "no-send-bad-args-local.stderr.log",
+        "bytes":  50
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "no-send-bad-args-local.stdout.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "97a50e81b89aed324fd4bd10339e792b22cc4b861421ab9734470b6d300901f9",
+        "file":  "no-send-bad-args-official.stderr.log",
+        "bytes":  50
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "no-send-bad-args-official.stdout.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "no-send-help-local.stderr.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "cf97817de72c0ce40aec83ba5334e01ff53b02fcb026b5cca0627eb001cad963",
+        "file":  "no-send-help-local.stdout.log",
+        "bytes":  3874
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "no-send-help-official.stderr.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "cf97817de72c0ce40aec83ba5334e01ff53b02fcb026b5cca0627eb001cad963",
+        "file":  "no-send-help-official.stdout.log",
+        "bytes":  3874
+    },
+    {
+        "sha256":  "e1cb279f0c0764cd52b3aeed3479a86dc9d3b51948b7d8ac1473177d128b98ed",
+        "file":  "no-send-results.json",
+        "bytes":  2311
+    },
+    {
+        "sha256":  "5c95d61b5ac59818cfd453d46a4894309a6ed88052aebc4fb9ea7dd6e8bb7239",
+        "file":  "no-send-results.red.json",
+        "bytes":  2120
+    },
+    {
+        "sha256":  "d7344c61e6e45232cbb0bf7487c20f705eeb23fd8579801334a8124dfe393155",
+        "file":  "no-send.controller-result.json",
+        "bytes":  157
+    },
+    {
+        "sha256":  "3a05018ecf5551f18668f0d3927ae66583582d6816dddff5e64813cf7f04f5b0",
+        "file":  "no-send.controller-start.json",
+        "bytes":  301
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "no-send.controller.stderr.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "918e3498ed38052450fd9015609244075e4d4a9f663db639164f69627e3002c4",
+        "file":  "no-send.controller.stdout.log",
+        "bytes":  705
+    },
+    {
+        "sha256":  "5ce8ab1b05ec076aa1904ddf33e8ca2d84f4d6bff1fa9cac8c0e8fb39e5cf5b1",
+        "file":  "resources.json",
+        "bytes":  529
+    },
+    {
+        "sha256":  "cd95a10a36c215a57eeeff26749105a7798e8b0c184b43bf85ec8fa2c91c91c4",
+        "file":  "reviewed-cli.json",
+        "bytes":  3078
+    },
+    {
+        "sha256":  "93576544c3f9c7ae57cb9d9555152c937274dc2342ecb2941c65f0274771752b",
+        "file":  "terminal-cli-probe.controller-result.json",
+        "bytes":  157
+    },
+    {
+        "sha256":  "e816a0832280dbd7b267e4d0ecc0e65aea48d675cc75562b93c339f7be7aaaaf",
+        "file":  "terminal-cli-probe.controller-start.json",
+        "bytes":  312
+    },
+    {
+        "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "file":  "terminal-cli-probe.controller.stderr.log",
+        "bytes":  0
+    },
+    {
+        "sha256":  "04329393de2b644b431ce6a13f2276d5d2705e355eda17c90afaa5beda5c186a",
+        "file":  "terminal-cli-probe.controller.stdout.log",
+        "bytes":  443
+    },
+    {
+        "sha256":  "44105a22b4c05eb3baab3f7592ef99f04b437a141e1f31339e7357ce984ca03b",
+        "file":  "terminal-cli-results.json",
+        "bytes":  442
+    }
+]

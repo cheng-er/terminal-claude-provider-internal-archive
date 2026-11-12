@@ -1,5 +1,15 @@
 # A 续接锚点
 
+## 最新：已审 A/B 合并验证（优先）
+
+主会话合入五个已审B提交，源码基线 ebb9d79f038d0da87a2e9a9f7cc7f17a7d62bc2f。本轮只做捕获准备/夹具/证据/报告，A/B/C产品不改。系统Node父严格重捕新pin，官方三物理文件/方法/版本等原审基线，本地observer/guard/lease等ebb9；运行时和实际launch job均注入新pin，旧根pin不变。一次21套受影响联合261/261、fail/skipped/cancelled0、exit0；旧五固定证据原字节恢复、C六dirty不变。
+
+新证据 `artifacts/m6/integrated-ebb9`；先读 `M6-已审合并验证.md`。默认CLI6判据(8760ms、正确来源、准入后放锁/原等待终态0)、真正PTY子CLI4、本地MCP工具发现/send/create/完成唤醒父续做/同run refresh17、help/坏参数逐字节及零业务3、实际MCP在途拒绝外部CLI1均通过，不与单测叠加。产品外部入口仍未接同adapter sender；MCP2.878s在途，CLI441ms exit1/NATIVE_RUN_SEND_UNRESOLVED，无send RPC/目标投递，不能称并发产品已通。首测MCP15ms无重叠、no-send错要求零审计等夹具红证据保留，产品未改。
+
+三条历史unknown SHA清理前后不变，8个新physical run均仅启动一次。daemon13428自有树按账本核身份停止，首轮47进程后重建coordinator再次核身份有界清理，最终survivors/listening空，19660/19468/19662无监听；历史30336未触碰。临时生成的start/三探针副本收尾删除，可由prepare生成器复现，SHA留证；秘密不入git/报告。
+
+本轮稳定提交后继续产品/git暂停，等主会话核结果推进外部入口。B新入口候选未在本轮接线，不预接提议API。真实模型/UI、版本缺失/升级的可见提示、传统完整发送、在途unknown、60min、旧迁移字段损失及同用户非沙箱等门槛继续保留。不要套用下文“不合B/未更新pin”的历史状态。
+
 ## 最新：返工2本轮已复验通过（优先）
 
 源码9be45941599cddf57808e6394375113f3dec7eda的N1-N5/传统现代ACP已由原Opus判通过，主会话接受范围结论。仅补部署/续接/返工2报告三文档后继续产品/git稳定暂停；不合B、不改pin、不起服务。

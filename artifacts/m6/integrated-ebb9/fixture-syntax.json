@@ -1,0 +1,34 @@
+﻿[
+    {
+        "file":  "tests/m6/capture-cli-pin.mjs",
+        "exitCode":  0
+    },
+    {
+        "file":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\tests\\m6\\control-integrated-ebb9.mjs",
+        "exitCode":  0
+    },
+    {
+        "file":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\tests\\m6\\mcp-overlap.integrated-ebb9.mjs",
+        "exitCode":  0
+    },
+    {
+        "file":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\tests\\m6\\no-send.integrated-ebb9.mjs",
+        "exitCode":  0
+    },
+    {
+        "file":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\tests\\m6\\prepare-integrated-ebb9.mjs",
+        "exitCode":  0
+    },
+    {
+        "file":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\tests\\m6\\run-integrated-ebb9.mjs",
+        "exitCode":  0
+    },
+    {
+        "file":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\tests\\m6\\verify-integrated-ebb9.mjs",
+        "exitCode":  0
+    },
+    {
+        "file":  "tests/m6/cleanup-integrated-ebb9.ps1",
+        "parseErrors":  0
+    }
+]

@@ -1,0 +1,181 @@
+{
+  "head": "ebb9d79f038d0da87a2e9a9f7cc7f17a7d62bc2f",
+  "program": "C:/Program Files/nodejs/node.exe",
+  "args": [
+    "--test",
+    "--test-reporter=tap",
+    "--test-reporter-destination=C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\integrated-ebb9\\joint.log",
+    "--test-timeout=45000",
+    "--test-concurrency=6",
+    "tests/m6/coordinator-flow.test.mjs",
+    "tests/m6/stop-validation.test.mjs",
+    "tests/m6/mcp-refresh.test.mjs",
+    "tests/m6/mcp-refresh-cycles.test.mjs",
+    "tests/m6/mcp-lifecycle-rework.test.mjs",
+    "tests/m6/traditional-config.test.mjs",
+    "tests/m6/run-writers.test.mjs",
+    "tests/m6/mcp-takeover-recovery.test.mjs",
+    "tests/m6/mcp-coordinator.test.mjs",
+    "tests/m6/mcp-admission-period.test.mjs",
+    "tests/r3/m5-3i-stop-race.test.mjs",
+    "tests/r3/m5-3g-notice.test.mjs",
+    "tests/m6-cli-admission.test.mjs",
+    "tests/m6-bidirectional-cli.test.mjs",
+    "tests/m6-cli-phases.test.mjs",
+    "tests/m6-no-send-exit.test.mjs",
+    "tests/m6-concurrent-cli.test.mjs",
+    "tests/m6-mcp-run-guard.test.mjs",
+    "tests/m6-run-guard.test.mjs",
+    "tests/m6-identity.test.mjs",
+    "tests/m6-cli-pin-capture.test.mjs"
+  ],
+  "files": [
+    {
+      "file": "tests/m6/coordinator-flow.test.mjs",
+      "sha256": "803a29630aea9064f3565b336c84a80ef3b6018253769fd03e32529f4392932d"
+    },
+    {
+      "file": "tests/m6/stop-validation.test.mjs",
+      "sha256": "38fdb135b9c2bc7c9ca2672965127cfdd35ebbc648c0bbab0d38a79d6aca1c00"
+    },
+    {
+      "file": "tests/m6/mcp-refresh.test.mjs",
+      "sha256": "d317b85260d27838dd8804a2b994408ffe74ae18b78e3ec835985b155be18ce9"
+    },
+    {
+      "file": "tests/m6/mcp-refresh-cycles.test.mjs",
+      "sha256": "4fe2d43389704859a355a80f7bf9c2a544fb8822454fbf0e4126da439f155cfd"
+    },
+    {
+      "file": "tests/m6/mcp-lifecycle-rework.test.mjs",
+      "sha256": "c8ebe4c6d1165a0efbd3c2865565c16786e2104711ee21055d6fcbc2f65319aa"
+    },
+    {
+      "file": "tests/m6/traditional-config.test.mjs",
+      "sha256": "d5ef5f79f4d6686b8071f34c1abe869a5da085e2b00e49718998f0f7a10e11c7"
+    },
+    {
+      "file": "tests/m6/run-writers.test.mjs",
+      "sha256": "beb0a8d0c064b875046c876c1edf642dbbd3bde6b46fbf996cbfe3990c799803"
+    },
+    {
+      "file": "tests/m6/mcp-takeover-recovery.test.mjs",
+      "sha256": "d37710329c7803012fb7e670e14a7383933d71e6dca9def3d02e680898102a9e"
+    },
+    {
+      "file": "tests/m6/mcp-coordinator.test.mjs",
+      "sha256": "211891ca96eedda849adfecb673ed1649a1f9e79be8ac1f71a7946dc20f76270"
+    },
+    {
+      "file": "tests/m6/mcp-admission-period.test.mjs",
+      "sha256": "6dfb4d5a7b15a8082515eb603698818f46c19a2d0c878efa4a8cf1235e5364f7"
+    },
+    {
+      "file": "tests/r3/m5-3i-stop-race.test.mjs",
+      "sha256": "ffee3e56c14566e058ced994796808ddaa48eafccf83ee637349c1ed8acfd169"
+    },
+    {
+      "file": "tests/r3/m5-3g-notice.test.mjs",
+      "sha256": "4ed5eadee5e871e62d77e404eadaa3598b44bad7bfcd76fe6b25003ce27bb211"
+    },
+    {
+      "file": "tests/m6-cli-admission.test.mjs",
+      "sha256": "fdcc344c26bccd5187b7f252061dd0ac96faa300011ed50c2c8509c98bb4f97e"
+    },
+    {
+      "file": "tests/m6-bidirectional-cli.test.mjs",
+      "sha256": "760b4c690d39bd02f56f6ae7a18f08fd162e16a32df28f5abd917bf52bdd225b"
+    },
+    {
+      "file": "tests/m6-cli-phases.test.mjs",
+      "sha256": "4fdbaea612f14c10331e63beefffdf5cff2d9bd4258c7ac615b4d1ac57ad053f"
+    },
+    {
+      "file": "tests/m6-no-send-exit.test.mjs",
+      "sha256": "5572a35d4773c7bd429b95f515cfff298d680bba89dcf4ef5314632827fff28e"
+    },
+    {
+      "file": "tests/m6-concurrent-cli.test.mjs",
+      "sha256": "8da34a7b9777ac362ec93466d590e3a82a444df8b4e4a3e0cdd61b10ca1889f5"
+    },
+    {
+      "file": "tests/m6-mcp-run-guard.test.mjs",
+      "sha256": "87b5db5cfcafb7198542801688116039cf5139a6c68e48680e1f6cbc7ce3e2c0"
+    },
+    {
+      "file": "tests/m6-run-guard.test.mjs",
+      "sha256": "51ec16c71cf97a120a0df7a3d1c418162dcec4fd7b796c8ce8419a23b5d3d04d"
+    },
+    {
+      "file": "tests/m6-identity.test.mjs",
+      "sha256": "c76e33bff2d367fe4ae7ec56f65d0aaa75ab42f60ef408bebee120352764531e"
+    },
+    {
+      "file": "tests/m6-cli-pin-capture.test.mjs",
+      "sha256": "52cf5ecfc04bf01e9e3f604b35e868b9dab7eb3dfb6357927c83336ea501bae6"
+    }
+  ],
+  "protected": [
+    {
+      "file": "artifacts/m6-b/supplement3-official-proof.json",
+      "exists": true,
+      "sha256": "45b080839081fa411ac06d2a8d98379b0aed100aac79ccabe84e5200a1902fd6"
+    },
+    {
+      "file": "artifacts/m6-b/rework2-bidirectional-evidence.json",
+      "exists": true,
+      "sha256": "8f78c4b2b42d659d3a2a89ab7248051e7c2ccdad6acc13a189835458e2752127"
+    },
+    {
+      "file": "artifacts/m6-b/rework2-phases-process-evidence.json",
+      "exists": true,
+      "sha256": "6a77849172967a426c1b9abda7aed7e4bf9a99ae9c72c894d1f4c937fcb0644d"
+    },
+    {
+      "file": "artifacts/m6-b/rework3-no-send-evidence.json",
+      "exists": true,
+      "sha256": "044bc3ed2be57a569e684fb179596dd6ae30c0987b77b2287d1bb6716cb6ea30"
+    },
+    {
+      "file": "artifacts/m6/rework2/traditional-node-child.log",
+      "exists": true,
+      "sha256": "606bfb8ee69186445ebebd2f110fa5b0b64ea3528062528fc589ea81302ea782"
+    }
+  ],
+  "unchanged": [
+    {
+      "file": "artifacts/m6/reviewed-cli.json",
+      "sha256": "155e42e6c1145fabb4ac70864342967d30fdc4d0b47fe96d38c978c1c3f5750d"
+    },
+    {
+      "file": "artifacts/m6/cli-pin-review.json",
+      "sha256": "12f4bb16f2700766680d233e370cb7aca2cdc5799262ed4c78bf4462e55d9490"
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-full.json",
+      "sha256": "68124b3a00e28848dfbeb29ab257f0944f7ddeb6c23a14373cf0b1b19c75f359"
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-legacy.json",
+      "sha256": "74b53536626d1e2d6c539a35cd319a2aa753a13c58f286e8256909b49efea532"
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-nullable.json",
+      "sha256": "750efbf5fb3cd687c8b45322998f73a1355e3b1c47235ac3cbc8b066d046c866"
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-precedence.json",
+      "sha256": "9e74da31db48e214bd24f7ea5af1f00cdf068d05c9c881478ae6f31297aa3f12"
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-supported.json",
+      "sha256": "b33f6d375378c13276c0994f6382a88c84411fe6149a84d2c9a3b29a63d2eab2"
+    },
+    {
+      "file": "artifacts/m6-c/field-boundary-unknown-nested.json",
+      "sha256": "105e8111a94a24e0662940a967cfb2383417f9dee1ebddee772e54a02a55acdb"
+    }
+  ],
+  "fixedC": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-1112\\artifacts\\m6\\integrated-ebb9\\fixed-C-7e27d1c.mjs",
+  "deadlineMs": 90000
+}

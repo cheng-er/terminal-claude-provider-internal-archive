@@ -1,0 +1,296 @@
+﻿{
+    "listening":  [
+                      {
+                          "LocalPort":  19468,
+                          "OwningProcess":  31856
+                      }
+                  ],
+    "survivors":  [
+
+                  ],
+    "owned":  [
+                  {
+                      "ProcessId":  13428,
+                      "ParentProcessId":  33388,
+                      "CreationDate":  "\/Date(1794474717589)\/",
+                      "Role":  "daemon"
+                  },
+                  {
+                      "ProcessId":  40644,
+                      "ParentProcessId":  13428,
+                      "CreationDate":  "\/Date(1794474717957)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  25284,
+                      "ParentProcessId":  40644,
+                      "CreationDate":  "\/Date(1794474718108)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  30260,
+                      "ParentProcessId":  25284,
+                      "CreationDate":  "\/Date(1794474719722)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  43320,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474734891)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  9008,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474737153)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  42540,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474737214)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  43196,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474737253)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  7644,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474737288)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  35484,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474737321)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  21300,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474740439)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  21476,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474804571)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  34828,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474807666)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  7928,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474863485)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  32956,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474867470)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  26300,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794474896534)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  25044,
+                      "ParentProcessId":  30260,
+                      "CreationDate":  "\/Date(1794475357612)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  9372,
+                      "ParentProcessId":  43320,
+                      "CreationDate":  "\/Date(1794474734920)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  14896,
+                      "ParentProcessId":  9008,
+                      "CreationDate":  "\/Date(1794474737195)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  33616,
+                      "ParentProcessId":  42540,
+                      "CreationDate":  "\/Date(1794474737252)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  24112,
+                      "ParentProcessId":  43196,
+                      "CreationDate":  "\/Date(1794474737287)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  36656,
+                      "ParentProcessId":  7644,
+                      "CreationDate":  "\/Date(1794474737319)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  4648,
+                      "ParentProcessId":  35484,
+                      "CreationDate":  "\/Date(1794474737357)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  44752,
+                      "ParentProcessId":  21300,
+                      "CreationDate":  "\/Date(1794474740476)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  22116,
+                      "ParentProcessId":  21476,
+                      "CreationDate":  "\/Date(1794474804597)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  1080,
+                      "ParentProcessId":  34828,
+                      "CreationDate":  "\/Date(1794474807693)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  18424,
+                      "ParentProcessId":  7928,
+                      "CreationDate":  "\/Date(1794474863511)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  32136,
+                      "ParentProcessId":  32956,
+                      "CreationDate":  "\/Date(1794474867497)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  34636,
+                      "ParentProcessId":  26300,
+                      "CreationDate":  "\/Date(1794474896561)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  16720,
+                      "ParentProcessId":  25044,
+                      "CreationDate":  "\/Date(1794475357647)\/",
+                      "Role":  "daemon descendant"
+                  },
+                  {
+                      "ProcessId":  36292,
+                      "ParentProcessId":  31348,
+                      "CreationDate":  "\/Date(1794474735339)\/",
+                      "Role":  "coordinator"
+                  },
+                  {
+                      "ProcessId":  26844,
+                      "ParentProcessId":  40072,
+                      "CreationDate":  "\/Date(1794474739445)\/",
+                      "Role":  "launcher"
+                  },
+                  {
+                      "ProcessId":  18964,
+                      "ParentProcessId":  26844,
+                      "CreationDate":  "\/Date(1794474740569)\/",
+                      "Role":  "fakeClaude"
+                  },
+                  {
+                      "ProcessId":  1480,
+                      "ParentProcessId":  40072,
+                      "CreationDate":  "\/Date(1794474745243)\/",
+                      "Role":  "launcher"
+                  },
+                  {
+                      "ProcessId":  21396,
+                      "ParentProcessId":  1480,
+                      "CreationDate":  "\/Date(1794474745985)\/",
+                      "Role":  "fakeClaude"
+                  },
+                  {
+                      "ProcessId":  11760,
+                      "ParentProcessId":  40072,
+                      "CreationDate":  "\/Date(1794474807628)\/",
+                      "Role":  "launcher"
+                  },
+                  {
+                      "ProcessId":  39648,
+                      "ParentProcessId":  11760,
+                      "CreationDate":  "\/Date(1794474808392)\/",
+                      "Role":  "fakeClaude"
+                  },
+                  {
+                      "ProcessId":  40664,
+                      "ParentProcessId":  40072,
+                      "CreationDate":  "\/Date(1794474810754)\/",
+                      "Role":  "launcher"
+                  },
+                  {
+                      "ProcessId":  24292,
+                      "ParentProcessId":  40664,
+                      "CreationDate":  "\/Date(1794474811494)\/",
+                      "Role":  "fakeClaude"
+                  },
+                  {
+                      "ProcessId":  15868,
+                      "ParentProcessId":  40072,
+                      "CreationDate":  "\/Date(1794474856933)\/",
+                      "Role":  "launcher"
+                  },
+                  {
+                      "ProcessId":  16468,
+                      "ParentProcessId":  15868,
+                      "CreationDate":  "\/Date(1794474857682)\/",
+                      "Role":  "fakeClaude"
+                  },
+                  {
+                      "ProcessId":  36476,
+                      "ParentProcessId":  40072,
+                      "CreationDate":  "\/Date(1794474871269)\/",
+                      "Role":  "launcher"
+                  },
+                  {
+                      "ProcessId":  15848,
+                      "ParentProcessId":  36476,
+                      "CreationDate":  "\/Date(1794474872864)\/",
+                      "Role":  "fakeClaude"
+                  },
+                  {
+                      "ProcessId":  12236,
+                      "ParentProcessId":  40072,
+                      "CreationDate":  "\/Date(1794474899239)\/",
+                      "Role":  "launcher"
+                  },
+                  {
+                      "ProcessId":  36496,
+                      "ParentProcessId":  12236,
+                      "CreationDate":  "\/Date(1794474900028)\/",
+                      "Role":  "fakeClaude"
+                  },
+                  {
+                      "ProcessId":  38944,
+                      "ParentProcessId":  40072,
+                      "CreationDate":  "\/Date(1794475361559)\/",
+                      "Role":  "launcher"
+                  },
+                  {
+                      "ProcessId":  41808,
+                      "ParentProcessId":  38944,
+                      "CreationDate":  "\/Date(1794475362531)\/",
+                      "Role":  "fakeClaude"
+                  }
+              ],
+    "untouchedHistoricalPid":  30336
+}

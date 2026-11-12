@@ -1,0 +1,28 @@
+{
+  "generated": [
+    {
+      "source": "start.ps1",
+      "target": "start.integrated-ebb9.ps1",
+      "sourceSha256": "23a902cf5a3de6a8e3eb44ba9c9f4f71146680d89bb8892b8cf66ea2ffeb8534",
+      "generatedSha256": "dc0c369493c94b4246ecb25aab3b060bbb05cc7c5345ae27ba97e1856f65093a"
+    },
+    {
+      "source": "cli-probe.mjs",
+      "target": "cli-probe.integrated-ebb9.mjs",
+      "sourceSha256": "91dd04ea640c8d20f96fd1c9813acea042380b62d2a729626f50ba2245af94b6",
+      "generatedSha256": "225d5709940078ee5fa5d2895f2b8054443e630fa3545e9cebdf54311d686c78"
+    },
+    {
+      "source": "terminal-cli-probe.mjs",
+      "target": "terminal-cli-probe.integrated-ebb9.mjs",
+      "sourceSha256": "575f1f0c957c20f5bc7fa2f26d769e92428d912a687e5d4b2e969b5d634180c8",
+      "generatedSha256": "3f4f233009f2c943f7a54edf7aa83b5f9b741ab806be482dc5a5609866f51de3"
+    },
+    {
+      "source": "native-mcp-probe.mjs",
+      "target": "native-mcp-probe.integrated-ebb9.mjs",
+      "sourceSha256": "275cf88925651ea9bf3431785a3c2549cb37245c9f9bc52439b9daf721d78bc3",
+      "generatedSha256": "d86f0f2ccd7565a68d16d00ca19efb6fa0075f2ed6df475ff92030b0843fc52b"
+    }
+  ]
+}

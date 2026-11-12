@@ -1,0 +1,31 @@
+{
+  "startedAt": "2026-11-12T09:05:04.021Z",
+  "finishedAt": "2026-11-12T09:06:22.430Z",
+  "pid": 26772,
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "restored": [
+    {
+      "file": "artifacts/m6-b/supplement3-official-proof.json",
+      "restored": true
+    },
+    {
+      "file": "artifacts/m6-b/rework2-bidirectional-evidence.json",
+      "restored": true
+    },
+    {
+      "file": "artifacts/m6-b/rework2-phases-process-evidence.json",
+      "restored": true
+    },
+    {
+      "file": "artifacts/m6-b/rework3-no-send-evidence.json",
+      "restored": true
+    },
+    {
+      "file": "artifacts/m6/rework2/traditional-node-child.log",
+      "restored": true
+    }
+  ],
+  "unchanged": true
+}
