@@ -118,10 +118,10 @@
 
 ## 5. 给部署者的配置说明
 
-- 新部署只写：`claudePath`（指向包内 `bin/claude.exe`，不用 shim/硬链接）、`claudeMinVersion`（部署时读到的版本，读不到写 `0.0.0` 并在 dry-run 中可见）。
+- 新部署只写：`claudePath`（指向包内 `bin/claude.exe`，不用 shim/硬链接）、`claudeMinVersion`（部署时优先读实际 exe 的 FileVersion，读不到才退回 package 版本）、`paseoInstallRoot`（`--paseo-root`，默认 `C:\Program Files\Paseo`）。读不到版本写 `0.0.0` 并在 dry-run 中可见。
 - 旧 runtime 的 `claudeSha256`：仍被识别并严格校验，行为不变。重新部署且不传 `--claude-sha256` 会删除旧哈希并写最低版本，避免自动更新后启动失败；需要继续严格哈希的部署显式传 `--claude-sha256 <64位小写hex>`。
-- 签名策略无需额外字段；默认启用，要求签名主体精确 `CN="Anthropic, PBC"` 且文件版本 ≥ `claudeMinVersion`。
-- `--claude-path` 现在也接受 `.ps1`；dry-run 显示最终包内 `claudePath`。
+- 签名策略无需额外字段；默认启用，要求签名主体精确 `CN="Anthropic, PBC"` 且实际执行文件 FileVersion ≥ `claudeMinVersion`。
+- 模型清单只从 `paseoInstallRoot/resources/app.asar` 读取，根外路径和任何环境覆盖都不会被接受；读取/校验失败自动回退 vendor。
 
 ## 6. 证据清单
 
@@ -135,3 +135,72 @@
 - `B2-deployment-regression*.log`、`B3-m5-3-rules-base.log`。
 
 未提交私钥、bearer、完整配置或响应正文；未连接/探测禁用端口，未结束任何非本任务进程。
+
+## 7. 返工 1（相对 7f3c82a）
+
+依据独立验收 `review-B-7f3c82a`，逐项返工。红日志在 `artifacts/m6-b/launch-model-b-1113/rework1/red/`，绿日志在 `rework1/` 与 `rework1/regression/`。
+
+### 7.1 I1 清单来源与求值隔离
+
+红：`red/rework1-red.log` 中 `R1-I1` 三项在 7f3c82a 全红：`TERMINAL_CHAT_PASEO_ASAR` 可把任意 asar 当安装清单；`asarPath` 可在可信根之外；宿主 Set 传入清单函数后 `d.constructor.constructor('return process')()` 取得宿主 Node 版本。
+
+修法：
+- 删除 `TERMINAL_CHAT_PASEO_ASAR` 环境入口；生产默认根硬编码 `DEFAULT_PASEO_INSTALL_ROOT='C:\Program Files\Paseo'`（`managed-contract.mjs:10`）。部署时由 `--paseo-root`（默认同值）写入 runtime `paseoInstallRoot`（`deployment.mjs:7,37,72`），bridge 只传该字段（`bridge.mjs:60`）。
+- `trustedInstallRoot`/`trustedAsarPath`（`managed-contract.mjs:15-28`）先 realpath 安装根，再 realpath `resources/app.asar`，要求后者落在根内；越界或不存在都拒绝并回退。
+- 清单源码只在独立子进程 `model-manifest-probe.mjs` 求值（`managed-contract.mjs:71-87`）。子进程经 stdin 收源码，vm 上下文不含 `process`/`require`，discovery 参数用上下文内 `new Set()` 创建；函数调用在 `vm.runInContext` 的 1s 超时内执行。主进程只解析/校验 stdout 的纯 JSON，不再 `import vm`，不把宿主对象传入清单代码。
+- 子进程硬超时 2500ms（受总预算剩余时间限制）；超时、非零退出、坏 JSON、超 4MB 输出都算失败并回退。
+- 信任边界：只信任部署写入的可信安装根中的 Paseo 官方 `model-manifest.js`，等同信任 Paseo 本身；其他来源（环境变量、任意 `asarPath`、根外 realpath）一律拒绝。测试通过函数参数 `installRoot`/`asarPath` 注入假根，生产 bridge 不传 `asarPath`。
+
+绿：`rework1/all-new-node.log`、`all-new-node24.log`，30/30；其中 `R1-I1` 三例通过，宿主版本未出现在 catalog，越界 asar 回退 vendor。
+
+### 7.2 I2 原子回退，bridge 照常启动
+
+红：7f3c82a 上 `function-loop` 子进程 2.5s 未返回；`late-getter` 在 `applyModelCatalog` 外抛出；`no-thinking` 得到空 catalog 后 `defaults()` 报错。
+
+修法：
+- `initializeModelCatalog`（`managed-contract.mjs:97-115`）整条链路在 try/catch 内，读取、子进程、JSON、结构校验、catalog 提交任一步失败都原子回退 vendor；回退自身也包在 try 内，最终不抛错。`bridge.mjs:60` 顶层 await 不会因清单异常中断。
+- `validateModelDefinitions` 要求 provider/id/label/description 非空，`thinkingOptions` 若存在必须非空且 option 字段齐全；`validateCatalogModels`（`:89-95`）要求过滤后 catalog 非空、每项 `thinkingOptions` 非空且 `defaultThinkingOptionId` 在其中。`applyModelCatalog` 先完成全部校验再改数组，避免半提交。
+- 子进程函数调用超时 1s/硬超时 2500ms；`initialize` 总预算 3500ms（`MODEL_CATALOG_BUDGET_MS`）。
+
+绿：`function-loop` 约 1.2s 返回 vendor；`late-getter`、`no-thinking` 均回退且 `defaults()`/`ManagedBridge` 构造成功（`R1-I2` 通过）。
+
+### 7.3 I3 终止确认
+
+红：7f3c82a 的 `kill-false` 回执仍写 `MCP_LAUNCH_PROGRAM_CHANGED` 和 `exitedAt`，未确认子进程已退出。
+
+修法：`managed-launcher.mjs:15,48-59` 身份不一致时先 `kill()`，再用 `waitForExit` 最多等 1500ms。`termination={requested,killResult,confirmed,...}` 写入回执；确认退出才写 `exitedAt` 并报 `MCP_LAUNCH_PROGRAM_CHANGED`；kill 返回 false/抛异常/等待超时写 `MCP_LAUNCH_PROGRAM_TERMINATION_UNCONFIRMED`、`detectedAt`，不写 `exitedAt`，并立即结束 launcher 进程。
+
+绿：`R1-I3` 两例通过：kill false 且不退出 → unconfirmed 且无 `exitedAt`；正常退出 → CHANGED 且 `termination.confirmed=true`。
+
+### 7.4 I4 spawn 阶段瞬时 ENOENT/EBUSY 重试
+
+红：7f3c82a 第一次 spawn ENOENT 后 count=1 直接失败。
+
+修法：`managed-launcher.mjs:8,38-47` 在启动总截止时间内对“尚未成功创建”的 ENOENT/EBUSY 最多重试 5 次、间隔 200ms；每次重试前重新 realpath、完整校验（签名/版本/哈希），再 spawn。子进程已创建后才发现身份变化走 I3，不自动重启。
+
+绿：`R1-I4` 两例通过：首次 ENOENT、第二次成功，spawn 计数 2、回执 code 0；持续 ENOENT 在预算内报 `MCP_LAUNCH_PROGRAM_UNAVAILABLE`。
+
+### 7.5 I5 最低版本只认实际执行文件
+
+红：7f3c82a 的 `official-compare` 用例中，复制 cmd.exe（FileVersion 10.0.26100.9549）配相邻 `package.json` 999.0.0，最低 999.0.0 被放行。
+
+修法：新增 `readClaudeFileVersion`（`native-mcp-launch-trust.mjs:150`），只读取实际 exe 的 PE 版本资源（FileMajorPart/FileMinorPart/FileBuildPart/FilePrivatePart）；`readClaudePackageVersion`（`:161`）只供 B3 模型过滤。`verifyLaunchProgramOnce`（`:210-218`）的最低版本比较只用 `readClaudeFileVersion`，读不到/非法即 `MCP_LAUNCH_VERSION_READ_FAILED`，不再看 package.json。部署的最低版本优先取 FileVersion，取不到才退回 package 版本（`deployment.mjs:25`）。真实 claude.exe 已只读确认 FileVersion `2.1.323.0`、ProductVersion `2.1.323.0`。
+
+绿：`R1-I5` 通过（cmd 副本 + package 999 → `MCP_LAUNCH_VERSION_TOO_OLD`）。
+
+### 7.6 M1 版本解析严格
+
+`parseVersion`（`native-mcp-launch-trust.mjs:142`）只接受 `^\d+(\.\d+){1,3}$`；每段必须是安全整数且 ≤65535。FileVersion 用数值分段构造，避免 Windows 常见的 `(WinBuild...)` 后缀；普通版本字符串仍严格拒绝尾部字符。`R1-M1` 覆盖 `2.1.323garbage`、`2.1.323.0evil`、`65536.1.1`、五段版本和超大组件，全部拒绝；`2.1.323.0` 通过。
+
+### 7.7 M2 端到端总时限
+
+新增 `LAUNCH_STARTUP_BUDGET_MS=10000`（`native-mcp-launch-trust.mjs:96`）。launcher 从开始解析到 spawn 共用同一个绝对 `deadline`；`verifiedNativeMcpLaunchConfig` 和第二次校验都接收该 deadline。签名、版本读取的单次超时取 `min(各自上限, 剩余时间)`；文件哈希按 8MB 分块并在每块后检查 deadline；重试等待取 `min(200ms, 剩余时间)`；spawn 等待和重试检查同一 deadline。实际边界：超时在步骤/分块边界检查，OS 调度和 PowerShell/子进程回收可能带来毫秒级收尾延迟；不会再把 3000ms 单独表述为端到端上限。`R1-M2` 用 50ms deadline + 慢签名器验证会报 `MCP_LAUNCH_PROGRAM_UNAVAILABLE`。
+
+### 7.8 回归与证据
+
+- 新 suite（含返工 `m6-b-rework1.test.mjs`）系统 Node 30/30，Node24 30/30，均 exit 0，0 skip。
+- `B-任务单` 回归全部在本报告所在返工提交的临时 worktree 重跑：HTTPS16/16、DS3a26/26、DS1b+private25/25、定点六文件36/36、HTTP19/19、TLS9/9、listener27/27、discover+admission8/8，合计 166/166，所有组 exit 0。日志 `rework1/regression/`。
+- `node --check` 13 个改动/新增 JS 全部 exit 0（`rework1/node-check.log`）；`git -c core.whitespace=cr-at-eol diff --check 7f3c82a HEAD` exit 0。
+- 真机只读重跑（`rework1/real-install-probe.log`、`real-install-readonly.json`）：Claude FileVersion `2.1.323.0`、package `2.1.323`、签名 Valid、主体 `CN="Anthropic, PBC"`；Paseo `0.16.0-beta.2`，catalog 17 项，含 `claude-fable-5-2`，不含 `claude-mythos-5-2`。
+- 独立官方函数对照仍在 `m6-b-model-catalog.test.mjs` 真机用例中执行（测试进程内 data URL 导入安装清单源码），catalog 与其过滤结果逐项相等；生产路径不使用该导入。
+- 说明：`tests/m6-mcp-https-launch.test.mjs` 的 T5c 故障注入点随哈希改为分块读取，从拦截 `readFileSync(process.execPath)` 改为拦截 `openSync(process.execPath)`；仍在读取实际执行文件后、下一次校验前修改 managed generation，断言未放宽。

@@ -1,4 +1,4 @@
-import test,{after} from 'node:test';
+﻿import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ after(()=>{cleanupRunRoot();fs.rmSync(dir,{recursive:true,force:true});});
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const sleep=ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);
 const syntheticSigner=()=>({status:'Valid',subject:'CN="Anthropic, PBC"'});
-const versionReader=()=> '2.1.323';
+const fileVersionReader=()=> '2.1.323';
 
 function packageFixture(){
  const root=path.join(dir,'package-'+Math.random().toString(16).slice(2)),pkg=path.join(root,'node_modules','@anthropic-ai','claude-code');
@@ -48,12 +48,12 @@ test('B2 deployment replaces a stale legacy claudeSha256 unless strict mode is e
 test('B2 bounded retry reconstructs the whole verification after a transient ENOENT and reports unavailable after the limit',()=>{
  const target=path.join(dir,'late-'+Math.random().toString(16).slice(2)+'.exe');
  let created=false;
- const proof=verifyLaunchProgram(target,target,{claudeMinVersion:'2.1.0'},{signatureVerifier:syntheticSigner,versionReader,retry:{attempts:3,totalMs:1000,delayMs:50},sleep:ms=>{if(!created){created=true;fs.writeFileSync(target,'appeared');}sleep(ms);}});
+ const proof=verifyLaunchProgram(target,target,{claudeMinVersion:'2.1.0'},{signatureVerifier:syntheticSigner,fileVersionReader,retry:{attempts:3,totalMs:1000,delayMs:50},sleep:ms=>{if(!created){created=true;fs.writeFileSync(target,'appeared');}sleep(ms);}});
  assert.equal(proof.sha256,sha(Buffer.from('appeared')));
  assert.equal(proof.policy,'signature');
  const missing=path.join(dir,'never-'+Math.random().toString(16).slice(2)+'.exe');
  let attempts=0;
- assert.throws(()=>verifyLaunchProgram(missing,missing,{claudeMinVersion:'2.1.0'},{signatureVerifier:syntheticSigner,versionReader,retry:{attempts:3,totalMs:250,delayMs:25},sleep:ms=>{attempts++;sleep(ms);}}),{code:'MCP_LAUNCH_PROGRAM_UNAVAILABLE'});
+ assert.throws(()=>verifyLaunchProgram(missing,missing,{claudeMinVersion:'2.1.0'},{signatureVerifier:syntheticSigner,fileVersionReader,retry:{attempts:3,totalMs:250,delayMs:25},sleep:ms=>{attempts++;sleep(ms);}}),{code:'MCP_LAUNCH_PROGRAM_UNAVAILABLE'});
  assert.equal(attempts,2);
  assert.equal(launchRetryPolicy.attempts,5);assert.equal(launchRetryPolicy.totalMs,3000);
 });

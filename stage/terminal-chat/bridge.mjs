@@ -57,7 +57,7 @@ const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd
 }}):null;
 const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),log));
 log('process',{terminalId,event:'start'});
-await initializeModelCatalog({claudePath:runtimeConfig?.claudePath,log});
+await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log});
 let nativeTextPromptId=null;
 const send=message=>{if(message.id===nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))nativeTextPromptId=null;process.stdout.write(JSON.stringify(message)+'\n');log('out',acpSummary(message));};
 let transportClosed=false;

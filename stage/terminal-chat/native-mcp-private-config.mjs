@@ -313,7 +313,7 @@ export function assertNativeMcpLaunchContext(job,mode){
  assertLaunchAuthority(job,mode,binding,authority,ref);
  return ref;
 }
-export async function verifiedNativeMcpLaunchConfig(job,assertLaunch){
+export async function verifiedNativeMcpLaunchConfig(job,assertLaunch,launchDeps={}){
  return withNativeRunLease({directory:job.registry,sessionId:job.acpSessionId},async lease=>{
   const mode=assertLaunch(),{binding,authority}=launchAuthority(job,mode);
   if(!job.nativeMcpRunConfig&&!authority&&!binding.nativeMcpLaunchContext)return null;
@@ -341,7 +341,7 @@ export async function verifiedNativeMcpLaunchConfig(job,assertLaunch){
    const mode2=assertLaunch();if(mode2!==mode)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
    const current=launchAuthority(job,mode2);assertLaunchAuthority(job,mode2,current.binding,current.authority,ref);
    if(!isDeepStrictEqual(current.authority,authority))throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
-   const program=verifyLaunchProgram(job.program,runtime.claudePath,{claudeSha256,claudeMinVersion});
+   const program=verifyLaunchProgram(job.program,runtime.claudePath,{claudeSha256,claudeMinVersion},launchDeps);
    if(verified.origin!==origin||!sameTlsRef(verified.tlsRef,tlsRef))throw fail('MCP_PRIVATE_TLS_EXPECTATION_MISMATCH');
    return Object.freeze({...verified,claudePath:runtime.claudePath,claudeSha256,claudeMinVersion,program,tlsVerification:policy});
   }

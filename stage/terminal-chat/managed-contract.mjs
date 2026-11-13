@@ -1,14 +1,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
+import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {getClaudeManifestModels as vendorClaudeManifestModels} from './vendor/claude-model-manifest.mjs';
 import {isClaudeThinkingEffort} from './vendor/claude-thinking-rules.mjs';
-import {readProgramVersion} from './native-mcp-launch-trust.mjs';
+import {readClaudePackageVersion,readClaudeFileVersion} from './native-mcp-launch-trust.mjs';
 const isCatalogModel=m=>m.isSelectable!==false&&m.thinkingOptions?.some(o=>!['default','off','ultracode'].includes(o.id));
 export const MODEL_MANIFEST_ENTRY='/node_modules/@getpaseo/server/dist/server/server/agent/providers/claude/model-manifest.js';
+export const DEFAULT_PASEO_INSTALL_ROOT='C:\\Program Files\\Paseo';
+export const MODEL_CATALOG_BUDGET_MS=3500;
+const MODEL_MANIFEST_PROBE=path.join(import.meta.dirname,'model-manifest-probe.mjs');
 const failCatalog=(code,cause)=>{const error=Error(code);error.code=code;if(cause!==undefined)error.cause=cause;return error;};
-export function defaultPaseoAsarPath(){return path.win32.normalize(process.env.TERMINAL_CHAT_PASEO_ASAR??path.join(process.env.ProgramFiles??'C:\\Program Files','Paseo','resources','app.asar'));}
+function realpath(file){return fs.realpathSync.native?fs.realpathSync.native(file):fs.realpathSync(file);}
+function trustedInstallRoot(installRoot){
+ const requested=typeof installRoot==='string'&&path.isAbsolute(installRoot)?installRoot:DEFAULT_PASEO_INSTALL_ROOT;
+ let root;try{root=realpath(requested);}catch(error){throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{code:error?.code??'UNKNOWN'});}
+ if(!fs.statSync(root).isDirectory())throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'NOT_DIRECTORY'});
+ return root;
+}
+function trustedAsarPath(installRoot,asarPath){
+ const root=trustedInstallRoot(installRoot);
+ let asar;try{asar=realpath(asarPath??path.join(root,'resources','app.asar'));}catch(error){throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{code:error?.code??'UNKNOWN'});}
+ const relative=path.relative(root,asar);
+ if(relative===''||relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))throw failCatalog('MODEL_CATALOG_ROOT_MISMATCH',{reason:'OUTSIDE_TRUSTED_ROOT'});
+ return {root,asar};
+}
 function asarEntry(header,entryPath){
  let node={files:header.files};
  for(const part of entryPath.replace(/^\/+/,'').split('/')){if(!node?.files||!Object.hasOwn(node.files,part))throw failCatalog('MODEL_CATALOG_ENTRY_MISSING',{entry:entryPath});node=node.files[part];}
@@ -35,56 +51,65 @@ export function readAsarFile(asarPath,entryPath,{maxHeaderBytes=64*1024*1024,max
   return bytes;
  }catch(error){if(error?.code)throw error;throw failCatalog('MODEL_CATALOG_READ_FAILED',{code:error?.code??'UNKNOWN'});}finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}
 }
-function evaluateManifestModule(source){
- if(Buffer.byteLength(source)>2*1024*1024)throw failCatalog('MODEL_CATALOG_MODULE_INVALID',{reason:'TOO_LARGE'});
- if(/(^|[^\w])import\s|export\s+default|export\s*\{|require\s*\(|\bprocess\.|\bglobalThis\b|\bFunction\s*\(/.test(source))throw failCatalog('MODEL_CATALOG_MODULE_INVALID',{reason:'UNEXPECTED_SYNTAX'});
- const names=[...source.matchAll(/\bexport\s+(?:const|function|class)\s+([A-Za-z_$][\w$]*)/g)].map(match=>match[1]);
- if(!names.length)throw failCatalog('MODEL_CATALOG_MODULE_INVALID',{reason:'NO_EXPORTS'});
- const script=source.replace(/\bexport\s+(const|function|class)\s+/g,'$1 ')+`\n;({${names.join(',')}})`;
- return vm.runInContext(script,vm.createContext(Object.create(null)),{timeout:1000,filename:'installed-paseo-model-manifest.js'});
-}
 function validateModelDefinitions(definitions){
  if(!Array.isArray(definitions)||!definitions.length)throw failCatalog('MODEL_CATALOG_INVALID',{reason:'EMPTY'});
  const ids=new Set();
  for(const model of definitions){
-  if(!model||typeof model!=='object'||Array.isArray(model)||typeof model.id!=='string'||!model.id||typeof model.label!=='string'||typeof model.description!=='string'||model.provider!=='claude')throw failCatalog('MODEL_CATALOG_INVALID',{reason:'MODEL_FIELDS',id:model?.id??null});
+  if(!model||typeof model!=='object'||Array.isArray(model)||typeof model.id!=='string'||!model.id||typeof model.label!=='string'||!model.label||typeof model.description!=='string'||!model.description||model.provider!=='claude')throw failCatalog('MODEL_CATALOG_INVALID',{reason:'MODEL_FIELDS',id:model?.id??null});
   if(model.contextWindowMaxTokens!==undefined&&(!Number.isSafeInteger(model.contextWindowMaxTokens)||model.contextWindowMaxTokens<=0))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CONTEXT_WINDOW',id:model.id});
-  if(model.thinkingOptions!==undefined&&(!Array.isArray(model.thinkingOptions)||model.thinkingOptions.some(option=>!option||typeof option.id!=='string'||typeof option.label!=='string')))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'THINKING_OPTIONS',id:model.id});
+  if(model.thinkingOptions!==undefined&&(!Array.isArray(model.thinkingOptions)||!model.thinkingOptions.length||model.thinkingOptions.some(option=>!option||typeof option.id!=='string'||!option.id||typeof option.label!=='string'||!option.label)))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'THINKING_OPTIONS',id:model.id});
   if(ids.has(model.id))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'DUPLICATE_ID',id:model.id});ids.add(model.id);
  }
 }
-export function loadInstalledClaudeManifest({asarPath=defaultPaseoAsarPath(),claudeVersion,discoveredModelIds=new Set(),maxEntryBytes}={}){
- const source=readAsarFile(asarPath,MODEL_MANIFEST_ENTRY,{maxEntryBytes}).toString('utf8');
- let api;try{api=evaluateManifestModule(source);}catch(error){if(error?.code)throw error;throw failCatalog('MODEL_CATALOG_MODULE_INVALID',{reason:error?.message??'EVAL_FAILED'});}
- if(typeof api.getClaudeManifestModels!=='function')throw failCatalog('MODEL_CATALOG_MODULE_INVALID',{reason:'MISSING_FUNCTION'});
- let all,visible;try{all=api.getClaudeManifestModels(claudeVersion,undefined);visible=api.getClaudeManifestModels(claudeVersion,new Set(discoveredModelIds??[]));}catch(error){throw failCatalog('MODEL_CATALOG_MODULE_INVALID',{reason:error?.message??'FUNCTION_FAILED'});}
- validateModelDefinitions(all);validateModelDefinitions(visible);
- let paseoVersion=null;try{paseoVersion=JSON.parse(readAsarFile(asarPath,'/package.json',{maxEntryBytes:64*1024}).toString('utf8')).version??null;}catch{}
- return {all,visible,paseoVersion,entry:MODEL_MANIFEST_ENTRY,sha256:createHash('sha256').update(source).digest('hex')};
+function validateCatalogModels(models){
+ if(!Array.isArray(models)||!models.length)throw failCatalog('MODEL_CATALOG_INVALID',{reason:'EMPTY_CATALOG'});
+ for(const model of models){
+  if(!Array.isArray(model.thinkingOptions)||!model.thinkingOptions.length)throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CATALOG_THINKING_OPTIONS',id:model.id});
+  if(typeof model.defaultThinkingOptionId!=='string'||!model.thinkingOptions.some(option=>option.id===model.defaultThinkingOptionId))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CATALOG_DEFAULT_EFFORT',id:model.id});
+ }
 }
-const initialAll=vendorClaudeManifestModels(undefined,undefined),initialVisible=vendorClaudeManifestModels(undefined,new Set());
-const manifestModels=[...initialAll];
+export function loadInstalledClaudeManifest({installRoot,asarPath,claudeVersion,discoveredModelIds=new Set(),deadline=Date.now()+MODEL_CATALOG_BUDGET_MS,timeoutMs=2500,spawn=spawnSync,maxEntryBytes}={}){
+ const {root,asar}=trustedAsarPath(installRoot,asarPath),source=readAsarFile(asar,MODEL_MANIFEST_ENTRY,{maxEntryBytes}).toString('utf8');
+ const remaining=deadline-Date.now();if(remaining<=0)throw failCatalog('MODEL_CATALOG_CHILD_TIMEOUT',{timeoutMs:0});
+ const child=spawn(process.execPath,[MODEL_MANIFEST_PROBE,claudeVersion===undefined?'__undefined__':String(claudeVersion)],{input:source,encoding:'utf8',timeout:Math.max(1,Math.min(timeoutMs,remaining)),maxBuffer:4*1024*1024,windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});
+ if(child?.error?.code==='ETIMEDOUT'||child?.signal)throw failCatalog('MODEL_CATALOG_CHILD_TIMEOUT',{timeoutMs:Math.max(1,Math.min(timeoutMs,remaining))});
+ if(child?.error)throw failCatalog('MODEL_CATALOG_CHILD_FAILED',{code:child.error.code});
+ if(child?.status!==0)throw failCatalog('MODEL_CATALOG_CHILD_FAILED',{status:child?.status??null});
+ let parsed;try{parsed=JSON.parse(String(child.stdout??'').trim());}catch{throw failCatalog('MODEL_CATALOG_CHILD_FAILED',{reason:'INVALID_JSON'});}
+ if(parsed?.ok!==true)throw failCatalog('MODEL_CATALOG_CHILD_FAILED',{childCode:parsed?.code??null,message:parsed?.message??null});
+ validateModelDefinitions(parsed.all);validateModelDefinitions(parsed.visible);
+ let paseoVersion=null;try{paseoVersion=JSON.parse(readAsarFile(asar,'/package.json',{maxEntryBytes:64*1024}).toString('utf8')).version??null;}catch{}
+ return {all:parsed.all,visible:parsed.visible,paseoVersion,entry:MODEL_MANIFEST_ENTRY,sha256:createHash('sha256').update(source).digest('hex'),root};
+}
+const initial=vendorClaudeManifestModels(undefined,undefined),initialVisible=vendorClaudeManifestModels(undefined,new Set());
+const manifestModels=[...initial];
 export const catalog=initialVisible.filter(isCatalogModel);
-export const modelCatalogStatus={source:'vendor',reason:'not-initialized',paseoVersion:null,claudeVersion:null,manifestCount:manifestModels.length,catalogCount:catalog.length,error:null};
+export const modelCatalogStatus={source:'vendor',reason:'not-initialized',paseoVersion:null,claudeVersion:null,manifestCount:manifestModels.length,catalogCount:catalog.length,error:null,installRoot:null,entry:null,sha256:null};
 export function getManifestModels(){return manifestModels;}
 function applyModelCatalog(all,visible,status){
+ validateModelDefinitions(all);validateModelDefinitions(visible);
+ const next=visible.filter(isCatalogModel);validateCatalogModels(next);
+ const nextStatus=status;
  manifestModels.length=0;manifestModels.push(...all);
- const next=visible.filter(isCatalogModel);catalog.length=0;catalog.push(...next);
- Object.assign(modelCatalogStatus,status,{manifestCount:manifestModels.length,catalogCount:catalog.length});
+ catalog.length=0;catalog.push(...next);
+ Object.assign(modelCatalogStatus,nextStatus,{manifestCount:manifestModels.length,catalogCount:catalog.length});
 }
-export function initializeModelCatalog({asarPath,claudePath,claudeVersion,log,readManifest=loadInstalledClaudeManifest}={}){
- let version=claudeVersion??null;
- if(version===null&&claudePath){try{version=readProgramVersion(claudePath)??null;}catch{version=null;}}
- let installed=null,error=null;
- try{installed=readManifest({asarPath:asarPath??defaultPaseoAsarPath(),claudeVersion:version??undefined,discoveredModelIds:new Set()});}
- catch(cause){error=cause;}
- if(installed){
-  applyModelCatalog(installed.all,installed.visible,{source:'installed',reason:null,paseoVersion:installed.paseoVersion??null,claudeVersion:version,error:null,entry:installed.entry??MODEL_MANIFEST_ENTRY,sha256:installed.sha256??null});
- }else{
-  let all,visible;try{all=vendorClaudeManifestModels(version??undefined,undefined);visible=vendorClaudeManifestModels(version??undefined,new Set());}catch{all=initialAll;visible=initialVisible;}
-  applyModelCatalog(all,visible,{source:'vendor',reason:error?.code??'READ_FAILED',paseoVersion:null,claudeVersion:version,error:error?.message??String(error),entry:null,sha256:null});
+export function initializeModelCatalog({installRoot,asarPath,claudePath,claudeVersion,log,readManifest=loadInstalledClaudeManifest}={}){
+ let version=claudeVersion??null,error=null;
+ try{
+  if(version===null&&claudePath)version=readClaudePackageVersion(claudePath)??readClaudeFileVersion(claudePath)??null;
+  const installed=readManifest({installRoot,asarPath,claudeVersion:version??undefined,discoveredModelIds:new Set(),deadline:Date.now()+MODEL_CATALOG_BUDGET_MS});
+  applyModelCatalog(installed.all,installed.visible,{source:'installed',reason:null,paseoVersion:installed.paseoVersion??null,claudeVersion:version,error:null,installRoot:installed.root??null,entry:installed.entry??MODEL_MANIFEST_ENTRY,sha256:installed.sha256??null});
+ }catch(cause){
+  error=cause;
+  try{
+   const all=vendorClaudeManifestModels(version??undefined,undefined),visible=vendorClaudeManifestModels(version??undefined,new Set());
+   applyModelCatalog(all,visible,{source:'vendor',reason:error?.code??'READ_FAILED',paseoVersion:null,claudeVersion:version,error:error?.message??String(error),installRoot:null,entry:null,sha256:null});
+  }catch(fallback){
+   Object.assign(modelCatalogStatus,{source:'vendor',reason:'VENDOR_FALLBACK_FAILED',claudeVersion:version,error:String(fallback?.message??fallback)});
+  }
  }
- log?.('model-catalog',{...modelCatalogStatus});
+ try{log?.('model-catalog',{...modelCatalogStatus});}catch{}
  return modelCatalogStatus;
 }
 export const modes=['default','acceptEdits','plan','bypassPermissions'];

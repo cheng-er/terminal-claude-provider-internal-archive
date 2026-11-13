@@ -28,7 +28,7 @@ test('T5 current, pending and post-await formal checks reject stale authority; s
 
 test('T5c launcher rechecks original binding and independent context after its last await',async()=>{
  const f=await launchFixture();f.persist();const managed=path.join(f.f.registry,'managed',f.job.acpSessionId+'.json'),preload=path.join(f.f.base,'gap-preload.mjs');
- fs.writeFileSync(preload,`import fs from 'node:fs';import path from 'node:path';const read=fs.readFileSync;let once=false;fs.readFileSync=function(file,...args){const data=read.call(fs,file,...args);if(!once&&path.resolve(String(file))===path.resolve(${JSON.stringify(process.execPath)})){once=true;queueMicrotask(()=>{const p=${JSON.stringify(managed)},row=JSON.parse(read(p,'utf8'));row.nativeMcpLaunchContext.openGeneration='formal:2';fs.writeFileSync(p,JSON.stringify(row));});}return data;};`);
+ fs.writeFileSync(preload,`import fs from 'node:fs';import path from 'node:path';const open=fs.openSync;let once=false;fs.openSync=function(file,...args){const fd=open.call(fs,file,...args);if(!once&&path.resolve(String(file))===path.resolve(${JSON.stringify(process.execPath)})){once=true;queueMicrotask(()=>{const p=${JSON.stringify(managed)},row=JSON.parse(fs.readFileSync(p,'utf8'));row.nativeMcpLaunchContext.openGeneration='formal:2';fs.writeFileSync(p,JSON.stringify(row));});}return fd;};`);
  const r=spawnSync(process.execPath,['--import',pathToFileURL(preload).href,path.resolve('stage/terminal-chat/managed-launcher.mjs'),f.file],{env:f.env,encoding:'utf8',windowsHide:true,timeout:20000});
  assert.notEqual(r.status,0);assert.match(r.stderr,/MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH/);assert.equal(fs.existsSync(f.marker),false);
 });

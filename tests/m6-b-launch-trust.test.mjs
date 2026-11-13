@@ -1,4 +1,4 @@
-import test,{after} from 'node:test';
+﻿import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const signer=(subject='CN="Anthropic, PBC", O="Anthropic, PBC", C=US')=>({status:'Valid',subject});
 const base=()=>{const exe=path.join(dir,'claude-'+Math.random().toString(16).slice(2)+'.exe');fs.writeFileSync(exe,'synthetic-program');return exe;};
 const policy={claudeMinVersion:'2.1.320'};
-const deps=(overrides={})=>({signatureVerifier:()=>signer(),versionReader:()=> '2.1.323',cache:new Map(),...overrides});
+const deps=(overrides={})=>({signatureVerifier:()=>signer(),fileVersionReader:()=> '2.1.323',cache:new Map(),...overrides});
 const call=(exe,extra={},d=undefined)=>verifyLaunchProgram(exe,exe,{...policy,...extra},d??deps());
 
 test('B1 accepts a valid Anthropic Authenticode signature at or above the minimum version and records the actual hash',()=>{
@@ -46,9 +46,9 @@ test('B1 fails closed when signature verification throws or times out',()=>{
 
 test('B1 rejects a file version below the configured minimum',()=>{
  const exe=base();
- assert.throws(()=>call(exe,{},deps({versionReader:()=> '2.1.319'})),{code:'MCP_LAUNCH_VERSION_TOO_OLD'});
- assert.equal(call(exe,{},deps({versionReader:()=> '2.1.320.0'})).version,'2.1.320.0');
- assert.equal(call(exe,{},deps({versionReader:()=> '2.2.0'})).version,'2.2.0');
+ assert.throws(()=>call(exe,{},deps({fileVersionReader:()=> '2.1.319'})),{code:'MCP_LAUNCH_VERSION_TOO_OLD'});
+ assert.equal(call(exe,{},deps({fileVersionReader:()=> '2.1.320.0'})).version,'2.1.320.0');
+ assert.equal(call(exe,{},deps({fileVersionReader:()=> '2.2.0'})).version,'2.2.0');
 });
 
 test('B1 accepts a Claude update with a new hash when the signature remains valid and records the new hash',()=>{

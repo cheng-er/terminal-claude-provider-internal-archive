@@ -89,10 +89,12 @@ function nativeExe(value,code){
  if(typeof value!=='string'||!path.isAbsolute(value)||!/\.exe$/i.test(value))throw fail(code);
  return value;
 }
-const versionPattern=/^\d+\.\d+\.\d+(?:\.\d+)?$/;
+const versionPattern=/^\d+(?:\.\d+){1,3}$/;
 const signerSubject='CN="Anthropic, PBC"',signerCommonName='Anthropic, PBC';
 const defaultSignatureCache=new Map();
 export const launchRetryPolicy=Object.freeze({attempts:5,totalMs:3000,delayMs:200});
+export const LAUNCH_STARTUP_BUDGET_MS=10000;
+export const LAUNCH_TERMINATION_WAIT_MS=1500;
 const syncSleep=ms=>{if(ms>0)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);};
 function realpath(file){return fs.realpathSync.native?fs.realpathSync.native(file):fs.realpathSync(file);}
 function fsFailure(error,code='MCP_LAUNCH_PROGRAM_INVALID'){return fail(code,{code:error?.code??'UNKNOWN'});}
@@ -137,25 +139,52 @@ export function readAuthenticodeSignature(file,{timeoutMs=8000}={}){
  let value;try{value=JSON.parse(powershellFailure(powershell(script,timeoutMs),timeoutMs));}catch(error){if(error?.code)throw error;throw fail('MCP_LAUNCH_SIGNATURE_CHECK_FAILED',{reason:'INVALID_JSON'});}
  return {status:value.status??null,subject:value.subject??null,thumbprint:value.thumbprint??null};
 }
-function normalizedVersion(value){if(typeof value!=='string')return null;const match=/^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?/.exec(value.trim());return match?`${match[1]}.${match[2]}.${match[3]}${match[4]===undefined?'':'.'+match[4]}`:null;}
-export function readProgramVersion(file,{versionReader,timeoutMs=5000}={}){
- if(versionReader)return normalizedVersion(versionReader(file));
+function parseVersion(value,{maxComponent=65535}={}){
+ if(typeof value!=='string')return null;
+ const text=value.trim();
+ if(!versionPattern.test(text))return null;
+ const parts=text.split('.').map(Number);
+ if(parts.some(part=>!Number.isSafeInteger(part)||part<0||part>maxComponent))return null;
+ return {text:parts.join('.'),parts};
+}
+export function readClaudeFileVersion(file,{fileVersionReader,timeoutMs=5000}={}){
+ if(fileVersionReader)return parseVersion(fileVersionReader(file))?.text??null;
+ const escaped=String(file).replace(/'/g,"''"),script=`$ErrorActionPreference='Stop';$v=(Get-Item -LiteralPath '${escaped}').VersionInfo;[pscustomobject]@{fileVersion=[string]$v.FileVersion;major=[int]$v.FileMajorPart;minor=[int]$v.FileMinorPart;build=[int]$v.FileBuildPart;revision=[int]$v.FilePrivatePart} | ConvertTo-Json -Compress`;
+ try{
+  const value=JSON.parse(powershellFailure(powershell(script,timeoutMs),timeoutMs));
+  if(typeof value.fileVersion!=='string'||!value.fileVersion.trim())return null;
+  const parts=[value.major,value.minor,value.build,value.revision];
+  if(parts.some(part=>!Number.isSafeInteger(part)||part<0||part>65535)||parts.every(part=>part===0))return null;
+  return parseVersion(parts.join('.'))?.text??null;
+ }catch{return null;}
+}
+export function readClaudePackageVersion(file,{packageVersionReader}={}){
+ if(packageVersionReader)return parseVersion(packageVersionReader(file))?.text??null;
  let dir=path.dirname(file);
  for(let depth=0;depth<5;depth++){
   const manifest=path.join(dir,'package.json');
-  try{const data=JSON.parse(fs.readFileSync(manifest,'utf8'));if(data?.name==='@anthropic-ai/claude-code'&&typeof data.version==='string'){const found=normalizedVersion(data.version);if(found)return found;}}catch(error){if(error?.code!=='ENOENT')throw fail('MCP_LAUNCH_VERSION_READ_FAILED',{code:error?.code??'UNKNOWN'});}
+  try{const data=JSON.parse(fs.readFileSync(manifest,'utf8'));if(data?.name==='@anthropic-ai/claude-code')return parseVersion(data.version)?.text??null;}catch(error){if(error?.code!=='ENOENT')return null;}
   const parent=path.dirname(dir);if(parent===dir)break;dir=parent;
  }
- const escaped=String(file).replace(/'/g,"''"),script=`$ErrorActionPreference='Stop';$v=(Get-Item -LiteralPath '${escaped}').VersionInfo.FileVersion;[string]$v`;
- try{return normalizedVersion(powershellFailure(powershell(script,timeoutMs),timeoutMs));}catch(error){if(error?.code==='MCP_LAUNCH_SIGNATURE_TIMEOUT')throw fail('MCP_LAUNCH_VERSION_READ_FAILED',{code:'ETIMEDOUT'});throw error;}
+ return null;
 }
-function versionParts(value){return value.split('.').map(Number);}
+function versionParts(value){return parseVersion(value)?.parts??[];}
 function compareVersions(left,right){
  const a=versionParts(left),b=versionParts(right),count=Math.max(a.length,b.length);
  for(let i=0;i<count;i++){const x=a[i]??0,y=b[i]??0;if(x!==y)return x<y?-1:1;}
  return 0;
 }
-function hashFile(file){return digest(fs.readFileSync(file));}
+function hashFile(file,deadline){
+ const fd=fs.openSync(file,'r'),buffer=Buffer.allocUnsafe(8*1024*1024),hash=createHash('sha256');
+ try{
+  let position=0,read;
+  while((read=fs.readSync(fd,buffer,0,buffer.length,position))>0){
+   hash.update(buffer.subarray(0,read));position+=read;
+   if(deadline!==undefined&&Date.now()>=deadline)throw fail('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{reason:'DEADLINE',phase:'hash'});
+  }
+ }finally{fs.closeSync(fd);}
+ return hash.digest('hex');
+}
 export function launchFileIdentity(file){
  const stat=fs.statSync(file,{bigint:true});
  return Object.freeze({path:file,dev:String(stat.dev),ino:String(stat.ino),size:String(stat.size),mtimeNs:String(stat.mtimeNs),ctimeNs:String(stat.ctimeNs)});
@@ -166,19 +195,27 @@ function launchPolicy(policy){
  if(!object(policy))throw fail('MCP_LAUNCH_PROGRAM_INVALID');
  const {claudeSha256,claudeMinVersion}=policy;
  if(claudeSha256!==undefined&&(typeof claudeSha256!=='string'||!hash.test(claudeSha256)))throw fail('MCP_LAUNCH_PROGRAM_INVALID');
- if(claudeMinVersion!==undefined&&(typeof claudeMinVersion!=='string'||!versionPattern.test(claudeMinVersion)))throw fail('MCP_LAUNCH_PROGRAM_INVALID');
+ const minimum=claudeMinVersion===undefined?null:parseVersion(claudeMinVersion);
+ if(claudeMinVersion!==undefined&&!minimum)throw fail('MCP_LAUNCH_PROGRAM_INVALID');
  if(claudeSha256===undefined&&claudeMinVersion===undefined)throw fail('MCP_LAUNCH_PROGRAM_INVALID');
- return {claudeSha256,claudeMinVersion};
+ return {claudeSha256,claudeMinVersion:minimum?.text};
 }
 function verifyLaunchProgramOnce(program,claudePath,policy,deps){
+ const deadline=deps.deadline??Date.now()+LAUNCH_STARTUP_BUDGET_MS;
+ const checkDeadline=()=>{if(Date.now()>=deadline)throw fail('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{reason:'DEADLINE'});};
+ checkDeadline();
  nativeExe(program,'MCP_LAUNCH_PROGRAM_INVALID');nativeExe(claudePath,'MCP_LAUNCH_PROGRAM_INVALID');
  let programReal,claudeReal;try{programReal=realpath(program);claudeReal=realpath(claudePath);}catch(error){throw fsFailure(error);}
  if(programReal!==claudeReal||!/\.exe$/i.test(programReal))throw fail('MCP_LAUNCH_PROGRAM_MISMATCH');
- let fileIdentity,sha256;try{fileIdentity=launchFileIdentity(claudeReal);sha256=hashFile(claudeReal);}catch(error){throw fsFailure(error);}
+ checkDeadline();
+ let fileIdentity,sha256;try{fileIdentity=launchFileIdentity(claudeReal);sha256=hashFile(claudeReal,deadline);}catch(error){if(error?.code)throw error;throw fsFailure(error);}
+ checkDeadline();
  if(policy.claudeSha256!==undefined&&sha256!==policy.claudeSha256)throw fail('MCP_LAUNCH_PROGRAM_MISMATCH');
  let version=null;
  if(policy.claudeMinVersion!==undefined){
-  version=readProgramVersion(claudeReal,{versionReader:deps.versionReader});
+  const remaining=deadline-Date.now();if(remaining<=0)checkDeadline();
+  version=readClaudeFileVersion(claudeReal,{fileVersionReader:deps.fileVersionReader,timeoutMs:Math.max(1,Math.min(deps.fileVersionTimeoutMs??5000,remaining))});
+  checkDeadline();
   if(!version)throw fail('MCP_LAUNCH_VERSION_READ_FAILED');
   if(compareVersions(version,policy.claudeMinVersion)<0)throw fail('MCP_LAUNCH_VERSION_TOO_OLD',{version,minimum:policy.claudeMinVersion});
  }
@@ -186,20 +223,27 @@ function verifyLaunchProgramOnce(program,claudePath,policy,deps){
  if(policy.claudeSha256===undefined){
   const cache=deps.cache??defaultSignatureCache,key=[fileIdentity.path,fileIdentity.dev,fileIdentity.ino,fileIdentity.size,fileIdentity.mtimeNs,fileIdentity.ctimeNs,sha256].join('|');
   signature=cache.get(key);
-  if(!signature){signature=normalizeSignature((deps.signatureVerifier??readAuthenticodeSignature)(claudeReal,{timeoutMs:deps.signatureTimeoutMs??8000}));cache.set(key,signature);if(cache.size>64)cache.delete(cache.keys().next().value);}
+  if(!signature){
+   const remaining=deadline-Date.now();if(remaining<=0)checkDeadline();
+   signature=normalizeSignature((deps.signatureVerifier??readAuthenticodeSignature)(claudeReal,{timeoutMs:Math.max(1,Math.min(deps.signatureTimeoutMs??8000,remaining))}));
+   checkDeadline();
+   cache.set(key,signature);if(cache.size>64)cache.delete(cache.keys().next().value);
+  }
  }
- return Object.freeze({path:claudeReal,sha256,signer:signature?.subject??null,version,policy:policy.claudeSha256!==undefined?'sha256':'signature',identity:fileIdentity});
+ return Object.freeze({path:claudeReal,sha256,signer:signature?.subject??null,version,versionSource:version===null?null:'file',policy:policy.claudeSha256!==undefined?'sha256':'signature',identity:fileIdentity});
 }
 export function verifyLaunchProgram(program,claudePath,policy,deps={}){
  const normalized=launchPolicy(policy),retry={...launchRetryPolicy,...(deps.retry??{})},started=Date.now(),wait=deps.sleep??syncSleep;
+ const deadline=Number.isFinite(deps.deadline)?deps.deadline:started+LAUNCH_STARTUP_BUDGET_MS,verifyDeadline=Math.min(deadline,started+retry.totalMs);
  for(let attempt=1;;attempt++){
-  try{return verifyLaunchProgramOnce(program,claudePath,normalized,deps);}
+  if(Date.now()>=deadline)throw fail('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{reason:'DEADLINE',attempts:attempt-1});
+  try{return verifyLaunchProgramOnce(program,claudePath,normalized,{...deps,deadline});}
   catch(error){
    const code=error?.cause?.code;
    if(code!=='ENOENT'&&code!=='EBUSY')throw error;
-   const elapsed=Date.now()-started;
-   if(attempt>=retry.attempts||elapsed>=retry.totalMs)throw fail('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{attempts:attempt,last:code,elapsedMs:elapsed});
-   wait(Math.min(retry.delayMs,retry.totalMs-elapsed));
+   const now=Date.now(),elapsed=now-started;
+   if(attempt>=retry.attempts||now>=verifyDeadline||now>=deadline)throw fail('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{attempts:attempt,last:code,elapsedMs:elapsed});
+   wait(Math.min(retry.delayMs,verifyDeadline-now));
   }
  }
 }
