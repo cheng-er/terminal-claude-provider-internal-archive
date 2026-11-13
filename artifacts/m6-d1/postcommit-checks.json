@@ -1,0 +1,13 @@
+{
+  "implementationCommit": "6808042bf502a2f9440e67401c524ee5562ef179",
+  "whitespace": {
+    "command": "git -c core.whitespace=cr-at-eol diff --check 9cbac6f HEAD",
+    "exitCode": 0
+  },
+  "productDiffExitCode": 0,
+  "workingTreeClean": true,
+  "toolHashesMatched": true,
+  "externalPlanHashMatched": true,
+  "reportHashMatched": true,
+  "diffReview": "Reviewed writes, rollback inverses, process identity guards, log generation evidence and secret exposure; TLS CA rejection remains disclosed."
+}
