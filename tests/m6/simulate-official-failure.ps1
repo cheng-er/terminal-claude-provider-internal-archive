@@ -1,5 +1,5 @@
 $ErrorActionPreference='Stop'
-$base=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../artifacts/m6-https-e2e/DS5-rework4/negative/official-failure'))
+$base=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../artifacts/m6-https-e2e/DS5-rework4b/negative/official-failure'))
 [IO.Directory]::CreateDirectory($base)|Out-Null
 $runBase=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../artifacts/m6-https/rework4-official-failure'))
 [IO.Directory]::CreateDirectory($runBase)|Out-Null
@@ -9,7 +9,7 @@ function Invoke-Case([string]$name,[string]$mode,[string]$expectedStatus,[string
  $root=Join-Path $runBase $name
  [IO.Directory]::CreateDirectory($root)|Out-Null
  @{version=1;root=$root;home=(Join-Path $root 'home');ports=@{daemon=33001;hook=33002;https=33003};daemonUrl='ws://127.0.0.1:33001/ws'}|ConvertTo-Json -Depth 5|Set-Content -Encoding UTF8 (Join-Path $root 'start.json')
- '{}'|Set-Content -Encoding UTF8 (Join-Path $root 'run.json')
+ if($mode -eq 'run-missing'){Remove-Item -LiteralPath (Join-Path $root 'run.json') -Force -ErrorAction SilentlyContinue}else{'{}'|Set-Content -Encoding UTF8 (Join-Path $root 'run.json')}
  $record=[pscustomobject]@{ProcessId=300001;ParentProcessId=1;CreationDate=$created;CommandLine='owned-daemon'}
  [IO.File]::WriteAllText((Join-Path $root 'resources.json'),('['+(ConvertTo-Json -InputObject $record -Compress)+']'),[Text.UTF8Encoding]::new($false))
  $stopPath=($stop -replace "'","''")
@@ -59,6 +59,7 @@ $cases=@()
 $cases+=Invoke-Case 'failed' 'failed' 'failed' 'EXIT_1' $false
 $cases+=Invoke-Case 'timeout' 'timeout' 'timeout' 'TIMEOUT' $false
 $cases+=Invoke-Case 'rejected' 'rejected' 'rejected' 'HOME_MISMATCH' $false
+$cases+=Invoke-Case 'run-missing' 'run-missing' 'failed' 'RUN_MANIFEST_MISSING' $false
 $cases+=Invoke-Case 'ok' 'ok' 'ok' '' $true
 $passed=@($cases|Where-Object passed).Count -eq $cases.Count
 @{passed=$passed;cases=$cases}|ConvertTo-Json -Depth 7|Set-Content -Encoding UTF8 (Join-Path $base 'result.json')

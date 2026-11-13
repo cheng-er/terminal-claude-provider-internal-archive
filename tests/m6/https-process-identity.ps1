@@ -45,6 +45,44 @@ function Test-M6ProcessIdentity {
  return $true
 }
 
+function Test-M6ListenerChain {
+ param([string]$StartFile,[int]$ListenerPid,[int]$MaxHops=4,[object[]]$Processes)
+ $manifest=Read-M6StartManifest -StartFile $StartFile
+ if(-not $manifest.ok){return @{ok=$false;reason=$manifest.reason;chain=@()}}
+ $rootResult=Get-M6RootIdentity -Start $manifest.start
+ if(-not $rootResult.ok){return @{ok=$false;reason=$rootResult.reason;chain=@()}}
+ if($MaxHops -lt 0){$MaxHops=4}
+ if($null -eq $Processes){$Processes=@(Get-CimInstance Win32_Process)}
+ $byPid=@{}
+ foreach($process in @($Processes)){$byPid[[int]$process.ProcessId]=$process}
+ if(-not $byPid.ContainsKey($ListenerPid)){return @{ok=$false;reason='LISTENER_IDENTITY_MISSING';chain=@()}}
+ $current=$byPid[$ListenerPid]
+ $chain=New-Object System.Collections.Generic.List[object]
+ $seen=@{}
+ $hops=0
+ while($true){
+  $currentPid=[int]$current.ProcessId
+  if($seen.ContainsKey($currentPid)){return @{ok=$false;reason='LISTENER_CHAIN_CYCLE';chain=$chain.ToArray()}}
+  $seen[$currentPid]=$true
+  $chain.Add($current)
+  if($currentPid -eq [int]$rootResult.identity.ProcessId){break}
+  if($hops -ge $MaxHops){return @{ok=$false;reason='LISTENER_CHAIN_TOO_DEEP';chain=$chain.ToArray()}}
+  $parentPid=[int]$current.ParentProcessId
+  if($parentPid -le 0){return @{ok=$false;reason='LISTENER_NOT_DAEMON';chain=$chain.ToArray()}}
+  if(-not $byPid.ContainsKey($parentPid)){return @{ok=$false;reason='LISTENER_CHAIN_BROKEN';chain=$chain.ToArray()}}
+  $parent=$byPid[$parentPid]
+  $childStamp=ConvertTo-M6Stamp $current.CreationDate
+  $parentStamp=ConvertTo-M6Stamp $parent.CreationDate
+  if(-not $childStamp -or -not $parentStamp){return @{ok=$false;reason='LISTENER_IDENTITY_MISSING';chain=$chain.ToArray()}}
+  try{if([datetime]$childStamp -lt [datetime]$parentStamp){return @{ok=$false;reason='LISTENER_CHAIN_TIME_INVALID';chain=$chain.ToArray()}}}catch{return @{ok=$false;reason='LISTENER_CHAIN_TIME_INVALID';chain=$chain.ToArray()}}
+  $current=$parent
+  $hops++
+ }
+ $rootProcess=$chain[$chain.Count-1]
+ if(-not (Test-M6ProcessIdentity -Expected $rootResult.identity -Actual $rootProcess)){return @{ok=$false;reason='LISTENER_IDENTITY_MISMATCH';chain=$chain.ToArray()}}
+ return @{ok=$true;reason='';chain=$chain.ToArray()}
+}
+
 function Get-M6VerifiedProcessTree {
  param([string]$StartFile,[object[]]$Processes,[string[]]$AllowedNames)
  $manifest=Read-M6StartManifest -StartFile $StartFile

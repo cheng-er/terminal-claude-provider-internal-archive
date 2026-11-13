@@ -10,6 +10,7 @@ import {createNativeMcpPrivateStore} from '../../stage/terminal-chat/native-mcp-
 const {DaemonClient}=await import(pathToFileURL('C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js'));
 const root=path.resolve(process.env.M6_HTTPS_ROOT??'');
 if(!root||!fs.existsSync(path.join(root,'run.json')))throw Error('M6_HTTPS_ROOT required');
+const exitFile=process.env.M6_PROBE_EXIT_FILE;process.on('exit',code=>{try{if(exitFile)fs.writeFileSync(exitFile,String(code));}catch{}});
 const run=JSON.parse(fs.readFileSync(path.join(root,'run.json'),'utf8')),registry=path.join(root,'registry'),fake=path.join(root,'fake'),results=[];
 const runtime=JSON.parse(fs.readFileSync(path.join(registry,'terminal-chat-runtime.json'),'utf8'));
 const origin='https://127.0.0.1:'+runtime.nativeMcpHttpsPort,httpsExpectation={origin,tlsRef:runtime.nativeMcpTlsRef};

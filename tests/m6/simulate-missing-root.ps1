@@ -1,5 +1,5 @@
 $ErrorActionPreference='Stop'
-$base=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../artifacts/m6-https-e2e/DS5-rework4/negative/missing-root'))
+$base=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../artifacts/m6-https-e2e/DS5-rework4b/negative/missing-root'))
 [IO.Directory]::CreateDirectory($base)|Out-Null
 $recorder=Join-Path $PSScriptRoot 'record-https-processes.ps1'
 function Invoke-Case([string]$name,$manifest,[string]$expectedReason){

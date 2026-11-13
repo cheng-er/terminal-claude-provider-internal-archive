@@ -1,5 +1,5 @@
 $ErrorActionPreference='Stop'
-$base=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../artifacts/m6-https-e2e/DS5-rework4/negative/initial-record-tree'))
+$base=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../artifacts/m6-https-e2e/DS5-rework4b/negative/initial-record-tree'))
 [IO.Directory]::CreateDirectory($base)|Out-Null
 $source=Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'start-https.ps1')
 $tokens=$null;$errors=$null

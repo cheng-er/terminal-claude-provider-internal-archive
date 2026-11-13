@@ -19,6 +19,7 @@ function Write-Case([string]$name,[datetime]$expectedTime,[string]$expectedComma
  $global:simRows=@($rows);$global:simKilled=@();$global:simError=$null;$global:simMode='recorder';$global:recorderCalls=0
  $daemonRecord=[pscustomobject]@{ProcessId=300001;ParentProcessId=1;CreationDate=$expectedTime.ToUniversalTime().ToString('o');CommandLine=$expectedCommand}
  [IO.File]::WriteAllText((Join-Path $root 'start.json'),(@{daemonPid=300001;daemonCreationDate=$daemonRecord.CreationDate;daemonCommandLine=$expectedCommand;ports=@{daemon=33001;hook=33002;https=33003}}|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
+ Remove-Item -LiteralPath (Join-Path $root 'run.json') -Force -ErrorAction SilentlyContinue
  [IO.File]::WriteAllText((Join-Path $root 'resources.json'),('['+(ConvertTo-Json -InputObject $daemonRecord -Compress)+']'),[Text.UTF8Encoding]::new($false))
  try{& $recorder -Root $root -DaemonPid 300001 *> $null}catch{$global:simError=$_.Exception.Message}
  $recorded=@();if(Test-Path (Join-Path $root 'resources.json')){try{$parsed=Get-Content -Raw -Encoding UTF8 (Join-Path $root 'resources.json')|ConvertFrom-Json;$recorded=@($parsed)}catch{}}
@@ -30,7 +31,7 @@ function Write-Case([string]$name,[datetime]$expectedTime,[string]$expectedComma
  foreach($id in $forbiddenKilled){if($killed -contains $id -or @($recorded|Where-Object ProcessId -eq $id).Count -gt 0){$ok=$false}}
  foreach($id in $expectedKilled){if($killed -notcontains $id){$ok=$false}}
  if($expectedResidual.Count -gt 0){if(-not $stopError){$ok=$false};foreach($id in $expectedResidual){if($residuals -notcontains $id){$ok=$false}}}
- else{if($stopError -or $residuals.Count -gt 0){$ok=$false}}
+ else{if($residuals.Count -gt 0){$ok=$false};if($stopError -notmatch 'Official shutdown not ok: failed RUN_MANIFEST_MISSING'){$ok=$false}}
  [pscustomobject]@{name=$name;passed=$ok;killed=$killed;recorded=@($recorded|ForEach-Object ProcessId);residuals=$residuals;expectedKilled=$expectedKilled;forbidden=$forbiddenKilled;expectedResidual=$expectedResidual;stopError=$stopError;recorderError=$global:simError}
 }
 $t0=[datetime]::UtcNow.AddMinutes(-5);$t1=$t0.AddMinutes(1);$t2=$t1.AddMinutes(1)

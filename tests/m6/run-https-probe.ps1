@@ -25,9 +25,15 @@ $probe=Start-Process 'C:\Program Files\Paseo\Paseo.exe' -ArgumentList $argList -
 try{Wait-Process -Id $probe.Id -Timeout $TimeoutSec -ErrorAction Stop}
 catch{try{Stop-Process -Id $probe.Id -Force}catch{};throw ('Probe timed out after '+$TimeoutSec+'s: '+$Name)}
 $probe.Refresh()
-$exitCode=$probe.ExitCode
+$processExitCode=$null
+try{$rawExit=$probe.ExitCode;if($null -ne $rawExit){$processExitCode=[int]$rawExit}}catch{$processExitCode=$null}
+$exitCode=$null
 $probeExitValid=$false
 if(Test-Path -LiteralPath $probeExitFile){$probeExit=(Get-Content -Raw -LiteralPath $probeExitFile).Trim();if($probeExit -notmatch '^\d+$'){throw ('Probe exit code invalid: '+$probeExit)};$exitCode=[int]$probeExit;$probeExitValid=$true}
+if(-not $probeExitValid){
+ if($null -eq $processExitCode){throw 'PROBE_EXIT_UNKNOWN'}
+ $exitCode=$processExitCode
+}
 if(($resolvedResult -or $RequireProbeExit) -and -not $probeExitValid){throw 'Probe exit code missing'}
 if($resolvedResult){
  if(-not (Test-Path -LiteralPath $resolvedResult)){throw ('Probe result missing: '+$ResultFile)}

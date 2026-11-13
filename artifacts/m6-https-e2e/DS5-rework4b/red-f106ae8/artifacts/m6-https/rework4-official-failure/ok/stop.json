@@ -1,0 +1,37 @@
+{
+    "residuals":  [
+
+                  ],
+    "realPaseoBefore":  [
+
+                        ],
+    "untrustedCandidates":  [
+
+                            ],
+    "stoppedAt":  "2026-11-13T04:26:40.6084865Z",
+    "version":  1,
+    "root":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https-e2e\\DS5-rework4b\\red-f106ae8\\artifacts\\m6-https\\rework4-official-failure\\ok",
+    "ports":  [
+                  33001,
+                  33002,
+                  33003
+              ],
+    "realPaseoAfter":  [
+
+                       ],
+    "realPaseoUnchanged":  true,
+    "officialShutdown":  {
+                             "enabled":  true,
+                             "detail":  "{\"ok\":true}",
+                             "status":  "ok",
+                             "exitCode":  0,
+                             "reason":  ""
+                         },
+    "processes":  [
+                      {
+                          "ProcessId":  300001,
+                          "state":  "owned",
+                          "killed":  true
+                      }
+                  ]
+}

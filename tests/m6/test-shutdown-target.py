@@ -2,7 +2,7 @@ from pathlib import Path
 import subprocess, os, json, socket, time, base64, sys
 
 HERE = Path(__file__).resolve().parent
-BASE = (HERE / '../../artifacts/m6-https-e2e/DS5-rework4/negative/shutdown-target').resolve()
+BASE = (HERE / '../../artifacts/m6-https-e2e/DS5-rework4b/negative/shutdown-target').resolve()
 BASE.mkdir(parents=True, exist_ok=True)
 HELPER = HERE / 'shutdown-https-daemon.mjs'
 MOCK = HERE / 'mock-shutdown-client.mjs'
@@ -129,7 +129,8 @@ def main():
         if expect_ok:
             passed = code == 0 and shutdown_called and '"ok":true' in text
         else:
-            passed = code != 0 and ('SHUTDOWN_TARGET_REJECTED:' + expect_reason) in text and not shutdown_called
+            reasons = [expect_reason] if isinstance(expect_reason, str) else list(expect_reason)
+            passed = code != 0 and any(('SHUTDOWN_TARGET_REJECTED:' + reason) in text for reason in reasons) and not shutdown_called
         rows.append({
             'name': name, 'passed': passed, 'exit': code,
             'expectedReason': expect_reason, 'expectedOk': expect_ok,
@@ -184,7 +185,7 @@ def main():
     actual = listener_identity(holder_port)['processes'][0]
     p = BASE / 'listener-not-daemon'
     s, r = base_manifests(p, holder_port, FAKE)
-    case('listener-not-daemon', s, r, expect_reason='LISTENER_NOT_DAEMON')
+    case('listener-not-daemon', s, r, expect_reason=('LISTENER_NOT_DAEMON', 'LISTENER_CHAIN_BROKEN', 'LISTENER_CHAIN_TOO_DEEP', 'LISTENER_IDENTITY_MISMATCH'))
 
     p = BASE / 'valid-target'
     s, r = base_manifests(p, holder_port, actual)

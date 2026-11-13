@@ -271,7 +271,7 @@ stop 收尾新增只读残留扫描：命令行含本次 run 根且不在资源�
 
 ### R3 返回判据
 
-`stop-https.ps1:13-33` 记录 status/reason/detail；`:102` 在残留与端口检查之后，只要 run.json 存在且官方状态不是 ok 就抛错并非零退出。失败/超时/被 R2 拒绝均如此；本地按 R1 核验资源的清理照旧执行，不改变非零结果。`run.json` 不存在（仅模拟根）时 official=skipped，不触发该判据；真实 run 由 prepare 必写 run.json。
+`stop-https.ps1:13-33` 记录 status/reason/detail；`:102` 在残留与端口检查之后，只要官方状态不是 ok 就抛错并非零退出。失败/超时/被 R2 拒绝均如此；`run.json` 缺失或无效记 `failed: RUN_MANIFEST_MISSING/RUN_MANIFEST_INVALID` 并同样非零。本地按 R1 核验资源的清理照旧执行，不改变非零结果。
 
 ### 负例：先红后绿
 
@@ -313,9 +313,33 @@ stop 收尾新增只读残留扫描：命令行含本次 run 根且不在资源�
 ### 剩余边界
 
 - R2 校验与发送之间的竞态窗口仍在，未消除。
-- 监听者判定覆盖“已核验根的任何后代”，因为实际 listener 是 daemon-worker；根身份仍按 start.json 三项严格核对。
-- `run.json` 不存在时 official=skipped（仅模拟根；真实 run 不会缺）。删除 run.json 可绕过“官方必须 ok”，属测试工具边界。
+- 监听者判定覆盖“已核验根的任何后代”，因为实际 listener 是 daemon-worker；父链最多 4 跳、逐跳创建时间不早于父、不得断/环，根身份仍按 start.json 三项严格核对。
+- `run.json` 缺失/无效 → official `failed: RUN_MANIFEST_MISSING/RUN_MANIFEST_INVALID`，stop 非零（补充轮已按裁定 2 修改）。
 - recorder 在官方关闭使 daemon 退出后会以 `ROOT_IDENTITY_MISMATCH` 非零退出；这是 R1 的预期行为，stop 不把 recorder 退出码作为残留判据。
 - 未验层沿用前几轮：真实模型/UI、launcher 启动原 Claude 完整会话、Electron 全产品链、长时并发、证书轮换、旧会话迁移。
 
 证据目录：`artifacts/m6-https-e2e/DS5-rework4/`（红/绿/变异/真实 run 日志、cleanup-check、syntax）。
+
+### 12.1 补充（裁定落地与预检修复）
+
+基线 `f106ae8`；产品未改。
+
+**裁定 1：监听者父链**。新增 `https-process-identity.ps1` 的 `Test-M6ListenerChain`，helper 的 PowerShell 调用端点只调用该函数；条件：从监听 PID 沿 ParentProcessId 回溯到 start.json 记录的根，最多 4 跳，逐跳子 CreationDate 不早于父，父 PID 为 0（到顶仍未遇根）→ `LISTENER_NOT_DAEMON`，父不存在 → `LISTENER_CHAIN_BROKEN`，重复 PID → `LISTENER_CHAIN_CYCLE`，超跳数 → `LISTENER_CHAIN_TOO_DEEP`，根三项不符 → `LISTENER_IDENTITY_MISMATCH`。新增 `simulate-listener-chain.ps1` 7/7（正常链、时间倒置、断链、环、超深、根身份不符、监听者缺失）；对 f106ae8 因函数不存在 exit 1（红）。`test-shutdown-target.py` 的“监听者非本次 daemon”仍 exit 2 且不调用 stub；该 case 接受 LISTENER_* 原因码（宿主父链随环境不同）。
+
+**裁定 2：删除 skipped**。`stop-https.ps1` 的 official 初值改为 `failed: RUN_MANIFEST_MISSING`；run.json 缺失或解析失败即为 failed（INVALID），不启动 helper，但 R1 核验过的本地清理照常，最终非零。`stop-https-simulation.ps1` 2/2 改为断言非零 + `RUN_MANIFEST_MISSING` 且仍验证清理；`recorder-to-stop-simulation.ps1` 5/5 中无残留 case 改断言 official failed 原因；`simulate-official-failure.ps1` 新增 `run-missing`（5/5），对 f106ae8 该 case exit 0/skipped（红），修后 exit 1/failed RUN_MANIFEST_MISSING。
+
+**预检：probe 退出码**。`run-https-probe.ps1:27-36` 仅在退出码文件有效或进程 ExitCode 为整数时继续；两者都拿不到 → 抛 `PROBE_EXIT_UNKNOWN`，不再 `exit $null`。`wrapper-negative-simulation.ps1` 新增替身 case（Start-Process 替身 ExitCode=$null、不写退出码文件、不传 ResultFile）3/3；对 f106ae8 该 case exit 0（红），修后 exit 1。为让 M1/M2/M3 各探针经 wrapper 仍有有效退出码，给 `native-mcp-probe/stop/takeover/preverify/coordinator-restart/unavailable` 六个 mjs 增加 `M6_PROBE_EXIT_FILE` 退出钩子。
+
+**重跑（均经 `run-https-probe.ps1` 包装）**：
+- M1 `ds5r4b-m1f-203331`（`-WrongCa`，最终代码）：probe exit 0，normal 5 请求、错误 CA 0 请求/0 bearer；stop exit 0，official=ok，residuals=0（前一版 `ds5r4b-m1-202652` 同样通过）。
+- M3 stop `ds5r4b-m3stop-202859`：probe exit 0、6/6、receipts=4、unknown=0；stop exit 0，official=ok，residuals=0。
+- 首次 M3 `ds5r4b-m3stop-202738`：probe exit 0，official=ok，但 stop 在 residual 扫描发现 terminal-worker/launcher/fakeClaude 尚未退完（44552/6048/42868），按 R3 非零；已在 stop 的 official=ok 后加最多 15s 等 daemon 根退出再本地清理，重跑通过。该等待不结束任何未授权进程，残留仍只报告。
+
+**人工清理清单**（仅按 CommandLine 含对应 run 根且重新核对 PID 后 `Stop-Process -Id <pid> -Force`；未结束 run 根之外进程，未结束/探测 16868 上的进程）：
+- run `ds5r4-m1-195853`：43600 node.exe（2026-11-13T03:59:15.8957940Z，fake-claude.mjs，已结束）；28952 Paseo.exe（03:59:00.4876220Z，terminal-worker，已结束）；3900 node.exe（03:59:14.6886010Z，managed-launcher，检查时已自行退出，未执行 Stop-Process）。
+- run `ds5r4b-m3stop-202738`：42868 node.exe（04:28:00.1424440Z，fake-claude.mjs，已结束）；44552 Paseo.exe（04:27:45.1523990Z，terminal-worker，已结束）；6048 node.exe（04:27:58.9108450Z，managed-launcher，检查时已自行退出）。
+- 清理后复核：两个根 0 匹配进程、0 监听；`ds5r4b-*` 全部 0 监听/0 进程；16868 监听列表仍为 3 条。
+
+**检查**：PS 语法 8/8、改动 mjs `node --check` 8/8；`git -c core.whitespace=cr-at-eol diff --check f106ae8 HEAD` exit 0；`git diff 411868a HEAD -- stage` 0 bytes；新 suite 系统 Node 8/8、Node24 8/8；HTTPS16 16/16。证据 `artifacts/m6-https-e2e/DS5-rework4b/`。
+
+**补充边界**：父链上限 4 跳是固定值，较长但合法的链会被拒（当前实际链 3 节点）；official=ok 后等 daemon 根最多 15s，不保证所有子进程在窗口内退完；probe 契约只接受整数退出码，非整数/空值一律 `PROBE_EXIT_UNKNOWN`。

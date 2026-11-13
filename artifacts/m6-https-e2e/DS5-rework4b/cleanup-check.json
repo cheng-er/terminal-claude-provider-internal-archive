@@ -1,0 +1,58 @@
+﻿[
+    {
+        "root":  "ds5r4b-m1-202652",
+        "ports":  [
+                      8034,
+                      8035,
+                      8036
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4b-m1f-203331",
+        "ports":  [
+                      9466,
+                      9467,
+                      9468
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4b-m3stop-202738",
+        "ports":  [
+                      8157,
+                      8158,
+                      8159
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4b-m3stop-202859",
+        "ports":  [
+                      4437,
+                      4438,
+                      4439
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    }
+]

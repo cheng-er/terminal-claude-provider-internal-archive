@@ -44,29 +44,16 @@ export function evaluateShutdownTarget({root}){
  return {ok:true,target:{url:start.daemonUrl,hostname:url.hostname,port,daemonPid,creation,command,home:resolvedStartHome}};
 }
 
-const allowedNames=new Set(['Paseo.exe','node.exe','conhost.exe','esbuild.exe','cmd.exe']);
-
 export function checkListener(target,listener){
  if(!listener||!Number.isSafeInteger(listener.listenerCount)||listener.listenerCount<1)return rejection('LISTENER_MISSING');
  const pids=Array.isArray(listener.pids)?listener.pids.map(Number):[];
  if(pids.length===0)return rejection('LISTENER_MISSING');
  if(pids.length!==1)return rejection('LISTENER_PID_MISMATCH');
- const ancestors=Array.isArray(listener.ancestors)?listener.ancestors:[];
- if(ancestors.length===0)return rejection('LISTENER_IDENTITY_MISSING');
- if(Number(ancestors[0].ProcessId)!==pids[0])return rejection('LISTENER_IDENTITY_MISMATCH');
- const rootIndex=ancestors.findIndex(item=>Number(item.ProcessId)===target.daemonPid);
- if(rootIndex<0)return rejection('LISTENER_NOT_DAEMON');
- const chain=ancestors.slice(0,rootIndex+1);
- const root=chain[chain.length-1];
- if(!allowedNames.has(String(chain[0].Name??'')))return rejection('LISTENER_NOT_DAEMON');
- if(String(root.CreationDate??'')!==target.creation)return rejection('LISTENER_IDENTITY_MISMATCH');
- if(String(root.CommandLine??'')!==target.command)return rejection('LISTENER_IDENTITY_MISMATCH');
- for(let index=1;index<chain.length;index++){
-  const child=chain[index-1],parent=chain[index];
-  if(Number(child.ParentProcessId)!==Number(parent.ProcessId))return rejection('LISTENER_CHAIN_BROKEN');
-  const childTime=Date.parse(String(child.CreationDate??'')),parentTime=Date.parse(String(parent.CreationDate??''));
-  if(!Number.isFinite(childTime)||!Number.isFinite(parentTime)||childTime<parentTime)return rejection('LISTENER_CHAIN_TIME_INVALID');
-  if(!allowedNames.has(String(child.Name??'')))return rejection('LISTENER_NOT_DAEMON');
+ const verdict=listener.verdict;
+ if(!verdict||typeof verdict!=='object')return rejection('LISTENER_IDENTITY_MISSING');
+ if(verdict.ok!==true){
+  const reason=String(verdict.reason??'LISTENER_IDENTITY_MISMATCH').replace(/^SHUTDOWN_TARGET_REJECTED:/,'');
+  return rejection(reason);
  }
  return {ok:true};
 }

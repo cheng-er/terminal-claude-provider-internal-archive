@@ -1,0 +1,75 @@
+﻿{
+    "cases":  [
+                  {
+                      "name":  "valid-chain",
+                      "passed":  true,
+                      "ok":  true,
+                      "reason":  "",
+                      "expectedReason":  "",
+                      "chain":  3,
+                      "expectedChain":  3,
+                      "error":  null
+                  },
+                  {
+                      "name":  "time-inversion",
+                      "passed":  true,
+                      "ok":  false,
+                      "reason":  "LISTENER_CHAIN_TIME_INVALID",
+                      "expectedReason":  "LISTENER_CHAIN_TIME_INVALID",
+                      "chain":  2,
+                      "expectedChain":  0,
+                      "error":  null
+                  },
+                  {
+                      "name":  "broken-chain",
+                      "passed":  true,
+                      "ok":  false,
+                      "reason":  "LISTENER_CHAIN_BROKEN",
+                      "expectedReason":  "LISTENER_CHAIN_BROKEN",
+                      "chain":  1,
+                      "expectedChain":  0,
+                      "error":  null
+                  },
+                  {
+                      "name":  "cycle-chain",
+                      "passed":  true,
+                      "ok":  false,
+                      "reason":  "LISTENER_CHAIN_CYCLE",
+                      "expectedReason":  "LISTENER_CHAIN_CYCLE",
+                      "chain":  2,
+                      "expectedChain":  0,
+                      "error":  null
+                  },
+                  {
+                      "name":  "too-deep",
+                      "passed":  true,
+                      "ok":  false,
+                      "reason":  "LISTENER_CHAIN_TOO_DEEP",
+                      "expectedReason":  "LISTENER_CHAIN_TOO_DEEP",
+                      "chain":  5,
+                      "expectedChain":  0,
+                      "error":  null
+                  },
+                  {
+                      "name":  "root-identity-mismatch",
+                      "passed":  true,
+                      "ok":  false,
+                      "reason":  "LISTENER_IDENTITY_MISMATCH",
+                      "expectedReason":  "LISTENER_IDENTITY_MISMATCH",
+                      "chain":  3,
+                      "expectedChain":  0,
+                      "error":  null
+                  },
+                  {
+                      "name":  "listener-missing",
+                      "passed":  true,
+                      "ok":  false,
+                      "reason":  "LISTENER_IDENTITY_MISSING",
+                      "expectedReason":  "LISTENER_IDENTITY_MISSING",
+                      "chain":  0,
+                      "expectedChain":  0,
+                      "error":  null
+                  }
+              ],
+    "passed":  true
+}

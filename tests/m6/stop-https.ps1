@@ -10,9 +10,13 @@ $resourcesFile=Join-Path $root 'resources.json'
 $resources=@()
 if(Test-Path $resourcesFile){$parsed=Get-Content -Raw -Encoding UTF8 $resourcesFile|ConvertFrom-Json;$resources=@($parsed)}
 function Stamp($process){if(-not $process){return $null};$created=$process.CreationDate;if($created -is [datetime]){return $created.ToUniversalTime().ToString('o')};return [string]$created}
-$official=@{enabled=$false;status='skipped';exitCode=$null;reason='NO_RUN_MANIFEST';detail=''}
-if(Test-Path -LiteralPath (Join-Path $root 'run.json')){
- $official.enabled=$true
+$runFile=Join-Path $root 'run.json'
+$official=@{enabled=$true;status='failed';exitCode=$null;reason='RUN_MANIFEST_MISSING';detail=''}
+$runReady=$false
+if(Test-Path -LiteralPath $runFile){
+ try{$runProbe=Get-Content -Raw -Encoding UTF8 $runFile|ConvertFrom-Json;if($null -ne $runProbe){$runReady=$true}else{$official.reason='RUN_MANIFEST_INVALID'}}catch{$official.reason='RUN_MANIFEST_INVALID'}
+}
+if($runReady){
  $officialLog=Join-Path $root 'logs/official-stop.log';New-Item -ItemType Directory -Force (Join-Path $root 'logs')|Out-Null
  $oldElectron=$env:ELECTRON_RUN_AS_NODE;$oldNodeOptions=$env:NODE_OPTIONS;$oldRootEnv=$env:M6_HTTPS_ROOT
  $env:ELECTRON_RUN_AS_NODE='1';$env:NODE_OPTIONS='';$env:M6_HTTPS_ROOT=$root
@@ -34,6 +38,15 @@ if(Test-Path -LiteralPath (Join-Path $root 'run.json')){
   }
  }catch{$official.status='failed';$official.reason='HELPER_START_FAILED'}
  finally{$env:ELECTRON_RUN_AS_NODE=$oldElectron;$env:NODE_OPTIONS=$oldNodeOptions;$env:M6_HTTPS_ROOT=$oldRootEnv}
+}
+if($official.status -eq 'ok' -and $start.daemonPid){
+ $daemonPid=[int]$start.daemonPid
+ $daemonDeadline=(Get-Date).AddSeconds(15)
+ do{
+  $daemonAlive=Get-CimInstance Win32_Process -Filter "ProcessId=$daemonPid" -ErrorAction SilentlyContinue
+  if(-not $daemonAlive){break}
+  Start-Sleep -Milliseconds 200
+ }while((Get-Date) -lt $daemonDeadline)
 }
 function Add-Record($process){
  if(-not $process){return}

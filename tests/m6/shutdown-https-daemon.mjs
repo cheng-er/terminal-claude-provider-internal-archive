@@ -9,29 +9,19 @@ function fail(reason,code=2){
 }
 
 function readListener(port){
+ const root=path.resolve(process.env.M6_HTTPS_ROOT??'');
+ const startFile=path.join(root,'start.json');
+ const moduleFile=path.join(import.meta.dirname,'https-process-identity.ps1');
+ const quote=value=>String(value).replace(/'/g,"''");
  const script=`$ErrorActionPreference='Stop'
+. '${quote(moduleFile)}'
 $port=${port}
 $connections=@(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
 $pids=@($connections|ForEach-Object{[int]$_.OwningProcess}|Sort-Object -Unique)
-function Read-Identity([int]$processId){
- $process=Get-CimInstance Win32_Process -Filter "ProcessId=$processId" -ErrorAction SilentlyContinue
- if(-not $process){return $null}
- $created=if($process.CreationDate -is [datetime]){$process.CreationDate.ToUniversalTime().ToString('o')}else{[string]$process.CreationDate}
- return [pscustomobject]@{ProcessId=[int]$process.ProcessId;ParentProcessId=[int]$process.ParentProcessId;Name=[string]$process.Name;CreationDate=$created;CommandLine=[string]$process.CommandLine}
-}
-$rows=@();foreach($processId in $pids){$row=Read-Identity $processId;if($row){$rows+=$row}}
-$ancestors=@()
-if($pids.Count -eq 1){
- $processId=$pids[0];$seen=@{}
- for($i=0;$i -lt 32;$i++){
-  if($processId -le 0 -or $seen.ContainsKey($processId)){break}
-  $row=Read-Identity $processId
-  if(-not $row){break}
-  $ancestors+=$row;$seen[$processId]=$true;$processId=$row.ParentProcessId
- }
-}
-$result=[pscustomobject]@{listenerCount=$connections.Count;pids=$pids;processes=$rows;ancestors=$ancestors}
-[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($result|ConvertTo-Json -Compress -Depth 6)))`;
+$verdict=$null
+if($pids.Count -eq 1){$verdict=Test-M6ListenerChain -StartFile '${quote(startFile)}' -ListenerPid $pids[0] -MaxHops 4}
+$result=[pscustomobject]@{listenerCount=$connections.Count;pids=$pids;verdict=$verdict}
+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($result|ConvertTo-Json -Compress -Depth 8)))`;
  const encoded=Buffer.from(script,'utf16le').toString('base64');
  const output=execFileSync('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',encoded],{encoding:'utf8',windowsHide:true,timeout:20000}).trim();
  return JSON.parse(Buffer.from(output,'base64').toString('utf8'));
