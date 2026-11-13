@@ -1,0 +1,15 @@
+node --check stage/terminal-chat/native-mcp-launch-trust.mjs -> exit=0
+node --check stage/terminal-chat/native-mcp-private-config.mjs -> exit=0
+node --check stage/terminal-chat/managed-launcher.mjs -> exit=0
+node --check stage/terminal-chat/deployment.mjs -> exit=0
+node --check stage/terminal-chat/launch-spec.mjs -> exit=0
+node --check stage/terminal-chat/managed-owner.mjs -> exit=0
+node --check stage/terminal-chat/managed-contract.mjs -> exit=0
+node --check stage/terminal-chat/usage.mjs -> exit=0
+node --check stage/terminal-chat/bridge.mjs -> exit=0
+node --check stage/terminal-chat/vendor-sync.mjs -> exit=0
+node --check tests/m6-b-launch-trust.test.mjs -> exit=0
+node --check tests/m6-b-launch-resolution.test.mjs -> exit=0
+node --check tests/m6-b-model-catalog.test.mjs -> exit=0
+node --check tests/m6/m6-b-real-install-probe.mjs -> exit=0
+files=14 failed=0
