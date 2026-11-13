@@ -1,0 +1,15 @@
+﻿{
+    "cases":  [
+                  {
+                      "name":  "stale-exit7",
+                      "exitCode":  1,
+                      "nonzero":  true
+                  },
+                  {
+                      "name":  "nonce-mismatch",
+                      "exitCode":  1,
+                      "nonzero":  true
+                  }
+              ],
+    "passed":  true
+}

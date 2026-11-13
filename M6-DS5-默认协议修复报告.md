@@ -1,6 +1,6 @@
 # M6-DS5 默认协议修复报告
 
-状态：DONE_WITH_CONCERNS（返工 2 的 I2/N1/N2 已修；ENOENT 产品路径风险待主会话裁定，见 §10；未覆盖边界见 §7）
+状态：DONE_WITH_CONCERNS（返工 3 的 I2 已关闭，N1/N2 已修；ENOENT 产品路径风险待主会话裁定，见 §10；未覆盖边界见 §7）
 工作树：`C:/Users/程环宇/.paseo/worktrees/1qvms7fx/terminal-native-ds3b2-https-e2e-1112`
 初始 HEAD：`0f0a47f`（clean）
 提交：DS5a `bf3732e`；DS5b 为本报告所在提交（最终 HEAD 见 git log）
@@ -202,7 +202,7 @@ listener27 的 `FIXED_C_SHA256` 原本绑定 `7e27d1c` 的 transport；DS5a 合�
 
 ### I2：recorder 只从身份核验的根追子树
 
-`record-https-processes.ps1` 重写：从 `start.json`/resources 取 daemon 的 PID、CreationDate、CommandLine；每轮先核对当前 daemon 身份，身份不符（PID 复用）立即停止并退出；只从该根 BFS 追踪子进程，子创建时间不得早于父；只登记允许的测试可执行名（Paseo/node/conhost/esbuild/cmd），不再按任意路径子串登记。启动后离开 daemon 子树的 terminal-worker 是 Paseo 产品进程，另以精确的 `--paseo-terminal-worker` + `--paseo-home <run root>` 识别登记，仍记录当前身份；无此产品标记的 editor 不登记。stop 仍只信任 resources 并逐条核对身份。
+`record-https-processes.ps1` 重写：从 `start.json`/resources 取 daemon 的 PID、CreationDate、CommandLine；每轮先核对当前 daemon 身份，身份不符（PID 复用）立即停止并退出；只从该根 BFS 追踪子进程，子创建时间不得早于父；只登记允许的测试可执行名（Paseo/node/conhost/esbuild/cmd），不再按任意路径子串登记。**返工 3 更正：上一轮“terminal-worker 例外”已删除；脱离子树的 terminal-worker 改由官方 `shutdownServer` 结束，recorder 不再凭任何命令行片段授予资源身份。** stop 仍只信任 resources 并逐条核对身份。
 
 新增 `tests/m6/recorder-to-stop-simulation.ps1`（整链 recorder→resources→stop）：对 fd0f038 红，editor 被 recorder 登记并被 stop 结束（`killed={300099,300001}`）；修复后 `unrelated-editor` 只结束 daemon、`normal-subtree` 结束 `{300001,300002,300003}`、`daemon-pid-reuse` killed=`{}`，editor 从不登记/结束，exit 0。`stop-https-simulation.ps1` 仍绿。真实 M1 三次 stop 后 leftoverPorts=0、leftoverProcs=0。证据 `DS5-rework2/red-i2-recorder-fd0f038.log`、`green-i2-recorder.log`、`recorder-to-stop-result.json`。
 
@@ -227,3 +227,25 @@ listener27 的 `FIXED_C_SHA256` 原本绑定 `7e27d1c` 的 transport；DS5a 合�
 - 默认原 Claude 3 次：当前安装 `2.1.323`，目标路径 SHA256 `5064e6e0…3fd13`，三次同哈希；discover/initialize/tools 200、Connected、无 tools fetch failed；错误 CA 完整时段 0 请求、0 bearer；stop 后 0 端口/0 进程。证据 `DS5-rework2/M1/run1..3`。
 - 新 suite 系统 Node 8/8、Node24 8/8；HTTPS16 16/16。
 - 产品未改；`git diff fd0f038 HEAD -- stage` 应为空。证据目录 `artifacts/m6-https-e2e/DS5-rework2/`。
+
+## 11. 返工 3（I2 最后一轮）
+
+基线 `a1c9ae4`；只改测试工具，产品未改。
+
+### 删除 terminal-worker 命令行例外，改用官方停止
+
+`record-https-processes.ps1` 已删除扫描全部进程、按 `Paseo.exe`+`--paseo-terminal-worker`+home 登记的第二段逻辑。recorder 现在只从身份核验的 daemon 根 BFS 登记子树；根身份缺失/不符即退出，不再从命令行取得任何资源身份。`start-https.ps1` 的初始 `Record-Tree` 也加执行名过滤（Paseo/node/conhost/esbuild/cmd），避免把用户已有的 Taskmgr 等无关后代写进资源；该问题在返工 3 的 M2 首次 stop 实测暴露，已修并重跑。
+
+脱离子树的 terminal-worker 采用 **A：隔离 daemon 官方停止流程**。新增 `tests/m6/shutdown-https-daemon.mjs`，通过 `DaemonClient.shutdownServer()` 请求 daemon 自行关闭；`stop-https.ps1` 在结束资源前调用它（`logs/official-stop.log`），由 Paseo 自己结束 terminal-worker/launcher/fakeClaude。实测 `stop.json.officialShutdown.status=ok`，M1/M2/M3 stop 后均 0 端口、0 进程。
+
+stop 收尾新增只读残留扫描：命令行含本次 run 根且不在资源中的进程写入 `stop.json.residuals`，不结束；存在残留或监听时 stop 非零退出。
+
+### 测试
+
+- `recorder-to-stop-simulation.ps1` 并入 reviewer 两个伪装 worker 负例（`unrelated-worker-flags`、`unrelated-worker-suffix`）及残留负例：
+  - 对 `a1c9ae4` 红：伪装 worker 被 recorder 登记并结束；editor 被结束且 stop 0。
+  - 修复后 5/5：伪装 worker 不登记、不结束，stop 非零、`residuals` 列出 `300099`；`residual-command-line` 同样只报告不结束；`normal-subtree` 完整结束；`daemon-pid-reuse` 不登记、不结束、不误报残留。证据 `DS5-rework3/red-i2-a1c9ae4.log`、`green-i2-recorder.log`。
+- `stop-https-simulation.ps1`、`wrapper-negative-simulation.ps1` 保持绿。
+- 真实 run：M1 正常 CA+错误 CA 1 次、M2 1 次、M3 stop 1 次；均经新 stop 的官方 shutdown 收尾，`officialShutdown.status=ok`，0 残留端口/0 残留进程。证据 `DS5-rework3/M1`、`M2`、`M3-stop`。
+- 新 suite：Node24 8/8；系统 Node 首次受负载影响 T3 p95 592.67ms（单次红，fail 未隐藏），重跑 8/8、p95 64.35ms；HTTPS16 16/16。日志 `new-suites-system.log`、`new-suites-system-retry.log`、`new-suites-node24.log`、`https16.log`。
+- 产品未改；`git diff a1c9ae4 HEAD -- stage` 为空。证据目录 `artifacts/m6-https-e2e/DS5-rework3/`。

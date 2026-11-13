@@ -46,15 +46,7 @@ while($true){
   $rows+=,[pscustomobject]@{ProcessId=[int]$childPid;ParentProcessId=[int]$process.ParentProcessId;CreationDate=(Stamp $process);CommandLine=[string]$process.CommandLine}
   $known[[int]$childPid]=$true;$added=$true
  }
- $homePattern='(?:^|\s)--paseo-home\s+"?'+[regex]::Escape($root)+'(?:\\|"|\s|$)'
- foreach($process in $all){
-  $pidValue=[int]$process.ProcessId
-  if($known.ContainsKey($pidValue) -or $process.Name -ne 'Paseo.exe'){continue}
-  if(-not $process.CommandLine -or $process.CommandLine -notmatch '--paseo-terminal-worker'){continue}
-  if($process.CommandLine -notmatch $homePattern){continue}
-  $rows+=,[pscustomobject]@{ProcessId=$pidValue;ParentProcessId=[int]$process.ParentProcessId;CreationDate=(Stamp $process);CommandLine=[string]$process.CommandLine}
-  $known[$pidValue]=$true;$added=$true
- }
+
  if($added){$temp=$file+'.'+[guid]::NewGuid().ToString('N')+'.tmp';[IO.File]::WriteAllText($temp,(@($rows)|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false));Move-Item -LiteralPath $temp -Destination $file -Force}
  Start-Sleep -Milliseconds 100
 }

@@ -1,0 +1,122 @@
+[
+    {
+        "ProcessId":  38512,
+        "ParentProcessId":  44948,
+        "CreationDate":  "2026-11-13T00:43:59.4035550Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r3finalm3-164352\\home\" "
+    },
+    {
+        "ProcessId":  29388,
+        "ParentProcessId":  38512,
+        "CreationDate":  "2026-11-13T00:43:59.9073600Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\scripts\\supervisor-entrypoint.js\""
+    },
+    {
+        "ProcessId":  32040,
+        "ParentProcessId":  29388,
+        "CreationDate":  "2026-11-13T00:44:00.1239790Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\daemon-worker.js\""
+    },
+    {
+        "ProcessId":  35900,
+        "ParentProcessId":  32040,
+        "CreationDate":  "2026-11-13T00:44:01.5776920Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\node_modules\\@esbuild\\win32-x64\\esbuild.exe\" --service=0.25.12 --ping"
+    },
+    {
+        "ProcessId":  20720,
+        "ParentProcessId":  35900,
+        "CreationDate":  "2026-11-13T00:44:01.6104160Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  7844,
+        "ParentProcessId":  32040,
+        "CreationDate":  "2026-11-13T00:44:01.7976360Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process.js\""
+    },
+    {
+        "ProcessId":  44292,
+        "ParentProcessId":  44948,
+        "CreationDate":  "2026-11-13T00:44:02.5336000Z",
+        "CommandLine":  "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo -NoProfile -ExecutionPolicy Bypass -File C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\tests\\m6\\record-https-processes.ps1 -Root C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r3finalm3-164352 -DaemonPid 38512 "
+    },
+    {
+        "ProcessId":  32560,
+        "ParentProcessId":  23060,
+        "CreationDate":  "2026-11-13T00:44:04.8114790Z",
+        "CommandLine":  ""
+    },
+    {
+        "ProcessId":  23060,
+        "ParentProcessId":  32040,
+        "CreationDate":  "2026-11-13T00:44:04.7767420Z",
+        "CommandLine":  ""
+    },
+    {
+        "ProcessId":  23288,
+        "ParentProcessId":  7844,
+        "CreationDate":  "2026-11-13T00:44:04.9445050Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\bridge.mjs"
+    },
+    {
+        "ProcessId":  8164,
+        "ParentProcessId":  23288,
+        "CreationDate":  "2026-11-13T00:44:04.9876840Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  8416,
+        "ParentProcessId":  7844,
+        "CreationDate":  "2026-11-13T00:44:05.7915650Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\bridge.mjs"
+    },
+    {
+        "ProcessId":  32376,
+        "ParentProcessId":  8416,
+        "CreationDate":  "2026-11-13T00:44:05.8272600Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  33568,
+        "ParentProcessId":  7844,
+        "CreationDate":  "2026-11-13T00:44:06.2874850Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\bridge.mjs"
+    },
+    {
+        "ProcessId":  5104,
+        "ParentProcessId":  33568,
+        "CreationDate":  "2026-11-13T00:44:06.3212150Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  21928,
+        "ParentProcessId":  7844,
+        "CreationDate":  "2026-11-13T00:44:06.8772490Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\bridge.mjs"
+    },
+    {
+        "ProcessId":  16536,
+        "ParentProcessId":  21928,
+        "CreationDate":  "2026-11-13T00:44:06.9152800Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  15968,
+        "ParentProcessId":  7844,
+        "CreationDate":  "2026-11-13T00:44:07.3566000Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\bridge.mjs"
+    },
+    {
+        "ProcessId":  19852,
+        "ParentProcessId":  15968,
+        "CreationDate":  "2026-11-13T00:44:07.3859320Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  17280,
+        "ParentProcessId":  15968,
+        "CreationDate":  "2026-11-13T00:44:24.1558300Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\managed-boot.mjs C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r3finalm3-164352\\registry ws://127.0.0.1:10579/ws C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r3finalm3-164352\\registry\\terminal-chat-runtime.json"
+    }
+]

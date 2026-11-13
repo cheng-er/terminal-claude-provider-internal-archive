@@ -23,6 +23,7 @@ if(-not $root.StartsWith($base+[IO.Path]::DirectorySeparatorChar)){throw 'Unsafe
 if(Test-Path $root){throw "Run root already exists: $root"}
 foreach($dir in @($root,(Join-Path $root 'home'),(Join-Path $root 'registry'),(Join-Path $root 'fake'),(Join-Path $root 'logs'),(Join-Path $root 'evidence'))){New-Item -ItemType Directory -Force $dir|Out-Null}
 $resources=New-Object System.Collections.Generic.List[object]
+$recordNames=@('Paseo.exe','node.exe','conhost.exe','esbuild.exe','cmd.exe')
 function Add-ProcessRecord($process){
  if(-not $process){return}
  $pidValue=[int]$process.ProcessId
@@ -42,7 +43,7 @@ function Record-Tree($rootPid){
    if($owned.Contains([int]$process.ParentProcessId) -and -not $owned.Contains([int]$process.ProcessId)){[void]$owned.Add([int]$process.ProcessId);$changed=$true}
   }
  }
- foreach($process in $all){if($owned.Contains([int]$process.ProcessId)){Add-ProcessRecord $process}}
+ foreach($process in $all){if($owned.Contains([int]$process.ProcessId) -and $process.Name -in $recordNames){Add-ProcessRecord $process}}
 }
 function Save-Resources {
  $array=$resources.ToArray()

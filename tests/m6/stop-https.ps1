@@ -10,6 +10,25 @@ $resourcesFile=Join-Path $root 'resources.json'
 $resources=@()
 if(Test-Path $resourcesFile){$parsed=Get-Content -Raw -Encoding UTF8 $resourcesFile|ConvertFrom-Json;$resources=@($parsed)}
 function Stamp($process){if(-not $process){return $null};$created=$process.CreationDate;if($created -is [datetime]){return $created.ToUniversalTime().ToString('o')};return [string]$created}
+$official=@{enabled=$false;status='skipped';exitCode=$null}
+if(Test-Path -LiteralPath (Join-Path $root 'run.json')){
+ $official.enabled=$true
+ $officialLog=Join-Path $root 'logs/official-stop.log';New-Item -ItemType Directory -Force (Join-Path $root 'logs')|Out-Null
+ $oldElectron=$env:ELECTRON_RUN_AS_NODE;$oldNodeOptions=$env:NODE_OPTIONS;$oldRootEnv=$env:M6_HTTPS_ROOT
+ $env:ELECTRON_RUN_AS_NODE='1';$env:NODE_OPTIONS='';$env:M6_HTTPS_ROOT=$root
+ try{
+  $officialProcess=Start-Process 'C:\Program Files\Paseo\Paseo.exe' -ArgumentList @('"C:\Program Files\Paseo\resources\app.asar.unpacked\dist\daemon\node-entrypoint-runner.js"','node-script',('"'+((Join-Path $PSScriptRoot 'shutdown-https-daemon.mjs'))+'"')) -WindowStyle Hidden -PassThru -RedirectStandardOutput $officialLog -RedirectStandardError ($officialLog+'.err')
+  try{Wait-Process -Id $officialProcess.Id -Timeout 30 -ErrorAction Stop}catch{try{Stop-Process -Id $officialProcess.Id -Force}catch{};$official.status='timeout'}
+  if($official.status -ne 'timeout'){
+   try{$officialProcess.Refresh();$official.exitCode=$officialProcess.ExitCode}catch{}
+   $officialText='';if(Test-Path -LiteralPath $officialLog){try{$officialText=Get-Content -Raw -LiteralPath $officialLog}catch{}}
+   if($officialText -match '"ok"\s*:\s*true'){$official.status='ok'}
+   elseif($null -ne $official.exitCode){$official.status=if($official.exitCode -eq 0){'ok'}else{'failed'}}
+   else{$official.status='failed'}
+  }
+ }catch{$official.status='failed'}
+ finally{$env:ELECTRON_RUN_AS_NODE=$oldElectron;$env:NODE_OPTIONS=$oldNodeOptions;$env:M6_HTTPS_ROOT=$oldRootEnv}
+}
 function Add-Record($process){
  if(-not $process){return}
  if($process.ProcessId -eq $PID -or $process.Name -in @('powershell.exe','pwsh.exe')){return}
@@ -65,11 +84,13 @@ do{
  if($remaining.Count -eq 0){break}
  Start-Sleep -Milliseconds 200
 }while((Get-Date) -lt $portDeadline)
-if($remaining.Count -ne 0){throw "Owned listeners remain: $($remaining -join ',')"}
 $after16868=@(Get-NetTCPConnection -LocalPort 16868 -State Listen -ErrorAction SilentlyContinue|Select-Object LocalAddress,LocalPort,OwningProcess)
 $beforeKey=($before16868|ForEach-Object{"$($_.LocalAddress):$($_.OwningProcess)"}|Sort-Object) -join '|'
 $afterKey=($after16868|ForEach-Object{"$($_.LocalAddress):$($_.OwningProcess)"}|Sort-Object) -join '|'
 if($beforeKey -ne $afterKey){throw 'Real Paseo 16868 listener identity changed'}
-$result=@{version=1;root=$root;stoppedAt=(Get-Date).ToUniversalTime().ToString('o');ports=$ports;processes=$checked;untrustedCandidates=$candidates;realPaseoBefore=$before16868;realPaseoAfter=$after16868;realPaseoUnchanged=$true}
+$residuals=@(Get-CimInstance Win32_Process|Where-Object{$_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($root,[StringComparison]::OrdinalIgnoreCase) -ge 0}|ForEach-Object{[pscustomobject]@{ProcessId=$_.ProcessId;ParentProcessId=$_.ParentProcessId;Name=$_.Name;CreationDate=(Stamp $_);CommandLine=[string]$_.CommandLine;Path=[string]$_.ExecutablePath}})
+$result=@{version=1;root=$root;stoppedAt=(Get-Date).ToUniversalTime().ToString('o');officialShutdown=$official;ports=$ports;processes=$checked;untrustedCandidates=$candidates;residuals=$residuals;realPaseoBefore=$before16868;realPaseoAfter=$after16868;realPaseoUnchanged=$true}
 [IO.File]::WriteAllText((Join-Path $root 'stop.json'),($result|ConvertTo-Json -Depth 10),[Text.UTF8Encoding]::new($false))
-Write-Output ('Stopped '+$root+' processes='+$checked.Count)
+if($remaining.Count -ne 0){throw "Owned listeners remain: $($remaining -join ',')"}
+if($residuals.Count -ne 0){throw "Residual run processes remain: $($residuals.ProcessId -join ',')"}
+Write-Output ('Stopped '+$root+' processes='+$checked.Count+' residual=0')
