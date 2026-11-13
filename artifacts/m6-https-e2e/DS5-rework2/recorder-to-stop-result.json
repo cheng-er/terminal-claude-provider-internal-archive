@@ -1,0 +1,62 @@
+﻿{
+    "cases":  [
+                  {
+                      "name":  "unrelated-editor",
+                      "passed":  true,
+                      "killed":  [
+                                     300001
+                                 ],
+                      "recorded":  [
+                                       300001
+                                   ],
+                      "expectedKilled":  [
+                                             300001
+                                         ],
+                      "forbidden":  [
+                                        300099
+                                    ],
+                      "error":  null
+                  },
+                  {
+                      "name":  "normal-subtree",
+                      "passed":  true,
+                      "killed":  [
+                                     300003,
+                                     300002,
+                                     300001
+                                 ],
+                      "recorded":  [
+                                       300001,
+                                       300002,
+                                       300003
+                                   ],
+                      "expectedKilled":  [
+                                             300001,
+                                             300002,
+                                             300003
+                                         ],
+                      "forbidden":  [
+                                        300099
+                                    ],
+                      "error":  null
+                  },
+                  {
+                      "name":  "daemon-pid-reuse",
+                      "passed":  true,
+                      "killed":  [
+
+                                 ],
+                      "recorded":  [
+                                       300001
+                                   ],
+                      "expectedKilled":  [
+
+                                         ],
+                      "forbidden":  [
+                                        300099
+                                    ],
+                      "error":  null
+                  }
+              ],
+    "passed":  true
+}

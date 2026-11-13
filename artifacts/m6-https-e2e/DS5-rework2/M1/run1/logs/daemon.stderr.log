@@ -1,0 +1,7 @@
+(node:21668) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `Paseo --trace-deprecation ...` to show where the warning was created)
+(node:21668) [DEP0180] DeprecationWarning: fs.Stats constructor is deprecated.
+[DaemonRunner] Worker crashed (code 4294967295). Restarting worker...
+(node:26176) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `Paseo --trace-deprecation ...` to show where the warning was created)
+(node:26176) [DEP0180] DeprecationWarning: fs.Stats constructor is deprecated.

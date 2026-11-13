@@ -1,0 +1,116 @@
+[
+    {
+        "ProcessId":  24696,
+        "ParentProcessId":  37180,
+        "CreationDate":  "2026-11-12T23:58:42.3360560Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c3-155834\\home\" "
+    },
+    {
+        "ProcessId":  19316,
+        "ParentProcessId":  24696,
+        "CreationDate":  "2026-11-12T23:58:42.7809390Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\scripts\\supervisor-entrypoint.js\""
+    },
+    {
+        "ProcessId":  37780,
+        "ParentProcessId":  19316,
+        "CreationDate":  "2026-11-12T23:58:42.9583020Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\daemon-worker.js\""
+    },
+    {
+        "ProcessId":  44968,
+        "ParentProcessId":  37780,
+        "CreationDate":  "2026-11-12T23:58:44.5230410Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process.js\""
+    },
+    {
+        "ProcessId":  24988,
+        "ParentProcessId":  37180,
+        "CreationDate":  "2026-11-12T23:58:46.3610290Z",
+        "CommandLine":  "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo -NoProfile -ExecutionPolicy Bypass -File C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\tests\\m6\\record-https-processes.ps1 -Root C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c3-155834 -DaemonPid 24696 "
+    },
+    {
+        "ProcessId":  33112,
+        "ParentProcessId":  19816,
+        "CreationDate":  "2026-11-12T23:58:43.9976860Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c3-155834\\home\\terminal-worker\\0.16.0-beta.2-180abfae8e33\\terminal-worker.mjs --paseo-terminal-worker 0442a9ab-9463-4b1c-940c-f5b6effa2699 --paseo-home C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c3-155834\\home --paseo-version 0.16.0-beta.2 --runtime 0.16.0-beta.2-180abfae8e33"
+    },
+    {
+        "ProcessId":  5732,
+        "ParentProcessId":  44968,
+        "CreationDate":  "2026-11-12T23:58:48.6969110Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\bridge.mjs"
+    },
+    {
+        "ProcessId":  42196,
+        "ParentProcessId":  5732,
+        "CreationDate":  "2026-11-12T23:58:48.7249170Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  26992,
+        "ParentProcessId":  44968,
+        "CreationDate":  "2026-11-12T23:58:49.5586200Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\bridge.mjs"
+    },
+    {
+        "ProcessId":  42976,
+        "ParentProcessId":  26992,
+        "CreationDate":  "2026-11-12T23:58:49.5942130Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  34576,
+        "ParentProcessId":  44968,
+        "CreationDate":  "2026-11-12T23:58:49.9857790Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\bridge.mjs"
+    },
+    {
+        "ProcessId":  3408,
+        "ParentProcessId":  34576,
+        "CreationDate":  "2026-11-12T23:58:50.0141580Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  37304,
+        "ParentProcessId":  44004,
+        "CreationDate":  "2026-11-12T23:58:50.4963180Z",
+        "CommandLine":  ""
+    },
+    {
+        "ProcessId":  44004,
+        "ParentProcessId":  44968,
+        "CreationDate":  "2026-11-12T23:58:50.4669250Z",
+        "CommandLine":  ""
+    },
+    {
+        "ProcessId":  42032,
+        "ParentProcessId":  44968,
+        "CreationDate":  "2026-11-12T23:58:50.8881300Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\stage\\terminal-chat\\bridge.mjs"
+    },
+    {
+        "ProcessId":  4328,
+        "ParentProcessId":  42032,
+        "CreationDate":  "2026-11-12T23:58:50.9186210Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  6332,
+        "ParentProcessId":  41004,
+        "CreationDate":  "2026-11-12T23:58:54.4716500Z",
+        "CommandLine":  ""
+    },
+    {
+        "ProcessId":  41004,
+        "ParentProcessId":  42032,
+        "CreationDate":  "2026-11-12T23:58:54.4321640Z",
+        "CommandLine":  ""
+    },
+    {
+        "ProcessId":  25648,
+        "ParentProcessId":  19316,
+        "CreationDate":  "2026-11-12T23:59:09.1690750Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\daemon-worker.js\""
+    }
+]

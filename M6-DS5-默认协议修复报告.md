@@ -1,6 +1,6 @@
 # M6-DS5 默认协议修复报告
 
-状态：DONE（所有判据通过；未覆盖边界见 §7）
+状态：DONE_WITH_CONCERNS（返工 2 的 I2/N1/N2 已修；ENOENT 产品路径风险待主会话裁定，见 §10；未覆盖边界见 §7）
 工作树：`C:/Users/程环宇/.paseo/worktrees/1qvms7fx/terminal-native-ds3b2-https-e2e-1112`
 初始 HEAD：`0f0a47f`（clean）
 提交：DS5a `bf3732e`；DS5b 为本报告所在提交（最终 HEAD 见 git log）
@@ -195,3 +195,35 @@ listener27 的 `FIXED_C_SHA256` 原本绑定 `7e27d1c` 的 transport；DS5a 合�
 - 修后 warm HTTPS 准入：系统 p95 `63.08ms`（verify 12.28ms、upstream 5.54ms）；Node24 p95 `65.17ms`（verify 8.91ms、upstream 5.21ms）。
 - 回归：HTTPS16 16/16、DS3a 26/26、DS1b+private12 25/25、定点六文件 36/36、HTTP19 19/19、TLS9 9/9、listener27 27/27。
 - 证据目录：`artifacts/m6-https-e2e/DS5-rework1/`（红/绿/变异、M1 run1–3、wrapper 负例、回归日志）。
+
+## 10. 返工 2（I2/N1/N2 与 ENOENT 调查）
+
+基线 `fd0f0385`；本轮只改测试工具，产品未改。
+
+### I2：recorder 只从身份核验的根追子树
+
+`record-https-processes.ps1` 重写：从 `start.json`/resources 取 daemon 的 PID、CreationDate、CommandLine；每轮先核对当前 daemon 身份，身份不符（PID 复用）立即停止并退出；只从该根 BFS 追踪子进程，子创建时间不得早于父；只登记允许的测试可执行名（Paseo/node/conhost/esbuild/cmd），不再按任意路径子串登记。启动后离开 daemon 子树的 terminal-worker 是 Paseo 产品进程，另以精确的 `--paseo-terminal-worker` + `--paseo-home <run root>` 识别登记，仍记录当前身份；无此产品标记的 editor 不登记。stop 仍只信任 resources 并逐条核对身份。
+
+新增 `tests/m6/recorder-to-stop-simulation.ps1`（整链 recorder→resources→stop）：对 fd0f038 红，editor 被 recorder 登记并被 stop 结束（`killed={300099,300001}`）；修复后 `unrelated-editor` 只结束 daemon、`normal-subtree` 结束 `{300001,300002,300003}`、`daemon-pid-reuse` killed=`{}`，editor 从不登记/结束，exit 0。`stop-https-simulation.ps1` 仍绿。真实 M1 三次 stop 后 leftoverPorts=0、leftoverProcs=0。证据 `DS5-rework2/red-i2-recorder-fd0f038.log`、`green-i2-recorder.log`、`recorder-to-stop-result.json`。
+
+### N1：wrapper 旧结果/退出码
+
+`run-https-probe.ps1` 每轮生成 nonce 并写入 `M6_PROBE_NONCE`/`M6_PROBE_RESULT_FILE`；运行前删除旧结果、旧 probe-exit、旧 `.exit.txt`；结果 JSON 必须带同一 nonce；`-ResultFile` 时 probe 退出文件缺失/无效/非零即失败。M1 探针把 nonce 写回 `m1-handshake.json`。
+
+新增 `tests/m6/wrapper-negative-simulation.ps1`：stale result + `process.exit(7)`、错误 nonce 两例。对 fd0f038 两例 wrapper 均 0（红）；修复后均非零（1），exit7 不写 exit hook 也不会被吞。证据 `DS5-rework2/red-n1-wrapper-fd0f038.log`、`green-n1-wrapper.log`、`wrapper-negative-result.json`。M1 三次结果各带唯一 nonce。
+
+### N2：版本基准必填
+
+`https-claude-handshake-probe.mjs` 现在要求 `M6_CLAUDE_BASELINE_VERSION` 为非空字符串，缺省立即 `M6_CLAUDE_VERSION_BASELINE_REQUIRED`；与 SHA 一样不再可选。负例：只给 SHA、不给版本，wrapper 非零且无结果文件（`DS5-rework2/n2-missing-version.log`）。
+
+### ENOENT 调查
+
+- `bin/claude.exe` 是 **hardlink**，目标为 `claude-code/node_modules/@anthropic-ai/claude-code-win32-x64/claude.exe`；两者同 size/hash（`5064e6e0…3fd13`），`fsutil hardlink list` 列出两条路径。证据 `DS5-rework2/enoent-investigation.txt`。
+- 验收方 1/6 的 ENOENT 发生在 Electron 内置 Node 读取 `bin/claude.exe`；最合理是 Claude 自动更新期间 npm 删除/替换 `bin` 这条硬链接，目标平台文件仍在。探针改用目标路径后 3/3 正常；探针也会从 `bin` 自动解析该目标。
+- 产品 launcher：M1 实测 `managed-launcher.mjs` 由 **`node.exe`**（系统 Node）启动，不是 Paseo/Electron Node；它在 `managed-launcher.mjs:20` 调 `verifyLaunchProgram`，后者用 `fs.realpathSync.native` + `fs.readFileSync`（`native-mcp-launch-trust.mjs:91-99`）。因此验收方的 Electron ENOENT **不是**产品 launcher 的同路径复现。但 `deployment.mjs:18` 默认把 `--claude-path` 解析到 `bin/claude.exe` 硬链接，若启动恰好撞上更新器替换该路径，任何 Node 仍可能 ENOENT；未观察到产品侧失败。建议部署/启动侧解析到目标平台路径或对 `MCP_LAUNCH_PROGRAM_INVALID` 做一次重试；本轮不改产品。
+
+### 返工 2 验证
+
+- 默认原 Claude 3 次：当前安装 `2.1.323`，目标路径 SHA256 `5064e6e0…3fd13`，三次同哈希；discover/initialize/tools 200、Connected、无 tools fetch failed；错误 CA 完整时段 0 请求、0 bearer；stop 后 0 端口/0 进程。证据 `DS5-rework2/M1/run1..3`。
+- 新 suite 系统 Node 8/8、Node24 8/8；HTTPS16 16/16。
+- 产品未改；`git diff fd0f038 HEAD -- stage` 应为空。证据目录 `artifacts/m6-https-e2e/DS5-rework2/`。

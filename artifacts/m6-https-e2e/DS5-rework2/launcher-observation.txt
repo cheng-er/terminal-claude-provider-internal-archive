@@ -1,0 +1,1 @@
+15588 node.exe "C:\Program Files\nodejs\node.exe" C:\Users\程环宇\.paseo\worktrees\1qvms7fx\terminal-native-ds3b2-https-e2e-1112\stage\terminal-chat\managed-launcher.mjs C:\Users\程环宇\.paseo\worktrees\1qvms7fx\terminal-native-ds3b2-https-e2e-1112\artifacts\m6-https\ds5r2launch-160638\registry\launch\45be6f7c-cded-4b11-8aba-836be6e03794.json
