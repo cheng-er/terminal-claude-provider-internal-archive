@@ -1,0 +1,10 @@
+{
+  "base": "9cbac6f62a4a5660bec87dccdd1e4ee7316909dd",
+  "files": 306,
+  "manifestMatchesGit": true,
+  "plan": {
+    "path": "D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/deploy-1113/部署方案-v2.md",
+    "bodySha256": "5ca8fa5fd0e08a51b228d8b6d4c38f7cb5c6cc9531f6b4afee8487ad15ecf421",
+    "sha256": "7fe84d3e26640187d793a398ded27902ea1adbaaada29ad962b8b622bd9a477f"
+  }
+}

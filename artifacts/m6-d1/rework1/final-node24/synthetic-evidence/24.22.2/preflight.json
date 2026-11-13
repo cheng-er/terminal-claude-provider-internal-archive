@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "phase": "preflight",
+  "ok": true,
+  "blockers": [],
+  "active": [],
+  "rollbackGate": {
+    "closeTimeout": 0,
+    "unfinishedTakeover": 0,
+    "badJson": 0,
+    "quarantinedEvidence": 0
+  },
+  "daemonMcp": {
+    "enabled": true,
+    "enabledExplicit": false,
+    "injectIntoAgents": true,
+    "injectExplicit": true,
+    "write": false
+  },
+  "processes": [],
+  "ports": {
+    "listening": [],
+    "reserved": []
+  },
+  "specHash": "ba83e42f14bf658e5058ad5e51312a0fa19333da03bf7c82085ec706d2bae886",
+  "namesHash": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+  "recordHash": "527c274cd6e122a91a8506bb8385e44909835dea9cc7f85accb8dff8560bcab9"
+}

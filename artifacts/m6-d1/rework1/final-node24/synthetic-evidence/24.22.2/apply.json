@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "steps": 312,
+  "certificateNotAfter": "2027-11-13T23:17:14.000Z",
+  "coordinatorEnv": {
+    "TERMINAL_CHAT_RUNTIME": "D:\\CCSwitch\\tmp\\m6-d1\\c98c1977-368e-4fcf-b45c-5321c226d050\\registry\\terminal-chat-runtime.json"
+  },
+  "next": "用户启动 Paseo，再运行 verify --online。未启动任何服务。"
+}

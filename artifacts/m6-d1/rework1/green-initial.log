@@ -1,0 +1,18 @@
+✔ I-1 fixed issuance clock prevents the one-second boundary overrun (3065.082ms)
+✔ I-1 tool rejects CA or leaf one second beyond policy before storing (0.4182ms)
+✔ I-2 hard exit during code writes leaves a reclaimable tool lock (3241.3951ms)
+✔ I-2 foreign lock and a living tool owner remain blocked (2519.0923ms)
+✔ I-3 real process inventory recognizes all Windows path spellings (2479.4298ms)
+✔ stop budget covers twice the offline loop plus margin (0.1953ms)
+✔ Minor OpenSSL binary hash branch rejects tampered bytes (0.0862ms)
+✔ Minor rollback reports unowned extra installation files (6973.8883ms)
+✔ D2 online config rule compares owned values semantically (0.3229ms)
+✔ Minor preview supplies reviewable target values and is independent of cwd/git env (864.2203ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19247.4539

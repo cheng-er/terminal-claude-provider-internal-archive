@@ -1,0 +1,32 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+export const repo=path.resolve(import.meta.dirname,'..');
+export const scratchBase=path.resolve('D:/CCSwitch/tmp/m6-d1');
+// The tested deploy command must still reject a Paseo shell; only the test
+// process removes inherited product environment before creating children.
+for(const key of Object.keys(process.env))if(/^(PASEO_|TERMINAL_CHAT_)/i.test(key))delete process.env[key];
+export function ownRoot(t){
+  const root=path.join(scratchBase,randomUUID()),owner=randomUUID();fs.mkdirSync(root,{recursive:true});
+  fs.writeFileSync(path.join(root,'.m6-d1-test-owner'),owner,{flag:'wx'});
+  t.after(()=>{
+    const resolved=fs.realpathSync(root);
+    if(path.dirname(resolved).toLowerCase()!==scratchBase.toLowerCase()||fs.lstatSync(root).isSymbolicLink()||fs.readFileSync(path.join(root,'.m6-d1-test-owner'),'utf8')!==owner)throw Error('UNSAFE_TEST_CLEANUP');
+    fs.rmSync(resolved,{recursive:true,force:true});
+    if(fs.existsSync(root))throw Error('TEST_CLEANUP_FAILED');
+  });return root;
+}
+export const options={rehearsal:true,existingServerNames:[],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]})}};
+export function fixture(t){
+  const root=ownRoot(t),s=Object.fromEntries(['home','state','registry','install','backup','evidence','privateRoot'].map(k=>[k,path.join(root,k)]));
+  for(const k of ['home','state','registry','install','evidence'])fs.mkdirSync(s[k],{recursive:true});
+  Object.assign(s,{source:path.join(repo,'stage/terminal-chat'),oldRuntime:path.join(s.state,'terminal-chat-runtime.json'),settings:path.join(s.home,'settings.json'),config:path.join(s.home,'config.json'),legacyManifest:path.join(s.state,'backup-manifest.json'),reviewedCli:path.join(root,'reviewed-cli.json'),nodePath:process.execPath,claudePath:process.execPath,claudeMinVersion:'2.1.323',httpsPort:28470,rehearsalRoot:root,paseoInstallRoot:'C:/Program Files/Paseo'});
+  fs.writeFileSync(path.join(s.install,'bridge.mjs'),'old code\r\n');
+  fs.writeFileSync(s.oldRuntime,JSON.stringify({registry:s.registry,url:'ws://127.0.0.1:29660/ws',hookPort:28468,managedEnabled:true,hiddenTerminal:true,claudePath:process.execPath}));
+  const command=`"${process.execPath}" "${path.join(s.install,'hook/register.mjs')}" --runtime "${s.oldRuntime}" --terminal-chat-owned-v1`,provider={extends:'acp',command:[process.execPath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:s.oldRuntime}};
+  fs.writeFileSync(s.settings,JSON.stringify({hooks:Object.fromEntries(['SessionStart','UserPromptSubmit','SessionEnd'].map(e=>[e,[{hooks:[{type:'command',command,timeout:1}]}]]))}));
+  fs.writeFileSync(s.config,JSON.stringify({daemon:{mcp:{injectIntoAgents:true}},agents:{providers:{'terminal-claude':provider}},plugins:{'better-paseo':{enabled:true}}}));
+  fs.writeFileSync(s.legacyManifest,JSON.stringify({v:1,status:'active',targets:[s.settings,s.config,s.oldRuntime],owned:{command,provider}}));
+  fs.writeFileSync(path.join(s.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));fs.copyFileSync(path.join(repo,'artifacts/m6/integrated-ebb9/reviewed-cli.json'),s.reviewedCli);
+  return s;
+}

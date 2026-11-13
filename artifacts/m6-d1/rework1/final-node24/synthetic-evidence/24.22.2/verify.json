@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "onlineVerified": false,
+  "certificateNotAfter": "2027-11-13T23:17:14.000Z",
+  "daemonMcp": {
+    "enabled": true,
+    "enabledExplicit": false,
+    "injectIntoAgents": true,
+    "injectExplicit": true,
+    "write": false
+  },
+  "installedFiles": 306,
+  "coordinatorEnv": {
+    "TERMINAL_CHAT_RUNTIME": "D:\\CCSwitch\\tmp\\m6-d1\\c98c1977-368e-4fcf-b45c-5321c226d050\\registry\\terminal-chat-runtime.json"
+  }
+}

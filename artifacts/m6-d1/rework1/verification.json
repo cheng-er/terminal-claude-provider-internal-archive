@@ -1,0 +1,260 @@
+{
+  "baseline": "a958a36825e7c576a7a3af1cdb9588ae0154c6d4",
+  "base": "9cbac6f62a4a5660bec87dccdd1e4ee7316909dd",
+  "systemNode": "v26.13.0",
+  "node24": "v24.22.2",
+  "execution": "serial: complete system run finished before fixed Node24 start",
+  "environment": {
+    "M6_TLS_SHORT_ROOT": "1",
+    "testBootstrapClears": [
+      "PASEO_*",
+      "TERMINAL_CHAT_*"
+    ],
+    "runnerClears": "GIT_*"
+  },
+  "commands": [
+    {
+      "command": "node deploy/run-tests.mjs",
+      "cwd": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113"
+    },
+    {
+      "command": "node24 <repo>/deploy/run-tests.mjs --evidence-root <repo>/artifacts/m6-d1/rework1/final-node24",
+      "cwd": "D:/CCSwitch/tmp"
+    }
+  ],
+  "finalRuns": [
+    {
+      "file": "system-node-final.log",
+      "exitCode": 0,
+      "tests": 45,
+      "pass": 45,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 115346.6157
+    },
+    {
+      "file": "node24-final.log",
+      "exitCode": 0,
+      "tests": 45,
+      "pass": 45,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 124465.9768
+    }
+  ],
+  "baselineRed": {
+    "file": "red.log",
+    "exitCode": 1,
+    "tests": 10,
+    "pass": 0,
+    "fail": 10,
+    "skipped": 0,
+    "durationMs": 12672.5244
+  },
+  "metadataRed": {
+    "file": "metadata-red.log",
+    "exitCode": 1,
+    "tests": 1,
+    "pass": 0,
+    "fail": 1,
+    "skipped": 0,
+    "durationMs": 103.2333
+  },
+  "metadataGreen": {
+    "file": "metadata-green.log",
+    "exitCode": 0,
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "skipped": 0,
+    "durationMs": 107.03
+  },
+  "firstGreen": {
+    "file": "green-initial.log",
+    "exitCode": 0,
+    "tests": 10,
+    "pass": 10,
+    "fail": 0,
+    "skipped": 0,
+    "durationMs": 19247.4539
+  },
+  "nonGitPreFinal": {
+    "file": "system-node.log",
+    "exitCode": 0,
+    "tests": 43,
+    "pass": 43,
+    "fail": 0,
+    "skipped": 0,
+    "durationMs": 111199.2914
+  },
+  "intermediateWrongC1Expectation": {
+    "file": "combined-initial.log",
+    "exitCode": 1,
+    "tests": 43,
+    "pass": 41,
+    "fail": 2,
+    "skipped": 0,
+    "durationMs": 111537.4774
+  },
+  "tlsRepeatedIssuancePerNode": 24,
+  "toolSha256": {
+    "audit-desktop-start.mjs": "db6ff74424d3f6129adc6034899313708ef16c43eba37f8635e94af4b47893f6",
+    "audit-installed.mjs": "41adea37a4ad318649c103f807a49dfcf68d0492304a700f48240c463eaaec3e",
+    "candidate-manifest.json": "b665a216b2624009ba82d22bd6631f9f769c7e61d5624da79ffdc1cf4c940ec4",
+    "deployment.test.mjs": "032e0bb2b887edb7cc946651dae3cb39874ec687994b20f0d72dfe93ab488db5",
+    "engine.mjs": "cfad997675e2fd6ed4986411265e9fd0c21dcadfcf98d105463b7391234f4241",
+    "platform.mjs": "f19f47b1758c403035727604d8c2ec514c0f7509d74d337d077c3a22b2a457c1",
+    "README.md": "37e62f7097b7fa33135bf346094f7cb9cd920082bd478f688c67369df3245759",
+    "rework1.test.mjs": "e3197bb21092d39f8e07b7701306a8b6e5cdc33dec1dcb8b3118c4a48691a471",
+    "run-tests.mjs": "e6567d5711e41c12120c599c039e0699b1a93abe864d5d8650fb1c5ac7843222",
+    "terminal-chat-deploy.mjs": "b288f5bc1537d28395a444f7c5a5e452e9ee43cfc929264ad03362059ccfa9ff",
+    "terminal-chat-deploy.ps1": "d4faa7d47efc972e0e2cbca6067be07545232f8905b412ce537a39e1ba083c3f",
+    "test-support.mjs": "484fa1ab08d3ebdf96582b99ebc3128a86a30f5541bd10b38065d2eade35b372"
+  },
+  "reportSha256": "0e53a7aabe2b15c1169cd7a8c01f7fcfad8a024621634c506d96e9998b1300b7",
+  "plan": {
+    "path": "D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/deploy-1113/部署方案-v2.md",
+    "bodySha256": "5ca8fa5fd0e08a51b228d8b6d4c38f7cb5c6cc9531f6b4afee8487ad15ecf421",
+    "sha256": "7fe84d3e26640187d793a398ded27902ea1adbaaada29ad962b8b622bd9a477f"
+  },
+  "logsEncoding": "UTF-8; whitespace-only assertion separators normalized, all diagnostics retained",
+  "logHashes": [
+    {
+      "file": "red.log",
+      "originalSha256": "a5ca9851c83d8baaff6125533d879afcff0b10c84f33066508adedc9407fb1f2",
+      "normalizedSha256": "aa4f48ed17f2133b0e6800fb9715e78e246208816cefdfacb42ae6ca4506d230"
+    },
+    {
+      "file": "metadata-red.log",
+      "originalSha256": "e2fe2752fd654e140ba8f8aab097e759da1052ff1632b0a24ef2ccd26ab1e448",
+      "normalizedSha256": "daf75c45fcd5c6ca51888072d09731951dcf0d12c1687e561009cd420d787236"
+    },
+    {
+      "file": "metadata-green.log",
+      "originalSha256": "36f585c94e07320dc0b42ad8fea867c8a788320cc25ba8c5521223671e148bca",
+      "normalizedSha256": "db534d47eb573daf5be732bc4d402a5cfbfe57a890483e9c3bc471585ce805f7"
+    },
+    {
+      "file": "green-initial.log",
+      "originalSha256": "8feff34019069d5a60cf1a44ea4dd01e43af51314c478f3090157569074627cc",
+      "normalizedSha256": "9a0b579b4d83212c55dab610743f90f91ae6cd18c98b4c92ab9ea46eeeaec4d1"
+    },
+    {
+      "file": "combined-initial.log",
+      "originalSha256": "3e05f9fcedd9546c16ef4e4903f06819fcb08fbd2d75dc37403a292b6047e412",
+      "normalizedSha256": "867d5888310757bab3e253a58f3979fa2af8ffdcdb47bb95767a6d4d11c1aa34"
+    },
+    {
+      "file": "system-node.log",
+      "originalSha256": "d08f3975864b671f794e49f8d2a6ff840d6607ed6c80942f4f5823bb883ce6f9",
+      "normalizedSha256": "312334c303b60b868a31195ebb0a731a33943497c104bbc71fa68923af5dc4cb"
+    },
+    {
+      "file": "system-node-final.log",
+      "originalSha256": "e23ff2c33047fb8dcceeb833b346a88cb535ad784274f871c9ebbb0f9ab6a424",
+      "normalizedSha256": "1146d1d9b9836bf4b47379c64cbe04f2e5a0225dd83af30e8331dcf0eac204ea"
+    },
+    {
+      "file": "node24-final.log",
+      "originalSha256": "054a21abea2ce70aeba6cd9c5aacad8348314c4d325da071c666fd4a6aa5b5dc",
+      "normalizedSha256": "5832facfbc61c052b0e7db234967fccd37b275913767d54007a59301674a5dbb"
+    }
+  ],
+  "evidence": [
+    {
+      "file": "red.log",
+      "sha256": "aa4f48ed17f2133b0e6800fb9715e78e246208816cefdfacb42ae6ca4506d230"
+    },
+    {
+      "file": "metadata-red.log",
+      "sha256": "daf75c45fcd5c6ca51888072d09731951dcf0d12c1687e561009cd420d787236"
+    },
+    {
+      "file": "metadata-green.log",
+      "sha256": "db534d47eb573daf5be732bc4d402a5cfbfe57a890483e9c3bc471585ce805f7"
+    },
+    {
+      "file": "green-initial.log",
+      "sha256": "9a0b579b4d83212c55dab610743f90f91ae6cd18c98b4c92ab9ea46eeeaec4d1"
+    },
+    {
+      "file": "combined-initial.log",
+      "sha256": "867d5888310757bab3e253a58f3979fa2af8ffdcdb47bb95767a6d4d11c1aa34"
+    },
+    {
+      "file": "system-node.log",
+      "sha256": "312334c303b60b868a31195ebb0a731a33943497c104bbc71fa68923af5dc4cb"
+    },
+    {
+      "file": "system-node-final.log",
+      "sha256": "1146d1d9b9836bf4b47379c64cbe04f2e5a0225dd83af30e8331dcf0eac204ea"
+    },
+    {
+      "file": "node24-final.log",
+      "sha256": "5832facfbc61c052b0e7db234967fccd37b275913767d54007a59301674a5dbb"
+    },
+    {
+      "file": "desktop-start-audit.json",
+      "sha256": "f5fbbd4250e73c56263f39b2d5ae90ebe678e96bb1bc0f48aa64f78305558538"
+    },
+    {
+      "file": "static-checks.json",
+      "sha256": "d34773ca1370adecd04c48771a3909a0ebb2a0b5e8959f9992f1933ee65f3fd6"
+    },
+    {
+      "file": "source-and-plan.json",
+      "sha256": "5f0f7bd6a35dd1a2bae44ad2ccd62b905fd9d499ee348c190d8bc75fc912f0f6"
+    },
+    {
+      "file": "final-node24/harness.json",
+      "sha256": "6cdf8cf4c494435714ff2f909091f46f0501f32b33ece8f0afca514a55f6cf27"
+    },
+    {
+      "file": "final-node24/synthetic-evidence/24.22.2/apply.json",
+      "sha256": "a98a699f2992f0c301a3312b1d66a813b45e353ac0c5cffea5775fab094e2342"
+    },
+    {
+      "file": "final-node24/synthetic-evidence/24.22.2/preflight.json",
+      "sha256": "d732ac7e3a3fee42eccf2558eb5562c9b40334cfdbf6ef8a9acaf646e7c67839"
+    },
+    {
+      "file": "final-node24/synthetic-evidence/24.22.2/preview.json",
+      "sha256": "5c0c24e8e66da8b47712d1b940f71cef112c3cc2a1384c6782cbd98c3b634687"
+    },
+    {
+      "file": "final-node24/synthetic-evidence/24.22.2/rollback-preview.json",
+      "sha256": "55c5f1d8d0e273edcb3a418ccf323f2c19857466b457f54ab0a202ac54fdd66c"
+    },
+    {
+      "file": "final-node24/synthetic-evidence/24.22.2/rollback.json",
+      "sha256": "9b74963edc71cad72fa6f79672a15c7fbe288d4538ae10b97f53a83847a3f634"
+    },
+    {
+      "file": "final-node24/synthetic-evidence/24.22.2/transaction.json",
+      "sha256": "f8708a4f1e3870c58c8e2036757101c4ded19f23260d3517e650eafc9b79c262"
+    },
+    {
+      "file": "final-node24/synthetic-evidence/24.22.2/verify.json",
+      "sha256": "9d69498b00dbd56a7de7028e2ff98d06789e0c7de286eddfe231e26c2163292a"
+    }
+  ],
+  "checks": {
+    "syntax": 18,
+    "syntaxFailures": 0,
+    "powershellParseErrors": 0,
+    "productUnchanged": true,
+    "legacyTrackedEvidenceUnchanged": true,
+    "noNewScratchRoots": true,
+    "secretsScan": "passed",
+    "candidateManifestMatchesBase": true
+  },
+  "productProcessesStartedOrStopped": [],
+  "ownListeningPorts": [],
+  "D2Pending": [
+    "real tool Ctrl+C/window close at every apply stage",
+    "real coordinator stop timing",
+    "desktop config rewrite and owned semantic verify",
+    "real C1 managed launch and HTTPS upstream injection",
+    "full UI/model/traditional/long-running scenarios"
+  ]
+}

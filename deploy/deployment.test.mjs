@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
+import {ownRoot} from './test-support.mjs';
 
 const moduleFile = new URL('./engine.mjs', import.meta.url);
 test('D1 部署入口存在且提供离线事务接口', async () => {
@@ -28,7 +29,7 @@ test('D1 synthetic deployment and rollback', async t => {
   assert.ok(fs.existsSync(moduleFile), '缺少部署事务引擎');
   const m = await import(moduleFile);
   const repo = path.resolve(import.meta.dirname, '..');
-  const root = path.resolve('D:/CCSwitch/tmp/m6-d1', randomUUID());
+  const root = ownRoot(t);
   const s = Object.fromEntries(['home','state','registry','install','backup','evidence','privateRoot','paseoInstallRoot'].map(k => [k,path.join(root,k)]));
   for (const k of ['home','state','registry','install','evidence','paseoInstallRoot']) fs.mkdirSync(s[k],{recursive:true});
   Object.assign(s,{source:path.join(repo,'stage/terminal-chat'),oldRuntime:path.join(s.state,'terminal-chat-runtime.json'),settings:path.join(s.home,'settings.json'),config:path.join(s.home,'config.json'),legacyManifest:path.join(s.state,'backup-manifest.json'),reviewedCli:path.join(root,'reviewed-cli.json'),nodePath:process.execPath,claudePath:process.execPath,claudeMinVersion:'2.1.323',httpsPort:28470,rehearsalRoot:root});
@@ -69,7 +70,7 @@ test('D1 synthetic deployment and rollback', async t => {
   });
   await t.test('active managed conversations and close-timeout block',async()=>{
     fs.mkdirSync(path.join(s.registry,'managed'));const f=path.join(s.registry,'managed/terminal-active.json');
-    for(const state of ['running','close-timeout']){fs.writeFileSync(f,JSON.stringify({state,acpSessionId:'terminal-active',agentId:'agent'}));const pf=await m.preflight(s,options);assert.equal(pf.ok,false);assert.ok(pf.blockers.length);}
+    for(const state of ['running','close-timeout']){fs.writeFileSync(f,JSON.stringify({state,acpSessionId:'terminal-active',agentId:'agent'}));const pf=await m.preflight(s,options);assert.equal(pf.ok,false);if(state==='running'){assert.ok(pf.blockers.includes('ACTIVE_CONVERSATIONS'));assert.ok(pf.active.some(x=>x.sessionId==='terminal-active'));}else{assert.ok(pf.blockers.some(x=>x.startsWith('ROLLBACK_GATE_BLOCKED')));assert.equal(pf.rollbackGate.closeTimeout,1);}}
     fs.unlinkSync(f);await m.preflight(s,options);p=await m.preview(s,options);
   });
   await t.test('production paths and MCP collision fail closed',async()=>{
@@ -99,6 +100,13 @@ test('D1 synthetic deployment and rollback', async t => {
   await t.test('offline verify reads product TLS trust and expiry',async()=>{
     const v=await m.verify(s,options);assert.equal(v.ok,true);assert.ok(Date.parse(v.certificateNotAfter)>Date.now()+364*86400000);assert.equal(v.onlineVerified,false);
   });
+  await t.test('C1 product rejects old runtime alias and passes registry path to missing-ref verification',async()=>{
+    const {verifiedNativeMcpLaunchConfig}=await import('../stage/terminal-chat/native-mcp-private-config.mjs');
+    const runtimeFile=path.join(s.registry,'terminal-chat-runtime.json'),ref={version:1,kind:'run-config',id:randomUUID(),generation:'config:1'},sid='terminal-c1';
+    const managed=path.join(s.registry,'managed',sid+'.json');fs.writeFileSync(managed,JSON.stringify({state:'archived',nativeMcpLaunchContext:{version:1,runConfig:ref,openGeneration:'formal:1'}}));fs.copyFileSync(runtimeFile,s.oldRuntime);
+    const job={registry:s.registry,acpSessionId:sid,agentId:'agent-c1',runId:'run-c1',epoch:1,nativeMcpRunConfig:ref,nativeMcpOpenGeneration:'formal:1',runtimeFile:s.oldRuntime};
+    try{await assert.rejects(verifiedNativeMcpLaunchConfig(job,()=> 'current'),{code:'MCP_PRIVATE_RUNTIME_UNSUPPORTED'});job.runtimeFile=runtimeFile;await assert.rejects(verifiedNativeMcpLaunchConfig(job,()=> 'current'),e=>{assert.equal(e.code,'MCP_PRIVATE_ACL_FAILED');assert.match(e.stack,/verifyRunConfig/);return true;});}finally{fs.unlinkSync(managed);fs.unlinkSync(s.oldRuntime);}
+  });
   await t.test('lock heartbeat refreshes during a blocking provision window',async()=>{
     await m.withRegistryLock(s,async assertOwner=>{const f=path.join(s.registry,'coordinator.lock');const a=fs.statSync(f).mtimeMs;execFileSync(process.execPath,['-e','const t=Date.now()+2600;while(Date.now()<t){}']);assert.ok(fs.statSync(f).mtimeMs>a);assert.equal(await assertOwner(),true);});
   });
@@ -124,8 +132,8 @@ test('D1 synthetic deployment and rollback', async t => {
     assert.deepEqual(fs.readdirSync(s.privateRoot).filter(n=>n.startsWith('signing-')),[]);
   });
   await t.test('each mutation stage can be rolled back after interruption',async tt=>{
-    for(const label of ['suspend-hooks','code','new-runtime','old-runtime','config','final-hooks','legacy-manifest','concurrent-settings'])await tt.test(label,async()=>{
-      const nextRoot=path.resolve('D:/CCSwitch/tmp/m6-d1',randomUUID());
+    for(const label of ['suspend-hooks','code','new-runtime','old-runtime','config','final-hooks','legacy-manifest','concurrent-settings'])await tt.test(label,async st=>{
+      const nextRoot=ownRoot(st);
       const n=Object.fromEntries(Object.entries(s).map(([k,v])=>[k,typeof v==='string'?v.replace(root,nextRoot):v]));
       for(const k of ['home','state','registry','install','evidence'])fs.mkdirSync(n[k],{recursive:true});
       for(const [i,k]of ['config','settings','oldRuntime','legacyManifest'].entries()){
@@ -154,7 +162,9 @@ test('D1 synthetic deployment and rollback', async t => {
       ['config','settings','oldRuntime','legacyManifest'].forEach((k,i)=>{if(label==='concurrent-settings'&&k==='settings'){const st=JSON.parse(fs.readFileSync(n.settings));assert.equal(st.thirdParty,'keep');delete st.thirdParty;assert.deepEqual(st,JSON.parse(originals[i]));}else assert.deepEqual(fs.readFileSync(n[k]),originals[i]);});assert.equal(fs.readFileSync(path.join(n.install,'bridge.mjs'),'utf8'),'original\r\n');assert.equal(fs.existsSync(path.join(n.registry,'terminal-chat-runtime.json')),false);
     });
   });
-  const evidenceOut=path.join(repo,'artifacts/m6-d1/synthetic-evidence',process.versions.node);
-  fs.mkdirSync(evidenceOut,{recursive:true});
-  for(const name of fs.readdirSync(s.evidence))fs.copyFileSync(path.join(s.evidence,name),path.join(evidenceOut,name));
+  if(process.env.M6_D1_EVIDENCE_ROOT){
+    if(!path.isAbsolute(process.env.M6_D1_EVIDENCE_ROOT))throw Error('ABSOLUTE_EVIDENCE_REQUIRED');
+    const evidenceOut=path.join(process.env.M6_D1_EVIDENCE_ROOT,'synthetic-evidence',process.versions.node);fs.mkdirSync(evidenceOut,{recursive:true});
+    for(const name of fs.readdirSync(s.evidence))fs.copyFileSync(path.join(s.evidence,name),path.join(evidenceOut,name));
+  }
 });

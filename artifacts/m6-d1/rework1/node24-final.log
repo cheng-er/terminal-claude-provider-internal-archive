@@ -1,0 +1,56 @@
+✔ D1 部署入口存在且提供离线事务接口 (3.6828ms)
+✔ online verify requires current generation log events (0.2982ms)
+▶ D1 synthetic deployment and rollback
+  ✔ preflight/preview do not change application bytes (907.352ms)
+  ✔ PowerShell single entry defaults apply phase to preview (916.7934ms)
+  ✔ review hash is mandatory (4.6605ms)
+  ✔ write-before hash mismatch refuses before mutation (328.4517ms)
+  ✔ missing and invalid legacy runtime refuse (727.4817ms)
+  ✔ active managed conversations and close-timeout block (1614.3035ms)
+  ✔ production paths and MCP collision fail closed (4.9966ms)
+  ✔ OpenSSL mismatch and official pin tamper fail closed (250.2427ms)
+  ✔ busy and excluded ports, live daemon refuse (1886.6808ms)
+  ✔ apply migrates runtime, provider, three hooks, manifest and vendor (6457.5403ms)
+  ✔ offline verify reads product TLS trust and expiry (2092.2076ms)
+  ✔ C1 product rejects old runtime alias and passes registry path to missing-ref verification (619.0005ms)
+  ✔ lock heartbeat refreshes during a blocking provision window (3140.8641ms)
+  ✔ rollback preview keeps code intact; unknown receipts block (318.0025ms)
+  ✔ owned field edits and stale rollback review refuse without overwriting (268.5223ms)
+  ✔ rollback preserves unrelated concurrent edits and raw original bytes (1691.9019ms)
+  ✔ logs and public manifests exclude raw secrets, PEM and lock token (1.5246ms)
+  ▶ each mutation stage can be rolled back after interruption
+    ✔ suspend-hooks (2043.4103ms)
+    ✔ code (2671.686ms)
+    ✔ new-runtime (8130.8427ms)
+    ✔ old-runtime (8654.4477ms)
+    ✔ config (8091.1552ms)
+    ✔ final-hooks (8550.7426ms)
+    ✔ legacy-manifest (8739.2243ms)
+    ✔ concurrent-settings (9263.4599ms)
+  ✔ each mutation stage can be rolled back after interruption (56146.8897ms)
+✔ D1 synthetic deployment and rollback (77441.4307ms)
+✔ I-1 fixed issuance clock prevents the one-second boundary overrun (3040.0497ms)
+✔ I-1 tool rejects CA or leaf one second beyond policy before storing (840.784ms)
+✔ I-1 repeat 24 real issuances retain the exact shared window (18180.0042ms)
+✔ I-2 hard exit during code writes leaves a reclaimable tool lock (4543.5396ms)
+✔ I-2 foreign lock and a living tool owner remain blocked (3189.7451ms)
+✔ I-2 rollback with corrupt or incomplete lock gives manual recovery guidance (16.9472ms)
+✔ I-2 SIGINT records interrupted and releases the tool lease (3243.348ms)
+✔ I-2 every owner field must match; unknown identity refuses; PID reuse permits recovery (2225.4323ms)
+✔ I-3 real process inventory recognizes all Windows path spellings (2482.5455ms)
+✔ I-3 command paths normalize dot segments, slash, case and trailing separators (0.4183ms)
+✔ stop budget covers twice the offline loop plus margin (0.0976ms)
+✔ Minor OpenSSL binary hash branch rejects tampered bytes (0.0731ms)
+✔ Minor traditional registration has its own active blocker (359.4864ms)
+✔ Minor rollback reports unowned extra installation files (7708.589ms)
+✔ D2 online config rule compares owned values semantically (1.1679ms)
+✔ Minor preview supplies reviewable target values and is independent of cwd/git env (1003.3121ms)
+ℹ tests 45
+ℹ suites 0
+ℹ pass 45
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 124465.9768
+# harness {"scratchRootsCreatedAndNotCleaned":[],"trackedLegacyEvidenceUnchanged":true}

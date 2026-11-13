@@ -1,0 +1,216 @@
+✖ I-1 fixed issuance clock prevents the one-second boundary overrun (2546.1721ms)
+✖ I-1 tool rejects CA or leaf one second beyond policy before storing (0.6873ms)
+✖ I-2 hard exit during code writes leaves a reclaimable tool lock (2241.8751ms)
+✖ I-2 foreign lock and a living tool owner remain blocked (0.3221ms)
+✖ I-3 real process inventory recognizes all Windows path spellings (590.2174ms)
+✖ stop budget covers twice the offline loop plus margin (0.1755ms)
+✖ Minor OpenSSL binary hash branch rejects tampered bytes (0.9433ms)
+fatal: not a git repository: 'D:\CCSwitch\tmp\m6-d1\4ebec522-23de-4dee-b1d8-c0d718a711ce\not-git'
+✖ Minor rollback reports unowned extra installation files (6752.3365ms)
+✖ D2 online config rule compares owned values semantically (0.2418ms)
+✖ Minor preview supplies reviewable target values and is independent of cwd/git env (443.0799ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 0
+ℹ fail 10
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12672.5244
+
+✖ failing tests:
+
+test at deploy\rework1.test.mjs:14:1
+✖ I-1 fixed issuance clock prevents the one-second boundary overrun (2546.1721ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 1794610454000
+  - 1794610442000
+            ^
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:20:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1794610454000,
+    expected: 1794610442000,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at deploy\rework1.test.mjs:23:1
+✖ I-1 tool rejects CA or leaf one second beyond policy before storing (0.6873ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'undefined'
+  - 'function'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:24:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at deploy\rework1.test.mjs:29:1
+✖ I-2 hard exit during code writes leaves a reclaimable tool lock (2241.8751ms)
+  Error: OWNED_HOOK_MISMATCH
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:11:46)
+      at ownedSettings (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:95:18)
+      at Module.preflight (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:136:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:36:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'OWNED_HOOK_MISMATCH'
+  }
+
+test at deploy\rework1.test.mjs:42:1
+✖ I-2 foreign lock and a living tool owner remain blocked (0.3221ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'undefined'
+  - 'function'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:43:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at deploy\rework1.test.mjs:52:1
+✖ I-3 real process inventory recognizes all Windows path spellings (590.2174ms)
+  AssertionError [ERR_ASSERTION]: D:/CCSwitch/tmp/m6-d1/53232a52-a254-4d3a-9552-653456c00a76/install
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:59:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at deploy\rework1.test.mjs:63:1
+✖ stop budget covers twice the offline loop plus margin (0.1755ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'undefined'
+  - 'function'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:64:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at deploy\rework1.test.mjs:66:1
+✖ Minor OpenSSL binary hash branch rejects tampered bytes (0.9433ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:67:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /OPENSSL_UNTRUSTED/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at deploy\rework1.test.mjs:69:1
+✖ Minor rollback reports unowned extra installation files (6752.3365ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'unownedExtras')
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:72:41)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at deploy\rework1.test.mjs:75:1
+✖ D2 online config rule compares owned values semantically (0.2418ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'undefined'
+  - 'function'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:76:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'function',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at deploy\rework1.test.mjs:80:1
+✖ Minor preview supplies reviewable target values and is independent of cwd/git env (443.0799ms)
+  Error: Command failed: git ls-tree -r 9cbac6f62a4a5660bec87dccdd1e4ee7316909dd -- stage/terminal-chat
+  fatal: not a git repository: 'D:\CCSwitch\tmp\m6-d1\4ebec522-23de-4dee-b1d8-c0d718a711ce\not-git'
+
+      at genericNodeError (node:internal/errors:999:15)
+      at wrappedFn (node:internal/errors:544:14)
+      at checkExecSyncError (node:child_process:990:11)
+      at execFileSync (node:child_process:1026:15)
+      at sourceCheck (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:65:15)
+      at Module.preview (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:142:32)
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/rework1.test.mjs:82:114)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 128,
+    signal: null,
+    output: [ null, '', "fatal: not a git repository: 'D:\\CCSwitch\\tmp\\m6-d1\\4ebec522-23de-4dee-b1d8-c0d718a711ce\\not-git'\n" ],
+    pid: 42108,
+    stdout: '',
+    stderr: "fatal: not a git repository: 'D:\\CCSwitch\\tmp\\m6-d1\\4ebec522-23de-4dee-b1d8-c0d718a711ce\\not-git'\n"
+  }

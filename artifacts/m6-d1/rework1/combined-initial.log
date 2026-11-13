@@ -1,0 +1,91 @@
+✔ D1 部署入口存在且提供离线事务接口 (2.9382ms)
+✔ online verify requires current generation log events (0.2295ms)
+▶ D1 synthetic deployment and rollback
+  ✔ preflight/preview do not change application bytes (922.6226ms)
+  ✔ PowerShell single entry defaults apply phase to preview (877.6957ms)
+  ✔ review hash is mandatory (4.1978ms)
+  ✔ write-before hash mismatch refuses before mutation (333.8819ms)
+  ✔ missing and invalid legacy runtime refuse (720.7367ms)
+  ✔ active managed conversations and close-timeout block (1561.0319ms)
+  ✔ production paths and MCP collision fail closed (4.5428ms)
+  ✔ OpenSSL mismatch and official pin tamper fail closed (269.1559ms)
+  ✔ busy and excluded ports, live daemon refuse (1863.4652ms)
+  ✔ apply migrates runtime, provider, three hooks, manifest and vendor (5974.8595ms)
+  ✔ offline verify reads product TLS trust and expiry (2062.6002ms)
+  ✖ C1 unmodified product runtime realpath gate rejects the old alias and accepts registry path (660.8473ms)
+  ✔ lock heartbeat refreshes during a blocking provision window (3112.9937ms)
+  ✔ rollback preview keeps code intact; unknown receipts block (299.5283ms)
+  ✔ owned field edits and stale rollback review refuse without overwriting (272.1575ms)
+  ✔ rollback preserves unrelated concurrent edits and raw original bytes (1586.6497ms)
+  ✔ logs and public manifests exclude raw secrets, PEM and lock token (1.3037ms)
+  ▶ each mutation stage can be rolled back after interruption
+    ✔ suspend-hooks (1943.8353ms)
+    ✔ code (2433.2831ms)
+    ✔ new-runtime (8084.101ms)
+    ✔ old-runtime (8233.9059ms)
+    ✔ config (8132.8694ms)
+    ✔ final-hooks (8423.0451ms)
+    ✔ legacy-manifest (7803.1103ms)
+    ✔ concurrent-settings (8825.2106ms)
+  ✔ each mutation stage can be rolled back after interruption (53880.9464ms)
+✖ D1 synthetic deployment and rollback (74467.3828ms)
+✔ I-1 fixed issuance clock prevents the one-second boundary overrun (2977.6833ms)
+✔ I-1 tool rejects CA or leaf one second beyond policy before storing (762.2887ms)
+✔ I-1 repeat 24 real issuances retain the exact shared window (13903.969ms)
+✔ I-2 hard exit during code writes leaves a reclaimable tool lock (3099.4582ms)
+✔ I-2 foreign lock and a living tool owner remain blocked (2493.4655ms)
+✔ I-2 SIGINT records interrupted and releases the tool lease (2626.2363ms)
+✔ I-3 real process inventory recognizes all Windows path spellings (2379.6687ms)
+✔ I-3 command paths normalize dot segments, slash, case and trailing separators (0.3138ms)
+✔ stop budget covers twice the offline loop plus margin (0.0868ms)
+✔ Minor OpenSSL binary hash branch rejects tampered bytes (0.1346ms)
+✔ Minor traditional registration has its own active blocker (342.782ms)
+✔ Minor rollback reports unowned extra installation files (7311.4057ms)
+✔ D2 online config rule compares owned values semantically (0.7495ms)
+✔ Minor preview supplies reviewable target values and is independent of cwd/git env (992.6549ms)
+ℹ tests 43
+ℹ suites 0
+ℹ pass 41
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 111537.4774
+
+✖ failing tests:
+
+test at deploy\deployment.test.mjs:103:11
+✖ C1 unmodified product runtime realpath gate rejects the old alias and accepts registry path (660.8473ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'MCP_PRIVATE_ACL_FAILED'
+  -   code: 'MCP_PRIVATE_CORRUPT'
+    }
+
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/deployment.test.mjs:108:150)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/deployment.test.mjs:103:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: MCP_PRIVATE_ACL_FAILED
+        at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-private-config.mjs:12:32)
+        at windowsAcl (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-private-config.mjs:119:129)
+        at cachedRead (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-private-config.mjs:155:48)
+        at readRecord (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-private-config.mjs:174:16)
+        at verifyRunConfig (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-private-config.mjs:240:17)
+        at locked.<computed> [as verifyRunConfig] (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-private-config.mjs:284:149)
+        at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-private-config.mjs:349:39
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-run-guard.mjs:19:14
+        at async withTerminalLease (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/terminal-lease.mjs:14:52) {
+      [cause]: { code: undefined, status: 1, signal: null }
+    },
+    expected: { code: 'MCP_PRIVATE_CORRUPT' },
+    operator: 'rejects',
+    diff: 'simple'
+  }

@@ -1,0 +1,94 @@
+{
+  "readOnly": true,
+  "version": "0.16.0-beta.2",
+  "desktopAddsMcpDisableFlags": false,
+  "conclusion": "Desktop start uses args: []; launch and supervisor forward argv without MCP-disable flags. Persisted enabled/inject settings remain effective.",
+  "opensslSupport": {
+    "req": {
+      "notBefore": true,
+      "notAfter": true
+    },
+    "x509": {
+      "notBefore": true,
+      "notAfter": true
+    }
+  },
+  "evidence": [
+    {
+      "file": "dist/daemon/daemon-manager.js",
+      "sha256": "bc207604ca1271e11e12d6dd0f0b59b093efe5a9d380be8ef259802f02c939da",
+      "disableFlagOccurrences": 0,
+      "excerpts": [
+        {
+          "from": 226,
+          "to": 242,
+          "text": "    const home = getPaseoHome();\n    const invocation = (0, runtime_paths_js_1.createNodeEntrypointInvocation)({\n        entrypoint: (0, runtime_paths_js_1.resolveDaemonRunnerEntrypoint)(),\n        argvMode: \"node-script\",\n        args: [],\n        baseEnv: process.env,\n    });\n    try {\n        await (0, daemon_control_1.startDaemonInstance)({\n            home,\n            timeoutMs: 30_000,\n            ...invocation,\n            env: { ...invocation.env, PASEO_CLI: (0, index_js_1.getBundledCliShimPath)() },\n            mode: \"managed\",\n            desktopManaged: true,\n            onAcquired: (instance) => {\n                ownedLaunch = { home, instance };"
+        }
+      ]
+    },
+    {
+      "file": "dist/daemon/runtime-paths.js",
+      "sha256": "569bfaaf874d30706f16418474471b706a8320fe275ff7af91326457fa2d5eb3",
+      "disableFlagOccurrences": 0,
+      "excerpts": [
+        {
+          "from": 26,
+          "to": 39,
+          "text": "    return node_path_1.default.join(process.resourcesPath, \"app.asar.unpacked\", \"dist\", \"daemon\", \"node-entrypoint-runner.js\");\n}\nfunction resolveDaemonRunnerEntrypoint() {\n    if (electron_1.app.isPackaged) {\n        return {\n            entryPath: (0, package_paths_js_1.assertPathExists)({\n                label: \"Bundled daemon runner\",\n                filePath: node_path_1.default.join((0, package_paths_js_1.resolvePackagedAsarPath)(), \"node_modules\", \"@getpaseo\", \"server\", \"dist\", \"scripts\", \"supervisor-entrypoint.js\"),\n            }),\n            execArgv: [],\n        };\n    }\n    const serverPackage = resolveServerPackageInfo();\n    const distRunner = node_path_1.default.join(serverPackage.root, \"dist\", \"scripts\", \"supervisor-entrypoint.js\");"
+        },
+        {
+          "from": 69,
+          "to": 87,
+          "text": "function createNodeEntrypointInvocation(input) {\n    return (0, node_entrypoint_launcher_js_1.createNodeEntrypointInvocation)({\n        execPath: resolveNodeExecPath(),\n        isPackaged: electron_1.app.isPackaged,\n        packagedRunnerPath: electron_1.app.isPackaged\n            ? (0, package_paths_js_1.assertPathExists)({\n                label: \"Bundled node entrypoint runner\",\n                filePath: resolvePackagedNodeEntrypointRunnerPath(),\n            })\n            : null,\n        entrypoint: input.entrypoint,\n        argvMode: input.argvMode,\n        args: input.args,\n        baseEnv: input.baseEnv,\n    });\n}\n//# sourceMappingURL=runtime-paths.js.map"
+        }
+      ]
+    },
+    {
+      "file": "dist/daemon/node-entrypoint-launcher.js",
+      "sha256": "14b0dd8d3ad79d67ac57d3067b82c158b8e11bdea039b618f1af0471418a430f",
+      "disableFlagOccurrences": 0,
+      "excerpts": [
+        {
+          "from": 13,
+          "to": 36,
+          "text": "function createNodeEntrypointInvocation(input) {\n    const env = createElectronNodeEnv(input.baseEnv, { isPackaged: input.isPackaged });\n    if (input.isPackaged) {\n        if (!input.packagedRunnerPath) {\n            throw new Error(\"Packaged node entrypoint runner is required for desktop launches.\");\n        }\n        return {\n            command: input.execPath,\n            args: [\n                \"--disable-warning=DEP0040\",\n                input.packagedRunnerPath,\n                input.argvMode,\n                input.entrypoint.entryPath,\n                ...input.args,\n            ],\n            env,\n        };\n    }\n    return {\n        command: input.execPath,\n        args: [...input.entrypoint.execArgv, input.entrypoint.entryPath, ...input.args],\n        env,\n    };\n}"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/daemon-instance.js",
+      "sha256": "59e47c7842a4da6c507e537d3b7c474c73895c457bbef19f4ee6b3896bf7cad5",
+      "disableFlagOccurrences": 0,
+      "excerpts": [
+        {
+          "from": 160,
+          "to": 185,
+          "text": "    if (options.force && options.keepTerminals) {\n        throw new DaemonInstanceError(\"INVALID_STOP_OPTIONS\", \"--force kills terminals; it cannot be combined with --keep-terminals.\");\n    }\n}\nasync function closeLeftoverTerminals(home, options) {\n    if (options.keepTerminals)\n        return;\n    await reapTerminalWorkers({ paseoHome: home, gracefulMs: options.forced ? 0 : undefined });\n}\nexport async function startDaemonInstance(input) {\n    input.signal?.throwIfAborted();\n    const existing = await readDaemonInstance(input.home);\n    if (existing)\n        return { instance: existing, spawned: false };\n    const { foreground = false, timeoutMs = 600000, signal, onAcquired = () => { }, onReady = () => { }, } = input;\n    const child = spawn(input.command, input.args, {\n        env: daemonLaunchEnvironment(input),\n        detached: !foreground,\n        stdio: foreground ? \"inherit\" : \"ignore\",\n        windowsHide: true,\n    });\n    let exit;\n    const exited = new Promise((resolve) => {\n        child.once(\"error\", (error) => {\n            exit = { code: 1, error };\n            resolve(1);"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/scripts/supervisor-entrypoint.js",
+      "sha256": "935ea7f386cb464f1aacd111901370b7c7b11ef4c9e6a1ce5fe378dee78cd3bb",
+      "disableFlagOccurrences": 0,
+      "excerpts": [
+        {
+          "from": 13,
+          "to": 29,
+          "text": "function parseConfig(argv) {\n    let devMode = false;\n    const workerArgs = [];\n    for (const arg of argv) {\n        if (arg === \"--dev\") {\n            devMode = true;\n            continue;\n        }\n        if (arg === \"--reclaim-stale-pid-lock\") {\n            throw new Error(\"--reclaim-stale-pid-lock was removed: stop the existing supervisor before starting another.\");\n        }\n        workerArgs.push(arg);\n    }\n    return { devMode, workerArgs };\n}\nfunction resolveWorkerEntry() {\n    const candidates = ["
+        },
+        {
+          "from": 118,
+          "to": 141,
+          "text": "        });\n    };\n    const supervisor = runSupervisor({\n        name: \"DaemonRunner\",\n        startupMessage: \"Starting daemon worker (IPC restart and crash restart enabled)\",\n        resolveWorkerEntry: () => workerEntry,\n        workerArgs: config.workerArgs,\n        workerEnv,\n        workerExecArgv,\n        resolveWorkerSpawnSpec: packagedNodeEntrypointRunner\n            ? (resolvedWorkerEntry) => ({\n                command: process.execPath,\n                args: [\n                    packagedNodeEntrypointRunner,\n                    \"node-script\",\n                    resolvedWorkerEntry,\n                    ...config.workerArgs,\n                ],\n                env: {\n                    ...workerEnv,\n                    ELECTRON_RUN_AS_NODE: \"1\",\n                },\n            })\n            : undefined,"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/scripts/supervisor.js",
+      "sha256": "74f7acb138c4f7f5cde25546f0d6b4865c21fa9b418ffc044f36ab27b82677c4",
+      "disableFlagOccurrences": 0,
+      "excerpts": []
+    }
+  ]
+}

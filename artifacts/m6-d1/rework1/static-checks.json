@@ -1,0 +1,95 @@
+﻿{
+    "checks":  [
+                   {
+                       "runtime":  "system",
+                       "exitCode":  0,
+                       "file":  "audit-desktop-start.mjs"
+                   },
+                   {
+                       "runtime":  "node24",
+                       "exitCode":  0,
+                       "file":  "audit-desktop-start.mjs"
+                   },
+                   {
+                       "runtime":  "system",
+                       "exitCode":  0,
+                       "file":  "audit-installed.mjs"
+                   },
+                   {
+                       "runtime":  "node24",
+                       "exitCode":  0,
+                       "file":  "audit-installed.mjs"
+                   },
+                   {
+                       "runtime":  "system",
+                       "exitCode":  0,
+                       "file":  "deployment.test.mjs"
+                   },
+                   {
+                       "runtime":  "node24",
+                       "exitCode":  0,
+                       "file":  "deployment.test.mjs"
+                   },
+                   {
+                       "runtime":  "system",
+                       "exitCode":  0,
+                       "file":  "engine.mjs"
+                   },
+                   {
+                       "runtime":  "node24",
+                       "exitCode":  0,
+                       "file":  "engine.mjs"
+                   },
+                   {
+                       "runtime":  "system",
+                       "exitCode":  0,
+                       "file":  "platform.mjs"
+                   },
+                   {
+                       "runtime":  "node24",
+                       "exitCode":  0,
+                       "file":  "platform.mjs"
+                   },
+                   {
+                       "runtime":  "system",
+                       "exitCode":  0,
+                       "file":  "rework1.test.mjs"
+                   },
+                   {
+                       "runtime":  "node24",
+                       "exitCode":  0,
+                       "file":  "rework1.test.mjs"
+                   },
+                   {
+                       "runtime":  "system",
+                       "exitCode":  0,
+                       "file":  "run-tests.mjs"
+                   },
+                   {
+                       "runtime":  "node24",
+                       "exitCode":  0,
+                       "file":  "run-tests.mjs"
+                   },
+                   {
+                       "runtime":  "system",
+                       "exitCode":  0,
+                       "file":  "terminal-chat-deploy.mjs"
+                   },
+                   {
+                       "runtime":  "node24",
+                       "exitCode":  0,
+                       "file":  "terminal-chat-deploy.mjs"
+                   },
+                   {
+                       "runtime":  "system",
+                       "exitCode":  0,
+                       "file":  "test-support.mjs"
+                   },
+                   {
+                       "runtime":  "node24",
+                       "exitCode":  0,
+                       "file":  "test-support.mjs"
+                   }
+               ],
+    "psErrors":  0
+}

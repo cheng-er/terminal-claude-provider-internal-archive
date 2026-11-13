@@ -57,8 +57,29 @@ $argsForCycle = @{ Spec='<绝对路径>\spec.json'; ExistingServerNames='<绝对
 
 回退在原 registry 目录内恢复切换前一致快照；回退前的整个 registry 另存受保护快照，供审计和后续处置。回退不会改 Paseo 的 agent 存储，新的 `plugin:` 句柄不会变回 ACP；先归档新对话。privateRoot 的 TLS 和 run 材料保留在原 ACL 下，工具不自动清除；要销毁需另行审批。无法只撤 runtime 而保留新代码，因为旧 runtime 缺 `paseoCli`。
 
-OpenSSL 固定 Git 路径与 SHA256；CA 私钥签叶后即删，临时 leaf 私钥只在 privateRoot/signing-* 下，签发结束清理源文件；正式 leaf 在产品 `privateRoot/<id>/`。CA 和 leaf 都 365 天，`maxValidityMs=31536000000`。verify 输出具体到期 UTC；轮换需另开受审周期。TLS 绑定 registry 的 realpath/dev/inode，不可整体移动 registry 或在签发后复制它冒充原目录。
+OpenSSL 固定 Git 路径与 SHA256；CA 私钥签叶后即删，临时 leaf 私钥只在 privateRoot/signing-* 下，签发结束清理源文件；正式 leaf 在产品 `privateRoot/<id>/`。签发前只读一次当前时间，向下取整到秒，CA/leaf 共用显式 `-not_before/-not_after`，差值恰为 365 天，不使用存在跨秒竞态的 `-days 365`。签后先按产品相同规则核验 CA/leaf 窗口，失败不 provision；`maxValidityMs=31536000000` 不放宽。verify 输出具体到期 UTC；轮换需另开受审周期。TLS 绑定 registry 的 realpath/dev/inode，不可整体移动 registry 或在签发后复制它冒充原目录。
 
 演练必须加 `-Rehearsal`，并在 spec 加 `rehearsalRoot`；所有可写路径须位于该独立根，拒绝真实 `.paseo`、`.claude`、生产代码和状态目录，拒绝链接和路径重叠。不要把合成状态放在本工作树下（本工作树在真实 `.paseo/worktrees`）。现有离线测试用 `D:/CCSwitch/tmp/m6-d1/<UUID>`，不连接任何端口。
 
 preflight 读取 OS 进程/监听/保留端口；不会连接端口。verify 默认离线校验，`-Online` 只读新进程、lock、MCP status 和日志，不发送 MCP 或用户消息。真实模型和完整 UI、传统终端、停止与重开、长时间并行属于 D2/正式发布门槛，不能用 verify 成功代替。
+
+返工 1 的恢复规则：每个工具锁在 journal 中先登记事务 ID、PID、CreationDate、命令行指纹和 token 哈希，再以 wx 落盘。Ctrl+C/SIGINT、SIGTERM、SIGHUP/关窗口、SIGBREAK 尽量标记 interrupted 并释放自有锁；强杀/断电则由下一次 preflight/rollback 回收。只有锁与本事务 journal 全字段匹配，且查询确认 PID 不存在或已经被不同 CreationDate 的进程复用时才删除。不按 mtime/超时推定死亡。活 owner、他人锁、身份不全均拒绝；保留 lock/journal，按输出核对精确身份，通过正常产品路径收拢活进程，身份不明交主会话，勿手删。再次 preflight 回收后会明确要求先审阅 rollback，不能继续 apply。
+
+coordinator 的离线定时上界为连接超时 15000 ms 加退避 30000 ms（不含不可界定的文件 IO 和 shutdown 工作）。工具取 `2*45000+30000=120000 ms`，可由 spec `stopTimeoutMs` 显式设为更大的整数。成功将 stopElapsedMs 写 journal；超时无 kill，保留证据并说明正常停止后先 rollback。D2 必须实测实际停止耗时。
+
+所有进程路径先 Windows 绝对化、统一分隔符/大小写、消除点段和尾分隔符；命令行各路径参数同样规范化。进程清单不排除任何固定 PID；需要排除只能在 spec `excludePids` 显式列出。不要用它忽略待确认的产品进程。
+
+rollback 预览列出 installDifferences：未登记的额外文件/改动会阻断执行，须审查来源；属于本事务的新增文件由 ops 逆向删除。回退结束核完整安装树等于 originalInstall，不静默保留插件缓存。preview.targets 显示正式 provider/env、三条 hook、runtime 新字段、manifest、每个代码文件目标哈希；私钥/token/TLS ref 只显示生成状态或哈希。
+
+`verify -Online` 对 config.json 只做工具拥有字段的语义比较：provider command/env、extends/options 的移除状态、pluginsEnabled、本工具 plugin 条目。Paseo 对其他 config 字段或 JSON 排版的写入不算失败；owned 字段变化仍阻断。离线 verify 继续逐字节核最终配置。D2 观察实际桌面启动改写，不假定发生或不发生。
+
+离线 suite 的推荐复现（两版**串行**；可以在非 Git 目录，也可以继承 Paseo 终端环境）：
+
+```powershell
+node '<工作树>\deploy\run-tests.mjs'
+& 'D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe' '<工作树>\deploy\run-tests.mjs'
+# 仅明确要求重新生成公开阶段证据时，传入全新绝对输出根：
+node '<工作树>\deploy\run-tests.mjs' --evidence-root '<绝对路径>\fresh-run'
+```
+
+不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test deploy/deployment.test.mjs deploy/rework1.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*；候选校验用从 9cbac6f 的 Git ls-tree 生成并随工具审核的 candidate-manifest.json，不依赖当前目录或 GIT_DIR。测试默认只在 D:/CCSwitch/tmp/m6-d1/UUID 建立拥有标记的临时根，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。

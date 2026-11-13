@@ -1,0 +1,20 @@
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+if(process.env.NODE_TEST_CONTEXT)throw Error('RUN_WITH_NODE_WITHOUT_TEST_FLAG');
+const args=process.argv.slice(2);let evidence;
+if(args.length){if(args.length!==2||args[0]!=='--evidence-root'||!path.isAbsolute(args[1]))throw Error('Usage: node run-tests.mjs [--evidence-root <absolute fresh output directory>]');evidence=args[1];}
+if(evidence&&fs.existsSync(evidence))throw Error('EVIDENCE_ROOT_MUST_BE_FRESH');
+const legacy=path.join(import.meta.dirname,'../artifacts/m6-d1/synthetic-evidence'),scratch=path.resolve('D:/CCSwitch/tmp/m6-d1');
+const dirs=()=>fs.existsSync(scratch)?fs.readdirSync(scratch).sort():[];
+function evidenceTree(root){const out={};if(!fs.existsSync(root))return out;for(const e of fs.readdirSync(root,{withFileTypes:true})){const f=path.join(root,e.name);if(e.isDirectory())Object.assign(out,evidenceTree(f));else out[f]=createHash('sha256').update(fs.readFileSync(f)).digest('hex');}return out;}
+const beforeRoots=dirs(),beforeEvidence=evidenceTree(legacy);
+const env={...process.env,M6_TLS_SHORT_ROOT:'1'};for(const k of Object.keys(env))if(/^(PASEO_|TERMINAL_CHAT_|GIT_)/i.test(k))delete env[k];delete env.M6_D1_EVIDENCE_ROOT;
+if(evidence)env.M6_D1_EVIDENCE_ROOT=evidence;
+const result=spawnSync(process.execPath,['--test','--test-concurrency=1',path.join(import.meta.dirname,'deployment.test.mjs'),path.join(import.meta.dirname,'rework1.test.mjs')],{env,stdio:'inherit',windowsHide:true});
+if(result.error)throw result.error;
+const remaining=dirs().filter(n=>!beforeRoots.includes(n)),evidenceUnchanged=JSON.stringify(beforeEvidence)===JSON.stringify(evidenceTree(legacy));
+const audit={scratchRootsCreatedAndNotCleaned:remaining,trackedLegacyEvidenceUnchanged:evidenceUnchanged};console.log('# harness '+JSON.stringify(audit));
+if(remaining.length||!evidenceUnchanged)process.exitCode=1;else process.exitCode=result.status??1;
+if(evidence){fs.mkdirSync(evidence,{recursive:true});fs.writeFileSync(path.join(evidence,'harness.json'),JSON.stringify(audit,null,2)+'\n');}

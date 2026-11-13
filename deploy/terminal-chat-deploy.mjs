@@ -22,5 +22,6 @@ try{
   // No raw exception messages from OpenSSL, PowerShell, JSON/config or product
   // modules: these boundaries can contain private content.
   const code=/^[A-Z][A-Z0-9_]{1,100}$/.test(e.code??'')?e.code:/^[A-Z][A-Z0-9_]{1,100}$/.test(e.message??'')?e.message:'DEPLOY_FAILED';
-  console.error(`${phase}: 拒绝继续 (${code})`);console.error(JSON.stringify({ok:false,phase,code}));process.exitCode=2;
+  const next=['LOCK_RECOVERY_REFUSED','COORDINATOR_STOP_TIMEOUT'].includes(code)?e.next:undefined;
+  console.error(`${phase}: 拒绝继续 (${code})${next?'；'+next:''}`);console.error(JSON.stringify({ok:false,phase,code,next}));process.exitCode=2;
 }
