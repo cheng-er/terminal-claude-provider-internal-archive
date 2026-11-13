@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "label": "coordinator publishes unavailable status",
+      "passed": true
+    },
+    {
+      "label": "terminal starts despite unavailable MCP",
+      "passed": true
+    },
+    {
+      "label": "binding carries MCP unavailable notice",
+      "passed": true
+    },
+    {
+      "label": "synthetic terminal starts without --mcp-config",
+      "passed": true
+    }
+  ],
+  "parentId": "62032864-7289-430f-8a15-9bb58f8270eb"
+}

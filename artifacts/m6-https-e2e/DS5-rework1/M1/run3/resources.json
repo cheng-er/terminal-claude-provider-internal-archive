@@ -1,0 +1,32 @@
+﻿[
+    {
+        "ProcessId":  29808,
+        "ParentProcessId":  4024,
+        "CreationDate":  "2026-11-12T23:04:27.6532160Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1c3-150421\\home\" "
+    },
+    {
+        "ProcessId":  36880,
+        "ParentProcessId":  29808,
+        "CreationDate":  "2026-11-12T23:04:28.0438100Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\scripts\\supervisor-entrypoint.js\""
+    },
+    {
+        "ProcessId":  19488,
+        "ParentProcessId":  36880,
+        "CreationDate":  "2026-11-12T23:04:28.1964260Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\daemon-worker.js\""
+    },
+    {
+        "ProcessId":  40948,
+        "ParentProcessId":  19488,
+        "CreationDate":  "2026-11-12T23:04:29.5731710Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process.js\""
+    },
+    {
+        "ProcessId":  27508,
+        "ParentProcessId":  4024,
+        "CreationDate":  "2026-11-12T23:04:31.1161270Z",
+        "CommandLine":  "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo -NoProfile -ExecutionPolicy Bypass -File C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\tests\\m6\\record-https-processes.ps1 -Root C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1c3-150421 -DaemonPid 29808 "
+    }
+]

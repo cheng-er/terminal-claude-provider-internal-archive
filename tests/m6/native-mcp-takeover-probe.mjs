@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import https from 'node:https';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
@@ -8,8 +9,12 @@ import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {createNativeMcpPrivateStore} from '../../stage/terminal-chat/native-mcp-private-config.mjs';
 import {nativeRunStatus} from '../../stage/terminal-chat/native-run-guard.mjs';
 const {DaemonClient}=await import(pathToFileURL('C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js'));
-const root=path.resolve(import.meta.dirname,'../../artifacts/m6'),registry=path.join(root,'pty-registry'),fake=path.join(root,'pty-fake'),results=[];
-const client=new DaemonClient({url:'ws://127.0.0.1:19660/ws',clientId:'m6-local-mcp-takeover',clientType:'cli',appVersion:'0.16.0-beta.2',reconnect:{enabled:false}});
+const root=path.resolve(process.env.M6_HTTPS_ROOT??'');
+if(!root||!fs.existsSync(path.join(root,'run.json')))throw Error('M6_HTTPS_ROOT required');
+const exitFile=process.env.M6_PROBE_EXIT_FILE;process.on('exit',code=>{try{if(exitFile)fs.writeFileSync(exitFile,String(code));}catch{}});
+const run=JSON.parse(fs.readFileSync(path.join(root,'run.json'),'utf8')),registry=path.join(root,'registry'),fake=path.join(root,'fake'),results=[];
+const runtime=JSON.parse(fs.readFileSync(path.join(registry,'terminal-chat-runtime.json'),'utf8')),httpsExpectation={origin:'https://127.0.0.1:'+runtime.nativeMcpHttpsPort,tlsRef:runtime.nativeMcpTlsRef};
+const client=new DaemonClient({url:run.daemonUrl,clientId:'m6-local-mcp-takeover',clientType:'cli',appVersion:'0.16.0-beta.2',reconnect:{enabled:false}});
 const read=file=>{try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(error){if(error.code==='ENOENT')return null;throw error;}};
 const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const wait=async(label,read)=>{const end=Date.now()+45000;while(Date.now()<end){const value=await read();if(value){results.push({label,passed:true});return value;}await new Promise(resolve=>setTimeout(resolve,75));}throw Error('Timed out '+label);};
@@ -25,9 +30,9 @@ try{
  const receiptFile=path.join(registry,'takeover-effects',createHash('sha256').update(launching.operation+':launch').digest('hex')+'.json'),argText=JSON.stringify(read(receiptFile).arg);
  assert.equal(launching.state,'launching');assert.equal(launching.launch.runId,paused.runId);assert(read(receiptFile).status==='applied'||read(receiptFile).status==='pending'&&read(receiptFile).dispatched===true);
  await client.refreshAgent(parent.id);const refreshed=await wait('pending branch accepts genuine fresh open',()=>{const b=binding();return b.nativeMcpLaunchContext.openGeneration!==source.nativeMcpLaunchContext.openGeneration?b:null;});
- const runtime=read(path.join(registry,'terminal-chat-runtime.json')),store=await createNativeMcpPrivateStore({directory:registry,privateRoot:runtime.nativeMcpPrivateRoot}),ref=launching.launch.nativeMcpLaunchContext.runConfig;
- const auth=await store.readRunAuth(ref,{expectedOwner:{agentId:parent.id,sessionId:sid,runId:paused.runId,epoch:refreshed.epoch,generation:ref.generation}}),before=nativeRunStatus({directory:registry,sessionId:sid}).length;
- const response=await fetch('http://127.0.0.1:19468'+auth.routePath,{method:'POST',headers:{authorization:'Bearer '+auth.secret,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})});await response.text();assert.equal(response.status,503);assert.equal(nativeRunStatus({directory:registry,sessionId:sid}).length,before);results.push({label:'pending target has no business receipt or upstream admission',passed:true});
+ const runtimeFile=read(path.join(registry,'terminal-chat-runtime.json')),store=await createNativeMcpPrivateStore({directory:registry,privateRoot:runtime.nativeMcpPrivateRoot,tlsVerification:runtime.nativeMcpTlsVerification}),ref=launching.launch.nativeMcpLaunchContext.runConfig;
+ const auth=await store.readRunAuth(ref,{expectedOwner:{agentId:parent.id,sessionId:sid,runId:paused.runId,epoch:refreshed.epoch,generation:ref.generation},https:httpsExpectation}),caPath=path.join(runtime.nativeMcpPrivateRoot,ref.id,'ca.pem'),before=nativeRunStatus({directory:registry,sessionId:sid}).length;
+ const response=await new Promise((resolve,reject)=>{const request=https.request({hostname:'127.0.0.1',port:runtime.nativeMcpHttpsPort,path:auth.routePath,method:'POST',ca:fs.readFileSync(caPath),rejectUnauthorized:true,agent:false,headers:{authorization:'Bearer '+auth.secret,'content-type':'application/json'}},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode}));});request.setTimeout(15000,()=>request.destroy(Error('M6_TAKEOVER_TIMEOUT')));request.on('error',reject);request.end(JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'}));});assert.equal(response.status,503);assert.equal(nativeRunStatus({directory:registry,sessionId:sid}).length,before);results.push({label:'pending target has no business receipt or upstream admission',passed:true});
  await atomicJson(gate,{hold:false});const target=await wait('same physical target commits after fresh open',()=>{const b=binding();return b.terminalVisible&&b.runId===paused.runId&&row()?.state==='done'?b:null;});
  assert.equal(target.nativeMcpLaunchContext.openGeneration,refreshed.nativeMcpLaunchContext.openGeneration);assert.deepEqual(target.nativeMcpLaunchContext.runConfig,ref);assert.equal(sha(jobFile),jobHash);assert.equal(JSON.stringify(row().launch),launchText);assert.equal(JSON.stringify(read(receiptFile).arg),argText);assert.equal(events().filter(e=>e.event==='started-process'&&e.runId===paused.runId).length,1);results.push({label:'historical launch job and receipt argument remain unchanged',passed:true});
  const execute=async label=>{

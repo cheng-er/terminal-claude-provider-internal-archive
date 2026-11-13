@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "claude": {
+    "path": "C:/Program Files/nodejs/node_global/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+    "version": "2.1.323 (Claude Code)",
+    "baselineSha256": "5064e6e0572dca86257363ca04d48653eef20ef27f1bd04b504ed7199ed3fd13",
+    "actualSha256": "5064e6e0572dca86257363ca04d48653eef20ef27f1bd04b504ed7199ed3fd13",
+    "shaMatches": true,
+    "versionMatches": true
+  },
+  "run": {
+    "agentId": "5a763878-90bb-4b5f-9acf-889ab907f831",
+    "sessionId": "terminal-cb8e9371-16a4-4bd7-b77a-ff0963ee6f30",
+    "runId": "c705ceb0-3f5c-4691-b4cc-5f72768e4428",
+    "origin": "https://127.0.0.1:7201",
+    "routePath": "/native-mcp/ae4ab2cc7d7449d788ef5a3258a980f3",
+    "bearerSha256": "d76fc4610f651c823fb0aa9110e422d244387ac149f8b98647350ef2c1b52841",
+    "caSha256": "48d9856d5b2da0d249d9f7480f2af242dfe865921a8a20102209287938d59d79",
+    "wrongCaSha256": "cde874d60c34f1a84412543f960a365d2c23f4bf5e09c5b4b9a85125b343387e"
+  },
+  "normal": {
+    "code": 0,
+    "signal": null,
+    "timedOut": false,
+    "stdout": "Checking MCP server health…\n\npaseo: https://127.0.0.1:7201/native-mcp/ae4ab2cc7d7449d788ef5a3258a980f3 (HTTP) - √ Connected\n",
+    "stderr": "Warning: Ignoring extra certs from `C:\\Users\\�̻���\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1-145631\\private\\f38edbe6-0b80-4b6a-b0cf-b9bd8ef8cc0b\\ca.pem`, load failed: No such file or directory\n",
+    "criteria": {
+      "discover": true,
+      "initialize": true,
+      "toolsList": true,
+      "connected": true,
+      "toolsComplete": true,
+      "bearer": true,
+      "identity": true
+    },
+    "requests": [
+      {
+        "rpcMethod": "server/discover",
+        "method": "POST",
+        "responseStatus": 200,
+        "authorizationPresent": true
+      },
+      {
+        "rpcMethod": "initialize",
+        "method": "POST",
+        "responseStatus": 200,
+        "authorizationPresent": true
+      },
+      {
+        "rpcMethod": "notifications/initialized",
+        "method": "POST",
+        "responseStatus": 202,
+        "authorizationPresent": true
+      },
+      {
+        "rpcMethod": null,
+        "method": "GET",
+        "responseStatus": 405,
+        "authorizationPresent": true
+      },
+      {
+        "rpcMethod": "tools/list",
+        "method": "POST",
+        "responseStatus": 200,
+        "authorizationPresent": true
+      }
+    ]
+  },
+  "wrong": {
+    "code": 0,
+    "signal": null,
+    "timedOut": false,
+    "stdout": "Checking MCP server health…\n\npaseo: https://127.0.0.1:7201/native-mcp/ae4ab2cc7d7449d788ef5a3258a980f3 (HTTP) - × Failed to connect — UNABLE_TO_VERIFY_LEAF_SIGNATURE: TypeError dialing https://127.0.0.1:7201/[redacted]/REDACTED (UNABLE_TO_VERIFY_LEAF_SIGNATURE)\n",
+    "stderr": "Warning: Ignoring extra certs from `C:\\Users\\�̻���\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1-145631\\evidence\\wrong-ca.pem`, load failed: No such file or directory\n",
+    "periodRequestCount": 0,
+    "requestCount": 0,
+    "connected": false
+  },
+  "passed": true
+}

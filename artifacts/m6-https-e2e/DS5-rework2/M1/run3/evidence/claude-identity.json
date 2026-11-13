@@ -1,0 +1,11 @@
+{
+  "rawPath": "C:/Program Files/nodejs/node_global/node_modules/@anthropic-ai/claude-code/node_modules/@anthropic-ai/claude-code-win32-x64/claude.exe",
+  "path": "C:/Program Files/nodejs/node_global/node_modules/@anthropic-ai/claude-code/node_modules/@anthropic-ai/claude-code-win32-x64/claude.exe",
+  "version": "2.1.323 (Claude Code)",
+  "sha256": "5064e6e0572dca86257363ca04d48653eef20ef27f1bd04b504ed7199ed3fd13",
+  "baselineSha256": "5064e6e0572dca86257363ca04d48653eef20ef27f1bd04b504ed7199ed3fd13",
+  "baselineVersion": "2.1.323 (Claude Code)",
+  "shaMatches": true,
+  "versionMatches": true,
+  "probeNonce": "c495dc9631c14bf897711247b9be7135"
+}

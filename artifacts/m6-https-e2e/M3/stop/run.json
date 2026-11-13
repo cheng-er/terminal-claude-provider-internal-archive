@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "runId": "m3stop-125618",
+  "root": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3stop-125618",
+  "registry": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3stop-125618\\registry",
+  "privateRoot": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3stop-125618\\private",
+  "fakeRoot": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3stop-125618\\fake",
+  "logs": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3stop-125618\\logs",
+  "evidence": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3stop-125618\\evidence",
+  "ports": {
+    "daemon": 9052,
+    "hook": 9053,
+    "https": 9054
+  },
+  "daemonUrl": "ws://127.0.0.1:9052/ws",
+  "hookPort": 9053,
+  "httpsPort": 9054,
+  "runtimeFile": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3stop-125618\\registry\\terminal-chat-runtime.json",
+  "tlsRef": {
+    "version": 1,
+    "kind": "registry-tls",
+    "id": "27202b82-dfb7-496a-a7d2-730bdd30ac15",
+    "sha256": "19fdedaf073189bbb070388d96610b5d0bef39469e22f2ef9785b491e5d52d2e"
+  },
+  "claudePath": "C:/Program Files/nodejs/node.exe",
+  "claudeSha256": "14319838b3f355e0398c13569a90270bce4fc68f25189f58c59b03dadae0e6d5",
+  "wrongCa": null
+}

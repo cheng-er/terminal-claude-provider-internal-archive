@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "runId": "ds5r1pre2-152603",
+  "root": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1pre2-152603",
+  "registry": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1pre2-152603\\registry",
+  "privateRoot": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1pre2-152603\\private",
+  "fakeRoot": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1pre2-152603\\fake",
+  "logs": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1pre2-152603\\logs",
+  "evidence": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1pre2-152603\\evidence",
+  "ports": {
+    "daemon": 10620,
+    "hook": 10621,
+    "https": 10622
+  },
+  "daemonUrl": "ws://127.0.0.1:10620/ws",
+  "hookPort": 10621,
+  "httpsPort": 10622,
+  "runtimeFile": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1pre2-152603\\registry\\terminal-chat-runtime.json",
+  "tlsRef": {
+    "version": 1,
+    "kind": "registry-tls",
+    "id": "cc4e6ccc-1c26-45ca-a9f1-ac1a8ea271ed",
+    "sha256": "9c74307e7bbdab47378cf871bad7665ff647392f75ef6691bee7a2593ea5e521"
+  },
+  "claudePath": "C:/Program Files/nodejs/node.exe",
+  "claudeSha256": "14319838b3f355e0398c13569a90270bce4fc68f25189f58c59b03dadae0e6d5",
+  "wrongCa": null
+}

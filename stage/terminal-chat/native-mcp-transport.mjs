@@ -92,7 +92,7 @@ export function createNativeMcpTransport({routePath,secret,identity,adapter,log=
    const snapshot=upstreamSnapshot(lease.upstream,bound);
    if(req.method!=='POST'){await complete({kind:'not-forwarded',httpStatus:405});if(!res.destroyed)res.writeHead(405,{'Allow':'POST'}).end();return true;}
    const headers={...snapshot.headers,'content-type':'application/json',accept:'application/json, text/event-stream','accept-encoding':'identity','content-length':body.length};
-   if(req.headers['mcp-protocol-version']!==undefined)headers['mcp-protocol-version']=req.headers['mcp-protocol-version'];
+   if(req.headers['mcp-protocol-version']!==undefined&&metadata.rpcMethod!=='server/discover')headers['mcp-protocol-version']=req.headers['mcp-protocol-version'];
    res.setTimeout(0);
    const response=await new Promise((resolve,reject)=>{const up=http.request(snapshot.url,{method:'POST',headers,agent:false},resolve);a.up=up;up.on('error',()=>reject(failure('UPSTREAM_NETWORK_ERROR')));up.end(body);});
    const status=response.statusCode,type=String(response.headers['content-type']??'').split(';')[0].trim().toLowerCase();

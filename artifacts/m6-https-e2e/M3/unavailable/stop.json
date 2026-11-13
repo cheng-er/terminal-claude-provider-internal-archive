@@ -1,0 +1,117 @@
+{
+    "processes":  [
+                      {
+                          "ProcessId":  44180,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  44092,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  18960,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  35136,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  44348,
+                          "state":  "exited",
+                          "killed":  false
+                      },
+                      {
+                          "ProcessId":  42628,
+                          "state":  "identity-changed",
+                          "killed":  false
+                      },
+                      {
+                          "ProcessId":  29952,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  1508,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  33640,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  20528,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  19264,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  3936,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  11576,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  40968,
+                          "state":  "owned",
+                          "killed":  true
+                      }
+                  ],
+    "version":  1,
+    "realPaseoAfter":  [
+                           {
+                               "LocalAddress":  "fd7a:115c:a1e0::9101:dc4",
+                               "LocalPort":  16868,
+                               "OwningProcess":  42080
+                           },
+                           {
+                               "LocalAddress":  "127.0.0.1",
+                               "LocalPort":  16868,
+                               "OwningProcess":  5596
+                           },
+                           {
+                               "LocalAddress":  "100.107.13.96",
+                               "LocalPort":  16868,
+                               "OwningProcess":  42080
+                           }
+                       ],
+    "realPaseoUnchanged":  true,
+    "stoppedAt":  "2026-11-12T20:56:18.4309102Z",
+    "ports":  [
+                  6371,
+                  6372,
+                  6373
+              ],
+    "realPaseoBefore":  [
+                            {
+                                "LocalAddress":  "fd7a:115c:a1e0::9101:dc4",
+                                "LocalPort":  16868,
+                                "OwningProcess":  42080
+                            },
+                            {
+                                "LocalAddress":  "127.0.0.1",
+                                "LocalPort":  16868,
+                                "OwningProcess":  5596
+                            },
+                            {
+                                "LocalAddress":  "100.107.13.96",
+                                "LocalPort":  16868,
+                                "OwningProcess":  42080
+                            }
+                        ],
+    "root":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3unavail-125520"
+}

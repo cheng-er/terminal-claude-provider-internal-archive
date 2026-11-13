@@ -1,0 +1,71 @@
+﻿{
+    "cases":  [
+                  {
+                      "name":  "failed",
+                      "passed":  true,
+                      "exitCode":  1,
+                      "status":  "failed",
+                      "reason":  "EXIT_1",
+                      "expectedStatus":  "failed",
+                      "expectedReason":  "EXIT_1",
+                      "killed":  [
+                                     300001
+                                 ],
+                      "error":  "Official shutdown not ok: failed EXIT_1"
+                  },
+                  {
+                      "name":  "timeout",
+                      "passed":  true,
+                      "exitCode":  1,
+                      "status":  "timeout",
+                      "reason":  "TIMEOUT",
+                      "expectedStatus":  "timeout",
+                      "expectedReason":  "TIMEOUT",
+                      "killed":  [
+                                     888888,
+                                     300001
+                                 ],
+                      "error":  "Official shutdown not ok: timeout TIMEOUT"
+                  },
+                  {
+                      "name":  "rejected",
+                      "passed":  true,
+                      "exitCode":  1,
+                      "status":  "rejected",
+                      "reason":  "HOME_MISMATCH",
+                      "expectedStatus":  "rejected",
+                      "expectedReason":  "HOME_MISMATCH",
+                      "killed":  [
+                                     300001
+                                 ],
+                      "error":  "Official shutdown not ok: rejected HOME_MISMATCH"
+                  },
+                  {
+                      "name":  "run-missing",
+                      "passed":  true,
+                      "exitCode":  1,
+                      "status":  "failed",
+                      "reason":  "RUN_MANIFEST_MISSING",
+                      "expectedStatus":  "failed",
+                      "expectedReason":  "RUN_MANIFEST_MISSING",
+                      "killed":  [
+                                     300001
+                                 ],
+                      "error":  "Official shutdown not ok: failed RUN_MANIFEST_MISSING"
+                  },
+                  {
+                      "name":  "ok",
+                      "passed":  true,
+                      "exitCode":  0,
+                      "status":  "ok",
+                      "reason":  "",
+                      "expectedStatus":  "ok",
+                      "expectedReason":  "",
+                      "killed":  [
+                                     300001
+                                 ],
+                      "error":  null
+                  }
+              ],
+    "passed":  true
+}

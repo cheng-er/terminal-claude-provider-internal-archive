@@ -1,0 +1,104 @@
+{
+    "realPaseoBefore":  [
+                            {
+                                "LocalAddress":  "fd7a:115c:a1e0::9101:dc4",
+                                "LocalPort":  16868,
+                                "OwningProcess":  42080
+                            },
+                            {
+                                "LocalAddress":  "127.0.0.1",
+                                "LocalPort":  16868,
+                                "OwningProcess":  5596
+                            },
+                            {
+                                "LocalAddress":  "100.107.13.96",
+                                "LocalPort":  16868,
+                                "OwningProcess":  42080
+                            }
+                        ],
+    "realPaseoUnchanged":  true,
+    "stoppedAt":  "2026-11-12T23:04:56.8167133Z",
+    "version":  1,
+    "root":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1c3-150421",
+    "ports":  [
+                  5896,
+                  5897,
+                  5898
+              ],
+    "realPaseoAfter":  [
+                           {
+                               "LocalAddress":  "fd7a:115c:a1e0::9101:dc4",
+                               "LocalPort":  16868,
+                               "OwningProcess":  42080
+                           },
+                           {
+                               "LocalAddress":  "127.0.0.1",
+                               "LocalPort":  16868,
+                               "OwningProcess":  5596
+                           },
+                           {
+                               "LocalAddress":  "100.107.13.96",
+                               "LocalPort":  16868,
+                               "OwningProcess":  42080
+                           }
+                       ],
+    "untrustedCandidates":  [
+                                {
+                                    "ProcessId":  38444,
+                                    "Name":  "Paseo.exe",
+                                    "reason":  "command-line-only"
+                                },
+                                {
+                                    "ProcessId":  22024,
+                                    "Name":  "node.exe",
+                                    "reason":  "command-line-only"
+                                },
+                                {
+                                    "ProcessId":  7460,
+                                    "Name":  "node.exe",
+                                    "reason":  "command-line-only"
+                                },
+                                {
+                                    "ProcessId":  11440,
+                                    "Name":  "node.exe",
+                                    "reason":  "command-line-only"
+                                }
+                            ],
+    "processes":  [
+                      {
+                          "ProcessId":  27508,
+                          "state":  "exited",
+                          "killed":  false
+                      },
+                      {
+                          "ProcessId":  29808,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  36880,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  19488,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  40948,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  19412,
+                          "state":  "owned",
+                          "killed":  true
+                      },
+                      {
+                          "ProcessId":  20556,
+                          "state":  "owned",
+                          "killed":  true
+                      }
+                  ]
+}

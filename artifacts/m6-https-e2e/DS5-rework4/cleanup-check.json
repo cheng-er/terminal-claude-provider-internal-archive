@@ -1,0 +1,114 @@
+﻿[
+    {
+        "root":  "ds5r4-diaglistener-195959",
+        "ports":  [
+                      6280,
+                      6281,
+                      6282
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4-diagstop-200151",
+        "ports":  [
+                      6964,
+                      6965,
+                      6966
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4-diagstop2-200225",
+        "ports":  [
+                      8590,
+                      8591,
+                      8592
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4-m1-195853",
+        "ports":  [
+                      12571,
+                      12572,
+                      12573
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4-m1-200409",
+        "ports":  [
+                      4342,
+                      4343,
+                      4344
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4-m2-200457",
+        "ports":  [
+                      4567,
+                      4568,
+                      4569
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4-m3stop-200634",
+        "ports":  [
+                      10678,
+                      10679,
+                      10680
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    },
+    {
+        "root":  "ds5r4-m3stop-200744",
+        "ports":  [
+                      11120,
+                      11121,
+                      11122
+                  ],
+        "listeners":  0,
+        "processes":  0,
+        "processIds":  [
+
+                       ],
+        "hasStop":  true
+    }
+]

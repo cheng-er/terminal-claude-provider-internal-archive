@@ -1,0 +1,40 @@
+[
+  {
+    "label": "source running",
+    "passed": true
+  },
+  {
+    "label": "source idle",
+    "passed": true
+  },
+  {
+    "label": "owned launcher paused before MCP verify",
+    "passed": true
+  },
+  {
+    "label": "gated target already carries a real HTTPS run record",
+    "passed": true
+  },
+  {
+    "label": "fresh open invalidates old startup generation",
+    "passed": true
+  },
+  {
+    "label": "real B launcher rejects stale MCP context",
+    "passed": true
+  },
+  {
+    "label": "target program never spawned and no MCP receipt was issued",
+    "passed": true,
+    "runId": "2b5caf43-2891-42b5-9f66-182909ccce49",
+    "launcherError": "MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH"
+  },
+  {
+    "label": "rejected attempt remains an explicit failed takeover",
+    "passed": true
+  },
+  {
+    "label": "rejected attempt retained without implicit restart or resend",
+    "passed": true
+  }
+]

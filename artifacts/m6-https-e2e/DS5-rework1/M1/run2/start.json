@@ -1,0 +1,20 @@
+{
+    "version":  1,
+    "daemonCommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1c2-150343\\home\" ",
+    "startedAt":  "2026-11-12T23:03:53.9303396Z",
+    "holderPid":  null,
+    "recorderPid":  9000,
+    "daemonUrl":  "ws://127.0.0.1:5722/ws",
+    "occupiedHttps":  false,
+    "daemonPid":  41236,
+    "ports":  {
+                  "hook":  5723,
+                  "daemon":  5722,
+                  "https":  5724
+              },
+    "runId":  "ds5r1c2-150343",
+    "launcherGate":  false,
+    "root":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r1c2-150343",
+    "claudeRealPath":  "C:/Program Files/nodejs/node_global/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+    "wrongCa":  true
+}

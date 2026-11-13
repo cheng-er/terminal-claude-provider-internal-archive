@@ -1,0 +1,58 @@
+﻿{
+    "cases":  [
+                  {
+                      "name":  "failed",
+                      "passed":  false,
+                      "exitCode":  0,
+                      "status":  "failed",
+                      "reason":  "",
+                      "expectedStatus":  "failed",
+                      "expectedReason":  "EXIT_1",
+                      "killed":  [
+                                     300001
+                                 ],
+                      "error":  null
+                  },
+                  {
+                      "name":  "timeout",
+                      "passed":  false,
+                      "exitCode":  0,
+                      "status":  "timeout",
+                      "reason":  "",
+                      "expectedStatus":  "timeout",
+                      "expectedReason":  "TIMEOUT",
+                      "killed":  [
+                                     888888,
+                                     300001
+                                 ],
+                      "error":  null
+                  },
+                  {
+                      "name":  "rejected",
+                      "passed":  false,
+                      "exitCode":  0,
+                      "status":  "failed",
+                      "reason":  "",
+                      "expectedStatus":  "rejected",
+                      "expectedReason":  "HOME_MISMATCH",
+                      "killed":  [
+                                     300001
+                                 ],
+                      "error":  null
+                  },
+                  {
+                      "name":  "ok",
+                      "passed":  true,
+                      "exitCode":  0,
+                      "status":  "ok",
+                      "reason":  "",
+                      "expectedStatus":  "ok",
+                      "expectedReason":  "",
+                      "killed":  [
+                                     300001
+                                 ],
+                      "error":  null
+                  }
+              ],
+    "passed":  false
+}

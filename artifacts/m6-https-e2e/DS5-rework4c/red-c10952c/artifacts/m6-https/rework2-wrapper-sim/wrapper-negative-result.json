@@ -1,0 +1,89 @@
+﻿{
+    "cases":  [
+                  {
+                      "name":  "stale-exit7",
+                      "exitCode":  1,
+                      "nonzero":  true,
+                      "passed":  true
+                  },
+                  {
+                      "name":  "nonce-mismatch",
+                      "exitCode":  1,
+                      "nonzero":  true,
+                      "passed":  true
+                  },
+                  {
+                      "name":  "exit-unknown",
+                      "exitCode":  1,
+                      "nonzero":  true,
+                      "expected":  1,
+                      "expectUnknown":  true,
+                      "unknownMarker":  true,
+                      "passed":  true
+                  },
+                  {
+                      "name":  "exit-fraction",
+                      "exitCode":  0,
+                      "nonzero":  false,
+                      "expected":  1,
+                      "expectUnknown":  true,
+                      "unknownMarker":  false,
+                      "passed":  false
+                  },
+                  {
+                      "name":  "exit-boolean",
+                      "exitCode":  0,
+                      "nonzero":  false,
+                      "expected":  1,
+                      "expectUnknown":  true,
+                      "unknownMarker":  false,
+                      "passed":  false
+                  },
+                  {
+                      "name":  "exit-string-number",
+                      "exitCode":  0,
+                      "nonzero":  false,
+                      "expected":  1,
+                      "expectUnknown":  true,
+                      "unknownMarker":  false,
+                      "passed":  false
+                  },
+                  {
+                      "name":  "exit-string-blank",
+                      "exitCode":  1,
+                      "nonzero":  true,
+                      "expected":  1,
+                      "expectUnknown":  true,
+                      "unknownMarker":  true,
+                      "passed":  true
+                  },
+                  {
+                      "name":  "exit-file-overflow",
+                      "exitCode":  1,
+                      "nonzero":  true,
+                      "expected":  1,
+                      "expectUnknown":  true,
+                      "unknownMarker":  false,
+                      "passed":  false
+                  },
+                  {
+                      "name":  "exit-int-zero",
+                      "exitCode":  0,
+                      "nonzero":  false,
+                      "expected":  0,
+                      "expectUnknown":  false,
+                      "unknownMarker":  false,
+                      "passed":  true
+                  },
+                  {
+                      "name":  "exit-int-seven",
+                      "exitCode":  7,
+                      "nonzero":  true,
+                      "expected":  7,
+                      "expectUnknown":  false,
+                      "unknownMarker":  false,
+                      "passed":  true
+                  }
+              ],
+    "passed":  false
+}

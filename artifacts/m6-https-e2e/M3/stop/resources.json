@@ -1,0 +1,38 @@
+﻿[
+    {
+        "ProcessId":  18716,
+        "ParentProcessId":  6400,
+        "CreationDate":  "2026-11-12T20:56:23.2909280Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3stop-125618\\home\" "
+    },
+    {
+        "ProcessId":  27424,
+        "ParentProcessId":  18716,
+        "CreationDate":  "2026-11-12T20:56:23.7033330Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\scripts\\supervisor-entrypoint.js\""
+    },
+    {
+        "ProcessId":  32064,
+        "ParentProcessId":  27424,
+        "CreationDate":  "2026-11-12T20:56:23.8593040Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\daemon-worker.js\""
+    },
+    {
+        "ProcessId":  44460,
+        "ParentProcessId":  32064,
+        "CreationDate":  "2026-11-12T20:56:25.0038580Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\node_modules\\@esbuild\\win32-x64\\esbuild.exe\" --service=0.25.12 --ping"
+    },
+    {
+        "ProcessId":  43836,
+        "ParentProcessId":  44460,
+        "CreationDate":  "2026-11-12T20:56:25.0324220Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  40360,
+        "ParentProcessId":  32064,
+        "CreationDate":  "2026-11-12T20:56:25.1768850Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process.js\""
+    }
+]

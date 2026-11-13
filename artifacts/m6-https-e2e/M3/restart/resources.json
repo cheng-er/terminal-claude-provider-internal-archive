@@ -1,0 +1,44 @@
+﻿[
+    {
+        "ProcessId":  22204,
+        "ParentProcessId":  35980,
+        "CreationDate":  "2026-11-12T20:54:00.9358300Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" --disable-warning=DEP0040 \"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js\" daemon run --home \"C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\m3restart-125356\\home\" "
+    },
+    {
+        "ProcessId":  31240,
+        "ParentProcessId":  44588,
+        "CreationDate":  "2026-11-12T05:18:48.9482350Z",
+        "CommandLine":  "\"C:\\Program Files\\nodejs\\node.exe\" D:\\CCSwitch\\RemoteAgent\\terminal-chat\\coordinator.mjs --registry D:\\CCSwitch\\RemoteAgent\\terminal-chat-state\\terminal-chat-registry --url ws://127.0.0.1:16868/ws"
+    },
+    {
+        "ProcessId":  40152,
+        "ParentProcessId":  22204,
+        "CreationDate":  "2026-11-12T20:54:01.3228690Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\scripts\\supervisor-entrypoint.js\""
+    },
+    {
+        "ProcessId":  39820,
+        "ParentProcessId":  40152,
+        "CreationDate":  "2026-11-12T20:54:01.4803440Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\dist\\daemon\\node-entrypoint-runner.js\" node-script \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\daemon-worker.js\""
+    },
+    {
+        "ProcessId":  44588,
+        "ParentProcessId":  39820,
+        "CreationDate":  "2026-11-12T20:54:02.6413090Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\node_modules\\@esbuild\\win32-x64\\esbuild.exe\" --service=0.25.12 --ping"
+    },
+    {
+        "ProcessId":  23872,
+        "ParentProcessId":  44588,
+        "CreationDate":  "2026-11-12T20:54:02.6697410Z",
+        "CommandLine":  "\\??\\C:\\Windows\\system32\\conhost.exe 0x4"
+    },
+    {
+        "ProcessId":  36140,
+        "ParentProcessId":  39820,
+        "CreationDate":  "2026-11-12T20:54:02.8186010Z",
+        "CommandLine":  "\"C:\\Program Files\\Paseo\\Paseo.exe\" \"C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\server\\dist\\server\\server\\plugins\\plugin-process.js\""
+    }
+]

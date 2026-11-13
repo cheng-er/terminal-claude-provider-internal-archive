@@ -1,0 +1,27 @@
+﻿[
+    {
+        "name":  "https-coordinator",
+        "exit":  0,
+        "summary":  ""
+    },
+    {
+        "name":  "coordinator-tls",
+        "exit":  0,
+        "summary":  ""
+    },
+    {
+        "name":  "ds1b-private12",
+        "exit":  0,
+        "summary":  ""
+    },
+    {
+        "name":  "targeted-six",
+        "exit":  0,
+        "summary":  ""
+    },
+    {
+        "name":  "http19",
+        "exit":  0,
+        "summary":  ""
+    }
+]

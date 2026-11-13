@@ -7,6 +7,7 @@ import {register} from '../../stage/terminal-chat/hook/register.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 const root=process.env.M6_FAKE_ROOT;
 if(!root||!process.env.TERMINAL_CHAT_MANAGED_AGENT)throw Error('M6 managed PTY required');
+const runtimeFile=process.env.TERMINAL_CHAT_REGISTRY?path.join(process.env.TERMINAL_CHAT_REGISTRY,'terminal-chat-runtime.json'):null,hookPort=runtimeFile&&fs.existsSync(runtimeFile)?JSON.parse(fs.readFileSync(runtimeFile,'utf8')).hookPort:19468,hookBase='http://127.0.0.1:'+hookPort;
 fs.mkdirSync(root,{recursive:true});
 const resume=process.argv.indexOf('--resume');
 const sid=resume>=0?process.argv[resume+1]:randomUUID(),file=path.join(root,sid+'.jsonl');
@@ -15,7 +16,7 @@ let input='',busy=false,turn,timer,buffer='',pasting=false;
 const log=(event,extra={})=>fs.appendFileSync(path.join(root,'process.ndjson'),JSON.stringify({event,pid:process.pid,agentId:process.env.PASEO_AGENT_ID,runId:process.env.TERMINAL_CHAT_MANAGED_RUN,...extra})+'\n');
 async function hook(name){
  if(['SessionStart','UserPromptSubmit','SessionEnd'].includes(name))return register(JSON.stringify({hook_event_name:name,source:resume>=0?'resume':'startup',...(name==='SessionEnd'?{reason:'prompt_input_exit'}:{}),session_id:sid,transcript_path:file,cwd:process.cwd()}));
- const response=await fetch('http://127.0.0.1:19468/terminal-chat/'+name,{method:'POST',headers:{'Content-Type':'application/json','X-Paseo-Terminal-Id':process.env.PASEO_TERMINAL_ID},body:JSON.stringify({hook_event_name:name,session_id:sid,turn_id:turn})});
+ const response=await fetch(hookBase+'/terminal-chat/'+name,{method:'POST',headers:{'Content-Type':'application/json','X-Paseo-Terminal-Id':process.env.PASEO_TERMINAL_ID},body:JSON.stringify({hook_event_name:name,session_id:sid,turn_id:turn})});
  if(!response.ok)throw Error('Hook rejected '+response.status);
 }
 function append(type,text,extra={}){fs.appendFileSync(file,JSON.stringify({type,uuid:randomUUID(),sessionId:sid,timestamp:new Date().toISOString(),message:{role:type,content:text,...(type==='assistant'?{stop_reason:'end_turn'}:{})},...extra})+'\n');}
@@ -58,7 +59,7 @@ process.stdin.on('data',async bytes=>{
     append('assistant','Synthetic terminal CLI finished');busy=false;render();await hook(code===0?'Stop':'StopFailure');log('cli-finished',{code});continue;
    }
    if(command==='M6_PERMISSION'){
-    const response=await fetch('http://127.0.0.1:19468/terminal-chat/PermissionRequest',{method:'POST',headers:{'Content-Type':'application/json','X-Paseo-Terminal-Id':process.env.PASEO_TERMINAL_ID},body:JSON.stringify({hook_event_name:'PermissionRequest',session_id:sid,tool_name:'Bash',tool_use_id:'permission-'+turn,tool_input:{command:'echo synthetic',description:'M6 synthetic permission'}})});
+    const response=await fetch(hookBase+'/terminal-chat/PermissionRequest',{method:'POST',headers:{'Content-Type':'application/json','X-Paseo-Terminal-Id':process.env.PASEO_TERMINAL_ID},body:JSON.stringify({hook_event_name:'PermissionRequest',session_id:sid,tool_name:'Bash',tool_use_id:'permission-'+turn,tool_input:{command:'echo synthetic',description:'M6 synthetic permission'}})});
     if(!response.ok)throw Error('Permission hook rejected '+response.status);
     await response.text();log('permission-resolved');
    }
@@ -80,4 +81,6 @@ if(process.env.TERMINAL_CHAT_TERMINAL_VISIBLE==='1'){
   while(JSON.parse(fs.readFileSync(gate,'utf8')).hold){if(Date.now()>deadline)throw Error('Owned SessionStart gate expired');await new Promise(resolve=>setTimeout(resolve,50));}
  }
 }
-log('started-process');await hook('SessionStart');render();
+const mcpAt=process.argv.indexOf('--mcp-config'),mcpConfig=mcpAt>=0?process.argv[mcpAt+1]:null,caKeys=Object.keys(process.env).filter(key=>key.toUpperCase()==='NODE_EXTRA_CA_CERTS');let caMatches=null;
+if(mcpConfig&&caKeys.length===1&&process.env[caKeys[0]])try{caMatches=fs.realpathSync(process.env[caKeys[0]])===fs.realpathSync(path.join(path.dirname(mcpConfig),'ca.pem'));}catch{caMatches=false;}
+log('started-process',{mcpConfigPresent:!!mcpConfig,nodeExtraCaCertsKeys:caKeys.length,nodeExtraCaCertsMatchesRunCa:caMatches});await hook('SessionStart');render();

@@ -1,0 +1,57 @@
+{
+  "parentId": "56378e66-0595-482c-86cc-cf5abe47fd91",
+  "results": [
+    {
+      "label": "source running",
+      "passed": true
+    },
+    {
+      "label": "source idle",
+      "passed": true
+    },
+    {
+      "label": "target passed launcher verify before SessionStart",
+      "passed": true
+    },
+    {
+      "label": "pending branch accepts genuine fresh open",
+      "passed": true
+    },
+    {
+      "label": "pending target has no business receipt or upstream admission",
+      "passed": true
+    },
+    {
+      "label": "same physical target commits after fresh open",
+      "passed": true
+    },
+    {
+      "label": "historical launch job and receipt argument remain unchanged",
+      "passed": true
+    },
+    {
+      "label": "target local MCP uses new formal upstream",
+      "passed": true
+    },
+    {
+      "label": "target local MCP uses new formal upstream idle",
+      "passed": true
+    },
+    {
+      "label": "visible done branch accepts fresh open",
+      "passed": true
+    },
+    {
+      "label": "visible refreshed local MCP",
+      "passed": true
+    },
+    {
+      "label": "visible refreshed local MCP idle",
+      "passed": true
+    },
+    {
+      "label": "repeated poll has one target and all real MCP receipts settle",
+      "passed": true
+    }
+  ]
+}

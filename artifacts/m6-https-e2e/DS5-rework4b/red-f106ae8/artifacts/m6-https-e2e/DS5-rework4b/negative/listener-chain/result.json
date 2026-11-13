@@ -1,0 +1,75 @@
+﻿{
+    "cases":  [
+                  {
+                      "name":  "valid-chain",
+                      "passed":  false,
+                      "ok":  false,
+                      "reason":  "",
+                      "expectedReason":  "",
+                      "chain":  0,
+                      "expectedChain":  3,
+                      "error":  "无法将“Test-M6ListenerChain”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。"
+                  },
+                  {
+                      "name":  "time-inversion",
+                      "passed":  false,
+                      "ok":  false,
+                      "reason":  "",
+                      "expectedReason":  "LISTENER_CHAIN_TIME_INVALID",
+                      "chain":  0,
+                      "expectedChain":  0,
+                      "error":  "无法将“Test-M6ListenerChain”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。"
+                  },
+                  {
+                      "name":  "broken-chain",
+                      "passed":  false,
+                      "ok":  false,
+                      "reason":  "",
+                      "expectedReason":  "LISTENER_CHAIN_BROKEN",
+                      "chain":  0,
+                      "expectedChain":  0,
+                      "error":  "无法将“Test-M6ListenerChain”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。"
+                  },
+                  {
+                      "name":  "cycle-chain",
+                      "passed":  false,
+                      "ok":  false,
+                      "reason":  "",
+                      "expectedReason":  "LISTENER_CHAIN_CYCLE",
+                      "chain":  0,
+                      "expectedChain":  0,
+                      "error":  "无法将“Test-M6ListenerChain”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。"
+                  },
+                  {
+                      "name":  "too-deep",
+                      "passed":  false,
+                      "ok":  false,
+                      "reason":  "",
+                      "expectedReason":  "LISTENER_CHAIN_TOO_DEEP",
+                      "chain":  0,
+                      "expectedChain":  0,
+                      "error":  "无法将“Test-M6ListenerChain”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。"
+                  },
+                  {
+                      "name":  "root-identity-mismatch",
+                      "passed":  false,
+                      "ok":  false,
+                      "reason":  "",
+                      "expectedReason":  "LISTENER_IDENTITY_MISMATCH",
+                      "chain":  0,
+                      "expectedChain":  0,
+                      "error":  "无法将“Test-M6ListenerChain”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。"
+                  },
+                  {
+                      "name":  "listener-missing",
+                      "passed":  false,
+                      "ok":  false,
+                      "reason":  "",
+                      "expectedReason":  "LISTENER_IDENTITY_MISSING",
+                      "chain":  0,
+                      "expectedChain":  0,
+                      "error":  "无法将“Test-M6ListenerChain”项识别为 cmdlet、函数、脚本文件或可运行程序的名称。请检查名称的拼写，如果包括路径，请确保路径正确，然后再试一次。"
+                  }
+              ],
+    "passed":  false
+}

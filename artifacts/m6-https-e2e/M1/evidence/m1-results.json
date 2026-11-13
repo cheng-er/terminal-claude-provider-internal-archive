@@ -1,0 +1,30 @@
+{
+  "results": [
+    {
+      "label": "managed binding carries an HTTPS launch context",
+      "passed": true
+    },
+    {
+      "label": "isolated HTTPS listener available",
+      "passed": true
+    },
+    {
+      "label": "synthetic terminal one physical start",
+      "passed": true
+    },
+    {
+      "label": "real Claude mcp list observes initialize and tools/list with the run bearer",
+      "passed": true,
+      "claudeCode": 0,
+      "requestCount": 5
+    },
+    {
+      "label": "wrong CA sends no HTTP request and no run bearer",
+      "passed": true,
+      "claudeCode": 0,
+      "requestCount": 0,
+      "connected": false
+    }
+  ],
+  "parentId": "74b4cd8f-a6c1-4cf8-880d-a494b42c632f"
+}

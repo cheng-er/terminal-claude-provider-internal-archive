@@ -198,6 +198,30 @@ R5 只补测试，不改产品：新增 `tests/m6-mcp-coordinator-tls-early-list
 
 说明：N1 只拒绝递归路径上的真实环，重复成员/共享 cause 属降级正例；R1-7 为真实 HTTPS 请求期锁核对，R2-补充为精确 `attemptId` 的 settlement 写 EIO。switch 矩阵 11 项见测试 `G8 switch degradation matrix ...`。
 
+## 3e. DS3b-2 隔离 HTTPS 端到端实证（本段新增）
+
+前置：系统 Node `v26.13.0`；pinned OpenSSL `C:/Program Files/Git/usr/bin/openssl.exe`（SHA256 `063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4`）；Paseo `0.16.0-beta.2`；Windows 当前用户；不设置 `NODE_EXTRA_CA_CERTS`；不监听/连接 `16868/18468/19660/19468/19662`。所有 run 根在 `artifacts/m6-https/<runId>/`，证据在 `artifacts/m6-https-e2e/`。
+
+| 对象 | 精确命令（cwd 树根） | 结果 | 证据 |
+|---|---|---|---|
+| M0 隔离环境自检 | `& tests/m6/selfcheck-https.ps1` | exit 0；自检 daemon 起停；本次端口停后无监听；16868 监听 PID 前后一致 | `artifacts/m6-https-e2e/M0/` |
+| M0 材料/runtime | 由 `start-https.ps1` 调用 `node tests/m6/prepare-https-runtime.mjs --root <root> --daemonPort <p> --hookPort <p> --httpsPort <p>` | CA+leaf 1 天；CA 私钥签后删除；`registryTls.provision` 在自持 `coordinator.lock` 下通过；runtime 写默认文件 | `M0/evidence-prepare.json`、`M1/evidence/prepare.json`、`M2/evidence/prepare.json` |
+| M1 原 Claude 无模型握手 | `& tests/m6/start-https.ps1 -RunId m1final-... -WrongCa`；`& tests/m6/run-https-probe.ps1 -Root <root> -Script tests/m6/https-claude-handshake-probe.mjs -Name claude-handshake -TimeoutSec 360` | 5 个正常请求（initialize/tools/list 200，携带正确 bearer）；Claude 输出 `Connected`；错误 CA 0 请求、0 bearer、无 Connected；原程序 SHA 与期望一致 | `artifacts/m6-https-e2e/M1/` |
+| M2 launcher/PTY 业务链 | `& tests/m6/start-https.ps1 -RunId m2final-...`；`& tests/m6/run-https-probe.ps1 -Root <root> -Script tests/m6/native-mcp-probe.mjs -Name native-mcp-probe -TimeoutSec 360` | 25 项断言全通过；HTTPS initialize/tools/list；官方 create/send 与完成回报；同 physical refresh 保持 route/ref/CA；HTTP `/native-mcp/...` 404 且无 HTTPS handler 调用；launcher 子 env 仅一个 `NODE_EXTRA_CA_CERTS` 指向本 run CA | `artifacts/m6-https-e2e/M2/` |
+| M3 takeover pending | `& tests/m6/start-https.ps1 -RunId m3take-...`；`& tests/m6/run-https-probe.ps1 -Root <root> -Script tests/m6/native-mcp-takeover-probe.mjs -Name takeover -TimeoutSec 300` | 13 项通过；pending route 503、零 business receipt | `artifacts/m6-https-e2e/M3/takeover/` |
+| M3 preverify | `& tests/m6/start-https.ps1 -RunId m3pre-... -LauncherGate`；`& tests/m6/run-https-probe.ps1 -Root <root> -Script tests/m6/native-mcp-preverify-probe.mjs -Name preverify -TimeoutSec 300` | 9 项通过；旧 job `MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH`、零 child、零 receipt | `artifacts/m6-https-e2e/M3/preverify/` |
+| M3 coordinator 重启 | `& tests/m6/start-https.ps1 -RunId m3restart-...`；`& tests/m6/run-https-probe.ps1 -Root <root> -Script tests/m6/native-mcp-coordinator-restart-probe.mjs -Name coordinator-restart -TimeoutSec 300` | 8 项通过；旧 coordinator 退出、旧 route ECONNREFUSED、同 tlsRef/端口新 formal open 后 MCP 恢复 | `artifacts/m6-https-e2e/M3/restart/` |
+| M3 stop | `& tests/m6/start-https.ps1 -RunId m3stop-...`；`& tests/m6/run-https-probe.ps1 -Root <root> -Script tests/m6/native-mcp-stop-probe.mjs -Name coordinator-stop -TimeoutSec 300` | 6 项通过；coordinator 退出、listener/端口关闭、binding 仍 running、receipt 字节未变 | `artifacts/m6-https-e2e/M3/stop/` |
+| M3 MCP 不可用降级 | `& tests/m6/start-https.ps1 -RunId m3unavail-... -OccupyHttpsPort`；`& tests/m6/run-https-probe.ps1 -Root <root> -Script tests/m6/native-mcp-unavailable-probe.mjs -Name mcp-unavailable -TimeoutSec 300` | 4 项通过；status `unavailable/EADDRINUSE`；终端照常 running；无 `--mcp-config`；有 `mcp-control-unavailable` notice | `artifacts/m6-https-e2e/M3/unavailable/` |
+
+清理：每个 run 用 `& tests/m6/stop-https.ps1 -Root <root>` 结束；只按 `resources.json` + 创建时间/命令行身份结束本次进程，并只读比对 16868。run 根和证据保留；不写/不复制私钥、bearer、完整 config。回归日志在 `artifacts/m6-https-e2e/regression/`。
+
+环境注记（不是产品改动）：
+
+- Electron Node 24.20 的 `NODE_EXTRA_CA_CERTS` 加载器在本机中文路径上失败（`OPENSSL_internal:No such process`）。`terminal-mcp-client.mjs` 仍要求该 env 指向 run 的 `ca.pem`，但显式读取同一文件并传给 `https.request`，`rejectUnauthorized:true` 不关校验。
+- 原 Claude 2.1.322 默认先发 `server/discover`（协议 `2026-07-28`）；隔离 daemon `0.16.0-beta.2` 不支持该方法，400 会留下 unknown receipt 并阻断后续 initialize。M1 用 `MCP_PROTOCOL_NEGOTIATION=legacy` 让真实客户端直接走 initialize；`MCP_TIMEOUT/MCP_CONNECT_TIMEOUT_MS=30000` 仅为本机隔离 daemon 的请求延迟留出余量。隔离白名单未放宽。
+- M3 stop 运行中无 unknown receipt（0 个）；unknown 结算语义由 DS3a F5 套件覆盖，本段未伪造 unknown。
+
 ## 4. 上游 261 项联合基线（仅引用，不在本段重跑）
 
 - 命令入口：`node tests/m6/run-integrated-ebb9.mjs`；实际 Node 参数含 `--test-timeout=45000 --test-concurrency=6 --test-reporter=tap`。

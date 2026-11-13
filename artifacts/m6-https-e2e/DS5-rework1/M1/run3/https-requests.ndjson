@@ -1,0 +1,29 @@
+{"version":1,"at":"2026-11-12T23:04:27.722Z","pid":29808,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:28.131Z","pid":36880,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:28.291Z","pid":19488,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:29.084Z","pid":30220,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:29.189Z","pid":38444,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:29.285Z","pid":19488,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:29.668Z","pid":40948,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:33.458Z","pid":44116,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:34.110Z","pid":37084,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:34.457Z","pid":3192,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:34.864Z","pid":7696,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:35.194Z","pid":19412,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:35.527Z","pid":23780,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:35.603Z","pid":22024,"event":"loaded","coordinator":true}
+{"version":1,"at":"2026-11-12T23:04:38.360Z","pid":40744,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:38.434Z","pid":36060,"event":"loaded","coordinator":true}
+{"version":1,"at":"2026-11-12T23:04:42.995Z","pid":38444,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:43.079Z","pid":7460,"event":"loaded","coordinator":false}
+{"version":1,"at":"2026-11-12T23:04:45.789Z","pid":22024,"event":"tls-connection"}
+{"version":1,"at":"2026-11-12T23:04:46.474Z","pid":22024,"event":"request","requestId":"d7f0208c-e7e4-4d2a-8187-a7c97a5fce60","method":"POST","url":"/native-mcp/c43db52b9fa244d8a6cea712c986e073","host":"127.0.0.1:5898","origin":null,"rpcMethod":"server/discover","authorizationPresent":true,"authorizationSha256":"5bfd8404eb1a36de0c7a034bdd92b591fb23b897a8c209132f2408058bc94651","authorizationLength":50,"bodyBytes":458,"responseStatus":200,"completed":true}
+{"version":1,"at":"2026-11-12T23:04:46.517Z","pid":22024,"event":"request","requestId":"3abcf321-eda9-4e78-bae0-67ae391457dc","method":"POST","url":"/native-mcp/c43db52b9fa244d8a6cea712c986e073","host":"127.0.0.1:5898","origin":null,"rpcMethod":"initialize","authorizationPresent":true,"authorizationSha256":"5bfd8404eb1a36de0c7a034bdd92b591fb23b897a8c209132f2408058bc94651","authorizationLength":50,"bodyBytes":341,"responseStatus":200,"completed":true}
+{"version":1,"at":"2026-11-12T23:04:46.548Z","pid":22024,"event":"request","requestId":"0e568dea-815e-459f-bda6-ca524ab40a33","method":"POST","url":"/native-mcp/c43db52b9fa244d8a6cea712c986e073","host":"127.0.0.1:5898","origin":null,"rpcMethod":"notifications/initialized","authorizationPresent":true,"authorizationSha256":"5bfd8404eb1a36de0c7a034bdd92b591fb23b897a8c209132f2408058bc94651","authorizationLength":50,"bodyBytes":54,"responseStatus":202,"completed":true}
+{"version":1,"at":"2026-11-12T23:04:46.554Z","pid":22024,"event":"tls-connection"}
+{"version":1,"at":"2026-11-12T23:04:46.578Z","pid":22024,"event":"request","requestId":"06c7978c-a047-4027-b5eb-d881c596d27b","method":"GET","url":"/native-mcp/c43db52b9fa244d8a6cea712c986e073","host":"127.0.0.1:5898","origin":null,"rpcMethod":null,"authorizationPresent":true,"authorizationSha256":"5bfd8404eb1a36de0c7a034bdd92b591fb23b897a8c209132f2408058bc94651","authorizationLength":50,"bodyBytes":0,"responseStatus":405,"completed":true}
+{"version":1,"at":"2026-11-12T23:04:46.606Z","pid":22024,"event":"request","requestId":"35b771ce-ddf2-4c13-8a2f-5bdad91459db","method":"POST","url":"/native-mcp/c43db52b9fa244d8a6cea712c986e073","host":"127.0.0.1:5898","origin":null,"rpcMethod":"tools/list","authorizationPresent":true,"authorizationSha256":"5bfd8404eb1a36de0c7a034bdd92b591fb23b897a8c209132f2408058bc94651","authorizationLength":50,"bodyBytes":46,"responseStatus":200,"completed":true}
+{"version":1,"at":"2026-11-12T23:04:48.623Z","pid":22024,"event":"tls-connection"}
+{"version":1,"at":"2026-11-12T23:04:48.625Z","pid":22024,"event":"tls-client-error","code":"ECONNRESET","message":"read ECONNRESET"}
+{"version":1,"at":"2026-11-12T23:04:48.629Z","pid":22024,"event":"tls-connection"}
+{"version":1,"at":"2026-11-12T23:04:48.630Z","pid":22024,"event":"tls-client-error","code":"ECONNRESET","message":"read ECONNRESET"}

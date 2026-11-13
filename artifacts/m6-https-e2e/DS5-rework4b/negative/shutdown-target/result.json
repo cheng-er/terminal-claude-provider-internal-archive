@@ -1,0 +1,124 @@
+{
+  "passed": true,
+  "total": 14,
+  "passedCount": 14,
+  "cases": [
+    {
+      "name": "banned-16868",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "BANNED_PORT",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "banned-18468",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "BANNED_PORT",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "banned-19660",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "BANNED_PORT",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "banned-19468",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "BANNED_PORT",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "banned-19662",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "BANNED_PORT",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "nonloopback",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "HOST_NOT_LOOPBACK",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "localhost",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "HOST_NOT_LOOPBACK",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "ipv6",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "HOST_NOT_LOOPBACK",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "protocol-wss",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "PROTOCOL_NOT_WS",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "port-mismatch",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "PORT_NOT_ALLOCATED",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "home-mismatch",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "HOME_MISMATCH",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "home-outside",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": "HOME_OUTSIDE_ROOT",
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "listener-not-daemon",
+      "passed": true,
+      "exit": 2,
+      "expectedReason": [
+        "LISTENER_NOT_DAEMON",
+        "LISTENER_CHAIN_BROKEN",
+        "LISTENER_CHAIN_TOO_DEEP",
+        "LISTENER_IDENTITY_MISMATCH"
+      ],
+      "expectedOk": false,
+      "shutdownCalled": false
+    },
+    {
+      "name": "valid-target",
+      "passed": true,
+      "exit": 0,
+      "expectedReason": null,
+      "expectedOk": true,
+      "shutdownCalled": true
+    }
+  ]
+}

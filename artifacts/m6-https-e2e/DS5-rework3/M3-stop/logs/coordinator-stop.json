@@ -1,0 +1,17 @@
+{
+  "lock": {
+    "pid": 42956,
+    "token": "5b0d1173-eac5-4ada-ac3b-0486d973c773",
+    "startedAt": "2026-11-13T00:44:08.374Z"
+  },
+  "receipts": [
+    "31c8e099-201c-4a68-891c-fe60a775c86b.json",
+    "b8e5250c-ecf5-4f43-b6cd-b95121f3bf6d.json",
+    "dfc121a3-f5c2-4abd-8aab-99cd4cd7e206.json",
+    "f477f94f-5d44-4cc6-993c-871bc86beee6.json"
+  ],
+  "unknownReceipts": 0,
+  "bindingState": "running",
+  "terminalId": "92ae152d-7c6b-4313-9217-e22d8c5f34ce",
+  "listenerPort": 10581
+}

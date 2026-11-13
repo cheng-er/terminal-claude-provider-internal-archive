@@ -1,0 +1,37 @@
+{
+    "residuals":  [
+
+                  ],
+    "realPaseoBefore":  [
+
+                        ],
+    "untrustedCandidates":  [
+
+                            ],
+    "stoppedAt":  "2026-11-13T04:26:39.5345809Z",
+    "version":  1,
+    "root":  "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https-e2e\\DS5-rework4b\\red-f106ae8\\artifacts\\m6-https\\rework4-official-failure\\run-missing",
+    "ports":  [
+                  33001,
+                  33002,
+                  33003
+              ],
+    "realPaseoAfter":  [
+
+                       ],
+    "realPaseoUnchanged":  true,
+    "officialShutdown":  {
+                             "detail":  "",
+                             "status":  "skipped",
+                             "exitCode":  null,
+                             "reason":  "NO_RUN_MANIFEST",
+                             "enabled":  false
+                         },
+    "processes":  [
+                      {
+                          "ProcessId":  300001,
+                          "state":  "owned",
+                          "killed":  true
+                      }
+                  ]
+}

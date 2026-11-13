@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "label": "initial binding carries HTTPS context",
+      "passed": true
+    },
+    {
+      "label": "initial listener available",
+      "passed": true
+    },
+    {
+      "label": "initial MCP before restart",
+      "passed": true
+    },
+    {
+      "label": "old coordinator exits",
+      "passed": true
+    },
+    {
+      "label": "old HTTPS listener closes",
+      "passed": true
+    },
+    {
+      "label": "old route is unavailable after coordinator exit",
+      "passed": true,
+      "result": {
+        "error": "ECONNREFUSED"
+      }
+    },
+    {
+      "label": "new coordinator publishes a different lease",
+      "passed": true
+    },
+    {
+      "label": "MCP after new formal open",
+      "passed": true
+    }
+  ],
+  "passed": true
+}

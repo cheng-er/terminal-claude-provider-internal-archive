@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "runId": "ds5r2m1c-155658",
+  "root": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c-155658",
+  "registry": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c-155658\\registry",
+  "privateRoot": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c-155658\\private",
+  "fakeRoot": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c-155658\\fake",
+  "logs": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c-155658\\logs",
+  "evidence": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c-155658\\evidence",
+  "ports": {
+    "daemon": 7553,
+    "hook": 7554,
+    "https": 7555
+  },
+  "runtimeFile": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c-155658\\registry\\terminal-chat-runtime.json",
+  "tlsRef": {
+    "version": 1,
+    "kind": "registry-tls",
+    "id": "8906842f-a78a-4cf3-88a3-f7ce8392f05d",
+    "sha256": "393a0a9de1a1141e8f3b4412caa2dc913541d590b03485dd5017acb190097f5c"
+  },
+  "materials": {
+    "caSha256": "138a6564beccb85bec60828a437413e8d4c4e1a15e66ed370036b4b8dcfcb7fb",
+    "leafSha256": "104fbf9d2090b773f94e0e942003fb55de964d6dcbc8501ae1feb6446929839e",
+    "leafSpkiSha256": "298cf3c9d96210a047cb2b22d45c635e2229501b926e2fa57783ebb6e697c2d8",
+    "caWindow": {
+      "notBefore": "2026-11-12T23:57:00.000Z",
+      "notAfter": "2026-11-13T23:57:00.000Z"
+    },
+    "leafWindow": {
+      "notBefore": "2026-11-12T23:57:01.000Z",
+      "notAfter": "2026-11-13T23:57:01.000Z"
+    },
+    "sourceKeysDeleted": true
+  },
+  "openssl": {
+    "path": "C:/Program Files/Git/usr/bin/openssl.exe",
+    "sha256": "063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4",
+    "version": "OpenSSL 3.5.6 7 Apr 2026 (Library: OpenSSL 3.5.6 7 Apr 2026)"
+  },
+  "claude": {
+    "path": "C:/Program Files/nodejs/node.exe",
+    "sha256": "14319838b3f355e0398c13569a90270bce4fc68f25189f58c59b03dadae0e6d5"
+  },
+  "paseoCli": {
+    "path": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6\\reviewed-cli.json",
+    "sha256": "155e42e6c1145fabb4ac70864342967d30fdc4d0b47fe96d38c978c1c3f5750d"
+  },
+  "acl": {
+    "privateRoot": {
+      "owner": "S-1-5-21-4132925253-873484518-2861138376-1001",
+      "protected": true,
+      "sid": "S-1-5-21-4132925253-873484518-2861138376-1001",
+      "ok": true,
+      "allow": true,
+      "ruleCount": 1,
+      "inherited": false,
+      "rights": 2032127
+    },
+    "pkiProtected": true
+  },
+  "wrongCa": {
+    "path": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-ds3b2-https-e2e-1112\\artifacts\\m6-https\\ds5r2m1c-155658\\evidence\\wrong-ca.pem",
+    "sha256": "04cc89e56133d0cb30217aba7253116e7d2369e80ed9ae8a4d2478a48ab7787e"
+  },
+  "lock": {
+    "acquired": true,
+    "released": true,
+    "pid": 31228
+  }
+}

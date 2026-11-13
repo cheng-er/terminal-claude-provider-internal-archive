@@ -1,29 +1,61 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {terminalSessionId} from '../../stage/terminal-chat/provider-persistence.mjs';
 import {nativeRunStatus} from '../../stage/terminal-chat/native-run-guard.mjs';
+import {createNativeMcpPrivateStore} from '../../stage/terminal-chat/native-mcp-private-config.mjs';
 const {DaemonClient}=await import(pathToFileURL('C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js'));
-const root=path.resolve(import.meta.dirname,'../../artifacts/m6'),registry=path.join(root,'pty-registry'),fake=path.join(root,'pty-fake'),results=[];
-const client=new DaemonClient({url:'ws://127.0.0.1:19660/ws',clientId:'m6-native-mcp-product',clientType:'cli',appVersion:'0.16.0-beta.2',reconnect:{enabled:false}});
+const root=path.resolve(process.env.M6_HTTPS_ROOT??'');
+if(!root||!fs.existsSync(path.join(root,'run.json')))throw Error('M6_HTTPS_ROOT required');
+const exitFile=process.env.M6_PROBE_EXIT_FILE;process.on('exit',code=>{try{if(exitFile)fs.writeFileSync(exitFile,String(code));}catch{}});
+const run=JSON.parse(fs.readFileSync(path.join(root,'run.json'),'utf8')),registry=path.join(root,'registry'),fake=path.join(root,'fake'),results=[];
+const runtime=JSON.parse(fs.readFileSync(path.join(registry,'terminal-chat-runtime.json'),'utf8'));
+const origin='https://127.0.0.1:'+runtime.nativeMcpHttpsPort,httpsExpectation={origin,tlsRef:runtime.nativeMcpTlsRef};
+const observerFile=path.join(root,'logs','https-requests.ndjson');
+const observer=()=>fs.existsSync(observerFile)?fs.readFileSync(observerFile,'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)):[];
+const sha256=value=>createHash('sha256').update(value).digest('hex');
+const client=new DaemonClient({url:run.daemonUrl,clientId:'m6-native-mcp-product',clientType:'cli',appVersion:'0.16.0-beta.2',reconnect:{enabled:false}});
 const wait=async(label,read)=>{const end=Date.now()+60000;while(Date.now()<end){const value=await read();if(value){results.push({label,passed:true});return value;}await new Promise(resolve=>setTimeout(resolve,100));}throw Error('Timed out '+label);};
 const read=file=>{try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(error){if(error.code==='ENOENT')return null;throw error;}};
+const httpHook=routePath=>new Promise((resolve,reject)=>{
+ const request=http.request({hostname:'127.0.0.1',port:runtime.hookPort,path:routePath,method:'POST',agent:false,headers:{authorization:'Bearer not-a-real-run-token','content-type':'application/json'}},response=>{let text='';response.on('data',chunk=>text+=chunk);response.on('end',()=>resolve({status:response.statusCode,text}));});
+ request.setTimeout(10000,()=>request.destroy(Error('M6_HTTP_HOOK_TIMEOUT')));request.on('error',reject);request.end('{}');
+});
 let parent,child;
 try{
  await client.connect();const cwd=path.join(root,'native-mcp-project');fs.mkdirSync(cwd,{recursive:true});
  parent=await client.createAgent({config:{provider:'terminal-claude',cwd,title:'M6 run-bound MCP parent'}});
- const binding=()=>read(path.join(registry,'managed',terminalSessionId(parent.persistence)+'.json'));
+ const sid=terminalSessionId(parent.persistence),binding=()=>read(path.join(registry,'managed',sid+'.json'));
+ const store=await createNativeMcpPrivateStore({directory:registry,privateRoot:runtime.nativeMcpPrivateRoot,tlsVerification:runtime.nativeMcpTlsVerification});
+ await wait('initial managed binding running',()=>{const b=binding();return b?.state==='running'&&b.nativeMcpLaunchContext?b:null;});
+ await wait('isolated HTTPS listener available',()=>{const status=read(path.join(registry,'native-mcp-status.json'));return status?.state==='available'?status:null;});
  const execute=async(request,label)=>{
   const resultFile=path.join(fake,'mcp-result-'+parent.id+'.json');try{fs.unlinkSync(resultFile);}catch(error){if(error.code!=='ENOENT')throw error;}
   fs.mkdirSync(fake,{recursive:true});fs.writeFileSync(path.join(fake,'mcp-request-'+parent.id+'.json'),JSON.stringify(request));
   await client.sendAgentMessage(parent.id,'M6_RUN_MCP');await wait(label+' running',async()=>(await client.fetchAgent(parent.id)).agent.status==='running');
-  const result=await wait(label+' terminal result',()=>read(resultFile));assert.equal(result.code,0,result.stderr);assert.equal(result.sourceAgentId,parent.id);assert.equal(result.hasNativeMcpConfig,true);const output=JSON.parse(result.stdout);assert(output.tools.includes('send_agent_prompt'));assert(output.tools.includes('create_agent'));if(request.tool)assert(!output.result.isError);return output;
+  const result=await wait(label+' terminal result',()=>read(resultFile));assert.equal(result.code,0,result.stderr);assert.equal(result.sourceAgentId,parent.id);assert.equal(result.hasNativeMcpConfig,true);const output=JSON.parse(result.stdout);assert.equal(output.caFromLauncher,true);assert.equal(output.httpsPort,runtime.nativeMcpHttpsPort);assert(output.tools.includes('send_agent_prompt'));assert(output.tools.includes('create_agent'));if(request.tool)assert(!output.result.isError);return output;
  };
- await execute({},'initial local MCP');const first=await wait('parent SessionStart after launcher verify',()=>{const b=binding();return b?.state==='running'&&b.nativeMcpLaunchContext?b:null;});
+ await execute({},'initial local MCP');
+ const first=await wait('parent SessionStart after launcher verify',()=>{const b=binding();return b?.state==='running'&&b.nativeMcpLaunchContext?b:null;});
  await wait('initial parent idle',async()=>(await client.fetchAgent(parent.id)).agent.status==='idle');
+ const ref=first.nativeMcpLaunchContext.runConfig,owner={agentId:parent.id,sessionId:sid,runId:first.runId,epoch:first.epoch,generation:ref.generation};
+ const verified=await store.verifyRunConfig(ref,{expectedOwner:owner,https:httpsExpectation}),auth=await store.readRunAuth(ref,{expectedOwner:owner,https:httpsExpectation});
+ assert.equal(auth.transport,'https');assert.equal(auth.origin,origin);assert.equal(verified.origin,origin);assert.equal(verified.tlsRef.id,runtime.nativeMcpTlsRef.id);assert.equal(verified.tlsRef.sha256,runtime.nativeMcpTlsRef.sha256);
+ const job=read(path.join(registry,'launch',first.runId+'.json'));assert.deepEqual(job.nativeMcpRunConfig,ref);const configPath=path.join(runtime.nativeMcpPrivateRoot,ref.id,'config.json');assert.equal(fs.existsSync(path.join(path.dirname(configPath),'ca.pem')),true);assert.equal(sha256(fs.readFileSync(path.join(path.dirname(configPath),'ca.pem'))),verified.caSha256);
+ results.push({label:'launcher private run config points at this HTTPS origin and run CA',passed:true});
+ const childEvents=()=>fs.readFileSync(path.join(fake,'process.ndjson'),'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)).filter(event=>event.agentId===parent.id&&event.runId===first.runId);
+ const started=await wait('owned launcher starts one synthetic terminal',()=>childEvents().find(event=>event.event==='started-process'));
+ assert.equal(started.mcpConfigPresent,true);assert.equal(started.nodeExtraCaCertsKeys,1);assert.equal(started.nodeExtraCaCertsMatchesRunCa,true);assert.equal(childEvents().filter(event=>event.event==='started-process').length,1);results.push({label:'launcher child env has exactly one NODE_EXTRA_CA_CERTS for this run CA',passed:true});
+ const wire=observer().filter(row=>row.event==='request'&&row.authorizationSha256===sha256('Bearer '+auth.secret));
+ assert(wire.length>=2);assert(wire.some(row=>row.rpcMethod==='initialize'));assert(wire.some(row=>row.rpcMethod==='tools/list'));results.push({label:'HTTPS listener observed initialize and tools/list with the run bearer',passed:true,requestCount:wire.length});
  const rows=nativeRunStatus({directory:registry,sessionId:first.acpSessionId});assert(rows.length>0);assert(rows.every(row=>row.channel==='mcp'&&row.phase==='complete'));results.push({label:'actual MCP initialize/list settled under physical run',passed:true,receiptCount:rows.length});
+ const httpsBefore=observer().filter(row=>row.event==='request').length,hook=await httpHook('/native-mcp/abcdefgh');assert.equal(hook.status,404);assert.equal(observer().filter(row=>row.event==='request').length,httpsBefore);results.push({label:'HTTP hook namespace never invokes the HTTPS MCP handler',passed:true,httpStatus:hook.status});
  await client.refreshAgent(parent.id);const refreshed=await wait('fresh open updates formal generation',()=>{const b=binding();return b?.nativeMcpLaunchContext?.openGeneration!==first.nativeMcpLaunchContext.openGeneration?b:null;});assert.equal(refreshed.runId,first.runId);assert.deepEqual(refreshed.nativeMcpLaunchContext.runConfig,first.nativeMcpLaunchContext.runConfig);
+ const refreshedOwner={...owner,generation:ref.generation},verifiedAfter=await store.verifyRunConfig(ref,{expectedOwner:refreshedOwner,https:httpsExpectation}),authAfter=await store.readRunAuth(ref,{expectedOwner:refreshedOwner,https:httpsExpectation});
+ assert.equal(authAfter.routePath,auth.routePath);assert.equal(authAfter.secret,auth.secret);assert.equal(verifiedAfter.caPath,verified.caPath);assert.equal(verifiedAfter.caSha256,verified.caSha256);assert.deepEqual(verifiedAfter.tlsRef,verified.tlsRef);results.push({label:'same physical formal refresh keeps route ref and CA',passed:true});
  child=await client.createAgent({config:{provider:'terminal-claude',cwd,title:'M6 local MCP send target'}});
  await execute({tool:'send_agent_prompt',arguments:{agentId:child.id,prompt:'M6 child local MCP completion',notifyOnFinish:true}},'refreshed local MCP send');
  const childBinding=await wait('child launched from original official MCP',()=>{const files=path.join(registry,'managed');return fs.readdirSync(files).map(name=>read(path.join(files,name))).find(b=>b?.agentId===child.id&&b.state==='running');});
@@ -34,5 +66,5 @@ try{
  const ownedId=created.result.structuredContent?.agentId;assert(ownedId);const owned=(await client.fetchAgent(ownedId)).agent;assert.equal(owned.labels['paseo.parent-agent-id'],parent.id);results.push({label:'actual local MCP create has correct native parent',passed:true,agentId:ownedId});
  await wait('created child completion wakes original parent',()=>read(path.join(registry,'delivery',first.runId+'.json'))?.entries.some(row=>row.source===ownedId&&row.kind==='agent-notification'&&row.state==='delivered'));
  await wait('created child callback parent idle',async()=>(await client.fetchAgent(parent.id)).agent.status==='idle');
- fs.writeFileSync(path.join(root,'native-mcp-owned-agents.json'),JSON.stringify({parentId:parent.id,childId:child.id,ownedId,sessionId:first.acpSessionId,runId:first.runId}));console.log(JSON.stringify(results,null,2));
-}finally{fs.writeFileSync(path.join(root,'native-mcp-results.json'),JSON.stringify({results,parentId:parent?.id,childId:child?.id},null,2));await client.close();}
+ fs.writeFileSync(path.join(root,'logs','native-mcp-owned-agents.json'),JSON.stringify({parentId:parent.id,childId:child.id,ownedId,sessionId:first.acpSessionId,runId:first.runId},null,2));console.log(JSON.stringify(results,null,2));
+}finally{fs.writeFileSync(path.join(root,'logs','native-mcp-results.json'),JSON.stringify({results,parentId:parent?.id,childId:child?.id},null,2));await client.close();}
