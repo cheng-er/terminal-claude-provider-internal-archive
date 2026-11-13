@@ -1,0 +1,78 @@
+{
+  "readOnly": true,
+  "ranClaude": false,
+  "claude": {
+    "path": "C:\\Program Files\\nodejs\\node_global\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe",
+    "sha256": "5064e6e0572dca86257363ca04d48653eef20ef27f1bd04b504ed7199ed3fd13",
+    "fileVersion": "2.1.323.0",
+    "packageVersion": "2.1.323",
+    "signature": {
+      "status": "Valid",
+      "subject": "CN=\"Anthropic, PBC\", O=\"Anthropic, PBC\", L=San Francisco, S=California, C=US, SERIALNUMBER=4860621, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.2=Delaware, OID.1.3.6.1.4.1.311.60.2.1.3=US",
+      "thumbprint": "60C2D9C51F09822FFF4F194DE9EEDB67451292D1"
+    }
+  },
+  "paseo": {
+    "installRoot": "C:\\Program Files\\Paseo",
+    "asarPath": "C:\\Program Files\\Paseo\\resources\\app.asar",
+    "version": "0.16.0-beta.2",
+    "manifestSource": "installed",
+    "manifestSha256": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5"
+  },
+  "catalog": [
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-fable-5-2",
+    "claude-fable-5-1",
+    "claude-fable-5",
+    "claude-opus-4-8[1m]",
+    "claude-opus-4-8",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5",
+    "claude-sonnet-5[1m]",
+    "claude-opus-4-7[1m]",
+    "claude-opus-4-7",
+    "claude-opus-4-6[1m]",
+    "claude-opus-4-6",
+    "claude-sonnet-4-6[1m]",
+    "claude-sonnet-4-6",
+    "claude-haiku-5-5"
+  ],
+  "manifestModels": [
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-mythos-5-2",
+    "claude-mythos-5-1",
+    "claude-fable-5-2",
+    "claude-fable-5-1",
+    "claude-fable-5",
+    "claude-fable-5[1m]",
+    "claude-opus-4-8[1m]",
+    "claude-opus-4-8",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5",
+    "claude-sonnet-5[1m]",
+    "claude-opus-4-7[1m]",
+    "claude-opus-4-7",
+    "claude-opus-4-6[1m]",
+    "claude-opus-4-6",
+    "claude-sonnet-4-6[1m]",
+    "claude-sonnet-4-6",
+    "claude-haiku-5-5",
+    "claude-haiku-4-5"
+  ],
+  "status": {
+    "source": "installed",
+    "reason": null,
+    "paseoVersion": "0.16.0-beta.2",
+    "claudeVersion": "2.1.323",
+    "manifestCount": 21,
+    "catalogCount": 17,
+    "error": null,
+    "installRoot": "C:\\Program Files\\Paseo",
+    "entry": "/node_modules/@getpaseo/server/dist/server/server/agent/providers/claude/model-manifest.js",
+    "sha256": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5",
+    "removedModels": []
+  },
+  "elapsedMs": 2246
+}

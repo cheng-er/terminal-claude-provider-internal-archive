@@ -23,23 +23,24 @@ import {LocalOutputChoices} from './local-command.mjs';
 import {readTakeover,takeoverGate} from './takeover-state.mjs';
 import {blocksDelivery} from './takeover.mjs';
 import {saveImages} from './attachments.mjs';
-import os from 'node:os';import {ResumeGuard,readResumePrompt,configOptions} from './managed-contract.mjs';
+import os from 'node:os';import {ResumeGuard,readResumePrompt,configOptions,initializeModelCatalog} from './managed-contract.mjs';
 import {fallbackNotice} from './hook/notify.mjs';
 import {throwIfCancelled,pauseControl} from './control.mjs';
 import {TitleSync} from './title-sync.mjs';
 import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
 import {traditionalConfigOptions,confirmTraditionalConfig} from './traditional-config.mjs';
 const insideInstall=p=>{const rel=path.relative(import.meta.dirname,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
-function runtimeRegistry(){
+function runtimeSettings(){
  const parent=path.dirname(import.meta.dirname),files=[];
  if(process.env.TERMINAL_CHAT_RUNTIME)files.push(process.env.TERMINAL_CHAT_RUNTIME);
  files.push(path.join(parent,'terminal-chat-state','terminal-chat-runtime.json'),path.join(parent,'terminal-chat-runtime.json'),path.join(import.meta.dirname,'terminal-chat-runtime.json'));
- for(const file of files){try{const c=JSON.parse(fs.readFileSync(file,'utf8'));if(typeof c.registry==='string'&&path.isAbsolute(c.registry)&&!insideInstall(c.registry))return c.registry;}catch{}}
+ for(const file of files){try{const c=JSON.parse(fs.readFileSync(file,'utf8'));if(typeof c.registry==='string'&&path.isAbsolute(c.registry)&&!insideInstall(c.registry))return c;}catch{}}
  return null;
 }
 // The install directory is never a registry default: without an explicit or
 // runtime-derived absolute location there is nothing to bind and nothing is written.
-const directory=process.env.TERMINAL_CHAT_REGISTRY?(path.isAbsolute(process.env.TERMINAL_CHAT_REGISTRY)&&!insideInstall(process.env.TERMINAL_CHAT_REGISTRY)?process.env.TERMINAL_CHAT_REGISTRY:null):runtimeRegistry();
+const runtimeConfig=runtimeSettings();
+const directory=process.env.TERMINAL_CHAT_REGISTRY?(path.isAbsolute(process.env.TERMINAL_CHAT_REGISTRY)&&!insideInstall(process.env.TERMINAL_CHAT_REGISTRY)?process.env.TERMINAL_CHAT_REGISTRY:null):runtimeConfig?.registry??null;
 let terminalId=process.env.TERMINAL_CHAT_ID;
 let runId=process.env.TERMINAL_CHAT_RUN_ID;
 if(runId&&!/^[a-zA-Z0-9_-]{1,128}$/.test(runId))throw Error('Invalid run binding');
@@ -56,6 +57,7 @@ const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd
 }}):null;
 const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),log));
 log('process',{terminalId,event:'start'});
+await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log});
 let nativeTextPromptId=null;
 const send=message=>{if(message.id===nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))nativeTextPromptId=null;process.stdout.write(JSON.stringify(message)+'\n');log('out',acpSummary(message));};
 let transportClosed=false;

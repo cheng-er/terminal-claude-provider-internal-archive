@@ -1,0 +1,4 @@
+node --check stage/terminal-chat/native-mcp-private-config.mjs -> exit=0
+node --check stage/terminal-chat/native-mcp-launch-trust.mjs -> exit=0
+node --check tests/m6-b-rework3.test.mjs -> exit=0
+files=3 failed=0

@@ -2,25 +2,64 @@ import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:
 import {hookSettings} from './hook-settings.mjs';
 import {nativeEnvironment,prepareNativeCli,assertLaunchBinding,commandFor} from './native-identity.mjs';
 import {verifiedNativeMcpLaunchConfig,assertNativeMcpLaunchContext} from './native-mcp-private-config.mjs';
-import {verifyLaunchProgram,assertLaunchCaCurrent,applyNodeExtraCa} from './native-mcp-launch-trust.mjs';
+import {verifyLaunchProgram,assertLaunchCaCurrent,applyNodeExtraCa,launchFileIdentity,sameLaunchFileIdentity,LAUNCH_STARTUP_BUDGET_MS,LAUNCH_TERMINATION_WAIT_MS} from './native-mcp-launch-trust.mjs';
 const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(!path.isAbsolute(job.registry??'')||!/^[a-zA-Z0-9_-]{1,128}$/.test(job.runId??''))throw Error('Invalid launch receipt location');
-let child,finished=false;
-function finish(code,error){if(finished)return;finished=true;const target=path.join(job.registry,'launch',job.runId+'.exit.json'),temp=target+'.tmp';fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(temp,JSON.stringify({runId:job.runId,agentId:job.agentId,code,error:error?.message,pid:child?.pid,exitedAt:new Date().toISOString()}));fs.renameSync(temp,target);if(error)console.error('Claude launch failed:',error.message);process.exitCode=code??1;}
+const deadline=Date.now()+LAUNCH_STARTUP_BUDGET_MS,spawnRetry={attempts:5,delayMs:200};
+let child=null,finished=false,programProof=null,terminating=false,spawnPending=false,verifying=false,earlyExit;
+const launchError=(code,cause)=>{const error=Error(code);error.code=code;if(cause!==undefined)error.cause=cause;return error;};
+function finish(code,error,extra={}){if(finished)return;finished=true;const target=path.join(job.registry,'launch',job.runId+'.exit.json'),temp=target+'.tmp';fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(temp,JSON.stringify({runId:job.runId,agentId:job.agentId,code,error:error?.message,pid:child?.pid,...extra,...(programProof?{program:programProof}:{})}));fs.renameSync(temp,target);if(error)console.error('Claude launch failed:',error.message);process.exitCode=code??1;}
+function waitForSpawn(target,timeoutMs){
+ return new Promise(resolve=>{let done=false;const settle=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);};const timer=setTimeout(()=>settle({ok:false,error:launchError('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{reason:'SPAWN_TIMEOUT'})}),timeoutMs);target.once('spawn',()=>settle({ok:true}));target.once('error',error=>settle({ok:false,error}));});
+}
+function waitForExit(target,timeoutMs){
+ return new Promise(resolve=>{if(target.exitCode!==null&&target.exitCode!==undefined)return resolve(true);let done=false;const timer=setTimeout(()=>{if(!done){done=true;resolve(false);}},timeoutMs);target.once('exit',()=>{if(!done){done=true;clearTimeout(timer);resolve(true);}});});
+}
 try{
  if(!path.isAbsolute(job.program)||!Array.isArray(job.args)||!job.args.every(a=>typeof a==='string'))throw Error('Invalid launch job');
  assertLaunchBinding(job);let env=nativeEnvironment(job,process.env),bin=prepareNativeCli(job,path.resolve(process.argv[2]));
  const pathKey=Object.keys(env).find(k=>k.toLowerCase()==='path')??'PATH';env[pathKey]=bin+path.delimiter+(env[pathKey]??'');
  env.TERMINAL_CHAT_PASEO_COMMAND_FILE=path.join(bin,'paseo-command.json');
- const mcp=await verifiedNativeMcpLaunchConfig(job,()=>assertLaunchBinding(job));
+ const mcp=await verifiedNativeMcpLaunchConfig(job,()=>assertLaunchBinding(job),{deadline});
  if(mcp?.transport==='https'){const launchMode=assertLaunchBinding(job);assertNativeMcpLaunchContext(job,launchMode);}
  if(mcp)job.args.push('--mcp-config',mcp.path);
  if(job.hookPort){const settingsFile=path.join(job.registry,'launch',job.runId+'.settings.json');fs.writeFileSync(settingsFile,JSON.stringify(hookSettings({port:job.hookPort,runtimeFile:job.runtimeFile})));job.args.push('--settings',settingsFile);}
- if(mcp?.transport==='https'){
-  verifyLaunchProgram(job.program,mcp.claudePath,mcp.claudeSha256);
+ const policy=mcp?.transport==='https'?{claudeSha256:mcp.claudeSha256,claudeMinVersion:mcp.claudeMinVersion}:null;
+ if(policy){
+  programProof=verifyLaunchProgram(job.program,mcp.claudePath,policy,{deadline});
   assertLaunchCaCurrent(mcp.caPath,mcp.caSha256,mcp.tlsIdentity,mcp.tlsVerification,job.registry);
   env=applyNodeExtraCa(env,mcp.caPath,mcp.caSha256);
  }
- const command=commandFor(job.program,job.args);
- child=spawn(command.program,command.args,{cwd:job.cwd,stdio:'inherit',windowsHide:true,shell:false,windowsVerbatimArguments:command.windowsVerbatimArguments,env:{...env,TERMINAL_CHAT_TERMINAL_VISIBLE:job.terminalVisible?'1':'',TERMINAL_CHAT_MANAGED_AGENT:job.agentId,TERMINAL_CHAT_MANAGED_SESSION:job.acpSessionId,TERMINAL_CHAT_MANAGED_RUN:job.runId,TERMINAL_CHAT_LAUNCH_CWD:job.cwd,TERMINAL_CHAT_MANAGED_FRESH:job.freshSession?'1':'',TERMINAL_MIRROR_REGISTRY:job.registry,TERMINAL_CHAT_DAEMON_URL:job.url}});child.once('error',e=>finish(null,e));child.once('exit',code=>finish(code));
+ for(let attempt=1;;attempt++){
+  if(Date.now()>=deadline)throw launchError('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{reason:'DEADLINE',phase:'spawn',attempts:attempt-1});
+  const command=commandFor(programProof?.path??job.program,job.args);
+  spawnPending=true;verifying=true;earlyExit=undefined;
+  const candidate=spawn(command.program,command.args,{cwd:job.cwd,stdio:'inherit',windowsHide:true,shell:false,windowsVerbatimArguments:command.windowsVerbatimArguments,env:{...env,TERMINAL_CHAT_TERMINAL_VISIBLE:job.terminalVisible?'1':'',TERMINAL_CHAT_MANAGED_AGENT:job.agentId,TERMINAL_CHAT_MANAGED_SESSION:job.acpSessionId,TERMINAL_CHAT_MANAGED_RUN:job.runId,TERMINAL_CHAT_LAUNCH_CWD:job.cwd,TERMINAL_CHAT_MANAGED_FRESH:job.freshSession?'1':'',TERMINAL_MIRROR_REGISTRY:job.registry,TERMINAL_CHAT_DAEMON_URL:job.url}});
+  child=candidate;
+  candidate.once('exit',code=>{earlyExit=code;if(spawnPending||terminating||verifying)return;finish(code,undefined,{exitedAt:new Date().toISOString()});});
+  const spawned=await waitForSpawn(candidate,Math.max(1,Math.min(2000,deadline-Date.now())));
+  spawnPending=false;
+  if(!spawned.ok){
+   const code=spawned.error?.code;
+   if(code!=='ENOENT'&&code!=='EBUSY')throw spawned.error;
+   if(attempt>=spawnRetry.attempts||Date.now()>=deadline)throw launchError('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{phase:'spawn',attempts:attempt,last:code});
+   await new Promise(resolve=>setTimeout(resolve,Math.max(1,Math.min(spawnRetry.delayMs,deadline-Date.now()))));
+   if(policy)programProof=verifyLaunchProgram(job.program,mcp.claudePath,policy,{deadline});
+   continue;
+  }
+  let current=null;try{current=launchFileIdentity(programProof.path);}catch{}
+  if(programProof&&!sameLaunchFileIdentity(programProof.identity,current)){
+   terminating=true;const detectedAt=new Date().toISOString();let killResult=false,killError=null;
+   try{killResult=candidate.kill();}catch(error){killError=error?.message??String(error);}
+   const confirmed=earlyExit!==undefined||await waitForExit(candidate,LAUNCH_TERMINATION_WAIT_MS);
+   const termination={requested:true,killResult,confirmed,...(killError?{error:killError}:{})};
+   verifying=false;
+   if(confirmed)finish(null,launchError('MCP_LAUNCH_PROGRAM_CHANGED',{termination}),{exitedAt:new Date().toISOString(),termination});
+   else{finish(null,launchError('MCP_LAUNCH_PROGRAM_TERMINATION_UNCONFIRMED',{termination}),{detectedAt,termination});process.exit(1);}
+   break;
+  }
+  verifying=false;
+  if(earlyExit!==undefined)finish(earlyExit,undefined,{exitedAt:new Date().toISOString()});
+  break;
+ }
 }catch(e){finish(null,e);}

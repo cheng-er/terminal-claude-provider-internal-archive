@@ -1,8 +1,8 @@
 # 对话优先的终端 Claude
 
-部署工具增加可选 `--claude-path <已核实的可执行文件绝对路径>`。提供此参数才启用 managedEnabled 和 hiddenTerminal；无默认猜测路径。部署仍默认 dry-run，沿用原有备份、回退和 reload 规则。
+部署工具增加可选 `--claude-path <已核实的可执行文件绝对路径>`。提供此参数才启用 managedEnabled 和 hiddenTerminal；无默认猜测路径。默认运行时按 Authenticode 签名者（`CN="Anthropic, PBC"`）和实际执行文件的 FileVersion（不低于 `claudeMinVersion`）校验，Claude 自动更新换哈希不会拒绝启动；额外提供 `--claude-sha256 <64 位小写十六进制>` 时保持严格哈希模式。部署还可用 `--paseo-root` 指定可信 Paseo 安装根，默认 `C:\Program Files\Paseo`，写入 runtime 的 `paseoInstallRoot`。部署仍默认 dry-run，沿用原有备份、回退和 reload 规则。
 
-当前安装基线为 M5-3g（B3g），匹配 Paseo 0.15.2。runtime 的 `claudePath` / `claudeArgs` 通过 argv、shell:false 启动。假程序测试可配置 Node 路径与 fake 脚本参数；真实路径由部署方明确提供。provider env 必须指向同一个 runtime、registry、daemon URL 和 Paseo config。隔离 runner 用于独立验收，测试工具不随安装包分发，不用于线上配置。
+当前安装基线为 M5-3g（B3g），匹配 Paseo 0.15.2。runtime 的 `claudePath` / `claudeMinVersion` / `claudeArgs` / `paseoInstallRoot` 通过 argv、shell:false 启动；旧 runtime 的 `claudeSha256` 仍按严格哈希兼容。模型缓存清单只从 `paseoInstallRoot` 内的 `resources/app.asar` 读取，在独立子进程求值；读取或结构校验失败回退 vendor。假程序测试可配置 Node 路径与 fake 脚本参数；真实路径由部署方明确提供。provider env 必须指向同一个 runtime、registry、daemon URL 和 Paseo config。隔离 runner 用于独立验收，测试工具不随安装包分发，不用于线上配置。
 
 真实终端在 background 工作区，cwd 保持项目目录。`/show-terminal` 为本对话命令，不送入 Claude；它在项目工作区创建快照刷新式只读查看终端。输入、回车、Esc 均不转发；关闭查看终端不影响真实终端。查看器会用终端输出设置自己的标题，以保持与正式 renameTerminal 设置的名称一致。
 
@@ -12,7 +12,7 @@ effectiveOptions 表示当前进程的 argv；pendingOptions 表示下次启动�
 
 恢复使用当前已确认 Claude UUID 的 --resume。daemon 异常重启若终端仍在则只接管；丢失终端时保持 stopped，下一条人工消息才恢复。自动续做按既有保留字、当前进程 load 后第一条、120 秒三个条件过滤，每会话每进程最多一次，重发放行；传统 terminal-first 也使用同一规则。
 
-Windows 的 --claude-path 只接受 .exe。若提供 npm 的 claude.cmd、claude.bat 或无扩展名 shim，会仅在同包 bin/claude.exe 或 shim 目录的 node_modules/@anthropic-ai/claude-code/bin/claude.exe 查找；找不到即报错，不通过 shell 执行。dry-run 显示最终 claudePath。
+Windows 的 --claude-path 接受 .exe；也接受 npm 的 claude.cmd、claude.bat、claude.ps1 或无扩展名 shim，并仅在同包 bin/claude.exe 或 shim 目录的 node_modules/@anthropic-ai/claude-code/bin/claude.exe 查找；找不到即报错，不通过 shell 执行。启动时再解析 realpath，签名校验和 spawn 使用同一 realpath。dry-run 显示最终 claudePath。
 
 要关闭受管模式，使用 deploy.mjs 原有的显式 --settings、--config、--state、--url 参数，加 --managed off；先预览，再 --apply。它关闭 managedEnabled/hiddenTerminal，provider 回到传统路径；不终止正在运行的终端。受管启用时 provider.env 明确配置 TERMINAL_CHAT_LOG_DIR。
 

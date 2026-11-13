@@ -1,9 +1,9 @@
-import {getClaudeManifestModels,normalizeClaudeRuntimeModelId} from './vendor/claude-model-manifest.mjs';
+import {normalizeClaudeRuntimeModelId} from './vendor/claude-model-manifest.mjs';
+import {getManifestModels} from './managed-contract.mjs';
 import {readUsageTokenTotal,readCompactionMetadata,ClaudeContextUsageState} from './vendor/claude-usage-rules.mjs';
 const fields={input_tokens:'inputTokens',output_tokens:'outputTokens',cache_creation_input_tokens:'cacheCreationInputTokens',cache_read_input_tokens:'cacheReadInputTokens'};
 const valid=value=>Number.isSafeInteger(value)&&value>=0;
-const models=getClaudeManifestModels();
-export const modelCapacity=id=>typeof id==='string'&&id.trim().toLowerCase().endsWith('[1m]')?1000000:models.find(m=>m.id===normalizeClaudeRuntimeModelId(id))?.contextWindowMaxTokens;
+export const modelCapacity=id=>typeof id==='string'&&id.trim().toLowerCase().endsWith('[1m]')?1000000:(getManifestModels().find(m=>m.id===id)??getManifestModels().find(m=>m.id===normalizeClaudeRuntimeModelId(id)))?.contextWindowMaxTokens;
 export class UsageMapper{
  #seen=new Set();#snapshot=null;#size;#model;
  constructor({contextWindowSize,getContextWindowSize,model,getModel}={}){

@@ -120,6 +120,9 @@ function syncRules(targetDirectory=destination,source,sourceVersion){
  const versionFile=path.join(targetDirectory,'VERSION.json'),manifest=JSON.parse(fs.readFileSync(versionFile,'utf8'));
  const sourceManifest=fs.readFileSync(path.join(source,'providers/claude/model-manifest.js'));
  const pinned=path.join(targetDirectory,'claude-model-manifest.mjs');
+ // The pinned vendor manifest is the offline fallback when the installed Paseo
+ // app.asar cannot be read. Keep the equality check so a fallback change is an
+ // explicit, reviewed upgrade rather than silently following the source tree.
  if(fs.existsSync(pinned)&&!sourceManifest.equals(fs.readFileSync(pinned)))throw Error('Pinned model manifest differs; review upgrade before syncing');
  if(!fs.existsSync(pinned))added['claude-model-manifest.mjs']=sourceManifest;
  manifest.pureRules={source:'Paseo '+sourceVersion+' read-only source',sourceAgentSha256:createHash('sha256').update(agent).digest('hex'),modelManifestSha256:createHash('sha256').update(sourceManifest).digest('hex'),entries:Object.keys(added).filter(n=>n.endsWith('.mjs'))};
