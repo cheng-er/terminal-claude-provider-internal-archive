@@ -343,3 +343,16 @@ stop 收尾新增只读残留扫描：命令行含本次 run 根且不在资源�
 **检查**：PS 语法 8/8、改动 mjs `node --check` 8/8；`git -c core.whitespace=cr-at-eol diff --check f106ae8 HEAD` exit 0；`git diff 411868a HEAD -- stage` 0 bytes；新 suite 系统 Node 8/8、Node24 8/8；HTTPS16 16/16。证据 `artifacts/m6-https-e2e/DS5-rework4b/`。
 
 **补充边界**：父链上限 4 跳是固定值，较长但合法的链会被拒（当前实际链 3 节点）；official=ok 后等 daemon 根最多 15s，不保证所有子进程在窗口内退完；probe 契约只接受整数退出码，非整数/空值一律 `PROBE_EXIT_UNKNOWN`。
+
+### 12.2 N4（ExitCode 类型判定收口）
+
+基线 `c10952c`；只改 `tests/m6/run-https-probe.ps1` 与 `tests/m6/wrapper-negative-simulation.ps1`，无 mjs 改动，未跑真实 start/stop。
+
+- 旧行为：`$probe.ExitCode` 只判非 null，随后 `[int]$rawExit`，`0.4`、`$false`、`'0'` 均变成 0；无退出码文件/ResultFile 时 wrapper 假绿。
+- 现行为（`run-https-probe.ps1:27-44`）：ExitCode 必须是 `sbyte/byte/int16/uint16/int32/uint32/int64/uint64` 之一且在 Int32 范围内才采用；`$null`、小数、布尔、字符串（空白或数字）一律无效 → `PROBE_EXIT_UNKNOWN`。退出码文件仍先过 `^\d+$`，再用 `[bigint]` 解析并核 Int32 范围；超范围同样 `PROBE_EXIT_UNKNOWN`，不静默截断。判定用 `-is` 与数值比较，不用 `-as [int]`/`[int]` 强转或 try/catch 吞异常。
+- `wrapper-negative-simulation.ps1` 由“exit-unknown”扩展为 10 例：原 3 例（stale-exit7、nonce-mismatch、exit-unknown）+ 新增 fraction(0.4)、boolean(`$false`)、string-number(`'0'`)、string-blank(`' '`)、file-overflow(99999999999)，对照 int 0→0、int 7→7。修后 10/10，exit 0。
+- 对 c10952c 红（`wrapper-negative-red-c10952c.log`，exit 1）：fraction/boolean/string-number 均 exit 0；file-overflow exit 1 但无 `PROBE_EXIT_UNKNOWN`（转换异常），四例均判失败；string-blank 在基线已被 catch 成 unknown，不属本轮回归；对照 0/7 通过。
+- 其余模拟：recorder-to-stop 5/5、stop-https 2/2、listener-chain 7/7、official-failure 5/5，均 exit 0。PS 语法 `run-https-probe.ps1`、`wrapper-negative-simulation.ps1` 均通过；`git -c core.whitespace=cr-at-eol diff --check c10952c` exit 0；`git diff 411868a -- stage` 0 bytes。
+- 边界：进程 ExitCode 为 `uint32/uint64` 且超过 Int32 max 时按 unknown 拒绝（不截断）；退出码文件负值因 `^\d+$` 仍按 invalid 拒绝；只有实际整数值会被 `exit`。
+
+证据：`artifacts/m6-https-e2e/DS5-rework4c/`。

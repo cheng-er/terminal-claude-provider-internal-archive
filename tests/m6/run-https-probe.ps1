@@ -26,10 +26,23 @@ try{Wait-Process -Id $probe.Id -Timeout $TimeoutSec -ErrorAction Stop}
 catch{try{Stop-Process -Id $probe.Id -Force}catch{};throw ('Probe timed out after '+$TimeoutSec+'s: '+$Name)}
 $probe.Refresh()
 $processExitCode=$null
-try{$rawExit=$probe.ExitCode;if($null -ne $rawExit){$processExitCode=[int]$rawExit}}catch{$processExitCode=$null}
+$rawExit=$probe.ExitCode
+if($null -ne $rawExit){
+ $integerTypes=@([sbyte],[byte],[int16],[uint16],[int32],[uint32],[int64],[uint64])
+ $isInteger=$false
+ foreach($integerType in $integerTypes){if($rawExit -is $integerType){$isInteger=$true;break}}
+ if($isInteger -and $rawExit -ge [int]::MinValue -and $rawExit -le [int]::MaxValue){$processExitCode=[int]$rawExit}
+}
 $exitCode=$null
 $probeExitValid=$false
-if(Test-Path -LiteralPath $probeExitFile){$probeExit=(Get-Content -Raw -LiteralPath $probeExitFile).Trim();if($probeExit -notmatch '^\d+$'){throw ('Probe exit code invalid: '+$probeExit)};$exitCode=[int]$probeExit;$probeExitValid=$true}
+if(Test-Path -LiteralPath $probeExitFile){
+ $probeExit=(Get-Content -Raw -LiteralPath $probeExitFile).Trim()
+ if($probeExit -notmatch '^\d+$'){throw ('Probe exit code invalid: '+$probeExit)}
+ $probeExitValue=[bigint]::Parse($probeExit)
+ if($probeExitValue -lt [int]::MinValue -or $probeExitValue -gt [int]::MaxValue){throw 'PROBE_EXIT_UNKNOWN'}
+ $exitCode=[int]$probeExitValue
+ $probeExitValid=$true
+}
 if(-not $probeExitValid){
  if($null -eq $processExitCode){throw 'PROBE_EXIT_UNKNOWN'}
  $exitCode=$processExitCode
