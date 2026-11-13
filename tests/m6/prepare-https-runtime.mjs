@@ -66,5 +66,5 @@ const report={
  wrongCa,lock:{acquired:true,released:lockReleased,pid:process.pid}
 };
 writeJson(path.join(evidence,'prepare.json'),report);
-writeJson(path.join(root,'run.json'),{version:1,runId:report.runId,root,registry,privateRoot,fakeRoot,logs,evidence,ports:report.ports,daemonUrl:'ws://127.0.0.1:'+daemonPort+'/ws',hookPort,httpsPort,runtimeFile,tlsRef:ref,claudePath,claudeSha256,wrongCa});
+writeJson(path.join(root,'run.json'),{version:1,runId:report.runId,root,home:path.join(root,'home'),registry,privateRoot,fakeRoot,logs,evidence,ports:report.ports,daemonUrl:'ws://127.0.0.1:'+daemonPort+'/ws',hookPort,httpsPort,runtimeFile,tlsRef:ref,claudePath,claudeSha256,wrongCa});
 console.log(JSON.stringify({ok:true,root,registry,privateRoot,httpsPort,tlsRef:ref,caSha256:report.materials.caSha256,leafSha256:report.materials.leafSha256,leafSpkiSha256:report.materials.leafSpkiSha256,claudeSha256,wrongCa,lockReleased},null,2));

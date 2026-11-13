@@ -1,0 +1,10 @@
+{
+    "daemonCreationDate":  "2026-11-13T03:53:00.8765243Z",
+    "daemonPid":  300001,
+    "ports":  {
+                  "hook":  33002,
+                  "daemon":  33001,
+                  "https":  33003
+              },
+    "daemonCommandLine":  "owned-daemon"
+}

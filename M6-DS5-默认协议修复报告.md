@@ -249,3 +249,73 @@ stop 收尾新增只读残留扫描：命令行含本次 run 根且不在资源�
 - 真实 run：M1 正常 CA+错误 CA 1 次、M2 1 次、M3 stop 1 次；均经新 stop 的官方 shutdown 收尾，`officialShutdown.status=ok`，0 残留端口/0 残留进程。证据 `DS5-rework3/M1`、`M2`、`M3-stop`。
 - 新 suite：Node24 8/8；系统 Node 首次受负载影响 T3 p95 592.67ms（单次红，fail 未隐藏），重跑 8/8、p95 64.35ms；HTTPS16 16/16。日志 `new-suites-system.log`、`new-suites-system-retry.log`、`new-suites-node24.log`、`https16.log`。
 - 产品未改；`git diff a1c9ae4 HEAD -- stage` 为空。证据目录 `artifacts/m6-https-e2e/DS5-rework3/`。
+
+## 12. 返工 4（R1/R2/R3，只修隔离测试工具）
+
+基线 `411868a`；产品未改。新增共用身份模块 `tests/m6/https-process-identity.ps1`，改写 `start-https.ps1`、`record-https-processes.ps1`、`stop-https.ps1`、`shutdown-https-daemon.mjs`，并把四个验收负例迁入仓库。
+
+### R1 进程身份：一处实现、两处共用
+
+- `https-process-identity.ps1:13` 读 start.json（缺失/空/解析失败 → `START_MANIFEST_INVALID`）；`:28` 要求 PID、CreationDate、CommandLine 均有值，否则 `ROOT_IDENTITY_MISSING`；`:39` 三项完全一致才通过；`:48` 只从核验根 BFS，子进程 CreationDate 早于父进程即不登记且不从它继续扩展。
+- `start-https.ps1:102-112` 先写 start.json（原子替换），再调用共用 `Record-Tree -StartFile` 做初始登记，然后启动 recorder 并补 recorderPid。初始根不再只凭 PID。
+- `record-https-processes.ps1:9-14` 每轮先读 start.json、核对 daemonPid，再调用同一模块；任一失败抛原因码并非零退出。start.json 不存在时不再 `continue` 空转。
+- start.json 增加 `home`；`prepare-https-runtime.mjs:69` 的 run.json 同步写 `home`。两者只用于 R2 目标核对。
+
+### R2 官方关闭：先核目标，核不过就不发
+
+选择在 `shutdown-https-daemon.mjs` 内实现（`https-shutdown-target.mjs` 为纯校验模块）。`shutdown-https-daemon.mjs:42` 在任何 import/连接之前完成 `evaluateShutdownTarget`，`:45-46` 再核对监听者；拒绝时只写 `SHUTDOWN_TARGET_REJECTED:<原因>` 并 exit 2。
+
+- `https-shutdown-target.mjs:12`：start/run 都存在且可解析、root 都等于本次根、`run.daemonUrl===start.daemonUrl`；协议只允许 `ws:`，主机名严格 `127.0.0.1`，端口等于 start.ports.daemon 且不在 16868/18468/19660/19468/19662；start.home 与 run.home 一致且位于本次根内；根身份三字段齐全。
+- `https-shutdown-target.mjs:49`：监听端口只能有一个 PID；从监听进程沿父链回溯到 start.json 记录的 daemon 根，要求根 PID/CreationDate/CommandLine 完全一致、每一级父子 PID 连续、子创建时间不早于父、名称在允许集合内。实际架构中监听者是 daemon-worker（根的子孙），因此“本次 daemon”按已核验根树判定，而不是要求监听 PID 等于根 PID。
+- 竞态边界：校验完成到 `shutdownServer()` 发出之间仍有窗口，未消除；以 start/run/端口/home/根树全部通过为前提，未声称把它降为零。
+
+### R3 返回判据
+
+`stop-https.ps1:13-33` 记录 status/reason/detail；`:102` 在残留与端口检查之后，只要 run.json 存在且官方状态不是 ok 就抛错并非零退出。失败/超时/被 R2 拒绝均如此；本地按 R1 核验资源的清理照旧执行，不改变非零结果。`run.json` 不存在（仅模拟根）时 official=skipped，不触发该判据；真实 run 由 prepare 必写 run.json。
+
+### 负例：先红后绿
+
+新负例全部用函数替身/无网络 stub，不碰真实进程、不连网络。对 411868a（临时副本 `red-411868a/`）与修后仓库各跑一次：
+
+| 测试 | 411868a（红） | 修后（绿） | 覆盖 |
+|---|---|---|---|
+| `simulate-missing-root.ps1` | exit 1；4/4 未通过（缺字段登记了 300002；空字段/缺文件/坏文件未按原因码拒绝） | exit 0；4/4 | 缺字段、空字段、start.json 缺失、解析失败 |
+| `simulate-initial-record-tree.ps1` | exit 1；2/3 未通过（复用根加入 300099；早于父的 300098/300099 被加入） | exit 0；3/3 | 根 PID 复用、子创建早于父、正常子树 |
+| `test-shutdown-target.py` | exit 1；13 个负例全部 exit 0 且调用 stub shutdown | exit 0；14/14 | 16868、另四个禁用端口、非 loopback、localhost、IPv6、协议、端口不一致、home 不一致/越界、监听者非本次 daemon、正例 |
+| `simulate-official-failure.ps1` | exit 1；failed/timeout/rejected 均 stop 0 | exit 0；4/4 | failed、timeout、rejected 均非零；ok 正例 0 |
+
+原有用例保持绿：`recorder-to-stop-simulation.ps1` 5/5、`stop-https-simulation.ps1` 2/2、`wrapper-negative-simulation.ps1` 2/2。`review-recorder-spoof.ps1` 不在本仓库，未迁入。
+
+### 变异辨错
+
+| 变异 | 结果 |
+|---|---|
+| 身份比较接受空值（`accept-empty/`） | `simulate-missing-root` 红：missing-field 登记了 300002、原因码不符；empty-field 原因码不符 |
+| 去掉子进程创建时间检查（`remove-child-time/`） | `simulate-initial-record-tree` 红：child-before-parent 加入 300098/300099 |
+| 去掉 R2 第 2 条（协议/主机/端口/禁用端口，`remove-r2-condition2/`） | `test-shutdown-target` 红：5 个禁用端口、非 loopback、localhost、IPv6、wss、端口不一致共 10 例失败 |
+
+### 真实 run（默认设置，负例全绿后）
+
+开场 Claude `2.1.323 (Claude Code)`，SHA256 `5064e6e0572dca86257363ca04d48653eef20ef27f1bd04b504ed7199ed3fd13`。未设置 `MCP_PROTOCOL_NEGOTIATION`、`MCP_TIMEOUT`、`MCP_CONNECT_TIMEOUT_MS`；每轮 start→probe→stop。
+
+- M1 `ds5r4-m1-200409`（`-WrongCa`）：normal 5 个请求，discover/initialize/tools 均 200 且 bearer 正确、Claude Connected；错误 CA 完整时段 0 请求、0 bearer、无 Connected；probe exit 0；stop exit 0，official=ok，residuals=0。
+- M2 `ds5r4-m2-200457`：探针 25/25；probe exit 0；stop exit 0，official=ok，residuals=0。
+- M3 stop `ds5r4-m3stop-200744`：探针 6/6、receipts=4、unknown=0、binding 仍 running；probe exit 0；stop exit 0，official=ok，residuals=0。
+- 首次 M3（`ds5r4-m3stop-200634`）在 `nativeRunStatus` 断言处失败（rows 为空），且 `run-https-probe.ps1` 因 Start-Process 的 ExitCode 为空把失败报成 0；重跑改为直接 `Start-Process -Wait` 取真实退出码后通过。首次 M1（`ds5r4-m1-195853`）因当时 R2 要求监听 PID 等于根 PID 被拒（实际监听者是 daemon-worker），补“监听者到已核验根的父链”判定后重跑通过。两次失败 run 的残留进程已按记录身份人工清理，未新增按命令行结束规则。
+- 清理复核：所有 `ds5r4-*` run 的端口 0 监听、0 匹配进程；16868 前后监听列表不变。证据 `cleanup-check.json`、`port16868-now.json`。
+
+### 静态与回归
+
+- PowerShell 逐文件 `ScriptBlock.Create` 7/7；改动 mjs `node --check` 4/4；`git -c core.whitespace=cr-at-eol diff --check 411868a` exit 0。
+- 新 suite（admission+discover）系统 Node 8/8、固定 Node24 8/8；HTTPS coordinator 16/16。T3 p95 系统 92.19ms、Node24 92.62ms。
+- `git diff 411868a HEAD -- stage` 为空。
+
+### 剩余边界
+
+- R2 校验与发送之间的竞态窗口仍在，未消除。
+- 监听者判定覆盖“已核验根的任何后代”，因为实际 listener 是 daemon-worker；根身份仍按 start.json 三项严格核对。
+- `run.json` 不存在时 official=skipped（仅模拟根；真实 run 不会缺）。删除 run.json 可绕过“官方必须 ok”，属测试工具边界。
+- recorder 在官方关闭使 daemon 退出后会以 `ROOT_IDENTITY_MISMATCH` 非零退出；这是 R1 的预期行为，stop 不把 recorder 退出码作为残留判据。
+- 未验层沿用前几轮：真实模型/UI、launcher 启动原 Claude 完整会话、Electron 全产品链、长时并发、证书轮换、旧会话迁移。
+
+证据目录：`artifacts/m6-https-e2e/DS5-rework4/`（红/绿/变异/真实 run 日志、cleanup-check、syntax）。

@@ -22,6 +22,7 @@ $root=[IO.Path]::GetFullPath((Join-Path $base $RunId))
 if(-not $root.StartsWith($base+[IO.Path]::DirectorySeparatorChar)){throw 'Unsafe run root'}
 if(Test-Path $root){throw "Run root already exists: $root"}
 foreach($dir in @($root,(Join-Path $root 'home'),(Join-Path $root 'registry'),(Join-Path $root 'fake'),(Join-Path $root 'logs'),(Join-Path $root 'evidence'))){New-Item -ItemType Directory -Force $dir|Out-Null}
+. (Join-Path $PSScriptRoot 'https-process-identity.ps1')
 $resources=New-Object System.Collections.Generic.List[object]
 $recordNames=@('Paseo.exe','node.exe','conhost.exe','esbuild.exe','cmd.exe')
 function Add-ProcessRecord($process){
@@ -32,23 +33,24 @@ function Add-ProcessRecord($process){
  if($created -is [datetime]){$created=$created.ToUniversalTime().ToString('o')}else{$created=[string]$created}
  $resources.Add([pscustomobject]@{ProcessId=$pidValue;ParentProcessId=[int]$process.ParentProcessId;CreationDate=$created;CommandLine=[string]$process.CommandLine})
 }
-function Record-Tree($rootPid){
- $all=Get-CimInstance Win32_Process
- $owned=New-Object System.Collections.Generic.HashSet[int]
- [void]$owned.Add([int]$rootPid)
- $changed=$true
- while($changed){
-  $changed=$false
-  foreach($process in $all){
-   if($owned.Contains([int]$process.ParentProcessId) -and -not $owned.Contains([int]$process.ProcessId)){[void]$owned.Add([int]$process.ProcessId);$changed=$true}
-  }
- }
- foreach($process in $all){if($owned.Contains([int]$process.ProcessId) -and $process.Name -in $recordNames){Add-ProcessRecord $process}}
+function Save-JsonAtomic([string]$Path,$Value,[int]$Depth){
+ $json=$null
+ if($null -eq $Value){$json='null'}
+ elseif($Value -is [array] -and $Value.Count -eq 0){$json='[]'}
+ else{$json=ConvertTo-Json -InputObject $Value -Depth $Depth}
+ $temp=$Path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+ [IO.File]::WriteAllText($temp,$json,[Text.UTF8Encoding]::new($false))
+ Move-Item -LiteralPath $temp -Destination $Path -Force
+}
+function Record-Tree([string]$StartFile){
+ $all=@(Get-CimInstance Win32_Process)
+ $tree=Get-M6VerifiedProcessTree -StartFile $StartFile -Processes $all -AllowedNames $recordNames
+ if(-not $tree.ok){throw $tree.reason}
+ foreach($process in $tree.members){Add-ProcessRecord $process}
 }
 function Save-Resources {
  $array=$resources.ToArray()
- if($array.Count -eq 0){'[]'|Set-Content -Encoding UTF8 (Join-Path $root 'resources.json')}
- else{$array|ConvertTo-Json -Depth 6|Set-Content -Encoding UTF8 (Join-Path $root 'resources.json')}
+ Save-JsonAtomic (Join-Path $root 'resources.json') $array 6
 }
 $holder=$null;$daemon=$null
 try{
@@ -97,12 +99,17 @@ try{
   Start-Sleep -Milliseconds 500
  }
  if(-not $listening){throw 'Isolated daemon startup timed out'}
- Record-Tree $daemon.Id
+ $startFile=Join-Path $root 'start.json'
+ $daemonCreation=$(if($daemonInfo.CreationDate -is [datetime]){$daemonInfo.CreationDate.ToUniversalTime().ToString('o')}else{[string]$daemonInfo.CreationDate})
+ $start=@{version=1;runId=$RunId;root=$root;home=(Join-Path $root 'home');ports=@{daemon=$DaemonPort;hook=$HookPort;https=$HttpsPort};daemonUrl=$daemonUrl;daemonPid=$daemon.Id;daemonCommandLine=[string]$daemonInfo.CommandLine;daemonCreationDate=$daemonCreation;startedAt=(Get-Date).ToUniversalTime().ToString('o');holderPid=if($holder){$holder.Id}else{$null};occupiedHttps=[bool]$OccupyHttpsPort;launcherGate=[bool]$LauncherGate;wrongCa=[bool]$WrongCa;claudeRealPath=$ClaudePath;recorderPid=$null}
+ Save-JsonAtomic $startFile $start 8
+ Record-Tree -StartFile $startFile
+ Save-Resources
  $recorder=Start-Process 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $PSScriptRoot 'record-https-processes.ps1'),'-Root',$root,'-DaemonPid',$daemon.Id) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $root 'logs/recorder.stdout.log') -RedirectStandardError (Join-Path $root 'logs/recorder.stderr.log')
  $recorderInfo=Get-CimInstance Win32_Process -Filter "ProcessId=$($recorder.Id)";Add-ProcessRecord $recorderInfo
  Save-Resources
- $start=@{version=1;runId=$RunId;root=$root;ports=@{daemon=$DaemonPort;hook=$HookPort;https=$HttpsPort};daemonUrl=$daemonUrl;daemonPid=$daemon.Id;daemonCommandLine=[string]$daemonInfo.CommandLine;daemonCreationDate=$(if($daemonInfo.CreationDate -is [datetime]){$daemonInfo.CreationDate.ToUniversalTime().ToString('o')}else{[string]$daemonInfo.CreationDate});startedAt=(Get-Date).ToUniversalTime().ToString('o');holderPid=if($holder){$holder.Id}else{$null};occupiedHttps=[bool]$OccupyHttpsPort;launcherGate=[bool]$LauncherGate;wrongCa=[bool]$WrongCa;claudeRealPath=$ClaudePath;recorderPid=$recorder.Id}
- [IO.File]::WriteAllText((Join-Path $root 'start.json'),($start|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
+ $start.recorderPid=$recorder.Id
+ Save-JsonAtomic $startFile $start 8
  Write-Output $root
 }catch{
  if($daemon){try{$daemon.Refresh();if(-not $daemon.HasExited){Stop-Process -Id $daemon.Id -Force}}catch{}}

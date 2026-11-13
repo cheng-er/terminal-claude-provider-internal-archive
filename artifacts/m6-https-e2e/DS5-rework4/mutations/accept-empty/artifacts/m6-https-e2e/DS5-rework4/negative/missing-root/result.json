@@ -1,0 +1,53 @@
+﻿{
+    "cases":  [
+                  {
+                      "name":  "missing-field",
+                      "passed":  false,
+                      "exitCode":  1,
+                      "timedOut":  false,
+                      "expectedReason":  "ROOT_IDENTITY_MISSING",
+                      "reasonMatched":  false,
+                      "childRegistered":  true,
+                      "observed":  [
+                                       null
+                                   ]
+                  },
+                  {
+                      "name":  "empty-field",
+                      "passed":  false,
+                      "exitCode":  1,
+                      "timedOut":  false,
+                      "expectedReason":  "ROOT_IDENTITY_MISSING",
+                      "reasonMatched":  false,
+                      "childRegistered":  false,
+                      "observed":  [
+                                       null
+                                   ]
+                  },
+                  {
+                      "name":  "start-missing",
+                      "passed":  true,
+                      "exitCode":  1,
+                      "timedOut":  false,
+                      "expectedReason":  "START_MANIFEST_INVALID",
+                      "reasonMatched":  true,
+                      "childRegistered":  false,
+                      "observed":  [
+                                       null
+                                   ]
+                  },
+                  {
+                      "name":  "start-invalid",
+                      "passed":  true,
+                      "exitCode":  1,
+                      "timedOut":  false,
+                      "expectedReason":  "START_MANIFEST_INVALID",
+                      "reasonMatched":  true,
+                      "childRegistered":  false,
+                      "observed":  [
+                                       null
+                                   ]
+                  }
+              ],
+    "passed":  false
+}

@@ -10,7 +10,7 @@ $resourcesFile=Join-Path $root 'resources.json'
 $resources=@()
 if(Test-Path $resourcesFile){$parsed=Get-Content -Raw -Encoding UTF8 $resourcesFile|ConvertFrom-Json;$resources=@($parsed)}
 function Stamp($process){if(-not $process){return $null};$created=$process.CreationDate;if($created -is [datetime]){return $created.ToUniversalTime().ToString('o')};return [string]$created}
-$official=@{enabled=$false;status='skipped';exitCode=$null}
+$official=@{enabled=$false;status='skipped';exitCode=$null;reason='NO_RUN_MANIFEST';detail=''}
 if(Test-Path -LiteralPath (Join-Path $root 'run.json')){
  $official.enabled=$true
  $officialLog=Join-Path $root 'logs/official-stop.log';New-Item -ItemType Directory -Force (Join-Path $root 'logs')|Out-Null
@@ -18,15 +18,21 @@ if(Test-Path -LiteralPath (Join-Path $root 'run.json')){
  $env:ELECTRON_RUN_AS_NODE='1';$env:NODE_OPTIONS='';$env:M6_HTTPS_ROOT=$root
  try{
   $officialProcess=Start-Process 'C:\Program Files\Paseo\Paseo.exe' -ArgumentList @('"C:\Program Files\Paseo\resources\app.asar.unpacked\dist\daemon\node-entrypoint-runner.js"','node-script',('"'+((Join-Path $PSScriptRoot 'shutdown-https-daemon.mjs'))+'"')) -WindowStyle Hidden -PassThru -RedirectStandardOutput $officialLog -RedirectStandardError ($officialLog+'.err')
-  try{Wait-Process -Id $officialProcess.Id -Timeout 30 -ErrorAction Stop}catch{try{Stop-Process -Id $officialProcess.Id -Force}catch{};$official.status='timeout'}
+  try{Wait-Process -Id $officialProcess.Id -Timeout 30 -ErrorAction Stop}catch{try{Stop-Process -Id $officialProcess.Id -Force}catch{};$official.status='timeout';$official.reason='TIMEOUT'}
   if($official.status -ne 'timeout'){
    try{$officialProcess.Refresh();$official.exitCode=$officialProcess.ExitCode}catch{}
-   $officialText='';if(Test-Path -LiteralPath $officialLog){try{$officialText=Get-Content -Raw -LiteralPath $officialLog}catch{}}
-   if($officialText -match '"ok"\s*:\s*true'){$official.status='ok'}
-   elseif($null -ne $official.exitCode){$official.status=if($official.exitCode -eq 0){'ok'}else{'failed'}}
-   else{$official.status='failed'}
+   $stdout='';$stderr=''
+   if(Test-Path -LiteralPath $officialLog){try{$stdout=Get-Content -Raw -LiteralPath $officialLog}catch{}}
+   if(Test-Path -LiteralPath ($officialLog+'.err')){try{$stderr=Get-Content -Raw -LiteralPath ($officialLog+'.err')}catch{}}
+   $official.detail=($stdout+"`n"+$stderr).Trim()
+   if($official.detail.Length -gt 2000){$official.detail=$official.detail.Substring(0,2000)}
+   if($official.detail -match 'SHUTDOWN_TARGET_REJECTED:([A-Za-z0-9_]+)'){$official.status='rejected';$official.reason=$Matches[1]}
+   elseif($official.detail -match '"ok"\s*:\s*true' -and ($null -eq $official.exitCode -or $official.exitCode -eq 0)){$official.status='ok';$official.reason=''}
+   elseif($null -eq $official.exitCode){$official.status='failed';$official.reason='EXIT_CODE_UNKNOWN'}
+   elseif($official.exitCode -eq 0){$official.status='failed';$official.reason='OK_MARKER_MISSING'}
+   else{$official.status='failed';$official.reason=('EXIT_'+$official.exitCode)}
   }
- }catch{$official.status='failed'}
+ }catch{$official.status='failed';$official.reason='HELPER_START_FAILED'}
  finally{$env:ELECTRON_RUN_AS_NODE=$oldElectron;$env:NODE_OPTIONS=$oldNodeOptions;$env:M6_HTTPS_ROOT=$oldRootEnv}
 }
 function Add-Record($process){
@@ -93,4 +99,5 @@ $result=@{version=1;root=$root;stoppedAt=(Get-Date).ToUniversalTime().ToString('
 [IO.File]::WriteAllText((Join-Path $root 'stop.json'),($result|ConvertTo-Json -Depth 10),[Text.UTF8Encoding]::new($false))
 if($remaining.Count -ne 0){throw "Owned listeners remain: $($remaining -join ',')"}
 if($residuals.Count -ne 0){throw "Residual run processes remain: $($residuals.ProcessId -join ',')"}
+if($official.enabled -and $official.status -ne 'ok'){throw "Official shutdown not ok: $($official.status) $($official.reason)"}
 Write-Output ('Stopped '+$root+' processes='+$checked.Count+' residual=0')

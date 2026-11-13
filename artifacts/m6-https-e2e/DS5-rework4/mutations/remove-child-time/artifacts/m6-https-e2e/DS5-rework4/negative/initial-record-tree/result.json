@@ -1,0 +1,55 @@
+﻿{
+    "cases":  [
+                  {
+                      "name":  "reused-root-pid",
+                      "passed":  true,
+                      "error":  "ROOT_IDENTITY_MISMATCH",
+                      "expectedReason":  "ROOT_IDENTITY_MISMATCH",
+                      "observed":  [
+                                       300001
+                                   ],
+                      "mustContain":  [
+
+                                      ],
+                      "mustNotContain":  [
+                                             300099
+                                         ]
+                  },
+                  {
+                      "name":  "child-before-parent",
+                      "passed":  false,
+                      "error":  null,
+                      "expectedReason":  "",
+                      "observed":  [
+                                       300001,
+                                       300098,
+                                       300099
+                                   ],
+                      "mustContain":  [
+
+                                      ],
+                      "mustNotContain":  [
+                                             300098,
+                                             300099
+                                         ]
+                  },
+                  {
+                      "name":  "normal-child",
+                      "passed":  true,
+                      "error":  null,
+                      "expectedReason":  "",
+                      "observed":  [
+                                       300001,
+                                       300002
+                                   ],
+                      "mustContain":  [
+                                          300002
+                                      ],
+                      "mustNotContain":  [
+
+                                         ]
+                  }
+              ],
+    "interface":  "StartFile",
+    "passed":  false
+}
