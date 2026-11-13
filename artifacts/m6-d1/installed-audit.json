@@ -1,0 +1,65 @@
+{
+  "base": "9cbac6f62a4a5660bec87dccdd1e4ee7316909dd",
+  "reviewedCliSha256": "cd95a10a36c215a57eeeff26749105a7798e8b0c184b43bf85ec8fa2c91c91c4",
+  "officialFiles": [
+    {
+      "path": "C:\\Program Files\\Paseo\\Paseo.exe",
+      "expectedSha256": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e",
+      "actualSha256": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e"
+    },
+    {
+      "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
+      "expectedSha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4",
+      "actualSha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"
+    },
+    {
+      "path": "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+      "expectedSha256": "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66",
+      "actualSha256": "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66"
+    }
+  ],
+  "localHashes": {
+    "observer": "32e64457843b4cf5d85ae7292769708119617903134343f3adee90bf8c31c352",
+    "runGuard": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
+    "lease": "7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e"
+  },
+  "openssl": {
+    "path": "C:/Program Files/Git/usr/bin/openssl.exe",
+    "sha256": "063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4"
+  },
+  "enabledDefault": true,
+  "injectDefault": false,
+  "productionObservationSource": "D1 task adjudication: enabled unset, injectIntoAgents true",
+  "productionWouldInject": true,
+  "readOnly": true,
+  "noProcessesStarted": true,
+  "evidence": [
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/config.js",
+      "sha256": "ee3789ad242762ff17f478401dc4213f13e8c19a46278ab7042e217fcdaedca6",
+      "excerpts": [
+        {
+          "from": 346,
+          "to": 352,
+          "text": "function resolveStaticLoadConfigSettings(env, cli, persisted) {\n    return {\n        mcpEnabled: cli?.mcpEnabled ?? persisted.daemon?.mcp?.enabled ?? true,\n        mcpInjectIntoAgents: cli?.mcpInjectIntoAgents ?? persisted.daemon?.mcp?.injectIntoAgents ?? false,\n        usageEnabled: resolveUsageEnabled(persisted),\n        browserToolsEnabled: resolveBrowserToolsEnabled(persisted),\n        autoArchiveAfterMerge: persisted.daemon?.autoArchiveAfterMerge ?? false,"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/bootstrap.js",
+      "sha256": "5e3418aef47924bdcb1644e51e850ee52e86e29d71b0fdf25932c31ca7139713",
+      "excerpts": [
+        {
+          "from": 1187,
+          "to": 1194,
+          "text": "        agentProviderRuntime.setPaseoToolCatalog(enabled ? createPaseoAgentToolManifest(createAgentToolHostDependencies({})) : null);\n    };\n    agentManager.setPaseoToolCatalogFactory(createAgentToolCatalog);\n    agentManager.setPaseoToolsEnabled(config.mcpInjectIntoAgents !== false);\n    setAgentProviderToolsEnabled(config.mcpEnabled !== false && config.mcpInjectIntoAgents !== false);\n    let mcpEnabled = config.mcpEnabled ?? true;\n    let agentMcpBaseUrl = null;\n    {"
+        },
+        {
+          "from": 1325,
+          "to": 1334,
+          "text": "                    const logAndResolve = async () => {\n                        boundListenTarget = resolveBoundListenTarget(listenTarget, httpServer);\n                        const mcpBaseUrl = createAgentMcpBaseUrl(boundListenTarget);\n                        agentMcpBaseUrl =\n                            !mcpEnabled || config.mcpInjectIntoAgents === false ? null : mcpBaseUrl;\n                        agentManager.setMcpBaseUrl(agentMcpBaseUrl);\n                        agentManager.setPaseoToolsEnabled(mcpEnabled && config.mcpInjectIntoAgents !== false);\n                        daemonConfigStore.onFieldChange(\"mcp.enabled\", (value) => {\n                            mcpEnabled = value !== false;\n                            const inject = daemonConfigStore.get().mcp.injectIntoAgents !== false;"
+        }
+      ]
+    }
+  ]
+}

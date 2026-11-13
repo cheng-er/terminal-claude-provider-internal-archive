@@ -1,0 +1,71 @@
+✔ D1 部署入口存在且提供离线事务接口 (3.7859ms)
+▶ D1 synthetic deployment and rollback
+  ✔ preflight/preview do not change application bytes (1089.2072ms)
+  ✔ review hash is mandatory (7.2217ms)
+  ✔ write-before hash mismatch refuses before mutation (710.5812ms)
+  ✔ active managed conversations and close-timeout block (1916.5911ms)
+  ✔ production paths and MCP collision fail closed (4.2857ms)
+  ✔ OpenSSL mismatch and official pin tamper fail closed (369.6037ms)
+  ✔ busy and excluded ports, live daemon refuse (2253.0918ms)
+  ✔ apply migrates runtime, provider, three hooks, manifest and vendor (7119.9056ms)
+  ✔ offline verify reads product TLS trust and expiry (1853.6916ms)
+  ✔ lock heartbeat refreshes during a blocking provision window (2682.3351ms)
+  ✔ rollback preview keeps code intact; unknown receipts block (468.4273ms)
+  ✔ owned field edits and stale rollback review refuse without overwriting (193.9692ms)
+  ✔ rollback preserves unrelated concurrent edits and raw original bytes (1717.1207ms)
+  ✔ logs and public manifests exclude raw secrets, PEM and lock token (1.6303ms)
+  ▶ each mutation stage can be rolled back after interruption
+    ✔ suspend-hooks (1971.6935ms)
+    ✔ code (2301.0749ms)
+    ✔ new-runtime (9998.069ms)
+    ✖ old-runtime (6418.3121ms)
+    ✔ config (10124.0038ms)
+    ✔ final-hooks (10215.3413ms)
+    ✔ legacy-manifest (11253.6461ms)
+    ✔ concurrent-settings (11363.6298ms)
+  ✖ each mutation stage can be rolled back after interruption (63647.2754ms)
+✖ D1 synthetic deployment and rollback (84043.8745ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 22
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 84153.6169
+
+✖ failing tests:
+
+test at deploy\deployment.test.mjs:107:149
+✖ old-runtime (6418.3121ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /INJECTED/. Input:
+
+  'Error: MCP_TLS_POLICY_REJECTED'
+
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/deployment.test.mjs:128:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/deployment.test.mjs:107:140)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/deployment.test.mjs:106:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: MCP_TLS_POLICY_REJECTED
+        at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-registry-tls.mjs:9:39)
+        at checkWindow (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-registry-tls.mjs:59:99)
+        at validateMaterials (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-registry-tls.mjs:80:2)
+        at Object.provision (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-registry-tls.mjs:143:16)
+        at async provision (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:59:27)
+        at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:195:27
+        at async withRegistryLock (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:76:14)
+        at async Module.apply (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:188:5)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25) {
+      [cause]: { label: 'ca' }
+    },
+    expected: /INJECTED/,
+    operator: 'rejects',
+    diff: 'simple'
+  }

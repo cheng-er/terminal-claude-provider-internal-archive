@@ -1,0 +1,301 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {createHash,randomUUID} from 'node:crypto';
+import {isDeepStrictEqual as equal} from 'node:util';
+import {pathToFileURL} from 'node:url';
+import {sha,fail,protect,inventory,ports,assertOpenSsl,provision,withRegistryLock} from './platform.mjs';
+export {assertOpenSsl,withRegistryLock};
+export const BASE='9cbac6f62a4a5660bec87dccdd1e4ee7316909dd';
+const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
+const requiredPaths=['home','source','state','registry','install','backup','evidence','privateRoot','paseoInstallRoot','oldRuntime','settings','config','legacyManifest','reviewedCli','nodePath','claudePath'];
+const bytes=f=>{try{return fs.readFileSync(f);}catch(e){if(e.code==='ENOENT')return null;throw e;}};
+const hash=b=>b===null?null:sha(b);
+const json=b=>b===null?{}:JSON.parse(b.toString('utf8').replace(/^\uFEFF/,''));
+const encode=j=>Buffer.from(JSON.stringify(j,null,2)+'\n');
+const fingerprint=j=>sha(encode(j));
+const inside=(root,file)=>{const r=path.relative(path.resolve(root),path.resolve(file));return r===''||r!=='..'&&!r.startsWith('..'+path.sep)&&!path.isAbsolute(r);};
+function noLinks(file){let at=path.resolve(file);while(true){try{const stat=fs.lstatSync(at);if(stat.isSymbolicLink()||stat.isFile()&&stat.nlink!==1)fail('LINK_FORBIDDEN');}catch(e){if(e.code!=='ENOENT')throw e;}const p=path.dirname(at);if(p===at)break;at=p;}}
+export function tree(root){
+  noLinks(root);const result={};
+  function walk(dir){for(const ent of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const f=path.join(dir,ent.name);noLinks(f);if(ent.isDirectory())walk(f);else if(ent.isFile())result[path.relative(root,f).split(path.sep).join('/')]=hash(bytes(f));else fail('NON_REGULAR_FILE');}}
+  walk(root);return result;
+}
+function registryTree(s){const t=tree(s.registry);delete t['coordinator.lock'];delete t['stop-request.json'];return t;}
+function disjoint(a,b){if(inside(a,b)||inside(b,a))fail('PATH_OVERLAP');}
+export function validate(s,o={}){
+  for(const k of requiredPaths){if(typeof s[k]!=='string'||!path.isAbsolute(s[k]))fail('EXPLICIT_PATH_REQUIRED_'+k);noLinks(s[k]);}
+  const targets=['install','backup','evidence','privateRoot'];
+  for(let i=0;i<targets.length;i++)for(let j=i+1;j<targets.length;j++)disjoint(s[targets[i]],s[targets[j]]);
+  for(const k of targets){disjoint(s[k],s.registry);disjoint(s[k],s.state);disjoint(s[k],s.source);}
+  disjoint(s.source,s.registry);disjoint(s.install,s.paseoInstallRoot);
+  const files=[s.oldRuntime,s.settings,s.config,s.legacyManifest,path.join(s.registry,'terminal-chat-runtime.json')];
+  if(new Set(files.map(f=>path.resolve(f).toLowerCase())).size!==files.length)fail('TARGET_COLLISION');
+  if(!inside(s.state,s.oldRuntime)||!inside(s.state,s.legacyManifest)||inside(s.registry,s.oldRuntime))fail('RUNTIME_LAYOUT');
+  if(!Number.isInteger(s.httpsPort)||s.httpsPort<1024||s.httpsPort>65535||[16868,18468,19660,19468,19662].includes(s.httpsPort))fail('HTTPS_PORT_INVALID');
+  if(!/^\d+\.\d+\.\d+$/.test(s.claudeMinVersion??''))fail('CLAUDE_MIN_VERSION_REQUIRED');
+  if(!Array.isArray(o.existingServerNames)||o.existingServerNames.some(n=>typeof n!=='string'))fail('EXPLICIT_SERVER_NAMES_REQUIRED');
+  if(o.existingServerNames.includes('paseo'))fail('MCP_SERVER_COLLISION');
+  if(o.rehearsal){
+    if(!s.rehearsalRoot||!path.isAbsolute(s.rehearsalRoot))fail('REHEARSAL_ROOT_REQUIRED');
+    noLinks(s.rehearsalRoot);
+    const real=process.env.USERPROFILE;
+    const forbidden=['D:/CCSwitch/RemoteAgent/terminal-chat','D:/CCSwitch/RemoteAgent/terminal-chat-state','D:/CCSwitch/RemoteAgent/terminal-chat-private',...(real?[path.join(real,'.paseo'),path.join(real,'.claude')]:[])];
+    for(const k of ['home','state','registry','install','backup','evidence','privateRoot','oldRuntime','settings','config','legacyManifest']){
+      if(!inside(s.rehearsalRoot,s[k])||real&&path.resolve(s[k]).toLowerCase()===path.resolve(real).toLowerCase()||forbidden.some(r=>inside(r,s[k])||inside(s[k],r)))fail('REHEARSAL_REAL_PATH_REJECTED');
+    }
+  }
+  if(process.env.PASEO_TERMINAL_ID||process.env.TERMINAL_CHAT_MANAGED_SESSION)fail('EXTERNAL_POWERSHELL_REQUIRED');
+  return s;
+}
+function atomic(file,data,expected=hash(bytes(file))){
+  noLinks(file);if(hash(bytes(file))!==expected)fail('STALE_WRITE');
+  if(data===null){if(fs.existsSync(file))fs.unlinkSync(file);}else{
+    fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.d1-'+randomUUID();
+    try{fs.writeFileSync(tmp,data,{flag:'wx'});if(hash(bytes(file))!==expected)fail('STALE_WRITE');fs.renameSync(tmp,file);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
+  }
+  if(hash(bytes(file))!==hash(data))fail('READBACK_FAILED');
+}
+function record(s,name,value){fs.mkdirSync(s.evidence,{recursive:true});atomic(path.join(s.evidence,name+'.json'),encode(value));return value;}
+function readRecord(s,name){const b=bytes(path.join(s.evidence,name+'.json'));if(!b)fail('MISSING_'+name.toUpperCase());return json(b);}
+function store(s,b){if(b===null)return null;const h=hash(b),file=path.join(s.backup,'objects',h+'.bin');if(!fs.existsSync(file))atomic(file,b,null);else if(hash(bytes(file))!==h)fail('BACKUP_CORRUPT');return h;}
+function load(s,h){if(h===null)return null;const b=bytes(path.join(s.backup,'objects',h+'.bin'));if(hash(b)!==h)fail('BACKUP_CORRUPT');return b;}
+function sourceCheck(s){
+  const repo=path.resolve(import.meta.dirname,'..');
+  const lines=execFileSync('git',['ls-tree','-r',BASE,'--','stage/terminal-chat'],{cwd:repo,encoding:'utf8'}).trim().split('\n');
+  const expected={};for(const line of lines){const m=/^100644 blob ([a-f0-9]{40})\tstage\/terminal-chat\/(.+)$/.exec(line);if(!m)fail('CANDIDATE_MODE');expected[m[2]]=m[1];}
+  const actual=tree(s.source);if(!equal(Object.keys(actual).sort(),Object.keys(expected).sort()))fail('CANDIDATE_FILES');
+  for(const [name,blob]of Object.entries(expected)){const b=bytes(path.join(s.source,name));if(createHash('sha1').update(Buffer.from('blob '+b.length+'\0')).update(b).digest('hex')!==blob)fail('CANDIDATE_HASH');}
+  if(json(bytes(path.join(s.source,'vendor/VERSION.json'))).paseoVersion!=='0.16.0-beta.2'){
+    const v=json(bytes(path.join(s.source,'vendor/VERSION.json')));if(v.version!=='0.16.0-beta.2')fail('VENDOR_VERSION');
+  }
+  return actual;
+}
+function cliCheck(s){
+  const cli=json(bytes(s.reviewedCli)),p=cli.admissionPin;
+  if(p?.version!==1||p.program!==cli.program||!equal(p.prefixArgs,cli.args)||p.cliVersion!=='0.16.0-beta.2'||p.files?.length!==3)fail('CLI_PIN_INVALID');
+  const officialPaths=[path.join(s.paseoInstallRoot,'Paseo.exe'),path.join(s.paseoInstallRoot,'resources/app.asar'),path.join(s.paseoInstallRoot,'resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js')].map(x=>path.resolve(x).toLowerCase());
+  if(!equal(p.files.map(f=>path.resolve(f.path).toLowerCase()).sort(),officialPaths.sort()))fail('CLI_PIN_FILES');
+  for(const file of p.files){noLinks(file.path);if(hash(bytes(file.path))!==file.sha256)fail('CLI_PIN_OFFICIAL_CHANGED');}
+  for(const [name,file]of Object.entries({observer:'native-cli-admission.mjs',runGuard:'native-run-guard.mjs',lease:'terminal-lease.mjs'}))if(hash(bytes(path.join(s.source,file)))!==(name==='observer'?p.observerSha256:p.adapterSha256?.[name]))fail('CLI_PIN_LOCAL_CHANGED');
+  // The audited descriptor itself must be the reviewed baseline, not a caller's
+  // self-issued replacement with arbitrary method/import fingerprints.
+  const baseline=json(bytes(path.resolve(import.meta.dirname,'../artifacts/m6/integrated-ebb9/reviewed-cli.json')));
+  if(!equal(cli,baseline))fail('CLI_PIN_REVIEW_CHANGED');
+  return cli;
+}
+function ownedSettings(s,settings,command,mode){
+  const v=structuredClone(settings);
+  for(const event of commandEvents){
+    let count=0;
+    for(const group of v.hooks?.[event]??[]){if(!Array.isArray(group.hooks))fail('HOOK_SHAPE');group.hooks=group.hooks.flatMap(h=>{
+      if(h.type==='command'&&h.command===command){count++;return mode==='suspend'?[]:[{...h,command:command.replace('--runtime "'+s.oldRuntime+'"','--runtime "'+path.join(s.registry,'terminal-chat-runtime.json')+'"')}];}
+      return [h];
+    });}
+    if(count!==1)fail('OWNED_HOOK_MISMATCH');
+  }
+  return v;
+}
+async function registryGate(s){
+  const {inspectRegistry}=await import(pathToFileURL(path.join(s.source,'tools/rollback-preflight.mjs')));
+  const gate=inspectRegistry(s.registry),active=[];
+  const state=json(bytes(path.join(s.registry,'bindings.json')));
+  for(const [id,b]of Object.entries(state.bindings??{}))if(!b.archived)active.push({terminalId:id,agentId:b.agentId,kind:b.managed?'managed':'traditional'});
+  const managed=path.join(s.registry,'managed');if(fs.existsSync(managed))for(const name of fs.readdirSync(managed).filter(n=>n.endsWith('.json'))){const b=json(bytes(path.join(managed,name)));if(!['archived','closed','stopped','start-failed','recovery-missing','close-timeout'].includes(b.state))active.push({sessionId:b.acpSessionId,agentId:b.agentId,state:b.state,kind:'managed'});}
+  for(const name of Object.keys(registryTree(s)))if(!name.includes('/')&&name.endsWith('.json')){const b=json(bytes(path.join(s.registry,name)));if(b.v===1&&b.terminalId&&!b.ended&&!state.bindings?.[b.terminalId]?.archived)active.push({terminalId:b.terminalId,kind:'traditional-registration'});}
+  const receipts=path.join(s.registry,'native-send-receipts');
+  if(fs.existsSync(receipts)){
+    const {nativeRunStatus}=await import(pathToFileURL(path.join(s.source,'native-run-guard.mjs')));
+    for(const sessionId of fs.readdirSync(receipts)){let rows;try{rows=nativeRunStatus({directory:s.registry,sessionId});}catch{fail('UNRESOLVED_NATIVE_RECEIPT');}if(rows.some(r=>r.phase!=='complete'))fail('UNRESOLVED_NATIVE_RECEIPT');}
+  }
+  return {gate,active};
+}
+const probe=(s,o)=>({processes:(o.boundaries?.inventory??inventory)(s),ports:(o.boundaries?.ports??ports)(s)});
+const publicProcess=p=>({pid:p.pid,kind:p.kind,createdAt:p.createdAt,commandSha256:sha(p.command??'')});
+function daemonMcp(s){const m=json(bytes(s.config)).daemon?.mcp??{};return {enabled:m.enabled??true,enabledExplicit:m.enabled!==undefined,injectIntoAgents:m.injectIntoAgents??false,injectExplicit:m.injectIntoAgents!==undefined,write:false};}
+function inputs(s,o,source){return {spec:fingerprint(s),names:fingerprint(o.existingServerNames),source,install:tree(s.install),registry:registryTree(s),files:Object.fromEntries([s.oldRuntime,s.settings,s.config,s.legacyManifest,s.reviewedCli].map(f=>[f,hash(bytes(f))]))};}
+export async function preflight(s,o={}){
+  validate(s,o);assertOpenSsl();sourceCheck(s);cliCheck(s);
+  if(!bytes(s.oldRuntime))fail('OLD_RUNTIME_REQUIRED');
+  const runtime=json(bytes(s.oldRuntime));let endpoint;try{endpoint=new URL(runtime.url);}catch{fail('RUNTIME_URL_INVALID');}
+  if(path.resolve(runtime.registry??'.').toLowerCase()!==path.resolve(s.registry).toLowerCase()||endpoint.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(endpoint.hostname)||endpoint.username||endpoint.password||endpoint.search||endpoint.hash||!Number.isInteger(runtime.hookPort)||runtime.hookPort===s.httpsPort||runtime.managedEnabled!==true)fail('RUNTIME_SHAPE_INVALID');
+  const {gate,active}=await registryGate(s),observed=probe(s,o),mcp=daemonMcp(s),blockers=[];
+  if(!mcp.enabled||!mcp.injectIntoAgents)blockers.push('DAEMON_MCP_NOT_INJECTING');
+  if(active.length)blockers.push('ACTIVE_CONVERSATIONS');
+  if(!gate.safe)blockers.push('ROLLBACK_GATE_BLOCKED: close-timeout 必须在旧 provider 下通过确认通知并恢复/停止的产品流程解除；归档记录也不能跳过');
+  if(observed.processes.some(p=>p.kind!=='coordinator'))blockers.push('PASEO_NOT_FULLY_EXITED');
+  if(observed.processes.filter(p=>p.kind==='coordinator').length>1)blockers.push('MULTIPLE_COORDINATORS');
+  if(observed.ports.listening.includes(s.httpsPort)||observed.ports.reserved.some(([a,b])=>s.httpsPort>=a&&s.httpsPort<=b))blockers.push('HTTPS_PORT_UNAVAILABLE');
+  const lock=json(bytes(path.join(s.registry,'coordinator.lock')));
+  if(lock.pid&&!observed.processes.some(p=>p.pid===lock.pid&&p.kind==='coordinator'))blockers.push('UNVERIFIED_COORDINATOR_LOCK');
+  if(!lock.pid&&observed.processes.some(p=>p.kind==='coordinator'))blockers.push('MISSING_COORDINATOR_LOCK');
+  if(fs.existsSync(path.join(s.registry,'terminal-chat-runtime.json')))blockers.push('MIGRATED_RUNTIME_ALREADY_EXISTS');
+  const legacy=json(bytes(s.legacyManifest));if(legacy.v!==1||legacy.status!=='active'||!equal(legacy.targets,[s.settings,s.config,s.oldRuntime]))blockers.push('LEGACY_MANIFEST_MISMATCH');
+  const provider=json(bytes(s.config)).agents?.providers?.['terminal-claude'];if(!equal(provider,legacy.owned?.provider))blockers.push('OWNED_PROVIDER_MISMATCH');
+  const command=legacy.owned?.command;if(typeof command!=='string'||!command.includes('"'+path.join(s.install,'hook/register.mjs')+'"')||!command.includes('--runtime "'+s.oldRuntime+'"')||!command.includes('--terminal-chat-owned-v1'))fail('OWNED_COMMAND_INVALID');
+  ownedSettings(s,json(bytes(s.settings)),command,'suspend');
+  const result={version:1,phase:'preflight',ok:blockers.length===0,blockers,active,rollbackGate:gate.counts,daemonMcp:mcp,processes:observed.processes.map(publicProcess),ports:observed.ports,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames)};
+  result.recordHash=fingerprint(result);return record(s,'preflight',result);
+}
+export async function preview(s,o={}){
+  validate(s,o);const pf=readRecord(s,'preflight');if(!pf.ok||pf.specHash!==fingerprint(s)||pf.namesHash!==fingerprint(o.existingServerNames))fail('PREFLIGHT_REQUIRED');
+  assertOpenSsl();const source=sourceCheck(s);cliCheck(s);
+  const wanted={version:1,phase:'preview',dryRun:true,preflightHash:pf.recordHash,inputs:inputs(s,o,source),processes:pf.processes,daemonMcp:daemonMcp(s),keys:['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command','agents.providers.terminal-claude','pluginsEnabled','plugins.terminal-claude-provider','daemon.mcp (read only)','runtime (move + claudeMinVersion/paseoInstallRoot/paseoCli/nativeMcp*)','backup-manifest (v2 supersession)'],steps:['suspend-owned-hooks','stop-verified-coordinator','lease-and-consistent-state-backup','replace-code-and-vendor','issue-365-day-TLS','migrate-runtime','write-provider-and-plugin','restore-updated-hooks','supersede-legacy-manifest','offline-verify'],coordinatorEnv:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json')},note:'不会启动 Paseo；启动后须以 verify --online 单独核对新 coordinator / vendor / MCP'};
+  wanted.reviewHash=fingerprint(wanted);return record(s,'preview',wanted);
+}
+function checkPreview(s,o,p){const {reviewHash,...base}=p;if(!o.reviewHash||o.reviewHash!==reviewHash||fingerprint(base)!==reviewHash)fail('REVIEW_REQUIRED');}
+function transaction(s){const t=readRecord(s,'transaction');if(t.specHash!==fingerprint(s))fail('TRANSACTION_SPEC_MISMATCH');return t;}
+function saveTx(s,t){record(s,'transaction',t);}
+async function writeOp(s,t,label,file,after,assertOwner,expected=hash(bytes(file))){
+  if(assertOwner&&!(await assertOwner()))fail('LEASE_LOST');
+  const before=bytes(file);if(hash(before)!==expected)fail('STALE_WRITE');
+  const op={label,file,before:store(s,before),after:store(s,after),status:'prepared'};t.ops.push(op);saveTx(s,t);
+  atomic(file,after,op.before);op.status='applied';saveTx(s,t);
+  // Test-only observation boundary; the command-line entry has no injection flag.
+  if(t.afterWrite)await t.afterWrite(op);
+  return op;
+}
+async function stopCoordinator(s,o,reviewed,t){
+  const procs=(o.boundaries?.inventory??inventory)(s);
+  if(procs.some(p=>p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
+  const old=procs.find(p=>p.kind==='coordinator');if(!old){if(fs.existsSync(path.join(s.registry,'coordinator.lock')))fail('UNVERIFIED_COORDINATOR_LOCK');return;}
+  const approved=reviewed.find(p=>p.pid===old.pid);
+  if(!approved||!equal(publicProcess(old),approved))fail('PROCESS_IDENTITY_CHANGED');
+  const lockFile=path.join(s.registry,'coordinator.lock'),lock=json(bytes(lockFile));if(lock.pid!==old.pid||typeof lock.token!=='string')fail('COORDINATOR_LOCK_MISMATCH');
+  // No kill path. Product stop-request carries the opaque token only on disk.
+  const request=await writeOp(s,t,'stop-request',path.join(s.registry,'stop-request.json'),encode({token:lock.token}));
+  const end=Date.now()+30000;
+  while(Date.now()<end){const current=(o.boundaries?.inventory??inventory)(s);if(current.some(p=>p.kind!=='coordinator'))fail('PASEO_RESTARTED_DURING_STOP');if(!current.some(p=>p.pid===old.pid)&&!fs.existsSync(lockFile))return request;await new Promise(r=>setTimeout(r,500));}
+  fail('COORDINATOR_STOP_TIMEOUT');
+}
+function copySnapshot(s,t,name,map){
+  const snapshot={};for(const [file,digest]of Object.entries(map)){const b=bytes(path.join(s.registry,file));if(hash(b)!==digest)fail('STALE_REGISTRY');snapshot[file]=store(s,b);}
+  t[name]=snapshot;saveTx(s,t);
+  if(!equal(registryTree(s),map))fail('STALE_REGISTRY');
+}
+export async function apply(s,o={}){
+  validate(s,o);const p=readRecord(s,'preview');checkPreview(s,o,p);const pf=readRecord(s,'preflight');if(!pf.ok||pf.recordHash!==p.preflightHash)fail('PREFLIGHT_REQUIRED');
+  assertOpenSsl();const source=sourceCheck(s);cliCheck(s);if(!equal(inputs(s,o,source),p.inputs))fail('STALE_PREVIEW');
+  const observation=probe(s,o);if(!equal(observation.processes.map(publicProcess),p.processes))fail('PROCESS_IDENTITY_CHANGED');
+  if(observation.ports.listening.includes(s.httpsPort)||observation.ports.reserved.some(([a,b])=>s.httpsPort>=a&&s.httpsPort<=b))fail('HTTPS_PORT_UNAVAILABLE');
+  if(!daemonMcp(s).enabled||!daemonMcp(s).injectIntoAgents)fail('DAEMON_MCP_NOT_INJECTING');
+  const check=await registryGate(s);if(check.active.length||!check.gate.safe)fail('ACTIVE_OR_UNSAFE_REGISTRY');
+  if(fs.existsSync(s.backup)||fs.existsSync(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
+  protect(s.backup);
+  const t={version:1,phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null};
+  Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});saveTx(s,t);
+  const settings=json(bytes(s.settings)),legacy=json(bytes(s.legacyManifest)),runtime=json(bytes(s.oldRuntime)),oldCommand=legacy.owned.command;
+  try{
+    // Quiesce hook autostart before stopping coordinator or replacing any code.
+    await writeOp(s,t,'suspend-hooks',s.settings,encode(ownedSettings(s,settings,oldCommand,'suspend')),null,p.inputs.files[s.settings]);
+    await stopCoordinator(s,o,p.processes,t);
+    await withRegistryLock(s,async owner=>{
+      const expectedRegistry={...p.inputs.registry};
+      const guard=async()=>{if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expectedRegistry))fail('STALE_REGISTRY');};
+      await guard();copySnapshot(s,t,'originalRegistry',registryTree(s));
+      const before=tree(s.install),wanted=tree(s.source);
+      if(!equal(before,p.inputs.install))fail('STALE_INSTALL');
+      for(const name of new Set([...Object.keys(before),...Object.keys(wanted)]))if(before[name]!==wanted[name]){await guard();const b=wanted[name]?bytes(path.join(s.source,name)):null;if(hash(b)!==(wanted[name]??null))fail('STALE_SOURCE');await writeOp(s,t,'code',path.join(s.install,name),b,owner,before[name]??null);}
+      if(!equal(tree(s.install),wanted))fail('CODE_READBACK_FAILED');
+      await guard();t.tls=await provision(s,owner);saveTx(s,t);
+      const cli=cliCheck(s),newRuntime={...runtime,registry:s.registry,claudePath:s.claudePath,claudeMinVersion:s.claudeMinVersion,paseoInstallRoot:s.paseoInstallRoot,paseoCli:cli,nativeMcpPrivateRoot:s.privateRoot,nativeMcpHttpsPort:s.httpsPort,nativeMcpExistingServerNames:o.existingServerNames,nativeMcpTlsRef:t.tls.nativeMcpTlsRef,nativeMcpTlsVerification:t.tls.nativeMcpTlsVerification};delete newRuntime.claudeSha256;
+      await writeOp(s,t,'new-runtime',path.join(s.registry,'terminal-chat-runtime.json'),encode(newRuntime),owner,null);
+      expectedRegistry['terminal-chat-runtime.json']=t.ops.at(-1).after;
+      await writeOp(s,t,'old-runtime',s.oldRuntime,null,owner,p.inputs.files[s.oldRuntime]);
+      const config=json(bytes(s.config));if(hash(bytes(s.config))!==p.inputs.files[s.config])fail('STALE_CONFIG');
+      config.agents.providers['terminal-claude']={command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:runtime.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};
+      config.pluginsEnabled=true;config.plugins??={};config.plugins['terminal-claude-provider']={source:'directory',path:path.join(s.install,'provider'),enabled:true};
+      await writeOp(s,t,'config',s.config,encode(config),owner,p.inputs.files[s.config]);
+      await writeOp(s,t,'final-hooks',s.settings,encode(ownedSettings(s,settings,oldCommand,'final')),owner,t.ops.find(x=>x.label==='suspend-hooks').after);
+      await writeOp(s,t,'legacy-manifest',s.legacyManifest,encode({v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:p.inputs.files[s.legacyManifest],transaction:path.join(s.evidence,'transaction.json'),daemonMcp:p.daemonMcp}),owner,p.inputs.files[s.legacyManifest]);
+      t.installed=tree(s.install);t.appliedRegistry=registryTree(s);await guard();t.status='applied';t.appliedAt=new Date().toISOString();saveTx(s,t);
+    });
+    return record(s,'apply',{ok:true,steps:t.ops.length,certificateNotAfter:t.tls.certificateNotAfter,coordinatorEnv:t.coordinatorEnv,next:'用户启动 Paseo，再运行 verify --online。未启动任何服务。'});
+  }catch(error){t.status='interrupted';t.errorCode=error.code??'APPLY_FAILED';if(error.publicWindow)t.publicCertificateWindow=error.publicWindow;saveTx(s,t);throw error;}
+}
+
+// Three-way inverse: only values actually written by this transaction are
+// reverted. Independent edits survive; changes to owned values block rollback.
+export function inverse(before,after,current){
+  if(equal(before,after))return current;if(equal(current,after))return before;if(equal(current,before))return current;
+  const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  if(obj(before)&&obj(after)&&obj(current)){
+    const out=structuredClone(current);for(const k of new Set([...Object.keys(before),...Object.keys(after)]))if(!equal(before[k],after[k])){const v=inverse(before[k],after[k],current[k]);if(v===undefined)delete out[k];else out[k]=v;}return out;
+  }
+  if(Array.isArray(before)&&Array.isArray(after)&&Array.isArray(current)){
+    const out=structuredClone(current);
+    if(before.length===after.length){for(let i=0;i<after.length;i++)if(!equal(before[i],after[i]))out[i]=inverse(before[i],after[i],out[i]);return out;}
+    for(const item of after)if(!before.some(x=>equal(x,item))){const i=out.findIndex(x=>equal(x,item));if(i<0)fail('OWNED_VALUE_EDITED');out.splice(i,1);}
+    for(let i=0;i<before.length;i++)if(!after.some(x=>equal(x,before[i]))&&!out.some(x=>equal(x,before[i])))out.splice(Math.min(i,out.length),0,before[i]);return out;
+  }
+  fail('OWNED_VALUE_EDITED');
+}
+function reverseOps(s,t){
+  const virtual=new Map,changes=[];
+  for(let i=t.ops.length-1;i>=0;i--){const op=t.ops[i];if(op.status==='undone')continue;
+    const current=virtual.has(op.file)?virtual.get(op.file):bytes(op.file),before=load(s,op.before),after=load(s,op.after);let restored;
+    if(op.label==='config'){
+      const b=json(before),a=json(after),c=json(current);
+      for(const get of [v=>v.agents?.providers?.['terminal-claude'],v=>v.plugins?.['terminal-claude-provider']])if(!equal(get(c),get(a))&&!equal(get(c),get(b)))fail('OWNED_VALUE_EDITED');
+    }
+    if(hash(current)===op.before)restored=current;
+    else if(hash(current)===op.after)restored=before;
+    else if(['config','final-hooks','suspend-hooks','rollback-suspend-hooks'].includes(op.label))restored=encode(inverse(json(before),json(after),json(current)));
+    else fail('OWNED_FILE_EDITED');
+    virtual.set(op.file,restored);changes.push({index:i,file:op.file,before:hash(current),after:hash(restored),bytes:restored});
+  }return changes;
+}
+export async function rollback(s,o={}){
+  validate(s,o);const t=transaction(s);if(t.status==='rolledBack')return {ok:true,alreadyRolledBack:true};
+  const {gate,active}=await registryGate(s);if(!gate.safe||active.length)fail('ROLLBACK_GATE_BLOCKED');
+  const observed=probe(s,o);if(observed.processes.some(p=>p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
+  const changes=reverseOps(s,t),state=registryTree(s);
+  const p={version:1,phase:'rollback-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),state,processes:observed.processes.map(publicProcess),changes:changes.map(({bytes,...c})=>c),privateRootRetained:true,note:'完整保留当前 registry 的受保护快照后，在原 registry inode 内恢复切换前一致快照；新插件 agent 记录须先由用户归档。'};
+  p.reviewHash=fingerprint(p);
+  if(!o.apply)return record(s,'rollback-preview',p);
+  const reviewed=readRecord(s,'rollback-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('STALE_ROLLBACK_PREVIEW');
+  // Rollback also closes the hook race before requesting the new owner to stop.
+  // Hooks currently point at installed code; no executable is started here.
+  const suspended=json(bytes(s.settings));
+  for(const e of commandEvents)for(const g of suspended.hooks?.[e]??[])g.hooks=g.hooks.filter(h=>!(h.type==='command'&&h.command?.includes('--terminal-chat-owned-v1')&&h.command.includes(path.join(s.install,'hook/register.mjs'))));
+  await writeOp(s,t,'rollback-suspend-hooks',s.settings,encode(suspended),null,hash(bytes(s.settings)));
+  const suspension=t.ops.at(-1);
+  const stopRequest=await stopCoordinator(s,o,reviewed.processes,t);
+  await withRegistryLock(s,async owner=>{
+    if(!equal(registryTree(s),state))fail('STALE_REGISTRY');
+    copySnapshot(s,t,'rollbackRegistry',state);
+    if(stopRequest){atomic(stopRequest.file,load(s,stopRequest.before),stopRequest.after);stopRequest.status='undone';saveTx(s,t);}
+    atomic(s.settings,load(s,suspension.before),suspension.after);suspension.status='undone';saveTx(s,t);
+    for(const c of changes){if(!(await owner()))fail('LEASE_LOST');atomic(c.file,c.bytes,c.before);t.ops[c.index].status='undone';saveTx(s,t);}
+    // Restore in-place, never rename registry (TLS dev/inode is immutable).
+    if(t.originalRegistry){const now=registryTree(s);for(const name of new Set([...Object.keys(now),...Object.keys(t.originalRegistry)])){const expected=now[name]??null,wanted=t.originalRegistry[name]??null;if(expected!==wanted)atomic(path.join(s.registry,name),load(s,wanted),expected);}}
+    t.status='rolledBack';saveTx(s,t);
+  });
+  return record(s,'rollback',{ok:true,restoredOperations:changes.length,privateRootRetained:true,newPluginAgentsNotConverted:true});
+}
+export function onlineLogReady(text,pid,createdAt,tlsRef){
+  const from=Date.parse(createdAt);if(!Number.isFinite(from))return false;
+  let rows;try{rows=text.split('\n').filter(line=>line.trim()).map(line=>JSON.parse(line));}catch{return false;}
+  rows=rows.filter(row=>row.pid===pid&&Date.parse(row.at)>=from);
+  const version=rows.filter(row=>/^vendor-version-/.test(row.event??'')).at(-1);
+  const listener=rows.filter(row=>row.event==='mcp-listening').at(-1);
+  return version?.event==='vendor-version-match'&&version.vendor==='0.16.0-beta.2'&&version.daemon==='0.16.0-beta.2'&&listener?.tlsRef===tlsRef;
+}
+export async function verify(s,o={}){
+  validate(s,o);const t=transaction(s);if(t.status!=='applied')fail('APPLY_NOT_COMPLETE');
+  if(!equal(tree(s.install),t.installed))fail('INSTALLED_TREE_CHANGED');
+  // Every final application file is checked; settings has two operations.
+  const last=new Map(t.ops.map(op=>[op.file,op]));for(const op of last.values())if(hash(bytes(op.file))!==op.after)fail('VERIFY_FILE_CHANGED');
+  cliCheck(s);assertOpenSsl();const runtime=json(bytes(path.join(s.registry,'terminal-chat-runtime.json')));
+  const observed=(o.boundaries?.inventory??inventory)(s),lock=json(bytes(path.join(s.registry,'coordinator.lock')));
+  let trust;
+  const check=async owner=>{const {createNativeMcpPrivateStore}=await import(pathToFileURL(path.join(s.source,'native-mcp-private-config.mjs')));const store=await createNativeMcpPrivateStore({directory:s.registry,privateRoot:s.privateRoot,tlsVerification:runtime.nativeMcpTlsVerification});trust=await store.registryTls.readTrust(runtime.nativeMcpTlsRef,{assertRegistryOwner:owner});};
+  if(o.online){
+    const coordinator=observed.find(p=>p.kind==='coordinator'&&p.pid===lock.pid);if(!coordinator||t.coordinatorBefore?.createdAt===coordinator.createdAt||Date.parse(coordinator.createdAt)<=Date.parse(t.appliedAt))fail('NEW_COORDINATOR_REQUIRED');
+    const owner=async()=>equal(json(bytes(path.join(s.registry,'coordinator.lock'))),lock);await check(owner);
+    const status=json(bytes(path.join(s.registry,'native-mcp-status.json')));if(status.pid!==lock.pid||status.token!==lock.token||status.state!=='available')fail('MCP_NOT_AVAILABLE');
+    const log=bytes(path.join(s.registry,'terminal-chat-coordinator-'+lock.pid+'.ndjson'))?.toString('utf8')??'';
+    if(!onlineLogReady(log,lock.pid,coordinator.createdAt,runtime.nativeMcpTlsRef.id))fail('ONLINE_LOG_EVIDENCE_MISSING');
+  }else{if(observed.length||lock.pid)fail('OFFLINE_VERIFY_REQUIRES_QUIESCENCE');await withRegistryLock(s,check);}
+  return record(s,'verify',{ok:true,onlineVerified:!!o.online,certificateNotAfter:trust.identity.leafNotAfter,daemonMcp:daemonMcp(s),installedFiles:Object.keys(t.installed).length,coordinatorEnv:t.coordinatorEnv});
+}

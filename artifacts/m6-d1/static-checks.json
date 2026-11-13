@@ -1,0 +1,26 @@
+﻿{
+    "powershellErrors":  0,
+    "exitCode":  0,
+    "nodeCheck":  [
+                      {
+                          "file":  "audit-installed.mjs",
+                          "exitCode":  0
+                      },
+                      {
+                          "file":  "deployment.test.mjs",
+                          "exitCode":  0
+                      },
+                      {
+                          "file":  "engine.mjs",
+                          "exitCode":  0
+                      },
+                      {
+                          "file":  "platform.mjs",
+                          "exitCode":  0
+                      },
+                      {
+                          "file":  "terminal-chat-deploy.mjs",
+                          "exitCode":  0
+                      }
+                  ]
+}

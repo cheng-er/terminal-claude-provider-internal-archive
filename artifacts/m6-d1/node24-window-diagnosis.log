@@ -1,0 +1,35 @@
+✔ D1 部署入口存在且提供离线事务接口 (4.6176ms)
+▶ D1 synthetic deployment and rollback
+  ✔ preflight/preview do not change application bytes (1655.8008ms)
+  ✔ review hash is mandatory (7.8602ms)
+  ✔ write-before hash mismatch refuses before mutation (705.4341ms)
+  ✔ active managed conversations and close-timeout block (2863.7389ms)
+  ✔ production paths and MCP collision fail closed (12.3823ms)
+  ✔ OpenSSL mismatch and official pin tamper fail closed (608.6866ms)
+  ✔ busy and excluded ports, live daemon refuse (3611.3759ms)
+  ✔ apply migrates runtime, provider, three hooks, manifest and vendor (9577.5401ms)
+  ✔ offline verify reads product TLS trust and expiry (1946.045ms)
+  ✔ lock heartbeat refreshes during a blocking provision window (2678.6556ms)
+  ✔ rollback preview keeps code intact; unknown receipts block (373.7658ms)
+  ✔ owned field edits and stale rollback review refuse without overwriting (155.5181ms)
+  ✔ rollback preserves unrelated concurrent edits and raw original bytes (1347.8841ms)
+  ✔ logs and public manifests exclude raw secrets, PEM and lock token (1.2225ms)
+  ▶ each mutation stage can be rolled back after interruption
+    ✔ suspend-hooks (1749.1868ms)
+    ✔ code (1904.5869ms)
+    ✔ new-runtime (10241.0753ms)
+    ✔ old-runtime (11594.7525ms)
+    ✔ config (9028.2558ms)
+    ✔ final-hooks (8031.6439ms)
+    ✔ legacy-manifest (7759.7093ms)
+    ✔ concurrent-settings (7764.0428ms)
+  ✔ each mutation stage can be rolled back after interruption (58074.8037ms)
+✔ D1 synthetic deployment and rollback (83633.0263ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 83757.5471

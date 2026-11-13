@@ -1,0 +1,37 @@
+✔ D1 部署入口存在且提供离线事务接口 (4.1912ms)
+▶ D1 synthetic deployment and rollback
+  ✔ preflight/preview do not change application bytes (1011.7397ms)
+  ✔ PowerShell single entry defaults apply phase to preview (908.389ms)
+  ✔ review hash is mandatory (5.4505ms)
+  ✔ write-before hash mismatch refuses before mutation (502.4219ms)
+  ✔ missing and invalid legacy runtime refuse (1046.7988ms)
+  ✔ active managed conversations and close-timeout block (2207.1147ms)
+  ✔ production paths and MCP collision fail closed (8.997ms)
+  ✔ OpenSSL mismatch and official pin tamper fail closed (420.9635ms)
+  ✔ busy and excluded ports, live daemon refuse (2585.4959ms)
+  ✔ apply migrates runtime, provider, three hooks, manifest and vendor (6904.3988ms)
+  ✔ offline verify reads product TLS trust and expiry (1831.2695ms)
+  ✔ lock heartbeat refreshes during a blocking provision window (2668.5829ms)
+  ✔ rollback preview keeps code intact; unknown receipts block (391.6393ms)
+  ✔ owned field edits and stale rollback review refuse without overwriting (144.0395ms)
+  ✔ rollback preserves unrelated concurrent edits and raw original bytes (1354.3692ms)
+  ✔ logs and public manifests exclude raw secrets, PEM and lock token (1.3371ms)
+  ▶ each mutation stage can be rolled back after interruption
+    ✔ suspend-hooks (1758.2864ms)
+    ✔ code (2069.904ms)
+    ✔ new-runtime (8960.5964ms)
+    ✔ old-runtime (8992.3949ms)
+    ✔ config (8856.1518ms)
+    ✔ final-hooks (9316.0613ms)
+    ✔ legacy-manifest (8940.3386ms)
+    ✔ concurrent-settings (8866.8964ms)
+  ✔ each mutation stage can be rolled back after interruption (57761.9063ms)
+✔ D1 synthetic deployment and rollback (79768.3073ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 79876.1908
