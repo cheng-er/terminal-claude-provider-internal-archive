@@ -2,7 +2,7 @@ import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:
 import {hookSettings} from './hook-settings.mjs';
 import {nativeEnvironment,prepareNativeCli,assertLaunchBinding,commandFor} from './native-identity.mjs';
 import {verifiedNativeMcpLaunchConfig,assertNativeMcpLaunchContext} from './native-mcp-private-config.mjs';
-import {verifyLaunchProgram,assertLaunchCaCurrent,applyNodeExtraCa} from './native-mcp-launch-trust.mjs';
+import {verifyLaunchProgram,assertLaunchCaCurrent,applyNodeExtraCa,launchFileIdentity,sameLaunchFileIdentity} from './native-mcp-launch-trust.mjs';
 const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(!path.isAbsolute(job.registry??'')||!/^[a-zA-Z0-9_-]{1,128}$/.test(job.runId??''))throw Error('Invalid launch receipt location');
 let child,finished=false,programProof=null;
@@ -21,6 +21,7 @@ try{
   assertLaunchCaCurrent(mcp.caPath,mcp.caSha256,mcp.tlsIdentity,mcp.tlsVerification,job.registry);
   env=applyNodeExtraCa(env,mcp.caPath,mcp.caSha256);
  }
- const command=commandFor(job.program,job.args);
+ const command=commandFor(programProof?.path??job.program,job.args);
  child=spawn(command.program,command.args,{cwd:job.cwd,stdio:'inherit',windowsHide:true,shell:false,windowsVerbatimArguments:command.windowsVerbatimArguments,env:{...env,TERMINAL_CHAT_TERMINAL_VISIBLE:job.terminalVisible?'1':'',TERMINAL_CHAT_MANAGED_AGENT:job.agentId,TERMINAL_CHAT_MANAGED_SESSION:job.acpSessionId,TERMINAL_CHAT_MANAGED_RUN:job.runId,TERMINAL_CHAT_LAUNCH_CWD:job.cwd,TERMINAL_CHAT_MANAGED_FRESH:job.freshSession?'1':'',TERMINAL_MIRROR_REGISTRY:job.registry,TERMINAL_CHAT_DAEMON_URL:job.url}});child.once('error',e=>finish(null,e));child.once('exit',code=>finish(code));
+ if(programProof){let current=null;try{current=launchFileIdentity(programProof.path);}catch{}if(!sameLaunchFileIdentity(programProof.identity,current)){try{child.kill();}catch{}const error=Error('MCP_LAUNCH_PROGRAM_CHANGED');error.code='MCP_LAUNCH_PROGRAM_CHANGED';finish(null,error);}}
 }catch(e){finish(null,e);}

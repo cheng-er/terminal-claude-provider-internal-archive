@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {randomUUID,createHash} from 'node:crypto';
 import {registrationCommand} from './hook-settings.mjs';
+import {readProgramVersion} from './native-mcp-launch-trust.mjs';
 export const events=['SessionStart','UserPromptSubmit','SessionEnd'];
 export const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const read=file=>fs.existsSync(file)?fs.readFileSync(file):null;
@@ -14,11 +15,14 @@ export function resolveClaudeExecutable(input){
  if(!path.isAbsolute(input))throw Error('--claude-path must be absolute');
  const exe=p=>path.extname(p).toLowerCase()==='.exe'&&fs.existsSync(p)&&fs.statSync(p).isFile();
  if(exe(input))return path.normalize(input);
- if(/\.(cmd|bat)$/i.test(input)||path.basename(input).toLowerCase()==='claude'){
+ if(/\.(cmd|bat|ps1)$/i.test(input)||path.basename(input).toLowerCase()==='claude'){
   const dir=path.dirname(input);const candidates=[path.join(dir,'bin','claude.exe'),path.join(dir,'node_modules','@anthropic-ai','claude-code','bin','claude.exe')];
   const found=candidates.find(exe);if(found)return found;
  }
  throw Error('--claude-path requires .exe; no same-package bin\\claude.exe found');
+}
+function deploymentVersion(executable){
+ try{return readProgramVersion(executable)??undefined;}catch{return undefined;}
 }
 export function options(argv){
  const value=(key,fallback)=>{const i=argv.indexOf('--'+key);return i<0?fallback:argv[i+1];};
@@ -28,9 +32,9 @@ export function options(argv){
  for(const file of [settings,config,state,runtime])if(/\.key$|\.credentials\.json$/i.test(file))throw Error('Credential files are forbidden');
  if(new Set([settings,config,state,runtime]).size!==4)throw Error('Deployment targets must be distinct');
  const hookPort=value('hook-port');if(hookPort&&(!/^\d+$/.test(hookPort)||+hookPort<1||+hookPort>65535))throw Error('Invalid --hook-port');
- const rawClaude=value('claude-path'),claudePath=rawClaude?resolveClaudeExecutable(rawClaude):undefined;const managed=value('managed');if(managed!==undefined&&managed!=='off')throw Error('--managed supports off only');if(managed==='off'&&claudePath)throw Error('--managed off conflicts with --claude-path');
+ const rawClaude=value('claude-path'),claudePath=rawClaude?resolveClaudeExecutable(rawClaude):undefined,claudeVersion=claudePath?deploymentVersion(claudePath):undefined,claudeSha256=value('claude-sha256');const managed=value('managed');if(managed!==undefined&&managed!=='off')throw Error('--managed supports off only');if(managed==='off'&&claudePath)throw Error('--managed off conflicts with --claude-path');if(claudeSha256!==undefined&&!/^[a-f0-9]{64}$/.test(claudeSha256))throw Error('--claude-sha256 requires 64 lowercase hex characters');
  if(argv.includes('--interaction-hooks')&&!hookPort)throw Error('--interaction-hooks requires --hook-port');
- return {settings,config,state,runtime,registry,url,claudePath,managed,interactionHooks:argv.includes('--interaction-hooks'),hookPort:hookPort?+hookPort:undefined,apply:argv.includes('--apply'),reload:argv.includes('--reload')};
+ return {settings,config,state,runtime,registry,url,claudePath,claudeVersion,claudeSha256,managed,interactionHooks:argv.includes('--interaction-hooks'),hookPort:hookPort?+hookPort:undefined,apply:argv.includes('--apply'),reload:argv.includes('--reload')};
 }
 export function owned(o){
  const command=registrationCommand(o.runtime);
@@ -62,7 +66,10 @@ export function planDeploy(o){
   if(Array.isArray(settings.allowedHttpHookUrls)&&!settings.allowedHttpHookUrls.includes(hook.url))settings.allowedHttpHookUrls.push(hook.url);
   if(Array.isArray(settings.httpHookAllowedEnvVars)&&!settings.httpHookAllowedEnvVars.includes('PASEO_TERMINAL_ID'))throw Error('Header environment interpolation blocked by existing allowlist; main session must decide');
  }
- const after=[encode(settings),encode(config),encode({...json(read(o.runtime)),url:o.url,registry:o.registry,...(o.hookPort?{hookPort:o.hookPort}:{}),...(o.claudePath?{managedEnabled:true,hiddenTerminal:true,claudePath:o.claudePath}:{}),...(o.managed==='off'?{managedEnabled:false,hiddenTerminal:false}:{})})];
+ const runtime={...json(read(o.runtime)),url:o.url,registry:o.registry,...(o.hookPort?{hookPort:o.hookPort}:{})};
+ if(o.claudePath){runtime.managedEnabled=true;runtime.hiddenTerminal=true;runtime.claudePath=o.claudePath;runtime.claudeMinVersion=o.claudeVersion??'0.0.0';if(o.claudeSha256)runtime.claudeSha256=o.claudeSha256;else delete runtime.claudeSha256;}
+ if(o.managed==='off'){runtime.managedEnabled=false;runtime.hiddenTerminal=false;}
+ const after=[encode(settings),encode(config),encode(runtime)];
  const targets=[o.settings,o.config,o.runtime];
  const changes=targets.map((file,i)=>({file,before:read(file),after:after[i]}));
  const original=manifest?.original??changes.map(c=>c.before?.toString('base64')??null);

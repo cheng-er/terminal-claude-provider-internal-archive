@@ -320,7 +320,7 @@ export class ManagedOwner{
   assertNativeRunChangeAllowed({directory:this.directory,sessionId:b.acpSessionId});
   delete b.recoveryStart;delete b.recoveryRestart;
   if(this.runtime.hiddenTerminal){const workspaceFile=path.join(this.directory,'managed-workspace.json');let w=await readJson(workspaceFile);if(!w){const dir=path.join(this.directory,'background');await fs.mkdir(dir,{recursive:true});const response=await client.createWorkspace({source:{kind:'directory',path:dir},title:'终端 Claude（后台）',background:true,idempotencyKey:'terminal-claude-background:'+this.directory});if(response.error)throw Error(response.error);w={workspaceId:response.workspace.id};await atomicJson(workspaceFile,w);}b.terminalWorkspaceId=w.workspaceId;}else b.terminalWorkspaceId=b.workspaceId;
-  const program=this.runtime.claudePath;if(!program||!path.isAbsolute(program))throw Error('runtime.claudePath must be configured as an absolute path');await fs.access(program);
+  const program=this.runtime.claudePath;if(!program||!path.isAbsolute(program))throw Error('runtime.claudePath must be configured as an absolute path');
   if(b.claudeSessionId&&b.terminalId){
    const previous=await readJson(registrationPath(this.directory,b.terminalId,b.runId))??await readJson(registrationPath(this.directory,b.terminalId));
    const session=previous?.sessions?.find(s=>s.sessionId===b.claudeSessionId);

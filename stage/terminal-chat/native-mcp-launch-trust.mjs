@@ -92,6 +92,8 @@ function nativeExe(value,code){
 const versionPattern=/^\d+\.\d+\.\d+(?:\.\d+)?$/;
 const signerSubject='CN="Anthropic, PBC"',signerCommonName='Anthropic, PBC';
 const defaultSignatureCache=new Map();
+export const launchRetryPolicy=Object.freeze({attempts:5,totalMs:3000,delayMs:200});
+const syncSleep=ms=>{if(ms>0)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);};
 function realpath(file){return fs.realpathSync.native?fs.realpathSync.native(file):fs.realpathSync(file);}
 function fsFailure(error,code='MCP_LAUNCH_PROGRAM_INVALID'){return fail(code,{code:error?.code??'UNKNOWN'});}
 function dnParts(subject){
@@ -189,8 +191,17 @@ function verifyLaunchProgramOnce(program,claudePath,policy,deps){
  return Object.freeze({path:claudeReal,sha256,signer:signature?.subject??null,version,policy:policy.claudeSha256!==undefined?'sha256':'signature',identity:fileIdentity});
 }
 export function verifyLaunchProgram(program,claudePath,policy,deps={}){
- const normalized=launchPolicy(policy);
- return verifyLaunchProgramOnce(program,claudePath,normalized,deps);
+ const normalized=launchPolicy(policy),retry={...launchRetryPolicy,...(deps.retry??{})},started=Date.now(),wait=deps.sleep??syncSleep;
+ for(let attempt=1;;attempt++){
+  try{return verifyLaunchProgramOnce(program,claudePath,normalized,deps);}
+  catch(error){
+   const code=error?.cause?.code;
+   if(code!=='ENOENT'&&code!=='EBUSY')throw error;
+   const elapsed=Date.now()-started;
+   if(attempt>=retry.attempts||elapsed>=retry.totalMs)throw fail('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{attempts:attempt,last:code,elapsedMs:elapsed});
+   wait(Math.min(retry.delayMs,retry.totalMs-elapsed));
+  }
+ }
 }
 export function applyNodeExtraCa(env,caPath,caSha256){
  const keys=Object.keys(env).filter(key=>key.toUpperCase()==='NODE_EXTRA_CA_CERTS');
