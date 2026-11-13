@@ -194,7 +194,7 @@
 
 ### 7.7 M2 端到端总时限
 
-新增 `LAUNCH_STARTUP_BUDGET_MS=10000`（`native-mcp-launch-trust.mjs:96`）。launcher 从开始解析到 spawn 共用同一个绝对 `deadline`；`verifiedNativeMcpLaunchConfig` 和第二次校验都接收该 deadline。签名、版本读取的单次超时取 `min(各自上限, 剩余时间)`；文件哈希按 8MB 分块并在每块后检查 deadline；重试等待取 `min(200ms, 剩余时间)`；spawn 等待和重试检查同一 deadline。实际边界：超时在步骤/分块边界检查，OS 调度和 PowerShell/子进程回收可能带来毫秒级收尾延迟；不会再把 3000ms 单独表述为端到端上限。`R1-M2` 用 50ms deadline + 慢签名器验证会报 `MCP_LAUNCH_PROGRAM_UNAVAILABLE`。
+新增 `LAUNCH_STARTUP_BUDGET_MS=10000`（`native-mcp-launch-trust.mjs:96`）。launcher 从开始解析到 spawn 共用同一个绝对 `deadline`；`verifiedNativeMcpLaunchConfig` 和第二次校验都接收该 deadline。签名、版本读取的单次超时取 `min(各自上限, 剩余时间)`；文件哈希按 8MB 分块并在每块后检查 deadline；重试等待取 `min(200ms, 剩余时间)`；spawn 等待和重试检查同一 deadline。返工 2 进一步把 recovery/terminal lease 等待和锁后的私有 store 校验纳入同一 deadline（见 8.4）。实际边界：启动上限为 10000ms；失败后的终止确认另列 ≤1500ms 收尾预算，不属于启动上限。不会再把 3000ms 单独表述为端到端上限。`R1-M2` 用 50ms deadline + 慢签名器验证会报 `MCP_LAUNCH_PROGRAM_UNAVAILABLE`。
 
 ### 7.8 回归与证据
 
@@ -204,3 +204,56 @@
 - 真机只读重跑（`rework1/real-install-probe.log`、`real-install-readonly.json`）：Claude FileVersion `2.1.323.0`、package `2.1.323`、签名 Valid、主体 `CN="Anthropic, PBC"`；Paseo `0.16.0-beta.2`，catalog 17 项，含 `claude-fable-5-2`，不含 `claude-mythos-5-2`。
 - 独立官方函数对照仍在 `m6-b-model-catalog.test.mjs` 真机用例中执行（测试进程内 data URL 导入安装清单源码），catalog 与其过滤结果逐项相等；生产路径不使用该导入。
 - 说明：`tests/m6-mcp-https-launch.test.mjs` 的 T5c 故障注入点随哈希改为分块读取，从拦截 `readFileSync(process.execPath)` 改为拦截 `openSync(process.execPath)`；仍在读取实际执行文件后、下一次校验前修改 managed generation，断言未放宽。
+
+## 8. 返工 2（相对 9a21786）
+
+依据 `review-B-7f3c82a/rework1/review.md` 的 N1–N5。红日志 `artifacts/m6-b/launch-model-b-1113/rework2/red/rework2-red.log`，绿日志 `rework2/` 与 `rework2/regression/`。
+
+### 8.1 N1 unpacked 一律拒绝
+
+先只读确认本机真实安装：`model-manifest.js` 与 `/package.json` 均为 `unpacked:false`（size 15206 / 621，offset 28931654 / 122070310），因此按裁定直接拒绝 unpacked，不需要实文件根内检查方案。
+
+红：`R2-N1` 在 9a21786 上通过根内 asar + 根外 `app.asar.unpacked` junction 得到 `source=installed`，catalog 含外部 sentinel；`/package.json` unpacked 也未拒绝。
+
+修法：`readAsarFile` 遇到条目标记 `unpacked` 直接抛 `MODEL_CATALOG_UNPACKED_NOT_ALLOWED`（`managed-contract.mjs:44-46`）；`loadInstalledClaudeManifest` 读取 `/package.json` 时对该错误重抛，其余缺失/损坏仍按诊断处理（`:82-85`）。清单和包元数据都只接受 asar 内打包字节。
+
+绿：`R2-N1` 的 manifest 与 package 两个 unpacked 例均 `source=vendor`，reason 含 `UNPACKED_NOT_ALLOWED`，外部 id 不进入 catalog。
+
+### 8.2 N2 原生 fs 错误归一重试
+
+红：9a21786 的 `open`/`stat`/`read` 原生 ENOENT/EBUSY 只有 `error.code`，被 `if(error?.code)throw error` 直接冒出，`verifyLaunchProgram` 的 retry 只看 `error.cause.code`，六例均 calls=1、sleeps=0。
+
+修法：`verifyLaunchProgramOnce` 的文件身份/哈希 catch（`native-mcp-launch-trust.mjs:228`）把原生 `ENOENT`/`EBUSY` 统一包成 `fsFailure`，保留 `cause.code`；明确 MCP 错误码原样抛出。覆盖 realpath、stat、open、分块 read 路径。哈希按文件大小读取，避免为 EOF 额外多一次 read。
+
+绿：`R2-N2` 六例（open/stat/read × ENOENT/EBUSY）均 calls=2、sleeps=1、哈希正确；持续失败仍按有界重试预算报 `MCP_LAUNCH_PROGRAM_UNAVAILABLE`。
+
+### 8.3 N3 逐模型剔除不可用 effort
+
+红：9a21786 的唯一 banana 模型得到 `source=installed`，`argv(defaults())` 抛 `Unsupported effort`；正常+banana 混合时 banana 仍进入 catalog，没有诊断。
+
+修法：`applyModelCatalog`（`managed-contract.mjs:95-111`）在提交前逐模型计算产品认可的 `isClaudeThinkingEffort` 集合；集合为空或 `defaultThinkingOptionId` 不在集合内的模型剔除，并记录 `{id,reason:UNSUPPORTED_EFFORT|UNSUPPORTED_DEFAULT_EFFORT}` 到 `status.removedModels`。剔除后为空抛 `MODEL_CATALOG_NO_USABLE_MODELS`，由 `initializeModelCatalog` 整体回退 vendor；`argv(defaults())` 必须能生成。
+
+绿：`R2-N3` 混合例 `source=installed`、只保留 good、`removedModels` 列出 banana；唯一 banana 例整体回退 vendor，`argv(defaults())` 与 effort options 正常。真机 `removedModels=[]`。
+
+### 8.4 N4 租约等待纳入 10s 总时限
+
+红：9a21786 在 recovery 锁被持有 11200ms 时 launcher 约 12546ms 才失败（复验记录 12783ms），10s 上限未覆盖 lease 等待。
+
+修法：`verifiedNativeMcpLaunchConfig`（`native-mcp-private-config.mjs:316-357`）把 `deadline` 换算为 `withNativeRunLease` 的 `waitMs`，并在拿锁后、private store 创建/校验前后用 `check()` 检查剩余预算；等待超期或 deadline 已过统一报新错误码 `MCP_LAUNCH_LEASE_TIMEOUT`，不 spawn。程序校验和 spawn 仍用同一 deadline。终止确认保留独立 ≤1500ms 收尾预算。
+
+绿：`R2-N4` 使用自有 recovery 锁持有 11200ms，launcher 实测 10104ms 失败退出，未生成 fake Claude marker，回执 `error=MCP_LAUNCH_LEASE_TIMEOUT`（`rework2/n4-evidence.log`）。报告口径已改为：启动上限 10000ms，失败收尾另加 ≤1500ms，不再声称仅毫秒级误差。
+
+### 8.5 N5 版本原始字符串严格校验
+
+红：9a21786 的 `parseVersion` 先 `trim()`，前置空格、尾置空格、尾置换行的 `2.1.323` 三例全部被接受。
+
+修法：`parseVersion`（`native-mcp-launch-trust.mjs:142`）不再 trim，原始字符串必须匹配 `^\d+(\.\d+){1,3}$`。FileVersion 读取器用 PowerShell 数值字段拼版本，不靠传输字符串去空白；真实 claude.exe 仍读出 `2.1.323.0`。
+
+绿：`R2-N5` 三例均报 `MCP_LAUNCH_VERSION_READ_FAILED`；真机只读 FileVersion `2.1.323.0`。
+
+### 8.6 回归与证据
+
+- 新 suite（返工 1+2 共 42 项）系统 Node 42/42、Node24 42/42，exit 0，0 skip（`rework2/all-new-node*.log`）。
+- `B-任务单` 回归在返工 2 产品提交的临时 worktree 从头重跑：HTTPS16/16、DS3a26/26、DS1b+private25/25、定点六文件36/36、HTTP19/19、TLS9/9、listener27/27、discover+admission8/8，合计 166/166，所有组 exit 0（`rework2/regression/`）。
+- 真机只读重跑（`rework2/real-install-probe.log`、`real-install-readonly.json`）：FileVersion `2.1.323.0`、package `2.1.323`、签名 Valid、`CN="Anthropic, PBC"`；Paseo `0.16.0-beta.2`，catalog 17 项，含 `claude-fable-5-2`、不含 `claude-mythos-5-2`，`removedModels=[]`。
+- `node --check` 改动/新增 mjs 全部 exit 0；`git -c core.whitespace=cr-at-eol diff --check 9a21786 HEAD` exit 0。

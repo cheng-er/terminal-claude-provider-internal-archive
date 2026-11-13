@@ -314,38 +314,50 @@ export function assertNativeMcpLaunchContext(job,mode){
  return ref;
 }
 export async function verifiedNativeMcpLaunchConfig(job,assertLaunch,launchDeps={}){
- return withNativeRunLease({directory:job.registry,sessionId:job.acpSessionId},async lease=>{
-  const mode=assertLaunch(),{binding,authority}=launchAuthority(job,mode);
-  if(!job.nativeMcpRunConfig&&!authority&&!binding.nativeMcpLaunchContext)return null;
-  if(!job.nativeMcpRunConfig)throw fail('MCP_PRIVATE_REF_REQUIRED');
-  const ref=reference(job.nativeMcpRunConfig,'run-config');
-  assertLaunchAuthority(job,mode,binding,authority,ref);
-  if(!path.isAbsolute(job.runtimeFile??''))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
-  let runtime;try{runtime=JSON.parse(fs.readFileSync(job.runtimeFile,'utf8'));}catch{throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');}
-  if(!path.isAbsolute(runtime.nativeMcpPrivateRoot??''))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
-  const port=runtime.nativeMcpHttpsPort,tlsRefValue=runtime.nativeMcpTlsRef;
-  if((port===undefined)!==(tlsRefValue===undefined))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
-  if(port!==undefined){
-   if(!Number.isSafeInteger(port)||port<1||port>65535||port===443)throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
-   const origin='https://127.0.0.1:'+port,tlsRef=parseRegistryTlsRef(tlsRefValue),policy=parseTlsVerification(runtime.nativeMcpTlsVerification);
-   if(!policy||typeof runtime.claudePath!=='string'||!path.isAbsolute(runtime.claudePath))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
-   const claudeSha256=runtime.claudeSha256,claudeMinVersion=runtime.claudeMinVersion;
-   if(claudeSha256===undefined&&claudeMinVersion===undefined)throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
-   if(claudeSha256!==undefined&&(typeof claudeSha256!=='string'||!/^[a-f0-9]{64}$/.test(claudeSha256)))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
-   if(claudeMinVersion!==undefined&&(typeof claudeMinVersion!=='string'||!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(claudeMinVersion)))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
-   const defaultFile=path.join(job.registry,'terminal-chat-runtime.json');
-   let jobReal,defaultReal;try{jobReal=fs.realpathSync.native?fs.realpathSync.native(job.runtimeFile):fs.realpathSync(job.runtimeFile);defaultReal=fs.realpathSync.native?fs.realpathSync.native(defaultFile):fs.realpathSync(defaultFile);}catch{throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');}
-   if(jobReal!==defaultReal)throw fail('MCP_PRIVATE_RUNTIME_UNSUPPORTED');
+ const deadline=Number.isFinite(launchDeps.deadline)?launchDeps.deadline:null,remaining=()=>deadline===null?undefined:deadline-Date.now(),check=()=>{if(deadline!==null&&Date.now()>=deadline)throw fail('MCP_LAUNCH_LEASE_TIMEOUT');};
+ try{
+  return await withNativeRunLease({directory:job.registry,sessionId:job.acpSessionId},async lease=>{
+   check();
+   const mode=assertLaunch(),{binding,authority}=launchAuthority(job,mode);
+   if(!job.nativeMcpRunConfig&&!authority&&!binding.nativeMcpLaunchContext)return null;
+   if(!job.nativeMcpRunConfig)throw fail('MCP_PRIVATE_REF_REQUIRED');
+   const ref=reference(job.nativeMcpRunConfig,'run-config');
+   assertLaunchAuthority(job,mode,binding,authority,ref);
+   if(!path.isAbsolute(job.runtimeFile??''))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+   let runtime;try{runtime=JSON.parse(fs.readFileSync(job.runtimeFile,'utf8'));}catch{throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');}
+   if(!path.isAbsolute(runtime.nativeMcpPrivateRoot??''))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+   const port=runtime.nativeMcpHttpsPort,tlsRefValue=runtime.nativeMcpTlsRef;
+   if((port===undefined)!==(tlsRefValue===undefined))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+   if(port!==undefined){
+    if(!Number.isSafeInteger(port)||port<1||port>65535||port===443)throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+    const origin='https://127.0.0.1:'+port,tlsRef=parseRegistryTlsRef(tlsRefValue),policy=parseTlsVerification(runtime.nativeMcpTlsVerification);
+    if(!policy||typeof runtime.claudePath!=='string'||!path.isAbsolute(runtime.claudePath))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+    const claudeSha256=runtime.claudeSha256,claudeMinVersion=runtime.claudeMinVersion;
+    if(claudeSha256===undefined&&claudeMinVersion===undefined)throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+    if(claudeSha256!==undefined&&(typeof claudeSha256!=='string'||!/^[a-f0-9]{64}$/.test(claudeSha256)))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+    if(claudeMinVersion!==undefined&&(typeof claudeMinVersion!=='string'||!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(claudeMinVersion)))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+    const defaultFile=path.join(job.registry,'terminal-chat-runtime.json');
+    let jobReal,defaultReal;try{jobReal=fs.realpathSync.native?fs.realpathSync.native(job.runtimeFile):fs.realpathSync(job.runtimeFile);defaultReal=fs.realpathSync.native?fs.realpathSync.native(defaultFile):fs.realpathSync(defaultFile);}catch{throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');}
+    if(jobReal!==defaultReal)throw fail('MCP_PRIVATE_RUNTIME_UNSUPPORTED');
+    check();
+    const store=await createNativeMcpPrivateStore({directory:job.registry,privateRoot:runtime.nativeMcpPrivateRoot});
+    check();
+    const verified=await store.locked.verifyRunConfig(ref,{expectedOwner:{agentId:job.agentId,sessionId:job.acpSessionId,runId:job.runId,epoch:job.epoch,generation:ref.generation},https:{origin,tlsRef},lease});
+    check();
+    const mode2=assertLaunch();if(mode2!==mode)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
+    const current=launchAuthority(job,mode2);assertLaunchAuthority(job,mode2,current.binding,current.authority,ref);
+    if(!isDeepStrictEqual(current.authority,authority))throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
+    const program=verifyLaunchProgram(job.program,runtime.claudePath,{claudeSha256,claudeMinVersion},launchDeps);
+    if(verified.origin!==origin||!sameTlsRef(verified.tlsRef,tlsRef))throw fail('MCP_PRIVATE_TLS_EXPECTATION_MISMATCH');
+    return Object.freeze({...verified,claudePath:runtime.claudePath,claudeSha256,claudeMinVersion,program,tlsVerification:policy});
+   }
+   check();
    const store=await createNativeMcpPrivateStore({directory:job.registry,privateRoot:runtime.nativeMcpPrivateRoot});
-   const verified=await store.locked.verifyRunConfig(ref,{expectedOwner:{agentId:job.agentId,sessionId:job.acpSessionId,runId:job.runId,epoch:job.epoch,generation:ref.generation},https:{origin,tlsRef},lease});
-   const mode2=assertLaunch();if(mode2!==mode)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
-   const current=launchAuthority(job,mode2);assertLaunchAuthority(job,mode2,current.binding,current.authority,ref);
-   if(!isDeepStrictEqual(current.authority,authority))throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
-   const program=verifyLaunchProgram(job.program,runtime.claudePath,{claudeSha256,claudeMinVersion},launchDeps);
-   if(verified.origin!==origin||!sameTlsRef(verified.tlsRef,tlsRef))throw fail('MCP_PRIVATE_TLS_EXPECTATION_MISMATCH');
-   return Object.freeze({...verified,claudePath:runtime.claudePath,claudeSha256,claudeMinVersion,program,tlsVerification:policy});
-  }
-  const store=await createNativeMcpPrivateStore({directory:job.registry,privateRoot:runtime.nativeMcpPrivateRoot});
-  return store.locked.verifyRunConfig(ref,{expectedOwner:{agentId:job.agentId,sessionId:job.acpSessionId,runId:job.runId,epoch:job.epoch,generation:ref.generation},lease});
- });
+   check();
+   return store.locked.verifyRunConfig(ref,{expectedOwner:{agentId:job.agentId,sessionId:job.acpSessionId,runId:job.runId,epoch:job.epoch,generation:ref.generation},lease});
+  },remaining()===undefined?{}:{waitMs:Math.max(1,remaining())});
+ }catch(error){
+  if(deadline!==null&&Date.now()>=deadline)throw fail('MCP_LAUNCH_LEASE_TIMEOUT',{cause:error?.code??error?.message??String(error)});
+  throw error;
+ }
 }

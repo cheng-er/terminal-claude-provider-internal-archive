@@ -141,7 +141,7 @@ export function readAuthenticodeSignature(file,{timeoutMs=8000}={}){
 }
 function parseVersion(value,{maxComponent=65535}={}){
  if(typeof value!=='string')return null;
- const text=value.trim();
+ const text=value;
  if(!versionPattern.test(text))return null;
  const parts=text.split('.').map(Number);
  if(parts.some(part=>!Number.isSafeInteger(part)||part<0||part>maxComponent))return null;
@@ -175,10 +175,12 @@ function compareVersions(left,right){
  return 0;
 }
 function hashFile(file,deadline){
- const fd=fs.openSync(file,'r'),buffer=Buffer.allocUnsafe(8*1024*1024),hash=createHash('sha256');
+ const fd=fs.openSync(file,'r'),size=fs.fstatSync(fd).size,buffer=Buffer.allocUnsafe(8*1024*1024),hash=createHash('sha256');
  try{
   let position=0,read;
-  while((read=fs.readSync(fd,buffer,0,buffer.length,position))>0){
+  while(position<size){
+   read=fs.readSync(fd,buffer,0,Math.min(buffer.length,size-position),position);
+   if(read<=0)break;
    hash.update(buffer.subarray(0,read));position+=read;
    if(deadline!==undefined&&Date.now()>=deadline)throw fail('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{reason:'DEADLINE',phase:'hash'});
   }
@@ -208,7 +210,7 @@ function verifyLaunchProgramOnce(program,claudePath,policy,deps){
  let programReal,claudeReal;try{programReal=realpath(program);claudeReal=realpath(claudePath);}catch(error){throw fsFailure(error);}
  if(programReal!==claudeReal||!/\.exe$/i.test(programReal))throw fail('MCP_LAUNCH_PROGRAM_MISMATCH');
  checkDeadline();
- let fileIdentity,sha256;try{fileIdentity=launchFileIdentity(claudeReal);sha256=hashFile(claudeReal,deadline);}catch(error){if(error?.code)throw error;throw fsFailure(error);}
+ let fileIdentity,sha256;try{fileIdentity=launchFileIdentity(claudeReal);sha256=hashFile(claudeReal,deadline);}catch(error){if(error?.code==='ENOENT'||error?.code==='EBUSY')throw fsFailure(error);if(error?.code)throw error;throw fsFailure(error);}
  checkDeadline();
  if(policy.claudeSha256!==undefined&&sha256!==policy.claudeSha256)throw fail('MCP_LAUNCH_PROGRAM_MISMATCH');
  let version=null;

@@ -45,7 +45,7 @@ export function readAsarFile(asarPath,entryPath,{maxHeaderBytes=64*1024*1024,max
   const entry=asarEntry(header,entryPath);const size=Number(entry.size);
   if(!Number.isSafeInteger(size)||size<0||size>maxEntryBytes)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_ENTRY_SIZE'});
   let bytes;
-  if(entry.unpacked){bytes=fs.readFileSync(path.join(asarPath+'.unpacked',entryPath.replace(/^\/+/,'')));}
+  if(entry.unpacked)throw failCatalog('MODEL_CATALOG_UNPACKED_NOT_ALLOWED',{entry:entryPath});
   else{const offset=Number(entry.offset);if(!Number.isSafeInteger(offset)||offset<0||8+headerSize+offset+size>fileSize)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_ENTRY_OFFSET'});bytes=Buffer.alloc(size);fs.readSync(fd,bytes,0,size,8+headerSize+offset);}
   if(bytes.length!==size||!integrityMatches(bytes,entry.integrity))throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'INTEGRITY_MISMATCH'});
   return bytes;
@@ -64,8 +64,9 @@ function validateModelDefinitions(definitions){
 function validateCatalogModels(models){
  if(!Array.isArray(models)||!models.length)throw failCatalog('MODEL_CATALOG_INVALID',{reason:'EMPTY_CATALOG'});
  for(const model of models){
-  if(!Array.isArray(model.thinkingOptions)||!model.thinkingOptions.length)throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CATALOG_THINKING_OPTIONS',id:model.id});
-  if(typeof model.defaultThinkingOptionId!=='string'||!model.thinkingOptions.some(option=>option.id===model.defaultThinkingOptionId))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CATALOG_DEFAULT_EFFORT',id:model.id});
+  const accepted=model.thinkingOptions.filter(option=>isClaudeThinkingEffort(option.id));
+  if(!accepted.length)throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CATALOG_THINKING_OPTIONS',id:model.id});
+  if(typeof model.defaultThinkingOptionId!=='string'||!accepted.some(option=>option.id===model.defaultThinkingOptionId))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CATALOG_DEFAULT_EFFORT',id:model.id});
  }
 }
 export function loadInstalledClaudeManifest({installRoot,asarPath,claudeVersion,discoveredModelIds=new Set(),deadline=Date.now()+MODEL_CATALOG_BUDGET_MS,timeoutMs=2500,spawn=spawnSync,maxEntryBytes}={}){
@@ -78,21 +79,30 @@ export function loadInstalledClaudeManifest({installRoot,asarPath,claudeVersion,
  let parsed;try{parsed=JSON.parse(String(child.stdout??'').trim());}catch{throw failCatalog('MODEL_CATALOG_CHILD_FAILED',{reason:'INVALID_JSON'});}
  if(parsed?.ok!==true)throw failCatalog('MODEL_CATALOG_CHILD_FAILED',{childCode:parsed?.code??null,message:parsed?.message??null});
  validateModelDefinitions(parsed.all);validateModelDefinitions(parsed.visible);
- let paseoVersion=null;try{paseoVersion=JSON.parse(readAsarFile(asar,'/package.json',{maxEntryBytes:64*1024}).toString('utf8')).version??null;}catch{}
+ let paseoVersion=null;
+ try{paseoVersion=JSON.parse(readAsarFile(asar,'/package.json',{maxEntryBytes:64*1024}).toString('utf8')).version??null;}
+ catch(error){if(error?.code==='MODEL_CATALOG_UNPACKED_NOT_ALLOWED')throw error;}
  return {all:parsed.all,visible:parsed.visible,paseoVersion,entry:MODEL_MANIFEST_ENTRY,sha256:createHash('sha256').update(source).digest('hex'),root};
 }
 const initial=vendorClaudeManifestModels(undefined,undefined),initialVisible=vendorClaudeManifestModels(undefined,new Set());
 const manifestModels=[...initial];
 export const catalog=initialVisible.filter(isCatalogModel);
-export const modelCatalogStatus={source:'vendor',reason:'not-initialized',paseoVersion:null,claudeVersion:null,manifestCount:manifestModels.length,catalogCount:catalog.length,error:null,installRoot:null,entry:null,sha256:null};
+export const modelCatalogStatus={source:'vendor',reason:'not-initialized',paseoVersion:null,claudeVersion:null,manifestCount:manifestModels.length,catalogCount:catalog.length,error:null,installRoot:null,entry:null,sha256:null,removedModels:[]};
 export function getManifestModels(){return manifestModels;}
 function applyModelCatalog(all,visible,status){
  validateModelDefinitions(all);validateModelDefinitions(visible);
- const next=visible.filter(isCatalogModel);validateCatalogModels(next);
- const nextStatus=status;
+ const removedModels=[],next=[];
+ for(const model of visible.filter(isCatalogModel)){
+  const accepted=model.thinkingOptions.filter(option=>isClaudeThinkingEffort(option.id));
+  if(!accepted.length)removedModels.push({id:model.id,reason:'UNSUPPORTED_EFFORT'});
+  else if(!accepted.some(option=>option.id===model.defaultThinkingOptionId))removedModels.push({id:model.id,reason:'UNSUPPORTED_DEFAULT_EFFORT'});
+  else next.push(model);
+ }
+ if(!next.length)throw failCatalog('MODEL_CATALOG_NO_USABLE_MODELS',{removedModels});
+ validateCatalogModels(next);
  manifestModels.length=0;manifestModels.push(...all);
  catalog.length=0;catalog.push(...next);
- Object.assign(modelCatalogStatus,nextStatus,{manifestCount:manifestModels.length,catalogCount:catalog.length});
+ Object.assign(modelCatalogStatus,status,{manifestCount:manifestModels.length,catalogCount:catalog.length,removedModels});
 }
 export function initializeModelCatalog({installRoot,asarPath,claudePath,claudeVersion,log,readManifest=loadInstalledClaudeManifest}={}){
  let version=claudeVersion??null,error=null;

@@ -71,7 +71,8 @@
     "error": null,
     "installRoot": "C:\\Program Files\\Paseo",
     "entry": "/node_modules/@getpaseo/server/dist/server/server/agent/providers/claude/model-manifest.js",
-    "sha256": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5"
+    "sha256": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5",
+    "removedModels": []
   },
-  "elapsedMs": 2466
+  "elapsedMs": 2245
 }
