@@ -1,0 +1,27 @@
+{
+  "implementationCommit": "4682f1f19ed110771e160c35ea084215cc0c387d",
+  "workingTreeClean": true,
+  "requiredDiffCheckExitCode": 0,
+  "productUnchanged": true,
+  "oldTrackedEvidenceUnchanged": true,
+  "toolAndReportHashesMatched": true,
+  "externalPlanHashMatched": true,
+  "finalRuns": [
+    {
+      "tests": 45,
+      "pass": 45,
+      "fail": 0,
+      "skipped": 0,
+      "exitCode": 0
+    },
+    {
+      "tests": 45,
+      "pass": 45,
+      "fail": 0,
+      "skipped": 0,
+      "exitCode": 0
+    }
+  ],
+  "review": "Reviewed final diff for fallback suppression, unowned rollback edits, process identity/PID reuse, signal and hard-exit recovery, validity bounds, test cleanup and secret exposure.",
+  "remaining": "Only planned D2 product/OS/UI/model end-to-end evidence; no production action in R1."
+}
