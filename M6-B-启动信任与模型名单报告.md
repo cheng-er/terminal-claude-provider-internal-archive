@@ -257,3 +257,41 @@
 - `B-任务单` 回归在返工 2 产品提交的临时 worktree 从头重跑：HTTPS16/16、DS3a26/26、DS1b+private25/25、定点六文件36/36、HTTP19/19、TLS9/9、listener27/27、discover+admission8/8，合计 166/166，所有组 exit 0（`rework2/regression/`）。
 - 真机只读重跑（`rework2/real-install-probe.log`、`real-install-readonly.json`）：FileVersion `2.1.323.0`、package `2.1.323`、签名 Valid、`CN="Anthropic, PBC"`；Paseo `0.16.0-beta.2`，catalog 17 项，含 `claude-fable-5-2`、不含 `claude-mythos-5-2`，`removedModels=[]`。
 - `node --check` 改动/新增 mjs 全部 exit 0；`git -c core.whitespace=cr-at-eol diff --check 9a21786 HEAD` exit 0。
+
+## 9. 返工 3（相对 d04bfbc）
+
+依据 `review-B-7f3c82a/rework2/review.md` 的 R3-I1、R3-M1。红日志 `artifacts/m6-b/launch-model-b-1113/rework3/red/rework3-red.log`，绿日志 `rework3/`。
+
+### 9.1 R3-I1 private store 内部外部调用共享启动截止时间
+
+红：d04bfbc 的 `windowsAcl` 固定 `timeout:15000`。用自有 launcher fixture 和 preload 替身拦截 store init / read，各模拟 11000ms（按传入 timeout 截断）：init 实测 11124ms、read 11436ms 后才失败，均超过 10s 启动预算。
+
+修法：
+- `windowsAcl(input,{deadline})`（`native-mcp-private-config.mjs:110-121`）每次调用取 `remaining=deadline-Date.now()`；`remaining<=0` 不发起调用，直接 `MCP_LAUNCH_LEASE_TIMEOUT`；否则 `timeout=min(15000, remaining)`。deadline 下的 ETIMEDOUT/signal 映射为 `MCP_LAUNCH_LEASE_TIMEOUT`，其他 ACL 错误保持原码。
+- `createNativeMcpPrivateStore` 接收可选 `deadline`，内部创建 `acl` 包装并注入 registry TLS（`:123-128`），store 的 init/read/create/identity 等所有 `windowsAcl` 调用都走该包装。
+- launch 路径在创建 store 时传 `deadline`（`:347,359`）；bridge/coordinator 等非 launch 调用不传，仍用默认 15000ms。
+- 锁后、store 创建/verify 前后的 `check()` 保留；程序校验和 spawn 仍共用同一 deadline。
+
+绿：
+- `R3-I1` init 阶段：`configuredTimeoutMs=9992`，elapsed 10123ms，回执 `MCP_LAUNCH_LEASE_TIMEOUT`，无 fake Claude marker。
+- `R3-I1` verify/read 阶段：`configuredTimeoutMs=9691`，elapsed 10112ms，同样回执且无 marker。
+- 非 launch `createNativeMcpPrivateStore` 捕获到 timeout=15000ms，语义未变。
+
+### 9.2 R3-M1 hashFile 句柄清理
+
+红：d04bfbc 的 `openSync`/`fstatSync` 在 try/finally 之前；第一次 fstat 抛 EBUSY 后重试成功，但 opened=2、closed=1、liveUnclosed=1。
+
+修法：`hashFile`（`native-mcp-launch-trust.mjs:177-192`）open 成功后立即进入 try/finally，fstat、buffer 分配、分块读取和哈希都在同一清理边界；任何异常都会 close。
+
+绿：`R3-M1` 第一次 fstat EBUSY 后恢复，校验成功，opened=2、closed=2、live=0。
+
+### 9.3 总时限口径（准确版）
+
+一次启动的 10000ms 上限从 launcher 起点覆盖：recovery/terminal lease 等待、private store 创建与 `verifyRunConfig` 及其 `windowsAcl` 外部调用（每次 timeout=min(15000ms, 剩余)）、realpath/stat/分块 hash、FileVersion、签名、spawn 重试与 spawn 等待。剩余≤0 不发起调用并报 `MCP_LAUNCH_LEASE_TIMEOUT`。身份变化后的终止确认是失败收尾，单独最多 1500ms，不计入启动上限；因此最坏为启动 10s + 收尾 1.5s。此前“仅毫秒级收尾误差”的描述已作废。
+
+### 9.4 回归与证据
+
+- 全部 m6-b suite（返工 1/2/3）系统 Node 46/46、Node24 46/46，exit 0，0 skip（`rework3/all-new-node*.log`）。
+- 受 private-config 影响的 DS1b+private 独立跑 25/25，exit 0（`rework3/private25.log`）。
+- `B-任务单` 全部回归在返工 3 产品提交的临时 worktree 从头重跑：HTTPS16/16、DS3a26/26、DS1b+private25/25、定点六文件36/36、HTTP19/19、TLS9/9、listener27/27、discover+admission8/8，合计 166/166，所有组 exit 0（`rework3/regression/`）。
+- 真机只读重跑：FileVersion `2.1.323.0`、package `2.1.323`、签名 Valid、`CN="Anthropic, PBC"`；Paseo `0.16.0-beta.2`，catalog 17 项，含 `claude-fable-5-2`、不含 `claude-mythos-5-2`、`removedModels=[]`（`rework3/real-install-probe.log`）。

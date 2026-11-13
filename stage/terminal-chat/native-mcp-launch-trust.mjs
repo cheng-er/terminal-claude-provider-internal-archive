@@ -175,8 +175,9 @@ function compareVersions(left,right){
  return 0;
 }
 function hashFile(file,deadline){
- const fd=fs.openSync(file,'r'),size=fs.fstatSync(fd).size,buffer=Buffer.allocUnsafe(8*1024*1024),hash=createHash('sha256');
+ const fd=fs.openSync(file,'r');
  try{
+  const size=fs.fstatSync(fd).size,buffer=Buffer.allocUnsafe(8*1024*1024),hash=createHash('sha256');
   let position=0,read;
   while(position<size){
    read=fs.readSync(fd,buffer,0,Math.min(buffer.length,size-position),position);
@@ -184,8 +185,8 @@ function hashFile(file,deadline){
    hash.update(buffer.subarray(0,read));position+=read;
    if(deadline!==undefined&&Date.now()>=deadline)throw fail('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{reason:'DEADLINE',phase:'hash'});
   }
+  return hash.digest('hex');
  }finally{fs.closeSync(fd);}
- return hash.digest('hex');
 }
 export function launchFileIdentity(file){
  const stat=fs.statSync(file,{bigint:true});
