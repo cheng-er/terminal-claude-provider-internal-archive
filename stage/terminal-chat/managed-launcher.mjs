@@ -5,8 +5,8 @@ import {verifiedNativeMcpLaunchConfig,assertNativeMcpLaunchContext} from './nati
 import {verifyLaunchProgram,assertLaunchCaCurrent,applyNodeExtraCa} from './native-mcp-launch-trust.mjs';
 const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(!path.isAbsolute(job.registry??'')||!/^[a-zA-Z0-9_-]{1,128}$/.test(job.runId??''))throw Error('Invalid launch receipt location');
-let child,finished=false;
-function finish(code,error){if(finished)return;finished=true;const target=path.join(job.registry,'launch',job.runId+'.exit.json'),temp=target+'.tmp';fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(temp,JSON.stringify({runId:job.runId,agentId:job.agentId,code,error:error?.message,pid:child?.pid,exitedAt:new Date().toISOString()}));fs.renameSync(temp,target);if(error)console.error('Claude launch failed:',error.message);process.exitCode=code??1;}
+let child,finished=false,programProof=null;
+function finish(code,error){if(finished)return;finished=true;const target=path.join(job.registry,'launch',job.runId+'.exit.json'),temp=target+'.tmp';fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(temp,JSON.stringify({runId:job.runId,agentId:job.agentId,code,error:error?.message,pid:child?.pid,exitedAt:new Date().toISOString(),...(programProof?{program:programProof}:{})}));fs.renameSync(temp,target);if(error)console.error('Claude launch failed:',error.message);process.exitCode=code??1;}
 try{
  if(!path.isAbsolute(job.program)||!Array.isArray(job.args)||!job.args.every(a=>typeof a==='string'))throw Error('Invalid launch job');
  assertLaunchBinding(job);let env=nativeEnvironment(job,process.env),bin=prepareNativeCli(job,path.resolve(process.argv[2]));
@@ -17,7 +17,7 @@ try{
  if(mcp)job.args.push('--mcp-config',mcp.path);
  if(job.hookPort){const settingsFile=path.join(job.registry,'launch',job.runId+'.settings.json');fs.writeFileSync(settingsFile,JSON.stringify(hookSettings({port:job.hookPort,runtimeFile:job.runtimeFile})));job.args.push('--settings',settingsFile);}
  if(mcp?.transport==='https'){
-  verifyLaunchProgram(job.program,mcp.claudePath,mcp.claudeSha256);
+  programProof=verifyLaunchProgram(job.program,mcp.claudePath,{claudeSha256:mcp.claudeSha256,claudeMinVersion:mcp.claudeMinVersion});
   assertLaunchCaCurrent(mcp.caPath,mcp.caSha256,mcp.tlsIdentity,mcp.tlsVerification,job.registry);
   env=applyNodeExtraCa(env,mcp.caPath,mcp.caSha256);
  }

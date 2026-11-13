@@ -1,0 +1,14 @@
+{
+  "exe": "C:/Program Files/nodejs/node_global/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+  "sha256": "5064e6e0572dca86257363ca04d48653eef20ef27f1bd04b504ed7199ed3fd13",
+  "signature": {
+    "status": "Valid",
+    "subject": "CN=\"Anthropic, PBC\", O=\"Anthropic, PBC\", L=San Francisco, S=California, C=US, SERIALNUMBER=4860621, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.2=Delaware, OID.1.3.6.1.4.1.311.60.2.1.3=US",
+    "thumbprint": "60C2D9C51F09822FFF4F194DE9EEDB67451292D1"
+  },
+  "version": "2.1.323",
+  "signatureMs": 1615,
+  "versionMs": 1,
+  "readOnly": true,
+  "ranClaude": false
+}

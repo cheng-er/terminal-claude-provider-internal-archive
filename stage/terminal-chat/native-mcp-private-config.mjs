@@ -328,7 +328,11 @@ export async function verifiedNativeMcpLaunchConfig(job,assertLaunch){
   if(port!==undefined){
    if(!Number.isSafeInteger(port)||port<1||port>65535||port===443)throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
    const origin='https://127.0.0.1:'+port,tlsRef=parseRegistryTlsRef(tlsRefValue),policy=parseTlsVerification(runtime.nativeMcpTlsVerification);
-   if(!policy||typeof runtime.claudePath!=='string'||!path.isAbsolute(runtime.claudePath)||typeof runtime.claudeSha256!=='string'||!/^[a-f0-9]{64}$/.test(runtime.claudeSha256))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+   if(!policy||typeof runtime.claudePath!=='string'||!path.isAbsolute(runtime.claudePath))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+   const claudeSha256=runtime.claudeSha256,claudeMinVersion=runtime.claudeMinVersion;
+   if(claudeSha256===undefined&&claudeMinVersion===undefined)throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+   if(claudeSha256!==undefined&&(typeof claudeSha256!=='string'||!/^[a-f0-9]{64}$/.test(claudeSha256)))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
+   if(claudeMinVersion!==undefined&&(typeof claudeMinVersion!=='string'||!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(claudeMinVersion)))throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');
    const defaultFile=path.join(job.registry,'terminal-chat-runtime.json');
    let jobReal,defaultReal;try{jobReal=fs.realpathSync.native?fs.realpathSync.native(job.runtimeFile):fs.realpathSync(job.runtimeFile);defaultReal=fs.realpathSync.native?fs.realpathSync.native(defaultFile):fs.realpathSync(defaultFile);}catch{throw fail('MCP_PRIVATE_RUNTIME_REQUIRED');}
    if(jobReal!==defaultReal)throw fail('MCP_PRIVATE_RUNTIME_UNSUPPORTED');
@@ -337,9 +341,9 @@ export async function verifiedNativeMcpLaunchConfig(job,assertLaunch){
    const mode2=assertLaunch();if(mode2!==mode)throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
    const current=launchAuthority(job,mode2);assertLaunchAuthority(job,mode2,current.binding,current.authority,ref);
    if(!isDeepStrictEqual(current.authority,authority))throw fail('MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH');
-   const program=verifyLaunchProgram(job.program,runtime.claudePath,runtime.claudeSha256);
+   const program=verifyLaunchProgram(job.program,runtime.claudePath,{claudeSha256,claudeMinVersion});
    if(verified.origin!==origin||!sameTlsRef(verified.tlsRef,tlsRef))throw fail('MCP_PRIVATE_TLS_EXPECTATION_MISMATCH');
-   return Object.freeze({...verified,claudePath:runtime.claudePath,claudeSha256:runtime.claudeSha256,program,tlsVerification:policy});
+   return Object.freeze({...verified,claudePath:runtime.claudePath,claudeSha256,claudeMinVersion,program,tlsVerification:policy});
   }
   const store=await createNativeMcpPrivateStore({directory:job.registry,privateRoot:runtime.nativeMcpPrivateRoot});
   return store.locked.verifyRunConfig(ref,{expectedOwner:{agentId:job.agentId,sessionId:job.acpSessionId,runId:job.runId,epoch:job.epoch,generation:ref.generation},lease});
