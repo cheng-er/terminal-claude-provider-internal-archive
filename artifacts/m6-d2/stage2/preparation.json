@@ -1,0 +1,18 @@
+{
+  "sourceFiles": 261,
+  "sourceTreeHash": "aec14d738da7986d482cdc9924a41f550872ada5289d774fed8372b296c75363",
+  "copyTreeHash": "aec14d738da7986d482cdc9924a41f550872ada5289d774fed8372b296c75363",
+  "claude": {
+    "subject": "CN=\"Anthropic, PBC\", O=\"Anthropic, PBC\", L=San Francisco, S=California, C=US, SERIALNUMBER=4860621, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.2=Delaware, OID.1.3.6.1.4.1.311.60.2.1.3=US",
+    "status": "Valid",
+    "version": "2.1.325.0",
+    "sha256": "87e0cb6ae0f4775da388cd3043f4d8097ef961dcddbf55fe90bc61ffc3f57a30"
+  },
+  "ports": [
+    32571,
+    35671,
+    41194
+  ],
+  "fidelityLimitations": [],
+  "preparedAt": "2026-11-14T02:50:25.647Z"
+}

@@ -1,0 +1,14 @@
+{
+  "fake": true,
+  "modelTurns": 0,
+  "realOsInventory": true,
+  "realPortsInventory": true,
+  "codeWindow": true,
+  "registerWritten": true,
+  "realOpenSsl": true,
+  "heartbeatAdvancedMs": 20092.763427734375,
+  "sameToolOwner": true,
+  "rejection": "STALE_REGISTRY",
+  "installRestored": true,
+  "ok": true
+}

@@ -1,0 +1,19 @@
+verify: 已完成
+{
+  "ok": true,
+  "onlineVerified": true,
+  "certificateNotAfter": "2027-11-14T03:10:28.000Z",
+  "certificateRemainingDays": 364,
+  "warning": null,
+  "daemonMcp": {
+    "enabled": true,
+    "enabledExplicit": false,
+    "injectIntoAgents": true,
+    "injectExplicit": true,
+    "write": false
+  },
+  "installedFiles": 306,
+  "coordinatorEnv": {
+    "TERMINAL_CHAT_RUNTIME": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-registry\\terminal-chat-runtime.json"
+  }
+}

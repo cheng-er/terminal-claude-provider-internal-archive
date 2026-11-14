@@ -1,0 +1,173 @@
+{
+  "at": "2026-11-14T04:36:14.509Z",
+  "root": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4",
+  "modelTurns": 0,
+  "remainingOwnedProcesses": [],
+  "ownedPortListeners": [],
+  "installRestored": true,
+  "oldRuntimeOriginalBytesRestored": true,
+  "settingsOriginalBytesRestored": true,
+  "manifestOriginalBytesRestored": true,
+  "legacyProviderRestored": true,
+  "newRuntimeAbsent": true,
+  "mainCoordinatorLockAbsent": true,
+  "scenarioLocks": [],
+  "scenarioJournals": [
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\close-code-f4ff6546\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\close-config-b89b9e80\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\close-final-hooks-b44fb95a\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\close-legacy-manifest-9a5a37c8\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\close-new-runtime-bbb98b47\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\close-old-runtime-d149751f\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\close-stop-request-809baf6c\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\close-suspend-hooks-be1f2c16\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-code-cd4c971c\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-config-51dca15b\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-final-hooks-4cca9957\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-legacy-manifest-072483bd\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-new-runtime-3d376acb\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-old-runtime-5c14e8ca\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-stop-request-d0942f44\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-suspend-hooks-2257771f\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-suspend-hooks-861213bb\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-suspend-hooks-9e970627\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\ctrl-c-suspend-hooks-bc772297\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\kill-code-b0e069dc\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\kill-code-f5af9ba9\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\kill-config-f3eb854a\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\kill-final-hooks-9e34ce6e\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\kill-legacy-manifest-d411bed3\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\kill-new-runtime-80134347\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\kill-old-runtime-a6312709\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\kill-stop-request-b05636dc\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\faults\\kill-suspend-hooks-fd0f33ce\\evidence\\transaction.json",
+      "status": "rolledBack"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\stop-budget\\default-30389148-cd64-4306-aa66-45dab14c53a9\\evidence\\transaction.json",
+      "status": "complete"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\stop-budget\\explicit-b20913f0-8257-4769-bd93-c67b2d9fa9a1\\evidence\\transaction.json",
+      "status": "complete"
+    },
+    {
+      "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\window\\evidence\\transaction.json",
+      "status": "rolledBack"
+    }
+  ],
+  "cycles": [
+    {
+      "cycle": 1,
+      "status": "rolledBack"
+    },
+    {
+      "cycle": 2,
+      "status": "rolledBack"
+    },
+    {
+      "cycle": 3,
+      "status": "rolledBack"
+    },
+    {
+      "cycle": 4,
+      "status": "rolledBack"
+    }
+  ],
+  "claudeCredentialFilesFound": [],
+  "windowsCredentialEnumerationPerformed": false,
+  "realClaudeProcessExecuted": false,
+  "registryIdentity": {
+    "dev": "1286173908",
+    "ino": "21673573208727317"
+  },
+  "privateRootRetained": true,
+  "acl": {
+    "singleCurrentUserFullControl": true,
+    "currentUserOwner": true,
+    "protected": true
+  },
+  "ok": true
+}

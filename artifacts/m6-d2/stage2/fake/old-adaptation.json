@@ -1,0 +1,6 @@
+{
+  "sourceSha256": "2be8c02bcd56cfe4aa9aeba5e197f12ac1c5eb4e09cc87c1f82f6847adc18e4e",
+  "adaptedSha256": "0e17a7b5cfa8b7edaa6a17469045c9b477ae17cb83bb0c61e87246928679c6c1",
+  "runtimeSelection": "product --settings hook command --runtime",
+  "modelTurns": 0
+}

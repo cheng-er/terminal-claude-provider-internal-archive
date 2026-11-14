@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "tests": 3,
+  "pass": 3,
+  "fail": 0,
+  "skipped": 0,
+  "exitCode": 0,
+  "sourceSha256": "d5ef5f79f4d6686b8071f34c1abe869a5da085e2b00e49718998f0f7a10e11c7",
+  "adaptedSha256": "f20ae2df6f5132420f264fc414c05d2c7cf8c4ceba400a15bbe021f14ec6087d",
+  "changes": [
+    "Paseo executable/SDK imports use replica",
+    "dead daemon target uses allocated D2 port",
+    "test SUT/state stay under R"
+  ],
+  "modelTurns": 0
+}

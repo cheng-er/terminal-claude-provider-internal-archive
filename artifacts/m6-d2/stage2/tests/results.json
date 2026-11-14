@@ -1,0 +1,29 @@
+{
+  "runs": [
+    {
+      "node": "26.13.0",
+      "exitCode": 0,
+      "tests": 62,
+      "passed": 62,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 273406.5633,
+      "log": "stage2-system-complete.log"
+    },
+    {
+      "node": "24.22.2",
+      "exitCode": 0,
+      "tests": 62,
+      "passed": 62,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 274092.0108,
+      "log": "stage2-node24-complete.log"
+    }
+  ],
+  "serial": true,
+  "M6_TLS_SHORT_ROOT": "1",
+  "failures": [],
+  "newScratchRootsRemaining": 0,
+  "trackedLegacyEvidenceUnchanged": true
+}

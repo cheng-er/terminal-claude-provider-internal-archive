@@ -1,0 +1,11 @@
+{
+  "source": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\tests\\m6\\fake-claude.mjs",
+  "sourceSha256": "2be8c02bcd56cfe4aa9aeba5e197f12ac1c5eb4e09cc87c1f82f6847adc18e4e",
+  "adaptedSha256": "26e2b0e21d235282cbbe4bc6f4414c4e4ed0546650a1bee71ff1982d7611eae3",
+  "changes": [
+    "imports use installed product copy",
+    "MCP host and SDK use Paseo replica",
+    "missing runtime throws instead of forbidden-port fallback"
+  ],
+  "modelTurns": 0
+}

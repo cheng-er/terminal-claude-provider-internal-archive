@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "label": "old_fake_running",
+      "passed": true
+    },
+    {
+      "label": "old_reply_running",
+      "passed": true
+    },
+    {
+      "label": "old_reply_idle",
+      "passed": true
+    },
+    {
+      "label": "old_long_running",
+      "passed": true
+    },
+    {
+      "label": "old_stop_idle",
+      "passed": true
+    }
+  ],
+  "fake": true,
+  "modelTurns": 0
+}

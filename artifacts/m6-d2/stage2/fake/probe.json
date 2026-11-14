@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "fake": true,
+  "modelTurns": 0,
+  "steps": [
+    {
+      "label": "fake_running",
+      "passed": true
+    },
+    {
+      "label": "fake_https_mcp",
+      "passed": true
+    },
+    {
+      "label": "fake_idle",
+      "passed": true
+    },
+    {
+      "label": "fake_turn_running",
+      "passed": true
+    },
+    {
+      "label": "fake_stopped",
+      "passed": true
+    },
+    {
+      "label": "fake_reopen_running",
+      "passed": true
+    },
+    {
+      "label": "fake_reopen_idle",
+      "passed": true
+    },
+    {
+      "label": "install_tree_unchanged",
+      "passed": true
+    }
+  ]
+}

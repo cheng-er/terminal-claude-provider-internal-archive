@@ -1,0 +1,22 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "label": "product_unarchive_same_agent",
+      "passed": true
+    },
+    {
+      "label": "product_notice_ack",
+      "passed": true
+    },
+    {
+      "label": "product_close_timeout_cleared",
+      "passed": true
+    },
+    {
+      "label": "product_final_archive",
+      "passed": true
+    }
+  ],
+  "modelTurns": 0
+}

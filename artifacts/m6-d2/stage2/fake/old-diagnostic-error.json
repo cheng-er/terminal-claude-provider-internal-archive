@@ -1,0 +1,4 @@
+{
+  "message": "RUNTIME_REQUIRED",
+  "stack": "Error: RUNTIME_REQUIRED\n    at file:///D:/CCSwitch/tmp/d2-1113-a2f0d6c4/fake/fake-claude.mjs:11:252\n    at file:///D:/CCSwitch/tmp/d2-1113-a2f0d6c4/fake/fake-claude.mjs:11:279"
+}

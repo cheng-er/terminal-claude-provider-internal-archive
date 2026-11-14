@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('preflight','preview','apply','verify','rollback')][string]$Phase = 'preview',
+    [ValidateSet('preflight','preview','apply','verify','rollback','renew-tls','rollback-tls')][string]$Phase = 'preview',
     [Parameter(Mandatory=$true)][string]$Spec,
     [Parameter(Mandatory=$true)][string]$ExistingServerNames,
     [Parameter(Mandatory=$true)][string]$Node,

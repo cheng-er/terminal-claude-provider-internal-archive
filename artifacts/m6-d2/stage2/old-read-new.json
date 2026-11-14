@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "files": 84,
+  "counts": {
+    "closeTimeout": 0,
+    "unfinishedTakeover": 0,
+    "badJson": 0,
+    "quarantinedEvidence": 0
+  },
+  "oldParserSha256": "219d6d6364b8b45c9fef3556063fc0ed06497769563e6b08956c3685f485cc98",
+  "snapshotReadOnly": true,
+  "executedOldLauncher": false,
+  "modelTurns": 0
+}

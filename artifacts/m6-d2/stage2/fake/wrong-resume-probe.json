@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "steps": [],
+  "error": "Error: MANAGED_IDENTITY_CONFLICT requestType=resume_agent_request code=agent_resume_failed",
+  "state": "close-timeout",
+  "modelTurns": 0
+}

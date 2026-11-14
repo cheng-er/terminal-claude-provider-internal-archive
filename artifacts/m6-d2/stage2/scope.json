@@ -1,0 +1,13 @@
+{
+  "phase": 2,
+  "realClaudeProcessesExecuted": 0,
+  "realModelTurns": 0,
+  "claudeLoginExecuted": false,
+  "claudeCredentialsCreated": false,
+  "realScenarios": "R01–R09 移到正式切换：用户真实使用验证",
+  "desktopGui": "未验证",
+  "desktopToast": "未验证",
+  "desktopExitCoupling": "未验证",
+  "productionWrites": false,
+  "privateRootRetained": true
+}

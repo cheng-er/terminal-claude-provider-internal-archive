@@ -1,0 +1,23 @@
+{
+  "cycle": "cycle-04",
+  "provider": {
+    "extends": "acp",
+    "label": "终端 Claude",
+    "command": [
+      "C:/Program Files/nodejs/node.exe",
+      "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\bridge.mjs"
+    ],
+    "env": {
+      "TERMINAL_CHAT_RUNTIME": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-runtime.json",
+      "TERMINAL_CHAT_REGISTRY": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-registry",
+      "TERMINAL_CHAT_DAEMON_URL": "ws://127.0.0.1:32571/ws",
+      "TERMINAL_CHAT_PASEO_CONFIG": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\home\\.paseo\\config.json",
+      "TERMINAL_CHAT_LOG_DIR": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-registry"
+    },
+    "options": {
+      "supportsMcpServers": false
+    }
+  },
+  "source": "provided inventory/03-config-extract.json: label, full five env keys, options.supportsMcpServers=false",
+  "modelTurns": 0
+}

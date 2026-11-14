@@ -75,6 +75,16 @@ rollback 预览列出 installDifferences：未登记的额外文件/改动会阻
 
 apply 和执行 rollback 的前提是 PowerShell CIM 可读取工具自身 PID、CreationDate 和完整命令行；查询失败或身份不全报 `TOOL_PROCESS_IDENTITY_UNAVAILABLE`，在摘 hook、写 stop-request、创建备份之前拒绝。持锁时还会重新查询身份；中途失败按原事务恢复规则处理，不能用固定 PID 或进程名绕过。rollback 预览不要求获取写锁。
 
+D2 只在 `-Rehearsal` 下允许安装副本 pin：安装根必须在 rehearsalRoot 内，只将原审核 descriptor 的安装路径和 file URL 整体映射到副本；其他字段逐项保持原审核基线，物理哈希仍逐文件检查。生产不接受重定位。真实账户 home 的拒绝规则使用 OS 账户资料，避免隔离 USERPROFILE 被误当成真实 home。
+
+`renew-tls` 是独立阶段，默认预览，`-Apply -ReviewHash` 才执行；先结束/归档会话、排空收据、退出 daemon/bridge/Claude，正常停止 coordinator。工具创建带 parentTransactionId 的续期子事务；签发仍用固定 OpenSSL、365天窗口和原 private store/ACL，写前备份、写后校验。原 registry inode 不变。私密旧材料保留，不自动销毁。`verify` 检查最新未撤销的 runtime 操作，并输出 certificateRemainingDays，≤30天提示 TLS_RENEWAL_DUE；过期材料仍由产品拒绝，不降级。
+
+续期中断时 verify 明确报 TLS_RENEWAL_INCOMPLETE，不自动恢复。`rollback-tls` 默认预览，确认本轮 review hash 后只逆序撤最近的续期子事务（要求完整静止）；之后原部署仍可 verify。完整 `rollback` 按同一操作链先撤续期、再撤代码/原 runtime/配置，并恢复原一致 registry。不能跳过子事务、手改 runtime 或删除未知收据。
+
+根据 D2 最新裁定，演练不登录、不运行真实模型。spec 可显式提供 rehearsalFakeClaude（sha256、script、scriptSha256、state），且 fake 可执行文件/脚本/状态全部在 rehearsalRoot 内；工具重新核文件哈希，生产拒绝该字段。该模式使用产品已有的可执行文件 SHA256 策略及独占 Node 副本运行 fake fixture，预览明确标为 FAKE_ONLY_HASH_POLICY；不代表签名模式或真实模型验收通过。正常部署继续使用 Anthropic 签名与最低版本策略。
+
+`d2-*.mjs`、`d2-console-controller.ps1`、`d2-cleanup.ps1` 是本轮获批 R 的演练辅助脚本，包含固定 owner 根、端口和证据定位，不是新的生产部署入口；历史 prepare 步骤包括范围调整前获批的 exe 副本准备。R 已清理可执行/配置副本，保留受保护备份和私密材料，不能在该根直接重跑或销毁。新一轮演练须另建独占根并重审边界；正式操作仍只用 `terminal-chat-deploy.ps1`。
+
 离线 suite 的推荐复现（两版**串行**；可以在非 Git 目录，也可以继承 Paseo 终端环境）：
 
 ```powershell
@@ -84,4 +94,4 @@ node '<工作树>\deploy\run-tests.mjs'
 node '<工作树>\deploy\run-tests.mjs' --evidence-root '<绝对路径>\fresh-run'
 ```
 
-不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test deploy/deployment.test.mjs deploy/rework1.test.mjs deploy/d2.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*/CLAUDE_*；候选校验用从 9cbac6f 的 Git ls-tree 生成并随工具审核的 candidate-manifest.json，不依赖当前目录或 GIT_DIR。测试默认只在 D:/CCSwitch/tmp/m6-d1/UUID 建立拥有标记的临时根，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。
+不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test deploy/deployment.test.mjs deploy/rework1.test.mjs deploy/d2.test.mjs deploy/renewal.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*/CLAUDE_*；候选校验用从 9cbac6f 的 Git ls-tree 生成并随工具审核的 candidate-manifest.json，不依赖当前目录或 GIT_DIR。测试默认只在 D:/CCSwitch/tmp/m6-d1/UUID 建立拥有标记的临时根，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。

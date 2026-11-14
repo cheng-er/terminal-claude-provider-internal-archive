@@ -1,0 +1,13 @@
+{
+  "modelTurns": 0,
+  "realInventory": true,
+  "port": 58565,
+  "tests": 7,
+  "passed": 7,
+  "occupiedPreflightRejected": true,
+  "postPreviewRaceRejected": true,
+  "realReservedInputRejected": true,
+  "reservedPort": 2180,
+  "skipped": 0,
+  "ok": true
+}

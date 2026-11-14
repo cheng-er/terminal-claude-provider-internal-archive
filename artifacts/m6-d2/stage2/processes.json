@@ -1,0 +1,782 @@
+[
+  {
+    "pid": 20896,
+    "createdAt": "2026-11-14T02:52:40.7084700Z",
+    "commandSha256": "f05be83098114d3fa604b682290b2469b0e9691e4cd72fff1495c5cff9a5ad53",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 5924,
+    "createdAt": "2026-11-14T02:52:41.9969940Z",
+    "commandSha256": "e4d8f1687d7abf429aef8f66efe9318f141945119057c52ee4855c20b049402c",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 34048,
+    "createdAt": "2026-11-14T02:52:46.8225130Z",
+    "commandSha256": "95e4efbcdf12e7328561cb7184bdbed668832ed17bf23a5200576cf95d4e87f5",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 17244,
+    "createdAt": "2026-11-14T02:52:48.5482750Z",
+    "commandSha256": "bbb4868fca8f23545059a225b4f021b30a24d40ceaeaeb1387cfca270563eec2",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 17052,
+    "createdAt": "2026-11-14T02:54:17.0573020Z",
+    "commandSha256": "b20989510dbcdaf9d34606ea1b1a0df144c55aa6a514d776eae46d1541bc834b",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 24340,
+    "createdAt": "2026-11-14T02:54:22.1029050Z",
+    "commandSha256": "b4bad1885eca97b6987b570845a141c5b9469e637b19d7fe41c42008c022a0e1",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 33752,
+    "createdAt": "2026-11-14T02:54:26.3903920Z",
+    "commandSha256": "74fe538c4f02f06ee9598aee230c35fa18a4927488b1b5be9fcb42bc3afc137e",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 36988,
+    "createdAt": "2026-11-14T02:54:37.3591660Z",
+    "commandSha256": "4af90da75a32a6b913b01f270ed0031c811173965a453ab232b35142dbba3dc9",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 30036,
+    "createdAt": "2026-11-14T02:54:42.2134810Z",
+    "commandSha256": "55a9b64edfd436a5fab1b09fb6dfcc801d2fe9ae1efe9739521abc5903eaed7c",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 29080,
+    "createdAt": "2026-11-14T02:54:46.0027140Z",
+    "commandSha256": "fdba62ec81cd1fe857009af5727f301f9a387497d78a523bd16741a8bff2cfe0",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 13236,
+    "createdAt": "2026-11-14T02:54:51.4033300Z",
+    "commandSha256": "21b4be057fcfc8cd7791e26ca407ea26e219ccc258a5e8c50dd4acfc8eb18821",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 13060,
+    "createdAt": "2026-11-14T02:54:56.3648530Z",
+    "commandSha256": "262c5e6a74ee7e99848d796c6024c0592c69077f80464e00f62c1c9ff63596de",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 29512,
+    "createdAt": "2026-11-14T02:55:00.1565590Z",
+    "commandSha256": "6a8480d71488b1fc221e2aa673f58c010064fd1d6d9aa3e91aa58e2062f31978",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 30916,
+    "createdAt": "2026-11-14T02:58:31.3194600Z",
+    "commandSha256": "9fd121d0f789c580133fc30d8b02d738ff8f86052a039055ddec9d22a347ff4e",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 31476,
+    "createdAt": "2026-11-14T02:58:35.2799150Z",
+    "commandSha256": "7c9a84cdb86e06d2e8c432fbfe1290c72d2bd7a7bbf978c6e9d36e412c5e7f9d",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 34924,
+    "createdAt": "2026-11-14T02:58:31.6854600Z",
+    "commandSha256": "ff6af948b3deee8dbe1b554e5427d8c609c2147ad8e85f04e6973a44a81994ea",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 40756,
+    "createdAt": "2026-11-14T02:58:31.8334600Z",
+    "commandSha256": "f201f5645def262ba3de8c2b8b4a2dc87e0b848fb1744c3ff293b26517301d05",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 17220,
+    "createdAt": "2026-11-14T02:58:35.0596260Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 31076,
+    "createdAt": "2026-11-14T03:00:16.0442560Z",
+    "commandSha256": "b20125f4db3a19fb25e2d1ccc256ed31741ea4707d2ff99edca9d31c07c9240d",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 33148,
+    "createdAt": "2026-11-14T03:00:20.3326710Z",
+    "commandSha256": "23a92edff36688e9b7cd71f589d744a30cd2a20025494b68e7fc0d9459eecb06",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 2464,
+    "createdAt": "2026-11-14T03:02:16.5405520Z",
+    "commandSha256": "9c4a007026c64d1de3cf3e5c63c434f70209f86d471745f18be5d44b437b382d",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 39960,
+    "createdAt": "2026-11-14T03:02:25.4872910Z",
+    "commandSha256": "310866a21b0b4e7592707d35f7e13a852cdbda1be58168e0eca5270badce5deb",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 3704,
+    "createdAt": "2026-11-14T03:02:29.7743690Z",
+    "commandSha256": "98b7bc2df8181a0721a206621f3cc17ada76cb258d0cc7460a7dc91d49f72665",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 33528,
+    "createdAt": "2026-11-14T03:04:15.6881570Z",
+    "commandSha256": "92b421026caacc445573947d7b97cdc6003e57e28722750146a48e0bcd7a3c84",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 25608,
+    "createdAt": "2026-11-14T03:04:25.9255720Z",
+    "commandSha256": "9fd121d0f789c580133fc30d8b02d738ff8f86052a039055ddec9d22a347ff4e",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 15920,
+    "createdAt": "2026-11-14T03:04:30.0562140Z",
+    "commandSha256": "2caf2a3730f87bc166e02bbf1425d2b47028fe3b032ff3b82e8d5a67fef475e9",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 41944,
+    "createdAt": "2026-11-14T03:04:26.3320340Z",
+    "commandSha256": "ff6af948b3deee8dbe1b554e5427d8c609c2147ad8e85f04e6973a44a81994ea",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 19016,
+    "createdAt": "2026-11-14T03:04:26.4998300Z",
+    "commandSha256": "f201f5645def262ba3de8c2b8b4a2dc87e0b848fb1744c3ff293b26517301d05",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 23088,
+    "createdAt": "2026-11-14T03:04:30.4784380Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 36012,
+    "createdAt": "2026-11-14T03:04:30.5511780Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 36948,
+    "createdAt": "2026-11-14T03:04:27.4789400Z",
+    "commandSha256": "adefa4c4319229cf3186ed01fa4da077cc4c9487cb194d2f56ac46eb6ede6eb9",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 3900,
+    "createdAt": "2026-11-14T03:04:39.2778980Z",
+    "commandSha256": "098505d1222f034d15880a465da180edd49eac7a5395eeb7bdb9ff5220483f41",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 26016,
+    "createdAt": "2026-11-14T03:04:40.2602090Z",
+    "commandSha256": "d1f1229ea6abde0176509a1c746102f077074ae938a136a8716865f6790f2477",
+    "role": "coordinator"
+  },
+  {
+    "pid": 38004,
+    "createdAt": "2026-11-14T03:07:18.9486960Z",
+    "commandSha256": "a9ceb7da0a73d3b0e9e84cb76e411e81ece0abe89e78114a82936a84208be6a1",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 35060,
+    "createdAt": "2026-11-14T03:07:26.6118950Z",
+    "commandSha256": "40fc38eef78a785a6215e11077831441c19fe6cd8b78f84b2398f5ba22467d11",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 32840,
+    "createdAt": "2026-11-14T03:07:30.7076300Z",
+    "commandSha256": "e98b1e1c7e148d99ebf9fb33f69818565de048980abbe72c28f28d3883f6466d",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 2576,
+    "createdAt": "2026-11-14T03:09:04.9088500Z",
+    "commandSha256": "1f4434727e6d6d0a389a03508d47178136fd8e497f2818c6eded39e16c5a54b5",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 32716,
+    "createdAt": "2026-11-14T03:09:09.4632580Z",
+    "commandSha256": "18e390bfbe16ea22bc1157de184893f53ea160f1945b9ac1505efd76749cbb1e",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 15252,
+    "createdAt": "2026-11-14T03:09:11.3729730Z",
+    "commandSha256": "32668ca3517b512a46facbcd8cc306e2dd85308218623b7fea1c9a22d969ce4c",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 31516,
+    "createdAt": "2026-11-14T03:10:33.2202400Z",
+    "commandSha256": "2620fc81034c86ba208bedf60952638b5e5633d6323caaca62eca03a12073a05",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 44884,
+    "createdAt": "2026-11-14T03:11:10.1333390Z",
+    "commandSha256": "9fd121d0f789c580133fc30d8b02d738ff8f86052a039055ddec9d22a347ff4e",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 16052,
+    "createdAt": "2026-11-14T03:11:14.1113670Z",
+    "commandSha256": "9fbd987eeb34962d800270afd1ded478307ecc6d7665fbbc5ca027c458bdff46",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 18900,
+    "createdAt": "2026-11-14T03:11:10.5080510Z",
+    "commandSha256": "ff6af948b3deee8dbe1b554e5427d8c609c2147ad8e85f04e6973a44a81994ea",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 40236,
+    "createdAt": "2026-11-14T03:11:10.6576440Z",
+    "commandSha256": "f201f5645def262ba3de8c2b8b4a2dc87e0b848fb1744c3ff293b26517301d05",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 4212,
+    "createdAt": "2026-11-14T03:11:13.8836050Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 42456,
+    "createdAt": "2026-11-14T03:11:13.9399610Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 38336,
+    "createdAt": "2026-11-14T03:11:11.5628620Z",
+    "commandSha256": "cec8746e33d9d797cacc50b97ebaa1876a7031ffc71db46185402807ac117f77",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 20172,
+    "createdAt": "2026-11-14T03:11:21.8798990Z",
+    "commandSha256": "098505d1222f034d15880a465da180edd49eac7a5395eeb7bdb9ff5220483f41",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 8572,
+    "createdAt": "2026-11-14T03:11:22.7528020Z",
+    "commandSha256": "d1f1229ea6abde0176509a1c746102f077074ae938a136a8716865f6790f2477",
+    "role": "coordinator"
+  },
+  {
+    "pid": 9876,
+    "createdAt": "2026-11-14T03:11:31.7176900Z",
+    "commandSha256": "af70cdf33a1fbe75b0af7a3054e0af2cf772abac367aa2c1cf6e0dddfb64e422",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 37416,
+    "createdAt": "2026-11-14T03:11:34.1043640Z",
+    "commandSha256": "b9da9c0be127523b39f606cbab36727409991346f8a1ea3cbedfa884e1902540",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 576,
+    "createdAt": "2026-11-14T03:11:38.5672420Z",
+    "commandSha256": "098505d1222f034d15880a465da180edd49eac7a5395eeb7bdb9ff5220483f41",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 13268,
+    "createdAt": "2026-11-14T03:13:33.7735970Z",
+    "commandSha256": "9b3c3952f75492f405b6cdbb6cfaa2de555c25c0c5307b101686078963566016",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 24676,
+    "createdAt": "2026-11-14T03:13:37.8521920Z",
+    "commandSha256": "c682857f195ce47048cabd63b06251a8352849a5cffd11f640fa204b6a67b392",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 42704,
+    "createdAt": "2026-11-14T03:14:16.3804100Z",
+    "commandSha256": "6e6ec4e57840436f054abb313a9da5ab17ab72a091975809694a69e7948b3275",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 33440,
+    "createdAt": "2026-11-14T03:16:16.4075660Z",
+    "commandSha256": "9fd121d0f789c580133fc30d8b02d738ff8f86052a039055ddec9d22a347ff4e",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 17932,
+    "createdAt": "2026-11-14T03:16:20.3885080Z",
+    "commandSha256": "2adbec29f3b210b14e4344f60aec1f0520f45c5a0c2480311829601825f4431c",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 7776,
+    "createdAt": "2026-11-14T03:16:16.7833080Z",
+    "commandSha256": "ff6af948b3deee8dbe1b554e5427d8c609c2147ad8e85f04e6973a44a81994ea",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 496,
+    "createdAt": "2026-11-14T03:16:16.9479220Z",
+    "commandSha256": "f201f5645def262ba3de8c2b8b4a2dc87e0b848fb1744c3ff293b26517301d05",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 34956,
+    "createdAt": "2026-11-14T03:16:19.9672440Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 35768,
+    "createdAt": "2026-11-14T03:16:20.0196560Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 6704,
+    "createdAt": "2026-11-14T03:16:17.8553240Z",
+    "commandSha256": "acb0555ba1c8974a63e2122bd356764e780bd39341aab64814f0c39d13097c89",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 35076,
+    "createdAt": "2026-11-14T03:18:29.0899370Z",
+    "commandSha256": "ec20b6879e4ab5db72971b6cddb54b0d68ddbdb6170b074cd6168aaaba6087b4",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 27976,
+    "createdAt": "2026-11-14T03:18:34.7970980Z",
+    "commandSha256": "d1f1229ea6abde0176509a1c746102f077074ae938a136a8716865f6790f2477",
+    "role": "coordinator"
+  },
+  {
+    "pid": 30648,
+    "createdAt": "2026-11-14T03:18:40.3847120Z",
+    "commandSha256": "d1f1229ea6abde0176509a1c746102f077074ae938a136a8716865f6790f2477",
+    "role": "coordinator"
+  },
+  {
+    "pid": 36064,
+    "createdAt": "2026-11-14T03:20:44.6571080Z",
+    "commandSha256": "5835ea6d452584e4f986768f8431716df77ca4244e634167284783b1c3f74bde",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 26116,
+    "createdAt": "2026-11-14T03:22:34.3998090Z",
+    "commandSha256": "70e10ebcacc618d0a34de33daadf2e5e2083de9591cd7c650ac3dcbcb51d0d3c",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 7320,
+    "createdAt": "2026-11-14T03:22:38.2536920Z",
+    "commandSha256": "fd734cf4b99cdbfad1f606a303c708a224dec736d886b2f8eb08f69dc0bbe2c7",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 41284,
+    "createdAt": "2026-11-14T03:22:48.5080160Z",
+    "commandSha256": "a39fda9b93cb1fb2c72b7402500be3d8bc5cd9a1cb8ab97220fa70d98058d9b3",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 29176,
+    "createdAt": "2026-11-14T03:24:17.3853790Z",
+    "commandSha256": "9fd121d0f789c580133fc30d8b02d738ff8f86052a039055ddec9d22a347ff4e",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 41632,
+    "createdAt": "2026-11-14T03:24:21.3867940Z",
+    "commandSha256": "d895640bed9e80bd62ccf07c78c9d52785b6e60c4e923c785371ffeca65d6f10",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 25668,
+    "createdAt": "2026-11-14T03:24:17.7465180Z",
+    "commandSha256": "ff6af948b3deee8dbe1b554e5427d8c609c2147ad8e85f04e6973a44a81994ea",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 10344,
+    "createdAt": "2026-11-14T03:24:17.8908400Z",
+    "commandSha256": "f201f5645def262ba3de8c2b8b4a2dc87e0b848fb1744c3ff293b26517301d05",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 13980,
+    "createdAt": "2026-11-14T03:24:20.8705650Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 32984,
+    "createdAt": "2026-11-14T03:24:20.9190970Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 32628,
+    "createdAt": "2026-11-14T03:24:18.7686360Z",
+    "commandSha256": "06be202f75a0e923dee9604eb789119aca2f28f8bbe266d7d169334c535d1c1b",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 11064,
+    "createdAt": "2026-11-14T03:24:29.2260270Z",
+    "commandSha256": "098505d1222f034d15880a465da180edd49eac7a5395eeb7bdb9ff5220483f41",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 5312,
+    "createdAt": "2026-11-14T03:24:30.0887330Z",
+    "commandSha256": "d1f1229ea6abde0176509a1c746102f077074ae938a136a8716865f6790f2477",
+    "role": "coordinator"
+  },
+  {
+    "pid": 41284,
+    "createdAt": "2026-11-14T03:24:38.8028890Z",
+    "commandSha256": "434622f44850ac51852e6824fad5628b10cc9149b782598240bcc5d46e0dfb92",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 36988,
+    "createdAt": "2026-11-14T03:24:41.0897300Z",
+    "commandSha256": "d79f9eb698cb170d40c8d628a5582652c8c5089d2af810b87540ddf9cf78e9c0",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 16064,
+    "createdAt": "2026-11-14T03:24:45.1904190Z",
+    "commandSha256": "098505d1222f034d15880a465da180edd49eac7a5395eeb7bdb9ff5220483f41",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 15068,
+    "createdAt": "2026-11-14T03:26:56.3940260Z",
+    "commandSha256": "20b6d2fcce875474519705b9aac2586ff07a88cfacb35f749f6738bf487b5e57",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 9268,
+    "createdAt": "2026-11-14T03:27:06.7578770Z",
+    "commandSha256": "8f69130101b36ffaec10e975821a59c6920d29fa5abb98fb43b3469138532dfe",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 15664,
+    "createdAt": "2026-11-14T03:27:12.3957050Z",
+    "commandSha256": "098505d1222f034d15880a465da180edd49eac7a5395eeb7bdb9ff5220483f41",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 23368,
+    "createdAt": "2026-11-14T03:27:19.6156940Z",
+    "commandSha256": "db7d6d52aa9c7e78b06d7751d97c02a026869ffd4b400468948d0bb0e05c0f70",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 36760,
+    "createdAt": "2026-11-14T03:27:21.9803120Z",
+    "commandSha256": "a06f5c3f241660bab8387c5e16f8a11765447b68dcbf5ab1fa576332a7e52a40",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 26972,
+    "createdAt": "2026-11-14T03:27:26.3815710Z",
+    "commandSha256": "098505d1222f034d15880a465da180edd49eac7a5395eeb7bdb9ff5220483f41",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 14016,
+    "createdAt": "2026-11-14T03:31:49.2094640Z",
+    "commandSha256": "6614e1d377f4ad7a016472f3c918d06a5e114547e555e7ec214227fdb27d1fbf",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 39968,
+    "createdAt": "2026-11-14T03:31:59.3494460Z",
+    "commandSha256": "ab1afcca1c395b44388915c11f50cd791838b76dcc58f9dae36760c5c4595833",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 17576,
+    "createdAt": "2026-11-14T03:32:03.2620780Z",
+    "commandSha256": "bc99420b32a029998d8c090770e69e22ae31ad31f73f4dcd41fe22ea1d5d986d",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 32496,
+    "createdAt": "2026-11-14T03:32:10.4570940Z",
+    "commandSha256": "e0aaf131b7820ae67e51426fe6c5d0415ff56dc05813d91fe4fd41a99f857e83",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 25252,
+    "createdAt": "2026-11-14T03:32:13.9254210Z",
+    "commandSha256": "a474adada29658f0c374875dafe1199c86d50584ecf8f60e23e1813d4b525e11",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 44120,
+    "createdAt": "2026-11-14T03:38:22.8624360Z",
+    "commandSha256": "158154e5cfcbd1cd755ff6d4debdb2c44e868d23e5618c1e74989e4784dcd119",
+    "role": "traditional-config.test.mjs"
+  },
+  {
+    "pid": 6804,
+    "createdAt": "2026-11-14T03:41:59.6911360Z",
+    "commandSha256": "80dca68ce39f1f182b7ef6b408b145074d49d93a52ba8fd28a00c63100f3d2e5",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 6336,
+    "createdAt": "2026-11-14T03:42:03.6068350Z",
+    "commandSha256": "807131dfce54196c2d2c15bb58265b33762f7c31dcc0bdf9cc7b236ff60f85e2",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 25824,
+    "createdAt": "2026-11-14T03:42:05.1942160Z",
+    "commandSha256": "1b0c01f9b3380beb1a5f29fdc2b586b219c2576a64a146b55c7bfc59e2ec58fa",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 43784,
+    "createdAt": "2026-11-14T03:43:18.5433790Z",
+    "commandSha256": "c4e9df1cd93eef678bd9de2fb0c2a381bf10735d92acea9052a509ca5f97e76a",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 17328,
+    "createdAt": "2026-11-14T03:43:23.3533340Z",
+    "commandSha256": "29d826ae55c0dde4de0acd9d33096bec2e60f6f1ca30157b60d372a801a98b69",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 22480,
+    "createdAt": "2026-11-14T03:43:27.0440640Z",
+    "commandSha256": "5ec3ad42804a5e375167949e9a6652d5cbc703694dce9981ced4824958bae24f",
+    "role": "terminal-chat-deploy.mjs"
+  },
+  {
+    "pid": 20596,
+    "createdAt": "2026-11-14T03:47:06.4231200Z",
+    "commandSha256": "9fd121d0f789c580133fc30d8b02d738ff8f86052a039055ddec9d22a347ff4e",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 38256,
+    "createdAt": "2026-11-14T03:47:10.3244010Z",
+    "commandSha256": "3484cd544fe1420a675f0f745917c32a3c651587c7e454cb24657bef9cb9d181",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 25552,
+    "createdAt": "2026-11-14T03:47:06.7735030Z",
+    "commandSha256": "ff6af948b3deee8dbe1b554e5427d8c609c2147ad8e85f04e6973a44a81994ea",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 26688,
+    "createdAt": "2026-11-14T03:47:06.9146570Z",
+    "commandSha256": "f201f5645def262ba3de8c2b8b4a2dc87e0b848fb1744c3ff293b26517301d05",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 35152,
+    "createdAt": "2026-11-14T03:47:09.8635020Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 26472,
+    "createdAt": "2026-11-14T03:47:07.7803720Z",
+    "commandSha256": "59b9341038073bffb860ffa1a8ff9a31414b477b9841726895653120aed6444d",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 33932,
+    "createdAt": "2026-11-14T03:47:15.3787060Z",
+    "commandSha256": "248933387f5a4933b995fc2e95e3893d85b3a3492291d2a6e35e3435fa0286b5",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 36244,
+    "createdAt": "2026-11-14T03:47:15.8092230Z",
+    "commandSha256": "d1f1229ea6abde0176509a1c746102f077074ae938a136a8716865f6790f2477",
+    "role": "coordinator"
+  },
+  {
+    "pid": 6140,
+    "createdAt": "2026-11-14T03:49:29.7466390Z",
+    "commandSha256": "7d01b8fcbf1780ed09f15d1efc7531dafc4c76d6a53e6e4234e17554b7497b4a",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 41176,
+    "createdAt": "2026-11-14T03:53:21.1584920Z",
+    "commandSha256": "383e37086493e0c5e4ef5cb75fd873def3bf1a1541775bad943a11186ac402d9",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 44904,
+    "createdAt": "2026-11-14T03:53:28.8633840Z",
+    "commandSha256": "9fd121d0f789c580133fc30d8b02d738ff8f86052a039055ddec9d22a347ff4e",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 32268,
+    "createdAt": "2026-11-14T03:53:32.7195030Z",
+    "commandSha256": "2b77683bb6e400b3186a14ff44b2cb769de470850e0cf49e4e2b24ce0375a074",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 12220,
+    "createdAt": "2026-11-14T03:53:29.2168870Z",
+    "commandSha256": "ff6af948b3deee8dbe1b554e5427d8c609c2147ad8e85f04e6973a44a81994ea",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 25844,
+    "createdAt": "2026-11-14T03:53:29.3607150Z",
+    "commandSha256": "f201f5645def262ba3de8c2b8b4a2dc87e0b848fb1744c3ff293b26517301d05",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 40300,
+    "createdAt": "2026-11-14T03:53:32.4184180Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 10276,
+    "createdAt": "2026-11-14T03:53:30.2427580Z",
+    "commandSha256": "a67b69ed3389fbc1011c0985dd09a4339f87a39a72f404ae16e3f17b41432104",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 42624,
+    "createdAt": "2026-11-14T03:53:37.6620310Z",
+    "commandSha256": "248933387f5a4933b995fc2e95e3893d85b3a3492291d2a6e35e3435fa0286b5",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 21412,
+    "createdAt": "2026-11-14T03:53:38.0552910Z",
+    "commandSha256": "d1f1229ea6abde0176509a1c746102f077074ae938a136a8716865f6790f2477",
+    "role": "coordinator"
+  },
+  {
+    "pid": 14932,
+    "createdAt": "2026-11-14T03:57:47.4661470Z",
+    "commandSha256": "0f3f18a39cd84ad91550fc2bd6197c4bb023371a712bef6dd5d37c3bce47c206",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 43004,
+    "createdAt": "2026-11-14T03:57:55.0796170Z",
+    "commandSha256": "9fd121d0f789c580133fc30d8b02d738ff8f86052a039055ddec9d22a347ff4e",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 10984,
+    "createdAt": "2026-11-14T03:57:58.8988190Z",
+    "commandSha256": "30f94dfb9ea4011115a873579f095d290f9c393223fcaf2eee5a50e96c576a7f",
+    "role": "d2-harness.mjs"
+  },
+  {
+    "pid": 40076,
+    "createdAt": "2026-11-14T03:57:55.4317680Z",
+    "commandSha256": "ff6af948b3deee8dbe1b554e5427d8c609c2147ad8e85f04e6973a44a81994ea",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 17268,
+    "createdAt": "2026-11-14T03:57:55.5759410Z",
+    "commandSha256": "f201f5645def262ba3de8c2b8b4a2dc87e0b848fb1744c3ff293b26517301d05",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 552,
+    "createdAt": "2026-11-14T03:57:58.5188710Z",
+    "commandSha256": "046b2cd148e33a14efd1d1b97344397cdc8a753db3bd8064117e5ab6e0725bdb",
+    "role": "daemon-descendant"
+  },
+  {
+    "pid": 38548,
+    "createdAt": "2026-11-14T03:57:56.4410330Z",
+    "commandSha256": "9632c0ebd7572bb6528fc92cf8016b9095aec3e38b10112717bc72135deb370e",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 20080,
+    "createdAt": "2026-11-14T03:58:03.7797130Z",
+    "commandSha256": "248933387f5a4933b995fc2e95e3893d85b3a3492291d2a6e35e3435fa0286b5",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 32724,
+    "createdAt": "2026-11-14T03:58:04.1861800Z",
+    "commandSha256": "d1f1229ea6abde0176509a1c746102f077074ae938a136a8716865f6790f2477",
+    "role": "coordinator"
+  },
+  {
+    "pid": 33724,
+    "createdAt": "2026-11-14T03:58:04.4026590Z",
+    "commandSha256": "d1f1229ea6abde0176509a1c746102f077074ae938a136a8716865f6790f2477",
+    "role": "coordinator"
+  },
+  {
+    "pid": 25608,
+    "createdAt": "2026-11-14T03:58:04.6571040Z",
+    "commandSha256": "23834cb7d6e182c307b2a081422b31b5cb72cc7bf8e8ea29a6520e809c30c54e",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 4064,
+    "createdAt": "2026-11-14T03:58:04.7250820Z",
+    "commandSha256": "55da405eec86f0dbaa9988bea3581dfec4a3c1b7b857c234ee536c951a305b7b",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 19284,
+    "createdAt": "2026-11-14T04:05:16.2735290Z",
+    "commandSha256": "84342ed9a9d00d4a714c4815798ad256decbb3c926458bfeb3f2ae251ae1bfe4",
+    "role": "d2-harness.mjs"
+  }
+]

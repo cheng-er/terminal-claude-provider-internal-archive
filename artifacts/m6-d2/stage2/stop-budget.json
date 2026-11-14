@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "tests": 2,
+  "passed": 2,
+  "failed": 0,
+  "skipped": 0,
+  "modelTurns": 0,
+  "method": "Actual unchanged coordinator; isolated empty registry, managed=false and hookPort=0; daemon offline for >=180s; real engine stop-request and OS inventory, no clock injection or kill.",
+  "cases": [
+    {
+      "ok": true,
+      "pid": 34460,
+      "createdAt": "2026-11-14T04:31:47.8101480Z",
+      "commandSha256": "6846630e83a0ebd22d36f22bc273c155df4de0a99c601fd8b16b964268b43ccd",
+      "defaultBudget": true,
+      "budgetMs": 120000,
+      "warmupMs": 183214,
+      "stopElapsedMs": 29288,
+      "connectionFailuresObserved": true,
+      "coordinatorLog": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\stop-budget\\default-30389148-cd64-4306-aa66-45dab14c53a9\\coordinator-public.log",
+      "lockReleased": true,
+      "processExited": true,
+      "stopRequestRemoved": true,
+      "installUnchanged": true,
+      "modelTurns": 0
+    },
+    {
+      "ok": true,
+      "pid": 41760,
+      "createdAt": "2026-11-14T04:31:49.0922060Z",
+      "commandSha256": "e48965d0e42608385f4c7cdbbc2c2bfa8aa520ad559420c4f0abe22d9fd7b247",
+      "defaultBudget": false,
+      "budgetMs": 180000,
+      "warmupMs": 213011,
+      "stopElapsedMs": 29073,
+      "connectionFailuresObserved": true,
+      "coordinatorLog": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\scenarios\\stop-budget\\explicit-b20913f0-8257-4769-bd93-c67b2d9fa9a1\\coordinator-public.log",
+      "lockReleased": true,
+      "processExited": true,
+      "stopRequestRemoved": true,
+      "installUnchanged": true,
+      "modelTurns": 0
+    }
+  ]
+}
