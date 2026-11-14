@@ -178,7 +178,7 @@ async function writeOp(s,t,label,file,after,assertOwner,expected=hash(bytes(file
   if(t.afterWrite)await t.afterWrite(op);
   return op;
 }
-async function stopCoordinator(s,o,reviewed,t){
+export async function stopCoordinator(s,o,reviewed,t){
   const procs=(o.boundaries?.inventory??inventory)(s);
   if(procs.some(p=>p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
   const old=procs.find(p=>p.kind==='coordinator');if(!old){if(fs.existsSync(path.join(s.registry,'coordinator.lock')))fail('UNVERIFIED_COORDINATOR_LOCK');return;}
@@ -187,14 +187,19 @@ async function stopCoordinator(s,o,reviewed,t){
   const lockFile=path.join(s.registry,'coordinator.lock'),lock=json(bytes(lockFile));if(lock.pid!==old.pid||typeof lock.token!=='string')fail('COORDINATOR_LOCK_MISMATCH');
   // No kill path. Product stop-request carries the opaque token only on disk.
   const request=await writeOp(s,t,'stop-request',path.join(s.registry,'stop-request.json'),encode({token:lock.token}));
-  const started=Date.now(),end=started+stopBudgetMs(s);
-  while(Date.now()<end){const current=(o.boundaries?.inventory??inventory)(s);if(current.some(p=>p.kind!=='coordinator'))fail('PASEO_RESTARTED_DURING_STOP');if(!current.some(p=>p.pid===old.pid)&&!fs.existsSync(lockFile)){t.stopElapsedMs=Date.now()-started;saveTx(s,t);return request;}await new Promise(r=>setTimeout(r,500));}
+  const now=o.boundaries?.now??Date.now,sleep=o.boundaries?.sleep??(ms=>new Promise(r=>setTimeout(r,ms)));
+  const started=now(),end=started+stopBudgetMs(s);
+  while(now()<end){const current=(o.boundaries?.inventory??inventory)(s);if(current.some(p=>p.kind!=='coordinator'))fail('PASEO_RESTARTED_DURING_STOP');if(!current.some(p=>p.pid===old.pid)&&!fs.existsSync(lockFile)){t.stopElapsedMs=now()-started;saveTx(s,t);return request;}await sleep(500);}
   const error=Object.assign(Error('COORDINATOR_STOP_TIMEOUT'),{code:'COORDINATOR_STOP_TIMEOUT',next:'已安全停下，没有 kill。保留证据，核对同一 PID/CreationDate 与 stop-request 是否匹配；等待其正常释放锁后，先审阅 rollback，不直接重跑 apply。'});throw error;
 }
 function copySnapshot(s,t,name,map){
   const snapshot={};for(const [file,digest]of Object.entries(map)){const b=bytes(path.join(s.registry,file));if(hash(b)!==digest)fail('STALE_REGISTRY');snapshot[file]=store(s,b);}
   t[name]=snapshot;saveTx(s,t);
   if(!equal(registryTree(s),map))fail('STALE_REGISTRY');
+}
+function requireToolIdentity(o){
+  let identity;try{identity=(o.boundaries?.processIdentity??processIdentity)(process.pid);}catch{/* Refuse before suspending hooks or creating a transaction. */}
+  if(!identity||identity.pid!==process.pid||!Number.isFinite(Date.parse(identity.createdAt))||!/^[a-f0-9]{64}$/.test(identity.commandSha256??''))throw Object.assign(Error('TOOL_PROCESS_IDENTITY_UNAVAILABLE'),{code:'TOOL_PROCESS_IDENTITY_UNAVAILABLE',next:'PowerShell CIM 必须可查询工具自身 PID、CreationDate 和命令行。恢复查询能力后重新预览；本次未改目标文件，不以 PID 或进程名代替精确身份。'});
 }
 export async function apply(s,o={}){
   validate(s,o);const p=readRecord(s,'preview');checkPreview(s,o,p);const pf=readRecord(s,'preflight');if(!pf.ok||pf.recordHash!==p.preflightHash)fail('PREFLIGHT_REQUIRED');
@@ -204,7 +209,7 @@ export async function apply(s,o={}){
   if(!daemonMcp(s).enabled||!daemonMcp(s).injectIntoAgents)fail('DAEMON_MCP_NOT_INJECTING');
   const check=await registryGate(s);if(check.active.length||!check.gate.safe)fail('ACTIVE_OR_UNSAFE_REGISTRY');
   if(fs.existsSync(s.backup)||fs.existsSync(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
-  protect(s.backup);
+  requireToolIdentity(o);protect(s.backup);
   const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null};
   Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});saveTx(s,t);
   const settings=json(bytes(s.settings)),legacy=json(bytes(s.legacyManifest)),runtime=json(bytes(s.oldRuntime)),oldCommand=legacy.owned.command;
@@ -286,6 +291,7 @@ export async function rollback(s,o={}){
   if(!o.apply)return record(s,'rollback-preview',p);
   const reviewed=readRecord(s,'rollback-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('STALE_ROLLBACK_PREVIEW');
   if(installDifferences.unownedExtras.length||installDifferences.unownedChanges.length)fail('INSTALL_UNOWNED_CHANGES');
+  requireToolIdentity(o);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));try{
   // Rollback also closes the hook race before requesting the new owner to stop.
   // Hooks currently point at installed code; no executable is started here.
@@ -321,12 +327,26 @@ export function ownedConfigMatches(expected,current){
   const keys=v=>({command:v?.command,env:v?.env,extends:v?.extends,options:v?.options});
   return equal(keys(a),keys(b))&&current.pluginsEnabled===expected.pluginsEnabled&&equal(current.plugins?.['terminal-claude-provider'],expected.plugins?.['terminal-claude-provider']);
 }
+export function ownedSettingsMatches(expected,current){
+  const collect=settings=>{
+    const result=[];
+    for(const event of commandEvents){
+      const groups=settings.hooks?.[event]??[];if(!Array.isArray(groups))return null;
+      for(const group of groups){if(!Array.isArray(group.hooks))return null;const {hooks,...scope}=group;
+        for(const hook of hooks)if(hook.type==='command'&&hook.command?.includes('--terminal-chat-owned-v1'))result.push({event,scope,hook});
+      }
+    }return result;
+  };
+  const a=collect(expected),b=collect(current);if(!a||!b||a.length!==b.length)return false;
+  for(const row of a){const i=b.findIndex(v=>equal(v,row));if(i<0)return false;b.splice(i,1);}return true;
+}
 export async function verify(s,o={}){
   validate(s,o);const t=transaction(s);if(t.status!=='applied')fail('APPLY_NOT_COMPLETE');
   if(!equal(tree(s.install),t.installed))fail('INSTALLED_TREE_CHANGED');
   // Every final application file is checked; settings has two operations.
   const last=new Map(t.ops.map(op=>[op.file,op]));for(const op of last.values()){
     if(o.online&&op.file===s.config){if(!ownedConfigMatches(json(load(s,op.after)),json(bytes(op.file))))fail('VERIFY_OWNED_CONFIG_CHANGED');}
+    else if(o.online&&op.file===s.settings){if(!ownedSettingsMatches(json(load(s,op.after)),json(bytes(op.file))))fail('VERIFY_OWNED_SETTINGS_CHANGED');}
     else if(hash(bytes(op.file))!==op.after)fail('VERIFY_FILE_CHANGED');
   }
   cliCheck(s);assertOpenSsl();const runtime=json(bytes(path.join(s.registry,'terminal-chat-runtime.json')));

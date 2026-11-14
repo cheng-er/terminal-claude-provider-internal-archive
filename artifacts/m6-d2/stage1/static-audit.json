@@ -1,0 +1,1019 @@
+{
+  "method": "Static bytes only, no product process, no user configuration read",
+  "asarSha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4",
+  "claudeSha256": "87e0cb6ae0f4775da388cd3043f4d8097ef961dcddbf55fe90bc61ffc3f57a30",
+  "files": [
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/agent/providers/omp/provider-config.js",
+      "sha256": "d8f07cfcd808c38a15dfd1a5b27f8958f03c1f97071c609c8f62872f9a146e43",
+      "hits": [
+        {
+          "line": 51,
+          "text": "export function resolveOmpDiagnosticPaths(env = process.env, home = homedir(), platform = process.platform) {"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/bootstrap.js",
+      "sha256": "5e3418aef47924bdcb1644e51e850ee52e86e29d71b0fdf25932c31ca7139713",
+      "hits": [
+        {
+          "line": 273,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 317,
+          "text": "        app: { baseUrl: config.appBaseUrl ?? \"https://app.paseo.sh\" },"
+        },
+        {
+          "line": 348,
+          "text": "    const obsoleteTimelineDirectory = path.join(config.paseoHome, \"agent-timelines\");"
+        },
+        {
+          "line": 362,
+          "text": "    const daemonConfigStore = new DaemonConfigStore(config.paseoHome, initialMutableConfig, logger, {"
+        },
+        {
+          "line": 366,
+          "text": "            paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 385,
+          "text": "    void orchestrationSkills.autoUpdate().catch((error) => {"
+        },
+        {
+          "line": 395,
+          "text": "        managedSources: new ManagedPluginSources(config.paseoHome, {"
+        },
+        {
+          "line": 400,
+          "text": "        settingsDirectory: path.join(config.paseoHome, \"plugin-settings\"),"
+        },
+        {
+          "line": 402,
+          "text": "    const serverId = getOrCreateServerId(config.paseoHome, { logger });"
+        },
+        {
+          "line": 403,
+          "text": "    const daemonKeyPair = await loadOrCreateDaemonKeyPair(config.paseoHome, logger);"
+        },
+        {
+          "line": 434,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 450,
+          "text": "    let appBaseUrl = config.appBaseUrl ?? \"https://app.paseo.sh\";"
+        },
+        {
+          "line": 455,
+          "text": "        appBaseUrl = typeof value === \"string\" ? value : \"https://app.paseo.sh\";"
+        },
+        {
+          "line": 622,
+          "text": "    const projectRegistry = new FileBackedProjectRegistry(path.join(config.paseoHome, \"projects\", \"projects.json\"), logger);"
+        },
+        {
+          "line": 623,
+          "text": "    workspaceRegistry = new FileBackedWorkspaceRegistry(path.join(config.paseoHome, \"projects\", \"workspaces.json\"), logger);"
+        },
+        {
+          "line": 625,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 631,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 669,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 733,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 768,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 858,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 877,
+          "text": "            paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 919,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 928,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 947,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 967,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 1027,
+          "text": "            paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 1053,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 1079,
+          "text": "        store: createJsonFinishSubscriptionStore(config.paseoHome),"
+        },
+        {
+          "line": 1174,
+          "text": "        paseoToolPolicy: runtime.paseoToolPolicy ??"
+        },
+        {
+          "line": 1176,
+          "text": "        paseoHome: config.paseoHome,"
+        },
+        {
+          "line": 1304,
+          "text": "            localCredential = await writeLocalCredential(config.paseoHome);"
+        },
+        {
+          "line": 1348,
+          "text": "                        const relayEndpoint = config.relayEndpoint ?? \"relay.paseo.sh:443\";"
+        },
+        {
+          "line": 1350,
+          "text": "                        const relayUseTls = config.relayUseTls ?? relayEndpoint === \"relay.paseo.sh:443\";"
+        },
+        {
+          "line": 1370,
+          "text": "                        wsServer = new VoiceAssistantWebSocketServer(httpServer, logger, serverId, agentManager, agentStorage, downloadTokenStore, config.paseoHome, daemonConfigStore, mcpBaseUrl, {"
+        },
+        {
+          "line": 1460,
+          "text": "            await deleteLocalCredential(config.paseoHome);"
+        },
+        {
+          "line": 1477,
+          "text": "        await deleteLocalCredential(config.paseoHome);"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/config-environment.js",
+      "sha256": "350bb69cf7d4d16ddf5ca11610f5b1202b0cc13fed968ca9667f3912ae8e7113",
+      "hits": [
+        {
+          "line": 79,
+          "text": "    env.PASEO_HOME = input.home;"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/config.js",
+      "sha256": "ee3789ad242762ff17f478401dc4213f13e8c19a46278ab7042e217fcdaedca6",
+      "hits": [
+        {
+          "line": 18,
+          "text": "const DEFAULT_RELAY_ENDPOINT = \"relay.paseo.sh:443\";"
+        },
+        {
+          "line": 19,
+          "text": "const DEFAULT_APP_BASE_URL = \"https://app.paseo.sh\";"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/daemon-config-store.js",
+      "sha256": "c8d250ad31de02f1102c5cc23bbd2bf5e04f9c247a778126a8871c5b03891b3c",
+      "hits": [
+        {
+          "line": 265,
+          "text": "            ...(parsedOverride.paseoTools"
+        },
+        {
+          "line": 268,
+          "text": "                        ...previousOverride?.paseoTools,"
+        },
+        {
+          "line": 269,
+          "text": "                        ...parsedOverride.paseoTools,"
+        },
+        {
+          "line": 283,
+          "text": "        this.paseoHome = paseoHome;"
+        },
+        {
+          "line": 349,
+          "text": "                await savePersistedConfigAsync(this.paseoHome, persistedBeforePatch, this.logger);"
+        },
+        {
+          "line": 377,
+          "text": "        const persisted = await loadPersistedConfigAsync(this.paseoHome, this.logger);"
+        },
+        {
+          "line": 521,
+          "text": "        return this.enqueue(async () => (await loadPersistedConfigAsync(this.paseoHome, this.logger)).worktrees?.servicePorts);"
+        },
+        {
+          "line": 524,
+          "text": "        const persisted = await loadPersistedConfigAsync(this.paseoHome, this.logger);"
+        },
+        {
+          "line": 533,
+          "text": "        await savePersistedConfigAsync(this.paseoHome, nextPersisted, this.logger);"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/orchestration-skills/internal/paths.js",
+      "sha256": "798b674e68d810ba839ca2b1cc51f114404caf752674ad8f5883fbac18513eae",
+      "hits": [
+        {
+          "line": 13,
+          "text": "export function resolveSkillTargets(home = os.homedir()) {"
+        },
+        {
+          "line": 17,
+          "text": "        claudeDir: path.join(home, \".claude\", \"skills\"),"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/path-utils.js",
+      "sha256": "d84b5eca7ca19d5134b4e94eb6d909e9531fb8993ffbdfdfd70a9cd7e2c3595a",
+      "hits": [
+        {
+          "line": 14,
+          "text": "        return resolve(homedir(), trimmed.slice(2));"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/persisted-config.js",
+      "sha256": "855ab9a42710449942cf0470cd9e9cdc23359a82a02460a4ed948d81f30ea8d1",
+      "hits": [
+        {
+          "line": 323,
+          "text": "            allowedOrigins: [\"https://app.paseo.sh\"],"
+        },
+        {
+          "line": 330,
+          "text": "        baseUrl: \"https://app.paseo.sh\","
+        },
+        {
+          "line": 371,
+          "text": "            delete local.autoDownload;"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/resolve-workspace-id-for-path.js",
+      "sha256": "08492b74452ec475160c21de1f3ca21420aae0de4cc9df05ea55c86c32575458",
+      "hits": [
+        {
+          "line": 22,
+          "text": "    const userHome = resolve(homedir());"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/speech/speech-config-resolver.js",
+      "sha256": "625906fb75107f1dcc65bc9d797689f782e548e4c2cbdfd7a593f1683ba184fb",
+      "hits": [
+        {
+          "line": 117,
+          "text": "        paseoHome: params.paseoHome,"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/workspace-registry-bootstrap.js",
+      "sha256": "f7977c561a2d33b46202e62b2193f99e6867498d7fac9b25a92b7da835d20747",
+      "hits": [
+        {
+          "line": 152,
+          "text": "        projectsFile: path.join(options.paseoHome, \"projects\", \"projects.json\"),"
+        },
+        {
+          "line": 153,
+          "text": "        workspacesFile: path.join(options.paseoHome, \"projects\", \"workspaces.json\"),"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/terminal/agent-hooks/agent-hook-installer.js",
+      "sha256": "2804171be1ca165d3f05f22d1dec9078bc64f61113b0f677954c737aa0c29f82",
+      "hits": [
+        {
+          "line": 39,
+          "text": "            homeDir: options.homeDir ?? homedir(),"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/terminal/agent-hooks/claude/claude.js",
+      "sha256": "7835ce1848fdfa3ba5b9c26cc57fbf639f2ff469c671597e5a76dcd7340d7217",
+      "hits": [
+        {
+          "line": 19,
+          "text": "        configDir: \".claude\","
+        },
+        {
+          "line": 20,
+          "text": "        configFile: \"settings.json\","
+        },
+        {
+          "line": 21,
+          "text": "        configDirEnvOverride: \"CLAUDE_CONFIG_DIR\","
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/terminal/terminal-worker-socket-path.js",
+      "sha256": "93cd1d301d60baee59a4879bc921bfc5307187a0a101674ce7e2d1554ce844a5",
+      "hits": [
+        {
+          "line": 33,
+          "text": " * tries $PASEO_HOME/terminal-worker/sock, then <tmpdir>/paseo-<uid>, then /tmp/paseo-<uid>."
+        },
+        {
+          "line": 39,
+          "text": "    const id = terminalWorkerSocketId(input.paseoHome, input.workerPid) + \"-\" + input.recordId;"
+        },
+        {
+          "line": 46,
+          "text": "    const homeSocketDirectory = path.join(terminalWorkerDirectory(input.paseoHome), \"sock\");"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/utils/path.js",
+      "sha256": "ace5578d46db46c1f2aa686bfd25bdf16d39d345239d5ab59cda7ff911a45c09",
+      "hits": [
+        {
+          "line": 9,
+          "text": "        const homeDir = process.env.HOME || os.homedir();"
+        },
+        {
+          "line": 13,
+          "text": "        return process.env.HOME || os.homedir();"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/utils/worktree-path.js",
+      "sha256": "f7faeb98e32f6d88b5eacb3e3d3d6a3386fe52a643e0611c586e7aa8f6891ce7",
+      "hits": [
+        {
+          "line": 56,
+          "text": "    if (normalized === (await normalizeAbsolute(homedir()))) {"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/src/server/config-environment.js",
+      "sha256": "350bb69cf7d4d16ddf5ca11610f5b1202b0cc13fed968ca9667f3912ae8e7113",
+      "hits": [
+        {
+          "line": 79,
+          "text": "    env.PASEO_HOME = input.home;"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/src/server/persisted-config.js",
+      "sha256": "855ab9a42710449942cf0470cd9e9cdc23359a82a02460a4ed948d81f30ea8d1",
+      "hits": [
+        {
+          "line": 323,
+          "text": "            allowedOrigins: [\"https://app.paseo.sh\"],"
+        },
+        {
+          "line": 330,
+          "text": "        baseUrl: \"https://app.paseo.sh\","
+        },
+        {
+          "line": 371,
+          "text": "            delete local.autoDownload;"
+        }
+      ]
+    },
+    {
+      "file": "dist/diagnostics/updater.js",
+      "sha256": "7bd1876a4e54bad785c43246f95eb0ea64c9dea4574c74d7db61ce799bddee25",
+      "hits": [
+        {
+          "line": 14,
+          "text": "const SHIPIT_DIRECTORY_NAME = \"sh.paseo.desktop.ShipIt\";"
+        }
+      ]
+    },
+    {
+      "file": "dist/features/app-update-service.js",
+      "sha256": "5bce908159a2e243bf0bb22923e54f4d4e3b0deacc452cad0a18c5e3bb34830f",
+      "hits": [
+        {
+          "line": 134,
+          "text": "                const result = await deps.runtime.checkForUpdates();"
+        }
+      ]
+    },
+    {
+      "file": "dist/features/auto-updater.js",
+      "sha256": "0c8f2da7560ea345105f1fe315c5c4e6b413539a103c34116b6062f5209e8352",
+      "hits": [
+        {
+          "line": 85,
+          "text": "        cachedStagingUserIdPromise = resolveStagingUserId(node_path_1.default.join(electron_1.app.getPath(\"userData\"), \".updaterId\"));"
+        },
+        {
+          "line": 97,
+          "text": "        electron_updater_1.autoUpdater.autoDownload = true;"
+        },
+        {
+          "line": 98,
+          "text": "        electron_updater_1.autoUpdater.autoRunAppAfterInstall = true;"
+        },
+        {
+          "line": 102,
+          "text": "        electron_updater_1.autoUpdater.autoInstallOnAppQuit = false;"
+        },
+        {
+          "line": 103,
+          "text": "        electron_updater_1.autoUpdater.allowPrerelease = input.releaseChannel === \"beta\";"
+        },
+        {
+          "line": 104,
+          "text": "        electron_updater_1.autoUpdater.channel = input.releaseChannel === \"beta\" ? \"beta\" : \"latest\";"
+        },
+        {
+          "line": 105,
+          "text": "        electron_updater_1.autoUpdater.allowDowngrade = false;"
+        },
+        {
+          "line": 106,
+          "text": "        electron_updater_1.autoUpdater.isUserWithinRollout = async (info) => {"
+        },
+        {
+          "line": 121,
+          "text": "        const updaterLogger = electron_updater_1.autoUpdater.logger;"
+        },
+        {
+          "line": 122,
+          "text": "        electron_updater_1.autoUpdater.logger = {"
+        },
+        {
+          "line": 128,
+          "text": "        electron_updater_1.autoUpdater.on(\"update-available\", (info) => {"
+        },
+        {
+          "line": 133,
+          "text": "        electron_updater_1.autoUpdater.on(\"update-downloaded\", (info) => {"
+        },
+        {
+          "line": 138,
+          "text": "        electron_updater_1.autoUpdater.on(\"error\", (error) => {"
+        },
+        {
+          "line": 144,
+          "text": "    async checkForUpdates() {"
+        },
+        {
+          "line": 146,
+          "text": "            const result = await electron_updater_1.autoUpdater.checkForUpdates();"
+        },
+        {
+          "line": 162,
+          "text": "        return electron_updater_1.autoUpdater.downloadUpdate();"
+        },
+        {
+          "line": 165,
+          "text": "        electron_updater_1.autoUpdater.autoRunAppAfterInstall = isForceRunAfter;"
+        },
+        {
+          "line": 171,
+          "text": "        electron_updater_1.autoUpdater.quitAndInstall(isSilent, isForceRunAfter);"
+        }
+      ]
+    },
+    {
+      "file": "dist/features/editor-targets/runtime.js",
+      "sha256": "a9bbd81d7fb79b95e42c62c91c7d28e3e2fdecab5b6b74fc2a825a9b8a12bbd6",
+      "hits": [
+        {
+          "line": 150,
+          "text": "    const homeDirectory = options.homeDirectory ?? node_os_1.default.homedir();"
+        }
+      ]
+    },
+    {
+      "file": "dist/features/react-devtools.js",
+      "sha256": "00801d151ada6bcb384ddba5f627ed6a5afd35e8fd5131847c367976146f4b6f",
+      "hits": [
+        {
+          "line": 51,
+          "text": "    const extensionsDir = node_path_1.default.join(electron_1.app.getPath(\"userData\"), \"extensions\");"
+        }
+      ]
+    },
+    {
+      "file": "dist/integrations/cli-install/paths.js",
+      "sha256": "2c90e57da5d2ef05bb50fd39bceb4e878de684c5e35770345981ad9a6cc467ac",
+      "hits": [
+        {
+          "line": 15,
+          "text": "    return node_path_1.default.join(node_os_1.default.homedir(), \".local\", \"bin\");"
+        }
+      ]
+    },
+    {
+      "file": "dist/integrations/cli-install/shell-rc.js",
+      "sha256": "10b7a8cc203309c03d3a33461ef0b6dfa914175157392f929d2ff0c1fd8bf10a",
+      "hits": [
+        {
+          "line": 32,
+          "text": "            rcFile: node_path_1.default.join(node_os_1.default.homedir(), \".zshrc\"),"
+        },
+        {
+          "line": 39,
+          "text": "            ? node_path_1.default.join(node_os_1.default.homedir(), \".bash_profile\")"
+        },
+        {
+          "line": 40,
+          "text": "            : node_path_1.default.join(node_os_1.default.homedir(), \".bashrc\");"
+        },
+        {
+          "line": 51,
+          "text": "            rcFile: node_path_1.default.join(node_os_1.default.homedir(), \".config\", \"fish\", \"config.fish\"),"
+        },
+        {
+          "line": 60,
+          "text": "    const localBin = node_path_1.default.join(node_os_1.default.homedir(), \".local\", \"bin\");"
+        }
+      ]
+    },
+    {
+      "file": "dist/integrations/legacy-skill-selection.js",
+      "sha256": "3ba75d3d4073784b425aaa144a63f56aea46a271187591fda59774d20fa51223",
+      "hits": [
+        {
+          "line": 34,
+          "text": "    return node_path_1.default.join(electron_1.app.getPath(\"userData\"), LEGACY_FILENAME);"
+        }
+      ]
+    },
+    {
+      "file": "dist/main.js",
+      "sha256": "c719e3d30bd64de227294f723af46aabdbc83b0e8976a36d28afe1c08fe42295",
+      "hits": [
+        {
+          "line": 201,
+          "text": "// Electron windows can run side-by-side (separate userData = separate lock)."
+        },
+        {
+          "line": 205,
+          "text": "    electron_1.app.setPath(\"userData\", forcedUserDataDir);"
+        },
+        {
+          "line": 206,
+          "text": "    main_1.default.info(\"[dev-user-data] forced userData dir:\", forcedUserDataDir);"
+        },
+        {
+          "line": 216,
+          "text": "        // Main checkout (e.g. \"paseo\") gets default userData — only worktrees diverge."
+        },
+        {
+          "line": 225,
+          "text": "            electron_1.app.setPath(\"userData\", node_path_1.default.join(electron_1.app.getPath(\"appData\"), `Paseo-${devWorktreeName}`));"
+        },
+        {
+          "line": 226,
+          "text": "            main_1.default.info(\"[worktree] isolated userData for worktree:\", devWorktreeName);"
+        },
+        {
+          "line": 503,
+          "text": "        cacheDir: electron_1.app.getPath(\"userData\"),"
+        },
+        {
+          "line": 538,
+          "text": "        ? (0, window_state_js_1.createWindowStateStore)({ userDataPath: electron_1.app.getPath(\"userData\") })"
+        },
+        {
+          "line": 707,
+          "text": "    const gotLock = electron_1.app.requestSingleInstanceLock();"
+        },
+        {
+          "line": 869,
+          "text": "// electron-updater forwards this event through Electron's built-in autoUpdater."
+        },
+        {
+          "line": 870,
+          "text": "electron_1.autoUpdater.on(\"before-quit-for-update\", () => {"
+        }
+      ]
+    },
+    {
+      "file": "dist/preload.js",
+      "sha256": "bae6b811489f3a1b9f54062a917badee3cae5d4783c6bbe3af1ba924c44278c3",
+      "hits": [
+        {
+          "line": 7,
+          "text": "// window.paseoDesktop undefined (the 0.1.108 regression, #2103). Keep this literal in sync"
+        }
+      ]
+    },
+    {
+      "file": "dist/settings/desktop-settings-electron.js",
+      "sha256": "4d8c967626fe62094a82dc93929203764b1c0b5c01435b3581f0a1109732076c",
+      "hits": [
+        {
+          "line": 9,
+          "text": "        userDataPath: electron_1.app.getPath(\"userData\"),"
+        }
+      ]
+    },
+    {
+      "file": "dist/settings/desktop-settings.js",
+      "sha256": "bde2dde60cf65509df6ed372e0811bcc59e84d579712d2d88e25c5f1daa9619d",
+      "hits": [
+        {
+          "line": 22,
+          "text": "const DESKTOP_SETTINGS_FILENAME = \"desktop-settings.json\";"
+        },
+        {
+          "line": 172,
+          "text": "function createDesktopSettingsStore({ userDataPath, }) {"
+        },
+        {
+          "line": 173,
+          "text": "    const filePath = node_path_1.default.join(userDataPath, DESKTOP_SETTINGS_FILENAME);"
+        },
+        {
+          "line": 178,
+          "text": "            await (0, promises_1.mkdir)(userDataPath, { recursive: true });"
+        }
+      ]
+    },
+    {
+      "file": "dist/settings/window-state.js",
+      "sha256": "bd6c7f27211be41b7472357cc5f749481ae68571ea5c1ea0084618004b41eb39",
+      "hits": [
+        {
+          "line": 103,
+          "text": "function createWindowStateStore({ userDataPath, }) {"
+        },
+        {
+          "line": 104,
+          "text": "    const filePath = node_path_1.default.join(userDataPath, WINDOW_STATE_FILENAME);"
+        },
+        {
+          "line": 147,
+          "text": "                await (0, promises_1.mkdir)(userDataPath, { recursive: true });"
+        },
+        {
+          "line": 153,
+          "text": "                    // discard our now-stale temp file so it can't accumulate in userData."
+        },
+        {
+          "line": 166,
+          "text": "            (0, node_fs_1.mkdirSync)(userDataPath, { recursive: true });"
+        }
+      ]
+    }
+  ],
+  "excerpts": [
+    {
+      "file": "dist/main.js",
+      "sha256": "c719e3d30bd64de227294f723af46aabdbc83b0e8976a36d28afe1c08fe42295",
+      "ranges": [
+        {
+          "from": 47,
+          "to": 73,
+          "text": "const APP_SCHEME = \"paseo\";\nconst PASEO_DEBUG = process.env.PASEO_DEBUG === \"1\";\nconst DISABLE_SINGLE_INSTANCE_LOCK = process.env.PASEO_DISABLE_SINGLE_INSTANCE_LOCK === \"1\";\nconst APP_NAME = process.env.PASEO_TEST_APP_NAME?.trim() || \"Paseo\";\nconst DESKTOP_WINDOW_CHROME_MODE = (0, chrome_js_1.resolveDesktopWindowChromeMode)({\n    platform: process.platform,\n    override: process.env.PASEO_DESKTOP_WINDOW_CONTROLS,\n    isPackaged: electron_1.app.isPackaged,\n});\nconst UPDATE_QUIT_DEADLINE_MS = 5_000;\nconst pendingBrowserWindowOpenRequests = new index_js_2.PendingBrowserWindowOpenRequests();\nconst agentNavigationInbox = new agent_navigation_js_1.AgentNavigationInbox();\n// A second-instance launch can arrive before the packaged protocol handler,\n// IPC handlers, and first window exist. Wait for full bootstrap, not just\n// app.whenReady(), before delivering navigation to the renderer.\nlet resolveBootstrapComplete;\nconst bootstrapComplete = new Promise((resolve) => {\n    resolveBootstrapComplete = resolve;\n});\nlet bootstrapIsComplete = false;\nelectron_1.app.setName(APP_NAME);\nmain_1.default.info(\"[desktop] app startup\", {\n    version: electron_1.app.getVersion(),\n    platform: process.platform,\n    arch: process.arch,\n    isPackaged: electron_1.app.isPackaged,\n});"
+        },
+        {
+          "from": 200,
+          "to": 207,
+          "text": "// In dev mode, detect git worktrees and isolate each instance so multiple\n// Electron windows can run side-by-side (separate userData = separate lock).\nlet devWorktreeName = null;\nconst forcedUserDataDir = process.env.PASEO_ELECTRON_USER_DATA_DIR?.trim();\nif (forcedUserDataDir) {\n    electron_1.app.setPath(\"userData\", forcedUserDataDir);\n    main_1.default.info(\"[dev-user-data] forced userData dir:\", forcedUserDataDir);\n}"
+        },
+        {
+          "from": 698,
+          "to": 718,
+          "text": "electron_1.app.on(\"open-url\", (event, url) => {\n    event.preventDefault();\n    receiveAgentDeepLink(url);\n});\nfunction setupSingleInstanceLock() {\n    if (DISABLE_SINGLE_INSTANCE_LOCK) {\n        main_1.default.info(\"[single-instance] disabled by PASEO_DISABLE_SINGLE_INSTANCE_LOCK\");\n        return true;\n    }\n    const gotLock = electron_1.app.requestSingleInstanceLock();\n    if (!gotLock) {\n        electron_1.app.quit();\n        return false;\n    }\n    electron_1.app.on(\"second-instance\", (_event, commandLine) => {\n        const agentTarget = (0, agent_navigation_js_1.parseAgentDeepLinkFromArgv)(commandLine);\n        if (agentTarget) {\n            void bootstrapComplete\n                .then(() => desktopWindowOwner.openOrFocusAgent(agentTarget))\n                .catch((error) => main_1.default.error(\"[window] failed to route second-instance agent link\", error));\n            return;"
+        },
+        {
+          "from": 832,
+          "to": 860,
+          "text": "    inheritLoginShellEnv: login_shell_env_js_1.inheritLoginShellEnv,\n    bootstrapGui: bootstrap,\n}).catch((error) => {\n    const message = error instanceof Error ? (error.stack ?? error.message) : String(error);\n    process.stderr.write(`${message}\\n`);\n    process.exit(1);\n});\nfunction showDaemonShutdownDialog() {\n    for (const win of electron_1.BrowserWindow.getAllWindows()) {\n        win.webContents.send(\"paseo:event:quitting\", {});\n    }\n}\nconst quitLifecycle = (0, quit_lifecycle_js_1.createQuitLifecycle)({\n    app: electron_1.app,\n    closeTransportSessions: local_transport_js_1.closeAllTransportSessions,\n    stopDesktopManagedDaemonIfNeeded: () => (0, quit_lifecycle_js_1.stopDesktopManagedDaemonOnQuitIfNeeded)({\n        settingsStore: (0, desktop_settings_electron_js_1.getDesktopSettingsStore)(),\n        isDesktopManagedDaemonRunning: daemon_manager_js_2.isDesktopManagedDaemonRunningSync,\n        stopDaemon: () => (0, daemon_manager_js_2.stopDesktopDaemonViaCli)(\"quit\"),\n        showShutdownFeedback: showDaemonShutdownDialog,\n    }),\n    installAppUpdateOnQuit: async (signal) => {\n        const settings = await (0, desktop_settings_electron_js_1.getDesktopSettingsStore)().get();\n        return (0, auto_updater_js_1.installAppUpdateOnQuit)({\n            currentVersion: electron_1.app.getVersion(),\n            releaseChannel: settings.releaseChannel,\n            signal,\n        });\n    },"
+        }
+      ]
+    },
+    {
+      "file": "dist/settings/desktop-settings.js",
+      "sha256": "bde2dde60cf65509df6ed372e0811bcc59e84d579712d2d88e25c5f1daa9619d",
+      "ranges": [
+        {
+          "from": 12,
+          "to": 40,
+          "text": "exports.DEFAULT_DESKTOP_SETTINGS = {\n    releaseChannel: \"stable\",\n    notifications: {\n        playSound: true,\n    },\n    daemon: {\n        manageBuiltInDaemon: true,\n        keepRunningAfterQuit: false,\n    },\n};\nconst DESKTOP_SETTINGS_FILENAME = \"desktop-settings.json\";\nconst ReleaseChannelSchema = zod_1.z.enum([\"stable\", \"beta\"]);\nconst NotificationsSchema = zod_1.z\n    .looseObject({\n    playSound: zod_1.z.boolean().catch(exports.DEFAULT_DESKTOP_SETTINGS.notifications.playSound),\n})\n    .catch(() => ({ ...exports.DEFAULT_DESKTOP_SETTINGS.notifications }));\nconst DaemonSchema = zod_1.z\n    .looseObject({\n    manageBuiltInDaemon: zod_1.z.boolean().catch(exports.DEFAULT_DESKTOP_SETTINGS.daemon.manageBuiltInDaemon),\n    keepRunningAfterQuit: zod_1.z.boolean().catch(exports.DEFAULT_DESKTOP_SETTINGS.daemon.keepRunningAfterQuit),\n})\n    .catch(() => ({ ...exports.DEFAULT_DESKTOP_SETTINGS.daemon }));\nconst DesktopSettingsSchema = zod_1.z\n    .looseObject({\n    releaseChannel: ReleaseChannelSchema.catch(exports.DEFAULT_DESKTOP_SETTINGS.releaseChannel),\n    notifications: NotificationsSchema,\n    daemon: DaemonSchema,\n})"
+        },
+        {
+          "from": 98,
+          "to": 127,
+          "text": "function coerceDesktopSettingsPatch(input) {\n    if (!isRecord(input)) {\n        return {};\n    }\n    const patch = {};\n    const releaseChannel = coerceReleaseChannel(input.releaseChannel);\n    if (releaseChannel) {\n        patch.releaseChannel = releaseChannel;\n    }\n    if (isRecord(input.notifications)) {\n        const playSound = coerceBoolean(input.notifications.playSound);\n        if (playSound !== null) {\n            patch.notifications = { playSound };\n        }\n    }\n    if (isRecord(input.daemon)) {\n        const daemonPatch = {};\n        const manageBuiltInDaemon = coerceBoolean(input.daemon.manageBuiltInDaemon);\n        if (manageBuiltInDaemon !== null) {\n            daemonPatch.manageBuiltInDaemon = manageBuiltInDaemon;\n        }\n        const keepRunningAfterQuit = coerceBoolean(input.daemon.keepRunningAfterQuit);\n        if (keepRunningAfterQuit !== null) {\n            daemonPatch.keepRunningAfterQuit = keepRunningAfterQuit;\n        }\n        if (Object.keys(daemonPatch).length > 0) {\n            patch.daemon = daemonPatch;\n        }\n    }\n    return patch;"
+        }
+      ]
+    },
+    {
+      "file": "dist/settings/desktop-settings-electron.js",
+      "sha256": "4d8c967626fe62094a82dc93929203764b1c0b5c01435b3581f0a1109732076c",
+      "ranges": [
+        {
+          "from": 7,
+          "to": 11,
+          "text": "function getDesktopSettingsStore() {\n    desktopSettingsStore ??= (0, desktop_settings_js_1.createDesktopSettingsStore)({\n        userDataPath: electron_1.app.getPath(\"userData\"),\n    });\n    return desktopSettingsStore;"
+        }
+      ]
+    },
+    {
+      "file": "dist/features/auto-updater.js",
+      "sha256": "0c8f2da7560ea345105f1fe315c5c4e6b413539a103c34116b6062f5209e8352",
+      "ranges": [
+        {
+          "from": 83,
+          "to": 105,
+          "text": "function getStagingUserId() {\n    if (cachedStagingUserIdPromise == null) {\n        cachedStagingUserIdPromise = resolveStagingUserId(node_path_1.default.join(electron_1.app.getPath(\"userData\"), \".updaterId\"));\n    }\n    return cachedStagingUserIdPromise;\n}\nfunction shouldInstallAppUpdateOnQuit(input) {\n    // AppImage's no-relaunch install path blocks while launching the replacement\n    // binary, which can hang after the running file has already been replaced.\n    return !(input.platform === \"linux\" && input.isAppImage);\n}\nclass ElectronAppUpdateRuntime {\n    configured = false;\n    configure(input) {\n        electron_updater_1.autoUpdater.autoDownload = true;\n        electron_updater_1.autoUpdater.autoRunAppAfterInstall = true;\n        // Paseo revalidates the current manifest before explicitly installing on quit.\n        // Electron's built-in handler would install an older download without checking\n        // whether a newer release has superseded it.\n        electron_updater_1.autoUpdater.autoInstallOnAppQuit = false;\n        electron_updater_1.autoUpdater.allowPrerelease = input.releaseChannel === \"beta\";\n        electron_updater_1.autoUpdater.channel = input.releaseChannel === \"beta\" ? \"beta\" : \"latest\";\n        electron_updater_1.autoUpdater.allowDowngrade = false;"
+        },
+        {
+          "from": 144,
+          "to": 171,
+          "text": "    async checkForUpdates() {\n        try {\n            const result = await electron_updater_1.autoUpdater.checkForUpdates();\n            if (!result)\n                return null;\n            return {\n                isUpdateAvailable: result.isUpdateAvailable,\n                updateInfo: result.updateInfo,\n            };\n        }\n        catch (error) {\n            if (isUpdateChannelNotPublished(error))\n                return null;\n            throw error;\n        }\n    }\n    downloadUpdate(targetVersion) {\n        updateLifecycleLog.downloadRequested(targetVersion);\n        return electron_updater_1.autoUpdater.downloadUpdate();\n    }\n    quitAndInstall({ targetVersion, isSilent, isForceRunAfter }) {\n        electron_updater_1.autoUpdater.autoRunAppAfterInstall = isForceRunAfter;\n        updateLifecycleLog.quitAndInstallRequested({\n            targetVersion,\n            isSilent,\n            isForceRunAfter,\n        });\n        electron_updater_1.autoUpdater.quitAndInstall(isSilent, isForceRunAfter);"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/terminal/agent-hooks/agent-hook-installer.js",
+      "sha256": "2804171be1ca165d3f05f22d1dec9078bc64f61113b0f677954c737aa0c29f82",
+      "ranges": [
+        {
+          "from": 31,
+          "to": 41,
+          "text": "export function resolveAgentHookConfigPath(provider, options = {}) {\n    return resolveAgentHookInstallPath(provider.install, options);\n}\nfunction resolveAgentHookInstallPath(install, options) {\n    const configDir = options.configDir ??\n        resolveConfiguredDirectory({\n            install,\n            env: options.env ?? process.env,\n            homeDir: options.homeDir ?? homedir(),\n        });\n    return path.join(configDir, install.configFile);"
+        },
+        {
+          "from": 85,
+          "to": 100,
+          "text": "function resolveConfiguredDirectory(input) {\n    const overrideName = input.install.configDirEnvOverride;\n    const override = overrideName ? input.env[overrideName] : undefined;\n    if (override) {\n        return override;\n    }\n    if (input.install.configDirBase === \"xdg-config\") {\n        return path.join(resolveXdgConfigHome(input), input.install.configDir);\n    }\n    return path.join(input.homeDir, input.install.configDir);\n}\nfunction resolveXdgConfigHome(input) {\n    if (input.env.XDG_CONFIG_HOME) {\n        return input.env.XDG_CONFIG_HOME;\n    }\n    return path.join(input.homeDir, \".config\");"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/terminal/agent-hooks/claude/claude.js",
+      "sha256": "7835ce1848fdfa3ba5b9c26cc57fbf639f2ff469c671597e5a76dcd7340d7217",
+      "ranges": [
+        {
+          "from": 17,
+          "to": 24,
+          "text": "    install: {\n        kind: \"config-file\",\n        configDir: \".claude\",\n        configFile: \"settings.json\",\n        configDirEnvOverride: \"CLAUDE_CONFIG_DIR\",\n        hookMarker: \"hooks claude\",\n        format: claudeSettingsFormat,\n    },"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/orchestration-skills/internal/paths.js",
+      "sha256": "798b674e68d810ba839ca2b1cc51f114404caf752674ad8f5883fbac18513eae",
+      "ranges": [
+        {
+          "from": 13,
+          "to": 19,
+          "text": "export function resolveSkillTargets(home = os.homedir()) {\n    return {\n        sourceDir: resolveBundledSkillsDir(),\n        agentsDir: path.join(home, \".agents\", \"skills\"),\n        claudeDir: path.join(home, \".claude\", \"skills\"),\n        codexDir: path.join(home, \".codex\", \"skills\"),\n    };"
+        }
+      ]
+    },
+    {
+      "file": "node_modules/@getpaseo/server/dist/server/server/bootstrap.js",
+      "sha256": "5e3418aef47924bdcb1644e51e850ee52e86e29d71b0fdf25932c31ca7139713",
+      "ranges": [
+        {
+          "from": 384,
+          "to": 387,
+          "text": "    const orchestrationSkills = createOrchestrationSkills(daemonConfigStore);\n    void orchestrationSkills.autoUpdate().catch((error) => {\n        logger.error({ err: error }, \"Failed to maintain orchestration skills at startup\");\n    });"
+        }
+      ]
+    },
+    {
+      "file": "dist/daemon/node-entrypoint-launcher.js",
+      "sha256": "14b0dd8d3ad79d67ac57d3067b82c158b8e11bdea039b618f1af0471418a430f",
+      "ranges": [
+        {
+          "from": 5,
+          "to": 29,
+          "text": "const PASEO_NODE_ENV = \"PASEO_NODE_ENV\";\nfunction createElectronNodeEnv(baseEnv, options) {\n    return {\n        ...baseEnv,\n        ELECTRON_RUN_AS_NODE: \"1\",\n        [PASEO_NODE_ENV]: options?.isPackaged === true ? \"production\" : \"development\",\n    };\n}\nfunction createNodeEntrypointInvocation(input) {\n    const env = createElectronNodeEnv(input.baseEnv, { isPackaged: input.isPackaged });\n    if (input.isPackaged) {\n        if (!input.packagedRunnerPath) {\n            throw new Error(\"Packaged node entrypoint runner is required for desktop launches.\");\n        }\n        return {\n            command: input.execPath,\n            args: [\n                \"--disable-warning=DEP0040\",\n                input.packagedRunnerPath,\n                input.argvMode,\n                input.entrypoint.entryPath,\n                ...input.args,\n            ],\n            env,\n        };"
+        }
+      ]
+    }
+  ],
+  "registrationApiHits": [],
+  "reviewedPinFiles": [
+    {
+      "path": "C:\\Program Files\\Paseo\\Paseo.exe",
+      "expected": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e",
+      "actual": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e"
+    },
+    {
+      "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
+      "expected": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4",
+      "actual": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"
+    },
+    {
+      "path": "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+      "expected": "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66",
+      "actual": "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66"
+    }
+  ],
+  "renderer": [
+    {
+      "file": "C:\\Program Files\\Paseo\\resources\\app-dist\\_expo\\static\\js\\web\\index-d18723bb82ce74a6fbb6288cf8a1f734.js",
+      "sha256": "77ea9c49cc75ee8b1fa32b9719953f65e5ce930b438406b744dc764426d9717a",
+      "hits": [
+        {
+          "offset": 21366013,
+          "excerpt": "allouts)(),{theme:U}=(0,l.useUnistyles)(),{isDesktopApp:x,status:I,availableUpdate:M,errorMessage:j,checkForUpdates:C,installUpdate:z,isInstalling:E}=(0,v.useDesktopAppUpdater)(),_=(0,n.useRef)(null);let w;u[0]!==z?(w=()=>{z()},u[0]=z,u[1]=w):w=u[1];const A=(0,f.useStableEvent)(w);let L;u[2]!==C?(L=()=>{C()},u[2]=C,u[3]=L):L=u[3];const R=(0,f.useStableE"
+        },
+        {
+          "offset": 21370447,
+          "excerpt": "getSnapshot,D.getSnapshot);let M;c[3]!==f||c[4]!==D?(M=async t=>{const s=void 0===t?{}:t;return U?D.checkForUpdates({releaseChannel:f,intent:s.intent??\"manual\",silent:s.silent}):null},c[3]=f,c[4]=D,c[5]=M):M=c[5];const S=M;let I;c[6]!==f||c[7]!==D?(I=async()=>U?D.installUpdate({releaseChannel:f}):null,c[6]=f,c[7]=D,c[8]=I):I=c[8];const E=I;let _,y,w,x;c"
+        },
+        {
+          "offset": 21371887,
+          "excerpt": "ge:b.errorMessage,lastCheckedAt:b.lastCheckedAt,isChecking:b.isChecking,isInstalling:b.isInstalling,checkForUpdates:S,installUpdate:E},c[21]=S,c[22]=E,c[23]=b.availableUpdate,c[24]=b.errorMessage,c[25]=b.isChecking,c[26]=b.isInstalling,c[27]=b.lastCheckedAt,c[28]=b.status,c[29]=T,c[30]=F):F=c[30];return F};var t=r(d[0]),s=r(d[1]),n=r(d[2]),l=r(d[3]),o=r"
+        },
+        {
+          "offset": 21373967,
+          "excerpt": "{o=t,p=l(o);for(const t of c)t()}return{getSnapshot:()=>p,subscribe:t=>(c.add(t),()=>{c.delete(t)}),checkForUpdates:async function(t){if(!t)return null;const{releaseChannel:n,intent:l=\"manual\",silent:p=!1}=t;if(p&&\"checking\"===o.status)return null;const c=o.requestVersion+1;k({...o,requestVersion:c,status:p?o.status:\"checking\",errorMessage:p?o.errorMess"
+        },
+        {
+          "offset": 24439581,
+          "excerpt": "ttings)(),{isDesktopApp:u,statusText:p,availableUpdate:h,errorMessage:S,isChecking:x,isInstalling:j,checkForUpdates:w,installUpdate:v}=(0,se.useDesktopAppUpdater)();let I,T;e[0]!==w||e[1]!==u?(I=()=>{u&&w({intent:\"automatic\",silent:!0})},e[0]=w,e[1]=u,e[2]=I):I=e[2],(0,y.useFocusEffect)(I),e[3]!==w||e[4]!==u?(T=()=>{u&&w()},e[3]=w,e[4]=u,e[5]=T):T=e[5];"
+        }
+      ]
+    }
+  ],
+  "claudeStrings": [
+    {
+      "needle": "CLAUDE_CONFIG_DIR",
+      "hits": [
+        {
+          "offset": 308696011,
+          "excerpt": "CLAUDE_FABLE_5\"],[\"claude-opus-4\",\"VERTEX_REGION_CLAUDE_4_0_OPUS\"],[\"claude-opus-5\",\"VERTEX_REGION_CLAUDE_5_OPUS\"]];function Dct(){return process.env.CLAUDE_CONFIG_DIR}function K2e(e){let n=e===\"CLAUDE_CONFIG_DIR\"?Dct():process.env[e];if(n===void 0)return;let r=String(n).trim();return r?r:void 0}function H6o(e){return Pe(process.env[e])}function p(e,n){let r=fe(new Map,(o)=>o.clear());function t(){let o=n(),a=r.get(o);if(a)return a.value;let E=e();return r.set(o,{value:E}),E}return Object.assign(t,{cache:r})}var ze=p(()=>(Dct()??u(D(),\".claude\")).normalize(\"NFC\"),Dct);function _f(){return Pfe()?null:ze()}function vbe(e){let n=_f();return n===null||e===null?n===e:s(n)===s(e)}function Nct(){return u(ze(),\"teams\")}function f(){return process.env.CLAUDE_CODE_PR"
+        },
+        {
+          "offset": 308696056,
+          "excerpt": "ION_CLAUDE_4_0_OPUS\"],[\"claude-opus-5\",\"VERTEX_REGION_CLAUDE_5_OPUS\"]];function Dct(){return process.env.CLAUDE_CONFIG_DIR}function K2e(e){let n=e===\"CLAUDE_CONFIG_DIR\"?Dct():process.env[e];if(n===void 0)return;let r=String(n).trim();return r?r:void 0}function H6o(e){return Pe(process.env[e])}function p(e,n){let r=fe(new Map,(o)=>o.clear());function t(){let o=n(),a=r.get(o);if(a)return a.value;let E=e();return r.set(o,{value:E}),E}return Object.assign(t,{cache:r})}var ze=p(()=>(Dct()??u(D(),\".claude\")).normalize(\"NFC\"),Dct);function _f(){return Pfe()?null:ze()}function vbe(e){let n=_f();return n===null||e===null?n===e:s(n)===s(e)}function Nct(){return u(ze(),\"teams\")}function f(){return process.env.CLAUDE_CODE_PROJECT_DIR_NAME}var C=/^[A-Za-z0-9_-]{1,64}$/,"
+        },
+        {
+          "offset": 308870316,
+          "excerpt": "WEB_SEARCH_REFILLS_PER_HOUR:()=>YU,CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE:()=>Yp,CLAUDE_CODE_WORKER_EPOCH:()=>Dx,CLAUDE_CODE_WORKSPACE_HOST_PATHS:()=>yp,CLAUDE_CONFIG_DIR:()=>vp,CLAUDE_COWORK_MEMORY_EXTRA_GUIDELINES:()=>Vp,CLAUDE_COWORK_MEMORY_GUIDELINES:()=>wp,CLAUDE_COWORK_MEMORY_INDEX_CONTENT:()=>hp,CLAUDE_COWORK_MEMORY_PATH_OVERRIDE:()=>Xp,CLAUDE_ENV_FILE:()=>kp,CLAUDE_FORCE_DISPLAY_SURVEY:()=>UU,CLAUDE_INTERNAL_ASSISTANT_TEAM_NAME:()=>jp,CLAUDE_INTERNAL_FC_OVERRIDES:()=>Zp,CLAUDE_INTERNAL_SESSION_TASK_LIST_ID:()=>Jp,CLAUDE_JOB_DIR:()=>zp,CLAUDE_MEMORY_STORES:()=>Qp,CLAUDE_PROJECT_UUID:()=>$p,CLAUDE_PTY_HEARTBEAT_MS:()=>Ox,CLAUDE_PTY_HOST_EXEC:()=>qp,CLAUDE_PTY_HOST_NO_STABLE_PATH:()=>oI,CLAUDE_PTY_ORPHAN_CHECK_MS:()=>Ax,CLAUDE_RELAUNCH_SESSION_ADD_DIRS:()"
+        },
+        {
+          "offset": 308886154,
+          "excerpt": "return(_===\"linux\"||_===\"wsl\")&&o.isFile()&&o.size===0&&(o.mode&146)===0&&o.nlink===1}function j9r(){let o=`.claude${wz()}.json`;return l(process.env.CLAUDE_CONFIG_DIR||j_(),o)}function ig(){return c().getGlobalClaudeFile()}function wUa(){return c().getUnusedGlobalClaudeFile()}function vUa(){return c().getProbedLegacyGlobalConfigFile()}function Wj(){return K()?\"the global config\":ig()}async function q_(){return null}async function R(o){try{return!!await Du(o)}catch{return!1}}async function oE(){let o=[];if(await R(\"npm\"))o.push(\"npm\");if(await R(\"yarn\"))o.push(\"yarn\");if(await R(\"pnpm\"))o.push(\"pnpm\");return o}async function tE(){let o=[];if(await R(\"bun\"))o.push(\"bun\");if(await R(\"deno\"))o.push(\"deno\");if(await R(\"node\"))o.push(\"node\");return o}var i6o=[\"g"
+        },
+        {
+          "offset": 309645588,
+          "excerpt": "A\",\"ALLUSERSPROFILE\",\"ANTHROPIC_CUSTOM_HEADERS\",\"CLAUDE_CODE_HOST_CREDS_FILE\",\"CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST\",\"CLAUDE_CODE_HOST_AUTH_ENV_VAR\",\"CLAUDE_CONFIG_DIR\",\"CLAUDE_SECURESTORAGE_CONFIG_DIR\",\"CLAUDE_CODE_REMOTE_SETTINGS_PATH\",\"CLAUDE_CODE_MANAGED_SETTINGS_PATH\",\"CLAUDE_CODE_DISABLE_ADMIN_ENV_UNION\",\"CLAUDE_CODE_MOCK_REMOTE_SETTINGS\",\"USE_LOCAL_OAUTH\",\"USE_STAGING_OAUTH\",\"CLAUDE_LOCAL_OAUTH_API_BASE\",\"CLAUDE_LOCAL_OAUTH_APPS_BASE\",\"CLAUDE_LOCAL_OAUTH_CONSOLE_BASE\",\"CLAUDE_BRIDGE_BASE_URL\",\"CLAUDE_BRIDGE_OAUTH_TOKEN\",\"CLAUDE_BRIDGE_SESSION_INGRESS_URL\",\"CLAUDE_REMOTE_TOOLS_BRIDGE_URL\",\"CLAUDE_CODE_GB_BASE_URL\"].map((e)=>e.toUpperCase()));function hc(e){if(!e||!e.env&&!(\"managedMcpServers\"in e))return e;let{managedMcpServers:n,...r}=e;return e.env?"
+        },
+        {
+          "offset": 309836608,
+          "excerpt": "\",\"HF_HOME\",\"HF_TOKEN_PATH\",\"HF_STORED_TOKENS_PATH\",\"CONDARC\",\"BUN_CONFIG_FILE\",\"GOENV\",\"NPM_CONFIG_PREFIX\",\"CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE\",\"CLAUDE_CONFIG_DIR\",\"ANTHROPIC_CONFIG_DIR\",\"ANTHROPIC_PROFILE\",\"CLAUDE_CODE_FEDERATION_CACHE_DIR\",\"CLAUDE_SECURESTORAGE_CONFIG_DIR\"],Vn=[\"PIP_INDEX_URL\",\"PIP_EXTRA_INDEX_URL\",\"PIP_FIND_LINKS\",\"UV_INDEX_URL\",\"UV_EXTRA_INDEX_URL\",\"UV_DEFAULT_INDEX\",\"UV_INDEX\",\"UV_FIND_LINKS\",\"UV_PUBLISH_URL\",\"TWINE_REPOSITORY_URL\",\"FLIT_INDEX_URL\",\"HATCH_INDEX_REPO\",\"NPM_CONFIG_REGISTRY\",\"YARN_REGISTRY\",\"YARN_NPM_REGISTRY_SERVER\",\"YARN_NPM_PUBLISH_REGISTRY\",\"COREPACK_NPM_REGISTRY\",\"BUN_CONFIG_REGISTRY\",\"GOPROXY\"],Ri=new Set(Vn),Ni=/^(?:CARGO_REGISTRIES_[A-Z0-9_]+_INDEX|POETRY_REPOSITORIES_[A-Z0-9_]+_URL|NPM_CONFIG_@[^:]+:REGISTRY"
+        },
+        {
+          "offset": 310697920,
+          "excerpt": "_).replace(/\\/+$/,\"\"):_).filter((_)=>_&&ne.some((u)=>_.startsWith(`${u}/`)));D.setScrubPathsLatched({home:n,originalCwd:e,claudeConfigDir:process.env.CLAUDE_CONFIG_DIR,federationCacheDir:qRt()??void 0,canonicalClaudeDirs:re(e),runnerFileCommandsDir:r,workspace:s,GITHUB_ACTION_PATH:process.env.GITHUB_ACTION_PATH,GITHUB_EVENT_PATH:process.env.GITHUB_EVENT_PATH,pathDirs:C}),oe();return}function oe(){if(D.scriptCapsLatched!==void 0)return;let n=process.env.CLAUDE_CODE_SCRIPT_CAPS;if(!n){D.setScriptCapsLatched(null);return}try{let e=te(n);if(e&&typeof e===\"object\"&&!Array.isArray(e)){let r=wo(e,(s,C)=>typeof s===\"number\"&&Number.isFinite(s)&&C.trim().length>0);D.setScriptCapsLatched(Object.keys(r).length>0?r:null)}else D.setScriptCapsLatched(null)}catch{D.setScr"
+        },
+        {
+          "offset": 310711300,
+          "excerpt": "file`,`${e}/.zshrc`,`${e}/.zprofile`,`${e}/.zshenv`,`${e}/.zlogin`,`${e}/.zlogout`,`${e}/.claude`,`${e}/.claude.json`,n?.claudeConfigDir??process.env.CLAUDE_CONFIG_DIR,`${e}/.gitconfig`,`${e}/.config/git`,`${e}/.bunfig.toml`,`${r}/bunfig.toml`,`${r}/package.json`,...v.map((a)=>`${r}/${a}`),`${e}/.npmrc`,`${r}/.npmrc`,`${e}/.yarnrc`,`${e}/.yarnrc.yml`,`${r}/.yarnrc`,`${r}/.yarnrc.yml`,`${e}/.config/pip`,`${e}/.pip`,`${r}/package-lock.json`,`${r}/yarn.lock`,`${r}/pnpm-lock.yaml`,`${r}/node_modules/.bin`,`${r}/.git/modules`,`${r}/scripts`,`${r}/.claude`,...n?.canonicalClaudeDirs??re(r),`${r}/.github`,`${e}/.local/bin`,`${e}/runners`,`${e}/actions-runner`,\"/tmp/inline-comments-buffer.jsonl\",...n?.pathDirs??[],C,s,s&&s.includes(\"/_actions/\")?s.slice(0,s.indexOf("
+        }
+      ]
+    },
+    {
+      "needle": ".credentials.json",
+      "hits": [
+        {
+          "offset": 311750665,
+          "excerpt": "(_e!==void 0)return _e;return _e=Promise.resolve(!1),_e}import{chmod as Rn}from\"fs/promises\";import{join as On}from\"path\";function ke(){let e=O4(),r=\".credentials.json\";return{storageDir:e,storagePath:On(e,\".credentials.json\")}}function De(){return K()?null:ke().storagePath}var HGo=\"Warning: Storing credentials in plaintext.\";function An(e,r){if(e===\"ENOENT\"||e===\"EISDIR\"||e===\"ENOTDIR\")return null;if((e===\"EACCES\"||e===\"EPERM\")&&r!==\"win32\")return null;return bi}function bn(e,r){return e===\"ENOENT\"?null:bi}var kn={async read(){let{storagePath:e}=ke();try{let r=await se().readFile(e,{encoding:\"utf8\"});return te(r)}catch{return null}},async readStrict(e){let{storagePath:r}=ke(),n;try{n=await se().readFile(r,{encoding:\"utf8\"})}catch(a){return(e?bn:An)(w(a),\"w"
+        },
+        {
+          "offset": 311750722,
+          "excerpt": "mport{chmod as Rn}from\"fs/promises\";import{join as On}from\"path\";function ke(){let e=O4(),r=\".credentials.json\";return{storageDir:e,storagePath:On(e,\".credentials.json\")}}function De(){return K()?null:ke().storagePath}var HGo=\"Warning: Storing credentials in plaintext.\";function An(e,r){if(e===\"ENOENT\"||e===\"EISDIR\"||e===\"ENOTDIR\")return null;if((e===\"EACCES\"||e===\"EPERM\")&&r!==\"win32\")return null;return bi}function bn(e,r){return e===\"ENOENT\"?null:bi}var kn={async read(){let{storagePath:e}=ke();try{let r=await se().readFile(e,{encoding:\"utf8\"});return te(r)}catch{return null}},async readStrict(e){let{storagePath:r}=ke(),n;try{n=await se().readFile(r,{encoding:\"utf8\"})}catch(a){return(e?bn:An)(w(a),\"win32\")}try{return te(n)}catch{if(e)return bi;return null}"
+        },
+        {
+          "offset": 312545089,
+          "excerpt": "ntialsVersion){e.lastCredentialsVersion=s.version,Cb(),g_(e);return}return wR(e,n)}let r;try{let s=rCe();if(s===null)return yl(e,n);r=(await OR(S_(s,\".credentials.json\"))).mtimeMs}catch{return yl(e,n)}if(r!==e.lastCredentialsMtimeMs){e.lastCredentialsMtimeMs=r,Cb(),g_(e);return}await wR(e,n)}async function wR(e,n){try{if(!Gn())return;let r=e.promise?await e.promise.catch(()=>null):e.value;if(r===void 0)return;if(r!==null&&!Tl(r))return;let s=Date.now();if(s-e.lastUnusableTokenRecheckAt<BJn)return;if(e.lastUnusableTokenRecheckAt=s,r!==null)e.lastKeychainAccessToken=r.accessToken;await yl(e,n)}catch(r){a(r)}}function g_(e){try{e.credentialsChangedOnDisk.emit()}catch(n){a(n)}}function _Kt(e,n){return dse.of(e).credentialsChangedOnDisk.subscribe(n)}function Q7s"
+        },
+        {
+          "offset": 314573879,
+          "excerpt": "a9tm4s.js\";import{N}from\"B:/~BUN/root/chunk-c17gant4.js\";import{homedir as T}from\"os\";import{basename as w,dirname as y,join as g}from\"path\";var xrt=\".credentials.json\",Prt=\".device-keys.json\";function FGn(){return g(T(),\".claude\",Prt).normalize(\"NFC\")}var fWt=\".config.json\",W$s=`.claude${HDe[0]}.json`,_=HDe.map((e)=>`.claude${e}.json`),hla=[..._,fWt,xrt,Prt],v=\"tengu_smooth_wolf\";function dcn(){let e=_f(),o=rCe();if(e===null||o===null)return[FGn()];let t=ig(),r=y(t),a=Je(v,{safe:!0}),f=w(t)===fWt,h=vUa()??g(e,fWt),S=a&&f&&r===y(FGn());return N([..._.map((L)=>g(r,L)),...S?_.map((L)=>g(T(),L)):[],...a?[t,h]:[],g(e,fWt),g(o,xrt),FGn()])}import{homedir as c,tmpdir as B}from\"os\";import{basename as u,dirname as l,isAbsolute as U,join as n,sep as W}from\"path\";var"
+        },
+        {
+          "offset": 325296523,
+          "excerpt": "Y:Lo.O_RDONLY|Lo.O_NOFOLLOW|Lo.O_NONBLOCK}var Ii=Pt(\"skills\",XB),Hc=new Set([S$,yst,VWr,Ii,uH,Z3e]),Gc=new Set([\".claude.json\",\".claude.json.backup\",\".credentials.json\",\"projects\",\"sessions\",\"todos\",\"shell-snapshots\",\"statsig\",\"file-history\",\"history.jsonl\",\"ide\",\"logs\",\"backups\",\".session_ingress_token\",\"policy-limits.json\",\"remote-settings.json\",...[\"policy-limits.json\",\"remote-settings.json\"].flatMap((e)=>[dCe(e),jYe(e)]),yTt(\"policy-limits.json\"),vot(\"remote-settings.json\"),Fye,J1e,\"hfi-auth.json\",dYt,\"daemon\",\"jobs\",\"teams\",\"usage-data\",\"shares\",\"state\",\"uploads\",\"feedback\",\"feedback-bundles\",\"plans\",\"telemetry\",\"dump-prompts\",\"debug\",\"traces\",\"startup-perf\",\"cache\",\"mcp-discovery-cache\",\"mcp-needs-auth-cache.json\",\"gh-pr-status-cache.json\",\"tasks\",\"lo"
+        },
+        {
+          "offset": 325738364,
+          "excerpt": "ises\";import{basename as h,dirname as F,isAbsolute as L,join as D}from\"path\";function u(){let e=rCe();return e===null?null:{storeDir:e,storePath:D(e,\".credentials.json\")}}var p=0,f=1048576;async function b(e){try{if((await S(e)).isSymbolicLink())return{kind:\"refused-symlink\"}}catch(t){return{kind:\"error\",code:w(t)}}try{return{kind:\"open\",fileHandle:await c(e,o.O_RDONLY|p)}}catch(t){return{kind:\"error\",code:w(t)}}try{return{kind:\"open\",fileHandle:await c(e,o.O_RDONLY|o.O_NOFOLLOW|p)}}catch(t){let n=w(t);if(n===\"ELOOP\")return{kind:\"refused-symlink\"};return{kind:\"error\",code:n}}}async function v(e,t){let n=o.O_WRONLY|o.O_CREAT|o.O_TRUNC;try{if((await S(e)).isSymbolicLink())return{kind:\"refused-symlink\"}}catch(r){let a=w(r);if(a!==\"ENOENT\")return{kind:\"error\",c"
+        },
+        {
+          "offset": 339125883,
+          "excerpt": "e:448});let y=x(k,`${s}.jsonl`);await Ndt(y,m);let b=n?.CLAUDE_CONFIG_DIR??process.env.CLAUDE_CONFIG_DIR,R=b??x(pt(),\".claude\"),T;try{T=await Tr(x(R,\".credentials.json\"),\"utf-8\")}catch(A){if(!V(A))throw A}if(!b&&!(n??process.env).ANTHROPIC_API_KEY&&!(n??process.env).CLAUDE_CODE_OAUTH_TOKEN)T=await Lr()??T;await jr(T,x(S,\".credentials.json\"));let v=Zt(K2e(\"CLAUDE_CONFIG_DIR\")),I=b||pt(),K=x(I,\".claude.json\");await de(K,x(S,\".claude.json\"),void 0,lt(a,K,v.globalConfig,Ze.globalConfig())),await de(x(R,\".config.json\"),x(S,\".config.json\"));for(let A of HDe)if(A)await de(x(I,`.claude${A}.json`),x(S,`.claude${A}.json`));let M=x(R,\"settings.json\");if(await de(M,x(S,\"settings.json\"),rs,lt(a,M,v.userSettings,Ze.userSettings())),await de(x(R,\"cowork_settings.json\"),x("
+        },
+        {
+          "offset": 339126056,
+          "excerpt": "f-8\")}catch(A){if(!V(A))throw A}if(!b&&!(n??process.env).ANTHROPIC_API_KEY&&!(n??process.env).CLAUDE_CODE_OAUTH_TOKEN)T=await Lr()??T;await jr(T,x(S,\".credentials.json\"));let v=Zt(K2e(\"CLAUDE_CONFIG_DIR\")),I=b||pt(),K=x(I,\".claude.json\");await de(K,x(S,\".claude.json\"),void 0,lt(a,K,v.globalConfig,Ze.globalConfig())),await de(x(R,\".config.json\"),x(S,\".config.json\"));for(let A of HDe)if(A)await de(x(I,`.claude${A}.json`),x(S,`.claude${A}.json`));let M=x(R,\"settings.json\");if(await de(M,x(S,\"settings.json\"),rs,lt(a,M,v.userSettings,Ze.userSettings())),await de(x(R,\"cowork_settings.json\"),x(S,\"cowork_settings.json\"),rs),e.listSubkeys)await $r(e,{projectKey:h,sessionId:s},x(k,s),i);return S}catch(k){throw await ls(S),k}}async function $r(e,s,r,n){let i=await Wt("
+        }
+      ]
+    },
+    {
+      "needle": "function O4(){let n=process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR",
+      "hits": [
+        {
+          "offset": 311711893,
+          "excerpt": "/chunk-q6h7ytec.js\";import{createHash as o}from\"crypto\";import{homedir as u,userInfo as l}from\"os\";import{join as s}from\"path\";var $lt=\"-credentials\";function O4(){let n=process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR;if(n!==void 0)return(n||s(u(),\".claude\")).normalize(\"NFC\");return ze()}function rCe(){return K()?null:O4()}function Tye(n=\"\"){let e=process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR,t=e!==void 0?!e:!process.env.CLAUDE_CONFIG_DIR,r=e!==void 0?e.normalize(\"NFC\"):ze(),a=t?\"\":`-${o(\"sha256\").update(r).digest(\"hex\").substring(0,8)}`;return`Claude Code${dn().OAUTH_FILE_SUFFIX}${n}${a}`}var d=/^[a-zA-Z0-9._-]+$/;function I4(){return\"claude-code-user\"}var BJn=30000;class i{cache={data:null,cachedAt:0};generation=0;readInFlight=null;lastReadFailure=null;blockingReadRetryAt=0;keychainHoldsItem=!1;lastKnown=n"
+        }
+      ]
+    },
+    {
+      "needle": "function Tye(n=\"\")",
+      "hits": [
+        {
+          "offset": 311712064,
+          "excerpt": "rocess.env.CLAUDE_SECURESTORAGE_CONFIG_DIR;if(n!==void 0)return(n||s(u(),\".claude\")).normalize(\"NFC\");return ze()}function rCe(){return K()?null:O4()}function Tye(n=\"\"){let e=process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR,t=e!==void 0?!e:!process.env.CLAUDE_CONFIG_DIR,r=e!==void 0?e.normalize(\"NFC\"):ze(),a=t?\"\":`-${o(\"sha256\").update(r).digest(\"hex\").substring(0,8)}`;return`Claude Code${dn().OAUTH_FILE_SUFFIX}${n}${a}`}var d=/^[a-zA-Z0-9._-]+$/;function I4(){return\"claude-code-user\"}var BJn=30000;class i{cache={data:null,cachedAt:0};generation=0;readInFlight=null;lastReadFailure=null;blockingReadRetryAt=0;keychainHoldsItem=!1;lastKnown=null;legacyApiKeyPrefetch=null}var h=new W(()=>new i);function L7(){return h.of(H().host)}function jJn(n=L7().cache.data){c({da"
+        }
+      ]
+    },
+    {
+      "needle": "function Xe(){return{service:Tye",
+      "hits": [
+        {
+          "offset": 311754039,
+          "excerpt": "tion Ye(){let e=globalThis.Bun?.secrets;if(e&&typeof e.get===\"function\"&&typeof e.set===\"function\"&&typeof e.delete===\"function\")return e;return null}function Xe(){return{service:Tye($lt),name:I4()}}var cr=2000;function q(e,r){let n;return Promise.race([e.finally(()=>n!==void 0&&clearTimeout(n)),new Promise((a,s)=>{n=setTimeout((l,f)=>l(Error(`${f} timed out after ${cr}ms`)),cr,s,r).unref()})])}class vt extends Error{}async function Ct(e,r){let n=await q(e.get(KV(r,\"m\")),\"Bun.secrets.get\");if(!n)return null;try{return $Go(JSON.parse(n))}catch{return null}}async function ur(e,r){let n=await Ct(e,r);if(!n)return q(e.get(r),\"Bun.secrets.get\");let a=await Promise.all(Array.from({length:n.n},(l,f)=>q(e.get(KV(r,f)),\"Bun.secrets.get\"))),s=a.join(\"\");if(s.length!==n.l||a.some((l"
+        }
+      ]
+    },
+    {
+      "needle": "function IJn()",
+      "hits": [
+        {
+          "offset": 311759045,
+          "excerpt": "urn Ln.of(H().host)}function mr(){return{legacyPath:dr(ze(),\".config.json\"),configPath:dr(process.env.CLAUDE_CONFIG_DIR||Nn(),`.claude${wz()}.json`)}}function IJn(){if(process.env.CLAUDE_CODE_FORCE_WINDOWS_CREDMAN===\"1\")return!0;return pr().resolve(mr,Un)}function Un({legacyPath:e,configPath:r}){let n=\"\";try{n=lr(e,\"utf8\")}catch(s){let l=w(s);if(l!==\"ENOENT\"&&l!==\"ENOTDIR\"&&l!==\"EISDIR\"&&l!==\"ELOOP\")throw s}if(n===\"\")n=lr(r,\"utf8\");let a=JSON.parse(n);return q$(a)?.tengu_windows_credman===!0}function Kti(e){pr().prime(e,mr)}var Tt;function CYe(){return IJn()?\"credential-manager\":\"file\"}function ro(){if(Tt)return Tt;if(IJn())return ar(Je,qe);return qe}function UGo(){if(Tt)return[];return!IJn()?[Je]:[]}import{isDeepStrictEqual as gr}from\"util\";function Sr("
+        }
+      ]
+    },
+    {
+      "needle": "DISABLE_AUTOUPDATER",
+      "hits": [
+        {
+          "offset": 308850900,
+          "excerpt": "ION_OVERRIDE:()=>PD,CLAUDE_RUNNER_DISABLE_RENEWAL_WARNING:()=>MD,CLAUDE_RUNNER_DISABLE_TURN_BEGAN_BEFORE_INIT:()=>aD,CLAUDE_WORKFLOW_NAME_ONLY:()=>uD,DISABLE_AUTOUPDATER:()=>dD,DISABLE_AUTO_COMPACT:()=>mD,DISABLE_BRIEF_MODE_STOP_HOOK:()=>FD,DISABLE_BUG_COMMAND:()=>fD,DISABLE_COST_WARNINGS:()=>KD,DISABLE_DOCTOR_COMMAND:()=>WD,DISABLE_ERROR_REPORTING:()=>gD,DISABLE_EXTRA_USAGE_COMMAND:()=>YD,DISABLE_FEEDBACK_COMMAND:()=>yD,DISABLE_GROWTHBOOK:()=>vD,DISABLE_INSTALL_GITHUB_APP_COMMAND:()=>VD,DISABLE_INTERLEAVED_THINKING:()=>wD,DISABLE_LOGIN_COMMAND:()=>hD,DISABLE_LOGOUT_COMMAND:()=>XD,DISABLE_PROMPT_CACHING:()=>kD,DISABLE_PROMPT_CACHING_FABLE:()=>zD,DISABLE_PROMPT_CACHING_HAIKU:()=>jD,DISABLE_PROMPT_CACHING_MYTHOS:()=>QD,DISABLE_PROMPT_CACHING_OPUS:()=>ZD,DISABLE"
+        },
+        {
+          "offset": 309219044,
+          "excerpt": ",\"CLAUDE_CODE_USE_GATEWAY\",\"CLAUDE_CODE_USE_MANTLE\",\"CLAUDE_CODE_USE_POWERSHELL_TOOL\",\"CLAUDE_CODE_USE_VERTEX\",\"CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL\",\"DISABLE_AUTOUPDATER\",\"DISABLE_BUG_COMMAND\",\"DISABLE_COST_WARNINGS\",\"DISABLE_FEEDBACK_COMMAND\",\"DISABLE_GROWTHBOOK\",\"DISABLE_INSTALLATION_CHECKS\",\"DISABLE_UPDATES\",\"ENABLE_TOOL_SEARCH\",\"MAX_MCP_OUTPUT_TOKENS\",\"MAX_THINKING_TOKENS\",\"MCP_CONNECT_TIMEOUT_MS\",\"MCP_TIMEOUT\",\"MCP_TOOL_TIMEOUT\",\"OTEL_EXPORTER_OTLP_COMPRESSION\",\"OTEL_EXPORTER_OTLP_HEADERS\",\"OTEL_EXPORTER_OTLP_LOGS_COMPRESSION\",\"OTEL_EXPORTER_OTLP_LOGS_HEADERS\",\"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL\",\"OTEL_EXPORTER_OTLP_METRICS_COMPRESSION\",\"OTEL_EXPORTER_OTLP_METRICS_HEADERS\",\"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL\",\"OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFER"
+        },
+        {
+          "offset": 312072576,
+          "excerpt": "development\":return\"development build\";case\"env\":return`set by env: ${e.envVar}`;case\"config\":return\"config\"}}function U8e(){return eE(Pe(process.env.DISABLE_AUTOUPDATER))}function eE(e){if(i.DISABLE_UPDATES)return{type:\"env\",envVar:\"DISABLE_UPDATES\"};if(e)return{type:\"env\",envVar:\"DISABLE_AUTOUPDATER\"};let n=Y5t();if(n)return{type:\"env\",envVar:n};let r=pe();if(r.autoUpdates===!1&&(r.installMethod!==\"native\"||r.autoUpdatesProtectedForNative!==!0))return{type:\"config\"};return null}var lo=/^[0-9a-f]{64}$/;function pD(e,n){let r=xe(),s=pe();if(typeof s.userID===\"string\"&&lo.test(s.userID))return s.userID;if(r.generatedUserID)return r.generatedUserID;let h=n!==void 0&&lo.test(n)?n:pp(32).toString(\"hex\");return r.setGeneratedUserID(h),Me((y)=>typeof y.userID===\"st"
+        },
+        {
+          "offset": 312072709,
+          "excerpt": "E(Pe(process.env.DISABLE_AUTOUPDATER))}function eE(e){if(i.DISABLE_UPDATES)return{type:\"env\",envVar:\"DISABLE_UPDATES\"};if(e)return{type:\"env\",envVar:\"DISABLE_AUTOUPDATER\"};let n=Y5t();if(n)return{type:\"env\",envVar:n};let r=pe();if(r.autoUpdates===!1&&(r.installMethod!==\"native\"||r.autoUpdatesProtectedForNative!==!0))return{type:\"config\"};return null}var lo=/^[0-9a-f]{64}$/;function pD(e,n){let r=xe(),s=pe();if(typeof s.userID===\"string\"&&lo.test(s.userID))return s.userID;if(r.generatedUserID)return r.generatedUserID;let h=n!==void 0&&lo.test(n)?n:pp(32).toString(\"hex\");return r.setGeneratedUserID(h),Me((y)=>typeof y.userID===\"string\"&&lo.test(y.userID)?y:{...y,userID:h},e),h}function s4t(e){let n=xe(),r=pe();if(typeof r.machineID===\"string\"&&lo.test(r.machine"
+        },
+        {
+          "offset": 325452332,
+          "excerpt": "va),CLAUDE_CODE_RETRY_WATCHDOG:\"1\",CLAUDE_CODE_MAX_RETRIES:\"\",CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE:\"self_hosted\",CLAUDE_RUNNER_CLIENT_PLATFORM:TOt(Re),DISABLE_AUTOUPDATER:\"1\",CLAUDE_ENABLE_STREAM_WATCHDOG:\"1\",CLAUDE_RUNNER_CLAUDE_BIN:r??process.execPath,CLAUDE_RUNNER_UPDATE_BIN:o??\"\",CLAUDE_RUNNER_OFFERS_NEW_MACHINE:h?\"1\":\"\",CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD:Dn?void 0:\"1\",[pu]:ji(l),...Dn&&{CLAUDE_CODE_RESUME_SESSIONSTART_HOOKS_WAIT_MS:void 0},CLAUDE_CODE_REMOTE_SESSION_ID:u,CLAUDE_CODE_REMOTE_SESSION_UUID:bE(u),CLAUDE_CODE_ACCOUNT_UUID:l.environment_variables?.CLAUDE_CODE_ACCOUNT_UUID??void 0,CLAUDE_CODE_ORGANIZATION_UUID:l.environment_variables?.CLAUDE_CODE_ORGANIZATION_UUID??void 0,CLAUDE_CODE_REPLY_GATE_POLICY:E.kind===\"agent-loop\"?l.claude_code"
+        },
+        {
+          "offset": 330303899,
+          "excerpt": "ine. Behind \\u2192 propose running `claude update` (after confirmation, like every other action). If `autoUpdates` is `false` in `~/.claude.json` or `DISABLE_AUTOUPDATER` is set \\u2014 including via the `env` block of the user's own `~/.claude/settings.json`, where the legacy `autoUpdates: false` preference gets migrated \\u2014 that turns off BACKGROUND auto-updates only and is usually the user's own choice, not an admin lock: say that's why it went stale, mention the tradeoff rather than silently re-enabling anything, and still propose the manual `claude update`. If updates are disabled by a managed setting or the `DISABLE_UPDATES` env var, report the stale version but propose nothing \\u2014 that's an admin decision (`claude update` refuses under `DISABLE_UP"
+        },
+        {
+          "offset": 330894548,
+          "excerpt": " r=pe();if(r.autoUpdates!==!1||r.autoUpdatesProtectedForNative===!0)return!0;try{let n=ul(\"userSettings\")||{},{error:s}=await er(\"userSettings\",{env:{DISABLE_AUTOUPDATER:\"1\"}},void 0,e);if(s)throw s;return l(\"tengu_migrate_autoupdates_to_settings\",{was_user_preference:!0,already_had_env_var:!!n.env?.DISABLE_AUTOUPDATER}),i.set(\"DISABLE_AUTOUPDATER\",!0),await Me((h)=>{let{autoUpdates:w,autoUpdatesProtectedForNative:k,...P}=h;return P},e),g(\"migration_auto_updates_to_settings\"),!0}catch(n){return t(`Failed to migrate auto-updates: ${n}`,{level:\"error\"}),l(\"tengu_migrate_autoupdates_error\",{has_error:!0}),m(\"migration_auto_updates_to_settings\",\"migration_auto_updates_write_failed\"),!1}}async function xt(e){if(!pe().bypassPermissionsModeAccepted)return!0;try{if(!"
+        },
+        {
+          "offset": 330894699,
+          "excerpt": "ISABLE_AUTOUPDATER:\"1\"}},void 0,e);if(s)throw s;return l(\"tengu_migrate_autoupdates_to_settings\",{was_user_preference:!0,already_had_env_var:!!n.env?.DISABLE_AUTOUPDATER}),i.set(\"DISABLE_AUTOUPDATER\",!0),await Me((h)=>{let{autoUpdates:w,autoUpdatesProtectedForNative:k,...P}=h;return P},e),g(\"migration_auto_updates_to_settings\"),!0}catch(n){return t(`Failed to migrate auto-updates: ${n}`,{level:\"error\"}),l(\"tengu_migrate_autoupdates_error\",{has_error:!0}),m(\"migration_auto_updates_to_settings\",\"migration_auto_updates_write_failed\"),!1}}async function xt(e){if(!pe().bypassPermissionsModeAccepted)return!0;try{if(!Oee()){let{error:n}=await er(\"userSettings\",{skipDangerousModePermissionPrompt:!0},void 0,e);if(n)throw n}return l(\"tengu_migrate_bypass_permissions_ac"
+        }
+      ]
+    }
+  ]
+}

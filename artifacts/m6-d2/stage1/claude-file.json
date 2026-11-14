@@ -1,0 +1,7 @@
+﻿{
+    "subject":  "CN=\"Anthropic, PBC\", O=\"Anthropic, PBC\", L=San Francisco, S=California, C=US, SERIALNUMBER=4860621, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.2=Delaware, OID.1.3.6.1.4.1.311.60.2.1.3=US",
+    "fileVersion":  "2.1.325.0",
+    "sha256":  "87e0cb6ae0f4775da388cd3043f4d8097ef961dcddbf55fe90bc61ffc3f57a30",
+    "signatureStatus":  "Valid",
+    "method":  "Read file metadata and Authenticode only; no execution"
+}

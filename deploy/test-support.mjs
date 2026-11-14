@@ -5,7 +5,7 @@ export const repo=path.resolve(import.meta.dirname,'..');
 export const scratchBase=path.resolve('D:/CCSwitch/tmp/m6-d1');
 // The tested deploy command must still reject a Paseo shell; only the test
 // process removes inherited product environment before creating children.
-for(const key of Object.keys(process.env))if(/^(PASEO_|TERMINAL_CHAT_)/i.test(key))delete process.env[key];
+for(const key of Object.keys(process.env))if(/^(PASEO_|TERMINAL_CHAT_|CLAUDE_)/i.test(key))delete process.env[key];
 export function ownRoot(t){
   const root=path.join(scratchBase,randomUUID()),owner=randomUUID();fs.mkdirSync(root,{recursive:true});
   fs.writeFileSync(path.join(root,'.m6-d1-test-owner'),owner,{flag:'wx'});

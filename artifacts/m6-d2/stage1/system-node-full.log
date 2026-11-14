@@ -1,0 +1,63 @@
+✔ N-1 online settings permit unrelated edits but reject owned hook changes (11027.3923ms)
+✔ N-2 stop timeout preserves product owner and code with recovery guidance (2755.4231ms)
+✔ N-3 documentation declares preflight lock recovery writes (0.4937ms)
+▶ N-4 unavailable self identity blocks apply and rollback before target writes
+  ✔ apply (2665.1057ms)
+  ✔ rollback (11230.5368ms)
+✔ N-4 unavailable self identity blocks apply and rollback before target writes (13896.857ms)
+✔ D1 部署入口存在且提供离线事务接口 (4.6242ms)
+✔ online verify requires current generation log events (0.3099ms)
+▶ D1 synthetic deployment and rollback
+  ✔ preflight/preview do not change application bytes (1094.3905ms)
+  ✔ PowerShell single entry defaults apply phase to preview (1115.5545ms)
+  ✔ review hash is mandatory (4.9756ms)
+  ✔ write-before hash mismatch refuses before mutation (440.1137ms)
+  ✔ missing and invalid legacy runtime refuse (872.1534ms)
+  ✔ active managed conversations and close-timeout block (1971.7784ms)
+  ✔ production paths and MCP collision fail closed (7.497ms)
+  ✔ OpenSSL mismatch and official pin tamper fail closed (311.6939ms)
+  ✔ busy and excluded ports, live daemon refuse (2422.1957ms)
+  ✔ apply migrates runtime, provider, three hooks, manifest and vendor (8252.7881ms)
+  ✔ offline verify reads product TLS trust and expiry (2578.9553ms)
+  ✔ C1 product rejects old runtime alias and passes registry path to missing-ref verification (715.1685ms)
+  ✔ lock heartbeat refreshes during a blocking provision window (3275.8871ms)
+  ✔ rollback preview keeps code intact; unknown receipts block (516.8022ms)
+  ✔ owned field edits and stale rollback review refuse without overwriting (383.5167ms)
+  ✔ rollback preserves unrelated concurrent edits and raw original bytes (2979.3478ms)
+  ✔ logs and public manifests exclude raw secrets, PEM and lock token (1.3291ms)
+  ▶ each mutation stage can be rolled back after interruption
+    ✔ suspend-hooks (3914.4689ms)
+    ✔ code (4451.9214ms)
+    ✔ new-runtime (12875.7372ms)
+    ✔ old-runtime (11707.1184ms)
+    ✔ config (11818.8691ms)
+    ✔ final-hooks (11621.0887ms)
+    ✔ legacy-manifest (11562.8741ms)
+    ✔ concurrent-settings (11097.8862ms)
+  ✔ each mutation stage can be rolled back after interruption (79051.7658ms)
+✔ D1 synthetic deployment and rollback (106060.0952ms)
+✔ I-1 fixed issuance clock prevents the one-second boundary overrun (3361.7528ms)
+✔ I-1 tool rejects CA or leaf one second beyond policy before storing (871.0323ms)
+✔ I-1 repeat 24 real issuances retain the exact shared window (15465.5576ms)
+✔ I-2 hard exit during code writes leaves a reclaimable tool lock (4865.3553ms)
+✔ I-2 foreign lock and a living tool owner remain blocked (3967.0449ms)
+✔ I-2 rollback with corrupt or incomplete lock gives manual recovery guidance (19.5028ms)
+✔ I-2 SIGINT records interrupted and releases the tool lease (4908.122ms)
+✔ I-2 every owner field must match; unknown identity refuses; PID reuse permits recovery (3484.075ms)
+✔ I-3 real process inventory recognizes all Windows path spellings (3183.0924ms)
+✔ I-3 command paths normalize dot segments, slash, case and trailing separators (0.3908ms)
+✔ stop budget covers twice the offline loop plus margin (0.0846ms)
+✔ Minor OpenSSL binary hash branch rejects tampered bytes (0.0505ms)
+✔ Minor traditional registration has its own active blocker (439.0063ms)
+✔ Minor rollback reports unowned extra installation files (9053.0861ms)
+✔ D2 online config rule compares owned values semantically (0.2988ms)
+✔ Minor preview supplies reviewable target values and is independent of cwd/git env (1035.3193ms)
+ℹ tests 51
+ℹ suites 0
+ℹ pass 51
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 184693.1987
+# harness {"scratchRootsCreatedAndNotCleaned":[],"trackedLegacyEvidenceUnchanged":true}

@@ -1,0 +1,15 @@
+✔ N-1 online settings permit unrelated edits but reject owned hook changes (12336.8735ms)
+✔ N-2 stop timeout preserves product owner and code with recovery guidance (2002.2031ms)
+✔ N-3 documentation declares preflight lock recovery writes (0.4171ms)
+▶ N-4 unavailable self identity blocks apply and rollback before target writes
+  ✔ apply (1879.7788ms)
+  ✔ rollback (8231.1429ms)
+✔ N-4 unavailable self identity blocks apply and rollback before target writes (10112.1891ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24592.8434

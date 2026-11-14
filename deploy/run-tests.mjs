@@ -10,9 +10,9 @@ const legacy=path.join(import.meta.dirname,'../artifacts/m6-d1/synthetic-evidenc
 const dirs=()=>fs.existsSync(scratch)?fs.readdirSync(scratch).sort():[];
 function evidenceTree(root){const out={};if(!fs.existsSync(root))return out;for(const e of fs.readdirSync(root,{withFileTypes:true})){const f=path.join(root,e.name);if(e.isDirectory())Object.assign(out,evidenceTree(f));else out[f]=createHash('sha256').update(fs.readFileSync(f)).digest('hex');}return out;}
 const beforeRoots=dirs(),beforeEvidence=evidenceTree(legacy);
-const env={...process.env,M6_TLS_SHORT_ROOT:'1'};for(const k of Object.keys(env))if(/^(PASEO_|TERMINAL_CHAT_|GIT_)/i.test(k))delete env[k];delete env.M6_D1_EVIDENCE_ROOT;
+const env={...process.env,M6_TLS_SHORT_ROOT:'1'};for(const k of Object.keys(env))if(/^(PASEO_|TERMINAL_CHAT_|CLAUDE_|GIT_)/i.test(k))delete env[k];delete env.M6_D1_EVIDENCE_ROOT;
 if(evidence)env.M6_D1_EVIDENCE_ROOT=evidence;
-const result=spawnSync(process.execPath,['--test','--test-concurrency=1',path.join(import.meta.dirname,'deployment.test.mjs'),path.join(import.meta.dirname,'rework1.test.mjs')],{env,stdio:'inherit',windowsHide:true});
+const result=spawnSync(process.execPath,['--test','--test-concurrency=1',...['deployment.test.mjs','rework1.test.mjs','d2.test.mjs'].map(f=>path.join(import.meta.dirname,f))],{env,stdio:'inherit',windowsHide:true});
 if(result.error)throw result.error;
 const remaining=dirs().filter(n=>!beforeRoots.includes(n)),evidenceUnchanged=JSON.stringify(beforeEvidence)===JSON.stringify(evidenceTree(legacy));
 const audit={scratchRootsCreatedAndNotCleaned:remaining,trackedLegacyEvidenceUnchanged:evidenceUnchanged};console.log('# harness '+JSON.stringify(audit));
