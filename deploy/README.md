@@ -57,7 +57,7 @@ $argsForCycle = @{ Spec='<绝对路径>\spec.json'; ExistingServerNames='<绝对
 
 回退在原 registry 目录内恢复切换前一致快照；回退前的整个 registry 另存受保护快照，供审计和后续处置。回退不会改 Paseo 的 agent 存储，新的 `plugin:` 句柄不会变回 ACP；先归档新对话。privateRoot 的 TLS 和 run 材料保留在原 ACL 下，工具不自动清除；要销毁需另行审批。无法只撤 runtime 而保留新代码，因为旧 runtime 缺 `paseoCli`。
 
-OpenSSL 固定 Git 路径与 SHA256；CA 私钥签叶后即删，临时 leaf 私钥只在 privateRoot/signing-* 下，签发结束清理源文件；正式 leaf 在产品 `privateRoot/<id>/`。签发前只读一次当前时间，向下取整到秒，CA/leaf 共用显式 `-not_before/-not_after`，差值恰为 365 天，不使用存在跨秒竞态的 `-days 365`。签后先按产品相同规则核验 CA/leaf 窗口，失败不 provision；`maxValidityMs=31536000000` 不放宽。verify 输出具体到期 UTC；轮换需另开受审周期。TLS 绑定 registry 的 realpath/dev/inode，不可整体移动 registry 或在签发后复制它冒充原目录。
+OpenSSL 固定 Git 路径与 SHA256；CA 私钥签叶后即删，临时 leaf 私钥只在 privateRoot/signing-* 下，签发结束清理源文件；正式 leaf 在产品 `privateRoot/<id>/`。签发前只读一次当前时间，向下取整到秒，CA/leaf 共用显式 `-not_before/-not_after`，差值恰为 365 天，不使用存在跨秒竞态的 `-days 365`。签后先按产品相同规则核验 CA/leaf 窗口，失败不 provision；`maxValidityMs=31536000000` 不放宽。verify 输出具体到期 UTC；轮换使用当前部署的 `renew-tls` 子事务及其独立 review hash，命令见下文与树根 `M6-切换手册.md`。TLS 绑定 registry 的 realpath/dev/inode，不可整体移动 registry 或在签发后复制它冒充原目录。
 
 演练必须加 `-Rehearsal`，并在 spec 加 `rehearsalRoot`；所有可写路径须位于该独立根，拒绝真实 `.paseo`、`.claude`、生产代码和状态目录，拒绝链接和路径重叠。不要把合成状态放在本工作树下（本工作树在真实 `.paseo/worktrees`）。现有离线测试用 `D:/CCSwitch/tmp/m6-d1/<UUID>`，不连接任何端口。
 
@@ -77,9 +77,20 @@ apply 和执行 rollback 的前提是 PowerShell CIM 可读取工具自身 PID�
 
 D2 只在 `-Rehearsal` 下允许安装副本 pin：安装根必须在 rehearsalRoot 内，只将原审核 descriptor 的安装路径和 file URL 整体映射到副本；其他字段逐项保持原审核基线，物理哈希仍逐文件检查。生产不接受重定位。真实账户 home 的拒绝规则使用 OS 账户资料，避免隔离 USERPROFILE 被误当成真实 home。
 
-`renew-tls` 是独立阶段，默认预览，`-Apply -ReviewHash` 才执行；先结束/归档会话、排空收据、退出 daemon/bridge/Claude，正常停止 coordinator。工具创建带 parentTransactionId 的续期子事务；签发仍用固定 OpenSSL、365天窗口和原 private store/ACL，写前备份、写后校验。原 registry inode 不变。私密旧材料保留，不自动销毁。`verify` 检查最新未撤销的 runtime 操作，并输出 certificateRemainingDays，≤30天提示 TLS_RENEWAL_DUE；过期材料仍由产品拒绝，不降级。
+`renew-tls` 是独立阶段，默认预览，`-Apply -ReviewHash` 才执行；先结束/归档会话、排空收据、退出 daemon/bridge/Claude；活 coordinator 由工具本身核实身份并正常停止，不要求用户或 harness 预先绕停。工具创建带 parentTransactionId 的续期子事务；签发仍用固定 OpenSSL、365天窗口和原 private store/ACL，写前备份、写后校验。原 registry inode 不变。私密旧材料保留，不自动销毁。`verify` 检查最新未撤销的 runtime 操作，并输出 certificateRemainingDays，≤30天提示 TLS_RENEWAL_DUE；过期材料仍由产品拒绝，不降级，并显示续期预览命令。
+
+```powershell
+# 使用当前部署同一组 argsForCycle；先读续期预览再执行：
+& $entry -Phase renew-tls @argsForCycle
+& $entry -Phase renew-tls -Apply -ReviewHash '<renew-tls-preview.reviewHash>' @argsForCycle
+& $entry -Phase verify @argsForCycle
+```
+
+apply/rollback/renew-tls 仅放行本次核实并停止的 owner 的停止差异：该 PID 日志保持原前缀、逐行有效 JSON 且仅 stop/log-counters/log-dropped 序列；既存 MCP status 只能变成本 owner 的 MCP_COORDINATOR_STOPPED，context 只能清 ready/nonce；本 owner 生命周期内、原内容匹配的单份 HookInteractions owner 文件只能删除。前后哈希、追加字节数、精确 owner 和原始停止时间戳写 journal.coordinatorStops；原 bytes 进入保护备份。其他 PID 日志、轮换/裁剪、未知事件、前缀改写或其余状态变化均报 STALE_REGISTRY，不重新拍快照绕比较。源码审计见 artifacts/m6-d2/rework1/stop-write-audit.md。
 
 续期中断时 verify 明确报 TLS_RENEWAL_INCOMPLETE，不自动恢复。`rollback-tls` 默认预览，确认本轮 review hash 后只逆序撤最近的续期子事务（要求完整静止）；之后原部署仍可 verify。完整 `rollback` 按同一操作链先撤续期、再撤代码/原 runtime/配置，并恢复原一致 registry。不能跳过子事务、手改 runtime 或删除未知收据。
+
+若完整 rollback 已开始并被中断，误执行 rollback-tls 不会把部分回退的父事务标回 applied；父事务保留 interrupted，仍须完成完整 rollback。`d2-harness.mjs` 的 stop-owner 只供标注的辅助收拢场景；D2 返工主循环不调用它。
 
 根据 D2 最新裁定，演练不登录、不运行真实模型。spec 可显式提供 rehearsalFakeClaude（sha256、script、scriptSha256、state），且 fake 可执行文件/脚本/状态全部在 rehearsalRoot 内；工具重新核文件哈希，生产拒绝该字段。该模式使用产品已有的可执行文件 SHA256 策略及独占 Node 副本运行 fake fixture，预览明确标为 FAKE_ONLY_HASH_POLICY；不代表签名模式或真实模型验收通过。正常部署继续使用 Anthropic 签名与最低版本策略。
 
@@ -94,4 +105,4 @@ node '<工作树>\deploy\run-tests.mjs'
 node '<工作树>\deploy\run-tests.mjs' --evidence-root '<绝对路径>\fresh-run'
 ```
 
-不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test deploy/deployment.test.mjs deploy/rework1.test.mjs deploy/d2.test.mjs deploy/renewal.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*/CLAUDE_*；候选校验用从 9cbac6f 的 Git ls-tree 生成并随工具审核的 candidate-manifest.json，不依赖当前目录或 GIT_DIR。测试默认只在 D:/CCSwitch/tmp/m6-d1/UUID 建立拥有标记的临时根，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。
+不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test --test-concurrency=1 deploy/deployment.test.mjs deploy/rework1.test.mjs deploy/d2.test.mjs deploy/renewal.test.mjs deploy/d2-rework1.test.mjs deploy/d2-rework1-docs.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*/CLAUDE_*；候选校验用从 9cbac6f 的 Git ls-tree 生成并随工具审核的 candidate-manifest.json，不依赖当前目录或 GIT_DIR。测试默认只在 D:/CCSwitch/tmp/m6-d1/UUID 建立拥有标记的临时根，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。

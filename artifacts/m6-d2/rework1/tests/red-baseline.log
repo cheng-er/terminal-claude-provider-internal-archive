@@ -1,0 +1,314 @@
+✖ I-2 manual gives all real scenarios, failure criteria and review-bound switch/renew/rollback commands (0.8158ms)
+✖ M-1 README points certificate rotation to renew-tls without contradictory separate-cycle wording (2.3165ms)
+✖ M-4 portable evidence includes raw stop timestamps, journals and cycle before/after hash tables (0.1874ms)
+✖ M-5 report corrects previous stop-owner bypass and separates auxiliary S11 from tool-owned main stop (1.0129ms)
+✖ I-1 apply accepts only verified coordinator shutdown appends and terminal metadata (2706.146ms)
+✖ I-1 rollback accepts only verified coordinator shutdown appends and terminal metadata (9128.8983ms)
+✖ I-1 renew-tls accepts only verified coordinator shutdown appends and terminal metadata (9566.8148ms)
+✔ I-1 rejects shutdown mutation foreign (2630.6832ms)
+✔ I-1 rejects shutdown mutation prefix (2571.374ms)
+✔ I-1 rejects shutdown mutation event (2557.1851ms)
+✔ I-1 rejects shutdown mutation token (2613.0513ms)
+✖ M-2 expired trust keeps product refusal and gives a copyable renewal command; CLI exposes safe next (11034.6065ms)
+✖ M-3 rollback-tls cannot mark an interrupted partial full rollback as applied (15014.0846ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 4
+ℹ fail 9
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 57991.4277
+
+✖ failing tests:
+
+test at deploy\d2-rework1-docs.test.mjs:6:1
+✖ I-2 manual gives all real scenarios, failure criteria and review-bound switch/renew/rollback commands (0.8158ms)
+  AssertionError [ERR_ASSERTION]: M6-切换手册.md must exist
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework1-docs.test.mjs:7:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at deploy\d2-rework1-docs.test.mjs:11:1
+✖ M-1 README points certificate rotation to renew-tls without contradictory separate-cycle wording (2.3165ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+    assert.ok(!value.includes('轮换需另开受审周期'))
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework1-docs.test.mjs:12:47)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at deploy\d2-rework1-docs.test.mjs:14:1
+✖ M-4 portable evidence includes raw stop timestamps, journals and cycle before/after hash tables (0.1874ms)
+  AssertionError [ERR_ASSERTION]: raw real-cycle evidence required
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework1-docs.test.mjs:15:76)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at deploy\d2-rework1-docs.test.mjs:18:1
+✖ M-5 report corrects previous stop-owner bypass and separates auxiliary S11 from tool-owned main stop (1.0129ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /stop-owner/. Input:
+
+  '# M6 D2 无模型部署与回退演练报告\n' +
+    '\n' +
+    '结论：按最新范围调整，无模型部署→副本实际使用（fake Claude）→续期→回退循环通过。真实模型 **0 轮**，真实 Claude 进程执行 **0 次**，未登录、未产生 Claude 凭据。R01–R09 全部移到正式切换后由用户验证；本报告不把 fake/TLS tools/list 当作真实 Claude 或实际 MCP 工具调用验收。\n' +
+    '\n' +
+    '工作分支 `terminal-native-deploy-d2-1113`；D1 基线 `6ee9a683866042851ede1ad4f5f3cfe7695c7688`；阶段 1 提交 `1223f80c1d400220913aa33b432428a8c8f73ad6`。候选产品固定 `9cbac6f62a4a5660bec87dccdd1e4ee7316909dd:stage/terminal-chat`，306 文件。未修改 `stage/terminal-chat`，未实施正式切换。\n' +
+    '\n' +
+    '## 1. 授权与环境\n' +
+    '\n' +
+    '遵循任务单和获批环境方案（SHA256 `e71c5f5ea3b1ccbd732a8239add3992626b6277369ca923117503dc108d609c5`），以最新“真实 Claude 取消”裁定覆盖原登录停点、真实场景和放行门。没有准备或交付登录命令，没有访问或枚举 Windows 凭据项，没有调用其他 AI CLI/模型，也没有读写长期记忆库。\n' +
+    '\n' +
+    '独占根 `R = D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4`。owner marker、当前用户 owner 和单条受保护 FullControl DACL 均通过终检。生产代码、状态、真实配置和真实安装目录仅按批准范围只读；没有对其 apply/rollback，没有注册协议/自启动/开始菜单，也没有改系统防火墙、ACL、更新缓存或安装目录。\n' +
+    '\n' +
+    '| 用途 | 本轮位置/身份 |\n' +
+    '|---|---|\n' +
+    '| Paseo 副本 | `R/Paseo`；原安装 261 文件逐字节复制，前后整树 SHA256 均 `aec14d738da7986d482cdc9924a41f550872ada5289d774fed8372b296c75363` |\n' +
+    '| 代码/状态 | `R/terminal-chat`；`R/terminal-chat-state/terminal-chat-registry`，旧 runtime 位于 state，部署后唯一 runtime 位于 registry |\n' +
+    '| 配置与插件 | 独占 HOME/USERPROFILE/AppData/XDG/TEMP；合成旧 ACP 配置、3 command hooks、3 HTTP hooks、无关 hook；better-paseo 本地原字节副本 3794 文件 |\n' +
+    '| 端口 | daemon `32571`、hook `35671`、HTTPS `41194`；独占端口反例 helper `58565` |\n' +
+    '| Claude | 批准后曾只复制 exe；2.1.325.0、Valid Anthropic 签名、SHA256 `87e0cb6ae0f4775da388cd3043f4d8097ef961dcddbf55fe90bc61ffc3f57a30`；没有执行真实 exe，清理时移除副本 |\n' +
+    '| fake | `R/tools/fake-node.exe` + 明示 fake 脚本；使用产品已有 SHA256 策略，只有 `-Rehearsal` 接受，正式部署仍要求签名/最低版本 |\n' +
+    '| 副本运行时 | daemon-only；实际 Electron 44.2.0 / Node 24.20.0，CLI/client 0.16.0-beta.2；没有启动桌面 GUI |\n' +
+    '\n' +
+    '子环境由白名单重建，清掉继承的 PASEO/TERMINAL_CHAT/CLAUDE/ANTHROPIC/GIT、NODE_OPTIONS、代理等上下文，再注入 R 专用字段。CLI/SDK 只连接本轮 loopback。未连接、bind 或探测禁用端口，未操作历史 PID。副本身份、进程 PID/CreationDate/命令行哈希与实际 factory/method pin 见 `artifacts/m6-d2/stage2/{preparation,pin-proof,reviewed-cli,processes}.json`。\n' +
+    '\n' +
+    '## 2. 工具改动及先离线验证\n' +
+    '\n' +
+    '阶段 1 已修 N-1～N-4：在线 settings 比较自有 hooks/作用域、stop 超时分支、preflight 可回收自有死锁的准确文档、写前自身 CIM 身份门。阶段 2 增加：\n' +
+    '\n' +
+    '- 副本 pin 只允许原审核安装根到 R 内副本的唯一映射，覆盖 descriptor 中路径和 file URL；其余字段深相等，真实文件哈希及本地 observer/guard/lease 不变。根外、原安装根回流、遗漏或篡改字段均拒绝。实际副本 Electron 的 factory/method 探针通过。\n' +
+    '- `renew-tls` / `rollback-tls` 默认预览，执行要求本轮 review hash。续期是部署子事务，统一操作链先撤子事务再撤代码/runtime/配置，原 registry inode 保持；private 材料不自动销毁。\n' +
+    '- `verify` 检查最新未撤销 runtime，拒绝未完成续期，输出剩余天数，≤30 天提示；过期材料仍由产品拒绝，不放宽 365 天窗口，不降级。\n' +
+    '- 明示 `rehearsalFakeClaude` 校验独占 exe/脚本路径和哈希，预览标 `FAKE_ONLY_HASH_POLICY`；生产拒绝该字段。没有修改产品实现或提供隐式成功回退。\n' +
+    '\n' +
+    '新接口先红后绿，日志在 `stage2/tests/`。先完成 pin、续期四个中断位置、子/父回退顺序、产品过期证书拒绝、续期 hard-exit 残锁恢复的离线测试，再用于 R 实跑。\n' +
+    '\n' +
+    '| 检查 | 退出码 | 总数/通过/失败/跳过 | 证据 |\n' +
+    '|---|---:|---|---|\n' +
+    '| 系统 Node 26.13.0，全 deploy suite | 0 | 62 / 62 / 0 / 0 | `stage2/tests/stage2-system-complete.log` |\n' +
+    '| 固定 Node 24.22.2，全 deploy suite | 0 | 62 / 62 / 0 / 0 | `stage2/tests/stage2-node24-complete.log` |\n' +
+    '| 实际副本官方传统 ACP 测试 | 0 | 3 / 3 / 0 / 0 | `stage2/traditional-checks.json`、`stage2/logs/traditional-config.log` |\n' +
+    '| 实际物理中断矩阵 | 0 | 24 / 24 / 0 / 0 | `stage2/physical-interruptions.json`、`stage2/faults/` |\n' +
+    '| 实际占用/竞态/保留端口及同名来源 | 0 | 7 / 7 / 0 / 0 | `stage2/ports-and-names.json` |\n' +
+    '| 实际 coordinator 默认/显式 stop 预算 | 0 | 2 / 2 / 0 / 0 | `stage2/stop-budget.json` |\n' +
+    '\n' +
+    '两版 deploy suite 串行运行，`M6_TLS_SHORT_ROOT=1`，失败名空，取消/跳过均 0；harness 确认没有新增遗留临时根，已跟踪旧证据未变。零测试和全跳过未计为通过。\n' +
+    '\n' +
+    '最终静态复核：11 个本阶段改动/新增 mjs 在两版 Node 下共 22 次 `--check` 全通过；入口、独占控制台控制器及清理脚本的 3 次 PowerShell AST 检查通过。`git diff --check` 通过，`stage/terminal-chat` 相对 D1 基线无差异。工具与辅助脚本由本任务自行审阅，没有另派审查者；主会话仍需独立复核。\n' +
+    '\n' +
+    '## 3. S01–S12 逐项结果\n' +
+    '\n' +
+    '以下每项真实模型均为 0 轮。实际 OS/CIM/端口/ACL/OpenSSL、产品 daemon/provider/SDK/ConPTY 与 fake 输出分别注明；合成测试没有冒充真实 Claude。\n' +
+    '\n' +
+    '| 场景 | 动作与结果 | 证据（相对 `artifacts/m6-d2/`） |\n' +
+    '|---|---|---|\n' +
+    '| S01 同构/C1/C2 | **通过（实际无模型事务 + 合成反例）**。旧 v1→v2；旧 runtime 删除、新 runtime 唯一，provider/hook/env/manifest 同向；daemon.mcp.enabled 缺省、inject=true 保留。禁用反例拒绝。最终 cycle-04 补齐原旧 ACP 的 label、完整 5 env、supportsMcpServers=false 后重新部署/核验/回退。 | `stage2/full-legacy-envelope.json`、`stage2/cycles/cycle-04-*.json`、双版 suite |\n' +
+    '| S02 hook 窗口 | **通过（真实工具/hook/OS + 合成阶段）**。暂停 hook、停止旧 owner、代码/TLS/最终 hook 屏障均受测。实际 code 窗口带 PASEO_TERMINAL_ID 调 register；主线程阻塞 17 秒并执行真实 OpenSSL，独立心跳推进 20092.763 ms、同 owner。并发 registry writer 被明确报 STALE_REGISTRY，随后原树回退。 | `stage2/window.json`；suite 的 heartbeat/interruption 项 |\n' +
+    '| S03 完整重启 | **通过 daemon-only 范围（实际产品）**。副本 daemon/客户端/插件完整退出再启动，采集新 PID/CreationDate，在线 verify 读取新 vendor/MCP 代次。配置比较只认自有语义；没有以 reload 代替。GUI 退出联动未验证。 | `stage2/processes.json`、`stage2/logs/verify-1794626017762.log`、`verify-1794627123184.log` |\n' +
+    '| S04 安装树 | **通过（正式 provider + fake）**。新对话、发送、停止、同 agent 重开后整树保持；suite 中未登记额外文件会阻断回退。最终真实旧代码副本恢复整树相等。 | `stage2/fake/probe.json`、`stage2/final-check.json`；suite unowned installation 项 |\n' +
+    '| S05 旧读新/回退 | **通过无模型范围（实际旧解析器、旧 ACP + fake）**。新 registry 保护快照 84 文件，旧解析器只读检查，close-timeout/takeover/bad JSON 计数 0；没有在新状态上运行旧 launcher。原 inode 内回退后，旧 ACP 新建 fake 对话启动、发送→接收、运行中停止均通过，归档后正常收拢。 | `stage2/old-read-new.json`、`stage2/fake/old-probe.json`、`stage2/fake/old-adaptation.json` |\n' +
+    '| S06 并发配置 | **通过（合成文件 + 真实事务/ACL）**。写中无关 hook 变更拒绝覆盖；部署后无关配置/hook 在线语义允许并回退保留；拥有项变更、删除、重复和过时 review hash 拒绝。没有重写用户真实配置。 | 双版 suite 的 N-1、owned config、concurrent-settings、stale review 项 |\n' +
+    '| S07 close-timeout | **通过恢复路径（真实产品操作 + fake）**。实跑曾发生 fake close-timeout；用实际 UI 对应的 refreshAgent 取消归档、产品通知确认、确认 fake 已退、发送 /restart-terminal 清状态，再归档成功。未改 JSON ack/state 绕门。原归档探针清理曾 exit 2，不能算自动归档无故障；后续恢复 4/4 成功。 | `stage2/fake/close-timeout-recovery.json`；探针纠错说明见 §6 |\n' +
+    '| S08 端口 | **通过（真实 OS/自有 listener + 离线保留段输入）**。58565 实际占用拒绝；preview 后抢占令 apply 在备份前拒绝；OS 保留端口 2180 作为输入被拒绝，未 bind 保留段。监听失败无 MCP 可用降级。 | `stage2/ports-and-names.json`；suite port 项 |\n' +
+    '| S09 中断与续期 | **通过（真实文件/OpenSSL + 注入中断）**。代码、runtime、config、hook、manifest、TLS 前后等中断均保留 journal 后显式审阅回退。续期 4 点中断 verify 拒绝，子事务回退恢复原 bytes；实际子/父 LIFO 和过期证书拒绝通过。 | 双版 suite、`stage2/cycles/cycle-01-*.json`、`cycle-03-*.json` |\n' +
+    '| S10 物理中断/锁 | **通过（真实 OS/CIM/工具进程）**。Ctrl+C、关闭新建独占隐藏控制台、按原始进程 HANDLE 强停，各覆盖 suspend-hooks/stop-request/code/new-runtime/old-runtime/config/final-hooks/legacy-manifest，24/24。核精确身份后才控制；只中断测试工具，未强停产品。死工具锁精确回收、原树/settings/inode 恢复。foreign/live/unknown 拒绝；PID 复用仅合成。 | `stage2/physical-interruptions.json`、`stage2/faults/`；suite lock 项 |\n' +
+    '| S11 stop 耗时 | **通过（真实未改 coordinator、实际引擎、OS 时间）**。两个独占空 registry，managed=false/hookPort=0，仅隔离停止分支；同一实际旧代码副本向本轮离线 daemon 地址连接并退避≥180秒。默认 120000 ms 预算实耗 **29288 ms**；显式 180000 ms 实耗 **29073 ms**。进程退出/锁释放/stop-request 撤回均通过，无 kill。超时反例采用注入时钟，保留 owner/代码。 | `stage2/stop-budget.json`、`stage2/logs/stop-{default,explicit}.log`；N-2 |\n' +
+    '| S12 名称/传统 | **通过无模型范围（合成名字 + 实际官方 ACP）**。user/project/local/plugin 四来源的 paseo 同名各阻断；不依赖 Claude 配置优先级掩盖冲突。官方 readonly ACP 新建/load/配置、错误 session/value/id/mode 拒绝且终端输入队列为空，3/3。真实 Claude 的配置优先级握手及传统完整真实发送/15分钟并行由 R07 待验，没有启动真实 CLI 查询。 | `stage2/ports-and-names.json`、`stage2/traditional-checks.json`、传统完整日志 |\n' +
+    '\n' +
+    '## 4. 实际续期与回退闭环\n' +
+    '\n' +
+    'cycle-01 的 13 个入口阶段包括部署、verify、续期、verify、仅撤续期、verify、完整回退，全部完成。cycle-03 在正式副本 provider/fake 使用之间实际 renew-tls：父事务 `034f763b-f721-41ca-8a51-020a480bb893`，子事务 `29f698f4-c737-4d28-8c12-576a380b3c84`，新证书到期 `2027-11-14T03:22:45.000Z`，剩余 364 天、无预警。\n' +
+    '\n' +
+    '轮换后新 fake 对话走真实原生 HTTPS MCP，使用 launcher 提供的 CA，TLS tools/list 成功（端口 41194）；在线 verify 核新代次通过，完整回退后子事务一并为 rolledBack。这里只证明真实 TLS/产品路径与 fake 协议，不声称真实 Claude 调用了工具。详见 `stage2/fake/mcp.json`、两次在线 verify 日志及 cycle-03 journal。\n' +
+    '\n' +
+    '最后 cycle-04 使用完整旧 ACP 同构信封再次部署/离线 verify/回退成功。终检确认原代码整树、旧 runtime/settings/manifest 原字节、旧 provider 语义恢复，新 runtime 不存在；主 registry 原目录保留。四个主循环和全部故障注入事务最终均已 rolledBack，两个单独 stop 测试为 complete。\n' +
+    '\n' +
+    '## 5. 放行门与正式切换后清单\n' +
+    '\n' +
+    '| 门槛 | 本轮结论 |\n' +
+    '|---|---|\n' +
+    '| 无模型部署/回退完整循环 | **通过**，实际副本、实际文件/ACL/OS/签发/产品 provider + fake，已恢复并清理 |\n' +
+    '| 无模型实际 TLS 续期及后续新 fake 会话 | **通过**，未放宽窗口/信任/路径策略 |\n' +
+    '| 真实 Claude 新对话/实际 MCP 调用/后台唤醒/停止/同对话重开 | **切换后待验**，本轮 0 轮 |\n' +
+    '| 回退后旧方式真实新建对话能发/能收/能停 | **切换后待验**；fake 通过仅作补充 |\n' +
+    '| GUI、桌面通知、桌面退出联动 | **未验证**，正式切换用户在场短冒烟 |\n' +
+    '\n' +
+    '| 原场景 | 状态 |\n' +
+    '|---|---|\n' +
+    '| R01 新受管对话与 HTTPS 握手 | 移到正式切换：用户真实使用验证 |\n' +
+    '| R02 实际 Paseo MCP 工具调用 | 移到正式切换：用户真实使用验证 |\n' +
+    '| R03 后台唤醒 | 移到正式切换：用户真实使用验证 |\n' +
+    '| R04 真实停止 | 移到正式切换：用户真实使用验证 |\n' +
+    '| R05 同 agent 重开 | 移到正式切换：用户真实使用验证 |\n' +
+    '| R06 续期后真实新会话 | 移到正式切换：用户真实使用验证；本段已另做无模型实际续期 |\n' +
+    '| R07 传统终端/配置优先级/并行 | 移到正式切换：用户真实使用验证 |\n' +
+    '| R08 回退旧 ACP 新对话 | 移到正式切换：用户真实使用验证 |\n' +
+    '| R09 图片/权限审批 | 移到正式切换：用户真实使用验证 |\n' +
+    '\n' +
+    '正式切换后，用户可照此短清单操作：\n' +
+    '\n' +
+    '1. 用新的终端对话新建一个对话，发送短问题，确认真实回复及原生 MCP 就绪。\n' +
+    '2. 请该对话实际调用一次只读 Paseo 工具（如列出当前 agents），检查调用结果。\n' +
+    '3. 发起一个短后台任务，确认完成后同一对话被唤醒并继续回复。\n' +
+    '4. 在可观察的运行任务中点击停止，确认实际任务停止、状态回 idle；关闭后重新打开同一对话，再发一句确认可继续。\n' +
+    '5. 顺手观察每轮结束、自主续轮、提问/审批的 Agent 提醒和 Windows 通知；短测桌面退出联动。没有观察到就记录，不据此临时修改产品。\n' +
+    '6. 如执行回退，归档/结束新方式对话、正常退出后用本轮审核过的回退入口；再用旧方式**新建**对话，确认能发、能收、运行中能停。\n' +
+    '\n' +
+    '桌面更新冻结由主会话另与用户商定，本段没有系统层实施；受控升级仍按获批方案重新核 pin/vendor/契约及演练，不能自动跟随。\n' +
+    '\n' +
+    '## 6. 观察、纠错与局限\n' +
+    '\n' +
+    '- 原旧代码 vendor 0.15.2 对副本 daemon beta.2 的 mismatch 日志保留，没有改成伪匹配；最终旧 ACP 的 fake 发送/接收/停止实跑成功，真实 Claude 兼容性仍待用户验证。\n' +
+    '- 早期 fixture 缺 label、旧 provider 信封不全、fake 误用 registry runtime 别名及重开状态竞争已在演练辅助脚本修正。最后用完整信封重新跑 cycle-04；fake runtime 从产品实际 `--settings` 中 owned hook 的 `--runtime` 选择，没有禁用端口 fallback。早期失败不是产品通过证据。\n' +
+    '- 曾误用 resumeAgent 恢复归档对话，得到 MANAGED_IDENTITY_CONFLICT；查看实际 UI 后改用其真实 refreshAgent 路径，恢复成功。错误探针留在 `stage2/fake/wrong-resume-probe.json`。旧 fake 的早期 RUNTIME_REQUIRED 也保留于 `old-diagnostic-error.json`，后以实际 per-run settings 修正并重跑通过。\n' +
+    '- 首次控制台测试的 PowerShell uint 类型名和继承的忽略 Ctrl+C 标志导致控制器失败；修正仅作用于测试控制器，失败事务已全部回退；正式 24 组重跑全通过，不把前次失败隐去。\n' +
+    '- fake 实际出现过 close-timeout，恢复已通过；它不构成真实 Claude 关闭行为已验证。到期前已有长连接跨过到期时刻的精确行为也未动态验证，只证明过期材料的新读取被产品拒绝。\n' +
+    '- O01 的真实每轮/自主续轮/提问审批提醒随真实场景移交；桌面 GUI/toast/退出联动均未验证。没有截图冒充观察。\n' +
+    '\n' +
+    '## 7. 清理、证据与交接\n' +
+    '\n' +
+    '清理前 `stage2/final-check.json`：R 下存活自有进程 0，三个分配端口及临时占用 helper 端口监听 0，主/场景 coordinator.lock 0；所有事务已收拢；原代码/配置恢复通过；独占 Claude 目录没有 `.credentials.json` 或 `.device-keys.json`，未枚举系统凭据。\n' +
+    '\n' +
+    '之后仅删除核过 owner marker、绝对路径在 R 内、无链接且无 writer 的本轮可执行/配置副本：Paseo、tools、plugins、home、主代码副本及场景代码副本。`stage2/cleanup.json` 记录实际删除和复核结果。R 下受保护 backup/private、事务原件、状态/快照及诊断证据保留原 ACL，不进 Git；销毁须另审，不把这些保留材料说成已删除。\n' +
+    '\n' +
+    '清理后再次查询 OS，`stage2/after-cleanup.json` 确认存活自有进程 0、本轮端口监听 0、主副本根遗留 0。\n' +
+    '\n' +
+    '公开证据在 `artifacts/m6-d2/stage2/`，`manifest.json` 列逐文件 SHA256。允许清单导出，不包含原配置 bytes、backup objects、TLS 私钥、daemon auth/status、凭据或完整进程命令行；完整测试日志只做编'... 133 more characters
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework1-docs.test.mjs:19:40)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '# M6 D2 无模型部署与回退演练报告\n\n结论：按最新范围调整，无模型部署→副本实际使用（fake Claude）→续期→回退循环通过。真实模型 **0 轮**，真实 Claude 进程执行 **0 次**，未登录、未产生 Claude 凭据。R01–R09 全部移到正式切换后由用户验证；本报告不把 fake/TLS tools/list 当作真实 Claude 或实际 MCP 工具调用验收。\n\n工作分支 `terminal-native-deploy-d2-1113`；D1 基线 `6ee9a683866042851ede1ad4f5f3cfe7695c7688`；阶段 1 提交 `1223f80c1d400220913aa33b432428a8c8f73ad6`。候选产品固定 `9cbac6f62a4a5660bec87dccdd1e4ee7316909dd:stage/terminal-chat`，306 文件。未修改 `stage/terminal-chat`，未实施正式切换。\n\n## 1. 授权与环境\n\n遵循任务单和获批环境方案（SHA256 `e71c5f5ea3b1ccbd732a8239add3992626b6277369ca923117503dc108d609c5`），以最新“真实 Claude 取消”裁定覆盖原登录停点、真实场景和放行门。没有准备或交付登录命令，没有访问或枚举 Windows 凭据项，没有调用其他 AI CLI/模型，也没有读写长期记忆库。\n\n独占根 `R = D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4`。owner marker、当前用户 owner 和单条受保护 FullControl DACL 均通过终检。生产代码、状态、真实配置和真实安装目录仅按批准范围只读；没有对其 apply/rollback，没有注册协议/自启动/开始菜单，也没有改系统防火墙、ACL、更新缓存或安装目录。\n\n| 用途 | 本轮位置/身份 |\n|---|---|\n| Paseo 副本 | `R/Paseo`；原安装 261 文件逐字节复制，前后整树 SHA256 均 `aec14d738da7986d482cdc9924a41f550872ada5289d774fed8372b296c75363` |\n| 代码/状态 | `R/terminal-chat`；`R/terminal-chat-state/terminal-chat-registry`，旧 runtime 位于 state，部署后唯一 runtime 位于 registry |\n| 配置与插件 | 独占 HOME/USERPROFILE/AppData/XDG/TEMP；合成旧 ACP 配置、3 command hooks、3 HTTP hooks、无关 hook；better-paseo 本地原字节副本 3794 文件 |\n| 端口 | daemon `32571`、hook `35671`、HTTPS `41194`；独占端口反例 helper `58565` |\n| Claude | 批准后曾只复制 exe；2.1.325.0、Valid Anthropic 签名、SHA256 `87e0cb6ae0f4775da388cd3043f4d8097ef961dcddbf55fe90bc61ffc3f57a30`；没有执行真实 exe，清理时移除副本 |\n| fake | `R/tools/fake-node.exe` + 明示 fake 脚本；使用产品已有 SHA256 策略，只有 `-Rehearsal` 接受，正式部署仍要求签名/最低版本 |\n| 副本运行时 | daemon-only；实际 Electron 44.2.0 / Node 24.20.0，CLI/client 0.16.0-beta.2；没有启动桌面 GUI |\n\n子环境由白名单重建，清掉继承的 PASEO/TERMINAL_CHAT/CLAUDE/ANTHROPIC/GIT、NODE_OPTIONS、代理等上下文，再注入 R 专用字段。CLI/SDK 只连接本轮 loopback。未连接、bind 或探测禁用端口，未操作历史 PID。副本身份、进程 PID/CreationDate/命令行哈希与实际 factory/method pin 见 `artifacts/m6-d2/stage2/{preparation,pin-proof,reviewed-cli,processes}.json`。\n\n## 2. 工具改动及先离线验证\n\n阶段 1 已修 N-1～N-4：在线 settings 比较自有 hooks/作用域、stop 超时分支、preflight 可回收自有死锁的准确文档、写前自身 CIM 身份门。阶段 2 增加：\n\n- 副本 pin 只允许原审核安装根到 R 内副本的唯一映射，覆盖 descriptor 中路径和 file URL；其余字段深相等，真实文件哈希及本地 observer/guard/lease 不变。根外、原安装根回流、遗漏或篡改字段均拒绝。实际副本 Electron 的 factory/method 探针通过。\n- `renew-tls` / `rollback-tls` 默认预览，执行要求本轮 review hash。续期是部署子事务，统一操作链先撤子事务再撤代码/runtime/配置，原 registry inode 保持；private 材料不自动销毁。\n- `verify` 检查最新未撤销 runtime，拒绝未完成续期，输出剩余天数，≤30 天提示；过期材料仍由产品拒绝，不放宽 365 天窗口，不降级。\n- 明示 `rehearsalFakeClaude` 校验独占 exe/脚本路径和哈希，预览标 `FAKE_ONLY_HASH_POLICY`；生产拒绝该字段。没有修改产品实现或提供隐式成功回退。\n\n新接口先红后绿，日志在 `stage2/tests/`。先完成 pin、续期四个中断位置、子/父回退顺序、产品过期证书拒绝、续期 hard-exit 残锁恢复的离线测试，再用于 R 实跑。\n\n| 检查 | 退出码 | 总数/通过/失败/跳过 | 证据 |\n|---|---:|---|---|\n| 系统 Node 26.13.0，全 deploy suite | 0 | 62 / 62 / 0 / 0 | `stage2/tests/stage2-system-complete.log` |\n| 固定 Node 24.22.2，全 deploy suite | 0 | 62 / 62 / 0 / 0 | `stage2/tests/stage2-node24-complete.log` |\n| 实际副本官方传统 ACP 测试 | 0 | 3 / 3 / 0 / 0 | `stage2/traditional-checks.json`、`stage2/logs/traditional-config.log` |\n| 实际物理中断矩阵 | 0 | 24 / 24 / 0 / 0 | `stage2/physical-interruptions.json`、`stage2/faults/` |\n| 实际占用/竞态/保留端口及同名来源 | 0 | 7 / 7 / 0 / 0 | `stage2/ports-and-names.json` |\n| 实际 coordinator 默认/显式 stop 预算 | 0 | 2 / 2 / 0 / 0 | `stage2/stop-budget.json` |\n\n两版 deploy suite 串行运行，`M6_TLS_SHORT_ROOT=1`，失败名空，取消/跳过均 0；harness 确认没有新增遗留临时根，已跟踪旧证据未变。零测试和全跳过未计为通过。\n\n最终静态复核：11 个本阶段改动/新增 mjs 在两版 Node 下共 22 次 `--check` 全通过；入口、独占控制台控制器及清理脚本的 3 次 PowerShell AST 检查通过。`git diff --check` 通过，`stage/terminal-chat` 相对 D1 基线无差异。工具与辅助脚本由本任务自行审阅，没有另派审查者；主会话仍需独立复核。\n\n## 3. S01–S12 逐项结果\n\n以下每项真实模型均为 0 轮。实际 OS/CIM/端口/ACL/OpenSSL、产品 daemon/provider/SDK/ConPTY 与 fake 输出分别注明；合成测试没有冒充真实 Claude。\n\n| 场景 | 动作与结果 | 证据（相对 `artifacts/m6-d2/`） |\n|---|---|---|\n| S01 同构/C1/C2 | **通过（实际无模型事务 + 合成反例）**。旧 v1→v2；旧 runtime 删除、新 runtime 唯一，provider/hook/env/manifest 同向；daemon.mcp.enabled 缺省、inject=true 保留。禁用反例拒绝。最终 cycle-04 补齐原旧 ACP 的 label、完整 5 env、supportsMcpServers=false 后重新部署/核验/回退。 | `stage2/full-legacy-envelope.json`、`stage2/cycles/cycle-04-*.json`、双版 suite |\n| S02 hook 窗口 | **通过（真实工具/hook/OS + 合成阶段）**。暂停 hook、停止旧 owner、代码/TLS/最终 hook 屏障均受测。实际 code 窗口带 PASEO_TERMINAL_ID 调 register；主线程阻塞 17 秒并执行真实 OpenSSL，独立心跳推进 20092.763 ms、同 owner。并发 registry writer 被明确报 STALE_REGISTRY，随后原树回退。 | `stage2/window.json`；suite 的 heartbeat/interruption 项 |\n| S03 完整重启 | **通过 daemon-only 范围（实际产品）**。副本 daemon/客户端/插件完整退出再启动，采集新 PID/CreationDate，在线 verify 读取新 vendor/MCP 代次。配置比较只认自有语义；没有以 reload 代替。GUI 退出联动未验证。 | `stage2/processes.json`、`stage2/logs/verify-1794626017762.log`、`verify-1794627123184.log` |\n| S04 安装树 | **通过（正式 provider + fake）**。新对话、发送、停止、同 agent 重开后整树保持；suite 中未登记额外文件会阻断回退。最终真实旧代码副本恢复整树相等。 | `stage2/fake/probe.json`、`stage2/final-check.json`；suite unowned installation 项 |\n| S05 旧读新/回退 | **通过无模型范围（实际旧解析器、旧 ACP + fake）**。新 registry 保护快照 84 文件，旧解析器只读检查，close-timeout/takeover/bad JSON 计数 0；没有在新状态上运行旧 launcher。原 inode 内回退后，旧 ACP 新建 fake 对话启动、发送→接收、运行中停止均通过，归档后正常收拢。 | `stage2/old-read-new.json`、`stage2/fake/old-probe.json`、`stage2/fake/old-adaptation.json` |\n| S06 并发配置 | **通过（合成文件 + 真实事务/ACL）**。写中无关 hook 变更拒绝覆盖；部署后无关配置/hook 在线语义允许并回退保留；拥有项变更、删除、重复和过时 review hash 拒绝。没有重写用户真实配置。 | 双版 suite 的 N-1、owned config、concurrent-settings、stale review 项 |\n| S07 close-timeout | **通过恢复路径（真实产品操作 + fake）**。实跑曾发生 fake close-timeout；用实际 UI 对应的 refreshAgent 取消归档、产品通知确认、确认 fake 已退、发送 /restart-terminal 清状态，再归档成功。未改 JSON ack/state 绕门。原归档探针清理曾 exit 2，不能算自动归档无故障；后续恢复 4/4 成功。 | `stage2/fake/close-timeout-recovery.json`；探针纠错说明见 §6 |\n| S08 端口 | **通过（真实 OS/自有 listener + 离线保留段输入）**。58565 实际占用拒绝；preview 后抢占令 apply 在备份前拒绝；OS 保留端口 2180 作为输入被拒绝，未 bind 保留段。监听失败无 MCP 可用降级。 | `stage2/ports-and-names.json`；suite port 项 |\n| S09 中断与续期 | **通过（真实文件/OpenSSL + 注入中断）**。代码、runtime、config、hook、manifest、TLS 前后等中断均保留 journal 后显式审阅回退。续期 4 点中断 verify 拒绝，子事务回退恢复原 bytes；实际子/父 LIFO 和过期证书拒绝通过。 | 双版 suite、`stage2/cycles/cycle-01-*.json`、`cycle-03-*.json` |\n| S10 物理中断/锁 | **通过（真实 OS/CIM/工具进程）**。Ctrl+C、关闭新建独占隐藏控制台、按原始进程 HANDLE 强停，各覆盖 suspend-hooks/stop-request/code/new-runtime/old-runtime/config/final-hooks/legacy-manifest，24/24。核精确身份后才控制；只中断测试工具，未强停产品。死工具锁精确回收、原树/settings/inode 恢复。foreign/live/unknown 拒绝；PID 复用仅合成。 | `stage2/physical-interruptions.json`、`stage2/faults/`；suite lock 项 |\n| S11 stop 耗时 | **通过（真实未改 coordinator、实际引擎、OS 时间）**。两个独占空 registry，managed=false/hookPort=0，仅隔离停止分支；同一实际旧代码副本向本轮离线 daemon 地址连接并退避≥180秒。默认 120000 ms 预算实耗 **29288 ms**；显式 180000 ms 实耗 **29073 ms**。进程退出/锁释放/stop-request 撤回均通过，无 kill。超时反例采用注入时钟，保留 owner/代码。 | `stage2/stop-budget.json`、`stage2/logs/stop-{default,explicit}.log`；N-2 |\n| S12 名称/传统 | **通过无模型范围（合成名字 + 实际官方 ACP）**。user/project/local/plugin 四来源的 paseo 同名各阻断；不依赖 Claude 配置优先级掩盖冲突。官方 readonly ACP 新建/load/配置、错误 session/value/id/mode 拒绝且终端输入队列为空，3/3。真实 Claude 的配置优先级握手及传统完整真实发送/15分钟并行由 R07 待验，没有启动真实 CLI 查询。 | `stage2/ports-and-names.json`、`stage2/traditional-checks.json`、传统完整日志 |\n\n## 4. 实际续期与回退闭环\n\ncycle-01 的 13 个入口阶段包括部署、verify、续期、verify、仅撤续期、verify、完整回退，全部完成。cycle-03 在正式副本 provider/fake 使用之间实际 renew-tls：父事务 `034f763b-f721-41ca-8a51-020a480bb893`，子事务 `29f698f4-c737-4d28-8c12-576a380b3c84`，新证书到期 `2027-11-14T03:22:45.000Z`，剩余 364 天、无预警。\n\n轮换后新 fake 对话走真实原生 HTTPS MCP，使用 launcher 提供的 CA，TLS tools/list 成功（端口 41194）；在线 verify 核新代次通过，完整回退后子事务一并为 rolledBack。这里只证明真实 TLS/产品路径与 fake 协议，不声称真实 Claude 调用了工具。详见 `stage2/fake/mcp.json`、两次在线 verify 日志及 cycle-03 journal。\n\n最后 cycle-04 使用完整旧 ACP 同构信封再次部署/离线 verify/回退成功。终检确认原代码整树、旧 runtime/settings/manifest 原字节、旧 provider 语义恢复，新 runtime 不存在；主 registry 原目录保留。四个主循环和全部故障注入事务最终均已 rolledBack，两个单独 stop 测试为 complete。\n\n## 5. 放行门与正式切换后清单\n\n| 门槛 | 本轮结论 |\n|---|---|\n| 无模型部署/回退完整循环 | **通过**，实际副本、实际文件/ACL/OS/签发/产品 provider + fake，已恢复并清理 |\n| 无模型实际 TLS 续期及后续新 fake 会话 | **通过**，未放宽窗口/信任/路径策略 |\n| 真实 Claude 新对话/实际 MCP 调用/后台唤醒/停止/同对话重开 | **切换后待验**，本轮 0 轮 |\n| 回退后旧方式真实新建对话能发/能收/能停 | **切换后待验**；fake 通过仅作补充 |\n| GUI、桌面通知、桌面退出联动 | **未验证**，正式切换用户在场短冒烟 |\n\n| 原场景 | 状态 |\n|---|---|\n| R01 新受管对话与 HTTPS 握手 | 移到正式切换：用户真实使用验证 |\n| R02 实际 Paseo MCP 工具调用 | 移到正式切换：用户真实使用验证 |\n| R03 后台唤醒 | 移到正式切换：用户真实使用验证 |\n| R04 真实停止 | 移到正式切换：用户真实使用验证 |\n| R05 同 agent 重开 | 移到正式切换：用户真实使用验证 |\n| R06 续期后真实新会话 | 移到正式切换：用户真实使用验证；本段已另做无模型实际续期 |\n| R07 传统终端/配置优先级/并行 | 移到正式切换：用户真实使用验证 |\n| R08 回退旧 ACP 新对话 | 移到正式切换：用户真实使用验证 |\n| R09 图片/权限审批 | 移到正式切换：用户真实使用验证 |\n\n正式切换后，用户可照此短清单操作：\n\n1. 用新的终端对话新建一个对话，发送短问题，确认真实回复及原生 MCP 就绪。\n2. 请该对话实际调用一次只读 Paseo 工具（如列出当前 agents），检查调用结果。\n3. 发起一个短后台任务，确认完成后同一对话被唤醒并继续回复。\n4. 在可观察的运行任务中点击停止，确认实际任务停止、状态回 idle；关闭后重新打开同一对话，再发一句确认可继续。\n5. 顺手观察每轮结束、自主续轮、提问/审批的 Agent 提醒和 Windows 通知；短测桌面退出联动。没有观察到就记录，不据此临时修改产品。\n6. 如执行回退，归档/结束新方式对话、正常退出后用本轮审核过的回退入口；再用旧方式**新建**对话，确认能发、能收、运行中能停。\n\n桌面更新冻结由主会话另与用户商定，本段没有系统层实施；受控升级仍按获批方案重新核 pin/vendor/契约及演练，不能自动跟随。\n\n## 6. 观察、纠错与局限\n\n- 原旧代码 vendor 0.15.2 对副本 daemon beta.2 的 mismatch 日志保留，没有改成伪匹配；最终旧 ACP 的 fake 发送/接收/停止实跑成功，真实 Claude 兼容性仍待用户验证。\n- 早期 fixture 缺 label、旧 provider 信封不全、fake 误用 registry runtime 别名及重开状态竞争已在演练辅助脚本修正。最后用完整信封重新跑 cycle-04；fake runtime 从产品实际 `--settings` 中 owned hook 的 `--runtime` 选择，没有禁用端口 fallback。早期失败不是产品通过证据。\n- 曾误用 resumeAgent 恢复归档对话，得到 MANAGED_IDENTITY_CONFLICT；查看实际 UI 后改用其真实 refreshAgent 路径，恢复成功。错误探针留在 `stage2/fake/wrong-resume-probe.json`。旧 fake 的早期 RUNTIME_REQUIRED 也保留于 `old-diagnostic-error.json`，后以实际 per-run settings 修正并重跑通过。\n- 首次控制台测试的 PowerShell uint 类型名和继承的忽略 Ctrl+C 标志导致控制器失败；修正仅作用于测试控制器，失败事务已全部回退；正式 24 组重跑全通过，不把前次失败隐去。\n- fake 实际出现过 close-timeout，恢复已通过；它不构成真实 Claude 关闭行为已验证。到期前已有长连接跨过到期时刻的精确行为也未动态验证，只证明过期材料的新读取被产品拒绝。\n- O01 的真实每轮/自主续轮/提问审批提醒随真实场景移交；桌面 GUI/toast/退出联动均未验证。没有截图冒充观察。\n\n## 7. 清理、证据与交接\n\n清理前 `stage2/final-check.json`：R 下存活自有进程 0，三个分配端口及临时占用 helper 端口监听 0，主/场景 coordinator.lock 0；所有事务已收拢；原代码/配置恢复通过；独占 Claude 目录没有 `.credentials.json` 或 `.device-keys.json`，未枚举系统凭据。\n\n之后仅删除核过 owner marker、绝对路径在 R 内、无链接且无 writer 的本轮可执行/配置副本：Paseo、tools、plugins、home、主代码副本及场景代码副本。`stage2/cleanup.json` 记录实际删除和复核结果。R 下受保护 backup/private、事务原件、状态/快照及诊断证据保留原 ACL，不进 Git；销毁须另审，不把这些保留材料说成已删除。\n\n清理后再次查询 OS，`stage2/after-cleanup.json` 确认存活自有进程 0、本轮端口监听 0、主副本根遗留 0。\n\n公开证据在 `artifacts/m6-d2/stage2/`，`manifest.json` 列逐文件 SHA256。允许清单导出，不包含原配置 bytes、backup objects、TLS 私钥、daemon auth/status、凭据或完整进程命令行；完整测试日志只做编'... 133 more characters,
+    expected: /stop-owner/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at deploy\d2-rework1.test.mjs:30:53
+✖ I-1 apply accepts only verified coordinator shutdown appends and terminal metadata (2706.146ms)
+  Error: STALE_REGISTRY
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:11:46)
+      at guard (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:247:189)
+      at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:248:7
+      at async withRegistryLock (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:120:113)
+      at async Module.apply (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:245:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework1.test.mjs:32:93)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    code: 'STALE_REGISTRY'
+  }
+
+test at deploy\d2-rework1.test.mjs:30:53
+✖ I-1 rollback accepts only verified coordinator shutdown appends and terminal metadata (9128.8983ms)
+  Error: STALE_REGISTRY
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:11:46)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:329:38
+      at withRegistryLock (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:120:119)
+      at async Module.rollback (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:328:3)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework1.test.mjs:33:68)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'STALE_REGISTRY'
+  }
+
+test at deploy\d2-rework1.test.mjs:30:53
+✖ I-1 renew-tls accepts only verified coordinator shutdown appends and terminal metadata (9566.8148ms)
+  Error: STALE_REGISTRY
+      at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:11:46)
+      at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:423:96
+      at withRegistryLock (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:120:119)
+      at async Module.renewTls (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:422:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework1.test.mjs:34:45)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    code: 'STALE_REGISTRY'
+  }
+
+test at deploy\d2-rework1.test.mjs:43:1
+✖ M-2 expired trust keeps product refusal and gives a copyable renewal command; CLI exposes safe next (11034.6065ms)
+  AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+
+  Caught error:
+
+  Error: MCP_TLS_POLICY_REJECTED
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework1.test.mjs:45:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: MCP_TLS_POLICY_REJECTED
+        at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-registry-tls.mjs:9:39)
+        at checkWindow (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-registry-tls.mjs:59:99)
+        at validateMaterials (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-registry-tls.mjs:80:2)
+        at verifyStored (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-registry-tls.mjs:108:15)
+        at read (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/stage/terminal-chat/native-mcp-registry-tls.mjs:162:123)
+        at async check (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:381:297)
+        at async withRegistryLock (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/platform.mjs:120:113)
+        at async Module.verify (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/engine.mjs:388:81)
+        at async waitForActual (node:assert:615:5)
+        at async strict.rejects (node:assert:738:25) {
+      [cause]: { label: 'ca' }
+    },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at deploy\d2-rework1.test.mjs:48:1
+✖ M-3 rollback-tls cannot mark an interrupted partial full rollback as applied (15014.0846ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'applied'
+  - 'interrupted'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework1.test.mjs:53:161)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'applied',
+    expected: 'interrupted',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

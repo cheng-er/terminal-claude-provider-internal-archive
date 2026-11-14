@@ -1,0 +1,245 @@
+[
+  {
+    "mutation": "foreign",
+    "beforeRegistryHashes": {
+      "bindings.json": "8028aa9edeb0c6b9dba2eaf5deebe6bcb57c3729813f43fe80305295afb7b399",
+      "interaction-owners/f53a434e-edae-4ca1-91c2-7d466136dae7.json": "05be31f3abd278f25034576c9a1b718b6ddae1bda6aee344a78195755c7d9ba0",
+      "terminal-chat-coordinator-40100.ndjson": "6eaa66b2f794db3ee0b4978f48a3f6051dfefb19b006cfdc9fbb86fe7580e33a"
+    },
+    "afterRegistryHashes": {
+      "bindings.json": "8028aa9edeb0c6b9dba2eaf5deebe6bcb57c3729813f43fe80305295afb7b399",
+      "terminal-chat-coordinator-40100.ndjson": "b334d8d60b4be02e2558d8b859b160c7b5d50af58a51a12a626f755d5781499c",
+      "terminal-chat-coordinator-40101.ndjson": "e3db8985372f4328f39c5e68eaa9ea7ca79a6a54f0300871523af339d4e4e4e4"
+    },
+    "rawLogs": [
+      {
+        "name": "terminal-chat-coordinator-40100.ndjson",
+        "format": "ndjson",
+        "rows": [
+          {
+            "at": "2026-11-14T05:17:57.472Z",
+            "pid": 40100,
+            "url": "ws://127.0.0.1:42897/ws",
+            "directory": "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-foreign\\state\\registry",
+            "event": "start",
+            "direction": "start",
+            "message": {
+              "url": "ws://127.0.0.1:42897/ws",
+              "directory": "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-foreign\\state\\registry"
+            }
+          },
+          {
+            "at": "2026-11-14T05:17:57.479Z",
+            "pid": 40100,
+            "error": "Error: Transport closed (code 1006)",
+            "count": 1,
+            "event": "error",
+            "direction": "error",
+            "message": {
+              "error": "Error: Transport closed (code 1006)",
+              "count": 1
+            }
+          },
+          {
+            "at": "2026-11-14T05:18:13.156Z",
+            "pid": 40100,
+            "offlineMs": 15677,
+            "event": "stop",
+            "direction": "stop",
+            "message": {
+              "offlineMs": 15677
+            }
+          },
+          {
+            "at": "2026-11-14T05:18:13.156Z",
+            "pid": 40100,
+            "counters": [
+              {
+                "event": "error",
+                "key": "Transport closed (code 1006)",
+                "count": 5
+              }
+            ],
+            "event": "log-counters",
+            "direction": "log-counters",
+            "message": {
+              "counters": [
+                {
+                  "event": "error",
+                  "key": "Transport closed (code 1006)",
+                  "count": 5
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "terminal-chat-coordinator-40101.ndjson",
+        "format": "json-document",
+        "rows": [
+          {
+            "event": "foreign"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "mutation": "prefix",
+    "beforeRegistryHashes": {
+      "bindings.json": "8028aa9edeb0c6b9dba2eaf5deebe6bcb57c3729813f43fe80305295afb7b399",
+      "interaction-owners/f8efae13-a154-49a5-8680-b0a55b72ba7f.json": "3baee759f1730b60718b58b9dff17c756e867c281d22bc589a2c4c0c2f70cedf",
+      "terminal-chat-coordinator-23856.ndjson": "ddf09767890d7cabdb615db7423ae49f81b11f9fbd77c3bbb408737c2557b926"
+    },
+    "afterRegistryHashes": {
+      "bindings.json": "8028aa9edeb0c6b9dba2eaf5deebe6bcb57c3729813f43fe80305295afb7b399",
+      "terminal-chat-coordinator-23856.ndjson": "18334f79ba16550dbc8b277aa16fea23c8d2a1469c2714eff0bb83ec0c0994ae"
+    },
+    "rawLogs": [
+      {
+        "name": "terminal-chat-coordinator-23856.ndjson",
+        "format": "ndjson",
+        "rows": [
+          {
+            "at": "2026-11-14T05:18:22.906Z",
+            "pid": 23856,
+            "url": "ws://127.0.0.1:42897/ws",
+            "directory": "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-prefix\\state\\registry",
+            "event": "changed",
+            "direction": "start",
+            "message": {
+              "url": "ws://127.0.0.1:42897/ws",
+              "directory": "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-prefix\\state\\registry"
+            }
+          },
+          {
+            "at": "2026-11-14T05:18:22.913Z",
+            "pid": 23856,
+            "error": "Error: Transport closed (code 1006)",
+            "count": 1,
+            "event": "error",
+            "direction": "error",
+            "message": {
+              "error": "Error: Transport closed (code 1006)",
+              "count": 1
+            }
+          },
+          {
+            "at": "2026-11-14T05:18:38.561Z",
+            "pid": 23856,
+            "offlineMs": 15648,
+            "event": "stop",
+            "direction": "stop",
+            "message": {
+              "offlineMs": 15648
+            }
+          },
+          {
+            "at": "2026-11-14T05:18:38.561Z",
+            "pid": 23856,
+            "counters": [
+              {
+                "event": "error",
+                "key": "Transport closed (code 1006)",
+                "count": 5
+              }
+            ],
+            "event": "log-counters",
+            "direction": "log-counters",
+            "message": {
+              "counters": [
+                {
+                  "event": "error",
+                  "key": "Transport closed (code 1006)",
+                  "count": 5
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "mutation": "event",
+    "beforeRegistryHashes": {
+      "bindings.json": "8028aa9edeb0c6b9dba2eaf5deebe6bcb57c3729813f43fe80305295afb7b399",
+      "interaction-owners/a7da5804-0451-48f3-9aaf-c53f098d5460.json": "1b39de066f408571ecb67a6b0243b791b8cd343eabd186e15bbf0b8a4f1b001b",
+      "terminal-chat-coordinator-33008.ndjson": "cc2a56dfacee9ad31ea941eaf4c81eab8359502df133263d93755e92daabccdf"
+    },
+    "afterRegistryHashes": {
+      "bindings.json": "8028aa9edeb0c6b9dba2eaf5deebe6bcb57c3729813f43fe80305295afb7b399",
+      "terminal-chat-coordinator-33008.ndjson": "35b0b4bffe8efd42e3f25b1785bbc911bf4c0f802123759f1515392ca03d01bb"
+    },
+    "rawLogs": [
+      {
+        "name": "terminal-chat-coordinator-33008.ndjson",
+        "format": "ndjson",
+        "rows": [
+          {
+            "at": "2026-11-14T05:18:48.819Z",
+            "pid": 33008,
+            "url": "ws://127.0.0.1:42897/ws",
+            "directory": "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-event\\state\\registry",
+            "event": "start",
+            "direction": "start",
+            "message": {
+              "url": "ws://127.0.0.1:42897/ws",
+              "directory": "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-event\\state\\registry"
+            }
+          },
+          {
+            "at": "2026-11-14T05:18:48.825Z",
+            "pid": 33008,
+            "error": "Error: Transport closed (code 1006)",
+            "count": 1,
+            "event": "error",
+            "direction": "error",
+            "message": {
+              "error": "Error: Transport closed (code 1006)",
+              "count": 1
+            }
+          },
+          {
+            "at": "2026-11-14T05:18:58.765Z",
+            "pid": 33008,
+            "event": "not-a-product-stop-event"
+          },
+          {
+            "at": "2026-11-14T05:19:04.491Z",
+            "pid": 33008,
+            "offlineMs": 15666,
+            "event": "stop",
+            "direction": "stop",
+            "message": {
+              "offlineMs": 15666
+            }
+          },
+          {
+            "at": "2026-11-14T05:19:04.491Z",
+            "pid": 33008,
+            "counters": [
+              {
+                "event": "error",
+                "key": "Transport closed (code 1006)",
+                "count": 5
+              }
+            ],
+            "event": "log-counters",
+            "direction": "log-counters",
+            "message": {
+              "counters": [
+                {
+                  "event": "error",
+                  "key": "Transport closed (code 1006)",
+                  "count": 5
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

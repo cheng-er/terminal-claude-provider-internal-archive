@@ -202,7 +202,63 @@ async function writeOp(s,t,label,file,after,assertOwner,expected=hash(bytes(file
   if(t.afterWrite)await t.afterWrite(op);
   return op;
 }
-export async function stopCoordinator(s,o,reviewed,t){
+function shutdownInputs(s,expected,pid,createdAt){
+  if(!equal(registryTree(s),expected))fail('STALE_REGISTRY');
+  const owners=Object.keys(expected).filter(name=>{
+    if(!/^interaction-owners\/[a-f0-9-]{36}\.json$/.test(name))return false;
+    const b=bytes(path.join(s.registry,name));if(hash(b)!==expected[name])fail('STALE_REGISTRY');let value;try{value=json(b);}catch{return false;}
+    return equal(Object.keys(value).sort(),['pid','token','startedAt','processCreated'].sort())&&value.pid===pid&&value.token===path.basename(name,'.json')&&value.processCreated===null&&Number.isSafeInteger(value.startedAt)&&value.startedAt>=Date.parse(createdAt)&&value.startedAt<=Date.now();
+  });if(owners.length>1)fail('STALE_REGISTRY');
+  return Object.fromEntries([`terminal-chat-coordinator-${pid}.ndjson`,'native-mcp-context.json','native-mcp-status.json',...owners].map(name=>{
+    const b=bytes(path.join(s.registry,name));if(hash(b)!==(expected[name]??null))fail('STALE_REGISTRY');return [name,store(s,b)];
+  }));
+}
+function shutdownLog(before,after,stop){
+  const prefix=before??Buffer.alloc(0);if(!after||after.length<=prefix.length||!after.subarray(0,prefix.length).equals(prefix)||prefix.length&&prefix.at(-1)!==10||after.at(-1)!==10)fail('STALE_REGISTRY');
+  let rows;try{rows=new TextDecoder('utf-8',{fatal:true}).decode(after.subarray(prefix.length)).trimEnd().split('\n').map(line=>JSON.parse(line));}catch{fail('STALE_REGISTRY');}
+  const at=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&Date.parse(v)>=Date.parse(stop.requestedAt)&&Date.parse(v)<=Date.parse(stop.exitedAt);
+  const keys=(v,wanted)=>equal(Object.keys(v).sort(),wanted.sort());let seenStop=false,seenDropped=false;
+  for(const row of rows){
+    if(!row||row.pid!==stop.owner.pid||!at(row.at)||row.direction!==row.event||seenDropped)fail('STALE_REGISTRY');
+    const optional=row.dropped===undefined?[]:['dropped'];if(row.dropped!==undefined&&(!Number.isSafeInteger(row.dropped)||row.dropped<1))fail('STALE_REGISTRY');
+    if(row.event==='stop'){
+      if(seenStop||!keys(row,['at','pid','offlineMs','event','direction','message',...optional])||!Number.isSafeInteger(row.offlineMs)||row.offlineMs<0||!equal(row.message,{offlineMs:row.offlineMs}))fail('STALE_REGISTRY');seenStop=true;
+    }else if(row.event==='log-counters'){
+      if(!seenStop||!keys(row,['at','pid','counters','event','direction','message',...optional])||!Array.isArray(row.counters)||row.counters.length<1||row.counters.length>16||!equal(row.message,{counters:row.counters}))fail('STALE_REGISTRY');
+      // count() always emitted the first event before it can flush counters.
+      let prior;try{prior=prefix.toString('utf8').trim().split('\n').filter(Boolean).map(JSON.parse);}catch{fail('STALE_REGISTRY');}
+      for(const c of row.counters)if(!keys(c,['event','key','count'])||!prior.some(r=>r.pid===stop.owner.pid&&r.event===c.event&&r.count===1)||typeof c.key!=='string'||c.key.length>160||!Number.isSafeInteger(c.count)||c.count<1)fail('STALE_REGISTRY');
+    }else if(row.event==='log-dropped'){
+      if(!seenStop||!keys(row,['at','pid','totalDropped','event','direction','message',...optional])||!Number.isSafeInteger(row.totalDropped)||row.totalDropped<1||!equal(row.message,{totalDropped:row.totalDropped}))fail('STALE_REGISTRY');seenDropped=true;
+    }else fail('STALE_REGISTRY');
+  }if(!seenStop)fail('STALE_REGISTRY');return after.length-prefix.length;
+}
+// Derive the accepted map from the reviewed map and a strict, owner-bound
+// shutdown whitelist. Never replace it with an unverified fresh snapshot.
+function registryAfterStop(s,t,expected,request){
+  if(!request){if(!equal(registryTree(s),expected))fail('STALE_REGISTRY');return {...expected};}
+  const stop=t.coordinatorStops.find(x=>x.id===request.coordinatorStopId);if(!stop||stop.status!=='exited'||!equal(stop.registryBefore,expected))fail('STALE_REGISTRY');
+  const actual=registryTree(s),accepted={...expected},changes=[];
+  for(const name of new Set([...Object.keys(expected),...Object.keys(actual)]))if(expected[name]!==actual[name]){
+    if(!Object.hasOwn(stop.filesBefore,name))fail('STALE_REGISTRY');
+    const before=load(s,stop.filesBefore[name]),after=bytes(path.join(s.registry,name));if(hash(after)!==(actual[name]??null))fail('STALE_REGISTRY');let appendBytes=0;
+    if(name.startsWith('interaction-owners/')){if(after!==null)fail('STALE_REGISTRY');delete accepted[name];changes.push({file:path.join(s.registry,name),before:stop.filesBefore[name],after:null,appendBytes:0});continue;}
+    if(!after)fail('STALE_REGISTRY');
+    if(name.endsWith('.ndjson'))appendBytes=shutdownLog(before,after,stop);
+    else{
+      if(!before)fail('STALE_REGISTRY');let b,a;try{b=json(before);a=json(after);}catch{fail('STALE_REGISTRY');}
+      if(b.pid!==stop.owner.pid||a.pid!==stop.owner.pid)fail('STALE_REGISTRY');
+      if(name==='native-mcp-context.json'){
+        if(sha(b.bootToken??'')!==stop.lockTokenSha256||!equal(a,{...b,connectionNonce:null,ready:false}))fail('STALE_REGISTRY');
+      }else{
+        const at=Date.parse(a.at);if(sha(b.token??'')!==stop.lockTokenSha256||!equal(a,{version:1,pid:b.pid,token:b.token,state:'unavailable',code:'MCP_COORDINATOR_STOPPED',at:a.at})||!Number.isFinite(at)||at<Date.parse(stop.requestedAt)||at>Date.parse(stop.exitedAt))fail('STALE_REGISTRY');
+      }
+    }
+    accepted[name]=actual[name];changes.push({file:path.join(s.registry,name),before:stop.filesBefore[name],after:store(s,after),appendBytes});
+  }
+  if(!equal(actual,accepted))fail('STALE_REGISTRY');stop.changes=changes;stop.status='accepted';saveTx(s,t);return accepted;
+}
+export async function stopCoordinator(s,o,reviewed,t,expected=registryTree(s),phase='auxiliary-stop'){
   const procs=(o.boundaries?.inventory??inventory)(s);
   if(procs.some(p=>p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
   const old=procs.find(p=>p.kind==='coordinator');if(!old){if(fs.existsSync(path.join(s.registry,'coordinator.lock')))fail('UNVERIFIED_COORDINATOR_LOCK');return;}
@@ -210,10 +266,12 @@ export async function stopCoordinator(s,o,reviewed,t){
   if(!approved||!equal(publicProcess(old),approved))fail('PROCESS_IDENTITY_CHANGED');
   const lockFile=path.join(s.registry,'coordinator.lock'),lock=json(bytes(lockFile));if(lock.pid!==old.pid||typeof lock.token!=='string')fail('COORDINATOR_LOCK_MISMATCH');
   // No kill path. Product stop-request carries the opaque token only on disk.
-  const request=await writeOp(s,t,'stop-request',path.join(s.registry,'stop-request.json'),encode({token:lock.token}));
+  const stop={id:randomUUID(),phase,owner:approved,lockTokenSha256:sha(lock.token),registryBefore:{...expected},filesBefore:shutdownInputs(s,expected,old.pid,approved.createdAt),requestedAt:new Date().toISOString(),status:'requested'};
+  t.coordinatorStops??=[];t.coordinatorStops.push(stop);saveTx(s,t);
+  const request=await writeOp(s,t,'stop-request',path.join(s.registry,'stop-request.json'),encode({token:lock.token}));request.coordinatorStopId=stop.id;saveTx(s,t);
   const now=o.boundaries?.now??Date.now,sleep=o.boundaries?.sleep??(ms=>new Promise(r=>setTimeout(r,ms)));
   const started=now(),end=started+stopBudgetMs(s);
-  while(now()<end){const current=(o.boundaries?.inventory??inventory)(s);if(current.some(p=>p.kind!=='coordinator'))fail('PASEO_RESTARTED_DURING_STOP');if(!current.some(p=>p.pid===old.pid)&&!fs.existsSync(lockFile)){t.stopElapsedMs=now()-started;saveTx(s,t);return request;}await sleep(500);}
+  while(now()<end){const current=(o.boundaries?.inventory??inventory)(s);if(current.some(p=>p.kind!=='coordinator'))fail('PASEO_RESTARTED_DURING_STOP');if(current.some(p=>!equal(publicProcess(p),approved)))fail('PROCESS_IDENTITY_CHANGED');if(!current.some(p=>p.pid===old.pid)&&!fs.existsSync(lockFile)){t.stopElapsedMs=now()-started;stop.exitedAt=new Date().toISOString();stop.elapsedMs=t.stopElapsedMs;stop.status='exited';saveTx(s,t);return request;}await sleep(500);}
   const error=Object.assign(Error('COORDINATOR_STOP_TIMEOUT'),{code:'COORDINATOR_STOP_TIMEOUT',next:'已安全停下，没有 kill。保留证据，核对同一 PID/CreationDate 与 stop-request 是否匹配；等待其正常释放锁后，先审阅 rollback，不直接重跑 apply。'});throw error;
 }
 function copySnapshot(s,t,name,map){
@@ -241,9 +299,9 @@ export async function apply(s,o={}){
   try{
     // Quiesce hook autostart before stopping coordinator or replacing any code.
     await writeOp(s,t,'suspend-hooks',s.settings,encode(ownedSettings(s,settings,oldCommand,'suspend')),null,p.inputs.files[s.settings]);
-    await stopCoordinator(s,o,p.processes,t);
+    const stopped=await stopCoordinator(s,o,p.processes,t,p.inputs.registry,'apply');
     await withRegistryLock(s,async owner=>{
-      const expectedRegistry={...p.inputs.registry};
+      const expectedRegistry=registryAfterStop(s,t,p.inputs.registry,stopped);
       const guard=async()=>{if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expectedRegistry))fail('STALE_REGISTRY');};
       await guard();copySnapshot(s,t,'originalRegistry',registryTree(s));
       const before=tree(s.install),wanted=tree(s.source);
@@ -324,10 +382,10 @@ export async function rollback(s,o={}){
   for(const e of commandEvents)for(const g of suspended.hooks?.[e]??[])g.hooks=g.hooks.filter(h=>!(h.type==='command'&&h.command?.includes('--terminal-chat-owned-v1')&&h.command.includes(path.join(s.install,'hook/register.mjs'))));
   await writeOp(s,t,'rollback-suspend-hooks',s.settings,encode(suspended),null,hash(bytes(s.settings)));
   const suspension=t.ops.at(-1);
-  const stopRequest=await stopCoordinator(s,o,reviewed.processes,t);
+  const stopRequest=await stopCoordinator(s,o,reviewed.processes,t,state,'rollback');
   await withRegistryLock(s,async owner=>{
-    if(!equal(registryTree(s),state))fail('STALE_REGISTRY');
-    copySnapshot(s,t,'rollbackRegistry',state);
+    const stoppedState=registryAfterStop(s,t,state,stopRequest);
+    copySnapshot(s,t,'rollbackRegistry',stoppedState);
     if(stopRequest){atomic(stopRequest.file,load(s,stopRequest.before),stopRequest.after);stopRequest.status='undone';saveTx(s,t);}
     atomic(s.settings,load(s,suspension.before),suspension.after);suspension.status='undone';saveTx(s,t);
     for(const c of changes){if(!(await owner()))fail('LEASE_LOST');atomic(c.file,c.bytes,c.before);t.ops[c.index].status='undone';saveTx(s,t);}
@@ -378,7 +436,7 @@ export async function verify(s,o={}){
   cliCheck(s,o);assertOpenSsl();const runtime=json(bytes(path.join(s.registry,'terminal-chat-runtime.json')));
   const observed=(o.boundaries?.inventory??inventory)(s),lock=json(bytes(path.join(s.registry,'coordinator.lock')));
   let trust;
-  const check=async owner=>{const {createNativeMcpPrivateStore}=await import(pathToFileURL(path.join(s.source,'native-mcp-private-config.mjs')));const store=await createNativeMcpPrivateStore({directory:s.registry,privateRoot:s.privateRoot,tlsVerification:runtime.nativeMcpTlsVerification});trust=await store.registryTls.readTrust(runtime.nativeMcpTlsRef,{assertRegistryOwner:owner});};
+  const check=async owner=>{const {createNativeMcpPrivateStore}=await import(pathToFileURL(path.join(s.source,'native-mcp-private-config.mjs')));const store=await createNativeMcpPrivateStore({directory:s.registry,privateRoot:s.privateRoot,tlsVerification:runtime.nativeMcpTlsVerification});try{trust=await store.registryTls.readTrust(runtime.nativeMcpTlsRef,{assertRegistryOwner:owner});}catch(e){if(e.code==='MCP_TLS_POLICY_REJECTED')e.next=`证书信任或有效期校验未通过；核对证书到期日，按切换手册运行续期预览：& '${path.join(import.meta.dirname,'terminal-chat-deploy.ps1')}' -Phase renew-tls -Spec '<本轮 spec.json 绝对路径>' -ExistingServerNames '<本轮 names.json 绝对路径>' -Node '${s.nodePath}'。审阅后以 -Apply -ReviewHash '<本轮续期 reviewHash>' 执行，再 verify。`;throw e;}};
   if(o.online){
     const coordinator=observed.find(p=>p.kind==='coordinator'&&p.pid===lock.pid);if(!coordinator||t.coordinatorBefore?.createdAt===coordinator.createdAt||Date.parse(coordinator.createdAt)<=Date.parse(t.appliedAt))fail('NEW_COORDINATOR_REQUIRED');
     const owner=async()=>equal(json(bytes(path.join(s.registry,'coordinator.lock'))),lock);await check(owner);
@@ -418,9 +476,9 @@ export async function renewTls(s,o={}){
     const original=bytes(s.settings),settings=json(original),command=settings.hooks?.SessionStart?.flatMap(g=>g.hooks).find(h=>h.type==='command'&&h.command?.includes('--terminal-chat-owned-v1'))?.command;
     if(!command)fail('OWNED_HOOK_MISMATCH');
     await writeOp(s,t,'renew-suspend-hooks',s.settings,encode(ownedSettings(s,settings,command,'suspend')),null,base.settingsHash);
-    await stopCoordinator(s,o,reviewed.processes,t);
+    const stopped=await stopCoordinator(s,o,reviewed.processes,t,base.registry,'renew-tls');
     await withRegistryLock(s,async owner=>{
-      if((o.boundaries?.inventory??inventory)(s).length||!equal(registryTree(s),base.registry))fail('STALE_REGISTRY');
+      if((o.boundaries?.inventory??inventory)(s).length)fail('STALE_REGISTRY');registryAfterStop(s,t,base.registry,stopped);
       const tls=await provision(s,owner);child.tls=tls;saveTx(s,t);
       if(t.afterWrite)await t.afterWrite({label:'renew-tls-provisioned'});
       const runtime=json(bytes(runtimeFile));runtime.nativeMcpTlsRef=tls.nativeMcpTlsRef;runtime.nativeMcpTlsVerification=tls.nativeMcpTlsVerification;
@@ -445,7 +503,7 @@ export async function rollbackTls(s,o={}){
     await withRegistryLock(s,async owner=>{
       if(!equal(registryTree(s),preview.registry))fail('STALE_REGISTRY');
       for(const c of changes){if(!(await owner()))fail('LEASE_LOST');atomic(c.file,c.bytes,c.before);t.ops[c.index].status='undone';saveTx(s,t);}
-      child.status='rolledBack';t.status='applied';saveTx(s,t);
+      child.status='rolledBack';t.status=t.ops.some(op=>op.label==='rollback-suspend-hooks')?'interrupted':'applied';saveTx(s,t);
     },lockOptions(s,t));
     return record(s,'rollback-tls',{ok:true,childId:child.id,privateRootRetained:true});
   }finally{dispose();}

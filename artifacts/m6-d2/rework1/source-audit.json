@@ -1,0 +1,73 @@
+{
+  "readOnly": true,
+  "sources": [
+    {
+      "file": "D:\\CCSwitch\\RemoteAgent\\terminal-chat\\coordinator.mjs",
+      "sha256": "ccc425b34dd212025d2f39ea50928a9c61c420a54190fb0248b9d2f35361b0ef"
+    },
+    {
+      "file": "D:\\CCSwitch\\RemoteAgent\\terminal-chat\\logging.mjs",
+      "sha256": "232c883288f941e425b887a498f4ee260171d816bf016a48bec12fbf1014a430"
+    },
+    {
+      "file": "D:\\CCSwitch\\RemoteAgent\\terminal-chat\\hook-server.mjs",
+      "sha256": "850333c3f0dfc53eb75b8f089b5aeb36cd9089255584ce468840263bbb0bb997"
+    },
+    {
+      "file": "D:\\CCSwitch\\RemoteAgent\\terminal-chat\\hook-interactions.mjs",
+      "sha256": "212a7cee9430ff27aa6d88fea788307ad479726488aefb3ce30355f37000fad7"
+    },
+    {
+      "file": "D:\\CCSwitch\\RemoteAgent\\terminal-chat\\managed-owner.mjs",
+      "sha256": "47beb5e2ee80b5dcbe8571e98a571c534b106958bd97a35178ead02a182d1db8"
+    },
+    {
+      "file": "D:\\CCSwitch\\RemoteAgent\\terminal-chat\\takeover-worker.mjs",
+      "sha256": "efbcf9718020dceb856301ed722c08d0065b04df12351e2cf04ec6f5780ecd1f"
+    },
+    {
+      "file": "D:\\CCSwitch\\RemoteAgent\\terminal-chat\\process-created.mjs",
+      "sha256": "6959a3bc3c6f20248ab38e43537ee3966738ea818117a8b11b6448143676af69"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\coordinator.mjs",
+      "sha256": "4253a8ac513bbded8f88e5573ae7346515829575d89bd04b21b961f4d8f3c8c4"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\logging.mjs",
+      "sha256": "232c883288f941e425b887a498f4ee260171d816bf016a48bec12fbf1014a430"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\hook-server.mjs",
+      "sha256": "c68b459acf4f1b0ebbb342cf83a65d1e790383b174f8af4efaafbbaa6dee3ade"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\hook-interactions.mjs",
+      "sha256": "212a7cee9430ff27aa6d88fea788307ad479726488aefb3ce30355f37000fad7"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\managed-owner.mjs",
+      "sha256": "af5b5a215e6efb6ea7c688c8f038f0db5e3ae4933c43cfc68cdc1be1bb11a9fa"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\native-mcp-coordinator.mjs",
+      "sha256": "4ffc8f54e518591eb04074244fea605e175541d3e8fefd5f384adbbeb50614be"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\native-mcp-context.mjs",
+      "sha256": "6b25fb7e8d9f56205586442f36c03478dc9c6630baa986ca73e404d6102a9d59"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\native-mcp-transport.mjs",
+      "sha256": "aa1868a29c3f64e2c402084cb951bab5eb84084e1a8bff8872a2336d244b8180"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\takeover-worker.mjs",
+      "sha256": "01e9e334631d779d88db3c2ffbe4dfccaaf2e58d83102a602b670ca7920699f1"
+    },
+    {
+      "file": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\stage\\terminal-chat\\process-created.mjs",
+      "sha256": "6959a3bc3c6f20248ab38e43537ee3966738ea818117a8b11b6448143676af69"
+    }
+  ]
+}

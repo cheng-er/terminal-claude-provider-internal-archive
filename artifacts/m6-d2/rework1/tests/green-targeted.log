@@ -1,0 +1,21 @@
+✔ I-2 manual gives all real scenarios, failure criteria and review-bound switch/renew/rollback commands (1.212ms)
+✔ M-1 README points certificate rotation to renew-tls without contradictory separate-cycle wording (0.3312ms)
+✔ M-4 portable evidence includes raw stop timestamps, journals and cycle before/after hash tables (2.0991ms)
+✔ M-5 report corrects previous stop-owner bypass and separates auxiliary S11 from tool-owned main stop (0.3116ms)
+✔ I-1 apply accepts only verified coordinator shutdown appends and terminal metadata (8690.855ms)
+✔ I-1 rollback accepts only verified coordinator shutdown appends and terminal metadata (9890.914ms)
+✔ I-1 renew-tls accepts only verified coordinator shutdown appends and terminal metadata (12124.1522ms)
+✔ I-1 rejects shutdown mutation foreign (2721.1715ms)
+✔ I-1 rejects shutdown mutation prefix (2610.3963ms)
+✔ I-1 rejects shutdown mutation event (2615.7122ms)
+✔ I-1 rejects shutdown mutation token (2582.9467ms)
+✔ M-2 expired trust keeps product refusal and gives a copyable renewal command; CLI exposes safe next (11373.8936ms)
+✔ M-3 rollback-tls cannot mark an interrupted partial full rollback as applied (16652.7146ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69434.5674

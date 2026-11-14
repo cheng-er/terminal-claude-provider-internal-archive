@@ -1,0 +1,17 @@
+✔ I-1 apply accepts only verified coordinator shutdown appends and terminal metadata (7935.4596ms)
+✔ I-1 rollback accepts only verified coordinator shutdown appends and terminal metadata (10419.7868ms)
+✔ I-1 renew-tls accepts only verified coordinator shutdown appends and terminal metadata (11712.8994ms)
+✔ I-1 rejects shutdown mutation foreign (2622.5676ms)
+✔ I-1 rejects shutdown mutation prefix (2721.7768ms)
+✔ I-1 rejects shutdown mutation event (2721.76ms)
+✔ I-1 rejects shutdown mutation token (2722.3512ms)
+✔ M-2 expired trust keeps product refusal and gives a copyable renewal command; CLI exposes safe next (11273.4191ms)
+✔ M-3 rollback-tls cannot mark an interrupted partial full rollback as applied (16129.1376ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 68357.2224

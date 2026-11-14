@@ -1,0 +1,7 @@
+PASS real apply stopped PID 29308 in 7141 ms
+PASS real renew-tls stopped PID 28840 in 7966 ms
+PASS real rollback stopped PID 17516 in 6720 ms
+PASS real negative foreign
+PASS real negative prefix
+PASS real negative event
+REAL_CYCLE_COMPLETE

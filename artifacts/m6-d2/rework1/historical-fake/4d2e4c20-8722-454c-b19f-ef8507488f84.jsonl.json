@@ -1,0 +1,60 @@
+{
+  "fakeOnly": true,
+  "originalFileSha256": "9f6c6e40e89ca90472528e9c32a0541f9419ec7f63093e5d7f00c5ca14463cd8",
+  "rows": [
+    {
+      "originalLineSha256": "9b91e64d0960ad0b3cb056311a377b3575013cd1f8a9dad51b94464671e2a4ab",
+      "record": {
+        "type": "user",
+        "uuid": "4d2ef9ac-e1a5-4a23-b06f-379011f9dd25",
+        "sessionId": "4d2e4c20-8722-454c-b19f-ef8507488f84",
+        "timestamp": "2026-11-14T03:11:36.178Z",
+        "message": {
+          "role": "user",
+          "content": "M6_RUN_MCP"
+        }
+      }
+    },
+    {
+      "originalLineSha256": "c81d95ef02feb1869bdbf2455a90203b32d545acd4ab6ebfa3e46b68f7456824",
+      "record": {
+        "type": "assistant",
+        "uuid": "a0f3dd67-2ecd-4b13-afd9-796291a700ca",
+        "sessionId": "4d2e4c20-8722-454c-b19f-ef8507488f84",
+        "timestamp": "2026-11-14T03:11:37.442Z",
+        "message": {
+          "role": "assistant",
+          "content": "Synthetic terminal MCP finished",
+          "stop_reason": "end_turn"
+        }
+      }
+    },
+    {
+      "originalLineSha256": "179fd76b9ad64763c7296915a266d33610e8938560b1e74b170c25beaf59de3f",
+      "record": {
+        "type": "user",
+        "uuid": "ccbabc4d-eab1-49d3-9fc3-cf245aecd843",
+        "sessionId": "4d2e4c20-8722-454c-b19f-ef8507488f84",
+        "timestamp": "2026-11-14T03:11:43.246Z",
+        "message": {
+          "role": "user",
+          "content": "D2 short fake"
+        }
+      }
+    },
+    {
+      "originalLineSha256": "2776b537759643c1fbb9ebb99f1a8614ea9e1e821eeb6793d3db74403a33487b",
+      "record": {
+        "type": "assistant",
+        "uuid": "ad536f4c-cddc-4960-984b-8bddcb49ca8d",
+        "sessionId": "4d2e4c20-8722-454c-b19f-ef8507488f84",
+        "timestamp": "2026-11-14T03:11:48.261Z",
+        "message": {
+          "role": "assistant",
+          "content": "Synthetic completed",
+          "stop_reason": "end_turn"
+        }
+      }
+    }
+  ]
+}

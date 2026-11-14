@@ -1,0 +1,18 @@
+{
+    "records":  [
+                    {
+                        "replicaRootsRemaining":  0,
+                        "root":  "D:\\CCSwitch\\tmp\\d2-r1-1113-6bc217ad",
+                        "remainingOwnedProcesses":  0,
+                        "allocatedPortListeners":  0
+                    },
+                    {
+                        "replicaRootsRemaining":  0,
+                        "root":  "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8",
+                        "remainingOwnedProcesses":  0,
+                        "allocatedPortListeners":  0
+                    }
+                ],
+    "ok":  true,
+    "at":  "2026-11-14T05:30:34.0509675Z"
+}

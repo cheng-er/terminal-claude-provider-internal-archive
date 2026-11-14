@@ -1,0 +1,43 @@
+{
+    "greenTargeted":  {
+                          "exitCode":  0,
+                          "fail":  0,
+                          "pass":  13,
+                          "tests":  13,
+                          "skipped":  0,
+                          "log":  "green-targeted.log"
+                      },
+    "red":  {
+                "exitCode":  1,
+                "fail":  9,
+                "pass":  4,
+                "tests":  13,
+                "skipped":  0,
+                "engineAndDocs":  "Unmodified 4b098f7, tests added before fixes",
+                "log":  "red-baseline.log"
+            },
+    "baseline":  "4b098f7cafef27ff52954303dea2d81fc6676439",
+    "baselineInitiallyClean":  true,
+    "firstRealAttempt":  {
+                             "exitCode":  1,
+                             "journal":  "failed-first-real.json",
+                             "restored":  true,
+                             "log":  "real-cycle.log"
+                         },
+    "supplementalRed":  {
+                            "exitCode":  1,
+                            "engine":  "Intermediate I-1 fix before owner deletion whitelist; missing actual product shutdown write discovered in first real attempt",
+                            "fail":  1,
+                            "pass":  0,
+                            "tests":  1,
+                            "log":  "red-interaction-owner.log"
+                        },
+    "finalRealAttempt":  {
+                             "rejectedNegativeCases":  3,
+                             "realModelTurns":  0,
+                             "exitCode":  0,
+                             "toolStops":  3,
+                             "mainPreStopHarnessUsed":  false,
+                             "log":  "real-cycle-second.log"
+                         }
+}

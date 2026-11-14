@@ -1,0 +1,12 @@
+✔ I-2 manual gives all real scenarios, failure criteria and review-bound switch/renew/rollback commands (1.3568ms)
+✔ M-1 README points certificate rotation to renew-tls without contradictory separate-cycle wording (0.3372ms)
+✔ M-4 portable evidence includes raw stop timestamps, journals and cycle before/after hash tables (2.1819ms)
+✔ M-5 report corrects previous stop-owner bypass and separates auxiliary S11 from tool-owned main stop (0.3193ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 83.3636

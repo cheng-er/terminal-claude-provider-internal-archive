@@ -1,0 +1,11 @@
+{
+  "source": "C:\\Users\\程环宇\\.paseo\\plugins\\better-paseo\\b47e0134-520a-4bcb-a87d-38a27f8eda02\\checkout",
+  "files": 3794,
+  "treeSha256": "8fe79ce1d734bcfeeee774f96bad875c081d23cc6a067dd441fcf3cb3adb1f85",
+  "sourceAndCopyMatch": true,
+  "credentialLikeValues": false,
+  "localConfigArtifacts": false,
+  "valuesPrinted": false,
+  "executed": false,
+  "reason": "Read-only original plugin code copy to preserve approved homomorphic enabled plugin entry; no user configuration or credentials copied."
+}

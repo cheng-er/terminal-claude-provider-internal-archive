@@ -1,0 +1,82 @@
+{
+  "ok": true,
+  "at": "2026-11-14T05:26:06.5961839Z",
+  "realModelTurns": 0,
+  "roots": [
+    {
+      "removed": [
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-6bc217ad\\Paseo",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-6bc217ad\\tools",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-6bc217ad\\plugins",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-6bc217ad\\home",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-6bc217ad\\main\\install",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-6bc217ad\\main\\settings.json",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-6bc217ad\\main\\config.json"
+      ],
+      "ownerMarkerUnchanged": true,
+      "remainingOwnedProcesses": 0,
+      "root": "D:\\CCSwitch\\tmp\\d2-r1-1113-6bc217ad",
+      "allocatedPortListeners": 0,
+      "protectedBackupAndPrivateRetained": true,
+      "transactions": [
+        {
+          "installRestored": true,
+          "status": "rolledBack",
+          "name": "main",
+          "installFiles": 271
+        }
+      ]
+    },
+    {
+      "removed": [
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\Paseo",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\tools",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\plugins",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\home",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\main\\install",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\main\\settings.json",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\main\\config.json",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-event\\install",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-event\\settings.json",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-event\\config.json",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-foreign\\install",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-foreign\\settings.json",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-foreign\\config.json",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-prefix\\install",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-prefix\\settings.json",
+        "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8\\negative-prefix\\config.json"
+      ],
+      "ownerMarkerUnchanged": true,
+      "remainingOwnedProcesses": 0,
+      "root": "D:\\CCSwitch\\tmp\\d2-r1-1113-02af41c8",
+      "allocatedPortListeners": 0,
+      "protectedBackupAndPrivateRetained": true,
+      "transactions": [
+        {
+          "installRestored": true,
+          "status": "rolledBack",
+          "name": "main",
+          "installFiles": 271
+        },
+        {
+          "installRestored": true,
+          "status": "rolledBack",
+          "name": "negative-event",
+          "installFiles": 271
+        },
+        {
+          "installRestored": true,
+          "status": "rolledBack",
+          "name": "negative-foreign",
+          "installFiles": 271
+        },
+        {
+          "installRestored": true,
+          "status": "rolledBack",
+          "name": "negative-prefix",
+          "installFiles": 271
+        }
+      ]
+    }
+  ]
+}

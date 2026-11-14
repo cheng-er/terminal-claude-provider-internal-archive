@@ -1,0 +1,215 @@
+{
+  "fakeOnly": true,
+  "originalFileSha256": "3dac7d67bf38dac04f21b050e5574eadc71c6a08cd68aa8f2783df19399ec2f0",
+  "rows": [
+    {
+      "originalLineSha256": "14959876d3f6987e0111a2bd29f3de684266172e9b462bb45c51b0a905211bb8",
+      "record": {
+        "event": "started-process",
+        "pid": 37416,
+        "agentId": "9bf226d3-04b4-4b14-923d-5088797a2aeb",
+        "runId": "e955f7c6-f4c2-4118-bc9d-6ff5b82954ea",
+        "mcpConfigPresent": true,
+        "nodeExtraCaCertsKeys": 1,
+        "nodeExtraCaCertsMatchesRunCa": true
+      }
+    },
+    {
+      "originalLineSha256": "0e59a4a22bb46578a2d231ede71f3e20a9236d18e6505efe3c2793caea3f966b",
+      "record": {
+        "event": "started",
+        "pid": 37416,
+        "agentId": "9bf226d3-04b4-4b14-923d-5088797a2aeb",
+        "runId": "e955f7c6-f4c2-4118-bc9d-6ff5b82954ea"
+      }
+    },
+    {
+      "originalLineSha256": "c65d16d17394113e8ca39266c1a5a63db6a888c76790d044f565124a439fd33a",
+      "record": {
+        "event": "mcp-finished",
+        "pid": 37416,
+        "agentId": "9bf226d3-04b4-4b14-923d-5088797a2aeb",
+        "runId": "e955f7c6-f4c2-4118-bc9d-6ff5b82954ea",
+        "code": 0
+      }
+    },
+    {
+      "originalLineSha256": "0e59a4a22bb46578a2d231ede71f3e20a9236d18e6505efe3c2793caea3f966b",
+      "record": {
+        "event": "started",
+        "pid": 37416,
+        "agentId": "9bf226d3-04b4-4b14-923d-5088797a2aeb",
+        "runId": "e955f7c6-f4c2-4118-bc9d-6ff5b82954ea"
+      }
+    },
+    {
+      "originalLineSha256": "3f7f4ae06d472bc4042d40f4fc457f6402549b947b170cfffb0c2535531ac762",
+      "record": {
+        "event": "completed",
+        "pid": 37416,
+        "agentId": "9bf226d3-04b4-4b14-923d-5088797a2aeb",
+        "runId": "e955f7c6-f4c2-4118-bc9d-6ff5b82954ea"
+      }
+    },
+    {
+      "originalLineSha256": "5843e36bf33717130c3917ef8b3bf009edecf74745aa734bc22289e93aad4df0",
+      "record": {
+        "event": "exited",
+        "pid": 37416,
+        "agentId": "9bf226d3-04b4-4b14-923d-5088797a2aeb",
+        "runId": "e955f7c6-f4c2-4118-bc9d-6ff5b82954ea"
+      }
+    },
+    {
+      "originalLineSha256": "22227128015b5f90b96c8d3306c75c474d8b8dd74b00386bf6901e473929031f",
+      "record": {
+        "event": "started-process",
+        "pid": 36988,
+        "agentId": "2eb59b93-0720-4a3a-bd25-bbfa95671b73",
+        "runId": "07eda17f-2cdf-423f-b808-b0addb891b03",
+        "mcpConfigPresent": true,
+        "nodeExtraCaCertsKeys": 1,
+        "nodeExtraCaCertsMatchesRunCa": true
+      }
+    },
+    {
+      "originalLineSha256": "fbd42a39c62c77f7e6b4a8212821411d9b505f542d9447ad1869dd3702d12bdf",
+      "record": {
+        "event": "started",
+        "pid": 36988,
+        "agentId": "2eb59b93-0720-4a3a-bd25-bbfa95671b73",
+        "runId": "07eda17f-2cdf-423f-b808-b0addb891b03"
+      }
+    },
+    {
+      "originalLineSha256": "f6fdd7d381f7a816e48ebcbd86046bc313bb582b4367ab50bebc33fd20354387",
+      "record": {
+        "event": "mcp-finished",
+        "pid": 36988,
+        "agentId": "2eb59b93-0720-4a3a-bd25-bbfa95671b73",
+        "runId": "07eda17f-2cdf-423f-b808-b0addb891b03",
+        "code": 0
+      }
+    },
+    {
+      "originalLineSha256": "fbd42a39c62c77f7e6b4a8212821411d9b505f542d9447ad1869dd3702d12bdf",
+      "record": {
+        "event": "started",
+        "pid": 36988,
+        "agentId": "2eb59b93-0720-4a3a-bd25-bbfa95671b73",
+        "runId": "07eda17f-2cdf-423f-b808-b0addb891b03"
+      }
+    },
+    {
+      "originalLineSha256": "6c57e3c5ab10cf6485c0f70329e48f4aa3c861c9c68c8ac61958f78aa1715286",
+      "record": {
+        "event": "completed",
+        "pid": 36988,
+        "agentId": "2eb59b93-0720-4a3a-bd25-bbfa95671b73",
+        "runId": "07eda17f-2cdf-423f-b808-b0addb891b03"
+      }
+    },
+    {
+      "originalLineSha256": "7022a19dfba6e932db7974657050df70eecab630fdbb7e133bc0da01e62cb29d",
+      "record": {
+        "event": "exited",
+        "pid": 36988,
+        "agentId": "2eb59b93-0720-4a3a-bd25-bbfa95671b73",
+        "runId": "07eda17f-2cdf-423f-b808-b0addb891b03"
+      }
+    },
+    {
+      "originalLineSha256": "53f2704a62dd054aec339a1b135c67dbba5885c0b51919ce0a270a5c516eaaf1",
+      "record": {
+        "event": "started-process",
+        "pid": 36760,
+        "agentId": "c561a7b8-4dcf-4d0c-8462-9c912fc1d8e3",
+        "runId": "621de45f-6d8c-4485-9730-e8065e89a22f",
+        "mcpConfigPresent": true,
+        "nodeExtraCaCertsKeys": 1,
+        "nodeExtraCaCertsMatchesRunCa": true
+      }
+    },
+    {
+      "originalLineSha256": "c909ed5da345e7b8527237e3faa3473536b5437762dea72a3a2f9e813787817d",
+      "record": {
+        "event": "started",
+        "pid": 36760,
+        "agentId": "c561a7b8-4dcf-4d0c-8462-9c912fc1d8e3",
+        "runId": "621de45f-6d8c-4485-9730-e8065e89a22f"
+      }
+    },
+    {
+      "originalLineSha256": "480ee0d52906ba44b348850e63b4de8aac9d07882b075de69d5488fbcd186877",
+      "record": {
+        "event": "mcp-finished",
+        "pid": 36760,
+        "agentId": "c561a7b8-4dcf-4d0c-8462-9c912fc1d8e3",
+        "runId": "621de45f-6d8c-4485-9730-e8065e89a22f",
+        "code": 0
+      }
+    },
+    {
+      "originalLineSha256": "c909ed5da345e7b8527237e3faa3473536b5437762dea72a3a2f9e813787817d",
+      "record": {
+        "event": "started",
+        "pid": 36760,
+        "agentId": "c561a7b8-4dcf-4d0c-8462-9c912fc1d8e3",
+        "runId": "621de45f-6d8c-4485-9730-e8065e89a22f"
+      }
+    },
+    {
+      "originalLineSha256": "40a7fcf767484968dc7e6c5c9d3cb450da49d117df5dd1df09185f07ed64b118",
+      "record": {
+        "event": "completed",
+        "pid": 36760,
+        "agentId": "c561a7b8-4dcf-4d0c-8462-9c912fc1d8e3",
+        "runId": "621de45f-6d8c-4485-9730-e8065e89a22f"
+      }
+    },
+    {
+      "originalLineSha256": "df533e34d33c99637005455970bc3e87f7a87bf646ed820fbf7098ac84757bbb",
+      "record": {
+        "event": "exited",
+        "pid": 36760,
+        "agentId": "c561a7b8-4dcf-4d0c-8462-9c912fc1d8e3",
+        "runId": "621de45f-6d8c-4485-9730-e8065e89a22f"
+      }
+    },
+    {
+      "originalLineSha256": "40e6f2618f8a8dcd552f44de7b5c8df2267aaf94266b2b310afd7b77666273ff",
+      "record": {
+        "event": "started-process",
+        "pid": 4064,
+        "runId": "104bad76-9ee4-4883-b776-5928cfd940f0",
+        "mcpConfigPresent": false,
+        "nodeExtraCaCertsKeys": 0,
+        "nodeExtraCaCertsMatchesRunCa": null
+      }
+    },
+    {
+      "originalLineSha256": "342f6fd9986c03f05f13d96d1bfde10c6ae308d6c9fd94bd0686f198688c35fe",
+      "record": {
+        "event": "started",
+        "pid": 4064,
+        "runId": "104bad76-9ee4-4883-b776-5928cfd940f0"
+      }
+    },
+    {
+      "originalLineSha256": "677cd0280f7424d2940d95c37b58f644243247f62becc1c4d0de8dae847c0ef0",
+      "record": {
+        "event": "completed",
+        "pid": 4064,
+        "runId": "104bad76-9ee4-4883-b776-5928cfd940f0"
+      }
+    },
+    {
+      "originalLineSha256": "24ad32f8f05315ce19c6ea82f3ec0a0fa185f79873de79878debca9b5e97034a",
+      "record": {
+        "event": "exited",
+        "pid": 4064,
+        "runId": "104bad76-9ee4-4883-b776-5928cfd940f0"
+      }
+    }
+  ]
+}

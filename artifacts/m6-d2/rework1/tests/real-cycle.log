@@ -1,0 +1,28 @@
+node : file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/pla
+tform.mjs:11
+所在位置 行:2 字符: 1
++ node deploy/d2-rework1-real.mjs *> 'D:/CCSwitch/RemoteAgent/jobs/coll ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (file:///C:/User...platform.mjs:11:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+export const fail=code=>{throw Object.assign(Error(code),{code});};
+                                             ^
+
+Error: STALE_REGISTRY
+    at fail (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/depl
+oy/platform.mjs:11:46)
+    at registryAfterStop (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy
+-d1-1113/deploy/engine.mjs:238:46)
+    at file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/eng
+ine.mjs:297:30
+    at withRegistryLock (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-
+d1-1113/deploy/platform.mjs:120:119)
+    at async Module.apply (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deplo
+y-d1-1113/deploy/engine.mjs:296:5)
+    at async file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/depl
+oy/d2-rework1-real.mjs:32:144 {
+  code: 'STALE_REGISTRY'
+}
+
+Node.js v26.13.0

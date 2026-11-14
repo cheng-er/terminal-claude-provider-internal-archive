@@ -142,10 +142,12 @@ async function start(){
 }
 function assertOwned(pid){const row=read('processes.json').findLast(r=>r.pid===pid),now=p.processIdentity(pid);if(!row||!now||row.createdAt!==now.createdAt||row.commandSha256!==now.commandSha256||pid===30336)throw Error('PROCESS_IDENTITY_MISMATCH');return row;}
 async function stopOwner(){
+  // Auxiliary cleanup only. Main deployment/renewal/rollback must stop their
+  // own live coordinator inside the engine transaction (D2 rework I-1).
   recordAllOwned();const s=read('spec.json'),lockFile=path.join(s.registry,'coordinator.lock');if(!fs.existsSync(lockFile))return;
   const lock=JSON.parse(fs.readFileSync(lockFile));assertOwned(lock.pid);const request=path.join(s.registry,'stop-request.json'),started=Date.now();fs.writeFileSync(request,JSON.stringify({token:lock.token}));
   while(Date.now()-started<120000){let current;try{current=p.processIdentity(lock.pid);}catch(e){if(e.code!=='PROCESS_IDENTITY_INCOMPLETE')throw e;current='unknown';}
-    if(current===null&&!fs.existsSync(lockFile)){if(fs.existsSync(request)&&JSON.parse(fs.readFileSync(request)).token===lock.token)fs.unlinkSync(request);write('owner-stop.json',{ok:true,pid:lock.pid,createdAt:lock.createdAt??null,stopElapsedMs:Date.now()-started,forced:false,at:new Date().toISOString()});return;}await new Promise(r=>setTimeout(r,500));}throw Error('OWNED_COORDINATOR_STOP_TIMEOUT');
+    if(current===null&&!fs.existsSync(lockFile)){if(fs.existsSync(request)&&JSON.parse(fs.readFileSync(request)).token===lock.token)fs.unlinkSync(request);write('owner-stop.json',{ok:true,auxiliaryOnly:true,pid:lock.pid,createdAt:lock.createdAt??null,stopElapsedMs:Date.now()-started,forced:false,at:new Date().toISOString()});return;}await new Promise(r=>setTimeout(r,500));}throw Error('OWNED_COORDINATOR_STOP_TIMEOUT');
 }
 function recordDaemonTree(){
   const start=read('daemon-start.json');assertOwned(start.pid);

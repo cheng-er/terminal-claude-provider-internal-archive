@@ -1,0 +1,33 @@
+{
+  "fakeOnly": true,
+  "originalFileSha256": "10c6a1d8bae1b7d96d12765daa8270af7d3e6d415e4baa7e5ec5edd19814360a",
+  "rows": [
+    {
+      "originalLineSha256": "9a64138763d74dd66f1b1218b93a3a7a89a58f897f211a7747c88d461211a7e3",
+      "record": {
+        "type": "user",
+        "uuid": "6df963d6-4592-4b9e-b440-690b2b434c85",
+        "sessionId": "b12fe30e-c205-4305-a867-a71b7c0a11e9",
+        "timestamp": "2026-11-14T03:58:07.185Z",
+        "message": {
+          "role": "user",
+          "content": "D2 old fake"
+        }
+      }
+    },
+    {
+      "originalLineSha256": "6367532459e47527af3308b34054fccc9f894a6ec0674662fd4d41e1a5cda3c8",
+      "record": {
+        "type": "assistant",
+        "uuid": "8c729692-2923-44a4-b083-4cbbc10de83d",
+        "sessionId": "b12fe30e-c205-4305-a867-a71b7c0a11e9",
+        "timestamp": "2026-11-14T03:58:12.199Z",
+        "message": {
+          "role": "assistant",
+          "content": "Synthetic completed",
+          "stop_reason": "end_turn"
+        }
+      }
+    }
+  ]
+}

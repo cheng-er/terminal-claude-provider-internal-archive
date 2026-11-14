@@ -1,0 +1,2046 @@
+[
+  {
+    "cycle": "cycle-01",
+    "status": "rolledBack",
+    "rows": [
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\home\\.claude\\settings.json",
+        "cycleStartSha256": "37a852dc5eb583909a3ce23862eb33d3d528820ceed692d7aca19fb83da62762",
+        "restoredSha256AccordingToJournal": "37a852dc5eb583909a3ce23862eb33d3d528820ceed692d7aca19fb83da62762",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\activity.mjs",
+        "cycleStartSha256": "e038c398bbac9c603c36dfd4cfa823be01cd55123bf23cda416944b7fa87ce32",
+        "restoredSha256AccordingToJournal": "e038c398bbac9c603c36dfd4cfa823be01cd55123bf23cda416944b7fa87ce32",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\bridge.mjs",
+        "cycleStartSha256": "00fb5e21a8a41c3be03a0dab5ee1f74227f4195f96592554f071cf8169afe6fa",
+        "restoredSha256AccordingToJournal": "00fb5e21a8a41c3be03a0dab5ee1f74227f4195f96592554f071cf8169afe6fa",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\coordinator.mjs",
+        "cycleStartSha256": "ccc425b34dd212025d2f39ea50928a9c61c420a54190fb0248b9d2f35361b0ef",
+        "restoredSha256AccordingToJournal": "ccc425b34dd212025d2f39ea50928a9c61c420a54190fb0248b9d2f35361b0ef",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\delivery.mjs",
+        "cycleStartSha256": "3fc319b470b942da2f94fee77ee5b499b2d9b8c9807a65e25ebd9e128997c58e",
+        "restoredSha256AccordingToJournal": "3fc319b470b942da2f94fee77ee5b499b2d9b8c9807a65e25ebd9e128997c58e",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\deployment.mjs",
+        "cycleStartSha256": "e572fd73bfb9f9bc05a7e09811cb5e132a678422e979ea3502f60bc1704064fb",
+        "restoredSha256AccordingToJournal": "e572fd73bfb9f9bc05a7e09811cb5e132a678422e979ea3502f60bc1704064fb",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook\\register.mjs",
+        "cycleStartSha256": "1286e6a9b21f68259cd40b3683f2a8fb160abc7638ee12df14163bf2b70b9852",
+        "restoredSha256AccordingToJournal": "1286e6a9b21f68259cd40b3683f2a8fb160abc7638ee12df14163bf2b70b9852",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook-server.mjs",
+        "cycleStartSha256": "850333c3f0dfc53eb75b8f089b5aeb36cd9089255584ce468840263bbb0bb997",
+        "restoredSha256AccordingToJournal": "850333c3f0dfc53eb75b8f089b5aeb36cd9089255584ce468840263bbb0bb997",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\launch-spec.mjs",
+        "cycleStartSha256": "0c6d954762101066d07eb6abc509f4b0e8ade996bc8303470cc69939dc6d0e92",
+        "restoredSha256AccordingToJournal": "0c6d954762101066d07eb6abc509f4b0e8ade996bc8303470cc69939dc6d0e92",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-bridge.mjs",
+        "cycleStartSha256": "a60af8aa1ce9b377a4f476e76982c6cd44071416e7c291f5297da2bca845ce44",
+        "restoredSha256AccordingToJournal": "a60af8aa1ce9b377a4f476e76982c6cd44071416e7c291f5297da2bca845ce44",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-contract.mjs",
+        "cycleStartSha256": "e9a9c4d32b5d96e3d77d3e59fe6a5234aceb35a391ac2fc33ceb9f2a15248fe2",
+        "restoredSha256AccordingToJournal": "e9a9c4d32b5d96e3d77d3e59fe6a5234aceb35a391ac2fc33ceb9f2a15248fe2",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-launcher.mjs",
+        "cycleStartSha256": "0faab83c88e2e432c7480ab52a88f9eb1ff56a6997ed9e1ccd53f333d787cae8",
+        "restoredSha256AccordingToJournal": "0faab83c88e2e432c7480ab52a88f9eb1ff56a6997ed9e1ccd53f333d787cae8",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-notice.mjs",
+        "cycleStartSha256": "4e16476532fdfa03529f8f6253b44578f2219301a6a9e089bd10ba0994381d6f",
+        "restoredSha256AccordingToJournal": "4e16476532fdfa03529f8f6253b44578f2219301a6a9e089bd10ba0994381d6f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-owner.mjs",
+        "cycleStartSha256": "47beb5e2ee80b5dcbe8571e98a571c534b106958bd97a35178ead02a182d1db8",
+        "restoredSha256AccordingToJournal": "47beb5e2ee80b5dcbe8571e98a571c534b106958bd97a35178ead02a182d1db8",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\MANAGED.md",
+        "cycleStartSha256": "9bb7735bc42c6757a7dd98e2860a285f045aa0b9a629e064573154e1620ac858",
+        "restoredSha256AccordingToJournal": "9bb7735bc42c6757a7dd98e2860a285f045aa0b9a629e064573154e1620ac858",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\recovery-access.mjs",
+        "cycleStartSha256": "05ddcc2435f855fc597bbcd9900912c81cbbd9099ce6bdad98cdc1dace8fe5e7",
+        "restoredSha256AccordingToJournal": "05ddcc2435f855fc597bbcd9900912c81cbbd9099ce6bdad98cdc1dace8fe5e7",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\streaming.mjs",
+        "cycleStartSha256": "a36182c2b8c7da82900620ce4a17e8f539cd3b6fbdc52241374a08226c8d48e1",
+        "restoredSha256AccordingToJournal": "a36182c2b8c7da82900620ce4a17e8f539cd3b6fbdc52241374a08226c8d48e1",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\takeover-worker.mjs",
+        "cycleStartSha256": "efbcf9718020dceb856301ed722c08d0065b04df12351e2cf04ec6f5780ecd1f",
+        "restoredSha256AccordingToJournal": "efbcf9718020dceb856301ed722c08d0065b04df12351e2cf04ec6f5780ecd1f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\takeover.mjs",
+        "cycleStartSha256": "03ba0978a4f992b45cc1a249e6d08c31cbe7cb2536a0d7b024ed85fc02b93200",
+        "restoredSha256AccordingToJournal": "03ba0978a4f992b45cc1a249e6d08c31cbe7cb2536a0d7b024ed85fc02b93200",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\usage.mjs",
+        "cycleStartSha256": "cc06b081666c4db169aac8eeee9dede8644dcab4ff3f4b9b353571827e67bca9",
+        "restoredSha256AccordingToJournal": "cc06b081666c4db169aac8eeee9dede8644dcab4ff3f4b9b353571827e67bca9",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\index.js",
+        "cycleStartSha256": "5802ef5727ae3a7444b935a1df9c93fbc236909f2743cb598532d1c953479323",
+        "restoredSha256AccordingToJournal": "5802ef5727ae3a7444b935a1df9c93fbc236909f2743cb598532d1c953479323",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\legacy-workspaces.js",
+        "cycleStartSha256": "13f6f871251b3d4c4c28ba02c3333b0d5ab4419b1cbe6f75b1cea7e7634d1277",
+        "restoredSha256AccordingToJournal": "13f6f871251b3d4c4c28ba02c3333b0d5ab4419b1cbe6f75b1cea7e7634d1277",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\owned.js",
+        "cycleStartSha256": "ff54c49919d431e994bec21b86784ac9116083a792140d89c28177179675bc91",
+        "restoredSha256AccordingToJournal": "ff54c49919d431e994bec21b86784ac9116083a792140d89c28177179675bc91",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\daemon-client-websocket-transport.js",
+        "cycleStartSha256": "8a9bb656ba2c3f1a709fcb93598d6e95c1c30102c3e18381c501200cca9188ce",
+        "restoredSha256AccordingToJournal": "8a9bb656ba2c3f1a709fcb93598d6e95c1c30102c3e18381c501200cca9188ce",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\daemon-client.js",
+        "cycleStartSha256": "ec9286a70b759d0dabaf4e3b29680ed3739e4bd1300d019026d487a399500a17",
+        "restoredSha256AccordingToJournal": "ec9286a70b759d0dabaf4e3b29680ed3739e4bd1300d019026d487a399500a17",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\hosts\\index.js",
+        "cycleStartSha256": "6a0f3046203302b5b34764a93ffd7a7b855410b5b4a6162d58b8d757b921a43f",
+        "restoredSha256AccordingToJournal": "6a0f3046203302b5b34764a93ffd7a7b855410b5b4a6162d58b8d757b921a43f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\index.js",
+        "cycleStartSha256": "bc6b3fc31ab502c08efb72540e546adb988c627286e6509f3c21ef8ebb818e67",
+        "restoredSha256AccordingToJournal": "bc6b3fc31ab502c08efb72540e546adb988c627286e6509f3c21ef8ebb818e67",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\package.json",
+        "cycleStartSha256": "ca972c1b48531852d70921b19c5586b8770b25aac4e1f59840523269aa16e1ec",
+        "restoredSha256AccordingToJournal": "ca972c1b48531852d70921b19c5586b8770b25aac4e1f59840523269aa16e1ec",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\agent-profile.js",
+        "cycleStartSha256": "07fb9cb22a0662d4c0c1c646354f4640cd85448312820e80471ce9c257db17de",
+        "restoredSha256AccordingToJournal": "07fb9cb22a0662d4c0c1c646354f4640cd85448312820e80471ce9c257db17de",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\agent-state-bucket.js",
+        "cycleStartSha256": "aff323aa517122b4361e5462b7ac971c5ae79d30190d0bee8f17c9c072364b25",
+        "restoredSha256AccordingToJournal": "aff323aa517122b4361e5462b7ac971c5ae79d30190d0bee8f17c9c072364b25",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\demux.js",
+        "cycleStartSha256": "a80942e0f7eba0ca1beb2a0c5650cfafd7959fed44b09baf423b2012405493ac",
+        "restoredSha256AccordingToJournal": "a80942e0f7eba0ca1beb2a0c5650cfafd7959fed44b09baf423b2012405493ac",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\index.js",
+        "cycleStartSha256": "0da9fa0ea809af8f89b81af1041586192e6211fa06c2df047aa6fa777e788e0c",
+        "restoredSha256AccordingToJournal": "0da9fa0ea809af8f89b81af1041586192e6211fa06c2df047aa6fa777e788e0c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\chunked-transport.js",
+        "cycleStartSha256": "cdddfc4c7343fa6a144ee7c8dda64921c9edb13eed62981e430e9920aeca9420",
+        "restoredSha256AccordingToJournal": "cdddfc4c7343fa6a144ee7c8dda64921c9edb13eed62981e430e9920aeca9420",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\client-capabilities.js",
+        "cycleStartSha256": "6d94ae3794ee47f4734580395ccf30216eb64ba40d1f22bbea2a6ec4f4955b15",
+        "restoredSha256AccordingToJournal": "6d94ae3794ee47f4734580395ccf30216eb64ba40d1f22bbea2a6ec4f4955b15",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\generated\\validation\\ws-outbound-schema-metadata.js",
+        "cycleStartSha256": "2f54062687857d47831c1f7edf6dd50c037f4ef9477bbe98a208613f7bf4192c",
+        "restoredSha256AccordingToJournal": "2f54062687857d47831c1f7edf6dd50c037f4ef9477bbe98a208613f7bf4192c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\generated\\validation\\ws-outbound.aot.js",
+        "cycleStartSha256": "14dfb82305bb4f28e1eebafcb0697940690ff226e274eef5cb048cf1747b7613",
+        "restoredSha256AccordingToJournal": "14dfb82305bb4f28e1eebafcb0697940690ff226e274eef5cb048cf1747b7613",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\hosts.js",
+        "cycleStartSha256": "71ff0c690c6bf5848806118620f7ca9dbb6b1df9232f06c64a6e1f613148bfaa",
+        "restoredSha256AccordingToJournal": "71ff0c690c6bf5848806118620f7ca9dbb6b1df9232f06c64a6e1f613148bfaa",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\messages.js",
+        "cycleStartSha256": "7fae4753f56af42b9c418904d191eeb63339e0caebc52493864602009098b589",
+        "restoredSha256AccordingToJournal": "7fae4753f56af42b9c418904d191eeb63339e0caebc52493864602009098b589",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\schedule\\types.js",
+        "cycleStartSha256": "923ea27323008d7ae37731b3c6fd019bb510ff123216eb19dfe65186bd2a62bc",
+        "restoredSha256AccordingToJournal": "923ea27323008d7ae37731b3c6fd019bb510ff123216eb19dfe65186bd2a62bc",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\package.json",
+        "cycleStartSha256": "ea3dde139d602497a3b6ebb193a2faf077df46f92f0194f6e05c286877f16a0c",
+        "restoredSha256AccordingToJournal": "ea3dde139d602497a3b6ebb193a2faf077df46f92f0194f6e05c286877f16a0c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\dist\\secure-channel.js",
+        "cycleStartSha256": "a62be800ea55fdf9b24c6f8fdec61d7d2033e4418c6e639dc38956ccda66cf38",
+        "restoredSha256AccordingToJournal": "a62be800ea55fdf9b24c6f8fdec61d7d2033e4418c6e639dc38956ccda66cf38",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\package.json",
+        "cycleStartSha256": "2727693eae52493d198667fcb6ee63798d11230624ce4db990497288f5534251",
+        "restoredSha256AccordingToJournal": "2727693eae52493d198667fcb6ee63798d11230624ce4db990497288f5534251",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\NOTICE",
+        "cycleStartSha256": "a4c98be44afce7436ea320a7057543524959a668695c650f58b8ee29f455ef4c",
+        "restoredSha256AccordingToJournal": "a4c98be44afce7436ea320a7057543524959a668695c650f58b8ee29f455ef4c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\VERSION.json",
+        "cycleStartSha256": "88dc1acbcb260614fd42d9313d29387f9529a3304175171eb96ef789a3faad15",
+        "restoredSha256AccordingToJournal": "88dc1acbcb260614fd42d9313d29387f9529a3304175171eb96ef789a3faad15",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor-sync.mjs",
+        "cycleStartSha256": "2b6d23fb52620c157a71be6553a778883db9705cf84a28e589f2edc7ed0ea1ee",
+        "restoredSha256AccordingToJournal": "2b6d23fb52620c157a71be6553a778883db9705cf84a28e589f2edc7ed0ea1ee",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\agent-launch-runtime.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook-request-target.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\model-manifest-probe.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-cli-admission.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-identity.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-admission.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-context.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-coordinator.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-launch-trust.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-open.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-private-config.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-refresh.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-registry-tls.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-tls-listener.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-transport.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration-cli.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration-export.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-run-guard.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\index.server.ts",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\paseo-plugin.json",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\lifecycle.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\prompt-binding.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\transport.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider-persistence.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\traditional-config.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\compat\\legacy-provider-options.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\diff\\index.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\diff\\stream.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\diff.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\plugin.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\option-controls.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-registry\\terminal-chat-runtime.json",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-runtime.json",
+        "cycleStartSha256": "87407dc7702517ae6474a41f36ad25157103d922e76ecf8e5f9e6ceb324a3e7a",
+        "restoredSha256AccordingToJournal": "87407dc7702517ae6474a41f36ad25157103d922e76ecf8e5f9e6ceb324a3e7a",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\home\\.paseo\\config.json",
+        "cycleStartSha256": "77493a2299eb9985e30ec179f386a0dff67da89ffd17e80e9f441a7e532ab72a",
+        "restoredSha256AccordingToJournal": "77493a2299eb9985e30ec179f386a0dff67da89ffd17e80e9f441a7e532ab72a",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\backup-manifest.json",
+        "cycleStartSha256": "7bb332b1716589c49c0d4ba6d732597ac4248d0606c8023f274e4f6a80366e80",
+        "restoredSha256AccordingToJournal": "7bb332b1716589c49c0d4ba6d732597ac4248d0606c8023f274e4f6a80366e80",
+        "allOpsUndone": true
+      }
+    ],
+    "method": "Original journal inverse and verified protected before objects; prior copies were already removed, not a new physical after measurement."
+  },
+  {
+    "cycle": "cycle-02",
+    "status": "rolledBack",
+    "rows": [
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\home\\.claude\\settings.json",
+        "cycleStartSha256": "25ab3d43a064db7f4813adeb787760fd05b275a9bf77ec550d5537ee1fbf4e8a",
+        "restoredSha256AccordingToJournal": "25ab3d43a064db7f4813adeb787760fd05b275a9bf77ec550d5537ee1fbf4e8a",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\activity.mjs",
+        "cycleStartSha256": "e038c398bbac9c603c36dfd4cfa823be01cd55123bf23cda416944b7fa87ce32",
+        "restoredSha256AccordingToJournal": "e038c398bbac9c603c36dfd4cfa823be01cd55123bf23cda416944b7fa87ce32",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\bridge.mjs",
+        "cycleStartSha256": "00fb5e21a8a41c3be03a0dab5ee1f74227f4195f96592554f071cf8169afe6fa",
+        "restoredSha256AccordingToJournal": "00fb5e21a8a41c3be03a0dab5ee1f74227f4195f96592554f071cf8169afe6fa",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\coordinator.mjs",
+        "cycleStartSha256": "ccc425b34dd212025d2f39ea50928a9c61c420a54190fb0248b9d2f35361b0ef",
+        "restoredSha256AccordingToJournal": "ccc425b34dd212025d2f39ea50928a9c61c420a54190fb0248b9d2f35361b0ef",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\delivery.mjs",
+        "cycleStartSha256": "3fc319b470b942da2f94fee77ee5b499b2d9b8c9807a65e25ebd9e128997c58e",
+        "restoredSha256AccordingToJournal": "3fc319b470b942da2f94fee77ee5b499b2d9b8c9807a65e25ebd9e128997c58e",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\deployment.mjs",
+        "cycleStartSha256": "e572fd73bfb9f9bc05a7e09811cb5e132a678422e979ea3502f60bc1704064fb",
+        "restoredSha256AccordingToJournal": "e572fd73bfb9f9bc05a7e09811cb5e132a678422e979ea3502f60bc1704064fb",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook\\register.mjs",
+        "cycleStartSha256": "1286e6a9b21f68259cd40b3683f2a8fb160abc7638ee12df14163bf2b70b9852",
+        "restoredSha256AccordingToJournal": "1286e6a9b21f68259cd40b3683f2a8fb160abc7638ee12df14163bf2b70b9852",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook-server.mjs",
+        "cycleStartSha256": "850333c3f0dfc53eb75b8f089b5aeb36cd9089255584ce468840263bbb0bb997",
+        "restoredSha256AccordingToJournal": "850333c3f0dfc53eb75b8f089b5aeb36cd9089255584ce468840263bbb0bb997",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\launch-spec.mjs",
+        "cycleStartSha256": "0c6d954762101066d07eb6abc509f4b0e8ade996bc8303470cc69939dc6d0e92",
+        "restoredSha256AccordingToJournal": "0c6d954762101066d07eb6abc509f4b0e8ade996bc8303470cc69939dc6d0e92",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-bridge.mjs",
+        "cycleStartSha256": "a60af8aa1ce9b377a4f476e76982c6cd44071416e7c291f5297da2bca845ce44",
+        "restoredSha256AccordingToJournal": "a60af8aa1ce9b377a4f476e76982c6cd44071416e7c291f5297da2bca845ce44",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-contract.mjs",
+        "cycleStartSha256": "e9a9c4d32b5d96e3d77d3e59fe6a5234aceb35a391ac2fc33ceb9f2a15248fe2",
+        "restoredSha256AccordingToJournal": "e9a9c4d32b5d96e3d77d3e59fe6a5234aceb35a391ac2fc33ceb9f2a15248fe2",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-launcher.mjs",
+        "cycleStartSha256": "0faab83c88e2e432c7480ab52a88f9eb1ff56a6997ed9e1ccd53f333d787cae8",
+        "restoredSha256AccordingToJournal": "0faab83c88e2e432c7480ab52a88f9eb1ff56a6997ed9e1ccd53f333d787cae8",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-notice.mjs",
+        "cycleStartSha256": "4e16476532fdfa03529f8f6253b44578f2219301a6a9e089bd10ba0994381d6f",
+        "restoredSha256AccordingToJournal": "4e16476532fdfa03529f8f6253b44578f2219301a6a9e089bd10ba0994381d6f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-owner.mjs",
+        "cycleStartSha256": "47beb5e2ee80b5dcbe8571e98a571c534b106958bd97a35178ead02a182d1db8",
+        "restoredSha256AccordingToJournal": "47beb5e2ee80b5dcbe8571e98a571c534b106958bd97a35178ead02a182d1db8",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\MANAGED.md",
+        "cycleStartSha256": "9bb7735bc42c6757a7dd98e2860a285f045aa0b9a629e064573154e1620ac858",
+        "restoredSha256AccordingToJournal": "9bb7735bc42c6757a7dd98e2860a285f045aa0b9a629e064573154e1620ac858",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\recovery-access.mjs",
+        "cycleStartSha256": "05ddcc2435f855fc597bbcd9900912c81cbbd9099ce6bdad98cdc1dace8fe5e7",
+        "restoredSha256AccordingToJournal": "05ddcc2435f855fc597bbcd9900912c81cbbd9099ce6bdad98cdc1dace8fe5e7",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\streaming.mjs",
+        "cycleStartSha256": "a36182c2b8c7da82900620ce4a17e8f539cd3b6fbdc52241374a08226c8d48e1",
+        "restoredSha256AccordingToJournal": "a36182c2b8c7da82900620ce4a17e8f539cd3b6fbdc52241374a08226c8d48e1",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\takeover-worker.mjs",
+        "cycleStartSha256": "efbcf9718020dceb856301ed722c08d0065b04df12351e2cf04ec6f5780ecd1f",
+        "restoredSha256AccordingToJournal": "efbcf9718020dceb856301ed722c08d0065b04df12351e2cf04ec6f5780ecd1f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\takeover.mjs",
+        "cycleStartSha256": "03ba0978a4f992b45cc1a249e6d08c31cbe7cb2536a0d7b024ed85fc02b93200",
+        "restoredSha256AccordingToJournal": "03ba0978a4f992b45cc1a249e6d08c31cbe7cb2536a0d7b024ed85fc02b93200",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\usage.mjs",
+        "cycleStartSha256": "cc06b081666c4db169aac8eeee9dede8644dcab4ff3f4b9b353571827e67bca9",
+        "restoredSha256AccordingToJournal": "cc06b081666c4db169aac8eeee9dede8644dcab4ff3f4b9b353571827e67bca9",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\index.js",
+        "cycleStartSha256": "5802ef5727ae3a7444b935a1df9c93fbc236909f2743cb598532d1c953479323",
+        "restoredSha256AccordingToJournal": "5802ef5727ae3a7444b935a1df9c93fbc236909f2743cb598532d1c953479323",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\legacy-workspaces.js",
+        "cycleStartSha256": "13f6f871251b3d4c4c28ba02c3333b0d5ab4419b1cbe6f75b1cea7e7634d1277",
+        "restoredSha256AccordingToJournal": "13f6f871251b3d4c4c28ba02c3333b0d5ab4419b1cbe6f75b1cea7e7634d1277",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\owned.js",
+        "cycleStartSha256": "ff54c49919d431e994bec21b86784ac9116083a792140d89c28177179675bc91",
+        "restoredSha256AccordingToJournal": "ff54c49919d431e994bec21b86784ac9116083a792140d89c28177179675bc91",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\daemon-client-websocket-transport.js",
+        "cycleStartSha256": "8a9bb656ba2c3f1a709fcb93598d6e95c1c30102c3e18381c501200cca9188ce",
+        "restoredSha256AccordingToJournal": "8a9bb656ba2c3f1a709fcb93598d6e95c1c30102c3e18381c501200cca9188ce",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\daemon-client.js",
+        "cycleStartSha256": "ec9286a70b759d0dabaf4e3b29680ed3739e4bd1300d019026d487a399500a17",
+        "restoredSha256AccordingToJournal": "ec9286a70b759d0dabaf4e3b29680ed3739e4bd1300d019026d487a399500a17",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\hosts\\index.js",
+        "cycleStartSha256": "6a0f3046203302b5b34764a93ffd7a7b855410b5b4a6162d58b8d757b921a43f",
+        "restoredSha256AccordingToJournal": "6a0f3046203302b5b34764a93ffd7a7b855410b5b4a6162d58b8d757b921a43f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\index.js",
+        "cycleStartSha256": "bc6b3fc31ab502c08efb72540e546adb988c627286e6509f3c21ef8ebb818e67",
+        "restoredSha256AccordingToJournal": "bc6b3fc31ab502c08efb72540e546adb988c627286e6509f3c21ef8ebb818e67",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\package.json",
+        "cycleStartSha256": "ca972c1b48531852d70921b19c5586b8770b25aac4e1f59840523269aa16e1ec",
+        "restoredSha256AccordingToJournal": "ca972c1b48531852d70921b19c5586b8770b25aac4e1f59840523269aa16e1ec",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\agent-profile.js",
+        "cycleStartSha256": "07fb9cb22a0662d4c0c1c646354f4640cd85448312820e80471ce9c257db17de",
+        "restoredSha256AccordingToJournal": "07fb9cb22a0662d4c0c1c646354f4640cd85448312820e80471ce9c257db17de",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\agent-state-bucket.js",
+        "cycleStartSha256": "aff323aa517122b4361e5462b7ac971c5ae79d30190d0bee8f17c9c072364b25",
+        "restoredSha256AccordingToJournal": "aff323aa517122b4361e5462b7ac971c5ae79d30190d0bee8f17c9c072364b25",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\demux.js",
+        "cycleStartSha256": "a80942e0f7eba0ca1beb2a0c5650cfafd7959fed44b09baf423b2012405493ac",
+        "restoredSha256AccordingToJournal": "a80942e0f7eba0ca1beb2a0c5650cfafd7959fed44b09baf423b2012405493ac",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\index.js",
+        "cycleStartSha256": "0da9fa0ea809af8f89b81af1041586192e6211fa06c2df047aa6fa777e788e0c",
+        "restoredSha256AccordingToJournal": "0da9fa0ea809af8f89b81af1041586192e6211fa06c2df047aa6fa777e788e0c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\chunked-transport.js",
+        "cycleStartSha256": "cdddfc4c7343fa6a144ee7c8dda64921c9edb13eed62981e430e9920aeca9420",
+        "restoredSha256AccordingToJournal": "cdddfc4c7343fa6a144ee7c8dda64921c9edb13eed62981e430e9920aeca9420",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\client-capabilities.js",
+        "cycleStartSha256": "6d94ae3794ee47f4734580395ccf30216eb64ba40d1f22bbea2a6ec4f4955b15",
+        "restoredSha256AccordingToJournal": "6d94ae3794ee47f4734580395ccf30216eb64ba40d1f22bbea2a6ec4f4955b15",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\generated\\validation\\ws-outbound-schema-metadata.js",
+        "cycleStartSha256": "2f54062687857d47831c1f7edf6dd50c037f4ef9477bbe98a208613f7bf4192c",
+        "restoredSha256AccordingToJournal": "2f54062687857d47831c1f7edf6dd50c037f4ef9477bbe98a208613f7bf4192c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\generated\\validation\\ws-outbound.aot.js",
+        "cycleStartSha256": "14dfb82305bb4f28e1eebafcb0697940690ff226e274eef5cb048cf1747b7613",
+        "restoredSha256AccordingToJournal": "14dfb82305bb4f28e1eebafcb0697940690ff226e274eef5cb048cf1747b7613",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\hosts.js",
+        "cycleStartSha256": "71ff0c690c6bf5848806118620f7ca9dbb6b1df9232f06c64a6e1f613148bfaa",
+        "restoredSha256AccordingToJournal": "71ff0c690c6bf5848806118620f7ca9dbb6b1df9232f06c64a6e1f613148bfaa",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\messages.js",
+        "cycleStartSha256": "7fae4753f56af42b9c418904d191eeb63339e0caebc52493864602009098b589",
+        "restoredSha256AccordingToJournal": "7fae4753f56af42b9c418904d191eeb63339e0caebc52493864602009098b589",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\schedule\\types.js",
+        "cycleStartSha256": "923ea27323008d7ae37731b3c6fd019bb510ff123216eb19dfe65186bd2a62bc",
+        "restoredSha256AccordingToJournal": "923ea27323008d7ae37731b3c6fd019bb510ff123216eb19dfe65186bd2a62bc",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\package.json",
+        "cycleStartSha256": "ea3dde139d602497a3b6ebb193a2faf077df46f92f0194f6e05c286877f16a0c",
+        "restoredSha256AccordingToJournal": "ea3dde139d602497a3b6ebb193a2faf077df46f92f0194f6e05c286877f16a0c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\dist\\secure-channel.js",
+        "cycleStartSha256": "a62be800ea55fdf9b24c6f8fdec61d7d2033e4418c6e639dc38956ccda66cf38",
+        "restoredSha256AccordingToJournal": "a62be800ea55fdf9b24c6f8fdec61d7d2033e4418c6e639dc38956ccda66cf38",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\package.json",
+        "cycleStartSha256": "2727693eae52493d198667fcb6ee63798d11230624ce4db990497288f5534251",
+        "restoredSha256AccordingToJournal": "2727693eae52493d198667fcb6ee63798d11230624ce4db990497288f5534251",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\NOTICE",
+        "cycleStartSha256": "a4c98be44afce7436ea320a7057543524959a668695c650f58b8ee29f455ef4c",
+        "restoredSha256AccordingToJournal": "a4c98be44afce7436ea320a7057543524959a668695c650f58b8ee29f455ef4c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\VERSION.json",
+        "cycleStartSha256": "88dc1acbcb260614fd42d9313d29387f9529a3304175171eb96ef789a3faad15",
+        "restoredSha256AccordingToJournal": "88dc1acbcb260614fd42d9313d29387f9529a3304175171eb96ef789a3faad15",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor-sync.mjs",
+        "cycleStartSha256": "2b6d23fb52620c157a71be6553a778883db9705cf84a28e589f2edc7ed0ea1ee",
+        "restoredSha256AccordingToJournal": "2b6d23fb52620c157a71be6553a778883db9705cf84a28e589f2edc7ed0ea1ee",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\agent-launch-runtime.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook-request-target.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\model-manifest-probe.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-cli-admission.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-identity.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-admission.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-context.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-coordinator.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-launch-trust.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-open.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-private-config.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-refresh.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-registry-tls.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-tls-listener.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-transport.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration-cli.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration-export.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-run-guard.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\index.server.ts",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\paseo-plugin.json",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\lifecycle.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\prompt-binding.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\transport.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider-persistence.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\traditional-config.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\compat\\legacy-provider-options.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\diff\\index.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\diff\\stream.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\diff.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\plugin.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\option-controls.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-registry\\terminal-chat-runtime.json",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-runtime.json",
+        "cycleStartSha256": "f6c0801bbcff3ea5caf83a06c3105cb629b09c6e98f2430eb03cff57a690c3b9",
+        "restoredSha256AccordingToJournal": "f6c0801bbcff3ea5caf83a06c3105cb629b09c6e98f2430eb03cff57a690c3b9",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\home\\.paseo\\config.json",
+        "cycleStartSha256": "0fba614b8d6cd0d4b27435c25cda92f5be02db22894d2b89e20967b92326c77b",
+        "restoredSha256AccordingToJournal": "0fba614b8d6cd0d4b27435c25cda92f5be02db22894d2b89e20967b92326c77b",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\backup-manifest.json",
+        "cycleStartSha256": "ca57a430d5a9b258ce9a926139255ecc822bada4a10be86e849f4ac74149fbd4",
+        "restoredSha256AccordingToJournal": "ca57a430d5a9b258ce9a926139255ecc822bada4a10be86e849f4ac74149fbd4",
+        "allOpsUndone": true
+      }
+    ],
+    "method": "Original journal inverse and verified protected before objects; prior copies were already removed, not a new physical after measurement."
+  },
+  {
+    "cycle": "cycle-03",
+    "status": "rolledBack",
+    "rows": [
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\home\\.claude\\settings.json",
+        "cycleStartSha256": "25ab3d43a064db7f4813adeb787760fd05b275a9bf77ec550d5537ee1fbf4e8a",
+        "restoredSha256AccordingToJournal": "25ab3d43a064db7f4813adeb787760fd05b275a9bf77ec550d5537ee1fbf4e8a",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\activity.mjs",
+        "cycleStartSha256": "e038c398bbac9c603c36dfd4cfa823be01cd55123bf23cda416944b7fa87ce32",
+        "restoredSha256AccordingToJournal": "e038c398bbac9c603c36dfd4cfa823be01cd55123bf23cda416944b7fa87ce32",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\bridge.mjs",
+        "cycleStartSha256": "00fb5e21a8a41c3be03a0dab5ee1f74227f4195f96592554f071cf8169afe6fa",
+        "restoredSha256AccordingToJournal": "00fb5e21a8a41c3be03a0dab5ee1f74227f4195f96592554f071cf8169afe6fa",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\coordinator.mjs",
+        "cycleStartSha256": "ccc425b34dd212025d2f39ea50928a9c61c420a54190fb0248b9d2f35361b0ef",
+        "restoredSha256AccordingToJournal": "ccc425b34dd212025d2f39ea50928a9c61c420a54190fb0248b9d2f35361b0ef",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\delivery.mjs",
+        "cycleStartSha256": "3fc319b470b942da2f94fee77ee5b499b2d9b8c9807a65e25ebd9e128997c58e",
+        "restoredSha256AccordingToJournal": "3fc319b470b942da2f94fee77ee5b499b2d9b8c9807a65e25ebd9e128997c58e",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\deployment.mjs",
+        "cycleStartSha256": "e572fd73bfb9f9bc05a7e09811cb5e132a678422e979ea3502f60bc1704064fb",
+        "restoredSha256AccordingToJournal": "e572fd73bfb9f9bc05a7e09811cb5e132a678422e979ea3502f60bc1704064fb",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook\\register.mjs",
+        "cycleStartSha256": "1286e6a9b21f68259cd40b3683f2a8fb160abc7638ee12df14163bf2b70b9852",
+        "restoredSha256AccordingToJournal": "1286e6a9b21f68259cd40b3683f2a8fb160abc7638ee12df14163bf2b70b9852",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook-server.mjs",
+        "cycleStartSha256": "850333c3f0dfc53eb75b8f089b5aeb36cd9089255584ce468840263bbb0bb997",
+        "restoredSha256AccordingToJournal": "850333c3f0dfc53eb75b8f089b5aeb36cd9089255584ce468840263bbb0bb997",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\launch-spec.mjs",
+        "cycleStartSha256": "0c6d954762101066d07eb6abc509f4b0e8ade996bc8303470cc69939dc6d0e92",
+        "restoredSha256AccordingToJournal": "0c6d954762101066d07eb6abc509f4b0e8ade996bc8303470cc69939dc6d0e92",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-bridge.mjs",
+        "cycleStartSha256": "a60af8aa1ce9b377a4f476e76982c6cd44071416e7c291f5297da2bca845ce44",
+        "restoredSha256AccordingToJournal": "a60af8aa1ce9b377a4f476e76982c6cd44071416e7c291f5297da2bca845ce44",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-contract.mjs",
+        "cycleStartSha256": "e9a9c4d32b5d96e3d77d3e59fe6a5234aceb35a391ac2fc33ceb9f2a15248fe2",
+        "restoredSha256AccordingToJournal": "e9a9c4d32b5d96e3d77d3e59fe6a5234aceb35a391ac2fc33ceb9f2a15248fe2",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-launcher.mjs",
+        "cycleStartSha256": "0faab83c88e2e432c7480ab52a88f9eb1ff56a6997ed9e1ccd53f333d787cae8",
+        "restoredSha256AccordingToJournal": "0faab83c88e2e432c7480ab52a88f9eb1ff56a6997ed9e1ccd53f333d787cae8",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-notice.mjs",
+        "cycleStartSha256": "4e16476532fdfa03529f8f6253b44578f2219301a6a9e089bd10ba0994381d6f",
+        "restoredSha256AccordingToJournal": "4e16476532fdfa03529f8f6253b44578f2219301a6a9e089bd10ba0994381d6f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-owner.mjs",
+        "cycleStartSha256": "47beb5e2ee80b5dcbe8571e98a571c534b106958bd97a35178ead02a182d1db8",
+        "restoredSha256AccordingToJournal": "47beb5e2ee80b5dcbe8571e98a571c534b106958bd97a35178ead02a182d1db8",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\MANAGED.md",
+        "cycleStartSha256": "9bb7735bc42c6757a7dd98e2860a285f045aa0b9a629e064573154e1620ac858",
+        "restoredSha256AccordingToJournal": "9bb7735bc42c6757a7dd98e2860a285f045aa0b9a629e064573154e1620ac858",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\recovery-access.mjs",
+        "cycleStartSha256": "05ddcc2435f855fc597bbcd9900912c81cbbd9099ce6bdad98cdc1dace8fe5e7",
+        "restoredSha256AccordingToJournal": "05ddcc2435f855fc597bbcd9900912c81cbbd9099ce6bdad98cdc1dace8fe5e7",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\streaming.mjs",
+        "cycleStartSha256": "a36182c2b8c7da82900620ce4a17e8f539cd3b6fbdc52241374a08226c8d48e1",
+        "restoredSha256AccordingToJournal": "a36182c2b8c7da82900620ce4a17e8f539cd3b6fbdc52241374a08226c8d48e1",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\takeover-worker.mjs",
+        "cycleStartSha256": "efbcf9718020dceb856301ed722c08d0065b04df12351e2cf04ec6f5780ecd1f",
+        "restoredSha256AccordingToJournal": "efbcf9718020dceb856301ed722c08d0065b04df12351e2cf04ec6f5780ecd1f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\takeover.mjs",
+        "cycleStartSha256": "03ba0978a4f992b45cc1a249e6d08c31cbe7cb2536a0d7b024ed85fc02b93200",
+        "restoredSha256AccordingToJournal": "03ba0978a4f992b45cc1a249e6d08c31cbe7cb2536a0d7b024ed85fc02b93200",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\usage.mjs",
+        "cycleStartSha256": "cc06b081666c4db169aac8eeee9dede8644dcab4ff3f4b9b353571827e67bca9",
+        "restoredSha256AccordingToJournal": "cc06b081666c4db169aac8eeee9dede8644dcab4ff3f4b9b353571827e67bca9",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\index.js",
+        "cycleStartSha256": "5802ef5727ae3a7444b935a1df9c93fbc236909f2743cb598532d1c953479323",
+        "restoredSha256AccordingToJournal": "5802ef5727ae3a7444b935a1df9c93fbc236909f2743cb598532d1c953479323",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\legacy-workspaces.js",
+        "cycleStartSha256": "13f6f871251b3d4c4c28ba02c3333b0d5ab4419b1cbe6f75b1cea7e7634d1277",
+        "restoredSha256AccordingToJournal": "13f6f871251b3d4c4c28ba02c3333b0d5ab4419b1cbe6f75b1cea7e7634d1277",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\owned.js",
+        "cycleStartSha256": "ff54c49919d431e994bec21b86784ac9116083a792140d89c28177179675bc91",
+        "restoredSha256AccordingToJournal": "ff54c49919d431e994bec21b86784ac9116083a792140d89c28177179675bc91",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\daemon-client-websocket-transport.js",
+        "cycleStartSha256": "8a9bb656ba2c3f1a709fcb93598d6e95c1c30102c3e18381c501200cca9188ce",
+        "restoredSha256AccordingToJournal": "8a9bb656ba2c3f1a709fcb93598d6e95c1c30102c3e18381c501200cca9188ce",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\daemon-client.js",
+        "cycleStartSha256": "ec9286a70b759d0dabaf4e3b29680ed3739e4bd1300d019026d487a399500a17",
+        "restoredSha256AccordingToJournal": "ec9286a70b759d0dabaf4e3b29680ed3739e4bd1300d019026d487a399500a17",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\hosts\\index.js",
+        "cycleStartSha256": "6a0f3046203302b5b34764a93ffd7a7b855410b5b4a6162d58b8d757b921a43f",
+        "restoredSha256AccordingToJournal": "6a0f3046203302b5b34764a93ffd7a7b855410b5b4a6162d58b8d757b921a43f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\index.js",
+        "cycleStartSha256": "bc6b3fc31ab502c08efb72540e546adb988c627286e6509f3c21ef8ebb818e67",
+        "restoredSha256AccordingToJournal": "bc6b3fc31ab502c08efb72540e546adb988c627286e6509f3c21ef8ebb818e67",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\package.json",
+        "cycleStartSha256": "ca972c1b48531852d70921b19c5586b8770b25aac4e1f59840523269aa16e1ec",
+        "restoredSha256AccordingToJournal": "ca972c1b48531852d70921b19c5586b8770b25aac4e1f59840523269aa16e1ec",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\agent-profile.js",
+        "cycleStartSha256": "07fb9cb22a0662d4c0c1c646354f4640cd85448312820e80471ce9c257db17de",
+        "restoredSha256AccordingToJournal": "07fb9cb22a0662d4c0c1c646354f4640cd85448312820e80471ce9c257db17de",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\agent-state-bucket.js",
+        "cycleStartSha256": "aff323aa517122b4361e5462b7ac971c5ae79d30190d0bee8f17c9c072364b25",
+        "restoredSha256AccordingToJournal": "aff323aa517122b4361e5462b7ac971c5ae79d30190d0bee8f17c9c072364b25",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\demux.js",
+        "cycleStartSha256": "a80942e0f7eba0ca1beb2a0c5650cfafd7959fed44b09baf423b2012405493ac",
+        "restoredSha256AccordingToJournal": "a80942e0f7eba0ca1beb2a0c5650cfafd7959fed44b09baf423b2012405493ac",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\index.js",
+        "cycleStartSha256": "0da9fa0ea809af8f89b81af1041586192e6211fa06c2df047aa6fa777e788e0c",
+        "restoredSha256AccordingToJournal": "0da9fa0ea809af8f89b81af1041586192e6211fa06c2df047aa6fa777e788e0c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\chunked-transport.js",
+        "cycleStartSha256": "cdddfc4c7343fa6a144ee7c8dda64921c9edb13eed62981e430e9920aeca9420",
+        "restoredSha256AccordingToJournal": "cdddfc4c7343fa6a144ee7c8dda64921c9edb13eed62981e430e9920aeca9420",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\client-capabilities.js",
+        "cycleStartSha256": "6d94ae3794ee47f4734580395ccf30216eb64ba40d1f22bbea2a6ec4f4955b15",
+        "restoredSha256AccordingToJournal": "6d94ae3794ee47f4734580395ccf30216eb64ba40d1f22bbea2a6ec4f4955b15",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\generated\\validation\\ws-outbound-schema-metadata.js",
+        "cycleStartSha256": "2f54062687857d47831c1f7edf6dd50c037f4ef9477bbe98a208613f7bf4192c",
+        "restoredSha256AccordingToJournal": "2f54062687857d47831c1f7edf6dd50c037f4ef9477bbe98a208613f7bf4192c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\generated\\validation\\ws-outbound.aot.js",
+        "cycleStartSha256": "14dfb82305bb4f28e1eebafcb0697940690ff226e274eef5cb048cf1747b7613",
+        "restoredSha256AccordingToJournal": "14dfb82305bb4f28e1eebafcb0697940690ff226e274eef5cb048cf1747b7613",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\hosts.js",
+        "cycleStartSha256": "71ff0c690c6bf5848806118620f7ca9dbb6b1df9232f06c64a6e1f613148bfaa",
+        "restoredSha256AccordingToJournal": "71ff0c690c6bf5848806118620f7ca9dbb6b1df9232f06c64a6e1f613148bfaa",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\messages.js",
+        "cycleStartSha256": "7fae4753f56af42b9c418904d191eeb63339e0caebc52493864602009098b589",
+        "restoredSha256AccordingToJournal": "7fae4753f56af42b9c418904d191eeb63339e0caebc52493864602009098b589",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\schedule\\types.js",
+        "cycleStartSha256": "923ea27323008d7ae37731b3c6fd019bb510ff123216eb19dfe65186bd2a62bc",
+        "restoredSha256AccordingToJournal": "923ea27323008d7ae37731b3c6fd019bb510ff123216eb19dfe65186bd2a62bc",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\package.json",
+        "cycleStartSha256": "ea3dde139d602497a3b6ebb193a2faf077df46f92f0194f6e05c286877f16a0c",
+        "restoredSha256AccordingToJournal": "ea3dde139d602497a3b6ebb193a2faf077df46f92f0194f6e05c286877f16a0c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\dist\\secure-channel.js",
+        "cycleStartSha256": "a62be800ea55fdf9b24c6f8fdec61d7d2033e4418c6e639dc38956ccda66cf38",
+        "restoredSha256AccordingToJournal": "a62be800ea55fdf9b24c6f8fdec61d7d2033e4418c6e639dc38956ccda66cf38",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\package.json",
+        "cycleStartSha256": "2727693eae52493d198667fcb6ee63798d11230624ce4db990497288f5534251",
+        "restoredSha256AccordingToJournal": "2727693eae52493d198667fcb6ee63798d11230624ce4db990497288f5534251",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\NOTICE",
+        "cycleStartSha256": "a4c98be44afce7436ea320a7057543524959a668695c650f58b8ee29f455ef4c",
+        "restoredSha256AccordingToJournal": "a4c98be44afce7436ea320a7057543524959a668695c650f58b8ee29f455ef4c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\VERSION.json",
+        "cycleStartSha256": "88dc1acbcb260614fd42d9313d29387f9529a3304175171eb96ef789a3faad15",
+        "restoredSha256AccordingToJournal": "88dc1acbcb260614fd42d9313d29387f9529a3304175171eb96ef789a3faad15",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor-sync.mjs",
+        "cycleStartSha256": "2b6d23fb52620c157a71be6553a778883db9705cf84a28e589f2edc7ed0ea1ee",
+        "restoredSha256AccordingToJournal": "2b6d23fb52620c157a71be6553a778883db9705cf84a28e589f2edc7ed0ea1ee",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\agent-launch-runtime.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook-request-target.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\model-manifest-probe.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-cli-admission.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-identity.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-admission.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-context.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-coordinator.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-launch-trust.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-open.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-private-config.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-refresh.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-registry-tls.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-tls-listener.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-transport.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration-cli.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration-export.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-run-guard.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\index.server.ts",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\paseo-plugin.json",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\lifecycle.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\prompt-binding.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\transport.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider-persistence.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\traditional-config.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\compat\\legacy-provider-options.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\diff\\index.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\diff\\stream.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\diff.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\plugin.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\option-controls.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-registry\\terminal-chat-runtime.json",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-runtime.json",
+        "cycleStartSha256": "f6c0801bbcff3ea5caf83a06c3105cb629b09c6e98f2430eb03cff57a690c3b9",
+        "restoredSha256AccordingToJournal": "f6c0801bbcff3ea5caf83a06c3105cb629b09c6e98f2430eb03cff57a690c3b9",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\home\\.paseo\\config.json",
+        "cycleStartSha256": "0fba614b8d6cd0d4b27435c25cda92f5be02db22894d2b89e20967b92326c77b",
+        "restoredSha256AccordingToJournal": "0fba614b8d6cd0d4b27435c25cda92f5be02db22894d2b89e20967b92326c77b",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\backup-manifest.json",
+        "cycleStartSha256": "ca57a430d5a9b258ce9a926139255ecc822bada4a10be86e849f4ac74149fbd4",
+        "restoredSha256AccordingToJournal": "ca57a430d5a9b258ce9a926139255ecc822bada4a10be86e849f4ac74149fbd4",
+        "allOpsUndone": true
+      }
+    ],
+    "method": "Original journal inverse and verified protected before objects; prior copies were already removed, not a new physical after measurement."
+  },
+  {
+    "cycle": "cycle-04",
+    "status": "rolledBack",
+    "rows": [
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\home\\.claude\\settings.json",
+        "cycleStartSha256": "25ab3d43a064db7f4813adeb787760fd05b275a9bf77ec550d5537ee1fbf4e8a",
+        "restoredSha256AccordingToJournal": "25ab3d43a064db7f4813adeb787760fd05b275a9bf77ec550d5537ee1fbf4e8a",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\activity.mjs",
+        "cycleStartSha256": "e038c398bbac9c603c36dfd4cfa823be01cd55123bf23cda416944b7fa87ce32",
+        "restoredSha256AccordingToJournal": "e038c398bbac9c603c36dfd4cfa823be01cd55123bf23cda416944b7fa87ce32",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\bridge.mjs",
+        "cycleStartSha256": "00fb5e21a8a41c3be03a0dab5ee1f74227f4195f96592554f071cf8169afe6fa",
+        "restoredSha256AccordingToJournal": "00fb5e21a8a41c3be03a0dab5ee1f74227f4195f96592554f071cf8169afe6fa",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\coordinator.mjs",
+        "cycleStartSha256": "ccc425b34dd212025d2f39ea50928a9c61c420a54190fb0248b9d2f35361b0ef",
+        "restoredSha256AccordingToJournal": "ccc425b34dd212025d2f39ea50928a9c61c420a54190fb0248b9d2f35361b0ef",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\delivery.mjs",
+        "cycleStartSha256": "3fc319b470b942da2f94fee77ee5b499b2d9b8c9807a65e25ebd9e128997c58e",
+        "restoredSha256AccordingToJournal": "3fc319b470b942da2f94fee77ee5b499b2d9b8c9807a65e25ebd9e128997c58e",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\deployment.mjs",
+        "cycleStartSha256": "e572fd73bfb9f9bc05a7e09811cb5e132a678422e979ea3502f60bc1704064fb",
+        "restoredSha256AccordingToJournal": "e572fd73bfb9f9bc05a7e09811cb5e132a678422e979ea3502f60bc1704064fb",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook\\register.mjs",
+        "cycleStartSha256": "1286e6a9b21f68259cd40b3683f2a8fb160abc7638ee12df14163bf2b70b9852",
+        "restoredSha256AccordingToJournal": "1286e6a9b21f68259cd40b3683f2a8fb160abc7638ee12df14163bf2b70b9852",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook-server.mjs",
+        "cycleStartSha256": "850333c3f0dfc53eb75b8f089b5aeb36cd9089255584ce468840263bbb0bb997",
+        "restoredSha256AccordingToJournal": "850333c3f0dfc53eb75b8f089b5aeb36cd9089255584ce468840263bbb0bb997",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\launch-spec.mjs",
+        "cycleStartSha256": "0c6d954762101066d07eb6abc509f4b0e8ade996bc8303470cc69939dc6d0e92",
+        "restoredSha256AccordingToJournal": "0c6d954762101066d07eb6abc509f4b0e8ade996bc8303470cc69939dc6d0e92",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-bridge.mjs",
+        "cycleStartSha256": "a60af8aa1ce9b377a4f476e76982c6cd44071416e7c291f5297da2bca845ce44",
+        "restoredSha256AccordingToJournal": "a60af8aa1ce9b377a4f476e76982c6cd44071416e7c291f5297da2bca845ce44",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-contract.mjs",
+        "cycleStartSha256": "e9a9c4d32b5d96e3d77d3e59fe6a5234aceb35a391ac2fc33ceb9f2a15248fe2",
+        "restoredSha256AccordingToJournal": "e9a9c4d32b5d96e3d77d3e59fe6a5234aceb35a391ac2fc33ceb9f2a15248fe2",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-launcher.mjs",
+        "cycleStartSha256": "0faab83c88e2e432c7480ab52a88f9eb1ff56a6997ed9e1ccd53f333d787cae8",
+        "restoredSha256AccordingToJournal": "0faab83c88e2e432c7480ab52a88f9eb1ff56a6997ed9e1ccd53f333d787cae8",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-notice.mjs",
+        "cycleStartSha256": "4e16476532fdfa03529f8f6253b44578f2219301a6a9e089bd10ba0994381d6f",
+        "restoredSha256AccordingToJournal": "4e16476532fdfa03529f8f6253b44578f2219301a6a9e089bd10ba0994381d6f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\managed-owner.mjs",
+        "cycleStartSha256": "47beb5e2ee80b5dcbe8571e98a571c534b106958bd97a35178ead02a182d1db8",
+        "restoredSha256AccordingToJournal": "47beb5e2ee80b5dcbe8571e98a571c534b106958bd97a35178ead02a182d1db8",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\MANAGED.md",
+        "cycleStartSha256": "9bb7735bc42c6757a7dd98e2860a285f045aa0b9a629e064573154e1620ac858",
+        "restoredSha256AccordingToJournal": "9bb7735bc42c6757a7dd98e2860a285f045aa0b9a629e064573154e1620ac858",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\recovery-access.mjs",
+        "cycleStartSha256": "05ddcc2435f855fc597bbcd9900912c81cbbd9099ce6bdad98cdc1dace8fe5e7",
+        "restoredSha256AccordingToJournal": "05ddcc2435f855fc597bbcd9900912c81cbbd9099ce6bdad98cdc1dace8fe5e7",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\streaming.mjs",
+        "cycleStartSha256": "a36182c2b8c7da82900620ce4a17e8f539cd3b6fbdc52241374a08226c8d48e1",
+        "restoredSha256AccordingToJournal": "a36182c2b8c7da82900620ce4a17e8f539cd3b6fbdc52241374a08226c8d48e1",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\takeover-worker.mjs",
+        "cycleStartSha256": "efbcf9718020dceb856301ed722c08d0065b04df12351e2cf04ec6f5780ecd1f",
+        "restoredSha256AccordingToJournal": "efbcf9718020dceb856301ed722c08d0065b04df12351e2cf04ec6f5780ecd1f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\takeover.mjs",
+        "cycleStartSha256": "03ba0978a4f992b45cc1a249e6d08c31cbe7cb2536a0d7b024ed85fc02b93200",
+        "restoredSha256AccordingToJournal": "03ba0978a4f992b45cc1a249e6d08c31cbe7cb2536a0d7b024ed85fc02b93200",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\usage.mjs",
+        "cycleStartSha256": "cc06b081666c4db169aac8eeee9dede8644dcab4ff3f4b9b353571827e67bca9",
+        "restoredSha256AccordingToJournal": "cc06b081666c4db169aac8eeee9dede8644dcab4ff3f4b9b353571827e67bca9",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\index.js",
+        "cycleStartSha256": "5802ef5727ae3a7444b935a1df9c93fbc236909f2743cb598532d1c953479323",
+        "restoredSha256AccordingToJournal": "5802ef5727ae3a7444b935a1df9c93fbc236909f2743cb598532d1c953479323",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\legacy-workspaces.js",
+        "cycleStartSha256": "13f6f871251b3d4c4c28ba02c3333b0d5ab4419b1cbe6f75b1cea7e7634d1277",
+        "restoredSha256AccordingToJournal": "13f6f871251b3d4c4c28ba02c3333b0d5ab4419b1cbe6f75b1cea7e7634d1277",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\connection\\owned.js",
+        "cycleStartSha256": "ff54c49919d431e994bec21b86784ac9116083a792140d89c28177179675bc91",
+        "restoredSha256AccordingToJournal": "ff54c49919d431e994bec21b86784ac9116083a792140d89c28177179675bc91",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\daemon-client-websocket-transport.js",
+        "cycleStartSha256": "8a9bb656ba2c3f1a709fcb93598d6e95c1c30102c3e18381c501200cca9188ce",
+        "restoredSha256AccordingToJournal": "8a9bb656ba2c3f1a709fcb93598d6e95c1c30102c3e18381c501200cca9188ce",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\daemon-client.js",
+        "cycleStartSha256": "ec9286a70b759d0dabaf4e3b29680ed3739e4bd1300d019026d487a399500a17",
+        "restoredSha256AccordingToJournal": "ec9286a70b759d0dabaf4e3b29680ed3739e4bd1300d019026d487a399500a17",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\hosts\\index.js",
+        "cycleStartSha256": "6a0f3046203302b5b34764a93ffd7a7b855410b5b4a6162d58b8d757b921a43f",
+        "restoredSha256AccordingToJournal": "6a0f3046203302b5b34764a93ffd7a7b855410b5b4a6162d58b8d757b921a43f",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\index.js",
+        "cycleStartSha256": "bc6b3fc31ab502c08efb72540e546adb988c627286e6509f3c21ef8ebb818e67",
+        "restoredSha256AccordingToJournal": "bc6b3fc31ab502c08efb72540e546adb988c627286e6509f3c21ef8ebb818e67",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\package.json",
+        "cycleStartSha256": "ca972c1b48531852d70921b19c5586b8770b25aac4e1f59840523269aa16e1ec",
+        "restoredSha256AccordingToJournal": "ca972c1b48531852d70921b19c5586b8770b25aac4e1f59840523269aa16e1ec",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\agent-profile.js",
+        "cycleStartSha256": "07fb9cb22a0662d4c0c1c646354f4640cd85448312820e80471ce9c257db17de",
+        "restoredSha256AccordingToJournal": "07fb9cb22a0662d4c0c1c646354f4640cd85448312820e80471ce9c257db17de",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\agent-state-bucket.js",
+        "cycleStartSha256": "aff323aa517122b4361e5462b7ac971c5ae79d30190d0bee8f17c9c072364b25",
+        "restoredSha256AccordingToJournal": "aff323aa517122b4361e5462b7ac971c5ae79d30190d0bee8f17c9c072364b25",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\demux.js",
+        "cycleStartSha256": "a80942e0f7eba0ca1beb2a0c5650cfafd7959fed44b09baf423b2012405493ac",
+        "restoredSha256AccordingToJournal": "a80942e0f7eba0ca1beb2a0c5650cfafd7959fed44b09baf423b2012405493ac",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\index.js",
+        "cycleStartSha256": "0da9fa0ea809af8f89b81af1041586192e6211fa06c2df047aa6fa777e788e0c",
+        "restoredSha256AccordingToJournal": "0da9fa0ea809af8f89b81af1041586192e6211fa06c2df047aa6fa777e788e0c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\chunked-transport.js",
+        "cycleStartSha256": "cdddfc4c7343fa6a144ee7c8dda64921c9edb13eed62981e430e9920aeca9420",
+        "restoredSha256AccordingToJournal": "cdddfc4c7343fa6a144ee7c8dda64921c9edb13eed62981e430e9920aeca9420",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\client-capabilities.js",
+        "cycleStartSha256": "6d94ae3794ee47f4734580395ccf30216eb64ba40d1f22bbea2a6ec4f4955b15",
+        "restoredSha256AccordingToJournal": "6d94ae3794ee47f4734580395ccf30216eb64ba40d1f22bbea2a6ec4f4955b15",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\generated\\validation\\ws-outbound-schema-metadata.js",
+        "cycleStartSha256": "2f54062687857d47831c1f7edf6dd50c037f4ef9477bbe98a208613f7bf4192c",
+        "restoredSha256AccordingToJournal": "2f54062687857d47831c1f7edf6dd50c037f4ef9477bbe98a208613f7bf4192c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\generated\\validation\\ws-outbound.aot.js",
+        "cycleStartSha256": "14dfb82305bb4f28e1eebafcb0697940690ff226e274eef5cb048cf1747b7613",
+        "restoredSha256AccordingToJournal": "14dfb82305bb4f28e1eebafcb0697940690ff226e274eef5cb048cf1747b7613",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\hosts.js",
+        "cycleStartSha256": "71ff0c690c6bf5848806118620f7ca9dbb6b1df9232f06c64a6e1f613148bfaa",
+        "restoredSha256AccordingToJournal": "71ff0c690c6bf5848806118620f7ca9dbb6b1df9232f06c64a6e1f613148bfaa",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\messages.js",
+        "cycleStartSha256": "7fae4753f56af42b9c418904d191eeb63339e0caebc52493864602009098b589",
+        "restoredSha256AccordingToJournal": "7fae4753f56af42b9c418904d191eeb63339e0caebc52493864602009098b589",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\schedule\\types.js",
+        "cycleStartSha256": "923ea27323008d7ae37731b3c6fd019bb510ff123216eb19dfe65186bd2a62bc",
+        "restoredSha256AccordingToJournal": "923ea27323008d7ae37731b3c6fd019bb510ff123216eb19dfe65186bd2a62bc",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\package.json",
+        "cycleStartSha256": "ea3dde139d602497a3b6ebb193a2faf077df46f92f0194f6e05c286877f16a0c",
+        "restoredSha256AccordingToJournal": "ea3dde139d602497a3b6ebb193a2faf077df46f92f0194f6e05c286877f16a0c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\dist\\secure-channel.js",
+        "cycleStartSha256": "a62be800ea55fdf9b24c6f8fdec61d7d2033e4418c6e639dc38956ccda66cf38",
+        "restoredSha256AccordingToJournal": "a62be800ea55fdf9b24c6f8fdec61d7d2033e4418c6e639dc38956ccda66cf38",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\package.json",
+        "cycleStartSha256": "2727693eae52493d198667fcb6ee63798d11230624ce4db990497288f5534251",
+        "restoredSha256AccordingToJournal": "2727693eae52493d198667fcb6ee63798d11230624ce4db990497288f5534251",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\NOTICE",
+        "cycleStartSha256": "a4c98be44afce7436ea320a7057543524959a668695c650f58b8ee29f455ef4c",
+        "restoredSha256AccordingToJournal": "a4c98be44afce7436ea320a7057543524959a668695c650f58b8ee29f455ef4c",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\VERSION.json",
+        "cycleStartSha256": "88dc1acbcb260614fd42d9313d29387f9529a3304175171eb96ef789a3faad15",
+        "restoredSha256AccordingToJournal": "88dc1acbcb260614fd42d9313d29387f9529a3304175171eb96ef789a3faad15",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor-sync.mjs",
+        "cycleStartSha256": "2b6d23fb52620c157a71be6553a778883db9705cf84a28e589f2edc7ed0ea1ee",
+        "restoredSha256AccordingToJournal": "2b6d23fb52620c157a71be6553a778883db9705cf84a28e589f2edc7ed0ea1ee",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\agent-launch-runtime.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\hook-request-target.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\model-manifest-probe.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-cli-admission.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-identity.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-admission.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-context.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-coordinator.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-launch-trust.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-open.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-private-config.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-refresh.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-registry-tls.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-tls-listener.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-mcp-transport.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration-cli.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration-export.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-migration.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\native-run-guard.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\index.server.ts",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\paseo-plugin.json",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\lifecycle.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\prompt-binding.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider\\server\\transport.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\provider-persistence.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\traditional-config.mjs",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\compat\\legacy-provider-options.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\diff\\index.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\dist\\diff\\stream.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\client\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\diff.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\binary-frames\\plugin.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\dist\\option-controls.js",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\protocol\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat\\vendor\\node_modules\\@getpaseo\\relay\\LICENSE",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-registry\\terminal-chat-runtime.json",
+        "cycleStartSha256": null,
+        "restoredSha256AccordingToJournal": null,
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\terminal-chat-runtime.json",
+        "cycleStartSha256": "f6c0801bbcff3ea5caf83a06c3105cb629b09c6e98f2430eb03cff57a690c3b9",
+        "restoredSha256AccordingToJournal": "f6c0801bbcff3ea5caf83a06c3105cb629b09c6e98f2430eb03cff57a690c3b9",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\home\\.paseo\\config.json",
+        "cycleStartSha256": "76b5389d93c8441f36a40574f4a7ececdaa9998186925d9adad51354d833a764",
+        "restoredSha256AccordingToJournal": "76b5389d93c8441f36a40574f4a7ececdaa9998186925d9adad51354d833a764",
+        "allOpsUndone": true
+      },
+      {
+        "file": "D:\\CCSwitch\\tmp\\d2-1113-a2f0d6c4\\terminal-chat-state\\backup-manifest.json",
+        "cycleStartSha256": "97c41300d5fdf861793a5ed89c39e79042a40f982f3ebf3661adb474cfa053d9",
+        "restoredSha256AccordingToJournal": "97c41300d5fdf861793a5ed89c39e79042a40f982f3ebf3661adb474cfa053d9",
+        "allOpsUndone": true
+      }
+    ],
+    "method": "Original journal inverse and verified protected before objects; prior copies were already removed, not a new physical after measurement."
+  }
+]
