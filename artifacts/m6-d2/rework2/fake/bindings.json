@@ -1,0 +1,183 @@
+{
+  "fakeOnly": true,
+  "bindings": [
+    {
+      "file": "old-binding-0.json",
+      "record": {
+        "v": 1,
+        "agentId": "9b9ef81a-33a3-47ed-8137-940f607ef1f2",
+        "acpSessionId": "terminal-a6244283-42cc-43b3-9b98-f2d22441c8bf",
+        "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project",
+        "workspaceId": "wks_d6568f38247c1042",
+        "state": "stopped",
+        "epoch": 1,
+        "pendingOptions": {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "mode": "default"
+        },
+        "title": "D2 R2 old fake 0",
+        "workspaceName": "project",
+        "terminalWorkspaceId": "wks_d81d8ed7331b36d6",
+        "terminalVisible": false,
+        "ownerSuppressed": false,
+        "freshSession": true,
+        "effectiveOptions": {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "mode": "default"
+        },
+        "runId": "9715b371-af6c-49c8-92c5-9b2238282f46",
+        "terminalId": "8aa853eb-b417-4d59-8b5b-d169d50535a1",
+        "launchName": "terminal-claude-9715b371-af6c-49c8-92c5-9b2238282f46",
+        "startedAt": "2026-11-14T06:23:42.071Z",
+        "error": "终端 Claude 已停止，下次发消息时恢复",
+        "terminalName": "终端 Claude · D2 R2 old fake 0",
+        "claudeSessionId": "541885a3-54da-489e-ac20-18c84548e1b6",
+        "transcriptPath": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\fake\\state\\541885a3-54da-489e-ac20-18c84548e1b6.jsonl",
+        "terminalAt": "2026-11-14T06:23:53.045Z"
+      }
+    },
+    {
+      "file": "used-binding-0.json",
+      "record": {
+        "v": 1,
+        "agentId": "8d84a255-27f5-44e7-a5d6-1a69793fc53a",
+        "acpSessionId": "terminal-decb603d-7d17-4974-977f-e78935967d7c",
+        "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project",
+        "workspaceId": "wks_ffd410dac5e14696",
+        "state": "stopped",
+        "epoch": 1,
+        "pendingOptions": {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "mode": "default"
+        },
+        "title": "D2 R2 used fake 0",
+        "workspaceName": "project",
+        "terminalWorkspaceId": "wks_d81d8ed7331b36d6",
+        "terminalVisible": false,
+        "ownerSuppressed": false,
+        "freshSession": true,
+        "effectiveOptions": {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "mode": "default"
+        },
+        "runId": "7bb5aa09-0f29-4a5f-8524-3f374d37bd13",
+        "terminalId": "43f1ac9f-f085-4eaa-af29-2058660ece4a",
+        "launchName": "terminal-claude-7bb5aa09-0f29-4a5f-8524-3f374d37bd13",
+        "startedAt": "2026-11-14T06:21:59.506Z",
+        "error": "终端 Claude 已停止，下次发消息时恢复",
+        "terminalName": "终端 Claude · D2 R2 used fake 0",
+        "nativeMcpLaunchContext": {
+          "version": 1,
+          "runConfig": {
+            "version": 1,
+            "kind": "run-config",
+            "id": "f4a5077b-6ea6-45fa-aa89-5e9f4a8cbf81",
+            "generation": "7346ac8a-8341-4d20-8701-094c21f069a6"
+          },
+          "openGeneration": "1_47ca2026-4378-4ba5-9bd7-f4079fd54f0a:2e7f399d-356b-46f0-9d46-4f2d1de1df5b:d7b2fe1b-2c4a-4bed-85be-1af7ef8fd5ea"
+        },
+        "claudeSessionId": "0602e53d-fbc7-4713-a3d5-77d358c9e836",
+        "transcriptPath": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\fake\\state\\0602e53d-fbc7-4713-a3d5-77d358c9e836.jsonl",
+        "terminalAt": "2026-11-14T06:22:25.882Z"
+      }
+    },
+    {
+      "file": "used-binding-1.json",
+      "record": {
+        "v": 1,
+        "agentId": "b44b2228-0c11-4e08-b23e-92adae0eee91",
+        "acpSessionId": "terminal-32705e51-3979-4d0e-b9ce-93efb1d55e04",
+        "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project",
+        "workspaceId": "wks_221c7143965010fe",
+        "state": "stopped",
+        "epoch": 1,
+        "pendingOptions": {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "mode": "default"
+        },
+        "title": "D2 R2 used fake 1",
+        "workspaceName": "project",
+        "terminalWorkspaceId": "wks_d81d8ed7331b36d6",
+        "terminalVisible": false,
+        "ownerSuppressed": false,
+        "freshSession": true,
+        "effectiveOptions": {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "mode": "default"
+        },
+        "runId": "6dbc1778-1f62-46a4-b8c1-b19caabc96aa",
+        "terminalId": "7188f429-e0fd-40da-8576-c157e00fc909",
+        "launchName": "terminal-claude-6dbc1778-1f62-46a4-b8c1-b19caabc96aa",
+        "startedAt": "2026-11-14T06:22:31.356Z",
+        "error": "终端 Claude 已停止，下次发消息时恢复",
+        "terminalName": "终端 Claude · D2 R2 used fake 1",
+        "nativeMcpLaunchContext": {
+          "version": 1,
+          "runConfig": {
+            "version": 1,
+            "kind": "run-config",
+            "id": "a7456da6-90f1-4779-b09d-b50975eb9ce2",
+            "generation": "48ded686-511d-4a07-b62b-ac9f2f584f10"
+          },
+          "openGeneration": "1_67845e84-34df-437a-a721-d859ccdc64ea:2e7f399d-356b-46f0-9d46-4f2d1de1df5b:d7b2fe1b-2c4a-4bed-85be-1af7ef8fd5ea"
+        },
+        "claudeSessionId": "4813b6f8-088e-4b6a-b35f-290d83e3af49",
+        "transcriptPath": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\fake\\state\\4813b6f8-088e-4b6a-b35f-290d83e3af49.jsonl",
+        "terminalAt": "2026-11-14T06:22:47.539Z"
+      }
+    },
+    {
+      "file": "used-binding-2.json",
+      "record": {
+        "v": 1,
+        "agentId": "0f1eca17-74ca-4b0d-8349-3f33d8ebe336",
+        "acpSessionId": "terminal-dbbce441-d421-456f-bf5b-c476b5c79e11",
+        "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project",
+        "workspaceId": "wks_b401d035c3e2dad5",
+        "state": "stopped",
+        "epoch": 1,
+        "pendingOptions": {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "mode": "default"
+        },
+        "title": "D2 R2 used fake 2",
+        "workspaceName": "project",
+        "terminalWorkspaceId": "wks_d81d8ed7331b36d6",
+        "terminalVisible": false,
+        "ownerSuppressed": false,
+        "freshSession": true,
+        "effectiveOptions": {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "mode": "default"
+        },
+        "runId": "1e9d7c85-a2ff-4448-928d-1ed1a98766a1",
+        "terminalId": "d9d22467-2137-4f33-9e33-5640cb5edc11",
+        "launchName": "terminal-claude-1e9d7c85-a2ff-4448-928d-1ed1a98766a1",
+        "startedAt": "2026-11-14T06:22:52.995Z",
+        "error": "终端 Claude 已停止，下次发消息时恢复",
+        "terminalName": "终端 Claude · D2 R2 used fake 2",
+        "nativeMcpLaunchContext": {
+          "version": 1,
+          "runConfig": {
+            "version": 1,
+            "kind": "run-config",
+            "id": "f14f4b10-3046-4920-a08b-c2dc605603fa",
+            "generation": "c81a89cb-16e6-493f-8796-f5c86afb2637"
+          },
+          "openGeneration": "1_a6241d58-ee04-4128-a60a-4f8a99d7fd83:2e7f399d-356b-46f0-9d46-4f2d1de1df5b:d7b2fe1b-2c4a-4bed-85be-1af7ef8fd5ea"
+        },
+        "claudeSessionId": "4f3c67a8-928f-487b-b327-78cb8020d3b3",
+        "transcriptPath": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\fake\\state\\4f3c67a8-928f-487b-b327-78cb8020d3b3.jsonl",
+        "terminalAt": "2026-11-14T06:23:08.807Z"
+      }
+    }
+  ]
+}

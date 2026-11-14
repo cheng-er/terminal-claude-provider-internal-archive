@@ -1,0 +1,91 @@
+{
+  "sourceSha256": "bdfa4e7489cb2d3d4fdee02d1698e01fb33cf90b99dd75777ca7ae74b59faa31",
+  "rows": [
+    {
+      "type": "user",
+      "uuid": "2c39fb53-22b2-422e-90e3-bcf184c1dea2",
+      "sessionId": "0602e53d-fbc7-4713-a3d5-77d358c9e836",
+      "timestamp": "2026-11-14T06:22:07.295Z",
+      "message": {
+        "role": "user",
+        "content": "D2 R2 fake reply 0"
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "7e37eb43-24a3-4a85-b914-9fa124a4a804",
+      "sessionId": "0602e53d-fbc7-4713-a3d5-77d358c9e836",
+      "timestamp": "2026-11-14T06:22:12.311Z",
+      "message": {
+        "role": "assistant",
+        "content": "Synthetic completed",
+        "stop_reason": "end_turn"
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "b3e9309d-4ddd-49f3-9b87-992f483bd2c4",
+      "sessionId": "0602e53d-fbc7-4713-a3d5-77d358c9e836",
+      "timestamp": "2026-11-14T06:22:13.025Z",
+      "message": {
+        "role": "user",
+        "content": "D2 R2 fake reply 1"
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "3525b1c7-8ca4-42a8-b1ba-d2dcda30fdb9",
+      "sessionId": "0602e53d-fbc7-4713-a3d5-77d358c9e836",
+      "timestamp": "2026-11-14T06:22:18.036Z",
+      "message": {
+        "role": "assistant",
+        "content": "Synthetic completed",
+        "stop_reason": "end_turn"
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "162ed603-5f69-48c9-a023-b9c0b6f42219",
+      "sessionId": "0602e53d-fbc7-4713-a3d5-77d358c9e836",
+      "timestamp": "2026-11-14T06:22:18.189Z",
+      "message": {
+        "role": "user",
+        "content": "<task-notification><task-id>synthetic-child</task-id><status>completed</status><summary>Wake parent</summary></task-notification>"
+      },
+      "origin": {
+        "kind": "task-notification"
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "1bda374d-4288-4f0f-8be7-87859bab6bfb",
+      "sessionId": "0602e53d-fbc7-4713-a3d5-77d358c9e836",
+      "timestamp": "2026-11-14T06:22:23.194Z",
+      "message": {
+        "role": "assistant",
+        "content": "Synthetic completed",
+        "stop_reason": "end_turn"
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "1d2173bb-83d3-4f8e-9ab6-7b1de33f990e",
+      "sessionId": "0602e53d-fbc7-4713-a3d5-77d358c9e836",
+      "timestamp": "2026-11-14T06:22:23.813Z",
+      "message": {
+        "role": "user",
+        "content": "M6_LONG_TASK"
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "b2a20163-4558-43d2-9def-ee44476cb104",
+      "sessionId": "0602e53d-fbc7-4713-a3d5-77d358c9e836",
+      "timestamp": "2026-11-14T06:22:23.936Z",
+      "message": {
+        "role": "user",
+        "content": "[Request interrupted by user]"
+      }
+    }
+  ]
+}

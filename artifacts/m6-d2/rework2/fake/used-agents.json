@@ -1,0 +1,50 @@
+[
+  {
+    "id": "8d84a255-27f5-44e7-a5d6-1a69793fc53a",
+    "persistence": {
+      "provider": "terminal-claude",
+      "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-decb603d-7d17-4974-977f-e78935967d7c\"}}",
+      "metadata": {
+        "pluginProviderPersistence": {
+          "version": 1,
+          "data": {
+            "sessionId": "terminal-decb603d-7d17-4974-977f-e78935967d7c"
+          }
+        },
+        "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project"
+      }
+    }
+  },
+  {
+    "id": "b44b2228-0c11-4e08-b23e-92adae0eee91",
+    "persistence": {
+      "provider": "terminal-claude",
+      "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-32705e51-3979-4d0e-b9ce-93efb1d55e04\"}}",
+      "metadata": {
+        "pluginProviderPersistence": {
+          "version": 1,
+          "data": {
+            "sessionId": "terminal-32705e51-3979-4d0e-b9ce-93efb1d55e04"
+          }
+        },
+        "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project"
+      }
+    }
+  },
+  {
+    "id": "0f1eca17-74ca-4b0d-8349-3f33d8ebe336",
+    "persistence": {
+      "provider": "terminal-claude",
+      "sessionId": "plugin:{\"version\":1,\"data\":{\"sessionId\":\"terminal-dbbce441-d421-456f-bf5b-c476b5c79e11\"}}",
+      "metadata": {
+        "pluginProviderPersistence": {
+          "version": 1,
+          "data": {
+            "sessionId": "terminal-dbbce441-d421-456f-bf5b-c476b5c79e11"
+          }
+        },
+        "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project"
+      }
+    }
+  }
+]

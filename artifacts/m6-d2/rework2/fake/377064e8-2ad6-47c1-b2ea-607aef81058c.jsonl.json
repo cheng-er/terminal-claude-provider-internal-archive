@@ -1,0 +1,71 @@
+{
+  "sourceSha256": "04b832209543a23777c90dfe1a264ef607cb85bf21fe7a3bf3b8c760b00ff731",
+  "rows": [
+    {
+      "type": "user",
+      "uuid": "12fd467a-7c4e-4926-975c-de2ae9fd9e7a",
+      "sessionId": "377064e8-2ad6-47c1-b2ea-607aef81058c",
+      "timestamp": "2026-11-14T06:11:38.590Z",
+      "message": {
+        "role": "user",
+        "content": "D2 R2 fake reply 0"
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "2130bcc0-19a5-4d9e-8719-8b3a6b500757",
+      "sessionId": "377064e8-2ad6-47c1-b2ea-607aef81058c",
+      "timestamp": "2026-11-14T06:11:43.595Z",
+      "message": {
+        "role": "assistant",
+        "content": "Synthetic completed",
+        "stop_reason": "end_turn"
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "36fde29b-0a8b-4b79-b91e-34c451992c67",
+      "sessionId": "377064e8-2ad6-47c1-b2ea-607aef81058c",
+      "timestamp": "2026-11-14T06:11:44.190Z",
+      "message": {
+        "role": "user",
+        "content": "D2 R2 fake reply 1"
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "134a303c-63bc-402f-9842-980a1dbed210",
+      "sessionId": "377064e8-2ad6-47c1-b2ea-607aef81058c",
+      "timestamp": "2026-11-14T06:11:49.207Z",
+      "message": {
+        "role": "assistant",
+        "content": "Synthetic completed",
+        "stop_reason": "end_turn"
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "d5a8b7be-f025-47da-9621-a7ced0d694ae",
+      "sessionId": "377064e8-2ad6-47c1-b2ea-607aef81058c",
+      "timestamp": "2026-11-14T06:11:49.418Z",
+      "message": {
+        "role": "user",
+        "content": "<task-notification><task-id>synthetic-child</task-id><status>completed</status><summary>Wake parent</summary></task-notification>"
+      },
+      "origin": {
+        "kind": "task-notification"
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "76fdde44-61b5-4b9b-b7ed-1a6df86e1d51",
+      "sessionId": "377064e8-2ad6-47c1-b2ea-607aef81058c",
+      "timestamp": "2026-11-14T06:11:54.433Z",
+      "message": {
+        "role": "assistant",
+        "content": "Synthetic completed",
+        "stop_reason": "end_turn"
+      }
+    }
+  ]
+}

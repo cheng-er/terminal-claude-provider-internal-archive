@@ -1,0 +1,40 @@
+{
+    "realModelTurns":  0,
+    "qualifiedMain":  {
+                          "nodeExitCode":  0,
+                          "oldActualInterruptions":  1,
+                          "backgroundNotification":  1,
+                          "newAgents":  3,
+                          "command":  "d2-rework2-live.mjs repeat-main",
+                          "newActualInterruptions":  3,
+                          "log":  "live-physical.log"
+                      },
+    "initialProbe":  {
+                         "notCountedAsFinalPhysicalStopProof":  true,
+                         "command":  "d2-rework2-live.mjs main",
+                         "reason":  "Recorder queried an already exited process after successful daemon shutdown",
+                         "log":  "live.log",
+                         "nodeExitCode":  2
+                     },
+    "firstResume":  {
+                        "nodeExitCode":  2,
+                        "notCountedAsFinalPhysicalStopProof":  true,
+                        "command":  "d2-rework2-live.mjs finish-main",
+                        "mainToolRollbackSucceeded":  true,
+                        "reason":  "Old ACP fake omitted agentId; harness lookup failed after queued cancellation",
+                        "log":  "live-resumed.log"
+                    },
+    "baseline":  "895d0edad45d7fa492dbaadd1f8224accdebb180",
+    "stageChanged":  false,
+    "realClaudeProcesses":  0,
+    "engineChanged":  false,
+    "rotation":  {
+                     "nodeExitCode":  0,
+                     "remainingBytes":  2,
+                     "freshPreviewRollback":  "rolledBack",
+                     "firstRollback":  "STALE_REGISTRY",
+                     "coordinatorGone":  true,
+                     "hooksAfterDenied":  0,
+                     "log":  "rotation.log"
+                 }
+}

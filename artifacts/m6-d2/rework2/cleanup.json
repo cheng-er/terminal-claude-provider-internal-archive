@@ -1,0 +1,24 @@
+{
+  "protectedBackupAndPrivateRetained": true,
+  "at": "2026-11-14T06:34:17.8178445Z",
+  "ok": true,
+  "removed": [
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\Paseo",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\tools",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\plugins",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\home",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\install",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\rotation\\install",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\rotation\\home",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\rotation\\settings.json",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\rotation\\config.json",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\fake\\fake.mjs",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\fake\\terminal-mcp-client.mjs",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\tmp",
+    "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project"
+  ],
+  "remainingOwnedProcesses": 0,
+  "allocatedPortListeners": 0,
+  "root": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72",
+  "ownerMarkerUnchanged": true
+}

@@ -1,0 +1,19 @@
+{
+  "root": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72",
+  "replicaFiles": 261,
+  "replicaTreeSha256": "aec14d738da7986d482cdc9924a41f550872ada5289d774fed8372b296c75363",
+  "plugin": {
+    "source": "C:\\Users\\程环宇\\.paseo\\plugins\\better-paseo\\b47e0134-520a-4bcb-a87d-38a27f8eda02\\checkout",
+    "files": 3794,
+    "sha256": "8fe79ce1d734bcfeeee774f96bad875c081d23cc6a067dd441fcf3cb3adb1f85",
+    "credentialLikeValues": {
+      "redacted": true,
+      "sha256": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+    },
+    "localConfigArtifacts": false
+  },
+  "fakeScriptSha256": "74ca2135c0fce764be080e0e248e8f8f1a70c5bd2063e1d43cfc961855c2bcc5",
+  "realClaudeCopied": false,
+  "realClaudeExecuted": false,
+  "realModelTurns": 0
+}

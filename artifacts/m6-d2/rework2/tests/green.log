@@ -1,0 +1,13 @@
+✔ N-1 actual product logger rotates near 5 MiB without modifying the previous bytes (35.1033ms)
+✔ N-3 rotation during verified shutdown rejects rollback, removes hooks, and fresh preview restores old bytes (21042.6665ms)
+✔ N-2 handbook explains rollback-tls cannot restore applied after full rollback starts (0.7284ms)
+✔ N-3 handbook explains temporary unavailability and re-preview after stale registry or rotation (0.2956ms)
+✔ N-3 hidden terminal /mcp is not a release criterion (0.2657ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21228.329

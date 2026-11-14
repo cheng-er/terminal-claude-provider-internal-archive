@@ -1,0 +1,55 @@
+{
+    "baseline":  "895d0edad45d7fa492dbaadd1f8224accdebb180",
+    "runs":  [
+                 {
+                     "durationMs":  394762.9442,
+                     "node":  "26.13.0",
+                     "cancelled":  0,
+                     "skipped":  0,
+                     "tests":  80,
+                     "fail":  0,
+                     "pass":  80,
+                     "exitCode":  0,
+                     "log":  "system-full.log"
+                 },
+                 {
+                     "durationMs":  460476.8319,
+                     "node":  "24.22.2",
+                     "cancelled":  0,
+                     "skipped":  0,
+                     "tests":  80,
+                     "fail":  0,
+                     "pass":  80,
+                     "exitCode":  0,
+                     "log":  "node24-full.log"
+                 }
+             ],
+    "serial":  true,
+    "failureNames":  [
+
+                     ],
+    "newScratchRootsRemaining":  0,
+    "stageChanged":  false,
+    "mjsSyntaxChecks":  14,
+    "targetedGreen":  {
+                          "exitCode":  0,
+                          "fail":  0,
+                          "pass":  5,
+                          "tests":  5,
+                          "skipped":  0,
+                          "log":  "green.log"
+                      },
+    "targetedBaseline":  {
+                             "exitCode":  1,
+                             "fail":  3,
+                             "pass":  2,
+                             "tests":  5,
+                             "skipped":  0,
+                             "log":  "baseline.log"
+                         },
+    "baselineInitiallyClean":  true,
+    "M6_TLS_SHORT_ROOT":  "1",
+    "engineChanged":  false,
+    "trackedLegacyEvidenceUnchanged":  true,
+    "psAstChecks":  2
+}

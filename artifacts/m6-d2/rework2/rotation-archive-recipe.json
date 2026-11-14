@@ -1,0 +1,12 @@
+{
+  "sha256": "bec58e9af44b83f44d408ad18acf6a0dcc9450d246244f512935f965675a84db",
+  "bytes": 5242878,
+  "repeatedFirstLine": "{\"at\":\"2026-11-14T06:25:44.103Z\",\"pid\":30348,\"error\":\"synthetic rotation fixture\",\"count\":1,\"event\":\"error\",\"direction\":\"error\",\"message\":{\"error\":\"synthetic rotation fixture\",\"count\":1}}\n",
+  "repeatCount": 27883,
+  "tailLines": [
+    "{\"at\":\"2026-11-14T06:25:44.103Z\",\"pid\":30348,\"error\":\"synthetic rotation fixturexxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"count\":1,\"event\":\"error\",\"direction\":\"error\",\"message\":{\"error\":\"synthetic rotation fixturexxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"count\":1}}\n",
+    "{\"at\":\"2026-11-14T06:25:46.550Z\",\"pid\":30348,\"origin\":\"https://127.0.0.1:57397\",\"tlsRef\":\"7887cce7-92eb-4c32-9209-7aa1ec9a89f1\",\"event\":\"mcp-listening\",\"direction\":\"mcp-listening\",\"message\":{\"origin\":\"https://127.0.0.1:57397\",\"tlsRef\":\"7887cce7-92eb-4c32-9209-7aa1ec9a89f1\"}}\n",
+    "{\"at\":\"2026-11-14T06:25:46.552Z\",\"pid\":30348,\"url\":\"ws://127.0.0.1:59323/ws\",\"directory\":\"D:\\\\CCSwitch\\\\tmp\\\\d2-r2-1113-3d9b5e72\\\\rotation\\\\state\\\\registry\",\"event\":\"start\",\"direction\":\"start\",\"message\":{\"url\":\"ws://127.0.0.1:59323/ws\",\"directory\":\"D:\\\\CCSwitch\\\\tmp\\\\d2-r2-1113-3d9b5e72\\\\rotation\\\\state\\\\registry\"}}\n"
+  ],
+  "constructedPrefix": true
+}

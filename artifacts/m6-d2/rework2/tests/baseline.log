@@ -1,0 +1,404 @@
+✔ N-1 actual product logger rotates near 5 MiB without modifying the previous bytes (26.0718ms)
+✔ N-3 rotation during verified shutdown rejects rollback, removes hooks, and fresh preview restores old bytes (11354.8485ms)
+✖ N-2 handbook explains rollback-tls cannot restore applied after full rollback starts (2.3575ms)
+✖ N-3 handbook explains temporary unavailability and re-preview after stale registry or rotation (0.3247ms)
+✖ N-3 hidden terminal /mcp is not a release criterion (0.457ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 2
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11476.3994
+
+✖ failing tests:
+
+test at deploy\d2-rework2.test.mjs:18:1
+✖ N-2 handbook explains rollback-tls cannot restore applied after full rollback starts (2.3575ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /完整回退一旦开始[\s\S]*rollback-tls[\s\S]*不能回到 applied[\s\S]*完整回退做完/. Input:
+
+  '# M6 切换手册（用户在场操作）\n' +
+    '\n' +
+    '本手册供用户本人在**开始菜单新开的普通 PowerShell** 中操作，不能在 Paseo 或 Claude 内置终端里执行。这里是操作说明，本轮 D2 没有执行正式切换、登录或真实模型验证。先由主会话复核修复版本、正式 spec、名字清单和更新冻结方案，再约定切换时间。\n' +
+    '\n' +
+    '## 1. 先把旧对话收好\n' +
+    '\n' +
+    '1. 保存需要的对话内容，停止所有受管任务及传统终端内的 Claude，等后台任务、工具调用、发送收据结束。将旧受管对话逐个结束并归档；传统终端也结束会话，不能只关对话卡片。\n' +
+    '2. 有 close-timeout（“终端没有按时退出”）时，归档不能绕过它。按产品顺序：在归档提示上**取消归档/重新打开该对话** → 等待并确认“终端没有按时退出”通知 → 确认对应 Claude/终端任务确已退出 → 在同一对话发送 `/restart-terminal` → 等恢复/停止完成 → 再结束并归档。D2 S07 用 fake 验证过这个恢复序列。若仍提示超时，停下让主会话核对该会话，不能直接改 JSON、删除锁或收据。\n' +
+    '3. 从托盘/菜单完全退出 Paseo。不要只关闭主窗口，也不要在改文件时重新打开。独立 coordinator 可能仍在，这是工具能够处理的情况；工具会核实它的精确身份后请求正常停止。不要自行按进程名、端口或旧 PID 强杀它。\n' +
+    '4. 正式切换前还要由主会话确认桌面自动更新已冻结、安装 pin 未变化。此条件没解决，就先不切换。\n' +
+    '\n' +
+    '## 2. 准备本次资料（只改这一段的填写项）\n' +
+    '\n' +
+    '`ToolRoot` 填主会话交付并复核过的工作树绝对路径；`CycleRoot` 填本次新资料目录，不能复用演练目录或以前失败过的目录。backup/evidence 两个子目录必须**尚不存在**，由工具建立。下面的安装、状态、Claude 和 Node 路径按现有部署布局列出；若实际不同，交主会话核实后改，不能猜。\n' +
+    '\n' +
+    '```powershell\n' +
+    "$ToolRoot = 'C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113'\n" +
+    "$CycleRoot = 'D:\\CCSwitch\\RemoteAgent\\m6-switch-请改成本次唯一编号'\n" +
+    '$HttpsPort = 18470  # 示例；preflight 会检查占用及系统保留范围\n' +
+    "$Node = 'C:\\Program Files\\nodejs\\node.exe'\n" +
+    "$Entry = Join-Path $ToolRoot 'deploy\\terminal-chat-deploy.ps1'\n" +
+    "$Spec = Join-Path $CycleRoot 'spec.json'\n" +
+    "$Names = Join-Path $CycleRoot 'names.json'\n" +
+    "$Evidence = Join-Path $CycleRoot 'evidence'\n" +
+    '\n' +
+    "if (Test-Path -LiteralPath $CycleRoot) { throw '换一个从未使用过的 CycleRoot' }\n" +
+    'New-Item -ItemType Directory -Path $CycleRoot | Out-Null\n' +
+    "$Install = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat'\n" +
+    "$State = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat-state'\n" +
+    '$specData = @{\n' +
+    '    home = $env:USERPROFILE\n' +
+    "    source = Join-Path $ToolRoot 'stage\\terminal-chat'\n" +
+    '    install = $Install\n' +
+    '    state = $State\n' +
+    "    registry = Join-Path $State 'terminal-chat-registry'\n" +
+    "    oldRuntime = Join-Path $State 'terminal-chat-runtime.json'\n" +
+    "    legacyManifest = Join-Path $State 'backup-manifest.json'\n" +
+    "    settings = Join-Path $env:USERPROFILE '.claude\\settings.json'\n" +
+    "    config = Join-Path $env:USERPROFILE '.paseo\\config.json'\n" +
+    "    backup = Join-Path $CycleRoot 'backup'\n" +
+    '    evidence = $Evidence\n' +
+    "    privateRoot = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat-private'\n" +
+    "    paseoInstallRoot = 'C:\\Program Files\\Paseo'\n" +
+    "    reviewedCli = Join-Path $ToolRoot 'artifacts\\m6\\integrated-ebb9\\reviewed-cli.json'\n" +
+    '    nodePath = $Node\n' +
+    "    claudePath = 'C:\\Program Files\\nodejs\\node_global\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'\n" +
+    "    claudeMinVersion = '2.1.323'\n" +
+    '    httpsPort = $HttpsPort\n' +
+    '}\n' +
+    '$specData | ConvertTo-Json -Depth 12 | Set-Content -Encoding UTF8 -LiteralPath $Spec\n' +
+    '\n' +
+    '# 先核对四类来源：用户级、local、本项目 .mcp.json、启用插件。\n' +
+    '# 这里只填 MCP 名字，不放服务器配置、密码或 token。确实没有才保留 @()。\n' +
+    '$ExistingNames = @()\n' +
+    'ConvertTo-Json -InputObject $ExistingNames | Set-Content -Encoding UTF8 -LiteralPath $Names\n' +
+    '$Cycle = @{ Spec=$Spec; ExistingServerNames=$Names; Node=$Node }\n' +
+    '```\n' +
+    '\n' +
+    '`ExistingServerNames` 不是“希望启用的服务器”，是**已存在的名字**。逐个项目核对，换项目须重核。若四类来源任意一个有 `paseo`，工具会拒绝；先与主会话解决同名，不能把它从名单里漏掉，也不能靠配置优先级盖过去。此 spec 不得含 `rehearsalRoot` 或 `rehearsalFakeClaude`，正式操作不带 `-Rehearsal`。\n' +
+    '\n' +
+    '## 3. 切换：每步成功后再跑下一步\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase preflight @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：退出码 0，`ok:true`，blockers 和 active 为空，只允许剩下身份完整的 coordinator。失败：任何非 0、ACTIVE_CONVERSATIONS、close-timeout、未完成收据、其他 Paseo/bridge/Claude 进程、端口或 pin 错误都要停下。先解决原因再重跑 preflight；不要删锁、改状态或放宽校验。preflight 可能回收工具自己已死且全字段匹配的锁，会留记录。\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase preview @Cycle\n' +
+    "Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'preview.json')\n" +
+    '```\n' +
+    '\n' +
+    '正常：仅预览，退出码 0。和主会话核对所有真实目标路径、旧/新 runtime、provider、三条 hook、代码清单、端口和 backup/evidence。确认候选版本、签名策略、自动更新冻结均正确，再取**这份**预览的 reviewHash；内容改变或过时就重新预览，不能用旧 hash。\n' +
+    '\n' +
+    '```powershell\n' +
+    "$ReviewHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'preview.json') -Raw | ConvertFrom-Json).reviewHash\n" +
+    '& $Entry -Phase apply -Apply -ReviewHash $ReviewHash @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：退出码 0、`ok:true`。工具暂停自有 hooks，正常停止已核实 coordinator，再切换代码和配置；本次 owner 的停止日志纯追加及确定的 MCP 终止态会记入 journal，其他 registry 变化仍拒绝。工具不启动 Paseo。\n' +
+    '\n' +
+    '失败：保持 Paseo 关闭，保存完整输出、spec、evidence 和 backup，交主会话；**先审阅第 7 节回退，不要直接再次 apply**。如需重试切换，先完成回退，再准备全新的 CycleRoot。没有权限获取自身/owner 身份时先恢复 CIM 查询，不能用名称或固定 PID 代替。\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase verify @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：退出码 0、`ok:true`、installedFiles=306，证书和目录身份校验通过。记录 `certificateNotAfter`（UTC 到期日）及剩余天数。失败：不要启动新对话，保留证据并按第 7 节回退。\n' +
+    '\n' +
+    '## 4. 打开 Paseo 后核对连接\n' +
+    '\n' +
+    '重新启动 Paseo，用**新的终端对话入口**新建一个对话，然后在刚才普通 PowerShell 跑：\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase verify -Online @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：退出码 0，`ok:true`、`onlineVerified:true`，新 coordinator、vendor 和 MCP 日志代次相符。在该对话对应的 Claude 终端输入 `/mcp`，查看 `paseo` 已连接；再按 R02 实际调工具，不能只看到一个名字就算通过。若界面未提供该终端入口、MCP 未连接、在线 verify 失败，先停新任务，交主会话核查；无法当场解决就回退，不反复新建对话碰运气。\n' +
+    '\n' +
+    '## 5. 用户真实使用清单（R01–R09）\n' +
+    '\n' +
+    '每项记“通过/失败、时间、对话 ID、现象”，不要记录账号凭据。以下任务用短提示和新建测试资料，不访问真实敏感文件。**连接/调用/停止失败、回复重复或错对话、任务无法收尾、原有终端不可用时，停止扩大试用，交主会话决定并执行回退。** 回退门被占住时先按第 7 节收尾，不能强行改文件。\n' +
+    '\n' +
+    '| 项目 | 怎么做 | 正常 / 失败 |\n' +
+    '|---|---|---|\n' +
+    '| R01 新对话 | 新入口创建一个对话，发“只回复：切换检查完成”；运行上节在线 verify，并查看 `/mcp`。 | 正常：有真实短回复，onlineVerified=true，paseo 已连接；失败：启动报错、无回复、错身份、连接未就绪。 |\n' +
+    '| R02 实际工具 | 发“请实际调用 Paseo 的只读 list_agents 工具，简短说明结果，不修改其他对话。” | 正常：能看到实际调用及返回；失败：只口头说调用、工具缺失/鉴权/TLS 报错。 |\n' +
+    '| R03 后台唤醒 | 发“请用后台任务等待约 10 秒，任务结束后在当前对话回复‘后台检查完成’；不要持续轮询或创建定时器。”先确认工具已安排后台工作，再等待。 | 正常：不再发消息也会在同一对话继续并回复；失败：任务没进入后台、完成后不唤醒、唤醒到别的对话或重复续轮。不能安排后台任务则记未通过，不用普通等待顶替。 |\n' +
+    '| R04 运行中停止 | 发“执行一个约 30 秒的本地等待任务，不读写文件”，明确看到 running 后点停止。 | 正常：任务实际停止、状态回 idle，下一条短消息能回复；失败：只显示停止卡片但任务仍跑、卡住、activeTurn 不清。 |\n' +
+    '| R05 同对话重开 | 结束本轮运行、关闭并重新打开**同一个**对话，发“重开检查”。 | 正常：对话 ID 不变，有一次正常回复，没有重复旧输出；失败：错会话、启动不了、重复执行或双 owner。 |\n' +
+    '| R06 证书维护 | 记录实际 certificateNotAfter、30 天及 7 天提醒日期。按第 6 节续期后，重新创建短对话，再跑在线 verify 和 R02。 | 正常：新的到期日、TLS 校验和新对话调用均通过；失败：旧证书过期仍被当可用、续期中断未报错、轮换后新对话连不上。本次暂不轮换时注明“续期后真实新会话待验”，不能勾通过。 |\n' +
+    '| R07 传统终端与并行 | 另开传统终端，直接输入并完整发送一个短问题，确认真实回复、HTTP hooks/终端镜像注册正常；同时保留新对话并按 R02 调一次工具。两者保留约 **15 分钟**，期间分别再发一句并停止一次，不做长生成。 | 正常：传统输入/输出与新 MCP 对话各自正常，不串台、不双建、发送/停止均有效；失败：传统终端无回复/镜像错乱、MCP 失联、任一停止不了。 |\n' +
+    '| R08 回退旧方式 | 需要回退时按第 7 节执行，然后用旧方式**新建**对话；发短问题，再发可观察等待任务并运行中停止。 | 正常：能发、能收、能停；失败：仅旧归档对话能打开却不能新建、无回复或停止无效。未实际回退就记“待验”。 |\n' +
+    '| R09 图片/审批 | 附上一张自行制作的小测试图片，让它简述颜色；再要求在新建测试目录创建一个小文件，使其出现权限审批，或让它通过提问工具询问一个选择。 | 正常：图片被识别；问题/审批显示在正确对话，等待时不擅自执行，确认后完成且回复一次；失败：图片丢失、审批无显示、未授权先执行、批准后不继续或串到别处。没触发审批就记待验，不当成功。 |\n' +
+    '\n' +
+    '桌面端另做短冒烟：核对新入口/对话的**显示名**，普通回复结束、后台续轮、提问/审批时观察**桌面通知**；保存工作后从桌面端退出，确认对话/任务的**退出联动**符合预期。D2 没有验证这三项，不能直接照抄“通过”。\n' +
+    '\n' +
+    '## 6. 证书到期前续期\n' +
+    '\n' +
+    '在个人提醒工具里建立到期前 **30 天**、**7 天** 两次提醒（本手册不会自动创建）。verify 剩余≤30天会提示 TLS_RENEWAL_DUE；过期或信任失败会拒绝，并给 renew-tls 命令。不要等证书过期，也不要改系统时间或放宽有效期。\n' +
+    '\n' +
+    '续期前结束/归档新方式对话、排空收据、处理 close-timeout，完全退出 Paseo。使用**当前部署那一组 Spec/Names/backup/evidence**，不是新建一组，也不复用演练 spec。coordinator 若仍活着由工具本身正常停止。\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase renew-tls @Cycle\n' +
+    "Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'renew-tls-preview.json')\n" +
+    '# 人工审阅上述预览后：\n' +
+    "$RenewHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'renew-tls-preview.json') -Raw | ConvertFrom-Json).reviewHash\n" +
+    '& $Entry -Phase renew-tls -Apply -ReviewHash $RenewHash @Cycle\n' +
+    '& $Entry -Phase verify @Cycle\n' +
+    '```\n' +
+    '\n' +
+    '逐步检查退出码 0 才继续；任何一步失败即停下。成功后更新到期日和两次提醒，启动 Paseo，执行 R06 的新对话、在线 verify 和实际工具调用。续期失败保留 journal/private，不自动重试；主会话审阅 `rollback-tls` 预览和本轮 hash 后可只撤最近续期，或执行完整回退。旧证书已过期时不能靠撤回旧 ref 恢复服务，只能修复续期。\n' +
+    '\n' +
+    '## 7. 回退（用当前部署原来的那组资料）\n' +
+    '\n' +
+    '先保存需要的内容，停止任务、排空发送收据，把**所有新插件对话结束并归档**，处理 close-timeout，再完全退出 Paseo。`plugin:` 对话句柄不会转成旧 ACP，回退后必须新建旧方式对话。\n' +
+    '\n' +
+    '如果 PowerShell 已重开，按第 2 节相同位置重新设置 `$Entry/$Spec/$Names/$Node/$Evidence/$Cycle`，**只恢复变量，不重建目录、不重写 spec、不要运行 New-Item 那一段**。确认它们指向当次成功部署的同一组备份。\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase rollback @Cycle\n' +
+    "Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'rollback-preview.json')\n" +
+    '# 人工审阅原目录、当前状态、待恢复文件、installDifferences 后：\n' +
+    "$RollbackHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'rollback-preview.json') -Raw | ConvertFrom-Json).reviewHash\n" +
+    '& $Entry -Phase rollback -Apply -ReviewHash $RollbackHash @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：两步退出码均 0，最终 ok=true，原代码/runtime/provider/hooks/manifest 恢复。此后启动 Paseo，按 R08 用旧方式新建，检查能发、能收、能停。\n' +
+    '\n' +
+    '遇到以下情况先处理，不要绕过：\n' +
+    '\n' +
+    '- coordinator 仍在：身份完整且只有它时，交工具请求正常退出；超时报 COORDINATOR_STOP_TIMEOUT 时保留证据，等其正常释放资源，再让主会话核对身份并重新审阅回退。不要按 PID/名字 kill，也不要手删 lock。\n' +
+    '- close-timeout：回到仍匹配当前部署的产品入口，按第 1 节产品序列收尾；处理后重新退出，再预览。不要用归档隐藏失败。\n' +
+    '- 新插件对话未归档、活动记录或收据未完成：先在 Paseo 中完成/停止/归档，确认关干净再重来；无法完成交主会话，不能编辑状态文件。\n' +
+    '- STALE_REGISTRY、拥有配置被改、安装树多出文件：工具已安全拒绝，保存 evidence/backup 交主会话判明差异；不删除“看起来多余”的文件，不直接重跑 apply。\n' +
+    '\n' +
+    '回退后没有必要运行“新部署的 verify”（它要求部署仍是 applied）；看 rollback 结果与 R08 实际旧方式检查。backup/private/完整 journal 保留到主会话复核，后续统一决定销毁，不自行删除。\n'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework2.test.mjs:18:166)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "# M6 切换手册（用户在场操作）\n\n本手册供用户本人在**开始菜单新开的普通 PowerShell** 中操作，不能在 Paseo 或 Claude 内置终端里执行。这里是操作说明，本轮 D2 没有执行正式切换、登录或真实模型验证。先由主会话复核修复版本、正式 spec、名字清单和更新冻结方案，再约定切换时间。\n\n## 1. 先把旧对话收好\n\n1. 保存需要的对话内容，停止所有受管任务及传统终端内的 Claude，等后台任务、工具调用、发送收据结束。将旧受管对话逐个结束并归档；传统终端也结束会话，不能只关对话卡片。\n2. 有 close-timeout（“终端没有按时退出”）时，归档不能绕过它。按产品顺序：在归档提示上**取消归档/重新打开该对话** → 等待并确认“终端没有按时退出”通知 → 确认对应 Claude/终端任务确已退出 → 在同一对话发送 `/restart-terminal` → 等恢复/停止完成 → 再结束并归档。D2 S07 用 fake 验证过这个恢复序列。若仍提示超时，停下让主会话核对该会话，不能直接改 JSON、删除锁或收据。\n3. 从托盘/菜单完全退出 Paseo。不要只关闭主窗口，也不要在改文件时重新打开。独立 coordinator 可能仍在，这是工具能够处理的情况；工具会核实它的精确身份后请求正常停止。不要自行按进程名、端口或旧 PID 强杀它。\n4. 正式切换前还要由主会话确认桌面自动更新已冻结、安装 pin 未变化。此条件没解决，就先不切换。\n\n## 2. 准备本次资料（只改这一段的填写项）\n\n`ToolRoot` 填主会话交付并复核过的工作树绝对路径；`CycleRoot` 填本次新资料目录，不能复用演练目录或以前失败过的目录。backup/evidence 两个子目录必须**尚不存在**，由工具建立。下面的安装、状态、Claude 和 Node 路径按现有部署布局列出；若实际不同，交主会话核实后改，不能猜。\n\n```powershell\n$ToolRoot = 'C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113'\n$CycleRoot = 'D:\\CCSwitch\\RemoteAgent\\m6-switch-请改成本次唯一编号'\n$HttpsPort = 18470  # 示例；preflight 会检查占用及系统保留范围\n$Node = 'C:\\Program Files\\nodejs\\node.exe'\n$Entry = Join-Path $ToolRoot 'deploy\\terminal-chat-deploy.ps1'\n$Spec = Join-Path $CycleRoot 'spec.json'\n$Names = Join-Path $CycleRoot 'names.json'\n$Evidence = Join-Path $CycleRoot 'evidence'\n\nif (Test-Path -LiteralPath $CycleRoot) { throw '换一个从未使用过的 CycleRoot' }\nNew-Item -ItemType Directory -Path $CycleRoot | Out-Null\n$Install = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat'\n$State = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat-state'\n$specData = @{\n    home = $env:USERPROFILE\n    source = Join-Path $ToolRoot 'stage\\terminal-chat'\n    install = $Install\n    state = $State\n    registry = Join-Path $State 'terminal-chat-registry'\n    oldRuntime = Join-Path $State 'terminal-chat-runtime.json'\n    legacyManifest = Join-Path $State 'backup-manifest.json'\n    settings = Join-Path $env:USERPROFILE '.claude\\settings.json'\n    config = Join-Path $env:USERPROFILE '.paseo\\config.json'\n    backup = Join-Path $CycleRoot 'backup'\n    evidence = $Evidence\n    privateRoot = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat-private'\n    paseoInstallRoot = 'C:\\Program Files\\Paseo'\n    reviewedCli = Join-Path $ToolRoot 'artifacts\\m6\\integrated-ebb9\\reviewed-cli.json'\n    nodePath = $Node\n    claudePath = 'C:\\Program Files\\nodejs\\node_global\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'\n    claudeMinVersion = '2.1.323'\n    httpsPort = $HttpsPort\n}\n$specData | ConvertTo-Json -Depth 12 | Set-Content -Encoding UTF8 -LiteralPath $Spec\n\n# 先核对四类来源：用户级、local、本项目 .mcp.json、启用插件。\n# 这里只填 MCP 名字，不放服务器配置、密码或 token。确实没有才保留 @()。\n$ExistingNames = @()\nConvertTo-Json -InputObject $ExistingNames | Set-Content -Encoding UTF8 -LiteralPath $Names\n$Cycle = @{ Spec=$Spec; ExistingServerNames=$Names; Node=$Node }\n```\n\n`ExistingServerNames` 不是“希望启用的服务器”，是**已存在的名字**。逐个项目核对，换项目须重核。若四类来源任意一个有 `paseo`，工具会拒绝；先与主会话解决同名，不能把它从名单里漏掉，也不能靠配置优先级盖过去。此 spec 不得含 `rehearsalRoot` 或 `rehearsalFakeClaude`，正式操作不带 `-Rehearsal`。\n\n## 3. 切换：每步成功后再跑下一步\n\n```powershell\n& $Entry -Phase preflight @Cycle\n$LASTEXITCODE\n```\n\n正常：退出码 0，`ok:true`，blockers 和 active 为空，只允许剩下身份完整的 coordinator。失败：任何非 0、ACTIVE_CONVERSATIONS、close-timeout、未完成收据、其他 Paseo/bridge/Claude 进程、端口或 pin 错误都要停下。先解决原因再重跑 preflight；不要删锁、改状态或放宽校验。preflight 可能回收工具自己已死且全字段匹配的锁，会留记录。\n\n```powershell\n& $Entry -Phase preview @Cycle\nGet-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'preview.json')\n```\n\n正常：仅预览，退出码 0。和主会话核对所有真实目标路径、旧/新 runtime、provider、三条 hook、代码清单、端口和 backup/evidence。确认候选版本、签名策略、自动更新冻结均正确，再取**这份**预览的 reviewHash；内容改变或过时就重新预览，不能用旧 hash。\n\n```powershell\n$ReviewHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'preview.json') -Raw | ConvertFrom-Json).reviewHash\n& $Entry -Phase apply -Apply -ReviewHash $ReviewHash @Cycle\n$LASTEXITCODE\n```\n\n正常：退出码 0、`ok:true`。工具暂停自有 hooks，正常停止已核实 coordinator，再切换代码和配置；本次 owner 的停止日志纯追加及确定的 MCP 终止态会记入 journal，其他 registry 变化仍拒绝。工具不启动 Paseo。\n\n失败：保持 Paseo 关闭，保存完整输出、spec、evidence 和 backup，交主会话；**先审阅第 7 节回退，不要直接再次 apply**。如需重试切换，先完成回退，再准备全新的 CycleRoot。没有权限获取自身/owner 身份时先恢复 CIM 查询，不能用名称或固定 PID 代替。\n\n```powershell\n& $Entry -Phase verify @Cycle\n$LASTEXITCODE\n```\n\n正常：退出码 0、`ok:true`、installedFiles=306，证书和目录身份校验通过。记录 `certificateNotAfter`（UTC 到期日）及剩余天数。失败：不要启动新对话，保留证据并按第 7 节回退。\n\n## 4. 打开 Paseo 后核对连接\n\n重新启动 Paseo，用**新的终端对话入口**新建一个对话，然后在刚才普通 PowerShell 跑：\n\n```powershell\n& $Entry -Phase verify -Online @Cycle\n$LASTEXITCODE\n```\n\n正常：退出码 0，`ok:true`、`onlineVerified:true`，新 coordinator、vendor 和 MCP 日志代次相符。在该对话对应的 Claude 终端输入 `/mcp`，查看 `paseo` 已连接；再按 R02 实际调工具，不能只看到一个名字就算通过。若界面未提供该终端入口、MCP 未连接、在线 verify 失败，先停新任务，交主会话核查；无法当场解决就回退，不反复新建对话碰运气。\n\n## 5. 用户真实使用清单（R01–R09）\n\n每项记“通过/失败、时间、对话 ID、现象”，不要记录账号凭据。以下任务用短提示和新建测试资料，不访问真实敏感文件。**连接/调用/停止失败、回复重复或错对话、任务无法收尾、原有终端不可用时，停止扩大试用，交主会话决定并执行回退。** 回退门被占住时先按第 7 节收尾，不能强行改文件。\n\n| 项目 | 怎么做 | 正常 / 失败 |\n|---|---|---|\n| R01 新对话 | 新入口创建一个对话，发“只回复：切换检查完成”；运行上节在线 verify，并查看 `/mcp`。 | 正常：有真实短回复，onlineVerified=true，paseo 已连接；失败：启动报错、无回复、错身份、连接未就绪。 |\n| R02 实际工具 | 发“请实际调用 Paseo 的只读 list_agents 工具，简短说明结果，不修改其他对话。” | 正常：能看到实际调用及返回；失败：只口头说调用、工具缺失/鉴权/TLS 报错。 |\n| R03 后台唤醒 | 发“请用后台任务等待约 10 秒，任务结束后在当前对话回复‘后台检查完成’；不要持续轮询或创建定时器。”先确认工具已安排后台工作，再等待。 | 正常：不再发消息也会在同一对话继续并回复；失败：任务没进入后台、完成后不唤醒、唤醒到别的对话或重复续轮。不能安排后台任务则记未通过，不用普通等待顶替。 |\n| R04 运行中停止 | 发“执行一个约 30 秒的本地等待任务，不读写文件”，明确看到 running 后点停止。 | 正常：任务实际停止、状态回 idle，下一条短消息能回复；失败：只显示停止卡片但任务仍跑、卡住、activeTurn 不清。 |\n| R05 同对话重开 | 结束本轮运行、关闭并重新打开**同一个**对话，发“重开检查”。 | 正常：对话 ID 不变，有一次正常回复，没有重复旧输出；失败：错会话、启动不了、重复执行或双 owner。 |\n| R06 证书维护 | 记录实际 certificateNotAfter、30 天及 7 天提醒日期。按第 6 节续期后，重新创建短对话，再跑在线 verify 和 R02。 | 正常：新的到期日、TLS 校验和新对话调用均通过；失败：旧证书过期仍被当可用、续期中断未报错、轮换后新对话连不上。本次暂不轮换时注明“续期后真实新会话待验”，不能勾通过。 |\n| R07 传统终端与并行 | 另开传统终端，直接输入并完整发送一个短问题，确认真实回复、HTTP hooks/终端镜像注册正常；同时保留新对话并按 R02 调一次工具。两者保留约 **15 分钟**，期间分别再发一句并停止一次，不做长生成。 | 正常：传统输入/输出与新 MCP 对话各自正常，不串台、不双建、发送/停止均有效；失败：传统终端无回复/镜像错乱、MCP 失联、任一停止不了。 |\n| R08 回退旧方式 | 需要回退时按第 7 节执行，然后用旧方式**新建**对话；发短问题，再发可观察等待任务并运行中停止。 | 正常：能发、能收、能停；失败：仅旧归档对话能打开却不能新建、无回复或停止无效。未实际回退就记“待验”。 |\n| R09 图片/审批 | 附上一张自行制作的小测试图片，让它简述颜色；再要求在新建测试目录创建一个小文件，使其出现权限审批，或让它通过提问工具询问一个选择。 | 正常：图片被识别；问题/审批显示在正确对话，等待时不擅自执行，确认后完成且回复一次；失败：图片丢失、审批无显示、未授权先执行、批准后不继续或串到别处。没触发审批就记待验，不当成功。 |\n\n桌面端另做短冒烟：核对新入口/对话的**显示名**，普通回复结束、后台续轮、提问/审批时观察**桌面通知**；保存工作后从桌面端退出，确认对话/任务的**退出联动**符合预期。D2 没有验证这三项，不能直接照抄“通过”。\n\n## 6. 证书到期前续期\n\n在个人提醒工具里建立到期前 **30 天**、**7 天** 两次提醒（本手册不会自动创建）。verify 剩余≤30天会提示 TLS_RENEWAL_DUE；过期或信任失败会拒绝，并给 renew-tls 命令。不要等证书过期，也不要改系统时间或放宽有效期。\n\n续期前结束/归档新方式对话、排空收据、处理 close-timeout，完全退出 Paseo。使用**当前部署那一组 Spec/Names/backup/evidence**，不是新建一组，也不复用演练 spec。coordinator 若仍活着由工具本身正常停止。\n\n```powershell\n& $Entry -Phase renew-tls @Cycle\nGet-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'renew-tls-preview.json')\n# 人工审阅上述预览后：\n$RenewHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'renew-tls-preview.json') -Raw | ConvertFrom-Json).reviewHash\n& $Entry -Phase renew-tls -Apply -ReviewHash $RenewHash @Cycle\n& $Entry -Phase verify @Cycle\n```\n\n逐步检查退出码 0 才继续；任何一步失败即停下。成功后更新到期日和两次提醒，启动 Paseo，执行 R06 的新对话、在线 verify 和实际工具调用。续期失败保留 journal/private，不自动重试；主会话审阅 `rollback-tls` 预览和本轮 hash 后可只撤最近续期，或执行完整回退。旧证书已过期时不能靠撤回旧 ref 恢复服务，只能修复续期。\n\n## 7. 回退（用当前部署原来的那组资料）\n\n先保存需要的内容，停止任务、排空发送收据，把**所有新插件对话结束并归档**，处理 close-timeout，再完全退出 Paseo。`plugin:` 对话句柄不会转成旧 ACP，回退后必须新建旧方式对话。\n\n如果 PowerShell 已重开，按第 2 节相同位置重新设置 `$Entry/$Spec/$Names/$Node/$Evidence/$Cycle`，**只恢复变量，不重建目录、不重写 spec、不要运行 New-Item 那一段**。确认它们指向当次成功部署的同一组备份。\n\n```powershell\n& $Entry -Phase rollback @Cycle\nGet-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'rollback-preview.json')\n# 人工审阅原目录、当前状态、待恢复文件、installDifferences 后：\n$RollbackHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'rollback-preview.json') -Raw | ConvertFrom-Json).reviewHash\n& $Entry -Phase rollback -Apply -ReviewHash $RollbackHash @Cycle\n$LASTEXITCODE\n```\n\n正常：两步退出码均 0，最终 ok=true，原代码/runtime/provider/hooks/manifest 恢复。此后启动 Paseo，按 R08 用旧方式新建，检查能发、能收、能停。\n\n遇到以下情况先处理，不要绕过：\n\n- coordinator 仍在：身份完整且只有它时，交工具请求正常退出；超时报 COORDINATOR_STOP_TIMEOUT 时保留证据，等其正常释放资源，再让主会话核对身份并重新审阅回退。不要按 PID/名字 kill，也不要手删 lock。\n- close-timeout：回到仍匹配当前部署的产品入口，按第 1 节产品序列收尾；处理后重新退出，再预览。不要用归档隐藏失败。\n- 新插件对话未归档、活动记录或收据未完成：先在 Paseo 中完成/停止/归档，确认关干净再重来；无法完成交主会话，不能编辑状态文件。\n- STALE_REGISTRY、拥有配置被改、安装树多出文件：工具已安全拒绝，保存 evidence/backup 交主会话判明差异；不删除“看起来多余”的文件，不直接重跑 apply。\n\n回退后没有必要运行“新部署的 verify”（它要求部署仍是 applied）；看 rollback 结果与 R08 实际旧方式检查。backup/private/完整 journal 保留到主会话复核，后续统一决定销毁，不自行删除。\n",
+    expected: /完整回退一旦开始[\s\S]*rollback-tls[\s\S]*不能回到 applied[\s\S]*完整回退做完/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at deploy\d2-rework2.test.mjs:19:1
+✖ N-3 handbook explains temporary unavailability and re-preview after stale registry or rotation (0.3247ms)
+  AssertionError [ERR_ASSERTION]: hook 已摘
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework2.test.mjs:19:262)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at deploy\d2-rework2.test.mjs:20:1
+✖ N-3 hidden terminal /mcp is not a release criterion (0.457ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /隐藏受管终端[\s\S]*\/mcp[\s\S]*未验证[\s\S]*以 `verify -Online` 为准/. Input:
+
+  '# M6 切换手册（用户在场操作）\n' +
+    '\n' +
+    '本手册供用户本人在**开始菜单新开的普通 PowerShell** 中操作，不能在 Paseo 或 Claude 内置终端里执行。这里是操作说明，本轮 D2 没有执行正式切换、登录或真实模型验证。先由主会话复核修复版本、正式 spec、名字清单和更新冻结方案，再约定切换时间。\n' +
+    '\n' +
+    '## 1. 先把旧对话收好\n' +
+    '\n' +
+    '1. 保存需要的对话内容，停止所有受管任务及传统终端内的 Claude，等后台任务、工具调用、发送收据结束。将旧受管对话逐个结束并归档；传统终端也结束会话，不能只关对话卡片。\n' +
+    '2. 有 close-timeout（“终端没有按时退出”）时，归档不能绕过它。按产品顺序：在归档提示上**取消归档/重新打开该对话** → 等待并确认“终端没有按时退出”通知 → 确认对应 Claude/终端任务确已退出 → 在同一对话发送 `/restart-terminal` → 等恢复/停止完成 → 再结束并归档。D2 S07 用 fake 验证过这个恢复序列。若仍提示超时，停下让主会话核对该会话，不能直接改 JSON、删除锁或收据。\n' +
+    '3. 从托盘/菜单完全退出 Paseo。不要只关闭主窗口，也不要在改文件时重新打开。独立 coordinator 可能仍在，这是工具能够处理的情况；工具会核实它的精确身份后请求正常停止。不要自行按进程名、端口或旧 PID 强杀它。\n' +
+    '4. 正式切换前还要由主会话确认桌面自动更新已冻结、安装 pin 未变化。此条件没解决，就先不切换。\n' +
+    '\n' +
+    '## 2. 准备本次资料（只改这一段的填写项）\n' +
+    '\n' +
+    '`ToolRoot` 填主会话交付并复核过的工作树绝对路径；`CycleRoot` 填本次新资料目录，不能复用演练目录或以前失败过的目录。backup/evidence 两个子目录必须**尚不存在**，由工具建立。下面的安装、状态、Claude 和 Node 路径按现有部署布局列出；若实际不同，交主会话核实后改，不能猜。\n' +
+    '\n' +
+    '```powershell\n' +
+    "$ToolRoot = 'C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113'\n" +
+    "$CycleRoot = 'D:\\CCSwitch\\RemoteAgent\\m6-switch-请改成本次唯一编号'\n" +
+    '$HttpsPort = 18470  # 示例；preflight 会检查占用及系统保留范围\n' +
+    "$Node = 'C:\\Program Files\\nodejs\\node.exe'\n" +
+    "$Entry = Join-Path $ToolRoot 'deploy\\terminal-chat-deploy.ps1'\n" +
+    "$Spec = Join-Path $CycleRoot 'spec.json'\n" +
+    "$Names = Join-Path $CycleRoot 'names.json'\n" +
+    "$Evidence = Join-Path $CycleRoot 'evidence'\n" +
+    '\n' +
+    "if (Test-Path -LiteralPath $CycleRoot) { throw '换一个从未使用过的 CycleRoot' }\n" +
+    'New-Item -ItemType Directory -Path $CycleRoot | Out-Null\n' +
+    "$Install = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat'\n" +
+    "$State = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat-state'\n" +
+    '$specData = @{\n' +
+    '    home = $env:USERPROFILE\n' +
+    "    source = Join-Path $ToolRoot 'stage\\terminal-chat'\n" +
+    '    install = $Install\n' +
+    '    state = $State\n' +
+    "    registry = Join-Path $State 'terminal-chat-registry'\n" +
+    "    oldRuntime = Join-Path $State 'terminal-chat-runtime.json'\n" +
+    "    legacyManifest = Join-Path $State 'backup-manifest.json'\n" +
+    "    settings = Join-Path $env:USERPROFILE '.claude\\settings.json'\n" +
+    "    config = Join-Path $env:USERPROFILE '.paseo\\config.json'\n" +
+    "    backup = Join-Path $CycleRoot 'backup'\n" +
+    '    evidence = $Evidence\n' +
+    "    privateRoot = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat-private'\n" +
+    "    paseoInstallRoot = 'C:\\Program Files\\Paseo'\n" +
+    "    reviewedCli = Join-Path $ToolRoot 'artifacts\\m6\\integrated-ebb9\\reviewed-cli.json'\n" +
+    '    nodePath = $Node\n' +
+    "    claudePath = 'C:\\Program Files\\nodejs\\node_global\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'\n" +
+    "    claudeMinVersion = '2.1.323'\n" +
+    '    httpsPort = $HttpsPort\n' +
+    '}\n' +
+    '$specData | ConvertTo-Json -Depth 12 | Set-Content -Encoding UTF8 -LiteralPath $Spec\n' +
+    '\n' +
+    '# 先核对四类来源：用户级、local、本项目 .mcp.json、启用插件。\n' +
+    '# 这里只填 MCP 名字，不放服务器配置、密码或 token。确实没有才保留 @()。\n' +
+    '$ExistingNames = @()\n' +
+    'ConvertTo-Json -InputObject $ExistingNames | Set-Content -Encoding UTF8 -LiteralPath $Names\n' +
+    '$Cycle = @{ Spec=$Spec; ExistingServerNames=$Names; Node=$Node }\n' +
+    '```\n' +
+    '\n' +
+    '`ExistingServerNames` 不是“希望启用的服务器”，是**已存在的名字**。逐个项目核对，换项目须重核。若四类来源任意一个有 `paseo`，工具会拒绝；先与主会话解决同名，不能把它从名单里漏掉，也不能靠配置优先级盖过去。此 spec 不得含 `rehearsalRoot` 或 `rehearsalFakeClaude`，正式操作不带 `-Rehearsal`。\n' +
+    '\n' +
+    '## 3. 切换：每步成功后再跑下一步\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase preflight @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：退出码 0，`ok:true`，blockers 和 active 为空，只允许剩下身份完整的 coordinator。失败：任何非 0、ACTIVE_CONVERSATIONS、close-timeout、未完成收据、其他 Paseo/bridge/Claude 进程、端口或 pin 错误都要停下。先解决原因再重跑 preflight；不要删锁、改状态或放宽校验。preflight 可能回收工具自己已死且全字段匹配的锁，会留记录。\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase preview @Cycle\n' +
+    "Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'preview.json')\n" +
+    '```\n' +
+    '\n' +
+    '正常：仅预览，退出码 0。和主会话核对所有真实目标路径、旧/新 runtime、provider、三条 hook、代码清单、端口和 backup/evidence。确认候选版本、签名策略、自动更新冻结均正确，再取**这份**预览的 reviewHash；内容改变或过时就重新预览，不能用旧 hash。\n' +
+    '\n' +
+    '```powershell\n' +
+    "$ReviewHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'preview.json') -Raw | ConvertFrom-Json).reviewHash\n" +
+    '& $Entry -Phase apply -Apply -ReviewHash $ReviewHash @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：退出码 0、`ok:true`。工具暂停自有 hooks，正常停止已核实 coordinator，再切换代码和配置；本次 owner 的停止日志纯追加及确定的 MCP 终止态会记入 journal，其他 registry 变化仍拒绝。工具不启动 Paseo。\n' +
+    '\n' +
+    '失败：保持 Paseo 关闭，保存完整输出、spec、evidence 和 backup，交主会话；**先审阅第 7 节回退，不要直接再次 apply**。如需重试切换，先完成回退，再准备全新的 CycleRoot。没有权限获取自身/owner 身份时先恢复 CIM 查询，不能用名称或固定 PID 代替。\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase verify @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：退出码 0、`ok:true`、installedFiles=306，证书和目录身份校验通过。记录 `certificateNotAfter`（UTC 到期日）及剩余天数。失败：不要启动新对话，保留证据并按第 7 节回退。\n' +
+    '\n' +
+    '## 4. 打开 Paseo 后核对连接\n' +
+    '\n' +
+    '重新启动 Paseo，用**新的终端对话入口**新建一个对话，然后在刚才普通 PowerShell 跑：\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase verify -Online @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：退出码 0，`ok:true`、`onlineVerified:true`，新 coordinator、vendor 和 MCP 日志代次相符。在该对话对应的 Claude 终端输入 `/mcp`，查看 `paseo` 已连接；再按 R02 实际调工具，不能只看到一个名字就算通过。若界面未提供该终端入口、MCP 未连接、在线 verify 失败，先停新任务，交主会话核查；无法当场解决就回退，不反复新建对话碰运气。\n' +
+    '\n' +
+    '## 5. 用户真实使用清单（R01–R09）\n' +
+    '\n' +
+    '每项记“通过/失败、时间、对话 ID、现象”，不要记录账号凭据。以下任务用短提示和新建测试资料，不访问真实敏感文件。**连接/调用/停止失败、回复重复或错对话、任务无法收尾、原有终端不可用时，停止扩大试用，交主会话决定并执行回退。** 回退门被占住时先按第 7 节收尾，不能强行改文件。\n' +
+    '\n' +
+    '| 项目 | 怎么做 | 正常 / 失败 |\n' +
+    '|---|---|---|\n' +
+    '| R01 新对话 | 新入口创建一个对话，发“只回复：切换检查完成”；运行上节在线 verify，并查看 `/mcp`。 | 正常：有真实短回复，onlineVerified=true，paseo 已连接；失败：启动报错、无回复、错身份、连接未就绪。 |\n' +
+    '| R02 实际工具 | 发“请实际调用 Paseo 的只读 list_agents 工具，简短说明结果，不修改其他对话。” | 正常：能看到实际调用及返回；失败：只口头说调用、工具缺失/鉴权/TLS 报错。 |\n' +
+    '| R03 后台唤醒 | 发“请用后台任务等待约 10 秒，任务结束后在当前对话回复‘后台检查完成’；不要持续轮询或创建定时器。”先确认工具已安排后台工作，再等待。 | 正常：不再发消息也会在同一对话继续并回复；失败：任务没进入后台、完成后不唤醒、唤醒到别的对话或重复续轮。不能安排后台任务则记未通过，不用普通等待顶替。 |\n' +
+    '| R04 运行中停止 | 发“执行一个约 30 秒的本地等待任务，不读写文件”，明确看到 running 后点停止。 | 正常：任务实际停止、状态回 idle，下一条短消息能回复；失败：只显示停止卡片但任务仍跑、卡住、activeTurn 不清。 |\n' +
+    '| R05 同对话重开 | 结束本轮运行、关闭并重新打开**同一个**对话，发“重开检查”。 | 正常：对话 ID 不变，有一次正常回复，没有重复旧输出；失败：错会话、启动不了、重复执行或双 owner。 |\n' +
+    '| R06 证书维护 | 记录实际 certificateNotAfter、30 天及 7 天提醒日期。按第 6 节续期后，重新创建短对话，再跑在线 verify 和 R02。 | 正常：新的到期日、TLS 校验和新对话调用均通过；失败：旧证书过期仍被当可用、续期中断未报错、轮换后新对话连不上。本次暂不轮换时注明“续期后真实新会话待验”，不能勾通过。 |\n' +
+    '| R07 传统终端与并行 | 另开传统终端，直接输入并完整发送一个短问题，确认真实回复、HTTP hooks/终端镜像注册正常；同时保留新对话并按 R02 调一次工具。两者保留约 **15 分钟**，期间分别再发一句并停止一次，不做长生成。 | 正常：传统输入/输出与新 MCP 对话各自正常，不串台、不双建、发送/停止均有效；失败：传统终端无回复/镜像错乱、MCP 失联、任一停止不了。 |\n' +
+    '| R08 回退旧方式 | 需要回退时按第 7 节执行，然后用旧方式**新建**对话；发短问题，再发可观察等待任务并运行中停止。 | 正常：能发、能收、能停；失败：仅旧归档对话能打开却不能新建、无回复或停止无效。未实际回退就记“待验”。 |\n' +
+    '| R09 图片/审批 | 附上一张自行制作的小测试图片，让它简述颜色；再要求在新建测试目录创建一个小文件，使其出现权限审批，或让它通过提问工具询问一个选择。 | 正常：图片被识别；问题/审批显示在正确对话，等待时不擅自执行，确认后完成且回复一次；失败：图片丢失、审批无显示、未授权先执行、批准后不继续或串到别处。没触发审批就记待验，不当成功。 |\n' +
+    '\n' +
+    '桌面端另做短冒烟：核对新入口/对话的**显示名**，普通回复结束、后台续轮、提问/审批时观察**桌面通知**；保存工作后从桌面端退出，确认对话/任务的**退出联动**符合预期。D2 没有验证这三项，不能直接照抄“通过”。\n' +
+    '\n' +
+    '## 6. 证书到期前续期\n' +
+    '\n' +
+    '在个人提醒工具里建立到期前 **30 天**、**7 天** 两次提醒（本手册不会自动创建）。verify 剩余≤30天会提示 TLS_RENEWAL_DUE；过期或信任失败会拒绝，并给 renew-tls 命令。不要等证书过期，也不要改系统时间或放宽有效期。\n' +
+    '\n' +
+    '续期前结束/归档新方式对话、排空收据、处理 close-timeout，完全退出 Paseo。使用**当前部署那一组 Spec/Names/backup/evidence**，不是新建一组，也不复用演练 spec。coordinator 若仍活着由工具本身正常停止。\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase renew-tls @Cycle\n' +
+    "Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'renew-tls-preview.json')\n" +
+    '# 人工审阅上述预览后：\n' +
+    "$RenewHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'renew-tls-preview.json') -Raw | ConvertFrom-Json).reviewHash\n" +
+    '& $Entry -Phase renew-tls -Apply -ReviewHash $RenewHash @Cycle\n' +
+    '& $Entry -Phase verify @Cycle\n' +
+    '```\n' +
+    '\n' +
+    '逐步检查退出码 0 才继续；任何一步失败即停下。成功后更新到期日和两次提醒，启动 Paseo，执行 R06 的新对话、在线 verify 和实际工具调用。续期失败保留 journal/private，不自动重试；主会话审阅 `rollback-tls` 预览和本轮 hash 后可只撤最近续期，或执行完整回退。旧证书已过期时不能靠撤回旧 ref 恢复服务，只能修复续期。\n' +
+    '\n' +
+    '## 7. 回退（用当前部署原来的那组资料）\n' +
+    '\n' +
+    '先保存需要的内容，停止任务、排空发送收据，把**所有新插件对话结束并归档**，处理 close-timeout，再完全退出 Paseo。`plugin:` 对话句柄不会转成旧 ACP，回退后必须新建旧方式对话。\n' +
+    '\n' +
+    '如果 PowerShell 已重开，按第 2 节相同位置重新设置 `$Entry/$Spec/$Names/$Node/$Evidence/$Cycle`，**只恢复变量，不重建目录、不重写 spec、不要运行 New-Item 那一段**。确认它们指向当次成功部署的同一组备份。\n' +
+    '\n' +
+    '```powershell\n' +
+    '& $Entry -Phase rollback @Cycle\n' +
+    "Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'rollback-preview.json')\n" +
+    '# 人工审阅原目录、当前状态、待恢复文件、installDifferences 后：\n' +
+    "$RollbackHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'rollback-preview.json') -Raw | ConvertFrom-Json).reviewHash\n" +
+    '& $Entry -Phase rollback -Apply -ReviewHash $RollbackHash @Cycle\n' +
+    '$LASTEXITCODE\n' +
+    '```\n' +
+    '\n' +
+    '正常：两步退出码均 0，最终 ok=true，原代码/runtime/provider/hooks/manifest 恢复。此后启动 Paseo，按 R08 用旧方式新建，检查能发、能收、能停。\n' +
+    '\n' +
+    '遇到以下情况先处理，不要绕过：\n' +
+    '\n' +
+    '- coordinator 仍在：身份完整且只有它时，交工具请求正常退出；超时报 COORDINATOR_STOP_TIMEOUT 时保留证据，等其正常释放资源，再让主会话核对身份并重新审阅回退。不要按 PID/名字 kill，也不要手删 lock。\n' +
+    '- close-timeout：回到仍匹配当前部署的产品入口，按第 1 节产品序列收尾；处理后重新退出，再预览。不要用归档隐藏失败。\n' +
+    '- 新插件对话未归档、活动记录或收据未完成：先在 Paseo 中完成/停止/归档，确认关干净再重来；无法完成交主会话，不能编辑状态文件。\n' +
+    '- STALE_REGISTRY、拥有配置被改、安装树多出文件：工具已安全拒绝，保存 evidence/backup 交主会话判明差异；不删除“看起来多余”的文件，不直接重跑 apply。\n' +
+    '\n' +
+    '回退后没有必要运行“新部署的 verify”（它要求部署仍是 applied）；看 rollback 结果与 R08 实际旧方式检查。backup/private/完整 journal 保留到主会话复核，后续统一决定销毁，不自行删除。\n'
+
+      at TestContext.<anonymous> (file:///C:/Users/%E7%A8%8B%E7%8E%AF%E5%AE%87/.paseo/worktrees/1qvms7fx/terminal-native-deploy-d1-1113/deploy/d2-rework2.test.mjs:20:133)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "# M6 切换手册（用户在场操作）\n\n本手册供用户本人在**开始菜单新开的普通 PowerShell** 中操作，不能在 Paseo 或 Claude 内置终端里执行。这里是操作说明，本轮 D2 没有执行正式切换、登录或真实模型验证。先由主会话复核修复版本、正式 spec、名字清单和更新冻结方案，再约定切换时间。\n\n## 1. 先把旧对话收好\n\n1. 保存需要的对话内容，停止所有受管任务及传统终端内的 Claude，等后台任务、工具调用、发送收据结束。将旧受管对话逐个结束并归档；传统终端也结束会话，不能只关对话卡片。\n2. 有 close-timeout（“终端没有按时退出”）时，归档不能绕过它。按产品顺序：在归档提示上**取消归档/重新打开该对话** → 等待并确认“终端没有按时退出”通知 → 确认对应 Claude/终端任务确已退出 → 在同一对话发送 `/restart-terminal` → 等恢复/停止完成 → 再结束并归档。D2 S07 用 fake 验证过这个恢复序列。若仍提示超时，停下让主会话核对该会话，不能直接改 JSON、删除锁或收据。\n3. 从托盘/菜单完全退出 Paseo。不要只关闭主窗口，也不要在改文件时重新打开。独立 coordinator 可能仍在，这是工具能够处理的情况；工具会核实它的精确身份后请求正常停止。不要自行按进程名、端口或旧 PID 强杀它。\n4. 正式切换前还要由主会话确认桌面自动更新已冻结、安装 pin 未变化。此条件没解决，就先不切换。\n\n## 2. 准备本次资料（只改这一段的填写项）\n\n`ToolRoot` 填主会话交付并复核过的工作树绝对路径；`CycleRoot` 填本次新资料目录，不能复用演练目录或以前失败过的目录。backup/evidence 两个子目录必须**尚不存在**，由工具建立。下面的安装、状态、Claude 和 Node 路径按现有部署布局列出；若实际不同，交主会话核实后改，不能猜。\n\n```powershell\n$ToolRoot = 'C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113'\n$CycleRoot = 'D:\\CCSwitch\\RemoteAgent\\m6-switch-请改成本次唯一编号'\n$HttpsPort = 18470  # 示例；preflight 会检查占用及系统保留范围\n$Node = 'C:\\Program Files\\nodejs\\node.exe'\n$Entry = Join-Path $ToolRoot 'deploy\\terminal-chat-deploy.ps1'\n$Spec = Join-Path $CycleRoot 'spec.json'\n$Names = Join-Path $CycleRoot 'names.json'\n$Evidence = Join-Path $CycleRoot 'evidence'\n\nif (Test-Path -LiteralPath $CycleRoot) { throw '换一个从未使用过的 CycleRoot' }\nNew-Item -ItemType Directory -Path $CycleRoot | Out-Null\n$Install = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat'\n$State = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat-state'\n$specData = @{\n    home = $env:USERPROFILE\n    source = Join-Path $ToolRoot 'stage\\terminal-chat'\n    install = $Install\n    state = $State\n    registry = Join-Path $State 'terminal-chat-registry'\n    oldRuntime = Join-Path $State 'terminal-chat-runtime.json'\n    legacyManifest = Join-Path $State 'backup-manifest.json'\n    settings = Join-Path $env:USERPROFILE '.claude\\settings.json'\n    config = Join-Path $env:USERPROFILE '.paseo\\config.json'\n    backup = Join-Path $CycleRoot 'backup'\n    evidence = $Evidence\n    privateRoot = 'D:\\CCSwitch\\RemoteAgent\\terminal-chat-private'\n    paseoInstallRoot = 'C:\\Program Files\\Paseo'\n    reviewedCli = Join-Path $ToolRoot 'artifacts\\m6\\integrated-ebb9\\reviewed-cli.json'\n    nodePath = $Node\n    claudePath = 'C:\\Program Files\\nodejs\\node_global\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'\n    claudeMinVersion = '2.1.323'\n    httpsPort = $HttpsPort\n}\n$specData | ConvertTo-Json -Depth 12 | Set-Content -Encoding UTF8 -LiteralPath $Spec\n\n# 先核对四类来源：用户级、local、本项目 .mcp.json、启用插件。\n# 这里只填 MCP 名字，不放服务器配置、密码或 token。确实没有才保留 @()。\n$ExistingNames = @()\nConvertTo-Json -InputObject $ExistingNames | Set-Content -Encoding UTF8 -LiteralPath $Names\n$Cycle = @{ Spec=$Spec; ExistingServerNames=$Names; Node=$Node }\n```\n\n`ExistingServerNames` 不是“希望启用的服务器”，是**已存在的名字**。逐个项目核对，换项目须重核。若四类来源任意一个有 `paseo`，工具会拒绝；先与主会话解决同名，不能把它从名单里漏掉，也不能靠配置优先级盖过去。此 spec 不得含 `rehearsalRoot` 或 `rehearsalFakeClaude`，正式操作不带 `-Rehearsal`。\n\n## 3. 切换：每步成功后再跑下一步\n\n```powershell\n& $Entry -Phase preflight @Cycle\n$LASTEXITCODE\n```\n\n正常：退出码 0，`ok:true`，blockers 和 active 为空，只允许剩下身份完整的 coordinator。失败：任何非 0、ACTIVE_CONVERSATIONS、close-timeout、未完成收据、其他 Paseo/bridge/Claude 进程、端口或 pin 错误都要停下。先解决原因再重跑 preflight；不要删锁、改状态或放宽校验。preflight 可能回收工具自己已死且全字段匹配的锁，会留记录。\n\n```powershell\n& $Entry -Phase preview @Cycle\nGet-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'preview.json')\n```\n\n正常：仅预览，退出码 0。和主会话核对所有真实目标路径、旧/新 runtime、provider、三条 hook、代码清单、端口和 backup/evidence。确认候选版本、签名策略、自动更新冻结均正确，再取**这份**预览的 reviewHash；内容改变或过时就重新预览，不能用旧 hash。\n\n```powershell\n$ReviewHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'preview.json') -Raw | ConvertFrom-Json).reviewHash\n& $Entry -Phase apply -Apply -ReviewHash $ReviewHash @Cycle\n$LASTEXITCODE\n```\n\n正常：退出码 0、`ok:true`。工具暂停自有 hooks，正常停止已核实 coordinator，再切换代码和配置；本次 owner 的停止日志纯追加及确定的 MCP 终止态会记入 journal，其他 registry 变化仍拒绝。工具不启动 Paseo。\n\n失败：保持 Paseo 关闭，保存完整输出、spec、evidence 和 backup，交主会话；**先审阅第 7 节回退，不要直接再次 apply**。如需重试切换，先完成回退，再准备全新的 CycleRoot。没有权限获取自身/owner 身份时先恢复 CIM 查询，不能用名称或固定 PID 代替。\n\n```powershell\n& $Entry -Phase verify @Cycle\n$LASTEXITCODE\n```\n\n正常：退出码 0、`ok:true`、installedFiles=306，证书和目录身份校验通过。记录 `certificateNotAfter`（UTC 到期日）及剩余天数。失败：不要启动新对话，保留证据并按第 7 节回退。\n\n## 4. 打开 Paseo 后核对连接\n\n重新启动 Paseo，用**新的终端对话入口**新建一个对话，然后在刚才普通 PowerShell 跑：\n\n```powershell\n& $Entry -Phase verify -Online @Cycle\n$LASTEXITCODE\n```\n\n正常：退出码 0，`ok:true`、`onlineVerified:true`，新 coordinator、vendor 和 MCP 日志代次相符。在该对话对应的 Claude 终端输入 `/mcp`，查看 `paseo` 已连接；再按 R02 实际调工具，不能只看到一个名字就算通过。若界面未提供该终端入口、MCP 未连接、在线 verify 失败，先停新任务，交主会话核查；无法当场解决就回退，不反复新建对话碰运气。\n\n## 5. 用户真实使用清单（R01–R09）\n\n每项记“通过/失败、时间、对话 ID、现象”，不要记录账号凭据。以下任务用短提示和新建测试资料，不访问真实敏感文件。**连接/调用/停止失败、回复重复或错对话、任务无法收尾、原有终端不可用时，停止扩大试用，交主会话决定并执行回退。** 回退门被占住时先按第 7 节收尾，不能强行改文件。\n\n| 项目 | 怎么做 | 正常 / 失败 |\n|---|---|---|\n| R01 新对话 | 新入口创建一个对话，发“只回复：切换检查完成”；运行上节在线 verify，并查看 `/mcp`。 | 正常：有真实短回复，onlineVerified=true，paseo 已连接；失败：启动报错、无回复、错身份、连接未就绪。 |\n| R02 实际工具 | 发“请实际调用 Paseo 的只读 list_agents 工具，简短说明结果，不修改其他对话。” | 正常：能看到实际调用及返回；失败：只口头说调用、工具缺失/鉴权/TLS 报错。 |\n| R03 后台唤醒 | 发“请用后台任务等待约 10 秒，任务结束后在当前对话回复‘后台检查完成’；不要持续轮询或创建定时器。”先确认工具已安排后台工作，再等待。 | 正常：不再发消息也会在同一对话继续并回复；失败：任务没进入后台、完成后不唤醒、唤醒到别的对话或重复续轮。不能安排后台任务则记未通过，不用普通等待顶替。 |\n| R04 运行中停止 | 发“执行一个约 30 秒的本地等待任务，不读写文件”，明确看到 running 后点停止。 | 正常：任务实际停止、状态回 idle，下一条短消息能回复；失败：只显示停止卡片但任务仍跑、卡住、activeTurn 不清。 |\n| R05 同对话重开 | 结束本轮运行、关闭并重新打开**同一个**对话，发“重开检查”。 | 正常：对话 ID 不变，有一次正常回复，没有重复旧输出；失败：错会话、启动不了、重复执行或双 owner。 |\n| R06 证书维护 | 记录实际 certificateNotAfter、30 天及 7 天提醒日期。按第 6 节续期后，重新创建短对话，再跑在线 verify 和 R02。 | 正常：新的到期日、TLS 校验和新对话调用均通过；失败：旧证书过期仍被当可用、续期中断未报错、轮换后新对话连不上。本次暂不轮换时注明“续期后真实新会话待验”，不能勾通过。 |\n| R07 传统终端与并行 | 另开传统终端，直接输入并完整发送一个短问题，确认真实回复、HTTP hooks/终端镜像注册正常；同时保留新对话并按 R02 调一次工具。两者保留约 **15 分钟**，期间分别再发一句并停止一次，不做长生成。 | 正常：传统输入/输出与新 MCP 对话各自正常，不串台、不双建、发送/停止均有效；失败：传统终端无回复/镜像错乱、MCP 失联、任一停止不了。 |\n| R08 回退旧方式 | 需要回退时按第 7 节执行，然后用旧方式**新建**对话；发短问题，再发可观察等待任务并运行中停止。 | 正常：能发、能收、能停；失败：仅旧归档对话能打开却不能新建、无回复或停止无效。未实际回退就记“待验”。 |\n| R09 图片/审批 | 附上一张自行制作的小测试图片，让它简述颜色；再要求在新建测试目录创建一个小文件，使其出现权限审批，或让它通过提问工具询问一个选择。 | 正常：图片被识别；问题/审批显示在正确对话，等待时不擅自执行，确认后完成且回复一次；失败：图片丢失、审批无显示、未授权先执行、批准后不继续或串到别处。没触发审批就记待验，不当成功。 |\n\n桌面端另做短冒烟：核对新入口/对话的**显示名**，普通回复结束、后台续轮、提问/审批时观察**桌面通知**；保存工作后从桌面端退出，确认对话/任务的**退出联动**符合预期。D2 没有验证这三项，不能直接照抄“通过”。\n\n## 6. 证书到期前续期\n\n在个人提醒工具里建立到期前 **30 天**、**7 天** 两次提醒（本手册不会自动创建）。verify 剩余≤30天会提示 TLS_RENEWAL_DUE；过期或信任失败会拒绝，并给 renew-tls 命令。不要等证书过期，也不要改系统时间或放宽有效期。\n\n续期前结束/归档新方式对话、排空收据、处理 close-timeout，完全退出 Paseo。使用**当前部署那一组 Spec/Names/backup/evidence**，不是新建一组，也不复用演练 spec。coordinator 若仍活着由工具本身正常停止。\n\n```powershell\n& $Entry -Phase renew-tls @Cycle\nGet-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'renew-tls-preview.json')\n# 人工审阅上述预览后：\n$RenewHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'renew-tls-preview.json') -Raw | ConvertFrom-Json).reviewHash\n& $Entry -Phase renew-tls -Apply -ReviewHash $RenewHash @Cycle\n& $Entry -Phase verify @Cycle\n```\n\n逐步检查退出码 0 才继续；任何一步失败即停下。成功后更新到期日和两次提醒，启动 Paseo，执行 R06 的新对话、在线 verify 和实际工具调用。续期失败保留 journal/private，不自动重试；主会话审阅 `rollback-tls` 预览和本轮 hash 后可只撤最近续期，或执行完整回退。旧证书已过期时不能靠撤回旧 ref 恢复服务，只能修复续期。\n\n## 7. 回退（用当前部署原来的那组资料）\n\n先保存需要的内容，停止任务、排空发送收据，把**所有新插件对话结束并归档**，处理 close-timeout，再完全退出 Paseo。`plugin:` 对话句柄不会转成旧 ACP，回退后必须新建旧方式对话。\n\n如果 PowerShell 已重开，按第 2 节相同位置重新设置 `$Entry/$Spec/$Names/$Node/$Evidence/$Cycle`，**只恢复变量，不重建目录、不重写 spec、不要运行 New-Item 那一段**。确认它们指向当次成功部署的同一组备份。\n\n```powershell\n& $Entry -Phase rollback @Cycle\nGet-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'rollback-preview.json')\n# 人工审阅原目录、当前状态、待恢复文件、installDifferences 后：\n$RollbackHash = (Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Evidence 'rollback-preview.json') -Raw | ConvertFrom-Json).reviewHash\n& $Entry -Phase rollback -Apply -ReviewHash $RollbackHash @Cycle\n$LASTEXITCODE\n```\n\n正常：两步退出码均 0，最终 ok=true，原代码/runtime/provider/hooks/manifest 恢复。此后启动 Paseo，按 R08 用旧方式新建，检查能发、能收、能停。\n\n遇到以下情况先处理，不要绕过：\n\n- coordinator 仍在：身份完整且只有它时，交工具请求正常退出；超时报 COORDINATOR_STOP_TIMEOUT 时保留证据，等其正常释放资源，再让主会话核对身份并重新审阅回退。不要按 PID/名字 kill，也不要手删 lock。\n- close-timeout：回到仍匹配当前部署的产品入口，按第 1 节产品序列收尾；处理后重新退出，再预览。不要用归档隐藏失败。\n- 新插件对话未归档、活动记录或收据未完成：先在 Paseo 中完成/停止/归档，确认关干净再重来；无法完成交主会话，不能编辑状态文件。\n- STALE_REGISTRY、拥有配置被改、安装树多出文件：工具已安全拒绝，保存 evidence/backup 交主会话判明差异；不删除“看起来多余”的文件，不直接重跑 apply。\n\n回退后没有必要运行“新部署的 verify”（它要求部署仍是 applied）；看 rollback 结果与 R08 实际旧方式检查。backup/private/完整 journal 保留到主会话复核，后续统一决定销毁，不自行删除。\n",
+    expected: /隐藏受管终端[\s\S]*\/mcp[\s\S]*未验证[\s\S]*以 `verify -Online` 为准/,
+    operator: 'match',
+    diff: 'simple'
+  }

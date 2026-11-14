@@ -1,0 +1,16 @@
+[
+  {
+    "id": "9b9ef81a-33a3-47ed-8137-940f607ef1f2",
+    "persistence": {
+      "provider": "terminal-claude",
+      "sessionId": "terminal-a6244283-42cc-43b3-9b98-f2d22441c8bf",
+      "nativeHandle": "terminal-a6244283-42cc-43b3-9b98-f2d22441c8bf",
+      "metadata": {
+        "provider": "acp",
+        "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project",
+        "title": "D2 R2 old fake 0",
+        "model": "claude-opus-5-5"
+      }
+    }
+  }
+]

@@ -1,0 +1,380 @@
+[
+  {
+    "pid": 32496,
+    "createdAt": "2026-11-14T06:11:06.3734930Z",
+    "commandSha256": "ef6da05e3d79aefc17272c94243b7c04edb49ca830653502626e7047cf544776",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 9872,
+    "createdAt": "2026-11-14T06:11:10.1137910Z",
+    "commandSha256": "f37588b46a6b869b13be1b29495f446d361eb2f756f06b84d0e3af766a376963",
+    "role": "sdk-used"
+  },
+  {
+    "pid": 35008,
+    "createdAt": "2026-11-14T06:11:06.7470600Z",
+    "commandSha256": "418a4ded27988760e39de6a747bdced1799a72d24504427251ccbcdfa51fc816",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 38560,
+    "createdAt": "2026-11-14T06:11:06.8907660Z",
+    "commandSha256": "b8d1e18993e0258d15097417168c0534fe2d69d6111f2eca4a5ad753daf386e1",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 20384,
+    "createdAt": "2026-11-14T06:11:07.8021630Z",
+    "commandSha256": "605b6893ae92faf75a8bb28bd510e24b0b0ba4cb51b476ec2a863a0454aed80f",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 38028,
+    "createdAt": "2026-11-14T06:11:10.0594110Z",
+    "commandSha256": "624367c7a00f8108e65d39276d53b8a7066133dfbb5d977771c9fdffee5ed66d",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 12928,
+    "createdAt": "2026-11-14T06:11:10.1229690Z",
+    "commandSha256": "624367c7a00f8108e65d39276d53b8a7066133dfbb5d977771c9fdffee5ed66d",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 44504,
+    "createdAt": "2026-11-14T06:11:19.0884230Z",
+    "commandSha256": "821067c1746c9c77c6a578c5c15e7a0fb80b8afea436d5914e34dff6daaa1495",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 7448,
+    "createdAt": "2026-11-14T06:11:19.8935880Z",
+    "commandSha256": "e2dd761119d9e6c757ffbce0b520043e6cc7a6bc9c1abfe6e21054cb66973182",
+    "role": "coordinator"
+  },
+  {
+    "pid": 19872,
+    "createdAt": "2026-11-14T06:11:28.2469270Z",
+    "commandSha256": "d4575d1c6fbca5cae5ab33e15d2cfedbacaa9148e546436df71027b5529d5bea",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 9728,
+    "createdAt": "2026-11-14T06:11:30.3632270Z",
+    "commandSha256": "d05514c68565b7fbce66c324c8d65d422b94f2341eab81755a4e9db38e654525",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 21524,
+    "createdAt": "2026-11-14T06:12:05.3574410Z",
+    "commandSha256": "821067c1746c9c77c6a578c5c15e7a0fb80b8afea436d5914e34dff6daaa1495",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 460,
+    "createdAt": "2026-11-14T06:12:11.8623120Z",
+    "commandSha256": "af908567e0205a6352263671c532f1c676296ff10af8434d52bbe4d1795d1478",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 41980,
+    "createdAt": "2026-11-14T06:12:13.9974390Z",
+    "commandSha256": "d6fbe379b5558167e80d2f50b1fa7d5263c8dd97f4346397ca7ff931cd88e281",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 42160,
+    "createdAt": "2026-11-14T06:12:38.3278580Z",
+    "commandSha256": "821067c1746c9c77c6a578c5c15e7a0fb80b8afea436d5914e34dff6daaa1495",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 19620,
+    "createdAt": "2026-11-14T06:12:45.1369980Z",
+    "commandSha256": "b2c0592d32de4d47670478df51e5e041e520d21e6e24e7b37d4b4fd89c7c0376",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 32660,
+    "createdAt": "2026-11-14T06:12:47.2714580Z",
+    "commandSha256": "4629d664fcec20d08f89a6f2146283d70088c2632593fc1a480bb4cff88d0dc5",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 36760,
+    "createdAt": "2026-11-14T06:13:23.0695690Z",
+    "commandSha256": "198b6fedb29e184d027bdd6ed1dff5bcf65e22523913b4b251cebf5c72259522",
+    "role": "sdk-shutdown"
+  },
+  {
+    "pid": 3580,
+    "createdAt": "2026-11-14T06:16:05.4577830Z",
+    "commandSha256": "ef6da05e3d79aefc17272c94243b7c04edb49ca830653502626e7047cf544776",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 35408,
+    "createdAt": "2026-11-14T06:16:09.3360640Z",
+    "commandSha256": "0890431d6f792c76e30a02c96ba18925617f53ef165ce48d06f7c425beda7969",
+    "role": "sdk-old"
+  },
+  {
+    "pid": 30472,
+    "createdAt": "2026-11-14T06:16:05.8471320Z",
+    "commandSha256": "418a4ded27988760e39de6a747bdced1799a72d24504427251ccbcdfa51fc816",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 44968,
+    "createdAt": "2026-11-14T06:16:05.9978760Z",
+    "commandSha256": "b8d1e18993e0258d15097417168c0534fe2d69d6111f2eca4a5ad753daf386e1",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 23848,
+    "createdAt": "2026-11-14T06:16:06.9122840Z",
+    "commandSha256": "6ead15ccf708138c0afb646319887ad5ca2bf5d3fd8b7d01eb51c8244f933089",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 43424,
+    "createdAt": "2026-11-14T06:16:09.4092350Z",
+    "commandSha256": "624367c7a00f8108e65d39276d53b8a7066133dfbb5d977771c9fdffee5ed66d",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 28960,
+    "createdAt": "2026-11-14T06:16:12.0101890Z",
+    "commandSha256": "1617801dd29a6477066ffd5909106d4053c955f1d1f120fb7d43eddc33912a90",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 10732,
+    "createdAt": "2026-11-14T06:16:12.4317750Z",
+    "commandSha256": "e2dd761119d9e6c757ffbce0b520043e6cc7a6bc9c1abfe6e21054cb66973182",
+    "role": "coordinator"
+  },
+  {
+    "pid": 41200,
+    "createdAt": "2026-11-14T06:16:12.6416550Z",
+    "commandSha256": "e2dd761119d9e6c757ffbce0b520043e6cc7a6bc9c1abfe6e21054cb66973182",
+    "role": "coordinator"
+  },
+  {
+    "pid": 11064,
+    "createdAt": "2026-11-14T06:16:12.8979970Z",
+    "commandSha256": "54a6b9c32d2e6a91163e1f48ddfd25b20e7c6e60792a6a7df97123e266ffd9d4",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 34240,
+    "createdAt": "2026-11-14T06:16:12.9660500Z",
+    "commandSha256": "1aceff7df4f2c86d015d9db525b071bce9244e6c2d732c73f688fdc912b39f78",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 40760,
+    "createdAt": "2026-11-14T06:19:51.0410090Z",
+    "commandSha256": "b15647a4aff108622c6e333a2c8addda64ee47a192e0ff6bd3a5e2519ab4306d",
+    "role": "sdk-drain-old"
+  },
+  {
+    "pid": 38524,
+    "createdAt": "2026-11-14T06:19:55.1711250Z",
+    "commandSha256": "2546ef97b4a529a068fc2d737d5a0a7794047770994121ff2cd8975b5e1e0504",
+    "role": "sdk-shutdown"
+  },
+  {
+    "pid": 10144,
+    "createdAt": "2026-11-14T06:21:44.2060570Z",
+    "commandSha256": "ef6da05e3d79aefc17272c94243b7c04edb49ca830653502626e7047cf544776",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 32436,
+    "createdAt": "2026-11-14T06:21:48.0464740Z",
+    "commandSha256": "3f3e1c6650800856c00034b725eb98c64b700daf2da898dd58b9214f3b9afb56",
+    "role": "sdk-used"
+  },
+  {
+    "pid": 34512,
+    "createdAt": "2026-11-14T06:21:44.5741390Z",
+    "commandSha256": "418a4ded27988760e39de6a747bdced1799a72d24504427251ccbcdfa51fc816",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 29340,
+    "createdAt": "2026-11-14T06:21:44.7176790Z",
+    "commandSha256": "b8d1e18993e0258d15097417168c0534fe2d69d6111f2eca4a5ad753daf386e1",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 26380,
+    "createdAt": "2026-11-14T06:21:45.6538640Z",
+    "commandSha256": "8a979b76f7967d553ada404017d0cec96c58f8a546a4dbbfd16c4f8180160d87",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 41584,
+    "createdAt": "2026-11-14T06:21:48.0167400Z",
+    "commandSha256": "624367c7a00f8108e65d39276d53b8a7066133dfbb5d977771c9fdffee5ed66d",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 12092,
+    "createdAt": "2026-11-14T06:21:48.0796310Z",
+    "commandSha256": "624367c7a00f8108e65d39276d53b8a7066133dfbb5d977771c9fdffee5ed66d",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 13124,
+    "createdAt": "2026-11-14T06:21:53.9165790Z",
+    "commandSha256": "821067c1746c9c77c6a578c5c15e7a0fb80b8afea436d5914e34dff6daaa1495",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 29516,
+    "createdAt": "2026-11-14T06:21:54.7709690Z",
+    "commandSha256": "e2dd761119d9e6c757ffbce0b520043e6cc7a6bc9c1abfe6e21054cb66973182",
+    "role": "coordinator"
+  },
+  {
+    "pid": 21284,
+    "createdAt": "2026-11-14T06:22:03.1620370Z",
+    "commandSha256": "5c054d05a5edab7d434b393d6d126835930109d57762761eaf0be17e5e28389a",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 41276,
+    "createdAt": "2026-11-14T06:22:05.3211910Z",
+    "commandSha256": "41a77d8d4aac1d89bb46c34535290e5edb7fc9f4ec0585aadb62e3cc824b0acc",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 43748,
+    "createdAt": "2026-11-14T06:22:28.5120800Z",
+    "commandSha256": "821067c1746c9c77c6a578c5c15e7a0fb80b8afea436d5914e34dff6daaa1495",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 4212,
+    "createdAt": "2026-11-14T06:22:35.5124450Z",
+    "commandSha256": "8648d3e2b5d186d4eab75fd670a43fc653f6ea1d501c3504568d19274e955545",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 9076,
+    "createdAt": "2026-11-14T06:22:37.6608660Z",
+    "commandSha256": "30a9592260d054c73e40dec80daff897c8554af84969ce991a5017ba812bd975",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 10284,
+    "createdAt": "2026-11-14T06:22:50.0152310Z",
+    "commandSha256": "821067c1746c9c77c6a578c5c15e7a0fb80b8afea436d5914e34dff6daaa1495",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 29952,
+    "createdAt": "2026-11-14T06:22:56.7684440Z",
+    "commandSha256": "86462aad802c03ec67fd7fbd45f3bd14006d14cf7786575167dd339ac1732be4",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 21192,
+    "createdAt": "2026-11-14T06:22:59.0002370Z",
+    "commandSha256": "edbc75ea83c04dbc596419f3b06999e96cf337b57a677cca63c5254606c0e209",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 40828,
+    "createdAt": "2026-11-14T06:23:13.0906130Z",
+    "commandSha256": "50b81378cabd32bf1d23a4eac0ed54df2cb7ae52ccbb7c2bfbccfbf6965a7911",
+    "role": "sdk-shutdown"
+  },
+  {
+    "pid": 32952,
+    "createdAt": "2026-11-14T06:23:34.6682410Z",
+    "commandSha256": "ef6da05e3d79aefc17272c94243b7c04edb49ca830653502626e7047cf544776",
+    "role": "daemon-root"
+  },
+  {
+    "pid": 18256,
+    "createdAt": "2026-11-14T06:23:38.5040370Z",
+    "commandSha256": "76e9d557545c91a90fe1fa28891373ebf265be8b305734817940f622ea3317b9",
+    "role": "sdk-old"
+  },
+  {
+    "pid": 24956,
+    "createdAt": "2026-11-14T06:23:35.0207540Z",
+    "commandSha256": "418a4ded27988760e39de6a747bdced1799a72d24504427251ccbcdfa51fc816",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 15760,
+    "createdAt": "2026-11-14T06:23:35.1628120Z",
+    "commandSha256": "b8d1e18993e0258d15097417168c0534fe2d69d6111f2eca4a5ad753daf386e1",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 8204,
+    "createdAt": "2026-11-14T06:23:36.0344980Z",
+    "commandSha256": "298e747c05ff4ea1b3bc8b6254e1c55df7612d5f91f9312799b627b7ea116fe3",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 12708,
+    "createdAt": "2026-11-14T06:23:38.0200960Z",
+    "commandSha256": "624367c7a00f8108e65d39276d53b8a7066133dfbb5d977771c9fdffee5ed66d",
+    "role": "daemon-app-plugin"
+  },
+  {
+    "pid": 27420,
+    "createdAt": "2026-11-14T06:23:41.3254170Z",
+    "commandSha256": "1617801dd29a6477066ffd5909106d4053c955f1d1f120fb7d43eddc33912a90",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 15524,
+    "createdAt": "2026-11-14T06:23:41.7220770Z",
+    "commandSha256": "e2dd761119d9e6c757ffbce0b520043e6cc7a6bc9c1abfe6e21054cb66973182",
+    "role": "coordinator"
+  },
+  {
+    "pid": 17348,
+    "createdAt": "2026-11-14T06:23:41.9512300Z",
+    "commandSha256": "e2dd761119d9e6c757ffbce0b520043e6cc7a6bc9c1abfe6e21054cb66973182",
+    "role": "coordinator"
+  },
+  {
+    "pid": 32348,
+    "createdAt": "2026-11-14T06:23:42.2325970Z",
+    "commandSha256": "58fc309f06deb4929302c0ce4a1094648caa6c4407f82e6dadae75a590dd6ef3",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 43336,
+    "createdAt": "2026-11-14T06:23:42.2983960Z",
+    "commandSha256": "46594ffdccad99278166808c1b73f4c1201c1f7f79651e9619d85d08659cbdff",
+    "role": "bridge-launcher-claude"
+  },
+  {
+    "pid": 16892,
+    "createdAt": "2026-11-14T06:23:54.5884360Z",
+    "commandSha256": "b47e2ff853391c09452442f6e03f96fe70798672bf35b12f0a045e80b3a6d38a",
+    "role": "sdk-shutdown"
+  },
+  {
+    "pid": 33148,
+    "createdAt": "2026-11-14T06:25:41.8971730Z",
+    "commandSha256": "40eb94c63650b5d8ee20903cec959fe1d6d98190c6f69f436eca898d4602b496",
+    "role": "seed-controller"
+  },
+  {
+    "pid": 30348,
+    "createdAt": "2026-11-14T06:25:42.9112680Z",
+    "commandSha256": "3d81861fc4f493d23d3b2dd7c6ebab4effb016cee6f365fa88194aa27a5247bb",
+    "role": "rotation-coordinator"
+  }
+]

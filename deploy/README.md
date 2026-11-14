@@ -105,4 +105,6 @@ node '<工作树>\deploy\run-tests.mjs'
 node '<工作树>\deploy\run-tests.mjs' --evidence-root '<绝对路径>\fresh-run'
 ```
 
-不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test --test-concurrency=1 deploy/deployment.test.mjs deploy/rework1.test.mjs deploy/d2.test.mjs deploy/renewal.test.mjs deploy/d2-rework1.test.mjs deploy/d2-rework1-docs.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*/CLAUDE_*；候选校验用从 9cbac6f 的 Git ls-tree 生成并随工具审核的 candidate-manifest.json，不依赖当前目录或 GIT_DIR。测试默认只在 D:/CCSwitch/tmp/m6-d1/UUID 建立拥有标记的临时根，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。
+不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test --test-concurrency=1 deploy/deployment.test.mjs deploy/rework1.test.mjs deploy/d2.test.mjs deploy/renewal.test.mjs deploy/d2-rework1.test.mjs deploy/d2-rework1-docs.test.mjs deploy/d2-rework2.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*/CLAUDE_*；候选校验用从 9cbac6f 的 Git ls-tree 生成并随工具审核的 candidate-manifest.json，不依赖当前目录或 GIT_DIR。测试默认只在 D:/CCSwitch/tmp/m6-d1/UUID 建立拥有标记的临时根，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。
+
+D2 返工2补做“用过之后回退”：完整副本 daemon、3个正式 provider 的 fake 对话、后台通知、实际 PTY 中断及归档，再由工具自己停 coordinator；回退后旧 ACP 新建 fake 验证发送/接收/停止。另在真实 coordinator 日志距5MB阈值2字节时触发停止轮换，工具保持严格拒绝，再用新的显式 rollback 预览和 review hash 恢复。没有扩大日志轮换/裁剪白名单。手册已说明拒绝时两种方式暂不可用、如何重新预览，以及完整回退开始后 rollback-tls 不能恢复 applied；隐藏终端 /mcp 未验证，以 verify -Online 和实际调用为准。证据见 artifacts/m6-d2/rework2/。

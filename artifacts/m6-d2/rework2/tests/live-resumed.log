@@ -1,0 +1,7 @@
+USED_MAIN_ROLLBACK_OK
+node : SDK_WORKER_FAILED_old_2
+所在位置 行:2 字符: 1
++ node deploy/d2-rework2-live.mjs finish-main *> 'D:/CCSwitch/RemoteAge ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (SDK_WORKER_FAILED_old_2:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError

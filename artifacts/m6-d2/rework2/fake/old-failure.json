@@ -1,0 +1,67 @@
+{
+  "code": "FAKE_PID_REQUIRED",
+  "agents": [
+    {
+      "id": "0bffb955-3870-4be0-a024-65349a553eb6",
+      "persistence": {
+        "provider": "terminal-claude",
+        "sessionId": "terminal-5075a25b-89f2-4b90-82bf-6d5d1e959233",
+        "nativeHandle": "terminal-5075a25b-89f2-4b90-82bf-6d5d1e959233",
+        "metadata": {
+          "provider": "acp",
+          "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project",
+          "title": "D2 R2 old fake 0",
+          "model": "claude-opus-5-5"
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "label": "binding-running-0",
+      "at": "2026-11-14T06:16:14.178Z"
+    },
+    {
+      "label": "reply-running-0-0",
+      "at": "2026-11-14T06:16:14.962Z"
+    },
+    {
+      "label": "reply-idle-0-0",
+      "at": "2026-11-14T06:16:20.824Z"
+    },
+    {
+      "label": "long-running-0",
+      "at": "2026-11-14T06:16:20.836Z"
+    },
+    {
+      "label": "stopped-idle-0",
+      "at": "2026-11-14T06:16:20.848Z"
+    }
+  ],
+  "states": [
+    {
+      "at": "2026-11-14T06:16:14.961Z",
+      "id": "0bffb955-3870-4be0-a024-65349a553eb6",
+      "status": "running",
+      "archivedAt": null
+    },
+    {
+      "at": "2026-11-14T06:16:20.823Z",
+      "id": "0bffb955-3870-4be0-a024-65349a553eb6",
+      "status": "idle",
+      "archivedAt": null
+    },
+    {
+      "at": "2026-11-14T06:16:20.835Z",
+      "id": "0bffb955-3870-4be0-a024-65349a553eb6",
+      "status": "running",
+      "archivedAt": null
+    },
+    {
+      "at": "2026-11-14T06:16:20.848Z",
+      "id": "0bffb955-3870-4be0-a024-65349a553eb6",
+      "status": "idle",
+      "archivedAt": null
+    }
+  ]
+}

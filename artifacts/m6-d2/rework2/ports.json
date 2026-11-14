@@ -1,0 +1,5 @@
+{
+  "daemonPort": 30842,
+  "hookPort": 38350,
+  "httpsPort": 51726
+}

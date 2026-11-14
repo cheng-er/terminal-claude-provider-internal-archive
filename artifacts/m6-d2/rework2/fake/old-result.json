@@ -1,0 +1,95 @@
+{
+  "ok": true,
+  "agents": [
+    {
+      "id": "9b9ef81a-33a3-47ed-8137-940f607ef1f2",
+      "persistence": {
+        "provider": "terminal-claude",
+        "sessionId": "terminal-a6244283-42cc-43b3-9b98-f2d22441c8bf",
+        "nativeHandle": "terminal-a6244283-42cc-43b3-9b98-f2d22441c8bf",
+        "metadata": {
+          "provider": "acp",
+          "cwd": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\project",
+          "title": "D2 R2 old fake 0",
+          "model": "claude-opus-5-5"
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "label": "binding-running-0",
+      "at": "2026-11-14T06:23:43.482Z"
+    },
+    {
+      "label": "reply-running-0-0",
+      "at": "2026-11-14T06:23:44.324Z"
+    },
+    {
+      "label": "reply-idle-0-0",
+      "at": "2026-11-14T06:23:50.031Z"
+    },
+    {
+      "label": "physical-long-started-0",
+      "at": "2026-11-14T06:23:50.666Z"
+    },
+    {
+      "label": "long-running-0",
+      "at": "2026-11-14T06:23:50.668Z"
+    },
+    {
+      "label": "physical-interrupt-0",
+      "at": "2026-11-14T06:23:51.301Z"
+    },
+    {
+      "label": "stopped-idle-0",
+      "at": "2026-11-14T06:23:51.302Z"
+    },
+    {
+      "label": "fake-exited-0",
+      "at": "2026-11-14T06:23:52.979Z"
+    },
+    {
+      "label": "fake-process-gone-0",
+      "at": "2026-11-14T06:23:53.711Z"
+    },
+    {
+      "label": "archived-0",
+      "at": "2026-11-14T06:23:53.763Z"
+    }
+  ],
+  "states": [
+    {
+      "at": "2026-11-14T06:23:44.322Z",
+      "id": "9b9ef81a-33a3-47ed-8137-940f607ef1f2",
+      "status": "running",
+      "archivedAt": null
+    },
+    {
+      "at": "2026-11-14T06:23:50.031Z",
+      "id": "9b9ef81a-33a3-47ed-8137-940f607ef1f2",
+      "status": "idle",
+      "archivedAt": null
+    },
+    {
+      "at": "2026-11-14T06:23:50.668Z",
+      "id": "9b9ef81a-33a3-47ed-8137-940f607ef1f2",
+      "status": "running",
+      "archivedAt": null
+    },
+    {
+      "at": "2026-11-14T06:23:51.302Z",
+      "id": "9b9ef81a-33a3-47ed-8137-940f607ef1f2",
+      "status": "idle",
+      "archivedAt": null
+    },
+    {
+      "at": "2026-11-14T06:23:53.765Z",
+      "id": "9b9ef81a-33a3-47ed-8137-940f607ef1f2",
+      "status": "closed",
+      "archivedAt": "2026-11-14T06:23:53.716Z"
+    }
+  ],
+  "realModelTurns": 0,
+  "fake": true
+}

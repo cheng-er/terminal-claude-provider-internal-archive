@@ -1,0 +1,46 @@
+{
+  "sourceSha256": "b55cf6231e68557b1309c1f803b5762131ac5f2f09d1ce5c3d33fa8a1b2ccd09",
+  "rows": [
+    {
+      "type": "user",
+      "uuid": "38b1c285-e5c4-4adf-9d28-374cfc92bfbb",
+      "sessionId": "4813b6f8-088e-4b6a-b35f-290d83e3af49",
+      "timestamp": "2026-11-14T06:22:39.911Z",
+      "message": {
+        "role": "user",
+        "content": "D2 R2 fake reply 0"
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "090a58b5-caeb-442f-9cee-339e04e41eb8",
+      "sessionId": "4813b6f8-088e-4b6a-b35f-290d83e3af49",
+      "timestamp": "2026-11-14T06:22:44.925Z",
+      "message": {
+        "role": "assistant",
+        "content": "Synthetic completed",
+        "stop_reason": "end_turn"
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "88339faf-98ce-4307-bccd-c7ab1fde7a9f",
+      "sessionId": "4813b6f8-088e-4b6a-b35f-290d83e3af49",
+      "timestamp": "2026-11-14T06:22:45.628Z",
+      "message": {
+        "role": "user",
+        "content": "M6_LONG_TASK"
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "c77010e0-16c2-4229-bbe8-fa8f9a4f3954",
+      "sessionId": "4813b6f8-088e-4b6a-b35f-290d83e3af49",
+      "timestamp": "2026-11-14T06:22:45.751Z",
+      "message": {
+        "role": "user",
+        "content": "[Request interrupted by user]"
+      }
+    }
+  ]
+}

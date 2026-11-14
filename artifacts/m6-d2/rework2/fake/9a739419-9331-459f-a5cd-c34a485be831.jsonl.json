@@ -1,0 +1,26 @@
+{
+  "sourceSha256": "c1585e09fc0ccd68ec48e70838a55ab277355b156b80a5c3ef0073e3f18129b5",
+  "rows": [
+    {
+      "type": "user",
+      "uuid": "ccadb55c-d033-41f9-a21d-21c0f8c281b7",
+      "sessionId": "9a739419-9331-459f-a5cd-c34a485be831",
+      "timestamp": "2026-11-14T06:16:15.494Z",
+      "message": {
+        "role": "user",
+        "content": "D2 R2 fake reply 0"
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "84d9fbd7-b976-4915-a477-766771cd5493",
+      "sessionId": "9a739419-9331-459f-a5cd-c34a485be831",
+      "timestamp": "2026-11-14T06:16:20.510Z",
+      "message": {
+        "role": "assistant",
+        "content": "Synthetic completed",
+        "stop_reason": "end_turn"
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "owner": {
+    "pid": 15524,
+    "createdAt": "2026-11-14T06:23:41.7220770Z",
+    "commandSha256": "e2dd761119d9e6c757ffbce0b520043e6cc7a6bc9c1abfe6e21054cb66973182"
+  },
+  "awaitingAuxiliaryFinalStop": false,
+  "finalAuxiliaryStopJournal": "D:\\CCSwitch\\tmp\\d2-r2-1113-3d9b5e72\\evidence\\old-final-stop\\transaction.json"
+}

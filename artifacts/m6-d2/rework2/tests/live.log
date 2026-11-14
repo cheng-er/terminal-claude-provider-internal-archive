@@ -1,0 +1,7 @@
+PREPARED D:\CCSwitch\tmp\d2-r2-1113-3d9b5e72
+node : SDK_WORKER_FAILED_shutdown_2
+所在位置 行:2 字符: 42
++ ... 2-live.mjs; node deploy/d2-rework2-live.mjs main *> 'D:/CCSwitch/Remo ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (SDK_WORKER_FAILED_shutdown_2:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
