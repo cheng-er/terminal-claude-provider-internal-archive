@@ -138,14 +138,21 @@ async function registryGate(s){
   const gate=inspectRegistry(s.registry),active=[];
   const state=json(bytes(path.join(s.registry,'bindings.json')));
   for(const [id,b]of Object.entries(state.bindings??{}))if(!b.archived)active.push({terminalId:id,agentId:b.agentId,kind:b.managed?'managed':'traditional'});
-  const managed=path.join(s.registry,'managed');if(fs.existsSync(managed))for(const name of fs.readdirSync(managed).filter(n=>n.endsWith('.json'))){const b=json(bytes(path.join(managed,name)));if(!['archived','closed','stopped','start-failed','recovery-missing','close-timeout'].includes(b.state))active.push({sessionId:b.acpSessionId,agentId:b.agentId,state:b.state,kind:'managed'});}
-  for(const name of Object.keys(registryTree(s)))if(!name.includes('/')&&name.endsWith('.json')){const b=json(bytes(path.join(s.registry,name)));if(b.v===1&&b.terminalId&&!b.ended&&!state.bindings?.[b.terminalId]?.archived)active.push({terminalId:b.terminalId,kind:'traditional-registration'});}
+  const managed=path.join(s.registry,'managed'),managedFinal=new Map();if(fs.existsSync(managed))for(const name of fs.readdirSync(managed).filter(n=>n.endsWith('.json'))){const b=json(bytes(path.join(managed,name)));if(typeof b.acpSessionId==='string'&&name===b.acpSessionId+'.json'&&['archived','closed','stopped','start-failed','recovery-missing'].includes(b.state))managedFinal.set(b.acpSessionId,b.state);if(!['archived','closed','stopped','start-failed','recovery-missing','close-timeout'].includes(b.state))active.push({sessionId:b.acpSessionId,agentId:b.agentId,state:b.state,kind:'managed'});}
+  // A Claude that ran inside a managed terminal registers like a traditional
+  // terminal. When its managed session already reached a final state the
+  // owner has stopped that Claude, but a missed SessionEnd leaves ended=false
+  // forever and no product flow can clear it. Count it as stale, not active,
+  // only when it has no traditional binding and its managedSessionId names a
+  // managed record in a final state (close-timeout stays blocked by the gate).
+  const staleManaged=[];
+  for(const name of Object.keys(registryTree(s)))if(!name.includes('/')&&name.endsWith('.json')){const b=json(bytes(path.join(s.registry,name)));if(b.v===1&&b.terminalId&&!b.ended&&!state.bindings?.[b.terminalId]?.archived){if(!state.bindings?.[b.terminalId]&&typeof b.managedSessionId==='string'&&b.acpSessionId===b.managedSessionId&&managedFinal.has(b.managedSessionId)){staleManaged.push({terminalId:b.terminalId,managedSessionId:b.managedSessionId,managedState:managedFinal.get(b.managedSessionId)});continue;}active.push({terminalId:b.terminalId,kind:'traditional-registration'});}}
   const receipts=path.join(s.registry,'native-send-receipts');
   if(fs.existsSync(receipts)){
     const {nativeRunStatus}=await import(pathToFileURL(path.join(s.source,'native-run-guard.mjs')));
     for(const sessionId of fs.readdirSync(receipts)){let rows;try{rows=nativeRunStatus({directory:s.registry,sessionId});}catch{fail('UNRESOLVED_NATIVE_RECEIPT');}if(rows.some(r=>r.phase!=='complete'))fail('UNRESOLVED_NATIVE_RECEIPT');}
   }
-  return {gate,active};
+  return {gate,active,staleManaged};
 }
 const probe=(s,o)=>({processes:(o.boundaries?.inventory??inventory)(s),ports:(o.boundaries?.ports??ports)(s)});
 const publicProcess=p=>({pid:p.pid,kind:p.kind,createdAt:p.createdAt,commandSha256:sha(p.command??'')});
@@ -160,7 +167,7 @@ export async function preflight(s,o={}){
   if(!bytes(s.oldRuntime))fail('OLD_RUNTIME_REQUIRED');
   const runtime=json(bytes(s.oldRuntime));let endpoint;try{endpoint=new URL(runtime.url);}catch{fail('RUNTIME_URL_INVALID');}
   if(path.resolve(runtime.registry??'.').toLowerCase()!==path.resolve(s.registry).toLowerCase()||endpoint.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(endpoint.hostname)||endpoint.username||endpoint.password||endpoint.search||endpoint.hash||!Number.isInteger(runtime.hookPort)||runtime.hookPort===s.httpsPort||runtime.managedEnabled!==true)fail('RUNTIME_SHAPE_INVALID');
-  const {gate,active}=await registryGate(s),observed=probe(s,o),mcp=daemonMcp(s),blockers=[];
+  const {gate,active,staleManaged}=await registryGate(s),observed=probe(s,o),mcp=daemonMcp(s),blockers=[];
   if(!mcp.enabled||!mcp.injectIntoAgents)blockers.push('DAEMON_MCP_NOT_INJECTING');
   if(active.length)blockers.push('ACTIVE_CONVERSATIONS');
   if(!gate.safe)blockers.push('ROLLBACK_GATE_BLOCKED: close-timeout 必须在旧 provider 下通过确认通知并恢复/停止的产品流程解除；归档记录也不能跳过');
@@ -176,7 +183,7 @@ export async function preflight(s,o={}){
   const command=legacy.owned?.command,args=[...(command??'').matchAll(/"([^"]*)"|(\S+)/g)].map(m=>m[1]??m[2]),at=args.indexOf('--runtime');
   if(typeof command!=='string'||!args.filter(path.win32.isAbsolute).map(canonicalPath).includes(canonicalPath(path.join(s.install,'hook/register.mjs')))||at<0||canonicalPath(args[at+1])!==canonicalPath(s.oldRuntime)||!args.includes('--terminal-chat-owned-v1'))fail('OWNED_COMMAND_INVALID');
   ownedSettings(s,json(bytes(s.settings)),command,'suspend');
-  const result={version:1,phase:'preflight',ok:blockers.length===0,blockers,active,rollbackGate:gate.counts,daemonMcp:mcp,processes:observed.processes.map(publicProcess),ports:observed.ports,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames)};
+  const result={version:1,phase:'preflight',ok:blockers.length===0,blockers,active,staleManagedRegistrations:staleManaged,rollbackGate:gate.counts,daemonMcp:mcp,processes:observed.processes.map(publicProcess),ports:observed.ports,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames)};
   result.recordHash=fingerprint(result);return record(s,'preflight',result);
 }
 export async function preview(s,o={}){
