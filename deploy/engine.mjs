@@ -17,6 +17,20 @@ const encode=j=>Buffer.from(JSON.stringify(j,null,2)+'\n');
 const fingerprint=j=>sha(encode(j));
 const inside=(root,file)=>{const r=path.relative(path.resolve(root),path.resolve(file));return r===''||r!=='..'&&!r.startsWith('..'+path.sep)&&!path.isAbsolute(r);};
 function noLinks(file){let at=path.resolve(file);while(true){try{const stat=fs.lstatSync(at);if(stat.isSymbolicLink()||stat.isFile()&&stat.nlink!==1)fail('LINK_FORBIDDEN');}catch(e){if(e.code!=='ENOENT')throw e;}const p=path.dirname(at);if(p===at)break;at=p;}}
+// The official npm package of Claude Code hard-links bin/claude.exe to its
+// platform package binary. Accept exactly that pair: one extra link, located
+// inside the same package, same volume and file id, neither path symlinked.
+// Any other hard link on claudePath still fails closed with LINK_FORBIDDEN.
+export const CLAUDE_NPM_PEER=['node_modules','@anthropic-ai','claude-code-win32-x64','claude.exe'];
+export function claudeLinkCheck(file){
+  const at=path.resolve(file);let stat;try{stat=fs.lstatSync(at,{bigint:true});}catch(e){if(e.code==='ENOENT'){noLinks(at);return;}throw e;}
+  if(stat.isSymbolicLink()||!stat.isFile()||stat.nlink===1n){noLinks(at);return;}
+  const pkg=path.dirname(path.dirname(at)),peer=path.join(pkg,...CLAUDE_NPM_PEER);
+  if(stat.nlink!==2n||path.basename(path.dirname(at)).toLowerCase()!=='bin'||path.basename(at).toLowerCase()!=='claude.exe')fail('LINK_FORBIDDEN');
+  noLinks(path.dirname(at));noLinks(path.dirname(peer));
+  let other;try{other=fs.lstatSync(peer,{bigint:true});}catch(e){if(e.code==='ENOENT')fail('LINK_FORBIDDEN');throw e;}
+  if(other.isSymbolicLink()||!other.isFile()||other.nlink!==2n||other.ino===0n||other.ino!==stat.ino||other.dev!==stat.dev)fail('LINK_FORBIDDEN');
+}
 export function tree(root){
   noLinks(root);const result={};
   function walk(dir){for(const ent of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const f=path.join(dir,ent.name);noLinks(f);if(ent.isDirectory())walk(f);else if(ent.isFile())result[path.relative(root,f).split(path.sep).join('/')]=hash(bytes(f));else fail('NON_REGULAR_FILE');}}
@@ -25,7 +39,7 @@ export function tree(root){
 function registryTree(s){const t=tree(s.registry);delete t['coordinator.lock'];delete t['stop-request.json'];return t;}
 function disjoint(a,b){if(inside(a,b)||inside(b,a))fail('PATH_OVERLAP');}
 export function validate(s,o={}){
-  for(const k of requiredPaths){if(typeof s[k]!=='string'||!path.isAbsolute(s[k]))fail('EXPLICIT_PATH_REQUIRED_'+k);noLinks(s[k]);}
+  for(const k of requiredPaths){if(typeof s[k]!=='string'||!path.isAbsolute(s[k]))fail('EXPLICIT_PATH_REQUIRED_'+k);if(k==='claudePath')claudeLinkCheck(s[k]);else noLinks(s[k]);}
   const targets=['install','backup','evidence','privateRoot'];
   for(let i=0;i<targets.length;i++)for(let j=i+1;j<targets.length;j++)disjoint(s[targets[i]],s[targets[j]]);
   for(const k of targets){disjoint(s[k],s.registry);disjoint(s[k],s.state);disjoint(s[k],s.source);}
