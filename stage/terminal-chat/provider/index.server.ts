@@ -6,14 +6,15 @@ import {bridgeConnector} from './server/transport.mjs';
 export default function contribute(server) {
   server.registerProvider({
     id: 'terminal-claude',
-    label: 'Terminal Claude',
+    label: '终端 Claude',
+    icon: 'icon.svg',
     // Configure agents.providers.terminal-claude.command with node and the
     // absolute bridge.mjs path. Paseo resolves the command and owns its env.
     command: ['node'],
     async connect(request) {
       let receive = () => {};
       const options = {
-        id: 'terminal-claude', label: 'Terminal Claude', command: ['node'],
+        id: 'terminal-claude', label: '终端 Claude', command: ['node'],
         transformers: [{notification(notification, context) {
           if (notification.method === '_terminal_chat/turn') {
             receive({...notification.params, sessionId: context.sessionId});
