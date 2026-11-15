@@ -6,7 +6,8 @@ import {pathToFileURL} from 'node:url';
 import {userInfo} from 'node:os';
 import {sha,fail,protect,inventory,ports,assertOpenSsl,provision,withRegistryLock,processIdentity,installTransactionSignals,canonicalPath} from './platform.mjs';
 export {assertOpenSsl,withRegistryLock};
-export const BASE='9cbac6f62a4a5660bec87dccdd1e4ee7316909dd';
+export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
+export const CANDIDATE_FILE_COUNT=307;
 const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
 const requiredPaths=['home','source','state','registry','install','backup','evidence','privateRoot','paseoInstallRoot','oldRuntime','settings','config','legacyManifest','reviewedCli','nodePath','claudePath'];
 const bytes=f=>{try{return fs.readFileSync(f);}catch(e){if(e.code==='ENOENT')return null;throw e;}};
@@ -72,7 +73,7 @@ function store(s,b){if(b===null)return null;const h=hash(b),file=path.join(s.bac
 function load(s,h){if(h===null)return null;const b=bytes(path.join(s.backup,'objects',h+'.bin'));if(hash(b)!==h)fail('BACKUP_CORRUPT');return b;}
 function sourceCheck(s){
   const manifest=json(bytes(path.join(import.meta.dirname,'candidate-manifest.json'))),expected=manifest.files;
-  if(manifest.base!==BASE||!expected||Object.keys(expected).length!==306)fail('CANDIDATE_MANIFEST');
+  if(manifest.base!==BASE||!expected||typeof expected!=='object'||Array.isArray(expected)||Object.keys(expected).length!==CANDIDATE_FILE_COUNT)fail('CANDIDATE_MANIFEST');
   const actual=tree(s.source);if(!equal(Object.keys(actual).sort(),Object.keys(expected).sort()))fail('CANDIDATE_FILES');
   for(const [name,blob]of Object.entries(expected)){const b=bytes(path.join(s.source,name));if(createHash('sha1').update(Buffer.from('blob '+b.length+'\0')).update(b).digest('hex')!==blob)fail('CANDIDATE_HASH');}
   if(json(bytes(path.join(s.source,'vendor/VERSION.json'))).paseoVersion!=='0.16.0-beta.2'){

@@ -1,5 +1,5 @@
 {
-  "base": "9cbac6f62a4a5660bec87dccdd1e4ee7316909dd",
+  "base": "4abf9f6f4595beaa188a7adc8162af8201e0243d",
   "files": {
     "MANAGED.md": "78b58c32d3afce9d28ec845a35eda157036b2d7d",
     "README.md": "0dbe1dca0255cdd7914c036d6449f3ca26e7f20e",
@@ -31,7 +31,7 @@
     "managed-boot.mjs": "8ef86f21a4c506b526c3767ad0692eb8364b7032",
     "managed-bridge.mjs": "92633582c9272d703c10231f50aa322a4f2e3840",
     "managed-contract.mjs": "02374ef6317e0f7e2249ea3c5210842505f554e5",
-    "managed-launcher.mjs": "8a1f5594ea9c07f8864f0d60633646c35b796917",
+    "managed-launcher.mjs": "bf2b6b6fc94ece64b3968f2577a9a697dfb73932",
     "managed-notice.mjs": "a960fedeab36612ebc2f14f253bd8329eaadcd74",
     "managed-owner.mjs": "263db2ad7340c87524253a51811a299704bace41",
     "managed-viewer.mjs": "38543fbefbd298efb1885152af7c842c45ac4492",
@@ -63,7 +63,8 @@
     "plugin/shared/order.mjs": "20e00b10e450b78053db5ecf92d950686601b5e0",
     "process-created.mjs": "51acbc2b0f5ead5cb14a5094e53762c7abf09ec5",
     "provider-persistence.mjs": "8c3d361262d0cf329d274981f0904ddefc64b6e1",
-    "provider/index.server.ts": "2a1a5167e29b8784ae3fe886c7182ca0b3ef16bd",
+    "provider/icon.svg": "404c183125a5930a01639192799a37a7f67d110a",
+    "provider/index.server.ts": "b096cbf2dba215b749297fd9920d9f059f637418",
     "provider/paseo-plugin.json": "2c97f7a7ece9fe7d3df81518ebf30f4bb8c169ff",
     "provider/server/lifecycle.mjs": "73cf9cbc24efbb74358aa9432009f92662c76639",
     "provider/server/prompt-binding.mjs": "c2e786419fb5d7c3becadcc7080efa75205a4f72",

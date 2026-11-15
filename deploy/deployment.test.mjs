@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {ownRoot} from './test-support.mjs';
+import {ownRoot,fixture,options,repo} from './test-support.mjs';
 
 const moduleFile = new URL('./engine.mjs', import.meta.url);
 test('D1 部署入口存在且提供离线事务接口', async () => {
@@ -167,4 +167,62 @@ test('D1 synthetic deployment and rollback', async t => {
     const evidenceOut=path.join(process.env.M6_D1_EVIDENCE_ROOT,'synthetic-evidence',process.versions.node);fs.mkdirSync(evidenceOut,{recursive:true});
     for(const name of fs.readdirSync(s.evidence))fs.copyFileSync(path.join(s.evidence,name),path.join(evidenceOut,name));
   }
+});
+
+test('candidate manifest rejects old manifest, wrong counts, and tampered source files while accepting integrated candidate', async t => {
+  const m = await import(moduleFile);
+  const {pathToFileURL} = await import('node:url');
+  const s = fixture(t);
+  const manifest = JSON.parse(fs.readFileSync(path.join(repo,'deploy/candidate-manifest.json'),'utf8'));
+  assert.equal(manifest.base, m.BASE);
+  assert.equal(Object.keys(manifest.files).length, 307);
+  assert.equal(m.CANDIDATE_FILE_COUNT, 307);
+
+  // New manifest against integrated tree passes.
+  assert.equal((await m.preflight(s,options)).ok, true);
+
+  // Tampering any tracked file or adding/removing a file fails closed.
+  const tamperedSource = path.join(s.rehearsalRoot,'tampered-source');
+  fs.cpSync(s.source, tamperedSource, {recursive:true});
+  const launcher = path.join(tamperedSource,'managed-launcher.mjs');
+  const origLauncher = fs.readFileSync(launcher);
+  fs.appendFileSync(launcher,' ');
+  await assert.rejects(m.preflight({...s,source:tamperedSource},options),/CANDIDATE_HASH/);
+  fs.writeFileSync(launcher,origLauncher);
+
+  const icon = path.join(tamperedSource,'provider/icon.svg');
+  const origIcon = fs.readFileSync(icon);
+  fs.appendFileSync(icon,' ');
+  await assert.rejects(m.preflight({...s,source:tamperedSource},options),/CANDIDATE_HASH/);
+  fs.unlinkSync(icon);
+  await assert.rejects(m.preflight({...s,source:tamperedSource},options),/CANDIDATE_FILES/);
+  fs.writeFileSync(icon,origIcon);
+  fs.writeFileSync(path.join(tamperedSource,'unlisted.mjs'),'');
+  await assert.rejects(m.preflight({...s,source:tamperedSource},options),/CANDIDATE_FILES/);
+
+  // Scratch deploy copy proves old 306-file manifest fails on the new tree, and empty/wrong-count manifests fail closed.
+  const scratchDeploy = path.join(s.rehearsalRoot,'scratch-deploy');
+  fs.mkdirSync(scratchDeploy,{recursive:true});
+  fs.copyFileSync(path.join(repo,'deploy/platform.mjs'),path.join(scratchDeploy,'platform.mjs'));
+  const origEngine = fs.readFileSync(path.join(repo,'deploy/engine.mjs'),'utf8');
+  fs.writeFileSync(path.join(scratchDeploy,'engine.mjs'),origEngine);
+  const oldFiles = structuredClone(manifest.files);
+  delete oldFiles['provider/icon.svg'];
+
+  // Empty manifest fails CANDIDATE_MANIFEST.
+  fs.writeFileSync(path.join(scratchDeploy,'candidate-manifest.json'),JSON.stringify({base:m.BASE,files:{}}));
+  const emptyMod = await import(pathToFileURL(path.join(scratchDeploy,'engine.mjs')).href+'?case=empty');
+  await assert.rejects(emptyMod.preflight(s,options),/CANDIDATE_MANIFEST/);
+
+  // 306-file manifest with current BASE fails CANDIDATE_MANIFEST.
+  fs.writeFileSync(path.join(scratchDeploy,'candidate-manifest.json'),JSON.stringify({base:m.BASE,files:oldFiles}));
+  const shortMod = await import(pathToFileURL(path.join(scratchDeploy,'engine.mjs')).href+'?case=short');
+  await assert.rejects(shortMod.preflight(s,options),/CANDIDATE_MANIFEST/);
+
+  // Old 306-file manifest with old BASE and old engine count=306 fails CANDIDATE_FILES against new 307-file tree.
+  const oldBase = '9cbac6f62a4a5660bec87dccdd1e4ee7316909dd';
+  fs.writeFileSync(path.join(scratchDeploy,'engine.mjs'),origEngine.replace(m.BASE,oldBase).replace('CANDIDATE_FILE_COUNT=307','CANDIDATE_FILE_COUNT=306'));
+  fs.writeFileSync(path.join(scratchDeploy,'candidate-manifest.json'),JSON.stringify({base:oldBase,files:oldFiles}));
+  const oldMod = await import(pathToFileURL(path.join(scratchDeploy,'engine.mjs')).href+'?case=old');
+  await assert.rejects(oldMod.preflight(s,options),/CANDIDATE_FILES/);
 });
