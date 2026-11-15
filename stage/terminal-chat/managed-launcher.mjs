@@ -17,7 +17,7 @@ function waitForExit(target,timeoutMs){
 }
 try{
  if(!path.isAbsolute(job.program)||!Array.isArray(job.args)||!job.args.every(a=>typeof a==='string'))throw Error('Invalid launch job');
- assertLaunchBinding(job);let env=nativeEnvironment(job,process.env),bin=prepareNativeCli(job,path.resolve(process.argv[2]));
+ assertLaunchBinding(job);let env=nativeEnvironment(job,process.env);if(!job.terminalVisible)for(const key of Object.keys(env))if(/^PASEO_(?:ACTIVITY_TOKEN|TERMINAL_ACTIVITY_URL)$/i.test(key))delete env[key];const bin=prepareNativeCli(job,path.resolve(process.argv[2]));
  const pathKey=Object.keys(env).find(k=>k.toLowerCase()==='path')??'PATH';env[pathKey]=bin+path.delimiter+(env[pathKey]??'');
  env.TERMINAL_CHAT_PASEO_COMMAND_FILE=path.join(bin,'paseo-command.json');
  const mcp=await verifiedNativeMcpLaunchConfig(job,()=>assertLaunchBinding(job),{deadline});
