@@ -1,0 +1,20 @@
+SIMULATED [["terminal-5d3dfaad-d01e-4517-980b-22f52b5699c4.json","主对话","running→stopped"],["binding 107d6dbe-7036-4696-a015-76ea6acb2856","","archived"],["registration b0027ed6-ad9f-4d96-a398-dfef5dc8b4a2.json","","ended"]]
+LEFTOVER_REAL_PATHS 0
+STEP resolve-preview THREW EXPLICIT_PATH_REQUIRED_source
+COPY_ROOT_REMOVED true
+node : file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/artifacts/m6-c
+lose-timeout/real-copy-rehearsal.mjs:89
+所在位置 行:27 字符: 1
++ node artifacts/m6-close-timeout/real-copy-rehearsal.mjs . D:/CCSwitch ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (file:///D:/CCSw...ehearsal.mjs:89:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+if(!rp)throw Error('RESOLVE_PREVIEW_FAILED');
+             ^
+
+Error: RESOLVE_PREVIEW_FAILED
+    at file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/artifacts/m6-c
+lose-timeout/real-copy-rehearsal.mjs:89:14
+
+Node.js v26.13.0

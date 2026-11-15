@@ -1,0 +1,27 @@
+✔ resolve preview is read-only, apply clears gate, rollback restores exact bytes (3082.3032ms)
+✔ resolve refuses bad JSON (22.5409ms)
+✔ resolve refuses filename mismatch (24.0892ms)
+✔ resolve refuses wrong state (15.1292ms)
+✔ resolve refuses outside managed (18.8396ms)
+✔ resolve refuses not archived (14.2416ms)
+✔ resolve refuses missing agent (14.1584ms)
+✔ resolve refuses live daemon-app-plugin (14.3142ms)
+✔ resolve refuses live bridge-launcher-claude (16.5242ms)
+✔ resolve refuses unverified lock and incomplete coordinator (19.4424ms)
+✔ changed bytes and stale reviewHash cannot apply (47.997ms)
+✔ apply refuses archive evidence changed since preview (34.3141ms)
+✔ apply refuses coordinator lock appearing after preview (31.8982ms)
+✔ resolve refuses process exclusion bypass (13.312ms)
+✔ resolve finishes bindings, intent and interactions; rollback restores all bytes (2410.1432ms)
+✔ rollback refuses target changes instead of overwriting new state (1418.8077ms)
+✔ verified coordinator is stopped normally before resolve writes (808.5793ms)
+✔ multiple records sharing binding writes roll back in reverse byte order (2215.7757ms)
+✔ interrupted resolve retains journal and can restore already written records (2505.8509ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12833.4749

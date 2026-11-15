@@ -530,3 +530,89 @@ export async function rollbackTls(s,o={}){
     return record(s,'rollback-tls',{ok:true,childId:child.id,privateRootRetained:true});
   }finally{dispose();}
 }
+// An independent cycle: its backup/evidence must not be reused for deployment.
+function ctProcesses(s,o){
+  if(s.excludePids?.length)fail('CT_PROCESS_EXCLUSIONS_FORBIDDEN');
+  const rows=(o.boundaries?.inventory??inventory)(s);
+  if(rows.some(p=>p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
+  if(rows.length>1)fail('MULTIPLE_COORDINATORS');
+  const lockFile=path.join(s.registry,'coordinator.lock'),lock=json(bytes(lockFile));
+  for(const p of rows){
+    if(!Number.isSafeInteger(p.pid)||!Number.isFinite(Date.parse(p.createdAt))||typeof p.command!=='string'||!p.command.trim())fail('CT_COORDINATOR_IDENTITY');
+    const id=(o.boundaries?.processIdentity??processIdentity)(p.pid);
+    if(!id||id.createdAt!==p.createdAt||id.commandSha256!==sha(p.command)||id.pid!==p.pid)fail('CT_COORDINATOR_IDENTITY');
+    if(lock.pid!==p.pid||typeof lock.token!=='string'||!lock.token)fail('COORDINATOR_LOCK_MISMATCH');
+  }
+  if(!rows.length&&bytes(lockFile))fail('UNVERIFIED_COORDINATOR_LOCK');
+  return rows.map(publicProcess);
+}
+function ctPlan(s,o){
+  const processes=ctProcesses(s,o),registry=registryTree(s),records=[];
+  const agentsRoot=path.join(s.home,'.paseo','agents'),agents=fs.existsSync(agentsRoot)?tree(agentsRoot):{};
+  for(const name of Object.keys(registry).filter(n=>n.endsWith('.json'))){
+    let b;try{b=json(bytes(path.join(s.registry,name)));}catch{fail('CT_RECORD_INVALID');}
+    if(b?.state!=='close-timeout')continue;
+    if(typeof b.acpSessionId!=='string'||! /^[a-zA-Z0-9-]+$/.test(b.acpSessionId)||name!=='managed/'+b.acpSessionId+'.json'||typeof b.agentId!=='string'||! /^[a-zA-Z0-9-]+$/.test(b.agentId))fail('CT_RECORD_INVALID');
+    const matches=Object.keys(agents).filter(n=>path.posix.basename(n)===b.agentId+'.json');
+    if(!matches.length)fail('CT_AGENT_NOT_FOUND');if(matches.length!==1)fail('CT_AGENT_AMBIGUOUS');
+    let agent;try{agent=json(bytes(path.join(agentsRoot,matches[0])));}catch{fail('CT_AGENT_INVALID');}
+    if(agent.id!==b.agentId)fail('CT_AGENT_INVALID');
+    if(typeof agent.archivedAt!=='string'||!agent.archivedAt.trim())fail('CT_AGENT_NOT_ARCHIVED');
+    records.push({acpSessionId:b.acpSessionId,title:b.title??null,agentId:b.agentId,archivedAt:agent.archivedAt,beforeState:b.state,afterState:'archived',file:name,sha256:registry[name],agentFile:matches[0],agentSha256:agents[matches[0]]});
+  }
+  if(!records.length)fail('CT_NOT_FOUND');
+  const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames),registry,processes,records};p.reviewHash=fingerprint(p);return p;
+}
+export async function resolveCloseTimeout(s,o={}){
+  validate(s,o);const p=ctPlan(s,o);
+  if(!o.apply)return record(s,'resolve-close-timeout-preview',p);
+  const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');
+  if(fs.existsSync(s.backup)||bytes(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
+  requireToolIdentity(o);protect(s.backup);
+  const t={version:1,phase:'resolve-close-timeout',transactionId:randomUUID(),specHash:fingerprint(s),reviewHash:p.reviewHash,status:'prepared',ops:[]};saveTx(s,t);
+  const dispose=installTransactionSignals(t,()=>{t.status='interrupted';saveTx(s,t);});
+  try{
+    const stopped=await stopCoordinator(s,o,p.processes,t,p.registry,'resolve-close-timeout');
+    await withRegistryLock(s,async owner=>{
+      const expected=registryAfterStop(s,t,p.registry,stopped);
+      const guard=async()=>{if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expected))fail('CT_STALE_PREVIEW');
+        for(const r of p.records)if(hash(bytes(path.join(s.home,'.paseo/agents',r.agentFile)))!==r.agentSha256)fail('CT_STALE_PREVIEW');};
+      const write=async(file,data)=>{await guard();const op=await writeOp(s,t,'resolve-close-timeout',file,data,owner);const rel=path.relative(s.registry,file).split(path.sep).join('/');if(op.after===null)delete expected[rel];else expected[rel]=op.after;};
+      await guard();
+      for(const r of p.records){
+        const file=path.join(s.registry,r.file),b=json(bytes(file)),intentFile=path.join(s.registry,'intents',b.acpSessionId+'.json'),intent=json(bytes(intentFile));
+        if(bytes(intentFile)&&(intent.acpSessionId!==b.acpSessionId||intent.agentId!==b.agentId))fail('CT_INTENT_IDENTITY');
+        // managed-owner stop(no terminal), scheduleStop finalize, recoverStops.
+        b.state='archived';b.nativeArchived=true;b.terminalAt=new Date().toISOString();b.notice=null;b.error=null;delete b.stopFailure;delete b.recoveryStart;
+        if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error='Recovery startup interrupted by stop';}
+        if(intent.activateRequest!==undefined)b.lastActivation=intent.activateRequest;
+        if(b.mcpAvailability?.source==='native-mcp-control')delete b.mcpAvailability;
+        const bf=path.join(s.registry,'bindings.json'),bindings=json(bytes(bf));let changed=false;
+        for(const v of Object.values(bindings.bindings??{}))if(v.managed&&(v.agentId===b.agentId||v.runId===b.runId)&&!v.archived){v.archived=true;v.archivedAt=b.terminalAt;changed=true;}
+        if(changed)await write(bf,encode(bindings));
+        // Preserve every removed interaction/notification byte for rollback.
+        if(b.runId){if(!/^[a-zA-Z0-9-]+$/.test(b.runId))fail('CT_RUN_ID_INVALID');for(const sub of ['interactions','notifications']){const dir=path.join(s.registry,sub,b.runId);if(fs.existsSync(dir))for(const f of Object.keys(tree(dir)))await write(path.join(dir,f),null);}}
+        await write(file,encode(b));
+        if(bytes(intentFile)){await write(path.join(s.registry,'intents-done',b.acpSessionId+'.json'),bytes(intentFile));await write(intentFile,null);}
+      }
+      await guard();t.status='resolved';saveTx(s,t);
+    },lockOptions(s,t));
+    return record(s,'resolve-close-timeout',{ok:true,records:p.records,next:'使用新的 backup/evidence 轮次运行 preflight；回退使用本轮 rollback-close-timeout。'});
+  }catch(e){t.status='interrupted';t.errorCode=e.code??'CT_RESOLVE_FAILED';saveTx(s,t);throw e;}finally{dispose();}
+}
+export async function rollbackCloseTimeout(s,o={}){
+  validate(s,o);await recoverToolLock(s,o);const t=transaction(s);
+  if(t.phase!=='resolve-close-timeout'||!['resolved','interrupted'].includes(t.status))fail('CT_TRANSACTION_REQUIRED');
+  if(ctProcesses(s,o).length)fail('CT_ROLLBACK_REQUIRES_QUIESCENCE');
+  const changes=[],virtual=new Map();
+  for(let i=t.ops.length-1;i>=0;i--){const op=t.ops[i];if(op.status==='undone')continue;const current=virtual.has(op.file)?virtual.get(op.file):hash(bytes(op.file));if(current===op.before&&op.status==='prepared')continue;if(current!==op.after)fail('CT_ROLLBACK_CONFLICT');changes.push({index:i,file:op.file,before:op.after,after:op.before});virtual.set(op.file,op.before);}
+  const p={phase:'rollback-close-timeout-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),registry:registryTree(s),changes};p.reviewHash=fingerprint(p);
+  if(!o.apply)return record(s,'rollback-close-timeout-preview',p);
+  const reviewed=readRecord(s,'rollback-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');requireToolIdentity(o);
+  await withRegistryLock(s,async owner=>{
+    if((o.boundaries?.inventory??inventory)(s).length||!equal(registryTree(s),p.registry))fail('CT_STALE_PREVIEW');
+    for(const c of changes){if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');atomic(c.file,load(s,c.after),c.before);t.ops[c.index].status='undone';saveTx(s,t);}
+    t.status='rolledBack';saveTx(s,t);
+  },lockOptions(s,t));
+  return record(s,'rollback-close-timeout',{ok:true});
+}

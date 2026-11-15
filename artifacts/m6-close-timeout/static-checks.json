@@ -1,0 +1,31 @@
+{
+  "checks": [
+    {
+      "file": "deploy/engine.mjs",
+      "exit": 0
+    },
+    {
+      "file": "deploy/close-timeout.test.mjs",
+      "exit": 0
+    },
+    {
+      "file": "deploy/run-tests.mjs",
+      "exit": 0
+    },
+    {
+      "file": "deploy/terminal-chat-deploy.mjs",
+      "exit": 0
+    },
+    {
+      "file": "artifacts/m6-close-timeout/real-copy-rehearsal.mjs",
+      "exit": 0
+    }
+  ],
+  "candidateCount": 307,
+  "candidateMismatches": [],
+  "diffCheckExit": 0,
+  "diffCheckOutput": "",
+  "stageDiffExit": 0,
+  "stageDiffEmpty": true,
+  "rehearsalRootsRemoved": true
+}

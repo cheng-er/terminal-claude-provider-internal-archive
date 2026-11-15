@@ -1,0 +1,140 @@
+✖ resolve preview is read-only, apply clears gate, rollback restores exact bytes (14.4325ms)
+✖ resolve refuses bad JSON (9.1458ms)
+✖ resolve refuses filename mismatch (12.2129ms)
+✖ resolve refuses wrong state (9.0029ms)
+✖ resolve refuses outside managed (10.5806ms)
+✖ resolve refuses not archived (7.8488ms)
+✖ resolve refuses missing agent (7.1371ms)
+✖ resolve refuses live daemon-app-plugin (9.8736ms)
+✖ resolve refuses live bridge-launcher-claude (7.1399ms)
+✖ resolve refuses unverified lock and incomplete coordinator (8.4981ms)
+✖ changed bytes and stale reviewHash cannot apply (8.4577ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 0
+ℹ fail 11
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 201.5425
+
+✖ failing tests:
+
+test at deploy\close-timeout.test.mjs:8:1
+✖ resolve preview is read-only, apply clears gate, rollback restores exact bytes (14.4325ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:8:160)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+
+test at deploy\close-timeout.test.mjs:16:3
+✖ resolve refuses bad JSON (9.1458ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:16:93)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at deploy\close-timeout.test.mjs:16:3
+✖ resolve refuses filename mismatch (12.2129ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:16:93)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at deploy\close-timeout.test.mjs:16:3
+✖ resolve refuses wrong state (9.0029ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:16:93)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at deploy\close-timeout.test.mjs:16:3
+✖ resolve refuses outside managed (10.5806ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:16:93)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at deploy\close-timeout.test.mjs:16:3
+✖ resolve refuses not archived (7.8488ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:16:93)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at deploy\close-timeout.test.mjs:16:3
+✖ resolve refuses missing agent (7.1371ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:16:93)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at deploy\close-timeout.test.mjs:17:66
+✖ resolve refuses live daemon-app-plugin (9.8736ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:17:152)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at deploy\close-timeout.test.mjs:17:66
+✖ resolve refuses live bridge-launcher-claude (7.1399ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:17:152)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at deploy\close-timeout.test.mjs:18:1
+✖ resolve refuses unverified lock and incomplete coordinator (8.4981ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:18:183)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at deploy\close-timeout.test.mjs:19:1
+✖ changed bytes and stale reviewHash cannot apply (8.4577ms)
+  TypeError [Error]: m.resolveCloseTimeout is not a function
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:19:103)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

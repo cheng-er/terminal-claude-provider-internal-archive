@@ -1,0 +1,19 @@
+✔ resolve preview is read-only, apply clears gate, rollback restores exact bytes (2936.0853ms)
+✔ resolve refuses bad JSON (13.4911ms)
+✔ resolve refuses filename mismatch (14.1563ms)
+✔ resolve refuses wrong state (15.1705ms)
+✔ resolve refuses outside managed (16.1564ms)
+✔ resolve refuses not archived (18.4726ms)
+✔ resolve refuses missing agent (11.1327ms)
+✔ resolve refuses live daemon-app-plugin (13.6425ms)
+✔ resolve refuses live bridge-launcher-claude (12.1919ms)
+✔ resolve refuses unverified lock and incomplete coordinator (12.9382ms)
+✔ changed bytes and stale reviewHash cannot apply (33.6742ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3204.2055

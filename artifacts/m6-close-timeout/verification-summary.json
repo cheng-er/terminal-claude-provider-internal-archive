@@ -1,0 +1,46 @@
+{
+  "system": {
+    "exit": 0,
+    "tests": 111,
+    "pass": 111,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  },
+  "node24": {
+    "exit": 0,
+    "tests": 111,
+    "pass": 111,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  },
+  "red": {
+    "exit": 1,
+    "tests": 11,
+    "pass": 0,
+    "fail": 11,
+    "skipped": 0,
+    "failedNames": [
+      "resolve preview is read-only, apply clears gate, rollback restores exact bytes",
+      "resolve refuses bad JSON",
+      "resolve refuses filename mismatch",
+      "resolve refuses wrong state",
+      "resolve refuses outside managed",
+      "resolve refuses not archived",
+      "resolve refuses missing agent",
+      "resolve refuses live daemon-app-plugin",
+      "resolve refuses live bridge-launcher-claude",
+      "resolve refuses unverified lock and incomplete coordinator",
+      "changed bytes and stale reviewHash cannot apply"
+    ]
+  },
+  "targeted": {
+    "exit": 0,
+    "tests": 19,
+    "pass": 19,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  }
+}

@@ -1,0 +1,11 @@
+SIMULATED [["terminal-5d3dfaad-d01e-4517-980b-22f52b5699c4.json","主对话","running→stopped"],["binding 107d6dbe-7036-4696-a015-76ea6acb2856","","archived"],["registration b0027ed6-ad9f-4d96-a398-dfef5dc8b4a2.json","","ended"]]
+LEFTOVER_REAL_PATHS 0
+STEP resolve-preview ok=undefined
+STEP resolve-apply ok=true
+STEP preflight ok=true []
+STEP preview ok=undefined
+PREVIEW codeFiles 307 port 18470 plugin D:\CCSwitch\tmp\ct-rehearsal-1115b\install\provider
+STEP apply ok=true
+STEP verify ok=true
+VERIFY {"ok":true,"installedFiles":307,"certificateNotAfter":"2027-11-15T15:13:55.000Z"}
+COPY_ROOT_REMOVED true

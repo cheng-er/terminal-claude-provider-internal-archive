@@ -1,0 +1,49 @@
+# M6 close-timeout 解除阶段报告
+
+基线：`m6-release-1115-hotfix1` / `7612168`。仅本地修改和隔离验证；未正式切换，未对真实路径运行任何部署阶段，未启动、停止或连接真实 Paseo/Claude/coordinator/daemon，未探测禁用端口。
+
+## 实现与等价依据
+
+- 新增 `resolve-close-timeout`：默认仅写 evidence/resolve-close-timeout-preview.json；执行须 `-Apply -ReviewHash`，重新计算所有输入与原始字节哈希。预览列出会话、标题、agent、归档时间、前后状态，不输出 token/env。
+- 只接受 registry/managed 下文件名严格匹配 acpSessionId 的 close-timeout；JSON、agent 存储身份及 archivedAt 必须有效。拒绝存活的 Paseo、任意 claudePath 进程、身份不全的 coordinator、不匹配的锁及排除 PID 的绕过。
+- 并发策略：复用 stopCoordinator 的精确进程身份与 stop-request 正常退出能力，再取得产品 coordinator 使用的同一 coordinator.lock；每次写入前校验锁、进程、registry 和 agent 字节哈希。无 kill 路径。停止导致的 registry 变化仅接受既有 registryAfterStop 白名单。
+- 写入 archived、nativeArchived=true、terminalAt、lastActivation（存在 intent 时），清 notice/error/stopFailure/recoveryStart；pending recoveryRestart 变 failed；归档关联 bindings、清本 run 的 interactions/notifications，并把 intent 移至 intents-done。所有受影响文件以原始字节存入本轮 backup/objects，逐项事务日志先落盘再写目标。
+- 已部署产品依据（只读）：`D:/CCSwitch/RemoteAgent/terminal-chat/managed-owner.mjs:227` 在终端不存在时写 archived；`:62` 的 finalize 写 nativeArchived/terminalAt/lastActivation 并清交互、归档 binding；`:76` 的无终端恢复分支清 notice/error；`:30`、`:31` 分别移动 intent、归档 binding。候选对应 `stage/terminal-chat/managed-owner.mjs:350`、`:144`、`:160`、`:78`、`:79`。没有新增产品状态。
+- 新增独立 `rollback-close-timeout`：默认预览，审阅哈希后恢复本轮原字节；拒绝覆盖后续改动，支持多次写同文件的逆序恢复和中断恢复。恢复 close-timeout 后原门禁重新阻塞。
+- 解除和正式部署各用独立 spec/backup/evidence，保持现有部署 fresh-backup 判断。既有 preflight/apply/rollback 判断和 stage 源码均未改。
+
+## 测试与证据
+
+- 先红：`node --test deploy/close-timeout.test.mjs`，退出 1；11 项、跳过 0、失败 11，原因均为新阶段函数尚不存在（red.log）。
+- 后绿：最终定向测试 19/19，跳过 0，失败无（green-final.log）。覆盖条件 a–e、旧 reviewHash、归档证据变化、coordinator 身份及正常退出、锁竞争、process 排除绕过、写入中断、多记录、冲突拒绝和原字节恢复。
+- 最终双运行时全量（严格串行；M6_TLS_SHORT_ROOT=1，清除继承 PASEO_*、TERMINAL_CHAT_*，harness 另清 CLAUDE_*、GIT_*）：
+  - 系统 Node v26.13.0：`node deploy/run-tests.mjs --evidence-root D:/CCSwitch/tmp/ct-suite-system-final-1115`；退出 0，111/111，跳过 0，失败名：无。日志 suite-system-final.log。
+  - 固定 Node v24.22.2：`D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe deploy/run-tests.mjs --evidence-root D:/CCSwitch/tmp/ct-suite-node24-final-1115`；退出 0，111/111，跳过 0，失败名：无。日志 suite-node24-final.log。
+  - 两轮 harness 均确认 scratchRootsCreatedAndNotCleaned=[]、trackedLegacyEvidenceUnchanged=true。汇总 verification-summary.json；进程退出码 suite-exits.json；清理审计 system-harness.json / node24-harness.json。首轮扩展前系统检查 103/103（suite-system.log），最终结果以上述 111/111 为准。
+- 静态检查：改动 mjs 的 `node --check` 均退出 0；PowerShell 入口 AST 错误数 0。`git -c core.whitespace=cr-at-eol diff --check 7612168` 退出 0；`git diff --stat 7612168 -- stage` 为空；候选清单 307 项 Git blob 哈希全部匹配，失配 0。证据 static-checks.json / powershell-ast.json。提交后另检查 `git -c core.whitespace=cr-at-eol diff --check 7612168 HEAD` 和 `git diff --stat 7612168 HEAD -- stage`。
+- 红灯预期失败名：resolve preview is read-only, apply clears gate, rollback restores exact bytes; resolve refuses bad JSON; resolve refuses filename mismatch; resolve refuses wrong state; resolve refuses outside managed; resolve refuses not archived; resolve refuses missing agent; resolve refuses live daemon-app-plugin; resolve refuses live bridge-launcher-claude; resolve refuses unverified lock and incomplete coordinator; changed bytes and stale reviewHash cannot apply。
+
+## 真实数据副本演练
+
+脚本：`artifacts/m6-close-timeout/real-copy-rehearsal.mjs`；日志 rehearsal.log。只读复制真实 install/state/settings/config 和真实已归档 agent 文件；仅模拟主对话结束，保留 close-timeout 原状态交给新阶段处理。所有阶段使用副本路径、桩 inventory/ports，不连接真实服务。
+
+`resolve-preview → resolve-apply → preflight → preview → apply → verify` 全部成功，退出 0；preflight blockers=[]，verify installedFiles=307。副本根 `D:/CCSwitch/tmp/ct-rehearsal-1115b` 已由 finally 校验绝对路径后删除（COPY_ROOT_REMOVED true）。首次调用因 ToolRoot 使用相对路径被 EXPLICIT_PATH_REQUIRED_source 拒绝，副本同样清理；修正为绝对 ToolRoot 后通过，原失败日志保留供追溯。
+
+## 审查与剩余事项
+
+已审查 diff：无门禁豁免、静默降级、mock 成功或真实路径操作；新功能仅在 deploy，候选 manifest 307 项维持原样。回退对文件内容提供原字节恢复；清理交互后遗留空目录不影响产品状态或 gate。
+
+本任务未再派子智能体。独立验收和真实切换由主会话安排；正式执行须用户完全退出 Paseo/Claude，审阅本轮预览，并保留解除轮次备份。若目标在预览后变化，重新预览；若执行中断，先审阅 rollback-close-timeout，勿直接重跑执行。
+
+报告与证据不含真实凭据、私钥。部署轮次与解除轮次回退不得交叉执行。
+
+## 关键位置与交接
+
+- deploy/engine.mjs:534：进程、身份和锁核验；:549 包含原字节哈希的审阅计划。
+- deploy/engine.mjs:566：解除事务、正常停止、同锁写入与备份；:603 独立受审回退。
+- deploy/terminal-chat-deploy.mjs:7、:18；deploy/terminal-chat-deploy.ps1:2：阶段列表与映射。
+- deploy/close-timeout.test.mjs:8：19 项回归；deploy/run-tests.mjs:15 接入全 suite。
+- M6-切换手册.md:9：替代步骤、独立轮次及回退顺序。
+- artifacts/m6-close-timeout/real-copy-rehearsal.mjs:1：真实副本演练与 finally 清理。
+
+未决风险：没有已知本地实现阻塞；真实服务切换与真实模型验证未执行。需要主会话：独立验收本提交后，用户在场、完全退出 Paseo/Claude 时按手册审阅并执行正式轮次。
