@@ -33,6 +33,12 @@ export default function contribute(server) {
         async send(input) {
           if (input.type === 'session.open') {
             if (sessions.has(input.sessionId)) throw Error('Session already open');
+            // A dedicated mode selection outranks the pre-D5 settings.mode alias.
+            const env = {...request.launch.env, ...input.config.env};
+            if (!env.TERMINAL_CHAT_ID && Object.hasOwn(input.config.settings ?? {}, 'mode')) {
+              const {mode: legacyMode, ...settings} = input.config.settings;
+              input = {...input, config: {...input.config, mode: input.config.mode ?? legacyMode, settings}};
+            }
             const binding = new PromptBinding();
             const {command, ...sessionOptions} = options;
             const connection = await runAcpProvider({...sessionOptions, connector: bridgeConnector(request.launch, input.config.env, binding)}).connect(request);
