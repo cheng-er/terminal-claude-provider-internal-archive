@@ -1,0 +1,46 @@
+{
+  "red": {
+    "exit": 1,
+    "tests": 3,
+    "pass": 0,
+    "fail": 3,
+    "skipped": 0,
+    "failedNames": [
+      "deployment rollback must precede close-timeout rollback in preview and apply",
+      "invalid registry errors identify only the relative file, including unrelated bad JSON",
+      "CLI reports safe relative file and deployment rollback guidance"
+    ]
+  },
+  "green": {
+    "exit": 0,
+    "tests": 22,
+    "pass": 22,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  },
+  "reproduce-baseline": {
+    "exit": 0,
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  },
+  "suite-system": {
+    "exit": 0,
+    "tests": 114,
+    "pass": 114,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  },
+  "suite-node24": {
+    "exit": 0,
+    "tests": 114,
+    "pass": 114,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  }
+}

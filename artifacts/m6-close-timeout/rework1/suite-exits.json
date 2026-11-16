@@ -1,0 +1,10 @@
+﻿[
+    {
+        "exit":  0,
+        "runtime":  "system"
+    },
+    {
+        "exit":  0,
+        "runtime":  "node24"
+    }
+]

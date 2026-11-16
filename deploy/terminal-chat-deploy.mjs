@@ -23,6 +23,7 @@ try{
   // No raw exception messages from OpenSSL, PowerShell, JSON/config or product
   // modules: these boundaries can contain private content.
   const code=/^[A-Z][A-Z0-9_]{1,100}$/.test(e.code??'')?e.code:/^[A-Z][A-Z0-9_]{1,100}$/.test(e.message??'')?e.message:'DEPLOY_FAILED';
-  const next=['LOCK_RECOVERY_REFUSED','COORDINATOR_STOP_TIMEOUT','MCP_TLS_POLICY_REJECTED','TOOL_PROCESS_IDENTITY_UNAVAILABLE'].includes(code)?e.next:undefined;
-  console.error(`${phase}: 拒绝继续 (${code})${next?'；'+next:''}`);console.error(JSON.stringify({ok:false,phase,code,next}));process.exitCode=2;
+  const next=['LOCK_RECOVERY_REFUSED','COORDINATOR_STOP_TIMEOUT','MCP_TLS_POLICY_REJECTED','TOOL_PROCESS_IDENTITY_UNAVAILABLE','CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED'].includes(code)?e.next:undefined;
+  const file=code.startsWith('CT_')&&typeof e.file==='string'&&!path.isAbsolute(e.file)&&e.file.split(/[\\/]/).every(p=>p&&p!=='.'&&p!=='..')?e.file:undefined;
+  console.error(`${phase}: 拒绝继续 (${code})${file?'；file='+JSON.stringify(file):''}${next?'；'+next:''}`);console.error(JSON.stringify({ok:false,phase,code,file,next}));process.exitCode=2;
 }

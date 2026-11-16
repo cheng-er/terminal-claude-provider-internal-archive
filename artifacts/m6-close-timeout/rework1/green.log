@@ -1,0 +1,30 @@
+✔ resolve preview is read-only, apply clears gate, rollback restores exact bytes (2595.2587ms)
+✔ resolve refuses bad JSON (8.3465ms)
+✔ resolve refuses filename mismatch (9.9475ms)
+✔ resolve refuses wrong state (7.0828ms)
+✔ resolve refuses outside managed (9.069ms)
+✔ resolve refuses not archived (6.9408ms)
+✔ resolve refuses missing agent (8.1845ms)
+✔ resolve refuses live daemon-app-plugin (6.1143ms)
+✔ resolve refuses live bridge-launcher-claude (7.241ms)
+✔ resolve refuses unverified lock and incomplete coordinator (8.007ms)
+✔ changed bytes and stale reviewHash cannot apply (15.5442ms)
+✔ apply refuses archive evidence changed since preview (11.0602ms)
+✔ apply refuses coordinator lock appearing after preview (10.2481ms)
+✔ resolve refuses process exclusion bypass (6.1464ms)
+✔ resolve finishes bindings, intent and interactions; rollback restores all bytes (2096.939ms)
+✔ rollback refuses target changes instead of overwriting new state (1166.3437ms)
+✔ verified coordinator is stopped normally before resolve writes (712.2321ms)
+✔ multiple records sharing binding writes roll back in reverse byte order (2052.5083ms)
+✔ interrupted resolve retains journal and can restore already written records (2065.297ms)
+✔ deployment rollback must precede close-timeout rollback in preview and apply (10816.769ms)
+✔ invalid registry errors identify only the relative file, including unrelated bad JSON (9.6247ms)
+✔ CLI reports safe relative file and deployment rollback guidance (868.6571ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22587.1809

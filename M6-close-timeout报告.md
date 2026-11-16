@@ -47,3 +47,38 @@
 - artifacts/m6-close-timeout/real-copy-rehearsal.mjs:1：真实副本演练与 finally 清理。
 
 未决风险：没有已知本地实现阻塞；真实服务切换与真实模型验证未执行。需要主会话：独立验收本提交后，用户在场、完全退出 Paseo/Claude 时按手册审阅并执行正式轮次。
+
+## 返工 1
+
+基线 bbb616a；仅修 I1、M1。stage、既有 preflight/apply/rollback 门禁判断及 M2/M3 均未改。本轮未访问、修改真实 registry，也未对真实路径运行任何阶段；没有启动、停止或连接真实服务，没有再派子智能体或调用其他 AI。
+
+### I1：代码约束回退顺序
+
+`ctRollbackOrder` 采用 `registry/terminal-chat-runtime.json` 存在作为已迁移/仍需部署回退的信号，与 preflight 的 `MIGRATED_RUNTIME_ALREADY_EXISTS` 一致；也保守覆盖迁移 runtime 已写入而部署尚未完成的情况。撤销解除预览/执行入口在 recoverToolLock 或写入前拒绝；取得 registry 锁后再次检查。错误码 `CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED`，CLI 同时显示“先按部署轮次 rollback 回退”。部署回退正常移除该文件后，才允许重新预览并撤销解除。手册第 1 节同步说明。
+
+失败测试先在 bbb616a 上记录：新加三项回归均红，退出 1，3 项、跳过 0、失败 3；失败名见 rework1/red.log。另用 Git 导出的 bbb616a engine 和隔离 fixture 实际复现：解除→部署→先撤销解除成功→部署 rollback 报 ROLLBACK_GATE_BLOCKED。复现测试退出 0，1/1，跳过 0，失败无；临时 engine 在 after 中删除，所有 fixture 根已清理（reproduce-baseline.test.mjs / reproduce-baseline.log）。
+
+修复后定向 22/22，退出 0，跳过 0，失败无：覆盖部署后预览拒绝、使用部署前 reviewHash 执行也拒绝且记录字节不变，以及正确顺序“部署回退→重新预览撤销解除→原字节恢复”，最后原门禁重新阻塞。
+
+### M1：错误定位
+
+CT_RECORD_INVALID、关联 agent/intent/run 不合格及 CT_ROLLBACK_CONFLICT 使用结构化 file 字段标出 registry 相对文件名。CLI 仅输出 CT 错误的相对路径，拒绝绝对路径或点段；文本用 JSON 字符串转义，结构化 JSON 同时给出 file。不输出内容、环境或原始异常。测试包括 managed 损坏 JSON、无关 recovery-access/broken.json 的 NUL 数据，以及 CLI 确实携带相对路径且不含内容哨兵或绝对 registry 路径。
+
+### 验证
+
+双 Node 全 suite 严格串行，M6_TLS_SHORT_ROOT=1，清掉继承的 PASEO_*、TERMINAL_CHAT_*（harness 同时清 CLAUDE_*、GIT_*）：
+- 系统 Node v26.13.0：`node deploy/run-tests.mjs --evidence-root D:/CCSwitch/tmp/ct-rework1-system-1115`，退出 0，114/114，跳过 0，失败名：无。
+- 固定 Node v24.22.2：`D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe deploy/run-tests.mjs --evidence-root D:/CCSwitch/tmp/ct-rework1-node24-1115`，退出 0，114/114，跳过 0，失败名：无。
+- 两轮 harness 均为 scratchRootsCreatedAndNotCleaned=[]、trackedLegacyEvidenceUnchanged=true。完整日志、退出码和汇总均在 artifacts/m6-close-timeout/rework1/。
+- 先红命令：`node --test --test-name-pattern="deployment rollback must|invalid registry errors|CLI reports safe" deploy/close-timeout.test.mjs`，退出 1；失败名：deployment rollback must precede close-timeout rollback in preview and apply; invalid registry errors identify only the relative file, including unrelated bad JSON; CLI reports safe relative file and deployment rollback guidance。
+- 转绿命令：`node --test deploy/close-timeout.test.mjs`，退出 0，22/22，跳过 0，失败名：无。
+- 反向原缺陷复现：`node --test artifacts/m6-close-timeout/rework1/reproduce-baseline.test.mjs`，退出 0，1/1，跳过 0，失败名：无（断言旧版错误顺序确实使部署回退被门禁拦截）。
+静态检查：4 个改动/新增 mjs 的 node --check 均退出 0；入口 ps1 AST 错误数 0；提交前 `git -c core.whitespace=cr-at-eol diff --check bbb616a` 退出 0，`git diff --stat 735d6ad -- stage` 为空；307 项候选 Git blob 哈希全部匹配。证据 rework1/static-checks.json、rework1/powershell-ast.json；提交后继续以 bbb616a HEAD / 735d6ad HEAD 复核同一补丁。
+
+### 按裁定保留的已知项
+
+- M2：已知、不阻塞；Claude 进程清点仍按 exe===claudePath 识别，peer 硬链接启动路径未额外匹配，本次不改。
+- M3：已知、不阻塞；损坏交互行保存在 backup 而非 interaction-corrupt、清理后空目录、intent 已在 intents-done 时不重写 lastActivation，这三处保持原样。
+- review.md 所报真实 recovery-access/terminal-38d0e164-7d9f-4d86-91c0-b11dcd3bb96a.json 的坏 JSON 属真实数据事项，仍需主会话核实并裁定；本次只改善定位，不修复、不绕过 badJson 门禁。该事项不属于本次返工的代码修改范围。
+
+返工关键位置：deploy/engine.mjs:549（相对文件名错误）、:550（迁移 runtime 判据）、:609/:618（入口和锁内双重检查）；deploy/terminal-chat-deploy.mjs:26/:27（明确提示与安全路径输出）；deploy/close-timeout.test.mjs:41/:54/:59（三项回归）；M6-切换手册.md:32（强制顺序）；返工证据 artifacts/m6-close-timeout/rework1/。

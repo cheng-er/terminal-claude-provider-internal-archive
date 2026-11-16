@@ -546,18 +546,23 @@ function ctProcesses(s,o){
   if(!rows.length&&bytes(lockFile))fail('UNVERIFIED_COORDINATOR_LOCK');
   return rows.map(publicProcess);
 }
+function ctFileFailure(code,file){throw Object.assign(Error(code),{code,file});}
+function ctRollbackOrder(s){
+  // Same migrated-runtime signal used by preflight; also covers partial deploys.
+  if(fs.existsSync(path.join(s.registry,'terminal-chat-runtime.json')))throw Object.assign(Error('CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED'),{code:'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED',next:'先按部署轮次 rollback 回退'});
+}
 function ctPlan(s,o){
   const processes=ctProcesses(s,o),registry=registryTree(s),records=[];
   const agentsRoot=path.join(s.home,'.paseo','agents'),agents=fs.existsSync(agentsRoot)?tree(agentsRoot):{};
   for(const name of Object.keys(registry).filter(n=>n.endsWith('.json'))){
-    let b;try{b=json(bytes(path.join(s.registry,name)));}catch{fail('CT_RECORD_INVALID');}
+    let b;try{b=json(bytes(path.join(s.registry,name)));}catch{ctFileFailure('CT_RECORD_INVALID',name);}
     if(b?.state!=='close-timeout')continue;
-    if(typeof b.acpSessionId!=='string'||! /^[a-zA-Z0-9-]+$/.test(b.acpSessionId)||name!=='managed/'+b.acpSessionId+'.json'||typeof b.agentId!=='string'||! /^[a-zA-Z0-9-]+$/.test(b.agentId))fail('CT_RECORD_INVALID');
+    if(typeof b.acpSessionId!=='string'||! /^[a-zA-Z0-9-]+$/.test(b.acpSessionId)||name!=='managed/'+b.acpSessionId+'.json'||typeof b.agentId!=='string'||! /^[a-zA-Z0-9-]+$/.test(b.agentId))ctFileFailure('CT_RECORD_INVALID',name);
     const matches=Object.keys(agents).filter(n=>path.posix.basename(n)===b.agentId+'.json');
-    if(!matches.length)fail('CT_AGENT_NOT_FOUND');if(matches.length!==1)fail('CT_AGENT_AMBIGUOUS');
-    let agent;try{agent=json(bytes(path.join(agentsRoot,matches[0])));}catch{fail('CT_AGENT_INVALID');}
-    if(agent.id!==b.agentId)fail('CT_AGENT_INVALID');
-    if(typeof agent.archivedAt!=='string'||!agent.archivedAt.trim())fail('CT_AGENT_NOT_ARCHIVED');
+    if(!matches.length)ctFileFailure('CT_AGENT_NOT_FOUND',name);if(matches.length!==1)ctFileFailure('CT_AGENT_AMBIGUOUS',name);
+    let agent;try{agent=json(bytes(path.join(agentsRoot,matches[0])));}catch{ctFileFailure('CT_AGENT_INVALID',name);}
+    if(agent.id!==b.agentId)ctFileFailure('CT_AGENT_INVALID',name);
+    if(typeof agent.archivedAt!=='string'||!agent.archivedAt.trim())ctFileFailure('CT_AGENT_NOT_ARCHIVED',name);
     records.push({acpSessionId:b.acpSessionId,title:b.title??null,agentId:b.agentId,archivedAt:agent.archivedAt,beforeState:b.state,afterState:'archived',file:name,sha256:registry[name],agentFile:matches[0],agentSha256:agents[matches[0]]});
   }
   if(!records.length)fail('CT_NOT_FOUND');
@@ -581,7 +586,7 @@ export async function resolveCloseTimeout(s,o={}){
       await guard();
       for(const r of p.records){
         const file=path.join(s.registry,r.file),b=json(bytes(file)),intentFile=path.join(s.registry,'intents',b.acpSessionId+'.json'),intent=json(bytes(intentFile));
-        if(bytes(intentFile)&&(intent.acpSessionId!==b.acpSessionId||intent.agentId!==b.agentId))fail('CT_INTENT_IDENTITY');
+        if(bytes(intentFile)&&(intent.acpSessionId!==b.acpSessionId||intent.agentId!==b.agentId))ctFileFailure('CT_INTENT_IDENTITY','intents/'+b.acpSessionId+'.json');
         // managed-owner stop(no terminal), scheduleStop finalize, recoverStops.
         b.state='archived';b.nativeArchived=true;b.terminalAt=new Date().toISOString();b.notice=null;b.error=null;delete b.stopFailure;delete b.recoveryStart;
         if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error='Recovery startup interrupted by stop';}
@@ -591,7 +596,7 @@ export async function resolveCloseTimeout(s,o={}){
         for(const v of Object.values(bindings.bindings??{}))if(v.managed&&(v.agentId===b.agentId||v.runId===b.runId)&&!v.archived){v.archived=true;v.archivedAt=b.terminalAt;changed=true;}
         if(changed)await write(bf,encode(bindings));
         // Preserve every removed interaction/notification byte for rollback.
-        if(b.runId){if(!/^[a-zA-Z0-9-]+$/.test(b.runId))fail('CT_RUN_ID_INVALID');for(const sub of ['interactions','notifications']){const dir=path.join(s.registry,sub,b.runId);if(fs.existsSync(dir))for(const f of Object.keys(tree(dir)))await write(path.join(dir,f),null);}}
+        if(b.runId){if(!/^[a-zA-Z0-9-]+$/.test(b.runId))ctFileFailure('CT_RUN_ID_INVALID',r.file);for(const sub of ['interactions','notifications']){const dir=path.join(s.registry,sub,b.runId);if(fs.existsSync(dir))for(const f of Object.keys(tree(dir)))await write(path.join(dir,f),null);}}
         await write(file,encode(b));
         if(bytes(intentFile)){await write(path.join(s.registry,'intents-done',b.acpSessionId+'.json'),bytes(intentFile));await write(intentFile,null);}
       }
@@ -601,15 +606,16 @@ export async function resolveCloseTimeout(s,o={}){
   }catch(e){t.status='interrupted';t.errorCode=e.code??'CT_RESOLVE_FAILED';saveTx(s,t);throw e;}finally{dispose();}
 }
 export async function rollbackCloseTimeout(s,o={}){
-  validate(s,o);await recoverToolLock(s,o);const t=transaction(s);
+  validate(s,o);ctRollbackOrder(s);await recoverToolLock(s,o);const t=transaction(s);
   if(t.phase!=='resolve-close-timeout'||!['resolved','interrupted'].includes(t.status))fail('CT_TRANSACTION_REQUIRED');
   if(ctProcesses(s,o).length)fail('CT_ROLLBACK_REQUIRES_QUIESCENCE');
   const changes=[],virtual=new Map();
-  for(let i=t.ops.length-1;i>=0;i--){const op=t.ops[i];if(op.status==='undone')continue;const current=virtual.has(op.file)?virtual.get(op.file):hash(bytes(op.file));if(current===op.before&&op.status==='prepared')continue;if(current!==op.after)fail('CT_ROLLBACK_CONFLICT');changes.push({index:i,file:op.file,before:op.after,after:op.before});virtual.set(op.file,op.before);}
+  for(let i=t.ops.length-1;i>=0;i--){const op=t.ops[i];if(op.status==='undone')continue;const current=virtual.has(op.file)?virtual.get(op.file):hash(bytes(op.file));if(current===op.before&&op.status==='prepared')continue;if(current!==op.after)ctFileFailure('CT_ROLLBACK_CONFLICT',path.relative(s.registry,op.file).split(path.sep).join('/'));changes.push({index:i,file:op.file,before:op.after,after:op.before});virtual.set(op.file,op.before);}
   const p={phase:'rollback-close-timeout-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),registry:registryTree(s),changes};p.reviewHash=fingerprint(p);
   if(!o.apply)return record(s,'rollback-close-timeout-preview',p);
   const reviewed=readRecord(s,'rollback-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');requireToolIdentity(o);
   await withRegistryLock(s,async owner=>{
+    ctRollbackOrder(s);
     if((o.boundaries?.inventory??inventory)(s).length||!equal(registryTree(s),p.registry))fail('CT_STALE_PREVIEW');
     for(const c of changes){if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');atomic(c.file,load(s,c.after),c.before);t.ops[c.index].status='undone';saveTx(s,t);}
     t.status='rolledBack';saveTx(s,t);

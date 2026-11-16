@@ -1,0 +1,80 @@
+✖ deployment rollback must precede close-timeout rollback in preview and apply (9007.6371ms)
+✖ invalid registry errors identify only the relative file, including unrelated bad JSON (28.3091ms)
+✖ CLI reports safe relative file and deployment rollback guidance (814.7518ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9945.0275
+
+✖ failing tests:
+
+test at deploy\close-timeout.test.mjs:41:1
+✖ deployment rollback must precede close-timeout rollback in preview and apply (9007.6371ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:47:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED', next: '先按部署轮次 rollback 回退' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at deploy\close-timeout.test.mjs:54:1
+✖ invalid registry errors identify only the relative file, including unrelated bad JSON (28.3091ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+      code: 'CT_RECORD_INVALID',
+  -   file: 'managed/terminal-test.json'
+    }
+
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:55:70)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: CT_RECORD_INVALID
+        at fail (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/platform.mjs:11:46)
+        at ctPlan (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/engine.mjs:553:64)
+        at Module.resolveCloseTimeout (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/engine.mjs:567:25)
+        at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:55:93)
+        at Test.runInAsyncScope (node:async_hooks:226:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5),
+    expected: { code: 'CT_RECORD_INVALID', file: 'managed/terminal-test.json' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at deploy\close-timeout.test.mjs:59:1
+✖ CLI reports safe relative file and deployment rollback guidance (814.7518ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 'managed/terminal-test.json'
+
+      at TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:65:152)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'managed/terminal-test.json',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

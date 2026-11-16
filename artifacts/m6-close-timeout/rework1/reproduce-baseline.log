@@ -1,0 +1,10 @@
+REPRO: CT rollback succeeded while deployed; deploy rollback then refused ROLLBACK_GATE_BLOCKED
+✔ bbb616a reproduces CT rollback before deploy rollback blocking the deploy gate (8278.9796ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8382.9295
