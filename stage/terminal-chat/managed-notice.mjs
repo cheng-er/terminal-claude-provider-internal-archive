@@ -13,7 +13,7 @@ export function managedNoticeEvent(binding){
  if(!text)return null;
  const originalId=notice?.id??JSON.stringify([binding.runId,binding.epoch,binding.state,binding.lastVisibleRestartRequest??binding.lastRestartRequest,originalText??text]);
  return {id:combined?JSON.stringify([originalId,'native-mcp-control',control.challengeHash,control.code]):originalId,
-  operationId:notice?.operationId,text,commandResult:visibleFailure||notice?.kind==='forced-restart'};
+  operationId:notice?.operationId,text,commandResult:visibleFailure||notice?.kind==='forced-restart'||notice?.kind==='options-restart-blocked'};
 }
 
 // Ownership is local to the live ACP command; the event and its ack are durable.

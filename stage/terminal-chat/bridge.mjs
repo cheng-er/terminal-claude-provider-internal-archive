@@ -427,7 +427,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
      const end=Date.now()+1800000;
      while(activity?.active||pendingInteraction(directory,runId)||(await delivery.inspect()).busy){throwIfCancelled(signal);if(Date.now()>=end)throw Error('仍在等待本轮结束或审批/提问，请处理后重发');await pauseControl(100,signal);}
      throwIfCancelled(signal);const prior=(await managed.binding())?.effectiveOptions??{},labels={effort:'思考强度',model:'模型',mode:'权限模式'},changed=Object.keys(labels).filter(k=>prior[k]!==managed.options[k]).map(k=>labels[k]+' '+managed.options[k]);
-     try{await readyManaged(true,signal);text('options-restarted-'+randomUUID(),'已按新的'+changed.join('、')+' 重启终端');}catch(e){throwIfCancelled(signal);text('options-restart-failed-'+randomUUID(),'按新选项重启失败：'+e.message+'。消息尚未送出；可以用 /restart-terminal 重试，成功后请重新发送消息。');result(m.id,{stopReason:'end_turn'});return;}
+     try{await readyManaged(true,signal);text('options-restarted-'+randomUUID(),'已按新的'+changed.join('、')+' 重启终端');}catch(e){throwIfCancelled(signal);if(e.code==='OPTIONS_RESTART_CANCELLED'){const b=await managed.binding();update({sessionUpdate:'config_option_update',configOptions:configOptions(managed.options)});update({sessionUpdate:'current_mode_update',currentModeId:managed.options.mode});await deliverManagedNotice(b);}else text('options-restart-failed-'+randomUUID(),'按新选项重启失败：'+e.message+'。消息尚未送出；可以用 /restart-terminal 重试，成功后请重新发送消息。');result(m.id,{stopReason:'end_turn'});return;}
     }
     throwIfCancelled(signal);if(!delivery){emitUpdate({sessionUpdate:'agent_message_chunk',messageId:'unbound-'+randomUUID(),content:{type:'text',text:'这个对话没有绑定终端'}});result(m.id,{stopReason:'end_turn'});}
     else{

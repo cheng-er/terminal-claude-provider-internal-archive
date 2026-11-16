@@ -89,19 +89,29 @@ export class ManagedBridge{
   await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Coordinator boot failed')));});
  }
  async save(){if(!this.committed||this.unbound)return;await recoveryLease(this.directory,this.sid,async()=>{await this.assertCurrentOpen();await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();await atomicJson(path.join(this.directory,'intents',this.sid+'.json'),this.intent);});}
- async set(id,value){const b=await readJson(managedPath(this.directory,this.sid));
+ async set(id,value){await this.syncOptionsCancellation();const b=await readJson(managedPath(this.directory,this.sid));
   const nativeNotice=id==='effort'?await setThinkingOption.call({config:{model:this.options.model},activeForegroundTurnId:b?.state==='running'?'pending-next-message':undefined},value):undefined;
   // ACP applyConfiguredOverrides skips values already reported by load. Every
   // actual set must remain a user preference, including undoing a pending choice.
-  const before=this.options;this.options=select(this.options,id,value);this.intent.pendingOptions=this.options;await this.save();
+  const before=this.options;this.options=select(this.options,id,value);this.intent.pendingOptions=this.options;this.intent.optionsRevision=randomUUID();await this.save();
   const effective=b?.effectiveOptions??this.options,changed=Object.keys(this.options).filter(k=>this.options[k]!==before[k]);
   const labels={model:'模型',effort:'思考强度',mode:'权限模式'};
   const message=changed.map(k=>this.options[k]===effective[k]?`${labels[k]}：${this.options[k]}（已取消待生效的改动，当前 ${effective[k]}）`:`${labels[k]}：${this.options[k]}（下一条消息生效，当前 ${effective[k]}）`).join('；');
   return {configOptions:configOptions(this.options),...(b?.state==='running'&&message?{notice:message}:{}),...(nativeNotice?{_meta:{'terminal-chat/native-notice':nativeNotice}}:{})};
  }
  async hasPendingOptions(){const b=await readJson(managedPath(this.directory,this.sid));return !!b?.effectiveOptions&&Object.keys(this.options).some(k=>this.options[k]!==b.effectiveOptions[k]);}
+ async syncOptionsCancellation(){
+  const b=await readJson(managedPath(this.directory,this.sid)),cancelled=b?.optionsRestartCancelled;
+  if(!cancelled||b.agentId!==this.intent?.agentId||cancelled.runId!==b.runId||cancelled.epoch!==b.epoch||cancelled.requestId===this.optionsCancellationSeen)return;
+  await recoveryLease(this.directory,this.sid,async()=>{
+   await this.assertCurrentOpen();const current=await readJson(path.join(this.directory,'intents',this.sid+'.json'));
+   if(current?.agentId!==this.intent.agentId||current?.acpSessionId!==this.sid)throw Error('Option rollback identity mismatch');
+   if(this.intent.optionsRevision===cancelled.optionsRevision){this.options={...current.pendingOptions};this.intent={...this.intent,...current,pendingOptions:this.options};}
+   this.optionsCancellationSeen=cancelled.requestId;
+  });
+ }
  async binding(){
-  if(this.unbound||!this.intent?.agentId)return null;const handoff=await readStopHandoff(this.directory,this.sid);
+  if(this.unbound||!this.intent?.agentId)return null;await this.syncOptionsCancellation();const handoff=await readStopHandoff(this.directory,this.sid);
   if(!handoff&&Date.now()-(this.lastTouch??0)>10000){await recoveryLease(this.directory,this.sid,async()=>{await this.assertCurrentOpen();await touchRecovery(this.directory,this.sid);});this.lastTouch=Date.now();}
   if(this.booted){try{const lease=await readCoordinatorLease(this.directory);if(!lease)this.booted=false;else{process.kill(lease.pid,0);if(Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>15000)this.booted=false;}}catch{this.booted=false;}}
   if(!this.booted){
@@ -123,11 +133,12 @@ export class ManagedBridge{
    const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),b=await readJson(managedPath(this.directory,this.sid));
    this.intent={...this.intent,...current,pendingOptions:this.options};for(const k of ['recoveryPromptRunId','restartFromRunId','restartPromptId','awaitingPrompt'])delete this.intent[k];
    this.intent.resumeRequest=requestId;
-   if(restart){this.unbound=false;this.committed=true;this.promptRestartRequest=requestId;Object.assign(this.intent,{restartRequest:requestId,restartExplicit:explicit,restartTarget:b?{agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,terminalId:b.terminalId,provider:'terminal-claude',resumeSourceRunId:b.recoveryStart?.sourceRunId??b.runId,resumeSessionId:b.freshSession?null:b.claudeSessionId??null}:undefined});}
+   if(restart){this.unbound=false;this.committed=true;this.promptRestartRequest=requestId;Object.assign(this.intent,{restartRequest:requestId,restartExplicit:explicit,restartReason:explicit?'explicit':'options',restartTarget:b?{agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,terminalId:b.terminalId,provider:'terminal-claude',resumeSourceRunId:b.recoveryStart?.sourceRunId??b.runId,resumeSessionId:b.freshSession?null:b.claudeSessionId??null}:undefined});}
    await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();await atomicJson(file,this.intent);
   });return requestId;
  }
  restartReady(b,requestId,fromRunId){
+  if(b?.state==='running'&&b.optionsRestartCancelled?.requestId===requestId&&b.optionsRestartCancelled.runId===b.runId)throw Object.assign(Error(b.notice?.text??'有后台任务，本次未切换选项'),{code:'OPTIONS_RESTART_CANCELLED'});
   const receipt=b?.recoveryRestart;
   if(b?.terminalId&&(receipt?.requestId===requestId||b.state==='running'&&b.lastRestartRequest===requestId)&&archived(this.directory,b.terminalId,b.runId))throw Error('Recovery startup interrupted by stop');
   if(receipt?.requestId===requestId&&receipt.status==='failed')throw Error(receipt.error??'Recovery startup failed');
