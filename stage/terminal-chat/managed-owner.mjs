@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';
-import {atomicJson,registrationPath,isSessionSwitchEnd} from './registration.mjs';
+import {atomicJson,registrationPath,isSessionSwitchEnd,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
 import {action} from './managed-contract.mjs';
 import {DeliveryQueue,terminalState} from './delivery.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
@@ -245,6 +245,36 @@ export class ManagedOwner{
   finally{this.flushPendingStops();this.mcpRefresh?.flush(client);}
   if(failures.length)throw new ManagedSessionErrors(failures);
  }
+ async publishStartingRegistration(binding,lease){
+  const terminalId=binding.terminalId;
+  if(binding.state!=='starting'||binding.terminalVisible===true||binding.ownerSuppressed===true||
+     !validRegistrationId(binding.runId)||!validRegistrationId(terminalId))return null;
+  const candidate=stagedRegistrationPath(this.directory,binding.runId,terminalId);
+  if(!await fs.stat(candidate).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error;}))return null;
+  const context={directory:this.directory,sessionId:binding.acpSessionId};
+  assertNativeRunLease(context,lease);
+  assertNativeRunChangeAllowed(context);
+  return withRegistrationLock(this.directory,terminalId,async()=>{
+   const reject=code=>{this.log('managed-start-registration-rejected',{code,sessionId:binding.acpSessionId});return null;};
+   let entry;
+   try{entry=await readJson(candidate);}catch(error){
+    if(error instanceof SyntaxError)return reject('REGISTER_STAGED_INVALID');
+    throw error;
+   }
+   if(!entry)return null;
+   const canonical=await readJson(registrationPath(this.directory,terminalId));
+   if(canonical)return canonical;
+   const record=entry.record, persisted=await readJson(managedPath(this.directory,binding.acpSessionId));
+   if(entry.v!==1||entry.runId!==binding.runId||entry.epoch!==binding.epoch||entry.epoch!==persisted?.epoch||
+      record?.v!==1||record.terminalId!==terminalId||!matchesStartingRegistration(binding,record)||
+      !matchesStartingRegistration(persisted,record,{allowUnassignedTerminal:true})||
+      !record.sessionStart||typeof record.sessionId!=='string'||typeof record.transcriptPath!=='string'||
+      !path.isAbsolute(record.transcriptPath)||!Array.isArray(record.sessions))return reject('REGISTER_STAGED_IDENTITY_MISMATCH');
+   await writeRegistration(this.directory,record);
+   await fs.unlink(candidate);
+   return record;
+  });
+ }
  async tickBinding(client,terminals,state,save,intent,file,b,lease){
    if(b?.state==='archived'&&b.nativeArchived!==false&&b.lastActivation===intent.activateRequest&&b.lastResumeRequest===intent.resumeRequest){await this.archiveBinding(b,state,save);await this.deactivate(intent);return;}
    let agent,project;try{const response=await client.fetchAgent({agentId:intent.agentId});if(response?.error)throw Error(response.error);agent=response?.agent;project=response?.project;}catch(e){this.missingAgents.delete(intent.acpSessionId);this.log('managed-agent-not-ready',{agentId:intent.agentId,error:String(e)});return;}
@@ -277,7 +307,7 @@ export class ManagedOwner{
    }
    const terminal=terminals.find(t=>(t.id===b.terminalId||b.launchName&&t.name===b.launchName)&&t.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
    if(terminal)b.terminalId=terminal.id;
-   const reg=b.terminalId?await readJson(registrationPath(this.directory,b.terminalId)):null;
+   const reg=b.terminalId?await readJson(registrationPath(this.directory,b.terminalId))??(terminal?await this.publishStartingRegistration(b,lease):null):null;
    const identity=reg?.managedAgentId===b.agentId&&reg?.managedSessionId===b.acpSessionId&&reg?.runId===b.runId;
    if(b.state==='close-timeout'){if(intent.noticeAck===b.notice?.id&&intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest){b.lastResumeRequest=intent.resumeRequest;this.scheduleStop(client,b,terminals,state,save,intent,file,false,{lease});}else await this.persist(file,b);return;}
    if(identity&&reg.sessionId)b.claudeSessionId=reg.sessionId;

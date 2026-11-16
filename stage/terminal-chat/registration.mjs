@@ -1,6 +1,18 @@
 import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';
 export const isRegistryDirectory=value=>typeof value==='string'&&value.trim().length>0&&path.isAbsolute(value);
 export const registrationPath=(directory,terminalId,runId)=>runId?path.join(directory,'runs',runId+'.json'):path.join(directory,terminalId+'.json');
+export const validRegistrationId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value);
+export function stagedRegistrationPath(directory,runId,terminalId){
+ if(!validRegistrationId(runId)||!validRegistrationId(terminalId))throw Object.assign(Error('Invalid startup registration identity'),{code:'REGISTER_IDENTITY_INVALID'});
+ return path.join(directory,'launch',runId+'.'+terminalId+'.start-registration.json');
+}
+export function matchesStartingRegistration(binding,{managedSessionId,managedAgentId,runId,terminalId,workspaceId,cwd},{allowUnassignedTerminal=false}={}){
+ return binding?.state==='starting'&&binding.terminalVisible!==true&&binding.ownerSuppressed!==true&&
+  binding.acpSessionId===managedSessionId&&binding.agentId===managedAgentId&&binding.runId===runId&&
+  (binding.terminalId===terminalId||allowUnassignedTerminal&&binding.terminalId===null)&&
+  (binding.terminalWorkspaceId??binding.workspaceId)===workspaceId&&binding.cwd===cwd&&
+  Number.isSafeInteger(binding.epoch)&&binding.epoch>=0;
+}
 // SessionEnd describes a session boundary, not a process-exit receipt.
 export const isSessionSwitchEnd=reason=>reason==='clear'||reason==='resume';
 export async function transcriptSnapshot(file){
@@ -11,7 +23,7 @@ export async function atomicJson(file,record){await fs.mkdir(path.dirname(file),
 export async function withRegistrationLock(directory,terminalId,work){
  await fs.mkdir(directory,{recursive:true});const lock=path.join(directory,terminalId+'.update-lock');let handle;
  for(let i=0;i<40;i++){try{handle=await fs.open(lock,'wx');break;}catch(e){if(e.code!=='EEXIST')throw e;try{if(Date.now()-(await fs.stat(lock)).mtimeMs>15000)await fs.unlink(lock);}catch{}await new Promise(r=>setTimeout(r,5));}}
- if(!handle)throw Error('Registration lock busy');try{return await work();}finally{await handle.close();await fs.unlink(lock).catch(()=>{});}
+ if(!handle)throw Object.assign(Error('Registration lock busy'),{code:'REGISTER_LOCK_BUSY'});try{return await work();}finally{await handle.close();await fs.unlink(lock).catch(()=>{});}
 }
 export async function writeRegistration(directory,record){
  if(record.runId)await atomicJson(registrationPath(directory,record.terminalId,record.runId),record);
