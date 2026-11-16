@@ -163,11 +163,46 @@ test('a hook that must take the recovery lease emits its busy code while the lea
  const holding=withNativeRunLease(f.context,async()=>{ready();await hold;});
  await entered;
  try{
-  const result=await hookProcess(f,runtime);
+  const result=await hookProcess(f,runtime,{...f.hook,hook_event_name:'UserPromptSubmit'});
   assert.equal(result.code,0);
   assert.match(result.stderr,/REGISTER_RECOVERY_LOCK_BUSY/);
   const names=(await fs.readdir(f.directory)).filter(name=>name.startsWith('terminal-chat-register-'));
   assert.equal(names.length,1);
   assert.equal(JSON.parse((await fs.readFile(path.join(f.directory,names[0]),'utf8')).trim()).code,'REGISTER_RECOVERY_LOCK_BUSY');
  }finally{release();await holding;}
+});
+
+test('archive after staged startup publishes identity before stopping the hidden terminal',async t=>{
+ const f=await setup(t);
+ await register(JSON.stringify(f.hook),f.env);
+ const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}});owner.nextCleanup=Infinity;
+ let live=true,input='';
+ const terminal={id:f.terminalId,workspaceId:f.b.workspaceId,name:f.b.launchName};
+ const agent={id:f.b.agentId,provider:'terminal-claude',cwd:f.directory,workspaceId:f.b.workspaceId,
+  persistence:{sessionId:f.b.acpSessionId},archivedAt:new Date().toISOString()};
+ const client={isConnected:true,fetchAgent:async()=>({agent}),listTerminals:async()=>({terminals:live?[terminal]:[]}),
+  captureTerminal:async()=>({lines:['────────────','❯ ','────────────']}),
+  sendTerminalInput:async(id,{data})=>{input+=data;if(input.includes('/exit')&&data.includes('\r'))live=false;return {};},
+  killTerminal:async()=>{throw Error('Must exit normally');}};
+ const complete=await startHandshake(f),logs=[];owner.log=(event,details)=>logs.push({event,...details});
+ await owner.tick(client,[terminal],{bindings:{}},async()=>{});
+ assert.equal(live,true);assert.equal((await read(f.bindingPath)).state,'starting');
+ assert(logs.some(row=>row.code==='NATIVE_RUN_SEND_UNRESOLVED'));
+ await assert.rejects(fs.access(f.canonical),{code:'ENOENT'});
+ await complete();
+ await owner.tick(client,[terminal],{bindings:{}},async()=>{});
+ await Promise.all([...owner.stops.values()]);
+ await owner.drain();
+ assert.equal((await read(f.bindingPath)).state,'archived');
+ assert.equal(live,false);assert.match(input,/\/exit/);
+ assert.equal((await read(f.canonical)).sessionId,f.hook.session_id);
+});
+
+test('UserPromptSubmit survives a 500 ms recovery lock and persists activity',async t=>{
+ const f=await setup(t);await register(JSON.stringify(f.hook),f.env);await f.tick();
+ let entered;const ready=new Promise(resolve=>entered=resolve);
+ const holding=withNativeRunLease(f.context,async()=>{entered();await new Promise(resolve=>setTimeout(resolve,500));});
+ await ready;
+ try{await register(JSON.stringify({...f.hook,hook_event_name:'UserPromptSubmit'}),f.env);
+ assert.equal((await read(f.canonical)).userPromptSeen,true);}finally{await holding;}
 });

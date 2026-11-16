@@ -298,6 +298,18 @@ export class ManagedOwner{
    if(this.mcp)b=await this.acceptMcp(b,intent,agent,{lease,file});
    else{const unavailable=this.mcpStatus?.();if(unavailable&&!agent.archivedAt)this.setMcpAvailability(b,unavailable.code);}
    const decision=action(agent,b);
+   // Archive may arrive after the hook staged identity but before publication.
+   // Publish under this recovery lease and the unchanged receipt gate first.
+   if(decision==='stop'&&b.state==='starting'){
+    const terminal=terminals.find(t=>(t.id===b.terminalId||b.launchName&&t.name===b.launchName)&&t.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
+    if(terminal){
+     b.terminalId=terminal.id;
+     const reg=await this.publishStartingRegistration(b,lease);
+     if(reg?.sessionId)b.claudeSessionId=reg.sessionId;
+     // Stop checks its identity against the durable binding, including the PTY.
+     await this.persist(file,b);
+    }
+   }
    if(decision==='stop'){if(!['archived','close-timeout'].includes(b.state))this.scheduleStop(client,b,terminals,state,save,intent,file,true,{lease});else{await this.archiveBinding(b,state,save);await this.deactivate(intent);}return;}
    // A stop may finish after the coordinator sampled terminals for this tick.
    // Do not consume this session's request when its fresh query is unavailable.

@@ -137,8 +137,9 @@ export async function register(input,env=process.env){
    return update(previous,record=>writeRegistration(dir,record));
   });
   if(!ident.managedSessionId)return await write();
-  // Leave time for a diagnostic before Claude's one-second command deadline.
-  const signal=AbortSignal.timeout(300);
+  // Reserve 200 ms for cold entry, lease polling and diagnostics within
+  // Claude's one-second command deadline.
+  const signal=AbortSignal.timeout(800);
   try{return await withNativeRunChange({directory:dir,sessionId:ident.managedSessionId},write,{signal});}
   catch(error){if(error===signal.reason)throw fail('REGISTER_RECOVERY_LOCK_BUSY');throw error;}
  }catch(error){
