@@ -1,5 +1,5 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
-import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,notice} from './managed-contract.mjs';
+import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,sessionModes,notice} from './managed-contract.mjs';
 import {DaemonClient} from './sdk.mjs';
 import {recoveryLease,touchRecovery,assertIssuedOpen,issueMcpOpen,readIssuedOpen} from './recovery-access.mjs';
 import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
@@ -47,7 +47,7 @@ export class ManagedBridge{
   }
   if(this.committed||load){await touchRecovery(this.directory,sid);this.lastTouch=Date.now();}
   this.openFailed=false;
-  return {configOptions:configOptions(b?.effectiveOptions??this.options)};
+  return {modes:sessionModes(b?.effectiveOptions??this.options),configOptions:configOptions(b?.effectiveOptions??this.options)};
   });
  }
  async mcpBootContext(runtime){
