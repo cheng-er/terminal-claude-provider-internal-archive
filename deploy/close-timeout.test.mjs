@@ -66,3 +66,40 @@ test('CLI reports safe relative file and deployment rollback guidance',async t=>
  fs.writeFileSync(path.join(s.registry,'terminal-chat-runtime.json'),'{}');
  for(const extra of [[],['--apply','--review-hash','stale']]){const result=run('rollback-close-timeout',extra);assert.equal(result.status,2);const error=JSON.parse(result.stderr.trim().split(/\r?\n/).at(-1));assert.equal(error.code,'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED');assert.equal(error.next,'先按部署轮次 rollback 回退');}
 });
+
+test('interrupted deploy before runtime must roll back before close-timeout rollback',async t=>{
+ const {s,f}=setup(t),original=fs.readFileSync(f);const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});
+ const ct=await m.rollbackCloseTimeout(s,options),archived=fs.readFileSync(f);
+ const deployment={...s,backup:path.join(s.rehearsalRoot,'deploy-backup'),evidence:path.join(s.rehearsalRoot,'deploy-evidence')};
+ assert.equal((await m.preflight(deployment,options)).ok,true);const pv=await m.preview(deployment,options);
+ await assert.rejects(m.apply(deployment,{...options,apply:true,reviewHash:pv.reviewHash,boundaries:{...options.boundaries,afterWrite:op=>{if(op.label==='code')throw Object.assign(Error('CT_TEST_CODE_INTERRUPTION'),{code:'CT_TEST_CODE_INTERRUPTION'});}}}),{code:'CT_TEST_CODE_INTERRUPTION'});
+ const journal=JSON.parse(fs.readFileSync(path.join(deployment.evidence,'transaction.json')));
+ assert.equal(journal.status,'interrupted');assert.deepEqual(journal.ops.map(op=>op.label),['suspend-hooks','code']);assert.equal(fs.existsSync(path.join(s.registry,'terminal-chat-runtime.json')),false);
+ console.log('WINDOW '+JSON.stringify({labels:journal.ops.map(op=>op.label),status:journal.status,runtimeExists:false}));
+ const block={code:'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED',next:'先按部署轮次 rollback 回退'};
+ await assert.rejects(m.rollbackCloseTimeout(s,options),block);
+ await assert.rejects(m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:ct.reviewHash}),block);
+ assert.deepEqual(fs.readFileSync(f),archived);
+ const rb=await m.rollback(deployment,options);await m.rollback(deployment,{...options,apply:true,reviewHash:rb.reviewHash});
+ const done=await m.rollbackCloseTimeout(s,options);await m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:done.reviewHash});assert.deepEqual(fs.readFileSync(f),original);
+});
+
+test('all deployment target fingerprints gate preview and old reviewHash apply',async t=>{
+ for(const target of ['install-change','install-add','install-delete','settings','config','oldRuntime','legacyManifest','runtime'])await t.test(target,async t=>{
+  const {s,f}=setup(t);const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});const ct=await m.rollbackCloseTimeout(s,options),archived=fs.readFileSync(f);
+  const file=target==='runtime'?path.join(s.registry,'terminal-chat-runtime.json'):target==='install-add'?path.join(s.install,'unowned.txt'):target.startsWith('install-')?path.join(s.install,'bridge.mjs'):s[target];
+  const before=fs.existsSync(file)?fs.readFileSync(file):null;
+  if(target==='install-delete')fs.unlinkSync(file);else if(before)fs.appendFileSync(file,' ');else fs.writeFileSync(file,'{}');
+  const block={code:'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED',next:'先按部署轮次 rollback 回退'};await assert.rejects(m.rollbackCloseTimeout(s,options),block);await assert.rejects(m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:ct.reviewHash}),block);assert.deepEqual(fs.readFileSync(f),archived);
+  if(before===null)fs.unlinkSync(file);else fs.writeFileSync(file,before);assert.equal((await m.rollbackCloseTimeout(s,options)).dryRun,true);
+ });
+});
+test('legacy close-timeout journal without target fingerprints fails closed',async t=>{
+ const {s}=setup(t);const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});const file=path.join(s.evidence,'transaction.json'),tx=JSON.parse(fs.readFileSync(file));delete tx.deploymentBaseline;fs.writeFileSync(file,JSON.stringify(tx));await assert.rejects(m.rollbackCloseTimeout(s,options),{code:'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED'});
+});
+test('deployment target drift detected after taking registry lock prevents restoration',async t=>{
+ const {s,f}=setup(t);const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});const ct=await m.rollbackCloseTimeout(s,options),before=fs.readFileSync(f),config=fs.readFileSync(s.config);let changed=false,insideCalls=0;
+ const o={...options,apply:true,reviewHash:ct.reviewHash,boundaries:{...options.boundaries,inventory:()=>{if(fs.existsSync(path.join(s.registry,'coordinator.lock'))&&!changed&&++insideCalls===2){changed=true;fs.appendFileSync(s.config,' ');}return[];}}};
+ await assert.rejects(m.rollbackCloseTimeout(s,o),{code:'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED'});assert.equal(changed,true);assert.deepEqual(fs.readFileSync(f),before);fs.writeFileSync(s.config,config);
+ const retry=await m.rollbackCloseTimeout(s,options);assert.equal((await m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:retry.reviewHash})).ok,true);
+});

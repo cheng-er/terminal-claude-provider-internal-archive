@@ -1,0 +1,44 @@
+✔ resolve preview is read-only, apply clears gate, rollback restores exact bytes (3837.4772ms)
+✔ resolve refuses bad JSON (23.4402ms)
+✔ resolve refuses filename mismatch (23.9243ms)
+✔ resolve refuses wrong state (18.6603ms)
+✔ resolve refuses outside managed (21.3736ms)
+✔ resolve refuses not archived (16.9222ms)
+✔ resolve refuses missing agent (14.7623ms)
+✔ resolve refuses live daemon-app-plugin (18.1006ms)
+✔ resolve refuses live bridge-launcher-claude (15.1872ms)
+✔ resolve refuses unverified lock and incomplete coordinator (17.1316ms)
+✔ changed bytes and stale reviewHash cannot apply (32.7602ms)
+✔ apply refuses archive evidence changed since preview (23.8519ms)
+✔ apply refuses coordinator lock appearing after preview (22.3669ms)
+✔ resolve refuses process exclusion bypass (22.1397ms)
+✔ resolve finishes bindings, intent and interactions; rollback restores all bytes (2916.7309ms)
+✔ rollback refuses target changes instead of overwriting new state (1567.1363ms)
+✔ verified coordinator is stopped normally before resolve writes (1063.6096ms)
+✔ multiple records sharing binding writes roll back in reverse byte order (2752.3829ms)
+✔ interrupted resolve retains journal and can restore already written records (2727.1826ms)
+✔ deployment rollback must precede close-timeout rollback in preview and apply (15764.6393ms)
+✔ invalid registry errors identify only the relative file, including unrelated bad JSON (16.1169ms)
+✔ CLI reports safe relative file and deployment rollback guidance (1031.5045ms)
+WINDOW {"labels":["suspend-hooks","code"],"status":"interrupted","runtimeExists":false}
+✔ interrupted deploy before runtime must roll back before close-timeout rollback (9514.7977ms)
+▶ all deployment target fingerprints gate preview and old reviewHash apply
+  ✔ install-change (2425.6256ms)
+  ✔ install-add (1550.9843ms)
+  ✔ install-delete (1641.0464ms)
+  ✔ settings (1624.9577ms)
+  ✔ config (1551.8663ms)
+  ✔ oldRuntime (1631.1311ms)
+  ✔ legacyManifest (1652.8947ms)
+  ✔ runtime (1576.4219ms)
+✔ all deployment target fingerprints gate preview and old reviewHash apply (13656.5313ms)
+✔ legacy close-timeout journal without target fingerprints fails closed (1543.6909ms)
+✔ deployment target drift detected after taking registry lock prevents restoration (3933.2146ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 60691.8401

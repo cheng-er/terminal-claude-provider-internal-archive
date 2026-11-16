@@ -1,0 +1,54 @@
+{
+  "red": {
+    "exit": 1,
+    "tests": 1,
+    "pass": 0,
+    "fail": 1,
+    "skipped": 0,
+    "failedNames": [
+      "interrupted deploy before runtime must roll back before close-timeout rollback"
+    ]
+  },
+  "red-write-boundary": {
+    "exit": 1,
+    "tests": 1,
+    "pass": 0,
+    "fail": 1,
+    "skipped": 0,
+    "failedNames": [
+      "deployment target drift detected after taking registry lock prevents restoration"
+    ]
+  },
+  "green": {
+    "exit": 0,
+    "tests": 34,
+    "pass": 34,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  },
+  "green-write-boundary": {
+    "exit": 0,
+    "tests": 2,
+    "pass": 2,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  },
+  "suite-system": {
+    "exit": 0,
+    "tests": 126,
+    "pass": 126,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  },
+  "suite-node24": {
+    "exit": 0,
+    "tests": 126,
+    "pass": 126,
+    "fail": 0,
+    "skipped": 0,
+    "failedNames": []
+  }
+}

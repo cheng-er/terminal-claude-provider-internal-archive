@@ -1,0 +1,17 @@
+{
+  "checks": [
+    {
+      "file": "deploy/engine.mjs",
+      "exit": 0
+    },
+    {
+      "file": "deploy/close-timeout.test.mjs",
+      "exit": 0
+    }
+  ],
+  "candidateCount": 307,
+  "candidateMismatches": [],
+  "diffCheckExit": 0,
+  "stageDiffExit": 0,
+  "stageDiffEmpty": true
+}

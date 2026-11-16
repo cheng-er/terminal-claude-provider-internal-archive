@@ -1,0 +1,26 @@
+✖ deployment target drift detected after taking registry lock prevents restoration (2788.642ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2884.4371
+
+✖ failing tests:
+
+test at deploy\close-timeout.test.mjs:100:1
+✖ deployment target drift detected after taking registry lock prevents restoration (2788.642ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///D:/CCSwitch/RemoteAgent/jobs/collab-hardening-1101/m6-native-1111/product-1114/integ-tree/deploy/close-timeout.test.mjs:103:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }

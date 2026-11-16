@@ -547,9 +547,18 @@ function ctProcesses(s,o){
   return rows.map(publicProcess);
 }
 function ctFileFailure(code,file){throw Object.assign(Error(code),{code,file});}
-function ctRollbackOrder(s){
-  // Same migrated-runtime signal used by preflight; also covers partial deploys.
-  if(fs.existsSync(path.join(s.registry,'terminal-chat-runtime.json')))throw Object.assign(Error('CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED'),{code:'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED',next:'先按部署轮次 rollback 回退'});
+function ctDeploymentTargets(s){
+  return {version:1,install:fingerprint(tree(s.install)),settings:hash(bytes(s.settings)),config:hash(bytes(s.config)),oldRuntime:hash(bytes(s.oldRuntime)),legacyManifest:hash(bytes(s.legacyManifest)),registryRuntimeExists:fs.existsSync(path.join(s.registry,'terminal-chat-runtime.json'))};
+}
+function ctRollbackOrder(s,baseline){
+  const refuse=cause=>Object.assign(Error('CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED',{cause}),{code:'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED',next:'先按部署轮次 rollback 回退'});
+  if(fs.existsSync(path.join(s.registry,'terminal-chat-runtime.json')))throw refuse();
+  // The early check has no journal yet; all restoration checks require its baseline.
+  if(baseline!==undefined){
+    if(!baseline||baseline.version!==1)throw refuse();
+    let current;try{current=ctDeploymentTargets(s);}catch(cause){throw refuse(cause);}
+    if(!equal(current,baseline))throw refuse();
+  }
 }
 function ctPlan(s,o){
   const processes=ctProcesses(s,o),registry=registryTree(s),records=[];
@@ -566,7 +575,7 @@ function ctPlan(s,o){
     records.push({acpSessionId:b.acpSessionId,title:b.title??null,agentId:b.agentId,archivedAt:agent.archivedAt,beforeState:b.state,afterState:'archived',file:name,sha256:registry[name],agentFile:matches[0],agentSha256:agents[matches[0]]});
   }
   if(!records.length)fail('CT_NOT_FOUND');
-  const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames),registry,processes,records};p.reviewHash=fingerprint(p);return p;
+  const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames),deploymentBaseline:ctDeploymentTargets(s),registry,processes,records};p.reviewHash=fingerprint(p);return p;
 }
 export async function resolveCloseTimeout(s,o={}){
   validate(s,o);const p=ctPlan(s,o);
@@ -574,14 +583,15 @@ export async function resolveCloseTimeout(s,o={}){
   const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');
   if(fs.existsSync(s.backup)||bytes(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
   requireToolIdentity(o);protect(s.backup);
-  const t={version:1,phase:'resolve-close-timeout',transactionId:randomUUID(),specHash:fingerprint(s),reviewHash:p.reviewHash,status:'prepared',ops:[]};saveTx(s,t);
+  const t={version:1,phase:'resolve-close-timeout',transactionId:randomUUID(),specHash:fingerprint(s),reviewHash:p.reviewHash,deploymentBaseline:p.deploymentBaseline,status:'prepared',ops:[]};saveTx(s,t);
   const dispose=installTransactionSignals(t,()=>{t.status='interrupted';saveTx(s,t);});
   try{
     const stopped=await stopCoordinator(s,o,p.processes,t,p.registry,'resolve-close-timeout');
     await withRegistryLock(s,async owner=>{
       const expected=registryAfterStop(s,t,p.registry,stopped);
       const guard=async()=>{if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expected))fail('CT_STALE_PREVIEW');
-        for(const r of p.records)if(hash(bytes(path.join(s.home,'.paseo/agents',r.agentFile)))!==r.agentSha256)fail('CT_STALE_PREVIEW');};
+        for(const r of p.records)if(hash(bytes(path.join(s.home,'.paseo/agents',r.agentFile)))!==r.agentSha256)fail('CT_STALE_PREVIEW');
+        if(!equal(ctDeploymentTargets(s),p.deploymentBaseline))fail('CT_STALE_PREVIEW');};
       const write=async(file,data)=>{await guard();const op=await writeOp(s,t,'resolve-close-timeout',file,data,owner);const rel=path.relative(s.registry,file).split(path.sep).join('/');if(op.after===null)delete expected[rel];else expected[rel]=op.after;};
       await guard();
       for(const r of p.records){
@@ -608,6 +618,7 @@ export async function resolveCloseTimeout(s,o={}){
 export async function rollbackCloseTimeout(s,o={}){
   validate(s,o);ctRollbackOrder(s);await recoverToolLock(s,o);const t=transaction(s);
   if(t.phase!=='resolve-close-timeout'||!['resolved','interrupted'].includes(t.status))fail('CT_TRANSACTION_REQUIRED');
+  ctRollbackOrder(s,t.deploymentBaseline??null);
   if(ctProcesses(s,o).length)fail('CT_ROLLBACK_REQUIRES_QUIESCENCE');
   const changes=[],virtual=new Map();
   for(let i=t.ops.length-1;i>=0;i--){const op=t.ops[i];if(op.status==='undone')continue;const current=virtual.has(op.file)?virtual.get(op.file):hash(bytes(op.file));if(current===op.before&&op.status==='prepared')continue;if(current!==op.after)ctFileFailure('CT_ROLLBACK_CONFLICT',path.relative(s.registry,op.file).split(path.sep).join('/'));changes.push({index:i,file:op.file,before:op.after,after:op.before});virtual.set(op.file,op.before);}
@@ -615,9 +626,9 @@ export async function rollbackCloseTimeout(s,o={}){
   if(!o.apply)return record(s,'rollback-close-timeout-preview',p);
   const reviewed=readRecord(s,'rollback-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');requireToolIdentity(o);
   await withRegistryLock(s,async owner=>{
-    ctRollbackOrder(s);
+    ctRollbackOrder(s,t.deploymentBaseline??null);
     if((o.boundaries?.inventory??inventory)(s).length||!equal(registryTree(s),p.registry))fail('CT_STALE_PREVIEW');
-    for(const c of changes){if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');atomic(c.file,load(s,c.after),c.before);t.ops[c.index].status='undone';saveTx(s,t);}
+    for(const c of changes){if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');ctRollbackOrder(s,t.deploymentBaseline??null);atomic(c.file,load(s,c.after),c.before);t.ops[c.index].status='undone';saveTx(s,t);}
     t.status='rolledBack';saveTx(s,t);
   },lockOptions(s,t));
   return record(s,'rollback-close-timeout',{ok:true});

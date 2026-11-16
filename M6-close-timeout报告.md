@@ -82,3 +82,35 @@ CT_RECORD_INVALID、关联 agent/intent/run 不合格及 CT_ROLLBACK_CONFLICT �
 - review.md 所报真实 recovery-access/terminal-38d0e164-7d9f-4d86-91c0-b11dcd3bb96a.json 的坏 JSON 属真实数据事项，仍需主会话核实并裁定；本次只改善定位，不修复、不绕过 badJson 门禁。该事项不属于本次返工的代码修改范围。
 
 返工关键位置：deploy/engine.mjs:549（相对文件名错误）、:550（迁移 runtime 判据）、:609/:618（入口和锁内双重检查）；deploy/terminal-chat-deploy.mjs:26/:27（明确提示与安全路径输出）；deploy/close-timeout.test.mjs:41/:54/:59（三项回归）；M6-切换手册.md:32（强制顺序）；返工证据 artifacts/m6-close-timeout/rework1/。
+
+## 返工 2
+
+基线 38093cd；修复复验 R1-I1 的 runtime 写入前中断窗口。仅改 deploy、手册、本报告和 rework2 证据；未读写长期记忆库、未访问真实 registry、未对真实路径运行阶段或连接服务，未派子智能体、未调用其他 AI。复验 R1-I2 等执行脚本事项不在本次范围。
+
+### 判据与写入
+
+解除预览把 deploymentBaseline 纳入 reviewHash，解除 apply 把同一基线持久化到本轮 transaction.json：version=1、install 全部文件的相对路径与原字节哈希所构成的树指纹、settings/config/oldRuntime/legacyManifest 的原字节 SHA-256（文件不存在记 null）、registry runtime 是否存在。没有保存目标内容或凭据。解除自身写入前也复核目标未漂移。
+
+撤销解除预览与 apply 都要求该指纹与解除时完全一致，并保留 registry runtime 存在即拒绝的检查；取锁后及每个恢复写操作前再次检查，且最后一次目标检查位于进程核查之后、atomic 写入之前。任何目标变化、缺失/不支持的基线或无法安全读取目标，都以 CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED 拒绝，提示“先按部署轮次 rollback 回退”。目标读取异常保留为 cause，不吞掉失败或假装成功。既有部署回退完成、目标恢复原字节后，撤销解除恢复可用；原部署门禁不变。
+
+旧解除 journal 缺少指纹时保守拒绝，不按当前安装状态倒推或补写基线。须使用新版本建立的新解除轮次，或保留旧证据交主会话单独审阅。无关但合法的 settings/config 等编辑也会触发字节差异拒绝；工具不会覆盖它们，也不会自动更新基线。手册第 1 节 :32 已同步说明。
+
+### 先红后绿与覆盖
+
+- 先红：注入部署 apply 第一个 code 写入后失败，journal 的 labels=[suspend-hooks,code]、status=interrupted，registry runtime 不存在；旧版撤销解除预览仍放行，回归测试报 Missing expected rejection。`node --test --test-name-pattern="interrupted deploy before runtime" deploy/close-timeout.test.mjs`，退出 1，1 项、失败 1、跳过 0；失败名 interrupted deploy before runtime must roll back before close-timeout rollback（rework2/red.log）。
+- 修复后覆盖预览拒绝、以旧 reviewHash 执行也拒绝、managed 字节不变；随后正常回退部署，再撤销解除，验证恢复原字节。
+- 初轮定向 `node --test deploy/close-timeout.test.mjs`，退出 0，34/34，跳过 0，失败无（green.log）。包含 install 修改/新增/删除，settings、config、oldRuntime、legacyManifest、runtime 各项变化；旧 journal 缺指纹；上一轮三项回归原样保留。
+- 写入边界强化：锁内第二次 inventory 边界注入 config 漂移，补测先红，退出 1，1 项、失败 1、跳过 0，失败名 deployment target drift detected after taking registry lock prevents restoration（red-write-boundary.log）。把最终目标核查移到 inventory 之后、atomic 之前，重点两项退出 0，2/2，跳过 0，失败无（green-write-boundary.log）。
+
+双 Node 全 suite 严格串行；M6_TLS_SHORT_ROOT=1，清除继承的 PASEO_*、TERMINAL_CHAT_*（harness 同时清 CLAUDE_*、GIT_*）：
+
+- 系统 Node v26.13.0：`node deploy/run-tests.mjs --evidence-root D:/CCSwitch/tmp/ct-rework2-system-1115`，退出 0，126/126，跳过 0，失败名：无。
+- 固定 Node v24.22.2：`D:/CCSwitch/paseo-qq/work/reviews/sol-feishu-baseline/runtime/node-v24.22.2-win-x64/node.exe deploy/run-tests.mjs --evidence-root D:/CCSwitch/tmp/ct-rework2-node24-1115`，退出 0，126/126，跳过 0，失败名：无。
+- 两轮均包含全部 34 项 close-timeout 回归，harness 均为 scratchRootsCreatedAndNotCleaned=[]、trackedLegacyEvidenceUnchanged=true。完整日志、实际进程退出码、计数与失败名汇总、清理审计保存在 artifacts/m6-close-timeout/rework2/（suite-*.log、suite-exits.json、verification-summary.json、*-harness.json）。
+静态检查：两个改动 mjs 的 node --check 均退出 0；入口 ps1 AST 错误数 0。提交前 `git -c core.whitespace=cr-at-eol diff --check 38093cd` 退出 0；`git diff --stat 735d6ad -- stage` 为空；候选清单 307 项 Git blob 哈希全部匹配，失配 0。证据 rework2/static-checks.json、rework2/powershell-ast.json；提交后以 38093cd HEAD / 735d6ad HEAD 再核对同一补丁。
+
+### 范围和已知项
+
+M2、M3 仍按既有裁定保留为已知、不阻塞。本轮只补全撤销解除的顺序判据，不修改数据修复、实际切换或执行脚本，不处理真实数据。旧 journal 无基线及基线后发生的无关目标编辑须单独审阅，不提供绕过门禁的兼容降级。
+
+返工 2 关键位置：deploy/engine.mjs:550（部署目标指纹）、:578/:586（审阅及 journal）、:621/:629/:631（预览/执行、锁内和写前检查）；deploy/close-timeout.test.mjs:70（首个代码文件写入中断）、:85（目标变化矩阵）、:96（旧 journal）、:100（锁内漂移）；M6-切换手册.md:32（新判据与旧 journal 处理）。

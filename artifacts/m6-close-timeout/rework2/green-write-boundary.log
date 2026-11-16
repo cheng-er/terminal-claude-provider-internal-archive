@@ -1,0 +1,11 @@
+WINDOW {"labels":["suspend-hooks","code"],"status":"interrupted","runtimeExists":false}
+✔ interrupted deploy before runtime must roll back before close-timeout rollback (7376.8497ms)
+✔ deployment target drift detected after taking registry lock prevents restoration (3928.1712ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11439.6614
