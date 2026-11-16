@@ -7,7 +7,7 @@ import {spawn} from 'node:child_process';
 import {nativeCliMode} from './native-run-guard.mjs';
 import {runObservedNativeCli} from './native-cli-admission.mjs';
 
-const terminalKeys=new Set(['PASEO_TERMINAL_ID','PASEO_WORKSPACE_ID','PASEO_ACTIVITY_TOKEN','PASEO_TERMINAL_ACTIVITY_URL']);
+const terminalKeys=new Set(['PASEO_HOOK_CLI','PASEO_TERMINAL_ID','PASEO_WORKSPACE_ID','PASEO_ACTIVITY_TOKEN','PASEO_TERMINAL_ACTIVITY_URL']);
 function fail(code,message){throw Object.assign(new Error(message),{code});}
 function text(value,name){if(typeof value!=='string'||!value.trim()||value!==value.trim()||/[\0\r\n]/.test(value))fail('IDENTITY_INVALID',`Invalid ${name}`);return value;}
 function same(a,b,name){if(a!==b)fail('IDENTITY_CONFLICT',`Conflicting ${name}`);}
@@ -57,6 +57,8 @@ export function prepareNativeCli(job,jobFile){
  fs.writeFileSync(path.join(dir,'paseo-command.json'),JSON.stringify({program:process.execPath,args:[runner],env:{ELECTRON_RUN_AS_NODE:'1'}}));
  if(process.platform==='win32')fs.writeFileSync(path.join(dir,'paseo.cmd'),'@echo off\r\n@set "ELECTRON_RUN_AS_NODE=1"\r\n@'+cmdToken(process.execPath)+' '+cmdToken(runner)+' %*\r\n@exit /b %errorlevel%\r\n');
  else fs.writeFileSync(path.join(dir,'paseo'),'#!/bin/sh\nexec '+[process.execPath,runner].map(s=>"'"+s.replaceAll("'","'\\''")+"'").join(' ')+' "$@"\n',{mode:0o700});
+ // Hidden terminals retain PTY identity but must not emit Paseo activity hooks.
+ fs.writeFileSync(path.join(dir,'paseo-hidden-hook.cmd'),':; exit 0\n@exit /b 0\n',{mode:0o700});
  return dir;
 }
 function currentBinding(job){
