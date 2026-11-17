@@ -1,7 +1,7 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
 import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,sessionModes,notice} from './managed-contract.mjs';
 import {DaemonClient} from './sdk.mjs';
-import {recoveryLease,bookkeepingLease,touchRecovery,assertIssuedOpen,issueMcpOpen,readIssuedOpen} from './recovery-access.mjs';
+import {recoveryLease,bookkeepingLease,nativeRunChangeBlocked,touchRecovery,assertIssuedOpen,issueMcpOpen,readIssuedOpen} from './recovery-access.mjs';
 import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
 import {archived} from './terminal-lease.mjs';
 import {readCoordinatorLease} from './coordinator-lease.mjs';
@@ -12,6 +12,10 @@ import {readReadyMcpContext} from './native-mcp-context.mjs';
 import {createNativeMcpPrivateStore} from './native-mcp-private-config.mjs';
 import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
+function modeBlocked(effective,options){
+ const {availableModes}=sessionModes(effective),name=availableModes.find(mode=>mode.id===effective.mode)?.name??effective.mode;
+ return Object.assign(Error(`有一个工具调用结果未确认，暂时不能切换模式，当前仍是「${name}」模式。`),{code:'NATIVE_RUN_SEND_UNRESOLVED',modeConfig:{mode:effective.mode,configOptions:configOptions({...options,mode:effective.mode})}});
+}
 export class ManagedBridge{
  constructor({directory,runtimeFile,log,mcpStatusTimeoutMs=10000,mcpContextTimeoutMs=20000}){Object.assign(this,{directory,runtimeFile,log,mcpStatusTimeoutMs,mcpContextTimeoutMs});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load,{mcpServers}={}){
@@ -38,7 +42,7 @@ export class ManagedBridge{
    if(!context){this.issuedOpen=await readIssuedOpen(this.directory,sid).catch(()=>null);delete this.intent.nativeMcpOpen;if(this.committed||load)await atomicJson(path.join(this.directory,'intents',sid+'.json'),this.intent);}
    else{
     this.issuedOpen=await issueMcpOpen(this.directory,sid,{agentId:this.intent.agentId,lifecycleGeneration:process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION,context,lease});
-    const store=await createNativeMcpPrivateStore({directory:this.directory,privateRoot:runtime.nativeMcpPrivateRoot});
+    const store=await this.privateStore();
     // Issuance is deliberately never rolled back after any later failure.
     const ref=this.mcpSnapshot?await store.locked.createUpstreamSnapshot({owner:{agentId:this.intent.agentId,sessionId:sid,generation:this.issuedOpen.generation},upstream:this.mcpSnapshot.upstream,lease}):null;
     this.intent.nativeMcpOpen={version:1,generation:this.issuedOpen.generation,ref};
@@ -103,20 +107,48 @@ export class ManagedBridge{
   const child=spawn(process.execPath,[path.join(import.meta.dirname,'managed-boot.mjs'),this.directory,this.runtime.url,this.runtimeFile],{stdio:'ignore',windowsHide:true});
   await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Coordinator boot failed')));});
  }
- async save({takeoverRequest}={}){
-  if(!this.committed||this.unbound)return;
-  await bookkeepingLease(this.directory,this.sid,async()=>{
-   await this.assertCurrentOpen();await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();
-   const intent=takeoverRequest?{...this.intent,takeoverRequest}:this.intent;
-   await atomicJson(path.join(this.directory,'intents',this.sid+'.json'),intent);
-   this.intent=intent;
-  },{allowMcpUnknown:!takeoverRequest});
+ async privateStore(){
+  return this.mcpPrivateStore??=await createNativeMcpPrivateStore({directory:this.directory,privateRoot:this.runtime.nativeMcpPrivateRoot,tlsVerification:this.runtime.nativeMcpTlsVerification});
  }
- async set(id,value){await this.syncOptionsCancellation();const b=await readJson(managedPath(this.directory,this.sid));
-  const nativeNotice=id==='effort'?await setThinkingOption.call({config:{model:this.options.model},activeForegroundTurnId:b?.state==='running'?'pending-next-message':undefined},value):undefined;
+ async bookkeeping(work){
+  return bookkeepingLease(this.directory,this.sid,async()=>{
+   await this.assertCurrentOpen();return work();
+  },{verifyMcpRun:async(rows,lease)=>{
+   const b=await readJson(managedPath(this.directory,this.sid)),launch=b?.nativeMcpLaunchContext,ref=launch?.runConfig;
+   if(!b||!this.intent?.agentId||b.agentId!==this.intent.agentId||b.acpSessionId!==this.sid||!['running','starting'].includes(b.state)||launch?.version!==1||!ref||!this.runtime?.nativeMcpPrivateRoot)return false;
+   if(rows.some(row=>row.agentId!==b.agentId||row.runId!==b.runId||row.epoch!==b.epoch||row.generation!==launch.openGeneration))return false;
+   if(this.issuedOpen&&launch.openGeneration!==this.issuedOpen.generation)return false;
+   const {nativeMcpHttpsPort:port,nativeMcpTlsRef:tlsRef}=this.runtime;
+   // The protected run record remains verifiable after its coordinator dies.
+   const store=await this.privateStore();
+   await store.locked.verifyRunConfig(ref,{expectedOwner:{agentId:b.agentId,sessionId:this.sid,runId:b.runId,epoch:b.epoch,generation:ref.generation},...(port!==undefined?{https:{origin:'https://127.0.0.1:'+port,tlsRef}}:{}),lease});
+   return true;
+  }});
+ }
+ async writeIntent(intent){
+  await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();
+  await atomicJson(path.join(this.directory,'intents',this.sid+'.json'),intent);
+  this.intent=intent;
+ }
+ async save(){
+  if(!this.committed||this.unbound)return;
+  await this.bookkeeping(()=>this.writeIntent(this.intent));
+ }
+ async set(id,value){
+  await this.syncOptionsCancellation();
+  const before=this.options,next=select(before,id,value);
+  const stage=async()=>{
+   const b=await readJson(managedPath(this.directory,this.sid));
+   const effective=b?.effectiveOptions;
+   if(id==='mode'&&effective&&next.mode!==effective.mode&&nativeRunChangeBlocked(this.directory,this.sid))throw modeBlocked(effective,before);
+   const nativeNotice=id==='effort'?await setThinkingOption.call({config:{model:before.model},activeForegroundTurnId:b?.state==='running'?'pending-next-message':undefined},value):undefined;
+   const intent={...this.intent,pendingOptions:next,optionsRevision:randomUUID()};
+   if(this.committed&&!this.unbound)await this.writeIntent(intent);else this.intent=intent;
+   this.options=next;return {b,nativeNotice};
+  };
+  const {b,nativeNotice}=this.committed&&!this.unbound?await this.bookkeeping(stage):await stage();
   // ACP applyConfiguredOverrides skips values already reported by load. Every
   // actual set must remain a user preference, including undoing a pending choice.
-  const before=this.options;this.options=select(this.options,id,value);this.intent.pendingOptions=this.options;this.intent.optionsRevision=randomUUID();await this.save();
   const effective=b?.effectiveOptions??this.options,changed=Object.keys(this.options).filter(k=>this.options[k]!==before[k]);
   const labels={model:'模型',effort:'思考强度',mode:'权限模式'};
   const message=changed.map(k=>this.options[k]===effective[k]?`${labels[k]}：${this.options[k]}（已取消待生效的改动，当前 ${effective[k]}）`:`${labels[k]}：${this.options[k]}（下一条消息生效，当前 ${effective[k]}）`).join('；');
@@ -128,19 +160,32 @@ export class ManagedBridge{
   return {configOptions:configOptions(this.options)};
  }
  async hasPendingOptions(){const b=await readJson(managedPath(this.directory,this.sid));return !!b?.effectiveOptions&&Object.keys(this.options).some(k=>this.options[k]!==b.effectiveOptions[k]);}
+ async discardBlockedMode(){
+  return this.bookkeeping(async()=>{
+   const b=await readJson(managedPath(this.directory,this.sid)),effective=b?.effectiveOptions;
+   if(!effective||this.options.mode===effective.mode||!nativeRunChangeBlocked(this.directory,this.sid))return null;
+   const current=await readJson(path.join(this.directory,'intents',this.sid+'.json'));
+   if(current?.agentId!==this.intent.agentId||current?.acpSessionId!==this.sid||current.optionsRevision!==this.intent.optionsRevision||current.pendingOptions?.mode!==this.options.mode)throw Error('Option rollback identity mismatch');
+   const pendingOptions={...current.pendingOptions,mode:effective.mode};
+   await this.writeIntent({...current,pendingOptions,optionsRevision:randomUUID()});
+   this.options=pendingOptions;
+   return modeBlocked(effective,pendingOptions);
+  });
+ }
  async syncOptionsCancellation(){
   const b=await readJson(managedPath(this.directory,this.sid)),cancelled=b?.optionsRestartCancelled;
   if(!cancelled||b.agentId!==this.intent?.agentId||cancelled.runId!==b.runId||cancelled.epoch!==b.epoch||cancelled.requestId===this.optionsCancellationSeen)return;
-  await bookkeepingLease(this.directory,this.sid,async()=>{
-   await this.assertCurrentOpen();const current=await readJson(path.join(this.directory,'intents',this.sid+'.json'));
+  await this.bookkeeping(async()=>{
+   const current=await readJson(path.join(this.directory,'intents',this.sid+'.json'));
    if(current?.agentId!==this.intent.agentId||current?.acpSessionId!==this.sid)throw Error('Option rollback identity mismatch');
    if(this.intent.optionsRevision===cancelled.optionsRevision){this.options={...current.pendingOptions};this.intent={...this.intent,...current,pendingOptions:this.options};}
    this.optionsCancellationSeen=cancelled.requestId;
   });
  }
- async binding(){
+ async binding({forPrompt=false}={}){
   if(this.unbound||!this.intent?.agentId)return null;await this.syncOptionsCancellation();const handoff=await readStopHandoff(this.directory,this.sid);
-  if(!handoff&&Date.now()-(this.lastTouch??0)>10000){await bookkeepingLease(this.directory,this.sid,async()=>{await this.assertCurrentOpen();await touchRecovery(this.directory,this.sid);});this.lastTouch=Date.now();}
+  const renew=!handoff&&Date.now()-(this.lastTouch??0)>10000;
+  if(renew||forPrompt)await this.bookkeeping(async()=>{if(renew){await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();}});
   if(this.booted){try{const lease=await readCoordinatorLease(this.directory);if(!lease)this.booted=false;else{process.kill(lease.pid,0);if(Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>15000)this.booted=false;}}catch{this.booted=false;}}
   if(!this.booted){
    const c=new DaemonClient({url:this.runtime.url,clientId:'managed-start-check',clientType:'cli',reconnect:{enabled:false}});
@@ -175,11 +220,16 @@ export class ManagedBridge{
  }
  async finishPrompt(){
   const requestId=this.promptRestartRequest;this.promptRestartRequest=undefined;delete this.intent.restartTarget;if(!requestId)return;
-  await bookkeepingLease(this.directory,this.sid,async()=>{await this.assertCurrentOpen();const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),binding=managedPath(this.directory,this.sid),b=await readJson(binding);if(current?.resumeRequest===requestId){delete current.restartTarget;await atomicJson(file,current);}if(b?.recoveryRestart?.requestId===requestId){delete b.recoveryRestart;await atomicJson(binding,b);}});
+  await this.bookkeeping(async()=>{const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),binding=managedPath(this.directory,this.sid),b=await readJson(binding);if(current?.resumeRequest===requestId){delete current.restartTarget;await atomicJson(file,current);}if(b?.recoveryRestart?.requestId===requestId){delete b.recoveryRestart;await atomicJson(binding,b);}});
  }
  async acknowledgeTakeover(id){this.intent.takeoverNoticeAck=id;await this.save();}
  async acknowledgeSessionFallback(id){this.intent.sessionFallbackNoticeAck=id;await this.save();}
- async requestTakeover(){await this.save({takeoverRequest:randomUUID()});}
+ async requestTakeover(){
+  if(!this.committed||this.unbound)return;
+  await recoveryLease(this.directory,this.sid,async()=>{
+   await this.assertCurrentOpen();await this.writeIntent({...this.intent,takeoverRequest:randomUUID()});
+  },{settleMs:0});
+ }
  async acknowledgeNotice(id){this.intent.noticeAck=id;await this.save();}
  async showTerminal(){const b=await this.binding();if(!b?.terminalId)throw Error('终端尚未启动');const c=new DaemonClient({url:this.runtime.url,clientId:'terminal-claude-show',clientType:'cli',reconnect:{enabled:false}});try{await c.connect();
   if(b.terminalVisible)return '可操作终端位于工作区“'+b.workspaceName+'”，终端编号 '+b.terminalId+'。';

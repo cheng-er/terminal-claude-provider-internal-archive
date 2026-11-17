@@ -427,6 +427,11 @@ async function readyManaged(restart=false,signal,explicit=false){
  throw Error('终端尚未就绪，请检查启动日志后重试');
 }
 let queue=Promise.resolve(),cancelEpoch=0,currentPrompt;
+function showBlockedMode(error){
+ update({sessionUpdate:'config_option_update',configOptions:error.modeConfig.configOptions});
+ update({sessionUpdate:'current_mode_update',currentModeId:error.modeConfig.mode});
+ text('managed-mode-blocked-'+randomUUID(),error.message);
+}
 async function fastCancel(message){
  if(message.params?.sessionId&&message.params.sessionId!==sessionId){if(message.id!==undefined)send({jsonrpc:'2.0',id:message.id,error:{code:-32602,message:'Session identity mismatch'}});return;}
  cancelEpoch++;currentPrompt?.controller.abort();log('in',acpSummary(message));
@@ -446,13 +451,19 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
     result(m.id,managed.confirmHistoryOption(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId));
    }
    else if(!managed&&m.method==='session/set_config_option')result(m.id,confirmTraditionalConfig(p,{sessionId,bound:!!delivery&&!!registration&&registration.terminalId===terminalId&&registration.runId===runId}));
-   else if(managed&&['session/set_config_option','session/set_mode'].includes(m.method)){const {notice,...response}=await managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);result(m.id,response);if(notice)text('managed-options-'+randomUUID(),notice);}
+   else if(managed&&['session/set_config_option','session/set_mode'].includes(m.method)){
+    try{const {notice,...response}=await managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);result(m.id,response);if(notice)text('managed-options-'+randomUUID(),notice);}
+    catch(error){
+     if(error.modeConfig)showBlockedMode(error);
+     throw error;
+    }
+   }
    else if(m.method==='session/prompt'){
     if(receivedCancelEpoch!==cancelEpoch){result(m.id,{stopReason:'cancelled'});return;}
     nativeTextPromptId=(p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n').trim()?m.id:null;
     promptTask={id:m.id,controller:new AbortController()};currentPrompt=promptTask;const signal=promptTask.controller.signal;throwIfCancelled(signal);
     const body=parseMessage((p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n')).body;
-    const currentBinding=managed?await managed.binding():null,hiddenManaged=!!managed&&managed.runtime.hiddenTerminal!==false&&currentBinding?.terminalVisible!==true;
+    const currentBinding=managed?await managed.binding({forPrompt:true}):null,hiddenManaged=!!managed&&managed.runtime.hiddenTerminal!==false&&currentBinding?.terminalVisible!==true;
     const settingsRoute=routeCommand(body,{managed:hiddenManaged});
     if(settingsRoute){clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,managed);if(options)update({sessionUpdate:'config_option_update',configOptions:options});text('settings-command-'+randomUUID(),notice);result(m.id,{stopReason:'end_turn'});return;}
     const routed=commands?.route(body);
@@ -478,13 +489,25 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
      if(blocksDelivery(row)||pending){clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;text('takeover-message-'+randomUUID(),row?.visibleExited?'终端里的 Claude 已退出，请用 /restart-terminal 切回隐藏模式':'正在接管终端，消息没有送出，请完成后重新发送');result(m.id,{stopReason:'end_turn'});return;}
      await readyManaged(false,signal);
     }
-    if(managed&&await managed.hasPendingOptions()){
+    const pendingOptions=managed&&await managed.hasPendingOptions(),blockedMode=pendingOptions&&await managed.discardBlockedMode();
+    if(blockedMode)showBlockedMode(blockedMode);
+    if(pendingOptions&&!blockedMode){
      clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;
      announceMcpWait('重启');
      const end=Date.now()+1800000;
      while(activity?.active||pendingInteraction(directory,runId)||(await delivery.inspect()).busy){throwIfCancelled(signal);if(Date.now()>=end)throw Error('仍在等待本轮结束或审批/提问，请处理后重发');await pauseControl(100,signal);}
      throwIfCancelled(signal);const prior=(await managed.binding())?.effectiveOptions??{},labels={effort:'思考强度',model:'模型',mode:'权限模式'},changed=Object.keys(labels).filter(k=>prior[k]!==managed.options[k]).map(k=>labels[k]+' '+managed.options[k]);
-     try{await readyManaged(true,signal);text('options-restarted-'+randomUUID(),'已按新的'+changed.join('、')+' 重启终端');}catch(e){throwIfCancelled(signal);if(e.code==='OPTIONS_RESTART_CANCELLED'){const b=await managed.binding();update({sessionUpdate:'config_option_update',configOptions:configOptions(managed.options)});update({sessionUpdate:'current_mode_update',currentModeId:managed.options.mode});await deliverManagedNotice(b);}else text('options-restart-failed-'+randomUUID(),'按新选项重启失败：'+e.message+'。消息尚未送出；可以用 /restart-terminal 重试，成功后请重新发送消息。');result(m.id,{stopReason:'end_turn'});return;}
+     try{await readyManaged(true,signal);text('options-restarted-'+randomUUID(),'已按新的'+changed.join('、')+' 重启终端');}
+     catch(e){
+      throwIfCancelled(signal);
+      const blocked=e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&await managed.discardBlockedMode();
+      if(blocked)showBlockedMode(blocked);
+      else{
+       if(e.code==='OPTIONS_RESTART_CANCELLED'){const b=await managed.binding();update({sessionUpdate:'config_option_update',configOptions:configOptions(managed.options)});update({sessionUpdate:'current_mode_update',currentModeId:managed.options.mode});await deliverManagedNotice(b);}
+       else text('options-restart-failed-'+randomUUID(),'按新选项重启失败：'+e.message+'。消息尚未送出；可以用 /restart-terminal 重试，成功后请重新发送消息。');
+       result(m.id,{stopReason:'end_turn'});return;
+      }
+     }
     }
     throwIfCancelled(signal);if(!delivery){emitUpdate({sessionUpdate:'agent_message_chunk',messageId:'unbound-'+randomUUID(),content:{type:'text',text:'这个对话没有绑定终端'}});result(m.id,{stopReason:'end_turn'});}
     else{

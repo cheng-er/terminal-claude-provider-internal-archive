@@ -6,6 +6,7 @@ import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 import {recordMcpObservation} from '../../stage/terminal-chat/native-mcp-observation.mjs';
+import {createNativeMcpPrivateStore} from '../../stage/terminal-chat/native-mcp-private-config.mjs';
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function waitFor(fn,ms=8000){const end=Date.now()+ms;while(Date.now()<end){const value=await fn();if(value)return value;await pause(25);}throw Error('inflight bridge wait timed out');}
@@ -43,10 +44,28 @@ function launch(t,f){
 const timeoutRow=f=>({...mcpRow(f),requestRef:randomUUID(),rpcMethod:'tools/call',phase:'unknown',errorCode:'MCP_UPSTREAM_TIMEOUT'});
 for(const state of ['in flight','timed out'])test('a prompt is accepted after access renewal with MCP '+state,async t=>{
  const f=fixture(),row=state==='timed out'?timeoutRow(f):mcpRow(f);
+ const runtimeFile=path.join(f.dir,'runtime.json'),runtime=JSON.parse(fs.readFileSync(runtimeFile,'utf8'));
+ runtime.nativeMcpPrivateRoot=path.join(f.dir,'private');put(runtimeFile,runtime);
+ const store=await createNativeMcpPrivateStore({directory:f.dir,privateRoot:runtime.nativeMcpPrivateRoot});
+ const runConfig=await store.createRunConfig({owner:{agentId:f.agentId,sessionId:f.sid,runId:f.b.runId,epoch:f.b.epoch,generation:randomUUID()},serverName:'paseo',localUrl:'http://127.0.0.1:9/native-mcp/abc12345',existingServerNames:[]});
+ f.b.nativeMcpLaunchContext={version:1,runConfig,openGeneration:row.generation};
+ put(path.join(f.dir,'managed',f.sid+'.json'),f.b);
+ for(const rpcMethod of ['initialize','tools/list']){
+  const handshake={...mcpRow(f),requestRef:randomUUID(),rpcMethod,phase:'complete',result:'mcp-complete',evidence:{kind:'rpc-result',httpStatus:200,rpcId:1,responseBytes:2}};
+  put(receiptFile(f,handshake),handshake);
+  recordMcpObservation(f.dir,{...handshake,handshake:true});
+ }
  const {messages,writes,send,request}=launch(t,f);
  await request(1,'initialize');await request(2,'session/load',{sessionId:f.sid,cwd:f.dir});
  await waitFor(()=>messages.some(message=>message.params?.update?.content?.text==='BEFORE canonical'));
+ await waitFor(()=>messages.some(message=>message.params?.update?.sessionUpdate==='config_option_update'));
  put(receiptFile(f,row),row);
+ const modeMethod=state==='timed out'?'session/set_mode':'session/set_config_option';
+ const refused=await request(4,modeMethod,{sessionId:f.sid,modeId:'acceptEdits',configId:'mode',value:'acceptEdits'});
+ assert.equal(refused.error?.data?.code,'NATIVE_RUN_SEND_UNRESOLVED');
+ const updates=messages.map(message=>message.params?.update);
+ assert.equal(updates.filter(update=>/工具调用结果未确认.*当前仍是/.test(update?.content?.text??'')).length,1);
+ assert(updates.some(update=>update?.sessionUpdate==='current_mode_update'&&update.currentModeId==='default'));
  await pause(10400);
  send({jsonrpc:'2.0',id:5,method:'session/prompt',params:{sessionId:f.sid,prompt:[{type:'text',text:'DURING INFLIGHT'}]}});
  await waitFor(()=>writes().some(entry=>String(entry.data).includes('DURING INFLIGHT'))||messages.some(message=>message.id===5),8000);

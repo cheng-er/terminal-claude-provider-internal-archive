@@ -133,7 +133,7 @@ export class ManagedOwner{
  }
  scheduleStop(client,b,terminals,state,save,intent,file,deactivate=true,{lease,recoveryResume=false}={}){
   const sid=b.acpSessionId;
-  assertNativeRunBookkeepingAllowed(this.directory,sid,{allowMcpUnknown:false});
+  assertNativeRunBookkeepingAllowed(this.directory,sid);
   if(lease)assertNativeRunLease({directory:this.directory,sessionId:sid},lease);
   if(this.stops.has(sid)||this.closed)return;
   // Archiving a live session is not a run change. Wait for the original MCP
@@ -313,7 +313,7 @@ export class ManagedOwner{
      await this.tickBinding(client,fresh,state,save,intent,file,b,lease);return;
     }
     await this.tickBinding(client,terminals,state,save,intent,file,b,lease);
-   },{allowMcpUnknown:false});}catch(error){
+   });}catch(error){
     if(!blockedRunCodes.has(error.code))throw error;
     this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:error.code});
    }

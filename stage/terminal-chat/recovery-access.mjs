@@ -20,8 +20,8 @@ function abortablePause(ms,signal){
   signal?.addEventListener('abort',abort,{once:true});
  });
 }
-export function assertNativeRunBookkeepingAllowed(directory,sid,{allowMcpUnknown=true}={}){
- const blocker=pendingReceipts(directory,sid).find(row=>!inflightMcp(row)&&!(allowMcpUnknown&&row.channel==='mcp'&&row.phase==='unknown'&&liveOwner(row.ownerPid)));
+export function assertNativeRunBookkeepingAllowed(directory,sid){
+ const blocker=pendingReceipts(directory,sid).find(row=>!inflightMcp(row));
  if(blocker)throw unresolvedResult(blocker);
 }
 export function inflightMcpReceipts(directory,sid){
@@ -50,7 +50,12 @@ export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,set
 export const recoveryLease=(directory,sid,work,options)=>runChangeLease(directory,sid,work,options);
 // Daily intent and access updates do not change the run or replay MCP calls.
 export const bookkeepingLease=(directory,sid,work,options)=>withNativeRunLease({directory,sessionId:sid},async lease=>{
- assertNativeRunBookkeepingAllowed(directory,sid,options);return work(lease);
+ if(options?.verifyMcpRun){
+  const rows=pendingReceipts(directory,sid),blocker=rows.find(row=>row.channel!=='mcp');
+  if(blocker)throw unresolvedResult(blocker);
+  if(rows.length&&!await options.verifyMcpRun(rows,lease))throw unresolvedResult(rows[0]);
+ }else assertNativeRunBookkeepingAllowed(directory,sid);
+ return work(lease);
 });
 export const accessPath=(directory,sid)=>path.join(directory,'recovery-access',sid+'.json');
 const failure=code=>Object.assign(Error(code),{code});

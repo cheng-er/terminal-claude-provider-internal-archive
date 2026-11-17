@@ -8,6 +8,8 @@ import {ManagedBridge} from '../../stage/terminal-chat/managed-bridge.mjs';
 import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
 import {recoveryLease,accessPath} from '../../stage/terminal-chat/recovery-access.mjs';
 import {nativeRunStatus} from '../../stage/terminal-chat/native-run-guard.mjs';
+import {createNativeMcpPrivateStore} from '../../stage/terminal-chat/native-mcp-private-config.mjs';
+import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const bookkeepingLease=async(...args)=>(await import('../../stage/terminal-chat/recovery-access.mjs')).bookkeepingLease(...args);
@@ -28,15 +30,75 @@ async function mcpReceipt(f,extra={}){
 const complete=async(f,row)=>fs.writeFile(path.join(f.directory,'native-send-receipts',f.sid,row.attemptId+'.json'),JSON.stringify({...row,phase:'complete',result:'mcp-complete',evidence:{kind:'rpc-result',httpStatus:200,rpcId:1,responseBytes:2},finishedAt:new Date().toISOString()}));
 const deadPid=()=>spawnSync(process.execPath,['-e',''],{windowsHide:true}).pid;
 
+async function boundBridge(f){
+ const runtime={nativeMcpPrivateRoot:path.join(f.directory,'private')};
+ const store=await createNativeMcpPrivateStore({directory:f.directory,privateRoot:runtime.nativeMcpPrivateRoot});
+ const owner={agentId:'actor',sessionId:f.sid,runId:'run-one',epoch:1,generation:randomUUID()};
+ const runConfig=await store.createRunConfig({owner,serverName:'paseo',localUrl:'http://127.0.0.1:9/native-mcp/abc12345',existingServerNames:[]});
+ const options=defaults(),binding={v:1,agentId:owner.agentId,acpSessionId:f.sid,runId:owner.runId,epoch:owner.epoch,state:'running',effectiveOptions:options,nativeMcpLaunchContext:{version:1,runConfig,openGeneration:'open:1'}};
+ const intent={agentId:owner.agentId,acpSessionId:f.sid,pendingOptions:options,recoveryRequired:true};
+ const file=path.join(f.directory,'managed',f.sid+'.json'),intentFile=path.join(f.directory,'intents',f.sid+'.json');
+ await fs.writeFile(file,JSON.stringify(binding));await fs.writeFile(intentFile,JSON.stringify(intent));
+ await fs.writeFile(path.join(f.directory,'coordinator.lock'),JSON.stringify({pid:process.pid,token:'replacement-coordinator'}));
+ const bridge=new ManagedBridge({directory:f.directory,log(){}});
+ Object.assign(bridge,{runtime,sid:f.sid,committed:true,issuedOpen:null,booted:true,lastTouch:0,options,intent});
+ return {bridge,file,intentFile,binding};
+}
+
+for(const phase of ['in-flight','unknown'])test('the same protected run remains usable after its receipt owner exits: '+phase,async()=>{
+ const f=await fixture(),{bridge}=await boundBridge(f),row=await mcpReceipt(f,{phase,ownerPid:deadPid()});
+ await bridge.save();
+ bridge.lastTouch=0;
+ assert.equal((await bridge.binding()).runId,row.runId);
+ await assert.rejects(()=>bridge.requestTakeover(),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+ await assert.rejects(()=>bridge.requestResume({restart:true}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+ assert.deepEqual(nativeRunStatus(f.context),[row]);
+});
+
+for(const [label,changed] of Object.entries({run:{runId:'different-run'},epoch:{epoch:2},generation:{generation:'open:2'},agent:{agentId:'different-agent'}}))
+ test('bookkeeping cannot use a live MCP receipt with a different '+label,async()=>{
+  const f=await fixture(),{bridge,intentFile}=await boundBridge(f),row=await mcpReceipt(f,changed),before=await fs.readFile(intentFile);
+  await assert.rejects(()=>bridge.save(),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+  await assert.rejects(()=>bridge.binding({forPrompt:true}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+  assert.deepEqual(await fs.readFile(intentFile),before);
+  assert.deepEqual(nativeRunStatus(f.context),[row]);
+ });
+
+test('matching registry fields cannot substitute for a protected run owner',async()=>{
+ const f=await fixture(),{bridge,file,binding}=await boundBridge(f);
+ binding.runId='different-run';
+ await fs.writeFile(file,JSON.stringify(binding));
+ await mcpReceipt(f,{runId:binding.runId});
+ await assert.rejects(()=>bridge.save(),{code:'MCP_PRIVATE_OWNER_MISMATCH'});
+});
+
+test('a mode blocked by an MCP receipt never enters the bridge or intent and can be retried after settlement',async()=>{
+ const f=await fixture(),{bridge,intentFile,binding}=await boundBridge(f),row=await mcpReceipt(f,{phase:'unknown'}),before=await fs.readFile(intentFile);
+ await assert.rejects(()=>bridge.set('mode','acceptEdits'),error=>error.code==='NATIVE_RUN_SEND_UNRESOLVED'&&/工具调用结果未确认.*当前仍是.*模式/.test(error.message));
+ assert.equal(bridge.options.mode,binding.effectiveOptions.mode);
+ assert.deepEqual(await fs.readFile(intentFile),before);
+ assert.equal(await bridge.hasPendingOptions(),false);
+ await bridge.save();
+ assert.equal(JSON.parse(await fs.readFile(intentFile,'utf8')).pendingOptions.mode,binding.effectiveOptions.mode);
+ await complete(f,row);
+ await bridge.set('mode','acceptEdits');
+ assert.equal(await bridge.hasPendingOptions(),true);
+});
+
+test('an MCP receipt that arrives after mode selection cancels that pending mode before restart',async()=>{
+ const f=await fixture(),{bridge,intentFile,binding}=await boundBridge(f);
+ await bridge.set('mode','acceptEdits');
+ const row=await mcpReceipt(f,{phase:'unknown'});
+ const block=await bridge.discardBlockedMode();
+ assert.equal(block.modeConfig.mode,binding.effectiveOptions.mode);
+ assert.equal(await bridge.hasPendingOptions(),false);
+ assert.equal(JSON.parse(await fs.readFile(intentFile,'utf8')).pendingOptions.mode,binding.effectiveOptions.mode);
+ assert.deepEqual(nativeRunStatus(f.context),[row]);
+});
+
 test('a live in-flight MCP call does not block intent save, access touch or binding polling',async()=>{
- const f=await fixture(),runtimeFile=path.join(f.directory,'runtime.json');
- await fs.writeFile(runtimeFile,JSON.stringify({managedEnabled:true,hiddenTerminal:false,url:'ws://127.0.0.1:9/ws'}));
- const bridge=new ManagedBridge({directory:f.directory,runtimeFile,log(){}});
- Object.assign(bridge,{sid:f.sid,committed:true,unbound:false,issuedOpen:null,options:{},lastTouch:0,booted:true,intent:{agentId:'actor',acpSessionId:f.sid,resumeRequest:'inflight-resume'}});
- await fs.mkdir(path.join(f.directory,'managed'),{recursive:true});
- await fs.writeFile(path.join(f.directory,'managed',f.sid+'.json'),JSON.stringify({v:1,agentId:'actor',acpSessionId:f.sid,runId:'run-one',epoch:1,state:'running'}));
- await fs.writeFile(path.join(f.directory,'intents',f.sid+'.json'),JSON.stringify(bridge.intent));
- await fs.writeFile(path.join(f.directory,'coordinator.lock'),JSON.stringify({pid:process.pid,token:'inflight-bookkeeping'}));
+ const f=await fixture(),{bridge}=await boundBridge(f);
+ bridge.intent.resumeRequest='inflight-resume';
  const row=await mcpReceipt(f);
  await bridge.save();
  const access=JSON.parse(await fs.readFile(accessPath(f.directory,f.sid),'utf8'));
@@ -83,15 +145,13 @@ test('dead-owner and non-MCP pending receipts still fence daily bookkeeping',asy
 });
 
 test('unknown receipts remain blocking for the run-change lease and the full recovery lease',async()=>{
- const f=await fixture(),row=await mcpReceipt(f,{phase:'unknown'});
+ const f=await fixture(),{bridge}=await boundBridge(f),row=await mcpReceipt(f,{phase:'unknown'});
  await assert.rejects(()=>recoveryLease(f.directory,f.sid,async()=>{}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
- assert.equal(await bookkeepingLease(f.directory,f.sid,async()=>42),42);
+ await assert.rejects(()=>bookkeepingLease(f.directory,f.sid,async()=>{}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}});
  const binding={acpSessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1};
  assert.throws(()=>owner.scheduleStop({},binding,[],{bindings:{}},async()=>{},binding,'unused'),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  await assert.rejects(()=>owner.start({},binding,'unused'),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
- const bridge=new ManagedBridge({directory:f.directory,log(){}});
- Object.assign(bridge,{sid:f.sid,committed:true,issuedOpen:null,intent:{agentId:'actor',acpSessionId:f.sid}});
  await assert.rejects(()=>bridge.requestTakeover(),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  await bridge.save();
  const saved=JSON.parse(await fs.readFile(path.join(f.directory,'intents',f.sid+'.json'),'utf8'));
