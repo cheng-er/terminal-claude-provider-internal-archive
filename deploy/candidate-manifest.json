@@ -368,7 +368,7 @@
     "sdk/node_modules/zod/v4/locales/zh-CN.js": "52f638bb43e5393076c1e574fd398b56d5f08415",
     "sdk/node_modules/zod/v4/locales/zh-TW.js": "cf132220acd058eea690c913e15ff79b913bc72f",
     "sdk/node_modules/zod/v4/package.json": "f5d2e90cdae223ed38764ab1d69169a1c54b6661",
-    "server/host-settings.ts": "83180680533c45e98a5c7620021b3a52a48e9690",
+    "server/host-settings.ts": "1205b8e2895b92af87d000e61eb3dbfc22eba911",
     "server/lifecycle.mjs": "73cf9cbc24efbb74358aa9432009f92662c76639",
     "server/prompt-binding.mjs": "c2e786419fb5d7c3becadcc7080efa75205a4f72",
     "server/transport.mjs": "1f22469f217f0bc5f598d2417001008cd41a73e0",
