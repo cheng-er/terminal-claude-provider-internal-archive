@@ -100,7 +100,11 @@ if (process.versions.electron) {
     assert.equal(compiled.manifest.requirements?.paseo, '0.16.0-beta.2');
     const setup = evaluateBundle(compiled.serverBundle);
     const registered = [];
-    setup({ registerProvider: provider => registered.push(provider) });
+    setup({
+      registerProvider: provider => registered.push(provider),
+      registerSettings: () => ({ read: async () => ({ status: 'invalid', revision: 'stub', error: 'stub' }), subscribe: () => () => {} }),
+      handle: () => () => {},
+    });
     assert.equal(registered.length, 1);
     const reg = registered[0];
     assert.equal(reg.id, 'terminal-claude');

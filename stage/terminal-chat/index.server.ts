@@ -1,9 +1,11 @@
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
+import {registerHostSettings} from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
 import {bridgeConnector} from './server/transport.mjs';
 
 export default function contribute(server) {
+  registerHostSettings(server);
   server.registerProvider({
     id: 'terminal-claude',
     label: '终端 Claude',

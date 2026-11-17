@@ -11,11 +11,11 @@ const repo = path.resolve(import.meta.dirname, "../..");
 const paseo = "C:/Program Files/Paseo/Paseo.exe";
 const contractPath = path.join(
   repo,
-  "stage/terminal-chat/provider/shared/settings-contract.ts",
+  "stage/terminal-chat/shared/settings-contract.ts",
 );
 const hostSettingsPath = path.join(
   repo,
-  "stage/terminal-chat/provider/server/host-settings.ts",
+  "stage/terminal-chat/server/host-settings.ts",
 );
 const clientEntryPath = path.join(repo, "stage/terminal-chat/index.client.tsx");
 
@@ -405,19 +405,28 @@ if (process.versions.electron) {
   test("settings screen compiles inside the current provider plugin root", async (t) => {
     const root = await fs.mkdtemp(path.join(runRoot, "provider-client-"));
     t.after(() => fs.rm(root, { recursive: true, force: true }));
-    const copy = path.join(root, "provider");
-    await fs.cp(path.join(repo, "stage/terminal-chat/provider"), copy, {
+    await fs.cp(path.join(repo, "stage/terminal-chat/client"), path.join(root, "client"), {
+      recursive: true,
+    });
+    await fs.cp(path.join(repo, "stage/terminal-chat/shared"), path.join(root, "shared"), {
       recursive: true,
     });
     await fs.writeFile(
-      path.join(copy, "index.client.tsx"),
+      path.join(root, "paseo-plugin.json"),
+      JSON.stringify({
+        id: "terminal-claude-provider",
+        requirements: { paseo: "0.16.0-beta.2" },
+      }),
+    );
+    await fs.writeFile(
+      path.join(root, "index.client.tsx"),
       [
         "import SettingsScreen from './client/settings-screen';",
         "export default function contribute() { return SettingsScreen; }",
         "",
       ].join("\n"),
     );
-    const providerCompiled = await compileDirectoryPlugin(copy, "0.16.0-beta.2");
+    const providerCompiled = await compileDirectoryPlugin(root, "0.16.0-beta.2");
     assert.equal(providerCompiled.manifest.id, "terminal-claude-provider");
     assert.equal(typeof providerCompiled.clientBundle, "string");
     assert.ok(providerCompiled.clientBundle.length > 0);
