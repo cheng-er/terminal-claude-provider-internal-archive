@@ -5,13 +5,15 @@ import {randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {tree} from './engine.mjs';
-import {sha} from './platform.mjs';
+import {classifyProcesses,sha} from './platform.mjs';
 import {fixture} from './test-support.mjs';
 
 const guard=path.join(import.meta.dirname,'rollback-registry-guard.mjs');
 const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2)+'\n');
 function setup(t){
   const spec=fixture(t), cycle=spec.rehearsalRoot;
+  spec.paseoInstallRoot=path.join(cycle,'paseo-test');
+  spec.claudePath=path.join(cycle,'claude-test.exe');
   fs.mkdirSync(spec.evidence,{recursive:true});
   const specFile=path.join(cycle,'spec.json'),names=path.join(cycle,'names.json');
   write(specFile,spec);
@@ -68,4 +70,38 @@ test('rollback gate requires an exact journal SHA even for a path owned by deplo
     expectedSha256:sha('before'),currentSha256:sha('outside replacement')
   }]);
   assert.equal(fs.readFileSync(runtime,'utf8'),'outside replacement');
+});
+
+test('online baseline admits a product intent move but blocks an unrelated path',t=>{
+  const {call,spec}=setup(t);
+  const intent='intents/terminal-test.json',done='intents-done/terminal-test.json';
+  const active=path.join(spec.registry,intent),archived=path.join(spec.registry,done);
+  fs.mkdirSync(path.dirname(active),{recursive:true});
+  fs.mkdirSync(path.dirname(archived),{recursive:true});
+  fs.writeFileSync(active,'legacy start request');
+  const files=tree(spec.registry),transactionId=randomUUID();
+  write(path.join(spec.evidence,'paused-baseline.json'),{
+    version:1,fingerprint:sha(JSON.stringify(spec)),snapshot:{registry:files}
+  });
+  assert.equal(call('save').status,0);
+  write(path.join(spec.evidence,'transaction.json'),{
+    version:1,phase:'apply',status:'applied',transactionId,specHash:sha(JSON.stringify(spec,null,2)+'\n'),
+    originalRegistry:files,appliedRegistry:files,ops:[]
+  });
+  write(path.join(spec.evidence,'verify.json'),{ok:true,onlineVerified:false});
+  assert.equal(call('save-online').status,0);
+  fs.renameSync(active,archived);
+  assert.equal(call('check').status,0);
+  fs.writeFileSync(path.join(spec.registry,'foreign.json'),'outside product registry');
+  assert.deepEqual(call('check').differences,[{
+    path:'foreign.json',change:'added',expectedSha256:null,currentSha256:sha('outside product registry')
+  }]);
+});
+
+test('strict rollback inventory recognizes a standalone Paseo daemon by its script path',t=>{
+  const {spec}=setup(t);
+  const node=spec.nodePath, daemon=path.join(spec.paseoInstallRoot,'resources','daemon','index.js');
+  const row={pid:2147483,exe:node,command:'"'+node+'" "'+daemon+'"'};
+  assert.deepEqual(classifyProcesses([row],spec),[]);
+  assert.equal(classifyProcesses([row],spec,{includePaseoCommand:true})[0]?.kind,'daemon-app-plugin');
 });

@@ -25,7 +25,7 @@ $b=[IO.Directory]::GetAccessControl($v.root);$rules=@($b.GetAccessRules($true,$t
 }
 export const canonicalPath=value=>path.win32.resolve(value).replace(/[\\/]+$/,'').toLowerCase();
 const commandArgs=command=>[...(command??'').matchAll(/"([^"]*)"|(\S+)/g)].map(m=>m[1]??m[2]);
-export function classifyProcesses(rows,s){
+export function classifyProcesses(rows,s,{includePaseoCommand=false}={}){
   return rows.flatMap(r=>{
     if(r.pid===process.pid||s.excludePids?.includes(r.pid))return [];
     const args=commandArgs(r.command),paths=args.filter(x=>path.win32.isAbsolute(x)).map(canonicalPath),exe=r.exe?canonicalPath(r.exe):'',install=canonicalPath(s.install);let kind;
@@ -34,13 +34,16 @@ export function classifyProcesses(rows,s){
       kind=same(r.exe,s.nodePath)&&same(args[1],path.join(s.install,'coordinator.mjs'))&&at>=0&&same(args[at+1],s.registry)?'coordinator':'unexpected-owned-process';
     }
     else if(paths.some(p=>p.startsWith(install+'\\'))||exe===canonicalPath(s.claudePath))kind='bridge-launcher-claude';
-    else if(exe.startsWith(canonicalPath(s.paseoInstallRoot)+'\\'))kind='daemon-app-plugin';
+    else{
+      const paseo=canonicalPath(s.paseoInstallRoot)+'\\';
+      if(exe.startsWith(paseo)||includePaseoCommand&&paths.some(p=>p.startsWith(paseo)))kind='daemon-app-plugin';
+    }
     return kind?[{...r,kind}]:[];
   });
 }
-export function inventory(s){
+export function inventory(s,options){
   const rows=ps(`@{rows=@(Get-CimInstance Win32_Process | ForEach-Object {@{pid=[int]$_.ProcessId;createdAt=$_.CreationDate.ToUniversalTime().ToString('o');command=$_.CommandLine;exe=$_.ExecutablePath}})}|ConvertTo-Json -Depth 4`).rows;
-  return classifyProcesses(rows,s);
+  return classifyProcesses(rows,s,options);
 }
 export function processIdentity(pid){
   const r=ps(`$p=Get-CimInstance Win32_Process -Filter ('ProcessId='+[int]$v.pid);if(!$p){@{found=$false}|ConvertTo-Json;exit};@{found=$true;pid=[int]$p.ProcessId;createdAt=$p.CreationDate.ToUniversalTime().ToString('o');command=$p.CommandLine}|ConvertTo-Json`,{pid});

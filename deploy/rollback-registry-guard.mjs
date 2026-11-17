@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {isDeepStrictEqual,parseArgs} from 'node:util';
-import {tree,validate} from './engine.mjs';
-import {fail,inventory,sha} from './platform.mjs';
+import {stopBudgetMs,tree,validate,withRollbackLease} from './engine.mjs';
+import {canonicalPath,fail,inventory,sha} from './platform.mjs';
 
 const digest=/^[a-f0-9]{64}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -110,183 +110,129 @@ function journalLock(s,tx){
       ['prepared','recovery-prepared'].includes(lock.state));
 }
 
-function observeSmoke(s,agentId){
-  if(!uuid.test(agentId??''))fail('REGISTRY_GUARD_SMOKE_ID');
-  const tx=deployment(s);
-  if(tx.status!=='applied')fail('REGISTRY_GUARD_SMOKE_PHASE');
-  const file=path.join(s.evidence,'rollback-smoke.json'),prior=read(file);
-  if(prior){
-    if(prior.transactionId!==tx.transactionId||prior.agentId!==agentId)fail('REGISTRY_GUARD_SMOKE_CONFLICT');
-    return {ok:true,agentId};
-  }
+const onlineDirectories=new Set([
+  // managed-bridge, managed-owner, agent-launch-runtime, hook/register, registration
+  'intents','intents-done','managed','launch','runs',
+  // delivery, streaming, interactions, hook-interactions, hook/notify, terminal-lease
+  'delivery','delivery-replay','streams','interactions','interaction-corrupt','interaction-owners','notifications','terminal-writes',
+  // native-run-guard, native-mcp-observation, recovery-access
+  'native-send-receipts','native-mcp-observations','recovery-access',
+  // attachments, native-commands, local-command, title-sync
+  'attachments','command-cache','local-command-output','titles',
+  // takeover-state, takeover-worker, takeover-delivery
+  'takeover','takeover-run-gates','takeover-effects','delivery-transfers'
+]);
+const onlineRootFiles=new Set([
+  // coordinator, managed-owner, attachment-retention, native-mcp-context
+  'bindings.json','managed-workspace.json','attachment-retention.json','native-mcp-context.json','native-mcp-status.json'
+]);
+function isOnlineProductPath(s,name,before,after){
+  const slash=name.indexOf('/');
+  if(slash>=0)return onlineDirectories.has(name.slice(0,slash));
+  if(onlineRootFiles.has(name)||/^terminal-chat-(?:(?:bridge|register)-[a-zA-Z0-9_-]{1,8}-|coordinator-)\d+\.ndjson(?:\.1)?$/.test(name))return true;
+  // registrationPath writes <terminal UUID>.json at the registry root.
+  if(!name.endsWith('.json')||!uuid.test(name.slice(0,-5)))return false;
+  const data=after===null?raw(path.join(s.backup,'objects',before+'.bin')):raw(path.join(s.registry,name));
+  if(data===null||sha(data)!==(after??before))return false;
+  try{
+    const row=decode(data);
+    return row.v===1&&row.terminalId===name.slice(0,-5);
+  }catch{return false;}
+}
+
+function onlineBaseline(s,tx){
+  const b=read(path.join(s.evidence,'online-registry-baseline.json'));
+  if(b===null)return null;
+  if(b.version!==1||b.specHash!==specHash(s)||b.transactionId!==tx.transactionId||
+    !validMap(b.files)||!isDeepStrictEqual(clean(b.files),tx.appliedRegistry)||
+    own(b.files,lockName)!==null||!Number.isFinite(Date.parse(b.recordedAt)))fail('REGISTRY_GUARD_ONLINE_BASELINE');
+  return b;
+}
+
+function writers(s){
+  // Expand the existing installation/command-line recognition to include
+  // a standalone Node daemon whose script lives under the Paseo install.
+  return inventory({...s,excludePids:[]},{includePaseoCommand:true});
+}
+function assertQuiescent(s){
+  const running=writers(s);
+  if(running.length)throw Object.assign(Error('ROLLBACK_WRITER_PRESENT'),{
+    code:'ROLLBACK_WRITER_PRESENT',writers:running.map(({pid,kind,createdAt})=>({pid,kind,createdAt}))
+  });
+}
+
+function saveOnline(s){
+  assertQuiescent(s);
+  if(raw(path.join(s.registry,lockName))!==null)fail('ROLLBACK_COORDINATOR_LOCK_HELD');
+  const tx=deployment(s), result=read(path.join(s.evidence,'verify.json'));
+  if(tx.status!=='applied'||result?.ok!==true||result.onlineVerified!==false||!validMap(tx.appliedRegistry))fail('REGISTRY_GUARD_OFFLINE_VERIFY');
   const proof=read(path.join(s.evidence,'pre-apply-registry.json'));
   if(proof?.specHash!==specHash(s)||!validMap(proof.files))fail('REGISTRY_GUARD_PRE_APPLY_BASELINE');
-  const lock=read(path.join(s.registry,lockName));
-  const owner=liveCoordinator(s,tx,lock);
-  const current=tree(s.registry);
-  const discoveryLogs=Object.fromEntries(Object.entries(current).filter(([name])=>
-    !Object.hasOwn(proof.files,name)&&discoveryLog(s,name,current,tx)));
-  save(file,{version:1,transactionId:tx.transactionId,agentId,owner,discoveryLogs});
-  return {ok:true,agentId,coordinatorPid:owner?.pid};
+  const {expected}=journalState(s,proof.files,tx), files=tree(s.registry);
+  const differences=comparison(expected,files);
+  if(differences.length)return {ok:false,code:'REGISTRY_PRE_ONLINE_DIFFERENCE',differences};
+  if(!isDeepStrictEqual(clean(files),tx.appliedRegistry))fail('REGISTRY_GUARD_APPLIED_SNAPSHOT');
+  save(path.join(s.evidence,'online-registry-baseline.json'),{
+    version:1,specHash:specHash(s),transactionId:tx.transactionId,recordedAt:new Date().toISOString(),files
+  });
+  return {ok:true,files:Object.keys(files).length};
 }
 
-function liveCoordinator(s,tx,lock){
-  if(!lock||lock.tool||!uuid.test(lock.token??''))return null;
-  const owner=inventory(s).find(row=>row.kind==='coordinator'&&row.pid===lock.pid);
-  if(!owner||Date.parse(owner.createdAt)<=Date.parse(tx.appliedAt)||
-    !(Date.parse(lock.startedAt)>=Date.parse(owner.createdAt)))return null;
-  return {pid:owner.pid,createdAt:owner.createdAt,tokenSha256:sha(lock.token)};
-}
-
-function snapshotJson(s,expected){
-  if(!digest.test(expected??''))return null;
-  const data=raw(path.join(s.backup,'objects',expected+'.bin'));
-  if(data===null||sha(data)!==expected)fail('REGISTRY_GUARD_BACKUP_CHANGED');
-  return decode(data);
-}
-function parsedRegistry(s,name,current){
-  const data=raw(path.join(s.registry,name));
-  if(data===null||sha(data)!==own(current,name))return null;
-  try{return decode(data);}catch{return null;}
-}
-
-function logRows(s,name,actual,tx,pid){
-  const data=raw(path.join(s.registry,name));
-  if(!data||sha(data)!==own(actual,name))return [];
+async function stopOnline(s){
+  const tx=deployment(s);
+  const b=onlineBaseline(s,tx);
+  if(!b)return {ok:true,coordinatorStopped:false};
+  const running=writers(s);
+  if(!running.length)return {ok:true,coordinatorStopped:false};
+  if(running.length!==1||running[0].kind!=='coordinator'){
+    throw Object.assign(Error('ROLLBACK_WRITER_PRESENT'),{code:'ROLLBACK_WRITER_PRESENT',
+      writers:running.map(({pid,kind,createdAt})=>({pid,kind,createdAt}))});
+  }
+  const [owner]=running, leaseFile=path.join(s.registry,lockName), leaseRaw=raw(leaseFile);
+  const lease=leaseRaw&&decode(leaseRaw);
+  if(lease?.tool||lease?.pid!==owner.pid||!uuid.test(lease?.token??'')||
+    !Number.isFinite(Date.parse(owner.createdAt))||Date.parse(owner.createdAt)<Date.parse(b.recordedAt)||
+    !(Date.parse(lease.startedAt)>=Date.parse(owner.createdAt)))fail('ROLLBACK_COORDINATOR_IDENTITY');
+  const file=path.join(s.registry,requestName), before=raw(file);
+  if((before===null?null:sha(before))!==own(b.files,requestName))fail('ROLLBACK_STOP_REQUEST_CHANGED');
+  const request=Buffer.from(JSON.stringify({token:lease.token}));
+  const temp=file+'.r5-'+tx.transactionId;
+  noLinks(temp);
+  fs.writeFileSync(temp,request,{flag:'wx'});
+  let published=false;
   try{
-    const rows=data.toString('utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
-    return rows.every(row=>row.pid===pid&&typeof row.event==='string'&&
-      row.direction===row.event&&Date.parse(row.at)>=Date.parse(tx.appliedAt))?rows:[];
-  }catch{return [];}
-}
-
-function discoveryLog(s,name,actual,tx){
-  const match=/^terminal-chat-bridge-unbound-(\d+)\.ndjson$/.exec(name);
-  if(!match)return false;
-  const events=logRows(s,name,actual,tx,Number(match[1])).map(row=>
-    row.event==='in'?'in:'+row.message?.method:row.event);
-  const handshake=['process','model-catalog','in:initialize','out'];
-  return isDeepStrictEqual(events,handshake)||
-    isDeepStrictEqual(events,[...handshake,'in:session/new','out','in:session/close','out']);
-}
-
-function smokePaths(s,expected,actual,agentId){
-  const smoke=Object.keys(actual).filter(name=>/^managed\/terminal-[a-f0-9-]{36}\.json$/.test(name)&&!Object.hasOwn(expected,name))
-    .map(name=>[name,parsedRegistry(s,name,actual)]).filter(([,row])=>row?.agentId===agentId);
-  if(smoke.length!==1)return {paths:new Set()};
-  const [name,b]=smoke[0],{acpSessionId:sid,runId:run,terminalId:terminal}=b;
-  if(b.v!==1||name!=='managed/'+sid+'.json'||typeof sid!=='string'||!uuid.test(sid.slice(9))||b.state!=='archived'||b.nativeArchived!==true)return {paths:new Set()};
-  const paths=new Set([name]);
-  const row=name=>parsedRegistry(s,name,actual);
-  const add=(name,yes)=>{if(yes&&own(expected,name)===null&&own(actual,name)!==null)paths.add(name);};
-  for(const dir of ['intents','intents-done']){
-    const key=dir+'/'+sid+'.json', value=row(key);
-    add(key,value?.agentId===agentId&&value.acpSessionId===sid);
-  }
-  if(!uuid.test(run??''))return {paths};
-  const launch='launch/'+run;
-  const launchRow=row(launch+'.json');
-  if(launchRow?.agentId===agentId&&launchRow.acpSessionId===sid&&launchRow.runId===run&&
-    path.resolve(launchRow.registry??'.')===path.resolve(s.registry)){
-    for(const suffix of ['.json','.settings.json','.bin/paseo-command.json','.bin/paseo-hidden-hook.cmd','.bin/paseo-runner.mjs','.bin/paseo.cmd'])add(launch+suffix,true);
-  }
-  const exit=row(launch+'.exit.json');
-  add(launch+'.exit.json',exit?.agentId===agentId&&exit.runId===run);
-  const recovery='recovery-access/'+sid+'.json';
-  add(recovery,row(recovery)?.issuedOpen?.agentId===agentId);
-  for(const key of Object.keys(actual)){
-    if(!['native-send-receipts/'+sid+'/','native-mcp-observations/'+sid+'/'].some(prefix=>key.startsWith(prefix)&&
-      /^[a-f0-9-]{36}\.json$/.test(key.slice(prefix.length))))continue;
-    const record=row(key);
-    add(key,record?.agentId===agentId&&record.sessionId===sid&&record.runId===run);
-  }
-  if(!uuid.test(terminal??''))return {paths,run};
-  for(const key of [terminal+'.json','runs/'+run+'.json']){
-    const reg=row(key);
-    add(key,reg?.managedAgentId===agentId&&reg.managedSessionId===sid&&reg.terminalId===terminal&&reg.runId===run);
-  }
-  for(const delivery of [run,run+'-exit']){
-    const key='delivery/'+delivery+'.json',queue=row(key);
-    add(key,queue?.terminalId===terminal&&queue.runId===delivery);
-  }
-  add('terminal-writes/'+terminal+'.archive',row('terminal-writes/'+terminal+'.archive')?.runId===run);
-  if(paths.has('runs/'+run+'.json')){
-    add('streams/'+terminal+'.'+run+'.ndjson',true);
-    add('streams/'+terminal+'.'+run+'.ndjson.1',true);
-    add('streams/mapping-'+run+'.json',true);
-  }
-  return {paths,terminal,run};
-}
-
-function onlineProof(s,tx,expected,actual){
-  const witness=read(path.join(s.evidence,'rollback-smoke.json'));
-  if(!witness)return new Set();
-  const {agentId}=witness;
-  if(witness.version!==1||witness.transactionId!==tx.transactionId||!uuid.test(agentId))fail('REGISTRY_GUARD_SMOKE_WITNESS');
-  const {paths,terminal,run}=smokePaths(s,expected,actual,agentId);
-  const add=(name,yes)=>{if(yes&&own(actual,name)!==null)paths.add(name);};
-  const json=name=>parsedRegistry(s,name,actual);
-  const lock=json(lockName);
-  const owner=witness.owner;
-  if(owner&&Number.isSafeInteger(owner.pid)&&Date.parse(owner.createdAt)>Date.parse(tx.appliedAt)&&digest.test(owner.tokenSha256??'')){
-    const authentic=token=>typeof token==='string'&&sha(token)===owner.tokenSha256;
-    add(lockName,lock&&!lock.tool&&lock.pid===owner.pid&&authentic(lock.token));
-    const status=json('native-mcp-status.json'), context=json('native-mcp-context.json');
-    add('native-mcp-status.json',status?.version===1&&status.pid===owner.pid&&authentic(status.token)&&
-      ['starting','available','unavailable','disabled'].includes(status.state)&&Date.parse(status.at)>=Date.parse(owner.createdAt));
-    add('native-mcp-context.json',context?.version===1&&context.pid===owner.pid&&authentic(context.bootToken)&&
-      typeof context.directory==='string'&&path.resolve(context.directory)===path.resolve(s.registry));
-    const log='terminal-chat-coordinator-'+owner.pid+'.ndjson';
-    add(log,own(expected,log)===null&&logRows(s,log,actual,tx,owner.pid).length>0);
-    for(const name of Object.keys(actual).filter(name=>/^interaction-owners\/[a-f0-9-]{36}\.json$/.test(name)&&!Object.hasOwn(expected,name))){
-      const entry=json(name);
-      add(name,entry?.pid===owner.pid&&entry.token===path.basename(name,'.json')&&entry.startedAt>=Date.parse(owner.createdAt));
+    if(!isDeepStrictEqual(raw(file),before)||!isDeepStrictEqual(raw(leaseFile),leaseRaw))fail('ROLLBACK_COORDINATOR_IDENTITY');
+    fs.renameSync(temp,file);
+    published=true;
+    const end=Date.now()+stopBudgetMs(s);
+    while(Date.now()<end){
+      const current=writers(s);
+      if(!current.length&&!fs.existsSync(leaseFile))return {ok:true,coordinatorStopped:true,pid:owner.pid};
+      if(current.some(row=>row.kind!=='coordinator'||row.pid!==owner.pid||row.createdAt!==owner.createdAt))fail('ROLLBACK_WRITER_PRESENT');
+      await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    fail('COORDINATOR_STOP_TIMEOUT');
+  }finally{
+    if(!published)fs.unlinkSync(temp);
+    else{
+      if(!isDeepStrictEqual(raw(file),request))fail('ROLLBACK_STOP_REQUEST_CHANGED');
+      if(before===null)fs.unlinkSync(file);
+      else{
+        fs.writeFileSync(temp,before,{flag:'wx'});
+        try{fs.renameSync(temp,file);}finally{if(fs.existsSync(temp))fs.unlinkSync(temp);}
+      }
     }
   }
-  if(terminal&&own(actual,'bindings.json')!==own(expected,'bindings.json')){
-    const old=snapshotJson(s,own(expected,'bindings.json')),next=json('bindings.json');
-    const binding=next?.bindings?.[terminal];
-    if(old?.bindings&&!Object.hasOwn(old.bindings,terminal)&&binding?.agentId===agentId&&binding.runId===run&&binding.managed===true){
-      const rest={...next.bindings};
-      delete rest[terminal];
-      add('bindings.json',isDeepStrictEqual({...next,bindings:rest},old));
-    }
-  }
-  if(own(actual,'attachment-retention.json')!==own(expected,'attachment-retention.json')){
-    const name='attachment-retention.json';
-    const old=snapshotJson(s,own(expected,name)),next=json(name);
-    if(next?.v===1&&next.agents&&old?.v===1&&old.agents){
-      const rest={...next.agents};
-      if(!Object.hasOwn(old.agents,agentId))delete rest[agentId];
-      add(name,isDeepStrictEqual({...next,agents:rest},old));
-    }
-  }
-  for(const name of Object.keys(actual).filter(name=>!Object.hasOwn(expected,name))){
-    const match=/^terminal-chat-(bridge|register)-([a-z0-9-]+)-(\d+)\.ndjson$/.exec(name);
-    if(!match)continue;
-    const [,role,id,pid]=match;
-    if(role==='register'&&id===terminal?.slice(0,8)||role==='bridge'&&id===agentId.slice(0,8)){
-      add(name,logRows(s,name,actual,tx,Number(pid)).length>0);
-    }
-  }
-  // Discovery has no agent ID. Admit only the complete probe transcripts
-  // identified and hashed while recording this smoke run.
-  for(const [name,hash] of Object.entries(witness.discoveryLogs??{})){
-    add(name,own(expected,name)===null&&hash===own(actual,name)&&discoveryLog(s,name,actual,tx));
-  }
-  return paths;
 }
 
 function check(s,preview){
   const proof=read(path.join(s.evidence,'pre-apply-registry.json')),tx=deployment(s);
   if(proof?.version!==1||proof.specHash!==specHash(s)||!validMap(proof.files))fail('REGISTRY_GUARD_PRE_APPLY_BASELINE');
   const {expected,transitions}=journalState(s,proof.files,tx);
-  const actual=tree(s.registry);
-  const allowed=onlineProof(s,tx,expected,actual);
-  const differences=comparison(expected,actual,(name,before,after)=>
-    transitions.has(name)&&transitions.get(name)===after||
+  const actual=tree(s.registry), b2=onlineBaseline(s,tx);
+  const differences=comparison(b2?.files??expected,actual,(name,before,after)=>
     name===lockName&&after!==null&&journalLock(s,tx)||
-    allowed.has(name));
+    (b2?isOnlineProductPath(s,name,before,after):transitions.has(name)&&transitions.get(name)===after));
   if(!differences.length&&preview){
     const reviewed=read(path.join(s.evidence,'rollback-preview.json'));
     if(reviewed?.phase!=='rollback-preview'||reviewed.reviewHash!==preview||!validMap(reviewed.state))fail('REGISTRY_GUARD_PREVIEW');
@@ -296,24 +242,67 @@ function check(s,preview){
     {ok:true,transactionId:tx.transactionId,files:Object.keys(actual).length};
 }
 
+function refuse(result){
+  if(!result.ok)throw Object.assign(Error(result.code),result);
+}
+
+function validatePreview(s,preview){
+  const allowed=[s.config,s.settings,s.oldRuntime,s.legacyManifest,path.join(s.registry,'terminal-chat-runtime.json')].map(canonicalPath);
+  const install=canonicalPath(s.install)+'\\';
+  const outside=preview.changes.some(({file})=>!allowed.includes(canonicalPath(file))&&!canonicalPath(file).startsWith(install));
+  if(preview.phase!=='rollback-preview'||preview.dryRun!==true||!digest.test(preview.reviewHash??'')||
+    outside||preview.processes.length||preview.installDifferences.unownedExtras.length||
+    preview.installDifferences.unownedChanges.length)fail('ROLLBACK_PACKAGE_PREVIEW_SCOPE');
+}
+
+async function guardedRollback(s,o){
+  assertQuiescent(s);
+  if(raw(path.join(s.registry,lockName))!==null)fail('ROLLBACK_COORDINATOR_LOCK_HELD');
+  const tx=read(path.join(s.evidence,'transaction.json'));
+  if(tx?.status==='manualRequired'){
+    throw Object.assign(Error('ROLLBACK_REGISTRY_UNSNAPSHOTTED'),{
+      code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED',transactionId:tx.transactionId,differences:tx.rollbackBlocked?.differences
+    });
+  }
+  refuse(check(s));
+  try{
+    return await withRollbackLease(s,o,async (execute,owner)=>{
+      assertQuiescent(s);
+      const preview=await execute({});
+      validatePreview(s,preview);
+      assertQuiescent(s);
+      if(!await owner())fail('ROLLBACK_LEASE_LOST');
+      refuse(check(s,preview.reviewHash));
+      return execute({apply:true,reviewHash:preview.reviewHash});
+    });
+  }catch(error){
+    if(error.code==='EEXIST')fail('ROLLBACK_COORDINATOR_LOCK_HELD');
+    throw error;
+  }
+}
+
 try{
   const {positionals,values:v}=parseArgs({allowPositionals:true,options:{
-    spec:{type:'string'},names:{type:'string'},rehearsal:{type:'boolean'},preview:{type:'string'},agent:{type:'string'}
+    spec:{type:'string'},names:{type:'string'},rehearsal:{type:'boolean'},preview:{type:'string'}
   }});
   if(positionals.length!==1||!path.isAbsolute(v.spec??'')||!path.isAbsolute(v.names??''))fail('REGISTRY_GUARD_USAGE');
   const s=read(v.spec);
-  validate(s,{rehearsal:v.rehearsal,existingServerNames:read(v.names)});
+  const opts={rehearsal:v.rehearsal,existingServerNames:read(v.names)};
+  validate(s,opts);
   const mode=positionals[0];
   let result;
   try{
     if(mode==='save')result=saveBaseline(s);
     else if(mode==='check')result=check(s,v.preview);
-    else if(mode==='observe-smoke')result=observeSmoke(s,v.agent);
+    else if(mode==='save-online')result=saveOnline(s);
+    else if(mode==='stop-online')result=await stopOnline(s);
+    else if(mode==='rollback')result=await guardedRollback(s,opts);
+    else if(mode==='quiescent'){assertQuiescent(s);result={ok:true};}
     else fail('REGISTRY_GUARD_USAGE');
   }catch(error){
-    result={ok:false,code:/^[A-Z][A-Z_0-9]+$/.test(error.code??'')?error.code:'REGISTRY_GUARD_FAILED'};
+    result={ok:false,code:/^[A-Z][A-Z_0-9]+$/.test(error.code??'')?error.code:'REGISTRY_GUARD_FAILED',transactionId:error.transactionId,differences:error.differences,writers:error.writers};
   }
-  if(!result.ok&&mode==='check'){
+  if(!result.ok&&['check','rollback','stop-online','quiescent','save-online'].includes(mode)){
     const file=path.join(s.evidence,'rollback-registry-diff.json');
     noLinks(file);
     fs.writeFileSync(file,JSON.stringify(result,null,2)+'\n');
