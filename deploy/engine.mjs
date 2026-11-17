@@ -149,13 +149,17 @@ const hookFail=(code,events,reason)=>{const label=Array.isArray(events)?events.j
 function looksOwnedCommand(s,command){
   return typeof command==='string'&&(command.includes('--terminal-chat-owned-v1')||absoluteArgs(command).includes(canonicalPath(path.join(s.install,'hook/register.mjs'))));
 }
-function looksOwnedHttp(hook,event,runtime){
-  if(hook?.type!=='http'||typeof hook.url!=='string')return false;
-  let url;try{url=new URL(hook.url);}catch{return false;}
+function httpOwnership(hook,event,runtime){
+  if(hook?.type!=='http'||typeof hook.url!=='string')return null;
+  let url;try{url=new URL(hook.url);}catch{return null;}
   const port=url.port?+url.port:url.protocol==='https:'?443:80;
-  if(['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&port===runtime.hookPort)return true;
-  if(url.pathname===`/terminal-chat/${event}`)return true;
-  return equal(hook.headers,{'X-Paseo-Terminal-Id':'$PASEO_TERMINAL_ID'})&&equal(hook.allowedEnvVars,['PASEO_TERMINAL_ID']);
+  const features={scheme:url.protocol==='http:',loopback:['127.0.0.1','localhost','[::1]'].includes(url.hostname),port:port===runtime.hookPort,path:url.pathname===`/terminal-chat/${event}`,headers:equal(hook.headers,{'X-Paseo-Terminal-Id':'$PASEO_TERMINAL_ID'})&&equal(hook.allowedEnvVars,['PASEO_TERMINAL_ID'])};
+  const trusted=Number(features.scheme)+Number(features.loopback)+Number(features.port);
+  return {url,features,trusted,marker:features.path||features.headers,exactUrl:features.scheme&&features.loopback&&features.port&&features.path};
+}
+function looksOwnedHttp(hook,event,runtime){
+  const row=httpOwnership(hook,event,runtime);
+  return !!row&&row.marker&&row.trusted>=2;
 }
 const hookHash=hook=>sha(Buffer.from(JSON.stringify(hook)));
 function globalHookEntry(s,hook,event,runtime){
@@ -168,7 +172,7 @@ function globalHookEntry(s,hook,event,runtime){
   }
   if(hook?.type==='http'&&looksOwnedHttp(hook,event,runtime)){
     if(!httpEvents.includes(event))hookFail('GLOBAL_HOOK_MODIFIED',event,'owned http 钩子出现在非目标事件');
-    if(hook.url!==`http://127.0.0.1:${runtime.hookPort}/terminal-chat/${event}`)hookFail('GLOBAL_HOOK_MODIFIED',event,'URL 与预期值不一致（协议、主机、端口、路径或查询被改）');
+    if(!httpOwnership(hook,event,runtime).exactUrl)hookFail('GLOBAL_HOOK_MODIFIED',event,'URL 与预期值不一致（协议、主机、端口、路径或查询被改）');
     if(!equal(hook,{type:'http',url:hook.url,headers:{'X-Paseo-Terminal-Id':'$PASEO_TERMINAL_ID'},allowedEnvVars:['PASEO_TERMINAL_ID'],timeout:1}))hookFail('GLOBAL_HOOK_MODIFIED',event,'http 钩子 headers、allowedEnvVars 或 timeout 被改');
     return {event,type:'http',url:hook.url,sha256:hookHash(hook),value:hook};
   }
@@ -207,9 +211,89 @@ function jsonSpans(text){
   }
   const root=value();ws();if(i!==text.length)fail('SETTINGS_JSON_INVALID');return root;
 }
-function memberDeleteRange(node,index){const members=node.members;if(members.length===1)return [node.start+1,node.end-1];return index===members.length-1?[members[index-1].end,members[index].end]:[members[index].keyStart,members[index+1].keyStart];}
-function elementDeleteRange(node,index){const elements=node.elements;if(elements.length===1)return [node.start+1,node.end-1];return index===elements.length-1?[elements[index-1].end,elements[index].end]:[elements[index].start,elements[index+1].start];}
-function stripOwnedGlobalHooks(original,plan,{commandsOnly=false}={}){
+function deletionRanges(node,supplied,kind){
+  const items=kind==='member'?node.members:node.elements;
+  const indices=[...new Set(supplied)].sort((a,b)=>a-b);
+  if(!indices.length)return [];
+  if(indices.length===items.length)return [[node.start+1,node.end-1]];
+  const begin=index=>kind==='member'?items[index].keyStart:items[index].start;
+  const ranges=[];let first=indices[0],last=indices[0];
+  const flush=()=>{ranges.push(first===0?[begin(0),begin(last+1)]:[items[first-1].end,items[last].end]);};
+  for(let index=1;index<indices.length;index++){
+    if(indices[index]===last+1){last=indices[index];continue;}
+    flush();first=last=indices[index];
+  }
+  flush();
+  return ranges;
+}
+function expectedRemoval(settings,plan,{commandsOnly=false}={}){
+  const out=structuredClone(settings);
+  const wanted=plan.entries.filter(entry=>!commandsOnly||entry.type==='command').map(entry=>entry.value);
+  const hooks=out.hooks;
+  if(!hooks||typeof hooks!=='object')return out;
+  for(const [event,groups]of Object.entries(hooks)){
+    if(!Array.isArray(groups))fail('HOOK_SHAPE');
+    const kept=[];
+    for(const group of groups){
+      if(!group||typeof group!=='object'||!Array.isArray(group.hooks))fail('HOOK_SHAPE');
+      const rows=group.hooks.filter(hook=>!wanted.some(candidate=>equal(candidate,hook)));
+      if(rows.length>0||group.hooks.length===0)kept.push({...group,hooks:rows});
+    }
+    if(kept.length===0&&groups.length>0)delete hooks[event];else hooks[event]=kept;
+  }
+  if(Object.keys(hooks).length===0)delete out.hooks;
+  return out;
+}
+function rawHookTexts(text,root,wanted){
+  const rows=new Map(),hooksMember=root.members?.find(member=>member.key==='hooks');
+  if(!hooksMember||hooksMember.value.kind!=='object')return rows;
+  for(const eventMember of hooksMember.value.members){
+    const list=[];
+    if(eventMember.value.kind==='array')for(const groupElement of eventMember.value.elements){
+      const groupHooks=groupElement.value.kind==='object'?groupElement.value.members.find(member=>member.key==='hooks'):null;
+      if(!groupHooks||groupHooks.value.kind!=='array')continue;
+      for(const hookElement of groupHooks.value.elements){
+        let value;try{value=JSON.parse(text.slice(hookElement.start,hookElement.end));}catch{fail('SETTINGS_JSON_INVALID');}
+        if(!wanted.some(candidate=>equal(candidate,value)))list.push(text.slice(hookElement.start,hookElement.end));
+      }
+    }
+    rows.set(eventMember.key,list);
+  }
+  return rows;
+}
+export function verifyRemovalCandidate(original,out,plan,{commandsOnly=false}={}){
+  const originalText=original.toString('utf8'),outText=out.toString('utf8');
+  let parsed;try{parsed=JSON.parse(outText.replace(/^\uFEFF/,''));}catch{fail('SETTINGS_REMOVAL_INVALID');}
+  const source=JSON.parse(originalText.replace(/^\uFEFF/,''));
+  if(!equal(parsed,expectedRemoval(source,plan,{commandsOnly})))fail('SETTINGS_REMOVAL_MISMATCH');
+  const wanted=plan.entries.filter(entry=>!commandsOnly||entry.type==='command').map(entry=>entry.value);
+  const beforeRoot=jsonSpans(originalText),afterRoot=jsonSpans(outText);
+  if(beforeRoot.kind!=='object'||afterRoot.kind!=='object')fail('SETTINGS_REMOVAL_INVALID');
+  const beforeMembers=new Map(beforeRoot.members.map(member=>[member.key,member])),afterMembers=new Map(afterRoot.members.map(member=>[member.key,member]));
+  for(const [key,member]of beforeMembers){
+    if(key==='hooks')continue;
+    const counterpart=afterMembers.get(key);
+    if(!counterpart||originalText.slice(member.keyStart,member.end)!==outText.slice(counterpart.keyStart,counterpart.end))fail('SETTINGS_REMOVAL_MISMATCH');
+  }
+  for(const key of afterMembers.keys())if(!beforeMembers.has(key))fail('SETTINGS_REMOVAL_MISMATCH');
+  const beforeHooks=beforeMembers.get('hooks'),afterHooks=afterMembers.get('hooks');
+  if(beforeHooks&&beforeHooks.value.kind==='object'){
+    const afterEvents=afterHooks&&afterHooks.value.kind==='object'?new Map(afterHooks.value.members.map(member=>[member.key,member])):new Map();
+    const targetEvents=new Set([...commandEvents,...httpEvents]);
+    for(const eventMember of beforeHooks.value.members){
+      if(targetEvents.has(eventMember.key))continue;
+      const counterpart=afterEvents.get(eventMember.key);
+      if(!counterpart||originalText.slice(eventMember.keyStart,eventMember.end)!==outText.slice(counterpart.keyStart,counterpart.end))fail('SETTINGS_REMOVAL_MISMATCH');
+    }
+    const beforeRows=rawHookTexts(originalText,beforeRoot,wanted),afterRows=rawHookTexts(outText,afterRoot,[]);
+    for(const [event,rows]of beforeRows){
+      const now=afterRows.get(event)??[];
+      if(rows.length!==now.length||rows.some((row,index)=>row!==now[index]))fail('SETTINGS_REMOVAL_MISMATCH');
+    }
+  }
+  return true;
+}
+export function stripOwnedGlobalHooks(original,plan,{commandsOnly=false}={}){
   if(plan.state==='absent')return original;
   const text=original.toString('utf8'),root=jsonSpans(text);if(root.kind!=='object')fail('HOOK_SHAPE');
   const hooksIndex=root.members.findIndex(member=>member.key==='hooks');if(hooksIndex<0)return original;
@@ -218,7 +302,7 @@ function stripOwnedGlobalHooks(original,plan,{commandsOnly=false}={}){
   const ranges=[],eventDeletes=[];
   for(const [eventIndex,eventMember]of hooksNode.members.entries()){
     const groups=eventMember.value;if(groups.kind!=='array')fail('HOOK_SHAPE');
-    const groupDeletes=[],inner=[];
+    const groupDeletes=[];
     for(const [groupIndex,groupElement]of groups.elements.entries()){
       const group=groupElement.value;if(group.kind!=='object')fail('HOOK_SHAPE');
       const hooksMember=group.members.find(member=>member.key==='hooks');if(!hooksMember||hooksMember.value.kind!=='array')fail('HOOK_SHAPE');
@@ -228,17 +312,20 @@ function stripOwnedGlobalHooks(original,plan,{commandsOnly=false}={}){
         if(wanted.some(candidate=>equal(candidate,value)))owned.push(hookIndex);
       }
       if(owned.length&&owned.length===hookArray.elements.length)groupDeletes.push(groupIndex);
-      else for(const index of owned)inner.push(elementDeleteRange(hookArray,index));
+      else ranges.push(...deletionRanges(hookArray,owned,'element'));
     }
     if(groupDeletes.length&&groupDeletes.length===groups.elements.length)eventDeletes.push(eventIndex);
-    else{ranges.push(...inner);for(const index of groupDeletes)ranges.push(elementDeleteRange(groups,index));}
+    else ranges.push(...deletionRanges(groups,groupDeletes,'element'));
   }
-  if(eventDeletes.length&&eventDeletes.length===hooksNode.members.length)ranges.push(memberDeleteRange(root,hooksIndex));
-  else for(const index of eventDeletes)ranges.push(memberDeleteRange(hooksNode,index));
-  ranges.sort((a,b)=>b[0]-a[0]);
+  if(eventDeletes.length&&eventDeletes.length===hooksNode.members.length)ranges.push(...deletionRanges(root,[hooksIndex],'member'));
+  else if(eventDeletes.length)ranges.push(...deletionRanges(hooksNode,eventDeletes,'member'));
+  const ordered=[...ranges].sort((a,b)=>a[0]-b[0]);
+  for(let index=1;index<ordered.length;index++)if(ordered[index][0]<ordered[index-1][1])fail('HOOK_SHAPE');
   let out=text;
-  for(const [start,end]of ranges){if(start<0||end<start||end>out.length)fail('HOOK_SHAPE');out=out.slice(0,start)+out.slice(end);}
-  return Buffer.from(out,'utf8');
+  for(const [start,end]of [...ordered].reverse()){if(start<0||end<start||end>out.length)fail('HOOK_SHAPE');out=out.slice(0,start)+out.slice(end);}
+  const result=Buffer.from(out,'utf8');
+  verifyRemovalCandidate(original,result,plan,{commandsOnly});
+  return result;
 }
 function globalHookPreview(plan){
   const slots=[...commandEvents.map(event=>({event,type:'command',basis:'--terminal-chat-owned-v1 + installed hook/register.mjs + --runtime'})),...httpEvents.map(event=>({event,type:'http',basis:'/terminal-chat/'+event+' + runtime.hookPort'}))];
@@ -471,13 +558,18 @@ export async function apply(s,o={}){
   const settings=json(bytes(s.settings)),legacy=json(bytes(s.legacyManifest)),base=migratedBase(s),runtime=base?base.runtime:json(bytes(s.oldRuntime)),oldCommand=legacy.owned?.command;
   const hookPlan=s.globalHooks==='remove'?globalHookPlan(s,settings,runtime):null;
   if(hookPlan&&!equal(globalHookPreview(hookPlan),p.targets.globalHooks))fail('STALE_PREVIEW');
+  let hookData=null;
+  if(hookPlan&&hookPlan.state==='present'){
+    const original=bytes(s.settings);
+    hookData={suspend:stripOwnedGlobalHooks(original,hookPlan,{commandsOnly:true}),final:stripOwnedGlobalHooks(original,hookPlan)};
+  }
   requireToolIdentity(o);protect(s.backup);
   const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null,...(hookPlan?{globalHooks:{mode:'remove',state:hookPlan.state,entries:p.targets.globalHooks.entries,removed:hookPlan.state==='present'?commandEvents.length+httpEvents.length:0}}:{})};
   Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});saveTx(s,t);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));
   try{
     // Quiesce hook autostart before stopping coordinator or replacing any code.
-    const suspendData=hookPlan?(hookPlan.state==='absent'?bytes(s.settings):stripOwnedGlobalHooks(bytes(s.settings),hookPlan,{commandsOnly:true})):encode(ownedSettings(s,settings,oldCommand,'suspend'));
+    const suspendData=hookPlan?(hookData?hookData.suspend:bytes(s.settings)):encode(ownedSettings(s,settings,oldCommand,'suspend'));
     await writeOp(s,t,'suspend-hooks',s.settings,suspendData,null,p.inputs.files[s.settings]);
     const stopped=await stopCoordinator(s,o,p.processes,t,p.inputs.registry,'apply');
     await withRegistryLock(s,async owner=>{
@@ -499,7 +591,7 @@ export async function apply(s,o={}){
       config.agents.providers['terminal-claude']=desiredProvider(s,runtime);
       config.pluginsEnabled=true;config.plugins??={};config.plugins['terminal-claude-provider']={source:'directory',path:path.join(s.install,'provider'),enabled:true};
       await writeOp(s,t,'config',s.config,encode(config),owner,p.inputs.files[s.config]);
-      const finalData=hookPlan?(hookPlan.state==='absent'?bytes(s.settings):stripOwnedGlobalHooks(bytes(s.settings),hookPlan)):encode(ownedSettings(s,settings,oldCommand,'final'));
+      const finalData=hookPlan?(hookData?hookData.final:bytes(s.settings)):encode(ownedSettings(s,settings,oldCommand,'final'));
       await writeOp(s,t,'final-hooks',s.settings,finalData,owner,t.ops.find(x=>x.label==='suspend-hooks').after);
       await writeOp(s,t,'legacy-manifest',s.legacyManifest,encode({v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:p.inputs.files[s.legacyManifest],transaction:path.join(s.evidence,'transaction.json'),daemonMcp:p.daemonMcp}),owner,p.inputs.files[s.legacyManifest]);
       t.installed=tree(s.install);t.appliedRegistry=registryTree(s);await guard();t.status='applied';t.appliedAt=new Date().toISOString();saveTx(s,t);
@@ -534,8 +626,11 @@ function reverseOps(s,t,{start=0}={}){
     }
     if(hash(current)===op.before)restored=current;
     else if(hash(current)===op.after)restored=before;
-    else if(['config','final-hooks','suspend-hooks','rollback-suspend-hooks','renew-suspend-hooks','renew-restore-hooks'].includes(op.label))restored=encode(inverse(json(before),json(after),json(current)));
-    else fail('OWNED_FILE_EDITED');
+    else if(['config','final-hooks','suspend-hooks','rollback-suspend-hooks','renew-suspend-hooks','renew-restore-hooks'].includes(op.label)){
+      let currentJson=null;
+      try{currentJson=json(current);}catch{if(op.label==='config')fail('OWNED_FILE_EDITED');}
+      restored=currentJson===null?before:encode(inverse(json(before),json(after),currentJson));
+    }else fail('OWNED_FILE_EDITED');
     virtual.set(op.file,restored);changes.push({index:i,file:op.file,before:hash(current),after:hash(restored),bytes:restored});
   }return changes;
 }
@@ -560,16 +655,20 @@ export async function rollback(s,o={}){
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));try{
   // Rollback also closes the hook race before requesting the new owner to stop.
   // Hooks currently point at installed code; no executable is started here.
-  const suspended=json(bytes(s.settings));
-  for(const e of commandEvents)for(const g of suspended.hooks?.[e]??[])g.hooks=g.hooks.filter(h=>!(h.type==='command'&&h.command?.includes('--terminal-chat-owned-v1')&&h.command.includes(path.join(s.install,'hook/register.mjs'))));
-  await writeOp(s,t,'rollback-suspend-hooks',s.settings,encode(suspended),null,hash(bytes(s.settings)));
-  const suspension=t.ops.at(-1);
+  let settingsView=null;try{settingsView=json(bytes(s.settings));}catch{settingsView=null;}
+  let suspension=null;
+  if(settingsView){
+    const suspended=settingsView;
+    for(const e of commandEvents)for(const g of suspended.hooks?.[e]??[])g.hooks=g.hooks.filter(h=>!(h.type==='command'&&h.command?.includes('--terminal-chat-owned-v1')&&h.command.includes(path.join(s.install,'hook/register.mjs'))));
+    await writeOp(s,t,'rollback-suspend-hooks',s.settings,encode(suspended),null,hash(bytes(s.settings)));
+    suspension=t.ops.at(-1);
+  }
   const stopRequest=await stopCoordinator(s,o,reviewed.processes,t,state,'rollback');
   await withRegistryLock(s,async owner=>{
     const stoppedState=registryAfterStop(s,t,state,stopRequest);
     copySnapshot(s,t,'rollbackRegistry',stoppedState);
     if(stopRequest){atomic(stopRequest.file,load(s,stopRequest.before),stopRequest.after);stopRequest.status='undone';saveTx(s,t);}
-    atomic(s.settings,load(s,suspension.before),suspension.after);suspension.status='undone';saveTx(s,t);
+    if(suspension){atomic(s.settings,load(s,suspension.before),suspension.after);suspension.status='undone';saveTx(s,t);}
     for(const c of changes){if(!(await owner()))fail('LEASE_LOST');atomic(c.file,c.bytes,c.before);t.ops[c.index].status='undone';saveTx(s,t);}
     // Restore in-place, never rename registry (TLS dev/inode is immutable).
     if(t.originalRegistry){const now=registryTree(s);for(const name of new Set([...Object.keys(now),...Object.keys(t.originalRegistry)])){const expected=now[name]??null,wanted=t.originalRegistry[name]??null;if(expected!==wanted)atomic(path.join(s.registry,name),load(s,wanted),expected);}}
