@@ -757,22 +757,36 @@ export async function rollback(s,o={}){
   const restore=async owner=>{
     const stoppedState=registryAfterStop(s,t,state,stopRequest);
     copySnapshot(s,t,'rollbackRegistry',stoppedState);
+    const expectedAfterUndo=new Map(Object.entries(t.rollbackRegistry));
+    const noteUndo=(file,digest)=>{
+      const relative=path.relative(s.registry,file);
+      if(path.isAbsolute(relative)||relative==='..'||relative.startsWith('..'+path.sep))return;
+      const name=relative.split(path.sep).join('/');
+      if(name==='coordinator.lock'||name==='stop-request.json')return;
+      if(digest===null)expectedAfterUndo.delete(name);
+      else expectedAfterUndo.set(name,digest);
+    };
     if(stopRequest){atomic(stopRequest.file,load(s,stopRequest.before),stopRequest.after);stopRequest.status='undone';saveTx(s,t);}
-    if(suspension){atomic(s.settings,load(s,suspension.before),suspension.after);suspension.status='undone';saveTx(s,t);}
+    if(suspension){atomic(s.settings,load(s,suspension.before),suspension.after);noteUndo(s.settings,suspension.before);suspension.status='undone';saveTx(s,t);}
     for(const c of changes){
       if(!(await owner()))fail('LEASE_LOST');
       if(remove&&c.file===s.settings&&c.before===c.after){
         if(hash(bytes(c.file))!==c.before)fail('STALE_WRITE');
       }else atomic(c.file,c.bytes,c.before);
+      noteUndo(c.file,c.after);
       t.ops[c.index].status='undone';saveTx(s,t);
     }
     // Restore in-place, never rename registry (TLS dev/inode is immutable).
     if(t.originalRegistry){
       if(!await owner())fail('ROLLBACK_LEASE_LOST');
       const now=registryTree(s);
-      const journalPaths=new Set(t.ops.map(op=>path.relative(s.registry,op.file).split(path.sep).join('/')));
-      const differences=Object.keys(now).filter(name=>!Object.hasOwn(t.rollbackRegistry,name)&&!journalPaths.has(name))
-        .map(name=>({path:name,change:'added',expectedSha256:null,currentSha256:now[name]}));
+      const differences=[];
+      for(const name of new Set([...expectedAfterUndo.keys(),...Object.keys(now)])){
+        const expectedSha256=expectedAfterUndo.get(name)??null,currentSha256=Object.hasOwn(now,name)?now[name]:null;
+        if(expectedSha256!==currentSha256)differences.push({
+          path:name,change:expectedSha256===null?'added':currentSha256===null?'deleted':'modified',expectedSha256,currentSha256
+        });
+      }
       if(differences.length){
         const code='ROLLBACK_REGISTRY_UNSNAPSHOTTED';
         t.status='manualRequired';
