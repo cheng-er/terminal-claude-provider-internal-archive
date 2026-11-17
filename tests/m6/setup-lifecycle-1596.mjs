@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-const work=path.resolve(import.meta.dirname,'../..'),source=path.join(work,'stage/terminal-chat/provider'),out=path.join(work,'artifacts/m6/lifecycle-1596'),target=path.join(out,'provider'),gates=path.join(out,'fresh-gates');
+const work=path.resolve(import.meta.dirname,'../..'),source=path.join(work,'stage/terminal-chat'),out=path.join(work,'artifacts/m6/lifecycle-1596'),target=path.join(out,'provider'),gates=path.join(out,'fresh-gates');
 fs.mkdirSync(gates,{recursive:true});fs.mkdirSync(path.join(target,'server'),{recursive:true});
 fs.cpSync(path.join(source,'server'),path.join(target,'server'),{recursive:true});fs.copyFileSync(path.join(source,'paseo-plugin.json'),path.join(target,'paseo-plugin.json'));
-const entry=fs.readFileSync(path.join(source,'index.server.ts'),'utf8').replaceAll("from './server/","from './");fs.writeFileSync(path.join(target,'server/product-entry.ts'),entry);
+const entry=fs.readFileSync(path.join(source,'index.server.ts'),'utf8');fs.writeFileSync(path.join(target,'server/product-entry.ts'),entry);
 fs.writeFileSync(path.join(target,'index.server.ts'),`
 import fs from 'node:fs';
 import path from 'node:path';

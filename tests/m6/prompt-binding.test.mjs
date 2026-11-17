@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PromptBinding} from '../../stage/terminal-chat/provider/server/prompt-binding.mjs';
+import {PromptBinding} from '../../stage/terminal-chat/server/prompt-binding.mjs';
 test('per-session admission binds actual RPC and preserves content',async()=>{
  const a=new PromptBinding(),b=new PromptBinding();
  const content=[{type:'text',text:'同一文本'},{type:'image',data:'preserved',mimeType:'image/png'}];

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
 import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -25,14 +26,22 @@ function fixture(){
  const dist=path.join(dir,'sdk');fs.mkdirSync(dist);fs.writeFileSync(path.join(dist,'package.json'),'{"type":"module"}');
  fs.writeFileSync(path.join(dist,'index.js'),'export const createPaseoApi=()=>({agents:{subscribe:()=>()=>{},list:async()=>[]},dispose:async()=>{}});');
  fs.writeFileSync(path.join(dist,'daemon-client.js'),`import fs from 'node:fs';const d=process.env.M6_INFLIGHT_FIXTURE,read=n=>JSON.parse(fs.readFileSync(d+'/'+n,'utf8'));export class DaemonClient{constructor(options){this.clientId=options.clientId;}async connect(){}getLastServerInfoMessage(){return {version:'0.16.0-beta.2'};}async fetchAgent(){return this.clientId==='managed-start-check'?{}:{agent:read('agent.json')};}async fetchAgentTimeline(){return {entries:[],hasOlder:false,hasNewer:false};}async listTerminals(){return {terminals:[{id:'hidden',workspaceId:'background'},{id:'visible',workspaceId:'project'}]};}async captureTerminal(){return read('frame.json');}sendTerminalInput(id,{data}){fs.appendFileSync(d+'/writes.ndjson',JSON.stringify({id,data,at:Date.now()})+'\\n');if(data.startsWith('\\x1b[200~'))this.body=data.slice(6,-6);if(data==='\\r'&&this.body){fs.appendFileSync(d+'/transcript.jsonl',JSON.stringify({type:'user',uuid:'receipt-'+Date.now(),sessionId:read('managed/terminal-inflight.json').claudeSessionId,message:{role:'user',content:this.body}})+'\\n');this.body='';}}async close(){}async updateAgent(){}async respondToPermissionAndWait(){}}`);
- return {dir,sid,agentId,sessionId,transcript,b,dist};
+ const sdkModule=pathToFileURL(path.resolve(import.meta.dirname,'../../stage/terminal-chat/sdk.mjs')).href;
+ const preload=path.join(dir,'sdk-preload.mjs');
+ fs.writeFileSync(preload,`import {registerHooks} from 'node:module';
+registerHooks({load(url,context,next){
+ if(url!==${JSON.stringify(sdkModule)})return next(url,context);
+ return {format:'module',shortCircuit:true,source:"const dist=process.env.M6_INFLIGHT_SDK;const p=dist;const daemon=await import('file:///'+p+'/daemon-client.js');const api=await import('file:///'+p+'/index.js');export const DaemonClient=daemon.DaemonClient;export const createPaseoApi=api.createPaseoApi;export default {DaemonClient,createPaseoApi};"};
+}});
+`);
+ return {dir,sid,agentId,sessionId,transcript,b,dist,preload};
 }
 const mcpRow=f=>({version:1,channel:'mcp',attemptId:randomUUID(),sessionId:f.sid,agentId:f.agentId,runId:'hidden-run',epoch:1,generation:'open:1',requestRef:'req-'+randomUUID(),httpMethod:'POST',rpcMethod:'initialize',ownerPid:process.pid,phase:'in-flight',startedAt:new Date().toISOString()});
 function receiptFile(f,row){return path.join(f.dir,'native-send-receipts',f.sid,row.attemptId+'.json');}
 
 test('a prompt is accepted and polling stays quiet while a live MCP request is in flight',async t=>{
  const f=fixture(),row=mcpRow(f);
- const child=spawn(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs')],{windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^(PASEO_|TERMINAL_CHAT_|NODE_TEST_|M6_INFLIGHT_)/.test(key))),NODE_OPTIONS:'',M6_INFLIGHT_FIXTURE:f.dir,TERMINAL_CHAT_SDK_DIST:f.dist,TERMINAL_CHAT_RUNTIME:path.join(f.dir,'runtime.json'),TERMINAL_CHAT_REGISTRY:f.dir,TERMINAL_CHAT_DAEMON_URL:'ws://127.0.0.1:9/ws',TERMINAL_CHAT_LOG_DIR:f.dir,PASEO_AGENT_ID:f.agentId,TERMINAL_CHAT_PASEO_CONFIG:path.join(f.dir,'config.json'),TERMINAL_CHAT_NO_WATCH:'1'}});
+ const child=spawn(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs')],{windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^(PASEO_|TERMINAL_CHAT_|NODE_TEST_|M6_INFLIGHT_)/.test(key))),NODE_OPTIONS:'--import='+pathToFileURL(f.preload).href,M6_INFLIGHT_FIXTURE:f.dir,M6_INFLIGHT_SDK:f.dist.replaceAll('\\','/'),TERMINAL_CHAT_RUNTIME:path.join(f.dir,'runtime.json'),TERMINAL_CHAT_REGISTRY:f.dir,TERMINAL_CHAT_DAEMON_URL:'ws://127.0.0.1:9/ws',TERMINAL_CHAT_LOG_DIR:f.dir,PASEO_AGENT_ID:f.agentId,TERMINAL_CHAT_PASEO_CONFIG:path.join(f.dir,'config.json'),TERMINAL_CHAT_NO_WATCH:'1'}});
  const messages=[],writes=()=>fs.existsSync(path.join(f.dir,'writes.ndjson'))?fs.readFileSync(path.join(f.dir,'writes.ndjson'),'utf8').trim().split('\n').filter(Boolean).map(JSON.parse):[];
  let buffer='',stderr='';child.stdout.on('data',chunk=>{buffer+=chunk;let at;while((at=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,at);buffer=buffer.slice(at+1);if(line)messages.push(JSON.parse(line));}});child.stderr.on('data',chunk=>stderr+=chunk);
  t.after(async()=>{child.stdin.end();await waitFor(()=>child.exitCode!==null,10000);if(child.exitCode!==0)throw Error(stderr||'bridge child failed');});

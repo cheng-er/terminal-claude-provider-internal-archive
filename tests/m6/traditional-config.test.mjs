@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';import {pathToFileURL} from 'node:url';
 import {execFile} from 'node:child_process';import {promisify} from 'node:util';
-import {bridgeConnector} from '../../stage/terminal-chat/provider/server/transport.mjs';import {PromptBinding} from '../../stage/terminal-chat/provider/server/prompt-binding.mjs';import {writeRegistration} from '../../stage/terminal-chat/registration.mjs';
+import {bridgeConnector} from '../../stage/terminal-chat/server/transport.mjs';import {PromptBinding} from '../../stage/terminal-chat/server/prompt-binding.mjs';import {writeRegistration} from '../../stage/terminal-chat/registration.mjs';
 const {runAcpProvider}=process.versions.electron?await import(pathToFileURL('C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/plugin/dist/server/acp.js')):{};
 const work=path.resolve(import.meta.dirname,'../..'),pause=()=>new Promise(resolve=>setTimeout(resolve,10));
 async function until(fn){for(let i=0;i<600;i++){const value=fn();if(value)return value;await pause();}throw Error('ACP configuration deadline');}

@@ -7,8 +7,9 @@ import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 
 const work = path.resolve(import.meta.dirname, '../..');
-const providerDir = path.join(work, 'stage/terminal-chat/provider');
-const iconFile = path.join(providerDir, 'icon.svg');
+const pluginDir = path.join(work, 'stage/terminal-chat');
+const iconFile = path.join(pluginDir, 'provider/icon.svg');
+const iconPath = 'provider/icon.svg';
 const maxBytes = 64 * 1024;
 
 function assertValidSvgXml(svg) {
@@ -94,8 +95,9 @@ if (process.versions.electron) {
   const { buildProviderRegistry } = await import(pathToFileURL(path.join(asarRoot, 'node_modules/@getpaseo/server/dist/server/server/agent/provider-registry.js')));
 
   test('compiled plugin registers terminal-claude with 终端 Claude label and valid icon.svg', async () => {
-    const compiled = await compileDirectoryPlugin(providerDir, '0.16.0-beta.2');
+    const compiled = await compileDirectoryPlugin(pluginDir, '0.16.0-beta.2');
     assert.equal(compiled.manifest.id, 'terminal-claude-provider');
+    assert.equal(compiled.manifest.requirements?.paseo, '0.16.0-beta.2');
     const setup = evaluateBundle(compiled.serverBundle);
     const registered = [];
     setup({ registerProvider: provider => registered.push(provider) });
@@ -103,16 +105,16 @@ if (process.versions.electron) {
     const reg = registered[0];
     assert.equal(reg.id, 'terminal-claude');
     assert.equal(reg.label, '终端 Claude');
-    assert.equal(reg.icon, 'icon.svg');
+    assert.equal(reg.icon, iconPath);
 
-    const iconSvg = await readPluginProviderIcon(providerDir, reg.icon);
+    const iconSvg = await readPluginProviderIcon(pluginDir, reg.icon);
     assert.equal(findSvgIconProblem(iconSvg), null);
     assert.ok(Buffer.byteLength(iconSvg, 'utf8') <= PLUGIN_SVG_ICON_MAX_BYTES);
     assertValidSvgXml(iconSvg);
   });
 
   test('buildProviderRegistry keeps plugin label when deploy desiredProvider omits label, and respects explicit override', async () => {
-    const iconSvg = await readPluginProviderIcon(providerDir, 'icon.svg');
+    const iconSvg = await readPluginProviderIcon(pluginDir, iconPath);
     const noopLogger = { child: () => noopLogger, info() {}, warn() {}, error() {}, debug() {} };
     const pluginProviders = {
       'terminal-claude': {

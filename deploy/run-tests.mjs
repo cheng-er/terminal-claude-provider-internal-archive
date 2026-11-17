@@ -14,7 +14,9 @@ const env={...process.env,M6_TLS_SHORT_ROOT:'1'};for(const k of Object.keys(env)
 if(evidence)env.M6_D1_EVIDENCE_ROOT=evidence;
 const result=spawnSync(process.execPath,['--test','--test-concurrency=1',...['deployment.test.mjs','rework1.test.mjs','d2.test.mjs','renewal.test.mjs','d2-rework1.test.mjs','d2-rework1-docs.test.mjs','d2-rework2.test.mjs','claude-link.test.mjs','stale-registration.test.mjs','close-timeout.test.mjs'].map(f=>path.join(import.meta.dirname,f))],{env,stdio:'inherit',windowsHide:true});
 if(result.error)throw result.error;
-const remaining=dirs().filter(n=>!beforeRoots.includes(n)),evidenceUnchanged=JSON.stringify(beforeEvidence)===JSON.stringify(evidenceTree(legacy));
+let remaining=dirs().filter(n=>!beforeRoots.includes(n));
+for(let attempt=0;attempt<40&&remaining.length;attempt++){await new Promise(resolve=>setTimeout(resolve,750));remaining=dirs().filter(n=>!beforeRoots.includes(n));}
+const evidenceUnchanged=JSON.stringify(beforeEvidence)===JSON.stringify(evidenceTree(legacy));
 const audit={scratchRootsCreatedAndNotCleaned:remaining,trackedLegacyEvidenceUnchanged:evidenceUnchanged};console.log('# harness '+JSON.stringify(audit));
 if(remaining.length||!evidenceUnchanged)process.exitCode=1;else process.exitCode=result.status??1;
 if(evidence){fs.mkdirSync(evidence,{recursive:true});fs.writeFileSync(path.join(evidence,'harness.json'),JSON.stringify(audit,null,2)+'\n');}

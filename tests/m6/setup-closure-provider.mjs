@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'../..');
-const source=path.join(root,'stage/terminal-chat/provider');
+const source=path.join(root,'stage/terminal-chat');
 const target=path.join(root,'artifacts/m6/closure-provider');
 fs.mkdirSync(target,{recursive:true});
 fs.cpSync(path.join(source,'server'),path.join(target,'server'),{recursive:true});
 fs.copyFileSync(path.join(source,'paseo-plugin.json'),path.join(target,'paseo-plugin.json'));
-fs.writeFileSync(path.join(target,'server/product-entry.ts'),fs.readFileSync(path.join(source,'index.server.ts'),'utf8').replaceAll("from './server/","from './"));
+fs.writeFileSync(path.join(target,'server/product-entry.ts'),fs.readFileSync(path.join(source,'index.server.ts'),'utf8'));
 fs.writeFileSync(path.join(target,'index.server.ts'),`
 import contribute from './server/product-entry';
 export default function fixture(server) {

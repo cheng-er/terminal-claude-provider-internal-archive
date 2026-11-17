@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {wrapTerminalConnection} from '../../stage/terminal-chat/provider/server/lifecycle.mjs';
+import {wrapTerminalConnection} from '../../stage/terminal-chat/server/lifecycle.mjs';
 
 function fixture(options) {
   let accept;
