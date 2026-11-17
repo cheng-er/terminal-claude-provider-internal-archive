@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 export const repo=path.resolve(import.meta.dirname,'..');
-export const scratchBase=path.resolve('D:/CCSwitch/tmp/m6-d1');
+export const scratchBase=path.resolve(process.env.M6_D1_TEST_SCRATCH ?? 'D:/CCSwitch/tmp/m6-d1');
 // The tested deploy command must still reject a Paseo shell; only the test
 // process removes inherited product environment before creating children.
 for(const key of Object.keys(process.env))if(/^(PASEO_|TERMINAL_CHAT_|CLAUDE_)/i.test(key))delete process.env[key];

@@ -6,13 +6,13 @@ if(process.env.NODE_TEST_CONTEXT)throw Error('RUN_WITH_NODE_WITHOUT_TEST_FLAG');
 const args=process.argv.slice(2);let evidence;
 if(args.length){if(args.length!==2||args[0]!=='--evidence-root'||!path.isAbsolute(args[1]))throw Error('Usage: node run-tests.mjs [--evidence-root <absolute fresh output directory>]');evidence=args[1];}
 if(evidence&&fs.existsSync(evidence))throw Error('EVIDENCE_ROOT_MUST_BE_FRESH');
-const legacy=path.join(import.meta.dirname,'../artifacts/m6-d1/synthetic-evidence'),scratch=path.resolve('D:/CCSwitch/tmp/m6-d1');
+const legacy=path.join(import.meta.dirname,'../artifacts/m6-d1/synthetic-evidence'),scratch=path.resolve(process.env.M6_D1_TEST_SCRATCH ?? 'D:/CCSwitch/tmp/m6-d1');
 const dirs=()=>fs.existsSync(scratch)?fs.readdirSync(scratch).sort():[];
 function evidenceTree(root){const out={};if(!fs.existsSync(root))return out;for(const e of fs.readdirSync(root,{withFileTypes:true})){const f=path.join(root,e.name);if(e.isDirectory())Object.assign(out,evidenceTree(f));else out[f]=createHash('sha256').update(fs.readFileSync(f)).digest('hex');}return out;}
 const beforeRoots=dirs(),beforeEvidence=evidenceTree(legacy);
 const env={...process.env,M6_TLS_SHORT_ROOT:'1'};for(const k of Object.keys(env))if(/^(PASEO_|TERMINAL_CHAT_|CLAUDE_|GIT_)/i.test(k))delete env[k];delete env.M6_D1_EVIDENCE_ROOT;
 if(evidence)env.M6_D1_EVIDENCE_ROOT=evidence;
-const result=spawnSync(process.execPath,['--test','--test-concurrency=1',...['deployment.test.mjs','global-hooks.test.mjs','global-hooks-rework1.test.mjs','global-hooks-rework2.test.mjs','switch-check-preview.test.mjs','rework1.test.mjs','d2.test.mjs','renewal.test.mjs','d2-rework1.test.mjs','d2-rework1-docs.test.mjs','d2-rework2.test.mjs','claude-link.test.mjs','stale-registration.test.mjs','close-timeout.test.mjs'].map(f=>path.join(import.meta.dirname,f))],{env,stdio:'inherit',windowsHide:true});
+const result=spawnSync(process.execPath,['--test','--test-concurrency=1',...['deployment.test.mjs','global-hooks.test.mjs','global-hooks-rework1.test.mjs','global-hooks-rework2.test.mjs','global-hooks-rework3.test.mjs','switch-check-preview.test.mjs','rework1.test.mjs','d2.test.mjs','renewal.test.mjs','d2-rework1.test.mjs','d2-rework1-docs.test.mjs','d2-rework2.test.mjs','claude-link.test.mjs','stale-registration.test.mjs','close-timeout.test.mjs'].map(f=>path.join(import.meta.dirname,f))],{env,stdio:'inherit',windowsHide:true});
 if(result.error)throw result.error;
 const remaining=dirs().filter(n=>!beforeRoots.includes(n)),evidenceUnchanged=JSON.stringify(beforeEvidence)===JSON.stringify(evidenceTree(legacy));
 const audit={scratchRootsCreatedAndNotCleaned:remaining,trackedLegacyEvidenceUnchanged:evidenceUnchanged};console.log('# harness '+JSON.stringify(audit));
