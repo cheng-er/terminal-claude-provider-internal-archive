@@ -1,3 +1,3 @@
-Paseo 0.16.0-beta.2 — Copyright Mohamed Boudra. Apache-2.0, see LICENSE.
+Paseo 0.16.1 — Copyright Mohamed Boudra. Apache-2.0, see LICENSE.
 Pure task-state and provider-notices copied byte-for-byte; usage/compaction and thinking validation/setter extracted verbatim from claude/agent.js via vendor-sync.mjs --rules-only.
 No provider, query, process startup or API code is included. Source hashes and files are pinned in VERSION.json. Existing claude-model-manifest.mjs is unchanged.
