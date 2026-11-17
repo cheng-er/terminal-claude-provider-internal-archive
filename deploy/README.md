@@ -31,6 +31,13 @@
 
 `ExistingServerNames` 是单独 JSON 数组文件，必须由用户提供 user、local、当前项目 `.mcp.json` 和插件来源的已存在名字；没有则显式 `[]`。工具不读取 `.claude.json`，遇到 `paseo` 同名立即阻断。每个项目的名单应重新核对。
 
+spec 可选 `globalHooks`，缺省不改变现有行为：
+
+- 不写或 `"keep"`：三条 command 钩子照旧迁到 registry runtime，三条 http 钩子原样保留。
+- `"remove"`：在同一事务里移除本安装的 6 条用户级全局钩子（SessionStart/UserPromptSubmit/SessionEnd 的 command，MessageDisplay/Stop/StopFailure 的 http）。归属按可信原值精确匹配：command 要求完整参数形状为配置的 `nodePath`、本安装 `hook/register.mjs`、`--runtime` 指向 oldRuntime 或 registry runtime、`--terminal-chat-owned-v1`，且没有额外参数；http 要求完整 URL 为 `http://127.0.0.1:<runtime hookPort>/terminal-chat/<事件>`，headers/allowedEnvVars/timeout 也与原值一致。看起来像本工具但被改过的条目不删除并阻断，提示写出事件名和原因，不回显命令、URL 中的私有值或完整路径；与本工具无关的处理器不改动、不报错。`preview.targets.globalHooks` 列出每条的事件、类型、识别依据和原值 sha256，reviewHash 覆盖它。6 条全部存在才移除；全部不存在视为上一周期已移除，settings 原字节不动；部分存在、重复、被改一律阻断。写 settings 只删除已识别的节点及因本次移除才变空的组/事件，保留源文件 BOM、换行风格、缩进、顶层键序和原本就存在的空组。rollback 恢复切换前原字节（6 条回来），沿用三方合并与拒绝覆盖规则。verify（含 `-Online`）断言 6 条已不在全局、runtime 的 `hookPort` 仍保留、安装目录 `hook-settings.mjs` 仍能生成 6 条私有钩子，并报告实际移除条数；0 条时注明本来就不存在。
+- 已移除状态再部署：上一轮 remove 应用后，全局钩子为 absent、`oldRuntime` 已被删除、`backup-manifest.json` 已是 v2 `superseded-by-m6-d1`、registry runtime 为新格式。此时新一轮 spec 只要仍为 `"globalHooks":"remove"` 并使用新的 backup/evidence，就可直接 preflight → preview → apply → verify → rollback，无需先回退上一轮；preview 步骤显示 `rewrite-runtime`。这一轮 rollback 只回到上一轮已部署状态，不会重新加回 6 条钩子；只有显式回退“移除那一轮”的旧事务（使用该轮 spec/backup/evidence）才恢复 6 条。缺省或 `"keep"` 仍要求 legacy v1 manifest + oldRuntime，与原契约一致。
+- 下一周期 `update.ps1`/`mkspec-next.cjs` 只复制上一轮 spec 并替换路径，`globalHooks` 会随 spec 带入；首次启用时在 `newCycle/spec.json`（或上一轮 spec）显式加该字段。`switch-1115/check-preview.mjs` 的调用方必须按模式显式传 `--expect keep` 或 `--expect remove`：remove 模式核对 `targets.globalHooks.option='remove'`、`state='present'`、六个唯一事件及对应类型、每条 `present=true` 和 64 位十六进制 sha256、`p.steps` 含 `remove-global-hooks`、runtime hookPort 等于切换前值（默认 18468，可用 `--hook-port` 指定）。未声明模式的 remove 预览不放行；keep 预览保持原核对项。
+
 ```powershell
 $entry = '<本工作树>\deploy\terminal-chat-deploy.ps1'
 $argsForCycle = @{ Spec='<绝对路径>\spec.json'; ExistingServerNames='<绝对路径>\names.json'; Node='C:\Program Files\nodejs\node.exe' }
@@ -69,9 +76,9 @@ coordinator 的离线定时上界为连接超时 15000 ms 加退避 30000 ms（�
 
 所有进程路径先 Windows 绝对化、统一分隔符/大小写、消除点段和尾分隔符；命令行各路径参数同样规范化。进程清单不排除任何固定 PID；需要排除只能在 spec `excludePids` 显式列出。不要用它忽略待确认的产品进程。
 
-rollback 预览列出 installDifferences：未登记的额外文件/改动会阻断执行，须审查来源；属于本事务的新增文件由 ops 逆向删除。回退结束核完整安装树等于 originalInstall，不静默保留插件缓存。preview.targets 显示正式 provider/env、三条 hook、runtime 新字段、manifest、每个代码文件目标哈希；私钥/token/TLS ref 只显示生成状态或哈希。
+rollback 预览列出 installDifferences：未登记的额外文件/改动会阻断执行，须审查来源；属于本事务的新增文件由 ops 逆向删除。回退结束核完整安装树等于 originalInstall，不静默保留插件缓存。preview.targets 显示正式 provider/env、三条 hook（remove 模式另有 `targets.globalHooks` 六条待移除项及原值哈希）、runtime 新字段、manifest、每个代码文件目标哈希；私钥/token/TLS ref 只显示生成状态或哈希。
 
-`verify -Online` 对 config.json 只做工具拥有字段的语义比较：provider command/env、extends/options 的移除状态、pluginsEnabled、本工具 plugin 条目。对 settings.json 比较三事件中带 `--terminal-chat-owned-v1` 的 command hook 全部属性及其所在组的 matcher 等作用域；允许无关 hook、其他设置和 JSON 排版变化，拥有 hook 被修改、删除或重复仍拒绝。离线 verify 继续逐字节核最终配置。D2 观察实际启动改写，不假定发生或不发生。
+`verify -Online` 对 config.json 只做工具拥有字段的语义比较：provider command/env、extends/options 的移除状态、pluginsEnabled、本工具 plugin 条目。对 settings.json 比较三事件中带 `--terminal-chat-owned-v1` 的 command hook 全部属性及其所在组的 matcher 等作用域；允许无关 hook、其他设置和 JSON 排版变化，拥有 hook 被修改、删除或重复仍拒绝。`globalHooks: "remove"` 的事务还会拒绝重新出现的六条 owned 钩子（含三条 http），并核对 runtime `hookPort` 与私有 `hook-settings.mjs` 生成路径。离线 verify 继续逐字节核最终配置。D2 观察实际启动改写，不假定发生或不发生。
 
 apply 和执行 rollback 的前提是 PowerShell CIM 可读取工具自身 PID、CreationDate 和完整命令行；查询失败或身份不全报 `TOOL_PROCESS_IDENTITY_UNAVAILABLE`，在摘 hook、写 stop-request、创建备份之前拒绝。持锁时还会重新查询身份；中途失败按原事务恢复规则处理，不能用固定 PID 或进程名绕过。rollback 预览不要求获取写锁。
 
@@ -105,6 +112,6 @@ node '<工作树>\deploy\run-tests.mjs'
 node '<工作树>\deploy\run-tests.mjs' --evidence-root '<绝对路径>\fresh-run'
 ```
 
-不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test --test-concurrency=1 deploy/deployment.test.mjs deploy/rework1.test.mjs deploy/d2.test.mjs deploy/renewal.test.mjs deploy/d2-rework1.test.mjs deploy/d2-rework1-docs.test.mjs deploy/d2-rework2.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*/CLAUDE_*；候选校验用从 `4abf9f6` 生成并随工具审核的 candidate-manifest.json（可通过 `deploy/regen-candidate-manifest.mjs` 复现），不依赖当前目录或 GIT_DIR。测试默认只在 D:/CCSwitch/tmp/m6-d1/UUID 建立拥有标记的临时根，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。
+不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test --test-concurrency=1 deploy/deployment.test.mjs deploy/global-hooks.test.mjs deploy/rework1.test.mjs deploy/d2.test.mjs deploy/renewal.test.mjs deploy/d2-rework1.test.mjs deploy/d2-rework1-docs.test.mjs deploy/d2-rework2.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*/CLAUDE_*；候选校验用从 `4abf9f6` 生成并随工具审核的 candidate-manifest.json（可通过 `deploy/regen-candidate-manifest.mjs` 复现），不依赖当前目录或 GIT_DIR。测试默认只在 D:/CCSwitch/tmp/m6-d1/UUID 建立拥有标记的临时根，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。
 
 D2 返工2补做“用过之后回退”：完整副本 daemon、3个正式 provider 的 fake 对话、后台通知、实际 PTY 中断及归档，再由工具自己停 coordinator；回退后旧 ACP 新建 fake 验证发送/接收/停止。另在真实 coordinator 日志距5MB阈值2字节时触发停止轮换，工具保持严格拒绝，再用新的显式 rollback 预览和 review hash 恢复。没有扩大日志轮换/裁剪白名单。手册已说明拒绝时两种方式暂不可用、如何重新预览，以及完整回退开始后 rollback-tls 不能恢复 applied；隐藏终端 /mcp 未验证，以 verify -Online 和实际调用为准。证据见 artifacts/m6-d2/rework2/。
