@@ -26,9 +26,9 @@
 
 保留的兼容性限制：M5，SDK chat 的数组形式排队 prompt/缺 origin 仍不支持；M7，协调器崩溃后的锁有 15 秒接管窗口，之后仍需要下一次钩子触发。两项本轮不改。
 
-## SDK 同步与运行
+## SDK 工件与运行
 
-运行期默认使用 `vendor/node_modules/@getpaseo/client/dist` 的官方 SDK，可用 `TERMINAL_CHAT_SDK_DIST` 显式覆盖 dist 路径；不再依赖作业目录，没有安装 npm 包。
+运行期只加载插件根 `sdk/` 内由 `package-lock.json` 构建并提交的 SDK 工件。启动前先校验 `sdk/manifest.json` 的受审阅锚点（固定在 `vendor-version.mjs` 的 SHA-256）、工件实际文件集合与清单一致、每个文件摘要一致，全部通过后才动态导入。缺文件、多文件、改动或清单被重写都会拒绝启动并给出中文原因。不再使用 `vendor/node_modules`，也不再支持通过环境变量覆盖 dist 路径。
 
 首次部署及每次 Paseo 升级后，先运行升级预览并审阅版本、完整 diff 和 reviewHash，再 apply、回归和整包部署。入口及明确命令见统一部署说明。本次文档更新不执行同步。不要直接在安装目录运行同步：
 
@@ -37,7 +37,7 @@
 # 部署后 reload 已打开的对话，并复核正在运行的版本。
 ```
 
-`vendor-sync.mjs` 在预览的候选目录中只读安装包 `C:\Program Files\Paseo\resources\app.asar`，追踪 SDK 入口的运行闭包，保留包作用域与许可证。`vendor/VERSION.json` 记录来源路径、版本及每个文件 SHA-256。失败保留旧 vendor。coordinator 与 bridge 连接后比较 `server_info.version`，记录 `vendor-version-match` / `vendor-version-mismatch`。产品旧提示可能仍含“运行 vendor-sync”；运维应走预览与审阅流程。覆盖 SDK 路径时仍比较随项目保存的版本并标记 override。磁盘更新不代表现有进程已加载新 SDK。
+`vendor-sync.mjs --rules-only` 只维护纯规则，不再抽取 SDK；SDK 由 `tools/build-sdk.mjs` 从 `package-lock.json` 重建并提交。`vendor/VERSION.json` 记录纯规则来源、版本及每个文件的 SHA-256；SDK 文件摘要与包证据在 `sdk/manifest.json`。升级 SDK 属于受审阅变更：重建后运行 `node tools/build-sdk.mjs --check`，并在同一提交里更新 `vendor-version.mjs` 的清单锚点。coordinator 与 bridge 连接后比较 `server_info.version`，记录 `sdk-version-match` / `sdk-version-mismatch`。旧提示可能仍含“运行 vendor-sync”；运维应走预览与审阅流程。磁盘更新不代表现有进程已加载新 SDK。
 
 ## 上线与回退
 
@@ -45,7 +45,7 @@
 
 规则抽取由独立候选预览流程管理，安装目录没有作业目录的默认探查快照。需比较纯规则时，显式指定已经核对的只读 source；不要把 provider/query 文件作为运行依赖引入。完整升级同样先预览、审阅，再 apply。
 
-纯规则抽取/路径/边界错误独立退出 **42**，stderr 标记 `PURE_RULE_SYNC_FAILED`；完整同步在临时目录抽取失败时保留旧 vendor，SDK 不会半更新。其他 SDK 依赖/导入错误保持非零失败。检查退出码、VERSION.json 的规则来源哈希，随后运行用量/思考规则比对和 A/B 回归；不能跳过规则抽取后宣称 SDK 与规则同步成功。
+纯规则抽取/路径/边界错误独立退出 **42**，stderr 标记 `PURE_RULE_SYNC_FAILED`；完整同步在临时目录抽取失败时保留旧 vendor，纯规则不会半更新。SDK 重建失败、摘要不符或清单锚点未随受审阅提交更新时退出非零，且不会替换旧工件。其他 SDK 依赖/导入错误保持非零失败。检查退出码、`VERSION.json` 的规则来源哈希和 `sdk/manifest.json` 的清单锚点，随后运行用量/思考规则比对和 A/B 回归；不能跳过规则抽取后宣称 SDK 与规则同步成功。
 
 传统交互钩子默认不写入。显式 `deploy.mjs --interaction-hooks --hook-port 18468 ...` 才将 PermissionRequest、PreToolUse(AskUserQuestion) 追加到现有数组并纳入 owned manifest。保留 attention.sh 等用户项；重复部署幂等，rollback.mjs 从同一 manifest 回退。受管私有 settings 与全局命令使用同一 registrationCommand，HTTP URL 也须使用同一已批准端口 18468；本地测试值 18460 不可用于生产配置。
 
@@ -67,5 +67,7 @@ node rollback.mjs --settings <settings.json> --config <config.json> --state <bac
 ## 测试
 
 测试工具、测试说明和验收报告单独交付，不随安装包分发。回归测试应在独立验收工作区使用显式冻结快照、expected hash 和独占 run-root，具体命令见该工作区的测试说明。历史 M3 的 r5-tests/reproduce-reload 仅为历史证据。
+
+历史 R2/R3 中依赖已移除 `vendor/node_modules` 或环境 dist 覆盖的入口已退役，不再作为验收命令；当前 SDK 与插件回归入口是 `tests/m6/`。`tests/support/fake-sdk.mjs` 通过模块 URL 注入假 SDK 供历史 bridge 用例使用，不改变产品加载路径。
 
 隔离服务、浏览器和假终端由当前 runner 管理。历史 `reproduce-reload.mjs` 的 20 轮结果、`r1-idle-clock.cjs` 回收加速及旧原生停止延迟用例只用于追溯，详见对应历史报告；它们不代表本次快照的实测结果，部署脚本不加载测试 bootstrap。

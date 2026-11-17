@@ -1,5 +1,6 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
 import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
+import {fakeSdkEnv} from '../support/fake-sdk.mjs';
 export const pause=ms=>new Promise(r=>setTimeout(r,ms));
 export async function waitFor(fn,ms=6000){const end=Date.now()+ms;while(Date.now()<end){const x=await fn();if(x)return x;await pause(15);}throw Error('bridge harness wait timed out');}
 export const FIXTURE_RENAME_MAX_RETRIES=20,FIXTURE_RENAME_RETRY_MS=50;
@@ -24,7 +25,7 @@ export async function bridgeHarness(t,{configure=()=>[]}={}){
  // Fake daemon assigns envelope timestamps when ACP updates reach its timeline.
  fs.appendFileSync(dist+'/daemon-client.js',`
  const fetchTimeline=DaemonClient.prototype.fetchAgentTimeline;DaemonClient.prototype.fetchAgentTimeline=async function(...args){const page=await fetchTimeline.apply(this,args);return {...page,entries:page.entries.map(e=>({...e,timestamp:e.timestamp??new Date().toISOString()}))};};`);
- const child=spawn(process.execPath,[...extraArgs,path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs')],{windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,M5_3F_FIXTURE:dir,TERMINAL_CHAT_SDK_DIST:dist,TERMINAL_CHAT_RUNTIME:runtime,TERMINAL_CHAT_REGISTRY:dir,TERMINAL_CHAT_DAEMON_URL:'ws://127.0.0.1:6960/ws',PASEO_AGENT_ID:agentId,TERMINAL_CHAT_PASEO_CONFIG:dir+'/config.json',TERMINAL_CHAT_NO_WATCH:'1'}});
+ const child=spawn(process.execPath,[...extraArgs,path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs')],{windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,M5_3F_FIXTURE:dir,...fakeSdkEnv(dist),TERMINAL_CHAT_RUNTIME:runtime,TERMINAL_CHAT_REGISTRY:dir,TERMINAL_CHAT_DAEMON_URL:'ws://127.0.0.1:6960/ws',PASEO_AGENT_ID:agentId,TERMINAL_CHAT_PASEO_CONFIG:dir+'/config.json',TERMINAL_CHAT_NO_WATCH:'1'}});
  const messages=[],timeline=[];let buffer='',stderr='';child.stdout.on('data',chunk=>{buffer+=chunk;let n;while((n=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,n);buffer=buffer.slice(n+1);if(line){const m=JSON.parse(line);messages.push(m);const u=m.params?.update;if(!u)continue;
   if(['agent_message_chunk','user_message_chunk'].includes(u.sessionUpdate)&&u.content?.text){const type=u.sessionUpdate==='user_message_chunk'?'user_message':'assistant_message',known=timeline.find(i=>i.type===type&&i.messageId===u.messageId);if(known)known.text+=u.content.text;else timeline.push({type,messageId:u.messageId,text:u.content.text});}
   else if(u.sessionUpdate==='agent_thought_chunk'&&u.content?.text){if(timeline.at(-1)?.type==='reasoning')timeline.at(-1).text+=u.content.text;else timeline.push({type:'reasoning',text:u.content.text});}

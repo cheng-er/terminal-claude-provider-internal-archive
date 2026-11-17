@@ -35,7 +35,26 @@ export const EMPTY_RUNTIME_SETTINGS = {
 } as const;
 
 const LoopbackPortSchema = z.number().int().min(1).max(65535);
-const SettingsPathSchema = z.string().trim().min(1).max(4096);
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+export function isWindowsAbsolutePath(value: string): boolean {
+  if (!value || CONTROL_CHARACTERS.test(value)) return false;
+  const normalized = value.replace(/\//g, "\\");
+  if (normalized.startsWith("\\\\?\\") || normalized.startsWith("\\\\.\\")) {
+    return false;
+  }
+  if (/^[A-Za-z]:\\/.test(normalized)) return true;
+  if (/^\\\\[^\\]+\\[^\\]+/.test(normalized)) return true;
+  return false;
+}
+const SettingsPathSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(4096)
+  .refine(
+    isWindowsAbsolutePath,
+    "必须是绝对路径，且不能包含 NUL、控制字符或设备路径前缀",
+  );
 const ClaudeVersionSchema = z
   .string()
   .trim()
@@ -112,15 +131,25 @@ export const ActiveRuntimeSettingsSchema = z.discriminatedUnion("status", [
 
 export type ActiveRuntimeSettings = z.infer<typeof ActiveRuntimeSettingsSchema>;
 
+// Diagnostics responses never carry raw setting values. The settings page
+// reads user-entered values through the settings read RPC; applied values are
+// wired in T3, so only status/revision/timestamps are summarized here.
+export const RuntimeActiveSummarySchema = z.strictObject({
+  status: z.enum(["applied", "unapplied", "unknown"]),
+  revision: z.string().min(1).nullable().default(null),
+  appliedAt: z.string().min(1).nullable().default(null),
+  reason: z.string().min(1).nullable().default(null),
+});
+export type RuntimeActiveSummary = z.infer<typeof RuntimeActiveSummarySchema>;
+
 export const RuntimeDiagnosticsSchema = z.strictObject({
   expectedRevision: z.string().min(1),
   pending: z.strictObject({
     status: z.enum(["ready", "invalid", "missing"]),
-    values: RuntimeSettingsSchema.nullable(),
     error: z.string().min(1).nullable(),
     issues: z.array(SettingsFormIssueSchema),
   }),
-  active: ActiveRuntimeSettingsSchema,
+  active: RuntimeActiveSummarySchema,
   candidates: z.array(ProbeCandidateSchema),
   diagnostics: z.array(RuntimeDiagnosticSchema),
   generatedAt: z.string().min(1),

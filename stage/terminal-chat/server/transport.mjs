@@ -4,8 +4,9 @@ import readline from 'node:readline';
 export function bridgeConnector(launch, env, binding) {
   return async () => {
     const child = spawn(launch.command, launch.args, {env: {...launch.env, ...env}, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true});
-    let reader, closing = false;
+    let reader, closing = false, stderr = '';
     const lines = readline.createInterface({input: child.stdout});
+    const explain = () => stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ');
     const close = () => {
       if (closing) return;
       closing = true;
@@ -13,9 +14,12 @@ export function bridgeConnector(launch, env, binding) {
       child.stdin.destroy();
       child.kill();
     };
-    child.stderr.on('data', () => {});
+    child.stderr.on('data', (chunk) => {
+      stderr = `${stderr}${chunk.toString("utf8")}`.slice(-8000);
+    });
     const fail = error => {
-      binding.close(error);
+      const detail = explain();
+      binding.close(detail ? Error(`${error.message}：${detail}`) : error);
       if (!closing) reader?.error(error);
       close();
     };
@@ -31,7 +35,8 @@ export function bridgeConnector(launch, env, binding) {
           });
           child.on('close', () => {
             if (!closing) {
-              binding.close(Error('Bridge process exited'));
+              const detail = explain();
+              binding.close(detail ? Error(`终端 Claude 桥接进程退出：${detail}`) : Error('Bridge process exited'));
               closing = true;
               controller.close();
             }

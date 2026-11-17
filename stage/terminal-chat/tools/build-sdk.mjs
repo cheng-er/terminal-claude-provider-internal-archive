@@ -8,6 +8,7 @@ import {builtinModules} from 'node:module';
 import {createHash, randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {ARTIFACT_MANIFEST_ANCHOR, manifestDigest} from '../vendor-version.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const lockFile = path.join(root, 'package-lock.json');
@@ -314,6 +315,7 @@ function checkArtifact(out) {
   const manifestPath = path.join(out, 'manifest.json');
   if (!fs.existsSync(manifestPath)) fail(`manifest missing: ${manifestPath}`);
   const manifest = readJson(manifestPath);
+  if (manifestDigest(manifest) !== ARTIFACT_MANIFEST_ANCHOR) fail('manifest digest differs from the reviewed anchor in vendor-version.mjs; update it only in a reviewed SDK upgrade');
   const lockBytes = fs.readFileSync(lockFile);
   if (manifest.lockfile?.sha256 !== sha256(lockBytes)) fail('manifest was built from a different package-lock.json');
   const lock = readJson(lockFile);
@@ -363,6 +365,7 @@ try {
   verifyInstalled(locked, install);
   const closure = installClosure(install, locked);
   const artifact = manifestFor(lock, lockBytes, closure);
+  if (manifestDigest(artifact) !== ARTIFACT_MANIFEST_ANCHOR) fail('rebuilt manifest digest differs from the reviewed anchor in vendor-version.mjs; update the anchor only in a reviewed SDK upgrade');
   writeArtifact(out, artifact, closure);
   console.log(JSON.stringify({built: out, clientVersion: artifact.clientVersion, packages: artifact.packages.length, files: artifact.fileCount, bytes: artifact.byteCount, excludedOptionalPeers: artifact.excludedOptionalPeers}));
 } finally {

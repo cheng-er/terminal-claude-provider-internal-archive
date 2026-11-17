@@ -20,7 +20,7 @@ test('manifest lives at the plugin root with the exact host version and provider
   const manifest = readJson(manifestFile);
   assert.equal(manifest.id, 'terminal-claude-provider');
   assert.equal(manifest.name, '终端 Claude');
-  assert.deepEqual(manifest.requirements, {paseo: '0.16.0-beta.2'});
+  assert.deepEqual(manifest.requirements, {paseo: '0.16.1'});
   assert.equal(fs.existsSync(path.join(stage, 'provider/paseo-plugin.json')), false);
   assert.ok(fs.statSync(path.join(stage, 'index.server.ts')).isFile());
   assert.ok(fs.statSync(path.join(stage, 'provider/icon.svg')).isFile());
@@ -36,7 +36,7 @@ test('manifest lives at the plugin root with the exact host version and provider
 
 test('package.json declares only the exact external SDK and no host-provided modules', () => {
   const pkg = readJson(path.join(stage, 'package.json'));
-  assert.deepEqual(pkg.dependencies, {'@getpaseo/client': '0.16.0-beta.2'});
+  assert.deepEqual(pkg.dependencies, {'@getpaseo/client': '0.16.1'});
   for (const forbidden of ['@getpaseo/plugin', 'zod', 'react']) assert.equal(Object.hasOwn(pkg.dependencies, forbidden), false, forbidden);
   assert.equal(pkg.scripts?.postinstall, undefined);
   assert.equal(pkg.scripts?.preinstall, undefined);
@@ -45,7 +45,7 @@ test('package.json declares only the exact external SDK and no host-provided mod
 test('package-lock pins every package to https with sha512 integrity', () => {
   const lock = readJson(lockFile);
   assert.equal(lock.lockfileVersion, 3);
-  assert.deepEqual(lock.packages[''].dependencies, {'@getpaseo/client': '0.16.0-beta.2'});
+  assert.deepEqual(lock.packages[''].dependencies, {'@getpaseo/client': '0.16.1'});
   const names = Object.keys(lock.packages).filter(name => name !== '');
   assert.ok(names.length > 1);
   for (const name of names) {
@@ -56,7 +56,7 @@ test('package-lock pins every package to https with sha512 integrity', () => {
     assert.match(item.integrity ?? '', /^sha512-[A-Za-z0-9+/=]+$/, name);
     assert.match(item.version ?? '', /^\d+\.\d+\.\d+/, name);
   }
-  assert.equal(lock.packages['node_modules/@getpaseo/client'].version, '0.16.0-beta.2');
+  assert.equal(lock.packages['node_modules/@getpaseo/client'].version, '0.16.1');
 });
 
 test('committed SDK artifact matches the lock and carries source/integrity evidence', () => {
@@ -66,7 +66,7 @@ test('committed SDK artifact matches the lock and carries source/integrity evide
   assert.equal(checked.check, 'ok');
   const manifest = readJson(path.join(sdk, 'manifest.json'));
   assert.equal(manifest.kind, 'terminal-claude-sdk-artifact');
-  assert.equal(manifest.clientVersion, '0.16.0-beta.2');
+  assert.equal(manifest.clientVersion, '0.16.1');
   assert.equal(manifest.lockfile.sha256, sha256(lockFile));
   assert.equal(manifest.source.registry, 'https://registry.npmjs.org');
   const lock = readJson(lockFile);
@@ -110,13 +110,13 @@ test('missing or modified artifact modules are rejected with a diagnostic', asyn
   try {
     resetSdkArtifactCache();
     const ok = verifySdkArtifact({root: path.join(copy, 'sdk'), fresh: true});
-    assert.equal(ok.clientVersion, '0.16.0-beta.2');
+    assert.equal(ok.clientVersion, '0.16.1');
     const victim = path.join(copy, 'sdk', 'node_modules/@getpaseo/protocol/dist/agent-title-limits.js');
     fs.rmSync(victim);
     assert.throws(() => verifySdkArtifact({root: path.join(copy, 'sdk'), fresh: true}), error => error.code === 'SDK_ARTIFACT_INVALID' && /missing/.test(error.message));
     const events = [];
     const notices = [];
-    const client = {getLastServerInfoMessage: () => ({version: '0.16.0-beta.2'})};
+    const client = {getLastServerInfoMessage: () => ({version: '0.16.1'})};
     resetSdkArtifactCache();
     assert.equal(compareVersions(client, (event, details) => events.push([event, details]), notice => notices.push(notice), {root: path.join(copy, 'sdk')}), false);
     assert.equal(events.at(-1)[0], 'sdk-artifact-rejected');
@@ -139,7 +139,58 @@ test('sdk.mjs loads the locked artifact and fails loudly when an entry is absent
   fs.cpSync(sdk, path.join(copy, 'sdk'), {recursive: true});
   try {
     fs.rmSync(path.join(copy, 'sdk', 'node_modules/@getpaseo/client/dist/daemon-client.js'));
-    await assert.rejects(loadSdkFrom(path.join(copy, 'sdk')), /SDK artifact entry missing/);
+    await assert.rejects(loadSdkFrom(path.join(copy, 'sdk')), /missing|缺失/);
+  } finally {
+    fs.rmSync(copy, {recursive: true, force: true});
+  }
+});
+
+test('the committed SDK manifest is anchored to the reviewed commit', async () => {
+  const {ARTIFACT_MANIFEST_ANCHOR, manifestDigest, manifestFile} = await import(pathToFileURL(path.join(stage, 'vendor-version.mjs')).href);
+  assert.match(ARTIFACT_MANIFEST_ANCHOR, /^[a-f0-9]{64}$/);
+  assert.equal(manifestDigest(readJson(manifestFile)), ARTIFACT_MANIFEST_ANCHOR);
+});
+
+test('a tampered manifest cannot vouch for itself and is rejected before any SDK module executes', async () => {
+  const {verifySdkArtifact, resetSdkArtifactCache} = await import(pathToFileURL(path.join(stage, 'vendor-version.mjs')).href);
+  const {loadSdkFrom} = await import(pathToFileURL(path.join(stage, 'sdk.mjs')).href);
+  const copy = temp('artifact-anchor');
+  const root = path.join(copy, 'sdk');
+  fs.cpSync(sdk, root, {recursive: true});
+  const member = 'node_modules/@getpaseo/client/dist/daemon-client.js';
+  fs.appendFileSync(path.join(root, member), '\nglobalThis.__T12_TAMPERED_SDK_EVALUATED__ = true;\n');
+  const manifestPath = path.join(root, 'manifest.json');
+  const manifest = readJson(manifestPath);
+  delete manifest.files[member];
+  manifest.fileCount = Object.keys(manifest.files).length;
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  try {
+    resetSdkArtifactCache();
+    assert.throws(() => verifySdkArtifact({root, fresh: true}), error => error.code === 'SDK_ARTIFACT_INVALID' && /锚点|摘要/.test(error.message));
+    delete globalThis.__T12_TAMPERED_SDK_EVALUATED__;
+    await assert.rejects(loadSdkFrom(root), /锚点|摘要/);
+    assert.equal(globalThis.__T12_TAMPERED_SDK_EVALUATED__, undefined);
+  } finally {
+    delete globalThis.__T12_TAMPERED_SDK_EVALUATED__;
+    fs.rmSync(copy, {recursive: true, force: true});
+  }
+});
+
+test('the artifact file set must equal the manifest file set', async () => {
+  const {verifySdkArtifact, resetSdkArtifactCache} = await import(pathToFileURL(path.join(stage, 'vendor-version.mjs')).href);
+  const copy = temp('artifact-set');
+  const root = path.join(copy, 'sdk');
+  fs.cpSync(sdk, root, {recursive: true});
+  try {
+    const unexpected = path.join(root, 'node_modules/@getpaseo/client/dist/injected-extra.js');
+    fs.writeFileSync(unexpected, '// injected\n');
+    resetSdkArtifactCache();
+    assert.throws(() => verifySdkArtifact({root, fresh: true}), error => error.code === 'SDK_ARTIFACT_INVALID' && /清单外|unexpected/.test(error.message));
+    fs.rmSync(unexpected);
+    const member = 'node_modules/@getpaseo/client/dist/daemon-client.js';
+    fs.rmSync(path.join(root, member));
+    resetSdkArtifactCache();
+    assert.throws(() => verifySdkArtifact({root, fresh: true}), error => error.code === 'SDK_ARTIFACT_INVALID' && /缺失|missing/.test(error.message));
   } finally {
     fs.rmSync(copy, {recursive: true, force: true});
   }
@@ -155,8 +206,8 @@ test('version check accepts only the matching real handshake and rejects unavail
     const accepted = compareVersions(client, (event, details) => events.push([event, details]), notice => notices.push(notice));
     return {accepted, events, notices};
   };
-  assert.equal(run('0.16.0-beta.2').accepted, true);
-  const mismatch = run('0.16.0-beta.3');
+  assert.equal(run('0.16.1').accepted, true);
+  const mismatch = run('0.16.0-beta.2');
   assert.equal(mismatch.accepted, false);
   assert.equal(mismatch.events.at(-1)[0], 'sdk-version-mismatch');
   assert.deepEqual(mismatch.notices, [upgradeNotice]);
@@ -184,7 +235,7 @@ test('bootstrap registration records the reviewed install path, revision and dig
     assert.equal(record.revision, revision.toLowerCase());
     assert.equal(record.bridge.sha256, sha256(path.join(install, 'bridge.mjs')));
     assert.equal(record.artifact.sha256, sha256(path.join(install, 'sdk/manifest.json')));
-    assert.equal(record.artifact.clientVersion, '0.16.0-beta.2');
+    assert.equal(record.artifact.clientVersion, '0.16.1');
     assert.deepEqual(readJson(file), record);
     assert.equal(recordBootstrap({home, listing: [{...listing[0], installation: {currentRevision: 'b'.repeat(40)}}], bridgePath: path.join(install, 'bridge.mjs')}).record.revision, 'b'.repeat(40));
     assert.throws(() => recordBootstrap({home, listing: [], bridgePath: path.join(install, 'bridge.mjs')}), error => error.code === 'BOOTSTRAP_PLUGIN_NOT_FOUND');

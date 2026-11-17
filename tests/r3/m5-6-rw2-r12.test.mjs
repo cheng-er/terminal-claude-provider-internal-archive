@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {spawnSync} from 'node:child_process';
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {spawnSync} from 'node:child_process';import {fakeSdkEnv} from '../support/fake-sdk.mjs';
 // Shape from logs/m5-6-evidence-resume-timeline.json: messages/reasoning append,
 // tools update in place, envelopes carry daemon timestamps and sequence ranges.
 function check(t,scenario){
@@ -21,7 +21,7 @@ function check(t,scenario){
  if(scenario==='stale'){assert(logs.some(x=>x[0]==='ready-timeout'));assert(logs.some(x=>x[0]==='ready-snapshot-stale'));assert(!logs.some(x=>x[0]==='ready-reconcile-error'&&!String(x[1]?.error).includes('快照')));assert.equal(repairs.filter(u=>u.content?.text===incompleteNotice).length,1);}
  else{assert(logs.some(x=>x[0]==='ready-confirmed'),JSON.stringify(logs));assert.deepEqual(repairs,expected);assert(!out.some(u=>u.content?.text===incompleteNotice));}
  await b.close();console.log(JSON.stringify({scenario,copies,repairs,logs}));`;
- fs.writeFileSync(dir+'/worker.mjs',worker);const r=spawnSync(process.execPath,[dir+'/worker.mjs'],{env:{...process.env,TERMINAL_CHAT_SDK_DIST:dir},encoding:'utf8',windowsHide:true});console.log(r.stdout);assert.equal(r.status,0,r.stderr);
+ fs.writeFileSync(dir+'/worker.mjs',worker);const r=spawnSync(process.execPath,[dir+'/worker.mjs'],{env:{...process.env,...fakeSdkEnv(dir)},encoding:'utf8',windowsHide:true});console.log(r.stdout);assert.equal(r.status,0,r.stderr);
 }
 test('M5-6 R12 one persisted copy plus load replay confirms without repair',t=>check(t,'one'));
 test('M5-6 R12 many persisted copies with tools updated in place confirm without repair',t=>check(t,'many'));

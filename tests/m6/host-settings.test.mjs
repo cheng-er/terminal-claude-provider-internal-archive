@@ -133,7 +133,7 @@ if (process.versions.electron) {
       "",
     ].join("\n"),
   );
-  const compiled = await compileDirectoryPlugin(fixture, "0.16.0-beta.2");
+  const compiled = await compileDirectoryPlugin(fixture, "0.16.1");
 
   async function createHarness(t, options = {}) {
     const root = await fs.mkdtemp(path.join(runRoot, "case-"));
@@ -218,6 +218,30 @@ if (process.versions.electron) {
     assert.throws(() =>
       contract.RuntimeSettingsSchema.parse({ hookPort: 28460, extra: null }),
     );
+  });
+
+  test("path settings reject NUL, control characters, relative paths and device paths", () => {
+    const badPaths = [
+      "../invalid\u0000path",
+      "relative\\claude.exe",
+      ".\\claude.exe",
+      "..\\claude.exe",
+      "C:relative",
+      "\\rooted\\claude.exe",
+      "\\\\?\\C:\\claude.exe",
+      "\\\\.\\pipe\\claude",
+      "//?/C:/claude.exe",
+      "C:\\bad\u0001path",
+      "C:\\bad\u007fpath",
+    ];
+    for (const bad of badPaths) {
+      assert.throws(() => contract.RuntimeSettingsSchema.parse({ claudePath: bad }), undefined, bad);
+      assert.throws(() => contract.RuntimeSettingsSchema.parse({ paseoInstallRoot: bad }), undefined, bad);
+    }
+    for (const good of ["C:\\Claude\\claude.exe", "C:/Claude/claude.exe", "\\\\server\\share\\claude.exe"]) {
+      assert.equal(contract.RuntimeSettingsSchema.parse({ claudePath: good }).claudePath, good);
+    }
+    assert.throws(() => contract.RuntimeSettingsSchema.parse({ claudePath: "   " }));
   });
 
   test("form errors name fields and the pending/active rows expose stale revision guidance", () => {
@@ -339,6 +363,134 @@ if (process.versions.electron) {
     assert.equal(serialized.includes(os.homedir()), false);
   });
 
+  test("default Paseo install candidates point at the host executable directory, not the data directory", async (t) => {
+    const harness = await createHarness(t, {
+      readActive: () => ({ status: "unapplied", reason: "未应用" }),
+    });
+    const dataDirectory = path.join(harness.root, "paseo-home-data");
+    const previous = process.env.PASEO_HOME;
+    process.env.PASEO_HOME = dataDirectory;
+    try {
+      const diagnostics = await harness.call("settings.runtime.diagnostics", {});
+      const roots = diagnostics.candidates.filter((candidate) => candidate.field === "paseoInstallRoot");
+      assert.ok(roots.length >= 1, JSON.stringify(diagnostics.candidates));
+      assert.equal(roots.some((candidate) => candidate.value === dataDirectory), false);
+      assert.equal(roots.some((candidate) => candidate.value === path.join(harness.root, "home", ".paseo")), false);
+      const execRoot = path.dirname(process.execPath);
+      if (/^paseo(\.exe)?$/i.test(path.basename(process.execPath))) {
+        assert.ok(roots.some((candidate) => path.resolve(candidate.value) === path.resolve(execRoot)), JSON.stringify(roots));
+      }
+      for (const candidate of roots) {
+        assert.equal(candidate.exists, true, candidate.value);
+      }
+    } finally {
+      if (previous === undefined) delete process.env.PASEO_HOME;
+      else process.env.PASEO_HOME = previous;
+    }
+  });
+
+  test("diagnostics never echo raw setting values while settings read returns the user's own values", async (t) => {
+    const sentinel = path.join(os.tmpdir(), "t2-sentinel-private", "FIXTURE_SECRET_SENTINEL.pem");
+    const harness = await createHarness(t, {
+      readActive: () => ({
+        status: "unknown",
+        revision: null,
+        reason: `证书路径 ${sentinel} 读取失败`,
+      }),
+      probeCandidates: () => [
+        {
+          field: "claudePath",
+          value: sentinel,
+          source: "path",
+          exists: false,
+          note: `凭据 ${path.join(os.tmpdir(), "t2-sentinel-private", "FIXTURE_SECRET_SENTINEL.key")}`,
+        },
+        {
+          field: "paseoInstallRoot",
+          value: path.join(os.tmpdir(), "t2-sentinel-private", "ca.pem"),
+          source: "default",
+          exists: true,
+          note: null,
+        },
+      ],
+    });
+    const values = {
+      claudePath: sentinel,
+      claudeMinVersion: "2.1.326",
+      paseoInstallRoot: "C:\\Program Files\\Paseo",
+      hookPort: 28460,
+      nativeMcpHttpsPort: 28470,
+      hiddenTerminal: false,
+    };
+    const read = await harness.call("settings.runtime.read", {});
+    const saved = await harness.call("settings.runtime.write", {
+      revision: read.revision,
+      values,
+    });
+    assert.equal(saved.status, "saved");
+    assert.deepEqual(saved.values, values);
+    const reread = await harness.call("settings.runtime.read", {});
+    for (const field of contract.RUNTIME_SETTING_FIELDS) {
+      assert.deepEqual(reread.values[field], values[field], field);
+    }
+    const diagnostics = await harness.call("settings.runtime.diagnostics", {});
+    assert.equal(Object.hasOwn(diagnostics.pending, "values"), false);
+    assert.equal(Object.hasOwn(diagnostics.active, "values"), false);
+    assert.equal(diagnostics.pending.status, "ready");
+    assert.equal(diagnostics.expectedRevision, reread.revision);
+    for (const field of ["claudePath", "claudeMinVersion", "paseoInstallRoot", "hookPort", "nativeMcpHttpsPort"]) {
+      assert.equal(JSON.stringify(diagnostics).includes(String(values[field])), false, field);
+    }
+    assert.equal(JSON.stringify(diagnostics).includes("FIXTURE_SECRET_SENTINEL"), false);
+    for (const candidate of diagnostics.candidates) {
+      assert.equal(candidate.value.includes("FIXTURE_SECRET_SENTINEL"), false);
+      assert.equal(String(candidate.note ?? "").includes("FIXTURE_SECRET_SENTINEL"), false);
+    }
+    assert.equal(JSON.stringify(diagnostics.active).includes("FIXTURE_SECRET_SENTINEL"), false);
+    assert.equal(JSON.stringify(diagnostics.diagnostics).includes("FIXTURE_SECRET_SENTINEL"), false);
+  });
+
+  test("diagnostics reject applied states that carry protected or derived fields", async (t) => {
+    const harness = await createHarness(t, {
+      readActive: () => ({
+        status: "applied",
+        revision: "applied-1",
+        values: {
+          claudePath: "C:\\Claude\\claude.exe",
+          privateRoot: "C:\\private\\FIXTURE_SECRET_SENTINEL",
+          registry: "C:\\registry\\FIXTURE_SECRET_SENTINEL",
+          caPath: "C:\\private\\ca.pem",
+          credentials: { token: "FIXTURE_SECRET_SENTINEL" },
+        },
+        appliedAt: null,
+      }),
+      probeCandidates: () => [],
+    });
+    const diagnostics = await harness.call("settings.runtime.diagnostics", {});
+    assert.equal(diagnostics.active.status, "unknown");
+    assert.equal(JSON.stringify(diagnostics).includes("FIXTURE_SECRET_SENTINEL"), false);
+  });
+
+  test("diagnostics failure logs redact protected paths", async (t) => {
+    const lines = [];
+    const original = console.error;
+    console.error = (...args) => lines.push(args.join(" "));
+    try {
+      const harness = await createHarness(t, {
+        readActive: () => {
+          throw Error("读取失败 C:\\private\\FIXTURE_SECRET_SENTINEL.pem");
+        },
+        probeCandidates: () => [],
+      });
+      await harness.call("settings.runtime.diagnostics", {});
+    } finally {
+      console.error = original;
+    }
+    assert.ok(lines.length >= 1);
+    assert.equal(lines.some((line) => line.includes("FIXTURE_SECRET_SENTINEL")), false);
+    assert.ok(lines.some((line) => line.includes("<已脱敏路径>")), lines.join("\n"));
+  });
+
   test("invalid stored settings become form diagnostics instead of an unhandled exception", async (t) => {
     const harness = await createHarness(t, { probeCandidates: () => [] });
     await fs.mkdir(path.join(harness.root, "settings"), { recursive: true });
@@ -415,7 +567,7 @@ if (process.versions.electron) {
       path.join(root, "paseo-plugin.json"),
       JSON.stringify({
         id: "terminal-claude-provider",
-        requirements: { paseo: "0.16.0-beta.2" },
+        requirements: { paseo: "0.16.1" },
       }),
     );
     await fs.writeFile(
@@ -426,7 +578,7 @@ if (process.versions.electron) {
         "",
       ].join("\n"),
     );
-    const providerCompiled = await compileDirectoryPlugin(root, "0.16.0-beta.2");
+    const providerCompiled = await compileDirectoryPlugin(root, "0.16.1");
     assert.equal(providerCompiled.manifest.id, "terminal-claude-provider");
     assert.equal(typeof providerCompiled.clientBundle, "string");
     assert.ok(providerCompiled.clientBundle.length > 0);

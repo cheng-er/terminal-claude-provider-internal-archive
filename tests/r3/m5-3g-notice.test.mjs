@@ -1,5 +1,5 @@
 ﻿import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';
-import {bridgeHarness,waitFor,pause} from './m5-3f-bridge-harness.mjs';import {managedNoticeEvent,commandOwnsNotice,visibleRestartTimeoutNotice} from '../../stage/terminal-chat/managed-notice.mjs';
+import {bridgeHarness,waitFor,pause} from './m5-3f-bridge-harness.mjs';import {fakeSdkEnv} from '../support/fake-sdk.mjs';import {managedNoticeEvent,commandOwnsNotice,visibleRestartTimeoutNotice} from '../../stage/terminal-chat/managed-notice.mjs';
 const forced='终端没有正常退出，已关闭并重开（保留上下文）。',read=f=>JSON.parse(fs.readFileSync(f));
 const texts=h=>h.messages.map(m=>m.params?.update?.content?.text??'').join('\n'),count=(h,text)=>texts(h).split(text).length-1;
 const intent=h=>read(h.dir+'/intents/'+h.sid+'.json'),binding=h=>read(h.dir+'/managed/'+h.sid+'.json');
@@ -9,7 +9,7 @@ const waitIntent=(h,predicate)=>waitFor(()=>{try{return predicate(intent(h));}ca
 async function restart(h,id=10){h.send({jsonrpc:'2.0',id,method:'session/prompt',params:{sessionId:h.sid,prompt:[{type:'text',text:'/restart-terminal'}]}});await waitIntent(h,i=>i.restartRequest);return intent(h).restartRequest;}
 async function reload(t,h){
  h.child.stdin.end();await waitFor(()=>h.child.exitCode!==null,10000);
- const child=spawn(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs')],{windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,M5_3F_FIXTURE:h.dir,TERMINAL_CHAT_SDK_DIST:h.dir+'/sdk',TERMINAL_CHAT_RUNTIME:h.dir+'/runtime.json',TERMINAL_CHAT_REGISTRY:h.dir,TERMINAL_CHAT_DAEMON_URL:'ws://127.0.0.1:6960/ws',PASEO_AGENT_ID:h.agentId,TERMINAL_CHAT_PASEO_CONFIG:h.dir+'/config.json',TERMINAL_CHAT_NO_WATCH:'1'}});
+ const child=spawn(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs')],{windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,M5_3F_FIXTURE:h.dir,...fakeSdkEnv(h.dir+'/sdk'),TERMINAL_CHAT_RUNTIME:h.dir+'/runtime.json',TERMINAL_CHAT_REGISTRY:h.dir,TERMINAL_CHAT_DAEMON_URL:'ws://127.0.0.1:6960/ws',PASEO_AGENT_ID:h.agentId,TERMINAL_CHAT_PASEO_CONFIG:h.dir+'/config.json',TERMINAL_CHAT_NO_WATCH:'1'}});
  const messages=[];let buffer='',stderr='';child.stdout.on('data',b=>{buffer+=b;let n;while((n=buffer.indexOf('\n'))>=0){messages.push(JSON.parse(buffer.slice(0,n)));buffer=buffer.slice(n+1);}});child.stderr.on('data',b=>stderr+=b);
  const send=m=>child.stdin.write(JSON.stringify(m)+'\n'),request=async(id,method,params={})=>{send({jsonrpc:'2.0',id,method,params});return waitFor(()=>messages.find(m=>m.id===id));};
  // Register cleanup before the fixture's directory cleanup by using after on

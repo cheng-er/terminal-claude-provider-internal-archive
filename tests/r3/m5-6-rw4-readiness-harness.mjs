@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {spawnSync} from 'node:child_process';
+import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {spawnSync} from 'node:child_process';import {fakeSdkEnv} from '../support/fake-sdk.mjs';
 export function readinessCase(t,source){
  const dir=fs.mkdtempSync(path.join(process.env.TEMP,'m5-6-rw4-ready-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  fs.writeFileSync(dir+'/package.json','{"type":"module"}');fs.writeFileSync(dir+'/index.js',`export const createPaseoApi=()=>({agents:{subscribe(){},list:async()=>[]},dispose:async()=>{}});`);
@@ -12,5 +12,5 @@ export function readinessCase(t,source){
  const snapshots=x=>fs.writeFileSync(new URL('./snapshots.json',import.meta.url),JSON.stringify(x)),fetches=()=>JSON.parse(fs.readFileSync(new URL('./calls.json',import.meta.url)));
  ${source}
  await b.close();console.log(JSON.stringify({fetches:fetches(),logs,emitted:out}));`);
- const r=spawnSync(process.execPath,[dir+'/worker.mjs'],{env:{...process.env,TERMINAL_CHAT_SDK_DIST:dir},encoding:'utf8',windowsHide:true});console.log(r.stdout);assert.equal(r.status,0,r.stderr);
+ const r=spawnSync(process.execPath,[dir+'/worker.mjs'],{env:{...process.env,...fakeSdkEnv(dir)},encoding:'utf8',windowsHide:true});console.log(r.stdout);assert.equal(r.status,0,r.stderr);
 }

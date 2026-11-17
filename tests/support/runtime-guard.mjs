@@ -40,11 +40,7 @@ registerHooks({resolve(specifier,context,next){const r=next(specifier,context);i
 for(const name of ['spawn','spawnSync','execFile','execFileSync']){const original=cp[name];const wrapped=function(command,args,...rest){const cmd=String(command);if(/(?:^|[\\/])claude(?:\.exe|\.cmd|\.bat)?$/i.test(cmd))throw Error('REAL_CLAUDE_FORBIDDEN');if(Array.isArray(args))args=args.map(a=>typeof a==='string'&&a.replaceAll('\\','/').includes('/sut/terminal-chat')&&fs.existsSync(a)?fs.realpathSync(a):a);const child=original.call(this,command,args,...rest);event('process',{api:name,command:cmd,args,pid:child?.pid??null});return child;};for(const symbol of Object.getOwnPropertySymbols(original))Object.defineProperty(wrapped,symbol,Object.getOwnPropertyDescriptor(original,symbol));cp[name]=wrapped;}
 syncBuiltinESMExports();
 for(const key of ['TERMINAL_CHAT_RUNTIME','TERMINAL_CHAT_REGISTRY','TERMINAL_MIRROR_REGISTRY','TERMINAL_CHAT_LOG_DIR','TERMINAL_CHAT_PASEO_CONFIG','M5_FAKE_ROOT'])if(process.env[key])check(process.env[key],true);
-if(process.env.TERMINAL_CHAT_SDK_DIST)check(process.env.TERMINAL_CHAT_SDK_DIST);
 event('bindings',{sut,run,cwd:process.cwd(),mode:'fake-only'});
-// A deliberate missing-SDK fixture must fail where the product imports the SDK,
-// while an independent hook that never imports it must remain usable.
-if(!process.env.TERMINAL_CHAT_SDK_DIST||nativeExists(path.join(process.env.TERMINAL_CHAT_SDK_DIST,'daemon-client.js'))){
 const {DaemonClient}=await import(pathToFileURL(path.join(sut,'sdk.mjs')).href);
 // Never let a daemon reach the Claude provider SDK just to populate a test menu.
 const nativeList=DaemonClient.prototype.listCommands;
@@ -59,7 +55,6 @@ if(process.env.M5_OBSERVE_RESTART==='1'){
  const {ManagedOwner}=await import(pathToFileURL(path.join(sut,'managed-owner.mjs')).href),tick=ManagedOwner.prototype.tick;
  ManagedOwner.prototype.tick=function(...args){const tickId=randomUUID();event('managed-tick-start',{tickId,terminalIds:args[1]?.map(t=>t.id)});const result=tick.apply(this,args);result.then(()=>event('managed-tick-end',{tickId}),error=>event('managed-tick-error',{tickId,error:String(error)}));return result;};
 }
-}else event('unavailable-sdk-fixture',{path:process.env.TERMINAL_CHAT_SDK_DIST,instrumented:false});
 if(/^(?:off-\d+|on-\d+|denied)$/.test(process.env.TERMINAL_CHAT_ID??'')){
  const original=process.stdout.write.bind(process.stdout);let buffer='';
  process.stdout.write=function(chunk,...args){buffer+=String(chunk);for(let i;(i=buffer.indexOf('\n'))>=0;){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);let m;try{m=JSON.parse(line);}catch{}if(m?.method==='session/update'){const u=m.params.update,shape={type:u.sessionUpdate,text:u.content?.text,tool:u.toolCallId,status:u.status},serialized=JSON.stringify(shape);event('replay-output',{id:process.env.TERMINAL_CHAT_ID,hash:createHash('sha256').update(serialized).digest('hex'),type:shape.type,tool:shape.tool,status:shape.status,textHead:shape.text?.slice(0,100)});}}return original(chunk,...args);};

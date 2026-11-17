@@ -8,6 +8,6 @@
     "build:sdk": "node tools/build-sdk.mjs"
   },
   "dependencies": {
-    "@getpaseo/client": "0.16.0-beta.2"
+    "@getpaseo/client": "0.16.1"
   }
 }

@@ -2,6 +2,6 @@
   "id": "terminal-claude-provider",
   "name": "终端 Claude",
   "requirements": {
-    "paseo": "0.16.0-beta.2"
+    "paseo": "0.16.1"
   }
 }

@@ -11,6 +11,7 @@ import {
   safeParseRuntimeSettings,
   type ActiveRuntimeSettings,
   type ProbeCandidate,
+  type RuntimeActiveSummary,
   type RuntimeDiagnostic,
   type RuntimeSettings,
   type SettingsFormIssue,
@@ -31,7 +32,7 @@ const CLAUDE_EXECUTABLES =
     : ["claude"];
 
 const PRIVATE_SEGMENT =
-  /(?:secret|credential|token|password|passwd|private[-_. ]?key|\.pem|\.key|\.pfx|\.p12)$/i;
+  /(?:secret|credential|token|password|passwd|private[-_. ]?key|private[-_. ]?root|registry|ca[-_. ]?path|\.pem|\.key|\.pfx|\.p12)$/i;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -51,8 +52,21 @@ function redactPath(value: string, home: string): string {
   return result;
 }
 
+function redactPathTokens(value: string): string {
+  const pattern = /(?:[A-Za-z]:[\\/][^\s"'<>|?*，。；、]*|\\\\[^\s"'<>|?*，。；、]+)/g;
+  return value.replace(pattern, (token) => {
+    const segments = token
+      .split(/[\\/]/)
+      .filter(Boolean)
+      .map((segment) => segment.replace(/[.,;:)\]}"']+$/, ""));
+    return segments.some((segment) => PRIVATE_SEGMENT.test(segment))
+      ? "<已脱敏路径>"
+      : token;
+  });
+}
+
 function redactText(value: string, home: string): string {
-  let result = String(value ?? "");
+  let result = redactPathTokens(String(value ?? ""));
   const trimmedHome = home.replace(/[\\/]+$/, "");
   if (trimmedHome) {
     result = result.replace(new RegExp(escapeRegExp(trimmedHome), "gi"), "~");
@@ -74,7 +88,45 @@ function defaultReadActive(): ActiveRuntimeSettings {
   };
 }
 
-function defaultProbeCandidates(home: string): ProbeCandidate[] {
+export type PaseoInstallRootOptions = {
+  execPath?: string;
+  env?: NodeJS.ProcessEnv;
+  exists?: (file: string) => boolean;
+};
+
+export function paseoInstallRootCandidates(
+  options: PaseoInstallRootOptions = {},
+): ProbeCandidate[] {
+  const execPath = options.execPath ?? process.execPath;
+  const env = options.env ?? process.env;
+  const exists = options.exists ?? existsSync;
+  const roots: string[] = [];
+  const seen = new Set<string>();
+  const add = (value: string) => {
+    const normalized = path.normalize(value);
+    const key = normalized.toLowerCase();
+    if (seen.has(key)) return;
+    if (!exists(path.join(normalized, "Paseo.exe"))) return;
+    seen.add(key);
+    roots.push(normalized);
+  };
+  if (/^paseo(?:\.exe)?$/i.test(path.basename(execPath))) {
+    add(path.dirname(execPath));
+  }
+  for (const base of [env.ProgramFiles, env["ProgramFiles(x86)"]]) {
+    if (base) add(path.join(base, "Paseo"));
+  }
+  add("C:\\Program Files\\Paseo");
+  return roots.map((value) => ({
+    field: "paseoInstallRoot",
+    value,
+    source: "default",
+    exists: true,
+    note: "包含 Paseo.exe",
+  }));
+}
+
+function defaultProbeCandidates(): ProbeCandidate[] {
   const candidates: ProbeCandidate[] = [];
   const seen = new Set<string>();
   for (const entry of (process.env.PATH ?? "").split(path.delimiter)) {
@@ -93,36 +145,19 @@ function defaultProbeCandidates(home: string): ProbeCandidate[] {
       });
     }
   }
-  const installRoots: Array<{ value: string; source: "env" | "default" }> = [];
-  if (process.env.PASEO_HOME) {
-    installRoots.push({ value: process.env.PASEO_HOME, source: "env" });
-  }
-  installRoots.push({ value: path.join(home, ".paseo"), source: "default" });
-  const seenRoots = new Set<string>();
-  for (const root of installRoots) {
-    const key = root.value.toLowerCase();
-    if (seenRoots.has(key)) continue;
-    seenRoots.add(key);
-    candidates.push({
-      field: "paseoInstallRoot",
-      value: root.value,
-      source: root.source,
-      exists: existsSync(root.value),
-      note: root.source === "env" ? "来自 PASEO_HOME" : "默认安装位置",
-    });
-  }
-  return candidates;
+  return candidates.concat(paseoInstallRootCandidates());
 }
 
 function normalizeActive(
   state: ActiveRuntimeSettings,
   home: string,
-): ActiveRuntimeSettings {
+): RuntimeActiveSummary {
   const parsed = ActiveRuntimeSettingsSchema.safeParse(state);
   if (!parsed.success) {
     return {
       status: "unknown",
       revision: null,
+      appliedAt: null,
       reason: "生效状态无法识别。",
     };
   }
@@ -130,13 +165,14 @@ function normalizeActive(
     return {
       status: "applied",
       revision: parsed.data.revision,
-      values: parsed.data.values,
       appliedAt: parsed.data.appliedAt ?? null,
+      reason: null,
     };
   }
   return {
     status: parsed.data.status,
     revision: parsed.data.revision ?? null,
+    appliedAt: null,
     reason: redactText(parsed.data.reason, home),
   };
 }
@@ -183,13 +219,13 @@ export function registerHostSettings(
         expectedRevision: "missing",
         pending: {
           status: "invalid",
-          values: null,
           error: "设置状态读取失败。",
           issues: [],
         },
         active: {
           status: "unknown",
           revision: null,
+          appliedAt: null,
           reason: "读取生效状态失败。",
         },
         candidates: [],
@@ -306,7 +342,7 @@ async function buildDiagnostics(
     }
   }
 
-  let active: ActiveRuntimeSettings;
+  let active: RuntimeActiveSummary;
   try {
     active = normalizeActive(
       await (options.readActive?.() ?? defaultReadActive()),
@@ -316,6 +352,7 @@ async function buildDiagnostics(
     active = {
       status: "unknown",
       revision: null,
+      appliedAt: null,
       reason: "读取生效状态失败。",
     };
     diagnostics.push({
@@ -343,7 +380,7 @@ async function buildDiagnostics(
 
   let candidates: ProbeCandidate[] = [];
   try {
-    const probed = await (options.probeCandidates?.() ?? defaultProbeCandidates(home));
+    const probed = await (options.probeCandidates?.() ?? defaultProbeCandidates());
     candidates = probed
       .map((candidate) => normalizeCandidate(candidate, home))
       .filter((candidate): candidate is ProbeCandidate => candidate !== null);
@@ -352,8 +389,8 @@ async function buildDiagnostics(
     diagnostics.push({
       code: "settings.probe.failed",
       severity: "warning",
-      message: "探测安装位置失败。",
-      action: "手动填写路径，或检查 PATH 与 PASEO_HOME。",
+      message: "探测 Paseo 安装位置失败。",
+      action: "手动填写路径，或检查 PATH 与 Paseo 安装位置。",
       field: "settings",
     });
     console.error(
@@ -366,7 +403,6 @@ async function buildDiagnostics(
     expectedRevision,
     pending: {
       status: pendingStatus,
-      values: pendingValues,
       error: pendingError,
       issues,
     },

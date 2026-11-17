@@ -15,7 +15,6 @@ import {
   withRuntimeDefaults,
   type RuntimeDiagnostics,
   type RuntimeSettingField,
-  type RuntimeSettings,
   type RuntimeSettingsInput,
   type SettingsFormIssue,
 } from "../shared/settings-contract";
@@ -83,11 +82,9 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
     void reload();
   }, [reload]);
 
-  const active: RuntimeSettings | null =
-    diagnostics?.active.status === "applied" ? diagnostics.active.values : null;
   const rows = useMemo(
-    () => buildSettingsRows(withRuntimeDefaults(draft), active),
-    [draft, active],
+    () => buildSettingsRows(withRuntimeDefaults(draft), null),
+    [draft],
   );
 
   const styles = useMemo(
@@ -379,7 +376,7 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>当前生效</Text>
+        <Text style={styles.sectionTitle}>生效状态与待应用设置</Text>
         {diagnostics?.active.status === "applied" ? (
           <Text style={styles.muted}>
             生效 revision：{diagnostics.active.revision}
@@ -397,9 +394,7 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
         {rows.map((row) => (
           <View key={row.field} style={styles.row}>
             <Text style={styles.label}>{row.label}</Text>
-            <Text style={styles.rowValue}>
-              {row.changed ? `${row.active} → ${row.pending}` : row.active}
-            </Text>
+            <Text style={styles.rowValue}>{row.pending}</Text>
           </View>
         ))}
       </View>
