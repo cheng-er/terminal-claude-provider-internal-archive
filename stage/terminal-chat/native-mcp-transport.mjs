@@ -1,8 +1,9 @@
 // Stateless MCP transport only. Admission, durable receipts and lifecycle locks are injected.
 import http from 'node:http';
 import {randomUUID,timingSafeEqual} from 'node:crypto';
-import {Transform} from 'node:stream';
-import {pipeline} from 'node:stream/promises';
+import {once} from 'node:events';
+import {finished} from 'node:stream/promises';
+import {MCP_STOP_WAIT_LIMIT_MS,MCP_UPSTREAM_TIMEOUT,validMcpToolName} from './native-mcp-observation.mjs';
 
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const own=(v,k)=>Object.hasOwn(v,k);
@@ -16,15 +17,21 @@ function requestMetadata(body){
  let v;try{v=JSON.parse(body);}catch{throw failure('INVALID_REQUEST');}
  if(!object(v)||v.jsonrpc!=='2.0'||typeof v.method!=='string'||!v.method||own(v,'result')||own(v,'error')||own(v,'id')&&!rpcId(v.id))throw failure('INVALID_REQUEST');
  if(own(v,'params')&&!object(v.params)&&!Array.isArray(v.params))throw failure('INVALID_REQUEST');
- return {rpcMethod:v.method,hasId:own(v,'id'),rpcId:v.id};
+ const name=v.method==='tools/call'?v.params?.name:undefined;
+ const toolName=validMcpToolName(name)?name:undefined;
+ return {rpcMethod:v.method,hasId:own(v,'id'),rpcId:v.id,toolName};
 }
 function responseEvidence(metadata,type,status,maxJson,maxEvent){
- const decoder=new TextDecoder('utf-8',{fatal:true}),chunks=[];let bytes=0,invalid=false,terminals=0,kind=null,text='',data=[],eventBytes=0,eventType='';
+ const decoder=new TextDecoder('utf-8',{fatal:true}),chunks=[];let bytes=0,invalid=false,terminals=0,kind=null,handshake=false,text='',data=[],eventBytes=0,eventType='';
  const message=v=>{
   if(!object(v)||v.jsonrpc!=='2.0'){invalid=true;return;}
   if(own(v,'method')){if(typeof v.method==='string'&&v.method&&!own(v,'result')&&!own(v,'error')&&(!own(v,'id')||rpcId(v.id)))return;invalid=true;return;}
   if(!metadata.hasId||!own(v,'id')||v.id!==metadata.rpcId||own(v,'result')===own(v,'error')||own(v,'error')&&(!object(v.error)||!Number.isInteger(v.error.code)||typeof v.error.message!=='string')){invalid=true;return;}
   terminals++;kind=own(v,'error')?'rpc-error':'rpc-result';
+  if(kind==='rpc-result'&&object(v.result)){
+   if(metadata.rpcMethod==='initialize')handshake=typeof v.result.protocolVersion==='string'&&object(v.result.capabilities)&&object(v.result.serverInfo);
+   if(metadata.rpcMethod==='tools/list')handshake=Array.isArray(v.result.tools)&&v.result.tools.every(tool=>object(tool)&&typeof tool.name==='string'&&object(tool.inputSchema));
+  }
  };
  const frame=()=>{if(!data.length){eventType='';eventBytes=0;return;}if(eventType&&eventType!=='message')invalid=true;try{message(JSON.parse(data.join('\n')));}catch{invalid=true;}data=[];eventType='';eventBytes=0;};
  const line=l=>{if(l===''){frame();return;}if(l.startsWith(':'))return;const i=l.indexOf(':'),key=i<0?l:l.slice(0,i),value=i<0?'':l.slice(i+1).replace(/^ /,'');if(key==='data'){data.push(value);eventBytes+=Buffer.byteLength(value);if(eventBytes>maxEvent)invalid=true;}if(key==='event')eventType=value;};
@@ -40,7 +47,7 @@ function responseEvidence(metadata,type,status,maxJson,maxEvent){
    if(!metadata.hasId)return status===202&&bytes===0?{kind:'notification-accepted',httpStatus:status,responseBytes:bytes}:null;
    if(type==='application/json'&&!invalid)try{message(JSON.parse(decoder.decode(Buffer.concat(chunks))));}catch{invalid=true;}
    if(type==='text/event-stream'&&!invalid)try{text+=decoder.decode();consume(true);if(text||data.length)invalid=true;}catch{invalid=true;}
-   return status>=200&&status<300&&!invalid&&terminals===1?{kind,httpStatus:status,rpcId:metadata.rpcId,responseBytes:bytes}:null;
+   return status>=200&&status<300&&!invalid&&terminals===1?{kind,httpStatus:status,rpcId:metadata.rpcId,responseBytes:bytes,...(handshake?{paseoHandshake:true}:{})}:null;
   },
  };
 }
@@ -52,24 +59,28 @@ function upstreamSnapshot(value,identity){
  return {url,headers};
 }
 
-export function createNativeMcpTransport({routePath,secret,identity,adapter,log=()=>{},allowedOrigins=[],maxRequestBytes=16777216,maxJsonEvidenceBytes=16777216,maxSseEventBytes=16777216}){
+export function createNativeMcpTransport({routePath,secret,identity,adapter,recordObservation,log=()=>{},allowedOrigins=[],maxRequestBytes=16777216,maxJsonEvidenceBytes=16777216,maxSseEventBytes=16777216,settleTimeoutMs=MCP_STOP_WAIT_LIMIT_MS}){
  if(typeof routePath!=='string'||!/^\/native-mcp\/[a-zA-Z0-9_-]{8,128}$/.test(routePath)||typeof secret!=='string'||secret.length<32||/[^\x21-\x7e]/.test(secret)||!object(identity)||!['agentId','sessionId','runId'].every(k=>id(identity[k]))||!Number.isSafeInteger(identity.epoch)||identity.epoch<0||!['begin','complete','unknown'].every(k=>typeof adapter?.[k]==='function'))throw failure('INVALID_TRANSPORT_CONFIG');
- if(!Array.isArray(allowedOrigins)||!allowedOrigins.every(v=>typeof v==='string')||![maxRequestBytes,maxJsonEvidenceBytes,maxSseEventBytes].every(v=>Number.isSafeInteger(v)&&v>0))throw failure('INVALID_TRANSPORT_CONFIG');
+ if(!Array.isArray(allowedOrigins)||!allowedOrigins.every(v=>typeof v==='string')||![maxRequestBytes,maxJsonEvidenceBytes,maxSseEventBytes,settleTimeoutMs].every(v=>Number.isSafeInteger(v)&&v>0))throw failure('INVALID_TRANSPORT_CONFIG');
  const bound=Object.freeze(Object.fromEntries(['agentId','sessionId','runId','epoch'].map(k=>[k,identity[k]]))),active=new Set(),expectedAuth=Buffer.from('Bearer '+secret);let closed=false,settlementFailures=0;
  const emit=(code,a,status)=>{try{log(code,{requestRef:a?.requestRef,identity:bound,...(Number.isInteger(status)?{httpStatus:status}:{})});}catch{/* Logging cannot change admission or settlement. */}};
  async function handle(req,res){
   const pathname=typeof req.url==='string'?req.url.split('?')[0]:'';
   if(pathname!==routePath)return false;
-  const a={requestRef:randomUUID(),receipts:[],controller:new AbortController(),up:null,interrupted:false};let finish; a.done=new Promise(r=>finish=r);active.add(a);
+  const a={requestRef:randomUUID(),receipts:[],controller:new AbortController(),discard:false};
+  let finish,stopObservation,timer,inspector;
+  a.done=new Promise(r=>finish=r);active.add(a);
   const observe=value=>{if(!value||value.receipt===undefined||value.receipt===null)return;const found=a.receipts.find(r=>Object.is(r.receipt,value.receipt));if(found){if(found.generation!==value.generation)a.contractInvalid=true;}else{a.receipts.push({receipt:value.receipt,generation:value.generation});if(a.receipts.length>1)a.contractInvalid=true;}};
-  const interrupt=()=>{a.interrupted=true;a.controller.abort();a.up?.destroy();};
-  a.stop=()=>{interrupt();res.destroy();req.destroy();};
-  const onClose=()=>{if(!res.writableFinished)interrupt();};res.on('close',onClose);req.on('aborted',interrupt);
+  const detach=()=>a.controller.abort();
+  const onClose=()=>{if(!res.writableFinished)detach();};
+  const abandon=reason=>{a.discard=true;inspector=null;detach();stopObservation?.({reason});};
+  a.stop=()=>{abandon('TRANSPORT_CLOSED');res.destroy();req.destroy();};
+  res.on('close',onClose);res.on('error',detach);req.on('aborted',detach);
   async function unknown(reason){for(const r of a.receipts){try{await adapter.unknown({...r,identity:bound,requestRef:a.requestRef,reason});emit('UNKNOWN_RECORDED',a);}catch{settlementFailures++;emit('SETTLEMENT_FAILED',a);} }a.settled=true;}
   async function complete(evidence){
    if(a.receipts.length!==1||a.contractInvalid){await unknown('ADAPTER_CONTRACT_INVALID');return;}
    try{await adapter.complete({...a.receipts[0],identity:bound,requestRef:a.requestRef,evidence});a.settled=true;emit('COMPLETE',a,evidence.httpStatus);}
-   catch{await unknown('COMPLETE_SETTLEMENT_FAILED');}
+   catch{a.settled=true;settlementFailures++;emit('SETTLEMENT_FAILED',a);}
   }
   try{
    if(closed){deny(res,503);return true;}
@@ -87,27 +98,61 @@ export function createNativeMcpTransport({routePath,secret,identity,adapter,log=
    let lease;
    try{lease=await adapter.begin({identity:bound,requestRef:a.requestRef,httpMethod:req.method,rpcMethod:metadata.rpcMethod,signal:a.controller.signal,onReceipt:observe});observe(lease);}
    catch(error){observe(error);if(a.receipts.length)await unknown('BEGIN_FAILED_AFTER_RECEIPT');deny(res,error?.code==='MCP_RUN_REJECTED'?403:503);emit('BEGIN_REJECTED',a);return true;}
-   if(a.interrupted||closed||res.destroyed||res.socket?.destroyed){await unknown('DOWNSTREAM_GONE_DURING_BEGIN');deny(res,503);return true;}
+   if(a.controller.signal.aborted||closed||res.destroyed||res.socket?.destroyed){await unknown('DOWNSTREAM_GONE_DURING_BEGIN');deny(res,503);return true;}
    if(!lease||a.receipts.length!==1||a.contractInvalid||!generation(lease.generation))throw failure('ADAPTER_CONTRACT_INVALID');
    const snapshot=upstreamSnapshot(lease.upstream,bound);
    if(req.method!=='POST'){await complete({kind:'not-forwarded',httpStatus:405});if(!res.destroyed)res.writeHead(405,{'Allow':'POST'}).end();return true;}
    const headers={...snapshot.headers,'content-type':'application/json',accept:'application/json, text/event-stream','accept-encoding':'identity','content-length':body.length};
    if(req.headers['mcp-protocol-version']!==undefined&&metadata.rpcMethod!=='server/discover')headers['mcp-protocol-version']=req.headers['mcp-protocol-version'];
    res.setTimeout(0);
-   const response=await new Promise((resolve,reject)=>{const up=http.request(snapshot.url,{method:'POST',headers,agent:false},resolve);a.up=up;up.on('error',()=>reject(failure('UPSTREAM_NETWORK_ERROR')));up.end(body);});
-   const status=response.statusCode,type=String(response.headers['content-type']??'').split(';')[0].trim().toLowerCase();
-   if(response.headers['mcp-session-id']!==undefined||response.headers['content-encoding']&&response.headers['content-encoding']!=='identity'||status>=300&&status<400){response.destroy();deny(res,502);await unknown('UNSUPPORTED_UPSTREAM_PROTOCOL');return true;}
-   const outHeaders={};for(const k of ['content-type','content-length','cache-control','retry-after','mcp-protocol-version'])if(response.headers[k]!==undefined)outHeaders[k]=response.headers[k];
-   const inspector=responseEvidence(metadata,type,status,maxJsonEvidenceBytes,maxSseEventBytes);
-   res.writeHead(status,outHeaders);
-   await pipeline(response,new Transform({transform(chunk,encoding,callback){inspector.feed(chunk);callback(null,chunk);}}),res);
-   const evidence=inspector.finish();
-   if(a.interrupted||!evidence)await unknown(a.interrupted?'DOWNSTREAM_DISCONNECTED':'UNVERIFIED_RPC_TERMINAL');else await complete(evidence);
+   const record=fields=>recordObservation?.({...bound,requestRef:a.requestRef,rpcMethod:metadata.rpcMethod,...fields});
+   if(metadata.toolName)record({toolName:metadata.toolName});
+   // A closed client only detaches the response sink. The original request is
+   // observed until it returns or the settlement deadline wins the race.
+   const downstream=()=>!a.discard&&!a.controller.signal.aborted&&!res.destroyed;
+   async function forward(){
+    const response=await new Promise((resolve,reject)=>{
+     const request=http.request(snapshot.url,{method:'POST',headers,agent:false},resolve);
+     request.on('error',()=>reject(failure('UPSTREAM_NETWORK_ERROR')));request.end(body);body=null;
+    });
+    const status=response.statusCode,type=String(response.headers['content-type']??'').split(';')[0].trim().toLowerCase();
+    if(a.discard){response.on('error',()=>{}).resume();return {};}
+    if(response.headers['mcp-session-id']!==undefined||response.headers['content-encoding']&&response.headers['content-encoding']!=='identity'||status>=300&&status<400){
+     response.on('error',()=>{}).resume();deny(res,502);return {reason:'UNSUPPORTED_UPSTREAM_PROTOCOL'};
+    }
+    const outHeaders={};for(const k of ['content-type','content-length','cache-control','retry-after','mcp-protocol-version'])if(response.headers[k]!==undefined)outHeaders[k]=response.headers[k];
+    inspector=responseEvidence(metadata,type,status,maxJsonEvidenceBytes,maxSseEventBytes);
+    if(downstream())res.writeHead(status,outHeaders);
+    for await(const chunk of response){
+     if(a.discard)continue;
+     inspector.feed(chunk);
+     if(downstream()&&!res.write(chunk)){
+      try{await once(res,'drain',{signal:a.controller.signal});}catch{detach();}
+     }
+    }
+    if(a.discard)return {};
+    const evidence=inspector.finish();
+    let delivered=false;
+    if(downstream()){
+     const flushed=finished(res,{cleanup:true});res.end();
+     try{await flushed;delivered=true;}catch{detach();}
+    }
+    if(evidence?.paseoHandshake){
+     delete evidence.paseoHandshake;
+     if(delivered)try{record({handshake:true});}catch{emit('MCP_HANDSHAKE_OBSERVATION_WRITE_FAILED',a);}
+    }
+    return evidence?{evidence}:{reason:'UNVERIFIED_RPC_TERMINAL'};
+   }
+   const limit=new Promise(resolve=>{stopObservation=resolve;timer=setTimeout(()=>abandon(MCP_UPSTREAM_TIMEOUT),settleTimeoutMs);});
+   const {evidence,reason}=await Promise.race([forward(),limit]);
+   clearTimeout(timer);stopObservation=null;
+   if(evidence)await complete(evidence);else await unknown(reason);
+   if(reason===MCP_UPSTREAM_TIMEOUT)res.destroy();
   }catch(error){
-   if(a.receipts.length&&!a.settled)await unknown(a.interrupted?'TRANSPORT_ABORTED':'TRANSPORT_FAILED');
+   if(a.receipts.length&&!a.settled)await unknown(a.controller.signal.aborted?'TRANSPORT_ABORTED':'TRANSPORT_FAILED');
    const status=error?.code==='REQUEST_TOO_LARGE'?413:error?.code==='INVALID_REQUEST'?400:503;deny(res,status);emit('TRANSPORT_FAILED',a,status);
   }finally{
-   req.off('aborted',interrupt);res.off('close',onClose);a.up?.destroy();active.delete(a);finish();
+   clearTimeout(timer);req.off('aborted',detach);res.off('close',onClose);res.off('error',detach);active.delete(a);finish();
   }
   return true;
  }

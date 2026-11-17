@@ -10,6 +10,7 @@ import {sessionIdentityEnvironment} from './agent-launch-runtime.mjs';
 import {mcpOpenSnapshot} from './native-mcp-open.mjs';
 import {readReadyMcpContext} from './native-mcp-context.mjs';
 import {createNativeMcpPrivateStore} from './native-mcp-private-config.mjs';
+import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 export class ManagedBridge{
  constructor({directory,runtimeFile,log,mcpStatusTimeoutMs=10000,mcpContextTimeoutMs=20000}){Object.assign(this,{directory,runtimeFile,log,mcpStatusTimeoutMs,mcpContextTimeoutMs});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load,{mcpServers}={}){
@@ -127,7 +128,7 @@ export class ManagedBridge{
   if(!handoff&&b&&b.state!=='recovery-missing'&&(!this.intent.recoveryRequired||this.intent.restartRequest)&&(!this.intent.restartRequest||b.lastRestartRequest===this.intent.restartRequest&&b.state==='running')){this.intent.recoveryRequired=true;delete this.intent.restartRequest;await this.save();}
   return readStopHandoff(this.directory,this.sid,b);
  }
- async requestResume({restart=false,explicit=false,requestId=randomUUID()}={}){
+ async requestResume({restart=false,explicit=false,requestId=randomUUID(),signal,onMcpWait}={}){
   await recoveryLease(this.directory,this.sid,async()=>{
    await this.assertCurrentOpen();
    const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),b=await readJson(managedPath(this.directory,this.sid));
@@ -135,7 +136,7 @@ export class ManagedBridge{
    this.intent.resumeRequest=requestId;
    if(restart){this.unbound=false;this.committed=true;this.promptRestartRequest=requestId;Object.assign(this.intent,{restartRequest:requestId,restartExplicit:explicit,restartReason:explicit?'explicit':'options',restartTarget:b?{agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,terminalId:b.terminalId,provider:'terminal-claude',resumeSourceRunId:b.recoveryStart?.sourceRunId??b.runId,resumeSessionId:b.freshSession?null:b.claudeSessionId??null}:undefined});}
    await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();await atomicJson(file,this.intent);
-  });return requestId;
+  },{signal,...(restart?{settleMs:MCP_STOP_WAIT_LIMIT_MS,onMcpWait}:{})});return requestId;
  }
  restartReady(b,requestId,fromRunId){
   if(b?.state==='running'&&b.optionsRestartCancelled?.requestId===requestId&&b.optionsRestartCancelled.runId===b.runId)throw Object.assign(Error(b.notice?.text??'有后台任务，本次未切换选项'),{code:'OPTIONS_RESTART_CANCELLED'});

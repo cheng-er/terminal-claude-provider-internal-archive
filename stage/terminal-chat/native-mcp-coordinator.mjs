@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {createNativeMcpPrivateStore} from './native-mcp-private-config.mjs';
 import {createNativeMcpRunAdapter} from './native-run-guard.mjs';
 import {createNativeMcpTransport} from './native-mcp-transport.mjs';
@@ -10,6 +11,7 @@ import {processCreated} from './process-created.mjs';
 import {atomicJson} from './registration.mjs';
 import {readIssuedOpen,sameIssuedOpen} from './recovery-access.mjs';
 import {readCoordinatorLease} from './coordinator-lease.mjs';
+import {PASEO_MCP_READY_WAIT_MS,recordMcpObservation} from './native-mcp-observation.mjs';
 const fail=code=>Object.assign(Error(code),{code});
 const identity=b=>({agentId:b.agentId,sessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch});
 const same=(a,b)=>a&&b&&['agentId','sessionId','runId','epoch'].every(key=>a[key]===b[key]);
@@ -51,11 +53,24 @@ export async function createNativeMcpCoordinator({directory,runtime,url,bootToke
    requireCurrent(id,run);return {generation,upstream:value.upstream};
   },
  });
- const adapter=createMcpAdmissionAdapter({adapter:realAdapter,getAuthority:current});
+ const adapter=createMcpAdmissionAdapter({adapter:realAdapter,getAuthority:current,async beforeBegin({identity:id,rpcMethod},signal){
+  if(rpcMethod!=='initialize'&&rpcMethod!=='tools/list')return;
+  // The owner publishes startup registration only while no receipt is in
+  // flight. Give it that opportunity before reserving the first handshake.
+  const end=Date.now()+PASEO_MCP_READY_WAIT_MS;
+  for(;;){
+   signal.throwIfAborted();
+   const b=JSON.parse(await fs.readFile(path.join(directory,'managed',id.sessionId+'.json'),'utf8'));
+   if(!same(identity(b),id))throw fail('MCP_RUN_REJECTED');
+   if(b.state!=='starting'||!b.launchName)return;
+   if(Date.now()>=end)throw fail('MCP_UPSTREAM_UNAVAILABLE');
+   await sleep(50,undefined,{signal});
+  }
+ }});
  const routeFor=(entry,auth)=>{
   const old=routes.get(auth.routePath);
   if(old){if(!same(old.identity,entry.identity)||!refEqual(old.ref,entry.ref))throw fail('MCP_PRIVATE_ROUTE_CONFLICT');return old;}
-  return {identity:entry.identity,ref:entry.ref,routePath:auth.routePath,transport:createNativeMcpTransport({routePath:auth.routePath,secret:auth.secret,identity:entry.identity,adapter,log})};
+  return {identity:entry.identity,ref:entry.ref,routePath:auth.routePath,transport:createNativeMcpTransport({routePath:auth.routePath,secret:auth.secret,identity:entry.identity,adapter,log,recordObservation:value=>recordMcpObservation(directory,value)})};
  };
  function observeBinding(binding){
   const id=identity(binding),sid=id.sessionId,entry=staged.get(key(id)),open=opens.get(sid),launch=binding.nativeMcpLaunchContext,old=runs.get(sid);

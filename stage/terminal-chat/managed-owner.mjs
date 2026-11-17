@@ -16,11 +16,12 @@ import {retainedArchives,cleanupAttachments} from './attachment-retention.mjs';
 import {promptDraft,stableExitDraft} from './exit-draft.mjs';
 import {visibleRestartTimeoutNotice} from './managed-notice.mjs';
 import {createMcpRefreshScheduler} from './native-mcp-refresh.mjs';
+import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 import {createHash} from 'node:crypto';
 export const managedPath=(dir,sid)=>{if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid))throw Error('Invalid managed session');return path.join(dir,'managed',sid+'.json');};
 export async function readJson(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
 export const STOP_RETRY_LIMIT=3,STOP_RETRY_MS=1000,STOP_DRAIN_MS=15000;
-export const MCP_STOP_WAIT_LIMIT_MS=10*60*1000;
+export {MCP_STOP_WAIT_LIMIT_MS};
 const blockedRunCodes=new Set(['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT','MCP_UPSTREAM_UNAVAILABLE','MCP_OPEN_SUPERSEDED','MCP_OPEN_RECORD_CORRUPT','MCP_PRIVATE_OWNER_MISMATCH','MCP_PRIVATE_ACL_FAILED','MCP_PRIVATE_PATH_INVALID','MCP_PRIVATE_REF_INVALID','MCP_PRIVATE_CORRUPT']);
 export class ManagedSessionErrors extends AggregateError{
  constructor(failures){super(failures.map(row=>row.error),'Managed session reconciliation failed');this.code='MANAGED_SESSION_ERRORS';this.failures=failures;}

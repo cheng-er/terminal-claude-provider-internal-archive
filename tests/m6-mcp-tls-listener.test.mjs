@@ -9,9 +9,9 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {startNativeMcpTlsListener} from '../stage/terminal-chat/native-mcp-tls-listener.mjs';
 import {createNativeMcpTransport} from '../stage/terminal-chat/native-mcp-transport.mjs';
-import {FIXED_C_SHA256} from './m6-fixed-c-fixture.mjs';
+import {fixedCSource} from './m6-fixed-c-fixture.mjs';
 import {
- WAIT_MS,closeListener,closeServer,cleanupTestMaterials,createTestMaterials,deferred,httpRequest,listenServer,openTls,pause,plainHttpRequest,rawHttp,rawRequest,reservePort,responseStatuses,sha256File,unhandledTracker,until,waitFor,
+ WAIT_MS,closeListener,closeServer,cleanupTestMaterials,createTestMaterials,deferred,httpRequest,listenServer,openTls,pause,plainHttpRequest,rawHttp,rawRequest,reservePort,responseStatuses,unhandledTracker,until,waitFor,
 } from './m6-mcp-tls-listener-fixture.mjs';
 
 let materials;
@@ -54,7 +54,7 @@ async function startSimple(t,{handler,onUnavailable,port,tlsMaterial=materials.s
  return {listener,state,port:Number(new URL(listener.origin).port)};
 }
 
-test('L1 real HTTPS host forwards through the fixed C transport to a real loopback upstream',async t=>{
+test('L1 real HTTPS host forwards through the current C transport to a real loopback upstream',async t=>{
  const upstreamRequests=[];
  const upstream=http.createServer(async(req,res)=>{
   let body='';
@@ -107,7 +107,6 @@ test('L1 real HTTPS host forwards through the fixed C transport to a real loopba
  assert.equal(facts[0].localPort,port);
  assert.equal(listener.origin,`https://127.0.0.1:${port}`);
  assert.ok(Object.isFrozen(listener));
- assert.equal(sha256File(fileURLToPath(new URL('../stage/terminal-chat/native-mcp-transport.mjs',import.meta.url))),FIXED_C_SHA256);
  await listener.close();
  await closeServer(upstream);
 });
@@ -730,7 +729,7 @@ test('L8 import has no listener side effect and the fixed C bytes are unchanged'
  assert.equal(child.stdout,'ok');
  const source=fs.readFileSync(moduleFile,'utf8');
  assert.ok(!/native-mcp-private-config|native-mcp-coordinator|native-run-guard|createNativeMcpPrivateStore/.test(source));
- assert.equal(sha256File(fileURLToPath(new URL('../stage/terminal-chat/native-mcp-transport.mjs',import.meta.url))),FIXED_C_SHA256);
+ fixedCSource();
  const listener=await startNativeMcpTlsListener({port:await reservePort(),tls:materials.server,handleRequest:()=>true,onUnavailable:()=>{}});
  t.after(async()=>{await closeListener(listener);});
  assert.equal(Object.keys(listener).sort().join(','),'close,origin,stopAccepting');

@@ -23,6 +23,26 @@ test('G1/G8 FIFO, two captures, exact paste/Enter and stable duplicate IDs',asyn
  assert.ok(entries.every(e=>e.state==='delivered'));h.enqueue('m0','m0');assert.equal(h.q.state.entries.length,5);await h.q.step();assert.equal(h.writes.length,10);
  assert.equal(Object.keys(h.q.state.recordMap).length,5);await h.q.close();
 });
+test('first managed paste waits for the run MCP tool table, then sends each entry once',async()=>{
+ let state='pending';const h=harness({paseoMcpStatus:()=>state});
+ try{
+  h.enqueue('first tool prompt','first');h.enqueue('second tool prompt','second');
+  await h.q.step();assert.deepEqual(h.writes,[]);
+  state='ready';await h.q.step();await h.q.step();
+  assert.deepEqual(h.writes.map(w=>w.data),['\x1b[200~first tool prompt\x1b[201~','\r','\x1b[200~second tool prompt\x1b[201~','\r']);
+ }finally{await h.q.close();}
+});
+for(const mode of ['timeout','failed'])test('first paste warns once when MCP readiness '+mode,async()=>{
+ let state='pending';const h=harness({paseoMcpStatus:()=>state});
+ try{
+  h.enqueue('send once','first');await h.q.step();assert.deepEqual(h.writes,[]);
+  if(mode==='timeout')h.advance(20001);else state='failed';
+  await h.q.step();h.enqueue('next','second');await h.q.step();
+  assert.equal(h.updates.filter(u=>u.content?.text==='Paseo 工具未就绪，本轮 Claude 可能看不到 Paseo 工具').length,1);
+  assert.equal(h.writes.filter(w=>w.data.includes('send once')).length,1);
+  assert.equal(h.writes.filter(w=>w.data.includes('next')).length,1);
+ }finally{await h.q.close();}
+});
 test('G3/G4/G5/G6 unsafe screen queues; second check rejects race; expiry and end write nothing',async()=>{
  const h=harness();const e=h.enqueue();let n=0;h.q.inspect=async()=>++n===1?{ready:true,sessionId:'s',transcriptPath:h.file}:{ready:false,reason:'menu'};
  await h.q.step();assert.equal(h.writes.length,0);assert.equal(e.state,'queued');assert.equal(e.reason,'菜单或确认框');

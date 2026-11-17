@@ -7,6 +7,7 @@ import {localCommand,compactionTitle} from './local-command.mjs';
 import {takeoverGate} from './takeover-state.mjs';
 import {buildPromptText} from './attachments.mjs';
 import {userContentText} from './pasted-content.mjs';
+import {PASEO_MCP_READY_WAIT_MS} from './native-mcp-observation.mjs';
 const compactionStarted=e=>e.startOffset!==undefined||e.attemptAt!==undefined||['writing','verifying','delivered','unverified'].includes(e.state);
 
 export const FAST_RECEIPT_MS=3000;
@@ -112,10 +113,10 @@ export function cleanupDeliveryFiles(directory,{runId,olderThanMs}={}){
  return removed;
 }
 export class DeliveryQueue{
- constructor({directory,terminalId,runId,managed=false,inspect,write,emit,inputInvalidated=()=>false,log=()=>{},now=Date.now,verifyMs=20000,pollMs=1000,pause=ms=>new Promise(r=>setTimeout(r,ms)),retainMs=7*24*3600*1000,retainCount=500,archiveCount=2000,lifecycle=false}){
+ constructor({directory,terminalId,runId,managed=false,inspect,write,emit,paseoMcpStatus,inputInvalidated=()=>false,log=()=>{},now=Date.now,verifyMs=20000,pollMs=1000,pause=ms=>new Promise(r=>setTimeout(r,ms)),retainMs=7*24*3600*1000,retainCount=500,archiveCount=2000,lifecycle=false}){
   this.lifecycle=lifecycle;
   this.managed=managed;
-  Object.assign(this,{directory,terminalId,runId,inspect,write,emit,inputInvalidated,log,now,verifyMs,pollMs,pause,retainMs,retainCount,archiveCount});
+  Object.assign(this,{directory,terminalId,runId,inspect,write,emit,paseoMcpStatus,inputInvalidated,log,now,verifyMs,pollMs,pause,retainMs,retainCount,archiveCount});
   this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;this.receiptTimers=new Map();this.queuedChecks=new Map();this.endedChecks=new Map();
   try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
   catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
@@ -293,6 +294,15 @@ export class DeliveryQueue{
  }
  async checkDirectMenus(ids){return withTerminalLease(this.directory,this.terminalId,async()=>{if(this.closed||this.paused||takeoverGate(this.directory,this.terminalId,this.runId)||archived(this.directory,this.terminalId,this.runId))return false;const e=this.state.entries.findLast(e=>ids?.includes(e.id)&&['verifying','delivered'].includes(e.state));return e?this.closeDirectMenu(e):false;});}
  async step(){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId))return;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');for(const e of this.state.entries.filter(e=>e.state==='verifying'&&e.claudeQueuedAt!==undefined))this.settle(e,'unverified','对话已归档，排队消息尚未核实；请检查对话记录');return;}return this.stepOwned();});}
+ canPasteWithPaseoMcp(){
+  if(!this.paseoMcpStatus||this.state.paseoMcpGate==='passed'||Object.keys(this.state.transcriptStarted??{}).length)return true;
+  this.paseoMcpDeadline??=this.now()+PASEO_MCP_READY_WAIT_MS;
+  const status=this.paseoMcpStatus();
+  if(status==='pending'&&this.now()<this.paseoMcpDeadline)return false;
+  this.state.paseoMcpGate='passed';this.save();
+  if(status!=='ready')this.emit({sessionUpdate:'agent_message_chunk',messageId:'paseo-mcp-not-ready-'+this.runId,content:{type:'text',text:'Paseo 工具未就绪，本轮 Claude 可能看不到 Paseo 工具'}});
+  return true;
+ }
  async stepOwned(){
   if(this.paused||this.closed)return;
   const e=this.state.entries.find(active);if(!e)return;
@@ -309,6 +319,7 @@ export class DeliveryQueue{
    if(!second.ready){if(second.reason==='ended')this.settle(e,'expired',reasons.ended);else{e.reason=reasons[second.reason]??second.reason;this.save();this.card(e);}return;}
    if(first.sessionId!==second.sessionId||first.transcriptPath!==second.transcriptPath){e.reason='会话正在切换';this.save();this.card(e);return;}
    if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');return;}
+   if(!this.canPasteWithPaseoMcp())return;
    try{
     e.transcriptPath=second.transcriptPath;e.sessionId=second.sessionId;
     try{e.startOffset=fs.statSync(e.transcriptPath).size;}catch(err){if(err.code!=='ENOENT')throw err;if(!first.awaitingTranscript||!second.awaitingTranscript||this.state.transcriptStarted?.[e.sessionId]){e.reason=this.managed?'会话记录尚未出现，请用 /restart-terminal 检查并重试':'会话记录尚未出现，请到原终端检查 Claude 会话后重试';this.card(e);return;}e.startOffset=0;e.awaitingTranscript=true;}

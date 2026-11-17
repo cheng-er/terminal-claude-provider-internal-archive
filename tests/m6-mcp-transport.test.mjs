@@ -101,13 +101,44 @@ test('matched JSON-RPC error is a terminal error, never a retry instruction',asy
 test('redirect is not followed and does not disclose Location',async t=>{const f=await fixture(t,{upstream:async(req,res)=>res.writeHead(307,{Location:'http://127.0.0.1:1/private'}).end()});const r=await f.request();await f.settled();assert.equal(r.status,502);assert.equal(r.headers.location,undefined);assert.equal(f.calls.length,1);assert.equal([...f.receipts.values()][0].phase,'unknown');});
 test('upstream session id is rejected rather than carried into another generation',async t=>{const f=await fixture(t,{upstream:async(req,res)=>res.writeHead(200,{'content-type':'application/json','Mcp-Session-Id':'unsupported'}).end('{}')});assert.equal((await f.request()).status,502);await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');});
 test('begin receipt survives an exception and logs never contain network errors/secrets',async t=>{const f=await fixture(t,{adapter:{begin:async()=>{throw Error('private '+upperSecret+' http://private.invalid');}}});assert.equal((await f.request()).status,503);await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,0);assert.ok(!JSON.stringify(f.logs).includes(upperSecret));assert.ok(!JSON.stringify(f.logs).includes('private.invalid'));});
-test('complete and unknown failures preserve the original in-flight receipt',async t=>{const f=await fixture(t,{adapter:{expectedCloseFailure:true,complete:async()=>{throw Error(upperSecret);},unknown:async()=>{throw Error(localSecret);}}});await f.request();await pause(20);assert.equal([...f.receipts.values()][0].phase,'in-flight');assert.deepEqual(f.events,['begin','complete','unknown']);assert.ok(f.logs.some(row=>JSON.stringify(row).includes('SETTLEMENT_FAILED')));assert.ok(!JSON.stringify(f.logs).includes(localSecret));assert.ok(!JSON.stringify(f.logs).includes(upperSecret));await assert.rejects(waitFor(f.transport.close(),'close failed settlement'),{code:'MCP_SETTLEMENT_FAILED'});});
+test('a failed unknown write preserves the original in-flight receipt',async t=>{const f=await fixture(t,{upstream:async(req,res)=>res.writeHead(200,{'content-type':'application/json'}).end('{}'),adapter:{expectedCloseFailure:true,unknown:async()=>{throw Error(localSecret);}}});await f.request();await assert.rejects(waitFor(f.transport.close(),'close failed settlement'),{code:'MCP_SETTLEMENT_FAILED'});assert.equal([...f.receipts.values()][0].phase,'in-flight');assert.deepEqual(f.events,['begin','unknown']);assert.ok(f.logs.some(row=>JSON.stringify(row).includes('SETTLEMENT_FAILED')));assert.ok(!JSON.stringify(f.logs).includes(localSecret));});
 test('downstream abort before begin returns still settles every persisted receipt unknown',async t=>{
  const gate=deferred(),started=deferred();const f=await fixture(t,{adapter:{begin:async()=>{started.resolve();await gate.promise;}}});
  try{const client=http.request({host:'127.0.0.1',port:f.lower.address().port,path:routePath,method:'POST',headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json'}});client.on('error',()=>{});client.end(rpc());await waitFor(started.promise,'begin started');client.destroy();await pause(10);gate.resolve();await f.settled();assert.equal(f.calls.length,0);assert.equal([...f.receipts.values()][0].phase,'unknown');}finally{gate.resolve();}
 });
 test('handler close during begin cannot forget a receipt or start upstream traffic',async t=>{
  const gate=deferred(),started=deferred();const f=await fixture(t,{adapter:{begin:async()=>{started.resolve();await gate.promise;}}});try{const client=f.request().catch(()=>null);await waitFor(started.promise,'begin started');const closed=f.transport.close();gate.resolve();await waitFor(closed,'close during begin');await client;assert.equal(f.calls.length,0);assert.equal([...f.receipts.values()][0].phase,'unknown');}finally{gate.resolve();}
+});
+test('disconnect after forwarding preserves the original upstream and settles its later response',async t=>{
+ const received=deferred(),release=deferred();let disconnected=false;
+ const f=await fixture(t,{upstream:async(req,res,msg)=>{
+  res.on('close',()=>{disconnected=!res.writableFinished;});received.resolve();await release.promise;
+  res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:msg.id,result:{ok:true}}));
+ }});
+ const client=http.request({host:'127.0.0.1',port:f.lower.address().port,path:routePath,method:'POST',headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json'}});
+ client.on('error',()=>{});client.end(rpc());
+ try{
+  await waitFor(received.promise,'business request reached upstream');client.destroy();
+  await pause(30);const [receipt]=f.receipts.values();assert.equal(receipt.phase,'in-flight');
+  release.resolve();await f.settled();
+  assert.equal(receipt.phase,'complete');assert.equal(receipt.evidence.kind,'rpc-result');
+  assert.equal(disconnected,false);assert.equal(f.calls.length,1);
+ }finally{release.resolve();}
+});
+test('a business deadline settles unknown without disconnecting or repeating the original upstream',async t=>{
+ const received=deferred(),release=deferred(),finished=deferred();let disconnected=false;
+ const f=await fixture(t,{options:{settleTimeoutMs:50},upstream:async(req,res,msg)=>{
+  res.on('close',()=>{disconnected=!res.writableFinished;});received.resolve();await release.promise;
+  res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:msg.id,result:{ok:true}}),()=>finished.resolve());
+ }});
+ const client=f.request().catch(error=>error);
+ try{
+  await waitFor(received.promise,'deadline request reached upstream');await f.settled();const [receipt]=f.receipts.values();
+  assert.equal(receipt.phase,'unknown');assert.equal(receipt.reason,'MCP_UPSTREAM_TIMEOUT');
+  assert.equal(disconnected,false);assert.equal(f.calls.length,1);
+  release.resolve();await waitFor(finished.promise,'late upstream response');
+  assert.deepEqual(f.events,['begin','unknown']);assert.equal(receipt.phase,'unknown');
+ }finally{release.resolve();await client;}
 });
 test('downstream disconnect and handler shutdown of a long stream never imply cancellation',async t=>{
  const opened=deferred();const f=await fixture(t,{upstream:async(req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write(': keepalive\n\n');opened.resolve();}});const client=f.request().catch(()=>null);await waitFor(opened.promise,'SSE opened');assert.equal(f.state.lock,false);assert.equal([...f.receipts.values()][0].phase,'in-flight');await waitFor(f.transport.close(),'close long stream');await client;assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,1);
@@ -126,12 +157,17 @@ test('begin can return a structured receipt on failure even without onReceipt no
 test('a broken adapter reporting two persisted receipts cannot make the handler forget either',async t=>{
  let extra;const f=await fixture(t,{adapter:{begin:async(c,lease)=>{extra={ref:'extra'};f.receipts.set(extra,{phase:'in-flight',generation:lease.generation});c.onReceipt({receipt:extra,generation:lease.generation});}}});assert.equal((await f.request()).status,503);await f.settled();assert.equal(f.receipts.size,2);assert.ok([...f.receipts.values()].every(r=>r.phase==='unknown'));assert.equal(f.calls.length,0);
 });
-test('a failed complete falls back to unknown rather than claiming settlement success',async t=>{
- const f=await fixture(t,{adapter:{complete:async()=>{throw Error(upperSecret);}}});await f.request();await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.deepEqual(f.events,['begin','complete','unknown']);
+test('a failed complete write preserves the original in-flight receipt',async t=>{
+ const f=await fixture(t,{adapter:{expectedCloseFailure:true,complete:async()=>{throw Error(upperSecret);}}});await f.request();await assert.rejects(f.transport.close(),{code:'MCP_SETTLEMENT_FAILED'});assert.equal([...f.receipts.values()][0].phase,'in-flight');assert.deepEqual(f.events,['begin','complete']);assert.ok(!JSON.stringify(f.logs).includes(upperSecret));
 });
-test('downstream independently disconnecting from a long SSE call is unknown',async t=>{
- const opened=deferred();const f=await fixture(t,{upstream:async(req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write(': waiting\n\n');opened.resolve();}});
- const client=http.request({host:'127.0.0.1',port:f.lower.address().port,path:routePath,method:'POST',headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json'}},res=>{res.on('data',()=>res.destroy());res.on('error',()=>{});});client.on('error',()=>{});client.end(rpc());await waitFor(opened.promise,'disconnect SSE opened');await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,1);
+test('downstream disconnect during SSE still settles the original terminal event',async t=>{
+ const disconnected=deferred(),release=deferred();const f=await fixture(t,{upstream:async(req,res,msg)=>{
+  res.writeHead(200,{'content-type':'text/event-stream'});res.write(': waiting\n\n');await release.promise;
+  res.end('data: '+JSON.stringify({jsonrpc:'2.0',id:msg.id,result:{ok:true}})+'\n\n');
+ }});
+ const client=http.request({host:'127.0.0.1',port:f.lower.address().port,path:routePath,method:'POST',headers:{Authorization:'Bearer '+localSecret,'Content-Type':'application/json'}},res=>{res.on('data',()=>{res.destroy();disconnected.resolve();});res.on('error',()=>{});});client.on('error',()=>{});client.end(rpc());
+ try{await waitFor(disconnected.promise,'client detached from SSE');release.resolve();await f.settled();assert.equal([...f.receipts.values()][0].phase,'complete');assert.equal(f.calls.length,1);}
+ finally{release.resolve();}
 });
 test('a genuinely truncated upstream HTTP stream never completes a receipt',async t=>{
  const f=await fixture(t,{upstream:async(req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write('data: {"jsonrpc":"2.0",');setImmediate(()=>res.destroy());}});await f.request().catch(()=>null);await f.settled();assert.equal([...f.receipts.values()][0].phase,'unknown');assert.equal(f.calls.length,1);

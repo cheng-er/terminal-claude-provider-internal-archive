@@ -6,6 +6,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import http from 'node:http';
 import {createNativeMcpRunAdapter,nativeRunStatus,withNativeRunChange,reconcileNativeSend,withNativeRunLease,assertNativeRunLease,withNativeAdmissionRecord} from '../stage/terminal-chat/native-run-guard.mjs';
+import {paseoMcpReadiness,recordMcpObservation} from '../stage/terminal-chat/native-mcp-observation.mjs';
 
 const root=path.resolve('artifacts/m6-b/mcp-guard-'+process.pid+'-'+Date.now());
 function fixture(extra={}){
@@ -59,6 +60,24 @@ test('settlement checks receipt identity request and generation, and is idempote
  await complete(f,r);await complete(f,r);
  await assert.rejects(()=>complete(f,r,{evidence:{kind:'rpc-error',httpStatus:200,rpcId:1}}),{code:'MCP_RECEIPT_MISMATCH'});
  assert.equal(nativeRunStatus(f.context)[0].result,'mcp-complete');
+});
+test('Paseo readiness requires both handshake responses from the bound run and generation',async()=>{
+ const f=fixture(),binding={...f.identity,acpSessionId:f.identity.sessionId,nativeMcpLaunchContext:{runConfig:{id:'run-config'},openGeneration:'open:1'}};
+ const handshake={kind:'rpc-result',httpStatus:200,rpcId:1,responseBytes:40};
+ const record=async(rpcMethod,evidence,observed=false)=>{
+  const requestRef=randomUUID(),lease=await begin(f,{rpcMethod,requestRef});
+  if(observed)recordMcpObservation(f.directory,{...f.identity,requestRef,rpcMethod,handshake:true});
+  await complete(f,{...lease,requestRef},{evidence});
+ };
+ assert.equal(paseoMcpReadiness(f.directory,binding),'pending');
+ await record('initialize',handshake,true);assert.equal(paseoMcpReadiness(f.directory,binding),'pending');
+ await record('tools/list',{kind:'rpc-error',httpStatus:200,rpcId:1,responseBytes:20});
+ assert.equal(paseoMcpReadiness(f.directory,binding),'failed');
+ await record('tools/list',handshake,true);assert.equal(paseoMcpReadiness(f.directory,binding),'ready');
+ for(const change of [{runId:'next'},{epoch:2},{nativeMcpLaunchContext:{...binding.nativeMcpLaunchContext,openGeneration:'open:2'}}]){
+  assert.equal(paseoMcpReadiness(f.directory,{...binding,...change}),'pending');
+ }
+ assert.equal(paseoMcpReadiness(f.directory,{...binding,nativeMcpLaunchContext:undefined}),'ready');
 });
 test('begin fails closed before disk for pending old generation and invalid upstream snapshots',async()=>{
  for(const state of ['pending','revoked']){const f=fixture();f.setCurrent({identity:f.identity,generation:1,state});await assert.rejects(()=>begin(f),{code:'MCP_RUN_REJECTED'});assert.deepEqual(nativeRunStatus(f.context),[]);}

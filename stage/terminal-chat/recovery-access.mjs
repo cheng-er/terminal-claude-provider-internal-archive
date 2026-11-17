@@ -31,7 +31,7 @@ export function nativeRunChangeBlocked(directory,sid){
  const pending=pendingReceipts(directory,sid);if(!pending.length)return null;
  const row=pending[0];return Object.freeze({channel:row.channel??null,phase:row.phase,inflightMcp:inflightMcp(row)});
 }
-export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,settleMs=5000}={}){
+export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,settleMs=5000,onMcpWait}={}){
  const context={directory,sessionId:sid},deadline=Date.now()+Math.max(0,settleMs);
  for(;;){
   const outcome=await withNativeRunLease(context,async lease=>{
@@ -41,6 +41,7 @@ export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,set
    return {ran:false,row:pending[0]};
   },{waitMs,signal});
   if(outcome.ran)return outcome.value;
+  onMcpWait?.(outcome.row);onMcpWait=null;
   if(Date.now()>=deadline)throw unresolvedResult(outcome.row);
   await abortablePause(Math.min(50,Math.max(1,deadline-Date.now())),signal);
  }

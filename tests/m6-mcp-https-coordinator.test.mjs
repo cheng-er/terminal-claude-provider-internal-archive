@@ -114,6 +114,20 @@ test('G5 a pending HTTPS target has no admission until the binding commit',async
  const after=await h.httpsRequest({routePath:auth.routePath,secret:auth.secret,body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/list'})});assert.equal(after.status,200);
 });
 
+test('startup discovery leaves registration free to publish before reserving its receipt',async t=>{
+ const h=await makeHttpsCoordinator(t),{intent}=await h.formal();
+ const binding=await h.accept({agentId:'actor',acpSessionId:h.sid,state:'new',epoch:0},intent);
+ const starting={...binding,runId:'run-discovery',epoch:1,state:'starting',launchName:'terminal-claude-run-discovery'};
+ const launch=await h.prepare(starting);starting.nativeMcpLaunchContext=launch;await h.commit(starting);
+ const auth=await h.authFor(launch.runConfig,starting);
+ const pending=h.httpsRequest({routePath:auth.routePath,secret:auth.secret,body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize'})});
+ void pending.catch(()=>{});
+ await new Promise(resolve=>setTimeout(resolve,150));
+ assert.equal(h.upstreamHits(),0);assert.deepEqual(nativeRunStatus({directory:h.directory,sessionId:h.sid}),[]);
+ await h.commit({...starting,state:'running'});
+ assert.equal((await pending).status,200);assert.equal(h.upstreamHits(),1);
+});
+
 test('G6 an in-flight HTTPS flow is settled before close resolves',async t=>{
  const h=await makeHttpsCoordinator(t,{upstreamDelayMs:400}),{intent}=await h.formal();
  let binding={agentId:'actor',acpSessionId:h.sid,state:'new',epoch:0};

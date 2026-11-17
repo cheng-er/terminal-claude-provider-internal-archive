@@ -16,7 +16,7 @@ import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
 import {Activity} from './activity.mjs';
 import {Streaming} from './streaming.mjs';
 import {ManagedBridge,notice as resumeNotice} from './managed-bridge.mjs';
-import {missingRecoveryNotice} from './recovery-access.mjs';
+import {inflightMcpReceipts,missingRecoveryNotice} from './recovery-access.mjs';
 import {InteractionBridge,pendingInteraction} from './interactions.mjs';
 import {discoverCommands,routeCommand,handleSettingsCommand,commandNotice,forwardNotice,NativeCommands} from './commands.mjs';
 import {LocalOutputChoices} from './local-command.mjs';
@@ -29,6 +29,8 @@ import {throwIfCancelled,pauseControl} from './control.mjs';
 import {TitleSync} from './title-sync.mjs';
 import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
 import {traditionalConfigOptions,confirmTraditionalConfig} from './traditional-config.mjs';
+import {nativeRunStatus} from './native-run-guard.mjs';
+import {MCP_UPSTREAM_TIMEOUT,paseoMcpReadiness,readMcpObservation,validMcpToolName} from './native-mcp-observation.mjs';
 const insideInstall=p=>{const rel=path.relative(import.meta.dirname,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
 function runtimeSettings(){
  const parent=path.dirname(import.meta.dirname),files=[];
@@ -285,6 +287,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
  let inputBinding;
  const connectionEvidence=new WeakMap();
  delivery=new DeliveryQueue({directory,terminalId,runId,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false,log,emit:deliveryUpdate,
+  paseoMcpStatus:managed?()=>readPaseoMcpReadiness(sid,boundRunId):undefined,
   inputInvalidated:()=>{
    if(inputBinding?.invalidated||terminalId!==boundTerminalId||runId!==boundRunId||terminalClient!==inputBinding?.client||terminalClient?.isConnected===false)return true;
    if(inputBinding?.connection.losses!==inputBinding?.losses)return true;
@@ -334,10 +337,50 @@ async function deliverManagedNotice(binding,suffix=''){
   await managed.acknowledgeNotice(event.id);return true;
  }finally{noticeInFlight.delete(event.id);}
 }
+function readPaseoMcpReadiness(sid,expectedRun){
+ try{
+  const b=JSON.parse(fs.readFileSync(path.join(directory,'managed',sid+'.json'),'utf8'));
+  if(b.acpSessionId!==sid||b.runId!==expectedRun||b.agentId!==managed.intent?.agentId)return 'pending';
+  return paseoMcpReadiness(directory,b);
+ }catch(error){
+  log('paseo-mcp-readiness-error',{code:error.code??'INVALID_MCP_READINESS'});return 'failed';
+ }
+}
+const mcpWaitNotices=new Set(),mcpTimeoutNotices=new Set();
+let mcpTimeoutCheckAt=0;
+function mcpCallLabel(row){
+ if(row.rpcMethod==='initialize')return 'Paseo initialize';
+ if(row.rpcMethod==='tools/list')return 'Paseo tools/list';
+ try{const name=readMcpObservation(directory,row)?.toolName;if(validMcpToolName(name))return name;}
+ catch(error){log('paseo-mcp-observation-read-error',{code:error.code??'INVALID_MCP_OBSERVATION'});}
+ return row.rpcMethod==='tools/call'?'Paseo 工具（名称不可用）':'Paseo MCP 请求';
+}
+function announceMcpWait(action,row){
+ if(!row&&managed?.sid&&runId){
+  try{row=inflightMcpReceipts(directory,managed.sid).find(item=>item.runId===runId&&item.agentId===managed.intent?.agentId);}
+  catch(error){log('paseo-mcp-wait-read-error',{code:error.code??'INVALID_MCP_RECEIPT'});return;}
+ }
+ if(!row)return;
+ const id='mcp-wait-'+action+'-'+row.attemptId;
+ if(mcpWaitNotices.has(id))return;
+ mcpWaitNotices.add(id);
+ const label=mcpCallLabel(row);
+ text(id,action==='停止'? `终端正在停止本轮，Paseo 仍在等待 ${label} 返回并记下结果。请勿重复调用。`:`正在等待 ${label} 返回并结算，之后才能重启终端。请勿重复调用。`);
+}
+async function showMcpTimeouts(){
+ if(Date.now()<mcpTimeoutCheckAt)return;
+ mcpTimeoutCheckAt=Date.now()+1000;
+ const rows=nativeRunStatus({directory,sessionId:managed.sid});
+ for(const row of rows){
+  if(row.agentId!==managed.intent.agentId||row.channel!=='mcp'||row.phase!=='unknown'||row.errorCode!==MCP_UPSTREAM_TIMEOUT||mcpTimeoutNotices.has(row.attemptId))continue;
+  await displayNotice('paseo-mcp-timeout-'+row.attemptId,`Paseo 调用 ${mcpCallLabel(row)} 于 ${row.startedAt} 发起。已超过等待上限，结果尚未确认。请在 Paseo 按工具和发起时间核对实际结果（如创建子任务，请检查父会话下的子任务），核对前请勿重试。`);
+  mcpTimeoutNotices.add(row.attemptId);
+ }
+}
 async function pollManaged(){
  if(!managed?.sid||managed.unbound||!managed.intent?.agentId||managedPolling)return;managedPolling=true;
  let rebindBefore;
- try{const b=await managed.binding();if(!b)return;
+ try{await showMcpTimeouts();const b=await managed.binding();if(!b)return;
   const takeover=readTakeover(directory,managed.sid),restored=takeover?.recovery?.hiddenRestartCompleted||takeover?.recovery?.inPlaceRestored,takeoverText=restored?null:takeover?.visibleExited?'终端里的 Claude 已退出，请用 /restart-terminal 切回隐藏模式':takeover?.failure?.notice??(takeover&&blocksDelivery(takeover)?'正在接管终端，新的消息暂不接收':null);
   const takeoverEvent=takeover&&JSON.stringify([takeover.operation,takeover.visibleExited?'visible-exit':takeover.failure?.id??(takeover.failure?'legacy-failure':'pending')]);
   if(takeoverText&&takeoverNotice!==takeoverEvent&&managed.intent.takeoverNoticeAck!==takeoverEvent){await displayNotice('takeover-status-'+takeoverEvent,takeoverText);await managed.acknowledgeTakeover(takeoverEvent);takeoverNotice=takeoverEvent;}
@@ -367,7 +410,7 @@ function watchManaged(){if(managed.unbound||!managed.intent?.agentId)return;if(!
 async function readyManaged(restart=false,signal,explicit=false){
  throwIfCancelled(signal);
  let restartRequest;const before=await managed.binding();throwIfCancelled(signal);
- if(restart){throwIfCancelled(signal);const requestId=randomUUID();currentPrompt.noticeOperation=requestId;restartRequest=await managed.requestResume({restart:true,explicit,requestId});currentPrompt.noticeOperation=restartRequest;watchManaged();}
+ if(restart){throwIfCancelled(signal);const requestId=randomUUID();currentPrompt.noticeOperation=requestId;restartRequest=await managed.requestResume({restart:true,explicit,requestId,signal,onMcpWait:row=>announceMcpWait('重启',row)});currentPrompt.noticeOperation=restartRequest;watchManaged();}
  await pollManaged();let b=await managed.binding();if(b?.state==='recovery-missing'&&!restart)throw Error(b.error);if(['stopped','start-failed','close-timeout'].includes(b?.state)){throwIfCancelled(signal);await managed.requestResume();}
  const restartFromRunId=managed.intent.restartTarget?.runId??before?.runId;
  const end=Date.now()+40000;
@@ -378,7 +421,7 @@ let queue=Promise.resolve(),cancelEpoch=0,currentPrompt;
 async function fastCancel(message){
  if(message.params?.sessionId&&message.params.sessionId!==sessionId){if(message.id!==undefined)send({jsonrpc:'2.0',id:message.id,error:{code:-32602,message:'Session identity mismatch'}});return;}
  cancelEpoch++;currentPrompt?.controller.abort();log('in',acpSummary(message));
- try{await activity?.cancel();if(message.id!==undefined)result(message.id,{});}catch(e){log('cancel-error',{error:String(e)});if(message.id!==undefined)send({jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
+ try{announceMcpWait('停止');await activity?.cancel();if(message.id!==undefined)result(message.id,{});}catch(e){log('cancel-error',{error:String(e)});if(message.id!==undefined)send({jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
 }
 readline.createInterface({input:process.stdin}).on('line',line=>{
  // Reverse RPC responses cannot wait behind an outstanding prompt or restart.
@@ -424,6 +467,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
     }
     if(managed&&await managed.hasPendingOptions()){
      clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;
+     announceMcpWait('重启');
      const end=Date.now()+1800000;
      while(activity?.active||pendingInteraction(directory,runId)||(await delivery.inspect()).busy){throwIfCancelled(signal);if(Date.now()>=end)throw Error('仍在等待本轮结束或审批/提问，请处理后重发');await pauseControl(100,signal);}
      throwIfCancelled(signal);const prior=(await managed.binding())?.effectiveOptions??{},labels={effort:'思考强度',model:'模型',mode:'权限模式'},changed=Object.keys(labels).filter(k=>prior[k]!==managed.options[k]).map(k=>labels[k]+' '+managed.options[k]);
