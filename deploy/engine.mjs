@@ -7,7 +7,7 @@ import {userInfo} from 'node:os';
 import {sha,fail,protect,inventory,ports,assertOpenSsl,provision,withRegistryLock,processIdentity,installTransactionSignals,canonicalPath} from './platform.mjs';
 export {assertOpenSsl,withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
-export const CANDIDATE_FILE_COUNT=394;
+export const CANDIDATE_FILE_COUNT=398;
 const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
 const requiredPaths=['home','source','state','registry','install','backup','evidence','privateRoot','paseoInstallRoot','oldRuntime','settings','config','legacyManifest','reviewedCli','nodePath','claudePath'];
 const bytes=f=>{try{return fs.readFileSync(f);}catch(e){if(e.code==='ENOENT')return null;throw e;}};

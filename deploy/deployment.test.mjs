@@ -175,8 +175,8 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   const s = fixture(t);
   const manifest = JSON.parse(fs.readFileSync(path.join(repo,'deploy/candidate-manifest.json'),'utf8'));
   assert.equal(manifest.base, m.BASE);
-  assert.equal(Object.keys(manifest.files).length, 394);
-  assert.equal(m.CANDIDATE_FILE_COUNT, 394);
+  assert.equal(Object.keys(manifest.files).length, 398);
+  assert.equal(m.CANDIDATE_FILE_COUNT, 398);
 
   // New manifest against integrated tree passes.
   assert.equal((await m.preflight(s,options)).ok, true);
@@ -200,7 +200,7 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   fs.writeFileSync(path.join(tamperedSource,'unlisted.mjs'),'');
   await assert.rejects(m.preflight({...s,source:tamperedSource},options),/CANDIDATE_FILES/);
 
-  // Scratch deploy copy proves old 306-file manifest fails on the new tree, and empty/wrong-count manifests fail closed.
+  // Scratch deploy copy proves old 310-file manifest fails on the new tree, and empty/wrong-count manifests fail closed.
   const scratchDeploy = path.join(s.rehearsalRoot,'scratch-deploy');
   fs.mkdirSync(scratchDeploy,{recursive:true});
   fs.copyFileSync(path.join(repo,'deploy/platform.mjs'),path.join(scratchDeploy,'platform.mjs'));
@@ -214,14 +214,14 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   const emptyMod = await import(pathToFileURL(path.join(scratchDeploy,'engine.mjs')).href+'?case=empty');
   await assert.rejects(emptyMod.preflight(s,options),/CANDIDATE_MANIFEST/);
 
-  // 393-file manifest with current BASE fails CANDIDATE_MANIFEST.
+  // 397-file manifest with current BASE fails CANDIDATE_MANIFEST.
   fs.writeFileSync(path.join(scratchDeploy,'candidate-manifest.json'),JSON.stringify({base:m.BASE,files:oldFiles}));
   const shortMod = await import(pathToFileURL(path.join(scratchDeploy,'engine.mjs')).href+'?case=short');
   await assert.rejects(shortMod.preflight(s,options),/CANDIDATE_MANIFEST/);
 
-  // Old 393-file manifest with old BASE and old engine count=393 fails CANDIDATE_FILES against new 394-file tree.
+  // Old 397-file manifest with old BASE and old engine count=397 fails CANDIDATE_FILES against new 398-file tree.
   const oldBase = '9cbac6f62a4a5660bec87dccdd1e4ee7316909dd';
-  fs.writeFileSync(path.join(scratchDeploy,'engine.mjs'),origEngine.replace(m.BASE,oldBase).replace('CANDIDATE_FILE_COUNT=394','CANDIDATE_FILE_COUNT=393'));
+  fs.writeFileSync(path.join(scratchDeploy,'engine.mjs'),origEngine.replace(m.BASE,oldBase).replace('CANDIDATE_FILE_COUNT=398','CANDIDATE_FILE_COUNT=397'));
   fs.writeFileSync(path.join(scratchDeploy,'candidate-manifest.json'),JSON.stringify({base:oldBase,files:oldFiles}));
   const oldMod = await import(pathToFileURL(path.join(scratchDeploy,'engine.mjs')).href+'?case=old');
   await assert.rejects(oldMod.preflight(s,options),/CANDIDATE_FILES/);

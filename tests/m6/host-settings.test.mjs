@@ -1,0 +1,506 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { pathToFileURL } from "node:url";
+
+const repo = path.resolve(import.meta.dirname, "../..");
+const paseo = "C:/Program Files/Paseo/Paseo.exe";
+const contractPath = path.join(
+  repo,
+  "stage/terminal-chat/provider/shared/settings-contract.ts",
+);
+const hostSettingsPath = path.join(
+  repo,
+  "stage/terminal-chat/provider/server/host-settings.ts",
+);
+const clientEntryPath = path.join(repo, "stage/terminal-chat/index.client.tsx");
+
+if (!process.versions.electron) {
+  test("T2 host settings suite runs under Paseo Electron", async () => {
+    const runRoot =
+      process.env.T2_RUN_ROOT ??
+      path.join(os.tmpdir(), `t2-host-settings-${process.pid}`);
+    const harness = path.join(runRoot, "harness");
+    await fs.mkdir(harness, { recursive: true });
+    const loader = path.join(harness, "loader.mjs");
+    const preload = path.join(harness, "preload.mjs");
+    await fs.writeFile(
+      loader,
+      [
+        "const ASAR = 'file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/';",
+        "export async function resolve(specifier, context, next) {",
+        "  if (specifier === 'zod') return { url: ASAR + 'zod/index.js', shortCircuit: true };",
+        "  if (specifier === '@getpaseo/plugin') return { url: ASAR + '@getpaseo/plugin/dist/index.js', shortCircuit: true };",
+        "  if (specifier === '@getpaseo/plugin/client') return { url: ASAR + '@getpaseo/plugin/dist/client/index.js', shortCircuit: true };",
+        "  if (specifier === '@getpaseo/plugin/server') return { url: ASAR + '@getpaseo/plugin/dist/server/index.js', shortCircuit: true };",
+        "  return next(specifier, context);",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    await fs.writeFile(
+      preload,
+      "import { register } from 'node:module';\nregister(new URL('./loader.mjs', import.meta.url).href);\n",
+    );
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([key]) => !/^(PASEO_|TERMINAL_CHAT_|NODE_TEST_|NODE_CHANNEL_|NODE_OPTIONS$)/i.test(key),
+      ),
+    );
+    let result;
+    try {
+      result = await promisify(execFile)(
+        paseo,
+        [
+          "--import",
+          pathToFileURL(preload).href,
+          "--test",
+          "--test-reporter=tap",
+          "--test-timeout=120000",
+          import.meta.filename,
+        ],
+        {
+          env: {
+            ...env,
+            ELECTRON_RUN_AS_NODE: "1",
+            NODE_OPTIONS: "",
+            T2_RUN_ROOT: runRoot,
+          },
+          windowsHide: true,
+          timeout: 240000,
+        },
+      );
+    } catch (error) {
+      throw Error(`${error.stdout ?? ""}${error.stderr ?? ""}${error.message ?? ""}`);
+    }
+    const total = Number(/# tests (\d+)/.exec(result.stdout)?.[1] ?? 0);
+    const pass = Number(/# pass (\d+)/.exec(result.stdout)?.[1] ?? 0);
+    const fail = Number(/# fail (\d+)/.exec(result.stdout)?.[1] ?? 1);
+    assert.ok(total >= 7, result.stdout);
+    assert.equal(pass, total, result.stdout);
+    assert.equal(fail, 0, result.stdout);
+    assert.match(result.stdout, /# skipped 0\r?\n/);
+    assert.doesNotMatch(result.stdout, /^not ok /m);
+  });
+}
+
+if (process.versions.electron) {
+  const asar = "C:/Program Files/Paseo/resources/app.asar/node_modules/";
+  const { compileDirectoryPlugin } = await import(
+    pathToFileURL(path.join(asar, "@getpaseo/server/dist/server/server/plugins/compiler-build.js")).href
+  );
+  const { evaluateBundle } = await import(
+    pathToFileURL(path.join(asar, "@getpaseo/server/dist/server/server/plugins/bundle-evaluator.js")).href
+  );
+  const { loadEsbuild } = await import(
+    pathToFileURL(path.join(asar, "@getpaseo/server/dist/server/server/plugins/compiler-esbuild.js")).href
+  );
+  const { PluginSettingsStore } = await import(
+    pathToFileURL(path.join(asar, "@getpaseo/server/dist/server/server/plugins/settings/index.js")).href
+  );
+  const contract = await import(pathToFileURL(contractPath).href);
+
+  const runRoot =
+    process.env.T2_RUN_ROOT ??
+    path.join(os.tmpdir(), `t2-host-settings-${process.pid}`);
+  const fixture = path.join(runRoot, "fixture");
+  await fs.mkdir(path.join(fixture, "shared"), { recursive: true });
+  await fs.mkdir(path.join(fixture, "server"), { recursive: true });
+  await fs.copyFile(contractPath, path.join(fixture, "shared", "settings-contract.ts"));
+  await fs.copyFile(hostSettingsPath, path.join(fixture, "server", "host-settings.ts"));
+  await fs.writeFile(
+    path.join(fixture, "paseo-plugin.json"),
+    JSON.stringify({
+      id: "t2-host-settings-fixture",
+      requirements: { paseo: ">=0.16.0-beta.1" },
+    }),
+  );
+  await fs.writeFile(
+    path.join(fixture, "index.server.ts"),
+    [
+      "import { registerHostSettings } from './server/host-settings';",
+      "export default function contribute(server) {",
+      "  globalThis.__T2_HOST_SETTINGS_RESULT__ = registerHostSettings(",
+      "    server,",
+      "    globalThis.__T2_HOST_SETTINGS_OPTIONS__ ?? {},",
+      "  );",
+      "  return () => {};",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  const compiled = await compileDirectoryPlugin(fixture, "0.16.0-beta.2");
+
+  async function createHarness(t, options = {}) {
+    const root = await fs.mkdtemp(path.join(runRoot, "case-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const store = new PluginSettingsStore(path.join(root, "settings"), () => {});
+    const handlers = new Map();
+    const register = (rpcContract, handler) =>
+      handlers.set(rpcContract.name, { contract: rpcContract, handler });
+    const server = {
+      registerSettings(definition) {
+        const registered = store.register(definition);
+        register(registered.read.contract, registered.read.handle);
+        register(registered.write.contract, (input) =>
+          registered.write.handle(registered.write.contract.input.parse(input)),
+        );
+        register(registered.reset.contract, (input) =>
+          registered.reset.handle(registered.reset.contract.input.parse(input)),
+        );
+        return registered.settings;
+      },
+      handle(rpcContract, handler) {
+        register(rpcContract, (input, context) => handler(input, context));
+      },
+    };
+    globalThis.__T2_HOST_SETTINGS_OPTIONS__ = {
+      homeDirectory: path.join(root, "home"),
+      ...options,
+    };
+    globalThis.__T2_HOST_SETTINGS_RESULT__ = null;
+    evaluateBundle(compiled.serverBundle)(server);
+    const call = async (name, input) => {
+      const registered = handlers.get(name);
+      assert.ok(registered, `missing RPC ${name}`);
+      const parsed = registered.contract.input.parse(input);
+      const output = await registered.handler(parsed, { paseo: null });
+      return registered.contract.output.parse(output);
+    };
+    return {
+      root,
+      call,
+      settings: globalThis.__T2_HOST_SETTINGS_RESULT__?.settings,
+    };
+  }
+
+  const validValues = {
+    claudePath: "C:\\Claude\\claude.exe",
+    claudeMinVersion: "2.1.326",
+    paseoInstallRoot: "C:\\Paseo",
+    hookPort: 28460,
+    nativeMcpHttpsPort: 28470,
+    hiddenTerminal: true,
+  };
+
+  test("schema v1 accepts defaults and valid values and rejects unknown fields, bad ports, and equal ports", () => {
+    assert.deepEqual(
+      contract.RuntimeSettingsSchema.parse({}),
+      contract.EMPTY_RUNTIME_SETTINGS,
+    );
+    const parsed = contract.RuntimeSettingsSchema.parse(validValues);
+    assert.equal(parsed.hookPort, 28460);
+    assert.equal(parsed.nativeMcpHttpsPort, 28470);
+    assert.throws(
+      () => contract.RuntimeSettingsSchema.parse({ unknownField: true }),
+      /unrecognized/i,
+    );
+    for (const badPort of [0, 65536, 1.5, "28460", null]) {
+      if (badPort === null) continue;
+      assert.throws(() => contract.RuntimeSettingsSchema.parse({ hookPort: badPort }));
+    }
+    assert.throws(
+      () =>
+        contract.RuntimeSettingsSchema.parse({
+          hookPort: 28460,
+          nativeMcpHttpsPort: 28460,
+        }),
+      /不能相同/,
+    );
+    assert.throws(() => contract.RuntimeSettingsSchema.parse({ claudePath: "   " }));
+    assert.throws(() =>
+      contract.RuntimeSettingsSchema.parse({ claudeMinVersion: "latest" }),
+    );
+    assert.throws(() =>
+      contract.RuntimeSettingsSchema.parse({ hookPort: 28460, extra: null }),
+    );
+  });
+
+  test("form errors name fields and the pending/active rows expose stale revision guidance", () => {
+    const bad = contract.safeParseRuntimeSettings({
+      hookPort: 28460,
+      nativeMcpHttpsPort: 28460,
+      claudeMinVersion: "latest",
+    });
+    assert.equal(bad.ok, false);
+    assert.ok(bad.issues.some((issue) => issue.field === "nativeMcpHttpsPort"));
+    assert.ok(bad.issues.some((issue) => issue.field === "claudeMinVersion"));
+    const rows = contract.buildSettingsRows(
+      contract.withRuntimeDefaults({ ...validValues, claudePath: "C:\\new\\claude.exe" }),
+      contract.withRuntimeDefaults({ ...validValues, claudePath: "C:\\old\\claude.exe" }),
+    );
+    const row = rows.find((entry) => entry.field === "claudePath");
+    assert.equal(row.pending, "C:\\new\\claude.exe");
+    assert.equal(row.active, "C:\\old\\claude.exe");
+    assert.equal(row.changed, true);
+    assert.equal(row.state, "pending");
+    assert.match(contract.staleRevisionNotice(), /刷新/);
+    assert.match(contract.staleRevisionNotice(), /不会覆盖/);
+  });
+
+  test("host settings read, write, reset, and stale revision use the real settings store", async (t) => {
+    const harness = await createHarness(t, {
+      readActive: () => ({ status: "unapplied", reason: "未应用" }),
+      probeCandidates: () => [],
+    });
+    assert.equal(typeof harness.settings?.read, "function");
+    assert.equal(typeof harness.settings?.subscribe, "function");
+    const read = await harness.call("settings.runtime.read", {});
+    assert.equal(read.status, "ready");
+    assert.equal(read.revision, "missing");
+    assert.deepEqual(read.values, contract.EMPTY_RUNTIME_SETTINGS);
+    const saved = await harness.call("settings.runtime.write", {
+      revision: read.revision,
+      values: validValues,
+    });
+    assert.equal(saved.status, "saved");
+    assert.notEqual(saved.revision, "missing");
+    assert.deepEqual(saved.values, validValues);
+    const again = await harness.call("settings.runtime.read", {});
+    assert.equal(again.revision, saved.revision);
+    assert.deepEqual(again.values, validValues);
+    const invalid = await harness.call("settings.runtime.write", {
+      revision: saved.revision,
+      values: { hookPort: 28460, nativeMcpHttpsPort: 28460 },
+    });
+    assert.equal(invalid.status, "invalid");
+    assert.match(invalid.error, /不能相同/);
+    const reset = await harness.call("settings.runtime.reset", {
+      revision: saved.revision,
+    });
+    assert.equal(reset.status, "saved");
+    assert.deepEqual(reset.values, contract.EMPTY_RUNTIME_SETTINGS);
+    const staleReset = await harness.call("settings.runtime.reset", {
+      revision: saved.revision,
+    });
+    assert.equal(staleReset.status, "conflict");
+  });
+
+  test("a stale revision is rejected without overwriting another client", async (t) => {
+    const harness = await createHarness(t, {
+      readActive: () => ({ status: "unapplied", reason: "未应用" }),
+      probeCandidates: () => [],
+    });
+    const read = await harness.call("settings.runtime.read", {});
+    const first = await harness.call("settings.runtime.write", {
+      revision: read.revision,
+      values: { hookPort: 28460, nativeMcpHttpsPort: 28470 },
+    });
+    const stale = await harness.call("settings.runtime.write", {
+      revision: read.revision,
+      values: { hookPort: 29460, nativeMcpHttpsPort: 29470 },
+    });
+    assert.equal(stale.status, "conflict");
+    const current = await harness.call("settings.runtime.read", {});
+    assert.deepEqual(current.values, first.values);
+    assert.equal(current.values.hookPort, 28460);
+    assert.equal(current.values.nativeMcpHttpsPort, 28470);
+  });
+
+  test("diagnostics redact probe candidates and active reasons without leaking the home path", async (t) => {
+    const harness = await createHarness(t, {
+      homeDirectory: os.homedir(),
+      readActive: () => ({
+        status: "unapplied",
+        revision: null,
+        reason: "等待维护窗口应用",
+      }),
+      probeCandidates: () => [
+        {
+          field: "claudePath",
+          value: path.join(os.homedir(), "bin", "claude.exe"),
+          source: "path",
+          exists: true,
+          note: "来自 PATH",
+        },
+        {
+          field: "paseoInstallRoot",
+          value: path.join(os.homedir(), "secrets", "token", "paseo"),
+          source: "default",
+          exists: true,
+          note: null,
+        },
+      ],
+      now: () => new Date("2026-11-16T00:00:00.000Z"),
+    });
+    const diagnostics = await harness.call("settings.runtime.diagnostics", {});
+    assert.equal(diagnostics.generatedAt, "2026-11-16T00:00:00.000Z");
+    assert.equal(diagnostics.candidates[0].value, "~\\bin\\claude.exe");
+    assert.equal(diagnostics.candidates[1].value, "<已脱敏路径>");
+    assert.ok(
+      diagnostics.diagnostics.some((entry) => entry.code === "settings.unapplied"),
+    );
+    assert.equal(diagnostics.active.status, "unapplied");
+    const serialized = JSON.stringify(diagnostics);
+    assert.equal(serialized.includes(os.homedir()), false);
+  });
+
+  test("invalid stored settings become form diagnostics instead of an unhandled exception", async (t) => {
+    const harness = await createHarness(t, { probeCandidates: () => [] });
+    await fs.mkdir(path.join(harness.root, "settings"), { recursive: true });
+    await fs.writeFile(
+      path.join(harness.root, "settings", "runtime.json"),
+      JSON.stringify({ version: 1, values: { hookPort: 70000 } }),
+    );
+    const read = await harness.call("settings.runtime.read", {});
+    assert.equal(read.status, "invalid");
+    const diagnostics = await harness.call("settings.runtime.diagnostics", {});
+    assert.equal(diagnostics.pending.status, "invalid");
+    assert.ok(
+      diagnostics.diagnostics.some(
+        (entry) => entry.code === "settings.storage.invalid",
+      ),
+    );
+    assert.equal(diagnostics.expectedRevision, read.revision);
+  });
+
+  test("settings page save flow saves, rejects stale revisions, and resets through the mock backend", async (t) => {
+    const harness = await createHarness(t, {
+      readActive: () => ({ status: "unapplied", reason: "未应用" }),
+      probeCandidates: () => [],
+    });
+    const read = await harness.call("settings.runtime.read", {});
+    const write = (input) => harness.call("settings.runtime.write", input);
+    const reset = (input) => harness.call("settings.runtime.reset", input);
+    const saved = await contract.saveRuntimeSettings(
+      { write },
+      validValues,
+      read.revision,
+    );
+    assert.equal(saved.kind, "saved");
+    assert.deepEqual(saved.values, validValues);
+    const other = await write({
+      revision: saved.revision,
+      values: { hookPort: 29460, nativeMcpHttpsPort: 29470 },
+    });
+    assert.equal(other.status, "saved");
+    const stale = await contract.saveRuntimeSettings(
+      { write },
+      { hookPort: 30460, nativeMcpHttpsPort: 30470 },
+      saved.revision,
+    );
+    assert.equal(stale.kind, "conflict");
+    assert.match(stale.message, /刷新/);
+    const afterConflict = await harness.call("settings.runtime.read", {});
+    assert.deepEqual(afterConflict.values, other.values);
+    const invalid = await contract.saveRuntimeSettings(
+      { write },
+      { hookPort: 30460, nativeMcpHttpsPort: 30460 },
+      other.revision,
+    );
+    assert.equal(invalid.kind, "invalid");
+    assert.ok(invalid.issues.some((issue) => issue.field === "nativeMcpHttpsPort"));
+    const resetOutcome = await contract.resetRuntimeSettings(
+      { reset },
+      other.revision,
+    );
+    assert.equal(resetOutcome.kind, "saved");
+    assert.deepEqual(resetOutcome.values, contract.EMPTY_RUNTIME_SETTINGS);
+  });
+
+  test("settings screen compiles inside the current provider plugin root", async (t) => {
+    const root = await fs.mkdtemp(path.join(runRoot, "provider-client-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const copy = path.join(root, "provider");
+    await fs.cp(path.join(repo, "stage/terminal-chat/provider"), copy, {
+      recursive: true,
+    });
+    await fs.writeFile(
+      path.join(copy, "index.client.tsx"),
+      [
+        "import SettingsScreen from './client/settings-screen';",
+        "export default function contribute() { return SettingsScreen; }",
+        "",
+      ].join("\n"),
+    );
+    const providerCompiled = await compileDirectoryPlugin(copy, "0.16.0-beta.2");
+    assert.equal(providerCompiled.manifest.id, "terminal-claude-provider");
+    assert.equal(typeof providerCompiled.clientBundle, "string");
+    assert.ok(providerCompiled.clientBundle.length > 0);
+  });
+
+  test("client entry registers the Command Center item and the settings screen", async () => {
+    const { build } = loadEsbuild();
+    const result = await build({
+      entryPoints: [clientEntryPath],
+      bundle: true,
+      format: "cjs",
+      jsx: "automatic",
+      platform: "neutral",
+      target: "es2020",
+      mainFields: ["module", "main"],
+      external: [
+        "@getpaseo/plugin",
+        "@getpaseo/plugin/client",
+        "@getpaseo/plugin/client/ui",
+        "react",
+        "react/jsx-runtime",
+        "react-native",
+        "zod",
+        "@tanstack/react-query",
+      ],
+      write: false,
+      logLevel: "silent",
+    });
+    const code = `(function(require){const module={exports:{}};const exports=module.exports;${result.outputFiles[0].text};return module.exports;})`;
+    const screens = [];
+    const items = [];
+    const removed = [];
+    const client = {
+      addScreen(registration) {
+        screens.push(registration);
+        return () => removed.push("screen");
+      },
+      addCommandCenterItem(registration) {
+        items.push(registration);
+        return () => removed.push("command");
+      },
+    };
+    const zod = await import("zod");
+    const pluginShared = await import("@getpaseo/plugin");
+    const requireStub = (name) => {
+      if (name === "react") {
+        return { useState() {}, useEffect() {}, useMemo() {}, useCallback() {}, useRef() {} };
+      }
+      if (name === "react/jsx-runtime") {
+        return { jsx() {}, jsxs() {}, Fragment: "Fragment" };
+      }
+      if (name === "react-native") {
+        return {
+          View: "View",
+          Text: "Text",
+          Pressable: "Pressable",
+          ScrollView: "ScrollView",
+          TextInput: "TextInput",
+        };
+      }
+      if (name === "@getpaseo/plugin/client") {
+        return { useRpc() { return async () => ({}); } };
+      }
+      if (name === "@getpaseo/plugin") return pluginShared;
+      if (name === "zod") return zod;
+      throw Error(`unexpected require ${name}`);
+    };
+    const exports = (0, eval)(code)(requireStub);
+    assert.equal(typeof exports.default, "function");
+    const cleanup = exports.default(client);
+    assert.equal(screens.length, 1);
+    assert.equal(screens[0].id, "terminal-claude-settings");
+    assert.equal(screens[0].title, "终端 Claude 设置");
+    assert.equal(typeof screens[0].Component, "function");
+    assert.equal(items.length, 1);
+    assert.equal(items[0].id, "terminal-claude-settings");
+    assert.equal(items[0].title, "终端 Claude 设置");
+    assert.equal(items[0].icon, "Settings");
+    assert.equal(items[0].context, "global");
+    let opened = null;
+    items[0].onSelect({ openScreen: (input) => (opened = input) });
+    assert.deepEqual(opened, { screenId: "terminal-claude-settings" });
+    cleanup();
+    assert.deepEqual(removed, ["command", "screen"]);
+  });
+}
