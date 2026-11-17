@@ -28,11 +28,11 @@
     "files": [
       {
         "path": "C:\\Program Files\\Paseo\\Paseo.exe",
-        "sha256": "953a4e40485df03021bd45a1eb4613bb97596c30304e78253ce4ccf76b2d188e"
+        "sha256": "36d55ca0bafb0d31d48bdc30a6dfc9d913bc453748399026deade2167c9814f7"
       },
       {
         "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
-        "sha256": "962862f3e05677f50485117628b6e6dbd2f9f72794128b503e02c88976a87fc4"
+        "sha256": "f4886f05bf5bff5023a7432c4afe0b789207f5258cb9c216e1ddf7d3ab47e769"
       },
       {
         "path": "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
@@ -44,11 +44,11 @@
     "clientImporterURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/utils/client.js",
     "nodeVersion": "24.20.0",
     "electronVersion": "44.2.0",
-    "clientVersion": "0.16.0-beta.2",
-    "cliVersion": "0.16.0-beta.2",
+    "clientVersion": "0.16.1",
+    "cliVersion": "0.16.1",
     "methods": {
       "sendAgentMessage": "1f159b90ba928c40f6e25e434ffd04d2ff2b41ae3a598ce4788b171f23540c04",
-      "sendRequest": "e2abf5870c71dfb38e13075431e7d9a80d680eba3b53c825e8e4aac055f6cfb8",
+      "sendRequest": "d02a29c65222faf78755308c21fa20edcc5b702426d6b12e84a43bd97bc204ff",
       "sendSessionPayload": "bb44564e2abf0e81d3a50e3a099aa264c0013460a78c60f94c81c598cef74548",
       "waitForFinish": "51f0dea26277a6b5e4ac8ad6612a2050d1f81d58826599645eed7d01fae39118",
       "close": "21f5fd94e52330de20f1b270cb2e777120645f04208f48823cbb9213eeb614e2"

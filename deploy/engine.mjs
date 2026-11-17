@@ -92,8 +92,8 @@ function sourceCheck(s){
   if(manifest.base!==BASE||!expected||typeof expected!=='object'||Array.isArray(expected)||Object.keys(expected).length!==CANDIDATE_FILE_COUNT)fail('CANDIDATE_MANIFEST');
   const actual=tree(s.source);if(!equal(Object.keys(actual).sort(),Object.keys(expected).sort()))fail('CANDIDATE_FILES');
   for(const [name,blob]of Object.entries(expected)){const b=bytes(path.join(s.source,name));if(createHash('sha1').update(Buffer.from('blob '+b.length+'\0')).update(b).digest('hex')!==blob)fail('CANDIDATE_HASH');}
-  if(json(bytes(path.join(s.source,'vendor/VERSION.json'))).paseoVersion!=='0.16.0-beta.2'){
-    const v=json(bytes(path.join(s.source,'vendor/VERSION.json')));if(v.version!=='0.16.0-beta.2')fail('VENDOR_VERSION');
+  if(json(bytes(path.join(s.source,'vendor/VERSION.json'))).paseoVersion!=='0.16.1'){
+    const v=json(bytes(path.join(s.source,'vendor/VERSION.json')));if(v.version!=='0.16.1')fail('VENDOR_VERSION');
   }
   return actual;
 }
@@ -113,7 +113,7 @@ export function assertReviewedCli(cli,s,o={}){
 }
 function cliCheck(s,o){
   const cli=json(bytes(s.reviewedCli)),p=cli.admissionPin;
-  if(p?.version!==1||p.program!==cli.program||!equal(p.prefixArgs,cli.args)||p.cliVersion!=='0.16.0-beta.2'||p.files?.length!==3)fail('CLI_PIN_INVALID');
+  if(p?.version!==1||p.program!==cli.program||!equal(p.prefixArgs,cli.args)||p.cliVersion!=='0.16.1'||p.files?.length!==3)fail('CLI_PIN_INVALID');
   const officialPaths=[path.join(s.paseoInstallRoot,'Paseo.exe'),path.join(s.paseoInstallRoot,'resources/app.asar'),path.join(s.paseoInstallRoot,'resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js')].map(x=>path.resolve(x).toLowerCase());
   if(!equal(p.files.map(f=>path.resolve(f.path).toLowerCase()).sort(),officialPaths.sort()))fail('CLI_PIN_FILES');
   for(const file of p.files){noLinks(file.path);if(hash(bytes(file.path))!==file.sha256)fail('CLI_PIN_OFFICIAL_CHANGED');}
@@ -764,7 +764,7 @@ export function onlineLogReady(text,pid,createdAt,tlsRef){
   rows=rows.filter(row=>row.pid===pid&&Date.parse(row.at)>=from);
   const version=rows.filter(row=>/^vendor-version-/.test(row.event??'')).at(-1);
   const listener=rows.filter(row=>row.event==='mcp-listening').at(-1);
-  return version?.event==='vendor-version-match'&&version.vendor==='0.16.0-beta.2'&&version.daemon==='0.16.0-beta.2'&&listener?.tlsRef===tlsRef;
+  return version?.event==='vendor-version-match'&&version.vendor==='0.16.1'&&version.daemon==='0.16.1'&&listener?.tlsRef===tlsRef;
 }
 export function ownedConfigMatches(expected,current){
   const a=expected.agents?.providers?.['terminal-claude'],b=current.agents?.providers?.['terminal-claude'];

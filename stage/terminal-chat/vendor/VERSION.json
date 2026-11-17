@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar",
-  "paseoVersion": "0.16.0-beta.2",
-  "syncedAt": "2026-11-12T01:15:48.083Z",
+  "paseoVersion": "0.16.1",
+  "syncedAt": "2026-11-17T12:47:33.259Z",
   "entries": [
     "@getpaseo/client/dist/daemon-client.js",
     "@getpaseo/client/dist/index.js"
@@ -10,12 +10,12 @@
   "packages": [
     {
       "name": "@getpaseo/client",
-      "version": "0.16.0-beta.2",
+      "version": "0.16.1",
       "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\client"
     },
     {
       "name": "@getpaseo/protocol",
-      "version": "0.16.0-beta.2",
+      "version": "0.16.1",
       "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\protocol"
     },
     {
@@ -25,7 +25,7 @@
     },
     {
       "name": "@getpaseo/relay",
-      "version": "0.16.0-beta.2",
+      "version": "0.16.1",
       "sourcePath": "C:\\Program Files\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\relay"
     },
     {
@@ -68,10 +68,10 @@
     "node_modules/@getpaseo/client/dist/daemon-client-transport-utils.js": "098072fa533ac4753f825bbc7e99d0a3898981baf57970f482821ec2ca3f973e",
     "node_modules/@getpaseo/client/dist/daemon-client-transport.js": "20d4eefa4661129aeca30edbe9f743a40b8bff5a18f4076b835e35b596703ff5",
     "node_modules/@getpaseo/client/dist/daemon-client-websocket-transport.js": "4f9a632165e930c6b4c4d3a7a47a638855c4a1b264235331fe3c3baddfbb17a0",
-    "node_modules/@getpaseo/client/dist/daemon-client.js": "4fd67cb5a96a88112fc9f00fcfd05ecedb7ff5812e63522e6343f8886ad5c5d1",
+    "node_modules/@getpaseo/client/dist/daemon-client.js": "0a2dc9b79880586c31d09500a1bd5537879a6b43539198c5caa322739fa149cb",
     "node_modules/@getpaseo/client/dist/diff/index.js": "d2c8e7f5c2ac86ab5d74da1e62353b76c626655395dcf7f6e71d5f8207c3b3e6",
     "node_modules/@getpaseo/client/dist/diff/stream.js": "153b75624a3756135eed4c4e663fa9e0ab0239ad5723d02c590859222a2b26d4",
-    "node_modules/@getpaseo/client/dist/hosts/index.js": "4d727299d0b90a8c541fe327b46acff553a9476ab11c546c21d7bb0305ba8c35",
+    "node_modules/@getpaseo/client/dist/hosts/index.js": "0ebaf1893d273bd3f1feda6cd374ce512c6cd5acdb6bda1ac062f0b0cfbe86df",
     "node_modules/@getpaseo/client/dist/index.js": "4d0a97e375fe37881bd9ad53db90f51b8b3811c219c4c06dc3b8b8fdf06b63c3",
     "node_modules/@getpaseo/client/dist/legacy-usage-icons.js": "6674c20ea6de3d562101957a450731aab5a702a75c71869e8fbc40dd2e25be8c",
     "node_modules/@getpaseo/client/dist/provider-snapshots/index.js": "8f20739ab57646f9c7cc5c4955ef7a8fcbe3596c80fd0bff582d8b0d40c6490b",
@@ -79,7 +79,7 @@
     "node_modules/@getpaseo/client/dist/terminals/index.js": "2a328b6b07d970b3136493869acaf7c87e946aba32a8b86ad588abcdb86bf9b4",
     "node_modules/@getpaseo/client/dist/timeline-subscription/index.js": "cdbdc1f10b19470c1396cd78c5511d7135cb0cf5956cf4c40650df2125546eb7",
     "node_modules/@getpaseo/client/LICENSE": "0a63a0251c524c61cbc2d308d6511d324924d5075b4b30d07a33a390d42cca37",
-    "node_modules/@getpaseo/client/package.json": "e581a58645ca4de8f0668726c56508c1da47ef16606cb0f6404291e5886d8023",
+    "node_modules/@getpaseo/client/package.json": "cd9c071ccfad53182267691f49038f35442e198e83abc7bf56e3283282a9634b",
     "node_modules/@getpaseo/protocol/dist/agent-labels.js": "d1dcf60ad4a2a0c73a6f569c9534bcf2fc9e6d813ef030603b5f4611f5a213f7",
     "node_modules/@getpaseo/protocol/dist/agent-lifecycle.js": "fb275fd9b9144e83c96e359f3e580c62a2a880b8b6411ebf01142af5b2252e54",
     "node_modules/@getpaseo/protocol/dist/agent-message.js": "ea8e17be57c94b299b229332d477e9083aeba5c8de2b0f2730d12e0fcc18f395",
@@ -101,15 +101,15 @@
     "node_modules/@getpaseo/protocol/dist/chunked-transport.js": "e2d57be02c7294e691188eefdfe141cc7826af88eef0b2d61038fac94e80187a",
     "node_modules/@getpaseo/protocol/dist/client-capabilities.js": "acdd3f77065693819920bb13d5d5dcb8bd8db7bf2bf50f1de716f236193fbe97",
     "node_modules/@getpaseo/protocol/dist/daemon-endpoints.js": "f920db287a63bc73f5893ee0b657dc3374545897a135b3eb09782a020bec1df0",
-    "node_modules/@getpaseo/protocol/dist/generated/validation/ws-outbound-schema-metadata.js": "18d3724da44d4f558a00c4f0976f2b83212e57d9d11d75f685ccc903d66258ea",
-    "node_modules/@getpaseo/protocol/dist/generated/validation/ws-outbound.aot.js": "dcc093f810af60a2d80c0914dbf278f8f8a4f2996e1e73946933b2f463311e22",
+    "node_modules/@getpaseo/protocol/dist/generated/validation/ws-outbound-schema-metadata.js": "feba286ad584f232baae84cd10f6951e1931f9cbec4ceb8b49af9687eb19ea6c",
+    "node_modules/@getpaseo/protocol/dist/generated/validation/ws-outbound.aot.js": "b16b59c66a4bed8d60c7edaa046432971cdfc6277850a314d0a781eea0d97b13",
     "node_modules/@getpaseo/protocol/dist/hosts.js": "178215e63859703559ebd466444d5d3c05d2ef79f9945f34fbd03eeaa9c08645",
     "node_modules/@getpaseo/protocol/dist/loop/rpc-schemas.js": "099cb3fb372f90049648b69deb99990762d6f0d6083f0d09fbae00cb5fc03a07",
-    "node_modules/@getpaseo/protocol/dist/messages.js": "fc34a1ae963a37cf0c00fb3b87298c1b2abff5c6c88c163edeabe1d967d1926d",
+    "node_modules/@getpaseo/protocol/dist/messages.js": "8d63899ec6214f0514735fd01f89e49572f08eb78e08bfd4ffb335ded352a6aa",
     "node_modules/@getpaseo/protocol/dist/option-controls.js": "3d31b563209bf3f54c7e8daa58286785bb50a625725d9bca669d3446cc72dcba",
     "node_modules/@getpaseo/protocol/dist/paseo-config-schema.js": "46196b354916602f8cadb87fe4690755c2e98d5305648864841cab41309469c7",
     "node_modules/@getpaseo/protocol/dist/plugin-config.js": "0f60f870d62d9a07d22362d5354fed27dd6c92822f57dccb07671ded14117ad5",
-    "node_modules/@getpaseo/protocol/dist/plugin-registry.js": "b99ba2bbbb40179a8fe5520b9042678b0fa9d5e021a1c4adc6d4382b01f5ef89",
+    "node_modules/@getpaseo/protocol/dist/plugin-registry.js": "3868d6f954ede1a6437069ff91123f8d7d3581221932a682d7f925cc0d965d3f",
     "node_modules/@getpaseo/protocol/dist/provider-config.js": "b947297aa8c46f676fb61fde02f6792c06169e3afdd7cf96bd47f75ce7627305",
     "node_modules/@getpaseo/protocol/dist/provider-manifest.js": "0af826339f7ab4a587ac893e47160f5a273d850e74586f8999c66c0561ee3921",
     "node_modules/@getpaseo/protocol/dist/provider-snapshot-codec.js": "fcc05322c3dc972a155cab80ead4d82faaf6e7acf7ecea6f2112b23172f62a52",
@@ -123,7 +123,7 @@
     "node_modules/@getpaseo/protocol/dist/websocket-message-limit.js": "6528f58bf8128732d5aa59ab21306549b019277340d465b688f7057b48f383f4",
     "node_modules/@getpaseo/protocol/dist/workspace-labels.js": "dfaf7c4ad3c1ac2755e861b9dcb5a8f42c0cdde581c1ebce880da989b9b8e02d",
     "node_modules/@getpaseo/protocol/LICENSE": "0a63a0251c524c61cbc2d308d6511d324924d5075b4b30d07a33a390d42cca37",
-    "node_modules/@getpaseo/protocol/package.json": "87a48bcf2a8e5ac492b590650a51e03d90b3627762d05517c49ddb5f569fb9bd",
+    "node_modules/@getpaseo/protocol/package.json": "ddca91853eeb095c95b1f185d3a24cf48aa46085b29641aa379dc8051b8d25cb",
     "node_modules/@getpaseo/relay/dist/base64.js": "26c8947057483b6939ea58d712617ac5f9ff95e720404c8a0e779e105152bb38",
     "node_modules/@getpaseo/relay/dist/crypto.js": "7d45536ad443b045c24b8b5d897bc937486b6e4dc7e17752312fa4dc6a919882",
     "node_modules/@getpaseo/relay/dist/e2ee.js": "403ed08b84a58475f6692639bb5465f97b64d224acc6588550426d998af98791",
@@ -135,7 +135,7 @@
     "node_modules/@getpaseo/relay/dist/protected-records.js": "d2f93be717760c43c59a8cf887e61b3ed11dda61e352abe193c2faafcf9265ed",
     "node_modules/@getpaseo/relay/dist/secure-channel.js": "b32732aa425f33fb845740c96ff6e09d9ecb54c7b67d841a25a00cadc5a8099e",
     "node_modules/@getpaseo/relay/LICENSE": "0a63a0251c524c61cbc2d308d6511d324924d5075b4b30d07a33a390d42cca37",
-    "node_modules/@getpaseo/relay/package.json": "c2845a37d3c4fe656d9357f0a8edc7ac3815223468d56953d91ce13808880c50",
+    "node_modules/@getpaseo/relay/package.json": "4aefd725452c381578f25b81f4d45f93f612b9272b8cfff9511863a9489bb79c",
     "node_modules/@noble/ciphers/_arx.js": "ead142ba410404c0698bb80e0d6f77780799bb77a9e3b098cf0f9fca1c486e37",
     "node_modules/@noble/ciphers/_poly1305.js": "5d2afd73b40dbafb7b6740c6e6388e7123c79a4e57306861b28c5734925fa84d",
     "node_modules/@noble/ciphers/_polyval.js": "735b078133e0c5a97dd984a21389f152dc7958b283f52504f6f0906ded243fa5",
@@ -269,11 +269,11 @@
     "task-state.mjs": "514e17f1f0ea7700a74f7ed52be65cf0370195a8b1bc9860f0fcf715ef424433",
     "LICENSE": "79d5aedce6aa0adc547336dc1bd34c5cc9308ba110fac7079ed97515ee573ad3",
     "claude-model-manifest.mjs": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5",
-    "NOTICE": "dd287a3401bffa2a8db9066687ccb44f721b252bad04c426be396b425422b38e"
+    "NOTICE": "29cdb86531d9da300c765b2c88faf37f68cd07d9c8c70f899c94d889ac4bfccf"
   },
   "pureRules": {
-    "source": "Paseo 0.16.0-beta.2 read-only source",
-    "sourceAgentSha256": "4932cc7b75da8c302f6bdeb0601686eb365484aa4082f36055f2175e30c8b007",
+    "source": "Paseo 0.16.1 read-only source",
+    "sourceAgentSha256": "380fe55b4d46993c88773cef6dddf72d9a24bf6172bbca65b719710a9d71bf60",
     "modelManifestSha256": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5",
     "entries": [
       "claude-usage-rules.mjs",
