@@ -41,7 +41,7 @@ const CLAUDE_EXECUTABLES =
 // Diagnostics and logs never interpolate exception messages, storage errors,
 // paths, or probe notes. Log lines carry only a diagnostic code, a setting
 // field, and one of a fixed list of error class names.
-const ERROR_CLASS_NAMES: ReadonlySet<string> = new Set([
+const ERROR_CLASS_NAMES = [
   "Error",
   "TypeError",
   "RangeError",
@@ -50,11 +50,18 @@ const ERROR_CLASS_NAMES: ReadonlySet<string> = new Set([
   "EvalError",
   "URIError",
   "AggregateError",
-]);
+] as const;
 
-function errorClassName(error: unknown): string {
-  if (!(error instanceof Error)) return "NonError";
-  return ERROR_CLASS_NAMES.has(error.name) ? error.name : "Other";
+type ErrorClassName = (typeof ERROR_CLASS_NAMES)[number] | "Other" | "NonError";
+
+function errorClassName(error: unknown): ErrorClassName {
+  try {
+    if (!(error instanceof Error)) return "NonError";
+    const name: unknown = error.name;
+    return ERROR_CLASS_NAMES.find((known) => known === name) ?? "Other";
+  } catch {
+    return "Other";
+  }
 }
 
 function logSettingsFailure(

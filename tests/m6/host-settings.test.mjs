@@ -637,10 +637,45 @@ if (process.versions.electron) {
         },
       });
       await nonErrorFailure.call("settings.runtime.candidates", {});
+      const hostileErrors = [
+        () => {
+          const error = TypeError("probe failed");
+          let reads = 0;
+          Object.defineProperty(error, "name", {
+            get: () => (reads++ === 0 ? "TypeError" : `${marker}-flip.pem`),
+          });
+          return error;
+        },
+        () => {
+          const error = Error("probe failed");
+          Object.defineProperty(error, "name", {
+            get: () => {
+              throw Error(`name getter C:\\${marker} Space\\getter.pem`);
+            },
+          });
+          return error;
+        },
+        () =>
+          new Proxy(Error("probe failed"), {
+            getPrototypeOf: () => {
+              throw Error(`proto trap C:\\${marker} Space\\proxy.pem`);
+            },
+          }),
+      ];
+      for (const makeError of hostileErrors) {
+        const harness = await createHarness(t, {
+          probeCandidates: () => {
+            throw makeError();
+          },
+        });
+        const response = await harness.call("settings.runtime.candidates", {});
+        assert.equal(JSON.stringify(response).includes(marker), false, JSON.stringify(response));
+        assert.equal(response?.status, "probe_failed", JSON.stringify(response));
+      }
     } finally {
       console.error = original;
     }
-    assert.ok(lines.length >= 4, lines.join("\n"));
+    assert.ok(lines.length >= 7, lines.join("\n"));
     assert.equal(lines.some((line) => line.includes(marker)), false, lines.join("\n"));
     assert.equal(lines.some((line) => line.includes("private.pem")), false, lines.join("\n"));
     assert.ok(lines.some((line) => line.includes("settings.active.unknown")), lines.join("\n"));
