@@ -24,6 +24,9 @@ export function assertNativeRunBookkeepingAllowed(directory,sid){
  const blocker=pendingReceipts(directory,sid).find(row=>!inflightMcp(row));
  if(blocker)throw unresolvedResult(blocker);
 }
+export function inflightMcpReceipts(directory,sid){
+ return pendingReceipts(directory,sid).filter(inflightMcp);
+}
 export function nativeRunChangeBlocked(directory,sid){
  const pending=pendingReceipts(directory,sid);if(!pending.length)return null;
  const row=pending[0];return Object.freeze({channel:row.channel??null,phase:row.phase,inflightMcp:inflightMcp(row)});

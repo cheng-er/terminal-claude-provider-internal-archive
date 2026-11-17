@@ -107,14 +107,19 @@ test('a coordinator tick defers a pending start instead of marking it start-fail
  await assert.rejects(fs.stat(path.join(f.directory,'managed',f.sid+'.json')),{code:'ENOENT'});
 });
 
-test('a live in-flight MCP call is not a stop fence until the physical stop waits and re-checks',async()=>{
+test('a live in-flight MCP call defers the physical stop and leaves the receipt in place',async()=>{
  const f=await fixture();await mcpReceipt(f);
- const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}}),binding={acpSessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1};
+ const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}}),binding={acpSessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1},file=path.join(f.directory,'managed',f.sid+'.json');
+ await fs.writeFile(file,JSON.stringify({v:1,...binding,state:'running',terminalId:'term-1'}));
  await bookkeepingLease(f.directory,f.sid,async lease=>{
-  owner.scheduleStop({},binding,[],{bindings:{}},async()=>{},{agentId:'actor',acpSessionId:f.sid},path.join(f.directory,'managed',f.sid+'.json'),true,{lease});
+  owner.scheduleStop({},binding,[],{bindings:{}},async()=>{},{agentId:'actor',acpSessionId:f.sid},file,true,{lease});
  });
- assert.equal(owner.pendingStops.size,1);
- assert.equal(owner.stops.size,1);
+ assert.equal(owner.pendingStops.size,0);
+ assert.equal(owner.stops.size,0);
+ assert.equal(owner.mcpStopWaits.size,1);
+ let saved;
+ for(let i=0;i<100;i++){saved=JSON.parse(await fs.readFile(file,'utf8'));if(saved.notice)break;await pause(10);}
+ assert.equal(saved.notice?.kind,'stop-waiting-mcp');
  assert.equal(nativeRunStatus(f.context)[0].phase,'in-flight');
  await pause(10);
 });

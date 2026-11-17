@@ -3,7 +3,7 @@ import {atomicJson,registrationPath,isSessionSwitchEnd,validRegistrationId,stage
 import {action} from './managed-contract.mjs';
 import {DeliveryQueue,terminalState} from './delivery.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
-import {recoveryLease,bookkeepingLease,runChangeLease,assertNativeRunBookkeepingAllowed,nativeRunChangeBlocked,readRecoveryAccess,missingRecoveryNotice} from './recovery-access.mjs';
+import {recoveryLease,bookkeepingLease,runChangeLease,assertNativeRunBookkeepingAllowed,inflightMcpReceipts,nativeRunChangeBlocked,readRecoveryAccess,missingRecoveryNotice} from './recovery-access.mjs';
 import {cleanupInteractions} from './interactions.mjs';
 import {buildLaunchSpec,launchArguments} from './launch-spec.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
@@ -20,6 +20,7 @@ import {createHash} from 'node:crypto';
 export const managedPath=(dir,sid)=>{if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid))throw Error('Invalid managed session');return path.join(dir,'managed',sid+'.json');};
 export async function readJson(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
 export const STOP_RETRY_LIMIT=3,STOP_RETRY_MS=1000,STOP_DRAIN_MS=15000;
+export const MCP_STOP_WAIT_LIMIT_MS=10*60*1000;
 const blockedRunCodes=new Set(['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT','MCP_UPSTREAM_UNAVAILABLE','MCP_OPEN_SUPERSEDED','MCP_OPEN_RECORD_CORRUPT','MCP_PRIVATE_OWNER_MISMATCH','MCP_PRIVATE_ACL_FAILED','MCP_PRIVATE_PATH_INVALID','MCP_PRIVATE_REF_INVALID','MCP_PRIVATE_CORRUPT']);
 export class ManagedSessionErrors extends AggregateError{
  constructor(failures){super(failures.map(row=>row.error),'Managed session reconciliation failed');this.code='MANAGED_SESSION_ERRORS';this.failures=failures;}
@@ -37,7 +38,7 @@ function bypassConfirmationPanel(lines){
  return !terminalState({lines}).box&&rows.at(-1)==='Enter to confirm \u00b7 Esc to cancel'&&rows.includes('WARNING: Claude Code running in Bypass Permissions mode')&&rows.some(row=>row.startsWith('By proceeding, you accept all responsibility'))&&rows.includes('\u276f No, exit')&&rows.includes('Yes, I accept');
 }
 export class ManagedOwner{
- constructor({directory,runtime,log,mcp,mcpStatus}){Object.assign(this,{directory,runtime,log,mcp,mcpStatus:mcpStatus??null});this.loaded=new Set();this.stops=new Map();this.pendingStops=new Set();this.stopRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));this.takeover=new TakeoverWorker(this);if(mcp)this.mcpRefresh=createMcpRefreshScheduler({directory,mcp,log,changed:sid=>this.persistMcpAvailability(sid)});}
+ constructor({directory,runtime,log,mcp,mcpStatus}){Object.assign(this,{directory,runtime,log,mcp,mcpStatus:mcpStatus??null});this.loaded=new Set();this.stops=new Map();this.mcpStopWaits=new Map();this.pendingStops=new Set();this.stopRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));this.takeover=new TakeoverWorker(this);if(mcp)this.mcpRefresh=createMcpRefreshScheduler({directory,mcp,log,changed:sid=>this.persistMcpAvailability(sid)});}
  async drain(){
   this.mcpRefresh?.close();
   this.flushPendingStops();
@@ -87,15 +88,69 @@ export class ManagedOwner{
  }
  async deactivate(intent){const from=path.join(this.directory,'intents',intent.acpSessionId+'.json'),to=path.join(this.directory,'intents-done',intent.acpSessionId+'.json');await fs.mkdir(path.dirname(to),{recursive:true});try{await fs.rename(from,to);}catch(e){if(e.code!=='ENOENT')throw e;}}
  async archiveBinding(b,state,save){let changed=false;for(const v of Object.values(state.bindings)){if(v.managed&&(v.agentId===b.agentId||v.runId===b.runId)&&!v.archived){v.archived=true;v.archivedAt=new Date().toISOString();changed=true;}}if(changed)await save();}
+ stopWaitText(wait,b,over){
+  const label=wait.deactivate?'归档':'停止',method=wait.rpcMethod?'（'+wait.rpcMethod+'）':'';
+  return over?`Claude 的工具调用已经超过 ${Math.round(MCP_STOP_WAIT_LIMIT_MS/60000)} 分钟仍未返回，${label}还没有完成（会话状态：${b.state}）。会话仍在等待，不会自动结束，也不会改动这次调用；可以打开终端手动处理，或等调用返回后自动完成${label}。`
+   :`Claude 正在等一个工具调用返回${method}，结束后会自动完成${label}；如需立刻结束，可打开终端手动处理。`;
+ }
+ countLog(event,key,details){if(typeof this.log.count==='function')return this.log.count(event,key,details);return this.log(event,{...details,key,count:1});}
+ async deferStopForMcp(b,file,{deactivate=true,rows=inflightMcpReceipts(this.directory,b.acpSessionId)}={}){
+  const sid=b.acpSessionId,existing=this.mcpStopWaits.get(sid);
+  if(!rows.length){
+   if(!existing){
+    if(b.notice?.kind==='stop-waiting-mcp'){delete b.notice;await this.persist(file,b);}
+    return false;
+   }
+   this.mcpStopWaits.delete(sid);
+   if(b.stopWait)b.stopWait.settledAt=new Date(this.now()).toISOString();
+   if(b.notice?.kind==='stop-waiting-mcp')delete b.notice;
+   await this.persist(file,b);
+   this.log('managed-stop-mcp-wait-settled',{sessionId:sid,runId:b.runId,attemptId:existing.attemptId,rpcMethod:existing.rpcMethod,waitedMs:this.now()-existing.since,overLimit:existing.over});
+   return false;
+  }
+  const key=rows.map(row=>row.attemptId+':'+row.phase).sort().join(','),first=existing??rows[0],persisted=b.stopWait?.attemptId===first.attemptId&&Number.isFinite(Date.parse(b.stopWait.since))?Date.parse(b.stopWait.since):null;
+  let wait=existing;
+  if(!wait){
+   wait={since:persisted??this.now(),key,attemptId:first.attemptId,rpcMethod:first.rpcMethod??null,deactivate,over:false,noticeId:'stop-wait-mcp:'+sid+':'+b.runId+':'+first.attemptId};
+   this.mcpStopWaits.set(sid,wait);
+   b.stopWait={version:1,since:new Date(wait.since).toISOString(),limitMs:MCP_STOP_WAIT_LIMIT_MS,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,overLimit:false};
+   this.countLog('managed-stop-mcp-wait',sid,{sessionId:sid,runId:b.runId,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,limitMs:MCP_STOP_WAIT_LIMIT_MS});
+  }else if(wait.key!==key)wait.key=key;
+  const over=this.now()-wait.since>=MCP_STOP_WAIT_LIMIT_MS;
+  if(over&&!wait.over){
+   wait.over=true;
+   b.stopWait={...(b.stopWait??{}),version:1,since:new Date(wait.since).toISOString(),limitMs:MCP_STOP_WAIT_LIMIT_MS,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,overLimit:true};
+   this.countLog('managed-stop-mcp-wait-over',sid,{sessionId:sid,runId:b.runId,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,waitedMs:this.now()-wait.since});
+  }
+  const noticeId=wait.noticeId+(over?':over':''),restoreStopWait=!b.stopWait||b.stopWait.attemptId!==wait.attemptId;
+  if(restoreStopWait)b.stopWait={...(b.stopWait??{}),version:1,since:new Date(wait.since).toISOString(),limitMs:MCP_STOP_WAIT_LIMIT_MS,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,overLimit:over};
+  if(b.notice?.id!==noticeId||restoreStopWait){
+   b.notice={id:noticeId,kind:'stop-waiting-mcp',text:this.stopWaitText(wait,b,over)};
+   await this.persist(file,b);
+  }
+  return true;
+ }
  scheduleStop(client,b,terminals,state,save,intent,file,deactivate=true,{lease,recoveryResume=false}={}){
-  assertNativeRunBookkeepingAllowed(this.directory,b.acpSessionId);
-  if(lease)assertNativeRunLease({directory:this.directory,sessionId:b.acpSessionId},lease);
-  this.mcpRefresh?.cancel(b.acpSessionId);
+  const sid=b.acpSessionId;
+  assertNativeRunBookkeepingAllowed(this.directory,sid);
+  if(lease)assertNativeRunLease({directory:this.directory,sessionId:sid},lease);
+  if(this.stops.has(sid)||this.closed)return;
+  // Archiving a live session is not a run change. Wait for the original MCP
+  // request to settle, but make the wait visible and do not re-enter stop
+  // attempts on every coordinator tick.
+  if(deactivate&&!['archived','close-timeout'].includes(b.state)){
+   const rows=inflightMcpReceipts(this.directory,sid);
+   if(rows.length||this.mcpStopWaits.has(sid)){
+    void this.deferStopForMcp(b,file,{deactivate,rows}).catch(error=>this.log('managed-stop-wait-error',{sessionId:sid,error:String(error)}));
+    if(rows.length)return;
+   }
+  }
+  this.mcpRefresh?.cancel(sid);
   this.clearMcpAvailability(b);
   // Before D6, the bridge used a non-explicit restart only for option changes.
   const optionsRestart=!deactivate&&!recoveryResume&&intent.restartExplicit!==true&&(intent.restartReason==='options'||intent.restartReason===undefined);
-  if(!optionsRestart)this.mcp?.revokeRun?.(b.acpSessionId);
-  const sid=b.acpSessionId;if(this.stops.has(sid)||this.closed)return;this.updateStopContext(client,terminals);
+  if(!optionsRestart)this.mcp?.revokeRun?.(sid);
+  this.updateStopContext(client,terminals);
   const stopIdentity=Object.freeze(Object.fromEntries(['agentId','acpSessionId','runId','epoch','terminalId'].map(key=>[key,b[key]]))),restartRequest=intent.restartRequest,restartTarget=intent.restartTarget?structuredClone(intent.restartTarget):null;
   const stopUnavailable=cause=>Object.assign(new Error('Current stop identity or connection unconfirmed',{cause}),{code:'MANAGED_STOP_IDENTITY_UNAVAILABLE',stage:'identity'});
   const checkStopOwner=async()=>{
@@ -161,7 +216,7 @@ export class ManagedOwner{
     }
     if(b.state==='close-timeout'&&!b.notice)b.notice={id:randomUUID(),operationId:!deactivate?intent.restartRequest:undefined,text:b.error??'退出失败，请检查终端'};
    }
-   phase='finalize';if(actualStopped){cleanupInteractions(this.directory,b.runId);b.nativeArchived=deactivate;b.terminalAt=terminalAt;b.lastActivation=intent.activateRequest;if(needsSave){await save();needsSave=false;}await this.archiveBinding(b,state,async()=>{needsSave=true;await save();needsSave=false;});}
+   phase='finalize';if(actualStopped){if(b.stopWait){this.log('managed-stop-mcp-wait-finished',{sessionId:sid,runId:b.runId,attemptId:b.stopWait.attemptId,rpcMethod:b.stopWait.rpcMethod,waitedMs:this.now()-(Date.parse(b.stopWait.since)||this.now()),overLimit:!!b.stopWait.overLimit});delete b.stopWait;}if(b.notice?.kind==='stop-waiting-mcp')delete b.notice;cleanupInteractions(this.directory,b.runId);b.nativeArchived=deactivate;b.terminalAt=terminalAt;b.lastActivation=intent.activateRequest;if(needsSave){await save();needsSave=false;}await this.archiveBinding(b,state,async()=>{needsSave=true;await save();needsSave=false;});}
    phase='persist';await persistStop();if(entry.ending||entry.finished||this.closed)return;
    phase='deactivate';const current=await readJson(path.join(this.directory,'intents',sid+'.json'));if(actualStopped&&deactivate&&current&&current.activateRequest===intent.activateRequest&&current.resumeRequest===intent.resumeRequest)await this.deactivate(intent);
    try{await fs.unlink(journal);}catch(e){if(e.code!=='ENOENT')throw e;}finish();
@@ -318,6 +373,12 @@ export class ManagedOwner{
    if(this.mcp)b=await this.acceptMcp(b,intent,agent,{lease,file});
    else{const unavailable=this.mcpStatus?.();if(unavailable&&!agent.archivedAt)this.setMcpAvailability(b,unavailable.code);}
    const decision=action(agent,b);
+   if(decision!=='stop'&&this.mcpStopWaits.has(b.acpSessionId)){
+    this.mcpStopWaits.delete(b.acpSessionId);if(b.stopWait)delete b.stopWait;if(b.notice?.kind==='stop-waiting-mcp')delete b.notice;await this.persist(file,b);this.log('managed-stop-mcp-wait-cancelled',{sessionId:b.acpSessionId,runId:b.runId});
+   }
+   // Defer the whole stop round while a live MCP call is still settling. The
+   // legacy 5 s stop attempt is still used for every other run change.
+   if(decision==='stop'&&!['archived','close-timeout'].includes(b.state)&&await this.deferStopForMcp(b,file,{deactivate:true}))return;
    // Archive may arrive after the hook staged identity but before publication.
    // Publish under this recovery lease and the unchanged receipt gate first.
    if(decision==='stop'&&b.state==='starting'){

@@ -187,7 +187,8 @@ test('archive after staged startup publishes identity before stopping the hidden
  const complete=await startHandshake(f),logs=[];owner.log=(event,details)=>logs.push({event,...details});
  await owner.tick(client,[terminal],{bindings:{}},async()=>{});
  assert.equal(live,true);assert.equal((await read(f.bindingPath)).state,'starting');
- assert(logs.some(row=>row.code==='NATIVE_RUN_SEND_UNRESOLVED'));
+ assert(logs.some(row=>row.event==='managed-stop-mcp-wait'&&row.sessionId===f.b.acpSessionId));
+ assert.equal((await read(f.bindingPath)).notice?.kind,'stop-waiting-mcp');
  await assert.rejects(fs.access(f.canonical),{code:'ENOENT'});
  await complete();
  await owner.tick(client,[terminal],{bindings:{}},async()=>{});

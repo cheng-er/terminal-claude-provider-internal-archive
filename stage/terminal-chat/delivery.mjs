@@ -47,7 +47,8 @@ export function terminalState({lines,ended=false,present=true}){
  const structure=near&&area.length>0&&/^\s*❯(?:\s|$)/u.test(area[0]);
  const visible=(structure?[...area,...footer]:tail.slice(-16)).join('\n');
  if(/Showing detailed transcript|ctrl\+o to (?:collapse|exit)/i.test(visible))return {ready:false,reason:'transcript-view'};
- if(/^\s*❯\s*\d+[.)]/mu.test(visible)||/Review your answers|Enter to select|Esc to cancel|Allow this|Do you want to proceed|accept edits/i.test(visible))return {ready:false,reason:'menu'};
+ const statusBar=/^\s*⏵⏵.*\baccept edits on\b.*\(shift\+tab to cycle\)/i,menuText=visible.split('\n').filter(line=>!statusBar.test(line)).join('\n');
+ if(/^\s*❯\s*\d+[.)]/mu.test(menuText)||/Review your answers|Enter to select|Esc to cancel|Allow this|Do you want to proceed|auto-accept edits|^\s*(?:❯\s*)?\d+[.)][^\n]*\baccept edits\b/im.test(menuText))return {ready:false,reason:'menu'};
  if(!structure)return {ready:false,reason:'no-prompt'};
  if(footer.some(l=>/^\s*(?:PS\s+.*>|[A-Za-z]:\\.*>|[$#](?:\s|$))/.test(l)))return {ready:false,reason:'no-prompt'};
  const footerText=footer.join('\n');
