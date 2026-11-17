@@ -9,6 +9,7 @@ export {assertOpenSsl,withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
 export const CANDIDATE_FILE_COUNT=307;
 const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
+const httpEvents=['MessageDisplay','Stop','StopFailure'];
 const requiredPaths=['home','source','state','registry','install','backup','evidence','privateRoot','paseoInstallRoot','oldRuntime','settings','config','legacyManifest','reviewedCli','nodePath','claudePath'];
 const bytes=f=>{try{return fs.readFileSync(f);}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 const hash=b=>b===null?null:sha(b);
@@ -49,6 +50,7 @@ export function validate(s,o={}){
   if(!inside(s.state,s.oldRuntime)||!inside(s.state,s.legacyManifest)||inside(s.registry,s.oldRuntime))fail('RUNTIME_LAYOUT');
   if(!Number.isInteger(s.httpsPort)||s.httpsPort<1024||s.httpsPort>65535||[16868,18468,19660,19468,19662].includes(s.httpsPort))fail('HTTPS_PORT_INVALID');
   if(!/^\d+\.\d+\.\d+$/.test(s.claudeMinVersion??''))fail('CLAUDE_MIN_VERSION_REQUIRED');
+  if(s.globalHooks!==undefined&&!['remove','keep'].includes(s.globalHooks))fail('GLOBAL_HOOK_OPTION_INVALID');
   stopBudgetMs(s);if(s.excludePids!==undefined&&(!Array.isArray(s.excludePids)||s.excludePids.some(p=>!Number.isSafeInteger(p)||p<=0)))fail('EXCLUDED_PIDS_INVALID');
   if(!Array.isArray(o.existingServerNames)||o.existingServerNames.some(n=>typeof n!=='string'))fail('EXPLICIT_SERVER_NAMES_REQUIRED');
   if(o.existingServerNames.includes('paseo'))fail('MCP_SERVER_COLLISION');
@@ -133,6 +135,96 @@ function ownedSettings(s,settings,command,mode){
   }
   return v;
 }
+const commandArgs=command=>[...(command??'').matchAll(/"([^"]*)"|(\S+)/g)].map(m=>m[1]??m[2]);
+const absoluteArgs=command=>commandArgs(command).filter(value=>path.win32.isAbsolute(value)).map(canonicalPath);
+function ownedCommandValue(s,command){
+  if(typeof command!=='string')return false;
+  const args=commandArgs(command),at=args.indexOf('--runtime');
+  if(!args.includes('--terminal-chat-owned-v1')||at<0)return false;
+  if(!absoluteArgs(command).includes(canonicalPath(path.join(s.install,'hook/register.mjs'))))return false;
+  const runtimeFile=args[at+1];
+  if(!runtimeFile||!path.win32.isAbsolute(runtimeFile))return false;
+  return [s.oldRuntime,path.join(s.registry,'terminal-chat-runtime.json')].map(canonicalPath).includes(canonicalPath(runtimeFile));
+}
+function looksOwnedCommand(s,command){
+  return typeof command==='string'&&(command.includes('--terminal-chat-owned-v1')||absoluteArgs(command).includes(canonicalPath(path.join(s.install,'hook/register.mjs'))));
+}
+function looksOwnedHttp(hook){
+  return hook?.type==='http'&&typeof hook.url==='string'&&/^https?:\/\//i.test(hook.url)&&hook.url.includes('/terminal-chat/');
+}
+const hookHash=hook=>sha(Buffer.from(JSON.stringify(hook)));
+function globalHookEntry(s,hook,event,runtime){
+  if(hook?.type==='command'&&looksOwnedCommand(s,hook.command)){
+    if(!commandEvents.includes(event))fail('GLOBAL_HOOK_MODIFIED');
+    if(!ownedCommandValue(s,hook.command))fail('GLOBAL_HOOK_MODIFIED');
+    if(!equal(hook,{type:'command',command:hook.command,timeout:1}))fail('GLOBAL_HOOK_MODIFIED');
+    return {event,type:'command',command:hook.command,sha256:hookHash(hook)};
+  }
+  if(hook?.type==='http'&&looksOwnedHttp(hook)){
+    if(!httpEvents.includes(event))fail('GLOBAL_HOOK_MODIFIED');
+    let url;try{url=new URL(hook.url);}catch{fail('GLOBAL_HOOK_MODIFIED');}
+    const port=url.port?+url.port:url.protocol==='https:'?443:80;
+    if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||port!==runtime.hookPort||url.pathname!==`/terminal-chat/${event}`||url.search||url.hash||url.username||url.password)fail('GLOBAL_HOOK_MODIFIED');
+    if(!equal(hook,{type:'http',url:hook.url,headers:{'X-Paseo-Terminal-Id':'$PASEO_TERMINAL_ID'},allowedEnvVars:['PASEO_TERMINAL_ID'],timeout:1}))fail('GLOBAL_HOOK_MODIFIED');
+    return {event,type:'http',url:hook.url,sha256:hookHash(hook)};
+  }
+  return null;
+}
+function globalHookPlan(s,settings,runtime){
+  if(!Number.isInteger(runtime?.hookPort))fail('HOOK_PORT_REQUIRED');
+  const hooks=settings?.hooks??{},found=[],counts=new Map();
+  for(const event of [...commandEvents,...httpEvents]){
+    const groups=hooks[event];if(groups===undefined)continue;if(!Array.isArray(groups))fail('HOOK_SHAPE');
+    for(const group of groups){
+      if(!group||typeof group!=='object'||!Array.isArray(group.hooks))fail('HOOK_SHAPE');
+      for(const hook of group.hooks){const entry=globalHookEntry(s,hook,event,runtime);if(!entry)continue;const count=(counts.get(event)??0)+1;if(count>1)fail('GLOBAL_HOOK_DUPLICATE');counts.set(event,count);found.push(entry);}
+    }
+  }
+  for(const [event,groups]of Object.entries(hooks)){
+    if(commandEvents.includes(event)||httpEvents.includes(event))continue;
+    if(!Array.isArray(groups))fail('HOOK_SHAPE');
+    for(const group of groups){if(!group||typeof group!=='object'||!Array.isArray(group.hooks))fail('HOOK_SHAPE');for(const hook of group.hooks)if(looksOwnedCommand(s,hook?.command)||looksOwnedHttp(hook))fail('GLOBAL_HOOK_MODIFIED');}
+  }
+  const expected=commandEvents.length+httpEvents.length;
+  if(found.length===0)return {state:'absent',entries:[]};
+  if(found.length!==expected)fail('GLOBAL_HOOKS_INCOMPLETE');
+  return {state:'present',entries:found};
+}
+function stripOwnedGlobalHooks(settings,plan,{commandsOnly=false}={}){
+  const copy=structuredClone(settings);
+  if(plan.state==='absent')return copy;
+  const owned=new Set(plan.entries.filter(entry=>!commandsOnly||entry.type==='command').map(entry=>`${entry.event}\u0000${entry.type==='command'?entry.command:entry.url}`));
+  const matches=(event,hook)=>owned.has(`${event}\u0000${hook?.type==='command'?hook.command:hook?.url}`);
+  for(const event of [...commandEvents,...httpEvents]){
+    const groups=copy.hooks?.[event];if(!Array.isArray(groups))continue;
+    for(const group of groups)group.hooks=group.hooks.filter(hook=>!matches(event,hook));
+    if(commandsOnly)continue;
+    const retained=groups.filter(group=>group.hooks.length>0||Object.keys(group).some(k=>k!=='hooks'&&k!=='matcher'));
+    if(retained.length)copy.hooks[event]=retained;else delete copy.hooks[event];
+  }
+  return copy;
+}
+function globalHookPreview(plan){
+  const slots=[...commandEvents.map(event=>({event,type:'command',basis:'--terminal-chat-owned-v1 + installed hook/register.mjs + --runtime'})),...httpEvents.map(event=>({event,type:'http',basis:'/terminal-chat/'+event+' + runtime.hookPort'}))];
+  return {option:'remove',state:plan.state,entries:slots.map(row=>{const found=plan.entries.find(entry=>entry.event===row.event&&entry.type===row.type);return {...row,present:!!found,sha256:found?found.sha256:null};})};
+}
+async function assertPrivateHookSettings(s,runtime){
+  const settingsFile=path.join(s.install,'hook-settings.mjs'),launcherFile=path.join(s.install,'managed-launcher.mjs');
+  noLinks(settingsFile);noLinks(launcherFile);
+  let generated;try{const module=await import(pathToFileURL(settingsFile).href);generated=module.hookSettings({port:runtime.hookPort,runtimeFile:path.join(s.registry,'terminal-chat-runtime.json')});}catch{fail('PRIVATE_HOOK_SETTINGS_INVALID');}
+  const hooks=generated?.hooks??{};
+  for(const event of commandEvents){
+    const commands=(hooks[event]??[]).flatMap(group=>group.hooks??[]).filter(hook=>hook.type==='command');
+    if(commands.length!==1||!ownedCommandValue(s,commands[0].command))fail('PRIVATE_HOOK_SETTINGS_INVALID');
+  }
+  for(const event of httpEvents){
+    const rows=(hooks[event]??[]).flatMap(group=>group.hooks??[]).filter(hook=>hook.type==='http');
+    if(rows.length!==1||rows[0].url!==`http://127.0.0.1:${runtime.hookPort}/terminal-chat/${event}`)fail('PRIVATE_HOOK_SETTINGS_INVALID');
+  }
+  const launcher=fs.readFileSync(launcherFile,'utf8');
+  if(!launcher.includes('hookSettings')||!launcher.includes('--settings')||!launcher.includes('job.hookPort'))fail('PRIVATE_HOOK_SETTINGS_UNAVAILABLE');
+  return true;
+}
 async function registryGate(s){
   const {inspectRegistry}=await import(pathToFileURL(path.join(s.source,'tools/rollback-preflight.mjs')));
   const gate=inspectRegistry(s.registry),active=[];
@@ -182,16 +274,25 @@ export async function preflight(s,o={}){
   const provider=json(bytes(s.config)).agents?.providers?.['terminal-claude'];if(!equal(provider,legacy.owned?.provider))blockers.push('OWNED_PROVIDER_MISMATCH');
   const command=legacy.owned?.command,args=[...(command??'').matchAll(/"([^"]*)"|(\S+)/g)].map(m=>m[1]??m[2]),at=args.indexOf('--runtime');
   if(typeof command!=='string'||!args.filter(path.win32.isAbsolute).map(canonicalPath).includes(canonicalPath(path.join(s.install,'hook/register.mjs')))||at<0||canonicalPath(args[at+1])!==canonicalPath(s.oldRuntime)||!args.includes('--terminal-chat-owned-v1'))fail('OWNED_COMMAND_INVALID');
-  ownedSettings(s,json(bytes(s.settings)),command,'suspend');
+  const hookPlan=s.globalHooks==='remove'?globalHookPlan(s,json(bytes(s.settings)),runtime):null;
+  if(!hookPlan)ownedSettings(s,json(bytes(s.settings)),command,'suspend');
   const result={version:1,phase:'preflight',ok:blockers.length===0,blockers,active,staleManagedRegistrations:staleManaged,rollbackGate:gate.counts,daemonMcp:mcp,processes:observed.processes.map(publicProcess),ports:observed.ports,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames)};
+  if(hookPlan)result.globalHooks=globalHookPreview(hookPlan);
   result.recordHash=fingerprint(result);return record(s,'preflight',result);
 }
 export async function preview(s,o={}){
   validate(s,o);const pf=readRecord(s,'preflight');if(!pf.ok||pf.specHash!==fingerprint(s)||pf.namesHash!==fingerprint(o.existingServerNames))fail('PREFLIGHT_REQUIRED');
   assertOpenSsl();const source=sourceCheck(s);cliCheck(s,o);
-  const wanted={version:1,phase:'preview',dryRun:true,preflightHash:pf.recordHash,inputs:inputs(s,o,source),processes:pf.processes,daemonMcp:daemonMcp(s),keys:['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command','agents.providers.terminal-claude','pluginsEnabled','plugins.terminal-claude-provider','daemon.mcp (read only)','runtime (move + claudeMinVersion/paseoInstallRoot/paseoCli/nativeMcp*)','backup-manifest (v2 supersession)'],steps:['suspend-owned-hooks','stop-verified-coordinator','lease-and-consistent-state-backup','replace-code-and-vendor','issue-365-day-TLS','migrate-runtime','write-provider-and-plugin','restore-updated-hooks','supersede-legacy-manifest','offline-verify'],coordinatorEnv:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json')},note:'不会启动 Paseo；启动后须以 verify --online 单独核对新 coordinator / vendor / MCP'};
-  const r=json(bytes(s.oldRuntime)),old=json(bytes(s.legacyManifest)),hooks=ownedSettings(s,json(bytes(s.settings)),old.owned.command,'final');
-  wanted.targets={provider:desiredProvider(s,r),plugin:{source:'directory',path:path.join(s.install,'provider'),enabled:true},pluginsEnabled:true,hooks:Object.fromEntries(commandEvents.map(e=>[e,hooks.hooks[e].flatMap(g=>g.hooks).find(h=>h.type==='command'&&h.command.includes('--terminal-chat-owned-v1')).command])),suspendedHooks:Object.fromEntries(commandEvents.map(e=>[e,[]])),runtime:{url:r.url,registry:s.registry,hookPort:r.hookPort,managedEnabled:r.managedEnabled,hiddenTerminal:r.hiddenTerminal,claudePath:s.claudePath,claudeMinVersion:s.claudeMinVersion,paseoInstallRoot:s.paseoInstallRoot,paseoCli:cliCheck(s,o),nativeMcpPrivateRoot:s.privateRoot,nativeMcpHttpsPort:s.httpsPort,nativeMcpExistingServerNames:o.existingServerNames,nativeMcpTlsRef:'已生成/哈希（apply）',nativeMcpTlsVerification:{opensslPath:'C:/Program Files/Git/usr/bin/openssl.exe',opensslSha256:'063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4',minRemainingMs:60000,maxValidityMs:365*86400000}},oldRuntime:'删除（原字节备份）',manifest:{v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:hash(bytes(s.legacyManifest))},stopRequest:'已生成/哈希（有旧 owner 时）',lease:'已生成/哈希',tls:'已生成/哈希（privateRoot；不输出密钥）',codeFiles:Object.entries(source).map(([name,sha256])=>({file:path.join(s.install,name),sha256}))};
+  const r=json(bytes(s.oldRuntime)),old=json(bytes(s.legacyManifest)),settings=json(bytes(s.settings)),hookPlan=s.globalHooks==='remove'?globalHookPlan(s,settings,r):null;
+  const baseKeys=['agents.providers.terminal-claude','pluginsEnabled','plugins.terminal-claude-provider','daemon.mcp (read only)','runtime (move + claudeMinVersion/paseoInstallRoot/paseoCli/nativeMcp*)','backup-manifest (v2 supersession)'];
+  const baseSteps=['stop-verified-coordinator','lease-and-consistent-state-backup','replace-code-and-vendor','issue-365-day-TLS','migrate-runtime','write-provider-and-plugin'];
+  const keys=hookPlan?['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command','settings.hooks.{MessageDisplay,Stop,StopFailure}[*].hooks[*].url',...baseKeys]:['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command',...baseKeys];
+  const steps=hookPlan?['suspend-owned-hooks',...baseSteps,'remove-global-hooks','supersede-legacy-manifest','offline-verify']:['suspend-owned-hooks',...baseSteps,'restore-updated-hooks','supersede-legacy-manifest','offline-verify'];
+  const wanted={version:1,phase:'preview',dryRun:true,preflightHash:pf.recordHash,inputs:inputs(s,o,source),processes:pf.processes,daemonMcp:daemonMcp(s),keys,steps,coordinatorEnv:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json')},note:'不会启动 Paseo；启动后须以 verify --online 单独核对新 coordinator / vendor / MCP'};
+  let hooksTarget;
+  if(hookPlan)hooksTarget=Object.fromEntries(commandEvents.map(e=>[e,hookPlan.entries.find(x=>x.event===e&&x.type==='command')?.command??old.owned.command]));
+  else{const hooks=ownedSettings(s,settings,old.owned.command,'final');hooksTarget=Object.fromEntries(commandEvents.map(e=>[e,hooks.hooks[e].flatMap(g=>g.hooks).find(h=>h.type==='command'&&h.command.includes('--terminal-chat-owned-v1')).command]));}
+  wanted.targets={provider:desiredProvider(s,r),plugin:{source:'directory',path:path.join(s.install,'provider'),enabled:true},pluginsEnabled:true,hooks:hooksTarget,...(hookPlan?{globalHooks:globalHookPreview(hookPlan)}:{}),suspendedHooks:Object.fromEntries(commandEvents.map(e=>[e,[]])),runtime:{url:r.url,registry:s.registry,hookPort:r.hookPort,managedEnabled:r.managedEnabled,hiddenTerminal:r.hiddenTerminal,claudePath:s.claudePath,claudeMinVersion:s.claudeMinVersion,paseoInstallRoot:s.paseoInstallRoot,paseoCli:cliCheck(s,o),nativeMcpPrivateRoot:s.privateRoot,nativeMcpHttpsPort:s.httpsPort,nativeMcpExistingServerNames:o.existingServerNames,nativeMcpTlsRef:'已生成/哈希（apply）',nativeMcpTlsVerification:{opensslPath:'C:/Program Files/Git/usr/bin/openssl.exe',opensslSha256:'063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4',minRemainingMs:60000,maxValidityMs:365*86400000}},oldRuntime:'删除（原字节备份）',manifest:{v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:hash(bytes(s.legacyManifest))},stopRequest:'已生成/哈希（有旧 owner 时）',lease:'已生成/哈希',tls:'已生成/哈希（privateRoot；不输出密钥）',codeFiles:Object.entries(source).map(([name,sha256])=>({file:path.join(s.install,name),sha256}))};
   wanted.targets.runtimeRetained=Object.fromEntries(Object.keys(r).filter(k=>!Object.hasOwn(wanted.targets.runtime,k)&&k!=='claudeSha256').map(k=>[k,{action:'保留，值不公开',sha256:fingerprint(r[k])}]));wanted.targets.runtimeRemoved=['claudeSha256'];
   if(s.rehearsalFakeClaude)wanted.rehearsalFakeClaude={mode:'FAKE_ONLY_HASH_POLICY',program:s.claudePath,...s.rehearsalFakeClaude};
   wanted.reviewHash=fingerprint(wanted);return record(s,'preview',wanted);
@@ -313,14 +414,17 @@ export async function apply(s,o={}){
   if(!daemonMcp(s).enabled||!daemonMcp(s).injectIntoAgents)fail('DAEMON_MCP_NOT_INJECTING');
   const check=await registryGate(s);if(check.active.length||!check.gate.safe)fail('ACTIVE_OR_UNSAFE_REGISTRY');
   if(fs.existsSync(s.backup)||fs.existsSync(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
-  requireToolIdentity(o);protect(s.backup);
-  const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null};
-  Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});saveTx(s,t);
   const settings=json(bytes(s.settings)),legacy=json(bytes(s.legacyManifest)),runtime=json(bytes(s.oldRuntime)),oldCommand=legacy.owned.command;
+  const hookPlan=s.globalHooks==='remove'?globalHookPlan(s,settings,runtime):null;
+  if(hookPlan&&!equal(globalHookPreview(hookPlan),p.targets.globalHooks))fail('STALE_PREVIEW');
+  requireToolIdentity(o);protect(s.backup);
+  const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null,...(hookPlan?{globalHooks:{mode:'remove',state:hookPlan.state,entries:p.targets.globalHooks.entries}}:{})};
+  Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});saveTx(s,t);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));
   try{
     // Quiesce hook autostart before stopping coordinator or replacing any code.
-    await writeOp(s,t,'suspend-hooks',s.settings,encode(ownedSettings(s,settings,oldCommand,'suspend')),null,p.inputs.files[s.settings]);
+    const suspendData=hookPlan?(hookPlan.state==='absent'?bytes(s.settings):encode(stripOwnedGlobalHooks(settings,hookPlan,{commandsOnly:true}))):encode(ownedSettings(s,settings,oldCommand,'suspend'));
+    await writeOp(s,t,'suspend-hooks',s.settings,suspendData,null,p.inputs.files[s.settings]);
     const stopped=await stopCoordinator(s,o,p.processes,t,p.inputs.registry,'apply');
     await withRegistryLock(s,async owner=>{
       const expectedRegistry=registryAfterStop(s,t,p.inputs.registry,stopped);
@@ -340,7 +444,8 @@ export async function apply(s,o={}){
       config.agents.providers['terminal-claude']=desiredProvider(s,runtime);
       config.pluginsEnabled=true;config.plugins??={};config.plugins['terminal-claude-provider']={source:'directory',path:path.join(s.install,'provider'),enabled:true};
       await writeOp(s,t,'config',s.config,encode(config),owner,p.inputs.files[s.config]);
-      await writeOp(s,t,'final-hooks',s.settings,encode(ownedSettings(s,settings,oldCommand,'final')),owner,t.ops.find(x=>x.label==='suspend-hooks').after);
+      const finalData=hookPlan?(hookPlan.state==='absent'?bytes(s.settings):encode(stripOwnedGlobalHooks(settings,hookPlan))):encode(ownedSettings(s,settings,oldCommand,'final'));
+      await writeOp(s,t,'final-hooks',s.settings,finalData,owner,t.ops.find(x=>x.label==='suspend-hooks').after);
       await writeOp(s,t,'legacy-manifest',s.legacyManifest,encode({v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:p.inputs.files[s.legacyManifest],transaction:path.join(s.evidence,'transaction.json'),daemonMcp:p.daemonMcp}),owner,p.inputs.files[s.legacyManifest]);
       t.installed=tree(s.install);t.appliedRegistry=registryTree(s);await guard();t.status='applied';t.appliedAt=new Date().toISOString();saveTx(s,t);
     },lockOptions(s,t));
@@ -456,6 +561,7 @@ export async function verify(s,o={}){
     else if(hash(bytes(op.file))!==op.after)fail('VERIFY_FILE_CHANGED');
   }
   cliCheck(s,o);assertOpenSsl();const runtime=json(bytes(path.join(s.registry,'terminal-chat-runtime.json')));
+  if(t.globalHooks?.mode==='remove'){const hooks=globalHookPlan(s,json(bytes(s.settings)),runtime);if(hooks.state!=='absent')fail('VERIFY_GLOBAL_HOOKS_PRESENT');await assertPrivateHookSettings(s,runtime);}
   const observed=(o.boundaries?.inventory??inventory)(s),lock=json(bytes(path.join(s.registry,'coordinator.lock')));
   let trust;
   const check=async owner=>{const {createNativeMcpPrivateStore}=await import(pathToFileURL(path.join(s.source,'native-mcp-private-config.mjs')));const store=await createNativeMcpPrivateStore({directory:s.registry,privateRoot:s.privateRoot,tlsVerification:runtime.nativeMcpTlsVerification});try{trust=await store.registryTls.readTrust(runtime.nativeMcpTlsRef,{assertRegistryOwner:owner});}catch(e){if(e.code==='MCP_TLS_POLICY_REJECTED')e.next=`证书信任或有效期校验未通过；核对证书到期日，按切换手册运行续期预览：& '${path.join(import.meta.dirname,'terminal-chat-deploy.ps1')}' -Phase renew-tls -Spec '<本轮 spec.json 绝对路径>' -ExistingServerNames '<本轮 names.json 绝对路径>' -Node '${s.nodePath}'。审阅后以 -Apply -ReviewHash '<本轮续期 reviewHash>' 执行，再 verify。`;throw e;}};
@@ -466,7 +572,9 @@ export async function verify(s,o={}){
     const log=bytes(path.join(s.registry,'terminal-chat-coordinator-'+lock.pid+'.ndjson'))?.toString('utf8')??'';
     if(!onlineLogReady(log,lock.pid,coordinator.createdAt,runtime.nativeMcpTlsRef.id))fail('ONLINE_LOG_EVIDENCE_MISSING');
   }else{if(observed.length||lock.pid)fail('OFFLINE_VERIFY_REQUIRES_QUIESCENCE');await withRegistryLock(s,check,lockOptions(s,t));}
-  return record(s,'verify',{ok:true,onlineVerified:!!o.online,certificateNotAfter:trust.identity.leafNotAfter,...certificateLifetime(trust.identity.leafNotAfter),daemonMcp:daemonMcp(s),installedFiles:Object.keys(t.installed).length,coordinatorEnv:t.coordinatorEnv});
+  const result={ok:true,onlineVerified:!!o.online,certificateNotAfter:trust.identity.leafNotAfter,...certificateLifetime(trust.identity.leafNotAfter),daemonMcp:daemonMcp(s),installedFiles:Object.keys(t.installed).length,coordinatorEnv:t.coordinatorEnv};
+  if(t.globalHooks?.mode==='remove')result.globalHooks={mode:'remove',removed:6,hookPort:runtime.hookPort,privateHookSettings:true};
+  return record(s,'verify',result);
 }
 
 export function certificateLifetime(notAfter,now=Date.now()){
@@ -495,9 +603,11 @@ export async function renewTls(s,o={}){
   Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});
   const dispose=installTransactionSignals(t,()=>{child.status='interrupted';saveTx(s,t);});
   try{
-    const original=bytes(s.settings),settings=json(original),command=settings.hooks?.SessionStart?.flatMap(g=>g.hooks).find(h=>h.type==='command'&&h.command?.includes('--terminal-chat-owned-v1'))?.command;
-    if(!command)fail('OWNED_HOOK_MISMATCH');
-    await writeOp(s,t,'renew-suspend-hooks',s.settings,encode(ownedSettings(s,settings,command,'suspend')),null,base.settingsHash);
+    const original=bytes(s.settings),settings=json(original),removed=t.globalHooks?.mode==='remove';
+    let suspendData=original;
+    if(removed){const plan=globalHookPlan(s,settings,json(bytes(runtimeFile)));if(plan.state!=='absent')fail('GLOBAL_HOOKS_PRESENT');}
+    else{const command=settings.hooks?.SessionStart?.flatMap(g=>g.hooks).find(h=>h.type==='command'&&h.command?.includes('--terminal-chat-owned-v1'))?.command;if(!command)fail('OWNED_HOOK_MISMATCH');suspendData=encode(ownedSettings(s,settings,command,'suspend'));}
+    await writeOp(s,t,'renew-suspend-hooks',s.settings,suspendData,null,base.settingsHash);
     const stopped=await stopCoordinator(s,o,reviewed.processes,t,base.registry,'renew-tls');
     await withRegistryLock(s,async owner=>{
       if((o.boundaries?.inventory??inventory)(s).length)fail('STALE_REGISTRY');registryAfterStop(s,t,base.registry,stopped);
