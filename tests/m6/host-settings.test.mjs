@@ -619,19 +619,36 @@ if (process.versions.electron) {
       await activeFailure.call("settings.runtime.diagnostics", {});
       const probeFailure = await createHarness(t, {
         probeCandidates: () => {
-          throw Error(`probe failed C:\\${marker} Space\\private.pem`);
+          throw TypeError(`probe failed C:\\${marker} Space\\private.pem`);
         },
       });
       await probeFailure.call("settings.runtime.candidates", {});
+      const oddNameFailure = await createHarness(t, {
+        probeCandidates: () => {
+          const error = Error(`probe failed C:\\${marker} Space\\private.pem`);
+          error.name = `${marker}.pem`;
+          throw error;
+        },
+      });
+      await oddNameFailure.call("settings.runtime.candidates", {});
+      const nonErrorFailure = await createHarness(t, {
+        probeCandidates: () => {
+          throw marker;
+        },
+      });
+      await nonErrorFailure.call("settings.runtime.candidates", {});
     } finally {
       console.error = original;
     }
-    assert.ok(lines.length >= 2, lines.join("\n"));
+    assert.ok(lines.length >= 4, lines.join("\n"));
     assert.equal(lines.some((line) => line.includes(marker)), false, lines.join("\n"));
     assert.equal(lines.some((line) => line.includes("private.pem")), false, lines.join("\n"));
     assert.ok(lines.some((line) => line.includes("settings.active.unknown")), lines.join("\n"));
     assert.ok(lines.some((line) => line.includes("settings.probe.failed")), lines.join("\n"));
-    assert.ok(lines.some((line) => line.includes("Error")), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes('"errorClass":"Error"')), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes('"errorClass":"TypeError"')), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes('"errorClass":"Other"')), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes('"errorClass":"NonError"')), lines.join("\n"));
   });
 
   test("path settings reject every Unicode Cc control character including C1", () => {
@@ -757,6 +774,7 @@ if (process.versions.electron) {
       storagePem: "T2MARK-STORAGE-PEM-7A36",
       probe: "T2MARK-PROBE-7A37",
       probePem: "T2MARK-PROBE-PEM-7A38",
+      errorName: "T2MARK-ERROR-NAME-7A3C",
       root: "T2MARK-ROOT-7A39",
       candidate: "T2MARK-CANDIDATE-7A3A",
       note: "T2MARK-NOTE-7A3B",
@@ -827,6 +845,20 @@ if (process.versions.electron) {
       const failedCandidates = await failing.call("settings.runtime.candidates", {});
       assert.equal(failedCandidates.status, "probe_failed");
       assertClean(failedCandidates, "candidates after probe failure");
+
+      const namedFailure = await createHarness(t, {
+        homeDirectory: home,
+        probeCandidates: () => {
+          const error = Error(`probe ${markers.probe} at ${uncPath}`);
+          error.name = `${markers.errorName}.pem`;
+          throw error;
+        },
+      });
+      const namedCandidates = await namedFailure.call("settings.runtime.candidates", {});
+      assert.equal(namedCandidates.status, "probe_failed");
+      assert.deepEqual(namedCandidates.candidates, []);
+      assertClean(namedCandidates, "candidates after error name injection");
+
       for (const item of malformed.diagnostics) {
         assert.deepEqual(Object.keys(item).sort(), ["code", "field", "hint"]);
         assert.equal(item.hint, contract.RUNTIME_DIAGNOSTIC_HINTS[item.code]);
@@ -865,6 +897,7 @@ if (process.versions.electron) {
     for (const line of lines) assertClean(line, "logs");
     assert.ok(lines.some((line) => line.includes("settings.probe.failed")), lines.join("\n"));
     assert.ok(lines.some((line) => line.includes("Error")), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes('"errorClass":"Other"')), lines.join("\n"));
   });
 
   test("invalid stored settings become form diagnostics instead of an unhandled exception", async (t) => {
