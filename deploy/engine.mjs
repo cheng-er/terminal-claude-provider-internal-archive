@@ -680,14 +680,32 @@ function reverseOps(s,t,{start=0,settingsRecovery}={}){
     virtual.set(op.file,restored);changes.push({index:i,file:op.file,before:hash(current),after:hash(restored),bytes:restored});
   }return changes;
 }
+export async function withRollbackLease(s,o,run){
+  validate(s,o);
+  const t=transaction(s), id=t.transactionId;
+  const update=(name,owner)=>{
+    const fresh=transaction(s);
+    if(fresh.transactionId!==id)fail('ROLLBACK_TRANSACTION_CHANGED');
+    lockOptions(s,fresh)[name](owner);
+  };
+  return withRegistryLock(s,owner=>run(options=>rollback(s,{...o,...options,rollbackOwner:owner}),owner),{
+    transactionId:id,onAcquire:row=>update('onAcquire',row),onRelease:row=>update('onRelease',row)
+  });
+}
 export async function rollback(s,o={}){
   validate(s,o);
   const heldBytes=bytes(path.join(s.registry,'coordinator.lock'));let held={};
-  try{held=json(heldBytes);}catch{await recoverToolLock(s,o);}
-  if(heldBytes&&(held.tool==='m6-d1'||!held.pid||!(o.boundaries?.inventory??inventory)(s).some(p=>p.kind==='coordinator'&&p.pid===held.pid)))await recoverToolLock(s,o);
+  if(o.rollbackOwner){
+    if(!await o.rollbackOwner())fail('ROLLBACK_LEASE_LOST');
+  }else{
+    try{held=json(heldBytes);}catch{await recoverToolLock(s,o);}
+    if(heldBytes&&(held.tool==='m6-d1'||!held.pid||!(o.boundaries?.inventory??inventory)(s).some(p=>p.kind==='coordinator'&&p.pid===held.pid)))await recoverToolLock(s,o);
+  }
   const t=transaction(s);if(t.status==='rolledBack')return {ok:true,alreadyRolledBack:true,...(t.rollbackSettingsBackups?.length?{settingsBackup:t.rollbackSettingsBackups.at(-1)}:{})};
+  if(t.status==='manualRequired')throw Object.assign(Error('ROLLBACK_REGISTRY_UNSNAPSHOTTED'),{code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED',differences:t.rollbackBlocked?.differences});
   const {gate,active}=await registryGate(s);if(!gate.safe||active.length)fail('ROLLBACK_GATE_BLOCKED');
-  const observed=probe(s,o);if(observed.processes.some(p=>p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
+  const observed=probe(s,o);
+  if(observed.processes.some(p=>o.rollbackOwner||p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
   const reviewed=o.apply?readRecord(s,'rollback-preview'):null;
   if(reviewed)checkPreview(s,o,reviewed);
   const settingsCurrent=bytes(s.settings),remove=t.globalHooks?.mode==='remove';
@@ -735,8 +753,8 @@ export async function rollback(s,o={}){
     t.rollbackStarted=true;t.status='interrupted';saveTx(s,t);
   }
   const suspension=suspended?await writeOp(s,t,'rollback-suspend-hooks',s.settings,suspended,null,settingsHash):null;
-  const stopRequest=await stopCoordinator(s,o,reviewed.processes,t,state,'rollback');
-  await withRegistryLock(s,async owner=>{
+  const stopRequest=o.rollbackOwner?undefined:await stopCoordinator(s,o,reviewed.processes,t,state,'rollback');
+  const restore=async owner=>{
     const stoppedState=registryAfterStop(s,t,state,stopRequest);
     copySnapshot(s,t,'rollbackRegistry',stoppedState);
     if(stopRequest){atomic(stopRequest.file,load(s,stopRequest.before),stopRequest.after);stopRequest.status='undone';saveTx(s,t);}
@@ -749,10 +767,29 @@ export async function rollback(s,o={}){
       t.ops[c.index].status='undone';saveTx(s,t);
     }
     // Restore in-place, never rename registry (TLS dev/inode is immutable).
-    if(t.originalRegistry){const now=registryTree(s);for(const name of new Set([...Object.keys(now),...Object.keys(t.originalRegistry)])){const expected=now[name]??null,wanted=t.originalRegistry[name]??null;if(expected!==wanted)atomic(path.join(s.registry,name),load(s,wanted),expected);}}
+    if(t.originalRegistry){
+      if(!await owner())fail('ROLLBACK_LEASE_LOST');
+      const now=registryTree(s);
+      const journalPaths=new Set(t.ops.map(op=>path.relative(s.registry,op.file).split(path.sep).join('/')));
+      const differences=Object.keys(now).filter(name=>!Object.hasOwn(t.rollbackRegistry,name)&&!journalPaths.has(name))
+        .map(name=>({path:name,change:'added',expectedSha256:null,currentSha256:now[name]}));
+      if(differences.length){
+        const code='ROLLBACK_REGISTRY_UNSNAPSHOTTED';
+        t.status='manualRequired';
+        t.rollbackBlocked={code,differences};
+        saveTx(s,t);
+        throw Object.assign(Error(code),{code,differences});
+      }
+      for(const name of new Set([...Object.keys(now),...Object.keys(t.originalRegistry)])){
+        const expected=now[name]??null,wanted=t.originalRegistry[name]??null;
+        if(expected!==wanted)atomic(path.join(s.registry,name),load(s,wanted),expected);
+      }
+    }
     if(!equal(tree(s.install),t.originalInstall))fail('INSTALL_ROLLBACK_MISMATCH');
     for(const child of t.renewals??[])child.status='rolledBack';t.status='rolledBack';saveTx(s,t);
-  },lockOptions(s,t));
+  };
+  if(o.rollbackOwner)await restore(o.rollbackOwner);
+  else await withRegistryLock(s,restore,lockOptions(s,t));
   const lastSettingsBackup=t.rollbackSettingsBackups?.at(-1);
   return record(s,'rollback',{ok:true,restoredOperations:changes.length,privateRootRetained:true,newPluginAgentsNotConverted:true,
     ...(lastSettingsBackup?{settingsBackup:lastSettingsBackup}:{})});
