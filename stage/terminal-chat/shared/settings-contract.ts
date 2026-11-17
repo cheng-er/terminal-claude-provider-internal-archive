@@ -35,7 +35,7 @@ export const EMPTY_RUNTIME_SETTINGS = {
 } as const;
 
 const LoopbackPortSchema = z.number().int().min(1).max(65535);
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+const CONTROL_CHARACTERS = /\p{Cc}/u;
 export function isWindowsAbsolutePath(value: string): boolean {
   if (!value || CONTROL_CHARACTERS.test(value)) return false;
   const normalized = value.replace(/\//g, "\\");
@@ -96,13 +96,66 @@ export const SettingsFormIssueSchema = z.strictObject({
 });
 export type SettingsFormIssue = z.infer<typeof SettingsFormIssueSchema>;
 
-export const RuntimeDiagnosticSchema = z.strictObject({
-  code: z.string().regex(/^[a-z][a-z0-9._-]*$/),
-  severity: z.enum(["info", "warning", "error"]),
-  message: z.string().min(1),
-  action: z.string().min(1).nullable().default(null),
-  field: z.enum([...RUNTIME_SETTING_FIELDS, "settings"]).nullable().default(null),
-});
+// Diagnostics never carry free text from storage, bindings, probes, or
+// exceptions. Every item is a fixed code plus an optional setting field, and
+// the human-readable hint is looked up in this table. Add new codes here with
+// one fixed Chinese hint; callers must use runtimeDiagnostic().
+export const RUNTIME_DIAGNOSTIC_HINTS = {
+  "settings.storage.invalid": "已保存的设置无法读取，请在设置页重置后重新填写。",
+  "settings.read.failed": "设置存储读取失败，请重试；若持续失败，请在维护窗口重置设置。",
+  "settings.ports.empty": "尚未填写回环端口。填写两个不同的回环端口后再应用。",
+  "settings.ports.equal": "两个端口不能相同。修改 hookPort 或 nativeMcpHttpsPort。",
+  "settings.path.missing": "设置的路径不存在。请确认路径后重新保存，或从探测候选中选择。",
+  "settings.active.unknown": "无法读取当前生效状态。确认维护窗口状态后重试。",
+  "settings.unapplied": "保存的设置尚未生效。按维护指引结束或归档受管会话，再由维护工具应用。",
+  "settings.diagnostics.failed": "读取设置诊断失败，请查看 Paseo 插件日志。",
+  "settings.probe.failed": "自动探测失败，请手动填写。",
+} as const;
+
+export type RuntimeDiagnosticCode = keyof typeof RUNTIME_DIAGNOSTIC_HINTS;
+const RUNTIME_DIAGNOSTIC_CODES = Object.keys(
+  RUNTIME_DIAGNOSTIC_HINTS,
+) as [RuntimeDiagnosticCode, ...RuntimeDiagnosticCode[]];
+
+export const RUNTIME_DIAGNOSTIC_SEVERITY: Record<
+  RuntimeDiagnosticCode,
+  "info" | "warning" | "error"
+> = {
+  "settings.storage.invalid": "error",
+  "settings.read.failed": "error",
+  "settings.ports.empty": "info",
+  "settings.ports.equal": "error",
+  "settings.path.missing": "warning",
+  "settings.active.unknown": "warning",
+  "settings.unapplied": "warning",
+  "settings.diagnostics.failed": "error",
+  "settings.probe.failed": "warning",
+};
+
+export const RuntimeDiagnosticCodeSchema = z.enum(RUNTIME_DIAGNOSTIC_CODES);
+
+export const RuntimeDiagnosticSchema = z
+  .strictObject({
+    code: RuntimeDiagnosticCodeSchema,
+    field: z.enum([...RUNTIME_SETTING_FIELDS, "settings"]).nullable().default(null),
+    hint: z.string().min(1),
+  })
+  .superRefine((value, context) => {
+    if (value.hint !== RUNTIME_DIAGNOSTIC_HINTS[value.code]) {
+      context.addIssue({
+        code: "custom",
+        path: ["hint"],
+        message: "诊断提示必须来自固定错误码表",
+      });
+    }
+  });
+
+export function runtimeDiagnostic(
+  code: RuntimeDiagnosticCode,
+  field: SettingsFormField | null = null,
+): RuntimeDiagnostic {
+  return { code, field, hint: RUNTIME_DIAGNOSTIC_HINTS[code] };
+}
 
 export const ProbeCandidateSchema = z.strictObject({
   field: z.enum(["claudePath", "paseoInstallRoot"]),
@@ -152,7 +205,7 @@ export const RuntimeDiagnosticsSchema = z.strictObject({
   expectedRevision: z.string().min(1),
   pending: z.strictObject({
     status: z.enum(["ready", "invalid", "missing"]),
-    error: z.string().min(1).nullable(),
+    error: RuntimeDiagnosticCodeSchema.nullable(),
     issues: z.array(SettingsFormIssueSchema),
   }),
   active: RuntimeActiveSummarySchema,
@@ -162,12 +215,32 @@ export const RuntimeDiagnosticsSchema = z.strictObject({
 
 export type RuntimeDiagnostics = z.infer<typeof RuntimeDiagnosticsSchema>;
 
+export const RuntimeCandidatesStatusSchema = z.enum([
+  "ok",
+  "none",
+  "probe_failed",
+]);
+export type RuntimeCandidatesStatus = z.infer<
+  typeof RuntimeCandidatesStatusSchema
+>;
+
 export const RuntimeCandidatesSchema = z.strictObject({
+  status: RuntimeCandidatesStatusSchema,
   candidates: z.array(ProbeCandidateSchema),
   generatedAt: z.string().min(1),
 });
 
 export type RuntimeCandidates = z.infer<typeof RuntimeCandidatesSchema>;
+
+export function candidateStatusMessage(
+  status: RuntimeCandidatesStatus,
+): string | null {
+  if (status === "probe_failed") {
+    return RUNTIME_DIAGNOSTIC_HINTS["settings.probe.failed"];
+  }
+  if (status === "none") return "没有探测到候选，请手动填写。";
+  return null;
+}
 
 export const runtimeSettingsDefinition = defineSettings({
   id: RUNTIME_SETTINGS_ID,
@@ -208,6 +281,26 @@ export type SettingsParseResult =
   | { ok: true; values: RuntimeSettings }
   | { ok: false; issues: SettingsFormIssue[] };
 
+function issueMessage(field: SettingsFormField, raw: string): string {
+  if (raw.includes("不能相同")) {
+    return "hookPort 与 nativeMcpHttpsPort 不能相同";
+  }
+  switch (field) {
+    case "claudePath":
+    case "paseoInstallRoot":
+      return "路径必须是不含控制字符的绝对路径，且不能为空。";
+    case "claudeMinVersion":
+      return "版本格式应为 x.y.z。";
+    case "hookPort":
+    case "nativeMcpHttpsPort":
+      return "端口必须是 1 到 65535 的整数。";
+    case "hiddenTerminal":
+      return "取值必须是布尔值或留空。";
+    default:
+      return "设置值无效。";
+  }
+}
+
 export function safeParseRuntimeSettings(values: unknown): SettingsParseResult {
   const parsed = RuntimeSettingsSchema.safeParse(values ?? {});
   if (parsed.success) return { ok: true, values: parsed.data };
@@ -216,7 +309,7 @@ export function safeParseRuntimeSettings(values: unknown): SettingsParseResult {
     const field = RUNTIME_SETTING_FIELDS.includes(first as RuntimeSettingField)
       ? (first as RuntimeSettingField)
       : "settings";
-    return { field, message: issue.message };
+    return { field, message: issueMessage(field, issue.message) };
   });
   return { ok: false, issues };
 }

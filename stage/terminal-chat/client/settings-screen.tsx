@@ -4,9 +4,11 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import {
   EMPTY_RUNTIME_SETTINGS,
+  RUNTIME_DIAGNOSTIC_SEVERITY,
   RUNTIME_SETTING_FIELDS,
   RUNTIME_SETTING_LABELS,
   buildSettingsRows,
+  candidateStatusMessage,
   resetRuntimeSettings,
   runtimeCandidatesRpc,
   runtimeDiagnosticsRpc,
@@ -15,6 +17,7 @@ import {
   saveRuntimeSettings,
   withRuntimeDefaults,
   type ProbeCandidate,
+  type RuntimeCandidatesStatus,
   type RuntimeDiagnostics,
   type RuntimeSettingField,
   type RuntimeSettingsInput,
@@ -42,6 +45,8 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
   const [revision, setRevision] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<RuntimeDiagnostics | null>(null);
   const [candidates, setCandidates] = useState<ProbeCandidate[]>([]);
+  const [candidateStatus, setCandidateStatus] =
+    useState<RuntimeCandidatesStatus | null>(null);
   const [issues, setIssues] = useState<SettingsFormIssue[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [stale, setStale] = useState(false);
@@ -55,6 +60,7 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
       ]);
       setDiagnostics(nextDiagnostics);
       setCandidates(nextCandidates.candidates);
+      setCandidateStatus(nextCandidates.status);
     } catch (error) {
       setNotice({ kind: "error", text: messageOf(error) });
     }
@@ -426,7 +432,10 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
             </Pressable>
           ))
         ) : (
-          <Text style={styles.muted}>没有探测到候选，请手动填写。</Text>
+          <Text style={styles.muted}>
+            {candidateStatusMessage(candidateStatus ?? "none") ??
+              "没有探测到候选，请手动填写。"}
+          </Text>
         )}
       </View>
 
@@ -434,14 +443,19 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
         <Text style={styles.sectionTitle}>诊断与维护指引</Text>
         {diagnostics && diagnostics.diagnostics.length > 0 ? (
           diagnostics.diagnostics.map((diagnostic) => (
-            <View key={`${diagnostic.code}:${diagnostic.field ?? ""}`} style={{ gap: 2 }}>
-              <Text style={diagnostic.severity === "error" ? styles.error : styles.label}>
-                {diagnostic.message}
-              </Text>
-              {diagnostic.action ? (
-                <Text style={styles.muted}>{diagnostic.action}</Text>
-              ) : null}
-            </View>
+            <Text
+              key={`${diagnostic.code}:${diagnostic.field ?? ""}`}
+              style={
+                RUNTIME_DIAGNOSTIC_SEVERITY[diagnostic.code] === "error"
+                  ? styles.error
+                  : styles.label
+              }
+            >
+              {diagnostic.field && diagnostic.field !== "settings"
+                ? `${RUNTIME_SETTING_LABELS[diagnostic.field]}：`
+                : ""}
+              {diagnostic.hint}
+            </Text>
           ))
         ) : (
           <Text style={styles.muted}>暂无诊断。</Text>

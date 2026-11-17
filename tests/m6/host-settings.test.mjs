@@ -326,10 +326,11 @@ if (process.versions.electron) {
     assert.equal(current.values.nativeMcpHttpsPort, 28470);
   });
 
-  test("probe candidates are a separate read-only result with real absolute paths and no protected values", async (t) => {
+  test("probe candidates are a separate read-only result that keeps lookalike names outside protected roots", async (t) => {
     const home = await fs.mkdtemp(path.join(os.tmpdir(), "t2-home-"));
     t.after(() => fs.rm(home, { recursive: true, force: true }));
     const visible = path.join(home, "bin", "claude.exe");
+    const lookalike = path.join(home, "secrets", "token", "paseo");
     const harness = await createHarness(t, {
       homeDirectory: home,
       readActive: () => ({
@@ -347,7 +348,7 @@ if (process.versions.electron) {
         },
         {
           field: "paseoInstallRoot",
-          value: path.join(home, "secrets", "token", "paseo"),
+          value: lookalike,
           source: "default",
           exists: true,
           note: null,
@@ -356,9 +357,11 @@ if (process.versions.electron) {
       now: () => new Date("2026-11-16T00:00:00.000Z"),
     });
     const candidates = await harness.call("settings.runtime.candidates", {});
+    assert.equal(candidates.status, "ok");
     assert.equal(candidates.generatedAt, "2026-11-16T00:00:00.000Z");
     assert.deepEqual(candidates.candidates.map((entry) => entry.value), [
       path.normalize(visible),
+      path.normalize(lookalike),
     ]);
     assert.equal(candidates.candidates[0].value.includes("~"), false);
     assert.ok(path.isAbsolute(candidates.candidates[0].value));
@@ -431,7 +434,8 @@ if (process.versions.electron) {
     );
     assert.ok(missing, JSON.stringify(diagnostics.diagnostics));
     assert.equal(missing.field, "claudePath");
-    assert.equal(missing.message, "claudePath 指向的文件不存在。");
+    assert.equal(missing.hint, contract.RUNTIME_DIAGNOSTIC_HINTS["settings.path.missing"]);
+    assert.equal(Object.hasOwn(missing, "message"), false);
     const serialized = JSON.stringify(diagnostics);
     for (const fragment of [
       customPath,
@@ -515,8 +519,10 @@ if (process.versions.electron) {
   });
 
   test("diagnostics never echo raw setting values while settings read returns the user's own values", async (t) => {
-    const sentinel = path.join(os.tmpdir(), "t2-sentinel-private", "FIXTURE_SECRET_SENTINEL.pem");
+    const sentinelRoot = path.join(os.tmpdir(), "t2-sentinel-private");
+    const sentinel = path.join(sentinelRoot, "FIXTURE_SECRET_SENTINEL.pem");
     const harness = await createHarness(t, {
+      protectedRoots: [sentinelRoot],
       readActive: () => ({
         status: "unknown",
         revision: null,
@@ -598,24 +604,267 @@ if (process.versions.electron) {
     assert.equal(JSON.stringify(diagnostics).includes("FIXTURE_SECRET_SENTINEL"), false);
   });
 
-  test("diagnostics failure logs redact protected paths", async (t) => {
+  test("diagnostics and probe failures log only codes, fields, and error class names", async (t) => {
+    const marker = "T2LOG-MARKER-31F7";
     const lines = [];
     const original = console.error;
-    console.error = (...args) => lines.push(args.join(" "));
+    console.error = (...args) => lines.push(args.map(String).join(" "));
     try {
-      const harness = await createHarness(t, {
+      const activeFailure = await createHarness(t, {
         readActive: () => {
-          throw Error("读取失败 C:\\private\\FIXTURE_SECRET_SENTINEL.pem");
+          throw Error(`读取失败 C:\\${marker} Space\\private.pem`);
         },
         probeCandidates: () => [],
       });
-      await harness.call("settings.runtime.diagnostics", {});
+      await activeFailure.call("settings.runtime.diagnostics", {});
+      const probeFailure = await createHarness(t, {
+        probeCandidates: () => {
+          throw Error(`probe failed C:\\${marker} Space\\private.pem`);
+        },
+      });
+      await probeFailure.call("settings.runtime.candidates", {});
     } finally {
       console.error = original;
     }
-    assert.ok(lines.length >= 1);
-    assert.equal(lines.some((line) => line.includes("FIXTURE_SECRET_SENTINEL")), false);
-    assert.ok(lines.some((line) => line.includes("<已脱敏路径>")), lines.join("\n"));
+    assert.ok(lines.length >= 2, lines.join("\n"));
+    assert.equal(lines.some((line) => line.includes(marker)), false, lines.join("\n"));
+    assert.equal(lines.some((line) => line.includes("private.pem")), false, lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes("settings.active.unknown")), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes("settings.probe.failed")), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes("Error")), lines.join("\n"));
+  });
+
+  test("path settings reject every Unicode Cc control character including C1", () => {
+    const controls = [];
+    for (let code = 0x00; code <= 0x1f; code += 1) controls.push(String.fromCharCode(code));
+    controls.push("\u007f");
+    for (let code = 0x80; code <= 0x9f; code += 1) controls.push(String.fromCharCode(code));
+    for (const control of controls) {
+      for (const value of [
+        `C:\\review\\bad${control}path.exe`,
+        `${control}C:\\review\\bad.exe`,
+        `C:\\review\\bad.exe${control}`,
+      ]) {
+        assert.throws(
+          () => contract.RuntimeSettingsSchema.parse({ claudePath: value }),
+          undefined,
+          JSON.stringify(value),
+        );
+        assert.throws(
+          () => contract.RuntimeSettingsSchema.parse({ paseoInstallRoot: value }),
+          undefined,
+          JSON.stringify(value),
+        );
+        assert.equal(contract.isWindowsAbsolutePath(value), false, JSON.stringify(value));
+      }
+    }
+  });
+
+  test("candidate probe status distinguishes ok, none, and probe_failed", async (t) => {
+    const marker = "T2PROBE-MARKER-52C1";
+    const lines = [];
+    const original = console.error;
+    console.error = (...args) => lines.push(args.map(String).join(" "));
+    try {
+      const okHarness = await createHarness(t, {
+        probeCandidates: () => [
+          {
+            field: "claudePath",
+            value: "C:\\Tools\\claude.exe",
+            source: "path",
+            exists: true,
+            note: "来自 PATH",
+          },
+        ],
+      });
+      const ok = await okHarness.call("settings.runtime.candidates", {});
+      assert.equal(ok.status, "ok");
+      assert.equal(ok.candidates.length, 1);
+
+      const noneHarness = await createHarness(t, { probeCandidates: () => [] });
+      const none = await noneHarness.call("settings.runtime.candidates", {});
+      assert.equal(none.status, "none");
+      assert.deepEqual(none.candidates, []);
+
+      const failedHarness = await createHarness(t, {
+        probeCandidates: () => {
+          throw Error(`probe failed C:\\${marker} Space\\private.pem`);
+        },
+      });
+      const failed = await failedHarness.call("settings.runtime.candidates", {});
+      assert.equal(failed.status, "probe_failed");
+      assert.deepEqual(failed.candidates, []);
+      assert.equal(JSON.stringify(failed).includes(marker), false);
+    } finally {
+      console.error = original;
+    }
+    assert.equal(lines.some((line) => line.includes(marker)), false, lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes("settings.probe.failed")), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes("Error")), lines.join("\n"));
+    assert.match(contract.candidateStatusMessage("probe_failed"), /自动探测失败/);
+    assert.match(contract.candidateStatusMessage("none"), /没有探测到候选/);
+    assert.equal(contract.candidateStatusMessage("ok"), null);
+  });
+
+  test("candidates inside protected roots are dropped while lookalike names outside are kept", async (t) => {
+    const home = await fs.mkdtemp(path.join(runRoot, "protected-home-"));
+    t.after(() => fs.rm(home, { recursive: true, force: true }));
+    const privateRoot = path.join(home, "terminal-chat-private");
+    const stateDir = path.join(home, "terminal-chat-state");
+    const registry = path.join(stateDir, "terminal-chat-registry");
+    const certDir = path.join(privateRoot, "certs");
+    const lookalikeDir = path.join(home, "review-path", "terminal-chat-private");
+    for (const dir of [privateRoot, stateDir, registry, certDir, lookalikeDir]) {
+      await fs.mkdir(dir, { recursive: true });
+    }
+    const candidate = (value) => ({
+      field: "claudePath",
+      value,
+      source: "path",
+      exists: true,
+      note: "来自 PATH",
+    });
+    const lookalike = path.join(lookalikeDir, "claude.cmd");
+    const uncRoot = "\\\\server\\share\\terminal-chat-private";
+    const harness = await createHarness(t, {
+      homeDirectory: home,
+      protectedRoots: [privateRoot, registry, stateDir, certDir, uncRoot],
+      probeCandidates: () => [
+        candidate(path.join(privateRoot, "claude.cmd")),
+        candidate(path.join(registry, "claude.cmd")),
+        candidate(path.join(stateDir, "claude.cmd")),
+        candidate(path.join(certDir, "claude.cmd")),
+        candidate(path.join(privateRoot.toUpperCase(), "CLAUDE.CMD")),
+        candidate("\\\\server\\share\\terminal-chat-private\\claude.cmd"),
+        candidate(lookalike),
+      ],
+    });
+    const result = await harness.call("settings.runtime.candidates", {});
+    assert.equal(result.status, "ok");
+    assert.deepEqual(
+      result.candidates.map((entry) => entry.value.toLowerCase()),
+      [path.normalize(lookalike).toLowerCase()],
+    );
+  });
+
+  test("diagnostics, candidates, and logs expose no marker from settings, storage, or probe failures", async (t) => {
+    const markers = {
+      settingsSpace: "T2MARK-SETTINGS-SPACE-7A31",
+      settingsPem: "T2MARK-SETTINGS-PEM-7A32",
+      settingsForward: "T2MARK-SETTINGS-FORWARD-7A33",
+      settingsUnc: "T2MARK-SETTINGS-UNC-7A34",
+      storage: "T2MARK-STORAGE-7A35",
+      storagePem: "T2MARK-STORAGE-PEM-7A36",
+      probe: "T2MARK-PROBE-7A37",
+      probePem: "T2MARK-PROBE-PEM-7A38",
+      root: "T2MARK-ROOT-7A39",
+      candidate: "T2MARK-CANDIDATE-7A3A",
+      note: "T2MARK-NOTE-7A3B",
+    };
+    const allMarkers = Object.values(markers);
+    const assertClean = (value, label) => {
+      const text = typeof value === "string" ? value : JSON.stringify(value);
+      for (const marker of allMarkers) {
+        assert.equal(text.includes(marker), false, `${label} leaked ${marker}`);
+      }
+    };
+
+    const home = await fs.mkdtemp(path.join(runRoot, "marker-home-"));
+    t.after(() => fs.rm(home, { recursive: true, force: true }));
+    const lines = [];
+    const original = console.error;
+    console.error = (...args) => lines.push(args.map(String).join(" "));
+
+    const settingsPath = path.win32.join(
+      "C:\\",
+      `${markers.settingsSpace} Space`,
+      `${markers.settingsPem}.pem`,
+      "claude.exe",
+    );
+    const forwardPath = `C:/${markers.settingsForward} Forward/${markers.settingsPem}-forward.pem/paseo`;
+    const uncPath = `\\\\server\\share\\${markers.settingsUnc} Space\\${markers.settingsPem}-unc.pem`;
+    const storageKey = path.win32.join(
+      "C:\\",
+      `${markers.storage} Space`,
+      "Registry",
+      `${markers.storagePem}.pem`,
+    );
+    const directParse = contract.safeParseRuntimeSettings({ [storageKey]: true });
+    assert.equal(directParse.ok, false);
+    assertClean(directParse, "safeParse issues");
+    const protectedRoot = path.join(home, `${markers.root} private`, `${markers.root} certs`);
+    const protectedCandidate = path.join(protectedRoot, `${markers.candidate} claude.cmd`);
+    const visibleCandidate = path.join(home, "visible", "claude.cmd");
+
+    try {
+      const failing = await createHarness(t, {
+        homeDirectory: home,
+        probeCandidates: () => {
+          throw Error(`probe ${markers.probe} at ${uncPath}`);
+        },
+      });
+      const read = await failing.call("settings.runtime.read", {});
+      await failing.call("settings.runtime.write", {
+        revision: read.revision,
+        values: {
+          ...validValues,
+          claudePath: settingsPath,
+          paseoInstallRoot: forwardPath,
+        },
+      });
+
+      const diagnostics = await failing.call("settings.runtime.diagnostics", {});
+      assertClean(diagnostics, "diagnostics");
+
+      const storeFile = path.join(failing.root, "settings", "runtime.json");
+      const stored = JSON.parse(await fs.readFile(storeFile, "utf8"));
+      stored.values[storageKey] = true;
+      await fs.writeFile(storeFile, JSON.stringify(stored));
+      const malformed = await failing.call("settings.runtime.diagnostics", {});
+      assert.equal(malformed.pending.status, "invalid");
+      assertClean(malformed, "diagnostics after malformed storage");
+
+      const failedCandidates = await failing.call("settings.runtime.candidates", {});
+      assert.equal(failedCandidates.status, "probe_failed");
+      assertClean(failedCandidates, "candidates after probe failure");
+      for (const item of malformed.diagnostics) {
+        assert.deepEqual(Object.keys(item).sort(), ["code", "field", "hint"]);
+        assert.equal(item.hint, contract.RUNTIME_DIAGNOSTIC_HINTS[item.code]);
+      }
+
+      const protectedHarness = await createHarness(t, {
+        homeDirectory: home,
+        protectedRoots: [path.dirname(protectedRoot)],
+        probeCandidates: () => [
+          {
+            field: "claudePath",
+            value: protectedCandidate,
+            source: "path",
+            exists: true,
+            note: `note ${markers.note}`,
+          },
+          {
+            field: "claudePath",
+            value: visibleCandidate,
+            source: "path",
+            exists: true,
+            note: null,
+          },
+        ],
+      });
+      const candidates = await protectedHarness.call("settings.runtime.candidates", {});
+      assert.equal(candidates.status, "ok");
+      assert.equal(candidates.candidates.length, 1);
+      assert.equal(candidates.candidates[0].value, path.normalize(visibleCandidate));
+      assertClean(candidates, "candidates");
+    } finally {
+      console.error = original;
+    }
+
+    assert.ok(lines.length >= 1, lines.join("\n"));
+    for (const line of lines) assertClean(line, "logs");
+    assert.ok(lines.some((line) => line.includes("settings.probe.failed")), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes("Error")), lines.join("\n"));
   });
 
   test("invalid stored settings become form diagnostics instead of an unhandled exception", async (t) => {
