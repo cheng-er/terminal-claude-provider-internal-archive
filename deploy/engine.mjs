@@ -137,61 +137,69 @@ function ownedSettings(s,settings,command,mode){
 }
 const commandArgs=command=>[...(command??'').matchAll(/"([^"]*)"|(\S+)/g)].map(m=>m[1]??m[2]);
 const absoluteArgs=command=>commandArgs(command).filter(value=>path.win32.isAbsolute(value)).map(canonicalPath);
-const runtimeTargets=s=>[s.oldRuntime,path.join(s.registry,'terminal-chat-runtime.json')].map(canonicalPath);
-function ownedCommandValue(s,command){
-  if(typeof command!=='string')return false;
-  const args=commandArgs(command);
-  if(args.length!==5||args[2]!=='--runtime'||args[4]!=='--terminal-chat-owned-v1')return false;
-  if(canonicalPath(args[0])!==canonicalPath(s.nodePath)||canonicalPath(args[1])!==canonicalPath(path.join(s.install,'hook/register.mjs')))return false;
-  return path.win32.isAbsolute(args[3])&&runtimeTargets(s).includes(canonicalPath(args[3]));
-}
 const hookFail=(code,events,reason)=>{const label=Array.isArray(events)?events.join('、'):events;throw Object.assign(Error(`${code}: ${label}：${reason}`),{code,next:`${label}：${reason}`});};
 function looksOwnedCommand(s,command){
-  return typeof command==='string'&&(command.includes('--terminal-chat-owned-v1')||absoluteArgs(command).includes(canonicalPath(path.join(s.install,'hook/register.mjs'))));
+  if(typeof command!=='string')return false;
+  const paths=absoluteArgs(command);
+  const register=paths.includes(canonicalPath(path.join(s.install,'hook/register.mjs')));
+  const runtime=command.includes('--runtime')&&[s.oldRuntime,path.join(s.registry,'terminal-chat-runtime.json')].some(file=>paths.includes(canonicalPath(file)));
+  const marker=command.includes('--terminal-chat-owned-v1');
+  return Number(register)+Number(runtime)+Number(marker)>=2;
 }
 function looksOwnedHttp(hook,event,runtime){
   if(hook?.type!=='http'||typeof hook.url!=='string')return false;
   let url;try{url=new URL(hook.url);}catch{return false;}
   const port=url.port?+url.port:url.protocol==='https:'?443:80;
-  if(['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&port===runtime.hookPort)return true;
-  if(url.pathname===`/terminal-chat/${event}`)return true;
-  return equal(hook.headers,{'X-Paseo-Terminal-Id':'$PASEO_TERMINAL_ID'})&&equal(hook.allowedEnvVars,['PASEO_TERMINAL_ID']);
+  const loopback=['127.0.0.1','localhost','[::1]'].includes(url.hostname);
+  const marker=url.pathname==='/terminal-chat/'+event||
+    equal(hook.headers,{'X-Paseo-Terminal-Id':'$PASEO_TERMINAL_ID'})&&equal(hook.allowedEnvVars,['PASEO_TERMINAL_ID']);
+  return marker&&Number(url.protocol==='http:')+Number(loopback)+Number(port===runtime.hookPort)>=2;
 }
 const hookHash=hook=>sha(Buffer.from(JSON.stringify(hook)));
-function globalHookEntry(s,hook,event,runtime){
-  if(hook?.type==='command'){
-    if(!looksOwnedCommand(s,hook.command))return null;
-    if(!commandEvents.includes(event))hookFail('GLOBAL_HOOK_MODIFIED',event,'owned command 出现在非目标事件');
-    if(!ownedCommandValue(s,hook.command))hookFail('GLOBAL_HOOK_MODIFIED',event,'command 与可信原值（解释器、register.mjs、--runtime、--terminal-chat-owned-v1）不一致');
+function globalHookEntry(s,hook,event,runtime,commands){
+  if(hook?.type==='command'&&(commands.includes(hook.command)||looksOwnedCommand(s,hook.command))){
+    if(!commandEvents.includes(event))hookFail('GLOBAL_HOOK_MODIFIED',event,'疑似本工具的 command 出现在非目标事件');
+    if(!commands.includes(hook.command))hookFail('GLOBAL_HOOK_MODIFIED',event,'疑似被改过的我方钩子，command 与部署原值不一致');
     if(!equal(hook,{type:'command',command:hook.command,timeout:1}))hookFail('GLOBAL_HOOK_MODIFIED',event,'command 钩子存在额外字段或 timeout 被改');
     return {event,type:'command',command:hook.command,sha256:hookHash(hook),value:hook};
   }
-  if(hook?.type==='http'&&looksOwnedHttp(hook,event,runtime)){
-    if(!httpEvents.includes(event))hookFail('GLOBAL_HOOK_MODIFIED',event,'owned http 钩子出现在非目标事件');
-    if(hook.url!==`http://127.0.0.1:${runtime.hookPort}/terminal-chat/${event}`)hookFail('GLOBAL_HOOK_MODIFIED',event,'URL 与预期值不一致（协议、主机、端口、路径或查询被改）');
-    if(!equal(hook,{type:'http',url:hook.url,headers:{'X-Paseo-Terminal-Id':'$PASEO_TERMINAL_ID'},allowedEnvVars:['PASEO_TERMINAL_ID'],timeout:1}))hookFail('GLOBAL_HOOK_MODIFIED',event,'http 钩子 headers、allowedEnvVars 或 timeout 被改');
-    return {event,type:'http',url:hook.url,sha256:hookHash(hook),value:hook};
+  const url='http://127.0.0.1:'+runtime.hookPort+'/terminal-chat/'+event;
+  if(hook?.type==='http'&&(hook.url===url||looksOwnedHttp(hook,event,runtime))){
+    if(!httpEvents.includes(event))hookFail('GLOBAL_HOOK_MODIFIED',event,'疑似本工具的 http 钩子出现在非目标事件');
+    if(hook.url!==url)hookFail('GLOBAL_HOOK_MODIFIED',event,'疑似被改过的我方钩子，URL 与部署原值不一致');
+    if(!equal(hook,{type:'http',url,headers:{'X-Paseo-Terminal-Id':'$PASEO_TERMINAL_ID'},allowedEnvVars:['PASEO_TERMINAL_ID'],timeout:1}))hookFail('GLOBAL_HOOK_MODIFIED',event,'http 钩子 headers、allowedEnvVars 或 timeout 被改');
+    return {event,type:'http',url,sha256:hookHash(hook),value:hook};
   }
   return null;
 }
-function globalHookPlan(s,settings,runtime){
+function globalHookPlan(s,settings,runtime,manifest){
+  const registryRuntime=path.join(s.registry,'terminal-chat-runtime.json');
+  const legacyCommand=manifest?.owned?.command;
+  // Match the v1 manifest and the exact r4 rewrite of its runtime argument.
+  const commands=typeof legacyCommand==='string'
+    ?[legacyCommand,legacyCommand.replace(/(--runtime\s+)"[^"]+"/,(_match,flag)=>flag+'"'+registryRuntime+'"')]
+    :[expectedOwnedCommand(s,registryRuntime)];
   if(!Number.isInteger(runtime?.hookPort))fail('HOOK_PORT_REQUIRED');
   const hooks=settings?.hooks??{},found=[],counts=new Map();
   for(const event of [...commandEvents,...httpEvents]){
     const groups=hooks[event];if(groups===undefined)continue;if(!Array.isArray(groups))fail('HOOK_SHAPE');
     for(const group of groups){
       if(!group||typeof group!=='object'||!Array.isArray(group.hooks))fail('HOOK_SHAPE');
-      for(const hook of group.hooks){const entry=globalHookEntry(s,hook,event,runtime);if(!entry)continue;const count=(counts.get(event)??0)+1;if(count>1)hookFail('GLOBAL_HOOK_DUPLICATE',event,'重复的 owned 钩子');counts.set(event,count);found.push(entry);}
+      for(const hook of group.hooks){const entry=globalHookEntry(s,hook,event,runtime,commands);if(!entry)continue;const count=(counts.get(event)??0)+1;if(count>1)hookFail('GLOBAL_HOOK_DUPLICATE',event,'重复的 owned 钩子');counts.set(event,count);found.push(entry);}
     }
   }
   for(const [event,groups]of Object.entries(hooks)){
     if(commandEvents.includes(event)||httpEvents.includes(event))continue;
     if(!Array.isArray(groups))fail('HOOK_SHAPE');
-    for(const group of groups){if(!group||typeof group!=='object'||!Array.isArray(group.hooks))fail('HOOK_SHAPE');for(const hook of group.hooks)if(looksOwnedCommand(s,hook?.command)||looksOwnedHttp(hook,event,runtime))hookFail('GLOBAL_HOOK_MODIFIED',event,'owned 钩子出现在非目标事件');}
+    for(const group of groups){if(!group||typeof group!=='object'||!Array.isArray(group.hooks))fail('HOOK_SHAPE');for(const hook of group.hooks)globalHookEntry(s,hook,event,runtime,commands);}
   }
   const missing=[...commandEvents,...httpEvents].filter(event=>!found.some(entry=>entry.event===event)).map(event=>`${event}(${commandEvents.includes(event)?'command':'http'})`);
   if(found.length===0)return {state:'absent',entries:[]};
   if(found.length!==commandEvents.length+httpEvents.length)hookFail('GLOBAL_HOOKS_INCOMPLETE',missing.join('、'),'上一轮钩子缺失或类型不符');
+  const commandEntries=found.filter(entry=>entry.type==='command');
+  if(new Set(commandEntries.map(entry=>entry.command)).size!==1){
+    hookFail('GLOBAL_HOOK_MODIFIED',commandEntries.map(entry=>entry.event),'疑似被改过的我方钩子，三条 command 的部署原值不一致');
+  }
   return {state:'present',entries:found};
 }
 function jsonSpans(text){
@@ -207,42 +215,114 @@ function jsonSpans(text){
   }
   const root=value();ws();if(i!==text.length)fail('SETTINGS_JSON_INVALID');return root;
 }
-function memberDeleteRange(node,index){const members=node.members;if(members.length===1)return [node.start+1,node.end-1];return index===members.length-1?[members[index-1].end,members[index].end]:[members[index].keyStart,members[index+1].keyStart];}
-function elementDeleteRange(node,index){const elements=node.elements;if(elements.length===1)return [node.start+1,node.end-1];return index===elements.length-1?[elements[index-1].end,elements[index].end]:[elements[index].start,elements[index+1].start];}
-function stripOwnedGlobalHooks(original,plan,{commandsOnly=false}={}){
-  if(plan.state==='absent')return original;
-  const text=original.toString('utf8'),root=jsonSpans(text);if(root.kind!=='object')fail('HOOK_SHAPE');
-  const hooksIndex=root.members.findIndex(member=>member.key==='hooks');if(hooksIndex<0)return original;
-  const hooksNode=root.members[hooksIndex].value;if(hooksNode.kind!=='object')fail('HOOK_SHAPE');
-  const wanted=plan.entries.filter(entry=>!commandsOnly||entry.type==='command').map(entry=>entry.value);
+function deletionRanges(node,supplied,kind){
+  const items=kind==='member'?node.members:node.elements;
+  const indices=[...new Set(supplied)].sort((a,b)=>a-b);
+  if(!indices.length)return [];
+  if(indices.length===items.length)return [[node.start+1,node.end-1]];
+  const begin=index=>kind==='member'?items[index].keyStart:items[index].start;
+  const ranges=[];let first=indices[0],last=indices[0];
+  const flush=()=>{ranges.push(first===0?[begin(0),begin(last+1)]:[items[first-1].end,items[last].end]);};
+  for(let index=1;index<indices.length;index++){
+    if(indices[index]===last+1){last=indices[index];continue;}
+    flush();first=last=indices[index];
+  }
+  flush();
+  return ranges;
+}
+function globalHookDeletionSpans(text,plan,{commandsOnly=false}={}){
+  if(plan.state==='absent')return [];
+  const root=jsonSpans(text);
+  if(root.kind!=='object')fail('HOOK_SHAPE');
+  const hooksIndex=root.members.findIndex(member=>member.key==='hooks');
+  if(hooksIndex<0||root.members.findLastIndex(member=>member.key==='hooks')!==hooksIndex)fail('HOOK_SHAPE');
+  const hooksNode=root.members[hooksIndex].value;
+  if(hooksNode.kind!=='object')fail('HOOK_SHAPE');
+  const wanted=new Map(plan.entries.filter(entry=>!commandsOnly||entry.type==='command').map(entry=>[entry.event,entry.value]));
+  const remaining=new Set(wanted.keys()),seenEvents=new Set();
   const ranges=[],eventDeletes=[];
   for(const [eventIndex,eventMember]of hooksNode.members.entries()){
-    const groups=eventMember.value;if(groups.kind!=='array')fail('HOOK_SHAPE');
-    const groupDeletes=[],inner=[];
+    const event=eventMember.key,groups=eventMember.value;
+    if(groups.kind!=='array'||seenEvents.has(event))fail('HOOK_SHAPE');
+    seenEvents.add(event);
+    if(!wanted.has(event))continue;
+    const groupDeletes=[];
     for(const [groupIndex,groupElement]of groups.elements.entries()){
-      const group=groupElement.value;if(group.kind!=='object')fail('HOOK_SHAPE');
-      const hooksMember=group.members.find(member=>member.key==='hooks');if(!hooksMember||hooksMember.value.kind!=='array')fail('HOOK_SHAPE');
-      const hookArray=hooksMember.value,owned=[];
+      const group=groupElement.value;
+      if(group.kind!=='object')fail('HOOK_SHAPE');
+      const hookMembers=group.members.filter(member=>member.key==='hooks');
+      if(hookMembers.length!==1||hookMembers[0].value.kind!=='array')fail('HOOK_SHAPE');
+      const hookArray=hookMembers[0].value,owned=[];
       for(const [hookIndex,hookElement]of hookArray.elements.entries()){
-        let value;try{value=JSON.parse(text.slice(hookElement.start,hookElement.end));}catch{fail('SETTINGS_JSON_INVALID');}
-        if(wanted.some(candidate=>equal(candidate,value)))owned.push(hookIndex);
+        const value=JSON.parse(text.slice(hookElement.start,hookElement.end));
+        if(equal(wanted.get(event),value)){
+          if(!remaining.delete(event))fail('HOOK_SHAPE');
+          owned.push(hookIndex);
+        }
       }
       if(owned.length&&owned.length===hookArray.elements.length)groupDeletes.push(groupIndex);
-      else for(const index of owned)inner.push(elementDeleteRange(hookArray,index));
+      else ranges.push(...deletionRanges(hookArray,owned,'element'));
     }
     if(groupDeletes.length&&groupDeletes.length===groups.elements.length)eventDeletes.push(eventIndex);
-    else{ranges.push(...inner);for(const index of groupDeletes)ranges.push(elementDeleteRange(groups,index));}
+    else ranges.push(...deletionRanges(groups,groupDeletes,'element'));
   }
-  if(eventDeletes.length&&eventDeletes.length===hooksNode.members.length)ranges.push(memberDeleteRange(root,hooksIndex));
-  else for(const index of eventDeletes)ranges.push(memberDeleteRange(hooksNode,index));
-  ranges.sort((a,b)=>b[0]-a[0]);
-  let out=text;
-  for(const [start,end]of ranges){if(start<0||end<start||end>out.length)fail('HOOK_SHAPE');out=out.slice(0,start)+out.slice(end);}
-  return Buffer.from(out,'utf8');
+  if(remaining.size)fail('SETTINGS_REMOVAL_MISMATCH');
+  if(eventDeletes.length&&eventDeletes.length===hooksNode.members.length)ranges.push(...deletionRanges(root,[hooksIndex],'member'));
+  else ranges.push(...deletionRanges(hooksNode,eventDeletes,'member'));
+  return ranges.sort((a,b)=>a[0]-b[0]);
+}
+function deletionByteRanges(text,spans){
+  let offset=0,byteOffset=0;
+  return spans.map(([start,end])=>{
+    if(start<offset||end<=start||end>text.length)fail('HOOK_SHAPE');
+    const from=byteOffset+Buffer.byteLength(text.slice(offset,start));
+    byteOffset=from+Buffer.byteLength(text.slice(start,end));
+    offset=end;
+    return [from,byteOffset];
+  });
+}
+function checkRemovalBytes(original,out,ranges){
+  try{json(out);}catch{fail('SETTINGS_REMOVAL_INVALID');}
+  const kept=[];
+  let offset=0;
+  for(const [start,end]of ranges){
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<offset||end<=start||end>original.length)fail('SETTINGS_REMOVAL_MISMATCH');
+    kept.push(original.subarray(offset,start));
+    offset=end;
+  }
+  kept.push(original.subarray(offset));
+  if(!Buffer.concat(kept).equals(out))fail('SETTINGS_REMOVAL_MISMATCH');
+  return true;
+}
+export function verifyRemovalCandidate(original,out,plan,options){
+  const text=original.toString('utf8');
+  return checkRemovalBytes(original,out,deletionByteRanges(text,globalHookDeletionSpans(text,plan,options)));
+}
+function prepareGlobalHookRemoval(original,plan,options){
+  const text=original.toString('utf8');
+  if(!Buffer.from(text).equals(original))fail('SETTINGS_JSON_INVALID');
+  const spans=globalHookDeletionSpans(text,plan,options);
+  const ranges=deletionByteRanges(text,spans);
+  let candidate=text;
+  for(const [start,end]of [...spans].reverse())candidate=candidate.slice(0,start)+candidate.slice(end);
+  const bytes=Buffer.from(candidate);
+  checkRemovalBytes(original,bytes,ranges);
+  return {bytes,ranges};
+}
+export function stripOwnedGlobalHooks(original,plan,options){
+  return prepareGlobalHookRemoval(original,plan,options).bytes;
 }
 function globalHookPreview(plan){
   const slots=[...commandEvents.map(event=>({event,type:'command',basis:'--terminal-chat-owned-v1 + installed hook/register.mjs + --runtime'})),...httpEvents.map(event=>({event,type:'http',basis:'/terminal-chat/'+event+' + runtime.hookPort'}))];
   return {option:'remove',state:plan.state,entries:slots.map(row=>{const found=plan.entries.find(entry=>entry.event===row.event&&entry.type===row.type);return {...row,present:!!found,sha256:found?found.sha256:null};})};
+}
+function privateHookCommandMatches(s,command){
+  if(typeof command!=='string')return false;
+  const args=commandArgs(command);
+  if(args.length!==5||args[2]!=='--runtime'||args[4]!=='--terminal-chat-owned-v1')return false;
+  if(canonicalPath(args[0])!==canonicalPath(s.nodePath)||canonicalPath(args[1])!==canonicalPath(path.join(s.install,'hook/register.mjs')))return false;
+  const runtimeFiles=[s.oldRuntime,path.join(s.registry,'terminal-chat-runtime.json')].map(canonicalPath);
+  return path.win32.isAbsolute(args[3])&&runtimeFiles.includes(canonicalPath(args[3]));
 }
 async function assertPrivateHookSettings(s,runtime){
   const settingsFile=path.join(s.install,'hook-settings.mjs'),launcherFile=path.join(s.install,'managed-launcher.mjs');
@@ -251,7 +331,7 @@ async function assertPrivateHookSettings(s,runtime){
   const hooks=generated?.hooks??{};
   for(const event of commandEvents){
     const commands=(hooks[event]??[]).flatMap(group=>group.hooks??[]).filter(hook=>hook.type==='command');
-    if(commands.length!==1||!ownedCommandValue(s,commands[0].command))fail('PRIVATE_HOOK_SETTINGS_INVALID');
+    if(commands.length!==1||!privateHookCommandMatches(s,commands[0].command))fail('PRIVATE_HOOK_SETTINGS_INVALID');
   }
   for(const event of httpEvents){
     const rows=(hooks[event]??[]).flatMap(group=>group.hooks??[]).filter(hook=>hook.type==='http');
@@ -315,7 +395,7 @@ export async function preflight(s,o={}){
   if(lock.pid&&!observed.processes.some(p=>p.pid===lock.pid&&p.kind==='coordinator'))blockers.push('UNVERIFIED_COORDINATOR_LOCK');
   if(!lock.pid&&observed.processes.some(p=>p.kind==='coordinator'))blockers.push('MISSING_COORDINATOR_LOCK');
   const legacy=json(bytes(s.legacyManifest));
-  const hookPlan=s.globalHooks==='remove'?globalHookPlan(s,json(bytes(s.settings)),runtime):null;
+  const hookPlan=s.globalHooks==='remove'?globalHookPlan(s,json(bytes(s.settings)),runtime,legacy):null;
   if(base){
     const config=json(bytes(s.config));
     if(!equal(config.agents?.providers?.['terminal-claude'],desiredProvider(s,runtime)))blockers.push('OWNED_PROVIDER_MISMATCH');
@@ -337,7 +417,7 @@ export async function preflight(s,o={}){
 export async function preview(s,o={}){
   validate(s,o);const pf=readRecord(s,'preflight');if(!pf.ok||pf.specHash!==fingerprint(s)||pf.namesHash!==fingerprint(o.existingServerNames))fail('PREFLIGHT_REQUIRED');
   assertOpenSsl();const source=sourceCheck(s);cliCheck(s,o);
-  const base=migratedBase(s),r=base?base.runtime:json(bytes(s.oldRuntime)),old=json(bytes(s.legacyManifest)),settings=json(bytes(s.settings)),hookPlan=s.globalHooks==='remove'?globalHookPlan(s,settings,r):null;
+  const base=migratedBase(s),r=base?base.runtime:json(bytes(s.oldRuntime)),old=json(bytes(s.legacyManifest)),settings=json(bytes(s.settings)),hookPlan=s.globalHooks==='remove'?globalHookPlan(s,settings,r,old):null;
   const baseKeys=['agents.providers.terminal-claude','pluginsEnabled','plugins.terminal-claude-provider','daemon.mcp (read only)','runtime (move + claudeMinVersion/paseoInstallRoot/paseoCli/nativeMcp*)','backup-manifest (v2 supersession)'];
   const baseSteps=['stop-verified-coordinator','lease-and-consistent-state-backup','replace-code-and-vendor','issue-365-day-TLS',base?'rewrite-runtime':'migrate-runtime','write-provider-and-plugin'];
   const keys=hookPlan?['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command','settings.hooks.{MessageDisplay,Stop,StopFailure}[*].hooks[*].url',...baseKeys]:['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command',...baseKeys];
@@ -468,16 +548,25 @@ export async function apply(s,o={}){
   if(!daemonMcp(s).enabled||!daemonMcp(s).injectIntoAgents)fail('DAEMON_MCP_NOT_INJECTING');
   const check=await registryGate(s);if(check.active.length||!check.gate.safe)fail('ACTIVE_OR_UNSAFE_REGISTRY');
   if(fs.existsSync(s.backup)||fs.existsSync(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
-  const settings=json(bytes(s.settings)),legacy=json(bytes(s.legacyManifest)),base=migratedBase(s),runtime=base?base.runtime:json(bytes(s.oldRuntime)),oldCommand=legacy.owned?.command;
-  const hookPlan=s.globalHooks==='remove'?globalHookPlan(s,settings,runtime):null;
+  const original=bytes(s.settings),manifest=bytes(s.legacyManifest),oldRuntime=bytes(s.oldRuntime);
+  if([ [s.settings,original], [s.legacyManifest,manifest], [s.oldRuntime,oldRuntime] ]
+    .some(([file,data])=>hash(data)!==p.inputs.files[file]))fail('STALE_PREVIEW');
+  const legacy=json(manifest),base=migratedBase(s),runtime=base?base.runtime:json(oldRuntime),oldCommand=legacy.owned?.command;
+  const settings=json(original),hookPlan=s.globalHooks==='remove'?globalHookPlan(s,settings,runtime,legacy):null;
   if(hookPlan&&!equal(globalHookPreview(hookPlan),p.targets.globalHooks))fail('STALE_PREVIEW');
+  let hookData=null;
+  if(hookPlan?.state==='present'){
+    hookData={suspend:prepareGlobalHookRemoval(original,hookPlan,{commandsOnly:true}),final:prepareGlobalHookRemoval(original,hookPlan)};
+  }
+  const globalHooks=hookPlan?{mode:'remove',state:hookPlan.state,entries:p.targets.globalHooks.entries,removed:hookPlan.entries.length}:null;
+  if(hookData)globalHooks.deletions={originalSha256:hash(original),suspend:hookData.suspend.ranges,final:hookData.final.ranges};
   requireToolIdentity(o);protect(s.backup);
-  const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null,...(hookPlan?{globalHooks:{mode:'remove',state:hookPlan.state,entries:p.targets.globalHooks.entries,removed:hookPlan.state==='present'?commandEvents.length+httpEvents.length:0}}:{})};
+  const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null,...(globalHooks?{globalHooks}:{})};
   Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});saveTx(s,t);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));
   try{
     // Quiesce hook autostart before stopping coordinator or replacing any code.
-    const suspendData=hookPlan?(hookPlan.state==='absent'?bytes(s.settings):stripOwnedGlobalHooks(bytes(s.settings),hookPlan,{commandsOnly:true})):encode(ownedSettings(s,settings,oldCommand,'suspend'));
+    const suspendData=hookPlan?(hookData?hookData.suspend.bytes:original):encode(ownedSettings(s,settings,oldCommand,'suspend'));
     await writeOp(s,t,'suspend-hooks',s.settings,suspendData,null,p.inputs.files[s.settings]);
     const stopped=await stopCoordinator(s,o,p.processes,t,p.inputs.registry,'apply');
     await withRegistryLock(s,async owner=>{
@@ -499,7 +588,7 @@ export async function apply(s,o={}){
       config.agents.providers['terminal-claude']=desiredProvider(s,runtime);
       config.pluginsEnabled=true;config.plugins??={};config.plugins['terminal-claude-provider']={source:'directory',path:path.join(s.install,'provider'),enabled:true};
       await writeOp(s,t,'config',s.config,encode(config),owner,p.inputs.files[s.config]);
-      const finalData=hookPlan?(hookPlan.state==='absent'?bytes(s.settings):stripOwnedGlobalHooks(bytes(s.settings),hookPlan)):encode(ownedSettings(s,settings,oldCommand,'final'));
+      const finalData=hookPlan?(hookData?hookData.final.bytes:original):encode(ownedSettings(s,settings,oldCommand,'final'));
       await writeOp(s,t,'final-hooks',s.settings,finalData,owner,t.ops.find(x=>x.label==='suspend-hooks').after);
       await writeOp(s,t,'legacy-manifest',s.legacyManifest,encode({v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:p.inputs.files[s.legacyManifest],transaction:path.join(s.evidence,'transaction.json'),daemonMcp:p.daemonMcp}),owner,p.inputs.files[s.legacyManifest]);
       t.installed=tree(s.install);t.appliedRegistry=registryTree(s);await guard();t.status='applied';t.appliedAt=new Date().toISOString();saveTx(s,t);
@@ -524,18 +613,70 @@ export function inverse(before,after,current){
   }
   fail('OWNED_VALUE_EDITED');
 }
-function reverseOps(s,t,{start=0}={}){
+function settingsWithFormat(current,value){
+  const text=current.toString('utf8');
+  if(!Buffer.from(text).equals(current))return null;
+  const endings=new Set(text.match(/\r\n|\r|\n/g));
+  if(endings.size>1)return null;
+  const bom=text.startsWith('\uFEFF')?'\uFEFF':'';
+  const [newline]=endings;
+  if(!newline)return Buffer.from(bom+JSON.stringify(value));
+  const trailing=text.endsWith(newline)?newline:'';
+  return Buffer.from(bom+JSON.stringify(value,null,2).replaceAll('\n',newline)+trailing);
+}
+function settingsRollbackSuspension(s,t,current){
+  if(!current)return null;
+  let settings;try{settings=json(current);}catch{return null;}
+  if(t.globalHooks?.mode==='remove'){
+    const entries=[];
+    for(const event of commandEvents){
+      const slot=t.globalHooks.entries?.find(entry=>entry.event===event&&entry.type==='command'&&entry.present);
+      const groups=settings?.hooks?.[event];
+      if(!slot||!Array.isArray(groups))continue;
+      for(const group of groups)if(Array.isArray(group?.hooks)){
+        for(const value of group.hooks)if(hookHash(value)===slot.sha256)entries.push({event,type:'command',value});
+      }
+    }
+    if(!entries.length)return null;
+    return prepareGlobalHookRemoval(current,{state:'present',entries}).bytes;
+  }
+  if(!settings)return null;
+  for(const event of commandEvents)for(const group of settings.hooks?.[event]??[]){
+    group.hooks=group.hooks.filter(hook=>!(hook.type==='command'&&hook.command?.includes('--terminal-chat-owned-v1')&&hook.command.includes(path.join(s.install,'hook/register.mjs'))));
+  }
+  return encode(settings);
+}
+function reverseOps(s,t,{start=0,settingsRecovery}={}){
   const virtual=new Map,changes=[];
+  if(settingsRecovery)virtual.set(s.settings,settingsRecovery.current);
   for(let i=t.ops.length-1;i>=start;i--){const op=t.ops[i];if(op.status==='undone')continue;
     const current=virtual.has(op.file)?virtual.get(op.file):bytes(op.file),before=load(s,op.before),after=load(s,op.after);let restored;
     if(op.label==='config'){
       const b=json(before),a=json(after),c=json(current);
       for(const get of [v=>v.agents?.providers?.['terminal-claude'],v=>v.plugins?.['terminal-claude-provider']])if(!equal(get(c),get(a))&&!equal(get(c),get(b)))fail('OWNED_VALUE_EDITED');
     }
-    if(hash(current)===op.before)restored=current;
+    const recoverSettings=settingsRecovery&&op.file===s.settings;
+    if(recoverSettings&&op.before===op.after)restored=current;
+    else if(hash(current)===op.before)restored=current;
     else if(hash(current)===op.after)restored=before;
-    else if(['config','final-hooks','suspend-hooks','rollback-suspend-hooks','renew-suspend-hooks','renew-restore-hooks'].includes(op.label))restored=encode(inverse(json(before),json(after),json(current)));
-    else fail('OWNED_FILE_EDITED');
+    else if(['config','final-hooks','suspend-hooks','rollback-suspend-hooks','renew-suspend-hooks','renew-restore-hooks'].includes(op.label)){
+      let currentJson=null;
+      try{currentJson=json(current);}catch{if(op.label==='config')fail('OWNED_FILE_EDITED');}
+      if(currentJson===null){
+        restored=before;
+        if(recoverSettings)settingsRecovery.mode='replace';
+      }else{
+        const merged=inverse(json(before),json(after),currentJson);
+        if(!recoverSettings)restored=encode(merged);
+        else if(equal(merged,currentJson))restored=current;
+        else{
+          const formatted=current?settingsWithFormat(current,merged):null;
+          restored=formatted??before;
+          if(!formatted)settingsRecovery.mode='replace';
+          else if(settingsRecovery.mode!=='replace')settingsRecovery.mode='merge';
+        }
+      }
+    }else fail('OWNED_FILE_EDITED');
     virtual.set(op.file,restored);changes.push({index:i,file:op.file,before:hash(current),after:hash(restored),bytes:restored});
   }return changes;
 }
@@ -544,39 +685,77 @@ export async function rollback(s,o={}){
   const heldBytes=bytes(path.join(s.registry,'coordinator.lock'));let held={};
   try{held=json(heldBytes);}catch{await recoverToolLock(s,o);}
   if(heldBytes&&(held.tool==='m6-d1'||!held.pid||!(o.boundaries?.inventory??inventory)(s).some(p=>p.kind==='coordinator'&&p.pid===held.pid)))await recoverToolLock(s,o);
-  const t=transaction(s);if(t.status==='rolledBack')return {ok:true,alreadyRolledBack:true};
+  const t=transaction(s);if(t.status==='rolledBack')return {ok:true,alreadyRolledBack:true,...(t.rollbackSettingsBackups?.length?{settingsBackup:t.rollbackSettingsBackups.at(-1)}:{})};
   const {gate,active}=await registryGate(s);if(!gate.safe||active.length)fail('ROLLBACK_GATE_BLOCKED');
   const observed=probe(s,o);if(observed.processes.some(p=>p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
-  const changes=reverseOps(s,t),state=registryTree(s),currentInstall=tree(s.install);
+  const reviewed=o.apply?readRecord(s,'rollback-preview'):null;
+  if(reviewed)checkPreview(s,o,reviewed);
+  const settingsCurrent=bytes(s.settings),remove=t.globalHooks?.mode==='remove';
+  const settingsRecovery=remove?{current:settingsCurrent,mode:'restore'}:undefined;
+  const changes=reverseOps(s,t,{settingsRecovery}),state=registryTree(s),currentInstall=tree(s.install);
+  const suspended=settingsRollbackSuspension(s,t,settingsCurrent);
+  const settingsHash=hash(settingsCurrent);
+  const changesSettings=changes.some(c=>c.file===s.settings&&c.before!==c.after);
+  let settingsBackup;
+  if(remove&&settingsCurrent&&(suspended||changesSettings)){
+    const timestamp=reviewed?reviewed.settingsBackup?.timestamp:new Date().toISOString().replaceAll(':','-');
+    if(!/^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z$/.test(timestamp??''))fail('STALE_ROLLBACK_PREVIEW');
+    const file=path.join(s.backup,'settings-before-rollback-'+timestamp+'.json');
+    const mode=changesSettings?settingsRecovery.mode:'suspend';
+    const action=mode==='replace'?'将覆盖部署后对 settings.json 的修改并恢复原字节':
+      mode==='merge'?'将合并部署后对 settings.json 的修改并重写文件':
+      mode==='suspend'?'将临时停用已登记的 command 钩子，随后恢复当前 settings.json':'将恢复部署前的 settings.json 原字节';
+    settingsBackup={file,timestamp,sha256:settingsHash,mode,note:action+'（执行回退前会另存为 '+file+'）'};
+  }
   if(!t.originalInstall)fail('TRANSACTION_INSTALL_MANIFEST_REQUIRED');
   const owned=new Set(t.ops.filter(x=>x.label==='code').map(x=>path.relative(s.install,x.file).split(path.sep).join('/')));
   const installDifferences={unownedExtras:Object.keys(currentInstall).filter(n=>!Object.hasOwn(t.originalInstall,n)&&!owned.has(n)),unownedChanges:Object.keys(t.originalInstall).filter(n=>currentInstall[n]!==t.originalInstall[n]&&!owned.has(n))};
-  const p={version:1,phase:'rollback-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),state,currentInstall,installDifferences,processes:observed.processes.map(publicProcess),changes:changes.map(({bytes,...c})=>c),privateRootRetained:true,note:'完整保留当前 registry 的受保护快照后，在原 registry inode 内恢复切换前一致快照；新插件 agent 记录须先由用户归档。'};
+  const p={version:1,phase:'rollback-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),state,currentInstall,installDifferences,processes:observed.processes.map(publicProcess),changes:changes.map(({bytes,...c})=>c),privateRootRetained:true,...(settingsBackup?{settingsBackup}:{}),note:'完整保留当前 registry 的受保护快照后，在原 registry inode 内恢复切换前一致快照；新插件 agent 记录须先由用户归档。'};
   p.reviewHash=fingerprint(p);
   if(!o.apply)return record(s,'rollback-preview',p);
-  const reviewed=readRecord(s,'rollback-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('STALE_ROLLBACK_PREVIEW');
+  if(!equal(p,reviewed))fail('STALE_ROLLBACK_PREVIEW');
   if(installDifferences.unownedExtras.length||installDifferences.unownedChanges.length)fail('INSTALL_UNOWNED_CHANGES');
   requireToolIdentity(o);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));try{
   // Rollback also closes the hook race before requesting the new owner to stop.
   // Hooks currently point at installed code; no executable is started here.
-  const suspended=json(bytes(s.settings));
-  for(const e of commandEvents)for(const g of suspended.hooks?.[e]??[])g.hooks=g.hooks.filter(h=>!(h.type==='command'&&h.command?.includes('--terminal-chat-owned-v1')&&h.command.includes(path.join(s.install,'hook/register.mjs'))));
-  await writeOp(s,t,'rollback-suspend-hooks',s.settings,encode(suspended),null,hash(bytes(s.settings)));
-  const suspension=t.ops.at(-1);
+  if(settingsBackup){
+    if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
+    const existing=bytes(settingsBackup.file);
+    if(existing===null)atomic(settingsBackup.file,settingsCurrent,null);
+    else if(!existing.equals(settingsCurrent))fail('BACKUP_CORRUPT');
+    const savedSettings={...settingsBackup,note:'回退前的 settings.json 原字节已另存为 '+settingsBackup.file};
+    t.rollbackSettingsBackups??=[];
+    if(!t.rollbackSettingsBackups.some(row=>row.file===savedSettings.file))t.rollbackSettingsBackups.push(savedSettings);
+    saveTx(s,t);
+  }
+  if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
+  if(remove){
+    // A remove rollback can start without a temporary settings write.
+    t.rollbackStarted=true;t.status='interrupted';saveTx(s,t);
+  }
+  const suspension=suspended?await writeOp(s,t,'rollback-suspend-hooks',s.settings,suspended,null,settingsHash):null;
   const stopRequest=await stopCoordinator(s,o,reviewed.processes,t,state,'rollback');
   await withRegistryLock(s,async owner=>{
     const stoppedState=registryAfterStop(s,t,state,stopRequest);
     copySnapshot(s,t,'rollbackRegistry',stoppedState);
     if(stopRequest){atomic(stopRequest.file,load(s,stopRequest.before),stopRequest.after);stopRequest.status='undone';saveTx(s,t);}
-    atomic(s.settings,load(s,suspension.before),suspension.after);suspension.status='undone';saveTx(s,t);
-    for(const c of changes){if(!(await owner()))fail('LEASE_LOST');atomic(c.file,c.bytes,c.before);t.ops[c.index].status='undone';saveTx(s,t);}
+    if(suspension){atomic(s.settings,load(s,suspension.before),suspension.after);suspension.status='undone';saveTx(s,t);}
+    for(const c of changes){
+      if(!(await owner()))fail('LEASE_LOST');
+      if(remove&&c.file===s.settings&&c.before===c.after){
+        if(hash(bytes(c.file))!==c.before)fail('STALE_WRITE');
+      }else atomic(c.file,c.bytes,c.before);
+      t.ops[c.index].status='undone';saveTx(s,t);
+    }
     // Restore in-place, never rename registry (TLS dev/inode is immutable).
     if(t.originalRegistry){const now=registryTree(s);for(const name of new Set([...Object.keys(now),...Object.keys(t.originalRegistry)])){const expected=now[name]??null,wanted=t.originalRegistry[name]??null;if(expected!==wanted)atomic(path.join(s.registry,name),load(s,wanted),expected);}}
     if(!equal(tree(s.install),t.originalInstall))fail('INSTALL_ROLLBACK_MISMATCH');
     for(const child of t.renewals??[])child.status='rolledBack';t.status='rolledBack';saveTx(s,t);
   },lockOptions(s,t));
-  return record(s,'rollback',{ok:true,restoredOperations:changes.length,privateRootRetained:true,newPluginAgentsNotConverted:true});
+  const lastSettingsBackup=t.rollbackSettingsBackups?.at(-1);
+  return record(s,'rollback',{ok:true,restoredOperations:changes.length,privateRootRetained:true,newPluginAgentsNotConverted:true,
+    ...(lastSettingsBackup?{settingsBackup:lastSettingsBackup}:{})});
   }finally{disposeSignals();}
 }
 export function onlineLogReady(text,pid,createdAt,tlsRef){
@@ -694,7 +873,7 @@ export async function rollbackTls(s,o={}){
     await withRegistryLock(s,async owner=>{
       if(!equal(registryTree(s),preview.registry))fail('STALE_REGISTRY');
       for(const c of changes){if(!(await owner()))fail('LEASE_LOST');atomic(c.file,c.bytes,c.before);t.ops[c.index].status='undone';saveTx(s,t);}
-      child.status='rolledBack';t.status=t.ops.some(op=>op.label==='rollback-suspend-hooks')?'interrupted':'applied';saveTx(s,t);
+      child.status='rolledBack';t.status=t.rollbackStarted||t.ops.some(op=>op.label==='rollback-suspend-hooks')?'interrupted':'applied';saveTx(s,t);
     },lockOptions(s,t));
     return record(s,'rollback-tls',{ok:true,childId:child.id,privateRootRetained:true});
   }finally{dispose();}
