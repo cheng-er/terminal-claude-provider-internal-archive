@@ -187,12 +187,12 @@ function productView(s,source){
       }
       case 'interactions':{
         const entry=parts.length===3&&id(a)&&match(b,'('+uuidPattern+')\\.(json|answer)');
-        return !!entry&&r?.id===entry[1]&&r.context?.runId===a&&id(r.context.terminalId)&&id(r.context.sessionId)&&
+        return !!entry&&r?.id===entry[1]&&r.context?.runEpoch===a&&id(r.context.terminalId)&&id(r.context.sessionId)&&
           (entry[2]==='answer'?Object.hasOwn(r,'response'):typeof r.state==='string'&&pid(r.owner?.pid));
       }
       case 'interaction-corrupt':{
         const copy=parts.length===3&&id(a)&&match(b,uuidPattern+'-('+uuidPattern+')\\.json');
-        return !!copy&&r?.id===copy[1]&&r.context?.runId===a&&id(r.context.terminalId)&&typeof r.state==='string';
+        return !!copy&&r?.id===copy[1]&&r.context?.runEpoch===a&&id(r.context.terminalId)&&typeof r.state==='string';
       }
       case 'notifications':return parts.length===3&&id(a)&&!!r&&uuid(r.id)&&b===r.id+'.json'&&r.runId===a&&id(r.terminalId)&&id(r.sessionId);
       case 'interaction-owners':return uuid(stem)&&r?.token===stem&&pid(r.pid)&&Number.isFinite(r.startedAt);
