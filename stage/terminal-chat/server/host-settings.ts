@@ -5,10 +5,13 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   ActiveRuntimeSettingsSchema,
   ProbeCandidateSchema,
+  RuntimeCandidatesSchema,
   RuntimeDiagnosticsSchema,
+  runtimeCandidatesRpc,
   runtimeDiagnosticsRpc,
   runtimeSettingsDefinition,
   safeParseRuntimeSettings,
+  isWindowsAbsolutePath,
   type ActiveRuntimeSettings,
   type ProbeCandidate,
   type RuntimeActiveSummary,
@@ -31,42 +34,34 @@ const CLAUDE_EXECUTABLES =
     ? ["claude.exe", "claude.cmd", "claude.bat", "claude"]
     : ["claude"];
 
-const PRIVATE_SEGMENT =
+const PROTECTED_SEGMENT =
   /(?:secret|credential|token|password|passwd|private[-_. ]?key|private[-_. ]?root|registry|ca[-_. ]?path|\.pem|\.key|\.pfx|\.p12)$/i;
+const PATH_TOKEN =
+  /(?:[A-Za-z]:[\\/][^\s"'<>|?*，。；、]*|\\\\[^\s"'<>|?*，。；、]+)/g;
+const PROTECTED_PATH_PLACEHOLDER = "<已脱敏路径>";
+const HIDDEN_PATH_PLACEHOLDER = "<已隐藏路径>";
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function redactPath(value: string, home: string): string {
-  if (!value) return value;
-  let result = value;
-  const trimmedHome = home.replace(/[\\/]+$/, "");
-  if (trimmedHome) {
-    const pattern = new RegExp(`^${escapeRegExp(trimmedHome)}(?=[\\\\/]|$)`, "i");
-    if (pattern.test(result)) result = `~${result.replace(pattern, "")}`;
-  }
-  if (result.split(/[\\/]/).some((segment) => PRIVATE_SEGMENT.test(segment))) {
-    return "<已脱敏路径>";
-  }
-  return result;
+function pathSegments(value: string): string[] {
+  return value
+    .split(/[\\/]/)
+    .filter(Boolean)
+    .map((segment) => segment.replace(/[.,;:)\]}"']+$/, ""));
 }
 
-function redactPathTokens(value: string): string {
-  const pattern = /(?:[A-Za-z]:[\\/][^\s"'<>|?*，。；、]*|\\\\[^\s"'<>|?*，。；、]+)/g;
-  return value.replace(pattern, (token) => {
-    const segments = token
-      .split(/[\\/]/)
-      .filter(Boolean)
-      .map((segment) => segment.replace(/[.,;:)\]}"']+$/, ""));
-    return segments.some((segment) => PRIVATE_SEGMENT.test(segment))
-      ? "<已脱敏路径>"
-      : token;
-  });
+function isProtectedPathValue(value: string): boolean {
+  return pathSegments(value).some((segment) => PROTECTED_SEGMENT.test(segment));
 }
 
 function redactText(value: string, home: string): string {
-  let result = redactPathTokens(String(value ?? ""));
+  let result = String(value ?? "").replace(PATH_TOKEN, (token) =>
+    isProtectedPathValue(token)
+      ? PROTECTED_PATH_PLACEHOLDER
+      : HIDDEN_PATH_PLACEHOLDER,
+  );
   const trimmedHome = home.replace(/[\\/]+$/, "");
   if (trimmedHome) {
     result = result.replace(new RegExp(escapeRegExp(trimmedHome), "gi"), "~");
@@ -181,9 +176,11 @@ function normalizeCandidate(
   candidate: ProbeCandidate,
   home: string,
 ): ProbeCandidate | null {
+  if (!isWindowsAbsolutePath(candidate.value)) return null;
+  if (isProtectedPathValue(candidate.value)) return null;
   const parsed = ProbeCandidateSchema.safeParse({
     ...candidate,
-    value: redactPath(candidate.value, home),
+    value: path.normalize(candidate.value),
     note: candidate.note ? redactText(candidate.note, home) : null,
   });
   return parsed.success ? parsed.data : null;
@@ -228,7 +225,6 @@ export function registerHostSettings(
           appliedAt: null,
           reason: "读取生效状态失败。",
         },
-        candidates: [],
         diagnostics: [
           {
             code: "settings.diagnostics.failed",
@@ -243,7 +239,33 @@ export function registerHostSettings(
     }
   });
 
+  server.handle(runtimeCandidatesRpc, async () => {
+    try {
+      return await buildCandidates(options, home);
+    } catch (error) {
+      console.error(
+        "terminal-claude settings candidate probe failed",
+        redactText(describeError(error), home),
+      );
+      return RuntimeCandidatesSchema.parse({
+        candidates: [],
+        generatedAt: new Date().toISOString(),
+      });
+    }
+  });
+
   return { settings };
+}
+
+async function buildCandidates(options: HostSettingsOptions, home: string) {
+  const probed = await (options.probeCandidates?.() ?? defaultProbeCandidates());
+  const candidates = probed
+    .map((candidate) => normalizeCandidate(candidate, home))
+    .filter((candidate): candidate is ProbeCandidate => candidate !== null);
+  return RuntimeCandidatesSchema.parse({
+    candidates,
+    generatedAt: (options.now?.() ?? new Date()).toISOString(),
+  });
 }
 
 async function buildDiagnostics(
@@ -321,7 +343,10 @@ async function buildDiagnostics(
         diagnostics.push({
           code: "settings.path.missing",
           severity: "warning",
-          message: `${field === "claudePath" ? "Claude 路径" : "Paseo 安装根"}不存在：${redactPath(value, home)}`,
+          message:
+            field === "claudePath"
+              ? "claudePath 指向的文件不存在。"
+              : "paseoInstallRoot 指向的目录不存在。",
           action: "确认路径后重新保存，或从探测候选中选择。",
           field,
         });
@@ -378,27 +403,6 @@ async function buildDiagnostics(
     });
   }
 
-  let candidates: ProbeCandidate[] = [];
-  try {
-    const probed = await (options.probeCandidates?.() ?? defaultProbeCandidates());
-    candidates = probed
-      .map((candidate) => normalizeCandidate(candidate, home))
-      .filter((candidate): candidate is ProbeCandidate => candidate !== null);
-  } catch (error) {
-
-    diagnostics.push({
-      code: "settings.probe.failed",
-      severity: "warning",
-      message: "探测 Paseo 安装位置失败。",
-      action: "手动填写路径，或检查 PATH 与 Paseo 安装位置。",
-      field: "settings",
-    });
-    console.error(
-      "terminal-claude settings probe failed",
-      redactText(describeError(error), home),
-    );
-  }
-
   return RuntimeDiagnosticsSchema.parse({
     expectedRevision,
     pending: {
@@ -407,7 +411,6 @@ async function buildDiagnostics(
       issues,
     },
     active,
-    candidates,
     diagnostics,
     generatedAt: (options.now?.() ?? new Date()).toISOString(),
   });

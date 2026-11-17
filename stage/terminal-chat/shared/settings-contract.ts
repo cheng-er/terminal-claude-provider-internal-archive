@@ -48,9 +48,13 @@ export function isWindowsAbsolutePath(value: string): boolean {
 }
 const SettingsPathSchema = z
   .string()
-  .trim()
-  .min(1)
   .max(4096)
+  .refine(
+    (value) => !CONTROL_CHARACTERS.test(value),
+    "路径不能包含 NUL 或控制字符",
+  )
+  .transform((value) => value.trim())
+  .refine((value) => value.length > 0, "路径不能为空")
   .refine(
     isWindowsAbsolutePath,
     "必须是绝对路径，且不能包含 NUL、控制字符或设备路径前缀",
@@ -134,6 +138,8 @@ export type ActiveRuntimeSettings = z.infer<typeof ActiveRuntimeSettingsSchema>;
 // Diagnostics responses never carry raw setting values. The settings page
 // reads user-entered values through the settings read RPC; applied values are
 // wired in T3, so only status/revision/timestamps are summarized here.
+// Auto-probed install candidates are class-3 data for the user to pick; they
+// live in their own read-only RPC so diagnostics never has to carry paths.
 export const RuntimeActiveSummarySchema = z.strictObject({
   status: z.enum(["applied", "unapplied", "unknown"]),
   revision: z.string().min(1).nullable().default(null),
@@ -150,12 +156,18 @@ export const RuntimeDiagnosticsSchema = z.strictObject({
     issues: z.array(SettingsFormIssueSchema),
   }),
   active: RuntimeActiveSummarySchema,
-  candidates: z.array(ProbeCandidateSchema),
   diagnostics: z.array(RuntimeDiagnosticSchema),
   generatedAt: z.string().min(1),
 });
 
 export type RuntimeDiagnostics = z.infer<typeof RuntimeDiagnosticsSchema>;
+
+export const RuntimeCandidatesSchema = z.strictObject({
+  candidates: z.array(ProbeCandidateSchema),
+  generatedAt: z.string().min(1),
+});
+
+export type RuntimeCandidates = z.infer<typeof RuntimeCandidatesSchema>;
 
 export const runtimeSettingsDefinition = defineSettings({
   id: RUNTIME_SETTINGS_ID,
@@ -170,6 +182,12 @@ export const runtimeDiagnosticsRpc = defineRpc({
   name: `settings.${RUNTIME_SETTINGS_ID}.diagnostics`,
   input: z.object({}),
   output: RuntimeDiagnosticsSchema,
+});
+
+export const runtimeCandidatesRpc = defineRpc({
+  name: `settings.${RUNTIME_SETTINGS_ID}.candidates`,
+  input: z.object({}),
+  output: RuntimeCandidatesSchema,
 });
 
 export type SettingsWriteResult =

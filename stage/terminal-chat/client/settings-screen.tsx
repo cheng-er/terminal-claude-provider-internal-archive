@@ -8,11 +8,13 @@ import {
   RUNTIME_SETTING_LABELS,
   buildSettingsRows,
   resetRuntimeSettings,
+  runtimeCandidatesRpc,
   runtimeDiagnosticsRpc,
   runtimeSettingsRpc,
   safeParseRuntimeSettings,
   saveRuntimeSettings,
   withRuntimeDefaults,
+  type ProbeCandidate,
   type RuntimeDiagnostics,
   type RuntimeSettingField,
   type RuntimeSettingsInput,
@@ -32,12 +34,14 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
   const write = useRpc(runtimeSettingsRpc.write);
   const reset = useRpc(runtimeSettingsRpc.reset);
   const loadDiagnostics = useRpc(runtimeDiagnosticsRpc);
+  const loadCandidates = useRpc(runtimeCandidatesRpc);
 
   const [draft, setDraft] = useState<RuntimeSettingsInput>({
     ...EMPTY_RUNTIME_SETTINGS,
   });
   const [revision, setRevision] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<RuntimeDiagnostics | null>(null);
+  const [candidates, setCandidates] = useState<ProbeCandidate[]>([]);
   const [issues, setIssues] = useState<SettingsFormIssue[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [stale, setStale] = useState(false);
@@ -45,11 +49,16 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
 
   const refreshDiagnostics = useCallback(async () => {
     try {
-      setDiagnostics(await loadDiagnostics({}));
+      const [nextDiagnostics, nextCandidates] = await Promise.all([
+        loadDiagnostics({}),
+        loadCandidates({}),
+      ]);
+      setDiagnostics(nextDiagnostics);
+      setCandidates(nextCandidates.candidates);
     } catch (error) {
       setNotice({ kind: "error", text: messageOf(error) });
     }
-  }, [loadDiagnostics]);
+  }, [loadDiagnostics, loadCandidates]);
 
   const reload = useCallback(async () => {
     setBusy(true);
@@ -401,8 +410,8 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>探测候选</Text>
-        {diagnostics && diagnostics.candidates.length > 0 ? (
-          diagnostics.candidates.map((candidate) => (
+        {candidates.length > 0 ? (
+          candidates.map((candidate) => (
             <Pressable
               key={`${candidate.field}:${candidate.value}`}
               accessibilityRole="button"

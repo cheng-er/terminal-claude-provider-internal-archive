@@ -80,6 +80,7 @@ if (!process.versions.electron) {
     const total = Number(/# tests (\d+)/.exec(result.stdout)?.[1] ?? 0);
     const pass = Number(/# pass (\d+)/.exec(result.stdout)?.[1] ?? 0);
     const fail = Number(/# fail (\d+)/.exec(result.stdout)?.[1] ?? 1);
+    console.log(result.stdout);
     assert.ok(total >= 7, result.stdout);
     assert.equal(pass, total, result.stdout);
     assert.equal(fail, 0, result.stdout);
@@ -325,9 +326,12 @@ if (process.versions.electron) {
     assert.equal(current.values.nativeMcpHttpsPort, 28470);
   });
 
-  test("diagnostics redact probe candidates and active reasons without leaking the home path", async (t) => {
+  test("probe candidates are a separate read-only result with real absolute paths and no protected values", async (t) => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "t2-home-"));
+    t.after(() => fs.rm(home, { recursive: true, force: true }));
+    const visible = path.join(home, "bin", "claude.exe");
     const harness = await createHarness(t, {
-      homeDirectory: os.homedir(),
+      homeDirectory: home,
       readActive: () => ({
         status: "unapplied",
         revision: null,
@@ -336,14 +340,14 @@ if (process.versions.electron) {
       probeCandidates: () => [
         {
           field: "claudePath",
-          value: path.join(os.homedir(), "bin", "claude.exe"),
+          value: visible,
           source: "path",
           exists: true,
           note: "来自 PATH",
         },
         {
           field: "paseoInstallRoot",
-          value: path.join(os.homedir(), "secrets", "token", "paseo"),
+          value: path.join(home, "secrets", "token", "paseo"),
           source: "default",
           exists: true,
           note: null,
@@ -351,16 +355,137 @@ if (process.versions.electron) {
       ],
       now: () => new Date("2026-11-16T00:00:00.000Z"),
     });
+    const candidates = await harness.call("settings.runtime.candidates", {});
+    assert.equal(candidates.generatedAt, "2026-11-16T00:00:00.000Z");
+    assert.deepEqual(candidates.candidates.map((entry) => entry.value), [
+      path.normalize(visible),
+    ]);
+    assert.equal(candidates.candidates[0].value.includes("~"), false);
+    assert.ok(path.isAbsolute(candidates.candidates[0].value));
     const diagnostics = await harness.call("settings.runtime.diagnostics", {});
-    assert.equal(diagnostics.generatedAt, "2026-11-16T00:00:00.000Z");
-    assert.equal(diagnostics.candidates[0].value, "~\\bin\\claude.exe");
-    assert.equal(diagnostics.candidates[1].value, "<已脱敏路径>");
+    assert.equal(Object.hasOwn(diagnostics, "candidates"), false);
     assert.ok(
       diagnostics.diagnostics.some((entry) => entry.code === "settings.unapplied"),
     );
     assert.equal(diagnostics.active.status, "unapplied");
     const serialized = JSON.stringify(diagnostics);
-    assert.equal(serialized.includes(os.homedir()), false);
+    assert.equal(serialized.includes(home), false);
+    assert.equal(serialized.includes("secrets"), false);
+  });
+
+  test("a HOME probe candidate saves verbatim and reads back as the real absolute path", async (t) => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "t2-home-"));
+    t.after(() => fs.rm(home, { recursive: true, force: true }));
+    const bin = path.join(home, "review-path");
+    await fs.mkdir(bin, { recursive: true });
+    const claudePath = path.join(bin, "claude.cmd");
+    await fs.writeFile(claudePath, "@echo off\r\n");
+    const previousPath = process.env.PATH;
+    process.env.PATH = [bin, previousPath ?? ""].join(path.delimiter);
+    try {
+      const harness = await createHarness(t, {
+        homeDirectory: home,
+        readActive: () => ({ status: "unapplied", reason: "未应用" }),
+      });
+      const candidates = await harness.call("settings.runtime.candidates", {});
+      const candidate = candidates.candidates.find(
+        (entry) =>
+          entry.field === "claudePath" &&
+          entry.value.toLowerCase() === path.normalize(claudePath).toLowerCase(),
+      );
+      assert.ok(candidate, JSON.stringify(candidates.candidates));
+      assert.equal(candidate.value, path.normalize(claudePath));
+      assert.equal(candidate.value.includes("~"), false);
+      const read = await harness.call("settings.runtime.read", {});
+      const saved = await harness.call("settings.runtime.write", {
+        revision: read.revision,
+        values: { ...validValues, claudePath: candidate.value },
+      });
+      assert.equal(saved.status, "saved", JSON.stringify(saved));
+      const reread = await harness.call("settings.runtime.read", {});
+      assert.equal(reread.values.claudePath, candidate.value);
+    } finally {
+      process.env.PATH = previousPath;
+    }
+  });
+
+  test("diagnostics name missing path fields without echoing any path text", async (t) => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "t2-home-"));
+    t.after(() => fs.rm(home, { recursive: true, force: true }));
+    const harness = await createHarness(t, {
+      homeDirectory: home,
+      readActive: () => ({ status: "unapplied", reason: "未应用" }),
+      probeCandidates: () => [],
+    });
+    const customPath =
+      "C:\\Review Workbench\\Unlisted Custom Name\\review-app.exe";
+    const read = await harness.call("settings.runtime.read", {});
+    const saved = await harness.call("settings.runtime.write", {
+      revision: read.revision,
+      values: { ...validValues, claudePath: customPath },
+    });
+    assert.equal(saved.status, "saved", JSON.stringify(saved));
+    const diagnostics = await harness.call("settings.runtime.diagnostics", {});
+    const missing = diagnostics.diagnostics.find(
+      (entry) => entry.code === "settings.path.missing",
+    );
+    assert.ok(missing, JSON.stringify(diagnostics.diagnostics));
+    assert.equal(missing.field, "claudePath");
+    assert.equal(missing.message, "claudePath 指向的文件不存在。");
+    const serialized = JSON.stringify(diagnostics);
+    for (const fragment of [
+      customPath,
+      "Review Workbench",
+      "Unlisted Custom Name",
+      "review-app.exe",
+    ]) {
+      assert.equal(serialized.includes(fragment), false, fragment);
+    }
+    const reread = await harness.call("settings.runtime.read", {});
+    assert.equal(reread.values.claudePath, customPath);
+  });
+
+  test("edge control characters are rejected before normalization while ordinary edge spaces are trimmed", () => {
+    for (const bad of [
+      "C:\\review\\candidate.exe\t",
+      "\tC:\\review\\candidate.exe",
+      "C:\\review\\candidate.exe\u0001",
+    ]) {
+      assert.throws(
+        () => contract.RuntimeSettingsSchema.parse({ claudePath: bad }),
+        /控制字符/,
+        JSON.stringify(bad),
+      );
+    }
+    assert.equal(
+      contract.RuntimeSettingsSchema.parse({ claudePath: "  C:\\Claude\\claude.exe  " })
+        .claudePath,
+      "C:\\Claude\\claude.exe",
+    );
+  });
+
+  test("a trailing tab in a path is rejected by settings write and keeps the previous revision", async (t) => {
+    const harness = await createHarness(t, {
+      readActive: () => ({ status: "unapplied", reason: "未应用" }),
+      probeCandidates: () => [],
+    });
+    const read = await harness.call("settings.runtime.read", {});
+    const saved = await harness.call("settings.runtime.write", {
+      revision: read.revision,
+      values: validValues,
+    });
+    assert.equal(saved.status, "saved");
+    const invalid = await harness.call("settings.runtime.write", {
+      revision: saved.revision,
+      values: {
+        ...validValues,
+        claudePath: "C:\\review\\candidate.exe\t",
+      },
+    });
+    assert.equal(invalid.status, "invalid");
+    const after = await harness.call("settings.runtime.read", {});
+    assert.equal(after.revision, saved.revision);
+    assert.equal(after.values.claudePath, validValues.claudePath);
   });
 
   test("default Paseo install candidates point at the host executable directory, not the data directory", async (t) => {
@@ -371,7 +496,7 @@ if (process.versions.electron) {
     const previous = process.env.PASEO_HOME;
     process.env.PASEO_HOME = dataDirectory;
     try {
-      const diagnostics = await harness.call("settings.runtime.diagnostics", {});
+      const diagnostics = await harness.call("settings.runtime.candidates", {});
       const roots = diagnostics.candidates.filter((candidate) => candidate.field === "paseoInstallRoot");
       assert.ok(roots.length >= 1, JSON.stringify(diagnostics.candidates));
       assert.equal(roots.some((candidate) => candidate.value === dataDirectory), false);
@@ -442,7 +567,9 @@ if (process.versions.electron) {
       assert.equal(JSON.stringify(diagnostics).includes(String(values[field])), false, field);
     }
     assert.equal(JSON.stringify(diagnostics).includes("FIXTURE_SECRET_SENTINEL"), false);
-    for (const candidate of diagnostics.candidates) {
+    assert.equal(Object.hasOwn(diagnostics, "candidates"), false);
+    const candidates = await harness.call("settings.runtime.candidates", {});
+    for (const candidate of candidates.candidates) {
       assert.equal(candidate.value.includes("FIXTURE_SECRET_SENTINEL"), false);
       assert.equal(String(candidate.note ?? "").includes("FIXTURE_SECRET_SENTINEL"), false);
     }
