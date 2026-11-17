@@ -361,7 +361,7 @@ async function pollManaged(){
    if(b.effectiveOptions)update({sessionUpdate:'config_option_update',configOptions:configOptions(b.effectiveOptions)});
    if(commands)update(commands.update);
   }
- }catch(e){if(rebindBefore)({terminalId,runId,regFile,boundOptions}=rebindBefore);log('managed-poll-error',{error:String(e)});}finally{managedPolling=false;}
+ }catch(e){if(rebindBefore)({terminalId,runId,regFile,boundOptions}=rebindBefore);log.count('managed-poll-error',(e.code??'ERROR')+':'+String(e.message??e).slice(0,160),{error:String(e)});}finally{managedPolling=false;}
 }
 function watchManaged(){if(managed.unbound||!managed.intent?.agentId)return;if(!managedTimer)managedTimer=setInterval(()=>{void pollManaged();},250);void pollManaged();}
 async function readyManaged(restart=false,signal,explicit=false){
@@ -447,7 +447,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
     }
    }
    else if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Unsupported ACP method'}});
-  }catch(e){if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',String(e));if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e)}});}
+  }catch(e){if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',String(e));if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text('managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e)}});}
   finally{if(promptTask)try{await managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}if(currentPrompt===promptTask){currentPrompt=null;if(managed&&!transportClosed)void pollManaged();}}
  });
 }).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();for(const p of permissionReplies.values())p.reject(Error('ACP transport closed'));permissionReplies.clear();await queue;await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();await log.flushCounts();process.exit(0);});

@@ -3,7 +3,7 @@ import {atomicJson,registrationPath,isSessionSwitchEnd,validRegistrationId,stage
 import {action} from './managed-contract.mjs';
 import {DeliveryQueue,terminalState} from './delivery.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
-import {recoveryLease,readRecoveryAccess,missingRecoveryNotice} from './recovery-access.mjs';
+import {recoveryLease,bookkeepingLease,runChangeLease,assertNativeRunBookkeepingAllowed,nativeRunChangeBlocked,readRecoveryAccess,missingRecoveryNotice} from './recovery-access.mjs';
 import {cleanupInteractions} from './interactions.mjs';
 import {buildLaunchSpec,launchArguments} from './launch-spec.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
@@ -57,7 +57,7 @@ export class ManagedOwner{
  clearMcpAvailability(b){if(b.mcpAvailability?.source==='native-mcp-control')delete b.mcpAvailability;if(b.notice?.kind==='mcp-control-unavailable')delete b.notice;}
  async persistMcpAvailability(sid){
   if(this.draining||this.closed)return;
-  await recoveryLease(this.directory,sid,async()=>{const file=managedPath(this.directory,sid),b=await readJson(file),status=this.mcpRefresh.status(sid);if(!b?.mcpAvailability||!status||['done','cancelled'].includes(status.state))return;this.setMcpAvailability(b,b.mcpAvailability.code,status);await this.persist(file,b);});
+  await bookkeepingLease(this.directory,sid,async()=>{const file=managedPath(this.directory,sid),b=await readJson(file),status=this.mcpRefresh.status(sid);if(!b?.mcpAvailability||!status||['done','cancelled'].includes(status.state))return;this.setMcpAvailability(b,b.mcpAvailability.code,status);await this.persist(file,b);});
  }
  mcpDegradable(error){return blockedRunCodes.has(error.code)&&!['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT'].includes(error.code);}
  mcpRunDegradable(error){
@@ -88,7 +88,7 @@ export class ManagedOwner{
  async deactivate(intent){const from=path.join(this.directory,'intents',intent.acpSessionId+'.json'),to=path.join(this.directory,'intents-done',intent.acpSessionId+'.json');await fs.mkdir(path.dirname(to),{recursive:true});try{await fs.rename(from,to);}catch(e){if(e.code!=='ENOENT')throw e;}}
  async archiveBinding(b,state,save){let changed=false;for(const v of Object.values(state.bindings)){if(v.managed&&(v.agentId===b.agentId||v.runId===b.runId)&&!v.archived){v.archived=true;v.archivedAt=new Date().toISOString();changed=true;}}if(changed)await save();}
  scheduleStop(client,b,terminals,state,save,intent,file,deactivate=true,{lease,recoveryResume=false}={}){
-  assertNativeRunChangeAllowed({directory:this.directory,sessionId:b.acpSessionId});
+  assertNativeRunBookkeepingAllowed(this.directory,b.acpSessionId);
   if(lease)assertNativeRunLease({directory:this.directory,sessionId:b.acpSessionId},lease);
   this.mcpRefresh?.cancel(b.acpSessionId);
   this.clearMcpAvailability(b);
@@ -141,7 +141,7 @@ export class ManagedOwner{
     entry.nextAt=this.now()+STOP_RETRY_MS;this.stopRetries.set(sid,entry);this.log('managed-stop-retry',{sessionId:sid,runId:b.runId,phase,attempt:++entry.attempt,retryMs:STOP_RETRY_MS,error:String(e)});
    });
   }};
-  const attempt=()=>withNativeRunChange({directory:this.directory,sessionId:sid},async()=>{
+  const attempt=()=>runChangeLease(this.directory,sid,async()=>{
    phase='identity';const currentContext=await validateStop();
    if(entry.ending||entry.finished||this.closed)return;
    if(this.draining&&!stopFinished){await entry.handoff('协调器关闭，停止尚未完成',true);return;}
@@ -244,7 +244,7 @@ export class ManagedOwner{
     });}catch(error){if(!blockedRunCodes.has(error.code))throw error;this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:error.code});continue;}
    }
    if(await this.takeover.poll(client,state,save,intent,b))continue;
-   try{await recoveryLease(this.directory,intent.acpSessionId,async lease=>{
+   try{await bookkeepingLease(this.directory,intent.acpSessionId,async lease=>{
     intent=await readJson(path.join(dir,name));if(!intent?.agentId)return;
     b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
     const row=readTakeover(this.directory,intent.acpSessionId);
@@ -381,6 +381,8 @@ export class ManagedOwner{
     b.lastResumeRequest=intent.resumeRequest;
     if(intent.restartRequest)b.lastRestartRequest=intent.restartRequest;
     if(terminal){b.state='start-failed';b.error='启动失败，可重试：仍有活终端，未重复启动';await this.persist(file,b);return;}
+    const gate=nativeRunChangeBlocked(this.directory,b.acpSessionId);
+    if(gate){this.log(gate.inflightMcp?'managed-run-deferred':'managed-run-blocked',{sessionId:b.acpSessionId,code:'NATIVE_RUN_SEND_UNRESOLVED',channel:gate.channel,phase:gate.phase});return;}
 
     try{await this.start(client,b,file,{recoverySourceRunId:b.state==='archived'&&b.nativeArchived!==false?b.runId:undefined,lease});this.loaded.add(b.acpSessionId);}catch(e){b.state='start-failed';b.error='启动失败，可重试：'+String(e.message);b.terminalAt=new Date().toISOString();delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}await this.persist(file,b);this.log('managed-start-error',{agentId:b.agentId,error:b.error});}
    }else if(b.state==='running'){this.mcpRefresh?.cancel(b.acpSessionId);this.clearMcpAvailability(b);b.state='stopped';b.terminalAt=new Date().toISOString();b.error='终端 Claude 已停止，下次发消息时恢复';await this.archiveBinding(b,state,save);await this.persist(file,b);}

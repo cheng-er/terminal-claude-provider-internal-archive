@@ -1,10 +1,54 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import {atomicJson} from './registration.mjs';
-import {withNativeRunChange,assertNativeRunLease,assertNativeRunChangeAllowed,validGeneration} from './native-run-guard.mjs';
+import {nativeRunStatus,withNativeRunLease,assertNativeRunLease,assertNativeRunChangeAllowed,validGeneration} from './native-run-guard.mjs';
 import {openGeneration} from './native-mcp-context.mjs';
+const liveOwner=pid=>{try{process.kill(pid,0);return true;}catch(error){return error.code!=='ESRCH';}};
+const inflightMcp=row=>row.channel==='mcp'&&row.phase==='in-flight'&&liveOwner(row.ownerPid);
+const pendingReceipts=(directory,sid)=>nativeRunStatus({directory,sessionId:sid}).filter(row=>row.phase!=='complete');
+function unresolvedResult(row){
+ const label=typeof row.rpcMethod==='string'&&row.rpcMethod?`（${row.rpcMethod}）`:'';
+ const message=inflightMcp(row)?`Claude 正在执行工具调用${label}，结果还没有确认；请等这次调用结束后再停止、重启或切换终端，不要重复发送`:`Native send ${row.attemptId} has an unresolved result; reconcile evidence before changing run or sending again`;
+ return Object.assign(new Error(message),{code:'NATIVE_RUN_SEND_UNRESOLVED',pending:{channel:row.channel??'cli',phase:row.phase,attemptId:row.attemptId,inflightMcp:inflightMcp(row)}});
+}
+function abortablePause(ms,signal){
+ return new Promise((resolve,reject)=>{
+  if(signal?.aborted)return reject(signal.reason);
+  const timer=setTimeout(done,ms);
+  function done(){signal?.removeEventListener('abort',abort);resolve();}
+  function abort(){clearTimeout(timer);reject(signal.reason);}
+  signal?.addEventListener('abort',abort,{once:true});
+ });
+}
+export function assertNativeRunBookkeepingAllowed(directory,sid){
+ const blocker=pendingReceipts(directory,sid).find(row=>!inflightMcp(row));
+ if(blocker)throw unresolvedResult(blocker);
+}
+export function nativeRunChangeBlocked(directory,sid){
+ const pending=pendingReceipts(directory,sid);if(!pending.length)return null;
+ const row=pending[0];return Object.freeze({channel:row.channel??null,phase:row.phase,inflightMcp:inflightMcp(row)});
+}
+export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,settleMs=5000}={}){
+ const context={directory,sessionId:sid},deadline=Date.now()+Math.max(0,settleMs);
+ for(;;){
+  const outcome=await withNativeRunLease(context,async lease=>{
+   const pending=pendingReceipts(directory,sid),blocker=pending.find(row=>!inflightMcp(row));
+   if(blocker)throw unresolvedResult(blocker);
+   if(!pending.length)return {ran:true,value:await work(lease)};
+   return {ran:false,row:pending[0]};
+  },{waitMs,signal});
+  if(outcome.ran)return outcome.value;
+  if(Date.now()>=deadline)throw unresolvedResult(outcome.row);
+  await abortablePause(Math.min(50,Math.max(1,deadline-Date.now())),signal);
+ }
+}
 // Shared by open/save and cleanup: deletion cannot cross an active bridge access.
-export const recoveryLease=(directory,sid,work)=>withNativeRunChange({directory,sessionId:sid},work);
+export const recoveryLease=(directory,sid,work,options)=>runChangeLease(directory,sid,work,options);
+// Daily bookkeeping shares the mechanical lease but is fenced only by receipts
+// that cannot settle on their own (unknown/dead owner/non-MCP).
+export const bookkeepingLease=(directory,sid,work)=>withNativeRunLease({directory,sessionId:sid},async lease=>{
+ assertNativeRunBookkeepingAllowed(directory,sid);return work(lease);
+});
 export const accessPath=(directory,sid)=>path.join(directory,'recovery-access',sid+'.json');
 const failure=code=>Object.assign(Error(code),{code});
 export function sameIssuedOpen(a,b){return a===null&&b===null||a&&b&&['version','agentId','ordinal','generation'].every(key=>a[key]===b[key]);}

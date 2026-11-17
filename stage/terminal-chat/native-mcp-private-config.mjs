@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {isDeepStrictEqual} from 'node:util';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {withNativeRunLease,assertNativeRunLease,assertNativeRunChangeAllowed,validGeneration,nativeMcpUpstream} from './native-run-guard.mjs';
+import {runChangeLease} from './recovery-access.mjs';
 import {createRegistryTlsNamespace} from './native-mcp-registry-tls.mjs';
 import {parseHttpsOrigin,parseLocalHttpsUrl,parseRegistryTlsRef,sameTlsRef,parseTlsIdentity,parseTlsVerification,assertTlsIdentityCurrent,physicalRegistry,verifyLaunchProgram} from './native-mcp-launch-trust.mjs';
 
@@ -282,7 +283,10 @@ export async function createNativeMcpPrivateStore({directory,privateRoot,tlsVeri
   const creating=name.startsWith('create'),declared=args=>args.slice(0,arity[name]);
   const ownerOf=args=>ownerCopy(creating?args[0]?.owner:name==='readUpstreamSnapshot'?args[1]?.expectedOpen:args[1]?.expectedOwner,name==='createRunConfig'||name==='verifyRunConfig'||name==='readRunAuth'||name==='revoke'&&args[0]?.kind==='run-config');
   locked[name]=async(...args)=>{const owner=ownerOf(args),lease=(creating?args[0]:args[1])?.lease;assertNativeRunLease(context(owner),lease);return operation(...declared(args),{lease});};
-  store[name]=async(...args)=>{const owner=ownerOf(args);return withNativeRunLease(context(owner),lease=>operation(...declared(args),{lease}));};
+  store[name]=async(...args)=>{
+   const owner=ownerOf(args),mutate=creating||name==='revoke',work=lease=>operation(...declared(args),{lease});
+   return mutate?runChangeLease(directory,owner.sessionId,work):withNativeRunLease(context(owner),work);
+  };
  }
  return Object.freeze({...store,locked:Object.freeze(locked),registryTls});
 }

@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {recoveryLease,sameIssuedOpen} from './recovery-access.mjs';
+import {recoveryLease,bookkeepingLease,sameIssuedOpen} from './recovery-access.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 const failure=code=>Object.assign(Error(code),{code});
 const read=async file=>JSON.parse(await fs.readFile(file,'utf8'));
@@ -33,7 +33,7 @@ export function createMcpRefreshScheduler({directory,mcp,log=()=>{},changed=asyn
   try{
    // This callback only validates. It is fully released before refreshAgent,
    // whose real provider open must acquire the same original recovery lease.
-   await recoveryLease(directory,entry.sessionId,async()=>{
+   await bookkeepingLease(directory,entry.sessionId,async()=>{
     const [intent,binding]=await Promise.all([read(path.join(directory,'intents',entry.sessionId+'.json')),read(path.join(directory,'managed',entry.sessionId+'.json'))]);
     if(!current(entry)||!intent.nativeMcpOpen||intent.agentId!==entry.agentId||binding.agentId!==entry.agentId||binding.acpSessionId!==entry.sessionId||['archived','stopped'].includes(binding.state))throw failure('MCP_REFRESH_CANCELLED');
     const response=await client.fetchAgent({agentId:entry.agentId});if(response?.error)throw failure('MCP_REFRESH_IDENTITY_UNAVAILABLE');const agent=response?.agent;
