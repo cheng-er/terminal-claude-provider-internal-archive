@@ -12,12 +12,14 @@ test('D1 部署入口存在且提供离线事务接口', async () => {
   const m = await import(moduleFile);
   for (const name of ['preflight','preview','apply','verify','rollback']) assert.equal(typeof m[name], 'function');
 });
-test('online verify requires current generation log events',async()=>{
+test('F6 online verify requires current generation 0.16.1 vendor and daemon log events',async()=>{
   const m=await import(moduleFile);assert.equal(typeof m.onlineLogReady,'function');
   const row=(event,at='2026-11-13T01:00:01Z',extra={})=>JSON.stringify({event,at,pid:42,...extra});
-  const matching=row('vendor-version-match',undefined,{vendor:'0.16.0-beta.2',daemon:'0.16.0-beta.2'});
+  const matching=row('vendor-version-match',undefined,{vendor:'0.16.1',daemon:'0.16.1'});
   const listening=row('mcp-listening',undefined,{tlsRef:'current-ref'}),created='2026-11-13T01:00:00Z';
   assert.equal(m.onlineLogReady(matching+'\n'+listening,42,created,'current-ref'),true);
+  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.0-beta.2',daemon:'0.16.1'})+'\n'+listening,42,created,'current-ref'),false);
+  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.1',daemon:'0.16.0-beta.2'})+'\n'+listening,42,created,'current-ref'),false);
   assert.equal(m.onlineLogReady(row('vendor-version-match','2026-11-12T01:00:00Z')+'\n'+listening,42,created,'current-ref'),false);
   assert.equal(m.onlineLogReady(matching+'\n'+listening+'\n'+row('vendor-version-mismatch'),42,created,'current-ref'),false);
   assert.equal(m.onlineLogReady(matching+'\n'+row('mcp-listening',undefined,{tlsRef:'old-ref'}),42,created,'current-ref'),false);
