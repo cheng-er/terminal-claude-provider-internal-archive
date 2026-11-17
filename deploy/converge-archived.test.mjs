@@ -4,6 +4,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {converge, restore} from './converge-archived.mjs';
+import {ManagedOwner} from '../stage/terminal-chat/managed-owner.mjs';
 import {preflight,tree} from './engine.mjs';
 import {sha} from './platform.mjs';
 import {fixture,options} from './test-support.mjs';
@@ -54,9 +55,9 @@ test('dry run is read-only, apply clears both gates, restore returns all registr
   const {s,evidence,managed,receiptFile}=setup(t,{lockPid:999999});
   const original=tree(s.registry), prior=await preflight(s,options);
   assert.deepEqual(prior.blockers,['ACTIVE_CONVERSATIONS','UNVERIFIED_COORDINATOR_LOCK']);
-  assert.equal((await converge(s,evidence,{...options,dryRun:true})).ok,true);
+  assert.equal((await converge(s,evidence,{...options,dryRun:true,expectedEvidenceSha256:shaFile(evidence)})).ok,true);
   assert.deepEqual(tree(s.registry),original);
-  const applied=await converge(s,evidence,options);
+  const applied=await converge(s,evidence,{...options,expectedEvidenceSha256:shaFile(evidence)});
   assert.equal(applied.ok,true);
   assert.equal(get(managed).state,'archived');
   assert.equal(get(path.join(s.registry,terminalId+'.json')).ended,true);
@@ -78,7 +79,7 @@ for(const [label,input,code] of [
   ['MCP in flight',{receipt:'in-flight',channel:'mcp'},'NATIVE_RUN_SEND_UNRESOLVED']
 ])test(label+' leaves the record and receipt byte-identical',async t=>{
   const {s,evidence}=setup(t,input), original=tree(s.registry);
-  const result=await converge(s,evidence,options);
+  const result=await converge(s,evidence,{...options,expectedEvidenceSha256:shaFile(evidence)});
   assert.equal(result.ok,false);
   assert.equal(result.skipped[0].code,code);
   assert.deepEqual(tree(s.registry),original);
@@ -91,12 +92,137 @@ for(const [label,input,mutate,code] of [
 ])test(label+' capture fails before any change',async t=>{
   const {s,evidence,agent}=setup(t,input), original=tree(s.registry);
   mutate(agent);
-  await assert.rejects(converge(s,evidence,options),{code});
+  await assert.rejects(converge(s,evidence,{...options,expectedEvidenceSha256:shaFile(evidence)}),{code});
   assert.deepEqual(tree(s.registry),original);
 });
 
 test('a live ordinary lock refuses maintenance without moving the lock',async t=>{
   const {s,evidence}=setup(t,{lockPid:process.pid}), original=tree(s.registry);
-  await assert.rejects(converge(s,evidence,options),{code:'LIVE_COORDINATOR_LOCK'});
+  await assert.rejects(converge(s,evidence,{...options,expectedEvidenceSha256:shaFile(evidence)}),{code:'LIVE_COORDINATOR_LOCK'});
+  assert.deepEqual(tree(s.registry),original);
+});
+
+const convergeModule = new URL('./converge-archived.mjs',import.meta.url).href;
+
+import {spawnSync} from 'node:child_process';
+
+
+
+test('a fault following replacements restores every original file and unchanged receipts', async t => {
+  const {s,evidence,managed,receiptFile}=setup(t,{lockPid:999999});
+  const original=tree(s.registry);
+  const target=path.join(s.registry,'interactions',runId,'x.answer');
+  const unlink=fs.unlinkSync;
+  const fault=Object.assign(new Error('injected write fault'),{code:'EIO'});
+  fs.unlinkSync=function(file,...args) {
+    if (file===target) throw fault;
+    return unlink.call(this,file,...args);
+  };
+  try { await assert.rejects(converge(s,evidence,{...options,expectedEvidenceSha256:shaFile(evidence)}),{code:'EIO'}); }
+  finally { fs.unlinkSync=unlink; }
+  const base=path.join(s.evidence,'archived-convergence');
+  const manifest=path.join(base,fs.readdirSync(base)[0],'transaction.json');
+  assert.equal(get(manifest).status,'prepared');
+  assert.equal(get(managed).state,'archived');
+  assert.equal(fs.existsSync(target),true);
+  assert.equal(shaFile(receiptFile),original['native-send-receipts/'+sid+'/'+path.basename(receiptFile)]);
+  assert.notDeepEqual(tree(s.registry),original);
+  assert.equal((await restore(s,manifest,options)).ok,true);
+  assert.deepEqual(tree(s.registry),original);
+});
+
+test('hard interruption restores the entire registry file hash map', async t => {
+  const {s,evidence,managed}=setup(t,{lockPid:999999});
+  const original=tree(s.registry);
+  const target=path.join(s.registry,'interactions',runId,'x.answer');
+  const childPath=path.join(s.home,'interrupt-child.mjs');
+  fs.writeFileSync(childPath,`
+    import fs from 'node:fs';
+    import {converge} from ${JSON.stringify(convergeModule)};
+    import {createHash} from 'node:crypto';
+    const [spec,proof,target]=process.argv.slice(2);
+    const unlink=fs.unlinkSync;
+    fs.unlinkSync=function(file,...args) {
+      if (file===target) process.exit(73);
+      return unlink.call(this,file,...args);
+    };
+    await converge(JSON.parse(spec),proof,{expectedEvidenceSha256:createHash("sha256").update(fs.readFileSync(proof)).digest("hex"),rehearsal:true,existingServerNames:[],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]})}});
+  `);
+  const child=spawnSync(process.execPath,[childPath,JSON.stringify(s),evidence,target],{encoding:'utf8',timeout:30000,windowsHide:true});
+  assert.equal(child.status,73,child.stderr || String(child.error ?? ''));
+  const base=path.join(s.evidence,'archived-convergence');
+  const manifest=path.join(base,fs.readdirSync(base)[0],'transaction.json');
+  assert.equal(get(manifest).status,'prepared');
+  assert.equal(get(managed).state,'archived');
+  assert.equal(fs.existsSync(target),true);
+  assert.equal((await restore(s,manifest,options)).ok,true);
+  const actual=tree(s.registry);
+  console.log('hard-interruption restore extra file paths', Object.keys(actual).filter(file=>!(file in original)));
+  assert.deepEqual(Object.keys(actual).filter(file=>!(file in original)),[]);
+  assert.deepEqual(actual,original);
+});
+
+test('a live PTY referenced by an inconsistent binding is not archived', async t => {
+  const {s,evidence}=setup(t);
+  const file=path.join(s.registry,'bindings.json'), bindings=get(file);
+  const other='pty-other';
+  bindings.bindings[other]={agentId,runId,managed:true,archived:false};
+  put(file,bindings);
+  const list=put(path.join(path.dirname(evidence),'terminals.json'),[{id:other}]);
+  put(evidence,{...get(evidence),terminalsSha256:shaFile(list)});
+  const original=tree(s.registry);
+  const result=await converge(s,evidence,{...options,expectedEvidenceSha256:shaFile(evidence)});
+  console.log('inconsistent-binding result',result.ok,result.skipped, 'live binding archived',get(file).bindings[other].archived);
+  assert.equal(get(file).bindings[other].archived,false);
+  assert.deepEqual(tree(s.registry),original);
+});
+
+test('successful offline settlement clears the product stop-wait flag and writes its archive marker', async t => {
+  const {s,evidence,managed}=setup(t);
+  put(managed,{...get(managed),stopWait:{attemptId:'fixture',rpcMethod:'tools/call',since:'2025-01-01T00:00:00Z'}});
+  const fixtureQueue={v:1,terminalId,runId,entries:[{id:'waiting',state:'queued',source:'human',
+    body:'queued fixture',display:'queued fixture',createdAt:Date.now()}],recordMap:{},rate:{events:[],pausedUntil:0}};
+  const queue=put(path.join(s.registry,'delivery',runId+'.json'),fixtureQueue);
+  const onlineRoot=path.join(s.home,'queue-reference');
+  const onlineFile=put(path.join(onlineRoot,'delivery',runId+'.json'),fixtureQueue);
+  await new ManagedOwner({directory:onlineRoot,runtime:{},log:()=>{}}).stop(null,get(managed),[]);
+  const original=tree(s.registry);
+  const result=await converge(s,evidence,{...options,expectedEvidenceSha256:shaFile(evidence)});
+  assert.equal(result.ok,true);
+  const marker=path.join(s.registry,'terminal-writes',terminalId+'.archive');
+  console.log('product-state parity', {stopWaitPresent:Object.hasOwn(get(managed),'stopWait'),archiveMarkerPresent:fs.existsSync(marker)});
+  assert.deepEqual([Object.hasOwn(get(managed),'stopWait'), fs.existsSync(marker)],[false,true]);
+  const queueState=file=>{
+    const saved=get(file);
+    for(const item of saved.entries) delete item.finishedAt;
+    return saved;
+  };
+  assert.deepEqual(queueState(queue),queueState(onlineFile));
+  assert.equal(get(queue).entries[0].state,'cancelled');
+  assert.equal((await restore(s,result.manifest,options)).ok,true);
+  assert.deepEqual(tree(s.registry),original);
+});
+
+test('rewriting capture timestamp after the cycle recorded the SHA is refused',async t=>{
+  const {s,evidence}=setup(t,{age:7200001});
+  const expectedEvidenceSha256=shaFile(evidence);
+  put(evidence,{...get(evidence),capturedAt:new Date().toISOString()});
+  const original=tree(s.registry);
+  await assert.rejects(converge(s,evidence,{...options,expectedEvidenceSha256}),{code:'ARCHIVE_EVIDENCE_BINDING'});
+  assert.deepEqual(tree(s.registry),original);
+});
+
+test('a backup write failure can prove preparation did not change any registry byte',async t=>{
+  const {s,evidence}=setup(t,{lockPid:999999});
+  const original=tree(s.registry), realWrite=fs.writeFileSync;
+  fs.writeFileSync=function(file,...args){
+    if(typeof file==='string'&&file.includes(path.sep+'objects'+path.sep))throw Object.assign(Error('fixture'),{code:'EIO'});
+    return realWrite.call(this,file,...args);
+  };
+  try { await assert.rejects(converge(s,evidence,{...options,expectedEvidenceSha256:shaFile(evidence)}),{code:'EIO'}); }
+  finally{fs.writeFileSync=realWrite;}
+  const tool=await import('./converge-archived.mjs');
+  assert.equal(typeof tool.restorePreparation,'function','missing recoverable preparation path');
+  assert.equal((await tool.restorePreparation(s,options)).untouched,true);
   assert.deepEqual(tree(s.registry),original);
 });

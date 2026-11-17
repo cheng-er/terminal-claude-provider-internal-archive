@@ -2,19 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {parseArgs} from 'node:util';
+import {isDeepStrictEqual, parseArgs} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {ManagedOwner} from '../stage/terminal-chat/managed-owner.mjs';
 import {freezeRegistration, registrationPath, validRegistrationId} from '../stage/terminal-chat/registration.mjs';
-import {assertNativeRunChangeAllowed, nativeRunStatus, withNativeRunChange} from '../stage/terminal-chat/native-run-guard.mjs';
+import {assertNativeRunChangeAllowed, nativeRunStatus} from '../stage/terminal-chat/native-run-guard.mjs';
 import {interactionDir} from '../stage/terminal-chat/interactions.mjs';
 import {recoverToolLock, tree, validate} from './engine.mjs';
-import {fail, inventory, protect, ps, sha, withRegistryLock} from './platform.mjs';
+import {fail, inventory, processIdentity, protect, ps, sha, withRegistryLock} from './platform.mjs';
 
 const ageLimit = 2 * 60 * 60 * 1000;
 const digest = /^[a-f0-9]{64}$/;
 const ordinaryLock = 'coordinator.lock';
 const roots = s => path.join(s.evidence, 'archived-convergence');
+const preparation = s => path.join(s.evidence, 'convergence-preparation.json');
 const read = file => {
   try { return fs.readFileSync(file); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
@@ -110,7 +111,7 @@ export function capture(s,root,o={}) {
   const evidence=path.join(root,'capture.json');
   atomic(evidence,bytes(manifest));
   loadEvidence(evidence);
-  return {ok:true,evidence,capturedAt,agentCount:agents.length};
+  return {ok:true,evidence,capturedAt,agentCount:agents.length,captureSha256:sha(fs.readFileSync(evidence))};
 }
 function liveProcesses(o) {
   return (o.boundaries?.processes ?? (() => ps(
@@ -137,8 +138,36 @@ function archivedRegistration(row, binding) {
     row.runId === binding.runId && (row.acpSessionId === undefined || row.acpSessionId === binding.acpSessionId);
 }
 
+async function planDelivery(s,b,pending,evidencePath) {
+  const scratch = fs.mkdtempSync(path.join(path.dirname(evidencePath),'.archive-plan-'));
+  const names = ['delivery/'+b.runId+'.json','delivery-replay/'+b.runId+'.json',
+    'terminal-writes/'+b.terminalId+'.archive'];
+  const local = name=>path.join(scratch,name);
+  try {
+    for (const name of [...names,'terminal-chat-runtime.json',b.terminalId+'.json',
+      'takeover/'+b.acpSessionId+'.json','delivery-transfers/'+b.runId+'.json']) {
+      const file=path.join(s.registry,name), data=read(file);
+      if (data!==null) {
+        fs.mkdirSync(path.dirname(local(name)),{recursive:true});
+        fs.writeFileSync(local(name),data,{flag:'wx'});
+      }
+    }
+    const queueOwner=new ManagedOwner({directory:scratch,runtime:{},log:(event)=>{
+      if (event==='delivery-archive-error') fail('CONVERGENCE_DELIVERY_PLAN_FAILED');
+    }});
+    await queueOwner.stop(null,structuredClone(b),[]);
+    for (const name of names) {
+      const data=read(local(name));
+      if (data!==null) pending.set(name,data);
+    }
+  } finally {
+    fs.rmSync(scratch,{recursive:true,force:true});
+  }
+}
 async function plan(s,evidencePath,o) {
-  const proof = loadEvidence(evidencePath), files = tree(s.registry), live = new Set(liveProcesses(o));
+  const proof = loadEvidence(evidencePath);
+  if (proof.sha256!==o.expectedEvidenceSha256) fail('ARCHIVE_EVIDENCE_BINDING');
+  const files = tree(s.registry), live = new Set(liveProcesses(o));
   const local = name => path.join(s.registry,name);
   const load = name => json(read(local(name)));
   const owner = new ManagedOwner({directory:s.registry,runtime:{},log:()=>{}});
@@ -167,14 +196,25 @@ async function plan(s,evidencePath,o) {
       if (intent && (intent.agentId !== b.agentId || intent.acpSessionId !== b.acpSessionId)) fail('CONVERGENCE_INTENT_IDENTITY');
       const bindings = Object.entries(state.bindings).filter(([id,v])=>!v.archived&&(id===b.terminalId||v.agentId===b.agentId||v.runId===b.runId));
       if (bindings.some(([,v])=>v.managed!==true||v.agentId!==b.agentId||v.runId!==b.runId)) fail('CONVERGENCE_BINDING_IDENTITY');
-      const registrations = [registrationPath(s.registry,b.terminalId),registrationPath(s.registry,b.terminalId,b.runId)];
-      const regRows = registrations.map(file=>[relative(s.registry,file),json(read(file))]);
-      if (regRows.some(([,row])=>row!==null&&!archivedRegistration(row,b))) fail('CONVERGENCE_REGISTRATION_IDENTITY');
+      const terminals = new Set([b.terminalId,...bindings.map(([id])=>id)]);
+      for (const id of terminals) {
+        if (!validRegistrationId(id)) fail('CONVERGENCE_BINDING_IDENTITY');
+        if (proof.terminalIds.has(id)) fail('TERMINAL_STILL_PRESENT');
+      }
+      const registrations = [...terminals].map(id=>[id,registrationPath(s.registry,id)]);
+      registrations.push([null,registrationPath(s.registry,b.terminalId,b.runId)]);
+      const regRows = registrations.map(([id,file])=>[relative(s.registry,file),json(read(file)),id]);
+      if (regRows.some(([,row,id])=>row!==null&&(!terminals.has(row.terminalId)||
+          (id!==null&&row.terminalId!==id)||!archivedRegistration(row,{...b,terminalId:row.terminalId})))) {
+        fail('CONVERGENCE_REGISTRATION_IDENTITY');
+      }
+      const terminalLeases = [...terminals].map(id=>load('terminal-writes/'+id+'.lock'));
+      if (terminalLeases.some(lease=>lease!==null&&(!Number.isSafeInteger(lease.pid)||lease.pid<1))) fail('CONVERGENCE_TERMINAL_LEASE');
       const launch = ['launch/'+b.runId+'.json','launch/'+b.runId+'.exit.json'].map(load);
       if (launch.some(row=>row!==null&&(row.runId!==b.runId||row.agentId!==b.agentId))) fail('CONVERGENCE_LAUNCH_IDENTITY');
       const interactions = relative(s.registry,interactionDir(s.registry,b.runId))+'/';
       const removed = Object.keys(files).filter(file=>file.startsWith(interactions)||file.startsWith('notifications/'+b.runId+'/'));
-      const pids = relatedPids([b,intent,...bindings.map(([,v])=>v),...regRows.map(([,v])=>v),...launch,...receiptRows,
+      const pids = relatedPids([b,intent,...bindings.map(([,v])=>v),...regRows.map(([,v])=>v),...terminalLeases,...launch,...receiptRows,
         ...removed.filter(file=>file.startsWith(interactions)&&file.endsWith('.json')).map(load)]);
       if ([...pids].some(pid=>live.has(pid))) fail('RELATED_PROCESS_LIVE');
       for (const [file,row] of regRows) if (row && !row.ended) {
@@ -182,6 +222,7 @@ async function plan(s,evidencePath,o) {
       }
       const archived = {...b,state:'archived',nativeArchived:true,terminalAt:at,notice:null,error:null};
       delete archived.stopFailure;
+      delete archived.stopWait;
       delete archived.recoveryStart;
       if (archived.recoveryRestart?.status === 'pending') {
         archived.recoveryRestart = {...archived.recoveryRestart,status:'failed',error:'Recovery startup interrupted by stop'};
@@ -194,6 +235,7 @@ async function plan(s,evidencePath,o) {
         pending.set(intentName,null);
       }
       for (const file of removed) pending.set(file,null);
+      await planDelivery(s,b,pending,evidencePath);
       for (const file of pending.keys()) if (changes.has(file)) fail('CONVERGENCE_TARGET_OVERLAP');
       await owner.archiveBinding(b,state,async()=>{});
       for (const [file,data] of pending) changes.set(file,data);
@@ -211,7 +253,7 @@ async function plan(s,evidencePath,o) {
   const lockOp = lock && (!skipped.length || accepted.length) ? {
     file:ordinaryLock,to:ordinaryLock+'.stale-'+randomUUID(),before:files[ordinaryLock],after:files[ordinaryLock],action:'rename',pid:lock.pid
   } : null;
-  return {proof,accepted,skipped,changes,ops,lockOp};
+  return {proof,accepted,skipped,changes,ops,lockOp,registryBefore:files};
 }
 
 function protectedPath(dir,name) {
@@ -228,10 +270,42 @@ function leaseArgs(t, save) {
   }};
 }
 
-function underRunLeases(s,accepted,run,index=0) {
+async function underRunLeases(s,accepted,t,save,run,index=0) {
   if (index===accepted.length) return run();
-  return withNativeRunChange({directory:s.registry,sessionId:accepted[index].sessionId},
-    ()=>underRunLeases(s,accepted,run,index+1),{waitMs:0});
+  const sessionId=accepted[index].sessionId;
+  const file='terminal-writes/recovery-'+sessionId+'.lock';
+  const claim=file+'.'+t.transactionId+'.claim';
+  const abs=path.join(s.registry,file), pending=path.join(s.registry,claim);
+  checkHash(abs,null);
+  checkHash(pending,null);
+  const owner=t.locks.at(-1);
+  const data=Buffer.from(JSON.stringify({pid:owner.pid,token:randomUUID()}));
+  const after=sha(data);
+  t.runLeases.push({file,claim,before:null,after,pid:owner.pid,createdAt:owner.createdAt});
+  save();
+  fs.mkdirSync(path.dirname(abs),{recursive:true});
+  fs.writeFileSync(pending,data,{flag:'wx'});
+  let acquired=false;
+  try {
+    // File.Move publishes complete bytes atomically on this volume and refuses an existing lease.
+    ps('[IO.File]::Move($v.from,$v.to);@{ok=$true}|ConvertTo-Json',{from:pending,to:abs});
+    acquired=true;
+    assertNativeRunChangeAllowed({directory:s.registry,sessionId});
+    return await underRunLeases(s,accepted,t,save,run,index+1);
+  } finally {
+    if (acquired) { checkHash(abs,after);fs.unlinkSync(abs); }
+    if (fs.existsSync(pending)) { checkHash(pending,after);fs.unlinkSync(pending); }
+  }
+}
+export function restorePreparation(s,o={}) {
+  validate(s,{...o,existingServerNames:[]});
+  requireOffline(s,o);
+  const base=roots(s);
+  if (!fs.existsSync(base)&&!fs.existsSync(preparation(s))) return {ok:true,untouched:true};
+  if (fs.existsSync(base)&&Object.keys(tree(base)).some(name=>name.endsWith('/transaction.json'))) fail('CONVERGENCE_RESTORE_REQUIRED');
+  const proof=json(read(preparation(s)));
+  if (proof?.version!==1||proof.specHash!==specHash(s)||!isDeepStrictEqual(tree(s.registry),proof.registryBefore)) fail('CONVERGENCE_PREPARATION_UNPROVEN');
+  return {ok:true,untouched:true};
 }
 
 export async function converge(s,evidencePath,o={}) {
@@ -243,6 +317,7 @@ export async function converge(s,evidencePath,o={}) {
     skipped:p.skipped,changes:[...p.ops,...(p.lockOp?[p.lockOp]:[])]};
   if (o.dryRun || !result.changes.length) return result;
   fs.mkdirSync(s.evidence,{recursive:true});
+  atomic(preparation(s),bytes({version:1,specHash:specHash(s),registryBefore:p.registryBefore}));
   const base = roots(s);
   fs.mkdirSync(base);
   const dir = path.join(base,new Date().toISOString().replaceAll(':','-'));
@@ -251,7 +326,7 @@ export async function converge(s,evidencePath,o={}) {
   fs.mkdirSync(backup);
   const manifest = path.join(dir,'transaction.json'), txSpec = {...s,evidence:dir};
   const t = {version:1,phase:'archived-convergence',transactionId:randomUUID(),specHash:specHash(txSpec),
-    status:'prepared',ops:p.ops,lockOp:p.lockOp,proofSha256:p.proof.sha256,locks:[]};
+    status:'prepared',ops:p.ops,lockOp:p.lockOp,proofSha256:p.proof.sha256,registryBefore:p.registryBefore,locks:[],runLeases:[]};
   const save = ()=>atomic(manifest,bytes(t));
   const local = file=>path.join(s.registry,file);
   for (const op of result.changes) {
@@ -270,7 +345,7 @@ export async function converge(s,evidencePath,o={}) {
     checkHash(local(p.lockOp.to),null);
     fs.renameSync(local(ordinaryLock),local(p.lockOp.to));
   } else checkHash(local(ordinaryLock),null);
-  await withRegistryLock(txSpec,owner=>underRunLeases(s,p.accepted,async()=>{
+  await withRegistryLock(txSpec,owner=>underRunLeases(s,p.accepted,t,save,async()=>{
     for (const op of p.ops) checkHash(local(op.file),op.before);
     for (const op of p.ops) {
       if (!await owner()) fail('CONVERGENCE_LEASE_LOST');
@@ -289,7 +364,7 @@ function allowedOp(file) {
   if (typeof file!=='string'||file.split('/').some(part=>!part||part==='.'||part==='..'||/[\\:]/.test(part))) return false;
   return /^[a-zA-Z0-9_-]+\.json$/.test(file)||
     /^(?:managed|intents|intents-done|runs)\/[a-zA-Z0-9_-]+\.json$/.test(file)||
-    /^(?:interactions|notifications)\/[a-zA-Z0-9_-]+\/[^\\:]+$/.test(file);
+    /^terminal-writes\/[a-zA-Z0-9_-]+\.archive$/.test(file)|| /^(?:delivery|delivery-replay)\/[a-zA-Z0-9_-]+\.json$/.test(file)|| /^(?:interactions|notifications)\/[a-zA-Z0-9_-]+\/[^\\:]+$/.test(file);
 }
 
 export async function restore(s,manifest,o={}) {
@@ -304,7 +379,7 @@ export async function restore(s,manifest,o={}) {
   tree(s.registry);
   tree(dir);
   const t = json(protectedPath(dir,'transaction.json')), txSpec={...s,evidence:dir};
-  if (t?.phase!=='archived-convergence'||t.version!==1||t.specHash!==specHash(txSpec)||!Array.isArray(t.ops)||
+  if (t?.phase!=='archived-convergence'||t.version!==1||t.specHash!==specHash(txSpec)||!Array.isArray(t.ops)||!object(t.registryBefore)||!Array.isArray(t.runLeases)||
       !['prepared','interrupted','applied','restored'].includes(t.status)) fail('CONVERGENCE_MANIFEST_INVALID');
   if (new Set(t.ops.map(op=>op.file)).size!==t.ops.length || t.ops.some(op=>!allowedOp(op.file)||
       [op.before,op.after].some(value=>value!==null&&!digest.test(value??'')))) fail('CONVERGENCE_MANIFEST_INVALID');
@@ -322,6 +397,27 @@ export async function restore(s,manifest,o={}) {
     const current=hash(read(local(op.file)));
     if (current!==op.before && current!==op.after) fail('CONVERGENCE_TARGET_CHANGED');
   }};
+  const verifyRunLeases=()=>{
+    const files=new Set();
+    for (const lease of t.runLeases) {
+      if (!/^terminal-writes\/recovery-terminal-[a-zA-Z0-9-]+\.lock$/.test(lease.file)||files.has(lease.file)||
+          lease.claim!==lease.file+"."+t.transactionId+".claim"||lease.before!==null||!digest.test(lease.after)||!Number.isSafeInteger(lease.pid)||
+          !t.locks.some(lock=>lock.pid===lease.pid&&lock.createdAt===lease.createdAt)) fail('CONVERGENCE_MANIFEST_INVALID');
+      files.add(lease.file);
+      files.add(lease.claim);
+      const staged=hash(read(local(lease.claim)));
+      if (staged!==null&&staged!==lease.after) fail('CONVERGENCE_RUN_LEASE_CHANGED');
+      const current=hash(read(local(lease.file)));
+      if (current===null&&staged===null) continue;
+      if (current!==null&&current!==lease.after) fail('CONVERGENCE_RUN_LEASE_CHANGED');
+      const owner=(o.boundaries?.processIdentity??processIdentity)(lease.pid);
+      if (owner?.createdAt===lease.createdAt) fail('CONVERGENCE_RUN_LEASE_LIVE');
+    }
+    return files;
+  };
+  const special=new Set([ordinaryLock,...t.ops.map(op=>op.file),...verifyRunLeases(),...(t.lockOp?[t.lockOp.to]:[])]);
+  const unaffected=map=>Object.fromEntries(Object.entries(map).filter(([file])=>!special.has(file)));
+  if (!isDeepStrictEqual(unaffected(tree(s.registry)),unaffected(t.registryBefore))) fail('CONVERGENCE_REGISTRY_CHANGED');
   checkOps();
   let held = json(read(local(ordinaryLock)));
   if (held?.tool==='m6-d1' && held.transactionId===t.transactionId) {
@@ -341,6 +437,9 @@ export async function restore(s,manifest,o={}) {
   if (!held) {
     await withRegistryLock(txSpec,async owner=>{
       checkOps();
+      for (const file of verifyRunLeases()) {
+        if (fs.existsSync(local(file))) fs.unlinkSync(local(file));
+      }
       for (const op of [...t.ops].reverse()) {
         if (!await owner()) fail('CONVERGENCE_LEASE_LOST');
         const file=local(op.file);
@@ -363,6 +462,7 @@ export async function restore(s,manifest,o={}) {
     checkHash(local(t.lockOp.to),t.lockOp.after);
     fs.unlinkSync(local(t.lockOp.to));
   }
+  if (!isDeepStrictEqual(tree(s.registry),t.registryBefore)) fail('CONVERGENCE_RESTORE_HASH_MISMATCH');
   t.status='restored';
   save();
   return {ok:true,manifest,changes:t.ops.length+(t.lockOp?1:0)};
@@ -371,10 +471,10 @@ export async function restore(s,manifest,o={}) {
 if (process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     const {values:v}=parseArgs({options:{spec:{type:'string'},evidence:{type:'string'},restore:{type:'string'},capture:{type:'string'},
-      'dry-run':{type:'boolean'},rehearsal:{type:'boolean'}}});
-    if (!path.isAbsolute(v.spec??'') || [v.capture,v.evidence,v.restore].filter(Boolean).length!==1 || v.capture&&v['dry-run']) fail('CONVERGENCE_USAGE');
-    const s=json(read(v.spec)), o={rehearsal:v.rehearsal,dryRun:v['dry-run']};
-    const result=v.capture?capture(s,v.capture,o):v.restore?await restore(s,v.restore,o):await converge(s,v.evidence,o);
+      'expected-sha':{type:'string'},'restore-preparation':{type:'boolean'},'dry-run':{type:'boolean'},rehearsal:{type:'boolean'}}});
+    if (!path.isAbsolute(v.spec??'') || [v.capture,v.evidence,v.restore,v['restore-preparation']].filter(Boolean).length!==1 || v.capture&&v['dry-run']) fail('CONVERGENCE_USAGE');
+    const s=json(read(v.spec)), o={rehearsal:v.rehearsal,dryRun:v['dry-run'],expectedEvidenceSha256:v['expected-sha']};
+    const result=v.capture?capture(s,v.capture,o):v['restore-preparation']?restorePreparation(s,o):v.restore?await restore(s,v.restore,o):await converge(s,v.evidence,o);
     console.log(JSON.stringify(result));if(!result.ok)process.exitCode=1;
   } catch(error) {
     console.error(JSON.stringify({ok:false,code:/^[A-Z][A-Z0-9_]+$/.test(error.code??'')?error.code:'CONVERGENCE_FAILED'}));
