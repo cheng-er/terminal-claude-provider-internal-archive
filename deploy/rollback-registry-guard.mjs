@@ -3,6 +3,7 @@ import path from 'node:path';
 import {isDeepStrictEqual,parseArgs} from 'node:util';
 import {stopBudgetMs,tree,validate,withRollbackLease} from './engine.mjs';
 import {canonicalPath,fail,inventory,sha} from './platform.mjs';
+import {onlineProductChanges} from './rollback-product-paths.mjs';
 
 const digest=/^[a-f0-9]{64}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -110,36 +111,6 @@ function journalLock(s,tx){
       ['prepared','recovery-prepared'].includes(lock.state));
 }
 
-const onlineDirectories=new Set([
-  // managed-bridge, managed-owner, agent-launch-runtime, hook/register, registration
-  'intents','intents-done','managed','launch','runs',
-  // delivery, streaming, interactions, hook-interactions, hook/notify, terminal-lease
-  'delivery','delivery-replay','streams','interactions','interaction-corrupt','interaction-owners','notifications','terminal-writes',
-  // native-run-guard, native-mcp-observation, recovery-access
-  'native-send-receipts','native-mcp-observations','recovery-access',
-  // attachments, native-commands, local-command, title-sync
-  'attachments','command-cache','local-command-output','titles',
-  // takeover-state, takeover-worker, takeover-delivery
-  'takeover','takeover-run-gates','takeover-effects','delivery-transfers'
-]);
-const onlineRootFiles=new Set([
-  // coordinator, managed-owner, attachment-retention, native-mcp-context
-  'bindings.json','managed-workspace.json','attachment-retention.json','native-mcp-context.json','native-mcp-status.json'
-]);
-function isOnlineProductPath(s,name,before,after){
-  const slash=name.indexOf('/');
-  if(slash>=0)return onlineDirectories.has(name.slice(0,slash));
-  if(onlineRootFiles.has(name)||/^terminal-chat-(?:(?:bridge|register)-[a-zA-Z0-9_-]{1,8}-|coordinator-)\d+\.ndjson(?:\.1)?$/.test(name))return true;
-  // registrationPath writes <terminal UUID>.json at the registry root.
-  if(!name.endsWith('.json')||!uuid.test(name.slice(0,-5)))return false;
-  const data=after===null?raw(path.join(s.backup,'objects',before+'.bin')):raw(path.join(s.registry,name));
-  if(data===null||sha(data)!==(after??before))return false;
-  try{
-    const row=decode(data);
-    return row.v===1&&row.terminalId===name.slice(0,-5);
-  }catch{return false;}
-}
-
 function onlineBaseline(s,tx){
   const b=read(path.join(s.evidence,'online-registry-baseline.json'));
   if(b===null)return null;
@@ -152,7 +123,7 @@ function onlineBaseline(s,tx){
 function writers(s){
   // Expand the existing installation/command-line recognition to include
   // a standalone Node daemon whose script lives under the Paseo install.
-  return inventory({...s,excludePids:[]},{includePaseoCommand:true});
+  return inventory({...s,excludePids:[]},{includePaseoCommand:true,unresolvedProductWriters:true});
 }
 function assertQuiescent(s){
   const running=writers(s);
@@ -230,9 +201,12 @@ function check(s,preview){
   if(proof?.version!==1||proof.specHash!==specHash(s)||!validMap(proof.files))fail('REGISTRY_GUARD_PRE_APPLY_BASELINE');
   const {expected,transitions}=journalState(s,proof.files,tx);
   const actual=tree(s.registry), b2=onlineBaseline(s,tx);
+  const explained=b2?onlineProductChanges(s,b2.files,actual,
+    (_,digest)=>raw(path.join(s.backup,'objects',digest+'.bin')),
+    name=>raw(path.join(s.registry,name))):
+    (name,_,after)=>transitions.has(name)&&transitions.get(name)===after;
   const differences=comparison(b2?.files??expected,actual,(name,before,after)=>
-    name===lockName&&after!==null&&journalLock(s,tx)||
-    (b2?isOnlineProductPath(s,name,before,after):transitions.has(name)&&transitions.get(name)===after));
+    name===lockName&&after!==null&&journalLock(s,tx)||explained(name,before,after));
   if(!differences.length&&preview){
     const reviewed=read(path.join(s.evidence,'rollback-preview.json'));
     if(reviewed?.phase!=='rollback-preview'||reviewed.reviewHash!==preview||!validMap(reviewed.state))fail('REGISTRY_GUARD_PREVIEW');

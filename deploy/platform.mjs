@@ -25,7 +25,23 @@ $b=[IO.Directory]::GetAccessControl($v.root);$rules=@($b.GetAccessRules($true,$t
 }
 export const canonicalPath=value=>path.win32.resolve(value).replace(/[\\/]+$/,'').toLowerCase();
 const commandArgs=command=>[...(command??'').matchAll(/"([^"]*)"|(\S+)/g)].map(m=>m[1]??m[2]);
-export function classifyProcesses(rows,s,{includePaseoCommand=false}={}){
+const writerScripts=new Set(['coordinator.mjs','bridge.mjs','managed-bridge.mjs',
+  'managed-launcher.mjs','register.mjs','notify.mjs','paseo-runner.mjs']);
+const isNode=value=>/^node(?:\.exe)?$/i.test(path.win32.basename(value??''));
+function unresolvedNodeWriter(args,exe,install,registry,paths){
+  if(!isNode(exe)&&!isNode(args[0]))return false;
+  return args.slice(1).some(arg=>{
+    if(!writerScripts.has(path.win32.basename(arg).toLowerCase()))return false;
+    // CIM does not supply the process working directory. Drive-relative and
+    // bare script invocations cannot prove that they belong to another install.
+    if(!/^[A-Za-z]:[\\/]/.test(arg)||paths.some(p=>p===registry||p.startsWith(registry+'\\')))return true;
+    try{
+      const script=canonicalPath(fs.realpathSync.native(arg));
+      return script.startsWith(install+'\\')||script.startsWith(registry+'\\');
+    }catch{return true;}
+  });
+}
+export function classifyProcesses(rows,s,{includePaseoCommand=false,unresolvedProductWriters=false}={}){
   return rows.flatMap(r=>{
     if(r.pid===process.pid||s.excludePids?.includes(r.pid))return [];
     const args=commandArgs(r.command),paths=args.filter(x=>path.win32.isAbsolute(x)).map(canonicalPath),exe=r.exe?canonicalPath(r.exe):'',install=canonicalPath(s.install);let kind;
@@ -34,6 +50,7 @@ export function classifyProcesses(rows,s,{includePaseoCommand=false}={}){
       kind=same(r.exe,s.nodePath)&&same(args[1],path.join(s.install,'coordinator.mjs'))&&at>=0&&same(args[at+1],s.registry)?'coordinator':'unexpected-owned-process';
     }
     else if(paths.some(p=>p.startsWith(install+'\\'))||exe===canonicalPath(s.claudePath))kind='bridge-launcher-claude';
+    else if(unresolvedProductWriters&&unresolvedNodeWriter(args,exe,install,canonicalPath(s.registry),paths))kind='unexpected-owned-process';
     else{
       const paseo=canonicalPath(s.paseoInstallRoot)+'\\';
       if(exe.startsWith(paseo)||includePaseoCommand&&paths.some(p=>p.startsWith(paseo)))kind='daemon-app-plugin';

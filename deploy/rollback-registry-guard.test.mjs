@@ -7,6 +7,7 @@ import test from 'node:test';
 import {tree} from './engine.mjs';
 import {classifyProcesses,sha} from './platform.mjs';
 import {fixture} from './test-support.mjs';
+import {onlineProductChanges} from './rollback-product-paths.mjs';
 
 const guard=path.join(import.meta.dirname,'rollback-registry-guard.mjs');
 const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2)+'\n');
@@ -78,7 +79,8 @@ test('online baseline admits a product intent move but blocks an unrelated path'
   const active=path.join(spec.registry,intent),archived=path.join(spec.registry,done);
   fs.mkdirSync(path.dirname(active),{recursive:true});
   fs.mkdirSync(path.dirname(archived),{recursive:true});
-  fs.writeFileSync(active,'legacy start request');
+  write(active,{acpSessionId:'terminal-test',agentId:'agent-test',cwd:spec.home,pendingOptions:{}});
+  const archivedBytes=fs.readFileSync(active);
   const files=tree(spec.registry),transactionId=randomUUID();
   write(path.join(spec.evidence,'paused-baseline.json'),{
     version:1,fingerprint:sha(JSON.stringify(spec)),snapshot:{registry:files}
@@ -88,14 +90,23 @@ test('online baseline admits a product intent move but blocks an unrelated path'
     version:1,phase:'apply',status:'applied',transactionId,specHash:sha(JSON.stringify(spec,null,2)+'\n'),
     originalRegistry:files,appliedRegistry:files,ops:[]
   });
+  fs.mkdirSync(path.join(spec.backup,'objects'),{recursive:true});
+  fs.writeFileSync(path.join(spec.backup,'objects',sha(archivedBytes)+'.bin'),archivedBytes);
   write(path.join(spec.evidence,'verify.json'),{ok:true,onlineVerified:false});
   assert.equal(call('save-online').status,0);
   fs.renameSync(active,archived);
   assert.equal(call('check').status,0);
-  fs.writeFileSync(path.join(spec.registry,'foreign.json'),'outside product registry');
-  assert.deepEqual(call('check').differences,[{
-    path:'foreign.json',change:'added',expectedSha256:null,currentSha256:sha('outside product registry')
-  }]);
+  const managed=path.join(spec.registry,'managed');
+  fs.mkdirSync(managed);
+  const note='managed/other-project-notes.txt';
+  const wrong='managed/terminal-'+randomUUID()+'.json';
+  const wrongIdentity=Buffer.from(JSON.stringify({v:1,acpSessionId:'terminal-'+randomUUID(),agentId:randomUUID(),state:'archived',epoch:1}));
+  const foreign=Buffer.from('unrelated project notes');
+  fs.writeFileSync(path.join(spec.registry,note),foreign);
+  fs.writeFileSync(path.join(spec.registry,wrong),wrongIdentity);
+  assert.deepEqual(call('check').differences,[[note,foreign],[wrong,wrongIdentity]].map(([path,bytes])=>({
+    path,change:'added',expectedSha256:null,currentSha256:sha(bytes)
+  })));
 });
 
 test('strict rollback inventory recognizes a standalone Paseo daemon by its script path',t=>{
@@ -104,4 +115,41 @@ test('strict rollback inventory recognizes a standalone Paseo daemon by its scri
   const row={pid:2147483,exe:node,command:'"'+node+'" "'+daemon+'"'};
   assert.deepEqual(classifyProcesses([row],spec),[]);
   assert.equal(classifyProcesses([row],spec,{includePaseoCommand:true})[0]?.kind,'daemon-app-plugin');
+});
+
+test('strict process classification fails closed for relative, bare and unresolved writer scripts',t=>{
+  const {spec}=setup(t), node=spec.nodePath;
+  const owned=path.join(spec.install,'bridge.mjs');
+  const elsewhere=path.join(spec.home,'bridge.mjs');
+  fs.writeFileSync(elsewhere,'// different installed location');
+  const strict={includePaseoCommand:true,unresolvedProductWriters:true};
+  function classify(script,extra=''){
+    const input={pid:2147483,exe:node,command:'"'+node+'" "'+script+'" '+extra};
+    return classifyProcesses([input],spec,strict)[0]?.kind;
+  }
+  for(const script of ['.\\bridge.mjs','bridge.mjs','hook/register.mjs','managed-bridge.mjs',
+    'managed-launcher.mjs','paseo-runner.mjs',path.join(spec.home,'missing','bridge.mjs')]){
+    assert.equal(classify(script),'unexpected-owned-process',script);
+  }
+  assert.equal(classify(owned),'bridge-launcher-claude');
+  assert.equal(classify(elsewhere),undefined);
+  assert.equal(classify(elsewhere,'--registry "'+spec.registry+'"'),'unexpected-owned-process');
+});
+
+test('product-path validation authenticates both sides and accepts title and exit record formats',t=>{
+  const {spec}=setup(t), agent='agent-test', session='terminal-test';
+  const title='titles/'+agent+'.json', terminal='managed/'+session+'.json', exit='launch/run-test.exit.json';
+  const before={[terminal]:{v:1,acpSessionId:'terminal-someone-else',agentId:agent,state:'archived',epoch:0}};
+  const after={
+    [terminal]:{v:1,acpSessionId:session,agentId:agent,state:'archived',epoch:0},
+    [title]:{defaultTitle:null,lastAuto:'published title'},
+    [exit]:{runId:'run-test',agentId:agent,code:null,error:'isolated startup failure'}
+  };
+  const bytes=source=>new Map(Object.entries(source).map(([name,row])=>[name,Buffer.from(JSON.stringify(row))]));
+  const hashes=map=>Object.fromEntries([...map].map(([name,data])=>[name,sha(data)]));
+  const a=bytes(before), b=bytes(after), x=hashes(a), y=hashes(b);
+  const check=onlineProductChanges(spec,x,y,name=>a.get(name),name=>b.get(name));
+  assert.equal(check(terminal,x[terminal],y[terminal]),false);
+  assert.equal(check(title,null,y[title]),true);
+  assert.equal(check(exit,null,y[exit]),true);
 });

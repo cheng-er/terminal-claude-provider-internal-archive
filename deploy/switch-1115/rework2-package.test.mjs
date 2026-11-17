@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
+import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 
@@ -20,8 +21,9 @@ const put=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.wr
 const get=file=>JSON.parse(fs.readFileSync(file));
 const shaFile=file=>sha(fs.readFileSync(file));
 
-function setup(t){
+function setup(t,nodePath=process.execPath){
   const s=fixture(t), at=new Date().toISOString();
+  s.nodePath=nodePath;
   const old=get(s.oldRuntime), runtime=path.join(s.registry,'terminal-chat-runtime.json');
   put(runtime,old);fs.unlinkSync(s.oldRuntime);s.globalHooks='remove';
   put(s.legacyManifest,{v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,runtime]});
@@ -58,8 +60,8 @@ function setup(t){
 const copy=(from,to)=>{fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(from,to);};
 const baseline=s=>({config:shaFile(s.config),settings:shaFile(s.settings),state:tree(s.state),registry:tree(s.registry),install:tree(s.install)});
 
-function packFixture(t) {
-  const {s,evidence}=setup(t);
+function packFixture(t,nodePath) {
+  const {s,evidence}=setup(t,nodePath);
   s.claudePath=path.join(s.home,'fixture-claude.exe');
   s.paseoInstallRoot=path.join(s.rehearsalRoot,'paseo');
   const originalPin=get(s.reviewedCli);
@@ -88,7 +90,9 @@ function checkPartialApply(t,change){
   const oldSha=shaFile(old);
   const before=baseline(s);
   const extra=path.join(s.registry,'other-project','late.json');
-  const affected=change==='added'||change==='during-rollback'?extra:old;
+  const windowChange=({'during-rollback':'added','during-modify':'modified','during-delete':'deleted'})[change];
+  const affected=change==='added'||windowChange==='added'?extra:old;
+  const vanished=change==='deleted'||windowChange==='deleted';
   const foreignLock=JSON.stringify({pid:process.pid,startedAt:new Date().toISOString(),token:'other-owner'});
   const lock=path.join(s.registry,'coordinator.lock');
   const worker=path.join(cycle,'writer.mjs'), endWriter=path.join(cycle,'writer-stop'), workerPid=path.join(cycle,'writer-pid');
@@ -133,14 +137,15 @@ function checkPartialApply(t,change){
         return result;
       };
     }
-    if((entry==='rollback-registry-guard.mjs'||entry==='terminal-chat-deploy.mjs'&&process.argv.includes('--apply'))&&phase==='rollback'&&${change==='during-rollback'}){
+    if((entry==='rollback-registry-guard.mjs'||entry==='terminal-chat-deploy.mjs'&&process.argv.includes('--apply'))&&phase==='rollback'&&${!!windowChange}){
       const rename=fs.renameSync;let injected=false;
       fs.renameSync=function(from,to){
         const result=rename(from,to);
         if(!injected&&to===${JSON.stringify(transaction)}){
           const tx=JSON.parse(fs.readFileSync(to,'utf8'));
           if(tx.rollbackRegistry&&tx.ops.some(op=>op.status==='undone')){
-            fs.writeFileSync(${JSON.stringify(extra)},${JSON.stringify(unrelated)},{flag:'wx'});
+            if(${windowChange==='deleted'})fs.unlinkSync(${JSON.stringify(affected)});
+            else fs.writeFileSync(${JSON.stringify(affected)},${JSON.stringify(unrelated)},{flag:${JSON.stringify(windowChange==='added'?'wx':'w')}});
             injected=true;
             console.log('REVIEW_INJECT_AFTER_ROLLBACK_SNAPSHOT_AND_FIRST_UNDO');
           }
@@ -193,12 +198,16 @@ function checkPartialApply(t,change){
     }
     return;
   }
-  assert.equal(current,change==='deleted'?null:sha(unrelated),'unrelated current file must be preserved');
-  if(change==='during-rollback'){
+  assert.equal(current,vanished?null:sha(unrelated),'unrelated current file must be preserved');
+  if(windowChange){
     assert.equal(result.status,72,result.stdout+result.stderr);
     assert.equal(tx.status,'manualRequired');
-    assert.equal(Object.hasOwn(tx.rollbackRegistry,'other-project/late.json'),false);
+    const relative='other-project/'+path.basename(affected);
+    assert.equal(tx.rollbackRegistry[relative]??null,windowChange==='added'?null:oldSha);
     assert.equal(tx.rollbackBlocked.code,'ROLLBACK_REGISTRY_UNSNAPSHOTTED');
+    assert.deepEqual(tx.rollbackBlocked.differences,[{
+      path:relative,change:windowChange,expectedSha256:windowChange==='added'?null:oldSha,currentSha256:current
+    }]);
     assert.match(steps,/REVIEW_INJECT_AFTER_ROLLBACK_SNAPSHOT_AND_FIRST_UNDO/);
     const diff=get(path.join(s.evidence,'rollback-registry-diff.json'));
     assert.deepEqual(diff.differences,tx.rollbackBlocked.differences);
@@ -226,3 +235,61 @@ test('automatic rollback still restores every paused SHA without unrelated regis
 test('package preserves a write injected after the rollback snapshot and first undo',t=>checkPartialApply(t,'during-rollback'));
 test('package refuses rollback while a foreign coordinator lock is held',t=>checkPartialApply(t,'lock-held'));
 test('package refuses rollback while an installed bridge writer is running',t=>checkPartialApply(t,'writer-present'));
+
+test('package preserves a modification made after the rollback snapshot and first undo',t=>checkPartialApply(t,'during-modify'));
+test('package preserves a deletion made after the rollback snapshot and first undo',t=>checkPartialApply(t,'during-delete'));
+
+test('package B2 refuses an unrelated filename and a mismatched managed identity in place',t=>{
+  // update-steps.ps1 uses its pinned system Node even when the test runner is Node 24.
+  const {s,cycle,cfg}=packFixture(t,'C:\\Program Files\\nodejs\\node.exe');
+  // One deliberate installation change keeps this an actual apply without restaging 308 fixture files.
+  fs.cpSync(s.source,s.install,{recursive:true});
+  fs.appendFileSync(path.join(s.install,'bridge.mjs'),'\n// isolated previous install\n');
+  const log=path.join(cycle,'step.log'), txFile=path.join(s.evidence,'transaction.json');
+  const invoke=name=>spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass',
+    '-File',path.join(pack,name),'-ConfigFile',cfg,'-Log',log,'-Rehearsal'],
+    {env:{...process.env,NODE_OPTIONS:''},encoding:'utf8',timeout:120000,windowsHide:true});
+  const staged=invoke('update-steps.ps1');
+  assert.equal(staged.status,0,fs.existsSync(log)?fs.readFileSync(log,'utf8'):staged.stdout+staged.stderr);
+  const saved=spawnSync(process.execPath,[path.join(release,'deploy','rollback-registry-guard.mjs'),'save-online',
+    '--rehearsal','--spec',path.join(cycle,'spec.json'),'--names',path.join(cycle,'names.json')],
+  {env:{...process.env,NODE_OPTIONS:''},encoding:'utf8',timeout:30000,windowsHide:true});
+  assert.equal(saved.status,0,saved.stdout+saved.stderr);
+  const observations=[
+    ['managed/other-project-notes.txt',Buffer.from('unrelated project notes\n')],
+    ['managed/terminal-'+randomUUID()+'.json',Buffer.from(JSON.stringify({v:1,acpSessionId:'terminal-'+randomUUID(),
+      agentId:randomUUID(),state:'archived',epoch:1}))]
+  ];
+  for(const [name,data] of observations)fs.writeFileSync(path.join(s.registry,name),data,{flag:'wx'});
+  const preRollback=baseline(s);
+  const rolled=invoke('rollback-steps.ps1');
+  assert.equal(rolled.status,72,rolled.stdout+rolled.stderr);
+  assert.equal(get(txFile).status,'applied');
+  assert.equal(get(txFile).rollbackRegistry,undefined);
+  assert.deepEqual(baseline(s),preRollback);
+  const proof=get(path.join(s.evidence,'rollback-registry-diff.json'));
+  assert.deepEqual(proof.differences,observations.map(([path,data])=>({path,change:'added',expectedSha256:null,currentSha256:sha(data)})));
+  console.log(JSON.stringify({mode:'B2-identities',exit:rolled.status,differences:proof.differences}));
+});
+
+for(const script of ['.\\bridge.mjs','bridge.mjs'])test('real CIM rejects Node launched with '+script,async t=>{
+  const {s,cycle}=packFixture(t);
+  fs.writeFileSync(path.join(s.install,'bridge.mjs'),"process.stdout.write('ready');process.stdin.resume();");
+  const child=spawn(process.execPath,[script],{cwd:s.install,windowsHide:true,stdio:['pipe','pipe','pipe']});
+  const closed=once(child,'close');
+  try{
+    const [ready]=await once(child.stdout,'data');
+    assert.equal(ready.toString(),'ready');
+    const result=spawnSync(process.execPath,[path.join(release,'deploy','rollback-registry-guard.mjs'),'quiescent',
+      '--rehearsal','--spec',path.join(cycle,'spec.json'),'--names',path.join(cycle,'names.json')],
+    {env:{...process.env,NODE_OPTIONS:''},encoding:'utf8',timeout:30000,windowsHide:true});
+    assert.equal(result.status,72,result.stdout+result.stderr);
+    const proof=JSON.parse(result.stdout);
+    assert.equal(proof.code,'ROLLBACK_WRITER_PRESENT');
+    assert(proof.writers.some(writer=>writer.pid===child.pid&&writer.kind==='unexpected-owned-process'));
+    console.log(JSON.stringify({mode:'CIM',script,exit:result.status,writers:proof.writers}));
+  }finally{
+    child.stdin.end();
+    await closed;
+  }
+});
