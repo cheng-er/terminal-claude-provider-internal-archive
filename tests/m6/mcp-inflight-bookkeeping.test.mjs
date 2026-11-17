@@ -70,8 +70,8 @@ test('a run change proceeds as soon as the live MCP call settles inside the wait
  assert.equal(ran,true);
 });
 
-test('unknown, dead-owner and non-MCP pending receipts still fence daily bookkeeping',async()=>{
- for(const extra of [{phase:'unknown'},{ownerPid:deadPid()},{channel:undefined}]){
+test('dead-owner and non-MCP pending receipts still fence daily bookkeeping',async()=>{
+ for(const extra of [{phase:'unknown',ownerPid:deadPid()},{ownerPid:deadPid()},{channel:undefined}]){
   const f=await fixture();await mcpReceipt(f,extra);
   let entered=false;
   await assert.rejects(()=>bookkeepingLease(f.directory,f.sid,async()=>{entered=true;}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
@@ -83,9 +83,20 @@ test('unknown, dead-owner and non-MCP pending receipts still fence daily bookkee
 });
 
 test('unknown receipts remain blocking for the run-change lease and the full recovery lease',async()=>{
- const f=await fixture();await mcpReceipt(f,{phase:'unknown'});
+ const f=await fixture(),row=await mcpReceipt(f,{phase:'unknown'});
  await assert.rejects(()=>recoveryLease(f.directory,f.sid,async()=>{}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
- await assert.rejects(()=>bookkeepingLease(f.directory,f.sid,async()=>{}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+ assert.equal(await bookkeepingLease(f.directory,f.sid,async()=>42),42);
+ const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}});
+ const binding={acpSessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1};
+ assert.throws(()=>owner.scheduleStop({},binding,[],{bindings:{}},async()=>{},binding,'unused'),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+ await assert.rejects(()=>owner.start({},binding,'unused'),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+ const bridge=new ManagedBridge({directory:f.directory,log(){}});
+ Object.assign(bridge,{sid:f.sid,committed:true,issuedOpen:null,intent:{agentId:'actor',acpSessionId:f.sid}});
+ await assert.rejects(()=>bridge.requestTakeover(),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+ await bridge.save();
+ const saved=JSON.parse(await fs.readFile(path.join(f.directory,'intents',f.sid+'.json'),'utf8'));
+ assert.equal(saved.takeoverRequest,undefined,'the next ordinary intent save must not publish a refused takeover');
+ assert.deepEqual(nativeRunStatus(f.context),[row]);
 });
 test('owner start keeps the run-change fence for in-flight MCP calls',async()=>{
  const f=await fixture();await mcpReceipt(f);

@@ -11,11 +11,12 @@ import {mcpOpenSnapshot} from './native-mcp-open.mjs';
 import {readReadyMcpContext} from './native-mcp-context.mjs';
 import {createNativeMcpPrivateStore} from './native-mcp-private-config.mjs';
 import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
+import {nativeRunStatus} from './native-run-guard.mjs';
 export class ManagedBridge{
  constructor({directory,runtimeFile,log,mcpStatusTimeoutMs=10000,mcpContextTimeoutMs=20000}){Object.assign(this,{directory,runtimeFile,log,mcpStatusTimeoutMs,mcpContextTimeoutMs});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load,{mcpServers}={}){
-  this.openFailed=true;
-  return recoveryLease(this.directory,sid,async lease=>{
+  this.openFailed=true;this.historyBinding=null;this.historyGuard=null;
+  try{return await recoveryLease(this.directory,sid,async lease=>{
   this.sid=sid;const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));const b=await readJson(managedPath(this.directory,sid));
   if(old&&old.agentId!==process.env.PASEO_AGENT_ID)throw Object.assign(Error('MANAGED_IDENTITY_CONFLICT'),{code:'MANAGED_IDENTITY_CONFLICT'});
   if(b&&b.agentId!==process.env.PASEO_AGENT_ID)throw Error('此终端会话已属于另一个 agent；请恢复原对话，不要重复导入');
@@ -49,7 +50,20 @@ export class ManagedBridge{
   if(this.committed||load){await touchRecovery(this.directory,sid);this.lastTouch=Date.now();}
   this.openFailed=false;
   return {modes:sessionModes(b?.effectiveOptions??this.options),configOptions:configOptions(b?.effectiveOptions??this.options)};
-  });
+  });}catch(error){
+   if(!load||error.code!=='NATIVE_RUN_SEND_UNRESOLVED'||error.pending?.channel!=='mcp'||error.pending.phase!=='unknown')throw error;
+   const agentId=process.env.PASEO_AGENT_ID,b=await readJson(managedPath(this.directory,sid));
+   if(!agentId||b?.agentId!==agentId||b.acpSessionId!==sid)throw error;
+   const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));
+   if(old&&old.agentId!==agentId)throw error;
+   const pending=nativeRunStatus({directory:this.directory,sessionId:sid}).filter(row=>row.phase!=='complete');
+   if(!pending.some(row=>row.attemptId===error.pending.attemptId&&row.phase==='unknown')||pending.some(row=>row.channel!=='mcp'||row.agentId!==agentId))throw error;
+   // History may be projected from the old binding without opening MCP,
+   // publishing an intent, booting an owner or acquiring a terminal writer.
+   this.sid=sid;this.intent={agentId,acpSessionId:sid};this.committed=false;this.historyBinding=b;this.historyGuard=error;
+   this.options=old?.pendingOptions??b.pendingOptions??old?.options??b.effectiveOptions??defaults();
+   return {modes:sessionModes(this.options),configOptions:configOptions(this.options)};
+  }
  }
  async mcpBootContext(runtime){
   const complete=runtime.nativeMcpHttpsPort!==undefined&&runtime.nativeMcpTlsRef!==undefined&&runtime.nativeMcpTlsVerification!==undefined;
@@ -89,7 +103,15 @@ export class ManagedBridge{
   const child=spawn(process.execPath,[path.join(import.meta.dirname,'managed-boot.mjs'),this.directory,this.runtime.url,this.runtimeFile],{stdio:'ignore',windowsHide:true});
   await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Coordinator boot failed')));});
  }
- async save(){if(!this.committed||this.unbound)return;await bookkeepingLease(this.directory,this.sid,async()=>{await this.assertCurrentOpen();await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();await atomicJson(path.join(this.directory,'intents',this.sid+'.json'),this.intent);});}
+ async save({takeoverRequest}={}){
+  if(!this.committed||this.unbound)return;
+  await bookkeepingLease(this.directory,this.sid,async()=>{
+   await this.assertCurrentOpen();await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();
+   const intent=takeoverRequest?{...this.intent,takeoverRequest}:this.intent;
+   await atomicJson(path.join(this.directory,'intents',this.sid+'.json'),intent);
+   this.intent=intent;
+  },{allowMcpUnknown:!takeoverRequest});
+ }
  async set(id,value){await this.syncOptionsCancellation();const b=await readJson(managedPath(this.directory,this.sid));
   const nativeNotice=id==='effort'?await setThinkingOption.call({config:{model:this.options.model},activeForegroundTurnId:b?.state==='running'?'pending-next-message':undefined},value):undefined;
   // ACP applyConfiguredOverrides skips values already reported by load. Every
@@ -99,6 +121,11 @@ export class ManagedBridge{
   const labels={model:'模型',effort:'思考强度',mode:'权限模式'};
   const message=changed.map(k=>this.options[k]===effective[k]?`${labels[k]}：${this.options[k]}（已取消待生效的改动，当前 ${effective[k]}）`:`${labels[k]}：${this.options[k]}（下一条消息生效，当前 ${effective[k]}）`).join('；');
   return {configOptions:configOptions(this.options),...(b?.state==='running'&&message?{notice:message}:{}),...(nativeNotice?{_meta:{'terminal-chat/native-notice':nativeNotice}}:{})};
+ }
+ confirmHistoryOption(id,value){
+  // Paseo reapplies the stored options while loading, including equal values.
+  if(!Object.hasOwn(this.options,id)||this.options[id]!==value)throw this.historyGuard;
+  return {configOptions:configOptions(this.options)};
  }
  async hasPendingOptions(){const b=await readJson(managedPath(this.directory,this.sid));return !!b?.effectiveOptions&&Object.keys(this.options).some(k=>this.options[k]!==b.effectiveOptions[k]);}
  async syncOptionsCancellation(){
@@ -152,7 +179,7 @@ export class ManagedBridge{
  }
  async acknowledgeTakeover(id){this.intent.takeoverNoticeAck=id;await this.save();}
  async acknowledgeSessionFallback(id){this.intent.sessionFallbackNoticeAck=id;await this.save();}
- async requestTakeover(){this.intent.takeoverRequest=randomUUID();await this.save();}
+ async requestTakeover(){await this.save({takeoverRequest:randomUUID()});}
  async acknowledgeNotice(id){this.intent.noticeAck=id;await this.save();}
  async showTerminal(){const b=await this.binding();if(!b?.terminalId)throw Error('终端尚未启动');const c=new DaemonClient({url:this.runtime.url,clientId:'terminal-claude-show',clientType:'cli',reconnect:{enabled:false}});try{await c.connect();
   if(b.terminalVisible)return '可操作终端位于工作区“'+b.workspaceName+'”，终端编号 '+b.terminalId+'。';

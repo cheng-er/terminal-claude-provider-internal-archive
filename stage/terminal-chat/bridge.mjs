@@ -9,7 +9,7 @@ import {ChangeHub} from './plugin/server/changes.mjs';
 import {ReadinessBarrier} from './readiness.mjs';
 import {StringDecoder} from 'node:string_decoder';
 import {createLogger,acpSummary,processLogFile} from './logging.mjs';
-import {registrationPath,observeTranscript,withRegistrationLock,writeRegistration,isSessionSwitchEnd} from './registration.mjs';
+import {registrationPath,observeTranscript,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
 import {DaemonClient} from './sdk.mjs';
 import {localEndpoint} from './readiness.mjs';
 import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
@@ -81,7 +81,7 @@ let sessionId, hub, barrier, delivery, activity, streaming, terminalClient, read
 const outputs=new Map(),inputs=new Map(),sentTools=new Set(),messageIds=new Map();
 const localOutputs=new Map(),localOutputSent=new Set();
 const localOutputChoices=directory?new LocalOutputChoices({directory}):null;
-function showLocalOutput(row){const chosen=localOutputChoices?.choose(row)??row;text(row.id,chosen.text);localOutputSent.add(row.id);clearTimeout(localOutputs.get(row.id)?.timer);localOutputs.delete(row.id);}
+function showLocalOutput(row){const chosen=managed?.historyBinding?localOutputChoices?.read(row.id)??row:localOutputChoices?.choose(row)??row;text(row.id,chosen.text);localOutputSent.add(row.id);clearTimeout(localOutputs.get(row.id)?.timer);localOutputs.delete(row.id);}
 function flushLocalOutputs({force=false}={}){for(const [id,item]of localOutputs){if(force||item.row.format==='markdown'||Date.now()-item.at>=1500){try{showLocalOutput(item.row);}catch(e){log('local-output-persist-failed',{id,error:String(e)});}}}}
 const exitPlans=new Map();
 const interactionCompletions=new Map();
@@ -166,16 +166,17 @@ function accept(record){
  // Auxiliary identities follow the same bounded window as the M1 tool cache.
  for(const map of [outputs,inputs,messageIds])while(map.size>1200)map.delete(map.keys().next().value);
 }
-async function refresh(){
+async function refresh({readOnly=false}={}){
  if(!terminalId||!directory||!regFile)return false;
  try{
   streaming?.poll();
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(terminalId))throw Error('终端绑定无效');
   const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));
   if(reg.v!==1||reg.terminalId!==terminalId||!reg.sessionId||!path.isAbsolute(reg.transcriptPath)||(process.env.TERMINAL_CHAT_WORKSPACE&&reg.workspaceId!==process.env.TERMINAL_CHAT_WORKSPACE))throw Error('登记文件无效或工作区身份不符');
+  if(readOnly&&(reg.runId!==runId||reg.managedAgentId!==managed.intent.agentId||reg.managedSessionId!==managed.sid))throw Error('终端历史登记身份不符');
   delivery?.observeInputRegistration?.(reg);
   await interactions?.poll();
-  if(reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(notificationSeen.has(n.id))continue;notificationSeen.add(n.id);if(n.terminalId===terminalId&&n.runId===runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,runId))text('fallback-permission-'+n.id,fallbackNotice);fs.unlinkSync(path.join(dir,name));}while(notificationSeen.size>2000)notificationSeen.delete(notificationSeen.values().next().value);}
+  if(!readOnly&&reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(notificationSeen.has(n.id))continue;notificationSeen.add(n.id);if(n.terminalId===terminalId&&n.runId===runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,runId))text('fallback-permission-'+n.id,fallbackNotice);fs.unlinkSync(path.join(dir,name));}while(notificationSeen.size>2000)notificationSeen.delete(notificationSeen.values().next().value);}
   const sessions=reg.sessions??[{sessionId:reg.sessionId,transcriptPath:reg.transcriptPath}];
   const current=reader.current;
   const index=current?sessions.findIndex(s=>s.sessionId===current.sessionId&&s.transcriptPath===current.path):0;
@@ -185,7 +186,7 @@ async function refresh(){
    if(pendingFirstWrite){try{await fs.promises.stat(session.transcriptPath);}catch(e){if(e.code==='ENOENT')continue;throw e;}}
    const switching=reader.current&&(reader.current.sessionId!==session.sessionId||reader.current.path!==session.transcriptPath);
    const polled=await reader.poll({...session,userPromptSeen:session.userPromptSeen||(session.sessionId===reg.sessionId&&reg.userPromptSeen)});count+=polled.records.length;
-   if(!polled.waiting&&!session.snapshotEmpty)await observeTranscript(directory,reg,session);
+   if(!readOnly&&!polled.waiting&&!session.snapshotEmpty)await observeTranscript(directory,reg,session);
    // Auxiliary reads must never discard main records whose cursor advanced.
    let children;try{children=await childReader.poll(session);}catch(e){const warnings=[];childReader.warn(subagentDirectory(session.transcriptPath),e,warnings);children={agents:[],warnings};}let childrenAccepted=false;
    const acceptChildren=()=>{if(childrenAccepted)return;childrenAccepted=true;for(const child of children.agents){normalizer.acceptSubagent(null,child);publish();for(const record of child.records){normalizer.acceptSubagent(record,child);publish();}count+=child.records.length;}};
@@ -367,15 +368,23 @@ function announceMcpWait(action,row){
  const label=mcpCallLabel(row);
  text(id,action==='停止'? `终端正在停止本轮，Paseo 仍在等待 ${label} 返回并记下结果。请勿重复调用。`:`正在等待 ${label} 返回并结算，之后才能重启终端。请勿重复调用。`);
 }
-async function showMcpTimeouts(){
- if(Date.now()<mcpTimeoutCheckAt)return;
+async function showMcpTimeouts({replay=false}={}){
+ if(!replay&&Date.now()<mcpTimeoutCheckAt)return;
  mcpTimeoutCheckAt=Date.now()+1000;
  const rows=nativeRunStatus({directory,sessionId:managed.sid});
  for(const row of rows){
   if(row.agentId!==managed.intent.agentId||row.channel!=='mcp'||row.phase!=='unknown'||row.errorCode!==MCP_UPSTREAM_TIMEOUT||mcpTimeoutNotices.has(row.attemptId))continue;
-  await displayNotice('paseo-mcp-timeout-'+row.attemptId,`Paseo 调用 ${mcpCallLabel(row)} 于 ${row.startedAt} 发起。已超过等待上限，结果尚未确认。请在 Paseo 按工具和发起时间核对实际结果（如创建子任务，请检查父会话下的子任务），核对前请勿重试。`);
+  await displayNotice('paseo-mcp-timeout-'+row.attemptId,`Paseo 调用 ${mcpCallLabel(row)} 于 ${row.startedAt} 发起。已超过等待上限，结果尚未确认。请在 Paseo 按工具和发起时间核对实际结果（如创建子任务，请检查父会话下的子任务）。核对前请勿重试。核对结果后如需重启终端或切换模式，请联系维护处理。`);
   mcpTimeoutNotices.add(row.attemptId);
  }
+}
+async function replayManagedHistory(binding){
+ if(validRegistrationId(binding.terminalId)&&validRegistrationId(binding.runId)){
+  terminalId=binding.terminalId;runId=binding.runId;boundOptions=binding.effectiveOptions;
+  regFile=registrationPath(directory,terminalId,runId);
+  await refresh({readOnly:true});flushLocalOutputs({force:true});
+ }
+ await showMcpTimeouts({replay:true});
 }
 async function pollManaged(){
  if(!managed?.sid||managed.unbound||!managed.intent?.agentId||managedPolling)return;managedPolling=true;
@@ -431,7 +440,11 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
   let m,promptTask;try{m=JSON.parse(line);log('in',acpSummary(m));const p=m.params??{};
    if(m.method==='initialize')result(m.id,{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true}},agentInfo:{name:'terminal-claude',version:'0.2'},authMethods:[]});
    else if(m.method==='session/new'){freshCommands=true;const sid='terminal-'+randomUUID();if(managed){sessionId=sid;const response=await managed.open(sid,p.cwd,false,{mcpServers:p.mcpServers});result(m.id,{sessionId:sid,...response});watchManaged();}else{await bind(sid);result(m.id,{sessionId:sid,configOptions:traditionalConfigOptions()});barrier?.arm();}}
-   else if(m.method==='session/load'){if(managed){sessionId=p.sessionId;const response=await managed.open(p.sessionId,p.cwd,true,{mcpServers:p.mcpServers});result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}else{await bind(p.sessionId);result(m.id,{configOptions:traditionalConfigOptions()});barrier?.arm();}resumeGuard.loaded(p.sessionId);}
+   else if(m.method==='session/load'){if(managed){sessionId=p.sessionId;const response=await managed.open(p.sessionId,p.cwd,true,{mcpServers:p.mcpServers});if(managed.historyBinding){await replayManagedHistory(managed.historyBinding);result(m.id,response);}else{result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}}else{await bind(p.sessionId);result(m.id,{configOptions:traditionalConfigOptions()});barrier?.arm();}resumeGuard.loaded(p.sessionId);}
+   else if(managed?.historyGuard){
+    if(!['session/set_config_option','session/set_mode'].includes(m.method)||p.sessionId!==sessionId)throw managed.historyGuard;
+    result(m.id,managed.confirmHistoryOption(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId));
+   }
    else if(!managed&&m.method==='session/set_config_option')result(m.id,confirmTraditionalConfig(p,{sessionId,bound:!!delivery&&!!registration&&registration.terminalId===terminalId&&registration.runId===runId}));
    else if(managed&&['session/set_config_option','session/set_mode'].includes(m.method)){const {notice,...response}=await managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);result(m.id,response);if(notice)text('managed-options-'+randomUUID(),notice);}
    else if(m.method==='session/prompt'){
@@ -491,7 +504,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
     }
    }
    else if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Unsupported ACP method'}});
-  }catch(e){if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',String(e));if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text('managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e)}});}
+  }catch(e){if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text('managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}
   finally{if(promptTask)try{await managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}if(currentPrompt===promptTask){currentPrompt=null;if(managed&&!transportClosed)void pollManaged();}}
  });
 }).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();for(const p of permissionReplies.values())p.reject(Error('ACP transport closed'));permissionReplies.clear();await queue;await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();await log.flushCounts();process.exit(0);});
