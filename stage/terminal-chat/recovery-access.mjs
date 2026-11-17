@@ -8,7 +8,7 @@ const inflightMcp=row=>row.channel==='mcp'&&row.phase==='in-flight'&&liveOwner(r
 const pendingReceipts=(directory,sid)=>nativeRunStatus({directory,sessionId:sid}).filter(row=>row.phase!=='complete');
 function unresolvedResult(row){
  const label=typeof row.rpcMethod==='string'&&row.rpcMethod?`（${row.rpcMethod}）`:'';
- const message=inflightMcp(row)?`Claude 正在执行工具调用${label}，结果还没有确认；请等这次调用结束后再停止、重启或切换终端，不要重复发送`:`Native send ${row.attemptId} has an unresolved result; reconcile evidence before changing run or sending again`;
+ const message=inflightMcp(row)?`Claude 正在执行工具调用${label}，结果还没有确认；请等这次调用结束后再停止、重启或切换终端，不要重复发送`:`Claude 还有未确认的发送结果（记录 ${row.attemptId}）。核对结果后如需重启终端或切换模式，请联系维护处理。`;
  return Object.assign(new Error(message),{code:'NATIVE_RUN_SEND_UNRESOLVED',pending:{channel:row.channel??'cli',phase:row.phase,attemptId:row.attemptId,inflightMcp:inflightMcp(row)}});
 }
 function abortablePause(ms,signal){
@@ -48,10 +48,14 @@ export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,set
 }
 // Shared by open/save and cleanup: deletion cannot cross an active bridge access.
 export const recoveryLease=(directory,sid,work,options)=>runChangeLease(directory,sid,work,options);
-// Daily bookkeeping shares the mechanical lease but is fenced only by receipts
-// that cannot settle on their own (unknown/dead owner/non-MCP).
-export const bookkeepingLease=(directory,sid,work)=>withNativeRunLease({directory,sessionId:sid},async lease=>{
- assertNativeRunBookkeepingAllowed(directory,sid);return work(lease);
+// Daily intent and access updates do not change the run or replay MCP calls.
+export const bookkeepingLease=(directory,sid,work,options)=>withNativeRunLease({directory,sessionId:sid},async lease=>{
+ if(options?.verifyMcpRun){
+  const rows=pendingReceipts(directory,sid),blocker=rows.find(row=>row.channel!=='mcp');
+  if(blocker)throw unresolvedResult(blocker);
+  if(rows.length&&!await options.verifyMcpRun(rows,lease))throw unresolvedResult(rows[0]);
+ }else assertNativeRunBookkeepingAllowed(directory,sid);
+ return work(lease);
 });
 export const accessPath=(directory,sid)=>path.join(directory,'recovery-access',sid+'.json');
 const failure=code=>Object.assign(Error(code),{code});
