@@ -346,15 +346,29 @@ async function registryGate(s){
   const gate=inspectRegistry(s.registry),active=[];
   const state=json(bytes(path.join(s.registry,'bindings.json')));
   for(const [id,b]of Object.entries(state.bindings??{}))if(!b.archived)active.push({terminalId:id,agentId:b.agentId,kind:b.managed?'managed':'traditional'});
-  const managed=path.join(s.registry,'managed'),managedFinal=new Map();if(fs.existsSync(managed))for(const name of fs.readdirSync(managed).filter(n=>n.endsWith('.json'))){const b=json(bytes(path.join(managed,name)));if(typeof b.acpSessionId==='string'&&name===b.acpSessionId+'.json'&&['archived','closed','stopped','start-failed','recovery-missing'].includes(b.state))managedFinal.set(b.acpSessionId,b.state);if(!['archived','closed','stopped','start-failed','recovery-missing','close-timeout'].includes(b.state))active.push({sessionId:b.acpSessionId,agentId:b.agentId,state:b.state,kind:'managed'});}
+  const managed=path.join(s.registry,'managed'),managedFinal=new Map();if(fs.existsSync(managed))for(const name of fs.readdirSync(managed).filter(n=>n.endsWith('.json'))){const b=json(bytes(path.join(managed,name)));if(typeof b.acpSessionId==='string'&&name===b.acpSessionId+'.json'&&['archived','closed','stopped','start-failed','recovery-missing'].includes(b.state))managedFinal.set(b.acpSessionId,b);if(!['archived','closed','stopped','start-failed','recovery-missing','close-timeout'].includes(b.state))active.push({sessionId:b.acpSessionId,agentId:b.agentId,state:b.state,kind:'managed'});}
   // A Claude that ran inside a managed terminal registers like a traditional
   // terminal. When its managed session already reached a final state the
   // owner has stopped that Claude, but a missed SessionEnd leaves ended=false
   // forever and no product flow can clear it. Count it as stale, not active,
   // only when it has no traditional binding and its managedSessionId names a
   // managed record in a final state (close-timeout stays blocked by the gate).
+  const baseline=json(bytes(path.join(s.evidence,'active-baseline.json')));
+  const activeStart=baseline.start==='active'&&baseline.version===1&&baseline.fingerprint===sha(JSON.stringify(s));
   const staleManaged=[];
-  for(const name of Object.keys(registryTree(s)))if(!name.includes('/')&&name.endsWith('.json')){const b=json(bytes(path.join(s.registry,name)));if(b.v===1&&b.terminalId&&!b.ended&&!state.bindings?.[b.terminalId]?.archived){if(!state.bindings?.[b.terminalId]&&typeof b.managedSessionId==='string'&&b.acpSessionId===b.managedSessionId&&managedFinal.has(b.managedSessionId)){staleManaged.push({terminalId:b.terminalId,managedSessionId:b.managedSessionId,managedState:managedFinal.get(b.managedSessionId)});continue;}active.push({terminalId:b.terminalId,kind:'traditional-registration'});}}
+  for(const name of Object.keys(registryTree(s)))if(!name.includes('/')&&name.endsWith('.json')){
+    const b=json(bytes(path.join(s.registry,name)));
+    if(b.v!==1||!b.terminalId||b.ended||state.bindings?.[b.terminalId]?.archived)continue;
+    const final=managedFinal.get(b.managedSessionId);
+    const hookIdentity=activeStart&&b.acpSessionId===undefined&&final?.v===1&&final.state==='archived'&&
+      name===b.terminalId+'.json'&&b.terminalId===final.terminalId&&typeof b.managedAgentId==='string'&&
+      !!b.managedAgentId&&b.managedAgentId===final.agentId&&typeof b.runId==='string'&&!!b.runId&&b.runId===final.runId;
+    if(!state.bindings?.[b.terminalId]&&final&&(b.acpSessionId===b.managedSessionId||hookIdentity)){
+      staleManaged.push({terminalId:b.terminalId,managedSessionId:b.managedSessionId,managedState:final.state});
+      continue;
+    }
+    active.push({terminalId:b.terminalId,kind:'traditional-registration'});
+  }
   const receipts=path.join(s.registry,'native-send-receipts');
   if(fs.existsSync(receipts)){
     const {nativeRunStatus}=await import(pathToFileURL(path.join(s.source,'native-run-guard.mjs')));

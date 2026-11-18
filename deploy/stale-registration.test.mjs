@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {fixture,options,repo} from './test-support.mjs';
+import {sha} from './platform.mjs';
 
 const moduleFile = pathToFileURL(path.join(repo, 'deploy/engine.mjs')).href;
 
@@ -60,4 +61,22 @@ test('a traditional binding keeps the registration active even if a managed reco
   const r = await m.preflight(s, options);
   assert.equal(r.ok, false);
   assert.ok(r.active.some(a => a.terminalId === 'term-7'));
+});
+
+test('active start admits an archived r5 hook registration without acpSessionId only with exact identity',async t=>{
+  const {preflight}=await import(moduleFile);
+  const s=fixture(t), session='terminal-r5-test', terminalId='term-r5', agentId='agent-r5',runId='run-r5';
+  const file=path.join(s.evidence,'active-baseline.json');
+  const reg={managedAgentId:agentId,acpSessionId:undefined,runId};
+  managed(s,session,'archived');
+  const state=path.join(s.registry,'managed',session+'.json');
+  fs.writeFileSync(state,JSON.stringify({v:1,acpSessionId:session,state:'archived',terminalId,agentId,runId}));
+  orphan(s,terminalId,session,reg);
+  assert.equal((await preflight(s,options)).ok,false);
+  fs.writeFileSync(file,JSON.stringify({version:1,start:'active',fingerprint:sha(JSON.stringify(s))}));
+  assert.equal((await preflight(s,options)).ok,true);
+  for(const difference of [{runId:'different'},{managedAgentId:'different'},{acpSessionId:'different'}]){
+    orphan(s,terminalId,session,{...reg,...difference});
+    assert.equal((await preflight(s,options)).ok,false);
+  }
 });
