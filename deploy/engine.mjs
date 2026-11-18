@@ -44,7 +44,7 @@ export function visitTree(root,visit,{checkEntry=noLinks,retiredDirectory=()=>fa
     }
     for(const entry of entries.sort((a,b)=>a.name.localeCompare(b.name))){
       const file=path.join(dir,entry.name);
-      checkEntry(file);
+      checkEntry(file,entry);
       if(entry.isDirectory())walk(file);
       else if(entry.isFile())visit(file,path.relative(root,file).split(path.sep).join('/'));
       else fail('NON_REGULAR_FILE');

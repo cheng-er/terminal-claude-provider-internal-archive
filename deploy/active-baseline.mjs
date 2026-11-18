@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {inspectSwitchStart,noLinks,stopBudgetMs,tree,validate,visitTree} from './engine.mjs';
 import {canonicalPath,fail,inventory,processIdentity,ps,sha} from './platform.mjs';
 import {onlineProductChanges} from './rollback-product-paths.mjs';
-import {awaitFirstBridgeRecord,awaitStreamPublication,checkCaptureEntry,isPendingBridgeLog,readCapturePrivate,retiredCaptureDirectory} from './active-capture-io.mjs';
+import {awaitFirstBridgeRecord,checkCaptureEntry,isPendingBridgeLog,readCapturePrivate,readCapturePublication,retiredCaptureDirectory} from './active-capture-io.mjs';
 
 const leaseName='coordinator.lock', requestName='stop-request.json';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -96,20 +96,24 @@ function captureSnapshot(s,dir,readBytes){
     const files={};
     const normalizedPrefix=registryPrefix?.toLowerCase();
     const registryOptions=registryPrefix===null?undefined:{
-      checkEntry:file=>checkCaptureEntry(s.registry,file),
+      checkEntry:(file,entry)=>checkCaptureEntry(s.registry,file,entry),
       retiredDirectory:file=>retiredCaptureDirectory(s.registry,file)
     };
     visitTree(root,(file,name)=>{
       const registered=normalizedPrefix!==undefined&&name.toLowerCase().startsWith(normalizedPrefix);
       const registryName=registered?name.slice(registryPrefix.length):null;
-      if(registered){
-        const publication=awaitStreamPublication(s.registry,registryName,file,read);
-        if(publication!==undefined){
-          if(publication)promoted.set(publication.name,publication.data);
+      let data=promoted.get(registryName)?.data;
+      if(data!==undefined)noLinks(file);
+      if(registered&&data===undefined){
+        const publication=readCapturePublication(s.registry,registryName,file,read);
+        if(publication===null)return;
+        if(publication?.verify){
+          promoted.set(publication.name,publication);
           return;
         }
+        data=publication?.data;
       }
-      let data=promoted.get(registryName)??read(file);
+      data??=read(file);
       if(data===null)return;
       if(registered&&isPendingBridgeLog(registryName,data)){
         data=awaitFirstBridgeRecord(file,read);
@@ -127,13 +131,13 @@ function captureSnapshot(s,dir,readBytes){
   // The state manifest and nested registry manifest share the same read.
   const state=scan(s.state,nested?prefix:null);
   if(!nested)scan(s.registry,'');
-  for(const [name,data] of promoted){
+  for(const [name,{data}] of promoted){
     const digest=sha(data);
     keepRegistry(name,digest,data);
     if(nested)state[prefix+name]=digest;
   }
   const product=onlineProductChanges(s,{},registry,()=>null,(_,digest)=>raw(path.join(dir,digest)));
-  for(const name of promoted.keys())if(!product(name,null,registry[name]))fail('ACTIVE_CAPTURE_STREAM_PENDING');
+  for(const [name,{verify}] of promoted)if(!product(name,null,registry[name]))fail(verify);
   for(const name of warmedLogs)if(!product(name,null,registry[name]))fail('ACTIVE_CAPTURE_BRIDGE_PENDING');
   return {config:hash(readBytes(s.config)),settings:hash(readBytes(s.settings)),install:scan(s.install),
     state,registry,privateRoot:scan(s.privateRoot,null,file=>readCapturePrivate(file,readBytes))};
