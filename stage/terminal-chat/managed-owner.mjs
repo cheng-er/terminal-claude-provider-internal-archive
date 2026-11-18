@@ -366,6 +366,14 @@ export class ManagedOwner{
    if((!b||b.state==='recovery-missing')&&intent.recoveryRequired&&!intent.restartRequest){
     await this.persist(file,{v:1,agentId:agent.id,acpSessionId:intent.acpSessionId,cwd:agent.cwd,workspaceId:agent.workspaceId,state:'recovery-missing',epoch:0,pendingOptions:intent.pendingOptions??intent.options,error:missingRecoveryNotice});return;
    }
+   if(!b&&agent.id===intent.agentId&&agent.archivedAt){
+    // A startup intent with no durable run cannot pass stop ownership checks.
+    const sid=intent.acpSessionId;
+    assertNativeRunChangeAllowed({directory:this.directory,sessionId:sid});
+    this.mcpRefresh?.cancel(sid);
+    this.mcp?.revokeAuthority(sid);
+    await this.deactivate(intent);return;
+   }
    if(b?.state==='recovery-missing')b=null;
    if(!b)b={v:1,agentId:agent.id,acpSessionId:intent.acpSessionId,cwd:agent.cwd,workspaceId:agent.workspaceId,state:'new',epoch:0};
    delete b.recoverySourceRunId;delete b.previousRunId;delete b.startActivation;
