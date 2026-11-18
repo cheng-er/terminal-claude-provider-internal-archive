@@ -22,6 +22,7 @@ export const managedPath=(dir,sid)=>{if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid))th
 export async function readJson(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
 export const STOP_RETRY_LIMIT=3,STOP_RETRY_MS=1000,STOP_DRAIN_MS=15000;
 export {MCP_STOP_WAIT_LIMIT_MS};
+const INTENT_ARCHIVE_RETRY_MS=1000,INTENT_ARCHIVE_RETRY_MAX_MS=30000;
 const blockedRunCodes=new Set(['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT','MCP_UPSTREAM_UNAVAILABLE','MCP_OPEN_SUPERSEDED','MCP_OPEN_RECORD_CORRUPT','MCP_PRIVATE_OWNER_MISMATCH','MCP_PRIVATE_ACL_FAILED','MCP_PRIVATE_PATH_INVALID','MCP_PRIVATE_REF_INVALID','MCP_PRIVATE_CORRUPT']);
 export class ManagedSessionErrors extends AggregateError{
  constructor(failures){super(failures.map(row=>row.error),'Managed session reconciliation failed');this.code='MANAGED_SESSION_ERRORS';this.failures=failures;}
@@ -39,7 +40,7 @@ function bypassConfirmationPanel(lines){
  return !terminalState({lines}).box&&rows.at(-1)==='Enter to confirm \u00b7 Esc to cancel'&&rows.includes('WARNING: Claude Code running in Bypass Permissions mode')&&rows.some(row=>row.startsWith('By proceeding, you accept all responsibility'))&&rows.includes('\u276f No, exit')&&rows.includes('Yes, I accept');
 }
 export class ManagedOwner{
- constructor({directory,runtime,log,mcp,mcpStatus}){Object.assign(this,{directory,runtime,log,mcp,mcpStatus:mcpStatus??null});this.loaded=new Set();this.stops=new Map();this.mcpStopWaits=new Map();this.pendingStops=new Set();this.stopRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));this.takeover=new TakeoverWorker(this);if(mcp)this.mcpRefresh=createMcpRefreshScheduler({directory,mcp,log,changed:sid=>this.persistMcpAvailability(sid)});}
+ constructor({directory,runtime,log,mcp,mcpStatus}){Object.assign(this,{directory,runtime,log,mcp,mcpStatus:mcpStatus??null});this.loaded=new Set();this.stops=new Map();this.mcpStopWaits=new Map();this.pendingStops=new Set();this.stopRetries=new Map();this.intentArchiveRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));this.takeover=new TakeoverWorker(this);if(mcp)this.mcpRefresh=createMcpRefreshScheduler({directory,mcp,log,changed:sid=>this.persistMcpAvailability(sid)});}
  async drain(){
   this.mcpRefresh?.close();
   this.flushPendingStops();
@@ -87,7 +88,14 @@ export class ManagedOwner{
    this.setMcpAvailability(b,error.code,status);this.log('managed-mcp-unavailable',{sessionId:b.acpSessionId,code:error.code});return b;
   }
  }
- async deactivate(intent){const from=path.join(this.directory,'intents',intent.acpSessionId+'.json'),to=path.join(this.directory,'intents-done',intent.acpSessionId+'.json');await fs.mkdir(path.dirname(to),{recursive:true});try{await fs.rename(from,to);}catch(e){if(e.code!=='ENOENT')throw e;}}
+ async deactivate(intent,{allowMissing=true}={}){const from=path.join(this.directory,'intents',intent.acpSessionId+'.json'),to=path.join(this.directory,'intents-done',intent.acpSessionId+'.json');await fs.mkdir(path.dirname(to),{recursive:true});try{await fs.rename(from,to);}catch(e){if(!allowMissing||e.code!=='ENOENT')throw e;}}
+ deferIntentArchive(intent,reason,key,details={}){
+  const sessionId=intent.acpSessionId,previous=this.intentArchiveRetries.get(sessionId);
+  const same=previous?.reason===reason&&previous.key===key;
+  const delay=same?Math.min(previous.delay*2,INTENT_ARCHIVE_RETRY_MAX_MS):INTENT_ARCHIVE_RETRY_MS;
+  this.intentArchiveRetries.set(sessionId,{intent:JSON.stringify(intent),reason,key,delay,nextAt:this.now()+delay,attempts:same?previous.attempts+1:1});
+  if(!same)this.log('managed-intent-archive-deferred',{sessionId,activateRequest:intent.activateRequest,reason,...details,retryMs:delay,previousAttempts:previous?.attempts});
+ }
  async archiveBinding(b,state,save){let changed=false;for(const v of Object.values(state.bindings)){if(v.managed&&(v.agentId===b.agentId||v.runId===b.runId)&&!v.archived){v.archived=true;v.archivedAt=new Date().toISOString();changed=true;}}if(changed)await save();}
  stopWaitText(wait,b,over){
   const label=wait.deactivate?'归档':'停止',method=wait.rpcMethod?'（'+wait.rpcMethod+'）':'';
@@ -242,14 +250,19 @@ export class ManagedOwner{
   }
  }
  async cleanup(state,save,terminals=[]){
-  const sessions=new Set();
+  const sessions=new Set(),blocked=error=>this.log('managed-cleanup-blocked',{code:error.code??'CLEANUP_FAILED',error:String(error)});
   for(const sub of ['managed','intents','intents-done','native-send-receipts']){
-   let names;try{names=await fs.readdir(path.join(this.directory,sub));}catch(error){if(error.code==='ENOENT')continue;throw error;}
+   let names;try{names=await fs.readdir(path.join(this.directory,sub));}catch(error){
+    if(error.code==='ENOENT')continue;
+    if(sub!=='intents-done')throw error;
+    // A blocked archive destination must not prevent the intent scan.
+    blocked(error);return;
+   }
    for(const name of names)sessions.add(sub==='native-send-receipts'?name:name.replace(/\.json$/,''));
   }
   const ordered=[...sessions].sort();
   const locked=index=>index===ordered.length?this.cleanupLocked(state,save,terminals):recoveryLease(this.directory,ordered[index],()=>locked(index+1));
-  try{return await locked(0);}catch(error){this.log('managed-cleanup-blocked',{code:error.code??'CLEANUP_FAILED',error:String(error)});}
+  try{return await locked(0);}catch(error){blocked(error);}
  }
  async cleanupLocked(state,save,terminals=[]){
   const now=Date.now(),cutoff=now-7*86400000,removedRuns=new Set(),liveRuns=new Set();const entries=async d=>{try{return await fs.readdir(d);}catch(e){if(e.code==='ENOENT')return [];throw e;}};
@@ -281,6 +294,10 @@ export class ManagedOwner{
   this.updateStopContext(client,terminals);this.retryStops(client,terminals);await this.recoverStops(terminals,state,save);
   if(Date.now()>=this.nextCleanup){await this.cleanup(state,save,terminals);this.nextCleanup=Date.now()+6*3600000;}
   const dir=path.join(this.directory,'intents');let names=[];try{names=await fs.readdir(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
+  if(this.intentArchiveRetries.size){
+   const present=new Set(names);
+   for(const sid of this.intentArchiveRetries.keys())if(!present.has(sid+'.json'))this.intentArchiveRetries.delete(sid);
+  }
   names=names.filter(n=>n.endsWith('.json')).sort();const offset=(this.cursor??0)%Math.max(names.length,1);const batch=[...names.slice(offset),...names.slice(0,offset)].slice(0,32);this.cursor=offset+batch.length;
   const failures=[];
   try{for(const name of batch){let sessionId;try{
@@ -352,9 +369,20 @@ export class ManagedOwner{
   });
  }
  async tickBinding(client,terminals,state,save,intent,file,b,lease){
+   const sid=intent.acpSessionId,retry=this.intentArchiveRetries.get(sid);
+   if(retry){
+    if(b||retry.intent!==JSON.stringify(intent))this.intentArchiveRetries.delete(sid);
+    else if(this.now()<retry.nextAt)return;
+   }
    if(b?.state==='archived'&&b.nativeArchived!==false&&b.lastActivation===intent.activateRequest&&b.lastResumeRequest===intent.resumeRequest){await this.archiveBinding(b,state,save);await this.deactivate(intent);return;}
-   let agent,project;try{const response=await client.fetchAgent({agentId:intent.agentId});if(response?.error)throw Error(response.error);agent=response?.agent;project=response?.project;}catch(e){this.missingAgents.delete(intent.acpSessionId);this.log('managed-agent-not-ready',{agentId:intent.agentId,error:String(e)});return;}
+   let agent,project;try{const response=await client.fetchAgent({agentId:intent.agentId});if(response?.error)throw Error(response.error);agent=response?.agent;project=response?.project;}catch(e){
+    this.missingAgents.delete(sid);
+    if(this.intentArchiveRetries.has(sid)){const code=e.code??'MANAGED_AGENT_UNAVAILABLE';this.deferIntentArchive(intent,'identity',code,{code});}
+    else this.log('managed-agent-not-ready',{agentId:intent.agentId,error:String(e)});
+    return;
+   }
    if(!agent){
+    this.intentArchiveRetries.delete(sid);
     const first=this.missingAgents.get(intent.acpSessionId),now=this.now();
     if(first===undefined){this.missingAgents.set(intent.acpSessionId,now);return;}
     if(now-first<10000)return;
@@ -362,18 +390,32 @@ export class ManagedOwner{
     return;
    }
    this.missingAgents.delete(intent.acpSessionId);
-   if(agent.provider!=='terminal-claude'||terminalSessionId(agent.persistence)!==intent.acpSessionId){this.log('managed-identity-conflict',{agentId:intent.agentId,sessionId:intent.acpSessionId});return;}
+   if(agent.provider!=='terminal-claude'||terminalSessionId(agent.persistence)!==intent.acpSessionId){this.intentArchiveRetries.delete(sid);this.log('managed-identity-conflict',{agentId:intent.agentId,sessionId:intent.acpSessionId});return;}
    if((!b||b.state==='recovery-missing')&&intent.recoveryRequired&&!intent.restartRequest){
+    this.intentArchiveRetries.delete(sid);
     await this.persist(file,{v:1,agentId:agent.id,acpSessionId:intent.acpSessionId,cwd:agent.cwd,workspaceId:agent.workspaceId,state:'recovery-missing',epoch:0,pendingOptions:intent.pendingOptions??intent.options,error:missingRecoveryNotice});return;
    }
    if(!b&&agent.id===intent.agentId&&agent.archivedAt){
     // A startup intent with no durable run cannot pass stop ownership checks.
-    const sid=intent.acpSessionId;
+    const receipts=inflightMcpReceipts(this.directory,sid);
+    if(receipts.length){
+     const identity=receipts.map(({attemptId,agentId,runId,epoch,generation,ownerPid,phase})=>[attemptId,agentId,runId,epoch,generation,ownerPid,phase]);
+     this.deferIntentArchive(intent,'mcp',JSON.stringify(identity),{code:'NATIVE_RUN_SEND_UNRESOLVED',attemptIds:receipts.map(row=>row.attemptId)});
+     return;
+    }
     assertNativeRunChangeAllowed({directory:this.directory,sessionId:sid});
     this.mcpRefresh?.cancel(sid);
     this.mcp?.revokeAuthority(sid);
-    await this.deactivate(intent);return;
+    try{await this.deactivate(intent,{allowMissing:false});}catch(error){
+     const code=error.code??'INTENT_ARCHIVE_WRITE_FAILED';
+     this.deferIntentArchive(intent,'write',code,{code});return;
+    }
+    const previous=this.intentArchiveRetries.get(sid);
+    this.intentArchiveRetries.delete(sid);
+    if(previous)this.log('managed-intent-archive-recovered',{sessionId:sid,activateRequest:intent.activateRequest,reason:previous.reason,previousAttempts:previous.attempts});
+    return;
    }
+   this.intentArchiveRetries.delete(sid);
    if(b?.state==='recovery-missing')b=null;
    if(!b)b={v:1,agentId:agent.id,acpSessionId:intent.acpSessionId,cwd:agent.cwd,workspaceId:agent.workspaceId,state:'new',epoch:0};
    delete b.recoverySourceRunId;delete b.previousRunId;delete b.startActivation;
