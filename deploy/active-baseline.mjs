@@ -171,7 +171,7 @@ function tlsAddition(s,tx,current){
   return files;
 }
 
-export function verifyActiveScope(s,{restored=false,initial=false}={}){
+export function verifyActiveScope(s,{restored=false,initial=false,isolatingPrivate={}}={}){
   const baseline=activeBaseline(s);
   if(!baseline)fail('ACTIVE_BASELINE_INVALID');
   const tx=read(record(s,'transaction')),before=baseline.snapshot,current=snapshot(s);
@@ -189,7 +189,8 @@ export function verifyActiveScope(s,{restored=false,initial=false}={}){
   }
   const differences=[
     ...outsideRegistry(s,before,current,(file,_,next)=>journal.get(canonicalPath(file))?.includes(next)),
-    ...changes('privateRoot',before.privateRoot,current.privateRoot,(file,prior,next)=>prior===null&&next!==null&&own(privateFiles,file)===next),
+    ...changes('privateRoot',before.privateRoot,current.privateRoot,(file,prior,next)=>prior===null&&next!==null&&
+      (own(privateFiles,file)===next||own(isolatingPrivate,file)===next)),
     ...(restored||initial?changes('registry',before.registry,current.registry):[])
   ];
   refuse('ACTIVE_BASELINE_DIFFERENCE',differences);
