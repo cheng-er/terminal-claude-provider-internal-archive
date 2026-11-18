@@ -1,0 +1,227 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {isDeepStrictEqual as equal,parseArgs} from 'node:util';
+import {pathToFileURL} from 'node:url';
+import {inspectSwitchStart,stopBudgetMs,tree,validate} from './engine.mjs';
+import {canonicalPath,fail,inventory,processIdentity,sha} from './platform.mjs';
+import {onlineProductChanges} from './rollback-product-paths.mjs';
+
+const leaseName='coordinator.lock', requestName='stop-request.json';
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const raw=file=>{
+  try{return fs.readFileSync(file);}
+  catch(error){if(error.code==='ENOENT')return null;throw error;}
+};
+const hash=data=>data===null?null:sha(data);
+const read=file=>{const data=raw(file);return data===null?null:JSON.parse(data.toString('utf8').replace(/^\uFEFF/,''));};
+const own=(map,file)=>Object.hasOwn(map,file)?map[file]:null;
+const specHash=s=>sha(JSON.stringify(s));
+const snapshot=s=>({
+  config:hash(raw(s.config)),settings:hash(raw(s.settings)),install:tree(s.install),
+  state:tree(s.state),registry:tree(s.registry),privateRoot:tree(s.privateRoot)
+});
+const record=(s,name)=>path.join(s.evidence,name+'.json');
+const objects=s=>path.join(s.evidence,'archive-proof','active-baseline-objects');
+const save=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2)+'\n',{flag:'wx'});
+const writers=s=>inventory({...s,excludePids:[]},{includePaseoCommand:true,unresolvedProductWriters:true});
+const processProof=row=>({pid:row.pid,createdAt:row.createdAt,commandSha256:sha(row.command)});
+
+function changes(scope,before,after,allowed=()=>false){
+  return [...new Set([...Object.keys(before),...Object.keys(after)])].sort().flatMap(file=>{
+    const prior=own(before,file),next=own(after,file);
+    return prior!==next&&!allowed(file,prior,next)?[{scope,path:file,expectedSha256:prior,currentSha256:next}]:[];
+  });
+}
+
+function refuse(code,differences){
+  if(differences.length)throw Object.assign(Error(code),{code,differences});
+}
+
+export function coordinatorIdentity(lock,process,now=Date.now()){
+  if(!process||process.kind!=='coordinator'||lock?.tool||lock?.transactionId||
+     lock?.pid!==process.pid||!uuid.test(lock?.token??'')||!process.command||
+     !Number.isFinite(Date.parse(process.createdAt))||
+     !(Date.parse(lock.startedAt)>=Date.parse(process.createdAt)&&Date.parse(lock.startedAt)<=now))fail('ACTIVE_COORDINATOR_IDENTITY');
+  return {...processProof(process),tokenSha256:sha(lock.token)};
+}
+
+function identify(s){
+  tree(s.registry);
+  const active=writers(s).filter(row=>row.kind==='coordinator');
+  if(active.length!==1)fail('ACTIVE_COORDINATOR_IDENTITY');
+  return coordinatorIdentity(read(path.join(s.registry,leaseName)),active[0]);
+}
+
+function readBaseline(s,name){
+  const baseline=read(record(s,name));
+  if(baseline?.version!==1||baseline.fingerprint!==specHash(s)||baseline.start!=='active'||
+     !baseline.snapshot?.registry)fail('ACTIVE_BASELINE_INVALID');
+  return baseline;
+}
+
+export function activeBaseline(s){
+  const file=record(s,'active-baseline');
+  if(!fs.existsSync(file))return null;
+  if(fs.existsSync(record(s,'paused-baseline')))fail('SWITCH_BASELINE_AMBIGUOUS');
+  return readBaseline(s,'active-baseline');
+}
+
+function capture(s){
+  const owner=identify(s),before=snapshot(s),dir=objects(s);
+  if(!fs.existsSync(path.join(path.dirname(dir),'capture.json')))fail('ACTIVE_ARCHIVE_PROOF_MISSING');
+  fs.mkdirSync(dir);
+  for(const [name,digest] of Object.entries(before.registry)){
+    if([leaseName,requestName].includes(name))continue;
+    const data=raw(path.join(s.registry,name));
+    if(hash(data)!==digest)fail('ACTIVE_CAPTURE_CHANGED');
+    const file=path.join(dir,digest);
+    if(!fs.existsSync(file))fs.writeFileSync(file,data,{flag:'wx'});
+  }
+  if(!equal(identify(s),owner)||own(before.registry,requestName)!==null)fail('ACTIVE_COORDINATOR_IDENTITY');
+  save(record(s,'active-baseline-before-stop'),{version:1,fingerprint:specHash(s),start:'active',owner,snapshot:before});
+  return {ok:true,phase:'active-B0',owner};
+}
+
+export function shutdownChanges(s,before,after,readBefore,readAfter){
+  const product=onlineProductChanges(s,before,after,readBefore,readAfter);
+  return changes('registry',before,after,(file,prior,next)=>{
+    if(file===leaseName||file===requestName)return next===null;
+    if(!product(file,prior,next))return false;
+    if(!file.endsWith('.ndjson')&&!file.endsWith('.ndjson.1'))return true;
+    if(next===null)return false;
+    if(prior===null)return true;
+    const prefix=readBefore(file,prior),current=readAfter(file);
+    return hash(prefix)===prior&&hash(current)===next&&current.length>prefix.length&&current.subarray(0,prefix.length).equals(prefix);
+  });
+}
+
+async function stop(s){
+  const baseline=readBaseline(s,'active-baseline-before-stop'),before=baseline.snapshot;
+  const lease=path.join(s.registry,leaseName),request=path.join(s.registry,requestName);
+  const running=writers(s);
+  if(running.length){
+    if(running.length!==1||running[0].kind!=='coordinator')fail('ACTIVE_WRITER_PRESENT');
+    const leaseBytes=raw(lease),lock=read(lease),owner=coordinatorIdentity(lock,running[0]);
+    if(!equal(owner,baseline.owner)||!equal(processIdentity(owner.pid),{pid:owner.pid,createdAt:owner.createdAt,commandSha256:owner.commandSha256})||
+       hash(raw(request))!==null||hash(leaseBytes)!==own(before.registry,leaseName))fail('ACTIVE_COORDINATOR_IDENTITY');
+    const data=Buffer.from(JSON.stringify({token:lock.token}));
+    const temp=path.join(s.registry,'.active-stop-'+randomUUID());
+    fs.writeFileSync(temp,data,{flag:'wx'});
+    let published=false;
+    try{
+      if(!equal(raw(lease),leaseBytes)||raw(request)!==null)fail('ACTIVE_STOP_CHANGED');
+      fs.linkSync(temp,request);
+      published=true;
+      fs.unlinkSync(temp);
+      const until=Date.now()+stopBudgetMs(s);
+      while(Date.now()<until){
+        const current=writers(s);
+        if(!current.length&&!fs.existsSync(lease))break;
+        if(current.some(row=>row.kind!=='coordinator'||!equal(processProof(row),processProof(running[0]))))fail('ACTIVE_WRITER_PRESENT');
+        await new Promise(resolve=>setTimeout(resolve,500));
+      }
+      if(writers(s).length||processIdentity(owner.pid)?.createdAt===owner.createdAt||fs.existsSync(lease))fail('ACTIVE_STOP_TIMEOUT');
+    }finally{
+      if(fs.existsSync(temp))fs.unlinkSync(temp);
+      if(published){
+        if(!equal(raw(request),data))fail('ACTIVE_STOP_CHANGED');
+        fs.unlinkSync(request);
+      }
+    }
+  }
+  if(writers(s).length||fs.existsSync(lease)||fs.existsSync(request))fail('ACTIVE_WRITER_PRESENT');
+  const after=snapshot(s);
+  const differences=[
+    ...outsideRegistry(s,before,after),
+    ...changes('privateRoot',before.privateRoot,after.privateRoot),
+    ...shutdownChanges(s,before.registry,after.registry,(_,digest)=>raw(path.join(objects(s),digest)),name=>raw(path.join(s.registry,name)))
+  ];
+  refuse('ACTIVE_SHUTDOWN_DIFFERENCE',differences);
+  if(writers(s).length||!equal(after,snapshot(s)))fail('ACTIVE_BASELINE_CHANGED');
+  save(record(s,'active-baseline'),{version:1,fingerprint:specHash(s),start:'active',snapshot:after});
+  return {ok:true,phase:'active-B'};
+}
+
+function externalState(s,files){
+  const prefix=path.relative(s.state,s.registry).split(path.sep).join('/')+'/';
+  return Object.fromEntries(Object.entries(files).filter(([name])=>!name.startsWith(prefix)));
+}
+
+function outsideRegistry(s,before,after,allow=()=>false){
+  return [
+    ...changes('install',before.install,after.install,(name,prior,next)=>allow(path.join(s.install,name),prior,next)),
+    ...changes('state',externalState(s,before.state),externalState(s,after.state),(name,prior,next)=>allow(path.join(s.state,name),prior,next)),
+    ...changes('config',{config:before.config},{config:after.config},(_,prior,next)=>allow(s.config,prior,next)),
+    ...changes('settings',{settings:before.settings},{settings:after.settings},(_,prior,next)=>allow(s.settings,prior,next))
+  ];
+}
+
+function tlsAddition(s,tx,current){
+  const ref=tx?.tls?.nativeMcpTlsRef;
+  if(!tx?.tls)return {};
+  if(!uuid.test(ref?.id??'')||ref.kind!=='registry-tls'||ref.version!==1)fail('ACTIVE_TLS_JOURNAL_INVALID');
+  const prefix=ref.id+'/', file=prefix+'record.json';
+  if(own(current,file)!==ref.sha256||hash(raw(path.join(s.privateRoot,file)))!==ref.sha256)fail('ACTIVE_TLS_JOURNAL_MISMATCH');
+  const row=read(path.join(s.privateRoot,file));
+  if(row?.version!==1||row.kind!==ref.kind||row.id!==ref.id)fail('ACTIVE_TLS_JOURNAL_MISMATCH');
+  const files={[file]:ref.sha256,[prefix+'key.pem']:row.materials?.keySha256,
+    [prefix+'cert.pem']:row.materials?.certSha256,[prefix+'ca.pem']:row.materials?.caSha256};
+  if(Object.entries(files).some(([name,digest])=>!digest||own(current,name)!==digest))fail('ACTIVE_TLS_JOURNAL_MISMATCH');
+  return files;
+}
+
+export function verifyActiveScope(s,{restored=false,initial=false}={}){
+  const baseline=activeBaseline(s);
+  if(!baseline)fail('ACTIVE_BASELINE_INVALID');
+  const tx=read(record(s,'transaction')),before=baseline.snapshot,current=snapshot(s);
+  if(tx&&(tx.specHash!==sha(JSON.stringify(s,null,2)+'\n')||!Array.isArray(tx.ops)))fail('ACTIVE_JOURNAL_INVALID');
+  if(initial&&tx)fail('ACTIVE_TRANSACTION_EXISTS');
+  const privateFiles=tlsAddition(s,tx,current), journal=new Map();
+  if(!restored&&!initial&&tx){
+    for(const op of tx.ops){
+      const key=canonicalPath(op.file), previous=journal.get(key);
+      if(!['applied','prepared','undone'].includes(op.status))fail('ACTIVE_JOURNAL_STATUS');
+      if(op.status==='undone')continue;
+      if(previous&&!previous.includes(op.before))fail('ACTIVE_JOURNAL_SEQUENCE');
+      journal.set(key,op.status==='applied'?[op.after]:[op.before,op.after]);
+    }
+  }
+  const differences=[
+    ...outsideRegistry(s,before,current,(file,_,next)=>journal.get(canonicalPath(file))?.includes(next)),
+    ...changes('privateRoot',before.privateRoot,current.privateRoot,(file,prior,next)=>prior===null&&next!==null&&own(privateFiles,file)===next),
+    ...(restored||initial?changes('registry',before.registry,current.registry):[])
+  ];
+  refuse('ACTIVE_BASELINE_DIFFERENCE',differences);
+  if((restored||initial)&&(writers(s).length||!equal(current,snapshot(s))))fail('ACTIVE_BASELINE_CHANGED');
+  return {ok:true,phase:restored?'active-restored':initial?'active-B-checked':'active-rollback-scope'};
+}
+
+async function main(){
+  const {values,positionals}=parseArgs({allowPositionals:true,options:{spec:{type:'string'},names:{type:'string'},rehearsal:{type:'boolean'}}});
+  if(positionals.length!==1||!path.isAbsolute(values.spec??'')||!path.isAbsolute(values.names??''))fail('ACTIVE_BASELINE_USAGE');
+  const s=read(values.spec);
+  validate(s,{rehearsal:values.rehearsal,existingServerNames:read(values.names)});
+  switch(positionals[0]){
+    case 'identify':{
+      const start=await inspectSwitchStart(s);
+      return {ok:true,start,...(start==='active'?{owner:identify(s)}:{})};
+    }
+    case 'capture':
+      if(await inspectSwitchStart(s)!=='active')fail('ACTIVE_START_CHANGED');
+      return capture(s);
+    case 'stop':return stop(s);
+    case 'initial':return verifyActiveScope(s,{initial:true});
+    case 'check':return verifyActiveScope(s);
+    case 'verify':return verifyActiveScope(s,{restored:true});
+    default:fail('ACTIVE_BASELINE_USAGE');
+  }
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  try{console.log(JSON.stringify(await main()));}
+  catch(error){
+    console.log(JSON.stringify({ok:false,code:error.code??'ACTIVE_BASELINE_FAILED',differences:error.differences}));
+    process.exitCode=1;
+  }
+}

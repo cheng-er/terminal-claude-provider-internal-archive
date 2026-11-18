@@ -4,6 +4,7 @@ import {isDeepStrictEqual,parseArgs} from 'node:util';
 import {stopBudgetMs,tree,validate,withRollbackLease} from './engine.mjs';
 import {canonicalPath,fail,inventory,sha} from './platform.mjs';
 import {onlineProductChanges} from './rollback-product-paths.mjs';
+import {activeBaseline,verifyActiveScope} from './active-baseline.mjs';
 
 const digest=/^[a-f0-9]{64}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -43,9 +44,11 @@ function applyRecord(map,name,before,after){
 }
 
 function saveBaseline(s){
-  const paused=read(path.join(s.evidence,'paused-baseline.json'));
-  if(paused?.version!==1||paused.fingerprint!==pausedHash(s)||!validMap(paused.snapshot?.registry))fail('REGISTRY_GUARD_PAUSED_BASELINE');
-  const expected={...paused.snapshot.registry};
+  const active=activeBaseline(s);
+  if(active)verifyActiveScope(s);
+  const baseline=active??read(path.join(s.evidence,'paused-baseline.json'));
+  if(baseline?.version!==1||baseline.fingerprint!==pausedHash(s)||!validMap(baseline.snapshot?.registry))fail('REGISTRY_GUARD_PAUSED_BASELINE');
+  const expected={...baseline.snapshot.registry};
   const base=path.join(s.evidence,'archived-convergence');
   noLinks(base);
   if(fs.existsSync(base)){
@@ -239,14 +242,17 @@ async function guardedRollback(s,o){
     });
   }
   refuse(check(s));
+  const active=activeBaseline(s);
+  if(active)verifyActiveScope(s);
   try{
-    return await withRollbackLease(s,o,async (execute,owner)=>{
+    return await withRollbackLease(s,{...o,strictBytes:!!active},async (execute,owner)=>{
       assertQuiescent(s);
       const preview=await execute({});
       validatePreview(s,preview);
       assertQuiescent(s);
       if(!await owner())fail('ROLLBACK_LEASE_LOST');
       refuse(check(s,preview.reviewHash));
+      if(active)verifyActiveScope(s);
       return execute({apply:true,reviewHash:preview.reviewHash});
     });
   }catch(error){

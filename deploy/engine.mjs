@@ -374,6 +374,20 @@ function migratedBase(s){
   return {runtime:json(active),manifest};
 }
 const expectedOwnedCommand=(s,runtimeFile)=>`"${s.nodePath}" "${path.join(s.install,'hook/register.mjs')}" --runtime "${runtimeFile}" --terminal-chat-owned-v1`;
+export async function inspectSwitchStart(s){
+  const config=json(bytes(s.config));
+  const provider=Object.hasOwn(config.agents?.providers??{},'terminal-claude');
+  const plugin=Object.hasOwn(config.plugins??{},'terminal-claude-provider');
+  if(!provider&&!plugin)return 'paused';
+  if(!provider||!plugin)fail('SWITCH_START_PARTIAL_CONFIG');
+  const base=migratedBase(s);
+  if(!base||config.pluginsEnabled!==true||
+     !equal(config.agents.providers['terminal-claude'],desiredProvider(s,base.runtime))||
+     !equal(config.plugins['terminal-claude-provider'],{source:'directory',path:path.join(s.install,'provider'),enabled:true}))fail('SWITCH_START_OWNED_CONFIG');
+  if(globalHookPlan(s,json(bytes(s.settings)),base.runtime,base.manifest).state!=='absent')fail('SWITCH_START_GLOBAL_HOOKS');
+  await assertPrivateHookSettings(s,base.runtime);
+  return 'active';
+}
 export async function preflight(s,o={}){
   validate(s,o);
   if(bytes(path.join(s.evidence,'transaction.json'))||json(bytes(path.join(s.registry,'coordinator.lock'))).tool==='m6-d1')await recoverToolLock(s,o);
@@ -646,7 +660,7 @@ function settingsRollbackSuspension(s,t,current){
   }
   return encode(settings);
 }
-function reverseOps(s,t,{start=0,settingsRecovery}={}){
+function reverseOps(s,t,{start=0,settingsRecovery,strictBytes=false}={}){
   const virtual=new Map,changes=[];
   if(settingsRecovery)virtual.set(s.settings,settingsRecovery.current);
   for(let i=t.ops.length-1;i>=start;i--){const op=t.ops[i];if(op.status==='undone')continue;
@@ -656,6 +670,7 @@ function reverseOps(s,t,{start=0,settingsRecovery}={}){
       for(const get of [v=>v.agents?.providers?.['terminal-claude'],v=>v.plugins?.['terminal-claude-provider']])if(!equal(get(c),get(a))&&!equal(get(c),get(b)))fail('OWNED_VALUE_EDITED');
     }
     const recoverSettings=settingsRecovery&&op.file===s.settings;
+    if(strictBytes&&hash(current)!==op.before&&hash(current)!==op.after)fail('OWNED_FILE_EDITED');
     if(recoverSettings&&op.before===op.after)restored=current;
     else if(hash(current)===op.before)restored=current;
     else if(hash(current)===op.after)restored=before;
@@ -710,7 +725,7 @@ export async function rollback(s,o={}){
   if(reviewed)checkPreview(s,o,reviewed);
   const settingsCurrent=bytes(s.settings),remove=t.globalHooks?.mode==='remove';
   const settingsRecovery=remove?{current:settingsCurrent,mode:'restore'}:undefined;
-  const changes=reverseOps(s,t,{settingsRecovery}),state=registryTree(s),currentInstall=tree(s.install);
+  const changes=reverseOps(s,t,{settingsRecovery,strictBytes:o.strictBytes}),state=registryTree(s),currentInstall=tree(s.install);
   const suspended=settingsRollbackSuspension(s,t,settingsCurrent);
   const settingsHash=hash(settingsCurrent);
   const changesSettings=changes.some(c=>c.file===s.settings&&c.before!==c.after);
