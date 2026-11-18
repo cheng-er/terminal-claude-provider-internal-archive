@@ -177,7 +177,7 @@ export function verifyActiveScope(s,{restored=false,initial=false}={}){
   const tx=read(record(s,'transaction')),before=baseline.snapshot,current=snapshot(s);
   if(tx&&(tx.specHash!==sha(JSON.stringify(s,null,2)+'\n')||!Array.isArray(tx.ops)))fail('ACTIVE_JOURNAL_INVALID');
   if(initial&&tx)fail('ACTIVE_TRANSACTION_EXISTS');
-  const privateFiles=tlsAddition(s,tx,current), journal=new Map();
+  const privateFiles=tlsAddition(s,tx,current.privateRoot), journal=new Map();
   if(!restored&&!initial&&tx){
     for(const op of tx.ops){
       const key=canonicalPath(op.file), previous=journal.get(key);
