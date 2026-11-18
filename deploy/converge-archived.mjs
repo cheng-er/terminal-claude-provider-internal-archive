@@ -8,7 +8,7 @@ import {ManagedOwner} from '../stage/terminal-chat/managed-owner.mjs';
 import {freezeRegistration, registrationPath, validRegistrationId} from '../stage/terminal-chat/registration.mjs';
 import {assertNativeRunChangeAllowed, nativeRunStatus} from '../stage/terminal-chat/native-run-guard.mjs';
 import {interactionDir} from '../stage/terminal-chat/interactions.mjs';
-import {recoverToolLock, tree, validate} from './engine.mjs';
+import {noLinks, recoverToolLock, tree, validate} from './engine.mjs';
 import {fail, inventory, processIdentity, protect, ps, sha, withRegistryLock} from './platform.mjs';
 
 const ageLimit = 2 * 60 * 60 * 1000;
@@ -83,10 +83,20 @@ export function capture(s,root,o={}) {
   validate(s,{...o,existingServerNames:[]});
   if (!path.isAbsolute(root??'') || fs.existsSync(root) ||
       realPath(path.dirname(root))!==realPath(s.evidence)) fail('CONVERGENCE_CAPTURE_LOCATION');
-  const files = tree(s.registry);
-  const agents = [...new Set(Object.keys(files).filter(name=>/^managed\/[^/]+\.json$/.test(name))
-    .map(name=>json(read(path.join(s.registry,name)))).filter(row=>row?.state==='running').map(row=>row.agentId))];
-  const runtime = json(read(path.join(s.registry,'terminal-chat-runtime.json')));
+  noLinks(s.registry);
+  if(!fs.lstatSync(s.registry).isDirectory())fail('CONVERGENCE_CAPTURE_REGISTRY');
+  const managed=path.join(s.registry,'managed'),runtimeFile=path.join(s.registry,'terminal-chat-runtime.json');
+  noLinks(managed);
+  const entries=fs.lstatSync(managed,{throwIfNoEntry:false})?fs.readdirSync(managed,{withFileTypes:true}):[];
+  const agents=[...new Set(entries.filter(entry=>entry.name.endsWith('.json')).flatMap(entry=>{
+    const file=path.join(managed,entry.name);
+    noLinks(file);
+    if(!entry.isFile())fail('CONVERGENCE_CAPTURE_MANAGED');
+    const row=json(read(file));
+    return row?.state==='running'?[row.agentId]:[];
+  }))];
+  noLinks(runtimeFile);
+  const runtime=json(read(runtimeFile));
   const endpoint = new URL(runtime?.url);
   if (endpoint.protocol!=='ws:' || endpoint.username || endpoint.password ||
       !['127.0.0.1','localhost','[::1]'].includes(endpoint.hostname) || !endpoint.port) fail('CONVERGENCE_CAPTURE_URL');

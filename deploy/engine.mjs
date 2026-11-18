@@ -32,12 +32,19 @@ export function claudeLinkCheck(file){
   let other;try{other=fs.lstatSync(peer,{bigint:true});}catch(e){if(e.code==='ENOENT')fail('LINK_FORBIDDEN');throw e;}
   if(other.isSymbolicLink()||!other.isFile()||other.nlink!==2n||other.ino===0n||other.ino!==stat.ino||other.dev!==stat.dev)fail('LINK_FORBIDDEN');
 }
-export function visitTree(root,visit){
+export function visitTree(root,visit,{checkEntry=noLinks,retiredDirectory=()=>false}={}){
   noLinks(root);
   function walk(dir){
-    for(const entry of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+    let entries;
+    try{entries=fs.readdirSync(dir,{withFileTypes:true});}
+    catch(error){
+      if(error.code==='ENOENT'&&dir!==root&&retiredDirectory(dir)&&
+         !fs.lstatSync(dir,{throwIfNoEntry:false}))return;
+      throw error;
+    }
+    for(const entry of entries.sort((a,b)=>a.name.localeCompare(b.name))){
       const file=path.join(dir,entry.name);
-      noLinks(file);
+      checkEntry(file);
       if(entry.isDirectory())walk(file);
       else if(entry.isFile())visit(file,path.relative(root,file).split(path.sep).join('/'));
       else fail('NON_REGULAR_FILE');

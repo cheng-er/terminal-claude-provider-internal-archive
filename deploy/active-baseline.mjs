@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {inspectSwitchStart,noLinks,stopBudgetMs,tree,validate,visitTree} from './engine.mjs';
 import {canonicalPath,fail,inventory,processIdentity,ps,sha} from './platform.mjs';
 import {onlineProductChanges} from './rollback-product-paths.mjs';
+import {awaitFirstBridgeRecord,awaitStreamPublication,checkCaptureEntry,isPendingBridgeLog,readCapturePrivate,retiredCaptureDirectory} from './active-capture-io.mjs';
 
 const leaseName='coordinator.lock', requestName='stop-request.json';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -23,7 +24,7 @@ const snapshot=s=>({
 });
 const record=(s,name)=>path.join(s.evidence,name+'.json');
 const objects=s=>path.join(s.evidence,'archive-proof','active-baseline-objects');
-const save=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2)+'\n',{flag:'wx'});
+const save=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2)+'\n',{flag:'wx',flush:true});
 const writers=s=>inventory({...s,excludePids:[]},{includePaseoCommand:true,unresolvedProductWriters:true});
 const processProof=row=>({pid:row.pid,createdAt:row.createdAt,commandSha256:sha(row.command)});
 
@@ -46,13 +47,26 @@ export function coordinatorIdentity(lock,process,now=Date.now()){
   return {...processProof(process),tokenSha256:sha(lock.token)};
 }
 
-function identify(s,checkRegistry=true){
+function identify(s){
   const lease=path.join(s.registry,leaseName);
-  if(checkRegistry)tree(s.registry);
-  else noLinks(lease);
+  noLinks(lease);
   const active=writers(s).filter(row=>row.kind==='coordinator');
   if(active.length!==1)fail('ACTIVE_COORDINATOR_IDENTITY');
   return coordinatorIdentity(read(lease),active[0]);
+}
+
+function readStopRequest(file,ownerTokenSha){
+  noLinks(file);
+  const data=raw(file);
+  if(data===null)return {data,proof:null};
+  let row;
+  try{row=JSON.parse(data.toString('utf8').replace(/^\uFEFF/,''));}
+  catch{fail('ACTIVE_STOP_REQUEST_INVALID');}
+  if(typeof row?.token!=='string'||row.token.length!==36||!uuid.test(row.token)||
+     Object.keys(row).length!==1)fail('ACTIVE_STOP_REQUEST_INVALID');
+  const tokenSha256=sha(row.token);
+  if(tokenSha256===ownerTokenSha)fail('ACTIVE_STOP_REQUEST_IN_PROGRESS');
+  return {data,proof:{sha256:sha(data),tokenSha256}};
 }
 
 function readBaseline(s,name){
@@ -71,34 +85,57 @@ export function activeBaseline(s){
 
 function captureSnapshot(s,dir,readBytes){
   const registry={};
+  const promoted=new Map(),warmedLogs=new Set();
   function keepRegistry(name,digest,data){
     registry[name]=digest;
     if(name===leaseName||name===requestName)return;
     const target=path.join(dir,digest);
     if(!fs.existsSync(target))fs.writeFileSync(target,data,{flag:'wx'});
   }
-  function scan(root,keep){
+  function scan(root,registryPrefix=null,read=readBytes){
     const files={};
+    const registryOptions=registryPrefix===null?undefined:{
+      checkEntry:file=>checkCaptureEntry(s.registry,file),
+      retiredDirectory:file=>retiredCaptureDirectory(s.registry,file)
+    };
     visitTree(root,(file,name)=>{
-      const data=readBytes(file);
+      const registered=registryPrefix!==null&&name.toLowerCase().startsWith(registryPrefix.toLowerCase());
+      const registryName=registered?name.slice(registryPrefix.length):null;
+      if(registered){
+        const publication=awaitStreamPublication(s.registry,registryName,file,read);
+        if(publication!==undefined){
+          promoted.set(publication.name,publication.data);
+          return;
+        }
+      }
+      let data=promoted.get(registryName)??read(file);
       if(data===null)return;
+      if(registered&&isPendingBridgeLog(registryName,data)){
+        data=awaitFirstBridgeRecord(file,read);
+        warmedLogs.add(registryName);
+      }
       const digest=sha(data);
       files[name]=digest;
-      keep?.(name,digest,data);
-    });
+      if(registered)keepRegistry(registryName,digest,data);
+    },registryOptions);
     return files;
   }
   const relative=path.relative(s.state,s.registry);
   const nested=!path.isAbsolute(relative)&&relative!=='..'&&!relative.startsWith('..'+path.sep);
   const prefix=relative?relative.split(path.sep).join('/')+'/':'';
-  const registryPrefix=prefix.toLowerCase();
   // The state manifest and nested registry manifest share the same read.
-  const state=scan(s.state,(name,digest,data)=>{
-    if(nested&&name.toLowerCase().startsWith(registryPrefix))keepRegistry(name.slice(prefix.length),digest,data);
-  });
-  if(!nested)scan(s.registry,keepRegistry);
+  const state=scan(s.state,nested?prefix:null);
+  if(!nested)scan(s.registry,'');
+  for(const [name,data] of promoted){
+    const digest=sha(data);
+    keepRegistry(name,digest,data);
+    if(nested)state[prefix+name]=digest;
+  }
+  const product=onlineProductChanges(s,{},registry,()=>null,(_,digest)=>raw(path.join(dir,digest)));
+  for(const name of promoted.keys())if(!product(name,null,registry[name]))fail('ACTIVE_CAPTURE_STREAM_PENDING');
+  for(const name of warmedLogs)if(!product(name,null,registry[name]))fail('ACTIVE_CAPTURE_BRIDGE_PENDING');
   return {config:hash(readBytes(s.config)),settings:hash(readBytes(s.settings)),install:scan(s.install),
-    state,registry,privateRoot:scan(s.privateRoot)};
+    state,registry,privateRoot:scan(s.privateRoot,null,file=>readCapturePrivate(file,readBytes))};
 }
 
 async function capture(s){
@@ -108,7 +145,10 @@ async function capture(s){
     startInputs.set(canonicalPath(file),data);
     return data;
   })!=='active')fail('ACTIVE_START_CHANGED');
-  const owner=identify(s,false),startedAt=Date.now(),dir=objects(s);
+  const owner=identify(s),startedAt=Date.now(),dir=objects(s);
+  const request=path.join(s.registry,requestName);
+  const stale=readStopRequest(request,owner.tokenSha256);
+  startInputs.set(canonicalPath(request),stale.data);
   const processCreated=ps('@{ticks=[Diagnostics.Process]::GetProcessById([int]$v.pid).StartTime.ToUniversalTime().Ticks.ToString()}|ConvertTo-Json -Compress',{pid:owner.pid}).ticks;
   if(!/^\d+$/.test(processCreated??''))fail('ACTIVE_COORDINATOR_IDENTITY');
   if(!fs.existsSync(path.join(path.dirname(dir),'capture.json')))fail('ACTIVE_ARCHIVE_PROOF_MISSING');
@@ -117,9 +157,11 @@ async function capture(s){
     const key=canonicalPath(file);
     return startInputs.has(key)?startInputs.get(key):raw(file);
   });
-  if(!equal(identify(s,false),owner)||own(before.registry,requestName)!==null||
-     fs.lstatSync(path.join(s.registry,requestName),{throwIfNoEntry:false}))fail('ACTIVE_COORDINATOR_IDENTITY');
-  save(record(s,'active-baseline-before-stop'),{version:1,fingerprint:specHash(s),start:'active',owner,startedAt,processCreated,snapshot:before});
+  if(!equal(identify(s),owner))fail('ACTIVE_COORDINATOR_IDENTITY');
+  if(!equal(readStopRequest(request,owner.tokenSha256).proof,stale.proof)||
+     own(before.registry,requestName)!==(stale.proof?.sha256??null))fail('ACTIVE_STOP_CHANGED');
+  save(record(s,'active-baseline-before-stop'),{version:1,fingerprint:specHash(s),start:'active',
+    owner,startedAt,processCreated,snapshot:before,...(stale.proof?{staleStopRequest:stale.proof}:{})});
   return {ok:true,phase:'active-B0',owner};
 }
 
@@ -162,7 +204,8 @@ function shutdownRootRecord(s,file,before,after,proof){
 export function shutdownChanges(s,before,after,readBefore,readAfter,proof){
   const product=onlineProductChanges(s,before,after,readBefore,readAfter);
   return changes('registry',before,after,(file,prior,next)=>{
-    if(file===leaseName||file===requestName)return next===null;
+    if(file===leaseName)return next===null;
+    if(file===requestName)return next===null&&prior===proof?.retiredStopRequestSha256;
     if(file==='native-mcp-status.json'||file==='native-mcp-context.json'){
       if(prior===null||next===null)return false;
       const original=readBefore(file,prior),current=readAfter(file);
@@ -178,21 +221,54 @@ export function shutdownChanges(s,before,after,readBefore,readAfter,proof){
   });
 }
 
+function retireStopRequest(s,request,stale,checkInputs){
+  const dir=path.join(s.evidence,'active-stop-request');
+  noLinks(dir);
+  fs.mkdirSync(dir);
+  const moved=path.join(dir,requestName);
+  const journal={version:1,fingerprint:specHash(s),...stale.proof};
+  save(path.join(dir,'prepared.json'),journal);
+  checkInputs();
+  fs.renameSync(request,moved);
+  noLinks(moved);
+  if(fs.lstatSync(request,{throwIfNoEntry:false})||hash(raw(moved))!==stale.proof.sha256)fail('ACTIVE_STOP_CHANGED');
+  const receipt=path.join(dir,'moved.json');
+  save(receipt,journal);
+  return ()=>{
+    noLinks(moved);
+    noLinks(receipt);
+    if(hash(raw(moved))!==stale.proof.sha256||!equal(read(receipt),journal))fail('ACTIVE_STOP_CHANGED');
+    return stale.proof.sha256;
+  };
+}
+
 async function stop(s){
   const baseline=readBaseline(s,'active-baseline-before-stop'),before=baseline.snapshot;
   const lease=path.join(s.registry,leaseName),request=path.join(s.registry,requestName);
   const running=writers(s);
+  let verifyRetirement;
   if(running.length){
     if(running.length!==1||running[0].kind!=='coordinator')fail('ACTIVE_WRITER_PRESENT');
-    const leaseBytes=raw(lease),lock=read(lease),owner=coordinatorIdentity(lock,running[0]);
+    noLinks(lease);
+    const leaseBytes=raw(lease),lock=leaseBytes===null?null:JSON.parse(leaseBytes.toString('utf8').replace(/^\uFEFF/,''));
+    const owner=coordinatorIdentity(lock,running[0]);
     if(!equal(owner,baseline.owner)||!equal(processIdentity(owner.pid),{pid:owner.pid,createdAt:owner.createdAt,commandSha256:owner.commandSha256})||
-       hash(raw(request))!==null||hash(leaseBytes)!==own(before.registry,leaseName))fail('ACTIVE_COORDINATOR_IDENTITY');
+       hash(leaseBytes)!==own(before.registry,leaseName))fail('ACTIVE_COORDINATOR_IDENTITY');
+    const stale=readStopRequest(request,owner.tokenSha256);
+    if(!equal(stale.proof,baseline.staleStopRequest??null)||
+       own(before.registry,requestName)!==(stale.proof?.sha256??null))fail('ACTIVE_STOP_CHANGED');
+    const checkInputs=()=>{
+      noLinks(lease);
+      if(!equal(raw(lease),leaseBytes)||!equal(readStopRequest(request,owner.tokenSha256).proof,stale.proof))
+        fail('ACTIVE_STOP_CHANGED');
+    };
     const data=Buffer.from(JSON.stringify({token:lock.token}));
     const temp=path.join(s.registry,'.active-stop-'+randomUUID());
     fs.writeFileSync(temp,data,{flag:'wx'});
     let published=false;
     try{
-      if(!equal(raw(lease),leaseBytes)||raw(request)!==null)fail('ACTIVE_STOP_CHANGED');
+      if(stale.proof)verifyRetirement=retireStopRequest(s,request,stale,checkInputs);
+      else checkInputs();
       fs.linkSync(temp,request);
       published=true;
       fs.unlinkSync(temp);
@@ -207,18 +283,21 @@ async function stop(s){
     }finally{
       if(fs.existsSync(temp))fs.unlinkSync(temp);
       if(published){
+        noLinks(request);
         if(!equal(raw(request),data))fail('ACTIVE_STOP_CHANGED');
         fs.unlinkSync(request);
       }
     }
   }
-  if(writers(s).length||fs.existsSync(lease)||fs.existsSync(request))fail('ACTIVE_WRITER_PRESENT');
+  if(writers(s).length||fs.lstatSync(lease,{throwIfNoEntry:false})||
+     fs.lstatSync(request,{throwIfNoEntry:false}))fail('ACTIVE_WRITER_PRESENT');
   const after=snapshot(s);
   const differences=[
     ...outsideRegistry(s,before,after),
     ...changes('privateRoot',before.privateRoot,after.privateRoot),
     ...shutdownChanges(s,before.registry,after.registry,(_,digest)=>raw(path.join(objects(s),digest)),name=>raw(path.join(s.registry,name)),
       {...baseline.owner,processCreated:baseline.processCreated,startedAt:baseline.startedAt,endedAt:Date.now(),
+        retiredStopRequestSha256:verifyRetirement?.(),
         modifiedAt:name=>fs.lstatSync(path.join(s.registry,name)).mtimeMs})
   ];
   refuse('ACTIVE_SHUTDOWN_DIFFERENCE',differences);
