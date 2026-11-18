@@ -27,10 +27,13 @@ export function auditedEmptyBridge(spec,tx,b2,registry,name,prior,next,read){
     const candidates=fs.readdirSync(audit).filter(file=>{
       const receipt=receiptName.exec(file);
       if(!receipt)return false;
-      const evidence=read(path.join(audit,file));
+      let evidence;
+      try{evidence=read(path.join(audit,file));}
+      catch(error){if(error instanceof SyntaxError)return false;throw error;}
       if(evidence?.birthNs!==String(stat.birthtimeNs)||evidence.inode!==String(stat.ino)||evidence.device!==String(stat.dev)||
          evidence.transactionId!==tx.transactionId||evidence.agentId!==owner.agentId||evidence.name!==name||
-         evidence.pid!==pid||evidence.startedTicks!==receipt[1]||canonicalPath(evidence.bridge)!==canonicalPath(arm.bridge))return false;
+         evidence.pid!==pid||evidence.startedTicks!==receipt[1]||typeof evidence.bridge!=='string'||
+         canonicalPath(evidence.bridge)!==canonicalPath(arm.bridge))return false;
       const processBorn=(BigInt(evidence.startedTicks)-epochTicks)*100n;
       return processBorn>onlineAt&&stat.birthtimeNs>=processBorn&&Number.isSafeInteger(evidence.observedAt)&&
         Number(stat.birthtimeNs/1000000n)<=evidence.observedAt&&evidence.observedAt<=Date.now();
