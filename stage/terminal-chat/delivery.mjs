@@ -6,7 +6,7 @@ import {routeCommand,commandNotice,PARAMETER_FORMS} from './commands.mjs';
 import {compactionTitle} from './local-command.mjs';
 import {takeoverGate} from './takeover-state.mjs';
 import {buildPromptText} from './attachments.mjs';
-import {deliveryReceiptRank,EXACT_RECEIPT,transcriptReceipt} from './delivery-receipt.mjs';
+import {deliveryReceiptRank,EXACT_RECEIPT,isEnqueueReceipt,transcriptReceipt} from './delivery-receipt.mjs';
 import {PASEO_MCP_READY_WAIT_MS} from './native-mcp-observation.mjs';
 const compactionStarted=e=>e.startOffset!==undefined||e.attemptAt!==undefined||['writing','verifying','delivered','unverified'].includes(e.state);
 
@@ -62,6 +62,16 @@ const reasons={menu:'菜单或确认框',draft:'输入框里有内容（如果�
 const active=e=>['queued','writing','verifying'].includes(e.state);
 const hasWriteOffset=e=>Number.isSafeInteger(e.startOffset)&&e.startOffset>=0;
 const awaitingReceipt=e=>['writing','verifying','unverified'].includes(e.state)&&!e.recordId&&typeof e.sessionId==='string'&&e.sessionId&&typeof e.body==='string';
+const receiptDecoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+const validReceiptId=id=>typeof id==='string'&&/\S/u.test(id);
+const precedesWrite=(at,e)=>Number.isFinite(at)&&Number.isFinite(e.attemptAt)&&at<e.attemptAt;
+function preferredReceipt(candidates,{preferExact=false}={}){
+ const eligible=[...candidates.values()].filter(x=>x.rank>0&&x.rank>=x.competingRank);
+ // Raw equality takes precedence for a delivery. Every other observed
+ // representation needs a single possible UUID, including enqueue events.
+ if(preferExact&&eligible.some(x=>x.rank===EXACT_RECEIPT))return eligible.find(x=>x.rank===EXACT_RECEIPT&&x.rank>x.competingRank);
+ if(eligible.length===1&&eligible[0].rank>eligible[0].competingRank)return eligible[0];
+}
 const terminalStateName=e=>['delivered','expired','cancelled','unverified'].includes(e.state);
 const label=e=>e.state==='cancelled'&&e.reason==='Claude 已退出'?'Claude 已退出':e.state==='verifying'&&e.claudeQueuedAt!==undefined?'已排队，Claude 这一轮结束后处理':({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const progressLabel=e=>({queued:'排队',writing:'送入中',verifying:'送入中',delivered:'已送达',expired:'已作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
@@ -270,7 +280,7 @@ export class DeliveryQueue{
   }
   for(let newline=b.indexOf(10,offset);newline!==-1&&newline<end;newline=b.indexOf(10,offset)){
    let record;
-   try{record=JSON.parse(b.toString('utf8',offset,newline));}catch{}
+   try{record=JSON.parse(receiptDecoder.decode(b.subarray(offset,newline)));}catch{}
    if(record&&typeof record==='object')rows.push({record,offset,end:newline+1});
    offset=newline+1;
   }
@@ -286,47 +296,56 @@ export class DeliveryQueue{
    return other.start===window.start||other.start<window.end&&other.end>window.start?[{entry,window:other}]:[];
   });
   const claimed=new Set([...Object.keys(this.state.recordMap),...this.allEntries().map(entry=>entry.recordId)]);
-  const candidates=new Map();
-  let queued=false;
+  const candidates=new Map(),queueEvents=new Map();
   for(const row of this.receipts(e,window)){
    const r=row.record;
    if(r.sessionId!==e.sessionId||r.isSidechain)continue;
+   const enqueue=isEnqueueReceipt(r);
+   if(enqueue){
+    if(e.state!=='verifying'||r.uuid!=null&&!validReceiptId(r.uuid))continue;
+   }else if(!validReceiptId(r.uuid)||claimed.has(r.uuid))continue;
+   const at=typeof r.timestamp==='string'?Date.parse(r.timestamp):NaN;
+   if((r.timestamp!=null&&!Number.isFinite(at))||precedesWrite(at,e))continue;
    const receipt=transcriptReceipt(r);
    if(!receipt)continue;
-   if(receipt.enqueue){
-    if(e.state!=='verifying'||e.claudeQueuedAt!==undefined||queued)continue;
-   }else if(typeof r.uuid!=='string'||!r.uuid||claimed.has(r.uuid))continue;
 
-   // Identical write offsets cannot disambiguate competing submissions.
+   // Use byte membership to limit possible owners and time to veto stale rows.
    let competingRank=0;
    for(const peer of peers){
+    if(precedesWrite(at,peer.entry))continue;
     const overlaps=peer.window.start<=row.offset&&row.end<=peer.window.end;
     if(overlaps||peer.window.start===window.start)competingRank=Math.max(competingRank,deliveryReceiptRank(peer.entry,receipt));
    }
    const rank=deliveryReceiptRank(e,receipt);
-   if(receipt.enqueue){
-    queued=rank>competingRank;
-    continue;
-   }
-   const known=candidates.get(r.uuid);
-   if(rank||competingRank)candidates.set(r.uuid,{uuid:r.uuid,rank:Math.max(rank,known?.rank??0),competingRank:Math.max(competingRank,known?.competingRank??0)});
+   const matches=enqueue?queueEvents:candidates;
+   // UUID-less enqueue records count individually by their JSONL position.
+   const key=r.uuid??row.offset,known=matches.get(key);
+   if(rank||competingRank)matches.set(key,{uuid:r.uuid,rank:Math.max(rank,known?.rank??0),competingRank:Math.max(competingRank,known?.competingRank??0)});
   }
-  // Reserve stronger matches before considering the unique lower-confidence
-  // candidate. Repeated views or copies of a UUID count as one candidate.
-  const eligible=[...candidates.values()].filter(x=>x.rank>0&&x.rank>=x.competingRank);
-  const bestRank=eligible.reduce((highest,x)=>Math.max(highest,x.rank),0);
-  const best=eligible.filter(x=>x.rank===bestRank);
-  const selected=bestRank===EXACT_RECEIPT?best.find(x=>x.rank>x.competingRank)
-   :best.length===1&&best[0].rank>best[0].competingRank?best[0]:undefined;
-  if(selected){
+
+  const selected=preferredReceipt(candidates,{preferExact:true});
+  const now=this.now();
+  if(selected?.rank!==EXACT_RECEIPT&&e.state==='verifying'){
+   const queued=preferredReceipt(queueEvents);
+   if(queued&&e.claudeQueuedAt===undefined){
+    e.originalVerifyDeadline=e.verifyDeadline;
+    e.claudeQueuedAt=now;e.verifyDeadline=now+1800000;e.reason='';
+    this.render(e,{force:true});this.save();
+   }else if(!queued&&queueEvents.size&&e.claudeQueuedAt!==undefined){
+    // Later queue records can invalidate an extension granted on an earlier scan.
+    e.verifyDeadline=e.originalVerifyDeadline??e.attemptAt+this.verifyMs;
+    delete e.originalVerifyDeadline;delete e.claudeQueuedAt;this.queuedChecks.delete(e.id);
+    this.render(e,{force:true});this.save();
+   }
+  }
+  // An open window can still receive an exact record. Recompute weak evidence
+  // from the transcript at closure without claiming or persisting a provisional UUID.
+  const windowClosed=e.state!=='writing'&&(now>=e.verifyDeadline||Number.isFinite(window.end));
+  if(selected&&(selected.rank===EXACT_RECEIPT||windowClosed)){
    Object.defineProperty(this.state.recordMap,selected.uuid,{value:e.id,enumerable:true,configurable:true,writable:true});
    e.recordId=selected.uuid;
    if(settle)this.settle(e,'delivered');else this.save();
    return true;
-  }
-  if(queued){
-   e.claudeQueuedAt=this.now();e.verifyDeadline=e.claudeQueuedAt+1800000;e.reason='';
-   this.render(e,{force:true});this.save();
   }
   return false;
  }

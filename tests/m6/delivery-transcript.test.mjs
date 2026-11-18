@@ -27,19 +27,20 @@ const systemCommand = (name, args) => ({
   type: 'system', subtype: 'local_command', uuid: 'receipt', sessionId: 'session', content: command(name, args),
 });
 
-function fixture(t) {
+function fixture(t, {verifyMs = 20} = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'delivery-transcript-'));
   const transcriptPath = path.join(directory, 'transcript.jsonl');
   fs.writeFileSync(transcriptPath, '');
   let now = 1000;
   let ready = true;
-  const writes = [], updates = [], queues = [];
+  const writes = [], updates = [], queues = [], errors = [];
   const open = () => {
     const queue = new DeliveryQueue({
-      directory, terminalId: 'terminal', runId: 'run', verifyMs: 20,
+      directory, terminalId: 'terminal', runId: 'run', verifyMs,
       now: () => now, pause: async () => {},
       inspect: async () => ({ready, reason: ready ? 'ready' : 'ended', transcriptPath, sessionId: 'session'}),
       write: async (_id, data) => { writes.push(data); }, emit: update => updates.push(update),
+      log: (event, data) => { if (event === 'delivery-verify-error') errors.push(data.error); },
     });
     queue.kick = () => {};
     queues.push(queue);
@@ -60,7 +61,7 @@ function fixture(t) {
   };
   const append = (...rows) => fs.appendFileSync(transcriptPath, rows.map(row => JSON.stringify(row) + '\n').join(''));
   return {
-    queue, directory, transcriptPath, writes, updates, open, enqueue, send, append,
+    queue, directory, transcriptPath, writes, updates, errors, open, enqueue, send, append,
     advance: ms => { now += ms; }, end: () => { ready = false; },
   };
 }
@@ -70,15 +71,22 @@ function matched(h, entry, uuid = 'receipt') {
   assert.equal(entry.recordId, uuid);
   assert.equal(h.queue.state.recordMap[uuid], entry.id);
 }
+async function reachDeadline(h, entry) {
+  assert.equal(entry.state, 'verifying');
+  assert.equal(entry.recordId, undefined);
+  h.advance(entry.verifyDeadline - h.queue.now());
+  await h.queue.step();
+}
 async function verify(t, body, records, uuid, options = {}) {
   const h = fixture(t);
   const entry = await h.send(body, 'send', options.paths);
   if (options.storedBody !== undefined) entry.body = options.storedBody;
   h.append(...records);
   await h.queue.step();
+  if (!uuid || options.waitForWeak) await reachDeadline(h, entry);
   if (uuid) matched(h, entry, uuid);
   else {
-    assert.equal(entry.state, 'verifying');
+    assert.equal(entry.state, 'unverified');
     assert.equal(entry.recordId, undefined);
     assert.deepEqual(Object.keys(h.queue.state.recordMap), []);
   }
@@ -99,8 +107,10 @@ test('01 missing U+200B in three sanitized incident shapes preserves submitted a
     const ledger = JSON.parse(fs.readFileSync(h.queue.file, 'utf8'));
     assert.equal(ledger.entries[0].body, raw);
     assert.equal(ledger.entries[0].display, raw);
+    assert.deepEqual(Object.keys(ledger.recordMap), []);
+    await reachDeadline(h, entry);
     matched(h, entry);
-    assert.deepEqual(Object.keys(ledger.recordMap), ['receipt']);
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(h.queue.file, 'utf8')).recordMap), ['receipt']);
     h.queue.replay();
     assert.equal(h.updates.findLast(update => update.sessionUpdate === 'user_message_chunk').content.text, raw);
   });
@@ -164,6 +174,7 @@ test('08 UUID-less enqueue only extends verification, then a human queued_comman
     h.append(queued('ab'));
     h.advance(5000);
     await h.queue.step();
+    await reachDeadline(h, entry);
     matched(h, entry, 'queued-receipt');
   }
 });
@@ -174,18 +185,19 @@ test('09 user strings and LF text blocks and both full wrappers are decoded for 
   await verify(t, text, [user([{type: 'text', text: 'a '}, {type: 'text', text: ' b'}, {type: 'text', text: ''}])], 'receipt');
   for (const format of [wrapper, raw => '\n\n' + wrapper(raw) + '\n']) {
     await verify(t, text, [user(format(text)), user(text)], 'receipt');
-    await verify(t, text, [user(format(text))], 'receipt');
+    await verify(t, text, [user(format(text))], 'receipt', {waitForWeak: true});
     const h = fixture(t);
     const entry = await h.send('a' + zw + ' \n b\n');
     h.append(enqueueRecord(format(text)));
     await h.queue.step();
     assert.equal(entry.claudeQueuedAt, 1000);
     h.append(queued(format(text)));
-    assert.equal(h.queue.displayRecord(queued(format(text))), entry);
+    assert.equal(h.queue.displayRecord(queued(format(text))), undefined);
+    await reachDeadline(h, entry);
     matched(h, entry, 'queued-receipt');
     assert.deepEqual(Object.keys(h.queue.state.recordMap), ['queued-receipt']);
   }
-  await verify(t, 'a' + zw + 'b', [user(wrapper('ab')), user('ab')], 'receipt');
+  await verify(t, 'a' + zw + 'b', [user(wrapper('ab')), user('ab')], 'receipt', {waitForWeak: true});
 });
 
 test('10 literal tags still match exactly, malformed, nested and partial wrappers stay literal', async t => {
@@ -223,7 +235,7 @@ test('11 slash commands require exact command and argument text and trusted tran
 test('12 only the caption may lose U+200B while the complete generated path suffix stays exact', async t => {
   const [a, b] = [path.join(os.tmpdir(), 'a' + zw + 'b.png'), path.join(os.tmpdir(), 'second.png')];
   const payload = (caption, files) => caption + '\n' + files.map(file => '（附图：' + file + '）').join('\n');
-  await verify(t, 'cap' + zw + 'tion', [user(payload('caption', [a, b]))], 'receipt', {paths: [a, b]});
+  await verify(t, 'cap' + zw + 'tion', [user(payload('caption', [a, b]))], 'receipt', {paths: [a, b], waitForWeak: true});
   for (const paths of [[a.replace(zw, ''), b], [b, a], [a, b + '.different']]) {
     await verify(t, 'caption', [user(payload('caption', paths))], undefined, {paths: [a, b]});
   }
@@ -234,7 +246,7 @@ test('13 prefers exact UUIDs, rejects ambiguous UUIDs and overlapping sends, and
   const body = 'a' + zw + 'bc';
   await verify(t, body, [user('abc', 'loose'), user(body)], 'receipt');
   await verify(t, body, [user('abc'), user('abc', 'ambiguous')]);
-  await verify(t, body, [user('abc', 'loose'), user(wrapper(body))], 'receipt');
+  await verify(t, body, [user('abc', 'loose'), user(wrapper(body))]);
   for (const [otherText, expected] of [['ab' + zw + 'c', null], ['abc', 'second']]) {
     const h = fixture(t);
     const first = await h.send(body, 'first');
@@ -248,6 +260,8 @@ test('13 prefers exact UUIDs, rejects ambiguous UUIDs and overlapping sends, and
       assert.equal(h.queue.displayRecord(user('abc')), undefined);
       assert.equal(first.claudeQueuedAt, undefined);
       assert.equal(second.claudeQueuedAt, undefined);
+      h.advance(20);
+      assert.equal(h.queue.displayRecord(user('abc')), undefined);
     } else {
       assert.equal(h.queue.displayRecord(user('abc')), second);
     }
@@ -257,11 +271,11 @@ test('13 prefers exact UUIDs, rejects ambiguous UUIDs and overlapping sends, and
   const h = fixture(t);
   const first = await h.send(body, 'first');
   h.append(user('abc', 'first-receipt'));
-  await h.queue.step();
+  await reachDeadline(h, first);
   matched(h, first, 'first-receipt');
   const second = await h.send('ab' + zw + 'c', 'second');
   h.append(user('abc', 'second-receipt'));
-  await h.queue.step();
+  await reachDeadline(h, second);
   matched(h, second, 'second-receipt');
 });
 
@@ -283,7 +297,7 @@ test('14 requires a complete main-chain, same-session, unclaimed UUID within the
   await h.queue.step();
   assert.equal(entry.state, 'verifying');
   fs.appendFileSync(h.transcriptPath, '\n');
-  await h.queue.step();
+  await reachDeadline(h, entry);
   matched(h, entry);
 
   const split = fixture(t);
@@ -294,7 +308,7 @@ test('14 requires a complete main-chain, same-session, unclaimed UUID within the
   await split.queue.step();
   assert.equal(midline.state, 'verifying');
   split.append(user('abc'));
-  await split.queue.step();
+  await reachDeadline(split, midline);
   matched(split, midline);
 
   const next = fixture(t);
@@ -352,4 +366,122 @@ test('15 polling, late display and restart use one claim; actual timeout and exi
   h.append(user('ab', 'after-exit'));
   assert.equal(reopened.displayRecord(user('ab', 'after-exit')), undefined);
   assert.equal(expired.state, 'expired');
+});
+
+const at = time => ({timestamp: new Date(time).toISOString()});
+
+test('A1 exact user receipt arrives on the next scan within original deadline', async t => {
+  for (const weak of ['AB', wrapper('A' + zw + 'B')]) {
+    const h = fixture(t, {verifyMs: 20000});
+    const entry = await h.send('A' + zw + 'B', 'first');
+    h.append(user(weak, 'other', at(1000)));
+    h.advance(1000);
+    await h.queue.step();
+    assert.equal(entry.state, 'verifying');
+    assert.deepEqual(h.queue.state.recordMap, {});
+    const exact = user('A' + zw + 'B', 'ours', at(3000));
+    h.append(exact);
+    h.advance(1000);
+    assert.equal(h.queue.displayRecord(exact), entry);
+    await h.queue.step();
+    matched(h, entry, 'ours');
+    assert.deepEqual(h.queue.state.recordMap, {ours: 'first'});
+  }
+});
+
+test('A2 two distinct lossy enqueue events must not lengthen the deadline', async t => {
+  const event = uuid => enqueueRecord('AB', {uuid});
+  for (const events of [
+    [event('event-a'), event('event-b')],
+    [event(), event()],
+    [event('event-a'), enqueueRecord(wrapper('A' + zw + 'B'), {uuid: 'wrapped-event'})],
+  ]) {
+    const h = fixture(t, {verifyMs: 20000});
+    const entry = await h.send('A' + zw + 'B', 'first');
+    h.append(...events);
+    await h.queue.step();
+    assert.equal(entry.verifyDeadline, 21000);
+    assert.equal(entry.claudeQueuedAt, undefined);
+    await reachDeadline(h, entry);
+    assert.equal(entry.state, 'unverified');
+  }
+
+  const h = fixture(t, {verifyMs: 20000});
+  const entry = await h.send('A' + zw + 'B', 'first');
+  h.append(event('event-a'), event('event-a'));
+  await h.queue.step();
+  assert.equal(entry.verifyDeadline, 1801000);
+  assert.equal(entry.claudeQueuedAt, 1000);
+  await h.queue.close();
+  const reopened = h.open();
+  const reloaded = reopened.findEntry(entry.id);
+  h.append(event('event-b'));
+  h.advance(5000);
+  await reopened.step();
+  assert.equal(reloaded.verifyDeadline, 21000);
+  assert.equal(reloaded.claudeQueuedAt, undefined);
+  h.advance(15000);
+  await reopened.step();
+  assert.equal(reloaded.state, 'unverified');
+});
+
+test('A3 stale receipt timestamp predates second submit and exactly matches outstanding first send', async t => {
+  for (const secondBody of ['A' + zw + 'B', 'AB']) {
+    const h = fixture(t, {verifyMs: 20000});
+    const first = await h.send('AB', 'first');
+    h.append({type: 'progress', sessionId: 'session', uuid: 'activity'});
+    h.advance(20001);
+    await h.queue.step();
+    assert.equal(first.state, 'unverified');
+    const second = await h.send(secondBody, 'second');
+    assert.ok(second.startOffset > first.startOffset);
+    assert.equal(second.attemptAt, 21001);
+    h.append(user('AB', 'from-first', at(1200)));
+    await h.queue.step();
+    await reachDeadline(h, second);
+    assert.equal(second.state, 'unverified');
+    assert.deepEqual(h.queue.state.recordMap, {});
+    const current = user(secondBody, 'from-second', at(second.attemptAt));
+    h.append(current);
+    assert.equal(h.queue.displayRecord(current), second);
+    matched(h, second, 'from-second');
+    assert.equal(first.recordId, undefined);
+  }
+});
+
+test('A4 valid exact receipt survives a subsequent unrelated malformed UUID-less command row', async t => {
+  const malformed = {
+    type: 'system', subtype: 'local_command', sessionId: 'session', message: {content: [null]},
+  };
+  const h = fixture(t);
+  const entry = await h.send('A' + zw + 'B', 'first');
+  h.append(user(entry.body, 'exact'), malformed, {...malformed, uuid: 'malformed-command'});
+  await h.queue.step();
+  matched(h, entry, 'exact');
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual(h.queue.state.recordMap, {exact: 'first'});
+
+  const bad = fixture(t);
+  const other = await bad.send('42', 'first');
+  bad.append(user([{type: 'text', text: 42}], 'malformed-block'));
+  await bad.queue.step();
+  assert.equal(other.state, 'verifying');
+  assert.deepEqual(bad.queue.state.recordMap, {});
+  assert.deepEqual(bad.errors, []);
+  bad.append(user('42', 'valid'));
+  await bad.queue.step();
+  matched(bad, other, 'valid');
+
+  const broken = fixture(t);
+  const target = await broken.send('before\uFFFDafter', 'first');
+  const row = JSON.stringify(user('before|invalid|after', 'invalid-utf8')).split('|invalid|');
+  fs.appendFileSync(broken.transcriptPath, Buffer.concat([
+    Buffer.from(row[0]), Buffer.from([0xff]), Buffer.from(row[1] + '\n'),
+  ]));
+  await broken.queue.step();
+  assert.equal(target.state, 'verifying');
+  assert.deepEqual(broken.errors, []);
+  broken.append(user(target.body, 'valid'));
+  await broken.queue.step();
+  matched(broken, target, 'valid');
 });

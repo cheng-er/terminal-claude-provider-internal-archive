@@ -18,15 +18,25 @@ function unwrapReceipt(text) {
   return match[2];
 }
 
+export const isEnqueueReceipt = record => record.type === 'queue-operation' && record.operation === 'enqueue';
+
+function validContent(content) {
+  return typeof content === 'string' || Array.isArray(content) && content.every(block =>
+    block && typeof block.type === 'string' && (block.type !== 'text' || typeof block.text === 'string'));
+}
+
 export function transcriptReceipt(record) {
-  const enqueue = record.type === 'queue-operation' && record.operation === 'enqueue';
-  const systemCommand = localCommand(record);
-  if (systemCommand) return {raw: systemCommand.text};
+  const content = record.message?.content ?? record.content;
+  if (record.type === 'system' && record.subtype === 'local_command') {
+    if (!validContent(content)) return null;
+    const command = localCommand(record);
+    return command && {raw: command.text};
+  }
 
   const human = !record.isMeta && !record.isCompactSummary &&
     (!Object.hasOwn(record, 'origin') || record.origin?.kind === 'human');
   let raw, hasUserText;
-  if (enqueue) {
+  if (isEnqueueReceipt(record)) {
     raw = record.content;
     hasUserText = human;
   } else if (record.type === 'attachment' && record.attachment?.type === 'queued_command' &&
@@ -34,20 +44,17 @@ export function transcriptReceipt(record) {
     raw = record.attachment.prompt;
     hasUserText = human;
   } else if (record.type === 'user') {
-    const content = record.message?.content ?? record.content;
-    if (typeof content !== 'string' && !Array.isArray(content)) return null;
-    if (Array.isArray(content) && content.some(block => block == null)) return null;
+    if (!validContent(content) || record.message?.role != null && record.message.role !== 'user') return null;
     raw = userContentText(content, false);
-    hasUserText = human && (!record.message?.role || record.message.role === 'user') &&
-      (!Array.isArray(content) || content.some(block => block?.type === 'text' && typeof block.text === 'string') &&
-        !content.some(block => block.type === 'tool_result' || block.type === 'text' && typeof block.text !== 'string'));
+    hasUserText = human && (!Array.isArray(content) || content.some(block => block.type === 'text') &&
+      !content.some(block => block.type === 'tool_result'));
   }
   if (typeof raw !== 'string') return null;
 
   const decoded = unwrapReceipt(raw);
   hasUserText = hasUserText && !internalText.test(raw) && (decoded === null || !internalText.test(decoded));
   // Legacy user command tags alone cannot establish command provenance.
-  return {raw, decoded, hasUserText, enqueue};
+  return {raw, decoded, hasUserText};
 }
 
 function losesZeroWidthSpace(expected, observed) {
