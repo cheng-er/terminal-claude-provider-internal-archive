@@ -8,7 +8,7 @@ function harness(t){
  let q=new DeliveryQueue(options);
  t.after(async()=>{await q.close();});
  const enqueue=(body='hello',id=randomUUID(),extra={})=>{const e=q.enqueue({prompt:[{type:'text',text:body}],messageId:id,...extra})[0];clearTimeout(q.timer);q.timer=null;return e;};
- return {get q(){return q;},updates,writes,file,enqueue,advance:ms=>time+=ms,cards:()=>updates.filter(u=>u.toolCallId),record:(e,type='user')=>fs.appendFileSync(file,JSON.stringify(type==='queue-operation'?{type,operation:'enqueue',content:e.body,sessionId:'s'}:{type,uuid:randomUUID(),sessionId:'s',message:{content:e.body}})+'\n'),reload:async()=>{await q.close();q=new DeliveryQueue(options);updates.length=0;q.replay();}};
+ return {get q(){return q;},updates,writes,file,enqueue,advance:ms=>time+=ms,cards:()=>updates.filter(u=>u.toolCallId),record:(e,type='user')=>fs.appendFileSync(file,JSON.stringify(type==='queue-operation'?{type,operation:'enqueue',content:e.body,sessionId:'s',timestamp:new Date(time).toISOString()}:{type,uuid:randomUUID(),sessionId:'s',message:{content:e.body}})+'\n'),reload:async()=>{await q.close();q=new DeliveryQueue(options);updates.length=0;q.replay();}};
 }
 test('M5-7 B quick verified text emits no receipt through replay duplicate and reload',async t=>{
  const h=harness(t),e=h.enqueue();assert.equal(h.cards().length,0);await h.q.step();h.advance(2999);h.record(e);await h.q.step();assert.equal(e.state,'delivered');assert.equal(h.cards().length,0);assert.ok(e.recordId);h.q.replay();h.enqueue('hello',e.id);assert.equal(h.cards().length,0);await h.reload();assert.equal(h.cards().length,0);assert.ok(h.q.findEntry(e.id).recordId);
