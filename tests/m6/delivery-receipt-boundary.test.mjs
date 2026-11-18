@@ -8,20 +8,20 @@ const zw='\u200B', body='A'+zw+'B', secondBody='AB'+zw;
 const user=(uuid,content,ms)=>({type:'user',sessionId:'session',uuid,message:{role:'user',content},
   ...(ms===undefined?{}:{timestamp:new Date(ms).toISOString()})});
 const meta={type:'progress',sessionId:'session',uuid:'marker'};
-function fixture(t,{fresh=false}={}) {
+function fixture(t,{fresh=false,inputInvalidated=()=>false}={}) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r1-'));
   const file=path.join(dir,'synthetic.jsonl');
   if(!fresh)fs.writeFileSync(file,'');
   let now=1000;
-  const log=[];
+  const log=[],writes=[];
   const q=new DeliveryQueue({directory:dir,terminalId:'t',runId:'r',verifyMs:20000,
-    now:()=>now,pause:async()=>{},write:async()=>{},emit:()=>{},
+    now:()=>now,inputInvalidated,pause:async()=>{},write:async(_id,data)=>{writes.push(data);},emit:()=>{},
     inspect:async()=>({ready:true,reason:'ready',sessionId:'session',transcriptPath:file,awaitingTranscript:fresh}),
     log:(event,detail)=>log.push([now,event,detail])});
   q.kick=()=>{};
   t.after(async()=>{await q.close();fs.rmSync(dir,{recursive:true,force:true});});
   const queue=(text,id)=>q.enqueue({prompt:[{type:'text',text}],messageId:id})[0];
-  return {q,file,dir,log,queue,time:ms=>{assert(ms>=now);now=ms;},
+  return {q,file,dir,log,writes,queue,time:ms=>{assert(ms>=now);now=ms;},
     send:async(text,id='one')=>{const e=queue(text,id);await q.step();assert.equal(e.state,'verifying');return e;},
     append:(...rows)=>fs.appendFileSync(file,rows.map(r=>JSON.stringify(r)+'\n').join(''))};
 }
@@ -87,7 +87,8 @@ for(const timing of ['absent','tied-with-new-submit'])test('B7 crossed late rece
 test('B9 two simultaneously verifying restored entries, interleaved lossy human and queued receipts',async t=>{
   const h=fixture(t),a=await h.send(body,'one'),b=h.queue(secondBody,'two');
   Object.assign(b,{state:'verifying',attemptAt:1100,startOffset:a.startOffset,
-    sessionId:a.sessionId,transcriptPath:h.file,verifyDeadline:21100});
+    sessionId:a.sessionId,transcriptPath:h.file,transcriptIdentity:a.transcriptIdentity,
+    verifyDeadline:21100,writtenVerifyDeadline:21100});
   h.q.save();await h.q.close();
   let now=2000;
   const q=new DeliveryQueue({directory:h.dir,terminalId:'t',runId:'r',now:()=>now,verifyMs:20000,
@@ -170,5 +171,99 @@ test('R3 a prior unconfirmed raw match remains plausible across transcript rotat
   const b=await h.send(body,'two');
   h.append(user('from-outstanding-first','AB',b.attemptAt));
   h.time(b.verifyDeadline+1);await h.q.step();unclaimed(b);
+  assert.deepEqual(h.q.state.recordMap,{});
+});
+
+test('T1 zero PTY writes after pre-paste disconnect prevent a weak claim after reconnect and restart',async t=>{
+  let invalidated=true;
+  const h=fixture(t,{inputInvalidated:()=>invalidated}),e=h.queue(body,'send');
+  await h.q.step();
+  assert.deepEqual(h.writes,[]);
+  unclaimed(e);
+  assert.match(e.reason,/写入前连接或身份已失效/);
+  invalidated=false;
+  h.time(10000);
+  const retry=user('manual-retry','AB',10000);
+  h.append(retry);
+  assert.equal(h.q.displayRecord(retry),undefined);
+  h.time(21001);
+  const activity={type:'assistant',sessionId:'session',uuid:'next-record',timestamp:new Date(21001).toISOString()};
+  h.append(activity);
+  h.q.displayRecord(activity);
+  unclaimed(e);
+  assert.deepEqual(h.q.state.recordMap,{});
+  await h.q.close();
+  const q=reopen(t,h,()=>61000);
+  assert.equal(q.displayRecord(retry),undefined);
+  unclaimed(q.findEntry('send'));
+  assert.deepEqual(q.state.recordMap,{});
+});
+
+test('T2 closed no-evidence window leaves a post-deadline manual retry independent',async t=>{
+  const h=fixture(t),e=await h.send(body,'send');
+  assert.deepEqual(h.writes,['\x1b[200~'+body+'\x1b[201~','\r']);
+  assert.equal(e.verifyDeadline,21000);
+  h.time(21001);await h.q.step();unclaimed(e);
+  h.time(61000);
+  const retry=user('manual-after-timeout','AB',61000);
+  h.append(retry);
+  assert.equal(h.q.displayRecord(retry),undefined);
+  unclaimed(e);
+  assert.deepEqual(h.q.state.recordMap,{});
+});
+
+test('T3 a receipt generated inside the window still binds when first read after timeout',async t=>{
+  for(const recordedAt of [1400,21000]){
+    const h=fixture(t),e=await h.send(body,'send');
+    h.time(21001);await h.q.step();unclaimed(e);
+    h.time(61000);
+    const reply=user('actually-from-send','AB',recordedAt);
+    h.append(reply);
+    assert.equal(h.q.displayRecord(reply),e);
+    assert.equal(e.state,'delivered');
+    assert.equal(e.recordId,reply.uuid);
+    assert.equal(e.cardSnapshot.rawInput.reconciled,true);
+    assert.deepEqual(h.q.state.recordMap,{'actually-from-send':'send'});
+  }
+});
+
+test('T2 a missing timestamp leaves weak text unconfirmed and permits a raw receipt',async t=>{
+  const h=fixture(t),e=await h.send(body);
+  h.append(user('untimed-weak','AB'));
+  h.time(21001);await h.q.step();unclaimed(e);
+  const exact=user('untimed-exact',body);
+  h.append(exact);
+  assert.equal(h.q.displayRecord(exact),e);
+  assert.equal(e.recordId,exact.uuid);
+  assert.deepEqual(h.q.state.recordMap,{'untimed-exact':e.id});
+});
+
+test('T2 restart can renew polling without widening the written receipt time window',async t=>{
+  const h=fixture(t),e=await h.send(body);
+  assert.equal(e.verifyDeadline,21000);
+  await h.q.close();
+  let now=10000;
+  const q=reopen(t,h,()=>now),restored=q.findEntry(e.id);
+  assert.equal(restored.verifyDeadline,30000);
+  now=25000;
+  h.append(user('during-recovery-only','AB',25000));
+  await q.step();pending(restored);
+  now=30001;
+  await q.step();unclaimed(restored);
+  assert.deepEqual(q.state.recordMap,{});
+});
+
+test('T2 revoking a queue extension also revokes time eligibility in the same scan',async t=>{
+  const h=fixture(t),e=await h.send(body);
+  const event=(uuid,time)=>({type:'queue-operation',operation:'enqueue',sessionId:'session',
+    uuid,timestamp:new Date(time).toISOString(),content:'AB'});
+  h.time(1400);
+  h.append(event('first-enqueue',1400));
+  await h.q.step();pending(e);
+  assert.equal(e.verifyDeadline,1801400);
+  h.time(25000);
+  h.append(event('second-enqueue',1500),user('past-original-cutoff','AB',25000));
+  await h.q.step();unclaimed(e);
+  assert.equal(e.verifyDeadline,21000);
   assert.deepEqual(h.q.state.recordMap,{});
 });

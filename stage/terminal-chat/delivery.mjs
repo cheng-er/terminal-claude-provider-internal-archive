@@ -68,6 +68,15 @@ const awaitingReceipt=e=>!e.transcriptInvalidated&&unresolvedReceipt(e);
 const receiptDecoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
 const validReceiptId=id=>typeof id==='string'&&/\S/u.test(id);
 const precedesWrite=(at,e)=>Number.isFinite(at)&&Number.isFinite(e.attemptAt)&&at<e.attemptAt;
+function weakReceiptInWindow(e,at){
+ const deadline=e.claudeQueuedAt===undefined?e.writtenVerifyDeadline:e.verifyDeadline;
+ return Number.isFinite(e.writtenVerifyDeadline)&&Number.isFinite(e.attemptAt)&&at>=e.attemptAt&&at<=deadline;
+}
+function addReceiptCandidate(candidates,key,uuid,rank,competingRank){
+ if(!rank&&!competingRank)return;
+ const known=candidates.get(key);
+ candidates.set(key,{uuid,rank:Math.max(rank,known?.rank??0),competingRank:Math.max(competingRank,known?.competingRank??0)});
+}
 function preferredReceipt(candidates,{preferExact=false}={}){
  const eligible=[...candidates.values()].filter(x=>x.rank>0&&x.rank>=x.competingRank);
  // Raw equality takes precedence for a delivery. Every other observed
@@ -329,7 +338,7 @@ export class DeliveryQueue{
    return other.start===window.start||other.start<window.end&&other.end>window.start?[{entry,window:other}]:[];
   });
   const claimed=new Set([...Object.keys(this.state.recordMap),...all.map(entry=>entry.recordId)]);
-  const candidates=new Map(),queueEvents=new Map();
+  const candidates=new Map(),queueEvents=new Map(),weakCandidates=[];
   for(const row of this.receipts(e,window)){
    const r=row.record;
    if(r.sessionId!==e.sessionId||r.isSidechain)continue;
@@ -353,16 +362,21 @@ export class DeliveryQueue{
    for(const peer of peers){
     if(precedesWrite(at,peer.entry))continue;
     const overlaps=peer.window.start<=row.offset&&row.end<=peer.window.end;
-    if(overlaps||peer.window.start===window.start)competingRank=Math.max(competingRank,deliveryReceiptRank(peer.entry,receipt));
+    if(!overlaps&&peer.window.start!==window.start)continue;
+    const peerRank=deliveryReceiptRank(peer.entry,receipt);
+    if(enqueue||peerRank===EXACT_RECEIPT||weakReceiptInWindow(peer.entry,at))competingRank=Math.max(competingRank,peerRank);
    }
-   const matches=enqueue?queueEvents:candidates;
-   // UUID-less enqueue records count individually by their JSONL position.
-   const key=r.uuid??row.offset,known=matches.get(key);
-   if(rank||competingRank)matches.set(key,{uuid:r.uuid,rank:Math.max(rank,known?.rank??0),competingRank:Math.max(competingRank,known?.competingRank??0)});
+   if(enqueue){
+    // UUID-less enqueue records count individually by their JSONL position.
+    addReceiptCandidate(queueEvents,r.uuid??row.offset,r.uuid,rank,competingRank);
+   }else{
+    if(rank>0&&rank<EXACT_RECEIPT)weakCandidates.push({uuid:r.uuid,rank,at});
+    addReceiptCandidate(candidates,r.uuid,r.uuid,rank===EXACT_RECEIPT?rank:0,competingRank);
+   }
   }
 
-  const selected=preferredReceipt(candidates,{preferExact:true});
-  if(selected?.rank!==EXACT_RECEIPT&&e.state==='verifying'){
+  const exact=preferredReceipt(candidates,{preferExact:true});
+  if(!exact&&e.state==='verifying'){
    const queued=preferredReceipt(queueEvents);
    if(queued&&e.claudeQueuedAt===undefined){
     e.originalVerifyDeadline=e.verifyDeadline;
@@ -375,6 +389,11 @@ export class DeliveryQueue{
     this.render(e,{force:true});this.save();
    }
   }
+  // Apply the event-time bound after granting or revoking any queue extension.
+  if(!exact)for(const {uuid,rank,at} of weakCandidates){
+   if(weakReceiptInWindow(e,at))addReceiptCandidate(candidates,uuid,uuid,rank,0);
+  }
+  const selected=exact??preferredReceipt(candidates,{preferExact:true});
   // An open window can still receive an exact record. Recompute weak evidence
   // from the transcript at closure without claiming or persisting a provisional UUID.
   const windowClosed=e.state!=='writing'&&(receiptDeadlinePassed(e,scanAt)||Number.isFinite(window.end));
@@ -463,6 +482,9 @@ export class DeliveryQueue{
     const lineStabilityMs=0,enterDelayMs=500+Math.ceil(bytes/(process.platform==='win32'?64:4096))+lines*lineStabilityMs;
     if(this.inputInvalidated())throw Error('写入前连接或身份已失效');
     await this.write(this.terminalId,paste);
+    // Successful paste supplies positive write evidence and the original weak
+    // receipt cutoff. Recovery can renew the poll deadline without moving this cutoff.
+    e.writtenVerifyDeadline=e.verifyDeadline;
     await this.pause(enterDelayMs);
     // Paste is the write boundary: finish the submission even during cancel.
     // Only cached positive identity/connection invalidation may stop this unit.

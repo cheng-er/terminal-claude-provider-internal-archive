@@ -7,6 +7,7 @@ import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
 
 const zw = '\u200B';
+const at = time => ({timestamp: new Date(time).toISOString()});
 const user = (content, uuid = 'receipt', fields = {}) => ({
   type: 'user', uuid, sessionId: 'session', message: {role: 'user', content}, ...fields,
 });
@@ -60,8 +61,9 @@ function fixture(t, {verifyMs = 20} = {}) {
     return entry;
   };
   const append = (...rows) => fs.appendFileSync(transcriptPath, rows.map(row => JSON.stringify(row) + '\n').join(''));
+  const appendTimed = (...rows) => append(...rows.map(row => row === null ? row : {...at(now), ...row}));
   return {
-    queue, directory, transcriptPath, writes, updates, errors, open, enqueue, send, append,
+    queue, directory, transcriptPath, writes, updates, errors, open, enqueue, send, append, appendTimed,
     advance: ms => { now += ms; }, end: () => { ready = false; },
   };
 }
@@ -81,7 +83,7 @@ async function verify(t, body, records, uuid, options = {}) {
   const h = fixture(t);
   const entry = await h.send(body, 'send', options.paths);
   if (options.storedBody !== undefined) entry.body = options.storedBody;
-  h.append(...records);
+  h.appendTimed(...records);
   await h.queue.step();
   if (!uuid || options.waitForWeak) await reachDeadline(h, entry);
   if (uuid) matched(h, entry, uuid);
@@ -101,7 +103,7 @@ test('01 missing U+200B in three sanitized incident shapes preserves submitted a
   ]) await t.test('01 preserves a sample with ' + count + ' U+200B', async sample => {
     const h = fixture(sample);
     const entry = await h.send(raw);
-    h.append(user(seen));
+    h.appendTimed(user(seen));
     await h.queue.step();
     assert.deepEqual(h.writes, ['\x1b[200~' + raw + '\x1b[201~', '\r']);
     const ledger = JSON.parse(fs.readFileSync(h.queue.file, 'utf8'));
@@ -171,8 +173,8 @@ test('08 UUID-less enqueue only extends verification, then a human queued_comman
     assert.equal(entry.verifyDeadline, 1000 + 1800000);
     assert.equal(entry.claudeQueuedAt, 1000);
     assert.deepEqual(Object.keys(h.queue.state.recordMap), []);
-    h.append(queued('ab'));
     h.advance(5000);
+    h.appendTimed(queued('ab'));
     await h.queue.step();
     await reachDeadline(h, entry);
     matched(h, entry, 'queued-receipt');
@@ -191,7 +193,7 @@ test('09 user strings and LF text blocks and both full wrappers are decoded for 
     h.append(enqueueRecord(format(text)));
     await h.queue.step();
     assert.equal(entry.claudeQueuedAt, 1000);
-    h.append(queued(format(text)));
+    h.appendTimed(queued(format(text)));
     assert.equal(h.queue.displayRecord(queued(format(text))), undefined);
     await reachDeadline(h, entry);
     matched(h, entry, 'queued-receipt');
@@ -253,9 +255,10 @@ test('13 prefers exact UUIDs, rejects ambiguous UUIDs and overlapping sends, and
     const second = h.enqueue(otherText, 'second');
     Object.assign(second, {
       state: 'verifying', startOffset: first.startOffset, sessionId: first.sessionId,
-      transcriptPath: h.transcriptPath, verifyDeadline: first.verifyDeadline,
+      transcriptPath: h.transcriptPath, transcriptIdentity: first.transcriptIdentity,
+      attemptAt: first.attemptAt, verifyDeadline: first.verifyDeadline, writtenVerifyDeadline: first.verifyDeadline,
     });
-    h.append(enqueueRecord('abc'), user('abc'));
+    h.appendTimed(enqueueRecord('abc'), user('abc'));
     if (!expected) {
       assert.equal(h.queue.displayRecord(user('abc')), undefined);
       assert.equal(first.claudeQueuedAt, undefined);
@@ -270,11 +273,11 @@ test('13 prefers exact UUIDs, rejects ambiguous UUIDs and overlapping sends, and
   }
   const h = fixture(t);
   const first = await h.send(body, 'first');
-  h.append(user('abc', 'first-receipt'));
+  h.appendTimed(user('abc', 'first-receipt'));
   await reachDeadline(h, first);
   matched(h, first, 'first-receipt');
   const second = await h.send('ab' + zw + 'c', 'second');
-  h.append(user('abc', 'second-receipt'));
+  h.appendTimed(user('abc', 'second-receipt'));
   await reachDeadline(h, second);
   matched(h, second, 'second-receipt');
 });
@@ -284,7 +287,7 @@ test('14 requires a complete main-chain, same-session, unclaimed UUID within the
   h.append(user('abc', 'before-write'));
   const entry = await h.send('a' + zw + 'bc', 'first');
   h.queue.state.recordMap.claimed = 'prior';
-  h.append(
+  h.appendTimed(
     user('abc', 'different-session', {sessionId: 'other'}),
     user('abc', 'sidechain', {isSidechain: true}),
     user('abc', 'claimed'), user('abc', null),
@@ -293,7 +296,7 @@ test('14 requires a complete main-chain, same-session, unclaimed UUID within the
     user('abc', 'nonhuman', {origin: {kind: 'agent'}}),
     user([{type: 'text', text: 'abc'}, {type: 'tool_result', content: 'tool'}], 'mixed-tool-result'),
   );
-  fs.appendFileSync(h.transcriptPath, JSON.stringify(user('abc')));
+  fs.appendFileSync(h.transcriptPath, JSON.stringify(user('abc', 'receipt', at(h.queue.now()))));
   await h.queue.step();
   assert.equal(entry.state, 'verifying');
   fs.appendFileSync(h.transcriptPath, '\n');
@@ -303,11 +306,11 @@ test('14 requires a complete main-chain, same-session, unclaimed UUID within the
   const split = fixture(t);
   fs.appendFileSync(split.transcriptPath, '{"partial":');
   const midline = await split.send('a' + zw + 'bc');
-  split.append(user('abc', 'suffix-of-broken-line'), null,
+  split.appendTimed(user('abc', 'suffix-of-broken-line'), null,
     user([null, {type: 'text', text: 'abc'}], 'malformed-block'));
   await split.queue.step();
   assert.equal(midline.state, 'verifying');
-  split.append(user('abc'));
+  split.appendTimed(user('abc'));
   await reachDeadline(split, midline);
   matched(split, midline);
 
@@ -317,7 +320,7 @@ test('14 requires a complete main-chain, same-session, unclaimed UUID within the
   await next.queue.step();
   assert.equal(earlier.state, 'unverified');
   await next.send('another body', 'new');
-  next.append(user('abc'));
+  next.appendTimed(user('abc'));
   assert.equal(next.queue.displayRecord(user('abc')), undefined);
   assert.equal(earlier.state, 'unverified');
 
@@ -341,7 +344,7 @@ test('15 polling, late display and restart use one claim; actual timeout and exi
   activity.checkDelivery();
   assert.equal(entry.state, 'unverified');
   assert.ok(failures.some(args => JSON.stringify(args).includes('DeliveryUnconfirmed')));
-  h.append(user('ab'));
+  h.append(user('ab', 'receipt', at(entry.verifyDeadline)));
   const late = h.queue.displayRecord(user('ab'));
   assert.equal(late, entry);
   assert.equal(entry.cardSnapshot.rawInput.reconciled, true);
@@ -352,7 +355,7 @@ test('15 polling, late display and restart use one claim; actual timeout and exi
   const reopened = h.open();
   const second = h.enqueue('a' + zw + 'b', 'second', [], reopened);
   await reopened.step();
-  h.append(user('ab'));
+  h.appendTimed(user('ab'));
   await reopened.step();
   assert.equal(second.state, 'verifying');
   assert.equal(reopened.displayRecord(user('ab')).id, entry.id);
@@ -367,8 +370,6 @@ test('15 polling, late display and restart use one claim; actual timeout and exi
   assert.equal(reopened.displayRecord(user('ab', 'after-exit')), undefined);
   assert.equal(expired.state, 'expired');
 });
-
-const at = time => ({timestamp: new Date(time).toISOString()});
 
 test('A1 exact user receipt arrives on the next scan within original deadline', async t => {
   for (const weak of ['AB', wrapper('A' + zw + 'B')]) {
