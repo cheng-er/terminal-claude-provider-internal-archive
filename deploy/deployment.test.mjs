@@ -228,3 +228,77 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   const oldMod = await import(pathToFileURL(path.join(scratchDeploy,'engine.mjs')).href+'?case=old');
   await assert.rejects(oldMod.preflight(s,options),/CANDIDATE_FILES/);
 });
+
+for(const drift of ['add','delete','replace','replace during writes','late source addition','late install addition']){
+  test('R7-1 rejects '+drift+' after approval',async t=>{
+    const m=await import(moduleFile),s=fixture(t);
+    const source=path.join(s.rehearsalRoot,'candidate');
+    fs.cpSync(s.source,source,{recursive:true});
+    s.source=source;
+    const receipt='delivery-receipt.mjs',extra='unreviewed.mjs';
+    const original=m.tree(s.install),settings=fs.readFileSync(s.settings);
+    assert((await m.preflight(s,options)).ok);
+    const preview=await m.preview(s,options),approved=preview.inputs.source;
+    assert(Object.hasOwn(approved,receipt));
+    assert(!Object.hasOwn(approved,extra));
+    const late=drift.startsWith('late '),during=drift==='replace during writes';
+    const changedRoot=drift==='late install addition'?s.install:s.source;
+    const editedFile=path.join(changedRoot,drift==='delete'||drift.startsWith('replace')?receipt:extra);
+    let injected=false;
+    const afterWrite=op=>{
+      if(op.label!==(late?'legacy-manifest':during?'code':'suspend-hooks'))return;
+      if(during&&path.basename(op.file)!=='bridge.mjs')return;
+      injected=true;
+      if(drift==='delete')fs.unlinkSync(editedFile);
+      else if(drift.startsWith('replace'))fs.appendFileSync(editedFile,'\n// unapproved bytes\n');
+      else fs.writeFileSync(editedFile,'// unapproved file\n',{flag:'wx'});
+    };
+    const applyOptions={...options,reviewHash:preview.reviewHash,boundaries:{...options.boundaries,afterWrite}};
+    const result=await m.apply(s,applyOptions).catch(error=>({error}));
+    assert(injected,'test must change the tree after the approval comparison');
+    if(result.ok){
+      const installed=m.tree(s.install),verified=await m.verify(s,options);
+      t.diagnostic(JSON.stringify({drift,apply:result.ok,verify:verified.ok,
+        approvedReceiptSha:approved[receipt],installedReceiptSha:installed[receipt]??null,
+        extraInstalled:Object.hasOwn(installed,extra)}));
+    }
+    assert.equal(result.error?.code,drift==='late install addition'?'CODE_READBACK_FAILED':'STALE_SOURCE');
+    const tx=JSON.parse(fs.readFileSync(path.join(s.evidence,'transaction.json')));
+    assert.equal(tx.status,'interrupted');
+    assert(!fs.existsSync(path.join(s.evidence,'apply.json')));
+    assert(!tx.ops.some(op=>op.label==='code'&&path.basename(op.file)===extra));
+    if(!late&&!during){
+      assert.deepEqual(m.tree(s.install),original);
+      assert(!tx.ops.some(op=>op.label==='code'));
+    }
+    if(during){
+      assert(tx.ops.some(op=>op.label==='code'&&path.basename(op.file)==='bridge.mjs'));
+      assert(!tx.ops.some(op=>op.label==='code'&&path.basename(op.file)===receipt));
+      assert(!fs.existsSync(path.join(s.install,receipt)));
+    }
+    if(drift==='late install addition'){
+      assert.equal(fs.readFileSync(editedFile,'utf8'),'// unapproved file\n');
+    }else{
+      const rollback=await m.rollback(s,options);
+      assert((await m.rollback(s,{...options,apply:true,reviewHash:rollback.reviewHash})).ok);
+      assert.deepEqual(m.tree(s.install),original);
+      assert.deepEqual(fs.readFileSync(s.settings),settings);
+    }
+  });
+}
+
+test('R7-1 verify rejects a journal that records unapproved installed bytes',async t=>{
+  const m=await import(moduleFile),s=fixture(t);
+  assert((await m.preflight(s,options)).ok);
+  const preview=await m.preview(s,options);
+  assert((await m.apply(s,{...options,reviewHash:preview.reviewHash})).ok);
+  assert((await m.verify(s,options)).ok);
+  const extra=path.join(s.install,'unreviewed.mjs');
+  fs.writeFileSync(extra,'// unapproved file\n',{flag:'wx'});
+  const journal=path.join(s.evidence,'transaction.json'),tx=JSON.parse(fs.readFileSync(journal));
+  assert.deepEqual(tx.installed,preview.inputs.source);
+  tx.installed=m.tree(s.install);
+  fs.writeFileSync(journal,JSON.stringify(tx));
+  await assert.rejects(m.verify(s,options),{code:'INSTALLED_TREE_CHANGED'});
+  assert.equal(fs.readFileSync(extra,'utf8'),'// unapproved file\n');
+});

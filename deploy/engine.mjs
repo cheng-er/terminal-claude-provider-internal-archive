@@ -481,12 +481,20 @@ export async function preview(s,o={}){
   let hooksTarget;
   if(hookPlan)hooksTarget=Object.fromEntries(commandEvents.map(e=>[e,hookPlan.entries.find(x=>x.event===e&&x.type==='command')?.command??expectedOwnedCommand(s,base?path.join(s.registry,'terminal-chat-runtime.json'):s.oldRuntime)]));
   else{const hooks=ownedSettings(s,settings,old.owned.command,'final');hooksTarget=Object.fromEntries(commandEvents.map(e=>[e,hooks.hooks[e].flatMap(g=>g.hooks).find(h=>h.type==='command'&&h.command.includes('--terminal-chat-owned-v1')).command]));}
-  wanted.targets={provider:desiredProvider(s,r),plugin:{source:'directory',path:path.join(s.install,'provider'),enabled:true},pluginsEnabled:true,hooks:hooksTarget,...(hookPlan?{globalHooks:globalHookPreview(hookPlan)}:{}),suspendedHooks:Object.fromEntries(commandEvents.map(e=>[e,[]])),runtime:{url:r.url,registry:s.registry,hookPort:r.hookPort,managedEnabled:r.managedEnabled,hiddenTerminal:r.hiddenTerminal,claudePath:s.claudePath,claudeMinVersion:s.claudeMinVersion,paseoInstallRoot:s.paseoInstallRoot,paseoCli:cliCheck(s,o),nativeMcpPrivateRoot:s.privateRoot,nativeMcpHttpsPort:s.httpsPort,nativeMcpExistingServerNames:o.existingServerNames,nativeMcpTlsRef:'已生成/哈希（apply）',nativeMcpTlsVerification:{opensslPath:'C:/Program Files/Git/usr/bin/openssl.exe',opensslSha256:'063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4',minRemainingMs:60000,maxValidityMs:365*86400000}},oldRuntime:base?'不存在（上一轮已迁移）':'删除（原字节备份）',manifest:{v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:hash(bytes(s.legacyManifest))},stopRequest:'已生成/哈希（有旧 owner 时）',lease:'已生成/哈希',tls:'已生成/哈希（privateRoot；不输出密钥）',codeFiles:Object.entries(source).map(([name,sha256])=>({file:path.join(s.install,name),sha256}))};
+  wanted.targets={provider:desiredProvider(s,r),plugin:{source:'directory',path:path.join(s.install,'provider'),enabled:true},pluginsEnabled:true,hooks:hooksTarget,...(hookPlan?{globalHooks:globalHookPreview(hookPlan)}:{}),suspendedHooks:Object.fromEntries(commandEvents.map(e=>[e,[]])),runtime:{url:r.url,registry:s.registry,hookPort:r.hookPort,managedEnabled:r.managedEnabled,hiddenTerminal:r.hiddenTerminal,claudePath:s.claudePath,claudeMinVersion:s.claudeMinVersion,paseoInstallRoot:s.paseoInstallRoot,paseoCli:cliCheck(s,o),nativeMcpPrivateRoot:s.privateRoot,nativeMcpHttpsPort:s.httpsPort,nativeMcpExistingServerNames:o.existingServerNames,nativeMcpTlsRef:'已生成/哈希（apply）',nativeMcpTlsVerification:{opensslPath:'C:/Program Files/Git/usr/bin/openssl.exe',opensslSha256:'063e62dcc027fc5dbb1343de631f02a9291f8b1df0b4e37012e49a03d525aad4',minRemainingMs:60000,maxValidityMs:365*86400000}},oldRuntime:base?'不存在（上一轮已迁移）':'删除（原字节备份）',manifest:{v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:hash(bytes(s.legacyManifest))},stopRequest:'已生成/哈希（有旧 owner 时）',lease:'已生成/哈希',tls:'已生成/哈希（privateRoot；不输出密钥）',codeFiles:codeTargets(s,source)};
   wanted.targets.runtimeRetained=Object.fromEntries(Object.keys(r).filter(k=>!Object.hasOwn(wanted.targets.runtime,k)&&k!=='claudeSha256').map(k=>[k,{action:'保留，值不公开',sha256:fingerprint(r[k])}]));wanted.targets.runtimeRemoved=['claudeSha256'];
   if(s.rehearsalFakeClaude)wanted.rehearsalFakeClaude={mode:'FAKE_ONLY_HASH_POLICY',program:s.claudePath,...s.rehearsalFakeClaude};
   wanted.reviewHash=fingerprint(wanted);return record(s,'preview',wanted);
 }
 function checkPreview(s,o,p){const {reviewHash,...base}=p;if(!o.reviewHash||o.reviewHash!==reviewHash||fingerprint(base)!==reviewHash)fail('REVIEW_REQUIRED');}
+function codeTargets(s,source){
+  return Object.entries(source).map(([name,sha256])=>({file:path.join(s.install,name),sha256}));
+}
+function approvedInstall(s,preview){
+  const files=preview.inputs?.source;
+  if(!files||typeof files!=='object'||Array.isArray(files)||!equal(codeTargets(s,files),preview.targets?.codeFiles))fail('STALE_PREVIEW');
+  return files;
+}
 function transaction(s){const t=readRecord(s,'transaction');if(t.specHash!==fingerprint(s))fail('TRANSACTION_SPEC_MISMATCH');return t;}
 function desiredProvider(s,r){return {command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:r.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};}
 function saveTx(s,t){record(s,'transaction',t);}
@@ -598,6 +606,7 @@ function requireToolIdentity(o){
 export async function apply(s,o={}){
   validate(s,o);const p=readRecord(s,'preview');checkPreview(s,o,p);const pf=readRecord(s,'preflight');if(!pf.ok||pf.recordHash!==p.preflightHash)fail('PREFLIGHT_REQUIRED');
   assertOpenSsl();const source=sourceCheck(s);cliCheck(s,o);if(!equal(inputs(s,o,source),p.inputs))fail('STALE_PREVIEW');
+  const approved=approvedInstall(s,p);
   const observation=probe(s,o);if(!equal(observation.processes.map(publicProcess),p.processes))fail('PROCESS_IDENTITY_CHANGED');
   if(observation.ports.listening.includes(s.httpsPort)||observation.ports.reserved.some(([a,b])=>s.httpsPort>=a&&s.httpsPort<=b))fail('HTTPS_PORT_UNAVAILABLE');
   if(!daemonMcp(s).enabled||!daemonMcp(s).injectIntoAgents)fail('DAEMON_MCP_NOT_INJECTING');
@@ -628,10 +637,25 @@ export async function apply(s,o={}){
       const expectedRegistry=registryAfterStop(s,t,p.inputs.registry,stopped);
       const guard=async()=>{if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expectedRegistry))fail('STALE_REGISTRY');};
       await guard();copySnapshot(s,t,'originalRegistry',registryTree(s));
-      const before=tree(s.install),wanted=tree(s.source);
+      const before=tree(s.install);
       if(!equal(before,p.inputs.install))fail('STALE_INSTALL');
-      for(const name of new Set([...Object.keys(before),...Object.keys(wanted)]))if(before[name]!==wanted[name]){await guard();const b=wanted[name]?bytes(path.join(s.source,name)):null;if(hash(b)!==(wanted[name]??null))fail('STALE_SOURCE');await writeOp(s,t,'code',path.join(s.install,name),b,owner,before[name]??null);}
-      if(!equal(tree(s.install),wanted))fail('CODE_READBACK_FAILED');
+      if(!equal(tree(s.source),approved))fail('STALE_SOURCE');
+      // The approved pre-install tree also determines which retired files to remove.
+      for(const name of new Set([...Object.keys(p.inputs.install),...Object.keys(approved)])){
+        const previous=Object.hasOwn(before,name)?before[name]:null;
+        const target=Object.hasOwn(approved,name)?approved[name]:null;
+        if(previous===target)continue;
+        await guard();
+        let data=null;
+        if(target!==null){
+          const file=path.join(s.source,name);
+          noLinks(file);
+          data=bytes(file);
+          if(hash(data)!==target)fail('STALE_SOURCE');
+        }
+        await writeOp(s,t,'code',path.join(s.install,name),data,owner,previous);
+      }
+      if(!equal(tree(s.install),approved))fail('CODE_READBACK_FAILED');
       await guard();t.tls=await provision(s,owner);saveTx(s,t);
       const cli=cliCheck(s,o),newRuntime={...runtime,registry:s.registry,claudePath:s.claudePath,claudeMinVersion:s.claudeMinVersion,paseoInstallRoot:s.paseoInstallRoot,paseoCli:cli,nativeMcpPrivateRoot:s.privateRoot,nativeMcpHttpsPort:s.httpsPort,nativeMcpExistingServerNames:o.existingServerNames,nativeMcpTlsRef:t.tls.nativeMcpTlsRef,nativeMcpTlsVerification:t.tls.nativeMcpTlsVerification};
       if(s.rehearsalFakeClaude){newRuntime.claudeSha256=s.rehearsalFakeClaude.sha256;newRuntime.claudeArgs=[s.rehearsalFakeClaude.script];newRuntime.launcherEnv={...runtime.launcherEnv,M6_FAKE_ROOT:s.rehearsalFakeClaude.state};}else delete newRuntime.claudeSha256;
@@ -646,7 +670,10 @@ export async function apply(s,o={}){
       const finalData=hookPlan?(hookData?hookData.final.bytes:original):encode(ownedSettings(s,settings,oldCommand,'final'));
       await writeOp(s,t,'final-hooks',s.settings,finalData,owner,t.ops.find(x=>x.label==='suspend-hooks').after);
       await writeOp(s,t,'legacy-manifest',s.legacyManifest,encode({v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:p.inputs.files[s.legacyManifest],transaction:path.join(s.evidence,'transaction.json'),daemonMcp:p.daemonMcp}),owner,p.inputs.files[s.legacyManifest]);
-      t.installed=tree(s.install);t.appliedRegistry=registryTree(s);await guard();t.status='applied';t.appliedAt=new Date().toISOString();saveTx(s,t);
+      t.appliedRegistry=registryTree(s);await guard();
+      if(!equal(tree(s.source),approved))fail('STALE_SOURCE');
+      if(!equal(tree(s.install),approved))fail('CODE_READBACK_FAILED');
+      t.installed=approved;t.status='applied';t.appliedAt=new Date().toISOString();saveTx(s,t);
     },lockOptions(s,t));
     return record(s,'apply',{ok:true,steps:t.ops.length,certificateNotAfter:t.tls.certificateNotAfter,coordinatorEnv:t.coordinatorEnv,next:'用户启动 Paseo，再运行 verify --online。未启动任何服务。'});
   }catch(error){t.status='interrupted';t.errorCode=error.code??'APPLY_FAILED';if(error.publicWindow)t.publicCertificateWindow=error.publicWindow;saveTx(s,t);throw error;}finally{disposeSignals();}
@@ -894,7 +921,9 @@ export function ownedSettingsMatches(expected,current){
 export async function verify(s,o={}){
   validate(s,o);const t=transaction(s);if(t.status!=='applied')fail('APPLY_NOT_COMPLETE');
   if(t.renewals?.some(c=>['prepared','interrupted'].includes(c.status)))fail('TLS_RENEWAL_INCOMPLETE');
-  if(!equal(tree(s.install),t.installed))fail('INSTALLED_TREE_CHANGED');
+  const p=readRecord(s,'preview');checkPreview(s,{reviewHash:t.reviewHash},p);
+  const approved=approvedInstall(s,p);
+  if(!equal(t.installed,approved)||!equal(tree(s.install),approved))fail('INSTALLED_TREE_CHANGED');
   // Every final application file is checked; settings has two operations.
   const last=new Map(t.ops.filter(op=>op.status!=='undone').map(op=>[op.file,op]));for(const op of last.values()){
     if(o.online&&op.file===s.config){if(!ownedConfigMatches(json(load(s,op.after)),json(bytes(op.file))))fail('VERIFY_OWNED_CONFIG_CHANGED');}
@@ -914,7 +943,7 @@ export async function verify(s,o={}){
     const log=bytes(path.join(s.registry,'terminal-chat-coordinator-'+lock.pid+'.ndjson'))?.toString('utf8')??'';
     if(!onlineLogReady(log,lock.pid,coordinator.createdAt,runtime.nativeMcpTlsRef.id))fail('ONLINE_LOG_EVIDENCE_MISSING');
   }else{if(observed.length||lock.pid)fail('OFFLINE_VERIFY_REQUIRES_QUIESCENCE');await withRegistryLock(s,check,lockOptions(s,t));}
-  const result={ok:true,onlineVerified:!!o.online,certificateNotAfter:trust.identity.leafNotAfter,...certificateLifetime(trust.identity.leafNotAfter),daemonMcp:daemonMcp(s),installedFiles:Object.keys(t.installed).length,coordinatorEnv:t.coordinatorEnv};
+  const result={ok:true,onlineVerified:!!o.online,certificateNotAfter:trust.identity.leafNotAfter,...certificateLifetime(trust.identity.leafNotAfter),daemonMcp:daemonMcp(s),installedFiles:Object.keys(approved).length,coordinatorEnv:t.coordinatorEnv};
   if(t.globalHooks?.mode==='remove'){
     const removed=t.globalHooks.removed??(t.globalHooks.entries??[]).filter(entry=>entry.present).length;
     result.globalHooks={mode:'remove',removed,hookPort:runtime.hookPort,privateHookSettings:true,...(removed===0?{note:'全局钩子本来就不存在，本周期移除 0 条'}:{})};
