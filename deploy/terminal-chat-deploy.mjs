@@ -7,13 +7,18 @@ try{
   if(!['preflight','preview','apply','verify','rollback','renew-tls','rollback-tls','resolve-close-timeout','rollback-close-timeout'].includes(phase))throw Error('PHASE_INVALID');
   for(let i=argv[0]===phase?1:0;i<argv.length;i++){
     if(['--rehearsal','--apply','--preview','--online'].includes(argv[i]))continue;
-    if(['--spec','--existing-server-names','--review-hash'].includes(argv[i])&&argv[i+1]!==undefined){i++;continue;}
+    if(['--spec','--existing-server-names','--review-hash','--recovery-code-sha256'].includes(argv[i])&&argv[i+1]!==undefined){i++;continue;}
     throw Error('UNKNOWN_ARGUMENT');
   }
   const specFile=value('spec'),namesFile=value('existing-server-names');
   if(!specFile||!namesFile||!path.isAbsolute(specFile)||!path.isAbsolute(namesFile))throw Error('ABSOLUTE_SPEC_AND_NAMES_REQUIRED');
   const spec=JSON.parse(fs.readFileSync(specFile,'utf8').replace(/^\uFEFF/,''));
   const options={rehearsal:argv.includes('--rehearsal'),apply:argv.includes('--apply'),online:argv.includes('--online'),existingServerNames:JSON.parse(fs.readFileSync(namesFile,'utf8').replace(/^\uFEFF/,'')),reviewHash:value('review-hash')};
+  if(argv.includes('--recovery-code-sha256')){
+    const expected=value('recovery-code-sha256');
+    if(phase!=='apply'||!options.apply||!/^[a-f0-9]{64}$/.test(expected??''))throw Error('RECOVERY_CODE_USAGE');
+    options.recoveryCodeSha256=expected;
+  }
   if(argv.includes('--preview')&&options.apply)throw Error('PREVIEW_APPLY_CONFLICT');
   const method=({'renew-tls':'renewTls','rollback-tls':'rollbackTls','resolve-close-timeout':'resolveCloseTimeout','rollback-close-timeout':'rollbackCloseTimeout'})[phase]??(phase==='apply'&&!options.apply?'preview':phase);
   const result=await engine[method](spec,options);

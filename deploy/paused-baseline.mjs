@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {isDeepStrictEqual,parseArgs} from 'node:util';
 import {preflight,tree,validate} from './engine.mjs';
-import {fail,sha} from './platform.mjs';
+import {canonicalPath,fail,sha} from './platform.mjs';
 
 const json=file=>JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
 const specFingerprint=s=>sha(Buffer.from(JSON.stringify(s)));
@@ -15,7 +15,16 @@ const snapshot=s=>({config:fileHash(s.config),settings:fileHash(s.settings),inst
 async function pausedGate(s,o){
   const lock=path.join(s.registry,'coordinator.lock');
   if(fs.existsSync(lock)&&json(lock).tool==='m6-d1')fail('PAUSED_TOOL_LOCK_PRESENT');
-  const gate=await preflight({...s,evidence:path.join(s.evidence,'paused-gate')},o);
+  const source={...s,evidence:path.join(s.evidence,'paused-gate')};
+  const tool=path.join(s.evidence,'recovery-code','tool');
+  if(canonicalPath(import.meta.dirname)===canonicalPath(path.join(tool,'deploy'))){
+    source.source=path.join(tool,'stage','terminal-chat');
+    const original=path.resolve(s.source,'../..');
+    const originalPin=path.join(original,'artifacts','m6','integrated-ebb9','reviewed-cli.json');
+    if(canonicalPath(s.reviewedCli)===canonicalPath(originalPin))
+      source.reviewedCli=path.join(tool,path.relative(original,originalPin));
+  }
+  const gate=await preflight(source,o);
   if(!Array.isArray(gate.processes)||gate.processes.length||!Array.isArray(gate.blockers)||gate.globalHooks?.state!=='absent')fail('PAUSED_OFFLINE_GATE');
   const config=json(s.config);
   if(Object.hasOwn(config.agents?.providers??{},'terminal-claude')||

@@ -361,8 +361,8 @@ async function assertPrivateHookSettings(s,runtime){
   if(!launcher.includes('hookSettings')||!launcher.includes('--settings')||!launcher.includes('job.hookPort'))fail('PRIVATE_HOOK_SETTINGS_UNAVAILABLE');
   return true;
 }
-async function registryGate(s){
-  const {inspectRegistry}=await import(pathToFileURL(path.join(s.source,'tools/rollback-preflight.mjs')));
+async function registryGate(s,codeSource=s.source){
+  const {inspectRegistry}=await import(pathToFileURL(path.join(codeSource,'tools/rollback-preflight.mjs')));
   const gate=inspectRegistry(s.registry),active=[];
   const state=json(bytes(path.join(s.registry,'bindings.json')));
   for(const [id,b]of Object.entries(state.bindings??{}))if(!b.archived)active.push({terminalId:id,agentId:b.agentId,kind:b.managed?'managed':'traditional'});
@@ -391,7 +391,7 @@ async function registryGate(s){
   }
   const receipts=path.join(s.registry,'native-send-receipts');
   if(fs.existsSync(receipts)){
-    const {nativeRunStatus}=await import(pathToFileURL(path.join(s.source,'native-run-guard.mjs')));
+    const {nativeRunStatus}=await import(pathToFileURL(path.join(codeSource,'native-run-guard.mjs')));
     for(const sessionId of fs.readdirSync(receipts)){let rows;try{rows=nativeRunStatus({directory:s.registry,sessionId});}catch{fail('UNRESOLVED_NATIVE_RECEIPT');}if(rows.some(r=>r.phase!=='complete'))fail('UNRESOLVED_NATIVE_RECEIPT');}
   }
   return {gate,active,staleManaged};
@@ -496,6 +496,16 @@ function approvedInstall(s,preview){
   return files;
 }
 function transaction(s){const t=readRecord(s,'transaction');if(t.specHash!==fingerprint(s))fail('TRANSACTION_SPEC_MISMATCH');return t;}
+function plannedRecoveryCode(s){
+  const file=path.join(s.evidence,'recovery-code','files.json');
+  noLinks(file);
+  const data=bytes(file);
+  if(data===null)return null;
+  const proof=json(data);
+  if(proof.version!==1||proof.specHash!==fingerprint(s)||!/^[a-f0-9]{40}$/.test(proof.commit??''))
+    fail('RECOVERY_CODE_PROOF');
+  return {file,sha256:sha(data)};
+}
 function desiredProvider(s,r){return {command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:r.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};}
 function saveTx(s,t){record(s,'transaction',t);}
 function lockOptions(s,t){return {transactionId:t.transactionId,onAcquire:owner=>{t.locks??=[];t.locks.push({...owner,state:'prepared'});saveTx(s,t);},onRelease:owner=>{const row=t.locks.find(x=>x.tokenSha256===owner.tokenSha256);row.state='released';saveTx(s,t);}};}
@@ -624,8 +634,12 @@ export async function apply(s,o={}){
   }
   const globalHooks=hookPlan?{mode:'remove',state:hookPlan.state,entries:p.targets.globalHooks.entries,removed:hookPlan.entries.length}:null;
   if(hookData)globalHooks.deletions={originalSha256:hash(original),suspend:hookData.suspend.ranges,final:hookData.final.ranges};
+  const recoveryCode=plannedRecoveryCode(s);
+  if(o.recoveryCodeSha256!==undefined&&o.recoveryCodeSha256!==recoveryCode?.sha256)
+    fail('RECOVERY_CODE_PROOF');
   requireToolIdentity(o);protect(s.backup);
   const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null,...(globalHooks?{globalHooks}:{})};
+  if(recoveryCode)t.recoveryCode=recoveryCode;
   Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});saveTx(s,t);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));
   try{
@@ -786,7 +800,14 @@ export async function rollback(s,o={}){
   }
   const t=transaction(s);if(t.status==='rolledBack')return {ok:true,alreadyRolledBack:true,...(t.rollbackSettingsBackups?.length?{settingsBackup:t.rollbackSettingsBackups.at(-1)}:{})};
   if(t.status==='manualRequired')throw Object.assign(Error('ROLLBACK_REGISTRY_UNSNAPSHOTTED'),{code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED',differences:t.rollbackBlocked?.differences});
-  const {gate,active}=await registryGate(s);if(!gate.safe||active.length)fail('ROLLBACK_GATE_BLOCKED');
+  let codeSource=s.source;
+  if(t.recoveryCode){
+    const tool=path.join(s.evidence,'recovery-code','tool');
+    if(canonicalPath(import.meta.dirname)!==canonicalPath(path.join(tool,'deploy'))||
+       !equal(t.recoveryCode,plannedRecoveryCode(s)))fail('RECOVERY_CODE_RUNTIME');
+    codeSource=path.join(tool,'stage','terminal-chat');
+  }
+  const {gate,active}=await registryGate(s,codeSource);if(!gate.safe||active.length)fail('ROLLBACK_GATE_BLOCKED');
   const observed=probe(s,o);
   if(observed.processes.some(p=>o.rollbackOwner||p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
   const reviewed=o.apply?readRecord(s,'rollback-preview'):null;
