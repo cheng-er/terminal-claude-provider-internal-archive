@@ -6,6 +6,8 @@ const empty=sha(Buffer.alloc(0));
 const namePattern=/^terminal-chat-bridge-([a-f0-9]{8})-(\d+)\.ndjson$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const epochTicks=621355968000000000n;
+// Windows birthtime rounded down to milliseconds can still lead Date.now() by 1 ms.
+const observedAtToleranceMs=1;
 
 export function auditedEmptyBridge(spec,tx,b2,registry,name,prior,next,read){
   const match=namePattern.exec(name);
@@ -36,7 +38,7 @@ export function auditedEmptyBridge(spec,tx,b2,registry,name,prior,next,read){
          canonicalPath(evidence.bridge)!==canonicalPath(arm.bridge))return false;
       const processBorn=(BigInt(evidence.startedTicks)-epochTicks)*100n;
       return processBorn>onlineAt&&stat.birthtimeNs>=processBorn&&Number.isSafeInteger(evidence.observedAt)&&
-        Number(stat.birthtimeNs/1000000n)<=evidence.observedAt&&evidence.observedAt<=Date.now();
+        Number(stat.birthtimeNs/1000000n)<=evidence.observedAt+observedAtToleranceMs&&evidence.observedAt<=Date.now();
     });
     return candidates.length===1;
   }catch{return false;}
