@@ -74,7 +74,9 @@ export function awaitStreamPublication(registry,name,file,read){
   const match=streamTemporary.exec(name);
   if(!match)return undefined;
   const temporary=stat(file);
-  if(!temporary?.isFile()||temporary.nlink!==1n)fail('ACTIVE_CAPTURE_STREAM_PENDING');
+  // The entry can disappear after readdir but before any bytes are sampled.
+  if(!temporary)return null;
+  if(!temporary.isFile()||temporary.nlink!==1n)fail('ACTIVE_CAPTURE_STREAM_PENDING');
   const target=path.join(registry,match[1]);
   return settle(()=>{
     if(stat(file))return null;

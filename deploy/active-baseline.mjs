@@ -94,17 +94,18 @@ function captureSnapshot(s,dir,readBytes){
   }
   function scan(root,registryPrefix=null,read=readBytes){
     const files={};
+    const normalizedPrefix=registryPrefix?.toLowerCase();
     const registryOptions=registryPrefix===null?undefined:{
       checkEntry:file=>checkCaptureEntry(s.registry,file),
       retiredDirectory:file=>retiredCaptureDirectory(s.registry,file)
     };
     visitTree(root,(file,name)=>{
-      const registered=registryPrefix!==null&&name.toLowerCase().startsWith(registryPrefix.toLowerCase());
+      const registered=normalizedPrefix!==undefined&&name.toLowerCase().startsWith(normalizedPrefix);
       const registryName=registered?name.slice(registryPrefix.length):null;
       if(registered){
         const publication=awaitStreamPublication(s.registry,registryName,file,read);
         if(publication!==undefined){
-          promoted.set(publication.name,publication.data);
+          if(publication)promoted.set(publication.name,publication.data);
           return;
         }
       }
@@ -257,18 +258,23 @@ async function stop(s){
     const stale=readStopRequest(request,owner.tokenSha256);
     if(!equal(stale.proof,baseline.staleStopRequest??null)||
        own(before.registry,requestName)!==(stale.proof?.sha256??null))fail('ACTIVE_STOP_CHANGED');
-    const checkInputs=()=>{
+    const checkLease=()=>{
       noLinks(lease);
-      if(!equal(raw(lease),leaseBytes)||!equal(readStopRequest(request,owner.tokenSha256).proof,stale.proof))
-        fail('ACTIVE_STOP_CHANGED');
+      if(!equal(raw(lease),leaseBytes))fail('ACTIVE_STOP_CHANGED');
+    };
+    const checkInputs=()=>{
+      checkLease();
+      if(!equal(readStopRequest(request,owner.tokenSha256).proof,stale.proof))fail('ACTIVE_STOP_CHANGED');
     };
     const data=Buffer.from(JSON.stringify({token:lock.token}));
     const temp=path.join(s.registry,'.active-stop-'+randomUUID());
     fs.writeFileSync(temp,data,{flag:'wx'});
     let published=false;
     try{
-      if(stale.proof)verifyRetirement=retireStopRequest(s,request,stale,checkInputs);
-      else checkInputs();
+      if(stale.proof){
+        verifyRetirement=retireStopRequest(s,request,stale,checkInputs);
+        checkLease();
+      }else checkInputs();
       fs.linkSync(temp,request);
       published=true;
       fs.unlinkSync(temp);
