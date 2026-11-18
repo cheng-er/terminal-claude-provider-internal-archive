@@ -61,7 +61,10 @@ export function terminalState({lines,ended=false,present=true}){
 const reasons={menu:'菜单或确认框',draft:'输入框里有内容（如果是灰色的建议文字，可以在 /config 里关掉 Prompt suggestions）','transcript-view':'详细记录视图','no-prompt':'看不到输入框（可能已退回 shell）','no-capture':'无法截取画面',ended:'终端里的 Claude 已退出'};
 const active=e=>['queued','writing','verifying'].includes(e.state);
 const hasWriteOffset=e=>Number.isSafeInteger(e.startOffset)&&e.startOffset>=0;
-const awaitingReceipt=e=>['writing','verifying','unverified'].includes(e.state)&&!e.recordId&&typeof e.sessionId==='string'&&e.sessionId&&typeof e.body==='string';
+const transcriptIdentity=stat=>[stat.dev,stat.ino,stat.birthtimeNs].join(':');
+const receiptDeadlinePassed=(e,scanAt)=>scanAt>e.verifyDeadline;
+const unresolvedReceipt=e=>['writing','verifying','unverified'].includes(e.state)&&!e.recordId&&typeof e.sessionId==='string'&&e.sessionId&&typeof e.body==='string';
+const awaitingReceipt=e=>!e.transcriptInvalidated&&unresolvedReceipt(e);
 const receiptDecoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
 const validReceiptId=id=>typeof id==='string'&&/\S/u.test(id);
 const precedesWrite=(at,e)=>Number.isFinite(at)&&Number.isFinite(e.attemptAt)&&at<e.attemptAt;
@@ -259,18 +262,46 @@ export class DeliveryQueue{
  }
  settle(e,state,reason=''){if(state==='delivered'&&active(e)&&e.receiptPolicy==='defer-text-v1'&&this.now()-e.createdAt>=FAST_RECEIPT_MS)e.receiptVisible=true;const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered'||state==='cancelled'&&reason==='Claude 已退出';e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined,force:true,reconciled});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
  terminalEnded(){for(const e of this.state.entries.filter(e=>e.state==='verifying'))this.settle(e,e.claudeQueuedAt===undefined?'cancelled':'unverified',e.claudeQueuedAt===undefined?'Claude 已退出':'Claude 已退出，排队消息尚未核实；请检查对话记录');}
- receiptEntries(e){
-  return this.allEntries().filter(x=>x.sessionId===e.sessionId&&x.transcriptPath===e.transcriptPath&&hasWriteOffset(x));
+ receiptEntries(e,entries=this.allEntries()){
+  return entries.filter(x=>x.sessionId===e.sessionId&&x.transcriptPath===e.transcriptPath&&hasWriteOffset(x)&&
+   (!x.transcriptIdentity||!e.transcriptIdentity||x.transcriptIdentity===e.transcriptIdentity));
  }
  receiptWindow(e,entries,index=entries.indexOf(e)){
   if(!e.transcriptPath||index<0)return null;
   return {start:e.startOffset,end:entries[index+1]?.startOffset??Infinity};
  }
+ invalidateReceiptWindow(e,error){
+  e.transcriptInvalidated=true;
+  this.save();
+  this.log('delivery-verify-error',{error});
+  return [];
+ }
  receipts(e,window=this.receiptWindow(e,this.receiptEntries(e))){
-  if(!window)return [];
-  let b;try{b=fs.readFileSync(e.transcriptPath);}catch(err){if(err.code==='ENOENT'&&e.awaitingTranscript)return [];throw err;}
-  if(e.awaitingTranscript){e.awaitingTranscript=false;this.save();}if(b.length<window.start)throw Error('核实期间会话记录被截断');
+  if(!window||e.transcriptInvalidated)return [];
+  let fd;
+  try{fd=fs.openSync(e.transcriptPath,'r');}catch(err){
+   if(err.code!=='ENOENT')throw err;
+   if(e.awaitingTranscript)return [];
+   if(e.transcriptIdentity)return this.invalidateReceiptWindow(e,'核实期间会话记录消失');
+   throw err;
+  }
+  let b,identity;
+  const observed=e.transcriptObservedSize??window.start;
+  try{
+   // Read from the same descriptor used to check identity, even if the path is replaced.
+   const stat=fs.fstatSync(fd,{bigint:true});
+   identity=transcriptIdentity(stat);
+   if(!stat.isFile()||e.transcriptIdentity&&identity!==e.transcriptIdentity)return this.invalidateReceiptWindow(e,'核实期间会话记录身份已改变');
+   if(stat.size<BigInt(observed))return this.invalidateReceiptWindow(e,'核实期间会话记录被截断');
+   b=fs.readFileSync(fd);
+  }finally{fs.closeSync(fd);}
+  if(b.length<observed)return this.invalidateReceiptWindow(e,'核实期间会话记录被截断');
   const rows=[],end=Math.min(window.end,b.length);
+  if(e.awaitingTranscript||awaitingReceipt(e)&&end>observed){
+   if(e.awaitingTranscript){e.awaitingTranscript=false;e.transcriptIdentity=identity;}
+   e.transcriptObservedSize=Math.max(observed,end);
+   this.save();
+  }
   if(end<=window.start)return rows;
   let offset=window.start;
   if(offset>0&&b[offset-1]!==10){
@@ -286,16 +317,18 @@ export class DeliveryQueue{
   }
   return rows;
  }
- match(e,{settle=true}={}){
+ match(e,{settle=true,scanAt=this.now()}={}){
   if(!awaitingReceipt(e))return false;
-  const entries=this.receiptEntries(e),window=this.receiptWindow(e,entries);
+  const all=this.allEntries(),entries=this.receiptEntries(e,all),window=this.receiptWindow(e,entries);
   if(!window||window.end<=window.start)return false;
+  const previous=all.slice(0,all.indexOf(e)).filter(entry=>
+   entry.sessionId===e.sessionId&&hasWriteOffset(entry)&&unresolvedReceipt(entry));
   const peers=entries.flatMap((entry,index)=>{
    if(entry===e||!awaitingReceipt(entry))return [];
    const other=this.receiptWindow(entry,entries,index);
    return other.start===window.start||other.start<window.end&&other.end>window.start?[{entry,window:other}]:[];
   });
-  const claimed=new Set([...Object.keys(this.state.recordMap),...this.allEntries().map(entry=>entry.recordId)]);
+  const claimed=new Set([...Object.keys(this.state.recordMap),...all.map(entry=>entry.recordId)]);
   const candidates=new Map(),queueEvents=new Map();
   for(const row of this.receipts(e,window)){
    const r=row.record;
@@ -309,6 +342,12 @@ export class DeliveryQueue{
    const receipt=transcriptReceipt(r);
    if(!receipt)continue;
 
+   const rank=deliveryReceiptRank(e,receipt);
+   // A disjoint earlier send may have a late raw receipt. Its stronger match can
+   // veto new weak ownership, but never authorizes claiming across byte windows.
+   if(rank>0&&rank<EXACT_RECEIPT&&(!e.transcriptIdentity||
+     previous.some(entry=>entry.body===receipt.raw&&!precedesWrite(at,entry))))continue;
+
    // Use byte membership to limit possible owners and time to veto stale rows.
    let competingRank=0;
    for(const peer of peers){
@@ -316,7 +355,6 @@ export class DeliveryQueue{
     const overlaps=peer.window.start<=row.offset&&row.end<=peer.window.end;
     if(overlaps||peer.window.start===window.start)competingRank=Math.max(competingRank,deliveryReceiptRank(peer.entry,receipt));
    }
-   const rank=deliveryReceiptRank(e,receipt);
    const matches=enqueue?queueEvents:candidates;
    // UUID-less enqueue records count individually by their JSONL position.
    const key=r.uuid??row.offset,known=matches.get(key);
@@ -324,12 +362,11 @@ export class DeliveryQueue{
   }
 
   const selected=preferredReceipt(candidates,{preferExact:true});
-  const now=this.now();
   if(selected?.rank!==EXACT_RECEIPT&&e.state==='verifying'){
    const queued=preferredReceipt(queueEvents);
    if(queued&&e.claudeQueuedAt===undefined){
     e.originalVerifyDeadline=e.verifyDeadline;
-    e.claudeQueuedAt=now;e.verifyDeadline=now+1800000;e.reason='';
+    e.claudeQueuedAt=scanAt;e.verifyDeadline=scanAt+1800000;e.reason='';
     this.render(e,{force:true});this.save();
    }else if(!queued&&queueEvents.size&&e.claudeQueuedAt!==undefined){
     // Later queue records can invalidate an extension granted on an earlier scan.
@@ -340,7 +377,7 @@ export class DeliveryQueue{
   }
   // An open window can still receive an exact record. Recompute weak evidence
   // from the transcript at closure without claiming or persisting a provisional UUID.
-  const windowClosed=e.state!=='writing'&&(now>=e.verifyDeadline||Number.isFinite(window.end));
+  const windowClosed=e.state!=='writing'&&(receiptDeadlinePassed(e,scanAt)||Number.isFinite(window.end));
   if(selected&&(selected.rank===EXACT_RECEIPT||windowClosed)){
    Object.defineProperty(this.state.recordMap,selected.uuid,{value:e.id,enumerable:true,configurable:true,writable:true});
    e.recordId=selected.uuid;
@@ -365,9 +402,11 @@ export class DeliveryQueue{
  }
  async closeDirectMenu(e){
   if(this.lifecycle||!this.managed||!e.human||!/^\/\S/.test(e.body)||e.menuChecked||e.modelStarted||this.canCloseMenu?.()===false||this.inputInvalidated())return false;
-  const records=this.receipts(e);if(records.some(({record:r})=>r.sessionId===e.sessionId&&(r.type==='assistant'||r.type==='progress'||r.type==='system'&&r.subtype==='turn_duration'))){e.modelStarted=true;this.save();return false;}
+  const records=this.receipts(e);if(e.transcriptInvalidated)return false;
+  if(records.some(({record:r})=>r.sessionId===e.sessionId&&(r.type==='assistant'||r.type==='progress'||r.type==='system'&&r.subtype==='turn_duration'))){e.modelStarted=true;this.save();return false;}
   const frame=await this.inspect();if(frame.reason!=='menu'||frame.sessionId!==e.sessionId||frame.transcriptPath!==e.transcriptPath||this.inputInvalidated()||this.canCloseMenu?.()===false)return false;
-  if(this.receipts(e).some(({record:r})=>r.sessionId===e.sessionId&&r.type==='assistant')){e.modelStarted=true;this.save();return false;}
+  const afterInspect=this.receipts(e);if(e.transcriptInvalidated)return false;
+  if(afterInspect.some(({record:r})=>r.sessionId===e.sessionId&&r.type==='assistant')){e.modelStarted=true;this.save();return false;}
   // Hook-backed permission/question/plan UI never yields reason=menu in bridge inspect.
   // Persist before the single Esc. A crash or an unchanged frame can never retry it.
   e.menuChecked=true;if(this.now()-(this.state.lastEscAt??-Infinity)<2000){this.save();return false;}
@@ -406,12 +445,17 @@ export class DeliveryQueue{
    if(!this.canPasteWithPaseoMcp())return;
    try{
     e.transcriptPath=second.transcriptPath;e.sessionId=second.sessionId;
-    try{e.startOffset=fs.statSync(e.transcriptPath).size;}catch(err){if(err.code!=='ENOENT')throw err;if(!first.awaitingTranscript||!second.awaitingTranscript||this.state.transcriptStarted?.[e.sessionId]){e.reason=this.managed?'会话记录尚未出现，请用 /restart-terminal 检查并重试':'会话记录尚未出现，请到原终端检查 Claude 会话后重试';this.card(e);return;}e.startOffset=0;e.awaitingTranscript=true;}
+    try{
+     const stat=fs.statSync(e.transcriptPath,{bigint:true});
+     const offset=Number(stat.size);
+     if(!stat.isFile()||!Number.isSafeInteger(offset))throw Error('会话记录不是可核验的普通文件');
+     e.startOffset=offset;e.transcriptIdentity=transcriptIdentity(stat);
+    }catch(err){if(err.code!=='ENOENT')throw err;if(!first.awaitingTranscript||!second.awaitingTranscript||this.state.transcriptStarted?.[e.sessionId]){e.reason=this.managed?'会话记录尚未出现，请用 /restart-terminal 检查并重试':'会话记录尚未出现，请到原终端检查 Claude 会话后重试';this.card(e);return;}e.startOffset=0;e.awaitingTranscript=true;}
     e.state='writing';e.attemptAt=this.now();e.verifyDeadline=this.now()+this.verifyMs;e.reason='';(this.state.transcriptStarted??={})[e.sessionId]=true;this.save();this.card(e);
     if(this.paused||this.closed||!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId)){
      // Still under the terminal lease, before any paste. Migration cannot race
      // this rollback; persist queued even when its newly-created gate blocks save.
-     e.state='queued';delete e.startOffset;delete e.attemptAt;delete e.verifyDeadline;delete e.awaitingTranscript;this.save({beforeWriteRollback:true});this.card(e);return;
+     e.state='queued';delete e.startOffset;delete e.transcriptIdentity;delete e.attemptAt;delete e.verifyDeadline;delete e.awaitingTranscript;this.save({beforeWriteRollback:true});this.card(e);return;
     }
     const paste='\x1b[200~'+e.body+'\x1b[201~',bytes=Buffer.byteLength(paste,'utf8'),lines=Math.max(1,e.body.split('\n').length);
     // I4: Claude's per-line stability initial value is 0ms (U, not calibrated).
@@ -431,14 +475,22 @@ export class DeliveryQueue{
    if(e.claudeQueuedAt!==undefined&&this.now()<(this.queuedChecks.get(e.id)??0)&&this.now()<e.verifyDeadline)return;
    const inspectDue=this.now()>=(this.endedChecks.get(e.id)??0)||this.now()>=e.verifyDeadline;
    if(inspectDue){this.endedChecks.set(e.id,this.now()+2000);if(await this.closeDirectMenu(e))return;}
-   try{if(this.match(e))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});}
+   const scanAt=this.now();
+   try{if(this.match(e,{scanAt}))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});}
    if(e.claudeQueuedAt!==undefined)this.queuedChecks.set(e.id,this.now()+5000);
    let frame;if(inspectDue)try{frame=await this.inspect();}catch(err){frame={error:String(err)};this.log('delivery-inspect-error',{error:String(err)});}if(frame?.reason==='ended'){this.terminalEnded();return;}
-   if(this.now()>=e.verifyDeadline){this.log('delivery-unverified',{id:e.id,capture:frame});this.settle(e,'unverified',e.claudeQueuedAt!==undefined?'排队等待超过 30 分钟，尚未核实；请检查对话记录后再决定是否重发':'会话记录中未找到对应用户记录');}
+   // A caller may explicitly request no verification wait.
+   const zeroWait=this.verifyMs===0&&e.claudeQueuedAt===undefined&&scanAt===e.verifyDeadline;
+   if(zeroWait||receiptDeadlinePassed(e,scanAt)){this.log('delivery-unverified',{id:e.id,capture:frame});this.settle(e,'unverified',e.claudeQueuedAt!==undefined?'排队等待超过 30 分钟，尚未核实；请检查对话记录后再决定是否重发':'会话记录中未找到对应用户记录');}
   }
  }
  kick(){if(this.closed||this.running||this.timer||this.paused||!this.state.entries.some(active))return;this.timer=setTimeout(()=>{this.timer=null;void this.run();},0);}
- nextPollDelay(){const e=this.state.entries.find(active);return e?.state==='verifying'&&e.claudeQueuedAt!==undefined?Math.min(5000,Math.max(1,e.verifyDeadline-this.now())):this.pollMs;}
+ nextPollDelay(){
+  const e=this.state.entries.find(active);
+  if(e?.state!=='verifying')return this.pollMs;
+  const interval=e.claudeQueuedAt!==undefined?5000:this.pollMs;
+  return Math.min(interval,Math.max(1,e.verifyDeadline-this.now()+1));
+ }
  async run(){if(this.running||this.closed)return;this.running=true;try{await this.step();}catch(e){this.log('delivery-worker-error',{error:String(e)});}finally{this.running=false;if(!this.closed&&!this.paused&&this.state.entries.some(active))this.timer=setTimeout(()=>{this.timer=null;void this.run();},this.nextPollDelay());}}
  async pauseQueue(){this.paused=true;clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,5));}
  resumeQueue(){if(!this.paused)return;this.paused=false;this.kick();}

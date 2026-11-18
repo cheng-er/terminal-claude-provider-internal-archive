@@ -74,7 +74,7 @@ function matched(h, entry, uuid = 'receipt') {
 async function reachDeadline(h, entry) {
   assert.equal(entry.state, 'verifying');
   assert.equal(entry.recordId, undefined);
-  h.advance(entry.verifyDeadline - h.queue.now());
+  h.advance(entry.verifyDeadline - h.queue.now() + 1);
   await h.queue.step();
 }
 async function verify(t, body, records, uuid, options = {}) {
@@ -260,7 +260,7 @@ test('13 prefers exact UUIDs, rejects ambiguous UUIDs and overlapping sends, and
       assert.equal(h.queue.displayRecord(user('abc')), undefined);
       assert.equal(first.claudeQueuedAt, undefined);
       assert.equal(second.claudeQueuedAt, undefined);
-      h.advance(20);
+      h.advance(21);
       assert.equal(h.queue.displayRecord(user('abc')), undefined);
     } else {
       assert.equal(h.queue.displayRecord(user('abc')), second);
@@ -421,6 +421,9 @@ test('A2 two distinct lossy enqueue events must not lengthen the deadline', asyn
   assert.equal(reloaded.verifyDeadline, 21000);
   assert.equal(reloaded.claudeQueuedAt, undefined);
   h.advance(15000);
+  await reopened.step();
+  assert.equal(reloaded.state, 'verifying');
+  h.advance(1);
   await reopened.step();
   assert.equal(reloaded.state, 'unverified');
 });
