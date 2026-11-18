@@ -3,7 +3,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as equal,parseArgs} from 'node:util';
 import {pathToFileURL} from 'node:url';
-import {inspectSwitchStart,stopBudgetMs,tree,validate} from './engine.mjs';
+import {inspectSwitchStart,noLinks,stopBudgetMs,tree,validate,visitTree} from './engine.mjs';
 import {canonicalPath,fail,inventory,processIdentity,ps,sha} from './platform.mjs';
 import {onlineProductChanges} from './rollback-product-paths.mjs';
 
@@ -46,11 +46,13 @@ export function coordinatorIdentity(lock,process,now=Date.now()){
   return {...processProof(process),tokenSha256:sha(lock.token)};
 }
 
-function identify(s){
-  tree(s.registry);
+function identify(s,checkRegistry=true){
+  const lease=path.join(s.registry,leaseName);
+  if(checkRegistry)tree(s.registry);
+  else noLinks(lease);
   const active=writers(s).filter(row=>row.kind==='coordinator');
   if(active.length!==1)fail('ACTIVE_COORDINATOR_IDENTITY');
-  return coordinatorIdentity(read(path.join(s.registry,leaseName)),active[0]);
+  return coordinatorIdentity(read(lease),active[0]);
 }
 
 function readBaseline(s,name){
@@ -67,20 +69,56 @@ export function activeBaseline(s){
   return readBaseline(s,'active-baseline');
 }
 
-function capture(s){
-  const owner=identify(s),startedAt=Date.now(),before=snapshot(s),dir=objects(s);
+function captureSnapshot(s,dir,readBytes){
+  const registry={};
+  function keepRegistry(name,digest,data){
+    registry[name]=digest;
+    if(name===leaseName||name===requestName)return;
+    const target=path.join(dir,digest);
+    if(!fs.existsSync(target))fs.writeFileSync(target,data,{flag:'wx'});
+  }
+  function scan(root,keep){
+    const files={};
+    visitTree(root,(file,name)=>{
+      const data=readBytes(file);
+      if(data===null)return;
+      const digest=sha(data);
+      files[name]=digest;
+      keep?.(name,digest,data);
+    });
+    return files;
+  }
+  const relative=path.relative(s.state,s.registry);
+  const nested=!path.isAbsolute(relative)&&relative!=='..'&&!relative.startsWith('..'+path.sep);
+  const prefix=relative?relative.split(path.sep).join('/')+'/':'';
+  const registryPrefix=prefix.toLowerCase();
+  // The state manifest and nested registry manifest share the same read.
+  const state=scan(s.state,(name,digest,data)=>{
+    if(nested&&name.toLowerCase().startsWith(registryPrefix))keepRegistry(name.slice(prefix.length),digest,data);
+  });
+  if(!nested)scan(s.registry,keepRegistry);
+  return {config:hash(readBytes(s.config)),settings:hash(readBytes(s.settings)),install:scan(s.install),
+    state,registry,privateRoot:scan(s.privateRoot)};
+}
+
+async function capture(s){
+  const startInputs=new Map();
+  if(await inspectSwitchStart(s,file=>{
+    const data=raw(file);
+    startInputs.set(canonicalPath(file),data);
+    return data;
+  })!=='active')fail('ACTIVE_START_CHANGED');
+  const owner=identify(s,false),startedAt=Date.now(),dir=objects(s);
   const processCreated=ps('@{ticks=[Diagnostics.Process]::GetProcessById([int]$v.pid).StartTime.ToUniversalTime().Ticks.ToString()}|ConvertTo-Json -Compress',{pid:owner.pid}).ticks;
   if(!/^\d+$/.test(processCreated??''))fail('ACTIVE_COORDINATOR_IDENTITY');
   if(!fs.existsSync(path.join(path.dirname(dir),'capture.json')))fail('ACTIVE_ARCHIVE_PROOF_MISSING');
   fs.mkdirSync(dir);
-  for(const [name,digest] of Object.entries(before.registry)){
-    if([leaseName,requestName].includes(name))continue;
-    const data=raw(path.join(s.registry,name));
-    if(hash(data)!==digest)fail('ACTIVE_CAPTURE_CHANGED');
-    const file=path.join(dir,digest);
-    if(!fs.existsSync(file))fs.writeFileSync(file,data,{flag:'wx'});
-  }
-  if(!equal(identify(s),owner)||own(before.registry,requestName)!==null)fail('ACTIVE_COORDINATOR_IDENTITY');
+  const before=captureSnapshot(s,dir,file=>{
+    const key=canonicalPath(file);
+    return startInputs.has(key)?startInputs.get(key):raw(file);
+  });
+  if(!equal(identify(s,false),owner)||own(before.registry,requestName)!==null||
+     fs.lstatSync(path.join(s.registry,requestName),{throwIfNoEntry:false}))fail('ACTIVE_COORDINATOR_IDENTITY');
   save(record(s,'active-baseline-before-stop'),{version:1,fingerprint:specHash(s),start:'active',owner,startedAt,processCreated,snapshot:before});
   return {ok:true,phase:'active-B0',owner};
 }
@@ -254,9 +292,7 @@ async function main(){
       const start=await inspectSwitchStart(s);
       return {ok:true,start,...(start==='active'?{owner:identify(s)}:{})};
     }
-    case 'capture':
-      if(await inspectSwitchStart(s)!=='active')fail('ACTIVE_START_CHANGED');
-      return capture(s);
+    case 'capture':return capture(s);
     case 'stop':return stop(s);
     case 'initial':return verifyActiveScope(s,{initial:true});
     case 'check':return verifyActiveScope(s);

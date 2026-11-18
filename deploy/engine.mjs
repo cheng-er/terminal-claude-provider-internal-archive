@@ -17,7 +17,7 @@ const json=b=>b===null?{}:JSON.parse(b.toString('utf8').replace(/^\uFEFF/,''));
 const encode=j=>Buffer.from(JSON.stringify(j,null,2)+'\n');
 const fingerprint=j=>sha(encode(j));
 const inside=(root,file)=>{const r=path.relative(path.resolve(root),path.resolve(file));return r===''||r!=='..'&&!r.startsWith('..'+path.sep)&&!path.isAbsolute(r);};
-function noLinks(file){let at=path.resolve(file);while(true){try{const stat=fs.lstatSync(at);if(stat.isSymbolicLink()||stat.isFile()&&stat.nlink!==1)fail('LINK_FORBIDDEN');}catch(e){if(e.code!=='ENOENT')throw e;}const p=path.dirname(at);if(p===at)break;at=p;}}
+export function noLinks(file){let at=path.resolve(file);while(true){try{const stat=fs.lstatSync(at);if(stat.isSymbolicLink()||stat.isFile()&&stat.nlink!==1)fail('LINK_FORBIDDEN');}catch(e){if(e.code!=='ENOENT')throw e;}const p=path.dirname(at);if(p===at)break;at=p;}}
 // The official npm package of Claude Code hard-links bin/claude.exe to its
 // platform package binary. Accept exactly that pair: one extra link, located
 // inside the same package, same volume and file id, neither path symlinked.
@@ -32,10 +32,23 @@ export function claudeLinkCheck(file){
   let other;try{other=fs.lstatSync(peer,{bigint:true});}catch(e){if(e.code==='ENOENT')fail('LINK_FORBIDDEN');throw e;}
   if(other.isSymbolicLink()||!other.isFile()||other.nlink!==2n||other.ino===0n||other.ino!==stat.ino||other.dev!==stat.dev)fail('LINK_FORBIDDEN');
 }
+export function visitTree(root,visit){
+  noLinks(root);
+  function walk(dir){
+    for(const entry of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+      const file=path.join(dir,entry.name);
+      noLinks(file);
+      if(entry.isDirectory())walk(file);
+      else if(entry.isFile())visit(file,path.relative(root,file).split(path.sep).join('/'));
+      else fail('NON_REGULAR_FILE');
+    }
+  }
+  walk(root);
+}
 export function tree(root){
-  noLinks(root);const result={};
-  function walk(dir){for(const ent of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const f=path.join(dir,ent.name);noLinks(f);if(ent.isDirectory())walk(f);else if(ent.isFile())result[path.relative(root,f).split(path.sep).join('/')]=hash(bytes(f));else fail('NON_REGULAR_FILE');}}
-  walk(root);return result;
+  const result={};
+  visitTree(root,(file,name)=>{result[name]=hash(bytes(file));});
+  return result;
 }
 function registryTree(s){const t=tree(s.registry);delete t['coordinator.lock'];delete t['stop-request.json'];return t;}
 function disjoint(a,b){if(inside(a,b)||inside(b,a))fail('PATH_OVERLAP');}
@@ -380,16 +393,16 @@ const probe=(s,o)=>({processes:(o.boundaries?.inventory??inventory)(s),ports:(o.
 const publicProcess=p=>({pid:p.pid,kind:p.kind,createdAt:p.createdAt,commandSha256:sha(p.command??'')});
 function daemonMcp(s){const m=json(bytes(s.config)).daemon?.mcp??{};return {enabled:m.enabled??true,enabledExplicit:m.enabled!==undefined,injectIntoAgents:m.injectIntoAgents??false,injectExplicit:m.injectIntoAgents!==undefined,write:false};}
 function inputs(s,o,source){return {spec:fingerprint(s),names:fingerprint(o.existingServerNames),source,install:tree(s.install),registry:registryTree(s),files:Object.fromEntries([s.oldRuntime,s.settings,s.config,s.legacyManifest,s.reviewedCli].map(f=>[f,hash(bytes(f))]))};}
-function migratedBase(s){
-  if(s.globalHooks!=='remove'||bytes(s.oldRuntime))return null;
-  const file=path.join(s.registry,'terminal-chat-runtime.json'),active=bytes(file),manifest=json(bytes(s.legacyManifest));
+function migratedBase(s,readBytes=bytes){
+  if(s.globalHooks!=='remove'||readBytes(s.oldRuntime))return null;
+  const file=path.join(s.registry,'terminal-chat-runtime.json'),active=readBytes(file),manifest=json(readBytes(s.legacyManifest));
   if(!active||manifest.v!==2||manifest.status!=='superseded-by-m6-d1'||!Array.isArray(manifest.targets))return null;
   if(!equal(manifest.targets.map(canonicalPath),[s.settings,s.config,file].map(canonicalPath)))return null;
   return {runtime:json(active),manifest};
 }
 const expectedOwnedCommand=(s,runtimeFile)=>`"${s.nodePath}" "${path.join(s.install,'hook/register.mjs')}" --runtime "${runtimeFile}" --terminal-chat-owned-v1`;
-export async function inspectSwitchStart(s){
-  const data=bytes(s.config);
+export async function inspectSwitchStart(s,readBytes=bytes){
+  const data=readBytes(s.config);
   if(data===null)fail('SWITCH_START_CONFIG_INVALID');
   let config;try{config=json(data);}catch{fail('SWITCH_START_CONFIG_INVALID');}
   const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -401,11 +414,11 @@ export async function inspectSwitchStart(s){
   const plugin=Object.hasOwn(config.plugins??{},'terminal-claude-provider');
   if(!provider&&!plugin)return 'paused';
   if(!provider||!plugin)fail('SWITCH_START_PARTIAL_CONFIG');
-  const base=migratedBase(s);
+  const base=migratedBase(s,readBytes);
   if(!base||config.pluginsEnabled!==true||
      !equal(config.agents.providers['terminal-claude'],desiredProvider(s,base.runtime))||
      !equal(config.plugins['terminal-claude-provider'],{source:'directory',path:path.join(s.install,'provider'),enabled:true}))fail('SWITCH_START_OWNED_CONFIG');
-  if(globalHookPlan(s,json(bytes(s.settings)),base.runtime,base.manifest).state!=='absent')fail('SWITCH_START_GLOBAL_HOOKS');
+  if(globalHookPlan(s,json(readBytes(s.settings)),base.runtime,base.manifest).state!=='absent')fail('SWITCH_START_GLOBAL_HOOKS');
   await assertPrivateHookSettings(s,base.runtime);
   return 'active';
 }
