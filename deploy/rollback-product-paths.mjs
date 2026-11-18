@@ -4,6 +4,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {hookSettings} from '../stage/terminal-chat/hook-settings.mjs';
 import {canonicalPath,sha} from './platform.mjs';
 
+const generatorHooks=path.resolve(import.meta.dirname,'../stage/terminal-chat/hook');
 const idPattern='[A-Za-z0-9_-]{1,128}';
 const uuidPattern='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
 const sidPattern='terminal-[A-Za-z0-9-]{1,119}';
@@ -126,7 +127,7 @@ function productView(s,source){
         if(!launch(job,run,s)||!absolute(job.runtimeFile)||!Number.isInteger(job.hookPort)||job.hookPort<1||job.hookPort>65535)return false;
         const expected=hookSettings({port:job.hookPort,runtimeFile:job.runtimeFile,node:s.nodePath});
         const relocated=JSON.parse(JSON.stringify(expected).replaceAll(
-          JSON.stringify(path.join(s.source,'hook')).slice(1,-1),JSON.stringify(path.join(s.install,'hook')).slice(1,-1)));
+          JSON.stringify(generatorHooks).slice(1,-1),JSON.stringify(path.join(s.install,'hook')).slice(1,-1)));
         return isDeepStrictEqual(r,relocated);
       }
       return launch(r,match(name,jsonName('('+idPattern+')'))?.[1],s)&&id(r.runId);

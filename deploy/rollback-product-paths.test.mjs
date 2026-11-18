@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
 import {createServer} from 'node:net';
 import {setTimeout as delay} from 'node:timers/promises';
+import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {tree} from './engine.mjs';
 import {sha} from './platform.mjs';
@@ -216,6 +217,17 @@ test('B2 accepts managed workspace, launch job, staged registration and launcher
   accepted('managed-workspace.json',job,'launch/'+runId+'.'+terminalId+'.start-registration.json',
     'launch/'+runId+'.exit.json','launch/'+runId+'.settings.json',
     ...['paseo-command.json','paseo-runner.mjs','paseo-hidden-hook.cmd','paseo.cmd'].map(name=>bin+name));
+  const settings='launch/'+runId+'.settings.json';
+  const originalSpec={...spec,source:path.join(directory,'candidate-source'),install:path.join(directory,'install')};
+  const generator=path.join(originalSpec.install,'hook-settings.mjs');
+  fs.mkdirSync(originalSpec.install);
+  fs.copyFileSync(path.join(spec.install,'hook-settings.mjs'),generator);
+  const {hookSettings}=await import(pathToFileURL(generator).href);
+  const {hookPort,runtimeFile}=readJson(resolve(job));
+  const installedSettings=Buffer.from(JSON.stringify(hookSettings({port:hookPort,runtimeFile,node:process.execPath})));
+  const files={...tree(directory),[settings]:sha(installedSettings)};
+  const fromSavedTool=onlineProductChanges(originalSpec,{},files,()=>null,name=>name===settings?installedSettings:fs.readFileSync(resolve(name)));
+  assert.equal(fromSavedTool(settings,null,files[settings]),true,'saved tool must recognize installed hook settings');
   rejected(job,row=>({...row,runId:randomUUID()}));
 });
 
