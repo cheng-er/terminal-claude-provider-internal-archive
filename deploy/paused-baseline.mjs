@@ -5,6 +5,7 @@ import {preflight,tree,validate} from './engine.mjs';
 import {fail,sha} from './platform.mjs';
 
 const json=file=>JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+const specFingerprint=s=>sha(Buffer.from(JSON.stringify(s)));
 function fileHash(file){
   try{return sha(fs.readFileSync(file));}
   catch(error){if(error.code==='ENOENT')return null;throw error;}
@@ -21,15 +22,23 @@ async function pausedGate(s,o){
       Object.hasOwn(config.plugins??{},'terminal-claude-provider'))fail('PAUSED_CONFIG_NOT_RESTORED');
   return {blockers:gate.blockers,active:gate.active,rollbackGate:gate.rollbackGate,daemonMcp:gate.daemonMcp,globalHooks:gate.globalHooks.state};
 }
-try{
+async function main(){
   const {values,positionals}=parseArgs({allowPositionals:true,options:{spec:{type:'string'},names:{type:'string'},rehearsal:{type:'boolean'}}});
-  if(positionals.length!==1||!['save','verify'].includes(positionals[0])||
-      !path.isAbsolute(values.spec??'')||!path.isAbsolute(values.names??''))fail('PAUSED_BASELINE_USAGE');
-  const s=json(values.spec),o={rehearsal:values.rehearsal,existingServerNames:json(values.names)};
+  const [mode]=positionals;
+  if(positionals.length!==1||!['save','verify','check-spec'].includes(mode)||
+      !path.isAbsolute(values.spec??'')||(mode!=='check-spec'&&!path.isAbsolute(values.names??'')))fail('PAUSED_BASELINE_USAGE');
+  const s=json(values.spec);
+  if(mode==='check-spec'){
+    const expected=json(path.join(s.evidence,'paused-baseline.json'));
+    if(expected?.version!==1||expected.fingerprint!==specFingerprint(s)||!expected.snapshot||!expected.gate)fail('PAUSED_BASELINE_SPEC_MISMATCH');
+    console.log(JSON.stringify({ok:true,phase:'paused-spec-matched'}));
+    return;
+  }
+  const o={rehearsal:values.rehearsal,existingServerNames:json(values.names)};
   validate(s,o);
-  const fingerprint=sha(Buffer.from(JSON.stringify(s))), file=path.join(s.evidence,'paused-baseline.json');
+  const fingerprint=specFingerprint(s), file=path.join(s.evidence,'paused-baseline.json');
   const current=snapshot(s);
-  if(positionals[0]==='verify'){
+  if(mode==='verify'){
     const expected=json(file);
     if(expected.version!==1||expected.fingerprint!==fingerprint||!isDeepStrictEqual(current,expected.snapshot))fail('PAUSED_BASELINE_SHA_MISMATCH');
     const gate=await pausedGate(s,o);
@@ -41,7 +50,9 @@ try{
     fs.writeFileSync(file,JSON.stringify({version:1,fingerprint,snapshot:current,gate},null,2)+'\n',{flag:'wx'});
     console.log(JSON.stringify({ok:true,phase:'paused-baseline',gate}));
   }
-}catch(error){
+}
+
+try{await main();}catch(error){
   console.error(JSON.stringify({ok:false,code:/^[A-Z][A-Z_0-9]+$/.test(error.code??'')?error.code:'PAUSED_BASELINE_FAILED'}));
   process.exitCode=1;
 }

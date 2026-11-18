@@ -20,17 +20,21 @@ export function auditedEmptyBridge(spec,tx,b2,registry,name,prior,next,read){
     const sessions=Object.keys(registry).filter(file=>/^managed\/terminal-[a-f0-9-]{36}\.json$/.test(file)&&!Object.hasOwn(b2.files,file))
       .map(file=>({file,row:read(path.join(spec.registry,file))})).filter(({row})=>row?.agentId===owner.agentId);
     if(sessions.length!==1||sessions[0].row.state!=='archived'||sessions[0].file!=='managed/'+sessions[0].row.acpSessionId+'.json')return false;
-    const candidates=fs.readdirSync(audit).filter(file=>new RegExp('^'+match[2]+'-\\d+\\.json$').test(file));
-    if(candidates.length!==1)return false;
-    const evidence=read(path.join(audit,candidates[0])),stat=fs.lstatSync(path.join(spec.registry,name),{bigint:true});
-    if(evidence?.transactionId!==tx.transactionId||evidence.agentId!==owner.agentId||evidence.name!==name||
-       evidence.pid!==Number(match[2])||!Number.isSafeInteger(evidence.pid)||evidence.pid<1||
-       !/^\d+$/.test(evidence.startedTicks??'')||candidates[0]!==evidence.pid+'-'+evidence.startedTicks+'.json'||
-       canonicalPath(evidence.bridge)!==canonicalPath(arm.bridge)||String(stat.birthtimeNs)!==evidence.birthNs||
-       !stat.isFile()||stat.nlink!==1n||stat.size!==0n||stat.ino===0n||String(stat.ino)!==evidence.inode||String(stat.dev)!==evidence.device)return false;
+    const stat=fs.lstatSync(path.join(spec.registry,name),{bigint:true}),pid=Number(match[2]);
+    if(!stat.isFile()||stat.nlink!==1n||stat.size!==0n||stat.ino===0n||!Number.isSafeInteger(pid)||pid<1)return false;
     const onlineAt=BigInt(Date.parse(b2.recordedAt))*1000000n;
-    const processBorn=(BigInt(evidence.startedTicks)-epochTicks)*100n;
-    return processBorn>onlineAt&&stat.birthtimeNs>=processBorn&&Number.isSafeInteger(evidence.observedAt)&&
-      Number(stat.birthtimeNs/1000000n)<=evidence.observedAt&&evidence.observedAt<=Date.now();
+    const receiptName=new RegExp('^'+match[2]+'-(\\d+)(?:-[1-9]\\d*)?\\.json$');
+    const candidates=fs.readdirSync(audit).filter(file=>{
+      const receipt=receiptName.exec(file);
+      if(!receipt)return false;
+      const evidence=read(path.join(audit,file));
+      if(evidence?.birthNs!==String(stat.birthtimeNs)||evidence.inode!==String(stat.ino)||evidence.device!==String(stat.dev)||
+         evidence.transactionId!==tx.transactionId||evidence.agentId!==owner.agentId||evidence.name!==name||
+         evidence.pid!==pid||evidence.startedTicks!==receipt[1]||canonicalPath(evidence.bridge)!==canonicalPath(arm.bridge))return false;
+      const processBorn=(BigInt(evidence.startedTicks)-epochTicks)*100n;
+      return processBorn>onlineAt&&stat.birthtimeNs>=processBorn&&Number.isSafeInteger(evidence.observedAt)&&
+        Number(stat.birthtimeNs/1000000n)<=evidence.observedAt&&evidence.observedAt<=Date.now();
+    });
+    return candidates.length===1;
   }catch{return false;}
 }

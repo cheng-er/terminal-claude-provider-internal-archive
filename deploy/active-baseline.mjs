@@ -85,6 +85,14 @@ function capture(s){
   return {ok:true,phase:'active-B0',owner};
 }
 
+function productUtcTime(value){
+  if(typeof value!=='string')return NaN;
+  const time=Date.parse(value);
+  return Number.isFinite(time)&&new Date(time).toISOString()===value?time:NaN;
+}
+
+const contextNonce=value=>typeof value==='string'&&value.length===36&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
+
 function shutdownRootRecord(s,file,before,after,proof){
   if(!proof||!before||!after||!Number.isFinite(proof.startedAt)||!Number.isFinite(proof.endedAt))return false;
   const inWindow=time=>Number.isFinite(time)&&time>=proof.startedAt&&time<=proof.endedAt;
@@ -95,15 +103,18 @@ function shutdownRootRecord(s,file,before,after,proof){
   let expected,keys;
   if(file==='native-mcp-status.json'){
     keys=['version','pid','token','state','code','at'];
-    if(!uuid.test(prior.token??'')||sha(prior.token)!==proof.tokenSha256||prior.state!=='available'||
-       prior.code!==null||!Number.isFinite(Date.parse(prior.at))||!inWindow(Date.parse(next.at)))return false;
+    if(typeof prior.token!=='string'||!uuid.test(prior.token)||sha(prior.token)!==proof.tokenSha256||
+       prior.state!=='available'||prior.code!==null||!Number.isFinite(productUtcTime(prior.at))||
+       next.state!=='unavailable'||next.code!=='MCP_COORDINATOR_STOPPED'||!inWindow(productUtcTime(next.at)))return false;
     expected={...prior,state:'unavailable',code:'MCP_COORDINATOR_STOPPED',at:next.at};
   }else{
     keys=['version','directory','pid','processCreated','bootToken','targetHash','connectionNonce','ready'];
     if(typeof prior.directory!=='string'||canonicalPath(prior.directory)!==canonicalPath(s.registry)||
-       !/^\d+$/.test(proof.processCreated??'')||prior.processCreated!==proof.processCreated||
-       !uuid.test(prior.bootToken??'')||sha(prior.bootToken)!==proof.tokenSha256||
-       !/^[a-f0-9]{64}$/.test(prior.targetHash??'')||prior.ready!==true||!uuid.test(prior.connectionNonce??''))return false;
+       typeof prior.processCreated!=='string'||!/^\d+$/.test(prior.processCreated)||prior.processCreated!==proof.processCreated||
+       typeof prior.bootToken!=='string'||!uuid.test(prior.bootToken)||sha(prior.bootToken)!==proof.tokenSha256||
+       typeof prior.targetHash!=='string'||prior.targetHash.length!==64||!/^[a-f0-9]{64}$/.test(prior.targetHash)||
+       prior.ready!==true||!contextNonce(prior.connectionNonce)||
+       next.ready!==false||next.connectionNonce!==null)return false;
     expected={...prior,ready:false,connectionNonce:null};
   }
   return Object.keys(prior).length===keys.length&&keys.every(key=>Object.hasOwn(prior,key))&&
