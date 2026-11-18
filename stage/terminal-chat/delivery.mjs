@@ -68,8 +68,8 @@ const awaitingReceipt=e=>!e.transcriptInvalidated&&unresolvedReceipt(e);
 const receiptDecoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
 const validReceiptId=id=>typeof id==='string'&&/\S/u.test(id);
 const precedesWrite=(at,e)=>Number.isFinite(at)&&Number.isFinite(e.attemptAt)&&at<e.attemptAt;
-function weakReceiptInWindow(e,at){
- const deadline=e.claudeQueuedAt===undefined?e.writtenVerifyDeadline:e.verifyDeadline;
+function receiptInWindow(e,at,{allowQueueExtension=false}={}){
+ const deadline=allowQueueExtension&&e.claudeQueuedAt!==undefined?e.verifyDeadline:e.writtenVerifyDeadline;
  return Number.isFinite(e.writtenVerifyDeadline)&&Number.isFinite(e.attemptAt)&&at>=e.attemptAt&&at<=deadline;
 }
 function addReceiptCandidate(candidates,key,uuid,rank,competingRank){
@@ -339,15 +339,17 @@ export class DeliveryQueue{
   });
   const claimed=new Set([...Object.keys(this.state.recordMap),...all.map(entry=>entry.recordId)]);
   const candidates=new Map(),queueEvents=new Map(),weakCandidates=[];
+  const checkQueue=e.state==='verifying'||e.state==='unverified'&&e.claudeQueuedAt!==undefined;
   for(const row of this.receipts(e,window)){
    const r=row.record;
    if(r.sessionId!==e.sessionId||r.isSidechain)continue;
    const enqueue=isEnqueueReceipt(r);
    if(enqueue){
-    if(e.state!=='verifying'||r.uuid!=null&&!validReceiptId(r.uuid))continue;
+    if(!checkQueue||r.uuid!=null&&!validReceiptId(r.uuid))continue;
    }else if(!validReceiptId(r.uuid)||claimed.has(r.uuid))continue;
    const at=typeof r.timestamp==='string'?Date.parse(r.timestamp):NaN;
    if((r.timestamp!=null&&!Number.isFinite(at))||precedesWrite(at,e))continue;
+   if(enqueue&&!receiptInWindow(e,at))continue;
    const receipt=transcriptReceipt(r);
    if(!receipt)continue;
 
@@ -360,11 +362,11 @@ export class DeliveryQueue{
    // Use byte membership to limit possible owners and time to veto stale rows.
    let competingRank=0;
    for(const peer of peers){
-    if(precedesWrite(at,peer.entry))continue;
+    if(enqueue?!receiptInWindow(peer.entry,at):precedesWrite(at,peer.entry))continue;
     const overlaps=peer.window.start<=row.offset&&row.end<=peer.window.end;
     if(!overlaps&&peer.window.start!==window.start)continue;
     const peerRank=deliveryReceiptRank(peer.entry,receipt);
-    if(enqueue||peerRank===EXACT_RECEIPT||weakReceiptInWindow(peer.entry,at))competingRank=Math.max(competingRank,peerRank);
+    if(enqueue||peerRank===EXACT_RECEIPT||receiptInWindow(peer.entry,at,{allowQueueExtension:true}))competingRank=Math.max(competingRank,peerRank);
    }
    if(enqueue){
     // UUID-less enqueue records count individually by their JSONL position.
@@ -376,22 +378,22 @@ export class DeliveryQueue{
   }
 
   const exact=preferredReceipt(candidates,{preferExact:true});
+  const queued=exact?undefined:preferredReceipt(queueEvents);
   if(!exact&&e.state==='verifying'){
-   const queued=preferredReceipt(queueEvents);
    if(queued&&e.claudeQueuedAt===undefined){
     e.originalVerifyDeadline=e.verifyDeadline;
     e.claudeQueuedAt=scanAt;e.verifyDeadline=scanAt+1800000;e.reason='';
     this.render(e,{force:true});this.save();
-   }else if(!queued&&queueEvents.size&&e.claudeQueuedAt!==undefined){
-    // Later queue records can invalidate an extension granted on an earlier scan.
+   }else if(!queued&&e.claudeQueuedAt!==undefined){
+    // Persisted or ambiguous queue state cannot extend the bound without eligible evidence.
     e.verifyDeadline=e.originalVerifyDeadline??e.attemptAt+this.verifyMs;
     delete e.originalVerifyDeadline;delete e.claudeQueuedAt;this.queuedChecks.delete(e.id);
     this.render(e,{force:true});this.save();
    }
   }
-  // Apply the event-time bound after granting or revoking any queue extension.
+  // Use an extension only if the original window supplies queue evidence on this scan.
   if(!exact)for(const {uuid,rank,at} of weakCandidates){
-   if(weakReceiptInWindow(e,at))addReceiptCandidate(candidates,uuid,uuid,rank,0);
+   if(receiptInWindow(e,at,{allowQueueExtension:!!queued}))addReceiptCandidate(candidates,uuid,uuid,rank,0);
   }
   const selected=exact??preferredReceipt(candidates,{preferExact:true});
   // An open window can still receive an exact record. Recompute weak evidence

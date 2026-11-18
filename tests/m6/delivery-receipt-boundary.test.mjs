@@ -267,3 +267,91 @@ test('T2 revoking a queue extension also revokes time eligibility in the same sc
   assert.equal(e.verifyDeadline,21000);
   assert.deepEqual(h.q.state.recordMap,{});
 });
+
+const queueOperation=(content,time)=>({
+  type:'queue-operation',operation:'enqueue',sessionId:'session',content,
+  ...(time===undefined?{}:{timestamp:new Date(time).toISOString()}),
+});
+const queuedCommand=(uuid,time)=>({
+  type:'attachment',sessionId:'session',uuid,timestamp:new Date(time).toISOString(),
+  attachment:{type:'queued_command',origin:{kind:'human'},prompt:'AB'},
+});
+
+for(const enqueueTime of [1500,21000,60000,undefined]){
+  const qualifies=enqueueTime!==undefined&&enqueueTime<=21000;
+  test('queue extension after recovery uses written window for enqueue at '+(enqueueTime??'no timestamp'),async t=>{
+    const h=fixture(t),entry=await h.send(body,'original-send');
+    assert.equal(entry.writtenVerifyDeadline,21000);
+    assert.equal(entry.claudeQueuedAt,undefined);
+    assert.deepEqual(h.writes,['\x1b[200~'+body+'\x1b[201~','\r']);
+    await h.q.close();
+
+    const uuid=qualifies?'genuine-queued-user':'manual-retry-uuid';
+    const event=queueOperation(enqueueTime===undefined?body:'AB',enqueueTime);
+    const receipt=queuedCommand(uuid,60100);
+    h.append(event,receipt);
+    let now=61000;
+    const q=reopen(t,h,()=>now),restored=q.findEntry(entry.id);
+    assert.equal(restored.writtenVerifyDeadline,21000);
+    assert.equal(restored.verifyDeadline,81000);
+    q.freezeWritten([restored.id]);
+    q.displayRecord(event);
+    q.displayRecord(receipt);
+    await q.step();pending(restored);
+    assert.equal(restored.verifyDeadline,qualifies?1861000:81000);
+    assert.equal(restored.claudeQueuedAt,qualifies?61000:undefined);
+    now=restored.verifyDeadline+1;await q.step();
+    if(qualifies){
+      assert.equal(restored.state,'delivered');
+      assert.equal(restored.recordId,uuid);
+      assert.deepEqual(q.state.recordMap,{[uuid]:'original-send'});
+    }else{
+      unclaimed(restored);
+      assert.deepEqual(q.state.recordMap,{});
+    }
+  });
+}
+
+for(const wasUnverified of [false,true])test(
+  'persisted unqualified queue evidence cannot extend weak admission after '+(wasUnverified?'timeout':'recovery'),
+  async t=>{
+    const h=fixture(t),entry=await h.send(body,'original-send');
+    // A ledger previously written by the unbounded queue extension.
+    Object.assign(entry,{originalVerifyDeadline:81000,claudeQueuedAt:61000,verifyDeadline:1861000});
+    if(wasUnverified)h.q.settle(entry,'unverified');
+    else h.q.save();
+    await h.q.close();
+
+    const manual=queuedCommand('manual-retry-uuid',60100);
+    h.append(queueOperation('AB',60000),manual);
+    let now=wasUnverified?1861001:61000;
+    const q=reopen(t,h,()=>now),restored=q.findEntry(entry.id);
+    assert.equal(q.displayRecord(manual),undefined);
+    if(!wasUnverified){
+      pending(restored);
+      assert.equal(restored.verifyDeadline,81000);
+      assert.equal(restored.claudeQueuedAt,undefined);
+      now=81001;
+      await q.step();
+    }
+    unclaimed(restored);
+    assert.deepEqual(q.state.recordMap,{});
+  },
+);
+
+test('a valid queue extension still admits a timely queued receipt first read after timeout',async t=>{
+  const h=fixture(t),entry=await h.send(body);
+  h.time(1500);
+  h.append(queueOperation('AB',1500));
+  await h.q.step();pending(entry);
+  assert.equal(entry.verifyDeadline,1801500);
+  h.time(1801501);await h.q.step();unclaimed(entry);
+  await h.q.close();
+
+  const row=queuedCommand('genuine-queued-user',60100);
+  h.append(row);
+  const q=reopen(t,h,()=>1801501),restored=q.findEntry(entry.id);
+  assert.equal(q.displayRecord(row),restored);
+  assert.equal(restored.state,'delivered');
+  assert.equal(restored.recordId,row.uuid);
+});

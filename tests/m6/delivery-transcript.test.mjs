@@ -166,7 +166,7 @@ test('08 UUID-less enqueue only extends verification, then a human queued_comman
   for (const first of ['a' + zw + 'b', 'ab']) {
     const h = fixture(t);
     const entry = await h.send('a' + zw + 'b');
-    h.append(enqueueRecord(first), queued('ab', 'agent'));
+    h.appendTimed(enqueueRecord(first), queued('ab', 'agent'));
     if (first.includes(zw)) await h.queue.step();
     else assert.equal(h.queue.displayRecord(enqueueRecord(first)), undefined);
     assert.equal(entry.state, 'verifying');
@@ -190,7 +190,7 @@ test('09 user strings and LF text blocks and both full wrappers are decoded for 
     await verify(t, text, [user(format(text))], 'receipt', {waitForWeak: true});
     const h = fixture(t);
     const entry = await h.send('a' + zw + ' \n b\n');
-    h.append(enqueueRecord(format(text)));
+    h.appendTimed(enqueueRecord(format(text)));
     await h.queue.step();
     assert.equal(entry.claudeQueuedAt, 1000);
     h.appendTimed(queued(format(text)));
@@ -391,11 +391,11 @@ test('A1 exact user receipt arrives on the next scan within original deadline', 
 });
 
 test('A2 two distinct lossy enqueue events must not lengthen the deadline', async t => {
-  const event = uuid => enqueueRecord('AB', {uuid});
+  const event = uuid => enqueueRecord('AB', {uuid, ...at(1000)});
   for (const events of [
     [event('event-a'), event('event-b')],
     [event(), event()],
-    [event('event-a'), enqueueRecord(wrapper('A' + zw + 'B'), {uuid: 'wrapped-event'})],
+    [event('event-a'), enqueueRecord(wrapper('A' + zw + 'B'), {uuid: 'wrapped-event', ...at(1000)})],
   ]) {
     const h = fixture(t, {verifyMs: 20000});
     const entry = await h.send('A' + zw + 'B', 'first');
