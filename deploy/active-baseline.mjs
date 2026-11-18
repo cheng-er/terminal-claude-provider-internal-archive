@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as equal,parseArgs} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {inspectSwitchStart,stopBudgetMs,tree,validate} from './engine.mjs';
-import {canonicalPath,fail,inventory,processIdentity,sha} from './platform.mjs';
+import {canonicalPath,fail,inventory,processIdentity,ps,sha} from './platform.mjs';
 import {onlineProductChanges} from './rollback-product-paths.mjs';
 
 const leaseName='coordinator.lock', requestName='stop-request.json';
@@ -68,7 +68,9 @@ export function activeBaseline(s){
 }
 
 function capture(s){
-  const owner=identify(s),before=snapshot(s),dir=objects(s);
+  const owner=identify(s),startedAt=Date.now(),before=snapshot(s),dir=objects(s);
+  const processCreated=ps('@{ticks=[Diagnostics.Process]::GetProcessById([int]$v.pid).StartTime.ToUniversalTime().Ticks.ToString()}|ConvertTo-Json -Compress',{pid:owner.pid}).ticks;
+  if(!/^\d+$/.test(processCreated??''))fail('ACTIVE_COORDINATOR_IDENTITY');
   if(!fs.existsSync(path.join(path.dirname(dir),'capture.json')))fail('ACTIVE_ARCHIVE_PROOF_MISSING');
   fs.mkdirSync(dir);
   for(const [name,digest] of Object.entries(before.registry)){
@@ -79,14 +81,45 @@ function capture(s){
     if(!fs.existsSync(file))fs.writeFileSync(file,data,{flag:'wx'});
   }
   if(!equal(identify(s),owner)||own(before.registry,requestName)!==null)fail('ACTIVE_COORDINATOR_IDENTITY');
-  save(record(s,'active-baseline-before-stop'),{version:1,fingerprint:specHash(s),start:'active',owner,snapshot:before});
+  save(record(s,'active-baseline-before-stop'),{version:1,fingerprint:specHash(s),start:'active',owner,startedAt,processCreated,snapshot:before});
   return {ok:true,phase:'active-B0',owner};
 }
 
-export function shutdownChanges(s,before,after,readBefore,readAfter){
+function shutdownRootRecord(s,file,before,after,proof){
+  if(!proof||!before||!after||!Number.isFinite(proof.startedAt)||!Number.isFinite(proof.endedAt))return false;
+  const inWindow=time=>Number.isFinite(time)&&time>=proof.startedAt&&time<=proof.endedAt;
+  if(!inWindow(proof.modifiedAt(file)))return false;
+  let prior,next;
+  try{prior=JSON.parse(before);next=JSON.parse(after);}catch{return false;}
+  if(prior?.version!==1||prior.pid!==proof.pid||next?.pid!==proof.pid)return false;
+  let expected,keys;
+  if(file==='native-mcp-status.json'){
+    keys=['version','pid','token','state','code','at'];
+    if(!uuid.test(prior.token??'')||sha(prior.token)!==proof.tokenSha256||prior.state!=='available'||
+       prior.code!==null||!Number.isFinite(Date.parse(prior.at))||!inWindow(Date.parse(next.at)))return false;
+    expected={...prior,state:'unavailable',code:'MCP_COORDINATOR_STOPPED',at:next.at};
+  }else{
+    keys=['version','directory','pid','processCreated','bootToken','targetHash','connectionNonce','ready'];
+    if(typeof prior.directory!=='string'||canonicalPath(prior.directory)!==canonicalPath(s.registry)||
+       !/^\d+$/.test(proof.processCreated??'')||prior.processCreated!==proof.processCreated||
+       !uuid.test(prior.bootToken??'')||sha(prior.bootToken)!==proof.tokenSha256||
+       !/^[a-f0-9]{64}$/.test(prior.targetHash??'')||prior.ready!==true||!uuid.test(prior.connectionNonce??''))return false;
+    expected={...prior,ready:false,connectionNonce:null};
+  }
+  return Object.keys(prior).length===keys.length&&keys.every(key=>Object.hasOwn(prior,key))&&
+    after.equals(Buffer.from(JSON.stringify(expected)+'\n'));
+}
+
+export function shutdownChanges(s,before,after,readBefore,readAfter,proof){
   const product=onlineProductChanges(s,before,after,readBefore,readAfter);
   return changes('registry',before,after,(file,prior,next)=>{
     if(file===leaseName||file===requestName)return next===null;
+    if(file==='native-mcp-status.json'||file==='native-mcp-context.json'){
+      if(prior===null||next===null)return false;
+      const original=readBefore(file,prior),current=readAfter(file);
+      return hash(original)===prior&&hash(current)===next&&shutdownRootRecord(s,file,original,current,proof);
+    }
+    if(!file.includes('/')&&!/\.ndjson(?:\.1)?$/.test(file))return false;
     if(!product(file,prior,next))return false;
     if(!file.endsWith('.ndjson')&&!file.endsWith('.ndjson.1'))return true;
     if(next===null)return false;
@@ -135,7 +168,9 @@ async function stop(s){
   const differences=[
     ...outsideRegistry(s,before,after),
     ...changes('privateRoot',before.privateRoot,after.privateRoot),
-    ...shutdownChanges(s,before.registry,after.registry,(_,digest)=>raw(path.join(objects(s),digest)),name=>raw(path.join(s.registry,name)))
+    ...shutdownChanges(s,before.registry,after.registry,(_,digest)=>raw(path.join(objects(s),digest)),name=>raw(path.join(s.registry,name)),
+      {...baseline.owner,processCreated:baseline.processCreated,startedAt:baseline.startedAt,endedAt:Date.now(),
+        modifiedAt:name=>fs.lstatSync(path.join(s.registry,name)).mtimeMs})
   ];
   refuse('ACTIVE_SHUTDOWN_DIFFERENCE',differences);
   if(writers(s).length||!equal(after,snapshot(s)))fail('ACTIVE_BASELINE_CHANGED');

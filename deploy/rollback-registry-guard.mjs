@@ -5,6 +5,7 @@ import {stopBudgetMs,tree,validate,withRollbackLease} from './engine.mjs';
 import {canonicalPath,fail,inventory,sha} from './platform.mjs';
 import {onlineProductChanges} from './rollback-product-paths.mjs';
 import {activeBaseline,verifyActiveScope} from './active-baseline.mjs';
+import {auditedEmptyBridge} from './bridge-audit.mjs';
 
 const digest=/^[a-f0-9]{64}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -209,7 +210,8 @@ function check(s,preview){
     name=>raw(path.join(s.registry,name))):
     (name,_,after)=>transitions.has(name)&&transitions.get(name)===after;
   const differences=comparison(b2?.files??expected,actual,(name,before,after)=>
-    name===lockName&&after!==null&&journalLock(s,tx)||explained(name,before,after));
+    name===lockName&&after!==null&&journalLock(s,tx)||explained(name,before,after)||
+    !!b2&&auditedEmptyBridge(s,tx,b2,actual,name,before,after,read));
   if(!differences.length&&preview){
     const reviewed=read(path.join(s.evidence,'rollback-preview.json'));
     if(reviewed?.phase!=='rollback-preview'||reviewed.reviewHash!==preview||!validMap(reviewed.state))fail('REGISTRY_GUARD_PREVIEW');

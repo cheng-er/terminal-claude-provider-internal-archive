@@ -389,7 +389,14 @@ function migratedBase(s){
 }
 const expectedOwnedCommand=(s,runtimeFile)=>`"${s.nodePath}" "${path.join(s.install,'hook/register.mjs')}" --runtime "${runtimeFile}" --terminal-chat-owned-v1`;
 export async function inspectSwitchStart(s){
-  const config=json(bytes(s.config));
+  const data=bytes(s.config);
+  if(data===null)fail('SWITCH_START_CONFIG_INVALID');
+  let config;try{config=json(data);}catch{fail('SWITCH_START_CONFIG_INVALID');}
+  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+  if(!object(config)||
+     ['agents','plugins'].some(key=>Object.hasOwn(config,key)&&!object(config[key]))||
+     config.agents&&Object.hasOwn(config.agents,'providers')&&!object(config.agents.providers)||
+     Object.hasOwn(config,'pluginsEnabled')&&typeof config.pluginsEnabled!=='boolean')fail('SWITCH_START_CONFIG_INVALID');
   const provider=Object.hasOwn(config.agents?.providers??{},'terminal-claude');
   const plugin=Object.hasOwn(config.plugins??{},'terminal-claude-provider');
   if(!provider&&!plugin)return 'paused';
