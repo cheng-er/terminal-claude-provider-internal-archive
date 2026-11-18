@@ -3,10 +3,10 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {archived,withTerminalLease} from './terminal-lease.mjs';
 import {routeCommand,commandNotice,PARAMETER_FORMS} from './commands.mjs';
-import {localCommand,compactionTitle} from './local-command.mjs';
+import {compactionTitle} from './local-command.mjs';
 import {takeoverGate} from './takeover-state.mjs';
 import {buildPromptText} from './attachments.mjs';
-import {userContentText} from './pasted-content.mjs';
+import {deliveryReceiptRank,EXACT_RECEIPT,transcriptReceipt} from './delivery-receipt.mjs';
 import {PASEO_MCP_READY_WAIT_MS} from './native-mcp-observation.mjs';
 const compactionStarted=e=>e.startOffset!==undefined||e.attemptAt!==undefined||['writing','verifying','delivered','unverified'].includes(e.state);
 
@@ -60,6 +60,8 @@ export function terminalState({lines,ended=false,present=true}){
 }
 const reasons={menu:'菜单或确认框',draft:'输入框里有内容（如果是灰色的建议文字，可以在 /config 里关掉 Prompt suggestions）','transcript-view':'详细记录视图','no-prompt':'看不到输入框（可能已退回 shell）','no-capture':'无法截取画面',ended:'终端里的 Claude 已退出'};
 const active=e=>['queued','writing','verifying'].includes(e.state);
+const hasWriteOffset=e=>Number.isSafeInteger(e.startOffset)&&e.startOffset>=0;
+const awaitingReceipt=e=>['writing','verifying','unverified'].includes(e.state)&&!e.recordId&&typeof e.sessionId==='string'&&e.sessionId&&typeof e.body==='string';
 const terminalStateName=e=>['delivered','expired','cancelled','unverified'].includes(e.state);
 const label=e=>e.state==='cancelled'&&e.reason==='Claude 已退出'?'Claude 已退出':e.state==='verifying'&&e.claudeQueuedAt!==undefined?'已排队，Claude 这一轮结束后处理':({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const progressLabel=e=>({queued:'排队',writing:'送入中',verifying:'送入中',delivered:'已送达',expired:'已作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
@@ -247,31 +249,94 @@ export class DeliveryQueue{
  }
  settle(e,state,reason=''){if(state==='delivered'&&active(e)&&e.receiptPolicy==='defer-text-v1'&&this.now()-e.createdAt>=FAST_RECEIPT_MS)e.receiptVisible=true;const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered'||state==='cancelled'&&reason==='Claude 已退出';e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined,force:true,reconciled});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
  terminalEnded(){for(const e of this.state.entries.filter(e=>e.state==='verifying'))this.settle(e,e.claudeQueuedAt===undefined?'cancelled':'unverified',e.claudeQueuedAt===undefined?'Claude 已退出':'Claude 已退出，排队消息尚未核实；请检查对话记录');}
- receipts(e){
-  if(!e.transcriptPath||e.startOffset===undefined)return [];
+ receiptEntries(e){
+  return this.allEntries().filter(x=>x.sessionId===e.sessionId&&x.transcriptPath===e.transcriptPath&&hasWriteOffset(x));
+ }
+ receiptWindow(e,entries,index=entries.indexOf(e)){
+  if(!e.transcriptPath||index<0)return null;
+  return {start:e.startOffset,end:entries[index+1]?.startOffset??Infinity};
+ }
+ receipts(e,window=this.receiptWindow(e,this.receiptEntries(e))){
+  if(!window)return [];
   let b;try{b=fs.readFileSync(e.transcriptPath);}catch(err){if(err.code==='ENOENT'&&e.awaitingTranscript)return [];throw err;}
-  if(e.awaitingTranscript){e.awaitingTranscript=false;this.save();}if(b.length<e.startOffset)throw Error('核实期间会话记录被截断');
-  const entries=this.allEntries(),index=entries.findIndex(x=>x.id===e.id),next=entries.slice(index+1).find(x=>x.sessionId===e.sessionId&&x.transcriptPath===e.transcriptPath&&Number.isFinite(x.startOffset));
-  const end=next?Math.min(b.length,next.startOffset):b.length;
-  return b.subarray(e.startOffset,Math.max(e.startOffset,end)).toString('utf8').split('\n').slice(0,-1).flatMap(s=>{try{return [JSON.parse(s)];}catch{return [];}});
+  if(e.awaitingTranscript){e.awaitingTranscript=false;this.save();}if(b.length<window.start)throw Error('核实期间会话记录被截断');
+  const rows=[],end=Math.min(window.end,b.length);
+  if(end<=window.start)return rows;
+  let offset=window.start;
+  if(offset>0&&b[offset-1]!==10){
+   const newline=b.indexOf(10,offset);
+   if(newline===-1||newline>=end)return rows;
+   offset=newline+1;
+  }
+  for(let newline=b.indexOf(10,offset);newline!==-1&&newline<end;newline=b.indexOf(10,offset)){
+   let record;
+   try{record=JSON.parse(b.toString('utf8',offset,newline));}catch{}
+   if(record&&typeof record==='object')rows.push({record,offset,end:newline+1});
+   offset=newline+1;
+  }
+  return rows;
  }
  match(e,{settle=true}={}){
-  const claimed=new Set(Object.keys(this.state.recordMap));
-  for(const r of this.receipts(e)){
+  if(!awaitingReceipt(e))return false;
+  const entries=this.receiptEntries(e),window=this.receiptWindow(e,entries);
+  if(!window||window.end<=window.start)return false;
+  const peers=entries.flatMap((entry,index)=>{
+   if(entry===e||!awaitingReceipt(entry))return [];
+   const other=this.receiptWindow(entry,entries,index);
+   return other.start===window.start||other.start<window.end&&other.end>window.start?[{entry,window:other}]:[];
+  });
+  const claimed=new Set([...Object.keys(this.state.recordMap),...this.allEntries().map(entry=>entry.recordId)]);
+  const candidates=new Map();
+  let queued=false;
+  for(const row of this.receipts(e,window)){
+   const r=row.record;
    if(r.sessionId!==e.sessionId||r.isSidechain)continue;
-   if(r.type==='queue-operation'&&r.operation==='enqueue'&&r.content===e.body&&e.state==='verifying'&&e.claudeQueuedAt===undefined){
-    e.claudeQueuedAt=this.now();e.verifyDeadline=e.claudeQueuedAt+1800000;e.reason='';this.render(e,{force:true});this.save();
+   const receipt=transcriptReceipt(r);
+   if(!receipt)continue;
+   if(receipt.enqueue){
+    if(e.state!=='verifying'||e.claudeQueuedAt!==undefined||queued)continue;
+   }else if(typeof r.uuid!=='string'||!r.uuid||claimed.has(r.uuid))continue;
+
+   // Identical write offsets cannot disambiguate competing submissions.
+   let competingRank=0;
+   for(const peer of peers){
+    const overlaps=peer.window.start<=row.offset&&row.end<=peer.window.end;
+    if(overlaps||peer.window.start===window.start)competingRank=Math.max(competingRank,deliveryReceiptRank(peer.entry,receipt));
    }
-   if(!r.uuid||claimed.has(r.uuid))continue;
-   const queued=r.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human';
-   const content=r.message?.content??r.content;
-   const value=localCommand(r)?.text??(queued?r.attachment.prompt:r.type==='user'?userContentText(content):null);
-   if(value===e.body||r.type==='user'&&userContentText(content,false)===e.body){this.state.recordMap[r.uuid]=e.id;e.recordId=r.uuid;if(settle)this.settle(e,'delivered');else this.save();return true;}
-  }return false;
+   const rank=deliveryReceiptRank(e,receipt);
+   if(receipt.enqueue){
+    queued=rank>competingRank;
+    continue;
+   }
+   const known=candidates.get(r.uuid);
+   if(rank||competingRank)candidates.set(r.uuid,{uuid:r.uuid,rank:Math.max(rank,known?.rank??0),competingRank:Math.max(competingRank,known?.competingRank??0)});
+  }
+  // Reserve stronger matches before considering the unique lower-confidence
+  // candidate. Repeated views or copies of a UUID count as one candidate.
+  const eligible=[...candidates.values()].filter(x=>x.rank>0&&x.rank>=x.competingRank);
+  const bestRank=eligible.reduce((highest,x)=>Math.max(highest,x.rank),0);
+  const best=eligible.filter(x=>x.rank===bestRank);
+  const selected=bestRank===EXACT_RECEIPT?best.find(x=>x.rank>x.competingRank)
+   :best.length===1&&best[0].rank>best[0].competingRank?best[0]:undefined;
+  if(selected){
+   Object.defineProperty(this.state.recordMap,selected.uuid,{value:e.id,enumerable:true,configurable:true,writable:true});
+   e.recordId=selected.uuid;
+   if(settle)this.settle(e,'delivered');else this.save();
+   return true;
+  }
+  if(queued){
+   e.claudeQueuedAt=this.now();e.verifyDeadline=e.claudeQueuedAt+1800000;e.reason='';
+   this.render(e,{force:true});this.save();
+  }
+  return false;
  }
  displayRecord(record){
-  let id=this.state.recordMap[record.uuid];
-  if(!id)for(const e of [...this.state.entries.filter(e=>['writing','verifying'].includes(e.state)),...this.state.entries.filter(e=>e.state==='unverified')]){try{this.match(e);}catch(err){this.log('delivery-verify-error',{error:String(err)});}if(this.state.recordMap[record.uuid]){id=this.state.recordMap[record.uuid];break;}}
+  const mapping=this.state.recordMap,lookup=()=>typeof record.uuid==='string'&&Object.hasOwn(mapping,record.uuid)?mapping[record.uuid]:undefined;
+  let id=lookup();
+  if(!id)for(const e of [...this.state.entries.filter(e=>['writing','verifying'].includes(e.state)),...this.state.entries.filter(e=>e.state==='unverified')]){
+   try{this.match(e);}catch(err){this.log('delivery-verify-error',{error:String(err)});}
+   id=lookup();if(id)break;
+  }
   return id?this.findEntry(id):undefined;
  }
  observeCompaction(record){
@@ -281,9 +346,9 @@ export class DeliveryQueue{
  }
  async closeDirectMenu(e){
   if(this.lifecycle||!this.managed||!e.human||!/^\/\S/.test(e.body)||e.menuChecked||e.modelStarted||this.canCloseMenu?.()===false||this.inputInvalidated())return false;
-  const records=this.receipts(e);if(records.some(r=>r.sessionId===e.sessionId&&(r.type==='assistant'||r.type==='progress'||r.type==='system'&&r.subtype==='turn_duration'))){e.modelStarted=true;this.save();return false;}
+  const records=this.receipts(e);if(records.some(({record:r})=>r.sessionId===e.sessionId&&(r.type==='assistant'||r.type==='progress'||r.type==='system'&&r.subtype==='turn_duration'))){e.modelStarted=true;this.save();return false;}
   const frame=await this.inspect();if(frame.reason!=='menu'||frame.sessionId!==e.sessionId||frame.transcriptPath!==e.transcriptPath||this.inputInvalidated()||this.canCloseMenu?.()===false)return false;
-  if(this.receipts(e).some(r=>r.sessionId===e.sessionId&&r.type==='assistant')){e.modelStarted=true;this.save();return false;}
+  if(this.receipts(e).some(({record:r})=>r.sessionId===e.sessionId&&r.type==='assistant')){e.modelStarted=true;this.save();return false;}
   // Hook-backed permission/question/plan UI never yields reason=menu in bridge inspect.
   // Persist before the single Esc. A crash or an unchanged frame can never retry it.
   e.menuChecked=true;if(this.now()-(this.state.lastEscAt??-Infinity)<2000){this.save();return false;}
