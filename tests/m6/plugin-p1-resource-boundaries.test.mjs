@@ -57,6 +57,7 @@ test('review5 S3 ACP protocol writer, stream inspection and fd routing',t=>{
   for(const code of ["process.stdout.write('x');","import {stdout as channel} from 'node:process';channel.write('x');","import fs from 'node:fs';fs.writeSync(1,'x');"]){
     assert.ok(reasons('S3',file,code).includes('STDOUT_OUTSIDE_PROTOCOL_WRITER'),code);
     assert.deepEqual(reasons('S3','bridge.mjs',code),[]);
+    assert.ok(reasons('S3','logging.mjs',code).includes('STDOUT_OUTSIDE_PROTOCOL_WRITER'));
   }
   assert.ok(reasons('S3',file,"import fs from 'node:fs';fs.writeSync(2,'x');").includes('DIAGNOSTIC_SINK_OUTSIDE_OUTLET'));
 });

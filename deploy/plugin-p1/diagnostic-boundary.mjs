@@ -22,7 +22,8 @@ export function s3({root,sources,cover,issue,operatorCli}){
     if(file===diagnosticExit)continue;
     const ref=references(source);
     const fail=(node,reason)=>{
-      if(!cli && (file!==logModule || reason==='REGISTRATION_OUTSIDE_OUTLET'))issue(file,node.getStart(source),reason);
+      const implementsSink=file===logModule && ['DIAGNOSTIC_SINK_OUTSIDE_OUTLET','LOG_FILE_OUTSIDE_OUTLET'].includes(reason);
+      if(!cli && !implementsSink)issue(file,node.getStart(source),reason);
     };
     function checkModule(node){
       if(!node||!ts.isStringLiteralLike(node))return;
