@@ -51,15 +51,15 @@ test('S1 authenticates actual closure and requires verifier before import',conte
   write(root,'vendor-version.mjs','export const ARTIFACT_MANIFEST_ANCHOR="other";');result(root,'S1',1,'SDK_ANCHOR');
 });
 test('S3 disallows unbounded error output and rereading error.name',context=>{
-  const root=tree(context,{'server/host-settings.ts':"function report(error: unknown){return 'PROBE_FAILED';}"});
+  const root=tree(context,{'index.server.ts':"import './server/host-settings';",'server/host-settings.ts':"function report(error: unknown){return 'PROBE_FAILED';}"});
   result(root,'S3',0);
   write(root,'server/host-settings.ts',"function report(error: Error){return allowed.has(error.name)?error.name:'Other';}");
   result(root,'S3',1,'UNTRUSTED_ERROR_NAME');
   write(root,'server/host-settings.ts','function report(err: Error){console.warn(err.stack);}');
   result(root,'S3',1,'RAW_EXCEPTION');
   write(root,'server/host-settings.ts','const body={...process.env};');result(root,'S3',1,'UNBOUNDED_OBJECT');
-  write(root,'server/host-settings.ts','const pendingError = redactText(read.error, home);');
-  result(root,'S3',1,'FREE_TEXT_DIAGNOSTIC');
+  write(root,'server/host-settings.ts','function probe(f){try{f()}catch(problem){const read={error:problem};return redactText(read.error, home);}}');
+  result(root,'S3',1,'RAW_EXCEPTION');
 });
 test('S5 examines parser trivia, not string, regex or template contents',context=>{
   const root=tree(context,{'bridge.mjs':"#!/usr/bin/env node\nconst url='http://local';const regex=/[/][/]/;const template=`/*not*/`;"});

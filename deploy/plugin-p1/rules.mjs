@@ -85,33 +85,7 @@ function s1({root,sources,cover,issue}){
   if(manifest.lockfile?.sha256!==sha(lock) || manifest.clientVersion!==packages?.['node_modules/@getpaseo/client']?.version || !manifest.packages?.length || manifest.packages.some(pkg=>{const record=packages?.['node_modules/'+pkg.name];return !record||record.version!==pkg.version||record.integrity!==pkg.integrity;}))issue(file,0,'SDK_LOCK');
   if(actual.some(name=>manifest.files?.[name]!==sha(fs.readFileSync(path.join(dir,'sdk',name)))))issue(file,0,'SDK_BYTES');
 }
-function s3({sources,cover,issue}){
-  for(const [file,{source}] of sources){
-    if(!file.startsWith(plugin) || !/(?:^|\/)(?:host-settings|[^/]*diagnostic[^/]*)\.[cm]?[jt]sx?$/.test(file))continue;
-    cover(file);
-    const fail=(node,reason)=>issue(file,node.getStart(source),reason);
-    const raw=node=>{
-      if(!node)return false;
-      return /\b(?:error|err|exception|process\.env|pendingValues|read\.values)\b/.test(node.getText(source));
-    };
-    visit(source,node=>{
-      if(ts.isSpreadAssignment(node) && raw(node.expression))fail(node,'UNBOUNDED_OBJECT');
-      if(ts.isReturnStatement(node)&&node.expression&&['error','err','exception','error.message','err.stack','process.env'].includes(node.expression.getText(source)))fail(node,'UNBOUNDED_RETURN');
-      if(ts.isPropertyAssignment(node) && ['message','hint','reason','stack','diagnostics','errorClass'].includes(node.name.getText(source)) && raw(node.initializer) && !/^errorClassName\(error\)$/.test(node.initializer.getText(source)))fail(node,'UNBOUNDED_FIELD');
-      if(ts.isCallExpression(node) && node.expression.getText()==='redactText' && /(?:\.error\b|describeError|\.message\b)/.test(node.arguments[0]?.getText()??''))fail(node,'FREE_TEXT_DIAGNOSTIC');
-      if(ts.isPropertyAccessExpression(node)&&node.name.text==='name'&&node.expression.getText()==='error'){
-        const parent=node.parent;
-        if(!ts.isVariableDeclaration(parent) || parent.initializer!==node || !ts.isVariableDeclarationList(parent.parent) || !(parent.parent.flags&ts.NodeFlags.Const))fail(node,'UNTRUSTED_ERROR_NAME');
-      }
-      if(ts.isPropertyAccessExpression(node)&&['message','stack'].includes(node.name.text)&&/^(error|err|exception)$/.test(node.expression.getText()))fail(node,'RAW_EXCEPTION');
-      if(ts.isCallExpression(node)&&/^console\.(error|warn|log|info|debug)$/.test(node.expression.getText())){
-        let fn=node.parent;
-        while(fn && !ts.isFunctionLike(fn))fn=fn.parent;
-        if(fn?.name?.getText()!=='logSettingsFailure' || node.arguments.length!==2 || !ts.isStringLiteral(node.arguments[0]) || !/^JSON\.stringify\(\{\s*code,\s*field,\s*errorClass:\s*errorClassName\(error\)\s*\}\)$/.test(node.arguments[1].getText()))fail(node,'UNSEALED_LOG');
-      }
-    });
-  }
-}
+import {s3} from './error-bindings.mjs';
 function s4({sources,cover,issue}){
   const file='deploy/active-baseline.mjs',source=sources.get(file)?.source;
   if(!source)return;
