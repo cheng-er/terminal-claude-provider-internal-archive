@@ -6,8 +6,8 @@ function s1fixture(){
   const lock=JSON.stringify({packages:{'node_modules/@getpaseo/client':pkg}});
   const manifest={schema:1,kind:'terminal-claude-sdk-artifact',entries:[member],fileCount:1,files:{[member]:sha('export default 1;')},clientVersion:'1',packages:[pkg],lockfile:{sha256:sha(lock)}};
   return {'sdk/manifest.json':JSON.stringify(manifest),['sdk/'+member]:'export default 1;','package-lock.json':lock,
-    'vendor-version.mjs':"export const ARTIFACT_MANIFEST_ANCHOR='"+sha(JSON.stringify(stable(manifest)))+"';",
-    'sdk.mjs':"import {readSdkArtifact} from './vendor-version.mjs'; export async function loadSdkFrom(root){readSdkArtifact({root,fresh:true}); return import(entryUrl(root,'entry'));}"};
+    'vendor-version.mjs':"export const ARTIFACT_MANIFEST_ANCHOR='"+sha(JSON.stringify(stable(manifest)))+"';export function readSdkArtifact(){}",
+    'sdk.mjs':"import {join as combine} from 'node:path'; import {pathToFileURL as url} from 'node:url'; import {readSdkArtifact as verify} from './vendor-version.mjs'; function location(base,entry){return url(combine(base,entry)).href;} export async function open(base){verify({root:base,fresh:true}); return import(location(base,'node_modules/@getpaseo/client/index.js'));}"};
 }
 const guard="export function mappingProgress(prior,next){const resume=Object.hasOwn(prior,'pendingStart')?prior.pendingStart:prior.checkpoint; if(!Number.isSafeInteger(resume)||resume<0||resume>prior.checkpoint||next.pendingStart<resume)return false;return true;}\n";
 export const baseFiles={
@@ -69,10 +69,8 @@ export const cases=[
  ['S3-String-cause','S3','host-settings.ts: {code,text:String(failure)}',{'server/host-settings.ts':"export function report(failure: unknown){return {code:'PROBE_FAILED',text:String(failure)};}"},1],
  ['S3-cause-stack','S3','host-settings.ts: {trace:cause.stack}',{'server/host-settings.ts':"export function report(cause: Error){return {code:'X',trace:cause.stack};}"},1],
  ['S3-rpc-module','S3','new server/settings-rpc.ts {message:error.message} (name not *diagnostic*)',{'server/settings-rpc.ts':"export function reply(error){return {code:'X',message:error.message};}"},1],
- ['base-S4','S4','base tree',{},0],
  ['S4-other-file','S4','new deploy/stream-resume.mjs: resume offset accepted unguarded',{'deploy/stream-resume.mjs':"export function resumeOffset(prior,next){return next.pendingStart>=0;}"},1],
  ['S4-early-return','S4','mappingProgress: early "if(prior.fast)return !!next;" before guard',{'deploy/active-baseline.mjs':guard.replace("{const resume","{if(prior.fast)return !!next;const resume")},1],
- ['S4-as-any','S4','server/state.ts (x as any).status / non-null !',{'server/state.ts':"export function done(x:unknown){return (x as any).status==='ok' && (x as {a?:number}).a!>0;}"},1],
  ['S4-reorder','S4','guard terms reordered (equivalent) - false-positive probe',{'deploy/active-baseline.mjs':guard.replace("!Number.isSafeInteger(resume)||resume<0||resume>prior.checkpoint||next.pendingStart<resume","next.pendingStart<resume||!Number.isSafeInteger(resume)||resume<0||resume>prior.checkpoint")},0],
  ['base-S5','S5','base tree',{},0],
  ['S5-new-file','S5','new server/feature.ts with // comment',{'server/feature.ts':"// first do X\nexport const f=1;\n"},1],

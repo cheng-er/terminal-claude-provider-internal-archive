@@ -1,91 +1,82 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {inventory,plugin,sha} from './scan.mjs';
+import {inventory,plugin,sha,ts} from './scan.mjs';
 import {implementations} from './rules.mjs';
-import {auditFile, baselineHashes, currentPhase, history, phases, recordKey} from './git-authority.mjs';
+import {approvedFiles,auditFile,blobId,currentPhase,history,phases,recordKey} from './git-authority.mjs';
 
-export const rules=Object.keys(implementations);
-const ownRoot=fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url)));
-const registration=new URL('./registry.json',import.meta.url);
-const authority=JSON.parse(fs.readFileSync(new URL('./approval-anchors.json',import.meta.url),'utf8'));
-const decisionSites=new Set(authority.decision1);
-const additionalSites=new Set(authority.rework1);
-const preapproval='主会话 11-19 第二轮任务单预批（未改旧点）';
-const decision='主会话 11-19 第二轮-裁定1（第0步已改点，逐点授权）';
-export const reworkDecision='主会话 11-19 第二轮-返工1（裁定1 同文件新增命中）';
-const reworkDeadlines=new Map([
-  ['deploy/engine.mjs','T5'],
-  [plugin+'tools/plugin-files/vendor-sync.mjs','T4'],
-  ...['sdk-artifact.mjs','tools/build-sdk.mjs','tools/plugin-files/provisional-title.mjs',
-    'tools/plugin-files/sdk.mjs','tools/stage-plugin.mjs','paseo-plugin.json'].map(file=>[plugin+file,'T3'])
-]);
-const digest=tuple=>sha(JSON.stringify(tuple));
-export function pointDigest(entry) {
-  const {rule,file,line,site,hash,reason,baseline,owner,deadline,rationale,approval}=entry;
-  return digest([rule,file,line,site,hash,reason,baseline,owner,deadline,rationale,approval]);
-}
-function authorized(entry,blobs){
-  const {approval,baseline,file,hash,owner}=entry;
-  if(approval===preapproval)return !Object.hasOwn(entry,'rationale') && blobs.get(baseline+':'+file)===hash;
-  if(approval===reworkDecision)return baseline==='7facfff' && owner==='主会话' &&
-    reworkDeadlines.get(file)===entry.deadline && additionalSites.has(pointDigest(entry));
-  return approval===decision && baseline==='f7af044' && owner==='主会话' && decisionSites.has(pointDigest(entry));
-}
-export function validateRegistry(entries,phase) {
-  const previous=history(ownRoot);
-  const actualPhase=currentPhase(ownRoot,previous);
-  phase=phase??actualPhase;
-  if (!Array.isArray(entries) || !phases.includes(phase) || phases.indexOf(phase)<phases.indexOf(actualPhase)) throw Error('registry');
-  const blobs=baselineHashes(ownRoot,entries);
-  const keys=new Set();
-  for(const entry of entries) {
-    const fields=entry.approval===preapproval?'approval,baseline,deadline,file,hash,line,owner,reason,rule,site':'approval,baseline,deadline,file,hash,line,owner,rationale,reason,rule,site';
-    if(Object.keys(entry).sort().join(',')!==fields || !Number.isSafeInteger(entry.line) || entry.line<1 ||
-       !rules.includes(entry.rule) || !/^(?:stage\/terminal-chat\/|deploy\/)[\w./-]+$/.test(entry.file) || entry.file.split('/').some(part=>!part||part==='.'||part==='..') ||
-       !/^[a-f0-9]{64}$/.test(entry.hash) || !/^[a-f0-9]{64}$/.test(entry.site) ||
-       !entry.owner?.trim() || !entry.reason?.trim() || !authorized(entry,blobs) ||
-       phases.indexOf(entry.deadline)<=phases.indexOf(phase)) throw Error('invalid registration');
-    const key=recordKey(entry);
-    if(phases.indexOf(entry.deadline)>(previous.deadlines.get(key)??Infinity) ||
-       previous.owners.has(key) && previous.owners.get(key)!==entry.owner) throw Error('registration history conflict');
-    if(keys.has(key)) throw Error('duplicate registration');
-    keys.add(key);
+export const rules = Object.keys(implementations);
+const ownRoot = fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url)));
+const listName = 'must-clear.json';
+
+export function validateList(entries,prior) {
+  const seen = new Set();
+  if (!Array.isArray(entries)) throw Error('invalid must-clear list');
+  for (const entry of entries) {
+    const key = recordKey(entry);
+    if (!rules.includes(entry.rule) || !/^(?:stage\/terminal-chat\/|deploy\/)[\w./-]+$/.test(entry.file) ||
+        entry.file.split('/').some(part=>!part || part==='.' || part==='..') ||
+        !Number.isSafeInteger(entry.line) || entry.line<1 || !entry.reason?.trim() || !entry.source?.trim() ||
+        !/^[\da-f]{64}$/.test(entry.fingerprint) || !phases.slice(1).includes(entry.deadline) ||
+        phases.indexOf(entry.deadline)>(prior.deadlines.get(key)??Infinity) ||
+        seen.has(key+entry.fingerprint)) throw Error('invalid must-clear item or deadline');
+    seen.add(key+entry.fingerprint);
   }
-  return entries;
 }
+
+function fingerprint(source,pos,reason,bytes) {
+  if (!source) return sha(JSON.stringify([reason,JSON.parse(bytes).requirements?.paseo]));
+  let node = ts.getTokenAtPosition(source,pos);
+  while (node.parent && node.parent.getStart(source)===pos && !ts.isStatement(node.parent)) {
+    node=node.parent;
+    if (ts.isCallExpression(node) || ts.isBinaryExpression(node) || ts.isElementAccessExpression(node)) break;
+  }
+  return sha(JSON.stringify([reason,node.getText(source)]));
+}
+
 export function run(root,selected,options={}) {
-  const recorded=JSON.parse(fs.readFileSync(registration,'utf8'));
-  const audit={
-    registry:{...auditFile(ownRoot,'registry.json',recorded.length),recordsSha256:digest(recorded.map(pointDigest).sort())},
-    anchors:auditFile(ownRoot,'approval-anchors.json',decisionSites.size+additionalSites.size)
-  };
-  options.reportAuthority?.(audit);
-  const registry=validateRegistry(options.registry ?? recorded,options.phase);
-  const sources=inventory(root);
-  const apply=options.apply ?? fs.realpathSync(root)===ownRoot;
-  const findings=[],rows=[];
+  const prior = history(ownRoot);
+  const actual = currentPhase(ownRoot,prior);
+  const phase = options.phase??actual;
+  if (!phases.includes(phase) || phases.indexOf(phase)<phases.indexOf(actual)) throw Error('invalid phase');
+  const entries = JSON.parse(fs.readFileSync(new URL('./must-clear.json',import.meta.url)));
+  validateList(entries,prior);
+  const authority = {mustClear:auditFile(ownRoot,listName,entries.length)};
+  options.reportAuthority?.(authority);
+  const baselines = approvedFiles(ownRoot);
+  const sources = inventory(root);
+  const findings=[], notices=[], rows=[];
   let indeterminate=false;
-  for(const rule of selected?[selected]:rules) {
-    const entries=apply?registry.filter(entry=>entry.rule===rule):[];
-    const matched=new Set(),seen=new Set(),sites=new Set();
+  for (const rule of selected?[selected]:rules) {
+    const items=options.historical?[]:entries.filter(entry=>entry.rule===rule);
+    const matched=new Set(), seen=new Set(), sites=new Set();
+    const start=findings.length;
     const issue=(file,pos,reason,chain=[file])=>{
-      const item=sources.get(file);
-      const bytes=item?null:fs.readFileSync(path.join(root,file));
-      const hash=item?.hash??sha(bytes);
-      const line=item?item.source.getLineAndCharacterOfPosition(pos).line+1:1;
+      const source=sources.get(file);
+      const bytes=source||!fs.existsSync(path.join(root,file))?undefined:fs.readFileSync(path.join(root,file));
+      const old=baselines.get(file)?.has(source?.blob??(bytes && blobId(bytes)));
+      const candidates=items.filter(entry=>entry.file===file && entry.reason===reason);
+      const line=source?source.source.getLineAndCharacterOfPosition(pos).line+1:1;
+      let due;
+      if (candidates.length) {
+        const mark=fingerprint(source?.source,pos,reason,bytes);
+        for (const item of candidates) if (item.fingerprint===mark) {
+          matched.add(item);
+          if (phases.indexOf(phase)>=phases.indexOf(item.deadline)) due=item.deadline;
+        }
+      }
+      if (!options.historical && old && !due) return false;
       const site=sha(JSON.stringify([rule,file,pos,reason,chain]));
-      if(sites.has(site))return;
-      sites.add(site);
-      const entry=entries.find(candidate=>candidate.site===site && candidate.file===file && candidate.hash===hash && candidate.line===line && candidate.reason===reason);
-      if(entry){matched.add(entry);return;}
-      findings.push({rule,file,line,reason,chain,site,hash});
+      if (!sites.has(site)) {
+        sites.add(site);
+        findings.push({rule,file,line,reason,chain,site,...(due?{deadline:due}:{})});
+      }
+      return true;
     };
-    const cover=name=>seen.add(name);
-    const uncertain=(file,pos,reason)=>{indeterminate=true;issue(file,pos,reason);};
-    implementations[rule]({root,sources,cover,issue,uncertain,plugin});
-    for(const entry of entries) if(!matched.has(entry)) findings.push({rule,file:entry.file,line:1,reason:'STALE_REGISTRATION',site:entry.site});
-    rows.push({rule,covered:seen.size,registered:matched.size,violations:findings.filter(item=>item.rule===rule).length});
+    implementations[rule]({root,sources,cover:file=>seen.add(file),issue,plugin,
+      uncertain:(file,pos,reason)=>{if(issue(file,pos,reason))indeterminate=true;}});
+    for (const item of items) if (!matched.has(item)) notices.push({action:'REMOVE_RESOLVED_ITEM',...item});
+    rows.push({rule,covered:seen.size,violations:findings.length-start});
   }
-  return {authority:audit,rows,findings,exit:indeterminate||rows.some(row=>!row.covered)?2:findings.length?1:0};
+  return {authority,rows,findings,notices,exit:indeterminate||rows.some(row=>!row.covered)?2:findings.length?1:0};
 }

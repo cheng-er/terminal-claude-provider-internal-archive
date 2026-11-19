@@ -23,7 +23,7 @@ const cases = [
 ];
 for (const [name, code, expected, range='>=0.16.2 <0.17.0', other] of cases) {
   test(name, t => {
-    const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(import.meta.dirname,'../../../runs/rework1/fixtures'));
+    const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(import.meta.dirname,'../../../runs/rework2/fixtures'));
     fs.mkdirSync(parent,{recursive:true});
     const root=fs.mkdtempSync(path.join(parent,'versions-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -33,7 +33,7 @@ for (const [name, code, expected, range='>=0.16.2 <0.17.0', other] of cases) {
     fs.writeFileSync(path.join(plugin,'server/main.ts'),code);
     if(other)fs.writeFileSync(path.join(plugin,'server/detail.ts'),other);
     fs.writeFileSync(path.join(plugin,'paseo-plugin.json'),JSON.stringify({requirements:{paseo:range}}));
-    const result=run(root,'S2',{registry:[]});
+    const result=run(root,'S2');
     assert.equal(result.exit,expected,JSON.stringify(result));
     if(expected) assert.ok(result.findings.some(hit=>hit.rule==='S2' &&
       hit.file.endsWith(other?'/detail.ts':name.includes('range-exact')||name.includes('endpoints')?'/paseo-plugin.json':'/main.ts')));

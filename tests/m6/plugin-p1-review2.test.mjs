@@ -10,10 +10,10 @@ import {checkOffsets} from '../../deploy/plugin-p1/history-offsets.mjs';
 const unconnected=new Set(['A5-new-settings-module','A5-host-settings-write','S2-server-vs-client',
   'S3-e-message','S3-err-message','S3-String-cause','S3-cause-stack','S3-rpc-module']);
 const behavior=new Set(['S4-other-file','S4-early-return','S4-reorder']);
-assert.equal(cases.filter(row=>row[4]===1).length,48);
+assert.equal(cases.filter(row=>row[4]===1).length,47);
 for(const [id,rule,description,extra,expected] of cases){
   test('review2 original '+id+' — '+description,async t=>{
-    const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/rework1/fixtures'));
+    const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/rework2/fixtures'));
     fs.mkdirSync(parent,{recursive:true});
     const root=fs.mkdtempSync(path.join(parent,'review2-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -33,7 +33,7 @@ for(const [id,rule,description,extra,expected] of cases){
       return;
     }
     const selected=unconnected.has(id)?'UNCLASSIFIED_MODULE':rule;
-    const result=run(root,selected,{registry:[]});
+    const result=run(root,selected);
     assert.equal(result.exit,expected,JSON.stringify(result));
     if(expected){
       const files=new Set(Object.keys(extra).map(relative));

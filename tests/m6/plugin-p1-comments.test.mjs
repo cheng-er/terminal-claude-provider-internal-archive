@@ -19,7 +19,7 @@ const cases = [
 
 for (const [title, file, code, expected = 1] of cases) {
   test(title, t => {
-    const parent = path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(import.meta.dirname, '../../../runs/rework1/fixtures'));
+    const parent = path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(import.meta.dirname, '../../../runs/rework2/fixtures'));
     fs.mkdirSync(parent, {recursive: true});
     const root = fs.mkdtempSync(path.join(parent, 'comments-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
@@ -29,7 +29,7 @@ for (const [title, file, code, expected = 1] of cases) {
     const dest = path.join(root, file);
     fs.mkdirSync(path.dirname(dest), {recursive: true});
     fs.writeFileSync(dest, code);
-    const result = run(root, 'S5', {registry: []});
+    const result = run(root, 'S5');
     assert.equal(result.exit, expected);
     assert.equal(result.rows[0].covered, 2);
     assert.equal(result.findings.length, expected);

@@ -9,7 +9,7 @@ const parser = path.join(deploy, 'plugin-p1/node_modules/typescript');
 const hint = 'npm ci --prefix deploy/plugin-p1';
 
 function fixture(t) {
-  const parent = path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(deploy, '../../runs/rework1/fixtures'));
+  const parent = path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(deploy, '../../runs/rework2/fixtures'));
   fs.mkdirSync(parent, {recursive: true});
   const root = fs.mkdtempSync(path.join(parent, 'parser-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));

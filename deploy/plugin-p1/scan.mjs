@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {blobId} from './git-authority.mjs';
 import ts from './parser.mjs';
 import {importsOf} from './import-bindings.mjs';
 
@@ -57,7 +58,7 @@ export function inventory(root) {
     const bytes = fs.readFileSync(file);
     const source = ts.createSourceFile(name,new TextDecoder('utf-8',{fatal:true}).decode(bytes),ts.ScriptTarget.Latest,true);
     if (source.parseDiagnostics.length) throw Error('syntax');
-    return [name,{source,hash:sha(bytes)}];
+    return [name,{source,blob:blobId(bytes)}];
   }));
 }
 export function dependencies(source) {

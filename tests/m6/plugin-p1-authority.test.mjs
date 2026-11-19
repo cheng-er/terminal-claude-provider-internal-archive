@@ -3,19 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import test from 'node:test';
-import {run, validateRegistry} from '../../deploy/plugin-p1/check.mjs';
+import {run, validateList} from '../../deploy/plugin-p1/check.mjs';
 import {currentPhase, history, recordKey} from '../../deploy/plugin-p1/git-authority.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const dir = path.join(root, 'deploy/plugin-p1');
-const entries = JSON.parse(fs.readFileSync(path.join(dir, 'registry.json')));
-const legacy = entries.find(row => row.baseline === '7eaff84' && row.deadline === 'T3');
-
-test('review2 I8 historical owner and deadline bind a legacy record', () => {
-  for (const edit of [{owner: 'someone else'}, {deadline: 'T5'}]) {
-    assert.throws(() => validateRegistry([{...legacy, ...edit}]));
-  }
-});
+const entries = JSON.parse(fs.readFileSync(path.join(dir, 'must-clear.json')));
+const legacy = entries.find(row => row.deadline === 'T3');
 
 test('review2 I9 committed phase controls the CLI independently of environment', () => {
   const cli = path.join(root, 'deploy/check-plugin-p1.mjs');
@@ -26,15 +20,14 @@ test('review2 I9 committed phase controls the CLI independently of environment',
 
 test('review2 I10 every run identifies reviewed authority files', () => {
   const result = run(root, 'S5');
-  for (const [key, file] of [['registry', 'registry.json'], ['anchors', 'approval-anchors.json']]) {
-    assert.ok(result.authority[key].count > 0);
-    assert.match(result.authority[key].sha256, /^[0-9a-f]{64}$/);
-    assert.equal(result.authority[key].file, 'deploy/plugin-p1/' + file);
-  }
+  const list=result.authority.mustClear;
+  assert.equal(list.count,entries.length);
+  assert.match(list.sha256,/^[0-9a-f]{64}$/);
+  assert.equal(list.file,'deploy/plugin-p1/must-clear.json');
 });
 
-test('自加 Git evidence survives removal of a registration and phase rollback', t => {
-  const parent = path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(root, '../runs/rework1/fixtures'));
+test('自加 Git evidence survives removal of a must-clear item and phase rollback', t => {
+  const parent = path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(root, '../runs/rework2/fixtures'));
   fs.mkdirSync(parent, {recursive: true});
   const repo = fs.mkdtempSync(path.join(parent, 'history-'));
   t.after(() => fs.rmSync(repo, {recursive: true, force: true}));
@@ -47,7 +40,7 @@ test('自加 Git evidence survives removal of a registration and phase rollback'
   let head;
   function snapshot(value, records) {
     phase(value);
-    fs.writeFileSync(path.join(folder, 'registry.json'), JSON.stringify(records));
+    fs.writeFileSync(path.join(folder, 'must-clear.json'), JSON.stringify(records));
     git('add', '--', 'deploy');
     head = git('commit-tree', git('write-tree'), ...(head ? ['-p', head] : []), '-m', 'fixture');
     git('update-ref', '--no-deref', 'HEAD', head);
@@ -57,6 +50,7 @@ test('自加 Git evidence survives removal of a registration and phase rollback'
   snapshot('T4', []);
   const prior = history(repo);
   assert.equal(prior.deadlines.get(recordKey(legacy)), 1);
+  assert.throws(()=>validateList([{...legacy,deadline:'T5'}],prior));
   assert.equal(currentPhase(repo, prior), 'T4');
   phase('T3');
   assert.throws(() => currentPhase(repo, prior), /backwards/);

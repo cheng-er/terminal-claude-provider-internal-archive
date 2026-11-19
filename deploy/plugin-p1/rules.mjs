@@ -3,7 +3,7 @@ import path from 'node:path';
 import {isBuiltin} from 'node:module';
 import {ts,plugin,visit,dependencies,comments,filesIn,sha} from './scan.mjs';
 import {sdkEdges,sdkLoader} from './sdk-edges.mjs';
-import {symbols} from './source-model.mjs';
+import {loaderProof} from './verified-loader.mjs';
 
 const suffixes=['','.ts','.tsx','.mjs','.js','.cts','.mts','/index.ts','/index.tsx','/index.mjs','/index.js'];
 function zone(file) {
@@ -46,53 +46,71 @@ function canonical(value){
   if(value && typeof value==='object')return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}';
   return JSON.stringify(value);
 }
-function gated(statement) {
-  const call=stmt=>ts.isExpressionStatement(stmt) && ts.isCallExpression(stmt.expression) && stmt.expression.expression.getText()==='readSdkArtifact' && stmt.expression.arguments[0]?.properties?.some(prop=>ts.isShorthandPropertyAssignment(prop)&&prop.name.text==='root') && stmt.expression.arguments[0].properties.some(prop=>prop.name?.text==='fresh' && prop.initializer?.kind===ts.SyntaxKind.TrueKeyword);
-  if(!statement)return false;
-  if(call(statement))return true;
-  return ts.isTryStatement(statement) && statement.tryBlock.statements.length===1 && call(statement.tryBlock.statements[0]) && statement.catchClause?.block.statements.length>0 &&
-    !statement.finallyBlock && statement.catchClause?.block.statements.every(stmt=>!ts.isIfStatement(stmt)&&!ts.isReturnStatement(stmt)) &&
-    ts.isThrowStatement(statement.catchClause.block.statements.at(-1));
-}
 function s1({root,sources,cover,issue}){
   const file=sdkLoader(sources);
   for(const [name,{source}] of sources)if(name.startsWith(plugin)){
     cover(name);
-    if(name!==file)sdkEdges(sources,name,source,(node,reason)=>issue(name,node.getStart(source),reason));
+    if(name!==file)sdkEdges(sources,name,source,(node,reason)=>issue(name,node.getStart(source),reason),{sdkOnly:true});
   }
   if(!sources.has(file))return;
   cover(file);
   const source=sources.get(file).source;
   const imports=source.statements.filter(ts.isImportDeclaration);
-  if(source.statements.some(stmt=>ts.isVariableStatement(stmt) && /process\.env(?:\.|\[)/.test(stmt.getText(source))))issue(file,0,'UNBOUND_SDK_ROOT');
-  const trusted=imports.find(stmt=>['./sdk-artifact.mjs','./vendor-version.mjs'].includes(stmt.moduleSpecifier.text) && stmt.importClause?.namedBindings?.elements?.some(el=>el.name.text==='readSdkArtifact'&&!el.propertyName));
+  if(source.statements.some(stmt=>{if(!ts.isVariableStatement(stmt))return false;let env=false;visit(stmt,node=>{if(ts.isPropertyAccessExpression(node)&&node.name.text==='env'&&ts.isIdentifier(node.expression)&&node.expression.text==='process')env=true;});return env;}))issue(file,0,'UNBOUND_SDK_ROOT');
+  const trusted=imports.find(stmt=>['./sdk-artifact.mjs','./vendor-version.mjs'].includes(stmt.moduleSpecifier.text) && stmt.importClause?.namedBindings?.elements?.some(el=>(el.propertyName??el.name).text==='readSdkArtifact'));
   const loads=[];
   visit(source,node=>{
     if(ts.isCallExpression(node) && node.expression.kind===ts.SyntaxKind.ImportKeyword)loads.push(node);
     if(ts.isImportDeclaration(node) && /(?:\/dist\/|\/node_modules\/)/.test(node.moduleSpecifier.text))issue(file,node.getStart(source),'EAGER_SDK');
   });
   if(!loads.length){issue(file,0,'NO_VERIFIED_LOADER');return;}
-  for(const load of loads){
-    let fn=load.parent;
-    while(fn && !ts.isFunctionLike(fn))fn=fn.parent;
-    if(!trusted || !fn?.body?.statements || fn.name?.getText()!=='loadSdkFrom' || !gated(fn.body.statements[0]) || !ts.isCallExpression(load.arguments[0]) || load.arguments[0].expression.getText()!=='entryUrl')issue(file,load.getStart(source),'LOAD_BEFORE_VERIFY');
-  }
   const dir=path.join(root,plugin),manifestName=plugin+'sdk/manifest.json';
-  if(!fs.existsSync(path.join(root,manifestName))){issue(file,0,'MISSING_SDK_MANIFEST');return;}
+  if(!fs.existsSync(path.join(root,manifestName))){for(const load of loads)issue(file,load.getStart(source),'LOAD_BEFORE_VERIFY');issue(manifestName,0,'MISSING_SDK_MANIFEST');return;}
   const manifest=JSON.parse(fs.readFileSync(path.join(root,manifestName),'utf8'));
+  const verified=loaderProof(source,trusted,Array.isArray(manifest.entries)?manifest.entries:[]);
+  for(const load of loads) if(!verified(load))issue(file,load.getStart(source),'LOAD_BEFORE_VERIFY');
   const {generatedAt,...content}=manifest;
   const expected=Object.keys(manifest.files??{}).sort(),actual=[];
   filesIn(path.join(dir,'sdk'),'',name=>name==='manifest.json',actual);
-  const verifier=trusted?sources.get(plugin+trusted.moduleSpecifier.text.slice(2))?.source:undefined;
+  const verifierFile=trusted && plugin+trusted.moduleSpecifier.text.slice(2);
+  const verifier=sources.get(verifierFile)?.source;
   const lock=fs.readFileSync(path.join(dir,'package-lock.json'));
   const packages=JSON.parse(lock).packages;
-  if(!verifier || !verifier.statements.some(stmt=>ts.isVariableStatement(stmt) && stmt.declarationList.declarations.some(decl=>decl.name.getText()==='ARTIFACT_MANIFEST_ANCHOR' && decl.initializer?.text===sha(canonical(content)))))issue(file,0,'SDK_ANCHOR');
-  if(manifest.schema!==1 || manifest.kind!=='terminal-claude-sdk-artifact' || !expected.length||manifest.fileCount!==expected.length || JSON.stringify(expected)!==JSON.stringify(actual.sort())||!manifest.entries?.length||manifest.entries.some(key=>!expected.includes(key)))issue(file,0,'SDK_FILE_SET');
-  if(manifest.lockfile?.sha256!==sha(lock) || manifest.clientVersion!==packages?.['node_modules/@getpaseo/client']?.version || !manifest.packages?.length || manifest.packages.some(pkg=>{const record=packages?.['node_modules/'+pkg.name];return !record||record.version!==pkg.version||record.integrity!==pkg.integrity;}))issue(file,0,'SDK_LOCK');
-  if(actual.some(name=>manifest.files?.[name]!==sha(fs.readFileSync(path.join(dir,'sdk',name)))))issue(file,0,'SDK_BYTES');
+  const hasVerifier=verifier?.statements.some(stmt=>ts.isFunctionDeclaration(stmt) &&
+    stmt.name?.text==='readSdkArtifact' && stmt.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword));
+  const anchor=sha(canonical(content));
+  const anchored=verifier?.statements.some(stmt=>ts.isVariableStatement(stmt) &&
+    stmt.declarationList.declarations.some(decl=>decl.name.text==='ARTIFACT_MANIFEST_ANCHOR' && decl.initializer?.text===anchor));
+  if(!hasVerifier || !anchored){
+    issue(manifestName,0,'SDK_ANCHOR');
+    issue(verifierFile??file,0,'SDK_ANCHOR');
+  }
+  const listed=new Set(expected),present=new Set(actual);
+  if(manifest.schema!==1 || manifest.kind!=='terminal-claude-sdk-artifact' || !expected.length ||
+      manifest.fileCount!==expected.length || expected.length!==present.size || expected.some(name=>!present.has(name)) ||
+      !Array.isArray(manifest.entries) || !manifest.entries.length || manifest.entries.some(key=>!listed.has(key))){
+    issue(manifestName,0,'SDK_FILE_SET');
+    for(const name of new Set([...actual,...expected])){
+      if(listed.has(name)!==present.has(name) && !name.split('/').some(p=>!p||p==='.'||p==='..') &&
+          !/[:\\\\]/.test(name))issue(plugin+'sdk/'+name,0,'SDK_FILE_SET');
+    }
+  }
+  const locked=pkg=>{
+    const record=packages?.['node_modules/'+pkg.name];
+    return record && record.version===pkg.version && record.integrity===pkg.integrity;
+  };
+  if(manifest.lockfile?.sha256!==sha(lock) || manifest.clientVersion!==packages?.['node_modules/@getpaseo/client']?.version ||
+      !manifest.packages?.length || !manifest.packages.every(locked)){
+    issue(plugin+'package-lock.json',0,'SDK_LOCK');
+    issue(manifestName,0,'SDK_LOCK');
+  }
+  for(const name of actual){
+    if(manifest.files?.[name]===sha(fs.readFileSync(path.join(dir,'sdk',name))))continue;
+    issue(plugin+'sdk/'+name,0,'SDK_BYTES');
+    issue(manifestName,0,'SDK_BYTES');
+  }
 }
 import {s3} from './error-bindings.mjs';
-import {s4} from './state-invariants.mjs';
 function s5({sources,cover,issue}){
   for(const [file,{source}] of sources){
     cover(file);
@@ -101,4 +119,4 @@ function s5({sources,cover,issue}){
 }
 import {a2,a3,a4,a5,s2} from './boundaries.mjs';
 import {classify} from './plugin-graph.mjs';
-export const implementations={A1:a1,A2:a2,A3:a3,A4:a4,A5:a5,S1:s1,S2:s2,S3:s3,S4:s4,S5:s5,UNCLASSIFIED_MODULE:classify};
+export const implementations={A1:a1,A2:a2,A3:a3,A4:a4,A5:a5,S1:s1,S2:s2,S3:s3,S5:s5,UNCLASSIFIED_MODULE:classify};

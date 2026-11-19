@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {run,validateRegistry} from '../../deploy/plugin-p1/check.mjs';
+import {run} from '../../deploy/plugin-p1/check.mjs';
 import {sha} from '../../deploy/plugin-p1/scan.mjs';
 import {checkOffsets} from '../../deploy/plugin-p1/history-offsets.mjs';
 
@@ -23,7 +23,7 @@ function write(root,name,body) {
   fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,body);
 }
 function result(root,rule,exit,reason) {
-  const answer=run(root,rule,{registry:[]});
+  const answer=run(root,rule);
   assert.equal(answer.exit,exit,JSON.stringify(answer));
   if(reason)assert.ok(answer.findings.some(row=>row.reason===reason),reason);
 }
@@ -42,10 +42,17 @@ test('S1 authenticates actual closure and requires verifier before import',conte
   const manifest={schema:1,kind:'terminal-claude-sdk-artifact',entries:[member],fileCount:1,files:{[member]:sha('export default 1;')},clientVersion:'1',packages:[pkg],lockfile:{sha256:sha(lock)}};
   const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;
   write(root,'sdk/manifest.json',JSON.stringify(manifest));write(root,'sdk/'+member,'export default 1;');write(root,'package-lock.json',lock);
-  write(root,'vendor-version.mjs',"export const ARTIFACT_MANIFEST_ANCHOR='"+sha(JSON.stringify(stable(manifest)))+"';");
-  const loader="import {readSdkArtifact} from './vendor-version.mjs'; export async function loadSdkFrom(root){readSdkArtifact({root,fresh:true}); return import(entryUrl(root,'entry'));}";
+  write(root,'vendor-version.mjs',"export const ARTIFACT_MANIFEST_ANCHOR='"+sha(JSON.stringify(stable(manifest)))+"';export function readSdkArtifact(){}");
+  const loader="import {join as combine} from 'node:path'; import {pathToFileURL as url} from 'node:url'; import {readSdkArtifact as verify} from './vendor-version.mjs'; function location(base,entry){return url(combine(base,entry)).href;} export async function open(base){verify({root:base,fresh:true}); return import(location(base,'node_modules/@getpaseo/client/index.js'));}";
   write(root,'sdk.mjs',loader);result(root,'S1',0);
-  write(root,'sdk.mjs',loader.replace('readSdkArtifact({root,fresh:true});',''));result(root,'S1',1,'LOAD_BEFORE_VERIFY');
+  write(root,'sdk.mjs',loader.replace('verify({root:base,fresh:true});',''));result(root,'S1',1,'LOAD_BEFORE_VERIFY');
+  for(const changed of [
+    loader.replace('function open(base)','function open(base,verify)'),
+    loader.replace('import(location(base,','import(location(other,'),
+    loader.replace('return import','base=other;return import'),
+    loader.replace("location(base,'node_modules/@getpaseo/client/index.js')","location(base,'../other.js')"),
+    loader.replace('url(combine(base,entry))','url(entry)')
+  ]){write(root,'sdk.mjs',changed);result(root,'S1',1,'LOAD_BEFORE_VERIFY');}
   write(root,'sdk.mjs',loader);write(root,'sdk/'+member,'changed');result(root,'S1',1,'SDK_BYTES');
   write(root,'sdk/unlisted','extra');result(root,'S1',1,'SDK_FILE_SET');
   write(root,'package-lock.json',JSON.stringify({packages:{}}));result(root,'S1',1,'SDK_LOCK');
@@ -66,7 +73,7 @@ test('S5 examines parser trivia, not string, regex or template contents',context
   const root=tree(context,{'bridge.mjs':"#!/usr/bin/env node\nconst url='http://local';const regex=/[/][/]/;const template=`/*not*/`;"});
   result(root,'S5',0);
   write(root,'bridge.mjs',"const template=`x${/*actual*/ 4}`; // tail\n");
-  const found=run(root,'S5',{registry:[]});assert.equal(found.findings.length,2);
+  const found=run(root,'S5');assert.equal(found.findings.length,2);
 });
 test('S4 requires the same-mapping resume guard before success',()=>{
   const verify=(prior,next)=>{
@@ -76,25 +83,6 @@ test('S4 requires the same-mapping resume guard before success',()=>{
   assert.equal(checkOffsets(verify).passed,true);
   const regression=checkOffsets((prior,next)=>next.pendingStart>=0);
   assert.equal(regression.cases.find(row=>row.name==='back').ok,false);
-});
-test('registry rejects duplicates, stale, modified and expired instances',context=>{
-  const root=tree(context,{'sdk.mjs':'// legacy\nexport {};'});
-  const entry={file:prefix+'sdk.mjs',site:'10eb5e56c6d381c07321060bc14f278169dffdb01474ee359da7e5c64abb6249',hash:'40ded0dae6a97b479537582166afaf4131960b359eeaa871044e29409e9ce9f9',line:1,rule:'S5',reason:'FIRST_PARTY_COMMENT',baseline:'7eaff84',owner:'T3 实施方',deadline:'T3',approval:'主会话 11-19 第二轮任务单预批（未改旧点）'};
-  assert.doesNotThrow(()=>validateRegistry([entry]));
-  assert.throws(()=>validateRegistry([{...entry,hash:sha('unreviewed')}]));
-  assert.throws(()=>validateRegistry([entry,entry]));assert.throws(()=>validateRegistry([entry],'T3'));
-  assert.throws(()=>validateRegistry([{...entry,file:'stage/terminal-chat/*'}]));
-  write(root,'sdk.mjs','// legacy\nexport const changed=true;');
-  assert.ok(run(root,'S5',{registry:[entry],apply:true}).findings.some(row=>row.reason==='STALE_REGISTRATION'));
-  write(root,'sdk.mjs','export {};');assert.equal(run(root,'S5',{registry:[entry],apply:true}).exit,1);
-});
-test('decision 1 only admits the individually reviewed point and its original deadline',()=>{
-  const entry={file:prefix+'paseo-plugin.json',site:'48fe22c427aab81b17e1c2433b0fba1420a2bad78a289052e4e8053e3e98cb28',hash:'e76134833c3378d6f206858af97de0fed5fbc8265328d47510081c95a96b6c6d',line:1,rule:'S2',reason:'HOST_RANGE_REQUIRED',baseline:'f7af044',owner:'主会话',deadline:'T3',rationale:'精确版本相等正是 H7 那类错；T3 版本门必须改成分门判定，到时这两条必须清零，不得续期',approval:'主会话 11-19 第二轮-裁定1（第0步已改点，逐点授权）'};
-  assert.doesNotThrow(()=>validateRegistry([entry]));
-  for(const edit of [{deadline:'T4'},{baseline:'7eaff84'},{site:sha('different')},{hash:sha('different')},{owner:'T3'},{file:prefix+'other.json'},{rule:'A1'},{line:2},{approval:'approved'}])assert.throws(()=>validateRegistry([{...entry,...edit}]));
-  assert.throws(()=>validateRegistry([entry],'T3'));
-  const {rationale,...oldStyle}=entry;
-  assert.throws(()=>validateRegistry([{...oldStyle,approval:'主会话 11-19 第二轮任务单预批（未改旧点）',baseline:'7eaff84'}]));
 });
 test('A2 refuses private entry imports, aliases and unguarded adapters',context=>{
   const root=tree(context,{'server/provider.ts':"import {runAcpProvider} from '@getpaseo/plugin/server/acp';"});

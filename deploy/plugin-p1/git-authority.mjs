@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 
 const directory = 'deploy/plugin-p1/';
 export const phases = ['P1', 'T3', 'T4', 'T5'];
-export const recordKey = entry => JSON.stringify([entry.rule, entry.file, entry.site]);
+export const recordKey = entry => JSON.stringify([entry.rule, entry.file, entry.reason]);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function git(root, args, input) {
@@ -50,18 +50,15 @@ export function history(root) {
   const top = git(root, ['rev-parse', '--show-toplevel']).toString().trim();
   if (fs.realpathSync(top) !== fs.realpathSync(root)) throw Error('missing checker repository');
   const deadlines = new Map();
-  const owners = new Map();
-  for (const entries of revisions(root, head, directory + 'registry.json')) {
+  for (const entries of revisions(root, head, directory + 'must-clear.json')) {
     for (const entry of entries) {
       const id = recordKey(entry);
       deadlines.set(id, Math.min(deadlines.get(id) ?? Infinity, phaseIndex(entry.deadline)));
-      if (owners.has(id) && owners.get(id) !== entry.owner) throw Error('inconsistent registered owner');
-      owners.set(id, entry.owner);
     }
   }
   const priorPhase = revisions(root, head, directory + 'phase.json')
     .reduce((max, item) => Math.max(max, phaseIndex(item.phase)), 0);
-  const result = {deadlines, owners, priorPhase};
+  const result = {deadlines, priorPhase};
   histories.set(key, result);
   return result;
 }
@@ -72,18 +69,26 @@ export function currentPhase(root, prior) {
   return phase;
 }
 
-const blobs = new Map();
-export function baselineHashes(root, entries) {
-  const names = new Set();
-  for (const entry of entries) {
-    if (['7eaff84', 'b64b9ca'].includes(entry.baseline) &&
-        /^(?:stage\/terminal-chat\/|deploy\/)[\w./-]+$/.test(entry.file) &&
-        !entry.file.split('/').includes('..')) names.add(entry.baseline + ':' + entry.file);
+const baselineFiles = new Map();
+export function approvedFiles(root) {
+  if (baselineFiles.has(root)) return baselineFiles.get(root);
+  const files = new Map();
+  for (const ref of ['7eaff84','b64b9ca','f2f4dc8']) {
+    const tree = git(root, ['ls-tree','-rz',ref,'--','stage/terminal-chat','deploy']);
+    for (const entry of tree.toString().split('\0').filter(Boolean)) {
+      const [header,file] = entry.split('\t');
+      const [mode,type,oid] = header.split(' ');
+      if (type !== 'blob' || !['100644','100755'].includes(mode)) continue;
+      if (!files.has(file)) files.set(file,new Set());
+      files.get(file).add(oid);
+    }
   }
-  const missing = [...names].filter(name => !blobs.has(root + ':' + name));
-  const objects = readObjects(root, missing);
-  missing.forEach((name, index) => blobs.set(root + ':' + name, objects[index] && sha256(objects[index])));
-  return new Map([...names].map(name => [name, blobs.get(root + ':' + name)]));
+  baselineFiles.set(root,files);
+  return files;
+}
+
+export function blobId(bytes) {
+  return createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
 }
 
 export function auditFile(root, filename, count) {

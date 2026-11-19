@@ -25,13 +25,13 @@ const cases=[
 ];
 for(const [rule,file,code,expected] of cases){
   test('自加 '+rule+' '+file+' '+expected,t=>{
-    const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/rework1/fixtures'));
+    const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/rework2/fixtures'));
     fs.mkdirSync(parent,{recursive:true});const root=fs.mkdtempSync(path.join(parent,'cap-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
     fs.mkdirSync(path.join(root,'stage/terminal-chat'),{recursive:true});
     const relative=file.startsWith('deploy/')?file:'stage/terminal-chat/'+file;
     const dest=path.join(root,relative);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,code);
-    const result=run(root,rule,{registry:[]});
+    const result=run(root,rule);
     assert.equal(result.exit,expected,JSON.stringify(result));
     if(expected)assert.ok(result.findings.some(row=>row.file===relative&&row.rule===rule));
   });

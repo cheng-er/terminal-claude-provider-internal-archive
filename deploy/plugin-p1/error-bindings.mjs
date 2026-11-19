@@ -29,6 +29,15 @@ function globalError(node, model) {
   return ts.isIdentifier(node.expression) && node.expression.text === 'globalThis' && !model.declaration(node.expression);
 }
 
+function errorClass(node,model,seen=new Set()) {
+  if(globalError(node,model))return true;
+  const decl=node && model.declaration(node);
+  if(!decl || seen.has(decl) || !ts.isClassLike(decl))return false;
+  seen.add(decl);
+  return decl.heritageClauses?.some(clause=>clause.token===ts.SyntaxKind.ExtendsKeyword &&
+    clause.types.some(type=>errorClass(type.expression,model,seen)))??false;
+}
+
 function reference(node) {
   const parent = node.parent;
   if (ts.isBindingElement(parent) || ts.isImportSpecifier(parent) || ts.isTypeNode(parent)) return false;
@@ -45,6 +54,8 @@ export function s3({root,sources, cover, issue}) {
   const declarations = [];
   const calls = [];
   const uses = [];
+  const returns = [];
+  const rawFunctions = new Set();
   const allowedFunction = stage.get(classifier)?.source;
   const moduleSymbol = allowedFunction && model.symbol(allowedFunction);
   const approved = moduleSymbol && model.checker.getExportsOfModule(moduleSymbol).find(item => item.name === 'classifyError');
@@ -58,8 +69,10 @@ export function s3({root,sources, cover, issue}) {
       for (const element of name.elements ?? []) mark(element.name, target);
     }
   };
-  const instance = node => node && (ts.isNewExpression(node) || ts.isCallExpression(node)) && globalError(node.expression, model);
-  const rawValue = node => node && (instance(node) || ts.isIdentifier(node) && raw.has(model.symbol(node)));
+  const instance = node => node && (ts.isNewExpression(node) || ts.isCallExpression(node)) && errorClass(node.expression, model);
+  const rawValue = node => node && (instance(node) || ts.isIdentifier(node) && raw.has(model.symbol(node)) ||
+    ts.isCallExpression(node) && rawFunctions.has(callable(node.expression,model)) ||
+    (ts.isAwaitExpression(node)||ts.isParenthesizedExpression(node)) && rawValue(node.expression));
   for (const file of files) {
     cover(file);
     const source = stage.get(file).source;
@@ -89,19 +102,26 @@ export function s3({root,sources, cover, issue}) {
       }
       if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && globalError(node.right, model) && ts.isIdentifier(node.left))
         mark(node.left, raw);
-      if (instance(node) || ts.isIdentifier(node) && reference(node)) uses.push([node, fail]);
+      if (ts.isReturnStatement(node) && node.expression) {
+        let fn=node.parent;
+        while(fn && !ts.isFunctionLike(fn))fn=fn.parent;
+        if(fn)returns.push([fn,node.expression]);
+      }
+      if(ts.isArrowFunction(node) && !ts.isBlock(node.body))returns.push([node,node.body]);
+      if (instance(node) || ts.isCallExpression(node) || ts.isIdentifier(node) && reference(node)) uses.push([node, fail]);
       if (ts.isSpreadAssignment(node) && member(node.expression) === 'env' && node.expression.expression?.text === 'process' &&
           !model.declaration(node.expression.expression)) fail(node, 'UNBOUNDED_OBJECT');
     });
   }
   let size;
   do {
-    size = raw.size;
+    size = raw.size + rawFunctions.size;
+    for(const [fn,expr] of returns)if(rawValue(expr))rawFunctions.add(fn);
     for (const [name, value] of declarations) if (rawValue(value)) mark(name, raw);
     for (const [call, target] of calls) call.arguments.forEach((argument, index) => {
       if (rawValue(argument)) mark(target.parameters[index]?.name, raw);
     });
-  } while (raw.size !== size);
+  } while (raw.size + rawFunctions.size !== size);
   for (const [node, fail] of uses) {
     if (!rawValue(node)) continue;
     const parent = node.parent;

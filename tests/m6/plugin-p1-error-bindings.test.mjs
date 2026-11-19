@@ -21,7 +21,7 @@ const cases = [
 
 for (const [name, body, expected] of cases) {
   test(name, t => {
-    const parent = path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(import.meta.dirname, '../../../runs/rework1/fixtures'));
+    const parent = path.resolve(process.env.PLUGIN_P1_TEST_ROOT ?? path.join(import.meta.dirname, '../../../runs/rework2/fixtures'));
     fs.mkdirSync(parent, {recursive: true});
     const root = fs.mkdtempSync(path.join(parent, 'bind-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
@@ -30,7 +30,7 @@ for (const [name, body, expected] of cases) {
     fs.writeFileSync(path.join(plugin, 'index.server.ts'), "export * from './server/sample';");
     fs.writeFileSync(path.join(plugin, 'server/sample.ts'), body);
     fs.writeFileSync(path.join(plugin, 'server/error-classification.ts'), 'export function classifyError(x: unknown){return "Other";}');
-    const result = run(root, 'S3', {registry: []});
+    const result = run(root, 'S3');
     assert.equal(result.exit, expected, JSON.stringify(result));
     if (expected) assert.ok(result.findings.some(hit => hit.file.endsWith('/server/sample.ts') && hit.rule === 'S3'));
   });

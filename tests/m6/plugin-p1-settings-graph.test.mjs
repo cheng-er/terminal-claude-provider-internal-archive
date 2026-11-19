@@ -25,7 +25,7 @@ const cases=[
 ];
 for(const [name,rule,files,target,reason] of cases) {
   test(name,t=>{
-    const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/rework1/fixtures'));
+    const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/rework2/fixtures'));
     fs.mkdirSync(parent,{recursive:true});
     const root=fs.mkdtempSync(path.join(parent,'settings-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -33,7 +33,7 @@ for(const [name,rule,files,target,reason] of cases) {
       const dest=path.join(root,prefix,file);
       fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,body);
     }
-    const result=run(root,rule,{registry:[]});
+    const result=run(root,rule);
     assert.equal(result.exit,target?1:0,JSON.stringify(result));
     if(target)assert.ok(result.findings.some(row=>row.rule===rule && row.file===prefix+target && row.reason===reason),JSON.stringify(result));
   });

@@ -17,9 +17,10 @@ export async function main(args) {
     });
     for (const row of result.rows) console.log(JSON.stringify(row));
     for (const finding of result.findings) console.log(JSON.stringify(finding));
+    for (const notice of result.notices) console.log(JSON.stringify(notice));
     return result.exit;
   } catch (error) {
-    console.error(error.code === 'P1_PARSER' ? error.message : 'plugin-p1: invalid input, unreadable source or invalid registry');
+    console.error(error.code === 'P1_PARSER' ? error.message : 'plugin-p1: invalid input, unreadable source or invalid must-clear list or Git history');
     return 2;
   }
 }

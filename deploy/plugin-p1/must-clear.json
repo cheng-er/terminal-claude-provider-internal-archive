@@ -1,0 +1,92 @@
+[
+  {
+    "rule": "A2",
+    "file": "stage/terminal-chat/bridge.mjs",
+    "line": 274,
+    "reason": "PRIVATE_APPROVAL",
+    "fingerprint": "013f01e7123865144d43f26372436dcc5e0632051761a79aeeb24f99cfb67c8b",
+    "deadline": "T3",
+    "source": "docs/plugin-p1/检查设计.md H3"
+  },
+  {
+    "rule": "A2",
+    "file": "stage/terminal-chat/takeover-worker.mjs",
+    "line": 189,
+    "reason": "PRIVATE_APPROVAL",
+    "fingerprint": "35df2c65114742eb71a415caf4143469f200f9eb03a39e545d7288240147f252",
+    "deadline": "T3",
+    "source": "docs/plugin-p1/检查设计.md H3"
+  },
+  {
+    "rule": "A3",
+    "file": "stage/terminal-chat/coordinator.mjs",
+    "line": 110,
+    "reason": "CUSTOM_MCP_PROXY",
+    "fingerprint": "fe9e74bde38297f67629513e1d0e1304e9b96d07c4f6435fbc5be1a53c60911b",
+    "deadline": "T4",
+    "source": "docs/plugin-p1/检查设计.md H4"
+  },
+  {
+    "rule": "A3",
+    "file": "stage/terminal-chat/native-mcp-tls-listener.mjs",
+    "line": 50,
+    "reason": "CUSTOM_MCP_PROXY",
+    "fingerprint": "e17dd921bbf972698f68157014dbe4e2a9fd9c7d09743065edd306067f34fef1",
+    "deadline": "T4",
+    "source": "docs/plugin-p1/检查设计.md H4"
+  },
+  {
+    "rule": "A4",
+    "file": "deploy/engine.mjs",
+    "line": 903,
+    "reason": "RESTORE_STALE_TREE",
+    "fingerprint": "1c2ca3ca5c19cf2ce56731994db320a112bcdc37e6d20c6fc44e4f69202292af",
+    "deadline": "T5",
+    "source": "docs/plugin-p1/检查设计.md H5"
+  },
+  {
+    "rule": "A4",
+    "file": "deploy/engine.mjs",
+    "line": 913,
+    "reason": "NEW_SESSIONS_NOT_PROJECTED",
+    "fingerprint": "6585bf24f567b9c3ae6a2c479969c10f9f66f4d20d4a867c3f630b146a03052e",
+    "deadline": "T5",
+    "source": "docs/plugin-p1/检查设计.md H5"
+  },
+  {
+    "rule": "A5",
+    "file": "stage/terminal-chat/index.server.ts",
+    "line": 8,
+    "reason": "MISSING_TRUSTED_ROOTS",
+    "fingerprint": "fd4a5186820f4395aecc8119195465cefcd4de58d8821aa2b24c41896505941c",
+    "deadline": "T3",
+    "source": "docs/plugin-p1/检查设计.md H6"
+  },
+  {
+    "rule": "S2",
+    "file": "stage/terminal-chat/paseo-plugin.json",
+    "line": 1,
+    "reason": "HOST_RANGE_REQUIRED",
+    "fingerprint": "c95466696a7e36acd936a426c29c974670fe0c73ff677447f6aeb412d1d1f60b",
+    "deadline": "T3",
+    "source": "docs/plugin-p1/检查设计.md H7"
+  },
+  {
+    "rule": "S2",
+    "file": "stage/terminal-chat/sdk-artifact.mjs",
+    "line": 149,
+    "reason": "EXACT_HOST_SDK_COUPLING",
+    "fingerprint": "a1e5e2a8add3433872133866c41330b0d673faf61c26cc482e5c909d1342b377",
+    "deadline": "T3",
+    "source": "docs/plugin-p1/检查设计.md H7"
+  },
+  {
+    "rule": "S2",
+    "file": "stage/terminal-chat/vendor-version.mjs",
+    "line": 11,
+    "reason": "EXACT_HOST_SDK_COUPLING",
+    "fingerprint": "bcf7dfa1a107d78016948ca4c59b8aa6f4a5c6b7fffba783ec598d517936f0ce",
+    "deadline": "T3",
+    "source": "docs/plugin-p1/检查设计.md H7"
+  }
+]
