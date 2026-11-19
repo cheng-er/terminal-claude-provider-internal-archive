@@ -57,7 +57,7 @@ async function startCoordinator(t,{name,dir,runtime,inject={},extraPreloads=[]})
  const value=typeof runtime==='function'?runtime(directory):runtime;
  await fs.writeFile(path.join(directory,'terminal-chat-runtime.json'),JSON.stringify(value));
  const fixture=path.join(directory,'fixture.json');
- await fs.writeFile(fixture,JSON.stringify({calls,version:'0.16.1',terminals:[],agents:{},...inject}));
+ await fs.writeFile(fixture,JSON.stringify({calls,version:'0.16.2',terminals:[],agents:{},...inject}));
  const env={...process.env,NODE_OPTIONS:'',M6_COORDINATOR_TLS_FIXTURE:fixture};delete env.TERMINAL_CHAT_RUNTIME;
  const imports=[];for(const item of extraPreloads)imports.push('--import',item);imports.push('--import',preload,coordinator,'--registry',directory,'--url','ws://127.0.0.1:1/ws');
  const child=spawn(process.execPath,imports,{env,windowsHide:true,stdio:['ignore','pipe','pipe']});

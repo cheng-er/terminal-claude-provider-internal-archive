@@ -94,7 +94,7 @@ if (process.versions.electron) {
   const { buildProviderRegistry } = await import(pathToFileURL(path.join(asarRoot, 'node_modules/@getpaseo/server/dist/server/server/agent/provider-registry.js')));
 
   test('compiled plugin registers terminal-claude with 终端 Claude label and valid icon.svg', async () => {
-    const compiled = await compileDirectoryPlugin(providerDir, '0.16.1');
+    const compiled = await compileDirectoryPlugin(providerDir, '0.16.2');
     assert.equal(compiled.manifest.id, 'terminal-claude-provider');
     const setup = evaluateBundle(compiled.serverBundle);
     const registered = [];

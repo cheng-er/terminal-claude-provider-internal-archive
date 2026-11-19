@@ -1,6 +1,7 @@
 {
-  "reviewedSourceCommit": "ebb9d79f038d0da87a2e9a9f7cc7f17a7d62bc2f",
-  "officialBaseline": "artifacts/m6-b/supplement3-production-pin.json",
+  "reviewedSourceCommit": "7ef32622fe95c4bc512d571e1e55e5e3c844d516",
+  "officialBaseline": "Paseo 0.16.2 installed archive and executable",
+  "previousReviewCommit": "7ef32622fe95c4bc512d571e1e55e5e3c844d516",
   "officialFingerprintsMatched": true,
   "localFingerprintsMatched": true,
   "observerSha256": "32e64457843b4cf5d85ae7292769708119617903134343f3adee90bf8c31c352",
@@ -8,7 +9,33 @@
     "runGuard": "473dbe70b43818f0def98c29195105786314125a12bfaf6da75402d5cc8d6aa2",
     "lease": "7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e"
   },
-  "cliVersion": "0.16.0-beta.2",
+  "officialFiles": [
+    {
+      "path": "C:\\Program Files\\Paseo\\Paseo.exe",
+      "sha256": "2c7d46cff24ecaef5dcfd2bea4350b41e3eeb316867c568be5069a309ba5671b"
+    },
+    {
+      "path": "C:\\Program Files\\Paseo\\resources\\app.asar",
+      "sha256": "960e38aebd9224ada1d8fc6dd46c9a75b8584166754c7abcda05c4f36107202f"
+    },
+    {
+      "path": "C:\\Program Files\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+      "sha256": "1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66"
+    }
+  ],
+  "moduleURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js",
+  "factoryURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/node/index.js",
+  "clientImporterURL": "file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/utils/client.js",
+  "methods": {
+    "sendAgentMessage": "1f159b90ba928c40f6e25e434ffd04d2ff2b41ae3a598ce4788b171f23540c04",
+    "sendRequest": "d02a29c65222faf78755308c21fa20edcc5b702426d6b12e84a43bd97bc204ff",
+    "sendSessionPayload": "bb44564e2abf0e81d3a50e3a099aa264c0013460a78c60f94c81c598cef74548",
+    "waitForFinish": "51f0dea26277a6b5e4ac8ad6612a2050d1f81d58826599645eed7d01fae39118",
+    "close": "21f5fd94e52330de20f1b270cb2e777120645f04208f48823cbb9213eeb614e2"
+  },
+  "cliVersion": "0.16.2",
+  "clientVersion": "0.16.2",
   "nodeVersion": "24.20.0",
-  "createdAt": "2026-11-12T08:59:44.426Z"
+  "electronVersion": "44.2.0",
+  "createdAt": "2026-11-19T03:32:15.416Z"
 }
