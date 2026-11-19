@@ -5,6 +5,8 @@ import ts from './parser.mjs';
 
 export {ts};
 export const plugin = 'stage/terminal-chat/';
+const sourceExtension = /\.[cm]?[jt]sx?$/;
+const parserSources = JSON.parse(fs.readFileSync(new URL('./parser-sources.json', import.meta.url), 'utf8'));
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export const slash = value => value.split(path.sep).join('/');
 export function visit(node, work) {
@@ -27,7 +29,7 @@ export function inventory(root) {
   const directory=path.join(root,plugin);
   if(fs.realpathSync(directory)!==path.join(fs.realpathSync(root),'stage','terminal-chat'))throw Error('linked source root');
   filesIn(directory, '', name => excluded.has(name), files);
-  const local = files.filter(name => /\.(?:[cm]?[jt]sx?)$/.test(name)).map(name => plugin+name);
+  const local = files.filter(name => sourceExtension.test(name)).map(name => plugin+name);
   const manifestFile=path.join(root,'deploy/candidate-manifest.json');
   if(fs.existsSync(manifestFile)){
     const catalog=JSON.parse(fs.readFileSync(manifestFile,'utf8')).files;
@@ -39,8 +41,15 @@ export function inventory(root) {
   }
   const deploy = path.join(root,'deploy');
   if (fs.existsSync(deploy)) {
-    const maintenance = fs.readdirSync(deploy,{withFileTypes:true}).filter(ent => ent.isFile() && /\.mjs$/.test(ent.name) && !/(?:\.test|^d2-|^audit-|test-support|run-tests|^check-plugin-p1)/.test(ent.name));
-    local.push(...maintenance.map(ent => 'deploy/'+ent.name));
+    const maintenance = [];
+    filesIn(deploy, 'deploy/', () => false, maintenance);
+    for (const name of maintenance.filter(file => sourceExtension.test(file))) {
+      if (Object.hasOwn(parserSources, name)) {
+        if (sha(fs.readFileSync(path.join(root, name))) !== parserSources[name]) throw Error('changed third-party source');
+      } else {
+        local.push(name);
+      }
+    }
   }
   return new Map(local.sort().map(name => {
     const file = path.join(root,name);

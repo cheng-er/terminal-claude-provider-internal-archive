@@ -25,8 +25,6 @@ test('F6 online verify requires current generation 0.16.2 vendor and daemon log 
   assert.equal(m.onlineLogReady(matching+'\n'+row('mcp-listening',undefined,{tlsRef:'old-ref'}),42,created,'current-ref'),false);
 });
 
-// Boundaries alone are injected: OS inventory/ports. Real file operations,
-// pinned OpenSSL and the unchanged product ACL/TLS provision run in the fixture.
 test('D1 synthetic deployment and rollback', async t => {
   assert.ok(fs.existsSync(moduleFile), '缺少部署事务引擎');
   const m = await import(moduleFile);
@@ -47,8 +45,6 @@ test('D1 synthetic deployment and rollback', async t => {
   const official=JSON.parse(fs.readFileSync(path.join(repo,'artifacts/m6/integrated-ebb9/reviewed-cli.json')));
   fs.writeFileSync(s.reviewedCli,JSON.stringify(official));
   const options={rehearsal:true,existingServerNames:[],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]})}};
-  // Official pin validation is real; synthetic Paseo install uses the explicitly
-  // reviewed executable, never starts it. Root is only for process inventory.
   s.paseoInstallRoot='C:/Program Files/Paseo';
   const oldFiles = [s.config,s.settings,s.oldRuntime,s.legacyManifest].map(f=>fs.readFileSync(f));
   let p, result;
@@ -180,10 +176,8 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   assert.equal(Object.keys(manifest.files).length, m.CANDIDATE_FILE_COUNT);
   assert.equal(m.CANDIDATE_FILE_COUNT, 618);
 
-  // New manifest against integrated tree passes.
   assert.equal((await m.preflight(s,options)).ok, true);
 
-  // Tampering any tracked file or adding/removing a file fails closed.
   const tamperedSource = path.join(s.rehearsalRoot,'tampered-source');
   fs.cpSync(s.source, tamperedSource, {recursive:true});
   const launcher = path.join(tamperedSource,'managed-launcher.mjs');
@@ -202,7 +196,6 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   fs.writeFileSync(path.join(tamperedSource,'unlisted.mjs'),'');
   await assert.rejects(m.preflight({...s,source:tamperedSource},options),/CANDIDATE_FILES/);
 
-  // Scratch deploy copy checks both a short current manifest and a previous candidate.
   const scratchDeploy = path.join(s.rehearsalRoot,'scratch-deploy');
   fs.mkdirSync(scratchDeploy,{recursive:true});
   fs.copyFileSync(path.join(repo,'deploy/platform.mjs'),path.join(scratchDeploy,'platform.mjs'));
@@ -211,17 +204,14 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   const oldFiles = structuredClone(manifest.files);
   delete oldFiles['provider/icon.svg'];
 
-  // Empty manifest fails CANDIDATE_MANIFEST.
   fs.writeFileSync(path.join(scratchDeploy,'candidate-manifest.json'),JSON.stringify({base:m.BASE,files:{}}));
   const emptyMod = await import(pathToFileURL(path.join(scratchDeploy,'engine.mjs')).href+'?case=empty');
   await assert.rejects(emptyMod.preflight(s,options),/CANDIDATE_MANIFEST/);
 
-  // A manifest missing one file fails CANDIDATE_MANIFEST.
   fs.writeFileSync(path.join(scratchDeploy,'candidate-manifest.json'),JSON.stringify({base:m.BASE,files:oldFiles}));
   const shortMod = await import(pathToFileURL(path.join(scratchDeploy,'engine.mjs')).href+'?case=short');
   await assert.rejects(shortMod.preflight(s,options),/CANDIDATE_MANIFEST/);
 
-  // A previous manifest accepted by its own count still fails on the new source tree.
   const oldBase = '9cbac6f62a4a5660bec87dccdd1e4ee7316909dd';
   fs.writeFileSync(path.join(scratchDeploy,'engine.mjs'),origEngine.replace(m.BASE,oldBase).replace('CANDIDATE_FILE_COUNT='+m.CANDIDATE_FILE_COUNT,'CANDIDATE_FILE_COUNT='+Object.keys(oldFiles).length));
   fs.writeFileSync(path.join(scratchDeploy,'candidate-manifest.json'),JSON.stringify({base:oldBase,files:oldFiles}));
