@@ -190,10 +190,13 @@ test('IMPLICIT_ANY reports only changed lines of the existing TS entry',t=>{
   assert.equal(run(root,'IMPLICIT_ANY').exit,0);
   put(file,Buffer.concat([original,Buffer.from('\n')]));
   assert.equal(run(root,'IMPLICIT_ANY').exit,0);
-  put(file,original.toString('utf8').replace('function contribute(server)', 'function contribute(host)'));
+  const source=original.toString('utf8'),signature='function contribute(server)';
+  const changedLine=source.split('\n').findIndex(line=>line.includes(signature))+1;
+  assert.ok(changedLine>0,'fixture must change the untyped contribute parameter');
+  put(file,source.replace(signature,'function contribute(host)'));
   const checked=run(root,'IMPLICIT_ANY');
   assert.equal(checked.exit,1);
-  assert.deepEqual(checked.findings.map(hit=>[hit.file,hit.reason,hit.line]),[['stage/terminal-chat/'+file,'IMPLICIT_ANY',7]]);
+  assert.deepEqual(checked.findings.map(hit=>[hit.file,hit.reason,hit.line]),[['stage/terminal-chat/'+file,'IMPLICIT_ANY',changedLine]]);
 });
 
 test('IMPLICIT_ANY respects contextual React state and React Native event types',t=>{
