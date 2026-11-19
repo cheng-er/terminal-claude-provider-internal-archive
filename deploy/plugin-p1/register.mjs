@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import {run,rules,decisionRecord,validateRegistry} from './check.mjs';
+import {run,rules,validateRegistry} from './check.mjs';
 import {createHash} from 'node:crypto';
 
 const root=path.resolve(import.meta.dirname,'../..');
@@ -13,14 +13,14 @@ for(const rule of rules){
   const checked=run(root,rule,{registry:[]});
   if(checked.exit===2)throw Error('coverage');
   for(const {file,site,hash,line,reason} of checked.findings){
+    const existing=registry.find(row=>row.file===file && row.site===site && row.hash===hash &&
+      row.rule===rule && row.line===line && row.reason===reason);
+    if(existing){entries.push(existing);continue;}
     const bytes=fs.readFileSync(path.join(root,file));
     const blob=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
     const baseline=refs.find(([,map])=>map.get(file)===blob)?.[0];
     if(!baseline){
-      const finding={rule,file,line,reason,site,hash};
-      const approved=decisionRecord(finding,registry);
-      if(approved)entries.push(approved);
-      else pending.push(finding);
+      pending.push({rule,file,line,reason,site,hash});
       continue;
     }
     const deadline=file.startsWith('deploy/')||/migration|rollback|deployment/.test(file)?'T5':rule==='A3' && reason==='RETIRED_COMMAND'||/takeover|traditional|viewer|native-mcp|plugin\/server\/registry/.test(file)?'T4':'T3';

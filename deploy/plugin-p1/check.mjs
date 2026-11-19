@@ -10,21 +10,27 @@ const ownRoot=fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url)));
 const registration=new URL('./registry.json',import.meta.url);
 const authority=JSON.parse(fs.readFileSync(new URL('./approval-anchors.json',import.meta.url),'utf8'));
 const decisionSites=new Set(authority.decision1);
+const additionalSites=new Set(authority.rework1);
 const preapproval='主会话 11-19 第二轮任务单预批（未改旧点）';
 const decision='主会话 11-19 第二轮-裁定1（第0步已改点，逐点授权）';
+export const reworkDecision='主会话 11-19 第二轮-返工1（裁定1 同文件新增命中）';
+const reworkDeadlines=new Map([
+  ['deploy/engine.mjs','T5'],
+  [plugin+'tools/plugin-files/vendor-sync.mjs','T4'],
+  ...['sdk-artifact.mjs','tools/build-sdk.mjs','tools/plugin-files/provisional-title.mjs',
+    'tools/plugin-files/sdk.mjs','tools/stage-plugin.mjs','paseo-plugin.json'].map(file=>[plugin+file,'T3'])
+]);
 const digest=tuple=>sha(JSON.stringify(tuple));
-function pointDigest(entry) {
+export function pointDigest(entry) {
   const {rule,file,line,site,hash,reason,baseline,owner,deadline,rationale,approval}=entry;
   return digest([rule,file,line,site,hash,reason,baseline,owner,deadline,rationale,approval]);
 }
 function authorized(entry,blobs){
   const {approval,baseline,file,hash,owner}=entry;
   if(approval===preapproval)return !Object.hasOwn(entry,'rationale') && blobs.get(baseline+':'+file)===hash;
+  if(approval===reworkDecision)return baseline==='7facfff' && owner==='主会话' &&
+    reworkDeadlines.get(file)===entry.deadline && additionalSites.has(pointDigest(entry));
   return approval===decision && baseline==='f7af044' && owner==='主会话' && decisionSites.has(pointDigest(entry));
-}
-export function decisionRecord(finding,entries){
-  return entries.find(entry=>entry.approval===decision && authorized(entry) &&
-    ['rule','file','line','site','hash','reason'].every(key=>entry[key]===finding[key]));
 }
 export function validateRegistry(entries,phase) {
   const previous=history(ownRoot);
@@ -34,7 +40,7 @@ export function validateRegistry(entries,phase) {
   const blobs=baselineHashes(ownRoot,entries);
   const keys=new Set();
   for(const entry of entries) {
-    const fields=entry.approval===decision?'approval,baseline,deadline,file,hash,line,owner,rationale,reason,rule,site':'approval,baseline,deadline,file,hash,line,owner,reason,rule,site';
+    const fields=entry.approval===preapproval?'approval,baseline,deadline,file,hash,line,owner,reason,rule,site':'approval,baseline,deadline,file,hash,line,owner,rationale,reason,rule,site';
     if(Object.keys(entry).sort().join(',')!==fields || !Number.isSafeInteger(entry.line) || entry.line<1 ||
        !rules.includes(entry.rule) || !/^(?:stage\/terminal-chat\/|deploy\/)[\w./-]+$/.test(entry.file) || entry.file.split('/').some(part=>!part||part==='.'||part==='..') ||
        !/^[a-f0-9]{64}$/.test(entry.hash) || !/^[a-f0-9]{64}$/.test(entry.site) ||
@@ -52,7 +58,7 @@ export function run(root,selected,options={}) {
   const recorded=JSON.parse(fs.readFileSync(registration,'utf8'));
   const audit={
     registry:{...auditFile(ownRoot,'registry.json',recorded.length),recordsSha256:digest(recorded.map(pointDigest).sort())},
-    anchors:auditFile(ownRoot,'approval-anchors.json',decisionSites.size)
+    anchors:auditFile(ownRoot,'approval-anchors.json',decisionSites.size+additionalSites.size)
   };
   options.reportAuthority?.(audit);
   const registry=validateRegistry(options.registry ?? recorded,options.phase);

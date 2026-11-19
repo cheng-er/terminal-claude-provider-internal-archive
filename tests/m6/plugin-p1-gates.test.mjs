@@ -128,7 +128,7 @@ test('S2 keeps host qualification, integrity and private identity independent (s
     assert.deepEqual(qualify({...control,...changes}),{available,write:writeAllowed});
   }
   write(root,'paseo-plugin.json','{"requirements":{"paseo":"0.16.2"}}');result(root,'S2',1,'HOST_RANGE_REQUIRED');
-  write(root,'startup-checks.mjs','const ok=daemonVersion===sdkVersion;');result(root,'S2',1,'EXACT_HOST_SDK_COUPLING');
+  write(root,'startup-checks.mjs','export function ok(peer,sdkVersion){const daemonVersion=peer.getLastServerInfoMessage()?.version;return daemonVersion===sdkVersion;}');result(root,'S2',1,'EXACT_HOST_SDK_COUPLING');
 });
 test('CLI returns 2 for no coverage, malformed input, bad flags',context=>{
   const root=tree(context,{'bridge.mjs':'export {};'});

@@ -54,7 +54,10 @@ export function symbols(sources) {
     if (!node) return;
     let value = node.parent && ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
       ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node);
-    if (value?.flags & ts.SymbolFlags.Alias) value = checker.getAliasedSymbol(value);
+    if (value?.flags & ts.SymbolFlags.Alias) {
+      const target = checker.getAliasedSymbol(value);
+      if (target.declarations?.length) value = target;
+    }
     return value;
   }
   function declaration(node) {

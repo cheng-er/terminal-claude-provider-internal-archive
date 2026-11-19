@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import {visit,ts,dependencies,plugin} from './scan.mjs';
 
 const adapter=plugin+'runtime/paseo-private-adapter.mjs';
@@ -143,22 +141,4 @@ export function a5(context){
     });
   }
 }
-export function s2(context){
-  const manifest=[plugin+'paseo-plugin.json',plugin+'provider/paseo-plugin.json'].filter(file=>fs.existsSync(path.join(context.root,file)));
-  for(const file of manifest){
-    context.cover(file);
-    const requirement=JSON.parse(fs.readFileSync(path.join(context.root,file),'utf8')).requirements?.paseo;
-    if(typeof requirement!=='string'||!/[<>^~]/.test(requirement)||!/\d+\.\d+\.\d+/.test(requirement))context.issue(file,0,'HOST_RANGE_REQUIRED');
-  }
-  for(const [file,{source}] of context.sources){
-    if(file===adapter)continue;
-    const relevant=/(?:version|sdk-artifact|startup-checks)\.[cm]?[jt]s$/.test(file);
-    if(!relevant && !/getLastServerInfoMessage|clientVersion|daemonVersion/.test(source.text))continue;
-    context.cover(file);
-    visit(source,node=>{
-      if(!ts.isBinaryExpression(node)||!['===','!==','!=','=='].includes(node.operatorToken.getText()))return;
-      const operands=[node.left.getText(),node.right.getText()];
-      if(operands.some(value=>/^(?:daemon|host)(?:Version)?$|(?:daemon|host)\.version/i.test(value))&&operands.some(value=>/vendor|sdkVersion|artifact\.clientVersion|clientVersion/i.test(value)))context.issue(file,node.getStart(source),'EXACT_HOST_SDK_COUPLING');
-    });
-  }
-}
+export {s2} from './version-material.mjs';
