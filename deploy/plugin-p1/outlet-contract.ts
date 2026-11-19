@@ -1,10 +1,14 @@
-export type DiagnosticCode = 'TYPE' | 'PROBE_FAILED';
+export type DiagnosticCode = 'TYPE' | 'PROBE_FAILED' | 'unknown';
 export type DiagnosticDto =
   | {readonly code:'TYPE'; readonly message:'Invalid input'}
-  | {readonly code:'PROBE_FAILED'; readonly message:'Probe failed'};
+  | {readonly code:'PROBE_FAILED'; readonly message:'Probe failed'}
+  | {readonly code:'unknown'; readonly message:'Unknown error'};
 export type ExplicitReadDto = {readonly kind:'explicit-read'; readonly value:string};
 export type VersionDecision='AVAILABLE'|'MISSING_CAPABILITY'|'INCOMPATIBLE'|'WRONG_IDENTITY'|'UNKNOWN_ABI'|'INVALID_VERSION';
-export type VersionInput={readonly version:string;readonly capable:boolean;readonly identity:boolean;readonly reviewedAbi:boolean};
+export interface QualificationClient {
+  getLastServerInfoMessage():{serverId:string;permissions?:readonly string[];protocolVersion?:number}|null;
+  getDaemonStatus():Promise<{version?:string|null}>;
+}
 export type DiagnosticHandler=()=>DiagnosticDto|Promise<DiagnosticDto>;
 export interface RpcDefinition {readonly name:string}
 export interface SettingsDefinition {readonly id:string}
@@ -15,4 +19,7 @@ export interface RegistrationHost {
   handle(definition:RpcDefinition,handler:DiagnosticHandler):void;
   registerSettings(definition:SettingsDefinition):unknown;
 }
-export type RegisterDiagnostic=(host:RegistrationHost,route:DiagnosticRoute,handler:DiagnosticHandler)=>void;
+type IsAny<T>=0 extends (1 & T)?true:false;
+export type RegisterDiagnostic=<const D extends DiagnosticDto>(
+  host:RegistrationHost,route:DiagnosticRoute,handler:(()=>D|Promise<D>) & (IsAny<NoInfer<D['code']>> extends true?never:unknown)
+)=>void;

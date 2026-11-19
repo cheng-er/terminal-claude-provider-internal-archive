@@ -25,7 +25,7 @@ export function filesIn(dir, prefix, skip, files) {
     else throw Error('not a file');
   }
 }
-export function inventory(root) {
+export function inventory(root,onMissing) {
   const files = [];
   const excluded = new Set(['sdk/node_modules','vendor/node_modules']);
   const directory=path.join(root,plugin);
@@ -38,7 +38,10 @@ export function inventory(root) {
     if(!catalog||Array.isArray(catalog)||typeof catalog!=='object')throw Error('candidate inventory');
     for(const name of Object.keys(catalog)){
       if(!/\.(?:[cm]?[jt]sx?)$/.test(name)||[...excluded].some(base=>name.startsWith(base+'/')))continue;
-      if(!files.includes(name))throw Error('missing candidate source');
+      if(!files.includes(name)){
+        if(!onMissing)throw Error('missing candidate source');
+        onMissing(plugin+name);
+      }
     }
   }
   const deploy = path.join(root,'deploy');

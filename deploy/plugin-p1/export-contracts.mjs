@@ -6,8 +6,12 @@ import {resolveLocal} from './source-model.mjs';
 const contract=fileURLToPath(new URL('./outlet-contract.ts',import.meta.url)).replaceAll('\\','/');
 const expectations={
   version:{file:'runtime/host-version-gate.mjs',values:['qualifyHost'],checks:[
-    'const v:(input:VersionInput)=>VersionDecision=impl.qualifyHost;',
-    'type A=Assert<Closed<ReturnType<typeof impl.qualifyHost>,VersionDecision>>;']},
+    'const v:(client:QualificationClient)=>Promise<VersionDecision>=impl.qualifyHost;',
+    'type P=Parameters<typeof impl.qualifyHost>;',
+    'type N=Assert<P extends [QualificationClient]?([QualificationClient] extends P?true:false):false>;',
+    'type Input=Assert<Closed<P[0],QualificationClient>>;',
+    'type K=Assert<keyof typeof impl.qualifyHost extends never?true:false>;',
+    'type A=Assert<Closed<Awaited<ReturnType<typeof impl.qualifyHost>>,VersionDecision>>;']},
   classifier:{file:'server/error-classification.ts',values:['classifyError'],checks:[
     'const c:(input:unknown)=>DiagnosticCode=impl.classifyError;',
     'type A=Assert<Closed<ReturnType<typeof impl.classifyError>,DiagnosticCode>>;']},
@@ -29,7 +33,7 @@ export function inspectContract(root,kind,issue,sources=new Map()){
     allowImportingTsExtensions:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler};
   const host=ts.createCompilerHost(options);
   const source=[
-    'import type {DiagnosticCode,DiagnosticDto,VersionInput,VersionDecision,RegisterDiagnostic} from '+JSON.stringify(contract)+';',
+    'import type {DiagnosticCode,DiagnosticDto,QualificationClient,VersionDecision,RegisterDiagnostic} from '+JSON.stringify(contract)+';',
     'import * as impl from '+JSON.stringify('./'+path.posix.basename(target))+';',
     'type Assert<T extends true>=T;',
     'type Closed<T,Allowed>=0 extends (1&T)?false:[T] extends [never]?false:[T] extends [Allowed]?true:false;',
@@ -53,7 +57,7 @@ export function inspectContract(root,kind,issue,sources=new Map()){
   const checker=program.getTypeChecker(),module=checker.getSymbolAtLocation(program.getSourceFile(target));
   const exports=module?checker.getExportsOfModule(module).filter(sym=>{
     const target=sym.flags&ts.SymbolFlags.Alias?checker.getAliasedSymbol(sym):sym;
-    return target.flags&ts.SymbolFlags.Value;
+    return kind==='version'||(target.flags&ts.SymbolFlags.Value);
   }).map(s=>s.name).sort():[];
   const register=module && checker.getExportsOfModule(module).find(sym=>sym.name==='registerDiagnostic');
   if(kind==='outlet' && register){
@@ -69,7 +73,8 @@ export function inspectContract(root,kind,issue,sources=new Map()){
           const result=checker.getAwaitedType(checker.getReturnTypeOfSignature(sig));
           return !result || (result.isUnion()?result.types:[result]).some(type=>
             !(type.flags&ts.TypeFlags.Never) && ((type.flags&(ts.TypeFlags.Any|ts.TypeFlags.Unknown)) ||
-            type.getProperties().some(prop=>!['code','message'].includes(prop.name))));
+            type.getProperties().some(prop=>!['code','message'].includes(prop.name) ||
+              (checker.getTypeOfSymbolAtLocation(prop,handler).flags&(ts.TypeFlags.Any|ts.TypeFlags.Unknown)))));
         });
         if(invalid)issue(path.relative(root,name).split(path.sep).join('/'),handler.getStart(source),'INVALID_HANDLER_DTO');
       });

@@ -7,7 +7,7 @@ const cache=new WeakMap();
 export function receivers(sources){
   if(cache.has(sources))return cache.get(sources);
   const model=symbols(sources), inputs=new Map(), seeds=new Map();
-  const loaders=new Set([plugin+'tools/plugin-files/sdk.mjs',plugin+'sdk.mjs']);
+  const loaders=new Set([plugin+'tools/plugin-files/sdk.mjs']);
   function add(map,key,value){
     if(!key||!value)return;
     if(!map.has(key))map.set(key,new Set());
@@ -23,10 +23,13 @@ export function receivers(sources){
   for(const [file,{source}] of sources){
     if(!file.startsWith(plugin))continue;
     visit(source,node=>{
-      if(ts.isFunctionDeclaration(node)&&node.parameters.length &&
-        /\/index\.server\.[^/]+$/.test(file) && node.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword) &&
-        (node.name?.text==='register'||node.modifiers.some(m=>m.kind===ts.SyntaxKind.DefaultKeyword)))
-        add(seeds,node.parameters[0],'host');
+      if(ts.isFunctionLike(node)&&node.parameters?.length && /\/index\.server\.[^/]+$/.test(file)){
+        const exported=node.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword);
+        const root=exported&&(node.name?.text==='register'||node.modifiers.some(m=>m.kind===ts.SyntaxKind.DefaultKeyword)) ||
+          ts.isExportAssignment(node.parent) || (ts.isVariableDeclaration(node.parent)&&node.parent.name.text==='register' &&
+            node.parent.parent.parent.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword));
+        if(root)add(seeds,node.parameters[0],'host');
+      }
       if(ts.isBinaryExpression(node)&&node.operatorToken.kind===ts.SyntaxKind.EqualsToken)add(inputs,model.declaration(node.left),node.right);
       if(!ts.isCallExpression(node)&&!ts.isNewExpression(node))return;
       const target=fn(node.expression);
@@ -47,6 +50,19 @@ export function receivers(sources){
       }
     }
     if(kind==='client'&&!field&&ts.isNewExpression(node))return next(node.expression,'ctor','');
+    if(kind==='log'&&!field){
+      if(ts.isPropertyAccessExpression(node) && ['TERMINAL_CHAT_LOG_DIR','TERMINAL_CHAT_LOG'].includes(node.name.text) &&
+          node.expression.getText()==='process.env' && !model.declaration(node.expression.expression))return true;
+      if(ts.isBinaryExpression(node)&&node.operatorToken.kind===ts.SyntaxKind.PlusToken)return next(node.left)||next(node.right);
+      if(ts.isTemplateExpression(node))return node.templateSpans.some(span=>next(span.expression));
+      if(ts.isCallExpression(node)){
+        const names=importsOf(node.getSourceFile()).origin(node.expression);
+        for(const name of names){
+          if(name.endsWith('.processLogFile')&&path.posix.join(path.posix.dirname(file),name.slice(0,-15))===plugin+'logging.mjs')return true;
+          if(/^node:path(?:\.(?:win32|posix))?\.(?:join|resolve|dirname)$/.test(name))return node.arguments.some(a=>next(a));
+        }
+      }
+    }
     if(kind==='require'&&!field&&importsOf(node.getSourceFile()).requires(node))return true;
     if(ts.isPropertyAccessExpression(node))return next(node.expression,kind,[node.name.text,field].filter(Boolean).join('.'));
     if(ts.isObjectLiteralExpression(node)&&field){

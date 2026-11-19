@@ -81,7 +81,8 @@ export function run(root,selected,options={}) {
   const authority = {mustClear:auditFile(ownRoot,listName,entries.length)};
   options.reportAuthority?.(authority);
   const baselines = approvedFiles(ownRoot);
-  const sources = inventory(root);
+  const missing=[];
+  const sources = inventory(root,name=>missing.push(name));
   const findings=[], notices=[], rows=[];
   let indeterminate=false,blobPaths;
   for (const rule of selected?[selected]:rules) {
@@ -149,5 +150,7 @@ export function run(root,selected,options={}) {
     for (const item of items) if (!matched.has(item)) notices.push({action:'REMOVE_RESOLVED_ITEM',...item});
     rows.push({rule,covered:seen.size,violations:findings.length-start});
   }
+  if(missing.some(name=>!findings.some(hit=>hit.original===name && hit.reason==='LIVE_MUST_CLEAR_REMOVED')))
+    throw Error('missing candidate source');
   return {authority,rows,findings,notices,exit:indeterminate||rows.some(row=>!row.covered)?2:findings.length?1:0};
 }

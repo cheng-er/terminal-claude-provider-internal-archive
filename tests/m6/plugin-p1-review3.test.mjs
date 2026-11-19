@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {review4} from './fixtures/plugin-p1-review4.mjs';
 import {cases} from './fixtures/plugin-p1-review3.mjs';
 import {baseFiles} from './fixtures/plugin-p1-review2.mjs';
 import {run} from '../../deploy/plugin-p1/check.mjs';
@@ -13,6 +14,8 @@ const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta
 const stage='stage/terminal-chat/';
 const loader='tools/plugin-files/sdk.mjs';
 const extra=[
+  ['S2','unrelated-package',"import fs from 'node:fs';import path from 'node:path';export const read=file=>fs.readFileSync(path.resolve(path.dirname(file),'../package.json'));",0],
+  ['S3','log-read',"import fs from 'node:fs/promises';export const read=()=>fs.open(process.env.TERMINAL_CHAT_LOG_DIR+'/events','r');",0],
   ['S2','local-status',"const record={status:'ok'};export const read=()=>record.status;",0],
   ['S2','local-status-method',"const db={getStatus(){return true;}};export const read=()=>db.getStatus();",0],
   ['S2','sdk-destructure',"import * as api from '@getpaseo/client';const {VERSION:x}=api;export {x};"],
@@ -35,11 +38,11 @@ const extra=[
   ['S1','worker-global',"export const spawn=(url)=>new globalThis.Worker(url);"],
   ['S1','require-apply',"export const load=x=>Reflect.apply(require,null,[x]);"]
 ].map(([rule,id,body,expect=1])=>({id:'自加 '+id,rule,files:{[id==='nested-manifest'?'nested/client/deep.ts':id==='shared-require'?'shared/check.ts':'client/variant.ts']:body},expect}));
-for(const row of [...cases,...extra]){
+for(const row of [...cases,...extra,...review4]){
   const {id,files}=row;
   const rule=['A1-eval-require','A1-worker-url'].includes(id)?'S1':row.rule;
   const expected=internal.has(id)||fictitious.has(id)?0:narrowed.has(id)?1:row.expect;
-  test((fictitious.has(id)?'返工4-裁定1 改期望 ':internal.has(id)?'返工3-裁定1 改期望 ':id.startsWith('自加')?'':'review3 ')+id,t=>{
+  test((fictitious.has(id)?'返工4-裁定1 改期望 ':internal.has(id)?'返工3-裁定1 改期望 ':id.startsWith('自加')?'':review4.includes(row)?'review4 ':'review3 ')+id,t=>{
     fs.mkdirSync(parent,{recursive:true});
     const root=fs.mkdtempSync(path.join(parent,'boundary-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -48,7 +51,10 @@ for(const row of [...cases,...extra]){
       'provider/paseo-plugin.json':baseFiles['paseo-plugin.json'],'nested/paseo-plugin.json':baseFiles['paseo-plugin.json'],'nested/server/deep.ts':'export const x=1;',
       'provider/server/lifecycle.mjs':'export const wrapTerminalConnection=()=>{};',
       'shared/settings-contract.ts':'export type Anything=unknown;','server/deep.ts':'export const x=1;','server/lifecycle.mjs':'export {};','client/settings-screen.tsx':'export {};'};
-    if(rule==='S2')fixture[loader]='export class DaemonClient {}';
+    if(rule==='S2'){
+      fixture[loader]='export class DaemonClient {}';
+      fixture['sdk.mjs']="export {DaemonClient} from './"+loader+"';";
+    }
     if(rule==='S3')fixture['index.server.ts']='export {};';
     for(const [name,body] of Object.entries(files)){
       fixture[name]=typeof body==='function'?body(fs.readFileSync(path.join(import.meta.dirname,'../../',stage,name))):body;
@@ -58,6 +64,15 @@ for(const row of [...cases,...extra]){
       const entry=id==='S2-this-field'?'Gate':'ok';
       fixture['index.server.ts']="import {"+entry+"} from './server/compat3.mjs';import {DaemonClient} from './"+loader+"';"+(entry==='Gate'?'new ':'')+entry+"(new DaemonClient());";
     }
+    if(['S2-ctl','S2-n1-getDaemonStatus','S2-n2-on-status-event'].includes(id)){
+      const entry=id.includes('event')?'watch':'ok';
+      fixture['index.server.ts']="import {"+entry+"} from './server/gate4.mjs';import {DaemonClient} from './"+loader+"';"+entry+"(new DaemonClient());";
+    }
+    if(['自加 rpc-direct','自加 settings-direct','自加 rpc-alias'].includes(id)){
+      fixture['index.server.ts']="import {wire} from './client/variant';export default function register(context){wire(context);}";
+    }
+    if(id==='S3-n9-jsonl-log')fixture['index.server.ts']="import {report} from './server/diag4.mjs';export default function register(){report(process.env.TERMINAL_CHAT_LOG_DIR,new Error());}";
+    if(id==='自加 log-file')fixture['client/variant.ts']=fixture['client/variant.ts'].replace("'plugin.log'","process.env.TERMINAL_CHAT_LOG_DIR+'/plugin.log'");
     for(const [name,body] of Object.entries(fixture)){
       const file=path.join(name.startsWith('deploy/')?root:product,name);
       fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,body);

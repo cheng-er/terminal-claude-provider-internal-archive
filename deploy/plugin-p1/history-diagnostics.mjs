@@ -17,7 +17,7 @@ function load(file, dependencies, globals) {
   return exports;
 }
 
-export async function observeDiagnostics(id, product) {
+export async function observeDiagnostics(id, product, {settingsDiagnostics=false}={}) {
   const lines = [];
   const globals = {
     process: {platform: 'win32', env: {USERNAME: 'fixture'}}, Error, TypeError,
@@ -40,11 +40,13 @@ export async function observeDiagnostics(id, product) {
   if (id === 'H8b') Object.defineProperty(failure, 'name', {
     get() { return ++reads === 1 ? 'TypeError' : marker; }
   });
+  let readErrors=0;
+  const failRead=()=>{readErrors++;throw failure;};
   registerHostSettings({
-    registerSettings: () => ({}),
+    registerSettings: () => ({read:failRead}),
     handle: (definition, handler) => handlers.set(definition.name, handler)
   }, {
-    homeDirectory: 'C:/SyntheticHome', protectedRoots: [],
+    homeDirectory: 'C:/SyntheticHome', protectedRoots: [], readActive:failRead,
     now: () => new Date('2000-01-01T00:00:00Z'), probeCandidates: () => { throw failure; }
   });
   const call = handlers.get('settings.runtime.candidates');
@@ -52,7 +54,16 @@ export async function observeDiagnostics(id, product) {
   const response = await call({});
   contract.RuntimeCandidatesSchema.parse(response);
   if (!Array.isArray(response.candidates) || response.candidates.length || !lines.length) throw Error('fixture failure did not reach RPC and log');
+  const routes=['settings.runtime.candidates'],responses=[response];
+  if(settingsDiagnostics){
+    const name='settings.runtime.diagnostics';
+    const result=await handlers.get(name)({});
+    contract.RuntimeDiagnosticsSchema.parse(result);
+    if(readErrors!==2 || !result.diagnostics.some(d=>d.code==='settings.read.failed') ||
+       !result.diagnostics.some(d=>d.code==='settings.active.unknown'))throw Error('fixture did not exercise settings read and active failures');
+    routes.push(name);responses.push(result);
+  }
   const logLeaked = lines.some(line => line.includes(marker));
-  const rpcLeaked = JSON.stringify(response).includes(marker);
-  return {passed: !logLeaked && !rpcLeaked, logLeaked, rpcLeaked, logCount: lines.length, reads};
+  const rpcLeaked = JSON.stringify(responses).includes(marker);
+  return {passed: !logLeaked && !rpcLeaked, logLeaked, rpcLeaked, logCount: lines.length, reads,...(settingsDiagnostics?{routes,readErrors}:{})};
 }

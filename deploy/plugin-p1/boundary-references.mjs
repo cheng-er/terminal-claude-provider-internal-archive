@@ -3,7 +3,7 @@ import {importsOf} from './import-bindings.mjs';
 import {symbols} from './source-model.mjs';
 import {resourcePath} from './resource-paths.mjs';
 
-const globals=new Set(['console','process','globalThis','eval','Function','Worker','require','Reflect','module']);
+const globals=new Set(['console','process','globalThis','global','self','Object','AsyncFunction','eval','Function','Worker','require','Reflect','module']);
 export function references(source){
   const model=symbols(new Map([[source.fileName,{source}]]));
   const imports=importsOf(source);

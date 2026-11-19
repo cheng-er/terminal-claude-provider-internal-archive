@@ -1,4 +1,5 @@
 import {inspectContract} from './export-contracts.mjs';
+import {receivers} from './receiver-identity.mjs';
 import path from 'node:path';
 import {ts,plugin,visit} from './scan.mjs';
 import {references,valueReference} from './boundary-references.mjs';
@@ -7,9 +8,10 @@ export const diagnosticExit=plugin+'server/diagnostic-outlet.ts';
 export const classifier=plugin+'server/error-classification.ts';
 const logModule=plugin+'logging.mjs';
 const registration=new Set(['handle','registerSettings']);
-const output=/^(?:globalThis\.)?(?:console(?:\.|$)|process\.(?:stdout|stderr)(?:\.|$))|^node:(?:console(?:\.|$)|process\.(?:stdout|stderr)(?:\.|$))/;
+const output=/^(?:globalThis\.)?(?:console(?:\.|$)|process\.(?:stdout|stderr|emitWarning|_rawDebug)(?:\.|$))|^node:(?:console(?:\.|$)|process\.(?:stdout|stderr|emitWarning|_rawDebug)(?:\.|$))/;
 
 export function s3({root,sources,cover,issue}){
+  const identities=receivers(sources);
   inspectContract(root,'classifier',issue);
   inspectContract(root,'outlet',issue,sources);
   for(const [file,{source}] of sources){
@@ -35,13 +37,21 @@ export function s3({root,sources,cover,issue}){
           [...ref.origins(node)].some(key=>output.test(key)))fail(node,'DIAGNOSTIC_SINK_OUTSIDE_OUTLET');
       if(ts.isBindingElement(node)||ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node)){
         const member=ts.isBindingElement(node)?(node.propertyName??node.name).text:ref.key(node);
-        if(registration.has(member) && !ref.localMember(node))fail(node,'REGISTRATION_OUTSIDE_OUTLET');
+        if(registration.has(member) && identities.receiver(node,'host'))fail(node,'REGISTRATION_OUTSIDE_OUTLET');
       }
       if(!ts.isCallExpression(node))return;
       const required=ref.requireArg(node);
       if(required||node.expression.kind===ts.SyntaxKind.ImportKeyword)checkModule(required?required.arg:node.arguments[0]);
-      if([...ref.origins(node.expression)].some(name=>/^node:fs(?:\/promises|\.promises)?\.(?:appendFile|writeFile|createWriteStream|open)(?:Sync)?$/.test(name)) &&
-          /(?:^|\/)(?:logs?\/|[^/]*\.(?:log|ndjson)(?:\.|$))/i.test(ref.path(node.arguments[0])))fail(node,'LOG_FILE_OUTSIDE_OUTLET');
+      const names=[...ref.origins(node.expression)];
+      const fsWrites=names.filter(name=>/^node:fs(?:\/promises|\.promises)?\.(?:appendFile|write(?:v|File)?|createWriteStream|open)(?:Sync)?$/.test(name));
+      if(!fsWrites.length)return;
+      if(fsWrites.every(name=>/\.open(?:Sync)?$/.test(name)) &&
+          (!node.arguments[1] || (ts.isStringLiteralLike(node.arguments[1]) && ['r','rs','sr'].includes(node.arguments[1].text))))return;
+      const [dest,opts]=node.arguments;
+      const fd=n=>n&&ts.isNumericLiteral(n)&&['1','2'].includes(n.text);
+      if(fd(dest) || (opts&&ts.isObjectLiteralExpression(opts)&&opts.properties.some(p=>p.name?.text==='fd'&&fd(p.initializer))))
+        fail(node,'DIAGNOSTIC_SINK_OUTSIDE_OUTLET');
+      if(identities.has(dest,'log'))fail(node,'LOG_FILE_OUTSIDE_OUTLET');
     });
   }
 }

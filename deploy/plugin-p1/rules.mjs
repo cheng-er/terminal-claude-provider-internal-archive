@@ -4,6 +4,8 @@ import {isBuiltin} from 'node:module';
 import {ts,plugin,visit,dependencies,comments,filesIn,sha} from './scan.mjs';
 import {sdkEdges} from './sdk-edges.mjs';
 import {references,valueReference} from './boundary-references.mjs';
+import {receivers} from './receiver-identity.mjs';
+import {restricted} from './restricted-primitives.mjs';
 import {loaderProof} from './verified-loader.mjs';
 
 const suffixes=['','.ts','.tsx','.mjs','.js','.cts','.mts','/index.ts','/index.tsx','/index.mjs','/index.js'];
@@ -13,6 +15,7 @@ function zone(file,bundle) {
 }
 function a1({root,sources,cover,issue,approved}){
   const roots=new Map();
+  const identity=receivers(sources);
   function bundle(file){
     let dir=path.posix.dirname(file);
     while((dir+'/').startsWith(plugin) && dir+'/'!==plugin){
@@ -55,7 +58,7 @@ function a1({root,sources,cover,issue,approved}){
     const ref=references(source);
     visit(source,node=>{
       if(ts.isCallExpression(node)){
-        const arg=ref.requireArg(node)?.arg;
+        const arg=ref.requireArg(node)?.arg??(identity.has(node.expression,'require')?node.arguments[0]:null);
         if(arg && ts.isStringLiteralLike(arg))edges.push({node:arg,spec:arg.text});
       }
       for(const doc of node.jsDoc??[])visit(doc,type=>{
@@ -103,13 +106,20 @@ function s1({root,sources,cover,issue,uncertain,historical}){
     sdkEdges(sources,name,source,fail,{sdkOnly:true});
     const ref=references(source);
     visit(source,node=>{
+      if(restricted(node,ref))fail(node,'RESTRICTED_PRIMITIVE');
+      if(ts.isCallExpression(node)){
+        const callee=node.expression;
+        if((ts.isPropertyAccessExpression(callee)&&callee.name.text==='bind' && ref.imports.requires(callee.expression)) ||
+           (ts.isPropertyAccessExpression(callee)&&node.arguments.some(a=>ref.imports.requires(a)) && !ref.model.declaration(callee)))
+          fail(node,'UNRESOLVED_LOAD_TARGET');
+      }
       if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node)){
         const spec=node.moduleSpecifier?.text;
         if(['vm','node:vm'].includes(spec))fail(node,'DYNAMIC_LOAD_CAPABILITY');
         if(['worker_threads','node:worker_threads'].includes(spec) &&
            (node.importClause?.namedBindings?.elements??node.exportClause?.elements??[]).some(el=>(el.propertyName??el.name).text==='Worker'))fail(node,'DYNAMIC_LOAD_CAPABILITY');
-        if(spec && path.posix.normalize(path.posix.join(path.posix.dirname(name),spec))===fixedLoader &&
-           (node.importClause?.namedBindings?.elements??node.exportClause?.elements??[]).some(el=>(el.propertyName??el.name).text==='loadSdkFrom'))fail(node,'UNBOUND_SDK_ROOT');
+        if(spec && [fixedLoader,plugin+'sdk.mjs'].includes(path.posix.normalize(path.posix.join(path.posix.dirname(name),spec))) &&
+           (node.importClause?.namedBindings?.elements??node.exportClause?.elements??[]).some(el=>(el.propertyName??el.name).text==='loadSdkFrom'||(el.propertyName??el.name).text==='artifactRoot'))fail(node,'UNBOUND_SDK_ROOT');
       }
       if(ts.isCallExpression(node)){
         const required=ref.requireArg(node);

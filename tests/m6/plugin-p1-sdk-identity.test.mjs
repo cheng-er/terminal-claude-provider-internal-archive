@@ -13,6 +13,7 @@ const cases=[
   ['重新赋值', "let active; active=client; active.getDaemonStatus();"],
   ['跨模块传参', "inspect(client);", "export function inspect(peer){return peer.getDaemonStatus();}"],
   ['review4 status 事件', "client.on('status', message=>message.payload.version);"],
+  ['全部原始事件', "client.subscribeRawMessages(message=>message.payload);",null,true],
   ['本地同名方法', "const local={getDaemonStatus(){return {version:'local'};}}; local.getDaemonStatus();",null,false],
   ['review4 非版本事件', "client.on('agent_deleted',()=>{});",null,false],
 ];

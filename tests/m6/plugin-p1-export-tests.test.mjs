@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {run} from '../../deploy/plugin-p1/check.mjs';
 const repo=path.resolve(import.meta.dirname,'../..');
@@ -26,7 +27,7 @@ test('自加 出口调用方的处理器成功值必须是封闭 DTO',t=>{
   put(file,pre+"declare const external:string;registerDiagnostic(host,{kind:'rpc',rpc:{name:'test'}},()=>({code:'TYPE',message:external}));");
   const rejected=()=>assert.ok(run(root,'S3').findings.some(f=>f.file.endsWith(file)&&f.reason==='INVALID_HANDLER_DTO'));
   rejected();
-  for(const handler of ["():any=>({raw:'x'})","()=>({code:'TYPE',message:'Invalid input',detail:'raw'} as const)"]){
+  for(const handler of ['()=>({code:JSON.parse("42"),message:"Invalid input"} as const)',"():any=>({raw:'x'})","()=>({code:'TYPE',message:'Invalid input',detail:'raw'} as const)"]){
     put(file,pre+"registerDiagnostic(host,{kind:'rpc',rpc:{name:'test'}},"+handler+");");
     rejected();
   }
@@ -40,10 +41,31 @@ test('自加 出口拒绝自由文本参数及额外导出',t=>{
 test('自加 资格模块不得向外放出版本原料或第二个导出',t=>{
   const {root,put}=fixture(t);
   const file='runtime/host-version-gate.mjs';
-  put("runtime/typed.mts","export function qualifyHost():\u0027AVAILABLE\u0027{return \u0027AVAILABLE\u0027;}");
-  put(file,"export {qualifyHost} from \u0027./typed.mts\u0027;");
+  const types=path.join(repo,'deploy/plugin-p1/outlet-contract.ts').replaceAll('\\','/');
+  const head="import type {QualificationClient,VersionDecision} from "+JSON.stringify(types)+";";
+  const good="export async function qualifyHost(client:QualificationClient):Promise<VersionDecision>{return 'AVAILABLE';}";
+  put("runtime/typed.mts",head+good);
+  put(file,"export {qualifyHost} from './typed.mts';");
   assert.equal(run(root,'S2').exit,0);
+  for(const bad of [good+"qualifyHost.serverInfo='raw';",good.replace('client:QualificationClient','client:QualificationClient,cb?:(raw:string)=>void'),good.replace('client:QualificationClient','')]){
+    put('runtime/typed.mts',head+bad);
+    assert.ok(run(root,'S2').findings.some(x=>x.reason==='INVALID_VERSION_CONTRACT'));
+  }
   for(const code of ["export function qualifyHost(x){return x.version;}","export function qualifyHost(){return 'AVAILABLE';}export const extra=1;"]){
     put(file,code);assert.ok(run(root,'S2').findings.some(x=>x.reason==='INVALID_VERSION_CONTRACT'));
   }
+});
+
+test('review4 tsc 拒绝 JSON.parse 的 any 成功码并接受常量码',t=>{
+  const {root}=fixture(t);
+  const file=path.join(root,'call.ts');
+  const types=path.join(repo,'deploy/plugin-p1/outlet-contract.ts').replaceAll('\\','/');
+  const pre="import type {RegisterDiagnostic} from "+JSON.stringify(types)+";declare const register:RegisterDiagnostic;declare const host:Parameters<RegisterDiagnostic>[0];";
+  const check=code=>{
+    fs.writeFileSync(file,pre+"register(host,{kind:'rpc',rpc:{name:'x'}},()=>({code:"+code+",message:'Invalid input'} as const));");
+    return spawnSync(process.execPath,[path.join(repo,'deploy/plugin-p1/node_modules/typescript/bin/tsc'),'--strict','--noEmit','--skipLibCheck','--module','nodenext',file],{encoding:'utf8'});
+  };
+  assert.equal(check("'TYPE'").status,0);
+  const rejected=check("JSON.parse('null')");
+  assert.equal(rejected.status,2,rejected.stdout);assert.match(rejected.stdout,/TS2554|TS2345/);
 });

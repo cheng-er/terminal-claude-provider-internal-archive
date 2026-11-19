@@ -47,7 +47,7 @@ export function s2({root,sources,cover,issue}) {
     const ref=references(source);
     const fail=node=>issue(file,node.getStart(source),'VERSION_MATERIAL_OUTSIDE_GATE');
     const rawSpec=(spec,field)=>{
-      if(!spec)return false;
+      if(!spec||spec.includes('*'))return false;
       const target=path.posix.join(path.posix.dirname(file),spec);
       return manifests.has(target) || manifests.has(target+'.json') ||
         [plugin+'package.json',plugin+'package-lock.json'].includes(target) || /^@getpaseo\/(?:client|protocol|plugin)\/package\.json$/.test(spec) ||
@@ -65,6 +65,7 @@ export function s2({root,sources,cover,issue}) {
       if(ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node)||ts.isBindingElement(node)){
         const key=ts.isBindingElement(node)?(node.propertyName??node.name).text:ref.key(node);
         if(infoCalls.has(key) && identities.receiver(node,'client'))fail(node);
+        if(api.subscriptions.includes(key)&&ts.isCallExpression(node.parent)&&node.parent.arguments.length===1&&identities.receiver(node,'client'))fail(node);
         if(key==='on' && ts.isCallExpression(node.parent) && ts.isStringLiteralLike(node.parent.arguments[0]??source) && events.has(node.parent.arguments[0].text) && identities.receiver(node,'client'))fail(node);
         if([...ref.origins(ts.isBindingElement(node)?node.name:node)].some(origin=>[...sdkPackages].some(pkg=>origin===pkg+'.'+key && sdkFields.has(key))))fail(node);
       }

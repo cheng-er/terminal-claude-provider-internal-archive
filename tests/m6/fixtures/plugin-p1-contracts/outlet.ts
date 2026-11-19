@@ -2,7 +2,9 @@ import type {DiagnosticCode,DiagnosticDto,RegisterDiagnostic} from '../../../../
 import {classifyError} from './classifier.ts';
 
 function response(code:DiagnosticCode):DiagnosticDto {
-  return code==='TYPE'?{code,message:'Invalid input'}:{code,message:'Probe failed'};
+  if(code==='TYPE')return {code:'TYPE',message:'Invalid input'};
+  if(code==='PROBE_FAILED')return {code:'PROBE_FAILED',message:'Probe failed'};
+  return {code:'unknown',message:'Unknown error'};
 }
 export function emitDiagnostic(code:DiagnosticCode):void {
   console.error(response(code).message);

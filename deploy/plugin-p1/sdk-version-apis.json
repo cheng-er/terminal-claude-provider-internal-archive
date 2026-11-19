@@ -7,5 +7,10 @@
   "events": [
     "daemon.get_status.response",
     "status"
+  ],
+  "subscriptions": [
+    "on",
+    "subscribe",
+    "subscribeRawMessages"
   ]
 }

@@ -1,10 +1,22 @@
-import type {VersionDecision,VersionInput} from '../../../../deploy/plugin-p1/outlet-contract.ts';
-export function qualifyHost(input:VersionInput):VersionDecision {
-  const {version,identity,capable,reviewedAbi}=input;
-  if(!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version))return 'INVALID_VERSION';
-  if(!/^0\.16\.(?:2|3)$/.test(version))return 'INCOMPATIBLE';
-  if(!identity)return 'WRONG_IDENTITY';
-  if(!capable)return 'MISSING_CAPABILITY';
-  if(!reviewedAbi)return 'UNKNOWN_ABI';
+import type {QualificationClient,VersionDecision} from '../../../../deploy/plugin-p1/outlet-contract.ts';
+import manifest from './paseo-plugin.json' with {type:'json'};
+import sdk from './sdk-package.json' with {type:'json'};
+
+function tuple(value:string){
+  return /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value)?.slice(1).map(Number);
+}
+function compare(a:number[],b:number[]){
+  return a[0]-b[0] || a[1]-b[1] || a[2]-b[2];
+}
+export async function qualifyHost(client:QualificationClient):Promise<VersionDecision>{
+  const info=client.getLastServerInfoMessage();
+  const {version}=await client.getDaemonStatus();
+  if(typeof version!=='string'||!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version))return 'INVALID_VERSION';
+  const parsed=tuple(version);
+  const [min,max]=manifest.requirements.paseo.split(' ').map(bound=>tuple(bound.replace(/^[<>=]+/,'')));
+  if(!parsed||!min||!max||compare(parsed,min)<0||compare(parsed,max)>=0)return 'INCOMPATIBLE';
+  if(!info||info.serverId!=='fixture-daemon')return 'WRONG_IDENTITY';
+  if(!info.permissions?.includes('daemon.read'))return 'MISSING_CAPABILITY';
+  if(sdk.version!=='0.16.2'||info.protocolVersion!==1)return 'UNKNOWN_ABI';
   return 'AVAILABLE';
 }

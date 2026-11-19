@@ -28,17 +28,24 @@ function versioned(type){
   return variants(type).some(variant=>hostVersion(variant) ||
     variants(field(variant,'payload')).some(payload=>hostVersion(payload) || (field(payload,'status') && checker.isTypeAssignableTo(serverInfo,payload))));
 }
-const methods=[];
+const methods=[],subscriptions=new Set();
 for(const member of client.members){
   if(!ts.isMethodDeclaration(member)||member.modifiers?.some(m=>m.kind===ts.SyntaxKind.PrivateKeyword))continue;
   const sig=checker.getSignatureFromDeclaration(member);
+  for(const parameter of sig.parameters){
+    const type=checker.getTypeOfSymbolAtLocation(parameter,member);
+    for(const callback of type.getCallSignatures()){
+      const arg=callback.parameters[0];
+      if(arg&&versioned(checker.getTypeOfSymbolAtLocation(arg,member)))subscriptions.add(member.name.getText());
+    }
+  }
   if(versioned(checker.getAwaitedType(checker.getReturnTypeOfSignature(sig))))methods.push(member.name.getText());
 }
 const outbound=source.statements.filter(ts.isImportDeclaration)
   .flatMap(s=>s.importClause?.namedBindings?.elements??[]).find(e=>e.name.text==='SessionOutboundMessage');
 const messages=checker.getDeclaredTypeOfSymbol(checker.getAliasedSymbol(checker.getSymbolAtLocation(outbound.name)));
 const events=variants(messages).filter(versioned).flatMap(type=>variants(field(type,'type')).map(t=>t.value)).filter(Boolean);
-const list={version:lock.packages['node_modules/@getpaseo/client'].version,methods:[...new Set(methods)].sort(),events:[...new Set(events)].sort()};
+const list={version:lock.packages['node_modules/@getpaseo/client'].version,methods:[...new Set(methods)].sort(),events:[...new Set(events)].sort(),subscriptions:[...subscriptions].sort()};
 if(!list.methods.includes('getDaemonStatus')||!list.methods.includes('getLastServerInfoMessage')||!list.events.includes('status'))
   throw Error('SDK_DECLARATIONS_INCOMPLETE: '+JSON.stringify(list));
 const bytes=JSON.stringify(list,null,2)+'\n';

@@ -41,3 +41,18 @@ test('自加 同路径另一历史字节版本改名且原 site 仍在',t=>{
   const r=run(root,'S2',{entries:all.filter(row=>row.file!==original)});
   assert.ok(r.findings.some(f=>f.reason==='LIVE_MUST_CLEAR_REMOVED'&&f.file===moved));
 });
+
+test('review4 同字节改名且清零条目被删时优先报告原点',t=>{
+  const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(repo,'../runs/rework4/fixtures'));
+  fs.mkdirSync(parent,{recursive:true});
+  const root=fs.mkdtempSync(path.join(parent,'candidate-rename-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const file='stage/terminal-chat/vendor-version.mjs';
+  const moved='stage/terminal-chat/renamed-version.mjs';
+  fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});
+  fs.copyFileSync(path.join(repo,file),path.join(root,moved));
+  fs.mkdirSync(path.join(root,'deploy'));
+  fs.writeFileSync(path.join(root,'deploy/candidate-manifest.json'),JSON.stringify({files:{'vendor-version.mjs':{}}}));
+  const r=run(root,'S2',{entries:all.filter(e=>e.file!==file)});
+  assert.ok(r.findings.some(f=>f.reason==='LIVE_MUST_CLEAR_REMOVED' && f.file===moved && f.original===file));
+});
