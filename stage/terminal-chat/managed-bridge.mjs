@@ -112,6 +112,17 @@ export class ManagedBridge{
  }
  async prepareDirectOpen(snapshot,binding,old){
   const root=this.runtime.nativeMcpPrivateRoot,sid=this.sid;
+  const deadline=Date.now()+25000;
+  let nextBoot=0;
+  for(;;){
+   const owner=await readCoordinatorLease(this.directory);
+   if(owner?.directMcpReady){
+    try{process.kill(owner.pid,0);break;}catch(error){if(error.code!=='ESRCH')throw error;}
+   }
+   if(Date.now()>=deadline)throw Object.assign(Error('DIRECT_MCP_COORDINATOR_NOT_READY'),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
+   if(Date.now()>=nextBoot){await this.bootCoordinator();nextBoot=Date.now()+3000;}
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
   const active=old?.directMcp??binding?.directMcp;
   const previous=active&&fs.existsSync(active.path)?active:undefined;
   sweepDirectKeys(root,sid,[previous,binding?.directMcp]);
@@ -125,7 +136,6 @@ export class ManagedBridge{
     }
     this.intent.directRestart=this.intent.activateRequest;
    }
-   await this.bootCoordinator();
    delete this.intent.nativeMcpOpen;
    delete this.intent.directClosed;
    await this.writeIntent({...this.intent,directMcp:next});

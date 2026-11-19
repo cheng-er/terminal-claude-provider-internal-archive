@@ -4,13 +4,14 @@ import {createHash,randomUUID} from 'node:crypto';
 import {setTimeout} from 'node:timers/promises';
 import {windowsAcl} from './native-mcp-private-config.mjs';
 import {atomicJson} from './registration.mjs';
-import {beginArchive} from './terminal-lease.mjs';
+import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
 
 export const directFlag='--terminal-chat-direct-mcp';
 const failure=code=>Object.assign(Error(code),{code});
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const digest=/^[a-f0-9]{64}$/;
-const version=/^[a-f0-9-]{36}$/;
+const uuid='[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}';
+const keyName=new RegExp('^([a-f0-9]{64}-'+uuid+'[.]json)(?:[.]pending)?$');
 const keyPrefix=sessionId=>hash(sessionId)+'-';
 function params(root){
  if(!path.isAbsolute(root??'')||path.resolve(root)!==root||!fs.existsSync(path.dirname(root)))throw failure('MCP_PRIVATE_PATH_INVALID');
@@ -18,7 +19,7 @@ function params(root){
 }
 function refParams(root,sessionId,ref){
  const options=params(root),name=path.basename(ref?.path??'');
- if(!digest.test(ref?.sha256??'')||!name.startsWith(keyPrefix(sessionId))||!version.test(name.slice(65,-5))||!name.endsWith('.json')||ref.path!==path.join(root,options.id,name))throw failure('DIRECT_MCP_KEY_INVALID');
+ if(!digest.test(ref?.sha256??'')||!name.startsWith(keyPrefix(sessionId))||keyName.exec(name)?.[1]!==name||ref.path!==path.join(root,options.id,name))throw failure('DIRECT_MCP_KEY_INVALID');
  return {...options,name};
 }
 function verify(root,sessionId,ref){
@@ -52,10 +53,35 @@ export function sweepDirectKeys(root,sessionId,keep){
  if(!fs.existsSync(path.join(root,options.id)))return;
  const {names}=windowsAcl({...options,operation:'direct-list'});
  for(const name of names){
-  const match=/^([a-f0-9]{64}-[a-f0-9-]{36}\.json)(?:\.pending)?$/.exec(name);
+  const match=keyName.exec(name);
   if(!match||!name.startsWith(keyPrefix(sessionId))||keep.some(ref=>ref?.path===path.join(root,options.id,match[1])))continue;
   windowsAcl({...options,operation:'direct-remove',name});
  }
+}
+export const withDirectLaunchLease=(directory,work)=>withTerminalLease(directory,'direct-mcp-startup',work);
+export function sweepDirectKeysOnStartup(root,directory){
+ const options=params(root),folder=path.join(root,options.id);
+ return withDirectLaunchLease(directory,async()=>{
+  if(!fs.existsSync(folder))return;
+  const {names}=windowsAcl({...options,operation:'direct-list'});
+  const launch=path.join(directory,'launch'),live=new Set();
+  const entries=await fs.promises.readdir(launch).catch(error=>{if(error.code==='ENOENT')return [];throw error;});
+  for(const entry of entries){
+   const match=/^([a-zA-Z0-9_-]{1,128})[.]started[.]json$/.exec(entry);
+   if(!match)continue;
+   const [,runId]=match,started=await read(path.join(launch,entry));
+   if(started?.runId!==runId||!Number.isSafeInteger(started.pid)||started.pid<=0)continue;
+   const job=await read(runFile(directory,runId,''));
+   if(job?.runId!==runId||job.agentId!==started.agentId||!job.directMcp)continue;
+   const {name}=refParams(root,job.acpSessionId,job.directMcp);
+   const exit=await read(runFile(directory,runId,'.exit'));
+   if(directExitMatches(job,exit))continue;
+   try{process.kill(started.pid,0);}catch(error){if(error.code==='ESRCH')continue;throw error;}
+   live.add(name);
+  }
+  const obsolete=names.filter(name=>keyName.test(name)&&!live.has(name));
+  if(obsolete.length)windowsAcl({...options,operation:'direct-sweep',names:obsolete});
+ });
 }
 export function directExitMatches(run,receipt){
  return receipt?.runId===run.runId&&receipt?.agentId===run.agentId&&Number.isFinite(Date.parse(receipt.exitedAt))&&(Number.isSafeInteger(receipt.pid)&&receipt.pid>0||receipt.neverStarted===true);

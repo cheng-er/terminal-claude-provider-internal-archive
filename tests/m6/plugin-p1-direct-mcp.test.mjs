@@ -14,6 +14,39 @@ const setup=async context=>{
 };
 const upstream=marker=>({url:'http://127.0.0.1:31741/mcp/agents?callerAgentId=agent',headers:{authorization:marker,'x-example':'example'}});
 const sessionId='terminal-direct-fixture';
+const otherId='terminal-other-fixture';
+
+async function sweepFixture(context,{live=false,unrelated=false}={}){
+ const {prepareDirectOpen}=await subject(),root=await setup(context),directory=path.join(path.dirname(root),'registry'),runId=randomUUID(),agentId=randomUUID();
+ const key=prepareDirectOpen(root,otherId,upstream(randomUUID()));
+ const launch=path.join(directory,'launch');
+ await fs.mkdir(launch,{recursive:true});
+ await fs.writeFile(path.join(launch,runId+'.json'),JSON.stringify({runId,agentId,acpSessionId:otherId,directMcp:key}));
+ if(live)await fs.writeFile(path.join(launch,runId+'.started.json'),JSON.stringify({runId,agentId,pid:process.pid}));
+ const unknown=path.join(path.dirname(key.path),'unrelated.json');
+ if(unrelated)await fs.writeFile(unknown,'unrelated');
+ return {root,directory,key,unknown};
+}
+
+test('startup sweeps a key from another session without a live registered run',async context=>{
+ const {sweepDirectKeysOnStartup}=await subject(),{root,directory,key}=await sweepFixture(context);
+ await sweepDirectKeysOnStartup(root,directory);
+ await assert.rejects(fs.stat(key.path),{code:'ENOENT'});
+});
+
+test('startup preserves a live key from another session while deleting an orphan',async context=>{
+ const {prepareDirectOpen,sweepDirectKeysOnStartup}=await subject(),{root,directory,key}=await sweepFixture(context,{live:true});
+ const orphan=prepareDirectOpen(root,sessionId,upstream(randomUUID()));
+ await sweepDirectKeysOnStartup(root,directory);
+ await fs.access(key.path);
+ await assert.rejects(fs.stat(orphan.path),{code:'ENOENT'});
+});
+
+test('startup leaves unrelated filenames untouched',async context=>{
+ const {sweepDirectKeysOnStartup}=await subject(),{root,directory,unknown}=await sweepFixture(context,{unrelated:true});
+ await sweepDirectKeysOnStartup(root,directory);
+ assert.equal(await fs.readFile(unknown,'utf8'),'unrelated');
+});
 
 test('a header-only change produces a new protected version',async context=>{
  const {prepareDirectOpen}=await subject(),root=await setup(context);

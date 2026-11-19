@@ -75,6 +75,13 @@ if($v.operation -like 'direct-*'){
  if($v.operation -eq 'direct-list'){
   @{names=@([IO.Directory]::GetFiles($folder) | ForEach-Object {[IO.Path]::GetFileName($_)})} | ConvertTo-Json -Compress;exit
  }
+ if($v.operation -eq 'direct-sweep'){
+  foreach($name in $v.names){
+   $obsolete=[IO.Path]::Combine($folder,$name);CheckPath $obsolete
+   if([IO.File]::Exists($obsolete)){[void](Verify $obsolete $false);[IO.File]::Delete($obsolete)}
+  }
+  @{ok=$true} | ConvertTo-Json -Compress;exit
+ }
  $file=[IO.Path]::Combine($folder,$v.name)
  CheckPath $file
  if($v.operation -eq 'direct-write'){
