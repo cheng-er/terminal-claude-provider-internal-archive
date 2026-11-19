@@ -8,11 +8,11 @@ const cases = [
   ['review2 S2-renamed-vars', 'export function ok(client,expected){const actual=client.getLastServerInfoMessage()?.version;return expected===actual;}',1],
   ['review2 S2-info-version', "const SDK_VERSION='0.16.2';export function ok(client){const info=client.getLastServerInfoMessage();if(info.version!==SDK_VERSION)throw Error('x');}",1],
   ['review2 S2-orig-names', 'export function ok(client,vendor){const daemon=client.getLastServerInfoMessage()?.version;return daemon!==vendor;}',1],
-  ['自加 S2 nested destructuring through helper', 'function pick({serverInfo:{version:out}}){return out} export async function read(c){return pick(await c.getStatus());}',1],
-  ['自加 S2 reassigned binding', "export async function read(c){let a;a=await c.handshake();const b=a;return b['version'];}",1],
+  ['返工4-裁定1 改期望 自加 S2 nested destructuring through helper', 'function pick({serverInfo:{version:out}}){return out} export async function read(c){return pick(await c.getStatus());}',0],
+  ['返工4-裁定1 改期望 自加 S2 reassigned binding', "export async function read(c){let a;a=await c.handshake();const b=a;return b['version'];}",0],
   ['自加 S2 imported SDK constant alias', "import {CLIENT_VERSION as stamp} from '@getpaseo/client';export default stamp;",1],
   ['自加 S2 namespace SDK constant', "import * as api from '@getpaseo/client';export default api.CLIENT_VERSION;",1],
-  ['自加 S2 destructured helper argument across modules', "import {take} from './detail'; export const read=c=>take(c.handshake());",1,undefined,'export const take=({version:stamp})=>stamp;'],
+  ['返工4-裁定1 改期望 自加 S2 destructured helper argument across modules', "import {take} from './detail'; export const read=c=>take(c.handshake());",0,undefined,'export const take=({version:stamp})=>stamp;'],
   ['自加 S2 re-exported constant', "export {VERSION as artifactTag} from '@getpaseo/client';",1],
   ['自加 S2 manifest host range', "import config from '../paseo-plugin.json'; const {requirements:{paseo:range}}=config; export default range;",1],
   ['自加 S2 unrelated DTO', 'export const read=record=>record.version;',0],
@@ -31,6 +31,12 @@ for (const [name, code, expected, range='>=0.16.2 <0.17.0', other] of cases) {
     fs.mkdirSync(path.join(plugin,'server'),{recursive:true});
     fs.writeFileSync(path.join(plugin,'index.server.ts'),"export * from './server/main';");
     fs.writeFileSync(path.join(plugin,'server/main.ts'),code);
+    if(code.includes('getLastServerInfoMessage')){
+      const entry=code.includes('function ok(')?'ok':'read';
+      fs.mkdirSync(path.join(plugin,'tools/plugin-files'),{recursive:true});
+      fs.writeFileSync(path.join(plugin,'tools/plugin-files/sdk.mjs'),'export class DaemonClient {}');
+      fs.writeFileSync(path.join(plugin,'index.server.ts'),"import {DaemonClient} from './tools/plugin-files/sdk.mjs';import {"+entry+"} from './server/main';"+entry+"(new DaemonClient());");
+    }
     if(other)fs.writeFileSync(path.join(plugin,'server/detail.ts'),other);
     fs.writeFileSync(path.join(plugin,'paseo-plugin.json'),JSON.stringify({requirements:{paseo:range}}));
     const result=run(root,'S2');

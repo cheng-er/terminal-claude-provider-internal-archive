@@ -19,6 +19,11 @@ for(const [id,rule,description,extra,expected] of cases){
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
     const relative=name=>name.startsWith('deploy/')?name:'stage/terminal-chat/'+name;
     const fixture={...baseFiles,...extra};
+    if(rule==='S2')fixture['sdk.mjs']='export class DaemonClient {}';
+    if(rule==='S2' && extra['server/compat.mjs']?.includes('getLastServerInfoMessage')){
+      fixture['tools/plugin-files/sdk.mjs']='export class DaemonClient {}';
+      fixture['index.server.ts']="import {ok} from './server/compat.mjs';import {DaemonClient} from './tools/plugin-files/sdk.mjs';ok(new DaemonClient());";
+    }
     if(rule==='S1'){
       fixture['tools/plugin-files/sdk.mjs']??=baseFiles['sdk.mjs'];
       if(!Object.hasOwn(extra,'sdk.mjs'))delete fixture['sdk.mjs'];

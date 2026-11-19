@@ -2,12 +2,15 @@ import {inspectContract} from './export-contracts.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {ts, visit, plugin,filesIn} from './scan.mjs';
+import {receivers} from './receiver-identity.mjs';
+import api from './sdk-version-apis.json' with {type:'json'};
 import {references} from './boundary-references.mjs';
 
 const qualification = plugin + 'runtime/host-version-gate.mjs';
 const sdkPackages = new Set(['@getpaseo/client', '@getpaseo/plugin', '@getpaseo/protocol']);
 const sdkFields = new Set(['version', 'VERSION', 'SDK_VERSION', 'CLIENT_VERSION', 'clientVersion', 'sdkVersion']);
-const infoCalls = new Set(['getLastServerInfoMessage', 'handshake', 'getServerInfo', 'getStatus', 'status']);
+const infoCalls=new Set(api.methods);
+const events=new Set(api.events);
 function multiplePatchVersions(value) {
   if (typeof value !== 'string') return false;
   const parsed = ts.VersionRange.tryParse(value);
@@ -27,6 +30,7 @@ function multiplePatchVersions(value) {
 
 export function s2({root,sources,cover,issue}) {
   inspectContract(root,'version',issue);
+  const identities=receivers(sources);
   const stage=new Map([...sources].filter(([file])=>file.startsWith(plugin)));
   const files=[];
   filesIn(path.join(root,plugin),plugin,name=>name.split('/').includes('node_modules'),files);
@@ -45,9 +49,10 @@ export function s2({root,sources,cover,issue}) {
     const rawSpec=(spec,field)=>{
       if(!spec)return false;
       const target=path.posix.join(path.posix.dirname(file),spec);
-      return manifests.has(target) || /^@getpaseo\/(?:client|protocol|plugin)\/package\.json$/.test(spec) ||
+      return manifests.has(target) || manifests.has(target+'.json') ||
+        [plugin+'package.json',plugin+'package-lock.json'].includes(target) || /^@getpaseo\/(?:client|protocol|plugin)\/package\.json$/.test(spec) ||
         sdkPackages.has(spec) && sdkFields.has(field) ||
-        target===plugin+'vendor-version.mjs' && field==='compareVersions';
+        [plugin+'vendor-version.mjs',plugin+'sdk-artifact.mjs',plugin+'tools/plugin-files/vendor-version.mjs',plugin+'tools/plugin-files/sdk-artifact.mjs'].includes(target) && ['readSdkArtifact','compareVersions'].includes(field);
     };
     visit(source,node=>{
       if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node)){
@@ -59,14 +64,15 @@ export function s2({root,sources,cover,issue}) {
       }
       if(ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node)||ts.isBindingElement(node)){
         const key=ts.isBindingElement(node)?(node.propertyName??node.name).text:ref.key(node);
-        if(infoCalls.has(key) && !ref.localMember(node))fail(node);
+        if(infoCalls.has(key) && identities.receiver(node,'client'))fail(node);
+        if(key==='on' && ts.isCallExpression(node.parent) && ts.isStringLiteralLike(node.parent.arguments[0]??source) && events.has(node.parent.arguments[0].text) && identities.receiver(node,'client'))fail(node);
         if([...ref.origins(ts.isBindingElement(node)?node.name:node)].some(origin=>[...sdkPackages].some(pkg=>origin===pkg+'.'+key && sdkFields.has(key))))fail(node);
       }
       if(!ts.isCallExpression(node))return;
       const required=ref.requireArg(node);
       if((required || node.expression.kind===ts.SyntaxKind.ImportKeyword) && rawSpec(ref.path(required?required.arg:node.arguments[0])))fail(node);
-      if([...ref.origins(node.expression)].some(name=>/^node:fs(?:\/promises|\.promises)?\.(?:readFile|open)(?:Sync)?$/.test(name)) &&
-          /(?:^|\/)paseo-plugin\.json$/.test(ref.path(node.arguments[0])))fail(node);
+      if([...ref.origins(node.expression)].some(name=>/^node:fs(?:\/promises|\.promises)?\.(?:readFile|open|createReadStream)(?:Sync)?$/.test(name)) &&
+          rawSpec(ref.path(node.arguments[0])))fail(node);
     });
   }
 }

@@ -7,6 +7,7 @@ import {baseFiles} from './fixtures/plugin-p1-review2.mjs';
 import {run} from '../../deploy/plugin-p1/check.mjs';
 
 const internal=new Set(['S3-promise-reject-wrap','S3-emitter-error','S3-node-callback','S3-allsettled-reason']);
+const fictitious=new Set(['S2-then-callback','自加 method-alias']);
 const narrowed=new Set(['S2-legit-gate','S2-legit-capabilities','S1-legit-plugins-dir']);
 const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/rework3/fixtures'));
 const stage='stage/terminal-chat/';
@@ -37,8 +38,8 @@ const extra=[
 for(const row of [...cases,...extra]){
   const {id,files}=row;
   const rule=['A1-eval-require','A1-worker-url'].includes(id)?'S1':row.rule;
-  const expected=internal.has(id)?0:narrowed.has(id)?1:row.expect;
-  test((internal.has(id)?'返工3-裁定1 改期望 ':id.startsWith('自加')?'':'review3 ')+id,t=>{
+  const expected=internal.has(id)||fictitious.has(id)?0:narrowed.has(id)?1:row.expect;
+  test((fictitious.has(id)?'返工4-裁定1 改期望 ':internal.has(id)?'返工3-裁定1 改期望 ':id.startsWith('自加')?'':'review3 ')+id,t=>{
     fs.mkdirSync(parent,{recursive:true});
     const root=fs.mkdtempSync(path.join(parent,'boundary-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -47,9 +48,15 @@ for(const row of [...cases,...extra]){
       'provider/paseo-plugin.json':baseFiles['paseo-plugin.json'],'nested/paseo-plugin.json':baseFiles['paseo-plugin.json'],'nested/server/deep.ts':'export const x=1;',
       'provider/server/lifecycle.mjs':'export const wrapTerminalConnection=()=>{};',
       'shared/settings-contract.ts':'export type Anything=unknown;','server/deep.ts':'export const x=1;','server/lifecycle.mjs':'export {};','client/settings-screen.tsx':'export {};'};
+    if(rule==='S2')fixture[loader]='export class DaemonClient {}';
     if(rule==='S3')fixture['index.server.ts']='export {};';
     for(const [name,body] of Object.entries(files)){
       fixture[name]=typeof body==='function'?body(fs.readFileSync(path.join(import.meta.dirname,'../../',stage,name))):body;
+    }
+    if(rule==='S2' && files['server/compat3.mjs']?.includes('getLastServerInfoMessage') && !files['server/compat3.mjs'].includes('new DaemonClient')){
+      fixture[loader]='export class DaemonClient {}';
+      const entry=id==='S2-this-field'?'Gate':'ok';
+      fixture['index.server.ts']="import {"+entry+"} from './server/compat3.mjs';import {DaemonClient} from './"+loader+"';"+(entry==='Gate'?'new ':'')+entry+"(new DaemonClient());";
     }
     for(const [name,body] of Object.entries(fixture)){
       const file=path.join(name.startsWith('deploy/')?root:product,name);

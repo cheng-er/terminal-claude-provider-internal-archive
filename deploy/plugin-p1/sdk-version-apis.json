@@ -1,0 +1,11 @@
+{
+  "version": "0.16.2",
+  "methods": [
+    "getDaemonStatus",
+    "getLastServerInfoMessage"
+  ],
+  "events": [
+    "daemon.get_status.response",
+    "status"
+  ]
+}
