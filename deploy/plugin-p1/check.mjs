@@ -4,12 +4,15 @@ import {fileURLToPath} from 'node:url';
 import {inventory,plugin,sha,ts} from './scan.mjs';
 import {s2 as historicalVersions} from './historical-versions.mjs';
 import {s3 as historicalDiagnostics} from './historical-diagnostics.mjs';
+import cliTools from './cli-tools.json' with {type:'json'};
+import {pluginGraph} from './plugin-graph.mjs';
 import {implementations} from './rules.mjs';
 import {approvedFiles,auditFile,blobId,currentPhase,history,phases,recordKey,pointKey} from './git-authority.mjs';
 
 export const rules = Object.keys(implementations);
 const ownRoot = fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url)));
 const listName = 'must-clear.json';
+const cliPaths=new Set(cliTools.map(item=>item.file));
 
 export function validateList(entries,prior) {
   const seen = new Set();
@@ -78,11 +81,13 @@ export function run(root,selected,options={}) {
   if (!phases.includes(phase) || phases.indexOf(phase)<phases.indexOf(actual)) throw Error('invalid phase');
   const entries = options.entries??JSON.parse(fs.readFileSync(new URL('./must-clear.json',import.meta.url)));
   validateList(entries,prior);
-  const authority = {mustClear:auditFile(ownRoot,listName,entries.length)};
+  const authority = {mustClear:auditFile(ownRoot,listName,entries.length),
+    cliTools:auditFile(ownRoot,'cli-tools.json',cliTools.length)};
   options.reportAuthority?.(authority);
   const baselines = approvedFiles(ownRoot);
   const missing=[];
   const sources = inventory(root,name=>missing.push(name));
+  const operatorCli=file=>cliPaths.has(file) && !pluginGraph(root,sources,{runtimeOnly:true}).reached.has(file);
   const findings=[], notices=[], rows=[];
   let indeterminate=false,blobPaths;
   for (const rule of selected?[selected]:rules) {
@@ -116,7 +121,7 @@ export function run(root,selected,options={}) {
       }
       return true;
     };
-    const context={root,sources,cover:file=>seen.add(file),issue,plugin,approved:file=>baselines.has(file),historical:options.historical,
+    const context={root,sources,operatorCli,cover:file=>seen.add(file),issue,plugin,approved:file=>baselines.has(file),historical:options.historical,
       uncertain:(file,pos,reason)=>{if(issue(file,pos,reason))indeterminate=true;}};
     if(options.historical && rule==='S3')historicalDiagnostics(context);
     else if(options.historical && rule==='S2')historicalVersions(context);

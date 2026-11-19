@@ -1,4 +1,5 @@
 import {inspectContract} from './export-contracts.mjs';
+import {resolveLocal} from './source-model.mjs';
 import {receivers} from './receiver-identity.mjs';
 import path from 'node:path';
 import {ts,plugin,visit} from './scan.mjs';
@@ -10,20 +11,26 @@ const logModule=plugin+'logging.mjs';
 const registration=new Set(['handle','registerSettings']);
 const output=/^(?:globalThis\.)?(?:console(?:\.|$)|process\.(?:stdout|stderr|emitWarning|_rawDebug)(?:\.|$))|^node:(?:console(?:\.|$)|process\.(?:stdout|stderr|emitWarning|_rawDebug)(?:\.|$))/;
 
-export function s3({root,sources,cover,issue}){
+export function s3({root,sources,cover,issue,operatorCli}){
   const identities=receivers(sources);
   inspectContract(root,'classifier',issue);
   inspectContract(root,'outlet',issue,sources);
   for(const [file,{source}] of sources){
     if(!file.startsWith(plugin))continue;
-    cover(file);
+    const cli=operatorCli?.(file);
+    if(!cli)cover(file);
     if(file===diagnosticExit)continue;
     const ref=references(source);
-    const fail=(node,reason)=>issue(file,node.getStart(source),reason);
+    const fail=(node,reason)=>{
+      if(!cli && (file!==logModule || reason==='REGISTRATION_OUTSIDE_OUTLET'))issue(file,node.getStart(source),reason);
+    };
     function checkModule(node){
       if(!node||!ts.isStringLiteralLike(node))return;
       const spec=node.text;
-      if(path.posix.join(path.posix.dirname(file),spec)===logModule || ['console','node:console'].includes(spec))
+      const bare=spec.split(/[?#]/,1)[0];
+      if(bare.startsWith('.') && (path.posix.join(path.posix.dirname(file),bare)===logModule || resolveLocal(sources,file,bare)===logModule))
+        issue(file,node.getStart(source),'DIAGNOSTIC_SINK_OUTSIDE_OUTLET');
+      if(['console','node:console'].includes(spec))
         fail(node,'DIAGNOSTIC_SINK_OUTSIDE_OUTLET');
     }
     visit(source,node=>{

@@ -35,7 +35,7 @@ function installMap(stage) {
   return map;
 }
 
-function commandTargets(source,logical,model) {
+function commandTargets(source,logical,model,runtimeOnly) {
   const found=new Set();
   const imports=importsOf(source);
   function pathValue(node,seen=new Set()){
@@ -50,14 +50,20 @@ function commandTargets(source,logical,model) {
       if(parts.every(part=>typeof part==='string'))return path.posix.join(...parts);
     }
   }
+  function addTarget(file){
+    if(!file)return;
+    found.add(file);
+    if(runtimeOnly&&!file.startsWith(plugin))found.add(path.posix.join(plugin,file));
+  }
   function args(array){
     if(!array || !ts.isArrayLiteralExpression(array))return;
     const file=pathValue(array.elements[0]);
-    if(file)found.add(file);
+    addTarget(file);
   }
   visit(source,node=>{
     if(!ts.isCallExpression(node))return;
     const origins=imports.origin(node.expression);
+    if(runtimeOnly&&origins.has('node:child_process.fork'))addTarget(pathValue(node.arguments[0]));
     if([...origins].some(name=>/^node:child_process\.(spawn|spawnSync|execFile|execFileSync)$/.test(name)))
       args(node.arguments[1]);
     if(ts.isPropertyAccessExpression(node.expression) && node.expression.name.text==='createTerminal'){
@@ -70,16 +76,20 @@ function commandTargets(source,logical,model) {
   return found;
 }
 
-const graphs=new WeakMap();
-export function pluginGraph(root,sources) {
+const allGraphs=new WeakMap(),runtimeGraphs=new WeakMap();
+export function pluginGraph(root,sources,{runtimeOnly=false}={}) {
+  const graphs=runtimeOnly?runtimeGraphs:allGraphs;
   if(graphs.has(sources))return graphs.get(sources);
   const stage = new Map([...sources].filter(([file])=>file.startsWith(plugin)));
   const packageRoots = [plugin];
   if(fs.existsSync(path.join(root,plugin,'provider/paseo-plugin.json')))packageRoots.push(plugin+'provider/');
-  const roots = new Set(entries.map(file=>plugin+file).filter(file=>stage.has(file)));
+  const roots = new Set(runtimeOnly?[...stage.keys()].filter(file=>
+    file===plugin+'bridge.mjs'||file===plugin+'coordinator.mjs'||file.startsWith(plugin+'hook/')):
+    entries.map(file=>plugin+file).filter(file=>stage.has(file)));
   for(const base of packageRoots){
     for(const side of ['server','client']) for(const ext of ['ts','tsx','js','jsx','mjs','mts'])
       if(stage.has(base+'index.'+side+'.'+ext))roots.add(base+'index.'+side+'.'+ext);
+    if(runtimeOnly)continue;
     const file=path.join(root,base,'package.json');
     if(!fs.existsSync(file))continue;
     const manifest=JSON.parse(fs.readFileSync(file));
@@ -107,7 +117,7 @@ export function pluginGraph(root,sources) {
         const target=resolveLocal(stage,logical,spec);
         if(target && !seen.has(target))queue.push(target);
       }
-      for(const target of commandTargets(source,logical,model))if(stage.has(target)&&!seen.has(target))queue.push(target);
+      for(const target of commandTargets(source,logical,model,runtimeOnly))if(stage.has(target)&&!seen.has(target))queue.push(target);
     }
   }
   const result={stage,roots,reached};

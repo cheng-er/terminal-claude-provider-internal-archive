@@ -43,6 +43,27 @@ test('manifest lives at the plugin root with the exact host version and provider
   assert.equal(fs.existsSync(path.join(plugin, 'provider/server')), false);
 });
 
+test('补1 已登记的操作员工具不随安装包交付，也不在候选运行时闭包中',async()=>{
+  const {inventory}=await import('../../deploy/plugin-p1/scan.mjs');
+  const {pluginGraph}=await import('../../deploy/plugin-p1/plugin-graph.mjs');
+  const {reached}=pluginGraph(work,inventory(work),{runtimeOnly:true});
+  const candidate=readJson(path.join(work,'deploy/candidate-manifest.json')).files;
+  const entries=readJson(path.join(work,'deploy/plugin-p1/cli-tools.json'));
+  const installed=fs.readdirSync(plugin,{recursive:true,withFileTypes:true}).filter(e=>e.isFile())
+    .map(e=>path.join(e.parentPath,e.name));
+  for(const {file} of entries){
+    const source=fs.readFileSync(path.join(work,file));
+    const blob=createHash('sha1').update('blob '+source.length+'\0').update(source).digest('hex');
+    const relative=path.relative(stage,path.join(work,file));
+    assert.equal(fs.existsSync(path.join(plugin,relative)),false,file);
+    assert.equal(reached.has(file),false,file);
+    assert.ok(!installed.some(f=>fs.statSync(f).size===source.length && source.equals(fs.readFileSync(f))),file);
+    for(const [name,id] of Object.entries(candidate)){
+      if(id===blob)assert.ok(!reached.has('stage/terminal-chat/'+name),name);
+    }
+  }
+});
+
 test('package.json declares only the exact external SDK and no host-provided modules', () => {
   const pkg = readJson(path.join(stage, 'package.json'));
   assert.deepEqual(pkg.dependencies, {'@getpaseo/client': '0.16.2'});

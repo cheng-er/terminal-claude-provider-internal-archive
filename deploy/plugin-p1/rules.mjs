@@ -95,9 +95,10 @@ function canonical(value){
 }
 const fixedLoader=plugin+'tools/plugin-files/sdk.mjs';
 const cliLoader=plugin+'native-cli-admission.mjs';
-function s1({root,sources,cover,issue,uncertain,historical}){
+function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
   const file=historical?plugin+'sdk.mjs':fixedLoader;
   for(const [name,{source}] of sources)if(name.startsWith(plugin)){
+    if(!historical && operatorCli?.(name))continue;
     cover(name);
     if(name===file)continue;
     const fail=(node,reason)=>issue(name,node.getStart(source),reason);
