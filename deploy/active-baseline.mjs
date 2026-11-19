@@ -363,6 +363,9 @@ function mappingProgress(original,current){
   if(original===null)return true;
   if(!prior||prior.v!==2||!object(prior.mapping)||!(next.checkpoint>=prior.checkpoint)||
      (prior.identity!==undefined&&next.identity!==prior.identity))return false;
+  // Streaming resumes at pendingStart, with checkpoint as the fallback in older maps.
+  const resume=Object.hasOwn(prior,'pendingStart')?prior.pendingStart:prior.checkpoint;
+  if(!Number.isSafeInteger(resume)||resume<0||resume>prior.checkpoint||next.pendingStart<resume)return false;
   const retained=Object.entries(prior.mapping);
   const missing=retained.filter(([key])=>!Object.hasOwn(next.mapping,key)).length;
   // Streaming.save prunes the oldest entries once the map reaches its cap.
