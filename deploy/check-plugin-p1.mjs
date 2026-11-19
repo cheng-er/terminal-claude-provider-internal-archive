@@ -12,7 +12,9 @@ export async function main(args) {
       options[option] = value;
     }
     if (options['--rule'] && !rules.includes(options['--rule'])) throw Error('rule');
-    const result = run(path.resolve(options['--root'] ?? fileURLToPath(new URL('..', import.meta.url))), options['--rule']);
+    const result = run(path.resolve(options['--root'] ?? fileURLToPath(new URL('..', import.meta.url))), options['--rule'], {
+      reportAuthority: authority => console.log(JSON.stringify({authority}))
+    });
     for (const row of result.rows) console.log(JSON.stringify(row));
     for (const finding of result.findings) console.log(JSON.stringify(finding));
     return result.exit;

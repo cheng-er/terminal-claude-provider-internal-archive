@@ -75,7 +75,7 @@ test('S4 requires the same-mapping resume guard before success',context=>{
 });
 test('registry rejects duplicates, stale, modified and expired instances',context=>{
   const root=tree(context,{'sdk.mjs':'// legacy\nexport {};'});
-  const entry={file:prefix+'sdk.mjs',site:'10eb5e56c6d381c07321060bc14f278169dffdb01474ee359da7e5c64abb6249',hash:'40ded0dae6a97b479537582166afaf4131960b359eeaa871044e29409e9ce9f9',line:1,rule:'S5',reason:'FIRST_PARTY_COMMENT',baseline:'7eaff84',owner:'T3',deadline:'T3',approval:'主会话 11-19 第二轮任务单预批（未改旧点）'};
+  const entry={file:prefix+'sdk.mjs',site:'10eb5e56c6d381c07321060bc14f278169dffdb01474ee359da7e5c64abb6249',hash:'40ded0dae6a97b479537582166afaf4131960b359eeaa871044e29409e9ce9f9',line:1,rule:'S5',reason:'FIRST_PARTY_COMMENT',baseline:'7eaff84',owner:'T3 实施方',deadline:'T3',approval:'主会话 11-19 第二轮任务单预批（未改旧点）'};
   assert.doesNotThrow(()=>validateRegistry([entry]));
   assert.throws(()=>validateRegistry([{...entry,hash:sha('unreviewed')}]));
   assert.throws(()=>validateRegistry([entry,entry]));assert.throws(()=>validateRegistry([entry],'T3'));

@@ -8,7 +8,7 @@ const root=path.resolve(import.meta.dirname,'../..');
 const git=(args)=>execFileSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024,windowsHide:true});
 const refs=['7eaff84','b64b9ca'].map(ref=>[ref,new Map(git(['ls-tree','-rz',ref,'--','stage/terminal-chat','deploy']).split('\0').filter(Boolean).map(row=>{const [meta,file]=row.split('\t');return [file,meta.split(' ')[2]];}))]);
 const entries=[],pending=[];
-const registry=validateRegistry(JSON.parse(fs.readFileSync(new URL('./registry.json',import.meta.url),'utf8')),process.env.PLUGIN_P1_PHASE);
+const registry=validateRegistry(JSON.parse(fs.readFileSync(new URL('./registry.json',import.meta.url),'utf8')));
 for(const rule of rules){
   const checked=run(root,rule,{registry:[]});
   if(checked.exit===2)throw Error('coverage');
