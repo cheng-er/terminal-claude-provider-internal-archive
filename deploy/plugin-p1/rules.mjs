@@ -56,7 +56,6 @@ function s1({root,sources,cover,issue}){
   cover(file);
   const source=sources.get(file).source;
   const imports=source.statements.filter(ts.isImportDeclaration);
-  if(source.statements.some(stmt=>{if(!ts.isVariableStatement(stmt))return false;let env=false;visit(stmt,node=>{if(ts.isPropertyAccessExpression(node)&&node.name.text==='env'&&ts.isIdentifier(node.expression)&&node.expression.text==='process')env=true;});return env;}))issue(file,0,'UNBOUND_SDK_ROOT');
   const trusted=imports.find(stmt=>['./sdk-artifact.mjs','./vendor-version.mjs'].includes(stmt.moduleSpecifier.text) && stmt.importClause?.namedBindings?.elements?.some(el=>(el.propertyName??el.name).text==='readSdkArtifact'));
   const loads=[];
   visit(source,node=>{
@@ -67,8 +66,12 @@ function s1({root,sources,cover,issue}){
   const dir=path.join(root,plugin),manifestName=plugin+'sdk/manifest.json';
   if(!fs.existsSync(path.join(root,manifestName))){for(const load of loads)issue(file,load.getStart(source),'LOAD_BEFORE_VERIFY');issue(manifestName,0,'MISSING_SDK_MANIFEST');return;}
   const manifest=JSON.parse(fs.readFileSync(path.join(root,manifestName),'utf8'));
-  const verified=loaderProof(source,trusted,Array.isArray(manifest.entries)?manifest.entries:[]);
-  for(const load of loads) if(!verified(load))issue(file,load.getStart(source),'LOAD_BEFORE_VERIFY');
+  const inspect=loaderProof(source,trusted,Array.isArray(manifest.entries)?manifest.entries:[]);
+  for(const load of loads){
+    const proof=inspect(load);
+    if(!proof.verified)issue(file,load.getStart(source),'LOAD_BEFORE_VERIFY');
+    if(proof.fromEnvironment)issue(file,load.getStart(source),'UNBOUND_SDK_ROOT');
+  }
   const {generatedAt,...content}=manifest;
   const expected=Object.keys(manifest.files??{}).sort(),actual=[];
   filesIn(path.join(dir,'sdk'),'',name=>name==='manifest.json',actual);

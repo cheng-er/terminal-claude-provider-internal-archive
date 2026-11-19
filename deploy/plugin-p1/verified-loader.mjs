@@ -1,5 +1,6 @@
 import {ts,visit} from './scan.mjs';
 import {symbols} from './source-model.mjs';
+import {importsOf} from './import-bindings.mjs';
 
 export function loaderProof(source,verifier,entries) {
   const model=symbols(new Map([[source.fileName,{source}]]));
@@ -86,16 +87,46 @@ export function loaderProof(source,verifier,entries) {
     fn.parameters.forEach((param,i)=>locals.set(param,part(node.arguments[i])));
     return pathOrigin(statements.at(-1).expression,locals,seen);
   }
-  return load=>{
+  const imports=importsOf(source);
+  function processBinding(expr,seen=new Set()) {
+    if(!expr || !ts.isIdentifier(expr) || seen.has(expr))return false;
+    const decl=model.declaration(expr);
+    if(!decl)return expr.text==='process';
+    seen.add(expr);
+    return imports.origin(expr).has('node:process') || processBinding(decl.initializer,seen);
+  }
+  function environment(expr,seen=new Set()) {
+    if(!expr || seen.has(expr))return false;
+    seen.add(expr);
+    if(imports.origin(expr).has('node:process.env'))return true;
+    if(ts.isPropertyAccessExpression(expr) || ts.isElementAccessExpression(expr)){
+      const key=ts.isPropertyAccessExpression(expr)?expr.name:expr.argumentExpression;
+      if(key?.text==='env' && processBinding(expr.expression))return true;
+    }
+    if(ts.isIdentifier(expr)){
+      const decl=model.declaration(expr);
+      return !!decl?.initializer && environment(decl.initializer,seen);
+    }
+    return !!ts.forEachChild(expr,child=>environment(child,seen)||undefined);
+  }
+  function inspect(load) {
     let fn=load.parent;
     while (fn && !ts.isFunctionLike(fn)) fn=fn.parent;
-    if (!fn?.body || !ts.isBlock(fn.body)) return false;
+    if (!fn?.body || !ts.isBlock(fn.body)) return {verified:false,fromEnvironment:environment(load.arguments[0])};
     for (const stmt of fn.body.statements) {
       if (stmt.end>load.getStart(source)) break;
       const root=verifiedRoot(stmt);
       if (root && ts.isParameter(root) && root.parent===fn &&
-          pathOrigin(load.arguments[0],new Map([[root,{root:true}]]))?.verified) return true;
+          pathOrigin(load.arguments[0],new Map([[root,{root:true}]]))?.verified){
+        const index=fn.parameters.indexOf(root);
+        let fromEnvironment=false;
+        visit(source,node=>{
+          if(ts.isCallExpression(node) && declaration(node.expression)===fn && environment(node.arguments[index]))fromEnvironment=true;
+        });
+        return {verified:true,fromEnvironment};
+      }
     }
-    return false;
-  };
+    return {verified:false,fromEnvironment:environment(load.arguments[0])};
+  }
+  return inspect;
 }

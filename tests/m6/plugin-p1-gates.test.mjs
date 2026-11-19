@@ -46,6 +46,12 @@ test('S1 authenticates actual closure and requires verifier before import',conte
   const loader="import {join as combine} from 'node:path'; import {pathToFileURL as url} from 'node:url'; import {readSdkArtifact as verify} from './vendor-version.mjs'; function location(base,entry){return url(combine(base,entry)).href;} export async function open(base){verify({root:base,fresh:true}); return import(location(base,'node_modules/@getpaseo/client/index.js'));}";
   write(root,'sdk.mjs',loader);result(root,'S1',0);
   write(root,'sdk.mjs',loader.replace('verify({root:base,fresh:true});',''));result(root,'S1',1,'LOAD_BEFORE_VERIFY');
+  write(root,'sdk.mjs',loader+"import proc from 'node:process';const vars=proc.env;await open(vars.SDK);");
+  result(root,'S1',1,'UNBOUND_SDK_ROOT');
+  write(root,'sdk.mjs',loader+"const runtime=process;await open(runtime.env.SDK);");
+  result(root,'S1',1,'UNBOUND_SDK_ROOT');
+  write(root,'sdk.mjs',loader+"const process={env:{SDK:'fixture'}};await open(process.env.SDK);");
+  result(root,'S1',0);
   for(const changed of [
     loader.replace('function open(base)','function open(base,verify)'),
     loader.replace('import(location(base,','import(location(other,'),
