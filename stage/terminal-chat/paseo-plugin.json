@@ -1,0 +1,7 @@
+{
+  "id": "terminal-claude-provider",
+  "name": "终端 Claude",
+  "requirements": {
+    "paseo": "0.16.1"
+  }
+}

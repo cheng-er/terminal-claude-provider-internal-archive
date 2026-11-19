@@ -1,0 +1,45 @@
+// Prepare the shadow plugin directory from a reviewed terminal-chat source tree.
+import fs from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const stage = path.resolve(import.meta.dirname, '..');
+const pluginFiles = ['sdk.mjs', 'vendor-version.mjs', 'vendor-sync.mjs', 'provisional-title.mjs'];
+
+export function stagePlugin(source, destination) {
+  const root = fs.realpathSync(source);
+  const out = path.resolve(destination);
+  const relative = path.relative(root, out);
+  if (relative === '' || (!path.isAbsolute(relative) && !relative.startsWith('..' + path.sep))) {
+    throw Error('Plugin destination must be outside the source tree');
+  }
+  fs.mkdirSync(out);
+  fs.cpSync(root, out, {
+    recursive: true,
+    filter(file) {
+      const name = path.relative(root, file).split(path.sep).join('/');
+      return name !== 'node_modules' &&
+        name !== 'tools/plugin-files' &&
+        name !== 'tools/stage-plugin.mjs' &&
+        name !== 'vendor/node_modules' &&
+        (!name.startsWith('provider/') || name === 'provider/icon.svg');
+    },
+  });
+  // The installed root's existing bridge, coordinator and hooks all resolve
+  // these local entry points. Their r7b counterparts stay in the deploy tree.
+  for (const file of pluginFiles) {
+    fs.copyFileSync(path.join(root, 'tools/plugin-files', file), path.join(out, file));
+  }
+  const vendorFile = path.join(out, 'vendor', 'VERSION.json');
+  const {entries, packages, excludedOptionalPeers, ...vendor} = JSON.parse(fs.readFileSync(vendorFile, 'utf8'));
+  vendor.sdkArtifact = 'sdk/manifest.json';
+  vendor.files = Object.fromEntries(Object.entries(vendor.files).filter(([name]) => !name.startsWith('node_modules/')));
+  fs.writeFileSync(vendorFile, JSON.stringify(vendor, null, 2) + '\n');
+  return out;
+}
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  const [destination, source = stage] = process.argv.slice(2);
+  if (!destination) throw Error('Usage: node tools/stage-plugin.mjs <new directory> [source stage directory]');
+  console.log(stagePlugin(source, destination));
+}
