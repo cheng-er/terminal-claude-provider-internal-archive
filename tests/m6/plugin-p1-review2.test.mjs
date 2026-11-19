@@ -11,8 +11,10 @@ const unconnected=new Set(['A5-new-settings-module','A5-host-settings-write','S2
   'S3-e-message','S3-err-message','S3-String-cause','S3-cause-stack','S3-rpc-module']);
 const behavior=new Set(['S4-other-file','S4-early-return','S4-reorder']);
 assert.equal(cases.filter(row=>row[4]===1).length,47);
-for(const [id,rule,description,extra,expected] of cases){
-  test('review2 original '+id+' — '+description,async t=>{
+const anyReceivers=new Set(['S2-renamed-vars','S2-info-version','S2-orig-names']);
+for(const [id,rule,description,extra,original] of cases){
+  const expected=anyReceivers.has(id)?0:original;
+  test((anyReceivers.has(id)?'返工5-裁定3 改期望 ':'')+'review2 original '+id+' — '+description,async t=>{
     const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/rework2/fixtures'));
     fs.mkdirSync(parent,{recursive:true});
     const root=fs.mkdtempSync(path.join(parent,'review2-'));

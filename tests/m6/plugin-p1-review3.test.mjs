@@ -39,11 +39,16 @@ const extra=[
   ['S1','worker-global',"export const spawn=(url)=>new globalThis.Worker(url);"],
   ['S1','require-apply',"export const load=x=>Reflect.apply(require,null,[x]);"]
 ].map(([rule,id,body,expect=1])=>({id:'自加 '+id,rule,files:{[id==='nested-manifest'?'nested/client/deep.ts':id==='shared-require'?'shared/check.ts':'client/variant.ts']:body},expect}));
+const anyReceivers=new Set([
+  'S2-spread','S2-this-field','S2-computed-key','S2-reflect-get','S2-array-destructure','S2-json-roundtrip',
+  'S2-object-assign','S2-legit-capabilities','自加 rpc-direct','自加 settings-direct','自加 rpc-alias',
+  'S2-ctl','S2-n1-getDaemonStatus','S2-n2-on-status-event'
+]);
 for(const row of [...cases,...extra,...review4]){
   const {id,files}=row;
   const rule=['A1-eval-require','A1-worker-url'].includes(id)?'S1':row.rule;
-  const expected=internal.has(id)||fictitious.has(id)?0:narrowed.has(id)?1:row.expect;
-  test((fictitious.has(id)?'返工4-裁定1 改期望 ':internal.has(id)?'返工3-裁定1 改期望 ':id.startsWith('自加')?'':review4.includes(row)?'review4 ':'review3 ')+id,t=>{
+  const expected=anyReceivers.has(id)||internal.has(id)||fictitious.has(id)?0:narrowed.has(id)?1:row.expect;
+  test((anyReceivers.has(id)?'返工5-裁定3 改期望 ':'')+(fictitious.has(id)?'返工4-裁定1 改期望 ':internal.has(id)?'返工3-裁定1 改期望 ':id.startsWith('自加')?'':review4.includes(row)?'review4 ':'review3 ')+id,t=>{
     fs.mkdirSync(parent,{recursive:true});
     const root=fs.mkdtempSync(path.join(parent,'boundary-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));

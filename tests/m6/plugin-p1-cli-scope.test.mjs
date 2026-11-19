@@ -36,7 +36,7 @@ test('补1 CLI 名单以完整路径生效，S2、S5 和运行时接线仍受检
     for(const rule of ['S1','S3'])assert.ok(hits(rule,cli).length);
   }
 });
-test('补1 汇实现可以写日志，只有诊断出口能导入它',t=>{
+test('返工5-裁定3 改期望 补1 汇实现可以写日志，只有诊断出口能导入它',t=>{
   const {put,hits}=fixture(t);
   put('logging.mjs',"export function emit(s){process.stderr.write(s);}");
   assert.equal(hits('S3','logging.mjs').length,0);
@@ -49,7 +49,7 @@ test('补1 汇实现可以写日志，只有诊断出口能导入它',t=>{
   assert.ok(!hits('S3','server/diagnostic-outlet.ts').some(h=>h.reason==='DIAGNOSTIC_SINK_OUTSIDE_OUTLET'));
   put('index.server.ts',"import {wire} from './logging.mjs';export default function register(host){wire(host);}");
   put('logging.mjs','export function wire(host){host.handle(route,handler);}');
-  assert.ok(hits('S3','logging.mjs').some(h=>h.reason==='REGISTRATION_OUTSIDE_OUTLET'));
+  assert.deepEqual(hits('S3','logging.mjs'),[]);
 });
 test('补1 输出人审 CLI 清单的实际条数和字节摘要',t=>{
   const {dir}=fixture(t),record=run(dir,'S5').authority.cliTools;

@@ -9,13 +9,13 @@ const cache=new WeakMap();
 const normalize=file=>file.replaceAll('\\','/');
 const erasedType=node=>node?.kind===ts.SyntaxKind.AnyKeyword || node?.kind===ts.SyntaxKind.UnknownKeyword;
 
-export function protectedTypes(sources){
+export function protectedTypes(sources,root){
   const loaders=new Set([plugin+'sdk.mjs',plugin+'tools/plugin-files/sdk.mjs']);
   if(cache.has(sources))return cache.get(sources);
   const virtual=normalize(path.join(import.meta.dirname,'type-inputs'))+'/';
-  const options={allowJs:true,checkJs:true,strict:true,skipLibCheck:true,noEmit:true,
+  const options={allowJs:true,checkJs:true,strict:true,noImplicitAny:true,resolveJsonModule:true,skipLibCheck:true,noEmit:true,
     target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler,
-    jsx:ts.JsxEmit.Preserve,types:[],moduleDetection:ts.ModuleDetectionKind.Force};
+    jsx:ts.JsxEmit.ReactJSX,types:['node'],typeRoots:[path.join(dependencies,'@types')],moduleDetection:ts.ModuleDetectionKind.Force};
   const host=ts.createCompilerHost(options);
   const original=host.getSourceFile.bind(host);
   host.getSourceFile=(file,...args)=>{
@@ -30,9 +30,13 @@ export function protectedTypes(sources){
       const importer=name.slice(virtual.length);
       const target=path.posix.join(path.posix.dirname(importer),spec);
       if(spec==='@getpaseo/client' || (spec.startsWith('.') && loaders.has(target)))return {resolvedFileName:normalize(sdk)};
-      if(spec==='@getpaseo/plugin/server')return {resolvedFileName:normalize(server)};
+      if(spec==='@getpaseo/plugin/server')return {resolvedFileName:normalize(path.join(path.dirname(server),'index.d.ts'))};
       const local=resolveLocal(sources,importer,spec);
       if(local)return {resolvedFileName:virtual+local};
+      if(root && spec.startsWith('.') && target.startsWith(plugin) && target.endsWith('.json')){
+        const json=normalize(path.resolve(root,target));
+        if(ts.sys.fileExists(json))return {resolvedFileName:json,extension:ts.Extension.Json};
+      }
       if(spec.startsWith('.'))return undefined;
     }
     return ts.resolveModuleName(spec,file,options,host,resolutions).resolvedModule;
@@ -82,7 +86,27 @@ export function protectedTypes(sources){
     const signature=checker.getResolvedSignature(n);
     return n.arguments?.some((arg,i)=>erasedType(signature?.parameters[i]?.valueDeclaration?.type) && isProtected(arg,kind))??false;
   }
-  const result={receiver,erased};
+  function implicitAny(file){
+    const source=program.getSourceFile(virtual+file);
+    return program.getSemanticDiagnostics(source).filter(diagnostic=>implicitAnyCodes.has(diagnostic.code));
+  }
+  const result={receiver,erased,implicitAny};
   cache.set(sources,result);
   return result;
+}
+
+const implicitAnyCodes=new Set([
+  2602,7005,7006,7008,7009,7010,7011,7012,7013,7014,7015,7016,7017,7018,7019,
+  7020,7022,7023,7024,7025,7026,7031,7032,7033,7034,7039,7052,7053,7055,7057
+]);
+
+export function checkImplicitAny({root,sources,cover,issue,unchanged}){
+  for(const file of sources.keys()){
+    if(!file.startsWith(plugin))continue;
+    cover(file);
+    if(!/\.tsx?$/.test(file)||unchanged(file))continue;
+    for(const diagnostic of protectedTypes(sources,root).implicitAny(file)){
+      issue(file,diagnostic.start,'IMPLICIT_ANY');
+    }
+  }
 }

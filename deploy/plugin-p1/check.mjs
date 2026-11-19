@@ -72,7 +72,7 @@ function movedPoint(root,sources,file,item){
   const issue=(name,pos,reason)=>{
     if(name===item.file && reason===item.reason && fingerprint(source,pos,reason)===item.fingerprint)present=true;
   };
-  check({root,sources:overlay,cover(){},issue,uncertain:issue,plugin});
+  check({root,sources:overlay,cover(){},issue,uncertain:issue,unchanged:()=>false,plugin});
   return present;
 }
 
@@ -126,6 +126,7 @@ export function run(root,selected,options={}) {
       return true;
     };
     const context={root,sources,operatorCli,cover:file=>seen.add(file),issue,plugin,approved:file=>baselines.has(file),historical:options.historical,
+      unchanged:file=>baselines.get(file)?.has(sources.get(file)?.blob)??false,
       uncertain:(file,pos,reason)=>{if(issue(file,pos,reason))indeterminate=true;}};
     if(required && !options.historical){
       const {kind,file,reason,fixture}=required;

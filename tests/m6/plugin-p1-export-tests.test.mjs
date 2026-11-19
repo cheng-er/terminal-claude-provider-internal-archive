@@ -117,3 +117,86 @@ test('S2 and S3 allow protected conversions inside their contract modules',t=>{
     fs.unlinkSync(path.join(root,'stage/terminal-chat/server/conversion.ts'));
   }
 });
+
+test('IMPLICIT_ANY checks edited TS and TSX while typed registrations use S3',t=>{
+  const {root,put,outlet}=fixture(t);
+  const host="import type {PluginServerContext} from '@getpaseo/plugin/server';";
+  const file='index.server.ts';
+  put(file,"export default function register(server){server.registerSettings({});}");
+  put('client/view.tsx',"export function view({label}){return label;}");
+  put('server/field.ts',"export class Wiring{server;}");
+  put('server/untyped.mjs',"export const wire=server=>server.handle(1,2);");
+  const reasons=run(root,'IMPLICIT_ANY').findings;
+  assert.deepEqual(reasons.map(hit=>[hit.file,hit.reason]).sort(),['client/view.tsx',file,'server/field.ts'].map(name=>['stage/terminal-chat/'+name,'IMPLICIT_ANY']).sort());
+  put('client/view.tsx',"export function view({label}:{label:string}){return label;}");
+  put('server/field.ts',"export class Wiring{server:unknown;}");
+  const hook="function register(server:PluginServerContext){server.registerSettings({} as never);}";
+  put(file,host+hook);
+  assert.equal(run(root,'IMPLICIT_ANY').exit,0);
+  assert.ok(run(root,'S3').findings.some(h=>h.file.endsWith(file) && h.reason==='REGISTRATION_OUTSIDE_OUTLET'));
+  put(file,'export {};');
+  put('server/diagnostic-outlet.ts',outlet+host+hook);
+  assert.equal(run(root,'IMPLICIT_ANY').exit,0);
+  assert.equal(run(root,'S3').exit,0);
+});
+
+test('返工5-裁定3 SDK 类型红例覆盖懒初始化、函数解构、版本读取与跨模块传参',t=>{
+  const {root,put}=fixture(t);
+  put('sdk.mjs',fs.readFileSync(path.join(repo,'stage/terminal-chat/sdk.mjs')));
+  const sdk="import {DaemonClient} from '../sdk.mjs';";
+  const shapes={
+    lazy:"let client:DaemonClient|undefined;export function read(o:ConstructorParameters<typeof DaemonClient>[0]){client??=new DaemonClient(o);return client.getDaemonStatus();}",
+    bindings:"export function read({getDaemonStatus:status}:DaemonClient){return status();}",
+    field:"export class Gate{constructor(c:DaemonClient){this.info=c.getLastServerInfoMessage();}info;}",
+    event:"export function watch(c:DaemonClient){return c.on('status',m=>m.payload.version);}",
+    helper:"export const take=(c:DaemonClient)=>c.getLastServerInfoMessage()?.version;",
+  };
+  for(const [name,body] of Object.entries(shapes))put('server/'+name+'.ts',sdk+body);
+  put('server/caller.ts',sdk+"import {take} from './helper';export const read=(c:DaemonClient)=>take(c);");
+  const expressions=['{...c.getLastServerInfoMessage()}','c.getLastServerInfoMessage()?.version===expected',
+    "c.getLastServerInfoMessage()?.['version']","Reflect.get(c.getLastServerInfoMessage()??{},'version')",
+    '[c.getLastServerInfoMessage()]','JSON.parse(JSON.stringify(c.getLastServerInfoMessage()))',
+    'Object.assign({},c.getLastServerInfoMessage())','c.getLastServerInfoMessage()?.capabilities'];
+  put('server/read.ts',sdk+"\nexport function read(c:DaemonClient,expected:string){return [\n"+expressions.join(',\n')+"\n];}");
+  const hits=run(root,'S2').findings.filter(h=>h.reason==='VERSION_MATERIAL_OUTSIDE_GATE');
+  for(const name of Object.keys(shapes))assert.ok(hits.some(h=>h.file.endsWith('/'+name+'.ts')),name);
+  assert.deepEqual(hits.filter(h=>h.file.endsWith('/read.ts')).map(h=>h.line),expressions.map((_,i)=>i+3));
+});
+test('返工5-裁定3 宿主类型红例覆盖字段、参数属性、入口解构、辅助函数及模块变量',t=>{
+  const {root,put}=fixture(t);
+  const host="import type {PluginServerContext as Host} from '@getpaseo/plugin/server';";
+  put('server/source.ts',host+'export declare const host:Host;');
+  put('server/field.mjs',"import {host} from './source.ts';export class Wiring{constructor(server=host){this.server=server;}start(){this.server.handle(route,fn);}}");
+  const shapes={
+    property:'export class Wiring{constructor(private readonly server:Host){}start(){this.server.registerSettings(def);}}',
+    object:'export function wire({host}:{host:Host}){host.handle(route,fn);}',
+    module:'let server:Host;export function set(s:Host){server=s;}export function later(){server.registerSettings(def);}',
+    second:'export function wire(options:unknown,server:Host){server.registerSettings(def);}',
+    helper:'export function wire(server:Host){const {handle:h}=server;h(route,fn);}',
+  };
+  for(const [name,body] of Object.entries(shapes))put('server/'+name+'.ts',host+body);
+  put('index.server.ts',host+'export default function contribute({handle,registerSettings}:Host){registerSettings(def);handle(route,fn);}');
+  const hits=run(root,'S3').findings.filter(h=>h.reason==='REGISTRATION_OUTSIDE_OUTLET');
+  for(const name of ['index.server.ts','server/field.mjs',...Object.keys(shapes).map(key=>'server/'+key+'.ts')]){
+    assert.ok(hits.some(h=>h.file==='stage/terminal-chat/'+name),name);
+  }
+});
+
+test('IMPLICIT_ANY enables the entire existing TS entry after a one-byte change',t=>{
+  const {root,put}=fixture(t);
+  const file='index.server.ts';
+  const original=fs.readFileSync(path.join(repo,'stage/terminal-chat',file));
+  put(file,original);
+  assert.equal(run(root,'IMPLICIT_ANY').exit,0);
+  put(file,Buffer.concat([original,Buffer.from('\n')]));
+  const checked=run(root,'IMPLICIT_ANY');
+  assert.equal(checked.exit,1);
+  assert.ok(checked.findings.some(h=>h.file==='stage/terminal-chat/'+file && h.reason==='IMPLICIT_ANY' && h.line===7));
+});
+
+test('IMPLICIT_ANY respects contextual React state and React Native event types',t=>{
+  const {root,put}=fixture(t);
+  put('client/view.tsx',"import {useState} from 'react';import {TextInput} from 'react-native';export function View(){const [,set]=useState<string[]>([]);return <TextInput onChangeText={value=>set(previous=>[...previous,value])}/>;}");
+  const result=run(root,'IMPLICIT_ANY');
+  assert.equal(result.exit,0,JSON.stringify(result.findings));
+});

@@ -9,15 +9,15 @@ const setup="import {DaemonClient as Client} from '../tools/plugin-files/sdk.mjs
 const cases=[
   ['.then', "client.getDaemonStatus().then(state=>state.version);"],
   ['解构别名', "const {getLastServerInfoMessage:read}=client; read();"],
-  ['解构形参', "function read({getDaemonStatus:status}){return status();} read(client);"],
+  ['解构形参', "function read({getDaemonStatus:status}){return status();} read(client);",null,false],
   ['重新赋值', "let active; active=client; active.getDaemonStatus();"],
-  ['跨模块传参', "inspect(client);", "export function inspect(peer){return peer.getDaemonStatus();}"],
+  ['跨模块传参', "inspect(client);", "export function inspect(peer){return peer.getDaemonStatus();}",false],
   ['review4 status 事件', "client.on('status', message=>message.payload.version);"],
   ['全部原始事件', "client.subscribeRawMessages(message=>message.payload);",null,true],
   ['本地同名方法', "const local={getDaemonStatus(){return {version:'local'};}}; local.getDaemonStatus();",null,false],
   ['review4 非版本事件', "client.on('agent_deleted',()=>{});",null,false],
 ];
-for(const [label,body,helper,red=true] of cases)test('返工4-裁定1 SDK 身份 '+label,t=>{
+for(const [label,body,helper,red=true] of cases)test((['解构形参','跨模块传参'].includes(label)?'返工5-裁定3 改期望 ':'')+'返工4-裁定1 SDK 身份 '+label,t=>{
   const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/rework4/fixtures'));
   fs.mkdirSync(parent,{recursive:true});
   const root=fs.mkdtempSync(path.join(parent,'identity-'));

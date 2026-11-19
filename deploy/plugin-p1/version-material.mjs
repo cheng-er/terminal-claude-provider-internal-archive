@@ -28,7 +28,7 @@ function multiplePatchVersions(value) {
 }
 
 export function s2({root,sources,cover,issue}) {
-  const identities=protectedTypes(sources);
+  const identities=protectedTypes(sources,root);
   const stage=new Map([...sources].filter(([file])=>file.startsWith(plugin)));
   const files=[];
   filesIn(path.join(root,plugin),plugin,name=>name.split('/').includes('node_modules'),files);

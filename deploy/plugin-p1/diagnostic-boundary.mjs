@@ -13,7 +13,7 @@ const protocolWriter=plugin+'bridge.mjs';
 const output=/^(?:globalThis\.)?(?:console(?:\.|$)|process\.(?:stderr|emitWarning|_rawDebug)(?:\.|$))|^node:(?:console(?:\.|$)|process\.(?:stderr|emitWarning|_rawDebug)(?:\.|$))/;
 
 export function s3({root,sources,cover,issue,operatorCli}){
-  const identities=protectedTypes(sources),resources=resourceOrigins(sources);
+  const identities=protectedTypes(sources,root),resources=resourceOrigins(sources);
   inspectContract(root,'classifier',issue);
   for(const [file,{source}] of sources){
     if(!file.startsWith(plugin))continue;

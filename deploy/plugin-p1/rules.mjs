@@ -233,4 +233,5 @@ function s5({sources,cover,issue}){
 }
 import {a2,a3,a4,a5,s2} from './boundaries.mjs';
 import {classify} from './plugin-graph.mjs';
-export const implementations={A1:a1,A2:a2,A3:a3,A4:a4,A5:a5,S1:s1,S2:s2,S3:s3,S5:s5,UNCLASSIFIED_MODULE:classify};
+import {checkImplicitAny} from './protected-types.mjs';
+export const implementations={A1:a1,A2:a2,A3:a3,A4:a4,A5:a5,S1:s1,S2:s2,S3:s3,S5:s5,IMPLICIT_ANY:checkImplicitAny,UNCLASSIFIED_MODULE:classify};

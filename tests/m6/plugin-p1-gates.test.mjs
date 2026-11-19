@@ -121,7 +121,7 @@ test('A5 rejects missing or form-supplied roots and denies settings writer capab
   write(root,'index.server.ts',wiring+'registerHostSettings(server);');
   write(root,'server/host-settings.ts',"import fs from 'node:fs';export function registerHostSettings(server){server.registerSettings({});fs.writeFileSync('fixture','synthetic');}");result(root,'A5',1,'SETTINGS_ACTIVATION_WRITE');
 });
-test('S2 keeps host qualification, integrity and private identity independent (synthetic only)',async context=>{
+test('返工5-裁定3 改期望 S2 keeps host qualification, integrity and private identity independent (synthetic only)',async context=>{
   const contract="export function qualify({version,required,identity,intact,abi}){const match=/^0[.]16[.]([0-9]+)$/.exec(version); const available=!!match && Number(match[1])>=2 && required && identity && intact;return {available,write:available && abi};}";
   const root=tree(context,{'paseo-plugin.json':'{"requirements":{"paseo":">=0.16.2 <0.17.0"}}','startup-checks.mjs':contract});
   result(root,'S2',0);
@@ -133,7 +133,9 @@ test('S2 keeps host qualification, integrity and private identity independent (s
   write(root,'paseo-plugin.json','{"requirements":{"paseo":"0.16.2"}}');result(root,'S2',1,'HOST_RANGE_REQUIRED');
   write(root,'tools/plugin-files/sdk.mjs','export class DaemonClient {}');
   write(root,'index.server.ts',"import {ok} from './startup-checks.mjs';import {DaemonClient} from './tools/plugin-files/sdk.mjs';ok(new DaemonClient());");
-  write(root,'startup-checks.mjs','export function ok(peer,sdkVersion){const daemonVersion=peer.getLastServerInfoMessage()?.version;return daemonVersion===sdkVersion;}');result(root,'S2',1,'VERSION_MATERIAL_OUTSIDE_GATE');
+  write(root,'startup-checks.mjs','export function ok(peer,sdkVersion){const daemonVersion=peer.getLastServerInfoMessage()?.version;return daemonVersion===sdkVersion;}');
+  write(root,'paseo-plugin.json','{"requirements":{"paseo":">=0.16.2 <0.17.0"}}');
+  result(root,'S2',0);
 });
 test('CLI returns 2 for no coverage, malformed input, bad flags',context=>{
   const root=tree(context,{'bridge.mjs':'export {};'});

@@ -5,9 +5,9 @@ import test from 'node:test';
 import {run} from '../../deploy/plugin-p1/check.mjs';
 
 const cases = [
-  ['review2 S2-renamed-vars', 'export function ok(client,expected){const actual=client.getLastServerInfoMessage()?.version;return expected===actual;}',1],
-  ['review2 S2-info-version', "const SDK_VERSION='0.16.2';export function ok(client){const info=client.getLastServerInfoMessage();if(info.version!==SDK_VERSION)throw Error('x');}",1],
-  ['review2 S2-orig-names', 'export function ok(client,vendor){const daemon=client.getLastServerInfoMessage()?.version;return daemon!==vendor;}',1],
+  ['返工5-裁定3 改期望 review2 S2-renamed-vars', 'export function ok(client,expected){const actual=client.getLastServerInfoMessage()?.version;return expected===actual;}',0],
+  ['返工5-裁定3 改期望 review2 S2-info-version', "const SDK_VERSION='0.16.2';export function ok(client){const info=client.getLastServerInfoMessage();if(info.version!==SDK_VERSION)throw Error('x');}",0],
+  ['返工5-裁定3 改期望 review2 S2-orig-names', 'export function ok(client,vendor){const daemon=client.getLastServerInfoMessage()?.version;return daemon!==vendor;}',0],
   ['返工4-裁定1 改期望 自加 S2 nested destructuring through helper', 'function pick({serverInfo:{version:out}}){return out} export async function read(c){return pick(await c.getStatus());}',0],
   ['返工4-裁定1 改期望 自加 S2 reassigned binding', "export async function read(c){let a;a=await c.handshake();const b=a;return b['version'];}",0],
   ['自加 S2 imported SDK constant alias', "import {CLIENT_VERSION as stamp} from '@getpaseo/client';export default stamp;",1],
@@ -16,7 +16,7 @@ const cases = [
   ['自加 S2 re-exported constant', "export {VERSION as artifactTag} from '@getpaseo/client';",1],
   ['自加 S2 manifest host range', "import config from '../paseo-plugin.json'; const {requirements:{paseo:range}}=config; export default range;",1],
   ['自加 S2 unrelated DTO', 'export const read=record=>record.version;',0],
-  ['自加 S2 check through a second module', "import {take} from './detail'; export const read=c=>take(c.getLastServerInfoMessage());",1,undefined,'export function take(value){return value.version;}'],
+  ['返工5-裁定3 改期望 自加 S2 check through a second module', "import {take} from './detail'; export const read=c=>take(c.getLastServerInfoMessage());",0,undefined,'export function take(value){return value.version;}'],
   ['review2 S2-range-exact', 'export {};',1,'>=0.16.2 <=0.16.2'],
   ['自加 S2 open endpoints pin one patch', 'export {};',1,'>0.16.1 <0.16.3'],
   ['自加 S2 range spans two patches', 'export {};',0,'>=0.16.2 <=0.16.3'],

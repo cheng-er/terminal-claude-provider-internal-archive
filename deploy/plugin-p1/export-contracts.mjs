@@ -37,6 +37,7 @@ export function inspectContract(root,kind,issue,sources=new Map(),override){
   }
   const name=target+'.contract-check.ts';
   const options={allowJs:true,checkJs:true,strict:true,noEmit:true,skipLibCheck:true,resolveJsonModule:true,
+    paths:{'@getpaseo/plugin/server':[path.join(import.meta.dirname,'node_modules/@getpaseo/plugin/dist/server/index.d.ts')]},
     types:['node'],typeRoots:[path.join(import.meta.dirname,'node_modules/@types')],
     allowImportingTsExtensions:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler};
   const host=ts.createCompilerHost(options);

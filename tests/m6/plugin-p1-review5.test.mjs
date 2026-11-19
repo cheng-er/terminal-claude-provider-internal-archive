@@ -9,6 +9,8 @@ import {review5} from './fixtures/plugin-p1-review5.mjs';
 const repo=path.resolve(import.meta.dirname,'../..'),prefix='stage/terminal-chat/';
 const parent=process.env.PLUGIN_P1_TEST_ROOT??path.join(repo,'../runs/rework5/fixtures');
 const approved=new Set(['S2-r5-n5-callback-param','S3-x-body-destructure','S3-x-optional-call']);
+const anyReceivers=new Set(['S2-r5-n6-lazy-nullish-assign','S3-r5-n1-host-this-field-mjs','S3-r5-n2-host-ts-param-property',
+  'S3-r5-n3-entry-param-destructure','S3-r5-n6-helper-receives-host-object','S3-r5-n7-host-module-variable','S3-x-helper-second-param']);
 let root;
 before(()=>{
   fs.mkdirSync(parent,{recursive:true});
@@ -21,7 +23,7 @@ after(()=>{if(root)fs.rmSync(root,{force:true,recursive:true});});
 const control=new Map();
 const key=f=>[f.file,f.reason,f.line].join('|');
 for(const c of review5){
-  test((approved.has(c.id)?'返工5-裁定2 改期望 ':'')+c.id,()=>{
+  test((anyReceivers.has(c.id)?'返工5-裁定3 改期望 ':approved.has(c.id)?'返工5-裁定2 改期望 ':'')+c.id,()=>{
     const files=Object.entries(c.files).map(([relative,body])=>{
       const file=prefix+relative,absolute=path.join(root,file);
       return {file,absolute,body,original:fs.existsSync(absolute)?fs.readFileSync(absolute):null};
@@ -45,7 +47,7 @@ for(const c of review5){
       }
       const actual=hits().filter(f=>!control.get(id).has(key(f)));
       if(c.id.includes('erasure'))assert.ok(actual.some(f=>f.reason==='PROTECTED_TYPE_ERASED'),JSON.stringify(actual));
-      assert.equal(actual.length>0,approved.has(c.id)?false:Boolean(c.expect),JSON.stringify(actual));
+      assert.equal(actual.length>0,(approved.has(c.id)||anyReceivers.has(c.id))?false:Boolean(c.expect),JSON.stringify(actual));
     }finally{
       for(const e of files){
         if(e.original===null)fs.rmSync(e.absolute,{force:true});else fs.writeFileSync(e.absolute,e.original);
