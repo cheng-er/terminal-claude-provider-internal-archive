@@ -14,7 +14,7 @@ const lockFile = path.join(import.meta.dirname, 'package-lock.json');
 
 // SHA-256 of the canonical manifest content without its build timestamp
 // (`generatedAt`). A reviewed rebuild keeps this value unchanged.
-export const ARTIFACT_MANIFEST_ANCHOR = '4bef97108f43e4e7e65b106d230f78a92349c44a68fdcfdc7fce551bb75d9a2c';
+export const ARTIFACT_MANIFEST_ANCHOR = '6aaf84022d914f865f2143479fa28a578fc375a4c82dc8f0e5c5bc6402f45fa9';
 
 let cached;
 

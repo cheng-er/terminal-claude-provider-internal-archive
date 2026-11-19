@@ -365,7 +365,8 @@ try {
   verifyInstalled(locked, install);
   const closure = installClosure(install, locked);
   const artifact = manifestFor(lock, lockBytes, closure);
-  if (manifestDigest(artifact) !== ARTIFACT_MANIFEST_ANCHOR) fail('rebuilt manifest digest differs from the reviewed anchor in sdk-artifact.mjs; update the anchor only in a reviewed SDK upgrade');
+  const digest = manifestDigest(artifact);
+  if (digest !== ARTIFACT_MANIFEST_ANCHOR) fail(`rebuilt manifest digest ${digest} differs from the reviewed anchor in sdk-artifact.mjs; update the anchor only in a reviewed SDK upgrade`);
   writeArtifact(out, artifact, closure);
   console.log(JSON.stringify({built: out, clientVersion: artifact.clientVersion, packages: artifact.packages.length, files: artifact.fileCount, bytes: artifact.byteCount, excludedOptionalPeers: artifact.excludedOptionalPeers}));
 } finally {
