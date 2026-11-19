@@ -24,8 +24,19 @@ export function filesIn(dir, prefix, skip, files) {
 export function inventory(root) {
   const files = [];
   const excluded = new Set(['sdk/node_modules','vendor/node_modules']);
-  filesIn(path.join(root,plugin), '', name => excluded.has(name), files);
+  const directory=path.join(root,plugin);
+  if(fs.realpathSync(directory)!==path.join(fs.realpathSync(root),'stage','terminal-chat'))throw Error('linked source root');
+  filesIn(directory, '', name => excluded.has(name), files);
   const local = files.filter(name => /\.(?:[cm]?[jt]sx?)$/.test(name)).map(name => plugin+name);
+  const manifestFile=path.join(root,'deploy/candidate-manifest.json');
+  if(fs.existsSync(manifestFile)){
+    const catalog=JSON.parse(fs.readFileSync(manifestFile,'utf8')).files;
+    if(!catalog||Array.isArray(catalog)||typeof catalog!=='object')throw Error('candidate inventory');
+    for(const name of Object.keys(catalog)){
+      if(!/\.(?:[cm]?[jt]sx?)$/.test(name)||[...excluded].some(base=>name.startsWith(base+'/')))continue;
+      if(!files.includes(name))throw Error('missing candidate source');
+    }
+  }
   const deploy = path.join(root,'deploy');
   if (fs.existsSync(deploy)) {
     const maintenance = fs.readdirSync(deploy,{withFileTypes:true}).filter(ent => ent.isFile() && /\.mjs$/.test(ent.name) && !/(?:\.test|^d2-|^audit-|test-support|run-tests|^check-plugin-p1)/.test(ent.name));

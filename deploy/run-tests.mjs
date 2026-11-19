@@ -9,6 +9,9 @@ if(evidence&&fs.existsSync(evidence))throw Error('EVIDENCE_ROOT_MUST_BE_FRESH');
 const legacy=path.join(import.meta.dirname,'../artifacts/m6-d1/synthetic-evidence'),scratch=path.resolve(process.env.M6_D1_TEST_SCRATCH ?? 'D:/CCSwitch/tmp/m6-d1');
 const dirs=()=>fs.existsSync(scratch)?fs.readdirSync(scratch).sort():[];
 function evidenceTree(root){const out={};if(!fs.existsSync(root))return out;for(const e of fs.readdirSync(root,{withFileTypes:true})){const f=path.join(root,e.name);if(e.isDirectory())Object.assign(out,evidenceTree(f));else out[f]=createHash('sha256').update(fs.readFileSync(f)).digest('hex');}return out;}
+const gate=spawnSync(process.execPath,[path.join(import.meta.dirname,'check-plugin-p1.mjs')],{stdio:'inherit',windowsHide:true});
+if(gate.error)throw gate.error;
+if(gate.status!==0)process.exit(gate.status??2);
 const beforeRoots=dirs(),beforeEvidence=evidenceTree(legacy);
 const env={...process.env,M6_TLS_SHORT_ROOT:'1'};for(const k of Object.keys(env))if(/^(PASEO_|TERMINAL_CHAT_|CLAUDE_|GIT_)/i.test(k))delete env[k];delete env.M6_D1_EVIDENCE_ROOT;
 if(evidence)env.M6_D1_EVIDENCE_ROOT=evidence;

@@ -1,6 +1,6 @@
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+
 
 export async function main(args) {
   try {

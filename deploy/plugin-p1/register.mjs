@@ -16,7 +16,7 @@ for(const rule of rules){
     const blob=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
     const baseline=refs.find(([,map])=>map.get(file)===blob)?.[0];
     if(!baseline){pending.push({rule,file,line,reason,site,hash});continue;}
-    const deadline=file.startsWith('deploy/')||/migration|rollback|deployment/.test(file)?'T5':/takeover|traditional|viewer|native-mcp|plugin\/server\/registry/.test(file)?'T4':'T3';
+    const deadline=file.startsWith('deploy/')||/migration|rollback|deployment/.test(file)?'T5':rule==='A3' && reason==='RETIRED_COMMAND'||/takeover|traditional|viewer|native-mcp|plugin\/server\/registry/.test(file)?'T4':'T3';
     entries.push({rule,file,line,site,hash,reason,baseline,owner:deadline+' 实施方',deadline,approval:'主会话 11-19 第二轮任务单预批（未改旧点）'});
   }
 }

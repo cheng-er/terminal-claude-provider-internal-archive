@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
+import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {run,validateRegistry} from '../../deploy/plugin-p1/check.mjs';
@@ -57,6 +57,7 @@ test('S3 disallows unbounded error output and rereading error.name',context=>{
   result(root,'S3',1,'UNTRUSTED_ERROR_NAME');
   write(root,'server/host-settings.ts','function report(err: Error){console.warn(err.stack);}');
   result(root,'S3',1,'RAW_EXCEPTION');
+  write(root,'server/host-settings.ts','const body={...process.env};');result(root,'S3',1,'UNBOUNDED_OBJECT');
   write(root,'server/host-settings.ts','const pendingError = redactText(read.error, home);');
   result(root,'S3',1,'FREE_TEXT_DIAGNOSTIC');
 });
@@ -82,6 +83,44 @@ test('registry rejects duplicates, stale, modified and expired instances',contex
   write(root,'bridge.mjs','// legacy\nexport const changed=true;');
   assert.ok(run(root,'S5',{registry:[entry],apply:true}).findings.some(row=>row.reason==='STALE_REGISTRATION'));
   write(root,'bridge.mjs','export {};');assert.equal(run(root,'S5',{registry:[entry],apply:true}).exit,1);
+});
+test('A2 refuses private entry imports, aliases and unguarded adapters',context=>{
+  const root=tree(context,{'server/provider.ts':"import {runAcpProvider} from '@getpaseo/plugin/server/acp';"});
+  result(root,'A2',0);write(root,'server/provider.ts',"import {DaemonClient as Wire} from '@getpaseo/client/dist/daemon-client.js'; new Wire();");
+  result(root,'A2',1,'PRIVATE_SDK_EDGE');result(root,'A2',1,'PRIVATE_HOST_CALL');
+  write(root,'server/provider.ts','export {};');write(root,'runtime/paseo-private-adapter.mjs','export function openPrivateAdapter(){return undefined;}');
+  result(root,'A2',1,'ADAPTER_GUARDS');
+});
+test('A3 rejects proxy, private card withdrawal and retired input',context=>{
+  const root=tree(context,{'hook.mjs':"emit({type:'session.permission_resolved'});"});
+  result(root,'A3',0);write(root,'native-mcp.mjs','https.createServer();');
+  result(root,'A3',1,'CUSTOM_MCP_PROXY');write(root,'hook.mjs',"sink.write(term,'\\r'); register('/show-terminal'); client.respondToPermissionAndWait();");
+  for(const reason of ['KEY_INPUT_CAPABILITY','RETIRED_COMMAND','APPROVAL_WITHOUT_HOOK'])result(root,'A3',1,reason);
+});
+test('A4 distinguishes own JSON, host writes, and rollback of the entire registry',context=>{
+  const root=tree(context,{'state.mjs':"writeFile(join(stateRoot,'managed','s.json'),data);"});
+  result(root,'A4',0);write(root,'state.mjs',"const agents=join(home,'.paseo','agents'); const file=join(agents,id); writeFile(file,data);");
+  result(root,'A4',1,'HOST_INTERNAL_WRITE');write(root,'deploy/engine.mjs','const old=t.originalRegistry[name];');
+  result(root,'A4',1,'RESTORE_STALE_TREE');
+  write(root,'server/legacy-history.ts','fs.writeFileSync(file,data);');result(root,'A4',1,'READ_ONLY_WRITER');
+});
+test('A5 rejects missing or form-supplied roots and denies settings writer capabilities',context=>{
+  const root=tree(context,{'index.server.ts':"import {runtime} from './server/trusted-bootstrap';registerHostSettings(server,{protectedRoots:runtime.protectedRoots});"});
+  result(root,'A5',0);write(root,'index.server.ts','registerHostSettings(server);');result(root,'A5',1,'MISSING_TRUSTED_ROOTS');
+  write(root,'index.server.ts','const runtime=form;registerHostSettings(server,{protectedRoots:runtime.protectedRoots});');result(root,'A5',1,'MISSING_TRUSTED_ROOTS');
+  write(root,'server/host-settings.ts','activateRuntime(pending);');result(root,'A5',1,'SETTINGS_ACTIVATION_WRITE');
+});
+test('S2 keeps host qualification, integrity and private identity independent (synthetic only)',async context=>{
+  const contract="export function qualify({version,required,identity,intact,abi}){const match=/^0[.]16[.]([0-9]+)$/.exec(version); const available=!!match && Number(match[1])>=2 && required && identity && intact;return {available,write:available && abi};}";
+  const root=tree(context,{'paseo-plugin.json':'{"requirements":{"paseo":">=0.16.2 <0.17.0"}}','startup-checks.mjs':contract});
+  result(root,'S2',0);
+  const {qualify}=await import(pathToFileURL(path.join(root,prefix,'startup-checks.mjs')));
+  const control={version:'0.16.2',required:true,identity:true,intact:true,abi:true};
+  for(const [changes,available,writeAllowed] of [[{},true,true],[{version:'0.16.3'},true,true],[{required:false},false,false],[{version:'0.17.0'},false,false],[{version:'0.16.3-beta.1'},false,false],[{identity:false},false,false],[{abi:false},true,false],[{intact:false},false,false]]){
+    assert.deepEqual(qualify({...control,...changes}),{available,write:writeAllowed});
+  }
+  write(root,'paseo-plugin.json','{"requirements":{"paseo":"0.16.2"}}');result(root,'S2',1,'HOST_RANGE_REQUIRED');
+  write(root,'startup-checks.mjs','const ok=daemonVersion===sdkVersion;');result(root,'S2',1,'EXACT_HOST_SDK_COUPLING');
 });
 test('CLI returns 2 for no coverage, malformed input, bad flags',context=>{
   const root=tree(context,{'bridge.mjs':'export {};'});
