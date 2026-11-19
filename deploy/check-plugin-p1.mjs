@@ -20,7 +20,10 @@ export async function main(args) {
     for (const notice of result.notices) console.log(JSON.stringify(notice));
     return result.exit;
   } catch (error) {
-    console.error(error.code === 'P1_PARSER' ? error.message : 'plugin-p1: invalid input, unreadable source or invalid must-clear list or Git history');
+    const reasons=new Map([['phase moved backwards','PHASE_REGRESSION'],['invalid phase','INVALID_PHASE'],
+      ['invalid must-clear item or deadline','INVALID_ITEM_OR_DEADLINE'],['missing candidate source','MISSING_CANDIDATE_SOURCE'],
+      ['syntax','INVALID_SOURCE_SYNTAX'],['arguments','INVALID_ARGUMENTS'],['rule','UNKNOWN_RULE']]);
+    console.error(error.code==='P1_PARSER'?error.message:'plugin-p1: '+(reasons.get(error.message)??'INPUT_OR_GIT_ERROR'));
     return 2;
   }
 }

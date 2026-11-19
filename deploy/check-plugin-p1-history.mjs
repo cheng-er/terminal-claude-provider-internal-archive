@@ -4,7 +4,12 @@ import {spawnSync} from 'node:child_process';
 import {inputDigest,observe} from './plugin-p1/history-observe.mjs';
 import {run} from './plugin-p1/check.mjs';
 
-const work=path.resolve(import.meta.dirname,'..'),base=path.resolve(work,'../runs/rework2/history');
+const work=path.resolve(import.meta.dirname,'..');
+const args=process.argv.slice(2);
+if(args.length && (args.length!==2 || args[0]!=='--output-dir' || !args[1]))throw Error('expected --output-dir PATH');
+const parent=path.resolve(work,'../runs');
+fs.mkdirSync(parent,{recursive:true});
+const base=args.length?path.resolve(args[1]):fs.mkdtempSync(path.join(parent,'p1-history-'));
 function execute(program,args,options={}){
   const result=spawnSync(program,args,{cwd:work,encoding:'utf8',windowsHide:true,...options});
   if(result.error||result.status!==0)throw Error(program+' failed');
@@ -34,7 +39,7 @@ for(const [id,ref,rule,file,reason,line] of cases){
     const tar=root+'.tar';
     const selection=['stage/terminal-chat','deploy'];
     execute('git',['archive','--format=tar','-o',tar,product,'--',...selection]);
-    execute('tar',['-xf',tar,'-C',root]);
+    execute('tar',['-xf','../'+path.basename(tar)],{cwd:root});
     const expected=execute('git',['ls-tree','-r','--name-only','-z',product,'--',...selection]).split('\0').filter(Boolean);
     for(const name of expected)if(!fs.statSync(path.join(root,name)).isFile())throw Error('archive incomplete');
     fs.unlinkSync(tar);archives.set(product,root);

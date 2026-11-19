@@ -36,6 +36,6 @@ for (const [name, code, expected, range='>=0.16.2 <0.17.0', other] of cases) {
     const result=run(root,'S2');
     assert.equal(result.exit,expected,JSON.stringify(result));
     if(expected) assert.ok(result.findings.some(hit=>hit.rule==='S2' &&
-      hit.file.endsWith(other?'/detail.ts':name.includes('range-exact')||name.includes('endpoints')?'/paseo-plugin.json':'/main.ts')));
+      hit.file.endsWith(name.includes('range-exact')||name.includes('endpoints')?'/paseo-plugin.json':'/main.ts')));
   });
 }

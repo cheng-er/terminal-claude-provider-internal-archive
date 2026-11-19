@@ -12,6 +12,9 @@ function evidenceTree(root){const out={};if(!fs.existsSync(root))return out;for(
 const gate=spawnSync(process.execPath,[path.join(import.meta.dirname,'check-plugin-p1.mjs')],{stdio:'inherit',windowsHide:true});
 if(gate.error)throw gate.error;
 if(gate.status!==0)process.exit(gate.status??2);
+const sdk=spawnSync(process.execPath,[path.join(import.meta.dirname,'../stage/terminal-chat/tools/build-sdk.mjs'),'--check'],{stdio:'inherit',windowsHide:true});
+if(sdk.error)throw sdk.error;
+if(sdk.status!==0)process.exit(sdk.status??2);
 const beforeRoots=dirs(),beforeEvidence=evidenceTree(legacy);
 const env={...process.env,M6_TLS_SHORT_ROOT:'1'};for(const k of Object.keys(env))if(/^(PASEO_|TERMINAL_CHAT_|CLAUDE_|GIT_)/i.test(k))delete env[k];delete env.M6_D1_EVIDENCE_ROOT;
 if(evidence)env.M6_D1_EVIDENCE_ROOT=evidence;

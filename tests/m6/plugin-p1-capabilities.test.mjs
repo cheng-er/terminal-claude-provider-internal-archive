@@ -2,6 +2,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import {baseFiles} from './fixtures/plugin-p1-review2.mjs';
 import {run} from '../../deploy/plugin-p1/check.mjs';
 
 const cases=[
@@ -31,6 +32,11 @@ for(const [rule,file,code,expected] of cases){
     fs.mkdirSync(path.join(root,'stage/terminal-chat'),{recursive:true});
     const relative=file.startsWith('deploy/')?file:'stage/terminal-chat/'+file;
     const dest=path.join(root,relative);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,code);
+    if(rule==='S1')for(const [name,body] of Object.entries(baseFiles)){
+      if(!['sdk.mjs','vendor-version.mjs','package-lock.json'].includes(name)&&!name.startsWith('sdk/'))continue;
+      const dest=path.join(root,'stage/terminal-chat',name==='sdk.mjs'?'tools/plugin-files/sdk.mjs':name);
+      fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,body);
+    }
     const result=run(root,rule);
     assert.equal(result.exit,expected,JSON.stringify(result));
     if(expected)assert.ok(result.findings.some(row=>row.file===relative&&row.rule===rule));

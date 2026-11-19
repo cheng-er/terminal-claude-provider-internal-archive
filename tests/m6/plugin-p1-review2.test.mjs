@@ -18,7 +18,12 @@ for(const [id,rule,description,extra,expected] of cases){
     const root=fs.mkdtempSync(path.join(parent,'review2-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
     const relative=name=>name.startsWith('deploy/')?name:'stage/terminal-chat/'+name;
-    for(const [file,code] of Object.entries({...baseFiles,...extra})){
+    const fixture={...baseFiles,...extra};
+    if(rule==='S1'){
+      fixture['tools/plugin-files/sdk.mjs']??=baseFiles['sdk.mjs'];
+      if(!Object.hasOwn(extra,'sdk.mjs'))delete fixture['sdk.mjs'];
+    }
+    for(const [file,code] of Object.entries(fixture)){
       if(code===null)continue;
       const dest=path.join(root,relative(file));
       fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,code);

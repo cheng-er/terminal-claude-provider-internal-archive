@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {inventory,plugin,sha,ts} from './scan.mjs';
+import {s2 as historicalVersions} from './historical-versions.mjs';
+import {s3 as historicalDiagnostics} from './historical-diagnostics.mjs';
 import {implementations} from './rules.mjs';
-import {approvedFiles,auditFile,blobId,currentPhase,history,phases,recordKey} from './git-authority.mjs';
+import {approvedFiles,auditFile,blobId,currentPhase,history,phases,recordKey,pointKey} from './git-authority.mjs';
 
 export const rules = Object.keys(implementations);
 const ownRoot = fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url)));
@@ -34,38 +36,62 @@ function fingerprint(source,pos,reason,bytes) {
   return sha(JSON.stringify([reason,node.getText(source)]));
 }
 
+function indexCurrentBlobs(root,sources){
+  const paths=new Map();
+  function walk(relative){
+    const dir=path.join(root,relative);
+    if(!fs.existsSync(dir))return;
+    for(const ent of fs.readdirSync(dir,{withFileTypes:true})){
+      const name=relative+'/'+ent.name;
+      if(ent.isDirectory())walk(name);
+      else if(ent.isFile()){
+        const id=sources.get(name)?.blob??blobId(fs.readFileSync(path.join(root,name)));
+        if(!paths.has(id))paths.set(id,[]);
+        paths.get(id).push(name);
+      }
+    }
+  }
+  walk('stage/terminal-chat');walk('deploy');
+  return paths;
+}
+
 export function run(root,selected,options={}) {
   const prior = history(ownRoot);
   const actual = currentPhase(ownRoot,prior);
   const phase = options.phase??actual;
   if (!phases.includes(phase) || phases.indexOf(phase)<phases.indexOf(actual)) throw Error('invalid phase');
-  const entries = JSON.parse(fs.readFileSync(new URL('./must-clear.json',import.meta.url)));
+  const entries = options.entries??JSON.parse(fs.readFileSync(new URL('./must-clear.json',import.meta.url)));
   validateList(entries,prior);
   const authority = {mustClear:auditFile(ownRoot,listName,entries.length)};
   options.reportAuthority?.(authority);
   const baselines = approvedFiles(ownRoot);
   const sources = inventory(root);
   const findings=[], notices=[], rows=[];
-  let indeterminate=false;
+  let indeterminate=false,blobPaths;
   for (const rule of selected?[selected]:rules) {
     const items=options.historical?[]:entries.filter(entry=>entry.rule===rule);
+    const active=new Set(items.map(pointKey));
+    const removed=options.historical?[]:[...prior.records.values()].filter(({entry})=>entry.rule===rule&&!active.has(pointKey(entry)));
+    const monitored=[...items,...removed.map(record=>record.entry)];
     const matched=new Set(), seen=new Set(), sites=new Set();
     const start=findings.length;
     const issue=(file,pos,reason,chain=[file])=>{
       const source=sources.get(file);
       const bytes=source||!fs.existsSync(path.join(root,file))?undefined:fs.readFileSync(path.join(root,file));
       const old=baselines.get(file)?.has(source?.blob??(bytes && blobId(bytes)));
-      const candidates=items.filter(entry=>entry.file===file && entry.reason===reason);
+      const candidates=monitored.filter(entry=>entry.file===file && entry.reason===reason);
       const line=source?source.source.getLineAndCharacterOfPosition(pos).line+1:1;
-      let due;
+      let due,removedLive=false;
       if (candidates.length) {
         const mark=fingerprint(source?.source,pos,reason,bytes);
         for (const item of candidates) if (item.fingerprint===mark) {
           matched.add(item);
+          if(!active.has(pointKey(item)))removedLive=true;
           if (phases.indexOf(phase)>=phases.indexOf(item.deadline)) due=item.deadline;
         }
       }
-      if (!options.historical && old && !due) return false;
+      if(removedLive)reason='LIVE_MUST_CLEAR_REMOVED';
+      if (!options.historical && old && !due && !removedLive) return false;
       const site=sha(JSON.stringify([rule,file,pos,reason,chain]));
       if (!sites.has(site)) {
         sites.add(site);
@@ -73,8 +99,31 @@ export function run(root,selected,options={}) {
       }
       return true;
     };
-    implementations[rule]({root,sources,cover:file=>seen.add(file),issue,plugin,
-      uncertain:(file,pos,reason)=>{if(issue(file,pos,reason))indeterminate=true;}});
+    const context={root,sources,cover:file=>seen.add(file),issue,plugin,approved:file=>baselines.has(file),historical:options.historical,
+      uncertain:(file,pos,reason)=>{if(issue(file,pos,reason))indeterminate=true;}};
+    if(options.historical && rule==='S3')historicalDiagnostics(context);
+    else if(options.historical && rule==='S2')historicalVersions(context);
+    else implementations[rule](context);
+    if(!options.historical && rule==='S2'){
+      const exact=new Set(monitored.filter(item=>item.reason==='EXACT_HOST_SDK_COUPLING').map(item=>item.file));
+      if(exact.size)historicalVersions({...context,sources:new Map([...sources].filter(([name])=>exact.has(name))),cover(){},
+        issue:(file,pos,reason)=>{if(reason==='EXACT_HOST_SDK_COUPLING')issue(file,pos,reason);}});
+    }
+    for(const record of options.historical?[]:prior.records.values()){
+      const item=record.entry;
+      if(item.rule!==rule||fs.existsSync(path.join(root,item.file)))continue;
+      if(!record.blobs.size)continue;
+      blobPaths??=indexCurrentBlobs(root,sources);
+      const moved=[...record.blobs].flatMap(id=>blobPaths.get(id)??[]);
+      for(const file of moved){
+        if(active.has(pointKey(item))){
+          const entry=items.find(v=>pointKey(v)===pointKey(item));
+          matched.add(entry);
+          if(phases.indexOf(phase)<phases.indexOf(entry.deadline))continue;
+        }
+        findings.push({rule,file,line:item.line,reason:active.has(pointKey(item))?'MUST_CLEAR_MOVED':'LIVE_MUST_CLEAR_REMOVED',original:item.file});
+      }
+    }
     for (const item of items) if (!matched.has(item)) notices.push({action:'REMOVE_RESOLVED_ITEM',...item});
     rows.push({rule,covered:seen.size,violations:findings.length-start});
   }

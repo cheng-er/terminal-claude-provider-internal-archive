@@ -33,7 +33,7 @@ test('A1 follows re-exports and type-only edges across bundle sides',context=>{
   write(root,'shared/common.ts',"export type { Value } from '../server/private';");
   result(root,'A1',1,'BUNDLE_BOUNDARY');
   write(root,'shared/common.ts',"export const value=import(process.env.MODULE);");
-  result(root,'A1',1,'DYNAMIC_EDGE');
+  assert.ok(run(root,'S1').findings.some(hit=>hit.reason==='UNRESOLVED_LOAD_TARGET'));
 });
 test('S1 authenticates actual closure and requires verifier before import',context=>{
   const root=tree(context,{});
@@ -44,13 +44,13 @@ test('S1 authenticates actual closure and requires verifier before import',conte
   write(root,'sdk/manifest.json',JSON.stringify(manifest));write(root,'sdk/'+member,'export default 1;');write(root,'package-lock.json',lock);
   write(root,'vendor-version.mjs',"export const ARTIFACT_MANIFEST_ANCHOR='"+sha(JSON.stringify(stable(manifest)))+"';export function readSdkArtifact(){}");
   const loader="import {join as combine} from 'node:path'; import {pathToFileURL as url} from 'node:url'; import {readSdkArtifact as verify} from './vendor-version.mjs'; function location(base,entry){return url(combine(base,entry)).href;} export async function open(base){verify({root:base,fresh:true}); return import(location(base,'node_modules/@getpaseo/client/index.js'));}";
-  write(root,'sdk.mjs',loader);result(root,'S1',0);
-  write(root,'sdk.mjs',loader.replace('verify({root:base,fresh:true});',''));result(root,'S1',1,'LOAD_BEFORE_VERIFY');
-  write(root,'sdk.mjs',loader+"import proc from 'node:process';const vars=proc.env;await open(vars.SDK);");
+  write(root,'tools/plugin-files/sdk.mjs',loader);result(root,'S1',0);
+  write(root,'tools/plugin-files/sdk.mjs',loader.replace('verify({root:base,fresh:true});',''));result(root,'S1',1,'LOAD_BEFORE_VERIFY');
+  write(root,'tools/plugin-files/sdk.mjs',loader+"import proc from 'node:process';const vars=proc.env;await open(vars.SDK);");
   result(root,'S1',1,'UNBOUND_SDK_ROOT');
-  write(root,'sdk.mjs',loader+"const runtime=process;await open(runtime.env.SDK);");
+  write(root,'tools/plugin-files/sdk.mjs',loader+"const runtime=process;await open(runtime.env.SDK);");
   result(root,'S1',1,'UNBOUND_SDK_ROOT');
-  write(root,'sdk.mjs',loader+"const process={env:{SDK:'fixture'}};await open(process.env.SDK);");
+  write(root,'tools/plugin-files/sdk.mjs',loader+"const process={env:{SDK:'fixture'}};await open(process.env.SDK);");
   result(root,'S1',0);
   for(const changed of [
     loader.replace('function open(base)','function open(base,verify)'),
@@ -58,22 +58,22 @@ test('S1 authenticates actual closure and requires verifier before import',conte
     loader.replace('return import','base=other;return import'),
     loader.replace("location(base,'node_modules/@getpaseo/client/index.js')","location(base,'../other.js')"),
     loader.replace('url(combine(base,entry))','url(entry)')
-  ]){write(root,'sdk.mjs',changed);result(root,'S1',1,'LOAD_BEFORE_VERIFY');}
-  write(root,'sdk.mjs',loader);write(root,'sdk/'+member,'changed');result(root,'S1',1,'SDK_BYTES');
+  ]){write(root,'tools/plugin-files/sdk.mjs',changed);result(root,'S1',1,'LOAD_BEFORE_VERIFY');}
+  write(root,'tools/plugin-files/sdk.mjs',loader);write(root,'sdk/'+member,'changed');result(root,'S1',1,'SDK_BYTES');
   write(root,'sdk/unlisted','extra');result(root,'S1',1,'SDK_FILE_SET');
   write(root,'package-lock.json',JSON.stringify({packages:{}}));result(root,'S1',1,'SDK_LOCK');
   write(root,'vendor-version.mjs','export const ARTIFACT_MANIFEST_ANCHOR="other";');result(root,'S1',1,'SDK_ANCHOR');
 });
-test('S3 disallows unbounded error output and rereading error.name',context=>{
+test('返工3-裁定1 改期望 S3 distinguishes internal values from console output',context=>{
   const root=tree(context,{'index.server.ts':"import './server/host-settings';",'server/host-settings.ts':"function report(error: unknown){return 'PROBE_FAILED';}"});
   result(root,'S3',0);
   write(root,'server/host-settings.ts',"function report(error: Error){return allowed.has(error.name)?error.name:'Other';}");
-  result(root,'S3',1,'UNTRUSTED_ERROR_NAME');
+  result(root,'S3',0);
   write(root,'server/host-settings.ts','function report(err: Error){console.warn(err.stack);}');
-  result(root,'S3',1,'RAW_EXCEPTION');
-  write(root,'server/host-settings.ts','const body={...process.env};');result(root,'S3',1,'UNBOUNDED_OBJECT');
+  result(root,'S3',1,'DIAGNOSTIC_SINK_OUTSIDE_OUTLET');
+  write(root,'server/host-settings.ts','const body={...process.env};');result(root,'S3',0);
   write(root,'server/host-settings.ts','function probe(f){try{f()}catch(problem){const read={error:problem};return redactText(read.error, home);}}');
-  result(root,'S3',1,'RAW_EXCEPTION');
+  result(root,'S3',0);
 });
 test('S5 examines parser trivia, not string, regex or template contents',context=>{
   const root=tree(context,{'bridge.mjs':"#!/usr/bin/env node\nconst url='http://local';const regex=/[/][/]/;const template=`/*not*/`;"});
@@ -131,7 +131,7 @@ test('S2 keeps host qualification, integrity and private identity independent (s
     assert.deepEqual(qualify({...control,...changes}),{available,write:writeAllowed});
   }
   write(root,'paseo-plugin.json','{"requirements":{"paseo":"0.16.2"}}');result(root,'S2',1,'HOST_RANGE_REQUIRED');
-  write(root,'startup-checks.mjs','export function ok(peer,sdkVersion){const daemonVersion=peer.getLastServerInfoMessage()?.version;return daemonVersion===sdkVersion;}');result(root,'S2',1,'EXACT_HOST_SDK_COUPLING');
+  write(root,'startup-checks.mjs','export function ok(peer,sdkVersion){const daemonVersion=peer.getLastServerInfoMessage()?.version;return daemonVersion===sdkVersion;}');result(root,'S2',1,'VERSION_MATERIAL_OUTSIDE_GATE');
 });
 test('CLI returns 2 for no coverage, malformed input, bad flags',context=>{
   const root=tree(context,{'bridge.mjs':'export {};'});

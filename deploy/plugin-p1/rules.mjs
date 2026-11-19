@@ -2,18 +2,45 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {isBuiltin} from 'node:module';
 import {ts,plugin,visit,dependencies,comments,filesIn,sha} from './scan.mjs';
-import {sdkEdges,sdkLoader} from './sdk-edges.mjs';
+import {sdkEdges} from './sdk-edges.mjs';
+import {references,valueReference} from './boundary-references.mjs';
 import {loaderProof} from './verified-loader.mjs';
 
 const suffixes=['','.ts','.tsx','.mjs','.js','.cts','.mts','/index.ts','/index.tsx','/index.mjs','/index.js'];
-function zone(file) {
-  const name=file.slice(plugin.length);
+function zone(file,bundle) {
+  const name=file.slice(bundle.length);
   return /^index\.(client|server)\.[^.]+$/.exec(name)?.[1] ?? /^(shared|server|client)\//.exec(name)?.[1];
 }
-function a1({sources,cover,issue}) {
-  const queue=[...sources.keys()].filter(file=>file.startsWith(plugin) && /^index\.(server|client)\./.test(file.slice(plugin.length))).map(file=>[file]);
+function a1({root,sources,cover,issue,approved}){
+  const roots=new Map();
+  function bundle(file){
+    let dir=path.posix.dirname(file);
+    while((dir+'/').startsWith(plugin) && dir+'/'!==plugin){
+      if(!roots.has(dir))roots.set(dir,Boolean(root && fs.existsSync(path.join(root,dir,'paseo-plugin.json'))));
+      if(roots.get(dir))return dir+'/';
+      dir=path.posix.dirname(dir);
+    }
+    return plugin;
+  }
+  const zoneOf=file=>zone(file,bundle(file));
+  const queue=[...sources.keys()].filter(file=>file.startsWith(plugin) && /^index\.(server|client)\./.test(file.slice(bundle(file).length))).map(file=>[file]);
+  if(root&&fs.existsSync(path.join(root,'deploy/candidate-manifest.json'))){
+    for(const [file,{source}] of sources){
+      if(!file.startsWith(plugin))continue;
+      for(const {spec} of dependencies(source)){
+        if(!spec?.startsWith('.'))continue;
+        const base=path.posix.join(path.posix.dirname(file),spec);
+        if(!base.startsWith(plugin))continue;
+        const options=suffixes.map(ext=>base+ext);
+        if(base.endsWith('.js'))options.push(base.slice(0,-3)+'.ts',base.slice(0,-3)+'.tsx');
+        if(options.some(name=>sources.has(name)||fs.existsSync(path.join(root,name))))continue;
+        const deleted=options.find(name=>approved?.(name));
+        if(deleted){cover(file);issue(deleted,0,'MISSING_DEPENDENCY',[file,deleted]);}
+      }
+    }
+  }
   const connected=new Set(queue.map(chain=>chain[0]));
-  const orphans=[...sources.keys()].filter(file=>file.startsWith(plugin)&&zone(file)&&!connected.has(file));
+  const orphans=[...sources.keys()].filter(file=>file.startsWith(plugin)&&zoneOf(file)&&!connected.has(file));
   const seen=new Set();
   for(let index=0;index<queue.length || orphans.length;index++) {
     if(index===queue.length){
@@ -23,16 +50,33 @@ function a1({sources,cover,issue}) {
     const chain=queue[index],file=chain.at(-1);
     if(seen.has(file))continue;
     seen.add(file);cover(file);
-    const source=sources.get(file).source,side=zone(file);
-    for(const {node,spec} of dependencies(source)){
+    const source=sources.get(file).source,side=zoneOf(file);
+    const edges=dependencies(source);
+    const ref=references(source);
+    visit(source,node=>{
+      if(ts.isCallExpression(node)){
+        const arg=ref.requireArg(node)?.arg;
+        if(arg && ts.isStringLiteralLike(arg))edges.push({node:arg,spec:arg.text});
+      }
+      for(const doc of node.jsDoc??[])visit(doc,type=>{
+        if(ts.isImportTypeNode(type) && ts.isStringLiteralLike(type.argument.literal))edges.push({node:type,spec:type.argument.literal.text});
+      });
+    });
+    for(const entry of source.referencedFiles)edges.push({node:{getStart:()=>entry.pos},spec:entry.fileName});
+    for(const {node,spec} of edges){
       const fail=reason=>issue(file,node.getStart(source),reason,chain);
-      if(spec===null){fail('DYNAMIC_EDGE');continue;}
+      if(spec===null)continue;
       if(spec.startsWith('.')){
         const base=path.posix.normalize(path.posix.join(path.posix.dirname(file),spec));
         const target=suffixes.map(suffix=>base+suffix).find(name=>sources.has(name)) ??
           (/\.js$/.test(base)?[base.slice(0,-3)+'.ts',base.slice(0,-3)+'.tsx'].find(name=>sources.has(name)):null);
-        if(!target || !target.startsWith(plugin)){fail('UNRESOLVED_OR_EXTERNAL');continue;}
-        if(!['shared',side].includes(zone(target))){issue(file,node.getStart(source),'BUNDLE_BOUNDARY',[...chain,target]);continue;}
+        if(!target || !target.startsWith(plugin)){
+          const deleted=suffixes.map(suffix=>base+suffix).find(name=>approved?.(name));
+          if(deleted)issue(deleted,0,'MISSING_DEPENDENCY',[...chain,deleted]);
+          else fail('UNRESOLVED_OR_EXTERNAL');
+          continue;
+        }
+        if(bundle(file)!==bundle(target)||!['shared',side].includes(zoneOf(target))){issue(file,node.getStart(source),'BUNDLE_BOUNDARY',[...chain,target]);continue;}
         queue.push([...chain,target]);
       } else {
         const common=['zod','@getpaseo/plugin'],client=['react','react-native','@getpaseo/plugin/client'],server=['@getpaseo/plugin/server','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider'];
@@ -46,13 +90,42 @@ function canonical(value){
   if(value && typeof value==='object')return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}';
   return JSON.stringify(value);
 }
-function s1({root,sources,cover,issue}){
-  const file=sdkLoader(sources);
+const fixedLoader=plugin+'tools/plugin-files/sdk.mjs';
+const cliLoader=plugin+'native-cli-admission.mjs';
+function s1({root,sources,cover,issue,uncertain,historical}){
+  const file=historical?plugin+'sdk.mjs':fixedLoader;
   for(const [name,{source}] of sources)if(name.startsWith(plugin)){
     cover(name);
-    if(name!==file)sdkEdges(sources,name,source,(node,reason)=>issue(name,node.getStart(source),reason),{sdkOnly:true});
+    if(name===file)continue;
+    const fail=(node,reason)=>issue(name,node.getStart(source),reason);
+    if(historical){sdkEdges(sources,name,source,fail,{sdkOnly:true});continue;}
+    if(name===cliLoader)continue;
+    sdkEdges(sources,name,source,fail,{sdkOnly:true});
+    const ref=references(source);
+    visit(source,node=>{
+      if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node)){
+        const spec=node.moduleSpecifier?.text;
+        if(['vm','node:vm'].includes(spec))fail(node,'DYNAMIC_LOAD_CAPABILITY');
+        if(['worker_threads','node:worker_threads'].includes(spec) &&
+           (node.importClause?.namedBindings?.elements??node.exportClause?.elements??[]).some(el=>(el.propertyName??el.name).text==='Worker'))fail(node,'DYNAMIC_LOAD_CAPABILITY');
+        if(spec && path.posix.normalize(path.posix.join(path.posix.dirname(name),spec))===fixedLoader &&
+           (node.importClause?.namedBindings?.elements??node.exportClause?.elements??[]).some(el=>(el.propertyName??el.name).text==='loadSdkFrom'))fail(node,'UNBOUND_SDK_ROOT');
+      }
+      if(ts.isCallExpression(node)){
+        const required=ref.requireArg(node);
+        const arg=required?required.arg:node.arguments[0];
+        if((required||node.expression.kind===ts.SyntaxKind.ImportKeyword) && (!arg || !ts.isStringLiteralLike(arg)))fail(node,'UNRESOLVED_LOAD_TARGET');
+        if(required && arg && ts.isStringLiteralLike(arg) && /^(?:@getpaseo\/|(?:node:)?vm$)/.test(arg.text))fail(node,'DYNAMIC_LOAD_CAPABILITY');
+      }
+      if(ts.isIdentifier(node) && valueReference(node) || ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node)){
+        if([...ref.origins(node)].some(origin=>/^(?:(?:globalThis\.)?(?:eval|Worker|Function)|node:vm(?:\..*)?|node:worker_threads\.Worker)$/.test(origin)))fail(node,'DYNAMIC_LOAD_CAPABILITY');
+      }
+      if(ts.isStringLiteralLike(node)||ts.isCallExpression(node)||ts.isTemplateExpression(node)||ts.isBinaryExpression(node)){
+        if(/(?:^|\/)(?:sdk(?:\/|$)|vendor\/node_modules(?:\/|$))/.test(ref.path(node)))fail(node,'SDK_ROOT_OUTSIDE_LOADER');
+      }
+    });
   }
-  if(!sources.has(file))return;
+  if(!sources.has(file)){uncertain(file,0,'MISSING_SDK_LOADER');return;}
   cover(file);
   const source=sources.get(file).source;
   const imports=source.statements.filter(ts.isImportDeclaration);
@@ -113,7 +186,7 @@ function s1({root,sources,cover,issue}){
     issue(manifestName,0,'SDK_BYTES');
   }
 }
-import {s3} from './error-bindings.mjs';
+import {s3} from './diagnostic-boundary.mjs';
 function s5({sources,cover,issue}){
   for(const [file,{source}] of sources){
     cover(file);

@@ -6,24 +6,25 @@ import {createHash} from 'node:crypto';
 const directory = 'deploy/plugin-p1/';
 export const phases = ['P1', 'T3', 'T4', 'T5'];
 export const recordKey = entry => JSON.stringify([entry.rule, entry.file, entry.reason]);
+export const pointKey=entry=>JSON.stringify([entry.rule,entry.file,entry.reason,entry.fingerprint]);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function git(root, args, input) {
-  return execFileSync('git', args, {cwd: root, input, windowsHide: true, maxBuffer: 64 * 1024 * 1024});
+  return execFileSync('git', ['--no-replace-objects',...args], {cwd: root, input, windowsHide: true, maxBuffer: 64 * 1024 * 1024});
 }
 
-function readObjects(root, names) {
+function readObjects(root, names, type='blob') {
   if (!names.length) return [];
   const output = git(root, ['cat-file', '--batch'], names.join('\n') + '\n');
   let offset = 0;
-  return names.map(() => {
+  return names.map(name => {
     const end = output.indexOf(10, offset);
     const header = output.toString('utf8', offset, end);
     offset = end + 1;
     if (header.endsWith(' missing')) return null;
-    const match = /^[\da-f]+ blob (\d+)$/.exec(header);
-    if (!match) throw Error('unexpected Git object');
-    const bytes = output.subarray(offset, offset + Number(match[1]));
+    const match = /^([\da-f]+) (\w+) (\d+)$/.exec(header);
+    if (!match || match[2]!==type || (/^[a-f0-9]{40}$/.test(name)&&match[1]!==name)) throw Error('unexpected Git object');
+    const bytes = output.subarray(offset, offset + Number(match[3]));
     offset += bytes.length + 1;
     return bytes;
   });
@@ -32,8 +33,9 @@ function readObjects(root, names) {
 function revisions(root, head, file) {
   const commits = git(root, ['log', '--full-history', '--format=%H', head, '--', file]).toString().trim();
   if (!commits) return [];
-  const names = commits.split(/\s+/).map(commit => commit + ':' + file);
-  return readObjects(root, names).filter(Boolean).map(bytes => JSON.parse(bytes));
+  const refs=commits.split(/\s+/);
+  return readObjects(root,refs.map(ref=>ref+':'+file)).flatMap((bytes,index)=>
+    bytes?[{ref:refs[index],value:JSON.parse(bytes)}]:[]);
 }
 
 function phaseIndex(phase) {
@@ -50,15 +52,23 @@ export function history(root) {
   const top = git(root, ['rev-parse', '--show-toplevel']).toString().trim();
   if (fs.realpathSync(top) !== fs.realpathSync(root)) throw Error('missing checker repository');
   const deadlines = new Map();
-  for (const entries of revisions(root, head, directory + 'must-clear.json')) {
+  const records=new Map();
+  for (const {ref,value:entries} of revisions(root,head,directory+'must-clear.json')) {
+    const files=[...new Set(entries.map(row=>row.file))];
+    const tree=files.length?git(root,['ls-tree','-rz',ref,'--',...files]).toString().split('\0').filter(Boolean):[];
+    const ids=new Map(tree.map(line=>{const [head,name]=line.split('\t');return [name,head.split(' ')[2]];}));
     for (const entry of entries) {
       const id = recordKey(entry);
+      const identity=pointKey(entry);
+      if(!records.has(identity))records.set(identity,{entry,blobs:new Set()});
+      const oid=ids.get(entry.file);
+      if(oid)records.get(identity).blobs.add(oid);
       deadlines.set(id, Math.min(deadlines.get(id) ?? Infinity, phaseIndex(entry.deadline)));
     }
   }
   const priorPhase = revisions(root, head, directory + 'phase.json')
-    .reduce((max, item) => Math.max(max, phaseIndex(item.phase)), 0);
-  const result = {deadlines, priorPhase};
+    .reduce((max, item) => Math.max(max, phaseIndex(item.value.phase)), 0);
+  const result = {deadlines, priorPhase,records};
   histories.set(key, result);
   return result;
 }
@@ -73,15 +83,31 @@ const baselineFiles = new Map();
 export function approvedFiles(root) {
   if (baselineFiles.has(root)) return baselineFiles.get(root);
   const files = new Map();
-  for (const ref of ['7eaff84','b64b9ca','f2f4dc8']) {
-    const tree = git(root, ['ls-tree','-rz',ref,'--','stage/terminal-chat','deploy']);
-    for (const entry of tree.toString().split('\0').filter(Boolean)) {
-      const [header,file] = entry.split('\t');
-      const [mode,type,oid] = header.split(' ');
-      if (type !== 'blob' || !['100644','100755'].includes(mode)) continue;
-      if (!files.has(file)) files.set(file,new Set());
-      files.get(file).add(oid);
+  const commit='f2f4dc84505376a8ec5d8b816db1a6182909a990';
+  const [object]=readObjects(root,[commit],'commit');
+  const tree=/^tree ([0-9a-f]{40})\n/.exec(object?.toString()??'')?.[1];
+  if(!tree)throw Error('approved commit unavailable');
+  let level=[{name:'',oid:tree}];
+  while(level.length){
+    const bytes=readObjects(root,level.map(item=>item.oid),'tree');
+    const next=[];
+    for(const [index,folder] of level.entries()){
+      const buf=bytes[index];
+      if(!buf)throw Error('approved tree unavailable');
+      for(let offset=0;offset<buf.length;){
+        const space=buf.indexOf(32,offset),end=buf.indexOf(0,space+1);
+        if(space<offset||end<=space||end+21>buf.length)throw Error('invalid Git tree');
+        const mode=buf.toString('ascii',offset,space);
+        const name=folder.name+buf.toString('utf8',space+1,end);
+        const oid=buf.toString('hex',end+1,end+21);
+        offset=end+21;
+        if(mode==='40000'){
+          if(name==='stage'||name==='stage/terminal-chat'||name==='deploy'||
+              name.startsWith('stage/terminal-chat/')||name.startsWith('deploy/'))next.push({name:name+'/',oid});
+        }else if(mode==='100644'||mode==='100755')files.set(name,new Set([oid]));
+      }
     }
+    level=next;
   }
   baselineFiles.set(root,files);
   return files;
