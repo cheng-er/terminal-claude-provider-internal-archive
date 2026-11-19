@@ -68,6 +68,39 @@ if($v.operation -eq 'init'){
 $rootProof=Verify $v.root $true
 if($v.operation -eq 'identity'){@{sid=$sid.Value;rootSddl=$rootProof} | ConvertTo-Json -Compress;exit}
 $folder=[IO.Path]::Combine($v.root,$v.id)
+if($v.operation -like 'direct-*'){
+ CheckPath $folder
+ if($v.operation -eq 'direct-write' -and ![IO.Directory]::Exists($folder)){[void][IO.Directory]::CreateDirectory($folder,(Security $true))}
+ [void](Verify $folder $true)
+ if($v.operation -eq 'direct-list'){
+  @{names=@([IO.Directory]::GetFiles($folder) | ForEach-Object {[IO.Path]::GetFileName($_)})} | ConvertTo-Json -Compress;exit
+ }
+ $file=[IO.Path]::Combine($folder,$v.name)
+ CheckPath $file
+ if($v.operation -eq 'direct-write'){
+  $temp=[IO.Path]::Combine($folder,$v.temp)
+  CheckPath $temp
+  $stream=[IO.FileStream]::new($temp,[IO.FileMode]::CreateNew,[Security.AccessControl.FileSystemRights]::FullControl,[IO.FileShare]::Read,4096,[IO.FileOptions]::WriteThrough,(Security $false))
+  try{
+   try{
+    [void](Verify $temp $false)
+    $bytes=[Text.Encoding]::UTF8.GetBytes([string]$v.content)
+    $stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)
+   }finally{$stream.Dispose()}
+   [void](Verify $folder $true)
+   [IO.File]::Move($temp,$file)
+  }finally{if([IO.File]::Exists($temp)){[void](Verify $temp $false);[IO.File]::Delete($temp)}}
+ }
+ if($v.operation -eq 'direct-remove' -and ![IO.File]::Exists($file)){@{ok=$true} | ConvertTo-Json -Compress;exit}
+ [void](Verify $file $false)
+ if($v.operation -eq 'direct-remove'){[IO.File]::Delete($file);@{ok=$true} | ConvertTo-Json -Compress;exit}
+ $stream=[IO.FileStream]::new($file,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ try{
+  $hasher=[Security.Cryptography.SHA256]::Create()
+  try{$hash=[BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}finally{$hasher.Dispose()}
+ }finally{$stream.Dispose()}
+ @{sha256=$hash} | ConvertTo-Json -Compress;exit
+}
 if($v.operation -eq 'create'){
  if([IO.Directory]::Exists($folder)){throw 'MCP_PRIVATE_CORRUPT'}
  [void][IO.Directory]::CreateDirectory($folder,(Security $true))
@@ -108,7 +141,7 @@ if($v.operation -eq 'remove'){
 }
 @{sid=$sid.Value;rootSddl=$rootProof;folderSddl=$folderProof;files=$result} | ConvertTo-Json -Depth 8 -Compress
 `;
-function windowsAcl(input,{deadline}={}){
+export function windowsAcl(input,{deadline}={}){
  if(process.platform!=='win32')throw fail('MCP_PRIVATE_PLATFORM_UNSUPPORTED');
  const remaining=deadline===undefined?15000:deadline-Date.now();
  if(remaining<=0)throw fail('MCP_LAUNCH_LEASE_TIMEOUT',{reason:'STORE_DEADLINE'});

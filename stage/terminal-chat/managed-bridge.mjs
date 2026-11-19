@@ -12,12 +12,13 @@ import {readReadyMcpContext} from './native-mcp-context.mjs';
 import {createNativeMcpPrivateStore} from './native-mcp-private-config.mjs';
 import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
+import {directFlag,prepareDirectOpen,removeDirectKey,requestDirectExit,sweepDirectKeys} from './direct-mcp.mjs';
 function modeBlocked(effective,options){
  const {availableModes}=sessionModes(effective),name=availableModes.find(mode=>mode.id===effective.mode)?.name??effective.mode;
  return Object.assign(Error(`有一个工具调用结果未确认，暂时不能切换模式，当前仍是「${name}」模式。`),{code:'NATIVE_RUN_SEND_UNRESOLVED',modeConfig:{mode:effective.mode,configOptions:configOptions({...options,mode:effective.mode})}});
 }
 export class ManagedBridge{
- constructor({directory,runtimeFile,log,mcpStatusTimeoutMs=10000,mcpContextTimeoutMs=20000}){Object.assign(this,{directory,runtimeFile,log,mcpStatusTimeoutMs,mcpContextTimeoutMs});this.options=defaults();this.intent=null;}
+ constructor({directory,runtimeFile,log,mcpStatusTimeoutMs=10000,mcpContextTimeoutMs=20000,directMcp=false}){Object.assign(this,{directory,runtimeFile,log,mcpStatusTimeoutMs,mcpContextTimeoutMs,directMcp});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load,{mcpServers}={}){
   this.openFailed=true;this.historyBinding=null;this.historyGuard=null;
   try{return await recoveryLease(this.directory,sid,async lease=>{
@@ -33,6 +34,13 @@ export class ManagedBridge{
   const runtime=JSON.parse(fs.readFileSync(this.runtimeFile,'utf8'));
   if(!runtime.managedEnabled)throw Error('对话优先未在 runtime 启用');
   this.runtime=runtime;
+  if(this.directMcp){
+   const snapshot=mcpOpenSnapshot({servers:mcpServers,agentId:this.intent.agentId,sessionId:sid,generation:this.intent.activateRequest,daemonUrl:runtime.url});
+   if(!snapshot)throw Object.assign(Error('DIRECT_MCP_OPEN_REQUIRED'),{code:'DIRECT_MCP_OPEN_REQUIRED'});
+   await this.prepareDirectOpen(snapshot,b,old);
+   this.openFailed=false;
+   return {modes:sessionModes(b?.effectiveOptions??this.options),configOptions:configOptions(this.options)};
+  }
   this.mcpSnapshot=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1'?mcpOpenSnapshot({servers:mcpServers,agentId:process.env.PASEO_AGENT_ID,sessionId:sid,generation:process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION,daemonUrl:runtime.url}):null;
   if(runtime.nativeMcpPrivateRoot&&process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1'){
    // Boot publishes the public connection challenge before owner.tick needs
@@ -102,9 +110,45 @@ export class ManagedBridge{
   }
   this.log?.('mcp-status-timeout',{code:sawStarting?'MCP_STATUS_STARTING_TIMEOUT':'MCP_STATUS_TIMEOUT'});return null;
  }
- async assertCurrentOpen(){if(this.openFailed)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});await assertIssuedOpen(this.directory,this.sid,this.issuedOpen);}
+ async prepareDirectOpen(snapshot,binding,old){
+  const root=this.runtime.nativeMcpPrivateRoot,sid=this.sid;
+  const active=old?.directMcp??binding?.directMcp;
+  const previous=active&&fs.existsSync(active.path)?active:undefined;
+  sweepDirectKeys(root,sid,[previous,binding?.directMcp]);
+  const next=prepareDirectOpen(root,sid,snapshot.upstream,previous);
+  try{
+   if(binding?.runId&&binding.directMcp?.path!==next.path){
+    if(!binding.directMcp&&!old?.directClosed)throw Object.assign(Error('DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'),{code:'DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'});
+    if(binding.directMcp){
+     await requestDirectExit(this.directory,binding);
+     removeDirectKey(root,sid,binding.directMcp);
+    }
+    this.intent.directRestart=this.intent.activateRequest;
+   }
+   await this.bootCoordinator();
+   delete this.intent.nativeMcpOpen;
+   delete this.intent.directClosed;
+   await this.writeIntent({...this.intent,directMcp:next});
+   this.committed=true;
+   if(previous&&previous.path!==next.path&&previous.path!==binding?.directMcp?.path)removeDirectKey(root,sid,previous);
+  }catch(error){if(next.path!==previous?.path&&this.intent.directMcp!==next)removeDirectKey(root,sid,next);throw error;}
+ }
+ async closeDirect(){
+  if(!this.directMcp||this.openFailed||!this.sid)return;
+  return recoveryLease(this.directory,this.sid,async()=>{
+   const file=path.join(this.directory,'intents',this.sid+'.json');
+   const current=await readJson(file)??await readJson(path.join(this.directory,'intents-done',this.sid+'.json'));
+   if(current?.activateRequest!==this.intent.activateRequest||current.directClosed)return;
+   const binding=await readJson(managedPath(this.directory,this.sid));
+   if(binding?.runId&&binding.directMcp){await requestDirectExit(this.directory,binding);removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,binding.directMcp);}
+   if(current.directMcp){removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,current.directMcp);delete current.directMcp;}
+   current.directClosed=true;
+   await this.writeIntent(current);
+  });
+ }
+ async assertCurrentOpen(){if(this.openFailed)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});if(this.directMcp){const file=this.sid+'.json',current=await readJson(path.join(this.directory,'intents',file))??await readJson(path.join(this.directory,'intents-done',file));if(current?.activateRequest!==this.intent.activateRequest||current.directClosed)throw Object.assign(Error('DIRECT_MCP_OPEN_STALE'),{code:'DIRECT_MCP_OPEN_STALE'});return;}await assertIssuedOpen(this.directory,this.sid,this.issuedOpen);}
  async bootCoordinator(){
-  const child=spawn(process.execPath,[path.join(import.meta.dirname,'managed-boot.mjs'),this.directory,this.runtime.url,this.runtimeFile],{stdio:'ignore',windowsHide:true});
+  const child=spawn(process.execPath,[path.join(import.meta.dirname,'managed-boot.mjs'),this.directory,this.runtime.url,this.runtimeFile,...(this.directMcp?[directFlag]:[])],{stdio:'ignore',windowsHide:true});
   await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Coordinator boot failed')));});
  }
  async privateStore(){

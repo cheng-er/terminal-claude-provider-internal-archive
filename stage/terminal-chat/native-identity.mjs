@@ -69,6 +69,7 @@ export function assertCurrentBinding(job){
  const b=currentBinding(job);
  for(const key of ['agentId','runId','acpSessionId','workspaceId','cwd','terminalWorkspaceId','epoch'])same(b[key],job[key],`current binding ${key}`);
  if(!['starting','running'].includes(b.state))fail('IDENTITY_CONFLICT','Current binding is not an active run');
+ return b;
 }
 const sourceKeys=['agentId','acpSessionId','runId','epoch','terminalId','claudeSessionId','cwd','workspaceId','terminalWorkspaceId'];
 export function nativeLaunchPermit(binding,{operation,epoch}){

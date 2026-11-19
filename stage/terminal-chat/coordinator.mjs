@@ -13,7 +13,7 @@ import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
 import {cleanupAttachments} from './attachment-retention.mjs';
 import {recoverInteractions,cleanupInteractions} from './interactions.mjs';
 import {createNativeMcpCoordinator} from './native-mcp-coordinator.mjs';
-import {startNativeMcpTlsListener} from './native-mcp-tls-listener.mjs';
+import {startNativeMcpTlsListener} from './native-mcp-tls-listener.mjs';import {directFlag} from './direct-mcp.mjs';
 const arg=name=>{const index=process.argv.indexOf('--'+name);return index<0?undefined:process.argv[index+1];};
 const rawDirectory=arg('registry');
 if(!isRegistryDirectory(rawDirectory))throw Error('registry must be a non-empty absolute path');
@@ -89,7 +89,7 @@ async function endBinding(terminalId,binding,reason,cleanupDelivery=false){
 try{
  const runtimeFile=process.env.TERMINAL_CHAT_RUNTIME??path.join(directory,'terminal-chat-runtime.json');
  let runtime={};try{runtime=JSON.parse(await fs.readFile(runtimeFile,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
- const hasNativeMcp=!!runtime.nativeMcpPrivateRoot,completeNativeMcp=hasNativeMcp&&runtime.nativeMcpHttpsPort!==undefined&&runtime.nativeMcpTlsRef!==undefined&&runtime.nativeMcpTlsVerification!==undefined;
+ const hasNativeMcp=!process.argv.includes(directFlag)&&!!runtime.nativeMcpPrivateRoot,completeNativeMcp=hasNativeMcp&&runtime.nativeMcpHttpsPort!==undefined&&runtime.nativeMcpTlsRef!==undefined&&runtime.nativeMcpTlsVerification!==undefined;
  if(hasNativeMcp&&!completeNativeMcp){
   mcpStatusEnabled=true;mcpUnavailable={code:'MCP_DISABLED'};await queueMcpStatus('disabled','MCP_DISABLED');
   log('mcp-disabled',{reason:runtime.nativeMcpHttpsPort===undefined&&runtime.nativeMcpTlsRef===undefined&&runtime.nativeMcpTlsVerification===undefined?'legacy-runtime':'incomplete-runtime'});

@@ -16,6 +16,7 @@ import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
 import {Activity} from './activity.mjs';
 import {Streaming} from './streaming.mjs';
 import {ManagedBridge,notice as resumeNotice} from './managed-bridge.mjs';
+import {directFlag} from './direct-mcp.mjs';
 import {inflightMcpReceipts,missingRecoveryNotice} from './recovery-access.mjs';
 import {InteractionBridge,pendingInteraction} from './interactions.mjs';
 import {discoverCommands,routeCommand,handleSettingsCommand,commandNotice,forwardNotice,NativeCommands} from './commands.mjs';
@@ -324,7 +325,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
 }
 
 const managedRuntime=process.env.TERMINAL_CHAT_RUNTIME;
-const managed=!terminalId&&directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log}):null;
+const managed=!terminalId&&directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log,directMcp:process.argv.includes(directFlag)}):null;
 let managedTimer,managedPolling=false,takeoverNotice;
 const noticeInFlight=new Set();
 async function deliverManagedNotice(binding,suffix=''){
@@ -446,6 +447,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
    if(m.method==='initialize')result(m.id,{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true}},agentInfo:{name:'terminal-claude',version:'0.2'},authMethods:[]});
    else if(m.method==='session/new'){freshCommands=true;const sid='terminal-'+randomUUID();if(managed){sessionId=sid;const response=await managed.open(sid,p.cwd,false,{mcpServers:p.mcpServers});result(m.id,{sessionId:sid,...response});watchManaged();}else{await bind(sid);result(m.id,{sessionId:sid,configOptions:traditionalConfigOptions()});barrier?.arm();}}
    else if(m.method==='session/load'){if(managed){sessionId=p.sessionId;const response=await managed.open(p.sessionId,p.cwd,true,{mcpServers:p.mcpServers});if(managed.historyBinding){await replayManagedHistory(managed.historyBinding);result(m.id,response);}else{result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}}else{await bind(p.sessionId);result(m.id,{configOptions:traditionalConfigOptions()});barrier?.arm();}resumeGuard.loaded(p.sessionId);}
+   else if(m.method==='session/close'&&managed?.directMcp&&p.sessionId===sessionId){await managed.closeDirect();result(m.id,{});}
    else if(managed?.historyGuard){
     if(!['session/set_config_option','session/set_mode'].includes(m.method)||p.sessionId!==sessionId)throw managed.historyGuard;
     result(m.id,managed.confirmHistoryOption(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId));
@@ -530,4 +532,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
   }catch(e){if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text('managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}
   finally{if(promptTask)try{await managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}if(currentPrompt===promptTask){currentPrompt=null;if(managed&&!transportClosed)void pollManaged();}}
  });
-}).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();for(const p of permissionReplies.values())p.reject(Error('ACP transport closed'));permissionReplies.clear();await queue;await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();await log.flushCounts();process.exit(0);});
+}).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();for(const p of permissionReplies.values())p.reject(Error('ACP transport closed'));permissionReplies.clear();await queue;
+ let closeCode=0;
+ try{await managed?.closeDirect();}catch(error){closeCode=error.code==='DIRECT_MCP_EXIT_UNCONFIRMED'?73:1;}
+ await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();await log.flushCounts();process.exit(closeCode);});

@@ -1,4 +1,5 @@
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
+import type {ProviderEvent} from '@getpaseo/plugin/server/provider';
 import {registerHostSettings} from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
@@ -43,15 +44,35 @@ export default function contribute(server) {
             }
             const binding = new PromptBinding();
             const {command, ...sessionOptions} = options;
-            const connection = await runAcpProvider({...sessionOptions, connector: bridgeConnector(request.launch, input.config.env, binding)}).connect(request);
-            const unsubscribe = connection.onEvent(emit);
-            sessions.set(input.sessionId, {binding, connection, unsubscribe});
+            const connector = bridgeConnector(request.launch, input.config.env, binding);
+            const connection = await runAcpProvider({...sessionOptions, connector}).connect(request);
+            const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{}};
+            const unsubscribe = connection.onEvent(event=>{
+              if(closing.requestId&&(event.type==='session.closed'||'requestId' in event&&event.requestId===closing.requestId)){
+                closing.events.push(event);
+                if(event.type==='request.completed'||event.type==='request.failed')closing.settle();
+              }else emit(event);
+            });
+            sessions.set(input.sessionId, {binding, connection, unsubscribe, connector, closing});
             await connection.send(input);
             return;
           }
           if (!('sessionId' in input)) {await catalog.send(input); return;}
           const session = sessions.get(input.sessionId);
           if (!session) throw Error('Unknown terminal session');
+          if (input.type === 'session.close') {
+            session.closing.requestId=input.requestId;
+            const acknowledged=new Promise<void>(resolve=>{session.closing.settle=resolve;});
+            try {
+              await session.connection.send(input);
+              await acknowledged;
+              await session.connector.shutdown();
+              for(const event of session.closing.events)emit(event);
+            } finally {
+              session.unsubscribe();sessions.delete(input.sessionId);
+            }
+            return;
+          }
           if (input.type === 'session.prompt') {
             await session.binding.admit(input.prompt.clientMessageId, () => session.connection.send(input));
           } else {
@@ -61,7 +82,7 @@ export default function contribute(server) {
         async close() {
           unsubscribeCatalog();
           for (const session of sessions.values()) {session.unsubscribe(); session.binding.close();}
-          await Promise.all([catalog.close(), ...[...sessions.values()].map(session => session.connection.close())]);
+          await Promise.all([catalog.close(), ...[...sessions.values()].map(async session=>{await session.connection.close();await session.connector.shutdown();})]);
           sessions.clear(); listeners.clear();
         },
       };

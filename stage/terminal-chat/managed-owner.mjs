@@ -16,6 +16,7 @@ import {retainedArchives,cleanupAttachments} from './attachment-retention.mjs';
 import {promptDraft,stableExitDraft} from './exit-draft.mjs';
 import {visibleRestartTimeoutNotice} from './managed-notice.mjs';
 import {createMcpRefreshScheduler} from './native-mcp-refresh.mjs';
+import {directLaunchArgs,directProgram,removeDirectKey,requestDirectExit} from './direct-mcp.mjs';
 import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 import {createHash} from 'node:crypto';
 export const managedPath=(dir,sid)=>{if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid))throw Error('Invalid managed session');return path.join(dir,'managed',sid+'.json');};
@@ -305,7 +306,7 @@ export class ManagedOwner{
    sessionId=intent.acpSessionId;
    const file=managedPath(this.directory,intent.acpSessionId);let b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
    if(this.stops.has(intent.acpSessionId))continue;
-   if(this.mcp&&b&&(readTakeover(this.directory,intent.acpSessionId)||intent.takeoverRequest)){
+   if(this.mcp&&b&&!intent.directMcp&&!intent.directClosed&&(readTakeover(this.directory,intent.acpSessionId)||intent.takeoverRequest)){
     // poll may return early for an active task or a visible done branch. A
     // formal refresh still has to cross the trusted native identity boundary.
     try{await recoveryLease(this.directory,intent.acpSessionId,async lease=>{
@@ -386,7 +387,7 @@ export class ManagedOwner{
     const first=this.missingAgents.get(intent.acpSessionId),now=this.now();
     if(first===undefined){this.missingAgents.set(intent.acpSessionId,now);return;}
     if(now-first<10000)return;
-    if(b){this.log('managed-agent-deleted',{agentId:intent.agentId});this.scheduleStop(client,b,terminals,state,save,intent,file,true,{lease});}else await this.deactivate(intent);
+    if(b){this.log('managed-agent-deleted',{agentId:intent.agentId});this.scheduleStop(client,b,terminals,state,save,intent,file,true,{lease});}else{if(intent.directMcp)removeDirectKey(this.runtime.nativeMcpPrivateRoot,sid,intent.directMcp);await this.deactivate(intent);}
     return;
    }
    this.missingAgents.delete(intent.acpSessionId);
@@ -406,6 +407,7 @@ export class ManagedOwner{
     assertNativeRunChangeAllowed({directory:this.directory,sessionId:sid});
     this.mcpRefresh?.cancel(sid);
     this.mcp?.revokeAuthority(sid);
+    if(intent.directMcp)removeDirectKey(this.runtime.nativeMcpPrivateRoot,sid,intent.directMcp);
     try{await this.deactivate(intent,{allowMissing:false});}catch(error){
      const code=error.code??'INTENT_ARCHIVE_WRITE_FAILED';
      this.deferIntentArchive(intent,'write',code,{code});return;
@@ -421,7 +423,20 @@ export class ManagedOwner{
    delete b.recoverySourceRunId;delete b.previousRunId;delete b.startActivation;
    b.pendingOptions=intent.pendingOptions??intent.options;b.title=agent.title??agent.id.slice(0,20);b.workspaceName=project?.workspaceName??b.workspaceName??path.basename(agent.cwd);
    if(b.agentId!==agent.id){this.log('managed-identity-conflict',{agentId:agent.id,owner:b.agentId});return;}
-   if(this.mcp)b=await this.acceptMcp(b,intent,agent,{lease,file});
+   if(intent.directMcp||intent.directClosed){
+    if(agent.archivedAt||intent.directClosed){
+     assertNativeRunChangeAllowed({directory:this.directory,sessionId:sid});
+     if(b.directMcp){await this.stopDirectBinding(client,b,terminals);cleanupInteractions(this.directory,b.runId);removeDirectKey(this.runtime.nativeMcpPrivateRoot,sid,b.directMcp);delete b.directMcp;}
+     if(intent.directMcp){removeDirectKey(this.runtime.nativeMcpPrivateRoot,sid,intent.directMcp);delete intent.directMcp;}
+     intent.directClosed=true;await atomicJson(path.join(this.directory,'intents',sid+'.json'),intent);
+     b.state=agent.archivedAt?'archived':'stopped';b.nativeArchived=!!agent.archivedAt;b.lastActivation=intent.activateRequest;
+     await this.persist(file,b);await this.archiveBinding(b,state,save);await this.deactivate(intent);return;
+    }
+    if(intent.directRestart===intent.activateRequest&&b.runId&&b.directMcp?.path!==intent.directMcp.path){
+     if(b.directMcp)await this.stopDirectBinding(client,b,terminals);
+     b.state='stopped';b.terminalId=null;b.launchName=null;
+    }
+   }else if(this.mcp)b=await this.acceptMcp(b,intent,agent,{lease,file});
    else{const unavailable=this.mcpStatus?.();if(unavailable&&!agent.archivedAt)this.setMcpAvailability(b,unavailable.code);}
    const decision=action(agent,b);
    if(decision!=='stop'&&this.mcpStopWaits.has(b.acpSessionId)){
@@ -488,7 +503,8 @@ export class ManagedOwner{
     else if(!terminal||Date.now()-Date.parse(b.startedAt)>30000){b.state='start-failed';b.error='启动失败，可重试：'+(terminal?'30 秒内未收到身份登记；现有终端仍在，检查并关闭后可 /restart-terminal':'未发现启动终端');}
     if(b.state==='start-failed'){delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}}await this.persist(file,b);return;
    }
-   const shouldStart=b.state==='new'||decision==='resume'||(intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest);
+   const directRestart=intent.directMcp&&intent.directRestart===intent.activateRequest&&b.directMcp?.path!==intent.directMcp.path;
+   const shouldStart=directRestart||b.state==='new'||decision==='resume'||(intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest);
    if(shouldStart){
     b.lastResumeRequest=intent.resumeRequest;
     if(intent.restartRequest)b.lastRestartRequest=intent.restartRequest;
@@ -496,18 +512,24 @@ export class ManagedOwner{
     const gate=nativeRunChangeBlocked(this.directory,b.acpSessionId);
     if(gate){this.log(gate.inflightMcp?'managed-run-deferred':'managed-run-blocked',{sessionId:b.acpSessionId,code:'NATIVE_RUN_SEND_UNRESOLVED',channel:gate.channel,phase:gate.phase});return;}
 
-    try{await this.start(client,b,file,{recoverySourceRunId:b.state==='archived'&&b.nativeArchived!==false?b.runId:undefined,lease});this.loaded.add(b.acpSessionId);}catch(e){b.state='start-failed';b.error='启动失败，可重试：'+String(e.message);b.terminalAt=new Date().toISOString();delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}await this.persist(file,b);this.log('managed-start-error',{agentId:b.agentId,error:b.error});}
+    try{await this.start(client,b,file,{recoverySourceRunId:b.state==='archived'&&b.nativeArchived!==false?b.runId:undefined,lease,directMcp:intent.directMcp,directRestart});this.loaded.add(b.acpSessionId);}catch(e){b.state='start-failed';b.error='启动失败，可重试：'+String(e.message);b.terminalAt=new Date().toISOString();delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}await this.persist(file,b);this.log('managed-start-error',{agentId:b.agentId,error:b.error});}
    }else if(b.state==='running'){this.mcpRefresh?.cancel(b.acpSessionId);this.clearMcpAvailability(b);b.state='stopped';b.terminalAt=new Date().toISOString();b.error='终端 Claude 已停止，下次发消息时恢复';await this.archiveBinding(b,state,save);await this.persist(file,b);}
    if(['stopped','start-failed'].includes(b.state)&&!terminal){delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}b.terminalAt??=new Date().toISOString();await this.persist(file,b);await this.deactivate(intent);}
  }
 
- async start(client,b,file,{recoverySourceRunId,lease}={}){
+ async start(client,b,file,{recoverySourceRunId,lease,directMcp,directRestart}={}){
   // Production caller tickBinding holds recoveryLease for the complete write.
   assertNativeRunChangeAllowed({directory:this.directory,sessionId:b.acpSessionId});
+  if(directMcp){
+   directProgram(this.runtime.claudePath);
+   directLaunchArgs(this.runtime.nativeMcpPrivateRoot,b.acpSessionId,directMcp,[]);
+   if(b.runId&&b.directMcp)await requestDirectExit(this.directory,b);
+   if(directRestart&&!b.claudeSessionId)throw Object.assign(Error('DIRECT_MCP_RESUME_UUID_UNAVAILABLE'),{code:'DIRECT_MCP_RESUME_UUID_UNAVAILABLE'});
+  }
   delete b.recoveryStart;delete b.recoveryRestart;delete b.exitSubmission;delete b.exitCycle;delete b.optionsRestartCancelled;
   if(this.runtime.hiddenTerminal){const workspaceFile=path.join(this.directory,'managed-workspace.json');let w=await readJson(workspaceFile);if(!w){const dir=path.join(this.directory,'background');await fs.mkdir(dir,{recursive:true});const response=await client.createWorkspace({source:{kind:'directory',path:dir},title:'终端 Claude（后台）',background:true,idempotencyKey:'terminal-claude-background:'+this.directory});if(response.error)throw Error(response.error);w={workspaceId:response.workspace.id};await atomicJson(workspaceFile,w);}b.terminalWorkspaceId=w.workspaceId;}else b.terminalWorkspaceId=b.workspaceId;
   const program=this.runtime.claudePath;if(!program||!path.isAbsolute(program))throw Error('runtime.claudePath must be configured as an absolute path');
-  if(b.claudeSessionId&&b.terminalId){
+  if(!directRestart&&b.claudeSessionId&&b.terminalId){
    const previous=await readJson(registrationPath(this.directory,b.terminalId,b.runId))??await readJson(registrationPath(this.directory,b.terminalId));
    const session=previous?.sessions?.find(s=>s.sessionId===b.claudeSessionId);
    const delivery=await readJson(path.join(this.directory,'delivery',b.runId+'.json'));
@@ -521,17 +543,24 @@ export class ManagedOwner{
   b.effectiveOptions={...b.pendingOptions};
   b.epoch++;b.runId=randomUUID();b.terminalId=null;b.launchName='terminal-claude-'+b.runId;b.state='starting';b.startedAt=new Date().toISOString();b.error=null;b.terminalName='终端 Claude · '+Array.from(b.title??b.agentId).slice(0,20).join('');
   const job=path.join(this.directory,'launch',b.runId+'.json');
-  if(this.mcp)try{const launch=await this.mcp.prepareRun(b,{lease});if(launch)b.nativeMcpLaunchContext=launch;else delete b.nativeMcpLaunchContext;}
+  if(directMcp){b.directMcp=directMcp;delete b.nativeMcpLaunchContext;}
+  else if(this.mcp)try{const launch=await this.mcp.prepareRun(b,{lease});if(launch)b.nativeMcpLaunchContext=launch;else delete b.nativeMcpLaunchContext;}
   catch(error){
    if(!this.mcpRunDegradable(error))throw error;
    delete b.nativeMcpLaunchContext;this.setMcpAvailability(b,error.code);this.log('managed-mcp-unavailable',{sessionId:b.acpSessionId,code:error.code});
   }
-  const spec=await buildLaunchSpec({directory:this.directory,runtime:await runtimeForBinding(this.directory,this.runtime,b),binding:b});this.mcp?.attachJob(spec,b.nativeMcpLaunchContext);if(recoverySourceRunId)b.recoveryStart={sourceRunId:recoverySourceRunId,agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,provider:'terminal-claude',resumeSessionId:spec.claudeSessionId,options:{...spec.effectiveOptions},program:spec.program,args:spec.args};await atomicJson(job,spec);await this.persist(file,b);
+  const spec=await buildLaunchSpec({directory:this.directory,runtime:await runtimeForBinding(this.directory,this.runtime,b),binding:b});this.mcp?.attachJob(spec,b.nativeMcpLaunchContext);if(recoverySourceRunId)b.recoveryStart={sourceRunId:recoverySourceRunId,agentId:b.agentId,acpSessionId:b.acpSessionId,runId:b.runId,epoch:b.epoch,provider:'terminal-claude',resumeSessionId:spec.claudeSessionId,options:{...spec.effectiveOptions},program:spec.program,args:spec.args};if(directMcp)spec.directMcp=directMcp;await atomicJson(job,spec);await this.persist(file,b);
   const response=await client.createTerminal(b.cwd,b.launchName,undefined,{workspaceId:b.terminalWorkspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-launcher.mjs'),job]});
   if(response.error||!response.terminal?.id)throw Error(response.error??'Terminal creation returned no id');
   b.terminalId=response.terminal.id;if(b.recoveryStart)b.recoveryStart.terminalId=b.terminalId;await this.persist(file,b);const renamed=await client.renameTerminal({terminalId:b.terminalId,title:b.terminalName});if(renamed.error)throw Error(renamed.error);this.log('managed-started',{agentId:b.agentId,terminalId:b.terminalId,runId:b.runId,args:spec.args});
  }
+ async stopDirectBinding(client,b,terminals){
+  await requestDirectExit(this.directory,b);
+  const terminal=terminals.find(row=>(row.id===b.terminalId||row.name===b.launchName)&&row.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
+  if(terminal){const result=await client.killTerminal(terminal.id);if(result?.error)throw Error('DIRECT_MCP_TERMINAL_CLOSE_FAILED');}
+ }
  async stop(client,b,terminals,{reason='stop',explicitRestart=false,operationId,signal}={}){
+  if(b.directMcp){await this.stopDirectBinding(client,b,terminals);b.state='archived';return;}
   if(b.terminalId){beginArchive(this.directory,b.terminalId,b.runId);await withTerminalLease(this.directory,b.terminalId,async()=>{const pending=new DeliveryQueue({directory:this.directory,terminalId:b.terminalId,runId:b.runId,inspect:async()=>({ready:false}),write:async()=>{throw Error('Archive cancellation cannot write');},emit:()=>{},log:this.log});pending.cancelQueued('对话已归档');await pending.close();},{signal});}
   if(!b.terminalId||!terminals.some(t=>t.id===b.terminalId)){b.state='archived';return;}
   const reg=await readJson(registrationPath(this.directory,b.terminalId));
