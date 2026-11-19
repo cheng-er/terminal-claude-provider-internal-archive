@@ -1,5 +1,6 @@
 import {ts, visit, plugin} from './scan.mjs';
-import {reachable, symbols} from './source-model.mjs';
+import {symbols} from './source-model.mjs';
+import {pluginGraph} from './plugin-graph.mjs';
 
 const classifier = plugin + 'server/error-classification.ts';
 const errorConstructors = new Set(['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError',
@@ -36,10 +37,8 @@ function reference(node) {
   return true;
 }
 
-export function s3({sources, cover, issue}) {
-  const stage = new Map([...sources].filter(([name]) => name.startsWith(plugin)));
-  const roots = [...stage.keys()].filter(name => /^stage\/terminal-chat\/index\.(server|client)\.[cm]?[jt]sx?$/.test(name));
-  const files = reachable(stage, roots);
+export function s3({root,sources, cover, issue}) {
+  const {stage,reached: files} = pluginGraph(root,sources);
   const model = symbols(stage);
   const raw = new Set();
   const catches = new Set();

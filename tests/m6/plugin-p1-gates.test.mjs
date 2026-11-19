@@ -113,10 +113,14 @@ test('A4 distinguishes own JSON, host writes, and rollback of the entire registr
   write(root,'server/legacy-history.ts','fs.writeFileSync(file,data);');result(root,'A4',1,'READ_ONLY_WRITER');
 });
 test('A5 rejects missing or form-supplied roots and denies settings writer capabilities',context=>{
-  const root=tree(context,{'index.server.ts':"import {runtime} from './server/trusted-bootstrap';registerHostSettings(server,{protectedRoots:runtime.protectedRoots});"});
-  result(root,'A5',0);write(root,'index.server.ts','registerHostSettings(server);');result(root,'A5',1,'MISSING_TRUSTED_ROOTS');
+  const wiring="import {registerHostSettings} from './server/host-settings';";
+  const root=tree(context,{'index.server.ts':wiring+"import {runtime} from './server/trusted-bootstrap';registerHostSettings(server,{protectedRoots:runtime.protectedRoots});",
+    'server/trusted-bootstrap.ts':'export const runtime={protectedRoots:[]};',
+    'server/host-settings.ts':'export function registerHostSettings(server){server.registerSettings({});}'});
+  result(root,'A5',0);write(root,'index.server.ts',wiring+'registerHostSettings(server);');result(root,'A5',1,'MISSING_TRUSTED_ROOTS');
   write(root,'index.server.ts','const runtime=form;registerHostSettings(server,{protectedRoots:runtime.protectedRoots});');result(root,'A5',1,'MISSING_TRUSTED_ROOTS');
-  write(root,'server/host-settings.ts','activateRuntime(pending);');result(root,'A5',1,'SETTINGS_ACTIVATION_WRITE');
+  write(root,'index.server.ts',wiring+'registerHostSettings(server);');
+  write(root,'server/host-settings.ts',"import fs from 'node:fs';export function registerHostSettings(server){server.registerSettings({});fs.writeFileSync('fixture','synthetic');}");result(root,'A5',1,'SETTINGS_ACTIVATION_WRITE');
 });
 test('S2 keeps host qualification, integrity and private identity independent (synthetic only)',async context=>{
   const contract="export function qualify({version,required,identity,intact,abi}){const match=/^0[.]16[.]([0-9]+)$/.exec(version); const available=!!match && Number(match[1])>=2 && required && identity && intact;return {available,write:available && abi};}";

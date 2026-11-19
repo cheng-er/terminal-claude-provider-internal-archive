@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import ts from './parser.mjs';
+import {importsOf} from './import-bindings.mjs';
 
 export {ts};
 export const plugin = 'stage/terminal-chat/';
@@ -66,7 +67,7 @@ export function dependencies(source) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier;
     else if (ts.isImportTypeNode(node)) spec = node.argument.literal;
     else if (ts.isExternalModuleReference(node)) spec = node.expression;
-    else if (ts.isCallExpression(node) && (node.expression.kind===ts.SyntaxKind.ImportKeyword || node.expression.getText(source)==='require')) spec = node.arguments[0] ?? node;
+    else if (ts.isCallExpression(node) && (node.expression.kind===ts.SyntaxKind.ImportKeyword || importsOf(source).requires(node.expression))) spec = node.arguments[0] ?? node;
     if (spec) edges.push({node:spec,spec:ts.isStringLiteralLike(spec)?spec.text:null});
   });
   return edges;

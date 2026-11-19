@@ -119,26 +119,5 @@ export function a4(context){
     });
   }
 }
-export function a5(context){
-  for(const [file,{source}] of context.sources){
-    if(!file.startsWith(plugin))continue;
-    const bound=boundNames(source);
-    if(/(?:host-settings|settings-screen)\.[cm]?[jt]sx?$/.test(file))context.cover(file);
-    visit(source,node=>{
-      if(!ts.isCallExpression(node))return;
-      const name=bound(node.expression);
-      let reason;
-      if(name==='registerHostSettings'){
-        context.cover(file);
-        const options=node.arguments[1];
-        const roots=options&&ts.isObjectLiteralExpression(options)&&options.properties.find(prop=>prop.name?.getText()==='protectedRoots');
-        const base=roots?.initializer && ts.isPropertyAccessExpression(roots.initializer)?roots.initializer.expression.getText():null;
-        const trusted=source.statements.some(stmt=>ts.isImportDeclaration(stmt) && stmt.moduleSpecifier.text==='./server/trusted-bootstrap' && stmt.importClause?.namedBindings?.elements?.some(el=>el.name.text===base && !el.propertyName));
-        if(!trusted || roots.initializer.name.text!=='protectedRoots')reason='MISSING_TRUSTED_ROOTS';
-      }
-      if(/(?:host-settings|settings-screen)\.[cm]?[jt]sx?$/.test(file)&&(['publishActivationPermit','activateRuntime','writeRuntime','applyDeploy','recordBootstrap'].includes(name)||writes.has(name)))reason='SETTINGS_ACTIVATION_WRITE';
-      if(reason)context.issue(file,node.getStart(source),reason);
-    });
-  }
-}
+export {a5} from './settings-boundary.mjs';
 export {s2} from './version-material.mjs';
