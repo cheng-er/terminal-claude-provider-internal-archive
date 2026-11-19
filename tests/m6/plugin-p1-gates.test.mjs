@@ -74,15 +74,23 @@ test('S4 requires the same-mapping resume guard before success',context=>{
   result(root,'S4',1,'OFFSET_REGRESSION_UNGUARDED');
 });
 test('registry rejects duplicates, stale, modified and expired instances',context=>{
-  const root=tree(context,{'bridge.mjs':'// legacy\nexport {};'});
-  const {file,site,hash,line}=run(root,'S5',{registry:[]}).findings[0];
-  const entry={file,site,hash,line,rule:'S5',reason:'FIRST_PARTY_COMMENT',baseline:'7eaff84',owner:'T3',deadline:'T3',approval:'主会话 11-19 第二轮任务单预批（未改旧点）'};
-  assert.equal(run(root,'S5',{registry:[entry],apply:true}).exit,0);
+  const root=tree(context,{'sdk.mjs':'// legacy\nexport {};'});
+  const entry={file:prefix+'sdk.mjs',site:'10eb5e56c6d381c07321060bc14f278169dffdb01474ee359da7e5c64abb6249',hash:'40ded0dae6a97b479537582166afaf4131960b359eeaa871044e29409e9ce9f9',line:1,rule:'S5',reason:'FIRST_PARTY_COMMENT',baseline:'7eaff84',owner:'T3',deadline:'T3',approval:'主会话 11-19 第二轮任务单预批（未改旧点）'};
+  assert.doesNotThrow(()=>validateRegistry([entry]));
+  assert.throws(()=>validateRegistry([{...entry,hash:sha('unreviewed')}]));
   assert.throws(()=>validateRegistry([entry,entry]));assert.throws(()=>validateRegistry([entry],'T3'));
   assert.throws(()=>validateRegistry([{...entry,file:'stage/terminal-chat/*'}]));
-  write(root,'bridge.mjs','// legacy\nexport const changed=true;');
+  write(root,'sdk.mjs','// legacy\nexport const changed=true;');
   assert.ok(run(root,'S5',{registry:[entry],apply:true}).findings.some(row=>row.reason==='STALE_REGISTRATION'));
-  write(root,'bridge.mjs','export {};');assert.equal(run(root,'S5',{registry:[entry],apply:true}).exit,1);
+  write(root,'sdk.mjs','export {};');assert.equal(run(root,'S5',{registry:[entry],apply:true}).exit,1);
+});
+test('decision 1 only admits the individually reviewed point and its original deadline',()=>{
+  const entry={file:prefix+'paseo-plugin.json',site:'48fe22c427aab81b17e1c2433b0fba1420a2bad78a289052e4e8053e3e98cb28',hash:'e76134833c3378d6f206858af97de0fed5fbc8265328d47510081c95a96b6c6d',line:1,rule:'S2',reason:'HOST_RANGE_REQUIRED',baseline:'f7af044',owner:'主会话',deadline:'T3',rationale:'精确版本相等正是 H7 那类错；T3 版本门必须改成分门判定，到时这两条必须清零，不得续期',approval:'主会话 11-19 第二轮-裁定1（第0步已改点，逐点授权）'};
+  assert.doesNotThrow(()=>validateRegistry([entry]));
+  for(const edit of [{deadline:'T4'},{baseline:'7eaff84'},{site:sha('different')},{hash:sha('different')},{owner:'T3'},{file:prefix+'other.json'},{rule:'A1'},{line:2},{approval:'approved'}])assert.throws(()=>validateRegistry([{...entry,...edit}]));
+  assert.throws(()=>validateRegistry([entry],'T3'));
+  const {rationale,...oldStyle}=entry;
+  assert.throws(()=>validateRegistry([{...oldStyle,approval:'主会话 11-19 第二轮任务单预批（未改旧点）',baseline:'7eaff84'}]));
 });
 test('A2 refuses private entry imports, aliases and unguarded adapters',context=>{
   const root=tree(context,{'server/provider.ts':"import {runAcpProvider} from '@getpaseo/plugin/server/acp';"});

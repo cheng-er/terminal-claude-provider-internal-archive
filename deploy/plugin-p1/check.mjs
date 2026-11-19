@@ -7,16 +7,32 @@ import {implementations} from './rules.mjs';
 export const rules=Object.keys(implementations);
 const ownRoot=fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url)));
 const registration=new URL('./registry.json',import.meta.url);
+const authority=JSON.parse(fs.readFileSync(new URL('./approval-anchors.json',import.meta.url),'utf8'));
+const legacyFiles=new Set(authority.legacyFiles);
+const decisionSites=new Set(authority.decision1);
+const preapproval='主会话 11-19 第二轮任务单预批（未改旧点）';
+const decision='主会话 11-19 第二轮-裁定1（第0步已改点，逐点授权）';
+const digest=tuple=>sha(JSON.stringify(tuple));
+function authorized(entry){
+  const {approval,baseline,rule,file,line,site,hash,reason,owner,deadline,rationale}=entry;
+  if(approval===preapproval)return !Object.hasOwn(entry,'rationale') && ['7eaff84','b64b9ca'].includes(baseline) && legacyFiles.has(digest([baseline,file,hash]));
+  return approval===decision && baseline==='f7af044' && owner==='主会话' && decisionSites.has(digest([rule,file,line,site,hash,reason,baseline,owner,deadline,rationale,approval]));
+}
+export function decisionRecord(finding,entries){
+  return entries.find(entry=>entry.approval===decision && authorized(entry) &&
+    ['rule','file','line','site','hash','reason'].every(key=>entry[key]===finding[key]));
+}
 const phases=['P1','T3','T4','T5'];
 export function validateRegistry(entries,phase='P1') {
   if (!Array.isArray(entries) || !phases.includes(phase)) throw Error('registry');
   const keys=new Set();
   for(const entry of entries) {
-    if(Object.keys(entry).sort().join(',')!=='approval,baseline,deadline,file,hash,line,owner,reason,rule,site' || !Number.isSafeInteger(entry.line) || entry.line<1 ||
+    const fields=entry.approval===decision?'approval,baseline,deadline,file,hash,line,owner,rationale,reason,rule,site':'approval,baseline,deadline,file,hash,line,owner,reason,rule,site';
+    if(Object.keys(entry).sort().join(',')!==fields || !Number.isSafeInteger(entry.line) || entry.line<1 ||
        !rules.includes(entry.rule) || !/^(?:stage\/terminal-chat\/|deploy\/)[\w./-]+$/.test(entry.file) || entry.file.split('/').some(part=>!part||part==='.'||part==='..') ||
        !/^[a-f0-9]{64}$/.test(entry.hash) || !/^[a-f0-9]{64}$/.test(entry.site) ||
-       !['7eaff84','b64b9ca'].includes(entry.baseline) || !entry.owner?.trim() || !entry.reason?.trim() ||
-       entry.approval!=='主会话 11-19 第二轮任务单预批（未改旧点）' || phases.indexOf(entry.deadline)<=phases.indexOf(phase)) throw Error('invalid registration');
+       !entry.owner?.trim() || !entry.reason?.trim() || !authorized(entry) ||
+       phases.indexOf(entry.deadline)<=phases.indexOf(phase)) throw Error('invalid registration');
     const key=entry.rule+':'+entry.file+':'+entry.site;
     if(keys.has(key)) throw Error('duplicate registration');
     keys.add(key);
