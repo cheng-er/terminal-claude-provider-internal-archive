@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import ts from 'typescript';
+import ts from './parser.mjs';
 
 export {ts};
 export const plugin = 'stage/terminal-chat/';

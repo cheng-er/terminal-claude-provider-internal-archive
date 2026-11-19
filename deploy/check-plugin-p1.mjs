@@ -16,8 +16,8 @@ export async function main(args) {
     for (const row of result.rows) console.log(JSON.stringify(row));
     for (const finding of result.findings) console.log(JSON.stringify(finding));
     return result.exit;
-  } catch {
-    console.error('plugin-p1: invalid input, unavailable locked parser, unreadable source or invalid registry');
+  } catch (error) {
+    console.error(error.code === 'P1_PARSER' ? error.message : 'plugin-p1: invalid input, unreadable source or invalid registry');
     return 2;
   }
 }
