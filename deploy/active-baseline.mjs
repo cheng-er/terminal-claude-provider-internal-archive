@@ -9,7 +9,10 @@ import {onlineProductChanges} from './rollback-product-paths.mjs';
 import {awaitFirstBridgeRecord,checkCaptureEntry,isPendingBridgeLog,readCapturePrivate,readCapturePublication,retiredCaptureDirectory} from './active-capture-io.mjs';
 
 const leaseName='coordinator.lock', requestName='stop-request.json';
+const shutdownReceiptName='active-paseo-shutdown';
+const b0Name='active-baseline-before-stop';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const raw=file=>{
   try{return fs.readFileSync(file);}
   catch(error){if(error.code==='ENOENT')return null;throw error;}
@@ -69,11 +72,14 @@ function readStopRequest(file,ownerTokenSha){
   return {data,proof:{sha256:sha(data),tokenSha256}};
 }
 
-function readBaseline(s,name){
-  const baseline=read(record(s,name));
+function checkBaseline(s,baseline){
   if(baseline?.version!==1||baseline.fingerprint!==specHash(s)||baseline.start!=='active'||
      !baseline.snapshot?.registry)fail('ACTIVE_BASELINE_INVALID');
   return baseline;
+}
+
+function readBaseline(s,name){
+  return checkBaseline(s,read(record(s,name)));
 }
 
 export function activeBaseline(s){
@@ -165,9 +171,52 @@ async function capture(s){
   if(!equal(identify(s),owner))fail('ACTIVE_COORDINATOR_IDENTITY');
   if(!equal(readStopRequest(request,owner.tokenSha256).proof,stale.proof)||
      own(before.registry,requestName)!==(stale.proof?.sha256??null))fail('ACTIVE_STOP_CHANGED');
-  save(record(s,'active-baseline-before-stop'),{version:1,fingerprint:specHash(s),start:'active',
+  save(record(s,b0Name),{version:1,fingerprint:specHash(s),start:'active',
     owner,startedAt,processCreated,snapshot:before,...(stale.proof?{staleStopRequest:stale.proof}:{})});
   return {ok:true,phase:'active-B0',owner};
+}
+
+function shutdownBaseline(s){
+  const file=record(s,b0Name);
+  noLinks(file);
+  const data=raw(file);
+  let row;
+  try{row=JSON.parse(data);}catch{fail('ACTIVE_BASELINE_INVALID');}
+  const baseline=checkBaseline(s,row);
+  return {baseline,baselineSha256:hash(data)};
+}
+
+function shutdownReceipt(s,captured,requestedAt){
+  return {version:1,fingerprint:specHash(s),baselineSha256:captured.baselineSha256,
+    owner:captured.baseline.owner,requestedAt};
+}
+
+async function requestPaseoShutdown(s){
+  const captured=shutdownBaseline(s);
+  if(await inspectSwitchStart(s)!=='active')fail('ACTIVE_START_CHANGED');
+  const owner=identify(s);
+  if(!equal(owner,captured.baseline.owner))fail('ACTIVE_COORDINATOR_IDENTITY');
+  const file=record(s,shutdownReceiptName);
+  noLinks(file);
+  const receipt=shutdownReceipt(s,captured,new Date().toISOString());
+  try{save(file,receipt);}
+  catch(error){if(error.code==='EEXIST')fail('ACTIVE_PASEO_SHUTDOWN_ALREADY_REQUESTED');throw error;}
+  const shutdownSha256=sha(JSON.stringify(receipt,null,2)+'\n');
+  return {ok:true,phase:'active-paseo-shutdown',owner,requestedAt:receipt.requestedAt,shutdownSha256};
+}
+
+function verifyPaseoShutdown(s,captured,expectedSha256){
+  const file=record(s,shutdownReceiptName);
+  noLinks(file);
+  const data=raw(file);
+  if(data===null)fail('ACTIVE_PASEO_SHUTDOWN_MISSING');
+  if(!digest(expectedSha256)||sha(data)!==expectedSha256)fail('ACTIVE_PASEO_SHUTDOWN_INVALID');
+  let receipt;
+  try{receipt=JSON.parse(data);}catch{fail('ACTIVE_PASEO_SHUTDOWN_INVALID');}
+  const requestedAt=productUtcTime(receipt?.requestedAt);
+  if(!(requestedAt>=captured.baseline.startedAt&&requestedAt<=Date.now())||
+     !equal(receipt,shutdownReceipt(s,captured,receipt.requestedAt)))fail('ACTIVE_PASEO_SHUTDOWN_INVALID');
+  return requestedAt;
 }
 
 function productUtcTime(value){
@@ -206,8 +255,105 @@ function shutdownRootRecord(s,file,before,after,proof){
     after.equals(Buffer.from(JSON.stringify(expected)+'\n'));
 }
 
+const registrationId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value);
+const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const absolute=value=>typeof value==='string'&&path.isAbsolute(value);
+const utf8=new TextDecoder('utf-8',{fatal:true});
+function productJson(data,newline='\n'){
+  if(data===null)return null;
+  try{
+    const value=JSON.parse(utf8.decode(data));
+    return object(value)&&data.equals(Buffer.from(JSON.stringify(value)+newline))?value:null;
+  }catch{return null;}
+}
+
+const inPaseoShutdown=(time,proof)=>time>proof?.requestedAt&&time<=proof.endedAt;
+
+function frozenSession(prior,next){
+  if(!object(prior)||!object(next)||!registrationId(prior.sessionId)||!absolute(prior.transcriptPath))return false;
+  // Already frozen sessions keep their original snapshot, including older forms.
+  if(Object.hasOwn(prior,'endOffset'))return equal(prior,next);
+  if(!Number.isSafeInteger(next.endOffset)||next.endOffset<0||
+     Object.hasOwn(prior,'snapshotIdentity')||typeof next.snapshotIdentity!=='string'||
+     !/^-?\d+:\d+:-?\d+(?:\.\d+)?$/.test(next.snapshotIdentity))return false;
+  return equal(next,{...prior,endOffset:next.endOffset,snapshotIdentity:next.snapshotIdentity});
+}
+
+function sessionEnd(prior,next,proof){
+  if(!prior||!next||prior.v!==1||prior.event!=='SessionStart'||prior.ended!==false||
+     prior.endReason!==null||prior.source!=='compact'||next.event!=='SessionEnd'||
+     next.ended!==true||next.endReason!=='other'||next.source!==null||!absolute(next.hookCwd)||
+     ![prior.terminalId,prior.runId,prior.sessionId,prior.startId].every(registrationId)||
+     typeof prior.workspaceId!=='string'||!prior.workspaceId||
+     !Number.isSafeInteger(prior.generation)||prior.generation<1||!absolute(prior.transcriptPath)||!absolute(prior.cwd))return false;
+  const updatedAt=productUtcTime(next.updatedAt),previousAt=productUtcTime(prior.updatedAt);
+  if(!(previousAt<=proof?.requestedAt&&inPaseoShutdown(updatedAt,proof)))return false;
+  if(!Array.isArray(prior.sessions)||!Array.isArray(next.sessions)||
+     prior.sessions.length!==next.sessions.length||!prior.sessions.every((row,index)=>frozenSession(row,next.sessions[index]))||
+     !prior.sessions.some(row=>row.sessionId===prior.sessionId&&row.transcriptPath===prior.transcriptPath))return false;
+  const {beforeStart,...preserved}=prior;
+  return equal(next,{...preserved,event:'SessionEnd',ended:true,endReason:'other',source:null,
+    updatedAt:next.updatedAt,hookCwd:next.hookCwd,sessions:next.sessions});
+}
+
+function stagedSessionEnd(file,original,current,proof){
+  const prior=productJson(original),next=productJson(current);
+  if(prior?.v!==1||!Number.isSafeInteger(prior.epoch)||prior.epoch<0||
+     !sessionEnd(prior.record,next?.record,proof)||prior.runId!==prior.record.runId)return false;
+  return file===`launch/${prior.runId}.${prior.record.terminalId}.start-registration.json`&&
+    equal(next,{v:1,runId:prior.runId,epoch:prior.epoch,record:next.record});
+}
+
+function launcherProgram(s,program){
+  if(!object(program)||!absolute(program.path)||!absolute(s.claudePath)||
+     canonicalPath(program.path)!==canonicalPath(s.claudePath)||!digest(program.sha256)||
+     !['sha256','signature'].includes(program.policy)||
+     (program.signer!==null&&typeof program.signer!=='string')||
+     (program.version===null?program.versionSource!==null:typeof program.version!=='string'||program.versionSource!=='file'))return false;
+  const identity=program.identity;
+  const keys=['dev','ino','size','mtimeNs','ctimeNs'];
+  return Object.keys(program).length===7&&object(identity)&&identity.path===program.path&&
+    Object.keys(identity).length===6&&keys.every(key=>typeof identity[key]==='string'&&/^-?\d+$/.test(identity[key]));
+}
+
+function launcherExit(s,file,original,current,proof,job){
+  const receipt=productJson(current,'');
+  if(original!==null||!receipt||!job||file!==`launch/${job.runId}.exit.json`||
+     receipt.runId!==job.runId||receipt.agentId!==job.agentId||
+     !Number.isSafeInteger(receipt.pid)||receipt.pid<1||
+     !(receipt.code===null||Number.isSafeInteger(receipt.code))||
+     !inPaseoShutdown(productUtcTime(receipt.exitedAt),proof)||
+     (Object.hasOwn(receipt,'program')&&!launcherProgram(s,receipt.program)))return false;
+  return equal(receipt,{runId:job.runId,agentId:job.agentId,code:receipt.code,pid:receipt.pid,exitedAt:receipt.exitedAt,
+    ...(receipt.program?{program:receipt.program}:{})});
+}
+
+function closedInteractionOwner(file,original,current,proof){
+  const owner=productJson(original,'');
+  return current===null&&owner!==null&&owner.pid===proof?.pid&&uuid.test(owner.token??'')&&
+    file==='interaction-owners/'+owner.token+'.json'&&Number.isSafeInteger(owner.startedAt)&&
+    owner.startedAt<=proof.requestedAt&&
+    equal(owner,{pid:owner.pid,token:owner.token,startedAt:owner.startedAt,processCreated:null});
+}
+
 export function shutdownChanges(s,before,after,readBefore,readAfter,proof){
   const product=onlineProductChanges(s,before,after,readBefore,readAfter);
+  const registrations=new Map();
+  const transition=file=>{
+    if(!registrations.has(file)){
+      const oldDigest=own(before,file),newDigest=own(after,file);
+      let result=null;
+      if(oldDigest&&newDigest&&oldDigest!==newDigest){
+        const original=readBefore(file,oldDigest),current=readAfter(file);
+        if(hash(original)===oldDigest&&hash(current)===newDigest){
+          const prior=productJson(original),next=productJson(current);
+          if(sessionEnd(prior,next,proof))result=next;
+        }
+      }
+      registrations.set(file,result);
+    }
+    return registrations.get(file);
+  };
   return changes('registry',before,after,(file,prior,next)=>{
     if(file===leaseName)return next===null;
     if(file===requestName)return next===null&&prior===proof?.retiredStopRequestSha256;
@@ -215,6 +361,25 @@ export function shutdownChanges(s,before,after,readBefore,readAfter,proof){
       if(prior===null||next===null)return false;
       const original=readBefore(file,prior),current=readAfter(file);
       return hash(original)===prior&&hash(current)===next&&shutdownRootRecord(s,file,original,current,proof);
+    }
+    if(/^runs\/[a-zA-Z0-9_-]{1,128}\.json$/.test(file)||/^[a-zA-Z0-9_-]{1,128}\.json$/.test(file)){
+      const row=transition(file);
+      if(!row)return false;
+      const terminal=row.terminalId+'.json',mirror='runs/'+row.runId+'.json';
+      return (file===terminal||file===mirror)&&own(after,terminal)===own(after,mirror)&&
+        equal(row,transition(file===terminal?mirror:terminal));
+    }
+    if(file.startsWith('interaction-owners/')||
+       /^launch\/[a-zA-Z0-9_.-]+\.(?:start-registration|exit)\.json$/.test(file)){
+      if(!product(file,prior,next))return false;
+      const original=prior===null?null:readBefore(file,prior),current=next===null?null:readAfter(file);
+      if(hash(original)!==prior||hash(current)!==next)return false;
+      if(file.startsWith('interaction-owners/'))return closedInteractionOwner(file,original,current,proof);
+      if(file.endsWith('.start-registration.json'))return stagedSessionEnd(file,original,current,proof);
+      const jobName=file.replace(/\.exit\.json$/,'.json'),jobDigest=own(before,jobName);
+      if(jobDigest===null||jobDigest!==own(after,jobName)||!product(jobName,jobDigest,jobDigest))return false;
+      const job=readBefore(jobName,jobDigest);
+      return hash(job)===jobDigest&&launcherExit(s,file,original,current,proof,productJson(job));
     }
     if(!file.includes('/')&&!/\.ndjson(?:\.1)?$/.test(file))return false;
     if(!product(file,prior,next))return false;
@@ -247,8 +412,9 @@ function retireStopRequest(s,request,stale,checkInputs){
   };
 }
 
-async function stop(s){
-  const baseline=readBaseline(s,'active-baseline-before-stop'),before=baseline.snapshot;
+async function stop(s,expectedShutdownSha){
+  const captured=shutdownBaseline(s),{baseline,baselineSha256}=captured,before=baseline.snapshot;
+  const requestedAt=verifyPaseoShutdown(s,captured,expectedShutdownSha);
   const lease=path.join(s.registry,leaseName),request=path.join(s.registry,requestName);
   const running=writers(s);
   let verifyRetirement;
@@ -306,12 +472,15 @@ async function stop(s){
     ...outsideRegistry(s,before,after),
     ...changes('privateRoot',before.privateRoot,after.privateRoot),
     ...shutdownChanges(s,before.registry,after.registry,(_,digest)=>raw(path.join(objects(s),digest)),name=>raw(path.join(s.registry,name)),
-      {...baseline.owner,processCreated:baseline.processCreated,startedAt:baseline.startedAt,endedAt:Date.now(),
+      {...baseline.owner,processCreated:baseline.processCreated,startedAt:baseline.startedAt,requestedAt,endedAt:Date.now(),
         retiredStopRequestSha256:verifyRetirement?.(),
         modifiedAt:name=>fs.lstatSync(path.join(s.registry,name)).mtimeMs})
   ];
   refuse('ACTIVE_SHUTDOWN_DIFFERENCE',differences);
   if(writers(s).length||!equal(after,snapshot(s)))fail('ACTIVE_BASELINE_CHANGED');
+  const currentB0=shutdownBaseline(s);
+  if(currentB0.baselineSha256!==baselineSha256)fail('ACTIVE_BASELINE_CHANGED');
+  verifyPaseoShutdown(s,currentB0,expectedShutdownSha);
   save(record(s,'active-baseline'),{version:1,fingerprint:specHash(s),start:'active',snapshot:after});
   return {ok:true,phase:'active-B'};
 }
@@ -372,7 +541,8 @@ export function verifyActiveScope(s,{restored=false,initial=false,isolatingPriva
 }
 
 async function main(){
-  const {values,positionals}=parseArgs({allowPositionals:true,options:{spec:{type:'string'},names:{type:'string'},rehearsal:{type:'boolean'}}});
+  const {values,positionals}=parseArgs({allowPositionals:true,options:{spec:{type:'string'},names:{type:'string'},
+    rehearsal:{type:'boolean'},'shutdown-sha256':{type:'string'}}});
   if(positionals.length!==1||!path.isAbsolute(values.spec??'')||!path.isAbsolute(values.names??''))fail('ACTIVE_BASELINE_USAGE');
   const s=read(values.spec);
   validate(s,{rehearsal:values.rehearsal,existingServerNames:read(values.names)});
@@ -382,7 +552,8 @@ async function main(){
       return {ok:true,start,...(start==='active'?{owner:identify(s)}:{})};
     }
     case 'capture':return capture(s);
-    case 'stop':return stop(s);
+    case 'request-paseo-shutdown':return requestPaseoShutdown(s);
+    case 'stop':return stop(s,values['shutdown-sha256']);
     case 'initial':return verifyActiveScope(s,{initial:true});
     case 'check':return verifyActiveScope(s);
     case 'verify':return verifyActiveScope(s,{restored:true});
