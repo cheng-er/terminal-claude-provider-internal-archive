@@ -2,6 +2,25 @@ import {ts,visit} from './scan.mjs';
 import {symbols} from './source-model.mjs';
 import {importsOf} from './import-bindings.mjs';
 
+export function earlyVerifierReturns(verifier) {
+  const block=verifier?.body;
+  if(!block)return [];
+  const tail=block.statements.at(-1),early=[];
+  function check(node){
+    if(ts.isFunctionLike(node))return;
+    if(ts.isReturnStatement(node)&&node!==tail){
+      const parent=node.parent,condition=ts.isIfStatement(parent)&&parent.thenStatement===node&&parent.expression;
+      const freshGuard=condition&&ts.isBinaryExpression(condition)&&condition.operatorToken.kind===ts.SyntaxKind.AmpersandAmpersandToken&&
+        ts.isPrefixUnaryExpression(condition.left)&&condition.left.operator===ts.SyntaxKind.ExclamationToken&&
+        ts.isIdentifier(condition.left.operand)&&condition.left.operand.text==='fresh';
+      if(!freshGuard)early.push(node);
+    }
+    ts.forEachChild(node,check);
+  }
+  ts.forEachChild(block,check);
+  return early;
+}
+
 export function loaderProof(source,verifier,entries) {
   const model=symbols(new Map([[source.fileName,{source}]]));
   const reassigned=new Set();

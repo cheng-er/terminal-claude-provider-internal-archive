@@ -129,6 +129,6 @@ export function classify({root,sources,issue,cover}){
   const graph=pluginGraph(root,sources);
   for(const file of graph.stage.keys()){
     cover(file);
-    if(!graph.reached.has(file))issue(file,0,'UNCLASSIFIED_MODULE');
+    if(!graph.reached.has(file))issue(file,null,'UNCLASSIFIED_MODULE');
   }
 }

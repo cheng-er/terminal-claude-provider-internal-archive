@@ -7,7 +7,7 @@ import {s3 as historicalDiagnostics} from './historical-diagnostics.mjs';
 import cliTools from './cli-tools.json' with {type:'json'};
 import {pluginGraph} from './plugin-graph.mjs';
 import {implementations} from './rules.mjs';
-import {approvedFiles,auditFile,blobId,currentPhase,history,phases,recordKey,pointKey} from './git-authority.mjs';
+import {approvedFiles,auditFile,blobId,changedLineRanges,currentPhase,history,phases,recordKey,pointKey} from './git-authority.mjs';
 
 import {inspectContract,requiredContracts} from './export-contracts.mjs';
 
@@ -92,6 +92,7 @@ export function run(root,selected,options={}) {
   const sources = inventory(root,name=>missing.push(name),name=>productFiles.push(name));
   const operatorCli=file=>cliPaths.has(file) && !pluginGraph(root,sources,{runtimeOnly:true}).reached.has(file);
   const findings=[], notices=[], rows=[], statuses=[];
+  const lineRanges=new Map();
   let indeterminate=false,blobPaths;
   for (const rule of selected?[selected]:rules) {
     const required=requiredContracts[rule];
@@ -104,9 +105,9 @@ export function run(root,selected,options={}) {
     const issue=(file,pos,reason,chain=[file])=>{
       const source=sources.get(file);
       const bytes=source||!fs.existsSync(path.join(root,file))?undefined:fs.readFileSync(path.join(root,file));
-      const old=baselines.get(file)?.has(source?.blob??(bytes && blobId(bytes)));
       const candidates=monitored.filter(entry=>entry.file===file && entry.reason===reason);
-      const line=source?source.source.getLineAndCharacterOfPosition(pos).line+1:1;
+      const line=pos===null?1:source?source.source.getLineAndCharacterOfPosition(pos).line+1:
+        bytes?bytes.toString('utf8').slice(0,pos).split(/\r\n|[\r\n]/).length:1;
       let due,removedLive=false;
       if (candidates.length) {
         const mark=fingerprint(source?.source,pos,reason,bytes);
@@ -117,7 +118,15 @@ export function run(root,selected,options={}) {
         }
       }
       if(removedLive)reason='LIVE_MUST_CLEAR_REMOVED';
-      if (!options.historical && old && !due && !removedLive) return false;
+      if (!options.historical && !due && !removedLive && baselines.has(file)) {
+        const approved=baselines.get(file),current=source?.blob??(bytes&&blobId(bytes));
+        if(approved.has(current))return false;
+        if(current&&pos!==null){
+          if(!lineRanges.has(file))lineRanges.set(file,changedLineRanges(ownRoot,root,file,[...approved][0],current));
+          const gitLine=(source?.source.text??bytes.toString('utf8')).slice(0,pos).split('\n').length;
+          if(!lineRanges.get(file).some(([begin,end])=>begin<=gitLine&&gitLine<end))return false;
+        }
+      }
       const site=sha(JSON.stringify([rule,file,pos,reason,chain]));
       if (!sites.has(site)) {
         sites.add(site);

@@ -182,16 +182,18 @@ test('返工5-裁定3 宿主类型红例覆盖字段、参数属性、入口解�
   }
 });
 
-test('IMPLICIT_ANY enables the entire existing TS entry after a one-byte change',t=>{
+test('IMPLICIT_ANY reports only changed lines of the existing TS entry',t=>{
   const {root,put}=fixture(t);
   const file='index.server.ts';
   const original=fs.readFileSync(path.join(repo,'stage/terminal-chat',file));
   put(file,original);
   assert.equal(run(root,'IMPLICIT_ANY').exit,0);
   put(file,Buffer.concat([original,Buffer.from('\n')]));
+  assert.equal(run(root,'IMPLICIT_ANY').exit,0);
+  put(file,original.toString('utf8').replace('function contribute(server)', 'function contribute(host)'));
   const checked=run(root,'IMPLICIT_ANY');
   assert.equal(checked.exit,1);
-  assert.ok(checked.findings.some(h=>h.file==='stage/terminal-chat/'+file && h.reason==='IMPLICIT_ANY' && h.line===7));
+  assert.deepEqual(checked.findings.map(hit=>[hit.file,hit.reason,hit.line]),[['stage/terminal-chat/'+file,'IMPLICIT_ANY',7]]);
 });
 
 test('IMPLICIT_ANY respects contextual React state and React Native event types',t=>{

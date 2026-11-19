@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 
 const directory = 'deploy/plugin-p1/';
@@ -124,6 +124,20 @@ export function approvedFiles(root) {
 
 export function blobId(bytes) {
   return createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
+}
+
+export function changedLineRanges(authorityRoot,root,file,baseline,expectedBlob) {
+  const [input]=readObjects(authorityRoot,[baseline]);
+  if(!input)throw Error('approved blob unavailable');
+  const target=path.join(root,file);
+  const diff=spawnSync('git',['--no-pager','--no-replace-objects','-c','core.autocrlf=false','diff','--no-index',
+    '--no-ext-diff','--no-textconv','--text','--no-color','--unified=0','--inter-hunk-context=0',
+    '--no-indent-heuristic','--diff-algorithm=myers','--','-',target],
+  {cwd:authorityRoot,input,encoding:'utf8',windowsHide:true,maxBuffer:64*1024*1024});
+  const hunks=[...String(diff.stdout??'').matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@(?: .*|\r)?$/gm)];
+  if(diff.error||diff.status!==1||diff.stderr||!hunks.length||blobId(fs.readFileSync(target))!==expectedBlob)
+    throw Error('Git line mapping unavailable');
+  return hunks.flatMap(([,begin,count='1'])=>Number(count)?[[Number(begin),Number(begin)+Number(count)]]:[]);
 }
 
 export function auditFile(root, filename, count) {

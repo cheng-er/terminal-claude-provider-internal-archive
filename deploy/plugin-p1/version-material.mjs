@@ -27,6 +27,14 @@ function multiplePatchVersions(value) {
   return stable.size >= 2;
 }
 
+function hostRangePosition(file,text) {
+  const json=ts.parseJsonText(file,text);
+  const lookup=(node,key)=>node&&ts.isObjectLiteralExpression(node)?node.properties.findLast(property=>
+    ts.isPropertyAssignment(property)&&ts.isStringLiteral(property.name)&&property.name.text===key)?.initializer:undefined;
+  const requirements=lookup(json.statements[0]?.expression,'requirements');
+  return lookup(requirements,'paseo')?.getStart(json)??null;
+}
+
 export function s2({root,sources,cover,issue}) {
   const identities=protectedTypes(sources,root);
   const stage=new Map([...sources].filter(([file])=>file.startsWith(plugin)));
@@ -37,7 +45,8 @@ export function s2({root,sources,cover,issue}) {
     const target=path.join(root,file);
     if(!fs.existsSync(target))continue;
     cover(file);
-    if(!multiplePatchVersions(JSON.parse(fs.readFileSync(target)).requirements?.paseo))issue(file,0,'HOST_RANGE_REQUIRED');
+    const text=fs.readFileSync(target,'utf8');
+    if(!multiplePatchVersions(JSON.parse(text).requirements?.paseo))issue(file,hostRangePosition(file,text),'HOST_RANGE_REQUIRED');
   }
   for(const [file,{source}] of stage){
     cover(file);

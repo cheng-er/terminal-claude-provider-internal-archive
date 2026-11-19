@@ -7,7 +7,7 @@ import {references,valueReference} from './boundary-references.mjs';
 import {symbols} from './source-model.mjs';
 import {resourceOrigins} from './resource-origins.mjs';
 import {restricted} from './restricted-primitives.mjs';
-import {loaderProof} from './verified-loader.mjs';
+import {earlyVerifierReturns,loaderProof} from './verified-loader.mjs';
 
 const suffixes=['','.ts','.tsx','.mjs','.js','.cts','.mts','/index.ts','/index.tsx','/index.mjs','/index.js'];
 function zone(file,bundle) {
@@ -96,6 +96,8 @@ function canonical(value){
 }
 const fixedLoader=plugin+'tools/plugin-files/sdk.mjs';
 const cliLoader=plugin+'native-cli-admission.mjs';
+const sdkVerifier=source=>source?.statements.find(stmt=>ts.isFunctionDeclaration(stmt)&&
+  stmt.name?.text==='readSdkArtifact'&&stmt.modifiers?.some(modifier=>modifier.kind===ts.SyntaxKind.ExportKeyword));
 function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
   const file=historical?plugin+'sdk.mjs':fixedLoader;
   const model=symbols(sources);
@@ -115,6 +117,7 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
     if(name===file)continue;
     const fail=(node,reason)=>issue(name,node.getStart(source),reason);
     if(historical){sdkEdges(sources,name,source,fail,{sdkOnly:true});continue;}
+    if(name===plugin+'sdk-artifact.mjs')for(const bypass of earlyVerifierReturns(sdkVerifier(source)))fail(bypass,'SDK_VERIFIER_EARLY_RETURN');
     if(name===cliLoader)continue;
     sdkEdges(sources,name,source,fail,{sdkOnly:true});
     const ref=references(source);
@@ -173,7 +176,7 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
     if(ts.isCallExpression(node) && node.expression.kind===ts.SyntaxKind.ImportKeyword)loads.push(node);
     if(ts.isImportDeclaration(node) && /(?:\/dist\/|\/node_modules\/)/.test(node.moduleSpecifier.text))issue(file,node.getStart(source),'EAGER_SDK');
   });
-  if(!loads.length){issue(file,0,'NO_VERIFIED_LOADER');return;}
+  if(!loads.length){issue(file,null,'NO_VERIFIED_LOADER');return;}
   const dir=path.join(root,plugin),manifestName=plugin+'sdk/manifest.json';
   if(!fs.existsSync(path.join(root,manifestName))){for(const load of loads)issue(file,load.getStart(source),'LOAD_BEFORE_VERIFY');issue(manifestName,0,'MISSING_SDK_MANIFEST');return;}
   const manifest=JSON.parse(fs.readFileSync(path.join(root,manifestName),'utf8'));
@@ -190,23 +193,22 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
   const verifier=sources.get(verifierFile)?.source;
   const lock=fs.readFileSync(path.join(dir,'package-lock.json'));
   const packages=JSON.parse(lock).packages;
-  const hasVerifier=verifier?.statements.some(stmt=>ts.isFunctionDeclaration(stmt) &&
-    stmt.name?.text==='readSdkArtifact' && stmt.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword));
+  const verification=sdkVerifier(verifier);
   const anchor=sha(canonical(content));
   const anchored=verifier?.statements.some(stmt=>ts.isVariableStatement(stmt) &&
     stmt.declarationList.declarations.some(decl=>decl.name.text==='ARTIFACT_MANIFEST_ANCHOR' && decl.initializer?.text===anchor));
-  if(!hasVerifier || !anchored){
-    issue(manifestName,0,'SDK_ANCHOR');
-    issue(verifierFile??file,0,'SDK_ANCHOR');
+  if(!verification || !anchored){
+    issue(manifestName,null,'SDK_ANCHOR');
+    issue(verifierFile??file,null,'SDK_ANCHOR');
   }
   const listed=new Set(expected),present=new Set(actual);
   if(manifest.schema!==1 || manifest.kind!=='terminal-claude-sdk-artifact' || !expected.length ||
       manifest.fileCount!==expected.length || expected.length!==present.size || expected.some(name=>!present.has(name)) ||
       !Array.isArray(manifest.entries) || !manifest.entries.length || manifest.entries.some(key=>!listed.has(key))){
-    issue(manifestName,0,'SDK_FILE_SET');
+    issue(manifestName,null,'SDK_FILE_SET');
     for(const name of new Set([...actual,...expected])){
       if(listed.has(name)!==present.has(name) && !name.split('/').some(p=>!p||p==='.'||p==='..') &&
-          !/[:\\\\]/.test(name))issue(plugin+'sdk/'+name,0,'SDK_FILE_SET');
+          !/[:\\\\]/.test(name))issue(plugin+'sdk/'+name,null,'SDK_FILE_SET');
     }
   }
   const locked=pkg=>{
@@ -215,13 +217,13 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
   };
   if(manifest.lockfile?.sha256!==sha(lock) || manifest.clientVersion!==packages?.['node_modules/@getpaseo/client']?.version ||
       !manifest.packages?.length || !manifest.packages.every(locked)){
-    issue(plugin+'package-lock.json',0,'SDK_LOCK');
-    issue(manifestName,0,'SDK_LOCK');
+    issue(plugin+'package-lock.json',null,'SDK_LOCK');
+    issue(manifestName,null,'SDK_LOCK');
   }
   for(const name of actual){
     if(manifest.files?.[name]===sha(fs.readFileSync(path.join(dir,'sdk',name))))continue;
-    issue(plugin+'sdk/'+name,0,'SDK_BYTES');
-    issue(manifestName,0,'SDK_BYTES');
+    issue(plugin+'sdk/'+name,null,'SDK_BYTES');
+    issue(manifestName,null,'SDK_BYTES');
   }
 }
 import {s3} from './diagnostic-boundary.mjs';

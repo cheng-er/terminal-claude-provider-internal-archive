@@ -83,6 +83,7 @@ for(const row of [...cases,...extra,...review4]){
     }
     const result=run(root,rule);
     assert.equal(result.exit,expected,JSON.stringify(result.findings));
+    if(id==='S1-stub-verifier')assert.ok(result.findings.some(hit=>hit.reason==='SDK_VERIFIER_EARLY_RETURN'&&hit.line===62));
     if(expected)assert.ok(result.findings.some(hit=>hit.rule===rule && Object.keys(files).some(f=>hit.file===stage+f)),
       JSON.stringify(result.findings));
   });

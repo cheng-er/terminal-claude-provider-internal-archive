@@ -26,31 +26,81 @@ function fixture(t) {
   return {root,write,fromGit};
 }
 
-for(const ref of ['f2f4dc84505376a8ec5d8b816db1a6182909a990']) {
-  test('返工2 同路径 Git blob、单字节改动、还原和移动 '+ref,t=>{
-    const {root,write,fromGit}=fixture(t);
-    const file='bridge.mjs',bytes=fromGit(ref,file);
-    const scan=()=>run(root,'S5');
-    const full=run(root,'S5',{historical:true}).findings;
-    assert.ok(full.length>0);
-    assert.equal(scan().exit,0);
-    write(file,Buffer.concat([bytes,Buffer.from(' ')]));
-    assert.deepEqual(scan().findings,full);
-    write(file,bytes);
-    assert.equal(scan().exit,0);
-    write('moved/'+file,bytes);
-    const moved=scan().findings;
-    assert.equal(moved.length,full.length);
-    assert.ok(moved.every(row=>row.file===plugin+'moved/'+file));
-  });
+const approvedRef='f2f4dc84505376a8ec5d8b816db1a6182909a990';
+
+function bridgeFixture(t) {
+  const {root,write,fromGit}=fixture(t);
+  const file='bridge.mjs',bytes=fromGit(approvedRef,file),lines=bytes.toString('utf8').split('\n');
+  const full=run(root,'S5',{historical:true}).findings;
+  const index=full[0].line-1;
+  assert.match(lines[index],/^\s*\/\//);
+  return {root,write,file,bytes,lines,full,index,save:()=>write(file,lines.join('\n')),scan:()=>run(root,'S5')};
 }
+
+test('T3a 旧文件尾部空白不报，改动的违规行应报',t=>{
+  const {write,file,bytes,lines,index,save,scan}=bridgeFixture(t);
+  assert.equal(scan().exit,0);
+  write(file,Buffer.concat([bytes,Buffer.from(' ')]));
+  assert.deepEqual(scan().findings,[]);
+  lines[index]+=' changed';
+  save();
+  assert.deepEqual(scan().findings.map(hit=>hit.line),[index+1]);
+  write(file,bytes);
+  assert.equal(scan().exit,0);
+});
+
+test('T3a 改相邻行或插行后的旧违规行不报',t=>{
+  const {lines,index,save,scan}=bridgeFixture(t);
+  lines[index+1]+=' ';
+  lines.splice(index,0,'');
+  save();
+  assert.deepEqual(scan().findings,[]);
+});
+
+test('T3a 在同文件剪切违规行到新位置只报新址',t=>{
+  const {lines,index,save,scan}=bridgeFixture(t);
+  const [line]=lines.splice(index,1);
+  lines.splice(lines.length-1,0,line);
+  save();
+  assert.deepEqual(scan().findings.map(hit=>hit.line),[lines.length-1]);
+});
+
+test('T3a 旧文件添加违规代码则报新增行',t=>{
+  const {root,lines,save}=bridgeFixture(t);
+  lines.splice(lines.length-1,0,'eval("synthetic");');
+  save();
+  const hits=run(root,'S1').findings.filter(hit=>hit.file===plugin+'bridge.mjs');
+  assert.ok(hits.some(hit=>hit.line===lines.length-1 && hit.reason==='RESTRICTED_PRIMITIVE'));
+  assert.ok(hits.every(hit=>hit.line===lines.length-1));
+});
+
+test('T3a Git 物理行与 TS Unicode 换行的报告行分别计算',t=>{
+  const {root,lines,save}=bridgeFixture(t);
+  lines.splice(lines.length-1,0,'\u2028eval("synthetic");');
+  save();
+  const hits=run(root,'S1').findings.filter(hit=>hit.file===plugin+'bridge.mjs');
+  assert.ok(hits.some(hit=>hit.line===lines.length&&hit.reason==='RESTRICTED_PRIMITIVE'));
+});
+
+test('T3a 复制到基线中不存在的路径仍整份检查',t=>{
+  const {write,file,bytes,full,scan}=bridgeFixture(t);
+  write('moved/'+file,bytes);
+  const moved=scan().findings;
+  assert.equal(moved.length,full.length);
+  assert.ok(moved.every(row=>row.file===plugin+'moved/'+file));
+});
 
 test('返工2 旧清单向新增模块传播版本来源，到期及清除分别报告',t=>{
   const {root,write,fromGit}=fixture(t);
-  fromGit('f2f4dc8','paseo-plugin.json');
+  const manifest=fromGit(approvedRef,'paseo-plugin.json').toString('utf8');
+  assert.equal(run(root,'S2').exit,0);
+  write('paseo-plugin.json','\n'+manifest);
   assert.equal(run(root,'S2').exit,0);
   const due=run(root,'S2',{phase:'T3'});
   assert.ok(due.findings.some(row=>row.deadline==='T3' && row.reason==='HOST_RANGE_REQUIRED'));
+  write('paseo-plugin.json',manifest.replace('"0.16.2"','"0.16.3"'));
+  assert.deepEqual(run(root,'S2').findings.map(row=>[row.reason,row.line]),[['HOST_RANGE_REQUIRED',5]]);
+  write('paseo-plugin.json',manifest);
   write('server/new.ts',"import manifest from '../paseo-plugin.json';export const host=manifest.requirements.paseo;");
   const findings=run(root,'S2').findings;
   assert.ok(findings.length && findings.every(row=>row.file===plugin+'server/new.ts'));
@@ -69,10 +119,11 @@ test('返工2 新模块使用来自未改旧模块的异常类型',t=>{
   assert.ok(result.findings.length && result.findings.every(row=>row.file===plugin+'index.server.ts'));
 });
 
-test('review3 回退旧版 bridge 整份检查',t=>{
+test('review3 回退旧版 bridge 不重报未改的违规行，历史检查仍覆盖',t=>{
   const {root,fromGit}=fixture(t);
   fromGit('b64b9ca','bridge.mjs');
-  assert.ok(run(root,'S5').findings.length>0);
+  assert.equal(run(root,'S5').exit,0);
+  assert.ok(run(root,'S5',{historical:true}).findings.length>0);
 });
 
 test('review3 同名短标签不能替换批准的 Git 对象',t=>{
