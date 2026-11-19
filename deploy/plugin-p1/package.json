@@ -1,0 +1,9 @@
+{
+  "name": "plugin-p1-checks",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

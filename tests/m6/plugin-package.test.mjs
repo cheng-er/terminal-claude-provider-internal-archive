@@ -51,6 +51,17 @@ test('package.json declares only the exact external SDK and no host-provided mod
   assert.equal(pkg.scripts?.preinstall, undefined);
 });
 
+test('checker-only dependencies and documents are absent from both release inventories', () => {
+  const candidate=Object.keys(readJson(path.join(work,'deploy/candidate-manifest.json')).files);
+  const shipped=fs.readdirSync(plugin,{recursive:true}).map(name=>name.split(path.sep).join('/'));
+  for(const inventory of [candidate,shipped]){
+    assert.ok(inventory.includes('paseo-plugin.json'));
+    assert.deepEqual(inventory.filter(name=>/(?:^|\/)(?:typescript|check-plugin-p1(?:-history)?\.mjs|plugin-p1)(?:\/|$)/.test(name)),[]);
+  }
+  assert.equal(readJson(path.join(plugin,'package.json')).devDependencies?.typescript,undefined);
+  assert.equal(readJson(path.join(plugin,'package-lock.json')).packages['node_modules/typescript'],undefined);
+});
+
 test('package-lock pins every package to https with sha512 integrity', () => {
   const lock = readJson(lockFile);
   assert.equal(lock.lockfileVersion, 3);

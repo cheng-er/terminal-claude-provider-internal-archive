@@ -1,0 +1,68 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import ts from 'typescript';
+
+export {ts};
+export const plugin = 'stage/terminal-chat/';
+export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+export const slash = value => value.split(path.sep).join('/');
+export function visit(node, work) {
+  work(node);
+  ts.forEachChild(node, child => { visit(child, work); });
+}
+export function filesIn(dir, prefix, skip, files) {
+  for (const ent of fs.readdirSync(dir, {withFileTypes:true}).sort((left,right) => left.name.localeCompare(right.name,'en'))) {
+    const relative = prefix + ent.name;
+    if (skip(relative)) continue;
+    if (ent.isSymbolicLink()) throw Error('link');
+    if (ent.isDirectory()) filesIn(path.join(dir,ent.name),relative+'/',skip,files);
+    else if (ent.isFile()) files.push(relative);
+    else throw Error('not a file');
+  }
+}
+export function inventory(root) {
+  const files = [];
+  const excluded = new Set(['sdk/node_modules','vendor/node_modules']);
+  filesIn(path.join(root,plugin), '', name => excluded.has(name), files);
+  const local = files.filter(name => /\.(?:[cm]?[jt]sx?)$/.test(name)).map(name => plugin+name);
+  const deploy = path.join(root,'deploy');
+  if (fs.existsSync(deploy)) {
+    const maintenance = fs.readdirSync(deploy,{withFileTypes:true}).filter(ent => ent.isFile() && /\.mjs$/.test(ent.name) && !/(?:\.test|^d2-|^audit-|test-support|run-tests|^check-plugin-p1)/.test(ent.name));
+    local.push(...maintenance.map(ent => 'deploy/'+ent.name));
+  }
+  return new Map(local.sort().map(name => {
+    const file = path.join(root,name);
+    const bytes = fs.readFileSync(file);
+    const source = ts.createSourceFile(name,new TextDecoder('utf-8',{fatal:true}).decode(bytes),ts.ScriptTarget.Latest,true);
+    if (source.parseDiagnostics.length) throw Error('syntax');
+    return [name,{source,hash:sha(bytes)}];
+  }));
+}
+export function dependencies(source) {
+  const edges = [];
+  visit(source,node => {
+    let spec;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier;
+    else if (ts.isImportTypeNode(node)) spec = node.argument.literal;
+    else if (ts.isExternalModuleReference(node)) spec = node.expression;
+    else if (ts.isCallExpression(node) && (node.expression.kind===ts.SyntaxKind.ImportKeyword || node.expression.getText(source)==='require')) spec = node.arguments[0] ?? node;
+    if (spec) edges.push({node:spec,spec:ts.isStringLiteralLike(spec)?spec.text:null});
+  });
+  return edges;
+}
+export function comments(source) {
+  const starts = new Set();
+  function walk(node) {
+    const children=node.getChildren(source);
+    if (children.length) children.forEach(walk);
+    else {
+      const pos=node.getFullStart(), start=node.getStart(source);
+      for(const range of [...ts.getLeadingCommentRanges(source.text,pos)??[], ...ts.getTrailingCommentRanges(source.text,pos)??[]]) {
+        if(range.pos>=pos && range.end<=start) starts.add(range.pos);
+      }
+    }
+  }
+  walk(source);
+  return [...starts].sort((left,right)=>left-right);
+}
