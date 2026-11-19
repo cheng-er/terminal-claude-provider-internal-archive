@@ -66,9 +66,18 @@ export function history(root) {
       deadlines.set(id, Math.min(deadlines.get(id) ?? Infinity, phaseIndex(entry.deadline)));
     }
   }
+  const fileHistory=new Map([...records.values()].map(({entry})=>[entry.file,new Set()]));
+  if(fileHistory.size){
+    const changes=git(root,['log','--format=','--full-history','-m','--raw','--no-renames','--no-abbrev',head,'--',...fileHistory.keys()]);
+    for(const line of changes.toString().split('\n')){
+      const match=/^:[0-7]+ [0-7]+ ([0-9a-f]{40}) ([0-9a-f]{40}) [AMDT]\t(.+)$/.exec(line);
+      const ids=match && fileHistory.get(match[3]);
+      if(ids)for(const oid of match.slice(1,3))if(!/^0+$/.test(oid))ids.add(oid);
+    }
+  }
   const priorPhase = revisions(root, head, directory + 'phase.json')
     .reduce((max, item) => Math.max(max, phaseIndex(item.value.phase)), 0);
-  const result = {deadlines, priorPhase,records};
+  const result = {deadlines, priorPhase,records,fileHistory};
   histories.set(key, result);
   return result;
 }

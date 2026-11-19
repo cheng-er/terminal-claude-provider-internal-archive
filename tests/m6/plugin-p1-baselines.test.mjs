@@ -61,6 +61,8 @@ test('返工2 旧清单向新增模块传播版本来源，到期及清除分别
 test('返工2 新模块使用来自未改旧模块的异常类型',t=>{
   const {root,write,fromGit}=fixture(t);
   fromGit('f2f4dc8','takeover.mjs');
+  write('index.server.ts',"import {StaleEpochError as E} from './takeover.mjs';export const run=()=>{const raw=new E();return raw.message;};");
+  assert.equal(run(root,'S3').exit,0,'返工3-裁定1 改期望：内部传播');
   write('index.server.ts',"import {StaleEpochError as E} from './takeover.mjs';export const run=()=>{const raw=new E();console.error(raw.message);};");
   const result=run(root,'S3');
   assert.equal(result.exit,1);

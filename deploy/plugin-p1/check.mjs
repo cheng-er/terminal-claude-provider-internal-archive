@@ -55,6 +55,22 @@ function indexCurrentBlobs(root,sources){
   return paths;
 }
 
+function movedPoint(root,sources,file,item){
+  const bytes=fs.readFileSync(path.join(root,file));
+  if(item.file.endsWith('.json'))return fingerprint(undefined,0,item.reason,bytes)===item.fingerprint;
+  const source=ts.createSourceFile(item.file,bytes.toString('utf8'),ts.ScriptTarget.Latest,true);
+  const overlay=new Map(sources);
+  overlay.delete(file);
+  overlay.set(item.file,{source,blob:blobId(bytes)});
+  const check=item.reason==='EXACT_HOST_SDK_COUPLING'?historicalVersions:implementations[item.rule];
+  let present=false;
+  const issue=(name,pos,reason)=>{
+    if(name===item.file && reason===item.reason && fingerprint(source,pos,reason)===item.fingerprint)present=true;
+  };
+  check({root,sources:overlay,cover(){},issue,uncertain:issue,plugin});
+  return present;
+}
+
 export function run(root,selected,options={}) {
   const prior = history(ownRoot);
   const actual = currentPhase(ownRoot,prior);
@@ -112,9 +128,15 @@ export function run(root,selected,options={}) {
     for(const record of options.historical?[]:prior.records.values()){
       const item=record.entry;
       if(item.rule!==rule||fs.existsSync(path.join(root,item.file)))continue;
-      if(!record.blobs.size)continue;
+      const versions=prior.fileHistory.get(item.file);
+      if(!versions?.size && !record.blobs.size)continue;
       blobPaths??=indexCurrentBlobs(root,sources);
-      const moved=[...record.blobs].flatMap(id=>blobPaths.get(id)??[]);
+      const moved=[];
+      for(const id of new Set([...record.blobs,...(versions??[])])){
+        for(const name of blobPaths.get(id)??[]){
+          if(record.blobs.has(id)||movedPoint(root,sources,name,item))moved.push(name);
+        }
+      }
       for(const file of moved){
         if(active.has(pointKey(item))){
           const entry=items.find(v=>pointKey(v)===pointKey(item));

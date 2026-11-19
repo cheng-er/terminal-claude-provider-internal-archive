@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {run} from '../../deploy/plugin-p1/check.mjs';
 const repo=path.resolve(import.meta.dirname,'../..');
@@ -27,4 +28,16 @@ test('review3 删除清单项、改为不存在路径、原样移动与真正修
   assert.equal(check(rest).exit,0);
   fs.writeFileSync(target,'{"requirements":{"paseo":">=0.16.2 <0.17.0"}}');
   assert.equal(check(rest).exit,0);
+});
+
+test('自加 同路径另一历史字节版本改名且原 site 仍在',t=>{
+  const top=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(repo,'../runs/rework3/fixtures'));
+  fs.mkdirSync(top,{recursive:true});
+  const root=fs.mkdtempSync(path.join(top,'older-rename-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const original='stage/terminal-chat/sdk-artifact.mjs',moved='stage/terminal-chat/renamed-artifact.mjs';
+  fs.mkdirSync(path.dirname(path.join(root,moved)),{recursive:true});
+  fs.writeFileSync(path.join(root,moved),execFileSync('git',['cat-file','blob','c03b173^:'+original],{cwd:repo}));
+  const r=run(root,'S2',{entries:all.filter(row=>row.file!==original)});
+  assert.ok(r.findings.some(f=>f.reason==='LIVE_MUST_CLEAR_REMOVED'&&f.file===moved));
 });
