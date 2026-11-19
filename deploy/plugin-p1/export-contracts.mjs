@@ -103,6 +103,9 @@ export function inspectContract(root,kind,issue,sources=new Map(),override){
       }
     }
   }
-  if(exports.join(',')!==[...values].sort().join(',') || diagnostics.some(d=>!consumers.has(d.file?.fileName)))
+  const contractDiagnostics=consumers.size
+    ?ts.getPreEmitDiagnostics(ts.createProgram([name,target,contract],options,host,program))
+    :diagnostics;
+  if(exports.join(',')!==[...values].sort().join(',') || contractDiagnostics.length)
     issue('stage/terminal-chat/'+file,0,'INVALID_'+kind.toUpperCase()+'_CONTRACT');
 }

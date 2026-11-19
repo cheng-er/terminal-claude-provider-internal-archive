@@ -1,0 +1,18 @@
+{
+  "node_modules/@agentclientprotocol/sdk": "7106eac8c307af9512461ce3801c5a0ec489d16358e590c37e320acc951d2028",
+  "node_modules/@getpaseo/client": "7f13fd089886e0c51df29741a553f5f9d13bb6af1bc1f7554188e0a158e1ed68",
+  "node_modules/@getpaseo/plugin": "12a1859806515b24be7e84f6c4b8a37ba3e3e34bb4d173e9710fd0d89684842f",
+  "node_modules/@getpaseo/protocol": "62391cc016e5e870313458a73729d27b0ab3b9d16eb63f598d931d54b9ba33fc",
+  "node_modules/@getpaseo/relay": "ea77d5ee14247bcc4ce6d84dff7419d64b74387af1c89f1dc984e6517bfaa6aa",
+  "node_modules/@noble/ciphers": "f739042bfc6acf9deac72380923f935f1b5aaf61c3cdea6a791c4c8404ddb20c",
+  "node_modules/@noble/curves": "9ba6fdaef04d042dbb214a12fe55083b00c232508e8f0206b4b8f3308ec4d97e",
+  "node_modules/@noble/hashes": "ddd7e44e4784ce8dd27ccd46c4b286b0092cb4c919a48a9d5110557bdd315e4e",
+  "node_modules/base64-js": "bb67819a5f011c106e3e0dcacb6c598dc8e5865f0617e5e4e3370519bf569463",
+  "node_modules/i18next": "ce1163b6a458bd08a06f623cce71315f265e162621fa07aa529242e18df1a8c5",
+  "node_modules/react": "830c066d4672a44389a656a70c70faf377398d1808a7429c49539be1ac33b77a",
+  "node_modules/semver": "81c0b0be6a3bef5ab2aaa34bafe8cb5652e5697867370af94da6ff2b67763d5b",
+  "node_modules/tweetnacl": "afbfbe7a177a3e3e446f2dea48ab332b01949661b4d8f02424848d59de12dbc6",
+  "node_modules/use-sync-external-store": "fb135b77e6bb39429cbab0eb4fbc948f9dcf7c2ad58aa1fa571935c096f1d9d6",
+  "node_modules/ws": "1ae5e605086388bb1fff3775fef0f4cec49e9f40fec785661f8ae111d5cb4d19",
+  "node_modules/zod": "f9700cda29ee4c4bfaa30611d9f517ea9079e9afc138ebe2a432851a64c90e78"
+}

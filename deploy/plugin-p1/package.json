@@ -4,6 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "devDependencies": {
+    "@getpaseo/client": "0.16.2",
+    "@getpaseo/plugin": "0.16.2",
     "@types/node": "24.0.0",
     "typescript": "5.9.3"
   }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {ts, visit, plugin,filesIn} from './scan.mjs';
-import {receivers} from './receiver-identity.mjs';
+import {protectedTypes} from './source-model.mjs';
 import api from './sdk-version-apis.json' with {type:'json'};
 import {references} from './boundary-references.mjs';
 
@@ -28,7 +28,7 @@ function multiplePatchVersions(value) {
 }
 
 export function s2({root,sources,cover,issue}) {
-  const identities=receivers(sources);
+  const identities=protectedTypes(sources);
   const stage=new Map([...sources].filter(([file])=>file.startsWith(plugin)));
   const files=[];
   filesIn(path.join(root,plugin),plugin,name=>name.split('/').includes('node_modules'),files);
@@ -45,14 +45,29 @@ export function s2({root,sources,cover,issue}) {
     const ref=references(source);
     const fail=node=>issue(file,node.getStart(source),'VERSION_MATERIAL_OUTSIDE_GATE');
     const rawSpec=(spec,field)=>{
-      if(!spec||spec.includes('*'))return false;
-      const target=path.posix.join(path.posix.dirname(file),spec);
+      if(!spec)return false;
+      const target=/\*[^/]*\/\.\.(?:\/|$)/.test(spec)?undefined:path.posix.join(path.posix.dirname(file),spec);
       return manifests.has(target) || manifests.has(target+'.json') ||
         [plugin+'package.json',plugin+'package-lock.json'].includes(target) || /^@getpaseo\/(?:client|protocol|plugin)\/package\.json$/.test(spec) ||
         sdkPackages.has(spec) && sdkFields.has(field) ||
-        [plugin+'vendor-version.mjs',plugin+'sdk-artifact.mjs',plugin+'tools/plugin-files/vendor-version.mjs',plugin+'tools/plugin-files/sdk-artifact.mjs'].includes(target) && ['readSdkArtifact','compareVersions'].includes(field);
+        [plugin+'vendor-version.mjs',plugin+'sdk-artifact.mjs',plugin+'tools/plugin-files/vendor-version.mjs',plugin+'tools/plugin-files/sdk-artifact.mjs'].includes(target) && ['readSdkArtifact','compareVersions'].includes(field) &&
+        !(field==='readSdkArtifact' && [plugin+'sdk.mjs',plugin+'tools/plugin-files/sdk.mjs'].includes(file));
     };
+    const readers=new Map();
+    const readsFile=node=>[...ref.origins(node.expression)].some(name=>/^node:fs(?:\/promises|\.promises)?\.(?:readFile|open|createReadStream)(?:Sync)?$/.test(name));
     visit(source,node=>{
+      if(!ts.isCallExpression(node)||!readsFile(node)||!node.arguments.length)return;
+      const parameter=ref.model.declaration(node.arguments[0]);
+      if(!parameter || !ts.isParameter(parameter))return;
+      const owner=parameter.parent;
+      const binding=owner.name??(ts.isVariableDeclaration(owner.parent)?owner.parent.name:undefined);
+      if(!binding)return;
+      const symbol=ref.model.symbol(binding);
+      if(!readers.has(symbol))readers.set(symbol,new Set());
+      readers.get(symbol).add(owner.parameters.indexOf(parameter));
+    });
+    visit(source,node=>{
+      if(file!==plugin+'server/diagnostic-outlet.ts' && identities.erased(node,'client'))issue(file,node.getStart(source),'PROTECTED_TYPE_ERASED');
       if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node)){
         const spec=node.moduleSpecifier?.text;
         if(rawSpec(spec))fail(node);
@@ -70,8 +85,8 @@ export function s2({root,sources,cover,issue}) {
       if(!ts.isCallExpression(node))return;
       const required=ref.requireArg(node);
       if((required || node.expression.kind===ts.SyntaxKind.ImportKeyword) && rawSpec(ref.path(required?required.arg:node.arguments[0])))fail(node);
-      if([...ref.origins(node.expression)].some(name=>/^node:fs(?:\/promises|\.promises)?\.(?:readFile|open|createReadStream)(?:Sync)?$/.test(name)) &&
-          rawSpec(ref.path(node.arguments[0])))fail(node);
+      const inputs=readsFile(node)?[0]:readers.get(ref.model.symbol(node.expression))??[];
+      for(const index of inputs)if(rawSpec(ref.path(node.arguments[index])))fail(node);
     });
   }
 }

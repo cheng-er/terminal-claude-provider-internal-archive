@@ -4,10 +4,9 @@ import {symbols} from './source-model.mjs';
 import {importsOf} from './import-bindings.mjs';
 
 const cache=new WeakMap();
-export function receivers(sources){
+export function resourceOrigins(sources){
   if(cache.has(sources))return cache.get(sources);
-  const model=symbols(sources), inputs=new Map(), seeds=new Map();
-  const loaders=new Set([plugin+'tools/plugin-files/sdk.mjs']);
+  const model=symbols(sources), inputs=new Map();
   function add(map,key,value){
     if(!key||!value)return;
     if(!map.has(key))map.set(key,new Set());
@@ -23,13 +22,6 @@ export function receivers(sources){
   for(const [file,{source}] of sources){
     if(!file.startsWith(plugin))continue;
     visit(source,node=>{
-      if(ts.isFunctionLike(node)&&node.parameters?.length && /\/index\.server\.[^/]+$/.test(file)){
-        const exported=node.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword);
-        const root=exported&&(node.name?.text==='register'||node.modifiers.some(m=>m.kind===ts.SyntaxKind.DefaultKeyword)) ||
-          ts.isExportAssignment(node.parent) || (ts.isVariableDeclaration(node.parent)&&node.parent.name.text==='register' &&
-            node.parent.parent.parent.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword));
-        if(root)add(seeds,node.parameters[0],'host');
-      }
       if(ts.isBinaryExpression(node)&&node.operatorToken.kind===ts.SyntaxKind.EqualsToken)add(inputs,model.declaration(node.left),node.right);
       if(!ts.isCallExpression(node)&&!ts.isNewExpression(node))return;
       const target=fn(node.expression);
@@ -42,15 +34,16 @@ export function receivers(sources){
     const next=(n,k=kind,f=field)=>has(n,k,f,seen);
     const file=node.getSourceFile().fileName;
     if(ts.isParenthesizedExpression(node)||ts.isAwaitExpression(node)||ts.isAsExpression(node)||ts.isNonNullExpression(node))return next(node.expression);
-    if(kind==='ctor' && !field){
-      const d=model.declaration(node);
-      if(d && loaders.has(d.getSourceFile().fileName)&&d.name?.getText()==='DaemonClient')return true;
-      for(const origin of importsOf(node.getSourceFile()).origin(node)){
-        if(origin.endsWith('.DaemonClient')&&loaders.has(path.posix.join(path.posix.dirname(file),origin.slice(0,-13))))return true;
-      }
-    }
-    if(kind==='client'&&!field&&ts.isNewExpression(node))return next(node.expression,'ctor','');
     if(kind==='log'&&!field){
+      if([...importsOf(node.getSourceFile()).origin(node)].some(n=>/^node:process\.env\.TERMINAL_CHAT_LOG(?:_DIR)?$/.test(n)))return true;
+      if(ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) &&
+          ['TERMINAL_CHAT_LOG_DIR','TERMINAL_CHAT_LOG'].includes(node.argumentExpression.text) && node.expression.getText()==='process.env' &&
+          !model.declaration(node.expression.expression))return true;
+      if(ts.isIdentifier(node)){
+        const binding=model.declaration(node);
+        if(binding && ts.isBindingElement(binding) && ['TERMINAL_CHAT_LOG_DIR','TERMINAL_CHAT_LOG'].includes((binding.propertyName??binding.name).text) &&
+            binding.parent.parent.initializer?.getText()==='process.env' && !model.declaration(binding.parent.parent.initializer.expression))return true;
+      }
       if(ts.isPropertyAccessExpression(node) && ['TERMINAL_CHAT_LOG_DIR','TERMINAL_CHAT_LOG'].includes(node.name.text) &&
           node.expression.getText()==='process.env' && !model.declaration(node.expression.expression))return true;
       if(ts.isBinaryExpression(node)&&node.operatorToken.kind===ts.SyntaxKind.PlusToken)return next(node.left)||next(node.right);
@@ -73,7 +66,6 @@ export function receivers(sources){
     if(!ts.isIdentifier(node))return false;
     const d=model.declaration(node);
     if(!d)return false;
-    if(!field&&seeds.get(d)?.has(kind))return true;
     if(next(d.initializer))return true;
     if(ts.isBindingElement(d)){
       const owner=d.parent.parent;
@@ -84,14 +76,7 @@ export function receivers(sources){
     for(const a of inputs.get(d)??[])if(next(a))return true;
     return false;
   }
-  function receiver(node,kind){
-    if(ts.isBindingElement(node)){
-      const owner=node.parent.parent;
-      return has(owner.initializer,kind)||[...(inputs.get(owner)??[])].some(n=>has(n,kind));
-    }
-    return has(node.expression,kind);
-  }
-  const result={has,receiver};
+  const result={has};
   cache.set(sources,result);
   return result;
 }

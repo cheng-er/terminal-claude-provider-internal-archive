@@ -77,6 +77,8 @@ test('checker-only dependencies and documents are absent from both release inven
   const shipped=fs.readdirSync(plugin,{recursive:true}).map(name=>name.split(path.sep).join('/'));
   for(const inventory of [candidate,shipped]){
     assert.ok(inventory.includes('paseo-plugin.json'));
+    assert.deepEqual(inventory.filter(name=>name.includes('node_modules/@getpaseo/plugin/') ||
+      name.endsWith('/@getpaseo/client/dist/daemon-client.d.ts')),[]);
     assert.deepEqual(inventory.filter(name=>/(?:^|\/)(?:typescript|check-plugin-p1(?:-history)?\.mjs|plugin-p1)(?:\/|$)/.test(name)),[]);
   }
   assert.equal(readJson(path.join(plugin,'package.json')).devDependencies?.typescript,undefined);

@@ -95,6 +95,25 @@ test('phase controls missing contracts and fixtures are mandatory',t=>{
 
 test('unrelated diagnostics in an outlet consumer do not violate its contract',t=>{
   const {root,put}=fixture(t);
-  put('server/uses.ts',"import path from 'node:path';import {emitDiagnostic} from './diagnostic-outlet.ts';const bad:number='other';emitDiagnostic('TYPE');");
+  put('server/unrelated.ts',"export const other:number='bad';");
+  put('server/uses.ts',"import './unrelated.ts';import path from 'node:path';import {emitDiagnostic} from './diagnostic-outlet.ts';const bad:number='other';emitDiagnostic('TYPE');");
   assert.deepEqual(run(root,'S3').findings,[]);
+});
+
+test('S2 and S3 allow protected conversions inside their contract modules',t=>{
+  const {root,put,outlet}=fixture(t);
+  const checkerDir=path.join(repo,'deploy/plugin-p1').replaceAll('\\','/');
+  const type=(file,name)=>"import("+JSON.stringify(checkerDir+'/node_modules/'+file)+")."+name;
+  const sdk=type('@getpaseo/client/dist/daemon-client.d.ts','DaemonClient');
+  const host=type('@getpaseo/plugin/dist/server/contracts.d.ts','PluginServerContext');
+  const helper=target=>"function internal(value:"+target+"){return value as unknown;}";
+  const contract=JSON.stringify(checkerDir+'/outlet-contract.ts');
+  put('runtime/host-version-gate.ts',"import type {QualificationClient,VersionDecision} from "+contract+";export async function qualifyHost(client:QualificationClient):Promise<VersionDecision>{return 'AVAILABLE';}"+helper(sdk));
+  put('server/diagnostic-outlet.ts',outlet+helper(host));
+  for(const [rule,target] of [['S2',sdk],['S3',host]]){
+    assert.deepEqual(run(root,rule).findings,[]);
+    put('server/conversion.ts',helper(target));
+    assert.ok(run(root,rule).findings.some(f=>f.reason==='PROTECTED_TYPE_ERASED'));
+    fs.unlinkSync(path.join(root,'stage/terminal-chat/server/conversion.ts'));
+  }
 });

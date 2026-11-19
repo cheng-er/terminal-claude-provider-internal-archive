@@ -8,6 +8,7 @@ import {importsOf} from './import-bindings.mjs';
 export {ts};
 export const plugin = 'stage/terminal-chat/';
 const sourceExtension = /\.[cm]?[jt]sx?$/;
+const sdkPackages=JSON.parse(fs.readFileSync(new URL('./sdk-type-packages.json',import.meta.url),'utf8'));
 const parserSources = JSON.parse(fs.readFileSync(new URL('./parser-sources.json', import.meta.url), 'utf8'));
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export const slash = value => value.split(path.sep).join('/');
@@ -49,12 +50,21 @@ export function inventory(root,onMissing,onFile) {
   if (fs.existsSync(deploy)) {
     const maintenance = [];
     filesIn(deploy, 'deploy/', () => false, maintenance);
+    const thirdParty=new Map();
     for (const name of maintenance.filter(file => sourceExtension.test(file))) {
-      if (Object.hasOwn(parserSources, name)) {
+      const relative=name.slice('deploy/plugin-p1/'.length);
+      const pkg=name.startsWith('deploy/plugin-p1/node_modules/') && relative.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\/(.+)$/);
+      if(pkg && Object.hasOwn(sdkPackages,pkg[1])){
+        if(!thirdParty.has(pkg[1]))thirdParty.set(pkg[1],[]);
+        thirdParty.get(pkg[1]).push(pkg[2]+' '+sha(fs.readFileSync(path.join(root,name))));
+      }else if (Object.hasOwn(parserSources, name)) {
         if (sha(fs.readFileSync(path.join(root, name))) !== parserSources[name]) throw Error('changed third-party source');
       } else {
         local.push(name);
       }
+    }
+    for(const [pkg,digests] of thirdParty){
+      if(sha(digests.sort().join('\n'))!==sdkPackages[pkg])throw Error('changed third-party source: '+pkg);
     }
   }
   return new Map(local.sort().map(name => {

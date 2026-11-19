@@ -66,3 +66,5 @@ export function symbols(sources) {
   }
   return {symbol, declaration, checker};
 }
+
+export {protectedTypes} from './protected-types.mjs';

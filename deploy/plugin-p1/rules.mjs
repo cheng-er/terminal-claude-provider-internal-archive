@@ -4,7 +4,8 @@ import {isBuiltin} from 'node:module';
 import {ts,plugin,visit,dependencies,comments,filesIn,sha} from './scan.mjs';
 import {sdkEdges} from './sdk-edges.mjs';
 import {references,valueReference} from './boundary-references.mjs';
-import {receivers} from './receiver-identity.mjs';
+import {symbols} from './source-model.mjs';
+import {resourceOrigins} from './resource-origins.mjs';
 import {restricted} from './restricted-primitives.mjs';
 import {loaderProof} from './verified-loader.mjs';
 
@@ -15,7 +16,7 @@ function zone(file,bundle) {
 }
 function a1({root,sources,cover,issue,approved}){
   const roots=new Map();
-  const identity=receivers(sources);
+  const resource=resourceOrigins(sources);
   function bundle(file){
     let dir=path.posix.dirname(file);
     while((dir+'/').startsWith(plugin) && dir+'/'!==plugin){
@@ -58,7 +59,7 @@ function a1({root,sources,cover,issue,approved}){
     const ref=references(source);
     visit(source,node=>{
       if(ts.isCallExpression(node)){
-        const arg=ref.requireArg(node)?.arg??(identity.has(node.expression,'require')?node.arguments[0]:null);
+        const arg=ref.requireArg(node)?.arg??(resource.has(node.expression,'require')?node.arguments[0]:null);
         if(arg && ts.isStringLiteralLike(arg))edges.push({node:arg,spec:arg.text});
       }
       for(const doc of node.jsDoc??[])visit(doc,type=>{
@@ -97,6 +98,17 @@ const fixedLoader=plugin+'tools/plugin-files/sdk.mjs';
 const cliLoader=plugin+'native-cli-admission.mjs';
 function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
   const file=historical?plugin+'sdk.mjs':fixedLoader;
+  const model=symbols(sources);
+  const rootSymbols=new Set();
+  for(const file of [fixedLoader,plugin+'sdk.mjs',plugin+'sdk-artifact.mjs',plugin+'tools/plugin-files/sdk-artifact.mjs']){
+    const source=sources.get(file)?.source;
+    const module=source && model.checker.getSymbolAtLocation(source);
+    for(const exported of module?model.checker.getExportsOfModule(module):[]){
+      if(['artifactRoot','manifestFile','artifactManifest'].includes(exported.name)){
+        rootSymbols.add(exported.flags&ts.SymbolFlags.Alias?model.checker.getAliasedSymbol(exported):exported);
+      }
+    }
+  }
   for(const [name,{source}] of sources)if(name.startsWith(plugin)){
     if(!historical && operatorCli?.(name))continue;
     cover(name);
@@ -131,9 +143,24 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
       if(ts.isIdentifier(node) && valueReference(node) || ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node)){
         if([...ref.origins(node)].some(origin=>/^(?:(?:globalThis\.)?(?:eval|Worker|Function)|node:vm(?:\..*)?|node:worker_threads\.Worker)$/.test(origin)))fail(node,'DYNAMIC_LOAD_CAPABILITY');
       }
-      if(ts.isStringLiteralLike(node)||ts.isCallExpression(node)||ts.isTemplateExpression(node)||ts.isBinaryExpression(node)){
-        if(/(?:^|\/)(?:sdk(?:\/|$)|vendor\/node_modules(?:\/|$))/.test(ref.path(node)))fail(node,'SDK_ROOT_OUTSIDE_LOADER');
+      if(ts.isIdentifier(node) && (valueReference(node)||ts.isImportSpecifier(node.parent)||ts.isExportSpecifier(node.parent)) &&
+          rootSymbols.has(model.symbol(node)))fail(node,'SDK_ROOT_OUTSIDE_LOADER');
+      if((ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node)) &&
+          rootSymbols.has(model.symbol(ts.isPropertyAccessExpression(node)?node.name:node.argumentExpression)))fail(node,'SDK_ROOT_OUTSIDE_LOADER');
+      let paths=[];
+      if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node))paths=[node.moduleSpecifier];
+      if(ts.isCallExpression(node)){
+        const names=[...ref.origins(node.expression)];
+        const required=ref.requireArg(node);
+        if(node.expression.kind===ts.SyntaxKind.ImportKeyword || names.some(n=>/^node:fs(?:[./]|$)/.test(n)))
+          paths=[node.arguments[0]];
+        if(required)paths=[required.arg];
+        if(names.some(n=>/^node:path(?:[./]|$)/.test(n)))paths=[...node.arguments];
       }
+      if(ts.isNewExpression(node) && node.expression.getText(source)==='URL' && !ref.model.declaration(node.expression))
+        paths=[node.arguments?.[0]];
+      if(paths.some(arg=>arg && /(?:^|\/)(?:sdk(?:\/|$)|vendor\/node_modules(?:\/|$))/.test(ref.path(arg))))
+        fail(node,'SDK_ROOT_OUTSIDE_LOADER');
     });
   }
   if(!sources.has(file)){uncertain(file,0,'MISSING_SDK_LOADER');return;}

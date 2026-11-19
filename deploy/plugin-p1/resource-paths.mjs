@@ -10,6 +10,9 @@ export function resourcePath(node,model,imports,seen=new Set()) {
   seen.add(node);
   const part=value=>resourcePath(value,model,imports,new Set(seen));
   if(ts.isStringLiteralLike(node))return node.text.replaceAll('\\','/');
+  if(ts.isPropertyAccessExpression(node) && node.name.text==='dirname' &&
+      ts.isMetaProperty(node.expression) && node.expression.keywordToken===ts.SyntaxKind.ImportKeyword)return '.';
+  if(ts.isSpreadElement(node) && ts.isArrayLiteralExpression(node.expression))return node.expression.elements.map(part).join('/');
   if(ts.isIdentifier(node))return part(model.declaration(node)?.initializer);
   if(ts.isTemplateExpression(node))return (node.head.text+node.templateSpans.map(s=>part(s.expression)+s.literal.text).join('')).replaceAll('\\','/');
   if(ts.isBinaryExpression(node) && node.operatorToken.kind===ts.SyntaxKind.PlusToken)return part(node.left)+part(node.right);
