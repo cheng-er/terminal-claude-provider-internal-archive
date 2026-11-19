@@ -68,7 +68,21 @@ test('dry run is read-only, apply clears both gates, restore returns all registr
   assert.deepEqual(tree(s.registry),original);
 });
 
+test('Paseo 0.16.2 archived idle terminal-Claude agent converges',async t=>{
+  const {s,evidence,managed}=setup(t,{status:'idle'});
+  const result=await converge(s,evidence,{...options,expectedEvidenceSha256:shaFile(evidence)});
+  assert.equal(result.ok,true,JSON.stringify(result.skipped));
+  assert.equal(get(managed).state,'archived');
+});
+
 for(const [label,input,code] of [
+  ['Paseo 0.16.2 idle without archive',{status:'idle',archived:false},'AGENT_NOT_CLOSED_ARCHIVED'],
+  ['Paseo 0.16.2 archived running',{status:'running'},'AGENT_NOT_CLOSED_ARCHIVED'],
+  ['Paseo 0.16.2 archived error',{status:'error'},'AGENT_NOT_CLOSED_ARCHIVED'],
+  ['Paseo 0.16.2 archived initializing',{status:'initializing'},'AGENT_NOT_CLOSED_ARCHIVED'],
+  ['Paseo 0.16.2 archived unknown status',{status:'unrecognized'},'AGENT_NOT_CLOSED_ARCHIVED'],
+  ['Paseo 0.16.2 archived idle with terminal present',{status:'idle',liveTerminal:true},'TERMINAL_STILL_PRESENT'],
+  ['Paseo 0.16.2 archived idle with live run PID',{status:'idle',relatedPid:process.pid},'RELATED_PROCESS_LIVE'],
   ['agent still open',{status:'running'},'AGENT_NOT_CLOSED_ARCHIVED'],
   ['agent not archived',{archived:false},'AGENT_NOT_CLOSED_ARCHIVED'],
   ['terminal present',{liveTerminal:true},'TERMINAL_STILL_PRESENT'],

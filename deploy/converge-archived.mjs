@@ -198,7 +198,8 @@ async function plan(s,evidencePath,o) {
     try {
       for (const id of [b.agentId,b.acpSessionId,b.terminalId,b.runId]) if (!validRegistrationId(id)) fail('CONVERGENCE_RECORD_IDENTITY');
       if (name !== 'managed/'+b.acpSessionId+'.json' || !Number.isSafeInteger(b.epoch) || b.epoch < 0) fail('CONVERGENCE_RECORD_IDENTITY');
-      if (agent.Status !== 'closed' || agent.Archived !== true || agent.Provider !== 'terminal-claude') fail('AGENT_NOT_CLOSED_ARCHIVED');
+      // Paseo can load an archived agent back into idle without reopening it.
+      if (agent.Provider !== 'terminal-claude' || agent.Archived !== true || !['closed', 'idle'].includes(agent.Status)) fail('AGENT_NOT_CLOSED_ARCHIVED');
       if (proof.terminalIds.has(b.terminalId)) fail('TERMINAL_STILL_PRESENT');
       assertNativeRunChangeAllowed({directory:s.registry,sessionId:b.acpSessionId});
       const receiptRows = nativeRunStatus({directory:s.registry,sessionId:b.acpSessionId}).filter(row=>row.runId===b.runId);
