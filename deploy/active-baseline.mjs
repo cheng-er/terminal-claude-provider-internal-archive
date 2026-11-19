@@ -336,6 +336,40 @@ function closedInteractionOwner(file,original,current,proof){
     equal(owner,{pid:owner.pid,token:owner.token,startedAt:owner.startedAt,processCreated:null});
 }
 
+function archiveMove(sessionFile,before,after){
+  const active='intents/'+sessionFile,archived='intents-done/'+sessionFile;
+  const digest=own(before,active);
+  return digest!==null&&own(before,archived)===null&&own(after,active)===null&&own(after,archived)===digest?digest:null;
+}
+
+function archivedManagedRecord(sessionFile,original,current,intent,proof){
+  const prior=productJson(original),next=productJson(current);
+  if(!prior||!next||!intent||prior.agentId!==intent.agentId||prior.acpSessionId!==intent.acpSessionId||
+     sessionFile!==prior.acpSessionId+'.json'||!['recovery-missing','stopped','start-failed'].includes(prior.state)||
+     next.state!=='archived'||next.nativeArchived!==true||typeof intent.activateRequest!=='string'||
+     next.lastActivation!==intent.activateRequest)return false;
+  const terminalAt=productUtcTime(next.terminalAt);
+  return terminalAt>=proof?.startedAt&&terminalAt<=proof.endedAt&&
+    equal(next,{...prior,state:'archived',nativeArchived:true,lastActivation:intent.activateRequest,terminalAt:next.terminalAt});
+}
+
+function mappingProgress(original,current){
+  const prior=productJson(original,''),next=productJson(current,'');
+  if(!next||next.v!==2||!object(next.mapping)||!Number.isSafeInteger(next.checkpoint)||
+     !Number.isSafeInteger(next.pendingStart)||next.pendingStart<0||next.pendingStart>next.checkpoint||
+     !Object.keys(next).every(key=>['v','mapping','checkpoint','pendingStart','identity'].includes(key))||
+     (Object.hasOwn(next,'identity')&&typeof next.identity!=='string')||
+     !Object.values(next.mapping).every(value=>typeof value==='string'))return false;
+  if(original===null)return true;
+  if(!prior||prior.v!==2||!object(prior.mapping)||!(next.checkpoint>=prior.checkpoint)||
+     (prior.identity!==undefined&&next.identity!==prior.identity))return false;
+  const retained=Object.entries(prior.mapping);
+  const missing=retained.filter(([key])=>!Object.hasOwn(next.mapping,key)).length;
+  // Streaming.save prunes the oldest entries once the map reaches its cap.
+  if(missing&&(Object.keys(next.mapping).length!==2000||retained.slice(0,missing).some(([key])=>Object.hasOwn(next.mapping,key))))return false;
+  return retained.slice(missing).every(([key,value])=>next.mapping[key]===value);
+}
+
 export function shutdownChanges(s,before,after,readBefore,readAfter,proof){
   const product=onlineProductChanges(s,before,after,readBefore,readAfter);
   const registrations=new Map();
@@ -369,12 +403,23 @@ export function shutdownChanges(s,before,after,readBefore,readAfter,proof){
       return (file===terminal||file===mirror)&&own(after,terminal)===own(after,mirror)&&
         equal(row,transition(file===terminal?mirror:terminal));
     }
-    if(file.startsWith('interaction-owners/')||
+    if(/^(?:intents|intents-done)\/terminal-[a-zA-Z0-9-]+\.json$/.test(file)){
+      return product(file,prior,next)&&archiveMove(file.split('/')[1],before,after)!==null;
+    }
+    if(file.startsWith('interaction-owners/')||/^managed\/terminal-[a-zA-Z0-9-]+\.json$/.test(file)||
+       /^streams\/mapping-[a-zA-Z0-9_-]+\.json$/.test(file)||
        /^launch\/[a-zA-Z0-9_.-]+\.(?:start-registration|exit)\.json$/.test(file)){
       if(!product(file,prior,next))return false;
       const original=prior===null?null:readBefore(file,prior),current=next===null?null:readAfter(file);
       if(hash(original)!==prior||hash(current)!==next)return false;
       if(file.startsWith('interaction-owners/'))return closedInteractionOwner(file,original,current,proof);
+      if(file.startsWith('streams/'))return mappingProgress(original,current);
+      if(file.startsWith('managed/')){
+        const sessionFile=file.split('/')[1],intentSha=archiveMove(sessionFile,before,after);
+        if(intentSha===null)return false;
+        const intent=readBefore('intents/'+sessionFile,intentSha);
+        return hash(intent)===intentSha&&archivedManagedRecord(sessionFile,original,current,productJson(intent),proof);
+      }
       if(file.endsWith('.start-registration.json'))return stagedSessionEnd(file,original,current,proof);
       const jobName=file.replace(/\.exit\.json$/,'.json'),jobDigest=own(before,jobName);
       if(jobDigest===null||jobDigest!==own(after,jobName)||!product(jobName,jobDigest,jobDigest))return false;
