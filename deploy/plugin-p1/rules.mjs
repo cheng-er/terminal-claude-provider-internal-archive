@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {isBuiltin} from 'node:module';
 import {ts,plugin,visit,dependencies,comments,filesIn,sha} from './scan.mjs';
+import {sdkEdges,sdkLoader} from './sdk-edges.mjs';
+import {symbols} from './source-model.mjs';
 
 const suffixes=['','.ts','.tsx','.mjs','.js','.cts','.mts','/index.ts','/index.tsx','/index.mjs','/index.js'];
 function zone(file) {
@@ -53,7 +55,11 @@ function gated(statement) {
     ts.isThrowStatement(statement.catchClause.block.statements.at(-1));
 }
 function s1({root,sources,cover,issue}){
-  const file=sources.has(plugin+'tools/plugin-files/sdk.mjs')?plugin+'tools/plugin-files/sdk.mjs':plugin+'sdk.mjs';
+  const file=sdkLoader(sources);
+  for(const [name,{source}] of sources)if(name.startsWith(plugin)){
+    cover(name);
+    if(name!==file)sdkEdges(sources,name,source,(node,reason)=>issue(name,node.getStart(source),reason));
+  }
   if(!sources.has(file))return;
   cover(file);
   const source=sources.get(file).source;
@@ -86,17 +92,7 @@ function s1({root,sources,cover,issue}){
   if(actual.some(name=>manifest.files?.[name]!==sha(fs.readFileSync(path.join(dir,'sdk',name)))))issue(file,0,'SDK_BYTES');
 }
 import {s3} from './error-bindings.mjs';
-function s4({sources,cover,issue}){
-  const file='deploy/active-baseline.mjs',source=sources.get(file)?.source;
-  if(!source)return;
-  const fn=source.statements.find(stmt=>ts.isFunctionDeclaration(stmt)&&stmt.name?.text==='mappingProgress');
-  if(!fn)return;
-  cover(file);
-  const flat=node=>node.getText(source).replace(/\s+/g,'');
-  const binding=fn.body.statements.find(stmt=>ts.isVariableStatement(stmt)&&stmt.declarationList.declarations.some(decl=>decl.name.getText()==='resume' && /^Object\.hasOwn\(prior,['"]pendingStart['"]\)\?prior\.pendingStart:prior\.checkpoint$/.test(flat(decl.initializer))));
-  const guard=fn.body.statements.find(stmt=>ts.isIfStatement(stmt)&&flat(stmt.thenStatement)==='returnfalse;' && flat(stmt.expression)==='!Number.isSafeInteger(resume)||resume<0||resume>prior.checkpoint||next.pendingStart<resume');
-  if(!binding||!guard||guard.pos<binding.end||fn.body.statements.some(stmt=>stmt!==binding && stmt.pos<guard.pos && /returntrue;/.test(flat(stmt)) && flat(stmt)!=='if(original===null)returntrue;'))issue(file,fn.name.getStart(source),'OFFSET_REGRESSION_UNGUARDED');
-}
+import {s4} from './state-invariants.mjs';
 function s5({sources,cover,issue}){
   for(const [file,{source}] of sources){
     cover(file);

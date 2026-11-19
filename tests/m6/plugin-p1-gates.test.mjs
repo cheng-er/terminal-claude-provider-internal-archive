@@ -6,6 +6,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {run,validateRegistry} from '../../deploy/plugin-p1/check.mjs';
 import {sha} from '../../deploy/plugin-p1/scan.mjs';
+import {checkOffsets} from '../../deploy/plugin-p1/history-offsets.mjs';
 
 const prefix='stage/terminal-chat/';
 function tree(context,files) {
@@ -67,11 +68,14 @@ test('S5 examines parser trivia, not string, regex or template contents',context
   write(root,'bridge.mjs',"const template=`x${/*actual*/ 4}`; // tail\n");
   const found=run(root,'S5',{registry:[]});assert.equal(found.findings.length,2);
 });
-test('S4 requires the same-mapping resume guard before success',context=>{
-  const guard="function mappingProgress(prior,next){const resume=Object.hasOwn(prior,'pendingStart')?prior.pendingStart:prior.checkpoint; if(!Number.isSafeInteger(resume)||resume<0||resume>prior.checkpoint||next.pendingStart<resume)return false;return true;}";
-  const root=tree(context,{'deploy/active-baseline.mjs':guard});
-  result(root,'S4',0);write(root,'deploy/active-baseline.mjs',guard.replace('next.pendingStart<resume','false'));
-  result(root,'S4',1,'OFFSET_REGRESSION_UNGUARDED');
+test('S4 requires the same-mapping resume guard before success',()=>{
+  const verify=(prior,next)=>{
+    const start=prior.pendingStart;
+    return Number.isSafeInteger(start)&&start>=0&&Number.isSafeInteger(next.pendingStart)&&next.pendingStart>=start;
+  };
+  assert.equal(checkOffsets(verify).passed,true);
+  const regression=checkOffsets((prior,next)=>next.pendingStart>=0);
+  assert.equal(regression.cases.find(row=>row.name==='back').ok,false);
 });
 test('registry rejects duplicates, stale, modified and expired instances',context=>{
   const root=tree(context,{'sdk.mjs':'// legacy\nexport {};'});
@@ -101,16 +105,17 @@ test('A2 refuses private entry imports, aliases and unguarded adapters',context=
 });
 test('A3 rejects proxy, private card withdrawal and retired input',context=>{
   const root=tree(context,{'hook.mjs':"emit({type:'session.permission_resolved'});"});
-  result(root,'A3',0);write(root,'native-mcp.mjs','https.createServer();');
+  result(root,'A3',0);write(root,'native-mcp.mjs',"import https from 'node:https';https.createServer();");
   result(root,'A3',1,'CUSTOM_MCP_PROXY');write(root,'hook.mjs',"sink.write(term,'\\r'); register('/show-terminal'); client.respondToPermissionAndWait();");
   for(const reason of ['KEY_INPUT_CAPABILITY','RETIRED_COMMAND','APPROVAL_WITHOUT_HOOK'])result(root,'A3',1,reason);
 });
 test('A4 distinguishes own JSON, host writes, and rollback of the entire registry',context=>{
   const root=tree(context,{'state.mjs':"writeFile(join(stateRoot,'managed','s.json'),data);"});
-  result(root,'A4',0);write(root,'state.mjs',"const agents=join(home,'.paseo','agents'); const file=join(agents,id); writeFile(file,data);");
+  result(root,'A4',0);write(root,'state.mjs',"import {writeFile} from 'fs';import {join} from 'path';const agents=join(home,'.paseo','agents'); const file=join(agents,id); writeFile(file,data);");
   result(root,'A4',1,'HOST_INTERNAL_WRITE');write(root,'deploy/engine.mjs','const old=t.originalRegistry[name];');
   result(root,'A4',1,'RESTORE_STALE_TREE');
-  write(root,'server/legacy-history.ts','fs.writeFileSync(file,data);');result(root,'A4',1,'READ_ONLY_WRITER');
+  write(root,'index.server.ts',"import {read} from './server/legacy-history';export default server=>server.handle('history.read',read);");
+  write(root,'server/legacy-history.ts',"import fs from 'fs';export const read=()=>fs.writeFileSync(file,data);");result(root,'A4',1,'READ_ONLY_WRITER');
 });
 test('A5 rejects missing or form-supplied roots and denies settings writer capabilities',context=>{
   const wiring="import {registerHostSettings} from './server/host-settings';";

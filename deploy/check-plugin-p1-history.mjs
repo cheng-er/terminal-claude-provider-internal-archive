@@ -45,8 +45,10 @@ for(const [id,ref,rule,file,reason,line] of cases){
   const observation=await observe(id,root);
   const staticExit=file||h8?1:0;
   const staticOk=result.exit===staticExit&&result.rows[0].covered>0&&(!file||witness.length>0);
-  const ok=staticOk && (!observation || observation.passed===!file);
+  const offsetOk=id==='H9' && observation.cases.some(row=>row.name==='back' && row.ok===!file) &&
+    observation.cases.filter(row=>['equal','advance'].includes(row.name)).every(row=>row.ok);
+  const ok=(id==='H9'?offsetOk:staticOk) && (!observation || observation.passed===!file);
   const evidence=h8?result.findings:witness;
-  console.log(JSON.stringify({id,checker,product,node:process.version,rule,expectedStaticExit:staticExit,exit:result.exit,expectedBehavior:observation?(file?'red':'green'):null,coverage:result.rows[0].covered,violations:result.findings.length,witness:evidence.map(row=>({file:row.file,line:row.line,reason:row.reason,site:row.site})),input:inputDigest(id),observation,ok}));
+  console.log(JSON.stringify({id,checker,product,node:process.version,rule,expectedStaticExit:id==='H9'?null:staticExit,exit:result.exit,expectedBehavior:observation?(file?'red':'green'):null,coverage:result.rows[0].covered,violations:result.findings.length,witness:evidence.map(row=>({file:row.file,line:row.line,reason:row.reason,site:row.site})),input:inputDigest(id),observation,ok}));
   if(!ok)process.exitCode=1;
 }

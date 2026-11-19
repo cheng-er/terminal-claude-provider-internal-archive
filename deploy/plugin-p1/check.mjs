@@ -65,6 +65,7 @@ export function run(root,selected,options={}) {
   const sources=inventory(root);
   const apply=options.apply ?? fs.realpathSync(root)===ownRoot;
   const findings=[],rows=[];
+  let indeterminate=false;
   for(const rule of selected?[selected]:rules) {
     const entries=apply?registry.filter(entry=>entry.rule===rule):[];
     const matched=new Set(),seen=new Set(),sites=new Set();
@@ -81,9 +82,10 @@ export function run(root,selected,options={}) {
       findings.push({rule,file,line,reason,chain,site,hash});
     };
     const cover=name=>seen.add(name);
-    implementations[rule]({root,sources,cover,issue,plugin});
+    const uncertain=(file,pos,reason)=>{indeterminate=true;issue(file,pos,reason);};
+    implementations[rule]({root,sources,cover,issue,uncertain,plugin});
     for(const entry of entries) if(!matched.has(entry)) findings.push({rule,file:entry.file,line:1,reason:'STALE_REGISTRATION',site:entry.site});
     rows.push({rule,covered:seen.size,registered:matched.size,violations:findings.filter(item=>item.rule===rule).length});
   }
-  return {authority:audit,rows,findings,exit:rows.some(row=>!row.covered)?2:findings.length?1:0};
+  return {authority:audit,rows,findings,exit:indeterminate||rows.some(row=>!row.covered)?2:findings.length?1:0};
 }

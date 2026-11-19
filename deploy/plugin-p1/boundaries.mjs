@@ -1,4 +1,8 @@
 import {visit,ts,dependencies,plugin} from './scan.mjs';
+import {sdkEdges,sdkLoader} from './sdk-edges.mjs';
+import {privatePath,resourcePath} from './resource-paths.mjs';
+import {importsOf} from './import-bindings.mjs';
+import {symbols} from './source-model.mjs';
 
 const adapter=plugin+'runtime/paseo-private-adapter.mjs';
 const allowedPaseo=new Set(['@getpaseo/plugin','@getpaseo/plugin/client','@getpaseo/plugin/server','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider']);
@@ -31,22 +35,25 @@ function safeAdapter(source) {
   });
 }
 export function a2(context){
+  const model=symbols(context.sources);
+  const loader=sdkLoader(context.sources);
   stageSources(context,(file,source)=>{
     const fail=(node,reason)=>context.issue(file,node.getStart(source),reason);
     const privateFile=file===adapter;
     if(privateFile&&!safeAdapter(source))fail(source,'ADAPTER_GUARDS');
     const bound=boundNames(source);
+    const imports=importsOf(source);
+    if(file!==loader)sdkEdges(context.sources,file,source,fail);
     for(const {node,spec} of dependencies(source))if(spec && (/^@getpaseo\//.test(spec)&&!allowedPaseo.has(spec) || /(?:app\.asar|node_modules\/@getpaseo\/|@getpaseo\/[^/]+\/dist\/)/.test(spec))) {
       if(!privateFile)fail(node,'PRIVATE_SDK_EDGE');
     }
     visit(source,node=>{
-      if(!privateFile && ts.isStringLiteralLike(node) && /(?:app\.asar(?:[!/]|$)|node_modules\/@getpaseo\/[^/]+\/dist\/)/i.test(node.text)){
-        const buildInventory=file===plugin+'tools/build-sdk.mjs' && ts.isArrayLiteralExpression(node.parent) && node.parent.parent?.name?.getText()==='entries';
-        if(!buildInventory)fail(node,'PRIVATE_HOST_PATH');
+      if(!privateFile && (ts.isStringLiteralLike(node)||ts.isCallExpression(node)||ts.isTemplateExpression(node)||ts.isBinaryExpression(node)) &&
+           privatePath(resourcePath(node,model,imports))){
+        fail(node,'PRIVATE_HOST_PATH');
       }
       if(ts.isCallExpression(node) && node.expression.kind===ts.SyntaxKind.ImportKeyword && !ts.isStringLiteralLike(node.arguments[0]) && !privateFile){
-        const verifiedLoader=file.endsWith('/sdk.mjs') && node.arguments[0] && ts.isCallExpression(node.arguments[0]) && node.arguments[0].expression.getText()==='entryUrl';
-        if(!verifiedLoader)fail(node,'UNKNOWN_DYNAMIC_IMPORT');
+        if(file!==loader)fail(node,'UNKNOWN_DYNAMIC_IMPORT');
       }
       if(ts.isCallExpression(node)||ts.isNewExpression(node)){
         const name=bound(node.expression);
@@ -56,68 +63,7 @@ export function a2(context){
     });
   });
 }
-const retired=new Set(['/take-over','/show-terminal','/resume-here','take-over','show-terminal','resume-here']);
-export function a3(context){
-  stageSources(context,(file,source)=>{
-    const bound=boundNames(source);
-    visit(source,node=>{
-      let reason;
-      if(ts.isStringLiteralLike(node)&&retired.has(node.text))reason='RETIRED_COMMAND';
-      if(ts.isCallExpression(node)){
-        const name=bound(node.expression);
-        if(name==='startNativeMcpTlsListener' || name==='createServer' && (/native-mcp/.test(file)||node.expression.getText().startsWith('https.')))reason='CUSTOM_MCP_PROXY';
-        if(['writeTerminal','sendKeys','sendInput','writeToTerminal'].includes(name)||name==='write'&&node.arguments.some(arg=>ts.isStringLiteralLike(arg)&&['\x1b','\r'].includes(arg.text)))reason='KEY_INPUT_CAPABILITY';
-        if(name==='respondToPermissionAndWait')reason='APPROVAL_WITHOUT_HOOK';
-      }
-      if(reason)context.issue(file,node.getStart(source),reason);
-    });
-  });
-}
-const writes=new Set(['writeFile','writeFileSync','appendFile','appendFileSync','rename','renameSync','rm','rmSync','unlink','unlinkSync','createWriteStream','atomic','cp','cpSync','copyFile','copyFileSync','mkdir','mkdirSync']);
-export function a4(context){
-  for(const [file,{source}] of context.sources){
-    context.cover(file);
-    const bound=boundNames(source),declarations=new Map();
-    const scope=node=>{
-      while(node && !ts.isFunctionLike(node) && !ts.isSourceFile(node))node=node.parent;
-      return node;
-    };
-    visit(source,node=>{
-      if(!ts.isVariableDeclaration(node)||!ts.isIdentifier(node.name)||!node.initializer)return;
-      const owner=scope(node);
-      if(!declarations.has(owner))declarations.set(owner,new Map());
-      declarations.get(owner).set(node.name.text,node.initializer);
-    });
-    const hostValue=(node,visited=new Set())=>{
-      if(!node||visited.has(node))return false;
-      visited.add(node);
-      if(ts.isStringLiteralLike(node))return /(?:^|\/)\.paseo(?:\/agents(?:\/|$)|$)|^agents\//i.test(node.text.replaceAll('\\','/'));
-      if(ts.isIdentifier(node)){
-        let owner=scope(node);
-        while(owner){
-          const value=declarations.get(owner)?.get(node.text);
-          if(value)return hostValue(value,visited);
-          owner=scope(owner.parent);
-        }
-      }
-      if(ts.isCallExpression(node) && ['join','resolve','normalize','realpathSync'].includes(nameOf(node.expression)))return node.arguments.some(arg=>hostValue(arg,visited));
-      if(ts.isBinaryExpression(node))return hostValue(node.left,visited)||hostValue(node.right,visited);
-      if(ts.isTemplateExpression(node))return hostValue(node.head,visited)||node.templateSpans.some(span=>hostValue(span.expression,visited)||hostValue(span.literal,visited));
-      return false;
-    };
-    const reader=/legacy-history|settings-screen/.test(file);
-    visit(source,node=>{
-      let reason;
-      if(ts.isPropertyAccessExpression(node)&&node.name.text==='originalRegistry' && ts.isElementAccessExpression(node.parent))reason='RESTORE_STALE_TREE';
-      if(ts.isPropertyAssignment(node)&&node.name.getText()==='newPluginAgentsNotConverted'&&node.initializer.kind===ts.SyntaxKind.TrueKeyword)reason='NEW_SESSIONS_NOT_PROJECTED';
-      if(ts.isCallExpression(node)&&writes.has(bound(node.expression))){
-        if(reader)reason='READ_ONLY_WRITER';
-        else if(hostValue(node.arguments[0]) || ['rename','renameSync','copyFile','copyFileSync','cp','cpSync'].includes(bound(node.expression)) && hostValue(node.arguments[1]))reason='HOST_INTERNAL_WRITE';
-      }
-      if(ts.isPropertyAssignment(node)&&node.name.getText()==='pluginProviderPersistence'&&/claudeSessionId/.test(node.initializer.getText()))reason='OWN_UUID_IN_HOST_HANDLE';
-      if(reason)context.issue(file,node.getStart(source),reason);
-    });
-  }
-}
+export {a3} from './listeners.mjs';
+export {a4} from './filesystem-writes.mjs';
 export {a5} from './settings-boundary.mjs';
 export {s2} from './version-material.mjs';
