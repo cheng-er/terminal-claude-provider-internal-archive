@@ -88,5 +88,23 @@
     "fingerprint": "bcf7dfa1a107d78016948ca4c59b8aa6f4a5c6b7fffba783ec598d517936f0ce",
     "deadline": "T3",
     "source": "docs/plugin-p1/检查设计.md H7"
+  },
+  {
+    "rule": "S2",
+    "file": "stage/terminal-chat/runtime/host-version-gate.ts",
+    "line": 1,
+    "reason": "REQUIRED_VERSION_CONTRACT",
+    "fingerprint": "6646736254517120863f86df49ea305891bee76fbeca63812ac2edab656d05ac",
+    "deadline": "T3",
+    "source": "第二轮-返工5-裁定1 第 2 项"
+  },
+  {
+    "rule": "S3",
+    "file": "stage/terminal-chat/server/diagnostic-outlet.ts",
+    "line": 1,
+    "reason": "REQUIRED_OUTLET_CONTRACT",
+    "fingerprint": "5fc7a1a008554bef578934d058f66ccfe314ccc2e9d2818ab565efa6d5fdca16",
+    "deadline": "T3",
+    "source": "第二轮-返工5-裁定1 第 2 项"
   }
 ]

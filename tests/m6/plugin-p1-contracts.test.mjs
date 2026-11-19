@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {qualifyHost} from './fixtures/plugin-p1-contracts/version.ts';
+import {lexical,dereferenceNull,leakStatusError} from './fixtures/plugin-p1-contracts/version-mutants.ts';
 import {classifyError} from './fixtures/plugin-p1-contracts/classifier.ts';
 import {registerDiagnostic} from './fixtures/plugin-p1-contracts/outlet.ts';
 import {observeDiagnostics} from '../../deploy/plugin-p1/history-diagnostics.mjs';
@@ -26,6 +27,27 @@ async function versions(qualify){
     assert.equal(await qualify(client),expected,JSON.stringify([version,expected]));
   }
 }
+const available={version:'0.16.10',serverId:'fixture-daemon',permissions:['daemon.read'],protocolVersion:1};
+const failure=new Error(marker);
+const versionCases=[
+  ['numeric patch ordering',()=>available,async()=>({version:'0.16.10'}),'AVAILABLE',lexical],
+  ['missing server info',()=>null,async()=>({version:'0.16.10'}),'no_server_info',dereferenceNull],
+  ['unreachable host',()=>available,async()=>{throw failure;},'host_unreachable',leakStatusError],
+];
+for(const [label,info,status,expected,mutant] of versionCases){
+  test('qualification table: '+label,async()=>{
+    const client={getLastServerInfoMessage:info,getDaemonStatus:status};
+    const check=async implementation=>assert.equal(await implementation(client),expected);
+    await check(qualifyHost);
+    await assert.rejects(check(mutant),e=>mutant===lexical?e.code==='ERR_ASSERTION':
+      mutant===dereferenceNull?e instanceof TypeError:e===failure);
+  });
+}
+test('server info owns version and lookup failure is closed',async()=>{
+  const status=async()=>({version:'invalid status version'});
+  assert.equal(await qualifyHost({getLastServerInfoMessage:()=>available,getDaemonStatus:status}),'AVAILABLE');
+  assert.equal(await qualifyHost({getLastServerInfoMessage(){throw failure;},getDaemonStatus:status}),'no_server_info');
+});
 function classify(table){
   let reads=0;
   const changing=Object.defineProperty(new Error(marker),'name',{get:()=>++reads===1?'TypeError':marker});
@@ -82,7 +104,7 @@ test('自加 S2/S3 当前阶段的真实模块和 tsc --noEmit 合同',async()=>
   const inputs=['classifier.ts','outlet.ts','version.ts'].map(f=>path.join(import.meta.dirname,'fixtures/plugin-p1-contracts',f));
   const proc=spawnSync(process.execPath,[compiler,'--noEmit','--strict','--resolveJsonModule','--target','es2022','--module','esnext','--moduleResolution','bundler','--allowImportingTsExtensions',...inputs],{encoding:'utf8',windowsHide:true});
   assert.equal(proc.status,0,proc.stdout+proc.stderr);
-  for(const [file,spec,check] of [['runtime/host-version-gate.mjs','qualifyHost',versions],
+  for(const [file,spec,check] of [['runtime/host-version-gate.ts','qualifyHost',versions],
     ['server/error-classification.ts','classifyError',classify],['server/diagnostic-outlet.ts','registerDiagnostic',clientTable]]){
     const target=path.join(product,file);
     if(phase==='P1'&&!fs.existsSync(target))continue;

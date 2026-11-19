@@ -9,6 +9,8 @@ import {pluginGraph} from './plugin-graph.mjs';
 import {implementations} from './rules.mjs';
 import {approvedFiles,auditFile,blobId,currentPhase,history,phases,recordKey,pointKey} from './git-authority.mjs';
 
+import {inspectContract,requiredContracts} from './export-contracts.mjs';
+
 export const rules = Object.keys(implementations);
 const ownRoot = fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url)));
 const listName = 'must-clear.json';
@@ -86,14 +88,16 @@ export function run(root,selected,options={}) {
   options.reportAuthority?.(authority);
   const baselines = approvedFiles(ownRoot);
   const missing=[];
-  const sources = inventory(root,name=>missing.push(name));
+  const productFiles=[];
+  const sources = inventory(root,name=>missing.push(name),name=>productFiles.push(name));
   const operatorCli=file=>cliPaths.has(file) && !pluginGraph(root,sources,{runtimeOnly:true}).reached.has(file);
-  const findings=[], notices=[], rows=[];
+  const findings=[], notices=[], rows=[], statuses=[];
   let indeterminate=false,blobPaths;
   for (const rule of selected?[selected]:rules) {
-    const items=options.historical?[]:entries.filter(entry=>entry.rule===rule);
+    const required=requiredContracts[rule];
+    const items=options.historical?[]:entries.filter(entry=>entry.rule===rule && entry.reason!==required?.reason);
     const active=new Set(items.map(pointKey));
-    const removed=options.historical?[]:[...prior.records.values()].filter(({entry})=>entry.rule===rule&&!active.has(pointKey(entry)));
+    const removed=options.historical?[]:[...prior.records.values()].filter(({entry})=>entry.rule===rule&&entry.reason!==required?.reason&&!active.has(pointKey(entry)));
     const monitored=[...items,...removed.map(record=>record.entry)];
     const matched=new Set(), seen=new Set(), sites=new Set();
     const start=findings.length;
@@ -123,6 +127,33 @@ export function run(root,selected,options={}) {
     };
     const context={root,sources,operatorCli,cover:file=>seen.add(file),issue,plugin,approved:file=>baselines.has(file),historical:options.historical,
       uncertain:(file,pos,reason)=>{if(issue(file,pos,reason))indeterminate=true;}};
+    if(required && !options.historical){
+      const {kind,file,reason,fixture}=required;
+      const fail=(name,code)=>{
+        indeterminate=true;
+        findings.push({rule,file:name,line:1,reason:code});
+      };
+      const stem=path.basename(file,'.ts');
+      for(const name of productFiles){
+        if(name!==file && (path.parse(name).name===stem || path.basename(name)===stem+'.d.ts'))fail(name,'WRONG_CONTRACT_PATH');
+      }
+      const registered=entries.some(entry=>entry.rule===rule && entry.file===file && entry.reason===reason && entry.deadline==='T3');
+      if(sources.has(file)){
+        inspectContract(root,kind,(name,pos,code)=>{
+          issue(name,pos,code);
+          if(name===file && !registered)fail(file,'LIVE_MUST_CLEAR_REMOVED');
+        },sources);
+      }else {
+        if(!registered)fail(file,'LIVE_MUST_CLEAR_REMOVED');
+        if(phase!=='P1')fail(file,'MISSING_REQUIRED_CONTRACT');
+        else {
+          statuses.push({rule,file,pending:'T3'});
+          const fixtureFile=path.join(options.fixtureRoot??path.join(ownRoot,'tests/m6/fixtures/plugin-p1-contracts'),fixture);
+          if(!fs.existsSync(fixtureFile))fail(file,'MISSING_CONTRACT_FIXTURE');
+          else inspectContract(root,kind,()=>fail(file,'INVALID_CONTRACT_FIXTURE'),sources,fixtureFile);
+        }
+      }
+    }
     if(options.historical && rule==='S3')historicalDiagnostics(context);
     else if(options.historical && rule==='S2')historicalVersions(context);
     else implementations[rule](context);
@@ -133,7 +164,7 @@ export function run(root,selected,options={}) {
     }
     for(const record of options.historical?[]:prior.records.values()){
       const item=record.entry;
-      if(item.rule!==rule||fs.existsSync(path.join(root,item.file)))continue;
+      if(item.rule!==rule||item.reason===required?.reason||fs.existsSync(path.join(root,item.file)))continue;
       const versions=prior.fileHistory.get(item.file);
       if(!versions?.size && !record.blobs.size)continue;
       blobPaths??=indexCurrentBlobs(root,sources);
@@ -157,5 +188,5 @@ export function run(root,selected,options={}) {
   }
   if(missing.some(name=>!findings.some(hit=>hit.original===name && hit.reason==='LIVE_MUST_CLEAR_REMOVED')))
     throw Error('missing candidate source');
-  return {authority,rows,findings,notices,exit:indeterminate||rows.some(row=>!row.covered)?2:findings.length?1:0};
+  return {authority,rows,findings,notices,statuses,exit:indeterminate||rows.some(row=>!row.covered)?2:findings.length?1:0};
 }

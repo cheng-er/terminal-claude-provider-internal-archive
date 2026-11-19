@@ -1,4 +1,3 @@
-import {inspectContract} from './export-contracts.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {ts, visit, plugin,filesIn} from './scan.mjs';
@@ -6,7 +5,7 @@ import {receivers} from './receiver-identity.mjs';
 import api from './sdk-version-apis.json' with {type:'json'};
 import {references} from './boundary-references.mjs';
 
-const qualification = plugin + 'runtime/host-version-gate.mjs';
+const qualification = plugin + 'runtime/host-version-gate.ts';
 const sdkPackages = new Set(['@getpaseo/client', '@getpaseo/plugin', '@getpaseo/protocol']);
 const sdkFields = new Set(['version', 'VERSION', 'SDK_VERSION', 'CLIENT_VERSION', 'clientVersion', 'sdkVersion']);
 const infoCalls=new Set(api.methods);
@@ -29,7 +28,6 @@ function multiplePatchVersions(value) {
 }
 
 export function s2({root,sources,cover,issue}) {
-  inspectContract(root,'version',issue);
   const identities=receivers(sources);
   const stage=new Map([...sources].filter(([file])=>file.startsWith(plugin)));
   const files=[];

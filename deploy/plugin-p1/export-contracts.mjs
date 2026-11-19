@@ -5,7 +5,7 @@ import {resolveLocal} from './source-model.mjs';
 
 const contract=fileURLToPath(new URL('./outlet-contract.ts',import.meta.url)).replaceAll('\\','/');
 const expectations={
-  version:{file:'runtime/host-version-gate.mjs',values:['qualifyHost'],checks:[
+  version:{file:'runtime/host-version-gate.ts',values:['qualifyHost'],checks:[
     'const v:(client:QualificationClient)=>Promise<VersionDecision>=impl.qualifyHost;',
     'type P=Parameters<typeof impl.qualifyHost>;',
     'type N=Assert<P extends [QualificationClient]?([QualificationClient] extends P?true:false):false>;',
@@ -24,12 +24,20 @@ const expectations={
     'type B=Assert<Closed<D,DiagnosticDto>>;',
     'type C=Assert<Exclude<keyof D,keyof DiagnosticDto> extends never?true:false>;']}
 };
-export function inspectContract(root,kind,issue,sources=new Map()){
+export const requiredContracts={
+  S2:{kind:'version',file:'stage/terminal-chat/'+expectations.version.file,fixture:'version.ts',reason:'REQUIRED_VERSION_CONTRACT'},
+  S3:{kind:'outlet',file:'stage/terminal-chat/'+expectations.outlet.file,fixture:'outlet.ts',reason:'REQUIRED_OUTLET_CONTRACT'}
+};
+export function inspectContract(root,kind,issue,sources=new Map(),override){
   const {file,values,checks}=expectations[kind];
-  const target=path.resolve(root,'stage/terminal-chat',file).replaceAll('\\','/');
-  if(!ts.sys.fileExists(target))return;
+  const target=path.resolve(override??path.join(root,'stage/terminal-chat',file)).replaceAll('\\','/');
+  if(!ts.sys.fileExists(target)){
+    if(kind==='classifier')return;
+    throw Error('missing required contract');
+  }
   const name=target+'.contract-check.ts';
-  const options={allowJs:true,checkJs:true,strict:true,noEmit:true,skipLibCheck:true,types:[],
+  const options={allowJs:true,checkJs:true,strict:true,noEmit:true,skipLibCheck:true,resolveJsonModule:true,
+    types:['node'],typeRoots:[path.join(import.meta.dirname,'node_modules/@types')],
     allowImportingTsExtensions:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler};
   const host=ts.createCompilerHost(options);
   const source=[
@@ -41,7 +49,7 @@ export function inspectContract(root,kind,issue,sources=new Map()){
   const original=host.getSourceFile.bind(host);
   host.getSourceFile=(n,...args)=>n===name?ts.createSourceFile(name,source,options.target,true):original(n,...args);
   const consumers=new Set();
-  if(kind==='outlet'){
+  if(kind==='outlet' && !override){
     const reached=new Set(['stage/terminal-chat/'+file]);
     const edges=new Map([...sources].filter(([f])=>f.startsWith('stage/terminal-chat/')).map(([f,{source}])=>[f,
       dependencies(source).map(({spec})=>resolveLocal(sources,f,spec)).filter(Boolean)]));
@@ -81,9 +89,19 @@ export function inspectContract(root,kind,issue,sources=new Map()){
     }
   }
   const diagnostics=ts.getPreEmitDiagnostics(program);
+  const exportedDeclarations=new Set((module?checker.getExportsOfModule(module):[]).flatMap(symbol=>
+    checker.getTypeOfSymbolAtLocation(symbol,program.getSourceFile(target)).getCallSignatures().map(sig=>sig.declaration)));
   for(const diagnostic of diagnostics){
     const f=diagnostic.file?.fileName;
-    if(consumers.has(f))issue(path.relative(root,f).split(path.sep).join('/'),diagnostic.start??0,'INVALID_HANDLER_DTO');
+    if(!consumers.has(f)||diagnostic.start===undefined)continue;
+    for(let node=ts.getTokenAtPosition(diagnostic.file,diagnostic.start);node;node=node.parent){
+      if(!ts.isCallExpression(node))continue;
+      const declaration=checker.getResolvedSignature(node)?.declaration;
+      if(declaration && exportedDeclarations.has(declaration)){
+        issue(path.relative(root,f).split(path.sep).join('/'),diagnostic.start,'INVALID_HANDLER_DTO');
+        break;
+      }
+    }
   }
   if(exports.join(',')!==[...values].sort().join(',') || diagnostics.some(d=>!consumers.has(d.file?.fileName)))
     issue('stage/terminal-chat/'+file,0,'INVALID_'+kind.toUpperCase()+'_CONTRACT');

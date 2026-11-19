@@ -14,7 +14,6 @@ const output=/^(?:globalThis\.)?(?:console(?:\.|$)|process\.(?:stdout|stderr|emi
 export function s3({root,sources,cover,issue,operatorCli}){
   const identities=receivers(sources);
   inspectContract(root,'classifier',issue);
-  inspectContract(root,'outlet',issue,sources);
   for(const [file,{source}] of sources){
     if(!file.startsWith(plugin))continue;
     const cli=operatorCli?.(file);

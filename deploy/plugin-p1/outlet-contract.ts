@@ -4,9 +4,9 @@ export type DiagnosticDto =
   | {readonly code:'PROBE_FAILED'; readonly message:'Probe failed'}
   | {readonly code:'unknown'; readonly message:'Unknown error'};
 export type ExplicitReadDto = {readonly kind:'explicit-read'; readonly value:string};
-export type VersionDecision='AVAILABLE'|'MISSING_CAPABILITY'|'INCOMPATIBLE'|'WRONG_IDENTITY'|'UNKNOWN_ABI'|'INVALID_VERSION';
+export type VersionDecision='AVAILABLE'|'MISSING_CAPABILITY'|'INCOMPATIBLE'|'WRONG_IDENTITY'|'UNKNOWN_ABI'|'INVALID_VERSION'|'no_server_info'|'host_unreachable';
 export interface QualificationClient {
-  getLastServerInfoMessage():{serverId:string;permissions?:readonly string[];protocolVersion?:number}|null;
+  getLastServerInfoMessage():{version?:string|null;serverId:string;permissions?:readonly string[];protocolVersion?:number}|null;
   getDaemonStatus():Promise<{version?:string|null}>;
 }
 export type DiagnosticHandler=()=>DiagnosticDto|Promise<DiagnosticDto>;

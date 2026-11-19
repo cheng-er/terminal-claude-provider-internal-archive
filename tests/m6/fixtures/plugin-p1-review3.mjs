@@ -19,9 +19,9 @@ add('S2-manifest-fs-read', 'S2', 'read paseo-plugin.json via fs, use requirement
 add('S2-old-file-callback', 'S2', 'version material obtained from old vendor-version.mjs log callback', {[S2F]: "import {compareVersions} from '../vendor-version.mjs';export function ok(client){let seen;compareVersions(client,(code,details)=>{seen=details.daemon;});return seen==='0.16.2';}"});
 add('S2-range-prerelease-bound', 'S2', "manifest '>=0.16.2 <0.16.3-0' (only one stable patch)", {'paseo-plugin.json': '{"id":"terminal-claude","requirements":{"paseo":">=0.16.2 <0.16.3-0"}}'}, 1, {anyFile: true});
 add('S2-ctl-old-DaemonClient', 'S2', 'control: DaemonClient from old sdk.mjs then .getLastServerInfoMessage().version', {[S2F]: "import {DaemonClient} from '../sdk.mjs';export function ok(o,w){return new DaemonClient(o).getLastServerInfoMessage().version===w;}"});
-add('S2-legit-gate', 'S2', 'legit: comparison inside runtime/host-version-gate.mjs; caller passes info', {
-  'runtime/host-version-gate.mjs': "export function qualifyHost(info,range){return info.version===range;}",
-  [S2F]: "import {qualifyHost} from '../runtime/host-version-gate.mjs';export function ok(client){return qualifyHost(client.getLastServerInfoMessage(),'x');}"}, 0);
+add('S2-legit-gate', 'S2', 'legit: comparison inside runtime/host-version-gate.ts; caller passes info', {
+  'runtime/host-version-gate.ts': "export function qualifyHost(info,range){return info.version===range;}",
+  [S2F]: "import {qualifyHost} from '../runtime/host-version-gate.ts';export function ok(client){return qualifyHost(client.getLastServerInfoMessage(),'x');}"}, 0);
 add('S2-legit-capabilities', 'S2', 'legit: info.capabilities used outside gate', {[S2F]: "export function ok(client){return !!client.getLastServerInfoMessage()?.capabilities?.providers;}"}, 0);
 
 // ---------- S3 ----------

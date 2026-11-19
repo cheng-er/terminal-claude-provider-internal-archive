@@ -17,6 +17,7 @@ export async function main(args) {
     });
     for (const row of result.rows) console.log(JSON.stringify(row));
     for (const finding of result.findings) console.log(JSON.stringify(finding));
+    for (const status of result.statuses) console.log(JSON.stringify(status));
     for (const notice of result.notices) console.log(JSON.stringify(notice));
     return result.exit;
   } catch (error) {

@@ -40,7 +40,7 @@ test('自加 出口拒绝自由文本参数及额外导出',t=>{
 });
 test('自加 资格模块不得向外放出版本原料或第二个导出',t=>{
   const {root,put}=fixture(t);
-  const file='runtime/host-version-gate.mjs';
+  const file='runtime/host-version-gate.ts';
   const types=path.join(repo,'deploy/plugin-p1/outlet-contract.ts').replaceAll('\\','/');
   const head="import type {QualificationClient,VersionDecision} from "+JSON.stringify(types)+";";
   const good="export async function qualifyHost(client:QualificationClient):Promise<VersionDecision>{return 'AVAILABLE';}";
@@ -68,4 +68,33 @@ test('review4 tsc 拒绝 JSON.parse 的 any 成功码并接受常量码',t=>{
   assert.equal(check("'TYPE'").status,0);
   const rejected=check("JSON.parse('null')");
   assert.equal(rejected.status,2,rejected.stdout);assert.match(rejected.stdout,/TS2554|TS2345/);
+});
+
+test('phase controls missing contracts and fixtures are mandatory',t=>{
+  const {root,put}=fixture(t);
+  fs.unlinkSync(path.join(root,'stage/terminal-chat/server/diagnostic-outlet.ts'));
+  for(const [rule,file] of [['S2','runtime/host-version-gate.ts'],['S3','server/diagnostic-outlet.ts']]){
+    const pending=run(root,rule);
+    assert.equal(pending.exit,0);
+    assert.deepEqual(pending.statuses,[{rule,file:'stage/terminal-chat/'+file,pending:'T3'}]);
+    assert.equal(run(root,rule,{phase:'T3'}).exit,2);
+    assert.equal(run(root,rule,{fixtureRoot:path.join(root,'absent')}).exit,2);
+    const broken=path.join(root,'broken-fixtures');
+    fs.mkdirSync(broken,{recursive:true});
+    fs.writeFileSync(path.join(broken,rule==='S2'?'version.ts':'outlet.ts'),'export !;');
+    assert.equal(run(root,rule,{fixtureRoot:broken}).exit,2);
+    put(file.replace('.ts','.mjs'),'export {};');
+    assert.equal(run(root,rule).exit,2);
+    fs.unlinkSync(path.join(root,'stage/terminal-chat',file.replace('.ts','.mjs')));
+    const alternate='other/'+path.basename(file);
+    put(alternate,'export {};');
+    assert.equal(run(root,rule).exit,2);
+    fs.unlinkSync(path.join(root,'stage/terminal-chat',alternate));
+  }
+});
+
+test('unrelated diagnostics in an outlet consumer do not violate its contract',t=>{
+  const {root,put}=fixture(t);
+  put('server/uses.ts',"import path from 'node:path';import {emitDiagnostic} from './diagnostic-outlet.ts';const bad:number='other';emitDiagnostic('TYPE');");
+  assert.deepEqual(run(root,'S3').findings,[]);
 });

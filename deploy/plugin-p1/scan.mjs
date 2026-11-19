@@ -25,12 +25,13 @@ export function filesIn(dir, prefix, skip, files) {
     else throw Error('not a file');
   }
 }
-export function inventory(root,onMissing) {
+export function inventory(root,onMissing,onFile) {
   const files = [];
   const excluded = new Set(['sdk/node_modules','vendor/node_modules']);
   const directory=path.join(root,plugin);
   if(fs.realpathSync(directory)!==path.join(fs.realpathSync(root),'stage','terminal-chat'))throw Error('linked source root');
   filesIn(directory, '', name => excluded.has(name), files);
+  for(const name of files)onFile?.(plugin+name);
   const local = files.filter(name => sourceExtension.test(name)).map(name => plugin+name);
   const manifestFile=path.join(root,'deploy/candidate-manifest.json');
   if(fs.existsSync(manifestFile)){
