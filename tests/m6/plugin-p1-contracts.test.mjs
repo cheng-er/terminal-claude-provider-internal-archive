@@ -23,14 +23,14 @@ async function versions(qualify){
   ];
   for(const [version,expected,overrides] of samples){
     const status={version,serverId:'fixture-daemon',permissions:['daemon.read'],protocolVersion:1,...overrides};
-    const client={getLastServerInfoMessage:()=>status,getDaemonStatus:async()=>({version})};
+    const client={getLastServerInfoMessage:()=>status,getDaemonStatus:async()=>({version,serverId:'fixture-daemon'})};
     assert.equal(await qualify(client),expected,JSON.stringify([version,expected]));
   }
 }
 const available={version:'0.16.10',serverId:'fixture-daemon',permissions:['daemon.read'],protocolVersion:1};
 const failure=new Error(marker);
 const versionCases=[
-  ['numeric patch ordering',()=>available,async()=>({version:'0.16.10'}),'AVAILABLE',lexical],
+  ['numeric patch ordering',()=>available,async()=>({version:'0.16.10',serverId:'fixture-daemon'}),'AVAILABLE',lexical],
   ['missing server info',()=>null,async()=>({version:'0.16.10'}),'no_server_info',dereferenceNull],
   ['unreachable host',()=>available,async()=>{throw failure;},'host_unreachable',leakStatusError],
 ];
@@ -44,7 +44,7 @@ for(const [label,info,status,expected,mutant] of versionCases){
   });
 }
 test('server info owns version and lookup failure is closed',async()=>{
-  const status=async()=>({version:'invalid status version'});
+  const status=async()=>({version:'invalid status version',serverId:'fixture-daemon'});
   assert.equal(await qualifyHost({getLastServerInfoMessage:()=>available,getDaemonStatus:status}),'AVAILABLE');
   assert.equal(await qualifyHost({getLastServerInfoMessage(){throw failure;},getDaemonStatus:status}),'no_server_info');
 });
@@ -83,7 +83,7 @@ test('review4 S2 版本门四种错误实现各自被行为表拒绝',async()=>{
     async c=>((await c.getDaemonStatus()).version==='0.16.3'?'INCOMPATIBLE':qualifyHost(c)),
     async c=>(/^0\.16\.[01]$/.test((await c.getDaemonStatus()).version)?'AVAILABLE':qualifyHost(c)),
     async c=>{const info=c.getLastServerInfoMessage();const version=info.version.trim().replace(/^v/,'');return qualifyHost({
-      getLastServerInfoMessage:()=>({...info,version}),getDaemonStatus:async()=>({version})});},
+      getLastServerInfoMessage:()=>({...info,version}),getDaemonStatus:()=>c.getDaemonStatus()});},
   ])await assert.rejects(versions(mutate),{code:'ERR_ASSERTION'});
 });
 test('自加 S3 分类数据表拒绝透传并接受常量结果',()=>{assert.throws(()=>classify(String));classify(classifyError);});

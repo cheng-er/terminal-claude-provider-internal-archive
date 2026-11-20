@@ -5,9 +5,30 @@ export function vendorVersion(){
  try{return JSON.parse(fs.readFileSync(path.join(import.meta.dirname,'vendor/VERSION.json'),'utf8')).paseoVersion;}
  catch(e){return undefined;}
 }
-export function compareVersions(client,log,notify){
- const vendor=vendorVersion(),daemon=client.getLastServerInfoMessage()?.version;
- const details={vendor:vendor??null,daemon:daemon??null,override:!!process.env.TERMINAL_CHAT_SDK_DIST};
- if(vendor&&daemon&&vendor!==daemon){log('vendor-version-mismatch',details);notify?.(upgradeNotice);return false;}
- log(vendor&&daemon?'vendor-version-match':'vendor-version-unavailable',details);return !!vendor&&!!daemon;
+export async function compareVersions(client, log, notify) {
+  try {
+    const vendor = vendorVersion();
+    const override = !!process.env.TERMINAL_CHAT_SDK_DIST;
+    if (!vendor) {
+      await log('vendor-version-unavailable', {vendor: null, override});
+      await notify?.(upgradeNotice);
+      return false;
+    }
+    const {qualifyHost} = await import('./runtime/host-version-gate.ts');
+    const decision = await qualifyHost(client);
+    if (decision === 'AVAILABLE') {
+      await log('vendor-version-match', {vendor, decision, override});
+      return true;
+    }
+    await log('vendor-version-mismatch', {vendor, decision, override});
+    await notify?.(upgradeNotice);
+    return false;
+  } catch {
+    try {
+      await log('vendor-version-check-error', {kind: 'exception'});
+    } catch {
+      return false;
+    }
+    return false;
+  }
 }

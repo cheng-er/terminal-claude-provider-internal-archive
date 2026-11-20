@@ -24,12 +24,12 @@ test.before(() => {
 });
 test.after(() => fs.rmSync(staging, {recursive: true, force: true}));
 
-test('manifest lives at the plugin root with the exact host version and provider identity', () => {
+test('manifest lives at the plugin root with the reviewed host version range and provider identity', () => {
   const manifest = readJson(path.join(plugin, 'paseo-plugin.json'));
   assert.ok(fs.statSync(path.join(stage, 'provider/paseo-plugin.json')).isFile());
   assert.equal(manifest.id, 'terminal-claude-provider');
   assert.equal(manifest.name, '终端 Claude');
-  assert.deepEqual(manifest.requirements, {paseo: '0.16.2'});
+  assert.deepEqual(manifest.requirements, {paseo: '>=0.16.2 <0.17.0'});
   assert.equal(fs.existsSync(path.join(plugin, 'provider/paseo-plugin.json')), false);
   assert.ok(fs.statSync(path.join(plugin, 'index.server.ts')).isFile());
   assert.ok(fs.statSync(path.join(plugin, 'provider/icon.svg')).isFile());
@@ -161,7 +161,7 @@ test('missing or modified artifact modules are rejected with a diagnostic', asyn
     const notices = [];
     const client = {getLastServerInfoMessage: () => ({version: '0.16.2'})};
     resetSdkArtifactCache();
-    assert.equal(compareVersions(client, (event, details) => events.push([event, details]), notice => notices.push(notice), {root: path.join(copy, 'sdk')}), false);
+    assert.equal(await compareVersions(client, (event, details) => events.push([event, details]), notice => notices.push(notice), {root: path.join(copy, 'sdk')}), false);
     assert.equal(events.at(-1)[0], 'sdk-artifact-rejected');
     assert.equal(notices.length, 1);
     fs.cpSync(path.join(sdk, 'node_modules'), path.join(copy, 'sdk', 'node_modules'), {recursive: true, force: true});
@@ -239,24 +239,31 @@ test('the artifact file set must equal the manifest file set', async () => {
   }
 });
 
-test('version check accepts only the matching real handshake and rejects unavailable versions', async () => {
+test('version check accepts a qualified handshake and rejects incompatible or unavailable hosts', async () => {
   const {compareVersions, resetSdkArtifactCache, upgradeNotice} = await import(pathToFileURL(path.join(plugin, 'sdk-artifact.mjs')).href);
   resetSdkArtifactCache();
-  const run = version => {
+  const run = async version => {
     const events = [];
     const notices = [];
-    const client = {getLastServerInfoMessage: () => (version === undefined ? undefined : {version})};
-    const accepted = compareVersions(client, (event, details) => events.push([event, details]), notice => notices.push(notice));
+    const client = {
+      getLastServerInfoMessage: () => version === undefined ? undefined : {version, serverId: 'one', permissions: ['daemon.read'], protocolVersion: 1},
+      getDaemonStatus: async () => ({serverId: 'one'}),
+    };
+    const accepted = await compareVersions(client, (event, details) => events.push([event, details]), notice => notices.push(notice));
     return {accepted, events, notices};
   };
-  assert.equal(run('0.16.2').accepted, true);
-  const mismatch = run('0.16.1');
+  const match = await run('0.16.2');
+  assert.equal(match.accepted, true);
+  assert.equal(match.events.at(-1)[0], 'host-qualified');
+  const mismatch = await run('0.16.1');
   assert.equal(mismatch.accepted, false);
-  assert.equal(mismatch.events.at(-1)[0], 'sdk-version-mismatch');
+  assert.equal(mismatch.events.at(-1)[0], 'host-unqualified');
+  assert.equal(mismatch.events.at(-1)[1].decision, 'INCOMPATIBLE');
   assert.deepEqual(mismatch.notices, [upgradeNotice]);
-  const unknown = run(undefined);
+  const unknown = await run(undefined);
   assert.equal(unknown.accepted, false);
-  assert.equal(unknown.events.at(-1)[0], 'sdk-version-unavailable');
+  assert.equal(unknown.events.at(-1)[0], 'host-unqualified');
+  assert.equal(unknown.events.at(-1)[1].decision, 'no_server_info');
 });
 
 test('bootstrap registration records the reviewed install path, revision and digests', async () => {

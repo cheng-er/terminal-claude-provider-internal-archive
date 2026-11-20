@@ -2,6 +2,7 @@
   "name": "terminal-claude-paseo-plugin",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "Terminal Claude provider plugin for Paseo",
   "license": "UNLICENSED",
   "scripts": {

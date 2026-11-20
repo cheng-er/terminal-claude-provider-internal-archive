@@ -9,6 +9,8 @@ import {ChangeHub} from './plugin/server/changes.mjs';
 import {ReadinessBarrier} from './readiness.mjs';
 import {StringDecoder} from 'node:string_decoder';
 import {createLogger,acpSummary,processLogFile} from './logging.mjs';
+import {emitDiagnostic} from './server/diagnostic-outlet.ts';
+import {classifyError} from './server/error-classification.ts';
 import {registrationPath,observeTranscript,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
 import {DaemonClient} from './sdk.mjs';
 import {localEndpoint} from './readiness.mjs';
@@ -56,6 +58,25 @@ let regFile=directory&&terminalId?registrationPath(directory,terminalId,runId):n
 const logDirectory=process.env.TERMINAL_CHAT_LOG_DIR??(process.env.TERMINAL_CHAT_LOG?path.dirname(process.env.TERMINAL_CHAT_LOG):undefined);
 const logFile=processLogFile(logDirectory,'bridge',process.env.PASEO_AGENT_ID||terminalId);
 const log=createLogger(logFile);
+let fatalExit=false;
+async function flushBeforeExit(flush){
+ let timer;
+ try{
+  const deadline=new Promise(resolve=>{timer=setTimeout(resolve,1000);});
+  await Promise.race([flush(),deadline]);
+ }finally{clearTimeout(timer);}
+}
+async function exitOnError(error,reason){
+ if(fatalExit)process.exit(1);
+ fatalExit=true;
+ try{
+  log('bridge-exit',{code:1,reason});
+  emitDiagnostic(classifyError(error));
+  await flushBeforeExit(log.flush);
+ }finally{process.exit(1);}
+}
+process.on('uncaughtException',error=>exitOnError(error,'uncaught-exception'));
+process.on('unhandledRejection',error=>exitOnError(error,'unhandled-rejection'));
 let freshCommands=false;
 const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd,signal)=>{
  const client=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-command-list-'+randomUUID(),clientType:'cli',reconnect:{enabled:false}});
@@ -575,5 +596,10 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
 }).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();closePermissionRun();await queue;
  let closeCode=0;
  try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
- await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();await log.flushCounts();process.exit(closeCode);});
+ await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();
+ if(fatalExit)return;
+ log('bridge-exit',{code:closeCode,reason:'transport-closed'});
+ await flushBeforeExit(log.flushCounts);
+ if(!fatalExit)process.exit(closeCode);
+});
 }

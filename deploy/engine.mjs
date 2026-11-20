@@ -8,7 +8,7 @@ import {sha,fail,protect,inventory,ports,assertOpenSsl,provision,withRegistryLoc
 import {describeProjection,rollbackProjectionIO} from './rollback-projection.mjs';
 export {assertOpenSsl,withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
-export const CANDIDATE_FILE_COUNT=624;
+export const CANDIDATE_FILE_COUNT=628;
 const PASEO_VERSION='0.16.2';
 const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
 const httpEvents=['MessageDisplay','Stop','StopFailure'];
@@ -1017,7 +1017,7 @@ export function onlineLogReady(text,pid,createdAt,tlsRef){
   rows=rows.filter(row=>row.pid===pid&&Date.parse(row.at)>=from);
   const version=rows.filter(row=>/^vendor-version-/.test(row.event??'')).at(-1);
   const listener=rows.filter(row=>row.event==='mcp-listening').at(-1);
-  return version?.event==='vendor-version-match'&&version.vendor===PASEO_VERSION&&version.daemon===PASEO_VERSION&&listener?.tlsRef===tlsRef;
+  return version?.event==='vendor-version-match'&&version.vendor===PASEO_VERSION&&version.decision==='AVAILABLE'&&listener?.tlsRef===tlsRef;
 }
 export function ownedConfigMatches(expected,current){
   const a=expected.agents?.providers?.['terminal-claude'],b=current.agents?.providers?.['terminal-claude'];
