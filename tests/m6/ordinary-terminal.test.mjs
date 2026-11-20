@@ -1,3 +1,4 @@
+import {hiddenRun} from './hidden-retention-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -166,8 +167,9 @@ test('partial and conflicting managed identities cannot write a registration',as
   }
 });
 
-test('unknown managed SID with an empty legacy ID reaches normal recovery without opening a terminal',async t=>{
+for(const hiddenTerminal of [false,true])test('unknown managed SID with an empty legacy ID reaches normal recovery without opening a terminal'+(hiddenTerminal?' (hidden)':''),async t=>{
   const f=await fixture(t);
+  await atomicJson(f.runtime,{...JSON.parse(await fs.readFile(f.runtime)),hiddenTerminal});
   const sessionId='terminal-no-record';
   const request={jsonrpc:'2.0',id:2,method:'session/load',params:{sessionId,cwd:f.root}};
   const result=spawnSync(process.execPath,[path.join(stage,'bridge.mjs')],{
@@ -251,12 +253,12 @@ test('periodic cleanup removes only verified settled expired managed ledgers',as
  const f=await fixture(t),bindings={};
  for(const [id,state,age] of [['settled','delivered',0],['pending','queued',0],['fresh','delivered',Date.now()],['corrupt','delivered',0],['unknown','delivered',0]]){
   const sid='terminal-'+id;
-  const reg={v:1,terminalId:id,runId:id,sessionId:'claude-'+id,ended:true,endReason:'exit',workspaceId:'ws',
-    managedAgentId:id,managedSessionId:sid};
-  await writeRegistration(f.directory,reg);
-  if(id!=='unknown'){
-   bindings[id]={agentId:id,acpSessionId:sid,runId:id,managed:true,archived:true};
-   await atomicJson(path.join(f.directory,'managed',sid+'.json'),{v:1,agentId:id,acpSessionId:sid,runId:id,terminalId:id,workspaceId:'ws',state:'archived',nativeArchived:true,terminalAt:new Date().toISOString()});
+  if(id==='unknown'){
+   await writeRegistration(f.directory,{v:1,terminalId:id,runId:id,sessionId:'claude-'+id,ended:true,endReason:'exit',
+     workspaceId:'background',managedAgentId:id,managedSessionId:sid});
+  }else{
+   const seeded=await hiddenRun(f.directory,{terminalId:id,runId:id,agentId:id,sid});
+   bindings[id]=seeded.state.bindings[id];
   }
   for(const sub of ['delivery','delivery-replay']){
    const file=path.join(f.directory,sub,id+'.json');
@@ -280,34 +282,42 @@ test('periodic cleanup removes only verified settled expired managed ledgers',as
  }
 });
 
-test('first intent without any binding dispatches the managed startup',async t=>{
+for(const hiddenTerminal of [false,true])test('first intent without any binding dispatches the managed startup'+(hiddenTerminal?' (hidden)':''),async t=>{
  const f=await fixture(t),sid='terminal-first';
  const {defaults}=await import('../../stage/terminal-chat/managed-contract.mjs');
  const intent={agentId:'new-agent',acpSessionId:sid,activateRequest:'initial',pendingOptions:defaults(),
   daemonEnv:{PASEO_AGENT_ID:'new-agent',PASEO_WORKSPACE_ID:'ws',PASEO_AGENT_CWD:f.root}};
  await atomicJson(path.join(f.directory,'intents',sid+'.json'),intent);
  const agent={id:intent.agentId,persistence:{sessionId:sid},provider:'terminal-claude',cwd:f.root,workspaceId:'ws'};
- const runtime={url:'ws://127.0.0.1:1/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
+ const runtime={hiddenTerminal,url:'ws://127.0.0.1:1/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
  const owner=new ManagedOwner({directory:f.directory,runtime,log(){}});
  const created=t.mock.fn(async()=>({terminal:{id:'new-pty'}}));
- const client={fetchAgent:async()=>({agent}),createTerminal:created,renameTerminal:async()=>({})};
+ const client={createWorkspace:async()=>({workspace:{id:'background'}}),fetchAgent:async()=>({agent}),createTerminal:created,renameTerminal:async()=>({})};
  try{await owner.tick(client,[],{bindings:{}},async()=>{});}
  finally{await owner.drain();}
  assert.equal(created.mock.callCount(),1);
  const saved=JSON.parse(await fs.readFile(path.join(f.directory,'managed',sid+'.json')));
  assert.deepEqual([saved.state,saved.terminalId,saved.agentId],['starting','new-pty',intent.agentId]);
+ assert.equal(saved.terminalWorkspaceId,hiddenTerminal?'background':'ws');
  const job=JSON.parse(await fs.readFile(path.join(f.directory,'launch',saved.runId+'.json')));
  assert.deepEqual([job.runId,job.nativeIdentity.agentId],[saved.runId,agent.id]);
 });
-test('archived intent moves only after the current agent identity is confirmed',async t=>{
+for(const hiddenTerminal of [false,true])test('archived intent moves only after the current agent identity is confirmed'+(hiddenTerminal?' (hidden)':''),async t=>{
  const f=await fixture(t),sid='terminal-archived',intent={agentId:'owner',acpSessionId:sid,activateRequest:'open'};
  const file=path.join(f.directory,'intents',sid+'.json'),done=path.join(f.directory,'intents-done',sid+'.json');
  await atomicJson(file,intent);
  await atomicJson(path.join(f.directory,'managed',sid+'.json'),{v:1,...intent,state:'archived',nativeArchived:true,lastActivation:'open',terminalAt:new Date().toISOString()});
+ let state={bindings:{}};
+ if(hiddenTerminal){
+  const seed=await hiddenRun(f.directory,{agentId:'owner',sid});
+  seed.binding.lastActivation='open';
+  await atomicJson(path.join(f.directory,'managed',sid+'.json'),seed.binding);
+  state=seed.state;
+ }
  const original=await fs.readFile(file);
  const agent={id:'wrong',provider:'terminal-claude',persistence:{sessionId:sid},archivedAt:old};
  const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}});
- const tick=()=>owner.tick({fetchAgent:async()=>({agent})},[],{bindings:{}},async()=>{});
+ const tick=()=>owner.tick({fetchAgent:async()=>({agent})},[],state,async()=>{});
  try{
   await tick();assert.deepEqual(await fs.readFile(file),original);
   await assert.rejects(fs.access(done),{code:'ENOENT'});
@@ -315,4 +325,114 @@ test('archived intent moves only after the current agent identity is confirmed',
   assert.deepEqual(await fs.readFile(done),original);
   await assert.rejects(fs.access(file),{code:'ENOENT'});
  }finally{await owner.drain();}
+});
+
+test('hidden terminal upkeep verifies each workspace against its own authority',async t=>{
+ const f=await fixture(t),oldAt=new Date(Date.now()-30*86400000).toISOString();
+ const {binding,reg,state,agent}=await hiddenRun(f.directory,{archivedAt:oldAt});
+ const file=name=>path.join(f.directory,name);
+ const pending={id:'q',state:'pending',context:{runEpoch:reg.runId,terminalId:reg.terminalId,claudeSessionId:reg.sessionId,sessionId:binding.acpSessionId}};
+ const seed=async(name,row)=>{await atomicJson(file(name),row);await fs.utimes(file(name),new Date(oldAt),new Date(oldAt));};
+ for(const sub of ['delivery','delivery-replay'])await seed(sub+'/r.json',{v:1,entries:[{state:'delivered'}]});
+ await seed('interactions/r/q.json',pending);
+ await seed('notifications/r/n.json',{id:'n',runId:'r',terminalId:'t',sessionId:reg.sessionId});
+ for(const ext of ['.json','.exit.json'])await seed('launch/r'+ext,{...binding,startedAt:oldAt,exitedAt:oldAt});
+ await seed('terminal-writes/t.archive',{runId:'r'});
+ await f.once();
+ for(const name of ['delivery/r.json','delivery-replay/r.json','launch/r.json','launch/r.exit.json','terminal-writes/t.archive']){
+  await t.test(name,()=>assert.rejects(fs.access(file(name)),{code:'ENOENT'}));
+ }
+ await t.test('expired projection',async()=>assert.equal(JSON.parse(await fs.readFile(file('bindings.json'))).bindings.t,undefined));
+ await t.test('orphan pending',async()=>assert.equal(JSON.parse(await fs.readFile(file('interactions/r/q.json'))).state,'cancelled'));
+ const owner=new ManagedOwner({directory:f.directory,runtime:{hiddenTerminal:true},log(){}});
+ try{
+  await atomicJson(file('bindings.json'),state);
+  owner.cleanupRunInteractions(binding);
+  for(const name of ['interactions/r','notifications/r'])await t.test('stop clears '+name,()=>assert.rejects(fs.access(file(name)),{code:'ENOENT'}));
+  const {verifiedMaintenanceRun}=await import('../../stage/terminal-chat/registration.mjs');
+  for(const [part,bad] of [['projection','background'],['registration','project']]){
+   if(part==='projection')await atomicJson(file('bindings.json'),{v:1,bindings:{t:{...state.bindings.t,workspaceId:bad}}});
+   else{await atomicJson(file('bindings.json'),state);await writeRegistration(f.directory,{...reg,workspaceId:bad});}
+   assert.equal(verifiedMaintenanceRun(f.directory,'r'),null,part);
+  }
+  const intent={agentId:agent.id,acpSessionId:binding.acpSessionId,activateRequest:'open'};
+  binding.lastActivation='open';await atomicJson(file('managed/'+binding.acpSessionId+'.json'),binding);
+  const intentFile=file('intents/'+binding.acpSessionId+'.json');await atomicJson(intentFile,intent);
+  state.bindings.t.workspaceId='background';
+  await owner.tick({fetchAgent:async()=>({agent})},[],state,async()=>{});
+  assert.deepEqual(JSON.parse(await fs.readFile(intentFile)),intent);
+ }finally{await owner.drain();}
+});
+
+test('empty managed hook variables are ordinary, visible mismatches still require a takeover row',async t=>{
+ const f=await fixture(t),input=JSON.stringify({hook_event_name:'SessionStart',source:'startup',session_id:'claude',cwd:f.root,transcript_path:path.join(f.root,'t.jsonl')});
+ const base={...f.env,PASEO_TERMINAL_ID:'target',PASEO_WORKSPACE_ID:'project',TERMINAL_CHAT_TERMINAL_VISIBLE:'1',TERMINAL_MIRROR_REGISTRY:f.directory};
+ const hook=extra=>spawnSync(process.execPath,[path.join(stage,'hook/register.mjs'),'--runtime',f.runtime],{env:{...base,...extra},input,encoding:'utf8'});
+ await t.test('empty markers leave no diagnostics or files',async()=>{
+  const before=await snapshot(f.directory),out=hook({TERMINAL_CHAT_MANAGED_SESSION:'',TERMINAL_CHAT_MANAGED_AGENT:'',TERMINAL_CHAT_MANAGED_RUN:''});
+  assert.deepEqual([out.status,out.stderr,await snapshot(f.directory)],[0,'',before]);
+ });
+ await t.test('no takeover row cannot register another terminal',async()=>{
+  await atomicJson(path.join(f.directory,'managed/terminal-s.json'),{v:1,agentId:'a',acpSessionId:'terminal-s',terminalId:'source',runId:'old-run',workspaceId:'project',state:'running'});
+  const out=hook({TERMINAL_CHAT_MANAGED_SESSION:'terminal-s',TERMINAL_CHAT_MANAGED_AGENT:'a',TERMINAL_CHAT_MANAGED_RUN:'target-run'});
+  assert.match(out.stderr,/REGISTER_IDENTITY_MISMATCH/);
+  for(const n of ['target.json','runs/target-run.json'])await assert.rejects(fs.access(path.join(f.directory,n)),{code:'ENOENT'});
+ });
+});
+
+test('a resolved intent conflict is reported again if it recurs',async t=>{
+ const f=await fixture(t),{state,binding,agent}=await hiddenRun(f.directory);
+ const intent={agentId:agent.id,acpSessionId:binding.acpSessionId},file=path.join(f.directory,'intents',binding.acpSessionId+'.json');
+ await atomicJson(file,intent);
+ const events=[],owner=new ManagedOwner({directory:f.directory,runtime:{hiddenTerminal:true},log:e=>events.push(e)});
+ const tick=()=>owner.tick({fetchAgent:async()=>({agent})},[],state,async()=>{});
+ try{
+  agent.id='wrong';await tick();await tick();
+  agent.id=intent.agentId;await tick();await atomicJson(file,intent);
+  agent.id='wrong';await tick();await tick();
+  assert.equal(events.filter(e=>e==='managed-identity-conflict').length,2);
+ }finally{await owner.drain();}
+});
+
+test('retired attachment cleanup distinguishes a missing reference and an unverified old row',async t=>{
+ const f=await fixture(t);
+ for(const id of ['missing','unverified']){
+  const directory=await images(f.directory,id);
+  const manifest=(await fs.readdir(directory)).find(n=>n.startsWith('.message-'));
+  const record=JSON.parse(await fs.readFile(path.join(directory,manifest)));
+  await fs.unlink(path.join(directory,record.files[0]));
+  await atomicJson(path.join(f.directory,'managed','terminal-'+id+'.json'),{v:1,acpSessionId:'terminal-'+id,agentId:id,state:'archived',nativeArchived:true,terminalAt:old});
+ }
+ const index={managed:true,retired:true};await atomicJson(path.join(f.directory,'attachment-retention.json'),{v:1,agents:{unverified:index}});
+ const unknown=path.join(f.directory,'attachments/unverified'),before=await snapshot(unknown);
+ await f.tick({});
+ await t.test('verified retired agent with a missing reference',()=>assert.rejects(fs.access(path.join(f.directory,'attachments/missing')),{code:'ENOENT'}));
+ await t.test('legacy unverified row and directory retained',async()=>{
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(f.directory,'attachment-retention.json'))).agents.unverified,index);
+  assert.equal(await snapshot(unknown),before);
+ });
+});
+
+test('corrupt bindings preserve evidence and only proven identities advance after restart',async t=>{
+ const f=await fixture(t),sid='terminal-proof',ordinary='terminal-ordinary';
+ const seeded=await hiddenRun(f.directory,{sid,ended:false});
+ const bytes=Buffer.from('{"v":1,"bindings":{"old":\r\n');
+ const sdk=path.join(f.root,'sdk.json'),daemon=JSON.parse(await fs.readFile(sdk));
+ daemon.terminals=[{id:'t',workspaceId:'background'}];
+ daemon.agents={a:seeded.agent,legacy:{id:'legacy',provider:'terminal-claude',workspaceId:'project',cwd:f.root,persistence:{sessionId:ordinary}}};
+ await atomicJson(sdk,daemon);
+ await atomicJson(path.join(f.directory,'intents',sid+'.json'),{agentId:'a',acpSessionId:sid});
+ const oldIntent=path.join(f.directory,'intents',ordinary+'.json');
+ await atomicJson(oldIntent,{agentId:'legacy',acpSessionId:ordinary,recoveryRequired:true});
+ const original=await fs.readFile(oldIntent);
+ await fs.writeFile(path.join(f.directory,'bindings.json'),bytes);
+ await f.once();await f.once();
+ const evidence=(await fs.readdir(f.directory)).filter(n=>n.startsWith('bindings.json.corrupt-'));
+ assert.equal(evidence.length,1);
+ assert.deepEqual(await fs.readFile(path.join(f.directory,evidence[0])),bytes);
+ const rebuilt=JSON.parse(await fs.readFile(path.join(f.directory,'bindings.json')));
+ assert.equal(rebuilt.bindings.t.agentId,'a');
+ assert.equal(rebuilt.bindings.t.managed,true);
+ assert.deepEqual(await fs.readFile(oldIntent),original);
+ for(const n of ['managed','intents-done'])await assert.rejects(fs.access(path.join(f.directory,n,ordinary+'.json')),{code:'ENOENT'});
 });

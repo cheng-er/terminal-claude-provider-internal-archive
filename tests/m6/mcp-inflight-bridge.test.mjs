@@ -114,3 +114,23 @@ test('guarded history errors present Chinese text and retain the original diagno
  assert.match(loaded.error?.message??'',/未确认/);
  assert.equal(loaded.error.data.code,'NATIVE_RUN_SEND_UNRESOLVED');
 });
+
+test('same durable identity replayed in two ACP connections is idempotent',async t=>{
+ const f=fixture(),row=timeoutRow(f);
+ put(receiptFile(f,row),row);
+ recordMcpObservation(f.dir,{...row,toolName:'list_agents'});
+ const original=()=>['intents/'+f.sid+'.json','managed/'+f.sid+'.json','runs/hidden-run.json','transcript.jsonl'].map(name=>fs.readFileSync(path.join(f.dir,name)));
+ const before=original();
+ async function replay(){
+  const after=[],{request,messages,writes}=launch({after:fn=>after.push(fn)},f);
+  try{
+   await request(1,'initialize');
+   const opened=await request(2,'session/load',{sessionId:f.sid,cwd:f.dir});
+   assert.ok(opened.result);
+   const notices=messages.map(m=>m.params?.update).filter(u=>u?.messageId==='paseo-mcp-timeout-'+row.attemptId);
+   assert.equal(notices.length,1);assert.equal(writes().length,0);assert.deepEqual(original(),before);
+   return {options:opened.result.configOptions,notice:notices[0].content,canonical:messages.filter(m=>m.params?.update?.content?.text==='BEFORE canonical').length};
+  }finally{for(const fn of after)await fn();}
+ }
+ const first=await replay();assert.equal(first.canonical,1);assert.deepEqual(await replay(),first);
+});

@@ -1,3 +1,4 @@
+import {hiddenRun} from '../m6/hidden-retention-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -36,29 +37,32 @@ test('M5-3j observed connection loss or identity replacement stops Enter without
   assert.deepEqual(r.received.map(x=>x.data),['\x1b[200~'+reason+'\x1b[201~']);assert.equal(r.entry.state,'unverified');assert.equal(r.inspections,2);assert.deepEqual(r.pauses,[501]);
  }
 });
-function retention(t,{ended=false,binding=true,managed=true,pending=false,corrupt=false,switchEnd=false}={}){
+async function retention(t,{ended=false,binding=true,managed=true,pending=false,corrupt=false,switchEnd=false}={}){
  const directory=fixture(t),put=(file,value)=>{fs.mkdirSync(path.dirname(path.join(directory,file)),{recursive:true});fs.writeFileSync(path.join(directory,file),JSON.stringify(value));};
- put('bindings.json',{v:1,bindings:binding?{t:{runId:'r',agentId:'a',managed,acpSessionId:'terminal-s',archived:ended}}:{}});
- const reg={v:1,terminalId:'t',runId:'r',...(managed?{managedAgentId:'a',managedSessionId:'terminal-s',workspaceId:'ws'}:{}),ended,endReason:switchEnd?'clear':ended?'process-exit':undefined};put('runs/r.json',reg);put('t.json',reg);
- if(managed)put('managed/terminal-s.json',{v:1,acpSessionId:'terminal-s',workspaceId:'ws',terminalId:'t',runId:'r',agentId:'a',state:ended?'archived':'running',nativeArchived:ended});
+ if(managed)await hiddenRun(directory,{ended,endReason:switchEnd?'clear':'process-exit'});
+ else{
+  put('bindings.json',{v:1,bindings:binding?{t:{runId:'r',agentId:'a',archived:ended}}:{}});
+  const reg={v:1,terminalId:'t',runId:'r',ended,endReason:ended?'process-exit':undefined};
+  put('runs/r.json',reg);put('t.json',reg);
+ }
  put('delivery/r.json',{v:1,terminalId:'t',runId:'r',entries:[{id:'m',state:pending?'verifying':'delivered'}]});put('delivery-replay/r.json',{v:1,entries:[{id:'old',state:'delivered'}]});
  if(corrupt)fs.writeFileSync(path.join(directory,'runs/r.json'),'{');
  for(const sub of ['delivery','delivery-replay'])fs.utimesSync(path.join(directory,sub,'r.json'),new Date(0),new Date(0));
  return directory;
 }
-test('M5-3j retention keeps expired ledgers for live runs',t=>{
- for(const managed of [false,true]){const d=retention(t,{managed});assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[]);assert(fs.existsSync(path.join(d,'delivery-replay/r.json')));}
- for(const [file,value]of [['bindings.json',{v:1,bindings:{t:{runId:'r',agentId:'a',archived:false}}}],['managed/terminal-s.json',{terminalId:'t',runId:'r',state:'running'}],['t.json',{v:1,terminalId:'t',runId:'r',ended:false}]]){const d=retention(t,{ended:true});fs.mkdirSync(path.dirname(path.join(d,file)),{recursive:true});fs.writeFileSync(path.join(d,file),JSON.stringify(value));assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[],file+' independently prevents deletion');}
+test('M5-3j retention keeps expired ledgers for live runs',async t=>{
+ for(const managed of [false,true]){const d=await retention(t,{managed});assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[]);assert(fs.existsSync(path.join(d,'delivery-replay/r.json')));}
+ for(const [file,value]of [['bindings.json',{v:1,bindings:{t:{runId:'r',agentId:'a',archived:false}}}],['managed/terminal-s.json',{terminalId:'t',runId:'r',state:'running'}],['t.json',{v:1,terminalId:'t',runId:'r',ended:false}]]){const d=await retention(t,{ended:true});fs.mkdirSync(path.dirname(path.join(d,file)),{recursive:true});fs.writeFileSync(path.join(d,file),JSON.stringify(value));assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[],file+' independently prevents deletion');}
 });
-test('M5-3j retention keeps unknown identities and unsettled replay or delivery references',t=>{
- for(const options of [{ended:true,corrupt:true},{ended:true,pending:true},{ended:true,switchEnd:true}]){const d=retention(t,options);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[]);}
+test('M5-3j retention keeps unknown identities and unsettled replay or delivery references',async t=>{
+ for(const options of [{ended:true,corrupt:true},{ended:true,pending:true},{ended:true,switchEnd:true}]){const d=await retention(t,options);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[]);}
  const d=fixture(t);fs.mkdirSync(path.join(d,'delivery'));fs.writeFileSync(path.join(d,'delivery/orphan.json'),'{}');fs.utimesSync(path.join(d,'delivery/orphan.json'),new Date(0),new Date(0));assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[]);
- for(const sub of ['delivery','delivery-replay']){const d=retention(t,{ended:true});fs.writeFileSync(path.join(d,sub,'other.json'),JSON.stringify({v:1,entries:[{runId:'r',state:'verifying'}]}));assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[],sub+' unsettled cross-run reference');}
+ for(const sub of ['delivery','delivery-replay']){const d=await retention(t,{ended:true});fs.writeFileSync(path.join(d,sub,'other.json'),JSON.stringify({v:1,entries:[{runId:'r',state:'verifying'}]}));assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[],sub+' unsettled cross-run reference');}
 });
-test('M5-3j ended runs retain the same seven-day threshold and explicit cleanup also checks eligibility',t=>{
- const d=retention(t,{ended:true});assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:Date.now()+86400000}),[]);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),['delivery/r.json','delivery-replay/r.json']);
- const live=retention(t);assert.deepEqual(cleanupDeliveryFiles(live,{runId:'r'}),[]);
- const stopped=retention(t,{ended:true,managed:true});assert.deepEqual(cleanupDeliveryFiles(stopped,{runId:'r'}),['delivery/r.json','delivery-replay/r.json']);
+test('M5-3j ended runs retain the same seven-day threshold and explicit cleanup also checks eligibility',async t=>{
+ const d=await retention(t,{ended:true});assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:Date.now()+86400000}),[]);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),['delivery/r.json','delivery-replay/r.json']);
+ const live=await retention(t);assert.deepEqual(cleanupDeliveryFiles(live,{runId:'r'}),[]);
+ const stopped=await retention(t,{ended:true,managed:true});assert.deepEqual(cleanupDeliveryFiles(stopped,{runId:'r'}),['delivery/r.json','delivery-replay/r.json']);
 });
 
 function exitLedger(d,state='delivered',verifyDeadline){
@@ -67,24 +71,24 @@ function exitLedger(d,state='delivered',verifyDeadline){
   fs.utimesSync(path.join(d,sub,'r-exit.json'),new Date(0),new Date(0));
  }
 }
-test('M5-3j lifecycle exit ledgers and replay expire with their ended archived owner',t=>{
- const d=retention(t,{ended:true,managed:true});exitLedger(d);
+test('M5-3j lifecycle exit ledgers and replay expire with their ended archived owner',async t=>{
+ const d=await retention(t,{ended:true,managed:true});exitLedger(d);
  assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}).sort(),['delivery/r.json','delivery/r-exit.json','delivery-replay/r.json','delivery-replay/r-exit.json'].sort());
- const explicit=retention(t,{ended:true});exitLedger(explicit);
+ const explicit=await retention(t,{ended:true});exitLedger(explicit);
  assert.deepEqual(cleanupDeliveryFiles(explicit,{runId:'r-exit'}),['delivery/r-exit.json','delivery-replay/r-exit.json']);
 });
-test('M5-3j lifecycle exit retention keeps live unknown unarchived and pending owners',t=>{
+test('M5-3j lifecycle exit retention keeps live unknown unarchived and pending owners',async t=>{
  for(const options of [{},{ended:true,corrupt:true},{ended:true,pending:true}]){
-  const d=retention(t,options);exitLedger(d);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[]);
+  const d=await retention(t,options);exitLedger(d);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[]);
  }
- for(const state of ['writing','verifying']){const d=retention(t,{ended:true});exitLedger(d,state,Date.now()+60000);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[]);}
- const d=retention(t,{ended:true});exitLedger(d);fs.writeFileSync(path.join(d,'runs/r-exit.json'),JSON.stringify({v:1,runId:'r-exit',terminalId:'other',ended:false}));
+ for(const state of ['writing','verifying']){const d=await retention(t,{ended:true});exitLedger(d,state,Date.now()+60000);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[]);}
+ const d=await retention(t,{ended:true});exitLedger(d);fs.writeFileSync(path.join(d,'runs/r-exit.json'),JSON.stringify({v:1,runId:'r-exit',terminalId:'other',ended:false}));
  assert(fs.existsSync(path.join(d,'delivery/r-exit.json')));cleanupDeliveryFiles(d,{olderThanMs:1});
  assert(fs.existsSync(path.join(d,'delivery/r-exit.json')),'a real run whose name ends in -exit must retain its own identity');
 });
-test('M5-3j unverified entries expire only for positively ended archived runs',t=>{
+test('M5-3j unverified entries expire only for positively ended archived runs',async t=>{
  for(const archived of [true,false,'unknown']){
-  const d=retention(t,{ended:true});exitLedger(d,'unverified');
+  const d=await retention(t,{ended:true});exitLedger(d,'unverified');
   fs.writeFileSync(path.join(d,'delivery/r.json'),JSON.stringify({v:1,terminalId:'t',runId:'r',entries:[{id:'u',state:'unverified'}]}));fs.utimesSync(path.join(d,'delivery/r.json'),new Date(0),new Date(0));
   if(archived!==true)fs.writeFileSync(path.join(d,'bindings.json'),JSON.stringify({v:1,bindings:{t:{runId:'r',archived:archived===false?false:undefined}}}));
   const removed=cleanupDeliveryFiles(d,{olderThanMs:7*86400000});
@@ -92,27 +96,27 @@ test('M5-3j unverified entries expire only for positively ended archived runs',t
  }
 });
 
-test('M5-3j scene L expired verifying exit no longer retains its ended archived owner ledgers',t=>{
- const d=retention(t,{ended:true,managed:true});exitLedger(d,'verifying',Date.now()-1000);
+test('M5-3j scene L expired verifying exit no longer retains its ended archived owner ledgers',async t=>{
+ const d=await retention(t,{ended:true,managed:true});exitLedger(d,'verifying',Date.now()-1000);
  assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}).sort(),['delivery/r.json','delivery/r-exit.json','delivery-replay/r.json','delivery-replay/r-exit.json'].sort());
 });
 
-test('M5-3j expired verifying main and replay references use unchanged retention threshold',t=>{
+test('M5-3j expired verifying main and replay references use unchanged retention threshold',async t=>{
  for(const file of ['delivery/r.json','delivery-replay/r.json','delivery-replay/r-exit.json']){
-  const d=retention(t,{ended:true});exitLedger(d);
+  const d=await retention(t,{ended:true});exitLedger(d);
   const p=path.join(d,file),ledger=JSON.parse(fs.readFileSync(p));ledger.entries[0]={id:'pending',state:'verifying',verifyDeadline:Date.now()-1000};fs.writeFileSync(p,JSON.stringify(ledger));fs.utimesSync(p,new Date(0),new Date(0));
   assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:Date.now()+86400000}),[],'eligibility must not shorten retention');
   assert.equal(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}).length,4,file);
  }
 });
 
-test('M5-3j verifying deadline boundary invalid values and unarchived or unknown runs remain protected',t=>{
+test('M5-3j verifying deadline boundary invalid values and unarchived or unknown runs remain protected',async t=>{
  const realNow=Date.now,now=realNow();Date.now=()=>now;t.after(()=>{Date.now=realNow;});
  for(const deadline of [now,now+1,undefined,null,String(now-1)]){
-  const d=retention(t,{ended:true});exitLedger(d,'verifying',deadline);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[],'deadline '+deadline);
+  const d=await retention(t,{ended:true});exitLedger(d,'verifying',deadline);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[],'deadline '+deadline);
  }
  for(const mode of ['live','unarchived','unknown','no-archive-evidence','writing']){
-  const d=retention(t,{ended:mode!=='live',corrupt:mode==='unknown'});if(mode==='no-archive-evidence')fs.unlinkSync(path.join(d,'managed/terminal-s.json'));
+  const d=await retention(t,{ended:mode!=='live',corrupt:mode==='unknown'});if(mode==='no-archive-evidence')fs.unlinkSync(path.join(d,'managed/terminal-s.json'));
   exitLedger(d,mode==='writing'?'writing':'verifying',now-1);
   if(mode==='unarchived'||mode==='no-archive-evidence')fs.writeFileSync(path.join(d,'bindings.json'),JSON.stringify({v:1,bindings:mode==='unarchived'?{t:{runId:'r',archived:false}}:{}}));
   assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[],mode);

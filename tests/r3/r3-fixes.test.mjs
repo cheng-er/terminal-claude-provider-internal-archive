@@ -1,3 +1,4 @@
+import {hiddenRun} from '../m6/hidden-retention-fixture.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';import {spawn} from 'node:child_process';
 import {DeliveryQueue,cleanupDeliveryFiles} from '../../stage/terminal-chat/delivery.mjs';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
@@ -68,16 +69,9 @@ test('N7 rotation tail is read before reset; replay starts at the unconfirmed of
  const directory2=dir(),file2=streamFile(directory2,'t','run');fs.mkdirSync(path.join(directory2,'streams'),{recursive:true});const first=line('old',0,'OLD',true);fs.writeFileSync(file2,first+line('new',0,'NEW',true));fs.writeFileSync(path.join(directory2,'streams','mapping-run.json'),JSON.stringify({v:2,mapping:{},checkpoint:Buffer.byteLength(first),pendingStart:Buffer.byteLength(first)}));
  const out=[];const s2=new Streaming({directory:directory2,terminalId:'t',runId:'run',emit:u=>out.push(u),activity:{hook(){}},log:{count(){}}});s2.poll({replay:true});s2.finishReplay();assert.equal(out.map(u=>u.content.text).join(''),'NEW');
 });
-test('N7 delivery cleanup removes run files and files older than seven days',()=>{
- const directory=dir();fs.mkdirSync(path.join(directory,'runs'));fs.writeFileSync(path.join(directory,'bindings.json'),JSON.stringify({v:1,bindings:{}}));
- // M5-3j: age is not an exit receipt. Supply positively ended identities;
- // the original explicit deletion and seven-day assertions remain unchanged.
- fs.mkdirSync(path.join(directory,'managed'),{recursive:true});
- for(const runId of ['run','old']){
-  const sid='terminal-'+runId;
-  fs.writeFileSync(path.join(directory,'runs',runId+'.json'),JSON.stringify({v:1,terminalId:'t',runId,ended:true,endReason:'process-exit',managedAgentId:'a',managedSessionId:sid,workspaceId:'ws'}));
-  fs.writeFileSync(path.join(directory,'managed',sid+'.json'),JSON.stringify({v:1,terminalId:'t',runId,agentId:'a',acpSessionId:sid,workspaceId:'ws',state:'archived',nativeArchived:true}));
- }
+test('N7 delivery cleanup removes run files and files older than seven days',async()=>{
+ const directory=dir();
+ for(const runId of ['run','old'])await hiddenRun(directory,{runId,terminalId:'t-'+runId,sid:'terminal-'+runId,agentId:'a-'+runId});
  for(const sub of ['delivery','delivery-replay']){fs.mkdirSync(path.join(directory,sub),{recursive:true});for(const runId of ['run','old'])fs.writeFileSync(path.join(directory,sub,runId+'.json'),JSON.stringify({v:1,entries:[]}));const old=new Date(Date.now()-8*24*3600*1000);fs.utimesSync(path.join(directory,sub,'old.json'),old,old);}
  const removed=cleanupDeliveryFiles(directory,{runId:'run',olderThanMs:7*24*3600*1000});assert.ok(removed.includes('delivery/run.json')&&removed.includes('delivery-replay/run.json'));assert.equal(fs.existsSync(path.join(directory,'delivery','old.json')),false);assert.equal(fs.existsSync(path.join(directory,'delivery-replay','old.json')),false);
 });
