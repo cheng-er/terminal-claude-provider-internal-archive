@@ -4,7 +4,7 @@ export type DiagnosticDto =
   | {readonly code: 'TYPE'; readonly message: 'Invalid input'}
   | {readonly code: 'PROBE_FAILED'; readonly message: 'Probe failed'}
   | {readonly code: 'unknown'; readonly message: 'Unknown error'};
-export type ExplicitReadDto = {readonly kind: 'explicit-read'; readonly value: string};
+export type {ExplicitReadDto} from './explicit-read.ts';
 export interface DiagnosticRpc {readonly name: string}
 export interface DiagnosticSettings {readonly id: string}
 export type DiagnosticRoute =
