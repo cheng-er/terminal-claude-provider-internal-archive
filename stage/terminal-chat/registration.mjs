@@ -1,7 +1,49 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';
 export const isRegistryDirectory=value=>typeof value==='string'&&value.trim().length>0&&path.isAbsolute(value);
 export const registrationPath=(directory,terminalId,runId)=>runId?path.join(directory,'runs',runId+'.json'):path.join(directory,terminalId+'.json');
 export const validRegistrationId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value);
+// Destructive maintenance requires a run registration corroborated by its owner.
+export function verifiedMaintenanceRun(directory,id,{lifecycle=false}={}){
+ if(!validRegistrationId(id))return null;
+ const read=(...parts)=>{
+  let name=directory;
+  for(const part of parts){
+   name=path.join(name,part);
+   try{if(fsSync.lstatSync(name).isSymbolicLink())throw Error('linked maintenance evidence');}
+   catch(error){if(error.code==='ENOENT')return null;throw error;}
+  }
+  const row=JSON.parse(fsSync.readFileSync(name,'utf8'));
+  if(!row||typeof row!=='object'||Array.isArray(row))throw Error('invalid maintenance evidence');
+  return row;
+ };
+ try{
+  let run=id,reg=read('runs',run+'.json');
+  if(!reg&&lifecycle&&id.endsWith('-exit')){run=id.slice(0,-5);reg=read('runs',run+'.json');}
+  if(reg?.v!==1||reg.runId!==run||!validRegistrationId(reg.terminalId)||!validRegistrationId(reg.managedAgentId)||
+     !/^terminal-[a-zA-Z0-9-]+$/.test(reg.managedSessionId??'')||!reg.workspaceId)return null;
+  const state=read('bindings.json');
+  if(state&&(state.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings)))return null;
+  const sid=reg.managedSessionId,agent=reg.managedAgentId,b=read('managed',sid+'.json');
+  const current=read(reg.terminalId+'.json');
+  if(current?.runId===run&&(current.v!==1||current.terminalId!==reg.terminalId||
+     current.managedAgentId!==agent||current.managedSessionId!==sid||current.workspaceId!==reg.workspaceId))return null;
+  let owned=false;
+  if(b&&(b.v!==1||b.agentId!==agent||b.acpSessionId!==sid))return null;
+  if(b&&b.runId===run){
+   if(b.terminalId!==reg.terminalId||
+      (b.terminalWorkspaceId??b.workspaceId)!==reg.workspaceId)return null;
+   owned=true;
+  }
+  for(const [terminal,row] of [...Object.entries(state?.bindings??{}),...(state?.history??[]).map(r=>[r.terminalId,r])]){
+   if(row.managed!==true&&(row.agentId===agent||row.acpSessionId===sid))return null;
+   if(row.runId!==run)continue;
+   if(row.managed!==true||terminal!==reg.terminalId||row.agentId!==agent||row.acpSessionId&&row.acpSessionId!==sid||row.workspaceId&&row.workspaceId!==reg.workspaceId)return null;
+   owned=true;
+  }
+  return owned?reg:null;
+ }catch{return null;}
+}
 export function stagedRegistrationPath(directory,runId,terminalId){
  if(!validRegistrationId(runId)||!validRegistrationId(terminalId))throw Object.assign(Error('Invalid startup registration identity'),{code:'REGISTER_IDENTITY_INVALID'});
  return path.join(directory,'launch',runId+'.'+terminalId+'.start-registration.json');

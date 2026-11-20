@@ -72,7 +72,12 @@ test('N7 delivery cleanup removes run files and files older than seven days',()=
  const directory=dir();fs.mkdirSync(path.join(directory,'runs'));fs.writeFileSync(path.join(directory,'bindings.json'),JSON.stringify({v:1,bindings:{}}));
  // M5-3j: age is not an exit receipt. Supply positively ended identities;
  // the original explicit deletion and seven-day assertions remain unchanged.
- for(const runId of ['run','old'])fs.writeFileSync(path.join(directory,'runs',runId+'.json'),JSON.stringify({v:1,terminalId:'t',runId,ended:true,endReason:'process-exit'}));
+ fs.mkdirSync(path.join(directory,'managed'),{recursive:true});
+ for(const runId of ['run','old']){
+  const sid='terminal-'+runId;
+  fs.writeFileSync(path.join(directory,'runs',runId+'.json'),JSON.stringify({v:1,terminalId:'t',runId,ended:true,endReason:'process-exit',managedAgentId:'a',managedSessionId:sid,workspaceId:'ws'}));
+  fs.writeFileSync(path.join(directory,'managed',sid+'.json'),JSON.stringify({v:1,terminalId:'t',runId,agentId:'a',acpSessionId:sid,workspaceId:'ws',state:'archived',nativeArchived:true}));
+ }
  for(const sub of ['delivery','delivery-replay']){fs.mkdirSync(path.join(directory,sub),{recursive:true});for(const runId of ['run','old'])fs.writeFileSync(path.join(directory,sub,runId+'.json'),JSON.stringify({v:1,entries:[]}));const old=new Date(Date.now()-8*24*3600*1000);fs.utimesSync(path.join(directory,sub,'old.json'),old,old);}
  const removed=cleanupDeliveryFiles(directory,{runId:'run',olderThanMs:7*24*3600*1000});assert.ok(removed.includes('delivery/run.json')&&removed.includes('delivery-replay/run.json'));assert.equal(fs.existsSync(path.join(directory,'delivery','old.json')),false);assert.equal(fs.existsSync(path.join(directory,'delivery-replay','old.json')),false);
 });

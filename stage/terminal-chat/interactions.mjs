@@ -1,6 +1,6 @@
 // Per-request mailbox; coordinator generations and HTTP owners are explicit.
 import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
-import {atomicJson} from './registration.mjs';
+import {atomicJson,verifiedMaintenanceRun} from './registration.mjs';
 import {ownerProcessAlive} from './process-created.mjs';
 export const interactionDir=(directory,runId)=>{if(!/^[a-zA-Z0-9_-]{1,128}$/.test(runId))throw Error('Invalid interaction run');return path.join(directory,'interactions',runId);};
 const put=(file,row)=>{const tmp=file+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(row));fs.renameSync(tmp,file);};
@@ -22,7 +22,7 @@ export function interactionRows(directory,runId,{forceOwner,recoverLegacy=false,
  });
 }
 export const pendingInteraction=(directory,runId)=>interactionRows(directory,runId).some(r=>r.corrupt||r.state==='pending');
-export function recoverInteractions(directory,forceOwner){let runs=[];try{runs=fs.readdirSync(path.join(directory,'interactions'));}catch(e){if(e.code==='ENOENT')return;throw e;}for(const run of runs)interactionRows(directory,run,{forceOwner,recoverLegacy:true});}
+export function recoverInteractions(directory,forceOwner){let runs=[];try{runs=fs.readdirSync(path.join(directory,'interactions'));}catch(e){if(e.code==='ENOENT')return;throw e;}for(const run of runs)if(verifiedMaintenanceRun(directory,run))interactionRows(directory,run,{forceOwner,recoverLegacy:true});}
 export function cleanupInteractions(directory,runId){if(!runId)return;interactionDir(directory,runId);for(const sub of ['interactions','notifications']){const root=path.join(directory,sub),dir=path.join(root,runId);if(!path.resolve(dir).startsWith(path.resolve(root)+path.sep)||[root,dir].some(p=>fs.existsSync(p)&&fs.lstatSync(p).isSymbolicLink()))throw Error('Interaction directory must be an owned ordinary path');if(sub==='interactions')for(const row of interactionRows(directory,runId).filter(r=>r.corrupt)){const evidence=path.join(directory,'interaction-corrupt',runId);fs.mkdirSync(evidence,{recursive:true});fs.copyFileSync(path.join(dir,row.file),path.join(evidence,randomUUID()+'-'+row.file));}fs.rmSync(dir,{recursive:true,force:true});}}
 export class InteractionBridge{
  constructor({directory,terminalId,runId,sessionId,requestPermission,withdrawPermission=async()=>{},emit,log=()=>{}}){Object.assign(this,{directory,terminalId,runId,sessionId,requestPermission,withdrawPermission,emit,log});this.sent=new Set();this.withdrawn=new Set();this.withdrawing=new Set();this.retryAfter=new Map();this.closed=false;}

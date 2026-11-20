@@ -36,11 +36,11 @@ test('M5-3j observed connection loss or identity replacement stops Enter without
   assert.deepEqual(r.received.map(x=>x.data),['\x1b[200~'+reason+'\x1b[201~']);assert.equal(r.entry.state,'unverified');assert.equal(r.inspections,2);assert.deepEqual(r.pauses,[501]);
  }
 });
-function retention(t,{ended=false,binding=true,managed=false,pending=false,corrupt=false,switchEnd=false}={}){
+function retention(t,{ended=false,binding=true,managed=true,pending=false,corrupt=false,switchEnd=false}={}){
  const directory=fixture(t),put=(file,value)=>{fs.mkdirSync(path.dirname(path.join(directory,file)),{recursive:true});fs.writeFileSync(path.join(directory,file),JSON.stringify(value));};
- put('bindings.json',{v:1,bindings:binding?{t:{runId:'r',agentId:'a',archived:ended}}:{}});
- const reg={v:1,terminalId:'t',runId:'r',ended,endReason:switchEnd?'clear':ended?'process-exit':undefined};put('runs/r.json',reg);put('t.json',reg);
- if(managed)put('managed/s.json',{v:1,terminalId:'t',runId:'r',agentId:'a',state:ended?'archived':'running',nativeArchived:ended});
+ put('bindings.json',{v:1,bindings:binding?{t:{runId:'r',agentId:'a',managed,acpSessionId:'terminal-s',archived:ended}}:{}});
+ const reg={v:1,terminalId:'t',runId:'r',...(managed?{managedAgentId:'a',managedSessionId:'terminal-s',workspaceId:'ws'}:{}),ended,endReason:switchEnd?'clear':ended?'process-exit':undefined};put('runs/r.json',reg);put('t.json',reg);
+ if(managed)put('managed/terminal-s.json',{v:1,acpSessionId:'terminal-s',workspaceId:'ws',terminalId:'t',runId:'r',agentId:'a',state:ended?'archived':'running',nativeArchived:ended});
  put('delivery/r.json',{v:1,terminalId:'t',runId:'r',entries:[{id:'m',state:pending?'verifying':'delivered'}]});put('delivery-replay/r.json',{v:1,entries:[{id:'old',state:'delivered'}]});
  if(corrupt)fs.writeFileSync(path.join(directory,'runs/r.json'),'{');
  for(const sub of ['delivery','delivery-replay'])fs.utimesSync(path.join(directory,sub,'r.json'),new Date(0),new Date(0));
@@ -48,7 +48,7 @@ function retention(t,{ended=false,binding=true,managed=false,pending=false,corru
 }
 test('M5-3j retention keeps expired ledgers for live runs',t=>{
  for(const managed of [false,true]){const d=retention(t,{managed});assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[]);assert(fs.existsSync(path.join(d,'delivery-replay/r.json')));}
- for(const [file,value]of [['bindings.json',{v:1,bindings:{t:{runId:'r',agentId:'a',archived:false}}}],['managed/s.json',{terminalId:'t',runId:'r',state:'running'}],['t.json',{v:1,terminalId:'t',runId:'r',ended:false}]]){const d=retention(t,{ended:true});fs.mkdirSync(path.dirname(path.join(d,file)),{recursive:true});fs.writeFileSync(path.join(d,file),JSON.stringify(value));assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[],file+' independently prevents deletion');}
+ for(const [file,value]of [['bindings.json',{v:1,bindings:{t:{runId:'r',agentId:'a',archived:false}}}],['managed/terminal-s.json',{terminalId:'t',runId:'r',state:'running'}],['t.json',{v:1,terminalId:'t',runId:'r',ended:false}]]){const d=retention(t,{ended:true});fs.mkdirSync(path.dirname(path.join(d,file)),{recursive:true});fs.writeFileSync(path.join(d,file),JSON.stringify(value));assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[],file+' independently prevents deletion');}
 });
 test('M5-3j retention keeps unknown identities and unsettled replay or delivery references',t=>{
  for(const options of [{ended:true,corrupt:true},{ended:true,pending:true},{ended:true,switchEnd:true}]){const d=retention(t,options);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[]);}
@@ -112,7 +112,8 @@ test('M5-3j verifying deadline boundary invalid values and unarchived or unknown
   const d=retention(t,{ended:true});exitLedger(d,'verifying',deadline);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[],'deadline '+deadline);
  }
  for(const mode of ['live','unarchived','unknown','no-archive-evidence','writing']){
-  const d=retention(t,{ended:mode!=='live',corrupt:mode==='unknown'});exitLedger(d,mode==='writing'?'writing':'verifying',now-1);
+  const d=retention(t,{ended:mode!=='live',corrupt:mode==='unknown'});if(mode==='no-archive-evidence')fs.unlinkSync(path.join(d,'managed/terminal-s.json'));
+  exitLedger(d,mode==='writing'?'writing':'verifying',now-1);
   if(mode==='unarchived'||mode==='no-archive-evidence')fs.writeFileSync(path.join(d,'bindings.json'),JSON.stringify({v:1,bindings:mode==='unarchived'?{t:{runId:'r',archived:false}}:{}}));
   assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:1}),[],mode);
  }

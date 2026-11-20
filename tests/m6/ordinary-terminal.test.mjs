@@ -191,3 +191,109 @@ test('managed publication cannot overwrite an ordinary run with a colliding ID',
   assert.deepEqual(await fs.readFile(run),before);
   await assert.rejects(fs.access(path.join(f.directory,'managed-pty.json')),{code:'ENOENT'});
 });
+
+test('one coordinator cycle preserves every ordinary or unattributed migration source',async t=>{
+ const f=await fixture(t);
+const sid='terminal-old',staleSid='terminal-conflict';
+const row={agentId:'legacy',acpSessionId:sid,terminalId:'pty',runId:'r',archived:true};
+const reg={v:1,terminalId:'pty',runId:'r',sessionId:'claude',ended:true,endReason:'process-exit'};
+const managed='managed/'+sid+'.json';
+const seeds={
+ 'bindings.json':{v:1,bindings:{pty:row}},
+ 'runs/r.json':reg,'pty.json':reg,
+ 'delivery/r.json':{v:1,entries:[{state:'delivered'}]},'delivery-replay/r.json':{v:1,entries:[{state:'delivered'}]},
+ 'terminal-writes/stop-terminal-orphan.json':{v:1,binding:{acpSessionId:'terminal-orphan',agentId:'who',runId:'run',epoch:1}},
+ 'interactions/r/q.json':{id:'q',state:'pending',context:{runEpoch:'r',sessionId:sid}},'interactions/r/q.answer':'answer',
+ 'launch/unverified.exit.json':{runId:'unverified',exitedAt:'2020-01-01'},
+ 'terminal-writes/old.archive':{runId:'unverified'},
+ 'intents-done/terminal-orphan.json':{acpSessionId:'terminal-orphan'},
+ 'managed/terminal-bad.json':{state:'archived',terminalAt:'2020-01-01'},
+ 'recovery-access/terminal-bad.json':{accessedAt:0},
+ ['intents/'+sid+'.json']:{agentId:'legacy',acpSessionId:sid,recoveryRequired:true},
+ ['managed/'+staleSid+'.json']:{v:1,acpSessionId:staleSid,agentId:'real-owner',runId:'legitimate',state:'archived',nativeArchived:true,terminalAt:new Date().toISOString()},
+ ['intents/'+staleSid+'.json']:{agentId:'different-agent',acpSessionId:staleSid}
+};
+
+ Object.assign(seeds,{'streaming/r.json':{},'takeovers/r.json':{},'notifications/r/n.json':{},
+  'interaction-corrupt/r/q.json':{},'interaction-owners/orphan.json':{},'delivery-attachments/r/img':{},
+  'transcript.jsonl':{sessionId:'old'},'agents/legacy.json':{id:'legacy'}});
+ for(const [name,value] of Object.entries(seeds)){
+  const file=path.join(f.directory,name); await atomicJson(file,value); await fs.utimes(file,new Date(0),new Date(0));
+ }
+ await images(f.directory,'legacy');
+ const roots=[...new Set([...Object.keys(seeds).map(n=>n.split('/')[0]),'attachments'])];
+ const capture=async()=>Object.fromEntries(await Promise.all(roots.map(async n=>{
+  const file=path.join(f.directory,n);
+  return [n,(await fs.stat(file)).isDirectory()?await snapshot(file):createHash('sha256').update(await fs.readFile(file)).digest('hex')];
+ })));
+ const sdk=path.join(f.root,'sdk.json'),fake=JSON.parse(await fs.readFile(sdk));
+ fake.agents.legacy={id:'legacy',provider:'terminal-claude',persistence:{sessionId:sid},cwd:f.root,workspaceId:'ws'};
+ await atomicJson(sdk,fake);
+ const before=await capture();
+ await f.once();
+ const after=await capture();
+ for(const n of roots)await t.test('preserves '+n,()=>assert.equal(after[n],before[n]));
+ const diagnostics=[];
+ const owner=new ManagedOwner({directory:f.directory,runtime:{},log:(event,data)=>diagnostics.push([event,data])});
+ try{for(let i=0;i<2;i++)await owner.tick({},[],{bindings:{pty:row}},async()=>assert.fail('unexpected save'));}
+ finally{await owner.drain();}
+ assert.deepEqual(await capture(),before);
+ assert.equal(diagnostics.filter(([e])=>e==='managed-identity-conflict').length,2);
+});
+test('periodic cleanup removes only verified settled expired managed ledgers',async t=>{
+ const f=await fixture(t),bindings={};
+ for(const [id,state,age] of [['settled','delivered',0],['pending','queued',0],['fresh','delivered',Date.now()],['corrupt','delivered',0],['unknown','delivered',0]]){
+  const sid='terminal-'+id;
+  const reg={v:1,terminalId:id,runId:id,sessionId:'claude-'+id,ended:true,endReason:'exit',workspaceId:'ws',
+    managedAgentId:id,managedSessionId:sid};
+  await writeRegistration(f.directory,reg);
+  if(id!=='unknown'){
+   bindings[id]={agentId:id,acpSessionId:sid,runId:id,managed:true,archived:true};
+   await atomicJson(path.join(f.directory,'managed',sid+'.json'),{v:1,agentId:id,acpSessionId:sid,runId:id,terminalId:id,workspaceId:'ws',state:'archived',nativeArchived:true,terminalAt:new Date().toISOString()});
+  }
+  for(const sub of ['delivery','delivery-replay']){
+   const file=path.join(f.directory,sub,id+'.json');
+   await atomicJson(file,{v:1,entries:[{state}]});
+   if(id==='corrupt')await atomicJson(file,{v:1,entries:[{state:'invalid'}]});
+   await fs.utimes(file,new Date(age),new Date(age));
+  }
+ }
+ await atomicJson(path.join(f.directory,'bindings.json'),{v:1,bindings});
+ await f.once();
+ for(const sub of ['delivery','delivery-replay']){
+  assert.deepEqual((await fs.readdir(path.join(f.directory,sub))).sort(),['corrupt.json','fresh.json','pending.json','unknown.json']);
+ }
+});
+
+test('first intent without any binding dispatches the managed startup',async t=>{
+ const f=await fixture(t),sid='terminal-first';
+ const intent={agentId:'new-agent',acpSessionId:sid,activateRequest:'initial'};
+ await atomicJson(path.join(f.directory,'intents',sid+'.json'),intent);
+ const agent={id:intent.agentId,persistence:{sessionId:sid},provider:'terminal-claude',cwd:f.root,workspaceId:'ws'};
+ const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}});
+ const start=t.mock.method(owner,'start',async(client,b,file)=>{
+  assert.equal(b.agentId,intent.agentId);
+  await atomicJson(file,{...b,state:'starting'});
+ });
+ try{await owner.tick({fetchAgent:async()=>({agent})},[],{bindings:{}},async()=>{});}
+ finally{await owner.drain();}
+ assert.equal(start.mock.callCount(),1);
+ assert.equal(JSON.parse(await fs.readFile(path.join(f.directory,'managed',sid+'.json'))).state,'starting');
+});
+test('archived intent moves only after the current agent identity is confirmed',async t=>{
+ const f=await fixture(t),sid='terminal-archived',intent={agentId:'owner',acpSessionId:sid,activateRequest:'open'};
+ const file=path.join(f.directory,'intents',sid+'.json'),done=path.join(f.directory,'intents-done',sid+'.json');
+ await atomicJson(file,intent);
+ await atomicJson(path.join(f.directory,'managed',sid+'.json'),{v:1,...intent,state:'archived',nativeArchived:true,lastActivation:'open',terminalAt:new Date().toISOString()});
+ const original=await fs.readFile(file);
+ const agent={id:'wrong',provider:'terminal-claude',persistence:{sessionId:sid},archivedAt:old};
+ const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}});
+ const tick=()=>owner.tick({fetchAgent:async()=>({agent})},[],{bindings:{}},async()=>{});
+ try{
+  await tick();assert.deepEqual(await fs.readFile(file),original);
+  await assert.rejects(fs.access(done),{code:'ENOENT'});
+  agent.id='owner';await tick();
+  assert.deepEqual(await fs.readFile(done),original);
+  await assert.rejects(fs.access(file),{code:'ENOENT'});
+ }finally{await owner.drain();}
+});

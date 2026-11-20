@@ -1,3 +1,4 @@
+import {verifiedMaintenanceRun} from './registration.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -131,7 +132,7 @@ export function cleanupDeliveryFiles(directory,{runId,olderThanMs}={}){
   const dir=path.join(directory,sub);
   if(runId&&deliveryDeletionEligible(directory,runId))try{fs.unlinkSync(path.join(dir,runId+'.json'));removed.push(sub+'/'+runId+'.json');}catch(e){if(e.code!=='ENOENT')throw e;}
   if(Number.isFinite(olderThanMs)){let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
-   for(const name of names)if(name.endsWith('.json')){const file=path.join(dir,name);try{if(Date.now()-fs.statSync(file).mtimeMs>olderThanMs&&deliveryDeletionEligible(directory,name.slice(0,-5))){fs.unlinkSync(file);removed.push(sub+'/'+name);}}catch(e){if(e.code!=='ENOENT')throw e;}}
+   for(const name of names)if(name.endsWith('.json')){const file=path.join(dir,name);try{if(Date.now()-fs.statSync(file).mtimeMs>olderThanMs&&verifiedMaintenanceRun(directory,name.slice(0,-5),{lifecycle:true})&&deliveryDeletionEligible(directory,name.slice(0,-5))){fs.unlinkSync(file);removed.push(sub+'/'+name);}}catch(e){if(e.code!=='ENOENT')throw e;}}
   }
  }
  return removed;
