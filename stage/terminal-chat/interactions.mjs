@@ -12,18 +12,42 @@ export function invalidate(file,row,reason){
  const text='已失效',completion={state:'cancelled',reason,statusText:text,body:'',update:{sessionUpdate:'tool_call_update',toolCallId:row.params?.toolCall?.toolCallId,title:text,kind:'other',status:'completed',content:[{type:'content',content:{type:'text',text}}]}};
  const cancelled={...row,state:'cancelled',httpFinished:false,invalidated:true,completion};put(file,cancelled);try{fs.unlinkSync(file.replace(/\.json$/,'.answer'));}catch(e){if(e.code!=='ENOENT')throw e;}return cancelled;
 }
-export function interactionRows(directory,runId,{forceOwner,recoverLegacy=false,now=Date.now()}={}){
+function ownedInteraction(row,name,reg){
+ return row.id+'.json'===name&&row.context?.sessionId===reg.managedSessionId&&row.context.terminalId===reg.terminalId&&
+  row.context.runEpoch===reg.runId&&(row.context.claudeSessionId===reg.sessionId||reg.sessions?.some(s=>s.sessionId===row.context.claudeSessionId));
+}
+export function interactionRows(directory,runId,{forceOwner,recoverLegacy=false,registration,now=Date.now()}={}){
  if(runId===undefined||runId===null)return [];
  const dir=interactionDir(directory,runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code==='ENOENT')return [];throw e;}
  return names.filter(n=>/^[-a-z0-9]+\.json$/i.test(n)).flatMap(n=>{
   const file=path.join(dir,n);
-  try{let row=JSON.parse(fs.readFileSync(file,'utf8'));if(!row||typeof row!=='object'||!row.context||typeof row.id!=='string'||!['pending','answered','expired','cancelled'].includes(row.state))throw Error('Invalid interaction record');if(row.state==='pending'&&((forceOwner&&row.owner?.token!==forceOwner)||recoverLegacy&&!row.owner||Number.isFinite(row.deadline)&&now>=row.deadline||!ownerAlive(directory,row.owner)))row=invalidate(file,row,'owner_or_deadline_lost');return [row];}
+  try{
+   if(registration&&[path.dirname(dir),dir,file].some(f=>fs.lstatSync(f).isSymbolicLink()))return [];
+   let row=JSON.parse(fs.readFileSync(file,'utf8'));
+   if(registration&&!ownedInteraction(row,n,registration))return [];
+   if(!row||typeof row!=='object'||!row.context||typeof row.id!=='string'||!['pending','answered','expired','cancelled'].includes(row.state))throw Error('Invalid interaction record');if(row.state==='pending'&&((forceOwner&&row.owner?.token!==forceOwner)||recoverLegacy&&!row.owner||Number.isFinite(row.deadline)&&now>=row.deadline||!ownerAlive(directory,row.owner)))row=invalidate(file,row,'owner_or_deadline_lost');return [row];}
   catch(error){if(error.code==='ENOENT')return [];return [{id:n.slice(0,-5),runId,corrupt:true,state:'blocked',file:n,code:error.code??'INVALID_JSON'}];}
  });
 }
 export const pendingInteraction=(directory,runId)=>interactionRows(directory,runId).some(r=>r.corrupt||r.state==='pending');
-export function recoverInteractions(directory,forceOwner){let runs=[];try{runs=fs.readdirSync(path.join(directory,'interactions'));}catch(e){if(e.code==='ENOENT')return;throw e;}for(const run of runs)if(verifiedMaintenanceRun(directory,run))interactionRows(directory,run,{forceOwner,recoverLegacy:true});}
-export function cleanupInteractions(directory,runId){if(!runId)return;interactionDir(directory,runId);for(const sub of ['interactions','notifications']){const root=path.join(directory,sub),dir=path.join(root,runId);if(!path.resolve(dir).startsWith(path.resolve(root)+path.sep)||[root,dir].some(p=>fs.existsSync(p)&&fs.lstatSync(p).isSymbolicLink()))throw Error('Interaction directory must be an owned ordinary path');if(sub==='interactions')for(const row of interactionRows(directory,runId).filter(r=>r.corrupt)){const evidence=path.join(directory,'interaction-corrupt',runId);fs.mkdirSync(evidence,{recursive:true});fs.copyFileSync(path.join(dir,row.file),path.join(evidence,randomUUID()+'-'+row.file));}fs.rmSync(dir,{recursive:true,force:true});}}
+export function recoverInteractions(directory,forceOwner){let runs=[];try{runs=fs.readdirSync(path.join(directory,'interactions'));}catch(e){if(e.code==='ENOENT')return;throw e;}for(const run of runs){
+ const registration=verifiedMaintenanceRun(directory,run);
+ if(registration)interactionRows(directory,run,{forceOwner,recoverLegacy:true,registration});
+}}
+function ownedMailbox(dir,sub,reg){
+ if(!fs.existsSync(dir))return true;
+ const files=fs.readdirSync(dir);
+ for(const name of files){
+  const file=path.join(dir,name),stat=fs.lstatSync(file);
+  if(!stat.isFile()||stat.nlink!==1)return false;
+  if(sub==='interactions'&&name.endsWith('.answer')&&files.includes(name.slice(0,-7)+'.json'))continue;
+  if(!name.endsWith('.json'))return false;
+  let row;try{row=JSON.parse(fs.readFileSync(file,'utf8'));}catch{return false;}
+  if(!row||!(sub==='interactions'?ownedInteraction(row,name,reg):row.runId===reg.runId&&row.terminalId===reg.terminalId&&row.id+'.json'===name&&row.sessionId===reg.sessionId))return false;
+ }
+ return true;
+}
+export function cleanupInteractions(directory,runId,registration){if(!runId)return;interactionDir(directory,runId);for(const sub of ['interactions','notifications']){const root=path.join(directory,sub),dir=path.join(root,runId);if(!path.resolve(dir).startsWith(path.resolve(root)+path.sep)||[root,dir].some(p=>fs.existsSync(p)&&fs.lstatSync(p).isSymbolicLink()))throw Error('Interaction directory must be an owned ordinary path');if(registration&&!ownedMailbox(dir,sub,registration))continue;if(sub==='interactions')for(const row of interactionRows(directory,runId).filter(r=>r.corrupt)){const evidence=path.join(directory,'interaction-corrupt',runId);fs.mkdirSync(evidence,{recursive:true});fs.copyFileSync(path.join(dir,row.file),path.join(evidence,randomUUID()+'-'+row.file));}fs.rmSync(dir,{recursive:true,force:true});}}
 export class InteractionBridge{
  constructor({directory,terminalId,runId,sessionId,requestPermission,withdrawPermission=async()=>{},emit,log=()=>{}}){Object.assign(this,{directory,terminalId,runId,sessionId,requestPermission,withdrawPermission,emit,log});this.sent=new Set();this.withdrawn=new Set();this.withdrawing=new Set();this.retryAfter=new Map();this.closed=false;}
  async poll(){

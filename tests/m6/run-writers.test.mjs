@@ -38,24 +38,24 @@ test('cleanup preserves managed and launch evidence behind unresolved sends',asy
 for(const mode of ['unresolved','corrupt'])test('one '+mode+' session does not prevent the owner from reconciling other sessions',async()=>{
  const {directory,sessionId}=await fixture(),seen=[],logs=[];await fs.mkdir(path.join(directory,'intents'),{recursive:true});
  if(mode==='corrupt'){const receipts=path.join(directory,'native-send-receipts',sessionId),[name]=await fs.readdir(receipts);await fs.writeFile(path.join(receipts,name),'{broken');}
- await fs.writeFile(path.join(directory,'intents/a.json'),JSON.stringify({agentId:'blocked',acpSessionId:sessionId}));
- await fs.writeFile(path.join(directory,'intents/b.json'),JSON.stringify({agentId:'healthy',acpSessionId:'terminal-healthy'}));
+ await fs.writeFile(path.join(directory,'intents',sessionId+'.json'),JSON.stringify({agentId:'blocked',acpSessionId:sessionId}));
+ await fs.writeFile(path.join(directory,'intents/terminal-healthy.json'),JSON.stringify({agentId:'healthy',acpSessionId:'terminal-healthy'}));
  const owner=new ManagedOwner({directory,runtime:{},log:(event,details)=>logs.push({event,details})});owner.nextCleanup=Infinity;owner.takeover.poll=async()=>false;owner.tickBinding=async(_client,_terminals,_state,_save,intent)=>seen.push(intent.acpSessionId);
  await owner.tick({},[],{},async()=>{});
  assert.deepEqual(seen,['terminal-healthy']);assert(logs.some(row=>row.event==='managed-run-blocked'&&row.details.sessionId===sessionId));
- await fs.stat(path.join(directory,'intents/a.json'));
+ await fs.stat(path.join(directory,'intents',sessionId+'.json'));
 });
 for(const code of ['ECONNRESET','ORDINARY_FAILURE'])test('ordinary owner error '+code+' keeps the exact error object',async()=>{
- const directory=path.resolve('artifacts/m6/writers-error-'+randomUUID()),error=Object.assign(Error('injected ordinary failure'),{code});await fs.mkdir(path.join(directory,'intents'),{recursive:true});await fs.writeFile(path.join(directory,'intents/a.json'),JSON.stringify({agentId:'healthy',acpSessionId:'terminal-healthy'}));
+ const directory=path.resolve('artifacts/m6/writers-error-'+randomUUID()),error=Object.assign(Error('injected ordinary failure'),{code});await fs.mkdir(path.join(directory,'intents'),{recursive:true});await fs.writeFile(path.join(directory,'intents/terminal-healthy.json'),JSON.stringify({agentId:'healthy',acpSessionId:'terminal-healthy'}));
  const owner=new ManagedOwner({directory,runtime:{},log(){}});owner.nextCleanup=Infinity;owner.takeover.poll=async()=>false;owner.tickBinding=async()=>{throw error;};
  await assert.rejects(owner.tick({},[],{},async()=>{}),observed=>observed.errors?.length===1&&observed.errors[0]===error);
 });
 test('a corrupt private MCP open in a takeover branch cannot disconnect healthy sessions',async()=>{
  const directory=path.resolve('artifacts/m6/writers-mcp-'+randomUUID()),seen=[],logs=[];
  for(const sub of ['intents','managed'])await fs.mkdir(path.join(directory,sub),{recursive:true});
- for(const agentId of ['a-broken','b-healthy']){const acpSessionId='terminal-'+agentId;await fs.writeFile(path.join(directory,'intents',agentId+'.json'),JSON.stringify({agentId,acpSessionId,takeoverRequest:'request'}));await fs.writeFile(path.join(directory,'managed',acpSessionId+'.json'),JSON.stringify({agentId,acpSessionId,state:'running'}));}
+ for(const agentId of ['a-broken','b-healthy']){const acpSessionId='terminal-'+agentId;await fs.writeFile(path.join(directory,'intents',acpSessionId+'.json'),JSON.stringify({agentId,acpSessionId,takeoverRequest:'request'}));await fs.writeFile(path.join(directory,'managed',acpSessionId+'.json'),JSON.stringify({agentId,acpSessionId,state:'running'}));}
  const mcp={context:{snapshot:()=>({ready:false,bootToken:'boot',connectionNonce:null})},observeBinding(){},revokeAuthority(){},async acceptOpen(binding){if(binding.agentId==='a-broken')throw Object.assign(Error('MCP_PRIVATE_CORRUPT'),{code:'MCP_PRIVATE_CORRUPT'});seen.push(binding.agentId);return binding;}};
  const owner=new ManagedOwner({directory,runtime:{},mcp,log:(event,details)=>logs.push({event,details})});owner.nextCleanup=Infinity;owner.takeover.poll=async()=>true;
  await owner.tick({fetchAgent:async({agentId})=>({agent:{id:agentId,provider:'terminal-claude',persistence:{provider:'terminal-claude',sessionId:'terminal-'+agentId}}})},[],{},async()=>{});
- assert.deepEqual(seen,['b-healthy']);assert(logs.some(row=>row.event==='managed-mcp-unavailable'&&row.details.code==='MCP_PRIVATE_CORRUPT'));await fs.stat(path.join(directory,'intents/a-broken.json'));
+ assert.deepEqual(seen,['b-healthy']);assert(logs.some(row=>row.event==='managed-mcp-unavailable'&&row.details.code==='MCP_PRIVATE_CORRUPT'));await fs.stat(path.join(directory,'intents/terminal-a-broken.json'));
 });

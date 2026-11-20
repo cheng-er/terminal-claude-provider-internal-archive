@@ -3,7 +3,6 @@ import fs from 'node:fs/promises';import path from 'node:path';import {randomUUI
 export const isRegistryDirectory=value=>typeof value==='string'&&value.trim().length>0&&path.isAbsolute(value);
 export const registrationPath=(directory,terminalId,runId)=>runId?path.join(directory,'runs',runId+'.json'):path.join(directory,terminalId+'.json');
 export const validRegistrationId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value);
-// Destructive maintenance requires a run registration corroborated by its owner.
 export function verifiedMaintenanceRun(directory,id,{lifecycle=false}={}){
  if(!validRegistrationId(id))return null;
  const read=(...parts)=>{

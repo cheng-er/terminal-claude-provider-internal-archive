@@ -44,7 +44,7 @@ test('I-1 stop scheduled under the real recovery lease reaches physical stop aft
 });
 test('I-1 ordinary single sid failure remains observable while healthy sid advances',async()=>{
  const directory=path.resolve('artifacts/m6/rework-local-error-'+randomUUID()),original=Object.assign(Error('ordinary local failure'),{code:'ORDINARY_FAILURE'}),seen=[];
- for(const [name,sid] of [['a','terminal-failed'],['b','terminal-healthy']])await atomicJson(path.join(directory,'intents',name+'.json'),{agentId:name,acpSessionId:sid});
+ for(const [name,sid] of [['a','terminal-failed'],['b','terminal-healthy']])await atomicJson(path.join(directory,'intents',sid+'.json'),{agentId:name,acpSessionId:sid});
  const owner=new ManagedOwner({directory,runtime:{},log(){}});owner.nextCleanup=Infinity;owner.takeover.poll=async()=>false;owner.tickBinding=async(_c,_t,_s,_save,intent)=>{if(intent.agentId==='a')throw original;seen.push(intent.agentId);};
  await assert.rejects(owner.tick({isConnected:true},[],{},async()=>{}),error=>error.errors?.[0]===original);assert.deepEqual(seen,['b']);
 });

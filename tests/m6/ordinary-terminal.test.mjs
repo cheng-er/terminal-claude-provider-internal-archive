@@ -194,29 +194,30 @@ test('managed publication cannot overwrite an ordinary run with a colliding ID',
 
 test('one coordinator cycle preserves every ordinary or unattributed migration source',async t=>{
  const f=await fixture(t);
-const sid='terminal-old',staleSid='terminal-conflict';
-const row={agentId:'legacy',acpSessionId:sid,terminalId:'pty',runId:'r',archived:true};
-const reg={v:1,terminalId:'pty',runId:'r',sessionId:'claude',ended:true,endReason:'process-exit'};
-const managed='managed/'+sid+'.json';
-const seeds={
- 'bindings.json':{v:1,bindings:{pty:row}},
- 'runs/r.json':reg,'pty.json':reg,
- 'delivery/r.json':{v:1,entries:[{state:'delivered'}]},'delivery-replay/r.json':{v:1,entries:[{state:'delivered'}]},
- 'terminal-writes/stop-terminal-orphan.json':{v:1,binding:{acpSessionId:'terminal-orphan',agentId:'who',runId:'run',epoch:1}},
- 'interactions/r/q.json':{id:'q',state:'pending',context:{runEpoch:'r',sessionId:sid}},'interactions/r/q.answer':'answer',
- 'launch/unverified.exit.json':{runId:'unverified',exitedAt:'2020-01-01'},
- 'terminal-writes/old.archive':{runId:'unverified'},
- 'intents-done/terminal-orphan.json':{acpSessionId:'terminal-orphan'},
- 'managed/terminal-bad.json':{state:'archived',terminalAt:'2020-01-01'},
- 'recovery-access/terminal-bad.json':{accessedAt:0},
- ['intents/'+sid+'.json']:{agentId:'legacy',acpSessionId:sid,recoveryRequired:true},
- ['managed/'+staleSid+'.json']:{v:1,acpSessionId:staleSid,agentId:'real-owner',runId:'legitimate',state:'archived',nativeArchived:true,terminalAt:new Date().toISOString()},
- ['intents/'+staleSid+'.json']:{agentId:'different-agent',acpSessionId:staleSid}
-};
+ const sid='terminal-old',staleSid='terminal-conflict';
+ const row={agentId:'legacy',acpSessionId:sid,terminalId:'pty',runId:'r',archived:true};
+ const reg={v:1,terminalId:'pty',runId:'r',sessionId:'claude',ended:true,endReason:'process-exit'};
+ const seeds={
+  'bindings.json':{v:1,bindings:{pty:row}},
+  'runs/r.json':reg,'pty.json':reg,
+  'delivery/r.json':{v:1,entries:[{state:'delivered'}]},'delivery-replay/r.json':{v:1,entries:[{state:'delivered'}]},
+  'terminal-writes/stop-terminal-orphan.json':{v:1,binding:{acpSessionId:'terminal-orphan',agentId:'who',runId:'run',epoch:1}},
+  'interactions/r/q.json':{id:'q',state:'pending',context:{runEpoch:'r',sessionId:sid}},'interactions/r/q.answer':'answer',
+  'launch/unverified.exit.json':{runId:'unverified',exitedAt:'2020-01-01'},
+  'terminal-writes/old.archive':{runId:'unverified'},
+  'intents-done/terminal-orphan.json':{acpSessionId:'terminal-orphan'},
+  'managed/terminal-bad.json':{state:'archived',terminalAt:'2020-01-01'},
+  'recovery-access/terminal-bad.json':{accessedAt:0},
+  ['intents/'+sid+'.json']:{agentId:'legacy',acpSessionId:sid,recoveryRequired:true},
+  ['managed/'+staleSid+'.json']:{v:1,acpSessionId:staleSid,agentId:'real-owner',runId:'legitimate',state:'archived',nativeArchived:true,terminalAt:new Date().toISOString()},
+  ['intents/'+staleSid+'.json']:{agentId:'different-agent',acpSessionId:staleSid}
+ };
 
  Object.assign(seeds,{'streaming/r.json':{},'takeovers/r.json':{},'notifications/r/n.json':{},
   'interaction-corrupt/r/q.json':{},'interaction-owners/orphan.json':{},'delivery-attachments/r/img':{},
-  'transcript.jsonl':{sessionId:'old'},'agents/legacy.json':{id:'legacy'}});
+  'transcript.jsonl':{sessionId:'old'},'agents/legacy.json':{id:'legacy'},
+  'snapshot/manifest.json':{},'snapshot/candidate.json':{},'snapshot/version.json':{},'snapshot/config.json':{},
+  'snapshot/review.json':{},'snapshot/timeline.json':{}});
  for(const [name,value] of Object.entries(seeds)){
   const file=path.join(f.directory,name); await atomicJson(file,value); await fs.utimes(file,new Date(0),new Date(0));
  }
@@ -258,8 +259,16 @@ test('periodic cleanup removes only verified settled expired managed ledgers',as
    await fs.utimes(file,new Date(age),new Date(age));
   }
  }
+ const interactions=path.join(f.directory,'interactions','settled');
+ const writeInteraction=async(id,sessionId)=>atomicJson(path.join(interactions,id+'.json'),
+  {id,state:'pending',context:{runEpoch:'settled',terminalId:'settled',claudeSessionId:'claude-settled',sessionId}});
+ await writeInteraction('owned','terminal-settled');
+ await writeInteraction('foreign','terminal-ordinary');
+ const foreign=await fs.readFile(path.join(interactions,'foreign.json'));
  await atomicJson(path.join(f.directory,'bindings.json'),{v:1,bindings});
  await f.once();
+ assert.deepEqual(await fs.readFile(path.join(interactions,'foreign.json')),foreign);
+ assert.equal(JSON.parse(await fs.readFile(path.join(interactions,'owned.json'))).state,'cancelled');
  for(const sub of ['delivery','delivery-replay']){
   assert.deepEqual((await fs.readdir(path.join(f.directory,sub))).sort(),['corrupt.json','fresh.json','pending.json','unknown.json']);
  }
@@ -267,18 +276,22 @@ test('periodic cleanup removes only verified settled expired managed ledgers',as
 
 test('first intent without any binding dispatches the managed startup',async t=>{
  const f=await fixture(t),sid='terminal-first';
- const intent={agentId:'new-agent',acpSessionId:sid,activateRequest:'initial'};
+ const {defaults}=await import('../../stage/terminal-chat/managed-contract.mjs');
+ const intent={agentId:'new-agent',acpSessionId:sid,activateRequest:'initial',pendingOptions:defaults(),
+  daemonEnv:{PASEO_AGENT_ID:'new-agent',PASEO_WORKSPACE_ID:'ws',PASEO_AGENT_CWD:f.root}};
  await atomicJson(path.join(f.directory,'intents',sid+'.json'),intent);
  const agent={id:intent.agentId,persistence:{sessionId:sid},provider:'terminal-claude',cwd:f.root,workspaceId:'ws'};
- const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}});
- const start=t.mock.method(owner,'start',async(client,b,file)=>{
-  assert.equal(b.agentId,intent.agentId);
-  await atomicJson(file,{...b,state:'starting'});
- });
- try{await owner.tick({fetchAgent:async()=>({agent})},[],{bindings:{}},async()=>{});}
+ const runtime={url:'ws://127.0.0.1:1/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
+ const owner=new ManagedOwner({directory:f.directory,runtime,log(){}});
+ const created=t.mock.fn(async()=>({terminal:{id:'new-pty'}}));
+ const client={fetchAgent:async()=>({agent}),createTerminal:created,renameTerminal:async()=>({})};
+ try{await owner.tick(client,[],{bindings:{}},async()=>{});}
  finally{await owner.drain();}
- assert.equal(start.mock.callCount(),1);
- assert.equal(JSON.parse(await fs.readFile(path.join(f.directory,'managed',sid+'.json'))).state,'starting');
+ assert.equal(created.mock.callCount(),1);
+ const saved=JSON.parse(await fs.readFile(path.join(f.directory,'managed',sid+'.json')));
+ assert.deepEqual([saved.state,saved.terminalId,saved.agentId],['starting','new-pty',intent.agentId]);
+ const job=JSON.parse(await fs.readFile(path.join(f.directory,'launch',saved.runId+'.json')));
+ assert.deepEqual([job.runId,job.nativeIdentity.agentId],[saved.runId,agent.id]);
 });
 test('archived intent moves only after the current agent identity is confirmed',async t=>{
  const f=await fixture(t),sid='terminal-archived',intent={agentId:'owner',acpSessionId:sid,activateRequest:'open'};

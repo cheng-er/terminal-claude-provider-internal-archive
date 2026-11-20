@@ -232,7 +232,7 @@ export class ManagedOwner{
     if(intent.directMcp&&intent.directMcp.path!==b.directMcp?.path)removeDirectKey(root,sid,intent.directMcp);
     delete b.directMcp;
    }
-   phase='finalize';if(actualStopped){if(b.stopWait){this.log('managed-stop-mcp-wait-finished',{sessionId:sid,runId:b.runId,attemptId:b.stopWait.attemptId,rpcMethod:b.stopWait.rpcMethod,waitedMs:this.now()-(Date.parse(b.stopWait.since)||this.now()),overLimit:!!b.stopWait.overLimit});delete b.stopWait;}if(b.notice?.kind==='stop-waiting-mcp')delete b.notice;if(verifiedMaintenanceRun(this.directory,b.runId)?.managedSessionId===b.acpSessionId)cleanupInteractions(this.directory,b.runId);b.nativeArchived=deactivate;b.terminalAt=terminalAt;b.lastActivation=intent.activateRequest;if(needsSave){await save();needsSave=false;}await this.archiveBinding(b,state,async()=>{needsSave=true;await save();needsSave=false;});}
+   phase='finalize';if(actualStopped){if(b.stopWait){this.log('managed-stop-mcp-wait-finished',{sessionId:sid,runId:b.runId,attemptId:b.stopWait.attemptId,rpcMethod:b.stopWait.rpcMethod,waitedMs:this.now()-(Date.parse(b.stopWait.since)||this.now()),overLimit:!!b.stopWait.overLimit});delete b.stopWait;}if(b.notice?.kind==='stop-waiting-mcp')delete b.notice;this.cleanupRunInteractions(b);b.nativeArchived=deactivate;b.terminalAt=terminalAt;b.lastActivation=intent.activateRequest;if(needsSave){await save();needsSave=false;}await this.archiveBinding(b,state,async()=>{needsSave=true;await save();needsSave=false;});}
    phase='persist';await persistStop();if(entry.ending||entry.finished||this.closed)return;
    phase='deactivate';const current=await readJson(path.join(this.directory,'intents',sid+'.json'));if(actualStopped&&deactivate&&current&&current.activateRequest===intent.activateRequest&&current.resumeRequest===intent.resumeRequest)await this.deactivate(intent);
    try{await fs.unlink(journal);}catch(e){if(e.code!=='ENOENT')throw e;}finish();
@@ -255,6 +255,10 @@ export class ManagedOwner{
     },{waitMs:0});
    }catch(e){this.handoffSeen.delete(journal);this.log('managed-stop-handoff-pending',{journal,error:String(e)});}
   }
+ }
+ cleanupRunInteractions(binding){
+  const reg=verifiedMaintenanceRun(this.directory,binding.runId);
+  if(reg&&reg.managedSessionId===binding.acpSessionId&&reg.managedAgentId===binding.agentId)cleanupInteractions(this.directory,binding.runId,reg);
  }
  matchesIntent(state,intent,name,b){
   if(!validRegistrationId(intent?.agentId)||!/^terminal-[a-zA-Z0-9-]+$/.test(intent.acpSessionId??'')||
@@ -469,7 +473,7 @@ export class ManagedOwner{
    if(intent.directMcp||intent.directClosed){
     if(agent.archivedAt||intent.directClosed){
      assertNativeRunChangeAllowed({directory:this.directory,sessionId:sid});
-     if(b.directMcp){await this.stopDirectBinding(client,b,terminals);if(verifiedMaintenanceRun(this.directory,b.runId)?.managedSessionId===b.acpSessionId)cleanupInteractions(this.directory,b.runId);removeDirectKey(this.runtime.nativeMcpPrivateRoot,sid,b.directMcp);delete b.directMcp;}
+     if(b.directMcp){await this.stopDirectBinding(client,b,terminals);this.cleanupRunInteractions(b);removeDirectKey(this.runtime.nativeMcpPrivateRoot,sid,b.directMcp);delete b.directMcp;}
      if(intent.directMcp){removeDirectKey(this.runtime.nativeMcpPrivateRoot,sid,intent.directMcp);delete intent.directMcp;}
      intent.directClosed=true;await atomicJson(path.join(this.directory,'intents',sid+'.json'),intent);
      b.state=agent.archivedAt?'archived':'stopped';b.nativeArchived=!!agent.archivedAt;b.lastActivation=intent.activateRequest;
