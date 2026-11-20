@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 
-export const upgradeNotice = '终端 Claude 的锁定 SDK 工件与当前 Paseo 不一致，请安装匹配版本的插件工件后重试。';
+export const upgradeNotice =
+  '终端 Claude 的锁定 SDK 工件与当前 Paseo 不一致，请安装匹配版本的插件工件后重试。';
+
 export const artifactRoot = path.join(import.meta.dirname, 'sdk');
 export const manifestFile = path.join(artifactRoot, 'manifest.json');
 const lockFile = path.join(import.meta.dirname, 'package-lock.json');
