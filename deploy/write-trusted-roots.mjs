@@ -2,16 +2,19 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {atomicJson} from '../stage/terminal-chat/registration.mjs';
+import {assertNoReparsePoint} from '../stage/terminal-chat/server/trusted-path.mjs';
 
 async function ordinary(file, {missing = false} = {}) {
   if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('TRUSTED_ROOTS_PATH');
   const full = path.resolve(file);
+  let attributePath = full;
   for (let current = full;; current = path.dirname(current)) {
     let stat;
     try {
       stat = await fs.lstat(current);
     } catch (error) {
       if (!(missing && current === full && error.code === 'ENOENT')) throw error;
+      attributePath = path.dirname(full);
     }
     if (stat?.isSymbolicLink() || (current === full && stat && (!stat.isFile() || stat.nlink !== 1))) {
       throw Error('TRUSTED_ROOTS_LINK');
@@ -19,7 +22,10 @@ async function ordinary(file, {missing = false} = {}) {
     if (stat && (await fs.realpath(current)).toLowerCase() !== current.toLowerCase()) {
       throw Error('TRUSTED_ROOTS_LINK');
     }
-    if (current === path.dirname(current)) return full;
+    if (current === path.dirname(current)) {
+      assertNoReparsePoint(attributePath);
+      return full;
+    }
   }
 }
 

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {isWindowsAbsolutePath} from '../shared/settings-contract';
 import {description as file} from './trusted-roots-location';
+import {assertNoReparsePoint} from './trusted-path.mjs';
 
 function absolute(value: unknown): value is string {
   return typeof value === 'string' && isWindowsAbsolutePath(value) && path.isAbsolute(value);
@@ -16,6 +17,7 @@ function readOrdinary(file: unknown) {
     if (current === path.dirname(current)) break;
   }
   if (fs.realpathSync.native(full).toLowerCase() !== full.toLowerCase()) return null;
+  assertNoReparsePoint(full);
   const stream = fs.openSync(full, 'r');
   try {
     const opened = fs.fstatSync(stream);

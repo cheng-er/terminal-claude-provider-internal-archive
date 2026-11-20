@@ -19,6 +19,7 @@ export default function contribute(server) {
     // absolute bridge.mjs path. Paseo resolves the command and owns its env.
     command: ['node'],
     async connect(request) {
+      const trustedRequest = {...request, launch: {...request.launch, env: {...request.launch.env, ...trustedEnv}}};
       let receive = () => {};
       const options = {
         id: 'terminal-claude', label: '终端 Claude', command: ['node'],
@@ -28,7 +29,7 @@ export default function contribute(server) {
           }
         }}],
       };
-      const catalog = await runAcpProvider(options).connect(request);
+      const catalog = await runAcpProvider(options).connect(trustedRequest);
       const listeners = new Set();
       const sessions = new Map();
       const emit = event => listeners.forEach(listener => listener(event));
@@ -49,8 +50,8 @@ export default function contribute(server) {
             const binding = new PromptBinding();
             const {command, ...sessionOptions} = options;
             const approvals = new ApprovalCards(input.sessionId, emit);
-            const connector = approvalConnector(bridgeConnector(request.launch, {...input.config.env, ...trustedEnv}, binding), approvals);
-            const connection = await runAcpProvider({...sessionOptions, connector}).connect(request);
+            const connector = approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv}, binding), approvals);
+            const connection = await runAcpProvider({...sessionOptions, connector}).connect(trustedRequest);
             const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{}};
             const unsubscribe = connection.onEvent(event=>{
               if(closing.requestId&&(event.type==='session.closed'||'requestId' in event&&event.requestId===closing.requestId)){

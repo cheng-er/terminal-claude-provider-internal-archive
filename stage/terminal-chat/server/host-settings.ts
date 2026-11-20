@@ -294,6 +294,7 @@ export function registerHostSettings(
   server.handle(runtimeCandidatesRpc, async () => {
     try {
       if (protectedRoots) return await buildCandidates(options, protectedRoots);
+      logSettingsFailure("settings.probe.failed", null, new Error("TRUSTED_ROOTS_UNAVAILABLE"));
     } catch (error) {
       logSettingsFailure("settings.probe.failed", null, error);
     }
@@ -393,10 +394,7 @@ async function buildDiagnostics(
 
   let active: RuntimeActiveSummary;
   try {
-    active = rootsAvailable
-      ? normalizeActive(await (options.readActive?.() ?? defaultReadActive()))
-      : {status:"unknown", revision:null, appliedAt:null, reason:"受信运行目录不可用。"};
-    if (!rootsAvailable) diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
+    active = normalizeActive(await (options.readActive?.() ?? defaultReadActive()));
   } catch (error) {
     active = {
       status: "unknown",
@@ -406,6 +404,12 @@ async function buildDiagnostics(
     };
     diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
     logSettingsFailure("settings.active.unknown", null, error);
+  }
+  if (!rootsAvailable) {
+    active = {status:"unknown", revision:null, appliedAt:null, reason:"受信运行目录不可用。"};
+    if (!diagnostics.some(item => item.code === "settings.active.unknown")) {
+      diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
+    }
   }
 
   if (active.status !== "applied") {
