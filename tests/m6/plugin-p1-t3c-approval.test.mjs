@@ -96,3 +96,41 @@ test('an interrupted bridge stream withdraws every published card', async () => 
     'session.permission','session.permission','session.permission_resolved','session.permission_resolved',
   ]);
 });
+
+test('a forced process exit withdraws cards over the production connector', {timeout:15000}, async t => {
+  const {ApprovalCards,approvalConnector}=await import(new URL('server/approval.mjs',root));
+  const {bridgeConnector}=await import(new URL('server/transport.mjs',root));
+  const {PromptBinding}=await import(new URL('server/prompt-binding.mjs',root));
+  const notices=[
+    {method:'_terminal_chat/permission_bind',params:card},
+    {method:show,params:{...card,toolCall,options}},
+    {method:show,params:{...card,requestId:'second',toolCall,options}},
+    {method:'session/update'},
+  ];
+  const script = `
+    const notices=${JSON.stringify(notices)};
+    const {createInterface}=require('node:readline');
+    createInterface({input:process.stdin}).once('line',line=>{
+      const request=JSON.parse(line);
+      for(const row of [notices[0],{id:request.id,result:{sessionId:'native',fixturePid:process.pid}},...notices.slice(1)]){
+        console.log(JSON.stringify(row));
+      }
+    });`;
+  const events=[];
+  const cards=new ApprovalCards('boundary',event=>events.push(event));
+  const transport=approvalConnector(bridgeConnector(
+    {command:process.execPath,args:['-e',script,'--'],env:{...process.env,NODE_OPTIONS:''}}, {}, new PromptBinding(),
+  ),cards);
+  t.after(()=>transport.shutdown().catch(()=>{}));
+  const stream=await transport();
+  const source=stream.readable.getReader();
+  await stream.writable.getWriter().write({id:1,method:'session/new'});
+  const {value:opened}=await source.read();
+  assert.ok(opened.result.fixturePid>0);
+  assert.equal((await source.read()).value.method,'session/update');
+  process.kill(opened.result.fixturePid,'SIGKILL');
+  assert.equal((await source.read()).done,true);
+  assert.deepEqual(events.map(event=>event.type),[
+    'session.permission','session.permission','session.permission_resolved','session.permission_resolved',
+  ]);
+});
