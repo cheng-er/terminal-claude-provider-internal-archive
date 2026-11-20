@@ -411,7 +411,7 @@
     "tools/plugin-files/vendor-sync.mjs": "0284fcef590bbedb31c93324a80dab96c3598ae6",
     "tools/plugin-files/vendor-version.mjs": "0f71abee455922639643a05543be82f13f29ec6c",
     "tools/rollback-preflight.mjs": "540bc2939d70940ff606c0746ce862549eb7cc0e",
-    "tools/stage-plugin.mjs": "401b1b8e39df3be79415f4365b1a8916a6609d68",
+    "tools/stage-plugin.mjs": "2f0e353ba95780388d4268dda8d1261ef74b66d0",
     "traditional-config.mjs": "9805af12bc113b894a9d5cb43c48e6ca2b322acc",
     "transcript-extras.mjs": "9398af7bbffb42de289b314c40bf3af8a60a923d",
     "usage.mjs": "82a8163fe3e72d45edc29911205a4039e4e8e881",

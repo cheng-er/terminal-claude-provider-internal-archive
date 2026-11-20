@@ -33,9 +33,13 @@ export function stagePlugin(source, destination) {
     fs.copyFileSync(path.join(root, 'tools/plugin-files', file), path.join(out, file));
   }
   const packageFile = path.join(out, 'package.json');
-  const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
-  delete manifest.scripts['freeze:legacy-history'];
-  fs.writeFileSync(packageFile, JSON.stringify(manifest, null, 2) + '\n');
+  if (fs.existsSync(packageFile)) {
+    const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
+    if (Object.hasOwn(manifest.scripts ?? {}, 'freeze:legacy-history')) {
+      delete manifest.scripts['freeze:legacy-history'];
+      fs.writeFileSync(packageFile, JSON.stringify(manifest, null, 2) + '\n');
+    }
+  }
   const vendorFile = path.join(out, 'vendor', 'VERSION.json');
   const {entries, packages, excludedOptionalPeers, ...vendor} = JSON.parse(fs.readFileSync(vendorFile, 'utf8'));
   vendor.sdkArtifact = 'sdk/manifest.json';
