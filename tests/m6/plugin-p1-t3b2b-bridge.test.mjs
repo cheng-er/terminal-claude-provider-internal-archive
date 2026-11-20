@@ -41,7 +41,7 @@ for(const [scenario,reason] of scenarios)test('C3/C5 bridge '+scenario,async t=>
       setImmediate(()=>{
         process.send('ready');
         if(scenario==='rejection')Promise.reject(new TypeError('Private Marker'));
-        else if(scenario!=='normal')throw new TypeError('Private Marker');
+        else if(scenario!=='normal')setImmediate(()=>{throw new TypeError('Private Marker')});
       });
     });
   `);
