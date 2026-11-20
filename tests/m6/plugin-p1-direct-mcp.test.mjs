@@ -3,8 +3,9 @@ import {randomUUID} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
-import {execFileSync,spawn} from 'node:child_process';
+import childProcess,{execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {syncBuiltinESMExports} from 'node:module';
 
 const subject=()=>import('../../stage/terminal-chat/direct-mcp.mjs');
 const setup=async context=>{
@@ -232,6 +233,25 @@ test('返工1 deletion via managed owner stop removes the key only after exit',a
  await put('launch/'+run.runId+'.exit.json',exit);
  await stopped;
  await assert.rejects(fs.stat(ref.path),{code:'ENOENT'});
+});
+
+test('返工1 close verifies and removes a key shared by binding and intent only once',async context=>{
+ const {bridge,root,directory,put}=await bridgeFixture(context);
+ await bridge.open(sessionId,path.dirname(root),false,{mcpServers:servers(randomUUID())});
+ const ref=bridge.intent.directMcp;
+ for(const folder of ['managed','launch'])await fs.mkdir(path.join(directory,folder));
+ await put('managed/'+sessionId+'.json',{...run,acpSessionId:sessionId,directMcp:ref});
+ await put('launch/'+run.runId+'.exit.json',exit);
+ const original=childProcess.execFileSync;
+ let removals=0;
+ const intercepted=context.mock.method(childProcess,'execFileSync',(program,args,options)=>{
+  if(args.includes('-EncodedCommand')&&options.input&&JSON.parse(options.input).operation==='direct-remove')removals++;
+  return original(program,args,options);
+ });
+ syncBuiltinESMExports();
+ try{await bridge.closeDirect();}finally{intercepted.mock.restore();syncBuiltinESMExports();}
+ await assert.rejects(fs.stat(ref.path),{code:'ENOENT'});
+ assert.equal(removals,1);
 });
 test('a stalled exit never reaches the next launch',async()=>{
  const {settleDirectRun}=await subject(),events=[];

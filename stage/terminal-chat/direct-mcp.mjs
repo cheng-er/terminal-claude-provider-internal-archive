@@ -151,14 +151,15 @@ const read=async filename=>{
 };
 export async function requestDirectExit(directory,run){
  const receipt=runFile(directory,run.runId,'.exit'),started=runFile(directory,run.runId,'.started');
- let stopping=false,requested=false;
+ let stopping=false,requested=false,probeAfter=0;
  const stop=terminalId=>{if(terminalId&&!requested){beginArchive(directory,terminalId,run.runId);requested=true;}};
  const deadline=Date.now()+10000;
  await settleDirectRun(run,{
-  requestStop:()=>{stopping=true;stop(run.terminalId);},
+  requestStop:()=>{stopping=true;stop(run.terminalId);if(requested)probeAfter=Date.now()+400;},
   async readExit(){
    const exit=await read(receipt);
    if(directExitMatches(run,exit))return exit;
+   if((!stopping&&run.terminalId)||Date.now()<probeAfter)return null;
    const launch=await read(started);
    if(!launch)return null;
    if(launch.runId!==run.runId||launch.agentId!==run.agentId)throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');

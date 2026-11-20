@@ -150,8 +150,10 @@ export class ManagedBridge{
    const current=await readJson(file)??await readJson(path.join(this.directory,'intents-done',this.sid+'.json'));
    if(current?.activateRequest!==this.intent.activateRequest||current.directClosed)return;
    const binding=await readJson(managedPath(this.directory,this.sid));
-   if(binding?.runId&&binding.directMcp){await requestDirectExit(this.directory,binding);removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,binding.directMcp);}
-   if(current.directMcp){removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,current.directMcp);delete current.directMcp;}
+   const runKey=binding?.runId?binding.directMcp:null;
+   if(runKey){await requestDirectExit(this.directory,binding);removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,runKey);}
+   if(current.directMcp&&current.directMcp.path!==runKey?.path)removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,current.directMcp);
+   delete current.directMcp;
    current.directClosed=true;
    await this.writeIntent(current);
   });
