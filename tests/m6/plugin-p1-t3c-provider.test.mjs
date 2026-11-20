@@ -86,14 +86,16 @@ if (!process.versions.electron) {
       config:{cwd:root,persist:true,mcpServers:{},settings:{},env:{}}});
     const opened=sessionId=>until(()=>events.find(e=>e.type==='session.ready'&&e.sessionId===sessionId),'session did not open');
     const records=async()=> (await fs.readFile(trace,'utf8')).trim().split('\n').map(JSON.parse);
-    return {runtime,runtimeBody,connection,events,open,opened,records};
+    return {runtime,runtimeBody,connection,events,open,opened,records,catalogKey:()=>provider.getCatalogCacheKey({scope:'workspace',cwd:root})};
   }
 
   test('missing roots reject only the open and repaired roots work in the same provider', async t => {
-    const {runtime,runtimeBody,connection,events,open,opened,records}=await fixture(t,false);
+    const {runtime,runtimeBody,connection,events,open,opened,records,catalogKey}=await fixture(t,false);
+    const missingKey=await catalogKey();
     await open('missing');
     assert.deepEqual(events.find(e=>e.requestId==='missing')?.error?.code,'TRUSTED_ROOTS_UNAVAILABLE');
     await fs.writeFile(runtime,runtimeBody);
+    assert.notEqual(await catalogKey(),missingKey);
     await open('recovered');
     await opened('session');
     const card=await until(()=>events.find(e=>e.type==='session.permission'),'missing card');

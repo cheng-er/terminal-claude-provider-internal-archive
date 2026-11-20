@@ -1,6 +1,7 @@
+import {createHash} from 'node:crypto';
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
 import {negotiateProviderCapabilities, PROVIDER_PROTOCOL_VERSION} from '@getpaseo/plugin/server/provider';
-import type {ProviderConnection, ProviderConnectRequest, ProviderEvent} from '@getpaseo/plugin/server/provider';
+import type {ProviderCatalogOptions, ProviderConnection, ProviderConnectRequest, ProviderEvent} from '@getpaseo/plugin/server/provider';
 import {registerHostSettings} from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
@@ -17,6 +18,12 @@ export default function contribute(server) {
     // Configure agents.providers.terminal-claude.command with node and the
     // absolute bridge.mjs path. Paseo resolves the command and owns its env.
     command: ['node'],
+    async getCatalogCacheKey(options: ProviderCatalogOptions) {
+      const trusted = resolveTrustedRuntime();
+      if (!trusted) return 'trusted-roots-unavailable';
+      const cwd = options.scope === 'workspace' ? options.cwd : null;
+      return createHash('sha256').update(JSON.stringify([trusted.runtimeFile, trusted.registry, cwd])).digest('hex');
+    },
     async connect(request: ProviderConnectRequest) {
       if (!request.versions.includes(PROVIDER_PROTOCOL_VERSION)) throw Error('ACP adapter requires provider protocol 1');
       const launch = request.launch;
