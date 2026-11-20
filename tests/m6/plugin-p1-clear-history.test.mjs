@@ -50,7 +50,7 @@ test('review4 同字节改名且清零条目被删时优先报告原点',t=>{
   const file='stage/terminal-chat/vendor-version.mjs';
   const moved='stage/terminal-chat/renamed-version.mjs';
   fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});
-  fs.copyFileSync(path.join(repo,file),path.join(root,moved));
+  fs.writeFileSync(path.join(root,moved),execFileSync('git',['cat-file','blob','e1c37c7:'+file],{cwd:repo}));
   fs.mkdirSync(path.join(root,'deploy'));
   fs.writeFileSync(path.join(root,'deploy/candidate-manifest.json'),JSON.stringify({files:{'vendor-version.mjs':{}}}));
   const r=run(root,'S2',{entries:all.filter(e=>e.file!==file)});
