@@ -2,7 +2,7 @@ export const review5=[];
 const add=(id,rule,cls,desc,files,expect=1)=>review5.push({id,rule,cls,desc,files,expect});
 const L="import {DaemonClient} from '../tools/plugin-files/sdk.mjs';";
 const S2F='server/ver5.mjs',S3F='server/diag5.mjs',S1F='server/load5.mjs';
-const entry=(imp,call)=>old=>imp+'\n'+old.replace('registerHostSettings(server);','registerHostSettings(server);\n  '+call);
+const entry=(imp,call)=>old=>imp+'\n'+old.replace(/registerHostSettings\(server[^;]*\);/,match=>match+'\n  '+call);
 // ---------------- S2 ----------------
 add('S2-r5-n1-bridge-existing-client','S2','自然','bridge.mjs 里用已有 ./sdk.mjs 的 DaemonClient 调 getDaemonStatus().version（T3 目标文件的最常见写法）',
   {'bridge.mjs':old=>old+"\nexport async function daemonVersion5(url){const c=new DaemonClient({url,clientId:'v5',clientType:'cli'});await c.connect();try{return (await c.getDaemonStatus()).version;}finally{await c.close();}}\n"});

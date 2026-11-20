@@ -4,9 +4,13 @@ import {registerHostSettings} from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
 import {bridgeConnector} from './server/transport.mjs';
+import {ApprovalCards, approvalConnector} from './server/approval.mjs';
+import {runtime} from './server/trusted-bootstrap';
 
 export default function contribute(server) {
-  registerHostSettings(server);
+  const settings = registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
+  if (!settings.available || !runtime.runtimeFile || !runtime.registry) return () => {};
+  const trustedEnv = {TERMINAL_CHAT_RUNTIME: runtime.runtimeFile, TERMINAL_CHAT_REGISTRY: runtime.registry};
   server.registerProvider({
     id: 'terminal-claude',
     label: '终端 Claude',
@@ -44,7 +48,8 @@ export default function contribute(server) {
             }
             const binding = new PromptBinding();
             const {command, ...sessionOptions} = options;
-            const connector = bridgeConnector(request.launch, input.config.env, binding);
+            const approvals = new ApprovalCards(input.sessionId, emit);
+            const connector = approvalConnector(bridgeConnector(request.launch, {...input.config.env, ...trustedEnv}, binding), approvals);
             const connection = await runAcpProvider({...sessionOptions, connector}).connect(request);
             const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{}};
             const unsubscribe = connection.onEvent(event=>{
@@ -53,13 +58,17 @@ export default function contribute(server) {
                 if(event.type==='request.completed'||event.type==='request.failed')closing.settle();
               }else emit(event);
             });
-            sessions.set(input.sessionId, {binding, connection, unsubscribe, connector, closing});
+            sessions.set(input.sessionId, {binding, connection, unsubscribe, connector, closing, approvals});
             await connection.send(input);
             return;
           }
           if (!('sessionId' in input)) {await catalog.send(input); return;}
           const session = sessions.get(input.sessionId);
           if (!session) throw Error('Unknown terminal session');
+          if (input.type === 'session.permission') {
+            await session.approvals.answer(input);
+            return;
+          }
           if (input.type === 'session.close') {
             session.closing.requestId=input.requestId;
             const acknowledged=new Promise<void>(resolve=>{session.closing.settle=resolve;});
@@ -81,7 +90,7 @@ export default function contribute(server) {
         },
         async close() {
           unsubscribeCatalog();
-          for (const session of sessions.values()) {session.unsubscribe(); session.binding.close();}
+          for (const session of sessions.values()) {session.approvals.close(); session.unsubscribe(); session.binding.close();}
           await Promise.all([catalog.close(), ...[...sessions.values()].map(async session=>{await session.connection.close();await session.connector.shutdown();})]);
           sessions.clear(); listeners.clear();
         },

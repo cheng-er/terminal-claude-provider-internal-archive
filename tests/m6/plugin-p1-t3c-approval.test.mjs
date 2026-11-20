@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+
+const root = new URL('../../stage/terminal-chat/', import.meta.url);
+const card = {sessionId: 'native', runId: 'run-a', requestId: 'ask', questionIndex: 0};
+const toolCall = {title: 'AskUserQuestion', rawInput: {question: 'Pick one'}};
+const options = [{optionId: 'yes', name: 'Yes', kind: 'allow_once'}];
+const show = '_terminal_chat/permission_requested';
+const withdraw = '_terminal_chat/permission_resolved';
+
+test('the two plugin roots use byte-identical approval adapters', () => {
+  assert.deepEqual(readFileSync(new URL('server/approval.mjs', root)),
+    readFileSync(new URL('provider/server/approval.mjs', root)));
+});
+
+async function fixture() {
+  const {ApprovalCards} = await import(new URL('server/approval.mjs', root));
+  const events = [], replies = [], diagnostics = [];
+  const cards = new ApprovalCards('boundary', event => events.push(event), code => diagnostics.push(code));
+  cards.open('native', message => replies.push(message));
+  cards.receive('_terminal_chat/permission_bind', card);
+  cards.receive(show, {...card, toolCall, options});
+  return {cards, events, replies, diagnostics};
+}
+
+for (const [name, action, replyCount] of [
+  ['normal choice and duplicate click', async ({cards, events}) => {
+    const answer = {sessionId:'boundary', permissionId:events[0].request.id, response:{behavior:'allow',selectedActionId:'yes'}};
+    await Promise.all([cards.answer(answer), cards.answer(answer)]);
+  }, 1],
+  ['timeout and late click', async ({cards, events}) => {
+    cards.receive(withdraw, card);
+    await cards.answer({sessionId:'boundary', permissionId:events[0].request.id,response:{behavior:'allow'}});
+  }, 0],
+  ['run replacement', ({cards}) => cards.receive('_terminal_chat/permission_bind', {...card,runId:'run-b'}), 0],
+  ['transport exit including duplicate cleanup', ({cards}) => {cards.close(); cards.close();}, 0],
+]) {
+  test(name, async () => {
+    const state = await fixture();
+    await action(state);
+    assert.deepEqual(state.events.map(e => e.type), ['session.permission','session.permission_resolved']);
+    assert.equal(state.events[1].permissionId, state.events[0].request.id);
+    assert.equal(state.replies.length, replyCount);
+    if (replyCount) assert.deepEqual(state.replies[0].params, {
+      ...card, result:{outcome:{outcome:'selected',optionId:'yes'}},
+    });
+  });
+}
+
+test('wrong session, run, request or revision cannot withdraw or answer a card', async () => {
+  const {cards, events, replies, diagnostics} = await fixture();
+  for (const changed of [{sessionId:'another'},{runId:'run-b'},{requestId:'other'},{questionIndex:1}]) {
+    cards.receive(withdraw, {...card,...changed});
+  }
+  await cards.answer({sessionId:'boundary',permissionId:'bad',response:{behavior:'allow'}});
+  await cards.answer({sessionId:'foreign',permissionId:events[0].request.id,response:{behavior:'allow'}});
+  assert.equal(events.length,1);
+  assert.equal(replies.length,0);
+  assert.ok(diagnostics.length > 0);
+});
+
+test('deny cancels the original question and invalid actions leave it pending', async () => {
+  const {cards, events, replies} = await fixture();
+  const input = {sessionId:'boundary', permissionId:events[0].request.id};
+  await cards.answer({...input,response:{behavior:'deny',selectedActionId:'yes'}});
+  assert.equal(events.length,1);
+  await cards.answer({...input,response:{behavior:'deny'}});
+  assert.deepEqual(replies[0].params.result,{outcome:{outcome:'cancelled'}});
+  assert.equal(events[1].type,'session.permission_resolved');
+});
+
+test('an interrupted bridge stream withdraws every published card', async () => {
+  const {ApprovalCards,approvalConnector}=await import(new URL('server/approval.mjs',root));
+  const events = [];
+  const cards = new ApprovalCards('boundary', event=>events.push(event));
+  let incoming;
+  const connect=async()=>({
+    readable:new ReadableStream({start(controller){incoming=controller;}}),
+    writable:new WritableStream(),
+  });
+  const connection=await approvalConnector(connect,cards)();
+  const sink=connection.writable.getWriter();
+  const source=connection.readable.getReader();
+  await sink.write({id:1,method:'session/new'});
+  incoming.enqueue({method:'_terminal_chat/permission_bind',params:card});
+  incoming.enqueue({id:1,result:{sessionId:'native'}});
+  assert.equal((await source.read()).value.id,1);
+  incoming.enqueue({method:show,params:{...card,toolCall,options}});
+  incoming.enqueue({method:show,params:{...card,requestId:'second',toolCall,options}});
+  incoming.enqueue({method:'session/update'});
+  assert.equal((await source.read()).value.method,'session/update');
+  incoming.error(Error('bridge terminated'));
+  await assert.rejects(source.read(),/bridge terminated/);
+  assert.deepEqual(events.map(event=>event.type),[
+    'session.permission','session.permission','session.permission_resolved','session.permission_resolved',
+  ]);
+});

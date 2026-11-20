@@ -2,6 +2,7 @@ import {runAcpProvider} from '@getpaseo/plugin/server/acp';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
 import {bridgeConnector} from './server/transport.mjs';
+import {ApprovalCards, approvalConnector} from './server/approval.mjs';
 
 export default function contribute(server) {
   server.registerProvider({
@@ -41,15 +42,26 @@ export default function contribute(server) {
             }
             const binding = new PromptBinding();
             const {command, ...sessionOptions} = options;
-            const connection = await runAcpProvider({...sessionOptions, connector: bridgeConnector(request.launch, input.config.env, binding)}).connect(request);
+            const approvals = new ApprovalCards(input.sessionId, emit);
+            const connector = approvalConnector(bridgeConnector(request.launch, input.config.env, binding), approvals);
+            const connection = await runAcpProvider({...sessionOptions, connector}).connect(request);
             const unsubscribe = connection.onEvent(emit);
-            sessions.set(input.sessionId, {binding, connection, unsubscribe});
+            sessions.set(input.sessionId, {binding, connection, unsubscribe, approvals});
             await connection.send(input);
             return;
           }
           if (!('sessionId' in input)) {await catalog.send(input); return;}
           const session = sessions.get(input.sessionId);
           if (!session) throw Error('Unknown terminal session');
+          if (input.type === 'session.permission') {
+            await session.approvals.answer(input);
+            return;
+          }
+          if (input.type === 'session.close') {
+            try { await session.connection.send(input); }
+            finally { session.approvals.close(); session.unsubscribe(); sessions.delete(input.sessionId); }
+            return;
+          }
           if (input.type === 'session.prompt') {
             await session.binding.admit(input.prompt.clientMessageId, () => session.connection.send(input));
           } else {
@@ -58,7 +70,7 @@ export default function contribute(server) {
         },
         async close() {
           unsubscribeCatalog();
-          for (const session of sessions.values()) {session.unsubscribe(); session.binding.close();}
+          for (const session of sessions.values()) {session.approvals.close(); session.unsubscribe(); session.binding.close();}
           await Promise.all([catalog.close(), ...[...sessions.values()].map(session => session.connection.close())]);
           sessions.clear(); listeners.clear();
         },

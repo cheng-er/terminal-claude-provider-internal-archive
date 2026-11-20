@@ -73,7 +73,31 @@ process.stdout.on('error',error=>{transportClosed=true;currentPrompt?.controller
 const result=(id,value)=>send({jsonrpc:'2.0',id,result:value});
 const lifecycleGeneration=process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION??randomUUID();let lifecycleSequence=0;
 const permissionReplies=new Map();
-function requestPermission(params){const id='permission-'+randomUUID();return new Promise((resolve,reject)=>{permissionReplies.set(id,{resolve,reject});send({jsonrpc:'2.0',id,method:'session/request_permission',params});});}
+const permissionKey=({requestId,questionIndex})=>requestId+':'+questionIndex;
+const permissionNotice=(method,params)=>send({jsonrpc:'2.0',method,params});
+function closePermissionRun(){
+ for(const entry of permissionReplies.values()){
+  permissionNotice('_terminal_chat/permission_resolved',entry.binding);
+  entry.resolve({outcome:{outcome:'cancelled'}});
+ }
+ permissionReplies.clear();
+}
+function requestPermission(params,sid,cardRun){
+ const {_meta,toolCall,options}=params;
+ const binding={sessionId:sid,runId:cardRun,requestId:_meta['terminal-chat/request-id'],questionIndex:_meta['terminal-chat/question-index']};
+ if(sid!==sessionId||cardRun!==runId||transportClosed)return Promise.resolve({outcome:{outcome:'cancelled'}});
+ return new Promise(resolve=>{
+  permissionReplies.set(permissionKey(binding),{binding,resolve});
+  permissionNotice('_terminal_chat/permission_requested',{...binding,toolCall,options});
+ });
+}
+function answerPermission(params){
+ const pending=params&&permissionReplies.get(permissionKey(params));
+ if(!pending||params.sessionId!==sessionId||params.runId!==runId||
+    Object.keys(pending.binding).some(key=>pending.binding[key]!==params[key]))return;
+ permissionReplies.delete(permissionKey(params));
+ pending.resolve(params.result);
+}
 // A native durable timeline must not be replaced by M1's 300-row panel tail.
 let boundOptions,interactions,commands,boundAgentId,pendingTitle,titleSync,titleUpdating=false;
 function flushTitle(){if(!pendingTitle||titleUpdating||!terminalClient||!boundAgentId||!titleSync)return;const title=pendingTitle,agentId=boundAgentId,client=terminalClient,sync=titleSync;titleUpdating=true;void sync.apply(client,title).then(applied=>{if(applied!==false&&boundAgentId===agentId&&pendingTitle===title)pendingTitle=null;}).catch(e=>log('title-update-error',{error:String(e)})).finally(()=>titleUpdating=false);}
@@ -217,7 +241,7 @@ async function refresh({readOnly=false}={}){
 }
 async function bind(sid){
  if(sessionId!==sid)interactionCompletions.clear();
- interactions?.close();interactions=null;
+ interactions?.close();interactions=null;closePermissionRun();
  deferredTools.clear();streaming=null;replaying=false;replayingCards=false;replaySeen=new Set();replayPending=[];replayInteractionUpdates=[];replayProjectedInteractions.clear();
  await activity?.close();activity=null;
  await delivery?.close();await terminalClient?.close();terminalClient=null;
@@ -251,7 +275,7 @@ async function bind(sid){
 }
 async function rebindProjection(sid){
  if(sessionId!==sid||!activity||!streaming||!reader)throw Error('接管必须保留当前会话投影');
- interactions?.close();interactions=null;await hub?.close();await delivery?.close();
+ interactions?.close();interactions=null;closePermissionRun();await hub?.close();await delivery?.close();
  if(!await connectRun(sid,{reuseProjection:true}))throw Error('接管目标尚未就绪');
  activity.queue=delivery;streaming.rebind({terminalId,runId});
  // The same reader offset/UUID identity reads the entire missing suffix,
@@ -268,11 +292,15 @@ async function connectRun(sid,{reuseProjection=false}={}){
   delivery=null;activity=null;streaming=null;registration=null;barrier=null;return false;
  }
  await withRegistrationLock(directory,terminalId,async()=>{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));const current=JSON.parse(await fs.promises.readFile(registrationPath(directory,terminalId),'utf8'));if(current.runId===reg.runId)await writeRegistration(directory,{...current,acpSessionId:sid});});
- let withdrawAgentMissing=false;
- interactions=new InteractionBridge({directory,terminalId,runId,sessionId:sid,requestPermission,withdrawPermission:async row=>{
-  const client=terminalClient??barrier?.observation?.client;if(!client||!agentId)throw Error('无法撤销过期卡片：daemon 尚未连接');
-  const response=await client.fetchAgent({agentId}),agent=response?.agent;if(!agent){if(!withdrawAgentMissing)log('interaction-withdraw-skipped',{id:row.id,reason:'agent-unavailable'});withdrawAgentMissing=true;return false;}withdrawAgentMissing=false;
-  for(const request of agent?.pendingPermissions??[]){const raw=request.metadata?.rawRequest;if(raw?._meta?.['terminal-chat/request-id']===row.id&&raw.toolCall?.toolCallId===row.params.toolCall.toolCallId)await client.respondToPermissionAndWait(agentId,request.id,{behavior:'deny'});}
+ const cardRun=runId;
+ permissionNotice('_terminal_chat/permission_bind',{sessionId:sid,runId:cardRun});
+ interactions=new InteractionBridge({directory,terminalId,runId,sessionId:sid,requestPermission:params=>requestPermission(params,sid,cardRun),withdrawPermission:async row=>{
+  const binding={sessionId:sid,runId:cardRun,requestId:row.id,questionIndex:row.questionIndex};
+  const key=permissionKey(binding),pending=permissionReplies.get(key);
+  if(!pending||pending.binding.sessionId!==sid||pending.binding.runId!==cardRun)return;
+  permissionReplies.delete(key);
+  permissionNotice('_terminal_chat/permission_resolved',binding);
+  pending.resolve({outcome:{outcome:'cancelled'}});
  },emit:(u,meta)=>{if(meta?.completion&&u.sessionUpdate==='tool_call_update')interactionCompletions.set(u.toolCallId,u);if(replaying&&meta?.completion)replayInteractionUpdates.push({update:u,at:meta?.at??-Infinity});else update(u);},log});
  const commandCwd=JSON.parse(await fs.promises.readFile(regFile,'utf8')).cwd;
  const fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false});
@@ -440,7 +468,7 @@ async function fastCancel(message){
 }
 readline.createInterface({input:process.stdin}).on('line',line=>{
  // Reverse RPC responses cannot wait behind an outstanding prompt or restart.
- try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){void fastCancel(reply);return;}if(!reply.method&&permissionReplies.has(reply.id)){const pending=permissionReplies.get(reply.id);permissionReplies.delete(reply.id);if(reply.error)pending.reject(Error(reply.error.message));else pending.resolve(reply.result);return;}}catch{}
+ try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){void fastCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(reply.params);return;}}catch{}
  const receivedCancelEpoch=cancelEpoch;
  queue=queue.then(async()=>{
   let m,promptTask;try{m=JSON.parse(line);log('in',acpSummary(m));const p=m.params??{};
@@ -539,7 +567,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
    if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text('managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}
   finally{if(promptTask)try{await managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}if(currentPrompt===promptTask){currentPrompt=null;if(managed&&!transportClosed)void pollManaged();}}
  });
-}).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();for(const p of permissionReplies.values())p.reject(Error('ACP transport closed'));permissionReplies.clear();await queue;
+}).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();closePermissionRun();await queue;
  let closeCode=0;
  try{await managed?.closeDirect();}catch(error){closeCode=error.code==='DIRECT_MCP_EXIT_UNCONFIRMED'?73:1;}
  await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();await log.flushCounts();process.exit(closeCode);});
