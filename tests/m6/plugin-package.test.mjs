@@ -24,7 +24,7 @@ test.before(() => {
 });
 test.after(() => fs.rmSync(staging, {recursive: true, force: true}));
 
-test('manifest lives at the plugin root with the exact host version and provider identity', () => {
+test('manifest lives at the plugin root with the reviewed host version range and provider identity', () => {
   const manifest = readJson(path.join(plugin, 'paseo-plugin.json'));
   assert.ok(fs.statSync(path.join(stage, 'provider/paseo-plugin.json')).isFile());
   assert.equal(manifest.id, 'terminal-claude-provider');

@@ -14,7 +14,7 @@ test('review3 删除清单项、改为不存在路径、原样移动与真正修
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const target=path.join(root,item.file);
   fs.mkdirSync(path.dirname(target),{recursive:true});
-  fs.copyFileSync(path.join(repo,item.file),target);
+  fs.writeFileSync(target,execFileSync('git',['cat-file','blob','f2f4dc84505376a8ec5d8b816db1a6182909a990:'+item.file],{cwd:repo}));
   fs.writeFileSync(path.join(path.dirname(target),'index.server.ts'),'export {};');
   const rest=all.filter(row=>row!==item);
   const check=entries=>run(root,'S2',{entries});
