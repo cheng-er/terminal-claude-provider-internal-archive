@@ -104,7 +104,15 @@ export function directProgram(program){
  return program;
 }
 export function removeDirectKey(root,sessionId,ref,options){
- windowsAcl({...refParams(root,sessionId,ref),operation:'direct-remove'},options);
+ const key=refParams(root,sessionId,ref);
+ try{windowsAcl({...key,operation:'direct-remove'},options);}
+ catch(error){
+  if(options?.deadline!==undefined){
+   try{fs.lstatSync(ref.path);}
+   catch(check){if(check.code==='ENOENT')return;}
+  }
+  throw error;
+ }
 }
 export function sweepDirectKeys(root,sessionId,keep){
  const options=params(root);
@@ -172,6 +180,7 @@ const read=async filename=>{
 };
 export async function requestDirectExit(directory,run,{deadline=Date.now()+10000,probeTimeoutMs=3000}={}){
  const receipt=runFile(directory,run.runId,'.exit'),started=runFile(directory,run.runId,'.started');
+ const remaining=()=>deadline-Date.now();
  let stopping=false,requested=false,probeAfter=0;
  const stop=terminalId=>{if(terminalId&&!requested){beginArchive(directory,terminalId,run.runId);requested=true;}};
  await settleDirectRun(run,{
@@ -179,9 +188,9 @@ export async function requestDirectExit(directory,run,{deadline=Date.now()+10000
   async readExit(){
    const exit=await read(receipt);
    if(directExitMatches(run,exit))return exit;
-   if((!stopping&&run.terminalId)||Date.now()<probeAfter)return null;
+   if(remaining()<=0||(!stopping&&run.terminalId)||Date.now()<probeAfter)return null;
    const launch=await read(started);
-   if(!launch)return null;
+   if(!launch||remaining()<=0)return null;
    if(launch.runId!==run.runId||launch.agentId!==run.agentId)throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
    if(stopping&&!requested){stop(launch.terminalId);if(requested)probeAfter=Date.now()+400;}
    if(launch.identityPending===true){
@@ -192,25 +201,26 @@ export async function requestDirectExit(directory,run,{deadline=Date.now()+10000
      if(error.code!=='ESRCH')throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
      const final=await read(receipt);
      if(directExitMatches(run,final))return final;
+     if(remaining()<=0)return null;
      throw failure('DIRECT_MCP_PENDING_LAUNCHER_GONE');
     }
     return null;
    }
    if(!validPid(launch.pid)||!validCreation(launch.createdAt))throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
-   if(Date.now()<probeAfter)return null;
-   const remaining=deadline-Date.now();
-   if(remaining<=0)return null;
+   if(Date.now()<probeAfter||remaining()<probeTimeoutMs)return null;
    let identity;
-   try{identity=await probeProcessIdentity(launch.pid,Math.min(probeTimeoutMs,remaining));}
+   try{identity=await probeProcessIdentity(launch.pid,probeTimeoutMs);}
    catch(error){
     const final=await read(receipt);
     if(directExitMatches(run,final))return final;
+    if(remaining()<=0)return null;
     throw error;
    }
+   if(remaining()<=0)return null;
    if(identity?.createdAt!==launch.createdAt)return {...launch,exitedAt:new Date().toISOString()};
    return null;
   },
-  wait:()=>{const remaining=deadline-Date.now();if(remaining<=0)throw failure('DIRECT_MCP_EXIT_UNCONFIRMED');return setTimeout(Math.min(200,remaining));},
+  wait:()=>{const left=remaining();if(left<=0)throw failure('DIRECT_MCP_EXIT_UNCONFIRMED');return setTimeout(Math.min(200,left));},
  });
 }
 export async function recordDirectLaunch(directory,run,pid,terminalId){

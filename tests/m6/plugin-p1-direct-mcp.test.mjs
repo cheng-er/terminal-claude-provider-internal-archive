@@ -6,7 +6,7 @@ import test from 'node:test';
 import childProcess,{execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {syncBuiltinESMExports} from 'node:module';
-import {setTimeout as pause} from 'node:timers/promises';
+import timers,{setTimeout as pause} from 'node:timers/promises';
 
 const subject=()=>import('../../stage/terminal-chat/direct-mcp.mjs');
 const setup=async (context,{beforeRemove}={})=>{
@@ -167,9 +167,31 @@ async function ownerFixture(context,options){
  return {...fixture,ref,binding,intent,file:managedPath(directory,sessionId),ManagedOwner};
 }
 
+function exitClock(context,simulate){
+ let now=Date.now();
+ const timeouts=[];
+ const clock=context.mock.method(Date,'now',()=>now);
+ const wait=context.mock.method(timers,'setTimeout',async ms=>{now+=ms;});
+ const exec=context.mock.method(childProcess,'execFile',(_program,args,{timeout},callback)=>{
+  assert.match(args.at(-1),/Get-Process -Id /);
+  timeouts.push(timeout);
+  const {duration=0,error=null,identity}=simulate(timeout);
+  now+=duration;
+  callback(error,JSON.stringify(identity));
+ });
+ syncBuiltinESMExports();
+ context.after(()=>{
+  for(const hook of [clock,wait,exec])hook.mock.restore();
+  syncBuiltinESMExports();
+ });
+ return timeouts;
+}
+
 test('返工1 real bridge and owner cannot publish a launch job while the previous Claude is still alive',async context=>{
  const {bridge,runtime,root,directory,binding,file,put,ManagedOwner,ref}=await ownerFixture(context);
- await put('launch/'+run.runId+'.started.json',{...run,...currentIdentity(),terminalId:binding.terminalId});
+ const identity=currentIdentity();
+ await put('launch/'+run.runId+'.started.json',{...run,...identity,terminalId:binding.terminalId});
+ exitClock(context,()=>({identity}));
  const owner=new ManagedOwner({directory,runtime,log:()=>{}});
  let creates=0;
  const client={createTerminal:async()=>{creates++;throw Error('unexpected launch');}};
@@ -179,6 +201,21 @@ test('返工1 real bridge and owner cannot publish a launch job while the previo
  ]);
  assert.equal(creates,0);
  assert.deepEqual(await fs.readdir(path.join(directory,'launch')),[run.runId+'.started.json']);
+});
+
+for(const {label,budget,duration,expected,probes} of [
+ {label:'does not start a probe with only 50 ms remaining',budget:50,expected:'DIRECT_MCP_EXIT_UNCONFIRMED',probes:[]},
+ {label:'reports exit unconfirmed if a full probe fails at the deadline',budget:500,expected:'DIRECT_MCP_EXIT_UNCONFIRMED',probes:[500]},
+ {label:'keeps the probe error when it fails before the deadline',budget:1000,duration:20,expected:'DIRECT_MCP_PROCESS_PROBE_FAILED',probes:[500]},
+])test('返工3 exit gate '+label,async context=>{
+ const {requestDirectExit}=await subject();
+ const root=await setup(context),directory=path.dirname(root),launch=path.join(directory,'launch');
+ await fs.mkdir(launch);
+ const started=path.join(launch,run.runId+'.started.json');
+ await fs.writeFile(started,JSON.stringify({...run,pid:process.pid,createdAt:'134134560000000000'}));
+ const timeouts=exitClock(context,timeout=>({duration:duration??timeout,error:Object.assign(Error('fixture probe timeout'),{code:'ETIMEDOUT'})}));
+ await assert.rejects(requestDirectExit(directory,run,{deadline:Date.now()+budget,probeTimeoutMs:500}),{code:expected});
+ assert.deepEqual(timeouts,probes);
 });
 
 const hooks={
@@ -256,6 +293,37 @@ test('返工1 close verifies and removes a key shared by binding and intent only
  try{await bridge.closeDirect();}finally{intercepted.mock.restore();syncBuiltinESMExports();}
  await assert.rejects(fs.stat(ref.path),{code:'ENOENT'});
  assert.equal(removals,1);
+});
+
+for(const deleted of [true,false])test('返工3 close handles a key deletion timeout '+(deleted?'after deletion':'before deletion'),async context=>{
+ const {bridge,directory,runtime,intent,put,ref}=await ownerFixture(context);
+ bridge.sid=sessionId;
+ bridge.intent=intent;
+ bridge.runtime=runtime;
+ await put('launch/'+run.runId+'.exit.json',exit);
+ const original=childProcess.execFileSync;
+ let removals=0;
+ const intercepted=context.mock.method(childProcess,'execFileSync',(program,args,options)=>{
+  if(!args.includes('-EncodedCommand')||!options.input||JSON.parse(options.input).operation!=='direct-remove')return original(program,args,options);
+  removals++;
+  if(deleted)original(program,args,options);
+  throw Object.assign(Error('fixture removal timeout'),{code:'ETIMEDOUT'});
+ });
+ syncBuiltinESMExports();
+ try{
+  if(deleted)await bridge.closeDirect();
+  else await assert.rejects(bridge.closeDirect(),{code:'MCP_LAUNCH_LEASE_TIMEOUT'});
+ }finally{intercepted.mock.restore();syncBuiltinESMExports();}
+ const current=JSON.parse(await fs.readFile(path.join(directory,'intents',sessionId+'.json'),'utf8'));
+ assert.equal(removals,1);
+ if(deleted){
+  await assert.rejects(fs.lstat(ref.path),{code:'ENOENT'});
+  assert.equal(current.directClosed,true);
+  assert.equal(current.directMcp,undefined);
+ }else{
+  await fs.access(ref.path);
+  assert.deepEqual(current,intent);
+ }
 });
 
 const probeError='DIRECT_MCP_PROCESS_PROBE_FAILED';
