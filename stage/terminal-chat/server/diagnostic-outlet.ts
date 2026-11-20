@@ -16,16 +16,12 @@ export interface DiagnosticHost {
 }
 type IsAny<T> = 0 extends (1 & T) ? true : false;
 
-const responses: {readonly [Code in DiagnosticCode]: Extract<DiagnosticDto, {code: Code}>} = {
-  TYPE: {code: 'TYPE', message: 'Invalid input'},
-  PROBE_FAILED: {code: 'PROBE_FAILED', message: 'Probe failed'},
-  unknown: {code: 'unknown', message: 'Unknown error'},
-};
-
 function response(code: unknown): DiagnosticDto {
-  if (code === 'TYPE') return responses.TYPE;
-  if (code === 'PROBE_FAILED') return responses.PROBE_FAILED;
-  return responses.unknown;
+  const dto: DiagnosticDto =
+    code === 'TYPE' ? {code: 'TYPE', message: 'Invalid input'}
+    : code === 'PROBE_FAILED' ? {code: 'PROBE_FAILED', message: 'Probe failed'}
+    : {code: 'unknown', message: 'Unknown error'};
+  return Object.freeze(dto);
 }
 
 function codeOf(result: unknown): unknown {
