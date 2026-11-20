@@ -71,8 +71,7 @@ export default function contribute(server) {
             }
             if (sessions.has(input.sessionId)) throw Error('Session already open');
             // A dedicated mode selection outranks the pre-D5 settings.mode alias.
-            const env = {...launch.env, ...input.config.env};
-            if (!env.TERMINAL_CHAT_ID && Object.hasOwn(input.config.settings ?? {}, 'mode')) {
+            if (Object.hasOwn(input.config.settings ?? {}, 'mode')) {
               const {mode: legacyMode, ...settings} = input.config.settings;
               input = {...input, config: {...input.config, mode: input.config.mode ?? legacyMode, settings}};
             }

@@ -8,7 +8,7 @@ const read=n=>JSON.parse(fs.readFileSync(path.join(root,n),'utf8'));
 const write=(n,v)=>{const f=path.join(out,n);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,JSON.stringify(v,null,2)+'\n');};
 function text(n,source){const b=fs.readFileSync(source);const s=(b[0]===255&&b[1]===254?b.subarray(2).toString('utf16le'):b.toString('utf8').replace(/^\uFEFF/,''));const f=path.join(out,n);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,s.replace(/\r+\n/g,'\n').replace(/\r/g,'\n').split('\n').map(l=>l.trimEnd()).join('\n').trimEnd()+'\n');}
 const preparation=read('preparation.json');delete preparation.credentialNamespace;write('preparation.json',preparation);
-for(const n of ['ports.json','pin-proof.json','reviewed-cli.json','plugin-copy.json','offline-cycle.json','full-legacy-envelope.json','old-read-new.json','traditional-checks.json','stop-budget.json','final-check.json'])write(n,read(n));
+for(const n of ['ports.json','pin-proof.json','reviewed-cli.json','plugin-copy.json','offline-cycle.json','full-legacy-envelope.json','old-read-new.json','stop-budget.json','final-check.json'])write(n,read(n));
 for(const n of ['probe.json','old-probe.json','close-timeout-recovery.json','adaptation.json','old-adaptation.json','wrong-resume-probe.json','old-diagnostic-error.json'])write('fake/'+n,read('fake/'+n));
 const mcps=fs.readdirSync(path.join(root,'fake/state')).filter(n=>/^mcp-result-.*\.json$/.test(n));
 write('fake/mcp.json',mcps.map(n=>{const r=read('fake/state/'+n);const v=JSON.parse(r.stdout);return {source:n,exitCode:r.code,caFromLauncher:v.caFromLauncher,httpsPort:v.httpsPort,tools:v.tools};}));
@@ -18,7 +18,7 @@ for(let i=1;i<=4;i++){
   write('cycles/'+cycle+'-transaction.json',t);
   for(const name of ['apply','verify','renew-tls','rollback-tls','rollback'])if(fs.existsSync(path.join(root,'evidence',cycle,name+'.json')))write('cycles/'+cycle+'-'+name+'.json',read('evidence/'+cycle+'/'+name+'.json'));
 }
-for(const n of ['verify-1794626017762.log','verify-1794627123184.log','traditional-config.log'])text('logs/'+n,path.join(root,'logs',n));
+for(const n of ['verify-1794626017762.log','verify-1794627123184.log'])text('logs/'+n,path.join(root,'logs',n));
 write('window.json',read('scenarios/window/result.json'));write('ports-and-names.json',read('scenarios/ports/result.json'));
 const fault=read('scenarios/faults/run-60105277-2e04-41ec-830f-17f7ab91dfbf.json');write('physical-interruptions.json',fault);
 for(const c of fault.cases){const t=JSON.parse(fs.readFileSync(path.join(c.caseRoot,'evidence/transaction.json'),'utf8'));write(`faults/${c.tactic}-${c.phase}.json`,{result:c,transaction:t});}

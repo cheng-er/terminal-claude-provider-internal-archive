@@ -4,8 +4,9 @@ import {cleanupAttachments,retainedArchives} from '../../stage/terminal-chat/att
 import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
 import {imageBlock} from './m5-3e-image-fixtures.mjs';
+import os from 'node:os';
 import {spawnSync} from 'node:child_process';
-async function fixture(t){const dir=await fs.mkdtemp(path.join(import.meta.dirname,'tmp','3e-image-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return {dir,root:path.join(dir,'attachments')};}
+async function fixture(t){const dir=await fs.mkdtemp(path.join(os.tmpdir(),'3e-image-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return {dir,root:path.join(dir,'attachments')};}
 const request=(agentId='agent',messageKey='m',blocks=[imageBlock()])=>({agentId,messageKey,blocks});
 test('sweep protects case-insensitive IDs, skips junk files, prunes old tmp/orphans but keeps fresh and referenced images',async t=>{
  const {root}=await fixture(t),saved=await saveImages(request('Agent'),{root}),d=path.dirname(saved.paths[0]),now=Date.now();
@@ -26,19 +27,12 @@ test('corrupt manifest gives Chinese recovery directions and rejected entries ar
 test('managed archive retains attachment until actual recovery record is evicted; protected siblings survive',async t=>{
  const {dir,root}=await fixture(t),saved=await saveImages(request(),{root});await fs.mkdir(path.join(dir,'managed'));const sid='terminal-test',f=path.join(dir,'managed',sid+'.json'),record={v:1,agentId:'agent',acpSessionId:sid,state:'archived',nativeArchived:true,terminalAt:new Date().toISOString()};await fs.writeFile(f,JSON.stringify(record));const owner=new ManagedOwner({directory:dir,runtime:{},log(){}}),state={bindings:{}};await owner.cleanup(state,async()=>{});await fs.access(saved.paths[0]);record.terminalAt=new Date(Date.now()-91*86400000).toISOString();await fs.writeFile(f,JSON.stringify(record));await owner.cleanup(state,async()=>{});await assert.rejects(fs.access(saved.paths[0]));await assert.rejects(fs.access(f));
 });
-test('traditional archive follows same ninety-day/latest-five-hundred policy and cleanup can retry',async t=>{
- const {dir,root}=await fixture(t),s=await saveImages(request(),{root}),binding={agentId:'agent',archived:true,archivedAt:new Date().toISOString()};await cleanupAttachments(dir,{bindings:{t:binding}});await fs.access(s.paths[0]);await cleanupAttachments(dir,{now:Date.now()+91*86400000});await assert.rejects(fs.access(s.paths[0]));const rows=Array.from({length:501},(_,i)=>({n:String(i).padStart(4,'0'),at:Date.now()-i}));assert.equal(retainedArchives(rows).length,500);assert(!retainedArchives(rows).some(r=>r.n==='0500'));
+test('archive retention keeps the latest five hundred eligible records',()=>{
+ const rows=Array.from({length:501},(_,i)=>({n:String(i).padStart(4,'0'),at:Date.now()-i}));assert.equal(retainedArchives(rows).length,500);assert(!retainedArchives(rows).some(r=>r.n==='0500'));
 });
 test('lifecycle skips junk directories and initializer advertises image capability',async t=>{
  const {dir,root}=await fixture(t);await fs.mkdir(path.join(root,'junk.dir'),{recursive:true});await cleanupAttachments(dir);await fs.access(path.join(root,'junk.dir'));
  const r=spawnSync(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs')],{input:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{}})+'\n',encoding:'utf8',windowsHide:true,env:{...process.env,TERMINAL_CHAT_REGISTRY:dir,TERMINAL_CHAT_PASEO_CONFIG:path.join(dir,'absent.json')}});assert.equal(r.status,0,r.stderr);const reply=r.stdout.trim().split('\n').map(JSON.parse).find(r=>r.id===1);assert.equal(reply.result.agentCapabilities.promptCapabilities.image,true);assert.equal(reply.result.agentCapabilities.loadSession,true);
-});
-test('pure traditional coordinator still runs attachment retention when managedEnabled is false',async t=>{
- const {dir,root}=await fixture(t),saved=await saveImages(request(),{root});
- await fs.writeFile(path.join(dir,'bindings.json'),JSON.stringify({v:1,bindings:{t:{agentId:'agent',archived:true,archivedAt:new Date(Date.now()-91*86400000).toISOString()}}}));
- const runtime=path.join(dir,'terminal-chat-runtime.json');await fs.writeFile(runtime,JSON.stringify({managedEnabled:false}));
- const r=spawnSync(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/coordinator.mjs'),'--registry',dir,'--url','ws://127.0.0.1:6960/ws'],{encoding:'utf8',windowsHide:true,timeout:6000,env:{...process.env,TERMINAL_CHAT_RUNTIME:runtime,TERMINAL_CHAT_IDLE_EXIT_MS:'1000'}});
- assert.equal(r.status,0,r.stderr);await assert.rejects(fs.access(saved.paths[0]));
 });
 test('delivery appends image paths after parsing source envelope, deduplicates replay and preserves exact verification',async t=>{
  const {dir,root}=await fixture(t),{paths}=await saveImages(request(),{root}),file=path.join(dir,'transcript.jsonl');await fs.writeFile(file,'');let now=1000;const writes=[];

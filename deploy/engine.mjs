@@ -8,7 +8,7 @@ import {sha,fail,protect,inventory,ports,assertOpenSsl,provision,withRegistryLoc
 import {describeProjection,rollbackProjectionIO} from './rollback-projection.mjs';
 export {assertOpenSsl,withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
-export const CANDIDATE_FILE_COUNT=631;
+export const CANDIDATE_FILE_COUNT=629;
 const PASEO_VERSION='0.16.2';
 const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
 const httpEvents=['MessageDisplay','Stop','StopFailure'];

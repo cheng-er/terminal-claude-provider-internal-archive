@@ -31,7 +31,6 @@ import {fallbackNotice} from './hook/notify.mjs';
 import {throwIfCancelled,pauseControl} from './control.mjs';
 import {TitleSync} from './title-sync.mjs';
 import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
-import {traditionalConfigOptions,confirmTraditionalConfig} from './traditional-config.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
 import {MCP_UPSTREAM_TIMEOUT,paseoMcpReadiness,readMcpObservation,validMcpToolName} from './native-mcp-observation.mjs';
 const insideInstall=(p,installDirectory)=>{const rel=path.relative(installDirectory,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
@@ -51,10 +50,20 @@ function runtimeSettings(){
 // runtime-derived absolute location there is nothing to bind and nothing is written.
 const runtimeConfig=runtimeSettings();
 const directory=resolveBridgeRegistry(process.env.TERMINAL_CHAT_REGISTRY,runtimeConfig,import.meta.dirname);
-let terminalId=process.env.TERMINAL_CHAT_ID;
-let runId=process.env.TERMINAL_CHAT_RUN_ID;
-if(runId&&!/^[a-zA-Z0-9_-]{1,128}$/.test(runId))throw Error('Invalid run binding');
-let regFile=directory&&terminalId?registrationPath(directory,terminalId,runId):null;
+let terminalId,runId,regFile;
+let retiredMirror=['TERMINAL_CHAT_ID','TERMINAL_CHAT_RUN_ID','TERMINAL_CHAT_WORKSPACE'].some(name=>Object.hasOwn(process.env,name));
+async function rejectsOpen(sid){
+ if(retiredMirror)return true;
+ if(!directory)return true;
+ let state;
+ try{state=JSON.parse(await fs.promises.readFile(path.join(directory,'bindings.json'),'utf8'));}
+ catch(e){if(e.code==='ENOENT')return false;throw e;}
+ if(state?.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings))throw Error('Invalid bindings');
+ const agent=process.env.PASEO_AGENT_ID;
+ retiredMirror=[...Object.values(state.bindings),...(state.history??[])].some(row=>row&&row.managed!==true&&
+  (agent&&row.agentId===agent||sid&&row.acpSessionId===sid));
+ return retiredMirror;
+}
 const logDirectory=process.env.TERMINAL_CHAT_LOG_DIR??(process.env.TERMINAL_CHAT_LOG?path.dirname(process.env.TERMINAL_CHAT_LOG):undefined);
 const logFile=processLogFile(logDirectory,'bridge',process.env.PASEO_AGENT_ID||terminalId);
 const log=createLogger(logFile);
@@ -223,7 +232,7 @@ async function refresh({readOnly=false}={}){
   streaming?.poll();
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(terminalId))throw Error('终端绑定无效');
   const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));
-  if(reg.v!==1||reg.terminalId!==terminalId||!reg.sessionId||!path.isAbsolute(reg.transcriptPath)||(process.env.TERMINAL_CHAT_WORKSPACE&&reg.workspaceId!==process.env.TERMINAL_CHAT_WORKSPACE))throw Error('登记文件无效或工作区身份不符');
+  if(reg.v!==1||reg.terminalId!==terminalId||!reg.sessionId||!path.isAbsolute(reg.transcriptPath)||reg.managedAgentId!==managed.intent?.agentId||reg.managedSessionId!==managed.sid)throw Error('登记文件无效或工作区身份不符');
   if(readOnly&&(reg.runId!==runId||reg.managedAgentId!==managed.intent.agentId||reg.managedSessionId!==managed.sid))throw Error('终端历史登记身份不符');
   delivery?.observeInputRegistration?.(reg);
   await interactions?.poll();
@@ -311,13 +320,13 @@ async function rebindProjection(sid){
 }
 async function connectRun(sid,{reuseProjection=false}={}){
  let valid=false;
- if(directory&&terminalId&&regFile){try{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));valid=reg.v===1&&reg.terminalId===terminalId&&(!runId||reg.runId===runId)&&!(process.env.TERMINAL_CHAT_WORKSPACE&&reg.workspaceId!==process.env.TERMINAL_CHAT_WORKSPACE);}catch{}}
+ if(directory&&terminalId&&regFile){try{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));valid=reg.v===1&&reg.terminalId===terminalId&&(!runId||reg.runId===runId)&&reg.managedAgentId===managed.intent?.agentId&&reg.managedSessionId===sid;}catch{}}
  if(!valid){
   if(reuseProjection)throw Error('接管改绑登记身份无效');
   // No terminal binding: no queue, no files, no daemon connection.
   delivery=null;activity=null;streaming=null;registration=null;barrier=null;return false;
  }
- await withRegistrationLock(directory,terminalId,async()=>{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));const current=JSON.parse(await fs.promises.readFile(registrationPath(directory,terminalId),'utf8'));if(current.runId===reg.runId)await writeRegistration(directory,{...current,acpSessionId:sid});});
+ await withRegistrationLock(directory,terminalId,async()=>{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));const current=JSON.parse(await fs.promises.readFile(registrationPath(directory,terminalId),'utf8'));if(current.runId===reg.runId&&current.managedAgentId===managed.intent.agentId&&current.managedSessionId===sid)await writeRegistration(directory,{...current,acpSessionId:sid});});
  const cardRun=runId;
  permissionNotice('_terminal_chat/permission_bind',{sessionId:sid,runId:cardRun});
  interactions=new InteractionBridge({directory,terminalId,runId,sessionId:sid,requestPermission:params=>requestPermission(params,sid,cardRun),withdrawPermission:async row=>{
@@ -331,8 +340,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
  const commandCwd=JSON.parse(await fs.promises.readFile(regFile,'utf8')).cwd;
  const fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false});
  commands=nativeCommands&&commandCwd?nativeCommands.open(commandCwd,{fresh:freshCommands,fallback:fallbackCommands,onUpdate:(u,next)=>{if(sessionId===sid&&!transportClosed){commands=next;update(u);}}}):fallbackCommands;freshCommands=false;
- let agentId=process.env.PASEO_AGENT_ID;
- if(!agentId){try{agentId=JSON.parse(fs.readFileSync(path.join(directory,'bindings.json'),'utf8')).bindings[terminalId]?.agentId;}catch{}}
+ const agentId=managed.intent.agentId;
  if(reuseProjection&&agentId!==boundAgentId)throw Error('接管改绑 agent 身份不符');
  boundAgentId=agentId;
  if(!reuseProjection&&agentId){titleSync=new TitleSync({directory,agentId,log});await titleSync.ready;}
@@ -356,7 +364,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
    // concurrent polls must neither capture again nor replace its loss baseline.
    if(delivery?.state.entries.some(e=>e.state==='writing'))return {ready:false,reason:'writing'};
    const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));
-   if(reg.v!==1||reg.terminalId!==terminalId||(runId&&reg.runId!==runId)||(process.env.TERMINAL_CHAT_WORKSPACE&&reg.workspaceId!==process.env.TERMINAL_CHAT_WORKSPACE))throw Error('写入登记身份无效');
+   if(reg.v!==1||reg.terminalId!==terminalId||(runId&&reg.runId!==runId)||reg.managedAgentId!==managed.intent?.agentId||reg.managedSessionId!==managed.sid)throw Error('写入登记身份无效');
    if(reg.ended)return {ready:false,reason:isSessionSwitchEnd(reg.endReason)?'正在切换会话':'ended'};
    if(pendingInteraction(directory,runId))return {ready:false,reason:'请先处理上面的审批或提问，处理完会自动发送；如果直接在对话里发新消息，上面的卡片可能会被取消'};
    if(!terminalClient){const c=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+terminalId,clientType:'cli',reconnect:{enabled:false}});try{await c.connect();terminalClient=c;}catch(e){await c.close();throw e;}}
@@ -379,7 +387,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
 }
 
 const managedRuntime=process.env.TERMINAL_CHAT_RUNTIME;
-const managed=!terminalId&&directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log,directMcp:process.argv.includes(directFlag)}):null;
+const managed=directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log,directMcp:process.argv.includes(directFlag)}):null;
 let managedTimer,managedPolling=false,takeoverNotice;
 const noticeInFlight=new Set();
 async function deliverManagedNotice(binding,suffix=''){
@@ -499,14 +507,28 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  queue=queue.then(async()=>{
   let m,promptTask;try{m=JSON.parse(line);log('in',acpSummary(m));const p=m.params??{};
    if(m.method==='initialize')result(m.id,{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true}},agentInfo:{name:'terminal-claude',version:'0.2'},authMethods:[]});
-   else if(m.method==='session/new'){freshCommands=true;const sid='terminal-'+randomUUID();if(managed){sessionId=sid;const response=await managed.open(sid,p.cwd,false,{mcpServers:p.mcpServers});result(m.id,{sessionId:sid,...response});watchManaged();}else{await bind(sid);result(m.id,{sessionId:sid,configOptions:traditionalConfigOptions()});barrier?.arm();}}
-   else if(m.method==='session/load'){if(managed){sessionId=p.sessionId;const response=await managed.open(p.sessionId,p.cwd,true,{mcpServers:p.mcpServers});if(managed.historyBinding){await replayManagedHistory(managed.historyBinding);result(m.id,response);}else{result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}}else{await bind(p.sessionId);result(m.id,{configOptions:traditionalConfigOptions()});barrier?.arm();}resumeGuard.loaded(p.sessionId);}
+   else if(m.method.startsWith('session/')&&(retiredMirror||(['session/new','session/load'].includes(m.method)&&(!managed||await rejectsOpen(p.sessionId))))){
+    retiredMirror=true;
+    emitDiagnostic('TYPE');
+    if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32602,message:'Invalid input',data:{code:'TYPE'}}});
+   }
+   else if(m.method==='session/new'){
+    freshCommands=true;sessionId='terminal-'+randomUUID();
+    const response=await managed.open(sessionId,p.cwd,false,{mcpServers:p.mcpServers});
+    result(m.id,{sessionId,...response});watchManaged();
+   }
+   else if(m.method==='session/load'){
+    sessionId=p.sessionId;
+    const response=await managed.open(sessionId,p.cwd,true,{mcpServers:p.mcpServers});
+    if(managed.historyBinding){await replayManagedHistory(managed.historyBinding);result(m.id,response);}
+    else{result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}
+    resumeGuard.loaded(sessionId);
+   }
    else if(m.method==='session/close'&&managed?.directMcp&&p.sessionId===sessionId){await managed.closeDirect();result(m.id,{});}
    else if(managed?.historyGuard){
     if(!['session/set_config_option','session/set_mode'].includes(m.method)||p.sessionId!==sessionId)throw managed.historyGuard;
     result(m.id,managed.confirmHistoryOption(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId));
    }
-   else if(!managed&&m.method==='session/set_config_option')result(m.id,confirmTraditionalConfig(p,{sessionId,bound:!!delivery&&!!registration&&registration.terminalId===terminalId&&registration.runId===runId}));
    else if(managed&&['session/set_config_option','session/set_mode'].includes(m.method)){
     try{const {notice,...response}=await managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);result(m.id,response);if(notice)text('managed-options-'+randomUUID(),notice);}
     catch(error){
@@ -522,8 +544,6 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
     const currentBinding=managed?await managed.binding({forPrompt:true}):null,hiddenManaged=!!managed&&managed.runtime.hiddenTerminal!==false&&currentBinding?.terminalVisible!==true;
     const settingsRoute=routeCommand(body,{managed:hiddenManaged});
     if(settingsRoute){clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,managed);if(options)update({sessionUpdate:'config_option_update',configOptions:options});text('settings-command-'+randomUUID(),notice);result(m.id,{stopReason:'end_turn'});return;}
-    const routed=commands?.route(body);
-    if(routed?.destination==='bridge'&&!managed){text('traditional-command-'+randomUUID(),routed.command==='show-terminal'?'终端位于当前项目工作区，终端编号 '+terminalId:'这个对话绑定的是传统终端；请在该终端退出后用原 sessionId 恢复。');result(m.id,{stopReason:'end_turn'});return;}
     if(resumeGuard.intercept(p.sessionId,body)){text('managed-resume-'+randomUUID(),resumeNotice);result(m.id,{stopReason:'end_turn'});return;}
     if(managed&&body.trim()==='/take-over'){
      clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;

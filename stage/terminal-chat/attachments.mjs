@@ -226,10 +226,20 @@ export async function cleanupAgent(agentId, { root, fs = nativeFs }) {
   return serial(lockKey(root, agentId), () => removeAgent(fs, root, agentId));
 }
 
+export async function readRetentionInputs(root,indexFile) {
+  if (!await directories(nativeFs,root)) return null;
+  const dirs=await nativeFs.readdir(root,{withFileTypes:true});
+  if(dirs.some(entry=>entry.isSymbolicLink()))throw new Error('附件目录不允许符号链接或目录联接');
+  const parent=path.dirname(root);
+  const index=await statOrNull(nativeFs,indexFile)
+    ? JSON.parse(await readRegular(nativeFs,parent,indexFile)) : {v:1,agents:{}};
+  return {dirs,index};
+}
+
 /** Keep list is mandatory: caller owns active/archive state and newest-500 policy.
  * olderThanMs is elapsed age of the agent directory, not an absolute timestamp.
  */
-export async function sweep({ root, keepAgentIds, olderThanMs, orphanAgeMs=86400000, fs = nativeFs, now = Date.now, log=()=>{} }) {
+export async function sweep({ root, eligibleAgentIds, keepAgentIds, olderThanMs, orphanAgeMs=86400000, fs = nativeFs, now = Date.now, log=()=>{} }) {
   root = rootPath(root);
   if (!Array.isArray(keepAgentIds) && !(keepAgentIds instanceof Set)) throw new Error('keepAgentIds 必须显式提供未归档及保留中的 agentId');
   const keep = new Set([...keepAgentIds].map(id => safeId(id).toLowerCase()));
@@ -241,6 +251,7 @@ export async function sweep({ root, keepAgentIds, olderThanMs, orphanAgeMs=86400
   const removed = [], skipped = [], errors = [];
   for (const agentId of (await fs.readdir(root)).sort()) {
     try{safeId(agentId);}catch{continue;}
+    if(eligibleAgentIds && !eligibleAgentIds.has(agentId.toLowerCase()))continue;
     const candidate=await statOrNull(fs,path.join(root,agentId));
     if(candidate?.isSymbolicLink())throw new Error('附件目录不允许符号链接或目录联接');
     if(!candidate?.isDirectory())continue;
@@ -248,15 +259,24 @@ export async function sweep({ root, keepAgentIds, olderThanMs, orphanAgeMs=86400
       const directory = path.join(root, agentId);
       if (!await directories(fs, directory)) return;
       const stat = await fs.lstat(directory);
-      if (!keep.has(agentId.toLowerCase())&&current-stat.mtimeMs>=olderThanMs){if(await removeAgent(fs,root,agentId))removed.push(agentId);return;}
       // Never touch referenced images, even if old. A corrupt manifest prevents
       // orphan removal for this agent, because its references cannot be trusted.
       const names=await fs.readdir(directory),referenced=new Set();
       for(const name of names.filter(n=>/^\.message-[a-f0-9]{64}\.json$/.test(n))){
         let record;try{record=JSON.parse(await readRegular(fs,root,path.join(directory,name)));}catch(error){if(!(error instanceof SyntaxError))throw error;throw Object.assign(new Error('附件清单损坏，暂不能清理该对话的孤立文件：'+name,{cause:error}),{code:'ATTACHMENT_MANIFEST_INVALID'});}
-        if(!Array.isArray(record.files))throw Object.assign(new Error('附件清单 files 格式无效，暂不能清理该对话的孤立文件：'+name),{code:'ATTACHMENT_MANIFEST_INVALID'});
-        for(const file of record.files)referenced.add(file);
+        if(record?.version!==1||(typeof record.agentId!=='string'||record.agentId.toLowerCase()!==agentId.toLowerCase())||
+           typeof record.messageKey!=='string'||name!=='.message-'+hash(record.messageKey)+'.json'||
+           !/^[a-f0-9]{64}$/.test(record.fingerprint??'')||!Array.isArray(record.rejected)||
+           record.rejected.some(r=>!r||!Number.isInteger(r.index)||r.index<0||typeof r.reason!=='string'||!r.reason)||
+           !Array.isArray(record.files)||record.files.length>MAX_IMAGES||
+           record.files.some(f=>typeof f!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.(png|jpg|gif|webp)$/.test(f)))throw Object.assign(new Error('附件清单 files 格式无效，暂不能清理该对话的孤立文件：'+name),{code:'ATTACHMENT_MANIFEST_INVALID'});
+        for(const file of record.files){
+          try{await checkedFile(fs,root,path.join(directory,file));}
+          catch(error){throw Object.assign(new Error('附件清单引用的文件无效',{cause:error}),{code:'ATTACHMENT_MANIFEST_INVALID'});}
+          referenced.add(file);
+        }
       }
+      if (!keep.has(agentId.toLowerCase())&&current-stat.mtimeMs>=olderThanMs){if(await removeAgent(fs,root,agentId))removed.push(agentId);return;}
       for(const name of names){
         if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.(tmp|png|jpg|gif|webp)$/.test(name)||referenced.has(name))continue;
         const file=path.join(directory,name),s=await checkedFile(fs,root,file);

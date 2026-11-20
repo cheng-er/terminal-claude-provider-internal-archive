@@ -4,14 +4,12 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {DaemonClient} from './sdk.mjs';
 import {compareVersions} from './vendor-version.mjs';
-import {discover} from './plugin/server/registry.mjs';
 import {createLogger,processLogFile} from './logging.mjs';
-import {atomicJson,registrationPath,withRegistrationLock,writeRegistration,runSnapshot,freezeRegistration,isRegistryDirectory} from './registration.mjs';
+import {atomicJson,validRegistrationId,isRegistryDirectory} from './registration.mjs';
 import {startHookServer} from './hook-server.mjs';
 import {cleanupDeliveryFiles} from './delivery.mjs';
 import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
-import {cleanupAttachments} from './attachment-retention.mjs';
-import {recoverInteractions,cleanupInteractions} from './interactions.mjs';
+import {recoverInteractions} from './interactions.mjs';
 import {createNativeMcpCoordinator} from './native-mcp-coordinator.mjs';
 import {startNativeMcpTlsListener} from './native-mcp-tls-listener.mjs';import {directFlag,directProcessIdentity,sweepDirectKeysOnStartup} from './direct-mcp.mjs';
 export function resolveCoordinatorRuntimeFile(explicit,directory){
@@ -27,7 +25,7 @@ if(endpoint.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(endpoi
 await fs.mkdir(directory,{recursive:true});
 const lock=path.join(directory,'coordinator.lock'),token=randomUUID(),log=createLogger(processLogFile(directory,'coordinator'));
 const mcpStatusFile=path.join(directory,'native-mcp-status.json');
-let lease,client,clientVerified=false,hookServer,mcp,unsubscribeConnection,stopped=false,heartbeat,state,offlineSince=null,retryMs=500,recoverBindings=false,idleSince=null,managed,mcpListener,mcpListenerReady=false,tlsState=null,mcpUnavailable=null,mcpStatusEnabled=false;
+let lease,client,clientVerified=false,hookServer,mcp,unsubscribeConnection,stopped=false,heartbeat,state,offlineSince=null,retryMs=500,idleSince=null,managed,mcpListener,mcpListenerReady=false,tlsState=null,mcpUnavailable=null,mcpStatusEnabled=false;
 for(let attempt=0;!lease;attempt++)try{lease=await fs.open(lock,'wx');}catch(e){
  if(e.code!=='EEXIST')throw e;
  let stat;try{stat=await fs.stat(lock);}catch(err){if(err.code==='ENOENT')continue;throw err;}
@@ -64,33 +62,24 @@ const mcpCurrent=()=>!!mcp&&!mcpStatusTerminal&&mcpListenerReady&&!stopped;
 const stateFile=path.join(directory,'bindings.json'),save=()=>atomicJson(stateFile,state);
 process.on('SIGTERM',()=>stopped=true);process.on('SIGINT',()=>stopped=true);
 const pause=async ms=>{const until=Date.now()+ms;while(!stopped&&Date.now()<until)await new Promise(r=>setTimeout(r,Math.min(250,until-Date.now())));};
-async function cleanupStreams(terminalId,runId){
- if(!runId)return;
- cleanupInteractions(directory,runId);
- for(const name of [terminalId+'.'+runId+'.ndjson',terminalId+'.'+runId+'.ndjson.1','mapping-'+runId+'.json'])try{await fs.unlink(path.join(directory,'streams',name));}catch(e){if(e.code!=='ENOENT')log.count('stream-cleanup-error',String(e.code??e.message));}
-
-}
 async function hasLiveRegistration(){
- let names=[];try{names=await fs.readdir(directory);}catch(e){if(e.code==='ENOENT')return false;throw e;}
- for(const name of names)if(name.endsWith('.json')&&!['bindings.json'].includes(name)){
-  try{const r=JSON.parse(await fs.readFile(path.join(directory,name),'utf8'));if(r.managedAgentId&&state?.bindings?.[r.terminalId]?.archived)continue;if(r?.v===1&&r.terminalId&&!r.ended&&name===r.terminalId+'.json')return true;}catch{}
+ const dir=path.join(directory,'managed');
+ let names;
+ try{names=await fs.readdir(dir);}catch(e){if(e.code==='ENOENT')return false;throw e;}
+ for(const name of names){
+  if(!/^terminal-[a-zA-Z0-9-]+\.json$/.test(name))continue;
+  try{
+   const b=JSON.parse(await fs.readFile(path.join(dir,name),'utf8'));
+   if(name!==b.acpSessionId+'.json'||!['starting','running'].includes(b.state)||!validRegistrationId(b.agentId)||!validRegistrationId(b.runId)||!validRegistrationId(b.terminalId))continue;
+   const projection=state.bindings[b.terminalId];
+   if(projection&&(projection.managed!==true||projection.archived))continue;
+   const r=JSON.parse(await fs.readFile(path.join(directory,b.terminalId+'.json'),'utf8'));
+   if(r.v===1&&r.ended===false&&r.terminalId===b.terminalId&&r.runId===b.runId&&r.managedAgentId===b.agentId&&r.managedSessionId===b.acpSessionId&&r.workspaceId===(b.terminalWorkspaceId??b.workspaceId))return true;
+  }catch(e){if(e.code!=='ENOENT'&&!(e instanceof SyntaxError))throw e;}
  }
  return false;
 }
 const idleExitMs=Math.max(1000,Number(process.env.TERMINAL_CHAT_IDLE_EXIT_MS??1800000));
-async function endBinding(terminalId,binding,reason,cleanupDelivery=false){
- if(binding.archived)return;
- const file=registrationPath(directory,terminalId,binding.runId);let reg;
- try{reg=JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;reg=JSON.parse(await fs.readFile(registrationPath(directory,terminalId),'utf8'));}
- reg=await freezeRegistration({...reg,ended:true,event:'SessionEnd',endReason:reason,updatedAt:new Date().toISOString()});
- await withRegistrationLock(directory,terminalId,async()=>{
-  if(binding.runId)await atomicJson(file,reg);
-  const current=JSON.parse(await fs.readFile(registrationPath(directory,terminalId),'utf8'));
-  if(current.runId===binding.runId)await writeRegistration(directory,reg);
- });
- await client.refreshAgent(binding.agentId);await client.archiveAgent(binding.agentId);await cleanupStreams(terminalId,binding.runId);if(cleanupDelivery){try{cleanupDeliveryFiles(directory,{runId:binding.runId});}catch(e){log.count('delivery-cleanup-error',String(e.code??e.message));}}
- binding.archived=true;binding.archivedAt=new Date().toISOString();await save();log('archived',{terminalId,agentId:binding.agentId});
-}
 try{
  const runtimeFile=resolveCoordinatorRuntimeFile(process.env.TERMINAL_CHAT_RUNTIME,directory);
  let runtime={};try{runtime=JSON.parse(await fs.readFile(runtimeFile,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
@@ -146,16 +135,17 @@ try{
   if(state?.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings))throw new SyntaxError('Invalid bindings shape');
  }catch(e){
   if(e.code!=='ENOENT'){
-   if(!(e instanceof SyntaxError))throw e;
-   const evidence=stateFile+'.corrupt-'+randomUUID();await fs.rename(stateFile,evidence);log('bindings-corrupt',{evidence});recoverBindings=true;
+   log('bindings-unreadable',{code:e.code??'INVALID_BINDINGS'});throw e;
   }
   state={v:1,bindings:{}};
+ }
+ for(const [key,row] of Object.entries(state.bindings)){
+  if(row?.managed!==true)Object.defineProperty(state.bindings,key,{value:Object.freeze(row),enumerable:true,writable:false,configurable:false});
  }
  const retentionIntervalMs=Math.max(100,Number(process.env.TERMINAL_CHAT_RETENTION_INTERVAL_MS??6*3600*1000));let nextRetentionAt=0;
  async function runRetention(){
   if(Date.now()<nextRetentionAt)return;
   try{cleanupDeliveryFiles(directory,{olderThanMs:7*24*3600*1000});}catch(e){log.count('delivery-retention-error',String(e.code??e.message));}
-  if(!managed)try{await cleanupAttachments(directory,{bindings:state.bindings,log});}catch(e){log.count('attachment-retention-error',String(e.code??e.message));}
   nextRetentionAt=Date.now()+retentionIntervalMs;
  }
  log('start',{url,directory});
@@ -166,7 +156,7 @@ try{
   // and no unarchived binding.
   if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)break;
   try{if(JSON.parse(await fs.readFile(path.join(directory,'stop-request.json'),'utf8')).token===token)break;}catch(e){if(e.code!=='ENOENT')throw e;}
-  const activeBindings=Object.values(state.bindings??{}).filter(b=>!b.archived).length;
+  const activeBindings=Object.values(state.bindings??{}).filter(b=>b?.managed===true&&!b.archived).length;
   if(!activeBindings&&!managed?.stops.size&&!await hasLiveRegistration()){idleSince??=Date.now();if(Date.now()-idleSince>=idleExitMs){log('idle-exit',{idleMs:Date.now()-idleSince});break;}}else idleSince=null;
   let delay=500;
   try{
@@ -179,7 +169,7 @@ try{
     await startSessionServices();
     directStartupPending=false;
    }
-   const {terminals}=await client.listTerminals(),live=new Map(terminals.map(t=>[t.id,t]));
+   const {terminals}=await client.listTerminals();
    if(direct)await runRetention();
    if(offlineSince!==null){log('daemon-recovered',{offlineMs:Date.now()-offlineSince});log.flushCounts();offlineSince=null;retryMs=500;}
    if(managed)try{await managed.tick(client,terminals,state,save);}catch(error){
@@ -188,58 +178,7 @@ try{
     log('coordinator-managed-session-errors',{failures:error.failures.map(({sessionId,file,error:cause})=>({sessionId,file,name:cause.name,code:cause.code??'MANAGED_SESSION_ERROR'}))});
    }
    if(client.isConnected!==true)throw Object.assign(Error('Daemon connection unavailable'),{code:'DAEMON_CONNECTION_UNAVAILABLE'});
-   const entries=await discover(directory,terminals);
-   let knownAgents;
-   for(const entry of entries){
-    if(!entry.valid){if(!entry.reg?.ended)log.count('invalid-registration',entry.terminalId+':'+entry.error,{terminalId:entry.terminalId,error:entry.error});continue;}
-    let reg=entry.reg,binding=state.bindings[entry.terminalId];
-    if(reg.managedAgentId)continue;
-    if(!reg.runId){reg={...reg,runId:'legacy-'+entry.terminalId};await withRegistrationLock(directory,entry.terminalId,()=>writeRegistration(directory,reg));}
-    if(binding&&!binding.runId){binding.runId=reg.runId;binding.lastStartId=reg.startId;await save();}
-    const newStart=reg.startId&&reg.startId!==binding?.lastStartId;
-    if(binding&&newStart&&!binding.archived&&client.fetchAgent){
-     const native=(await client.fetchAgent({agentId:binding.agentId})).agent;
-     if(native?.archivedAt){binding.archived=true;binding.archivedAt=native.archivedAt;await save();}
-    }
-    if(binding?.archived&&newStart&&binding.runId===reg.runId){
-     // A manually archived chat has ended its run. Freeze its pre-start snapshot,
-     // and fork this new SessionStart under the same lock used by the hook.
-     reg=await withRegistrationLock(directory,entry.terminalId,async()=>{
-      const fresh=JSON.parse(await fs.readFile(registrationPath(directory,entry.terminalId),'utf8'));
-      if(fresh.startId!==reg.startId)return null;
-      const old=runSnapshot(fresh.beforeStart??fresh);
-      await atomicJson(registrationPath(directory,entry.terminalId,binding.runId),{...old,ended:true,endReason:'archived'});
-      const next={...fresh,runId:fresh.startId,sessions:[fresh.sessions?.find(s=>s.sessionId===fresh.sessionId&&s.transcriptPath===fresh.transcriptPath)??{sessionId:fresh.sessionId,transcriptPath:fresh.transcriptPath}]};
-      await writeRegistration(directory,next);return next;
-     });
-     if(!reg)continue;
-    }
-    if(binding&&binding.runId===reg.runId){
-     if(newStart){binding.lastStartId=reg.startId;await save();}
-     continue;
-    }
-    if(binding){
-     if(!binding.archived)await endBinding(entry.terminalId,binding,'new-process',true);
-     state.history??=[];if(!state.history.some(b=>b.agentId===binding.agentId))state.history.push({...binding,terminalId:entry.terminalId});
-    }
-    if(recoverBindings&&client.fetchAgents)knownAgents??=(await client.fetchAgents()).entries.map(e=>e.agent??e);
-    let agent=knownAgents?.find(a=>!a.archivedAt&&a.labels?.['terminal-chat.terminal']===entry.terminalId&&a.labels?.['terminal-chat.run']===reg.runId);
-    agent??=await client.createAgent({
-     workspaceId:reg.workspaceId,config:{provider:'terminal-claude',model:'readonly',cwd:reg.cwd,title:path.basename(reg.cwd)+' · '+(entry.name||entry.terminalId.slice(0,8))+' · '+entry.terminalId.slice(0,4)},
-     idempotencyKey:'terminal-chat:'+entry.terminalId+':'+reg.runId,labels:{'terminal-chat.terminal':entry.terminalId,'terminal-chat.run':reg.runId,'terminal-chat.version':'1'},
-     env:{TERMINAL_CHAT_ID:entry.terminalId,TERMINAL_CHAT_RUN_ID:reg.runId,TERMINAL_CHAT_WORKSPACE:reg.workspaceId,TERMINAL_CHAT_REGISTRY:directory,TERMINAL_CHAT_DAEMON_URL:url,TERMINAL_CHAT_LOG_DIR:directory,...(process.env.TERMINAL_CHAT_RUNTIME?{TERMINAL_CHAT_RUNTIME:process.env.TERMINAL_CHAT_RUNTIME}:{})}
-    });
-    state.bindings[entry.terminalId]={agentId:agent.id,runId:reg.runId,lastStartId:reg.startId,workspaceId:reg.workspaceId,createdAt:new Date().toISOString(),archived:false};await save();
-    log('created',{terminalId:entry.terminalId,agentId:agent.id,runId:reg.runId});
-   }
-   recoverBindings=false;
-   for(const [terminalId,binding]of Object.entries(state.bindings)){
-    if(binding.archived||binding.managed)continue;let reg;
-    try{reg=JSON.parse(await fs.readFile(registrationPath(directory,terminalId,binding.runId),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;continue;}
-    if(!(reg.ended&&reg.endReason!=='clear')&&live.has(terminalId)){delete binding.endObservedAt;continue;}
-    binding.endObservedAt??=Date.now();if(Date.now()-binding.endObservedAt<2000)continue;
-    await endBinding(terminalId,binding,reg.ended?'session-ended':'terminal-missing',!!reg.ended&&reg.endReason!=='clear');
-   }
+
   }catch(e){
    if(directStartupPending&&clientVerified)throw e;
    if(clientVerified&&client?.isConnected===true){

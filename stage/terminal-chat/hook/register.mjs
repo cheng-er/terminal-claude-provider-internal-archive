@@ -2,14 +2,22 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {spawn} from 'node:child_process';
 import {createLogger,processLogFile} from '../logging.mjs';
 import {withRegistrationLock,writeRegistration,atomicJson,registrationPath,stagedRegistrationPath,matchesStartingRegistration,validRegistrationId,freezeRegistration,isRegistryDirectory,isSessionSwitchEnd,transcriptSnapshot} from '../registration.mjs';
-import {currentManagedRun,activeVisibleManagedRun} from '../takeover-state.mjs';
+import {currentManagedRun,activeVisibleManagedRun,readTakeover} from '../takeover-state.mjs';
+import {assertLaunchBinding} from '../native-identity.mjs';
 import {appendStream} from '../streaming.mjs';
 import {withNativeRunChange} from '../native-run-guard.mjs';
 
-export const defaultRegistry=fileURLToPath(new URL('../registry/',import.meta.url));
+function managedEvent(env){
+ const keys=['TERMINAL_CHAT_MANAGED_SESSION','TERMINAL_CHAT_MANAGED_AGENT','TERMINAL_CHAT_MANAGED_RUN'];
+ if(!keys.some(k=>Object.hasOwn(env,k)))return false;
+ if(!/^terminal-[a-zA-Z0-9-]{1,119}$/.test(env.TERMINAL_CHAT_MANAGED_SESSION??'')||
+    ![env.TERMINAL_CHAT_MANAGED_AGENT,env.TERMINAL_CHAT_MANAGED_RUN,env.PASEO_TERMINAL_ID].every(validRegistrationId)||!text(env.PASEO_WORKSPACE_ID)){
+  throw fail('REGISTER_IDENTITY_INVALID');
+ }
+ return true;
+}
 const text=v=>typeof v==='string'&&v.length>0;
 const fail=code=>Object.assign(Error(code),{code});
 const invalid=()=>fail('REGISTER_INPUT_INVALID');
@@ -66,9 +74,9 @@ async function managedLaunchCwd(dir,env,previous){
 }
 export async function register(input,env=process.env){
  const terminalId=env.PASEO_TERMINAL_ID;
- const dir=env.TERMINAL_MIRROR_REGISTRY??defaultRegistry;
+ const dir=env.TERMINAL_MIRROR_REGISTRY;
  try{
-  if(!validRegistrationId(terminalId))throw fail('REGISTER_IDENTITY_INVALID');
+  if(!managedEvent(env))return {written:false};
   if(!isRegistryDirectory(dir))throw fail('REGISTER_REGISTRY_INVALID');
   let p;try{p=JSON.parse(input);}catch{throw invalid();}
   if(!p||!['SessionStart','UserPromptSubmit','SessionEnd'].includes(p.hook_event_name)||
@@ -120,7 +128,7 @@ export async function register(input,env=process.env){
    if(p.hook_event_name==='SessionStart'&&(following?['startup','clear'].includes(p.source)||env.TERMINAL_CHAT_MANAGED_FRESH==='1':newRun&&(p.source==='startup'||env.TERMINAL_CHAT_MANAGED_FRESH==='1'))){try{await fs.stat(p.transcript_path);}catch(e){if(e.code!=='ENOENT')throw e;awaitingTranscript=true;}}
    sessions.push({sessionId:p.session_id,transcriptPath:p.transcript_path,...(awaitingTranscript?{awaitingTranscript:true}:{})});
   }
-  const record={v:1,...(env.TERMINAL_CHAT_TERMINAL_VISIBLE==='1'||previous?.terminalVisible===true&&!newRun?{terminalVisible:true}:{}),...(previous?.userPromptSeen&&!newRun&&(!following||previous.sessionId===p.session_id)?{userPromptSeen:true}:{}),...(env.TERMINAL_CHAT_MANAGED_AGENT?{managedAgentId:env.TERMINAL_CHAT_MANAGED_AGENT,managedSessionId:env.TERMINAL_CHAT_MANAGED_SESSION}:{}),terminalId,workspaceId:env.PASEO_WORKSPACE_ID,sessionId:p.session_id,transcriptPath:p.transcript_path,cwd:launchCwd,hookCwd:p.cwd,event:p.hook_event_name,source:typeof p.source==='string'?p.source:null,generation:(previous?.generation??0)+(previous?.sessionId===p.session_id?0:1),runId:env.TERMINAL_CHAT_MANAGED_RUN??(newRun?randomUUID():previous.runId)??'legacy-'+terminalId,startId:p.hook_event_name==='SessionStart'?randomUUID():previous?.startId,updatedAt:new Date().toISOString(),ended:p.hook_event_name==='SessionEnd',endReason:p.reason??null,sessions,...(beforeStart?{beforeStart}:{})};
+  const record={v:1,...(env.TERMINAL_CHAT_TERMINAL_VISIBLE==='1'||previous?.terminalVisible===true&&!newRun?{terminalVisible:true}:{}),...(previous?.userPromptSeen&&!newRun&&(!following||previous.sessionId===p.session_id)?{userPromptSeen:true}:{}),managedAgentId:ident.managedAgentId,managedSessionId:ident.managedSessionId,terminalId,workspaceId:env.PASEO_WORKSPACE_ID,sessionId:p.session_id,transcriptPath:p.transcript_path,cwd:launchCwd,hookCwd:p.cwd,event:p.hook_event_name,source:typeof p.source==='string'?p.source:null,generation:(previous?.generation??0)+(previous?.sessionId===p.session_id?0:1),runId:ident.runId,startId:p.hook_event_name==='SessionStart'?randomUUID():previous?.startId,updatedAt:new Date().toISOString(),ended:p.hook_event_name==='SessionEnd',endReason:p.reason??null,sessions,...(beforeStart?{beforeStart}:{})};
   record.sessionStart=p.hook_event_name==='SessionStart'?{sessionId:record.sessionId,startId:record.startId,generation:record.generation,source:record.source}:previous?.sessionStart;
   await persist(record.ended&&!switching(record.endReason)?await freezeRegistration(record):record);
   await activity(record);
@@ -133,10 +141,26 @@ export async function register(input,env=process.env){
    if(staged)return staged;
   }
   const write=()=>withRegistrationLock(dir,terminalId,async()=>{
+   const binding=await readJson(path.join(dir,'managed',ident.managedSessionId+'.json'));
+   if(!binding||binding.acpSessionId!==ident.managedSessionId||binding.agentId!==ident.managedAgentId)throw fail('REGISTER_IDENTITY_MISMATCH');
+   const matches=binding.runId===ident.runId&&binding.terminalId===terminalId&&
+    (binding.terminalWorkspaceId??binding.workspaceId)===ident.workspaceId;
+   if(!matches){
+    const row=readTakeover(dir,ident.managedSessionId);
+    if(env.TERMINAL_CHAT_TERMINAL_VISIBLE!=='1'||!row||!['launching','registered'].includes(row.state)||
+       row.launch?.runId!==ident.runId||row.source.agentId!==ident.managedAgentId||row.source.workspaceId!==ident.workspaceId||
+       (row.target&&(row.target.terminalId!==terminalId||row.target.runId!==ident.runId)))throw fail('REGISTER_IDENTITY_MISMATCH');
+    if(!row.target){
+     const job=await readJson(path.join(dir,'launch',ident.runId+'.json'));
+     if(!job||job.registry!==dir||job.runId!==ident.runId||job.agentId!==ident.managedAgentId||
+        job.acpSessionId!==ident.managedSessionId||job.terminalWorkspaceId!==ident.workspaceId||
+        assertLaunchBinding(job,env)!=='pending-target')throw fail('REGISTER_IDENTITY_MISMATCH');
+    }
+   }
    const previous=await readJson(registrationPath(dir,terminalId));
+   if(previous&&(!previous.managedSessionId||previous.managedSessionId!==ident.managedSessionId||previous.managedAgentId!==ident.managedAgentId))throw fail('REGISTER_IDENTITY_MISMATCH');
    return update(previous,record=>writeRegistration(dir,record));
   });
-  if(!ident.managedSessionId)return await write();
   // Reserve 200 ms for cold entry, lease polling and diagnostics within
   // Claude's one-second command deadline.
   const signal=AbortSignal.timeout(800);
@@ -151,7 +175,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  let directory=process.env.TERMINAL_MIRROR_REGISTRY;
  const terminalId=process.env.PASEO_TERMINAL_ID;
  try{
-  if(terminalId||process.env.TERMINAL_CHAT_MANAGED_SESSION){
+  if(managedEvent(process.env)){
    let input='';
    process.stdin.setEncoding('utf8');
    for await(const chunk of process.stdin){
@@ -164,17 +188,10 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
    let config;
    try{config=await readJson(configFile);}catch{throw fail('REGISTER_RUNTIME_INVALID');}
    if((configArg>=0&&!config)||config!==null&&(typeof config!=='object'||Array.isArray(config)))throw fail('REGISTER_RUNTIME_INVALID');
-   directory=process.env.TERMINAL_MIRROR_REGISTRY??config?.registry??defaultRegistry;
+   directory=process.env.TERMINAL_MIRROR_REGISTRY??config?.registry;
    if(!isRegistryDirectory(directory))throw fail('REGISTER_REGISTRY_INVALID');
    await register(input,{...process.env,TERMINAL_MIRROR_REGISTRY:directory});
-   // Keep all daemon work out of the startup hook.
-   const url=process.env.TERMINAL_CHAT_DAEMON_URL??config?.url;
-   if(url){
-    const child=spawn(process.execPath,[path.resolve(import.meta.dirname,'../coordinator.mjs'),'--registry',directory,'--url',url],
-     {detached:true,stdio:'ignore',windowsHide:true,env:{...process.env,...(configArg>=0?{TERMINAL_CHAT_RUNTIME:configFile}:{})}});
-    child.on('error',error=>{void reportError(directory,terminalId,error,'REGISTER_COORDINATOR_SPAWN');});
-    child.unref();
-   }
+
   }
  }catch(error){await reportError(directory,terminalId,error,'REGISTER_ENTRY_FAILED');}
  process.exitCode=0;

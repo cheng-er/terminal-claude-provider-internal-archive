@@ -10,7 +10,7 @@ $ownerHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $markerPath).Hash
 $writers = @(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Replace('/','\').IndexOf($root,[StringComparison]::OrdinalIgnoreCase) -ge 0 })
 if ($writers.Count) { throw 'OWNED_WRITER_STILL_PRESENT' }
 $targets = @('Paseo','tools','plugins','home','terminal-chat') | ForEach-Object { Join-Path $root $_ }
-$targets += @(Get-ChildItem -LiteralPath (Join-Path $root 'scenarios') -Directory -Recurse | Where-Object { $_.Name -eq 'install' -or ($_.Name -eq 'stage' -and $_.Parent.Name -eq 'traditional') } | Select-Object -ExpandProperty FullName)
+$targets += @(Get-ChildItem -LiteralPath (Join-Path $root 'scenarios') -Directory -Recurse | Where-Object { $_.Name -eq 'install' } | Select-Object -ExpandProperty FullName)
 $removed = @()
 foreach ($target in $targets) {
  if (!(Test-Path -LiteralPath $target)) { continue }

@@ -284,7 +284,7 @@ export class ManagedOwner{
     const access=await readRecoveryAccess(this.directory,sid);if(access.accessedAt&&now-access.accessedAt<30000)continue;
     // Recheck after taking the same lease used by bridge.open/save.
     const current=await readJson(item.file);if(JSON.stringify(current)!==JSON.stringify(item.b))continue;
-    this.mcp?.revokeAuthority(sid);if(current.runId)removedRuns.add(current.runId);retiredAgentIds.push(current.agentId);await remove(item.file);
+    this.mcp?.revokeAuthority(sid);if(current.runId)removedRuns.add(current.runId);if(current.v===1&&current.acpSessionId===sid&&current.nativeArchived===true&&validRegistrationId(current.agentId))retiredAgentIds.push(current.agentId);await remove(item.file);
     // Keep the monotonic counter through this boot/challenge. Revoked same-open
     // proposals cannot revive the deleted binding; only a new formal issuance can.
     for(const d of ['intents','intents-done',...(access.issuedOpen?[]:['recovery-access'])])await remove(path.join(this.directory,d,item.n));
@@ -293,7 +293,7 @@ export class ManagedOwner{
   for(const n of await entries(path.join(this.directory,'launch'))){if(!n.endsWith('.json'))continue;const f=path.join(this.directory,'launch',n),j=await readJson(f);if(!j||liveRuns.has(j.runId))continue;const receipt=n.endsWith('.exit.json')?j:await readJson(path.join(this.directory,'launch',j.runId+'.exit.json'));if(removedRuns.has(j.runId)||Date.parse(receipt?.exitedAt??j.startedAt)<cutoff){removedRuns.add(j.runId);await remove(f);}}
   for(const n of await entries(path.join(this.directory,'terminal-writes'))){if(!n.endsWith('.archive'))continue;const f=path.join(this.directory,'terminal-writes',n),a=await readJson(f);if(!liveRuns.has(a?.runId)&&(removedRuns.has(a?.runId)||(await fs.stat(f)).mtimeMs<cutoff))await remove(f);}
   for(const n of await entries(path.join(this.directory,'intents-done'))){const f=path.join(this.directory,'intents-done',n);if((await fs.stat(f)).mtimeMs<cutoff)await remove(f);}
-  const records=[];for(const n of await entries(path.join(this.directory,'managed')))if(n.endsWith('.json')){const b=await readJson(path.join(this.directory,'managed',n));if(b)records.push(b);}
+  const records=[];for(const n of await entries(path.join(this.directory,'managed')))if(n.endsWith('.json')){const b=await readJson(path.join(this.directory,'managed',n));if(b?.v===1&&n===b.acpSessionId+'.json')records.push(b);}
   await cleanupAttachments(this.directory,{records,bindings:state.bindings,retiredAgentIds,now,log:this.log});
   let changed=false;for(const [id,b]of Object.entries(state.bindings)){if(b.managed&&b.archived&&Date.parse(b.archivedAt)<cutoff){delete state.bindings[id];changed=true;}}if(changed)await save();
  }

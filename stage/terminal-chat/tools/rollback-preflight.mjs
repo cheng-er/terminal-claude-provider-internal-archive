@@ -1,11 +1,15 @@
 // Read-only gate: no application imports, network calls, state repairs or writes.
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-export function inspectRegistry(directory){
+export function inspectRegistry(directory,frozenEvidence=new Map()){
  const root=path.resolve(directory),result={registry:root,closeTimeout:[],unfinishedTakeover:[],badJson:[],quarantinedEvidence:[]};
  const identity=(file,row)=>({file,acpSessionId:row.acpSessionId??row.key,agentId:row.agentId??row.source?.agentId,terminalId:row.terminalId??row.target?.terminalId??row.source?.terminalId,runId:row.runId??row.target?.runId??row.source?.runId,state:row.state});
+ const bindings=new Map(),canonical=new Map(),runs=new Map(),unsettled=new Set();
+ let bindingsDigest;
+ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
  function walk(dir,quarantined=false){
   for(const entry of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
    const full=path.join(dir,entry.name),file=path.relative(root,full).split(path.sep).join('/');
@@ -15,7 +19,14 @@ export function inspectRegistry(directory){
    // coordinator.mjs bindings-corrupt recovery. Never exempt active directories.
    if(entry.isFile()&&(quarantined||/^bindings\.json\.corrupt-[a-f0-9-]+$/.test(file))){result.quarantinedEvidence.push({file});continue;}
    if(!entry.isFile()||!entry.name.endsWith('.json'))continue;
-   let row;try{row=JSON.parse(fs.readFileSync(full,'utf8'));}catch(e){if(!(e instanceof SyntaxError))throw e;result.badJson.push({file,error:e.message});continue;}
+   let row,bytes;try{bytes=fs.readFileSync(full);row=JSON.parse(bytes);}catch(e){if(!(e instanceof SyntaxError))throw e;result.badJson.push({file,error:e.message});continue;}
+   if(file==='bindings.json'){
+    bindingsDigest=hash(bytes);
+    for(const [id,b] of Object.entries(row?.bindings??{}))if(b?.managed!==true)bindings.set(id,b);
+   }else if(row?.terminalId&&file===row.terminalId+'.json'&&!row.managedAgentId&&!row.managedSessionId){
+    canonical.set(row.terminalId,{row,digest:hash(bytes)});
+   }else if(row?.runId&&file==='runs/'+row.runId+'.json')runs.set(row.runId,{row,digest:hash(bytes)});
+   if(/^(delivery|delivery-replay)\/[^/]+\.json$/.test(file)&&row?.entries?.some?.(item=>['queued','unknown'].includes(item?.state)))unsettled.add(path.basename(file,'.json'));
    if(row?.pendingSessionStart)result.unfinishedTakeover.push({...identity(file,row),reasons:['pending-session-start']});
    if(!file.startsWith('managed/')&&!file.startsWith('takeover/'))continue;
    if(!row||typeof row!=='object'||Array.isArray(row)||typeof row.state!=='string'){result.badJson.push({file,error:'Invalid managed/takeover record shape'});continue;}
@@ -34,7 +45,20 @@ export function inspectRegistry(directory){
   }
  }
  if(fs.lstatSync(root).isSymbolicLink()||!fs.statSync(root).isDirectory())throw Error('Registry must be an ordinary directory');
- walk(root);result.counts={closeTimeout:result.closeTimeout.length,unfinishedTakeover:result.unfinishedTakeover.length,badJson:result.badJson.length,quarantinedEvidence:result.quarantinedEvidence.length};result.safe=[result.counts.closeTimeout,result.counts.unfinishedTakeover,result.counts.badJson].every(n=>n===0);return result;
+ walk(root);
+ const blocked=[],frozen=[];
+ for(const id of new Set([...bindings.keys(),...canonical.keys()])){
+  const b=bindings.get(id),reg=canonical.get(id),run=runs.get(b?.runId),proof=frozenEvidence.get(id);
+  if(b?.archived===true&&reg?.row.ended===true&&run?.row.ended===true&&reg.row.runId===b.runId&&
+     run.row.terminalId===id&&reg.row.sessionId&&run.row.sessionId===reg.row.sessionId&&!run.row.managedAgentId&&!run.row.managedSessionId&&
+     !unsettled.has(b.runId)&&proof?.ownerActive===false&&proof.terminalPresent===false&&
+     typeof b.agentId==='string'&&b.agentId&&proof.agentId===b.agentId&&proof.runId===b.runId&&
+     proof.bindingsDigest===bindingsDigest&&proof.registrationDigest===reg.digest&&proof.runDigest===run.digest)frozen.push(id);
+  else blocked.push(id);
+ }
+ if(frozen.length)result.frozenLegacy=frozen;
+ if(blocked.length)result.unverifiedLegacy=blocked;
+ result.counts={closeTimeout:result.closeTimeout.length,unfinishedTakeover:result.unfinishedTakeover.length,badJson:result.badJson.length,quarantinedEvidence:result.quarantinedEvidence.length};if(blocked.length)result.counts.unverifiedLegacy=blocked.length;result.safe=[blocked.length,result.counts.closeTimeout,result.counts.unfinishedTakeover,result.counts.badJson].every(n=>n===0);return result;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
  try{if(process.argv.length!==3)throw Error('Usage: node tools/rollback-preflight.mjs <registry-directory>');const result=inspectRegistry(process.argv[2]);console.log(JSON.stringify(result,null,2));process.exitCode=result.safe?0:1;}
