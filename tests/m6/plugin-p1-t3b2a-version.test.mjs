@@ -56,10 +56,13 @@ test('a failing diagnostic sink cannot reject the version check', async () => {
   assert.deepEqual(events, ['host-qualified', 'host-check-error']);
 });
 
-test('r7b handshake still returns synchronous booleans and vendor events', () => {
+test('r7b handshake returns promised booleans and vendor events', async () => {
   const events = [];
-  for (const version of ['0.16.2', '0.16.3']) {
-    assert.equal(legacy({getLastServerInfoMessage: () => ({version})}, event => events.push(event)), version === '0.16.2');
+  for (const version of ['0.16.3', '0.17.0']) {
+    const result = legacy({getLastServerInfoMessage: () => ({...handshake, version}), getDaemonStatus: status},
+      event => events.push(event));
+    assert.ok(result instanceof Promise);
+    assert.equal(await result, version === '0.16.3');
   }
   assert.deepEqual(events, ['vendor-version-match', 'vendor-version-mismatch']);
 });

@@ -9,7 +9,8 @@ const file=${JSON.stringify(fixture)},f=JSON.parse(fs.readFileSync(file,'utf8'))
 const log=(event,details={})=>fs.appendFileSync(f.calls,JSON.stringify({event,...details})+'\\n');
 export class DaemonClient{
  constructor(){this.isConnected=false;log('construct');}
- getLastServerInfoMessage(){return {version:f.version};}
+ getLastServerInfoMessage(){return {version:f.version,serverId:'one',permissions:['daemon.read'],protocolVersion:1};}
+ async getDaemonStatus(){return {serverId:'one'};}
  subscribeConnectionStatus(fn){this.status=fn;return ()=>{};}
  async connect(){this.isConnected=true;this.status?.({status:'connected'});log('connect');}
  async close(){this.isConnected=false;log('close');}
