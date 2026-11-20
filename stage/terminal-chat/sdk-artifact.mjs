@@ -152,7 +152,7 @@ export async function compareVersions(client, log, notify, options = {}) {
     try {
       await log('host-check-error', {kind: 'exception'});
     } catch {
-      // A failing log sink must still leave the host unverified.
+      return false;
     }
     return false;
   }
