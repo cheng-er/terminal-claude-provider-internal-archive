@@ -680,3 +680,36 @@ test('fresh rebuilt intents without a live matching agent never enter archive or
  }finally{await owner.drain();}
 });
 
+
+test('coordinator renews its lease during reconstruction and only its owner publishes the manifest',async t=>{
+ const f=await fixture(t,[],{hiddenTerminal:true}),marker=path.join(f.root,'lease-observation.json');
+ const stateFile=path.join(f.directory,'bindings.json'),lock=path.join(f.directory,'coordinator.lock');
+ const bytes=Buffer.from('{"bindings":');
+ await fs.writeFile(stateFile,bytes);
+ await fs.mkdir(path.join(f.directory,'notifications'));
+ const preloadFile=path.join(f.root,'slow-scan.mjs');
+ await fs.writeFile(preloadFile,`
+  import fs from 'node:fs/promises';
+  const read=fs.readdir.bind(fs);
+  fs.readdir=async function(dir,...args){
+   if(dir===${JSON.stringify(path.join(f.directory,'notifications'))}){
+    const lock=${JSON.stringify(lock)},before=(await fs.stat(lock)).mtimeMs;
+    await new Promise(resolve=>setTimeout(resolve,2400));
+    const after=(await fs.stat(lock)).mtimeMs;
+    await fs.writeFile(${JSON.stringify(marker)},JSON.stringify({before,after}));
+    await fs.writeFile(lock,JSON.stringify({pid:process.pid,token:'replacement'}));
+   }
+   return read(dir,...args);
+  };
+ `);
+ f.env.NODE_OPTIONS='--import='+pathToFileURL(preloadFile).href;
+ const exit=await f.once().then(()=>0,e=>e.code);
+ const {before,after}=JSON.parse(await fs.readFile(marker));
+ assert.ok(after>before,'lease heartbeat did not run during inventory');
+ assert.equal(exit,1);
+ assert.equal(JSON.parse(await fs.readFile(lock)).token,'replacement');
+ await assert.rejects(fs.access(stateFile),{code:'ENOENT'});
+ const [backup]=(await fs.readdir(f.directory)).filter(n=>n.startsWith('bindings.json.corrupt-'));
+ assert.deepEqual(await fs.readFile(path.join(f.directory,backup)),bytes);
+});
+
