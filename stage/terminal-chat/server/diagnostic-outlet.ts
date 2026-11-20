@@ -1,4 +1,3 @@
-import {processDiagnosticSink} from '../logging.mjs';
 import {classifyError, type DiagnosticCode} from './error-classification.ts';
 
 export type DiagnosticDto =
@@ -31,11 +30,6 @@ function codeOf(result: unknown): unknown {
 
 export function emitDiagnostic(code: DiagnosticCode): void {
   const dto = response(code);
-  const sink = processDiagnosticSink();
-  if (sink) {
-    sink('terminal-chat-diagnostic', dto);
-    return;
-  }
   process.stderr.write(JSON.stringify({event: 'terminal-chat-diagnostic', code: dto.code, message: dto.message}) + '\n');
 }
 

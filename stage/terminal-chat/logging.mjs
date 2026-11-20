@@ -11,10 +11,6 @@ export function processLogFile(directory,role,identity='',pid=process.pid){
 }
 const ownRole=name=>(name.match(/^terminal-chat-(bridge|register)-[a-zA-Z0-9_-]{1,8}-\d+\.ndjson(?:\.1)?$/)??name.match(/^terminal-chat-(coordinator)-\d+\.ndjson(?:\.1)?$/))?.[1];
 
-/** @type {ReturnType<typeof createLogger> | undefined} */
-let diagnosticSink;
-export function processDiagnosticSink(){return diagnosticSink;}
-
 export function createLogger(file,{maxBytes=5*1024*1024,maxFiles=50,maxQueueBytes=4*1024*1024,batchBytes=64*1024}={}){
  let disabled=false,reported=false,attempted=0,written=0,dropped=0,pendingDropped=0,queuedBytes=0,size=0,initialized=false,scheduled,running;
  let pending=[],inFlight=[];const counters=new Map(),role=file&&ownRole(path.basename(file));
@@ -88,10 +84,6 @@ export function createLogger(file,{maxBytes=5*1024*1024,maxFiles=50,maxQueueByte
   const rows=[...counters.values()];for(let i=0;i<rows.length;i+=16)log('log-counters',{counters:rows.slice(i,i+16)});
   await log.flush();if(pendingDropped&&file&&!disabled){log('log-dropped',{totalDropped:dropped});await log.flush();}return stats();
  };
- if(role){
-  if(diagnosticSink)diagnosticSink.count('diagnostic-sink-duplicate','role');
-  else diagnosticSink=log;
- }
  return log;
 }
 export function acpSummary(message){

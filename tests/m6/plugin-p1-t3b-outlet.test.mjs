@@ -66,10 +66,7 @@ for(const kind of ['rpc','settings'])for(const [label,handler,expected] of outco
 }
 
 test('T3b-1 emitDiagnostic 只向 stderr 写固定文本，stdout 保持空',()=>{
-  const script=`import assert from 'node:assert/strict';
-const {processDiagnosticSink}=await import(${JSON.stringify(pathToFileURL(path.join(product,'logging.mjs')).href)});
-assert.equal(processDiagnosticSink(),undefined);
-const {emitDiagnostic}=await import(${JSON.stringify(pathToFileURL(outletFile).href)});
+  const script=`const {emitDiagnostic}=await import(${JSON.stringify(pathToFileURL(outletFile).href)});
 for(const code of ['TYPE','PROBE_FAILED','unknown',${JSON.stringify(marker)},null])emitDiagnostic(code);`;
   const proc=spawnSync(process.execPath,['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON','--input-type=module','-e',script],{encoding:'utf8',windowsHide:true});
   assert.equal(proc.status,0,proc.stderr);
