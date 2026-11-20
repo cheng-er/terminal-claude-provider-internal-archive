@@ -3,7 +3,7 @@ import path from 'node:path';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {fail,sha} from './platform.mjs';
 import {terminalSessionId} from '../stage/terminal-chat/provider-persistence.mjs';
-import {directExitMatches} from '../stage/terminal-chat/direct-mcp.mjs';
+import {directExitMatches,directProcessIdentity} from '../stage/terminal-chat/direct-mcp.mjs';
 
 const provider='terminal-claude';
 const identifier=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value);
@@ -164,6 +164,23 @@ function project(ledger,managed,agents,registration){
   return {changes:changes.filter(({raw,output})=>!raw?.equals(output)),settled};
 }
 
+function unresolvedLaunch(diagnostic){
+  throw Object.assign(Error('UNRESOLVED_DIRECT_LAUNCH'),{code:'UNRESOLVED_DIRECT_LAUNCH',diagnostic});
+}
+
+function confirmProcessGone({pid,createdAt}){
+  let observed;
+  try{observed=directProcessIdentity(pid);}catch(error){
+    unresolvedLaunch(error.code==='DIRECT_MCP_PROCESS_IDENTITY_INVALID'?error.code:'DIRECT_MCP_PROCESS_PROBE_FAILED');
+  }
+  if(observed){
+    if(observed.createdAt===createdAt)unresolvedLaunch('DIRECT_MCP_PROCESS_STILL_ALIVE');
+    return;
+  }
+  try{process.kill(pid,0);}catch(error){if(error.code==='ESRCH')return;}
+  unresolvedLaunch('DIRECT_MCP_PROCESS_PROBE_FAILED');
+}
+
 export function rollbackProjectionIO(s,{noLinks,read,write}){
   const agentsRoot=path.join(s.home,'.paseo','agents');
   const issued=new WeakSet();
@@ -188,7 +205,7 @@ export function rollbackProjectionIO(s,{noLinks,read,write}){
   }
   const row=entry=>entry.raw===null?null:document(entry.raw).value;
   function receipts(){
-    const hashes={};
+    const hashes={}, processExits=[];
     for(const [scope,root] of [['private',s.privateRoot],['registry',s.registry]]){
       const launch=path.join(root,'launch');
       const entries=scan(launch).filter(entry=>entry.name.endsWith('.json')).sort((a,b)=>a.name.localeCompare(b.name));
@@ -214,15 +231,22 @@ export function rollbackProjectionIO(s,{noLinks,read,write}){
         }
       }
       for(const [runId,{started,job}] of runs){
-        const run=started??job, exit=get(runId+'.exit.json');
-        if(run?.runId!==runId||!identifier(run.agentId)||!directExitMatches(run,exit)||
-          (job&&(job.agentId!==run.agentId||job.runId!==runId))||
-          (started&&(!identifier(started.terminalId)||typeof started.createdAt!=='string'||!/^\d{17,18}$/.test(started.createdAt)||
-            !Number.isSafeInteger(started.pid)||started.pid<=0||started.pid!==exit.pid||exit.neverStarted===true||
+        const run=started??job, exitName=runId+'.exit.json', exit=get(exitName);
+        if(run?.runId!==runId||!identifier(run.agentId)||(job&&(job.agentId!==run.agentId||job.runId!==runId)))fail('UNRESOLVED_DIRECT_LAUNCH');
+        if(started&&(!identifier(started.terminalId)||typeof started.createdAt!=='string'||!/^\d{17,18}$/.test(started.createdAt)||
+           !Number.isSafeInteger(started.pid)||started.pid<=0))unresolvedLaunch('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+        if(hashes[scope+'/'+exitName]===null){
+          if(!started)unresolvedLaunch('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+          confirmProcessGone(started);
+          processExits.push({receipt:scope+'/'+runId+'.started.json',pid:started.pid,createdAt:started.createdAt,reason:'process-identity-gone'});
+          continue;
+        }
+        if(!directExitMatches(run,exit)||
+          (started&&(started.pid!==exit.pid||exit.neverStarted===true||
             BigInt(started.createdAt)/10000n>BigInt(Date.parse(exit.exitedAt))+11644473600000n)))fail('UNRESOLVED_DIRECT_LAUNCH');
       }
     }
-    return hashes;
+    return {hashes,processExits};
   }
   function plan(){
     const managed=new Map(), managedAgents=new Set(), agents=new Map(), agentHashes={}, storedIds=new Map();

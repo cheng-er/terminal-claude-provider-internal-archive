@@ -118,10 +118,11 @@ function productView(s,source){
       let m=match(name,jsonName('('+idPattern+')\\.('+idPattern+')\\.start-registration'));
       if(m)return r?.v===1&&r.runId===m[1]&&epoch(r.epoch)&&registration(r.record)&&
         r.record.runId===m[1]&&r.record.terminalId===m[2];
-      m=match(name,jsonName('('+idPattern+')\\.(?:started|exit)'));
+      m=match(name,jsonName('('+idPattern+')\\.(started|exit)'));
       if(m){
-        const [,run]=m,job=row('launch/'+run+'.json');
-        return job?.runId===run&&id(job.agentId)&&r?.runId===run&&r.agentId===job.agentId;
+        const [,run,kind]=m,job=row('launch/'+run+'.json');
+        return job?.runId===run&&id(job.agentId)&&r?.runId===run&&r.agentId===job.agentId&&
+          (kind==='started'||Number.isInteger(r.code)||r.code===null&&(typeof r.error==='string'||date(r.exitedAt)));
       }
       m=match(name,jsonName('('+idPattern+')\\.settings'));
       if(m){

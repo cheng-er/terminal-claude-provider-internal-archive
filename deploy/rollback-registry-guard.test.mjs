@@ -8,6 +8,7 @@ import {tree} from './engine.mjs';
 import {classifyProcesses,sha} from './platform.mjs';
 import {fixture} from './test-support.mjs';
 import {onlineProductChanges} from './rollback-product-paths.mjs';
+import {directProcessIdentity} from '../stage/terminal-chat/direct-mcp.mjs';
 
 const guard=path.join(import.meta.dirname,'rollback-registry-guard.mjs');
 const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2)+'\n');
@@ -181,7 +182,7 @@ function launchFixture(t,{interrupted=false}={}){
   };
   const runId='run-test',agentId='agent-test',startName='launch/'+runId+'.started.json',exitName='launch/'+runId+'.exit.json';
   const start={runId,agentId,pid:12345,createdAt:'134123456789000000',terminalId:'terminal-test',future:{identity:true}};
-  const exit={runId,agentId,pid:start.pid,exitedAt:'2026-11-19T00:00:00.000Z',future:{reaped:true}};
+  const exit={runId,agentId,pid:start.pid,code:0,exitedAt:'2026-11-19T00:00:00.000Z',future:{reaped:true}};
   put('launch/'+runId+'.json',{runId,agentId,acpSessionId:'terminal-test',registry:spec.registry,program:spec.claudePath,args:[],directMcp:{}});
   const startedFile=put(startName,start);
   const readTx=()=>JSON.parse(fs.readFileSync(txFile,'utf8'));
@@ -190,15 +191,31 @@ function launchFixture(t,{interrupted=false}={}){
 
 test('known pending launch reaches the engine and leaves maintenance and its receipt intact',t=>{
   const f=launchFixture(t,{interrupted:true});
+  const identity=directProcessIdentity(process.pid);
+  assert.ok(identity);
+  f.put(f.startName,{...f.start,pid:identity.pid,createdAt:identity.createdAt});
   const before=tree(f.spec.registry), settings=fs.readFileSync(f.spec.settings);
   assert.equal(f.call('check').status,0);
   const result=f.call('rollback');
   assert.equal(result.status,72);
   assert.equal(result.code,'UNRESOLVED_DIRECT_LAUNCH');
+  assert.equal(result.diagnostic,'DIRECT_MCP_PROCESS_STILL_ALIVE');
   assert.equal(f.readTx().status,'interrupted');
   assert.deepEqual(tree(f.spec.registry),before);
   assert.deepEqual(fs.readFileSync(f.spec.settings),settings);
 });
+
+for(const [name,code] of [['missing',undefined],['invalid','0']]){
+  test('exit receipt with '+name+' code is unexplained registry drift',t=>{
+    const f=launchFixture(t);
+    const file=f.put(f.exitName,{...f.exit,code});
+    const result=f.call('check');
+    assert.equal(result.code,'UNEXPLAINED_REGISTRY_DIFFERENCE');
+    assert.deepEqual(result.differences,[{
+      path:f.exitName,change:'added',expectedSha256:null,currentSha256:sha(fs.readFileSync(file))
+    }]);
+  });
+}
 
 test('known exited launch rolls back and preserves both receipts byte for byte',t=>{
   const f=launchFixture(t);

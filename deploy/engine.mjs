@@ -829,7 +829,7 @@ function assertRollbackRegistry(s,t,expected){
   }
   throw Object.assign(Error(code),{code,differences});
 }
-function inspectRollbackProgress(s,t,projection,receipts){
+function inspectRollbackProgress(s,t,projection,{hashes:receipts,processExits}){
   const remaining=projection.changes.map(describeProjection);
   const journal=t.rollbackProjection;
   if(!journal)return {remaining};
@@ -852,7 +852,7 @@ function inspectRollbackProgress(s,t,projection,receipts){
     else if(actual!==before)fail('STALE_ROLLBACK_PROJECTION');
   }
   assertRollbackRegistry(s,null,state);
-  if(!equal(agents,projection.agents)||!equal(receipts,journal.receipts)||
+  if(!equal(agents,projection.agents)||!equal(receipts,journal.receipts)||!equal(processExits,journal.processExits??[])||
     !equal(remaining,journal.changes.slice(done)))fail('STALE_ROLLBACK_PROJECTION');
   return {remaining,state,done};
 }
@@ -878,9 +878,9 @@ export async function rollback(s,o={}){
   const processes=rollbackInventory(s,o);
   if(processes.some(p=>o.rollbackOwner||p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
   const io=rollbackProjectionIO(s,{noLinks,read:bytes,write:atomic});
-  const receipts=io.receipts(),projection=io.plan();
+  const launchEvidence=io.receipts(),projection=io.plan();
   const {gate,active}=await registryGate(s,codeSource,projection.settled);if(!gate.safe||active.length)fail('ROLLBACK_GATE_BLOCKED');
-  const progress=inspectRollbackProgress(s,t,projection,receipts);
+  const progress=inspectRollbackProgress(s,t,projection,launchEvidence);
   const reviewed=o.apply?readRecord(s,'rollback-preview'):null;
   if(reviewed)checkPreview(s,o,reviewed);
   const settingsCurrent=bytes(s.settings),remove=t.globalHooks?.mode==='remove',settingsHash=hash(settingsCurrent);
@@ -905,7 +905,9 @@ export async function rollback(s,o={}){
   if(!t.originalInstall)fail('TRANSACTION_INSTALL_MANIFEST_REQUIRED');
   const owned=new Set(t.ops.filter(x=>x.label==='code').map(x=>path.relative(s.install,x.file).split(path.sep).join('/')));
   const installDifferences={unownedExtras:Object.keys(currentInstall).filter(n=>!Object.hasOwn(t.originalInstall,n)&&!owned.has(n)),unownedChanges:Object.keys(t.originalInstall).filter(n=>currentInstall[n]!==t.originalInstall[n]&&!owned.has(n))};
-  const projectionReview={agents:projection.agents,receipts,changes:progress.remaining};
+  const {hashes:receipts,processExits}=launchEvidence;
+  const exitEvidence=processExits.length?{processExits}:{};
+  const projectionReview={agents:projection.agents,receipts,...exitEvidence,changes:progress.remaining};
   const p={version:1,phase:'rollback-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),state,currentInstall,installDifferences,processes:processes.map(publicProcess),changes:changes.map(({bytes,...c})=>c),projection:projectionReview,privateRootRetained:true,...(settingsBackup?{settingsBackup}:{}),note:'保留当前状态，在停写且取得 owner 后投影已核对的绑定与 agent 句柄。'};
   p.reviewHash=fingerprint(p);
   if(!o.apply)return record(s,'rollback-preview',p);
@@ -941,7 +943,7 @@ export async function rollback(s,o={}){
     assertRollbackRegistry(s,null,stoppedState);
     const locked=io.plan();
     if(!equal(locked.agents,projection.agents)||!equal(locked.changes.map(describeProjection),progress.remaining)||
-      !equal(io.receipts(),receipts))fail('STALE_ROLLBACK_PROJECTION');
+      !equal(io.receipts(),launchEvidence))fail('STALE_ROLLBACK_PROJECTION');
     const suspension=stopping?earlySuspension:await suspend(true);
     t.status='interrupted';
     if(stopRequest){atomic(stopRequest.file,load(s,stopRequest.before),stopRequest.after);stopRequest.status='undone';saveTx(s,t);}
@@ -958,7 +960,7 @@ export async function rollback(s,o={}){
     saveTx(s,t);
     for(const [index,change] of locked.changes.entries()){
       assertRollbackRegistry(s,t,t.rollbackState);
-      if(!equal(io.receipts(),receipts))fail('STALE_ROLLBACK_PROJECTION');
+      if(!equal(io.receipts(),launchEvidence))fail('STALE_ROLLBACK_PROJECTION');
       const reviewedChange=progress.remaining[index];
       journal.pending=true;saveTx(s,t);
       await io.apply(change,reviewedChange,owner,assertStopped);
@@ -966,8 +968,9 @@ export async function rollback(s,o={}){
       journal.done++;journal.pending=false;saveTx(s,t);
     }
     const verified=io.plan();
-    if(verified.changes.length||!equal(io.receipts(),receipts))fail('ROLLBACK_PROJECTION_READBACK');
-    inspectRollbackProgress(s,t,verified,receipts);
+    const verifiedLaunchEvidence=io.receipts();
+    if(verified.changes.length||!equal(verifiedLaunchEvidence,launchEvidence))fail('ROLLBACK_PROJECTION_READBACK');
+    inspectRollbackProgress(s,t,verified,verifiedLaunchEvidence);
     const settingsChanges=changes.filter(c=>c.file===s.settings);
     for(const c of changes.filter(c=>c.file!==s.settings)){
       if(!await owner())fail('LEASE_LOST');
@@ -1001,7 +1004,7 @@ export async function rollback(s,o={}){
   if(o.rollbackOwner)await restore(o.rollbackOwner);
   else await withRegistryLock(s,restore,lockOptions(s,t));
   const lastSettingsBackup=t.rollbackSettingsBackups?.at(-1);
-  return record(s,'rollback',{ok:true,restoredOperations:changes.length,privateRootRetained:true,projectedFiles:t.rollbackProjection.done,
+  return record(s,'rollback',{ok:true,restoredOperations:changes.length,privateRootRetained:true,projectedFiles:t.rollbackProjection.done,...exitEvidence,
     ...(lastSettingsBackup?{settingsBackup:lastSettingsBackup}:{})});
   }finally{disposeSignals();}
 }

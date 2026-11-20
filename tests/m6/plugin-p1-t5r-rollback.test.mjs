@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import test from 'node:test';
 import {rollback,tree} from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {fixture,options} from '../../deploy/test-support.mjs';
 import {terminalSessionId} from '../../stage/terminal-chat/provider-persistence.mjs';
+import {directProcessIdentity} from '../../stage/terminal-chat/direct-mcp.mjs';
 
 const encode=value=>JSON.stringify(value,null,2)+'\n';
 const at='2026-11-11T00:00:00.000Z';
@@ -127,16 +130,63 @@ test('a verified managed run can seed a missing legacy bindings ledger',async t=
 test('the actual launcher registry receipt blocks until a matching exit is present',async t=>{
   const f=setup(t);
   const started=f.registry('launch/run-b.started.json');
-  put(started,{runId:'run-b',agentId:'agent-b',pid:12345,createdAt:'134123456789000000',terminalId:'pty-b'});
+  const identity=currentIdentity();
+  put(started,{...identity,runId:'run-b',agentId:'agent-b',terminalId:'pty-b'});
   const raw=fs.readFileSync(started);
   await assert.rejects(f.preview(),{code:'UNRESOLVED_DIRECT_LAUNCH'});
   const exit=f.registry('launch/run-b.exit.json');
-  put(exit,{runId:'run-b',agentId:'agent-b',pid:12345,exitedAt:at});
+  put(exit,{runId:'run-b',agentId:'agent-b',pid:identity.pid,code:0,exitedAt:new Date().toISOString()});
   const exitRaw=fs.readFileSync(exit);
   await f.apply(await f.preview());
   verifyReaders(f);
   assert.deepEqual(fs.readFileSync(started),raw);
   assert.deepEqual(fs.readFileSync(exit),exitRaw);
+});
+
+function currentIdentity(pid=process.pid){
+  const identity=directProcessIdentity(pid);
+  assert.ok(identity);
+  return {pid,createdAt:identity.createdAt};
+}
+
+for(const reused of [false,true])test('missing exit for a '+(reused?'reused PID':'finished process')+' is settled and journaled',async t=>{
+  const f=setup(t);
+  let identity;
+  if(reused){
+    const live=currentIdentity();
+    identity={...live,createdAt:String(BigInt(live.createdAt)-10000n)};
+  }else{
+    const child=spawn(process.execPath,['-e','process.stdin.resume()'],{windowsHide:true,stdio:['pipe','ignore','ignore']});
+    t.after(()=>child.stdin.end());
+    const done=once(child,'exit');
+    await once(child,'spawn');
+    identity=currentIdentity(child.pid);
+    child.stdin.end();
+    assert.deepEqual(await done,[0,null]);
+  }
+  const file=f.registry('launch/run-b.started.json');
+  put(file,{...identity,runId:'run-b',agentId:'agent-b',terminalId:'pty-b'});
+  const raw=fs.readFileSync(file), proof=[{receipt:'registry/run-b.started.json',...identity,reason:'process-identity-gone'}];
+  const draft=await f.preview();
+  assert.deepEqual(draft.projection.processExits,proof);
+  const done=await f.apply(draft);
+  assert.deepEqual(done.processExits,proof);
+  assert.deepEqual(f.read(f.journal).rollbackProjection.processExits,proof);
+  assert.deepEqual(fs.readFileSync(file),raw);
+  assert.equal(fs.existsSync(f.registry('launch/run-b.exit.json')),false);
+});
+
+for(const missing of [false,true])test('missing exit stays unresolved for '+(missing?'incomplete process identity':'the live process identity'),async t=>{
+  const f=setup(t), identity=currentIdentity();
+  put(f.registry('launch/run-b.started.json'),{
+    ...identity,createdAt:missing?undefined:identity.createdAt,runId:'run-b',agentId:'agent-b',terminalId:'pty-b'
+  });
+  const expected={code:'UNRESOLVED_DIRECT_LAUNCH',diagnostic:missing?'DIRECT_MCP_PROCESS_IDENTITY_INVALID':'DIRECT_MCP_PROCESS_STILL_ALIVE'};
+  const before=tree(f.s.registry),journal=fs.readFileSync(f.journal),settings=fs.readFileSync(f.s.settings);
+  await assert.rejects(f.preview(),expected);
+  assert.deepEqual(tree(f.s.registry),before);
+  assert.deepEqual(fs.readFileSync(f.journal),journal);
+  assert.deepEqual(fs.readFileSync(f.s.settings),settings);
 });
 
 test('a general deployment journal operation cannot target a host agent record',async t=>{
