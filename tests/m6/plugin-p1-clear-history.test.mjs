@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {run} from '../../deploy/plugin-p1/check.mjs';
 const repo=path.resolve(import.meta.dirname,'../..');
-const all=JSON.parse(fs.readFileSync(path.join(repo,'deploy/plugin-p1/must-clear.json')));
+const all=JSON.parse(execFileSync('git',['show','be4ce9606070950253721b69c925c7be68a4493e:deploy/plugin-p1/must-clear.json'],{cwd:repo}));
 const item=all.find(row=>row.reason==='HOST_RANGE_REQUIRED');
 test('review3 删除清单项、改为不存在路径、原样移动与真正修复',t=>{
   const top=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(repo,'../runs/rework3/fixtures'));

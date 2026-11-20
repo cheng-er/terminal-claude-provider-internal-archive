@@ -138,7 +138,11 @@ test('T3a 复制到基线中不存在的路径仍整份检查',t=>{
   assert.ok(moved.every(row=>row.file===plugin+'moved/'+file));
 });
 
+const entries=JSON.parse(execFileSync('git',['show','be4ce9606070950253721b69c925c7be68a4493e:deploy/plugin-p1/must-clear.json'],{cwd:repo}));
+const runWithHistory=(root,rule,options)=>run(root,rule,{...options,entries});
+
 test('返工2 旧清单向新增模块传播版本来源，到期及清除分别报告',t=>{
+  const run=runWithHistory;
   const {root,write,fromGit}=fixture(t);
   const manifest=fromGit(approvedRef,'paseo-plugin.json').toString('utf8');
   assert.equal(run(root,'S2').exit,0);

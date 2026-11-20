@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {run} from '../../deploy/plugin-p1/check.mjs';
 import {sha} from '../../deploy/plugin-p1/scan.mjs';
 import {checkOffsets} from '../../deploy/plugin-p1/history-offsets.mjs';
 
+const repo=path.resolve(import.meta.dirname,'../..');
+const entries=JSON.parse(execFileSync('git',['show','be4ce9606070950253721b69c925c7be68a4493e:deploy/plugin-p1/must-clear.json'],{cwd:repo}));
 const prefix='stage/terminal-chat/';
 function tree(context,files) {
   const parent=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/gates/fixtures'));
@@ -23,7 +25,7 @@ function write(root,name,body) {
   fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,body);
 }
 function result(root,rule,exit,reason) {
-  const answer=run(root,rule);
+  const answer=run(root,rule,{entries});
   assert.equal(answer.exit,exit,JSON.stringify(answer));
   if(reason)assert.ok(answer.findings.some(row=>row.reason===reason),reason);
 }

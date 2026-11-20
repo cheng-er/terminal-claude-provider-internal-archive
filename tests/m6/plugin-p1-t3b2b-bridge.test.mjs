@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const bridge=new URL('../../stage/terminal-chat/bridge.mjs',import.meta.url);
 const evidence=process.env.T3B2B_TEST_EVIDENCE;
@@ -23,22 +24,29 @@ for(const [scenario,reason] of scenarios)test('C3/C5 bridge '+scenario,async t=>
   const env=Object.fromEntries(['SystemRoot','WINDIR','ComSpec','PATHEXT','PATH'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
   Object.assign(env,{HOME:dir,USERPROFILE:dir,PASEO_HOME:dir,CLAUDE_CONFIG_DIR:dir,
     TERMINAL_CHAT_RUNTIME:runtime,TERMINAL_CHAT_PASEO_CONFIG:runtime,TERMINAL_CHAT_LOG_DIR:scenario==='stderr'?'':dir});
-  // This entry exists only in the test child. Keep stdin open during fatal events.
-  const script=`
-    await import(`+JSON.stringify(bridge.href)+`);
-    const scenario=process.argv[1];
+  // Only the test child loads this preload. The bridge is its main entry.
+  const preload=path.join(dir,'preload.mjs');
+  await fs.writeFile(preload,`
+    import {writeFileSync} from 'node:fs';
+    const scenario=process.env.BRIDGE_TEST_SCENARIO;
     if(scenario==='diagnostic-throws'){
-      const {writeFileSync}=await import('node:fs');
       process.stderr.write=line=>{
         writeFileSync('attempted-diagnostic.json',line);
         throw Error('diagnostic writer failed');
       };
     }
-    process.send('ready');
-    if(scenario==='rejection')Promise.reject(new TypeError('Private Marker'));
-    else if(scenario!=='normal')setImmediate(()=>{throw new TypeError('Private Marker')});
-  `;
-  const child=spawn(process.execPath,['--input-type=module','-e',script,scenario],{env,cwd:dir,stdio:['pipe','pipe','pipe','ipc'],windowsHide:true});
+    process.on('newListener',function onListener(event){
+      if(event!=='unhandledRejection')return;
+      process.off('newListener',onListener);
+      setImmediate(()=>{
+        process.send('ready');
+        if(scenario==='rejection')Promise.reject(new TypeError('Private Marker'));
+        else if(scenario!=='normal')throw new TypeError('Private Marker');
+      });
+    });
+  `);
+  env.BRIDGE_TEST_SCENARIO=scenario;
+  const child=spawn(process.execPath,['--import',pathToFileURL(preload).href,fileURLToPath(bridge)],{env,cwd:dir,stdio:['pipe','pipe','pipe','ipc'],windowsHide:true});
   const timer=setTimeout(()=>child.kill(),15000);
   t.after(()=>{clearTimeout(timer);if(child.exitCode===null && child.signalCode===null)child.kill()});
   let stderr='',stdout='',start;
