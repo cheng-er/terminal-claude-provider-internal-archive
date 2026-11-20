@@ -282,7 +282,10 @@ try{
     else if(mode==='quiescent'){assertQuiescent(s);result={ok:true};}
     else fail('REGISTRY_GUARD_USAGE');
   }catch(error){
-    result={ok:false,code:/^[A-Z][A-Z_0-9]+$/.test(error.code??'')?error.code:'REGISTRY_GUARD_FAILED',transactionId:error.transactionId,differences:error.differences,writers:error.writers};
+    const diagnostic=error.code==='UNRESOLVED_DIRECT_LAUNCH'&&
+      ['DIRECT_MCP_PROCESS_IDENTITY_INVALID','DIRECT_MCP_PROCESS_STILL_ALIVE','DIRECT_MCP_PROCESS_PROBE_FAILED'].includes(error.diagnostic)?
+      error.diagnostic:undefined;
+    result={ok:false,code:/^[A-Z][A-Z_0-9]+$/.test(error.code??'')?error.code:'REGISTRY_GUARD_FAILED',transactionId:error.transactionId,differences:error.differences,writers:error.writers,diagnostic};
   }
   if(!result.ok&&['check','rollback','stop-online','quiescent','save-online'].includes(mode)){
     const file=path.join(s.evidence,'rollback-registry-diff.json');
