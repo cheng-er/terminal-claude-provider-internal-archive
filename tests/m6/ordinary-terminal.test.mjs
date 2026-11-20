@@ -495,3 +495,161 @@ test('hidden retention verifies receipts and projection before removing the last
  assert.equal(state.bindings.t,undefined);
  for(const name of ['managed/terminal-s.json','launch/r.exit.json'])await assert.rejects(fs.access(path.join(f.directory,name)),{code:'ENOENT'});
 });
+
+async function rebuiltFixture(t,bytes,seed=async()=>{}){
+ const f=await fixture(t,[],{hiddenTerminal:true});
+ const runtime={...JSON.parse(await fs.readFile(f.runtime)),url:'ws://127.0.0.1:31741/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
+ await atomicJson(f.runtime,runtime);
+ const stateFile=path.join(f.directory,'bindings.json');
+ await seed(f);
+ await fs.writeFile(stateFile,bytes);
+ await f.once();
+ const [backup]= (await fs.readdir(f.directory)).filter(n=>n.startsWith('bindings.json.corrupt-'));
+ assert.deepEqual(await fs.readFile(path.join(f.directory,backup)),bytes);
+ return {...f,settings:runtime,backup,stateFile,state:async()=>JSON.parse(await fs.readFile(stateFile))};
+}
+
+async function directRequest(f,agentId,method='session/new',sid){
+ const {spawn}=await import('node:child_process');
+ const {createInterface}=await import('node:readline');
+ const {once}=await import('node:events');
+ const {directProcessIdentity,directFlag}=await import('../../stage/terminal-chat/direct-mcp.mjs');
+ const lease=path.join(f.directory,'coordinator.lock');
+ await atomicJson(lease,{...directProcessIdentity(process.pid),token:'fixture',directMcpReady:true});
+ const before=await snapshot(f.directory);
+ const child=spawn(process.execPath,[path.join(stage,'bridge.mjs'),directFlag],{windowsHide:true,env:{
+  ...f.env,TERMINAL_CHAT_LOG_DIR:f.directory,TERMINAL_CHAT_FORMAL_PROVIDER:'1',PASEO_AGENT_ID:agentId,
+  PASEO_WORKSPACE_ID:'project',PASEO_AGENT_CWD:f.root
+ }});
+ const exited=once(child,'close'),lines=createInterface({input:child.stdout});
+ let errors='';child.stderr.setEncoding('utf8').on('data',s=>errors+=s);
+ const timer=setTimeout(()=>child.kill(),15000);
+ try{
+  child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:1,method,params:{cwd:f.root,sessionId:sid,
+   mcpServers:[{name:'paseo',type:'http',url:'http://127.0.0.1:31741/mcp/agents?callerAgentId='+agentId,headers:[]}]}})+'\n');
+  for await(const line of lines){
+   const reply=JSON.parse(line);
+   if(reply.id!==1)continue;
+   if(reply.error)assert.equal(await snapshot(f.directory),before,'rejection leaves the entire registry intact');
+   return reply;
+  }
+  assert.fail('bridge exited without an ACP reply: '+errors);
+ }finally{
+  clearTimeout(timer);child.kill();await exited;await fs.unlink(lease);
+ }
+}
+
+test('rebuilt hidden registry admits a fresh direct ACP open and first owner start on both sides of restart',async t=>{
+ const {randomUUID}=await import('node:crypto');
+ const original=Buffer.from('{"v":1,"bindings":{"old-projection":');
+ const f=await rebuiltFixture(t,original,async f=>atomicJson(path.join(f.directory,'notifications/past.json'),{agentId:'past'}));
+ const manifest=['notifications/past.json'];
+ async function invariants(){
+  const state=await f.state();
+  assert.equal(state.unprovenBindings,true);
+  assert.deepEqual(state.preRebuildFiles,manifest);
+  assert.deepEqual(await fs.readFile(path.join(f.directory,f.backup)),original);
+ }
+ for(const round of [1,2]){
+  if(round===2)await f.once();
+  const agentId=randomUUID(),reply=await directRequest(f,agentId);
+  assert.match(reply.result?.sessionId??'',/^terminal-[a-f0-9-]+$/,JSON.stringify(reply));
+  const sid=reply.result.sessionId,pty='pty-'+round;
+  const intent=JSON.parse(await fs.readFile(path.join(f.directory,'intents',sid+'.json')));
+  assert.deepEqual([intent.acpSessionId,intent.agentId],[sid,agentId]);
+  await fs.access(path.join(f.directory,'recovery-access',sid+'.json'));
+  const state=await f.state(),save=()=>atomicJson(f.stateFile,state);
+  const agent={id:agentId,provider:'terminal-claude',cwd:f.root,workspaceId:'project',persistence:{sessionId:sid}};
+  let creates=0;
+  const client={fetchAgent:async({agentId:id})=>({agent:id===agentId?agent:null}),createWorkspace:async()=>({workspace:{id:'background'}}),
+   createTerminal:async(...args)=>{assert.equal(args[3].workspaceId,'background');creates++;return {terminal:{id:pty}};},renameTerminal:async()=>({})};
+  const owner=new ManagedOwner({directory:f.directory,runtime:f.settings,log(){}});
+  try{
+   await owner.tick(client,[],state,save);
+   assert.equal(creates,1);
+   const b=JSON.parse(await fs.readFile(path.join(f.directory,'managed',sid+'.json')));
+   await writeRegistration(f.directory,{v:1,terminalId:pty,runId:b.runId,managedAgentId:agentId,managedSessionId:sid,
+    workspaceId:'background',sessionId:'claude-'+round,startId:'start-'+round,ended:false});
+   await owner.tick(client,[{id:pty,workspaceId:'background'}],state,save);
+   const row=(await f.state()).bindings[pty];
+   assert.deepEqual([row.managed,row.agentId,row.workspaceId,creates],[true,agentId,'project',1]);
+  }finally{await owner.drain();}
+  await invariants();
+ }
+ const logs=(await fs.readdir(f.directory)).filter(n=>/^terminal-chat-coordinator-\d+\.ndjson$/.test(n));
+ assert.equal(logs.length,2);
+ for(const file of logs){
+  const events=(await fs.readFile(path.join(f.directory,file),'utf8')).trim().split('\n').map(JSON.parse);
+  assert.deepEqual(events.filter(e=>e.event==='bindings-rebuilt').map(e=>e.evidence),[[path.join(f.directory,f.backup)]]);
+ }
+});
+
+test('empty quarantined table keeps old ordinary intents and access receipts across restart',async t=>{
+ const sid='terminal-ordinary-old',agentId='old-agent';
+ const filenames=['intents/'+sid+'.json','recovery-access/'+sid+'.json'];
+ const original=Buffer.from(JSON.stringify({acpSessionId:sid,agentId,activateRequest:'first'}));
+ const f=await rebuiltFixture(t,Buffer.alloc(0),async f=>{
+  for(const n of filenames){const file=path.join(f.directory,n);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,original);}
+ });
+ const first=await f.state();await f.once();
+ for(const n of filenames)assert.deepEqual(await fs.readFile(path.join(f.directory,n)),original);
+ await assert.rejects(fs.access(path.join(f.directory,'managed',sid+'.json')),{code:'ENOENT'});
+ assert.deepEqual(first.preRebuildFiles,filenames);
+ assert.deepEqual(await f.state(),first);
+ assert.deepEqual(await fs.readFile(path.join(f.directory,f.backup)),Buffer.alloc(0));
+});
+
+test('quarantine bytes deny an old agent new and an old SID first intent',async t=>{
+ const agentId='11ab9988-b132-42ba-b550-2a86d3e52c14',sid='terminal-seen-in-bytes';
+ const f=await rebuiltFixture(t,Buffer.from('{"truncated":"'+agentId+' '+sid));
+ assert.equal((await directRequest(f,agentId)).error?.data?.code,'TYPE');
+ const file=path.join(f.directory,'intents',sid+'.json');
+ await atomicJson(file,{agentId:'different',acpSessionId:sid,activateRequest:'first'});
+ const bytes=await fs.readFile(file);await f.once();
+ assert.deepEqual(await fs.readFile(file),bytes);
+ await assert.rejects(fs.access(path.join(f.directory,'managed',sid+'.json')),{code:'ENOENT'});
+ assert.deepEqual((await f.state()).preRebuildFiles,[]);
+});
+
+test('failed reconstruction scan omits the manifest and reports the failed scan only once',async t=>{
+ const f=await rebuiltFixture(t,Buffer.alloc(0),async f=>fs.writeFile(path.join(f.directory,'notifications'),'not a directory'));
+ assert.equal(Object.hasOwn(await f.state(),'preRebuildFiles'),false);
+ const reply=await directRequest(f,'11ab9988-b132-42ba-b550-2a86d3e52c15');
+ assert.equal(reply.error?.data?.code,'TYPE');
+ await fs.unlink(path.join(f.directory,'notifications'));await f.once();
+ assert.equal(Object.hasOwn(await f.state(),'preRebuildFiles'),false);
+ const events=[];
+ for(const file of (await fs.readdir(f.directory)).filter(n=>/^terminal-chat-coordinator-\d+\.ndjson$/.test(n)))
+  events.push(...(await fs.readFile(path.join(f.directory,file),'utf8')).trim().split('\n').map(JSON.parse));
+ assert.equal(events.filter(e=>e.event==='bindings-rebuild-scan-error').length,1);
+});
+
+
+test('rebuild inventory checks migration paths and raw bytes, skips later files and fails closed on read errors',async t=>{
+ const shallow=['runs','managed','delivery','delivery-replay'];
+ const deep=['interactions','intents','intents-done','notifications','recovery-access','streaming','launch','attachments',
+  'delivery-attachments','takeovers','terminal-writes','interaction-owners','interaction-corrupt'];
+ const names=[...shallow.map(d=>d+'/record.json'),...deep.map(d=>d+'/nested/record.bin'),'pty.json'];
+ const {captureRebuildFiles,hasRebuildTrace}=await import('../../stage/terminal-chat/registration.mjs');
+ const f=await fixture(t,[],{hiddenTerminal:true});
+ for(const name of names){
+  const file=path.join(f.directory,name);
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  await fs.writeFile(file,name==='pty.json'?JSON.stringify({v:1,terminalId:'pty',sessionId:'original'}):Buffer.from([0xff,0,1]));
+ }
+ const backup='bindings.json.corrupt-abcdef';await fs.writeFile(path.join(f.directory,backup),'orphan');
+ const files=await captureRebuildFiles(f.directory);
+ assert.deepEqual(files,names.sort());
+ const probe=(sid,agent,log=()=>{})=>hasRebuildTrace(f.directory,files,{acpSessionId:sid,agentId:agent},log);
+ assert.equal(await probe('terminal-new','record'),true,'relative path');
+ await fs.appendFile(path.join(f.directory,'notifications/nested/record.bin'),'visible-in-bytes');
+ assert.equal(await probe('terminal-new','visible-in-bytes'),true);
+ await fs.unlink(path.join(f.directory,'notifications/nested/record.bin'));
+ await atomicJson(path.join(f.directory,'intents/terminal-new.json'),{agentId:'fresh-agent'});
+ assert.equal(await probe('terminal-new','fresh-agent'),false);
+ const file=path.join(f.directory,'pty.json');await fs.unlink(file);await fs.mkdir(file);
+ const errors=[];
+ for(let i=0;i<2;i++)assert.equal(await probe('terminal-new','fresh-agent',event=>errors.push(event)),true);
+ assert.deepEqual(errors,['bindings-rebuild-read-error']);
+});
+
