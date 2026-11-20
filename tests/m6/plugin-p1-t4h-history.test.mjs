@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stagePlugin } from '../../stage/terminal-chat/tools/stage-plugin.mjs';
 
 const modules = new URL('../../stage/terminal-chat/server/legacy-history/', import.meta.url);
@@ -64,6 +64,46 @@ function treeHash(root) {
   walk(root);
   return hash.digest('hex');
 }
+
+function cli(input, nodeArgs = []) {
+  const script = fileURLToPath(new URL('indexer.mjs', modules));
+  const args = ['--source-root', input.sourceRoot, '--archive-parent', input.archiveParent, '--source-digest', input.sourceDigest];
+  const result = spawnSync(process.execPath, [...nodeArgs, script, ...args], { encoding: 'utf8', timeout: 15000 });
+  if (result.error) throw result.error;
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '');
+  return result.status;
+}
+
+test('empty manifest freezes an empty index and can be verified without writes', async t => {
+  const f = fixture(t);
+  const input = f.input([]);
+  const expected = { v: 1, sourceDigest: input.sourceDigest, entries: [], quarantine: [] };
+  const sourceBefore = treeHash(f.sourceRoot);
+  const result = await freeze(input);
+  const index = fs.readFileSync(path.join(f.archiveRoot, 'index.json'));
+  assert.deepEqual(JSON.parse(index), expected);
+  assert.deepEqual(result, { ...expected, indexDigest: sha(index) });
+  assert.deepEqual(fs.readFileSync(path.join(f.archiveRoot, 'manifest.json')), fs.readFileSync(path.join(f.sourceRoot, 'manifest.json')));
+  assert.deepEqual(fs.readdirSync(path.join(f.archiveRoot, 'objects')), []);
+  const before = treeHash(f.archiveRoot);
+  assert.equal(cli(input), 0);
+  assert.equal(treeHash(f.archiveRoot), before);
+  assert.equal(treeHash(f.sourceRoot), sourceBefore);
+});
+
+test('archive root junction is rejected without changing its target', async t => {
+  const f = fixture(t);
+  const input = f.input([f.entry('good')]);
+  await freeze(input);
+  const target = path.join(f.root, 'moved');
+  fs.renameSync(f.archiveRoot, target);
+  fs.symlinkSync(target, f.archiveRoot, process.platform === 'win32' ? 'junction' : 'dir');
+  const before = treeHash(target);
+  await assert.rejects(freeze(input), { code: 'REPARSE_POINT' });
+  assert.equal(cli(input), 4);
+  assert.equal(treeHash(target), before);
+});
 
 test('escapes in source references are isolated', async t => {
   const f = fixture(t);
@@ -174,7 +214,13 @@ test('tampered archive data, hard links and oversized transcripts are refused', 
   const object = path.join(f.archiveRoot, 'objects', entry.transcript.sha256 + '.jsonl');
   fs.linkSync(object, path.join(f.root, 'alias'));
   await assert.rejects(freeze(input), { code: 'FILE_TYPE' });
+  const hardLinkStatus = cli(input);
   fs.unlinkSync(path.join(f.root, 'alias'));
+  const original = fs.readFileSync(object);
+  fs.unlinkSync(object);
+  const missingStatus = cli(input);
+  assert.deepEqual({ hardLinkStatus, missingStatus }, { hardLinkStatus: 4, missingStatus: 4 });
+  fs.writeFileSync(object, original);
   fs.appendFileSync(object, ' ');
   await assert.rejects(freeze(input), { code: 'ARCHIVE_DIGEST_MISMATCH' });
   fs.appendFileSync(path.join(f.archiveRoot, 'index.json'), ' ');
@@ -272,6 +318,19 @@ test('offline CLI freezes only explicit inputs and returns silent categorized ex
     assert.equal(result.stderr, '');
     assert.equal(result.status, expected);
   }
+  // Emulate runtimes without import.meta.main for both entry and import.
+  const preload = path.join(f.root, 'no-main.mjs');
+  fs.writeFileSync(preload, [
+    "import { registerHooks } from 'node:module';",
+    "registerHooks({ load(url, ctx, next) { const result = next(url, ctx);",
+    "  if (!url.endsWith('/legacy-history/indexer.mjs')) return result;",
+    "  return { ...result, source: 'delete import.meta.main;\\n' + result.source }; } });",
+  ].join('\n'));
+  const wrongDigest = { ...input, sourceDigest: '0'.repeat(64) };
+  assert.equal(cli(wrongDigest, ['--import', pathToFileURL(preload).href]), 3);
+  const imported = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, '--input-type=module', '-e',
+    'await import(' + JSON.stringify(new URL('indexer.mjs', modules).href) + ')'], { encoding: 'utf8' });
+  assert.deepEqual([imported.status, imported.stdout, imported.stderr], [0, '', '']);
   run([], 2);
   run(args.slice(0, 4), 2);
   run([...args.slice(0, 4), '--source-root', input.sourceRoot], 2);

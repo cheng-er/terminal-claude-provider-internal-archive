@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   absoluteRoot, checkedDirectory, digest, failure, isDigest, isId, isObject,
   MAX_INDEX_BYTES, MAX_TRANSCRIPT_BYTES, objectRef, parseJson, readBounded,
@@ -60,25 +61,40 @@ function summarize(entry) {
   return { id, title: title || id, time: Number.isFinite(time) ? new Date(time).toISOString() : null };
 }
 
+function frozenReadError(error) {
+  if (['ENOENT', 'ENOTDIR', 'FILE_TYPE', 'REPARSE_POINT', 'FILE_TOO_LARGE', 'FILE_CHANGED'].includes(error.code)) {
+    error.archiveIntegrity = true;
+  }
+  return error;
+}
+
+async function readFrozen(root, ref, limit) {
+  try {
+    return await readBounded(root, ref, limit);
+  } catch (error) {
+    throw frozenReadError(error);
+  }
+}
+
 async function existingIndex(root) {
   try {
     await checkedDirectory(root);
   } catch (error) {
     if (error.code === 'ENOENT') return null;
-    throw error;
+    throw frozenReadError(error);
   }
-  return readBounded(root, 'index.json', MAX_INDEX_BYTES);
+  return readFrozen(root, 'index.json', MAX_INDEX_BYTES);
 }
 
 async function verifyArchive(root, sourceDigest, objects) {
-  if (digest(await readBounded(root, 'manifest.json', MAX_INDEX_BYTES)) !== sourceDigest) {
+  if (digest(await readFrozen(root, 'manifest.json', MAX_INDEX_BYTES)) !== sourceDigest) {
     throw failure('ARCHIVE_DIGEST_MISMATCH');
   }
   for (const sha256 of objects) await verifyObject(root, objectRef(sha256), sha256);
 }
 
 async function verifyObject(root, ref, sha256) {
-  if (digest(await readBounded(root, ref, MAX_TRANSCRIPT_BYTES)) !== sha256) {
+  if (digest(await readFrozen(root, ref, MAX_TRANSCRIPT_BYTES)) !== sha256) {
     throw failure('ARCHIVE_DIGEST_MISMATCH');
   }
 }
@@ -210,7 +226,7 @@ function parseArgs(args) {
   return input;
 }
 
-if (import.meta.main) {
+if (import.meta.main ?? (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))) {
   try {
     await freezeLegacyHistory(parseArgs(process.argv.slice(2)));
   } catch (error) {
@@ -225,7 +241,7 @@ if (import.meta.main) {
         process.exitCode = 4;
         break;
       default:
-        process.exitCode = 1;
+        process.exitCode = error.archiveIntegrity === true ? 4 : 1;
     }
   }
 }
