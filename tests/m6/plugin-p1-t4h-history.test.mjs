@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 const modules = new URL('../../stage/terminal-chat/server/legacy-history/', import.meta.url);
-const scratch = fileURLToPath(new URL('../../../runs/t4h1/', import.meta.url));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function fixture(t) {
-  fs.mkdirSync(scratch, { recursive: true });
-  const root = fs.mkdtempSync(path.join(scratch, 'fixture-'));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 't4h-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const sourceRoot = path.join(root, 'source');
   const archiveParent = path.join(root, 'archive');
@@ -29,7 +27,8 @@ function fixture(t) {
     })).join('\r\n') + '\r\n');
     if (ref === id + '.jsonl') fs.writeFileSync(path.join(sourceRoot, ref), bytes);
     return {
-      id, binding: { ...identity, managed: false, archived: true }, managed: null,
+      id, title: 'History ' + id, time: '2026-11-19T12:34:56.000Z',
+      binding: { ...identity, managed: false, archived: true }, managed: null,
       run: { ...identity, ended: true }, owner: { ...identity, active: false },
       transcript: { ref, sha256: sha(bytes) },
     };
@@ -50,6 +49,11 @@ async function freeze(input) {
 async function reader(f, result) {
   const { createLegacyHistoryReader } = await import(new URL('reader.mjs', modules));
   return createLegacyHistoryReader({ archiveRoot: f.archiveRoot, indexDigest: result.indexDigest });
+}
+
+async function lister(f, result) {
+  const { createLegacyHistoryLister } = await import(new URL('reader.mjs', modules));
+  return createLegacyHistoryLister({ archiveRoot: f.archiveRoot, indexDigest: result.indexDigest });
 }
 
 function treeHash(root) {
@@ -140,8 +144,8 @@ test('duplicates, malformed records, and digest mismatches are isolated with rea
   ]);
   const read = await reader(f, result);
   await assert.rejects(read({ id: 'dupe', cursor: null }), { code: 'ENTRY_NOT_FOUND' });
-  const quarantined = result.quarantine.find(row => row.id === 'corrupt');
-  assert.equal(fs.readFileSync(path.join(f.archiveRoot, 'objects', quarantined.sha256 + '.jsonl'), 'utf8'), '{bad json');
+  assert.equal(fs.readFileSync(path.join(f.sourceRoot, 'corrupt.jsonl'), 'utf8'), '{bad json');
+  assert.deepEqual(fs.readdirSync(path.join(f.archiveRoot, 'objects')), [good.transcript.sha256 + '.jsonl']);
 });
 
 test('concurrent duplicate import freezes exact bytes and retries perform no writes', async t => {
@@ -185,15 +189,21 @@ test('missing classification evidence and active or managed records never become
   });
   const noFlag = f.entry('missing-flag');
   delete noFlag.binding.managed;
+  const noOwnerActive = f.entry('missing-owner-active');
+  delete noOwnerActive.owner.active;
+  const noArchived = f.entry('missing-archived');
+  delete noArchived.binding.archived;
+  const noEnded = f.entry('missing-ended');
+  delete noEnded.run.ended;
   const active = f.entry('active');
   active.owner.active = true;
   const managed = f.entry('managed');
   managed.binding.managed = true;
   managed.managed = structuredClone(managed.binding);
-  const result = await freeze(f.input([...entries, noFlag, active, managed, f.entry('good')]));
+  const result = await freeze(f.input([...entries, noFlag, noOwnerActive, noArchived, noEnded, active, managed, f.entry('good')]));
   assert.deepEqual(result.entries.map(row => row.id), ['good']);
   assert.deepEqual(result.quarantine.map(row => row.reason), [
-    ...Array(5).fill('INCOMPLETE_EVIDENCE'), 'ACTIVE_ENTRY', 'MANAGED_ENTRY',
+    ...Array(8).fill('INCOMPLETE_EVIDENCE'), 'ACTIVE_ENTRY', 'MANAGED_ENTRY',
   ]);
 });
 
@@ -212,4 +222,106 @@ test('tampered archive data, hard links and oversized transcripts are refused', 
   await assert.rejects(read({ id: 'good', cursor: null }), { code: 'ARCHIVE_DIGEST_MISMATCH' });
   fs.appendFileSync(path.join(f.archiveRoot, 'index.json'), ' ');
   await assert.rejects(read({ id: 'good', cursor: null }), { code: 'INDEX_DIGEST_MISMATCH' });
+});
+
+test('history fixtures use unique folders directly under the OS temporary directory', t => {
+  const a = fixture(t);
+  const b = fixture(t);
+  assert.equal(path.relative(fs.realpathSync(os.tmpdir()), path.dirname(a.root)), '');
+  assert.equal(path.relative(fs.realpathSync(os.tmpdir()), path.dirname(b.root)), '');
+  assert.notEqual(a.root, b.root);
+});
+
+test('only readable original transcript bytes are copied', async t => {
+  const f = fixture(t);
+  const active = f.entry('active');
+  active.owner.active = true;
+  const managed = f.entry('managed');
+  managed.binding.managed = true;
+  managed.managed = structuredClone(managed.binding);
+  const corrupt = f.entry('corrupt', { raw: '{broken' });
+  const readable = f.entry('readable');
+  const input = f.input([active, managed, corrupt, readable]);
+  const sourceHash = treeHash(f.sourceRoot);
+  const result = await freeze(input);
+  assert.deepEqual(result.quarantine.map(({ id, reason }) => [id, reason]), [
+    ['active', 'ACTIVE_ENTRY'], ['managed', 'MANAGED_ENTRY'], ['corrupt', 'INVALID_TRANSCRIPT'],
+  ]);
+  const objects = path.join(f.archiveRoot, 'objects');
+  const filename = readable.transcript.sha256 + '.jsonl';
+  assert.deepEqual(fs.readdirSync(objects), [filename]);
+  assert.deepEqual(fs.readFileSync(path.join(objects, filename)),
+    fs.readFileSync(path.join(f.sourceRoot, readable.transcript.ref)));
+  assert.equal(treeHash(f.sourceRoot), sourceHash);
+});
+
+test('reruns report the cause of a frozen archive conflict when source bytes drift', async t => {
+  const f = fixture(t);
+  const entry = f.entry('good');
+  const input = f.input([entry]);
+  await freeze(input);
+  const before = treeHash(f.archiveRoot);
+  fs.appendFileSync(path.join(f.sourceRoot, entry.transcript.ref), '\n');
+  await assert.rejects(freeze(input), { code: 'ARCHIVE_CONFLICT', reason: 'SOURCE_RECORDS_CHANGED' });
+  assert.equal(treeHash(f.archiveRoot), before);
+});
+
+test('non-dialogue transcripts also require positive evidence of session identity', async t => {
+  const f = fixture(t);
+  const system = (sessionId) => JSON.stringify({ type: 'system', sessionId }) + '\n';
+  const wrong = f.entry('wrong', { raw: system('unrelated') });
+  const unknown = f.entry('unknown', { raw: system(undefined) });
+  const matched = f.entry('good', { raw: system('claude-good') });
+  const result = await freeze(f.input([wrong, unknown, matched]));
+  assert.deepEqual(result.entries.map(item => item.id), ['good']);
+  assert.deepEqual(result.quarantine.map(item => item.reason), [
+    'TRANSCRIPT_IDENTITY_CONFLICT', 'TRANSCRIPT_IDENTITY_MISSING',
+  ]);
+  const read = await reader(f, result);
+  assert.deepEqual(await read({ id: 'good', cursor: null }), { id: 'good', rows: [], nextCursor: null });
+});
+
+test('lists empty archives and exactly one page without a continuation cursor', async t => {
+  const empty = fixture(t);
+  const listEmpty = await lister(empty, await freeze(empty.input([])));
+  assert.deepEqual(await listEmpty({ cursor: null, limit: 50 }), { entries: [], nextCursor: null });
+  const f = fixture(t);
+  const entry = f.entry('good');
+  const list = await lister(f, await freeze(f.input([entry])));
+  assert.deepEqual(await list({ cursor: null, limit: 1 }), {
+    entries: [{ id: 'good', title: entry.title, time: entry.time, status: { kind: 'readable' } }],
+    nextCursor: null,
+  });
+});
+
+test('lists readable and quarantined summaries across pages without writing', async t => {
+  const f = fixture(t);
+  const good = f.entry('good');
+  const bad = f.entry('bad', { raw: 'invalid JSON' });
+  const result = await freeze(f.input([good, bad]));
+  const before = treeHash(f.root);
+  const list = await lister(f, result);
+  const first = await list({ cursor: null, limit: 1 });
+  assert.deepEqual(first.entries, [{ id: 'good', title: good.title, time: good.time, status: { kind: 'readable' } }]);
+  assert.equal(typeof first.nextCursor, 'string');
+  assert.deepEqual(await list({ cursor: first.nextCursor, limit: 1 }), {
+    entries: [{ id: 'bad', title: bad.title, time: bad.time, status: { kind: 'quarantined', reason: 'INVALID_TRANSCRIPT' } }],
+    nextCursor: null,
+  });
+  assert.equal(treeHash(f.root), before);
+});
+
+test('summary listing rejects forged cursors and out-of-range page sizes', async t => {
+  const f = fixture(t);
+  const result = await freeze(f.input([f.entry('good'), f.entry('other')]));
+  const list = await lister(f, result);
+  const { nextCursor } = await list({ cursor: null, limit: 1 });
+  for (const cursor of [1, '1', '', '3.' + nextCursor.split('.')[1], nextCursor + '0', 'a'.repeat(200)]) {
+    await assert.rejects(list({ cursor, limit: 1 }), { code: 'INVALID_CURSOR' });
+  }
+  await assert.rejects(list({ cursor: nextCursor, limit: 2 }), { code: 'INVALID_CURSOR' });
+  for (const limit of [0, -1, 2.5, '1', 51, Infinity]) {
+    await assert.rejects(list({ cursor: null, limit }), { code: 'INVALID_LIMIT' });
+  }
+  await assert.rejects(list({ cursor: null, limit: 1, path: f.root }), { code: 'INVALID_REQUEST' });
 });

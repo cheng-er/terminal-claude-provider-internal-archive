@@ -12,6 +12,7 @@ const maxEntries = 2048;
 const maxArchiveBytes = 512 * 1024 * 1024;
 const hasIdentity = row => isObject(row) && identityKeys.every(key => isId(row[key]));
 const matchingIdentity = (a, b) => identityKeys.every(key => a[key] === b[key]);
+const archiveConflict = reason => Object.assign(failure('ARCHIVE_CONFLICT'), { reason });
 const inside = (root, target) => {
   const rel = path.relative(root, target);
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
@@ -51,6 +52,14 @@ function identityCounts(entries) {
   return counts;
 }
 
+function summarize(entry) {
+  const id = isId(entry?.id) ? entry.id : null;
+  const title = typeof entry?.title === 'string' ? entry.title.trim().slice(0, 200).toWellFormed() : '';
+  const time = typeof entry?.time === 'string' && entry.time.length <= 40 &&
+    /^\d{4}-\d{2}-\d{2}T/.test(entry.time) ? Date.parse(entry.time) : NaN;
+  return { id, title: title || id, time: Number.isFinite(time) ? new Date(time).toISOString() : null };
+}
+
 async function existingIndex(root) {
   try {
     await checkedDirectory(root);
@@ -75,6 +84,30 @@ function readFailure(error) {
   throw error;
 }
 
+async function inspectTranscript(source, entry) {
+  const transcript = entry.transcript;
+  let bytes;
+  try {
+    if (typeof transcript?.ref !== 'string' || !transcript.ref.endsWith('.jsonl')) {
+      throw failure('UNSAFE_REFERENCE');
+    }
+    bytes = await readBounded(source, transcript.ref, MAX_TRANSCRIPT_BYTES);
+  } catch (error) {
+    return { reason: readFailure(error), sha256: null };
+  }
+  const sha256 = digest(bytes);
+  if (!isDigest(transcript.sha256)) return { reason: 'INCOMPLETE_EVIDENCE', sha256 };
+  if (sha256 !== transcript.sha256) return { reason: 'SOURCE_DIGEST_MISMATCH', sha256 };
+  try {
+    transcriptPage(bytes, entry.binding.claudeSessionId, 0);
+  } catch (error) {
+    if (!['INVALID_TRANSCRIPT', 'TRANSCRIPT_IDENTITY_CONFLICT', 'TRANSCRIPT_IDENTITY_MISSING',
+      'TOO_MANY_ROWS'].includes(error.code)) throw error;
+    return { reason: error.code, sha256 };
+  }
+  return { bytes, sha256 };
+}
+
 export async function freezeLegacyHistory({ sourceRoot, archiveParent, sourceDigest }) {
   const source = absoluteRoot(sourceRoot);
   const parent = absoluteRoot(archiveParent);
@@ -91,7 +124,7 @@ export async function freezeLegacyHistory({ sourceRoot, archiveParent, sourceDig
 
   const existing = await existingIndex(root);
   if (existing && parseJson(existing, 'INVALID_INDEX')?.sourceDigest !== sourceDigest) {
-    throw failure('ARCHIVE_CONFLICT');
+    throw archiveConflict('SOURCE_MANIFEST_CHANGED');
   }
   const index = { v: 1, sourceDigest, entries: [], quarantine: [] };
   const counts = identityCounts(manifest.entries);
@@ -105,53 +138,36 @@ export async function freezeLegacyHistory({ sourceRoot, archiveParent, sourceDig
       await writeFile(path.join(stage, 'manifest.json'), manifestBytes, { flag: 'wx' });
     }
     for (const [row, entry] of manifest.entries.entries()) {
-      const id = isId(entry?.id) ? entry.id : null;
-      const transcript = entry?.transcript;
-      let reason = classify(entry, counts);
-      let bytes;
-      try {
-        if (typeof transcript?.ref !== 'string' || !transcript.ref.endsWith('.jsonl')) {
-          throw failure('UNSAFE_REFERENCE');
-        }
-        bytes = await readBounded(source, transcript.ref, MAX_TRANSCRIPT_BYTES);
-      } catch (error) {
-        const rejection = readFailure(error);
-        reason ??= rejection;
+      const summary = summarize(entry);
+      const classification = classify(entry, counts);
+      if (classification) {
+        index.quarantine.push({ row, ...summary, reason: classification, sha256: null });
+        continue;
       }
-      const sha256 = bytes ? digest(bytes) : null;
-      if (bytes && !objects.has(sha256)) {
+      const { bytes, reason, sha256 } = await inspectTranscript(source, entry);
+      if (reason) {
+        index.quarantine.push({ row, ...summary, reason, sha256 });
+        continue;
+      }
+      if (!objects.has(sha256)) {
         totalBytes += bytes.length;
         if (totalBytes > maxArchiveBytes) throw failure('ARCHIVE_TOO_LARGE');
-        const ref = objectRef(sha256);
-        if (stage) await writeFile(path.join(stage, ref), bytes, { flag: 'wx' });
-        else await verifyObject(root, ref, sha256);
+        if (stage) await writeFile(path.join(stage, objectRef(sha256)), bytes, { flag: 'wx' });
         objects.add(sha256);
       }
-      if (!reason && !isDigest(transcript.sha256)) reason = 'INCOMPLETE_EVIDENCE';
-      if (!reason && sha256 !== transcript.sha256) reason = 'SOURCE_DIGEST_MISMATCH';
-      if (!reason) {
-        try {
-          transcriptPage(bytes, entry.binding.claudeSessionId, 0);
-        } catch (error) {
-          if (!['INVALID_TRANSCRIPT', 'TRANSCRIPT_IDENTITY_CONFLICT', 'TOO_MANY_ROWS'].includes(error.code)) throw error;
-          reason = error.code;
-        }
-      }
-      if (reason) index.quarantine.push({ row, id, reason, sha256 });
-      else {
-        const identity = Object.fromEntries(identityKeys.map(key => [key, entry.binding[key]]));
-        index.entries.push({ id, ...identity, sha256 });
-      }
+      const identity = Object.fromEntries(identityKeys.map(key => [key, entry.binding[key]]));
+      index.entries.push({ ...summary, ...identity, sha256 });
     }
 
     const indexBytes = Buffer.from(JSON.stringify(index, null, 2) + '\n');
     if (indexBytes.length > MAX_INDEX_BYTES) throw failure('INDEX_TOO_LARGE');
     const result = { ...index, indexDigest: digest(indexBytes) };
     if (existing) {
-      if (!existing.equals(indexBytes)) throw failure('ARCHIVE_CONFLICT');
+      if (!existing.equals(indexBytes)) throw archiveConflict('SOURCE_RECORDS_CHANGED');
       if (digest(await readBounded(root, 'manifest.json', MAX_INDEX_BYTES)) !== sourceDigest) {
         throw failure('ARCHIVE_DIGEST_MISMATCH');
       }
+      for (const sha256 of objects) await verifyObject(root, objectRef(sha256), sha256);
       return result;
     }
     await writeFile(path.join(stage, 'index.json'), indexBytes, { flag: 'wx' });
@@ -163,7 +179,7 @@ export async function freezeLegacyHistory({ sourceRoot, archiveParent, sourceDig
       if (['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(error.code)) {
         const winner = await existingIndex(root);
         if (winner?.equals(indexBytes)) return result;
-        if (winner) throw failure('ARCHIVE_CONFLICT');
+        if (winner) throw archiveConflict('CONCURRENT_ARCHIVE_DIFFERS');
       }
       throw error;
     }
