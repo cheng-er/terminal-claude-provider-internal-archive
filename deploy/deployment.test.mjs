@@ -178,7 +178,7 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
 
   assert.equal((await m.preflight(s,options)).ok, true);
 
-  const tamperedSource = path.join(s.rehearsalRoot,'tampered-source');
+  const tamperedSource = path.join(s.rehearsalRoot,'stage','terminal-chat');
   fs.cpSync(s.source, tamperedSource, {recursive:true});
   const launcher = path.join(tamperedSource,'managed-launcher.mjs');
   const origLauncher = fs.readFileSync(launcher);
@@ -199,6 +199,7 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   const scratchDeploy = path.join(s.rehearsalRoot,'scratch-deploy');
   fs.mkdirSync(scratchDeploy,{recursive:true});
   fs.copyFileSync(path.join(repo,'deploy/platform.mjs'),path.join(scratchDeploy,'platform.mjs'));
+  fs.copyFileSync(path.join(repo,'deploy/rollback-projection.mjs'),path.join(scratchDeploy,'rollback-projection.mjs'));
   const origEngine = fs.readFileSync(path.join(repo,'deploy/engine.mjs'),'utf8');
   fs.writeFileSync(path.join(scratchDeploy,'engine.mjs'),origEngine);
   const oldFiles = structuredClone(manifest.files);

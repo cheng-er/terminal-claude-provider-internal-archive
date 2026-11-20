@@ -143,6 +143,23 @@ test('the actual launcher registry receipt blocks until a matching exit is prese
   assert.deepEqual(fs.readFileSync(exit),exitRaw);
 });
 
+for(const exited of [true,false])test('identityPending '+(exited?'accepts a matching exit without rewriting receipts':'without exit remains unresolved'),async t=>{
+  const f=setup(t), started=f.registry('launch/run-b.started.json'), exit=f.registry('launch/run-b.exit.json');
+  const run={runId:'run-b',agentId:'agent-b',pid:12345};
+  put(started,{...run,terminalId:'pty-b',launcherPid:12344,identityPending:true});
+  const original=fs.readFileSync(started);
+  if(exited){
+    put(exit,{...run,code:0,exitedAt:at});
+    const originalExit=fs.readFileSync(exit);
+    assert.equal((await f.apply(await f.preview())).ok,true);
+    assert.deepEqual(fs.readFileSync(exit),originalExit);
+  }else{
+    await assert.rejects(f.preview(),{code:'UNRESOLVED_DIRECT_LAUNCH',diagnostic:'DIRECT_MCP_PROCESS_IDENTITY_PENDING'});
+    assert.equal(fs.existsSync(exit),false);
+  }
+  assert.deepEqual(fs.readFileSync(started),original);
+});
+
 function currentIdentity(pid=process.pid){
   const identity=directProcessIdentity(pid);
   assert.ok(identity);

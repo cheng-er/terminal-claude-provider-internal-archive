@@ -38,8 +38,27 @@ test('verified coordinator is stopped normally before resolve writes',async t=>{
 test('multiple records sharing binding writes roll back in reverse byte order',async t=>{const {s,f}=setup(t);const second=path.join(path.dirname(f),'terminal-two.json');fs.writeFileSync(second,JSON.stringify({...JSON.parse(fs.readFileSync(f)),acpSessionId:'terminal-two',agentId:'agent-two'}));const a=path.join(s.home,'.paseo/agents/project/agent-two.json');fs.writeFileSync(a,JSON.stringify({id:'agent-two',archivedAt:'2026-11-11Z'}));const bf=path.join(s.registry,'bindings.json');fs.writeFileSync(bf,JSON.stringify({bindings:{one:{managed:true,agentId:'agent-test',archived:false},two:{managed:true,agentId:'agent-two',archived:false}}}));const original=[f,second,bf].map(x=>fs.readFileSync(x));const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});const r=await m.rollbackCloseTimeout(s,options);await m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:r.reviewHash});[f,second,bf].forEach((x,i)=>assert.deepEqual(fs.readFileSync(x),original[i]));});
 test('interrupted resolve retains journal and can restore already written records',async t=>{const {s,f}=setup(t),before=fs.readFileSync(f);const second=path.join(path.dirname(f),'terminal-z.json');fs.writeFileSync(second,JSON.stringify({...JSON.parse(before),acpSessionId:'terminal-z'}));const int=path.join(s.registry,'intents/terminal-z.json');fs.mkdirSync(path.dirname(int),{recursive:true});fs.writeFileSync(int,JSON.stringify({agentId:'wrong',acpSessionId:'terminal-z'}));const p=await m.resolveCloseTimeout(s,options);await assert.rejects(m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash}),{code:'CT_INTENT_IDENTITY'});assert.equal(JSON.parse(fs.readFileSync(f)).state,'archived');const r=await m.rollbackCloseTimeout(s,options);await m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:r.reviewHash});assert.deepEqual(fs.readFileSync(f),before);});
 
+function deploymentSetup(t){
+ const {s,f,a}=setup(t);
+ const managed=JSON.parse(fs.readFileSync(f)),agent=JSON.parse(fs.readFileSync(a));
+ const {agentId,acpSessionId,runId}=managed,terminalId='pty-test',workspaceId='workspace-test';
+ const sessionId='00000000-0000-4000-8000-000000000001';
+ fs.writeFileSync(f,JSON.stringify({...managed,v:1,terminalId,workspaceId,claudeSessionId:sessionId,startedAt:agent.archivedAt}));
+ const provider='terminal-claude';
+ fs.writeFileSync(a,JSON.stringify({...agent,provider,cwd:s.home,createdAt:agent.archivedAt,updatedAt:agent.archivedAt,
+   persistence:{provider,sessionId:acpSessionId}}));
+ const registration={v:1,runId,terminalId,sessionId,workspaceId,managedAgentId:agentId,managedSessionId:acpSessionId,
+   cwd:s.home,transcriptPath:path.join(s.home,'synthetic.jsonl'),startId:'start-test',ended:true};
+ fs.mkdirSync(path.join(s.registry,'runs'),{recursive:true});
+ for(const file of [terminalId,'runs/'+runId])fs.writeFileSync(path.join(s.registry,file+'.json'),JSON.stringify(registration));
+ fs.writeFileSync(path.join(s.registry,'bindings.json'),JSON.stringify({v:1,bindings:{
+   [terminalId]:{agentId,acpSessionId,runId,managed:true,archived:false}
+ }}));
+ return {s,f};
+}
+
 test('deployment rollback must precede close-timeout rollback in preview and apply',async t=>{
- const {s,f}=setup(t),before=fs.readFileSync(f),p=await m.resolveCloseTimeout(s,options);
+ const {s,f}=deploymentSetup(t),before=fs.readFileSync(f),p=await m.resolveCloseTimeout(s,options);
  await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});const old=await m.rollbackCloseTimeout(s,options);
  const deployment={...s,backup:path.join(s.rehearsalRoot,'deploy-backup'),evidence:path.join(s.rehearsalRoot,'deploy-evidence')};
  assert.equal((await m.preflight(deployment,options)).ok,true);const pv=await m.preview(deployment,options);await m.apply(deployment,{...options,apply:true,reviewHash:pv.reviewHash});
@@ -68,7 +87,7 @@ test('CLI reports safe relative file and deployment rollback guidance',async t=>
 });
 
 test('interrupted deploy before runtime must roll back before close-timeout rollback',async t=>{
- const {s,f}=setup(t),original=fs.readFileSync(f);const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});
+ const {s,f}=deploymentSetup(t),original=fs.readFileSync(f);const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});
  const ct=await m.rollbackCloseTimeout(s,options),archived=fs.readFileSync(f);
  const deployment={...s,backup:path.join(s.rehearsalRoot,'deploy-backup'),evidence:path.join(s.rehearsalRoot,'deploy-evidence')};
  assert.equal((await m.preflight(deployment,options)).ok,true);const pv=await m.preview(deployment,options);

@@ -233,17 +233,20 @@ export function rollbackProjectionIO(s,{noLinks,read,write}){
       for(const [runId,{started,job}] of runs){
         const run=started??job, exitName=runId+'.exit.json', exit=get(exitName);
         if(run?.runId!==runId||!identifier(run.agentId)||(job&&(job.agentId!==run.agentId||job.runId!==runId)))fail('UNRESOLVED_DIRECT_LAUNCH');
-        if(started&&(!identifier(started.terminalId)||typeof started.createdAt!=='string'||!/^\d{17,18}$/.test(started.createdAt)||
+        const pending=started?.identityPending===true&&started.createdAt===undefined;
+        const timed=typeof started?.createdAt==='string'&&/^\d{17,18}$/.test(started.createdAt);
+        if(started&&(!identifier(started.terminalId)||(!pending&&!timed)||
            !Number.isSafeInteger(started.pid)||started.pid<=0))unresolvedLaunch('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
         if(hashes[scope+'/'+exitName]===null){
+          if(started?.identityPending===true)unresolvedLaunch('DIRECT_MCP_PROCESS_IDENTITY_PENDING');
           if(!started)unresolvedLaunch('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
           confirmProcessGone(started);
           processExits.push({receipt:scope+'/'+runId+'.started.json',pid:started.pid,createdAt:started.createdAt,reason:'process-identity-gone'});
           continue;
         }
-        if(!directExitMatches(run,exit)||
-          (started&&(started.pid!==exit.pid||exit.neverStarted===true||
-            BigInt(started.createdAt)/10000n>BigInt(Date.parse(exit.exitedAt))+11644473600000n)))fail('UNRESOLVED_DIRECT_LAUNCH');
+        if(!directExitMatches(run,exit))fail('UNRESOLVED_DIRECT_LAUNCH');
+        if(started&&(started.pid!==exit.pid||exit.neverStarted===true))fail('UNRESOLVED_DIRECT_LAUNCH');
+        if(timed&&BigInt(started.createdAt)/10000n>BigInt(Date.parse(exit.exitedAt))+11644473600000n)fail('UNRESOLVED_DIRECT_LAUNCH');
       }
     }
     return {hashes,processExits};

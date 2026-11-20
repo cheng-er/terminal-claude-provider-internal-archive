@@ -915,12 +915,15 @@ export async function rollback(s,o={}){
   if(installDifferences.unownedExtras.length||installDifferences.unownedChanges.length)fail('INSTALL_UNOWNED_CHANGES');
   requireToolIdentity(o);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));try{
+  if(settingsBackup){
+    if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
+    const existing=bytes(settingsBackup.file);
+    if(existing===null)atomic(settingsBackup.file,settingsCurrent,null);
+    else if(!existing.equals(settingsCurrent))fail('BACKUP_CORRUPT');
+  }
   const suspend=async offline=>{
     if(settingsBackup){
-      if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
-      const existing=bytes(settingsBackup.file);
-      if(existing===null)atomic(settingsBackup.file,settingsCurrent,null);
-      else if(!existing.equals(settingsCurrent))fail('BACKUP_CORRUPT');
+      if(hash(bytes(settingsBackup.file))!==settingsHash)fail('BACKUP_CORRUPT');
       const savedSettings={...settingsBackup,note:'回退前的 settings.json 原字节已另存为 '+settingsBackup.file};
       t.rollbackSettingsBackups??=[];
       if(!t.rollbackSettingsBackups.some(row=>row.file===savedSettings.file))t.rollbackSettingsBackups.push(savedSettings);
