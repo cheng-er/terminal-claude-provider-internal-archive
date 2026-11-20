@@ -5,6 +5,7 @@ import {isDeepStrictEqual as equal} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {userInfo} from 'node:os';
 import {sha,fail,protect,inventory,ports,assertOpenSsl,provision,withRegistryLock,processIdentity,installTransactionSignals,canonicalPath} from './platform.mjs';
+import {describeProjection,rollbackProjectionIO} from './rollback-projection.mjs';
 export {assertOpenSsl,withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
 export const CANDIDATE_FILE_COUNT=619;
@@ -362,11 +363,11 @@ async function assertPrivateHookSettings(s,runtime){
   if(!launcher.includes('hookSettings')||!launcher.includes('--settings')||!launcher.includes('job.hookPort'))fail('PRIVATE_HOOK_SETTINGS_UNAVAILABLE');
   return true;
 }
-async function registryGate(s,codeSource=s.source){
+async function registryGate(s,codeSource=s.source,settled=new Set()){
   const {inspectRegistry}=await import(pathToFileURL(path.join(codeSource,'tools/rollback-preflight.mjs')));
   const gate=inspectRegistry(s.registry),active=[];
   const state=json(bytes(path.join(s.registry,'bindings.json')));
-  for(const [id,b]of Object.entries(state.bindings??{}))if(!b.archived)active.push({terminalId:id,agentId:b.agentId,kind:b.managed?'managed':'traditional'});
+  for(const [id,b]of Object.entries(state.bindings??{}))if(!b.archived&&!settled.has(id))active.push({terminalId:id,agentId:b.agentId,kind:b.managed?'managed':'traditional'});
   const managed=path.join(s.registry,'managed'),managedFinal=new Map();if(fs.existsSync(managed))for(const name of fs.readdirSync(managed).filter(n=>n.endsWith('.json'))){const b=json(bytes(path.join(managed,name)));if(typeof b.acpSessionId==='string'&&name===b.acpSessionId+'.json'&&['archived','closed','stopped','start-failed','recovery-missing'].includes(b.state))managedFinal.set(b.acpSessionId,b);if(!['archived','closed','stopped','start-failed','recovery-missing','close-timeout'].includes(b.state))active.push({sessionId:b.acpSessionId,agentId:b.agentId,state:b.state,kind:'managed'});}
   // A Claude that ran inside a managed terminal registers like a traditional
   // terminal. When its managed session already reached a final state the
@@ -790,6 +791,71 @@ export async function withRollbackLease(s,o,run){
     transactionId:id,onAcquire:row=>update('onAcquire',row),onRelease:row=>update('onRelease',row)
   });
 }
+function rollbackInventory(s,o){
+  return (o.boundaries?.inventory??inventory)({...s,excludePids:[]},{includePaseoCommand:true,unresolvedProductWriters:true});
+}
+function assertRollbackTargets(s,ops){
+  const targets=new Set([s.settings,s.config,s.oldRuntime,s.legacyManifest,
+    path.join(s.registry,'terminal-chat-runtime.json'),path.join(s.registry,'stop-request.json')].map(canonicalPath));
+  for(const {file,label} of ops){
+    if(typeof file!=='string'||!path.isAbsolute(file)||
+      !targets.has(canonicalPath(file))&&!(label==='code'&&inside(s.install,file)))fail('ROLLBACK_OPERATION_OUTSIDE_SCOPE');
+  }
+}
+function registryName(s,file){
+  if(!inside(s.registry,file))return null;
+  const name=path.relative(s.registry,file).split(path.sep).join('/');
+  return name==='coordinator.lock'||name==='stop-request.json'?null:name;
+}
+function setRegistryHash(state,name,digest){
+  if(digest===null)delete state[name];
+  else state[name]=digest;
+}
+function assertRollbackRegistry(s,t,expected){
+  const now=registryTree(s);
+  const differences=[];
+  for(const name of new Set([...Object.keys(expected),...Object.keys(now)])){
+    const expectedSha256=Object.hasOwn(expected,name)?expected[name]:null,currentSha256=Object.hasOwn(now,name)?now[name]:null;
+    if(expectedSha256!==currentSha256)differences.push({
+      path:name,change:expectedSha256===null?'added':currentSha256===null?'deleted':'modified',expectedSha256,currentSha256
+    });
+  }
+  if(!differences.length)return;
+  const code='ROLLBACK_REGISTRY_UNSNAPSHOTTED';
+  if(t){
+    t.status='manualRequired';
+    t.rollbackBlocked={code,differences};
+    saveTx(s,t);
+  }
+  throw Object.assign(Error(code),{code,differences});
+}
+function inspectRollbackProgress(s,t,projection,receipts){
+  const remaining=projection.changes.map(describeProjection);
+  const journal=t.rollbackProjection;
+  if(!journal)return {remaining};
+  const state={...t.rollbackState}, agents={...journal.agents};
+  let done=journal.done;
+  if(journal.pending){
+    const change=journal.changes[done];
+    const actual=change.key==='bindings.json'?registryTree(s)['bindings.json']??null:projection.agents[change.key];
+    if(actual===change.after)done++;
+    else if(actual!==change.before)fail('STALE_ROLLBACK_PROJECTION');
+  }
+  for(const change of journal.changes.slice(0,done)){
+    if(change.key==='bindings.json')setRegistryHash(state,change.key,change.after);
+    else agents[change.key]=change.after;
+  }
+  if(t.rollbackUndo){
+    const {name,before,after}=t.rollbackUndo;
+    const actual=registryTree(s)[name]??null;
+    if(actual===after)setRegistryHash(state,name,after);
+    else if(actual!==before)fail('STALE_ROLLBACK_PROJECTION');
+  }
+  assertRollbackRegistry(s,null,state);
+  if(!equal(agents,projection.agents)||!equal(receipts,journal.receipts)||
+    !equal(remaining,journal.changes.slice(done)))fail('STALE_ROLLBACK_PROJECTION');
+  return {remaining,state,done};
+}
 export async function rollback(s,o={}){
   validate(s,o);
   const heldBytes=bytes(path.join(s.registry,'coordinator.lock'));let held={};
@@ -801,6 +867,7 @@ export async function rollback(s,o={}){
   }
   const t=transaction(s);if(t.status==='rolledBack')return {ok:true,alreadyRolledBack:true,...(t.rollbackSettingsBackups?.length?{settingsBackup:t.rollbackSettingsBackups.at(-1)}:{})};
   if(t.status==='manualRequired')throw Object.assign(Error('ROLLBACK_REGISTRY_UNSNAPSHOTTED'),{code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED',differences:t.rollbackBlocked?.differences});
+  assertRollbackTargets(s,t.ops);
   let codeSource=s.source;
   if(t.recoveryCode){
     const tool=path.join(s.evidence,'recovery-code','tool');
@@ -808,16 +875,21 @@ export async function rollback(s,o={}){
        !equal(t.recoveryCode,plannedRecoveryCode(s)))fail('RECOVERY_CODE_RUNTIME');
     codeSource=path.join(tool,'stage','terminal-chat');
   }
-  const {gate,active}=await registryGate(s,codeSource);if(!gate.safe||active.length)fail('ROLLBACK_GATE_BLOCKED');
-  const observed=probe(s,o);
-  if(observed.processes.some(p=>o.rollbackOwner||p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
+  const processes=rollbackInventory(s,o);
+  if(processes.some(p=>o.rollbackOwner||p.kind!=='coordinator'))fail('PASEO_NOT_FULLY_EXITED');
+  const io=rollbackProjectionIO(s,{noLinks,read:bytes,write:atomic});
+  const receipts=io.receipts(),projection=io.plan();
+  const {gate,active}=await registryGate(s,codeSource,projection.settled);if(!gate.safe||active.length)fail('ROLLBACK_GATE_BLOCKED');
+  const progress=inspectRollbackProgress(s,t,projection,receipts);
   const reviewed=o.apply?readRecord(s,'rollback-preview'):null;
   if(reviewed)checkPreview(s,o,reviewed);
-  const settingsCurrent=bytes(s.settings),remove=t.globalHooks?.mode==='remove';
+  const settingsCurrent=bytes(s.settings),remove=t.globalHooks?.mode==='remove',settingsHash=hash(settingsCurrent);
+  const final=t.rollbackFinalSettings, settingsFinalized=final&&settingsHash===final.after;
+  if(final&&!settingsFinalized&&settingsHash!==final.before)fail('STALE_ROLLBACK_SETTINGS');
+  const pending=settingsFinalized?{...t,ops:t.ops.map((op,index)=>final.indices.includes(index)?{...op,status:'undone'}:op)}:t;
   const settingsRecovery=remove?{current:settingsCurrent,mode:'restore'}:undefined;
-  const changes=reverseOps(s,t,{settingsRecovery,strictBytes:o.strictBytes}),state=registryTree(s),currentInstall=tree(s.install);
-  const suspended=settingsRollbackSuspension(s,t,settingsCurrent);
-  const settingsHash=hash(settingsCurrent);
+  const changes=reverseOps(s,pending,{settingsRecovery,strictBytes:o.strictBytes}),state=registryTree(s),currentInstall=tree(s.install);
+  const suspended=settingsFinalized?null:settingsRollbackSuspension(s,t,settingsCurrent);
   const changesSettings=changes.some(c=>c.file===s.settings&&c.before!==c.after);
   let settingsBackup;
   if(remove&&settingsCurrent&&(suspended||changesSettings)){
@@ -833,84 +905,103 @@ export async function rollback(s,o={}){
   if(!t.originalInstall)fail('TRANSACTION_INSTALL_MANIFEST_REQUIRED');
   const owned=new Set(t.ops.filter(x=>x.label==='code').map(x=>path.relative(s.install,x.file).split(path.sep).join('/')));
   const installDifferences={unownedExtras:Object.keys(currentInstall).filter(n=>!Object.hasOwn(t.originalInstall,n)&&!owned.has(n)),unownedChanges:Object.keys(t.originalInstall).filter(n=>currentInstall[n]!==t.originalInstall[n]&&!owned.has(n))};
-  const p={version:1,phase:'rollback-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),state,currentInstall,installDifferences,processes:observed.processes.map(publicProcess),changes:changes.map(({bytes,...c})=>c),privateRootRetained:true,...(settingsBackup?{settingsBackup}:{}),note:'完整保留当前 registry 的受保护快照后，在原 registry inode 内恢复切换前一致快照；新插件 agent 记录须先由用户归档。'};
+  const projectionReview={agents:projection.agents,receipts,changes:progress.remaining};
+  const p={version:1,phase:'rollback-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),state,currentInstall,installDifferences,processes:processes.map(publicProcess),changes:changes.map(({bytes,...c})=>c),projection:projectionReview,privateRootRetained:true,...(settingsBackup?{settingsBackup}:{}),note:'保留当前状态，在停写且取得 owner 后投影已核对的绑定与 agent 句柄。'};
   p.reviewHash=fingerprint(p);
   if(!o.apply)return record(s,'rollback-preview',p);
   if(!equal(p,reviewed))fail('STALE_ROLLBACK_PREVIEW');
   if(installDifferences.unownedExtras.length||installDifferences.unownedChanges.length)fail('INSTALL_UNOWNED_CHANGES');
   requireToolIdentity(o);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));try{
-  // Rollback also closes the hook race before requesting the new owner to stop.
-  // Hooks currently point at installed code; no executable is started here.
-  if(settingsBackup){
+  const suspend=async offline=>{
+    if(settingsBackup){
+      if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
+      const existing=bytes(settingsBackup.file);
+      if(existing===null)atomic(settingsBackup.file,settingsCurrent,null);
+      else if(!existing.equals(settingsCurrent))fail('BACKUP_CORRUPT');
+      const savedSettings={...settingsBackup,note:'回退前的 settings.json 原字节已另存为 '+settingsBackup.file};
+      t.rollbackSettingsBackups??=[];
+      if(!t.rollbackSettingsBackups.some(row=>row.file===savedSettings.file))t.rollbackSettingsBackups.push(savedSettings);
+      saveTx(s,t);
+    }
     if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
-    const existing=bytes(settingsBackup.file);
-    if(existing===null)atomic(settingsBackup.file,settingsCurrent,null);
-    else if(!existing.equals(settingsCurrent))fail('BACKUP_CORRUPT');
-    const savedSettings={...settingsBackup,note:'回退前的 settings.json 原字节已另存为 '+settingsBackup.file};
-    t.rollbackSettingsBackups??=[];
-    if(!t.rollbackSettingsBackups.some(row=>row.file===savedSettings.file))t.rollbackSettingsBackups.push(savedSettings);
+    t.rollbackStarted=true;
+    if(offline||remove)t.status='interrupted';
     saveTx(s,t);
-  }
-  if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
-  if(remove){
-    // A remove rollback can start without a temporary settings write.
-    t.rollbackStarted=true;t.status='interrupted';saveTx(s,t);
-  }
-  const suspension=suspended?await writeOp(s,t,'rollback-suspend-hooks',s.settings,suspended,null,settingsHash):null;
-  const stopRequest=o.rollbackOwner?undefined:await stopCoordinator(s,o,reviewed.processes,t,state,'rollback');
+    return suspended&&hash(suspended)!==settingsHash?await writeOp(s,t,'rollback-suspend-hooks',s.settings,suspended,null,settingsHash):null;
+  };
+  const stopping=processes.length>0;
+  const earlySuspension=stopping?await suspend(false):null;
+  const stopRequest=stopping?await stopCoordinator(s,o,reviewed.processes,t,state,'rollback'):undefined;
   const restore=async owner=>{
+    const assertStopped=()=>{if(rollbackInventory(s,o).length)fail('PASEO_NOT_FULLY_EXITED');};
+    if(!await owner())fail('ROLLBACK_LEASE_LOST');
+    assertStopped();
     const stoppedState=registryAfterStop(s,t,state,stopRequest);
-    copySnapshot(s,t,'rollbackRegistry',stoppedState);
-    const expectedAfterUndo=new Map(Object.entries(t.rollbackRegistry));
-    const noteUndo=(file,digest)=>{
-      const relative=path.relative(s.registry,file);
-      if(path.isAbsolute(relative)||relative==='..'||relative.startsWith('..'+path.sep))return;
-      const name=relative.split(path.sep).join('/');
-      if(name==='coordinator.lock'||name==='stop-request.json')return;
-      if(digest===null)expectedAfterUndo.delete(name);
-      else expectedAfterUndo.set(name,digest);
-    };
+    assertRollbackRegistry(s,null,stoppedState);
+    const locked=io.plan();
+    if(!equal(locked.agents,projection.agents)||!equal(locked.changes.map(describeProjection),progress.remaining)||
+      !equal(io.receipts(),receipts))fail('STALE_ROLLBACK_PROJECTION');
+    const suspension=stopping?earlySuspension:await suspend(true);
+    t.status='interrupted';
     if(stopRequest){atomic(stopRequest.file,load(s,stopRequest.before),stopRequest.after);stopRequest.status='undone';saveTx(s,t);}
-    if(suspension){atomic(s.settings,load(s,suspension.before),suspension.after);noteUndo(s.settings,suspension.before);suspension.status='undone';saveTx(s,t);}
-    for(const c of changes){
-      if(!(await owner()))fail('LEASE_LOST');
-      if(remove&&c.file===s.settings&&c.before===c.after){
-        if(hash(bytes(c.file))!==c.before)fail('STALE_WRITE');
-      }else atomic(c.file,c.bytes,c.before);
-      noteUndo(c.file,c.after);
+    if(!t.rollbackProjection){
+      copySnapshot(s,t,'rollbackRegistry',stoppedState);
+      t.rollbackProjection={...projectionReview,done:0,pending:false};
+    }
+    const journal=t.rollbackProjection;
+    t.rollbackState=progress.state??{...stoppedState};
+    journal.done=progress.done??0;
+    journal.pending=false;
+    delete t.rollbackUndo;
+    t.rollbackOfflineVerifiedAt=new Date().toISOString();
+    saveTx(s,t);
+    for(const [index,change] of locked.changes.entries()){
+      assertRollbackRegistry(s,t,t.rollbackState);
+      if(!equal(io.receipts(),receipts))fail('STALE_ROLLBACK_PROJECTION');
+      const reviewedChange=progress.remaining[index];
+      journal.pending=true;saveTx(s,t);
+      await io.apply(change,reviewedChange,owner,assertStopped);
+      if(reviewedChange.key==='bindings.json')setRegistryHash(t.rollbackState,reviewedChange.key,reviewedChange.after);
+      journal.done++;journal.pending=false;saveTx(s,t);
+    }
+    const verified=io.plan();
+    if(verified.changes.length||!equal(io.receipts(),receipts))fail('ROLLBACK_PROJECTION_READBACK');
+    inspectRollbackProgress(s,t,verified,receipts);
+    const settingsChanges=changes.filter(c=>c.file===s.settings);
+    for(const c of changes.filter(c=>c.file!==s.settings)){
+      if(!await owner())fail('LEASE_LOST');
+      const name=registryName(s,c.file);
+      if(name!==null){
+        t.rollbackUndo={name,before:c.before,after:c.after};
+        saveTx(s,t);
+      }
+      atomic(c.file,c.bytes,c.before);
+      if(name!==null)setRegistryHash(t.rollbackState,name,c.after);
+      delete t.rollbackUndo;
       t.ops[c.index].status='undone';saveTx(s,t);
     }
-    // Restore in-place, never rename registry (TLS dev/inode is immutable).
-    if(t.originalRegistry){
-      if(!await owner())fail('ROLLBACK_LEASE_LOST');
-      const now=registryTree(s);
-      const differences=[];
-      for(const name of new Set([...expectedAfterUndo.keys(),...Object.keys(now)])){
-        const expectedSha256=expectedAfterUndo.get(name)??null,currentSha256=Object.hasOwn(now,name)?now[name]:null;
-        if(expectedSha256!==currentSha256)differences.push({
-          path:name,change:expectedSha256===null?'added':currentSha256===null?'deleted':'modified',expectedSha256,currentSha256
-        });
-      }
-      if(differences.length){
-        const code='ROLLBACK_REGISTRY_UNSNAPSHOTTED';
-        t.status='manualRequired';
-        t.rollbackBlocked={code,differences};
-        saveTx(s,t);
-        throw Object.assign(Error(code),{code,differences});
-      }
-      for(const name of new Set([...Object.keys(now),...Object.keys(t.originalRegistry)])){
-        const expected=now[name]??null,wanted=t.originalRegistry[name]??null;
-        if(expected!==wanted)atomic(path.join(s.registry,name),load(s,wanted),expected);
-      }
-    }
+    if(!await owner())fail('ROLLBACK_LEASE_LOST');
+    assertStopped();
+    assertRollbackRegistry(s,t,t.rollbackState);
     if(!equal(tree(s.install),t.originalInstall))fail('INSTALL_ROLLBACK_MISMATCH');
+    inspectRollbackProgress(s,t,io.plan(),io.receipts());
+    if(!settingsFinalized){
+      const finalSettings=settingsChanges.at(-1),before=suspension?.after??settingsHash;
+      const result=finalSettings?finalSettings.bytes:settingsCurrent,after=hash(result);
+      const indices=settingsChanges.map(({index})=>index);
+      if(suspension)indices.push(t.ops.indexOf(suspension));
+      t.rollbackFinalSettings={before,after,indices};saveTx(s,t);
+      if(after!==before)atomic(s.settings,result,before);
+      else if(hash(bytes(s.settings))!==before)fail('STALE_WRITE');
+    }else if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
+    for(const index of t.rollbackFinalSettings.indices)t.ops[index].status='undone';
     for(const child of t.renewals??[])child.status='rolledBack';t.status='rolledBack';saveTx(s,t);
   };
   if(o.rollbackOwner)await restore(o.rollbackOwner);
   else await withRegistryLock(s,restore,lockOptions(s,t));
   const lastSettingsBackup=t.rollbackSettingsBackups?.at(-1);
-  return record(s,'rollback',{ok:true,restoredOperations:changes.length,privateRootRetained:true,newPluginAgentsNotConverted:true,
+  return record(s,'rollback',{ok:true,restoredOperations:changes.length,privateRootRetained:true,projectedFiles:t.rollbackProjection.done,
     ...(lastSettingsBackup?{settingsBackup:lastSettingsBackup}:{})});
   }finally{disposeSignals();}
 }
