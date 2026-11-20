@@ -156,7 +156,7 @@ try{
    if(!client){
     clientVerified=false;client=new DaemonClient({url,clientId:'terminal-chat-coordinator',clientType:'cli',reconnect:{enabled:false}});const candidate=client;let wasConnected=false;
     unsubscribeConnection=client.subscribeConnectionStatus(status=>{if(client!==candidate)return;if(status.status==='connected')wasConnected=true;else if(wasConnected){wasConnected=false;if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}});
-    const nonce=mcpCurrent()?await mcp.connecting():undefined;await client.connect();clientVerified=compareVersions(client,log);if(!clientVerified)throw Object.assign(Error('Daemon version unavailable or mismatched'),{code:'DAEMON_VERSION_UNVERIFIED'});if(nonce!==undefined&&mcpCurrent()){await mcp.connected(nonce);if(!mcpCurrent())await mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}
+    const nonce=mcpCurrent()?await mcp.connecting():undefined;await client.connect();clientVerified=await compareVersions(client,log);if(!clientVerified)throw Object.assign(Error('Daemon version unavailable or mismatched'),{code:'DAEMON_VERSION_UNVERIFIED'});if(nonce!==undefined&&mcpCurrent()){await mcp.connected(nonce);if(!mcpCurrent())await mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}
    }
    const {terminals}=await client.listTerminals(),live=new Map(terminals.map(t=>[t.id,t]));
    if(offlineSince!==null){log('daemon-recovered',{offlineMs:Date.now()-offlineSince});log.flushCounts();offlineSince=null;retryMs=500;}
