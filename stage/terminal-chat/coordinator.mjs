@@ -81,6 +81,7 @@ async function hasLiveRegistration(){
 }
 const idleExitMs=Math.max(1000,Number(process.env.TERMINAL_CHAT_IDLE_EXIT_MS??1800000));
 try{
+ heartbeat=setInterval(async()=>{try{if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)throw Error('Coordinator lease replaced');const at=new Date();await fs.utimes(lock,at,at);}catch{stopped=true;mcpListenerReady=false;if(mcpStatusEnabled)void queueMcpStatus('unavailable','MCP_COORDINATOR_LEASE_LOST');try{mcpListener?.stopAccepting();}catch{}if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}},2000);
  let quarantined;
  let scanError;
  try{
@@ -98,7 +99,10 @@ try{
    try{if((await bindingsEvidence(directory)).length)state.unprovenBindings=true;}
    catch(error){state.unprovenBindings=true;scanError=error;}
   }else throw error;
-  if(state.unprovenBindings)await save();
+  if(state.unprovenBindings){
+   if(stopped||!await assertRegistryOwner())throw Error('Coordinator lease lost during bindings reconstruction');
+   await save();
+  }
  }
  if(state.unprovenBindings){
   let evidence=quarantined?[quarantined]:[];
@@ -154,7 +158,6 @@ try{
  }
  let directStartupPending=direct;
  if(!direct)await startSessionServices();
- heartbeat=setInterval(async()=>{try{if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)throw Error('Coordinator lease replaced');const at=new Date();await fs.utimes(lock,at,at);}catch{stopped=true;mcpListenerReady=false;if(mcpStatusEnabled)void queueMcpStatus('unavailable','MCP_COORDINATOR_LEASE_LOST');try{mcpListener?.stopAccepting();}catch{}if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}},2000);
  for(const [key,row] of Object.entries(state.bindings)){
   if(row?.managed!==true)Object.defineProperty(state.bindings,key,{value:Object.freeze(row),enumerable:true,writable:false,configurable:false});
  }

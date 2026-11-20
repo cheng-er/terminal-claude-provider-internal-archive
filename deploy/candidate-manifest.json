@@ -14,7 +14,7 @@
     "commands.mjs": "d0d89902e6d5d201bf4267920a4ae6aad1ecba61",
     "control.mjs": "9fccf135a8192dd1e7fceb9fdd370deae8241155",
     "coordinator-lease.mjs": "6d754f78bca9473c621e5960d8ae1d6fdbed030d",
-    "coordinator.mjs": "f8464c1d3f1af8b04bf9f5c7d69fdeccfb81d3ca",
+    "coordinator.mjs": "e13ec45ea5bdb8be7c29cbaf00e5f1c4a9759442",
     "delivery-receipt.mjs": "e4d3030837c0485654d1597b7e965f1172cbc4af",
     "delivery.mjs": "1b20640dab827d6ac9334260b47a0521f3858ea6",
     "deploy.mjs": "f79635c85eaabb1d6fa990266ac7b43ad1156787",
