@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const modules = new URL('../../stage/terminal-chat/legacy-history/', import.meta.url);
+const modules = new URL('../../stage/terminal-chat/server/legacy-history/', import.meta.url);
 const scratch = fileURLToPath(new URL('../../../runs/t4h1/', import.meta.url));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
