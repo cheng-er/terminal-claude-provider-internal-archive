@@ -51,7 +51,7 @@ function runtimeSettings(){
 const runtimeConfig=runtimeSettings();
 const directory=resolveBridgeRegistry(process.env.TERMINAL_CHAT_REGISTRY,runtimeConfig,import.meta.dirname);
 let terminalId,runId,regFile;
-let retiredMirror=['TERMINAL_CHAT_ID','TERMINAL_CHAT_RUN_ID','TERMINAL_CHAT_WORKSPACE'].some(name=>Object.hasOwn(process.env,name));
+let retiredMirror=['TERMINAL_CHAT_ID','TERMINAL_CHAT_RUN_ID','TERMINAL_CHAT_WORKSPACE'].some(name=>Boolean(process.env[name]));
 async function rejectsOpen(sid){
  if(retiredMirror)return true;
  if(!directory)return true;

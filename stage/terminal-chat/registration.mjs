@@ -26,6 +26,18 @@ export async function withRegistrationLock(directory,terminalId,work){
  if(!handle)throw Object.assign(Error('Registration lock busy'),{code:'REGISTER_LOCK_BUSY'});try{return await work();}finally{await handle.close();await fs.unlink(lock).catch(()=>{});}
 }
 export async function writeRegistration(directory,record){
+ if(record.managedAgentId!==undefined||record.managedSessionId!==undefined){
+  const conflict=()=>Object.assign(Error('REGISTER_IDENTITY_MISMATCH'),{code:'REGISTER_IDENTITY_MISMATCH'});
+  if(!validRegistrationId(record.managedAgentId)||!/^terminal-[a-zA-Z0-9-]+$/.test(record.managedSessionId??'')||
+     !validRegistrationId(record.runId)||!validRegistrationId(record.terminalId)||typeof record.workspaceId!=='string'||!record.workspaceId)throw conflict();
+  for(const run of [record.runId,undefined]){
+   let previous;
+   try{previous=JSON.parse(await fs.readFile(registrationPath(directory,record.terminalId,run),'utf8'));}
+   catch(e){if(e.code==='ENOENT')continue;throw e;}
+   if(previous?.managedAgentId!==record.managedAgentId||previous.managedSessionId!==record.managedSessionId||
+      previous.terminalId!==record.terminalId||previous.workspaceId!==record.workspaceId||run&&previous.runId!==run)throw conflict();
+  }
+ }
  if(record.runId)await atomicJson(registrationPath(directory,record.terminalId,record.runId),record);
  await atomicJson(registrationPath(directory,record.terminalId),record);
 }

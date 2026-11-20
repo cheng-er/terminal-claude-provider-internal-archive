@@ -41,7 +41,7 @@ function registry(t){
   const directory=ownRoot(t),source=path.resolve(import.meta.dirname,'../stage/terminal-chat');
   const spec={registry:directory,source,install:source,nodePath:process.execPath};
   const terminalId=randomUUID(),runId=randomUUID(),sessionId=randomUUID(),agentId=randomUUID(),sid='terminal-'+randomUUID();
-  const reg={v:1,terminalId,runId,sessionId,managedAgentId:agentId,managedSessionId:sid,transcriptPath:path.join(directory,'transcript.jsonl')};
+  const reg={v:1,terminalId,runId,sessionId,workspaceId:'wks_fixture',managedAgentId:agentId,managedSessionId:sid,transcriptPath:path.join(directory,'transcript.jsonl')};
   const binding={v:1,terminalId,runId,agentId,acpSessionId:sid,epoch:1,state:'running'};
   const resolve=name=>path.join(directory,name),read=name=>fs.readFileSync(resolve(name));
   const accepted=(...names)=>{

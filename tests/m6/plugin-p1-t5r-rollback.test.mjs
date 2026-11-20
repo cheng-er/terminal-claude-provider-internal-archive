@@ -17,7 +17,7 @@ function put(file,value){
   fs.mkdirSync(path.dirname(file),{recursive:true});
   fs.writeFileSync(file,typeof value==='string'?value:encode(value));
 }
-function setup(t){
+function setup(t,{unverified=false}={}){
   const s=fixture(t);
   const journal=path.join(s.evidence,'transaction.json');
   const registry=name=>path.join(s.registry,name);
@@ -25,7 +25,7 @@ function setup(t){
   const privateFile=name=>path.join(s.privateRoot,name);
   const ledger=registry('bindings.json');
   const add=(id,archived)=>{
-    const sid='terminal-'+id, agentId='agent-'+id, terminalId='pty-'+id, runId='run-'+id;
+    const sid='terminal-'+id, agentId='agent-'+id, terminalId=id==='independent'?id:'pty-'+id, runId='run-'+id;
     const sessionId=id==='a'?'00000000-0000-4000-8000-000000000001':'00000000-0000-4000-8000-000000000002';
     const reg={v:1,terminalId,runId,sessionId,managedAgentId:agentId,managedSessionId:sid,
       cwd:s.home,transcriptPath:path.join(s.home,'synthetic.jsonl'),startId:'start-'+id,workspaceId:'workspace',
@@ -39,9 +39,11 @@ function setup(t){
         metadata:{retained:[1,2],...(archived?{}:{pluginProviderPersistence:payload(id)})}},unrelated:{title:'kept'}});
   };
   add('a',true);
+  if(!unverified)add('independent',true);
+  const owner=unverified?'':'"managed":true,"agentId":"agent-independent","acpSessionId":"terminal-independent","runId":"run-independent",';
   const ledgerBytes='{\r\n  "v":1, "history" : [{"terminalId":"older","archived":true}],\r\n'+
     '  "bindings" : { "pty-a" : {"agentId":"agent-a","acpSessionId":"terminal-a","runId":"run-a","managed":true,"archived":true}, '+
-    '"independent" : {"archived":true,"unicode":"\\u0061","number":1e+2}  },\r\n  "unowned" : [ 1,2 ]\r\n}\r\n';
+    '"independent" : {'+owner+'"archived":true,"unicode":"\\u0061","number":1e+2}  },\r\n  "unowned" : [ 1,2 ]\r\n}\r\n';
   put(ledger,ledgerBytes);
   const originalRegistry=tree(s.registry);
   for(const [name,digest] of Object.entries(originalRegistry)){
@@ -90,6 +92,15 @@ test('rollback retains both sessions and unrelated bytes, then repeats without a
   assert.deepEqual(fs.readFileSync(f.journal),tx);
 });
 
+test('rollback blocks an unverified archived binding and preserves its original bytes',async t=>{
+  const f=setup(t,{unverified:true});
+  const before=tree(f.s.registry),journal=fs.readFileSync(f.journal);
+  await assert.rejects(f.preview(),{code:'ROLLBACK_GATE_BLOCKED'});
+  assert.deepEqual(tree(f.s.registry),before);
+  assert.equal(fs.readFileSync(f.ledger,'utf8'),f.ledgerBytes);
+  assert.deepEqual(fs.readFileSync(f.journal),journal);
+});
+
 test('unconfirmed direct launch blocks rollback with its receipts unchanged',async t=>{
   const f=setup(t);
   const started=f.privateFile('launch/run-b.started.json'), exit=f.privateFile('launch/run-b.exit.json');
@@ -120,7 +131,7 @@ test('confirmed receipt stays byte-identical and MCP keys stay outside the proje
 });
 
 test('a verified managed run can seed a missing legacy bindings ledger',async t=>{
-  const f=setup(t);
+  const f=setup(t,{unverified:true});
   fs.unlinkSync(f.ledger);
   await f.apply(await f.preview());
   verifyReaders(f);

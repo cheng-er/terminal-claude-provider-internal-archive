@@ -139,8 +139,17 @@ test('preflight requires verified frozen bytes and inactive owner and PTY for a 
   const accepted=inspectRegistry(f.directory,evidence);
   assert.equal(accepted.safe,true);
   assert.deepEqual(accepted.frozenLegacy,['ordinary']);
+  const ledger=file('delivery/old-run.json');
+  for(const state of ['queued','unknown','verifying']){
+    await atomicJson(ledger,{v:1,entries:[{state}]});
+    assert.equal(inspectRegistry(f.directory,evidence).safe,false);
+  }
+  await fs.unlink(ledger);
   await fs.appendFile(file('runs/old-run.json'),' ');
   assert.equal(inspectRegistry(f.directory,evidence).safe,false);
+  await fs.unlink(file('ordinary.json'));
+  await fs.unlink(file('bindings.json'));
+  assert.equal(inspectRegistry(f.directory).safe,false);
 });
 test('partial and conflicting managed identities cannot write a registration',async t=>{
   const f=await fixture(t), input=JSON.stringify({hook_event_name:'SessionStart',source:'startup',session_id:'s',cwd:f.root,transcript_path:path.join(f.root,'s.jsonl')});
@@ -155,4 +164,30 @@ test('partial and conflicting managed identities cannot write a registration',as
     await assert.rejects(fs.access(path.join(f.directory,'pty.json')),{code:'ENOENT'});
     await assert.rejects(fs.access(path.join(f.directory,'runs')),{code:'ENOENT'});
   }
+});
+
+test('unknown managed SID with an empty legacy ID reaches normal recovery without opening a terminal',async t=>{
+  const f=await fixture(t);
+  const sessionId='terminal-no-record';
+  const request={jsonrpc:'2.0',id:2,method:'session/load',params:{sessionId,cwd:f.root}};
+  const result=spawnSync(process.execPath,[path.join(stage,'bridge.mjs')],{
+    input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:10000,
+    env:{...f.env,PASEO_AGENT_ID:'managed-agent',TERMINAL_CHAT_ID:'',TERMINAL_CHAT_REGISTRY:f.directory}
+  });
+  assert.deepEqual([result.status,result.stderr],[0,'']);
+  const rows=result.stdout.trim().split(/\r?\n/).map(JSON.parse);
+  assert.ok(rows.find(row=>row.id===2)?.result?.configOptions);
+  assert.ok(rows.some(row=>row.params?.update?.content?.text?.includes('找不到这个对话原来的 Claude 会话记录，没有启动终端')));
+  for(const key of ['intents','launch'])await assert.rejects(fs.access(path.join(f.directory,key)),{code:'ENOENT'});
+});
+
+test('managed publication cannot overwrite an ordinary run with a colliding ID',async t=>{
+  const f=await fixture(t);
+  const original={v:1,terminalId:'ordinary',workspaceId:'ws',runId:'same-run',sessionId:'old',ended:true};
+  await writeRegistration(f.directory,original);
+  const run=path.join(f.directory,'runs/same-run.json'),before=await fs.readFile(run);
+  const managed={...original,terminalId:'managed-pty',managedAgentId:'owner',managedSessionId:'terminal-one',sessionId:'new',ended:false};
+  await assert.rejects(writeRegistration(f.directory,managed),{code:'REGISTER_IDENTITY_MISMATCH'});
+  assert.deepEqual(await fs.readFile(run),before);
+  await assert.rejects(fs.access(path.join(f.directory,'managed-pty.json')),{code:'ENOENT'});
 });
