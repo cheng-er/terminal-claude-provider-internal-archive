@@ -32,18 +32,23 @@ import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
 import {traditionalConfigOptions,confirmTraditionalConfig} from './traditional-config.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
 import {MCP_UPSTREAM_TIMEOUT,paseoMcpReadiness,readMcpObservation,validMcpToolName} from './native-mcp-observation.mjs';
-const insideInstall=p=>{const rel=path.relative(import.meta.dirname,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
+const insideInstall=(p,installDirectory)=>{const rel=path.relative(installDirectory,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
+export function resolveBridgeRegistry(explicit, runtime, installDirectory){
+ return explicit?(path.isAbsolute(explicit)&&!insideInstall(explicit,installDirectory)?explicit:null):runtime?.registry??null;
+}
+
+if(import.meta.main??(process.argv[1]!==undefined&&path.resolve(process.argv[1])===import.meta.filename)){
 function runtimeSettings(){
  const parent=path.dirname(import.meta.dirname),files=[];
  if(process.env.TERMINAL_CHAT_RUNTIME)files.push(process.env.TERMINAL_CHAT_RUNTIME);
  files.push(path.join(parent,'terminal-chat-state','terminal-chat-runtime.json'),path.join(parent,'terminal-chat-runtime.json'),path.join(import.meta.dirname,'terminal-chat-runtime.json'));
- for(const file of files){try{const c=JSON.parse(fs.readFileSync(file,'utf8'));if(typeof c.registry==='string'&&path.isAbsolute(c.registry)&&!insideInstall(c.registry))return c;}catch{}}
+ for(const file of files){try{const c=JSON.parse(fs.readFileSync(file,'utf8'));if(typeof c.registry==='string'&&path.isAbsolute(c.registry)&&!insideInstall(c.registry,import.meta.dirname))return c;}catch{}}
  return null;
 }
 // The install directory is never a registry default: without an explicit or
 // runtime-derived absolute location there is nothing to bind and nothing is written.
 const runtimeConfig=runtimeSettings();
-const directory=process.env.TERMINAL_CHAT_REGISTRY?(path.isAbsolute(process.env.TERMINAL_CHAT_REGISTRY)&&!insideInstall(process.env.TERMINAL_CHAT_REGISTRY)?process.env.TERMINAL_CHAT_REGISTRY:null):runtimeConfig?.registry??null;
+const directory=resolveBridgeRegistry(process.env.TERMINAL_CHAT_REGISTRY,runtimeConfig,import.meta.dirname);
 let terminalId=process.env.TERMINAL_CHAT_ID;
 let runId=process.env.TERMINAL_CHAT_RUN_ID;
 if(runId&&!/^[a-zA-Z0-9_-]{1,128}$/.test(runId))throw Error('Invalid run binding');
@@ -571,3 +576,4 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  let closeCode=0;
  try{await managed?.closeDirect();}catch(error){closeCode=error.code==='DIRECT_MCP_EXIT_UNCONFIRMED'?73:1;}
  await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();await log.flushCounts();process.exit(closeCode);});
+}

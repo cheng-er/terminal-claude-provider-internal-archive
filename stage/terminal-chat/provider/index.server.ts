@@ -1,4 +1,5 @@
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
+import type {ProviderEvent} from '@getpaseo/plugin/server/provider';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
 import {bridgeConnector} from './server/transport.mjs';
@@ -58,8 +59,19 @@ export default function contribute(server) {
             return;
           }
           if (input.type === 'session.close') {
-            try { await session.connection.send(input); }
-            finally { session.approvals.close(); session.unsubscribe(); sessions.delete(input.sessionId); }
+            let settle: () => void = () => {};
+            const acknowledged = new Promise<void>(resolve => { settle = resolve; });
+            const unsubscribeAck = session.connection.onEvent((event: ProviderEvent) => {
+              if ((event.type === 'request.completed' || event.type === 'request.failed') &&
+                  event.requestId === input.requestId) settle();
+            });
+            try {
+              await session.connection.send(input);
+              await acknowledged;
+            } finally {
+              unsubscribeAck(); session.approvals.close(); session.unsubscribe();
+              session.binding.close(); sessions.delete(input.sessionId);
+            }
             return;
           }
           if (input.type === 'session.prompt') {

@@ -21,12 +21,18 @@ test('Paseo compiles staged settings, gates activation and derives the four writ
   const stage = path.resolve(import.meta.dirname,'../../stage/terminal-chat');
   const {writeTrustedRootsLocator} = await import('../../deploy/write-trusted-roots.mjs');
   const {stagePlugin} = await import(pathToFileURL(path.join(stage,'tools/stage-plugin.mjs')));
+  const {resolveBridgeRegistry} = await import(pathToFileURL(path.join(stage,'bridge.mjs')));
+  const {resolveCoordinatorRuntimeFile} = await import(pathToFileURL(path.join(stage,'coordinator.mjs')));
+  const {resolveTlsPaths} = await import(pathToFileURL(path.join(stage,'native-mcp-registry-tls.mjs')));
+  assert.equal(typeof resolveBridgeRegistry,'function');
+  assert.equal(typeof resolveCoordinatorRuntimeFile,'function');
+  assert.equal(typeof resolveTlsPaths,'function');
   const asar = 'C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/plugins';
   const {compileDirectoryPlugin} = await import(pathToFileURL(path.join(asar,'compiler-build.js')));
   const {evaluateBundle} = await import(pathToFileURL(path.join(asar,'bundle-evaluator.js')));
   const root = fs.mkdtempSync(path.join(fixtures,'t3c-settings-'));
   const plugin = path.join(root,'plugin');
-  const state = path.join(root,'state'), registry = path.join(state,'registry');
+  const state = path.join(root,'writer-state'), registry = path.join(root,'registry');
   const privateRoot = path.join(root,'renamed-837');
   const tlsId = '50bc837c-cb57-4749-ba57-9cca0e6a6ef9';
   const runtime = path.join(registry,'terminal-chat-runtime.json');
@@ -44,11 +50,11 @@ test('Paseo compiles staged settings, gates activation and derives the four writ
   }
   try {
     let result = await load();
-    assert.equal(result.providers.length,0);
+    assert.equal(result.providers.length,1);
     assert.equal((await result.handlers.get('settings.runtime.candidates')({})).status,'probe_failed');
-    fs.writeFileSync(runtime,JSON.stringify({registry,stateRoot:state,trustedPluginRoot:plugin,
+    fs.writeFileSync(runtime,JSON.stringify({registry,stateRoot:path.join(root,'unrelated-state'),trustedPluginRoot:plugin,
       nativeMcpPrivateRoot:privateRoot,nativeMcpTlsRef:{id:tlsId}}));
-    await writeTrustedRootsLocator(plugin,runtime);
+    await writeTrustedRootsLocator(plugin,runtime,{stateRoot:state});
     result = await load();
     assert.equal(result.providers.length,1);
     const outside = path.join(root,'outside','renamed-837');
@@ -69,9 +75,11 @@ test('Paseo compiles staged settings, gates activation and derives the four writ
       "export default function contribute(server) { server.roots(runtime.protectedRoots); return ()=>{}; }",
     ].join('\n'));
     const {serverBundle} = await compileDirectoryPlugin(plugin,'0.16.2');
-    const actual = JSON.parse(fs.readFileSync(runtime,'utf8'));
-    const writerRoots = [actual.nativeMcpPrivateRoot,actual.registry,path.dirname(actual.registry),
-      path.dirname(path.join(actual.nativeMcpPrivateRoot,actual.nativeMcpTlsRef.id,'ca.pem'))];
+    const actual = JSON.parse(fs.readFileSync(resolveCoordinatorRuntimeFile(undefined,registry),'utf8'));
+    const writerRegistry = resolveBridgeRegistry(undefined,actual,stage);
+    assert.equal(resolveBridgeRegistry(registry,actual,stage),writerRegistry);
+    const tls = resolveTlsPaths(actual.nativeMcpPrivateRoot,actual.nativeMcpTlsRef.id);
+    const writerRoots = [tls.privateRoot,writerRegistry,state,tls.directory];
     evaluateBundle(serverBundle)({roots:roots=>assert.deepEqual(roots,writerRoots)});
     const location = path.join(plugin,'server','trusted-roots-location.ts');
     const savedLocation = fs.readFileSync(location);
@@ -82,7 +90,7 @@ test('Paseo compiles staged settings, gates activation and derives the four writ
     fs.linkSync(location,link);
     try {
       assert.equal((await loadRoots()).roots,null);
-      await assert.rejects(writeTrustedRootsLocator(plugin,runtime),/TRUSTED_ROOTS_LINK/);
+      await assert.rejects(writeTrustedRootsLocator(plugin,runtime,{stateRoot:state}),/TRUSTED_ROOTS_LINK/);
     } finally {
       fs.unlinkSync(link);
     }
@@ -99,6 +107,7 @@ test('Paseo compiles staged settings, gates activation and derives the four writ
     const {stateRoot,trustedPluginRoot,...oldWriter} = actual;
     fs.writeFileSync(runtime,JSON.stringify(oldWriter));
     await writeTrustedRootsLocator(plugin,runtime,{stateRoot:state});
+    assert.equal(JSON.parse(fs.readFileSync(path.join(registry,'terminal-chat-protected-roots.json'),'utf8')).stateRoot,state);
     assert.deepEqual((await loadRoots()).roots,writerRoots);
     const prep = path.join(root,'prestage');
     fs.mkdirSync(path.join(prep,'server'),{recursive:true});

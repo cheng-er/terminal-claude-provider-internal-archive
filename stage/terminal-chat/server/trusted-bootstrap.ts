@@ -33,7 +33,7 @@ function readOrdinary(file: unknown) {
 
 const tlsId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
-function trustedRuntime() {
+export function resolveTrustedRuntime() {
   try {
     const content = readOrdinary(file);
     if (!content) return null;
@@ -49,7 +49,7 @@ function trustedRuntime() {
     const writer = companion ? JSON.parse(runtimeContent) : description;
     if (!writer || typeof writer !== 'object') return null;
     const {nativeMcpPrivateRoot, registry, nativeMcpTlsRef} = writer;
-    const state = writer.stateRoot ?? (companion ? description.stateRoot : null);
+    const state = companion ? description.stateRoot : writer.stateRoot;
     if (!absolute(nativeMcpPrivateRoot) || !absolute(registry) || !absolute(state)) return null;
     const rtPath = companion ? description.runtimeFile : file;
     if (path.dirname(path.resolve(rtPath)).toLowerCase() !== path.resolve(registry).toLowerCase()) return null;
@@ -63,4 +63,6 @@ function trustedRuntime() {
   }
 }
 
-export const runtime = Object.freeze(trustedRuntime() ?? {runtimeFile:null, registry:null, protectedRoots:null});
+export const runtime = Object.freeze({
+  get protectedRoots() { return resolveTrustedRuntime()?.protectedRoots ?? null; },
+});

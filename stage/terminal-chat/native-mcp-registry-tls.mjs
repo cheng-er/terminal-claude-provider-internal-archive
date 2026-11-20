@@ -109,6 +109,11 @@ function verifyStored(ref,result,policy,baseline,expectedSid){
  if(identity.leafSpkiSha256!==parsed.leafSpkiSha256||identity.caNotBefore!==parsed.caNotBefore||identity.caNotAfter!==parsed.caNotAfter||identity.leafNotBefore!==parsed.leafNotBefore||identity.leafNotAfter!==parsed.leafNotAfter)throw fail('MCP_TLS_CORRUPT');
  return {identity:Object.freeze({version:1,registryPath:identity.registryPath,registryDevice:identity.registryDevice,registryInode:identity.registryInode,ownerSid:identity.ownerSid,caSha256:identity.caSha256,leafSha256:identity.leafSha256,leafSpkiSha256:identity.leafSpkiSha256,caNotBefore:identity.caNotBefore,caNotAfter:identity.caNotAfter,leafNotBefore:identity.leafNotBefore,leafNotAfter:identity.leafNotAfter}),keyPem,certPem,caPem};
 }
+export function resolveTlsPaths(privateRoot,id){
+ const directory=path.join(privateRoot,id);
+ return {privateRoot,directory,caPath:path.join(directory,'ca.pem'),certPath:path.join(directory,'cert.pem')};
+}
+
 export function createRegistryTlsNamespace({directory,privateRoot,windowsAcl,tlsVerification}){
  const policy=parseTlsVerification(tlsVerification);
  if(policy&&process.platform!=='win32')throw fail('MCP_TLS_PLATFORM_UNSUPPORTED');
@@ -149,7 +154,8 @@ export function createRegistryTlsNamespace({directory,privateRoot,windowsAcl,tls
   if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
   const before=windowsAcl({operation:'read',root:privateRoot,id,names:fileNames,exact:true}),beforeStored=verifyStored(ref,before,activePolicy,baseline,sid);
   if(!sameStored(initialStored,beforeStored))throw fail('MCP_TLS_CORRUPT');
-  opensslVerify(path.join(privateRoot,id,'ca.pem'),path.join(privateRoot,id,'cert.pem'));
+  const {caPath,certPath}=resolveTlsPaths(privateRoot,id);
+  opensslVerify(caPath,certPath);
   const after=windowsAcl({operation:'read',root:privateRoot,id,names:fileNames,exact:true}),afterStored=verifyStored(ref,after,activePolicy,baseline,sid);
   if(!sameStored(beforeStored,afterStored)||afterStored.keyPem!==materials.keyPem||afterStored.certPem!==materials.certPem||afterStored.caPem!==materials.caPem)throw fail('MCP_TLS_CORRUPT');
   if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
@@ -165,11 +171,12 @@ export function createRegistryTlsNamespace({directory,privateRoot,windowsAcl,tls
   if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
   const before=windowsAcl({operation:'read',root:privateRoot,id:currentRef.id,names:fileNames,exact:true}),beforeStored=verifyStored(currentRef,before,activePolicy,baseline);
   if(!sameStored(initialStored,beforeStored))throw fail('MCP_TLS_CORRUPT');
-  opensslVerify(path.join(privateRoot,currentRef.id,'ca.pem'),path.join(privateRoot,currentRef.id,'cert.pem'));
+  const {caPath,certPath}=resolveTlsPaths(privateRoot,currentRef.id);
+  opensslVerify(caPath,certPath);
   const after=windowsAcl({operation:'read',root:privateRoot,id:currentRef.id,names:fileNames,exact:true}),afterStored=verifyStored(currentRef,after,activePolicy,baseline);
   if(!sameStored(beforeStored,afterStored))throw fail('MCP_TLS_CORRUPT');
   if(!samePhysical(baseline,physicalRegistry()))throw fail('MCP_TLS_REGISTRY_MISMATCH');
-  return trust?Object.freeze({caPath:path.join(privateRoot,currentRef.id,'ca.pem'),caSha256:afterStored.identity.caSha256,leafSpkiSha256:afterStored.identity.leafSpkiSha256,identity:afterStored.identity}):Object.freeze({keyPem:afterStored.keyPem,certPem:afterStored.certPem,caPem:afterStored.caPem,identity:afterStored.identity});
+  return trust?Object.freeze({caPath,caSha256:afterStored.identity.caSha256,leafSpkiSha256:afterStored.identity.leafSpkiSha256,identity:afterStored.identity}):Object.freeze({keyPem:afterStored.keyPem,certPem:afterStored.certPem,caPem:afterStored.caPem,identity:afterStored.identity});
  }
  return Object.freeze({
   provision,

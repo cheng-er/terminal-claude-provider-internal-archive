@@ -1,16 +1,15 @@
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
-import type {ProviderEvent} from '@getpaseo/plugin/server/provider';
+import {negotiateProviderCapabilities, PROVIDER_PROTOCOL_VERSION} from '@getpaseo/plugin/server/provider';
+import type {ProviderConnection, ProviderConnectRequest, ProviderEvent} from '@getpaseo/plugin/server/provider';
 import {registerHostSettings} from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
 import {bridgeConnector} from './server/transport.mjs';
 import {ApprovalCards, approvalConnector} from './server/approval.mjs';
-import {runtime} from './server/trusted-bootstrap';
+import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
 
 export default function contribute(server) {
-  const settings = registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
-  if (!settings.available || !runtime.runtimeFile || !runtime.registry) return () => {};
-  const trustedEnv = {TERMINAL_CHAT_RUNTIME: runtime.runtimeFile, TERMINAL_CHAT_REGISTRY: runtime.registry};
+  registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
   server.registerProvider({
     id: 'terminal-claude',
     label: '终端 Claude',
@@ -18,8 +17,10 @@ export default function contribute(server) {
     // Configure agents.providers.terminal-claude.command with node and the
     // absolute bridge.mjs path. Paseo resolves the command and owns its env.
     command: ['node'],
-    async connect(request) {
-      const trustedRequest = {...request, launch: {...request.launch, env: {...request.launch.env, ...trustedEnv}}};
+    async connect(request: ProviderConnectRequest) {
+      if (!request.versions.includes(PROVIDER_PROTOCOL_VERSION)) throw Error('ACP adapter requires provider protocol 1');
+      const launch = request.launch;
+      if (!launch) throw Error('Terminal Claude launch is unavailable');
       let receive = () => {};
       const options = {
         id: 'terminal-claude', label: '终端 Claude', command: ['node'],
@@ -29,20 +30,41 @@ export default function contribute(server) {
           }
         }}],
       };
-      const catalog = await runAcpProvider(options).connect(trustedRequest);
       const listeners = new Set();
       const sessions = new Map();
       const emit = event => listeners.forEach(listener => listener(event));
-      const unsubscribeCatalog = catalog.onEvent(emit);
+      let catalog: Promise<ProviderConnection> | undefined;
+      let unsubscribeCatalog: (() => void) | undefined;
       const aggregate = {
-        version: catalog.version,
-        capabilities: catalog.capabilities,
+        version: PROVIDER_PROTOCOL_VERSION,
+        capabilities: negotiateProviderCapabilities(request.capabilities,
+          ['prompt.message','prompt.command','prompt.image','session.configure','session.persistence','permission']),
         onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
         async send(input) {
-          if (input.type === 'session.open') {
+          if (input.type === 'session.open' || !('sessionId' in input)) {
+            const trusted = resolveTrustedRuntime();
+            if (!trusted) {
+              if (input.type === 'catalog') {
+                emit({type:'catalog', requestId:input.requestId, catalog:{models:[], modes:[]}});
+              } else {
+                emit({type:'request.failed', requestId:input.requestId,
+                  error:{code:'TRUSTED_ROOTS_UNAVAILABLE', message:'受信运行目录不可用（TRUSTED_ROOTS_UNAVAILABLE）'}});
+              }
+              return;
+            }
+            const trustedEnv = {TERMINAL_CHAT_RUNTIME:trusted.runtimeFile, TERMINAL_CHAT_REGISTRY:trusted.registry};
+            const trustedRequest = {...request, launch:{...launch, env:{...launch.env, ...trustedEnv}}};
+            if (!('sessionId' in input)) {
+              catalog ??= runAcpProvider(options).connect(trustedRequest).then(connection => {
+                unsubscribeCatalog = connection.onEvent(emit);
+                return connection;
+              }).catch(error => {catalog = undefined; throw error;});
+              await (await catalog).send(input);
+              return;
+            }
             if (sessions.has(input.sessionId)) throw Error('Session already open');
             // A dedicated mode selection outranks the pre-D5 settings.mode alias.
-            const env = {...request.launch.env, ...input.config.env};
+            const env = {...launch.env, ...input.config.env};
             if (!env.TERMINAL_CHAT_ID && Object.hasOwn(input.config.settings ?? {}, 'mode')) {
               const {mode: legacyMode, ...settings} = input.config.settings;
               input = {...input, config: {...input.config, mode: input.config.mode ?? legacyMode, settings}};
@@ -63,7 +85,6 @@ export default function contribute(server) {
             await connection.send(input);
             return;
           }
-          if (!('sessionId' in input)) {await catalog.send(input); return;}
           const session = sessions.get(input.sessionId);
           if (!session) throw Error('Unknown terminal session');
           if (input.type === 'session.permission') {
@@ -90,9 +111,11 @@ export default function contribute(server) {
           }
         },
         async close() {
-          unsubscribeCatalog();
           for (const session of sessions.values()) {session.approvals.close(); session.unsubscribe(); session.binding.close();}
-          await Promise.all([catalog.close(), ...[...sessions.values()].map(async session=>{await session.connection.close();await session.connector.shutdown();})]);
+          await Promise.all([
+            catalog?.then(connection => {unsubscribeCatalog?.(); return connection.close();}),
+            ...[...sessions.values()].map(async session=>{await session.connection.close();await session.connector.shutdown();}),
+          ]);
           sessions.clear(); listeners.clear();
         },
       };

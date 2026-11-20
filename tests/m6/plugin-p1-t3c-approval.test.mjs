@@ -53,11 +53,24 @@ test('wrong session, run, request or revision cannot withdraw or answer a card',
   for (const changed of [{sessionId:'another'},{runId:'run-b'},{requestId:'other'},{questionIndex:1}]) {
     cards.receive(withdraw, {...card,...changed});
   }
-  await cards.answer({sessionId:'boundary',permissionId:'bad',response:{behavior:'allow'}});
-  await cards.answer({sessionId:'foreign',permissionId:events[0].request.id,response:{behavior:'allow'}});
+  await assert.rejects(cards.answer({sessionId:'boundary',permissionId:'bad',response:{behavior:'allow'}}),/Unknown ACP permission/);
+  await assert.rejects(cards.answer({sessionId:'foreign',permissionId:events[0].request.id,response:{behavior:'allow'}}),/Unknown ACP permission/);
   assert.equal(events.length,1);
   assert.equal(replies.length,0);
   assert.ok(diagnostics.length > 0);
+});
+
+test('retired run and settled-card replays leave distinct diagnostic codes', async () => {
+  // Takeover changes run IDs, and the hook allocates a new revision for every card.
+  const {cards,events,diagnostics}=await fixture();
+  const permissionId=events[0].request.id;
+  cards.receive(withdraw,card);
+  cards.receive(show,{...card,toolCall,options});
+  cards.receive('_terminal_chat/permission_bind',{...card,runId:'run-b'});
+  cards.receive('_terminal_chat/permission_bind',card);
+  await cards.answer({sessionId:'boundary',permissionId,response:{behavior:'allow'}});
+  assert.deepEqual(diagnostics,['APPROVAL_SETTLED_REPLAY','APPROVAL_RETIRED_RUN']);
+  assert.equal(events.length,2);
 });
 
 test('deny cancels the original question and invalid actions leave it pending', async () => {

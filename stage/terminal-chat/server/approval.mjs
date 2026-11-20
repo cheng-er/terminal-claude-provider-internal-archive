@@ -41,12 +41,11 @@ export class ApprovalCards {
     }
     if (method === bind) {
       if (this.retiredRuns.has(params.runId)) {
-        this.diagnostic('APPROVAL_BINDING_MISMATCH');
+        this.diagnostic('APPROVAL_RETIRED_RUN');
       } else if (params.runId !== this.runId) {
         if (this.runId) this.retiredRuns.add(this.runId);
         for (const id of this.pending.keys()) this.resolve(id);
         this.runId = params.runId;
-        this.seen.clear();
       }
       return true;
     }
@@ -69,7 +68,10 @@ export class ApprovalCards {
       this.diagnostic('APPROVAL_INVALID_CARD');
       return true;
     }
-    if (this.seen.has(id)) return true;
+    if (this.seen.has(id)) {
+      if (!this.pending.has(id)) this.diagnostic('APPROVAL_SETTLED_REPLAY');
+      return true;
+    }
     this.seen.add(id);
     const binding = {sessionId:params.sessionId, runId:params.runId, requestId:params.requestId, questionIndex:params.questionIndex};
     this.pending.set(id, {binding, options, answering:false});
@@ -85,10 +87,11 @@ export class ApprovalCards {
 
   async answer({sessionId, permissionId, response}) {
     const card = this.pending.get(permissionId);
-    if (sessionId !== this.sessionId || !card || !this.send) {
+    if (sessionId !== this.sessionId || !this.seen.has(permissionId)) {
       this.diagnostic('APPROVAL_UNKNOWN_REQUEST');
-      return;
+      throw Error('Unknown ACP permission');
     }
+    if (!card || !this.send) return;
     if (card.answering) return;
     const choice = response.selectedActionId === undefined
       ? card.options.find(o => behavior(o) === response.behavior)

@@ -30,17 +30,15 @@ async function ordinary(file, {missing = false} = {}) {
 }
 
 export async function writeTrustedRootsLocator(pluginRoot, runtimeFile, {stateRoot, certificateRoot} = {}) {
-  if (!path.isAbsolute(pluginRoot) || [stateRoot, certificateRoot].some(root => root !== undefined && !path.isAbsolute(root))) {
+  if (!path.isAbsolute(pluginRoot) || typeof stateRoot !== 'string' || !path.isAbsolute(stateRoot) ||
+      (certificateRoot !== undefined && !path.isAbsolute(certificateRoot))) {
     throw Error('TRUSTED_ROOTS_PATH');
   }
   const runtime = await ordinary(runtimeFile);
+  JSON.parse(await fs.readFile(runtime,'utf8'));
   const location = await ordinary(path.join(pluginRoot,'server','trusted-roots-location.ts'), {missing:true});
-  const runtimeDescription = JSON.parse(await fs.readFile(runtime,'utf8'));
-  let file = runtime;
-  if (runtimeDescription.trustedPluginRoot !== pluginRoot || stateRoot !== undefined || certificateRoot !== undefined) {
-    file = await ordinary(path.join(path.dirname(runtime),'terminal-chat-protected-roots.json'), {missing:true});
-    await atomicJson(file,{kind:'terminal-chat-protected-roots',runtimeFile:runtime,pluginRoot,stateRoot,certificateRoot});
-  }
+  const file = await ordinary(path.join(path.dirname(runtime),'terminal-chat-protected-roots.json'), {missing:true});
+  await atomicJson(file,{kind:'terminal-chat-protected-roots',runtimeFile:runtime,pluginRoot,stateRoot,certificateRoot});
   const temp = location+'.'+randomUUID()+'.tmp';
   try {
     await fs.writeFile(temp,`export const description = ${JSON.stringify(file)};\n`,{flag:'wx'});
