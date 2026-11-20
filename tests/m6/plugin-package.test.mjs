@@ -29,7 +29,7 @@ test('manifest lives at the plugin root with the exact host version and provider
   assert.ok(fs.statSync(path.join(stage, 'provider/paseo-plugin.json')).isFile());
   assert.equal(manifest.id, 'terminal-claude-provider');
   assert.equal(manifest.name, '终端 Claude');
-  assert.deepEqual(manifest.requirements, {paseo: '0.16.2'});
+  assert.deepEqual(manifest.requirements, {paseo: '>=0.16.2 <0.17.0'});
   assert.equal(fs.existsSync(path.join(plugin, 'provider/paseo-plugin.json')), false);
   assert.ok(fs.statSync(path.join(plugin, 'index.server.ts')).isFile());
   assert.ok(fs.statSync(path.join(plugin, 'provider/icon.svg')).isFile());
