@@ -3,15 +3,20 @@ import {randomUUID} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
-import {execFileSync,spawn} from 'node:child_process';
+import childProcess,{execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {syncBuiltinESMExports} from 'node:module';
+import {setTimeout as pause} from 'node:timers/promises';
 
 const subject=()=>import('../../stage/terminal-chat/direct-mcp.mjs');
-const setup=async context=>{
+const setup=async (context,{beforeRemove}={})=>{
  const base=path.resolve(process.env.PLUGIN_P1_TEST_ROOT??path.join(import.meta.dirname,'../../../runs/t3a/fixtures'));
  await fs.mkdir(base,{recursive:true});
  const folder=await fs.mkdtemp(path.join(base,'direct-mcp-'));
- context.after(()=>fs.rm(folder,{recursive:true,force:true}));
+ context.after(async()=>{
+  await beforeRemove?.();
+  await fs.rm(folder,{recursive:true,force:true});
+ });
  return path.join(folder,'private');
 };
 const upstream=marker=>({url:'http://127.0.0.1:31741/mcp/agents?callerAgentId=agent',headers:{authorization:marker,'x-example':'example'}});
@@ -136,9 +141,9 @@ const run={runId:'fixture-run',agentId:'fixture-agent'};
 const exit={...run,pid:1729,exitedAt:'2026-11-19T08:00:00.000Z'};
 const url='ws://127.0.0.1:31741/ws';
 const servers=marker=>[{name:'paseo',type:'http',url:'http://127.0.0.1:31741/mcp/agents?callerAgentId='+run.agentId,headers:[{name:'authorization',value:marker}]}];
-async function bridgeFixture(context){
+async function bridgeFixture(context,options){
  const {ManagedBridge}=await import('../../stage/terminal-chat/managed-bridge.mjs');
- const root=await setup(context),directory=path.join(path.dirname(root),'registry'),runtimeFile=path.join(directory,'runtime.json');
+ const root=await setup(context,options),directory=path.join(path.dirname(root),'registry'),runtimeFile=path.join(directory,'runtime.json');
  const runtime={managedEnabled:true,nativeMcpPrivateRoot:root,registry:directory,url,claudePath:process.execPath};
  await fs.mkdir(directory,{recursive:true});
  const put=(file,row)=>fs.writeFile(path.join(directory,file),JSON.stringify(row));
@@ -150,9 +155,9 @@ async function bridgeFixture(context){
  return {root,directory,runtime,runtimeFile,put,bridge:new ManagedBridge({directory,runtimeFile,log:()=>{},directMcp:true})};
 }
 
-async function ownerFixture(context){
+async function ownerFixture(context,options){
  const {ManagedOwner,managedPath}=await import('../../stage/terminal-chat/managed-owner.mjs');
- const fixture=await bridgeFixture(context),{prepareDirectOpen}=await subject();
+ const fixture=await bridgeFixture(context,options),{prepareDirectOpen}=await subject();
  const {root,directory,put,runtime}=fixture,ref=prepareDirectOpen(root,sessionId,upstream(randomUUID()));
  const binding={...run,acpSessionId:sessionId,state:'running',epoch:1,terminalId:'fixture-terminal',directMcp:ref};
  const intent={...binding,activateRequest:randomUUID()};
@@ -233,6 +238,198 @@ test('返工1 deletion via managed owner stop removes the key only after exit',a
  await stopped;
  await assert.rejects(fs.stat(ref.path),{code:'ENOENT'});
 });
+
+test('返工1 close verifies and removes a key shared by binding and intent only once',async context=>{
+ const {bridge,root,directory,put}=await bridgeFixture(context);
+ await bridge.open(sessionId,path.dirname(root),false,{mcpServers:servers(randomUUID())});
+ const ref=bridge.intent.directMcp;
+ for(const folder of ['managed','launch'])await fs.mkdir(path.join(directory,folder));
+ await put('managed/'+sessionId+'.json',{...run,acpSessionId:sessionId,directMcp:ref});
+ await put('launch/'+run.runId+'.exit.json',exit);
+ const original=childProcess.execFileSync;
+ let removals=0;
+ const intercepted=context.mock.method(childProcess,'execFileSync',(program,args,options)=>{
+  if(args.includes('-EncodedCommand')&&options.input&&JSON.parse(options.input).operation==='direct-remove')removals++;
+  return original(program,args,options);
+ });
+ syncBuiltinESMExports();
+ try{await bridge.closeDirect();}finally{intercepted.mock.restore();syncBuiltinESMExports();}
+ await assert.rejects(fs.stat(ref.path),{code:'ENOENT'});
+ assert.equal(removals,1);
+});
+
+const probeError='DIRECT_MCP_PROCESS_PROBE_FAILED';
+const fixtureCreation='134134560000000000';
+async function until(label,read){
+ const deadline=Date.now()+5000;
+ do{
+  const result=await read();
+  if(result)return result;
+  await pause(20);
+ }while(Date.now()<deadline);
+ assert.fail(label);
+}
+async function directLauncherFixture(context,scenario){
+ let stopLauncher;
+ const fixture=await ownerFixture(context,{beforeRemove:()=>stopLauncher?.()});
+ const {root,directory,runtimeFile,binding,ref,put}=fixture;
+ const marker=path.join(directory,'launch',run.runId);
+ const jobFile=marker+'.json',dummy=marker+'.mjs',stop=marker+'.stop',recover=marker+'.recover';
+ const cwd=import.meta.dirname,workspaceId='fixture-workspace';
+ const bound={...binding,cwd,workspaceId,terminalWorkspaceId:workspaceId};
+ await put('managed/'+sessionId+'.json',bound);
+ await fs.writeFile(dummy,`import fs from 'node:fs';
+const timer=setInterval(()=>{
+ if(!fs.existsSync(${JSON.stringify(jobFile)})||fs.existsSync(${JSON.stringify(stop)})){
+  clearInterval(timer);
+  process.exitCode=17;
+ }
+},20);
+`);
+ const env={PASEO_AGENT_ID:run.agentId,PASEO_AGENT_CWD:cwd,PASEO_TERMINAL_ID:binding.terminalId,PASEO_WORKSPACE_ID:workspaceId};
+ const job={...bound,registry:directory,runtimeFile,paseoCli:{program:process.execPath},args:[dummy],
+  program:scenario==='spawn-fail'?path.join(cwd,'missing.exe'):process.execPath,
+  nativeIdentity:{version:1,...run,cwd,workspaceId,acpSessionId:sessionId,env}};
+ await fs.writeFile(jobFile,JSON.stringify(job));
+ const hook=`import fs from 'node:fs';
+import cp from 'node:child_process';
+import {syncBuiltinESMExports} from 'node:module';
+const scenario=${JSON.stringify(scenario)},recover=${JSON.stringify(recover)};
+const originalSync=cp.execFileSync,original=cp.execFile;
+const probe=args=>args.at(-1)?.includes('$row=Get-Process -Id ');
+let attempts=0;
+function command(){
+ attempts++;
+ process.stderr.write('fixture-probe\\n');
+ if(scenario==='hang')return 'setTimeout(()=>{},4000)';
+ if((scenario==='retry'&&attempts>1)||fs.existsSync(recover))return 'console.log('+JSON.stringify('{"createdAt":"${fixtureCreation}"}')+')';
+ return 'process.exitCode=1';
+}
+cp.execFileSync=(file,args,options)=>probe(args)?originalSync(process.execPath,['-e',command()],options):originalSync(file,args,options);
+cp.execFile=(file,args,options,callback)=>probe(args)?original(process.execPath,['-e',command()],options,callback):original(file,args,options,callback);
+syncBuiltinESMExports();`;
+ const isolated=Object.fromEntries(['SystemRoot','WINDIR','ComSpec','PATHEXT','PATH'].filter(key=>process.env[key]).map(key=>[key,process.env[key]]));
+ const args=['--import','data:text/javascript;base64,'+Buffer.from(hook).toString('base64'),
+  path.resolve(import.meta.dirname,'../../stage/terminal-chat/managed-launcher.mjs'),jobFile];
+ const launcher=spawn(process.execPath,args,{cwd,env:{...isolated,...env,HOME:path.dirname(root),USERPROFILE:path.dirname(root)},stdio:['ignore','ignore','pipe'],windowsHide:true});
+ const exited=once(launcher,'exit');
+ const closed=once(launcher,'close');
+ let stderr='';
+ launcher.stderr.setEncoding('utf8').on('data',chunk=>stderr+=chunk);
+ stopLauncher=async()=>{
+  await fs.writeFile(stop,'');
+  if(launcher.exitCode===null&&launcher.signalCode===null)launcher.kill();
+  await closed;
+ };
+ const receipt=async suffix=>{
+  try{return JSON.parse(await fs.readFile(marker+suffix+'.json','utf8'));}
+  catch(error){if(error.code==='ENOENT')return null;throw error;}
+ };
+ const probes=()=>stderr.split('fixture-probe\n').length-1;
+ const failures=async()=>(await receipt('.started'))?.probeFailures??0;
+ return {...fixture,launcher,exited,closed,receipt,stop,recover,probes,failures};
+}
+
+test('返工2 retry completes the startup identity after the first probe fails',async context=>{
+ const {receipt,probes,failures}=await directLauncherFixture(context,'retry');
+ const started=await until('missing complete startup receipt',async()=>{
+  const value=await receipt('.started');
+  return value?.createdAt&&value;
+ });
+ assert.equal(started.createdAt,fixtureCreation);
+ assert.ok(started.pid>0);
+ assert.equal(started.identityPending,undefined);
+ assert.equal(probes(),2);
+ assert.equal(await failures(),1);
+ assert.equal(started.probeDiagnostic,probeError);
+ assert.equal(await receipt('.exit'),null);
+});
+
+test('返工2 pending identity allows a real exit receipt and subsequent close',async context=>{
+ const {bridge,root,intent,receipt,stop,closed,failures,ref}=await directLauncherFixture(context,'fail');
+ bridge.sid=sessionId;
+ bridge.intent=intent;
+ bridge.runtime={nativeMcpPrivateRoot:root};
+ await until('missing three failed probes',async()=>await failures()>=3);
+ const started=await receipt('.started');
+ assert.equal(started?.identityPending,true);
+ assert.equal(started.probeDiagnostic,probeError);
+ assert.equal(await receipt('.exit'),null);
+ const exiting=Date.now();
+ await fs.writeFile(stop,'');
+ assert.equal((await closed)[0],17);
+ const ended=await receipt('.exit');
+ assert.equal(ended.pid,started.pid);
+ assert.equal(ended.code,17);
+ assert.ok(Date.parse(ended.exitedAt)>=exiting&&Date.parse(ended.exitedAt)<=Date.now());
+ await bridge.closeDirect();
+ await assert.rejects(fs.access(ref.path),{code:'ENOENT'});
+});
+
+test('返工2 background probe replaces the pending receipt after recovery',async context=>{
+ const {receipt,recover,failures}=await directLauncherFixture(context,'fail');
+ await until('missing three failed probes',async()=>await failures()>=3);
+ const pending=await receipt('.started');
+ assert.equal(pending?.identityPending,true);
+ await fs.writeFile(recover,'');
+ const complete=await until('background probe did not complete identity',async()=>{
+  const value=await receipt('.started');
+  return value?.createdAt&&value;
+ });
+ const {identityPending,probeFailures,...original}=pending;
+ assert.deepEqual(complete,{...original,probeFailures:complete.probeFailures,createdAt:fixtureCreation});
+ assert.ok(complete.probeFailures>=probeFailures);
+ assert.equal(await receipt('.exit'),null);
+});
+
+test('返工2 pending identity without its launcher refuses to confirm exit',async context=>{
+ const {requestDirectExit}=await subject();
+ const {directory,binding,launcher,exited,closed,receipt,stop,failures,ref}=await directLauncherFixture(context,'fail');
+ await until('missing three failed probes',async()=>await failures()>=3);
+ const started=await receipt('.started');
+ assert.equal(started?.identityPending,true);
+ assert.ok(launcher.kill());
+ await exited;
+ await assert.rejects(requestDirectExit(directory,binding),{code:'DIRECT_MCP_PENDING_LAUNCHER_GONE'});
+ await fs.writeFile(stop,'');
+ await closed;
+ await until('fixture child did not exit',()=>{
+  try{process.kill(started.pid,0);return false;}
+  catch(error){assert.equal(error.code,'ESRCH');return true;}
+ });
+ await assert.rejects(requestDirectExit(directory,binding),{code:'DIRECT_MCP_PENDING_LAUNCHER_GONE'});
+ assert.equal(await receipt('.exit'),null);
+ await fs.access(ref.path);
+});
+
+test('返工2 failed spawn still records that the child never started',async context=>{
+ const {receipt,closed,probes}=await directLauncherFixture(context,'spawn-fail');
+ assert.equal((await closed)[0],1);
+ const ended=await receipt('.exit');
+ assert.equal(ended.neverStarted,true);
+ assert.equal(ended.pid,undefined);
+ assert.ok(Number.isFinite(Date.parse(ended.exitedAt)));
+ assert.equal(await receipt('.started'),null);
+ assert.equal(probes(),0);
+});
+
+test('返工2 close stops the child while its startup probe hangs within 3 seconds',async context=>{
+ const {bridge,root,intent,ref,receipt,closed,probes}=await directLauncherFixture(context,'hang');
+ bridge.sid=sessionId;
+ bridge.intent=intent;
+ bridge.runtime={nativeMcpPrivateRoot:root};
+ await until('startup probe did not start',()=>probes()>0);
+ const started=performance.now();
+ try{await bridge.closeDirect();}
+ finally{context.diagnostic(`close_ms=${(performance.now()-started).toFixed(1)}`);}
+ assert.ok(performance.now()-started<3000);
+ const ended=await receipt('.exit');
+ assert.ok(Number.isFinite(Date.parse(ended.exitedAt)));
+ assert.equal(ended.neverStarted,undefined);
+ await assert.rejects(fs.access(ref.path),{code:'ENOENT'});
+ await closed;
+});
+
 test('a stalled exit never reaches the next launch',async()=>{
  const {settleDirectRun}=await subject(),events=[];
  await assert.rejects(async()=>{

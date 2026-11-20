@@ -541,5 +541,5 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  });
 }).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();for(const p of permissionReplies.values())p.reject(Error('ACP transport closed'));permissionReplies.clear();await queue;
  let closeCode=0;
- try{await managed?.closeDirect();}catch(error){closeCode=error.code==='DIRECT_MCP_EXIT_UNCONFIRMED'?73:1;}
+ try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
  await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();await log.flushCounts();process.exit(closeCode);});
