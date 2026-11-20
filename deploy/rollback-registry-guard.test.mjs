@@ -27,7 +27,7 @@ function setup(t){
   });
   const call=mode=>{
     const result=spawnSync(process.execPath,[guard,mode,'--rehearsal','--spec',specFile,'--names',names],{
-      windowsHide:true,encoding:'utf8',timeout:12000,env:{...process.env,NODE_OPTIONS:''}
+      windowsHide:true,encoding:'utf8',timeout:mode==='rollback'?60000:12000,env:{...process.env,NODE_OPTIONS:''}
     });
     assert.equal(result.error,undefined);
     assert.ok(result.stdout.trim(),result.stderr);
@@ -143,6 +143,7 @@ test('product-path validation authenticates both sides and accepts title and exi
   const after={
     [terminal]:{v:1,acpSessionId:session,agentId:agent,state:'archived',epoch:0},
     [title]:{defaultTitle:null,lastAuto:'published title'},
+    'launch/run-test.json':{runId:'run-test',agentId:agent,acpSessionId:session,registry:spec.registry,program:spec.claudePath,args:[]},
     [exit]:{runId:'run-test',agentId:agent,code:null,error:'isolated startup failure'}
   };
   const bytes=source=>new Map(Object.entries(source).map(([name,row])=>[name,Buffer.from(JSON.stringify(row))]));
@@ -152,4 +153,86 @@ test('product-path validation authenticates both sides and accepts title and exi
   assert.equal(check(terminal,x[terminal],y[terminal]),false);
   assert.equal(check(title,null,y[title]),true);
   assert.equal(check(exit,null,y[exit]),true);
+});
+
+function launchFixture(t,{interrupted=false}={}){
+  const {call,spec,runtime}=setup(t);
+  write(runtime,{});
+  if(interrupted)write(spec.settings,{hooks:{}});
+  const files=tree(spec.registry);
+  const txFile=path.join(spec.evidence,'transaction.json');
+  write(path.join(spec.evidence,'paused-baseline.json'),{
+    version:1,fingerprint:sha(JSON.stringify(spec)),snapshot:{registry:files}
+  });
+  assert.equal(call('save').status,0);
+  const tx={
+    version:1,phase:'apply',status:'applied',transactionId:randomUUID(),specHash:sha(JSON.stringify(spec,null,2)+'\n'),
+    originalRegistry:files,appliedRegistry:files,originalInstall:tree(spec.install),ops:[]
+  };
+  write(txFile,tx);
+  write(path.join(spec.evidence,'verify.json'),{ok:true,onlineVerified:false});
+  assert.equal(call('save-online').status,0);
+  if(interrupted)write(txFile,{...tx,status:'interrupted',rollbackStarted:true});
+  const put=(name,value)=>{
+    const file=path.join(spec.registry,name);
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,Buffer.from(JSON.stringify(value)+'\r\n'));
+    return file;
+  };
+  const runId='run-test',agentId='agent-test',startName='launch/'+runId+'.started.json',exitName='launch/'+runId+'.exit.json';
+  const start={runId,agentId,pid:12345,createdAt:'134123456789000000',terminalId:'terminal-test',future:{identity:true}};
+  const exit={runId,agentId,pid:start.pid,exitedAt:'2026-11-19T00:00:00.000Z',future:{reaped:true}};
+  put('launch/'+runId+'.json',{runId,agentId,acpSessionId:'terminal-test',registry:spec.registry,program:spec.claudePath,args:[],directMcp:{}});
+  const startedFile=put(startName,start);
+  const readTx=()=>JSON.parse(fs.readFileSync(txFile,'utf8'));
+  return {call,spec,put,startName,exitName,start,exit,startedFile,readTx};
+}
+
+test('known pending launch reaches the engine and leaves maintenance and its receipt intact',t=>{
+  const f=launchFixture(t,{interrupted:true});
+  const before=tree(f.spec.registry), settings=fs.readFileSync(f.spec.settings);
+  assert.equal(f.call('check').status,0);
+  const result=f.call('rollback');
+  assert.equal(result.status,72);
+  assert.equal(result.code,'UNRESOLVED_DIRECT_LAUNCH');
+  assert.equal(f.readTx().status,'interrupted');
+  assert.deepEqual(tree(f.spec.registry),before);
+  assert.deepEqual(fs.readFileSync(f.spec.settings),settings);
+});
+
+test('known exited launch rolls back and preserves both receipts byte for byte',t=>{
+  const f=launchFixture(t);
+  const exitFile=f.put(f.exitName,f.exit);
+  const startedBytes=fs.readFileSync(f.startedFile),exitBytes=fs.readFileSync(exitFile);
+  const result=f.call('rollback');
+  assert.equal(result.status,0);
+  assert.equal(result.ok,true);
+  assert.equal(f.readTx().status,'rolledBack');
+  assert.deepEqual(fs.readFileSync(f.startedFile),startedBytes);
+  assert.deepEqual(fs.readFileSync(exitFile),exitBytes);
+});
+
+test('receipt filename, its run, and the launch job agent must agree',t=>{
+  const f=launchFixture(t);
+  const wrongExit=f.put(f.exitName,{...f.exit,agentId:'different-agent',code:0});
+  const forged=f.call('check');
+  assert.equal(forged.code,'UNEXPLAINED_REGISTRY_DIFFERENCE');
+  assert.deepEqual(forged.differences.map(row=>row.path),[f.exitName]);
+  assert.equal(forged.differences[0].currentSha256,sha(fs.readFileSync(wrongExit)));
+  f.put(f.exitName,f.exit);
+  f.put(f.startName,{...f.start,runId:'different-run'});
+  const result=f.call('rollback');
+  assert.equal(result.code,'UNEXPLAINED_REGISTRY_DIFFERENCE');
+  assert.deepEqual(result.differences.map(row=>row.path),[f.startName]);
+  assert.equal(f.readTx().status,'applied');
+});
+
+test('a recognized receipt does not admit an unknown file in its directory',t=>{
+  const f=launchFixture(t);
+  const name='launch/run-test.telemetry.json';
+  const file=f.put(name,{...f.start});
+  const result=f.call('rollback');
+  assert.equal(result.code,'UNEXPLAINED_REGISTRY_DIFFERENCE');
+  assert.deepEqual(result.differences,[{path:name,change:'added',expectedSha256:null,currentSha256:sha(fs.readFileSync(file))}]);
+  assert.equal(f.readTx().status,'applied');
 });

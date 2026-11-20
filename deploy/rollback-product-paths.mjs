@@ -26,7 +26,7 @@ const queueEntries=entries=>Array.isArray(entries)&&entries.every(entry=>obj(ent
 const registration=row=>row?.v===1&&id(row.terminalId)&&id(row.runId)&&id(row.sessionId)&&absolute(row.transcriptPath);
 const managed=(row,session)=>row?.v===1&&row.acpSessionId===session&&id(row.agentId)&&epoch(row.epoch)&&managedStates.has(row.state);
 const intent=(row,session)=>row?.acpSessionId===session&&id(row.agentId)&&absolute(row.cwd)&&obj(row.pendingOptions??row.options);
-const launch=(row,run,s)=>row?.runId===run&&id(row.agentId)&&sid(row.acpSessionId)&&samePath(row.registry,s.registry)&&absolute(row.program)&&Array.isArray(row.args);
+const launch=(row,run,s)=>id(run)&&row?.runId===run&&id(row.agentId)&&sid(row.acpSessionId)&&samePath(row.registry,s.registry)&&absolute(row.program)&&Array.isArray(row.args);
 const match=(name,pattern)=>new RegExp('^'+pattern+'$').exec(name);
 const jsonName=pattern=>pattern+'\\.json';
 const utf8=new TextDecoder('utf-8',{fatal:true});
@@ -118,11 +118,14 @@ function productView(s,source){
       let m=match(name,jsonName('('+idPattern+')\\.('+idPattern+')\\.start-registration'));
       if(m)return r?.v===1&&r.runId===m[1]&&epoch(r.epoch)&&registration(r.record)&&
         r.record.runId===m[1]&&r.record.terminalId===m[2];
-      m=match(name,jsonName('('+idPattern+')\\.(exit|settings)'));
+      m=match(name,jsonName('('+idPattern+')\\.(?:started|exit)'));
       if(m){
-        const [,run,kind]=m;
-        if(kind==='exit')return r?.runId===run&&id(r.agentId)&&(Number.isInteger(r.code)||
-          r.code===null&&(typeof r.error==='string'||date(r.exitedAt)));
+        const [,run]=m,job=row('launch/'+run+'.json');
+        return job?.runId===run&&id(job.agentId)&&r?.runId===run&&r.agentId===job.agentId;
+      }
+      m=match(name,jsonName('('+idPattern+')\\.settings'));
+      if(m){
+        const [,run]=m;
         const job=row('launch/'+run+'.json');
         if(!launch(job,run,s)||!absolute(job.runtimeFile)||!Number.isInteger(job.hookPort)||job.hookPort<1||job.hookPort>65535)return false;
         const expected=hookSettings({port:job.hookPort,runtimeFile:job.runtimeFile,node:s.nodePath});
@@ -130,7 +133,7 @@ function productView(s,source){
           JSON.stringify(generatorHooks).slice(1,-1),JSON.stringify(path.join(s.install,'hook')).slice(1,-1)));
         return isDeepStrictEqual(r,relocated);
       }
-      return launch(r,match(name,jsonName('('+idPattern+')'))?.[1],s)&&id(r.runId);
+      return launch(r,match(name,jsonName('('+idPattern+')'))?.[1],s);
     }
     if(parts.length!==3)return false;
     const run=match(parts[1],'('+idPattern+')\\.bin')?.[1];
