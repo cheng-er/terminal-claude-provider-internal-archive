@@ -89,7 +89,8 @@ async function endBinding(terminalId,binding,reason,cleanupDelivery=false){
 try{
  const runtimeFile=process.env.TERMINAL_CHAT_RUNTIME??path.join(directory,'terminal-chat-runtime.json');
  let runtime={};try{runtime=JSON.parse(await fs.readFile(runtimeFile,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
- const hasNativeMcp=!process.argv.includes(directFlag)&&!!runtime.nativeMcpPrivateRoot,completeNativeMcp=hasNativeMcp&&runtime.nativeMcpHttpsPort!==undefined&&runtime.nativeMcpTlsRef!==undefined&&runtime.nativeMcpTlsVerification!==undefined;
+ const direct=process.argv.includes(directFlag);
+ const hasNativeMcp=!direct&&!!runtime.nativeMcpPrivateRoot,completeNativeMcp=hasNativeMcp&&runtime.nativeMcpHttpsPort!==undefined&&runtime.nativeMcpTlsRef!==undefined&&runtime.nativeMcpTlsVerification!==undefined;
  if(hasNativeMcp&&!completeNativeMcp){
   mcpStatusEnabled=true;mcpUnavailable={code:'MCP_DISABLED'};await queueMcpStatus('disabled','MCP_DISABLED');
   log('mcp-disabled',{reason:runtime.nativeMcpHttpsPort===undefined&&runtime.nativeMcpTlsRef===undefined&&runtime.nativeMcpTlsVerification===undefined?'legacy-runtime':'incomplete-runtime'});
@@ -119,16 +120,21 @@ try{
    mcp=null;
   }
  }
- if(process.argv.includes(directFlag)){
-  await sweepDirectKeysOnStartup(runtime.nativeMcpPrivateRoot,directory,code=>log('direct-mcp-sweep',{code}));
-  if(!await assertRegistryOwner())throw Error('Coordinator lease lost during MCP startup');
-  const identity=directProcessIdentity(process.pid);
-  if(!identity)throw Error('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
-  await atomicJson(lock,{...identity,token,startedAt:new Date().toISOString(),directMcpReady:true});
+ async function startSessionServices(){
+  if(direct){
+   if(stopped||!await assertRegistryOwner())throw Error('Coordinator lease lost before MCP startup');
+   await sweepDirectKeysOnStartup(runtime.nativeMcpPrivateRoot,directory,code=>log('direct-mcp-sweep',{code}));
+   if(!await assertRegistryOwner())throw Error('Coordinator lease lost during MCP startup');
+   const identity=directProcessIdentity(process.pid);
+   if(!identity)throw Error('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+   await atomicJson(lock,{...identity,token,startedAt:new Date().toISOString(),directMcpReady:true});
+  }
+  managed=runtime.managedEnabled?new ManagedOwner({directory,runtime:{...runtime,url},log,mcp,mcpStatus:()=>mcpUnavailable}):null;
+  if(runtime.hookPort)hookServer=await startHookServer({directory,port:runtime.hookPort,log});
+  recoverInteractions(directory);
  }
- managed=runtime.managedEnabled?new ManagedOwner({directory,runtime:{...runtime,url},log,mcp,mcpStatus:()=>mcpUnavailable}):null;
- if(runtime.hookPort)hookServer=await startHookServer({directory,port:runtime.hookPort,log});
- recoverInteractions(directory);
+ let directStartupPending=direct;
+ if(!direct)await startSessionServices();
  heartbeat=setInterval(async()=>{try{if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)throw Error('Coordinator lease replaced');const at=new Date();await fs.utimes(lock,at,at);}catch{stopped=true;mcpListenerReady=false;if(mcpStatusEnabled)void queueMcpStatus('unavailable','MCP_COORDINATOR_LEASE_LOST');try{mcpListener?.stopAccepting();}catch{}if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}},2000);
  try{
   state=JSON.parse(await fs.readFile(stateFile,'utf8'));
@@ -141,9 +147,15 @@ try{
   state={v:1,bindings:{}};
  }
  const retentionIntervalMs=Math.max(100,Number(process.env.TERMINAL_CHAT_RETENTION_INTERVAL_MS??6*3600*1000));let nextRetentionAt=0;
+ async function runRetention(){
+  if(Date.now()<nextRetentionAt)return;
+  try{cleanupDeliveryFiles(directory,{olderThanMs:7*24*3600*1000});}catch(e){log.count('delivery-retention-error',String(e.code??e.message));}
+  if(!managed)try{await cleanupAttachments(directory,{bindings:state.bindings,log});}catch(e){log.count('attachment-retention-error',String(e.code??e.message));}
+  nextRetentionAt=Date.now()+retentionIntervalMs;
+ }
  log('start',{url,directory});
  while(!stopped){
-  if(Date.now()>=nextRetentionAt){try{cleanupDeliveryFiles(directory,{olderThanMs:7*24*3600*1000});}catch(e){log.count('delivery-retention-error',String(e.code??e.message));}if(!managed)try{await cleanupAttachments(directory,{bindings:state.bindings,log});}catch(e){log.count('attachment-retention-error',String(e.code??e.message));}nextRetentionAt=Date.now()+retentionIntervalMs;}
+  if(!direct)await runRetention();
   // The coordinator and receiver outlive daemon outages. They exit only on an
   // explicit stop, a replaced lease, or 30 minutes with no valid registration
   // and no unarchived binding.
@@ -156,9 +168,14 @@ try{
    if(!client){
     clientVerified=false;client=new DaemonClient({url,clientId:'terminal-chat-coordinator',clientType:'cli',reconnect:{enabled:false}});const candidate=client;let wasConnected=false;
     unsubscribeConnection=client.subscribeConnectionStatus(status=>{if(client!==candidate)return;if(status.status==='connected')wasConnected=true;else if(wasConnected){wasConnected=false;if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}});
-    const nonce=mcpCurrent()?await mcp.connecting():undefined;await client.connect();clientVerified=compareVersions(client,log);if(!clientVerified)throw Object.assign(Error('Daemon version unavailable or mismatched'),{code:'DAEMON_VERSION_UNVERIFIED'});if(nonce!==undefined&&mcpCurrent()){await mcp.connected(nonce);if(!mcpCurrent())await mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}
+    const nonce=mcpCurrent()?await mcp.connecting():undefined;await client.connect();clientVerified=await compareVersions(client,log);if(!clientVerified)throw Object.assign(Error('Daemon version unavailable or mismatched'),{code:'DAEMON_VERSION_UNVERIFIED'});if(nonce!==undefined&&mcpCurrent()){await mcp.connected(nonce);if(!mcpCurrent())await mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}
+   }
+   if(directStartupPending){
+    await startSessionServices();
+    directStartupPending=false;
    }
    const {terminals}=await client.listTerminals(),live=new Map(terminals.map(t=>[t.id,t]));
+   if(direct)await runRetention();
    if(offlineSince!==null){log('daemon-recovered',{offlineMs:Date.now()-offlineSince});log.flushCounts();offlineSince=null;retryMs=500;}
    if(managed)try{await managed.tick(client,terminals,state,save);}catch(error){
     if(!(error instanceof ManagedSessionErrors)||!clientVerified||client.isConnected!==true)throw error;
@@ -219,6 +236,7 @@ try{
     await endBinding(terminalId,binding,reg.ended?'session-ended':'terminal-missing',!!reg.ended&&reg.endReason!=='clear');
    }
   }catch(e){
+   if(directStartupPending&&clientVerified)throw e;
    if(clientVerified&&client?.isConnected===true){
     // A local session/storage failure is observable and retried next tick; it
     // does not prove daemon connection loss or revoke healthy session maps.

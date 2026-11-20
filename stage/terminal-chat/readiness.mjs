@@ -12,7 +12,7 @@ export function observeOwnState(agentId,url,onState,onVersion){
  const close=async()=>{closed=true;await api?.dispose();await client.close();};
  const ready=(async()=>{
   await client.connect();if(closed)return;
-  onVersion?.(client);
+  await onVersion?.(client);if(closed)return;
   api=createPaseoApi(client);
   api.agents.subscribe(update=>{if(update.kind==='upsert'&&update.agent.id===agentId)onState(update.agent);});
   // The directory's initial snapshot is deliberately ignored. Only live updates

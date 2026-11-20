@@ -1,5 +1,3 @@
-// Rejecting check: the external SDK must come from the committed lock-built
-// artifact and the real daemon handshake must report the same full version.
 // The whole artifact is validated before any SDK module is imported. The
 // manifest anchor below is reviewed with this file; the artifact can never
 // vouch for itself.
@@ -7,7 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 
-export const upgradeNotice = '终端 Claude 的锁定 SDK 工件与当前 Paseo 不一致，请安装匹配版本的插件工件后重试。';
+export const upgradeNotice =
+  '终端 Claude 的锁定 SDK 工件与当前 Paseo 不一致，请安装匹配版本的插件工件后重试。';
+
 export const artifactRoot = path.join(import.meta.dirname, 'sdk');
 export const manifestFile = path.join(artifactRoot, 'manifest.json');
 const lockFile = path.join(import.meta.dirname, 'package-lock.json');
@@ -130,27 +130,32 @@ export function resetSdkArtifactCache() {
 export function verifySdkArtifact(options) {
   return readSdkArtifact(options);
 }
-export function compareVersions(client, log, notify, options = {}) {
-  const daemon = client.getLastServerInfoMessage()?.version ?? null;
-  let artifact;
+export async function compareVersions(client, log, notify, options = {}) {
   try {
-    artifact = readSdkArtifact(options);
-  } catch (error) {
-    log('sdk-artifact-rejected', {daemon, artifact: null, error: String(error.message ?? error)});
-    notify?.(upgradeNotice);
+    let artifact;
+    try {
+      artifact = readSdkArtifact(options);
+    } catch (error) {
+      await log('sdk-artifact-rejected', {artifact: null, error: String(error.message ?? error)});
+      await notify?.(upgradeNotice);
+      return false;
+    }
+    const {qualifyHost} = await import('./runtime/host-version-gate.ts');
+    const decision = await qualifyHost(client);
+    const details = {decision, artifact: artifact.clientVersion, packages: artifact.packages, source: artifact.source};
+    if (decision === 'AVAILABLE') {
+      await log('host-qualified', details);
+      return true;
+    }
+    await log('host-unqualified', details);
+    await notify?.(upgradeNotice);
+    return false;
+  } catch {
+    try {
+      await log('host-check-error', {kind: 'exception'});
+    } catch {
+      return false;
+    }
     return false;
   }
-  const details = {artifact: artifact.clientVersion, daemon, packages: artifact.packages, source: artifact.source};
-  if (!daemon) {
-    log('sdk-version-unavailable', details);
-    notify?.(upgradeNotice);
-    return false;
-  }
-  if (artifact.clientVersion !== daemon) {
-    log('sdk-version-mismatch', details);
-    notify?.(upgradeNotice);
-    return false;
-  }
-  log('sdk-version-match', details);
-  return true;
 }
