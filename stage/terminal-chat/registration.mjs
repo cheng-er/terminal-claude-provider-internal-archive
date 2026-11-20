@@ -3,6 +3,14 @@ import fs from 'node:fs/promises';import path from 'node:path';import {randomUUI
 export const isRegistryDirectory=value=>typeof value==='string'&&value.trim().length>0&&path.isAbsolute(value);
 export const registrationPath=(directory,terminalId,runId)=>runId?path.join(directory,'runs',runId+'.json'):path.join(directory,terminalId+'.json');
 export const validRegistrationId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value);
+export async function hasBindingsEvidence(directory){
+ try{return (await fs.readdir(directory)).some(name=>/^bindings\.json\.corrupt-[a-f0-9-]+$/.test(name));}
+ catch(error){if(error.code==='ENOENT')return false;throw error;}
+}
+export function identifiesManagedSession(binding,intent){
+ return binding?.v===1&&validRegistrationId(intent?.agentId)&&binding.agentId===intent.agentId&&
+  /^terminal-[a-zA-Z0-9-]+$/.test(intent.acpSessionId??'')&&binding.acpSessionId===intent.acpSessionId;
+}
 export function verifiedMaintenanceRun(directory,id,{lifecycle=false}={}){
  if(!validRegistrationId(id))return null;
  const read=(...parts)=>{
@@ -27,17 +35,14 @@ export function verifiedMaintenanceRun(directory,id,{lifecycle=false}={}){
   const current=read(reg.terminalId+'.json');
   if(current?.runId===run&&(current.v!==1||current.terminalId!==reg.terminalId||
      current.managedAgentId!==agent||current.managedSessionId!==sid||current.workspaceId!==reg.workspaceId))return null;
-  let owned=false;
-  if(b&&(b.v!==1||b.agentId!==agent||b.acpSessionId!==sid))return null;
-  if(b&&b.runId===run){
-   if(b.terminalId!==reg.terminalId||
-      (b.terminalWorkspaceId??b.workspaceId)!==reg.workspaceId)return null;
-   owned=true;
-  }
+  if(!identifiesManagedSession(b,{agentId:agent,acpSessionId:sid})||
+     !b.workspaceId||(b.terminalWorkspaceId??b.workspaceId)!==reg.workspaceId)return null;
+  let owned=b.runId===run;
+  if(owned&&b.terminalId!==reg.terminalId)return null;
   for(const [terminal,row] of [...Object.entries(state?.bindings??{}),...(state?.history??[]).map(r=>[r.terminalId,r])]){
    if(row.managed!==true&&(row.agentId===agent||row.acpSessionId===sid))return null;
    if(row.runId!==run)continue;
-   if(row.managed!==true||terminal!==reg.terminalId||row.agentId!==agent||row.acpSessionId&&row.acpSessionId!==sid||row.workspaceId&&row.workspaceId!==reg.workspaceId)return null;
+   if(row.managed!==true||terminal!==reg.terminalId||row.agentId!==agent||row.acpSessionId&&row.acpSessionId!==sid||row.workspaceId!==b.workspaceId)return null;
    owned=true;
   }
   return owned?reg:null;

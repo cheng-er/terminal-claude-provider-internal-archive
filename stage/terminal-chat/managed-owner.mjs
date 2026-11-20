@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';
-import {verifiedMaintenanceRun,atomicJson,registrationPath,isSessionSwitchEnd,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
+import {identifiesManagedSession,verifiedMaintenanceRun,atomicJson,registrationPath,isSessionSwitchEnd,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
 import {action} from './managed-contract.mjs';
 import {DeliveryQueue,terminalState} from './delivery.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
@@ -265,10 +265,12 @@ export class ManagedOwner{
      name!==intent.acpSessionId+'.json'||b&&(b.acpSessionId!==intent.acpSessionId||b.agentId!==intent.agentId))return false;
   const projection=b?.terminalId&&state.bindings?.[b.terminalId];
   if(projection&&(projection.managed!==true||projection.agentId!==intent.agentId||
+     projection.workspaceId&&b.workspaceId&&projection.workspaceId!==b.workspaceId||
      projection.acpSessionId&&projection.acpSessionId!==intent.acpSessionId))return false;
   for(const row of [...Object.values(state.bindings??{}),...(state.history??[])]){
    if(row?.acpSessionId!==intent.acpSessionId&&row?.agentId!==intent.agentId&&(!b?.runId||row?.runId!==b.runId))continue;
-   if(row.managed!==true||row.agentId!==intent.agentId||row.acpSessionId&&row.acpSessionId!==intent.acpSessionId)return false;
+   if(row.managed!==true||row.agentId!==intent.agentId||row.acpSessionId&&row.acpSessionId!==intent.acpSessionId||
+      b?.workspaceId&&row.workspaceId&&row.workspaceId!==b.workspaceId)return false;
   }
   return true;
  }
@@ -301,7 +303,7 @@ export class ManagedOwner{
  async cleanupLocked(state,save,terminals=[]){
   const now=Date.now(),cutoff=now-7*86400000,removedRuns=new Set(),liveRuns=new Set();const entries=async d=>{try{return await fs.readdir(d);}catch(e){if(e.code==='ENOENT')return [];throw e;}};
   const remove=async f=>{try{await fs.unlink(f);}catch(e){if(e.code!=='ENOENT')throw e;}};
-  const archived=[],retiredAgentIds=[];
+  const archived=[],retiredAgentIds=[],retiring=new Set();
   for(const n of await entries(path.join(this.directory,'managed'))){const file=path.join(this.directory,'managed',n),b=await readJson(file);if(!b||b.v!==1||!this.matchesIntent(state,b,n))continue;if(terminals.some(t=>t.id===b.terminalId)){liveRuns.add(b.runId);continue;}if(b.state!=='archived'||b.nativeArchived===false)continue;archived.push({n,file,b,at:b.terminalAt?Date.parse(b.terminalAt):(await fs.stat(file)).mtimeMs});}
   const retained=new Set(retainedArchives(archived,now).map(r=>r.n));
   for(const [i,item]of archived.entries()){
@@ -314,7 +316,7 @@ export class ManagedOwner{
     const active=await readJson(path.join(this.directory,'intents',item.n));
     const done=await readJson(path.join(this.directory,'intents-done',item.n));
     if([active,done].some(intent=>intent&&!this.matchesIntent(state,intent,item.n,current)))continue;
-    this.mcp?.revokeAuthority(sid);if(current.runId)removedRuns.add(current.runId);if(current.v===1&&current.acpSessionId===sid&&current.nativeArchived===true&&validRegistrationId(current.agentId))retiredAgentIds.push(current.agentId);await remove(item.file);
+    this.mcp?.revokeAuthority(sid);if(current.runId)removedRuns.add(current.runId);if(current.v===1&&current.acpSessionId===sid&&current.nativeArchived===true&&validRegistrationId(current.agentId))retiredAgentIds.push(current.agentId);retiring.add(item.n);
     // Keep the monotonic counter through this boot/challenge. Revoked same-open
     // proposals cannot revive the deleted binding; only a new formal issuance can.
     for(const sub of ['intents','intents-done']){
@@ -331,16 +333,18 @@ export class ManagedOwner{
   for(const n of await entries(path.join(this.directory,'intents-done'))){const f=path.join(this.directory,'intents-done',n);if(!/^terminal-[a-zA-Z0-9-]+\.json$/.test(n)||(await fs.stat(f)).mtimeMs>=cutoff)continue;
    const owner=await readJson(path.join(this.directory,'managed',n)),intent=await readJson(f);
    if(owner&&this.matchesIntent(state,intent,n,owner))await remove(f);}
-  const records=[];for(const n of await entries(path.join(this.directory,'managed')))if(n.endsWith('.json')){const b=await readJson(path.join(this.directory,'managed',n));if(b?.v===1&&this.matchesIntent(state,b,n))records.push(b);}
+  const records=[];for(const n of await entries(path.join(this.directory,'managed')))if(n.endsWith('.json')&&!retiring.has(n)){const b=await readJson(path.join(this.directory,'managed',n));if(b?.v===1&&this.matchesIntent(state,b,n))records.push(b);}
   await cleanupAttachments(this.directory,{records,bindings:state.bindings,retiredAgentIds,now,log:this.log});
   let changed=false;for(const [id,b]of Object.entries(state.bindings)){if(b?.managed===true&&b.archived&&Date.parse(b.archivedAt)<cutoff&&verifiedMaintenanceRun(this.directory,b.runId)?.terminalId===id){delete state.bindings[id];changed=true;}}if(changed)await save();
+  for(const name of retiring)await remove(path.join(this.directory,'managed',name));
  }
  async tick(client,terminals,state,save){
   this.updateStopContext(client,terminals);this.retryStops(client,terminals);await this.recoverStops(terminals,state,save);
   if(Date.now()>=this.nextCleanup){await this.cleanup(state,save,terminals);this.nextCleanup=Date.now()+6*3600000;}
   const dir=path.join(this.directory,'intents');let names=[];try{names=await fs.readdir(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
-  if(this.intentArchiveRetries.size){
+  if(this.intentArchiveRetries.size||this.skippedIntents.size){
    const present=new Set(names);
+   for(const name of this.skippedIntents)if(!present.has(name))this.skippedIntents.delete(name);
    for(const sid of this.intentArchiveRetries.keys())if(!present.has(sid+'.json'))this.intentArchiveRetries.delete(sid);
   }
   names=names.filter(n=>n.endsWith('.json')).sort();const offset=(this.cursor??0)%Math.max(names.length,1);const batch=[...names.slice(offset),...names.slice(0,offset)].slice(0,32);this.cursor=offset+batch.length;
@@ -349,6 +353,7 @@ export class ManagedOwner{
    let intent=await readJson(path.join(dir,name));if(!this.acceptsIntent(state,intent,name))continue;
    sessionId=intent.acpSessionId;
    const file=managedPath(this.directory,intent.acpSessionId);let b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
+   if(state.unprovenBindings&&!identifiesManagedSession(b,intent)){this.reportIntentConflict(name);continue;}
    if(!this.acceptsIntent(state,intent,name,b)||this.stops.has(intent.acpSessionId))continue;
    if(this.mcp&&b&&!intent.directMcp&&!intent.directClosed&&(readTakeover(this.directory,intent.acpSessionId)||intent.takeoverRequest)){
     // poll may return early for an active task or a visible done branch. A
@@ -365,6 +370,7 @@ export class ManagedOwner{
    try{await bookkeepingLease(this.directory,intent.acpSessionId,async lease=>{
     intent=await readJson(path.join(dir,name));if(!intent?.agentId)return;
     b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
+    if(state.unprovenBindings&&!identifiesManagedSession(b,intent)){this.reportIntentConflict(name);return;}
     if(!this.acceptsIntent(state,intent,name,b))return;
     const row=readTakeover(this.directory,intent.acpSessionId);
     if(!allowsHiddenStart(row,{explicitRestart:!!intent.restartRequest&&intent.restartRequest!==b?.lastRestartRequest})&&!(row?.recovery?.hiddenRestartReady&&b?.state==='starting'))return;
@@ -439,6 +445,7 @@ export class ManagedOwner{
     this.intentArchiveRetries.delete(sid);
     this.reportIntentConflict(sid+'.json');return;
    }
+   this.skippedIntents.delete(sid+'.json');
    if(b?.state==='archived'&&b.agentId===intent.agentId&&b.nativeArchived!==false&&b.lastActivation===intent.activateRequest&&b.lastResumeRequest===intent.resumeRequest){await this.archiveBinding(b,state,save);await this.deactivate(intent);return;}
    if((!b||b.state==='recovery-missing')&&intent.recoveryRequired&&!intent.restartRequest){
     this.intentArchiveRetries.delete(sid);

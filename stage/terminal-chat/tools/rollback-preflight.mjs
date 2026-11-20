@@ -15,8 +15,6 @@ export function inspectRegistry(directory,frozenEvidence=new Map()){
    const full=path.join(dir,entry.name),file=path.relative(root,full).split(path.sep).join('/');
    if(entry.isSymbolicLink()){result.badJson.push({file,error:'Symbolic path cannot be checked safely'});continue;}
    if(entry.isDirectory()){walk(full,quarantined||file==='interaction-corrupt');continue;}
-   // Actual evidence writers: interactions.mjs cleanupInteractions and
-   // coordinator.mjs bindings-corrupt recovery. Never exempt active directories.
    if(entry.isFile()&&(quarantined||/^bindings\.json\.corrupt-[a-f0-9-]+$/.test(file))){result.quarantinedEvidence.push({file});continue;}
    if(!entry.isFile()||!entry.name.endsWith('.json'))continue;
    let row,bytes;try{bytes=fs.readFileSync(full);row=JSON.parse(bytes);}catch(e){if(!(e instanceof SyntaxError))throw e;result.badJson.push({file,error:e.message});continue;}

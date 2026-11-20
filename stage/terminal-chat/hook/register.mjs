@@ -11,7 +11,7 @@ import {withNativeRunChange} from '../native-run-guard.mjs';
 
 function managedEvent(env){
  const keys=['TERMINAL_CHAT_MANAGED_SESSION','TERMINAL_CHAT_MANAGED_AGENT','TERMINAL_CHAT_MANAGED_RUN'];
- if(!keys.some(k=>Object.hasOwn(env,k)))return false;
+ if(!keys.some(k=>text(env[k])))return false;
  if(!/^terminal-[a-zA-Z0-9-]{1,119}$/.test(env.TERMINAL_CHAT_MANAGED_SESSION??'')||
     ![env.TERMINAL_CHAT_MANAGED_AGENT,env.TERMINAL_CHAT_MANAGED_RUN,env.PASEO_TERMINAL_ID].every(validRegistrationId)||!text(env.PASEO_WORKSPACE_ID)){
   throw fail('REGISTER_IDENTITY_INVALID');

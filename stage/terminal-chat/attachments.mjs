@@ -272,7 +272,8 @@ export async function sweep({ root, eligibleAgentIds, keepAgentIds, olderThanMs,
            record.files.some(f=>typeof f!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.(png|jpg|gif|webp)$/.test(f)))throw Object.assign(new Error('附件清单 files 格式无效，暂不能清理该对话的孤立文件：'+name),{code:'ATTACHMENT_MANIFEST_INVALID'});
         for(const file of record.files){
           try{await checkedFile(fs,root,path.join(directory,file));}
-          catch(error){throw Object.assign(new Error('附件清单引用的文件无效',{cause:error}),{code:'ATTACHMENT_MANIFEST_INVALID'});}
+          catch(error){if(error.code==='ENOENT'&&!keep.has(agentId.toLowerCase()))continue;
+            throw Object.assign(new Error('附件清单引用的文件无效',{cause:error}),{code:'ATTACHMENT_MANIFEST_INVALID'});}
           referenced.add(file);
         }
       }

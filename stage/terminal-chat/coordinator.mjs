@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {DaemonClient} from './sdk.mjs';
 import {compareVersions} from './vendor-version.mjs';
 import {createLogger,processLogFile} from './logging.mjs';
-import {atomicJson,validRegistrationId,isRegistryDirectory} from './registration.mjs';
+import {atomicJson,validRegistrationId,isRegistryDirectory,hasBindingsEvidence} from './registration.mjs';
 import {startHookServer} from './hook-server.mjs';
 import {cleanupDeliveryFiles} from './delivery.mjs';
 import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
@@ -135,9 +135,16 @@ try{
   if(state?.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings))throw new SyntaxError('Invalid bindings shape');
  }catch(e){
   if(e.code!=='ENOENT'){
-   log('bindings-unreadable',{code:e.code??'INVALID_BINDINGS'});throw e;
+   if(!(e instanceof SyntaxError))throw e;
+   const evidence=stateFile+'.corrupt-'+randomUUID();
+   await fs.rename(stateFile,evidence);
+   log('bindings-corrupt',{evidence});
   }
   state={v:1,bindings:{}};
+  if(await hasBindingsEvidence(directory)){
+   state.unprovenBindings=true;
+   await save();
+  }
  }
  for(const [key,row] of Object.entries(state.bindings)){
   if(row?.managed!==true)Object.defineProperty(state.bindings,key,{value:Object.freeze(row),enumerable:true,writable:false,configurable:false});

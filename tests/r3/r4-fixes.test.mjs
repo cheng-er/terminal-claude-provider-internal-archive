@@ -25,6 +25,8 @@ test('M-e coordinator periodically removes expired managed delivery files after 
  const env={TERMINAL_CHAT_RETENTION_INTERVAL_MS:'100'};
  const {registry,child}=await coordinator(t,async directory=>{
   await hiddenRun(directory);
+  env.TERMINAL_CHAT_RUNTIME=path.join(directory,'runtime.json');
+  fs.writeFileSync(env.TERMINAL_CHAT_RUNTIME,JSON.stringify({registry:directory,hiddenTerminal:true,managedEnabled:true}));
   const sdk=path.join(directory,'sdk.json');
   fs.writeFileSync(sdk,JSON.stringify({calls:path.join(directory,'calls'),version:'0.16.2',terminals:[],agents:{}}));
   env.M6_COORDINATOR_FLOW_FIXTURE=sdk;

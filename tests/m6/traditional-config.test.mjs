@@ -27,17 +27,18 @@ if(!process.versions.electron)test('old mirror new, refresh and continue refuse 
   const runtime=path.join(root,'runtime.json'), registry=path.join(root,'registry'), privateRoot=path.join(root,'keys');
   await fs.mkdir(registry);
   await fs.writeFile(runtime,JSON.stringify({registry,nativeMcpPrivateRoot:privateRoot,managedEnabled:true}));
-  const records=JSON.stringify({v:1,bindings:{archived:{agentId:'old-agent',runId:'retired',archived:true}}});
+  const records=JSON.stringify({v:1,bindings:{archived:{agentId:'old-agent',runId:'retired',acpSessionId:'terminal-old',archived:true}}});
   await fs.writeFile(path.join(registry,'bindings.json'),records);
   const before=await digest(registry);
-  for(const env of [{TERMINAL_CHAT_ID:'old'},{TERMINAL_CHAT_RUN_ID:'retired'},{TERMINAL_CHAT_WORKSPACE:'ws'},{PASEO_AGENT_ID:'old-agent'}]){
+  for(const env of [{TERMINAL_CHAT_ID:'old'},{TERMINAL_CHAT_RUN_ID:'retired'},{TERMINAL_CHAT_WORKSPACE:'ws'},{PASEO_AGENT_ID:'old-agent'},{sidOnly:true}]){
+    const {sidOnly,...identity}=env;
     const rpc=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params});
-    const requests=[rpc(1,'initialize',{}),rpc(2,'session/new',{cwd:root,mcpServers:[]}),
+    const requests=[rpc(1,'initialize',{}),rpc(2,sidOnly?'session/load':'session/new',{...(sidOnly?{sessionId:'terminal-old'}:{}),cwd:root,mcpServers:[]}),
       rpc(3,'session/load',{sessionId:'terminal-old',cwd:root,mcpServers:[]}),
       rpc(4,'session/prompt',{sessionId:'terminal-old',prompt:[{type:'text',text:'continue'}]})];
     const child=spawnSync(process.execPath,[path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs'),'--terminal-chat-direct-mcp'],{
       env:{SystemRoot:process.env.SystemRoot,PATH:process.env.PATH,USERPROFILE:root,HOME:root,TERMINAL_CHAT_RUNTIME:runtime,
-        TERMINAL_CHAT_LOG_DIR:registry,TERMINAL_CHAT_REGISTRY:registry,TERMINAL_CHAT_PASEO_CONFIG:path.join(root,'absent.json'),PASEO_AGENT_ID:'fresh-agent',...env},
+        TERMINAL_CHAT_LOG_DIR:registry,TERMINAL_CHAT_REGISTRY:registry,TERMINAL_CHAT_PASEO_CONFIG:path.join(root,'absent.json'),PASEO_AGENT_ID:'fresh-agent',...identity},
       input:requests.join('\n')+'\n',encoding:'utf8',windowsHide:true,timeout:20000});
     assert.equal(child.status,0,child.stderr);
     const replies=child.stdout.trim().split(/\r?\n/).map(JSON.parse);

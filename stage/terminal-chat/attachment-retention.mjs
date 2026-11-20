@@ -14,7 +14,7 @@ export async function cleanupAttachments(directory,{records=[],bindings={},retir
  const existing=new Map(dirs.filter(d=>d.isDirectory()&&!d.isSymbolicLink()&&isAttachmentAgentId(d.name)).map(d=>[d.name.toLowerCase(),d.name]));
  const protectedIds=new Set(Object.values(bindings).filter(b=>b?.managed!==true&&isAttachmentAgentId(b?.agentId)).map(b=>b.agentId.toLowerCase()));
  for(const [id,row] of Object.entries(index.agents)){
-  if(row?.managed!==true||typeof row.retired!=='boolean')protectedIds.add(id.toLowerCase());
+  if(row?.managed!==true||typeof row.retired!=='boolean'||row.retired&&row.verified!==true)protectedIds.add(id.toLowerCase());
  }
  const original=JSON.stringify(index);
  const setStatus=(agentId,retired)=>{

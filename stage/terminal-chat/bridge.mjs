@@ -11,7 +11,7 @@ import {StringDecoder} from 'node:string_decoder';
 import {createLogger,acpSummary,processLogFile} from './logging.mjs';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {classifyError} from './server/error-classification.ts';
-import {registrationPath,observeTranscript,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
+import {registrationPath,observeTranscript,hasBindingsEvidence,identifiesManagedSession,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
 import {DaemonClient} from './sdk.mjs';
 import {localEndpoint} from './readiness.mjs';
 import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
@@ -55,18 +55,38 @@ let retiredMirror=['TERMINAL_CHAT_ID','TERMINAL_CHAT_RUN_ID','TERMINAL_CHAT_WORK
 async function rejectsOpen(sid){
  if(retiredMirror)return true;
  if(!directory)return true;
- let state;
- try{state=JSON.parse(await fs.promises.readFile(path.join(directory,'bindings.json'),'utf8'));}
- catch(e){if(e.code==='ENOENT')return false;throw e;}
- if(state?.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings))throw Error('Invalid bindings');
  const agent=process.env.PASEO_AGENT_ID;
- retiredMirror=[...Object.values(state.bindings),...(state.history??[])].some(row=>row&&row.managed!==true&&
+ let state,damaged=false;
+ try{
+  state=JSON.parse(await fs.promises.readFile(path.join(directory,'bindings.json'),'utf8'));
+  damaged=state?.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings);
+ }catch(error){if(error instanceof SyntaxError)damaged=true;else if(error.code!=='ENOENT')throw error;}
+ if(!damaged&&state)retiredMirror=[...Object.values(state.bindings),...(state.history??[])].some(row=>row&&row.managed!==true&&
   (agent&&row.agentId===agent||sid&&row.acpSessionId===sid));
+ if(!retiredMirror&&(damaged||state?.unprovenBindings===true||!state&&await hasBindingsEvidence(directory))){
+  if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid??''))return true;
+  try{
+   const binding=JSON.parse(await fs.promises.readFile(path.join(directory,'managed',sid+'.json'),'utf8'));
+   return !identifiesManagedSession(binding,{agentId:agent,acpSessionId:sid});
+  }catch(error){if(error.code==='ENOENT'||error instanceof SyntaxError)return true;throw error;}
+ }
  return retiredMirror;
 }
 const logDirectory=process.env.TERMINAL_CHAT_LOG_DIR??(process.env.TERMINAL_CHAT_LOG?path.dirname(process.env.TERMINAL_CHAT_LOG):undefined);
 const logFile=processLogFile(logDirectory,'bridge',process.env.PASEO_AGENT_ID||terminalId);
-const log=createLogger(logFile);
+const sink=createLogger(logFile);
+const startupEvents=[];
+const startupLog=(event,details)=>startupEvents.push([event,details]);
+let logReady=false;
+const log=(event,details)=>{if(logReady)sink(event,details);};
+log.count=(...args)=>{if(logReady)sink.count(...args);};
+function enableProcessLog(){
+ if(retiredMirror||logReady)return;
+ logReady=true;
+ log('process',{terminalId,event:'start'});
+ for(const [event,details] of startupEvents)sink(event,details);
+ startupEvents.length=0;
+}
 let fatalExit=false;
 async function flushBeforeExit(flush){
  let timer;
@@ -79,9 +99,10 @@ async function exitOnError(error,reason){
  if(fatalExit)process.exit(1);
  fatalExit=true;
  try{
+  enableProcessLog();
   log('bridge-exit',{code:1,reason});
   emitDiagnostic(classifyError(error));
-  await flushBeforeExit(log.flush);
+  await flushBeforeExit(sink.flush);
  }finally{process.exit(1);}
 }
 process.on('uncaughtException',error=>exitOnError(error,'uncaught-exception'));
@@ -93,9 +114,8 @@ const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd
  try{if(signal.aborted)throw Error('command list cancelled');await client.connect();if(signal.aborted)throw Error('command list cancelled');const response=await client.listCommands({agentId:'draft-'+randomUUID(),draftConfig:{provider:'claude',cwd,model:'claude-opus-5-5',modeId:'default'}}),payload=response?.payload??response;if(payload?.error)throw Error(String(payload.error));return payload?.commands;}
  finally{signal.removeEventListener('abort',abort);await client.close();}
 }}):null;
-const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),log));
-log('process',{terminalId,event:'start'});
-await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log});
+const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),startupLog));
+await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log:startupLog});
 let nativeTextPromptId=null;
 const send=message=>{if(message.id===nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))nativeTextPromptId=null;process.stdout.write(JSON.stringify(message)+'\n');log('out',acpSummary(message));};
 let transportClosed=false;
@@ -513,11 +533,13 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
     if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32602,message:'Invalid input',data:{code:'TYPE'}}});
    }
    else if(m.method==='session/new'){
+    enableProcessLog();
     freshCommands=true;sessionId='terminal-'+randomUUID();
     const response=await managed.open(sessionId,p.cwd,false,{mcpServers:p.mcpServers});
     result(m.id,{sessionId,...response});watchManaged();
    }
    else if(m.method==='session/load'){
+    enableProcessLog();
     sessionId=p.sessionId;
     const response=await managed.open(sessionId,p.cwd,true,{mcpServers:p.mcpServers});
     if(managed.historyBinding){await replayManagedHistory(managed.historyBinding);result(m.id,response);}
@@ -618,8 +640,9 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
  await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();
  if(fatalExit)return;
+ enableProcessLog();
  log('bridge-exit',{code:closeCode,reason:'transport-closed'});
- await flushBeforeExit(log.flushCounts);
+ await flushBeforeExit(sink.flushCounts);
  if(!fatalExit)process.exit(closeCode);
 });
 }

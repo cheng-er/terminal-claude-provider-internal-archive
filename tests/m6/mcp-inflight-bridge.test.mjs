@@ -115,8 +115,9 @@ test('guarded history errors present Chinese text and retain the original diagno
  assert.equal(loaded.error.data.code,'NATIVE_RUN_SEND_UNRESOLVED');
 });
 
-test('same durable identity replayed in two ACP connections is idempotent',async t=>{
+for(const corrupt of [false,true])test('same hidden identity replayed in two ACP connections is idempotent'+(corrupt?' with corrupt projection':''),async t=>{
  const f=fixture(),row=timeoutRow(f);
+ if(corrupt)fs.writeFileSync(path.join(f.dir,'bindings.json'),'{');
  put(receiptFile(f,row),row);
  recordMcpObservation(f.dir,{...row,toolName:'list_agents'});
  const original=()=>['intents/'+f.sid+'.json','managed/'+f.sid+'.json','runs/hidden-run.json','transcript.jsonl'].map(name=>fs.readFileSync(path.join(f.dir,name)));
