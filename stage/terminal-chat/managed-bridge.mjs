@@ -145,18 +145,22 @@ export class ManagedBridge{
  }
  async closeDirect(){
   if(!this.directMcp||this.openFailed||!this.sid)return;
+  const deadline=Date.now()+2800;
   return recoveryLease(this.directory,this.sid,async()=>{
    const file=path.join(this.directory,'intents',this.sid+'.json');
    const current=await readJson(file)??await readJson(path.join(this.directory,'intents-done',this.sid+'.json'));
    if(current?.activateRequest!==this.intent.activateRequest||current.directClosed)return;
    const binding=await readJson(managedPath(this.directory,this.sid));
    const runKey=binding?.runId?binding.directMcp:null;
-   if(runKey){await requestDirectExit(this.directory,binding);removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,runKey);}
-   if(current.directMcp&&current.directMcp.path!==runKey?.path)removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,current.directMcp);
+   if(runKey){
+    await requestDirectExit(this.directory,binding,{deadline:deadline-1000,probeTimeoutMs:500});
+    removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,runKey,{deadline});
+   }
+   if(current.directMcp&&current.directMcp.path!==runKey?.path)removeDirectKey(this.runtime.nativeMcpPrivateRoot,this.sid,current.directMcp,{deadline});
    delete current.directMcp;
    current.directClosed=true;
    await this.writeIntent(current);
-  });
+  },{signal:AbortSignal.timeout(2800),settleMs:2800});
  }
  async assertCurrentOpen(){if(this.openFailed)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});if(this.directMcp){const file=this.sid+'.json',current=await readJson(path.join(this.directory,'intents',file))??await readJson(path.join(this.directory,'intents-done',file));if(current?.activateRequest!==this.intent.activateRequest||current.directClosed)throw Object.assign(Error('DIRECT_MCP_OPEN_STALE'),{code:'DIRECT_MCP_OPEN_STALE'});return;}await assertIssuedOpen(this.directory,this.sid,this.issuedOpen);}
  async bootCoordinator(){

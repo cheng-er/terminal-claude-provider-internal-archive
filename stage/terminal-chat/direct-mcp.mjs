@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
-import {execFileSync} from 'node:child_process';
+import {execFile,execFileSync} from 'node:child_process';
 import {setTimeout} from 'node:timers/promises';
 import {windowsAcl} from './native-mcp-private-config.mjs';
 import {atomicJson} from './registration.mjs';
@@ -12,7 +12,8 @@ const failure=code=>Object.assign(Error(code),{code});
 const openErrors=new Set(['MCP_OPEN_CONFIG_INVALID','MANAGED_IDENTITY_CONFLICT','NATIVE_RUN_SEND_UNRESOLVED',
  'MCP_PRIVATE_PATH_INVALID','MCP_PRIVATE_ACL_FAILED','MCP_PRIVATE_CORRUPT','MCP_PRIVATE_PLATFORM_UNSUPPORTED',
  'DIRECT_MCP_OPEN_REQUIRED','DIRECT_MCP_KEY_INVALID','DIRECT_MCP_COORDINATOR_NOT_READY',
- 'DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED','DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PROCESS_IDENTITY_INVALID','DIRECT_MCP_PROCESS_PROBE_FAILED']);
+ 'DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED','DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PROCESS_IDENTITY_INVALID','DIRECT_MCP_PROCESS_PROBE_FAILED',
+ 'DIRECT_MCP_PENDING_LAUNCHER_GONE']);
 export function directOpenError(error){
  return openErrors.has(error?.code)?error.code:'DIRECT_MCP_OPEN_FAILED';
 }
@@ -23,11 +24,13 @@ const keyName=new RegExp('^([a-f0-9]{64}-'+uuid+'[.]json)(?:[.]pending)?$');
 const keyPrefix=sessionId=>hash(sessionId)+'-';
 const validPid=pid=>Number.isSafeInteger(pid)&&pid>0&&pid<=0xffffffff;
 const validCreation=createdAt=>typeof createdAt==='string'&&/^\d{17,18}$/.test(createdAt);
-export function directProcessIdentity(pid){
+function processPresent(pid){
  if(!validPid(pid))throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
- try{process.kill(pid,0);}catch(error){if(['ESRCH','EPERM'].includes(error.code))return null;throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');}
- const executable=path.join(process.env.SystemRoot??'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
- const query=`$ErrorActionPreference='Stop'
+ try{process.kill(pid,0);return true;}
+ catch(error){if(['ESRCH','EPERM'].includes(error.code))return false;throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');}
+}
+const powershell=()=>path.join(process.env.SystemRoot??'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+const identityArgs=pid=>['-NoLogo','-NoProfile','-NonInteractive','-Command',`$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $row=Get-Process -Id ${pid} -ErrorAction SilentlyContinue
 if(!$row){'null';exit}
@@ -35,14 +38,32 @@ try{$created=$row.StartTime.ToFileTimeUtc().ToString([Globalization.CultureInfo]
  if($_.CategoryInfo.Category -eq 'PermissionDenied'){'null';exit};throw
 }
 $image=$null;try{$image=$row.Path}catch{}
-@{createdAt=$created;image=$image} | ConvertTo-Json -Compress`;
+@{createdAt=$created;image=$image} | ConvertTo-Json -Compress`];
+const probeOptions=timeout=>({encoding:'utf8',windowsHide:true,timeout});
+function readIdentity(pid,output){
+ const found=JSON.parse(output);
+ if(found===null)return null;
+ if(!validCreation(found.createdAt))throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
+ return {pid,createdAt:found.createdAt,...(typeof found.image==='string'&&found.image?{image:found.image}:{})};
+}
+export function directProcessIdentity(pid){
+ if(!processPresent(pid))return null;
+ try{return readIdentity(pid,execFileSync(powershell(),identityArgs(pid),{...probeOptions(3000),stdio:['ignore','pipe','pipe']}));}
+ catch{
+  if(!processPresent(pid))return null;
+  throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
+ }
+}
+async function probeProcessIdentity(pid,timeout,signal){
+ if(!processPresent(pid))return null;
  try{
-  const found=JSON.parse(execFileSync(executable,['-NoLogo','-NoProfile','-NonInteractive','-Command',query],{encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe'],timeout:3000}));
-  if(found===null)return null;
-  if(!validCreation(found.createdAt))throw Error();
-  return {pid,createdAt:found.createdAt,...(typeof found.image==='string'&&found.image?{image:found.image}:{})};
+  const output=await new Promise((resolve,reject)=>{
+   execFile(powershell(),identityArgs(pid),{...probeOptions(timeout),signal},
+    (error,stdout)=>error?reject(error):resolve(stdout));
+  });
+  return readIdentity(pid,output);
  }catch{
-  try{process.kill(pid,0);}catch(error){if(['ESRCH','EPERM'].includes(error.code))return null;}
+  if(!processPresent(pid))return null;
   throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
  }
 }
@@ -82,8 +103,8 @@ export function directProgram(program){
  if(process.platform==='win32'&&path.extname(program).toLowerCase()!=='.exe')throw failure('DIRECT_MCP_EXECUTABLE_REQUIRED');
  return program;
 }
-export function removeDirectKey(root,sessionId,ref){
- windowsAcl({...refParams(root,sessionId,ref),operation:'direct-remove'});
+export function removeDirectKey(root,sessionId,ref,options){
+ windowsAcl({...refParams(root,sessionId,ref),operation:'direct-remove'},options);
 }
 export function sweepDirectKeys(root,sessionId,keep){
  const options=params(root);
@@ -117,9 +138,9 @@ export async function sweepDirectKeysOnStartup(root,directory,diagnose=()=>{}){
     const started=await read(runFile(directory,runId,'.started'));
     if(!started)continue;
     if(job.runId!==runId||started.runId!==runId||job.agentId!==started.agentId)throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
-    const alive=directProcessAlive(started);
     const exit=await read(runFile(directory,runId,'.exit'));
-    if(alive&&!directExitMatches(job,exit))live.add(name);
+    if(directExitMatches(job,exit))continue;
+    if(started.identityPending===true||directProcessAlive(started))live.add(name);
    }catch(error){
     if(name)live.add(name);
     report(error.code==='DIRECT_MCP_PROCESS_IDENTITY_INVALID'?'DIRECT_MCP_PROCESS_IDENTITY_INVALID':'DIRECT_MCP_SWEEP_RECORD_FAILED');
@@ -149,11 +170,10 @@ const runFile=(directory,runId,suffix)=>{
 const read=async filename=>{
  try{return JSON.parse(await fs.promises.readFile(filename,'utf8'));}catch(error){if(error.code==='ENOENT')return null;throw error;}
 };
-export async function requestDirectExit(directory,run){
+export async function requestDirectExit(directory,run,{deadline=Date.now()+10000,probeTimeoutMs=3000}={}){
  const receipt=runFile(directory,run.runId,'.exit'),started=runFile(directory,run.runId,'.started');
  let stopping=false,requested=false,probeAfter=0;
  const stop=terminalId=>{if(terminalId&&!requested){beginArchive(directory,terminalId,run.runId);requested=true;}};
- const deadline=Date.now()+10000;
  await settleDirectRun(run,{
   requestStop:()=>{stopping=true;stop(run.terminalId);if(requested)probeAfter=Date.now()+400;},
   async readExit(){
@@ -163,15 +183,53 @@ export async function requestDirectExit(directory,run){
    const launch=await read(started);
    if(!launch)return null;
    if(launch.runId!==run.runId||launch.agentId!==run.agentId)throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
-   if(!directProcessAlive(launch))return {...launch,exitedAt:new Date().toISOString()};
-   if(stopping)stop(launch.terminalId);
+   if(stopping&&!requested){stop(launch.terminalId);if(requested)probeAfter=Date.now()+400;}
+   if(launch.identityPending===true){
+    if(!validPid(launch.pid)||!validPid(launch.launcherPid))throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+    try{process.kill(launch.launcherPid,0);}
+    catch(error){
+     if(error.code==='EPERM')return null;
+     if(error.code!=='ESRCH')throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
+     const final=await read(receipt);
+     if(directExitMatches(run,final))return final;
+     throw failure('DIRECT_MCP_PENDING_LAUNCHER_GONE');
+    }
+    return null;
+   }
+   if(!validPid(launch.pid)||!validCreation(launch.createdAt))throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+   if(Date.now()<probeAfter)return null;
+   const remaining=deadline-Date.now();
+   if(remaining<=0)return null;
+   let identity;
+   try{identity=await probeProcessIdentity(launch.pid,Math.min(probeTimeoutMs,remaining));}
+   catch(error){
+    const final=await read(receipt);
+    if(directExitMatches(run,final))return final;
+    throw error;
+   }
+   if(identity?.createdAt!==launch.createdAt)return {...launch,exitedAt:new Date().toISOString()};
    return null;
   },
-  wait:()=>{if(Date.now()>=deadline)throw failure('DIRECT_MCP_EXIT_UNCONFIRMED');return setTimeout(200);},
+  wait:()=>{const remaining=deadline-Date.now();if(remaining<=0)throw failure('DIRECT_MCP_EXIT_UNCONFIRMED');return setTimeout(Math.min(200,remaining));},
  });
 }
-export function recordDirectLaunch(directory,run,pid,terminalId){
- const identity=directProcessIdentity(pid);
- if(!identity)return;
- return atomicJson(runFile(directory,run.runId,'.started'),{runId:run.runId,agentId:run.agentId,...identity,terminalId});
+export async function recordDirectLaunch(directory,run,pid,terminalId){
+ const launch={runId:run.runId,agentId:run.agentId,pid,terminalId,launcherPid:process.pid,identityPending:true};
+ await atomicJson(runFile(directory,run.runId,'.started'),launch);
+ return launch;
+}
+export async function completeDirectLaunch(directory,launch,signal){
+ const {identityPending,...record}=launch;
+ const file=runFile(directory,launch.runId,'.started');
+ const backoff=[100,200,1000,2000,4000];
+ for(let attempt=0;!signal.aborted;attempt++){
+  let identity;
+  try{identity=await probeProcessIdentity(launch.pid,500,signal);}catch(error){if(error.code!=='DIRECT_MCP_PROCESS_PROBE_FAILED')throw error;}
+  if(signal.aborted)return;
+  if(identity){await atomicJson(file,{...record,...identity});return;}
+  record.probeDiagnostic='DIRECT_MCP_PROCESS_PROBE_FAILED';
+  record.probeFailures=attempt+1;
+  await atomicJson(file,{...record,identityPending});
+  await setTimeout(backoff[attempt]??5000,undefined,{signal});
+ }
 }
