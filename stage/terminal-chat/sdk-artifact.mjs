@@ -1,7 +1,6 @@
 // The whole artifact is validated before any SDK module is imported. The
 // manifest anchor below is reviewed with this file; the artifact can never
 // vouch for itself.
-import {qualifyHost} from './runtime/host-version-gate.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -139,6 +138,7 @@ export async function compareVersions(client, log, notify, options = {}) {
       await notify?.(upgradeNotice);
       return false;
     }
+    const {qualifyHost} = await import('./runtime/host-version-gate.ts');
     const decision = await qualifyHost(client);
     const details = {decision, artifact: artifact.clientVersion, packages: artifact.packages, source: artifact.source};
     if (decision === 'AVAILABLE') {
