@@ -83,7 +83,7 @@ test('review4 S2 版本门四种错误实现各自被行为表拒绝',async()=>{
     async c=>((await c.getDaemonStatus()).version==='0.16.3'?'INCOMPATIBLE':qualifyHost(c)),
     async c=>(/^0\.16\.[01]$/.test((await c.getDaemonStatus()).version)?'AVAILABLE':qualifyHost(c)),
     async c=>{const info=c.getLastServerInfoMessage();const version=info.version.trim().replace(/^v/,'');return qualifyHost({
-      getLastServerInfoMessage:()=>({...info,version}),getDaemonStatus:async()=>({version,serverId:info.serverId})});},
+      getLastServerInfoMessage:()=>({...info,version}),getDaemonStatus:()=>c.getDaemonStatus()});},
   ])await assert.rejects(versions(mutate),{code:'ERR_ASSERTION'});
 });
 test('自加 S3 分类数据表拒绝透传并接受常量结果',()=>{assert.throws(()=>classify(String));classify(classifyError);});
