@@ -245,6 +245,7 @@ export function rollbackProjectionIO(s,{noLinks,read,write}){
           continue;
         }
         if(!directExitMatches(run,exit))fail('UNRESOLVED_DIRECT_LAUNCH');
+        if(!Object.hasOwn(exit,'code')||(exit.code!==null&&!Number.isInteger(exit.code)))unresolvedLaunch('DIRECT_MCP_EXIT_CODE_INVALID');
         if(started&&(started.pid!==exit.pid||exit.neverStarted===true))fail('UNRESOLVED_DIRECT_LAUNCH');
         if(timed&&BigInt(started.createdAt)/10000n>BigInt(Date.parse(exit.exitedAt))+11644473600000n)fail('UNRESOLVED_DIRECT_LAUNCH');
       }

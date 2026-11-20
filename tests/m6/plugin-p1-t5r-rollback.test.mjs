@@ -94,7 +94,7 @@ test('unconfirmed direct launch blocks rollback with its receipts unchanged',asy
   const f=setup(t);
   const started=f.privateFile('launch/run-b.started.json'), exit=f.privateFile('launch/run-b.exit.json');
   put(started,{runId:'run-b',agentId:'agent-b',pid:12345,createdAt:'134123456789000000',terminalId:'pty-b'});
-  put(exit,{runId:'run-b',agentId:'agent-b',pid:12346,exitedAt:at});
+  put(exit,{runId:'run-b',agentId:'agent-b',pid:12346,code:0,exitedAt:at});
   const before=tree(f.s.privateRoot), journal=fs.readFileSync(f.journal), settings=fs.readFileSync(f.s.settings);
   await assert.rejects(f.preview(),{code:'UNRESOLVED_DIRECT_LAUNCH'});
   assert.deepEqual(tree(f.s.privateRoot),before);
@@ -107,7 +107,7 @@ test('confirmed receipt stays byte-identical and MCP keys stay outside the proje
   const secret='SYNTHETIC-KEY-MUST-NOT-APPEAR';
   put(f.privateFile('mcp/synthetic.key'),secret);
   put(f.privateFile('launch/run-b.started.json'),{runId:'run-b',agentId:'agent-b',pid:12345,createdAt:'134123456789000000',terminalId:'pty-b'});
-  put(f.privateFile('launch/run-b.exit.json'),{runId:'run-b',agentId:'agent-b',pid:12345,exitedAt:at});
+  put(f.privateFile('launch/run-b.exit.json'),{runId:'run-b',agentId:'agent-b',pid:12345,code:0,exitedAt:at});
   const before=tree(f.s.privateRoot);
   await f.apply(await f.preview());
   verifyReaders(f);
@@ -159,6 +159,29 @@ for(const exited of [true,false])test('identityPending '+(exited?'accepts a matc
   }
   assert.deepEqual(fs.readFileSync(started),original);
 });
+
+for(const [identity,fields] of [
+  ['pending',{identityPending:true}],
+  ['timed',{createdAt:'134123456789000000'}]
+]){
+  for(const [label,exitFields,accepted] of [
+    ['missing',{},false],['string',{code:'0'},false],['fractional',{code:1.5},false],
+    ['signal',{code:null},true],['zero',{code:0},true],['nonzero',{code:17},true]
+  ])test('exit code for '+identity+' identity: '+label,async t=>{
+    const f=setup(t), started=f.registry('launch/run-b.started.json'), exit=f.registry('launch/run-b.exit.json');
+    const run={runId:'run-b',agentId:'agent-b',pid:12345};
+    put(started,{...run,terminalId:'pty-b',launcherPid:12344,...fields});
+    put(exit,{...run,exitedAt:at,...exitFields});
+    const startedRaw=fs.readFileSync(started), exitRaw=fs.readFileSync(exit);
+    if(accepted){
+      assert.equal((await f.apply(await f.preview())).ok,true);
+    }else{
+      await assert.rejects(f.preview(),{code:'UNRESOLVED_DIRECT_LAUNCH',diagnostic:'DIRECT_MCP_EXIT_CODE_INVALID'});
+    }
+    assert.deepEqual(fs.readFileSync(started),startedRaw);
+    assert.deepEqual(fs.readFileSync(exit),exitRaw);
+  });
+}
 
 function currentIdentity(pid=process.pid){
   const identity=directProcessIdentity(pid);
