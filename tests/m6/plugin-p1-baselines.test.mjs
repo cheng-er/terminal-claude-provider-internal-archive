@@ -1,3 +1,4 @@
+import {copyProductContract} from './fixtures/plugin-p1-product-contract.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -144,24 +145,33 @@ const runWithHistory=(root,rule,options)=>run(root,rule,{...options,entries});
 test('返工2 旧清单向新增模块传播版本来源，到期及清除分别报告',t=>{
   const run=runWithHistory;
   const {root,write,fromGit}=fixture(t);
+  copyProductContract(root,'S2');
   const manifest=fromGit(approvedRef,'paseo-plugin.json').toString('utf8');
-  assert.equal(run(root,'S2').exit,0);
+  function assertDue(line){
+    const result=run(root,'S2');
+    assert.equal(result.exit,1);
+    assert.deepEqual(result.findings.map(row=>[row.file,row.reason,row.deadline,row.line]),
+      [[plugin+'paseo-plugin.json','HOST_RANGE_REQUIRED','T3',line]]);
+  }
+  assertDue(5);
   write('paseo-plugin.json','\n'+manifest);
-  assert.equal(run(root,'S2').exit,0);
-  const due=run(root,'S2',{phase:'T3'});
-  assert.ok(due.findings.some(row=>row.deadline==='T3' && row.reason==='HOST_RANGE_REQUIRED'));
+  assertDue(6);
   write('paseo-plugin.json',manifest.replace('"0.16.2"','"0.16.3"'));
   assert.deepEqual(run(root,'S2').findings.map(row=>[row.reason,row.line]),[['HOST_RANGE_REQUIRED',5]]);
   write('paseo-plugin.json',manifest);
   write('server/new.ts',"import manifest from '../paseo-plugin.json';export const host=manifest.requirements.paseo;");
   const findings=run(root,'S2').findings;
-  assert.ok(findings.length && findings.every(row=>row.file===plugin+'server/new.ts'));
+  assert.deepEqual(findings.map(row=>[row.file,row.reason]).sort(),[
+    [plugin+'paseo-plugin.json','HOST_RANGE_REQUIRED'],
+    [plugin+'server/new.ts','VERSION_MATERIAL_OUTSIDE_GATE'],
+  ]);
   write('paseo-plugin.json','{"requirements":{"paseo":">=0.16.2 <0.17.0"}}');
   assert.ok(run(root,'S2',{phase:'T3'}).notices.some(row=>row.file===plugin+'paseo-plugin.json'));
 });
 
 test('返工2 新模块使用来自未改旧模块的异常类型',t=>{
   const {root,write,fromGit}=fixture(t);
+  copyProductContract(root,'S3');
   fromGit('f2f4dc8','takeover.mjs');
   write('index.server.ts',"import {StaleEpochError as E} from './takeover.mjs';export const run=()=>{const raw=new E();return raw.message;};");
   assert.equal(run(root,'S3').exit,0,'返工3-裁定1 改期望：内部传播');

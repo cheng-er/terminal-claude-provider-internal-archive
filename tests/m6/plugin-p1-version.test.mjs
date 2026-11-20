@@ -1,3 +1,4 @@
+import {copyProductContract} from './fixtures/plugin-p1-product-contract.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,6 +28,7 @@ for (const [name, code, expected, range='>=0.16.2 <0.17.0', other] of cases) {
     fs.mkdirSync(parent,{recursive:true});
     const root=fs.mkdtempSync(path.join(parent,'versions-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+    copyProductContract(root, 'S2');
     const plugin=path.join(root,'stage/terminal-chat');
     fs.mkdirSync(path.join(plugin,'server'),{recursive:true});
     fs.writeFileSync(path.join(plugin,'index.server.ts'),"export * from './server/main';");

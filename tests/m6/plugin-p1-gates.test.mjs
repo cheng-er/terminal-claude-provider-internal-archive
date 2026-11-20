@@ -1,3 +1,4 @@
+import {copyProductContract} from './fixtures/plugin-p1-product-contract.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -68,6 +69,7 @@ test('S1 authenticates actual closure and requires verifier before import',conte
 });
 test('返工3-裁定1 改期望 S3 distinguishes internal values from console output',context=>{
   const root=tree(context,{'index.server.ts':"import './server/host-settings';",'server/host-settings.ts':"function report(error: unknown){return 'PROBE_FAILED';}"});
+  copyProductContract(root,'S3');
   result(root,'S3',0);
   write(root,'server/host-settings.ts',"function report(error: Error){return allowed.has(error.name)?error.name:'Other';}");
   result(root,'S3',0);
@@ -125,7 +127,8 @@ test('A5 rejects missing or form-supplied roots and denies settings writer capab
 });
 test('返工5-裁定3 改期望 S2 keeps host qualification, integrity and private identity independent (synthetic only)',async context=>{
   const contract="export function qualify({version,required,identity,intact,abi}){const match=/^0[.]16[.]([0-9]+)$/.exec(version); const available=!!match && Number(match[1])>=2 && required && identity && intact;return {available,write:available && abi};}";
-  const root=tree(context,{'paseo-plugin.json':'{"requirements":{"paseo":">=0.16.2 <0.17.0"}}','startup-checks.mjs':contract});
+  const root=tree(context,{'startup-checks.mjs':contract});
+  copyProductContract(root,'S2');
   result(root,'S2',0);
   const {qualify}=await import(pathToFileURL(path.join(root,prefix,'startup-checks.mjs')));
   const control={version:'0.16.2',required:true,identity:true,intact:true,abi:true};

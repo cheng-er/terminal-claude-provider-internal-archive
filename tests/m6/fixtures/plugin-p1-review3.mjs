@@ -26,7 +26,7 @@ add('S2-legit-capabilities', 'S2', 'legit: info.capabilities used outside gate',
 
 // ---------- S3 ----------
 const s3 = (id, desc, code, expect = 1, more = {}) => add(id, 'S3', desc, {[S3F]: code, ...more}, expect, {scripts: [S3F]});
-const goodClassifier = {'server/error-classification.ts': "export function classifyError(error: unknown){return error instanceof TypeError?'TYPE':'PROBE_FAILED';}"};
+const goodClassifier = {'server/error-classification.ts': "export type DiagnosticCode=import('./diagnostic-outlet.ts').DiagnosticDto['code'];export function classifyError(error: unknown){return error instanceof TypeError?'TYPE':'PROBE_FAILED';}"};
 s3('S3-catch-console-ref', 'p.catch(console.error) (raw passed without binding)', "export function run(p){return p.catch(console.error);}");
 s3('S3-catch-old-fn-ref', 'p.catch(acpSummary) handler imported from old logging.mjs', "import {acpSummary} from '../logging.mjs';export function run(p){return p.catch(acpSummary);}");
 s3('S3-emitter-error', "child.on('error',err=>reply({detail:err.message}))", "export function watch(child,reply){child.on('error',err=>reply({code:'SPAWN_FAILED',detail:err.message}));}");
@@ -35,7 +35,7 @@ s3('S3-process-uncaught', "process.on('uncaughtException',e=>stderr.write(e.stac
 s3('S3-allsettled-reason', 'Promise.allSettled(...)[0].reason to output', "export async function run(ps){const [r]=await Promise.allSettled(ps);return r.status==='rejected'?{code:'X',text:String(r.reason)}:{code:'OK'};}");
 s3('S3-promise-reject-wrap', 'catch(e){return Promise.reject(e)} (not a bare rethrow)', "export function run(f){try{f()}catch(e){return Promise.reject(e);}}");
 s3('S3-classifier-passthrough', 'classifyError returns String(error); caller emits its result', "import {classifyError} from './error-classification.ts';export function probe(f){try{f()}catch(e){return {code:classifyError(e)};}}", 1,
-  {'server/error-classification.ts': "export function classifyError(error: unknown){return String(error);}"});
+  {'server/error-classification.ts': "export type DiagnosticCode=import('./diagnostic-outlet.ts').DiagnosticDto['code'];export function classifyError(error: unknown){return String(error);}"});
 s3('S3-ctl-old-sink-arg', 'control: catch(e){return acpSummary(e)} (raw to old-file function)', "import {acpSummary} from '../logging.mjs';export function probe(f){try{f()}catch(e){return acpSummary(e);}}");
 s3('S3-legit-classify', 'legit: catch(e){return {code:classifyError(e)}}', "import {classifyError} from './error-classification.ts';export function probe(f){try{f()}catch(e){return {code:classifyError(e)};}}", 0, goodClassifier);
 s3('S3-legit-rethrow', 'legit: catch(e){cleanup();throw e}', "export function probe(f,cleanup){try{f()}catch(e){cleanup();throw e;}}", 0);

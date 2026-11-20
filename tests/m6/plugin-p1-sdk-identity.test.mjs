@@ -1,3 +1,4 @@
+import {copyProductContract} from './fixtures/plugin-p1-product-contract.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,7 @@ for(const [label,body,helper,red=true] of cases)test((['解构形参','跨模块
   fs.mkdirSync(parent,{recursive:true});
   const root=fs.mkdtempSync(path.join(parent,'identity-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  copyProductContract(root, 'S2');
   const stage='stage/terminal-chat/';
   const files={[loader]:'export class DaemonClient {}','server/use.mjs':setup+(helper?"import {inspect} from './helper.mjs';\n":'')+body};
   if(helper)files['server/helper.mjs']=helper;

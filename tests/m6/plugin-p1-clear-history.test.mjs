@@ -1,3 +1,4 @@
+import {copyProductContract} from './fixtures/plugin-p1-product-contract.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,6 +13,7 @@ test('review3 删除清单项、改为不存在路径、原样移动与真正修
   fs.mkdirSync(top,{recursive:true});
   const root=fs.mkdtempSync(path.join(top,'clear-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  copyProductContract(root, 'S2');
   const target=path.join(root,item.file);
   fs.mkdirSync(path.dirname(target),{recursive:true});
   fs.writeFileSync(target,execFileSync('git',['cat-file','blob','f2f4dc84505376a8ec5d8b816db1a6182909a990:'+item.file],{cwd:repo}));
@@ -25,7 +27,9 @@ test('review3 删除清单项、改为不存在路径、原样移动与真正修
   fs.renameSync(target,target+'.moved');
   assert.ok(check(rest).findings.some(v=>v.reason==='LIVE_MUST_CLEAR_REMOVED'&&v.file===item.file+'.moved'));
   fs.unlinkSync(target+'.moved');
-  assert.equal(check(rest).exit,0);
+  const deleted=check(rest);
+  assert.equal(deleted.exit,1);
+  assert.deepEqual(deleted.findings.map(row=>row.reason),['INVALID_VERSION_CONTRACT']);
   fs.writeFileSync(target,'{"requirements":{"paseo":">=0.16.2 <0.17.0"}}');
   assert.equal(check(rest).exit,0);
 });

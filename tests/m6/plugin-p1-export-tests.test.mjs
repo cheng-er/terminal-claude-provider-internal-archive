@@ -1,3 +1,4 @@
+import {copyProductContract} from './fixtures/plugin-p1-product-contract.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -70,13 +71,14 @@ test('review4 tsc 拒绝 JSON.parse 的 any 成功码并接受常量码',t=>{
   assert.equal(rejected.status,2,rejected.stdout);assert.match(rejected.stdout,/TS2554|TS2345/);
 });
 
-test('phase controls missing contracts and fixtures are mandatory',t=>{
+test('T3 requires product contracts even when fallback fixtures exist',t=>{
   const {root,put}=fixture(t);
   fs.unlinkSync(path.join(root,'stage/terminal-chat/server/diagnostic-outlet.ts'));
   for(const [rule,file] of [['S2','runtime/host-version-gate.ts'],['S3','server/diagnostic-outlet.ts']]){
-    const pending=run(root,rule);
-    assert.equal(pending.exit,0);
-    assert.deepEqual(pending.statuses,[{rule,file:'stage/terminal-chat/'+file,pending:'T3'}]);
+    const missing=run(root,rule);
+    assert.equal(missing.exit,2);
+    assert.deepEqual(missing.statuses,[]);
+    assert.ok(missing.findings.some(hit=>hit.file==='stage/terminal-chat/'+file && hit.reason==='MISSING_REQUIRED_CONTRACT'));
     assert.equal(run(root,rule,{phase:'T3'}).exit,2);
     assert.equal(run(root,rule,{fixtureRoot:path.join(root,'absent')}).exit,2);
     const broken=path.join(root,'broken-fixtures');
@@ -90,6 +92,8 @@ test('phase controls missing contracts and fixtures are mandatory',t=>{
     put(alternate,'export {};');
     assert.equal(run(root,rule).exit,2);
     fs.unlinkSync(path.join(root,'stage/terminal-chat',alternate));
+    copyProductContract(root,rule);
+    assert.equal(run(root,rule,{fixtureRoot:broken}).exit,0);
   }
 });
 

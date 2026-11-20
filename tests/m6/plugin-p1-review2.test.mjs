@@ -1,3 +1,4 @@
+import {copyProductContract} from './fixtures/plugin-p1-product-contract.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -20,6 +21,8 @@ for(const [id,rule,description,extra,original] of cases){
     const root=fs.mkdtempSync(path.join(parent,'review2-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
     const relative=name=>name.startsWith('deploy/')?name:'stage/terminal-chat/'+name;
+    const selected=unconnected.has(id)?'UNCLASSIFIED_MODULE':rule;
+    if(selected==='S2'||selected==='S3')copyProductContract(root,selected);
     const fixture={...baseFiles,...extra};
     if(rule==='S2')fixture['sdk.mjs']='export class DaemonClient {}';
     if(rule==='S2' && extra['server/compat.mjs']?.includes('getLastServerInfoMessage')){
@@ -44,7 +47,6 @@ for(const [id,rule,description,extra,original] of cases){
       if(expected)assert.ok(result.cases.some(row=>['early-success','back'].includes(row.name)&&!row.ok));
       return;
     }
-    const selected=unconnected.has(id)?'UNCLASSIFIED_MODULE':rule;
     const result=run(root,selected);
     assert.equal(result.exit,expected,JSON.stringify(result));
     if(expected){

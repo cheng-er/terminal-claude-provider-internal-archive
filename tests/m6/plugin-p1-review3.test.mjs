@@ -1,3 +1,4 @@
+import {copyProductContract} from './fixtures/plugin-p1-product-contract.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,6 +53,7 @@ for(const row of [...cases,...extra,...review4]){
     fs.mkdirSync(parent,{recursive:true});
     const root=fs.mkdtempSync(path.join(parent,'boundary-'));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+    if(rule==='S2'||rule==='S3')copyProductContract(root,rule);
     const product=path.join(root,stage);
     const fixture={...baseFiles,'sdk.mjs':'export const DaemonClient=class {};',[loader]:baseFiles['sdk.mjs'],
       'provider/paseo-plugin.json':baseFiles['paseo-plugin.json'],'nested/paseo-plugin.json':baseFiles['paseo-plugin.json'],'nested/server/deep.ts':'export const x=1;',

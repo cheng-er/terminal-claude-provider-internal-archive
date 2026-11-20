@@ -1,3 +1,4 @@
+import {copyProductContract} from './fixtures/plugin-p1-product-contract.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,11 +26,11 @@ for (const [name, body, expected] of cases) {
     fs.mkdirSync(parent, {recursive: true});
     const root = fs.mkdtempSync(path.join(parent, 'bind-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+    copyProductContract(root, 'S3');
     const plugin = path.join(root, 'stage/terminal-chat');
     fs.mkdirSync(path.join(plugin, 'server'), {recursive: true});
     fs.writeFileSync(path.join(plugin, 'index.server.ts'), "export * from './server/sample';");
     fs.writeFileSync(path.join(plugin, 'server/sample.ts'), body);
-    fs.writeFileSync(path.join(plugin, 'server/error-classification.ts'), 'export function classifyError(x: unknown):"PROBE_FAILED"{return "PROBE_FAILED";}');
     const result = run(root, 'S3');
     assert.equal(result.exit, expected, JSON.stringify(result));
     if (expected) assert.ok(result.findings.some(hit => hit.file.endsWith('/server/sample.ts') && hit.rule === 'S3'));
