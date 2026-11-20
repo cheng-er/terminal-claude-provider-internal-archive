@@ -4,7 +4,7 @@ import {
   absoluteRoot, checkedDirectory, digest, failure, isDigest, isId, isObject,
   MAX_INDEX_BYTES, MAX_TRANSCRIPT_BYTES, objectRef, parseJson, readBounded,
 } from './files.mjs';
-import { transcriptPage } from './transcript.mjs';
+import { validateTranscript } from './transcript.mjs';
 
 const identityKeys = ['agentId', 'acpSessionId', 'terminalId', 'runId', 'claudeSessionId'];
 const uniqueKeys = ['agentId', 'acpSessionId', 'runId', 'claudeSessionId'];
@@ -70,6 +70,13 @@ async function existingIndex(root) {
   return readBounded(root, 'index.json', MAX_INDEX_BYTES);
 }
 
+async function verifyArchive(root, sourceDigest, objects) {
+  if (digest(await readBounded(root, 'manifest.json', MAX_INDEX_BYTES)) !== sourceDigest) {
+    throw failure('ARCHIVE_DIGEST_MISMATCH');
+  }
+  for (const sha256 of objects) await verifyObject(root, objectRef(sha256), sha256);
+}
+
 async function verifyObject(root, ref, sha256) {
   if (digest(await readBounded(root, ref, MAX_TRANSCRIPT_BYTES)) !== sha256) {
     throw failure('ARCHIVE_DIGEST_MISMATCH');
@@ -99,7 +106,7 @@ async function inspectTranscript(source, entry) {
   if (!isDigest(transcript.sha256)) return { reason: 'INCOMPLETE_EVIDENCE', sha256 };
   if (sha256 !== transcript.sha256) return { reason: 'SOURCE_DIGEST_MISMATCH', sha256 };
   try {
-    transcriptPage(bytes, entry.binding.claudeSessionId, 0);
+    validateTranscript(bytes, entry.binding.claudeSessionId);
   } catch (error) {
     if (!['INVALID_TRANSCRIPT', 'TRANSCRIPT_IDENTITY_CONFLICT', 'TRANSCRIPT_IDENTITY_MISSING',
       'TOO_MANY_ROWS'].includes(error.code)) throw error;
@@ -164,10 +171,7 @@ export async function freezeLegacyHistory({ sourceRoot, archiveParent, sourceDig
     const result = { ...index, indexDigest: digest(indexBytes) };
     if (existing) {
       if (!existing.equals(indexBytes)) throw archiveConflict('SOURCE_RECORDS_CHANGED');
-      if (digest(await readBounded(root, 'manifest.json', MAX_INDEX_BYTES)) !== sourceDigest) {
-        throw failure('ARCHIVE_DIGEST_MISMATCH');
-      }
-      for (const sha256 of objects) await verifyObject(root, objectRef(sha256), sha256);
+      await verifyArchive(root, sourceDigest, objects);
       return result;
     }
     await writeFile(path.join(stage, 'index.json'), indexBytes, { flag: 'wx' });
@@ -178,13 +182,50 @@ export async function freezeLegacyHistory({ sourceRoot, archiveParent, sourceDig
     } catch (error) {
       if (['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(error.code)) {
         const winner = await existingIndex(root);
-        if (winner?.equals(indexBytes)) return result;
-        if (winner) throw archiveConflict('CONCURRENT_ARCHIVE_DIFFERS');
+        if (winner) {
+          if (!winner.equals(indexBytes)) throw archiveConflict('CONCURRENT_ARCHIVE_DIFFERS');
+          await verifyArchive(root, sourceDigest, objects);
+          return result;
+        }
       }
       throw error;
     }
     return result;
   } finally {
     if (stage && !published) await rm(stage, { recursive: true, force: true });
+  }
+}
+
+function parseArgs(args) {
+  const names = new Map([
+    ['--source-root', 'sourceRoot'], ['--archive-parent', 'archiveParent'], ['--source-digest', 'sourceDigest'],
+  ]);
+  if (args.length !== names.size * 2) throw failure('INVALID_ARGUMENTS');
+  const input = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const key = names.get(args[i]);
+    if (!key || Object.hasOwn(input, key)) throw failure('INVALID_ARGUMENTS');
+    input[key] = args[i + 1];
+  }
+  return input;
+}
+
+if (import.meta.main) {
+  try {
+    await freezeLegacyHistory(parseArgs(process.argv.slice(2)));
+  } catch (error) {
+    switch (error.code) {
+      case 'INVALID_ARGUMENTS': case 'INVALID_ROOT': case 'INVALID_SOURCE_DIGEST': case 'OVERLAPPING_ROOTS':
+        process.exitCode = 2;
+        break;
+      case 'INVALID_MANIFEST': case 'SOURCE_DIGEST_MISMATCH':
+        process.exitCode = 3;
+        break;
+      case 'INVALID_INDEX': case 'ARCHIVE_CONFLICT': case 'ARCHIVE_DIGEST_MISMATCH':
+        process.exitCode = 4;
+        break;
+      default:
+        process.exitCode = 1;
+    }
   }
 }

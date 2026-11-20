@@ -1,13 +1,10 @@
 import { decode, failure, isObject } from './files.mjs';
 
-export const PAGE_SIZE = 50;
-export const MAX_ROWS = 100_000;
-const MAX_TEXT_LENGTH = 8192;
+const MAX_ROWS = 100_000;
 
-export function transcriptPage(bytes, claudeSessionId, cursor) {
+export function validateTranscript(bytes, claudeSessionId) {
   let count = 0;
   let matchingSession = false;
-  const rows = [];
   let source;
   try {
     source = decode(bytes);
@@ -35,12 +32,7 @@ export function transcriptPage(bytes, claudeSessionId, cursor) {
       content.filter(block => block?.type === 'text' && typeof block.text === 'string')
         .map(block => block.text).join('\n');
     if (!text) continue;
-    if (count >= cursor && count < cursor + PAGE_SIZE) {
-      rows.push({ role: record.type, text: text.slice(0, MAX_TEXT_LENGTH) });
-    }
     if (++count > MAX_ROWS) throw failure('TOO_MANY_ROWS');
   }
   if (!matchingSession) throw failure('TRANSCRIPT_IDENTITY_MISSING');
-  if (cursor !== 0 && cursor >= count) throw failure('INVALID_CURSOR');
-  return { rows, nextCursor: cursor + PAGE_SIZE < count ? cursor + PAGE_SIZE : null };
 }

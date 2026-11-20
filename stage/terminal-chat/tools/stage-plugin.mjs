@@ -22,6 +22,7 @@ export function stagePlugin(source, destination) {
         name !== 'tools/plugin-files' &&
         name !== 'tools/stage-plugin.mjs' &&
         name !== 'server/trusted-roots-location.ts' &&
+        name !== 'server/legacy-history' &&
         name !== 'vendor/node_modules' &&
         (!name.startsWith('provider/') || name === 'provider/icon.svg');
     },
@@ -31,6 +32,10 @@ export function stagePlugin(source, destination) {
   for (const file of pluginFiles) {
     fs.copyFileSync(path.join(root, 'tools/plugin-files', file), path.join(out, file));
   }
+  const packageFile = path.join(out, 'package.json');
+  const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
+  delete manifest.scripts['freeze:legacy-history'];
+  fs.writeFileSync(packageFile, JSON.stringify(manifest, null, 2) + '\n');
   const vendorFile = path.join(out, 'vendor', 'VERSION.json');
   const {entries, packages, excludedOptionalPeers, ...vendor} = JSON.parse(fs.readFileSync(vendorFile, 'utf8'));
   vendor.sdkArtifact = 'sdk/manifest.json';
