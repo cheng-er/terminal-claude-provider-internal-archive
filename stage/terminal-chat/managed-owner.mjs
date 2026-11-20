@@ -226,6 +226,12 @@ export class ManagedOwner{
     }
     if(b.state==='close-timeout'&&!b.notice)b.notice={id:randomUUID(),operationId:!deactivate?intent.restartRequest:undefined,text:b.error??'退出失败，请检查终端'};
    }
+   if(actualStopped&&deactivate){
+    const root=this.runtime.nativeMcpPrivateRoot;
+    if(b.directMcp)removeDirectKey(root,sid,b.directMcp);
+    if(intent.directMcp&&intent.directMcp.path!==b.directMcp?.path)removeDirectKey(root,sid,intent.directMcp);
+    delete b.directMcp;
+   }
    phase='finalize';if(actualStopped){if(b.stopWait){this.log('managed-stop-mcp-wait-finished',{sessionId:sid,runId:b.runId,attemptId:b.stopWait.attemptId,rpcMethod:b.stopWait.rpcMethod,waitedMs:this.now()-(Date.parse(b.stopWait.since)||this.now()),overLimit:!!b.stopWait.overLimit});delete b.stopWait;}if(b.notice?.kind==='stop-waiting-mcp')delete b.notice;cleanupInteractions(this.directory,b.runId);b.nativeArchived=deactivate;b.terminalAt=terminalAt;b.lastActivation=intent.activateRequest;if(needsSave){await save();needsSave=false;}await this.archiveBinding(b,state,async()=>{needsSave=true;await save();needsSave=false;});}
    phase='persist';await persistStop();if(entry.ending||entry.finished||this.closed)return;
    phase='deactivate';const current=await readJson(path.join(this.directory,'intents',sid+'.json'));if(actualStopped&&deactivate&&current&&current.activateRequest===intent.activateRequest&&current.resumeRequest===intent.resumeRequest)await this.deactivate(intent);

@@ -16,7 +16,7 @@ import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
 import {Activity} from './activity.mjs';
 import {Streaming} from './streaming.mjs';
 import {ManagedBridge,notice as resumeNotice} from './managed-bridge.mjs';
-import {directFlag} from './direct-mcp.mjs';
+import {directFlag,directOpenError} from './direct-mcp.mjs';
 import {inflightMcpReceipts,missingRecoveryNotice} from './recovery-access.mjs';
 import {InteractionBridge,pendingInteraction} from './interactions.mjs';
 import {discoverCommands,routeCommand,handleSettingsCommand,commandNotice,forwardNotice,NativeCommands} from './commands.mjs';
@@ -529,7 +529,14 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
     }
    }
    else if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Unsupported ACP method'}});
-  }catch(e){if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text('managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}
+  }catch(e){
+   if(managed?.directMcp&&(m?.method==='session/new'||m?.method==='session/load')){
+    const code=directOpenError(e);
+    log('error',{code});
+    if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:code,data:{code}}});
+    return;
+   }
+   if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text('managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}
   finally{if(promptTask)try{await managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}if(currentPrompt===promptTask){currentPrompt=null;if(managed&&!transportClosed)void pollManaged();}}
  });
 }).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();for(const p of permissionReplies.values())p.reject(Error('ACP transport closed'));permissionReplies.clear();await queue;

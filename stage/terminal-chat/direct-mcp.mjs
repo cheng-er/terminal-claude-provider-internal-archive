@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {setTimeout} from 'node:timers/promises';
 import {windowsAcl} from './native-mcp-private-config.mjs';
 import {atomicJson} from './registration.mjs';
@@ -8,11 +9,47 @@ import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
 
 export const directFlag='--terminal-chat-direct-mcp';
 const failure=code=>Object.assign(Error(code),{code});
+const openErrors=new Set(['MCP_OPEN_CONFIG_INVALID','MANAGED_IDENTITY_CONFLICT','NATIVE_RUN_SEND_UNRESOLVED',
+ 'MCP_PRIVATE_PATH_INVALID','MCP_PRIVATE_ACL_FAILED','MCP_PRIVATE_CORRUPT','MCP_PRIVATE_PLATFORM_UNSUPPORTED',
+ 'DIRECT_MCP_OPEN_REQUIRED','DIRECT_MCP_KEY_INVALID','DIRECT_MCP_COORDINATOR_NOT_READY',
+ 'DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED','DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PROCESS_IDENTITY_INVALID','DIRECT_MCP_PROCESS_PROBE_FAILED']);
+export function directOpenError(error){
+ return openErrors.has(error?.code)?error.code:'DIRECT_MCP_OPEN_FAILED';
+}
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const digest=/^[a-f0-9]{64}$/;
 const uuid='[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}';
 const keyName=new RegExp('^([a-f0-9]{64}-'+uuid+'[.]json)(?:[.]pending)?$');
 const keyPrefix=sessionId=>hash(sessionId)+'-';
+const validPid=pid=>Number.isSafeInteger(pid)&&pid>0&&pid<=0xffffffff;
+const validCreation=createdAt=>typeof createdAt==='string'&&/^\d{17,18}$/.test(createdAt);
+export function directProcessIdentity(pid){
+ if(!validPid(pid))throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+ try{process.kill(pid,0);}catch(error){if(['ESRCH','EPERM'].includes(error.code))return null;throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');}
+ const executable=path.join(process.env.SystemRoot??'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+ const query=`$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+$row=Get-Process -Id ${pid} -ErrorAction SilentlyContinue
+if(!$row){'null';exit}
+try{$created=$row.StartTime.ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture)}catch{
+ if($_.CategoryInfo.Category -eq 'PermissionDenied'){'null';exit};throw
+}
+$image=$null;try{$image=$row.Path}catch{}
+@{createdAt=$created;image=$image} | ConvertTo-Json -Compress`;
+ try{
+  const found=JSON.parse(execFileSync(executable,['-NoLogo','-NoProfile','-NonInteractive','-Command',query],{encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe'],timeout:3000}));
+  if(found===null)return null;
+  if(!validCreation(found.createdAt))throw Error();
+  return {pid,createdAt:found.createdAt,...(typeof found.image==='string'&&found.image?{image:found.image}:{})};
+ }catch{
+  try{process.kill(pid,0);}catch(error){if(['ESRCH','EPERM'].includes(error.code))return null;}
+  throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
+ }
+}
+export function directProcessAlive(identity){
+ if(!validPid(identity?.pid)||!validCreation(identity.createdAt))throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+ return directProcessIdentity(identity.pid)?.createdAt===identity.createdAt;
+}
 function params(root){
  if(!path.isAbsolute(root??'')||path.resolve(root)!==root||!fs.existsSync(path.dirname(root)))throw failure('MCP_PRIVATE_PATH_INVALID');
  return {root,id:'mcp'};
@@ -59,29 +96,39 @@ export function sweepDirectKeys(root,sessionId,keep){
  }
 }
 export const withDirectLaunchLease=(directory,work)=>withTerminalLease(directory,'direct-mcp-startup',work);
-export function sweepDirectKeysOnStartup(root,directory){
- const options=params(root),folder=path.join(root,options.id);
- return withDirectLaunchLease(directory,async()=>{
+export async function sweepDirectKeysOnStartup(root,directory,diagnose=()=>{}){
+ const report=code=>{try{diagnose(code);}catch{}};
+ try{
+  const options=params(root),folder=path.join(root,options.id);
+  await withDirectLaunchLease(directory,async()=>{
   if(!fs.existsSync(folder))return;
   const {names}=windowsAcl({...options,operation:'direct-list'});
   const launch=path.join(directory,'launch'),live=new Set();
   const entries=await fs.promises.readdir(launch).catch(error=>{if(error.code==='ENOENT')return [];throw error;});
   for(const entry of entries){
-   const match=/^([a-zA-Z0-9_-]{1,128})[.]started[.]json$/.exec(entry);
+   const match=/^([a-zA-Z0-9_-]{1,128})[.]json$/.exec(entry);
    if(!match)continue;
-   const [,runId]=match,started=await read(path.join(launch,entry));
-   if(started?.runId!==runId||!Number.isSafeInteger(started.pid)||started.pid<=0)continue;
-   const job=await read(runFile(directory,runId,''));
-   if(job?.runId!==runId||job.agentId!==started.agentId||!job.directMcp)continue;
-   const {name}=refParams(root,job.acpSessionId,job.directMcp);
-   const exit=await read(runFile(directory,runId,'.exit'));
-   if(directExitMatches(job,exit))continue;
-   try{process.kill(started.pid,0);}catch(error){if(error.code==='ESRCH')continue;throw error;}
-   live.add(name);
+   const [,runId]=match;
+   let name;
+   try{
+    const job=await read(runFile(directory,runId,''));
+    if(!job?.directMcp)continue;
+    ({name}=refParams(root,job.acpSessionId,job.directMcp));
+    const started=await read(runFile(directory,runId,'.started'));
+    if(!started)continue;
+    if(job.runId!==runId||started.runId!==runId||job.agentId!==started.agentId)throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+    const alive=directProcessAlive(started);
+    const exit=await read(runFile(directory,runId,'.exit'));
+    if(alive&&!directExitMatches(job,exit))live.add(name);
+   }catch(error){
+    if(name)live.add(name);
+    report(error.code==='DIRECT_MCP_PROCESS_IDENTITY_INVALID'?'DIRECT_MCP_PROCESS_IDENTITY_INVALID':'DIRECT_MCP_SWEEP_RECORD_FAILED');
+   }
   }
   const obsolete=names.filter(name=>keyName.test(name)&&!live.has(name));
-  if(obsolete.length)windowsAcl({...options,operation:'direct-sweep',names:obsolete});
- });
+   if(obsolete.length&&windowsAcl({...options,operation:'direct-sweep',names:obsolete}).failed)report('DIRECT_MCP_SWEEP_REMOVE_FAILED');
+  });
+ }catch{report('DIRECT_MCP_SWEEP_FAILED');}
 }
 export function directExitMatches(run,receipt){
  return receipt?.runId===run.runId&&receipt?.agentId===run.agentId&&Number.isFinite(Date.parse(receipt.exitedAt))&&(Number.isSafeInteger(receipt.pid)&&receipt.pid>0||receipt.neverStarted===true);
@@ -106,19 +153,24 @@ export async function requestDirectExit(directory,run){
  const receipt=runFile(directory,run.runId,'.exit'),started=runFile(directory,run.runId,'.started');
  let stopping=false,requested=false;
  const stop=terminalId=>{if(terminalId&&!requested){beginArchive(directory,terminalId,run.runId);requested=true;}};
+ const deadline=Date.now()+10000;
  await settleDirectRun(run,{
   requestStop:()=>{stopping=true;stop(run.terminalId);},
   async readExit(){
    const exit=await read(receipt);
    if(directExitMatches(run,exit))return exit;
    const launch=await read(started);
-   if(launch?.runId!==run.runId||launch?.agentId!==run.agentId||!Number.isSafeInteger(launch.pid)||launch.pid<=0)return null;
-   try{process.kill(launch.pid,0);}catch(error){if(error.code!=='ESRCH')throw error;return {...launch,exitedAt:new Date().toISOString()};}
+   if(!launch)return null;
+   if(launch.runId!==run.runId||launch.agentId!==run.agentId)throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+   if(!directProcessAlive(launch))return {...launch,exitedAt:new Date().toISOString()};
    if(stopping)stop(launch.terminalId);
    return null;
   },
+  wait:()=>{if(Date.now()>=deadline)throw failure('DIRECT_MCP_EXIT_UNCONFIRMED');return setTimeout(200);},
  });
 }
 export function recordDirectLaunch(directory,run,pid,terminalId){
- return atomicJson(runFile(directory,run.runId,'.started'),{runId:run.runId,agentId:run.agentId,pid,terminalId});
+ const identity=directProcessIdentity(pid);
+ if(!identity)return;
+ return atomicJson(runFile(directory,run.runId,'.started'),{runId:run.runId,agentId:run.agentId,...identity,terminalId});
 }

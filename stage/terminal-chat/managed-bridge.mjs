@@ -12,7 +12,7 @@ import {readReadyMcpContext} from './native-mcp-context.mjs';
 import {createNativeMcpPrivateStore} from './native-mcp-private-config.mjs';
 import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
-import {directFlag,prepareDirectOpen,removeDirectKey,requestDirectExit,sweepDirectKeys} from './direct-mcp.mjs';
+import {directFlag,directProcessAlive,prepareDirectOpen,removeDirectKey,requestDirectExit,sweepDirectKeys} from './direct-mcp.mjs';
 function modeBlocked(effective,options){
  const {availableModes}=sessionModes(effective),name=availableModes.find(mode=>mode.id===effective.mode)?.name??effective.mode;
  return Object.assign(Error(`有一个工具调用结果未确认，暂时不能切换模式，当前仍是「${name}」模式。`),{code:'NATIVE_RUN_SEND_UNRESOLVED',modeConfig:{mode:effective.mode,configOptions:configOptions({...options,mode:effective.mode})}});
@@ -117,7 +117,7 @@ export class ManagedBridge{
   for(;;){
    const owner=await readCoordinatorLease(this.directory);
    if(owner?.directMcpReady){
-    try{process.kill(owner.pid,0);break;}catch(error){if(error.code!=='ESRCH')throw error;}
+    if(directProcessAlive(owner))break;
    }
    if(Date.now()>=deadline)throw Object.assign(Error('DIRECT_MCP_COORDINATOR_NOT_READY'),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
    if(Date.now()>=nextBoot){await this.bootCoordinator();nextBoot=Date.now()+3000;}

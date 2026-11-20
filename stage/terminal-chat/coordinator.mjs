@@ -13,7 +13,7 @@ import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
 import {cleanupAttachments} from './attachment-retention.mjs';
 import {recoverInteractions,cleanupInteractions} from './interactions.mjs';
 import {createNativeMcpCoordinator} from './native-mcp-coordinator.mjs';
-import {startNativeMcpTlsListener} from './native-mcp-tls-listener.mjs';import {directFlag,sweepDirectKeysOnStartup} from './direct-mcp.mjs';
+import {startNativeMcpTlsListener} from './native-mcp-tls-listener.mjs';import {directFlag,directProcessIdentity,sweepDirectKeysOnStartup} from './direct-mcp.mjs';
 const arg=name=>{const index=process.argv.indexOf('--'+name);return index<0?undefined:process.argv[index+1];};
 const rawDirectory=arg('registry');
 if(!isRegistryDirectory(rawDirectory))throw Error('registry must be a non-empty absolute path');
@@ -120,9 +120,11 @@ try{
   }
  }
  if(process.argv.includes(directFlag)){
-  await sweepDirectKeysOnStartup(runtime.nativeMcpPrivateRoot,directory);
+  await sweepDirectKeysOnStartup(runtime.nativeMcpPrivateRoot,directory,code=>log('direct-mcp-sweep',{code}));
   if(!await assertRegistryOwner())throw Error('Coordinator lease lost during MCP startup');
-  await atomicJson(lock,{pid:process.pid,token,startedAt:new Date().toISOString(),directMcpReady:true});
+  const identity=directProcessIdentity(process.pid);
+  if(!identity)throw Error('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
+  await atomicJson(lock,{...identity,token,startedAt:new Date().toISOString(),directMcpReady:true});
  }
  managed=runtime.managedEnabled?new ManagedOwner({directory,runtime:{...runtime,url},log,mcp,mcpStatus:()=>mcpUnavailable}):null;
  if(runtime.hookPort)hookServer=await startHookServer({directory,port:runtime.hookPort,log});
