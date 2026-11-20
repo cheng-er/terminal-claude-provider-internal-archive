@@ -161,6 +161,7 @@ if (process.versions.electron) {
     };
     globalThis.__T2_HOST_SETTINGS_OPTIONS__ = {
       homeDirectory: path.join(root, "home"),
+      protectedRoots: [path.join(root, "private"), path.join(root, "registry"), path.join(root, "state"), path.join(root, "certificates")],
       ...options,
     };
     globalThis.__T2_HOST_SETTINGS_RESULT__ = null;

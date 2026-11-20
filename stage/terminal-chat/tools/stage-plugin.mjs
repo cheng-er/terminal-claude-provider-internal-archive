@@ -21,6 +21,7 @@ export function stagePlugin(source, destination) {
       return name !== 'node_modules' &&
         name !== 'tools/plugin-files' &&
         name !== 'tools/stage-plugin.mjs' &&
+        name !== 'server/trusted-roots-location.ts' &&
         name !== 'vendor/node_modules' &&
         (!name.startsWith('provider/') || name === 'provider/icon.svg');
     },

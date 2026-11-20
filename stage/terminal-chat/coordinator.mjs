@@ -14,6 +14,11 @@ import {cleanupAttachments} from './attachment-retention.mjs';
 import {recoverInteractions,cleanupInteractions} from './interactions.mjs';
 import {createNativeMcpCoordinator} from './native-mcp-coordinator.mjs';
 import {startNativeMcpTlsListener} from './native-mcp-tls-listener.mjs';import {directFlag,directProcessIdentity,sweepDirectKeysOnStartup} from './direct-mcp.mjs';
+export function resolveCoordinatorRuntimeFile(explicit,directory){
+ return explicit??path.join(directory,'terminal-chat-runtime.json');
+}
+
+if(import.meta.main??(process.argv[1]!==undefined&&path.resolve(process.argv[1])===import.meta.filename)){
 const arg=name=>{const index=process.argv.indexOf('--'+name);return index<0?undefined:process.argv[index+1];};
 const rawDirectory=arg('registry');
 if(!isRegistryDirectory(rawDirectory))throw Error('registry must be a non-empty absolute path');
@@ -87,7 +92,7 @@ async function endBinding(terminalId,binding,reason,cleanupDelivery=false){
  binding.archived=true;binding.archivedAt=new Date().toISOString();await save();log('archived',{terminalId,agentId:binding.agentId});
 }
 try{
- const runtimeFile=process.env.TERMINAL_CHAT_RUNTIME??path.join(directory,'terminal-chat-runtime.json');
+ const runtimeFile=resolveCoordinatorRuntimeFile(process.env.TERMINAL_CHAT_RUNTIME,directory);
  let runtime={};try{runtime=JSON.parse(await fs.readFile(runtimeFile,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
  const hasNativeMcp=!process.argv.includes(directFlag)&&!!runtime.nativeMcpPrivateRoot,completeNativeMcp=hasNativeMcp&&runtime.nativeMcpHttpsPort!==undefined&&runtime.nativeMcpTlsRef!==undefined&&runtime.nativeMcpTlsVerification!==undefined;
  if(hasNativeMcp&&!completeNativeMcp){
@@ -248,4 +253,5 @@ try{
  try{if(JSON.parse(await fs.readFile(lock,'utf8')).token===token)await fs.unlink(lock);}catch{}
  log('stop',{offlineMs:offlineSince===null?0:Date.now()-offlineSince});await log.flushCounts();
  if(failures.length)throw new AggregateError(failures,'Coordinator shutdown has unresolved resources');
+}
 }

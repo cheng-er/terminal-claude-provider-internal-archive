@@ -29,7 +29,7 @@ export type HostSettingsOptions = {
   homeDirectory?: string;
   readActive?: () => Promise<ActiveRuntimeSettings> | ActiveRuntimeSettings;
   probeCandidates?: () => Promise<ProbeCandidate[]> | ProbeCandidate[];
-  protectedRoots?: string[];
+  protectedRoots: readonly string[] | null;
   now?: () => Date;
 };
 
@@ -259,15 +259,17 @@ type SettingsHandle = ReturnType<PluginServerContext["registerSettings"]>;
 
 export function registerHostSettings(
   server: PluginServerContext,
-  options: HostSettingsOptions = {},
+  options: HostSettingsOptions,
 ) {
   const home = options.homeDirectory ?? os.homedir();
-  const protectedRoots = resolveProtectedRoots(options, home);
+  const supplied = options.protectedRoots;
+  const protectedRoots = supplied?.length && supplied.every(isWindowsAbsolutePath)
+    ? resolveProtectedRoots(options, home) : null;
   const settings = server.registerSettings(runtimeSettingsDefinition);
 
   server.handle(runtimeDiagnosticsRpc, async () => {
     try {
-      return await buildDiagnostics(settings, options);
+      return await buildDiagnostics(settings, options, Boolean(protectedRoots));
     } catch (error) {
       logSettingsFailure("settings.diagnostics.failed", null, error);
       return RuntimeDiagnosticsSchema.parse({
@@ -291,18 +293,19 @@ export function registerHostSettings(
 
   server.handle(runtimeCandidatesRpc, async () => {
     try {
-      return await buildCandidates(options, protectedRoots);
+      if (protectedRoots) return await buildCandidates(options, protectedRoots);
+      logSettingsFailure("settings.probe.failed", null, new Error("TRUSTED_ROOTS_UNAVAILABLE"));
     } catch (error) {
       logSettingsFailure("settings.probe.failed", null, error);
-      return RuntimeCandidatesSchema.parse({
-        status: "probe_failed",
-        candidates: [],
-        generatedAt: new Date().toISOString(),
-      });
     }
+    return RuntimeCandidatesSchema.parse({
+      status: "probe_failed",
+      candidates: [],
+      generatedAt: (options.now?.() ?? new Date()).toISOString(),
+    });
   });
 
-  return { settings };
+  return { settings, available: Boolean(protectedRoots) };
 }
 
 async function buildCandidates(
@@ -335,6 +338,7 @@ async function buildCandidates(
 async function buildDiagnostics(
   settings: SettingsHandle,
   options: HostSettingsOptions,
+  rootsAvailable: boolean,
 ) {
   const diagnostics: RuntimeDiagnostic[] = [];
   const issues: SettingsFormIssue[] = [];
@@ -400,6 +404,12 @@ async function buildDiagnostics(
     };
     diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
     logSettingsFailure("settings.active.unknown", null, error);
+  }
+  if (!rootsAvailable) {
+    active = {status:"unknown", revision:null, appliedAt:null, reason:"受信运行目录不可用。"};
+    if (!diagnostics.some(item => item.code === "settings.active.unknown")) {
+      diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
+    }
   }
 
   if (active.status !== "applied") {

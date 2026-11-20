@@ -184,9 +184,14 @@ export class TakeoverWorker{
     return result;
    }
    if(kind==='invalidate'){
-    const rows=await this.cards(arg.source);for(const {file,row}of rows)if(row.state==='pending')invalidate(file,row,'take-over');
-    const response=await client.fetchAgent({agentId:arg.source.agentId});if(response.error)throw Error(response.error);
-    for(const p of response.agent?.pendingPermissions??[]){const raw=p.metadata?.rawRequest;if(rows.some(({row})=>raw?._meta?.['terminal-chat/request-id']===row.id&&raw.toolCall?.toolCallId===row.params?.toolCall?.toolCallId)){await ctx.assertCurrent();await client.respondToPermissionAndWait(arg.source.agentId,p.id,{behavior:'deny'});}}
+    for(const {file,row} of await this.cards(arg.source)){
+     if(row.state!=='pending')continue;
+     await ctx.assertCurrent();
+     const current=await read(file);
+     if(current?.state==='pending'&&current.id===row.id&&isDeepStrictEqual(current.context,row.context)){
+      invalidate(file,current,'takeover_invalidated');
+     }
+    }
     return null;
    }
    if(kind==='reopen'){
