@@ -4,6 +4,7 @@ import {resourceOrigins} from './resource-origins.mjs';
 import path from 'node:path';
 import {ts,plugin,visit} from './scan.mjs';
 import {references,valueReference} from './boundary-references.mjs';
+import {issueNode} from './finding-site.mjs';
 
 export const diagnosticExit=plugin+'server/diagnostic-outlet.ts';
 export const classifier=plugin+'server/error-classification.ts';
@@ -23,7 +24,7 @@ export function s3({root,sources,cover,issue,operatorCli}){
     const ref=references(source);
     const fail=(node,reason)=>{
       const implementsSink=file===logModule && ['DIAGNOSTIC_SINK_OUTSIDE_OUTLET','LOG_FILE_OUTSIDE_OUTLET'].includes(reason);
-      if(!cli && !implementsSink)issue(file,node.getStart(source),reason);
+      if(!cli && !implementsSink)issueNode(issue,file,source,node,reason);
     };
     function checkModule(node){
       if(!node||!ts.isStringLiteralLike(node))return;

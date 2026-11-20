@@ -27,6 +27,54 @@ function fixture(t) {
 }
 
 const approvedRef='f2f4dc84505376a8ec5d8b816db1a6182909a990';
+const ownerFile='managed-owner.mjs';
+
+test('返工1 调用链接在改动行，虽从旧行开始仍报告',t=>{
+  const {root,write,fromGit}=fixture(t);
+  const lines=fromGit(approvedRef,ownerFile).toString('utf8').split('\n');
+  assert.match(lines[205],/^ +}\);/);
+  lines[205]=lines[205].replace('});','}).respondToPermissionAndWait();');
+  write(ownerFile,lines.join('\n'));
+  assert.ok(run(root,'A2').findings.some(hit=>hit.file===plugin+ownerFile&&hit.reason==='PRIVATE_APPROVAL'));
+});
+
+test('返工1 只改旧违规调用的接收者行也报告',t=>{
+  const {root,write,fromGit}=fixture(t);
+  const file='bridge.mjs',bytes=fromGit(approvedRef,file).toString('utf8');
+  const call=/([\w?.]+)\.respondToPermissionAndWait\(/;
+  assert.match(bytes,call);
+  write(file,bytes.replace(call,'$1\n  .respondToPermissionAndWait('));
+  assert.ok(run(root,'A2').findings.some(hit=>hit.file===plugin+file&&hit.reason==='PRIVATE_APPROVAL'));
+});
+
+test('返工1 只改旧违规调用的回调体不报告该调用',t=>{
+  const {root,write,fromGit}=fixture(t);
+  const file='server/host-settings.ts',bytes=fromGit(approvedRef,file).toString('utf8');
+  const call=/(console\.error\(\r?\n)([^\r\n]*)/;
+  const match=call.exec(bytes);
+  assert.ok(match);
+  const line=bytes.slice(0,match.index).split('\n').length;
+  write(file,bytes.replace(call,'$1    (()=>{return "synthetic";})(),'));
+  assert.ok(!run(root,'S3').findings.some(hit=>hit.file===plugin+file&&hit.line===line));
+});
+
+test('返工1 纯删除 SDK 校验行后报告未改的 import 调用',t=>{
+  const {root,write,fromGit}=fixture(t),file='tools/plugin-files/sdk.mjs';
+  const bytes=fromGit(approvedRef,file).toString('utf8');
+  for(const name of ['sdk/manifest.json','sdk-artifact.mjs','package-lock.json'])fromGit(approvedRef,name);
+  assert.ok(bytes.includes('    readSdkArtifact({root, fresh: true});\n'));
+  write(file,bytes.replace('    readSdkArtifact({root, fresh: true});\n',''));
+  assert.ok(run(root,'S1').findings.some(hit=>hit.file===plugin+file&&hit.reason==='LOAD_BEFORE_VERIFY'));
+});
+
+test('返工1 删除另一个文件的导入后，报告未改的不可达模块',t=>{
+  const {root,write,fromGit}=fixture(t);
+  const bridge=fromGit(approvedRef,'bridge.mjs').toString('utf8');
+  fromGit(approvedRef,'managed-bridge.mjs');
+  assert.ok(!run(root,'UNCLASSIFIED_MODULE').findings.some(hit=>hit.file===plugin+'managed-bridge.mjs'));
+  write('bridge.mjs',bridge.replace(/^import [^\n]*from '\.\/managed-bridge\.mjs';\r?\n/m,''));
+  assert.ok(run(root,'UNCLASSIFIED_MODULE').findings.some(hit=>hit.file===plugin+'managed-bridge.mjs'));
+});
 
 function bridgeFixture(t) {
   const {root,write,fromGit}=fixture(t);

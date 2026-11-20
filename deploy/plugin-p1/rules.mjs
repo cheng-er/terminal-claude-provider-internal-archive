@@ -8,6 +8,7 @@ import {symbols} from './source-model.mjs';
 import {resourceOrigins} from './resource-origins.mjs';
 import {restricted} from './restricted-primitives.mjs';
 import {earlyVerifierReturns,loaderProof} from './verified-loader.mjs';
+import {issueNode} from './finding-site.mjs';
 
 const suffixes=['','.ts','.tsx','.mjs','.js','.cts','.mts','/index.ts','/index.tsx','/index.mjs','/index.js'];
 function zone(file,bundle) {
@@ -68,7 +69,7 @@ function a1({root,sources,cover,issue,approved}){
     });
     for(const entry of source.referencedFiles)edges.push({node:{getStart:()=>entry.pos},spec:entry.fileName});
     for(const {node,spec} of edges){
-      const fail=reason=>issue(file,node.getStart(source),reason,chain);
+      const fail=reason=>issue(file,node.getStart(source),reason,chain,node.getEnd?.());
       if(spec===null)continue;
       if(spec.startsWith('.')){
         const base=path.posix.normalize(path.posix.join(path.posix.dirname(file),spec));
@@ -80,7 +81,7 @@ function a1({root,sources,cover,issue,approved}){
           else fail('UNRESOLVED_OR_EXTERNAL');
           continue;
         }
-        if(bundle(file)!==bundle(target)||!['shared',side].includes(zoneOf(target))){issue(file,node.getStart(source),'BUNDLE_BOUNDARY',[...chain,target]);continue;}
+        if(bundle(file)!==bundle(target)||!['shared',side].includes(zoneOf(target))){issue(file,node.getStart(source),'BUNDLE_BOUNDARY',[...chain,target],node.getEnd?.());continue;}
         queue.push([...chain,target]);
       } else {
         const common=['zod','@getpaseo/plugin'],client=['react','react-native','@getpaseo/plugin/client'],server=['@getpaseo/plugin/server','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider'];
@@ -115,7 +116,7 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
     if(!historical && operatorCli?.(name))continue;
     cover(name);
     if(name===file)continue;
-    const fail=(node,reason)=>issue(name,node.getStart(source),reason);
+    const fail=(node,reason)=>issueNode(issue,name,source,node,reason);
     if(historical){sdkEdges(sources,name,source,fail,{sdkOnly:true});continue;}
     if(name===plugin+'sdk-artifact.mjs')for(const bypass of earlyVerifierReturns(sdkVerifier(source)))fail(bypass,'SDK_VERIFIER_EARLY_RETURN');
     if(name===cliLoader)continue;
@@ -178,13 +179,13 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
   });
   if(!loads.length){issue(file,null,'NO_VERIFIED_LOADER');return;}
   const dir=path.join(root,plugin),manifestName=plugin+'sdk/manifest.json';
-  if(!fs.existsSync(path.join(root,manifestName))){for(const load of loads)issue(file,load.getStart(source),'LOAD_BEFORE_VERIFY');issue(manifestName,0,'MISSING_SDK_MANIFEST');return;}
+  if(!fs.existsSync(path.join(root,manifestName))){for(const load of loads)issueNode(issue,file,source,load,'LOAD_BEFORE_VERIFY');issue(manifestName,0,'MISSING_SDK_MANIFEST');return;}
   const manifest=JSON.parse(fs.readFileSync(path.join(root,manifestName),'utf8'));
   const inspect=loaderProof(source,trusted,Array.isArray(manifest.entries)?manifest.entries:[]);
   for(const load of loads){
     const proof=inspect(load);
-    if(!proof.verified)issue(file,load.getStart(source),'LOAD_BEFORE_VERIFY');
-    if(proof.fromEnvironment)issue(file,load.getStart(source),'UNBOUND_SDK_ROOT');
+    if(!proof.verified)issueNode(issue,file,source,load,'LOAD_BEFORE_VERIFY');
+    if(proof.fromEnvironment)issueNode(issue,file,source,load,'UNBOUND_SDK_ROOT');
   }
   const {generatedAt,...content}=manifest;
   const expected=Object.keys(manifest.files??{}).sort(),actual=[];

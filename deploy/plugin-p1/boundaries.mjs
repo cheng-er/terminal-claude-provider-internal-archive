@@ -3,6 +3,7 @@ import {sdkEdges,sdkLoader} from './sdk-edges.mjs';
 import {privatePath,resourcePath} from './resource-paths.mjs';
 import {importsOf} from './import-bindings.mjs';
 import {symbols} from './source-model.mjs';
+import {issueNode} from './finding-site.mjs';
 
 const adapter=plugin+'runtime/paseo-private-adapter.mjs';
 const allowedPaseo=new Set(['@getpaseo/plugin','@getpaseo/plugin/client','@getpaseo/plugin/server','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider']);
@@ -38,7 +39,7 @@ export function a2(context){
   const model=symbols(context.sources);
   const loader=sdkLoader(context.sources);
   stageSources(context,(file,source)=>{
-    const fail=(node,reason)=>context.issue(file,node.getStart(source),reason);
+    const fail=(node,reason)=>issueNode(context.issue,file,source,node,reason);
     const privateFile=file===adapter;
     if(privateFile&&!safeAdapter(source))fail(source,'ADAPTER_GUARDS');
     const bound=boundNames(source);

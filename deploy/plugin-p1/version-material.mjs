@@ -4,6 +4,7 @@ import {ts, visit, plugin,filesIn} from './scan.mjs';
 import {protectedTypes} from './source-model.mjs';
 import api from './sdk-version-apis.json' with {type:'json'};
 import {references} from './boundary-references.mjs';
+import {issueNode} from './finding-site.mjs';
 
 const qualification = plugin + 'runtime/host-version-gate.ts';
 const sdkPackages = new Set(['@getpaseo/client', '@getpaseo/plugin', '@getpaseo/protocol']);
@@ -52,7 +53,7 @@ export function s2({root,sources,cover,issue}) {
     cover(file);
     if(file===qualification)continue;
     const ref=references(source);
-    const fail=node=>issue(file,node.getStart(source),'VERSION_MATERIAL_OUTSIDE_GATE');
+    const fail=node=>issueNode(issue,file,source,node,'VERSION_MATERIAL_OUTSIDE_GATE');
     const rawSpec=(spec,field)=>{
       if(!spec)return false;
       const target=/\*[^/]*\/\.\.(?:\/|$)/.test(spec)?undefined:path.posix.join(path.posix.dirname(file),spec);
@@ -76,7 +77,7 @@ export function s2({root,sources,cover,issue}) {
       readers.get(symbol).add(owner.parameters.indexOf(parameter));
     });
     visit(source,node=>{
-      if(file!==plugin+'server/diagnostic-outlet.ts' && identities.erased(node,'client'))issue(file,node.getStart(source),'PROTECTED_TYPE_ERASED');
+      if(file!==plugin+'server/diagnostic-outlet.ts' && identities.erased(node,'client'))issueNode(issue,file,source,node,'PROTECTED_TYPE_ERASED');
       if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node)){
         const spec=node.moduleSpecifier?.text;
         if(rawSpec(spec))fail(node);

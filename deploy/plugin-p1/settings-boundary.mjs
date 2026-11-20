@@ -39,10 +39,10 @@ export function a5({root,sources,cover,issue}){
         const value=protectedRoots?.initializer;
         const origin=value && ts.isPropertyAccessExpression(value) && value.name.text==='protectedRoots' &&
           model.declaration(value.expression)?.getSourceFile().fileName;
-        if(origin!==plugin+'server/trusted-bootstrap.ts')issue(file,node.getStart(source),'MISSING_TRUSTED_ROOTS');
+        if(origin!==plugin+'server/trusted-bootstrap.ts')issue(file,node.getStart(source),'MISSING_TRUSTED_ROOTS',undefined,node.expression.getEnd());
       }
       if(settings.has(file) && [...imports.origin(node.expression)].some(origin=>fsWrite.test(origin)))
-        issue(file,node.getStart(source),'SETTINGS_ACTIVATION_WRITE');
+        issue(file,node.getStart(source),'SETTINGS_ACTIVATION_WRITE',undefined,node.expression.getEnd());
     });
   }
 }

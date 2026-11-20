@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 
@@ -89,6 +90,19 @@ export function currentPhase(root, prior) {
 }
 
 const baselineFiles = new Map();
+export function withApprovedTree(root,work){
+  const files=[...approvedFiles(root)].filter(([name])=>!name.startsWith(directory+'node_modules/'));
+  const bytes=readObjects(root,files.map(([,ids])=>[...ids][0]));
+  const target=fs.mkdtempSync(path.join(os.tmpdir(),'p1-approved-'));
+  try{
+    for(const [index,[name]] of files.entries()){
+      const output=path.join(target,name);
+      fs.mkdirSync(path.dirname(output),{recursive:true});
+      fs.writeFileSync(output,bytes[index]);
+    }
+    return work(target);
+  }finally{fs.rmSync(target,{recursive:true,force:true});}
+}
 export function approvedFiles(root) {
   if (baselineFiles.has(root)) return baselineFiles.get(root);
   const files = new Map();

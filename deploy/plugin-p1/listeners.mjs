@@ -1,6 +1,7 @@
 import {isIP} from 'node:net';
 import fs from 'node:fs';
 import {ts,plugin,visit} from './scan.mjs';
+import {issueNode} from './finding-site.mjs';
 import {symbols} from './source-model.mjs';
 import {importsOf} from './import-bindings.mjs';
 import {keyOf,resourcePath} from './resource-paths.mjs';
@@ -41,7 +42,7 @@ export function a3({sources,cover,issue,uncertain}){
     const server=node=>derived(node,current=>api(current).some(name=>serverAPI.test(name)));
     const stream=node=>derived(node,current=>keyOf(current)==='stdin'||api(current).some(name=>/^(?:node-pty|@lydell\/node-pty)\.spawn$/.test(name)));
     visit(source,node=>{
-      const fail=reason=>issue(file,node.getStart(source),reason);
+      const fail=reason=>issueNode(issue,file,source,node,reason);
       if(ts.isStringLiteralLike(node)&&retired.has(node.text.replace(/^\//,'')))fail('RETIRED_COMMAND');
       if(!ts.isCallExpression(node)&&!ts.isNewExpression(node))return;
       const args=node.arguments??[];

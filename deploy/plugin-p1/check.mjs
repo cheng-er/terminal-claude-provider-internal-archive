@@ -7,7 +7,8 @@ import {s3 as historicalDiagnostics} from './historical-diagnostics.mjs';
 import cliTools from './cli-tools.json' with {type:'json'};
 import {pluginGraph} from './plugin-graph.mjs';
 import {implementations} from './rules.mjs';
-import {approvedFiles,auditFile,blobId,changedLineRanges,currentPhase,history,phases,recordKey,pointKey} from './git-authority.mjs';
+import {approvedFiles,auditFile,blobId,changedLineRanges,currentPhase,history,phases,recordKey,pointKey,withApprovedTree} from './git-authority.mjs';
+import {findingSpan} from './finding-site.mjs';
 
 import {inspectContract,requiredContracts} from './export-contracts.mjs';
 
@@ -76,6 +77,36 @@ function movedPoint(root,sources,file,item){
   return present;
 }
 
+const approvedHits=new Map();
+function keyFor(root,sources,file,pos,reason,end){
+  const source=sources.get(file)?.source,target=path.join(root,file);
+  const text=source?.text??(pos!==null&&fs.existsSync(target)?fs.readFileSync(target,'utf8'):'');
+  const span=findingSpan(source,text,pos,end);
+  return {text,span,key:JSON.stringify([file,span.normalized||reason])};
+}
+function loadApprovedHits(baselines,wanted){
+  const missing=wanted.filter(rule=>!approvedHits.has(rule));
+  if(!missing.length)return;
+  withApprovedTree(ownRoot,root=>{
+    const sources=inventory(root,()=>{});
+    const operatorCli=file=>cliPaths.has(file)&&!pluginGraph(root,sources,{runtimeOnly:true}).reached.has(file);
+    for(const rule of missing){
+      const counts=new Map(),sites=new Set();
+      const issue=(file,pos,reason,chain=[file],end)=>{
+        if(!baselines.has(file))return;
+        const site=JSON.stringify([file,pos,reason,chain,end]);
+        if(sites.has(site))return;
+        sites.add(site);
+        const {key}=keyFor(root,sources,file,pos,reason,end);
+        counts.set(key,(counts.get(key)??0)+1);
+      };
+      implementations[rule]({root,sources,operatorCli,cover(){},issue,uncertain:issue,plugin,approved:file=>baselines.has(file),unchanged:()=>false});
+      if(rule==='S2')historicalVersions({root,sources,cover(){},issue:(file,pos,reason)=>{if(reason==='EXACT_HOST_SDK_COUPLING')issue(file,pos,reason);}});
+      approvedHits.set(rule,counts);
+    }
+  });
+}
+
 export function run(root,selected,options={}) {
   const prior = history(ownRoot);
   const actual = currentPhase(ownRoot,prior);
@@ -87,22 +118,24 @@ export function run(root,selected,options={}) {
     cliTools:auditFile(ownRoot,'cli-tools.json',cliTools.length)};
   options.reportAuthority?.(authority);
   const baselines = approvedFiles(ownRoot);
+  const wanted=selected?[selected]:rules;
   const missing=[];
   const productFiles=[];
   const sources = inventory(root,name=>missing.push(name),name=>productFiles.push(name));
   const operatorCli=file=>cliPaths.has(file) && !pluginGraph(root,sources,{runtimeOnly:true}).reached.has(file);
   const findings=[], notices=[], rows=[], statuses=[];
   const lineRanges=new Map();
+  if(!options.historical&&[...sources.keys(),...productFiles].some(file=>baselines.has(file)))loadApprovedHits(baselines,wanted);
   let indeterminate=false,blobPaths;
-  for (const rule of selected?[selected]:rules) {
+  for (const rule of wanted) {
     const required=requiredContracts[rule];
     const items=options.historical?[]:entries.filter(entry=>entry.rule===rule && entry.reason!==required?.reason);
     const active=new Set(items.map(pointKey));
     const removed=options.historical?[]:[...prior.records.values()].filter(({entry})=>entry.rule===rule&&entry.reason!==required?.reason&&!active.has(pointKey(entry)));
     const monitored=[...items,...removed.map(record=>record.entry)];
-    const matched=new Set(), seen=new Set(), sites=new Set();
+    const matched=new Set(), seen=new Set(), sites=new Set(), counts=new Map();
     const start=findings.length;
-    const issue=(file,pos,reason,chain=[file])=>{
+    const issue=(file,pos,reason,chain=[file],end)=>{
       const source=sources.get(file);
       const bytes=source||!fs.existsSync(path.join(root,file))?undefined:fs.readFileSync(path.join(root,file));
       const candidates=monitored.filter(entry=>entry.file===file && entry.reason===reason);
@@ -118,24 +151,31 @@ export function run(root,selected,options={}) {
         }
       }
       if(removedLive)reason='LIVE_MUST_CLEAR_REMOVED';
+      const unique=JSON.stringify([file,pos,reason,chain,end]);
+      if(sites.has(unique))return false;
+      sites.add(unique);
       if (!options.historical && !due && !removedLive && baselines.has(file)) {
         const approved=baselines.get(file),current=source?.blob??(bytes&&blobId(bytes));
-        if(approved.has(current))return false;
-        if(current&&pos!==null){
+        const {text,span,key}=keyFor(root,sources,file,pos,reason,end);
+        let overlaps=false;
+        if(current&&!approved.has(current)&&pos!==null){
           if(!lineRanges.has(file))lineRanges.set(file,changedLineRanges(ownRoot,root,file,[...approved][0],current));
-          const gitLine=(source?.source.text??bytes.toString('utf8')).slice(0,pos).split('\n').length;
-          if(!lineRanges.get(file).some(([begin,end])=>begin<=gitLine&&gitLine<end))return false;
+          const first=text.slice(0,span.start).split('\n').length,last=text.slice(0,Math.max(span.start,span.end-1)).split('\n').length;
+          overlaps=lineRanges.get(file).some(([begin,end])=>begin<=last&&first<end);
+        }
+        if(!overlaps){
+          if(!approvedHits.has(rule))loadApprovedHits(baselines,[rule]);
+          const occurrence=(counts.get(key)??0)+1;
+          counts.set(key,occurrence);
+          if(occurrence<=(approvedHits.get(rule).get(key)??0))return false;
         }
       }
-      const site=sha(JSON.stringify([rule,file,pos,reason,chain]));
-      if (!sites.has(site)) {
-        sites.add(site);
-        findings.push({rule,file,line,reason,chain,site,...(due?{deadline:due}:{})});
-      }
+      const site=sha(JSON.stringify([rule,file,pos,reason,chain,...(end===undefined?[]:[end])]));
+      findings.push({rule,file,line,reason,chain,site,...(due?{deadline:due}:{})});
       return true;
     };
     const context={root,sources,operatorCli,cover:file=>seen.add(file),issue,plugin,approved:file=>baselines.has(file),historical:options.historical,
-      unchanged:file=>baselines.get(file)?.has(sources.get(file)?.blob)??false,
+      unchanged:()=>false,
       uncertain:(file,pos,reason)=>{if(issue(file,pos,reason))indeterminate=true;}};
     if(required && !options.historical){
       const {kind,file,reason,fixture}=required;

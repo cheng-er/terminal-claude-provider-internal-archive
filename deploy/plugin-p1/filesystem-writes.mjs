@@ -1,6 +1,7 @@
 import {constants} from 'node:fs';
 import {ts,visit} from './scan.mjs';
 import {symbols,reachable} from './source-model.mjs';
+import {issueNode} from './finding-site.mjs';
 import {pluginGraph} from './plugin-graph.mjs';
 import {importsOf} from './import-bindings.mjs';
 import {resourcePath,keyOf,hostPath} from './resource-paths.mjs';
@@ -80,7 +81,7 @@ export function a4({root,sources,cover,issue,uncertain}){
   for(const [file,{source}] of sources){
     cover(file);
     const imports=importsOf(source);
-    const fail=(node,reason)=>issue(file,node.getStart(source),reason);
+    const fail=(node,reason)=>issueNode(issue,file,source,node,reason);
     visit(source,node=>{
       if(ts.isVariableDeclaration(node)&&node.initializer)actions.push(()=>bind(node.name,value(node.initializer,imports)));
       if(ts.isBinaryExpression(node)&&node.operatorToken.kind===ts.SyntaxKind.EqualsToken)
