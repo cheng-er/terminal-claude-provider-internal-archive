@@ -197,8 +197,13 @@ test('one coordinator cycle preserves every ordinary or unattributed migration s
  const sid='terminal-old',staleSid='terminal-conflict';
  const row={agentId:'legacy',acpSessionId:sid,terminalId:'pty',runId:'r',archived:true};
  const reg={v:1,terminalId:'pty',runId:'r',sessionId:'claude',ended:true,endReason:'process-exit'};
+ const collision={agentId:'different-owner',acpSessionId:'terminal-other',managed:true,runId:'other-run'};
+ const bindings={pty:row,'busy-pty':collision};
+ const busy={agentId:'verified-by-host',acpSessionId:'terminal-collided',terminalId:'busy-pty',runId:'wanted'};
  const seeds={
-  'bindings.json':{v:1,bindings:{pty:row}},
+  'bindings.json':{v:1,bindings},
+  'managed/terminal-collided.json':{v:1,...busy,state:'archived',nativeArchived:true,terminalAt:new Date().toISOString()},
+  'intents/terminal-collided.json':{agentId:busy.agentId,acpSessionId:busy.acpSessionId},
   'runs/r.json':reg,'pty.json':reg,
   'delivery/r.json':{v:1,entries:[{state:'delivered'}]},'delivery-replay/r.json':{v:1,entries:[{state:'delivered'}]},
   'terminal-writes/stop-terminal-orphan.json':{v:1,binding:{acpSessionId:'terminal-orphan',agentId:'who',runId:'run',epoch:1}},
@@ -229,6 +234,7 @@ test('one coordinator cycle preserves every ordinary or unattributed migration s
  })));
  const sdk=path.join(f.root,'sdk.json'),fake=JSON.parse(await fs.readFile(sdk));
  fake.agents.legacy={id:'legacy',provider:'terminal-claude',persistence:{sessionId:sid},cwd:f.root,workspaceId:'ws'};
+ fake.agents[busy.agentId]={id:busy.agentId,provider:'terminal-claude',persistence:{sessionId:busy.acpSessionId},cwd:f.root,workspaceId:'ws'};
  await atomicJson(sdk,fake);
  const before=await capture();
  await f.once();
@@ -236,10 +242,10 @@ test('one coordinator cycle preserves every ordinary or unattributed migration s
  for(const n of roots)await t.test('preserves '+n,()=>assert.equal(after[n],before[n]));
  const diagnostics=[];
  const owner=new ManagedOwner({directory:f.directory,runtime:{},log:(event,data)=>diagnostics.push([event,data])});
- try{for(let i=0;i<2;i++)await owner.tick({},[],{bindings:{pty:row}},async()=>assert.fail('unexpected save'));}
+ try{for(let i=0;i<2;i++)await owner.tick({},[],{bindings},async()=>assert.fail('unexpected save'));}
  finally{await owner.drain();}
  assert.deepEqual(await capture(),before);
- assert.equal(diagnostics.filter(([e])=>e==='managed-identity-conflict').length,2);
+ assert.equal(diagnostics.filter(([e])=>e==='managed-identity-conflict').length,3);
 });
 test('periodic cleanup removes only verified settled expired managed ledgers',async t=>{
  const f=await fixture(t),bindings={};

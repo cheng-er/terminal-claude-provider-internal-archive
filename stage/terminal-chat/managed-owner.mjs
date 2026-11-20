@@ -264,7 +264,8 @@ export class ManagedOwner{
   if(!validRegistrationId(intent?.agentId)||!/^terminal-[a-zA-Z0-9-]+$/.test(intent.acpSessionId??'')||
      name!==intent.acpSessionId+'.json'||b&&(b.acpSessionId!==intent.acpSessionId||b.agentId!==intent.agentId))return false;
   const projection=b?.terminalId&&state.bindings?.[b.terminalId];
-  if(projection&&projection.managed!==true)return false;
+  if(projection&&(projection.managed!==true||projection.agentId!==intent.agentId||
+     projection.acpSessionId&&projection.acpSessionId!==intent.acpSessionId))return false;
   for(const row of [...Object.values(state.bindings??{}),...(state.history??[])]){
    if(row?.acpSessionId!==intent.acpSessionId&&row?.agentId!==intent.agentId&&(!b?.runId||row?.runId!==b.runId))continue;
    if(row.managed!==true||row.agentId!==intent.agentId||row.acpSessionId&&row.acpSessionId!==intent.acpSessionId)return false;
