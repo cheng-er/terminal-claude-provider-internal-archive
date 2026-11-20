@@ -1,0 +1,174 @@
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  absoluteRoot, checkedDirectory, digest, failure, isDigest, isId, isObject,
+  MAX_INDEX_BYTES, MAX_TRANSCRIPT_BYTES, objectRef, parseJson, readBounded,
+} from './files.mjs';
+import { transcriptPage } from './transcript.mjs';
+
+const identityKeys = ['agentId', 'acpSessionId', 'terminalId', 'runId', 'claudeSessionId'];
+const uniqueKeys = ['agentId', 'acpSessionId', 'runId', 'claudeSessionId'];
+const maxEntries = 2048;
+const maxArchiveBytes = 512 * 1024 * 1024;
+const hasIdentity = row => isObject(row) && identityKeys.every(key => isId(row[key]));
+const matchingIdentity = (a, b) => identityKeys.every(key => a[key] === b[key]);
+const inside = (root, target) => {
+  const rel = path.relative(root, target);
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+};
+
+function classify(entry, counts) {
+  if (!isObject(entry) || !isId(entry.id)) return 'INVALID_ENTRY';
+  const { binding, managed, run, owner } = entry;
+  if (counts.get('id:' + entry.id) > 1 ||
+      uniqueKeys.some(key => isId(binding?.[key]) && counts.get(key + ':' + binding[key]) > 1)) {
+    return 'DUPLICATE_IDENTITY';
+  }
+  if (!hasIdentity(binding) || !hasIdentity(run) || !hasIdentity(owner) ||
+      !Object.hasOwn(entry, 'managed') || typeof binding.managed !== 'boolean' ||
+      typeof binding.archived !== 'boolean' || typeof run.ended !== 'boolean' ||
+      typeof owner.active !== 'boolean') return 'INCOMPLETE_EVIDENCE';
+  if (!matchingIdentity(binding, run)) return 'RUN_IDENTITY_CONFLICT';
+  if (!matchingIdentity(binding, owner)) return 'OWNER_IDENTITY_CONFLICT';
+  if (binding.managed) return hasIdentity(managed) && matchingIdentity(binding, managed) ?
+    'MANAGED_ENTRY' : 'MANAGED_IDENTITY_CONFLICT';
+  if (managed !== null) return 'MANAGED_IDENTITY_CONFLICT';
+  if (owner.active || !binding.archived || !run.ended) return 'ACTIVE_ENTRY';
+  return null;
+}
+
+function identityCounts(entries) {
+  const counts = new Map();
+  function add(key, value) {
+    if (!isId(value)) return;
+    const name = key + ':' + value;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  for (const entry of entries) {
+    add('id', entry?.id);
+    for (const key of uniqueKeys) add(key, entry?.binding?.[key]);
+  }
+  return counts;
+}
+
+async function existingIndex(root) {
+  try {
+    await checkedDirectory(root);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+  return readBounded(root, 'index.json', MAX_INDEX_BYTES);
+}
+
+async function verifyObject(root, ref, sha256) {
+  if (digest(await readBounded(root, ref, MAX_TRANSCRIPT_BYTES)) !== sha256) {
+    throw failure('ARCHIVE_DIGEST_MISMATCH');
+  }
+}
+
+function readFailure(error) {
+  const accepted = ['UNSAFE_REFERENCE', 'REPARSE_POINT', 'FILE_TYPE', 'FILE_TOO_LARGE', 'FILE_CHANGED'];
+  if (accepted.includes(error.code)) return error.code;
+  if (error.code === 'ENOENT') return 'MISSING_TRANSCRIPT';
+  if (error.code === 'EACCES' || error.code === 'EPERM') return 'UNREADABLE_TRANSCRIPT';
+  throw error;
+}
+
+export async function freezeLegacyHistory({ sourceRoot, archiveParent, sourceDigest }) {
+  const source = absoluteRoot(sourceRoot);
+  const parent = absoluteRoot(archiveParent);
+  const root = path.join(parent, 'legacy-history');
+  if (!isDigest(sourceDigest)) throw failure('INVALID_SOURCE_DIGEST');
+  if (inside(source, root) || inside(root, source)) throw failure('OVERLAPPING_ROOTS');
+  await checkedDirectory(parent);
+  const manifestBytes = await readBounded(source, 'manifest.json', MAX_INDEX_BYTES);
+  if (digest(manifestBytes) !== sourceDigest) throw failure('SOURCE_DIGEST_MISMATCH');
+  const manifest = parseJson(manifestBytes, 'INVALID_MANIFEST');
+  if (manifest?.v !== 1 || !Array.isArray(manifest.entries) || manifest.entries.length > maxEntries) {
+    throw failure('INVALID_MANIFEST');
+  }
+
+  const existing = await existingIndex(root);
+  if (existing && parseJson(existing, 'INVALID_INDEX')?.sourceDigest !== sourceDigest) {
+    throw failure('ARCHIVE_CONFLICT');
+  }
+  const index = { v: 1, sourceDigest, entries: [], quarantine: [] };
+  const counts = identityCounts(manifest.entries);
+  const objects = new Set();
+  let totalBytes = 0;
+  const stage = existing ? null : await mkdtemp(path.join(parent, '.legacy-history-'));
+  let published = false;
+  try {
+    if (stage) {
+      await mkdir(path.join(stage, 'objects'));
+      await writeFile(path.join(stage, 'manifest.json'), manifestBytes, { flag: 'wx' });
+    }
+    for (const [row, entry] of manifest.entries.entries()) {
+      const id = isId(entry?.id) ? entry.id : null;
+      const transcript = entry?.transcript;
+      let reason = classify(entry, counts);
+      let bytes;
+      try {
+        if (typeof transcript?.ref !== 'string' || !transcript.ref.endsWith('.jsonl')) {
+          throw failure('UNSAFE_REFERENCE');
+        }
+        bytes = await readBounded(source, transcript.ref, MAX_TRANSCRIPT_BYTES);
+      } catch (error) {
+        const rejection = readFailure(error);
+        reason ??= rejection;
+      }
+      const sha256 = bytes ? digest(bytes) : null;
+      if (bytes && !objects.has(sha256)) {
+        totalBytes += bytes.length;
+        if (totalBytes > maxArchiveBytes) throw failure('ARCHIVE_TOO_LARGE');
+        const ref = objectRef(sha256);
+        if (stage) await writeFile(path.join(stage, ref), bytes, { flag: 'wx' });
+        else await verifyObject(root, ref, sha256);
+        objects.add(sha256);
+      }
+      if (!reason && !isDigest(transcript.sha256)) reason = 'INCOMPLETE_EVIDENCE';
+      if (!reason && sha256 !== transcript.sha256) reason = 'SOURCE_DIGEST_MISMATCH';
+      if (!reason) {
+        try {
+          transcriptPage(bytes, entry.binding.claudeSessionId, 0);
+        } catch (error) {
+          if (!['INVALID_TRANSCRIPT', 'TRANSCRIPT_IDENTITY_CONFLICT', 'TOO_MANY_ROWS'].includes(error.code)) throw error;
+          reason = error.code;
+        }
+      }
+      if (reason) index.quarantine.push({ row, id, reason, sha256 });
+      else {
+        const identity = Object.fromEntries(identityKeys.map(key => [key, entry.binding[key]]));
+        index.entries.push({ id, ...identity, sha256 });
+      }
+    }
+
+    const indexBytes = Buffer.from(JSON.stringify(index, null, 2) + '\n');
+    if (indexBytes.length > MAX_INDEX_BYTES) throw failure('INDEX_TOO_LARGE');
+    const result = { ...index, indexDigest: digest(indexBytes) };
+    if (existing) {
+      if (!existing.equals(indexBytes)) throw failure('ARCHIVE_CONFLICT');
+      if (digest(await readBounded(root, 'manifest.json', MAX_INDEX_BYTES)) !== sourceDigest) {
+        throw failure('ARCHIVE_DIGEST_MISMATCH');
+      }
+      return result;
+    }
+    await writeFile(path.join(stage, 'index.json'), indexBytes, { flag: 'wx' });
+    await checkedDirectory(parent);
+    try {
+      await rename(stage, root);
+      published = true;
+    } catch (error) {
+      if (['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(error.code)) {
+        const winner = await existingIndex(root);
+        if (winner?.equals(indexBytes)) return result;
+        if (winner) throw failure('ARCHIVE_CONFLICT');
+      }
+      throw error;
+    }
+    return result;
+  } finally {
+    if (stage && !published) await rm(stage, { recursive: true, force: true });
+  }
+}
