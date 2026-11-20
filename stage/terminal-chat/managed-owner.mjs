@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';
-import {identifiesManagedSession,verifiedMaintenanceRun,atomicJson,registrationPath,isSessionSwitchEnd,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
+import {identifiesManagedSession,hasRebuildTrace,verifiedMaintenanceRun,atomicJson,registrationPath,isSessionSwitchEnd,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
 import {action} from './managed-contract.mjs';
 import {DeliveryQueue,terminalState} from './delivery.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
@@ -260,6 +260,11 @@ export class ManagedOwner{
   const reg=verifiedMaintenanceRun(this.directory,binding.runId);
   if(reg&&reg.managedSessionId===binding.acpSessionId&&reg.managedAgentId===binding.agentId)cleanupInteractions(this.directory,binding.runId,reg);
  }
+ async rejectsRebuiltIntent(state,binding,intent){
+  if(!state.unprovenBindings||identifiesManagedSession(binding,intent))return false;
+  if(binding||intent.recoveryRequired||intent.resumeRequest||intent.restartRequest||intent.takeoverRequest||intent.directClosed)return true;
+  return hasRebuildTrace(this.directory,state.preRebuildFiles,intent,this.log);
+ }
  matchesIntent(state,intent,name,b){
   if(!validRegistrationId(intent?.agentId)||!/^terminal-[a-zA-Z0-9-]+$/.test(intent.acpSessionId??'')||
      name!==intent.acpSessionId+'.json'||b&&(b.acpSessionId!==intent.acpSessionId||b.agentId!==intent.agentId))return false;
@@ -353,7 +358,7 @@ export class ManagedOwner{
    let intent=await readJson(path.join(dir,name));if(!this.acceptsIntent(state,intent,name))continue;
    sessionId=intent.acpSessionId;
    const file=managedPath(this.directory,intent.acpSessionId);let b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
-   if(state.unprovenBindings&&!identifiesManagedSession(b,intent)){this.reportIntentConflict(name);continue;}
+   if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);continue;}
    if(!this.acceptsIntent(state,intent,name,b)||this.stops.has(intent.acpSessionId))continue;
    if(this.mcp&&b&&!intent.directMcp&&!intent.directClosed&&(readTakeover(this.directory,intent.acpSessionId)||intent.takeoverRequest)){
     // poll may return early for an active task or a visible done branch. A
@@ -370,7 +375,7 @@ export class ManagedOwner{
    try{await bookkeepingLease(this.directory,intent.acpSessionId,async lease=>{
     intent=await readJson(path.join(dir,name));if(!intent?.agentId)return;
     b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
-    if(state.unprovenBindings&&!identifiesManagedSession(b,intent)){this.reportIntentConflict(name);return;}
+    if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);return;}
     if(!this.acceptsIntent(state,intent,name,b))return;
     const row=readTakeover(this.directory,intent.acpSessionId);
     if(!allowsHiddenStart(row,{explicitRestart:!!intent.restartRequest&&intent.restartRequest!==b?.lastRestartRequest})&&!(row?.recovery?.hiddenRestartReady&&b?.state==='starting'))return;
@@ -431,6 +436,9 @@ export class ManagedOwner{
     if(this.intentArchiveRetries.has(sid)){const code=e.code??'MANAGED_AGENT_UNAVAILABLE';this.deferIntentArchive(intent,'identity',code,{code});}
     else this.log('managed-agent-not-ready',{agentId:intent.agentId,error:String(e)});
     return;
+   }
+   if(state.unprovenBindings&&!b&&(!agent||agent.archivedAt)){
+    this.reportIntentConflict(sid+'.json');return;
    }
    if(!agent){
     this.intentArchiveRetries.delete(sid);

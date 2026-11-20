@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {DaemonClient} from './sdk.mjs';
 import {compareVersions} from './vendor-version.mjs';
 import {createLogger,processLogFile} from './logging.mjs';
-import {atomicJson,validRegistrationId,isRegistryDirectory,hasBindingsEvidence} from './registration.mjs';
+import {atomicJson,validRegistrationId,isRegistryDirectory,bindingsEvidence,captureRebuildFiles} from './registration.mjs';
 import {startHookServer} from './hook-server.mjs';
 import {cleanupDeliveryFiles} from './delivery.mjs';
 import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
@@ -81,6 +81,31 @@ async function hasLiveRegistration(){
 }
 const idleExitMs=Math.max(1000,Number(process.env.TERMINAL_CHAT_IDLE_EXIT_MS??1800000));
 try{
+ let quarantined;
+ let scanError;
+ try{
+  state=JSON.parse(await fs.readFile(stateFile,'utf8'));
+  if(state?.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings))throw new SyntaxError('Invalid bindings shape');
+ }catch(error){
+  state={v:1,bindings:{}};
+  if(error instanceof SyntaxError){
+   quarantined=stateFile+'.corrupt-'+randomUUID();
+   await fs.rename(stateFile,quarantined);
+   log('bindings-corrupt',{evidence:quarantined});
+   state.unprovenBindings=true;
+   try{state.preRebuildFiles=await captureRebuildFiles(directory);}catch(error){scanError=error;}
+  }else if(error.code==='ENOENT'){
+   try{if((await bindingsEvidence(directory)).length)state.unprovenBindings=true;}
+   catch(error){state.unprovenBindings=true;scanError=error;}
+  }else throw error;
+  if(state.unprovenBindings)await save();
+ }
+ if(state.unprovenBindings){
+  let evidence=quarantined?[quarantined]:[];
+  try{evidence=(await bindingsEvidence(directory)).map(name=>path.join(directory,name));}catch(error){scanError??=error;}
+  log('bindings-rebuilt',{evidence});
+  if(scanError)log('bindings-rebuild-scan-error',{code:scanError.code??'INVALID_EVIDENCE'});
+ }
  const runtimeFile=resolveCoordinatorRuntimeFile(process.env.TERMINAL_CHAT_RUNTIME,directory);
  let runtime={};try{runtime=JSON.parse(await fs.readFile(runtimeFile,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
  const direct=process.argv.includes(directFlag);
@@ -130,22 +155,6 @@ try{
  let directStartupPending=direct;
  if(!direct)await startSessionServices();
  heartbeat=setInterval(async()=>{try{if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)throw Error('Coordinator lease replaced');const at=new Date();await fs.utimes(lock,at,at);}catch{stopped=true;mcpListenerReady=false;if(mcpStatusEnabled)void queueMcpStatus('unavailable','MCP_COORDINATOR_LEASE_LOST');try{mcpListener?.stopAccepting();}catch{}if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}},2000);
- try{
-  state=JSON.parse(await fs.readFile(stateFile,'utf8'));
-  if(state?.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings))throw new SyntaxError('Invalid bindings shape');
- }catch(e){
-  if(e.code!=='ENOENT'){
-   if(!(e instanceof SyntaxError))throw e;
-   const evidence=stateFile+'.corrupt-'+randomUUID();
-   await fs.rename(stateFile,evidence);
-   log('bindings-corrupt',{evidence});
-  }
-  state={v:1,bindings:{}};
-  if(await hasBindingsEvidence(directory)){
-   state.unprovenBindings=true;
-   await save();
-  }
- }
  for(const [key,row] of Object.entries(state.bindings)){
   if(row?.managed!==true)Object.defineProperty(state.bindings,key,{value:Object.freeze(row),enumerable:true,writable:false,configurable:false});
  }

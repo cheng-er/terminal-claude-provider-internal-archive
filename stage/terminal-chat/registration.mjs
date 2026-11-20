@@ -3,9 +3,93 @@ import fs from 'node:fs/promises';import path from 'node:path';import {randomUUI
 export const isRegistryDirectory=value=>typeof value==='string'&&value.trim().length>0&&path.isAbsolute(value);
 export const registrationPath=(directory,terminalId,runId)=>runId?path.join(directory,'runs',runId+'.json'):path.join(directory,terminalId+'.json');
 export const validRegistrationId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value);
+export async function bindingsEvidence(directory){
+ try{return (await fs.readdir(directory)).filter(name=>/^bindings\.json\.corrupt-[a-f0-9-]+$/.test(name)).sort();}
+ catch(error){if(error.code==='ENOENT')return [];throw error;}
+}
 export async function hasBindingsEvidence(directory){
- try{return (await fs.readdir(directory)).some(name=>/^bindings\.json\.corrupt-[a-f0-9-]+$/.test(name));}
- catch(error){if(error.code==='ENOENT')return false;throw error;}
+ return (await bindingsEvidence(directory)).length>0;
+}
+const registrationDirs=new Set(['runs','managed','delivery','delivery-replay']);
+const retainedDirs=new Set(['interactions','intents','intents-done','notifications','recovery-access','streaming',
+ 'launch','attachments','delivery-attachments','takeovers','terminal-writes','interaction-owners','interaction-corrupt']);
+function unsafeEvidence(){return Error('Invalid reconstruction evidence');}
+async function evidenceStat(file){
+ const stat=await fs.lstat(file);
+ if(stat.isSymbolicLink()||!stat.isDirectory()&&(!stat.isFile()||stat.nlink!==1))throw unsafeEvidence();
+ return stat;
+}
+export async function captureRebuildFiles(directory){
+ const files=[];
+ async function visit(parent){
+  const dir=path.join(directory,parent);
+  if(!(await evidenceStat(dir)).isDirectory())throw unsafeEvidence();
+  for(const name of await fs.readdir(dir)){
+   const relative=parent?parent+'/'+name:name;
+   const top=relative.split('/')[0];
+   const shallow=registrationDirs.has(top),retained=retainedDirs.has(top);
+   const rootJson=!parent&&name!=='bindings.json'&&name.endsWith('.json');
+   if(!shallow&&!retained&&!rootJson||parent&&shallow&&!name.endsWith('.json'))continue;
+   const file=path.join(directory,relative);
+   try{
+    const stat=await evidenceStat(file);
+    if(!parent&&(shallow||retained)||stat.isDirectory()&&retained){await visit(relative);continue;}
+    if(!stat.isFile())continue;
+    if(rootJson){
+     const raw=await fs.readFile(file,'utf8');
+     try{const row=JSON.parse(raw);if(row?.v!==1||!validRegistrationId(row.terminalId)||!row.sessionId)continue;}
+     catch(error){if(!(error instanceof SyntaxError))throw error;}
+    }
+    files.push(relative);
+   }catch(error){if(error.code!=='ENOENT')throw error;}
+  }
+ }
+ await visit('');
+ return files.sort();
+}
+let rebuildReadErrorReported=false;
+async function containsIdentity(directory,name,keys){
+ let file=directory;
+ let expected;
+ for(const part of name.split('/')){
+  if(!part||part==='.'||part==='..'||/[\\:\0]/.test(part))throw unsafeEvidence();
+  file=path.join(file,part);
+  expected=await evidenceStat(file);
+ }
+ if(!expected.isFile())throw unsafeEvidence();
+ const handle=await fs.open(file,'r');
+ try{
+  const stat=await handle.stat();
+  if(!stat.isFile()||stat.nlink!==1||stat.dev!==expected.dev||stat.ino!==expected.ino)throw unsafeEvidence();
+  const overlap=Math.max(...keys.map(k=>k.length))-1;
+  const buffer=Buffer.allocUnsafe(Math.min(stat.size||1,65536)+overlap);
+  let tail=0;
+  for(;;){
+   const {bytesRead}=await handle.read(buffer,tail,buffer.length-tail,null);
+   if(!bytesRead)return false;
+   const bytes=buffer.subarray(0,tail+bytesRead);
+   if(keys.some(key=>bytes.includes(key)))return true;
+   tail=Math.min(overlap,bytes.length);
+   bytes.copy(buffer,0,bytes.length-tail);
+  }
+ }finally{await handle.close();}
+}
+export async function hasRebuildTrace(directory,files,{agentId,acpSessionId},log){
+ if(!Array.isArray(files)||!validRegistrationId(agentId)||!/^terminal-[a-zA-Z0-9-]+$/.test(acpSessionId??''))return true;
+ try{
+  if(files.some(name=>name.includes(agentId)||name.includes(acpSessionId)))return true;
+  const backups=await bindingsEvidence(directory);
+  if(!backups.length)throw unsafeEvidence();
+  const keys=[Buffer.from(agentId),Buffer.from(acpSessionId)];
+  for(const name of [...backups,...files]){
+   try{if(await containsIdentity(directory,name,keys))return true;}
+   catch(error){if(error.code!=='ENOENT')throw error;}
+  }
+ }catch(error){
+  if(!rebuildReadErrorReported){rebuildReadErrorReported=true;log('bindings-rebuild-read-error',{code:error.code??'INVALID_EVIDENCE'});}
+  return true;
+ }
+ return false;
 }
 export function identifiesManagedSession(binding,intent){
  return binding?.v===1&&validRegistrationId(intent?.agentId)&&binding.agentId===intent.agentId&&

@@ -548,6 +548,9 @@ test('rebuilt hidden registry admits a fresh direct ACP open and first owner sta
   const state=await f.state();
   assert.equal(state.unprovenBindings,true);
   assert.deepEqual(state.preRebuildFiles,manifest);
+  const raw=await fs.readFile(f.stateFile);
+  assert.ok(raw.includes(Buffer.from('"unprovenBindings":true')));
+  assert.ok(raw.includes(Buffer.from('"preRebuildFiles":'+JSON.stringify(manifest))));
   assert.deepEqual(await fs.readFile(path.join(f.directory,f.backup)),original);
  }
  for(const round of [1,2]){
@@ -592,6 +595,7 @@ test('empty quarantined table keeps old ordinary intents and access receipts acr
   for(const n of filenames){const file=path.join(f.directory,n);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,original);}
  });
  const first=await f.state();await f.once();
+ assert.ok(!(await fs.readFile(f.calls,'utf8')).includes(agentId),'ordinary intent never reaches host fetch');
  for(const n of filenames)assert.deepEqual(await fs.readFile(path.join(f.directory,n)),original);
  await assert.rejects(fs.access(path.join(f.directory,'managed',sid+'.json')),{code:'ENOENT'});
  assert.deepEqual(first.preRebuildFiles,filenames);
@@ -606,6 +610,7 @@ test('quarantine bytes deny an old agent new and an old SID first intent',async 
  const file=path.join(f.directory,'intents',sid+'.json');
  await atomicJson(file,{agentId:'different',acpSessionId:sid,activateRequest:'first'});
  const bytes=await fs.readFile(file);await f.once();
+ assert.ok(!(await fs.readFile(f.calls,'utf8')).includes('different'),'quarantined SID never reaches host fetch');
  assert.deepEqual(await fs.readFile(file),bytes);
  await assert.rejects(fs.access(path.join(f.directory,'managed',sid+'.json')),{code:'ENOENT'});
  assert.deepEqual((await f.state()).preRebuildFiles,[]);
@@ -651,5 +656,27 @@ test('rebuild inventory checks migration paths and raw bytes, skips later files 
  const errors=[];
  for(let i=0;i<2;i++)assert.equal(await probe('terminal-new','fresh-agent',event=>errors.push(event)),true);
  assert.deepEqual(errors,['bindings-rebuild-read-error']);
+});
+
+
+test('fresh rebuilt intents without a live matching agent never enter archive or recovery',async t=>{
+ const f=await rebuiltFixture(t,Buffer.alloc(0));
+ const state=await f.state(),name='terminal-first-archived',agentId='archived-agent';
+ const file=path.join(f.directory,'intents',name+'.json');
+ await atomicJson(file,{acpSessionId:name,agentId,activateRequest:'first'});
+ const bytes=await fs.readFile(file);
+ const owner=new ManagedOwner({directory:f.directory,runtime:f.settings,log(){}});
+ let agent=null,now=Date.now();
+ owner.now=()=>now;
+ const client={fetchAgent:async()=>({agent})};
+ try{
+  for(const archived of [false,false,true]){
+   if(archived)agent={id:agentId,provider:'terminal-claude',cwd:f.root,workspaceId:'project',persistence:{sessionId:name},archivedAt:old};
+   await owner.tick(client,[],state,async()=>{});
+   assert.deepEqual(await fs.readFile(file),bytes);
+   await assert.rejects(fs.access(path.join(f.directory,'managed',name+'.json')),{code:'ENOENT'});
+   now+=11000;
+  }
+ }finally{await owner.drain();}
 });
 

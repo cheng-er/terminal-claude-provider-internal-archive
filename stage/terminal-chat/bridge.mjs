@@ -11,7 +11,7 @@ import {StringDecoder} from 'node:string_decoder';
 import {createLogger,acpSummary,processLogFile} from './logging.mjs';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {classifyError} from './server/error-classification.ts';
-import {registrationPath,observeTranscript,hasBindingsEvidence,identifiesManagedSession,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
+import {registrationPath,observeTranscript,hasBindingsEvidence,hasRebuildTrace,identifiesManagedSession,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
 import {DaemonClient} from './sdk.mjs';
 import {localEndpoint} from './readiness.mjs';
 import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
@@ -52,7 +52,11 @@ const runtimeConfig=runtimeSettings();
 const directory=resolveBridgeRegistry(process.env.TERMINAL_CHAT_REGISTRY,runtimeConfig,import.meta.dirname);
 let terminalId,runId,regFile;
 let retiredMirror=['TERMINAL_CHAT_ID','TERMINAL_CHAT_RUN_ID','TERMINAL_CHAT_WORKSPACE'].some(name=>Boolean(process.env[name]));
-async function rejectsOpen(sid){
+let rebuildDenial=false,rebuildDiagnosticSent=false;
+function reportRebuildDenial(){
+ if(!rebuildDiagnosticSent){rebuildDiagnosticSent=true;emitDiagnostic('TYPE');}
+}
+async function rejectsOpen(sid,fresh){
  if(retiredMirror)return true;
  if(!directory)return true;
  const agent=process.env.PASEO_AGENT_ID;
@@ -64,6 +68,10 @@ async function rejectsOpen(sid){
  if(!damaged&&state)retiredMirror=[...Object.values(state.bindings),...(state.history??[])].some(row=>row&&row.managed!==true&&
   (agent&&row.agentId===agent||sid&&row.acpSessionId===sid));
  if(!retiredMirror&&(damaged||state?.unprovenBindings===true||!state&&await hasBindingsEvidence(directory))){
+  rebuildDenial=true;
+  if(fresh&&state?.unprovenBindings===true&&!damaged){
+   return hasRebuildTrace(directory,state.preRebuildFiles,{agentId:agent,acpSessionId:sid},reportRebuildDenial);
+  }
   if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid??''))return true;
   try{
    const binding=JSON.parse(await fs.promises.readFile(path.join(directory,'managed',sid+'.json'),'utf8'));
@@ -526,15 +534,16 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  const receivedCancelEpoch=cancelEpoch;
  queue=queue.then(async()=>{
   let m,promptTask;try{m=JSON.parse(line);log('in',acpSummary(m));const p=m.params??{};
+   const freshSid=m.method==='session/new'?'terminal-'+randomUUID():undefined;
    if(m.method==='initialize')result(m.id,{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true}},agentInfo:{name:'terminal-claude',version:'0.2'},authMethods:[]});
-   else if(m.method.startsWith('session/')&&(retiredMirror||(['session/new','session/load'].includes(m.method)&&(!managed||await rejectsOpen(p.sessionId))))){
+   else if(m.method.startsWith('session/')&&(retiredMirror||(['session/new','session/load'].includes(m.method)&&(!managed||await rejectsOpen(freshSid??p.sessionId,!!freshSid))))){
     retiredMirror=true;
-    emitDiagnostic('TYPE');
+    if(rebuildDenial)reportRebuildDenial();else emitDiagnostic('TYPE');
     if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32602,message:'Invalid input',data:{code:'TYPE'}}});
    }
    else if(m.method==='session/new'){
     enableProcessLog();
-    freshCommands=true;sessionId='terminal-'+randomUUID();
+    freshCommands=true;sessionId=freshSid;
     const response=await managed.open(sessionId,p.cwd,false,{mcpServers:p.mcpServers});
     result(m.id,{sessionId,...response});watchManaged();
    }
