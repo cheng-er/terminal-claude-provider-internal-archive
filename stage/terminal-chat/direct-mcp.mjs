@@ -236,7 +236,10 @@ export async function completeDirectLaunch(directory,launch,signal,deadline=Date
  const backoff=[100,200,1000,2000,4000];
  for(let attempt=0;!signal.aborted;attempt++){
   const remaining=deadline-Date.now();
-  if(remaining<=0)throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
+  if(remaining<=0){
+   if(!attempt)await atomicJson(file,{...record,identityPending,probeDiagnostic:'DIRECT_MCP_PROCESS_PROBE_FAILED',probeFailures:0});
+   return;
+  }
   let identity;
   try{identity=await probeProcessIdentity(launch.pid,Math.min(PROCESS_PROBE_TIMEOUT_MS,remaining),signal);}catch(error){if(error.code!=='DIRECT_MCP_PROCESS_PROBE_FAILED')throw error;}
   if(signal.aborted)return;
