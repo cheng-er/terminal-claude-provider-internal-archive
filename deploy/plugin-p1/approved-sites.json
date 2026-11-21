@@ -6,5 +6,53 @@
     "reason": "KEY_INPUT_CAPABILITY",
     "fingerprint": "0483376d3d4d0a2d3cf18586ed8696e7f5d70d824c6e98ec609970726506e965",
     "source": "T4-3seg 用户批准（11-20）：删接管判断后，同一行 Esc 写入原样保留"
+  },
+  {
+    "rule": "A3",
+    "file": "deploy/d2-harness.mjs",
+    "line": 47,
+    "reason": "CUSTOM_MCP_PROXY",
+    "fingerprint": "852f1fa33681a488fead94884a393f2743c2280c693675833eb8f0183d1452a2",
+    "source": "T4-4seg-4b-裁定2 第 1 条（11-20）：部署演练去掉旧 HTTPS 端口，daemon、hook 端口照常分配"
+  },
+  {
+    "rule": "A3",
+    "file": "deploy/d2-rework1-real.mjs",
+    "line": 15,
+    "reason": "CUSTOM_MCP_PROXY",
+    "fingerprint": "27288f8f27839bdbf7e5297b9454bdbffa7ac6d90b551ef1273390be96ceea51",
+    "source": "T4-4seg-4b-裁定2 第 1 条（11-20）：部署演练去掉旧 HTTPS 端口，回环探测服务器照常创建"
+  },
+  {
+    "rule": "A3",
+    "file": "deploy/d2-rework1-real.mjs",
+    "line": 15,
+    "reason": "CUSTOM_MCP_PROXY",
+    "fingerprint": "2f6c813485944935c9e751ee54155c5efc058e76185c8bf194238fc0c4735217",
+    "source": "T4-4seg-4b-裁定2 第 1 条（11-20）：部署演练去掉旧 HTTPS 端口，回环探测服务器照常绑定后关闭"
+  },
+  {
+    "rule": "A3",
+    "file": "deploy/d2-rework2-rotation.mjs",
+    "line": 9,
+    "reason": "CUSTOM_MCP_PROXY",
+    "fingerprint": "1e0ca7992e3264e3a608d8ee3dcd1e85f5bc0c69d12f82df3e5e0367acc2a15a",
+    "source": "T4-4seg-4b-裁定2 第 1 条（11-20）：日志滚动演练去掉旧 HTTPS 端口，daemon、hook 端口照常分配"
+  },
+  {
+    "rule": "A3",
+    "file": "deploy/d2-rework2-setup.mjs",
+    "line": 16,
+    "reason": "CUSTOM_MCP_PROXY",
+    "fingerprint": "1e0ca7992e3264e3a608d8ee3dcd1e85f5bc0c69d12f82df3e5e0367acc2a15a",
+    "source": "T4-4seg-4b-裁定2 第 1 条（11-20）：设置演练去掉旧 HTTPS 端口，daemon、hook 端口照常分配"
+  },
+  {
+    "rule": "A4",
+    "file": "deploy/d2-rework2-rotation.mjs",
+    "line": 23,
+    "reason": "HOST_INTERNAL_WRITE",
+    "fingerprint": "917922c76370ff8b40e6ec1b452414884925cabbe43e87760dc26faef44435cb",
+    "source": "T4-4seg-4b-裁定2 第 1 条（11-20）：日志滚动阈值去掉 TLS 日志项后照真实开机日志计算，resume.gate 写入保留"
   }
 ]

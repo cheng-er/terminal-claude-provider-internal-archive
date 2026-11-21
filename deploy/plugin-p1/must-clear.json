@@ -1,23 +1,5 @@
 [
   {
-    "rule": "A3",
-    "file": "stage/terminal-chat/coordinator.mjs",
-    "line": 110,
-    "reason": "CUSTOM_MCP_PROXY",
-    "fingerprint": "fe9e74bde38297f67629513e1d0e1304e9b96d07c4f6435fbc5be1a53c60911b",
-    "deadline": "T4",
-    "source": "docs/plugin-p1/检查设计.md H4"
-  },
-  {
-    "rule": "A3",
-    "file": "stage/terminal-chat/native-mcp-tls-listener.mjs",
-    "line": 50,
-    "reason": "CUSTOM_MCP_PROXY",
-    "fingerprint": "e17dd921bbf972698f68157014dbe4e2a9fd9c7d09743065edd306067f34fef1",
-    "deadline": "T4",
-    "source": "docs/plugin-p1/检查设计.md H4"
-  },
-  {
     "rule": "S2",
     "file": "stage/terminal-chat/runtime/host-version-gate.ts",
     "line": 1,
