@@ -85,7 +85,9 @@ test('到期债务仍报告，同文件另一指纹的裁定仍有效',()=>{
   save(debts,[...JSON.parse(fs.readFileSync(debts)),debt]);
   fs.writeFileSync(target,changed(1).replace(needle,'await '+other+';'+needle));
   const result=scan([{...site,fingerprint:digest(JSON.stringify([reason,other]))}]);
-  assert.deepEqual(result.findings.map(hit=>[hit.reason,hit.deadline]),[[reason,'T3']]);
+  const dueLines=original.split('\n').flatMap((line,index)=>line.includes(call)?[index+1]:[]);
+  assert.equal(dueLines.length,2);
+  assert.deepEqual(result.findings.map(hit=>[hit.line,hit.reason,hit.deadline]),dueLines.map(line=>[line,reason,'T3']));
   assert.equal(result.exit,1);
 });
 test('权威输出列出清单的实际字节摘要及条数',async t=>{
