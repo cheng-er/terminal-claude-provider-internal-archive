@@ -232,3 +232,26 @@ test('classify errors by native errno or syscall and preserve project codes',asy
     assert.deepEqual((await m.migrationPreflight(f.spec,f.deps)).blockers,[{code,detail}]);
   }
 });
+
+test('writer entering during first preview is reported as locked',async t=>{
+  const f=setup(t),{apply}=await f.prepare();
+  const reading=Promise.withResolvers(),resume=Promise.withResolvers(),writing=Promise.withResolvers(),release=Promise.withResolvers();
+  const classify=f.deps.classify;
+  f.deps.classify=async()=>{f.deps.classify=classify;reading.resolve();await resume.promise;return classify();};
+  const slow=apply();
+  await reading.promise;
+  f.controls.before=async(name,method)=>{if(name==='export-settings'&&method==='apply'){writing.resolve();await release.promise;}};
+  const fast=apply();
+  try{
+    await Promise.race([writing.promise,fast]);
+    resume.resolve();
+    await assert.rejects(slow,{code:'MIGRATION_LOCKED'});
+  }finally{resume.resolve();release.resolve();await fast;}
+});
+test('existing invalid journal cannot become a fresh transaction',async t=>{
+  const f=setup(t),{apply}=await f.prepare();
+  fs.writeFileSync(f.tx,'null');
+  const before=evidence(f.spec),n=f.calls.length;
+  await assert.rejects(apply(),{code:'MIGRATION_JOURNAL_INCOMPLETE'});
+  assert.deepEqual(evidence(f.spec),before);assert.equal(f.calls.length,n);
+});
