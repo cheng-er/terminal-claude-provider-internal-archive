@@ -1,4 +1,4 @@
-import {ts} from './scan.mjs';
+import {sha,ts} from './scan.mjs';
 
 export function siteEnd(node,source){
   if(ts.isCallExpression(node)||ts.isNewExpression(node))return siteEnd(node.expression,source);
@@ -11,7 +11,23 @@ export function siteEnd(node,source){
 }
 
 export function issueNode(issue,file,source,node,reason,chain){
-  return issue(file,node.getStart(source),reason,chain,siteEnd(node,source));
+  return issue(file,node.getStart(source),reason,chain,siteEnd(node,source),node);
+}
+
+export function siteFingerprint(rule,reason,node){
+  const source=node.getSourceFile();
+  const tokens=[];
+  function collect(current){
+    if(ts.isJSDoc(current))return;
+    if(ts.isToken(current)){
+      if(current.kind!==ts.SyntaxKind.EndOfFileToken)
+        tokens.push(current.kind===ts.SyntaxKind.JsxText?current.getFullText(source):current.getText(source));
+    }else{
+      for(const child of current.getChildren(source))collect(child);
+    }
+  }
+  collect(node);
+  return sha(JSON.stringify([rule,reason,tokens]));
 }
 
 export function findingSpan(source,text,pos,explicitEnd){

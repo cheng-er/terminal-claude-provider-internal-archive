@@ -8,7 +8,7 @@ import cliTools from './cli-tools.json' with {type:'json'};
 import {pluginGraph} from './plugin-graph.mjs';
 import {implementations} from './rules.mjs';
 import {approvedFiles,auditFile,blobId,changedLineRanges,currentPhase,history,phases,recordKey,pointKey,withApprovedTree} from './git-authority.mjs';
-import {findingSpan} from './finding-site.mjs';
+import {findingSpan,siteFingerprint} from './finding-site.mjs';
 
 import {inspectContract,requiredContracts} from './export-contracts.mjs';
 
@@ -33,6 +33,7 @@ function validateApprovedSites(entries,debts) {
   const seen=new Set(debts.map(pointKey));
   for(const entry of entries){
     if(!validPoint(entry) || !approvableRules.has(entry.rule) || contractReasons.has(entry.reason) ||
+        entry.reason.startsWith('UNKNOWN_') || entry.reason==='MISSING_SDK_LOADER' ||
         (entry.occurrences!==undefined && (!Number.isSafeInteger(entry.occurrences) || entry.occurrences<1)) ||
         seen.has(pointKey(entry)))throw Error('invalid approved-sites item');
     seen.add(pointKey(entry));
@@ -133,11 +134,14 @@ export function run(root,selected,options={}) {
   if (!phases.includes(phase) || phases.indexOf(phase)<phases.indexOf(actual)) throw Error('invalid phase');
   const entries = options.entries??JSON.parse(fs.readFileSync(new URL('./must-clear.json',import.meta.url)));
   validateList(entries,prior);
-  const approvedSites=JSON.parse(fs.readFileSync(path.join(ownRoot,'deploy/plugin-p1',siteListName)));
-  validateApprovedSites(approvedSites,entries);
   const authority = {mustClear:auditFile(ownRoot,listName,entries.length),
-    approvedSites:auditFile(ownRoot,siteListName,approvedSites.length),
     cliTools:auditFile(ownRoot,'cli-tools.json',cliTools.length)};
+  let approvedSites=[];
+  if(!options.historical){
+    approvedSites=JSON.parse(fs.readFileSync(path.join(ownRoot,'deploy/plugin-p1',siteListName)));
+    validateApprovedSites(approvedSites,entries);
+    authority.approvedSites=auditFile(ownRoot,siteListName,approvedSites.length);
+  }
   options.reportAuthority?.(authority);
   const baselines = approvedFiles(ownRoot);
   const wanted=selected?[selected]:rules;
@@ -152,23 +156,24 @@ export function run(root,selected,options={}) {
   for (const rule of wanted) {
     const required=requiredContracts[rule];
     const items=options.historical?[]:entries.filter(entry=>entry.rule===rule && entry.reason!==required?.reason);
-    const approvals=options.historical?[]:approvedSites.filter(entry=>entry.rule===rule);
+    const approvals=approvedSites.filter(entry=>entry.rule===rule);
     const uses=new Map();
     const active=new Set(items.map(pointKey));
     const removed=options.historical?[]:[...prior.records.values()].filter(({entry})=>entry.rule===rule&&entry.reason!==required?.reason&&!active.has(pointKey(entry)));
     const monitored=[...items,...removed.map(record=>record.entry)];
     const matched=new Set(), seen=new Set(), sites=new Set(), counts=new Map();
     const start=findings.length;
-    const issue=(file,pos,reason,chain=[file],end)=>{
+    const issue=(file,pos,reason,chain=[file],end,node,isUncertain=false)=>{
       const source=sources.get(file);
       const bytes=source||!fs.existsSync(path.join(root,file))?undefined:fs.readFileSync(path.join(root,file));
       const candidates=monitored.filter(entry=>entry.file===file && entry.reason===reason);
       const line=pos===null?1:source?source.source.getLineAndCharacterOfPosition(pos).line+1:
         bytes?bytes.toString('utf8').slice(0,pos).split(/\r\n|[\r\n]/).length:1;
-      let due,removedLive=false;
+      let due,removedLive=false,matchesDebt=false;
       if (candidates.length) {
         const mark=fingerprint(source?.source,pos,reason,bytes);
         for (const item of candidates) if (item.fingerprint===mark) {
+          matchesDebt=true;
           matched.add(item);
           if(!active.has(pointKey(item)))removedLive=true;
           if (phases.indexOf(phase)>=phases.indexOf(item.deadline)) due=item.deadline;
@@ -194,10 +199,10 @@ export function run(root,selected,options={}) {
           if(occurrence<=(approvedHits.get(rule).get(key)??0))return false;
         }
       }
-      if(!due && !removedLive){
+      if(node && !isUncertain && !matchesDebt){
         const eligible=approvals.filter(entry=>entry.file===file && entry.reason===reason);
         if(eligible.length){
-          const mark=fingerprint(source?.source,pos,reason,bytes);
+          const mark=siteFingerprint(rule,reason,node);
           const entry=eligible.find(item=>item.fingerprint===mark);
           if(entry && (uses.get(entry)??0)<(entry.occurrences??1)){
             uses.set(entry,(uses.get(entry)??0)+1);
@@ -211,7 +216,7 @@ export function run(root,selected,options={}) {
     };
     const context={root,sources,operatorCli,cover:file=>seen.add(file),issue,plugin,approved:file=>baselines.has(file),historical:options.historical,
       unchanged:()=>false,
-      uncertain:(file,pos,reason)=>{if(issue(file,pos,reason))indeterminate=true;}};
+      uncertain:(file,pos,reason,chain,end,node)=>{if(issue(file,pos,reason,chain,end,node,true))indeterminate=true;}};
     if(required && !options.historical){
       const {kind,file,reason,fixture}=required;
       const fail=(name,code)=>{
@@ -269,7 +274,10 @@ export function run(root,selected,options={}) {
       }
     }
     for (const item of items) if (!matched.has(item)) notices.push({action:'REMOVE_RESOLVED_ITEM',...item});
-    for(const entry of approvals)if(!uses.has(entry))notices.push({action:'REMOVE_APPROVED_SITE',...entry});
+    for(const entry of approvals){
+      const occurrences=entry.occurrences??1,used=uses.get(entry)??0;
+      if(used<occurrences)notices.push({...entry,action:'REMOVE_APPROVED_SITE',occurrences,used});
+    }
     rows.push({rule,covered:seen.size,violations:findings.length-start});
   }
   if(missing.some(name=>!findings.some(hit=>hit.original===name && hit.reason==='LIVE_MUST_CLEAR_REMOVED')))
