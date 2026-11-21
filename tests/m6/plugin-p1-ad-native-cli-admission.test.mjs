@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import syncFs from 'node:fs';
 import {createHash} from 'node:crypto';
+import {ChildProcess} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -196,4 +197,40 @@ test('official diagnostic reads reuse path size and mtime only',async t=>{
   const later=new Date(Date.now()+60000);
   await fs.utimes(file,later,later);await send();assert.equal(reads,2);
   await fs.appendFile(file,'\n');await fs.utimes(file,later,later);await send();assert.equal(reads,3);
+});
+
+test('verified ready with a closed channel before go remains not-started',async t=>{
+  const f=await fixture(t),emit=ChildProcess.prototype.emit;
+  t.mock.method(ChildProcess.prototype,'emit',function(event,...args){
+    if(event==='message'&&args[0]?.type==='ready'&&this.spawnargs.includes(f.options.pin.cliEntry))this.disconnect();
+    return Reflect.apply(emit,this,[event,...args]);
+  });
+  const result=await runObservedNativeCli(f.options);
+  assert.equal(result.receipt.result,'not-started');
+  assert.equal(result.error.code,'NATIVE_CLI_IPC_LOST');
+  await assert.rejects(()=>fs.stat(f.marker),{code:'ENOENT'});
+});
+
+test('a changed owned pin at request authorization keeps the identity error and seals the attempt',async t=>{
+  const f=await fixture(t),own=path.join(f.directory,'plugin'),emit=ChildProcess.prototype.emit;
+  await fs.mkdir(own);
+  for(const file of ['native-cli-admission.mjs','native-run-guard.mjs','terminal-lease.mjs']){
+    await fs.copyFile(new URL(file,modules),path.join(own,file));
+  }
+  const {runObservedNativeCli:run}=await import(pathToFileURL(path.join(own,'native-cli-admission.mjs')));
+  const extra=path.join(own,'owned.mjs');
+  await fs.writeFile(extra,'');
+  f.options.pin.files.push({path:extra,sha256:createHash('sha256').digest('hex')});
+  t.mock.method(ChildProcess.prototype,'emit',function(event,...args){
+    if(event==='message'&&args[0]?.type==='request'&&this.spawnargs.includes(f.options.pin.cliEntry))syncFs.appendFileSync(extra,'changed');
+    return Reflect.apply(emit,this,[event,...args]);
+  });
+  await assert.rejects(()=>run(f.options),error=>{
+    assert.equal(error.code,'NATIVE_CLI_OBSERVER_INVALID');
+    assert.equal(error.receipt.phase,'unknown');
+    return true;
+  });
+  await fs.writeFile(extra,'');
+  await assert.rejects(()=>run(f.options),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+  await assert.rejects(()=>fs.stat(f.marker),{code:'ENOENT'});
 });
