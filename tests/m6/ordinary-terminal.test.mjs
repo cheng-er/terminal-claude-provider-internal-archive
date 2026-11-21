@@ -563,6 +563,7 @@ async function startFreshHiddenSession(f,round){
   await owner.tick(client,[{id:pty,workspaceId:'background'}],state,save);
   const row=(await f.state()).bindings[pty];
   assert.deepEqual([row.managed,row.agentId,row.workspaceId,creates],[true,agentId,'project',1]);
+  return {sid,agentId};
  }finally{await owner.drain();}
 }
 
@@ -785,12 +786,16 @@ test('owner shares first evidence read across repeated ticks for the same SID an
 
 for(const [name,blocked,row] of legacyCases)test('legacy transaction '+name+' preserves its record and enforces ACP admission',async t=>{
  const f=await fixture(t,[],{hiddenTerminal:true});
- const run=await projectRun(f.directory,{hiddenTerminal:true,sid:row.key,agentId:row.source.agentId});
- t.after(()=>run.owner.drain());
- const file=path.join(f.directory,'takeover',row.key+'.json');
- await atomicJson(file,row);
+ const stateFile=path.join(f.directory,'bindings.json');
+ await atomicJson(stateFile,{v:1,bindings:{}});
+ const settings={...JSON.parse(await fs.readFile(f.runtime)),url:'ws://127.0.0.1:31741/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
+ await atomicJson(f.runtime,settings);
+ const {sid,agentId}=await startFreshHiddenSession({...f,settings,stateFile,state:async()=>JSON.parse(await fs.readFile(stateFile))},'legacy');
+ const file=path.join(f.directory,'takeover',sid+'.json');
+ const bytes=JSON.stringify(row,(_key,value)=>value===row.key?sid:value===row.source.agentId?agentId:value);
+ await atomicJson(file,JSON.parse(bytes));
  const before=await fs.readFile(file);
- const reply=await directRequest(f,row.source.agentId,'session/load',row.key);
+ const reply=await directRequest(f,agentId,'session/load',sid);
  if(blocked)assert.equal(reply.error?.data?.code,'TYPE');
  else assert.ok(reply.result,JSON.stringify(reply));
  assert.deepEqual(await fs.readFile(file),before);
