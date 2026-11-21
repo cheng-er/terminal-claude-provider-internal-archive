@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import fs from 'node:fs';
-import fsp from 'node:fs/promises';
 import path from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
@@ -13,24 +12,51 @@ import {saveImages} from '../../stage/terminal-chat/attachments.mjs';
 import {cleanupAttachments} from '../../stage/terminal-chat/attachment-retention.mjs';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
 import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
-import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
-import {AT,createPf1Harness,put,readJson,snapshotTreeMeta} from './plugin-p1-pf1-fixtures.mjs';
+import {atomicJson,writeRegistration} from '../../stage/terminal-chat/registration.mjs';
+import {AT,createPf1Harness,payload,put,readJson} from './plugin-p1-pf1-fixtures.mjs';
+import {cleanupAttachments as historicalCleanupAttachments9fef8bc} from './fixtures/historical/attachment-retention-9fef8bc.mjs';
+import {HistoricalManagedOwnerMcp} from './fixtures/historical/managed-owner-mcp-availability-8961bec-parent.mjs';
 
 const execFileAsync=promisify(execFile);
 const VALID_DISPOSITIONS=new Set(['block','archive-then-retry','verify-then-clear','user','record-only']);
 const BODY_MARKER='PF2-UNIQUE-SECRET-BODY-MARKER-9c3e52';
 const STAGE_DIR=path.resolve(import.meta.dirname,'../../stage/terminal-chat');
 const PRELOAD_URL=pathToFileURL(path.join(import.meta.dirname,'coordinator-flow-preload.mjs')).href;
-const HISTORICAL_MCP_SNAPSHOT_PATH=path.resolve(
-  import.meta.dirname,
-  '../../artifacts/m6-https-e2e/DS5-rework1/M3/unavailable/logs/mcp-unavailable.json'
-);
 const PNG_BLOCK={
   type:'image',
   mimeType:'image/png',
   data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0F0AAAAASUVORK5CYII='
 };
 const OLD_ARCHIVE_AT='2020-01-01T00:00:00.000Z';
+
+function deepTreeMeta(root){
+  const out={};
+  function walk(dir){
+    if(!fs.existsSync(dir))return;
+    for(const entry of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){
+      const full=path.join(dir,entry.name);
+      const rel=path.relative(root,full).split(path.sep).join('/');
+      const stat=fs.lstatSync(full);
+      if(entry.isSymbolicLink()){
+        out[rel]={link:true,mtimeMs:stat.mtimeMs,target:fs.readlinkSync(full)};
+        continue;
+      }
+      if(entry.isDirectory()){
+        out[rel+'/']={dir:true,mtimeMs:stat.mtimeMs};
+        walk(full);
+        continue;
+      }
+      out[rel]={
+        size:stat.size,
+        mtimeMs:stat.mtimeMs,
+        nlink:stat.nlink,
+        sha256:createHash('sha256').update(fs.readFileSync(full)).digest('hex')
+      };
+    }
+  }
+  walk(root);
+  return out;
+}
 
 function assertContractShape(result,extraSecrets=[]){
   assert.equal(result.version,1);
@@ -64,14 +90,14 @@ function assertContractShape(result,extraSecrets=[]){
 }
 
 async function runDeterministicReadOnly(h,extraSecrets=[]){
-  const regBefore=snapshotTreeMeta(h.s.registry);
-  const agentsBefore=snapshotTreeMeta(h.agentsRoot);
+  const regBefore=deepTreeMeta(h.s.registry);
+  const agentsBefore=deepTreeMeta(h.agentsRoot);
   const first=await classifyMaintenance({registry:h.s.registry,agentsRoot:h.agentsRoot});
   const second=await classifyMaintenance({registry:h.s.registry,agentsRoot:h.agentsRoot});
   assertContractShape(first,extraSecrets);
   assert.equal(JSON.stringify(first),JSON.stringify(second),'two runs must be byte-identical');
-  assert.deepEqual(snapshotTreeMeta(h.s.registry),regBefore,'registry must remain untouched');
-  assert.deepEqual(snapshotTreeMeta(h.agentsRoot),agentsBefore,'agentsRoot must remain untouched');
+  assert.deepEqual(deepTreeMeta(h.s.registry),regBefore,'registry must remain untouched');
+  assert.deepEqual(deepTreeMeta(h.agentsRoot),agentsBefore,'agentsRoot must remain untouched');
   return first;
 }
 
@@ -104,6 +130,26 @@ async function runCoordinatorOnce(h,{agents={},terminals=[]}={}){
     '--url','ws://127.0.0.1:1/ws',
     '--once'
   ],{env,windowsHide:true,timeout:15000});
+}
+
+async function seedLegacyUnverifiedRetiredAttachment(h,agentId){
+  const root=h.registry('attachments');
+  await saveImages({agentId,messageKey:'msg-legacy-'+agentId,blocks:[PNG_BLOCK]},{root});
+  const junctionTarget=path.join(h.s.state,'junction-target-'+randomUUID());
+  fs.mkdirSync(junctionTarget,{recursive:true});
+  const junctionPath=path.join(root,'aaa-interrupt-junction');
+  fs.symlinkSync(junctionTarget,junctionPath,'junction');
+  let threw=false;
+  try{
+    await historicalCleanupAttachments9fef8bc(h.s.registry,{records:[],bindings:{},retiredAgentIds:[agentId]});
+  }catch{
+    threw=true;
+  }finally{
+    if(fs.existsSync(junctionPath))fs.unlinkSync(junctionPath);
+  }
+  assert.equal(threw,true,'historical sweep must interrupt after persisting legacy unverified row');
+  const row=readJson(h.registry('attachment-retention.json')).agents[agentId.toLowerCase()];
+  assert.deepEqual(row,{managed:true,retired:true});
 }
 
 async function seedRealDeliveryEntries(h,session,{entries,replay=false}){
@@ -201,12 +247,31 @@ test('PF2: CORRUPT_BINDINGS_EVIDENCE positive and near-miss',async t=>{
     assert.equal(result.blocking,true);
   });
 
-  await t.test('near-miss: clean registry without bindings.json.corrupt-* emits no CORRUPT_BINDINGS_EVIDENCE',async st=>{
+  await t.test('positive user: unreadable corrupt evidence (hardlink and directory) still emits CORRUPT_BINDINGS_EVIDENCE user with reason code',async st=>{
+    const h=createPf1Harness(st);
+    const hlName='bindings.json.corrupt-'+randomUUID();
+    const dirName='bindings.json.corrupt-'+randomUUID();
+    const target=path.join(h.s.state,'corrupt-hl-target');
+    put(target,'{"bad":"'+BODY_MARKER);
+    fs.linkSync(target,h.registry(hlName));
+    fs.mkdirSync(h.registry(dirName),{recursive:true});
+    const result=await runDeterministicReadOnly(h);
+    const ev=result.items.filter(item=>item.class==='CORRUPT_BINDINGS_EVIDENCE');
+    assert.equal(ev.length,2);
+    const byPath=new Map(ev.map(item=>[item.path,item]));
+    assert.equal(byPath.get(hlName)?.disposition,'user');
+    assert.equal(byPath.get(hlName)?.evidence.reason,'LINK_FORBIDDEN');
+    assert.equal(byPath.get(dirName)?.disposition,'user');
+    assert.equal(byPath.get(dirName)?.evidence.reason,'NON_REGULAR_FILE');
+    assert.equal(result.blocking,true);
+  });
+
+  await t.test('near-miss: clean registry without matching bindings.json.corrupt-* emits no CORRUPT_BINDINGS_EVIDENCE',async st=>{
     const h=createPf1Harness(st);
     const s=await h.startSession({agentId:'cb-clean',sid:'terminal-cb-clean'});
     await h.stopRunningSession(s,{archive:true,pid:25002});
     put(h.registry('bindings.json.bak'),{v:1,bindings:{}});
-    fs.mkdirSync(h.registry('bindings.json.corrupt-abcdef'),{recursive:true});
+    put(h.registry('bindings.json.corrupt-NOTHEX'),{v:1,bindings:{}});
     const result=await runDeterministicReadOnly(h);
     assert.equal(result.counts.CORRUPT_BINDINGS_EVIDENCE,undefined);
     assert.equal(result.items.length,0);
@@ -235,6 +300,7 @@ test('PF2: ORPHAN_DELIVERY_LEDGER positive and near-miss',async t=>{
     for(const item of orphans){
       assert.equal(item.id,s.binding.runId);
       assert.equal(item.disposition,'verify-then-clear');
+      assert.equal(item.evidence.orphanReason,'MANAGED_RECORD_MISSING');
     }
     assert.equal(result.counts.DELIVERY_UNSETTLED,undefined);
     assert.equal(result.counts.REPLAY_UNVERIFIED,undefined);
@@ -257,7 +323,32 @@ test('PF2: ORPHAN_DELIVERY_LEDGER positive and near-miss',async t=>{
     assert.equal(replayOrphan.class,'ORPHAN_DELIVERY_LEDGER');
     assert.equal(replayOrphan.id,s.binding.runId);
     assert.equal(replayOrphan.disposition,'user');
+    assert.equal(replayOrphan.evidence.orphanReason,'MANAGED_RECORD_MISSING');
     assert.equal(result.counts.REPLAY_UNVERIFIED,undefined);
+    assert.equal(result.blocking,true);
+  });
+
+  await t.test('positive user (U-3): ordinary non-managed ledger without owner classifies as OWNER_MISSING user even when settled',async st=>{
+    const h=createPf1Harness(st);
+    const q=new DeliveryQueue({
+      directory:h.s.registry,
+      terminalId:'ordinary-term',
+      managed:false,
+      retainCount:500,
+      inspect:async()=>({ready:false}),
+      write:async()=>({}),
+      emit(){}
+    });
+    const [entry]=q.enqueue({messageId:'ord-msg-1',prompt:[{type:'text',text:BODY_MARKER+'-ord'}]},'turn');
+    q.settle(entry,'delivered');
+    await q.close();
+    const result=await runDeterministicReadOnly(h);
+    const item=result.items.find(row=>row.path==='delivery/ordinary-term.json');
+    assert.ok(item);
+    assert.equal(item.class,'ORPHAN_DELIVERY_LEDGER');
+    assert.equal(item.disposition,'user');
+    assert.equal(item.evidence.orphanReason,'OWNER_MISSING');
+    assert.equal(item.evidence.unsettledCount,0);
     assert.equal(result.blocking,true);
   });
 
@@ -275,15 +366,12 @@ test('PF2: ORPHAN_DELIVERY_LEDGER positive and near-miss',async t=>{
 });
 
 test('PF2: ATTACHMENT_RETIRED_UNVERIFIED positive and near-miss',async t=>{
-  await t.test('positive: legacy retired attachment index row without verified classifies as ATTACHMENT_RETIRED_UNVERIFIED verify-then-clear',async st=>{
+  await t.test('positive: historical 9fef8bc writer interrupted sweep leaves legacy unverified row -> ATTACHMENT_RETIRED_UNVERIFIED verify-then-clear',async st=>{
     const h=createPf1Harness(st);
-    const root=h.registry('attachments');
     const agentId='att-unverified';
-    await saveImages({agentId,messageKey:'msg-1',blocks:[PNG_BLOCK]},{root});
-    const indexFile=h.registry('attachment-retention.json');
-    await atomicJson(indexFile,{v:1,agents:{[agentId]:{managed:true,retired:true}}});
+    await seedLegacyUnverifiedRetiredAttachment(h,agentId);
     await cleanupAttachments(h.s.registry,{records:[],bindings:{},retiredAgentIds:[agentId]});
-    assert.deepEqual(readJson(indexFile).agents[agentId],{managed:true,retired:true});
+    assert.deepEqual(readJson(h.registry('attachment-retention.json')).agents[agentId],{managed:true,retired:true});
     const result=await runDeterministicReadOnly(h);
     assert.equal(result.counts.ATTACHMENT_RETIRED_UNVERIFIED,1);
     assert.equal(result.items.length,1);
@@ -319,31 +407,171 @@ test('PF2: ATTACHMENT_RETIRED_UNVERIFIED positive and near-miss',async t=>{
   });
 });
 
-test('PF2: STALE_INTENT_CONFLICT positive and near-miss',async t=>{
-  await t.test('positive: intent preserved in place on ownership conflict classifies as STALE_INTENT_CONFLICT verify-then-clear',async st=>{
+test('PF2: STALE_INTENT_CONFLICT all seven reasons and near-miss',async t=>{
+  await t.test('positive INTENT_IDENTITY_INVALID: real bridge-shaped intent under mismatched filename hits only INTENT_IDENTITY_INVALID',async st=>{
     const h=createPf1Harness(st);
-    const s=await h.startSession({agentId:'sic-owner',sid:'terminal-sic-owner'});
-    await h.stopRunningSession(s,{archive:true,pid:25007});
-    const intentFile=h.registry('intents/'+s.sid+'.json');
-    const conflictingIntent={agentId:'sic-intruder',acpSessionId:s.sid,note:BODY_MARKER};
-    await atomicJson(intentFile,conflictingIntent);
+    const s=await h.startSession({agentId:'sic-r1',sid:'terminal-sic-r1'});
+    const movedRel='intents/terminal-sic-r1-moved.json';
+    fs.renameSync(h.registry('intents/'+s.sid+'.json'),h.registry(movedRel));
+    const result=await runDeterministicReadOnly(h);
+    const hits=result.items.filter(item=>item.class==='STALE_INTENT_CONFLICT');
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].path,movedRel);
+    assert.equal(hits[0].disposition,'verify-then-clear');
+    assert.equal(hits[0].evidence.reason,'INTENT_IDENTITY_INVALID');
+  });
+
+  await t.test('positive MANAGED_OWNER_MISMATCH: real bridge-shaped intent against starting managed record of another agent hits only MANAGED_OWNER_MISMATCH',async st=>{
+    const h=createPf1Harness(st);
+    const ownerSession=await h.startStartingSession({agentId:'sic-r2-owner',sid:'terminal-sic-r2'});
+    const intruderSession=await h.startStartingSession({agentId:'sic-r2-intruder',sid:'terminal-sic-r2-tmp'});
+    const realIntruderIntent=readJson(h.registry('intents/'+intruderSession.sid+'.json'));
+    fs.unlinkSync(h.registry('intents/'+intruderSession.sid+'.json'));
+    fs.unlinkSync(h.registry('managed/'+intruderSession.sid+'.json'));
+    fs.unlinkSync(h.agentFile(ownerSession.agentId));
+    put(h.agentFile(intruderSession.agentId),{
+      ...readJson(h.agentFile(intruderSession.agentId)),
+      persistence:{
+        provider:'terminal-claude',
+        sessionId:'plugin:'+JSON.stringify(payload(ownerSession.sid)),
+        metadata:{pluginProviderPersistence:payload(ownerSession.sid)}
+      }
+    });
+    await atomicJson(h.registry('intents/'+ownerSession.sid+'.json'),{
+      ...realIntruderIntent,
+      acpSessionId:ownerSession.sid
+    });
     const logs=[];
-    const owner=new ManagedOwner({directory:h.s.registry,runtime:{hiddenTerminal:true},log:(event,data)=>logs.push([event,data])});
+    const checker=new ManagedOwner({directory:h.s.registry,runtime:{hiddenTerminal:true},log:(event,data)=>logs.push([event,data])});
     try{
-      await owner.tick({fetchAgent:async()=>({agent:null})},[],h.state,h.save);
+      await checker.tick({fetchAgent:async()=>({agent:null})},[],h.state,h.save);
     }finally{
-      await owner.drain();
+      await checker.drain();
     }
     assert.equal(logs.some(([event])=>event==='managed-identity-conflict'),true);
-    assert.equal(fs.existsSync(intentFile),true,'real ManagedOwner must preserve conflicting intent in place');
     const result=await runDeterministicReadOnly(h);
-    assert.equal(result.counts.STALE_INTENT_CONFLICT,1);
-    assert.equal(result.items.length,1);
-    assert.equal(result.items[0].class,'STALE_INTENT_CONFLICT');
-    assert.equal(result.items[0].path,'intents/'+s.sid+'.json');
-    assert.equal(result.items[0].id,s.sid);
-    assert.equal(result.items[0].disposition,'verify-then-clear');
-    assert.equal(result.blocking,true);
+    const hits=result.items.filter(item=>item.class==='STALE_INTENT_CONFLICT');
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].path,'intents/'+ownerSession.sid+'.json');
+    assert.equal(hits[0].id,ownerSession.sid);
+    assert.equal(hits[0].disposition,'verify-then-clear');
+    assert.equal(hits[0].evidence.reason,'MANAGED_OWNER_MISMATCH');
+  });
+
+  await t.test('positive BINDING_PROJECTION_CONFLICT: real managed terminalId colliding with another session projection hits only BINDING_PROJECTION_CONFLICT',async st=>{
+    const h=createPf1Harness(st);
+    const other=await h.startSession({agentId:'sic-r3-other',sid:'terminal-sic-r3-other'});
+    await h.stopRunningSession(other,{archive:true,pid:25021});
+    const current=await h.startStartingSession({agentId:'sic-r3-cur',sid:'terminal-sic-r3-cur'});
+    const managedFile=h.registry('managed/'+current.sid+'.json');
+    await atomicJson(managedFile,{...readJson(managedFile),terminalId:other.binding.terminalId});
+    const result=await runDeterministicReadOnly(h);
+    const hits=result.items.filter(item=>item.class==='STALE_INTENT_CONFLICT');
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].path,'intents/'+current.sid+'.json');
+    assert.equal(hits[0].id,current.sid);
+    assert.equal(hits[0].disposition,'verify-then-clear');
+    assert.equal(hits[0].evidence.reason,'BINDING_PROJECTION_CONFLICT');
+  });
+
+  await t.test('positive BINDING_OWNER_CONFLICT: real bridge-shaped intent with real ordinary registration sharing agentId hits only BINDING_OWNER_CONFLICT',async st=>{
+    const h=createPf1Harness(st);
+    const s=await h.startSession({agentId:'sic-r4',sid:'terminal-sic-r4'});
+    await writeRegistration(h.s.registry,{
+      v:1,terminalId:'pty-ord-r4',runId:'run-ord-r4',workspaceId:h.projectWs,
+      sessionId:randomUUID(),startId:'start-ord-r4',transcriptPath:s.transcriptPath,ended:true,endReason:'exit'
+    });
+    h.state.bindings['pty-ord-r4']={
+      agentId:s.agentId,runId:'run-ord-r4',workspaceId:h.projectWs,archived:true,managed:false
+    };
+    await h.save();
+    const result=await runDeterministicReadOnly(h);
+    const hits=result.items.filter(item=>item.class==='STALE_INTENT_CONFLICT');
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].path,'intents/'+s.sid+'.json');
+    assert.equal(hits[0].id,s.sid);
+    assert.equal(hits[0].disposition,'verify-then-clear');
+    assert.equal(hits[0].evidence.reason,'BINDING_OWNER_CONFLICT');
+  });
+
+  await t.test('positive AGENT_OWNER_MISMATCH: real bridge-shaped intent when agent persistence points to another sid hits only AGENT_OWNER_MISMATCH',async st=>{
+    const h=createPf1Harness(st);
+    const s=await h.startStartingSession({agentId:'sic-r5',sid:'terminal-sic-r5'});
+    put(h.agentFile(s.agentId),{
+      ...readJson(h.agentFile(s.agentId)),
+      persistence:{
+        provider:'terminal-claude',
+        sessionId:'plugin:'+JSON.stringify(payload('terminal-sic-r5-elsewhere')),
+        metadata:{pluginProviderPersistence:payload('terminal-sic-r5-elsewhere')}
+      }
+    });
+    const result=await runDeterministicReadOnly(h);
+    const hits=result.items.filter(item=>item.class==='STALE_INTENT_CONFLICT');
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].path,'intents/'+s.sid+'.json');
+    assert.equal(hits[0].id,s.sid);
+    assert.equal(hits[0].disposition,'verify-then-clear');
+    assert.equal(hits[0].evidence.reason,'AGENT_OWNER_MISMATCH');
+  });
+
+  await t.test('positive SESSION_OWNED_BY_OTHER_AGENT: real bridge-shaped intent for session owned by another agent hits only SESSION_OWNED_BY_OTHER_AGENT',async st=>{
+    const h=createPf1Harness(st);
+    const ownerSession=await h.startStartingSession({agentId:'sic-r6-owner',sid:'terminal-sic-r6'});
+    const intruderSession=await h.startStartingSession({agentId:'sic-r6-other',sid:'terminal-sic-r6-tmp'});
+    const realIntruderIntent=readJson(h.registry('intents/'+intruderSession.sid+'.json'));
+    fs.unlinkSync(h.registry('intents/'+intruderSession.sid+'.json'));
+    fs.unlinkSync(h.registry('managed/'+intruderSession.sid+'.json'));
+    fs.unlinkSync(h.registry('managed/'+ownerSession.sid+'.json'));
+    fs.unlinkSync(h.agentFile(intruderSession.agentId));
+    await atomicJson(h.registry('intents/'+ownerSession.sid+'.json'),{
+      ...realIntruderIntent,
+      acpSessionId:ownerSession.sid
+    });
+    const result=await runDeterministicReadOnly(h);
+    const hits=result.items.filter(item=>item.class==='STALE_INTENT_CONFLICT');
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].path,'intents/'+ownerSession.sid+'.json');
+    assert.equal(hits[0].id,ownerSession.sid);
+    assert.equal(hits[0].disposition,'verify-then-clear');
+    assert.equal(hits[0].evidence.reason,'SESSION_OWNED_BY_OTHER_AGENT');
+  });
+
+  await t.test('positive REBUILT_INTENT_UNPROVEN: rebuilt bindings detects byte trace inside preRebuildFiles and non-array preRebuildFiles',async st=>{
+    const h1=createPf1Harness(st);
+    const s1=await h1.startStartingSession({agentId:'sic-r7-bytes',sid:'terminal-sic-r7-bytes'});
+    const realIntent1=readJson(h1.registry('intents/'+s1.sid+'.json'));
+    fs.unlinkSync(h1.registry('managed/'+s1.sid+'.json'));
+    fs.unlinkSync(h1.registry('intents/'+s1.sid+'.json'));
+    await atomicJson(h1.registry('notifications/past.json'),{owner:s1.agentId,note:BODY_MARKER});
+    fs.writeFileSync(h1.ledgerFile,'{"v":1,"bindings":{"old":"'+BODY_MARKER);
+    await runCoordinatorOnce(h1);
+    const rebuilt1=readJson(h1.ledgerFile);
+    assert.equal(rebuilt1.unprovenBindings,true);
+    assert.equal(rebuilt1.preRebuildFiles.includes('notifications/past.json'),true);
+    await atomicJson(h1.registry('intents/'+s1.sid+'.json'),realIntent1);
+    const res1=await runDeterministicReadOnly(h1);
+    const hits1=res1.items.filter(item=>item.class==='STALE_INTENT_CONFLICT');
+    assert.equal(hits1.length,1);
+    assert.equal(hits1[0].path,'intents/'+s1.sid+'.json');
+    assert.equal(hits1[0].id,s1.sid);
+    assert.equal(hits1[0].disposition,'verify-then-clear');
+    assert.equal(hits1[0].evidence.reason,'REBUILT_INTENT_UNPROVEN');
+
+    const h2=createPf1Harness(st);
+    const s2=await h2.startStartingSession({agentId:'sic-r7-noarr',sid:'terminal-sic-r7-noarr'});
+    const realIntent2=readJson(h2.registry('intents/'+s2.sid+'.json'));
+    fs.unlinkSync(h2.registry('managed/'+s2.sid+'.json'));
+    fs.unlinkSync(h2.registry('intents/'+s2.sid+'.json'));
+    fs.writeFileSync(h2.ledgerFile,'{"v":1,"bindings":{"old":"'+BODY_MARKER);
+    await runCoordinatorOnce(h2);
+    const rebuilt2=readJson(h2.ledgerFile);
+    delete rebuilt2.preRebuildFiles;
+    await atomicJson(h2.ledgerFile,rebuilt2);
+    await atomicJson(h2.registry('intents/'+s2.sid+'.json'),realIntent2);
+    const res2=await runDeterministicReadOnly(h2);
+    const hits2=res2.items.filter(item=>item.class==='STALE_INTENT_CONFLICT');
+    assert.equal(hits2.length,1);
+    assert.equal(hits2[0].evidence.reason,'REBUILT_INTENT_UNPROVEN');
   });
 
   await t.test('near-miss: matching active intent does not classify as STALE_INTENT_CONFLICT',async st=>{
@@ -356,34 +584,81 @@ test('PF2: STALE_INTENT_CONFLICT positive and near-miss',async t=>{
   });
 });
 
-test('PF2: MCP_CONTROL_UNAVAILABLE_NOTICE positive and near-miss',async t=>{
-  const historical=readJson(HISTORICAL_MCP_SNAPSHOT_PATH);
-  assert.equal(historical.binding?.notice?.kind,'mcp-control-unavailable');
+test('PF2: MCP_CONTROL_UNAVAILABLE_NOTICE positive shapes (historical writer) and near-miss',async t=>{
+  const historicalWriter=new HistoricalManagedOwnerMcp({mcp:null});
 
-  await t.test('positive: historical mcp-control-unavailable notice on archived managed binding classifies as verify-then-clear',async st=>{
+  await t.test('positive both fields: historical setMcpAvailability on record without notice writes both notice and mcpAvailability',async st=>{
     const h=createPf1Harness(st);
-    const s=await h.startSession({agentId:'mcp-pos',sid:'terminal-mcp-pos'});
+    const s=await h.startSession({agentId:'mcp-both',sid:'terminal-mcp-both'});
     await h.stopRunningSession(s,{archive:true,pid:25008});
     const managedFile=h.registry('managed/'+s.sid+'.json');
-    const row={...readJson(managedFile),notice:{...historical.binding.notice,text:historical.binding.notice.text+' '+BODY_MARKER}};
+    const row=readJson(managedFile);
+    historicalWriter.setMcpAvailability(row,'EADDRINUSE');
     await atomicJson(managedFile,row);
-    const result=await runDeterministicReadOnly(h,[historical.binding.notice.text]);
+    const result=await runDeterministicReadOnly(h,[row.notice.text,row.mcpAvailability.message]);
     assert.equal(result.counts.MCP_CONTROL_UNAVAILABLE_NOTICE,1);
     assert.equal(result.items.length,1);
     assert.equal(result.items[0].class,'MCP_CONTROL_UNAVAILABLE_NOTICE');
     assert.equal(result.items[0].path,'managed/'+s.sid+'.json');
     assert.equal(result.items[0].id,s.sid);
     assert.equal(result.items[0].disposition,'verify-then-clear');
+    assert.equal(result.items[0].evidence.hasMcpNotice,true);
+    assert.equal(result.items[0].evidence.hasMcpAvailability,true);
     assert.equal(result.items[0].evidence.noticeKind,'mcp-control-unavailable');
     assert.equal(result.blocking,true);
   });
 
-  await t.test('near-miss: archived managed binding with other notice kind does not classify as MCP_CONTROL_UNAVAILABLE_NOTICE',async st=>{
+  await t.test('positive mcpAvailability only: historical setMcpAvailability with pre-existing forced-restart notice leaves only mcpAvailability',async st=>{
+    const h=createPf1Harness(st);
+    const s=await h.startSession({agentId:'mcp-avail',sid:'terminal-mcp-avail'});
+    await h.stopRunningSession(s,{archive:true,pid:25028});
+    const managedFile=h.registry('managed/'+s.sid+'.json');
+    const row=readJson(managedFile);
+    row.notice={id:randomUUID(),kind:'forced-restart',text:'终端没有正常退出，已关闭并重开（保留上下文）。 '+BODY_MARKER};
+    historicalWriter.setMcpAvailability(row,'EADDRINUSE');
+    assert.equal(row.notice.kind,'forced-restart');
+    assert.equal(row.mcpAvailability.source,'native-mcp-control');
+    await atomicJson(managedFile,row);
+    const result=await runDeterministicReadOnly(h,[row.mcpAvailability.message]);
+    assert.equal(result.counts.MCP_CONTROL_UNAVAILABLE_NOTICE,1);
+    assert.equal(result.items.length,1);
+    assert.equal(result.items[0].class,'MCP_CONTROL_UNAVAILABLE_NOTICE');
+    assert.equal(result.items[0].path,'managed/'+s.sid+'.json');
+    assert.equal(result.items[0].id,s.sid);
+    assert.equal(result.items[0].disposition,'verify-then-clear');
+    assert.equal(result.items[0].evidence.hasMcpNotice,false);
+    assert.equal(result.items[0].evidence.hasMcpAvailability,true);
+    assert.equal(result.blocking,true);
+  });
+
+  await t.test('positive notice only: legacy record retaining only mcp-control-unavailable notice classifies as verify-then-clear',async st=>{
+    const h=createPf1Harness(st);
+    const s=await h.startSession({agentId:'mcp-notonly',sid:'terminal-mcp-notonly'});
+    await h.stopRunningSession(s,{archive:true,pid:25029});
+    const managedFile=h.registry('managed/'+s.sid+'.json');
+    const row=readJson(managedFile);
+    historicalWriter.setMcpAvailability(row,'EADDRINUSE');
+    delete row.mcpAvailability;
+    await atomicJson(managedFile,row);
+    const result=await runDeterministicReadOnly(h,[row.notice.text]);
+    assert.equal(result.counts.MCP_CONTROL_UNAVAILABLE_NOTICE,1);
+    assert.equal(result.items.length,1);
+    assert.equal(result.items[0].class,'MCP_CONTROL_UNAVAILABLE_NOTICE');
+    assert.equal(result.items[0].disposition,'verify-then-clear');
+    assert.equal(result.items[0].evidence.hasMcpNotice,true);
+    assert.equal(result.items[0].evidence.hasMcpAvailability,false);
+    assert.equal(result.blocking,true);
+  });
+
+  await t.test('near-miss: archived managed binding with other notice kind or non-native-mcp-control mcpAvailability source does not classify',async st=>{
     const h=createPf1Harness(st);
     const s=await h.startSession({agentId:'mcp-near',sid:'terminal-mcp-near'});
     await h.stopRunningSession(s,{archive:true,pid:25009});
     const managedFile=h.registry('managed/'+s.sid+'.json');
-    const row={...readJson(managedFile),notice:{id:randomUUID(),kind:'empty-session',text:'empty '+BODY_MARKER}};
+    const row=readJson(managedFile);
+    historicalWriter.setMcpAvailability(row,'EADDRINUSE');
+    row.notice={id:randomUUID(),kind:'empty-session',text:'empty '+BODY_MARKER};
+    row.mcpAvailability={...row.mcpAvailability,source:'other-control'};
     await atomicJson(managedFile,row);
     const result=await runDeterministicReadOnly(h);
     assert.equal(result.counts.MCP_CONTROL_UNAVAILABLE_NOTICE,undefined);
@@ -520,12 +795,14 @@ test('PF2: overlap priority resolves stricter disposition (block > user > verify
   });
 
   await t.test('managed file matching both MANAGED_RUNNING (block) and MCP_CONTROL_UNAVAILABLE_NOTICE (verify-then-clear) emits only MANAGED_RUNNING block',async st=>{
-    const historical=readJson(HISTORICAL_MCP_SNAPSHOT_PATH);
+    const historicalWriter=new HistoricalManagedOwnerMcp({mcp:null});
     const h=createPf1Harness(st);
     const s=await h.startSession({agentId:'ov-mcp',sid:'terminal-ov-mcp'});
     const managedFile=h.registry('managed/'+s.sid+'.json');
-    await atomicJson(managedFile,{...readJson(managedFile),notice:historical.binding.notice});
-    const result=await runDeterministicReadOnly(h,[historical.binding.notice.text]);
+    const row=readJson(managedFile);
+    historicalWriter.setMcpAvailability(row,'EADDRINUSE');
+    await atomicJson(managedFile,row);
+    const result=await runDeterministicReadOnly(h,[row.notice.text,row.mcpAvailability.message]);
     const forFile=result.items.filter(item=>item.path==='managed/'+s.sid+'.json');
     assert.equal(forFile.length,1);
     assert.equal(forFile[0].class,'MANAGED_RUNNING');
@@ -544,9 +821,7 @@ test('PF2: classifyMaintenance merges PF1 and PF2 with deterministic ordering, r
   assert.equal(beforeMerge.blocking,false);
   assert.deepEqual(beforeMerge.counts,{OLD_EPOCH_NOT_ENDED:1});
 
-  const root=h.registry('attachments');
-  await saveImages({agentId:'merge-att',messageKey:'m1',blocks:[PNG_BLOCK]},{root});
-  await atomicJson(h.registry('attachment-retention.json'),{v:1,agents:{'merge-att':{managed:true,retired:true}}});
+  await seedLegacyUnverifiedRetiredAttachment(h,'merge-att');
 
   const auxOnly=await classifyAux({registry:h.s.registry,agentsRoot:h.agentsRoot});
   assert.equal(auxOnly.length,1);
@@ -620,11 +895,11 @@ test('PF2: deliveryStateStats counts all real DeliveryQueue states, handles empt
     await enteredWrite;
 
     try{
-      const before=snapshotTreeMeta(h.s.registry);
+      const before=deepTreeMeta(h.s.registry);
       const stats=await deliveryStateStats({registry:h.s.registry});
       const stats2=await deliveryStateStats({registry:h.s.registry});
       assert.equal(JSON.stringify(stats),JSON.stringify(stats2));
-      assert.deepEqual(snapshotTreeMeta(h.s.registry),before);
+      assert.deepEqual(deepTreeMeta(h.s.registry),before);
       assert.equal(JSON.stringify(stats).includes(BODY_MARKER),false);
       assert.deepEqual(stats,{
         version:1,
@@ -662,17 +937,9 @@ test('PF2: deliveryStateStats counts all real DeliveryQueue states, handles empt
     fs.linkSync(linkTarget,path.join(h.s.state,'delivery-hardlink-alias.json'));
     put(h.registry('delivery-replay/bad-shape.json'),{v:1,entries:'not-an-array',note:BODY_MARKER});
 
-    const deliveryNames=fs.readdirSync(h.registry('delivery')).sort();
-    const deliveryMeta=deliveryNames.map(name=>{
-      const stat=fs.lstatSync(path.join(h.registry('delivery'),name));
-      return [name,stat.size,stat.mtimeMs,stat.nlink];
-    });
+    const regBefore=deepTreeMeta(h.s.registry);
     const stats=await deliveryStateStats({registry:h.s.registry});
-    const deliveryMetaAfter=fs.readdirSync(h.registry('delivery')).sort().map(name=>{
-      const stat=fs.lstatSync(path.join(h.registry('delivery'),name));
-      return [name,stat.size,stat.mtimeMs,stat.nlink];
-    });
-    assert.deepEqual(deliveryMetaAfter,deliveryMeta);
+    assert.deepEqual(deepTreeMeta(h.s.registry),regBefore,'entire registry including delivery and delivery-replay must remain unchanged');
     assert.equal(JSON.stringify(stats).includes(BODY_MARKER),false);
     assert.deepEqual(stats,{
       version:1,
