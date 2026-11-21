@@ -4,7 +4,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
-import {withNativeAdmissionRecord,withNativeCliAdmission} from './native-run-guard.mjs';
+import {nativeCliMode,withNativeAdmissionRecord,withNativeCliAdmission} from './native-run-guard.mjs';
 const SELF=pathToFileURL(fileURLToPath(import.meta.url)).href,ENV='TERMINAL_CHAT_CLI_ADMISSION',PROTOCOL='paseo-native-admission-v1';
 const methods=['sendAgentMessage','sendRequest','sendSessionPayload','waitForFinish','close'];
 const adapterFiles={runGuard:fileURLToPath(new URL('./native-run-guard.mjs',import.meta.url)),lease:fileURLToPath(new URL('./terminal-lease.mjs',import.meta.url))};
@@ -120,6 +120,19 @@ export async function probeNativeCliPin(config){
  const {proof}=await inspectModules(config);check(!!process.send,'Pin probe requires private IPC');
  await new Promise((resolve,reject)=>process.send({protocol:PROTOCOL,type:'pin',pid:process.pid,proof},e=>e?reject(e):resolve()));process.disconnect();
 }
+const valueOptions=new Set(['--prompt','--prompt-file','--image','--behavior','--host','--home','--format','-o']);
+const switches=new Set(['--no-wait','--json','--quiet','-q','--no-headers','--no-color']);
+function hasSendHelp(args){
+ if(!args.includes('--help'))return false;
+ for(let i=0;i<args.length;i++){
+  const token=args[i];
+  if(token==='--help')return nativeCliMode(args.slice(0,i))==='observed';
+  if(token==='--')return false;
+  if(valueOptions.has(token)){i++;continue;}
+  if(token.startsWith('-')&&!switches.has(token)&&!valueOptions.has(token.split('=',1)[0]))return false;
+ }
+ return false;
+}
 function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWriter,authorizeRequest,invalidate,signal,timeoutMs,stdio,diagnostics}){
  const nonce=randomBytes(32).toString('hex'),config={pin,attemptId,nonce,parentPid:process.pid,agentId};
  let child,ready=false,authorized=false,requestIdentity=null,terminal=null,acknowledged=false,failed=false,timer,admitResolve,admitReject,exitResolve;
@@ -127,7 +140,7 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWri
  const tasks=new Set(),cleanup={status:'not-needed'};
  const admission=new Promise((r,j)=>{admitResolve=r;admitReject=j;}),completion=new Promise(r=>exitResolve=r);
  const deliver=(kind,value)=>{if(tasks.size){pendingOutcome??={kind,value};return;}if(kind==='resolve')admitResolve(value);else admitReject(value);};
- const args=command.userArgs,helpOnly=(args.length===2&&args[0]==='send'||args.length===3&&args[0]==='agent'&&args[1]==='send')&&args.at(-1)==='--help';
+ const helpOnly=hasSendHelp(command.userArgs);
  const noRequestExit=()=>helpOnly&&ready&&writerReady&&goSent&&!invoked&&!requestClaimed&&!authorized;
  const send=type=>{if((writeStopped&&['go','request-ack'].includes(type))||!child.connected){if(type==='request-ack')abort('NATIVE_CLI_IPC_LOST');return;}try{child.send({protocol:PROTOCOL,type,attemptId,nonce},e=>{if(e&&!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');});}catch{if(!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');}};
  const cleanUnstarted=()=>{
