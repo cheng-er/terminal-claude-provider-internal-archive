@@ -3,6 +3,7 @@ import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFile,execFileSync} from 'node:child_process';
 import {setTimeout} from 'node:timers/promises';
+import {LAUNCH_STARTUP_BUDGET_MS} from './launch-budgets.mjs';
 import {windowsAcl} from './windows-private-acl.mjs';
 import {atomicJson} from './registration.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
@@ -39,6 +40,7 @@ try{$created=$row.StartTime.ToFileTimeUtc().ToString([Globalization.CultureInfo]
 }
 $image=$null;try{$image=$row.Path}catch{}
 @{createdAt=$created;image=$image} | ConvertTo-Json -Compress`];
+const PROCESS_PROBE_TIMEOUT_MS=3000;
 const probeOptions=timeout=>({encoding:'utf8',windowsHide:true,timeout});
 function readIdentity(pid,output){
  const found=JSON.parse(output);
@@ -48,7 +50,7 @@ function readIdentity(pid,output){
 }
 export function directProcessIdentity(pid){
  if(!processPresent(pid))return null;
- try{return readIdentity(pid,execFileSync(powershell(),identityArgs(pid),{...probeOptions(3000),stdio:['ignore','pipe','pipe']}));}
+ try{return readIdentity(pid,execFileSync(powershell(),identityArgs(pid),{...probeOptions(PROCESS_PROBE_TIMEOUT_MS),stdio:['ignore','pipe','pipe']}));}
  catch{
   if(!processPresent(pid))return null;
   throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
@@ -178,7 +180,7 @@ const runFile=(directory,runId,suffix)=>{
 const read=async filename=>{
  try{return JSON.parse(await fs.promises.readFile(filename,'utf8'));}catch(error){if(error.code==='ENOENT')return null;throw error;}
 };
-export async function requestDirectExit(directory,run,{deadline=Date.now()+10000,probeTimeoutMs=3000}={}){
+export async function requestDirectExit(directory,run,{deadline=Date.now()+10000,probeTimeoutMs=PROCESS_PROBE_TIMEOUT_MS}={}){
  const receipt=runFile(directory,run.runId,'.exit'),started=runFile(directory,run.runId,'.started');
  const remaining=()=>deadline-Date.now();
  let stopping=false,requested=false,probeAfter=0;
@@ -228,18 +230,20 @@ export async function recordDirectLaunch(directory,run,pid,terminalId){
  await atomicJson(runFile(directory,run.runId,'.started'),launch);
  return launch;
 }
-export async function completeDirectLaunch(directory,launch,signal){
+export async function completeDirectLaunch(directory,launch,signal,deadline=Date.now()+LAUNCH_STARTUP_BUDGET_MS){
  const {identityPending,...record}=launch;
  const file=runFile(directory,launch.runId,'.started');
  const backoff=[100,200,1000,2000,4000];
  for(let attempt=0;!signal.aborted;attempt++){
+  const remaining=deadline-Date.now();
+  if(remaining<=0)throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
   let identity;
-  try{identity=await probeProcessIdentity(launch.pid,500,signal);}catch(error){if(error.code!=='DIRECT_MCP_PROCESS_PROBE_FAILED')throw error;}
+  try{identity=await probeProcessIdentity(launch.pid,Math.min(PROCESS_PROBE_TIMEOUT_MS,remaining),signal);}catch(error){if(error.code!=='DIRECT_MCP_PROCESS_PROBE_FAILED')throw error;}
   if(signal.aborted)return;
   if(identity){await atomicJson(file,{...record,...identity});return;}
   record.probeDiagnostic='DIRECT_MCP_PROCESS_PROBE_FAILED';
   record.probeFailures=attempt+1;
   await atomicJson(file,{...record,identityPending});
-  await setTimeout(backoff[attempt]??5000,undefined,{signal});
+  await setTimeout(Math.min(backoff[attempt]??5000,Math.max(0,deadline-Date.now())),undefined,{signal});
  }
 }

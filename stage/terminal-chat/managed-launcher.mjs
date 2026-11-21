@@ -1,4 +1,6 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';
+import {emitDiagnostic} from './server/diagnostic-outlet.ts';
+import {classifyError} from './server/error-classification.ts';
 import {hookSettings} from './hook-settings.mjs';
 import {nativeEnvironment,prepareNativeCli,assertLaunchBinding,assertCurrentBinding,commandFor} from './native-identity.mjs';
 import {completeDirectLaunch,directLaunchArgs,directProgram,recordDirectLaunch,withDirectLaunchLease} from './direct-mcp.mjs';
@@ -8,10 +10,9 @@ import {LAUNCH_STARTUP_BUDGET_MS} from './launch-budgets.mjs';
 const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(!path.isAbsolute(job.registry??'')||!/^[a-zA-Z0-9_-]{1,128}$/.test(job.runId??''))throw Error('Invalid launch receipt location');
 const deadline=Date.now()+LAUNCH_STARTUP_BUDGET_MS,spawnRetry={attempts:5,delayMs:200};
-const programProof=null;
 let child=null,finished=false,spawnFailed=false,directError;
 const launchError=(code,cause)=>{const error=Error(code);error.code=code;if(cause!==undefined)error.cause=cause;return error;};
-function finish(code,error,extra={}){if(finished)return;finished=true;const target=path.join(job.registry,'launch',job.runId+'.exit.json'),temp=target+'.tmp';fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(temp,JSON.stringify({runId:job.runId,agentId:job.agentId,code,error:error?.message,pid:child?.pid,...extra,...(programProof?{program:programProof}:{})}));fs.renameSync(temp,target);if(error)console.error('Claude launch failed:',error.message);process.exitCode=code??1;}
+function finish(code,error,extra={}){if(finished)return;finished=true;const target=path.join(job.registry,'launch',job.runId+'.exit.json'),temp=target+'.tmp';fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(temp,JSON.stringify({runId:job.runId,agentId:job.agentId,code,error:error?.message,pid:child?.pid,...extra}));fs.renameSync(temp,target);if(error)emitDiagnostic(classifyError(error));process.exitCode=code??1;}
 function waitForSpawn(target,timeoutMs){
  return new Promise(resolve=>{let done=false;const settle=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);};const timer=setTimeout(()=>settle({ok:false,error:launchError('MCP_LAUNCH_PROGRAM_UNAVAILABLE',{reason:'SPAWN_TIMEOUT'})}),timeoutMs);target.once('spawn',()=>settle({ok:true}));target.once('error',error=>settle({ok:false,spawnFailed:true,error}));});
 }
@@ -59,7 +60,7 @@ try{
    const timer=setInterval(stop,100);timer.unref();
    candidate.once('exit',()=>{clearInterval(timer);controller.abort();});
    const started=await recordDirectLaunch(job.registry,job,candidate.pid,env.PASEO_TERMINAL_ID);
-   void completeDirectLaunch(job.registry,started,controller.signal).catch(()=>{
+   void completeDirectLaunch(job.registry,started,controller.signal,deadline).catch(()=>{
     if(!controller.signal.aborted)directError=launchError('DIRECT_MCP_LAUNCH_RECEIPT_FAILED');
    });
    stop();

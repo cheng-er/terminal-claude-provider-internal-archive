@@ -1,5 +1,7 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
 import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,sessionModes,notice} from './managed-contract.mjs';
+import {qualifyHost} from './runtime/host-version-gate.ts';
+import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {DaemonClient} from './sdk.mjs';
 import {recoveryLease,nativeRunChangeBlocked,touchRecovery} from './recovery-access.mjs';
 import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
@@ -12,6 +14,37 @@ import {mcpOpenSnapshot} from './native-mcp-open.mjs';
 import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
 import {directFlag,directProcessAlive,prepareDirectOpen,removeDirectKey,requestDirectExit,sweepDirectKeys} from './direct-mcp.mjs';
+const hostReasons={
+ no_server_info:'未收到宿主的握手信息。',host_unreachable:'无法连接宿主或读取宿主状态。',
+ INVALID_VERSION:'宿主版本格式无效。',INCOMPATIBLE:'宿主不在支持的版本范围内。',
+ WRONG_IDENTITY:'握手与状态答复中的宿主身份不一致。',MISSING_CAPABILITY:'宿主缺少 daemon.read 权限。',
+ UNKNOWN_ABI:'宿主使用了不受支持的协议版本。',
+};
+async function checkStartupHost(url){
+ const client=new DaemonClient({url,clientId:'terminal-chat-open',clientType:'cli',reconnect:{enabled:false}});
+ let timer;
+ const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve('host_unreachable'),1500);});
+ const probe=async()=>{
+  try{await client.connect();}catch{return 'host_unreachable';}
+  return qualifyHost(client);
+ };
+ let decision;
+ try{decision=await Promise.race([probe(),timeout]);}
+ finally{clearTimeout(timer);await client.close();}
+ if(decision==='AVAILABLE')return;
+ emitDiagnostic('PROBE_FAILED');
+ const message=hostReasons[decision];
+ if(process.connected && process.env.TERMINAL_CHAT_HOST_REPLY==='1'){
+  await new Promise((resolve,reject)=>{
+   const ack=()=>{cleanup();resolve();};
+   const lost=()=>{cleanup();reject(Error('Bridge transport closed'));};
+   const cleanup=()=>{process.off('message',ack);process.off('disconnect',lost);};
+   process.once('message',ack);process.once('disconnect',lost);
+   process.send({hostRejection:message},error=>{if(error)lost();});
+  });
+ }
+ throw Object.assign(Error(message),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
+}
 function modeBlocked(effective,options){
  const {availableModes}=sessionModes(effective),name=availableModes.find(mode=>mode.id===effective.mode)?.name??effective.mode;
  return Object.assign(Error(`有一个工具调用结果未确认，暂时不能切换模式，当前仍是「${name}」模式。`),{code:'NATIVE_RUN_SEND_UNRESOLVED',modeConfig:{mode:effective.mode,configOptions:configOptions({...options,mode:effective.mode})}});
@@ -57,13 +90,14 @@ export class ManagedBridge{
  async prepareDirectOpen(snapshot,binding,old){
   const root=this.runtime.nativeMcpPrivateRoot,sid=this.sid;
   const deadline=Date.now()+25000;
-  let nextBoot=0;
+  let nextBoot=0,qualified=false;
   for(;;){
    const owner=await readCoordinatorLease(this.directory);
    if(owner?.directMcpReady){
     if(directProcessAlive(owner))break;
    }
    if(Date.now()>=deadline)throw Object.assign(Error('DIRECT_MCP_COORDINATOR_NOT_READY'),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
+   if(!qualified){await checkStartupHost(this.runtime.url);qualified=true;}
    if(Date.now()>=nextBoot){await this.bootCoordinator();nextBoot=Date.now()+3000;}
    await new Promise(resolve=>setTimeout(resolve,100));
   }

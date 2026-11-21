@@ -1,3 +1,5 @@
+import {emitDiagnostic} from './diagnostic-outlet.ts';
+
 const bind = '_terminal_chat/permission_bind';
 const show = '_terminal_chat/permission_requested';
 const withdraw = '_terminal_chat/permission_resolved';
@@ -11,7 +13,11 @@ export class ApprovalCards {
     this.sessionId = sessionId;
     this.emit = emit;
     this.diagnostics = new Map();
-    this.diagnostic = diagnostic ?? (code => this.diagnostics.set(code, (this.diagnostics.get(code) ?? 0) + 1));
+    this.diagnostic = code => {
+      this.diagnostics.set(code, (this.diagnostics.get(code) ?? 0) + 1);
+      emitDiagnostic('TYPE');
+      diagnostic?.(code);
+    };
     this.pending = new Map();
     this.retiredRuns = new Set();
     this.seen = new Set();

@@ -23,7 +23,13 @@ export function bridgeConnector(launch, env, binding) {
   let completion=Promise.resolve(observed);
   const connect=async () => {
     if(stopped)throw Error('DIRECT_MCP_BRIDGE_CLOSE_FAILED');
-    const child = spawn(launch.command, [...launch.args,'--terminal-chat-direct-mcp'], {env: {...launch.env, ...env}, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached:process.platform!=='win32'});
+    const child = spawn(launch.command, [...launch.args,'--terminal-chat-direct-mcp'], {env: {...launch.env, ...env, TERMINAL_CHAT_HOST_REPLY:'1'}, stdio: ['pipe', 'pipe', 'pipe', 'ipc'], windowsHide: true, detached:process.platform!=='win32'});
+    let hostRejection;
+    child.on('message',message=>{
+      if(typeof message?.hostRejection!=='string')return;
+      hostRejection=message.hostRejection;
+      child.send({received:true},error=>{if(error)binding.close(error);});
+    });
     observed=null;
     completion=new Promise(resolve=>child.once('close',(code,signal)=>{
       observed=Object.freeze({code,signal});
@@ -72,7 +78,14 @@ export function bridgeConnector(launch, env, binding) {
           reader = controller;
           lines.on('line', line => {
             if (closing) return;
-            try {controller.enqueue(JSON.parse(line));} catch (error) {controller.error(error); void close().catch(()=>{});}
+            try {
+              const message=JSON.parse(line);
+              if(hostRejection && message.error?.data?.code==='DIRECT_MCP_COORDINATOR_NOT_READY'){
+                message.error.message=hostRejection;
+                hostRejection=undefined;
+              }
+              controller.enqueue(message);
+            } catch (error) {controller.error(error); void close().catch(()=>{});}
           });
           child.on('close', () => {
             if (!closing) {
