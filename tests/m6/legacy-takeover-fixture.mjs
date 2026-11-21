@@ -1,18 +1,18 @@
-import records from './legacy-takeover-snapshots.json' with {type:'json'};
+import rows from './legacy-takeover-snapshots.json' with {type:'json'};
 
-const {done,failed}=records;
-const ready={fromSource:failed.source,hiddenRestartReady:true,queueStillFrozen:true,command:'/restart-terminal',sessionId:failed.source.sessionId};
-const restored={...failed.source,runId:'hidden-restored',terminalId:'pty-restored'};
+const {done,exited,failed,preparing,prepared,completed,inPlace}=rows;
 const other='22222222-2222-4222-8222-222222222222';
+const currentVisible={...done.source,...done.target,terminalWorkspaceId:done.source.workspaceId,terminalVisible:true,ownerSuppressed:true,
+ sessionId:other,previousSessionId:done.source.sessionId,startId:'visible-switch',generation:2};
 export const legacyCases=[
  ['live visible target',true,done],
- ['visible target exited',true,{...done,visibleExited:true,pendingVisibleExit:false}],
+ ['visible target exited',true,exited],
  ['pending visible exit',true,{...done,pendingVisibleExit:true}],
  ['failed without recovery',true,failed],
- ['failed in-place recovery settled',false,{...failed,recovery:{inPlaceRestored:true}}],
- ['ready hidden restart before completion',true,{...done,visibleExited:true,recovery:ready}],
- ['hidden restart preparing',true,{...failed,recovery:{...ready,hiddenRestartCompleted:true,mode:'preparing-hidden-restart'}}],
- ['different current visible UUID',true,{...done,currentVisible:{...done.source,...done.target,sessionId:other},recovery:{hiddenRestartCompleted:true}}],
- ['different restored UUID',true,{...failed,recovery:{...ready,hiddenRestartCompleted:true,restoredSource:{...restored,sessionId:other}}}],
- ['completed hidden restart',false,{...failed,recovery:{...ready,hiddenRestartCompleted:true,queueStillFrozen:false,restoredSource:restored}}],
+ ['failed in-place recovery settled',false,inPlace],
+ ['ready hidden restart before completion',true,{...exited,recovery:prepared.recovery}],
+ ['hidden restart preparing',true,preparing],
+ ['different current visible UUID',true,{...completed,currentVisible}],
+ ['different restored UUID',true,{...completed,recovery:{...completed.recovery,restoredSource:{...completed.recovery.restoredSource,sessionId:other}}}],
+ ['completed hidden restart',false,completed],
 ];

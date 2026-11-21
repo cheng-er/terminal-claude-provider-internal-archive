@@ -139,12 +139,12 @@
     },
     "terminalVisible": true
   },
-  "failed": {
+  "exited": {
     "v": 1,
     "key": "terminal-acp",
     "epoch": 1,
-    "revision": 14,
-    "state": "failed",
+    "revision": 29,
+    "state": "done",
     "source": {
       "acpSessionId": "terminal-acp",
       "agentId": "agent-1",
@@ -168,7 +168,7 @@
       }
     },
     "cfg": {
-      "stopTimeoutMs": 300,
+      "stopTimeoutMs": 10000,
       "registerTimeoutMs": 30000,
       "cardTimeoutMs": 10000,
       "pollMs": 100,
@@ -195,22 +195,786 @@
         "status": "done",
         "operationId": "new-1:1:exit-enter",
         "value": null
+      },
+      "close": {
+        "status": "done",
+        "operationId": "new-1:close",
+        "value": null
+      },
+      "launch": {
+        "status": "done",
+        "operationId": "new-1:launch",
+        "value": {
+          "terminalId": "visible-1",
+          "runId": "new-2",
+          "workspaceId": "project-workspace",
+          "cwd": "D:\\project",
+          "visible": true
+        }
+      },
+      "switch": {
+        "status": "done",
+        "operationId": "new-1:switch",
+        "value": null
+      },
+      "release": {
+        "status": "done",
+        "operationId": "new-1:release",
+        "value": null
       }
     },
     "createdAt": 1000,
-    "updatedAt": 1300,
+    "updatedAt": 1100,
     "deadlines": {
       "cards": 11000,
-      "stop": 1300
+      "stop": 11000,
+      "registration": 31100
+    },
+    "launch": {
+      "runId": "new-2",
+      "cwd": "D:\\project",
+      "workspaceId": "project-workspace",
+      "visible": true,
+      "program": "C:\\bin\\claude.exe",
+      "args": [
+        "--model",
+        "opus",
+        "--effort",
+        "high",
+        "--resume",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      },
+      "agentId": "agent-1",
+      "acpSessionId": "terminal-acp",
+      "terminalVisible": true,
+      "env": {
+        "TERMINAL_CHAT_TERMINAL_VISIBLE": "1"
+      }
+    },
+    "target": {
+      "terminalId": "visible-1",
+      "runId": "new-2",
+      "workspaceId": "project-workspace",
+      "cwd": "D:\\project",
+      "visible": true
+    },
+    "registration": {
+      "v": 1,
+      "terminalId": "visible-1",
+      "runId": "new-2",
+      "workspaceId": "project-workspace",
+      "cwd": "D:\\project",
+      "visible": true,
+      "sessionId": "11111111-1111-4111-8111-111111111111",
+      "startId": "start-1",
+      "managedAgentId": "agent-1",
+      "managedSessionId": "terminal-acp",
+      "ended": false,
+      "terminalVisible": true
+    },
+    "terminalVisible": true,
+    "visibleExited": true,
+    "pendingVisibleExit": false,
+    "notice": "终端里的 Claude 已退出"
+  },
+  "failed": {
+    "v": 1,
+    "key": "terminal-acp",
+    "epoch": 1,
+    "revision": 19,
+    "state": "failed",
+    "source": {
+      "acpSessionId": "terminal-acp",
+      "agentId": "agent-1",
+      "sessionId": "11111111-1111-4111-8111-111111111111",
+      "terminalId": "hidden-1",
+      "runId": "old-run",
+      "workspaceId": "project-workspace",
+      "terminalWorkspaceId": "background-workspace",
+      "cwd": "D:\\project",
+      "program": "C:\\bin\\claude.exe",
+      "effectiveArgs": [
+        "--model",
+        "opus",
+        "--effort",
+        "high"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      }
+    },
+    "cfg": {
+      "stopTimeoutMs": 10000,
+      "registerTimeoutMs": 30000,
+      "cardTimeoutMs": 10000,
+      "pollMs": 100,
+      "cardPolicy": "invalidate"
+    },
+    "operation": "new-1",
+    "effects": {
+      "pause": {
+        "status": "done",
+        "operationId": "new-1:pause",
+        "value": null
+      },
+      "suppress": {
+        "status": "done",
+        "operationId": "new-1:suppress",
+        "value": null
+      },
+      "1:exit-text": {
+        "status": "done",
+        "operationId": "new-1:1:exit-text",
+        "value": null
+      },
+      "1:exit-enter": {
+        "status": "done",
+        "operationId": "new-1:1:exit-enter",
+        "value": null
+      },
+      "close": {
+        "status": "done",
+        "operationId": "new-1:close",
+        "value": null
+      },
+      "launch": {
+        "status": "pending",
+        "operationId": "new-1:launch"
+      }
+    },
+    "createdAt": 1000,
+    "updatedAt": 1100,
+    "deadlines": {
+      "cards": 11000,
+      "stop": 11000
+    },
+    "launch": {
+      "runId": "new-2",
+      "cwd": "D:\\project",
+      "workspaceId": "project-workspace",
+      "visible": true,
+      "program": "C:\\bin\\claude.exe",
+      "args": [
+        "--model",
+        "opus",
+        "--effort",
+        "high",
+        "--resume",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      },
+      "agentId": "agent-1",
+      "acpSessionId": "terminal-acp",
+      "terminalVisible": true,
+      "env": {
+        "TERMINAL_CHAT_TERMINAL_VISIBLE": "1"
+      }
+    },
+    "resumeState": "launching",
+    "failure": {
+      "id": "new-3",
+      "notice": "接管中断，无法确认终端状态。请输入 /restart-terminal 恢复对话（会保留上下文）。",
+      "detail": "fault:launch:before",
+      "retryWrites": false,
+      "mayRestartHidden": true,
+      "requiresBindingRecheck": true
+    }
+  },
+  "preparing": {
+    "v": 1,
+    "key": "terminal-acp",
+    "epoch": 2,
+    "revision": 26,
+    "state": "failed",
+    "source": {
+      "acpSessionId": "terminal-acp",
+      "agentId": "agent-1",
+      "sessionId": "11111111-1111-4111-8111-111111111111",
+      "terminalId": "hidden-1",
+      "runId": "old-run",
+      "workspaceId": "project-workspace",
+      "terminalWorkspaceId": "background-workspace",
+      "cwd": "D:\\project",
+      "program": "C:\\bin\\claude.exe",
+      "effectiveArgs": [
+        "--model",
+        "opus",
+        "--effort",
+        "high"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      }
+    },
+    "cfg": {
+      "stopTimeoutMs": 10000,
+      "registerTimeoutMs": 30000,
+      "cardTimeoutMs": 10000,
+      "pollMs": 100,
+      "cardPolicy": "invalidate"
+    },
+    "operation": "new-1",
+    "effects": {
+      "pause": {
+        "status": "done",
+        "operationId": "new-1:pause",
+        "value": null
+      },
+      "suppress": {
+        "status": "done",
+        "operationId": "new-1:suppress",
+        "value": null
+      },
+      "1:exit-text": {
+        "status": "done",
+        "operationId": "new-1:1:exit-text",
+        "value": null
+      },
+      "1:exit-enter": {
+        "status": "done",
+        "operationId": "new-1:1:exit-enter",
+        "value": null
+      },
+      "close": {
+        "status": "done",
+        "operationId": "new-1:close",
+        "value": null
+      },
+      "launch": {
+        "status": "pending",
+        "operationId": "new-1:launch"
+      },
+      "restart-pause": {
+        "status": "done",
+        "operationId": "new-1:restart-pause",
+        "value": null
+      },
+      "restart-close-visible": {
+        "status": "done",
+        "operationId": "new-1:restart-close-visible",
+        "value": null
+      },
+      "restart-unsuppress": {
+        "status": "done",
+        "operationId": "new-1:restart-unsuppress",
+        "value": null
+      }
+    },
+    "createdAt": 1000,
+    "updatedAt": 1100,
+    "deadlines": {
+      "cards": 11000,
+      "stop": 11000
+    },
+    "launch": {
+      "runId": "new-2",
+      "cwd": "D:\\project",
+      "workspaceId": "project-workspace",
+      "visible": true,
+      "program": "C:\\bin\\claude.exe",
+      "args": [
+        "--model",
+        "opus",
+        "--effort",
+        "high",
+        "--resume",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      },
+      "agentId": "agent-1",
+      "acpSessionId": "terminal-acp",
+      "terminalVisible": true,
+      "env": {
+        "TERMINAL_CHAT_TERMINAL_VISIBLE": "1"
+      }
+    },
+    "resumeState": "launching",
+    "failure": {
+      "id": "new-3",
+      "notice": "接管中断，无法确认终端状态。请输入 /restart-terminal 恢复对话（会保留上下文）。",
+      "detail": "fault:launch:before",
+      "retryWrites": false,
+      "mayRestartHidden": true,
+      "requiresBindingRecheck": true
+    },
+    "recovery": {
+      "mode": "preparing-hidden-restart",
+      "fromSource": {
+        "acpSessionId": "terminal-acp",
+        "agentId": "agent-1",
+        "sessionId": "11111111-1111-4111-8111-111111111111",
+        "terminalId": "hidden-1",
+        "runId": "old-run",
+        "workspaceId": "project-workspace",
+        "terminalWorkspaceId": "background-workspace",
+        "cwd": "D:\\project",
+        "program": "C:\\bin\\claude.exe",
+        "effectiveArgs": [
+          "--model",
+          "opus",
+          "--effort",
+          "high"
+        ],
+        "effectiveOptions": {
+          "model": "opus",
+          "effort": "high",
+          "mode": "default"
+        }
+      }
+    }
+  },
+  "prepared": {
+    "v": 1,
+    "key": "terminal-acp",
+    "epoch": 2,
+    "revision": 27,
+    "state": "failed",
+    "source": {
+      "acpSessionId": "terminal-acp",
+      "agentId": "agent-1",
+      "sessionId": "11111111-1111-4111-8111-111111111111",
+      "terminalId": "hidden-1",
+      "runId": "old-run",
+      "workspaceId": "project-workspace",
+      "terminalWorkspaceId": "background-workspace",
+      "cwd": "D:\\project",
+      "program": "C:\\bin\\claude.exe",
+      "effectiveArgs": [
+        "--model",
+        "opus",
+        "--effort",
+        "high"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      }
+    },
+    "cfg": {
+      "stopTimeoutMs": 10000,
+      "registerTimeoutMs": 30000,
+      "cardTimeoutMs": 10000,
+      "pollMs": 100,
+      "cardPolicy": "invalidate"
+    },
+    "operation": "new-1",
+    "effects": {
+      "pause": {
+        "status": "done",
+        "operationId": "new-1:pause",
+        "value": null
+      },
+      "suppress": {
+        "status": "done",
+        "operationId": "new-1:suppress",
+        "value": null
+      },
+      "1:exit-text": {
+        "status": "done",
+        "operationId": "new-1:1:exit-text",
+        "value": null
+      },
+      "1:exit-enter": {
+        "status": "done",
+        "operationId": "new-1:1:exit-enter",
+        "value": null
+      },
+      "close": {
+        "status": "done",
+        "operationId": "new-1:close",
+        "value": null
+      },
+      "launch": {
+        "status": "pending",
+        "operationId": "new-1:launch"
+      },
+      "restart-pause": {
+        "status": "done",
+        "operationId": "new-1:restart-pause",
+        "value": null
+      },
+      "restart-close-visible": {
+        "status": "done",
+        "operationId": "new-1:restart-close-visible",
+        "value": null
+      },
+      "restart-unsuppress": {
+        "status": "done",
+        "operationId": "new-1:restart-unsuppress",
+        "value": null
+      }
+    },
+    "createdAt": 1000,
+    "updatedAt": 1100,
+    "deadlines": {
+      "cards": 11000,
+      "stop": 11000
+    },
+    "launch": {
+      "runId": "new-2",
+      "cwd": "D:\\project",
+      "workspaceId": "project-workspace",
+      "visible": true,
+      "program": "C:\\bin\\claude.exe",
+      "args": [
+        "--model",
+        "opus",
+        "--effort",
+        "high",
+        "--resume",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      },
+      "agentId": "agent-1",
+      "acpSessionId": "terminal-acp",
+      "terminalVisible": true,
+      "env": {
+        "TERMINAL_CHAT_TERMINAL_VISIBLE": "1"
+      }
+    },
+    "resumeState": "launching",
+    "failure": {
+      "id": "new-3",
+      "notice": "接管中断，无法确认终端状态。请输入 /restart-terminal 恢复对话（会保留上下文）。",
+      "detail": "fault:launch:before",
+      "retryWrites": false,
+      "mayRestartHidden": true,
+      "requiresBindingRecheck": true
+    },
+    "recovery": {
+      "fromSource": {
+        "acpSessionId": "terminal-acp",
+        "agentId": "agent-1",
+        "sessionId": "11111111-1111-4111-8111-111111111111",
+        "terminalId": "hidden-1",
+        "runId": "old-run",
+        "workspaceId": "project-workspace",
+        "terminalWorkspaceId": "background-workspace",
+        "cwd": "D:\\project",
+        "program": "C:\\bin\\claude.exe",
+        "effectiveArgs": [
+          "--model",
+          "opus",
+          "--effort",
+          "high"
+        ],
+        "effectiveOptions": {
+          "model": "opus",
+          "effort": "high",
+          "mode": "default"
+        }
+      },
+      "hiddenRestartReady": true,
+      "queueStillFrozen": true,
+      "command": "/restart-terminal",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    }
+  },
+  "completed": {
+    "v": 1,
+    "key": "terminal-acp",
+    "epoch": 3,
+    "revision": 31,
+    "state": "failed",
+    "source": {
+      "acpSessionId": "terminal-acp",
+      "agentId": "agent-1",
+      "sessionId": "11111111-1111-4111-8111-111111111111",
+      "terminalId": "hidden-1",
+      "runId": "old-run",
+      "workspaceId": "project-workspace",
+      "terminalWorkspaceId": "background-workspace",
+      "cwd": "D:\\project",
+      "program": "C:\\bin\\claude.exe",
+      "effectiveArgs": [
+        "--model",
+        "opus",
+        "--effort",
+        "high"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      }
+    },
+    "cfg": {
+      "stopTimeoutMs": 10000,
+      "registerTimeoutMs": 30000,
+      "cardTimeoutMs": 10000,
+      "pollMs": 100,
+      "cardPolicy": "invalidate"
+    },
+    "operation": "new-1",
+    "effects": {
+      "pause": {
+        "status": "done",
+        "operationId": "new-1:pause",
+        "value": null
+      },
+      "suppress": {
+        "status": "done",
+        "operationId": "new-1:suppress",
+        "value": null
+      },
+      "1:exit-text": {
+        "status": "done",
+        "operationId": "new-1:1:exit-text",
+        "value": null
+      },
+      "1:exit-enter": {
+        "status": "done",
+        "operationId": "new-1:1:exit-enter",
+        "value": null
+      },
+      "close": {
+        "status": "done",
+        "operationId": "new-1:close",
+        "value": null
+      },
+      "launch": {
+        "status": "pending",
+        "operationId": "new-1:launch"
+      },
+      "restart-pause": {
+        "status": "done",
+        "operationId": "new-1:restart-pause",
+        "value": null
+      },
+      "restart-close-visible": {
+        "status": "done",
+        "operationId": "new-1:restart-close-visible",
+        "value": null
+      },
+      "restart-unsuppress": {
+        "status": "done",
+        "operationId": "new-1:restart-unsuppress",
+        "value": null
+      },
+      "restart-release": {
+        "status": "done",
+        "operationId": "new-1:restart-release",
+        "value": null
+      }
+    },
+    "createdAt": 1000,
+    "updatedAt": 1100,
+    "deadlines": {
+      "cards": 11000,
+      "stop": 11000
+    },
+    "launch": {
+      "runId": "new-2",
+      "cwd": "D:\\project",
+      "workspaceId": "project-workspace",
+      "visible": true,
+      "program": "C:\\bin\\claude.exe",
+      "args": [
+        "--model",
+        "opus",
+        "--effort",
+        "high",
+        "--resume",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      },
+      "agentId": "agent-1",
+      "acpSessionId": "terminal-acp",
+      "terminalVisible": true,
+      "env": {
+        "TERMINAL_CHAT_TERMINAL_VISIBLE": "1"
+      }
+    },
+    "resumeState": "launching",
+    "failure": null,
+    "recovery": {
+      "fromSource": {
+        "acpSessionId": "terminal-acp",
+        "agentId": "agent-1",
+        "sessionId": "11111111-1111-4111-8111-111111111111",
+        "terminalId": "hidden-1",
+        "runId": "old-run",
+        "workspaceId": "project-workspace",
+        "terminalWorkspaceId": "background-workspace",
+        "cwd": "D:\\project",
+        "program": "C:\\bin\\claude.exe",
+        "effectiveArgs": [
+          "--model",
+          "opus",
+          "--effort",
+          "high"
+        ],
+        "effectiveOptions": {
+          "model": "opus",
+          "effort": "high",
+          "mode": "default"
+        }
+      },
+      "hiddenRestartReady": true,
+      "queueStillFrozen": false,
+      "command": "/restart-terminal",
+      "sessionId": "11111111-1111-4111-8111-111111111111",
+      "restoringSource": {
+        "acpSessionId": "terminal-acp",
+        "agentId": "agent-1",
+        "sessionId": "11111111-1111-4111-8111-111111111111",
+        "terminalId": "hidden-2",
+        "runId": "restored-run",
+        "workspaceId": "project-workspace",
+        "terminalWorkspaceId": "background-workspace",
+        "cwd": "D:\\project",
+        "program": "C:\\bin\\claude.exe",
+        "effectiveArgs": [
+          "--model",
+          "opus",
+          "--effort",
+          "high"
+        ],
+        "effectiveOptions": {
+          "model": "opus",
+          "effort": "high",
+          "mode": "default"
+        },
+        "terminalVisible": false
+      },
+      "hiddenRestartCompleted": true,
+      "restoredSource": {
+        "acpSessionId": "terminal-acp",
+        "agentId": "agent-1",
+        "sessionId": "11111111-1111-4111-8111-111111111111",
+        "terminalId": "hidden-2",
+        "runId": "restored-run",
+        "workspaceId": "project-workspace",
+        "terminalWorkspaceId": "background-workspace",
+        "cwd": "D:\\project",
+        "program": "C:\\bin\\claude.exe",
+        "effectiveArgs": [
+          "--model",
+          "opus",
+          "--effort",
+          "high"
+        ],
+        "effectiveOptions": {
+          "model": "opus",
+          "effort": "high",
+          "mode": "default"
+        },
+        "terminalVisible": false
+      }
+    },
+    "notice": null
+  },
+  "inPlace": {
+    "v": 1,
+    "key": "terminal-acp",
+    "epoch": 2,
+    "revision": 20,
+    "state": "failed",
+    "source": {
+      "acpSessionId": "terminal-acp",
+      "agentId": "agent-1",
+      "sessionId": "11111111-1111-4111-8111-111111111111",
+      "terminalId": "hidden-1",
+      "runId": "old-run",
+      "workspaceId": "project-workspace",
+      "terminalWorkspaceId": "background-workspace",
+      "cwd": "D:\\project",
+      "program": "C:\\bin\\claude.exe",
+      "effectiveArgs": [
+        "--model",
+        "opus",
+        "--effort",
+        "high"
+      ],
+      "effectiveOptions": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "default"
+      }
+    },
+    "cfg": {
+      "stopTimeoutMs": 100,
+      "registerTimeoutMs": 30000,
+      "cardTimeoutMs": 10000,
+      "pollMs": 100,
+      "cardPolicy": "invalidate"
+    },
+    "operation": "new-1",
+    "effects": {
+      "pause": {
+        "status": "done",
+        "operationId": "new-1:pause",
+        "value": null
+      },
+      "suppress": {
+        "status": "done",
+        "operationId": "new-1:suppress",
+        "value": null
+      },
+      "1:escape": {
+        "status": "done",
+        "operationId": "new-1:1:escape",
+        "value": null
+      },
+      "restore-cards": {
+        "status": "done",
+        "operationId": "new-1:restore-cards",
+        "value": null
+      },
+      "restore-owner": {
+        "status": "done",
+        "operationId": "new-1:restore-owner",
+        "value": null
+      },
+      "restore-queue": {
+        "status": "done",
+        "operationId": "new-1:restore-queue",
+        "value": null
+      }
+    },
+    "createdAt": 1000,
+    "updatedAt": 1100,
+    "deadlines": {
+      "cards": 11000,
+      "stop": 1100
     },
     "resumeState": "stopping",
     "failure": {
       "id": "new-2",
-      "notice": "接管中断，无法确认终端状态。请输入 /restart-terminal 恢复对话（会保留上下文）。",
+      "notice": "接管没有完成，已恢复原对话，可以再输入 /take-over 重试。Claude 当前这一轮已被中断",
       "detail": "SessionEnd/process-exit timed out",
       "retryWrites": true,
       "mayRestartHidden": true,
       "requiresBindingRecheck": true
+    },
+    "recovery": {
+      "inPlaceRestored": true
     }
   }
 }
