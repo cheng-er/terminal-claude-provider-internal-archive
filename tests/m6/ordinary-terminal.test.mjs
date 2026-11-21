@@ -1,3 +1,4 @@
+import {legacyCases} from './legacy-takeover-fixture.mjs';
 import {projectRun} from './project-run-fixture.mjs';
 import {hiddenRun} from './hidden-retention-fixture.mjs';
 import test from 'node:test';
@@ -782,21 +783,25 @@ test('owner shares first evidence read across repeated ticks for the same SID an
  }finally{await owner.drain();}
 });
 
-for(const state of ['takeover','launching','queued','unknown'])test('legacy '+state+' transaction refuses ACP load without changing its bytes',async t=>{
+for(const [name,blocked,row] of legacyCases)test('legacy transaction '+name+' preserves its record and enforces ACP admission',async t=>{
  const f=await fixture(t,[],{hiddenTerminal:true});
- const run=await projectRun(f.directory,{hiddenTerminal:true});
+ const run=await projectRun(f.directory,{hiddenTerminal:true,sid:row.key,agentId:row.source.agentId});
  t.after(()=>run.owner.drain());
- const binding=JSON.parse(await fs.readFile(run.file));
- const file=path.join(f.directory,'takeover',binding.acpSessionId+'.json');
+ const file=path.join(f.directory,'takeover',row.key+'.json');
+ await atomicJson(file,row);
+ const before=await fs.readFile(file);
+ const reply=await directRequest(f,row.source.agentId,'session/load',row.key);
+ if(blocked)assert.equal(reply.error?.data?.code,'TYPE');
+ else assert.ok(reply.result,JSON.stringify(reply));
+ assert.deepEqual(await fs.readFile(file),before);
+});
+
+test('legacy admission recognizes the full historical SID key space',async t=>{
+ const f=await fixture(t,[],{hiddenTerminal:true}),sid='terminal-'+'a'.repeat(130);
+ const row={...legacyCases[0][2],key:sid};
+ await atomicJson(path.join(f.directory,'takeover',sid+'.json'),row);
  const {legacyOperationBlocks}=await import('../../stage/terminal-chat/managed-run.mjs');
- for(const recovery of [undefined,{inPlaceRestored:true}]){
-  await atomicJson(file,{v:1,key:binding.acpSessionId,state,epoch:1,revision:1,source:binding,recovery});
-  const before=await fs.readFile(file);
-  assert.equal(legacyOperationBlocks(f.directory,binding.acpSessionId),true);
-  const reply=await directRequest(f,binding.agentId,'session/load',binding.acpSessionId);
-  assert.equal(reply.error?.data?.code,'TYPE');
-  assert.deepEqual(await fs.readFile(file),before);
- }
+ assert.equal(legacyOperationBlocks(f.directory,sid),true);
 });
 
 test('running hook identity requires matching agent, SID, run, PTY and terminal workspace',async t=>{
@@ -806,9 +811,14 @@ test('running hook identity requires matching agent, SID, run, PTY and terminal 
  const reg=JSON.parse(await fs.readFile(path.join(f.directory,run.env.PASEO_TERMINAL_ID+'.json')));
  const {currentManagedRun}=await import('../../stage/terminal-chat/managed-run.mjs');
  assert.equal(currentManagedRun(f.directory,reg),true);
- for(const [key,value] of Object.entries({managedAgentId:'foreign',managedSessionId:'terminal-foreign',runId:'old-run',terminalId:'other-pty',workspaceId:'project'})){
+ for(const [key,value] of Object.entries({managedAgentId:'foreign',runId:'old-run',terminalId:'other-pty',workspaceId:'project'})){
   await t.test(key,()=>assert.equal(currentManagedRun(f.directory,{...reg,[key]:value}),false));
  }
+ await t.test('binding acpSessionId at the same path',async()=>{
+  const b=JSON.parse(await fs.readFile(run.file));
+  await atomicJson(run.file,{...b,acpSessionId:'terminal-foreign'});
+  assert.equal(currentManagedRun(f.directory,reg),false);
+ });
 });
 
 test('starting owner accepts only the matching hook while its PTY assignment is pending',async t=>{
