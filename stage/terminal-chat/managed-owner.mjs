@@ -560,7 +560,7 @@ export class ManagedOwner{
   const end=this.now()+10000;let escaped=false,queued=false,entered=false,inputInvalid=false,exitConfirmed=false,exitCancelled=false;
   const unsubscribeInput=client.subscribeConnectionStatus?.(state=>{if(state.status!=='connected')inputInvalid=true;});
   const inspect=async()=>{const r=await readJson(registrationPath(this.directory,b.terminalId));if(r&&(r.runId!==b.runId||r.managedAgentId!==b.agentId||r.sessionId!==reg.sessionId||r.ended))inputInvalid=true;if(r?.ended)return {ready:false,reason:'ended',ended:true,present:true};const frame=await client.captureTerminal(b.terminalId,{stripAnsi:true});if(frame?.error||!Array.isArray(frame?.lines))throw Error(frame?.error??'没有终端画面');const f=terminalState({lines:frame.lines});return {...f,exitStopPanel:exitStopPanel(frame.lines),present:true,promptText:promptDraft(frame.lines,f),ready:f.ready&&!f.busy,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,awaitingTranscript:!r.userPromptSeen&&r.sessions?.some(s=>s.sessionId===r.sessionId&&s.awaitingTranscript&&!s.userPromptSeen)===true};};
-  const queue=new DeliveryQueue({directory:this.directory,terminalId:b.terminalId,runId:b.runId+'-exit'+(b.exitCycle?'-'+b.exitCycle:''),lifecycle:true,inspect,inputInvalidated:()=>inputInvalid||client.isConnected===false,write:async(id,data)=>{const response=await client.sendTerminalInput(id,{type:'input',data});if(response?.error)throw Error(response.error);if(data==='\x1b[200~/exit\x1b[201~')exitPasted=true;else if(data==='\r'&&exitPasted)markExitSubmitted();return response;},emit:()=>{},log:this.log,pollMs:100});
+  const queue=new DeliveryQueue({directory:this.directory,terminalId:b.terminalId,runId:b.runId+'-exit'+(b.exitCycle?'-'+b.exitCycle:''),lifecycle:true,inspect,inputInvalidated:()=>inputInvalid||client.isConnected===false,write:async(id,data)=>{await client.sendTerminalInput(id,{type:'input',data});if(data==='\x1b[200~/exit\x1b[201~')exitPasted=true;else if(data==='\r'&&exitPasted)markExitSubmitted();},emit:()=>{},log:this.log,pollMs:100});
   try{while(this.now()<end){if(signal?.aborted)throw signal.reason;
    const exited=await readJson(path.join(this.directory,'launch',b.runId+'.exit.json'));
    const response=await client.listTerminals();if(response?.error||!Array.isArray(response?.terminals))throw Error(response?.error??'终端查询失败');const live=response.terminals.some(t=>t.id===b.terminalId);
@@ -583,14 +583,14 @@ export class ManagedOwner{
       return;
      }
      if(!exitSubmitted||!fresh.exitStopPanel)return;
-     const result=await client.sendTerminalInput(b.terminalId,{type:'input',data:reason==='options'?'\x1b':'\r'});if(result?.error)throw Error(result.error);
+     await client.sendTerminalInput(b.terminalId,{type:'input',data:reason==='options'?'\x1b':'\r'});
      if(reason==='options')exitCancelled=true;else exitConfirmed=true;
     },{signal});
     if(b.optionsRestartCancelled?.requestId===operationId&&b.optionsRestartCancelled?.runId===b.runId&&b.state==='running')return;
     await this.pause(100);continue;
    }
    if(forceHidden&&frame.reason==='draft'&&!entered&&!queued){
-    const stable=await withTerminalLease(this.directory,b.terminalId,async()=>{await assertOwned();const f=await stableExitDraft(inspect,{now:this.now,pause:this.pause,assertCurrent:assertOwned});if(f.exitDraftStable){const r=await client.sendTerminalInput(b.terminalId,{type:'input',data:'\r'});if(r?.error)throw Error(r.error);entered=true;markExitSubmitted();}return f;},{signal});
+    const stable=await withTerminalLease(this.directory,b.terminalId,async()=>{await assertOwned();const f=await stableExitDraft(inspect,{now:this.now,pause:this.pause,assertCurrent:assertOwned});if(f.exitDraftStable){await client.sendTerminalInput(b.terminalId,{type:'input',data:'\r'});entered=true;markExitSubmitted();}return f;},{signal});
     if(!stable.exitDraftStable&&!stable.ended){await closeHidden();return;}
    }
    if(frame.busy&&!escaped&&(!forceHidden||!entered&&!queued)){escaped=await queue.escape(frame);}

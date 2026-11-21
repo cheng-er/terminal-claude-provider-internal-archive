@@ -368,6 +368,7 @@ async function connectRun(sid){
  let inputBinding;
  const connectionEvidence=new WeakMap();
  delivery=new DeliveryQueue({directory,terminalId,runId,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false,log,emit:deliveryUpdate,
+  echo:()=>inputBinding.client.captureTerminal(boundTerminalId,{stripAnsi:true}),
   inputInvalidated:()=>{
    if(inputBinding?.invalidated||terminalId!==boundTerminalId||runId!==boundRunId||terminalClient!==inputBinding?.client||terminalClient?.isConnected===false)return true;
    if(inputBinding?.connection.losses!==inputBinding?.losses)return true;

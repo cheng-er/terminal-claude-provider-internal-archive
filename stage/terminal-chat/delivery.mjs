@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {archived,withTerminalLease} from './terminal-lease.mjs';
 import {routeCommand,commandNotice,PARAMETER_FORMS} from './commands.mjs';
 import {compactionTitle} from './local-command.mjs';
+import {cleanPromptBody,echoNeedle,pasteEchoSeen,TEXT_VERSION} from './prompt-text.mjs';
 import {buildPromptText} from './attachments.mjs';
 import {deliveryReceiptRank,EXACT_RECEIPT,isEnqueueReceipt,transcriptReceipt} from './delivery-receipt.mjs';
 const compactionStarted=e=>e.startOffset!==undefined||e.attemptAt!==undefined||['writing','verifying','delivered','unverified'].includes(e.state);
@@ -57,7 +58,7 @@ export function terminalState({lines,ended=false,present=true}){
  if(area[0].replace(/^\s*❯\s*/u,'').trim()||area.slice(1).some(l=>l.trim()))return {ready:false,reason:'draft',box:true,busy};
  return {ready:true,reason:'ready',box:true,busy};
 }
-const reasons={menu:'菜单或确认框',draft:'输入框里有内容（如果是灰色的建议文字，可以在 /config 里关掉 Prompt suggestions）','transcript-view':'详细记录视图','no-prompt':'看不到输入框（可能已退回 shell）','no-capture':'无法截取画面',ended:'终端里的 Claude 已退出'};
+const reasons={menu:'菜单或确认框',draft:'输入框里有内容','transcript-view':'详细记录视图','no-prompt':'看不到输入框（可能已退回 shell）','no-capture':'无法截取画面',ended:'终端里的 Claude 已退出'};
 const active=e=>['queued','writing','verifying'].includes(e.state);
 const hasWriteOffset=e=>Number.isSafeInteger(e.startOffset)&&e.startOffset>=0;
 const transcriptIdentity=stat=>[stat.dev,stat.ino,stat.birthtimeNs].join(':');
@@ -87,7 +88,7 @@ const terminalStateName=e=>['delivered','expired','cancelled','unverified'].incl
 const label=e=>e.state==='cancelled'&&e.reason==='Claude 已退出'?'Claude 已退出':e.state==='verifying'&&e.claudeQueuedAt!==undefined?'已排队，Claude 这一轮结束后处理':({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const progressLabel=e=>({queued:'排队',writing:'送入中',verifying:'送入中',delivered:'已送达',expired:'已作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const preview=e=>Array.from(String(e?.display??e?.body??'').replace(/\s+/g,' ').trim()).slice(0,20).join('');
-const slim=e=>({id:e.id,display:e.display,body:e.body,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,receiptPolicy:e.receiptPolicy,receiptVisible:e.receiptVisible,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
+const slim=e=>({id:e.id,display:e.display,body:e.body,textVersion:e.textVersion,echoMissing:e.echoMissing,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,receiptPolicy:e.receiptPolicy,receiptVisible:e.receiptVisible,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
 // B3i evidence only: no controller head exists yet. Missing, inconsistent or
 // unreadable evidence is unknown and cannot authorize deletion.
 export function deliveryDeletionEligible(directory,runId){
@@ -136,10 +137,10 @@ export function cleanupDeliveryFiles(directory,{runId,olderThanMs}={}){
  return removed;
 }
 export class DeliveryQueue{
- constructor({directory,terminalId,runId,managed=false,inspect,write,emit,inputInvalidated=()=>false,log=()=>{},now=Date.now,verifyMs=20000,pollMs=1000,pause=ms=>new Promise(r=>setTimeout(r,ms)),retainMs=7*24*3600*1000,retainCount=500,archiveCount=2000,lifecycle=false}){
+ constructor({directory,terminalId,runId,managed=false,inspect,echo,write,emit,inputInvalidated=()=>false,log=()=>{},now=Date.now,verifyMs=20000,pollMs=1000,pause=ms=>new Promise(r=>setTimeout(r,ms)),retainMs=7*24*3600*1000,retainCount=500,archiveCount=2000,lifecycle=false}){
   this.lifecycle=lifecycle;
   this.managed=managed;
-  Object.assign(this,{directory,terminalId,runId,inspect,write,emit,inputInvalidated,log,now,verifyMs,pollMs,pause,retainMs,retainCount,archiveCount});
+  Object.assign(this,{directory,terminalId,runId,inspect,echo,write,emit,inputInvalidated,log,now,verifyMs,pollMs,pause,retainMs,retainCount,archiveCount});
   this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;this.receiptTimers=new Map();this.queuedChecks=new Map();this.endedChecks=new Map();
   try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
   catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
@@ -247,7 +248,9 @@ export class DeliveryQueue{
    if(parsed.human){rate.pausedUntil=0;rate.events=[];}
    if(rate.pausedUntil&&rate.pausedUntil<=now){rate.pausedUntil=0;rate.events=[];}
    rate.events=rate.events.filter(x=>now-x.at<cfg.conversationWindowMs);
-   const e={...parsed,id,image,body:buildPromptText(parsed.body,attachmentPaths),attachmentPaths,createdAt:now,state:'queued',reason:'等待检查终端',...(turnId?{turnId}:{})},route=routeCommand(parsed.body,{managed:this.managed});
+   const cleaned=cleanPromptBody(parsed.body);
+   const body=cleaned.startsWith('!')?' '+cleaned:cleaned;
+   const e={...parsed,id,image,textVersion:TEXT_VERSION,echoMissing:false,body:buildPromptText(body,attachmentPaths),attachmentPaths,createdAt:now,state:'queued',reason:'等待检查终端',...(turnId?{turnId}:{})},route=routeCommand(cleaned,{managed:this.managed});
    if(route){e.state='expired';e.reason=commandNotice(route);}
    else if(Array.from(parsed.human?e.body:e.body.slice(e.body.indexOf('\n')+1)).length>20000){e.state='expired';e.reason='超过 20000 字';}
    else if(image&&!attachmentPaths.length){e.state='expired';e.reason='图片尚未保存，不能发送；请重新附图';}
@@ -434,6 +437,26 @@ export class DeliveryQueue{
  }
  async checkDirectMenus(ids){return withTerminalLease(this.directory,this.terminalId,async()=>{if(this.closed||this.paused||archived(this.directory,this.terminalId,this.runId))return false;const e=this.state.entries.findLast(e=>ids?.includes(e.id)&&['verifying','delivered'].includes(e.state));return e?this.closeDirectMenu(e):false;});}
  async step(){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');for(const e of this.state.entries.filter(e=>e.state==='verifying'&&e.claudeQueuedAt!==undefined))this.settle(e,'unverified','对话已归档，排队消息尚未核实；请检查对话记录');return;}return this.stepOwned();});}
+ async waitForEcho(body,minimumMs){
+  const needle=echoNeedle(body),start=this.now(),deadline=start+5000;
+  let timer,previous=null,next=start+100;
+  const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),5000);});
+  try{
+   while(this.now()<deadline){
+    await this.pause(Math.max(0,Math.min(next,deadline)-this.now()));
+    if(this.now()>deadline)break;
+    next=this.now()+100;
+    let frame;
+    try{frame=await Promise.race([this.echo(),timeout]);}catch{frame=null;}
+    if(this.now()>deadline)break;
+    const lines=frame?.lines;
+    const current=pasteEchoSeen(lines,needle)?JSON.stringify(lines):null;
+    if(current!==null&&current===previous&&this.now()-start>=minimumMs)return true;
+    previous=current;
+   }
+   return false;
+  }finally{clearTimeout(timer);}
+ }
  async stepOwned(){
   if(this.paused||this.closed)return;
   const e=this.state.entries.find(active);if(!e)return;
@@ -471,7 +494,11 @@ export class DeliveryQueue{
     // Successful paste supplies positive write evidence and the original weak
     // receipt cutoff. Recovery can renew the poll deadline without moving this cutoff.
     e.writtenVerifyDeadline=e.verifyDeadline;
-    await this.pause(enterDelayMs);
+    if(this.echo&&!this.lifecycle&&e.body.trim()!=='/exit'){
+     if(!await this.waitForEcho(e.body,enterDelayMs)){
+      e.echoMissing=true;this.save();this.log('delivery-echo-missing',{id:e.id});
+     }
+    }else await this.pause(enterDelayMs);
     // Paste is the write boundary: finish the submission even during cancel.
     // Only cached positive identity/connection invalidation may stop this unit.
     if(this.inputInvalidated())throw Error('正文可能留在原终端输入框，提交未确认：连接或身份已失效');
