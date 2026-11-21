@@ -23,3 +23,16 @@ test('the first direct identity probe can finish after 800 ms within startup bud
   assert.equal(row.createdAt,'133000000000000000');
   assert.equal(calls.length,1);
 });
+test('exhausting the startup time leaves an explicit pending proof and preserves the observed child exit',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'dg-expired-'));
+  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const launch=await recordDirectLaunch(directory,{runId:'expired',agentId:'agent'},process.pid,'terminal');
+  const spy=t.mock.method(cp,'execFile',()=>{throw Error('expired budget must not start a probe');});
+  syncBuiltinESMExports();
+  t.after(()=>{spy.mock.restore();syncBuiltinESMExports();});
+  await completeDirectLaunch(directory,launch,new AbortController().signal,Date.now()-1);
+  const record=JSON.parse(await fs.readFile(path.join(directory,'launch','expired.started.json')));
+  assert.equal(record.identityPending,true);
+  assert.equal(record.probeDiagnostic,'DIRECT_MCP_PROCESS_PROBE_FAILED');
+  assert.equal(spy.mock.callCount(),0);
+});
