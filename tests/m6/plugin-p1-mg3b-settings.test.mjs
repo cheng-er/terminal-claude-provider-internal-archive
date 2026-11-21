@@ -252,6 +252,7 @@ for (const target of [exportName,importName]) for (const point of ['before-apply
     const tx = read();
     assert.equal(tx.status,'applied');
     state.running=true;
+    assert.deepEqual(bytes(f.host),hostBytes({...defaults,hiddenTerminal:true}));
     const plan = roundTrip(tx.steps.find(s=>s.name===target).plan);
     if (target===importName) {
       assert.ok((await f.step(target).rollback(null,plan)).ok);
@@ -263,3 +264,34 @@ for (const target of [exportName,importName]) for (const point of ['before-apply
   });
 }
 
+test('oversized drift returns rollback and verification results without touching bytes', async t => {
+  const f = await setup(t);
+  writeHost(f.host,{hookPort:1});
+  await f.capture();
+  const p = await f.imp.plan();
+  fs.writeFileSync(f.host,Buffer.alloc(65537));
+  const before = treeHash(f.spec);
+  assert.deepEqual(await f.imp.verify(p),{ok:false,code:'SETTINGS_IMPORT_READBACK_MISMATCH'});
+  assert.deepEqual(await f.imp.rollback(null,p),{ok:false,code:'SETTINGS_IMPORT_DRIFT'});
+  assert.equal(treeHash(f.spec),before);
+});
+
+test('recheck drift after staging before rename', async t => {
+  const f = await setup(t);
+  writeHost(f.host,{nativeMcpHttpsPort:443});
+  await f.capture();
+  const p = await f.imp.plan(), original = fs.writeFileSync;
+  let staged = false;
+  t.mock.method(fs,'writeFileSync',function (file,...args) {
+    const written = original(file,...args);
+    if (typeof file === 'number' && !staged) {
+      staged = true;
+      original(f.host,hostBytes({hookPort:99}));
+    }
+    return written;
+  });
+  assert.deepEqual(await f.imp.apply(p),{ok:false,code:'SETTINGS_IMPORT_DRIFT'});
+  assert.ok(staged);
+  assert.deepEqual(bytes(f.host),hostBytes({hookPort:99}));
+  assert.deepEqual(fs.readdirSync(path.dirname(f.host)),['runtime.json']);
+});
