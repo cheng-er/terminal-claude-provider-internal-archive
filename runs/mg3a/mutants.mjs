@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const source=path.resolve('deploy/plugin-migration-quiesce-steps.mjs');
-const testFile='tests/m6/plugin-p1-mg3a-quiesce.test.mjs';
+const testFiles=['tests/m6/plugin-p1-mg3a-quiesce.test.mjs','tests/m6/plugin-p1-mg3a-objects.test.mjs'];
 const original=fs.readFileSync(source,'utf8');
 const mutants=[
   ["kinds.some(k=>k!=='coordinator'&&counts[k])","false","writer inventory checks both roots and rejects every non-coordinator"],
@@ -18,7 +18,7 @@ for(const [oldValue,newValue,expected] of mutants){
   assert.equal(original.split(oldValue).length,2);
   try{
     fs.writeFileSync(source,original.replace(oldValue,newValue));
-    const result=spawnSync(process.execPath,['--test','--test-reporter=tap',testFile],{encoding:'utf8',windowsHide:true});
+    const result=spawnSync(process.execPath,['--test','--test-reporter=tap','--test-concurrency=1',...testFiles],{encoding:'utf8',windowsHide:true});
     if(result.error)throw result.error;
     const failed=Array.from(result.stdout.matchAll(/^not ok \d+ - (.+)$/gm),m=>m[1].trim());
     assert.equal(result.status,1,result.stderr);
@@ -26,4 +26,3 @@ for(const [oldValue,newValue,expected] of mutants){
     console.log('detected',expected);
   }finally{fs.writeFileSync(source,original);}
 }
-

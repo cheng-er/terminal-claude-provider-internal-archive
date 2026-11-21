@@ -8,7 +8,7 @@ import * as engine from '../../deploy/engine.mjs';
 import {migrationApply, migrationPreview, migrationReviewHash} from '../../deploy/plugin-migration.mjs';
 import {cliStepFactory} from '../../deploy/plugin-migration-cli-steps.mjs';
 import {sha} from '../../deploy/platform.mjs';
-import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
+import {atomicJson,writeRegistration} from '../../stage/terminal-chat/registration.mjs';
 
 const data = () => import('../../deploy/plugin-migration-data.mjs');
 const factory = () => import('../../deploy/plugin-migration-quiesce-steps.mjs');
@@ -28,6 +28,7 @@ const rejectCode = async (fn, code) => {
 };
 before(async () => {
   spec = fixture({after:fn=>{cleanup=fn;}});
+  await writeRegistration(spec.registry,{v:1,terminalId:randomUUID(),runId:randomUUID(),sessionId:randomUUID(),workspaceId:'wks_fixture',ended:true});
   const config = read(spec.config);
   config.agents.providers.other = {env:{apiToken:secret}};
   write(spec.config,config);
@@ -125,6 +126,16 @@ for(const code of ['REGISTRY_ACTIVE_OR_UNSAFE','MAINTENANCE_DATA_BLOCKING','MIGR
     if(code==='MAINTENANCE_DATA_BLOCKING')deps.classify=()=>({blocking:true,items:[]});
     if(code==='MIGRATION_LEGACY_HISTORY_MISSING')delete spec.legacyHistory;
     await rejectCode(async()=>(await step(snapshot)).plan(),code);
+    if(code==='REGISTRY_ACTIVE_OR_UNSAFE'){
+      for(const gate of [{active:[],safe:false},{safe:true}]){
+        deps.registryGate=()=>gate;
+        await rejectCode(async()=>(await step(snapshot)).plan(),code);
+      }
+    }
+    if(code==='MAINTENANCE_DATA_BLOCKING'){
+      deps.classify=()=>({items:[]});
+      await rejectCode(async()=>(await step(snapshot)).plan(),code);
+    }
   });
 }
 test('snapshot drift preserves evidence and marker',async()=>{
@@ -181,7 +192,19 @@ for(const target of [writers,snapshot,clear])for(const cut of ['before-apply','a
     const module=await factory();
     await assert.rejects(apply(),/cut/);
     assert.equal(read(tx).status,'interrupted');pause=false;
+    const observedFiles=()=>{
+      const files=[spec.config,stop,manifest,marker];
+      for(const root of [spec.backup,spec.legacyHistory.archiveParent]){
+        if(fs.existsSync(root))files.push(...Object.keys(engine.tree(root)).map(name=>path.join(root,name)));
+      }
+      return files.filter(file=>fs.existsSync(file)).map(file=>{
+        const {ino,mtimeNs}=fs.statSync(file,{bigint:true});
+        return [file,ino,mtimeNs,sha(fs.readFileSync(file))];
+      });
+    };
+    const published=cut==='before-apply'?null:observedFiles();
     const result=await apply();assert.equal(result.status,'applied');
+    if(published)assert.deepEqual(observedFiles(),published);
     const p=round(result.steps.find(r=>r.name===target).plan);assert.equal(p.digest,migrationReviewHash(p.summary));
     assert.ok(!JSON.stringify(result).includes(secret));assert.ok(!JSON.stringify(result).includes(token));
     const s=await step(target);
@@ -202,4 +225,55 @@ test('daemon pause interrupts MG2 and resumes after manual stop',async()=>{
   }});
   await assert.rejects(apply(),e=>!('code' in e)&&e.pause==='MIGRATION_DAEMON_RUNNING');
   assert.equal(read(tx).status,'interrupted');wrong=false;state.running=false;assert.equal((await apply()).status,'applied');
+});
+test('update snapshot has no freeze and final accepts equivalent marker bytes',async()=>{
+  spec.operation='update-plugin';delete spec.legacyHistory;
+  assert.equal(await step(clear),null);
+  const s=await step(snapshot),p=await s.plan();
+  assert.equal(p.restore.legacyFreeze,null);
+  assert.equal((await s.apply(p)).ok,true);
+  fs.appendFileSync(marker,'\n');
+  assert.equal((await s.verify(p)).ok,false);
+  assert.equal((await s.final(p)).ok,true);
+});
+test('injected IO errors use a fixed outer code and discard the message',async()=>{
+  deps.inventory=()=>{throw Object.assign(Error(secret),{code:'EXTERNAL_TEST_CODE'});};
+  const result=await (await step(writers)).plan();
+  assert.deepEqual(result,{ok:false,code:'MIGRATION_DATA_IO_ERROR',detail:'EXTERNAL_TEST_CODE'});
+});
+test('rollback restores an earlier stop request from its backup object',async()=>{
+  await coordinator();
+  const old=Buffer.from(JSON.stringify({token:'previous-owner'}));
+  fs.writeFileSync(stop,old);
+  const s=await step(writers),p=await s.plan();
+  deps.sleep=async()=>{rows=blank();fs.unlinkSync(lock);};
+  assert.equal((await s.apply(p)).ok,true);
+  assert.deepEqual(p.restore.stopRequest,{existed:true,sha256:sha(old)});
+  assert.ok(!JSON.stringify(p).includes('previous-owner'));
+  assert.equal((await (await step(writers)).rollback(null,round(p))).ok,true);
+  assert.deepEqual(fs.readFileSync(stop),old);
+});
+test('migrationApply runs all three quiesce steps in one transaction',async()=>{
+  await coordinator();
+  deps.sleep=async()=>{assert.equal(read(stop).token,token);rows=blank();fs.unlinkSync(lock);};
+  state.running=true;
+  const {reviewHash}=await migrationPreview(spec,deps),effects=new Set(),module=await factory();
+  const result=await migrationApply(spec,deps,{reviewHash,stepFactory:(name,ctx)=>
+    module.quiesceStepFactory(name,ctx)??cliStepFactory(name,ctx)??{
+      name,plan:()=>({summary:{name},digest:migrationReviewHash({name})}),
+      apply:()=>{effects.add(name);return {journal:{name}};},verify:()=>({ok:effects.has(name)})
+    }});
+  assert.equal(result.status,'applied');
+  const d=await data();
+  assert.deepEqual(d.loadObject(spec,read(manifest)['config.json']),original);
+  assert.equal(read(marker).operation,spec.operation);
+  assert.equal(Object.hasOwn(read(spec.config).agents.providers,'terminal-claude'),false);
+  const rollback=async name=>(await step(name)).rollback(null,round(result.steps.find(s=>s.name===name).plan));
+  assert.equal((await rollback(clear)).ok,true);
+  const kept=await rollback(snapshot);
+  assert.deepEqual([kept.code,kept.legacyFreeze.code],['MAINTENANCE_SNAPSHOT_KEPT','LEGACY_FREEZE_KEPT']);
+  assert.equal((await rollback(writers)).ok,true);
+  assert.equal(fs.existsSync(stop),false);
+  assert.deepEqual(fs.readFileSync(spec.config),original);
+  assert.equal((await (await step(snapshot)).final(result.steps.find(s=>s.name===snapshot).plan)).ok,true);
 });
