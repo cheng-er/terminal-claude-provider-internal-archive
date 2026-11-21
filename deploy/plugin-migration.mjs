@@ -178,10 +178,17 @@ async function preview(spec,deps,persist){
 }
 
 const transactionFile='migration-transaction.json';
-function readRecord(file){
+function readRecord(file,invalidCode='MIGRATION_JOURNAL_INCOMPLETE'){
   noLinks(file);
-  try{return JSON.parse(fs.readFileSync(file,'utf8'));}
-  catch(error){if(error.code==='ENOENT')return null;throw error;}
+  try{
+    const record=JSON.parse(fs.readFileSync(file,'utf8'));
+    if(!object(record))fail(invalidCode);
+    return record;
+  }catch(error){
+    if(error.code==='ENOENT')return null;
+    if(error instanceof SyntaxError)fail(invalidCode);
+    throw error;
+  }
 }
 let selfIdentity;
 function owner(){
@@ -190,20 +197,26 @@ function owner(){
   return {pid:selfIdentity.pid,createdAt:selfIdentity.createdAt};
 }
 function readLock(file){
-  let current;
-  try{current=readRecord(file);}catch(error){if(error instanceof SyntaxError)fail('MIGRATION_LOCKED');throw error;}
+  const current=readRecord(file,'MIGRATION_LOCKED');
   if(!current)return null;
   if(!Number.isSafeInteger(current.pid)||current.pid<=0||typeof current.createdAt!=='string')fail('MIGRATION_LOCKED');
   const live=current.pid===process.pid?owner():directProcessIdentity(current.pid);
   if(live?.createdAt===current.createdAt)fail('MIGRATION_LOCKED');
   return current;
 }
-function claim(file,identity){
+function createLock(file,identity){
   noLinks(file);
+  let fd;
+  try{fd=fs.openSync(file,'wx');}
+  catch(error){if(error.code==='EEXIST')return false;throw error;}
   try{
-    fs.writeFileSync(file,JSON.stringify(identity),{flag:'wx'});
-    return null;
-  }catch(error){if(error.code!=='EEXIST')throw error;}
+    try{fs.writeFileSync(fd,JSON.stringify(identity));}
+    finally{fs.closeSync(fd);}
+  }catch(error){fs.unlinkSync(file);throw error;}
+  return true;
+}
+function claim(file,identity){
+  if(createLock(file,identity))return null;
   const dead=readLock(file);
   if(!dead)return claim(file,identity);
   const guard=file+'.recover';
@@ -211,8 +224,7 @@ function claim(file,identity){
   try{
     const prior=readLock(file);
     if(prior)fs.unlinkSync(file);
-    try{fs.writeFileSync(file,JSON.stringify(identity),{flag:'wx'});}
-    catch(error){if(error.code==='EEXIST')fail('MIGRATION_LOCKED');throw error;}
+    if(!createLock(file,identity))fail('MIGRATION_LOCKED');
     return prior;
   }finally{fs.unlinkSync(guard);}
 }
@@ -272,8 +284,17 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   if(tx&&!resumable(tx,spec,reviewHash))return tx;
   readLock(lock);
   if(!tx){
-    const reviewed=await preview(spec,deps,false);
-    if(reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
+    let reviewed,previewError;
+    try{reviewed=await preview(spec,deps,false);}
+    catch(error){previewError=error;}
+    readLock(lock);
+    tx=readRecord(file);
+    if(tx){
+      if(!resumable(tx,spec,reviewHash))return tx;
+    }else{
+      if(previewError)throw previewError;
+      if(reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
+    }
   }
   fs.mkdirSync(spec.evidence,{recursive:true});
   const stale=claim(lock,owner());
