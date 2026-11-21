@@ -674,3 +674,239 @@ test('error sanitization: serialized outputs and errors never leak fixture paths
   assert.deepEqual(ioErr, { ok: false, code: 'TRUSTED_LOCATOR_IO_ERROR', detail: 'EACCES' });
   assertNoLeak(ioErr);
 });
+
+test('trustedLocator: fresh step resumes from JSON-serialized planResult across all 4 existence/interruption cases', async t => {
+  const { createTrustedLocatorStep, createLegacyFreezeStep } = await loadSteps();
+  for (const preExisting of [false, true]) {
+    for (const interrupted of [false, true]) {
+      const f = createLocatorFixture(t);
+      const prevState = path.join(f.root, 'prev-state');
+      const prevCert = path.join(f.root, 'prev-cert');
+      if (preExisting) {
+        fs.mkdirSync(prevState, { recursive: true });
+        fs.mkdirSync(prevCert, { recursive: true });
+        await writeTrustedRootsLocator(f.pluginRoot, f.runtimeFile, {
+          stateRoot: prevState,
+          certificateRoot: prevCert,
+        });
+      }
+      const beforeProtected = preExisting ? fs.readFileSync(f.protectedRootsFile) : null;
+      const beforeLocation = preExisting ? fs.readFileSync(f.locationFile) : null;
+      const stepOpts = {
+        pluginRoot: f.pluginRoot,
+        runtimeFile: f.runtimeFile,
+        stateRoot: f.stateRoot,
+        certificateRoot: f.certificateRoot,
+      };
+
+      const step1 = createTrustedLocatorStep(stepOpts);
+      const planResult = await step1.plan();
+      assert.equal(planResult.ok, true);
+      assert.equal(planResult.digest, sha256(canonicalJson(planResult.summary)));
+      assert.ok(planResult.restore && typeof planResult.restore === 'object');
+      const persistedPlan = JSON.parse(JSON.stringify(planResult));
+
+      if (interrupted) {
+        const realRename = fs.promises.rename;
+        const failRename = t.mock.method(fs.promises, 'rename', async (src, dst) => {
+          if (path.resolve(dst).toLowerCase() === path.resolve(f.locationFile).toLowerCase()) {
+            throw Object.assign(new Error('injected failure at ' + dst), { code: 'EIO' });
+          }
+          return realRename(src, dst);
+        });
+        syncBuiltinESMExports();
+        let firstApply;
+        try {
+          firstApply = await step1.apply(persistedPlan);
+        } finally {
+          failRename.mock.restore();
+          syncBuiltinESMExports();
+        }
+        assert.deepEqual(firstApply, { ok: false, code: 'TRUSTED_LOCATOR_IO_ERROR', detail: 'EIO' });
+        assert.equal(sha256(fs.readFileSync(f.protectedRootsFile)), persistedPlan.summary.files.protectedRoots.afterSha256);
+        if (preExisting) {
+          assert.deepEqual(fs.readFileSync(f.locationFile), beforeLocation);
+        } else {
+          assert.equal(fs.existsSync(f.locationFile), false);
+        }
+      }
+
+      const freshApplyStep = createTrustedLocatorStep(stepOpts);
+      const applyResult = await freshApplyStep.apply(persistedPlan);
+      assert.equal(applyResult.ok, true);
+      assert.equal(sha256(fs.readFileSync(f.protectedRootsFile)), persistedPlan.summary.files.protectedRoots.afterSha256);
+      assert.equal(sha256(fs.readFileSync(f.locationFile)), persistedPlan.summary.files.location.afterSha256);
+      assert.equal(applyResult.journal.files.protectedRoots.existed, preExisting);
+      assert.equal(
+        applyResult.journal.files.protectedRoots.beforeBase64,
+        preExisting ? beforeProtected.toString('base64') : null,
+      );
+      assert.equal(applyResult.journal.files.location.existed, preExisting);
+      assert.equal(
+        applyResult.journal.files.location.beforeBase64,
+        preExisting ? beforeLocation.toString('base64') : null,
+      );
+
+      const persistedJournal = JSON.parse(JSON.stringify(applyResult.journal));
+      const freshVerifyStep = createTrustedLocatorStep(stepOpts);
+      assert.deepEqual(await freshVerifyStep.verify(persistedPlan), { ok: true, code: null });
+
+      const freshRollbackStep = createTrustedLocatorStep(stepOpts);
+      assert.deepEqual(await freshRollbackStep.rollback(persistedJournal), { ok: true, code: null });
+      if (preExisting) {
+        assert.deepEqual(fs.readFileSync(f.protectedRootsFile), beforeProtected);
+        assert.deepEqual(fs.readFileSync(f.locationFile), beforeLocation);
+      } else {
+        assert.equal(fs.existsSync(f.protectedRootsFile), false);
+        assert.equal(fs.existsSync(f.locationFile), false);
+      }
+    }
+  }
+
+  const hf = createHistoryFixture(t);
+  const hInput = hf.input([hf.entry('cross-proc')]);
+  const hPlan = await createLegacyFreezeStep(hInput).plan();
+  assert.equal(hPlan.ok, true);
+  assert.equal(hPlan.digest, sha256(canonicalJson(hPlan.summary)));
+  assert.ok(hPlan.restore && typeof hPlan.restore === 'object');
+  const persistedHistPlan = JSON.parse(JSON.stringify(hPlan));
+  const hApply = await createLegacyFreezeStep(hInput).apply(persistedHistPlan);
+  assert.equal(hApply.ok, true);
+  const hVerify = await createLegacyFreezeStep(hInput).verify(
+    persistedHistPlan,
+    JSON.parse(JSON.stringify(hApply.journal)),
+  );
+  assert.deepEqual(hVerify, { ok: true, code: null });
+});
+
+test('legacyFreeze: exported conflict and IO code lists are frozen, disjoint, and cover every returned error code', async t => {
+  const {
+    createLegacyFreezeStep,
+    LEGACY_FREEZE_CONFLICT_CODES,
+    LEGACY_FREEZE_IO_CODES,
+  } = await loadSteps();
+
+  assert.equal(Array.isArray(LEGACY_FREEZE_CONFLICT_CODES), true);
+  assert.equal(Object.isFrozen(LEGACY_FREEZE_CONFLICT_CODES), true);
+  assert.equal(Array.isArray(LEGACY_FREEZE_IO_CODES), true);
+  assert.equal(Object.isFrozen(LEGACY_FREEZE_IO_CODES), true);
+  assert.ok(LEGACY_FREEZE_CONFLICT_CODES.length > 0);
+  assert.ok(LEGACY_FREEZE_IO_CODES.length > 0);
+
+  const conflictSet = new Set(LEGACY_FREEZE_CONFLICT_CODES);
+  const ioSet = new Set(LEGACY_FREEZE_IO_CODES);
+  assert.equal(conflictSet.size, LEGACY_FREEZE_CONFLICT_CODES.length);
+  assert.equal(ioSet.size, LEGACY_FREEZE_IO_CODES.length);
+  for (const code of conflictSet) {
+    assert.equal(ioSet.has(code), false, 'duplicate code across lists: ' + code);
+  }
+  for (const expectedConflict of [
+    'LEGACY_FREEZE_CONFLICT',
+    'LEGACY_FREEZE_MISMATCH',
+    'LEGACY_FREEZE_INVALID_PLAN',
+    'ARCHIVE_DIGEST_MISMATCH',
+    'INVALID_INDEX',
+    'FILE_CHANGED',
+    'FILE_TYPE',
+    'REPARSE_POINT',
+    'FILE_TOO_LARGE',
+    'INVALID_ROOT',
+    'INVALID_SOURCE_DIGEST',
+    'OVERLAPPING_ROOTS',
+    'INVALID_MANIFEST',
+    'SOURCE_DIGEST_MISMATCH',
+    'ARCHIVE_TOO_LARGE',
+    'INDEX_TOO_LARGE',
+  ]) {
+    assert.equal(conflictSet.has(expectedConflict), true, 'missing conflict code: ' + expectedConflict);
+  }
+  assert.equal(ioSet.has('LEGACY_FREEZE_IO_ERROR'), true);
+
+  function assertClassified(result, expectedKind) {
+    assert.equal(result.ok, false);
+    const inConflict = conflictSet.has(result.code);
+    const inIo = ioSet.has(result.code);
+    assert.equal(inConflict !== inIo, true, 'code must belong to exactly one list: ' + result.code);
+    if (expectedKind === 'conflict') assert.equal(inConflict, true, 'expected conflict class: ' + result.code);
+    if (expectedKind === 'io') assert.equal(inIo, true, 'expected io class: ' + result.code);
+  }
+
+  const f = createHistoryFixture(t);
+  const e1 = f.entry('one');
+  const inp1 = f.input([e1]);
+
+  assertClassified(await createLegacyFreezeStep({ sourceRoot: 'rel', archiveParent: f.archiveParent }).plan(), 'conflict');
+  assertClassified(await createLegacyFreezeStep({ ...inp1, sourceDigest: 'bad' }).plan(), 'conflict');
+  assertClassified(await createLegacyFreezeStep({ ...inp1, sourceDigest: '0'.repeat(64) }).plan(), 'conflict');
+  assertClassified(await createLegacyFreezeStep({
+    sourceRoot: f.sourceRoot,
+    archiveParent: path.dirname(f.sourceRoot),
+    sourceDigest: inp1.sourceDigest,
+  }).plan(), 'conflict');
+  assertClassified(await createLegacyFreezeStep(inp1).apply(null), 'conflict');
+
+  const validStep = createLegacyFreezeStep(inp1);
+  const validPlan = await validStep.plan();
+  assert.equal(validPlan.ok, true);
+  assertClassified(await validStep.verify(validPlan), 'conflict');
+
+  const applied = await validStep.apply(validPlan);
+  assert.equal(applied.ok, true);
+
+  const objPath = path.join(f.archiveRoot, 'objects', e1.transcript.sha256 + '.jsonl');
+  const savedObj = fs.readFileSync(objPath);
+  fs.appendFileSync(objPath, ' ');
+  assertClassified(await validStep.verify(validPlan), 'conflict');
+  fs.writeFileSync(objPath, savedObj);
+
+  const indexPath = path.join(f.archiveRoot, 'index.json');
+  const savedIndex = fs.readFileSync(indexPath);
+  fs.writeFileSync(indexPath, '{bad');
+  assertClassified(await validStep.plan(), 'conflict');
+  fs.writeFileSync(indexPath, savedIndex);
+
+  const inp2 = f.input([e1, f.entry('two')]);
+  const conflictStep = createLegacyFreezeStep(inp2);
+  const conflictPlan = await conflictStep.plan();
+  assert.equal(conflictPlan.ok, true);
+  assertClassified(await conflictStep.apply(conflictPlan), 'conflict');
+
+  const badManifestFixture = createHistoryFixture(t);
+  const badManifestBytes = Buffer.from('{bad-manifest');
+  fs.writeFileSync(path.join(badManifestFixture.sourceRoot, 'manifest.json'), badManifestBytes);
+  assertClassified(await createLegacyFreezeStep({
+    sourceRoot: badManifestFixture.sourceRoot,
+    archiveParent: badManifestFixture.archiveParent,
+    sourceDigest: sha256(badManifestBytes),
+  }).plan(), 'conflict');
+
+  assertClassified(await createLegacyFreezeStep({
+    sourceRoot: f.sourceRoot,
+    archiveParent: path.join(f.root, 'no-such-parent'),
+    sourceDigest: inp2.sourceDigest,
+  }).plan(), 'io');
+
+  const fJunction = createHistoryFixture(t);
+  const jInp = fJunction.input([fJunction.entry('j1')]);
+  const realArchive = path.join(fJunction.root, 'real-archive');
+  fs.mkdirSync(realArchive);
+  fs.symlinkSync(realArchive, fJunction.archiveRoot, process.platform === 'win32' ? 'junction' : 'dir');
+  assertClassified(await createLegacyFreezeStep(jInp).plan(), 'conflict');
+
+  const stepsSource = fs.readFileSync(
+    path.resolve(import.meta.dirname, '../../deploy/plugin-migration-steps.mjs'),
+    'utf8',
+  );
+  const classifyStart = stepsSource.indexOf('function classifyLegacyError');
+  const classifyEnd = stepsSource.indexOf('function inside', classifyStart);
+  const factoryStart = stepsSource.indexOf('export function createLegacyFreezeStep');
+  const legacySection = stepsSource.slice(classifyStart, classifyEnd) + '\n' + stepsSource.slice(factoryStart);
+  const returnedCodes = new Set();
+  for (const match of legacySection.matchAll(/code:\s*'([A-Z0-9_]+)'/g)) {
+    if (match[1] !== 'LEGACY_FREEZE_KEPT') returnedCodes.add(match[1]);
+  }
+  assert.ok(returnedCodes.size >= 4);
+  for (const code of returnedCodes) {
+    assert.equal(conflictSet.has(code) !== ioSet.has(code), true, 'unlisted code in source: ' + code);
+  }
+});
