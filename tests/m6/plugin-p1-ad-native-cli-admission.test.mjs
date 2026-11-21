@@ -234,3 +234,22 @@ test('a changed owned pin at request authorization keeps the identity error and 
   await assert.rejects(()=>run(f.options),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
   await assert.rejects(()=>fs.stat(f.marker),{code:'ENOENT'});
 });
+
+test('send help accepts positional arguments and global options',async t=>{
+  const f=await fixture(t);
+  await fs.writeFile(f.options.pin.cliEntry,"import {createHostClient} from './fixture-host.mjs';");
+  for(const args of [['send','target','--help'],['--json','agent','send','--help'],['send','--prompt','text','--help']]){
+    f.options.command.userArgs=args;
+    const result=await runObservedNativeCli(f.options);
+    assert.equal(result.code,0);
+    assert.equal(result.receipt.result,'not-started');
+  }
+  await assert.rejects(()=>fs.stat(f.marker),{code:'ENOENT'});
+});
+
+for(const flag of ['--prompt','--'])test('help used as message data after '+flag+' seals the attempt',async t=>{
+  const f=await fixture(t);
+  await fs.writeFile(f.options.pin.cliEntry,"import {createHostClient} from './fixture-host.mjs';");
+  f.options.command.userArgs=['send','target',flag,'--help'];
+  await unknownAndSealed(f,'go 以后根本没调用被挂钩的发送方法');
+});
