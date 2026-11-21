@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
-import test from 'node:test';
+import test,{after} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {bridgeConnector} from '../../stage/terminal-chat/server/transport.mjs';
 import {PromptBinding} from '../../stage/terminal-chat/server/prompt-binding.mjs';
@@ -263,10 +263,12 @@ async function waitUntil(predicate,label){
   assert.fail(label);
 }
 
+const closeReopenDirs=[];
+after(async()=>{for(const d of closeReopenDirs)await fs.rm(d,{recursive:true,force:true,maxRetries:20,retryDelay:100});});
 for(const scenario of ['exit-1','exit-73','crash-1'])for(const rotate of [false,true]){
   test(scenario+(rotate?' checks old run exit before key rotation':' reconnects to the same run with one activation'),async t=>{
     const root=await fs.mkdtemp(path.join(os.tmpdir(),'close-reopen-'));
-    t.after(()=>fs.rm(root,{recursive:true,force:true}));
+    closeReopenDirs.push(root);
     const run=await projectRun(root,{hiddenTerminal:true});
     t.after(()=>run.owner.drain());
     const binding=JSON.parse(await fs.readFile(run.file)),sid=binding.acpSessionId;

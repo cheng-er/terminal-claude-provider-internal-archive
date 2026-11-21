@@ -27,7 +27,7 @@ export async function projectRun(directory,{hiddenTerminal=false,starting=false,
   daemonEnv:{PASEO_AGENT_ID:agentId,PASEO_AGENT_CWD:directory,PASEO_WORKSPACE_ID:workspaceId}};
  await fs.mkdir(directory,{recursive:true});
  const sandbox=await fs.mkdtemp(path.join(tmpdir(),'m6-p-'));
- after(()=>fs.rm(sandbox,{recursive:true,force:true}));
+ after(()=>fs.rm(sandbox,{recursive:true,force:true,maxRetries:20,retryDelay:100}));
  runtime.nativeMcpPrivateRoot=path.join(sandbox,'keys');
  intent.directMcp=prepareDirectOpen(runtime.nativeMcpPrivateRoot,sid,{url:'http://127.0.0.1:1/mcp/agents?callerAgentId='+agentId,headers:{}});
  const file=path.join(directory,'managed',sid+'.json'),intentFile=path.join(directory,'intents',sid+'.json');

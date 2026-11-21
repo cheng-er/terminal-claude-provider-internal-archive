@@ -20,10 +20,14 @@ const hostSettingsPath = path.join(
 const clientEntryPath = path.join(repo, "stage/terminal-chat/index.client.tsx");
 
 if (!process.versions.electron) {
-  test("T2 host settings suite runs under Paseo Electron", async () => {
+  test("T2 host settings suite runs under Paseo Electron", async (t) => {
+    const ownedRoot = !process.env.T2_RUN_ROOT;
     const runRoot =
       process.env.T2_RUN_ROOT ??
       path.join(os.tmpdir(), `t2-host-settings-${process.pid}`);
+    if (ownedRoot) {
+      t.after(() => fs.rm(runRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+    }
     const harness = path.join(runRoot, "harness");
     await fs.mkdir(harness, { recursive: true });
     const loader = path.join(harness, "loader.mjs");
