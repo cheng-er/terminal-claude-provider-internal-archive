@@ -165,8 +165,7 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,isCapabil
       if(settled)return settled;
       closing=true;
       return settled=(async()=>{
-        const captured=guard?.capture();
-        if(drainFamily)await captured;
+        void guard?.capture();
         child.stdin.end();
         const {code}=await completion;
         if(drainFamily && guard && !await guard.swept)emitDiagnostic('PROBE_FAILED');
