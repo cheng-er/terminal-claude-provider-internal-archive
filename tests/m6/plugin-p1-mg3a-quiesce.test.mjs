@@ -79,7 +79,8 @@ beforeEach(() => {
       disable:()=>{readonlyCalls++;state.row.enabled=false;},remove:()=>{readonlyCalls++;state.row=null;},
       install:({ref})=>{readonlyCalls++;state.row={id,enabled:false,status:'disabled',installation:{identity:{kind:'git'},currentRevision:ref}};}}};
 });
-async function coordinator(pid=31001){
+async function coordinator(){
+  const pid=31001;
   rows.coordinator=[{pid,createdAt:new Date(clock).toISOString(),command:'node coordinator.mjs'}];
   const lease=await fs.promises.open(lock,'wx');
   try{await lease.writeFile(JSON.stringify({pid,token,startedAt:new Date(clock).toISOString()}));}
@@ -138,21 +139,38 @@ test('changed stop request reports drift without touching the replacement',async
   assert.deepEqual(hashes(),before);
 });
 test('writer timeout leaves the live coordinator running without termination calls',async t=>{
-  const child=spawn(process.execPath,['-e',`process.on('message', message=>{
-    if(message==='close')process.disconnect();
-    else process.send(message);
-  });process.send('ready');`],{stdio:['ignore','ignore','inherit','ipc'],windowsHide:true});
+  const holdAfterLease=`import fs from 'node:fs/promises';
+    import path from 'node:path';
+    const open=fs.open;
+    fs.open=async(file,flags,...rest)=>{
+      const handle=await open(file,flags,...rest);
+      if(path.basename(file)==='coordinator.lock'&&flags==='wx'){
+        const close=handle.close.bind(handle);
+        handle.close=async()=>{
+          await close();
+          process.on('message',message=>{if(message==='close')process.exit(0);else process.send(message);});
+          process.send('ready');
+          await new Promise(()=>{});
+        };
+      }
+      return handle;
+    };`;
+  const args=['--import','data:text/javascript;base64,'+Buffer.from(holdAfterLease).toString('base64'),
+    path.join(spec.install,'coordinator.mjs'),'--terminal-chat-direct-mcp','--registry',spec.registry,'--url','ws://127.0.0.1:0'];
+  const child=spawn(process.execPath,args,{stdio:['ignore','ignore','inherit','ipc'],windowsHide:true});
   const closed=once(child,'close');
   t.after(async()=>{if(child.connected)child.send('close');await closed;});
-  assert.equal((await once(child,'message'))[0],'ready');
-  await coordinator(child.pid);
+  assert.equal((await Promise.race([once(child,'message'),closed]))[0],'ready');
+  const lease=read(lock);
+  assert.equal(lease.pid,child.pid);
+  rows.coordinator=[{pid:child.pid,createdAt:lease.startedAt,command:args.slice(2).join(' ')}];
   deps.sleep=async()=>{clock+=120001;};
   const s=await step(writers),p=await s.plan();
   const attempts=t.mock.method(process,'kill',()=>true);
   assert.deepEqual(await s.apply(p),{ok:false,code:'COORDINATOR_STOP_TIMEOUT'});
   assert.equal(attempts.mock.callCount(),0);
   assert.equal(read(lock).pid,child.pid);
-  assert.equal(read(stop).token,token);
+  assert.equal(read(stop).token,lease.token);
   const reply=once(child,'message');
   child.send('alive');
   assert.equal((await Promise.race([reply,closed]))[0],'alive');

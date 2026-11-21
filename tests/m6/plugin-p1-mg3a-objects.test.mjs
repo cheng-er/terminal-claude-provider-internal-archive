@@ -78,7 +78,7 @@ test('published backup recovers after forced exit between link and temporary cle
 test('two publishers race at link for twenty distinct objects',async t=>{
   const backup=ownRoot(t),gate=path.join(backup,'release');
   for(let round=0;round<20;round++){
-    const label=String(round),bytes=Buffer.alloc(32768,label),digest=sha(bytes);
+    const label=String(round).padStart(2,'0'),bytes=Buffer.alloc(32768,label),digest=sha(bytes);
     const pair=[publisher(t,backup,'race',label),publisher(t,backup,'race',label)];
     await Promise.all(pair.map(p=>p.barrier()));
     fs.writeFileSync(gate,'go');
