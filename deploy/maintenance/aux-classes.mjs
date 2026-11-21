@@ -3,7 +3,7 @@ import path from 'node:path';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {noLinks} from '../engine.mjs';
 import {sha} from '../platform.mjs';
-import {identifiesManagedSession} from '../../stage/terminal-chat/registration.mjs';
+import {hasRebuildTrace,identifiesManagedSession} from '../../stage/terminal-chat/registration.mjs';
 import {terminalSessionId} from '../../stage/terminal-chat/provider-persistence.mjs';
 
 const provider='terminal-claude';
@@ -151,18 +151,13 @@ function emitUnprovenBindings(items,state){
   });
 }
 
-function emitCorruptBindingsEvidence(items,file,size,digest){
+function emitCorruptBindingsEvidence(items,file,disposition,evidence){
   items.push({
     class:'CORRUPT_BINDINGS_EVIDENCE',
     path:file,
     id:file,
-    disposition:'verify-then-clear',
-    evidence:{
-      reason:'CORRUPT_BINDINGS_EVIDENCE',
-      file,
-      size,
-      sha256:digest
-    }
+    disposition,
+    evidence
   });
 }
 
@@ -203,7 +198,7 @@ function emitStaleIntentConflict(items,rel,id,evidence){
   });
 }
 
-function emitMcpControlUnavailableNotice(items,rel,sid,m){
+function emitMcpControlUnavailableNotice(items,rel,sid,m,hasMcpNotice,hasMcpAvailability){
   items.push({
     class:'MCP_CONTROL_UNAVAILABLE_NOTICE',
     path:rel,
@@ -214,8 +209,10 @@ function emitMcpControlUnavailableNotice(items,rel,sid,m){
       sid,
       agentId:m.agentId,
       state:m.state,
-      noticeKind:m.notice.kind,
-      hasNoticeId:typeof m.notice.id==='string'&&m.notice.id.length>0
+      noticeKind:hasMcpNotice?m.notice.kind:null,
+      hasNoticeId:hasMcpNotice&&typeof m.notice.id==='string'&&m.notice.id.length>0,
+      hasMcpNotice,
+      hasMcpAvailability
     }
   });
 }
@@ -463,7 +460,8 @@ function classifyDeliveryAndOrphans(registry,ctx,items){
       if(orphanInfo.orphan){
         const nonBase=row.entries.filter(item=>!settledBase(item?.state));
         const states=[...new Set(nonBase.map(item=>knownDeliveryStates.has(item?.state)?item.state:'invalid'))].sort(compareText);
-        emitOrphanDeliveryLedger(items,rel,stem,nonBase.length?'user':'verify-then-clear',{
+        const disposition=orphanInfo.orphanReason==='OWNER_MISSING'||nonBase.length?'user':'verify-then-clear';
+        emitOrphanDeliveryLedger(items,rel,stem,disposition,{
           reason:'ORPHAN_DELIVERY_LEDGER',
           orphanReason:orphanInfo.orphanReason,
           runId:stem,
@@ -503,7 +501,8 @@ function classifyDeliveryAndOrphans(registry,ctx,items){
       if(!orphanInfo.orphan)continue;
       const nonBase=row.entries.filter(item=>!settledBase(item?.state));
       const states=[...new Set(nonBase.map(item=>knownDeliveryStates.has(item?.state)?item.state:'invalid'))].sort(compareText);
-      emitOrphanDeliveryLedger(items,rel,stem,nonBase.length?'user':'verify-then-clear',{
+      const disposition=orphanInfo.orphanReason==='OWNER_MISSING'||nonBase.length?'user':'verify-then-clear';
+      emitOrphanDeliveryLedger(items,rel,stem,disposition,{
         reason:'ORPHAN_DELIVERY_LEDGER',
         orphanReason:orphanInfo.orphanReason,
         runId:stem,
@@ -537,7 +536,55 @@ function classifyAttachmentRetention(registry,items){
   }
 }
 
-function classifyStaleIntents(registry,ctx,items){
+function isIntentIdentityInvalid(intent,entryName){
+  return !object(intent)||!identifier(intent.agentId)||!bridge(intent.acpSessionId)||entryName!==intent.acpSessionId+'.json';
+}
+
+function isManagedOwnerMismatch(intent,b){
+  return Boolean(b&&(b.acpSessionId!==intent.acpSessionId||b.agentId!==intent.agentId));
+}
+
+function isBindingProjectionConflict(intent,b,ctx){
+  if(!ctx.ledgerValid)return false;
+  const projection=b?.terminalId&&Object.hasOwn(ctx.bindingsState.bindings,b.terminalId)
+    ?ctx.bindingsState.bindings[b.terminalId]:null;
+  return Boolean(projection&&(projection.managed!==true||projection.agentId!==intent.agentId||
+    (projection.workspaceId&&b.workspaceId&&projection.workspaceId!==b.workspaceId)||
+    (projection.acpSessionId&&projection.acpSessionId!==intent.acpSessionId)));
+}
+
+function isBindingOwnerConflict(intent,b,ctx){
+  if(!ctx.ledgerValid)return false;
+  for(const {row} of ctx.rows){
+    if(row.acpSessionId!==intent.acpSessionId&&row.agentId!==intent.agentId&&(!b?.runId||row.runId!==b.runId))continue;
+    if(row.managed!==true||row.agentId!==intent.agentId||
+       (row.acpSessionId&&row.acpSessionId!==intent.acpSessionId)||
+       (b?.workspaceId&&row.workspaceId&&row.workspaceId!==b.workspaceId)){
+      return true;
+    }
+  }
+  return false;
+}
+
+function isAgentOwnerMismatch(intent,ctx){
+  const agent=ctx.agents.get(intent.agentId);
+  return Boolean(agent&&(agent.record.id!==intent.agentId||agent.record.provider!==provider||!agent.sidValid||agent.sid!==intent.acpSessionId));
+}
+
+function isSessionOwnedByOtherAgent(intent,ctx){
+  const owners=ctx.agentsBySid.get(intent.acpSessionId);
+  return Boolean(owners&&[...owners].some(id=>id!==intent.agentId));
+}
+
+async function isRebuiltIntentUnproven(registry,intent,b,ctx){
+  if(!ctx.ledgerValid||ctx.bindingsState.unprovenBindings!==true||identifiesManagedSession(b,intent))return false;
+  const agent=ctx.agents.get(intent.agentId);
+  if(b||intent.recoveryRequired||intent.resumeRequest||intent.restartRequest||
+     intent.takeoverRequest||intent.directClosed||(!b&&(!agent||agent.record?.archivedAt)))return true;
+  return hasRebuildTrace(registry,ctx.bindingsState.preRebuildFiles,intent,()=>{});
+}
+
+async function classifyStaleIntents(registry,ctx,items){
   const intentsDir=path.join(registry,'intents');
   const intentsScan=safeScan(intentsDir);
   if(!intentsScan.ok)return;
@@ -550,55 +597,21 @@ function classifyStaleIntents(registry,ctx,items){
     const intent=res.value;
     let conflictReason=null;
     let b=null;
-    if(!object(intent)||!identifier(intent.agentId)||!bridge(intent.acpSessionId)||entry.name!==intent.acpSessionId+'.json'){
+    if(isIntentIdentityInvalid(intent,entry.name)){
       conflictReason='INTENT_IDENTITY_INVALID';
-    }else{
+    }else if(object(intent)&&identifier(intent.agentId)&&bridge(intent.acpSessionId)){
       b=ctx.managed.get(intent.acpSessionId)?.m??null;
-      if(b&&(b.acpSessionId!==intent.acpSessionId||b.agentId!==intent.agentId)){
-        conflictReason='MANAGED_OWNER_MISMATCH';
-      }else if(ctx.ledgerValid){
-        const projection=b?.terminalId&&Object.hasOwn(ctx.bindingsState.bindings,b.terminalId)?ctx.bindingsState.bindings[b.terminalId]:null;
-        if(projection&&(projection.managed!==true||projection.agentId!==intent.agentId||
-           (projection.workspaceId&&b.workspaceId&&projection.workspaceId!==b.workspaceId)||
-           (projection.acpSessionId&&projection.acpSessionId!==intent.acpSessionId))){
-          conflictReason='BINDING_PROJECTION_CONFLICT';
-        }else{
-          for(const {row} of ctx.rows){
-            if(row.acpSessionId!==intent.acpSessionId&&row.agentId!==intent.agentId&&(!b?.runId||row.runId!==b.runId))continue;
-            if(row.managed!==true||row.agentId!==intent.agentId||
-               (row.acpSessionId&&row.acpSessionId!==intent.acpSessionId)||
-               (b?.workspaceId&&row.workspaceId&&row.workspaceId!==b.workspaceId)){
-              conflictReason='BINDING_OWNER_CONFLICT';
-              break;
-            }
-          }
-        }
-      }
-      if(!conflictReason){
-        const agent=ctx.agents.get(intent.agentId);
-        if(agent&&(agent.record.id!==intent.agentId||agent.record.provider!==provider||!agent.sidValid||agent.sid!==intent.acpSessionId)){
-          conflictReason='AGENT_OWNER_MISMATCH';
-        }else{
-          const owners=ctx.agentsBySid.get(intent.acpSessionId);
-          if(owners&&[...owners].some(id=>id!==intent.agentId)){
-            conflictReason='SESSION_OWNED_BY_OTHER_AGENT';
-          }
-        }
-      }
-      if(!conflictReason&&ctx.ledgerValid&&ctx.bindingsState.unprovenBindings===true&&!identifiesManagedSession(b,intent)){
-        const agent=ctx.agents.get(intent.agentId);
-        const hasTrace=Array.isArray(ctx.bindingsState.preRebuildFiles)&&
-          ctx.bindingsState.preRebuildFiles.some(name=>typeof name==='string'&&(name.includes(intent.agentId)||name.includes(intent.acpSessionId)));
-        if(b||intent.recoveryRequired||intent.resumeRequest||intent.restartRequest||
-           intent.takeoverRequest||intent.directClosed||(!b&&(!agent||agent.record?.archivedAt))||hasTrace){
-          conflictReason='REBUILT_INTENT_UNPROVEN';
-        }
-      }
+      if(isManagedOwnerMismatch(intent,b))conflictReason='MANAGED_OWNER_MISMATCH';
+      else if(isBindingProjectionConflict(intent,b,ctx))conflictReason='BINDING_PROJECTION_CONFLICT';
+      else if(isBindingOwnerConflict(intent,b,ctx))conflictReason='BINDING_OWNER_CONFLICT';
+      else if(isAgentOwnerMismatch(intent,ctx))conflictReason='AGENT_OWNER_MISMATCH';
+      else if(isSessionOwnedByOtherAgent(intent,ctx))conflictReason='SESSION_OWNED_BY_OTHER_AGENT';
+      else if(await isRebuiltIntentUnproven(registry,intent,b,ctx))conflictReason='REBUILT_INTENT_UNPROVEN';
     }
     if(conflictReason){
       const sid=bridge(intent?.acpSessionId)?intent.acpSessionId:(stem||entry.name);
       emitStaleIntentConflict(items,rel,sid,{
-        reason:'STALE_INTENT_CONFLICT',
+        reason:conflictReason,
         conflictReason,
         sid:bridge(intent?.acpSessionId)?intent.acpSessionId:null,
         intentAgentId:identifier(intent?.agentId)?intent.agentId:null,
@@ -624,9 +637,11 @@ function hasStricterManagedClass(m,sid,ctx){
 
 function classifyMcpUnavailableNotice(ctx,items){
   for(const [sid,{m,rel}] of ctx.managed){
-    if(!object(m.notice)||m.notice.kind!=='mcp-control-unavailable')continue;
+    const hasMcpNotice=object(m.notice)&&m.notice.kind==='mcp-control-unavailable';
+    const hasMcpAvailability=object(m.mcpAvailability)&&m.mcpAvailability.source==='native-mcp-control';
+    if(!hasMcpNotice&&!hasMcpAvailability)continue;
     if(hasStricterManagedClass(m,sid,ctx))continue;
-    emitMcpControlUnavailableNotice(items,rel,sid,m);
+    emitMcpControlUnavailableNotice(items,rel,sid,m,hasMcpNotice,hasMcpAvailability);
   }
 }
 
@@ -644,13 +659,25 @@ export async function classifyAux({registry,agentsRoot}){
     if(!corruptEvidencePattern.test(entry.name))continue;
     const bytesRes=safeReadBytes(path.join(registry,entry.name));
     if(bytesRes.ok&&!bytesRes.missing){
-      emitCorruptBindingsEvidence(items,entry.name,bytesRes.size,bytesRes.sha256);
+      emitCorruptBindingsEvidence(items,entry.name,'verify-then-clear',{
+        reason:'CORRUPT_BINDINGS_EVIDENCE',
+        file:entry.name,
+        size:bytesRes.size,
+        sha256:bytesRes.sha256
+      });
+    }else if(!bytesRes.ok){
+      emitCorruptBindingsEvidence(items,entry.name,'user',{
+        reason:bytesRes.reason,
+        file:entry.name,
+        size:null,
+        sha256:null
+      });
     }
   }
 
   classifyDeliveryAndOrphans(registry,ctx,items);
   classifyAttachmentRetention(registry,items);
-  classifyStaleIntents(registry,ctx,items);
+  await classifyStaleIntents(registry,ctx,items);
   classifyMcpUnavailableNotice(ctx,items);
   return items;
 }
