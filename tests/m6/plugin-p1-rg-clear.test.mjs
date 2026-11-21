@@ -113,6 +113,7 @@ test('PTY lock loss, duplicate End, one concurrent winner and original PTY deliv
  assert.deepEqual(await fs.readFile(file),original);
  assert.deepEqual(await f.records(),before);
  const other={...f.start,session_id:randomUUID(),transcript_path:path.join(f.directory,'other.jsonl')};
+ await Promise.all([f.start,other].map(event=>fs.writeFile(event.transcript_path,'')));
  const results=await Promise.all([f.send(f.start),f.send(other)]);
  assert.equal(results.filter(r=>r.written).length,1);
  const winner=results[0].written?f.start:other;
@@ -127,11 +128,11 @@ test('PTY lock loss, duplicate End, one concurrent winner and original PTY deliv
  await f.tick();
  assert.equal(JSON.parse(await fs.readFile(f.file)).claudeSessionId,row.sessionId);
  const writes=[],queue=new DeliveryQueue({directory:f.directory,terminalId:f.binding.terminalId,runId:f.binding.runId,
-  inspect:async()=>({ready:true,sessionId:row.sessionId,transcriptPath:row.transcriptPath}),
+  inspect:async()=>{const reg=JSON.parse(await fs.readFile(f.canonical));return {ready:!reg.ended,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath};},
   write:async(pty,data)=>{assert.equal(pty,f.binding.terminalId);writes.push(data);},pause:async()=>{},emit(){}});
  queue.kick=()=>{};t.after(()=>queue.close());
  const [entry]=queue.enqueue({messageId:randomUUID(),prompt:[{type:'text',text:'after clear'}]});
- await queue.step();assert.equal(entry.sessionId,row.sessionId);assert.deepEqual(writes,['\x1b[200~after clear\x1b[201~','\r']);
+ await queue.step();assert.equal(entry.sessionId,row.sessionId);assert.equal(entry.state,'verifying');assert.deepEqual(writes,['\x1b[200~after clear\x1b[201~','\r']);
 });
 
 test('a real End in only the run copy recovers, conflicting identities and content refuse',async t=>{
