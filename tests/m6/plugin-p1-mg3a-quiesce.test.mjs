@@ -65,7 +65,7 @@ beforeEach(() => {
   clock=150000;rows=blank();token=randomUUID();readonlyCalls=0;
   state={running:false,row:{id,path:spec.liveDirectoryPlugin,enabled:true,status:'running',installation:{identity:{kind:'directory',path:spec.liveDirectoryPlugin}}}};
   deps={now:()=>clock,sleep:async ms=>{clock+=ms;},inventory:()=>rows,registryGate:()=>({active:[],safe:true}),classify:()=>({items:[],counts:{},blocking:false}),
-    pluginRevision:list=>({found:!!list.length,enabled:list[0]?.enabled,kind:list[0]?.installation.identity.kind,currentRevision:list[0]?.installation.currentRevision??null,status:list[0]?.status}),
+    pluginRevision:list=>({found:!!list.length,enabled:list[0]?.enabled??null,kind:list[0]?.installation.identity.kind??null,currentRevision:list[0]?.installation.currentRevision??null,status:list[0]?.status??null}),
     pluginCli:{daemonStatus:()=>({localDaemon:state.running?'running':'stopped'}),list:()=>state.row?[state.row]:[],
       configGet:key=>({path:key,set:true,value:read(spec.config).agents.providers}),
       daemonStart:()=>{readonlyCalls++;state.running=true;},daemonStop:()=>{readonlyCalls++;state.running=false;},
@@ -168,7 +168,7 @@ for(const target of [writers,snapshot,clear])for(const cut of ['before-apply','a
     const {reviewHash}=await migrationPreview(spec,deps), effects=new Set(), writes=new Map();
     const rename=fs.renameSync;
     t.mock.method(fs,'renameSync',(a,b)=>{writes.set(b,(writes.get(b)??0)+1);return rename(a,b);});
-    let pause=true, interrupted=false;
+    let pause=true;
     const apply=async()=>migrationApply(spec,deps,{reviewHash,stepFactory:(name,ctx)=>{
       const make=()=>({name,plan:()=>({summary:{name},digest:migrationReviewHash({name})}),apply:()=>{effects.add(name);return {journal:{name}};},verify:()=>({ok:effects.has(name)})});
       if(name!==target)return cliStepFactory(name,ctx)??make();
