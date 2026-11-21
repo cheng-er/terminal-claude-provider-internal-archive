@@ -391,7 +391,7 @@
     "tools/plugin-files/sdk.mjs": "5707bb8fdfe480c954e70a719cbe7f1c43902653",
     "tools/plugin-files/vendor-sync.mjs": "0284fcef590bbedb31c93324a80dab96c3598ae6",
     "tools/plugin-files/vendor-version.mjs": "0f71abee455922639643a05543be82f13f29ec6c",
-    "tools/rollback-preflight.mjs": "8c174a70a5732e1dbb8586ed625257591205651f",
+    "tools/rollback-preflight.mjs": "aeb89950cc3a39e38474ce2ccb309c0bad67a084",
     "tools/stage-plugin.mjs": "2f0e353ba95780388d4268dda8d1261ef74b66d0",
     "transcript-extras.mjs": "9398af7bbffb42de289b314c40bf3af8a60a923d",
     "usage.mjs": "82a8163fe3e72d45edc29911205a4039e4e8e881",

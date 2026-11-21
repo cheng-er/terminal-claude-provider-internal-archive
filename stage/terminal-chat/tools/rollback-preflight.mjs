@@ -7,8 +7,8 @@ import {pathToFileURL} from 'node:url';
 export function inspectRegistry(directory,frozenEvidence=new Map()){
  const root=path.resolve(directory),result={registry:root,closeTimeout:[],unfinishedTakeover:[],badJson:[],quarantinedEvidence:[]};
  const identity=(file,row)=>({file,acpSessionId:row.acpSessionId??row.key,agentId:row.agentId??row.source?.agentId,terminalId:row.terminalId??row.target?.terminalId??row.source?.terminalId,runId:row.runId??row.target?.runId??row.source?.runId,state:row.state});
- const bindings=new Map(),canonical=new Map(),runs=new Map(),unsettled=new Set(),unsettledDelivery=[];
- let bindingsDigest;
+ const bindings=new Map(),canonical=new Map(),runs=new Map(),rootJson=new Map(),managedRows=[],deliveryLedgers=[],unsettled=new Set(),unsettledDelivery=[];
+ let bindingsDigest,bindingsState;
  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
  function walk(dir,quarantined=false){
   for(const entry of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
@@ -23,21 +23,22 @@ export function inspectRegistry(directory,frozenEvidence=new Map()){
      result.badJson.push({file,error:'Invalid bindings record shape'});continue;
     }
     bindingsDigest=hash(bytes);
+    bindingsState=row;
     for(const [id,b] of Object.entries(row?.bindings??{}))if(b?.managed!==true)bindings.set(id,b);
-   }else if(row?.terminalId&&file===row.terminalId+'.json'&&!row.managedAgentId&&!row.managedSessionId){
-    canonical.set(row.terminalId,{row,digest:hash(bytes)});
-   }else if(row?.runId&&file==='runs/'+row.runId+'.json')runs.set(row.runId,{row,digest:hash(bytes)});
-   if(/^(delivery|delivery-replay)\/[^/]+\.json$/.test(file)&&
-      (!Array.isArray(row?.entries)||row.entries.some(item=>!['delivered','expired','cancelled'].includes(item?.state)))){
-    const runId=path.basename(file,'.json');
-    unsettled.add(runId);
-    unsettledDelivery.push({file,runId,terminalId:row?.terminalId,
-     states:Array.isArray(row?.entries)?[...new Set(row.entries.filter(item=>!['delivered','expired','cancelled'].includes(item?.state)).map(item=>typeof item?.state==='string'?item.state:'invalid'))]:['invalid-entries']});
+   }else{
+    if(!file.includes('/'))rootJson.set(file,row);
+    if(row?.terminalId&&file===row.terminalId+'.json'&&!row.managedAgentId&&!row.managedSessionId){
+     canonical.set(row.terminalId,{row,digest:hash(bytes)});
+    }else if(row?.runId&&file==='runs/'+row.runId+'.json')runs.set(row.runId,{row,digest:hash(bytes)});
    }
+   if(/^(delivery|delivery-replay)\/[^/]+\.json$/.test(file))deliveryLedgers.push({file,runId:path.basename(file,'.json'),row});
    if(row?.pendingSessionStart)result.unfinishedTakeover.push({...identity(file,row),reasons:['pending-session-start']});
    if(!file.startsWith('managed/')&&!file.startsWith('takeover/'))continue;
    if(!row||typeof row!=='object'||Array.isArray(row)||typeof row.state!=='string'){result.badJson.push({file,error:'Invalid managed/takeover record shape'});continue;}
-   if(file.startsWith('managed/')&&row.state==='close-timeout')result.closeTimeout.push(identity(file,row));
+   if(file.startsWith('managed/')){
+    managedRows.push(row);
+    if(row.state==='close-timeout')result.closeTimeout.push(identity(file,row));
+   }
    if(file.startsWith('takeover/')){
     const recovery=row.recovery??{},restored=recovery.inPlaceRestored===true||recovery.hiddenRestartCompleted===true,reasons=[];
     if(row.state!=='done'&&!restored)reasons.push('not-done-or-restored');
@@ -53,6 +54,51 @@ export function inspectRegistry(directory,frozenEvidence=new Map()){
  }
  if(fs.lstatSync(root).isSymbolicLink()||!fs.statSync(root).isDirectory())throw Error('Registry must be an ordinary directory');
  walk(root);
+ const validId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value);
+ const settledBase=state=>['delivered','expired','cancelled'].includes(state);
+ const archiveConfirmedOwner=runId=>{
+  if(!validId(runId)||!bindingsState||bindingsState.v!==1||!bindingsState.bindings||
+     typeof bindingsState.bindings!=='object'||Array.isArray(bindingsState.bindings)||
+     bindingsState.history!==undefined&&!Array.isArray(bindingsState.history))return null;
+  let ownerId=runId,reg=runs.get(runId)?.row;
+  if(reg===undefined&&runId.endsWith('-exit')){ownerId=runId.slice(0,-5);reg=runs.get(ownerId)?.row;}
+  if(!reg||reg.v!==1||reg.runId!==ownerId||!validId(reg.terminalId)||reg.ended!==true||
+     typeof reg.endReason!=='string'||!reg.endReason||['clear','resume'].includes(reg.endReason))return null;
+  let confirmed=false;
+  for(const [terminalId,b]of Object.entries(bindingsState.bindings))if(b?.runId===ownerId){
+   if(terminalId!==reg.terminalId||b.archived!==true)return null;
+   confirmed=true;
+  }
+  for(const b of bindingsState.history??[])if(b?.runId===ownerId){
+   if(b.terminalId!==reg.terminalId||b.archived!==true)return null;
+   confirmed=true;
+  }
+  const current=rootJson.get(reg.terminalId+'.json');
+  if(current&&(current.v!==1||current.terminalId!==reg.terminalId||!current.runId||
+     current.runId===ownerId&&(current.ended!==true||!current.endReason||['clear','resume'].includes(current.endReason))))return null;
+  for(const b of managedRows){
+   if(b.runId===ownerId){
+    if(b.terminalId!==reg.terminalId||b.state!=='archived'||b.nativeArchived!==true)return null;
+    confirmed=true;
+   }
+  }
+  return confirmed?reg.terminalId:null;
+ };
+ const now=Date.now();
+ const entrySettled=(item,confirmed)=>settledBase(item?.state)||
+  confirmed&&(item?.state==='unverified'||item?.state==='verifying'&&Number.isFinite(item?.verifyDeadline)&&item.verifyDeadline<now);
+ for(const {file,runId,row} of deliveryLedgers){
+  const ownerTerminal=archiveConfirmedOwner(runId);
+  const confirmed=ownerTerminal!==null&&row?.v===1&&(row.runId===undefined||row.runId===runId)&&(row.terminalId===undefined||row.terminalId===ownerTerminal);
+  const badEntries=!Array.isArray(row?.entries)?['invalid-entries']:[...new Set(row.entries.filter(item=>{
+   const itemConfirmed=confirmed&&(item?.runId===undefined||item.runId===runId||archiveConfirmedOwner(item.runId)!==null);
+   return !entrySettled(item,itemConfirmed);
+  }).map(item=>typeof item?.state==='string'?item.state:'invalid'))];
+  if(badEntries.length){
+   unsettled.add(runId);
+   unsettledDelivery.push({file,runId,terminalId:row?.terminalId,states:badEntries});
+  }
+ }
  const blocked=[],frozen=[];
  for(const id of new Set([...bindings.keys(),...canonical.keys()])){
   const b=bindings.get(id),reg=canonical.get(id),run=runs.get(b?.runId),proof=frozenEvidence.get(id);
