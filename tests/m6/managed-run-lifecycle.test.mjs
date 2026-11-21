@@ -25,6 +25,15 @@ async function fixture(t,hiddenTerminal,identity={}){
  const binding=await read(run.file),pty=binding.terminalId;
  return {...run,directory,binding,canonical:path.join(directory,pty+'.json'),runFile:path.join(directory,'runs',binding.runId+'.json')};
 }
+async function expectDelivery(t,f,sessionId,message){
+ const writes=[],queue=new DeliveryQueue({directory:f.directory,terminalId:f.binding.terminalId,runId:f.binding.runId,
+   inspect:async()=>{const r=await read(f.canonical);return {ready:!r.ended,sessionId:r.sessionId,transcriptPath:r.transcriptPath};},
+   write:async(pty,data)=>{assert.equal(pty,f.binding.terminalId);writes.push(data);},pause:async()=>{},emit(){}});
+  queue.kick=()=>{};t.after(()=>queue.close());
+  const [entry]=queue.enqueue({messageId:randomUUID(),prompt:[{type:'text',text:message}]});
+  await queue.step();
+  assert.equal(entry.sessionId,sessionId);assert.equal(entry.state,'verifying');assert.deepEqual(writes,['\x1b[200~'+message+'\x1b[201~','\r']);
+}
 for(const hidden of [false,true]){
  const mode=hidden?'hidden':'visible';
  test(mode+' clear follows its new UUID through chat delivery',async t=>{
@@ -38,13 +47,7 @@ for(const hidden of [false,true]){
   const reg=await read(f.canonical);
   assert.equal(reg.ended,false);assert.equal(reg.sessionId,sessionId);
   assert.equal((await read(f.file)).claudeSessionId,sessionId);
-  const writes=[],queue=new DeliveryQueue({directory:f.directory,terminalId:f.binding.terminalId,runId:f.binding.runId,
-   inspect:async()=>{const r=await read(f.canonical);return {ready:!r.ended,sessionId:r.sessionId,transcriptPath:r.transcriptPath};},
-   write:async(pty,data)=>{assert.equal(pty,f.binding.terminalId);writes.push(data);},pause:async()=>{},emit(){}});
-  queue.kick=()=>{};t.after(()=>queue.close());
-  const [entry]=queue.enqueue({messageId:'after-clear',prompt:[{type:'text',text:'after clear'}]});
-  await queue.step();
-  assert.equal(entry.sessionId,sessionId);assert.equal(entry.state,'verifying');assert.deepEqual(writes,['\x1b[200~after clear\x1b[201~','\r']);
+  await expectDelivery(t,f,sessionId,'after clear');
  });
  for(const legacy of [false,true])test(mode+' refuses foreign resume with a diagnostic and intact registration'+(legacy?' without terminalWorkspaceId':''),async t=>{
   const f=await fixture(t,hidden),other=randomUUID(),transcript=path.join(f.directory,other+'.jsonl');
@@ -58,6 +61,41 @@ for(const hidden of [false,true]){
   const code=legacy&&hidden?'REGISTER_IDENTITY_MISMATCH':'REGISTER_SESSION_MISMATCH';
   assert.equal(child.stderr,'terminal-chat: '+code+'\n');
   assert.deepEqual(await Promise.all([fs.readFile(f.canonical),fs.readFile(f.runFile)]),before);
+ });
+}
+
+async function timedOutRun(t,hidden){
+ const f=await fixture(t,hidden,{deferRegistration:true});
+ assert.equal(f.binding.state,'starting');
+ const late=Date.now()+31000;
+ const clock=t.mock.method(Date,'now',()=>late);
+ try{await f.tick();}finally{clock.mock.restore();}
+ assert.equal((await read(f.file)).state,'start-failed');
+ return f;
+}
+
+for(const hidden of [false,true]){
+ const mode=hidden?'hidden':'visible';
+ test(mode+' late registration recovers the timed-out run and delivers in the original PTY',async t=>{
+  const f=await timedOutRun(t,hidden);
+  assert.equal((await register(JSON.stringify(f.event),f.env)).written,true);
+  await f.tick();
+  const b=await read(f.file),reg=await read(f.canonical);
+  assert.equal(b.state,'running');assert.equal(b.runId,f.binding.runId);
+  assert.equal(reg.sessionId,f.event.session_id);assert.equal(b.terminalId,f.binding.terminalId);assert.equal(f.creates(),1);
+  await expectDelivery(t,f,f.event.session_id,'after timeout');
+ });
+ test(mode+' late registration rejects mismatched identities and permits a matching retry',async t=>{
+  const f=await timedOutRun(t,hidden),before=await fs.readFile(f.file);
+  for(const [key,value] of Object.entries({TERMINAL_CHAT_MANAGED_AGENT:randomUUID(),TERMINAL_CHAT_MANAGED_SESSION:'terminal-'+randomUUID(),
+   TERMINAL_CHAT_MANAGED_RUN:randomUUID(),PASEO_TERMINAL_ID:randomUUID(),PASEO_WORKSPACE_ID:'foreign'})){
+   const result=await register(JSON.stringify(f.event),{...f.env,[key]:value});
+   assert.equal(result.written,false,key);
+   await assert.rejects(fs.readFile(f.canonical),{code:'ENOENT'});
+   await assert.rejects(fs.readFile(f.runFile),{code:'ENOENT'});
+   assert.deepEqual(await fs.readFile(f.file),before,key);
+  }
+  assert.equal((await register(JSON.stringify(f.event),f.env)).written,true);
  });
 }
 

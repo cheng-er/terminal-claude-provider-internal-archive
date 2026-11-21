@@ -7,7 +7,7 @@ import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
 
-export async function projectRun(directory,{hiddenTerminal=false,starting=false,onCreate,sid='terminal-'+randomUUID(),agentId=randomUUID()}={}){
+export async function projectRun(directory,{hiddenTerminal=false,starting=false,deferRegistration=false,onCreate,sid='terminal-'+randomUUID(),agentId=randomUUID()}={}){
  const terminalId=randomUUID(),workspaceId='project',uuid=randomUUID();
  const runtime={hiddenTerminal,managedEnabled:true,url:'ws://127.0.0.1:1/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
  const agent={id:agentId,provider:'terminal-claude',workspaceId,cwd:directory,persistence:{sessionId:sid}};
@@ -35,11 +35,13 @@ export async function projectRun(directory,{hiddenTerminal=false,starting=false,
    TERMINAL_CHAT_MANAGED_AGENT:agentId,TERMINAL_CHAT_MANAGED_SESSION:sid,TERMINAL_CHAT_MANAGED_RUN:binding.runId};
   const event={hook_event_name:'SessionStart',session_id:uuid,cwd:directory,source:'startup',transcript_path:path.join(directory,'transcript.jsonl')};
   await fs.writeFile(event.transcript_path,'');
-  const registration=await register(JSON.stringify(event),env);
-  assert.ok(registration.staged||registration.written);
-  if(!starting){
-   await tick();
-   assert.equal(state.bindings[terminalId].managed,true);
+  if(!deferRegistration){
+   const registration=await register(JSON.stringify(event),env);
+   assert.ok(registration.staged||registration.written);
+   if(!starting){
+    await tick();
+    assert.equal(state.bindings[terminalId].managed,true);
+   }
   }
   return {file,intentFile,runtime,owner,env,event,client,tick,intent,state,save,terminals,creates:()=>creates};
  }catch(error){await owner.drain();throw error;}

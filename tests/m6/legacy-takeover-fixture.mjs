@@ -10,6 +10,7 @@ export const legacyCases=[
  ['pending visible exit',true,{...done,pendingVisibleExit:true}],
  ['failed without recovery',true,failed],
  ['failed in-place recovery settled',false,inPlace],
+ ['in-place restoration with a pending hidden restart',true,{...inPlace,recovery:{...inPlace.recovery,hiddenRestartReady:prepared.recovery.hiddenRestartReady}}],
  ['ready hidden restart before completion',true,{...exited,recovery:prepared.recovery}],
  ['hidden restart preparing',true,preparing],
  ['different current visible UUID',true,{...completed,currentVisible}],
