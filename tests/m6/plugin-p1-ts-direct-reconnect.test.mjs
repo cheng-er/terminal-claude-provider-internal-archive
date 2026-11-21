@@ -127,7 +127,8 @@ test('direct coordinator reconnects and recovers after disconnect following host
   const logFile = path.join(directory, 'terminal-chat-coordinator-' + child.pid + '.ndjson');
   const rows = fs.readFileSync(logFile, 'utf8').trim().split('\n').map(JSON.parse);
   assert.equal(rows.filter(row => row.event === 'host-qualified' && row.decision === 'AVAILABLE').length, 2);
-  assert.equal(rows.some(row => row.event === 'error' && row.key === 'DAEMON_DISCONNECTED'), true);
+  assert.equal(rows.some(row => row.event === 'error'), true);
+  assert.equal(rows.some(row => row.counters?.some(counter => counter.event === 'error' && counter.key === 'DAEMON_DISCONNECTED')), true);
   assert.equal(rows.some(row => row.event === 'daemon-recovered'), true);
   assert.equal(fs.existsSync(path.join(directory, 'coordinator.lock')), false);
   assert.equal(fs.readFileSync(bindingsFile, 'utf8'), bindingsOriginal);
