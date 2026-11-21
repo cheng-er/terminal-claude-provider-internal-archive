@@ -11,7 +11,7 @@ import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS, PLUGIN_SHUTDOWN_MS, PLUGIN_GRACE_MS} from './shared/close-budgets.mjs';
 
-async function closePhase(work: () => Promise<void>, budget: number, deadline: number) {
+async function closePhase(work: () => Promise<unknown>, budget: number, deadline: number) {
   const remaining = Math.min(budget, deadline - Date.now());
   if (remaining <= 0) return 'timeout';
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -27,6 +27,14 @@ async function closePhase(work: () => Promise<void>, budget: number, deadline: n
 
 export default function contribute(server) {
   const closingSessions = new Map();
+  const activeConnections=new Set<() => Promise<void>>();
+  let stopping=false;
+  async function shutdownBridge(connector:ReturnType<typeof approvalConnector>,graceful:()=>Promise<unknown>,deadline:number){
+    await closePhase(graceful,PLUGIN_GRACE_MS,deadline);
+    if(connector.exitStatus())return;
+    const result=await closePhase(()=>connector.forceShutdown(),PLUGIN_SHUTDOWN_MS,deadline);
+    if(result!=='done')emitDiagnostic('PROBE_FAILED');
+  }
   registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
   server.registerProvider({
     id: 'terminal-claude',
@@ -42,6 +50,7 @@ export default function contribute(server) {
       return createHash('sha256').update(JSON.stringify([trusted.runtimeFile, trusted.registry, cwd])).digest('hex');
     },
     async connect(request: ProviderConnectRequest) {
+      if(stopping)throw Error('Provider closed');
       if (!request.versions.includes(PROVIDER_PROTOCOL_VERSION)) throw Error('ACP adapter requires provider protocol 1');
       const launch = request.launch;
       if (!launch) throw Error('Terminal Claude launch is unavailable');
@@ -56,6 +65,8 @@ export default function contribute(server) {
       };
       const listeners = new Set();
       const sessions = new Map();
+      const opening=new Set<ReturnType<typeof approvalConnector>>();
+      let closed=false,shutdown:Promise<void>|undefined;
       const emit = event => listeners.forEach(listener => listener(event));
       let catalog: Promise<ProviderConnection> | undefined;
       let unsubscribeCatalog: (() => void) | undefined;
@@ -65,6 +76,7 @@ export default function contribute(server) {
           ['prompt.message','prompt.command','prompt.image','session.configure','session.persistence','permission']),
         onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
         async send(input) {
+          if(closed||stopping)throw Error('Provider closed');
           let pending = 'sessionId' in input && closingSessions.get(input.sessionId);
           if(pending && input.type==='session.open' && pending.connector.exitStatus()){
             if(pending.closing.running)await pending.closing.running;
@@ -118,8 +130,12 @@ export default function contribute(server) {
             const openRequestId=input.requestId;
             let hostRejection: string | undefined;
             const connector = approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
-              binding,message=>{hostRejection=message;}), approvals);
-            const connection = await runAcpProvider({...sessionOptions, connector}).connect(trustedRequest);
+              binding,(message:string)=>{hostRejection=message;}), approvals);
+            opening.add(connector);
+            let connection:ProviderConnection;
+            try{connection=await runAcpProvider({...sessionOptions, connector}).connect(trustedRequest);}
+            finally{opening.delete(connector);}
+            if(closed){await connection.close();return;}
             const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{},accepting:false};
             const unsubscribe = connection.onEvent(event=>{
               if(hostRejection && event.type==='request.failed' && event.requestId===openRequestId){
@@ -204,36 +220,48 @@ export default function contribute(server) {
             await session.connection.send(input);
           }
         },
-        async close() {
-          const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
-          const work=[...sessions.entries()].map(async ([sid,session])=>{
-            session.approvals.close();
-            session.unsubscribe();
-            session.binding.close();
-            const pending=closingSessions.get(sid)===session;
-            if(pending && !session.closing.running)return;
-            const graceful=()=>pending ? session.closing.running : Promise.all([
-              session.connection.close(),session.connector.shutdown(),
-            ]);
-            await closePhase(graceful,PLUGIN_GRACE_MS,deadline);
-            if(!session.connector.exitStatus()){
-              const result=await closePhase(()=>session.connector.forceShutdown(),PLUGIN_SHUTDOWN_MS,deadline);
-              if(result!=='done')emitDiagnostic('PROBE_FAILED');
-            }
-          });
-          if(catalog)work.push(closePhase(async()=>{
-            const connection=await catalog;
-            unsubscribeCatalog?.();
-            await connection?.close();
-          },PLUGIN_SHUTDOWN_MS,deadline).then(result=>{if(result!=='done')emitDiagnostic('PROBE_FAILED');}));
-          await Promise.all(work);
-          sessions.clear(); listeners.clear();
+        close() {
+          if(shutdown)return shutdown;
+          closed=true;
+          return shutdown=(async()=>{
+            const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
+            const work=[...sessions.entries()].map(async ([sid,session])=>{
+              session.approvals.close();
+              session.unsubscribe();
+              session.binding.close();
+              const pending=closingSessions.get(sid)===session;
+              if(pending && !session.closing.running && !stopping){session.disconnected=true;return;}
+              const graceful=()=>pending ? session.closing.running : Promise.all([
+                session.connection.close(),session.connector.shutdown(),
+              ]);
+              await shutdownBridge(session.connector,graceful,deadline);
+            });
+            for(const connector of opening)work.push(shutdownBridge(connector,()=>connector.shutdown(),deadline));
+            if(catalog)work.push(closePhase(async()=>{
+              const connection=await catalog;
+              unsubscribeCatalog?.();
+              await connection?.close();
+            },PLUGIN_SHUTDOWN_MS,deadline).then(result=>{if(result!=='done')emitDiagnostic('PROBE_FAILED');}));
+            await Promise.all(work);
+            sessions.clear(); listeners.clear();
+            activeConnections.delete(disconnect);
+          })();
         },
       };
       const wrapped = wrapTerminalConnection(aggregate);
+      const disconnect=()=>wrapped.connection.close();
+      activeConnections.add(disconnect);
       receive = wrapped.receive;
       return wrapped.connection;
     },
   });
-  return () => {};
+  return async () => {
+    stopping=true;
+    const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
+    const detached=[...closingSessions.values()].filter(session=>session.disconnected);
+    await Promise.all([
+      ...[...activeConnections].map(disconnect=>disconnect()),
+      ...detached.map(session=>shutdownBridge(session.connector,()=>session.connector.shutdown(),deadline)),
+    ]);
+  };
 }
