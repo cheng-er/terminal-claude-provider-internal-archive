@@ -17,7 +17,7 @@ const requiredPaths=['home','source','state','registry','install','backup','evid
 const bytes=f=>{try{return fs.readFileSync(f);}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 const hash=b=>b===null?null:sha(b);
 const json=b=>b===null?{}:JSON.parse(b.toString('utf8').replace(/^\uFEFF/,''));
-const encode=j=>Buffer.from(JSON.stringify(j,null,2)+'\n');
+export const encode=j=>Buffer.from(JSON.stringify(j,null,2)+'\n');
 const fingerprint=j=>sha(encode(j));
 const inside=(root,file)=>{const r=path.relative(path.resolve(root),path.resolve(file));return r===''||r!=='..'&&!r.startsWith('..'+path.sep)&&!path.isAbsolute(r);};
 export function noLinks(file){let at=path.resolve(file);while(true){try{const stat=fs.lstatSync(at);if(stat.isSymbolicLink()||stat.isFile()&&stat.nlink!==1)fail('LINK_FORBIDDEN');}catch(e){if(e.code!=='ENOENT')throw e;}const p=path.dirname(at);if(p===at)break;at=p;}}
