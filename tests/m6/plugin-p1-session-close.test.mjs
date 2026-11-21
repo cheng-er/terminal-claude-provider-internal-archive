@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
-import {setTimeout as pause} from 'node:timers/promises';
+import {setTimeout as delay} from 'node:timers/promises';
 import {bridgeConnector} from '../../stage/terminal-chat/server/transport.mjs';
 import {PromptBinding} from '../../stage/terminal-chat/server/prompt-binding.mjs';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import cp from 'node:child_process';
+import {syncBuiltinESMExports} from 'node:module';
+import {once} from 'node:events';
+import {projectRun} from './project-run-fixture.mjs';
+import {recordDirectLaunch,completeDirectLaunch,directProcessIdentity} from '../../stage/terminal-chat/direct-mcp.mjs';
 
 const doubles = new Map(Object.entries({
   '@getpaseo/plugin/server/acp': 'export const runAcpProvider=options=>({connect:async()=>globalThis.closeFixture.sdk(options)});',
   '@getpaseo/plugin/server/provider': 'export const PROVIDER_PROTOCOL_VERSION=1,negotiateProviderCapabilities=()=>[];',
   './server/host-settings': 'export function registerHostSettings(){}',
   './server/trusted-bootstrap': 'export const runtime={protectedRoots:[]},resolveTrustedRuntime=()=>({runtimeFile:"fixture",registry:"fixture"});',
-  './server/transport.mjs': 'export const bridgeConnector=()=>globalThis.closeFixture.connector;export function readProviderCatalog(){}',
+  './server/transport.mjs': 'export const bridgeConnector=(...args)=>globalThis.closeFixture.makeConnector?.(...args)??globalThis.closeFixture.connector;export function readProviderCatalog(){}',
 }));
 const hooks=registerHooks({resolve(specifier,context,next){
   if(doubles.has(specifier))return {url:'data:text/javascript,'+encodeURIComponent(doubles.get(specifier)),shortCircuit:true};
@@ -19,6 +27,7 @@ const hooks=registerHooks({resolve(specifier,context,next){
 const {default:contribute}=await import('../../stage/terminal-chat/index.server.ts');
 hooks.deregister();
 const deferred=()=>Promise.withResolvers();
+const pause=delay;
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const config=()=>({cwd:process.cwd(),persist:true,settings:{},env:{PASEO_AGENT_ID:'close-fixture'},
   mcpServers:{paseo:{type:'http',url:'http://127.0.0.1:9/mcp/agents?callerAgentId=close-fixture',headers:{}}}});
@@ -27,6 +36,9 @@ async function fixture(t,{send='ack',exit='hold',force='hold'}={}){
   t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
   const timers=t.mock.method(globalThis,'setTimeout');
   const hold=deferred(),exited=deferred(),forced=deferred(),events=[],calls=[];
+  let observed=null;
+  exited.promise.then(()=>{observed={code:0};});
+  forced.promise.then(()=>{observed={code:1};});
   let notify=()=>{},opens=0;
   const ack=id=>{notify({type:'session.closed',sessionId:'sid'});notify({type:'request.completed',requestId:id});};
   globalThis.closeFixture={
@@ -38,8 +50,9 @@ async function fixture(t,{send='ack',exit='hold',force='hold'}={}){
         if(send==='hold')await hold.promise;
       }}),
     connector:Object.assign(async()=>{},{
-      async shutdown(){calls.push(['shutdown',Date.now()]);if(exit==='hold')await exited.promise;},
-      async forceShutdown(){calls.push(['force',Date.now()]);if(force==='hold')await forced.promise;},
+      exitStatus:()=>observed,waitForExit:()=>Promise.race([exited.promise,forced.promise]),
+      async shutdown(){calls.push(['shutdown',Date.now()]);if(exit==='hold')await exited.promise;observed={code:0};},
+      async forceShutdown(){calls.push(['force',Date.now()]);if(force==='hold')await forced.promise;observed={code:1};},
     }),
   };
   t.after(()=>{delete globalThis.closeFixture;});
@@ -208,5 +221,152 @@ if(process.platform==='win32')for(const fallback of [true,false]){
       if(windows===undefined)delete process.env.windir;else process.env.windir=windows;
       await connector.shutdown().catch(error=>{if(error.message!=='DIRECT_MCP_BRIDGE_CLOSE_FAILED')throw error;});
     }
+  });
+}
+
+async function childProvider(t,{launch,env={},sessionId='sid',openChild}){
+  const events=[],connections=[];
+  globalThis.closeFixture={
+    makeConnector:(request,sessionEnv,binding)=>bridgeConnector(request,{...sessionEnv,...env},binding),
+    sdk:({connector})=>{
+      let notify;
+      connections.push(connector);
+      return {onEvent(fn){notify=fn;return ()=>{};},close:async()=>{},
+        async send(input){
+          if(input.type==='session.open'){
+            const stream=await connector();
+            try{await openChild(stream,input);notify({type:'session.ready',sessionId,requestId:input.requestId});}
+            catch(error){notify({type:'request.failed',requestId:input.requestId,error:{code:error.code,message:error.message}});}
+          }else{
+            notify({type:'session.closed',sessionId});
+            notify({type:'request.completed',requestId:input.requestId});
+          }
+        }};
+    },
+  };
+  let provider;contribute({registerProvider(value){provider=value;}});
+  const connect=async()=>{
+    const c=await provider.connect({versions:[1],capabilities:[],launch});
+    c.onEvent(e=>events.push(e));return c;
+  };
+  const c=await connect();
+  t.after(async()=>{delete globalThis.closeFixture;await Promise.allSettled(connections.map(connector=>connector.shutdown()));});
+  const open=(id,settings=config(),connection=c)=>connection.send({type:'session.open',sessionId,requestId:id,history:'skip',config:settings});
+  const close=(id,connection=c)=>connection.send({type:'session.close',sessionId,requestId:id});
+  const reply=id=>events.findLast(e=>e.requestId===id);
+  return {open,close,reply,connect,events,dispose:()=>c.close()};
+}
+
+async function waitUntil(predicate,label){
+  for(let i=0;i<200;i++){if(await predicate())return;await pause(10);}
+  assert.fail(label);
+}
+
+for(const scenario of ['exit-1','exit-73','crash-1'])for(const rotate of [false,true]){
+  test(scenario+(rotate?' checks old run exit before key rotation':' reconnects to the same run with one activation'),async t=>{
+    const root=await fs.mkdtemp(path.join(os.tmpdir(),'close-reopen-'));
+    t.after(()=>fs.rm(root,{recursive:true,force:true}));
+    const run=await projectRun(root,{hiddenTerminal:true});
+    t.after(()=>run.owner.drain());
+    const binding=JSON.parse(await fs.readFile(run.file)),sid=binding.acpSessionId;
+    const runtime=path.join(root,'runtime.json'),trace=path.join(root,'calls');
+    await fs.writeFile(runtime,JSON.stringify({...run.runtime,registry:root}));
+    await fs.writeFile(path.join(root,'coordinator.lock'),JSON.stringify({...directProcessIdentity(process.pid),token:'fixture',directMcpReady:true}));
+    const managed=cp.spawn(process.execPath,['-e','process.stdin.resume()'],{stdio:['pipe','ignore','ignore'],windowsHide:true});
+    const ended=once(managed,'close');
+    t.after(async()=>{managed.stdin.end();await ended;});
+    await once(managed,'spawn');
+    const launchRecord=await recordDirectLaunch(root,binding,managed.pid,binding.terminalId);
+    await completeDirectLaunch(root,launchRecord,AbortSignal.timeout(5000));
+    const readRows=async()=> (await fs.readFile(trace,'utf8')).trim().split('\n').map(JSON.parse);
+    const readIntent=async()=>JSON.parse(await fs.readFile(run.intentFile));
+    let pid;
+    const cfg=()=>({cwd:root,persist:true,settings:{},env:{PASEO_AGENT_ID:binding.agentId},
+      mcpServers:{paseo:{type:'http',url:'http://127.0.0.1:1/mcp/agents?callerAgentId='+binding.agentId,headers:{}}}});
+    const f=await childProvider(t,{sessionId:'boundary',env:{TERMINAL_CHAT_REGISTRY:root,TERMINAL_CHAT_RUNTIME:runtime},
+      launch:{command:process.execPath,args:[path.join(import.meta.dirname,'fixtures/close-owner-child.mjs')],
+        env:{...process.env,CLOSE_FIXTURE_TRACE:trace,CLOSE_FIXTURE_CODE:scenario==='exit-73'?'73':'1'}},
+      async openChild(stream,input){
+        const upstream=input.config.mcpServers.paseo;
+        const headers=Object.entries(upstream.headers).map(([name,value])=>({name,value}));
+        await stream.writable.getWriter().write({id:1,method:'session/load',params:{sessionId:sid,cwd:root,mcpServers:[{name:'paseo',type:'http',url:upstream.url,headers}]}});
+        const {value}=await stream.readable.getReader().read();
+        if(value.error)throw Object.assign(Error(value.error.message),{code:value.error.code});
+        pid=value.result.pid;
+      }});
+    await f.open('first',cfg());assert.equal(f.reply('first')?.type,'session.ready');
+    const original=await readIntent(),rows=await readRows();
+    if(scenario==='crash-1'){
+      process.kill(pid,'SIGKILL');
+      await waitUntil(()=>{try{process.kill(pid,0);return false;}catch(error){if(error.code==='ESRCH')return true;throw error;}},'bridge still alive');
+    }
+    await f.close('close');
+    const error=f.reply('close')?.error;
+    assert.equal(error?.code,scenario==='exit-73'?'DIRECT_MCP_EXIT_UNCONFIRMED':'DIRECT_MCP_BRIDGE_CLOSE_FAILED');
+    assert.doesNotMatch(error.message,/请重试关闭/);
+    const next=cfg();
+    if(rotate)next.mcpServers.paseo.headers.Authorization='fixture-rotated';
+    await f.open('reopen',next);
+    if(rotate){
+      assert.equal(f.reply('reopen')?.error?.code,'DIRECT_MCP_EXIT_UNCONFIRMED');
+      assert.deepEqual(await readIntent(),original);
+      assert.deepEqual((await readRows()).slice(rows.length),[{check:binding.runId}]);
+      assert.equal(process.kill(managed.pid,0),true);
+      await f.close('cleanup');
+      managed.stdin.end();await ended;
+      await f.open('verified',next);assert.equal(f.reply('verified')?.type,'session.ready');
+      const changed=await readIntent();
+      assert.notEqual(changed.directMcp.path,original.directMcp.path);
+      assert.deepEqual((await readRows()).slice(rows.length),[{check:binding.runId},{check:binding.runId},{activation:changed.activateRequest}]);
+    }else{
+      assert.equal(f.reply('reopen')?.type,'session.ready');
+      const changed=await readIntent();
+      assert.notEqual(changed.activateRequest,original.activateRequest);
+      assert.equal(changed.directMcp.path,original.directMcp.path);
+      assert.deepEqual((await readRows()).slice(rows.length),[{activation:changed.activateRequest}]);
+      await run.tick();
+      assert.equal((JSON.parse(await fs.readFile(run.file))).runId,binding.runId);
+      assert.equal(process.kill(managed.pid,0),true);assert.equal(run.creates(),1);
+    }
+  });
+}
+
+if(process.platform==='win32')for(const action of ['retry','open']){
+  test('a live bridge stays fenced and its observed late exit admits '+action,async t=>{
+    t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
+    const root=await fs.mkdtemp(path.join(os.tmpdir(),'close-held-')),gate=path.join(root,'exit');
+    const script=`console.log(JSON.stringify({pid:process.pid}));process.stdin.resume();
+      const timer=setInterval(()=>{if(require('node:fs').existsSync(process.env.CLOSE_GATE))clearInterval(timer);},10);`;
+    const pids=[],kills=[];
+    const original=cp.execFile;
+    const mock=t.mock.method(cp,'execFile',function(file,args,options,callback){
+      if(path.basename(file).toLowerCase()!=='taskkill.exe'||!pids.includes(Number(args[1])))return original.apply(this,arguments);
+      kills.push(Number(args[1]));queueMicrotask(()=>callback(null));return {};
+    });
+    syncBuiltinESMExports();
+    t.after(()=>{mock.mock.restore();t.mock.timers.reset();syncBuiltinESMExports();});
+    const f=await childProvider(t,{launch:{command:process.execPath,args:['-e',script,'--'],env:{...process.env,CLOSE_GATE:gate}},
+      async openChild(stream){pids.push((await stream.readable.getReader().read()).value.pid);}});
+    t.after(()=>fs.rm(root,{recursive:true,force:true}));
+    const tick=async ms=>{await flush();t.mock.timers.tick(ms);await flush();};
+    try{
+      await f.open('first');
+      const work=f.close('first-close');await tick(10000);await tick(2000);await work;
+      assert.deepEqual(kills,[pids[0]]);assert.match(f.reply('first-close').error.message,/请重试关闭/);
+      await f.dispose();
+      const other=await f.connect();
+      await f.open('blocked',config(),other);assert.equal(f.reply('blocked')?.error.code,'DIRECT_MCP_EXIT_UNCONFIRMED');assert.equal(pids.length,1);
+      if(action==='retry'){
+        const retry=f.close('retry',other);await tick(0);
+        assert.deepEqual(kills,[pids[0],pids[0]]);
+        await tick(2000);await retry;assert.equal(f.reply('retry').error.code,'DIRECT_MCP_EXIT_UNCONFIRMED');
+      }
+      await fs.writeFile(gate,'');
+      await waitUntil(()=>{try{process.kill(pids[0],0);return false;}catch(error){if(error.code==='ESRCH')return true;throw error;}},'old bridge still alive');
+      await pause(30);
+      if(action==='retry'){await f.close('confirmed',other);assert.equal(f.reply('confirmed')?.type,'request.completed');}
+      await f.open('admitted',config(),other);assert.equal(f.reply('admitted')?.type,'session.ready');
+      assert.equal(pids.length,2);assert.equal(kills.length,action==='retry'?2:1);
+    }finally{await fs.writeFile(gate,'');}
   });
 }

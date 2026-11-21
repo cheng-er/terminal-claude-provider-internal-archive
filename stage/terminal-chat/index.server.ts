@@ -65,12 +65,17 @@ export default function contribute(server) {
           ['prompt.message','prompt.command','prompt.image','session.configure','session.persistence','permission']),
         onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
         async send(input) {
-          const pending = 'sessionId' in input && closingSessions.get(input.sessionId);
-          const closeFailed = (exited=false) => {
+          let pending = 'sessionId' in input && closingSessions.get(input.sessionId);
+          if(pending && input.type==='session.open' && pending.connector.exitStatus()){
+            if(pending.closing.running)await pending.closing.running;
+            if(closingSessions.get(input.sessionId)===pending)pending.release();
+            pending=closingSessions.get(input.sessionId);
+          }
+          const closeFailed = (reason:'bridge'|'run'|'pending'='pending') => {
             emitDiagnostic('PROBE_FAILED');
-            const error=exited
+            const error=reason==='bridge'
               ? {code:'DIRECT_MCP_BRIDGE_CLOSE_FAILED',message:'桥接进程已退出，关闭请求未正常完成。'}
-              : {code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:'终端关闭未确认，请重试关闭。'};
+              : {code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:reason==='run'?'桥接进程已退出，旧运行的退出尚未确认。':'桥接进程尚未确认退出，请重试关闭。'};
             if('requestId' in input && input.requestId !== undefined)emit({type:'request.failed',requestId:input.requestId,error});
             return error;
           };
@@ -157,13 +162,21 @@ export default function contribute(server) {
                 if(!acknowledged){closing.accepting=false;session.unsubscribe();}
                 closing.settle();
               }
-              const graceful=await closePhase(()=>session.connector.shutdown(),CLOSE_EXIT_MS,deadline);
-              const exited=graceful==='done'||graceful==='timeout'&&
-                await closePhase(()=>session.connector.forceShutdown(),CLOSE_FORCE_MS,deadline)==='done';
+              const graceful=pending?'done':await closePhase(()=>session.connector.shutdown(),CLOSE_EXIT_MS,deadline);
+              let status=session.connector.exitStatus();
+              if(!status){
+                await closePhase(async()=>{
+                  try{await session.connector.forceShutdown();}
+                  catch{await session.connector.waitForExit();}
+                },CLOSE_FORCE_MS,deadline);
+                status=session.connector.exitStatus();
+              }
               closing.accepting=false;
               session.unsubscribe();
-              if(exited)session.release();
-              if(!acknowledged||graceful!=='done')return closeFailed(exited);
+              if(!status)return closeFailed();
+              session.release();
+              if(status.code===73)return closeFailed('run');
+              if(('code' in status && status.code!==0)||!acknowledged||graceful!=='done')return closeFailed('bridge');
               if(pending){
                 emit({type:'session.closed',sessionId:input.sessionId});
                 emit({type:'request.completed',requestId:input.requestId});
