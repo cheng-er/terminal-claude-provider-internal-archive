@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import test, {before, beforeEach, after} from 'node:test';
 import {fixture, options} from '../../deploy/test-support.mjs';
@@ -77,8 +79,7 @@ beforeEach(() => {
       disable:()=>{readonlyCalls++;state.row.enabled=false;},remove:()=>{readonlyCalls++;state.row=null;},
       install:({ref})=>{readonlyCalls++;state.row={id,enabled:false,status:'disabled',installation:{identity:{kind:'git'},currentRevision:ref}};}}};
 });
-async function coordinator(){
-  const pid=31001;
+async function coordinator(pid=31001){
   rows.coordinator=[{pid,createdAt:new Date(clock).toISOString(),command:'node coordinator.mjs'}];
   const lease=await fs.promises.open(lock,'wx');
   try{await lease.writeFile(JSON.stringify({pid,token,startedAt:new Date(clock).toISOString()}));}
@@ -117,7 +118,8 @@ test('writer inventory checks both roots and rejects every non-coordinator',asyn
   assert.deepEqual(calls,[spec.install,second,spec.install,second,spec.install,second,spec.install,second]);
 });
 for(const code of ['PROCESS_IDENTITY_CHANGED','COORDINATOR_LOCK_MISMATCH','COORDINATOR_STOP_TIMEOUT']){
-  test('writer guard '+code,async()=>{
+  test('writer guard '+code,async t=>{
+    t.mock.method(process,'kill',()=>true);
     await coordinator();const s=await step(writers),p=await s.plan();
     if(code==='PROCESS_IDENTITY_CHANGED')rows.coordinator[0].createdAt+='different';
     if(code==='COORDINATOR_LOCK_MISMATCH')write(lock,{...read(lock),pid:1234});
@@ -134,6 +136,38 @@ test('changed stop request reports drift without touching the replacement',async
   await rejectCode(()=>s.apply(p),'COORDINATOR_STOP_REQUEST_DRIFT');
   await rejectCode(()=>s.rollback(null,p),'COORDINATOR_STOP_REQUEST_DRIFT');
   assert.deepEqual(hashes(),before);
+});
+test('writer timeout leaves the live coordinator running without termination calls',async t=>{
+  const child=spawn(process.execPath,['-e',`process.on('message', message=>{
+    if(message==='close')process.disconnect();
+    else process.send(message);
+  });process.send('ready');`],{stdio:['ignore','ignore','inherit','ipc'],windowsHide:true});
+  const closed=once(child,'close');
+  t.after(async()=>{if(child.connected)child.send('close');await closed;});
+  assert.equal((await once(child,'message'))[0],'ready');
+  await coordinator(child.pid);
+  deps.sleep=async()=>{clock+=120001;};
+  const s=await step(writers),p=await s.plan();
+  const attempts=t.mock.method(process,'kill',()=>true);
+  assert.deepEqual(await s.apply(p),{ok:false,code:'COORDINATOR_STOP_TIMEOUT'});
+  assert.equal(attempts.mock.callCount(),0);
+  assert.equal(read(lock).pid,child.pid);
+  assert.equal(read(stop).token,token);
+  const reply=once(child,'message');
+  child.send('alive');
+  assert.equal((await Promise.race([reply,closed]))[0],'alive');
+});
+
+test('snapshot rollback keeps its archive while daemon runs and writers rollback pauses',async()=>{
+  const s=await step(snapshot),p=await s.plan(),w=await step(writers),wp=await w.plan();
+  state.running=true;
+  let probes=0;
+  deps.pluginCli.daemonStatus=()=>{probes++;return {localDaemon:'running'};};
+  const result=await s.rollback(null,p);
+  assert.deepEqual([result.ok,result.code,result.legacyFreeze.code],[true,'MAINTENANCE_SNAPSHOT_KEPT','LEGACY_FREEZE_KEPT']);
+  assert.equal(probes,0);
+  await assert.rejects(w.rollback(null,wp),e=>!('code' in e)&&e.pause==='MIGRATION_DAEMON_RUNNING');
+  assert.equal(probes,1);
 });
 for(const code of ['REGISTRY_ACTIVE_OR_UNSAFE','MAINTENANCE_DATA_BLOCKING','MIGRATION_LEGACY_HISTORY_MISSING']){
   test('snapshot guard '+code,async()=>{
