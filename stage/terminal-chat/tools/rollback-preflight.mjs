@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 export function inspectRegistry(directory,frozenEvidence=new Map()){
  const root=path.resolve(directory),result={registry:root,closeTimeout:[],unfinishedTakeover:[],badJson:[],quarantinedEvidence:[]};
  const identity=(file,row)=>({file,acpSessionId:row.acpSessionId??row.key,agentId:row.agentId??row.source?.agentId,terminalId:row.terminalId??row.target?.terminalId??row.source?.terminalId,runId:row.runId??row.target?.runId??row.source?.runId,state:row.state});
- const bindings=new Map(),canonical=new Map(),runs=new Map(),unsettled=new Set();
+ const bindings=new Map(),canonical=new Map(),runs=new Map(),unsettled=new Set(),unsettledDelivery=[];
  let bindingsDigest;
  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
  function walk(dir,quarantined=false){
@@ -28,7 +28,12 @@ export function inspectRegistry(directory,frozenEvidence=new Map()){
     canonical.set(row.terminalId,{row,digest:hash(bytes)});
    }else if(row?.runId&&file==='runs/'+row.runId+'.json')runs.set(row.runId,{row,digest:hash(bytes)});
    if(/^(delivery|delivery-replay)\/[^/]+\.json$/.test(file)&&
-      (!Array.isArray(row?.entries)||row.entries.some(item=>!['delivered','expired','cancelled'].includes(item?.state))))unsettled.add(path.basename(file,'.json'));
+      (!Array.isArray(row?.entries)||row.entries.some(item=>!['delivered','expired','cancelled'].includes(item?.state)))){
+    const runId=path.basename(file,'.json');
+    unsettled.add(runId);
+    unsettledDelivery.push({file,runId,terminalId:row?.terminalId,
+     states:Array.isArray(row?.entries)?[...new Set(row.entries.filter(item=>!['delivered','expired','cancelled'].includes(item?.state)).map(item=>typeof item?.state==='string'?item.state:'invalid'))]:['invalid-entries']});
+   }
    if(row?.pendingSessionStart)result.unfinishedTakeover.push({...identity(file,row),reasons:['pending-session-start']});
    if(!file.startsWith('managed/')&&!file.startsWith('takeover/'))continue;
    if(!row||typeof row!=='object'||Array.isArray(row)||typeof row.state!=='string'){result.badJson.push({file,error:'Invalid managed/takeover record shape'});continue;}
@@ -63,10 +68,12 @@ export function inspectRegistry(directory,frozenEvidence=new Map()){
  }
  if(frozen.length)result.frozenLegacy=frozen;
  if(blocked.length)result.unverifiedLegacy=blocked;
+ if(unsettledDelivery.length)result.unsettledDelivery=unsettledDelivery;
  result.counts={closeTimeout:result.closeTimeout.length,unfinishedTakeover:result.unfinishedTakeover.length,
   badJson:result.badJson.length,quarantinedEvidence:result.quarantinedEvidence.length};
  if(blocked.length)result.counts.unverifiedLegacy=blocked.length;
- result.safe=!blocked.length&&!result.closeTimeout.length&&!result.unfinishedTakeover.length&&!result.badJson.length;
+ if(unsettledDelivery.length)result.counts.unsettledDelivery=unsettledDelivery.length;
+ result.safe=!blocked.length&&!unsettledDelivery.length&&!result.closeTimeout.length&&!result.unfinishedTakeover.length&&!result.badJson.length;
  return result;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
