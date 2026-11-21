@@ -6,7 +6,6 @@ import {CLOSE_FORCE_MS} from '../shared/close-budgets.mjs';
 
 const windowsGuardProgram=String.raw`
 $ErrorActionPreference='Stop'
-$roots=@{}
 function Children($parent,$parentBorn) {
  $valid=$true
  $rows=Get-CimInstance Win32_Process -Filter ("ParentProcessId="+$parent.Id) -Property ProcessId,CreationDate,CommandLine,ExecutablePath
@@ -30,65 +29,41 @@ function Children($parent,$parentBorn) {
  }
  return $valid
 }
-while($line=[Console]::ReadLine()){
- try{
-  $op=$line | ConvertFrom-Json
-  $key=[string]$op.pid
-  switch($op.action){
-   'hold' {
-    $p=[Diagnostics.Process]::GetProcessById($op.pid)
-    $null=$p.Handle
-    $row=Get-CimInstance Win32_Process -Filter ("ProcessId="+$op.pid) -Property ParentProcessId
-    if($row.ParentProcessId -ne $op.parent){$p.Dispose();throw 'identity'}
-    $roots[$key]=@{process=$p;born=$p.StartTime.ToUniversalTime()}
-   }
-   'sweep' {if(!$roots.ContainsKey($key) -or !(Children $roots[$key].process $roots[$key].born)){throw 'identity'}}
-   'release' {if($roots.ContainsKey($key)){$roots[$key].process.Dispose();$roots.Remove($key)}}
-  }
-  [Console]::WriteLine('ok')
- }catch{[Console]::WriteLine('unverified')}
-}
+try{
+ $root=[Diagnostics.Process]::GetProcessById([int]$env:TERMINAL_CHAT_BRIDGE_PID)
+ $null=$root.Handle
+ $row=Get-CimInstance Win32_Process -Filter ("ProcessId="+$root.Id) -Property ParentProcessId
+ if($row.ParentProcessId -ne [int]$env:TERMINAL_CHAT_PROVIDER_PID){exit 1}
+ $born=$root.StartTime.ToUniversalTime()
+ [Console]::WriteLine('pinned')
+ $null=[Console]::ReadLine()
+ if(!(Children $root $born)){exit 1}
+}finally{if($root){$root.Dispose()}}
 `;
 
-let windowsGuard;
 function windowsRoot(){
   const root=process.env.SystemRoot||process.env.windir;
   if(!root||!path.isAbsolute(root))throw Object.assign(Error('DIRECT_MCP_BRIDGE_CLOSE_FAILED'),{code:'DIRECT_MCP_BRIDGE_CLOSE_FAILED'});
   return root;
 }
 function pinWindowsBridge(child){
-  if(!windowsGuard){
-    const root=windowsRoot();
-    const monitor=spawn(path.join(root,'System32','WindowsPowerShell','v1.0','powershell.exe'),
-      ['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(windowsGuardProgram,'utf16le').toString('base64')],
-      {stdio:['pipe','pipe','ignore'],env:{...process.env,SystemRoot:root},windowsHide:true});
-    const pending=[];
-    const guard={users:0,closed:false,monitor,command(action,pid){
-      if(guard.closed)return Promise.resolve(false);
-      return new Promise(resolve=>{
-        pending.push(resolve);
-        monitor.stdin.write(JSON.stringify({action,pid,parent:process.pid})+'\n');
-      });
-    }};
-    const lost=()=>{
-      guard.closed=true;
-      if(windowsGuard===guard)windowsGuard=undefined;
-      for(const resolve of pending.splice(0))resolve(false);
-    };
-    readline.createInterface({input:monitor.stdout}).on('line',line=>pending.shift()?.(line==='ok'));
-    monitor.once('error',lost);monitor.once('exit',lost);monitor.stdin.on('error',lost);
-    windowsGuard=guard;
-  }
-  const guard=windowsGuard;
-  guard.users++;
-  const ready=guard.command('hold',child.pid);
-  return {ready,sweep:()=>guard.command('sweep',child.pid),pinned:()=>!guard.closed,async release(){
-    await guard.command('release',child.pid);
-    if(--guard.users===0){
-      if(windowsGuard===guard)windowsGuard=undefined;
-      guard.monitor.stdin.end();
-    }
-  }};
+  const root=windowsRoot();
+  const monitor=spawn(path.join(root,'System32','WindowsPowerShell','v1.0','powershell.exe'),
+    ['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(windowsGuardProgram,'utf16le').toString('base64')],
+    {stdio:['pipe','pipe','ignore'],windowsHide:true,env:{...process.env,SystemRoot:root,
+      TERMINAL_CHAT_BRIDGE_PID:String(child.pid),TERMINAL_CHAT_PROVIDER_PID:String(process.pid)}});
+  const pin=Promise.withResolvers();
+  const lines=readline.createInterface({input:monitor.stdout});
+  lines.once('line',line=>pin.resolve(line==='pinned'));
+  const completion=new Promise(resolve=>{
+    monitor.once('error',()=>{pin.resolve(false);resolve(false);});
+    monitor.once('close',code=>{pin.resolve(false);resolve(code===0);});
+  });
+  monitor.stdin.on('error',()=>pin.resolve(false));
+  return {ready:pin.promise,pinned:()=>monitor.exitCode===null && monitor.signalCode===null,
+    sweep(){monitor.stdin.end();return completion;},
+    release(){monitor.kill();return completion;},
+  };
 }
 
 async function unixProcessRows(args){
