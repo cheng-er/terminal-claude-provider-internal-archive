@@ -34,6 +34,9 @@ function setup(t,operation='migrate-plugin'){
     row.installation={identity:{kind:'git',remote:s.remote,pluginPath:s.pluginPath},currentRevision:'b'.repeat(40)};
     Object.assign(row,{source:'git',remote:s.remote,commit:row.installation.currentRevision});
   }
+  const config=JSON.parse(fs.readFileSync(s.config));
+  config.agents.providers=structuredClone(providers);
+  fs.writeFileSync(s.config,JSON.stringify(config));
   const calls=[];
   const deps={pluginCli:{
     async list(){calls.push('list');return [row];},
@@ -43,6 +46,12 @@ function setup(t,operation='migrate-plugin'){
     return classification;
   }};
   return {s,deps,row,providers,classification,calls};
+}
+
+function editProviders(s,edit){
+  const file=path.join(s.home,'config.json'),config=JSON.parse(fs.readFileSync(file));
+  edit(config.agents.providers);
+  fs.writeFileSync(file,JSON.stringify(config));
 }
 
 for(const [field,bad] of Object.entries({operation:'install',home:'relative',commit:'A'.repeat(40),remote:'git://host',pluginPath:'a/../b',rollbackArtifact:{path:'relative',sha256:'f'.repeat(64)},protectedPaths:['relative'],stateRoot:'state',liveDirectoryPlugin:'provider',evidence:'evidence'})){
@@ -81,9 +90,9 @@ const changes=[
   ['update kind','PLUGIN_STATE_UNEXPECTED',({row})=>row.installation.identity.kind='directory'],
   ['update remote','PLUGIN_STATE_UNEXPECTED',({row})=>row.installation.identity.remote+='different'],
   ['update revision','PLUGIN_ALREADY_AT_COMMIT',({s,row})=>row.installation.currentRevision=s.commit,'no-op'],
-  ['override extra','PROVIDER_OVERRIDE_DRIFT',({providers:p})=>p['terminal-claude'].env.extra=true],
-  ['override changed','PROVIDER_OVERRIDE_DRIFT',({providers:p})=>p['terminal-claude'].command.reverse()],
-  ['update override','PROVIDER_OVERRIDE_DRIFT',({providers:p})=>p['terminal-claude']=null],
+  ['override extra','PROVIDER_OVERRIDE_DRIFT',({s})=>editProviders(s,p=>p['terminal-claude'].env.extra=true)],
+  ['override changed','PROVIDER_OVERRIDE_DRIFT',({s})=>editProviders(s,p=>p['terminal-claude'].command.reverse())],
+  ['update override','PROVIDER_OVERRIDE_DRIFT',({s})=>editProviders(s,p=>p['terminal-claude']=null)],
   ['missing rollback','ROLLBACK_ARTIFACT_INVALID',({s})=>fs.unlinkSync(s.rollbackArtifact.path)],
   ['changed rollback','ROLLBACK_ARTIFACT_INVALID',({s})=>fs.appendFileSync(s.rollbackArtifact.path,'x')],
   ['existing transaction','EVIDENCE_NOT_FRESH',({s})=>fs.writeFileSync(path.join(s.evidence,'migration-transaction.json'),JSON.stringify({operation:s.operation}))]
@@ -110,14 +119,14 @@ test('independent native and project errors aggregate without private details',a
   assert.deepEqual(codes,[...codes].sort());
   assert.ok(codes.includes('PASEO_CLI_FAILED')&&codes.includes('ROLLBACK_ARTIFACT_INVALID'));
   for(const detail of ['ENOENT','UNKNOWN'])assert.ok(r.blockers.some(b=>b.code==='PREFLIGHT_IO_ERROR'&&b.detail===detail));
-  assert.ok(!JSON.stringify(r).includes(s.rehearsalRoot));
+  assert.ok(!JSON.stringify(r).includes(path.basename(s.rehearsalRoot)));
 });
 test('review binds each observed input and preserves canonical key order',async t=>{
-  const {s,deps,row,classification,providers}=setup(t),m=await api();
+  const {s,deps,row,classification}=setup(t),m=await api();
   const preview=()=>m.migrationPreview(s,deps);
   let last=await preview();
   for(const [key,change] of [
-    ['spec',()=>s.commit='e'.repeat(40)],['plugin',()=>row.name='Changed'],['providers',()=>providers.other.label='changed'],
+    ['spec',()=>s.commit='e'.repeat(40)],['plugin',()=>row.name='Changed'],['providers',()=>editProviders(s,p=>p.other.label='changed')],
     ['registry',()=>fs.writeFileSync(path.join(s.registry,'marker'),'changed')],['classify',()=>classification.counts.OTHER=0],
     ['rollbackArtifact',()=>{fs.writeFileSync(s.rollbackArtifact.path,'new');s.rollbackArtifact.sha256=sha('new');}]
   ]){
@@ -176,4 +185,42 @@ test('a project fail code need not contain an underscore',async t=>{
   const {s,deps}=setup(t),m=await api();
   deps.classify=()=>{throw Object.assign(Error('BLOCKED'),{code:'BLOCKED'});};
   assert.ok((await m.migrationPreflight(s,deps)).blockers.some(b=>b.code==='BLOCKED'));
+});
+
+test('CLI content is informational when provider names match',async t=>{
+  const {s,deps,providers}=setup(t),m=await api();
+  providers['terminal-claude']={masked:'[redacted]'};
+  const result=await m.migrationPreflight(s,deps);
+  assert.deepEqual(result.blockers,[]);
+});
+for(const side of ['cli','disk'])test('provider names must agree with '+side+' extra key',async t=>{
+  const {s,deps,providers}=setup(t),m=await api();
+  if(side==='cli')providers.additional={};
+  else editProviders(s,p=>p.additional={});
+  assert.ok((await m.migrationPreflight(s,deps)).blockers.some(b=>b.code==='PROVIDER_OVERRIDE_DRIFT'));
+});
+test('inputs bind raw home config bytes and the canonical unredacted providers',async t=>{
+  const {s,deps,providers}=setup(t,'update-plugin'),m=await api();
+  const actual=path.join(s.home,'config.json');
+  s.config=path.join(s.state,'unused-config.json');
+  providers.other.token='[redacted]';
+  editProviders(s,p=>p.other.token='private-original');
+  const bytes=fs.readFileSync(actual), expected=m.migrationReviewHash(JSON.parse(bytes).agents.providers);
+  const a=await m.migrationPreview(s,deps);
+  assert.equal(a.inputs.providers,expected);
+  assert.equal(a.inputs.configSha256,sha(bytes));
+  fs.appendFileSync(actual,'\r\n');
+  const b=await m.migrationPreview(s,deps);
+  assert.equal(b.inputs.providers,expected);
+  assert.equal(b.inputs.configSha256,sha(fs.readFileSync(actual)));
+  assert.notEqual(a.reviewHash,b.reviewHash);
+  assert.ok(!JSON.stringify(b).includes('private-original'));
+});
+test('linked home config blocks even with safe CLI output and a separate spec.config',async t=>{
+  const {s,deps,calls}=setup(t,'update-plugin'),m=await api();
+  s.config=path.join(s.state,'unused-config.json');
+  fs.linkSync(path.join(s.home,'config.json'),path.join(s.state,'other-name'));
+  const r=await m.migrationPreflight(s,deps);
+  assert.ok(r.blockers.some(b=>b.code==='LINK_FORBIDDEN'));
+  assert.ok(calls.includes('agents.providers'));
 });
