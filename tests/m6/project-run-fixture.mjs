@@ -7,7 +7,7 @@ import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
 
-export async function projectRun(directory,{hiddenTerminal=false,sid='terminal-'+randomUUID(),agentId=randomUUID()}={}){
+export async function projectRun(directory,{hiddenTerminal=false,starting=false,onCreate,sid='terminal-'+randomUUID(),agentId=randomUUID()}={}){
  const terminalId=randomUUID(),workspaceId='project',uuid=randomUUID();
  const runtime={hiddenTerminal,managedEnabled:true,url:'ws://127.0.0.1:1/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
  const agent={id:agentId,provider:'terminal-claude',workspaceId,cwd:directory,persistence:{sessionId:sid}};
@@ -23,7 +23,7 @@ export async function projectRun(directory,{hiddenTerminal=false,sid='terminal-'
  let creates=0;
  const terminalWorkspaceId=hiddenTerminal?'background':workspaceId;
  const client={createWorkspace:async()=>({workspace:{id:'background'}}),fetchAgent:async()=>({agent}),createTerminal:async(_cwd,_name,_unused,args)=>{
-  assert.equal(args.workspaceId,terminalWorkspaceId);creates++;return {terminal:{id:terminalId}};
+  assert.equal(args.workspaceId,terminalWorkspaceId);creates++;await onCreate?.(terminalId);return {terminal:{id:terminalId}};
  },renameTerminal:async()=>({})};
  const terminals=[{id:terminalId,workspaceId:terminalWorkspaceId}];
  const tick=()=>owner.tick(client,terminals,state,save);
@@ -37,8 +37,10 @@ export async function projectRun(directory,{hiddenTerminal=false,sid='terminal-'
   await fs.writeFile(event.transcript_path,'');
   const registration=await register(JSON.stringify(event),env);
   assert.ok(registration.staged||registration.written);
-  await tick();
-  assert.equal(state.bindings[terminalId].managed,true);
+  if(!starting){
+   await tick();
+   assert.equal(state.bindings[terminalId].managed,true);
+  }
   return {file,intentFile,runtime,owner,env,event,client,tick,intent,state,save,terminals,creates:()=>creates};
  }catch(error){await owner.drain();throw error;}
 }

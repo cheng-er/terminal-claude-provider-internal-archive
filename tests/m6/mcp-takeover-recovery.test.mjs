@@ -9,12 +9,14 @@ import {createNativeMcpCoordinator} from '../../stage/terminal-chat/native-mcp-c
 import {recoveryLease,issueMcpOpen} from '../../stage/terminal-chat/recovery-access.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {nativeRunStatus} from '../../stage/terminal-chat/native-run-guard.mjs';
-import {hiddenRun} from './hidden-retention-fixture.mjs';
+import {projectRun} from './project-run-fixture.mjs';
 
 test('failed MCP binding publication keeps the prior binding and refuses the unpublished route without a receipt',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'mcp-publication-'));
  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
- const {binding}=await hiddenRun(directory,{ended:false}),{acpSessionId:sid,agentId:actor}=binding;
+ const run=await projectRun(directory,{hiddenTerminal:true});
+ await run.owner.drain();
+ const binding=JSON.parse(await fs.readFile(run.file)),{acpSessionId:sid,agentId:actor}=binding;
  const file=path.join(directory,'managed',sid+'.json'),bootToken=randomUUID(),url='ws://127.0.0.1:1/ws';
  const privateRoot=path.join(os.tmpdir(),'mcp-config-'+randomUUID());
  await atomicJson(path.join(directory,'coordinator.lock'),{pid:process.pid,token:bootToken});

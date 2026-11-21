@@ -1,3 +1,4 @@
+import {projectRun} from './project-run-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -9,7 +10,6 @@ import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
 import {recoveryLease,accessPath} from '../../stage/terminal-chat/recovery-access.mjs';
 import {nativeRunStatus} from '../../stage/terminal-chat/native-run-guard.mjs';
 import {createNativeMcpPrivateStore} from '../../stage/terminal-chat/native-mcp-private-config.mjs';
-import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const bookkeepingLease=async(...args)=>(await import('../../stage/terminal-chat/recovery-access.mjs')).bookkeepingLease(...args);
@@ -23,7 +23,7 @@ async function fixture(){
  return {directory,sid,context:{directory,sessionId:sid}};
 }
 async function mcpReceipt(f,extra={}){
- const attemptId=randomUUID(),row={version:1,channel:'mcp',attemptId,sessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1,generation:'open:1',requestRef:'req-'+randomUUID(),httpMethod:'POST',rpcMethod:'initialize',ownerPid:process.pid,phase:'in-flight',startedAt:new Date().toISOString(),...extra};
+ const attemptId=randomUUID(),row={version:1,channel:'mcp',attemptId,sessionId:f.sid,agentId:'actor',runId:f.runId??'run-one',epoch:f.epoch??1,generation:'open:1',requestRef:'req-'+randomUUID(),httpMethod:'POST',rpcMethod:'initialize',ownerPid:process.pid,phase:'in-flight',startedAt:new Date().toISOString(),...extra};
  await fs.writeFile(path.join(f.directory,'native-send-receipts',f.sid,attemptId+'.json'),JSON.stringify(row));
  return row;
 }
@@ -31,12 +31,16 @@ const complete=async(f,row)=>fs.writeFile(path.join(f.directory,'native-send-rec
 const deadPid=()=>spawnSync(process.execPath,['-e',''],{windowsHide:true}).pid;
 
 async function boundBridge(f){
- const runtime={nativeMcpPrivateRoot:path.join(f.directory,'private')};
+ const run=await projectRun(f.directory,{hiddenTerminal:true,sid:f.sid,agentId:'actor'});
+ await run.owner.drain();
+ const binding=JSON.parse(await fs.readFile(run.file));
+ f.runId=binding.runId;f.epoch=binding.epoch;
+ const runtime={...run.runtime,nativeMcpPrivateRoot:path.join(f.directory,'private')};
  const store=await createNativeMcpPrivateStore({directory:f.directory,privateRoot:runtime.nativeMcpPrivateRoot});
- const owner={agentId:'actor',sessionId:f.sid,runId:'run-one',epoch:1,generation:randomUUID()};
+ const owner={agentId:binding.agentId,sessionId:f.sid,runId:binding.runId,epoch:binding.epoch,generation:randomUUID()};
  const runConfig=await store.createRunConfig({owner,serverName:'paseo',localUrl:'http://127.0.0.1:9/native-mcp/abc12345',existingServerNames:[]});
- const options=defaults(),binding={v:1,agentId:owner.agentId,acpSessionId:f.sid,runId:owner.runId,epoch:owner.epoch,state:'running',effectiveOptions:options,nativeMcpLaunchContext:{version:1,runConfig,openGeneration:'open:1'}};
- const intent={agentId:owner.agentId,acpSessionId:f.sid,pendingOptions:options,recoveryRequired:true};
+ const options=binding.effectiveOptions;binding.nativeMcpLaunchContext={version:1,runConfig,openGeneration:'open:1'};
+ const intent={...run.intent,recoveryRequired:true};
  const file=path.join(f.directory,'managed',f.sid+'.json'),intentFile=path.join(f.directory,'intents',f.sid+'.json');
  await fs.writeFile(file,JSON.stringify(binding));await fs.writeFile(intentFile,JSON.stringify(intent));
  await fs.writeFile(path.join(f.directory,'coordinator.lock'),JSON.stringify({pid:process.pid,token:'replacement-coordinator'}));
@@ -104,7 +108,7 @@ test('a live in-flight MCP call does not block intent save, access touch or bind
  assert.ok(access.accessedAt>0);
  bridge.lastTouch=0;
  const binding=await bridge.binding();
- assert.equal(binding.runId,'run-one');
+ assert.equal(binding.runId,row.runId);
  bridge.promptRestartRequest='inflight-resume';
  await bridge.finishPrompt();
  assert.equal(nativeRunStatus(f.context)[0].phase,'in-flight');
@@ -144,20 +148,18 @@ test('dead-owner and non-MCP pending receipts still fence daily bookkeeping',asy
 });
 
 test('unknown receipts remain blocking for the run-change lease and the full recovery lease',async()=>{
- const f=await fixture(),{bridge}=await boundBridge(f),row=await mcpReceipt(f,{phase:'unknown'});
+ const f=await fixture(),{bridge,binding}=await boundBridge(f),row=await mcpReceipt(f,{phase:'unknown'});
  await assert.rejects(()=>recoveryLease(f.directory,f.sid,async()=>{}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  await assert.rejects(()=>bookkeepingLease(f.directory,f.sid,async()=>{}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
- const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}});
- const binding={acpSessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1};
+ const owner=new ManagedOwner({directory:f.directory,runtime:{hiddenTerminal:true},log(){}});
  assert.throws(()=>owner.scheduleStop({},binding,[],{bindings:{}},async()=>{},binding,'unused'),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  await assert.rejects(()=>owner.start({},binding,'unused'),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  await bridge.save();
-
  assert.deepEqual(nativeRunStatus(f.context),[row]);
 });
 test('owner start keeps the run-change fence for in-flight MCP calls',async()=>{
  const f=await fixture();await mcpReceipt(f);
- const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}});
+ const owner=new ManagedOwner({directory:f.directory,runtime:{hiddenTerminal:true},log(){}});
  const binding={acpSessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1};
  await assert.rejects(()=>owner.start({},binding,'unused'),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
 });
@@ -165,7 +167,7 @@ test('owner start keeps the run-change fence for in-flight MCP calls',async()=>{
 test('a coordinator tick defers a pending start instead of marking it start-failed',async()=>{
  const f=await fixture();await mcpReceipt(f);
  const agentId='actor',events=[];await fs.writeFile(path.join(f.directory,'intents',f.sid+'.json'),JSON.stringify({agentId,acpSessionId:f.sid}));
- const owner=new ManagedOwner({directory:f.directory,runtime:{},log:(event,details)=>events.push({event,details})});
+ const owner=new ManagedOwner({directory:f.directory,runtime:{hiddenTerminal:true},log:(event,details)=>events.push({event,details})});
  owner.nextCleanup=Infinity;
  let started=false;owner.start=async()=>{started=true;};
  const agent={id:agentId,provider:'terminal-claude',cwd:f.directory,workspaceId:'workspace',persistence:{sessionId:f.sid}};
@@ -177,7 +179,7 @@ test('a coordinator tick defers a pending start instead of marking it start-fail
 
 test('a live in-flight MCP call defers the physical stop and leaves the receipt in place',async()=>{
  const f=await fixture();await mcpReceipt(f);
- const owner=new ManagedOwner({directory:f.directory,runtime:{},log(){}}),binding={acpSessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1},file=path.join(f.directory,'managed',f.sid+'.json');
+ const owner=new ManagedOwner({directory:f.directory,runtime:{hiddenTerminal:true},log(){}}),binding={acpSessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1},file=path.join(f.directory,'managed',f.sid+'.json');
  await fs.writeFile(file,JSON.stringify({v:1,...binding,state:'running',terminalId:'term-1'}));
  await bookkeepingLease(f.directory,f.sid,async lease=>{
   owner.scheduleStop({},binding,[],{bindings:{}},async()=>{},{agentId:'actor',acpSessionId:f.sid},file,true,{lease});

@@ -1,14 +1,26 @@
 import os from 'node:os';import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';import {execFile} from 'node:child_process';import {promisify} from 'node:util';import {pathToFileURL} from 'node:url';
-import {atomicJson,writeRegistration} from '../../stage/terminal-chat/registration.mjs';import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
+import {projectRun} from './project-run-fixture.mjs';
+import {atomicJson,registrationPath,writeRegistration} from '../../stage/terminal-chat/registration.mjs';
 const run=promisify(execFile),work=path.resolve(import.meta.dirname,'../..'),coordinator=path.join(work,'stage/terminal-chat/coordinator.mjs');
 async function scenario(t,disconnect=false,version='0.16.2'){
- const directory=await fs.mkdtemp(path.join(os.tmpdir(),'coordinator-flow-')),calls=path.join(directory,'calls.ndjson'),options=defaults(),terminals=[{id:'healthy-terminal',workspaceId:'workspace',name:'healthy'},{id:'new-terminal',workspaceId:'workspace',name:'new'}],agents={};
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'coordinator-flow-')),calls=path.join(directory,'calls.ndjson');
  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
- for(const name of ['bad','healthy']){const sid='terminal-'+name,b={agentId:name,acpSessionId:sid,runId:name+'-run',epoch:1,terminalId:name==='healthy'?'healthy-terminal':'bad-terminal',cwd:directory,workspaceId:'workspace',state:'starting',effectiveOptions:options,pendingOptions:options};agents[name]={id:name,provider:'terminal-claude',persistence:{sessionId:sid},cwd:directory,workspaceId:name==='bad'?'wrong-project':'workspace'};await atomicJson(path.join(directory,'managed',sid+'.json'),b);await atomicJson(path.join(directory,'intents',sid+'.json'),{agentId:name,acpSessionId:sid,pendingOptions:options,...(name==='bad'?{takeoverRequest:'request'}:{})});if(name==='healthy')await writeRegistration(directory,{v:1,terminalId:b.terminalId,runId:b.runId,sessionId:randomUUID(),managedAgentId:name,managedSessionId:sid,workspaceId:'workspace',cwd:directory,ended:false,generation:1,startId:'healthy-start',event:'SessionStart',updatedAt:new Date().toISOString(),transcriptPath:path.join(directory,'healthy.jsonl')});}
+ const terminals=[{id:'new-terminal',workspaceId:'workspace',name:'new'}],agents={};
+ let runtime;
+ for(const name of ['bad','healthy']){
+  const f=await projectRun(directory,{hiddenTerminal:true,starting:name==='healthy',sid:'terminal-'+name,agentId:name});
+  await f.owner.drain();
+  agents[name]=(await f.client.fetchAgent()).agent;
+  terminals.push(...f.terminals);
+  runtime=f.runtime;
+  if(name==='bad')await fs.writeFile(registrationPath(directory,f.env.PASEO_TERMINAL_ID),'{');
+ }
  await writeRegistration(directory,{v:1,terminalId:'new-terminal',runId:'new-run',sessionId:randomUUID(),workspaceId:'workspace',cwd:directory,ended:false,generation:1,startId:'new-start',event:'SessionStart',updatedAt:new Date().toISOString(),transcriptPath:path.join(directory,'new.jsonl')});
  await writeRegistration(directory,{v:1,terminalId:'ended-terminal',runId:'ended-run',sessionId:randomUUID(),workspaceId:'workspace',cwd:directory,ended:true,generation:1,startId:'end-start',event:'SessionEnd',updatedAt:new Date().toISOString(),transcriptPath:path.join(directory,'ended.jsonl')});
- await atomicJson(path.join(directory,'bindings.json'),{v:1,bindings:{'ended-terminal':{agentId:'legacy-ended',runId:'ended-run',workspaceId:'workspace',endObservedAt:Date.now()-4000}}});
- await atomicJson(path.join(directory,'terminal-chat-runtime.json'),{managedEnabled:true,claudePath:process.execPath,claudeArgs:[]});const fixture=path.join(directory,'fixture.json');await atomicJson(fixture,{calls,terminals,agents,disconnect,version});
+ const bindingsFile=path.join(directory,'bindings.json'),state=JSON.parse(await fs.readFile(bindingsFile,'utf8'));
+ state.bindings['ended-terminal']={agentId:'legacy-ended',runId:'ended-run',workspaceId:'workspace',endObservedAt:Date.now()-4000};
+ await atomicJson(bindingsFile,state);
+ await atomicJson(path.join(directory,'terminal-chat-runtime.json'),{...runtime,claudeArgs:[]});const fixture=path.join(directory,'fixture.json');await atomicJson(fixture,{calls,terminals,agents,disconnect,version});
  const child=await run(process.execPath,['--import',pathToFileURL(path.join(import.meta.dirname,'coordinator-flow-preload.mjs')).href,coordinator,'--registry',directory,'--url','ws://127.0.0.1:1/ws','--once'],{env:{...process.env,NODE_OPTIONS:'',M6_COORDINATOR_FLOW_FIXTURE:fixture},windowsHide:true,timeout:15000});assert.equal(child.stderr,'');
  const events=(await fs.readFile(calls,'utf8')).split('\n').filter(Boolean).map(JSON.parse),logs=[];for(const name of await fs.readdir(directory))if(/^terminal-chat-coordinator-\d+\.ndjson$/.test(name))logs.push(...(await fs.readFile(path.join(directory,name),'utf8')).split('\n').filter(Boolean).map(JSON.parse));return {directory,events,logs,read:name=>fs.readFile(path.join(directory,name),'utf8').then(JSON.parse)};
 }
