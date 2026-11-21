@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {wrapFakeCli} from './m6-cli-admission-fixture.mjs';
 import {captureNativeCliPin,runObservedNativeCli} from '../stage/terminal-chat/native-cli-admission.mjs';
 import {nativeRunStatus,withNativeRunChange} from '../stage/terminal-chat/native-run-guard.mjs';
-const root=fsSync.mkdtempSync(path.join(os.tmpdir(),'m6-b-admission-'));test.after(()=>fs.rm(root,{recursive:true,force:true}));let seq=0;const observerURL=new URL('../stage/terminal-chat/native-cli-admission.mjs',import.meta.url).href;
+const root=fsSync.mkdtempSync(path.join(os.tmpdir(),'m6-b-admission-'));test.after(()=>fs.rm(root,{recursive:true,force:true,maxRetries:30,retryDelay:100}));let seq=0;const observerURL=new URL('../stage/terminal-chat/native-cli-admission.mjs',import.meta.url).href;
 async function exists(f){try{await fs.access(f);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}}
 async function until(check,ms=10000){const end=Date.now()+ms;while(!await check()){if(Date.now()>end)throw Error('Test barrier timeout');await new Promise(r=>setTimeout(r,10));}}
 function alive(pid){try{process.kill(pid,0);return true;}catch(e){if(e.code==='ESRCH')return false;throw e;}}

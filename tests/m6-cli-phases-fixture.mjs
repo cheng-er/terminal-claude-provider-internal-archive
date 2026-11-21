@@ -9,7 +9,7 @@ import {captureNativeCliPin,runObservedNativeCli} from '../stage/terminal-chat/n
 import {nativeRunStatus} from '../stage/terminal-chat/native-run-guard.mjs';
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-b-rework2-phases-')),evidence=[];
-const cleanupRoot=()=>fs.rmSync(root,{recursive:true,force:true});
+const cleanupRoot=()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:20,retryDelay:100});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const barrier=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 async function until(check,ms=6000){const end=Date.now()+ms;while(!check()){if(Date.now()>end)throw Error('Fixture barrier timed out');await pause(10);}}

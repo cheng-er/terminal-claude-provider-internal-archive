@@ -8,7 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {projectRun} from './project-run-fixture.mjs';
 
 const tempDirs=[];
-after(()=>{for(const d of tempDirs)fs.rmSync(d,{recursive:true,force:true});});
+after(()=>{for(const d of tempDirs)fs.rmSync(d,{recursive:true,force:true,maxRetries:20,retryDelay:100});});
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function waitFor(fn,ms=8000){const end=Date.now()+ms;while(Date.now()<end){const value=await fn();if(value)return value;await pause(25);}throw Error('inflight bridge wait timed out');}
 const put=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+randomUUID()+'.tmp';fs.writeFileSync(temp,JSON.stringify(value));fs.renameSync(temp,file);};
