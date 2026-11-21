@@ -100,3 +100,19 @@ for(const action of ['deleted','archived'])test(action+' agent closes its hidden
  assert.equal(live,false);assert.match(input,/\/exit/);
  assert.equal((await read(f.file)).state,'archived');assert.deepEqual(await fs.readFile(file),before);
 });
+test('an already open managed session rejects a prompt when its legacy operation is unfinished',async t=>{
+ const row=legacyCases[0][2],f=await fixture(t,true,{sid:row.key,agentId:row.source.agentId});
+ const {ManagedBridge}=await import('../../stage/terminal-chat/managed-bridge.mjs');
+ const runtimeFile=path.join(f.directory,'runtime.json');await atomicJson(runtimeFile,f.runtime);
+ const bridge=new ManagedBridge({directory:f.directory,runtimeFile,log(){}});
+ const original=process.env.PASEO_AGENT_ID;process.env.PASEO_AGENT_ID=f.binding.agentId;
+ try{await bridge.open(row.key,f.directory,true,{});}finally{
+  if(original===undefined)delete process.env.PASEO_AGENT_ID;else process.env.PASEO_AGENT_ID=original;
+ }
+ await atomicJson(path.join(f.directory,'coordinator.lock'),{pid:process.pid,token:'already-open'});
+ bridge.booted=true;
+ const file=path.join(f.directory,'takeover',row.key+'.json');await atomicJson(file,row);
+ const before=await fs.readFile(file);
+ await assert.rejects(()=>bridge.binding({forPrompt:true}),{code:'TYPE'});
+ assert.deepEqual(await fs.readFile(file),before);
+});
