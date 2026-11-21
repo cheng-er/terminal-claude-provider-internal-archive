@@ -1,10 +1,12 @@
 import {buildPromptText} from './attachments.mjs';
 import {localCommand} from './local-command.mjs';
 import {userContentText} from './pasted-content.mjs';
+import {normalizeForReceipt, TEXT_VERSION} from './prompt-text.mjs';
 
 export const EXACT_RECEIPT = 3;
 const WRAPPED_RECEIPT = 2;
 const MISSING_ZWSP_RECEIPT = 1;
+export const NORMALIZED_RECEIPT = 1;
 const wrapOpen = '<pasted_content id="';
 const internalText = /^\s*<(?:local-command(?:-[\w-]+)?|command-name|command-message|command-args|system-reminder|artifact-content|paseo-system|teammate-message|task-notification|notification|bash-[\w-]+|user-prompt-submit-hook)[\s>]|^\s*\[Request interrupted/i;
 
@@ -67,6 +69,20 @@ export function deliveryReceiptRank(entry, receipt) {
   if (receipt.raw === entry.body) return EXACT_RECEIPT;
   if (!receipt.hasUserText) return 0;
   if (receipt.decoded === entry.body) return WRAPPED_RECEIPT;
+  if (entry.textVersion === TEXT_VERSION) {
+    if (/^\s*\//.test(entry.body)) return 0;
+    let expected = entry.body;
+    let observed = [receipt.raw, receipt.decoded].filter(text => typeof text === 'string');
+    if (entry.image || entry.attachmentPaths?.length) {
+      if (!Array.isArray(entry.attachmentPaths) || !entry.attachmentPaths.length) return 0;
+      const suffix = '\n' + buildPromptText('', entry.attachmentPaths);
+      if (!expected.endsWith(suffix)) return 0;
+      expected = expected.slice(0, -suffix.length);
+      observed = observed.filter(text => text.endsWith(suffix)).map(text => text.slice(0, -suffix.length));
+    }
+    const target = normalizeForReceipt(expected);
+    return observed.some(text => normalizeForReceipt(text) === target) ? NORMALIZED_RECEIPT : 0;
+  }
   if (entry.human !== true || !entry.body.includes('\u200B') || /^\s*\//.test(entry.body)) return 0;
 
   let expected = entry.body;
