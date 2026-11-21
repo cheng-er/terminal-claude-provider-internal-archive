@@ -255,3 +255,60 @@ test('existing invalid journal cannot become a fresh transaction',async t=>{
   await assert.rejects(apply(),{code:'MIGRATION_JOURNAL_INCOMPLETE'});
   assert.deepEqual(evidence(f.spec),before);assert.equal(f.calls.length,n);
 });
+
+test('persist full restore and pass disk plans to fresh step instances',async t=>{
+  const f=setup(t),{preview,stepFactory}=await f.prepare(),name='export-settings';
+  const bytes=Buffer.from([0,254,255]).toString('base64'),restore={files:[{existed:true,beforeBase64:bytes}]};
+  const summary={name},planned={summary,digest:m.migrationReviewHash(summary),restore,extra:['kept']};
+  const expected=structuredClone(planned),boom=Error('restart');
+  let done=false;
+  function factory(first){
+    return (key,ctx)=>key!==name?stepFactory(key,ctx):{
+      name,plan(){assert.ok(first);return planned;},
+      apply(plan){
+        assert.deepEqual(plan,expected);
+        assert.deepEqual(f.read().steps[0].plan,expected);
+        assert.notStrictEqual(plan,planned);
+        plan.restore.files.length=0;
+        if(first)throw boom;
+        done=true;
+        return {journal:{beforeBase64:bytes}};
+      },
+      verify(plan){assert.deepEqual(plan,expected);plan.extra.length=0;return {ok:done,code:'NOT_APPLIED'};},
+      final(plan){assert.deepEqual(plan,expected);return {ok:true};},
+      rollback(){assert.fail('unexpected rollback');}
+    };
+  }
+  const apply=fn=>m.migrationApply(f.spec,f.deps,{reviewHash:preview.reviewHash,stepFactory:fn});
+  await assert.rejects(apply(factory(true)),error=>error===boom);
+  assert.deepEqual(f.read().steps[0].plan,expected);
+  planned.restore=null;
+  await apply(factory(false));
+  assert.deepEqual(f.read().steps[0].plan,expected);
+  assert.deepEqual(await m.migrationVerify(f.spec,f.deps,{stepFactory:factory(false)}),{ok:true});
+});
+test('non-JSON plans reject without persisting a journal or applying effects',async t=>{
+  const f=setup(t),{preview,stepFactory}=await f.prepare(),before=evidence(f.spec);
+  const circular={};circular.self=circular;
+  for(const restore of [{fn(){}},{nested:[{value:undefined}]},circular,{n:1n},{n:NaN}]){
+    const factory=(name,ctx)=>{
+      const step=stepFactory(name,ctx);
+      return {...step,async plan(){return {...await step.plan(),restore};}};
+    };
+    await assert.rejects(m.migrationApply(f.spec,f.deps,{reviewHash:preview.reviewHash,stepFactory:factory}),{code:'MIGRATION_PLAN_NOT_SERIALIZABLE'});
+    assert.deepEqual(evidence(f.spec),before);assert.equal(f.data.size,0);
+    assert.ok(!f.trace.some(([,method])=>method==='apply'||method==='rollback'));
+  }
+});
+test('CLI rollback can recover the pre-effect state from the disk plan',async t=>{
+  const f=setup(t),{apply}=await f.prepare(),boom=Error('after disable');
+  f.controls.after=(name,method)=>{if(name==='disable-old-plugin'&&method==='apply')throw boom;};
+  await assert.rejects(apply(),e=>e===boom);
+  const row=f.read().steps.find(step=>step.name==='disable-old-plugin');
+  assert.equal(row.state,'applying');assert.equal(row.journal,null);assert.equal(f.state.row.enabled,false);
+  const {cliStepFactory}=await cliSteps();
+  const step=cliStepFactory(row.name,{spec:f.spec,deps:f.deps});
+  assert.equal((await step.rollback(row.journal,row.plan)).ok,true);
+  assert.equal(f.state.row.enabled,true);
+});
+
