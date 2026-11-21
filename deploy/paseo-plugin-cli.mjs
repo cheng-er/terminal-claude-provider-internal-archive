@@ -15,14 +15,16 @@ export const TIMEOUTS = Object.freeze({
   configGet: 60000,
   configSetJson: 60000,
   daemonStatus: 60000,
-  daemonStop: 60000,
+  daemonStop: 90000,
   daemonStart: 660000,
 });
 
-const ALLOWED_CONFIG_PATHS = new Set(['agents.providers', 'pluginsEnabled']);
+const ALLOWED_CONFIG_GET_PATHS = new Set(['agents.providers', 'pluginsEnabled']);
+const ALLOWED_CONFIG_SET_PATHS = new Set(['pluginsEnabled']);
 const FORBIDDEN_FLAGS = ['--force', '--keep-terminals', '--yes'];
 const ALLOWED_ERROR_DETAILS = new Set([
   'DAEMON_NOT_RUNNING',
+  'DAEMON_UNREACHABLE',
   'STOP_NOT_CONFIRMED',
   'CONFIG_SAVED_RELOAD_FAILED',
   'TARGET_AMBIGUOUS',
@@ -95,8 +97,15 @@ function assertPluginPath(value) {
   return value;
 }
 
-function assertConfigPath(value) {
-  if (typeof value !== 'string' || !ALLOWED_CONFIG_PATHS.has(value)) {
+function assertConfigGetPath(value) {
+  if (typeof value !== 'string' || !ALLOWED_CONFIG_GET_PATHS.has(value)) {
+    throw cliError('PASEO_CLI_INVALID_INPUT');
+  }
+  return value;
+}
+
+function assertConfigSetPath(value) {
+  if (typeof value !== 'string' || !ALLOWED_CONFIG_SET_PATHS.has(value)) {
     throw cliError('PASEO_CLI_INVALID_INPUT');
   }
   return value;
@@ -110,6 +119,9 @@ function serializeConfigValue(value) {
     throw cliError('PASEO_CLI_INVALID_INPUT');
   }
   if (typeof serialized !== 'string') {
+    throw cliError('PASEO_CLI_INVALID_INPUT');
+  }
+  if (serialized.includes('[redacted]')) {
     throw cliError('PASEO_CLI_INVALID_INPUT');
   }
   return serialized;
@@ -274,11 +286,11 @@ export function createPluginCli(options = {}) {
       );
     },
     async configGet(configPath) {
-      const validPath = assertConfigPath(configPath);
+      const validPath = assertConfigGetPath(configPath);
       return invoke(['daemon', 'config', 'get', validPath, '--json', '--home', validatedHome], TIMEOUTS.configGet);
     },
     async configSetJson(configPath, value) {
-      const validPath = assertConfigPath(configPath);
+      const validPath = assertConfigSetPath(configPath);
       const serialized = serializeConfigValue(value);
       return invoke(
         ['daemon', 'config', 'set', validPath, serialized, '--json', '--home', validatedHome],
@@ -289,7 +301,7 @@ export function createPluginCli(options = {}) {
       return invoke(['daemon', 'status', '--json', '--home', validatedHome], TIMEOUTS.daemonStatus);
     },
     async daemonStop() {
-      return invoke(['daemon', 'stop', '--json', '--home', validatedHome], TIMEOUTS.daemonStop);
+      return invoke(['daemon', 'stop', '--timeout', '60', '--json', '--home', validatedHome], TIMEOUTS.daemonStop);
     },
     async daemonStart() {
       return invoke(['daemon', 'start', '--json', '--home', validatedHome], TIMEOUTS.daemonStart);
