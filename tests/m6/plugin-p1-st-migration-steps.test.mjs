@@ -840,7 +840,7 @@ test('legacyFreeze: exported conflict and IO code lists are frozen, disjoint, an
   assertClassified(await createLegacyFreezeStep({ ...inp1, sourceDigest: '0'.repeat(64) }).plan(), 'conflict');
   assertClassified(await createLegacyFreezeStep({
     sourceRoot: f.sourceRoot,
-    archiveParent: path.dirname(f.sourceRoot),
+    archiveParent: f.sourceRoot,
     sourceDigest: inp1.sourceDigest,
   }).plan(), 'conflict');
   assertClassified(await createLegacyFreezeStep(inp1).apply(null), 'conflict');
