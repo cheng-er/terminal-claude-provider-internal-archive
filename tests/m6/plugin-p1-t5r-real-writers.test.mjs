@@ -134,8 +134,8 @@ function createHarness(t){
     return {agentId,sid,binding,claudeSessionId,transcriptPath,agentRecord};
   }
 
-  async function stopRunningSession(session,{archive=false,pid=20001}={}){
-    await hookEvent(session.binding,'SessionEnd',session.claudeSessionId,session.transcriptPath,{reason:'prompt_input_exit'});
+  async function stopRunningSession(session,{archive=false,pid=20001,sendSessionEnd=true}={}){
+    if(sendSessionEnd)await hookEvent(session.binding,'SessionEnd',session.claudeSessionId,session.transcriptPath,{reason:'prompt_input_exit'});
     writeLaunchExit(session.binding,pid);
     if(archive){
       session.agentRecord.archivedAt=at;
@@ -150,6 +150,31 @@ function createHarness(t){
     assert.equal(state.bindings[binding.terminalId].archived,true);
     session.binding=binding;
     return session;
+  }
+
+  async function seedRecoveryMissing({agentId,sid}){
+    const agentRecord={
+      id:agentId,provider:'terminal-claude',workspaceId:projectWs,cwd:s.home,
+      createdAt:at,updatedAt:at,title:'Missing '+agentId,
+      persistence:{
+        provider:'terminal-claude',
+        sessionId:'plugin:'+JSON.stringify(payload(sid)),
+        metadata:{retained:{tag:agentId},pluginProviderPersistence:payload(sid)}
+      }
+    };
+    agents.set(agentId,agentRecord);
+    put(agentFile(agentId),agentRecord);
+    await atomicJson(registry('intents/'+sid+'.json'),{
+      agentId,acpSessionId:sid,cwd:s.home,activateRequest:randomUUID(),
+      recoveryRequired:true,pendingOptions:defaults(),
+      daemonEnv:{PASEO_AGENT_ID:agentId,PASEO_WORKSPACE_ID:projectWs,PASEO_AGENT_CWD:s.home}
+    });
+    await owner.tick(client,terminals,state,save);
+    const binding=readJson(registry('managed/'+sid+'.json'));
+    assert.equal(binding.state,'recovery-missing');
+    assert.equal(binding.terminalId,undefined);
+    assert.equal(binding.runId,undefined);
+    return {agentId,sid,binding,agentRecord};
   }
 
   function sealTransaction(){
@@ -173,7 +198,7 @@ function createHarness(t){
 
   return {
     s,projectWs,backgroundWs,owner,state,save,registry,agentFile,ledgerFile,
-    startSession,stopRunningSession,sealTransaction,planDirect,
+    startSession,stopRunningSession,seedRecoveryMissing,sealTransaction,planDirect,
     preview:()=>rollback(s,options),
     apply:review=>rollback(s,{...options,apply:true,reviewHash:review.reviewHash})
   };
@@ -358,4 +383,91 @@ test('keeps all four non-relaxable conflict rules strictly enforced',async t=>{
       assert.throws(()=>h.planDirect(),{code:'ROLLBACK_PROJECTION_CONFLICT'});
     });
   }
+});
+
+test('isolated negative cases guard rule 1 state check, current-row identification, and old-epoch archived requirement',async t=>{
+  for(const stateName of ['running','start-failed','recovery-missing']){
+    await t.test('rule 1 isolated: managed state '+stateName+' with matching unarchived binding conflicts',async st=>{
+      const h=createHarness(st);
+      const session=await h.startSession({agentId:'agent-iso-r1',sid:'terminal-iso-r1'});
+      await h.stopRunningSession(session,{archive:true,pid:20101});
+      put(h.registry('managed/'+session.sid+'.json'),{...session.binding,state:stateName});
+      h.state.bindings[session.binding.terminalId].archived=false;
+      await h.save();
+      assert.throws(()=>h.planDirect(),{code:'ROLLBACK_PROJECTION_CONFLICT'});
+    });
+  }
+
+  await t.test('multi-binding isolated: current row missing with two archived old epochs conflicts',async st=>{
+    const h=createHarness(st);
+    const agentId='agent-iso-cur', sid='terminal-iso-cur';
+    const e1=await h.startSession({agentId,sid});
+    await h.stopRunningSession(e1,{archive:false,pid:20111});
+    const e2=await h.startSession({agentId,sid,resumeRequest:randomUUID(),claudeSessionId:e1.claudeSessionId});
+    await h.stopRunningSession(e2,{archive:false,pid:20112});
+    const e3=await h.startSession({agentId,sid,resumeRequest:randomUUID(),claudeSessionId:e1.claudeSessionId});
+    await h.stopRunningSession(e3,{archive:true,pid:20113});
+    assert.equal(e3.binding.epoch,3);
+    delete h.state.bindings[e3.binding.terminalId];
+    await h.save();
+    assert.throws(()=>h.planDirect(),{code:'ROLLBACK_PROJECTION_CONFLICT'});
+  });
+
+  await t.test('multi-binding isolated: valid current row with one unarchived old epoch conflicts',async st=>{
+    const h=createHarness(st);
+    const agentId='agent-iso-old', sid='terminal-iso-old';
+    const e1=await h.startSession({agentId,sid});
+    const oldTerminalId=e1.binding.terminalId;
+    await h.stopRunningSession(e1,{archive:false,pid:20121});
+    const e2=await h.startSession({agentId,sid,resumeRequest:randomUUID(),claudeSessionId:e1.claudeSessionId});
+    await h.stopRunningSession(e2,{archive:true,pid:20122});
+    h.state.bindings[oldTerminalId].archived=false;
+    await h.save();
+    assert.throws(()=>h.planDirect(),{code:'ROLLBACK_PROJECTION_CONFLICT'});
+  });
+});
+
+test('old epoch run with ended false passes with old bytes intact while current run ended false conflicts',async t=>{
+  await t.test('old epoch run ended false is accepted and left byte-identical',async st=>{
+    const h=createHarness(st);
+    const agentId='agent-u1-old', sid='terminal-u1-old';
+    const e1=await h.startSession({agentId,sid});
+    const oldTerminalId=e1.binding.terminalId, oldRunId=e1.binding.runId;
+    await h.stopRunningSession(e1,{archive:false,pid:20131,sendSessionEnd:false});
+    assert.equal(readJson(h.registry('runs/'+oldRunId+'.json')).ended,false);
+    assert.equal(readJson(h.registry(oldTerminalId+'.json')).ended,false);
+    const e2=await h.startSession({agentId,sid,resumeRequest:randomUUID(),claudeSessionId:e1.claudeSessionId});
+    await h.stopRunningSession(e2,{archive:true,pid:20132,sendSessionEnd:true});
+    assert.equal(readJson(h.registry('runs/'+e2.binding.runId+'.json')).ended,true);
+    const ledgerBefore=fs.readFileSync(h.ledgerFile,'utf8');
+    const oldKeyPrefix=JSON.stringify(oldTerminalId)+':';
+    const oldRowBefore=JSON.stringify(readJson(h.ledgerFile).bindings[oldTerminalId]);
+    assert.ok(ledgerBefore.includes(oldKeyPrefix+oldRowBefore));
+    const oldRunBytesBefore=fs.readFileSync(h.registry('runs/'+oldRunId+'.json'));
+    h.sealTransaction();
+    const draft=await h.preview();
+    assert.equal((await h.apply(draft)).ok,true);
+    assert.ok(fs.readFileSync(h.ledgerFile,'utf8').includes(oldKeyPrefix+oldRowBefore));
+    assert.deepEqual(fs.readFileSync(h.registry('runs/'+oldRunId+'.json')),oldRunBytesBefore);
+    assertOldReaderCompatible(h,agentId,sid,e2.binding.terminalId,e2.binding.runId);
+    assert.equal(h.planDirect().changes.length,0);
+  });
+
+  await t.test('current epoch run ended false still conflicts even with archived old epoch',async st=>{
+    const h=createHarness(st);
+    const agentId='agent-u1-cur', sid='terminal-u1-cur';
+    const e1=await h.startSession({agentId,sid});
+    await h.stopRunningSession(e1,{archive:false,pid:20141,sendSessionEnd:true});
+    const e2=await h.startSession({agentId,sid,resumeRequest:randomUUID(),claudeSessionId:e1.claudeSessionId});
+    await h.stopRunningSession(e2,{archive:true,pid:20142,sendSessionEnd:false});
+    assert.equal(readJson(h.registry('runs/'+e2.binding.runId+'.json')).ended,false);
+    assert.throws(()=>h.planDirect(),{code:'ROLLBACK_PROJECTION_CONFLICT'});
+  });
+});
+
+test('real recovery-missing record without terminalId, runId, or bindings throws ROLLBACK_PROJECTION_CONFLICT',async t=>{
+  const h=createHarness(t);
+  await h.seedRecoveryMissing({agentId:'agent-m4',sid:'terminal-m4'});
+  assert.deepEqual(h.state.bindings,{});
+  assert.throws(()=>h.planDirect(),{code:'ROLLBACK_PROJECTION_CONFLICT'});
 });

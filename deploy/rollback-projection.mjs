@@ -137,8 +137,8 @@ function project(ledger,managed,agents,registration){
       found=related[0];
     }
     const old=found?.row;
-    const terminalId=m?.terminalId??found.terminalId,runId=m?.runId??old.runId;
-    const archived=m?['archived','closed','stopped'].includes(m.state):old.archived;
+    const terminalId=m?.terminalId??found?.terminalId,runId=m?.runId??old?.runId;
+    const archived=m?['archived','closed','stopped'].includes(m.state):old?.archived;
     if(!identifier(terminalId)||!identifier(runId)||typeof archived!=='boolean'||used.has(sid))conflict();
     if(m&&(m.agentId!==agentId||!['archived','closed','stopped'].includes(m.state)))conflict();
     used.add(sid);
