@@ -319,8 +319,9 @@ test('oversized drift returns rollback and verification results without touching
 
 test('recheck drift after staging before rename', async t => {
   const f = await setup(t);
-  writeHost(f.host,{nativeMcpHttpsPort:443});
+  writeHost(f.host,{hookPort:1});
   await f.capture();
+  writeHost(f.host,{hookPort:2});
   const p = await f.imp.plan(), original = fs.writeFileSync;
   let staged = false;
   t.mock.method(fs,'writeFileSync',function (file,...args) {
