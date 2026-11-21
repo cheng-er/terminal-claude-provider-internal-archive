@@ -144,7 +144,7 @@ test('review binds each observed input and preserves canonical key order',async 
 });
 test('migration CLI dispatch preserves legacy apply routing',t=>{
   const {s}=setup(t),file=path.join(s.state,'spec.json');
-  for(const [phase,expected] of [['preflight','MIGRATION_NOT_WIRED'],['preview','MIGRATION_NOT_WIRED'],['apply','MIGRATION_PHASE_NOT_IMPLEMENTED'],['future','MIGRATION_PHASE_NOT_IMPLEMENTED'],['legacy','MISSING_PREVIEW']]){
+  for(const [phase,expected] of [['preflight','MIGRATION_NOT_WIRED'],['preview','MIGRATION_NOT_WIRED'],['apply','MIGRATION_NOT_WIRED'],['verify','MIGRATION_NOT_WIRED'],['rollback','MIGRATION_PHASE_NOT_IMPLEMENTED'],['future','MIGRATION_PHASE_NOT_IMPLEMENTED'],['legacy','MISSING_PREVIEW']]){
     if(phase==='legacy')delete s.operation;
     fs.writeFileSync(file,JSON.stringify(s));
     const r=spawnSync(process.execPath,[path.join(import.meta.dirname,'terminal-chat-deploy.mjs'),phase==='legacy'?'apply':phase,'--apply','--rehearsal','--spec',file],{encoding:'utf8',windowsHide:true});
@@ -202,7 +202,7 @@ for(const side of ['cli','disk'])test('provider names must agree with '+side+' e
 test('inputs bind raw home config bytes and the canonical unredacted providers',async t=>{
   const {s,deps,providers}=setup(t,'update-plugin'),m=await api();
   const actual=path.join(s.home,'config.json');
-  s.config=path.join(s.state,'unused-config.json');
+  s.config=path.join(s.home,'config.json');
   providers.other.token='[redacted]';
   editProviders(s,p=>p.other.token='private-original');
   const bytes=fs.readFileSync(actual), expected=m.migrationReviewHash(JSON.parse(bytes).agents.providers);
@@ -218,7 +218,7 @@ test('inputs bind raw home config bytes and the canonical unredacted providers',
 });
 test('linked home config blocks even with safe CLI output and a separate spec.config',async t=>{
   const {s,deps,calls}=setup(t,'update-plugin'),m=await api();
-  s.config=path.join(s.state,'unused-config.json');
+  s.config=path.join(s.home,'config.json');
   fs.linkSync(path.join(s.home,'config.json'),path.join(s.state,'other-name'));
   const r=await m.migrationPreflight(s,deps);
   assert.ok(r.blockers.some(b=>b.code==='LINK_FORBIDDEN'));
