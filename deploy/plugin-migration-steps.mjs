@@ -31,25 +31,30 @@ const TRUSTED_OWN_CODES = new Set([
   'TRUSTED_LOCATOR_INVALID_RUNTIME',
 ]);
 
-const LEGACY_OWN_CODES = new Set([
+export const LEGACY_FREEZE_CONFLICT_CODES = Object.freeze([
   'LEGACY_FREEZE_CONFLICT',
   'LEGACY_FREEZE_MISMATCH',
   'LEGACY_FREEZE_INVALID_PLAN',
+  'ARCHIVE_DIGEST_MISMATCH',
+  'INVALID_INDEX',
+  'FILE_CHANGED',
+  'FILE_TYPE',
+  'REPARSE_POINT',
+  'FILE_TOO_LARGE',
   'INVALID_ROOT',
   'INVALID_SOURCE_DIGEST',
   'OVERLAPPING_ROOTS',
   'INVALID_MANIFEST',
   'SOURCE_DIGEST_MISMATCH',
-  'INVALID_INDEX',
-  'ARCHIVE_DIGEST_MISMATCH',
-  'REPARSE_POINT',
-  'FILE_TYPE',
-  'FILE_TOO_LARGE',
-  'FILE_CHANGED',
-  'UNSAFE_REFERENCE',
   'ARCHIVE_TOO_LARGE',
   'INDEX_TOO_LARGE',
 ]);
+
+export const LEGACY_FREEZE_IO_CODES = Object.freeze([
+  'LEGACY_FREEZE_IO_ERROR',
+]);
+
+const LEGACY_OWN_CODES = new Set(LEGACY_FREEZE_CONFLICT_CODES);
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
@@ -172,14 +177,32 @@ function isValidPlanFileEntry(entry) {
     isDigest(entry.afterSha256);
 }
 
+function parseRestoreFileEntry(restoreEntry, plannedEntry) {
+  if (!restoreEntry || typeof restoreEntry !== 'object') return null;
+  if (typeof restoreEntry.existed !== 'boolean' || restoreEntry.existed !== plannedEntry.existed) return null;
+  if (!restoreEntry.existed) {
+    if (restoreEntry.beforeBase64 !== null) return null;
+    return { existed: false, beforeBase64: null, beforeBytes: null };
+  }
+  if (typeof restoreEntry.beforeBase64 !== 'string') return null;
+  const beforeBytes = Buffer.from(restoreEntry.beforeBase64, 'base64');
+  if (sha256(beforeBytes) !== plannedEntry.beforeSha256) return null;
+  return { existed: true, beforeBase64: restoreEntry.beforeBase64, beforeBytes };
+}
+
 function validateTrustedPlan(planResult) {
-  if (!planResult || typeof planResult !== 'object') return false;
-  const { summary, digest } = planResult;
-  if (!summary || typeof summary !== 'object' || summary.step !== TRUSTED_LOCATOR_STEP) return false;
-  if (!isDigest(digest) || sha256(canonicalJson(summary)) !== digest) return false;
+  if (!planResult || typeof planResult !== 'object') return null;
+  const { summary, digest, restore } = planResult;
+  if (!summary || typeof summary !== 'object' || summary.step !== TRUSTED_LOCATOR_STEP) return null;
+  if (!isDigest(digest) || sha256(canonicalJson(summary)) !== digest) return null;
   const files = summary.files;
-  if (!files || typeof files !== 'object') return false;
-  return isValidPlanFileEntry(files.protectedRoots) && isValidPlanFileEntry(files.location);
+  if (!files || typeof files !== 'object') return null;
+  if (!isValidPlanFileEntry(files.protectedRoots) || !isValidPlanFileEntry(files.location)) return null;
+  if (!restore || typeof restore !== 'object' || !restore.files || typeof restore.files !== 'object') return null;
+  const protectedRoots = parseRestoreFileEntry(restore.files.protectedRoots, files.protectedRoots);
+  const location = parseRestoreFileEntry(restore.files.location, files.location);
+  if (!protectedRoots || !location) return null;
+  return { protectedRoots, location };
 }
 
 function parseJournalFileEntry(entry) {
@@ -198,17 +221,16 @@ function parseJournalFileEntry(entry) {
 
 function validateLegacyPlan(planResult) {
   if (!planResult || typeof planResult !== 'object') return false;
-  const { summary, digest } = planResult;
+  const { summary, digest, restore } = planResult;
   if (!summary || typeof summary !== 'object' || summary.step !== LEGACY_FREEZE_STEP) return false;
   if (!isDigest(digest) || sha256(canonicalJson(summary)) !== digest) return false;
   if (!isDigest(summary.sourceDigest) || typeof summary.archiveExists !== 'boolean') return false;
   if (summary.existingIndexDigest !== null && !isDigest(summary.existingIndexDigest)) return false;
+  if (!restore || typeof restore !== 'object' || restore.kept !== true) return false;
   return true;
 }
 
 export function createTrustedLocatorStep({ pluginRoot, runtimeFile, stateRoot, certificateRoot } = {}) {
-  const plannedSnapshots = new Map();
-
   function validatePaths() {
     if (typeof pluginRoot !== 'string' || !path.isAbsolute(pluginRoot) ||
         typeof stateRoot !== 'string' || !path.isAbsolute(stateRoot) ||
@@ -268,11 +290,19 @@ export function createTrustedLocatorStep({ pluginRoot, runtimeFile, stateRoot, c
           },
         };
         const digest = sha256(canonicalJson(summary));
-        plannedSnapshots.set(digest, {
-          protectedRoots: currentProtected.bytes ? Buffer.from(currentProtected.bytes) : null,
-          location: currentLocation.bytes ? Buffer.from(currentLocation.bytes) : null,
-        });
-        return { ok: true, summary, digest };
+        const restore = {
+          files: {
+            protectedRoots: {
+              existed: currentProtected.existed,
+              beforeBase64: currentProtected.existed ? currentProtected.bytes.toString('base64') : null,
+            },
+            location: {
+              existed: currentLocation.existed,
+              beforeBase64: currentLocation.existed ? currentLocation.bytes.toString('base64') : null,
+            },
+          },
+        };
+        return { ok: true, summary, digest, restore };
       } catch (error) {
         return classifyTrustedError(error);
       }
@@ -280,7 +310,8 @@ export function createTrustedLocatorStep({ pluginRoot, runtimeFile, stateRoot, c
 
     async apply(planResult) {
       try {
-        if (!validateTrustedPlan(planResult)) {
+        const parsedRestore = validateTrustedPlan(planResult);
+        if (!parsedRestore) {
           return { ok: false, code: 'TRUSTED_LOCATOR_INVALID_PLAN' };
         }
         const targets = await resolveTargetsAndBytes();
@@ -295,33 +326,34 @@ export function createTrustedLocatorStep({ pluginRoot, runtimeFile, stateRoot, c
 
         const currentProtected = await readOptionalOrdinary(targets.protectedRootsFile, { checked: true });
         const currentLocation = await readOptionalOrdinary(targets.locationFile, { checked: true });
-        const snapshot = plannedSnapshots.get(planResult.digest);
 
         const checks = [
-          { key: 'protectedRoots', current: currentProtected, planned: planProtected },
-          { key: 'location', current: currentLocation, planned: planLocation },
+          {
+            key: 'protectedRoots',
+            current: currentProtected,
+            planned: planProtected,
+            restore: parsedRestore.protectedRoots,
+          },
+          {
+            key: 'location',
+            current: currentLocation,
+            planned: planLocation,
+            restore: parsedRestore.location,
+          },
         ];
         const journalFiles = {};
         for (const item of checks) {
-          const matchesBefore = item.current.existed === item.planned.existed &&
-            item.current.sha256 === item.planned.beforeSha256;
+          const matchesBefore = item.restore.existed
+            ? item.current.existed === true && item.current.bytes.equals(item.restore.beforeBytes)
+            : item.current.existed === false;
           const matchesAfter = item.current.existed === true &&
             item.current.sha256 === item.planned.afterSha256;
           if (!matchesBefore && !matchesAfter) {
             return { ok: false, code: 'TRUSTED_LOCATOR_DRIFT' };
           }
-          let beforeBytes = null;
-          if (item.planned.existed) {
-            if (matchesBefore) {
-              beforeBytes = item.current.bytes;
-            } else {
-              const saved = snapshot?.[item.key] ?? null;
-              if (saved && sha256(saved) === item.planned.beforeSha256) beforeBytes = saved;
-            }
-          }
           journalFiles[item.key] = {
-            existed: item.planned.existed,
-            beforeBase64: item.planned.existed && beforeBytes ? beforeBytes.toString('base64') : null,
+            existed: item.restore.existed,
+            beforeBase64: item.restore.existed ? item.restore.beforeBase64 : null,
             beforeSha256: item.planned.beforeSha256,
             afterSha256: item.planned.afterSha256,
           };
@@ -428,8 +460,6 @@ export function createTrustedLocatorStep({ pluginRoot, runtimeFile, stateRoot, c
 }
 
 export function createLegacyFreezeStep({ sourceRoot, archiveParent, sourceDigest } = {}) {
-  const appliedIndexDigests = new Map();
-
   return {
     name: LEGACY_FREEZE_STEP,
 
@@ -476,7 +506,8 @@ export function createLegacyFreezeStep({ sourceRoot, archiveParent, sourceDigest
           existingIndexDigest,
         };
         const digest = sha256(canonicalJson(summary));
-        return { ok: true, summary, digest };
+        const restore = { kept: true };
+        return { ok: true, summary, digest, restore };
       } catch (error) {
         return classifyLegacyError(error);
       }
@@ -499,7 +530,6 @@ export function createLegacyFreezeStep({ sourceRoot, archiveParent, sourceDigest
           archiveParent,
           sourceDigest: effectiveDigest,
         });
-        appliedIndexDigests.set(planResult.digest, result.indexDigest);
         return {
           ok: true,
           journal: {
@@ -545,7 +575,7 @@ export function createLegacyFreezeStep({ sourceRoot, archiveParent, sourceDigest
         if (result.sourceDigest !== planResult.summary.sourceDigest || result.indexDigest !== existingIndexDigest) {
           return { ok: false, code: 'LEGACY_FREEZE_MISMATCH' };
         }
-        const expectedIndexDigest = journal?.indexDigest ?? appliedIndexDigests.get(planResult.digest) ?? null;
+        const expectedIndexDigest = journal?.indexDigest ?? planResult.summary.existingIndexDigest ?? null;
         if (expectedIndexDigest !== null && result.indexDigest !== expectedIndexDigest) {
           return { ok: false, code: 'LEGACY_FREEZE_MISMATCH' };
         }
