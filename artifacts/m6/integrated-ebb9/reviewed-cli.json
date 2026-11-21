@@ -8,7 +8,7 @@
   ],
   "admissionPin": {
     "version": 1,
-    "observerSha256": "cbe6f60bdd958411349ce12717fe2d120790d5c462b9dcb9d61d249a3f04ab38",
+    "observerSha256": "c2873fba3fb32a32e7307f1dc058a5f2fa0b539ad59ffef8033324eaba80396f",
     "adapterSha256": {
       "runGuard": "c64e0e0a65ea7cc55f151cc14dd8f8baec7179c4d1d9b44b56bda7bdc3bc28ea",
       "lease": "7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e"

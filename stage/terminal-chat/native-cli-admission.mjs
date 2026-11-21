@@ -141,14 +141,17 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWri
  const abort=code=>{if(failed)return;failed=true;writeStopped=true;invalidate?.();cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);clearTimeout(disconnectTimer);send('abort');child?.unref();child?.channel?.unref();
   if(ready&&!authorized)cleanUnstarted();
   if(ready&&!authorized&&(!goSent||(helpOnly&&!invoked))){terminal={kind:'not-started',errorCode:code};deliver('resolve',terminal);}
-  else if(goSent&&!authorized){
+  else if(goSent&&!authorized&&!(requestClaimed&&code==='NATIVE_CLI_OBSERVER_INVALID')){
    const reason=invoked?'调用了发送，但没观察到授权请求':'go 以后根本没调用被挂钩的发送方法';
    deliver('reject',Object.assign(new Error('NATIVE_SEND_RESULT_UNKNOWN; '+reason),{code:'NATIVE_SEND_RESULT_UNKNOWN'}));
   }
   else deliver('reject',Object.assign(new Error(code+'; CLI admission unknown; do not retry automatically'),{code}));
  };
  const track=promise=>{const task=Promise.resolve(promise).catch(e=>abort(e.code??'NATIVE_CLI_REQUEST_REJECTED'));tasks.add(task);void task.finally(()=>{tasks.delete(task);if(!tasks.size&&pendingOutcome){const outcome=pendingOutcome;pendingOutcome=null;deliver(outcome.kind,outcome.value);}});};
- const go=()=>{if(ready&&writerReady&&!goSent&&!failed&&!terminal&&!writeStopped){goSent=true;send('go');}};
+ const go=()=>{if(ready&&writerReady&&!goSent&&!failed&&!terminal&&!writeStopped){
+  if(!child.connected){abort('NATIVE_CLI_IPC_LOST');return;}
+  goSent=true;send('go');
+ }};
  const confirm=()=>{check(terminal,'No terminal admission evidence');acknowledged=true;send('settled');};
  child=spawn(command.program,['--import',SELF,...command.prefixArgs,...command.userArgs],{cwd,env:{...env,[ENV]:JSON.stringify(config)},stdio:[...(typeof stdio==='string'?[stdio,stdio,stdio]:stdio??['inherit','inherit','inherit']),'ipc'],windowsHide:true,detached:true});
  timer=setTimeout(()=>abort(observedExit&&noRequestExit()?'NATIVE_CLI_OUTPUT_DRAIN_TIMEOUT':'NATIVE_CLI_ADMISSION_TIMEOUT'),timeoutMs);
