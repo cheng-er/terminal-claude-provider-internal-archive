@@ -66,7 +66,7 @@ test('exports PLUGIN_ID, DEFAULT_PASEO_INSTALL_ROOT, and TIMEOUTS constants', ()
   assert.equal(TIMEOUTS.configGet, 60000);
   assert.equal(TIMEOUTS.configSetJson, 60000);
   assert.equal(TIMEOUTS.daemonStatus, 60000);
-  assert.equal(TIMEOUTS.daemonStop, 60000);
+  assert.equal(TIMEOUTS.daemonStop, 90000);
 });
 
 test('every CLI method builds exact file, argv, env, and timeoutMs', async () => {
@@ -167,20 +167,6 @@ test('every CLI method builds exact file, argv, env, and timeoutMs', async () =>
           timeoutMs: TIMEOUTS.default,
         },
         {
-          call: () => cli.configSetJson('agents.providers', { other: { enabled: true } }),
-          subArgs: [
-            'daemon',
-            'config',
-            'set',
-            'agents.providers',
-            JSON.stringify({ other: { enabled: true } }),
-            '--json',
-            '--home',
-            FAKE_HOME,
-          ],
-          timeoutMs: TIMEOUTS.default,
-        },
-        {
           call: () => cli.configSetJson('pluginsEnabled', true),
           subArgs: ['daemon', 'config', 'set', 'pluginsEnabled', 'true', '--json', '--home', FAKE_HOME],
           timeoutMs: TIMEOUTS.default,
@@ -192,8 +178,8 @@ test('every CLI method builds exact file, argv, env, and timeoutMs', async () =>
         },
         {
           call: () => cli.daemonStop(),
-          subArgs: ['daemon', 'stop', '--json', '--home', FAKE_HOME],
-          timeoutMs: TIMEOUTS.default,
+          subArgs: ['daemon', 'stop', '--timeout', '60', '--json', '--home', FAKE_HOME],
+          timeoutMs: TIMEOUTS.daemonStop,
         },
         {
           call: () => cli.daemonStart(),
@@ -414,6 +400,39 @@ test('rejects non-whitelisted config path without calling run', async () => {
   assert.equal(called, 0);
 });
 
+test('rejects agents.providers in configSetJson without calling run', async () => {
+  let called = 0;
+  const run = async () => {
+    called++;
+    return { code: 0, stdout: '{}', stderr: '', timedOut: false };
+  };
+  const cli = createPluginCli({ paseoInstallRoot: FAKE_ROOT, home: FAKE_HOME, run });
+  await assert.rejects(() => cli.configSetJson('agents.providers', { other: { enabled: true } }), {
+    code: 'PASEO_CLI_INVALID_INPUT',
+  });
+  assert.equal(called, 0);
+});
+
+test('configGet returns full official envelope including redacted value without unwrapping', async () => {
+  const envelope = {
+    source: 'configured',
+    path: 'agents.providers',
+    set: true,
+    value: {
+      claude: {
+        env: { ANTHROPIC_API_KEY: '[redacted]' },
+      },
+    },
+  };
+  const cli = createPluginCli({
+    paseoInstallRoot: FAKE_ROOT,
+    home: FAKE_HOME,
+    run: async () => ({ code: 0, stdout: JSON.stringify(envelope), stderr: '', timedOut: false }),
+  });
+  const result = await cli.configGet('agents.providers');
+  assert.deepEqual(result, envelope);
+});
+
 test('rejects non-JSON-serializable value in configSetJson without calling run', async () => {
   let called = 0;
   const run = async () => {
@@ -424,7 +443,28 @@ test('rejects non-JSON-serializable value in configSetJson without calling run',
   const circular = {};
   circular.self = circular;
   for (const badValue of [undefined, () => {}, Symbol('s'), 1n, circular]) {
-    await assert.rejects(() => cli.configSetJson('agents.providers', badValue), {
+    await assert.rejects(() => cli.configSetJson('pluginsEnabled', badValue), {
+      code: 'PASEO_CLI_INVALID_INPUT',
+    });
+  }
+  assert.equal(called, 0);
+});
+
+test('rejects configSetJson value containing [redacted] without calling run', async () => {
+  let called = 0;
+  const run = async () => {
+    called++;
+    return { code: 0, stdout: '{}', stderr: '', timedOut: false };
+  };
+  const cli = createPluginCli({ paseoInstallRoot: FAKE_ROOT, home: FAKE_HOME, run });
+  const redactedValues = [
+    '[redacted]',
+    { nested: { apiKey: '[redacted]' } },
+    ['prefix-[redacted]-suffix'],
+    { '[redacted]': true },
+  ];
+  for (const value of redactedValues) {
+    await assert.rejects(() => cli.configSetJson('pluginsEnabled', value), {
       code: 'PASEO_CLI_INVALID_INPUT',
     });
   }
@@ -474,6 +514,7 @@ test('throws PASEO_CLI_TIMEOUT on timeout without leaking stderr or paths', asyn
 
 for (const allowedCode of [
   'DAEMON_NOT_RUNNING',
+  'DAEMON_UNREACHABLE',
   'STOP_NOT_CONFIRMED',
   'CONFIG_SAVED_RELOAD_FAILED',
   'TARGET_AMBIGUOUS',
