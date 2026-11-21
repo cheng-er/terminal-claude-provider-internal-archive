@@ -171,9 +171,11 @@ test('partial and conflicting managed identities cannot write a registration',as
 
 for(const hiddenTerminal of [false,true])test('unknown managed SID with an empty legacy ID reaches normal recovery without opening a terminal'+(hiddenTerminal?' (hidden)':''),async t=>{
   const f=await fixture(t);
-  await atomicJson(f.runtime,{...JSON.parse(await fs.readFile(f.runtime)),hiddenTerminal});
+  await atomicJson(f.runtime,{...JSON.parse(await fs.readFile(f.runtime)),hiddenTerminal,url:'ws://127.0.0.1:31741/ws'});
+  const {directProcessIdentity}=await import('../../stage/terminal-chat/direct-mcp.mjs');
+  await atomicJson(path.join(f.directory,'coordinator.lock'),{...directProcessIdentity(process.pid),token:'fixture',directMcpReady:true});
   const sessionId='terminal-no-record';
-  const request={jsonrpc:'2.0',id:2,method:'session/load',params:{sessionId,cwd:f.root}};
+  const request={jsonrpc:'2.0',id:2,method:'session/load',params:{sessionId,cwd:f.root,mcpServers:[{name:'paseo',type:'http',url:'http://127.0.0.1:31741/mcp/agents?callerAgentId=managed-agent',headers:[]}]}};
   const result=spawnSync(process.execPath,[path.join(stage,'bridge.mjs'),'--terminal-chat-direct-mcp'],{
     input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:10000,
     env:{...f.env,PASEO_AGENT_ID:'managed-agent',TERMINAL_CHAT_ID:'',TERMINAL_CHAT_REGISTRY:f.directory}
@@ -183,6 +185,33 @@ for(const hiddenTerminal of [false,true])test('unknown managed SID with an empty
   assert.ok(rows.find(row=>row.id===2)?.result?.configOptions);
   assert.ok(rows.some(row=>row.params?.update?.content?.text?.includes('找不到这个对话原来的 Claude 会话记录，没有启动终端')));
   for(const key of ['intents','launch'])await assert.rejects(fs.access(path.join(f.directory,key)),{code:'ENOENT'});
+});
+
+test('load with an existing managed intent keeps publishing the direct open',async t=>{
+  const f=await fixture(t,[],{hiddenTerminal:true}),agent='existing-agent';
+  await atomicJson(f.runtime,{...JSON.parse(await fs.readFile(f.runtime)),url:'ws://127.0.0.1:31741/ws'});
+  const fresh=await directRequest(f,agent),sid=fresh.result.sessionId;
+  const file=path.join(f.directory,'intents',sid+'.json'),before=JSON.parse(await fs.readFile(file));
+  const loaded=await directRequest(f,agent,'session/load',sid),after=JSON.parse(await fs.readFile(file));
+  assert.ok(loaded.result?.configOptions,JSON.stringify(loaded));
+  assert.notEqual(after.activateRequest,before.activateRequest);
+  assert.deepEqual(after.directMcp,before.directMcp);
+  await fs.access(after.directMcp.path);
+});
+
+test('unknown managed SID rejects a malformed formal MCP configuration before recovery',async t=>{
+  const f=await fixture(t,[],{hiddenTerminal:true});
+  await atomicJson(f.runtime,{...JSON.parse(await fs.readFile(f.runtime)),url:'ws://127.0.0.1:31741/ws'});
+  const request={jsonrpc:'2.0',id:2,method:'session/load',params:{sessionId:'terminal-no-record',cwd:f.root,
+    mcpServers:[{name:'paseo',type:'http',url:'http://127.0.0.1:31741/mcp/agents?callerAgentId=foreign',headers:[]}]}};
+  const child=spawnSync(process.execPath,[path.join(stage,'bridge.mjs'),'--terminal-chat-direct-mcp'],{
+    input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:10000,env:{...f.env,PASEO_AGENT_ID:'managed-agent',TERMINAL_CHAT_REGISTRY:f.directory}
+  });
+  assert.equal(child.status,0);
+  const reply=child.stdout.trim().split(/\r?\n/).map(JSON.parse).find(row=>row.id===2);
+  assert.equal(reply.error?.data?.code,'MCP_OPEN_CONFIG_INVALID');
+  for(const file of [path.join(f.root,'keys'),...['intents','launch','coordinator.lock'].map(name=>path.join(f.directory,name))])
+    await assert.rejects(fs.access(file),{code:'ENOENT'});
 });
 
 test('managed publication cannot overwrite an ordinary run with a colliding ID',async t=>{

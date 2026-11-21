@@ -36,7 +36,7 @@ export class ManagedBridge{
   this.runtime=runtime;
    const snapshot=mcpOpenSnapshot({servers:mcpServers,agentId:this.intent.agentId,sessionId:sid,generation:this.intent.activateRequest,daemonUrl:runtime.url});
    if(!snapshot)throw Object.assign(Error('DIRECT_MCP_OPEN_REQUIRED'),{code:'DIRECT_MCP_OPEN_REQUIRED'});
-   await this.prepareDirectOpen(snapshot,b,old);
+   if(!this.unbound)await this.prepareDirectOpen(snapshot,b,old);
    this.openFailed=false;
    return {modes:sessionModes(b?.effectiveOptions??this.options),configOptions:configOptions(this.options)};
   });}catch(error){
