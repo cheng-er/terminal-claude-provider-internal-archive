@@ -8,24 +8,35 @@ const windowsGuardProgram=String.raw`
 $ErrorActionPreference='Stop'
 $owned=@{}
 $uncertain=$false
-function Capture($parent,$parentBorn) {
- $rows=Get-CimInstance Win32_Process -Filter ("ParentProcessId="+$parent.Id) -Property ProcessId,CreationDate,CommandLine,ExecutablePath
- foreach($row in $rows) {
-  if($owned.ContainsKey($row.ProcessId)){continue}
-  if(!$row.CommandLine -or !$row.ExecutablePath){$script:uncertain=$true;continue}
-  if($row.CommandLine -match '(?i)(?:^|[\\/\s"])coordinator\.mjs(?:$|[\s"])'){continue}
-  $child=$null
-  try {
-   $child=[Diagnostics.Process]::GetProcessById($row.ProcessId)
-   $null=$child.Handle
-   $born=$child.StartTime.ToUniversalTime()
-   if($born -lt $parentBorn -or
-      [Math]::Abs($born.Ticks-$row.CreationDate.ToUniversalTime().Ticks) -ge 10 -or
-      $child.MainModule.FileName -ne $row.ExecutablePath){$script:uncertain=$true;continue}
-   $owned[$row.ProcessId]=@{process=$child;born=$born}
-  }catch{$script:uncertain=$true}
-  finally{if($child -and !$owned.ContainsKey($row.ProcessId)){$child.Dispose()}}
-  if($owned.ContainsKey($row.ProcessId)){Capture $child $born}
+function Capture($parents) {
+ while($parents.Count){
+  $filter=($parents.Keys | ForEach-Object {"ParentProcessId="+$_}) -join ' OR '
+  $next=@{}
+  $rows=Get-CimInstance Win32_Process -Filter $filter -Property ProcessId,ParentProcessId,CreationDate,CommandLine,ExecutablePath
+  foreach($row in $rows) {
+   if($owned.ContainsKey($row.ProcessId)){continue}
+   if(!$row.CommandLine -or !$row.ExecutablePath){$script:uncertain=$true;continue}
+   if($row.CommandLine -match '(?i)(?:^|[\\/\s"])coordinator\.mjs(?:$|[\s"])'){continue}
+   $child=$null
+   try {
+    $child=[Diagnostics.Process]::GetProcessById($row.ProcessId)
+    $null=$child.Handle
+    $born=$child.StartTime.ToUniversalTime()
+    if($born -lt $parents[$row.ParentProcessId] -or
+       [Math]::Abs($born.Ticks-$row.CreationDate.ToUniversalTime().Ticks) -ge 10 -or
+       $child.MainModule.FileName -ne $row.ExecutablePath){$script:uncertain=$true;continue}
+    $owned[$row.ProcessId]=@{process=$child;born=$born}
+    $next[$row.ProcessId]=$born
+   }catch{$script:uncertain=$true}
+   finally{if($child -and !$owned.ContainsKey($row.ProcessId)){$child.Dispose()}}
+  }
+  $parents=$next
+ }
+}
+function StopOwned {
+ foreach($item in $owned.Values){
+  try{if(!$item.process.HasExited){$item.process.Kill()}}
+  catch{if(!$item.process.HasExited){$script:uncertain=$true}}
  }
 }
 try{
@@ -36,15 +47,14 @@ try{
  $born=$root.StartTime.ToUniversalTime()
  [Console]::WriteLine('pinned')
  $null=[Console]::ReadLine()
- Capture $root $born
+ $parents=@{([uint32]$root.Id)=$born}
+ Capture $parents
  [Console]::WriteLine('captured')
  $root.WaitForExit()
- Capture $root $born
- foreach($item in @($owned.Values)){
-  $target=$item.process
-  if(!$target.HasExited){Capture $target $item.born}
- }
- foreach($item in $owned.Values){if(!$item.process.HasExited){$item.process.Kill()}}
+ StopOwned
+ foreach($id in $owned.Keys){$parents[$id]=$owned[$id].born}
+ Capture $parents
+ StopOwned
  foreach($item in $owned.Values){$item.process.WaitForExit();$item.process.Dispose()}
  if($uncertain){exit 1}
  [Console]::WriteLine('swept')
@@ -83,20 +93,33 @@ async function unixProcessRows(args){
   return data.trim().split('\n').map(row=>row.trim()).filter(Boolean);
 }
 async function stopUnixBridge(child){
-  const fields='pid=,pgid=,lstart=,args=';
-  let rows;
-  try{rows=await unixProcessRows(['-A','-o',fields]);}
-  catch{emitDiagnostic('PROBE_FAILED');child.kill('SIGKILL');return;}
-  for(const row of rows){
-    const match=/^(\d+)\s+(\d+)\s+(.+)$/.exec(row);
-    if(!match||Number(match[2])!==child.pid||Number(match[1])===child.pid)continue;
-    if(/(?:^|[\/\s"])coordinator[.]mjs(?:$|[\s"])/i.test(match[3]))continue;
-    try{
-      const [current]=await unixProcessRows(['-p',match[1],'-o',fields]);
-      if(current===row)process.kill(Number(match[1]),'SIGKILL');
-      else emitDiagnostic('PROBE_FAILED');
-    }catch{emitDiagnostic('PROBE_FAILED');}
-  }
+  const fields='pid=,ppid=,pgid=,lstart=';
+  try{
+    const rows=await unixProcessRows(['-A','-o',fields]);
+    const children=new Map();
+    for(const row of rows){
+      const [pid,parent]=row.split(/\s+/);
+      if(!children.has(parent))children.set(parent,[]);
+      children.get(parent).push({pid,identity:row.replace(/\s+/g,' ')});
+    }
+    const visit=async parent=>{
+      for(const {pid,identity} of children.get(parent)??[]){
+        try{
+          const args=['-ww','-p',pid,'-o',fields+',args='];
+          const inspect=async()=>(await unixProcessRows(args))[0]?.replace(/\s+/g,' ');
+          const current=await inspect();
+          if(!current?.startsWith(identity+' ')){emitDiagnostic('PROBE_FAILED');continue;}
+          if(/(?:^|[\/\s"])coordinator[.]mjs(?:$|[\s"])/i.test(current))continue;
+          await visit(pid);
+          if(await inspect()===current)process.kill(Number(pid),'SIGKILL');
+          else emitDiagnostic('PROBE_FAILED');
+        }catch{emitDiagnostic('PROBE_FAILED');}
+      }
+    };
+    if(rows.some(row=>{const [pid,ppid,pgid]=row.split(/\s+/);return Number(pid)===child.pid && Number(ppid)===process.pid && pid===pgid;})){
+      await visit(String(child.pid));
+    }else emitDiagnostic('PROBE_FAILED');
+  }catch{emitDiagnostic('PROBE_FAILED');}
   child.kill('SIGKILL');
 }
 
