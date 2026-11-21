@@ -143,3 +143,37 @@ test('migration CLI dispatch preserves legacy apply routing',t=>{
     assert.match(r.stderr,new RegExp(expected));
   }
 });
+
+test('masked provider changes bind the persisted providers without disclosing values',async t=>{
+  const {s,deps,providers}=setup(t),m=await api();
+  providers.other.token='[redacted]';
+  const config=JSON.parse(fs.readFileSync(s.config));
+  config.agents.providers=structuredClone(providers);
+  const hashes=[];
+  for(const token of ['private-before','private-after']){
+    config.agents.providers.other.token=token;
+    fs.writeFileSync(s.config,JSON.stringify(config));
+    const result=await m.migrationPreview(s,deps);
+    hashes.push(result.reviewHash);
+    assert.ok(!JSON.stringify(result).includes(token));
+  }
+  assert.notEqual(...hashes);
+});
+test('rollback artifact may be stored beside the evidence records',async t=>{
+  const {s,deps}=setup(t),m=await api();
+  const file=path.join(s.evidence,'original.bin');
+  fs.copyFileSync(s.rollbackArtifact.path,file);
+  s.rollbackArtifact.path=file;
+  const result=await m.migrationPreflight(s,deps);
+  assert.equal(result.ok,true);
+  assert.equal(sha(fs.readFileSync(file)),s.rollbackArtifact.sha256);
+});
+test('legacy spec option preserves validation with migration field detail',async t=>{
+  const {s}=setup(t),m=await api();
+  assert.throws(()=>m.validateMigrationSpec({...s,globalHooks:'anything'}),{code:'MIGRATION_SPEC_INVALID',detail:'globalHooks'});
+});
+test('a project fail code need not contain an underscore',async t=>{
+  const {s,deps}=setup(t),m=await api();
+  deps.classify=()=>{throw Object.assign(Error('BLOCKED'),{code:'BLOCKED'});};
+  assert.ok((await m.migrationPreflight(s,deps)).blockers.some(b=>b.code==='BLOCKED'));
+});
