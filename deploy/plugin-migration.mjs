@@ -256,12 +256,19 @@ function checked(result){
 function requireOk(result){
   if(result?.ok!==true)fail(result?.code??'MIGRATION_STEP_FAILED');
 }
-async function runStep(row,step,save){
+function serializablePlan(result){
+  let decoded;
+  try{decoded=JSON.parse(JSON.stringify(result));}
+  catch{fail('MIGRATION_PLAN_NOT_SERIALIZABLE');}
+  if(!object(decoded)||!isDeepStrictEqual(result,decoded))fail('MIGRATION_PLAN_NOT_SERIALIZABLE');
+  return decoded;
+}
+async function runStep(row,step,save,readPlan){
   if(row.state==='pending'){
-    row.plan=checked(await step.plan());
+    row.plan=serializablePlan(checked(await step.plan()));
   }else{
     if(!['applying','applied'].includes(row.state)||!row.plan)fail('MIGRATION_JOURNAL_INCOMPLETE');
-    if((await step.verify(row.plan)).ok){
+    if((await step.verify(readPlan())).ok){
       row.state='verified';
       await save();
       return;
@@ -269,11 +276,11 @@ async function runStep(row,step,save){
   }
   row.state='applying';
   await save();
-  const result=checked(await step.apply(row.plan));
+  const result=checked(await step.apply(readPlan()));
   row.journal=result.journal;
   row.state='applied';
   await save();
-  requireOk(await step.verify(row.plan));
+  requireOk(await step.verify(readPlan()));
   row.state='verified';
   await save();
 }
@@ -305,11 +312,12 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
     if(stale)(tx.recoveredLocks??=[]).push({pid:stale.pid,createdAt:stale.createdAt});
     tx.status='running';
     const save=()=>atomicJson(file,tx);
-    await save();
-    for(const row of tx.steps){
+    for(const [index,row] of tx.steps.entries()){
       if(row.state==='verified')continue;
-      try{await runStep(row,resolveStep(row.name,context,stepFactory),save);}
+      const readPlan=()=>readRecord(file).steps[index].plan;
+      try{await runStep(row,resolveStep(row.name,context,stepFactory),save,readPlan);}
       catch(error){
+        if(error?.code==='MIGRATION_PLAN_NOT_SERIALIZABLE')throw error;
         if(projectError(error)){row.state='failed';row.code=error.code;tx.status='failed';}
         else tx.status='interrupted';
         await save();

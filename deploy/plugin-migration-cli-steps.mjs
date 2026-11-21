@@ -25,9 +25,9 @@ export function cliStepFactory(name,{spec,deps}){
         if(!reached(current)){check?.(current);await change();}
       }
       return {journal:summary};
-    },verify,async rollback(journal){
+    },verify,async rollback(journal,planResult){
       if(name==='remove-directory-plugin')return {ok:false,code:'ROLLBACK_REQUIRES_CHAIN'};
-      await undo?.(journal);
+      await undo?.(planResult?.summary??journal);
       return success();
     },...(final?{final:verify}:{})};
   }

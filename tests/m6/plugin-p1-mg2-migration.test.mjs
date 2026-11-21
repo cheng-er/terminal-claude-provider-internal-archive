@@ -311,4 +311,3 @@ test('CLI rollback can recover the pre-effect state from the disk plan',async t=
   assert.equal((await step.rollback(row.journal,row.plan)).ok,true);
   assert.equal(f.state.row.enabled,true);
 });
-
