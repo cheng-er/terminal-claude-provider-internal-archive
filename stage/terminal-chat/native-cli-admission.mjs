@@ -22,9 +22,28 @@ function validatePin(command,pin){
  check(fs.realpathSync(command.program)===pin.program&&JSON.stringify(command.prefixArgs??command.args)===JSON.stringify(pin.prefixArgs),'CLI executable/prefix differs from pin');
  check(pin.observerSha256===fileHash(fileURLToPath(SELF)),'Observer implementation differs from pin');
  for(const [name,file] of Object.entries(adapterFiles))check(pin.adapterSha256?.[name]===fileHash(file),'Admission adapter implementation differs from pin');
- for(const entry of pin.files)check(fileHash(entry.path)===entry.sha256,'CLI code hash differs from pin');
 }
-const expectedProof=pin=>Object.fromEntries(['moduleURL','factoryURL','clientImporterURL','nodeVersion','electronVersion','clientVersion','cliVersion','methods'].map(k=>[k,pin[k]]));
+function matchesIdentity(proof,pin){
+ return ['moduleURL','factoryURL','clientImporterURL'].every(key=>typeof proof?.[key]==='string'&&proof[key]===pin[key]);
+}
+function diagnosticProof({nodeVersion,electronVersion,clientVersion,cliVersion,methods}){
+ return {nodeVersion,electronVersion,clientVersion,cliVersion,methods};
+}
+async function fileDiagnostics(files){
+ const observations=[];
+ for(const {path:file,sha256} of files){
+  try{
+   const previous=process.noAsar;let fd;
+   try{if(/\.asar$/i.test(file))process.noAsar=true;fd=fs.openSync(file,'r');}
+   finally{if(previous===undefined)delete process.noAsar;else process.noAsar=previous;}
+   const hash=createHash('sha256');
+   for await(const chunk of fs.createReadStream(file,{fd}))hash.update(chunk);
+   const actualSha256=hash.digest('hex');
+   observations.push({path:file,actualSha256,matches:actualSha256===sha256});
+  }catch(error){observations.push({path:file,matches:null,errorCode:error.code??'READ_FAILED'});}
+ }
+ return observations;
+}
 async function inspectModules(config){
  const moduleURL=pathToFileURL(fs.realpathSync(config.clientModule)).href;
  const importer=fs.realpathSync(config.cliClientModule),specifier=config.factorySpecifier;
@@ -35,8 +54,10 @@ async function inspectModules(config){
  check(typeof DaemonClient==='function'&&typeof createHostClient==='function','Pinned client exports missing');
  const sample=createHostClient('ws://127.0.0.1:9/ws',{clientId:'native-admission-preflight',transportFactory:()=>{throw Error('Preflight must not connect');}});
  check(Object.getPrototypeOf(sample)===DaemonClient.prototype,'CLI factory does not use the pinned client class');
+ const callable=methods.filter(name=>typeof DaemonClient.prototype[name]==='function');
+ check(callable.length===methods.length,'Pinned method missing');
  await sample.close();
- const hashes=Object.fromEntries(methods.map(name=>{check(typeof DaemonClient.prototype[name]==='function','Pinned method missing');return [name,digest(DaemonClient.prototype[name].toString())];}));
+ const hashes=Object.fromEntries(callable.map(name=>[name,digest(Function.prototype.toString.call(DaemonClient.prototype[name]))]));
  const version=file=>{try{return JSON.parse(fs.readFileSync(path.resolve(path.dirname(file),'../package.json'),'utf8')).version??null;}catch{return null;}};
  return {DaemonClient,proof:{moduleURL,factoryURL:pathToFileURL(fs.realpathSync(factoryPath)).href,clientImporterURL:pathToFileURL(importer).href,nodeVersion:process.versions.node,electronVersion:process.versions.electron??null,clientVersion:version(config.clientModule),cliVersion:version(config.cliEntry),methods:hashes}};
 }
@@ -71,7 +92,7 @@ export async function probeNativeCliPin(config){
  const {proof}=await inspectModules(config);check(!!process.send,'Pin probe requires private IPC');
  await new Promise((resolve,reject)=>process.send({protocol:PROTOCOL,type:'pin',pid:process.pid,proof},e=>e?reject(e):resolve()));process.disconnect();
 }
-function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWriter,authorizeRequest,invalidate,signal,timeoutMs,stdio}){
+function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWriter,authorizeRequest,invalidate,signal,timeoutMs,stdio,diagnostics}){
  const nonce=randomBytes(32).toString('hex'),config={pin,attemptId,nonce,parentPid:process.pid,agentId};
  let child,ready=false,authorized=false,requestIdentity=null,terminal=null,acknowledged=false,failed=false,timer,admitResolve,admitReject,exitResolve;
  let requestClaimed=false,writerReady=false,goSent=false,pendingOutcome=null,cleanupTimer,cleanupLimit,disconnectTimer,writeStopped=false,observedExit=null,closed=false;
@@ -106,7 +127,8 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWri
    check(m?.protocol===PROTOCOL&&m.attemptId===attemptId&&m.nonce===nonce&&m.pid===child.pid,'Unexpected private CLI IPC identity');
    if(writeStopped){if(!terminal&&m.type!=='ready'){if(m.type==='request')requestClaimed=true;abort(ready?'NATIVE_CLI_IPC_LOST':'NATIVE_CLI_START_FAILED');}return;}
    if(m.type==='ready'){
-    check(!ready&&m.parentPid===process.pid&&JSON.stringify(m.proof)===JSON.stringify(expectedProof(pin)),'CLI hook preflight failed');ready=true;go();return;
+    check(!ready&&m.parentPid===process.pid&&matchesIdentity(m.proof,pin),'CLI hook preflight failed');
+    Object.assign(diagnostics,diagnosticProof(m.proof));ready=true;go();return;
    }
    check(ready,'CLI action before hook readiness');
    if(m.type==='request'){
@@ -150,22 +172,23 @@ export async function runObservedNativeCli({directory,sessionId,identity,assertC
  if(env.NODE_OPTIONS)fail('NATIVE_CLI_OBSERVER_INVALID','NODE_OPTIONS must be explicitly cleared for the pinned CLI subprocess');
  if(pin?.electronVersion||/^paseo(?:\.exe)?$/i.test(path.basename(command.program)))check(env.ELECTRON_RUN_AS_NODE==='1','Pinned Electron CLI requires explicit Node mode');
  validatePin(command,pin);let execution;
+ const diagnostics={files:await fileDiagnostics(pin.files)};
  try{
-  const observe=async({attemptId,update,registerWriter,authorizeRequest,invalidate})=>{execution=spawnObserver({command,pin,env,cwd,attemptId,agentId:identity.agentId,update,registerWriter,authorizeRequest,invalidate,signal,timeoutMs,stdio});return execution.admission;};
+  const observe=async({attemptId,update,registerWriter,authorizeRequest,invalidate})=>{execution=spawnObserver({command,pin,env,cwd,attemptId,agentId:identity.agentId,update,registerWriter,authorizeRequest,invalidate,signal,timeoutMs,stdio,diagnostics});return execution.admission;};
   const result=await (admission?withNativeCliAdmission(admission,observe):withNativeAdmissionRecord({directory,sessionId,identity,assertCurrent,waitMs},observe));
-  if(result.evidence.kind==='not-started'&&result.evidence.errorCode)return {code:1,error:Object.assign(new Error('CLI not started; '+result.evidence.errorCode),{code:result.evidence.errorCode,...(execution?{cleanup:execution.cleanup}:{})}),receipt:result.receipt};
+  if(result.evidence.kind==='not-started'&&result.evidence.errorCode)return {code:1,error:Object.assign(new Error('CLI not started; '+result.evidence.errorCode),{code:result.evidence.errorCode,...(execution?{cleanup:execution.cleanup}:{})}),receipt:result.receipt,diagnostics};
   if(result.evidence.kind!=='not-started')execution.confirm();
-  const exit=await execution.completion;return {...exit,receipt:result.receipt};
+  const exit=await execution.completion;return {...exit,receipt:result.receipt,diagnostics};
  }catch(e){
   if(e.receipt?.phase==='complete'&&['admitted','rejected'].includes(e.receipt.result))execution?.confirm();
   else execution?.abort('NATIVE_RUN_RECEIPT_WRITE_FAILED');
-  throw Object.assign(e,execution?{childPid:execution.childPid,cleanup:execution.cleanup}:{});
+  throw Object.assign(e,{diagnostics},execution?{childPid:execution.childPid,cleanup:execution.cleanup}:{});
  }
 }
 async function installObserver(config){
  check(process.send&&process.connected&&process.ppid===config.parentPid,'Private CLI parent IPC required');
  const {pin,attemptId,nonce}=config;validatePin({program:process.execPath,args:pin.prefixArgs},pin);
- const {DaemonClient,proof}=await inspectModules(pin);check(JSON.stringify(proof)===JSON.stringify(expectedProof(pin)),'CLI method/module identity differs from pin');
+ const {DaemonClient,proof}=await inspectModules(pin);check(matchesIdentity(proof,pin),'CLI module identity differs from pin');
  let stage='startup',used=false,request=null,wireSent=false,goResolve,ackResolve,settleResolve;
  const go=new Promise(r=>goResolve=r);
  const transmit=message=>new Promise((resolve,reject)=>{if(!process.connected)return reject(Error('CLI parent IPC disconnected'));process.send({protocol:PROTOCOL,attemptId,nonce,pid:process.pid,...message},e=>e?reject(e):resolve());});
