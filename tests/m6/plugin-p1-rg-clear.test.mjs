@@ -6,7 +6,6 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {setTimeout as delay} from 'node:timers/promises';
 import {projectRun} from './project-run-fixture.mjs';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
 import {registrationCommand} from '../../stage/terminal-chat/hook-settings.mjs';
@@ -32,29 +31,77 @@ async function fixture(t,options){
  return {...run,directory,binding,sessionId,receipts,canonical,copy,records,end,start,send,busy};
 }
 
-test('command entry publishes the recovery-lock receipt within the one-second deadline',async t=>{
- const f=await fixture(t),runtime=path.join(f.directory,'runtime.json');
+test('command entry publishes a complete receipt within 600 ms before it waits and survives termination',async t=>{
+ const f=await fixture(t),runtime=path.join(f.directory,'runtime.json'),probe=path.join(f.directory,'observe.cjs');
  await fs.writeFile(runtime,JSON.stringify(f.runtime));
- await withNativeRunLease(f,async()=>{
-  const began=performance.now();
-  const child=spawn(registrationCommand(runtime),{shell:true,env:{...process.env,...f.env},windowsHide:true});
-  const closed=once(child,'close');
-  let stderr='',diagnosticMs;
-  child.stderr.on('data',chunk=>{stderr+=chunk;if(diagnosticMs===undefined)diagnosticMs=performance.now()-began;});
-  child.stdin.end(JSON.stringify(f.end));
-  let visibleMs;
-  while(child.exitCode===null&&child.signalCode===null&&performance.now()-began<3000){
-   const [file]=await f.receipts();
-   if(file){JSON.parse(await fs.readFile(file));visibleMs=performance.now()-began;break;}
-   await delay(2);
+ await fs.writeFile(probe,`const fs=require('node:fs'),path=require('node:path'),open=fs.openSync;
+fs.openSync=function(file,...args){
+ if(file!==process.env.RG_LOCK)return open.call(this,file,...args);
+ const folder=path.join(process.env.TERMINAL_MIRROR_REGISTRY,'launch');
+ const files=fs.readdirSync(folder).filter(n=>/\\.clear-[a-f0-9]{16}\\.json$/.test(n));
+ const content=files.length===1?fs.readFileSync(path.join(folder,files[0]),'utf8'):null;
+ if(content)JSON.parse(content);
+ const observed=performance.timeOrigin+performance.now();
+ try{return open.call(this,file,...args);}catch(error){
+  if(error.code!=='EEXIST')throw error;
+  fs.writeSync(1,JSON.stringify({observed,content})+'\\n');
+  process.kill(process.pid,'SIGKILL');
+ }
+};`);
+ let end=f.end;
+ for(let sample=1;sample<=5;sample++){
+  const before=await f.records();
+  await withNativeRunLease(f,async()=>{
+   const env={...process.env,...f.env,RG_LOCK:path.join(f.directory,'terminal-writes','recovery-'+f.sessionId+'.lock'),
+    NODE_OPTIONS:(process.env.NODE_OPTIONS??'')+' --require "'+probe.split(path.sep).join('/')+'"'};
+   const began=performance.timeOrigin+performance.now();
+   const child=spawn(registrationCommand(runtime),{shell:true,env,windowsHide:true});
+   const closed=once(child,'close');let output='',stderr='';
+   child.stdout.on('data',data=>{output+=data;});child.stderr.on('data',data=>{stderr+=data;});
+   child.stdin.end(JSON.stringify(end));
+   const [status,signal]=await closed;
+   assert.ok(signal||status!==0,stderr);
+   const {content,observed}=JSON.parse(output);
+   const elapsed=observed-began;t.diagnostic(JSON.stringify({sample,entryToReadableMs:content?elapsed:null,entryToLockProbeMs:elapsed}));
+   assert.ok(content,'complete JSON before first recovery lease attempt');assert.ok(elapsed>=0&&elapsed<=600,'entry to readable receipt: '+elapsed);
+   const [file]=await f.receipts();assert.equal(await fs.readFile(file,'utf8'),content);
+   assert.deepEqual(await f.records(),before);
+  });
+  const start={...f.start,session_id:randomUUID(),transcript_path:path.join(f.directory,sample+'.jsonl')};
+  assert.equal((await f.send(start)).written,true);
+  end={...end,session_id:start.session_id,transcript_path:start.transcript_path};
+ }
+});
+
+for(const cleanupFails of [false,true])test('normal End publishes both records before receipt cleanup; cleanup failure='+cleanupFails,async t=>{
+ const f=await fixture(t),before=await f.records();
+ let file,content;
+ const unlink=fs.unlink;
+ const cleanup=t.mock.method(fs,'unlink',async function(target){
+  if(/\.clear-[0-9a-f]{16}\.json$/.test(target)){
+   file=target;content=await fs.readFile(file);
+   const [a,b]=await f.records();assert.deepEqual(a,b);assert.equal(JSON.parse(a).endReason,'clear');
+   await fs.access(path.join(f.directory,f.binding.terminalId+'.update-lock'));
+   await fs.access(path.join(f.directory,'terminal-writes','recovery-'+f.sessionId+'.lock'));
+   if(cleanupFails)throw Object.assign(Error('busy'),{code:'EBUSY'});
   }
-  const [status]=await closed;
-  if(visibleMs===undefined&&(await f.receipts()).length){JSON.parse(await fs.readFile((await f.receipts())[0]));visibleMs=performance.now()-began;}
-  t.diagnostic(JSON.stringify({diagnosticMs,visibleMs:visibleMs??null,remainingMs:visibleMs===undefined?null:1000-visibleMs,exitMs:performance.now()-began}));
-  assert.equal(stderr,'terminal-chat: REGISTER_RECOVERY_LOCK_BUSY\n');assert.equal(status,0);
-  assert.ok(visibleMs!==undefined&&visibleMs<1000,'complete receipt readable before deadline');
+  return unlink.call(this,target);
  });
- assert.equal((await f.send(f.start)).written,true);
+ assert.equal((await f.send(f.end)).written,true);cleanup.mock.restore();
+ assert.ok(content,'End issued a receipt');assert.deepEqual(await f.receipts(),cleanupFails?[file]:[]);
+ const oldEnd=JSON.parse(await fs.readFile(f.canonical)),readFile=fs.readFile;
+ let reads=0;
+ const read=t.mock.method(fs,'readFile',function(target,...args){if(target===file)reads++;return readFile.call(this,target,...args);});
+ assert.equal((await f.send(f.start)).written,true);assert.equal(reads,0);read.mock.restore();
+ const row=JSON.parse(await fs.readFile(f.copy));
+ assert.equal(row.beforeStart.sessionId,oldEnd.sessionId);assert.equal(row.beforeStart.endReason,'clear');
+ assert.equal(row.generation,oldEnd.generation+1);assert.equal(row.sessionStart.source,'clear');
+ if(cleanupFails){
+  assert.deepEqual(await fs.readFile(file),content);
+  await fs.writeFile(f.canonical,before[0]);await fs.writeFile(f.copy,before[1]);
+  const now=Date.now()+5001,clock=t.mock.method(Date,'now',()=>now);
+  try{assert.equal((await f.send(f.start)).written,false);assert.deepEqual(await f.records(),before);}finally{clock.mock.restore();}
+ }
 });
 
 test('PTY lock loss, duplicate End, one concurrent winner and original PTY delivery',async t=>{
