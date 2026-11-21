@@ -117,22 +117,42 @@ function project(ledger,managed,agents,registration){
     const {sid}=identity(agent.record,agentId), m=managed.get(sid);
     const related=rows.filter(({row,terminalId,history})=>row.agentId===agentId||row.acpSessionId===sid||
       m&&(row.runId===m.runId||!history&&terminalId===m.terminalId));
-    if(related.length>1||!m&&!related.length)conflict();
-    const found=related[0], old=found?.row;
+    let found;
+    if(related.length>1){
+      if(!m)conflict();
+      const currentMatches=related.filter(({row,terminalId,history})=>!history&&terminalId===m.terminalId&&row.runId===m.runId);
+      if(currentMatches.length!==1)conflict();
+      found=currentMatches[0];
+      for(const entry of related){
+        if(entry===found)continue;
+        const {row,terminalId,history}=entry;
+        if(history||terminalId===m.terminalId||row.runId===m.runId||row.managed!==true||row.archived!==true||
+          row.agentId!==agentId||row.acpSessionId!==undefined&&row.acpSessionId!==sid||
+          row.terminalId!==undefined&&row.terminalId!==terminalId||
+          row.workspaceId!==undefined&&row.workspaceId!==m.workspaceId||
+          !identifier(terminalId)||!identifier(row.runId))conflict();
+      }
+    }else{
+      if(!m&&!related.length)conflict();
+      found=related[0];
+    }
+    const old=found?.row;
     const terminalId=m?.terminalId??found.terminalId,runId=m?.runId??old.runId;
-    const archived=m?m.state==='archived':old.archived;
+    const archived=m?['archived','closed','stopped'].includes(m.state):old.archived;
     if(!identifier(terminalId)||!identifier(runId)||typeof archived!=='boolean'||used.has(sid))conflict();
     if(m&&(m.agentId!==agentId||!['archived','closed','stopped'].includes(m.state)))conflict();
     used.add(sid);
     if(old&&(found.terminalId!==terminalId||old.terminalId!==undefined&&old.terminalId!==terminalId||
       old.agentId!==agentId||old.runId!==runId||old.archived!==archived||
       old.acpSessionId!==undefined&&old.acpSessionId!==sid||
-      (m?old.managed!==true:old.managed!==undefined&&old.managed!==false)))conflict();
+      (m?old.managed!==true||old.workspaceId!==undefined&&old.workspaceId!==m.workspaceId:
+        old.managed!==undefined&&old.managed!==false)))conflict();
     const {run,terminal}=registration(runId,terminalId);
     if(run?.v!==1||run.runId!==runId||run.terminalId!==terminalId||run.ended!==true||run.pendingSessionStart||
       !uuid(run.sessionId)||typeof run.startId!=='string'||!run.startId||
       typeof run.workspaceId!=='string'||!run.workspaceId||!path.isAbsolute(run.transcriptPath??'')||
-      (m?(m.claudeSessionId!==run.sessionId||run.managedAgentId!==agentId||run.managedSessionId!==sid):
+      (m?(m.claudeSessionId!==run.sessionId||run.managedAgentId!==agentId||run.managedSessionId!==sid||
+        (m.terminalWorkspaceId??m.workspaceId)!==run.workspaceId):
         (run.managedAgentId!==undefined||run.managedSessionId!==undefined)))conflict();
     if(found?.history){
       if(!archived||terminal?.v!==1||terminal.terminalId!==terminalId)conflict();
@@ -142,7 +162,7 @@ function project(ledger,managed,agents,registration){
     }else if(!equal(run,terminal))conflict();
     if(m&&!found){
       if(Object.hasOwn(state.bindings,terminalId)||additions.has(terminalId)||!Number.isFinite(Date.parse(m.startedAt))||
-         m.workspaceId!==run.workspaceId)conflict();
+         typeof m.workspaceId!=='string'||!m.workspaceId)conflict();
       additions.set(terminalId,{agentId,acpSessionId:sid,runId,lastStartId:run.startId,
         workspaceId:m.workspaceId,createdAt:m.startedAt,managed:true,archived});
     }else if(old.acpSessionId===undefined)doc.set(found.range,{acpSessionId:sid});
