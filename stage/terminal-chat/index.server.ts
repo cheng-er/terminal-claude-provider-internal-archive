@@ -30,8 +30,11 @@ export default function contribute(server) {
   const activeConnections=new Set<() => Promise<void>>();
   let stopping=false;
   async function shutdownBridge(connector:ReturnType<typeof approvalConnector>,graceful:()=>Promise<unknown>,deadline:number){
-    await closePhase(graceful,PLUGIN_GRACE_MS,deadline);
-    if(connector.exitStatus())return;
+    const normal=await closePhase(graceful,PLUGIN_GRACE_MS,deadline);
+    if(connector.exitStatus()){
+      if(normal==='timeout' && await closePhase(()=>connector.shutdown(true),PLUGIN_SHUTDOWN_MS,deadline)==='timeout')emitDiagnostic('PROBE_FAILED');
+      return;
+    }
     const result=await closePhase(()=>connector.forceShutdown(true),PLUGIN_SHUTDOWN_MS,deadline);
     if(result!=='done')emitDiagnostic('PROBE_FAILED');
   }
@@ -128,13 +131,14 @@ export default function contribute(server) {
             const {command, ...sessionOptions} = options;
             const approvals = new ApprovalCards(input.sessionId, emit);
             const openRequestId=input.requestId;
+            let capabilityProbe=true;
             let hostRejection: string | undefined;
             const connector = approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
-              binding,(message:string)=>{hostRejection=message;}), approvals);
+              binding,{onHostRejection:(message:string)=>{hostRejection=message;},isCapabilityProbe:()=>capabilityProbe}), approvals);
             opening.add(connector);
             let connection:ProviderConnection;
             try{connection=await runAcpProvider({...sessionOptions, connector}).connect(trustedRequest);}
-            finally{opening.delete(connector);}
+            finally{capabilityProbe=false;opening.delete(connector);}
             if(closed){await connection.close();return;}
             const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{},accepting:false};
             const unsubscribe = connection.onEvent(event=>{
@@ -232,11 +236,11 @@ export default function contribute(server) {
               const pending=closingSessions.get(sid)===session;
               if(pending && !session.closing.running && !stopping){session.disconnected=true;return;}
               const graceful=()=>pending ? session.closing.running : Promise.all([
-                session.connection.close(),session.connector.shutdown(),
+                session.connector.shutdown(true),session.connection.close(),
               ]);
               await shutdownBridge(session.connector,graceful,deadline);
             });
-            for(const connector of opening)work.push(shutdownBridge(connector,()=>connector.shutdown(),deadline));
+            for(const connector of opening)work.push(shutdownBridge(connector,()=>connector.shutdown(true),deadline));
             if(catalog)work.push(closePhase(async()=>{
               const connection=await catalog;
               unsubscribeCatalog?.();
@@ -261,7 +265,7 @@ export default function contribute(server) {
     const detached=[...closingSessions.values()].filter(session=>session.disconnected);
     await Promise.all([
       ...[...activeConnections].map(disconnect=>disconnect()),
-      ...detached.map(session=>shutdownBridge(session.connector,()=>session.connector.shutdown(),deadline)),
+      ...detached.map(session=>shutdownBridge(session.connector,()=>session.connector.shutdown(true),deadline)),
     ]);
   };
 }

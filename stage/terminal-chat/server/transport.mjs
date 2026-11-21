@@ -135,7 +135,7 @@ export async function readProviderCatalog(launch) {
   return reply.result;
 }
 
-export function bridgeConnector(launch, env, binding, onHostRejection) {
+export function bridgeConnector(launch, env, binding, {onHostRejection,isCapabilityProbe}={}) {
   let stopped=false;
   let shutdown=async()=>{};
   let forceShutdown=async()=>{};
@@ -145,7 +145,7 @@ export function bridgeConnector(launch, env, binding, onHostRejection) {
     if(stopped)throw Error('DIRECT_MCP_BRIDGE_CLOSE_FAILED');
     const child = spawn(launch.command, [...launch.args,'--terminal-chat-direct-mcp'], {env: {...launch.env, ...env, TERMINAL_CHAT_HOST_REPLY:'1'}, stdio: ['pipe', 'pipe', 'pipe', 'ipc'], windowsHide: true, detached:process.platform!=='win32'});
     const guard=process.platform==='win32' && child.pid ? pinWindowsBridge(child) : null;
-    let forcing=false;
+    let forcing=false,drainFamily=false;
     child.on('message',message=>{
       if(typeof message?.hostRejection!=='string')return;
       onHostRejection?.(message.hostRejection);
@@ -154,18 +154,24 @@ export function bridgeConnector(launch, env, binding, onHostRejection) {
     observed=null;
     completion=new Promise(resolve=>child.once('close',(code,signal)=>{
       observed=Object.freeze({code,signal});
-      if(!forcing)void guard?.release();
+      if(!forcing && !drainFamily)guard?.release();
       resolve(observed);
     }));
     let reader, closing = false, stderr = '', settled;
     const lines = readline.createInterface({input: child.stdout});
     const explain = () => stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ');
-    const close = () => {
-      if (settled) return settled;
-      closing = true;
-      void guard?.capture();
-      child.stdin.end();
-      return settled=completion.then(({code})=>{if(code!==0)throw Error(code===73?'DIRECT_MCP_EXIT_UNCONFIRMED':'DIRECT_MCP_BRIDGE_CLOSE_FAILED');});
+    const close = (pluginShutdown=false) => {
+      if(pluginShutdown===true)drainFamily=true;
+      if(settled)return settled;
+      closing=true;
+      return settled=(async()=>{
+        const captured=guard?.capture();
+        if(drainFamily)await captured;
+        child.stdin.end();
+        const {code}=await completion;
+        if(drainFamily && guard && !await guard.swept)emitDiagnostic('PROBE_FAILED');
+        if(code!==0)throw Error(code===73?'DIRECT_MCP_EXIT_UNCONFIRMED':'DIRECT_MCP_BRIDGE_CLOSE_FAILED');
+      })();
     };
     shutdown=close;
     forceShutdown=async(pluginShutdown=false)=>{
@@ -238,11 +244,11 @@ export function bridgeConnector(launch, env, binding, onHostRejection) {
         abort: close,
       }),
     };
-    if(guard)await guard.ready;
+    if(guard && !isCapabilityProbe?.())await guard.ready;
     return stream;
   };
   return Object.assign(connect,{
-    shutdown(){stopped=true;return shutdown();},
+    shutdown(pluginShutdown=false){stopped=true;return shutdown(pluginShutdown);},
     forceShutdown(pluginShutdown=false){stopped=true;return forceShutdown(pluginShutdown);},
     exitStatus:()=>observed,
     waitForExit:()=>completion,
