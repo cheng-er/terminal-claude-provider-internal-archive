@@ -9,6 +9,7 @@ import {createHash} from 'node:crypto';
 import {MODEL_MANIFEST_ENTRY,initializeModelCatalog,catalog,defaults} from '../stage/terminal-chat/managed-contract.mjs';
 import {ManagedBridge} from '../stage/terminal-chat/managed-bridge.mjs';
 import {projectRun} from './m6/project-run-fixture.mjs';
+import {LOCKED_CLAUDE_VERSION} from './helpers/claude-cli-lock.mjs';
 
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'m6-b-r1-'));
 after(()=>{fs.rmSync(dir,{recursive:true,force:true});});
@@ -30,14 +31,14 @@ function installRoot(name,source){
 }
 function simpleSource(extra=''){return `export function getClaudeManifestModels(){return [${model(extra)}];}`;}
 function initialize(root,extra={}){
- try{return initializeModelCatalog({installRoot:root,claudeVersion:'2.1.323',...extra});}catch(e){return {threw:e};}
+ try{return initializeModelCatalog({installRoot:root,claudeVersion:LOCKED_CLAUDE_VERSION,...extra});}catch(e){return {threw:e};}
 }
 
 test('R1-I1 production ignores TERMINAL_CHAT_PASEO_ASAR and only reads the configured install root',()=>{
  const fake=installRoot('env-override',simpleSource(',label:"ENV_SENTINEL"')),saved=process.env.TERMINAL_CHAT_PASEO_ASAR;
  try{
   process.env.TERMINAL_CHAT_PASEO_ASAR=fake.asar;
-  const status=initializeModelCatalog({claudeVersion:'2.1.323'});
+  const status=initializeModelCatalog({claudeVersion:LOCKED_CLAUDE_VERSION});
   assert.equal(catalog.some(m=>m.label==='ENV_SENTINEL'),false,'environment override must not be read');
   assert.notEqual(status.reason,'ENV_SENTINEL');
  }finally{if(saved===undefined)delete process.env.TERMINAL_CHAT_PASEO_ASAR;else process.env.TERMINAL_CHAT_PASEO_ASAR=saved;}
@@ -62,7 +63,7 @@ test('R1-I1 manifest evaluation cannot reach a host object or host process throu
 
 test('R1-I2 a looping manifest function is hard-timed out and bridge initialization still returns vendor catalog',()=>{
  const local=installRoot('function-loop','export function getClaudeManifestModels(){while(true){}}');
- const script=`import {initializeModelCatalog,catalog} from ${JSON.stringify(pathToFileURL(path.resolve('stage/terminal-chat/managed-contract.mjs')).href)};const t=Date.now();const status=initializeModelCatalog({installRoot:${JSON.stringify(local.root)},claudeVersion:'2.1.323'});console.log(JSON.stringify({status,elapsed:Date.now()-t,catalog:catalog.map(m=>m.id)}));`;
+ const script=`import {initializeModelCatalog,catalog} from ${JSON.stringify(pathToFileURL(path.resolve('stage/terminal-chat/managed-contract.mjs')).href)};const t=Date.now();const status=initializeModelCatalog({installRoot:${JSON.stringify(local.root)},claudeVersion:${JSON.stringify(LOCKED_CLAUDE_VERSION)}});console.log(JSON.stringify({status,elapsed:Date.now()-t,catalog:catalog.map(m=>m.id)}));`;
  const run=spawnSync(process.execPath,['--input-type=module','-e',script],{encoding:'utf8',timeout:6000,windowsHide:true});
  assert.equal(run.status,0,run.error?.message??run.stderr);
  const out=JSON.parse(run.stdout.trim().split(/\r?\n/).at(-1));
