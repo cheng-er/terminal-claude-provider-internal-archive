@@ -37,6 +37,7 @@ try{
  $born=$root.StartTime.ToUniversalTime()
  [Console]::WriteLine('pinned')
  $null=[Console]::ReadLine()
+ if(!$root.HasExited){exit 1}
  if(!(Children $root $born)){exit 1}
 }finally{if($root){$root.Dispose()}}
 `;
@@ -101,7 +102,7 @@ export async function readProviderCatalog(launch) {
   return reply.result;
 }
 
-export function bridgeConnector(launch, env, binding) {
+export function bridgeConnector(launch, env, binding, onHostRejection) {
   let stopped=false;
   let shutdown=async()=>{};
   let forceShutdown=async()=>{};
@@ -112,10 +113,9 @@ export function bridgeConnector(launch, env, binding) {
     const child = spawn(launch.command, [...launch.args,'--terminal-chat-direct-mcp'], {env: {...launch.env, ...env, TERMINAL_CHAT_HOST_REPLY:'1'}, stdio: ['pipe', 'pipe', 'pipe', 'ipc'], windowsHide: true, detached:process.platform!=='win32'});
     const guard=process.platform==='win32' && child.pid ? pinWindowsBridge(child) : null;
     let forcing=false;
-    let hostRejection;
     child.on('message',message=>{
       if(typeof message?.hostRejection!=='string')return;
-      hostRejection=message.hostRejection;
+      onHostRejection?.(message.hostRejection);
       child.send({received:true},error=>{if(error)binding.close(error);});
     });
     observed=null;
@@ -147,6 +147,7 @@ export function bridgeConnector(launch, env, binding) {
             try{
               await new Promise((resolve,reject)=>execFile(path.join(root,'System32','taskkill.exe'),
                 ['/pid',String(child.pid),'/f'],{env:{...process.env,SystemRoot:root},windowsHide:true,timeout:CLOSE_FORCE_MS},error=>error?reject(error):resolve()));
+              await completion;
               if(!await guard.sweep())emitDiagnostic('PROBE_FAILED');
             }finally{
               forcing=false;
@@ -178,14 +179,7 @@ export function bridgeConnector(launch, env, binding) {
           reader = controller;
           lines.on('line', line => {
             if (closing) return;
-            try {
-              const message=JSON.parse(line);
-              if(hostRejection && message.error?.data?.code==='DIRECT_MCP_COORDINATOR_NOT_READY'){
-                message.error.message=hostRejection;
-                hostRejection=undefined;
-              }
-              controller.enqueue(message);
-            } catch (error) {controller.error(error); void close().catch(()=>{});}
+            try {controller.enqueue(JSON.parse(line));} catch (error) {controller.error(error); void close().catch(()=>{});}
           });
           child.on('close', () => {
             if (!closing) {

@@ -115,10 +115,18 @@ export default function contribute(server) {
             const binding = new PromptBinding();
             const {command, ...sessionOptions} = options;
             const approvals = new ApprovalCards(input.sessionId, emit);
-            const connector = approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv}, binding), approvals);
+            const openRequestId=input.requestId;
+            let hostRejection: string | undefined;
+            const connector = approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
+              binding,message=>{hostRejection=message;}), approvals);
             const connection = await runAcpProvider({...sessionOptions, connector}).connect(trustedRequest);
             const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{},accepting:false};
             const unsubscribe = connection.onEvent(event=>{
+              if(hostRejection && event.type==='request.failed' && event.requestId===openRequestId){
+                emit({...event,error:{code:'DIRECT_MCP_COORDINATOR_NOT_READY',message:hostRejection}});
+                hostRejection=undefined;
+                return;
+              }
               if(closing.requestId&&(event.type==='session.closed'||'requestId' in event&&event.requestId===closing.requestId)){
                 if(closing.accepting){
                   closing.events.push(event);

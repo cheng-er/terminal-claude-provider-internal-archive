@@ -66,3 +66,18 @@ test('forced close ends verified descendants and preserves their shared coordina
   await connector.forceShutdown();
   assert.deepEqual(pids.map(alive),[false,false,false,true]);
 });
+test('plugin disposal shuts down bridges on all live provider connections',async t=>{
+  const fixtures=await Promise.all([family(t,'family'),family(t,'alone')]);
+  let provider;
+  const dispose=contribute({registerProvider(value){provider=value;}});
+  const connections=await Promise.all(fixtures.map(f=>provider.connect({versions:[1],capabilities:[],launch:f.launch})));
+  try{
+    await Promise.all(connections.map((c,i)=>c.send({type:'session.open',sessionId:'dg-'+i,requestId:'open-'+i,config:{env:{},settings:{}}})));
+    const pids=await Promise.all(['family','owned','grandchild','coordinator'].map(fixtures[0].pid));
+    pids.push(await fixtures[1].pid('alone'));
+    const start=performance.now();
+    await dispose();
+    assert.deepEqual(pids.map(alive),[false,false,false,true,false]);
+    assert.ok(performance.now()-start<=1500,'plugin shutdown exceeded 1500 ms');
+  }finally{await Promise.all(connections.map(c=>c.close()));}
+});
