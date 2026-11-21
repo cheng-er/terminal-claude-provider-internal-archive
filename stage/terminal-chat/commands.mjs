@@ -1,6 +1,7 @@
 import { readdir, open } from 'node:fs/promises';
 import path from 'node:path';
 import {configOptions} from './managed-contract.mjs';
+import {retiredTerminalCommand} from './native-commands.mjs';
 export {NativeCommands} from './native-commands.mjs';
 export const SETTINGS_COMMANDS=Object.freeze(['model','effort','fast','config','settings','permissions','allowed-tools','output-style','theme','login','logout','terminal-setup','keybindings','privacy','privacy-settings','tui','statusline','vim','voice','memory','mcp','plugin','plugins','sandbox','auto-mode-setup','autocompact','focus','scroll-speed','import','setup-bedrock','setup-vertex','skills','update-config','remote-env','chrome','web-setup','design-login','advisor']);
 export const SETTINGS_NOTICE='这个命令会修改全局默认设置，对话里不转发；请在终端里自己输入，或者在 Paseo 选项里修改';
@@ -27,7 +28,7 @@ export const COMMANDS_SOURCE = 'https://code.claude.com/docs/en/interactive-mode
 export const COMMANDS_REFERENCE = 'https://code.claude.com/docs/en/commands';
 export const APPROVED_BUILTINS = Object.freeze(['compact', 'context', 'usage']);
 const builtins = { compact: '压缩当前上下文', context: '查看上下文占用', usage: '查看用量' };
-const bridge = { 'show-terminal': '查看终端', 'restart-terminal': '重启终端','take-over':'接管终端' };
+const bridge = { 'restart-terminal': '重启终端' };
 const validName = name => /^[\p{L}\p{N}_-]+$/u.test(name);
 
 function scalar(value) {
@@ -114,7 +115,7 @@ export async function discoverCommands({ userCommandsDir, projectCommandsDir, ho
       if (e.kind === 'directory' && validName(e.name)) await scan(path.join(directory, e.name), prefix + e.name + ':', depth + 1);
       if (e.kind !== 'file' || !e.name.endsWith('.md')) continue;
       const stem = e.name.slice(0, -3), name = prefix + stem;
-      if (!validName(stem) || reserved.has(name)) continue;
+      if (!validName(stem) || reserved.has(name) || retiredTerminalCommand(name)) continue;
       const description = await read(path.join(directory, e.name));
       if (description !== undefined && typeof description !== 'string') throw new TypeError('Command description must be a string');
       commands.set(name, { name, description: `送入终端 · ${description || '自定义命令'}`, destination: 'terminal', source: path.join(directory, e.name) });

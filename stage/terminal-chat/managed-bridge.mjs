@@ -284,17 +284,7 @@ export class ManagedBridge{
  }
  async acknowledgeTakeover(id){this.intent.takeoverNoticeAck=id;await this.save();}
  async acknowledgeSessionFallback(id){this.intent.sessionFallbackNoticeAck=id;await this.save();}
- async requestTakeover(){
-  if(!this.committed||this.unbound)return;
-  await recoveryLease(this.directory,this.sid,async()=>{
-   await this.assertCurrentOpen();await this.writeIntent({...this.intent,takeoverRequest:randomUUID()});
-  },{settleMs:0});
- }
  async acknowledgeNotice(id){this.intent.noticeAck=id;await this.save();}
- async showTerminal(){const b=await this.binding();if(!b?.terminalId)throw Error('终端尚未启动');const c=new DaemonClient({url:this.runtime.url,clientId:'terminal-claude-show',clientType:'cli',reconnect:{enabled:false}});try{await c.connect();
-  if(b.terminalVisible)return '可操作终端位于工作区“'+b.workspaceName+'”，终端编号 '+b.terminalId+'。';
-  const existing=(await c.listTerminals()).terminals.find(t=>t.id===this.intent.viewerId&&t.workspaceId===b.workspaceId);if(existing)return '只读查看终端已在工作区“'+b.workspaceName+'”打开。';
-  const result=await c.createTerminal(b.cwd,'终端 Claude · '+Array.from(b.title).slice(0,20).join(''),undefined,{workspaceId:b.workspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-viewer.mjs'),this.directory,this.sid]});if(result.error)throw Error(result.error);this.intent.viewerId=result.terminal.id;await this.save();const title='终端 Claude · '+Array.from(b.title).slice(0,20).join('');const renamed=await c.renameTerminal({terminalId:result.terminal.id,title});if(renamed.error)throw Error(renamed.error);return '已在工作区“'+b.workspaceName+'”打开只读查看终端“'+title+'”。输入不会发送到 Claude，关闭查看标签不影响 Claude。';
- }finally{await c.close();}}
+
 }
 export {notice};

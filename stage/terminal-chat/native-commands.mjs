@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {withTerminalLease} from './terminal-lease.mjs';
-const bridge={'show-terminal':'对话处理 · 查看终端','restart-terminal':'对话处理 · 重启终端','take-over':'对话处理 · 接管终端'};
+export const retiredTerminalCommand=name=>/^(?:show-terminal|take-over|resume-here)$/i.test(name);
+const bridge={'restart-terminal':'对话处理 · 重启终端'};
 const valid=list=>Array.isArray(list)&&list.length>0&&list.every(c=>c&&typeof c.name==='string'&&c.name.length>0&&typeof c.description==='string');
-function menu(list,fallback){const map=new Map(list.filter(c=>!['rewind','exit','clear'].includes(c.name)).map(c=>[c.name,{name:c.name,description:c.description}]));for(const [name,description]of Object.entries(bridge))map.set(name,{name,description});const commands=[...map.values()];return {commands,update:{sessionUpdate:'available_commands_update',availableCommands:commands},route:text=>fallback.route(text)};}
+function menu(list,fallback){const map=new Map(list.filter(c=>!retiredTerminalCommand(c.name)&&!['rewind','exit','clear'].includes(c.name)).map(c=>[c.name,{name:c.name,description:c.description}]));for(const [name,description]of Object.entries(bridge))map.set(name,{name,description});const commands=[...map.values()];return {commands,update:{sessionUpdate:'available_commands_update',availableCommands:commands},route:text=>fallback.route(text)};}
 // Persistent cache and exclusive fetch lock are both below the registry in terminal-chat-state.
 export class NativeCommands {
  constructor({directory,fetch,now=Date.now,log=()=>{},timeoutMs=8000,staleMs=30000}){Object.assign(this,{registry:directory,directory:path.join(directory,'command-cache'),fetch,now,log,timeoutMs,staleMs});this.pending=new Map();this.controllers=new Set();this.closed=false;}

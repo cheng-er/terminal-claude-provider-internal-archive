@@ -1,7 +1,0 @@
-// Observation only: no terminal-input API is called and stdin is deliberately discarded.
-import fs from 'node:fs/promises';import path from 'node:path';import {DaemonClient} from './sdk.mjs';import {managedPath} from './managed-owner.mjs';
-const [directory,sid]=process.argv.slice(2),runtime=JSON.parse(await fs.readFile(path.join(directory,'terminal-chat-runtime.json'),'utf8'));
-const c=new DaemonClient({url:runtime.url,clientId:'terminal-claude-viewer',clientType:'cli',reconnect:{enabled:false}});await c.connect();process.stdin.setRawMode?.(true);process.stdin.on('data',()=>{});process.stdin.resume();
-let lastFrame;try{while(true){const b=JSON.parse(await fs.readFile(managedPath(directory,sid),'utf8'));const r=JSON.parse(await fs.readFile(path.join(directory,b.terminalId+'.json'),'utf8'));if(r.managedAgentId!==b.agentId||r.runId!==b.runId)throw Error('查看目标身份不符');
- const frame=await c.captureTerminal(b.terminalId,{stripAnsi:true});if(frame.error)throw Error(frame.error);const title=('终端 Claude · '+Array.from(b.title).slice(0,20).join('')).replace(/[\x00-\x1f\x7f-\x9f]/g,'');const snapshot=JSON.stringify([title,frame.lines]);if(snapshot!==lastFrame){lastFrame=snapshot;process.stdout.write('\x1b]0;'+title+'\x07\x1b[2J\x1b[H只读查看 · 键盘输入不会发送到 Claude · 关闭本标签不影响 Claude\r\n'+frame.lines.join('\r\n'));}await new Promise(r=>setTimeout(r,500));
-}}catch(e){console.error('\r\n查看已停止：'+e.message);}finally{await c.close();process.stdin.pause();}

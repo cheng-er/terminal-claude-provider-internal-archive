@@ -576,17 +576,6 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
     const settingsRoute=routeCommand(body,{managed:hiddenManaged});
     if(settingsRoute){clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,managed);if(options)update({sessionUpdate:'config_option_update',configOptions:options});text('settings-command-'+randomUUID(),notice);result(m.id,{stopReason:'end_turn'});return;}
     if(resumeGuard.intercept(p.sessionId,body)){text('managed-resume-'+randomUUID(),resumeNotice);result(m.id,{stopReason:'end_turn'});return;}
-    if(managed&&body.trim()==='/take-over'){
-     clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;
-     if(currentBinding?.terminalVisible){text('takeover-visible-'+randomUUID(),'终端已在项目工作区，可直接操作；退出后可用 /restart-terminal 切回隐藏模式');result(m.id,{stopReason:'end_turn'});return;}
-     const existing=readTakeover(directory,managed.sid);
-     if(existing&&blocksDelivery(existing)&&existing.state!=='failed'){text('takeover-busy-'+randomUUID(),'正在接管终端，请稍候');result(m.id,{stopReason:'end_turn'});return;}
-     if(!existing||existing.recovery?.inPlaceRestored||existing.recovery?.hiddenRestartCompleted)await readyManaged(false,signal);
-     const binding=await managed.binding();
-     if(!binding?.transcriptPath||!fs.existsSync(binding.transcriptPath)){text('takeover-empty-'+randomUUID(),'请先发送一条消息，建立可恢复的会话后再用 /take-over');result(m.id,{stopReason:'end_turn'});return;}
-     throwIfCancelled(signal);await managed.requestTakeover();text('takeover-request-'+randomUUID(),'正在把同一会话接到项目工作区的可操作终端');result(m.id,{stopReason:'end_turn'});return;
-    }
-    if(managed?.runtime.hiddenTerminal&&body.trim()==='/show-terminal'){text('managed-viewer-'+randomUUID(),await managed.showTerminal());result(m.id,{stopReason:'end_turn'});return;}
     if(managed&&body.trim()==='/restart-terminal'){
      let restarted;try{restarted=await readyManaged(true,signal,true);}catch(e){throwIfCancelled(signal);const failed=await managed.binding();if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;await deliverManagedNotice(failed);result(m.id,{stopReason:'end_turn'});return;}
      throwIfCancelled(signal);if(!await deliverManagedNotice(restarted,'\n终端 Claude 已就绪'))text('managed-restart-'+randomUUID(),'终端 Claude 已就绪');result(m.id,{stopReason:'end_turn'});return;

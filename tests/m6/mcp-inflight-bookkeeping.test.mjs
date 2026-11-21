@@ -50,7 +50,6 @@ for(const phase of ['in-flight','unknown'])test('the same protected run remains 
  await bridge.save();
  bridge.lastTouch=0;
  assert.equal((await bridge.binding()).runId,row.runId);
- await assert.rejects(()=>bridge.requestTakeover(),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  await assert.rejects(()=>bridge.requestResume({restart:true}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  assert.deepEqual(nativeRunStatus(f.context),[row]);
 });
@@ -152,10 +151,8 @@ test('unknown receipts remain blocking for the run-change lease and the full rec
  const binding={acpSessionId:f.sid,agentId:'actor',runId:'run-one',epoch:1};
  assert.throws(()=>owner.scheduleStop({},binding,[],{bindings:{}},async()=>{},binding,'unused'),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  await assert.rejects(()=>owner.start({},binding,'unused'),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
- await assert.rejects(()=>bridge.requestTakeover(),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  await bridge.save();
- const saved=JSON.parse(await fs.readFile(path.join(f.directory,'intents',f.sid+'.json'),'utf8'));
- assert.equal(saved.takeoverRequest,undefined,'the next ordinary intent save must not publish a refused takeover');
+
  assert.deepEqual(nativeRunStatus(f.context),[row]);
 });
 test('owner start keeps the run-change fence for in-flight MCP calls',async()=>{
