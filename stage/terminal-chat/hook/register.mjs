@@ -1,13 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {createLogger,processLogFile} from '../logging.mjs';
 import {withRegistrationLock,writeRegistration,atomicJson,registrationPath,stagedRegistrationPath,matchesStartingRegistration,validRegistrationId,freezeRegistration,isRegistryDirectory} from '../registration.mjs';
 import {currentManagedRun} from '../managed-run.mjs';
 import {appendStream} from '../streaming.mjs';
-import {withNativeRunChange} from '../native-run-guard.mjs';
-
+import {assertNativeRunChangeAllowed,withNativeRunChange} from '../native-run-guard.mjs';
+import {isDeepStrictEqual} from 'node:util';
 function managedEvent(env){
  const keys=['TERMINAL_CHAT_MANAGED_SESSION','TERMINAL_CHAT_MANAGED_AGENT','TERMINAL_CHAT_MANAGED_RUN'];
  if(!keys.some(k=>text(env[k])))return false;
@@ -71,6 +71,80 @@ async function managedLaunchCwd(dir,env,previous){
  if(b?.runId===runId&&b.agentId===env.TERMINAL_CHAT_MANAGED_AGENT&&b.acpSessionId===sid&&b.terminalId===env.PASEO_TERMINAL_ID&&(b.terminalWorkspaceId??b.workspaceId)===env.PASEO_WORKSPACE_ID&&b.claudeSessionId===previous?.sessionId&&text(b.cwd)&&path.isAbsolute(b.cwd))return b.cwd;
  return null;
 }
+const CLEAR_RECEIPT_TTL_MS=5000;
+const digest=value=>createHash('sha256').update(value).digest('hex');
+
+function bindingMatches(binding,ident){
+ return binding?.acpSessionId===ident.managedSessionId&&binding.agentId===ident.managedAgentId&&
+  binding.runId===ident.runId&&binding.terminalId===ident.terminalId&&
+  (binding.terminalWorkspaceId??binding.workspaceId)===ident.workspaceId;
+}
+
+function clearGeneration(dir,ident,binding,old){
+ if(!bindingMatches(binding,ident)||!Number.isSafeInteger(binding.epoch)||binding.epoch<0||
+    old?.v!==1||old.ended!==false||old.managedSessionId!==ident.managedSessionId||old.managedAgentId!==ident.managedAgentId||
+    old.runId!==ident.runId||old.terminalId!==ident.terminalId||old.workspaceId!==ident.workspaceId||
+    !validRegistrationId(old.startId)||!Number.isSafeInteger(old.generation)||old.generation<1||
+    !text(old.sessionId)||!text(old.transcriptPath)||!path.isAbsolute(old.transcriptPath)||
+    !Array.isArray(old.sessions)||!old.sessions.some(s=>s.sessionId===old.sessionId&&s.transcriptPath===old.transcriptPath))return null;
+ const identity={managedSessionId:old.managedSessionId,managedAgentId:old.managedAgentId,runId:old.runId,
+  terminalId:old.terminalId,workspaceId:old.workspaceId,epoch:binding.epoch,sessionId:old.sessionId,
+  transcriptPath:old.transcriptPath,startId:old.startId,generation:old.generation};
+ const key=digest(JSON.stringify(identity)).slice(0,16);
+ return {file:path.join(dir,'launch',old.runId+'.'+old.terminalId+'.clear-'+key+'.json'),identity};
+}
+
+async function registrationBytes(file){
+ try{return await fs.readFile(file);}catch(error){if(error.code==='ENOENT')return null;throw error;}
+}
+
+async function clearCopies(dir,ident){
+ return Promise.all([undefined,ident.runId].map(run=>registrationBytes(registrationPath(dir,ident.terminalId,run))));
+}
+
+function receiptFor(generation,snapshot,issuedAt){
+ return {v:1,...generation.identity,reason:'clear',snapshotSha256:digest(snapshot),issuedAt};
+}
+
+async function issueClearReceipt(dir,ident,p){
+ const binding=await readJson(path.join(dir,'managed',ident.managedSessionId+'.json'));
+ if(!bindingMatches(binding,ident)||!currentManagedRun(dir,ident))return;
+ const [pty,run]=await clearCopies(dir,ident);
+ if(!pty||!run||!pty.equals(run))return;
+ const old=JSON.parse(pty),generation=clearGeneration(dir,ident,binding,old);
+ if(!generation||old.sessionId!==p.session_id||old.transcriptPath!==p.transcript_path)return;
+ assertNativeRunChangeAllowed({directory:dir,sessionId:ident.managedSessionId});
+ const temporary=generation.file+'.'+randomUUID()+'.tmp';
+ const handle=await fs.open(temporary,'wx',0o600);
+ try{
+  try{await handle.writeFile(JSON.stringify(receiptFor(generation,pty,Date.now()))+'\n');}finally{await handle.close();}
+  try{await fs.link(temporary,generation.file);}catch(error){if(error.code!=='EEXIST')throw error;}
+ }finally{await fs.unlink(temporary);}
+}
+
+async function recoverClearEnd(dir,ident,generation,old,p){
+ if(old.sessions.some(s=>s.sessionId===p.session_id))return null;
+ const [pty,run]=await clearCopies(dir,ident);
+ if(!pty||!run||!isDeepStrictEqual(JSON.parse(pty),old))return null;
+ if(!pty.equals(run)){
+  const end=JSON.parse(run);
+  if(!end||!text(end.updatedAt)||!Number.isFinite(Date.parse(end.updatedAt))||!text(end.hookCwd)||
+     !(end.source===null||typeof end.source==='string'))return null;
+  const expected={...old,event:'SessionEnd',ended:true,endReason:'clear',updatedAt:end.updatedAt,source:end.source,hookCwd:end.hookCwd};
+  return isDeepStrictEqual(end,expected)?end:null;
+ }
+ let receipt;
+ try{receipt=await readJson(generation.file);}catch(error){if(error instanceof SyntaxError)return null;throw error;}
+ const issuedAt=receipt?.issuedAt,age=Date.now()-issuedAt;
+ if(!Number.isSafeInteger(issuedAt)||age<0||age>=CLEAR_RECEIPT_TTL_MS||
+    !isDeepStrictEqual(receipt,receiptFor(generation,pty,issuedAt)))return null;
+ return {...old,event:'SessionEnd',ended:true,endReason:'clear',source:null,updatedAt:new Date(issuedAt).toISOString()};
+}
+
+async function removeClearReceipt(dir,terminalId,file){
+ try{await fs.unlink(file);}catch(error){if(error.code!=='ENOENT')await reportError(dir,terminalId,error);}
+}
+
 export async function register(input,env=process.env){
  const terminalId=env.PASEO_TERMINAL_ID;
  const dir=env.TERMINAL_MIRROR_REGISTRY;
@@ -113,6 +187,11 @@ export async function register(input,env=process.env){
   await activity(record);
   return {written:true};
   };
+  const clearEnd=p.hook_event_name==='SessionEnd'&&p.reason==='clear';
+  if(clearEnd){
+   try{await issueClearReceipt(dir,ident,p);}
+   catch(error){if(error.code!=='NATIVE_RUN_SEND_UNRESOLVED')await reportError(dir,terminalId,error);}
+  }
   // Startup observations do not authorize sends or change a managed run. The
   // owner publishes them under the normal recovery lease and receipt gate.
   if(ident.managedSessionId&&env.TERMINAL_CHAT_TERMINAL_VISIBLE!=='1'){
@@ -121,13 +200,19 @@ export async function register(input,env=process.env){
   }
   const write=()=>withRegistrationLock(dir,terminalId,async()=>{
    const binding=await readJson(path.join(dir,'managed',ident.managedSessionId+'.json'));
-   if(!binding||binding.acpSessionId!==ident.managedSessionId||binding.agentId!==ident.managedAgentId)throw fail('REGISTER_IDENTITY_MISMATCH');
-   const matches=binding.runId===ident.runId&&binding.terminalId===terminalId&&
-    (binding.terminalWorkspaceId??binding.workspaceId)===ident.workspaceId;
-   if(!matches)throw fail('REGISTER_IDENTITY_MISMATCH');
-   const previous=await readJson(registrationPath(dir,terminalId));
+   if(!bindingMatches(binding,ident))throw fail('REGISTER_IDENTITY_MISMATCH');
+   let previous=await readJson(registrationPath(dir,terminalId));
    if(previous&&(!previous.managedSessionId||previous.managedSessionId!==ident.managedSessionId||previous.managedAgentId!==ident.managedAgentId))throw fail('REGISTER_IDENTITY_MISMATCH');
-   return update(previous,record=>writeRegistration(dir,record));
+   const clearStart=p.hook_event_name==='SessionStart'&&p.source==='clear'&&previous?.sessionId!==p.session_id;
+   const generation=(clearStart||clearEnd)&&clearGeneration(dir,ident,binding,previous);
+   if(generation&&clearStart){
+    const ended=await recoverClearEnd(dir,ident,generation,previous,p);
+    if(!ended)throw fail('REGISTER_SESSION_MISMATCH');
+    previous=ended;
+   }
+   const result=await update(previous,record=>writeRegistration(dir,record));
+   if(result.written&&generation)await removeClearReceipt(dir,terminalId,generation.file);
+   return result;
   });
   // Reserve 200 ms for cold entry, lease polling and diagnostics within
   // Claude's one-second command deadline.
