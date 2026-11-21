@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {noLinks} from './engine.mjs';
-import {fail, sha} from './platform.mjs';
+import {fail, ps, sha} from './platform.mjs';
 import {migrationReviewHash} from './plugin-migration.mjs';
 
 export const MAINTENANCE_MARKER_KIND = 'terminal-chat-maintenance';
@@ -11,6 +11,7 @@ export const maintenanceMarkerFile = spec => path.join(spec.stateRoot,'terminal-
 function readBytes(file){
   noLinks(file);
   try {
+    if(!fs.lstatSync(file).isFile())fail('NON_REGULAR_FILE');
     return fs.readFileSync(file);
   } catch(error){
     if(error.code==='ENOENT')return null;
@@ -20,7 +21,10 @@ function readBytes(file){
 
 export function readOrdinary(file){
   const bytes=readBytes(file);
-  if(bytes?.subarray(0,3).equals(Buffer.from([0xef,0xbb,0xbf])))fail('BOM_FORBIDDEN');
+  if(bytes){
+    const prefix=bytes.subarray(0,4).toString('hex');
+    if(['efbbbf','fffe','feff','0000feff'].some(bom=>prefix.startsWith(bom)))fail('BOM_FORBIDDEN');
+  }
   return bytes;
 }
 
@@ -46,8 +50,13 @@ export function storeObject(spec,bytes){
   const temp=file+'.'+randomUUID()+'.tmp';
   try{
     fs.writeFileSync(temp,bytes,{flag:'wx',mode:0o600});
-    try{fs.linkSync(temp,file);}
-    catch(error){if(error.code!=='EEXIST')throw error;}
+    const current=readBytes(file);
+    if(current===null){
+      ps(`try{[IO.File]::Move($v.from,$v.to)}catch{
+        if(($_.Exception.GetBaseException().HResult -band 65535) -notin @(80,183)){throw}
+      }
+      @{ok=$true}|ConvertTo-Json`,{from:temp,to:file});
+    }else if(sha(current)!==digest)fail('BACKUP_CORRUPT');
   }finally{fs.rmSync(temp,{force:true});}
   loadObject(spec,digest);
   return digest;
@@ -78,7 +87,7 @@ export function casWrite(file,bytesOrNull,{before,after,code}){
 }
 
 export async function requireDaemon(deps,expected){
-  const {localDaemon}=await deps.pluginCli.daemonStatus();
+  const localDaemon=(await deps.pluginCli.daemonStatus())?.localDaemon;
   if(localDaemon!==expected){
     const pause=expected==='stopped'?'MIGRATION_DAEMON_RUNNING':'MIGRATION_DAEMON_NOT_RUNNING';
     throw Object.assign(new Error('MIGRATION_DAEMON_STATE'),{pause});

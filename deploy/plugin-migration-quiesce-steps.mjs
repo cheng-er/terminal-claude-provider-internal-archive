@@ -17,6 +17,11 @@ const plan=(summary,restore)=>({ok:true,summary,digest:migrationReviewHash(summa
 const runtimeFile=spec=>path.join(spec.registry,'terminal-chat-runtime.json');
 const providerDrift='PROVIDER_OVERRIDE_DRIFT', snapshotDrift='MAINTENANCE_SNAPSHOT_DRIFT';
 const writersAlive='MIGRATION_WRITERS_ALIVE', lockMismatch='COORDINATOR_LOCK_MISMATCH';
+const requestDrift='COORDINATOR_STOP_REQUEST_DRIFT';
+const stepCodes=new Set([writersAlive,lockMismatch,snapshotDrift,providerDrift,requestDrift,'PROCESS_IDENTITY_CHANGED',
+  'COORDINATOR_STOP_TIMEOUT','REGISTRY_ACTIVE_OR_UNSAFE','MAINTENANCE_DATA_BLOCKING','MIGRATION_LEGACY_HISTORY_MISSING',
+  'MIGRATION_REVIEWED_INPUTS_MISSING','BACKUP_CORRUPT','BOM_FORBIDDEN','LINK_FORBIDDEN','NON_REGULAR_FILE',
+  'WINDOWS_BOUNDARY_FAILED','PROCESS_IDENTITY_INCOMPLETE','STOP_TIMEOUT_INVALID']);
 
 function json(file,code){
   try{return JSON.parse(readOrdinary(file));}
@@ -25,6 +30,7 @@ function json(file,code){
 
 async function inventory(spec,deps){
   const config=json(spec.config,providerDrift);
+  if(!config||typeof config!=='object'||Array.isArray(config))fail(providerDrift);
   const plugin=config?.plugins?.['terminal-claude-provider']?.path;
   const roots=[spec.install];
   if(typeof plugin==='string'&&path.isAbsolute(plugin)){
@@ -85,10 +91,10 @@ function writersStep(spec,deps){
         if(sha(token)!==reviewed.lockTokenSha256)fail(lockMismatch);
         const bytes=encode({token}),before=readOrdinary(request);
         if(digest(before)!==summary.requestSha256){
-          if(digest(before)!==restore.stopRequest.sha256)fail(lockMismatch);
+          if(digest(before)!==restore.stopRequest.sha256)fail(requestDrift);
           if(before!==null)storeObject(spec,before);
         }
-        casWrite(request,bytes,{before:restore.stopRequest.sha256,after:summary.requestSha256,code:lockMismatch});
+        casWrite(request,bytes,{before:restore.stopRequest.sha256,after:summary.requestSha256,code:requestDrift});
       }
       const end=deps.now()+stopBudgetMs(spec);
       while(deps.now()<end){
@@ -107,8 +113,8 @@ function writersStep(spec,deps){
     async rollback(journal,{summary,restore}){
       const current=digest(readOrdinary(request)),original=restore.stopRequest.sha256;
       if(!summary.coordinator||current===original)return success();
-      if(current!==summary.requestSha256)fail(lockMismatch);
-      casWrite(request,original===null?null:loadObject(spec,original),{before:current,after:original,code:lockMismatch});
+      if(current!==summary.requestSha256)fail(requestDrift);
+      casWrite(request,original===null?null:loadObject(spec,original),{before:current,after:original,code:requestDrift});
       return success();
     }
   };
@@ -140,14 +146,14 @@ function snapshotStep(spec,deps){
     const bytes=readOrdinary(manifest);
     if(digest(bytes)!==summary.manifestSha256||!equal(JSON.parse(bytes),summary.files))fail(snapshotDrift);
     for(const hash of new Set(Object.values(summary.files)))loadObject(spec,hash);
-    if(digest(readOrdinary(marker))!==summary.markerSha256)fail(snapshotDrift);
   }
   return {
     async plan(){
       if((await inventory(spec,deps)).coordinator||readOrdinary(path.join(spec.registry,'coordinator.lock'))!==null)fail(writersAlive);
-      const gate=await deps.registryGate(spec);
-      if((Array.isArray(gate.active)?gate.active.length:gate.active)||gate.safe!==true)fail('REGISTRY_ACTIVE_OR_UNSAFE');
-      if((await deps.classify(spec)).blocking)fail('MAINTENANCE_DATA_BLOCKING');
+      const {active,safe}=await deps.registryGate(spec);
+      const idle=Array.isArray(active)?active.length===0:active===false||active===0;
+      if(!idle||safe!==true)fail('REGISTRY_ACTIVE_OR_UNSAFE');
+      if((await deps.classify(spec)).blocking!==false)fail('MAINTENANCE_DATA_BLOCKING');
       let legacyFreeze=null;
       if(migrating){
         if(!['sourceRoot','archiveParent','sourceDigest'].every(k=>spec.legacyHistory?.[k]))fail('MIGRATION_LEGACY_HISTORY_MISSING');
@@ -179,9 +185,14 @@ function snapshotStep(spec,deps){
     },
     async verify(p){
       checkObjects(p);
+      if(digest(readOrdinary(marker))!==p.summary.markerSha256)fail(snapshotDrift);
       return migrating?freeze().verify(p.restore.legacyFreeze):success();
     },
-    async final(p){checkObjects(p);return success();},
+    async final(p){
+      checkObjects(p);
+      if(!equal(json(marker,snapshotDrift),JSON.parse(markerBytes(p.summary.startedAt))))fail(snapshotDrift);
+      return success();
+    },
     async rollback(journal,p){
       if(migrating){
         const kept=await freeze().rollback(journal,p.restore.legacyFreeze);
@@ -286,12 +297,12 @@ export function quiesceStepFactory(name,{spec,deps}){
         if(method!=='final')await requireDaemon(deps,'stopped');
         return await run(...args);
       }catch(error){
-        if(error.pause){
+        if(error?.message==='MIGRATION_DAEMON_STATE'&&['MIGRATION_DAEMON_RUNNING','MIGRATION_DAEMON_NOT_RUNNING'].includes(error.pause)){
           if(method==='rollback'&&name==='clear-provider-override')return {ok:false,code:'ROLLBACK_DAEMON_RUNNING'};
           throw error;
         }
-        if(typeof error.code==='string'&&error.errno===undefined&&!error.syscall)return {ok:false,code:error.code};
-        return {ok:false,code:'MIGRATION_DATA_IO_ERROR',detail:error.code??null};
+        if(stepCodes.has(error?.code)&&error.errno===undefined&&!error.syscall)return {ok:false,code:error.code};
+        return {ok:false,code:'MIGRATION_DATA_IO_ERROR',detail:typeof error?.code==='string'?error.code:null};
       }
     };
     step[method]=method==='rollback'?function rollback(journal,planResult){return invoke(journal,planResult);}:invoke;
