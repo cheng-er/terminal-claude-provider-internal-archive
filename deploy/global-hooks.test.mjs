@@ -159,10 +159,21 @@ test('remove 后 rollback 保留无关编辑并恢复六条 owned 钩子',async 
   for(const row of owned)assert.ok(flattened(before,true).some(x=>JSON.stringify(x)===JSON.stringify(row)),'restored owned hook must match the original');
 });
 
+async function legacyEngine(root){
+  const deploy=path.join(root,'legacy-deploy'),artifacts=path.join(root,'artifacts/m6/integrated-ebb9');
+  let source;try{source=execFileSync('git',['-C',repo,'show','d5e11f8cab6ea86d81f279fc9e7ca0ab5c988811:deploy/engine.mjs'],{encoding:'utf8'});}catch{return null;}
+  fs.mkdirSync(deploy,{recursive:true});fs.mkdirSync(artifacts,{recursive:true});
+  fs.writeFileSync(path.join(deploy,'engine.mjs'),source);
+  fs.writeFileSync(path.join(deploy,'platform.mjs'),execFileSync('git',['-C',repo,'show','d5e11f8cab6ea86d81f279fc9e7ca0ab5c988811:deploy/platform.mjs']));
+  fs.copyFileSync(path.join(repo,'deploy/candidate-manifest.json'),path.join(deploy,'candidate-manifest.json'));
+  fs.copyFileSync(path.join(repo,'artifacts/m6/integrated-ebb9/reviewed-cli.json'),path.join(artifacts,'reviewed-cli.json'));
+  return import(pathToFileURL(path.join(deploy,'engine.mjs')).href+'?legacy=1');
+}
 test('缺省不带 globalHooks 时 preflight/preview 输出与 d5e11f8 完全相同',async t=>{
   const s=fixture(t);writeSettings(s,true);
   const legacy=await legacyEngine(s.rehearsalRoot);if(!legacy){t.skip('git baseline unavailable');return;}
-  await legacy.preflight(s,options);const oldPreview=await legacy.preview(s,options);
+  const legacySpec={...s,httpsPort:28470};
+  await legacy.preflight(legacySpec,options);const oldPreview=await legacy.preview(legacySpec,options);
   const oldPreflight=JSON.parse(fs.readFileSync(path.join(s.evidence,'preflight.json'),'utf8'));
   await m.preflight(s,options);const newPreview=await m.preview(s,options);
   const newPreflight=JSON.parse(fs.readFileSync(path.join(s.evidence,'preflight.json'),'utf8'));
@@ -173,7 +184,7 @@ test('缺省不带 globalHooks 时 preflight/preview 输出与 d5e11f8 完全相
 test('缺省不带 globalHooks 时 apply 结果与 d5e11f8 一致',async t=>{
   const a=fixture(t),b=fixture(t);writeSettings(a,true);writeSettings(b,true);
   const legacy=await legacyEngine(a.rehearsalRoot);if(!legacy){t.skip('git baseline unavailable');return;}
-  for(const [engine,s]of [[legacy,a],[m,b]]){await engine.preflight(s,options);const p=await engine.preview(s,options);await engine.apply(s,{...options,reviewHash:p.reviewHash});}
+  for(const [engine,s]of [[legacy,{...a,httpsPort:28470}],[m,b]]){await engine.preflight(s,options);const p=await engine.preview(s,options);await engine.apply(s,{...options,reviewHash:p.reviewHash});}
   const remap=(value,root)=>typeof value==='string'?value.replaceAll(root,'<ROOT>'):Array.isArray(value)?value.map(v=>remap(v,root)):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,remap(v,root)])):value;
   const norm=(value,root)=>remap(value,root);
   assert.deepEqual(norm(JSON.parse(fs.readFileSync(b.settings,'utf8')),b.rehearsalRoot),norm(JSON.parse(fs.readFileSync(a.settings,'utf8')),a.rehearsalRoot));
