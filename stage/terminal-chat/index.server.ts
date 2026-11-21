@@ -9,7 +9,7 @@ import {bridgeConnector, readProviderCatalog} from './server/transport.mjs';
 import {ApprovalCards, approvalConnector} from './server/approval.mjs';
 import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
-import {CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS} from './shared/close-budgets.mjs';
+import {CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS, PLUGIN_SHUTDOWN_MS, PLUGIN_GRACE_MS} from './shared/close-budgets.mjs';
 
 async function closePhase(work: () => Promise<void>, budget: number, deadline: number) {
   const remaining = Math.min(budget, deadline - Date.now());
@@ -197,14 +197,28 @@ export default function contribute(server) {
           }
         },
         async close() {
-          for (const session of sessions.values()) {session.approvals.close(); session.unsubscribe(); session.binding.close();}
-          await Promise.all([
-            catalog?.then(connection => {unsubscribeCatalog?.(); return connection.close();}),
-            ...[...sessions.entries()].map(async ([sid,session])=>{
-              if(closingSessions.get(sid)===session){await session.closing.running;return;}
-              await session.connection.close();await session.connector.shutdown();
-            }),
-          ]);
+          const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
+          const work=[...sessions.entries()].map(async ([sid,session])=>{
+            session.approvals.close();
+            session.unsubscribe();
+            session.binding.close();
+            const pending=closingSessions.get(sid)===session;
+            if(pending && !session.closing.running)return;
+            const graceful=()=>pending ? session.closing.running : Promise.all([
+              session.connection.close(),session.connector.shutdown(),
+            ]);
+            await closePhase(graceful,PLUGIN_GRACE_MS,deadline);
+            if(!session.connector.exitStatus()){
+              const result=await closePhase(()=>session.connector.forceShutdown(),PLUGIN_SHUTDOWN_MS,deadline);
+              if(result!=='done')emitDiagnostic('PROBE_FAILED');
+            }
+          });
+          if(catalog)work.push(closePhase(async()=>{
+            const connection=await catalog;
+            unsubscribeCatalog?.();
+            await connection?.close();
+          },PLUGIN_SHUTDOWN_MS,deadline).then(result=>{if(result!=='done')emitDiagnostic('PROBE_FAILED');}));
+          await Promise.all(work);
           sessions.clear(); listeners.clear();
         },
       };
