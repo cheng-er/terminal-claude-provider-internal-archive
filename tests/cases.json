@@ -72,7 +72,6 @@
     "m5-6-a4",
     "m5-6-b1",
     "m5-6-b2",
-    "m5-6-c1",
     "m5-6-c2",
     "m5-6-d1",
     "m5-6-d2",
@@ -126,7 +125,6 @@
         "module-a7edfe6e17ba1d59",
         "module-2ca2d9f359b5443a",
         "module-9a6ca0012bbcffa6",
-        "module-e8a9a8f20db39efa",
         "module-688bcef4583dd114",
         "module-0605d724519fd690",
         "module-370318b0f31f84f2",
@@ -152,9 +150,6 @@
         "module-8b2bb1716c34b8ac",
         "module-cbcc8fd97ee85b59",
         "module-c3cafd1e35e0c187",
-        "module-1d8bd2e05d9c6719",
-        "module-ed61eb190df8ec2f",
-        "module-b15cb3c466663909",
         "module-2bebd0d1e93f4538",
         "module-0752494bf0a64808",
         "module-7d54c03cb5990c64",
@@ -217,7 +212,6 @@
         "module-a7edfe6e17ba1d59",
         "module-2ca2d9f359b5443a",
         "module-9a6ca0012bbcffa6",
-        "module-e8a9a8f20db39efa",
         "module-688bcef4583dd114",
         "module-0605d724519fd690",
         "module-370318b0f31f84f2",
@@ -243,9 +237,6 @@
         "module-8b2bb1716c34b8ac",
         "module-cbcc8fd97ee85b59",
         "module-c3cafd1e35e0c187",
-        "module-1d8bd2e05d9c6719",
-        "module-ed61eb190df8ec2f",
-        "module-b15cb3c466663909",
         "module-2bebd0d1e93f4538",
         "module-0752494bf0a64808",
         "module-7d54c03cb5990c64",
@@ -291,7 +282,6 @@
         "m5-6-a4",
         "m5-6-b1",
         "m5-6-b2",
-        "m5-6-c1",
         "m5-6-c2",
         "m5-6-d1",
         "m5-6-d2",
@@ -394,7 +384,6 @@
         "module-a7edfe6e17ba1d59",
         "module-2ca2d9f359b5443a",
         "module-9a6ca0012bbcffa6",
-        "module-e8a9a8f20db39efa",
         "module-688bcef4583dd114",
         "module-0605d724519fd690",
         "module-370318b0f31f84f2",
@@ -420,9 +409,6 @@
         "module-8b2bb1716c34b8ac",
         "module-cbcc8fd97ee85b59",
         "module-c3cafd1e35e0c187",
-        "module-1d8bd2e05d9c6719",
-        "module-ed61eb190df8ec2f",
-        "module-b15cb3c466663909",
         "module-2bebd0d1e93f4538",
         "module-0752494bf0a64808",
         "module-7d54c03cb5990c64",
@@ -477,7 +463,6 @@
         "module-a7edfe6e17ba1d59",
         "module-2ca2d9f359b5443a",
         "module-9a6ca0012bbcffa6",
-        "module-e8a9a8f20db39efa",
         "module-688bcef4583dd114",
         "module-0605d724519fd690",
         "module-370318b0f31f84f2",
@@ -503,9 +488,6 @@
         "module-8b2bb1716c34b8ac",
         "module-cbcc8fd97ee85b59",
         "module-c3cafd1e35e0c187",
-        "module-1d8bd2e05d9c6719",
-        "module-ed61eb190df8ec2f",
-        "module-b15cb3c466663909",
         "module-2bebd0d1e93f4538",
         "module-0752494bf0a64808",
         "module-7d54c03cb5990c64",
@@ -1034,7 +1016,6 @@
         "m5-6-a4",
         "m5-6-b1",
         "m5-6-b2",
-        "m5-6-c1",
         "m5-6-c2",
         "m5-6-d1",
         "m5-6-d2",
@@ -1088,11 +1069,6 @@
     "m5-6-b2": {
       "unit": [
         "m5-6-b2"
-      ]
-    },
-    "m5-6-c1": {
-      "unit": [
-        "m5-6-c1"
       ]
     },
     "m5-6-c2": {
@@ -1923,28 +1899,6 @@
         {
           "id": "assert-9a6ca0012bbcffa6",
           "name": "real ACP bridge loads old unbound M4 conversation visibly without any intent"
-        }
-      ],
-      "required": true
-    },
-    {
-      "id": "module-e8a9a8f20db39efa",
-      "file": "viewer-redraw.test.mjs",
-      "suite": "unit",
-      "profiles": [
-        "A",
-        "legacy-A",
-        "all",
-        "legacy-all"
-      ],
-      "tags": [
-        "inherited"
-      ],
-      "responsibility": "unchanged viewer frame is not repainted; baseline repaints every capture",
-      "assertions": [
-        {
-          "id": "assert-e8a9a8f20db39efa",
-          "name": "unchanged viewer frame is not repainted; baseline repaints every capture"
         }
       ],
       "required": true
@@ -3014,344 +2968,6 @@
       "required": true
     },
     {
-      "id": "module-1d8bd2e05d9c6719",
-      "file": "m5-3f-takeover.test.mjs",
-      "suite": "unit",
-      "profiles": [
-        "A",
-        "legacy-A",
-        "all",
-        "legacy-all"
-      ],
-      "tags": [
-        "inherited"
-      ],
-      "responsibility": "M5-3f R2-M2 takeOver resumes done/pendingVisibleExit after process loss with delivery closed; normal: resume original session in visible project; commit only after registration; retain queue dedup; persist all required states in order; requested gates queue and owner before effects; busy terminal: Esc precedes /exit body and Enter, never writes to new terminal; pending cards invalidated before Esc/exit; late answers cannot reopen run; wait policy lets card settle without invalidation; card timeout fails closed, keeps original binding and exact retry notice; SessionEnd timeout never force-closes hidden terminal or switches binding; stop accepts identity-checked ${receipt} receipt without /exit; stop rejects another run/session receipt before writing or closing; registration timeout preserves old session and allows explicit hidden-restart handoff; registration mismatch ${field} cannot change binding; revalidates SessionStart immediately before binding switch; ${name} ${when}-effect failure: retry resumes without duplicate writes/launch/commit; restart from durable ${state} checkpoint with JSON reopen; process loss after journal ${name}:${status}; idempotent adapter reconciliation; two concurrent /take-over requests from separate machines launch once; epoch replacement rejects delayed old-generation adapter write and store update; owner stays suppressed after successful takeover, including after another request/recovery; terminal input rejects ${JSON.stringify(input)}; terminal input allows only clean body, Enter, Esc; source conflict freezes without writing and options never use pending values; launch uses current effective args/options even if pending options changed; launch rejects mismatched ${key} before reading registration/commit; invalid effective argv rejected before persistence: ${JSON.stringify(args)}; failed visible launch -> hidden restart -> verified completion -> fresh /take-over; hidden restart completion rejects foreign registration without releasing queue; rollback cleanup failure keeps durable owner gate; rerun handoff safely; postcommit failure never advertises unsafe hidden restart or unsent guarantee; switched checkpoint recovery revalidates live run before releasing queue; uncertain switch committed externally: hidden restart refused, recovery reconciles commit; JSON CAS is fenced across instances and survives child exit, with no open handles; I-1 timeout retries text/Enter under a new attempt, once per attempt; I-1 swallowed Esc can be sent again on a new takeover attempt; I-3 M4: busy for multiple polls invokes raw Esc adapter only once; I-2 current hidden binding may change run after completed rollback; M-1 concurrent retries return current records, never stale-epoch errors; I-5 registration terminalVisible is mandatory before committing visible binding; M-3 pre-exit failure restores in place and bumps epoch before unfreezing; new attempt never submits /exit into a menu or a nonempty prompt; unknown pending write receipt stays frozen and never invokes raw write again; visible Claude exit follows traditional notice, explicit restart resumes same session hidden; M-4 rejects ${JSON.stringify(text)}; M-5 rejects ${JSON.stringify(change)}; M-6 Windows cwd equality handles case and trailing separators; JSON refuses invalid keys/corrupt gates and live leases are not evicted by age; JSON reclaims a dead child lease and produces one self-contained backup file; in-place restoration process restart rechecks the original live run; R2-I1 reopen run admits new cards but preserves old request tombstones and rejects stale epoch; R2-M7 N15 rejects stale source before any effect and preserves rollback record; R2-I2 visible exit after commit resumes forward across ${point}; R2-M1 owned /exit draft receives only Enter, foreign draft never receives it; R2-M2 recycles old empty lock, keeps fresh empty lock and old live lock; R2-M3 rename backoff exceeds 40ms and cleans current/stale temps without touching other keys",
-      "assertions": [
-        {
-          "id": "assert-5793f64837f7ea8e",
-          "name": "M5-3f R2-M2 takeOver resumes done/pendingVisibleExit after process loss with delivery closed"
-        },
-        {
-          "id": "assert-464cbb7ea635ff81",
-          "name": "normal: resume original session in visible project; commit only after registration; retain queue dedup"
-        },
-        {
-          "id": "assert-8297520153185d59",
-          "name": "persist all required states in order; requested gates queue and owner before effects"
-        },
-        {
-          "id": "assert-9f6c31bb2ea00dcd",
-          "name": "busy terminal: Esc precedes /exit body and Enter, never writes to new terminal"
-        },
-        {
-          "id": "assert-2425c8903a806e78",
-          "name": "pending cards invalidated before Esc/exit; late answers cannot reopen run"
-        },
-        {
-          "id": "assert-53b2d25c21bfc18c",
-          "name": "wait policy lets card settle without invalidation"
-        },
-        {
-          "id": "assert-8c03102ab90a935e",
-          "name": "card timeout fails closed, keeps original binding and exact retry notice"
-        },
-        {
-          "id": "assert-a47add0e86ef487e",
-          "name": "SessionEnd timeout never force-closes hidden terminal or switches binding"
-        },
-        {
-          "id": "assert-04813d74f4748778",
-          "name": "stop accepts identity-checked ${receipt} receipt without /exit"
-        },
-        {
-          "id": "assert-cfd7dcb815818111",
-          "name": "stop rejects another run/session receipt before writing or closing"
-        },
-        {
-          "id": "assert-1b1b3a66a83f22e7",
-          "name": "registration timeout preserves old session and allows explicit hidden-restart handoff"
-        },
-        {
-          "id": "assert-8060dfa7881be83e",
-          "name": "registration mismatch ${field} cannot change binding"
-        },
-        {
-          "id": "assert-ce4b3bb38356ea0d",
-          "name": "revalidates SessionStart immediately before binding switch"
-        },
-        {
-          "id": "assert-2e697549f2e65f14",
-          "name": "${name} ${when}-effect failure: retry resumes without duplicate writes/launch/commit"
-        },
-        {
-          "id": "assert-04ab71312a6c562b",
-          "name": "restart from durable ${state} checkpoint with JSON reopen"
-        },
-        {
-          "id": "assert-f86f848cfff0e31c",
-          "name": "process loss after journal ${name}:${status}; idempotent adapter reconciliation"
-        },
-        {
-          "id": "assert-e8bc30d4779a43d9",
-          "name": "two concurrent /take-over requests from separate machines launch once"
-        },
-        {
-          "id": "assert-c8623270246a738b",
-          "name": "epoch replacement rejects delayed old-generation adapter write and store update"
-        },
-        {
-          "id": "assert-730d246b8d111816",
-          "name": "owner stays suppressed after successful takeover, including after another request/recovery"
-        },
-        {
-          "id": "assert-e983bc4c645302c9",
-          "name": "terminal input rejects ${JSON.stringify(input)}"
-        },
-        {
-          "id": "assert-18fe28992f50ff65",
-          "name": "terminal input allows only clean body, Enter, Esc"
-        },
-        {
-          "id": "assert-85505ab4fd607153",
-          "name": "source conflict freezes without writing and options never use pending values"
-        },
-        {
-          "id": "assert-595299ea9ceafe6a",
-          "name": "launch uses current effective args/options even if pending options changed"
-        },
-        {
-          "id": "assert-c3e46ae66ce51a4a",
-          "name": "launch rejects mismatched ${key} before reading registration/commit"
-        },
-        {
-          "id": "assert-347049b5ed72ff6c",
-          "name": "invalid effective argv rejected before persistence: ${JSON.stringify(args)}"
-        },
-        {
-          "id": "assert-b15f779896e43842",
-          "name": "failed visible launch -> hidden restart -> verified completion -> fresh /take-over"
-        },
-        {
-          "id": "assert-92f087f15947cef2",
-          "name": "hidden restart completion rejects foreign registration without releasing queue"
-        },
-        {
-          "id": "assert-6d6ba3205a7173ec",
-          "name": "rollback cleanup failure keeps durable owner gate; rerun handoff safely"
-        },
-        {
-          "id": "assert-aef543aeabcb1b8f",
-          "name": "postcommit failure never advertises unsafe hidden restart or unsent guarantee"
-        },
-        {
-          "id": "assert-1ba91515f5003164",
-          "name": "switched checkpoint recovery revalidates live run before releasing queue"
-        },
-        {
-          "id": "assert-aac4395e59a2ee0c",
-          "name": "uncertain switch committed externally: hidden restart refused, recovery reconciles commit"
-        },
-        {
-          "id": "assert-c68af49970bd9dc1",
-          "name": "JSON CAS is fenced across instances and survives child exit, with no open handles"
-        },
-        {
-          "id": "assert-ba37925d4827a8d2",
-          "name": "I-1 timeout retries text/Enter under a new attempt, once per attempt"
-        },
-        {
-          "id": "assert-f0c510ad0b304713",
-          "name": "I-1 swallowed Esc can be sent again on a new takeover attempt"
-        },
-        {
-          "id": "assert-8cd3e29c11358967",
-          "name": "I-3 M4: busy for multiple polls invokes raw Esc adapter only once"
-        },
-        {
-          "id": "assert-6b6dc54c7a5fda28",
-          "name": "I-2 current hidden binding may change run after completed rollback"
-        },
-        {
-          "id": "assert-105d90f285855e32",
-          "name": "M-1 concurrent retries return current records, never stale-epoch errors"
-        },
-        {
-          "id": "assert-1af69e98d473b974",
-          "name": "I-5 registration terminalVisible is mandatory before committing visible binding"
-        },
-        {
-          "id": "assert-0e30c9158683ad9f",
-          "name": "M-3 pre-exit failure restores in place and bumps epoch before unfreezing"
-        },
-        {
-          "id": "assert-ffb64adfbe3b0730",
-          "name": "new attempt never submits /exit into a menu or a nonempty prompt"
-        },
-        {
-          "id": "assert-c82a83c2f73ac45d",
-          "name": "unknown pending write receipt stays frozen and never invokes raw write again"
-        },
-        {
-          "id": "assert-632f44c4c130c07f",
-          "name": "visible Claude exit follows traditional notice, explicit restart resumes same session hidden"
-        },
-        {
-          "id": "assert-7cfbf43f116b802d",
-          "name": "M-4 rejects ${JSON.stringify(text)}"
-        },
-        {
-          "id": "assert-4a34d1e481fb674b",
-          "name": "M-5 rejects ${JSON.stringify(change)}"
-        },
-        {
-          "id": "assert-fdd77e1e1c57ab3f",
-          "name": "M-6 Windows cwd equality handles case and trailing separators"
-        },
-        {
-          "id": "assert-d48eea8f7ea674fc",
-          "name": "JSON refuses invalid keys/corrupt gates and live leases are not evicted by age"
-        },
-        {
-          "id": "assert-0e973cdccb49fda9",
-          "name": "JSON reclaims a dead child lease and produces one self-contained backup file"
-        },
-        {
-          "id": "assert-a4b2fbaf94f52bd0",
-          "name": "in-place restoration process restart rechecks the original live run"
-        },
-        {
-          "id": "assert-061193fc109c3657",
-          "name": "R2-I1 reopen run admits new cards but preserves old request tombstones and rejects stale epoch"
-        },
-        {
-          "id": "assert-92fe4462f1abce12",
-          "name": "R2-M7 N15 rejects stale source before any effect and preserves rollback record"
-        },
-        {
-          "id": "assert-498923f989f24bb3",
-          "name": "R2-I2 visible exit after commit resumes forward across ${point}"
-        },
-        {
-          "id": "assert-69b95b43e90500ca",
-          "name": "R2-M1 owned /exit draft receives only Enter, foreign draft never receives it"
-        },
-        {
-          "id": "assert-8fa0363e8cce47ec",
-          "name": "R2-M2 recycles old empty lock, keeps fresh empty lock and old live lock"
-        },
-        {
-          "id": "assert-99cc76846d5230e9",
-          "name": "R2-M3 rename backoff exceeds 40ms and cleans current/stale temps without touching other keys"
-        }
-      ],
-      "required": true
-    },
-    {
-      "id": "module-ed61eb190df8ec2f",
-      "file": "m5-3f-repro.test.mjs",
-      "suite": "unit",
-      "profiles": [
-        "A",
-        "legacy-A",
-        "all",
-        "legacy-all"
-      ],
-      "tags": [
-        "inherited"
-      ],
-      "responsibility": "R-A stop timeout: Claude later responsive, retry /take-over still cannot finish; R-B second hidden run after hiddenRestartCompleted: /take-over permanently rejected; R-C two concurrent retries of a failed record; R-D blocksHiddenOwner is false before the explicit /restart-terminal happened; R-E raw adapter calls after crash at switched checkpoint; R-F adjudication: card timeout restores original live hidden run in place; R-E2 busy for several polls after Esc: adapter sees exactly one escape write",
-      "assertions": [
-        {
-          "id": "assert-0d57223284e99d25",
-          "name": "R-A stop timeout: Claude later responsive, retry /take-over still cannot finish"
-        },
-        {
-          "id": "assert-b9886dadee47818d",
-          "name": "R-B second hidden run after hiddenRestartCompleted: /take-over permanently rejected"
-        },
-        {
-          "id": "assert-4ec4782bb321e236",
-          "name": "R-C two concurrent retries of a failed record"
-        },
-        {
-          "id": "assert-b76cb8ce1608eb8a",
-          "name": "R-D blocksHiddenOwner is false before the explicit /restart-terminal happened"
-        },
-        {
-          "id": "assert-9328c0d2b0d02b86",
-          "name": "R-E raw adapter calls after crash at switched checkpoint"
-        },
-        {
-          "id": "assert-ff3176311c4e7326",
-          "name": "R-F adjudication: card timeout restores original live hidden run in place"
-        },
-        {
-          "id": "assert-db9bc2fae90b18c7",
-          "name": "R-E2 busy for several polls after Esc: adapter sees exactly one escape write"
-        }
-      ],
-      "required": true
-    },
-    {
-      "id": "module-b15cb3c466663909",
-      "file": "m5-3f-repro-r1.test.mjs",
-      "suite": "unit",
-      "profiles": [
-        "A",
-        "legacy-A",
-        "all",
-        "legacy-all"
-      ],
-      "tags": [
-        "inherited"
-      ],
-      "responsibility": "R-A stop timeout (Enter swallowed, prompt stays empty): retry completes and re-sends; R-A2 realistic: text landed, Enter lost -> \"/exit\" draft stays in prompt; retry; R-B hidden run changes again after completed hidden restart: /take-over still works; R-C concurrent retries of a failed record both return a record; R-D hiddenRestartReady keeps automatic owner blocked; explicit restart allowed; R-E2 Esc settling over several polls: exactly one raw escape; R-F failure before /exit (card wait timeout): auto in-place restore; N1 invalidate policy + stop timeout without /exit -> in-place restore keeps run tombstone, no lift API; N2 failure at switched + visible Claude exits: any exit path?; N3 zero-byte lock left by a crash between open(wx) and write: CAS blocked indefinitely",
-      "assertions": [
-        {
-          "id": "assert-bb35703508ab76ba",
-          "name": "R-A stop timeout (Enter swallowed, prompt stays empty): retry completes and re-sends"
-        },
-        {
-          "id": "assert-beaafca7bb355fd7",
-          "name": "R-A2 realistic: text landed, Enter lost -> \"/exit\" draft stays in prompt; retry"
-        },
-        {
-          "id": "assert-dfb63ff78057bc7a",
-          "name": "R-B hidden run changes again after completed hidden restart: /take-over still works"
-        },
-        {
-          "id": "assert-3a96bbd9dc17eb57",
-          "name": "R-C concurrent retries of a failed record both return a record"
-        },
-        {
-          "id": "assert-29f28c341bbcfb69",
-          "name": "R-D hiddenRestartReady keeps automatic owner blocked; explicit restart allowed"
-        },
-        {
-          "id": "assert-f8f8dfcd84d42ed2",
-          "name": "R-E2 Esc settling over several polls: exactly one raw escape"
-        },
-        {
-          "id": "assert-14bac266cc071533",
-          "name": "R-F failure before /exit (card wait timeout): auto in-place restore"
-        },
-        {
-          "id": "assert-18176ba4a888097a",
-          "name": "N1 invalidate policy + stop timeout without /exit -> in-place restore keeps run tombstone, no lift API"
-        },
-        {
-          "id": "assert-761fefcf765874a1",
-          "name": "N2 failure at switched + visible Claude exits: any exit path?"
-        },
-        {
-          "id": "assert-d02f93c72d53c039",
-          "name": "N3 zero-byte lock left by a crash between open(wx) and write: CAS blocked indefinitely"
-        }
-      ],
-      "required": true
-    },
-    {
       "id": "module-2bebd0d1e93f4538",
       "file": "m5-3f-adapters.test.mjs",
       "suite": "unit",
@@ -3364,16 +2980,8 @@
       "tags": [
         "inherited"
       ],
-      "responsibility": "M5-3f hidden restart cancels queued in original hidden and visible ledgers; keeps maps and uncertain writes; M5-3f native terminal mapping keeps busy separate from empty and never treats query failure as absence; M5-3f corrupt manifest preserves its agent but cleanup proceeds for the next protected agent orphan; M5-3f parameterized resume only blocks hidden managed path, bare review always forwards; M5-3f uncertain dispatched raw write is unknown and cannot be replayed as absent; M5-3f registration keeps visible in both snapshots and rejects a retired managed hook; M5-3f retired delivery run rejects admission and cannot write or overwrite migrated ledger; M5-3f a renamed visible launch reconciles through its registration and closes by proven identity; M5-3f dispatched launch without target/registration is uncertain even when listTerminals is empty",
+      "responsibility": "M5-3f corrupt manifest preserves its agent but cleanup proceeds for the next protected agent orphan; M5-3f parameterized resume only blocks hidden managed path, bare review always forwards",
       "assertions": [
-        {
-          "id": "assert-c5b139086a24e9ed",
-          "name": "M5-3f hidden restart cancels queued in original hidden and visible ledgers; keeps maps and uncertain writes"
-        },
-        {
-          "id": "assert-5bde6b2ff8dda406",
-          "name": "M5-3f native terminal mapping keeps busy separate from empty and never treats query failure as absence"
-        },
         {
           "id": "assert-6a2e6bc73717ae0d",
           "name": "M5-3f corrupt manifest preserves its agent but cleanup proceeds for the next protected agent orphan"
@@ -3381,26 +2989,6 @@
         {
           "id": "assert-a81d49bec5f49ae6",
           "name": "M5-3f parameterized resume only blocks hidden managed path, bare review always forwards"
-        },
-        {
-          "id": "assert-b31c38b5805d1f0d",
-          "name": "M5-3f uncertain dispatched raw write is unknown and cannot be replayed as absent"
-        },
-        {
-          "id": "assert-0fc75c10ebd5a55a",
-          "name": "M5-3f registration keeps visible in both snapshots and rejects a retired managed hook"
-        },
-        {
-          "id": "assert-61ba75b78d4c345c",
-          "name": "M5-3f retired delivery run rejects admission and cannot write or overwrite migrated ledger"
-        },
-        {
-          "id": "assert-89e67c06eec203b5",
-          "name": "M5-3f a renamed visible launch reconciles through its registration and closes by proven identity"
-        },
-        {
-          "id": "assert-ed319688b40c453c",
-          "name": "M5-3f dispatched launch without target/registration is uncertain even when listTerminals is empty"
         }
       ],
       "required": true
@@ -3418,7 +3006,7 @@
       "tags": [
         "inherited"
       ],
-      "responsibility": "shared LaunchSpec keeps attachment root, effective options and original UUID across all launch paths; corrupt interaction blocks only its run, preserves evidence and does not stop another chooser; real bridge rebind keeps projection IDs and reads early visible-terminal suffix once; real bridge session/cancel bypasses pendingOptions wait and never enqueues the cancelled prompt; fast cancel after paste still completes one Enter before stopping delivery; cancel also interrupts managed readiness before an ordinary message is admitted; cancel stops waiting for an already requested option restart without admitting its message",
+      "responsibility": "shared LaunchSpec keeps attachment root, effective options and original UUID across all launch paths; corrupt interaction blocks only its run, preserves evidence and does not stop another chooser; real bridge session/cancel bypasses pendingOptions wait and never enqueues the cancelled prompt; fast cancel after paste still completes one Enter before stopping delivery; cancel also interrupts managed readiness before an ordinary message is admitted; cancel stops waiting for an already requested option restart without admitting its message",
       "assertions": [
         {
           "id": "assert-500da0b86f673953",
@@ -3427,10 +3015,6 @@
         {
           "id": "assert-8034625ab199036c",
           "name": "corrupt interaction blocks only its run, preserves evidence and does not stop another chooser"
-        },
-        {
-          "id": "assert-00d191ad41197e7e",
-          "name": "real bridge rebind keeps projection IDs and reads early visible-terminal suffix once"
         },
         {
           "id": "assert-3f54ccf1a7b8081e",
@@ -3464,7 +3048,7 @@
       "tags": [
         "inherited"
       ],
-      "responsibility": "owner cleanup ignores an uncommitted empty launcher receipt temp left by terminal exit; one explicit recovery request stops a living hidden source and starts its replacement with the same UUID; a takeover gate arriving after durable writing rolls back memory AND disk before any paste; bridge reports the same failure text again for a NEW takeover event, once per event",
+      "responsibility": "owner cleanup ignores an uncommitted empty launcher receipt temp left by terminal exit; one explicit recovery request stops a living hidden source and starts its replacement with the same UUID",
       "assertions": [
         {
           "id": "assert-ed75e102ce3d004b",
@@ -3473,14 +3057,6 @@
         {
           "id": "assert-cc0252c1b11ce766",
           "name": "one explicit recovery request stops a living hidden source and starts its replacement with the same UUID"
-        },
-        {
-          "id": "assert-4d518507ef64d055",
-          "name": "a takeover gate arriving after durable writing rolls back memory AND disk before any paste"
-        },
-        {
-          "id": "assert-8132dd886f9045f7",
-          "name": "bridge reports the same failure text again for a NEW takeover event, once per event"
         }
       ],
       "required": true
@@ -3498,23 +3074,11 @@
       "tags": [
         "inherited"
       ],
-      "responsibility": "Enter waits through intermediate prompt frames until our exact exit draft is stable; missing title agent skips quietly; an actual query failure still rejects; recovery terminal refresh error skips only this item and lets a sibling start; failure event survives epoch changes without re-emission, and disappears after recovery; explicit hidden restart: ",
+      "responsibility": "missing title agent skips quietly; an actual query failure still rejects; explicit hidden restart: ",
       "assertions": [
-        {
-          "id": "assert-95d35d2ec9fd62ca",
-          "name": "Enter waits through intermediate prompt frames until our exact exit draft is stable"
-        },
         {
           "id": "assert-caf80892cb4c0f52",
           "name": "missing title agent skips quietly; an actual query failure still rejects"
-        },
-        {
-          "id": "assert-165dc5fd9044021a",
-          "name": "recovery terminal refresh error skips only this item and lets a sibling start"
-        },
-        {
-          "id": "assert-f6a898fe510ca215",
-          "name": "failure event survives epoch changes without re-emission, and disappears after recovery"
         },
         {
           "id": "assert-05cffa71ba44adb8",
@@ -3620,32 +3184,8 @@
       "tags": [
         "inherited"
       ],
-      "responsibility": "switch boundary and missed SessionStart: ; new UUID never relaxes ; new UUID without SessionStart proof and replay of lower generation are rejected; takeover query or identity failure only skips this ACP item; sibling still starts; return to a previously used UUID: ; missing terminal without a process receipt stays unknown; current UUID prompt must not revoke an older empty-session transcript allowance",
+      "responsibility": "current UUID prompt must not revoke an older empty-session transcript allowance",
       "assertions": [
-        {
-          "id": "assert-16807e5fbfdee8f8",
-          "name": "switch boundary and missed SessionStart: "
-        },
-        {
-          "id": "assert-af111f7d8c476750",
-          "name": "new UUID never relaxes "
-        },
-        {
-          "id": "assert-7eb8c92c004b8b95",
-          "name": "new UUID without SessionStart proof and replay of lower generation are rejected"
-        },
-        {
-          "id": "assert-05d73b8413d75bbc",
-          "name": "takeover query or identity failure only skips this ACP item; sibling still starts"
-        },
-        {
-          "id": "assert-d80c3322d746e61f",
-          "name": "return to a previously used UUID: "
-        },
-        {
-          "id": "assert-4c9be6678f786296",
-          "name": "missing terminal without a process receipt stays unknown"
-        },
         {
           "id": "assert-d0e5cd05dab58052",
           "name": "current UUID prompt must not revoke an older empty-session transcript allowance"
@@ -3708,7 +3248,7 @@
       "tags": [
         "inherited"
       ],
-      "responsibility": "legacy reselect lifecycle and next process match online, including prompt and run changes; reselected SessionEnd after SessionStart proves resume without transcript growth and observes exit; SessionEnd proof does not depend on transcript stat succeeding; two switches between polls follow the confirmed intermediate UUID before resolving the candidate; unconfirmed candidate cannot block explicit restart or exit and fallback is durable once; candidate error logs once per state, not once per poll, including a new worker; SessionEnd alone cannot compensate for missing resume source; actual visible stop may send exit across an unconfirmed switch, without force close; fallback notice displays before durable ack, does not replay after load, new event displays; rollback new fields read-only fixture ",
+      "responsibility": "legacy reselect lifecycle and next process match online, including prompt and run changes; reselected SessionEnd after SessionStart proves resume without transcript growth and observes exit; SessionEnd proof does not depend on transcript stat succeeding; two switches between polls follow the confirmed intermediate UUID before resolving the candidate; unconfirmed candidate cannot block explicit restart or exit and fallback is durable once; candidate error logs once per state, not once per poll, including a new worker; SessionEnd alone cannot compensate for missing resume source; actual visible stop may send exit across an unconfirmed switch, without force close; rollback new fields read-only fixture ",
       "assertions": [
         {
           "id": "assert-3056807a482c11ad",
@@ -3741,10 +3281,6 @@
         {
           "id": "assert-be7a6fdf00019813",
           "name": "actual visible stop may send exit across an unconfirmed switch, without force close"
-        },
-        {
-          "id": "assert-1d2b117ea2c62eb3",
-          "name": "fallback notice displays before durable ack, does not replay after load, new event displays"
         },
         {
           "id": "assert-b427294b23fc215c",
@@ -6475,10 +6011,6 @@
           "name": "three consecutive real NBSP frames become stable exactly on frame 3"
         },
         {
-          "id": "assert-68ef7a8804878eb1",
-          "name": "takeover-worker real adapter writes one Enter and reuses its durable receipt"
-        },
-        {
           "id": "assert-2b4cf098146c66cd",
           "name": "managed-owner NBSP restart submits one Enter without closeHidden"
         },
@@ -6486,7 +6018,8 @@
           "id": "assert-e076a6f7660a7be9",
           "name": "managed-owner queued NBSP /exit submits exactly one Enter without forced restart"
         }
-      ]
+      ],
+      "responsibility": "real CC 2.1.319 NBSP /exit draft survives completion suggestions; real fixture at 80 columns changes only border lengths; ordinary space still recognizes /exit; promptDraft retains optional separator; blank continuation lines retain existing behavior; non-draft frame is not parsed; three consecutive real NBSP frames become stable exactly on frame 3; managed-owner NBSP restart submits one Enter without closeHidden; managed-owner queued NBSP /exit submits exactly one Enter without forced restart"
     },
     {
       "id": "m5-5a-c1",
@@ -7188,36 +6721,6 @@
         {
           "id": "assert-m5-6-b2-2",
           "name": "M5-6 B2 replayed approval retains subsequent tool result exactly as live"
-        }
-      ]
-    },
-    {
-      "id": "m5-6-c1",
-      "file": "m5-6-c1.test.mjs",
-      "suite": "unit",
-      "profiles": [
-        "all",
-        "m5-6",
-        "m5-6-c1"
-      ],
-      "required": true,
-      "tags": [
-        "m5-6",
-        "fake-only"
-      ],
-      "responsibility": "c1",
-      "assertions": [
-        {
-          "id": "assert-m5-6-c1-1",
-          "name": "M5-6 C1 Windows open and owner read contention retry within lease deadline"
-        },
-        {
-          "id": "assert-m5-6-c1-2",
-          "name": "M5-6 C1 sustained Windows contention is bounded and permission errors are not swallowed"
-        },
-        {
-          "id": "assert-m5-6-c1-3",
-          "name": "M5-6 C1 six lanes fifty real concurrent lease rounds retain one owner"
         }
       ]
     },

@@ -355,7 +355,6 @@ export class ManagedOwner{
   try{for(const name of batch){let sessionId;try{
    let intent=await readJson(path.join(dir,name));if(!this.acceptsIntent(state,intent,name))continue;
    sessionId=intent.acpSessionId;
-   if(legacyOperationBlocks(this.directory,sessionId)){this.log('managed-run-blocked',{sessionId,code:'TYPE'});continue;}
    const file=managedPath(this.directory,intent.acpSessionId);let b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
    if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);continue;}
    if(!this.acceptsIntent(state,intent,name,b)||this.stops.has(intent.acpSessionId))continue;
@@ -364,7 +363,6 @@ export class ManagedOwner{
     b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
     if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);return;}
     if(!this.acceptsIntent(state,intent,name,b))return;
-    if(legacyOperationBlocks(this.directory,intent.acpSessionId)){this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:'TYPE'});return;}
     await this.tickBinding(client,terminals,state,save,intent,file,b,lease);
    });}catch(error){
     if(!blockedRunCodes.has(error.code))throw error;
@@ -434,6 +432,7 @@ export class ManagedOwner{
    }
    this.skippedIntents.delete(sid+'.json');
    if(b?.state==='archived'&&b.agentId===intent.agentId&&b.nativeArchived!==false&&b.lastActivation===intent.activateRequest&&b.lastResumeRequest===intent.resumeRequest){await this.archiveBinding(b,state,save);await this.deactivate(intent);return;}
+   if(!agent.archivedAt&&!intent.directClosed&&legacyOperationBlocks(this.directory,sid)){this.log('managed-run-blocked',{sessionId:sid,code:'TYPE'});return;}
    if((!b||b.state==='recovery-missing')&&intent.recoveryRequired&&!intent.restartRequest){
     this.intentArchiveRetries.delete(sid);
     await this.persist(file,{v:1,agentId:agent.id,acpSessionId:intent.acpSessionId,cwd:agent.cwd,workspaceId:agent.workspaceId,state:'recovery-missing',epoch:0,pendingOptions:intent.pendingOptions??intent.options,error:missingRecoveryNotice});return;

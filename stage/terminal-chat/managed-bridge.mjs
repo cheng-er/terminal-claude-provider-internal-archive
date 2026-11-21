@@ -245,6 +245,7 @@ export class ManagedBridge{
   });
  }
  async binding({forPrompt=false}={}){
+  if(forPrompt&&legacyOperationBlocks(this.directory,this.sid))throw Object.assign(Error('TYPE'),{code:'TYPE'});
   if(this.unbound||!this.intent?.agentId)return null;await this.syncOptionsCancellation();const handoff=await readStopHandoff(this.directory,this.sid);
   const renew=!handoff&&Date.now()-(this.lastTouch??0)>10000;
   if(renew||forPrompt)await this.bookkeeping(async()=>{if(renew){await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();}});

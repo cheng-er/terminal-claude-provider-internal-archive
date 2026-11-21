@@ -26,10 +26,11 @@ async function reportError(directory,terminalId,error,fallback='REGISTER_FAILED'
  const code=/^[A-Z][A-Z0-9_]{0,63}$/.test(error?.code??'')?error.code:fallback;
  // Keep a diagnostic even when the registry cannot be written. Never log paths,
  // raw hook input, runtime values, or exception messages.
- process.stderr.write('terminal-chat: '+code+'\n');
+ const hint=error.resumeRejected?'请从 Paseo 历史对话重新打开要继续的会话。':undefined;
+ process.stderr.write('terminal-chat: '+code+(hint?' '+hint:'')+'\n');
  if(!isRegistryDirectory(directory))return;
  const log=createLogger(processLogFile(directory,'register',terminalId));
- log('register-error',{code});
+ log('register-error',{code,...(hint?{hint}:{})});
  await log.flush();
 }
 
@@ -83,7 +84,7 @@ export async function register(input,env=process.env){
   const ident={managedSessionId:env.TERMINAL_CHAT_MANAGED_SESSION,managedAgentId:env.TERMINAL_CHAT_MANAGED_AGENT,
    runId:env.TERMINAL_CHAT_MANAGED_RUN,terminalId,workspaceId:env.PASEO_WORKSPACE_ID,cwd:env.TERMINAL_CHAT_LAUNCH_CWD};
   const update=async(previous,persist,staged=false)=>{
-  if(ident.managedSessionId&&!currentManagedRun(dir,ident,{staged}))throw fail('REGISTER_RUN_NOT_CURRENT');
+  if(ident.managedSessionId&&!currentManagedRun(dir,ident,{staged,requireActive:true}))throw fail('REGISTER_RUN_NOT_CURRENT');
   if(ident.runId&&previous?.runId===ident.runId&&(previous.managedAgentId!==ident.managedAgentId||previous.managedSessionId!==ident.managedSessionId||previous.workspaceId!==ident.workspaceId))throw fail('REGISTER_IDENTITY_MISMATCH');
   const switching=reason=>reason==='clear';
   const newRun=!previous||p.hook_event_name==='SessionStart'&&previous.ended&&!switching(previous.endReason);
@@ -91,8 +92,11 @@ export async function register(input,env=process.env){
   const directoryChanged=previous&&(previous.cwd!==launchCwd||previous.hookCwd!==p.cwd);
   if(previous&&!newRun)previous={...previous,cwd:launchCwd,hookCwd:p.cwd};
   if(previous?.runId===ident.runId&&previous.sessionId!==p.session_id){
-   const binding=await readJson(path.join(dir,'managed',ident.managedSessionId+'.json'));
-   if(binding.terminalWorkspaceId===binding.workspaceId)throw fail('REGISTER_SESSION_MISMATCH');
+   const clearStart=p.hook_event_name==='SessionStart'&&p.source==='clear'&&previous.ended&&switching(previous.endReason);
+   if(!clearStart){
+    if(p.hook_event_name==='SessionStart'&&p.source==='resume')throw Object.assign(fail('REGISTER_SESSION_MISMATCH'),{resumeRejected:true});
+    if(p.hook_event_name!=='SessionStart'||p.source==='clear')throw fail('REGISTER_SESSION_MISMATCH');
+   }
   }
   if(p.hook_event_name==='SessionEnd'&&previous?.sessionId!==p.session_id)throw fail('REGISTER_SESSION_MISMATCH');
   const activity=async record=>{if(!staged&&p.hook_event_name==='UserPromptSubmit')await appendStream(dir,terminalId,record.runId,{receivedAt:Date.now(),terminalId,runId:record.runId,session_id:p.session_id,hook_event_name:'UserPromptSubmit'});};
