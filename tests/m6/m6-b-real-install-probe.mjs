@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {readAuthenticodeSignature,readClaudeFileVersion,readClaudePackageVersion} from '../../stage/terminal-chat/native-mcp-launch-trust.mjs';
+import {readAuthenticodeSignature} from '../../stage/terminal-chat/native-mcp-launch-trust.mjs';
+import {readClaudeFileVersion,readClaudePackageVersion} from '../../stage/terminal-chat/claude-version.mjs';
 import {DEFAULT_PASEO_INSTALL_ROOT,loadInstalledClaudeManifest,initializeModelCatalog,catalog,getManifestModels,modelCatalogStatus} from '../../stage/terminal-chat/managed-contract.mjs';
 const claudeExe=process.env.M6_CLAUDE_EXE??path.join(process.env.ProgramFiles??'C:\\Program Files','nodejs','node_global','node_modules','@anthropic-ai','claude-code','bin','claude.exe');
 const output=path.resolve(import.meta.dirname,'../../artifacts/m6-b/launch-model-b-1113/real-install-readonly.json');

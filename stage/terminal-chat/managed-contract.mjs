@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {getClaudeManifestModels as vendorClaudeManifestModels} from './vendor/claude-model-manifest.mjs';
 import {isClaudeThinkingEffort} from './vendor/claude-thinking-rules.mjs';
-import {readClaudePackageVersion,readClaudeFileVersion} from './native-mcp-launch-trust.mjs';
+import {readClaudePackageVersion,readClaudeFileVersion} from './claude-version.mjs';
 const isCatalogModel=m=>m.isSelectable!==false&&m.thinkingOptions?.some(o=>!['default','off','ultracode'].includes(o.id));
 export const MODEL_MANIFEST_ENTRY='/node_modules/@getpaseo/server/dist/server/server/agent/providers/claude/model-manifest.js';
 export const DEFAULT_PASEO_INSTALL_ROOT='C:\\Program Files\\Paseo';

@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFile,execFileSync} from 'node:child_process';
 import {setTimeout} from 'node:timers/promises';
-import {windowsAcl} from './native-mcp-private-config.mjs';
+import {windowsAcl} from './windows-private-acl.mjs';
 import {atomicJson} from './registration.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
 

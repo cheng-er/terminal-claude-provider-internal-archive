@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {randomUUID,createHash} from 'node:crypto';
 import {registrationCommand} from './hook-settings.mjs';
-import {readClaudeFileVersion,readClaudePackageVersion} from './native-mcp-launch-trust.mjs';
+import {readClaudeFileVersion,readClaudePackageVersion} from './claude-version.mjs';
 export const PASEO_INSTALL_ROOT_DEFAULT='C:\\Program Files\\Paseo';
 export const events=['SessionStart','UserPromptSubmit','SessionEnd'];
 export const hash=bytes=>createHash('sha256').update(bytes).digest('hex');

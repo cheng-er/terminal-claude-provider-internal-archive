@@ -4,7 +4,8 @@ import {nativeEnvironment,prepareNativeCli,assertLaunchBinding,assertCurrentBind
 import {verifiedNativeMcpLaunchConfig,assertNativeMcpLaunchContext} from './native-mcp-private-config.mjs';
 import {completeDirectLaunch,directLaunchArgs,directProgram,recordDirectLaunch,withDirectLaunchLease} from './direct-mcp.mjs';
 import {archived} from './terminal-lease.mjs';
-import {verifyLaunchProgram,assertLaunchCaCurrent,applyNodeExtraCa,launchFileIdentity,sameLaunchFileIdentity,LAUNCH_STARTUP_BUDGET_MS,LAUNCH_TERMINATION_WAIT_MS} from './native-mcp-launch-trust.mjs';
+import {verifyLaunchProgram,assertLaunchCaCurrent,applyNodeExtraCa,launchFileIdentity,sameLaunchFileIdentity} from './native-mcp-launch-trust.mjs';
+import {LAUNCH_STARTUP_BUDGET_MS,LAUNCH_TERMINATION_WAIT_MS} from './launch-budgets.mjs';
 const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(!path.isAbsolute(job.registry??'')||!/^[a-zA-Z0-9_-]{1,128}$/.test(job.runId??''))throw Error('Invalid launch receipt location');
 const deadline=Date.now()+LAUNCH_STARTUP_BUDGET_MS,spawnRetry={attempts:5,delayMs:200};

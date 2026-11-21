@@ -2,10 +2,10 @@
 // they never read registry owners, mint references, or touch user trust stores.
 import fs from 'node:fs';
 import path from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {fail,powershell,powershellFailure,parseVersion,readClaudeFileVersion} from './claude-version.mjs';
+import {LAUNCH_STARTUP_BUDGET_MS} from './launch-budgets.mjs';
 import {createHash,X509Certificate} from 'node:crypto';
 
-const fail=(code,cause)=>{const error=Error(code);error.code=code;if(cause!==undefined)error.cause=cause;return error;};
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const hash=/^[a-f0-9]{64}$/,uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,sidPattern=/^S-1-\d+(?:-\d+)*$/;
@@ -89,12 +89,9 @@ function nativeExe(value,code){
  if(typeof value!=='string'||!path.isAbsolute(value)||!/\.exe$/i.test(value))throw fail(code);
  return value;
 }
-const versionPattern=/^\d+(?:\.\d+){1,3}$/;
 const signerSubject='CN="Anthropic, PBC"',signerCommonName='Anthropic, PBC';
 const defaultSignatureCache=new Map();
 export const launchRetryPolicy=Object.freeze({attempts:5,totalMs:3000,delayMs:200});
-export const LAUNCH_STARTUP_BUDGET_MS=10000;
-export const LAUNCH_TERMINATION_WAIT_MS=1500;
 const syncSleep=ms=>{if(ms>0)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);};
 function realpath(file){return fs.realpathSync.native?fs.realpathSync.native(file):fs.realpathSync(file);}
 function fsFailure(error,code='MCP_LAUNCH_PROGRAM_INVALID'){return fail(code,{code:error?.code??'UNKNOWN'});}
@@ -123,50 +120,11 @@ function normalizeSignature(value){
  if(names.length!==1||names[0]!==signerCommonName)throw fail('MCP_LAUNCH_SIGNER_MISMATCH',{subject:value.subject??null});
  return Object.freeze({subject:signerSubject,commonName:names[0],...(typeof value.thumbprint==='string'?{thumbprint:value.thumbprint}:{})});
 }
-function powershell(script,timeoutMs){
- const exe=path.join(process.env.SystemRoot??'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
- return spawnSync(exe,['-NoProfile','-NonInteractive','-Command',script],{timeout:timeoutMs,windowsHide:true,encoding:'utf8',maxBuffer:1024*1024,stdio:['ignore','pipe','pipe']});
-}
-function powershellFailure(result,timeoutMs){
- if(result?.error?.code==='ETIMEDOUT'||result?.signal)throw fail('MCP_LAUNCH_SIGNATURE_TIMEOUT',{timeoutMs});
- if(result?.error)throw fail('MCP_LAUNCH_SIGNATURE_CHECK_FAILED',{code:result.error.code});
- if(result?.status!==0)throw fail('MCP_LAUNCH_SIGNATURE_CHECK_FAILED',{status:result?.status??null});
- return String(result.stdout??'').trim();
-}
 export function readAuthenticodeSignature(file,{timeoutMs=8000}={}){
  const escaped=String(file).replace(/'/g,"''");
  const script=`$ErrorActionPreference='Stop';$s=Get-AuthenticodeSignature -LiteralPath '${escaped}';$c=$s.SignerCertificate;[pscustomobject]@{status=[string]$s.Status;subject=if($null -ne $c){[string]$c.Subject}else{$null};thumbprint=if($null -ne $c){[string]$c.Thumbprint}else{$null}} | ConvertTo-Json -Compress`;
  let value;try{value=JSON.parse(powershellFailure(powershell(script,timeoutMs),timeoutMs));}catch(error){if(error?.code)throw error;throw fail('MCP_LAUNCH_SIGNATURE_CHECK_FAILED',{reason:'INVALID_JSON'});}
  return {status:value.status??null,subject:value.subject??null,thumbprint:value.thumbprint??null};
-}
-function parseVersion(value,{maxComponent=65535}={}){
- if(typeof value!=='string')return null;
- const text=value;
- if(!versionPattern.test(text))return null;
- const parts=text.split('.').map(Number);
- if(parts.some(part=>!Number.isSafeInteger(part)||part<0||part>maxComponent))return null;
- return {text:parts.join('.'),parts};
-}
-export function readClaudeFileVersion(file,{fileVersionReader,timeoutMs=5000}={}){
- if(fileVersionReader)return parseVersion(fileVersionReader(file))?.text??null;
- const escaped=String(file).replace(/'/g,"''"),script=`$ErrorActionPreference='Stop';$v=(Get-Item -LiteralPath '${escaped}').VersionInfo;[pscustomobject]@{fileVersion=[string]$v.FileVersion;major=[int]$v.FileMajorPart;minor=[int]$v.FileMinorPart;build=[int]$v.FileBuildPart;revision=[int]$v.FilePrivatePart} | ConvertTo-Json -Compress`;
- try{
-  const value=JSON.parse(powershellFailure(powershell(script,timeoutMs),timeoutMs));
-  if(typeof value.fileVersion!=='string'||!value.fileVersion.trim())return null;
-  const parts=[value.major,value.minor,value.build,value.revision];
-  if(parts.some(part=>!Number.isSafeInteger(part)||part<0||part>65535)||parts.every(part=>part===0))return null;
-  return parseVersion(parts.join('.'))?.text??null;
- }catch{return null;}
-}
-export function readClaudePackageVersion(file,{packageVersionReader}={}){
- if(packageVersionReader)return parseVersion(packageVersionReader(file))?.text??null;
- let dir=path.dirname(file);
- for(let depth=0;depth<5;depth++){
-  const manifest=path.join(dir,'package.json');
-  try{const data=JSON.parse(fs.readFileSync(manifest,'utf8'));if(data?.name==='@anthropic-ai/claude-code')return parseVersion(data.version)?.text??null;}catch(error){if(error?.code!=='ENOENT')return null;}
-  const parent=path.dirname(dir);if(parent===dir)break;dir=parent;
- }
- return null;
 }
 function versionParts(value){return parseVersion(value)?.parts??[];}
 function compareVersions(left,right){
