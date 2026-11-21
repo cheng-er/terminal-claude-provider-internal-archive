@@ -245,9 +245,16 @@ export function settingsStepFactory(name,{spec,deps}) {
       if (status?.localDaemon !== 'running') {
         throw Object.assign(new Error('MIGRATION_DAEMON_STATE'),{pause:'MIGRATION_DAEMON_NOT_RUNNING'});
       }
-      return run(...args);
+      try {
+        return run(...args);
+      } catch (error) {
+        if ([exportDrift,importDrift,'SETTINGS_IMPORT_READBACK_MISMATCH'].includes(error.code)) {
+          return result(false,error.code);
+        }
+        if (typeof error.syscall === 'string') ioError('SETTINGS_IO_ERROR',error);
+        throw error;
+      }
     };
   }
   return guarded;
 }
-
