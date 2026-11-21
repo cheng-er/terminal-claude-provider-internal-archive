@@ -11,6 +11,7 @@ import {terminalSessionId} from '../../stage/terminal-chat/provider-persistence.
 import {directProcessIdentity} from '../../stage/terminal-chat/direct-mcp.mjs';
 
 const encode=value=>JSON.stringify(value,null,2)+'\n';
+const nodePath=fs.realpathSync(process.execPath);
 const at='2026-11-11T00:00:00.000Z';
 const payload=id=>({version:1,data:{sessionId:'terminal-'+id}});
 function put(file,value){
@@ -19,6 +20,8 @@ function put(file,value){
 }
 function setup(t,{unverified=false}={}){
   const s=fixture(t);
+  s.nodePath=nodePath;
+  s.claudePath=nodePath;
   const journal=path.join(s.evidence,'transaction.json');
   const registry=name=>path.join(s.registry,name);
   const agent=id=>path.join(s.home,'.paseo','agents','workspace','agent-'+id+'.json');
@@ -207,7 +210,7 @@ for(const reused of [false,true])test('missing exit for a '+(reused?'reused PID'
     const live=currentIdentity();
     identity={...live,createdAt:String(BigInt(live.createdAt)-10000n)};
   }else{
-    const child=spawn(process.execPath,['-e','process.stdin.resume()'],{windowsHide:true,stdio:['pipe','ignore','ignore']});
+    const child=spawn(nodePath,['-e','process.stdin.resume()'],{windowsHide:true,stdio:['pipe','ignore','ignore']});
     t.after(()=>child.stdin.end());
     const done=once(child,'exit');
     await once(child,'spawn');

@@ -930,7 +930,7 @@ export async function rollback(s,o={}){
     if(registered){
       if(registered.sha256!==settingsHash)fail('BACKUP_CORRUPT');
     }else{
-      t.rollbackSettingsBackups.push({...settingsBackup,note:'回退前的 settings.json 原字节已另存为 '+settingsBackup.file});
+      t.rollbackSettingsBackups.push({...settingsBackup,note:'回退前的 settings.json 原字节将另存为 '+settingsBackup.file});
       saveTx(s,t);
     }
     if(!fs.existsSync(settingsBackup.file))atomic(settingsBackup.file,settingsCurrent,null);

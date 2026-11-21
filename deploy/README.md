@@ -24,7 +24,7 @@
   "reviewedCli": "C:\\Users\\程环宇\\.paseo\\worktrees\\1qvms7fx\\terminal-native-deploy-d1-1113\\artifacts\\m6\\integrated-ebb9\\reviewed-cli.json",
   "nodePath": "C:\\Program Files\\nodejs\\node.exe",
   "claudePath": "C:\\Program Files\\nodejs\\node_global\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe",
-  "claudeMinVersion": "2.1.323",
+  "claudeMinVersion": "2.1.330",
   "httpsPort": 18470
 }
 ```
