@@ -57,9 +57,9 @@ const hooks = registerHooks({
       return {url: externalApis.get(specifier), shortCircuit: true};
     }
     if (specifier === 'node:child_process' && context.parentURL?.includes('trusted-path.mjs')) {
-      return {url: 'hs-cp://node:child_process', shortCircuit: true};
+      return {url: 'hs-cp:///node-child-process', shortCircuit: true};
     }
-    if (context.parentURL) {
+    if (context.parentURL?.startsWith('file:')) {
       const parentUrl = new URL(context.parentURL);
       const search = parentUrl.search;
       if (specifier === './server/host-settings') {
@@ -103,7 +103,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
   load(url, context, next) {
-    if (url === 'hs-cp://node:child_process') {
+    if (url === 'hs-cp:///node-child-process') {
       return {format: 'module', source: cpWrapperSource, shortCircuit: true};
     }
     return next(url, context);
