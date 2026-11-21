@@ -77,8 +77,10 @@ function failure(error){
 }
 export async function migrationPreflight(spec,deps){
   const {s,issue}=prepare(spec),blockers=issue?[issue]:[],observed={};
-  function block(code,detail=null){blockers.push({code,detail});}
-  async function check(run){try{await run();}catch(error){blockers.push(failure(error));}}
+  function block(code,detail=null){
+    if(!blockers.some(b=>b.code===code&&isDeepStrictEqual(b.detail,detail)))blockers.push({code,detail});
+  }
+  async function check(run){try{await run();}catch(error){const {code,detail}=failure(error);block(code,detail);}}
   await check(()=>{observed.spec=migrationReviewHash(s);});
   await check(()=>{noLinks(s.nodePath);if(!checkBridgeNode(s))block('NODE_VERSION_UNSUPPORTED');});
   await check(()=>{
@@ -111,24 +113,31 @@ export async function migrationPreflight(spec,deps){
       if(install?.currentRevision===s.commit)block('PLUGIN_ALREADY_AT_COMMIT','no-op');
     }
   });
-  await check(async()=>{
-    const result=await deps.pluginCli.configGet('agents.providers');
-    const providers=result?.set===false&&result.value===undefined?{}:result?.value;
-    if(result?.path!=='agents.providers'||typeof result.set!=='boolean'||!object(providers)){block('PROVIDER_OVERRIDE_DRIFT');return;}
+  let providerNames;
+  await check(()=>{
+    const file=path.join(s.home,'config.json');
+    noLinks(file);
+    const bytes=fs.readFileSync(file);
+    observed.configSha256=sha(bytes);
+    const config=JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,''));
+    const providers=config.agents?.providers===undefined?{}:config.agents.providers;
+    if(!object(providers)){block('PROVIDER_OVERRIDE_DRIFT');return;}
+    providerNames=Object.keys(providers).sort();
     observed.providers=migrationReviewHash(providers);
-    if(JSON.stringify(providers).includes('"[redacted]"')){
-      noLinks(s.config);
-      const configured=JSON.parse(fs.readFileSync(s.config,'utf8').replace(/^\uFEFF/,''));
-      observed.persistedProviders=migrationReviewHash(configured.agents.providers);
-    }
     if(s.operation===update){
       if(Object.hasOwn(providers,'terminal-claude'))block('PROVIDER_OVERRIDE_DRIFT');
     }else{
-      const file=path.join(s.registry,'terminal-chat-runtime.json');
-      noLinks(file);
-      const runtime=JSON.parse(fs.readFileSync(file,'utf8'));
+      const runtimeFile=path.join(s.registry,'terminal-chat-runtime.json');
+      noLinks(runtimeFile);
+      const runtime=JSON.parse(fs.readFileSync(runtimeFile,'utf8'));
       if(!isDeepStrictEqual(providers['terminal-claude'],desiredProvider(s,runtime)))block('PROVIDER_OVERRIDE_DRIFT');
     }
+  });
+  await check(async()=>{
+    const reply=await deps.pluginCli.configGet('agents.providers');
+    const value=reply?.set===false&&reply.value===undefined?{}:reply?.value;
+    if(reply?.path!=='agents.providers'||typeof reply.set!=='boolean'||!object(value)||
+       (providerNames&&!isDeepStrictEqual(providerNames,Object.keys(value).sort())))block('PROVIDER_OVERRIDE_DRIFT');
   });
   await check(()=>{
     const artifact=s.rollbackArtifact;
