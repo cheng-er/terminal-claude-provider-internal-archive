@@ -37,9 +37,9 @@ test('M5-3j observed connection loss or identity replacement stops Enter without
   assert.deepEqual(r.received.map(x=>x.data),['\x1b[200~'+reason+'\x1b[201~']);assert.equal(r.entry.state,'unverified');assert.equal(r.inspections,2);assert.deepEqual(r.pauses,[501]);
  }
 });
-async function retention(t,{ended=false,binding=true,managed=true,pending=false,corrupt=false,switchEnd=false}={}){
+async function retention(t,{ended=false,binding=true,managed=true,pending=false,corrupt=false,switchEnd=false,onRunning}={}){
  const directory=fixture(t),put=(file,value)=>{fs.mkdirSync(path.dirname(path.join(directory,file)),{recursive:true});fs.writeFileSync(path.join(directory,file),JSON.stringify(value));};
- if(managed)await hiddenRun(directory,{ended,endReason:switchEnd?'clear':'process-exit'});
+ if(managed)await hiddenRun(directory,{ended,onRunning,endReason:switchEnd?'clear':'process-exit'});
  else{
   put('bindings.json',{v:1,bindings:binding?{t:{runId:'r',agentId:'a',archived:ended}}:{}});
   const reg={v:1,terminalId:'t',runId:'r',ended,endReason:ended?'process-exit':undefined};
@@ -59,7 +59,21 @@ test('M5-3j retention keeps expired ledgers for live runs',async t=>{
  assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[],'unarchived managed projection independently prevents deletion');
  row.archived=true;fs.writeFileSync(file,JSON.stringify(state));
  assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),['delivery/r.json','delivery-replay/r.json']);
- for(const [file,value]of [['managed/terminal-s.json',{terminalId:'t',runId:'r',state:'running'}],['t.json',{v:1,terminalId:'t',runId:'r',ended:false}]]){const d=await retention(t,{ended:true});fs.mkdirSync(path.dirname(path.join(d,file)),{recursive:true});fs.writeFileSync(path.join(d,file),JSON.stringify(value));assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[],file+' independently prevents deletion');}
+ let running;
+ const d2=await retention(t,{ended:true,onRunning:bytes=>{running=bytes;}}),bindingFile=path.join(d2,'managed/terminal-s.json');
+ const archived=fs.readFileSync(bindingFile),binding=JSON.parse(archived);
+ assert.deepEqual([binding.v,binding.agentId,binding.workspaceId,binding.terminalWorkspaceId,binding.state,binding.nativeArchived],
+  [1,'a','project','background','archived',true]);
+ assert.deepEqual([JSON.parse(running).state,JSON.parse(running).runId],['running',binding.runId]);
+ fs.writeFileSync(bindingFile,running);
+ assert.deepEqual(cleanupDeliveryFiles(d2,{olderThanMs:7*86400000}),[],'owner-written running binding retains both ledgers');
+ fs.writeFileSync(bindingFile,JSON.stringify({...binding,state:'running'}));
+ assert.deepEqual(cleanupDeliveryFiles(d2,{olderThanMs:7*86400000}),[],'running managed binding independently prevents deletion');
+ fs.writeFileSync(bindingFile,archived);
+ assert.deepEqual(cleanupDeliveryFiles(d2,{olderThanMs:7*86400000}),['delivery/r.json','delivery-replay/r.json']);
+ const d3=await retention(t,{ended:true});
+ fs.writeFileSync(path.join(d3,'t.json'),JSON.stringify({v:1,terminalId:'t',runId:'r',ended:false}));
+ assert.deepEqual(cleanupDeliveryFiles(d3,{olderThanMs:7*86400000}),[],'t.json independently prevents deletion');
 });
 test('M5-3j retention keeps unknown identities and unsettled replay or delivery references',async t=>{
  for(const options of [{ended:true,corrupt:true},{ended:true,pending:true},{ended:true,switchEnd:true}]){const d=await retention(t,options);assert.deepEqual(cleanupDeliveryFiles(d,{olderThanMs:7*86400000}),[]);}

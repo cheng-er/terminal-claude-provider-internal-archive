@@ -496,13 +496,13 @@ test('hidden retention verifies receipts and projection before removing the last
  for(const name of ['managed/terminal-s.json','launch/r.exit.json'])await assert.rejects(fs.access(path.join(f.directory,name)),{code:'ENOENT'});
 });
 
-async function rebuiltFixture(t,bytes,seed=async()=>{}){
+async function rebuiltFixture(t,bytes,seed=async()=>{},{interrupted=false}={}){
  const f=await fixture(t,[],{hiddenTerminal:true});
  const runtime={...JSON.parse(await fs.readFile(f.runtime)),url:'ws://127.0.0.1:31741/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
  await atomicJson(f.runtime,runtime);
  const stateFile=path.join(f.directory,'bindings.json');
  await seed(f);
- await fs.writeFile(stateFile,bytes);
+ await fs.writeFile(interrupted?stateFile+'.corrupt-abcdef':stateFile,bytes);
  await f.once();
  const [backup]= (await fs.readdir(f.directory)).filter(n=>n.startsWith('bindings.json.corrupt-'));
  assert.deepEqual(await fs.readFile(path.join(f.directory,backup)),bytes);
@@ -539,8 +539,33 @@ async function directRequest(f,agentId,method='session/new',sid){
  }
 }
 
-test('rebuilt hidden registry admits a fresh direct ACP open and first owner start on both sides of restart',async t=>{
+async function startFreshHiddenSession(f,round){
  const {randomUUID}=await import('node:crypto');
+ const agentId=randomUUID(),reply=await directRequest(f,agentId);
+ assert.match(reply.result?.sessionId??'',/^terminal-[a-f0-9-]+$/,JSON.stringify(reply));
+ const sid=reply.result.sessionId,pty='pty-'+round;
+ const intent=JSON.parse(await fs.readFile(path.join(f.directory,'intents',sid+'.json')));
+ assert.deepEqual([intent.acpSessionId,intent.agentId],[sid,agentId]);
+ await fs.access(path.join(f.directory,'recovery-access',sid+'.json'));
+ const state=await f.state(),save=()=>atomicJson(f.stateFile,state);
+ const agent={id:agentId,provider:'terminal-claude',cwd:f.root,workspaceId:'project',persistence:{sessionId:sid}};
+ let creates=0;
+ const client={fetchAgent:async({agentId:id})=>({agent:id===agentId?agent:null}),createWorkspace:async()=>({workspace:{id:'background'}}),
+  createTerminal:async(...args)=>{assert.equal(args[3].workspaceId,'background');creates++;return {terminal:{id:pty}};},renameTerminal:async()=>({})};
+ const owner=new ManagedOwner({directory:f.directory,runtime:f.settings,log(){}});
+ try{
+  await owner.tick(client,[],state,save);
+  assert.equal(creates,1);
+  const b=JSON.parse(await fs.readFile(path.join(f.directory,'managed',sid+'.json')));
+  await writeRegistration(f.directory,{v:1,terminalId:pty,runId:b.runId,managedAgentId:agentId,managedSessionId:sid,
+   workspaceId:'background',sessionId:'claude-'+round,startId:'start-'+round,ended:false});
+  await owner.tick(client,[{id:pty,workspaceId:'background'}],state,save);
+  const row=(await f.state()).bindings[pty];
+  assert.deepEqual([row.managed,row.agentId,row.workspaceId,creates],[true,agentId,'project',1]);
+ }finally{await owner.drain();}
+}
+
+test('rebuilt hidden registry admits a fresh direct ACP open and first owner start on both sides of restart',async t=>{
  const original=Buffer.from('{"v":1,"bindings":{"old-projection":');
  const f=await rebuiltFixture(t,original,async f=>atomicJson(path.join(f.directory,'notifications/past.json'),{agentId:'past'}));
  const manifest=['notifications/past.json'];
@@ -555,28 +580,7 @@ test('rebuilt hidden registry admits a fresh direct ACP open and first owner sta
  }
  for(const round of [1,2]){
   if(round===2)await f.once();
-  const agentId=randomUUID(),reply=await directRequest(f,agentId);
-  assert.match(reply.result?.sessionId??'',/^terminal-[a-f0-9-]+$/,JSON.stringify(reply));
-  const sid=reply.result.sessionId,pty='pty-'+round;
-  const intent=JSON.parse(await fs.readFile(path.join(f.directory,'intents',sid+'.json')));
-  assert.deepEqual([intent.acpSessionId,intent.agentId],[sid,agentId]);
-  await fs.access(path.join(f.directory,'recovery-access',sid+'.json'));
-  const state=await f.state(),save=()=>atomicJson(f.stateFile,state);
-  const agent={id:agentId,provider:'terminal-claude',cwd:f.root,workspaceId:'project',persistence:{sessionId:sid}};
-  let creates=0;
-  const client={fetchAgent:async({agentId:id})=>({agent:id===agentId?agent:null}),createWorkspace:async()=>({workspace:{id:'background'}}),
-   createTerminal:async(...args)=>{assert.equal(args[3].workspaceId,'background');creates++;return {terminal:{id:pty}};},renameTerminal:async()=>({})};
-  const owner=new ManagedOwner({directory:f.directory,runtime:f.settings,log(){}});
-  try{
-   await owner.tick(client,[],state,save);
-   assert.equal(creates,1);
-   const b=JSON.parse(await fs.readFile(path.join(f.directory,'managed',sid+'.json')));
-   await writeRegistration(f.directory,{v:1,terminalId:pty,runId:b.runId,managedAgentId:agentId,managedSessionId:sid,
-    workspaceId:'background',sessionId:'claude-'+round,startId:'start-'+round,ended:false});
-   await owner.tick(client,[{id:pty,workspaceId:'background'}],state,save);
-   const row=(await f.state()).bindings[pty];
-   assert.deepEqual([row.managed,row.agentId,row.workspaceId,creates],[true,agentId,'project',1]);
-  }finally{await owner.drain();}
+  await startFreshHiddenSession(f,round);
   await invariants();
  }
  const logs=(await fs.readdir(f.directory)).filter(n=>/^terminal-chat-coordinator-\d+\.ndjson$/.test(n));
@@ -621,8 +625,16 @@ test('failed reconstruction scan omits the manifest and reports the failed scan 
  assert.equal(Object.hasOwn(await f.state(),'preRebuildFiles'),false);
  const reply=await directRequest(f,'11ab9988-b132-42ba-b550-2a86d3e52c15');
  assert.equal(reply.error?.data?.code,'TYPE');
+ const blockedSid='terminal-waiting',intentFile=path.join(f.directory,'intents',blockedSid+'.json');
+ await atomicJson(intentFile,{acpSessionId:blockedSid,agentId:'waiting-agent',activateRequest:'first'});
+ const owner=new ManagedOwner({directory:f.directory,runtime:f.settings,log(){}});
+ let fetched=0;
+ try{await owner.tick({fetchAgent:async()=>{fetched++;return {agent:null};}},[],await f.state(),async()=>{});}
+ finally{await owner.drain();}
+ assert.equal(fetched,0);
  await fs.unlink(path.join(f.directory,'notifications'));await f.once();
- assert.equal(Object.hasOwn(await f.state(),'preRebuildFiles'),false);
+ assert.deepEqual((await f.state()).preRebuildFiles,['intents/'+blockedSid+'.json']);
+ await startFreshHiddenSession(f,1);
  const events=[];
  for(const file of (await fs.readdir(f.directory)).filter(n=>/^terminal-chat-coordinator-\d+\.ndjson$/.test(n)))
   events.push(...(await fs.readFile(path.join(f.directory,file),'utf8')).trim().split('\n').map(JSON.parse));
@@ -654,7 +666,12 @@ test('rebuild inventory checks migration paths and raw bytes, skips later files 
  assert.equal(await probe('terminal-new','fresh-agent'),false);
  const file=path.join(f.directory,'pty.json');await fs.unlink(file);await fs.mkdir(file);
  const errors=[];
- for(let i=0;i<2;i++)assert.equal(await probe('terminal-new','fresh-agent',event=>errors.push(event)),true);
+ assert.equal(await probe('terminal-new','fresh-agent'),false,'first miss survives a later read error');
+ const errorProbe=()=>probe('terminal-other','fresh-agent',event=>errors.push(event));
+ assert.equal(await errorProbe(),true);
+ await fs.rmdir(file);
+ assert.equal(await errorProbe(),true,'read error remains a hit after the file disappears');
+ assert.equal(await probe('terminal-new','visible-in-bytes'),true,'first hit survives removal of the original bytes');
  assert.deepEqual(errors,['bindings-rebuild-read-error']);
 });
 
@@ -711,5 +728,56 @@ test('coordinator renews its lease during reconstruction and only its owner publ
  await assert.rejects(fs.access(stateFile),{code:'ENOENT'});
  const [backup]=(await fs.readdir(f.directory)).filter(n=>n.startsWith('bindings.json.corrupt-'));
  assert.deepEqual(await fs.readFile(path.join(f.directory,backup)),bytes);
+ await fs.unlink(lock);
+ await fs.unlink(marker);
+ assert.equal(await f.once().then(()=>0,e=>e.code),1,'retry must recheck its lease');
+ const retry=JSON.parse(await fs.readFile(marker));
+ assert.ok(retry.after>retry.before,'retry renews its lease during inventory');
+ assert.equal(JSON.parse(await fs.readFile(lock)).token,'replacement');
+ await assert.rejects(fs.access(stateFile),{code:'ENOENT'});
+ await fs.unlink(lock);
+ delete f.env.NODE_OPTIONS;
+ await f.once();
+ assert.deepEqual(JSON.parse(await fs.readFile(stateFile)).preRebuildFiles,[]);
+ assert.deepEqual(await fs.readFile(path.join(f.directory,backup)),bytes);
 });
 
+test('interrupted rebuild inventories history once, rejects both historical identities and starts a new hidden session',async t=>{
+ const historicalSid='terminal-listed-before',agentId='11ab9988-b132-42ba-b550-2a86d3e52c14';
+ const bytes=Buffer.from('{"broken":"'+historicalSid+' '+agentId);
+ const f=await rebuiltFixture(t,bytes,f=>atomicJson(path.join(f.directory,'notifications/old.json'),{v:1}),{interrupted:true});
+ const before=await fs.readFile(f.stateFile);
+ assert.deepEqual((await f.state()).preRebuildFiles,['notifications/old.json']);
+ assert.ok(before.includes(Buffer.from('"unprovenBindings":true')));
+ assert.equal((await directRequest(f,agentId)).error?.data?.code,'TYPE');
+ const file=path.join(f.directory,'intents',historicalSid+'.json');
+ await atomicJson(file,{acpSessionId:historicalSid,agentId:'different-agent',activateRequest:'first'});
+ const intent=await fs.readFile(file);
+ await f.once();
+ assert.deepEqual(await fs.readFile(f.stateFile),before);
+ assert.deepEqual(await fs.readFile(path.join(f.directory,f.backup)),bytes);
+ assert.ok(!(await fs.readFile(f.calls,'utf8')).includes('different-agent'));
+ assert.deepEqual(await fs.readFile(file),intent);
+ await assert.rejects(fs.access(path.join(f.directory,'managed',historicalSid+'.json')),{code:'ENOENT'});
+ await startFreshHiddenSession(f,1);
+});
+
+test('owner shares first evidence read across repeated ticks for the same SID and agent',async t=>{
+ const f=await rebuiltFixture(t,Buffer.from('{'),f=>atomicJson(path.join(f.directory,'notifications/witness.json'),{owner:'someone-else'}));
+ const sid='terminal-no-host',agentId='absent-agent',state=await f.state();
+ await atomicJson(path.join(f.directory,'intents',sid+'.json'),{acpSessionId:sid,agentId,activateRequest:'first'});
+ const counts=new Map([f.backup,'notifications/witness.json'].map(n=>[path.join(f.directory,n),0]));
+ const open=fs.open.bind(fs);
+ t.mock.method(fs,'open',async(file,...args)=>{
+  if(counts.has(file))counts.set(file,counts.get(file)+1);
+  return open(file,...args);
+ });
+ let fetched=0;
+ const client={fetchAgent:async()=>{fetched++;return {agent:null};}};
+ const owner=new ManagedOwner({directory:f.directory,runtime:f.settings,log(){}});
+ try{
+  for(let i=0;i<3;i++)await owner.tick(client,[],state,async()=>{});
+  assert.equal(fetched,3);
+  assert.deepEqual([...counts.values()],[1,1]);
+ }finally{await owner.drain();}
+});
