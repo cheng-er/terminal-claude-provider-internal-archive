@@ -8,6 +8,8 @@ import {withNativeAdmissionRecord,withNativeCliAdmission} from './native-run-gua
 const SELF=pathToFileURL(fileURLToPath(import.meta.url)).href,ENV='TERMINAL_CHAT_CLI_ADMISSION',PROTOCOL='paseo-native-admission-v1';
 const methods=['sendAgentMessage','sendRequest','sendSessionPayload','waitForFinish','close'];
 const adapterFiles={runGuard:fileURLToPath(new URL('./native-run-guard.mjs',import.meta.url)),lease:fileURLToPath(new URL('./terminal-lease.mjs',import.meta.url))};
+const ownedRoots=new Set([fileURLToPath(SELF),...Object.values(adapterFiles)].map(file=>path.dirname(file)));
+const diagnosticCache=new Map();
 const digest=value=>createHash('sha256').update(value).digest('hex');
 function fileHash(file){
  // Electron normally interprets an .asar path as its virtual directory. Hash
@@ -22,6 +24,16 @@ function validatePin(command,pin){
  check(fs.realpathSync(command.program)===pin.program&&JSON.stringify(command.prefixArgs??command.args)===JSON.stringify(pin.prefixArgs),'CLI executable/prefix differs from pin');
  check(pin.observerSha256===fileHash(fileURLToPath(SELF)),'Observer implementation differs from pin');
  for(const [name,file] of Object.entries(adapterFiles))check(pin.adapterSha256?.[name]===fileHash(file),'Admission adapter implementation differs from pin');
+ for(const {path:file,sha256} of pin.files){
+  const owned=[...ownedRoots].some(root=>{
+   const relative=path.relative(root,file);
+   return relative!=='..'&&!relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative);
+  });
+  if(owned){
+   let actual;try{actual=fileHash(file);}catch{fail('NATIVE_CLI_OBSERVER_INVALID','Pinned plugin file cannot be read');}
+   check(actual===sha256,'Pinned plugin file differs from pin');
+  }
+ }
 }
 function hasRequiredMethods(callable){
  return Array.isArray(callable)&&methods.every(name=>callable.includes(name));
@@ -36,12 +48,22 @@ async function fileDiagnostics(files){
  const observations=[];
  for(const {path:file,sha256} of files){
   try{
-   const previous=process.noAsar;let fd;
-   try{if(/\.asar$/i.test(file))process.noAsar=true;fd=fs.openSync(file,'r');}
+   const previous=process.noAsar;let fd,stat;
+   const cached=diagnosticCache.get(file);
+   try{
+    if(/\.asar$/i.test(file))process.noAsar=true;
+    stat=fs.statSync(file);
+    if(cached&&cached.size===stat.size&&cached.mtimeMs===stat.mtimeMs){
+     observations.push({path:file,actualSha256:cached.hash,matches:cached.hash===sha256});
+     continue;
+    }
+    fd=fs.openSync(file,'r');
+   }
    finally{if(previous===undefined)delete process.noAsar;else process.noAsar=previous;}
    const hash=createHash('sha256');
    for await(const chunk of fs.createReadStream(file,{fd}))hash.update(chunk);
    const actualSha256=hash.digest('hex');
+   diagnosticCache.set(file,{size:stat.size,mtimeMs:stat.mtimeMs,hash:actualSha256});
    observations.push({path:file,actualSha256,matches:actualSha256===sha256});
   }catch(error){observations.push({path:file,matches:null,errorCode:error.code??'READ_FAILED'});}
  }
@@ -60,7 +82,10 @@ async function inspectModules(config){
  const callable=methods.filter(name=>typeof DaemonClient.prototype[name]==='function');
  check(hasRequiredMethods(callable),'Pinned method missing');
  await sample.close();
- const hashes=Object.fromEntries(callable.map(name=>[name,digest(Function.prototype.toString.call(DaemonClient.prototype[name]))]));
+ const hashes=Object.fromEntries(methods.map(name=>{
+  const member=DaemonClient.prototype[name];
+  return [name,typeof member==='function'?digest(Function.prototype.toString.call(member)):null];
+ }));
  const version=file=>{try{return JSON.parse(fs.readFileSync(path.resolve(path.dirname(file),'../package.json'),'utf8')).version??null;}catch{return null;}};
  return {DaemonClient,callable,proof:{moduleURL,factoryURL:pathToFileURL(fs.realpathSync(factoryPath)).href,clientImporterURL:pathToFileURL(importer).href,nodeVersion:process.versions.node,electronVersion:process.versions.electron??null,clientVersion:version(config.clientModule),cliVersion:version(config.cliEntry),methods:hashes}};
 }
@@ -98,11 +123,12 @@ export async function probeNativeCliPin(config){
 function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWriter,authorizeRequest,invalidate,signal,timeoutMs,stdio,diagnostics}){
  const nonce=randomBytes(32).toString('hex'),config={pin,attemptId,nonce,parentPid:process.pid,agentId};
  let child,ready=false,authorized=false,requestIdentity=null,terminal=null,acknowledged=false,failed=false,timer,admitResolve,admitReject,exitResolve;
- let requestClaimed=false,writerReady=false,goSent=false,pendingOutcome=null,cleanupTimer,cleanupLimit,disconnectTimer,writeStopped=false,observedExit=null,closed=false;
+ let requestClaimed=false,writerReady=false,goSent=false,invoked=false,pendingOutcome=null,cleanupTimer,cleanupLimit,disconnectTimer,writeStopped=false,observedExit=null,closed=false;
  const tasks=new Set(),cleanup={status:'not-needed'};
  const admission=new Promise((r,j)=>{admitResolve=r;admitReject=j;}),completion=new Promise(r=>exitResolve=r);
  const deliver=(kind,value)=>{if(tasks.size){pendingOutcome??={kind,value};return;}if(kind==='resolve')admitResolve(value);else admitReject(value);};
- const noRequestExit=()=>ready&&writerReady&&goSent&&!requestClaimed&&!authorized;
+ const args=command.userArgs,helpOnly=(args.length===2&&args[0]==='send'||args.length===3&&args[0]==='agent'&&args[1]==='send')&&args.at(-1)==='--help';
+ const noRequestExit=()=>helpOnly&&ready&&writerReady&&goSent&&!invoked&&!requestClaimed&&!authorized;
  const send=type=>{if((writeStopped&&['go','request-ack'].includes(type))||!child.connected){if(type==='request-ack')abort('NATIVE_CLI_IPC_LOST');return;}try{child.send({protocol:PROTOCOL,type,attemptId,nonce},e=>{if(e&&!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');});}catch{if(!terminal&&!failed)abort('NATIVE_CLI_IPC_LOST');}};
  const cleanUnstarted=()=>{
   if(cleanup.status!=='not-needed')return;cleanup.status='pending';cleanup.childPid=child.pid;cleanup.startedAt=Date.now();
@@ -113,9 +139,12 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWri
   cleanupLimit=setTimeout(()=>{if(cleanup.status==='pending')cleanup.status='timeout';cleanup.timedOut=true;try{if(child.connected)child.disconnect();for(const stream of [child.stdin,child.stdout,child.stderr])stream?.destroy();}catch(e){cleanup.channelErrorCode=e.code??'IPC_DISCONNECT_FAILED';}cancel?.removeEventListener('abort',onAbort);process.stderr.write(`NATIVE_CLI_CLEANUP_INCOMPLETE: ${attemptId} child ${child.pid}: ${cleanup.status}\n`);child.unref();child.channel?.unref();},500);
  };
  const abort=code=>{if(failed)return;failed=true;writeStopped=true;invalidate?.();cancel?.removeEventListener('abort',onAbort);clearTimeout(timer);clearTimeout(disconnectTimer);send('abort');child?.unref();child?.channel?.unref();
-  // Only a verified ready observer plus an unpublished request-ack proves no
-  // business writer was authorized. A PID/parent exit is never that proof.
-  if(ready&&!authorized){terminal={kind:'not-started',errorCode:code};cleanUnstarted();deliver('resolve',terminal);}
+  if(ready&&!authorized)cleanUnstarted();
+  if(ready&&!authorized&&(!goSent||(helpOnly&&!invoked))){terminal={kind:'not-started',errorCode:code};deliver('resolve',terminal);}
+  else if(goSent&&!authorized){
+   const reason=invoked?'调用了发送，但没观察到授权请求':'go 以后根本没调用被挂钩的发送方法';
+   deliver('reject',Object.assign(new Error('NATIVE_SEND_RESULT_UNKNOWN; '+reason),{code:'NATIVE_SEND_RESULT_UNKNOWN'}));
+  }
   else deliver('reject',Object.assign(new Error(code+'; CLI admission unknown; do not retry automatically'),{code}));
  };
  const track=promise=>{const task=Promise.resolve(promise).catch(e=>abort(e.code??'NATIVE_CLI_REQUEST_REJECTED'));tasks.add(task);void task.finally(()=>{tasks.delete(task);if(!tasks.size&&pendingOutcome){const outcome=pendingOutcome;pendingOutcome=null;deliver(outcome.kind,outcome.value);}});};
@@ -134,8 +163,12 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWri
     Object.assign(diagnostics,diagnosticProof(m.proof));ready=true;go();return;
    }
    check(ready,'CLI action before hook readiness');
+   if(m.type==='invoking'){
+    check(goSent&&!invoked&&!terminal,'Invalid/duplicate CLI invocation');
+    invoked=true;return;
+   }
    if(m.type==='request'){
-    check(!requestClaimed&&!authorized&&!terminal&&typeof m.requestId==='string'&&typeof m.messageId==='string','Invalid/duplicate CLI request');
+    check(invoked&&!requestClaimed&&!authorized&&!terminal&&typeof m.requestId==='string'&&typeof m.messageId==='string','Invalid/duplicate CLI request');
     requestClaimed=true;requestIdentity={requestId:m.requestId,messageId:m.messageId};
     const commit=()=>{if(failed||terminal||writeStopped)return;validatePin(command,pin);update({requestId:m.requestId,clientMessageId:m.messageId});if(failed||terminal||writeStopped)return;authorized=true;send('request-ack');};
     if(!authorizeRequest){commit();return;}
@@ -156,8 +189,6 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWri
  child.once('disconnect',()=>{
   writeStopped=true;invalidate?.();if(terminal||failed)return;
   if(!noRequestExit()){abort(ready?'NATIVE_CLI_IPC_LOST':'NATIVE_CLI_START_FAILED');return;}
-  // EOF normally precedes close for help/local validation. Revoke immediately,
-  // but preserve the real exit and drain output under the ORIGINAL deadline.
   if(!observedExit)disconnectTimer=setTimeout(()=>{if(!terminal&&!failed&&!observedExit)abort('NATIVE_CLI_IPC_LOST');},250);
  });
  child.once('exit',(code,signal)=>{writeStopped=true;invalidate?.();observedExit={code,signal};clearTimeout(disconnectTimer);if(!terminal&&!failed&&!noRequestExit())abort(ready?(authorized?'NATIVE_SEND_RESULT_UNKNOWN':'NATIVE_CLI_IPC_LOST'):'NATIVE_CLI_START_FAILED');});
@@ -226,7 +257,7 @@ async function installObserver(config){
  });
  replace('sendAgentMessage',async function(...args){
   check(stage==='ready'&&!used&&process.connected,'Repeated CLI send forbidden');used=true;stage='invoking';
-  try{const receipt=await Reflect.apply(originals.sendAgentMessage,this,args);check(stage==='sending'&&wireSent&&request,'Original send did not produce a verified admission');stage='admitted';await awaitAck('settled',{type:'admitted',...request,status:receipt.deliveryStatus??null});check(stage==='admitted','CLI parent lost before admission acknowledgement');return receipt;}
+  try{await transmit({type:'invoking'});check(stage==='invoking'&&process.connected,'CLI invocation interrupted');const receipt=await Reflect.apply(originals.sendAgentMessage,this,args);check(stage==='sending'&&wireSent&&request,'Original send did not produce a verified admission');stage='admitted';await awaitAck('settled',{type:'admitted',...request,status:receipt.deliveryStatus??null});check(stage==='admitted','CLI parent lost before admission acknowledgement');return receipt;}
   catch(e){if(!['rejected','admitted'].includes(stage))await transmit({type:'unknown'}).catch(()=>{});throw e;}
  });
  await transmit({type:'ready',parentPid:process.ppid,proof,callable});await go;check(stage==='ready','CLI hook was not enabled by parent');
