@@ -81,6 +81,7 @@ export function deliveryReceiptRank(entry, receipt) {
       observed = observed.filter(text => text.endsWith(suffix)).map(text => text.slice(0, -suffix.length));
     }
     const target = normalizeForReceipt(expected);
+    if (!/\S/u.test(target) || /^\s*\//.test(target)) return 0;
     return observed.some(text => normalizeForReceipt(text) === target) ? NORMALIZED_RECEIPT : 0;
   }
   if (entry.human !== true || !entry.body.includes('\u200B') || /^\s*\//.test(entry.body)) return 0;
