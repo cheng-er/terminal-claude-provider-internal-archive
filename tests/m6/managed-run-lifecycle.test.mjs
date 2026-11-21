@@ -55,8 +55,8 @@ for(const hidden of [false,true]){
   const child=spawnSync(process.execPath,[path.resolve('stage/terminal-chat/hook/register.mjs')],{env:{...process.env,...f.env},
    input:JSON.stringify({...f.event,source:'resume',session_id:other,transcript_path:transcript}),encoding:'utf8',windowsHide:true});
   assert.equal(child.status,0);
-  if(legacy&&hidden)assert.match(child.stderr,/REGISTER_IDENTITY_MISMATCH/);
-  else{assert.match(child.stderr,/REGISTER_SESSION_MISMATCH/);assert.match(child.stderr,/Paseo.*历史/);}
+  const code=legacy&&hidden?'REGISTER_IDENTITY_MISMATCH':'REGISTER_SESSION_MISMATCH';
+  assert.equal(child.stderr,'terminal-chat: '+code+'\n');
   assert.deepEqual(await Promise.all([fs.readFile(f.canonical),fs.readFile(f.runFile)]),before);
  });
 }
