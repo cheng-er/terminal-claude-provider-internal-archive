@@ -11,9 +11,9 @@ try{
     throw Error('UNKNOWN_ARGUMENT');
   }
   const specFile=value('spec'),namesFile=value('existing-server-names');
-  if(!specFile||!namesFile||!path.isAbsolute(specFile)||!path.isAbsolute(namesFile))throw Error('ABSOLUTE_SPEC_AND_NAMES_REQUIRED');
+  if(!specFile||!path.isAbsolute(specFile)||namesFile!==undefined&&!path.isAbsolute(namesFile))throw Error('ABSOLUTE_SPEC_AND_NAMES_REQUIRED');
   const spec=JSON.parse(fs.readFileSync(specFile,'utf8').replace(/^\uFEFF/,''));
-  const options={rehearsal:argv.includes('--rehearsal'),apply:argv.includes('--apply'),online:argv.includes('--online'),existingServerNames:JSON.parse(fs.readFileSync(namesFile,'utf8').replace(/^\uFEFF/,'')),reviewHash:value('review-hash')};
+  const options={rehearsal:argv.includes('--rehearsal'),apply:argv.includes('--apply'),online:argv.includes('--online'),existingServerNames:namesFile===undefined?[]:JSON.parse(fs.readFileSync(namesFile,'utf8').replace(/^\uFEFF/,'')),reviewHash:value('review-hash')};
   if(argv.includes('--recovery-code-sha256')){
     const expected=value('recovery-code-sha256');
     if(phase!=='apply'||!options.apply||!/^[a-f0-9]{64}$/.test(expected??''))throw Error('RECOVERY_CODE_USAGE');

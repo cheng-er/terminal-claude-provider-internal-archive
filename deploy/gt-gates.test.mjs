@@ -53,7 +53,7 @@ for(const [version,supported] of [['21.9.0',false],['22.17.0',false],['23.5.0',f
       assert.deepEqual(args,['--version']);
       return {status:0,stdout:'v'+version+'\r\n'};
     });
-    if(supported)assert.doesNotThrow(()=>engine.checkBridgeNode(s));
+    if(supported)assert.equal(engine.checkBridgeNode(s),true);
     else{
       const before=engine.tree(s.rehearsalRoot);
       assert.deepEqual((await engine.preflight(s,options)).blockers,['NODE_VERSION_UNSUPPORTED']);

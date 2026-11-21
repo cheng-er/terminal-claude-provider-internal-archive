@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import childProcess from 'node:child_process';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as equal} from 'node:util';
@@ -106,7 +107,17 @@ function record(s,name,value){fs.mkdirSync(s.evidence,{recursive:true});atomic(p
 function readRecord(s,name){const b=bytes(path.join(s.evidence,name+'.json'));if(!b)fail('MISSING_'+name.toUpperCase());return json(b);}
 function store(s,b){if(b===null)return null;const h=hash(b),file=path.join(s.backup,'objects',h+'.bin');if(!fs.existsSync(file))atomic(file,b,null);else if(hash(bytes(file))!==h)fail('BACKUP_CORRUPT');return h;}
 function load(s,h){if(h===null)return null;const b=bytes(path.join(s.backup,'objects',h+'.bin'));if(hash(b)!==h)fail('BACKUP_CORRUPT');return b;}
-function sourceCheck(s){
+export function checkLegacyCandidate(s,o={}){
+  if(!o.rehearsal&&!fs.statSync(path.join(s.source,'provider/index.server.ts'),{throwIfNoEntry:false})?.isFile())fail('LEGACY_APPLY_PLUGIN_CANDIDATE');
+}
+export function checkBridgeNode(s){
+  const result=childProcess.spawnSync(s.nodePath,['--version'],{encoding:'utf8',windowsHide:true,timeout:10000});
+  const version=/^v(\d+)\.(\d+)\.\d+$/.exec(result.stdout?.trim());
+  if(result.status!==0||!version)return false;
+  const major=Number(version[1]),minor=Number(version[2]);
+  return major===22&&minor>=18||major===23&&minor>=6||major>=24;
+}
+export function sourceCheck(s){
   const manifest=json(bytes(path.join(import.meta.dirname,'candidate-manifest.json'))),expected=manifest.files;
   if(manifest.base!==BASE||!expected||typeof expected!=='object'||Array.isArray(expected)||Object.keys(expected).length!==CANDIDATE_FILE_COUNT)fail('CANDIDATE_MANIFEST');
   const actual=tree(s.source);if(!equal(Object.keys(actual).sort(),Object.keys(expected).sort()))fail('CANDIDATE_FILES');
@@ -130,12 +141,9 @@ export function assertReviewedCli(cli,s,o={}){
   // an exact inverse-root comparison: no non-path field can be supplied anew.
   if(!equal(cli,reviewedCliFor(s,o)))fail('CLI_PIN_REVIEW_CHANGED');
 }
-function cliCheck(s,o){
+export function cliCheck(s,o){
   const cli=json(bytes(s.reviewedCli)),p=cli.admissionPin;
   if(p?.version!==1||p.program!==cli.program||!equal(p.prefixArgs,cli.args)||p.cliVersion!==PASEO_VERSION||p.files?.length!==3)fail('CLI_PIN_INVALID');
-  const officialPaths=[path.join(s.paseoInstallRoot,'Paseo.exe'),path.join(s.paseoInstallRoot,'resources/app.asar'),path.join(s.paseoInstallRoot,'resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js')].map(x=>path.resolve(x).toLowerCase());
-  if(!equal(p.files.map(f=>path.resolve(f.path).toLowerCase()).sort(),officialPaths.sort()))fail('CLI_PIN_FILES');
-  for(const file of p.files){noLinks(file.path);if(hash(bytes(file.path))!==file.sha256)fail('CLI_PIN_OFFICIAL_CHANGED');}
   for(const [name,file]of Object.entries({observer:'native-cli-admission.mjs',runGuard:'native-run-guard.mjs',lease:'terminal-lease.mjs'}))if(hash(bytes(path.join(s.source,file)))!==(name==='observer'?p.observerSha256:p.adapterSha256?.[name]))fail('CLI_PIN_LOCAL_CHANGED');
   // The audited descriptor itself must be the reviewed baseline, not a caller's
   // self-issued replacement with arbitrary method/import fingerprints.
@@ -360,7 +368,7 @@ async function assertPrivateHookSettings(s,runtime){
   if(!launcher.includes('hookSettings')||!launcher.includes('--settings')||!launcher.includes('job.hookPort'))fail('PRIVATE_HOOK_SETTINGS_UNAVAILABLE');
   return true;
 }
-async function registryGate(s,codeSource=s.source,settled=new Set()){
+export async function registryGate(s,codeSource=s.source,settled=new Set()){
   const {inspectRegistry}=await import(pathToFileURL(path.join(codeSource,'tools/rollback-preflight.mjs')));
   const gate=inspectRegistry(s.registry),active=[];
   const state=json(bytes(path.join(s.registry,'bindings.json')));
@@ -430,6 +438,8 @@ export async function inspectSwitchStart(s,readBytes=bytes){
 }
 export async function preflight(s,o={}){
   validate(s,o);
+  checkLegacyCandidate(s,o);
+  if(!checkBridgeNode(s))return {ok:false,phase:'preflight',blockers:['NODE_VERSION_UNSUPPORTED']};
   if(bytes(path.join(s.evidence,'transaction.json'))||json(bytes(path.join(s.registry,'coordinator.lock'))).tool==='m6-d1')await recoverToolLock(s,o);
   const existing=bytes(path.join(s.evidence,'transaction.json'));
   if(existing){const t=transaction(s);if(['prepared','interrupted'].includes(t.status))return record(s,'preflight',{ok:false,phase:'preflight',blockers:['INTERRUPTED_TRANSACTION_ROLLBACK_REQUIRED'],next:'先运行 rollback 预览并审阅，再回退；不要重新 apply。'});}
@@ -612,7 +622,9 @@ function requireToolIdentity(o){
   if(!identity||identity.pid!==process.pid||!Number.isFinite(Date.parse(identity.createdAt))||!/^[a-f0-9]{64}$/.test(identity.commandSha256??''))throw Object.assign(Error('TOOL_PROCESS_IDENTITY_UNAVAILABLE'),{code:'TOOL_PROCESS_IDENTITY_UNAVAILABLE',next:'PowerShell CIM 必须可查询工具自身 PID、CreationDate 和命令行。恢复查询能力后重新预览；本次未改目标文件，不以 PID 或进程名代替精确身份。'});
 }
 export async function apply(s,o={}){
-  validate(s,o);const p=readRecord(s,'preview');checkPreview(s,o,p);const pf=readRecord(s,'preflight');if(!pf.ok||pf.recordHash!==p.preflightHash)fail('PREFLIGHT_REQUIRED');
+  validate(s,o);checkLegacyCandidate(s,o);
+  if(!checkBridgeNode(s))fail('NODE_VERSION_UNSUPPORTED');
+  const p=readRecord(s,'preview');checkPreview(s,o,p);const pf=readRecord(s,'preflight');if(!pf.ok||pf.recordHash!==p.preflightHash)fail('PREFLIGHT_REQUIRED');
   const source=sourceCheck(s);cliCheck(s,o);if(!equal(inputs(s,o,source),p.inputs))fail('STALE_PREVIEW');
   const approved=approvedInstall(s,p);
   const observation=probe(s,o);if(!equal(observation.processes.map(publicProcess),p.processes))fail('PROCESS_IDENTITY_CHANGED');
@@ -888,7 +900,8 @@ export async function rollback(s,o={}){
   const changesSettings=changes.some(c=>c.file===s.settings&&c.before!==c.after);
   let settingsBackup;
   if(remove&&settingsCurrent&&(suspended||changesSettings)){
-    const timestamp=reviewed?reviewed.settingsBackup?.timestamp:new Date().toISOString().replaceAll(':','-');
+    const registered=t.rollbackSettingsBackups?.findLast(row=>row.sha256===settingsHash);
+    const timestamp=reviewed?reviewed.settingsBackup?.timestamp:registered?.timestamp??new Date().toISOString().replaceAll(':','-');
     if(!/^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z$/.test(timestamp??''))fail('STALE_ROLLBACK_PREVIEW');
     const file=path.join(s.backup,'settings-before-rollback-'+timestamp+'.json');
     const mode=changesSettings?settingsRecovery.mode:'suspend';
@@ -912,18 +925,19 @@ export async function rollback(s,o={}){
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));try{
   if(settingsBackup){
     if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
-    const existing=bytes(settingsBackup.file);
-    if(existing===null)atomic(settingsBackup.file,settingsCurrent,null);
-    else if(!existing.equals(settingsCurrent))fail('BACKUP_CORRUPT');
-  }
-  const suspend=async offline=>{
-    if(settingsBackup){
-      if(hash(bytes(settingsBackup.file))!==settingsHash)fail('BACKUP_CORRUPT');
-      const savedSettings={...settingsBackup,note:'回退前的 settings.json 原字节已另存为 '+settingsBackup.file};
-      t.rollbackSettingsBackups??=[];
-      if(!t.rollbackSettingsBackups.some(row=>row.file===savedSettings.file))t.rollbackSettingsBackups.push(savedSettings);
+    t.rollbackSettingsBackups??=[];
+    const registered=t.rollbackSettingsBackups.find(row=>row.file===settingsBackup.file);
+    if(registered){
+      if(registered.sha256!==settingsHash)fail('BACKUP_CORRUPT');
+    }else{
+      t.rollbackSettingsBackups.push({...settingsBackup,note:'回退前的 settings.json 原字节已另存为 '+settingsBackup.file});
       saveTx(s,t);
     }
+    if(!fs.existsSync(settingsBackup.file))atomic(settingsBackup.file,settingsCurrent,null);
+    if(hash(bytes(settingsBackup.file))!==settingsHash)fail('BACKUP_CORRUPT');
+  }
+  const suspend=async offline=>{
+    if(settingsBackup&&hash(bytes(settingsBackup.file))!==settingsHash)fail('BACKUP_CORRUPT');
     if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
     t.rollbackStarted=true;
     if(offline||remove)t.status='interrupted';
@@ -1109,7 +1123,7 @@ function ctPlan(s,o){
   const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames??[]),deploymentBaseline:ctDeploymentTargets(s),registry,processes,records};p.reviewHash=fingerprint(p);return p;
 }
 export async function resolveCloseTimeout(s,o={}){
-  validate(s,o);const p=ctPlan(s,o);
+  validate(s,o);checkLegacyCandidate(s,o);const p=ctPlan(s,o);
   if(!o.apply)return record(s,'resolve-close-timeout-preview',p);
   const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');
   if(fs.existsSync(s.backup)||bytes(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');

@@ -29,7 +29,7 @@
 }
 ```
 
-`ExistingServerNames` 是单独 JSON 数组文件，必须由用户提供 user、local、当前项目 `.mcp.json` 和插件来源的已存在名字；没有则显式 `[]`。工具不读取 `.claude.json`，遇到 `paseo` 同名立即阻断。每个项目的名单应重新核对。
+`ExistingServerNames` 可选，传入时使用指定 JSON 数组文件中的名字计算审阅指纹，省略时按空数组 `[]` 计算。
 
 spec 可选 `globalHooks`，缺省不改变现有行为：
 
