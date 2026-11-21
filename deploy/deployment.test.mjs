@@ -32,7 +32,7 @@ test('D1 synthetic deployment and rollback', async t => {
   const root = ownRoot(t);
   const s = Object.fromEntries(['home','state','registry','install','backup','evidence','privateRoot','paseoInstallRoot'].map(k => [k,path.join(root,k)]));
   for (const k of ['home','state','registry','install','evidence','paseoInstallRoot']) fs.mkdirSync(s[k],{recursive:true});
-  Object.assign(s,{source:path.join(repo,'stage/terminal-chat'),oldRuntime:path.join(s.state,'terminal-chat-runtime.json'),settings:path.join(s.home,'settings.json'),config:path.join(s.home,'config.json'),legacyManifest:path.join(s.state,'backup-manifest.json'),reviewedCli:path.join(root,'reviewed-cli.json'),nodePath:process.execPath,claudePath:process.execPath,claudeMinVersion:'2.1.323',httpsPort:28470,rehearsalRoot:root});
+  Object.assign(s,{source:path.join(repo,'stage/terminal-chat'),oldRuntime:path.join(s.state,'terminal-chat-runtime.json'),settings:path.join(s.home,'settings.json'),config:path.join(s.home,'config.json'),legacyManifest:path.join(s.state,'backup-manifest.json'),reviewedCli:path.join(root,'reviewed-cli.json'),nodePath:process.execPath,claudePath:process.execPath,claudeMinVersion:'2.1.323',rehearsalRoot:root});
   fs.writeFileSync(path.join(s.install,'bridge.mjs'),'old code\r\n');
   const originalRuntime = {registry:s.registry,url:'ws://127.0.0.1:29660/ws',hookPort:28468,managedEnabled:true,hiddenTerminal:true,claudePath:process.execPath};
   fs.writeFileSync(s.oldRuntime,JSON.stringify(originalRuntime));
@@ -117,7 +117,7 @@ test('D1 synthetic deployment and rollback', async t => {
   });
   await t.test('logs and public manifests exclude raw secrets, PEM and lock token',()=>{
     for(const dir of [s.evidence])for(const name of fs.readdirSync(dir)){const text=fs.readFileSync(path.join(dir,name),'utf8');assert.doesNotMatch(text,/config secret sentinel|settings secret sentinel|sensitive legacy bytes|BEGIN .*PRIVATE KEY|"token"/);}
-    assert.deepEqual(fs.readdirSync(s.privateRoot).filter(n=>n.startsWith('signing-')),[]);
+    assert.throws(()=>fs.lstatSync(s.privateRoot),{code:'ENOENT'});
   });
   await t.test('each mutation stage can be rolled back after interruption',async tt=>{
     for(const label of ['suspend-hooks','code','new-runtime','old-runtime','config','final-hooks','legacy-manifest','concurrent-settings'])await tt.test(label,async st=>{

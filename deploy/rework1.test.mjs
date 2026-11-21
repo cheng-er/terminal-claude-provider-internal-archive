@@ -6,7 +6,6 @@ import path from 'node:path';
 import {execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
-import {X509Certificate} from 'node:crypto';
 import {fixture,ownRoot,repo,options} from './test-support.mjs';
 import * as m from './engine.mjs';
 import * as p from './platform.mjs';
