@@ -20,6 +20,8 @@ const {default:contribute}=await import('../../stage/terminal-chat/index.server.
 hooks.deregister();
 const deferred=()=>Promise.withResolvers();
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
+const config=()=>({cwd:process.cwd(),persist:true,settings:{},env:{PASEO_AGENT_ID:'close-fixture'},
+  mcpServers:{paseo:{type:'http',url:'http://127.0.0.1:9/mcp/agents?callerAgentId=close-fixture',headers:{}}}});
 
 async function fixture(t,{send='ack',exit='hold',force='hold'}={}){
   t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
@@ -49,7 +51,8 @@ async function fixture(t,{send='ack',exit='hold',force='hold'}={}){
     return connection;
   };
   const connection=await connect();
-  const open=(c=connection)=>c.send({type:'session.open',sessionId:'sid',requestId:'open',config:{env:{},settings:{}}});
+  const open=(c=connection)=>c.send({type:'session.open',sessionId:'sid',requestId:'open',history:'skip',
+    config:config()});
   await open();
   const close=(id='close',c=connection)=>c.send({type:'session.close',sessionId:'sid',requestId:id});
   const tick=async ms=>{await flush();t.mock.timers.tick(ms);await flush();};
@@ -80,7 +83,8 @@ test('a child still running at 10000 ms triggers one forced tree shutdown',async
 });
 test('confirmed forced exit releases the SID and reports the missed graceful deadline',async t=>{
   const f=await fixture(t,{force:'ok'});const work=f.close();await f.tick(10000);
-  assert.equal(f.failures('close').length,1);await work;await f.open();assert.equal(f.opens(),2);
+  assert.equal(f.failures('close')[0]?.error.code,'DIRECT_MCP_BRIDGE_CLOSE_FAILED');
+  await work;await f.open();assert.equal(f.opens(),2);
 });
 test('unconfirmed forced exit answers once within the 17000 ms total',async t=>{
   const f=await fixture(t,{send:'hold'});const work=f.close();
@@ -122,7 +126,8 @@ test('the root provider terminates its real bridge and grandchild after the grac
     const child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore',windowsHide:true});
     child.once('spawn',()=>console.log(JSON.stringify({id:1,result:{sessionId:'native',pids:[process.pid,child.pid]}})));
     process.stdin.resume();setInterval(()=>{},1000);`;
-  const connector=bridgeConnector({command:process.execPath,args:['-e',script,'--'],env:process.env},{},new PromptBinding());
+  const launch={command:process.execPath,args:['-e',script,'--'],env:process.env};
+  const connector=bridgeConnector(launch,{},new PromptBinding());
   let pids=[],notify,provider;
   t.after(()=>{
     for(const pid of pids){try{process.kill(pid,'SIGKILL');}catch(error){if(error.code!=='ESRCH')throw error;}}
@@ -141,14 +146,15 @@ test('the root provider terminates its real bridge and grandchild after the grac
     },
   })};
   contribute({registerProvider(value){provider=value;}});
-  const c=await provider.connect({versions:[1],capabilities:[],launch:{}});
+  const c=await provider.connect({versions:[1],capabilities:[],launch});
   const events=[];c.onEvent(event=>events.push(event));
-  await c.send({type:'session.open',sessionId:'sid',requestId:'open',config:{env:{}}});
+  await c.send({type:'session.open',sessionId:'sid',requestId:'open',history:'skip',
+    config:config()});
   for(const pid of pids)assert.equal(process.kill(pid,0),true);
   const work=c.send({type:'session.close',sessionId:'sid',requestId:'close'});
   await flush();t.mock.timers.tick(10000);
   for(let i=0;i<100&&!events.length;i++)await pause(25);
-  assert.equal(events[0]?.error.code,'DIRECT_MCP_EXIT_UNCONFIRMED');
+  assert.equal(events[0]?.error.code,'DIRECT_MCP_BRIDGE_CLOSE_FAILED');
   await work;
   for(const pid of pids)assert.throws(()=>process.kill(pid,0),{code:'ESRCH'});
   pids=[];

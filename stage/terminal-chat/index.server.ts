@@ -66,9 +66,12 @@ export default function contribute(server) {
         onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
         async send(input) {
           const pending = 'sessionId' in input && closingSessions.get(input.sessionId);
-          const closeFailed = () => {
+          const closeFailed = (exited=false) => {
             emitDiagnostic('PROBE_FAILED');
-            emit({type:'request.failed',requestId:input.requestId,error:{code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:'终端关闭未确认，请重试关闭。'}});
+            const error=exited
+              ? {code:'DIRECT_MCP_BRIDGE_CLOSE_FAILED',message:'桥接进程已退出，关闭请求未正常完成。'}
+              : {code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:'终端关闭未确认，请重试关闭。'};
+            emit({type:'request.failed',requestId:input.requestId,error});
           };
           if (pending && input.type !== 'session.close') {closeFailed();return;}
           if (input.type === 'session.open' || !('sessionId' in input)) {
@@ -155,7 +158,7 @@ export default function contribute(server) {
               closing.accepting=false;
               session.unsubscribe();
               if(exited)session.release();
-              if(!acknowledged||graceful!=='done'){closeFailed();return;}
+              if(!acknowledged||graceful!=='done'){closeFailed(exited);return;}
               if(pending){
                 emit({type:'session.closed',sessionId:input.sessionId});
                 emit({type:'request.completed',requestId:input.requestId});
