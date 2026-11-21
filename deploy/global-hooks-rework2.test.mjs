@@ -222,3 +222,32 @@ test('返工2 I1 同路径或同环回端口的第三方 HTTP 处理器保留，
     await assert.rejects(m.preflight(s,options),error=>error.code==='GLOBAL_HOOK_MODIFIED'&&/MessageDisplay/.test(error.message));
   });
 });
+
+test('rollback retries the one registered settings backup after interruption',async t=>{
+  const s=fixture(t);
+  writeLayout(s,'interleaved');
+  s.globalHooks='remove';
+  await m.preflight(s,options);
+  const preview=await m.preview(s,options);
+  await m.apply(s,{...options,reviewHash:preview.reviewHash});
+  const undo=await m.rollback(s,options),file=undo.settingsBackup.file;
+  const expected=fs.readFileSync(s.settings),txFile=path.join(s.evidence,'transaction.json');
+  const rows=()=>JSON.parse(fs.readFileSync(txFile)).rollbackSettingsBackups;
+  const rename=fs.renameSync;
+  const cut=t.mock.method(fs,'renameSync',(from,to)=>{
+    rename(from,to);
+    if(to===txFile&&rows()?.length){
+      assert.equal(fs.existsSync(file),false);
+      throw Error('GT_BACKUP_REGISTERED');
+    }
+  });
+  await assert.rejects(m.rollback(s,{...options,apply:true,reviewHash:undo.reviewHash}),/GT_BACKUP_REGISTERED/);
+  cut.mock.restore();
+  assert.equal(rows().length,1);
+  const retry=await m.rollback(s,options);
+  assert.deepEqual(retry.settingsBackup,undo.settingsBackup);
+  await m.rollback(s,{...options,apply:true,reviewHash:retry.reviewHash});
+  assert.deepEqual(fs.readdirSync(s.backup).filter(f=>f.startsWith('settings-before-rollback-')),[path.basename(file)]);
+  assert.deepEqual(fs.readFileSync(file),expected);
+  assert.deepEqual(rows().map(row=>[row.file,row.sha256]),[[file,undo.settingsBackup.sha256]]);
+});
