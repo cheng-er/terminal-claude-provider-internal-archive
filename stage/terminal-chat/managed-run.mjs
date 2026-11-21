@@ -11,8 +11,9 @@ export function legacyOperationBlocks(directory,sid){
   if(!fs.lstatSync(folder).isDirectory()||!fs.lstatSync(file).isFile())return true;
   const row=JSON.parse(fs.readFileSync(file,'utf8'));
   if(row?.v!==1||row.key!==sid||!row.source)return true;
-  if(row.recovery?.hiddenRestartCompleted===true||row.recovery?.inPlaceRestored===true)return false;
-  return row.state!=='done'||row.pendingVisibleExit===true||row.visibleExited!==true;
+  if(row.pendingVisibleExit===true)return true;
+  if(row.state==='failed'&&(row.recovery?.hiddenRestartCompleted===true||row.recovery?.inPlaceRestored===true))return false;
+  return row.state!=='done'||row.visibleExited!==true;
  }catch(error){return error.code!=='ENOENT';}
 }
 
