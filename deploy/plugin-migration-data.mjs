@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {noLinks} from './engine.mjs';
-import {fail, ps, sha} from './platform.mjs';
+import {fail, sha} from './platform.mjs';
 import {migrationReviewHash} from './plugin-migration.mjs';
 
 export const MAINTENANCE_MARKER_KIND = 'terminal-chat-maintenance';
@@ -39,26 +39,41 @@ export function loadObject(spec,digest){
   return bytes;
 }
 
+function verifyPublishedObject(spec,digest,file){
+  const dir=path.dirname(file);
+  noLinks(dir);
+  const target=fs.lstatSync(file,{bigint:true,throwIfNoEntry:false});
+  if(!target)return false;
+  if(target.isFile()&&target.nlink>1n&&target.ino!==0n){
+    const prefix=path.basename(file)+'.';
+    const uuidTemp=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$/;
+    for(const name of fs.readdirSync(dir)){
+      if(!name.startsWith(prefix)||!uuidTemp.test(name.slice(prefix.length)))continue;
+      const temp=path.join(dir,name);
+      const stat=fs.lstatSync(temp,{bigint:true,throwIfNoEntry:false});
+      if(stat?.isFile()&&stat.dev===target.dev&&stat.ino===target.ino)fs.rmSync(temp,{force:true});
+    }
+  }
+  loadObject(spec,digest);
+  return true;
+}
+
 export function storeObject(spec,bytes){
   const digest=sha(bytes),file=objectPath(spec,digest);
-  const existing=readBytes(file);
-  if(existing!==null){
-    if(sha(existing)!==digest)fail('BACKUP_CORRUPT');
-    return digest;
-  }
+  if(verifyPublishedObject(spec,digest,file))return digest;
   fs.mkdirSync(path.dirname(file),{recursive:true});
   const temp=file+'.'+randomUUID()+'.tmp';
+  const fd=fs.openSync(temp,'wx',0o600);
   try{
-    fs.writeFileSync(temp,bytes,{flag:'wx',mode:0o600});
-    const current=readBytes(file);
-    if(current===null){
-      ps(`try{[IO.File]::Move($v.from,$v.to)}catch{
-        if(($_.Exception.GetBaseException().HResult -band 65535) -notin @(80,183)){throw}
-      }
-      @{ok=$true}|ConvertTo-Json`,{from:temp,to:file});
-    }else if(sha(current)!==digest)fail('BACKUP_CORRUPT');
+    try{
+      fs.writeFileSync(fd,bytes);
+      fs.fsyncSync(fd);
+    }finally{fs.closeSync(fd);}
+    noLinks(path.dirname(file));
+    try{fs.linkSync(temp,file);}
+    catch(error){if(error.code!=='EEXIST')throw error;}
   }finally{fs.rmSync(temp,{force:true});}
-  loadObject(spec,digest);
+  if(!verifyPublishedObject(spec,digest,file))fail('BACKUP_CORRUPT');
   return digest;
 }
 

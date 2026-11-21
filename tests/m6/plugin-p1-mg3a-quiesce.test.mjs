@@ -178,12 +178,15 @@ test('writer timeout leaves the live coordinator running without termination cal
 
 test('snapshot rollback keeps its archive while daemon runs and writers rollback pauses',async()=>{
   const s=await step(snapshot),p=await s.plan(),w=await step(writers),wp=await w.plan();
+  assert.equal((await s.apply(p)).ok,true);
+  const before=hashes();
   state.running=true;
   let probes=0;
   deps.pluginCli.daemonStatus=()=>{probes++;return {localDaemon:'running'};};
   const result=await s.rollback(null,p);
   assert.deepEqual([result.ok,result.code,result.legacyFreeze.code],[true,'MAINTENANCE_SNAPSHOT_KEPT','LEGACY_FREEZE_KEPT']);
   assert.equal(probes,0);
+  assert.deepEqual(hashes(),before);
   await assert.rejects(w.rollback(null,wp),e=>!('code' in e)&&e.pause==='MIGRATION_DAEMON_RUNNING');
   assert.equal(probes,1);
 });

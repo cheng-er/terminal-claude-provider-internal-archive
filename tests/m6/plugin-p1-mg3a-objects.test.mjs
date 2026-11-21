@@ -61,7 +61,8 @@ test('published backup recovers after forced exit between link and temporary cle
   const pub=publisher(t,spec.backup,'linked','a');
   await pub.barrier();
   assert.equal(fs.lstatSync(target).nlink,2);
-  pub.child.kill('SIGKILL');await pub.closed;
+  assert.equal(pub.child.kill('SIGKILL'),true);
+  assert.equal((await pub.closed)[1],'SIGKILL');
   assert.throws(()=>loadObject(spec,digest),{code:'LINK_FORBIDDEN'});
   const unrelated=target+'.00000000-0000-4000-8000-000000000001.tmp';
   fs.writeFileSync(unrelated,'keep');
@@ -96,7 +97,9 @@ test('forced exit during temporary write cannot publish a partial object',async 
   const backup=ownRoot(t),bytes=Buffer.alloc(32768,'b'),digest=sha(bytes);
   const dir=path.join(backup,'objects'),target=path.join(dir,digest+'.bin');
   const pub=publisher(t,backup,'partial','b');
-  await pub.barrier();pub.child.kill('SIGKILL');await pub.closed;
+  await pub.barrier();
+  assert.equal(pub.child.kill('SIGKILL'),true);
+  assert.equal((await pub.closed)[1],'SIGKILL');
   const names=fs.readdirSync(dir);
   assert.equal(names.length,1);
   assert.ok(names[0].endsWith('.tmp'));

@@ -294,7 +294,8 @@ export function quiesceStepFactory(name,{spec,deps}){
   for(const [method,run] of Object.entries(methods)){
     const invoke=async(...args)=>{
       try{
-        if(method!=='final')await requireDaemon(deps,'stopped');
+        const keepsSnapshot=method==='rollback'&&name==='snapshot-and-mark-maintenance';
+        if(method!=='final'&&!keepsSnapshot)await requireDaemon(deps,'stopped');
         return await run(...args);
       }catch(error){
         if(error?.message==='MIGRATION_DAEMON_STATE'&&['MIGRATION_DAEMON_RUNNING','MIGRATION_DAEMON_NOT_RUNNING'].includes(error.pause)){
