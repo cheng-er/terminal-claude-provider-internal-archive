@@ -23,7 +23,6 @@ try{
   const specFile=value('spec'),namesFile=value('existing-server-names');
   if(!specFile||!path.isAbsolute(specFile)||namesFile!==undefined&&!path.isAbsolute(namesFile))throw Error('ABSOLUTE_SPEC_AND_NAMES_REQUIRED');
   const spec=JSON.parse(fs.readFileSync(specFile,'utf8').replace(/^\uFEFF/,''));
-  if(spec && Object.hasOwn(spec,'operation'))await dispatchMigration(phase,spec);
   const options={rehearsal:argv.includes('--rehearsal'),apply:argv.includes('--apply'),online:argv.includes('--online'),existingServerNames:namesFile===undefined?[]:JSON.parse(fs.readFileSync(namesFile,'utf8').replace(/^\uFEFF/,'')),reviewHash:value('review-hash')};
   if(argv.includes('--recovery-code-sha256')){
     const expected=value('recovery-code-sha256');
@@ -32,7 +31,7 @@ try{
   }
   if(argv.includes('--preview')&&options.apply)throw Error('PREVIEW_APPLY_CONFLICT');
   const method=({'resolve-close-timeout':'resolveCloseTimeout','rollback-close-timeout':'rollbackCloseTimeout'})[phase]??(phase==='apply'&&!options.apply?'preview':phase);
-  const result=await engine[method](spec,options);
+  const result=spec&&Object.hasOwn(spec,'operation')?await dispatchMigration(phase,spec):await engine[method](spec,options);
   console.log(`${phase}: ${result.ok===false?'拒绝继续':result.dryRun?'仅预览':'已完成'}${result.reviewHash?'，review-hash='+result.reviewHash:''}`);
   console.log(JSON.stringify(result,null,2));if(result.ok===false)process.exitCode=1;
 }catch(e){

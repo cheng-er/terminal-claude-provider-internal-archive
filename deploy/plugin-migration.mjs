@@ -20,7 +20,7 @@ function inside(root,file){
   const rel=path.relative(root,file);
   return !rel||rel!=='..'&&!rel.startsWith('..'+path.sep)&&!path.isAbsolute(rel);
 }
-export function validateMigrationSpec(spec){
+function prepare(spec){
   if(!object(spec)||![migrate,update].includes(spec.operation))invalid('operation');
   const s={...spec};
   for(const field of paths){
@@ -40,16 +40,25 @@ export function validateMigrationSpec(spec){
   }else if(Object.hasOwn(s,'liveDirectoryPlugin'))invalid('liveDirectoryPlugin');
   const readOnly=[...paths.filter(k=>k!=='evidence').map(k=>s[k]),...s.protectedPaths,s.rollbackArtifact.path];
   if(s.liveDirectoryPlugin)readOnly.push(s.liveDirectoryPlugin);
-  if(readOnly.some(p=>inside(p,s.evidence)||inside(s.evidence,p)))invalid('evidence');
-  return s;
+  const reports=['migration-preflight.json','migration-preview.json'].map(name=>path.join(s.evidence,name));
+  if(readOnly.some(p=>reports.some(file=>inside(p,file)||inside(file,p))))invalid('evidence');
+  try{
+    validate(s);
+  }catch(error){
+    const fields={CLAUDE_MIN_VERSION_REQUIRED:'claudeMinVersion',GLOBAL_HOOK_OPTION_INVALID:'globalHooks',STOP_TIMEOUT_INVALID:'stopTimeoutMs',EXCLUDED_PIDS_INVALID:'excludePids',FAKE_CLAUDE_REQUIRES_REHEARSAL:'rehearsalFakeClaude',RUNTIME_LAYOUT:'oldRuntime',TARGET_COLLISION:'config'};
+    if(Object.hasOwn(fields,error.code))invalid(fields[error.code]);
+    return {s,issue:failure(error)};
+  }
+  return {s};
 }
+export function validateMigrationSpec(spec){return prepare(spec).s;}
 
 function canonical(value){
   if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
   if(object(value))return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
   return JSON.stringify(value);
 }
-export function migrationReviewHash(inputs){return sha(canonical(inputs));}
+export function migrationReviewHash(inputs){return sha(canonical(JSON.parse(JSON.stringify(inputs))));}
 
 function record(s,result){
   const file=path.join(s.evidence,result.phase+'.json');
@@ -61,17 +70,17 @@ function record(s,result){
 function failure(error){
   const code=error?.code;
   if(typeof code==='string'&&/^[A-Z][A-Z0-9_]*$/.test(code)){
-    if(!Object.hasOwn(constants.errno,code)&&!code.startsWith('ERR_')&&code.includes('_'))return {code,detail:null};
+    if(!Object.hasOwn(constants.errno,code)&&!code.startsWith('ERR_'))return {code,detail:null};
     return {code:'PREFLIGHT_IO_ERROR',detail:code};
   }
   return {code:'PREFLIGHT_IO_ERROR',detail:'UNKNOWN'};
 }
 export async function migrationPreflight(spec,deps){
-  const s=validateMigrationSpec(spec),blockers=[],observed={spec:migrationReviewHash(s)};
+  const {s,issue}=prepare(spec),blockers=issue?[issue]:[],observed={};
   function block(code,detail=null){blockers.push({code,detail});}
   async function check(run){try{await run();}catch(error){blockers.push(failure(error));}}
-  await check(()=>validate(s));
-  await check(()=>{if(!checkBridgeNode(s))block('NODE_VERSION_UNSUPPORTED');});
+  await check(()=>{observed.spec=migrationReviewHash(s);});
+  await check(()=>{noLinks(s.nodePath);if(!checkBridgeNode(s))block('NODE_VERSION_UNSUPPORTED');});
   await check(()=>{
     const legacy=path.join(s.source,'provider/index.server.ts');
     noLinks(legacy);
@@ -107,6 +116,11 @@ export async function migrationPreflight(spec,deps){
     const providers=result?.set===false&&result.value===undefined?{}:result?.value;
     if(result?.path!=='agents.providers'||typeof result.set!=='boolean'||!object(providers)){block('PROVIDER_OVERRIDE_DRIFT');return;}
     observed.providers=migrationReviewHash(providers);
+    if(JSON.stringify(providers).includes('"[redacted]"')){
+      noLinks(s.config);
+      const configured=JSON.parse(fs.readFileSync(s.config,'utf8').replace(/^\uFEFF/,''));
+      observed.persistedProviders=migrationReviewHash(configured.agents.providers);
+    }
     if(s.operation===update){
       if(Object.hasOwn(providers,'terminal-claude'))block('PROVIDER_OVERRIDE_DRIFT');
     }else{
