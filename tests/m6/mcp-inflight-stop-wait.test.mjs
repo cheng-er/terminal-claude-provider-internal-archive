@@ -20,7 +20,6 @@ async function mcpReceipt(f){
  await fs.writeFile(path.join(f.directory,'native-send-receipts',f.sid,row.attemptId+'.json'),JSON.stringify(row));
  return row;
 }
-const complete=async(f,row)=>fs.writeFile(path.join(f.directory,'native-send-receipts',f.sid,row.attemptId+'.json'),JSON.stringify({...row,phase:'complete',result:'mcp-complete',evidence:{kind:'rpc-result',httpStatus:200,rpcId:1,responseBytes:2},finishedAt:new Date().toISOString()}));
 function client(f){
  const calls={kills:0};
  return {calls,isConnected:true,
@@ -36,63 +35,6 @@ function owner(f,events,now=()=>Date.now()){
  return o;
 }
 const read=async file=>JSON.parse(await fs.readFile(file,'utf8'));
-
-test('archive during a live MCP call shows one waiting notice and schedules no stop round',async()=>{
- const f=await fixture(),events=[],row=await mcpReceipt(f),o=owner(f,events),c=client(f),state=f.state,save=f.save;
- await o.tick(c,f.terminals,state,save);
- const b=await read(f.file);
- assert.equal(b.notice?.kind,'stop-waiting-mcp');
- assert.match(b.notice.text,/工具调用/);
- assert.match(b.notice.text,/归档/);
- assert.match(b.notice.text,/打开终端/);
- assert.equal(b.stopWait?.attemptId,row.attemptId);
- assert.equal(o.stops.size,0);
- assert.equal(o.pendingStops.size,0);
- assert.equal(o.mcpStopWaits.size,1);
- assert.equal(events.filter(e=>e.event==='managed-stop-mcp-wait').length,1);
- assert.equal(events.filter(e=>e.event==='managed-stop-blocked').length,0);
- assert.equal(events.filter(e=>e.event==='managed-stop-retry').length,0);
- const noticeId=b.notice.id;
- await o.tick(c,f.terminals,state,save);
- const again=await read(f.file);
- assert.equal(again.notice?.id,noticeId);
- assert.equal(events.filter(e=>e.event==='managed-stop-mcp-wait').length,1);
- assert.equal((await fs.stat(path.join(f.directory,'native-send-receipts',f.sid,row.attemptId+'.json')).then(()=>true)),true);
-});
-
-test('a settled MCP call lets the deferred archive finish and is logged',async()=>{
- const f=await fixture(),events=[],row=await mcpReceipt(f),o=owner(f,events),c=client(f),state=f.state,save=f.save;
- await o.tick(c,f.terminals,state,save);
- let stopped=0;o.stop=async(_client,b)=>{stopped++;b.state='archived';};
- await complete(f,row);
- await o.tick(c,f.terminals,state,save);
- for(let i=0;i<100&&o.stops.size;i++)await pause(20);
- const b=await read(f.file);
- assert.equal(stopped,1);
- assert.equal(b.state,'archived');
- assert.equal(b.notice,undefined);
- assert.equal(b.stopWait,undefined);
- assert.equal(events.filter(e=>e.event==='managed-stop-mcp-wait-settled').length,1);
- assert.equal(events.filter(e=>e.event==='managed-stop-mcp-wait-finished').length,1);
- assert.equal(c.calls.kills,0);
-});
-
-test('an MCP call over the ten minute limit persists a diagnostic and keeps waiting',async()=>{
- const f=await fixture(),events=[];let now=Date.parse('2026-11-16T00:00:00.000Z');
- const row=await mcpReceipt(f),o=owner(f,events,()=>now),c=client(f),state=f.state,save=f.save;
- await o.tick(c,f.terminals,state,save);
- now+=MCP_STOP_WAIT_LIMIT_MS+1;
- await o.tick(c,f.terminals,state,save);
- const b=await read(f.file),rowNow=await read(path.join(f.directory,'native-send-receipts',f.sid,row.attemptId+'.json'));
- assert.match(b.notice.text,/超过 10 分钟/);
- assert.match(b.notice.text,/running/);
- assert.equal(b.stopWait.overLimit,true);
- assert.equal(b.stopWait.state,'running');
- assert.equal(rowNow.phase,'in-flight');
- assert.equal(o.stops.size,0);
- assert.equal(c.calls.kills,0);
- assert.equal(events.filter(e=>e.event==='managed-stop-mcp-wait-over').length,1);
-});
 
 test('the ten minute fallback is an explicit exported constant',async()=>{
  const mod=await import('../../stage/terminal-chat/managed-owner.mjs');

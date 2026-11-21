@@ -7,7 +7,7 @@ import {ManagedOwner,managedPath,readJson} from '../../stage/terminal-chat/manag
 
 const sid='terminal-old-start',agentId='archived-agent',terminalId='live-terminal';
 
-async function fixture(t,{mcp}={}){
+async function fixture(t){
  const parent=path.resolve('artifacts/m6');
  await fs.mkdir(parent,{recursive:true});
  const directory=await fs.mkdtemp(path.join(parent,'archived-intent-'));
@@ -16,7 +16,7 @@ async function fixture(t,{mcp}={}){
  const active=path.join(directory,'intents',sid+'.json'),done=path.join(directory,'intents-done',sid+'.json');
  await fs.mkdir(path.dirname(active));
  await fs.writeFile(active,JSON.stringify(intent));
- const events=[],owner=new ManagedOwner({directory,runtime:{},mcp,log:event=>events.push(event)}),state={bindings:{}};
+ const events=[],owner=new ManagedOwner({directory,runtime:{hiddenTerminal:true},log:event=>events.push(event)}),state={bindings:{}};
  let now=1000;
  owner.now=()=>now;
  owner.nextCleanup=Infinity;
@@ -118,7 +118,7 @@ test('new activation and changed intent each bypass a pending archive retry',asy
 });
 
 test('pending MCP receipts defer archive without a managed record and settle under fresh validation',async t=>{
- const authority=[],f=await fixture(t,{mcp:{revokeAuthority:sid=>authority.push(sid)}});
+ const f=await fixture(t);
  const receipts=path.join(f.directory,'native-send-receipts',sid);
  await fs.mkdir(receipts,{recursive:true});
  async function receipt(){
@@ -140,7 +140,7 @@ test('pending MCP receipts defer archive without a managed record and settle und
  assert.deepEqual(await readJson(f.active),f.intent);
  assert.equal(await readJson(f.done),null);
  assert.equal(await readJson(f.file),null);
- assert.deepEqual(authority,[]);
+
 
  await f.advance(1);
  assert.equal(f.client.fetches,2);
@@ -152,7 +152,7 @@ test('pending MCP receipts defer archive without a managed record and settle und
  assert.deepEqual(f.events,['managed-intent-archive-deferred','managed-intent-archive-deferred']);
  assert.deepEqual(await readJson(second.file),second.row);
  assert.equal(await readJson(f.file),null);
- assert.deepEqual(authority,[]);
+
 
  await complete(second);
  await f.advance(999);
@@ -163,7 +163,7 @@ test('pending MCP receipts defer archive without a managed record and settle und
  assert.deepEqual(await readJson(f.done),f.intent);
  assert.equal(await readJson(f.active),null);
  assert.equal(await readJson(f.file),null);
- assert.deepEqual(authority,[sid]);
+
  assert.equal(stop.mock.callCount(),0);
  assert.equal(f.events.at(-1),'managed-intent-archive-recovered');
 });

@@ -65,7 +65,7 @@ if(process.versions.electron)test('official adapter refuses unbound readonly and
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const env={SystemRoot:process.env.SystemRoot,PATH:process.env.PATH,USERPROFILE:root,HOME:root,
    TERMINAL_CHAT_ID:model==='readonly'?'missing':'previous',TERMINAL_CHAT_REGISTRY:root,TERMINAL_CHAT_LOG_DIR:root};
-  const launch={command:'C:/Program Files/nodejs/node.exe',args:[path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs')],env};
+  const launch={command:'C:/Program Files/nodejs/node.exe',args:[path.resolve(import.meta.dirname,'../../stage/terminal-chat/bridge.mjs'),'--terminal-chat-direct-mcp'],env};
   const before=await digest(root);
   const adapter=await runAcpProvider({id:'terminal-claude',label:'Terminal Claude',connector:()=>bridgeConnector(launch,env,new PromptBinding())()})
    .connect({versions:[1],capabilities:['prompt.message','session.persistence'],launch});

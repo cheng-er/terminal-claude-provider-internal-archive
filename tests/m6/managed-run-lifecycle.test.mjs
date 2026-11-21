@@ -6,7 +6,7 @@ import os from 'node:os';
 import http from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {projectRun} from './project-run-fixture.mjs';
+import {projectRun,recordExitedDirectChild} from './project-run-fixture.mjs';
 import {legacyCases} from './legacy-takeover-fixture.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
@@ -126,16 +126,17 @@ for(const action of ['deleted','archived'])test(action+' agent closes its hidden
  const row=legacyCases[0][2],f=await fixture(t,true,{sid:row.key,agentId:row.source.agentId}),file=path.join(f.directory,'takeover',row.key+'.json');
  await atomicJson(file,row);const before=await fs.readFile(file);
  const agent=(await f.client.fetchAgent()).agent;
- let live=true,input='',offset=0;
+ await recordExitedDirectChild(f.directory,f.binding);
+ let live=true,kills=0,offset=0;
  Object.assign(f.client,{isConnected:true,fetchAgent:async()=>action==='deleted'?null:{agent:{...agent,archivedAt:new Date().toISOString()}},
   listTerminals:async()=>({terminals:live?f.terminals:[]}),captureTerminal:async()=>({lines:['────────────','❯ ','────────────']}),
-  sendTerminalInput:async(id,{data})=>{assert.equal(id,f.binding.terminalId);input+=data;if(input.includes('/exit')&&data.includes('\r'))live=false;return {};},
-  killTerminal:async()=>assert.fail('normal exit expected')});
+  sendTerminalInput:async()=>assert.fail('direct stop must verify the child before closing its terminal'),
+  killTerminal:async id=>{assert.equal(id,f.binding.terminalId);kills++;live=false;return {};}});
  f.owner.now=()=>Date.now()+offset;
  await f.tick();
  if(action==='deleted'){offset=11000;await f.tick();}
  await Promise.all([...f.owner.stops.values()]);
- assert.equal(live,false);assert.match(input,/\/exit/);
+ assert.equal(live,false);assert.equal(kills,1);
  assert.equal((await read(f.file)).state,'archived');assert.deepEqual(await fs.readFile(file),before);
 });
 test('an already open managed session rejects a prompt when its legacy operation is unfinished',async t=>{

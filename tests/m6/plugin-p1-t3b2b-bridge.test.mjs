@@ -20,7 +20,7 @@ for(const [scenario,reason] of scenarios)test('C3/C5 bridge '+scenario,async t=>
   const dir=await fs.mkdtemp(path.join(evidence||os.tmpdir(),scenario+'-'));
   if(!evidence)t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const runtime=path.join(dir,'runtime.json');
-  await fs.writeFile(runtime,JSON.stringify({registry:dir,paseoInstallRoot:dir}));
+  await fs.writeFile(runtime,JSON.stringify({registry:dir,paseoInstallRoot:dir,hiddenTerminal:true}));
   const env=Object.fromEntries(['SystemRoot','WINDIR','ComSpec','PATHEXT','PATH'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
   Object.assign(env,{HOME:dir,USERPROFILE:dir,PASEO_HOME:dir,CLAUDE_CONFIG_DIR:dir,
     TERMINAL_CHAT_RUNTIME:runtime,TERMINAL_CHAT_PASEO_CONFIG:runtime,TERMINAL_CHAT_LOG_DIR:scenario==='stderr'?'':dir});
@@ -46,7 +46,7 @@ for(const [scenario,reason] of scenarios)test('C3/C5 bridge '+scenario,async t=>
     });
   `);
   env.BRIDGE_TEST_SCENARIO=scenario;
-  const child=spawn(process.execPath,['--import',pathToFileURL(preload).href,fileURLToPath(bridge)],{env,cwd:dir,stdio:['pipe','pipe','pipe','ipc'],windowsHide:true});
+  const child=spawn(process.execPath,['--import',pathToFileURL(preload).href,fileURLToPath(bridge),'--terminal-chat-direct-mcp'],{env,cwd:dir,stdio:['pipe','pipe','pipe','ipc'],windowsHide:true});
   const timer=setTimeout(()=>child.kill(),15000);
   t.after(()=>{clearTimeout(timer);if(child.exitCode===null && child.signalCode===null)child.kill()});
   let stderr='',stdout='',start;

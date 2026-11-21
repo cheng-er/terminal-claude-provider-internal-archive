@@ -1,14 +1,23 @@
 ﻿import fs from 'node:fs/promises';
 import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {tmpdir} from 'node:os';
 import {after} from 'node:test';
 import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
-import {prepareDirectOpen} from '../../stage/terminal-chat/direct-mcp.mjs';
+import {prepareDirectOpen,recordDirectLaunch,completeDirectLaunch} from '../../stage/terminal-chat/direct-mcp.mjs';
 import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
+
+export function directServers(url,agentId){
+ const endpoint=new URL('/mcp/agents',url);
+ endpoint.protocol='http:';
+ endpoint.searchParams.set('callerAgentId',agentId);
+ return [{name:'paseo',type:'http',url:endpoint.href,headers:[]}];
+}
 
 export async function projectRun(directory,{hiddenTerminal=false,starting=false,deferRegistration=false,onCreate,sid='terminal-'+randomUUID(),agentId=randomUUID()}={}){
  const terminalId=randomUUID(),workspaceId='project',uuid=randomUUID();
@@ -53,4 +62,19 @@ export async function projectRun(directory,{hiddenTerminal=false,starting=false,
   }
   return {file,intentFile,runtime,owner,env,event,client,tick,intent,state,save,terminals,creates:()=>creates};
  }catch(error){await owner.drain();throw error;}
+}
+
+export async function recordExitedDirectChild(directory,binding){
+ const child=spawn(process.execPath,['-e','process.stdin.resume()'],{stdio:['pipe','ignore','ignore'],windowsHide:true});
+ const exited=once(child,'close');
+ try{
+  await once(child,'spawn');
+  const launch=await recordDirectLaunch(directory,binding,child.pid,binding.terminalId);
+  await completeDirectLaunch(directory,launch,AbortSignal.timeout(5000));
+  const proof=JSON.parse(await fs.readFile(path.join(directory,'launch',binding.runId+'.started.json')));
+  assert.equal(proof.pid,child.pid);
+  assert.ok(proof.createdAt);
+ }finally{
+  child.stdin.end();await exited;
+ }
 }

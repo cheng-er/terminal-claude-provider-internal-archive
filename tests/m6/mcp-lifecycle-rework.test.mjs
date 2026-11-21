@@ -1,4 +1,4 @@
-import {projectRun} from './project-run-fixture.mjs';
+import {projectRun,recordExitedDirectChild} from './project-run-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -18,9 +18,10 @@ async function fixture({archived=false,visible=false,terminal=true}={}){
  const client={isConnected:true,fetchAgent:async()=>({agent}),listTerminals:async()=>({terminals:terminal?[terminalRow]:[]}),refreshAgent:async()=>{refreshes++;}};
  const state=f.state;return {directory,sid,file,owner,client,state,binding,intent,logs,stops:()=>stops,refreshes:()=>refreshes};
 }
-for(const visible of [false,true])test('I-1 owner schedules archived '+(visible?'visible':'hidden')+' stop',async()=>{
- const f=await fixture({archived:true,visible});await f.owner.tick(f.client,[{id:f.binding.terminalId,workspaceId:f.binding.terminalWorkspaceId}],f.state,async()=>{});
- assert.equal(f.stops(),1);assert.equal(f.refreshes(),0);assert.equal(JSON.parse(await fs.readFile(f.file,'utf8')).state,'running');
+for(const visible of [false,true])test('I-1 owner closes the archived '+(visible?'visible':'hidden')+' direct terminal after its child exits',async()=>{
+ const f=await fixture({archived:true,visible});await recordExitedDirectChild(f.directory,f.binding);
+ let closed=0;f.client.killTerminal=async id=>{assert.equal(id,f.binding.terminalId);closed++;return {};};await f.owner.tick(f.client,[{id:f.binding.terminalId,workspaceId:f.binding.terminalWorkspaceId}],f.state,async()=>{});
+ assert.equal(closed,1);assert.equal(f.refreshes(),0);assert.equal(JSON.parse(await fs.readFile(f.file,'utf8')).state,'archived');
 });
 test('I-1 owner records observed terminal exit',async()=>{
  const f=await fixture({terminal:false});await f.owner.tick(f.client,[],f.state,async()=>{});const b=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(b.state,'stopped');assert.equal(f.refreshes(),0);assert.equal(b.nativeMcpLaunchContext,undefined);
@@ -30,7 +31,7 @@ test('I-1 unknown native receipt still blocks stop and automatic provider refres
  await f.owner.tick(f.client,[],f.state,async()=>{});assert.equal(f.stops(),0);assert.equal(f.refreshes(),0);assert.deepEqual(await fs.readFile(f.file),before);
 });
 test('I-1 stop scheduled under the real recovery lease reaches physical stop after lease release',async()=>{
- const f=await fixture({archived:true});let physicalStops=0;f.owner.scheduleStop=ManagedOwner.prototype.scheduleStop;f.owner.stop=async(_client,b)=>{physicalStops++;b.state='archived';};
+ const f=await fixture({archived:true});let physicalStops=0;f.owner.scheduleStop=ManagedOwner.prototype.scheduleStop;f.client.fetchAgent=async()=>null;f.owner.missingAgents.set(f.sid,Date.now()-11000);f.owner.stop=async(_client,b)=>{physicalStops++;b.state='archived';};
  await f.owner.tick(f.client,[{id:f.binding.terminalId,workspaceId:f.binding.terminalWorkspaceId}],f.state,async()=>{});
  const deadline=Date.now()+500;while(f.owner.stops.size&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(physicalStops,1);assert.equal(JSON.parse(await fs.readFile(f.file,'utf8')).state,'archived');
 });
@@ -47,7 +48,7 @@ test('I-1 held-lease stop queue deduplicates and acquires a new lease exactly on
  await recoveryLease(f.directory,f.sid,async lease=>{f.owner.scheduleStop(f.client,f.binding,[],f.state,async()=>{},f.intent,f.file,true,{lease});});assert.equal(count,0);assert.equal(f.owner.pendingStops.size,1);f.owner.flushPendingStops();await finishStops(f.owner);assert.equal(count,1);
 });
 test('I-1 another sid error cannot strand a queued physical stop',async()=>{
- const f=await fixture({archived:true});let count=0;f.owner.scheduleStop=ManagedOwner.prototype.scheduleStop;f.owner.stop=async(_c,b)=>{count++;b.state='archived';};await fs.writeFile(path.join(f.directory,'intents/zzz-bad.json'),'{broken');
+ const f=await fixture({archived:true});let count=0;f.owner.scheduleStop=ManagedOwner.prototype.scheduleStop;f.client.fetchAgent=async()=>null;f.owner.missingAgents.set(f.sid,Date.now()-11000);f.owner.stop=async(_c,b)=>{count++;b.state='archived';};await fs.writeFile(path.join(f.directory,'intents/zzz-bad.json'),'{broken');
  await assert.rejects(f.owner.tick(f.client,[],f.state,async()=>{}),error=>error.errors?.[0] instanceof SyntaxError);await finishStops(f.owner);assert.equal(count,1);
 });
 test('I-1 drain before dispatch explicitly hands off instead of claiming a physical stop',async()=>{
