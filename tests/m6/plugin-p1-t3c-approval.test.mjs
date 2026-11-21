@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const root = new URL('../../stage/terminal-chat/', import.meta.url);
@@ -9,9 +8,14 @@ const options = [{optionId: 'yes', name: 'Yes', kind: 'allow_once'}];
 const show = '_terminal_chat/permission_requested';
 const withdraw = '_terminal_chat/permission_resolved';
 
-test('the two plugin roots use byte-identical approval adapters', () => {
-  assert.deepEqual(readFileSync(new URL('server/approval.mjs', root)),
-    readFileSync(new URL('provider/server/approval.mjs', root)));
+test('closing one session withdraws only its cards', async () => {
+  const first = await fixture(), second = await fixture();
+  first.cards.close();
+  assert.deepEqual(first.events.map(e => e.type), ['session.permission','session.permission_resolved']);
+  assert.deepEqual(second.events.map(e => e.type), ['session.permission']);
+  await second.cards.answer({sessionId:'boundary', permissionId:second.events[0].request.id, response:{behavior:'allow',selectedActionId:'yes'}});
+  assert.equal(first.replies.length, 0);
+  assert.equal(second.replies.length, 1);
 });
 
 async function fixture() {

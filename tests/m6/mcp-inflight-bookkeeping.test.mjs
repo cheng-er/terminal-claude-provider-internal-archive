@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {recoveryLease,bookkeepingLease} from '../../stage/terminal-chat/recovery-access.mjs';
+import {spawnSync} from 'node:child_process';
+import {recoveryLease,bookkeepingLease,runChangeLease} from '../../stage/terminal-chat/recovery-access.mjs';
 import {nativeRunStatus} from '../../stage/terminal-chat/native-run-guard.mjs';
 import {randomUUID} from 'node:crypto';
 async function fixture(){
@@ -29,5 +30,21 @@ test('a malformed archived receipt and an unknown CLI attempt fence bookkeeping'
   const f=await fixture(),row=await mcpReceipt(f,{channel:undefined,phase:'unknown'});
   if(corrupt)await fs.writeFile(path.join(f.directory,'native-send-receipts',f.sid,row.attemptId+'.json'),'{');
   await assert.rejects(bookkeepingLease(f.directory,f.sid,()=>assert.fail('unexpected writer')),{code:corrupt?'NATIVE_RUN_RECEIPT_CORRUPT':'NATIVE_RUN_SEND_UNRESOLVED'});
+ }
+});
+
+test('dead-owner and non-MCP pending receipts still fence daily bookkeeping',async t=>{
+ const child=spawnSync(process.execPath,['-e',''],{windowsHide:true});
+ assert.equal(child.status,0);
+ assert.throws(()=>process.kill(child.pid,0),{code:'ESRCH'});
+ for(const extra of [{phase:'unknown',ownerPid:child.pid},{phase:'in-flight',ownerPid:child.pid},{channel:undefined}]){
+  const f=await fixture();
+  t.after(()=>fs.rm(f.directory,{recursive:true,force:true}));
+  await mcpReceipt(f,extra);
+  const unexpected=()=>assert.fail('entered fenced lease');
+  await assert.rejects(bookkeepingLease(f.directory,f.sid,unexpected),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+  const began=performance.now();
+  await assert.rejects(runChangeLease(f.directory,f.sid,unexpected,{settleMs:4000,onMcpWait:unexpected}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+  assert.ok(performance.now()-began<1000,'non-settleable receipts must reject immediately');
  }
 });

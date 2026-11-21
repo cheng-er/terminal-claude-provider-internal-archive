@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {bridgeConnector} from '../../stage/terminal-chat/provider/server/transport.mjs';
-import {PromptBinding} from '../../stage/terminal-chat/provider/server/prompt-binding.mjs';
+import {bridgeConnector} from '../../stage/terminal-chat/server/transport.mjs';
+import {PromptBinding} from '../../stage/terminal-chat/server/prompt-binding.mjs';
 import {spawnSync} from 'node:child_process';
 
 async function digest(root){

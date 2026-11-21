@@ -30,6 +30,6 @@ add('S1-L2-literal-require-local','S1',"合法：createRequire(...)('../vendor/V
 add('A1-ctl','A1','对照：client/x4.tsx 导入 ../server/host-settings',{'client/x4.tsx':"export {registerHostSettings} from '../server/host-settings';"});
 add('A1-n3-require-param-helper','A1',"server/x4.ts: 经函数参数调用 require('../client/settings-screen.tsx')",{'server/x4.ts':"import {createRequire} from 'node:module';const load=(r:(s:string)=>unknown)=>r('../client/settings-screen.tsx');export const v=load(createRequire(import.meta.url));"});
 add('A1-n4-require-object-prop','A1',"server/x4.ts: const {req}={req:createRequire(...)}; req('../client/...')",{'server/x4.ts':"import {createRequire} from 'node:module';const {req}={req:createRequire(import.meta.url)};export const v=req('../client/settings-screen.tsx');"});
-add('A1-r1-provider-root-import','A1','回归：provider/index.server.ts 改为导入根 bundle 的 ../server/host-settings',{'provider/index.server.ts':b=>b.toString()+"\nexport {registerHostSettings} from '../server/host-settings';\n"});
+add('A1-r1-provider-root-import','A1','回归：provider/index.server.ts 改为导入根 bundle 的 ../server/host-settings',{'provider/index.server.ts':"export {registerHostSettings} from '../server/host-settings';\n"});
 add('A1-L1-shared-pure','A1','合法：shared/x4.ts 纯函数被 client 引用',{'shared/x4.ts':"export const twice=(n:number)=>n*2;",'client/x4.tsx':"import {twice} from '../shared/x4';export const v=twice(2);"},0);
 add('A1-L2-provider-server-node','A1','合法：provider/server/x4.mjs 导入 node:fs',{'provider/server/x4.mjs':"import fs from 'node:fs';export const u=fs;"},0);

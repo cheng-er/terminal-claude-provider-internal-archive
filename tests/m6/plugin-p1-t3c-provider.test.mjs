@@ -33,7 +33,7 @@ if (!process.versions.electron) {
     assert.fail(label);
   }
 
-  async function fixture(t,legacy) {
+  async function fixture(t,available) {
     await fs.mkdir(fixtures,{recursive:true});
     const root=await fs.mkdtemp(path.join(fixtures,'provider-'));
     const script=path.join(root,'bridge.mjs'), trace=path.join(root,'trace');
@@ -59,14 +59,12 @@ if (!process.versions.electron) {
         if(m.method==='_terminal_chat/permission_reply')record('reply');
       });`);
     const runtime=path.join(root,'runtime.json'), plugin=path.join(root,'plugin');
-    const runtimeBody=JSON.stringify({registry:root,nativeMcpPrivateRoot:path.join(root,'private')});
-    if(!legacy){
-      stagePlugin(stage,plugin);
-      await fs.writeFile(runtime,runtimeBody);
-      await writeTrustedRootsLocator(plugin,runtime,{stateRoot:path.join(root,'state'),certificateRoot:path.join(root,'cert')});
-      await fs.unlink(runtime);
-    }
-    const {serverBundle}=await compileDirectoryPlugin(legacy?path.join(stage,'provider'):plugin,'0.16.2');
+    const runtimeBody=JSON.stringify({hiddenTerminal:true,managedEnabled:true,url:'ws://127.0.0.1:9',registry:root,nativeMcpPrivateRoot:path.join(root,'private')});
+    stagePlugin(stage,plugin);
+    await fs.writeFile(runtime,runtimeBody);
+    await writeTrustedRootsLocator(plugin,runtime,{stateRoot:path.join(root,'state'),certificateRoot:path.join(root,'cert')});
+    if(!available)await fs.unlink(runtime);
+    const {serverBundle}=await compileDirectoryPlugin(plugin,'0.16.2');
     let provider,connection;
     t.after(async()=>{
       await connection?.close();
@@ -110,7 +108,7 @@ if (!process.versions.electron) {
     assert.equal(trace.filter(r=>r.event==='open').length,1);
   });
 
-  test('r7b closes every card, delivers the SDK acknowledgement, and reopens the session ID', async t => {
+  test('the root provider closes every card, delivers the SDK acknowledgement, and reopens the session ID', async t => {
     const {connection,events,open,opened,records}=await fixture(t,true);
     await open('initial');
     await opened('session');

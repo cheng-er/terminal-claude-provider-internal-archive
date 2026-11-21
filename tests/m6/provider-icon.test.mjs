@@ -6,9 +6,13 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 
+import os from 'node:os';
+import {stagePlugin} from '../../stage/terminal-chat/tools/stage-plugin.mjs';
+import {writeTrustedRootsLocator} from '../../deploy/write-trusted-roots.mjs';
+
 const work = path.resolve(import.meta.dirname, '../..');
-const providerDir = path.join(work, 'stage/terminal-chat/provider');
-const iconFile = path.join(providerDir, 'icon.svg');
+const providerDir = path.join(work, 'stage/terminal-chat');
+const iconFile = path.join(providerDir, 'provider/icon.svg');
 const maxBytes = 64 * 1024;
 
 function assertValidSvgXml(svg) {
@@ -93,26 +97,32 @@ if (process.versions.electron) {
   const { findSvgIconProblem, PLUGIN_SVG_ICON_MAX_BYTES } = await import(pathToFileURL(path.join(asarRoot, 'node_modules/@getpaseo/plugin/dist/icons.js')));
   const { buildProviderRegistry } = await import(pathToFileURL(path.join(asarRoot, 'node_modules/@getpaseo/server/dist/server/server/agent/provider-registry.js')));
 
-  test('compiled plugin registers terminal-claude with 终端 Claude label and valid icon.svg', async () => {
-    const compiled = await compileDirectoryPlugin(providerDir, '0.16.2');
+  test('compiled plugin registers terminal-claude with 终端 Claude label and valid icon.svg', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'm6-provider-icon-'));
+    t.after(() => fs.rm(root, {recursive:true,force:true}));
+    const plugin = stagePlugin(providerDir, path.join(root, 'plugin'));
+    const runtime = path.join(root, 'runtime.json');
+    await fs.writeFile(runtime, JSON.stringify({hiddenTerminal:true, managedEnabled:true, registry:root, nativeMcpPrivateRoot:path.join(root,'private')}));
+    await writeTrustedRootsLocator(plugin, runtime, {stateRoot:path.join(root,'state')});
+    const compiled = await compileDirectoryPlugin(plugin, '0.16.2');
     assert.equal(compiled.manifest.id, 'terminal-claude-provider');
     const setup = evaluateBundle(compiled.serverBundle);
     const registered = [];
-    setup({ registerProvider: provider => registered.push(provider) });
+    setup({ registerProvider: provider => registered.push(provider), registerSettings(){}, handle(){} });
     assert.equal(registered.length, 1);
     const reg = registered[0];
     assert.equal(reg.id, 'terminal-claude');
     assert.equal(reg.label, '终端 Claude');
-    assert.equal(reg.icon, 'icon.svg');
+    assert.equal(reg.icon, 'provider/icon.svg');
 
-    const iconSvg = await readPluginProviderIcon(providerDir, reg.icon);
+    const iconSvg = await readPluginProviderIcon(plugin, reg.icon);
     assert.equal(findSvgIconProblem(iconSvg), null);
     assert.ok(Buffer.byteLength(iconSvg, 'utf8') <= PLUGIN_SVG_ICON_MAX_BYTES);
     assertValidSvgXml(iconSvg);
   });
 
   test('buildProviderRegistry keeps plugin label when deploy desiredProvider omits label, and respects explicit override', async () => {
-    const iconSvg = await readPluginProviderIcon(providerDir, 'icon.svg');
+    const iconSvg = await readPluginProviderIcon(providerDir, 'provider/icon.svg');
     const noopLogger = { child: () => noopLogger, info() {}, warn() {}, error() {}, debug() {} };
     const pluginProviders = {
       'terminal-claude': {
