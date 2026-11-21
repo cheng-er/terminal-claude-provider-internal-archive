@@ -8,8 +8,9 @@ import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const deps=createRequire(path.resolve(import.meta.dirname,'../../deploy/plugin-p1/package.json'));
+const apis=new Map(['@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider'].map(key=>[key,pathToFileURL(deps.resolve(key)).href]));
 const hooks=registerHooks({resolve(key,context,next){
-  if(key.startsWith('@getpaseo/plugin/server/'))return {url:pathToFileURL(deps.resolve(key)).href,shortCircuit:true};
+  if(apis.has(key))return {url:apis.get(key),shortCircuit:true};
   const mocks={'./server/host-settings':'export function registerHostSettings(){}',
     './server/trusted-bootstrap':'export const runtime={protectedRoots:[]},resolveTrustedRuntime=()=>globalThis.dgProviderRoots;'};
   if(Object.hasOwn(mocks,key))return {url:'data:text/javascript,'+encodeURIComponent(mocks[key]),shortCircuit:true};
