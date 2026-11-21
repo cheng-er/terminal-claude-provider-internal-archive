@@ -1,0 +1,127 @@
+[
+  {
+    "name": "persian-zwnj",
+    "removedCodepoints": [],
+    "outputHex": "d985db8ce2808cd8aed988d8a7d987d985"
+  },
+  {
+    "name": "emoji-zwj-family",
+    "removedCodepoints": [],
+    "outputHex": "f09f91a8e2808df09f91a9e2808df09f91a7"
+  },
+  {
+    "name": "emoji-zwj-rainbow-flag",
+    "removedCodepoints": [],
+    "outputHex": "f09f8fb3efb88fe2808df09f8c88"
+  },
+  {
+    "name": "heart-vs16",
+    "removedCodepoints": [],
+    "outputHex": "e299a5efb88f"
+  },
+  {
+    "name": "keycap-1",
+    "removedCodepoints": [],
+    "outputHex": "31efb88fe283a3"
+  },
+  {
+    "name": "england-flag-tags",
+    "removedCodepoints": [],
+    "outputHex": "f09f8fb4f3a081a7f3a081a2f3a081a5f3a081aef3a081a7f3a081bf"
+  },
+  {
+    "name": "texas-flag-tags-control",
+    "removedCodepoints": [
+      "U+E0075",
+      "U+E0073",
+      "U+E0074",
+      "U+E0078",
+      "U+E007F"
+    ],
+    "outputHex": "f09f8fb4"
+  },
+  {
+    "name": "cjk-zh-zwsp",
+    "removedCodepoints": [
+      "U+200B"
+    ],
+    "outputHex": "e4b8ade69687e6b58be8af95"
+  },
+  {
+    "name": "cjk-ja-zwsp",
+    "removedCodepoints": [
+      "U+200B"
+    ],
+    "outputHex": "e697a5e69cace8aa9e"
+  },
+  {
+    "name": "thai-zwsp-contrast",
+    "removedCodepoints": [],
+    "outputHex": "e0b8a0e0b8b2e0b8a9e0b8b2e2808be0b984e0b897e0b8a2"
+  },
+  {
+    "name": "arabic-lrm-boundary",
+    "removedCodepoints": [],
+    "outputHex": "d985d8b1d8add8a8d8a720e2808e287465737429"
+  },
+  {
+    "name": "arabic-rlm-boundary",
+    "removedCodepoints": [],
+    "outputHex": "d985d8b1d8add8a8d8a720e2808f313233"
+  },
+  {
+    "name": "arabic-alm-boundary",
+    "removedCodepoints": [],
+    "outputHex": "d985d8b1d8add8a8d8a720d89c313233"
+  },
+  {
+    "name": "arabic-lrm-between-letters",
+    "removedCodepoints": [
+      "U+200E"
+    ],
+    "outputHex": "d985d8b1d8add8a8d8a7"
+  },
+  {
+    "name": "hebrew-lrm-boundary",
+    "removedCodepoints": [],
+    "outputHex": "d7a9d79cd795d79d20e2808e287465737429"
+  },
+  {
+    "name": "hebrew-rlm-boundary",
+    "removedCodepoints": [],
+    "outputHex": "d7a9d79cd795d79d20e2808f313233"
+  },
+  {
+    "name": "hebrew-alm-boundary",
+    "removedCodepoints": [
+      "U+061C"
+    ],
+    "outputHex": "d7a9d79cd795d79d20313233"
+  },
+  {
+    "name": "ascii-zwj-control",
+    "removedCodepoints": [
+      "U+200D"
+    ],
+    "outputHex": "616263646566"
+  },
+  {
+    "name": "line-start-zwsp",
+    "removedCodepoints": [
+      "U+200B"
+    ],
+    "outputHex": "68656c6c6f"
+  },
+  {
+    "name": "line-end-zwsp",
+    "removedCodepoints": [
+      "U+200B"
+    ],
+    "outputHex": "68656c6c6f"
+  },
+  {
+    "name": "line-end-arabic-rlm",
+    "removedCodepoints": [],
+    "outputHex": "d985d8b1d8add8a8d8a7e2808f"
+  }
+]

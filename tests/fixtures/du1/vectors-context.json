@@ -1,0 +1,107 @@
+[
+  {
+    "name": "persian-zwnj",
+    "text": "می‌خواهم",
+    "note": "波斯文里的 ZWNJ (U+200C)，位于波斯文字母之间，应保留"
+  },
+  {
+    "name": "emoji-zwj-family",
+    "text": "👨‍👩‍👧",
+    "note": "家庭 emoji 的 ZWJ 序列 (U+1F468 U+200D U+1F469 U+200D U+1F467)，两个 U+200D 均应保留"
+  },
+  {
+    "name": "emoji-zwj-rainbow-flag",
+    "text": "🏳️‍🌈",
+    "note": "彩虹旗 emoji 的 VS16 + ZWJ 序列 (U+1F3F3 U+FE0F U+200D U+1F308)，U+FE0F 与 U+200D 均应保留"
+  },
+  {
+    "name": "heart-vs16",
+    "text": "♥️",
+    "note": "♥ (U+2665) 后跟 U+FE0F，应保留 U+FE0F"
+  },
+  {
+    "name": "keycap-1",
+    "text": "1️⃣",
+    "note": "数字键帽 1️⃣ (U+0031 U+FE0F U+20E3)，应保留 U+FE0F"
+  },
+  {
+    "name": "england-flag-tags",
+    "text": "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+    "note": "英格兰旗帜标签序列 (U+1F3F4 + gbeng + U+E007F)，标签序列整体应保留"
+  },
+  {
+    "name": "texas-flag-tags-control",
+    "text": "🏴󠁵󠁳󠁴󠁸󠁿",
+    "note": "非白名单旗帜标签对照组 (U+1F3F4 + ustx + U+E007F)，5 个标签码点应被删除、仅留黑旗 U+1F3F4"
+  },
+  {
+    "name": "cjk-zh-zwsp",
+    "text": "中文​测试",
+    "note": "中文里夹的 U+200B，不在高棉/泰/老挝/缅甸文白名单内，应删除"
+  },
+  {
+    "name": "cjk-ja-zwsp",
+    "text": "日本​語",
+    "note": "日文里夹的 U+200B，不在高棉/泰/老挝/缅甸文白名单内，应删除"
+  },
+  {
+    "name": "thai-zwsp-contrast",
+    "text": "ภาษา​ไทย",
+    "note": "泰文里夹的 U+200B（对照组），符合东南亚断词白名单，应保留"
+  },
+  {
+    "name": "arabic-lrm-boundary",
+    "text": "مرحبا ‎(test)",
+    "note": "阿拉伯文行内边界处的 U+200E (LRM)，同行有 RTL 字母且非同向字母夹心，应保留"
+  },
+  {
+    "name": "arabic-rlm-boundary",
+    "text": "مرحبا ‏123",
+    "note": "阿拉伯文行内边界处的 U+200F (RLM)，应保留"
+  },
+  {
+    "name": "arabic-alm-boundary",
+    "text": "مرحبا ؜123",
+    "note": "阿拉伯文行内边界处的 U+061C (ALM)，同行有阿拉伯文字母，应保留"
+  },
+  {
+    "name": "arabic-lrm-between-letters",
+    "text": "مر‎حبا",
+    "note": "阿拉伯文字母中间夹的 U+200E (LRM)，被同向字母夹心检查拒绝，应删除"
+  },
+  {
+    "name": "hebrew-lrm-boundary",
+    "text": "שלום ‎(test)",
+    "note": "希伯来文行内边界处的 U+200E (LRM)，同行有希伯来文字母，应保留"
+  },
+  {
+    "name": "hebrew-rlm-boundary",
+    "text": "שלום ‏123",
+    "note": "希伯来文行内边界处的 U+200F (RLM)，应保留"
+  },
+  {
+    "name": "hebrew-alm-boundary",
+    "text": "שלום ؜123",
+    "note": "希伯来文行内边界处的 U+061C (ALM)，ALM 仅认 Arabic/Syriac/Thaana/Hanifi_Rohingya，应删除"
+  },
+  {
+    "name": "ascii-zwj-control",
+    "text": "abc‍def",
+    "note": "ASCII 里夹的 ZWJ (U+200D) 对照组，应删除"
+  },
+  {
+    "name": "line-start-zwsp",
+    "text": "​hello",
+    "note": "行首的 U+200B，应删除"
+  },
+  {
+    "name": "line-end-zwsp",
+    "text": "hello​",
+    "note": "行尾的 U+200B，应删除"
+  },
+  {
+    "name": "line-end-arabic-rlm",
+    "text": "مرحبا‏",
+    "note": "阿拉伯文行尾的 U+200F (RLM)，后无字符 (L===void 0) 且同行有 RTL 字母，应保留"
+  }
+]

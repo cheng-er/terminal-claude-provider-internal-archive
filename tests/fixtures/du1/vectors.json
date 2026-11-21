@@ -1,0 +1,1634 @@
+[
+  {
+    "cp": "U+00AD",
+    "text": "prefix\u00adsuffix"
+  },
+  {
+    "cp": "U+034F",
+    "text": "prefix\u034fsuffix"
+  },
+  {
+    "cp": "U+061C",
+    "text": "prefix\u061csuffix"
+  },
+  {
+    "cp": "U+115F",
+    "text": "prefix\u115fsuffix"
+  },
+  {
+    "cp": "U+1160",
+    "text": "prefix\u1160suffix"
+  },
+  {
+    "cp": "U+180E",
+    "text": "prefix\u180esuffix"
+  },
+  {
+    "cp": "U+200B",
+    "text": "prefix\u200bsuffix"
+  },
+  {
+    "cp": "U+200C",
+    "text": "prefix\u200csuffix"
+  },
+  {
+    "cp": "U+200D",
+    "text": "prefix\u200dsuffix"
+  },
+  {
+    "cp": "U+200E",
+    "text": "prefix\u200esuffix"
+  },
+  {
+    "cp": "U+200F",
+    "text": "prefix\u200fsuffix"
+  },
+  {
+    "cp": "U+202A",
+    "text": "prefix\u202asuffix"
+  },
+  {
+    "cp": "U+202B",
+    "text": "prefix\u202bsuffix"
+  },
+  {
+    "cp": "U+202C",
+    "text": "prefix\u202csuffix"
+  },
+  {
+    "cp": "U+202D",
+    "text": "prefix\u202dsuffix"
+  },
+  {
+    "cp": "U+202E",
+    "text": "prefix\u202esuffix"
+  },
+  {
+    "cp": "U+2060",
+    "text": "prefix\u2060suffix"
+  },
+  {
+    "cp": "U+2066",
+    "text": "prefix\u2066suffix"
+  },
+  {
+    "cp": "U+2067",
+    "text": "prefix\u2067suffix"
+  },
+  {
+    "cp": "U+2068",
+    "text": "prefix\u2068suffix"
+  },
+  {
+    "cp": "U+2069",
+    "text": "prefix\u2069suffix"
+  },
+  {
+    "cp": "U+3164",
+    "text": "prefix\u3164suffix"
+  },
+  {
+    "cp": "U+FE00",
+    "text": "prefix\ufe00suffix"
+  },
+  {
+    "cp": "U+FE01",
+    "text": "prefix\ufe01suffix"
+  },
+  {
+    "cp": "U+FE02",
+    "text": "prefix\ufe02suffix"
+  },
+  {
+    "cp": "U+FE03",
+    "text": "prefix\ufe03suffix"
+  },
+  {
+    "cp": "U+FE04",
+    "text": "prefix\ufe04suffix"
+  },
+  {
+    "cp": "U+FE05",
+    "text": "prefix\ufe05suffix"
+  },
+  {
+    "cp": "U+FE06",
+    "text": "prefix\ufe06suffix"
+  },
+  {
+    "cp": "U+FE07",
+    "text": "prefix\ufe07suffix"
+  },
+  {
+    "cp": "U+FE08",
+    "text": "prefix\ufe08suffix"
+  },
+  {
+    "cp": "U+FE09",
+    "text": "prefix\ufe09suffix"
+  },
+  {
+    "cp": "U+FE0A",
+    "text": "prefix\ufe0asuffix"
+  },
+  {
+    "cp": "U+FE0B",
+    "text": "prefix\ufe0bsuffix"
+  },
+  {
+    "cp": "U+FE0C",
+    "text": "prefix\ufe0csuffix"
+  },
+  {
+    "cp": "U+FE0D",
+    "text": "prefix\ufe0dsuffix"
+  },
+  {
+    "cp": "U+FE0E",
+    "text": "prefix\ufe0esuffix"
+  },
+  {
+    "cp": "U+FE0F",
+    "text": "prefix\ufe0fsuffix"
+  },
+  {
+    "cp": "U+FEFF",
+    "text": "prefix\ufeffsuffix"
+  },
+  {
+    "cp": "U+FFA0",
+    "text": "prefix\uffa0suffix"
+  },
+  {
+    "cp": "U+E0000",
+    "text": "prefix\udb40\udc00suffix"
+  },
+  {
+    "cp": "U+E0001",
+    "text": "prefix\udb40\udc01suffix"
+  },
+  {
+    "cp": "U+E0002",
+    "text": "prefix\udb40\udc02suffix"
+  },
+  {
+    "cp": "U+E0003",
+    "text": "prefix\udb40\udc03suffix"
+  },
+  {
+    "cp": "U+E0004",
+    "text": "prefix\udb40\udc04suffix"
+  },
+  {
+    "cp": "U+E0005",
+    "text": "prefix\udb40\udc05suffix"
+  },
+  {
+    "cp": "U+E0006",
+    "text": "prefix\udb40\udc06suffix"
+  },
+  {
+    "cp": "U+E0007",
+    "text": "prefix\udb40\udc07suffix"
+  },
+  {
+    "cp": "U+E0008",
+    "text": "prefix\udb40\udc08suffix"
+  },
+  {
+    "cp": "U+E0009",
+    "text": "prefix\udb40\udc09suffix"
+  },
+  {
+    "cp": "U+E000A",
+    "text": "prefix\udb40\udc0asuffix"
+  },
+  {
+    "cp": "U+E000B",
+    "text": "prefix\udb40\udc0bsuffix"
+  },
+  {
+    "cp": "U+E000C",
+    "text": "prefix\udb40\udc0csuffix"
+  },
+  {
+    "cp": "U+E000D",
+    "text": "prefix\udb40\udc0dsuffix"
+  },
+  {
+    "cp": "U+E000E",
+    "text": "prefix\udb40\udc0esuffix"
+  },
+  {
+    "cp": "U+E000F",
+    "text": "prefix\udb40\udc0fsuffix"
+  },
+  {
+    "cp": "U+E0010",
+    "text": "prefix\udb40\udc10suffix"
+  },
+  {
+    "cp": "U+E0011",
+    "text": "prefix\udb40\udc11suffix"
+  },
+  {
+    "cp": "U+E0012",
+    "text": "prefix\udb40\udc12suffix"
+  },
+  {
+    "cp": "U+E0013",
+    "text": "prefix\udb40\udc13suffix"
+  },
+  {
+    "cp": "U+E0014",
+    "text": "prefix\udb40\udc14suffix"
+  },
+  {
+    "cp": "U+E0015",
+    "text": "prefix\udb40\udc15suffix"
+  },
+  {
+    "cp": "U+E0016",
+    "text": "prefix\udb40\udc16suffix"
+  },
+  {
+    "cp": "U+E0017",
+    "text": "prefix\udb40\udc17suffix"
+  },
+  {
+    "cp": "U+E0018",
+    "text": "prefix\udb40\udc18suffix"
+  },
+  {
+    "cp": "U+E0019",
+    "text": "prefix\udb40\udc19suffix"
+  },
+  {
+    "cp": "U+E001A",
+    "text": "prefix\udb40\udc1asuffix"
+  },
+  {
+    "cp": "U+E001B",
+    "text": "prefix\udb40\udc1bsuffix"
+  },
+  {
+    "cp": "U+E001C",
+    "text": "prefix\udb40\udc1csuffix"
+  },
+  {
+    "cp": "U+E001D",
+    "text": "prefix\udb40\udc1dsuffix"
+  },
+  {
+    "cp": "U+E001E",
+    "text": "prefix\udb40\udc1esuffix"
+  },
+  {
+    "cp": "U+E001F",
+    "text": "prefix\udb40\udc1fsuffix"
+  },
+  {
+    "cp": "U+E0020",
+    "text": "prefix\udb40\udc20suffix"
+  },
+  {
+    "cp": "U+E0021",
+    "text": "prefix\udb40\udc21suffix"
+  },
+  {
+    "cp": "U+E0022",
+    "text": "prefix\udb40\udc22suffix"
+  },
+  {
+    "cp": "U+E0023",
+    "text": "prefix\udb40\udc23suffix"
+  },
+  {
+    "cp": "U+E0024",
+    "text": "prefix\udb40\udc24suffix"
+  },
+  {
+    "cp": "U+E0025",
+    "text": "prefix\udb40\udc25suffix"
+  },
+  {
+    "cp": "U+E0026",
+    "text": "prefix\udb40\udc26suffix"
+  },
+  {
+    "cp": "U+E0027",
+    "text": "prefix\udb40\udc27suffix"
+  },
+  {
+    "cp": "U+E0028",
+    "text": "prefix\udb40\udc28suffix"
+  },
+  {
+    "cp": "U+E0029",
+    "text": "prefix\udb40\udc29suffix"
+  },
+  {
+    "cp": "U+E002A",
+    "text": "prefix\udb40\udc2asuffix"
+  },
+  {
+    "cp": "U+E002B",
+    "text": "prefix\udb40\udc2bsuffix"
+  },
+  {
+    "cp": "U+E002C",
+    "text": "prefix\udb40\udc2csuffix"
+  },
+  {
+    "cp": "U+E002D",
+    "text": "prefix\udb40\udc2dsuffix"
+  },
+  {
+    "cp": "U+E002E",
+    "text": "prefix\udb40\udc2esuffix"
+  },
+  {
+    "cp": "U+E002F",
+    "text": "prefix\udb40\udc2fsuffix"
+  },
+  {
+    "cp": "U+E0030",
+    "text": "prefix\udb40\udc30suffix"
+  },
+  {
+    "cp": "U+E0031",
+    "text": "prefix\udb40\udc31suffix"
+  },
+  {
+    "cp": "U+E0032",
+    "text": "prefix\udb40\udc32suffix"
+  },
+  {
+    "cp": "U+E0033",
+    "text": "prefix\udb40\udc33suffix"
+  },
+  {
+    "cp": "U+E0034",
+    "text": "prefix\udb40\udc34suffix"
+  },
+  {
+    "cp": "U+E0035",
+    "text": "prefix\udb40\udc35suffix"
+  },
+  {
+    "cp": "U+E0036",
+    "text": "prefix\udb40\udc36suffix"
+  },
+  {
+    "cp": "U+E0037",
+    "text": "prefix\udb40\udc37suffix"
+  },
+  {
+    "cp": "U+E0038",
+    "text": "prefix\udb40\udc38suffix"
+  },
+  {
+    "cp": "U+E0039",
+    "text": "prefix\udb40\udc39suffix"
+  },
+  {
+    "cp": "U+E003A",
+    "text": "prefix\udb40\udc3asuffix"
+  },
+  {
+    "cp": "U+E003B",
+    "text": "prefix\udb40\udc3bsuffix"
+  },
+  {
+    "cp": "U+E003C",
+    "text": "prefix\udb40\udc3csuffix"
+  },
+  {
+    "cp": "U+E003D",
+    "text": "prefix\udb40\udc3dsuffix"
+  },
+  {
+    "cp": "U+E003E",
+    "text": "prefix\udb40\udc3esuffix"
+  },
+  {
+    "cp": "U+E003F",
+    "text": "prefix\udb40\udc3fsuffix"
+  },
+  {
+    "cp": "U+E0040",
+    "text": "prefix\udb40\udc40suffix"
+  },
+  {
+    "cp": "U+E0041",
+    "text": "prefix\udb40\udc41suffix"
+  },
+  {
+    "cp": "U+E0042",
+    "text": "prefix\udb40\udc42suffix"
+  },
+  {
+    "cp": "U+E0043",
+    "text": "prefix\udb40\udc43suffix"
+  },
+  {
+    "cp": "U+E0044",
+    "text": "prefix\udb40\udc44suffix"
+  },
+  {
+    "cp": "U+E0045",
+    "text": "prefix\udb40\udc45suffix"
+  },
+  {
+    "cp": "U+E0046",
+    "text": "prefix\udb40\udc46suffix"
+  },
+  {
+    "cp": "U+E0047",
+    "text": "prefix\udb40\udc47suffix"
+  },
+  {
+    "cp": "U+E0048",
+    "text": "prefix\udb40\udc48suffix"
+  },
+  {
+    "cp": "U+E0049",
+    "text": "prefix\udb40\udc49suffix"
+  },
+  {
+    "cp": "U+E004A",
+    "text": "prefix\udb40\udc4asuffix"
+  },
+  {
+    "cp": "U+E004B",
+    "text": "prefix\udb40\udc4bsuffix"
+  },
+  {
+    "cp": "U+E004C",
+    "text": "prefix\udb40\udc4csuffix"
+  },
+  {
+    "cp": "U+E004D",
+    "text": "prefix\udb40\udc4dsuffix"
+  },
+  {
+    "cp": "U+E004E",
+    "text": "prefix\udb40\udc4esuffix"
+  },
+  {
+    "cp": "U+E004F",
+    "text": "prefix\udb40\udc4fsuffix"
+  },
+  {
+    "cp": "U+E0050",
+    "text": "prefix\udb40\udc50suffix"
+  },
+  {
+    "cp": "U+E0051",
+    "text": "prefix\udb40\udc51suffix"
+  },
+  {
+    "cp": "U+E0052",
+    "text": "prefix\udb40\udc52suffix"
+  },
+  {
+    "cp": "U+E0053",
+    "text": "prefix\udb40\udc53suffix"
+  },
+  {
+    "cp": "U+E0054",
+    "text": "prefix\udb40\udc54suffix"
+  },
+  {
+    "cp": "U+E0055",
+    "text": "prefix\udb40\udc55suffix"
+  },
+  {
+    "cp": "U+E0056",
+    "text": "prefix\udb40\udc56suffix"
+  },
+  {
+    "cp": "U+E0057",
+    "text": "prefix\udb40\udc57suffix"
+  },
+  {
+    "cp": "U+E0058",
+    "text": "prefix\udb40\udc58suffix"
+  },
+  {
+    "cp": "U+E0059",
+    "text": "prefix\udb40\udc59suffix"
+  },
+  {
+    "cp": "U+E005A",
+    "text": "prefix\udb40\udc5asuffix"
+  },
+  {
+    "cp": "U+E005B",
+    "text": "prefix\udb40\udc5bsuffix"
+  },
+  {
+    "cp": "U+E005C",
+    "text": "prefix\udb40\udc5csuffix"
+  },
+  {
+    "cp": "U+E005D",
+    "text": "prefix\udb40\udc5dsuffix"
+  },
+  {
+    "cp": "U+E005E",
+    "text": "prefix\udb40\udc5esuffix"
+  },
+  {
+    "cp": "U+E005F",
+    "text": "prefix\udb40\udc5fsuffix"
+  },
+  {
+    "cp": "U+E0060",
+    "text": "prefix\udb40\udc60suffix"
+  },
+  {
+    "cp": "U+E0061",
+    "text": "prefix\udb40\udc61suffix"
+  },
+  {
+    "cp": "U+E0062",
+    "text": "prefix\udb40\udc62suffix"
+  },
+  {
+    "cp": "U+E0063",
+    "text": "prefix\udb40\udc63suffix"
+  },
+  {
+    "cp": "U+E0064",
+    "text": "prefix\udb40\udc64suffix"
+  },
+  {
+    "cp": "U+E0065",
+    "text": "prefix\udb40\udc65suffix"
+  },
+  {
+    "cp": "U+E0066",
+    "text": "prefix\udb40\udc66suffix"
+  },
+  {
+    "cp": "U+E0067",
+    "text": "prefix\udb40\udc67suffix"
+  },
+  {
+    "cp": "U+E0068",
+    "text": "prefix\udb40\udc68suffix"
+  },
+  {
+    "cp": "U+E0069",
+    "text": "prefix\udb40\udc69suffix"
+  },
+  {
+    "cp": "U+E006A",
+    "text": "prefix\udb40\udc6asuffix"
+  },
+  {
+    "cp": "U+E006B",
+    "text": "prefix\udb40\udc6bsuffix"
+  },
+  {
+    "cp": "U+E006C",
+    "text": "prefix\udb40\udc6csuffix"
+  },
+  {
+    "cp": "U+E006D",
+    "text": "prefix\udb40\udc6dsuffix"
+  },
+  {
+    "cp": "U+E006E",
+    "text": "prefix\udb40\udc6esuffix"
+  },
+  {
+    "cp": "U+E006F",
+    "text": "prefix\udb40\udc6fsuffix"
+  },
+  {
+    "cp": "U+E0070",
+    "text": "prefix\udb40\udc70suffix"
+  },
+  {
+    "cp": "U+E0071",
+    "text": "prefix\udb40\udc71suffix"
+  },
+  {
+    "cp": "U+E0072",
+    "text": "prefix\udb40\udc72suffix"
+  },
+  {
+    "cp": "U+E0073",
+    "text": "prefix\udb40\udc73suffix"
+  },
+  {
+    "cp": "U+E0074",
+    "text": "prefix\udb40\udc74suffix"
+  },
+  {
+    "cp": "U+E0075",
+    "text": "prefix\udb40\udc75suffix"
+  },
+  {
+    "cp": "U+E0076",
+    "text": "prefix\udb40\udc76suffix"
+  },
+  {
+    "cp": "U+E0077",
+    "text": "prefix\udb40\udc77suffix"
+  },
+  {
+    "cp": "U+E0078",
+    "text": "prefix\udb40\udc78suffix"
+  },
+  {
+    "cp": "U+E0079",
+    "text": "prefix\udb40\udc79suffix"
+  },
+  {
+    "cp": "U+E007A",
+    "text": "prefix\udb40\udc7asuffix"
+  },
+  {
+    "cp": "U+E007B",
+    "text": "prefix\udb40\udc7bsuffix"
+  },
+  {
+    "cp": "U+E007C",
+    "text": "prefix\udb40\udc7csuffix"
+  },
+  {
+    "cp": "U+E007D",
+    "text": "prefix\udb40\udc7dsuffix"
+  },
+  {
+    "cp": "U+E007E",
+    "text": "prefix\udb40\udc7esuffix"
+  },
+  {
+    "cp": "U+E007F",
+    "text": "prefix\udb40\udc7fsuffix"
+  },
+  {
+    "cp": "U+E0100",
+    "text": "prefix\udb40\udd00suffix"
+  },
+  {
+    "cp": "U+E0101",
+    "text": "prefix\udb40\udd01suffix"
+  },
+  {
+    "cp": "U+E0102",
+    "text": "prefix\udb40\udd02suffix"
+  },
+  {
+    "cp": "U+E0103",
+    "text": "prefix\udb40\udd03suffix"
+  },
+  {
+    "cp": "U+E0104",
+    "text": "prefix\udb40\udd04suffix"
+  },
+  {
+    "cp": "U+E0105",
+    "text": "prefix\udb40\udd05suffix"
+  },
+  {
+    "cp": "U+E0106",
+    "text": "prefix\udb40\udd06suffix"
+  },
+  {
+    "cp": "U+E0107",
+    "text": "prefix\udb40\udd07suffix"
+  },
+  {
+    "cp": "U+E0108",
+    "text": "prefix\udb40\udd08suffix"
+  },
+  {
+    "cp": "U+E0109",
+    "text": "prefix\udb40\udd09suffix"
+  },
+  {
+    "cp": "U+E010A",
+    "text": "prefix\udb40\udd0asuffix"
+  },
+  {
+    "cp": "U+E010B",
+    "text": "prefix\udb40\udd0bsuffix"
+  },
+  {
+    "cp": "U+E010C",
+    "text": "prefix\udb40\udd0csuffix"
+  },
+  {
+    "cp": "U+E010D",
+    "text": "prefix\udb40\udd0dsuffix"
+  },
+  {
+    "cp": "U+E010E",
+    "text": "prefix\udb40\udd0esuffix"
+  },
+  {
+    "cp": "U+E010F",
+    "text": "prefix\udb40\udd0fsuffix"
+  },
+  {
+    "cp": "U+E0110",
+    "text": "prefix\udb40\udd10suffix"
+  },
+  {
+    "cp": "U+E0111",
+    "text": "prefix\udb40\udd11suffix"
+  },
+  {
+    "cp": "U+E0112",
+    "text": "prefix\udb40\udd12suffix"
+  },
+  {
+    "cp": "U+E0113",
+    "text": "prefix\udb40\udd13suffix"
+  },
+  {
+    "cp": "U+E0114",
+    "text": "prefix\udb40\udd14suffix"
+  },
+  {
+    "cp": "U+E0115",
+    "text": "prefix\udb40\udd15suffix"
+  },
+  {
+    "cp": "U+E0116",
+    "text": "prefix\udb40\udd16suffix"
+  },
+  {
+    "cp": "U+E0117",
+    "text": "prefix\udb40\udd17suffix"
+  },
+  {
+    "cp": "U+E0118",
+    "text": "prefix\udb40\udd18suffix"
+  },
+  {
+    "cp": "U+E0119",
+    "text": "prefix\udb40\udd19suffix"
+  },
+  {
+    "cp": "U+E011A",
+    "text": "prefix\udb40\udd1asuffix"
+  },
+  {
+    "cp": "U+E011B",
+    "text": "prefix\udb40\udd1bsuffix"
+  },
+  {
+    "cp": "U+E011C",
+    "text": "prefix\udb40\udd1csuffix"
+  },
+  {
+    "cp": "U+E011D",
+    "text": "prefix\udb40\udd1dsuffix"
+  },
+  {
+    "cp": "U+E011E",
+    "text": "prefix\udb40\udd1esuffix"
+  },
+  {
+    "cp": "U+E011F",
+    "text": "prefix\udb40\udd1fsuffix"
+  },
+  {
+    "cp": "U+E0120",
+    "text": "prefix\udb40\udd20suffix"
+  },
+  {
+    "cp": "U+E0121",
+    "text": "prefix\udb40\udd21suffix"
+  },
+  {
+    "cp": "U+E0122",
+    "text": "prefix\udb40\udd22suffix"
+  },
+  {
+    "cp": "U+E0123",
+    "text": "prefix\udb40\udd23suffix"
+  },
+  {
+    "cp": "U+E0124",
+    "text": "prefix\udb40\udd24suffix"
+  },
+  {
+    "cp": "U+E0125",
+    "text": "prefix\udb40\udd25suffix"
+  },
+  {
+    "cp": "U+E0126",
+    "text": "prefix\udb40\udd26suffix"
+  },
+  {
+    "cp": "U+E0127",
+    "text": "prefix\udb40\udd27suffix"
+  },
+  {
+    "cp": "U+E0128",
+    "text": "prefix\udb40\udd28suffix"
+  },
+  {
+    "cp": "U+E0129",
+    "text": "prefix\udb40\udd29suffix"
+  },
+  {
+    "cp": "U+E012A",
+    "text": "prefix\udb40\udd2asuffix"
+  },
+  {
+    "cp": "U+E012B",
+    "text": "prefix\udb40\udd2bsuffix"
+  },
+  {
+    "cp": "U+E012C",
+    "text": "prefix\udb40\udd2csuffix"
+  },
+  {
+    "cp": "U+E012D",
+    "text": "prefix\udb40\udd2dsuffix"
+  },
+  {
+    "cp": "U+E012E",
+    "text": "prefix\udb40\udd2esuffix"
+  },
+  {
+    "cp": "U+E012F",
+    "text": "prefix\udb40\udd2fsuffix"
+  },
+  {
+    "cp": "U+E0130",
+    "text": "prefix\udb40\udd30suffix"
+  },
+  {
+    "cp": "U+E0131",
+    "text": "prefix\udb40\udd31suffix"
+  },
+  {
+    "cp": "U+E0132",
+    "text": "prefix\udb40\udd32suffix"
+  },
+  {
+    "cp": "U+E0133",
+    "text": "prefix\udb40\udd33suffix"
+  },
+  {
+    "cp": "U+E0134",
+    "text": "prefix\udb40\udd34suffix"
+  },
+  {
+    "cp": "U+E0135",
+    "text": "prefix\udb40\udd35suffix"
+  },
+  {
+    "cp": "U+E0136",
+    "text": "prefix\udb40\udd36suffix"
+  },
+  {
+    "cp": "U+E0137",
+    "text": "prefix\udb40\udd37suffix"
+  },
+  {
+    "cp": "U+E0138",
+    "text": "prefix\udb40\udd38suffix"
+  },
+  {
+    "cp": "U+E0139",
+    "text": "prefix\udb40\udd39suffix"
+  },
+  {
+    "cp": "U+E013A",
+    "text": "prefix\udb40\udd3asuffix"
+  },
+  {
+    "cp": "U+E013B",
+    "text": "prefix\udb40\udd3bsuffix"
+  },
+  {
+    "cp": "U+E013C",
+    "text": "prefix\udb40\udd3csuffix"
+  },
+  {
+    "cp": "U+E013D",
+    "text": "prefix\udb40\udd3dsuffix"
+  },
+  {
+    "cp": "U+E013E",
+    "text": "prefix\udb40\udd3esuffix"
+  },
+  {
+    "cp": "U+E013F",
+    "text": "prefix\udb40\udd3fsuffix"
+  },
+  {
+    "cp": "U+E0140",
+    "text": "prefix\udb40\udd40suffix"
+  },
+  {
+    "cp": "U+E0141",
+    "text": "prefix\udb40\udd41suffix"
+  },
+  {
+    "cp": "U+E0142",
+    "text": "prefix\udb40\udd42suffix"
+  },
+  {
+    "cp": "U+E0143",
+    "text": "prefix\udb40\udd43suffix"
+  },
+  {
+    "cp": "U+E0144",
+    "text": "prefix\udb40\udd44suffix"
+  },
+  {
+    "cp": "U+E0145",
+    "text": "prefix\udb40\udd45suffix"
+  },
+  {
+    "cp": "U+E0146",
+    "text": "prefix\udb40\udd46suffix"
+  },
+  {
+    "cp": "U+E0147",
+    "text": "prefix\udb40\udd47suffix"
+  },
+  {
+    "cp": "U+E0148",
+    "text": "prefix\udb40\udd48suffix"
+  },
+  {
+    "cp": "U+E0149",
+    "text": "prefix\udb40\udd49suffix"
+  },
+  {
+    "cp": "U+E014A",
+    "text": "prefix\udb40\udd4asuffix"
+  },
+  {
+    "cp": "U+E014B",
+    "text": "prefix\udb40\udd4bsuffix"
+  },
+  {
+    "cp": "U+E014C",
+    "text": "prefix\udb40\udd4csuffix"
+  },
+  {
+    "cp": "U+E014D",
+    "text": "prefix\udb40\udd4dsuffix"
+  },
+  {
+    "cp": "U+E014E",
+    "text": "prefix\udb40\udd4esuffix"
+  },
+  {
+    "cp": "U+E014F",
+    "text": "prefix\udb40\udd4fsuffix"
+  },
+  {
+    "cp": "U+E0150",
+    "text": "prefix\udb40\udd50suffix"
+  },
+  {
+    "cp": "U+E0151",
+    "text": "prefix\udb40\udd51suffix"
+  },
+  {
+    "cp": "U+E0152",
+    "text": "prefix\udb40\udd52suffix"
+  },
+  {
+    "cp": "U+E0153",
+    "text": "prefix\udb40\udd53suffix"
+  },
+  {
+    "cp": "U+E0154",
+    "text": "prefix\udb40\udd54suffix"
+  },
+  {
+    "cp": "U+E0155",
+    "text": "prefix\udb40\udd55suffix"
+  },
+  {
+    "cp": "U+E0156",
+    "text": "prefix\udb40\udd56suffix"
+  },
+  {
+    "cp": "U+E0157",
+    "text": "prefix\udb40\udd57suffix"
+  },
+  {
+    "cp": "U+E0158",
+    "text": "prefix\udb40\udd58suffix"
+  },
+  {
+    "cp": "U+E0159",
+    "text": "prefix\udb40\udd59suffix"
+  },
+  {
+    "cp": "U+E015A",
+    "text": "prefix\udb40\udd5asuffix"
+  },
+  {
+    "cp": "U+E015B",
+    "text": "prefix\udb40\udd5bsuffix"
+  },
+  {
+    "cp": "U+E015C",
+    "text": "prefix\udb40\udd5csuffix"
+  },
+  {
+    "cp": "U+E015D",
+    "text": "prefix\udb40\udd5dsuffix"
+  },
+  {
+    "cp": "U+E015E",
+    "text": "prefix\udb40\udd5esuffix"
+  },
+  {
+    "cp": "U+E015F",
+    "text": "prefix\udb40\udd5fsuffix"
+  },
+  {
+    "cp": "U+E0160",
+    "text": "prefix\udb40\udd60suffix"
+  },
+  {
+    "cp": "U+E0161",
+    "text": "prefix\udb40\udd61suffix"
+  },
+  {
+    "cp": "U+E0162",
+    "text": "prefix\udb40\udd62suffix"
+  },
+  {
+    "cp": "U+E0163",
+    "text": "prefix\udb40\udd63suffix"
+  },
+  {
+    "cp": "U+E0164",
+    "text": "prefix\udb40\udd64suffix"
+  },
+  {
+    "cp": "U+E0165",
+    "text": "prefix\udb40\udd65suffix"
+  },
+  {
+    "cp": "U+E0166",
+    "text": "prefix\udb40\udd66suffix"
+  },
+  {
+    "cp": "U+E0167",
+    "text": "prefix\udb40\udd67suffix"
+  },
+  {
+    "cp": "U+E0168",
+    "text": "prefix\udb40\udd68suffix"
+  },
+  {
+    "cp": "U+E0169",
+    "text": "prefix\udb40\udd69suffix"
+  },
+  {
+    "cp": "U+E016A",
+    "text": "prefix\udb40\udd6asuffix"
+  },
+  {
+    "cp": "U+E016B",
+    "text": "prefix\udb40\udd6bsuffix"
+  },
+  {
+    "cp": "U+E016C",
+    "text": "prefix\udb40\udd6csuffix"
+  },
+  {
+    "cp": "U+E016D",
+    "text": "prefix\udb40\udd6dsuffix"
+  },
+  {
+    "cp": "U+E016E",
+    "text": "prefix\udb40\udd6esuffix"
+  },
+  {
+    "cp": "U+E016F",
+    "text": "prefix\udb40\udd6fsuffix"
+  },
+  {
+    "cp": "U+E0170",
+    "text": "prefix\udb40\udd70suffix"
+  },
+  {
+    "cp": "U+E0171",
+    "text": "prefix\udb40\udd71suffix"
+  },
+  {
+    "cp": "U+E0172",
+    "text": "prefix\udb40\udd72suffix"
+  },
+  {
+    "cp": "U+E0173",
+    "text": "prefix\udb40\udd73suffix"
+  },
+  {
+    "cp": "U+E0174",
+    "text": "prefix\udb40\udd74suffix"
+  },
+  {
+    "cp": "U+E0175",
+    "text": "prefix\udb40\udd75suffix"
+  },
+  {
+    "cp": "U+E0176",
+    "text": "prefix\udb40\udd76suffix"
+  },
+  {
+    "cp": "U+E0177",
+    "text": "prefix\udb40\udd77suffix"
+  },
+  {
+    "cp": "U+E0178",
+    "text": "prefix\udb40\udd78suffix"
+  },
+  {
+    "cp": "U+E0179",
+    "text": "prefix\udb40\udd79suffix"
+  },
+  {
+    "cp": "U+E017A",
+    "text": "prefix\udb40\udd7asuffix"
+  },
+  {
+    "cp": "U+E017B",
+    "text": "prefix\udb40\udd7bsuffix"
+  },
+  {
+    "cp": "U+E017C",
+    "text": "prefix\udb40\udd7csuffix"
+  },
+  {
+    "cp": "U+E017D",
+    "text": "prefix\udb40\udd7dsuffix"
+  },
+  {
+    "cp": "U+E017E",
+    "text": "prefix\udb40\udd7esuffix"
+  },
+  {
+    "cp": "U+E017F",
+    "text": "prefix\udb40\udd7fsuffix"
+  },
+  {
+    "cp": "U+E0180",
+    "text": "prefix\udb40\udd80suffix"
+  },
+  {
+    "cp": "U+E0181",
+    "text": "prefix\udb40\udd81suffix"
+  },
+  {
+    "cp": "U+E0182",
+    "text": "prefix\udb40\udd82suffix"
+  },
+  {
+    "cp": "U+E0183",
+    "text": "prefix\udb40\udd83suffix"
+  },
+  {
+    "cp": "U+E0184",
+    "text": "prefix\udb40\udd84suffix"
+  },
+  {
+    "cp": "U+E0185",
+    "text": "prefix\udb40\udd85suffix"
+  },
+  {
+    "cp": "U+E0186",
+    "text": "prefix\udb40\udd86suffix"
+  },
+  {
+    "cp": "U+E0187",
+    "text": "prefix\udb40\udd87suffix"
+  },
+  {
+    "cp": "U+E0188",
+    "text": "prefix\udb40\udd88suffix"
+  },
+  {
+    "cp": "U+E0189",
+    "text": "prefix\udb40\udd89suffix"
+  },
+  {
+    "cp": "U+E018A",
+    "text": "prefix\udb40\udd8asuffix"
+  },
+  {
+    "cp": "U+E018B",
+    "text": "prefix\udb40\udd8bsuffix"
+  },
+  {
+    "cp": "U+E018C",
+    "text": "prefix\udb40\udd8csuffix"
+  },
+  {
+    "cp": "U+E018D",
+    "text": "prefix\udb40\udd8dsuffix"
+  },
+  {
+    "cp": "U+E018E",
+    "text": "prefix\udb40\udd8esuffix"
+  },
+  {
+    "cp": "U+E018F",
+    "text": "prefix\udb40\udd8fsuffix"
+  },
+  {
+    "cp": "U+E0190",
+    "text": "prefix\udb40\udd90suffix"
+  },
+  {
+    "cp": "U+E0191",
+    "text": "prefix\udb40\udd91suffix"
+  },
+  {
+    "cp": "U+E0192",
+    "text": "prefix\udb40\udd92suffix"
+  },
+  {
+    "cp": "U+E0193",
+    "text": "prefix\udb40\udd93suffix"
+  },
+  {
+    "cp": "U+E0194",
+    "text": "prefix\udb40\udd94suffix"
+  },
+  {
+    "cp": "U+E0195",
+    "text": "prefix\udb40\udd95suffix"
+  },
+  {
+    "cp": "U+E0196",
+    "text": "prefix\udb40\udd96suffix"
+  },
+  {
+    "cp": "U+E0197",
+    "text": "prefix\udb40\udd97suffix"
+  },
+  {
+    "cp": "U+E0198",
+    "text": "prefix\udb40\udd98suffix"
+  },
+  {
+    "cp": "U+E0199",
+    "text": "prefix\udb40\udd99suffix"
+  },
+  {
+    "cp": "U+E019A",
+    "text": "prefix\udb40\udd9asuffix"
+  },
+  {
+    "cp": "U+E019B",
+    "text": "prefix\udb40\udd9bsuffix"
+  },
+  {
+    "cp": "U+E019C",
+    "text": "prefix\udb40\udd9csuffix"
+  },
+  {
+    "cp": "U+E019D",
+    "text": "prefix\udb40\udd9dsuffix"
+  },
+  {
+    "cp": "U+E019E",
+    "text": "prefix\udb40\udd9esuffix"
+  },
+  {
+    "cp": "U+E019F",
+    "text": "prefix\udb40\udd9fsuffix"
+  },
+  {
+    "cp": "U+E01A0",
+    "text": "prefix\udb40\udda0suffix"
+  },
+  {
+    "cp": "U+E01A1",
+    "text": "prefix\udb40\udda1suffix"
+  },
+  {
+    "cp": "U+E01A2",
+    "text": "prefix\udb40\udda2suffix"
+  },
+  {
+    "cp": "U+E01A3",
+    "text": "prefix\udb40\udda3suffix"
+  },
+  {
+    "cp": "U+E01A4",
+    "text": "prefix\udb40\udda4suffix"
+  },
+  {
+    "cp": "U+E01A5",
+    "text": "prefix\udb40\udda5suffix"
+  },
+  {
+    "cp": "U+E01A6",
+    "text": "prefix\udb40\udda6suffix"
+  },
+  {
+    "cp": "U+E01A7",
+    "text": "prefix\udb40\udda7suffix"
+  },
+  {
+    "cp": "U+E01A8",
+    "text": "prefix\udb40\udda8suffix"
+  },
+  {
+    "cp": "U+E01A9",
+    "text": "prefix\udb40\udda9suffix"
+  },
+  {
+    "cp": "U+E01AA",
+    "text": "prefix\udb40\uddaasuffix"
+  },
+  {
+    "cp": "U+E01AB",
+    "text": "prefix\udb40\uddabsuffix"
+  },
+  {
+    "cp": "U+E01AC",
+    "text": "prefix\udb40\uddacsuffix"
+  },
+  {
+    "cp": "U+E01AD",
+    "text": "prefix\udb40\uddadsuffix"
+  },
+  {
+    "cp": "U+E01AE",
+    "text": "prefix\udb40\uddaesuffix"
+  },
+  {
+    "cp": "U+E01AF",
+    "text": "prefix\udb40\uddafsuffix"
+  },
+  {
+    "cp": "U+E01B0",
+    "text": "prefix\udb40\uddb0suffix"
+  },
+  {
+    "cp": "U+E01B1",
+    "text": "prefix\udb40\uddb1suffix"
+  },
+  {
+    "cp": "U+E01B2",
+    "text": "prefix\udb40\uddb2suffix"
+  },
+  {
+    "cp": "U+E01B3",
+    "text": "prefix\udb40\uddb3suffix"
+  },
+  {
+    "cp": "U+E01B4",
+    "text": "prefix\udb40\uddb4suffix"
+  },
+  {
+    "cp": "U+E01B5",
+    "text": "prefix\udb40\uddb5suffix"
+  },
+  {
+    "cp": "U+E01B6",
+    "text": "prefix\udb40\uddb6suffix"
+  },
+  {
+    "cp": "U+E01B7",
+    "text": "prefix\udb40\uddb7suffix"
+  },
+  {
+    "cp": "U+E01B8",
+    "text": "prefix\udb40\uddb8suffix"
+  },
+  {
+    "cp": "U+E01B9",
+    "text": "prefix\udb40\uddb9suffix"
+  },
+  {
+    "cp": "U+E01BA",
+    "text": "prefix\udb40\uddbasuffix"
+  },
+  {
+    "cp": "U+E01BB",
+    "text": "prefix\udb40\uddbbsuffix"
+  },
+  {
+    "cp": "U+E01BC",
+    "text": "prefix\udb40\uddbcsuffix"
+  },
+  {
+    "cp": "U+E01BD",
+    "text": "prefix\udb40\uddbdsuffix"
+  },
+  {
+    "cp": "U+E01BE",
+    "text": "prefix\udb40\uddbesuffix"
+  },
+  {
+    "cp": "U+E01BF",
+    "text": "prefix\udb40\uddbfsuffix"
+  },
+  {
+    "cp": "U+E01C0",
+    "text": "prefix\udb40\uddc0suffix"
+  },
+  {
+    "cp": "U+E01C1",
+    "text": "prefix\udb40\uddc1suffix"
+  },
+  {
+    "cp": "U+E01C2",
+    "text": "prefix\udb40\uddc2suffix"
+  },
+  {
+    "cp": "U+E01C3",
+    "text": "prefix\udb40\uddc3suffix"
+  },
+  {
+    "cp": "U+E01C4",
+    "text": "prefix\udb40\uddc4suffix"
+  },
+  {
+    "cp": "U+E01C5",
+    "text": "prefix\udb40\uddc5suffix"
+  },
+  {
+    "cp": "U+E01C6",
+    "text": "prefix\udb40\uddc6suffix"
+  },
+  {
+    "cp": "U+E01C7",
+    "text": "prefix\udb40\uddc7suffix"
+  },
+  {
+    "cp": "U+E01C8",
+    "text": "prefix\udb40\uddc8suffix"
+  },
+  {
+    "cp": "U+E01C9",
+    "text": "prefix\udb40\uddc9suffix"
+  },
+  {
+    "cp": "U+E01CA",
+    "text": "prefix\udb40\uddcasuffix"
+  },
+  {
+    "cp": "U+E01CB",
+    "text": "prefix\udb40\uddcbsuffix"
+  },
+  {
+    "cp": "U+E01CC",
+    "text": "prefix\udb40\uddccsuffix"
+  },
+  {
+    "cp": "U+E01CD",
+    "text": "prefix\udb40\uddcdsuffix"
+  },
+  {
+    "cp": "U+E01CE",
+    "text": "prefix\udb40\uddcesuffix"
+  },
+  {
+    "cp": "U+E01CF",
+    "text": "prefix\udb40\uddcfsuffix"
+  },
+  {
+    "cp": "U+E01D0",
+    "text": "prefix\udb40\uddd0suffix"
+  },
+  {
+    "cp": "U+E01D1",
+    "text": "prefix\udb40\uddd1suffix"
+  },
+  {
+    "cp": "U+E01D2",
+    "text": "prefix\udb40\uddd2suffix"
+  },
+  {
+    "cp": "U+E01D3",
+    "text": "prefix\udb40\uddd3suffix"
+  },
+  {
+    "cp": "U+E01D4",
+    "text": "prefix\udb40\uddd4suffix"
+  },
+  {
+    "cp": "U+E01D5",
+    "text": "prefix\udb40\uddd5suffix"
+  },
+  {
+    "cp": "U+E01D6",
+    "text": "prefix\udb40\uddd6suffix"
+  },
+  {
+    "cp": "U+E01D7",
+    "text": "prefix\udb40\uddd7suffix"
+  },
+  {
+    "cp": "U+E01D8",
+    "text": "prefix\udb40\uddd8suffix"
+  },
+  {
+    "cp": "U+E01D9",
+    "text": "prefix\udb40\uddd9suffix"
+  },
+  {
+    "cp": "U+E01DA",
+    "text": "prefix\udb40\udddasuffix"
+  },
+  {
+    "cp": "U+E01DB",
+    "text": "prefix\udb40\udddbsuffix"
+  },
+  {
+    "cp": "U+E01DC",
+    "text": "prefix\udb40\udddcsuffix"
+  },
+  {
+    "cp": "U+E01DD",
+    "text": "prefix\udb40\uddddsuffix"
+  },
+  {
+    "cp": "U+E01DE",
+    "text": "prefix\udb40\udddesuffix"
+  },
+  {
+    "cp": "U+E01DF",
+    "text": "prefix\udb40\udddfsuffix"
+  },
+  {
+    "cp": "U+E01E0",
+    "text": "prefix\udb40\udde0suffix"
+  },
+  {
+    "cp": "U+E01E1",
+    "text": "prefix\udb40\udde1suffix"
+  },
+  {
+    "cp": "U+E01E2",
+    "text": "prefix\udb40\udde2suffix"
+  },
+  {
+    "cp": "U+E01E3",
+    "text": "prefix\udb40\udde3suffix"
+  },
+  {
+    "cp": "U+E01E4",
+    "text": "prefix\udb40\udde4suffix"
+  },
+  {
+    "cp": "U+E01E5",
+    "text": "prefix\udb40\udde5suffix"
+  },
+  {
+    "cp": "U+E01E6",
+    "text": "prefix\udb40\udde6suffix"
+  },
+  {
+    "cp": "U+E01E7",
+    "text": "prefix\udb40\udde7suffix"
+  },
+  {
+    "cp": "U+E01E8",
+    "text": "prefix\udb40\udde8suffix"
+  },
+  {
+    "cp": "U+E01E9",
+    "text": "prefix\udb40\udde9suffix"
+  },
+  {
+    "cp": "U+E01EA",
+    "text": "prefix\udb40\uddeasuffix"
+  },
+  {
+    "cp": "U+E01EB",
+    "text": "prefix\udb40\uddebsuffix"
+  },
+  {
+    "cp": "U+E01EC",
+    "text": "prefix\udb40\uddecsuffix"
+  },
+  {
+    "cp": "U+E01ED",
+    "text": "prefix\udb40\uddedsuffix"
+  },
+  {
+    "cp": "U+E01EE",
+    "text": "prefix\udb40\uddeesuffix"
+  },
+  {
+    "cp": "U+E01EF",
+    "text": "prefix\udb40\uddefsuffix"
+  }
+]
