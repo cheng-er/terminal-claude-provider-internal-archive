@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import syncFs from 'node:fs';
+import {createHash} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -113,9 +115,85 @@ for(const field of ['program','prefixArgs']){
 test('a successful method return without an authorized wire cannot settle admission',async t=>{
   const f=await fixture(t);
   await fs.appendFile(f.clientModule,'\nDaemonClient.prototype.sendAgentMessage=async function(){return {deliveryStatus:"queued"};};');
-  const result=await runObservedNativeCli(f.options);
-  assert.equal(result.code,1);
-  assert.equal(result.error.code,'NATIVE_SEND_RESULT_UNKNOWN');
-  assert.equal(result.receipt.result,'not-started');
+  await unknownAndSealed(f,'调用了发送，但没观察到授权请求');
   await assert.rejects(()=>fs.stat(f.marker),{code:'ENOENT'});
+});
+
+async function unknownAndSealed(f,message){
+  await assert.rejects(()=>runObservedNativeCli(f.options),error=>{
+    assert.equal(error.code,'NATIVE_SEND_RESULT_UNKNOWN');
+    assert.ok(error.message.includes(message),error.message);
+    assert.doesNotMatch(error.message,/CLI not started/);
+    assert.equal(error.receipt.phase,'unknown');
+    return true;
+  });
+  await assert.rejects(()=>runObservedNativeCli(f.options),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
+  assert.equal(nativeRunStatus(f.context).length,1);
+}
+
+for(const mode of ['invoked','no-request','argument-error']){
+  test('an unconfirmed '+mode+' delivery seals the first attempt',async t=>{
+    const f=await fixture(t),{pin}=f.options;
+    const marker=JSON.stringify(f.marker);
+    const stub="import fs from 'node:fs';import {createHostClient} from './fixture-host.mjs';fs.appendFileSync("+marker+",'one\\n');";
+    const call="await createHostClient().sendAgentMessage('target','local');";
+    await fs.writeFile(pin.cliEntry,stub+(mode==='invoked'?call:mode==='argument-error'?"throw Error('invalid local argument');":''));
+    if(mode==='invoked')await fs.appendFile(f.clientModule,'\nDaemonClient.prototype.sendAgentMessage=async function(){return {};};');
+    await unknownAndSealed(f,mode==='invoked'?'调用了发送，但没观察到授权请求':'go 以后根本没调用被挂钩的发送方法');
+    assert.equal(await fs.readFile(f.marker,'utf8'),'one\n');
+  });
+}
+
+test('non-callable methods fail with the structural reason',async t=>{
+  const f=await fixture(t),file=path.join(f.directory,'stderr');
+  const log=await fs.open(file,'w');
+  try{
+    f.options.stdio=['ignore','ignore',log.fd];
+    await fs.appendFile(f.clientModule,'\nDaemonClient.prototype.waitForFinish=null;');
+    await refused(f,'NATIVE_CLI_START_FAILED');
+    assert.match(await fs.readFile(file,'utf8'),/Pinned method missing/);
+  }finally{await log.close();}
+});
+
+test('diagnostic capture returns null when a sampled method is no longer callable',async t=>{
+  const f=await fixture(t),{pin}=f.options;
+  await fs.appendFile(f.clientModule,'\nDaemonClient.prototype.close=function(){DaemonClient.prototype.waitForFinish=null;};');
+  const fresh=await captureNativeCliPin({...pin,args:pin.prefixArgs,files:[pin.cliEntry]});
+  assert.equal(fresh.methods.waitForFinish,null);
+});
+
+test('one pin enforces additional owned bytes while reporting official changes',async t=>{
+  const f=await fixture(t),own=path.join(f.directory,'plugin');
+  await fs.mkdir(own);
+  for(const file of ['native-cli-admission.mjs','native-run-guard.mjs','terminal-lease.mjs']){
+    await fs.copyFile(new URL(file,modules),path.join(own,file));
+  }
+  const {runObservedNativeCli:run}=await import(pathToFileURL(path.join(own,'native-cli-admission.mjs')));
+  const extra=path.join(own,'owned.mjs'),bytes='export {};';
+  await fs.writeFile(extra,bytes);
+  f.options.pin.files.push({path:extra,sha256:createHash('sha256').update(bytes).digest('hex')});
+  await fs.writeFile(extra,bytes+'\n');
+  await refused(f,'NATIVE_CLI_OBSERVER_INVALID',run);
+  await fs.writeFile(extra,bytes);
+  await fs.appendFile(f.clientModule,'\n');
+  const result=await run(f.options);
+  assert.equal(result.receipt.result,'admitted');
+  assert.equal(result.diagnostics.files.find(item=>item.path===f.clientModule).matches,false);
+  assert.equal(await fs.readFile(f.marker,'utf8'),'send\n');
+});
+
+test('official diagnostic reads reuse path size and mtime only',async t=>{
+  const f=await fixture(t),file=f.clientModule;
+  let reads=0;
+  const original=syncFs.createReadStream;
+  t.mock.method(syncFs,'createReadStream',function(name,...args){
+    if(name===file)reads++;
+    return Reflect.apply(original,this,[name,...args]);
+  });
+  const send=async()=>{const result=await runObservedNativeCli(f.options);assert.equal(result.code,0);};
+  await send();assert.equal(reads,1);
+  await send();assert.equal(reads,1);
+  const later=new Date(Date.now()+60000);
+  await fs.utimes(file,later,later);await send();assert.equal(reads,2);
+  await fs.appendFile(file,'\n');await fs.utimes(file,later,later);await send();assert.equal(reads,3);
 });
