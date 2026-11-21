@@ -26,7 +26,7 @@ import {LocalOutputChoices} from './local-command.mjs';
 import {legacyOperationBlocks} from './managed-run.mjs';
 
 import {saveImages} from './attachments.mjs';
-import os from 'node:os';import {ResumeGuard,readResumePrompt,configOptions,initializeModelCatalog} from './managed-contract.mjs';
+import os from 'node:os';import {ResumeGuard,readResumePrompt,configOptions,initializeModelCatalog,providerCatalog} from './managed-contract.mjs';
 import {fallbackNotice} from './hook/notify.mjs';
 import {throwIfCancelled,pauseControl} from './control.mjs';
 import {TitleSync} from './title-sync.mjs';
@@ -499,7 +499,8 @@ async function fastCancel(message){
  cancelEpoch++;currentPrompt?.controller.abort();log('in',acpSummary(message));
  try{announceMcpWait('停止');await activity?.cancel();if(message.id!==undefined)result(message.id,{});}catch(e){log('cancel-error',{error:String(e)});if(message.id!==undefined)send({jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
 }
-readline.createInterface({input:process.stdin}).on('line',line=>{
+if(process.argv.includes('--terminal-chat-read-catalog'))result('catalog',providerCatalog());
+else readline.createInterface({input:process.stdin}).on('line',line=>{
  // Reverse RPC responses cannot wait behind an outstanding prompt or restart.
  try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){void fastCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(reply.params);return;}}catch{}
  const receivedCancelEpoch=cancelEpoch;

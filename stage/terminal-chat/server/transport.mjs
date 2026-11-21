@@ -1,5 +1,17 @@
-import {spawn} from 'node:child_process';
+import {execFile, spawn} from 'node:child_process';
 import readline from 'node:readline';
+
+export async function readProviderCatalog(launch) {
+  const args = [...launch.args, '--terminal-chat-direct-mcp', '--terminal-chat-read-catalog'];
+  const output = await new Promise((resolve, reject) => {
+    execFile(launch.command, args, {env:launch.env, windowsHide:true, timeout:15000, maxBuffer:1024*1024},
+      (error, stdout) => error ? reject(Error('Terminal catalog unavailable')) : resolve(stdout));
+  });
+  const reply = JSON.parse(output);
+  if (reply.jsonrpc !== '2.0' || reply.id !== 'catalog' || !Array.isArray(reply.result?.modes) ||
+      !Array.isArray(reply.result.models)) throw Error('Invalid terminal catalog');
+  return reply.result;
+}
 
 export function bridgeConnector(launch, env, binding) {
   let shutdown=async()=>{};

@@ -5,7 +5,7 @@ import type {ProviderCatalogOptions, ProviderConnection, ProviderConnectRequest,
 import {registerHostSettings} from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
-import {bridgeConnector} from './server/transport.mjs';
+import {bridgeConnector, readProviderCatalog} from './server/transport.mjs';
 import {ApprovalCards, approvalConnector} from './server/approval.mjs';
 import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
 
@@ -61,6 +61,11 @@ export default function contribute(server) {
             }
             const trustedEnv = {TERMINAL_CHAT_RUNTIME:trusted.runtimeFile, TERMINAL_CHAT_REGISTRY:trusted.registry};
             const trustedRequest = {...request, launch:{...launch, env:{...launch.env, ...trustedEnv}}};
+            if (input.type === 'catalog') {
+              const catalog = await readProviderCatalog(trustedRequest.launch);
+              emit({type:'catalog', requestId:input.requestId, catalog});
+              return;
+            }
             if (!('sessionId' in input)) {
               catalog ??= runAcpProvider(options).connect(trustedRequest).then(connection => {
                 unsubscribeCatalog = connection.onEvent(emit);
