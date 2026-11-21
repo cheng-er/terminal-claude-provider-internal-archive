@@ -390,9 +390,8 @@ test('empty managed hook variables are ordinary, visible mismatches still requir
   const before=await snapshot(f.directory),out=hook({TERMINAL_CHAT_MANAGED_SESSION:'',TERMINAL_CHAT_MANAGED_AGENT:'',TERMINAL_CHAT_MANAGED_RUN:''});
   assert.deepEqual([out.status,out.stderr,await snapshot(f.directory)],[0,'',before]);
  });
- // 第 2 段仅临时放行有接管行的可见目标，第 3 段删除此放行及对应夹具。
- await t.test('no takeover row cannot register another terminal',async()=>{
-  await atomicJson(path.join(f.directory,'managed/terminal-s.json'),{v:1,agentId:'a',acpSessionId:'terminal-s',terminalId:'source',runId:'old-run',workspaceId:'project',state:'running'});
+ await t.test('current binding cannot register a different terminal',async()=>{
+  await hiddenRun(f.directory,{terminalId:'source',runId:'old-run',ended:false});
   const out=hook({TERMINAL_CHAT_MANAGED_SESSION:'terminal-s',TERMINAL_CHAT_MANAGED_AGENT:'a',TERMINAL_CHAT_MANAGED_RUN:'target-run'});
   assert.match(out.stderr,/REGISTER_IDENTITY_MISMATCH/);
   for(const n of ['target.json','runs/target-run.json'])await assert.rejects(fs.access(path.join(f.directory,n)),{code:'ENOENT'});
@@ -780,4 +779,25 @@ test('owner shares first evidence read across repeated ticks for the same SID an
   assert.equal(fetched,3);
   assert.deepEqual([...counts.values()],[1,1]);
  }finally{await owner.drain();}
+});
+
+for(const state of ['launching','queued','unknown'])test('legacy '+state+' transaction refuses ACP load without changing its bytes',async t=>{
+ const f=await fixture(t,[],{hiddenTerminal:true});
+ const {binding}=await hiddenRun(f.directory,{ended:false});
+ const file=path.join(f.directory,'takeover',binding.acpSessionId+'.json');
+ await atomicJson(file,{v:1,key:binding.acpSessionId,state,epoch:1,revision:1,source:binding});
+ const before=await fs.readFile(file);
+ const reply=await directRequest(f,binding.agentId,'session/load',binding.acpSessionId);
+ assert.equal(reply.error?.data?.code,'TYPE');
+ assert.deepEqual(await fs.readFile(file),before);
+});
+
+test('running hook identity requires matching agent, SID, run, PTY and terminal workspace',async t=>{
+ const f=await fixture(t,[],{hiddenTerminal:true});
+ const {reg}=await hiddenRun(f.directory,{ended:false});
+ const {currentManagedRun}=await import('../../stage/terminal-chat/takeover-state.mjs');
+ assert.equal(currentManagedRun(f.directory,reg),true);
+ for(const [key,value] of Object.entries({managedAgentId:'foreign',managedSessionId:'terminal-foreign',runId:'old-run',terminalId:'other-pty',workspaceId:'project'})){
+  await t.test(key,()=>assert.equal(currentManagedRun(f.directory,{...reg,[key]:value}),false));
+ }
 });
