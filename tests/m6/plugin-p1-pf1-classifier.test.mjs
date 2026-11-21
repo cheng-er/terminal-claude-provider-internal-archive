@@ -425,7 +425,8 @@ test('PF1 criterion 2: RUN_NOT_ENDED positive (block & verify-then-clear) and ne
     const identity=h.currentProcessIdentity(child.pid);
     child.stdin.end();
     assert.deepEqual(await done,[0,null]);
-    await h.stopRunningSession(s,{archive:true,sendSessionEnd:false,writeExit:false});
+    await h.stopRunningSession(s,{archive:true,pid:22403,sendSessionEnd:false});
+    await fsp.unlink(h.registry('launch/'+s.binding.runId+'.exit.json'));
     h.writeLaunchExit(s.binding,identity.pid,{createdAt:identity.createdAt,skipExit:true});
     const result=await runDeterministicReadOnly(h);
     assert.equal(result.items.length,1);
@@ -439,7 +440,8 @@ test('PF1 criterion 2: RUN_NOT_ENDED positive (block & verify-then-clear) and ne
     const h=createPf1Harness(st);
     const s=await h.startSession({agentId:'rne-live',sid:'terminal-rne-live'});
     const identity=h.currentProcessIdentity(process.pid);
-    await h.stopRunningSession(s,{archive:true,sendSessionEnd:false,writeExit:false});
+    await h.stopRunningSession(s,{archive:true,pid:22404,sendSessionEnd:false});
+    await fsp.unlink(h.registry('launch/'+s.binding.runId+'.exit.json'));
     h.writeLaunchExit(s.binding,identity.pid,{createdAt:identity.createdAt,skipExit:true});
     const result=await runDeterministicReadOnly(h);
     assert.equal(result.items.length,1);

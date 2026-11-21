@@ -214,7 +214,6 @@ export function createPf1Harness(t){
     const agentRecord={
       id:agentId,provider:'terminal-claude',workspaceId:projectWs,cwd:s.home,
       createdAt:AT,updatedAt:AT,title:'DirectClosed '+agentId,
-      archivedAt:AT,
       persistence:{
         provider:'terminal-claude',
         sessionId:'plugin:'+JSON.stringify(payload(sid)),
@@ -230,7 +229,7 @@ export function createPf1Harness(t){
     });
     await owner.tick(client,terminals,state,save);
     const binding=readJson(registry('managed/'+sid+'.json'));
-    assert.equal(binding.state,'archived');
+    assert.equal(binding.state,'stopped');
     assert.equal(binding.terminalId,undefined);
     assert.equal(binding.runId,undefined);
     return {agentId,sid,binding,agentRecord};
@@ -240,6 +239,10 @@ export function createPf1Harness(t){
     const session=await startSession({agentId,sid});
     await hookEvent(session.binding,'SessionEnd',session.claudeSessionId,session.transcriptPath,{reason:'prompt_input_exit'});
     writeLaunchExit(session.binding,pid);
+    const intentFile=registry('intents/'+sid+'.json');
+    const intent=readJson(intentFile);
+    delete intent.directMcp;
+    await atomicJson(intentFile,intent);
     session.agentRecord.archivedAt=AT;
     put(agentFile(session.agentId),session.agentRecord);
     killTerminalBehavior=()=>({error:'SIMULATED_KILL_FAILURE '+BODY_MARKER});
