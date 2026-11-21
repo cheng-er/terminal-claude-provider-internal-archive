@@ -4,17 +4,10 @@ import {registerHooks} from 'node:module';
 
 const trace=process.env.CLOSE_FIXTURE_TRACE;
 const record=row=>fs.appendFileSync(trace,JSON.stringify(row)+'\n');
-const direct=new URL('../../../stage/terminal-chat/direct-mcp.mjs',import.meta.url).href;
-const traced=`export * from ${JSON.stringify(direct)};
-import {requestDirectExit as verify} from ${JSON.stringify(direct)};
-import fs from 'node:fs';
-export function requestDirectExit(directory,binding,options){
-  fs.appendFileSync(process.env.CLOSE_FIXTURE_TRACE,JSON.stringify({check:binding.runId})+'\\n');
-  return verify(directory,binding,{deadline:Date.now()+1600,probeTimeoutMs:400,...options});
-}`;
+const exitFixture=new URL('./close-owner-probe.mjs',import.meta.url).href;
 const hooks=registerHooks({resolve(spec,context,next){
   if(context.parentURL?.endsWith('/managed-bridge.mjs')&&spec==='./direct-mcp.mjs')
-    return {url:'data:text/javascript,'+encodeURIComponent(traced),shortCircuit:true};
+    return {url:exitFixture,shortCircuit:true};
   return next(spec,context);
 }});
 const {ManagedBridge}=await import('../../../stage/terminal-chat/managed-bridge.mjs');

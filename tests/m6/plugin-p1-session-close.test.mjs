@@ -11,6 +11,7 @@ import cp from 'node:child_process';
 import {syncBuiltinESMExports} from 'node:module';
 import {once} from 'node:events';
 import {projectRun} from './project-run-fixture.mjs';
+import {withManagedProcessProbe} from './fixtures/close-owner-probe.mjs';
 import {recordDirectLaunch,completeDirectLaunch,directProcessIdentity} from '../../stage/terminal-chat/direct-mcp.mjs';
 
 const doubles = new Map(Object.entries({
@@ -277,7 +278,9 @@ for(const scenario of ['exit-1','exit-73','crash-1'])for(const rotate of [false,
     t.after(async()=>{managed.stdin.end();await ended;});
     await once(managed,'spawn');
     const launchRecord=await recordDirectLaunch(root,binding,managed.pid,binding.terminalId);
-    await completeDirectLaunch(root,launchRecord,AbortSignal.timeout(5000));
+    const identity=directProcessIdentity(managed.pid);
+    assert.equal(identity.pid,managed.pid);
+    await withManagedProcessProbe(identity,()=>completeDirectLaunch(root,launchRecord,AbortSignal.timeout(5000)));
     const readRows=async()=> (await fs.readFile(trace,'utf8')).trim().split('\n').map(JSON.parse);
     const readIntent=async()=>JSON.parse(await fs.readFile(run.intentFile));
     let pid;
@@ -285,7 +288,7 @@ for(const scenario of ['exit-1','exit-73','crash-1'])for(const rotate of [false,
       mcpServers:{paseo:{type:'http',url:'http://127.0.0.1:1/mcp/agents?callerAgentId='+binding.agentId,headers:{}}}});
     const f=await childProvider(t,{sessionId:'boundary',env:{TERMINAL_CHAT_REGISTRY:root,TERMINAL_CHAT_RUNTIME:runtime},
       launch:{command:process.execPath,args:[path.join(import.meta.dirname,'fixtures/close-owner-child.mjs')],
-        env:{...process.env,CLOSE_FIXTURE_TRACE:trace,CLOSE_FIXTURE_CODE:scenario==='exit-73'?'73':'1'}},
+        env:{...process.env,CLOSE_FIXTURE_IDENTITY:JSON.stringify(identity),CLOSE_FIXTURE_TRACE:trace,CLOSE_FIXTURE_CODE:scenario==='exit-73'?'73':'1'}},
       async openChild(stream,input){
         const upstream=input.config.mcpServers.paseo;
         const headers=Object.entries(upstream.headers).map(([name,value])=>({name,value}));
