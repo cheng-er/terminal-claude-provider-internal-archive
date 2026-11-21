@@ -1,10 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as engine from './engine.mjs';
+import {dispatchMigration} from './plugin-migration.mjs';
 const argv=process.argv.slice(2),value=k=>{const i=argv.indexOf('--'+k);return i<0?undefined:argv[i+1];};
 const phase=argv[0]?.startsWith('--')?'preview':argv[0]??'preview';
 try{
-  if(!['preflight','preview','apply','verify','rollback','resolve-close-timeout','rollback-close-timeout'].includes(phase))throw Error('PHASE_INVALID');
+  const knownPhase=['preflight','preview','apply','verify','rollback','resolve-close-timeout','rollback-close-timeout'].includes(phase);
+  if(!knownPhase){
+    const file=value('spec');
+    let migration=false;
+    if(file&&path.isAbsolute(file)){
+      try{migration=Object.hasOwn(JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')),'operation');}
+      catch{throw Error('PHASE_INVALID');}
+    }
+    throw Error(migration?'MIGRATION_PHASE_NOT_IMPLEMENTED':'PHASE_INVALID');
+  }
   for(let i=argv[0]===phase?1:0;i<argv.length;i++){
     if(['--rehearsal','--apply','--preview','--online'].includes(argv[i]))continue;
     if(['--spec','--existing-server-names','--review-hash','--recovery-code-sha256'].includes(argv[i])&&argv[i+1]!==undefined){i++;continue;}
@@ -13,6 +23,7 @@ try{
   const specFile=value('spec'),namesFile=value('existing-server-names');
   if(!specFile||!path.isAbsolute(specFile)||namesFile!==undefined&&!path.isAbsolute(namesFile))throw Error('ABSOLUTE_SPEC_AND_NAMES_REQUIRED');
   const spec=JSON.parse(fs.readFileSync(specFile,'utf8').replace(/^\uFEFF/,''));
+  if(spec && Object.hasOwn(spec,'operation'))await dispatchMigration(phase,spec);
   const options={rehearsal:argv.includes('--rehearsal'),apply:argv.includes('--apply'),online:argv.includes('--online'),existingServerNames:namesFile===undefined?[]:JSON.parse(fs.readFileSync(namesFile,'utf8').replace(/^\uFEFF/,'')),reviewHash:value('review-hash')};
   if(argv.includes('--recovery-code-sha256')){
     const expected=value('recovery-code-sha256');

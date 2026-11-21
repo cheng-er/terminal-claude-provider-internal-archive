@@ -514,7 +514,7 @@ function plannedRecoveryCode(s){
     fail('RECOVERY_CODE_PROOF');
   return {file,sha256:sha(data)};
 }
-function desiredProvider(s,r){return {command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:r.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};}
+export function desiredProvider(s,r){return {command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:r.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};}
 function saveTx(s,t){record(s,'transaction',t);}
 function lockOptions(s,t){return {transactionId:t.transactionId,onAcquire:owner=>{t.locks??=[];t.locks.push({...owner,state:'prepared'});saveTx(s,t);},onRelease:owner=>{const row=t.locks.find(x=>x.tokenSha256===owner.tokenSha256);row.state='released';saveTx(s,t);}};}
 export async function recoverToolLock(s,o={}){
