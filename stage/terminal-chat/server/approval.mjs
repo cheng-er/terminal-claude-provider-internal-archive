@@ -185,5 +185,5 @@ export function approvalConnector(connect, cards) {
   return Object.assign(wrapped, {shutdown: async () => {
     cards.close();
     await connect.shutdown();
-  },forceShutdown:()=>connect.forceShutdown(),exitStatus:()=>connect.exitStatus(),waitForExit:()=>connect.waitForExit()});
+  },forceShutdown:pluginShutdown=>connect.forceShutdown(pluginShutdown),exitStatus:()=>connect.exitStatus(),waitForExit:()=>connect.waitForExit()});
 }

@@ -32,7 +32,7 @@ export default function contribute(server) {
   async function shutdownBridge(connector:ReturnType<typeof approvalConnector>,graceful:()=>Promise<unknown>,deadline:number){
     await closePhase(graceful,PLUGIN_GRACE_MS,deadline);
     if(connector.exitStatus())return;
-    const result=await closePhase(()=>connector.forceShutdown(),PLUGIN_SHUTDOWN_MS,deadline);
+    const result=await closePhase(()=>connector.forceShutdown(true),PLUGIN_SHUTDOWN_MS,deadline);
     if(result!=='done')emitDiagnostic('PROBE_FAILED');
   }
   registerHostSettings(server, {protectedRoots: runtime.protectedRoots});

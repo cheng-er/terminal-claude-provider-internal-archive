@@ -6,11 +6,13 @@ import {CLOSE_FORCE_MS} from '../shared/close-budgets.mjs';
 
 const windowsGuardProgram=String.raw`
 $ErrorActionPreference='Stop'
-function Children($parent,$parentBorn) {
- $valid=$true
+$owned=@{}
+$uncertain=$false
+function Capture($parent,$parentBorn) {
  $rows=Get-CimInstance Win32_Process -Filter ("ParentProcessId="+$parent.Id) -Property ProcessId,CreationDate,CommandLine,ExecutablePath
  foreach($row in $rows) {
-  if(!$row.CommandLine -or !$row.ExecutablePath){$valid=$false;continue}
+  if($owned.ContainsKey($row.ProcessId)){continue}
+  if(!$row.CommandLine -or !$row.ExecutablePath){$script:uncertain=$true;continue}
   if($row.CommandLine -match '(?i)(?:^|[\\/\s"])coordinator\.mjs(?:$|[\s"])'){continue}
   $child=$null
   try {
@@ -19,15 +21,12 @@ function Children($parent,$parentBorn) {
    $born=$child.StartTime.ToUniversalTime()
    if($born -lt $parentBorn -or
       [Math]::Abs($born.Ticks-$row.CreationDate.ToUniversalTime().Ticks) -ge 10 -or
-      $child.MainModule.FileName -ne $row.ExecutablePath){$valid=$false;continue}
-   $child.Kill()
-   if(!$child.WaitForExit(500)){$valid=$false;continue}
-   if(!(Children $child $born)){$valid=$false}
-  }catch [ArgumentException]{$valid=$false}
-  catch{$valid=$false}
-  finally{if($child){$child.Dispose()}}
+      $child.MainModule.FileName -ne $row.ExecutablePath){$script:uncertain=$true;continue}
+   $owned[$row.ProcessId]=@{process=$child;born=$born}
+  }catch{$script:uncertain=$true}
+  finally{if($child -and !$owned.ContainsKey($row.ProcessId)){$child.Dispose()}}
+  if($owned.ContainsKey($row.ProcessId)){Capture $child $born}
  }
- return $valid
 }
 try{
  $root=[Diagnostics.Process]::GetProcessById([int]$env:TERMINAL_CHAT_BRIDGE_PID)
@@ -37,8 +36,18 @@ try{
  $born=$root.StartTime.ToUniversalTime()
  [Console]::WriteLine('pinned')
  $null=[Console]::ReadLine()
- if(!$root.HasExited){exit 1}
- if(!(Children $root $born)){exit 1}
+ Capture $root $born
+ [Console]::WriteLine('captured')
+ $root.WaitForExit()
+ Capture $root $born
+ foreach($item in @($owned.Values)){
+  $target=$item.process
+  if(!$target.HasExited){Capture $target $item.born}
+ }
+ foreach($item in $owned.Values){if(!$item.process.HasExited){$item.process.Kill()}}
+ foreach($item in $owned.Values){$item.process.WaitForExit();$item.process.Dispose()}
+ if($uncertain){exit 1}
+ [Console]::WriteLine('swept')
 }finally{if($root){$root.Dispose()}}
 `;
 
@@ -53,17 +62,18 @@ function pinWindowsBridge(child){
     ['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(windowsGuardProgram,'utf16le').toString('base64')],
     {stdio:['pipe','pipe','ignore'],windowsHide:true,env:{...process.env,SystemRoot:root,
       TERMINAL_CHAT_BRIDGE_PID:String(child.pid),TERMINAL_CHAT_PROVIDER_PID:String(process.pid)}});
-  const pin=Promise.withResolvers();
+  const pin=Promise.withResolvers(),captured=Promise.withResolvers(),swept=Promise.withResolvers();
   const lines=readline.createInterface({input:monitor.stdout});
-  lines.once('line',line=>pin.resolve(line==='pinned'));
-  const completion=new Promise(resolve=>{
-    monitor.once('error',()=>{pin.resolve(false);resolve(false);});
-    monitor.once('close',code=>{pin.resolve(false);resolve(code===0);});
+  lines.on('line',line=>{
+    if(line==='pinned')pin.resolve(true);
+    if(line==='captured')captured.resolve(true);
+    if(line==='swept')swept.resolve(true);
   });
-  monitor.stdin.on('error',()=>pin.resolve(false));
+  const ended=()=>{pin.resolve(false);captured.resolve(false);swept.resolve(false);};
+  monitor.once('error',ended);monitor.once('close',ended);monitor.stdin.on('error',ended);
   return {ready:pin.promise,pinned:()=>monitor.exitCode===null && monitor.signalCode===null,
-    sweep(){monitor.stdin.end();return completion;},
-    release(){monitor.kill();return completion;},
+    capture(){if(!monitor.stdin.writableEnded)monitor.stdin.end();return captured.promise;},
+    swept:swept.promise,release(){monitor.kill();},
   };
 }
 
@@ -130,11 +140,12 @@ export function bridgeConnector(launch, env, binding, onHostRejection) {
     const close = () => {
       if (settled) return settled;
       closing = true;
+      void guard?.capture();
       child.stdin.end();
       return settled=completion.then(({code})=>{if(code!==0)throw Error(code===73?'DIRECT_MCP_EXIT_UNCONFIRMED':'DIRECT_MCP_BRIDGE_CLOSE_FAILED');});
     };
     shutdown=close;
-    forceShutdown=async()=>{
+    forceShutdown=async(pluginShutdown=false)=>{
       const canSignal=!observed&&child.pid&&child.exitCode===null&&child.signalCode===null;
       if(canSignal){
         if(process.platform==='win32'){
@@ -145,13 +156,16 @@ export function bridgeConnector(launch, env, binding, onHostRejection) {
           }else{
             forcing=true;
             try{
-              await new Promise((resolve,reject)=>execFile(path.join(root,'System32','taskkill.exe'),
+              const captured=guard.capture();
+              if(!settled || pluginShutdown)await captured;
+              if(pluginShutdown)child.kill('SIGKILL');
+              else await new Promise((resolve,reject)=>execFile(path.join(root,'System32','taskkill.exe'),
                 ['/pid',String(child.pid),'/f'],{env:{...process.env,SystemRoot:root},windowsHide:true,timeout:CLOSE_FORCE_MS},error=>error?reject(error):resolve()));
               await completion;
-              if(!await guard.sweep())emitDiagnostic('PROBE_FAILED');
+              if(!await guard.swept)emitDiagnostic('PROBE_FAILED');
             }finally{
               forcing=false;
-              if(observed)await guard.release();
+              if(observed)guard.release();
             }
           }
         }else{
@@ -206,7 +220,7 @@ export function bridgeConnector(launch, env, binding, onHostRejection) {
   };
   return Object.assign(connect,{
     shutdown(){stopped=true;return shutdown();},
-    forceShutdown(){stopped=true;return forceShutdown();},
+    forceShutdown(pluginShutdown=false){stopped=true;return forceShutdown(pluginShutdown);},
     exitStatus:()=>observed,
     waitForExit:()=>completion,
   });
