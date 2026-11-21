@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -54,7 +54,9 @@ test('aggregate shutdown ends every held bridge within 1500 ms after attempting 
   const close=connection.close();
   const timer=setTimeout(()=>fs.writeFile(path.join(f.directory,'stop'),''),2500);
   try{await close;}finally{clearTimeout(timer);}
-  assert.ok(performance.now()-start<=1500,'shutdown exceeded 1500 ms');
+  const elapsed=performance.now()-start;
+  t.diagnostic('aggregate_shutdown_ms='+elapsed.toFixed(1));
+  assert.ok(elapsed<=1500,'shutdown exceeded 1500 ms');
   assert.equal(alive(pid),false);
   await fs.access(path.join(f.directory,'eof'));
 });
@@ -78,6 +80,8 @@ test('plugin disposal shuts down bridges on all live provider connections',async
     const start=performance.now();
     await dispose();
     assert.deepEqual(pids.map(alive),[false,false,false,true,false]);
-    assert.ok(performance.now()-start<=1500,'plugin shutdown exceeded 1500 ms');
+    const elapsed=performance.now()-start;
+    t.diagnostic('plugin_shutdown_ms='+elapsed.toFixed(1));
+    assert.ok(elapsed<=1500,'plugin shutdown exceeded 1500 ms');
   }finally{await Promise.all(connections.map(c=>c.close()));}
 });

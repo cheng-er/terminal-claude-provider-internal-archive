@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -51,5 +51,7 @@ test('provider session.open returns the existing code and readable host refusal'
   const failure=events.find(e=>e.type==='request.failed'&&e.requestId==='dg-open');
   assert.match(failure?.error.message??'',/权限/);
   assert.equal(failure.error.code,'DIRECT_MCP_COORDINATOR_NOT_READY');
-  assert.ok(performance.now()-start<2000,'provider open exceeded 2 seconds');
+  const elapsed=performance.now()-start;
+  t.diagnostic('provider_open_ms='+elapsed.toFixed(1));
+  assert.ok(elapsed<2000,'provider open exceeded 2 seconds');
 });
