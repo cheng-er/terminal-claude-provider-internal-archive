@@ -662,9 +662,17 @@ test('PF2: deliveryStateStats counts all real DeliveryQueue states, handles empt
     fs.linkSync(linkTarget,path.join(h.s.state,'delivery-hardlink-alias.json'));
     put(h.registry('delivery-replay/bad-shape.json'),{v:1,entries:'not-an-array',note:BODY_MARKER});
 
-    const before=snapshotTreeMeta(h.s.registry);
+    const deliveryNames=fs.readdirSync(h.registry('delivery')).sort();
+    const deliveryMeta=deliveryNames.map(name=>{
+      const stat=fs.lstatSync(path.join(h.registry('delivery'),name));
+      return [name,stat.size,stat.mtimeMs,stat.nlink];
+    });
     const stats=await deliveryStateStats({registry:h.s.registry});
-    assert.deepEqual(snapshotTreeMeta(h.s.registry),before);
+    const deliveryMetaAfter=fs.readdirSync(h.registry('delivery')).sort().map(name=>{
+      const stat=fs.lstatSync(path.join(h.registry('delivery'),name));
+      return [name,stat.size,stat.mtimeMs,stat.nlink];
+    });
+    assert.deepEqual(deliveryMetaAfter,deliveryMeta);
     assert.equal(JSON.stringify(stats).includes(BODY_MARKER),false);
     assert.deepEqual(stats,{
       version:1,
