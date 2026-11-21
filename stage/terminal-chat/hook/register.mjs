@@ -26,11 +26,10 @@ async function reportError(directory,terminalId,error,fallback='REGISTER_FAILED'
  const code=/^[A-Z][A-Z0-9_]{0,63}$/.test(error?.code??'')?error.code:fallback;
  // Keep a diagnostic even when the registry cannot be written. Never log paths,
  // raw hook input, runtime values, or exception messages.
- const hint=error.resumeRejected?'请从 Paseo 历史对话重新打开要继续的会话。':undefined;
- process.stderr.write('terminal-chat: '+code+(hint?' '+hint:'')+'\n');
+ process.stderr.write('terminal-chat: '+code+'\n');
  if(!isRegistryDirectory(directory))return;
  const log=createLogger(processLogFile(directory,'register',terminalId));
- log('register-error',{code,...(hint?{hint}:{})});
+ log('register-error',{code});
  await log.flush();
 }
 
@@ -93,10 +92,7 @@ export async function register(input,env=process.env){
   if(previous&&!newRun)previous={...previous,cwd:launchCwd,hookCwd:p.cwd};
   if(previous?.runId===ident.runId&&previous.sessionId!==p.session_id){
    const clearStart=p.hook_event_name==='SessionStart'&&p.source==='clear'&&previous.ended&&switching(previous.endReason);
-   if(!clearStart){
-    if(p.hook_event_name==='SessionStart'&&p.source==='resume')throw Object.assign(fail('REGISTER_SESSION_MISMATCH'),{resumeRejected:true});
-    if(p.hook_event_name!=='SessionStart'||p.source==='clear')throw fail('REGISTER_SESSION_MISMATCH');
-   }
+   if(!clearStart&&(p.hook_event_name!=='SessionStart'||p.source==='clear'||p.source==='resume'))throw fail('REGISTER_SESSION_MISMATCH');
   }
   if(p.hook_event_name==='SessionEnd'&&previous?.sessionId!==p.session_id)throw fail('REGISTER_SESSION_MISMATCH');
   const activity=async record=>{if(!staged&&p.hook_event_name==='UserPromptSubmit')await appendStream(dir,terminalId,record.runId,{receivedAt:Date.now(),terminalId,runId:record.runId,session_id:p.session_id,hook_event_name:'UserPromptSubmit'});};

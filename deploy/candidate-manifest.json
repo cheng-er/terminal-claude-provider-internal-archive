@@ -25,7 +25,7 @@
     "hook-server.mjs": "772b0469d8724eee1ae8965ff5f693e79b9393fa",
     "hook-settings.mjs": "465cac7ac3b284027fa4e621d756ca3022b458ec",
     "hook/notify.mjs": "ec3916d12fbe8446408cd177116868ef2776a336",
-    "hook/register.mjs": "73a85721418519e9bf59316b5e1cee6f073aba96",
+    "hook/register.mjs": "269c011c75bfb3be00f848d8889e48929d4a83fc",
     "index.client.tsx": "a96e3f38c9f634e07d1ef05c514451e021564372",
     "index.server.ts": "1bd9db1965f752ae6a8a05f99e7a5db59e435533",
     "interaction.mjs": "8c03827c1c25f85444df4e1058e9b680f96eee99",
