@@ -42,7 +42,7 @@ async function fixture(t,terminals=[],{hiddenTerminal=false}={}){
   const env={SystemRoot:process.env.SystemRoot,PATH:process.env.PATH,TEMP:root,TMP:root,USERPROFILE:root,HOME:root,
     TERMINAL_CHAT_RUNTIME:runtime,M6_COORDINATOR_FLOW_FIXTURE:sdk};
   const once=()=>promisify(execFile)(process.execPath,['--import',preload,path.join(stage,'coordinator.mjs'),
-    '--registry',directory,'--url','ws://127.0.0.1:1/ws','--once'],{env,windowsHide:true,timeout:15000});
+    '--terminal-chat-direct-mcp','--registry',directory,'--url','ws://127.0.0.1:1/ws','--once'],{env,windowsHide:true,timeout:15000});
   const tick=async bindings=>{
     const owner=new ManagedOwner({directory,runtime:{},log(){}});
     try{await owner.tick({},[],{v:1,bindings},async()=>{});}finally{await owner.drain();}
@@ -174,7 +174,7 @@ for(const hiddenTerminal of [false,true])test('unknown managed SID with an empty
   await atomicJson(f.runtime,{...JSON.parse(await fs.readFile(f.runtime)),hiddenTerminal});
   const sessionId='terminal-no-record';
   const request={jsonrpc:'2.0',id:2,method:'session/load',params:{sessionId,cwd:f.root}};
-  const result=spawnSync(process.execPath,[path.join(stage,'bridge.mjs')],{
+  const result=spawnSync(process.execPath,[path.join(stage,'bridge.mjs'),'--terminal-chat-direct-mcp'],{
     input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:10000,
     env:{...f.env,PASEO_AGENT_ID:'managed-agent',TERMINAL_CHAT_ID:'',TERMINAL_CHAT_REGISTRY:f.directory}
   });
@@ -287,11 +287,13 @@ test('periodic cleanup removes only verified settled expired managed ledgers',as
 for(const hiddenTerminal of [false,true])test('first intent without any binding dispatches the managed startup'+(hiddenTerminal?' (hidden)':''),async t=>{
  const f=await fixture(t),sid='terminal-first';
  const {defaults}=await import('../../stage/terminal-chat/managed-contract.mjs');
- const intent={agentId:'new-agent',acpSessionId:sid,activateRequest:'initial',pendingOptions:defaults(),
+ const {prepareDirectOpen}=await import('../../stage/terminal-chat/direct-mcp.mjs');
+ const directMcp=prepareDirectOpen(path.join(f.root,'keys'),sid,{url:'http://127.0.0.1:1/mcp/agents?callerAgentId=new-agent',headers:{}});
+ const intent={agentId:'new-agent',acpSessionId:sid,activateRequest:'initial',directMcp,pendingOptions:defaults(),
   daemonEnv:{PASEO_AGENT_ID:'new-agent',PASEO_WORKSPACE_ID:'ws',PASEO_AGENT_CWD:f.root}};
  await atomicJson(path.join(f.directory,'intents',sid+'.json'),intent);
  const agent={id:intent.agentId,persistence:{sessionId:sid},provider:'terminal-claude',cwd:f.root,workspaceId:'ws'};
- const runtime={hiddenTerminal,url:'ws://127.0.0.1:1/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
+ const runtime={hiddenTerminal,nativeMcpPrivateRoot:path.join(f.root,'keys'),url:'ws://127.0.0.1:1/ws',claudePath:process.execPath,paseoCli:{program:process.execPath,args:[]}};
  const owner=new ManagedOwner({directory:f.directory,runtime,log(){}});
  const created=t.mock.fn(async()=>({terminal:{id:'new-pty'}}));
  const client={createWorkspace:async()=>({workspace:{id:'background'}}),fetchAgent:async()=>({agent}),createTerminal:created,renameTerminal:async()=>({})};
@@ -452,7 +454,7 @@ test('corrupt bindings preserve evidence and only proven identities advance afte
  async function rejectUnknownLoad(){
   const before=await snapshot(f.directory);
   const request={jsonrpc:'2.0',id:2,method:'session/load',params:{sessionId:ordinary,cwd:f.root}};
-  const child=spawnSync(process.execPath,[path.join(stage,'bridge.mjs')],{
+  const child=spawnSync(process.execPath,[path.join(stage,'bridge.mjs'),'--terminal-chat-direct-mcp'],{
    env:{...f.env,TERMINAL_CHAT_LOG_DIR:f.directory,PASEO_AGENT_ID:'legacy'},input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:8000});
   assert.equal(child.status,0,child.stderr);
   assert.equal(JSON.parse(child.stdout).error.data.code,'TYPE');

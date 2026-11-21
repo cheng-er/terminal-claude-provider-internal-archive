@@ -8,7 +8,7 @@ import {spawn} from 'node:child_process';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
 import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
 import {atomicJson,registrationPath} from '../../stage/terminal-chat/registration.mjs';
-import {createNativeMcpRunAdapter,withNativeRunLease} from '../../stage/terminal-chat/native-run-guard.mjs';
+import {withNativeRunLease} from '../../stage/terminal-chat/native-run-guard.mjs';
 
 const script = path.resolve(import.meta.dirname,'../../stage/terminal-chat/hook/register.mjs');
 const read = async file=>JSON.parse(await fs.readFile(file,'utf8'));
@@ -38,14 +38,11 @@ async function setup(t,{early=false}={}){
   canonical:registrationPath(directory,terminalId),byRun:registrationPath(directory,terminalId,b.runId)};
 }
 
-async function startHandshake(f){
- const adapter=createNativeMcpRunAdapter({directory:f.directory,
-  getRunSnapshot:async()=>({identity:f.identity,generation:f.generation,state:'committed'}),
-  getUpstreamSnapshot:async()=>({generation:f.generation,upstream:{url:'http://127.0.0.1:9/mcp/agents?callerAgentId=actor',headers:{}}})
- });
- const req={identity:f.identity,requestRef:randomUUID(),httpMethod:'POST',rpcMethod:'server/discover',onReceipt(){}};
- const entry=await adapter.begin(req);
- return ()=>adapter.complete({...req,...entry,evidence:{kind:'rpc-result',httpStatus:200,responseBytes:2}});
+async function historicalDiscover(f){
+ const attemptId=randomUUID(),file=path.join(f.directory,'native-send-receipts',f.identity.sessionId,attemptId+'.json');
+ const row={version:1,channel:'mcp',...f.identity,attemptId,requestRef:randomUUID(),generation:f.generation,httpMethod:'POST',rpcMethod:'server/discover',phase:'in-flight',ownerPid:process.pid,startedAt:new Date().toISOString()};
+ await atomicJson(file,row);
+ return ()=>atomicJson(file,{...row,phase:'complete',result:'mcp-complete',evidence:{kind:'rpc-result',httpStatus:200,responseBytes:2},finishedAt:new Date().toISOString()});
 }
 
 async function hookProcess(f,runtime,input=f.hook){
@@ -64,7 +61,7 @@ for(const collision of ['MCP discover in-flight','recovery lease held']){
   const f=await setup(t,{early:true});
   let release,holding;
   if(collision==='MCP discover in-flight'){
-   release=await startHandshake(f);
+   release=await historicalDiscover(f);
   }else{
    let ready;
    const entered=new Promise(resolve=>{ready=resolve;});
@@ -139,7 +136,7 @@ test('invalid runtime and invalid hook input report fixed codes without payload 
 
 test('an observed SessionEnd before promotion cannot cause a binding to become running',async t=>{
  const f=await setup(t);
- const complete=await startHandshake(f);
+ const complete=await historicalDiscover(f);
  try{
   assert.equal((await register(JSON.stringify(f.hook),f.env)).staged,true);
   const end={...f.hook,hook_event_name:'SessionEnd',reason:'prompt_input_exit'};
@@ -184,7 +181,7 @@ test('archive after staged startup publishes identity before stopping the hidden
   captureTerminal:async()=>({lines:['────────────','❯ ','────────────']}),
   sendTerminalInput:async(id,{data})=>{input+=data;if(input.includes('/exit')&&data.includes('\r'))live=false;return {};},
   killTerminal:async()=>{throw Error('Must exit normally');}};
- const complete=await startHandshake(f),logs=[];owner.log=(event,details)=>logs.push({event,...details});
+ const complete=await historicalDiscover(f),logs=[];owner.log=(event,details)=>logs.push({event,...details});
  await owner.tick(client,[terminal],{bindings:{}},async()=>{});
  assert.equal(live,true);assert.equal((await read(f.bindingPath)).state,'starting');
  assert(logs.some(row=>row.event==='managed-stop-mcp-wait'&&row.sessionId===f.b.acpSessionId));

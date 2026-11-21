@@ -40,19 +40,6 @@ DaemonClient.prototype.waitForWithCancel=function(select){let done;const promise
    const wire=JSON.parse(await fs.readFile(events,'utf8'));assert.deepEqual(wire.map(e=>e.type),mode==='no-wait'||mode==='rejected'?['send_agent_message_request']:['send_agent_message_request','wait_for_finish_request']);assert.equal(wire[0].messageId,result.receipt.clientMessageId);assert.equal(wire[0].requestId,result.receipt.requestId);assert.equal(wire[0].source,'observed-agent');
    const {createHash}=await import('node:crypto');assert.equal(wire[0].textHash,createHash('sha256').update(await fs.readFile(prompt)).digest('hex'));officialEvidence.push({mode,baselineExit:baseline.status,observedExit:result.code,stdoutEqual:true,stderrEqual:true,receipt:result.receipt,wire});
   }finally{fsSync.closeSync(out);fsSync.closeSync(err);}
-  // Same actual factory/original methods through the private concurrent entry.
-  // The only synthetic part remains the offline transport above, not send/wait.
-  await fs.unlink(events);if(await exists(ready))await fs.unlink(ready);if(await exists(go))await fs.unlink(go);
-  const {createNativeMcpRunAdapter}=await import('../stage/terminal-chat/native-run-guard.mjs'),{randomUUID}=await import('node:crypto'),identity={agentId:'observed-agent',sessionId:context.sessionId,runId:'concurrent-run',epoch:1},period=new AbortController(),generation='formal:official';
-  const adapter=createNativeMcpRunAdapter({directory:dir,getRunSnapshot:()=>({identity,generation,state:'committed'}),getUpstreamSnapshot:()=>({generation,upstream:{url:'http://127.0.0.1:9/mcp/agents?callerAgentId=observed-agent',headers:{}}})}),parentRef=randomUUID();
-  const parent=await adapter.begin({identity,requestRef:parentRef,httpMethod:'POST',rpcMethod:'tools/call',onReceipt:()=>{}}),stdout=path.join(dir,'concurrent.stdout'),stderr=path.join(dir,'concurrent.stderr'),co=fsSync.openSync(stdout,'w'),ce=fsSync.openSync(stderr,'w');
-  try{
-   const sender=adapter.createCliSender({identity,generation,command:{program,prefixArgs:prefix},pin,env:childEnv,cwd:dir,signal:period.signal,stdio:['ignore',co,ce],timeoutMs:10000}),running=sender.send(userArgs);running.catch(()=>{});
-   if(mode==='default'||mode==='wait-error'){await until(()=>exists(ready),15000);const reportRef=randomUUID(),report=await adapter.begin({identity,requestRef:reportRef,httpMethod:'POST',rpcMethod:'tools/call',onReceipt:()=>{}});await adapter.complete({...report,identity,requestRef:reportRef,evidence:{kind:'rpc-result',httpStatus:200,rpcId:2}});await fs.writeFile(go,'go');}
-   const result=await running;assert.equal(result.code,baseline.status,mode+' concurrent');assert.equal(await fs.readFile(stdout,'utf8'),baseline.stdout,mode+' concurrent');assert.equal(await fs.readFile(stderr,'utf8'),baseline.stderr,mode+' concurrent');assert.equal(result.receipt.result,mode==='rejected'?'rejected':'admitted');
-   const wire=JSON.parse(await fs.readFile(events,'utf8'));assert.deepEqual(wire.map(v=>v.type),mode==='no-wait'||mode==='rejected'?['send_agent_message_request']:['send_agent_message_request','wait_for_finish_request']);assert.equal(wire[0].requestId,result.receipt.requestId);assert.equal(wire[0].messageId,result.receipt.clientMessageId);assert.equal(wire[0].textHash,officialEvidence.at(-1).wire[0].textHash);assert.equal(wire[0].source,identity.agentId);
-   await adapter.complete({...parent,identity,requestRef:parentRef,evidence:{kind:'rpc-result',httpStatus:200,rpcId:1}});officialEvidence.at(-1).concurrent={exit:result.code,stdoutEqual:true,stderrEqual:true,wire,receipt:result.receipt,format:mode==='default'?'default-table':'json'};
-  }finally{fsSync.closeSync(co);fsSync.closeSync(ce);}
  }
  await fs.writeFile(path.resolve('artifacts/m6-b/supplement3-official-proof.json'),JSON.stringify({pin,scenarios:officialEvidence},null,2));
 });

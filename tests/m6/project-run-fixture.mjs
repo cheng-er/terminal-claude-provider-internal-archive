@@ -1,8 +1,11 @@
 ﻿import fs from 'node:fs/promises';
 import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {after} from 'node:test';
 import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
+import {prepareDirectOpen} from '../../stage/terminal-chat/direct-mcp.mjs';
 import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
@@ -13,6 +16,11 @@ export async function projectRun(directory,{hiddenTerminal=false,starting=false,
  const agent={id:agentId,provider:'terminal-claude',workspaceId,cwd:directory,persistence:{sessionId:sid}};
  const intent={agentId,acpSessionId:sid,pendingOptions:defaults(),activateRequest:randomUUID(),
   daemonEnv:{PASEO_AGENT_ID:agentId,PASEO_AGENT_CWD:directory,PASEO_WORKSPACE_ID:workspaceId}};
+ await fs.mkdir(directory,{recursive:true});
+ const sandbox=await fs.mkdtemp(path.join(tmpdir(),'m6-p-'));
+ after(()=>fs.rm(sandbox,{recursive:true,force:true}));
+ runtime.nativeMcpPrivateRoot=path.join(sandbox,'keys');
+ intent.directMcp=prepareDirectOpen(runtime.nativeMcpPrivateRoot,sid,{url:'http://127.0.0.1:1/mcp/agents?callerAgentId='+agentId,headers:{}});
  const file=path.join(directory,'managed',sid+'.json'),intentFile=path.join(directory,'intents',sid+'.json');
  await atomicJson(intentFile,intent);
  const state=await fs.readFile(path.join(directory,'bindings.json')).then(JSON.parse,error=>{

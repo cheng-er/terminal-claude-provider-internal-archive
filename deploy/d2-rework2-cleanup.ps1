@@ -8,7 +8,7 @@ $writers=@(Get-CimInstance Win32_Process|Where-Object{$_.ProcessId -ne $PID -and
 if($writers.Count){throw 'OWNED_PROCESS_REMAINS'}
 $ports=Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'ports.json') -Raw|ConvertFrom-Json
 $rot=Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'rotation-ports.json') -Raw|ConvertFrom-Json
-$allocated=@([int]$ports.daemonPort,[int]$ports.hookPort,[int]$ports.httpsPort,[int]$rot.daemonPort,[int]$rot.hookPort,[int]$rot.httpsPort)
+$allocated=@([int]$ports.daemonPort,[int]$ports.hookPort,[int]$rot.daemonPort,[int]$rot.hookPort)
 if(@(Get-NetTCPConnection -State Listen -ErrorAction Stop|Where-Object{$allocated -contains $_.LocalPort}).Count){throw 'OWNED_LISTENER_REMAINS'}
 foreach($file in @('evidence/main/transaction.json','evidence/main-02/transaction.json','rotation/evidence/transaction.json','evidence/old-final-stop/transaction.json')){$t=Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root $file) -Raw|ConvertFrom-Json;if($t.status -notin @('rolledBack','complete')){throw 'TRANSACTION_UNFINISHED'}}
 foreach($case in @(@{install='install';journal='evidence/main-02/transaction.json'},@{install='rotation/install';journal='rotation/evidence/transaction.json'})){

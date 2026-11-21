@@ -159,25 +159,6 @@ test('remove 后 rollback 保留无关编辑并恢复六条 owned 钩子',async 
   for(const row of owned)assert.ok(flattened(before,true).some(x=>JSON.stringify(x)===JSON.stringify(row)),'restored owned hook must match the original');
 });
 
-test('remove 后 renew-tls 仍可运行且不改动已移除的全局 settings',async t=>{
-  const s=fixture(t);writeSettings(s,true);s.globalHooks='remove';
-  await m.preflight(s,options);const p=await m.preview(s,options);await m.apply(s,{...options,reviewHash:p.reviewHash});
-  const settings=fs.readFileSync(s.settings),runtimeFile=path.join(s.registry,'terminal-chat-runtime.json'),before=fs.readFileSync(runtimeFile);
-  const preview=await m.renewTls(s,options);await m.renewTls(s,{...options,apply:true,reviewHash:preview.reviewHash});
-  assert.notDeepEqual(JSON.parse(fs.readFileSync(runtimeFile)).nativeMcpTlsRef,JSON.parse(before).nativeMcpTlsRef);
-  assert.deepEqual(fs.readFileSync(s.settings),settings);
-  assert.equal((await m.verify(s,options)).ok,true);
-});
-
-async function legacyEngine(root){
-  const deploy=path.join(root,'legacy-deploy'),artifacts=path.join(root,'artifacts/m6/integrated-ebb9');
-  let source;try{source=execFileSync('git',['-C',repo,'show','d5e11f8cab6ea86d81f279fc9e7ca0ab5c988811:deploy/engine.mjs'],{encoding:'utf8'});}catch{return null;}
-  fs.mkdirSync(deploy,{recursive:true});fs.mkdirSync(artifacts,{recursive:true});
-  fs.writeFileSync(path.join(deploy,'engine.mjs'),source);
-  for(const file of ['platform.mjs','candidate-manifest.json'])fs.copyFileSync(path.join(repo,'deploy',file),path.join(deploy,file));
-  fs.copyFileSync(path.join(repo,'artifacts/m6/integrated-ebb9/reviewed-cli.json'),path.join(artifacts,'reviewed-cli.json'));
-  return import(pathToFileURL(path.join(deploy,'engine.mjs')).href+'?legacy=1');
-}
 test('缺省不带 globalHooks 时 preflight/preview 输出与 d5e11f8 完全相同',async t=>{
   const s=fixture(t);writeSettings(s,true);
   const legacy=await legacyEngine(s.rehearsalRoot);if(!legacy){t.skip('git baseline unavailable');return;}

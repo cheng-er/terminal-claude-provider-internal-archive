@@ -25,7 +25,7 @@ foreach ($target in $targets) {
  $removed += $absolute
 }
 $ports = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'ports.json') -Raw | ConvertFrom-Json
-$allocated = @([int]$ports.daemonPort,[int]$ports.hookPort,[int]$ports.httpsPort,58565)
+$allocated = @([int]$ports.daemonPort,[int]$ports.hookPort,58565)
 $listeners = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $allocated -contains $_.LocalPort })
 if ($listeners.Count) { throw 'OWNED_PORT_LISTENER_REMAINS' }
 $result = @{ok=$true;removed=$removed;protectedBackupAndPrivateRetained=$true;ownerMarkerUnchanged=((Get-FileHash -Algorithm SHA256 -LiteralPath $markerPath).Hash -ceq $ownerHash);ownedPortListeners=@();at=[DateTime]::UtcNow.ToString('o')}

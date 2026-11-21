@@ -53,11 +53,12 @@ export function resolveTrustedRuntime() {
     if (!absolute(nativeMcpPrivateRoot) || !absolute(registry) || !absolute(state)) return null;
     const rtPath = companion ? description.runtimeFile : file;
     if (path.dirname(path.resolve(rtPath)).toLowerCase() !== path.resolve(registry).toLowerCase()) return null;
+    if (nativeMcpTlsRef != null && (typeof nativeMcpTlsRef.id !== 'string' || !tlsId.test(nativeMcpTlsRef.id))) return null;
     const certificates = typeof nativeMcpTlsRef?.id === 'string' && tlsId.test(nativeMcpTlsRef.id)
       ? path.join(nativeMcpPrivateRoot, nativeMcpTlsRef.id)
       : writer.certificateRoot ?? (companion ? description.certificateRoot : null);
-    if (!absolute(certificates)) return null;
-    return {runtimeFile:rtPath as string, registry, protectedRoots:Object.freeze([nativeMcpPrivateRoot, registry, state, certificates])};
+    if (certificates != null && !absolute(certificates)) return null;
+    return {runtimeFile:rtPath as string, registry, protectedRoots:Object.freeze([nativeMcpPrivateRoot, registry, state, ...(certificates == null ? [] : [certificates])])};
   } catch {
     return null;
   }

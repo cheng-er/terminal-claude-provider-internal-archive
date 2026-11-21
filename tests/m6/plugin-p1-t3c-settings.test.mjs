@@ -23,10 +23,8 @@ test('Paseo compiles staged settings, gates activation and derives the four writ
   const {stagePlugin} = await import(pathToFileURL(path.join(stage,'tools/stage-plugin.mjs')));
   const {resolveBridgeRegistry} = await import(pathToFileURL(path.join(stage,'bridge.mjs')));
   const {resolveCoordinatorRuntimeFile} = await import(pathToFileURL(path.join(stage,'coordinator.mjs')));
-  const {resolveTlsPaths} = await import(pathToFileURL(path.join(stage,'native-mcp-registry-tls.mjs')));
   assert.equal(typeof resolveBridgeRegistry,'function');
   assert.equal(typeof resolveCoordinatorRuntimeFile,'function');
-  assert.equal(typeof resolveTlsPaths,'function');
   const asar = 'C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/plugins';
   const {compileDirectoryPlugin} = await import(pathToFileURL(path.join(asar,'compiler-build.js')));
   const {evaluateBundle} = await import(pathToFileURL(path.join(asar,'bundle-evaluator.js')));
@@ -78,9 +76,14 @@ test('Paseo compiles staged settings, gates activation and derives the four writ
     const actual = JSON.parse(fs.readFileSync(resolveCoordinatorRuntimeFile(undefined,registry),'utf8'));
     const writerRegistry = resolveBridgeRegistry(undefined,actual,stage);
     assert.equal(resolveBridgeRegistry(registry,actual,stage),writerRegistry);
-    const tls = resolveTlsPaths(actual.nativeMcpPrivateRoot,actual.nativeMcpTlsRef.id);
-    const writerRoots = [tls.privateRoot,writerRegistry,state,tls.directory];
+    const writerRoots = [actual.nativeMcpPrivateRoot,writerRegistry,state,path.join(actual.nativeMcpPrivateRoot,tlsId)];
     evaluateBundle(serverBundle)({roots:roots=>assert.deepEqual(roots,writerRoots)});
+    const {nativeMcpTlsRef, ...withoutTls} = actual;
+    fs.writeFileSync(runtime,JSON.stringify(withoutTls));
+    evaluateBundle(serverBundle)({roots:roots=>assert.deepEqual(roots,writerRoots.slice(0,3))});
+    fs.writeFileSync(runtime,JSON.stringify({...actual,nativeMcpTlsRef:{id:'invalid'}}));
+    evaluateBundle(serverBundle)({roots:roots=>assert.equal(roots,null)});
+    fs.writeFileSync(runtime,JSON.stringify(actual));
     const location = path.join(plugin,'server','trusted-roots-location.ts');
     const savedLocation = fs.readFileSync(location);
     fs.writeFileSync(location,'export const description = "relative";\n');

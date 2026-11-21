@@ -142,13 +142,8 @@ test('an already open managed session rejects a prompt when its legacy operation
  const row=legacyCases[0][2],f=await fixture(t,true,{sid:row.key,agentId:row.source.agentId});
  const {ManagedBridge}=await import('../../stage/terminal-chat/managed-bridge.mjs');
  const runtimeFile=path.join(f.directory,'runtime.json');await atomicJson(runtimeFile,f.runtime);
- const bridge=new ManagedBridge({directory:f.directory,runtimeFile,log(){}});
- const original=process.env.PASEO_AGENT_ID;process.env.PASEO_AGENT_ID=f.binding.agentId;
- try{await bridge.open(row.key,f.directory,true,{});}finally{
-  if(original===undefined)delete process.env.PASEO_AGENT_ID;else process.env.PASEO_AGENT_ID=original;
- }
- await atomicJson(path.join(f.directory,'coordinator.lock'),{pid:process.pid,token:'already-open'});
- bridge.booted=true;
+ const bridge=new ManagedBridge({directMcp:true,directory:f.directory,runtimeFile,log(){}});
+ Object.assign(bridge,{sid:row.key,runtime:f.runtime,options:f.binding.effectiveOptions,intent:f.intent,committed:true,booted:true,lastTouch:Date.now()});
  const file=path.join(f.directory,'takeover',row.key+'.json');await atomicJson(file,row);
  const before=await fs.readFile(file);
  await assert.rejects(()=>bridge.binding({forPrompt:true}),{code:'TYPE'});

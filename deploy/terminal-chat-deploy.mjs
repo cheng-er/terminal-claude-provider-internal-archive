@@ -4,7 +4,7 @@ import * as engine from './engine.mjs';
 const argv=process.argv.slice(2),value=k=>{const i=argv.indexOf('--'+k);return i<0?undefined:argv[i+1];};
 const phase=argv[0]?.startsWith('--')?'preview':argv[0]??'preview';
 try{
-  if(!['preflight','preview','apply','verify','rollback','renew-tls','rollback-tls','resolve-close-timeout','rollback-close-timeout'].includes(phase))throw Error('PHASE_INVALID');
+  if(!['preflight','preview','apply','verify','rollback','resolve-close-timeout','rollback-close-timeout'].includes(phase))throw Error('PHASE_INVALID');
   for(let i=argv[0]===phase?1:0;i<argv.length;i++){
     if(['--rehearsal','--apply','--preview','--online'].includes(argv[i]))continue;
     if(['--spec','--existing-server-names','--review-hash','--recovery-code-sha256'].includes(argv[i])&&argv[i+1]!==undefined){i++;continue;}
@@ -20,7 +20,7 @@ try{
     options.recoveryCodeSha256=expected;
   }
   if(argv.includes('--preview')&&options.apply)throw Error('PREVIEW_APPLY_CONFLICT');
-  const method=({'renew-tls':'renewTls','rollback-tls':'rollbackTls','resolve-close-timeout':'resolveCloseTimeout','rollback-close-timeout':'rollbackCloseTimeout'})[phase]??(phase==='apply'&&!options.apply?'preview':phase);
+  const method=({'resolve-close-timeout':'resolveCloseTimeout','rollback-close-timeout':'rollbackCloseTimeout'})[phase]??(phase==='apply'&&!options.apply?'preview':phase);
   const result=await engine[method](spec,options);
   console.log(`${phase}: ${result.ok===false?'拒绝继续':result.dryRun?'仅预览':'已完成'}${result.reviewHash?'，review-hash='+result.reviewHash:''}`);
   console.log(JSON.stringify(result,null,2));if(result.ok===false)process.exitCode=1;

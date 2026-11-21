@@ -2,20 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 
-export const fail=(code,cause)=>{const error=Error(code);error.code=code;if(cause!==undefined)error.cause=cause;return error;};
+const fail=(code,cause)=>{const error=Error(code);error.code=code;if(cause!==undefined)error.cause=cause;return error;};
 const versionPattern=/^\d+(?:\.\d+){1,3}$/;
 
-export function powershell(script,timeoutMs){
+function powershell(script,timeoutMs){
  const exe=path.join(process.env.SystemRoot??'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
  return spawnSync(exe,['-NoProfile','-NonInteractive','-Command',script],{timeout:timeoutMs,windowsHide:true,encoding:'utf8',maxBuffer:1024*1024,stdio:['ignore','pipe','pipe']});
 }
-export function powershellFailure(result,timeoutMs){
+function powershellFailure(result,timeoutMs){
  if(result?.error?.code==='ETIMEDOUT'||result?.signal)throw fail('MCP_LAUNCH_SIGNATURE_TIMEOUT',{timeoutMs});
  if(result?.error)throw fail('MCP_LAUNCH_SIGNATURE_CHECK_FAILED',{code:result.error.code});
  if(result?.status!==0)throw fail('MCP_LAUNCH_SIGNATURE_CHECK_FAILED',{status:result?.status??null});
  return String(result.stdout??'').trim();
 }
-export function parseVersion(value,{maxComponent=65535}={}){
+function parseVersion(value,{maxComponent=65535}={}){
  if(typeof value!=='string')return null;
  const text=value;
  if(!versionPattern.test(text))return null;

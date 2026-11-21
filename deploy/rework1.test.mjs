@@ -11,36 +11,6 @@ import {fixture,ownRoot,repo,options} from './test-support.mjs';
 import * as m from './engine.mjs';
 import * as p from './platform.mjs';
 
-test('I-1 fixed issuance clock prevents the one-second boundary overrun',async t=>{
-  const s=fixture(t),fixed=Math.floor(Date.now()/1000)*1000-10123;
-  const result=await p.withRegistryLock(s,owner=>p.provision(s,owner,{now:()=>fixed}));
-  const expectedFrom=Math.floor(fixed/1000)*1000,expectedTo=expectedFrom+365*86400000;
-  for(const name of ['ca.pem','cert.pem']){
-    const c=new X509Certificate(fs.readFileSync(path.join(s.privateRoot,result.nativeMcpTlsRef.id,name)));
-    assert.equal(Date.parse(c.validFrom),expectedFrom);assert.equal(Date.parse(c.validTo),expectedTo);
-  }
-});
-test('I-1 tool rejects CA or leaf one second beyond policy before storing',async t=>{
-  assert.equal(typeof p.checkCertificateWindows,'function');
-  const s=fixture(t);p.protect(s.privateRoot);const f=n=>path.join(s.privateRoot,n),base=Math.floor(Date.now()/1000)*1000-10000,Y=365*86400000,g=ms=>new Date(ms).toISOString().replace(/[-:T]/g,'').slice(0,14)+'Z';
-  const openssl=a=>execFileSync(p.OPENSSL,a,{stdio:['ignore','pipe','pipe'],windowsHide:true});
-  openssl(['genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:2048','-out',f('ca.key')]);openssl(['genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:2048','-out',f('leaf.key')]);openssl(['req','-new','-key',f('leaf.key'),'-subj','/CN=127.0.0.1','-out',f('leaf.csr')]);
-  fs.writeFileSync(f('leaf.ext'),'[server]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n');
-  const {createRegistryTlsNamespace}=await import('../stage/terminal-chat/native-mcp-registry-tls.mjs');
-  for(const [caExtra,leafExtra]of [[0,0],[1000,0],[0,1000]]){
-    openssl(['req','-new','-x509','-key',f('ca.key'),'-subj','/CN=M6-Registry-CA','-not_before',g(base),'-not_after',g(base+Y+caExtra),'-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign,cRLSign','-addext','subjectKeyIdentifier=hash','-out',f('ca.pem')]);
-    openssl(['x509','-req','-in',f('leaf.csr'),'-CA',f('ca.pem'),'-CAkey',f('ca.key'),'-set_serial','0x1234','-not_before',g(base),'-not_after',g(base+Y+leafExtra),'-extfile',f('leaf.ext'),'-extensions','server','-out',f('leaf.pem')]);
-    const materials={keyPem:fs.readFileSync(f('leaf.key'),'utf8'),certPem:fs.readFileSync(f('leaf.pem'),'utf8'),caPem:fs.readFileSync(f('ca.pem'),'utf8')},check=()=>p.checkCertificateWindows(new X509Certificate(materials.caPem),new X509Certificate(materials.certPem),Date.now());
-    if(caExtra||leafExtra)assert.throws(check,{code:'TLS_WINDOW_INVALID'});else assert.doesNotThrow(check);
-    const ns=createRegistryTlsNamespace({directory:s.registry,privateRoot:s.privateRoot,tlsVerification:{opensslPath:p.OPENSSL,opensslSha256:p.OPENSSL_HASH,minRemainingMs:60000,maxValidityMs:Y},windowsAcl:()=>{throw Object.assign(Error('WINDOW_PASSED_REACHED_ACL'),{code:'WINDOW_PASSED_REACHED_ACL'});}});
-    await assert.rejects(ns.provision({materials,assertRegistryOwner:async()=>true}),e=>{assert.equal(e.code,caExtra||leafExtra?'MCP_TLS_POLICY_REJECTED':'WINDOW_PASSED_REACHED_ACL');if(caExtra||leafExtra)assert.deepEqual(e.cause,{label:caExtra?'ca':'leaf'});return true;});
-  }
-});
-test('I-1 repeat 24 real issuances retain the exact shared window',async t=>{
-  const s=fixture(t);p.protect(s.privateRoot);
-  for(let i=0;i<24;i++){let calls=0;const now=Date.now()-10000,materials=p.signMaterials(s.privateRoot,{now:()=>{calls++;return now;}}),ca=new X509Certificate(materials.caPem),leaf=new X509Certificate(materials.certPem);assert.equal(calls,1);assert.equal(ca.validFrom,leaf.validFrom);assert.equal(ca.validTo,leaf.validTo);assert.equal(Date.parse(ca.validTo)-Date.parse(ca.validFrom),365*86400000);p.checkCertificateWindows(ca,leaf,Date.now());}
-  assert.deepEqual(fs.readdirSync(s.privateRoot),[]);
-});
 test('I-2 hard exit during code writes leaves a reclaimable tool lock',async t=>{
   const s=fixture(t),spec=path.join(s.rehearsalRoot,'spec.json');fs.writeFileSync(spec,JSON.stringify(s));
   await m.preflight(s,options);const preview=await m.preview(s,options);
@@ -106,9 +76,6 @@ test('I-3 command paths normalize dot segments, slash, case and trailing separat
 test('stop budget covers twice the offline loop plus margin',()=>{
   assert.equal(typeof m.stopBudgetMs,'function');assert.ok(m.stopBudgetMs({})>=90000);assert.equal(m.stopBudgetMs({stopTimeoutMs:120000}),120000);assert.throws(()=>m.stopBudgetMs({stopTimeoutMs:1000}),/STOP_TIMEOUT/);
 });
-test('Minor OpenSSL binary hash branch rejects tampered bytes',()=>{
-  assert.throws(()=>p.assertOpenSsl(p.OPENSSL_HASH,()=>Buffer.from('tampered executable')),/OPENSSL_UNTRUSTED/);
-});
 test('Minor traditional registration has its own active blocker',async t=>{
   const s=fixture(t);fs.writeFileSync(path.join(s.registry,'traditional.json'),JSON.stringify({v:1,terminalId:'traditional',ended:false}));const pf=await m.preflight(s,options);assert.equal(pf.ok,false);assert.ok(pf.blockers.includes('ACTIVE_CONVERSATIONS'));assert.ok(pf.active.some(r=>r.kind==='traditional-registration'&&r.terminalId==='traditional'));
 });
@@ -125,6 +92,6 @@ test('D2 online config rule compares owned values semantically',()=>{
 });
 test('Minor preview supplies reviewable target values and is independent of cwd/git env',async t=>{
   const s=fixture(t),r=JSON.parse(fs.readFileSync(s.oldRuntime));r.clientSecret='preview-secret-sentinel';fs.writeFileSync(s.oldRuntime,JSON.stringify(r));await m.preflight(s,options);const before=process.cwd(),old=process.env.GIT_DIR;
-  try{process.chdir(s.rehearsalRoot);process.env.GIT_DIR=path.join(s.rehearsalRoot,'not-git');const plan=await m.preview(s,options);assert.deepEqual(plan.targets.provider.command,[s.nodePath,path.join(s.install,'bridge.mjs')]);assert.equal(plan.targets.runtime.nativeMcpHttpsPort,s.httpsPort);assert.match(plan.targets.hooks.SessionStart,/--runtime/);assert.equal(plan.targets.runtime.nativeMcpTlsRef,'已生成/哈希（apply）');assert.doesNotMatch(JSON.stringify(plan),/preview-secret-sentinel/);assert.match(plan.targets.runtimeRetained.clientSecret.sha256,/^[a-f0-9]{64}$/);}
+  try{process.chdir(s.rehearsalRoot);process.env.GIT_DIR=path.join(s.rehearsalRoot,'not-git');const plan=await m.preview(s,options);assert.deepEqual(plan.targets.provider.command,[s.nodePath,path.join(s.install,'bridge.mjs')]);assert.equal(Object.hasOwn(plan.targets.runtime,'nativeMcpHttpsPort'),false);assert.match(plan.targets.hooks.SessionStart,/--runtime/);assert.equal(Object.hasOwn(plan.targets.runtime,'nativeMcpTlsRef'),false);assert.doesNotMatch(JSON.stringify(plan),/preview-secret-sentinel/);assert.match(plan.targets.runtimeRetained.clientSecret.sha256,/^[a-f0-9]{64}$/);}
   finally{process.chdir(before);if(old===undefined)delete process.env.GIT_DIR;else process.env.GIT_DIR=old;}
 });

@@ -51,18 +51,18 @@ for(const code of ['ECONNRESET','ORDINARY_FAILURE'])test('ordinary owner error '
  const owner=new ManagedOwner({directory,runtime:{},log(){}});owner.nextCleanup=Infinity;owner.tickBinding=async()=>{throw error;};
  await assert.rejects(owner.tick({},[],{},async()=>{}),observed=>observed.errors?.length===1&&observed.errors[0]===error);
 });
-test('a corrupt private MCP open cannot disconnect healthy sessions',async()=>{
- const directory=path.resolve('artifacts/m6/writers-mcp-'+randomUUID()),seen=[],logs=[];
- const agents={},terminals=[];
- let state;
- for(const agentId of ['a-broken','b-healthy']){
-  const f=await projectRun(directory,{hiddenTerminal:true,agentId,sid:'terminal-'+agentId});
-  agents[agentId]=(await f.client.fetchAgent()).agent;terminals.push(...f.terminals);
-  await f.owner.drain();
- }
- state=JSON.parse(await fs.readFile(path.join(directory,'bindings.json')));
- const mcp={context:{snapshot:()=>({ready:false,bootToken:'boot',connectionNonce:null})},observeBinding(){},revokeAuthority(){},async acceptOpen(binding){if(binding.agentId==='a-broken')throw Object.assign(Error('MCP_PRIVATE_CORRUPT'),{code:'MCP_PRIVATE_CORRUPT'});seen.push(binding.agentId);return binding;}};
- const owner=new ManagedOwner({directory,runtime:{hiddenTerminal:true},mcp,log:(event,details)=>logs.push({event,details})});owner.nextCleanup=Infinity;
- await owner.tick({fetchAgent:async({agentId})=>({agent:agents[agentId]})},terminals,state,async()=>{});
- assert.deepEqual(seen,['b-healthy']);assert(logs.some(row=>row.event==='managed-mcp-unavailable'&&row.details.code==='MCP_PRIVATE_CORRUPT'));await fs.stat(path.join(directory,'intents/terminal-a-broken.json'));
+test('a direct open collision leaves the healthy session usable',async()=>{
+ const directory=path.resolve('artifacts/m6/writers-direct-'+randomUUID());
+ const runs=[];
+ for(const agentId of ['a-broken','b-healthy'])runs.push(await projectRun(directory,{hiddenTerminal:true,agentId,sid:'terminal-'+agentId}));
+ const [broken,healthy]=runs;
+ try{
+  await fs.writeFile(broken.intent.directMcp.path,'{}');
+  const {directLaunchArgs}=await import('../../stage/terminal-chat/direct-mcp.mjs');
+  assert.throws(()=>directLaunchArgs(broken.runtime.nativeMcpPrivateRoot,broken.intent.acpSessionId,broken.intent.directMcp,[]),{code:'DIRECT_MCP_KEY_INVALID'});
+  await healthy.tick();
+  const binding=JSON.parse(await fs.readFile(healthy.file));
+  assert.equal(binding.state,'running');
+  assert.deepEqual(directLaunchArgs(healthy.runtime.nativeMcpPrivateRoot,healthy.intent.acpSessionId,binding.directMcp,[]),['--mcp-config',healthy.intent.directMcp.path]);
+ }finally{for(const run of runs)await run.owner.drain();}
 });

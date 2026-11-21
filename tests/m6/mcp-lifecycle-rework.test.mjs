@@ -8,29 +8,22 @@ import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
 import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {recoveryLease} from '../../stage/terminal-chat/recovery-access.mjs';
-import {managedNoticeEvent} from '../../stage/terminal-chat/managed-notice.mjs';
-async function fixture({archived=false,visible=false,proposal=true,terminal=true}={}){
+async function fixture({archived=false,visible=false,terminal=true}={}){
  const directory=path.resolve('artifacts/m6/rework1-'+randomUUID()),sid='terminal-rework',agentId='owned',logs=[];
  const f=await projectRun(directory,{hiddenTerminal:!visible,sid,agentId});await f.owner.drain();
- const file=f.file,binding=JSON.parse(await fs.readFile(file)),intent={...f.intent,...(proposal?{nativeMcpOpen:{version:1,generation:'old:boot:nonce',ref:{}}}:{})};
- await atomicJson(f.intentFile,intent);
+ const file=f.file,binding=JSON.parse(await fs.readFile(file)),intent=f.intent;
  const agent={...(await f.client.fetchAgent()).agent,title:'owned',...(archived?{archivedAt:new Date().toISOString()}:{})};
  const terminalRow=f.terminals[0];
- const challenge={ready:true,bootToken:'new-boot',connectionNonce:'new-connection'},mcp={context:{snapshot:()=>challenge},acceptOpen:async()=>{throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});},observeBinding(){},revokeAuthority(){}};
- const owner=new ManagedOwner({directory,runtime:f.runtime,mcp,log:(event,details)=>logs.push({event,details})});owner.nextCleanup=Infinity;let stops=0,refreshes=0;owner.scheduleStop=()=>{stops++;};
+ const owner=new ManagedOwner({directory,runtime:f.runtime,log:(event,details)=>logs.push({event,details})});owner.nextCleanup=Infinity;let stops=0,refreshes=0;owner.scheduleStop=()=>{stops++;};
  const client={isConnected:true,fetchAgent:async()=>({agent}),listTerminals:async()=>({terminals:terminal?[terminalRow]:[]}),refreshAgent:async()=>{refreshes++;}};
  const state=f.state;return {directory,sid,file,owner,client,state,binding,intent,logs,stops:()=>stops,refreshes:()=>refreshes};
 }
-for(const visible of [false,true])test('I-1 stale MCP cannot suppress archived '+(visible?'visible':'hidden')+' stop',async()=>{
+for(const visible of [false,true])test('I-1 owner schedules archived '+(visible?'visible':'hidden')+' stop',async()=>{
  const f=await fixture({archived:true,visible});await f.owner.tick(f.client,[{id:f.binding.terminalId,workspaceId:f.binding.terminalWorkspaceId}],f.state,async()=>{});
  assert.equal(f.stops(),1);assert.equal(f.refreshes(),0);assert.equal(JSON.parse(await fs.readFile(f.file,'utf8')).state,'running');
 });
-test('I-1 absent traditional proposal cannot freeze observed terminal exit or grant MCP',async()=>{
- const f=await fixture({terminal:false,proposal:false});await f.owner.tick(f.client,[],f.state,async()=>{});const b=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(b.state,'stopped');assert.equal(f.refreshes(),0);assert.equal(b.nativeMcpLaunchContext,undefined);
-});
-test('I-1 a live terminal keeps running and exposes MCP unavailability without losing unrelated notice',async()=>{
- const f=await fixture({proposal:false}),b={...f.binding,error:'existing unrelated error',notice:{id:'other',kind:'other',text:'existing unrelated notice'}};await atomicJson(f.file,b);await f.owner.tick(f.client,[{id:b.terminalId,workspaceId:b.terminalWorkspaceId}],f.state,async()=>{});
- const next=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(next.state,'running');assert.deepEqual(next.notice,b.notice);assert.equal(next.error,b.error);assert.equal(next.mcpAvailability?.code,'MCP_UPSTREAM_UNAVAILABLE');assert.equal(f.refreshes(),0);assert(managedNoticeEvent(next).text.includes(next.mcpAvailability.message));
+test('I-1 owner records observed terminal exit',async()=>{
+ const f=await fixture({terminal:false});await f.owner.tick(f.client,[],f.state,async()=>{});const b=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(b.state,'stopped');assert.equal(f.refreshes(),0);assert.equal(b.nativeMcpLaunchContext,undefined);
 });
 test('I-1 unknown native receipt still blocks stop and automatic provider refresh',async()=>{
  const f=await fixture({archived:true}),attemptId=randomUUID();await atomicJson(path.join(f.directory,'native-send-receipts',f.sid,attemptId+'.json'),{version:1,attemptId,agentId:'owned',sessionId:f.sid,runId:f.binding.runId,epoch:1,ownerPid:process.pid,childPid:null,phase:'unknown'});const before=await fs.readFile(f.file);

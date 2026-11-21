@@ -332,7 +332,7 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
               </View>
             );
           }
-          const isPort = field === "hookPort" || field === "nativeMcpHttpsPort";
+          const isPort = field === "hookPort";
           return (
             <View key={field} style={{ gap: 4 }}>
               <Text style={styles.label}>{RUNTIME_SETTING_LABELS[field]}</Text>

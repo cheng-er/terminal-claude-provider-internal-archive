@@ -21,10 +21,21 @@ async function scenario(t,disconnect=false,version='0.16.2'){
  state.bindings['ended-terminal']={agentId:'legacy-ended',runId:'ended-run',workspaceId:'workspace',endObservedAt:Date.now()-4000};
  await atomicJson(bindingsFile,state);
  await atomicJson(path.join(directory,'terminal-chat-runtime.json'),{...runtime,claudeArgs:[]});const fixture=path.join(directory,'fixture.json');await atomicJson(fixture,{calls,terminals,agents,disconnect,version});
- const child=await run(process.execPath,['--import',pathToFileURL(path.join(import.meta.dirname,'coordinator-flow-preload.mjs')).href,coordinator,'--registry',directory,'--url','ws://127.0.0.1:1/ws','--once'],{env:{...process.env,NODE_OPTIONS:'',M6_COORDINATOR_FLOW_FIXTURE:fixture},windowsHide:true,timeout:15000});assert.equal(child.stderr,'');
+ const child=await run(process.execPath,['--import',pathToFileURL(path.join(import.meta.dirname,'coordinator-flow-preload.mjs')).href,coordinator,'--terminal-chat-direct-mcp','--registry',directory,'--url','ws://127.0.0.1:1/ws','--once'],{env:{...process.env,NODE_OPTIONS:'',M6_COORDINATOR_FLOW_FIXTURE:fixture},windowsHide:true,timeout:15000});assert.equal(child.stderr,'');
  const events=(await fs.readFile(calls,'utf8')).split('\n').filter(Boolean).map(JSON.parse),logs=[];for(const name of await fs.readdir(directory))if(/^terminal-chat-coordinator-\d+\.ndjson$/.test(name))logs.push(...(await fs.readFile(path.join(directory,name),'utf8')).split('\n').filter(Boolean).map(JSON.parse));return {directory,events,logs,read:name=>fs.readFile(path.join(directory,name),'utf8').then(JSON.parse)};
 }
 test('N1 actual coordinator isolates managed poll failure without activating ordinary terminals',async t=>{const f=await scenario(t);assert.deepEqual(f.events.filter(row=>['create','archive','refresh'].includes(row.event)),[]);assert.equal((await f.read('managed/terminal-healthy.json')).state,'running');assert(f.logs.some(row=>row.event==='managed-session-error'));assert(f.logs.some(row=>row.event==='coordinator-managed-session-errors'));assert.equal(f.events.filter(row=>row.event==='connect').length,1);assert.equal(f.events.filter(row=>row.event==='close').length,1);});
 test('N1 actual coordinator never enters unmanaged create/end on a genuinely lost connection',async t=>{const f=await scenario(t,true);assert(!f.events.some(row=>['create','archive'].includes(row.event)));assert(f.logs.some(row=>row.event==='error'));});
 test('N1 an unverified daemon version cannot proceed into traditional create/end',async t=>{const f=await scenario(t,false,'0.15.2');assert(!f.events.some(row=>['create','archive'].includes(row.event)));assert(f.logs.some(row=>row.event==='vendor-version-mismatch'));assert(f.logs.some(row=>row.event==='error'));});
 test('F4 vendor 0.16.2 with daemon 0.16.1 remains a vendor-version-mismatch and refuses create/end',async t=>{const f=await scenario(t,false,'0.16.1');assert(!f.events.some(row=>['create','archive'].includes(row.event)));assert(f.logs.some(row=>row.event==='vendor-version-mismatch'&&row.vendor==='0.16.2'&&row.decision==='INCOMPATIBLE'&&!Object.hasOwn(row,'daemon')));assert(f.logs.some(row=>row.event==='error'));});
+
+test('retired bridge, boot and coordinator refuse before touching the registry',async t=>{
+ const parent=await fs.mkdtemp(path.join(os.tmpdir(),'retired-mcp-'));
+ t.after(()=>fs.rm(parent,{recursive:true,force:true}));
+ const directory=path.join(parent,'registry'),url='ws://127.0.0.1:1/ws',runtime=path.join(parent,'runtime.json');
+ for(const [name,args] of [['bridge',[]],['managed-boot',[directory,url,runtime]],['coordinator',['--registry',directory,'--url',url,'--once']]]){
+  const env={...process.env,TERMINAL_CHAT_REGISTRY:directory,TERMINAL_CHAT_RUNTIME:runtime,TERMINAL_CHAT_LOG_DIR:directory,NODE_OPTIONS:''};
+  await assert.rejects(run(process.execPath,[path.join(work,'stage/terminal-chat',name+'.mjs'),...args],{cwd:parent,env,timeout:6000,windowsHide:true}),e=>e.code===1&&e.stderr.includes('DIRECT_MCP_REQUIRED'));
+  assert.deepEqual(await fs.readdir(parent),[]);
+ }
+});

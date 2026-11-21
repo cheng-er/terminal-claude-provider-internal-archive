@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {createHash,X509Certificate,randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {Worker} from 'node:worker_threads';
 import {pathToFileURL} from 'node:url';
 export const OPENSSL='C:/Program Files/Git/usr/bin/openssl.exe';
@@ -75,44 +75,6 @@ export function ports(){
   return {listening,reserved};
 }
 export function assertOpenSsl(expected=OPENSSL_HASH,read=fs.readFileSync){if(expected!==OPENSSL_HASH||sha(read(OPENSSL))!==OPENSSL_HASH)fail('OPENSSL_UNTRUSTED');}
-function openssl(args){assertOpenSsl();try{return execFileSync(OPENSSL,args,{encoding:'utf8',timeout:30000,windowsHide:true,stdio:['ignore','pipe','pipe']});}catch{fail('TLS_SIGN_FAILED');}}
-export function checkCertificateWindows(ca,leaf,now){
-  for(const cert of [ca,leaf]){const from=Date.parse(cert.validFrom),to=Date.parse(cert.validTo);
-    if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from||now<from||now>=to||to-now<60000||to-from>365*86400000)fail('TLS_WINDOW_INVALID');
-  }
-}
-export function signMaterials(privateRoot,{now=Date.now}={}){
-  const issuedAt=now(),from=Math.floor(issuedAt/1000)*1000,to=from+365*86400000;
-  const time=t=>new Date(t).toISOString().replace(/[-:T]/g,'').slice(0,14)+'Z';
-  const window=['-not_before',time(from),'-not_after',time(to)];
-  const dir=path.join(privateRoot,'signing-'+randomUUID());protect(dir);
-  const f=n=>path.join(dir,n);
-  try{
-    openssl(['req','-new','-x509','-newkey','rsa:2048','-nodes',...window,'-subj','/CN=M6-Registry-CA','-keyout',f('ca.key'),'-out',f('ca.pem'),'-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign,cRLSign','-addext','subjectKeyIdentifier=hash']);
-    openssl(['req','-new','-newkey','rsa:2048','-nodes','-subj','/CN=127.0.0.1','-keyout',f('leaf.key'),'-out',f('leaf.csr')]);
-    fs.writeFileSync(f('leaf.ext'),'[server]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n');
-    openssl(['x509','-req','-in',f('leaf.csr'),'-CA',f('ca.pem'),'-CAkey',f('ca.key'),'-set_serial','0x'+randomUUID().replaceAll('-',''),...window,'-extfile',f('leaf.ext'),'-extensions','server','-out',f('leaf.pem')]);
-    fs.unlinkSync(f('ca.key'));
-    const materials={keyPem:fs.readFileSync(f('leaf.key'),'utf8'),certPem:fs.readFileSync(f('leaf.pem'),'utf8'),caPem:fs.readFileSync(f('ca.pem'),'utf8')};
-    checkCertificateWindows(new X509Certificate(materials.caPem),new X509Certificate(materials.certPem),Date.now());return materials;
-  }finally{
-    for(const name of ['ca.key','ca.pem','leaf.key','leaf.csr','leaf.ext','leaf.pem'])if(fs.existsSync(f(name)))fs.unlinkSync(f(name));fs.rmdirSync(dir);
-  }
-}
-export async function provision(s,assertRegistryOwner,signOptions){
-  const tlsVerification={opensslPath:OPENSSL,opensslSha256:OPENSSL_HASH,minRemainingMs:60000,maxValidityMs:365*86400000};
-  const {createNativeMcpPrivateStore}=await import(pathToFileURL(path.join(s.source,'native-mcp-private-config.mjs')));
-  const store=await createNativeMcpPrivateStore({directory:s.registry,privateRoot:s.privateRoot,tlsVerification});
-  const materials=signMaterials(s.privateRoot,signOptions);let nativeMcpTlsRef;
-  try{nativeMcpTlsRef=await store.registryTls.provision({materials,assertRegistryOwner});}
-    catch(error){
-      // Public validity evidence only; never persist material or child stderr.
-      const ca=new X509Certificate(materials.caPem),leaf=new X509Certificate(materials.certPem);
-      error.publicWindow={now:new Date().toISOString(),caFrom:ca.validFrom,caTo:ca.validTo,leafFrom:leaf.validFrom,leafTo:leaf.validTo,maxValidityMs:tlsVerification.maxValidityMs};
-      throw error;
-    }
-  return {nativeMcpTlsRef,nativeMcpTlsVerification:tlsVerification,certificateNotAfter:new Date(new X509Certificate(materials.certPem).validTo).toISOString()};
-}
 const signalContexts=new Set(),activeLeases=new Set();let listening=false;
 const signals={SIGINT:130,SIGTERM:143,SIGHUP:129,SIGBREAK:131};
 function signalExit(signal){

@@ -6,9 +6,9 @@ import {spawn,spawnSync} from 'node:child_process';
 import {createRequire,syncBuiltinESMExports} from 'node:module';
 import {getEventListeners,once} from 'node:events';
 import {pathToFileURL} from 'node:url';
-import {fixture,until,barrier,pause,alive,ownCleanup,begin} from './m6-cli-phases-fixture.mjs';
+import {fixture,until,barrier,pause,alive,ownCleanup,send} from './m6-cli-phases-fixture.mjs';
 import {captureNativeCliPin,runObservedNativeCli} from '../stage/terminal-chat/native-cli-admission.mjs';
-import {nativeRunStatus,withNativeRunChange} from '../stage/terminal-chat/native-run-guard.mjs';
+import {nativeRunStatus,assertNativeRunChangeAllowed} from '../stage/terminal-chat/native-run-guard.mjs';
 import {nativeIdentity,prepareNativeCli} from '../stage/terminal-chat/native-identity.mjs';
 
 const evidence=[],cp=createRequire(import.meta.url)('node:child_process'),usage='usage: paseo send 帮助\r\n尾行\n',errors='argument error 中文\n';
@@ -18,7 +18,7 @@ function tap(f,callback){const original=cp.spawn;let restored=false;const restor
 async function repin(f){const source=fs.readFileSync(f.entry,'utf8');if(!source.includes('./fixture-host.mjs'))fs.writeFileSync(f.entry,"import {createHostClient} from './fixture-host.mjs';\n"+source);f.runtime.pin=await captureNativeCliPin({program:f.cli.program,args:f.cli.args,clientModule:f.runtime.pin.clientModule,hostModule:f.runtime.pin.hostModule,factorySpecifier:'./fixture-host.mjs'});f.cli.admissionPin=f.runtime.pin;}
 async function noSend(body){const f=await fixture('no-send');fs.writeFileSync(f.entry,`import fs from 'node:fs';fs.writeFileSync(${JSON.stringify(f.entered)},JSON.stringify({pid:process.pid,at:Date.now()}));${body}`);await repin(f);return f;}
 const observed=(f,extra={})=>runObservedNativeCli({...f.context,identity:f.identity,assertCurrent:()=>{},command:{...f.runtime.command,userArgs:['send','--help']},pin:f.runtime.pin,env:f.runtime.env,cwd:f.directory,stdio:f.runtime.stdio,timeoutMs:f.runtime.timeoutMs,...extra});
-const sender=f=>f.adapter.createCliSender(f.runtime).send(['send','--help']);
+const sender=f=>send(f,['send','--help']);
 async function parentResult(child,ms=6000){const stdout=[],stderr=[];child.stdout?.on('data',c=>stdout.push(c));child.stderr?.on('data',c=>stderr.push(c));const timer=setTimeout(()=>child.kill('SIGKILL'),ms);try{const [code,signal]=await once(child,'close');return {code,signal,stdout:Buffer.concat(stdout),stderr:Buffer.concat(stderr)};}finally{clearTimeout(timer);}}
 function jobFor(f){const job={registry:f.directory,state:'running',agentId:f.identity.agentId,acpSessionId:f.identity.sessionId,runId:f.identity.runId,epoch:f.identity.epoch,workspaceId:'project',terminalWorkspaceId:'hidden',cwd:f.directory,url:'ws://127.0.0.1:9/ws',paseoCli:{program:f.cli.program,args:f.cli.args,admissionPin:f.runtime.pin},env:{NODE_OPTIONS:'',NATIVE_READY_MARKER:f.readySent}};job.nativeIdentity=nativeIdentity({binding:job,daemonEnv:{PASEO_AGENT_ID:job.agentId,PASEO_WORKSPACE_ID:job.workspaceId,PASEO_AGENT_CWD:job.cwd},url:job.url});return job;}
 
@@ -38,7 +38,7 @@ for(const order of ['exit','close'])check(`normal no-send code survives ${order}
 check('disconnect stops new go/ack immediately, revokes proof and fails a live zero-request child after the window',async()=>{
  const f=await noSend('process.disconnect();await new Promise(()=>setInterval(()=>{},100));'),disconnected=barrier();let child,ready,acks=0,gos=0;
  const restore=tap(f,c=>{child=c;const send=c.send;c.send=function(m,...rest){if(m.type==='go')gos++;if(m.type==='request-ack')acks++;return Reflect.apply(send,this,[m,...rest]);};c.on('message',m=>{if(m.type==='ready')ready=m;});c.on('disconnect',()=>disconnected.resolve());});const running=sender(f);
- try{await disconnected.promise;child.emit('message',ready);await assert.rejects(()=>begin(f),{code:'MCP_RUN_UNRESOLVED'});const r=await running;assert.equal(r.code,1);assert.equal(r.error.code,'NATIVE_CLI_IPC_LOST');assert.equal(gos,1);assert.equal(acks,0);assert.equal(fs.existsSync(f.wire),false);await until(()=>r.error.cleanup.status==='closed');assert.equal(getEventListeners(f.period.signal,'abort').length,0);evidence.push({kind:'live-disconnect',error:r.error.code,cleanup:r.error.cleanup});}finally{restore();await cleanup(f);}
+ try{await disconnected.promise;child.emit('message',ready);assert.throws(()=>assertNativeRunChangeAllowed(f.context),{code:'NATIVE_RUN_SEND_UNRESOLVED'});const r=await running;assert.equal(r.code,1);assert.equal(r.error.code,'NATIVE_CLI_IPC_LOST');assert.equal(gos,1);assert.equal(acks,0);assert.equal(fs.existsSync(f.wire),false);await until(()=>r.error.cleanup.status==='closed');assert.equal(getEventListeners(f.period.signal,'abort').length,0);evidence.push({kind:'live-disconnect',error:r.error.code,cleanup:r.error.cleanup});}finally{restore();await cleanup(f);}
 });
 
 for(const mode of ['cancel','deadline','late-request'])check(`${mode} in the zero-request confirmation window never becomes help success`,async()=>{
@@ -49,17 +49,6 @@ for(const mode of ['cancel','deadline','late-request'])check(`${mode} in the zer
 
 check('a shutdown outside the 250ms confirmation window is conservatively failed',async()=>{
  const f=await noSend('process.disconnect();await new Promise(r=>setTimeout(r,700));process.exitCode=0;'),r=await sender(f);assert.equal(r.code,1);assert.equal(r.error.code,'NATIVE_CLI_IPC_LOST');assert.equal(r.receipt.result,'not-started');await until(()=>r.error.cleanup.status==='closed');evidence.push({kind:'window-boundary',originalIntendedExit:0,observed:r.code,error:r.error.code});
-});
-
-for(const fail of [false,true])check(`disconnect during writer local IO cannot send late go or hide ${fail?'IO failure':'revocation'}`,async()=>{
- const f=await fixture('request'),entered=barrier(),release=barrier();let reads=0,child,gos=0;
- f.setReader(async id=>{if(++reads===2){entered.resolve();await release.promise;if(fail)throw Object.assign(Error('SYNTHETIC_WRITER_IO'),{code:'EIO'});}return {identity:id,generation:f.generation,state:'committed'};});const restore=tap(f,c=>{child=c;const send=c.send;c.send=function(m,...rest){if(m.type==='go')gos++;return Reflect.apply(send,this,[m,...rest]);};});let ended=false;const result=sender(f).then(value=>({value}),error=>({error})).finally(()=>{ended=true;});
- try{await entered.promise;await until(()=>fs.existsSync(f.readySent));if(fail){release.resolve();const r=await result;assert.equal(r.value?.error.code,'EIO',r.error?.stack);if(child.connected)child.disconnect();assert.equal(r.value.code,1);}else{const d=once(child,'disconnect');child.disconnect();await d;assert.equal(ended,false);await assert.rejects(()=>withNativeRunChange(f.context,()=>{}, {waitMs:20}),/lease busy/);release.resolve();const r=await result;assert.equal(r.value?.code,1,r.error?.stack);}assert.equal(gos,0);assert.equal(fs.existsSync(f.entered),false);assert.equal(fs.existsSync(f.wire),false);}finally{restore();release.resolve();await result;await cleanup(f);}
-});
-
-check('claimed request without ack is failure even if child exits while authorization getter drains',async()=>{
- const f=await fixture('request'),entered=barrier(),release=barrier();let reads=0,child,acks=0;f.setReader(async id=>{if(++reads===3){entered.resolve();await release.promise;}return {identity:id,generation:f.generation,state:'committed'};});const restore=tap(f,c=>{child=c;const send=c.send;c.send=function(m,...rest){if(m.type==='request-ack')acks++;return Reflect.apply(send,this,[m,...rest]);};});let ended=false;const result=sender(f).then(value=>({value}),error=>({error})).finally(()=>{ended=true;});
- try{await until(()=>fs.existsSync(f.entered));fs.writeFileSync(f.release,'go');await entered.promise;const d=once(child,'disconnect');child.disconnect();await d;assert.equal(ended,false);await assert.rejects(()=>withNativeRunChange(f.context,()=>{}, {waitMs:20}),/lease busy/);release.resolve();const r=await result;assert.equal(r.value?.code,1,r.error?.stack);assert.equal(r.value.error.code,'NATIVE_CLI_IPC_LOST');assert.equal(acks,0);assert.equal(fs.existsSync(f.wire),false);}finally{restore();release.resolve();await result;await cleanup(f);}
 });
 
 for(const hangs of [false,true])check(`exit evidence ${hangs?'does not wait forever for held streams':'does not discard stdout/stderr tails before close'}`,async()=>{

@@ -9,7 +9,6 @@ export const RUNTIME_SETTING_FIELDS = [
   "claudeMinVersion",
   "paseoInstallRoot",
   "hookPort",
-  "nativeMcpHttpsPort",
   "hiddenTerminal",
 ] as const;
 
@@ -21,7 +20,6 @@ export const RUNTIME_SETTING_LABELS: Record<RuntimeSettingField, string> = {
   claudeMinVersion: "最低 Claude 版本",
   paseoInstallRoot: "Paseo 安装根",
   hookPort: "私有 hook 端口",
-  nativeMcpHttpsPort: "原生 MCP HTTPS 端口",
   hiddenTerminal: "终端显示方式",
 };
 
@@ -72,19 +70,6 @@ export const RuntimeSettingsSchema = z
     hookPort: LoopbackPortSchema.nullable().default(null),
     nativeMcpHttpsPort: LoopbackPortSchema.nullable().default(null),
     hiddenTerminal: z.boolean().nullable().default(null),
-  })
-  .superRefine((values, context) => {
-    if (
-      values.hookPort !== null &&
-      values.nativeMcpHttpsPort !== null &&
-      values.hookPort === values.nativeMcpHttpsPort
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["nativeMcpHttpsPort"],
-        message: "hookPort 与 nativeMcpHttpsPort 不能相同",
-      });
-    }
   });
 
 export type RuntimeSettings = z.infer<typeof RuntimeSettingsSchema>;
@@ -281,10 +266,7 @@ export type SettingsParseResult =
   | { ok: true; values: RuntimeSettings }
   | { ok: false; issues: SettingsFormIssue[] };
 
-function issueMessage(field: SettingsFormField, raw: string): string {
-  if (raw.includes("不能相同")) {
-    return "hookPort 与 nativeMcpHttpsPort 不能相同";
-  }
+function issueMessage(field: SettingsFormField): string {
   switch (field) {
     case "claudePath":
     case "paseoInstallRoot":
@@ -292,7 +274,6 @@ function issueMessage(field: SettingsFormField, raw: string): string {
     case "claudeMinVersion":
       return "版本格式应为 x.y.z。";
     case "hookPort":
-    case "nativeMcpHttpsPort":
       return "端口必须是 1 到 65535 的整数。";
     case "hiddenTerminal":
       return "取值必须是布尔值或留空。";
@@ -309,7 +290,7 @@ export function safeParseRuntimeSettings(values: unknown): SettingsParseResult {
     const field = RUNTIME_SETTING_FIELDS.includes(first as RuntimeSettingField)
       ? (first as RuntimeSettingField)
       : "settings";
-    return { field, message: issueMessage(field, issue.message) };
+    return { field, message: issueMessage(field) };
   });
   return { ok: false, issues };
 }

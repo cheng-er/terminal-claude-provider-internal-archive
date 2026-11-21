@@ -1,9 +1,9 @@
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 
-export const fail=code=>Object.assign(Error(code),{code});
+const fail=code=>Object.assign(Error(code),{code});
 
-export const aclPreamble=String.raw`
+const aclPreamble=String.raw`
 $ErrorActionPreference='Stop'
 [Console]::InputEncoding=[Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
@@ -42,7 +42,7 @@ if($v.operation -eq 'init'){
  @{sid=$sid.Value;sddl=$proof} | ConvertTo-Json -Compress;exit
 }
 $rootProof=Verify $v.root $true`;
-export const directAclOperations=String.raw`
+const directAclOperations=String.raw`
 $folder=[IO.Path]::Combine($v.root,$v.id)
 if($v.operation -like 'direct-*'){
  CheckPath $folder
@@ -88,8 +88,8 @@ if($v.operation -like 'direct-*'){
  @{sha256=$hash} | ConvertTo-Json -Compress;exit
 }`;
 
-export function bindWindowsAcl(aclScript){
- return function windowsAcl(input,{deadline}={}){
+const aclScript=aclPreamble+directAclOperations+"\n";
+export function windowsAcl(input,{deadline}={}){
  if(process.platform!=='win32')throw fail('MCP_PRIVATE_PLATFORM_UNSUPPORTED');
  const remaining=deadline===undefined?15000:deadline-Date.now();
  if(remaining<=0)throw fail('MCP_LAUNCH_LEASE_TIMEOUT',{reason:'STORE_DEADLINE'});
@@ -100,7 +100,4 @@ export function bindWindowsAcl(aclScript){
   if(deadline!==undefined&&(e.code==='ETIMEDOUT'||e.signal))throw fail('MCP_LAUNCH_LEASE_TIMEOUT',{reason:'STORE_TIMEOUT',cause:{code:e.code,status:e.status,signal:e.signal}});
   const code=String(e.stderr??'').match(/MCP_PRIVATE_(?:PATH_INVALID|CORRUPT|ACL_FAILED)/)?.[0]??'MCP_PRIVATE_ACL_FAILED',error=fail(code);error.cause={code:e.code,status:e.status,signal:e.signal};throw error;
  }
-};
 }
-
-export const windowsAcl=bindWindowsAcl(aclPreamble+directAclOperations+"\n");

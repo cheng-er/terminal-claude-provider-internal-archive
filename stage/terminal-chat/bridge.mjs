@@ -32,13 +32,14 @@ import {throwIfCancelled,pauseControl} from './control.mjs';
 import {TitleSync} from './title-sync.mjs';
 import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
-import {MCP_UPSTREAM_TIMEOUT,paseoMcpReadiness,readMcpObservation,validMcpToolName} from './native-mcp-observation.mjs';
+import {MCP_UPSTREAM_TIMEOUT,readMcpObservation,validMcpToolName} from './native-mcp-observation.mjs';
 const insideInstall=(p,installDirectory)=>{const rel=path.relative(installDirectory,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
 export function resolveBridgeRegistry(explicit, runtime, installDirectory){
  return explicit?(path.isAbsolute(explicit)&&!insideInstall(explicit,installDirectory)?explicit:null):runtime?.registry??null;
 }
 
 if(import.meta.main??(process.argv[1]!==undefined&&path.resolve(process.argv[1])===import.meta.filename)){
+if(!process.argv.includes(directFlag))throw Object.assign(Error('DIRECT_MCP_REQUIRED'),{code:'DIRECT_MCP_REQUIRED'});
 function runtimeSettings(){
  const parent=path.dirname(import.meta.dirname),files=[];
  if(process.env.TERMINAL_CHAT_RUNTIME)files.push(process.env.TERMINAL_CHAT_RUNTIME);
@@ -367,7 +368,6 @@ async function connectRun(sid){
  let inputBinding;
  const connectionEvidence=new WeakMap();
  delivery=new DeliveryQueue({directory,terminalId,runId,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false,log,emit:deliveryUpdate,
-  paseoMcpStatus:managed?()=>readPaseoMcpReadiness(sid,boundRunId):undefined,
   inputInvalidated:()=>{
    if(inputBinding?.invalidated||terminalId!==boundTerminalId||runId!==boundRunId||terminalClient!==inputBinding?.client||terminalClient?.isConnected===false)return true;
    if(inputBinding?.connection.losses!==inputBinding?.losses)return true;
@@ -416,15 +416,6 @@ async function deliverManagedNotice(binding,suffix=''){
   await displayNotice('managed-notice-'+event.id,event.text+suffix);
   await managed.acknowledgeNotice(event.id);return true;
  }finally{noticeInFlight.delete(event.id);}
-}
-function readPaseoMcpReadiness(sid,expectedRun){
- try{
-  const b=JSON.parse(fs.readFileSync(path.join(directory,'managed',sid+'.json'),'utf8'));
-  if(b.acpSessionId!==sid||b.runId!==expectedRun||b.agentId!==managed.intent?.agentId)return 'pending';
-  return paseoMcpReadiness(directory,b);
- }catch(error){
-  log('paseo-mcp-readiness-error',{code:error.code??'INVALID_MCP_READINESS'});return 'failed';
- }
 }
 const mcpWaitNotices=new Set(),mcpTimeoutNotices=new Set();
 let mcpTimeoutCheckAt=0;
@@ -604,7 +595,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
    if(managed?.directMcp&&(m?.method==='session/new'||m?.method==='session/load')){
     const code=directOpenError(e);
     log('error',{code});
-    if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:code,data:{code}}});
+    if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:code==='NATIVE_RUN_SEND_UNRESOLVED'?'工具调用结果未确认':code,data:{code}}});
     return;
    }
    if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text('managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}

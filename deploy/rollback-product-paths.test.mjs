@@ -25,10 +25,10 @@ import {ManagedBridge} from '../stage/terminal-chat/managed-bridge.mjs';
 import {defaults} from '../stage/terminal-chat/managed-contract.mjs';
 import {ManagedOwner} from '../stage/terminal-chat/managed-owner.mjs';
 import {NativeCommands} from '../stage/terminal-chat/native-commands.mjs';
-import {createMcpContext} from '../stage/terminal-chat/native-mcp-context.mjs';
-import {recordMcpObservation} from '../stage/terminal-chat/native-mcp-observation.mjs';
+import {prepareDirectOpen} from '../stage/terminal-chat/direct-mcp.mjs';
+import {atomicJson} from '../stage/terminal-chat/registration.mjs';
 import {withNativeAdmissionRecord} from '../stage/terminal-chat/native-run-guard.mjs';
-import {issueMcpOpen,recoveryLease} from '../stage/terminal-chat/recovery-access.mjs';
+import {recoveryLease} from '../stage/terminal-chat/recovery-access.mjs';
 import {writeRegistration} from '../stage/terminal-chat/registration.mjs';
 import {appendStream,Streaming,streamMaxBytes} from '../stage/terminal-chat/streaming.mjs';
 import {beginArchive} from '../stage/terminal-chat/terminal-lease.mjs';
@@ -110,24 +110,23 @@ test('B2 accepts permission mailboxes, answers, owners and attributable corrupt 
   rejected(evidence,row=>({...row,context:{...row.context,runEpoch:'other-run',runId}}));
 });
 
-test('B2 accepts managed, intent, recovery and native MCP writers',async t=>{
+test('B2 classifies managed writes and archived MCP context, status and observations',async t=>{
   const {directory,sid,agentId,runId,binding,resolve,accepted,single}=registry(t);
   const owner=new ManagedOwner({directory,runtime:{},log(){}});
-  const bridge=new ManagedBridge({directory,log(){}});
+  const bridge=new ManagedBridge({directMcp:true,directory,log(){}});
   const intent={acpSessionId:sid,agentId,cwd:directory,pendingOptions:{mode:'default'}};
   bridge.sid=sid;
   await owner.persist(resolve('managed/'+sid+'.json'),binding);
   await bridge.writeIntent(intent);
   accepted('managed/'+sid+'.json','intents/'+sid+'.json','recovery-access/'+sid+'.json');
   await owner.deactivate(intent);
-  const context=createMcpContext({directory,url:'ws://127.0.0.1:28470/ws',bootToken:randomUUID(),processCreated:'fixture'});
-  const nonce=await context.connecting();await context.connected(nonce);
-  await recoveryLease(directory,sid,lease=>issueMcpOpen(directory,sid,{agentId,lifecycleGeneration:'fixture',context:context.snapshot(),lease}));
   const identity={agentId,runId,epoch:binding.epoch};
   await withNativeAdmissionRecord({directory,sessionId:sid,identity,assertCurrent(){}},async()=>({kind:'not-started'}));
-  recordMcpObservation(directory,{...identity,sessionId:sid,requestRef:randomUUID(),rpcMethod:'tools/list',handshake:true});
-  accepted('intents-done/'+sid+'.json','recovery-access/'+sid+'.json','native-mcp-context.json',
-    single('native-send-receipts/'+sid),single('native-mcp-observations/'+sid));
+  const requestRef=randomUUID(), bootToken=randomUUID();
+  await atomicJson(resolve('native-mcp-context.json'),{version:1,directory,pid:process.pid,processCreated:'fixture',bootToken,targetHash:sha('ws://127.0.0.1:28470/ws'),ready:true,connectionNonce:randomUUID()});
+  await atomicJson(resolve('native-mcp-status.json'),{version:1,pid:process.pid,token:bootToken,at:new Date().toISOString(),state:'unavailable'});
+  await atomicJson(resolve('native-mcp-observations/'+sid+'/'+requestRef+'.json'),{version:1,...identity,sessionId:sid,requestRef,rpcMethod:'tools/list',handshake:true});
+  accepted('intents-done/'+sid+'.json','recovery-access/'+sid+'.json',single('native-send-receipts/'+sid),'native-mcp-context.json','native-mcp-status.json',single('native-mcp-observations/'+sid));
 });
 
 test('B2 accepts delivery queue, replay and transfer writers',async t=>{
@@ -188,8 +187,10 @@ test('B2 accepts managed workspace, launch job, staged registration and launcher
   const {directory,spec,reg,agentId,sid,terminalId,binding,resolve,accepted,rejected}=registry(t);
   const workspaceId='wks_fixture',terminalWorkspaceId='wks_isolated';
   const runtime={claudePath:process.execPath,paseoCli:{program:process.execPath},hiddenTerminal:true,
-    url:'ws://127.0.0.1:9/ws',hookPort:28468};
-  const owner=new ManagedOwner({directory,runtime,log(){}}), bridge=new ManagedBridge({directory,log(){}});
+    url:'ws://127.0.0.1:9/ws',hookPort:28468,nativeMcpPrivateRoot:resolve('keys')};
+  const directMcp=prepareDirectOpen(runtime.nativeMcpPrivateRoot,sid,{url:'http://127.0.0.1:9/mcp/agents?callerAgentId='+agentId,headers:{}});
+  await atomicJson(resolve('terminal-chat-runtime.json'),runtime);
+  const owner=new ManagedOwner({directory,runtime,log(){}}), bridge=new ManagedBridge({directMcp:true,directory,log(){}});
   bridge.sid=sid;
   const pendingOptions=defaults();
   await bridge.writeIntent({acpSessionId:sid,agentId,cwd:directory,pendingOptions,daemonEnv:{
@@ -200,7 +201,7 @@ test('B2 accepts managed workspace, launch job, staged registration and launcher
     createWorkspace:async()=>({workspace:{id:terminalWorkspaceId}}),
     createTerminal:async()=>({terminal:{id:terminalId}}),
     renameTerminal:async()=>({})
-  },session,file);
+  },session,file,{directMcp});
   const {runId}=session;
   const staged=await register(JSON.stringify({hook_event_name:'SessionStart',source:'startup',
     session_id:reg.sessionId,transcript_path:reg.transcriptPath,cwd:directory}),{
@@ -248,7 +249,7 @@ test('B2 accepts takeover journal, gate, effect receipt and stop handoff writers
     fs.writeFileSync(resolve(dir+'/'+name+'.json'),JSON.stringify(row));
   }
   const intent={acpSessionId:sid,agentId,cwd:directory,pendingOptions:defaults()};
-  const bridge=new ManagedBridge({directory,log(){}});
+  const bridge=new ManagedBridge({directMcp:true,directory,log(){}});
   bridge.sid=sid;
   await bridge.writeIntent(intent);
   const file=resolve('managed/'+sid+'.json');
@@ -261,21 +262,3 @@ test('B2 accepts takeover journal, gate, effect receipt and stop handoff writers
     'terminal-writes/stop-'+sid+'.json');
 });
 
-test('B2 accepts coordinator native MCP status writer',async t=>{
-  const {directory,spec,resolve,accepted}=registry(t);
-  const server=createServer({pauseOnConnect:true},socket=>socket.destroy());
-  await new Promise((done,fail)=>server.listen(0,'127.0.0.1',done).once('error',fail));
-  t.after(()=>new Promise(done=>server.close(done)));
-  const runtime=resolve('runtime.json'),port=server.address().port;
-  fs.writeFileSync(runtime,JSON.stringify({nativeMcpPrivateRoot:resolve('unused-private')}));
-  const child=spawn(process.execPath,[path.join(spec.install,'coordinator.mjs'),'--registry',directory,
-    '--url','ws://127.0.0.1:'+port+'/ws','--once'],{
-    cwd:directory,env:{...process.env,NODE_OPTIONS:'',HOME:directory,USERPROFILE:directory,TERMINAL_CHAT_RUNTIME:runtime},
-    windowsHide:true,timeout:30_000,stdio:['ignore','pipe','pipe']
-  });
-  const output=[];
-  for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>output.push(chunk));
-  const [code,signal]=await once(child,'close');
-  assert.equal(code,0,signal+' '+Buffer.concat(output).toString('utf8'));
-  accepted('native-mcp-status.json');
-});

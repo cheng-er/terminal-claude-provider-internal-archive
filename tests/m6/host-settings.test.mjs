@@ -205,14 +205,7 @@ if (process.versions.electron) {
       if (badPort === null) continue;
       assert.throws(() => contract.RuntimeSettingsSchema.parse({ hookPort: badPort }));
     }
-    assert.throws(
-      () =>
-        contract.RuntimeSettingsSchema.parse({
-          hookPort: 28460,
-          nativeMcpHttpsPort: 28460,
-        }),
-      /不能相同/,
-    );
+    assert.equal(contract.RuntimeSettingsSchema.parse({hookPort:28460,nativeMcpHttpsPort:28460}).hookPort,28460);
     assert.throws(() => contract.RuntimeSettingsSchema.parse({ claudePath: "   " }));
     assert.throws(() =>
       contract.RuntimeSettingsSchema.parse({ claudeMinVersion: "latest" }),
@@ -253,7 +246,7 @@ if (process.versions.electron) {
       claudeMinVersion: "latest",
     });
     assert.equal(bad.ok, false);
-    assert.ok(bad.issues.some((issue) => issue.field === "nativeMcpHttpsPort"));
+    assert.ok(!bad.issues.some((issue) => issue.field === "nativeMcpHttpsPort"));
     assert.ok(bad.issues.some((issue) => issue.field === "claudeMinVersion"));
     const rows = contract.buildSettingsRows(
       contract.withRuntimeDefaults({ ...validValues, claudePath: "C:\\new\\claude.exe" }),
@@ -291,10 +284,10 @@ if (process.versions.electron) {
     assert.deepEqual(again.values, validValues);
     const invalid = await harness.call("settings.runtime.write", {
       revision: saved.revision,
-      values: { hookPort: 28460, nativeMcpHttpsPort: 28460 },
+      values: { hookPort: 65536 },
     });
     assert.equal(invalid.status, "invalid");
-    assert.match(invalid.error, /不能相同/);
+    assert.ok(invalid.error);
     const reset = await harness.call("settings.runtime.reset", {
       revision: saved.revision,
     });
@@ -570,7 +563,7 @@ if (process.versions.electron) {
     assert.equal(Object.hasOwn(diagnostics.active, "values"), false);
     assert.equal(diagnostics.pending.status, "ready");
     assert.equal(diagnostics.expectedRevision, reread.revision);
-    for (const field of ["claudePath", "claudeMinVersion", "paseoInstallRoot", "hookPort", "nativeMcpHttpsPort"]) {
+    for (const field of ["claudePath", "claudeMinVersion", "paseoInstallRoot", "hookPort"]) {
       assert.equal(JSON.stringify(diagnostics).includes(String(values[field])), false, field);
     }
     assert.equal(JSON.stringify(diagnostics).includes("FIXTURE_SECRET_SENTINEL"), false);
@@ -986,11 +979,11 @@ if (process.versions.electron) {
     assert.deepEqual(afterConflict.values, other.values);
     const invalid = await contract.saveRuntimeSettings(
       { write },
-      { hookPort: 30460, nativeMcpHttpsPort: 30460 },
+      { hookPort: 65536 },
       other.revision,
     );
     assert.equal(invalid.kind, "invalid");
-    assert.ok(invalid.issues.some((issue) => issue.field === "nativeMcpHttpsPort"));
+    assert.ok(invalid.issues.some((issue) => issue.field === "hookPort"));
     const resetOutcome = await contract.resetRuntimeSettings(
       { reset },
       other.revision,

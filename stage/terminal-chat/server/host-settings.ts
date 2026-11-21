@@ -374,7 +374,7 @@ async function buildDiagnostics(
   }
 
   if (pendingStatus === "ready" && pendingValues) {
-    if (pendingValues.hookPort === null && pendingValues.nativeMcpHttpsPort === null) {
+    if (pendingValues.hookPort === null) {
       diagnostics.push(runtimeDiagnostic("settings.ports.empty", "hookPort"));
     }
     for (const field of ["claudePath", "paseoInstallRoot"] as const) {
@@ -382,13 +382,6 @@ async function buildDiagnostics(
       if (value && pathExists(value) === false) {
         diagnostics.push(runtimeDiagnostic("settings.path.missing", field));
       }
-    }
-    if (
-      pendingValues.hookPort !== null &&
-      pendingValues.nativeMcpHttpsPort !== null &&
-      pendingValues.hookPort === pendingValues.nativeMcpHttpsPort
-    ) {
-      diagnostics.push(runtimeDiagnostic("settings.ports.equal", "nativeMcpHttpsPort"));
     }
   }
 

@@ -11,7 +11,7 @@ foreach ($root in $roots) {
  $writers = @(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Replace('/','\').IndexOf($root,[StringComparison]::OrdinalIgnoreCase) -ge 0 })
  if ($writers.Count) { throw 'OWNED_PROCESS_REMAINS' }
  $ports = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'ports.json') -Raw | ConvertFrom-Json
- $allocated = @([int]$ports.daemonPort,[int]$ports.hookPort,[int]$ports.httpsPort)
+ $allocated = @([int]$ports.daemonPort,[int]$ports.hookPort)
  if (@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $allocated -contains $_.LocalPort }).Count) { throw 'OWNED_PORT_LISTENER_REMAINS' }
  $cases = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object { $_.Name -eq 'main' -or $_.Name -like 'negative-*' })
  $verified = @()

@@ -16,14 +16,13 @@ test('F6 online verify requires current generation 0.16.2 vendor and AVAILABLE h
   const m=await import(moduleFile);assert.equal(typeof m.onlineLogReady,'function');
   const row=(event,at='2026-11-13T01:00:01Z',extra={})=>JSON.stringify({event,at,pid:42,...extra});
   const matching=row('vendor-version-match',undefined,{vendor:'0.16.2',decision:'AVAILABLE'});
-  const listening=row('mcp-listening',undefined,{tlsRef:'current-ref'}),created='2026-11-13T01:00:00Z';
-  assert.equal(m.onlineLogReady(matching+'\n'+listening,42,created,'current-ref'),true);
-  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.1',decision:'AVAILABLE'})+'\n'+listening,42,created,'current-ref'),false);
-  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',daemon:'0.16.2'})+'\n'+listening,42,created,'current-ref'),false);
-  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',decision:'INCOMPATIBLE'})+'\n'+listening,42,created,'current-ref'),false);
-  assert.equal(m.onlineLogReady(row('vendor-version-match','2026-11-12T01:00:00Z',{vendor:'0.16.2',decision:'AVAILABLE'})+'\n'+listening,42,created,'current-ref'),false);
-  assert.equal(m.onlineLogReady(matching+'\n'+listening+'\n'+row('vendor-version-mismatch'),42,created,'current-ref'),false);
-  assert.equal(m.onlineLogReady(matching+'\n'+row('mcp-listening',undefined,{tlsRef:'old-ref'}),42,created,'current-ref'),false);
+  const created='2026-11-13T01:00:00Z';
+  assert.equal(m.onlineLogReady(matching,42,created),true);
+  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.1',decision:'AVAILABLE'}),42,created),false);
+  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',daemon:'0.16.2'}),42,created),false);
+  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',decision:'INCOMPATIBLE'}),42,created),false);
+  assert.equal(m.onlineLogReady(row('vendor-version-match','2026-11-12T01:00:00Z',{vendor:'0.16.2',decision:'AVAILABLE'}),42,created),false);
+  assert.equal(m.onlineLogReady(matching+'\n'+row('vendor-version-mismatch'),42,created),false);
 });
 
 test('D1 synthetic deployment and rollback', async t => {
@@ -72,41 +71,31 @@ test('D1 synthetic deployment and rollback', async t => {
     for(const state of ['running','close-timeout']){fs.writeFileSync(f,JSON.stringify({state,acpSessionId:'terminal-active',agentId:'agent'}));const pf=await m.preflight(s,options);assert.equal(pf.ok,false);if(state==='running'){assert.ok(pf.blockers.includes('ACTIVE_CONVERSATIONS'));assert.ok(pf.active.some(x=>x.sessionId==='terminal-active'));}else{assert.ok(pf.blockers.some(x=>x.startsWith('ROLLBACK_GATE_BLOCKED')));assert.equal(pf.rollbackGate.closeTimeout,1);}}
     fs.unlinkSync(f);await m.preflight(s,options);p=await m.preview(s,options);
   });
-  await t.test('production paths and MCP collision fail closed',async()=>{
+  await t.test('production paths fail closed',async()=>{
     await assert.rejects(m.preflight({...s,registry:'D:/CCSwitch/RemoteAgent/terminal-chat-state/terminal-chat-registry'},options),/REHEARSAL/);
     await assert.rejects(m.preflight({...s,home:process.env.USERPROFILE},options),/REHEARSAL/);
-    await assert.rejects(m.preflight(s,{...options,existingServerNames:['paseo']}),/SERVER_COLLISION/);
   });
-  await t.test('OpenSSL mismatch and official pin tamper fail closed',async()=>{
-    assert.throws(()=>m.assertOpenSsl('0'.repeat(64)),/OPENSSL/);
+  await t.test('official pin tamper fail closed',async()=>{
     const raw=fs.readFileSync(s.reviewedCli);const pin=JSON.parse(raw);pin.admissionPin.files[0].sha256='0'.repeat(64);fs.writeFileSync(s.reviewedCli,JSON.stringify(pin));await assert.rejects(m.preflight(s,options),/CLI_PIN/);fs.writeFileSync(s.reviewedCli,raw);
   });
-  await t.test('busy and excluded ports, live daemon refuse',async()=>{
-    for (const ports of [{listening:[28470],reserved:[]},{listening:[],reserved:[[28460,28480]]}]) assert.equal((await m.preflight(s,{...options,boundaries:{...options.boundaries,ports:()=>ports}})).ok,false);
+  await t.test('live daemon refuses installation',async()=>{
     assert.equal((await m.preflight(s,{...options,boundaries:{...options.boundaries,inventory:()=>[{pid:123,kind:'daemon',createdAt:'now'}]}})).ok,false);
     await m.preflight(s,options);p=await m.preview(s,options);
   });
   await t.test('apply migrates runtime, provider, three hooks, manifest and vendor',async()=>{
     result=await m.apply(s,{...options,reviewHash:p.reviewHash});assert.equal(result.ok,true);
     assert.equal(fs.existsSync(s.oldRuntime),false);const runtime=JSON.parse(fs.readFileSync(path.join(s.registry,'terminal-chat-runtime.json')));
-    assert.equal(runtime.registry,s.registry);assert.ok(runtime.paseoCli.admissionPin);assert.equal(runtime.nativeMcpExistingServerNames.length,0);
-    assert.equal(runtime.nativeMcpTlsVerification.maxValidityMs,365*86400000);
+    assert.equal(runtime.registry,s.registry);assert.ok(runtime.paseoCli.admissionPin);assert.equal(runtime.nativeMcpPrivateRoot,s.privateRoot);
+    assert.equal(Object.hasOwn(runtime,'nativeMcpTlsRef'),false);
     const config=JSON.parse(fs.readFileSync(s.config));assert.equal(config.agents.providers['terminal-claude'].extends,undefined);assert.deepEqual(config.daemon,{mcp:{injectIntoAgents:true}});assert.equal(config.plugins['better-paseo'].enabled,true);
     assert.equal(JSON.parse(fs.readFileSync(s.legacyManifest)).v,2);
     const st=JSON.parse(fs.readFileSync(s.settings));for(const e of ['SessionStart','UserPromptSubmit','SessionEnd'])assert.ok(st.hooks[e][0].hooks[0].command.includes(path.join(s.registry,'terminal-chat-runtime.json')));for(const e of ['MessageDisplay','Stop','StopFailure'])assert.deepEqual(st.hooks[e],JSON.parse(oldFiles[1]).hooks[e]);
     assert.deepEqual(m.tree(s.install),m.tree(s.source));
   });
-  await t.test('offline verify reads product TLS trust and expiry',async()=>{
-    const v=await m.verify(s,options);assert.equal(v.ok,true);assert.ok(Date.parse(v.certificateNotAfter)>Date.now()+364*86400000);assert.equal(v.onlineVerified,false);
+  await t.test('offline verify validates the installed transaction',async()=>{
+    const v=await m.verify(s,options);assert.equal(v.ok,true);assert.equal(v.onlineVerified,false);
   });
-  await t.test('C1 product rejects old runtime alias and passes registry path to missing-ref verification',async()=>{
-    const {verifiedNativeMcpLaunchConfig}=await import('../stage/terminal-chat/native-mcp-private-config.mjs');
-    const runtimeFile=path.join(s.registry,'terminal-chat-runtime.json'),ref={version:1,kind:'run-config',id:randomUUID(),generation:'config:1'},sid='terminal-c1';
-    const managed=path.join(s.registry,'managed',sid+'.json');fs.writeFileSync(managed,JSON.stringify({state:'archived',nativeMcpLaunchContext:{version:1,runConfig:ref,openGeneration:'formal:1'}}));fs.copyFileSync(runtimeFile,s.oldRuntime);
-    const job={registry:s.registry,acpSessionId:sid,agentId:'agent-c1',runId:'run-c1',epoch:1,nativeMcpRunConfig:ref,nativeMcpOpenGeneration:'formal:1',runtimeFile:s.oldRuntime};
-    try{await assert.rejects(verifiedNativeMcpLaunchConfig(job,()=> 'current'),{code:'MCP_PRIVATE_RUNTIME_UNSUPPORTED'});job.runtimeFile=runtimeFile;await assert.rejects(verifiedNativeMcpLaunchConfig(job,()=> 'current'),e=>{assert.equal(e.code,'MCP_PRIVATE_ACL_FAILED');assert.match(e.stack,/verifyRunConfig/);return true;});}finally{fs.unlinkSync(managed);fs.unlinkSync(s.oldRuntime);}
-  });
-  await t.test('lock heartbeat refreshes during a blocking provision window',async()=>{
+  await t.test('lock heartbeat refreshes during a blocking transaction',async()=>{
     await m.withRegistryLock(s,async assertOwner=>{const f=path.join(s.registry,'coordinator.lock');const a=fs.statSync(f).mtimeMs;execFileSync(process.execPath,['-e','const t=Date.now()+2600;while(Date.now()<t){}']);assert.ok(fs.statSync(f).mtimeMs>a);assert.equal(await assertOwner(),true);});
   });
   await t.test('rollback preview keeps code intact; unknown receipts block',async()=>{
@@ -175,7 +164,7 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   const manifest = JSON.parse(fs.readFileSync(path.join(repo,'deploy/candidate-manifest.json'),'utf8'));
   assert.equal(manifest.base, m.BASE);
   assert.equal(Object.keys(manifest.files).length, m.CANDIDATE_FILE_COUNT);
-  assert.equal(m.CANDIDATE_FILE_COUNT, 626);
+  assert.equal(m.CANDIDATE_FILE_COUNT, 617);
 
   assert.equal((await m.preflight(s,options)).ok, true);
 

@@ -4,18 +4,17 @@ import {randomUUID} from 'node:crypto';
 import {mcpOpenSnapshot} from '../../stage/terminal-chat/native-mcp-open.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {ManagedBridge} from '../../stage/terminal-chat/managed-bridge.mjs';
+import {tmpdir} from 'node:os';
+import {prepareDirectOpen} from '../../stage/terminal-chat/direct-mcp.mjs';
 const fixture=()=>({agentId:'owned-actor',sessionId:'terminal-owned',generation:randomUUID(),daemonUrl:'ws://127.0.0.1:19660/ws',servers:[{name:'paseo',type:'http',url:'http://127.0.0.1:19660/mcp/agents?callerAgentId=owned-actor',headers:[{name:'Authorization',value:'Bearer '+randomUUID()}]}]});
 const denied=input=>assert.throws(()=>mcpOpenSnapshot(input),e=>e.code==='MCP_OPEN_CONFIG_INVALID'&&e.message==='MCP_OPEN_CONFIG_INVALID');
-test('formal ManagedBridge receives ACP configuration only in memory',async()=>{
- const directory=path.resolve('artifacts/m6/mcp-open-'+randomUUID()),runtimeFile=path.join(directory,'runtime.json');await fs.mkdir(directory,{recursive:true});await fs.writeFile(runtimeFile,JSON.stringify({managedEnabled:true,url:'ws://127.0.0.1:19660/ws'}));
- const input=fixture(),keys=['PASEO_AGENT_ID','TERMINAL_CHAT_FORMAL_PROVIDER','TERMINAL_CHAT_LIFECYCLE_GENERATION'],before=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
- try{
-  Object.assign(process.env,{PASEO_AGENT_ID:input.agentId,TERMINAL_CHAT_FORMAL_PROVIDER:'1',TERMINAL_CHAT_LIFECYCLE_GENERATION:input.generation});
-  const bridge=new ManagedBridge({directory,runtimeFile,log(){}});await bridge.open(input.sessionId,directory,false,{mcpServers:input.servers});
-  assert.equal(bridge.mcpSnapshot?.generation,input.generation);assert.equal(bridge.mcpSnapshot?.agentId,input.agentId);assert.equal(Object.hasOwn(bridge.intent,'mcpSnapshot'),false);
-  await assert.rejects(fs.stat(path.join(directory,'intents',input.sessionId+'.json')),e=>e.code==='ENOENT');
- }finally{for(const key of keys)if(before[key]===undefined)delete process.env[key];else process.env[key]=before[key];}
+test('the formal snapshot produces a protected direct configuration with an opaque reference',async t=>{
+ const input=fixture(),root=await fs.mkdtemp(path.join(tmpdir(),'m6-open-'));
+ t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const snapshot=mcpOpenSnapshot(input),ref=prepareDirectOpen(path.join(root,'private'),input.sessionId,snapshot.upstream);
+ assert.ok(!JSON.stringify(ref).includes(input.servers[0].headers[0].value));
+ const config=JSON.parse(await fs.readFile(ref.path,'utf8'));
+ assert.deepEqual(config.mcpServers.paseo,{type:'http',...snapshot.upstream});
 });
 test('official ACP array becomes an immutable fixed-caller snapshot',()=>{
  const input=fixture(),out=mcpOpenSnapshot(input);assert.equal(out.agentId,input.agentId);assert.equal(out.sessionId,input.sessionId);assert.equal(out.generation,input.generation);assert.equal(out.upstream.url,input.servers[0].url);assert.equal(out.upstream.headers.authorization,input.servers[0].headers[0].value);
