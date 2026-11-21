@@ -8,7 +8,7 @@ import * as engine from '../../deploy/engine.mjs';
 import {migrationApply, migrationPreview, migrationReviewHash} from '../../deploy/plugin-migration.mjs';
 import {cliStepFactory} from '../../deploy/plugin-migration-cli-steps.mjs';
 import {sha} from '../../deploy/platform.mjs';
-import {atomicJson,writeRegistration} from '../../stage/terminal-chat/registration.mjs';
+import {createLogger,processLogFile} from '../../stage/terminal-chat/logging.mjs';
 
 const data = () => import('../../deploy/plugin-migration-data.mjs');
 const factory = () => import('../../deploy/plugin-migration-quiesce-steps.mjs');
@@ -28,12 +28,16 @@ const rejectCode = async (fn, code) => {
 };
 before(async () => {
   spec = fixture({after:fn=>{cleanup=fn;}});
-  await writeRegistration(spec.registry,{v:1,terminalId:randomUUID(),runId:randomUUID(),sessionId:randomUUID(),workspaceId:'wks_fixture',ended:true});
+  const logFile=processLogFile(spec.registry,'coordinator'),log=createLogger(logFile);
+  log('idle-exit',{idleMs:30000});
+  await log.flush();
+  assert.equal(read(logFile).event,'idle-exit');
   const config = read(spec.config);
   config.agents.providers.other = {env:{apiToken:secret}};
   write(spec.config,config);
   fs.cpSync(spec.source,spec.install,{recursive:true});
-  assert.equal((await engine.preflight(spec,options)).ok,true);
+  const preflight=await engine.preflight(spec,options);
+  assert.equal(preflight.ok,true,JSON.stringify(preflight.blockers));
   const preview = await engine.preview(spec,options);
   assert.equal((await engine.apply(spec,{...options,reviewHash:preview.reviewHash})).ok,true);
   original = fs.readFileSync(spec.config);
@@ -76,7 +80,9 @@ beforeEach(() => {
 async function coordinator(){
   const pid=31001;
   rows.coordinator=[{pid,createdAt:new Date(clock).toISOString(),command:'node coordinator.mjs'}];
-  await atomicJson(lock,{pid,token,startedAt:new Date(clock).toISOString()});
+  const lease=await fs.promises.open(lock,'wx');
+  try{await lease.writeFile(JSON.stringify({pid,token,startedAt:new Date(clock).toISOString()}));}
+  finally{await lease.close();}
 }
 async function review(){
   const inputs={providers:migrationReviewHash(read(spec.config).agents.providers)};
@@ -120,6 +126,15 @@ for(const code of ['PROCESS_IDENTITY_CHANGED','COORDINATOR_LOCK_MISMATCH','COORD
     assert.equal(fs.existsSync(stop),code==='COORDINATOR_STOP_TIMEOUT');
   });
 }
+test('changed stop request reports drift without touching the replacement',async()=>{
+  await coordinator();
+  const s=await step(writers),p=await s.plan();
+  write(stop,{token:'independent-request'});
+  const before=hashes();
+  await rejectCode(()=>s.apply(p),'COORDINATOR_STOP_REQUEST_DRIFT');
+  await rejectCode(()=>s.rollback(null,p),'COORDINATOR_STOP_REQUEST_DRIFT');
+  assert.deepEqual(hashes(),before);
+});
 for(const code of ['REGISTRY_ACTIVE_OR_UNSAFE','MAINTENANCE_DATA_BLOCKING','MIGRATION_LEGACY_HISTORY_MISSING']){
   test('snapshot guard '+code,async()=>{
     if(code==='REGISTRY_ACTIVE_OR_UNSAFE')deps.registryGate=()=>({active:['x'],safe:true});
