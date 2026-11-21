@@ -74,8 +74,16 @@ async function containsIdentity(directory,name,keys){
   }
  }finally{await handle.close();}
 }
+const rebuildTraceCache=new Map();
 export async function hasRebuildTrace(directory,files,{agentId,acpSessionId},log){
  if(!Array.isArray(files)||!validRegistrationId(agentId)||!/^terminal-[a-zA-Z0-9-]+$/.test(acpSessionId??''))return true;
+ const key=JSON.stringify([directory,acpSessionId,agentId]);
+ if(!rebuildTraceCache.has(key)){
+  rebuildTraceCache.set(key,scanRebuildTrace(directory,files,agentId,acpSessionId,log));
+ }
+ return rebuildTraceCache.get(key);
+}
+async function scanRebuildTrace(directory,files,agentId,acpSessionId,log){
  try{
   if(files.some(name=>name.includes(agentId)||name.includes(acpSessionId)))return true;
   const backups=await bindingsEvidence(directory);

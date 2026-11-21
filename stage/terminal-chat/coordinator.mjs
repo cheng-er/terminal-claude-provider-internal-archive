@@ -84,6 +84,7 @@ try{
  heartbeat=setInterval(async()=>{try{if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)throw Error('Coordinator lease replaced');const at=new Date();await fs.utimes(lock,at,at);}catch{stopped=true;mcpListenerReady=false;if(mcpStatusEnabled)void queueMcpStatus('unavailable','MCP_COORDINATOR_LEASE_LOST');try{mcpListener?.stopAccepting();}catch{}if(mcp)void mcp.invalidate().catch(error=>log('managed-mcp-invalidate-error',{code:error.code??'MCP_CONTEXT_WRITE_FAILED'}));}},2000);
  let quarantined;
  let scanError;
+ let publishRebuild=false;
  try{
   state=JSON.parse(await fs.readFile(stateFile,'utf8'));
   if(state?.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings))throw new SyntaxError('Invalid bindings shape');
@@ -94,17 +95,23 @@ try{
    await fs.rename(stateFile,quarantined);
    log('bindings-corrupt',{evidence:quarantined});
    state.unprovenBindings=true;
-   try{state.preRebuildFiles=await captureRebuildFiles(directory);}catch(error){scanError=error;}
   }else if(error.code==='ENOENT'){
    try{if((await bindingsEvidence(directory)).length)state.unprovenBindings=true;}
    catch(error){state.unprovenBindings=true;scanError=error;}
   }else throw error;
-  if(state.unprovenBindings){
+  publishRebuild=state.unprovenBindings===true;
+ }
+ if(state.unprovenBindings){
+  if(!scanError&&!Object.hasOwn(state,'preRebuildFiles')){
+   try{
+    state.preRebuildFiles=await captureRebuildFiles(directory);
+    publishRebuild=true;
+   }catch(error){scanError=error;}
+  }
+  if(publishRebuild){
    if(stopped||!await assertRegistryOwner())throw Error('Coordinator lease lost during bindings reconstruction');
    await save();
   }
- }
- if(state.unprovenBindings){
   let evidence=quarantined?[quarantined]:[];
   try{evidence=(await bindingsEvidence(directory)).map(name=>path.join(directory,name));}catch(error){scanError??=error;}
   log('bindings-rebuilt',{evidence});
