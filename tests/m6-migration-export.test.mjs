@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {register} from '../stage/terminal-chat/hook/register.mjs';
@@ -8,7 +9,7 @@ import {atomicJson} from '../stage/terminal-chat/registration.mjs';
 import {DeliveryQueue} from '../stage/terminal-chat/delivery.mjs';
 import {exportSnapshot, planHandlePatch,MIGRATION_COMPONENT_PINS} from '../stage/terminal-chat/native-migration-export.mjs';
 
-const root=path.resolve('artifacts/m6-c/export-fixtures');fs.mkdirSync(root,{recursive:true});
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-c-export-fixtures-'));test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 const electron='C:/Program Files/Paseo/Paseo.exe';
 const official='file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/agent/';
 function officialRun(code){

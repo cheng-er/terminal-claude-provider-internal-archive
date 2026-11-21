@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {recoveryLease,bookkeepingLease,runChangeLease} from '../../stage/terminal-chat/recovery-access.mjs';
 import {nativeRunStatus} from '../../stage/terminal-chat/native-run-guard.mjs';
 import {randomUUID} from 'node:crypto';
-async function fixture(){
- const directory=path.resolve('artifacts/m6/inflight-'+randomUUID()),sid='terminal-inflight';
+async function fixture(t){
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'m6-inflight-')),sid='terminal-inflight';
+ t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  await fs.mkdir(path.join(directory,'native-send-receipts',sid),{recursive:true});
  await fs.mkdir(path.join(directory,'intents'),{recursive:true});
  await fs.mkdir(path.join(directory,'managed'),{recursive:true});
@@ -18,16 +20,16 @@ async function mcpReceipt(f,extra={}){
  await fs.writeFile(path.join(f.directory,'native-send-receipts',f.sid,attemptId+'.json'),JSON.stringify(row));
  return row;
 }
-for(const phase of ['unknown','in-flight'])test('archived MCP '+phase+' keeps its bytes and fences a run change',async()=>{
- const f=await fixture(),row=await mcpReceipt(f,{phase});
+for(const phase of ['unknown','in-flight'])test('archived MCP '+phase+' keeps its bytes and fences a run change',async t=>{
+ const f=await fixture(t),row=await mcpReceipt(f,{phase});
  const file=path.join(f.directory,'native-send-receipts',f.sid,row.attemptId+'.json'),before=await fs.readFile(file);
  await assert.rejects(recoveryLease(f.directory,f.sid,()=>assert.fail('unexpected writer'),{settleMs:0}),{code:'NATIVE_RUN_SEND_UNRESOLVED'});
  assert.deepEqual(nativeRunStatus(f.context),[row]);
  assert.deepEqual(await fs.readFile(file),before);
 });
-test('a malformed archived receipt and an unknown CLI attempt fence bookkeeping',async()=>{
+test('a malformed archived receipt and an unknown CLI attempt fence bookkeeping',async t=>{
  for(const corrupt of [true,false]){
-  const f=await fixture(),row=await mcpReceipt(f,{channel:undefined,phase:'unknown'});
+  const f=await fixture(t),row=await mcpReceipt(f,{channel:undefined,phase:'unknown'});
   if(corrupt)await fs.writeFile(path.join(f.directory,'native-send-receipts',f.sid,row.attemptId+'.json'),'{');
   await assert.rejects(bookkeepingLease(f.directory,f.sid,()=>assert.fail('unexpected writer')),{code:corrupt?'NATIVE_RUN_RECEIPT_CORRUPT':'NATIVE_RUN_SEND_UNRESOLVED'});
  }
@@ -38,8 +40,7 @@ test('dead-owner and non-MCP pending receipts still fence daily bookkeeping',asy
  assert.equal(child.status,0);
  assert.throws(()=>process.kill(child.pid,0),{code:'ESRCH'});
  for(const extra of [{phase:'unknown',ownerPid:child.pid},{phase:'in-flight',ownerPid:child.pid},{channel:undefined}]){
-  const f=await fixture();
-  t.after(()=>fs.rm(f.directory,{recursive:true,force:true}));
+  const f=await fixture(t);
   await mcpReceipt(f,extra);
   const unexpected=()=>assert.fail('entered fenced lease');
   await assert.rejects(bookkeepingLease(f.directory,f.sid,unexpected),{code:'NATIVE_RUN_SEND_UNRESOLVED'});

@@ -1,8 +1,8 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import fsSync from 'node:fs';import path from 'node:path';import {spawn,spawnSync} from 'node:child_process';import {pathToFileURL} from 'node:url';
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import fsSync from 'node:fs';import os from 'node:os';import path from 'node:path';import {spawn,spawnSync} from 'node:child_process';import {pathToFileURL} from 'node:url';
 import {wrapFakeCli} from './m6-cli-admission-fixture.mjs';
 import {captureNativeCliPin,runObservedNativeCli} from '../stage/terminal-chat/native-cli-admission.mjs';
 import {nativeRunStatus,withNativeRunChange} from '../stage/terminal-chat/native-run-guard.mjs';
-const root=path.resolve('artifacts/m6-b/admission-'+Date.now()+'-'+process.pid);let seq=0;const observerURL=new URL('../stage/terminal-chat/native-cli-admission.mjs',import.meta.url).href;
+const root=fsSync.mkdtempSync(path.join(os.tmpdir(),'m6-b-admission-'));test.after(()=>fs.rm(root,{recursive:true,force:true}));let seq=0;const observerURL=new URL('../stage/terminal-chat/native-cli-admission.mjs',import.meta.url).href;
 async function exists(f){try{await fs.access(f);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}}
 async function until(check,ms=10000){const end=Date.now()+ms;while(!await check()){if(Date.now()>end)throw Error('Test barrier timeout');await new Promise(r=>setTimeout(r,10));}}
 function alive(pid){try{process.kill(pid,0);return true;}catch(e){if(e.code==='ESRCH')return false;throw e;}}
@@ -41,7 +41,7 @@ DaemonClient.prototype.waitForWithCancel=function(select){let done;const promise
    const {createHash}=await import('node:crypto');assert.equal(wire[0].textHash,createHash('sha256').update(await fs.readFile(prompt)).digest('hex'));officialEvidence.push({mode,baselineExit:baseline.status,observedExit:result.code,stdoutEqual:true,stderrEqual:true,receipt:result.receipt,wire});
   }finally{fsSync.closeSync(out);fsSync.closeSync(err);}
  }
- await fs.writeFile(path.resolve('artifacts/m6-b/supplement3-official-proof.json'),JSON.stringify({pin,scenarios:officialEvidence},null,2));
+ await fs.writeFile(path.join(root,'supplement3-official-proof.json'),JSON.stringify({pin,scenarios:officialEvidence},null,2));
 });
 test('a byte-identical but different client module cannot impersonate the CLI actual factory class',async()=>{const f=await fixture(),other=path.join(f.directory,'other-client.mjs');await fs.copyFile(f.cli.admissionPin.clientModule,other);await assert.rejects(()=>runObservedNativeCli({...f.options,pin:{...f.cli.admissionPin,clientModule:other}}),{code:'NATIVE_CLI_START_FAILED'});assert.equal(nativeRunStatus(f.context)[0].phase,'unknown');await assert.rejects(()=>runObservedNativeCli(f.options),{code:'NATIVE_RUN_SEND_UNRESOLVED'});assert.equal(nativeRunStatus(f.context).length,1);await assert.rejects(()=>withNativeRunChange(f.context,()=>{}),/unresolved/);assert.equal(await exists(f.marker),false);});
 test('the shared admission primitive cannot be marked complete through its metadata callback',async()=>{const f=await fixture(),{withNativeAdmissionRecord}=await import('../stage/terminal-chat/native-run-guard.mjs');await assert.rejects(()=>withNativeAdmissionRecord({...f.context,identity:f.options.identity,assertCurrent:()=>{}},async({update})=>{update({phase:'complete',result:'admitted'});return {kind:'admitted'};}),e=>e.code==='NATIVE_SEND_METADATA_INVALID');assert.equal(nativeRunStatus(f.context)[0].phase,'unknown');assert.equal(await exists(f.marker),false);});

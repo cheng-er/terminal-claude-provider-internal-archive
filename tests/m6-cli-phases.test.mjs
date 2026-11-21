@@ -5,7 +5,7 @@ import path from 'node:path';
 import {spawn,ChildProcess} from 'node:child_process';
 import {nativeRunStatus,withNativeRunChange} from '../stage/terminal-chat/native-run-guard.mjs';
 import {nativeIdentity,prepareNativeCli} from '../stage/terminal-chat/native-identity.mjs';
-import {evidence,pause,until,alive,fixture,ownCleanup,send} from './m6-cli-phases-fixture.mjs';
+import {root,cleanupRoot,evidence,pause,until,alive,fixture,ownCleanup,send} from './m6-cli-phases-fixture.mjs';
 test('resident send returns failed not-started promptly without depending on a never-exiting child',async()=>{
  const f=await fixture(),running=send(f,['send','target','message']);running.catch(()=>{});
  try{await until(()=>fs.existsSync(f.entered));const at=Date.now();f.period.abort();const r=await Promise.race([running,pause(800).then(()=>{throw Error('send still waits for child completion');})]);assert.equal(r.code,1);assert.equal(r.error.code,'NATIVE_CLI_CANCELLED');assert.equal(r.receipt.result,'not-started');assert.equal(fs.existsSync(f.wire),false);await until(()=>r.error.cleanup.status==='closed');assert.equal(alive(r.receipt.childPid),false);evidence.push({kind:'resident-cancel',elapsed:Date.now()-at,cleanup:r.error.cleanup,receipt:r.receipt});
@@ -46,4 +46,4 @@ test('actual generated runner returns timeout failure without zero exit or unset
  try{const code=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{parent.kill('SIGKILL');reject(Error('generated runner did not finish'));},38000);parent.once('error',reject);parent.once('exit',code=>{clearTimeout(timer);resolve(code);});});assert.equal(code,1);assert.match(fs.readFileSync(f.file('runner.stderr'),'utf8'),/NATIVE_CLI_ADMISSION_TIMEOUT/);const row=nativeRunStatus(f.context)[0];assert.equal(row.result,'not-started');await until(()=>!alive(row.childPid));assert.equal(fs.existsSync(f.wire),false);evidence.push({kind:'generated-runner',code,elapsed:Date.now()-started,receipt:row,childAlive:false});}finally{fs.closeSync(fd);if(parent.exitCode===null)parent.kill('SIGKILL');await ownCleanup(f);}
 });
 
-test.after(()=>{fs.writeFileSync(path.resolve('artifacts/m6-b/rework2-phases-process-evidence.json'),JSON.stringify(evidence,null,2));});
+test.after(()=>{fs.writeFileSync(path.join(root,'rework2-phases-process-evidence.json'),JSON.stringify(evidence,null,2));cleanupRoot();});

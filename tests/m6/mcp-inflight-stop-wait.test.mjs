@@ -2,14 +2,16 @@ import {projectRun} from './project-run-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
 
 const MCP_STOP_WAIT_LIMIT_MS=10*60*1000;
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function fixture(){
- const directory=path.resolve('artifacts/m6/stop-wait-'+randomUUID()),sid='terminal-stopwait';
+async function fixture(t){
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'m6-stop-wait-')),sid='terminal-stopwait';
+ t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const run=await projectRun(directory,{hiddenTerminal:true,sid,agentId:'actor'});
  await run.owner.drain();
  await fs.mkdir(path.join(directory,'native-send-receipts',sid),{recursive:true});
@@ -48,8 +50,8 @@ test('the waiting notice reaches the bridge notification event',async()=>{
  assert.match(event.text,/工具调用/);
 });
 
-test('scheduleStop defers for agent-deleted callers too',async()=>{
- const f=await fixture(),events=[],row=await mcpReceipt(f),o=owner(f,events),c=client(f);
+test('scheduleStop defers for agent-deleted callers too',async t=>{
+ const f=await fixture(t),events=[],row=await mcpReceipt(f),o=owner(f,events),c=client(f);
  const {bookkeepingLease}=await import('../../stage/terminal-chat/recovery-access.mjs');
  const b=await read(f.file);
  await bookkeepingLease(f.directory,f.sid,async lease=>{

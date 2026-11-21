@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
@@ -66,7 +67,7 @@ for(const phase of ['inspect','escape'])test('stop deadline settles even when '+
  await f.activity.close();assert.equal(observed.code,'STOP_UNCONFIRMED');assert(resumed>0);assert.equal(f.results.length,0);
 });
 test('timed out Escape cannot write after terminal lease releases into a new turn',async()=>{
- const f=fixture(),writes=[],directory=path.resolve('artifacts/m6/late-escape-'+randomUUID());fs.mkdirSync(directory,{recursive:true});
+ const f=fixture(),writes=[],directory=fs.mkdtempSync(path.join(os.tmpdir(),'m6-late-escape-'));
  const delivery=new DeliveryQueue({directory,terminalId:'terminal-stop',runId:'run',inspect:async()=>({ready:false}),write:async(_,data)=>writes.push(data),emit(){}});
  let release,entered;const locked=new Promise(resolve=>entered=resolve),gate=new Promise(resolve=>release=resolve);
  const holder=withTerminalLease(directory,'terminal-stop',async()=>{entered();await gate;});await locked;
@@ -75,7 +76,7 @@ test('timed out Escape cannot write after terminal lease releases into a new tur
   f.activity.open('old',[{id:'message'}]);await assert.rejects(f.activity.cancel(),error=>error.code==='STOP_UNCONFIRMED');
   f.activity.open('new',[{id:'message'}]);release();await holder;await new Promise(resolve=>setTimeout(resolve,35));
   assert.deepEqual(writes,[]);assert.equal(f.activity.active.id,'new');assert.equal(delivery.state.lastEscAt,undefined);
- }finally{release();await holder;await f.activity.close();await delivery.close();}
+ }finally{release();await holder;await f.activity.close();await delivery.close();fs.rmSync(directory,{recursive:true,force:true});}
 });
 test('completed history creates no turn, unfinished history requires live running evidence',async()=>{
  const f=fixture();

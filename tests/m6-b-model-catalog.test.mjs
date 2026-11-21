@@ -93,7 +93,7 @@ test('B3 real installed Paseo read-only catalog matches official filtering and e
  assert.equal(catalog.some(m=>m.id==='claude-fable-5-2'),true);
  assert.equal(catalog.some(m=>m.id==='claude-mythos-5-2'),false);
  assert.deepEqual(catalog.map(m=>m.id),[...loaded.visible].filter(official).map(m=>m.id));
- const evidence=path.resolve(import.meta.dirname,'../artifacts/m6-b/launch-model-b-1113/real-installed-catalog.json');
+ const evidence=path.join(dir,'real-installed-catalog.json');
  fs.mkdirSync(path.dirname(evidence),{recursive:true});
  fs.writeFileSync(evidence,JSON.stringify({asarPath,paseoVersion:status.paseoVersion,claudeVersion,manifestModels:getManifestModels().map(m=>m.id),catalog:catalog.map(m=>m.id),source:status.source},null,2)+'\n');
 });

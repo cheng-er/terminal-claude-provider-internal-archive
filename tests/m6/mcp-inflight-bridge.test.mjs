@@ -1,18 +1,21 @@
-import test from 'node:test';
+import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {projectRun} from './project-run-fixture.mjs';
 
+const tempDirs=[];
+after(()=>{for(const d of tempDirs)fs.rmSync(d,{recursive:true,force:true});});
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function waitFor(fn,ms=8000){const end=Date.now()+ms;while(Date.now()<end){const value=await fn();if(value)return value;await pause(25);}throw Error('inflight bridge wait timed out');}
 const put=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+randomUUID()+'.tmp';fs.writeFileSync(temp,JSON.stringify(value));fs.renameSync(temp,file);};
 
 async function fixture(t){
- const dir=path.resolve('artifacts/m6/inflight-bridge-'+randomUUID()),sid='terminal-inflight',agentId='fixture-agent',transcript=path.join(dir,'transcript.jsonl');
- fs.mkdirSync(dir,{recursive:true});
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'m6-inflight-bridge-')),sid='terminal-inflight',agentId='fixture-agent',transcript=path.join(dir,'transcript.jsonl');
+ tempDirs.push(dir);
  const seeded=await projectRun(dir,{hiddenTerminal:true,sid,agentId});
  t.after(()=>seeded.owner.drain());
  const b=JSON.parse(fs.readFileSync(seeded.file)),sessionId=seeded.event.session_id;

@@ -1,5 +1,6 @@
 // TEST ONLY. No CLI, daemon, public apply, or arbitrary storage-root support.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {pathToFileURL} from 'node:url';
@@ -7,7 +8,12 @@ import {randomUUID,createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {planHandlePatch,MIGRATION_COMPONENT_PINS} from '../../stage/terminal-chat/native-migration-export.mjs';
 
-export const fixtureParent=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../artifacts/m6-c/rehearsal-fixtures');
+export const fixtureParent=path.join(fs.realpathSync(os.tmpdir()),'m6-c-rehearsal-fixtures');
+const createdFixtures=[];
+export function cleanupFixtures(){
+ while(createdFixtures.length)fs.rmSync(createdFixtures.pop(),{recursive:true,force:true});
+ try{if(fs.existsSync(fixtureParent)&&fs.readdirSync(fixtureParent).length===0)fs.rmdirSync(fixtureParent);}catch{}
+}
 const electron='C:/Program Files/Paseo/Paseo.exe';
 const server='C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server';
 const digest=b=>createHash('sha256').update(b).digest('hex');
@@ -54,7 +60,7 @@ function component(o,request){
  if(p.status!==0||p.stderr||result.error)fail(result.error??'OFFICIAL_WRITE_FAILED');return result;
 }
 export function createFixture(count=2){
- fs.mkdirSync(fixtureParent,{recursive:true});const root=fs.mkdtempSync(path.join(fixtureParent,'case-')),sourceRoot=path.join(root,'source'),agentsRoot=path.join(sourceRoot,'agents');fs.mkdirSync(agentsRoot,{recursive:true});fs.mkdirSync(path.join(sourceRoot,'workspace'));
+ fs.mkdirSync(fixtureParent,{recursive:true});const root=fs.mkdtempSync(path.join(fixtureParent,'case-')),sourceRoot=path.join(root,'source'),agentsRoot=path.join(sourceRoot,'agents');createdFixtures.push(root);fs.mkdirSync(agentsRoot,{recursive:true});fs.mkdirSync(path.join(sourceRoot,'workspace'));
  const o={root,ownerToken:randomUUID(),ownershipFile:path.join(root,'.m6-c-owner.json'),sourceRoot,agentsRoot,transactionRoot:path.join(root,'transaction'),versionFile:path.join(sourceRoot,'version.json'),configFile:path.join(sourceRoot,'config.json'),candidateFile:path.join(sourceRoot,'candidate.json'),unmodifiedFile:path.join(sourceRoot,'delivery.json'),records:[path.join(agentsRoot,'seed-pending.json')]};
  fs.writeFileSync(o.ownershipFile,json({kind:'m6-c-synthetic-fixture',root,ownerToken:o.ownerToken}));fs.writeFileSync(o.versionFile,json({version:'seed-pending'}));fs.writeFileSync(o.configFile,json({providerId:'terminal-claude',persistenceVersion:1,sessionKey:'sessionId'}));fs.writeFileSync(o.candidateFile,json({synthetic:true}));fs.writeFileSync(o.unmodifiedFile,json({v:1,entries:[{id:'message-1',state:'delivered',body:'BODY-SENTINEL'}],recordMap:{'record-1':'message-1'}}));fs.writeFileSync(path.join(sourceRoot,'transcript.jsonl'),JSON.stringify({type:'user',uuid:'record-1',message:{content:'BODY-SENTINEL'}})+'\n');
  const records=Array.from({length:count},(_,i)=>({id:'agent-'+(i+1),provider:'terminal-claude',cwd:path.join(sourceRoot,'workspace'),createdAt:'2026-11-11T00:00:00Z',updatedAt:'2026-11-11T00:00:00Z',workspaceId:'ws-1',title:'BODY-SENTINEL',labels:{keep:'yes'},metadata:{nested:{keep:true}},lastStatus:'idle',config:{model:'readonly'},launchEnv:{TOKEN:'SYNTHETIC-ENV-SENTINEL'},persistence:{provider:'terminal-claude',sessionId:'terminal-acp-'+(i+1),nativeHandle:{keep:true},metadata:{custom:'kept'}},unknownFutureField:{keep:i+1}}));

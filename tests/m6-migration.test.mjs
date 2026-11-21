@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {preflight, decodePluginHandle} from '../stage/terminal-chat/native-migration.mjs';
 
-const root=path.resolve('artifacts/m6-c/fixtures');
-fs.mkdirSync(root,{recursive:true});
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-c-fixtures-'));
+test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 function fixture(){
  const dir=fs.mkdtempSync(path.join(root,'case-'));
  const put=(name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value));

@@ -1,5 +1,6 @@
 // Component-only field review. No daemon, value-bearing report, or production API.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -52,7 +53,7 @@ function runtimeInput(r){
   attention:{requiresAttention:r.requiresAttention??false,attentionReason:r.attentionReason,attentionTimestamp:r.attentionTimestamp?new Date(r.attentionTimestamp):undefined},internal:r.internal,background:r.background,owner:r.owner};
 }
 export async function auditFieldPair({root,ownershipFile,ownerToken,file,AgentStorage,controlsFromFeatures,parseFeature,productVersion,componentHashes,logger}){
- const parent=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../artifacts/m6-c/rehearsal-fixtures'),relative=path.relative(parent,root);
+ const parent=path.join(fs.realpathSync(os.tmpdir()),'m6-c-rehearsal-fixtures'),relative=path.relative(parent,root);
  if(!relative||relative.startsWith('..')||path.isAbsolute(relative)||!path.basename(root).startsWith('case-'))throw Error('OWNERSHIP_REQUIRED');
  const marker=JSON.parse(fs.readFileSync(ownershipFile));if(marker.kind!=='m6-c-synthetic-fixture'||marker.root!==root||marker.ownerToken!==ownerToken)throw Error('OWNERSHIP_REQUIRED');
  const rel=path.relative(root,file);if(!rel||rel.startsWith('..')||path.isAbsolute(rel)||fs.realpathSync(file)!==file)throw Error('OUTSIDE_OWNED_ROOT');

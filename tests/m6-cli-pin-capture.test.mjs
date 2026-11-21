@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-const root=path.resolve('artifacts/m6-b/pin-parent-'+Date.now()+'-'+process.pid);fs.mkdirSync(root,{recursive:true});
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-b-pin-parent-'));test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 const executable='C:/Program Files/Paseo/Paseo.exe',archive='C:/Program Files/Paseo/resources/app.asar';
 const config={program:executable,args:['C:/Program Files/Paseo/resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js','node-script',archive+'/node_modules/@getpaseo/cli/dist/index.js'],clientModule:archive+'/node_modules/@getpaseo/client/dist/daemon-client.js',hostModule:archive+'/node_modules/@getpaseo/client/dist/node/index.js'};
 const moduleURL=new URL('../stage/terminal-chat/native-cli-admission.mjs',import.meta.url).href;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -7,7 +8,8 @@ import {wrapFakeCli} from './m6-cli-admission-fixture.mjs';
 import {captureNativeCliPin,runObservedNativeCli} from '../stage/terminal-chat/native-cli-admission.mjs';
 import {nativeRunStatus} from '../stage/terminal-chat/native-run-guard.mjs';
 
-const root=path.resolve('artifacts/m6-b/rework2-phases-'+Date.now()+'-'+process.pid),evidence=[];
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-b-rework2-phases-')),evidence=[];
+const cleanupRoot=()=>fs.rmSync(root,{recursive:true,force:true});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const barrier=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 async function until(check,ms=6000){const end=Date.now()+ms;while(!check()){if(Date.now()>end)throw Error('Fixture barrier timed out');await pause(10);}}
@@ -33,4 +35,4 @@ async function ownCleanup(f){
 function send(f,args){
  return runObservedNativeCli({...f.runtime,...f.context,assertCurrent:()=>{},command:{...f.runtime.command,userArgs:args}});
 }
-export {evidence,pause,barrier,until,alive,fixture,ownCleanup,send};
+export {root,cleanupRoot,evidence,pause,barrier,until,alive,fixture,ownCleanup,send};

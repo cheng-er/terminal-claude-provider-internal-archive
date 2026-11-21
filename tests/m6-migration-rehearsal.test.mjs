@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {createFixture,rehearse,rollback,recover,acquireFixtureLock,sourceHashes,officialReloadRewrite} from './helpers/m6-migration-rehearsal.mjs';
+import {createFixture,cleanupFixtures,rehearse,rollback,recover,acquireFixtureLock,sourceHashes,officialReloadRewrite} from './helpers/m6-migration-rehearsal.mjs';
+test.after(cleanupFixtures);
 
 const originals=o=>new Map(o.records.map(f=>[f,fs.readFileSync(f)]));
 const equalOriginal=(o,before)=>{for(const [f,b]of before)assert.deepEqual(fs.readFileSync(f),b);};

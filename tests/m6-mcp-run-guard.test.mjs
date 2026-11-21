@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {nativeRunStatus,withNativeRunChange,withNativeRunLease,assertNativeRunLease,withNativeAdmissionRecord} from '../stage/terminal-chat/native-run-guard.mjs';
 
-const root=path.resolve('artifacts/m6-b/mcp-guard-'+process.pid+'-'+Date.now());
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-b-mcp-guard-'));test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 function fixture(){
  const directory=path.join(root,randomUUID()),identity={agentId:'agent-one',sessionId:'terminal-mcp-test',runId:'run-one',epoch:1};
  return {directory,identity,context:{directory,sessionId:identity.sessionId}};

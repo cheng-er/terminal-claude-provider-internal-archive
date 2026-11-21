@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {ManagedOwner,managedPath,readJson} from '../../stage/terminal-chat/managed-owner.mjs';
@@ -8,9 +9,7 @@ import {ManagedOwner,managedPath,readJson} from '../../stage/terminal-chat/manag
 const sid='terminal-old-start',agentId='archived-agent',terminalId='live-terminal';
 
 async function fixture(t){
- const parent=path.resolve('artifacts/m6');
- await fs.mkdir(parent,{recursive:true});
- const directory=await fs.mkdtemp(path.join(parent,'archived-intent-'));
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'archived-intent-'));
  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const intent={agentId,acpSessionId:sid,activateRequest:'old-activation',recoveryRequired:false};
  const active=path.join(directory,'intents',sid+'.json'),done=path.join(directory,'intents-done',sid+'.json');

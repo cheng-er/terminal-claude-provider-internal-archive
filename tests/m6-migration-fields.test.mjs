@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {createFixture,sourceHashes,reviewFieldBoundary} from './helpers/m6-migration-rehearsal.mjs';
+import {createFixture,cleanupFixtures,sourceHashes,reviewFieldBoundary} from './helpers/m6-migration-rehearsal.mjs';
 import {classifyTransition} from './helpers/m6-field-boundaries.mjs';
 import {exportSnapshot} from '../stage/terminal-chat/native-migration-export.mjs';
+test.after(cleanupFixtures);
 
 function enriched(variant='full'){
  const o=createFixture(1),file=o.records[0],raw=JSON.parse(fs.readFileSync(file));
@@ -28,7 +29,7 @@ for(const variant of ['full','legacy','nullable','precedence'])test('same offici
  if(variant==='legacy')assert.ok(result.normalizationPaths.includes('/config/featureValues/legacyFlag'));
  if(variant==='precedence')assert.ok(result.normalizationPaths.includes('/features/0/id'));
  fs.writeFileSync(path.join(o.root,'field-review.json'),JSON.stringify(result));
- const out=path.resolve('artifacts/m6-c/field-boundary-'+variant+'.json');fs.writeFileSync(out,JSON.stringify(result,null,2)+'\n');
+ const out=path.join(o.root,'field-boundary-'+variant+'.json');fs.writeFileSync(out,JSON.stringify(result,null,2)+'\n');
 });
 test('arbitrary changes never qualify as compatibility normalization',()=>{
  const rows=classifyTransition({config:{featureValues:{flag:true}}},{config:{providerOptions:{flag:'wrong'}}},'cold-load');
@@ -57,11 +58,11 @@ test('source-bound official review losses remain blockers even when baseline and
 test('supported records without unknown fields have no non-target loss',()=>{
  const {o,file,raw}=enriched();delete raw.unknownFutureField;fs.writeFileSync(file,JSON.stringify(raw));const result=reviewFieldBoundary(o,file);
  assert.deepEqual(result.blockingPaths,[]);assert.deepEqual(result.baselineLossPaths,[]);assert.deepEqual(result.migrationAdditionalLossPaths,[]);assert.deepEqual(result.migrationAdditionalChangePaths,[]);
- fs.writeFileSync('artifacts/m6-c/field-boundary-supported.json',JSON.stringify(result,null,2)+'\n');
+ fs.writeFileSync(path.join(o.root,'field-boundary-supported.json'),JSON.stringify(result,null,2)+'\n');
 });
 test('other schema-pruned fields remain blocked rather than being called normalization',()=>{
  const {o,file,raw}=enriched();raw.config.futureOption={keep:1};raw.persistence.futureHandleField={keep:1};raw.runtimeInfo.futureRuntimeField={keep:1};fs.writeFileSync(file,JSON.stringify(raw));const r=reviewFieldBoundary(o,file);
  for(const p of ['/config/futureOption/keep','/persistence/futureHandleField/keep','/runtimeInfo/futureRuntimeField/keep'])assert.ok(r.blockingPaths.includes(p));
  assert.deepEqual(r.migrationAdditionalLossPaths,[]);
- fs.writeFileSync('artifacts/m6-c/field-boundary-unknown-nested.json',JSON.stringify(r,null,2)+'\n');
+ fs.writeFileSync(path.join(o.root,'field-boundary-unknown-nested.json'),JSON.stringify(r,null,2)+'\n');
 });
