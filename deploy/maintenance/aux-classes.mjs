@@ -140,6 +140,7 @@ function emitUnprovenBindings(items,state){
   items.push({
     class:'UNPROVEN_BINDINGS',
     path:'bindings.json',
+    root:'registry',
     id:'bindings',
     disposition:'verify-then-clear',
     evidence:{
@@ -155,6 +156,7 @@ function emitCorruptBindingsEvidence(items,file,disposition,evidence){
   items.push({
     class:'CORRUPT_BINDINGS_EVIDENCE',
     path:file,
+    root:'registry',
     id:file,
     disposition,
     evidence
@@ -165,6 +167,7 @@ function emitOrphanDeliveryLedger(items,rel,runId,disposition,evidence){
   items.push({
     class:'ORPHAN_DELIVERY_LEDGER',
     path:rel,
+    root:'registry',
     id:runId,
     disposition,
     evidence
@@ -175,6 +178,7 @@ function emitAttachmentRetiredUnverified(items,agentId,row,hasAttachmentDir){
   items.push({
     class:'ATTACHMENT_RETIRED_UNVERIFIED',
     path:'attachment-retention.json',
+    root:'registry',
     id:agentId,
     disposition:'verify-then-clear',
     evidence:{
@@ -192,6 +196,7 @@ function emitStaleIntentConflict(items,rel,id,evidence){
   items.push({
     class:'STALE_INTENT_CONFLICT',
     path:rel,
+    root:'registry',
     id,
     disposition:'verify-then-clear',
     evidence
@@ -202,6 +207,7 @@ function emitMcpControlUnavailableNotice(items,rel,sid,m,hasMcpNotice,hasMcpAvai
   items.push({
     class:'MCP_CONTROL_UNAVAILABLE_NOTICE',
     path:rel,
+    root:'registry',
     id:sid,
     disposition:'verify-then-clear',
     evidence:{
@@ -221,6 +227,7 @@ function emitDeliveryUnsettled(items,rel,runId,terminalId,confirmed,ownerTermina
   items.push({
     class:'DELIVERY_UNSETTLED',
     path:rel,
+    root:'registry',
     id:runId,
     disposition:'block',
     evidence:{

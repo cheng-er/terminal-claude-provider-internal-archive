@@ -198,6 +198,7 @@ function emitManagedRunning(items,rel,sid,m){
   items.push({
     class:'MANAGED_RUNNING',
     path:rel,
+    root:'registry',
     id:sid,
     disposition:'block',
     evidence:{
@@ -216,6 +217,7 @@ function emitManagedStartFailed(items,rel,sid,m){
   items.push({
     class:'MANAGED_START_FAILED',
     path:rel,
+    root:'registry',
     id:sid,
     disposition:'archive-then-retry',
     evidence:{
@@ -234,6 +236,7 @@ function emitManagedRecoveryMissing(items,rel,sid,m){
   items.push({
     class:'MANAGED_RECOVERY_MISSING',
     path:rel,
+    root:'registry',
     id:sid,
     disposition:'user',
     evidence:{
@@ -252,6 +255,7 @@ function emitManagedOtherState(items,rel,sid,m){
   items.push({
     class:'MANAGED_OTHER_STATE',
     path:rel,
+    root:'registry',
     id:sid,
     disposition:'user',
     evidence:{
@@ -271,6 +275,7 @@ function emitRunNotEnded(items,registry,runRel,runId,terminalId,agentId,sid,run)
   items.push({
     class:'RUN_NOT_ENDED',
     path:runRel,
+    root:'registry',
     id:runId,
     disposition:verification.confirmedGone?'verify-then-clear':'block',
     evidence:{
@@ -289,6 +294,7 @@ function emitRunRegistrationMissing(items,runRel,runId,terminalId,agentId,sid,ha
   items.push({
     class:'RUN_REGISTRATION_MISSING',
     path:runRel,
+    root:'registry',
     id:runId,
     disposition:'user',
     evidence:{
@@ -306,6 +312,7 @@ function emitOldEpochNotEnded(items,oldRunId,oldTerminalId,agentId,sid,m){
   items.push({
     class:'OLD_EPOCH_NOT_ENDED',
     path:'runs/'+oldRunId+'.json',
+    root:'registry',
     id:oldRunId,
     disposition:'record-only',
     evidence:{
@@ -325,6 +332,7 @@ function emitOrphanAgent(items,rel,agentId,sid,record){
   items.push({
     class:'ORPHAN_AGENT',
     path:rel,
+    root:'agentsRoot',
     id:agentId,
     disposition:'user',
     evidence:{
@@ -341,6 +349,7 @@ function emitArchivedWhileStarting(items,rel,sid,m,related){
   items.push({
     class:'ARCHIVED_WHILE_STARTING',
     path:rel,
+    root:'registry',
     id:sid,
     disposition:'user',
     evidence:{
@@ -361,6 +370,7 @@ function emitReplayUnverified(items,rel,runId,terminalId,confirmed,ownerTerminal
   items.push({
     class:'REPLAY_UNVERIFIED',
     path:rel,
+    root:'registry',
     id:runId,
     disposition:'block',
     evidence:{
@@ -379,6 +389,7 @@ function emitLegacyTakeoverPending(items,rel,sid,row){
   items.push({
     class:'LEGACY_TAKEOVER_PENDING',
     path:rel,
+    root:'registry',
     id:sid,
     disposition:'block',
     evidence:{
@@ -390,10 +401,11 @@ function emitLegacyTakeoverPending(items,rel,sid,row){
   });
 }
 
-function emitProjectionOther(items,rel,id,evidence){
+function emitProjectionOther(items,root,rel,id,evidence){
   items.push({
     class:'PROJECTION_OTHER',
     path:rel,
+    root,
     id,
     disposition:'user',
     evidence
@@ -404,7 +416,7 @@ function classifyReplayUnverified(registry,bindingsState,managedRows,items){
   const replayDir=path.join(registry,'delivery-replay');
   const scanRes=safeScan(replayDir);
   if(!scanRes.ok){
-    emitProjectionOther(items,'delivery-replay','delivery-replay',{reason:scanRes.reason});
+    emitProjectionOther(items,'registry','delivery-replay','delivery-replay',{reason:scanRes.reason});
     return;
   }
   const runCache=new Map();
@@ -468,11 +480,11 @@ function classifyReplayUnverified(registry,bindingsState,managedRows,items){
     const stem=entry.name.slice(0,-5);
     const res=safeReadJson(path.join(replayDir,entry.name));
     if(!res.ok){
-      emitProjectionOther(items,rel,stem||entry.name,{reason:res.reason,sha256:res.sha256??null});
+      emitProjectionOther(items,'registry',rel,stem||entry.name,{reason:res.reason,sha256:res.sha256??null});
       continue;
     }
     if(!identifier(stem)){
-      emitProjectionOther(items,rel,entry.name,{reason:'INVALID_REPLAY_ID'});
+      emitProjectionOther(items,'registry',rel,entry.name,{reason:'INVALID_REPLAY_ID'});
       continue;
     }
     const row=res.value;
@@ -499,7 +511,7 @@ function classifyLegacyTakeover(registry,items){
   const takeoverDir=path.join(registry,'takeover');
   const scanRes=safeScan(takeoverDir);
   if(!scanRes.ok){
-    emitProjectionOther(items,'takeover','takeover',{reason:scanRes.reason});
+    emitProjectionOther(items,'registry','takeover','takeover',{reason:scanRes.reason});
     return;
   }
   for(const entry of scanRes.entries){
@@ -508,16 +520,16 @@ function classifyLegacyTakeover(registry,items){
     const stem=entry.name.slice(0,-5);
     const res=safeReadJson(path.join(takeoverDir,entry.name));
     if(!res.ok){
-      emitProjectionOther(items,rel,stem||entry.name,{reason:res.reason,sha256:res.sha256??null});
+      emitProjectionOther(items,'registry',rel,stem||entry.name,{reason:res.reason,sha256:res.sha256??null});
       continue;
     }
     if(!takeoverSessionKey(stem)){
-      emitProjectionOther(items,rel,entry.name,{reason:'INVALID_TAKEOVER_ID'});
+      emitProjectionOther(items,'registry',rel,entry.name,{reason:'INVALID_TAKEOVER_ID'});
       continue;
     }
     const row=res.value;
     if(!object(row)||row.v!==1||row.key!==stem||typeof row.state!=='string'||!object(row.source)){
-      emitProjectionOther(items,rel,stem,{reason:'INVALID_TAKEOVER_RECORD'});
+      emitProjectionOther(items,'registry',rel,stem,{reason:'INVALID_TAKEOVER_RECORD'});
       continue;
     }
     if(legacyOperationBlocks(registry,stem)){
@@ -533,14 +545,14 @@ export async function classifyRegistry({registry,agentsRoot}){
 
   const regScan=safeScan(registry);
   if(!regScan.ok){
-    emitProjectionOther(items,'.','registry',{reason:regScan.reason});
+    emitProjectionOther(items,'registry','.','registry',{reason:regScan.reason});
     return items;
   }
 
   const managedDir=path.join(registry,'managed');
   const managedScan=safeScan(managedDir);
   if(!managedScan.ok){
-    emitProjectionOther(items,'managed','managed',{reason:managedScan.reason});
+    emitProjectionOther(items,'registry','managed','managed',{reason:managedScan.reason});
   }else{
     for(const entry of managedScan.entries){
       if(entry.isDirectory()||!entry.name.endsWith('.json'))continue;
@@ -548,12 +560,12 @@ export async function classifyRegistry({registry,agentsRoot}){
       const stem=entry.name.slice(0,-5);
       const res=safeReadJson(path.join(managedDir,entry.name));
       if(!res.ok){
-        emitProjectionOther(items,rel,stem||entry.name,{reason:res.reason,sha256:res.sha256??null});
+        emitProjectionOther(items,'registry',rel,stem||entry.name,{reason:res.reason,sha256:res.sha256??null});
         continue;
       }
       const m=res.value;
       if(!object(m)||m.v!==1||!bridge(m.acpSessionId)||entry.name!==m.acpSessionId+'.json'||!identifier(m.agentId)){
-        emitProjectionOther(items,rel,stem||entry.name,{reason:'INVALID_MANAGED_RECORD'});
+        emitProjectionOther(items,'registry',rel,stem||entry.name,{reason:'INVALID_MANAGED_RECORD'});
         continue;
       }
       managed.set(m.acpSessionId,{m,rel});
@@ -564,14 +576,14 @@ export async function classifyRegistry({registry,agentsRoot}){
 
   const agentsScan=safeScan(agentsRoot);
   if(!agentsScan.ok){
-    emitProjectionOther(items,'.','agentsRoot',{reason:agentsScan.reason});
+    emitProjectionOther(items,'agentsRoot','.','agentsRoot',{reason:agentsScan.reason});
   }else{
     const projects=agentsScan.entries.filter(entry=>entry.isDirectory()).map(entry=>entry.name);
     for(const folder of ['', ...projects]){
       const dir=folder?path.join(agentsRoot,folder):agentsRoot;
       const folderScan=folder?safeScan(dir):agentsScan;
       if(!folderScan.ok){
-        emitProjectionOther(items,folder,folder,{reason:folderScan.reason});
+        emitProjectionOther(items,'agentsRoot',folder,folder,{reason:folderScan.reason});
         continue;
       }
       for(const file of folderScan.entries){
@@ -580,7 +592,7 @@ export async function classifyRegistry({registry,agentsRoot}){
         const agentId=path.basename(file.name,'.json');
         const res=safeReadJson(path.join(dir,file.name));
         if(!res.ok){
-          emitProjectionOther(items,rel,agentId||file.name,{reason:res.reason,sha256:res.sha256??null});
+          emitProjectionOther(items,'agentsRoot',rel,agentId||file.name,{reason:res.reason,sha256:res.sha256??null});
           if(identifier(agentId))corruptAgentIds.add(agentId);
           continue;
         }
@@ -588,12 +600,12 @@ export async function classifyRegistry({registry,agentsRoot}){
         if(identifier(record?.id))storedIds.set(record.id,(storedIds.get(record.id)??0)+1);
         if(record?.provider!==provider&&!managedAgents.has(agentId))continue;
         if(!identifier(agentId)){
-          emitProjectionOther(items,rel,file.name,{reason:'INVALID_AGENT_ID'});
+          emitProjectionOther(items,'agentsRoot',rel,file.name,{reason:'INVALID_AGENT_ID'});
           continue;
         }
         if(agents.has(agentId)){
           duplicateAgentIds.add(agentId);
-          emitProjectionOther(items,rel,agentId,{reason:'DUPLICATE_AGENT_ID'});
+          emitProjectionOther(items,'agentsRoot',rel,agentId,{reason:'DUPLICATE_AGENT_ID'});
           continue;
         }
         agents.set(agentId,{rel,record,sha256:res.sha256});
@@ -604,7 +616,7 @@ export async function classifyRegistry({registry,agentsRoot}){
   for(const [agentId,agent] of agents){
     if(duplicateAgentIds.has(agentId))continue;
     if(storedIds.get(agentId)!==1){
-      emitProjectionOther(items,agent.rel,agentId,{reason:'STORED_AGENT_ID_COUNT',count:storedIds.get(agentId)??0});
+      emitProjectionOther(items,'agentsRoot',agent.rel,agentId,{reason:'STORED_AGENT_ID_COUNT',count:storedIds.get(agentId)??0});
     }
   }
 
@@ -613,12 +625,12 @@ export async function classifyRegistry({registry,agentsRoot}){
   let rows=[];
   const ledgerRes=safeReadJson(path.join(registry,'bindings.json'));
   if(!ledgerRes.ok){
-    emitProjectionOther(items,'bindings.json','bindings',{reason:ledgerRes.reason,sha256:ledgerRes.sha256??null});
+    emitProjectionOther(items,'registry','bindings.json','bindings',{reason:ledgerRes.reason,sha256:ledgerRes.sha256??null});
     ledgerValid=false;
   }else if(!ledgerRes.missing){
     state=ledgerRes.value;
     if(!object(state)||state.v!==1||!object(state.bindings)||(state.history!==undefined&&!Array.isArray(state.history))){
-      emitProjectionOther(items,'bindings.json','bindings',{reason:'INVALID_BINDINGS_LEDGER'});
+      emitProjectionOther(items,'registry','bindings.json','bindings',{reason:'INVALID_BINDINGS_LEDGER'});
       ledgerValid=false;
     }else{
       rows=[
@@ -626,7 +638,7 @@ export async function classifyRegistry({registry,agentsRoot}){
         ...(state.history??[]).map(row=>({terminalId:row?.terminalId,row,history:true}))
       ];
       if(rows.some(({row})=>!object(row))){
-        emitProjectionOther(items,'bindings.json','bindings',{reason:'INVALID_BINDING_ROW'});
+        emitProjectionOther(items,'registry','bindings.json','bindings',{reason:'INVALID_BINDING_ROW'});
         ledgerValid=false;
       }
     }
@@ -640,7 +652,7 @@ export async function classifyRegistry({registry,agentsRoot}){
       if(duplicateAgentIds.has(agentId)||storedIds.get(agentId)!==1)continue;
       const idRes=checkAgentIdentity(agent.record,agentId);
       if(!idRes.ok){
-        emitProjectionOther(items,agent.rel,agentId,{reason:idRes.reason});
+        emitProjectionOther(items,'agentsRoot',agent.rel,agentId,{reason:idRes.reason});
         continue;
       }
       const {sid}=idRes;
@@ -651,19 +663,19 @@ export async function classifyRegistry({registry,agentsRoot}){
 
       if(!m&&related.length===0){
         if(!managedAgents.has(agentId))emitOrphanAgent(items,agent.rel,agentId,sid,agent.record);
-        else emitProjectionOther(items,agent.rel,agentId,{reason:'AGENT_MANAGED_SID_MISMATCH',sid});
+        else emitProjectionOther(items,'agentsRoot',agent.rel,agentId,{reason:'AGENT_MANAGED_SID_MISMATCH',sid});
         continue;
       }
 
       if(used.has(sid)){
-        emitProjectionOther(items,agent.rel,agentId,{reason:'DUPLICATE_SESSION_ID',sid});
+        emitProjectionOther(items,'agentsRoot',agent.rel,agentId,{reason:'DUPLICATE_SESSION_ID',sid});
         continue;
       }
       used.add(sid);
 
       if(m){
         if(m.agentId!==agentId){
-          emitProjectionOther(items,mEntry.rel,sid,{reason:'MANAGED_AGENT_MISMATCH',sid,agentId,managedAgentId:m.agentId});
+          emitProjectionOther(items,'registry',mEntry.rel,sid,{reason:'MANAGED_AGENT_MISMATCH',sid,agentId,managedAgentId:m.agentId});
           continue;
         }
         const currentMatches=related.filter(({row,terminalId,history})=>!history&&terminalId===m.terminalId&&row.runId===m.runId);
@@ -684,7 +696,7 @@ export async function classifyRegistry({registry,agentsRoot}){
           continue;
         }
         if(typeof m.state!=='string'){
-          emitProjectionOther(items,mEntry.rel,sid,{reason:'INVALID_MANAGED_STATE_TYPE',sid});
+          emitProjectionOther(items,'registry',mEntry.rel,sid,{reason:'INVALID_MANAGED_STATE_TYPE',sid});
           continue;
         }
         if(!terminalStates.has(m.state)){
@@ -696,12 +708,12 @@ export async function classifyRegistry({registry,agentsRoot}){
       let found;
       if(related.length>1){
         if(!m){
-          emitProjectionOther(items,'bindings.json',agentId,{reason:'MULTIPLE_NON_MANAGED_BINDINGS',agentId,count:related.length});
+          emitProjectionOther(items,'registry','bindings.json',agentId,{reason:'MULTIPLE_NON_MANAGED_BINDINGS',agentId,count:related.length});
           continue;
         }
         const currentMatches=related.filter(({row,terminalId,history})=>!history&&terminalId===m.terminalId&&row.runId===m.runId);
         if(currentMatches.length!==1){
-          emitProjectionOther(items,'bindings.json',agentId,{reason:'AMBIGUOUS_CURRENT_BINDING',agentId,sid,relatedCount:related.length,currentMatches:currentMatches.length});
+          emitProjectionOther(items,'registry','bindings.json',agentId,{reason:'AMBIGUOUS_CURRENT_BINDING',agentId,sid,relatedCount:related.length,currentMatches:currentMatches.length});
           continue;
         }
         found=currentMatches[0];
@@ -710,7 +722,7 @@ export async function classifyRegistry({registry,agentsRoot}){
           if(entry===found)continue;
           if(!isValidOldEpochRow(entry,m,agentId,sid)){
             oldInvalid=true;
-            emitProjectionOther(items,'bindings.json',identifier(entry.terminalId)?entry.terminalId:agentId,{
+            emitProjectionOther(items,'registry','bindings.json',identifier(entry.terminalId)?entry.terminalId:agentId,{
               reason:'OLD_EPOCH_BINDING_INVALID',
               agentId,
               sid,
@@ -723,7 +735,7 @@ export async function classifyRegistry({registry,agentsRoot}){
           }
           const oldRunRes=safeReadJson(path.join(registry,'runs',entry.row.runId+'.json'));
           if(!oldRunRes.ok){
-            emitProjectionOther(items,'runs/'+entry.row.runId+'.json',entry.row.runId,{reason:oldRunRes.reason,sha256:oldRunRes.sha256??null});
+            emitProjectionOther(items,'registry','runs/'+entry.row.runId+'.json',entry.row.runId,{reason:oldRunRes.reason,sha256:oldRunRes.sha256??null});
           }else if(!oldRunRes.missing&&oldRunRes.value?.v===1&&oldRunRes.value.runId===entry.row.runId&&oldRunRes.value.ended===false){
             emitOldEpochNotEnded(items,entry.row.runId,entry.terminalId,agentId,sid,m);
           }
@@ -738,7 +750,7 @@ export async function classifyRegistry({registry,agentsRoot}){
       const runId=m?.runId??old?.runId;
       const archived=m?terminalStates.has(m.state):old?.archived;
       if(!identifier(terminalId)||!identifier(runId)||typeof archived!=='boolean'){
-        emitProjectionOther(items,m?mEntry.rel:'bindings.json',m?sid:agentId,{
+        emitProjectionOther(items,'registry',m?mEntry.rel:'bindings.json',m?sid:agentId,{
           reason:'INVALID_TERMINAL_OR_RUN_ID',
           agentId,
           sid,
@@ -752,7 +764,7 @@ export async function classifyRegistry({registry,agentsRoot}){
         old.acpSessionId!==undefined&&old.acpSessionId!==sid||
         (m?old.managed!==true||old.workspaceId!==undefined&&old.workspaceId!==m.workspaceId:
           old.managed!==undefined&&old.managed!==false))){
-        emitProjectionOther(items,'bindings.json',terminalId,{reason:'BINDING_MISMATCH',agentId,sid,terminalId,runId});
+        emitProjectionOther(items,'registry','bindings.json',terminalId,{reason:'BINDING_MISMATCH',agentId,sid,terminalId,runId});
         continue;
       }
 
@@ -760,7 +772,7 @@ export async function classifyRegistry({registry,agentsRoot}){
       const termRel=terminalId+'.json';
       const runRes=safeReadJson(path.join(registry,runRel));
       if(!runRes.ok){
-        emitProjectionOther(items,runRel,runId,{reason:runRes.reason,sha256:runRes.sha256??null});
+        emitProjectionOther(items,'registry',runRel,runId,{reason:runRes.reason,sha256:runRes.sha256??null});
         continue;
       }
       if(runRes.missing){
@@ -769,7 +781,7 @@ export async function classifyRegistry({registry,agentsRoot}){
       }
       const run=runRes.value;
       if(!object(run)||run.v!==1||run.runId!==runId||run.terminalId!==terminalId){
-        emitProjectionOther(items,runRel,runId,{reason:'RUN_IDENTITY_INVALID',runId,terminalId,agentId,sid});
+        emitProjectionOther(items,'registry',runRel,runId,{reason:'RUN_IDENTITY_INVALID',runId,terminalId,agentId,sid});
         continue;
       }
       if(run.ended!==true){
@@ -781,7 +793,7 @@ export async function classifyRegistry({registry,agentsRoot}){
          (m?(m.claudeSessionId!==run.sessionId||run.managedAgentId!==agentId||run.managedSessionId!==sid||
            (m.terminalWorkspaceId??m.workspaceId)!==run.workspaceId):
            (run.managedAgentId!==undefined||run.managedSessionId!==undefined))){
-        emitProjectionOther(items,runRel,runId,{
+        emitProjectionOther(items,'registry',runRel,runId,{
           reason:run.pendingSessionStart?'PENDING_SESSION_START':'RUN_REGISTRATION_MISMATCH',
           runId,
           terminalId,
@@ -793,28 +805,28 @@ export async function classifyRegistry({registry,agentsRoot}){
 
       const termRes=safeReadJson(path.join(registry,termRel));
       if(!termRes.ok){
-        emitProjectionOther(items,termRel,terminalId,{reason:termRes.reason,sha256:termRes.sha256??null});
+        emitProjectionOther(items,'registry',termRel,terminalId,{reason:termRes.reason,sha256:termRes.sha256??null});
         continue;
       }
       const terminal=termRes.missing?null:termRes.value;
       if(found?.history){
         if(!archived||!object(terminal)||terminal.v!==1||terminal.terminalId!==terminalId){
-          emitProjectionOther(items,termRel,terminalId,{reason:'HISTORY_TERMINAL_INVALID',terminalId,runId,agentId});
+          emitProjectionOther(items,'registry',termRel,terminalId,{reason:'HISTORY_TERMINAL_INVALID',terminalId,runId,agentId});
           continue;
         }
         if(terminal.runId===runId&&!equal(terminal,run)){
-          emitProjectionOther(items,termRel,terminalId,{reason:'RUN_TERMINAL_MISMATCH',terminalId,runId,agentId});
+          emitProjectionOther(items,'registry',termRel,terminalId,{reason:'RUN_TERMINAL_MISMATCH',terminalId,runId,agentId});
           continue;
         }
         if(terminal.runId!==runId){
           if(!Object.hasOwn(state.bindings,terminalId)||state.bindings[terminalId].runId!==terminal.runId||!identifier(terminal.runId)){
-            emitProjectionOther(items,termRel,terminalId,{reason:'HISTORY_TERMINAL_OWNER_MISMATCH',terminalId,runId,activeRunId:typeof terminal.runId==='string'?terminal.runId:null});
+            emitProjectionOther(items,'registry',termRel,terminalId,{reason:'HISTORY_TERMINAL_OWNER_MISMATCH',terminalId,runId,activeRunId:typeof terminal.runId==='string'?terminal.runId:null});
             continue;
           }
           const activeRunRel='runs/'+terminal.runId+'.json';
           const activeRunRes=safeReadJson(path.join(registry,activeRunRel));
           if(!activeRunRes.ok){
-            emitProjectionOther(items,activeRunRel,terminal.runId,{reason:activeRunRes.reason,sha256:activeRunRes.sha256??null});
+            emitProjectionOther(items,'registry',activeRunRel,terminal.runId,{reason:activeRunRes.reason,sha256:activeRunRes.sha256??null});
             continue;
           }
           if(activeRunRes.missing){
@@ -822,26 +834,26 @@ export async function classifyRegistry({registry,agentsRoot}){
             continue;
           }
           if(!equal(activeRunRes.value,terminal)){
-            emitProjectionOther(items,termRel,terminalId,{reason:'RUN_TERMINAL_MISMATCH',terminalId,runId:terminal.runId});
+            emitProjectionOther(items,'registry',termRel,terminalId,{reason:'RUN_TERMINAL_MISMATCH',terminalId,runId:terminal.runId});
             continue;
           }
         }
       }else if(!equal(run,terminal)){
-        emitProjectionOther(items,termRel,terminalId,{reason:'RUN_TERMINAL_MISMATCH',terminalId,runId,agentId});
+        emitProjectionOther(items,'registry',termRel,terminalId,{reason:'RUN_TERMINAL_MISMATCH',terminalId,runId,agentId});
         continue;
       }
 
       if(m&&!found){
         if(Object.hasOwn(state.bindings,terminalId)||additions.has(terminalId)||!Number.isFinite(Date.parse(m.startedAt))||
            typeof m.workspaceId!=='string'||!m.workspaceId){
-          emitProjectionOther(items,mEntry.rel,sid,{reason:'SYNTHESIS_BINDING_CONFLICT',sid,terminalId,agentId});
+          emitProjectionOther(items,'registry',mEntry.rel,sid,{reason:'SYNTHESIS_BINDING_CONFLICT',sid,terminalId,agentId});
           continue;
         }
         additions.add(terminalId);
       }
 
       if(found?.history&&(state.history??[]).filter(b=>b?.agentId===agentId).length!==1){
-        emitProjectionOther(items,'bindings.json',agentId,{reason:'DUPLICATE_HISTORY_AGENT',agentId});
+        emitProjectionOther(items,'registry','bindings.json',agentId,{reason:'DUPLICATE_HISTORY_AGENT',agentId});
       }
     }
 
@@ -850,9 +862,9 @@ export async function classifyRegistry({registry,agentsRoot}){
       if(m.state==='start-failed')emitManagedStartFailed(items,rel,sid,m);
       else if(m.state==='running'||m.state==='starting')emitManagedRunning(items,rel,sid,m);
       else if(m.state==='recovery-missing'||(m.terminalId==null&&m.runId==null))emitManagedRecoveryMissing(items,rel,sid,m);
-      else if(typeof m.state!=='string')emitProjectionOther(items,rel,sid,{reason:'INVALID_MANAGED_STATE_TYPE',sid});
+      else if(typeof m.state!=='string')emitProjectionOther(items,'registry',rel,sid,{reason:'INVALID_MANAGED_STATE_TYPE',sid});
       else if(!terminalStates.has(m.state))emitManagedOtherState(items,rel,sid,m);
-      else emitProjectionOther(items,rel,sid,{reason:'MANAGED_AGENT_MISSING',sid,agentId:m.agentId,state:m.state});
+      else emitProjectionOther(items,'registry',rel,sid,{reason:'MANAGED_AGENT_MISSING',sid,agentId:m.agentId,state:m.state});
     }
   }
 
