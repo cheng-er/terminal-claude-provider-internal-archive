@@ -4,7 +4,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {noLinks,tree} from '../../deploy/engine.mjs';
 import {rollbackProjectionIO} from '../../deploy/rollback-projection.mjs';
-import {fixture} from '../../deploy/test-support.mjs';
+import {fixture,ownRoot} from '../../deploy/test-support.mjs';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
 import {directProcessIdentity,prepareDirectOpen} from '../../stage/terminal-chat/direct-mcp.mjs';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
@@ -249,6 +249,8 @@ export function createPf1Harness(t){
     try{
       await owner.tick(client,terminals,state,save);
       if(owner.stops.has(session.sid))await owner.stops.get(session.sid);
+      const lockFile=registry('terminal-writes/recovery-'+session.sid+'.lock');
+      for(let i=0;i<50&&fs.existsSync(lockFile);i++)await new Promise(r=>setTimeout(r,20));
     }finally{
       killTerminalBehavior=null;
     }
@@ -301,4 +303,63 @@ export function createPf1Harness(t){
     getTerminals:()=>terminals,
     setTerminals:next=>{terminals=next;}
   };
+}
+
+export function createTemplatePool(){
+  const cleanups=[];
+  const cache=new Map();
+  const rootContext={after:fn=>cleanups.push(fn)};
+
+  async function getTemplate(key,builder){
+    if(!cache.has(key)){
+      const h=createPf1Harness(rootContext);
+      const meta=await builder(h);
+      cache.set(key,{h,meta});
+    }
+    return cache.get(key);
+  }
+
+  function cloneFrom(t,tpl){
+    const s=fixture(t);
+    const agentsRoot=path.join(s.home,'.paseo','agents');
+    fs.rmSync(s.registry,{recursive:true,force:true});
+    fs.cpSync(tpl.h.s.registry,s.registry,{recursive:true});
+    fs.cpSync(tpl.h.agentsRoot,agentsRoot,{recursive:true});
+    const registry=name=>path.join(s.registry,name);
+    const agentFile=id=>path.join(agentsRoot,'project',id+'.json');
+    const ledgerFile=registry('bindings.json');
+    const state=readJson(ledgerFile);
+    const save=()=>atomicJson(ledgerFile,state);
+    return {
+      s,agentsRoot,projectWs:tpl.h.projectWs,backgroundWs:tpl.h.backgroundWs,
+      state,save,registry,agentFile,ledgerFile,
+      meta:structuredClone(tpl.meta),
+      writeLaunchExit:(binding,pid,{code=0,createdAt='134123456789000000',exitedAt=AT,skipExit=false}={})=>{
+        put(registry('launch/'+binding.runId+'.started.json'),{
+          runId:binding.runId,agentId:binding.agentId,terminalId:binding.terminalId,pid,createdAt
+        });
+        if(!skipExit){
+          put(registry('launch/'+binding.runId+'.exit.json'),{
+            runId:binding.runId,agentId:binding.agentId,pid,code,exitedAt
+          });
+        }
+      },
+      planDirect:()=>rollbackProjectionIO(s,{noLinks,read:readBytes,write(){throw Error('unexpected write');}}).plan(),
+      currentProcessIdentity:(pid=process.pid)=>{
+        const identity=directProcessIdentity(pid);
+        assert.ok(identity);
+        return {pid,createdAt:identity.createdAt};
+      }
+    };
+  }
+
+  async function dispose(){
+    while(cleanups.length){
+      const fn=cleanups.pop();
+      await fn();
+    }
+    cache.clear();
+  }
+
+  return {getTemplate,cloneFrom,dispose,ownRoot};
 }
