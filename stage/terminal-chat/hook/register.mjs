@@ -83,7 +83,7 @@ export async function register(input,env=process.env){
   const ident={managedSessionId:env.TERMINAL_CHAT_MANAGED_SESSION,managedAgentId:env.TERMINAL_CHAT_MANAGED_AGENT,
    runId:env.TERMINAL_CHAT_MANAGED_RUN,terminalId,workspaceId:env.PASEO_WORKSPACE_ID,cwd:env.TERMINAL_CHAT_LAUNCH_CWD};
   const update=async(previous,persist,staged=false)=>{
-  if(ident.managedSessionId&&!currentManagedRun(dir,ident,{staged,requireActive:true}))throw fail('REGISTER_RUN_NOT_CURRENT');
+  if(ident.managedSessionId&&!currentManagedRun(dir,ident,{staged}))throw fail('REGISTER_RUN_NOT_CURRENT');
   if(ident.runId&&previous?.runId===ident.runId&&(previous.managedAgentId!==ident.managedAgentId||previous.managedSessionId!==ident.managedSessionId||previous.workspaceId!==ident.workspaceId))throw fail('REGISTER_IDENTITY_MISMATCH');
   const switching=reason=>reason==='clear';
   const newRun=!previous||p.hook_event_name==='SessionStart'&&previous.ended&&!switching(previous.endReason);
