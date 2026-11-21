@@ -1,7 +1,9 @@
 import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
 import {negotiateProviderCapabilities, PROVIDER_PROTOCOL_VERSION} from '@getpaseo/plugin/server/provider';
-import type {ProviderCatalogOptions, ProviderConnection, ProviderConnectRequest, ProviderEvent} from '@getpaseo/plugin/server/provider';
+import type {ProviderCatalogOptions, ProviderConnection, ProviderConnectRequest, ProviderEvent, ProviderStatus, ProviderStatusRequest} from '@getpaseo/plugin/server/provider';
 import {registerHostSettings} from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
@@ -10,6 +12,48 @@ import {ApprovalCards, approvalConnector} from './server/approval.mjs';
 import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS, PLUGIN_SHUTDOWN_MS, PLUGIN_GRACE_MS} from './shared/close-budgets.mjs';
+
+const STATUS_CODES = {
+  unavailable: 'TRUSTED_ROOTS_UNAVAILABLE',
+  runtimeInvalid: 'TERMINAL_CHAT_RUNTIME_INVALID',
+  registryMissing: 'TERMINAL_CHAT_REGISTRY_MISSING',
+  artifactMissing: 'TERMINAL_CHAT_ARTIFACT_MISSING',
+} as const;
+
+const REQUIRED_ARTIFACTS: ReadonlyArray<readonly [string, string]> = [
+  ['bridge.mjs', '桥接入口'],
+  ['managed-bridge.mjs', '受管桥接模块'],
+  ['managed-boot.mjs', '协调器引导程序'],
+  ['coordinator.mjs', '协调器入口'],
+  ['managed-owner.mjs', '受管会话所有者'],
+  ['managed-launcher.mjs', '受管终端启动器'],
+  ['managed-contract.mjs', '受管模型契约'],
+  ['model-manifest-probe.mjs', '模型清单探针'],
+  ['hook/register.mjs', '会话登记钩子'],
+  ['hook/notify.mjs', '权限通知钩子'],
+  ['sdk.mjs', 'SDK 加载器'],
+  ['sdk-artifact.mjs', 'SDK 工件校验器'],
+  ['sdk/manifest.json', 'SDK 工件清单'],
+  ['package-lock.json', 'SDK 锁文件'],
+];
+
+function isRegularFile(file: string): boolean {
+  try {
+    const stat = fs.lstatSync(file);
+    return !stat.isSymbolicLink() && stat.isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isDirectory(directory: string): boolean {
+  try {
+    const stat = fs.lstatSync(directory);
+    return !stat.isSymbolicLink() && stat.isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 async function closePhase(work: () => Promise<unknown>, budget: number, deadline: number) {
   const remaining = Math.min(budget, deadline - Date.now());
@@ -51,6 +95,29 @@ export default function contribute(server) {
       if (!trusted) return 'trusted-roots-unavailable';
       const cwd = options.scope === 'workspace' ? options.cwd : null;
       return createHash('sha256').update(JSON.stringify([trusted.runtimeFile, trusted.registry, cwd])).digest('hex');
+    },
+    async status(_request?: ProviderStatusRequest): Promise<ProviderStatus> {
+      const trusted = resolveTrustedRuntime();
+      if (!trusted) {
+        return {available: false, diagnostic: `受信运行目录不可用（${STATUS_CODES.unavailable}）`};
+      }
+      try {
+        const parsed: unknown = JSON.parse(fs.readFileSync(trusted.runtimeFile, 'utf8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return {available: false, diagnostic: `受信运行时配置格式无效（${STATUS_CODES.runtimeInvalid}）`};
+        }
+      } catch {
+        return {available: false, diagnostic: `受信运行时配置不可读或不是合法 JSON（${STATUS_CODES.runtimeInvalid}）`};
+      }
+      if (!isDirectory(trusted.registry)) {
+        return {available: false, diagnostic: `受信登记目录不存在（${STATUS_CODES.registryMissing}）`};
+      }
+      for (const [relative, category] of REQUIRED_ARTIFACTS) {
+        if (!isRegularFile(path.join(trusted.pluginRoot, relative))) {
+          return {available: false, diagnostic: `插件运行时工件缺失或不可用：${category}（${STATUS_CODES.artifactMissing}）`};
+        }
+      }
+      return {available: true, diagnostic: '就绪'};
     },
     async connect(request: ProviderConnectRequest) {
       if(stopping)throw Error('Provider closed');

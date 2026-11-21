@@ -58,7 +58,7 @@ export function resolveTrustedRuntime() {
       ? path.join(nativeMcpPrivateRoot, nativeMcpTlsRef.id)
       : writer.certificateRoot ?? (companion ? description.certificateRoot : null);
     if (certificates != null && !absolute(certificates)) return null;
-    return {runtimeFile:rtPath as string, registry, protectedRoots:Object.freeze([nativeMcpPrivateRoot, registry, state, ...(certificates == null ? [] : [certificates])])};
+    return {pluginRoot: path.resolve(pluginRoot), runtimeFile:rtPath as string, registry, protectedRoots:Object.freeze([nativeMcpPrivateRoot, registry, state, ...(certificates == null ? [] : [certificates])])};
   } catch {
     return null;
   }

@@ -11,6 +11,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 const stageDir = path.join(repoRoot, 'stage/terminal-chat');
+const fixtureBase = fs.existsSync('D:\\CCSwitch\\tmp') ? 'D:\\CCSwitch\\tmp' : os.tmpdir();
 const {stagePlugin} = await import(pathToFileURL(path.join(stageDir, 'tools/stage-plugin.mjs')).href);
 const {writeTrustedRootsLocator} = await import(pathToFileURL(path.join(repoRoot, 'deploy/write-trusted-roots.mjs')).href);
 
@@ -124,9 +125,9 @@ async function until(fn, label) {
   assert.fail(label);
 }
 
-async function createProviderFixture(t, {available = true, runtimeSubdir = null, customRuntimeOverride = null} = {}) {
+async function createProviderFixture(t, {available = true, runtimeSubdir = null, customRuntimeOverride = null, coldCache = false} = {}) {
   const id = ++caseSeq;
-  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'hs-cache-'));
+  const root = await fsp.mkdtemp(path.join(fixtureBase, 'hs-cache-'));
   const plugin = path.join(root, 'plugin');
   const registryParent = runtimeSubdir ? path.join(root, runtimeSubdir) : root;
   const registry = path.join(registryParent, 'registry');
@@ -197,6 +198,11 @@ async function createProviderFixture(t, {available = true, runtimeSubdir = null,
     if (typeof command === 'string' && /powershell\.exe$/i.test(command)) psCount++;
     return orig(command, args, options);
   };
+  if (coldCache) {
+    const tp = await import(pathToFileURL(path.join(stageDir, 'server/trusted-path.mjs')).href + `?case=${id}`);
+    tp.resetTrustedPathCache?.();
+    psCount = 0;
+  }
 
   return {
     root,
@@ -226,7 +232,7 @@ async function createProviderFixture(t, {available = true, runtimeSubdir = null,
 }
 
 test('first open runs PowerShell 3 times and second open with unchanged roots runs 0 times', async t => {
-  const f = await createProviderFixture(t);
+  const f = await createProviderFixture(t, {coldCache: true});
   await f.open('open-1', 'sid-1');
   await f.opened('sid-1');
   assert.equal(f.getPsCount(), 3);
@@ -238,7 +244,7 @@ test('first open runs PowerShell 3 times and second open with unchanged roots ru
 });
 
 test('icacls ACL change on cached directory updates ctimeNs and triggers PowerShell re-check', async t => {
-  const f = await createProviderFixture(t);
+  const f = await createProviderFixture(t, {coldCache: true});
   await f.open('open-1', 'sid-1');
   await f.opened('sid-1');
   assert.equal(f.getPsCount(), 3);
@@ -312,7 +318,7 @@ test('ino-only change invalidates trusted-path cache even when dev, mtimeNs and 
 });
 
 test('replacing parent directory with junction re-checks and throws TRUSTED_ROOTS_LINK', async t => {
-  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'hs-junction-'));
+  const root = await fsp.mkdtemp(path.join(fixtureBase, 'hs-junction-'));
   const target = path.join(root, 'target');
   const sub = path.join(root, 'sub');
   const targetFile = path.join(target, 'data.json');
@@ -465,7 +471,7 @@ test('status() checks required connect/session.open artifacts under pluginRoot w
 });
 
 test('status() returns available true when healthy and second status() triggers 0 PowerShell processes', async t => {
-  const f = await createProviderFixture(t);
+  const f = await createProviderFixture(t, {coldCache: true});
   const s1 = await f.provider.status({});
   assert.equal(s1.available, true);
   assert.equal(s1.diagnostic, '就绪');
