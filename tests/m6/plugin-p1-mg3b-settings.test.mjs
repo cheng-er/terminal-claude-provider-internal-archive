@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {fixture, options} from '../../deploy/test-support.mjs';
 import * as engine from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
-import {migrationApply, migrationPreview} from '../../deploy/plugin-migration.mjs';
+import {migrationApply, migrationPreview, validateMigrationSpec} from '../../deploy/plugin-migration.mjs';
 import {cliStepFactory} from '../../deploy/plugin-migration-cli-steps.mjs';
 
 const moduleUnderTest = () => import('../../deploy/plugin-migration-settings-steps.mjs');
@@ -42,6 +42,18 @@ async function setup(t) {
     return plan;
   }
   return {api,spec,host,evidence,runtime,state,deps,step,exp,imp,capture};
+}
+
+function migrationFields(spec) {
+  Object.assign(spec,{stateRoot:spec.state,protectedPaths:[spec.registry],commit:'a'.repeat(40),
+    remote:'https://example.org/plugin.git',pluginPath:'stage/terminal-chat',
+    rollbackArtifact:{path:path.join(spec.evidence,'backup.bin'),sha256:sha('backup')}});
+  fs.writeFileSync(spec.rollbackArtifact.path,'backup');
+}
+
+function writeRawHost(file, text) {
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  fs.writeFileSync(file,text);
 }
 
 function treeHash(spec) {
@@ -92,7 +104,14 @@ test('real engine runtime-derived export and migrate import after remove', async
   const preview = await engine.preview(s,options);
   assert.ok((await engine.apply(s,{...options,reviewHash:preview.reviewHash})).ok);
   const runtime = JSON.parse(bytes(f.runtime));
-  const plan = await f.capture();
+  migrationFields(s);
+  s.liveDirectoryPlugin = path.join(s.install,'provider');
+  const validated = validateMigrationSpec(s);
+  assert.equal(runtime.paseoInstallRoot,'C:/Program Files/Paseo');
+  assert.equal(validated.paseoInstallRoot,path.win32.normalize(runtime.paseoInstallRoot));
+  const exp = f.api.settingsStepFactory(exportName,{spec:validated,deps:f.deps});
+  const plan = await exp.plan();
+  await exp.apply(roundTrip(plan));
   const expected = Object.fromEntries(keys.map(k => [k,runtime[k]??null]));
   assert.deepEqual(await f.api.readSettingsExport(s),{source:'runtime-derived',values:expected,
     valuesSha256:sha(JSON.stringify(expected)),hostFile:null,revision:'missing'});
@@ -106,10 +125,10 @@ test('real engine runtime-derived export and migrate import after remove', async
 });
 
 for (const [key,value] of Object.entries({claudePath:'C:relative',claudeMinVersion:'v2.1',
-  paseoInstallRoot:'\\\\?\\C:\\device',hookPort:0,nativeMcpHttpsPort:65536,hiddenTerminal:'true',extra:true})) {
+  paseoInstallRoot:'\\\\?\\C:\\device',hookPort:0,nativeMcpHttpsPort:65536,hiddenTerminal:'true'})) {
   test('reject invalid '+key, async t => {
     const f = await setup(t);
-    writeHost(f.host,{[key]:value});
+    writeRawHost(f.host,hostBytes({[key]:value}));
     await assert.rejects(f.exp.plan(),{code:'SETTINGS_EXPORT_INVALID'});
   });
 }
@@ -150,12 +169,12 @@ test('import clears retired port and preserves canonical bytes, plan and verify 
 });
 test('update retains original host bytes and revision with no retired value', async t => {
   const f = await setup(t);
-  writeHost(f.host,{hiddenTerminal:true,hookPort:1,nativeMcpHttpsPort:null});
+  writeRawHost(f.host,hostBytes({hiddenTerminal:true,hookPort:1,nativeMcpHttpsPort:null}));
   const original = bytes(f.host);
   await f.capture();
   const p = await f.imp.plan();
   fs.unlinkSync(f.host);
-  writeHost(f.host,{hiddenTerminal:true,hookPort:1,nativeMcpHttpsPort:null});
+  writeRawHost(f.host,hostBytes({hiddenTerminal:true,hookPort:1,nativeMcpHttpsPort:null}));
   const identity = fs.statSync(f.host,{bigint:true}).ino;
   await f.imp.apply(p);
   assert.deepEqual(bytes(f.host),original);
@@ -208,33 +227,51 @@ test('stopped daemon interrupts before touching any path', async t => {
   }
 });
 
+async function updateTransaction(t) {
+  const f = await setup(t), {spec,deps,state} = f;
+  migrationFields(spec);
+  const config = JSON.parse(bytes(spec.config));
+  delete config.agents.providers['terminal-claude'];
+  fs.writeFileSync(spec.config,JSON.stringify(config));
+  const row = {id:'terminal-claude-provider',enabled:true,status:'running',installation:{
+    identity:{kind:'git',remote:spec.remote,pluginPath:spec.pluginPath},currentRevision:'b'.repeat(40)}};
+  Object.assign(deps.pluginCli,{list:async()=>[structuredClone(row)],
+    configGet:async key=>({path:key,set:true,value:config.agents.providers}),
+    disable:async()=>{row.enabled=false;},daemonStop:async()=>{state.running=false;},
+    daemonStart:async()=>{state.running=true;},update:async({ref})=>{row.installation.currentRevision=ref;}});
+  deps.pluginRevision = ([p])=>({found:true,kind:p.installation.identity.kind,currentRevision:p.installation.currentRevision,enabled:p.enabled});
+  deps.classify = async()=>({items:[],counts:{},blocking:false});
+  writeHost(f.host,{nativeMcpHttpsPort:443,hiddenTerminal:true});
+  const done = new Set();
+  const {reviewHash} = await migrationPreview(spec,deps);
+  const factory = (name,context)=>f.api.settingsStepFactory(name,context)??cliStepFactory(name,context)??{
+    name,plan:()=>({summary:{name},digest:sha(name)}),apply:()=>{done.add(name);return {journal:{}};},
+    verify:()=>({ok:done.has(name)})};
+  const read = ()=>JSON.parse(bytes(path.join(spec.evidence,'migration-transaction.json')));
+  return {f,spec,deps,state,reviewHash,factory,read};
+}
+
+test('status lookup failure interrupts and resumes the transaction', async t => {
+  const {spec,deps,reviewHash,factory,read} = await updateTransaction(t);
+  const apply = ()=>migrationApply(spec,deps,{reviewHash,stepFactory:factory});
+  const status = deps.pluginCli.daemonStatus;
+  deps.pluginCli.daemonStatus = async()=>{throw Object.assign(Error('unavailable'),{code:'EIO'});};
+  await assert.rejects(apply(),e=>e.message==='MIGRATION_DAEMON_STATE' &&
+    !Object.hasOwn(e,'code') && e.pause==='MIGRATION_DAEMON_NOT_RUNNING');
+  assert.equal(read().status,'interrupted');
+  deps.pluginCli.daemonStatus = status;
+  await apply();
+  assert.equal(read().status,'applied');
+});
+
 for (const target of [exportName,importName]) for (const point of ['before-apply','after-effect','before-verify']) {
   test(target+' resumes '+point, async t => {
-    const f = await setup(t), {spec,deps,state} = f;
-    Object.assign(spec,{stateRoot:spec.state,protectedPaths:[spec.registry],commit:'a'.repeat(40),
-      remote:'https://example.org/plugin.git',pluginPath:'stage/terminal-chat',
-      rollbackArtifact:{path:path.join(spec.evidence,'backup.bin'),sha256:sha('backup')}});
-    fs.writeFileSync(spec.rollbackArtifact.path,'backup');
-    const config = JSON.parse(bytes(spec.config));
-    delete config.agents.providers['terminal-claude'];
-    fs.writeFileSync(spec.config,JSON.stringify(config));
-    const row = {id:'terminal-claude-provider',enabled:true,status:'running',installation:{
-      identity:{kind:'git',remote:spec.remote,pluginPath:spec.pluginPath},currentRevision:'b'.repeat(40)}};
-    Object.assign(deps.pluginCli,{list:async()=>[structuredClone(row)],
-      configGet:async key=>({path:key,set:true,value:config.agents.providers}),
-      disable:async()=>{row.enabled=false;},daemonStop:async()=>{state.running=false;},
-      daemonStart:async()=>{state.running=true;},update:async({ref})=>{row.installation.currentRevision=ref;}});
-    deps.pluginRevision = ([p])=>({found:true,kind:p.installation.identity.kind,currentRevision:p.installation.currentRevision,enabled:p.enabled});
-    deps.classify = async()=>({items:[],counts:{},blocking:false});
-    writeHost(f.host,{nativeMcpHttpsPort:443,hiddenTerminal:true});
-    const initial = bytes(f.host), done = new Set();
-    const {reviewHash} = await migrationPreview(spec,deps);
+    const {f,spec,deps,state,reviewHash,factory:baseFactory,read} = await updateTransaction(t);
+    const initial = bytes(f.host);
     const interrupt = Error('interrupt');
     function factory(cut) {
       return (name,context)=>{
-        const step = f.api.settingsStepFactory(name,context)??cliStepFactory(name,context)??{
-          name,plan:()=>({summary:{name},digest:sha(name)}),apply:()=>{done.add(name);return {journal:{}};},
-          verify:()=>({ok:done.has(name)})};
+        const step = baseFactory(name,context);
         if (!cut || name!==target) return step;
         const method = point==='before-verify'?'verify':'apply';
         return {...step,[method]:async plan=>{
@@ -245,7 +282,6 @@ for (const target of [exportName,importName]) for (const point of ['before-apply
     }
     const apply = cut=>migrationApply(spec,deps,{reviewHash,stepFactory:factory(cut)});
     await assert.rejects(apply(true),e=>e===interrupt);
-    const read = ()=>JSON.parse(bytes(path.join(spec.evidence,'migration-transaction.json')));
     assert.equal(read().status,'interrupted');
     assert.equal(read().steps.find(s=>s.name===target).state,point==='before-verify'?'applied':'applying');
     await apply(false);
@@ -294,4 +330,72 @@ test('recheck drift after staging before rename', async t => {
   assert.ok(staged);
   assert.deepEqual(bytes(f.host),hostBytes({hookPort:99}));
   assert.deepEqual(fs.readdirSync(path.dirname(f.host)),['runtime.json']);
+});
+
+for (const [name,raw] of [
+  ['extra envelope key','{"version":1,"values":{},"extra":1}'],
+  ['null values','{"version":1,"values":null}'],
+  ['missing values','{"version":1}'],
+  ['own __proto__','{"version":1,"values":{"__proto__":{"hookPort":1}}}'],
+  ['unknown value key','{"version":1,"values":{"extra":true}}'],
+]) {
+  test('read host with '+name, async t => {
+    const f = await setup(t);
+    writeRawHost(f.host,raw);
+    await f.capture();
+    const record = await f.api.readSettingsExport(f.spec);
+    assert.deepEqual(record.values,defaults);
+    assert.deepEqual(Buffer.from(record.hostFile.base64,'base64'),Buffer.from(raw));
+  });
+}
+
+test('host fixture persists canonical values through a .tmp file', async t => {
+  const f = await setup(t);
+  const rename = t.mock.method(fs,'renameSync');
+  writeHost(f.host,{hiddenTerminal:true,claudeMinVersion:' 1.2.3 ',claudePath:' C:/x '});
+  assert.deepEqual(bytes(f.host),hostBytes({...defaults,claudePath:'C:/x',claudeMinVersion:'1.2.3',hiddenTerminal:true}));
+  assert.equal(rename.mock.callCount(),1);
+  const [tmp,dest] = rename.mock.calls[0].arguments;
+  assert.equal(path.dirname(tmp),path.dirname(f.host));
+  assert.equal(path.extname(tmp),'.tmp');
+  assert.equal(dest,f.host);
+});
+
+for (const [key,value] of [['hookPort',65536],['nativeMcpHttpsPort',0]]) {
+  test('reject '+key+' '+value,async t=>{
+    const f = await setup(t);
+    writeRawHost(f.host,hostBytes({[key]:value}));
+    await assert.rejects(f.exp.plan(),{code:'SETTINGS_EXPORT_INVALID'});
+  });
+}
+
+for (const [index,form] of ['C:/Program Files/Paseo','c:\\program files\\paseo','C:\\Program Files\\Paseo\\'].entries()) {
+  test('equivalent Windows paths '+index,async t=>{
+    const f = await setup(t);
+    migrationFields(f.spec);
+    const spec = validateMigrationSpec(f.spec);
+    const values = {paseoInstallRoot:form,claudePath:spec.claudePath.toUpperCase().replaceAll('\\','/')};
+    writeHost(f.host,values);
+    const exp = f.api.settingsStepFactory(exportName,{spec,deps:f.deps});
+    await exp.apply(await exp.plan());
+    const exported = f.api.readSettingsExport(spec);
+    assert.deepEqual(exported.values,{...defaults,...values});
+  });
+}
+
+test('unknown host fields stay out of the import journal and rollback restores original bytes', async t => {
+  const f = await setup(t);
+  writeHost(f.host,{hookPort:1});
+  await f.capture();
+  const raw = '{"version":1,"values":{"hookPort":2,"extra":"private-extension"}}';
+  writeRawHost(f.host,raw);
+  const before = sha(Buffer.from(raw)), plan = await f.imp.plan();
+  assert.equal(JSON.stringify(plan).includes(Buffer.from(raw).toString('base64')),false);
+  const backup = path.join(f.spec.backup,'objects',before+'.bin');
+  assert.equal(fs.existsSync(backup),false);
+  assert.ok((await f.imp.rollback(null,plan)).ok);
+  await f.imp.apply(roundTrip(plan));
+  assert.deepEqual(bytes(backup),Buffer.from(raw));
+  assert.ok((await f.step(importName).rollback(null,roundTrip(plan))).ok);
+  assert.deepEqual(bytes(f.host),Buffer.from(raw));
 });
