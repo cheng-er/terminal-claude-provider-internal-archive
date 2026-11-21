@@ -23,8 +23,11 @@ function validatePin(command,pin){
  check(pin.observerSha256===fileHash(fileURLToPath(SELF)),'Observer implementation differs from pin');
  for(const [name,file] of Object.entries(adapterFiles))check(pin.adapterSha256?.[name]===fileHash(file),'Admission adapter implementation differs from pin');
 }
-function matchesIdentity(proof,pin){
- return ['moduleURL','factoryURL','clientImporterURL'].every(key=>typeof proof?.[key]==='string'&&proof[key]===pin[key]);
+function hasRequiredMethods(callable){
+ return Array.isArray(callable)&&methods.every(name=>callable.includes(name));
+}
+function matchesIdentity(proof,callable,pin){
+ return hasRequiredMethods(callable)&&['moduleURL','factoryURL','clientImporterURL'].every(key=>typeof proof?.[key]==='string'&&proof[key]===pin[key]);
 }
 function diagnosticProof({nodeVersion,electronVersion,clientVersion,cliVersion,methods}){
  return {nodeVersion,electronVersion,clientVersion,cliVersion,methods};
@@ -55,11 +58,11 @@ async function inspectModules(config){
  const sample=createHostClient('ws://127.0.0.1:9/ws',{clientId:'native-admission-preflight',transportFactory:()=>{throw Error('Preflight must not connect');}});
  check(Object.getPrototypeOf(sample)===DaemonClient.prototype,'CLI factory does not use the pinned client class');
  const callable=methods.filter(name=>typeof DaemonClient.prototype[name]==='function');
- check(callable.length===methods.length,'Pinned method missing');
+ check(hasRequiredMethods(callable),'Pinned method missing');
  await sample.close();
  const hashes=Object.fromEntries(callable.map(name=>[name,digest(Function.prototype.toString.call(DaemonClient.prototype[name]))]));
  const version=file=>{try{return JSON.parse(fs.readFileSync(path.resolve(path.dirname(file),'../package.json'),'utf8')).version??null;}catch{return null;}};
- return {DaemonClient,proof:{moduleURL,factoryURL:pathToFileURL(fs.realpathSync(factoryPath)).href,clientImporterURL:pathToFileURL(importer).href,nodeVersion:process.versions.node,electronVersion:process.versions.electron??null,clientVersion:version(config.clientModule),cliVersion:version(config.cliEntry),methods:hashes}};
+ return {DaemonClient,callable,proof:{moduleURL,factoryURL:pathToFileURL(fs.realpathSync(factoryPath)).href,clientImporterURL:pathToFileURL(importer).href,nodeVersion:process.versions.node,electronVersion:process.versions.electron??null,clientVersion:version(config.clientModule),cliVersion:version(config.cliEntry),methods:hashes}};
 }
 export async function captureNativeCliPin({program,args,clientModule,hostModule,factorySpecifier='@getpaseo/client/node',files=[]},{env=process.env,timeoutMs=10000}={}){
  if(process.versions.electron)fail('NATIVE_CLI_CAPTURE_REQUIRES_SYSTEM_NODE','CLI deployment pin capture requires a system Node parent; the factory probe and actual CLI may still run in Electron Node mode');
@@ -127,7 +130,7 @@ function spawnObserver({command,pin,env,cwd,attemptId,agentId,update,registerWri
    check(m?.protocol===PROTOCOL&&m.attemptId===attemptId&&m.nonce===nonce&&m.pid===child.pid,'Unexpected private CLI IPC identity');
    if(writeStopped){if(!terminal&&m.type!=='ready'){if(m.type==='request')requestClaimed=true;abort(ready?'NATIVE_CLI_IPC_LOST':'NATIVE_CLI_START_FAILED');}return;}
    if(m.type==='ready'){
-    check(!ready&&m.parentPid===process.pid&&matchesIdentity(m.proof,pin),'CLI hook preflight failed');
+    check(!ready&&m.parentPid===process.pid&&matchesIdentity(m.proof,m.callable,pin),'CLI hook preflight failed');
     Object.assign(diagnostics,diagnosticProof(m.proof));ready=true;go();return;
    }
    check(ready,'CLI action before hook readiness');
@@ -188,7 +191,7 @@ export async function runObservedNativeCli({directory,sessionId,identity,assertC
 async function installObserver(config){
  check(process.send&&process.connected&&process.ppid===config.parentPid,'Private CLI parent IPC required');
  const {pin,attemptId,nonce}=config;validatePin({program:process.execPath,args:pin.prefixArgs},pin);
- const {DaemonClient,proof}=await inspectModules(pin);check(matchesIdentity(proof,pin),'CLI module identity differs from pin');
+ const {DaemonClient,callable,proof}=await inspectModules(pin);check(matchesIdentity(proof,callable,pin),'CLI module identity differs from pin');
  let stage='startup',used=false,request=null,wireSent=false,goResolve,ackResolve,settleResolve;
  const go=new Promise(r=>goResolve=r);
  const transmit=message=>new Promise((resolve,reject)=>{if(!process.connected)return reject(Error('CLI parent IPC disconnected'));process.send({protocol:PROTOCOL,attemptId,nonce,pid:process.pid,...message},e=>e?reject(e):resolve());});
@@ -226,6 +229,6 @@ async function installObserver(config){
   try{const receipt=await Reflect.apply(originals.sendAgentMessage,this,args);check(stage==='sending'&&wireSent&&request,'Original send did not produce a verified admission');stage='admitted';await awaitAck('settled',{type:'admitted',...request,status:receipt.deliveryStatus??null});check(stage==='admitted','CLI parent lost before admission acknowledgement');return receipt;}
   catch(e){if(!['rejected','admitted'].includes(stage))await transmit({type:'unknown'}).catch(()=>{});throw e;}
  });
- await transmit({type:'ready',parentPid:process.ppid,proof});await go;check(stage==='ready','CLI hook was not enabled by parent');
+ await transmit({type:'ready',parentPid:process.ppid,proof,callable});await go;check(stage==='ready','CLI hook was not enabled by parent');
 }
 if(process.env[ENV]){const config=JSON.parse(process.env[ENV]);delete process.env[ENV];await installObserver(config);}

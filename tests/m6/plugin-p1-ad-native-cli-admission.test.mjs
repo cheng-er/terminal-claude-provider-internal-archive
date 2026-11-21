@@ -113,5 +113,9 @@ for(const field of ['program','prefixArgs']){
 test('a successful method return without an authorized wire cannot settle admission',async t=>{
   const f=await fixture(t);
   await fs.appendFile(f.clientModule,'\nDaemonClient.prototype.sendAgentMessage=async function(){return {deliveryStatus:"queued"};};');
-  await refused(f,'NATIVE_SEND_RESULT_UNKNOWN');
+  const result=await runObservedNativeCli(f.options);
+  assert.equal(result.code,1);
+  assert.equal(result.error.code,'NATIVE_SEND_RESULT_UNKNOWN');
+  assert.equal(result.receipt.result,'not-started');
+  await assert.rejects(()=>fs.stat(f.marker),{code:'ENOENT'});
 });
