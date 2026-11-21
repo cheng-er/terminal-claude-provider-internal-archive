@@ -1,5 +1,7 @@
 import {execFile, spawn} from 'node:child_process';
 import readline from 'node:readline';
+import path from 'node:path';
+import {CLOSE_FORCE_MS} from '../shared/close-budgets.mjs';
 
 export async function readProviderCatalog(launch) {
   const args = [...launch.args, '--terminal-chat-direct-mcp', '--terminal-chat-read-catalog'];
@@ -14,9 +16,12 @@ export async function readProviderCatalog(launch) {
 }
 
 export function bridgeConnector(launch, env, binding) {
+  let stopped=false;
   let shutdown=async()=>{};
+  let forceShutdown=async()=>{};
   const connect=async () => {
-    const child = spawn(launch.command, [...launch.args,'--terminal-chat-direct-mcp'], {env: {...launch.env, ...env}, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true});
+    if(stopped)throw Error('DIRECT_MCP_BRIDGE_CLOSE_FAILED');
+    const child = spawn(launch.command, [...launch.args,'--terminal-chat-direct-mcp'], {env: {...launch.env, ...env}, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached:process.platform!=='win32'});
     let reader, closing = false, stderr = '', settled;
     const lines = readline.createInterface({input: child.stdout});
     const explain = () => stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ');
@@ -26,8 +31,24 @@ export function bridgeConnector(launch, env, binding) {
       child.stdin.end();
       return settled=completion.then(code=>{if(code!==0)throw Error(code===73?'DIRECT_MCP_EXIT_UNCONFIRMED':'DIRECT_MCP_BRIDGE_CLOSE_FAILED');});
     };
-    shutdown=close;
     const completion=new Promise(resolve=>child.once('close',resolve));
+    let forced;
+    shutdown=()=>forced??close();
+    forceShutdown=()=>{
+      if(forced)return forced;
+      if(!child.pid||child.exitCode!==null||child.signalCode!==null)return close();
+      forced=(async()=>{
+        if(process.platform==='win32'){
+          await new Promise((resolve,reject)=>execFile(path.join(process.env.SystemRoot,'System32','taskkill.exe'),
+            ['/pid',String(child.pid),'/t','/f'],{windowsHide:true,timeout:CLOSE_FORCE_MS},error=>error?reject(error):resolve()));
+        }else{
+          process.kill(-child.pid,'SIGKILL');
+        }
+        const code=await completion;
+        if(code===73)throw Error('DIRECT_MCP_EXIT_UNCONFIRMED');
+      })().catch(error=>{forced=undefined;throw error;});
+      return forced;
+    };
     child.stderr.on('data', (chunk) => {
       stderr = `${stderr}${chunk.toString("utf8")}`.slice(-8000);
     });
@@ -68,5 +89,8 @@ export function bridgeConnector(launch, env, binding) {
       }),
     };
   };
-  return Object.assign(connect,{shutdown:()=>shutdown()});
+  return Object.assign(connect,{
+    shutdown(){stopped=true;return shutdown();},
+    forceShutdown(){stopped=true;return forceShutdown();},
+  });
 }

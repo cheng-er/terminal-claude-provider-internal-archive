@@ -8,8 +8,25 @@ import {PromptBinding} from './server/prompt-binding.mjs';
 import {bridgeConnector, readProviderCatalog} from './server/transport.mjs';
 import {ApprovalCards, approvalConnector} from './server/approval.mjs';
 import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
+import {emitDiagnostic} from './server/diagnostic-outlet.ts';
+import {CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS} from './shared/close-budgets.mjs';
+
+async function closePhase(work: () => Promise<void>, budget: number, deadline: number) {
+  const remaining = Math.min(budget, deadline - Date.now());
+  if (remaining <= 0) return 'timeout';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'timeout'>(resolve => {timer = setTimeout(() => resolve('timeout'), remaining);});
+  try {
+    return await Promise.race([Promise.resolve().then(work).then(() => 'done' as const), timeout]);
+  } catch {
+    return 'failed';
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export default function contribute(server) {
+  const closingSessions = new Map();
   registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
   server.registerProvider({
     id: 'terminal-claude',
@@ -48,6 +65,12 @@ export default function contribute(server) {
           ['prompt.message','prompt.command','prompt.image','session.configure','session.persistence','permission']),
         onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
         async send(input) {
+          const pending = 'sessionId' in input && closingSessions.get(input.sessionId);
+          const closeFailed = () => {
+            emitDiagnostic('PROBE_FAILED');
+            emit({type:'request.failed',requestId:input.requestId,error:{code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:'终端关闭未确认，请重试关闭。'}});
+          };
+          if (pending && input.type !== 'session.close') {closeFailed();return;}
           if (input.type === 'session.open' || !('sessionId' in input)) {
             const trusted = resolveTrustedRuntime();
             if (!trusted) {
@@ -85,34 +108,63 @@ export default function contribute(server) {
             const approvals = new ApprovalCards(input.sessionId, emit);
             const connector = approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv}, binding), approvals);
             const connection = await runAcpProvider({...sessionOptions, connector}).connect(trustedRequest);
-            const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{}};
+            const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{},accepting:false};
             const unsubscribe = connection.onEvent(event=>{
               if(closing.requestId&&(event.type==='session.closed'||'requestId' in event&&event.requestId===closing.requestId)){
-                closing.events.push(event);
-                if(event.type==='request.completed'||event.type==='request.failed')closing.settle();
+                if(closing.accepting){
+                  closing.events.push(event);
+                  if(event.type==='request.completed'||event.type==='request.failed')closing.settle();
+                }
               }else emit(event);
             });
-            sessions.set(input.sessionId, {binding, connection, unsubscribe, connector, closing, approvals});
+            if(closingSessions.has(input.sessionId)){unsubscribe();await connection.close();closeFailed();return;}
+            const sessionId=input.sessionId;
+            const release=()=>{sessions.delete(sessionId);closingSessions.delete(sessionId);};
+            sessions.set(sessionId, {binding, connection, unsubscribe, connector, closing, approvals, release});
             await connection.send(input);
             return;
           }
-          const session = sessions.get(input.sessionId);
+          const session = pending || sessions.get(input.sessionId);
           if (!session) throw Error('Unknown terminal session');
           if (input.type === 'session.permission') {
             await session.approvals.answer(input);
             return;
           }
           if (input.type === 'session.close') {
-            session.closing.requestId=input.requestId;
-            const acknowledged=new Promise<void>(resolve=>{session.closing.settle=resolve;});
-            try {
-              await session.connection.send(input);
-              await acknowledged;
-              await session.connector.shutdown();
-              for(const event of session.closing.events)emit(event);
-            } finally {
-              session.unsubscribe();sessions.delete(input.sessionId);
+            const closing=session.closing;
+            if(closing.running){
+              if(closing.requestId===input.requestId)await closing.running;
+              else closeFailed();
+              return;
             }
+            closingSessions.set(input.sessionId,session);
+            closing.requestId=input.requestId;
+            const deadline=Date.now()+CLOSE_TOTAL_MS;
+            closing.running=(async()=>{
+              let acknowledged=true;
+              if(!pending){
+                closing.accepting=true;
+                const ack=new Promise<void>(resolve=>{closing.settle=resolve;});
+                acknowledged=await closePhase(async()=>{await session.connection.send(input);await ack;},CLOSE_ACK_MS,deadline)==='done';
+                if(!acknowledged){closing.accepting=false;session.unsubscribe();}
+                closing.settle();
+              }
+              const graceful=await closePhase(()=>session.connector.shutdown(),CLOSE_EXIT_MS,deadline);
+              const exited=graceful==='done'||graceful==='timeout'&&
+                await closePhase(()=>session.connector.forceShutdown(),CLOSE_FORCE_MS,deadline)==='done';
+              closing.accepting=false;
+              session.unsubscribe();
+              if(exited)session.release();
+              if(!acknowledged||graceful!=='done'){closeFailed();return;}
+              if(pending){
+                emit({type:'session.closed',sessionId:input.sessionId});
+                emit({type:'request.completed',requestId:input.requestId});
+              }else{
+                if(closing.events.some((event:ProviderEvent)=>event.type==='request.failed'))emitDiagnostic('PROBE_FAILED');
+                for(const event of closing.events)emit(event);
+              }
+            })();
+            try {await closing.running;} finally {closing.running=undefined;closing.events.length=0;}
             return;
           }
           if (input.type === 'session.prompt') {
@@ -125,7 +177,10 @@ export default function contribute(server) {
           for (const session of sessions.values()) {session.approvals.close(); session.unsubscribe(); session.binding.close();}
           await Promise.all([
             catalog?.then(connection => {unsubscribeCatalog?.(); return connection.close();}),
-            ...[...sessions.values()].map(async session=>{await session.connection.close();await session.connector.shutdown();}),
+            ...[...sessions.entries()].map(async ([sid,session])=>{
+              if(closingSessions.get(sid)===session){await session.closing.running;return;}
+              await session.connection.close();await session.connector.shutdown();
+            }),
           ]);
           sessions.clear(); listeners.clear();
         },
