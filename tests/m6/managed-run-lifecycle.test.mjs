@@ -89,7 +89,7 @@ for(const action of ['deleted','archived'])test(action+' agent closes its hidden
  await atomicJson(file,row);const before=await fs.readFile(file);
  const agent=(await f.client.fetchAgent()).agent;
  let live=true,input='',offset=0;
- Object.assign(f.client,{isConnected:true,fetchAgent:async()=>({agent:action==='deleted'?null:{...agent,archivedAt:new Date().toISOString()}}),
+ Object.assign(f.client,{isConnected:true,fetchAgent:async()=>action==='deleted'?null:{agent:{...agent,archivedAt:new Date().toISOString()}},
   listTerminals:async()=>({terminals:live?f.terminals:[]}),captureTerminal:async()=>({lines:['────────────','❯ ','────────────']}),
   sendTerminalInput:async(id,{data})=>{assert.equal(id,f.binding.terminalId);input+=data;if(input.includes('/exit')&&data.includes('\r'))live=false;return {};},
   killTerminal:async()=>assert.fail('normal exit expected')});
