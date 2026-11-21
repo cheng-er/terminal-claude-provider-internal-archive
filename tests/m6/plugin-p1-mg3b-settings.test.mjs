@@ -20,8 +20,12 @@ const hostBytes = values => Buffer.from(JSON.stringify({version:1, values}));
 // Paseo 0.16.2 plugins/settings/index.js:139-153
 function writeHost(file, values) {
   fs.mkdirSync(path.dirname(file), {recursive:true});
-  const tmp = file + '.' + randomUUID();
-  fs.writeFileSync(tmp, hostBytes(values));
+  const normalized = Object.fromEntries(keys.map(key => {
+    const value = Object.hasOwn(values,key) ? values[key] : null;
+    return [key,typeof value === 'string' ? value.trim() : value];
+  }));
+  const tmp = file + '.' + randomUUID() + '.tmp';
+  fs.writeFileSync(tmp,hostBytes(normalized),{flag:'wx',mode:0o600});
   fs.renameSync(tmp, file);
 }
 

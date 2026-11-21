@@ -70,9 +70,9 @@ function settingsPath(value, code) {
 }
 
 function normalizeValues(input, code) {
-  if (!object(input) || Object.keys(input).some(k => !SETTINGS_KEYS.includes(k))) fail(code);
+  if (!object(input)) fail(code);
   return Object.fromEntries(SETTINGS_KEYS.map(key => {
-    let value = input[key] ?? null;
+    let value = Object.hasOwn(input,key) ? input[key] : null;
     if (value !== null) {
       switch (key) {
         case 'claudePath':
@@ -94,28 +94,35 @@ function normalizeValues(input, code) {
   }));
 }
 
-function hostValues(bytes, code) {
-  const row = parse(bytes,code);
-  if (!object(row) || row.version !== 1 || Object.keys(row).length !== 2) fail(code);
-  return normalizeValues(row.values,code);
+function hostValues(row, code) {
+  if (!object(row) || row.version !== 1) fail(code);
+  return normalizeValues(row.values ?? {},code);
+}
+
+function windowsPathKey(value) {
+  const normalized = path.win32.normalize(value).toLowerCase();
+  return /^[a-z]:\\$/.test(normalized) ? normalized : normalized.replace(/\\$/,'');
 }
 
 function sourceRecord(spec) {
   const host = read(hostPath(spec),invalid,limit,'SETTINGS_EXPORT_TOO_LARGE');
   let values, hostFile = null, sourceSha256;
   if (host !== null) {
-    values = hostValues(host,invalid);
+    values = hostValues(parse(host,invalid),invalid);
     sourceSha256 = sha(host);
     hostFile = {sha256:sourceSha256,base64:host.toString('base64')};
   } else {
     const bytes = read(runtimePath(spec),invalid,limit,'SETTINGS_EXPORT_TOO_LARGE');
     const runtime = parse(bytes,invalid);
     if (!object(runtime)) fail(invalid);
-    values = normalizeValues(Object.fromEntries(SETTINGS_KEYS.map(k => [k,runtime[k]])),invalid);
+    values = normalizeValues(runtime,invalid);
     sourceSha256 = sha(bytes);
   }
   for (const key of ['claudePath','claudeMinVersion','paseoInstallRoot']) {
-    if (values[key] !== null && spec[key] != null && spec[key] !== values[key]) fail('SETTINGS_SPEC_CONFLICT');
+    if (values[key] === null || spec[key] == null) continue;
+    const equal = key === 'claudeMinVersion' ? spec[key].trim() === values[key]
+      : windowsPathKey(spec[key]) === windowsPathKey(values[key]);
+    if (!equal) fail('SETTINGS_SPEC_CONFLICT');
   }
   const record = {version:1,kind:'terminal-chat-settings-export',operation:spec.operation,
     source:hostFile?'host-settings':'runtime-derived',settingsId:'runtime',schemaVersion:1,
@@ -134,7 +141,7 @@ export function readSettingsExport(spec) {
     if (!object(hostFile) || typeof hostFile.base64 !== 'string') fail(corrupt);
     const data = Buffer.from(hostFile.base64,'base64');
     if (data.length > limit || data.toString('base64') !== hostFile.base64 || sha(data) !== revision ||
-        revision !== hostFile.sha256 || !isDeepStrictEqual(hostValues(data,corrupt),values)) fail(corrupt);
+        revision !== hostFile.sha256 || !isDeepStrictEqual(hostValues(parse(data,corrupt),corrupt),values)) fail(corrupt);
   } else if (source !== 'runtime-derived' || hostFile !== null || revision !== 'missing') fail(corrupt);
   return {source,values,valuesSha256,hostFile,revision};
 }
@@ -205,32 +212,73 @@ function importTarget(spec) {
   return {target,clearedKeys};
 }
 
+function settingsSnapshot(before) {
+  if (before === null) return {existed:false,base64:null};
+  const row = parse(before,invalid);
+  hostValues(row,invalid);
+  const known = Object.keys(row).every(k => k === 'version' || k === 'values') &&
+    Object.keys(row.values ?? {}).every(k => SETTINGS_KEYS.includes(k));
+  if (known && before.equals(encode(row))) return {existed:true,base64:before.toString('base64')};
+  return {existed:true,sha256:sha(before)};
+}
+
+function backupPath(spec, snapshot, beforeSha) {
+  if (snapshot.sha256 !== beforeSha || !/^[a-f0-9]{64}$/.test(beforeSha)) fail(importDrift);
+  return path.join(spec.backup,'objects',beforeSha+'.bin');
+}
+
 function importStep(spec) {
   const file = hostPath(spec);
   return {
     plan() {
       const {target,clearedKeys} = importTarget(spec);
       const before = read(file,invalid);
-      if (before !== null) hostValues(before,invalid);
+      const settingsFile = settingsSnapshot(before);
       const summary = {beforeSha256:hash(before),targetSha256:sha(target),clearedKeys};
-      return {summary,digest:migrationReviewHash(summary),restore:{settingsFile:{existed:before !== null,base64:before?.toString('base64') ?? null}}};
+      return {summary,digest:migrationReviewHash(summary),restore:{settingsFile}};
     },
-    apply({summary}) {
+    apply({summary,restore}) {
       const {target} = importTarget(spec);
       if (sha(target) !== summary.targetSha256) return result(false,corrupt);
+      if (Object.hasOwn(restore.settingsFile,'sha256')) {
+        const backup = backupPath(spec,restore.settingsFile,summary.beforeSha256);
+        const current = read(file,importDrift);
+        if (hash(current) === summary.beforeSha256) {
+          const saved = replace(backup,null,current,importDrift,limit);
+          if (!saved.ok) return saved;
+        } else if (hash(current) !== summary.targetSha256 || hash(read(backup,importDrift)) !== summary.beforeSha256) {
+          return result(false,importDrift);
+        }
+      }
       const write = replace(file,summary.beforeSha256,target,importDrift,limit);
       return write.ok ? {journal:{sha256:summary.targetSha256}} : write;
     },
-    verify({summary}) {
-      return result(hash(read(file,'SETTINGS_IMPORT_READBACK_MISMATCH')) === summary.targetSha256,'SETTINGS_IMPORT_READBACK_MISMATCH');
+    verify({summary,restore}) {
+      const code = 'SETTINGS_IMPORT_READBACK_MISMATCH';
+      if (Object.hasOwn(restore.settingsFile,'sha256') && summary.beforeSha256 !== summary.targetSha256) {
+        const backup = backupPath(spec,restore.settingsFile,summary.beforeSha256);
+        if (hash(read(backup,code)) !== summary.beforeSha256) return result(false,code);
+      }
+      return result(hash(read(file,code)) === summary.targetSha256,code);
     },
     rollback(journal,{summary,restore}) {
       const {existed,base64} = restore.settingsFile;
-      const before = existed ? Buffer.from(base64,'base64') : null;
+      let before = null;
+      if (Object.hasOwn(restore.settingsFile,'sha256')) {
+        const backup = backupPath(spec,restore.settingsFile,summary.beforeSha256);
+        if (hash(read(file,importDrift)) === summary.beforeSha256) return result(true);
+        before = read(backup,importDrift);
+      } else if (existed) {
+        before = Buffer.from(base64,'base64');
+      }
       if (hash(before) !== summary.beforeSha256) return result(false,importDrift);
       return replace(file,summary.targetSha256,before,importDrift,limit);
     }
   };
+}
+
+function daemonPause() {
+  return Object.assign(new Error('MIGRATION_DAEMON_STATE'),{pause:'MIGRATION_DAEMON_NOT_RUNNING'});
 }
 
 export function settingsStepFactory(name,{spec,deps}) {
@@ -241,10 +289,8 @@ export function settingsStepFactory(name,{spec,deps}) {
     guarded[method] = async (...args) => {
       let status;
       try { status = await deps.pluginCli.daemonStatus(); }
-      catch (error) { ioError('SETTINGS_DAEMON_STATUS_FAILED',error); }
-      if (status?.localDaemon !== 'running') {
-        throw Object.assign(new Error('MIGRATION_DAEMON_STATE'),{pause:'MIGRATION_DAEMON_NOT_RUNNING'});
-      }
+      catch { throw daemonPause(); }
+      if (status?.localDaemon !== 'running') throw daemonPause();
       try {
         return run(...args);
       } catch (error) {
