@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -10,7 +10,7 @@ const cases=[
   ['no_server_info','握手'],['host_unreachable','连接'],['INVALID_VERSION','版本格式'],
   ['INCOMPATIBLE','版本范围'],['WRONG_IDENTITY','身份'],['MISSING_CAPABILITY','权限'],['UNKNOWN_ABI','协议'],
 ];
-const sdk=`export class DaemonClient{
+const sdk=`export const createPaseoApi=()=>{throw Error('unexpected subscription');};export class DaemonClient{
   constructor({url}){this.reason=new URL(url).searchParams.get('case');}
   async connect(){}
   async close(){}
@@ -22,7 +22,7 @@ const sdk=`export class DaemonClient{
   async getDaemonStatus(){if(this.reason==='host_unreachable')throw Error('synthetic failure');return {serverId:this.reason==='WRONG_IDENTITY'?'other':'dg'};}
 }`;
 const hooks=registerHooks({resolve(spec,context,next){
-  if(spec==='./sdk.mjs' && context.parentURL?.endsWith('/managed-bridge.mjs'))return {url:'data:text/javascript,'+encodeURIComponent(sdk),shortCircuit:true};
+  if(spec==='./sdk.mjs' && context.parentURL?.endsWith('/readiness.mjs'))return {url:'data:text/javascript,'+encodeURIComponent(sdk),shortCircuit:true};
   return next(spec,context);
 }});
 const {ManagedBridge}=await import('../../stage/terminal-chat/managed-bridge.mjs');

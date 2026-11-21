@@ -1,5 +1,6 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
 import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,sessionModes,notice} from './managed-contract.mjs';
+import {observeOwnState} from './readiness.mjs';
 import {qualifyHost} from './runtime/host-version-gate.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {DaemonClient} from './sdk.mjs';
@@ -20,17 +21,16 @@ const hostReasons={
  WRONG_IDENTITY:'握手与状态答复中的宿主身份不一致。',MISSING_CAPABILITY:'宿主缺少 daemon.read 权限。',
  UNKNOWN_ABI:'宿主使用了不受支持的协议版本。',
 };
-async function checkStartupHost(url){
- const client=new DaemonClient({url,clientId:'terminal-chat-open',clientType:'cli',reconnect:{enabled:false}});
- let timer;
- const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve('host_unreachable'),1500);});
- const probe=async()=>{
-  try{await client.connect();}catch{return 'host_unreachable';}
-  return qualifyHost(client);
- };
+async function checkStartupHost(agentId,url){
+ const result=Promise.withResolvers();
+ const observation=observeOwnState(agentId,url,()=>{},async client=>{
+  result.resolve(await qualifyHost(client));
+ });
+ observation.ready.catch(()=>result.resolve('host_unreachable'));
+ const timer=setTimeout(()=>result.resolve('host_unreachable'),1500);
  let decision;
- try{decision=await Promise.race([probe(),timeout]);}
- finally{clearTimeout(timer);await client.close();}
+ try{decision=await result.promise;}
+ finally{clearTimeout(timer);await observation.close();}
  if(decision==='AVAILABLE')return;
  emitDiagnostic('PROBE_FAILED');
  const message=hostReasons[decision];
@@ -97,7 +97,7 @@ export class ManagedBridge{
     if(directProcessAlive(owner))break;
    }
    if(Date.now()>=deadline)throw Object.assign(Error('DIRECT_MCP_COORDINATOR_NOT_READY'),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
-   if(!qualified){await checkStartupHost(this.runtime.url);qualified=true;}
+   if(!qualified){await checkStartupHost(this.intent.agentId,this.runtime.url);qualified=true;}
    if(Date.now()>=nextBoot){await this.bootCoordinator();nextBoot=Date.now()+3000;}
    await new Promise(resolve=>setTimeout(resolve,100));
   }
