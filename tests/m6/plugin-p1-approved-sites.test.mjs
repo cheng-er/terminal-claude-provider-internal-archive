@@ -67,13 +67,13 @@ test('命中四项且说明行号不同仍通过',()=>check([site],0));
 test('指纹不同仍报告',()=>check([{...site,fingerprint:'a'.repeat(64)}],1));
 test('同一行两个相同节点只放过默认的一次',()=>check([site],1,2));
 test('occurrences 为二时放过两次',()=>check([{...site,occurrences:2}],0,2));
-test('仅未使用的条目提示移除，基线先于清单匹配',()=>{
+test('零次使用提示登记量和用量，基线先于清单匹配',()=>{
   fs.writeFileSync(target,original);
   const result=scan([site]);
   assert.equal(result.exit,0);
   assert.deepEqual(result.notices.filter(n=>n.action==='REMOVE_APPROVED_SITE'),[{action:'REMOVE_APPROVED_SITE',...site,occurrences:1,used:0}]);
 });
-test('``````````````````````',()=>{
+test('历史模式在缺失和损坏清单时返回完全相同的结果',()=>{
   const historical=()=>run(product,'A3',{historical:true});
   const expected=historical();
   assert.ok(expected.findings.some(hit=>hit.reason===reason));
@@ -85,16 +85,16 @@ test('``````````````````````',()=>{
   assert.equal(Object.hasOwn(expected.authority,'approvedSites'),false);
 });
 
-for(const deadline of ['T3','T5'])test('````````````` ` '+deadline,()=>{
+for(const deadline of ['T3','T5'])test('同一命中同时登记债务和裁定 — '+deadline,()=>{
   const entries=[...JSON.parse(fs.readFileSync(debts)),{...site,deadline,fingerprint:digest(JSON.stringify([reason,call]))}];
   const options={entries,phase:'T3'};
   assert.equal(check([site],0).exit,0);
   const expected=scan([],options);
   assert.equal(expected.exit,1);
-  const lines=original.split('\n').flatMap((line,index)=>line.includes(call)`[index+1]:[]);
+  const lines=original.split('\n').flatMap((line,index)=>line.includes(call)?[index+1]:[]);
   assert.equal(lines.length,2);
   const due=deadline==='T3';
-  assert.deepEqual(expected.findings.map(hit=>[hit.line,hit.reason,hit.deadline]),(due`lines:lines.slice(-1)).map(line=>[line,reason,due`deadline:undefined]));
+  assert.deepEqual(expected.findings.map(hit=>[hit.line,hit.reason,hit.deadline]),(due?lines:lines.slice(-1)).map(line=>[line,reason,due?deadline:undefined]));
   const result=scan([site],options);
   assert.deepEqual(result.findings,expected.findings);
   assert.equal(result.exit,1);
@@ -104,11 +104,11 @@ for(const deadline of ['T3','T5'])test('````````````` ` '+deadline,()=>{
 const chain=String.raw`a.b().write('\x1b')`;
 const chainSite={...site,fingerprint:exact(['a','.','b','(',')','.','write','(',String.raw`'\x1b'`,')'])};
 for(const [name,expression,allowed] of [
-  ['````',String.raw`a.b().write('\r')`,false],
-  ['````',String.raw`a.b().sendKeys('\x1b')`,false],
-  ['`````',String.raw`a.c().write('\x1b')`,false],
-  ['`````````',String.raw`a . b() /* fixture */ .write( '\x1b' )`,true]
-])test('```` ` '+name,()=>{
+  ['参数不同',String.raw`a.b().write('\r')`,false],
+  ['方法不同',String.raw`a.b().sendKeys('\x1b')`,false],
+  ['接收者不同',String.raw`a.c().write('\x1b')`,false],
+  ['仅含额外空白和注释',String.raw`a . b() /* fixture */ .write( '\x1b' )`,true]
+])test('链式调用 — '+name,()=>{
   const writeCall=value=>fs.writeFileSync(target,original.replace(needle,'void 0;await '+value+';return true;'));
   writeCall(chain);
   assert.equal(scan([chainSite]).exit,0);
@@ -117,11 +117,11 @@ for(const [name,expression,allowed] of [
   assert.equal(before.exit,1);
   assert.deepEqual(before.findings.map(hit=>hit.reason),[reason]);
   const after=scan([chainSite]);
-  assert.deepEqual(after.findings,allowed`[]:before.findings);
-  assert.equal(after.exit,allowed`0:1);
+  assert.deepEqual(after.findings,allowed?[]:before.findings);
+  assert.equal(after.exit,allowed?0:1);
 });
 
-test('uncertain `````` 2`````````````',t=>{
+test('uncertain 路径保留退出 2，即使规则给出可登记的原因',t=>{
   assert.equal(check([site],0).exit,0);
   const originalRule=implementations.A3;
   t.mock.method(implementations,'A3',context=>originalRule({...context,issue:context.uncertain}));
@@ -132,7 +132,7 @@ test('uncertain `````` 2`````````````',t=>{
   assert.equal(after.exit,2);
 });
 
-test('????????????????',()=>{
+test('部分使用提示登记量和用量且不阻断',()=>{
   const entry={...site,occurrences:2};
   const result=check([entry],0);
   assert.deepEqual(result.notices.filter(n=>n.action==='REMOVE_APPROVED_SITE'),[{action:'REMOVE_APPROVED_SITE',...entry,used:1}]);
@@ -150,10 +150,10 @@ test('历史检查保留原始命中和提示',()=>{
 });
 test('到期债务仍报告，同文件另一指纹的裁定仍有效',()=>{
   const other=call.replace('terminalId','otherId');
-  const debt={...site,deadline:'T3'};
+  const debt={...site,deadline:'T3',fingerprint:digest(JSON.stringify([reason,call]))};
   save(debts,[...JSON.parse(fs.readFileSync(debts)),debt]);
   fs.writeFileSync(target,changed(1).replace(needle,'await '+other+';'+needle));
-  const result=scan([{...site,fingerprint:digest(JSON.stringify([reason,other]))}]);
+  const result=scan([{...site,fingerprint:exact(tokens.map(token=>token==='terminalId'?'otherId':token))}]);
   const dueLines=original.split('\n').flatMap((line,index)=>line.includes(call)?[index+1]:[]);
   assert.equal(dueLines.length,2);
   assert.deepEqual(result.findings.map(hit=>[hit.line,hit.reason,hit.deadline]),dueLines.map(line=>[line,reason,'T3']));
@@ -177,6 +177,7 @@ const invalid=[
   ...[0,-1,1.5,'2',null,Number.MAX_SAFE_INTEGER+1].map(occurrences=>['次数 '+JSON.stringify(occurrences),[{...site,occurrences}]]),
   ...['A1','S1','S2','S3','S5','UNCLASSIFIED_MODULE','IMPLICIT_ANY','unknown'].map(rule=>[rule,[{...site,rule}]]),
   ...['REQUIRED_VERSION_CONTRACT','REQUIRED_OUTLET_CONTRACT'].map(reason=>[reason,[{...site,reason}]]),
+  ...['UNKNOWN_HOOK_BIND_ADDRESS','UNKNOWN_HOST_OPEN_FLAGS','UNKNOWN_FUTURE','MISSING_SDK_LOADER'].map(reason=>[reason,[{...site,reason}]]),
   ['与 must-clear 重合',[site]]
 ];
 for(const [name,entries] of invalid)test('输入错误退出 2 — '+name,async t=>{
