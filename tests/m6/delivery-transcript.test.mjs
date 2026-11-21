@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
+import {DeliveryQueue, parseMessage} from '../../stage/terminal-chat/delivery.mjs';
+import {buildPromptText} from '../../stage/terminal-chat/attachments.mjs';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
 
 const zw = '\u200B';
@@ -51,11 +52,27 @@ function fixture(t, {verifyMs = 20} = {}) {
     for (const queue of queues) await queue.close();
     fs.rmSync(directory, {recursive: true, force: true});
   });
-  const queue = open();
-  const enqueue = (raw, id = 'send', attachmentPaths = [], owner = queue) =>
-    owner.enqueue({prompt: [{type: 'text', text: raw}], messageId: id, attachmentPaths})[0];
+  let queue = open();
+  const legacy = /^(?:0[3-7]|1[12])\b/.test(t.name);
+  const enqueue = (raw, id = 'send', attachmentPaths = [], owner = queue) => {
+    const entry = owner.enqueue({prompt: [{type: 'text', text: raw}], messageId: id, attachmentPaths})[0];
+    if (legacy && owner === queue) {
+      const ledger = JSON.parse(fs.readFileSync(queue.file, 'utf8'));
+      const saved = ledger.entries.at(-1);
+      saved.body = buildPromptText(parseMessage(raw).body, attachmentPaths);
+      delete saved.textVersion;
+      delete saved.echoMissing;
+      fs.writeFileSync(queue.file, JSON.stringify(ledger));
+    }
+    return entry;
+  };
   const send = async (...args) => {
-    const entry = enqueue(...args);
+    let entry = enqueue(...args);
+    if (legacy) {
+      await queue.close();
+      queue = open();
+      entry = queue.state.entries.at(-1);
+    }
     await queue.step();
     assert.equal(entry.state, 'verifying', 'fixture writes before adding a receipt');
     return entry;
@@ -63,7 +80,7 @@ function fixture(t, {verifyMs = 20} = {}) {
   const append = (...rows) => fs.appendFileSync(transcriptPath, rows.map(row => JSON.stringify(row) + '\n').join(''));
   const appendTimed = (...rows) => append(...rows.map(row => row === null ? row : {...at(now), ...row}));
   return {
-    queue, directory, transcriptPath, writes, updates, errors, open, enqueue, send, append, appendTimed,
+    get queue() { return queue; }, directory, transcriptPath, writes, updates, errors, open, enqueue, send, append, appendTimed,
     advance: ms => { now += ms; }, end: () => { ready = false; },
   };
 }
