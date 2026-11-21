@@ -13,13 +13,15 @@ const file='stage/terminal-chat/delivery.mjs';
 const call=String.raw`this.write(this.terminalId,'\x1b')`;
 const reason='KEY_INPUT_CAPABILITY';
 const digest=value=>createHash('sha256').update(value).digest('hex');
-const site={rule:'A3',file,line:1,reason,fingerprint:digest(JSON.stringify([reason,call])),source:'夹具裁定'};
+const tokens=["this",".","write","(","this",".","terminalId",",",String.raw`'\x1b'`,")"];
+const exact=parts=>digest(JSON.stringify(['A3',reason,parts]));
+const site={rule:'A3',file,line:1,reason,fingerprint:exact(tokens),source:'夹具裁定'};
 const original=execFileSync('git',['cat-file','blob',baseline+':'+file],{cwd:repo,encoding:'utf8'});
 const needle='await '+call+';return true;';
 assert.ok(original.includes(needle));
 const changed=copies=>original.replace(needle,'void 0;'+('await '+call+';').repeat(copies)+'return true;');
 const directory='deploy/plugin-p1';
-let temp,checker,product,target,list,debts,run,main;
+let temp,checker,product,target,list,debts,run,main,implementations;
 const save=(name,data)=>fs.writeFileSync(name,JSON.stringify(data));
 
 before(async()=>{
@@ -31,6 +33,7 @@ before(async()=>{
   fs.copyFileSync(path.join(repo,'deploy/check-plugin-p1.mjs'),entry);
   ({main}=await import(pathToFileURL(entry)));
   ({run}=await import(pathToFileURL(path.join(checker,directory,'check.mjs'))));
+  ({implementations}=await import(pathToFileURL(path.join(checker,directory,'rules.mjs'))));
   product=path.join(temp,'product');
   target=path.join(product,file);
   fs.mkdirSync(path.dirname(target),{recursive:true});
@@ -68,12 +71,78 @@ test('仅未使用的条目提示移除，基线先于清单匹配',()=>{
   fs.writeFileSync(target,original);
   const result=scan([site]);
   assert.equal(result.exit,0);
-  assert.deepEqual(result.notices.filter(n=>n.action==='REMOVE_APPROVED_SITE'),[{action:'REMOVE_APPROVED_SITE',...site}]);
-  assert.deepEqual(check([{...site,occurrences:2}],0).notices.filter(n=>n.action==='REMOVE_APPROVED_SITE'),[]);
+  assert.deepEqual(result.notices.filter(n=>n.action==='REMOVE_APPROVED_SITE'),[{action:'REMOVE_APPROVED_SITE',...site,occurrences:1,used:0}]);
+});
+test('``````````````````````',()=>{
+  const historical=()=>run(product,'A3',{historical:true});
+  const expected=historical();
+  assert.ok(expected.findings.some(hit=>hit.reason===reason));
+  assert.equal(expected.exit,1);
+  fs.unlinkSync(list);
+  assert.deepEqual(historical(),expected);
+  fs.writeFileSync(list,'{');
+  assert.deepEqual(historical(),expected);
+  assert.equal(Object.hasOwn(expected.authority,'approvedSites'),false);
+});
+
+for(const deadline of ['T3','T5'])test('````````````` ` '+deadline,()=>{
+  const entries=[...JSON.parse(fs.readFileSync(debts)),{...site,deadline,fingerprint:digest(JSON.stringify([reason,call]))}];
+  const options={entries,phase:'T3'};
+  assert.equal(check([site],0).exit,0);
+  const expected=scan([],options);
+  assert.equal(expected.exit,1);
+  const lines=original.split('\n').flatMap((line,index)=>line.includes(call)`[index+1]:[]);
+  assert.equal(lines.length,2);
+  const due=deadline==='T3';
+  assert.deepEqual(expected.findings.map(hit=>[hit.line,hit.reason,hit.deadline]),(due`lines:lines.slice(-1)).map(line=>[line,reason,due`deadline:undefined]));
+  const result=scan([site],options);
+  assert.deepEqual(result.findings,expected.findings);
+  assert.equal(result.exit,1);
+  assert.deepEqual(result.notices.filter(n=>n.action==='REMOVE_APPROVED_SITE'),[{action:'REMOVE_APPROVED_SITE',...site,occurrences:1,used:0}]);
+});
+
+const chain=String.raw`a.b().write('\x1b')`;
+const chainSite={...site,fingerprint:exact(['a','.','b','(',')','.','write','(',String.raw`'\x1b'`,')'])};
+for(const [name,expression,allowed] of [
+  ['````',String.raw`a.b().write('\r')`,false],
+  ['````',String.raw`a.b().sendKeys('\x1b')`,false],
+  ['`````',String.raw`a.c().write('\x1b')`,false],
+  ['`````````',String.raw`a . b() /* fixture */ .write( '\x1b' )`,true]
+])test('```` ` '+name,()=>{
+  const writeCall=value=>fs.writeFileSync(target,original.replace(needle,'void 0;await '+value+';return true;'));
+  writeCall(chain);
+  assert.equal(scan([chainSite]).exit,0);
+  writeCall(expression);
+  const before=scan([]);
+  assert.equal(before.exit,1);
+  assert.deepEqual(before.findings.map(hit=>hit.reason),[reason]);
+  const after=scan([chainSite]);
+  assert.deepEqual(after.findings,allowed`[]:before.findings);
+  assert.equal(after.exit,allowed`0:1);
+});
+
+test('uncertain `````` 2`````````````',t=>{
+  assert.equal(check([site],0).exit,0);
+  const originalRule=implementations.A3;
+  t.mock.method(implementations,'A3',context=>originalRule({...context,issue:context.uncertain}));
+  const before=scan([]),after=scan([site]);
+  assert.equal(before.exit,2);
+  assert.deepEqual(before.findings.map(hit=>hit.reason),[reason]);
+  assert.deepEqual(after.findings,before.findings);
+  assert.equal(after.exit,2);
+});
+
+test('????????????????',()=>{
+  const entry={...site,occurrences:2};
+  const result=check([entry],0);
+  assert.deepEqual(result.notices.filter(n=>n.action==='REMOVE_APPROVED_SITE'),[{action:'REMOVE_APPROVED_SITE',...entry,used:1}]);
+  assert.deepEqual(check([entry],0,2).notices.filter(n=>n.action==='REMOVE_APPROVED_SITE'),[]);
 });
 test('历史检查保留原始命中和提示',()=>{
   const historical={historical:true};
-  const before=scan([],historical),after=scan([site],historical);
+  const before=run(product,'A3',historical);
+  save(list,[site]);
+  const after=run(product,'A3',historical);
   assert.ok(before.findings.some(hit=>hit.reason===reason));
   assert.deepEqual(after.findings,before.findings);
   assert.deepEqual(after.notices,before.notices);
