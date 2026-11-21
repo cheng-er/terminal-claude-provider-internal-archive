@@ -39,8 +39,10 @@ export function bridgeConnector(launch, env, binding) {
       if(!child.pid||child.exitCode!==null||child.signalCode!==null)return close();
       forced=(async()=>{
         if(process.platform==='win32'){
-          await new Promise((resolve,reject)=>execFile(path.join(process.env.SystemRoot,'System32','taskkill.exe'),
-            ['/pid',String(child.pid),'/t','/f'],{windowsHide:true,timeout:CLOSE_FORCE_MS},error=>error?reject(error):resolve()));
+          const root=process.env.SystemRoot||process.env.windir;
+          if(!root||!path.isAbsolute(root))throw Object.assign(Error('DIRECT_MCP_BRIDGE_CLOSE_FAILED'),{code:'DIRECT_MCP_BRIDGE_CLOSE_FAILED'});
+          await new Promise((resolve,reject)=>execFile(path.join(root,'System32','taskkill.exe'),
+            ['/pid',String(child.pid),'/t','/f'],{env:{...process.env,SystemRoot:root},windowsHide:true,timeout:CLOSE_FORCE_MS},error=>error?reject(error):resolve()));
         }else{
           process.kill(-child.pid,'SIGKILL');
         }

@@ -106,10 +106,30 @@ test('retry confirms a later child exit and permits the same SID to reopen',asyn
 });
 test('concurrent close requests keep the original acknowledgement and request ID',async t=>{
   const f=await fixture(t,{send:'none',exit:'ok'});const first=f.close('first');
-  await f.tick(0);await f.close('other');
-  assert.equal(f.failures('other').length,1);
-  assert.equal(f.success('first').length,0);f.ack('first');await first;
+  await f.tick(0);const other=f.close('other');await f.tick(0);
+  assert.equal(f.events.length,0);
+  f.ack('first');await Promise.all([first,other]);
+  assert.equal(f.success('other').length,1);
   assert.equal(f.success('first').length,1);assert.equal(f.calls.filter(([name])=>name==='send').length,1);
+});
+test('a concurrent close reports the same eventual failure against its own request ID',async t=>{
+  const f=await fixture(t,{send:'none',exit:'ok'});
+  const first=f.close('first'),other=f.close('other');
+  await f.tick(4999);assert.deepEqual(f.events,[]);
+  await f.tick(1);await Promise.all([first,other]);
+  assert.equal(f.failures('first').length,1);assert.equal(f.failures('other').length,1);
+  assert.deepEqual(f.failures('first')[0].error,f.failures('other')[0].error);
+});
+test('fenced permission response without a request ID emits only the closed diagnostic',async t=>{
+  const f=await fixture(t);const close=f.close();
+  await f.tick(10000);await f.tick(2000);await close;
+  const diagnostics=t.mock.method(process.stderr,'write',()=>true);
+  const before=[...f.events];
+  await f.connection.send({type:'session.permission',sessionId:'sid',permissionId:'question',response:{behavior:'deny'}});
+  assert.deepEqual(f.events,before);
+  assert.deepEqual(diagnostics.mock.calls.map(call=>JSON.parse(call.arguments[0])),[
+    {event:'terminal-chat-diagnostic',code:'PROBE_FAILED',message:'Probe failed'},
+  ]);
 });
 test('normal zero exit preserves the buffered event order and latency and cancels both deadlines',async t=>{
   const f=await fixture(t);const work=f.close();await f.tick(23);assert.deepEqual(f.events,[]);
@@ -172,3 +192,21 @@ test('real bridge zero and exit 73 retain their distinct shutdown results',async
     }
   }
 });
+
+if(process.platform==='win32')for(const fallback of [true,false]){
+  test(fallback?'real bridge force uses windir when SystemRoot is absent':'real bridge force returns a closed error when both Windows roots are absent',async()=>{
+    const system=process.env.SystemRoot,windows=process.env.windir;
+    const connector=bridgeConnector({command:process.execPath,args:['-e','process.stdin.resume()','--'],env:{...process.env}},{},new PromptBinding());
+    await connector();
+    try{
+      delete process.env.SystemRoot;
+      if(fallback)process.env.windir=windows??system;else delete process.env.windir;
+      if(fallback)await connector.forceShutdown();
+      else await assert.rejects(connector.forceShutdown(),{code:'DIRECT_MCP_BRIDGE_CLOSE_FAILED'});
+    }finally{
+      if(system!==undefined)process.env.SystemRoot=system;
+      if(windows===undefined)delete process.env.windir;else process.env.windir=windows;
+      await connector.shutdown().catch(error=>{if(error.message!=='DIRECT_MCP_BRIDGE_CLOSE_FAILED')throw error;});
+    }
+  });
+}

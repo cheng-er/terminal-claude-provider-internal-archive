@@ -71,7 +71,8 @@ export default function contribute(server) {
             const error=exited
               ? {code:'DIRECT_MCP_BRIDGE_CLOSE_FAILED',message:'桥接进程已退出，关闭请求未正常完成。'}
               : {code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:'终端关闭未确认，请重试关闭。'};
-            emit({type:'request.failed',requestId:input.requestId,error});
+            if('requestId' in input && input.requestId !== undefined)emit({type:'request.failed',requestId:input.requestId,error});
+            return error;
           };
           if (pending && input.type !== 'session.close') {closeFailed();return;}
           if (input.type === 'session.open' || !('sessionId' in input)) {
@@ -136,8 +137,12 @@ export default function contribute(server) {
           if (input.type === 'session.close') {
             const closing=session.closing;
             if(closing.running){
-              if(closing.requestId===input.requestId)await closing.running;
-              else closeFailed();
+              const separateRequest=closing.requestId!==input.requestId;
+              const error=await closing.running;
+              if(separateRequest){
+                if(error)emit({type:'request.failed',requestId:input.requestId,error});
+                else emit({type:'request.completed',requestId:input.requestId});
+              }
               return;
             }
             closingSessions.set(input.sessionId,session);
@@ -158,13 +163,15 @@ export default function contribute(server) {
               closing.accepting=false;
               session.unsubscribe();
               if(exited)session.release();
-              if(!acknowledged||graceful!=='done'){closeFailed(exited);return;}
+              if(!acknowledged||graceful!=='done')return closeFailed(exited);
               if(pending){
                 emit({type:'session.closed',sessionId:input.sessionId});
                 emit({type:'request.completed',requestId:input.requestId});
               }else{
-                if(closing.events.some((event:ProviderEvent)=>event.type==='request.failed'))emitDiagnostic('PROBE_FAILED');
+                const failure=closing.events.find((event:ProviderEvent)=>event.type==='request.failed');
+                if(failure)emitDiagnostic('PROBE_FAILED');
                 for(const event of closing.events)emit(event);
+                return failure?.error;
               }
             })();
             try {await closing.running;} finally {closing.running=undefined;closing.events.length=0;}
