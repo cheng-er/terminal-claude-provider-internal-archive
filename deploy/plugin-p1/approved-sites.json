@@ -1,0 +1,10 @@
+[
+  {
+    "rule": "A3",
+    "file": "stage/terminal-chat/delivery.mjs",
+    "line": 517,
+    "reason": "KEY_INPUT_CAPABILITY",
+    "fingerprint": "e5cf3a11b761131dfa81846baccc72100d22a052d6ed7178e72cf7901904c6c3",
+    "source": "T4-3seg 用户批准（11-20）：删接管判断后，同一行 Esc 写入原样保留"
+  }
+]

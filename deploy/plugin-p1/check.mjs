@@ -17,15 +17,34 @@ const ownRoot = fs.realpathSync(fileURLToPath(new URL('../../',import.meta.url))
 const listName = 'must-clear.json';
 const cliPaths=new Set(cliTools.map(item=>item.file));
 
+const siteListName='approved-sites.json';
+const approvableRules=new Set(['A2','A3','A4','A5']);
+const contractReasons=new Set(Object.values(requiredContracts).map(contract=>contract.reason));
+
+function validPoint(entry) {
+  return typeof entry?.file==='string' && /^(?:stage\/terminal-chat\/|deploy\/)[\w./-]+$/.test(entry.file) &&
+    entry.file.split('/').every(part=>part && part!=='.' && part!=='..') &&
+    Number.isSafeInteger(entry.line) && entry.line>0 && typeof entry.reason==='string' && entry.reason.trim() &&
+    typeof entry.source==='string' && entry.source.trim() && typeof entry.fingerprint==='string' && /^[\da-f]{64}$/.test(entry.fingerprint);
+}
+
+function validateApprovedSites(entries,debts) {
+  if(!Array.isArray(entries))throw Error('invalid approved-sites list');
+  const seen=new Set(debts.map(pointKey));
+  for(const entry of entries){
+    if(!validPoint(entry) || !approvableRules.has(entry.rule) || contractReasons.has(entry.reason) ||
+        (entry.occurrences!==undefined && (!Number.isSafeInteger(entry.occurrences) || entry.occurrences<1)) ||
+        seen.has(pointKey(entry)))throw Error('invalid approved-sites item');
+    seen.add(pointKey(entry));
+  }
+}
+
 export function validateList(entries,prior) {
   const seen = new Set();
   if (!Array.isArray(entries)) throw Error('invalid must-clear list');
   for (const entry of entries) {
     const key = recordKey(entry);
-    if (!rules.includes(entry.rule) || !/^(?:stage\/terminal-chat\/|deploy\/)[\w./-]+$/.test(entry.file) ||
-        entry.file.split('/').some(part=>!part || part==='.' || part==='..') ||
-        !Number.isSafeInteger(entry.line) || entry.line<1 || !entry.reason?.trim() || !entry.source?.trim() ||
-        !/^[\da-f]{64}$/.test(entry.fingerprint) || !phases.slice(1).includes(entry.deadline) ||
+    if (!rules.includes(entry.rule) || !validPoint(entry) || !phases.slice(1).includes(entry.deadline) ||
         phases.indexOf(entry.deadline)>(prior.deadlines.get(key)??Infinity) ||
         seen.has(key+entry.fingerprint)) throw Error('invalid must-clear item or deadline');
     seen.add(key+entry.fingerprint);
@@ -114,7 +133,10 @@ export function run(root,selected,options={}) {
   if (!phases.includes(phase) || phases.indexOf(phase)<phases.indexOf(actual)) throw Error('invalid phase');
   const entries = options.entries??JSON.parse(fs.readFileSync(new URL('./must-clear.json',import.meta.url)));
   validateList(entries,prior);
+  const approvedSites=JSON.parse(fs.readFileSync(path.join(ownRoot,'deploy/plugin-p1',siteListName)));
+  validateApprovedSites(approvedSites,entries);
   const authority = {mustClear:auditFile(ownRoot,listName,entries.length),
+    approvedSites:auditFile(ownRoot,siteListName,approvedSites.length),
     cliTools:auditFile(ownRoot,'cli-tools.json',cliTools.length)};
   options.reportAuthority?.(authority);
   const baselines = approvedFiles(ownRoot);
@@ -130,6 +152,8 @@ export function run(root,selected,options={}) {
   for (const rule of wanted) {
     const required=requiredContracts[rule];
     const items=options.historical?[]:entries.filter(entry=>entry.rule===rule && entry.reason!==required?.reason);
+    const approvals=options.historical?[]:approvedSites.filter(entry=>entry.rule===rule);
+    const uses=new Map();
     const active=new Set(items.map(pointKey));
     const removed=options.historical?[]:[...prior.records.values()].filter(({entry})=>entry.rule===rule&&entry.reason!==required?.reason&&!active.has(pointKey(entry)));
     const monitored=[...items,...removed.map(record=>record.entry)];
@@ -168,6 +192,17 @@ export function run(root,selected,options={}) {
           const occurrence=(counts.get(key)??0)+1;
           counts.set(key,occurrence);
           if(occurrence<=(approvedHits.get(rule).get(key)??0))return false;
+        }
+      }
+      if(!due && !removedLive){
+        const eligible=approvals.filter(entry=>entry.file===file && entry.reason===reason);
+        if(eligible.length){
+          const mark=fingerprint(source?.source,pos,reason,bytes);
+          const entry=eligible.find(item=>item.fingerprint===mark);
+          if(entry && (uses.get(entry)??0)<(entry.occurrences??1)){
+            uses.set(entry,(uses.get(entry)??0)+1);
+            return false;
+          }
         }
       }
       const site=sha(JSON.stringify([rule,file,pos,reason,chain,...(end===undefined?[]:[end])]));
@@ -234,6 +269,7 @@ export function run(root,selected,options={}) {
       }
     }
     for (const item of items) if (!matched.has(item)) notices.push({action:'REMOVE_RESOLVED_ITEM',...item});
+    for(const entry of approvals)if(!uses.has(entry))notices.push({action:'REMOVE_APPROVED_SITE',...entry});
     rows.push({rule,covered:seen.size,violations:findings.length-start});
   }
   if(missing.some(name=>!findings.some(hit=>hit.original===name && hit.reason==='LIVE_MUST_CLEAR_REMOVED')))
