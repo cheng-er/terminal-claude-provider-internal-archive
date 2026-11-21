@@ -6,7 +6,7 @@ import {createPermissionRequest} from './permission.mjs';
 import {createQuestionRequest} from './question.mjs';
 import {atomicJson} from './registration.mjs';
 import {interactionDir,recoverInteractions} from './interactions.mjs';
-import {cardsFrozen} from './takeover-state.mjs';
+import {currentManagedRun} from './managed-run.mjs';
 import {processCreated} from './process-created.mjs';
 export class HookInteractions{
  constructor({directory,log=()=>{},hookTimeoutSeconds=1800,now=Date.now,pollMs=50,recover=true}){
@@ -25,7 +25,6 @@ export class HookInteractions{
   const id=randomUUID(),dir=interactionDir(this.directory,reg.runId),file=path.join(dir,id+'.json'),answerFile=path.join(dir,id+'.answer');
   let live=context,lastIndex=-1,lastParams=null,checking=false;
   const controller=(event.hook_event_name==='PreToolUse'?createQuestionRequest:createPermissionRequest)({hook:event,context,managed,hookTimeoutSeconds:this.hookTimeoutSeconds,receivedAt},{now:this.now,getContext:()=>live});
-  if(cardsFrozen(this.directory,reg))controller.cancel('take-over');
   this.active.add(controller);
   const writePending=async()=>{lastIndex=controller.questionIndex??0;lastParams=controller.params;await atomicJson(file,{id,context,owner:this.owner,state:'pending',deadline:controller.deadline,questionIndex:lastIndex,params:lastParams});};
   if(controller.state==='pending')await writePending();
@@ -33,7 +32,7 @@ export class HookInteractions{
   const timer=setInterval(async()=>{if(checking)return;checking=true;try{
    const fresh=JSON.parse(await fs.readFile(path.join(this.directory,reg.terminalId+'.json'),'utf8'));
    live=fresh.runId===reg.runId&&fresh.sessionId===reg.sessionId&&!fresh.ended?context:null;controller.refresh();
-   const row=JSON.parse(await fs.readFile(file,'utf8'));if(row.invalidated||cardsFrozen(this.directory,fresh))controller.cancel('owner_replaced');
+   const row=JSON.parse(await fs.readFile(file,'utf8'));if(row.invalidated||!currentManagedRun(this.directory,fresh))controller.cancel('owner_replaced');
    let answer;try{answer=JSON.parse(await fs.readFile(answerFile,'utf8'));await fs.unlink(answerFile);}catch(e){if(e.code!=='ENOENT')throw e;}
    if(answer?.id===id)controller.answer(answer.response,answer.context,answer.questionIndex);
    if(controller.state==='pending'&&lastIndex!==(controller.questionIndex??0))await writePending();

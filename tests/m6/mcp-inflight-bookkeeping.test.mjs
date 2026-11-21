@@ -166,7 +166,7 @@ test('a coordinator tick defers a pending start instead of marking it start-fail
  const f=await fixture();await mcpReceipt(f);
  const agentId='actor',events=[];await fs.writeFile(path.join(f.directory,'intents',f.sid+'.json'),JSON.stringify({agentId,acpSessionId:f.sid}));
  const owner=new ManagedOwner({directory:f.directory,runtime:{},log:(event,details)=>events.push({event,details})});
- owner.nextCleanup=Infinity;owner.takeover.poll=async()=>false;
+ owner.nextCleanup=Infinity;
  let started=false;owner.start=async()=>{started=true;};
  const agent={id:agentId,provider:'terminal-claude',cwd:f.directory,workspaceId:'workspace',persistence:{sessionId:f.sid}};
  await owner.tick({isConnected:true,fetchAgent:async()=>({agent}),listTerminals:async()=>({terminals:[]})},[],{bindings:{}},async()=>{});

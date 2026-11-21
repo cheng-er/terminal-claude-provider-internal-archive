@@ -33,7 +33,11 @@ for (const [name, action, replyCount] of [
     cards.receive(withdraw, card);
     await cards.answer({sessionId:'boundary', permissionId:events[0].request.id,response:{behavior:'allow'}});
   }, 0],
-  ['run replacement', ({cards}) => cards.receive('_terminal_chat/permission_bind', {...card,runId:'run-b'}), 0],
+  ['late answer after run replacement', async ({cards,events}) => {
+    const permissionId=events[0].request.id;
+    cards.receive('_terminal_chat/permission_bind',{...card,runId:'run-b'});
+    await cards.answer({sessionId:'boundary',permissionId,response:{behavior:'allow',selectedActionId:'yes'}});
+  }, 0],
   ['transport exit including duplicate cleanup', ({cards}) => {cards.close(); cards.close();}, 0],
 ]) {
   test(name, async () => {

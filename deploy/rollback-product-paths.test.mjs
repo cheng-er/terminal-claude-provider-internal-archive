@@ -31,8 +31,6 @@ import {withNativeAdmissionRecord} from '../stage/terminal-chat/native-run-guard
 import {issueMcpOpen,recoveryLease} from '../stage/terminal-chat/recovery-access.mjs';
 import {writeRegistration} from '../stage/terminal-chat/registration.mjs';
 import {appendStream,Streaming,streamMaxBytes} from '../stage/terminal-chat/streaming.mjs';
-import {migrateDelivery} from '../stage/terminal-chat/takeover-delivery.mjs';
-import {JsonTakeoverStore} from '../stage/terminal-chat/takeover-json-store.mjs';
 import {beginArchive} from '../stage/terminal-chat/terminal-lease.mjs';
 import {TitleSync} from '../stage/terminal-chat/title-sync.mjs';
 
@@ -133,7 +131,7 @@ test('B2 accepts managed, intent, recovery and native MCP writers',async t=>{
 });
 
 test('B2 accepts delivery queue, replay and transfer writers',async t=>{
-  const {directory,terminalId,runId,reg,accepted}=registry(t);
+  const {directory,terminalId,runId,reg,accepted,resolve}=registry(t);
   const target={terminalId:randomUUID(),runId:randomUUID()};
   await writeRegistration(directory,reg);
   await writeRegistration(directory,{...reg,...target});
@@ -144,7 +142,13 @@ test('B2 accepts delivery queue, replay and transfer writers',async t=>{
     queue.settle(entry,'cancelled');
   }finally{await queue.close();}
   accepted('delivery/'+runId+'.json','delivery-replay/'+runId+'.json');
-  await migrateDelivery(directory,{source:{terminalId,runId},target,mode:'restart'});
+  for(const dir of ['delivery','delivery-replay']){
+    const row=readJson(resolve(dir+'/'+runId+'.json'));
+    if(dir==='delivery')Object.assign(row,target);
+    await fs.promises.writeFile(resolve(dir+'/'+target.runId+'.json'),JSON.stringify(row));
+  }
+  fs.mkdirSync(resolve('delivery-transfers'));
+  fs.writeFileSync(resolve('delivery-transfers/'+runId+'.json'),JSON.stringify({source:{terminalId,runId},target,preserveMessageIds:true}));
   accepted('delivery/'+target.runId+'.json','delivery-replay/'+target.runId+'.json','delivery-transfers/'+runId+'.json');
 });
 
@@ -234,11 +238,15 @@ test('B2 accepts managed workspace, launch job, staged registration and launcher
 test('B2 accepts takeover journal, gate, effect receipt and stop handoff writers',async t=>{
   const {directory,sid,agentId,runId,binding,resolve,accepted,single}=registry(t);
   const owner=new ManagedOwner({directory,runtime:{},log(){}});
-  const store=new JsonTakeoverStore(resolve('takeover'));
-  const source={...binding},operation=randomUUID();
-  await store.compareAndSwap(sid,null,{v:1,key:sid,epoch:1,revision:1,source,operation,state:'preparing'});
-  const api=owner.takeover.api({}, {bindings:{}},async()=>{});
-  await api.d.queue.pause({key:sid,epoch:1,operationId:operation+':pause',assertCurrent:async()=>store.read(sid)},{source});
+  const source={...binding},operation=randomUUID(),operationId=operation+':pause';
+  for(const [dir,name,row] of [
+    ['takeover',sid,{v:1,key:sid,epoch:1,revision:1,source,operation,state:'preparing'}],
+    ['takeover-run-gates',runId,{key:sid,operation,epoch:1}],
+    ['takeover-effects',sha(operationId),{v:1,operationId,key:sid,kind:'pause',arg:{source},status:'applied',value:null}]
+  ]){
+    fs.mkdirSync(resolve(dir),{recursive:true});
+    fs.writeFileSync(resolve(dir+'/'+name+'.json'),JSON.stringify(row));
+  }
   const intent={acpSessionId:sid,agentId,cwd:directory,pendingOptions:defaults()};
   const bridge=new ManagedBridge({directory,log(){}});
   bridge.sid=sid;

@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';
-import {identifiesManagedSession,hasRebuildTrace,verifiedMaintenanceRun,atomicJson,registrationPath,isSessionSwitchEnd,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
+import {identifiesManagedSession,hasRebuildTrace,verifiedMaintenanceRun,atomicJson,registrationPath,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
 import {action} from './managed-contract.mjs';
 import {DeliveryQueue,terminalState} from './delivery.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
@@ -9,9 +9,7 @@ import {buildLaunchSpec,launchArguments} from './launch-spec.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {runtimeForBinding} from './agent-launch-runtime.mjs';
 import {assertNativeRunChangeAllowed,assertNativeRunLease,withNativeRunChange} from './native-run-guard.mjs';
-import {TakeoverWorker} from './takeover-worker.mjs';
-import {allowsHiddenStart} from './takeover.mjs';
-import {readTakeover,activeVisibleManagedRun} from './takeover-state.mjs';
+import {legacyOperationBlocks} from './managed-run.mjs';
 import {retainedArchives,cleanupAttachments} from './attachment-retention.mjs';
 import {promptDraft,stableExitDraft} from './exit-draft.mjs';
 import {visibleRestartTimeoutNotice} from './managed-notice.mjs';
@@ -41,13 +39,13 @@ function bypassConfirmationPanel(lines){
  return !terminalState({lines}).box&&rows.at(-1)==='Enter to confirm \u00b7 Esc to cancel'&&rows.includes('WARNING: Claude Code running in Bypass Permissions mode')&&rows.some(row=>row.startsWith('By proceeding, you accept all responsibility'))&&rows.includes('\u276f No, exit')&&rows.includes('Yes, I accept');
 }
 export class ManagedOwner{
- constructor({directory,runtime,log,mcp,mcpStatus}){Object.assign(this,{directory,runtime,log,mcp,mcpStatus:mcpStatus??null});this.loaded=new Set();this.stops=new Map();this.mcpStopWaits=new Map();this.pendingStops=new Set();this.stopRetries=new Map();this.intentArchiveRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.skippedIntents=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));this.takeover=new TakeoverWorker(this);if(mcp)this.mcpRefresh=createMcpRefreshScheduler({directory,mcp,log,changed:sid=>this.persistMcpAvailability(sid)});}
+ constructor({directory,runtime,log,mcp,mcpStatus}){Object.assign(this,{directory,runtime,log,mcp,mcpStatus:mcpStatus??null});this.loaded=new Set();this.stops=new Map();this.mcpStopWaits=new Map();this.pendingStops=new Set();this.stopRetries=new Map();this.intentArchiveRetries=new Map();this.stopJobs=new Map();this.handoffSeen=new Set();this.skippedIntents=new Set();this.nextCleanup=0;this.missingAgents=new Map();this.now=Date.now;this.pause=ms=>new Promise(r=>setTimeout(r,ms));if(mcp)this.mcpRefresh=createMcpRefreshScheduler({directory,mcp,log,changed:sid=>this.persistMcpAvailability(sid)});}
  async drain(){
   this.mcpRefresh?.close();
   this.flushPendingStops();
-  this.draining=true;let takeoverDone=false;this.takeover.close().then(()=>takeoverDone=true,e=>{takeoverDone=true;this.log('managed-drain-takeover-error',{error:String(e)});});
+  this.draining=true;
   const end=Date.now()+STOP_DRAIN_MS;
-  while((this.stops.size||!takeoverDone)&&Date.now()<end){this.retryStops();await Promise.race([...this.stops.values(),new Promise(r=>setTimeout(r,100))]);}
+  while(this.stops.size&&Date.now()<end){this.retryStops();await Promise.race([...this.stops.values(),new Promise(r=>setTimeout(r,100))]);}
   this.closed=true;const pending=[...this.stopJobs.values()];
   if(pending.length){this.log('managed-stop-drain-deadline',{pending:pending.length,limitMs:STOP_DRAIN_MS});await Promise.race([Promise.all(pending.map(e=>e.handoff('协调器关闭，停止记录尚未完成'))),new Promise(r=>setTimeout(r,1000))]);}
  }
@@ -357,35 +355,16 @@ export class ManagedOwner{
   try{for(const name of batch){let sessionId;try{
    let intent=await readJson(path.join(dir,name));if(!this.acceptsIntent(state,intent,name))continue;
    sessionId=intent.acpSessionId;
+   if(legacyOperationBlocks(this.directory,sessionId)){this.log('managed-run-blocked',{sessionId,code:'TYPE'});continue;}
    const file=managedPath(this.directory,intent.acpSessionId);let b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
    if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);continue;}
    if(!this.acceptsIntent(state,intent,name,b)||this.stops.has(intent.acpSessionId))continue;
-   if(this.mcp&&b&&!intent.directMcp&&!intent.directClosed&&(readTakeover(this.directory,intent.acpSessionId)||intent.takeoverRequest)){
-    // poll may return early for an active task or a visible done branch. A
-    // formal refresh still has to cross the trusted native identity boundary.
-    try{await recoveryLease(this.directory,intent.acpSessionId,async lease=>{
-     const freshIntent=await readJson(path.join(dir,name)),freshBinding=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
-     if(!freshBinding||!this.acceptsIntent(state,freshIntent,name,freshBinding))return;
-     const response=await client.fetchAgent({agentId:freshIntent.agentId});if(response?.error)throw Error(response.error);const agent=response?.agent;
-     if(!agent||agent.id!==freshBinding.agentId||freshIntent.agentId!==freshBinding.agentId||agent.provider!=='terminal-claude'||terminalSessionId(agent.persistence)!==freshIntent.acpSessionId)throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});
-     b=await this.acceptMcp(freshBinding,freshIntent,agent,{lease,file});intent=freshIntent;await this.persist(file,b);
-    });}catch(error){if(!blockedRunCodes.has(error.code))throw error;this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:error.code});continue;}
-   }
-   if(await this.takeover.poll(client,state,save,intent,b))continue;
    try{await bookkeepingLease(this.directory,intent.acpSessionId,async lease=>{
     intent=await readJson(path.join(dir,name));if(!intent?.agentId)return;
     b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
     if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);return;}
     if(!this.acceptsIntent(state,intent,name,b))return;
-    const row=readTakeover(this.directory,intent.acpSessionId);
-    if(!allowsHiddenStart(row,{explicitRestart:!!intent.restartRequest&&intent.restartRequest!==b?.lastRestartRequest})&&!(row?.recovery?.hiddenRestartReady&&b?.state==='starting'))return;
-    if(row?.recovery?.hiddenRestartReady&&!row.recovery.hiddenRestartCompleted&&b?.state==='archived'){
-     // Stop may finish while this tick awaits another agent. Do not consume the
-     // recovery request against the coordinator's pre-stop terminal snapshot.
-     let response;try{response=await client.listTerminals();if(response?.error||!Array.isArray(response?.terminals))throw Error(response?.error??'终端查询失败');}catch(e){this.log('managed-terminal-refresh-skipped',{sessionId:intent.acpSessionId,error:String(e)});return;}const fresh=response.terminals;
-     if(fresh.some(t=>t.id===b.terminalId||b.launchName&&t.name===b.launchName&&t.workspaceId===(b.terminalWorkspaceId??b.workspaceId)))return;
-     await this.tickBinding(client,fresh,state,save,intent,file,b,lease);return;
-    }
+    if(legacyOperationBlocks(this.directory,intent.acpSessionId)){this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:'TYPE'});return;}
     await this.tickBinding(client,terminals,state,save,intent,file,b,lease);
    });}catch(error){
     if(!blockedRunCodes.has(error.code))throw error;
@@ -539,9 +518,7 @@ export class ManagedOwner{
 
 
    if(terminal&&identity&&!reg.ended&&intent.restartRequest&&intent.restartRequest!==b.lastRestartRequest){
-    // A prepared takeover recovery uses this SAME request for stop AND start.
-    // Consume it in start(), after the archived source has passed the durable gate.
-    if(!readTakeover(this.directory,intent.acpSessionId)?.recovery?.hiddenRestartReady)b.lastRestartRequest=intent.restartRequest;
+    b.lastRestartRequest=intent.restartRequest;
     b.lastResumeRequest=intent.resumeRequest;this.scheduleStop(client,b,terminals,state,save,intent,file,false,{lease});return;
    }
    if(terminal&&identity&&!reg.ended){
@@ -636,7 +613,7 @@ export class ManagedOwner{
   const markExitSubmitted=()=>{exitSubmitted=true;b.exitSubmission={...exitIdentity};};
   const end=this.now()+10000;let escaped=false,queued=false,entered=false,inputInvalid=false,exitConfirmed=false,exitCancelled=false;
   const unsubscribeInput=client.subscribeConnectionStatus?.(state=>{if(state.status!=='connected')inputInvalid=true;});
-  const inspect=async()=>{const r=await readJson(registrationPath(this.directory,b.terminalId));if(r&&(r.runId!==b.runId||r.managedAgentId!==b.agentId||r.sessionId!==reg.sessionId||r.ended&&!isSessionSwitchEnd(r.endReason)))inputInvalid=true;if(r?.ended&&!(r.pendingSessionStart&&isSessionSwitchEnd(r.endReason)&&activeVisibleManagedRun(this.directory,r)))return {ready:false,reason:'ended',ended:true,present:true};const frame=await client.captureTerminal(b.terminalId,{stripAnsi:true});if(frame?.error||!Array.isArray(frame?.lines))throw Error(frame?.error??'没有终端画面');const f=terminalState({lines:frame.lines});return {...f,exitStopPanel:exitStopPanel(frame.lines),present:true,promptText:promptDraft(frame.lines,f),ready:f.ready&&!f.busy,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,awaitingTranscript:!r.userPromptSeen&&r.sessions?.some(s=>s.sessionId===r.sessionId&&s.awaitingTranscript&&!s.userPromptSeen)===true};};
+  const inspect=async()=>{const r=await readJson(registrationPath(this.directory,b.terminalId));if(r&&(r.runId!==b.runId||r.managedAgentId!==b.agentId||r.sessionId!==reg.sessionId||r.ended))inputInvalid=true;if(r?.ended)return {ready:false,reason:'ended',ended:true,present:true};const frame=await client.captureTerminal(b.terminalId,{stripAnsi:true});if(frame?.error||!Array.isArray(frame?.lines))throw Error(frame?.error??'没有终端画面');const f=terminalState({lines:frame.lines});return {...f,exitStopPanel:exitStopPanel(frame.lines),present:true,promptText:promptDraft(frame.lines,f),ready:f.ready&&!f.busy,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,awaitingTranscript:!r.userPromptSeen&&r.sessions?.some(s=>s.sessionId===r.sessionId&&s.awaitingTranscript&&!s.userPromptSeen)===true};};
   const queue=new DeliveryQueue({directory:this.directory,terminalId:b.terminalId,runId:b.runId+'-exit'+(b.exitCycle?'-'+b.exitCycle:''),lifecycle:true,inspect,inputInvalidated:()=>inputInvalid||client.isConnected===false,write:async(id,data)=>{const response=await client.sendTerminalInput(id,{type:'input',data});if(response?.error)throw Error(response.error);if(data==='\x1b[200~/exit\x1b[201~')exitPasted=true;else if(data==='\r'&&exitPasted)markExitSubmitted();return response;},emit:()=>{},log:this.log,pollMs:100});
   try{while(this.now()<end){if(signal?.aborted)throw signal.reason;
    const exited=await readJson(path.join(this.directory,'launch',b.runId+'.exit.json'));

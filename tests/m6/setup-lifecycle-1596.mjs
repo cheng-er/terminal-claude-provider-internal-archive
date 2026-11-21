@@ -30,6 +30,6 @@ if(!original.includes(needle))throw Error('Reviewed start fixture boundary chang
 const injected="$config.plugins['terminal-claude-provider'].path=Join-Path $run 'lifecycle-1596/provider'\n";
 fs.writeFileSync(path.join(import.meta.dirname,'start-lifecycle-1596.ps1'),original.replace(needle,injected+needle));
 const hashes={baseCommit:'1596a4b58c6f458e867c189f93efd0a0f30f681b',candidateSourceHashes:{},copiedServer:{}};
-for(const name of ['coordinator.mjs','managed-owner.mjs','managed-notice.mjs','native-mcp-coordinator.mjs','native-mcp-refresh.mjs','takeover.mjs','takeover-worker.mjs'])hashes.candidateSourceHashes[name]=createHash('sha256').update(fs.readFileSync(path.join(work,'stage/terminal-chat',name))).digest('hex');
+for(const name of ['coordinator.mjs','managed-owner.mjs','managed-notice.mjs','native-mcp-coordinator.mjs','native-mcp-refresh.mjs'])hashes.candidateSourceHashes[name]=createHash('sha256').update(fs.readFileSync(path.join(work,'stage/terminal-chat',name))).digest('hex');
 for(const name of fs.readdirSync(path.join(source,'server'))){const bytes=fs.readFileSync(path.join(source,'server',name));const copy=fs.readFileSync(path.join(target,'server',name));if(!bytes.equals(copy))throw Error('Provider copy changed');hashes.copiedServer[name]=createHash('sha256').update(bytes).digest('hex');}
 fs.writeFileSync(path.join(out,'fixture-hashes.json'),JSON.stringify(hashes,null,2));console.log('Prepared transparent lifecycle fixture; product source unchanged');

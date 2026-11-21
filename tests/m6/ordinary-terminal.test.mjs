@@ -795,7 +795,7 @@ for(const state of ['launching','queued','unknown'])test('legacy '+state+' trans
 test('running hook identity requires matching agent, SID, run, PTY and terminal workspace',async t=>{
  const f=await fixture(t,[],{hiddenTerminal:true});
  const {reg}=await hiddenRun(f.directory,{ended:false});
- const {currentManagedRun}=await import('../../stage/terminal-chat/takeover-state.mjs');
+ const {currentManagedRun}=await import('../../stage/terminal-chat/managed-run.mjs');
  assert.equal(currentManagedRun(f.directory,reg),true);
  for(const [key,value] of Object.entries({managedAgentId:'foreign',managedSessionId:'terminal-foreign',runId:'old-run',terminalId:'other-pty',workspaceId:'project'})){
   await t.test(key,()=>assert.equal(currentManagedRun(f.directory,{...reg,[key]:value}),false));

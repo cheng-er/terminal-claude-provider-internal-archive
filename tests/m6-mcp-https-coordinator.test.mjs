@@ -11,7 +11,6 @@ import {createHookHandler} from '../stage/terminal-chat/hook-server.mjs';
 import {recoveryLease} from '../stage/terminal-chat/recovery-access.mjs';
 import {nativeRunStatus} from '../stage/terminal-chat/native-run-guard.mjs';
 import {ManagedOwner,readJson} from '../stage/terminal-chat/managed-owner.mjs';
-import {TakeoverWorker} from '../stage/terminal-chat/takeover-worker.mjs';
 import {atomicJson} from '../stage/terminal-chat/registration.mjs';
 import {defaults} from '../stage/terminal-chat/managed-contract.mjs';
 
@@ -232,67 +231,4 @@ test('G8 acceptMcp keeps its original blockedRunCodes behavior',async t=>{
  const next=await tolerant.acceptMcp({...binding},intent,agent,{lease:{},file:path.join(directory,'managed',sid+'.json')});assert.equal(next.mcpAvailability?.code,'MCP_UPSTREAM_UNAVAILABLE');
  const strict=new ManagedOwner({directory,runtime:{},log(){},mcp:makeMcp('MCP_TLS_OWNER_REJECTED')});
  await assert.rejects(strict.acceptMcp({...binding},intent,agent,{lease:{},file:path.join(directory,'managed',sid+'.json')}),{code:'MCP_TLS_OWNER_REJECTED'});
-});
-
-test('G8 takeover prepareLaunch degrades a blocked prepareRun and keeps receipt/unknown errors blocking',async t=>{
- const directory=path.resolve('artifacts/m6-ds3b1-https-run/g8-takeover-'+randomUUID()),sid='terminal-g8t',agentId='actor';
- await fs.mkdir(path.join(directory,'managed'),{recursive:true});t.after(()=>fs.rm(directory,{recursive:true,force:true}));
- const binding={v:1,agentId,acpSessionId:sid,cwd:directory,workspaceId:'workspace',runId:'source-run',epoch:1,state:'running',claudeSessionId:'session-g8t',effectiveOptions:{},pendingOptions:{},title:'owned'},file=path.join(directory,'managed',sid+'.json');
- await atomicJson(file,binding);
- const owner={directory,runtime:{},log(){},mcp:{prepareRun:async()=>{throw Object.assign(Error('MCP_TLS_OWNER_REJECTED'),{code:'MCP_TLS_OWNER_REJECTED'});}},persist:async(file,b)=>atomicJson(file,b),setMcpAvailability(b,code){b.mcpAvailability={version:1,source:'native-mcp-control',code,challengeHash:'x',state:'blocked',message:'unavailable'};},mcpDegradable(error){return ['MCP_UPSTREAM_UNAVAILABLE','MCP_OPEN_SUPERSEDED'].includes(error.code);},mcpRunDegradable(error){return ManagedOwner.prototype.mcpRunDegradable.call(owner,error);}};
- const worker=new TakeoverWorker(owner),ctx={key:sid,operation:'op',operationId:'op',epoch:1,assertCurrent:async()=>({operation:'op',effects:{},source:{runId:'source-run'}})},spec={runId:'target-run',agentId,cwd:directory,workspaceId:'workspace',visible:true,program:'x',args:[],effectiveOptions:{}};
- const result=await worker.api({}, {}, async()=>{}).d.terminal.prepareLaunch(ctx,spec);
- assert.equal(result.nativeMcpLaunchContext,undefined);const persisted=await readJson(file);assert.equal(persisted.mcpAvailability?.code,'MCP_TLS_OWNER_REJECTED');assert.equal(persisted.nativeMcpLaunchContext,undefined);
- for(const code of ['NATIVE_RUN_RECEIPT_CORRUPT','NATIVE_RUN_SEND_UNRESOLVED','UNKNOWN_FAILURE','MCP_RUN_UNRESOLVED','MCP_RECEIPT_UNRESOLVED','MCP_SETTLEMENT_FAILED','MCP_RECEIPT_MISMATCH','MCP_EVIDENCE_INVALID']){
-  const bad={...owner,mcp:{prepareRun:async()=>{throw Object.assign(Error(code),{code});}},mcpDegradable:error=>owner.mcpDegradable(error),mcpRunDegradable:error=>owner.mcpRunDegradable(error)};
-  const w=new TakeoverWorker(bad);await assert.rejects(w.api({}, {}, async()=>{}).d.terminal.prepareLaunch(ctx,spec));
- }
- const mixed={...owner,mcp:{prepareRun:async()=>{throw new AggregateError([Object.assign(Error('MCP_TLS_OWNER_REJECTED'),{code:'MCP_TLS_OWNER_REJECTED'}),Object.assign(Error('MCP_RUN_UNRESOLVED'),{code:'MCP_RUN_UNRESOLVED'})]);}}};
- await assert.rejects(new TakeoverWorker(mixed).api({}, {}, async()=>{}).d.terminal.prepareLaunch(ctx,spec));
-});
-
-test('G8 switch degradation matrix covers TLS/PRIVATE positives and all blocking classes',async t=>{
- const base=path.resolve('artifacts/m6-ds3b1-https-run/g8-switch-matrix-'+randomUUID()),actor='actor',sid='terminal-g8m',sourceRun='source-run',sessionId='session-g8m',terminalId='visible-g8m',workspaceId='workspace',operation='op-g8m';
- await fs.mkdir(base,{recursive:true});t.after(()=>fs.rm(base,{recursive:true,force:true}));
- const run=async code=>{
-  const directory=path.join(base,code.replace(/[^A-Za-z0-9]/g,'_')+'-'+randomUUID());
-  await fs.mkdir(path.join(directory,'managed'),{recursive:true});await fs.mkdir(path.join(directory,'launch'),{recursive:true});await fs.mkdir(path.join(directory,'takeover-effects'),{recursive:true});
-  const runConfig={version:1,kind:'run-config',id:randomUUID(),generation:'open-g8m'},context={version:1,runConfig,openGeneration:'open-g8m'};
-  const source={agentId:actor,acpSessionId:sid,sessionId,terminalId:'hidden-g8m',runId:sourceRun,workspaceId,terminalWorkspaceId:workspaceId,cwd:directory,program:process.execPath,effectiveArgs:[],effectiveOptions:{},terminalVisible:false,ownerSuppressed:false};
-  const next={terminalId,runId:'target-run',agentId:actor,sessionId,workspaceId,cwd:directory,visible:true};
-  const launch={runId:'target-run',cwd:directory,workspaceId,visible:true,program:process.execPath,args:[],effectiveOptions:{},agentId:actor,acpSessionId:sid,terminalVisible:true,nativeMcpLaunchContext:context};
-  const job={agentId:actor,acpSessionId:sid,runId:'target-run',workspaceId,terminalWorkspaceId:workspaceId,terminalVisible:true,claudeSessionId:sessionId,cwd:directory,program:process.execPath,args:[],effectiveOptions:{},epoch:1,nativeMcpRunConfig:runConfig,nativeMcpOpenGeneration:context.openGeneration,nativeLaunchPermit:{version:1,operation,epoch:1,source:{...source,epoch:1,claudeSessionId:sessionId}}};
-  await atomicJson(path.join(directory,'launch','target-run.json'),job);
-  const receipt={v:1,operationId:operation+':launch',key:sid,kind:'launch',arg:launch,status:'applied',value:next};await atomicJson(path.join(directory,'takeover-effects',createHash('sha256').update(operation+':launch').digest('hex')+'.json'),receipt);
-  const reg={v:1,terminalId,runId:'target-run',sessionId,workspaceId,cwd:directory,managedAgentId:actor,managedSessionId:sid,terminalVisible:true,startId:'target-start',generation:0,ended:false,transcriptPath:path.join(directory,'transcript.jsonl')};await atomicJson(path.join(directory,terminalId+'.json'),reg);await atomicJson(path.join(directory,'runs','target-run.json'),reg);
-  const current={v:1,agentId:actor,acpSessionId:sid,runId:sourceRun,epoch:1,state:'running',terminalId:'hidden-g8m',nativeMcpLaunchContext:context},file=path.join(directory,'managed',sid+'.json');await atomicJson(file,current);
-  const row={operation,epoch:1,source,launch,effects:{launch:{operationId:operation+':launch'}},target:null},ctx={key:sid,operation,operationId:operation,epoch:1,assertCurrent:async()=>row},arg={expected:{agentId:actor,runId:sourceRun,terminalId:'hidden-g8m',epoch:1},next,registration:{startId:'target-start'}},client={listTerminals:async()=>({terminals:[{id:terminalId,runId:'target-run',workspaceId,name:'terminal-claude-takeover-target-run'}]})};
-  const owner={directory,runtime:{},log(){},mcp:{prepareRun:async()=>{throw Object.assign(Error(code),{code});}},persist:async(file,b)=>atomicJson(file,b),setMcpAvailability(b,value){b.mcpAvailability={version:1,source:'native-mcp-control',code:value,challengeHash:'x',state:'blocked',message:'unavailable'};},mcpRunDegradable(error){return ManagedOwner.prototype.mcpRunDegradable.call(owner,error);}};
-  try{await new TakeoverWorker(owner).api(client,{bindings:{'hidden-g8m':{agentId:actor,runId:sourceRun,workspaceId,managed:true}}},async()=>{}).d.bindings.switch(ctx,arg);return {resolved:true,persisted:await readJson(file)};}catch{return {resolved:false};}
- };
- for(const code of ['MCP_TLS_OWNER_REJECTED','MCP_PRIVATE_ROUTE_CONFLICT']){const result=await run(code);assert.equal(result.resolved,true,code);assert.equal(result.persisted.nativeMcpLaunchContext,undefined);assert.equal(result.persisted.mcpAvailability?.code,code);}
- for(const code of ['MCP_RUN_UNRESOLVED','MCP_RECEIPT_UNRESOLVED','MCP_SETTLEMENT_FAILED','MCP_RECEIPT_MISMATCH','MCP_EVIDENCE_INVALID','NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_CORRUPT','EIO','UNKNOWN_FAILURE']){const result=await run(code);assert.equal(result.resolved,false,code);}
-});
-
-test('G8 takeover switch degrades a blocked prepareRun and persists no MCP context',async t=>{
- const directory=path.resolve('artifacts/m6-ds3b1-https-run/g8-switch-'+randomUUID()),sid='terminal-g8s',actor='actor',sourceRun='source-run',targetRun='target-run',sessionId='session-g8s',terminalId='visible-g8',workspaceId='workspace',operation='op-g8s';
- await fs.mkdir(path.join(directory,'managed'),{recursive:true});await fs.mkdir(path.join(directory,'launch'),{recursive:true});await fs.mkdir(path.join(directory,'takeover-effects'),{recursive:true});t.after(()=>fs.rm(directory,{recursive:true,force:true}));
- const runConfig={version:1,kind:'run-config',id:randomUUID(),generation:'open-g8s'},context={version:1,runConfig,openGeneration:'open-g8s'};
- const source={agentId:actor,acpSessionId:sid,sessionId,terminalId:'hidden-g8',runId:sourceRun,workspaceId,terminalWorkspaceId:workspaceId,cwd:directory,program:process.execPath,effectiveArgs:[],effectiveOptions:{},terminalVisible:false,ownerSuppressed:false};
- const next={terminalId,runId:targetRun,agentId:actor,sessionId,workspaceId,cwd:directory,visible:true};
- const launch={runId:targetRun,cwd:directory,workspaceId,visible:true,program:process.execPath,args:[],effectiveOptions:{},agentId:actor,acpSessionId:sid,terminalVisible:true,nativeMcpLaunchContext:context};
- const job={agentId:actor,acpSessionId:sid,runId:targetRun,workspaceId,terminalWorkspaceId:workspaceId,terminalVisible:true,claudeSessionId:sessionId,cwd:directory,program:process.execPath,args:[],effectiveOptions:{},epoch:1,nativeMcpRunConfig:runConfig,nativeMcpOpenGeneration:context.openGeneration,nativeLaunchPermit:{version:1,operation,epoch:1,source:{...source,epoch:1,claudeSessionId:sessionId}}};
- await atomicJson(path.join(directory,'launch',targetRun+'.json'),job);
- const receipt={v:1,operationId:operation+':launch',key:sid,kind:'launch',arg:launch,status:'applied',value:next};
- await atomicJson(path.join(directory,'takeover-effects',createHash('sha256').update(operation+':launch').digest('hex')+'.json'),receipt);
- const reg={v:1,terminalId,runId:targetRun,sessionId,workspaceId,cwd:directory,managedAgentId:actor,managedSessionId:sid,terminalVisible:true,startId:'target-start',generation:0,ended:false,transcriptPath:path.join(directory,'transcript.jsonl')};
- await atomicJson(path.join(directory,terminalId+'.json'),reg);await atomicJson(path.join(directory,'runs',targetRun+'.json'),reg);
- const current={v:1,agentId:actor,acpSessionId:sid,runId:sourceRun,epoch:1,state:'running',terminalId:'hidden-g8',nativeMcpLaunchContext:context},file=path.join(directory,'managed',sid+'.json');await atomicJson(file,current);
- const row={operation,epoch:1,source,launch,effects:{launch:{operationId:operation+':launch'}},target:null};
- const ctx={key:sid,operation,operationId:operation,epoch:1,assertCurrent:async()=>row};
- const arg={expected:{agentId:actor,runId:sourceRun,terminalId:'hidden-g8',epoch:1},next,registration:{startId:'target-start'}};
- const client={listTerminals:async()=>({terminals:[{id:terminalId,runId:targetRun,workspaceId,name:'terminal-claude-takeover-'+targetRun}]})};
- const owner={directory,runtime:{},log(){},mcp:{prepareRun:async(_binding,{runConfig:given})=>{assert.equal(given,runConfig);throw Object.assign(Error('MCP_PRIVATE_ROUTE_CONFLICT'),{code:'MCP_PRIVATE_ROUTE_CONFLICT'});}},persist:async(file,b)=>atomicJson(file,b),setMcpAvailability(b,code){b.mcpAvailability={version:1,source:'native-mcp-control',code,challengeHash:'x',state:'blocked',message:'unavailable'};},mcpDegradable(error){return error.code==='MCP_UPSTREAM_UNAVAILABLE';},mcpRunDegradable(error){return ManagedOwner.prototype.mcpRunDegradable.call(owner,error);}};
- const worker=new TakeoverWorker(owner);await worker.api(client,{bindings:{'hidden-g8':{agentId:actor,runId:sourceRun,workspaceId,managed:true}}},async()=>{}).d.bindings.switch(ctx,arg);
- const persisted=await readJson(file);assert.equal(persisted.nativeMcpLaunchContext,undefined);assert.equal(persisted.mcpAvailability?.code,'MCP_PRIVATE_ROUTE_CONFLICT');
 });

@@ -3,9 +3,8 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {createLogger,processLogFile} from '../logging.mjs';
-import {withRegistrationLock,writeRegistration,atomicJson,registrationPath,stagedRegistrationPath,matchesStartingRegistration,validRegistrationId,freezeRegistration,isRegistryDirectory,isSessionSwitchEnd,transcriptSnapshot} from '../registration.mjs';
-import {currentManagedRun,activeVisibleManagedRun,readTakeover} from '../takeover-state.mjs';
-import {assertLaunchBinding} from '../native-identity.mjs';
+import {withRegistrationLock,writeRegistration,atomicJson,registrationPath,stagedRegistrationPath,matchesStartingRegistration,validRegistrationId,freezeRegistration,isRegistryDirectory} from '../registration.mjs';
+import {currentManagedRun} from '../managed-run.mjs';
 import {appendStream} from '../streaming.mjs';
 import {withNativeRunChange} from '../native-run-guard.mjs';
 
@@ -84,36 +83,16 @@ export async function register(input,env=process.env){
   const ident={managedSessionId:env.TERMINAL_CHAT_MANAGED_SESSION,managedAgentId:env.TERMINAL_CHAT_MANAGED_AGENT,
    runId:env.TERMINAL_CHAT_MANAGED_RUN,terminalId,workspaceId:env.PASEO_WORKSPACE_ID,cwd:env.TERMINAL_CHAT_LAUNCH_CWD};
   const update=async(previous,persist,staged=false)=>{
-  if(ident.managedSessionId&&!currentManagedRun(dir,ident))throw fail('REGISTER_RUN_NOT_CURRENT');
+  if(ident.managedSessionId&&!currentManagedRun(dir,ident,{staged}))throw fail('REGISTER_RUN_NOT_CURRENT');
   if(ident.runId&&previous?.runId===ident.runId&&(previous.managedAgentId!==ident.managedAgentId||previous.managedSessionId!==ident.managedSessionId||previous.workspaceId!==ident.workspaceId))throw fail('REGISTER_IDENTITY_MISMATCH');
-  const following=previous?.runId===env.TERMINAL_CHAT_MANAGED_RUN&&activeVisibleManagedRun(dir,{managedSessionId:env.TERMINAL_CHAT_MANAGED_SESSION,managedAgentId:env.TERMINAL_CHAT_MANAGED_AGENT,runId:env.TERMINAL_CHAT_MANAGED_RUN,terminalId});
-  const switching=reason=>following?isSessionSwitchEnd(reason):reason==='clear';
+  const switching=reason=>reason==='clear';
   const newRun=!previous||p.hook_event_name==='SessionStart'&&previous.ended&&!switching(previous.endReason);
   const launchCwd=await managedLaunchCwd(dir,env,previous)??(!newRun?previous.cwd:p.cwd);
   const directoryChanged=previous&&(previous.cwd!==launchCwd||previous.hookCwd!==p.cwd);
   if(previous&&!newRun)previous={...previous,cwd:launchCwd,hookCwd:p.cwd};
-  // Only SessionStart may select a different UUID. A reselected UUID also needs
-  // source=resume and either a same-file append or a matching SessionEnd
-  // AFTER this candidate was observed, within the same visible run.
-  // Keep the old selection until the owner verifies that second piece of proof.
-  if(following&&previous.sessionId!==p.session_id){
-   if(p.hook_event_name!=='SessionStart'){
-    if(previous.pendingSessionStart?.sessionId===p.session_id){
-     if(p.hook_event_name==='UserPromptSubmit')previous.pendingSessionStart.userPromptSeen=true;
-     if(p.hook_event_name==='SessionEnd'){previous.pendingSessionStart.ended=true;previous.pendingSessionStart.endReason=p.reason??null;previous.pendingSessionStart.endEvidence={sessionId:p.session_id,runId:previous.runId,startId:previous.pendingSessionStart.startId};}
-     await persist(previous);
-     return {written:false};
-    }
-    throw fail('REGISTER_SESSION_MISMATCH');
-   }
-   if(previous.sessions?.some(s=>s.sessionId===p.session_id)){
-    const known=previous.sessions.find(s=>s.sessionId===p.session_id);if(path.resolve(known.transcriptPath).toLowerCase()!==path.resolve(p.transcript_path).toLowerCase())throw fail('REGISTER_TRANSCRIPT_MISMATCH');
-    if(!(previous.ended&&isSessionSwitchEnd(previous.endReason)))throw fail('REGISTER_SESSION_RESELECTION_REJECTED');
-    const pending=previous.pendingSessionStart;
-    if(pending&&pending.sessionId!==p.session_id)throw fail('REGISTER_PENDING_SESSION_CONFLICT');
-    previous.pendingSessionStart=pending??{sessionId:p.session_id,transcriptPath:p.transcript_path,source:p.source??null,startId:randomUUID(),generation:(previous.generation??0)+1,fromSessionId:previous.sessionId,snapshot:await transcriptSnapshot(p.transcript_path)};
-    await persist(previous);return {written:true,pending:true};
-   }
+  if(previous?.runId===ident.runId&&previous.sessionId!==p.session_id){
+   const binding=await readJson(path.join(dir,'managed',ident.managedSessionId+'.json'));
+   if(binding.terminalWorkspaceId===binding.workspaceId)throw fail('REGISTER_SESSION_MISMATCH');
   }
   if(p.hook_event_name==='SessionEnd'&&previous?.sessionId!==p.session_id)throw fail('REGISTER_SESSION_MISMATCH');
   const activity=async record=>{if(!staged&&p.hook_event_name==='UserPromptSubmit')await appendStream(dir,terminalId,record.runId,{receivedAt:Date.now(),terminalId,runId:record.runId,session_id:p.session_id,hook_event_name:'UserPromptSubmit'});};
@@ -125,10 +104,10 @@ export async function register(input,env=process.env){
   const sessions=newRun?[]:(previous?.sessions??(previous?[{sessionId:previous.sessionId,transcriptPath:previous.transcriptPath}]:[])).map(s=>({...s}));
   if(!sessions.some(s=>s.sessionId===p.session_id&&s.transcriptPath===p.transcript_path)){
    let awaitingTranscript=false;
-   if(p.hook_event_name==='SessionStart'&&(following?['startup','clear'].includes(p.source)||env.TERMINAL_CHAT_MANAGED_FRESH==='1':newRun&&(p.source==='startup'||env.TERMINAL_CHAT_MANAGED_FRESH==='1'))){try{await fs.stat(p.transcript_path);}catch(e){if(e.code!=='ENOENT')throw e;awaitingTranscript=true;}}
+   if(p.hook_event_name==='SessionStart'&&newRun&&(p.source==='startup'||env.TERMINAL_CHAT_MANAGED_FRESH==='1')){try{await fs.stat(p.transcript_path);}catch(e){if(e.code!=='ENOENT')throw e;awaitingTranscript=true;}}
    sessions.push({sessionId:p.session_id,transcriptPath:p.transcript_path,...(awaitingTranscript?{awaitingTranscript:true}:{})});
   }
-  const record={v:1,...(env.TERMINAL_CHAT_TERMINAL_VISIBLE==='1'||previous?.terminalVisible===true&&!newRun?{terminalVisible:true}:{}),...(previous?.userPromptSeen&&!newRun&&(!following||previous.sessionId===p.session_id)?{userPromptSeen:true}:{}),managedAgentId:ident.managedAgentId,managedSessionId:ident.managedSessionId,terminalId,workspaceId:env.PASEO_WORKSPACE_ID,sessionId:p.session_id,transcriptPath:p.transcript_path,cwd:launchCwd,hookCwd:p.cwd,event:p.hook_event_name,source:typeof p.source==='string'?p.source:null,generation:(previous?.generation??0)+(previous?.sessionId===p.session_id?0:1),runId:ident.runId,startId:p.hook_event_name==='SessionStart'?randomUUID():previous?.startId,updatedAt:new Date().toISOString(),ended:p.hook_event_name==='SessionEnd',endReason:p.reason??null,sessions,...(beforeStart?{beforeStart}:{})};
+  const record={v:1,...(env.TERMINAL_CHAT_TERMINAL_VISIBLE==='1'||previous?.terminalVisible===true&&!newRun?{terminalVisible:true}:{}),...(previous?.userPromptSeen&&!newRun?{userPromptSeen:true}:{}),managedAgentId:ident.managedAgentId,managedSessionId:ident.managedSessionId,terminalId,workspaceId:env.PASEO_WORKSPACE_ID,sessionId:p.session_id,transcriptPath:p.transcript_path,cwd:launchCwd,hookCwd:p.cwd,event:p.hook_event_name,source:typeof p.source==='string'?p.source:null,generation:(previous?.generation??0)+(previous?.sessionId===p.session_id?0:1),runId:ident.runId,startId:p.hook_event_name==='SessionStart'?randomUUID():previous?.startId,updatedAt:new Date().toISOString(),ended:p.hook_event_name==='SessionEnd',endReason:p.reason??null,sessions,...(beforeStart?{beforeStart}:{})};
   record.sessionStart=p.hook_event_name==='SessionStart'?{sessionId:record.sessionId,startId:record.startId,generation:record.generation,source:record.source}:previous?.sessionStart;
   await persist(record.ended&&!switching(record.endReason)?await freezeRegistration(record):record);
   await activity(record);
@@ -145,18 +124,7 @@ export async function register(input,env=process.env){
    if(!binding||binding.acpSessionId!==ident.managedSessionId||binding.agentId!==ident.managedAgentId)throw fail('REGISTER_IDENTITY_MISMATCH');
    const matches=binding.runId===ident.runId&&binding.terminalId===terminalId&&
     (binding.terminalWorkspaceId??binding.workspaceId)===ident.workspaceId;
-   if(!matches){
-    const row=readTakeover(dir,ident.managedSessionId);
-    if(env.TERMINAL_CHAT_TERMINAL_VISIBLE!=='1'||!row||!['launching','registered'].includes(row.state)||
-       row.launch?.runId!==ident.runId||row.source.agentId!==ident.managedAgentId||row.source.workspaceId!==ident.workspaceId||
-       (row.target&&(row.target.terminalId!==terminalId||row.target.runId!==ident.runId)))throw fail('REGISTER_IDENTITY_MISMATCH');
-    if(!row.target){
-     const job=await readJson(path.join(dir,'launch',ident.runId+'.json'));
-     if(!job||job.registry!==dir||job.runId!==ident.runId||job.agentId!==ident.managedAgentId||
-        job.acpSessionId!==ident.managedSessionId||job.terminalWorkspaceId!==ident.workspaceId||
-        assertLaunchBinding(job,env)!=='pending-target')throw fail('REGISTER_IDENTITY_MISMATCH');
-    }
-   }
+   if(!matches)throw fail('REGISTER_IDENTITY_MISMATCH');
    const previous=await readJson(registrationPath(dir,terminalId));
    if(previous&&(!previous.managedSessionId||previous.managedSessionId!==ident.managedSessionId||previous.managedAgentId!==ident.managedAgentId))throw fail('REGISTER_IDENTITY_MISMATCH');
    return update(previous,record=>writeRegistration(dir,record));

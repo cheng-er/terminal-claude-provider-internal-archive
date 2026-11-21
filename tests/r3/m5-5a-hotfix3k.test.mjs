@@ -10,7 +10,6 @@ const load = name => import(pathToFileURL(path.join(sut, name)).href);
 const {promptDraft, stableExitDraft} = await load('exit-draft.mjs');
 const {terminalState} = await load('delivery.mjs');
 const {ManagedOwner} = await load('managed-owner.mjs');
-const {TakeoverWorker} = await load('takeover-worker.mjs');
 const {registrationPath} = await load('registration.mjs');
 const fixture = JSON.parse(fs.readFileSync(new URL('./fixtures/m5-5a-exit-draft.capture.json', import.meta.url), 'utf8').replace(/^\uFEFF/, ''));
 const real = fixture.lines;
@@ -85,25 +84,6 @@ function isolated(t) {
   fs.writeFileSync(reg.transcriptPath, '');
   return {directory, b, reg};
 }
-test('takeover-worker real adapter writes one Enter and reuses its durable receipt', async t => {
-  const {directory, b} = isolated(t);
-  const inputs = [];
-  const client = {
-    listTerminals: async () => ({terminals: [{id: b.terminalId, workspaceId: 'hidden'}]}),
-    captureTerminal: async () => ({lines: real}),
-    sendTerminalInput: async (id, input) => {inputs.push({id, ...input});},
-  };
-  const worker = new TakeoverWorker({directory, runtime: {}, log() {}});
-  const source = {...b, sessionId: b.claudeSessionId};
-  const row = {source, effects: {'1:exit-text': {status: 'done'}}};
-  const ctx = {key: b.acpSessionId, epoch: 1, operationId: 'operation:1:exit-enter', assertCurrent: async () => row};
-  const api = worker.api(client, {bindings: {}}, async () => {});
-  const arg = {terminalId: b.terminalId, runId: b.runId, input: {kind: 'enter'}};
-  await api.d.terminal.write(ctx, arg);
-  await api.d.terminal.write(ctx, arg);
-  assert.deepEqual(inputs, [{id: b.terminalId, type: 'input', data: '\r'}]);
-  await worker.close();
-});
 test('managed-owner NBSP restart submits one Enter without closeHidden', async t => {
   const {directory, b} = isolated(t);
   let present = true, kills = 0, time = 0;

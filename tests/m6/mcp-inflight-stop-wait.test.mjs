@@ -32,7 +32,7 @@ function owner(f,events,now=()=>Date.now()){
  const log=(event,details={})=>events.push({event,details});
  log.count=(event,key,details={})=>events.push({event,details,count:true,key});
  const o=new ManagedOwner({directory:f.directory,runtime:{},log});
- o.nextCleanup=Infinity;o.now=now;o.takeover.poll=async()=>false;
+ o.nextCleanup=Infinity;o.now=now;
  return o;
 }
 const read=async file=>JSON.parse(await fs.readFile(file,'utf8'));
@@ -106,7 +106,7 @@ test('the waiting notice reaches the bridge notification event',async()=>{
  assert.match(event.text,/工具调用/);
 });
 
-test('scheduleStop defers for takeover and agent-deleted callers too',async()=>{
+test('scheduleStop defers for agent-deleted callers too',async()=>{
  const f=await fixture(),events=[],row=await mcpReceipt(f),o=owner(f,events),c=client();
  const {bookkeepingLease}=await import('../../stage/terminal-chat/recovery-access.mjs');
  const b=await read(f.file);

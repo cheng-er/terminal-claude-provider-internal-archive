@@ -3,6 +3,7 @@ import {atomicJson} from './registration.mjs';import {managedPath,readJson,readS
 import {DaemonClient} from './sdk.mjs';
 import {recoveryLease,bookkeepingLease,nativeRunChangeBlocked,touchRecovery,assertIssuedOpen,issueMcpOpen,readIssuedOpen} from './recovery-access.mjs';
 import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
+import {legacyOperationBlocks} from './managed-run.mjs';
 import {archived} from './terminal-lease.mjs';
 import {readCoordinatorLease} from './coordinator-lease.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
@@ -21,6 +22,7 @@ export class ManagedBridge{
  constructor({directory,runtimeFile,log,mcpStatusTimeoutMs=10000,mcpContextTimeoutMs=20000,directMcp=false}){Object.assign(this,{directory,runtimeFile,log,mcpStatusTimeoutMs,mcpContextTimeoutMs,directMcp});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load,{mcpServers}={}){
   this.openFailed=true;this.historyBinding=null;this.historyGuard=null;
+  if(legacyOperationBlocks(this.directory,sid))throw Object.assign(Error('TYPE'),{code:'TYPE'});
   try{return await recoveryLease(this.directory,sid,async lease=>{
   this.sid=sid;const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));const b=await readJson(managedPath(this.directory,sid));
   if(old&&old.agentId!==process.env.PASEO_AGENT_ID)throw Object.assign(Error('MANAGED_IDENTITY_CONFLICT'),{code:'MANAGED_IDENTITY_CONFLICT'});
@@ -282,8 +284,6 @@ export class ManagedBridge{
   const requestId=this.promptRestartRequest;this.promptRestartRequest=undefined;delete this.intent.restartTarget;if(!requestId)return;
   await this.bookkeeping(async()=>{const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),binding=managedPath(this.directory,this.sid),b=await readJson(binding);if(current?.resumeRequest===requestId){delete current.restartTarget;await atomicJson(file,current);}if(b?.recoveryRestart?.requestId===requestId){delete b.recoveryRestart;await atomicJson(binding,b);}});
  }
- async acknowledgeTakeover(id){this.intent.takeoverNoticeAck=id;await this.save();}
- async acknowledgeSessionFallback(id){this.intent.sessionFallbackNoticeAck=id;await this.save();}
  async acknowledgeNotice(id){this.intent.noticeAck=id;await this.save();}
 
 }

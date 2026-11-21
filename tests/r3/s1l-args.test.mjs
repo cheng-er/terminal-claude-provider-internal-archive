@@ -73,20 +73,6 @@ test('S1L-L1-05 final argv guard: controlled items exactly once, selector and se
  for(const extra of [['--continue'],['-p'],['--fork-session'],['--'],['x']])assert.throws(()=>val([...base,...extra],{attachmentRoot:root}),A.LaunchArgsError);
 });
 
-test('S1L-L1-06 takeover selector guard moved into the builder without behavior change',()=>{
- // Oracle: the exact predicate formerly inline at takeover.mjs:62-63 (18816c7a).
- const old=x=>!(!Array.isArray(x)||x.some(a=>typeof a!=='string'||/[\x00\r\n]/.test(a)||/^(?:--resume|--continue|--session-id|--fork-session|-r|-c)(?:=|$)/.test(a)||a==='--'));
- const corpus=[[],['--model','opus'],['--resume'],['--resume=x'],['--resumex'],['-r'],['-rx'],['-c'],['-c=1'],['--continue'],['--session-id','u'],['--fork-session=true'],['--'],['---'],['a\nb'],['a\rb'],['a\x00'],['a\tb'],[1],'str',null,undefined,{length:0},['--add-dir','D:\\x','--model','m'],['-p'],['--settings','x']];
- for(const x of corpus)assert.equal(A.selectorFreeArgs(x),old(x),JSON.stringify(x));
- assert.deepEqual(A.withResume(['--model','m'],UUID),['--model','m','--resume',UUID]);
- const src=fs.readFileSync(path.join(SUT,'takeover.mjs'),'utf8');
- assert.match(src,/import \{ selectorFreeArgs, withResume \} from '\.\/launch-args\.mjs';/);
- assert.match(src,/if \(!selectorFreeArgs\(input\.effectiveArgs\)\) \{\r?\n    throw new TakeoverError\('effectiveArgs must exclude resume\/continue\/session-id selectors'\);/);
- assert.match(src,/args: withResume\(row\.source\.effectiveArgs, row\.source\.sessionId\)/);
- assert.doesNotMatch(src,/'--resume'/,'no second selector formula in takeover');
- assert.doesNotMatch(fs.readFileSync(path.join(SUT,'launch-args.mjs'),'utf8'),/from '\.\//,'pure module has no product imports');
-});
-
 test('S1L-L1-07 five launch purposes share one builder; invalid runtime args reject every purpose',async t=>{
  const directory=await tempDir(t,'purposes'),root=path.join(directory,'attachments'),o=C.defaults(),b=binding(directory,{effectiveOptions:o});
  const runtime={claudePath:process.execPath,claudeArgs:['--add-dir','D:\\extra'],url:'ws://127.0.0.1:1/ws'};

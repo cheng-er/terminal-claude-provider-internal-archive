@@ -6,7 +6,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {execFileSync,spawnSync,spawn} from 'node:child_process';
 import {createNativeMcpPrivateStore} from '../stage/terminal-chat/native-mcp-private-config.mjs';
 import {withNativeRunChange,createNativeMcpRunAdapter} from '../stage/terminal-chat/native-run-guard.mjs';
-import {nativeIdentity,nativeLaunchPermit} from '../stage/terminal-chat/native-identity.mjs';
+import {nativeIdentity} from '../stage/terminal-chat/native-identity.mjs';
 const root=path.resolve('artifacts/m6-b/mcp-private-'+process.pid+'-'+Date.now());
 async function fixture(){
  const directory=path.join(root,randomUUID()),privateRoot=path.join(directory,'private');fs.mkdirSync(directory,{recursive:true});
@@ -108,15 +108,4 @@ test('launcher waits for parent recovery lease release; parent returns terminal 
    return {terminal:{id:'synthetic-created-terminal'}};
   });assert.equal(await exited,0,stderr);assert.ok(fs.existsSync(f.marker));
  }finally{if(child&&child.exitCode===null){child.kill();await exited;}}
-});
-test('pending takeover config requires dispatched target context and independently current source formal generation',async()=>{
- const f=await launchFixture(),sid='11111111-1111-1111-1111-111111111111',source={...f.job,terminalId:'source-terminal',claudeSessionId:sid,nativeMcpLaunchContext:{version:1,runConfig:f.ref,openGeneration:'formal:1'}},targetRef=await f.store.createRunConfig({owner:{...f.runOwner,runId:'target-run',generation:'config:target'},serverName:'paseo-native-run',localUrl:'http://127.0.0.1:23456/native-mcp/targetrouteabc',existingServerNames:[]});
- const target={...source,runId:'target-run',args:[source.args[0],'--resume',sid],freshSession:false,terminalVisible:true,nativeMcpRunConfig:targetRef,nativeMcpOpenGeneration:'formal:1',nativeLaunchPermit:nativeLaunchPermit(source,{operation:'mcp-takeover',epoch:2})};delete target.nativeMcpLaunchContext;
- target.nativeIdentity=nativeIdentity({binding:target,daemonEnv:{PASEO_AGENT_ID:target.agentId,PASEO_WORKSPACE_ID:'project',PASEO_AGENT_CWD:f.directory},url:target.url});target.env={...target.nativeIdentity.env};
- const spec={...Object.fromEntries(['runId','agentId','acpSessionId','cwd','workspaceId','program','args','effectiveOptions'].map(k=>[k,target[k]])),visible:true,terminalVisible:true,nativeMcpLaunchContext:{version:1,runConfig:targetRef,openGeneration:'formal:1'}},operationId='mcp-takeover:launch',row={v:1,key:source.acpSessionId,operation:'mcp-takeover',epoch:2,state:'launching',source:{...source,sessionId:sid},launch:spec,effects:{launch:{status:'pending',operationId}}};
- const effect={v:1,operationId,key:row.key,kind:'launch',arg:spec,status:'pending',dispatched:true},effectFile=path.join(f.directory,'takeover-effects',createHash('sha256').update(operationId).digest('hex')+'.json'),rowFile=path.join(f.directory,'takeover',source.acpSessionId+'.json'),file=path.join(f.directory,'launch','target-run.json');
- fs.mkdirSync(path.dirname(rowFile));fs.mkdirSync(path.dirname(effectFile));fs.writeFileSync(rowFile,JSON.stringify(row));fs.writeFileSync(effectFile,JSON.stringify(effect));fs.writeFileSync(file,JSON.stringify(target));
- const invoke=()=>{fs.writeFileSync(path.join(f.directory,'managed',source.acpSessionId+'.json'),JSON.stringify(source));return spawnSync(process.execPath,[path.resolve('stage/terminal-chat/managed-launcher.mjs'),file],{env:{...f.env,PASEO_TERMINAL_ID:'target-terminal'},encoding:'utf8',timeout:15000});};
- let r=invoke();assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(fs.readFileSync(f.marker,'utf8')).at(-1),path.join(f.privateRoot,targetRef.id,'config.json'));fs.unlinkSync(f.marker);
- source.nativeMcpLaunchContext.openGeneration='formal:2';r=invoke();assert.equal(r.status,1);assert.match(r.stderr,/MCP_PRIVATE_LAUNCH_CONTEXT_MISMATCH/);assert.equal(fs.existsSync(f.marker),false);
 });

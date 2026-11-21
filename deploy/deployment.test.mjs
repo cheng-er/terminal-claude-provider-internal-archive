@@ -175,7 +175,7 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   const manifest = JSON.parse(fs.readFileSync(path.join(repo,'deploy/candidate-manifest.json'),'utf8'));
   assert.equal(manifest.base, m.BASE);
   assert.equal(Object.keys(manifest.files).length, m.CANDIDATE_FILE_COUNT);
-  assert.equal(m.CANDIDATE_FILE_COUNT, 628);
+  assert.equal(m.CANDIDATE_FILE_COUNT, 623);
 
   assert.equal((await m.preflight(s,options)).ok, true);
 

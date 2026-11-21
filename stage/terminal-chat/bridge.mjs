@@ -23,8 +23,8 @@ import {inflightMcpReceipts,missingRecoveryNotice} from './recovery-access.mjs';
 import {InteractionBridge,pendingInteraction} from './interactions.mjs';
 import {discoverCommands,routeCommand,handleSettingsCommand,commandNotice,forwardNotice,NativeCommands} from './commands.mjs';
 import {LocalOutputChoices} from './local-command.mjs';
-import {readTakeover,takeoverGate} from './takeover-state.mjs';
-import {blocksDelivery} from './takeover.mjs';
+import {legacyOperationBlocks} from './managed-run.mjs';
+
 import {saveImages} from './attachments.mjs';
 import os from 'node:os';import {ResumeGuard,readResumePrompt,configOptions,initializeModelCatalog} from './managed-contract.mjs';
 import {fallbackNotice} from './hook/notify.mjs';
@@ -58,7 +58,7 @@ function reportRebuildDenial(){
 }
 async function rejectsOpen(sid,fresh){
  if(retiredMirror)return true;
- if(!directory)return true;
+ if(!directory||legacyOperationBlocks(directory,sid))return true;
  const agent=process.env.PASEO_AGENT_ID;
  let state,damaged=false;
  try{
@@ -336,21 +336,10 @@ async function bind(sid){
  hub=new ChangeHub(refresh,{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});hub.watch([directory]);hub.start();
  update(commands.update);
 }
-async function rebindProjection(sid){
- if(sessionId!==sid||!activity||!streaming||!reader)throw Error('接管必须保留当前会话投影');
- interactions?.close();interactions=null;closePermissionRun();await hub?.close();await delivery?.close();
- if(!await connectRun(sid,{reuseProjection:true}))throw Error('接管目标尚未就绪');
- activity.queue=delivery;streaming.rebind({terminalId,runId});
- // The same reader offset/UUID identity reads the entire missing suffix,
- // including physical terminal input received before the managed binding moved.
- await refresh();delivery.kick();
- hub=new ChangeHub(refresh,{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});hub.watch([directory]);hub.start();update(commands.update);
-}
-async function connectRun(sid,{reuseProjection=false}={}){
+async function connectRun(sid){
  let valid=false;
  if(directory&&terminalId&&regFile){try{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));valid=reg.v===1&&reg.terminalId===terminalId&&(!runId||reg.runId===runId)&&reg.managedAgentId===managed.intent?.agentId&&reg.managedSessionId===sid;}catch{}}
  if(!valid){
-  if(reuseProjection)throw Error('接管改绑登记身份无效');
   // No terminal binding: no queue, no files, no daemon connection.
   delivery=null;activity=null;streaming=null;registration=null;barrier=null;return false;
  }
@@ -369,12 +358,11 @@ async function connectRun(sid,{reuseProjection=false}={}){
  const fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false});
  commands=nativeCommands&&commandCwd?nativeCommands.open(commandCwd,{fresh:freshCommands,fallback:fallbackCommands,onUpdate:(u,next)=>{if(sessionId===sid&&!transportClosed){commands=next;update(u);}}}):fallbackCommands;freshCommands=false;
  const agentId=managed.intent.agentId;
- if(reuseProjection&&agentId!==boundAgentId)throw Error('接管改绑 agent 身份不符');
  boundAgentId=agentId;
- if(!reuseProjection&&agentId){titleSync=new TitleSync({directory,agentId,log});await titleSync.ready;}
- if(!reuseProjection){barrier=new ReadinessBarrier({agentId,url:process.env.TERMINAL_CHAT_DAEMON_URL??process.env.TERMINAL_MIRROR_DAEMON_URL,emit:emitUpdate,log,keepAlive:true,userReplaySuppressed:()=>nativeTextPromptId!==null,timeoutMs:Math.min(10000,Math.max(25,Number(process.env.TERMINAL_CHAT_READY_TIMEOUT_MS??10000)))});
+ if(agentId){titleSync=new TitleSync({directory,agentId,log});await titleSync.ready;}
+ barrier=new ReadinessBarrier({agentId,url:process.env.TERMINAL_CHAT_DAEMON_URL??process.env.TERMINAL_MIRROR_DAEMON_URL,emit:emitUpdate,log,keepAlive:true,userReplaySuppressed:()=>nativeTextPromptId!==null,timeoutMs:Math.min(10000,Math.max(25,Number(process.env.TERMINAL_CHAT_READY_TIMEOUT_MS??10000)))});
  await barrier.prepare();
- terminalClient=barrier.observation?.client??null;}
+ terminalClient=barrier.observation?.client??null;
  const boundTerminalId=terminalId,boundRunId=runId;
  let inputBinding;
  const connectionEvidence=new WeakMap();
@@ -416,7 +404,7 @@ async function connectRun(sid,{reuseProjection=false}={}){
 
 const managedRuntime=process.env.TERMINAL_CHAT_RUNTIME;
 const managed=directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log,directMcp:process.argv.includes(directFlag)}):null;
-let managedTimer,managedPolling=false,takeoverNotice;
+let managedTimer,managedPolling=false;
 const noticeInFlight=new Set();
 async function deliverManagedNotice(binding,suffix=''){
  const event=managedNoticeEvent(binding);
@@ -481,26 +469,18 @@ async function pollManaged(){
  if(!managed?.sid||managed.unbound||!managed.intent?.agentId||managedPolling)return;managedPolling=true;
  let rebindBefore;
  try{await showMcpTimeouts();const b=await managed.binding();if(!b)return;
-  const takeover=readTakeover(directory,managed.sid),restored=takeover?.recovery?.hiddenRestartCompleted||takeover?.recovery?.inPlaceRestored,takeoverText=restored?null:takeover?.visibleExited?'终端里的 Claude 已退出，请用 /restart-terminal 切回隐藏模式':takeover?.failure?.notice??(takeover&&blocksDelivery(takeover)?'正在接管终端，新的消息暂不接收':null);
-  const takeoverEvent=takeover&&JSON.stringify([takeover.operation,takeover.visibleExited?'visible-exit':takeover.failure?.id??(takeover.failure?'legacy-failure':'pending')]);
-  if(takeoverText&&takeoverNotice!==takeoverEvent&&managed.intent.takeoverNoticeAck!==takeoverEvent){await displayNotice('takeover-status-'+takeoverEvent,takeoverText);await managed.acknowledgeTakeover(takeoverEvent);takeoverNotice=takeoverEvent;}
-  if(!takeoverText)takeoverNotice=null;
-  const fallback=takeover?.sessionFallbackNotice;
-  if(fallback?.id&&managed.intent.sessionFallbackNoticeAck!==fallback.id){await displayNotice('takeover-session-fallback-'+fallback.id,fallback.text);await managed.acknowledgeSessionFallback(fallback.id);}
-
   const event=managedNoticeEvent(b);
   if(event&&!commandOwnsNotice(event,currentPrompt,transportClosed)&&await deliverManagedNotice(b))update({sessionUpdate:'available_commands_update',availableCommands:[{name:'restart-terminal',description:'核验终端状态并重试失败的启动'}]});
   if(b.state==='running'&&b.terminalId&&(terminalId!==b.terminalId||runId!==b.runId)){
-   const migrate=!!activity&&!!takeover&&(takeover.source.runId===runId||takeover.target?.runId===runId||takeover.recovery?.fromSource?.runId===runId);
    await hub?.close();
    rebindBefore={terminalId,runId,regFile,boundOptions};
    boundOptions=b.effectiveOptions;
    terminalId=b.terminalId;runId=b.runId;regFile=registrationPath(directory,terminalId,runId);
-   if(migrate)await rebindProjection(managed.sid);else{await bind(managed.sid);barrier?.arm();}
+   await bind(managed.sid);barrier?.arm();
    rebindBefore=null;
    // Managed binding exists only after daemon registration and configured overrides.
    // Unlike terminal-first load, that commit has already happened before bind().
-   if(!migrate)await barrier?.open(true);
+   await barrier?.open(true);
    if(b.effectiveOptions)update({sessionUpdate:'config_option_update',configOptions:configOptions(b.effectiveOptions)});
    if(commands)update(commands.update);
   }
@@ -514,7 +494,7 @@ async function readyManaged(restart=false,signal,explicit=false){
  await pollManaged();let b=await managed.binding();if(b?.state==='recovery-missing'&&!restart)throw Error(b.error);if(['stopped','start-failed','close-timeout'].includes(b?.state)){throwIfCancelled(signal);await managed.requestResume();}
  const restartFromRunId=managed.intent.restartTarget?.runId??before?.runId;
  const end=Date.now()+40000;
- while(Date.now()<end){throwIfCancelled(signal);await pollManaged();b=await managed.binding();if(b?.state==='recovery-missing'&&!restart)throw Error(b.error);const restartReady=!restart||managed.restartReady(b,restartRequest,restartFromRunId);if(!managedPolling&&b?.state==='running'&&activity&&delivery&&runId===b.runId&&restartReady&&!blocksDelivery(readTakeover(directory,managed.sid)))return b;await pauseControl(100,signal);}
+ while(Date.now()<end){throwIfCancelled(signal);await pollManaged();b=await managed.binding();if(b?.state==='recovery-missing'&&!restart)throw Error(b.error);const restartReady=!restart||managed.restartReady(b,restartRequest,restartFromRunId);if(!managedPolling&&b?.state==='running'&&activity&&delivery&&runId===b.runId&&restartReady)return b;await pauseControl(100,signal);}
  throw Error('终端尚未就绪，请检查启动日志后重试');
 }
 let queue=Promise.resolve(),cancelEpoch=0,currentPrompt;
@@ -581,10 +561,7 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
      throwIfCancelled(signal);if(!await deliverManagedNotice(restarted,'\n终端 Claude 已就绪'))text('managed-restart-'+randomUUID(),'终端 Claude 已就绪');result(m.id,{stopReason:'end_turn'});return;
     }
     if(managed?.unbound){text('managed-unbound-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});return;}
-    if(managed){const row=readTakeover(directory,managed.sid),pending=managed.intent.takeoverRequest&&managed.intent.takeoverRequest!==currentBinding?.lastTakeoverRequest;
-     if(blocksDelivery(row)||pending){clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;text('takeover-message-'+randomUUID(),row?.visibleExited?'终端里的 Claude 已退出，请用 /restart-terminal 切回隐藏模式':'正在接管终端，消息没有送出，请完成后重新发送');result(m.id,{stopReason:'end_turn'});return;}
-     await readyManaged(false,signal);
-    }
+    if(managed)await readyManaged(false,signal);
     const pendingOptions=managed&&await managed.hasPendingOptions(),blockedMode=pendingOptions&&await managed.discardBlockedMode();
     if(blockedMode)showBlockedMode(blockedMode);
     if(pendingOptions&&!blockedMode){

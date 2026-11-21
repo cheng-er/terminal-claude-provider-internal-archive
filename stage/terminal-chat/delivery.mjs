@@ -5,7 +5,6 @@ import {randomUUID} from 'node:crypto';
 import {archived,withTerminalLease} from './terminal-lease.mjs';
 import {routeCommand,commandNotice,PARAMETER_FORMS} from './commands.mjs';
 import {compactionTitle} from './local-command.mjs';
-import {takeoverGate} from './takeover-state.mjs';
 import {buildPromptText} from './attachments.mjs';
 import {deliveryReceiptRank,EXACT_RECEIPT,isEnqueueReceipt,transcriptReceipt} from './delivery-receipt.mjs';
 import {PASEO_MCP_READY_WAIT_MS} from './native-mcp-observation.mjs';
@@ -152,7 +151,6 @@ export class DeliveryQueue{
  allEntries(){return [...this.archived,...this.state.entries];}
  findEntry(id){return this.state.entries.find(e=>e.id===id)??this.archived.find(e=>e.id===id);}
  saveArchive(){
-  if(!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId))return false;
   try{fs.mkdirSync(path.dirname(this.archiveFile),{recursive:true});const tmp=this.archiveFile+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify({v:1,entries:this.archived}));fs.renameSync(tmp,this.archiveFile);}catch(e){this.log('delivery-archive-error',{error:String(e)});}
  }
  prune(){
@@ -174,8 +172,7 @@ export class DeliveryQueue{
   for(const [uuid,id]of Object.entries(this.state.recordMap))if(!valid.has(id))delete this.state.recordMap[uuid];
   const keys=Object.keys(this.state.recordMap);if(keys.length>this.archiveCount)for(const k of keys.slice(0,keys.length-this.archiveCount))delete this.state.recordMap[k];
  }
- save({beforeWriteRollback=false}={}){
-  if(!this.lifecycle&&!beforeWriteRollback&&takeoverGate(this.directory,this.terminalId,this.runId))return false;
+ save(){
   if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))for(const e of this.state.entries.filter(e=>e.state==='queued')){e.state='cancelled';e.reason='对话已归档';e.finishedAt=this.now();this.render(e,{force:true});}
   fs.mkdirSync(path.dirname(this.file),{recursive:true});const tmp=this.file+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(this.state));
   try{for(let attempt=0;;attempt++){try{fs.renameSync(tmp,this.file);break;}catch(e){
@@ -240,7 +237,6 @@ export class DeliveryQueue{
  cancelPending(ids,reason=''){return this.stopPending(ids);}
  cancelQueued(reason='对话程序重启'){const queued=this.state.entries.filter(e=>e.state==='queued');for(const e of queued)this.settle(e,'cancelled',reason);return queued.length;}
  enqueue({prompt=[],messageId,attachmentPaths=[]},turnId){
-  const gate=!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId);if(gate)throw Error(gate);
   const raw=prompt.filter(b=>b.type==='text').map(b=>b.text??'').join('\n'),image=attachmentPaths.length>0||prompt.some(b=>b.type==='image');
   const parts=raw.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/);
   if(attachmentPaths.length&&parts.length!==1)throw Error('多来源批量消息不能共用一组附件');
@@ -437,8 +433,8 @@ export class DeliveryQueue{
   const notice=closed?'这个命令在终端里打开了需要选择的界面，聊天里没法操作，已自动关闭。':'这个命令在终端里打开了需要选择的界面，已按一次 Esc，但未确认界面关闭；不会再次按 Esc。';
   this.emit({sessionUpdate:'agent_message_chunk',messageId:'menu-closed-'+e.id,content:{type:'text',text:notice+(example?' 可以改用 '+example+'。':'')}});this.log('delivery-menu-closed',{id:e.id,closed});this.settle(e,'cancelled',closed?'交互界面已自动关闭':'界面未关闭，已停止转发');return true;
  }
- async checkDirectMenus(ids){return withTerminalLease(this.directory,this.terminalId,async()=>{if(this.closed||this.paused||takeoverGate(this.directory,this.terminalId,this.runId)||archived(this.directory,this.terminalId,this.runId))return false;const e=this.state.entries.findLast(e=>ids?.includes(e.id)&&['verifying','delivered'].includes(e.state));return e?this.closeDirectMenu(e):false;});}
- async step(){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId))return;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');for(const e of this.state.entries.filter(e=>e.state==='verifying'&&e.claudeQueuedAt!==undefined))this.settle(e,'unverified','对话已归档，排队消息尚未核实；请检查对话记录');return;}return this.stepOwned();});}
+ async checkDirectMenus(ids){return withTerminalLease(this.directory,this.terminalId,async()=>{if(this.closed||this.paused||archived(this.directory,this.terminalId,this.runId))return false;const e=this.state.entries.findLast(e=>ids?.includes(e.id)&&['verifying','delivered'].includes(e.state));return e?this.closeDirectMenu(e):false;});}
+ async step(){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');for(const e of this.state.entries.filter(e=>e.state==='verifying'&&e.claudeQueuedAt!==undefined))this.settle(e,'unverified','对话已归档，排队消息尚未核实；请检查对话记录');return;}return this.stepOwned();});}
  canPasteWithPaseoMcp(){
   if(!this.paseoMcpStatus||this.state.paseoMcpGate==='passed'||Object.keys(this.state.transcriptStarted??{}).length)return true;
   this.paseoMcpDeadline??=this.now()+PASEO_MCP_READY_WAIT_MS;
@@ -474,10 +470,8 @@ export class DeliveryQueue{
      e.startOffset=offset;e.transcriptIdentity=transcriptIdentity(stat);
     }catch(err){if(err.code!=='ENOENT')throw err;if(!first.awaitingTranscript||!second.awaitingTranscript||this.state.transcriptStarted?.[e.sessionId]){e.reason=this.managed?'会话记录尚未出现，请用 /restart-terminal 检查并重试':'会话记录尚未出现，请到原终端检查 Claude 会话后重试';this.card(e);return;}e.startOffset=0;e.awaitingTranscript=true;}
     e.state='writing';e.attemptAt=this.now();e.verifyDeadline=this.now()+this.verifyMs;e.reason='';(this.state.transcriptStarted??={})[e.sessionId]=true;this.save();this.card(e);
-    if(this.paused||this.closed||!this.lifecycle&&takeoverGate(this.directory,this.terminalId,this.runId)){
-     // Still under the terminal lease, before any paste. Migration cannot race
-     // this rollback; persist queued even when its newly-created gate blocks save.
-     e.state='queued';delete e.startOffset;delete e.transcriptIdentity;delete e.attemptAt;delete e.verifyDeadline;delete e.awaitingTranscript;this.save({beforeWriteRollback:true});this.card(e);return;
+    if(this.paused||this.closed){
+     e.state='queued';delete e.startOffset;delete e.transcriptIdentity;delete e.attemptAt;delete e.verifyDeadline;delete e.awaitingTranscript;this.save();this.card(e);return;
     }
     const paste='\x1b[200~'+e.body+'\x1b[201~',bytes=Buffer.byteLength(paste,'utf8'),lines=Math.max(1,e.body.split('\n').length);
     // I4: Claude's per-line stability initial value is 0ms (U, not calibrated).
@@ -520,6 +514,6 @@ export class DeliveryQueue{
  async pauseQueue(){this.paused=true;clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,5));}
  resumeQueue(){if(!this.paused)return;this.paused=false;this.kick();}
  cancel(){for(const e of this.state.entries.filter(e=>e.state==='queued'))this.settle(e,'cancelled');}
- async escape(frame,{signal,isCurrent}={}){return withTerminalLease(this.directory,this.terminalId,async()=>{if(signal?.aborted||isCurrent&&isCurrent()!==true)return false;if(!this.lifecycle&&(takeoverGate(this.directory,this.terminalId,this.runId)||archived(this.directory,this.terminalId,this.runId)))return false;if(!frame.box||!frame.busy||frame.reason==='menu'||frame.reason==='ended'||this.now()-(this.state.lastEscAt??-Infinity)<2000)return false;this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');return true;},{signal});}
+ async escape(frame,{signal,isCurrent}={}){return withTerminalLease(this.directory,this.terminalId,async()=>{if(signal?.aborted||isCurrent&&isCurrent()!==true)return false;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))return false;if(!frame.box||!frame.busy||frame.reason==='menu'||frame.reason==='ended'||this.now()-(this.state.lastEscAt??-Infinity)<2000)return false;this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');return true;},{signal});}
  async close(){this.closed=true;for(const timer of this.receiptTimers.values())clearTimeout(timer);this.receiptTimers.clear();clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,10));}
 }

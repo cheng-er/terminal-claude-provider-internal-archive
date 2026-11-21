@@ -1,3 +1,4 @@
+import {projectRun} from './project-run-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -9,28 +10,26 @@ import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {recoveryLease} from '../../stage/terminal-chat/recovery-access.mjs';
 import {managedNoticeEvent} from '../../stage/terminal-chat/managed-notice.mjs';
 async function fixture({archived=false,visible=false,proposal=true,terminal=true}={}){
- const directory=path.resolve('artifacts/m6/rework1-'+randomUUID()),sid='terminal-rework',agentId='owned',runId=randomUUID(),terminalId='owned-terminal',workspaceId='workspace',sessionId=randomUUID(),options=defaults(),logs=[];
- const binding={v:1,agentId,acpSessionId:sid,cwd:directory,workspaceId,terminalWorkspaceId:workspaceId,runId,epoch:1,terminalId,claudeSessionId:sessionId,state:'running',pendingOptions:options,effectiveOptions:options,terminalVisible:visible,ownerSuppressed:visible,lastTakeoverRequest:'request'};
- const intent={agentId,acpSessionId:sid,pendingOptions:options,...(proposal?{nativeMcpOpen:{version:1,generation:'old:boot:nonce',ref:{}}}:{}),...(visible?{takeoverRequest:'request'}:{})};
- const agent={id:agentId,provider:'terminal-claude',persistence:{sessionId:sid},cwd:directory,workspaceId,title:'owned',...(archived?{archivedAt:new Date().toISOString()}:{})};
- const terminalRow={id:terminalId,workspaceId},reg={v:1,terminalId,runId,sessionId,managedAgentId:agentId,managedSessionId:sid,workspaceId,cwd:directory,terminalVisible:visible,startId:'start',generation:0,transcriptPath:path.join(directory,'transcript.jsonl'),ended:false};
- const file=path.join(directory,'managed',sid+'.json');await atomicJson(file,binding);await atomicJson(path.join(directory,'intents',sid+'.json'),intent);
- if(terminal){await atomicJson(path.join(directory,terminalId+'.json'),reg);await atomicJson(path.join(directory,'runs',runId+'.json'),reg);}
- if(visible)await atomicJson(path.join(directory,'takeover',sid+'.json'),{v:1,key:sid,operation:'operation',epoch:1,revision:1,state:'done',source:{...binding,sessionId,terminalId:'source-terminal',runId:'source-run'},target:{terminalId,runId,workspaceId,cwd:directory,visible:true},currentVisible:{...binding,sessionId,startId:'start',generation:0},effects:{},registration:reg});
+ const directory=path.resolve('artifacts/m6/rework1-'+randomUUID()),sid='terminal-rework',agentId='owned',logs=[];
+ const f=await projectRun(directory,{hiddenTerminal:!visible,sid,agentId});await f.owner.drain();
+ const file=f.file,binding=JSON.parse(await fs.readFile(file)),intent={...f.intent,...(proposal?{nativeMcpOpen:{version:1,generation:'old:boot:nonce',ref:{}}}:{})};
+ await atomicJson(f.intentFile,intent);
+ const agent={...(await f.client.fetchAgent()).agent,title:'owned',...(archived?{archivedAt:new Date().toISOString()}:{})};
+ const terminalRow=f.terminals[0];
  const challenge={ready:true,bootToken:'new-boot',connectionNonce:'new-connection'},mcp={context:{snapshot:()=>challenge},acceptOpen:async()=>{throw Object.assign(Error('MCP_UPSTREAM_UNAVAILABLE'),{code:'MCP_UPSTREAM_UNAVAILABLE'});},observeBinding(){},revokeAuthority(){}};
- const owner=new ManagedOwner({directory,runtime:{},mcp,log:(event,details)=>logs.push({event,details})});owner.nextCleanup=Infinity;let stops=0,refreshes=0;owner.scheduleStop=()=>{stops++;};
+ const owner=new ManagedOwner({directory,runtime:f.runtime,mcp,log:(event,details)=>logs.push({event,details})});owner.nextCleanup=Infinity;let stops=0,refreshes=0;owner.scheduleStop=()=>{stops++;};
  const client={isConnected:true,fetchAgent:async()=>({agent}),listTerminals:async()=>({terminals:terminal?[terminalRow]:[]}),refreshAgent:async()=>{refreshes++;}};
- const state={bindings:{[terminalId]:{agentId,runId,workspaceId,managed:true}}};return {directory,sid,file,owner,client,state,binding,intent,logs,stops:()=>stops,refreshes:()=>refreshes};
+ const state=f.state;return {directory,sid,file,owner,client,state,binding,intent,logs,stops:()=>stops,refreshes:()=>refreshes};
 }
 for(const visible of [false,true])test('I-1 stale MCP cannot suppress archived '+(visible?'visible':'hidden')+' stop',async()=>{
- const f=await fixture({archived:true,visible});await f.owner.tick(f.client,[{id:f.binding.terminalId,workspaceId:f.binding.workspaceId}],f.state,async()=>{});
+ const f=await fixture({archived:true,visible});await f.owner.tick(f.client,[{id:f.binding.terminalId,workspaceId:f.binding.terminalWorkspaceId}],f.state,async()=>{});
  assert.equal(f.stops(),1);assert.equal(f.refreshes(),0);assert.equal(JSON.parse(await fs.readFile(f.file,'utf8')).state,'running');
 });
 test('I-1 absent traditional proposal cannot freeze observed terminal exit or grant MCP',async()=>{
  const f=await fixture({terminal:false,proposal:false});await f.owner.tick(f.client,[],f.state,async()=>{});const b=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(b.state,'stopped');assert.equal(f.refreshes(),0);assert.equal(b.nativeMcpLaunchContext,undefined);
 });
 test('I-1 a live terminal keeps running and exposes MCP unavailability without losing unrelated notice',async()=>{
- const f=await fixture({proposal:false}),b={...f.binding,error:'existing unrelated error',notice:{id:'other',kind:'other',text:'existing unrelated notice'}};await atomicJson(f.file,b);await f.owner.tick(f.client,[{id:b.terminalId,workspaceId:b.workspaceId}],f.state,async()=>{});
+ const f=await fixture({proposal:false}),b={...f.binding,error:'existing unrelated error',notice:{id:'other',kind:'other',text:'existing unrelated notice'}};await atomicJson(f.file,b);await f.owner.tick(f.client,[{id:b.terminalId,workspaceId:b.terminalWorkspaceId}],f.state,async()=>{});
  const next=JSON.parse(await fs.readFile(f.file,'utf8'));assert.equal(next.state,'running');assert.deepEqual(next.notice,b.notice);assert.equal(next.error,b.error);assert.equal(next.mcpAvailability?.code,'MCP_UPSTREAM_UNAVAILABLE');assert.equal(f.refreshes(),0);assert(managedNoticeEvent(next).text.includes(next.mcpAvailability.message));
 });
 test('I-1 unknown native receipt still blocks stop and automatic provider refresh',async()=>{
@@ -39,13 +38,13 @@ test('I-1 unknown native receipt still blocks stop and automatic provider refres
 });
 test('I-1 stop scheduled under the real recovery lease reaches physical stop after lease release',async()=>{
  const f=await fixture({archived:true});let physicalStops=0;f.owner.scheduleStop=ManagedOwner.prototype.scheduleStop;f.owner.stop=async(_client,b)=>{physicalStops++;b.state='archived';};
- await f.owner.tick(f.client,[{id:f.binding.terminalId,workspaceId:f.binding.workspaceId}],f.state,async()=>{});
+ await f.owner.tick(f.client,[{id:f.binding.terminalId,workspaceId:f.binding.terminalWorkspaceId}],f.state,async()=>{});
  const deadline=Date.now()+500;while(f.owner.stops.size&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(physicalStops,1);assert.equal(JSON.parse(await fs.readFile(f.file,'utf8')).state,'archived');
 });
 test('I-1 ordinary single sid failure remains observable while healthy sid advances',async()=>{
  const directory=path.resolve('artifacts/m6/rework-local-error-'+randomUUID()),original=Object.assign(Error('ordinary local failure'),{code:'ORDINARY_FAILURE'}),seen=[];
  for(const [name,sid] of [['a','terminal-failed'],['b','terminal-healthy']])await atomicJson(path.join(directory,'intents',sid+'.json'),{agentId:name,acpSessionId:sid});
- const owner=new ManagedOwner({directory,runtime:{},log(){}});owner.nextCleanup=Infinity;owner.takeover.poll=async()=>false;owner.tickBinding=async(_c,_t,_s,_save,intent)=>{if(intent.agentId==='a')throw original;seen.push(intent.agentId);};
+ const owner=new ManagedOwner({directory,runtime:{},log(){}});owner.nextCleanup=Infinity;owner.tickBinding=async(_c,_t,_s,_save,intent)=>{if(intent.agentId==='a')throw original;seen.push(intent.agentId);};
  await assert.rejects(owner.tick({isConnected:true},[],{},async()=>{}),error=>error.errors?.[0]===original);assert.deepEqual(seen,['b']);
 });
 const finishStops=async owner=>{const end=Date.now()+1000;while(owner.stops.size&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(owner.stops.size,0);};
