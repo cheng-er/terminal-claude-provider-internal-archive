@@ -31,7 +31,7 @@ try{
   }
   if(argv.includes('--preview')&&options.apply)throw Error('PREVIEW_APPLY_CONFLICT');
   const method=({'resolve-close-timeout':'resolveCloseTimeout','rollback-close-timeout':'rollbackCloseTimeout'})[phase]??(phase==='apply'&&!options.apply?'preview':phase);
-  const result=spec&&Object.hasOwn(spec,'operation')?await dispatchMigration(phase,spec):await engine[method](spec,options);
+  const result=spec&&Object.hasOwn(spec,'operation')?await dispatchMigration(phase,spec,undefined,options):await engine[method](spec,options);
   console.log(`${phase}: ${result.ok===false?'拒绝继续':result.dryRun?'仅预览':'已完成'}${result.reviewHash?'，review-hash='+result.reviewHash:''}`);
   console.log(JSON.stringify(result,null,2));if(result.ok===false)process.exitCode=1;
 }catch(e){

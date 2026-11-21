@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import {constants} from 'node:os';
+import {directProcessIdentity} from '../stage/terminal-chat/direct-mcp.mjs';
+import {atomicJson} from '../stage/terminal-chat/registration.mjs';
+import {cliStepFactory} from './plugin-migration-cli-steps.mjs';
 import {checkBridgeNode, cliCheck, desiredProvider, noLinks, registryGate, sourceCheck, tree, validate} from './engine.mjs';
-import {sha} from './platform.mjs';
+import {fail,sha} from './platform.mjs';
 
 const migrate='migrate-plugin', update='update-plugin';
 const beforeSwitch=['export-settings','disable-old-plugin','stop-daemon','verify-writers-exited','snapshot-and-mark-maintenance'];
@@ -27,6 +29,7 @@ function prepare(spec){
     if(!absolute(s[field]))invalid(field);
     s[field]=path.normalize(s[field]);
   }
+  if(s.config.toLowerCase()!==path.join(s.home,'config.json').toLowerCase())invalid('config');
   if(typeof s.commit!=='string'||!/^[a-f0-9]{40}$/.test(s.commit))invalid('commit');
   if(typeof s.remote!=='string'||!(/^(https:\/\/|file:\/\/\/)/.test(s.remote)&&URL.canParse(s.remote)))invalid('remote');
   if(typeof s.pluginPath!=='string'||!s.pluginPath||s.pluginPath.includes('\\')||/^[A-Za-z]:/.test(s.pluginPath)||s.pluginPath.startsWith('/')||s.pluginPath.split('/').includes('..')||s.pluginPath.includes('\0'))invalid('pluginPath');
@@ -40,7 +43,7 @@ function prepare(spec){
   }else if(Object.hasOwn(s,'liveDirectoryPlugin'))invalid('liveDirectoryPlugin');
   const readOnly=[...paths.filter(k=>k!=='evidence').map(k=>s[k]),...s.protectedPaths,s.rollbackArtifact.path];
   if(s.liveDirectoryPlugin)readOnly.push(s.liveDirectoryPlugin);
-  const reports=['migration-preflight.json','migration-preview.json'].map(name=>path.join(s.evidence,name));
+  const reports=['migration-preflight.json','migration-preview.json','migration-transaction.json','migration.lock'].map(name=>path.join(s.evidence,name));
   if(readOnly.some(p=>reports.some(file=>inside(p,file)||inside(file,p))))invalid('evidence');
   try{
     validate(s);
@@ -51,7 +54,11 @@ function prepare(spec){
   }
   return {s};
 }
-export function validateMigrationSpec(spec){return prepare(spec).s;}
+export function validateMigrationSpec(spec){
+  const {s,issue}=prepare(spec);
+  if(issue)invalid(issue.code);
+  return s;
+}
 
 function canonical(value){
   if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
@@ -67,15 +74,17 @@ function record(s,result){
   fs.writeFileSync(file,JSON.stringify(result,null,2)+'\n');
   return result;
 }
+function projectError(error){
+  return typeof error?.code==='string'&&typeof error.errno!=='number'&&typeof error.syscall!=='string';
+}
 function failure(error){
-  const code=error?.code;
-  if(typeof code==='string'&&/^[A-Z][A-Z0-9_]*$/.test(code)){
-    if(!Object.hasOwn(constants.errno,code)&&!code.startsWith('ERR_'))return {code,detail:null};
-    return {code:'PREFLIGHT_IO_ERROR',detail:code};
-  }
-  return {code:'PREFLIGHT_IO_ERROR',detail:'UNKNOWN'};
+  if(projectError(error))return {code:error.code,detail:null};
+  return {code:'PREFLIGHT_IO_ERROR',detail:typeof error?.code==='string'?error.code:'UNKNOWN'};
 }
 export async function migrationPreflight(spec,deps){
+  return preflight(spec,deps,true);
+}
+async function preflight(spec,deps,persist){
   const {s,issue}=prepare(spec),blockers=issue?[issue]:[],observed={};
   function block(code,detail=null){
     if(!blockers.some(b=>b.code===code&&isDeepStrictEqual(b.detail,detail)))blockers.push({code,detail});
@@ -152,19 +161,162 @@ export async function migrationPreflight(spec,deps){
   });
   const sort=()=>blockers.sort((a,b)=>a.code<b.code?-1:a.code>b.code?1:0);
   const result={version:1,phase:'migration-preflight',operation:s.operation,ok:!blockers.length,blockers:sort(),observed};
-  await check(()=>record(s,result));
+  if(persist)await check(()=>record(s,result));
   result.ok=!blockers.length;
   sort();
   return result;
 }
 export async function migrationPreview(spec,deps){
-  const result=await migrationPreflight(spec,deps);
+  return preview(spec,deps,true);
+}
+async function preview(spec,deps,persist){
+  const result=await preflight(spec,deps,persist);
   if(!result.ok)throw Object.assign(Error('MIGRATION_PREFLIGHT_REQUIRED'),{code:'MIGRATION_PREFLIGHT_REQUIRED'});
   const steps=[...stepsByOperation[result.operation]], inputs={...result.observed,steps};
-  return record(spec,{version:1,phase:'migration-preview',dryRun:true,operation:result.operation,steps,inputs,reviewHash:migrationReviewHash(inputs)});
+  const report={version:1,phase:'migration-preview',dryRun:true,operation:result.operation,steps,inputs,reviewHash:migrationReviewHash(inputs)};
+  return persist?record(spec,report):report;
 }
-export async function dispatchMigration(phase,spec,deps){
-  if(phase!=='preflight'&&phase!=='preview')throw Error('MIGRATION_PHASE_NOT_IMPLEMENTED');
-  if(!deps)throw Error('MIGRATION_NOT_WIRED');
-  return phase==='preflight'?migrationPreflight(spec,deps):migrationPreview(spec,deps);
+
+const transactionFile='migration-transaction.json';
+function readRecord(file){
+  noLinks(file);
+  try{return JSON.parse(fs.readFileSync(file,'utf8'));}
+  catch(error){if(error.code==='ENOENT')return null;throw error;}
+}
+let selfIdentity;
+function owner(){
+  selfIdentity??=directProcessIdentity(process.pid);
+  if(!selfIdentity)fail('PROCESS_IDENTITY_INCOMPLETE');
+  return {pid:selfIdentity.pid,createdAt:selfIdentity.createdAt};
+}
+function readLock(file){
+  let current;
+  try{current=readRecord(file);}catch(error){if(error instanceof SyntaxError)fail('MIGRATION_LOCKED');throw error;}
+  if(!current)return null;
+  if(!Number.isSafeInteger(current.pid)||current.pid<=0||typeof current.createdAt!=='string')fail('MIGRATION_LOCKED');
+  const live=current.pid===process.pid?owner():directProcessIdentity(current.pid);
+  if(live?.createdAt===current.createdAt)fail('MIGRATION_LOCKED');
+  return current;
+}
+function claim(file,identity){
+  noLinks(file);
+  try{
+    fs.writeFileSync(file,JSON.stringify(identity),{flag:'wx'});
+    return null;
+  }catch(error){if(error.code!=='EEXIST')throw error;}
+  const dead=readLock(file);
+  if(!dead)return claim(file,identity);
+  const guard=file+'.recover';
+  claim(guard,identity);
+  try{
+    const prior=readLock(file);
+    if(prior)fs.unlinkSync(file);
+    try{fs.writeFileSync(file,JSON.stringify(identity),{flag:'wx'});}
+    catch(error){if(error.code==='EEXIST')fail('MIGRATION_LOCKED');throw error;}
+    return prior;
+  }finally{fs.unlinkSync(guard);}
+}
+function checkSteps(tx,spec){
+  const names=stepsByOperation[spec.operation];
+  if(tx.version!==1||tx.operation!==spec.operation||!Array.isArray(tx.steps)||tx.steps.length!==names.length||
+    !tx.steps.every((row,i)=>row?.name===names[i]&&['pending','applying','applied','verified','failed'].includes(row.state)))fail('MIGRATION_JOURNAL_INCOMPLETE');
+}
+function resumable(tx,spec,reviewHash){
+  if(tx.operation!==spec.operation||tx.reviewHash!==reviewHash)fail('MIGRATION_REVIEW_MISMATCH');
+  if(tx.status==='failed')fail('MIGRATION_FAILED_NEEDS_ROLLBACK');
+  checkSteps(tx,spec);
+  if(tx.status==='applied'){
+    if(!tx.steps.every(s=>s.state==='verified'))fail('MIGRATION_JOURNAL_INCOMPLETE');
+    return false;
+  }
+  if(!['interrupted','running'].includes(tx.status))fail('MIGRATION_JOURNAL_INCOMPLETE');
+  return true;
+}
+function resolveStep(name,context,stepFactory){
+  const step=stepFactory(name,context)??(stepFactory!==cliStepFactory&&cliStepFactory(name,context));
+  if(!step||step.name!==name)fail('MIGRATION_NOT_WIRED');
+  return step;
+}
+function checked(result){
+  if(result?.ok===false||result?.code&&result.ok!==true)fail(result.code??'MIGRATION_STEP_FAILED');
+  return result;
+}
+function requireOk(result){
+  if(result?.ok!==true)fail(result?.code??'MIGRATION_STEP_FAILED');
+}
+async function runStep(row,step,save){
+  if(row.state==='pending'){
+    row.plan=checked(await step.plan());
+  }else{
+    if(!['applying','applied'].includes(row.state)||!row.plan)fail('MIGRATION_JOURNAL_INCOMPLETE');
+    if((await step.verify(row.plan)).ok){
+      row.state='verified';
+      await save();
+      return;
+    }
+  }
+  row.state='applying';
+  await save();
+  const result=checked(await step.apply(row.plan));
+  row.journal=result.journal;
+  row.state='applied';
+  await save();
+  requireOk(await step.verify(row.plan));
+  row.state='verified';
+  await save();
+}
+export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepFactory}={}){
+  const spec=validateMigrationSpec(input),context={spec,deps};
+  const file=path.join(spec.evidence,transactionFile),lock=path.join(spec.evidence,'migration.lock');
+  let tx=readRecord(file);
+  if(tx&&!resumable(tx,spec,reviewHash))return tx;
+  readLock(lock);
+  if(!tx){
+    const reviewed=await preview(spec,deps,false);
+    if(reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
+  }
+  fs.mkdirSync(spec.evidence,{recursive:true});
+  const stale=claim(lock,owner());
+  try{
+    tx=readRecord(file);
+    if(tx&&!resumable(tx,spec,reviewHash))return tx;
+    tx??={version:1,operation:spec.operation,reviewHash,status:'running',steps:stepsByOperation[spec.operation].map(name=>({name,state:'pending',plan:null,journal:null,code:null}))};
+    if(stale)(tx.recoveredLocks??=[]).push({pid:stale.pid,createdAt:stale.createdAt});
+    tx.status='running';
+    const save=()=>atomicJson(file,tx);
+    await save();
+    for(const row of tx.steps){
+      if(row.state==='verified')continue;
+      try{await runStep(row,resolveStep(row.name,context,stepFactory),save);}
+      catch(error){
+        if(projectError(error)){row.state='failed';row.code=error.code;tx.status='failed';}
+        else tx.status='interrupted';
+        await save();
+        throw error;
+      }
+    }
+    tx.status='applied';
+    await save();
+    return tx;
+  }finally{fs.unlinkSync(lock);}
+}
+export async function migrationVerify(input,deps,{stepFactory=cliStepFactory}={}){
+  const spec=validateMigrationSpec(input),context={spec,deps};
+  const tx=readRecord(path.join(spec.evidence,transactionFile));
+  if(tx?.status!=='applied')fail('MIGRATION_NOT_APPLIED');
+  checkSteps(tx,spec);
+  if(!tx.steps.every(row=>row.state==='verified'))fail('MIGRATION_JOURNAL_INCOMPLETE');
+  for(const row of tx.steps){
+    const step=resolveStep(row.name,context,stepFactory);
+    if(step.final)requireOk(await step.final(row.plan));
+  }
+  const revision=deps.pluginRevision(await deps.pluginCli.list());
+  if(revision.currentRevision!==spec.commit)fail('MIGRATION_REVISION_MISMATCH');
+  return {ok:true};
+}
+export async function dispatchMigration(phase,spec,deps,options){
+  const handler={preflight:migrationPreflight,preview:migrationPreview,apply:migrationApply,verify:migrationVerify};
+  if(!Object.hasOwn(handler,phase))fail('MIGRATION_PHASE_NOT_IMPLEMENTED');
+  if(!deps)fail('MIGRATION_NOT_WIRED');
+  return handler[phase](spec,deps,options);
 }
