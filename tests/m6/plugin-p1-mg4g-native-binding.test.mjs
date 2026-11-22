@@ -61,7 +61,7 @@ async function rollBack({spec, deps}) {
   return {preview, journal};
 }
 
-function createSessionHarness(t, s, {runtimeFile = path.join(s.state, 'terminal-chat-runtime.json'), persistenceMode = 'r7b'} = {}) {
+function createSessionHarness(t, s, {runtimeFile = path.join(s.registry, 'terminal-chat-runtime.json'), persistenceMode = 'r7b'} = {}) {
   const projectWs = 'wks_project';
   const backgroundWs = 'wks_background';
   const runtime = readJson(runtimeFile);
@@ -270,10 +270,7 @@ test('G3 plugin-era managed session missing from bindings uses additions and wri
   await forward(w);
 
   await w.paseo.cli.daemonStart();
-  const h = createSessionHarness(t, w.spec, {
-    runtimeFile: path.join(w.spec.registry, 'terminal-chat-runtime.json'),
-    persistenceMode: 'plugin'
-  });
+  const h = createSessionHarness(t, w.spec, {persistenceMode: 'plugin'});
   const session = await h.stopRunningSession(
     await h.startSession({agentId: 'agent-g3', sid: 'terminal-g3'}),
     {archive: true, pid: 23001}
