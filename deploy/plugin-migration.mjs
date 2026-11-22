@@ -9,6 +9,7 @@ import {maintenanceMarkerFile, readOrdinary} from './plugin-migration-data.mjs';
 import {createLegacyFreezeStep} from './plugin-migration-steps.mjs';
 import {checkBridgeNode, cliCheck, desiredProvider, globalHookPlan, noLinks, registryGate, sourceCheck, tree, validate} from './engine.mjs';
 import {canonicalPath, fail, sha} from './platform.mjs';
+import {rollbackJournalFile} from './plugin-migration-rollback-contract.mjs';
 
 const migrate='migrate-plugin', update='update-plugin';
 const beforeSwitch=['export-settings','disable-old-plugin','stop-daemon','verify-writers-exited','snapshot-and-mark-maintenance'];
@@ -60,7 +61,7 @@ function prepare(spec){
   const readOnly=[...paths.filter(k=>k!=='evidence').map(k=>s[k]),...s.protectedPaths,s.rollbackArtifact.path];
   if(s.liveDirectoryPlugin)readOnly.push(s.liveDirectoryPlugin);
   if(s.legacyHistory)readOnly.push(s.legacyHistory.sourceRoot,s.legacyHistory.archiveParent);
-  const reports=['migration-preflight.json','migration-preview.json','migration-transaction.json','migration.lock'].map(name=>path.join(s.evidence,name));
+  const reports=['migration-preflight.json','migration-preview.json','migration-transaction.json','migration.lock','migration-rollback-preview.json','migration-rollback.json'].map(name=>path.join(s.evidence,name));
   if(readOnly.some(p=>reports.some(file=>inside(p,file)||inside(file,p))))invalid('evidence');
   try{
     validate(s);
@@ -84,14 +85,14 @@ function canonical(value){
 }
 export function migrationReviewHash(inputs){return sha(canonical(JSON.parse(JSON.stringify(inputs))));}
 
-function record(s,result){
+export function record(s,result){
   const file=path.join(s.evidence,result.phase+'.json');
   noLinks(file);
   fs.mkdirSync(s.evidence,{recursive:true});
   fs.writeFileSync(file,JSON.stringify(result,null,2)+'\n');
   return result;
 }
-function projectError(error){
+export function projectError(error){
   return typeof error?.code==='string'&&typeof error.errno!=='number'&&typeof error.syscall!=='string';
 }
 function failure(error){
@@ -247,7 +248,7 @@ async function preview(spec,deps,persist){
 }
 
 const transactionFile='migration-transaction.json';
-function readRecord(file,invalidCode='MIGRATION_JOURNAL_INCOMPLETE'){
+export function readRecord(file,invalidCode='MIGRATION_JOURNAL_INCOMPLETE'){
   noLinks(file);
   try{
     const record=JSON.parse(fs.readFileSync(file,'utf8'));
@@ -260,12 +261,12 @@ function readRecord(file,invalidCode='MIGRATION_JOURNAL_INCOMPLETE'){
   }
 }
 let selfIdentity;
-function owner(){
+export function owner(){
   selfIdentity??=directProcessIdentity(process.pid);
   if(!selfIdentity)fail('PROCESS_IDENTITY_INCOMPLETE');
   return {pid:selfIdentity.pid,createdAt:selfIdentity.createdAt};
 }
-function readLock(file){
+export function readLock(file){
   const current=readRecord(file,'MIGRATION_LOCKED');
   if(!current)return null;
   if(!Number.isSafeInteger(current.pid)||current.pid<=0||typeof current.createdAt!=='string')fail('MIGRATION_LOCKED');
@@ -284,7 +285,7 @@ function createLock(file,identity){
   }catch(error){fs.unlinkSync(file);throw error;}
   return true;
 }
-function claim(file,identity){
+export function claim(file,identity){
   if(createLock(file,identity))return null;
   const dead=readLock(file);
   if(!dead)return claim(file,identity);
@@ -318,14 +319,14 @@ function resolveStep(name,context,stepFactory){
   if(!step||step.name!==name)fail('MIGRATION_NOT_WIRED');
   return step;
 }
-function checked(result){
+export function checked(result){
   if(result?.ok===false||result?.code&&result.ok!==true)fail(result.code??'MIGRATION_STEP_FAILED');
   return result;
 }
-function requireOk(result){
+export function requireOk(result){
   if(result?.ok!==true)fail(result?.code??'MIGRATION_STEP_FAILED');
 }
-function serializablePlan(result){
+export function serializablePlan(result){
   let decoded;
   try{decoded=JSON.parse(JSON.stringify(result));}
   catch{fail('MIGRATION_PLAN_NOT_SERIALIZABLE');}
@@ -355,7 +356,9 @@ async function runStep(row,step,save,readPlan){
   await save();
 }
 export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepFactory}={}){
-  const spec=validateMigrationSpec(input),context={spec,deps};
+  const spec=validateMigrationSpec(input);
+  if(readRecord(rollbackJournalFile(spec))!==null)fail('MIGRATION_ROLLBACK_STARTED');
+  const context={spec,deps};
   const file=path.join(spec.evidence,transactionFile),lock=path.join(spec.evidence,'migration.lock');
   let tx=readRecord(file);
   if(tx&&!resumable(tx,spec,reviewHash))return tx;
@@ -402,7 +405,9 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   }finally{fs.unlinkSync(lock);}
 }
 export async function migrationVerify(input,deps,{stepFactory=cliStepFactory}={}){
-  const spec=validateMigrationSpec(input),context={spec,deps};
+  const spec=validateMigrationSpec(input);
+  if(readRecord(rollbackJournalFile(spec))!==null)fail('MIGRATION_ROLLBACK_STARTED');
+  const context={spec,deps};
   const tx=readRecord(path.join(spec.evidence,transactionFile));
   if(tx?.status!=='applied')fail('MIGRATION_NOT_APPLIED');
   checkSteps(tx,spec);

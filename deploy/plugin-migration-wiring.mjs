@@ -8,6 +8,7 @@ import {cliStepFactory} from './plugin-migration-cli-steps.mjs';
 import {quiesceStepFactory} from './plugin-migration-quiesce-steps.mjs';
 import {settingsStepFactory} from './plugin-migration-settings-steps.mjs';
 import {dispatchMigration, validateMigrationSpec} from './plugin-migration.mjs';
+import {migrationRollbackApply, migrationRollbackPreview, rollbackActionFactory} from './plugin-migration-rollback.mjs';
 
 const classifyChild = path.resolve(import.meta.dirname, 'plugin-migration-classify-child.mjs');
 const stageRoot = path.resolve(import.meta.dirname, '../stage/terminal-chat');
@@ -145,19 +146,24 @@ export async function runMigrationPhase(
   phase,
   spec,
   options = {},
-  {createDeps = createMigrationDeps, stepFactory = migrationStepFactory} = {}
+  {createDeps = createMigrationDeps, stepFactory = migrationStepFactory, actionFactory = rollbackActionFactory} = {}
 ) {
-  if (!['preflight', 'preview', 'apply', 'verify'].includes(phase)) {
+  if (!['preflight', 'preview', 'apply', 'verify', 'rollback'].includes(phase)) {
     fail('MIGRATION_PHASE_NOT_IMPLEMENTED');
   }
   const effectivePhase = phase === 'apply' && options?.apply !== true ? 'preview' : phase;
-  if (effectivePhase === 'apply') {
+  const rollbackApply = effectivePhase === 'rollback' && options?.apply === true;
+  if (effectivePhase === 'apply' || rollbackApply) {
     if (typeof options?.reviewHash !== 'string' || !/^[a-f0-9]{64}$/.test(options.reviewHash)) {
       fail('MIGRATION_REVIEW_HASH_REQUIRED');
     }
   }
-  const deps = createDeps(spec);
+  const deps = createDeps(effectivePhase === 'rollback' ? validateMigrationSpec(spec) : spec);
   try {
+    if (effectivePhase === 'rollback') {
+      if (rollbackApply) return await migrationRollbackApply(spec, deps, {reviewHash: options.reviewHash, actionFactory, stepFactory});
+      return await migrationRollbackPreview(spec, deps, {actionFactory});
+    }
     return await dispatchMigration(effectivePhase, spec, deps, {
       reviewHash: options?.reviewHash,
       stepFactory
