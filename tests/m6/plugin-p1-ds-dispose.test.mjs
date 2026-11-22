@@ -385,6 +385,7 @@ test('DS mixed tree: only clearable files change, everything else is byte-identi
   const untouched=new Set(planned.untouched.map(item=>item.class+'|'+item.path+'|'+item.disposition));
   assert.ok(untouched.has('RUN_NOT_ENDED|runs/'+h.meta.rnb.runId+'.json|block'));
   assert.ok(untouched.has('ORPHAN_DELIVERY_LEDGER|delivery-replay/'+h.meta.odu.runId+'.json|user'));
+  assert.ok(untouched.has('ORPHAN_DELIVERY_LEDGER|delivery/'+h.meta.odu.runId+'.json|user'));
   assert.ok(untouched.has('CORRUPT_BINDINGS_EVIDENCE|'+h.meta.evidenceDir+'|user'));
   assert.ok(untouched.has('CLEAR_RECEIPT_RESIDUE|'+h.meta.waitReceipt+'|user'));
   assert.ok(untouched.has('MANAGED_RUNNING|managed/'+h.meta.mcpRun.sid+'.json|block'));
@@ -395,7 +396,7 @@ test('DS mixed tree: only clearable files change, everything else is byte-identi
   assert.deepEqual(changedPaths(registryBefore,registryAfter),[...new Set(planned.actions.map(a=>a.path))].sort());
   assert.deepEqual(treeHashes(h.agentsRoot),agentsBefore);
   for(const file of h.meta.nativeReceipts)assert.equal(registryAfter[file],registryBefore[file],file);
-  for(const file of [h.meta.waitReceipt,'delivery-replay/'+h.meta.odu.runId+'.json','runs/'+h.meta.rnb.runId+'.json','managed/'+h.meta.mcpRun.sid+'.json']){
+  for(const file of [h.meta.waitReceipt,'delivery-replay/'+h.meta.odu.runId+'.json','delivery/'+h.meta.odu.runId+'.json','runs/'+h.meta.rnb.runId+'.json','managed/'+h.meta.mcpRun.sid+'.json']){
     assert.equal(registryAfter[file],registryBefore[file],file);
   }
   assert.equal(fs.statSync(h.registry(h.meta.evidenceDir)).isDirectory(),true);

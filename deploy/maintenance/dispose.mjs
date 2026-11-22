@@ -1,11 +1,543 @@
-function notImplemented(){
-  return Object.assign(Error('DISPOSE_NOT_IMPLEMENTED'),{code:'DISPOSE_NOT_IMPLEMENTED'});
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import {execFile} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
+import {noLinks} from '../engine.mjs';
+import {sha,withRegistryLock} from '../platform.mjs';
+import {isAttachmentAgentId} from '../../stage/terminal-chat/attachments.mjs';
+import {directExitMatches,directProcessIdentity} from '../../stage/terminal-chat/direct-mcp.mjs';
+import {atomicJson,freezeRegistration,resetRebuildTraceCache,withRegistrationLock,writeRegistration} from '../../stage/terminal-chat/registration.mjs';
+
+const digestPattern=/^[a-f0-9]{64}$/;
+const identifierPattern=/^[a-zA-Z0-9_-]{1,128}$/;
+const clearReceiptName=/^([a-zA-Z0-9_-]{1,128})\.([a-zA-Z0-9_-]{1,128})\.clear-([a-f0-9]{16})\.json$/;
+const maintenanceEndReason='maintenance-exit';
+const refused=[];
+const actionOrder=['RUN_NOT_ENDED','STALE_INTENT_CONFLICT','ORPHAN_DELIVERY_LEDGER','ATTACHMENT_RETIRED_UNVERIFIED',
+  'MCP_CONTROL_UNAVAILABLE_NOTICE','CLEAR_RECEIPT_RESIDUE','UNPROVEN_BINDINGS','CORRUPT_BINDINGS_EVIDENCE'];
+const actionPaths={
+  'end-run':/^runs\/[a-zA-Z0-9_-]{1,128}\.json$/,
+  'end-run-current':/^[a-zA-Z0-9_-]{1,128}\.json$/,
+  'remove-stale-intent':/^intents\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,250}\.json$/,
+  'remove-orphan-ledger':/^delivery(?:-replay)?\/[a-zA-Z0-9_-]{1,128}\.json$/,
+  'mark-attachment-verified':/^attachment-retention\.json$/,
+  'clear-mcp-notice':/^managed\/terminal-[a-zA-Z0-9-]+\.json$/,
+  'remove-clear-receipt':/^launch\/[a-zA-Z0-9_-]{1,128}\.[a-zA-Z0-9_-]{1,128}\.clear-[a-f0-9]{16}\.json$/,
+  'clear-unproven-bindings':/^bindings\.json$/,
+  'remove-corrupt-bindings-evidence':/^bindings\.json\.corrupt-[a-f0-9-]+$/
+};
+
+const identifier=value=>typeof value==='string'&&identifierPattern.test(value);
+const bridge=value=>identifier(value)&&value.startsWith('terminal-')&&value.length>9;
+const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const settledBase=state=>['delivered','expired','cancelled'].includes(state);
+const absolute=value=>typeof value==='string'&&value.length>0&&path.isAbsolute(value);
+
+function fail(code,detail={}){
+  throw Object.assign(Error(code),{code,detail});
+}
+
+function compareText(left,right){
+  return left<right?-1:left>right?1:0;
+}
+
+function canonical(value){
+  if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
+  if(object(value))return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}';
+  return JSON.stringify(value);
+}
+
+function hashOf(bytes){
+  return bytes===null?null:sha(bytes);
+}
+
+function serialize(value){
+  return Buffer.from(JSON.stringify(value)+'\n');
+}
+
+function inside(parent,child){
+  const relative=path.relative(path.resolve(parent),path.resolve(child));
+  return relative===''||!relative.startsWith('..')&&!path.isAbsolute(relative);
+}
+
+function registryPath(registry,rel){
+  return path.join(registry,...rel.split('/'));
+}
+
+function readRegistryBytes(file){
+  try{
+    noLinks(file);
+    if(!fs.lstatSync(file).isFile())fail('DISPOSE_NON_REGULAR_FILE');
+    return fs.readFileSync(file);
+  }catch(error){
+    if(error?.code==='ENOENT')return null;
+    throw error;
+  }
+}
+
+function parseJson(bytes){
+  if(bytes===null||bytes.length>=3&&bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)return null;
+  try{return JSON.parse(bytes.toString('utf8'));}catch{return null;}
+}
+
+function withoutKeys(value,keys){
+  return Object.fromEntries(Object.entries(value).filter(([key])=>!keys.includes(key)));
+}
+
+function createView(registry){
+  const planned=new Map();
+  return {
+    bytes:rel=>planned.has(rel)?planned.get(rel):readRegistryBytes(registryPath(registry,rel)),
+    set:(rel,bytes)=>planned.set(rel,bytes)
+  };
+}
+
+function classifyInChild({registry,agentsRoot}){
+  const entry=fileURLToPath(new URL('./dispose-child.mjs',import.meta.url));
+  return new Promise((resolve,reject)=>{
+    execFile(process.execPath,[entry,registry,agentsRoot],{windowsHide:true,encoding:'utf8',maxBuffer:256*1024*1024,timeout:600000},(error,stdout)=>{
+      const failure=Object.assign(Error('DISPOSE_CLASSIFY_FAILED'),{code:'DISPOSE_CLASSIFY_FAILED',detail:{}});
+      if(error){reject(failure);return;}
+      try{resolve(JSON.parse(stdout));}catch{reject(failure);}
+    });
+  });
+}
+
+function listClearReceipts(registry){
+  const dir=path.join(registry,'launch');
+  let names;
+  try{
+    noLinks(dir);
+    names=fs.readdirSync(dir);
+  }catch(error){
+    if(error?.code==='ENOENT')return [];
+    throw error;
+  }
+  return names.filter(name=>clearReceiptName.test(name)).sort(compareText).map(name=>{
+    const [,runId,terminalId,key]=clearReceiptName.exec(name);
+    return {class:'CLEAR_RECEIPT_RESIDUE',root:'registry',path:'launch/'+name,id:runId,disposition:'user',receipt:{runId,terminalId,key}};
+  });
+}
+
+function clearReceiptState(item,view){
+  const {runId,terminalId,key}=item.receipt;
+  let receipt;
+  try{receipt=parseJson(view.bytes(item.path));}catch{return {done:false,reason:'RECEIPT_UNREADABLE'};}
+  if(!object(receipt)||receipt.v!==1||receipt.reason!=='clear'||receipt.runId!==runId||receipt.terminalId!==terminalId||
+     !bridge(receipt.managedSessionId)||!identifier(receipt.managedAgentId)||typeof receipt.workspaceId!=='string'||!receipt.workspaceId||
+     !Number.isSafeInteger(receipt.epoch)||receipt.epoch<0||typeof receipt.sessionId!=='string'||!receipt.sessionId||
+     typeof receipt.transcriptPath!=='string'||!identifier(receipt.startId)||!Number.isSafeInteger(receipt.generation)||receipt.generation<1||
+     !digestPattern.test(receipt.snapshotSha256??'')||!Number.isSafeInteger(receipt.issuedAt)){
+    return {done:false,reason:'RECEIPT_INVALID'};
+  }
+  const identity={managedSessionId:receipt.managedSessionId,managedAgentId:receipt.managedAgentId,runId:receipt.runId,
+    terminalId:receipt.terminalId,workspaceId:receipt.workspaceId,epoch:receipt.epoch,sessionId:receipt.sessionId,
+    transcriptPath:receipt.transcriptPath,startId:receipt.startId,generation:receipt.generation};
+  if(sha(JSON.stringify(identity)).slice(0,16)!==key)return {done:false,reason:'RECEIPT_KEY_MISMATCH'};
+  let run;
+  try{run=parseJson(view.bytes('runs/'+runId+'.json'));}catch{return {done:false,reason:'RUN_REGISTRATION_UNREADABLE'};}
+  if(!object(run))return {done:false,reason:'RUN_REGISTRATION_MISSING'};
+  if(run.v!==1||run.runId!==runId||run.terminalId!==terminalId||run.managedSessionId!==receipt.managedSessionId||
+     run.managedAgentId!==receipt.managedAgentId)return {done:false,reason:'RUN_IDENTITY_MISMATCH'};
+  if(run.ended===true){
+    const recorded=run.endReason==='clear'&&run.sessionId===receipt.sessionId&&run.generation===receipt.generation;
+    return {done:true,reason:recorded?'CLEAR_END_RECORDED':'SESSION_ENDED'};
+  }
+  if(Number.isSafeInteger(run.generation)&&run.generation>receipt.generation)return {done:true,reason:'CLEAR_COMPLETED'};
+  return {done:false,reason:'CLEAR_PENDING'};
+}
+
+async function planEndRun(item,{view}){
+  const evidence=object(item.evidence)?item.evidence:{};
+  const verification=object(evidence.verification)?evidence.verification:{};
+  const runId=item.id,terminalId=evidence.terminalId,agentId=evidence.agentId;
+  if(!identifier(runId)||!identifier(terminalId)||!identifier(agentId)||item.path!=='runs/'+runId+'.json'||
+     verification.confirmedGone!==true||!['directExitMatches','directProcessIdentity'].includes(verification.method))return refused;
+  const currentPath=terminalId+'.json';
+  const runBytes=view.bytes(item.path),currentBytes=view.bytes(currentPath);
+  const run=parseJson(runBytes),current=parseJson(currentBytes);
+  if(!object(run)||run.v!==1||run.runId!==runId||run.terminalId!==terminalId||run.ended===true||
+     run.managedAgentId!==undefined&&run.managedAgentId!==agentId||!isDeepStrictEqual(current,run))return refused;
+  const exitedAt=Date.parse(verification.exitedAt);
+  const updatedAt=verification.method==='directExitMatches'&&Number.isFinite(exitedAt)?new Date(exitedAt).toISOString():run.updatedAt;
+  const record=await freezeRegistration({...run,event:'SessionEnd',ended:true,endReason:maintenanceEndReason,updatedAt});
+  const after=serialize(record);
+  const summary={set:{event:'SessionEnd',ended:true,endReason:maintenanceEndReason},
+    verification:{method:verification.method,reason:verification.reason??null},sessions:Array.isArray(record.sessions)?record.sessions.length:0};
+  return [
+    {action:'end-run',path:item.path,before:runBytes,after,summary,
+      operation:{kind:'end-run',terminalId,record,recheck:{runId,agentId,method:verification.method}}},
+    {action:'end-run-current',path:currentPath,before:currentBytes,after,summary:{sameAs:item.path},
+      operation:{kind:'end-run-current',terminalId,record}}
+  ];
+}
+
+function planRemove(item,{view},action,summary={}){
+  if(item.root!=='registry'||!actionPaths[action].test(item.path))return refused;
+  const before=view.bytes(item.path);
+  if(before===null)return refused;
+  return [{action,path:item.path,before,after:null,summary:{delete:true,...summary},operation:{kind:'delete'}}];
+}
+
+function planCorruptEvidence(item,context){
+  const before=context.view.bytes(item.path);
+  if(before===null||sha(before)!==item.evidence?.sha256)return refused;
+  return planRemove(item,context,'remove-corrupt-bindings-evidence');
+}
+
+function settledLedger(bytes){
+  let ledger;
+  try{ledger=parseJson(bytes);}catch{return null;}
+  if(!object(ledger)||!Array.isArray(ledger.entries)||!ledger.entries.every(entry=>settledBase(entry?.state)))return null;
+  return ledger;
+}
+
+function planOrphanLedger(item,context){
+  if(item.root!=='registry'||item.evidence?.orphanReason!=='MANAGED_RECORD_MISSING'||
+     !actionPaths['remove-orphan-ledger'].test(item.path))return refused;
+  const ledger=settledLedger(context.view.bytes(item.path));
+  if(!ledger)return refused;
+  const sibling=item.path.startsWith("delivery/")?"delivery-replay/"+item.path.slice(9):"delivery/"+item.path.slice(16);
+  const siblingBytes=context.view.bytes(sibling);
+  if(siblingBytes!==null&&!settledLedger(siblingBytes))return refused;
+  return planRemove(item,context,'remove-orphan-ledger',{entryCount:ledger.entries.length});
+}
+
+function planClearReceipt(item,context){
+  const state=clearReceiptState(item,context.view);
+  if(!state.done)return refused;
+  return planRemove(item,context,'remove-clear-receipt',{reason:state.reason});
+}
+
+function attachmentOwnerPresent(registry,view,agentId){
+  const wanted=agentId.toLowerCase();
+  const sameAgent=value=>typeof value==='string'&&value.toLowerCase()===wanted;
+  const managedDir=path.join(registry,'managed');
+  let names=[];
+  try{
+    noLinks(managedDir);
+    names=fs.readdirSync(managedDir,{withFileTypes:true}).filter(entry=>!entry.isDirectory()&&entry.name.endsWith('.json')).map(entry=>entry.name);
+  }catch(error){
+    if(error?.code!=='ENOENT')return true;
+  }
+  for(const name of names){
+    let record;
+    try{record=parseJson(view.bytes('managed/'+name));}catch{return true;}
+    if(!object(record)||sameAgent(record.agentId))return true;
+  }
+  let state;
+  try{state=parseJson(view.bytes('bindings.json'));}catch{return true;}
+  if(state===null)return false;
+  if(!object(state)||!object(state.bindings)||state.history!==undefined&&!Array.isArray(state.history))return true;
+  return [...Object.values(state.bindings),...(state.history??[])].some(row=>!object(row)||row.managed!==true&&sameAgent(row.agentId));
+}
+
+function planAttachment(item,{registry,view}){
+  const agentId=item.id;
+  if(item.path!=='attachment-retention.json'||!isAttachmentAgentId(agentId)||agentId!==agentId.toLowerCase())return refused;
+  const before=view.bytes(item.path);
+  const index=parseJson(before);
+  if(!object(index)||index.v!==1||!object(index.agents)||!Object.hasOwn(index.agents,agentId))return refused;
+  const row=index.agents[agentId];
+  if(!object(row)||row.managed!==true||row.retired!==true||row.verified===true||
+     Object.keys(row).some(key=>!['managed','retired','verified'].includes(key)))return refused;
+  if(attachmentOwnerPresent(registry,view,agentId))return refused;
+  const agents={};
+  for(const [key,value] of Object.entries(index.agents)){
+    Object.defineProperty(agents,key,{value:key===agentId?{managed:true,verified:true,retired:true}:value,enumerable:true,writable:true,configurable:true});
+  }
+  const next={...index,agents};
+  return [{action:'mark-attachment-verified',path:item.path,before,after:serialize(next),
+    summary:{agentId,set:{verified:true}},operation:{kind:'write',value:next}}];
+}
+
+function planMcpNotice(item,{view}){
+  if(item.path!=='managed/'+item.id+'.json'||!actionPaths['clear-mcp-notice'].test(item.path))return refused;
+  const before=view.bytes(item.path);
+  const record=parseJson(before);
+  if(!object(record)||record.v!==1||record.acpSessionId!==item.id)return refused;
+  const hasNotice=object(record.notice)&&record.notice.kind==='mcp-control-unavailable';
+  const hasAvailability=object(record.mcpAvailability)&&record.mcpAvailability.source==='native-mcp-control';
+  if(!hasNotice&&!hasAvailability)return refused;
+  const removed=[...(hasAvailability?['mcpAvailability']:[]),...(hasNotice?['notice']:[])];
+  const next=withoutKeys(record,removed);
+  return [{action:'clear-mcp-notice',path:item.path,before,after:serialize(next),
+    summary:{removedFields:removed},operation:{kind:'write',value:next}}];
+}
+
+function planClearUnproven(item,{view}){
+  if(item.path!=='bindings.json')return refused;
+  const before=view.bytes(item.path);
+  const state=parseJson(before);
+  if(!object(state)||state.v!==1||!object(state.bindings)||state.unprovenBindings!==true)return refused;
+  const removed=['unprovenBindings',...(Object.hasOwn(state,'preRebuildFiles')?['preRebuildFiles']:[])];
+  const next=withoutKeys(state,removed);
+  return [{action:'clear-unproven-bindings',path:item.path,before,after:serialize(next),
+    summary:{removedFields:removed},operation:{kind:'write',value:next}}];
+}
+
+async function planItem(item,context){
+  const reviewed=item.disposition==='verify-then-clear';
+  switch(item.class){
+    case 'RUN_NOT_ENDED':return reviewed?planEndRun(item,context):null;
+    case 'STALE_INTENT_CONFLICT':return reviewed?planRemove(item,context,'remove-stale-intent'):null;
+    case 'ORPHAN_DELIVERY_LEDGER':return planOrphanLedger(item,context);
+    case 'ATTACHMENT_RETIRED_UNVERIFIED':return reviewed?planAttachment(item,context):null;
+    case 'MCP_CONTROL_UNAVAILABLE_NOTICE':return reviewed?planMcpNotice(item,context):null;
+    case 'CLEAR_RECEIPT_RESIDUE':return planClearReceipt(item,context);
+    case 'UNPROVEN_BINDINGS':return reviewed?planClearUnproven(item,context):null;
+    case 'CORRUPT_BINDINGS_EVIDENCE':return reviewed?planCorruptEvidence(item,context):null;
+    default:return null;
+  }
+}
+
+function compareUntouched(left,right){
+  return compareText(left.class,right.class)||compareText(left.path,right.path)||
+    compareText(left.id,right.id)||compareText(left.disposition,right.disposition);
+}
+
+async function buildPreview(registry,classification){
+  if(classification?.version!==1||!Array.isArray(classification.items))fail('DISPOSE_CLASSIFY_FAILED');
+  const items=[...classification.items,...listClearReceipts(registry)];
+  const rank=item=>{const at=actionOrder.indexOf(item.class);return at<0?actionOrder.length:at;};
+  const ordered=items.map((item,index)=>({item,index})).sort((a,b)=>rank(a.item)-rank(b.item)||
+    compareText(a.item.path,b.item.path)||compareText(a.item.id,b.item.id)||a.index-b.index).map(entry=>entry.item);
+  const view=createView(registry);
+  const actions=[],operations=[],untouched=[],counts={};
+  for(const item of ordered){
+    counts[item.class]=(counts[item.class]??0)+1;
+    let steps;
+    try{steps=await planItem(item,{registry,view});}catch{steps=refused;}
+    if(!steps||!steps.length){
+      untouched.push({class:item.class,root:item.root,path:item.path,id:item.id,disposition:steps?'user':item.disposition});
+      continue;
+    }
+    for(const step of steps){
+      if(!actionPaths[step.action].test(step.path))fail('DISPOSE_ACTION_INVALID');
+      actions.push({class:item.class,root:'registry',path:step.path,id:item.id,action:step.action,
+        beforeSha256:hashOf(step.before),afterSha256:hashOf(step.after),summary:step.summary});
+      operations.push(step.operation);
+      view.set(step.path,step.after);
+    }
+  }
+  untouched.sort(compareUntouched);
+  const sortedCounts=Object.fromEntries(Object.keys(counts).sort(compareText).map(key=>[key,counts[key]]));
+  const reviewHash=sha(canonical({version:1,actions,untouched}));
+  return {preview:{version:1,reviewHash,actions,untouched,counts:sortedCounts},operations};
+}
+
+async function computePlan(scope,classify=classifyInChild){
+  return buildPreview(scope.registry,await classify(scope));
 }
 
 export async function disposePreview({registry,agentsRoot}={}){
-  throw notImplemented();
+  if(!absolute(registry)||!absolute(agentsRoot))fail('DISPOSE_INPUT_INVALID');
+  return (await computePlan({registry,agentsRoot})).preview;
 }
 
-export async function disposeApply({registry,agentsRoot,reviewHash,backupDir,journalFile}={}){
-  return {ok:false,code:'DISPOSE_NOT_IMPLEMENTED',detail:{}};
+function checkApplyInput({registry,agentsRoot,reviewHash,backupDir,journalFile}){
+  if(![registry,agentsRoot,backupDir,journalFile].every(absolute)||!digestPattern.test(reviewHash??''))fail('DISPOSE_INPUT_INVALID');
+  for(const target of [backupDir,journalFile]){
+    if(inside(registry,target)||inside(agentsRoot,target))fail('DISPOSE_INPUT_INVALID');
+  }
+}
+
+function readJournal(file){
+  let bytes;
+  try{bytes=fs.readFileSync(file);}catch(error){if(error?.code==='ENOENT')return null;throw error;}
+  const journal=parseJson(bytes);
+  if(!object(journal)||journal.version!==1||!digestPattern.test(journal.reviewHash??'')||
+     !['applying','done'].includes(journal.status)||!Array.isArray(journal.entries)||
+     journal.entries.some(entry=>!object(entry)||!['pending','prepared','applied'].includes(entry.state)))fail('DISPOSE_JOURNAL_INVALID');
+  return journal;
+}
+
+function journalEntry(action){
+  return {path:action.path,action:action.action,beforeSha256:action.beforeSha256,afterSha256:action.afterSha256,state:'pending'};
+}
+
+async function saveReviewed(backupDir,preview){
+  const file=path.join(backupDir,'preview.json');
+  await fsp.mkdir(path.join(backupDir,'objects'),{recursive:true});
+  let existing;
+  try{existing=parseJson(await fsp.readFile(file));}catch(error){if(error?.code!=='ENOENT')throw error;}
+  if(existing!==undefined){
+    if(canonical(existing)!==canonical(preview))fail('DISPOSE_BACKUP_CONFLICT');
+    return;
+  }
+  await atomicJson(file,preview);
+}
+
+function loadReviewed(backupDir,reviewHash){
+  let preview;
+  try{preview=parseJson(fs.readFileSync(path.join(backupDir,'preview.json')));}catch{fail('DISPOSE_BACKUP_INVALID');}
+  if(!object(preview)||preview.version!==1||preview.reviewHash!==reviewHash||!Array.isArray(preview.actions)||!Array.isArray(preview.untouched)||
+     sha(canonical({version:1,actions:preview.actions,untouched:preview.untouched}))!==reviewHash)fail('DISPOSE_BACKUP_INVALID');
+  return preview;
+}
+
+function checkJournalMatches(journal,reviewed){
+  if(journal.entries.length!==reviewed.actions.length)fail('DISPOSE_JOURNAL_INVALID');
+  for(const [index,entry] of journal.entries.entries()){
+    const expected=journalEntry(reviewed.actions[index]);
+    if(entry.path!==expected.path||entry.action!==expected.action||entry.beforeSha256!==expected.beforeSha256||
+       entry.afterSha256!==expected.afterSha256)fail('DISPOSE_JOURNAL_INVALID',{index});
+  }
+}
+
+function completedEntries(registry,entries){
+  const done=entries.map(()=>false);
+  const byPath=new Map();
+  for(const [index,entry] of entries.entries()){
+    if(!byPath.has(entry.path))byPath.set(entry.path,[]);
+    byPath.get(entry.path).push(index);
+  }
+  for(const [rel,indexes] of byPath){
+    const current=hashOf(readRegistryBytes(registryPath(registry,rel)));
+    const chain=[entries[indexes[0]].beforeSha256,...indexes.map(index=>entries[index].afterSha256)];
+    const position=chain.lastIndexOf(current);
+    if(position<0)fail('DISPOSE_STATE_DRIFT',{path:rel});
+    for(const [step,index] of indexes.entries()){
+      done[index]=step<position;
+      if(entries[index].state==='applied'&&!done[index])fail('DISPOSE_STATE_DRIFT',{path:rel});
+    }
+  }
+  return done;
+}
+
+async function storeObject(backupDir,bytes){
+  const hash=sha(bytes),file=path.join(backupDir,'objects',hash+'.bin');
+  await fsp.mkdir(path.dirname(file),{recursive:true});
+  let existing=null;
+  try{existing=await fsp.readFile(file);}catch(error){if(error?.code!=='ENOENT')throw error;}
+  if(existing!==null){
+    if(sha(existing)!==hash)fail('DISPOSE_BACKUP_CORRUPT');
+    return;
+  }
+  const temp=file+'.'+randomUUID()+'.tmp';
+  try{
+    await fsp.writeFile(temp,bytes,{flag:'wx'});
+    await fsp.rename(temp,file);
+  }finally{
+    await fsp.unlink(temp).catch(()=>{});
+  }
+}
+
+function runProcessGone(registry,{runId,agentId,method}){
+  const launch=name=>parseJson(readRegistryBytes(path.join(registry,'launch',name)));
+  if(method==='directExitMatches'){
+    const exit=launch(runId+'.exit.json');
+    return object(exit)&&directExitMatches({runId,agentId},exit);
+  }
+  const started=launch(runId+'.started.json');
+  if(!object(started)||started.runId!==runId||started.agentId!==agentId||!Number.isSafeInteger(started.pid)||started.pid<=0||
+     typeof started.createdAt!=='string')return false;
+  let observed;
+  try{observed=directProcessIdentity(started.pid);}catch{return false;}
+  if(observed)return observed.createdAt!==started.createdAt;
+  try{process.kill(started.pid,0);}catch(error){return error?.code==='ESRCH';}
+  return false;
+}
+
+function mismatch(reviewHash){
+  return {ok:false,code:'DISPOSE_REVIEW_HASH_MISMATCH',detail:{reviewHash}};
+}
+
+async function executeAction({registry,backupDir,journalFile,journal,hooks,assertOwner},index,action,operation){
+  const entry=journal.entries[index];
+  const file=registryPath(registry,action.path);
+  const step={index,path:action.path,action:action.action};
+  if(!actionPaths[action.action]?.test(action.path))fail('DISPOSE_ACTION_INVALID',{index});
+  await hooks?.beforeWrite?.(step);
+  if(!(await assertOwner()))fail('DISPOSE_LEASE_LOST',{index});
+  const before=readRegistryBytes(file);
+  const current=hashOf(before);
+  if(current!==action.afterSha256||action.afterSha256===action.beforeSha256){
+    if(current!==action.beforeSha256)fail('DISPOSE_STATE_DRIFT',{index,path:action.path});
+    if(operation.kind==='end-run'&&!runProcessGone(registry,operation.recheck))fail('DISPOSE_RUN_PROCESS_ALIVE',{index,path:action.path});
+    if(before!==null)await storeObject(backupDir,before);
+    entry.state='prepared';
+    await atomicJson(journalFile,journal);
+    if(operation.kind==='end-run'||operation.kind==='end-run-current'){
+      await withRegistrationLock(registry,operation.terminalId,()=>writeRegistration(registry,operation.record));
+    }else if(operation.kind==='write'){
+      await atomicJson(file,operation.value);
+    }else{
+      await fsp.unlink(file);
+    }
+    if(hashOf(readRegistryBytes(file))!==action.afterSha256)fail('DISPOSE_READBACK_FAILED',{index,path:action.path});
+  }
+  await hooks?.afterWrite?.(step);
+  entry.state='applied';
+  await atomicJson(journalFile,journal);
+}
+
+async function applyLocked(scope,{reviewHash,backupDir,journalFile,hooks},assertOwner){
+  const registry=scope.registry;
+  const existing=readJournal(journalFile);
+  if(existing&&existing.reviewHash!==reviewHash)fail('DISPOSE_JOURNAL_CONFLICT');
+  const {preview,operations}=await computePlan(scope);
+  let reviewed,journal,done;
+  if(!existing){
+    if(preview.reviewHash!==reviewHash)return mismatch(preview.reviewHash);
+    reviewed=preview;
+    await saveReviewed(backupDir,reviewed);
+    journal={version:1,reviewHash,status:'applying',entries:reviewed.actions.map(journalEntry)};
+    await atomicJson(journalFile,journal);
+    done=reviewed.actions.map(()=>false);
+  }else{
+    journal=existing;
+    reviewed=loadReviewed(backupDir,reviewHash);
+    checkJournalMatches(journal,reviewed);
+    done=completedEntries(registry,journal.entries);
+    const finished=reviewed.actions.filter((_,index)=>done[index]);
+    const remaining=reviewed.actions.filter((_,index)=>!done[index]);
+    if(canonical(preview.actions)!==canonical(remaining)||canonical(preview.untouched)!==canonical(reviewed.untouched)){
+      return mismatch(sha(canonical({version:1,actions:[...finished,...preview.actions],untouched:preview.untouched})));
+    }
+  }
+  const context={registry,backupDir,journalFile,journal,hooks,assertOwner};
+  let next=0;
+  for(const [index,action] of reviewed.actions.entries()){
+    if(done[index]){
+      if(journal.entries[index].state!=='applied'){
+        journal.entries[index].state='applied';
+        await atomicJson(journalFile,journal);
+      }
+      continue;
+    }
+    await executeAction(context,index,action,operations[next++]);
+  }
+  journal.status='done';
+  await atomicJson(journalFile,journal);
+  return {ok:true,code:null,applied:reviewed.actions};
+}
+
+function completedApply(registry,backupDir,journal,reviewHash){
+  const reviewed=loadReviewed(backupDir,reviewHash);
+  checkJournalMatches(journal,reviewed);
+  if(completedEntries(registry,journal.entries).some(done=>!done))fail('DISPOSE_STATE_DRIFT');
+  return {ok:true,code:null,applied:reviewed.actions};
+}
+
+export async function disposeApply({registry,agentsRoot,reviewHash,backupDir,journalFile,hooks}={}){
+  try{
+    checkApplyInput({registry,agentsRoot,reviewHash,backupDir,journalFile});
+    const scope={registry,agentsRoot};
+    const journal=readJournal(journalFile);
+    if(journal&&journal.reviewHash!==reviewHash)fail('DISPOSE_JOURNAL_CONFLICT');
+    if(journal?.status==='done')return completedApply(registry,backupDir,journal,reviewHash);
+    if(!journal){
+      const {preview}=await computePlan(scope);
+      if(preview.reviewHash!==reviewHash)return mismatch(preview.reviewHash);
+    }
+    return await withRegistryLock({registry},assertOwner=>applyLocked(scope,{reviewHash,backupDir,journalFile,hooks},assertOwner));
+  }catch(error){
+    return {ok:false,code:typeof error?.code==='string'?error.code:'DISPOSE_FAILED',detail:object(error?.detail)?error.detail:{}};
+  }finally{
+    resetRebuildTraceCache();
+  }
 }
