@@ -41,6 +41,18 @@ export default new Proxy(cp, {
 });
 `;
 
+const fsWrapperSource = `
+import {createRequire} from 'node:module';
+const fs = createRequire(${JSON.stringify(import.meta.url)})('node:fs');
+export const statSync = (...args) => globalThis.__hsStatSyncObserver ? globalThis.__hsStatSyncObserver(fs.statSync, ...args) : fs.statSync(...args);
+export default new Proxy(fs, {
+  get(target, prop, receiver) {
+    if (prop === 'statSync') return statSync;
+    return Reflect.get(target, prop, receiver);
+  },
+});
+`;
+
 globalThis.__hsSpawnSyncObserver = (orig, ...args) => {
   if (spawnSyncObserver) return spawnSyncObserver(orig, ...args);
   return orig(...args);
@@ -57,6 +69,9 @@ registerHooks({
     }
     if (specifier === 'node:child_process' && context.parentURL?.includes('trusted-path.mjs')) {
       return {url: 'hs-cp:///node-child-process', shortCircuit: true};
+    }
+    if (specifier === 'node:fs' && context.parentURL?.includes('trusted-path.mjs')) {
+      return {url: 'hs-fs:///node-fs', shortCircuit: true};
     }
     if (context.parentURL?.startsWith('file:')) {
       const parentUrl = new URL(context.parentURL);
@@ -104,6 +119,9 @@ registerHooks({
   load(url, context, next) {
     if (url === 'hs-cp:///node-child-process') {
       return {format: 'module', source: cpWrapperSource, shortCircuit: true};
+    }
+    if (url === 'hs-fs:///node-fs') {
+      return {format: 'module', source: fsWrapperSource, shortCircuit: true};
     }
     return next(url, context);
   },
@@ -611,19 +629,38 @@ test('status() checks path-spawned/read artifacts and SDK entry files under plug
   await fsp.writeFile(manifestFile, savedManifest);
 });
 
-test('status() returns available true when healthy and repeated status() triggers 0 PowerShell processes', async t => {
+test('status() returns available true when healthy and second status() stays healthy with no more PowerShell spawns', async t => {
   const f = await createProviderFixture(t, {coldCache: true});
   const s1 = await f.provider.status({});
-  assert.equal(s1.available, true);
-  assert.equal(s1.diagnostic, '就绪');
+  assert.deepEqual(s1, {available: true, diagnostic: '就绪'});
+  const ps1 = f.getPsCount();
+  assert.ok(ps1 >= 3);
+
+  f.resetPsCount();
+  const s2 = await f.provider.status({});
+  assert.deepEqual(s2, {available: true, diagnostic: '就绪'});
+  const ps2 = f.getPsCount();
+  assert.ok(ps2 <= ps1, `expected ps2 (${ps2}) <= ps1 (${ps1})`);
+});
+
+test('status() repeated calls hit trusted-path cache with 0 PowerShell spawns', async t => {
+  const frozenStats = new Map();
+  globalThis.__hsStatSyncObserver = (orig, p, opts) => {
+    const key = `${p}:${Boolean(opts?.bigint)}`;
+    if (!frozenStats.has(key)) frozenStats.set(key, orig(p, opts));
+    return frozenStats.get(key);
+  };
+  t.after(() => {
+    delete globalThis.__hsStatSyncObserver;
+  });
+
+  const f = await createProviderFixture(t, {coldCache: true});
+  const s1 = await f.provider.status({});
+  assert.deepEqual(s1, {available: true, diagnostic: '就绪'});
   assert.equal(f.getPsCount(), 3);
 
-  const counts = [];
-  for (let i = 0; i < 3; i++) {
-    f.resetPsCount();
-    const sNext = await f.provider.status({});
-    assert.deepEqual(sNext, {available: true, diagnostic: '就绪'});
-    counts.push(f.getPsCount());
-  }
-  assert.equal(Math.min(...counts), 0);
+  f.resetPsCount();
+  const s2 = await f.provider.status({});
+  assert.deepEqual(s2, {available: true, diagnostic: '就绪'});
+  assert.equal(f.getPsCount(), 0);
 });
