@@ -121,7 +121,7 @@ try {
 
   step = 10;
   await destroyIsolatedEnv(env);
-  const after = productionSnapshot(ownership);
+  const after = productionSnapshot(ownership, before.protectedProcesses);
   note({production: after, differences: compareProduction(before, after), rootExists: fs.existsSync(run.root)});
   run.exitCode = 0;
   save();
@@ -136,7 +136,7 @@ try {
     if (error.differences) {
       note({production: error.after, differences: error.differences, rootExists: fs.existsSync(run.root)});
     } else if (before) {
-      const after = productionSnapshot(ownership);
+      const after = productionSnapshot(ownership, before.protectedProcesses);
       note({afterFailure: after, differences: compareProduction(before, after), rootExists: fs.existsSync(run.root)});
     }
   } catch (snapshotError) {

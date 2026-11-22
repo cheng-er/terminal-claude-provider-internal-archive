@@ -67,8 +67,20 @@ ConvertTo-Json -Compress -InputObject $records
 }
 
 function windowsSnapshot(includeNames = false) {
-  const fields = includeNames ? ',Name,ExecutablePath' : '';
-  const details = includeNames ? '; name = $_.Name; executable = $_.ExecutablePath' : '';
+  const fields = includeNames ? ',Name' : '';
+  const details = includeNames ? '; name = $_.Name' : '';
+  const classifyPaseo = includeNames ? String.raw`
+$paseo = @(Get-CimInstance Win32_Process -Filter "Name LIKE '%Paseo%'" -Property ProcessId,ParentProcessId,CreationDate,Name,ExecutablePath,CommandLine | ForEach-Object {
+  $line = $_.CommandLine
+  if (-not $line -or -not $_.CreationDate) { throw "Paseo classification unavailable for PID $($_.ProcessId)" }
+  $kind = if ($line -match '(?:^|[\s"])--type=') { 'desktop-child' }
+    elseif ($line -match '(?:^|[\s"])--test(?:[=\s"]|$)') { 'test' }
+    elseif ($line -match '[\\/]resources[\\/]bin[\\/]' -and $line -match '[@]getpaseo[\\/]cli[\\/]dist[\\/]index\.js') { 'cli' }
+    else { 'other' }
+  @{ pid = $_.ProcessId; parent = $_.ParentProcessId; createdAt = $_.CreationDate.ToUniversalTime().ToString('o'); name = $_.Name; executable = $_.ExecutablePath; kind = $kind }
+})
+$processes = @($processes | Where-Object name -NotMatch 'paseo') + $paseo
+` : '';
   return ps(`
 $listeners = @(Get-NetTCPConnection -State Listen | ForEach-Object {
   @{ address = $_.LocalAddress; port = $_.LocalPort; pid = $_.OwningProcess }
@@ -77,31 +89,79 @@ $processes = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId
   $createdAt = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') }
   @{ pid = $_.ProcessId; parent = $_.ParentProcessId; createdAt = $createdAt${details} }
 })
-ConvertTo-Json -Compress @{ listeners = $listeners; processes = $processes } -Depth 4
+${classifyPaseo}
+ConvertTo-Json -Compress @{ listeners = $listeners; processes = $processes; samplerPid = $PID } -Depth 4
 `);
 }
 
-export function productionSnapshot(excluded = []) {
-  const snapshot = windowsSnapshot(true);
-  const owners = new Map(snapshot.processes.map(item => [item.pid, item]));
-  const isolated = new Set(excluded.map(item => item.pid + '@' + item.createdAt));
-  function belongsToIsolation(item) {
-    return isolated.has(item.pid + '@' + item.createdAt);
-  }
+function processIdentity({pid, createdAt}) {
+  return pid + '@' + createdAt;
+}
+
+export function selectProduction(snapshot, excluded = [], protectedBefore) {
+  const isolated = new Set(excluded.map(processIdentity));
+  const processes = snapshot.processes.filter(item => !isolated.has(processIdentity(item)));
+  const owners = new Map(processes.map(item => [item.pid, item]));
+  const excludedPids = new Set(snapshot.processes.filter(item => isolated.has(processIdentity(item))).map(item => item.pid));
   function sorted(rows) {
-    return rows.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    return rows.sort((a, b) => a.pid - b.pid || JSON.stringify(a).localeCompare(JSON.stringify(b)));
   }
-  const listeners = snapshot.listeners.flatMap(({address, port, pid}) => {
+  const listeners = snapshot.listeners.filter(row => !excludedPids.has(row.pid)).map(({address, port, pid}) => {
     const owner = owners.get(pid);
     assert(owner?.createdAt, `Creation time unavailable for TCP listener ${address}:${port} PID ${pid}`);
-    return belongsToIsolation(owner) ? [] : [{address, port, pid, createdAt: owner.createdAt}];
+    return {address, port, pid, createdAt: owner.createdAt};
   });
-  const paseoProcesses = snapshot.processes.filter(item => /paseo/i.test(item.name) && !belongsToIsolation(item))
-    .map(({name, pid, createdAt, executable}) => {
-      assert(createdAt && executable, `Creation time or executable unavailable for ${name} PID ${pid}`);
-      return {name, pid, createdAt, executable};
-    });
-  return {listeners: sorted(listeners), paseoProcesses: sorted(paseoProcesses)};
+  const listenerPids = new Set(listeners.map(row => row.pid));
+  const candidates = new Map();
+  function protect(item) {
+    if (item.pid === snapshot.samplerPid && !listenerPids.has(item.pid)) return;
+    if (['cli', 'test'].includes(item.kind) && !listenerPids.has(item.pid)) return;
+    assert(item.createdAt, `Creation time unavailable for protected PID ${item.pid}`);
+    candidates.set(processIdentity(item), item);
+  }
+  function liveParent(child) {
+    const parent = owners.get(child.parent);
+    return parent?.createdAt && parent.createdAt <= child.createdAt && parent.pid !== child.pid ? parent : null;
+  }
+  for (const pid of listenerPids) {
+    const owner = owners.get(pid);
+    descendants({processes}, owner).forEach(protect);
+    const ancestors = new Set([owner.pid]);
+    let child = owner;
+    while (!/^explorer\.exe$/i.test(child.name)) {
+      const parent = liveParent(child);
+      if (!parent || ancestors.has(parent.pid)) break;
+      ancestors.add(parent.pid);
+      protect(parent);
+      child = parent;
+    }
+  }
+  for (const item of processes) {
+    if (item.kind !== 'desktop-child') continue;
+    const parent = liveParent(item);
+    if (parent && /^paseo\.exe$/i.test(parent.name)) descendants({processes}, parent).forEach(protect);
+  }
+  const protectedRows = protectedBefore
+    ? protectedBefore.flatMap(record => {
+      const current = owners.get(record.pid);
+      return current && current.createdAt === record.createdAt ? [current] : [];
+    })
+    : [...candidates.values()];
+  const protectedIds = new Set(protectedRows.map(processIdentity));
+  const observed = processes.filter(item => !protectedIds.has(processIdentity(item))
+    && (item.kind || candidates.has(processIdentity(item))));
+  function describe({name, pid, createdAt, executable, kind}) {
+    return {name, pid, createdAt, ...(executable ? {executable} : {}), ...(kind ? {kind} : {})};
+  }
+  return {
+    listeners: sorted(listeners),
+    protectedProcesses: sorted(protectedRows.map(describe)),
+    observedProcesses: sorted(observed.map(describe)),
+  };
+}
+
+export function productionSnapshot(excluded = [], protectedBefore) {
+  return selectProduction(windowsSnapshot(true), excluded, protectedBefore);
 }
 
 export function compareProduction(before, after) {
@@ -114,12 +174,14 @@ export function compareProduction(before, after) {
       return false;
     });
   }
-  const differences = {};
-  for (const key of ['listeners', 'paseoProcesses']) {
-    differences[key] = {removed: subtract(before[key], after[key]), added: subtract(after[key], before[key])};
-  }
-  if (Object.values(differences).some(group => group.removed.length || group.added.length)) {
-    throw Object.assign(new Error('Non-isolated TCP listeners or Paseo processes changed across the run'), {
+  const afterProtected = new Set(after.protectedProcesses.map(processIdentity));
+  const differences = {
+    listeners: {removed: subtract(before.listeners, after.listeners), added: subtract(after.listeners, before.listeners)},
+    protectedProcesses: {missing: before.protectedProcesses.filter(item => !afterProtected.has(processIdentity(item)))},
+    observedProcesses: {removed: subtract(before.observedProcesses, after.observedProcesses), added: subtract(after.observedProcesses, before.observedProcesses)},
+  };
+  if (differences.listeners.removed.length || differences.listeners.added.length || differences.protectedProcesses.missing.length) {
+    throw Object.assign(new Error('Non-isolated TCP listeners changed or a protected process identity disappeared'), {
       code: 'BLOCKED', differences, after,
     });
   }

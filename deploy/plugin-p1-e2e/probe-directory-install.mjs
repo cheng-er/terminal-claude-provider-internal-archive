@@ -82,18 +82,23 @@ try {
   note({installed: record, settings: {exists: settingsFiles !== null, files: settingsFiles}});
   assert.equal(record?.installation?.identity?.kind, 'directory');
   assert.equal(path.normalize(record.path).toLowerCase(), pluginDir.toLowerCase());
+  assert.equal(record.enabled, true);
+  assert.equal(record.status, 'running');
+  assert.equal(settingsFiles, null);
 
   step = 5;
   await command(['plugin', 'disable', id]);
   const disabled = await plugin();
   note({disabled});
   assert.equal(disabled?.enabled, false);
+  assert.equal(disabled.status, 'disabled');
 
   step = 6;
   await command(['plugin', 'enable', id]);
   const enabled = await plugin();
   note({enabled});
   assert.equal(enabled?.enabled, true);
+  assert.equal(enabled.status, 'running');
 
   step = 7;
   await command(['plugin', 'remove', id]);
@@ -109,11 +114,14 @@ try {
   const errorAt = offline.stderr.search(/^\s*\{/m);
   const stderrJson = errorAt === -1 ? null : JSON.parse(offline.stderr.slice(errorAt));
   note({offlineInstall: {status: offline.status, json: offline.json, stderrJson}});
-  assert(offline.status !== null && !offline.timedOut, 'Offline install did not complete');
+  assert.equal(offline.status, 1);
+  assert.equal(stderrJson?.error?.code, 'DAEMON_NOT_RUNNING');
 
   step = 9;
   note({daemon: await startDaemon(env)});
-  note({afterRestart: await plugin()});
+  const afterRestart = await plugin();
+  note({afterRestart});
+  assert.equal(afterRestart, null);
 
   step = 10;
   await stopDaemon(env);
@@ -129,7 +137,7 @@ try {
   }
   try {
     if (before) {
-      const after = productionSnapshot(ownership);
+      const after = productionSnapshot(ownership, before.protectedProcesses);
       const differences = compareProduction(before, after);
       note({production: after, differences, rootExists: fs.existsSync(run.root)});
     }
