@@ -497,6 +497,91 @@ test('DS CORRUPT_BINDINGS_EVIDENCE without a valid bindings.json stays user',slo
   await checkUntouched(h,evidence[0],{class:'CORRUPT_BINDINGS_EVIDENCE',disposition:'user'});
 });
 
+for(const [reason,corrupt] of [
+  ['INVALID_BINDINGS_LEDGER',state=>{state.history='invalid';}],
+  ['INVALID_BINDING_ROW',state=>{state.bindings['rv2-invalid']=null;}]
+]){
+  test('DS corrupt bindings evidence stays user on '+reason,slow,async t=>{
+    const h=createPf1Harness(t);
+    const [rel]=await rebuildBindings(h);
+    const state=readJson(h.ledgerFile);
+    delete state.preRebuildFiles;
+    delete state.unprovenBindings;
+    corrupt(state);
+    await atomicJson(h.ledgerFile,state);
+    const classified=await classifyMaintenance(io(h));
+    assert.ok(classified.items.some(item=>item.path==='bindings.json'&&item.evidence.reason===reason));
+    const before=fs.readFileSync(h.registry(rel));
+    const planned=await preview(h);
+    const result=await apply(h,planned.reviewHash);
+    assert.equal(result.ok,true,JSON.stringify(result));
+    assert.ok(fs.existsSync(h.registry(rel)),'corrupt evidence was removed');
+    assert.deepEqual(fs.readFileSync(h.registry(rel)),before);
+    assert.ok(planned.untouched.some(item=>item.path===rel&&item.class==='CORRUPT_BINDINGS_EVIDENCE'&&item.disposition==='user'));
+  });
+}
+
+async function archivedHostFixture(t){
+  const h=createPf1Harness(t);
+  const session=await h.startSession({agentId:'rv2-host',sid:'terminal-rv2-host'});
+  const live=structuredClone(session.agentRecord);
+  await h.stopRunningSession(session,{archive:true,pid:26208});
+  await evictManagedRecord(h,session);
+  await h.owner.cleanup(h.state,h.save,[]);
+  assert.equal(fs.existsSync(h.registry('managed/'+session.sid+'.json')),false);
+  await seedLegacyUnverifiedRetiredAttachment(h,session.agentId);
+  return {h,session,live,host:h.agentFile(session.agentId)};
+}
+
+for(const variant of ['duplicateId','missingId']){
+  test('DS retired attachment stays user for host '+variant,slow,async t=>{
+    const {h,session,live,host}=await archivedHostFixture(t);
+    if(variant==='duplicateId')put(h.agentFile('rv2-other'),live);
+    else{
+      const invalid=readJson(host);
+      delete invalid.id;
+      put(host,invalid);
+    }
+    const classified=await classifyMaintenance(io(h));
+    const identityDiagnostic=item=>item.root==='agentsRoot'&&item.id===session.agentId&&item.evidence.reason==='STORED_AGENT_ID_COUNT';
+    assert.ok(classified.items.some(identityDiagnostic));
+    const rel='attachment-retention.json';
+    const before=fs.readFileSync(h.registry(rel));
+    const attachmentsBefore=treeHashes(h.registry('attachments'));
+    const planned=await preview(h);
+    const result=await apply(h,planned.reviewHash);
+    assert.equal(result.ok,true,JSON.stringify(result));
+    assert.deepEqual(fs.readFileSync(h.registry(rel)),before);
+    assert.deepEqual(treeHashes(h.registry('attachments')),attachmentsBefore);
+    assert.ok(planned.untouched.some(item=>item.path===rel&&item.class==='ATTACHMENT_RETIRED_UNVERIFIED'&&item.disposition==='user'));
+    const withoutDiagnostic={...classified,items:classified.items.filter(item=>!identityDiagnostic(item))};
+    const direct=await dispose.disposePlanFor({...io(h),classification:withoutDiagnostic});
+    assert.ok(direct.untouched.some(item=>item.path===rel&&item.class==='ATTACHMENT_RETIRED_UNVERIFIED'&&item.disposition==='user'));
+  });
+}
+
+for(const [variant,changeHost] of [
+  ['liveBeforeWrite',({host,live})=>put(host,live)],
+  ['archivedBytesBeforeWrite',({host})=>fs.appendFileSync(host,' ')],
+  ['duplicateBeforeWrite',({h,live})=>put(h.agentFile('rv2-other'),live)]
+]){
+  test('DS attachment write refuses host drift '+variant,slow,async t=>{
+    const fixture=await archivedHostFixture(t);
+    const {h}=fixture;
+    const rel='attachment-retention.json';
+    const before=fs.readFileSync(h.registry(rel));
+    const attachmentsBefore=treeHashes(h.registry('attachments'));
+    const planned=await preview(h);
+    assert.ok(planned.actions.some(item=>item.action==='mark-attachment-verified'));
+    const result=await apply(h,planned.reviewHash,{hooks:{beforeWrite(step){
+      if(step.action==='mark-attachment-verified')changeHost(fixture);
+    }}});
+    assert.equal(result.code,'DISPOSE_STATE_DRIFT');
+    assert.deepEqual(fs.readFileSync(h.registry(rel)),before);
+    assert.deepEqual(treeHashes(h.registry('attachments')),attachmentsBefore);
+  });
+}
+
 test('DS near-miss STALE_INTENT_CONFLICT: intent under its own name is not removed',slow,async t=>{
   const h=createPf1Harness(t);
   const s=await h.startSession({agentId:'ds-nm-sic',sid:'terminal-ds-nm-sic'});
@@ -682,6 +767,29 @@ test('DS second apply after completion is idempotent',slow,async t=>{
   assert.deepEqual(fs.readFileSync(io(h).journalFile),journal);
   assert.deepEqual(treeHashes(io(h).backupDir),backup);
   assert.deepEqual((await preview(h)).actions,[]);
+});
+
+test('DS interrupted journal rejects undeclared fields',slow,async t=>{
+  const h=await rneClone(t);
+  const planned=await preview(h);
+  const interrupted=await apply(h,planned.reviewHash,{hooks:{afterWrite(){
+    throw Object.assign(Error('interrupted'),{code:'TEST_INTERRUPT'});
+  }}});
+  assert.equal(interrupted.code,'TEST_INTERRUPT');
+  const {journalFile}=io(h);
+  const partial=readJson(journalFile);
+  assert.equal(partial.entries[0].state,'prepared');
+  const before=treeHashes(h.s.registry);
+  for(const select of [journal=>journal.entries[0],journal=>journal,journal=>journal.entries[0].pointer]){
+    const journal=structuredClone(partial);
+    select(journal).rv2Extra='synthetic';
+    await atomicJson(journalFile,journal);
+    const injected=fs.readFileSync(journalFile);
+    const resumed=await apply(h,planned.reviewHash);
+    assert.equal(resumed.code,'DISPOSE_JOURNAL_INVALID');
+    assert.deepEqual(fs.readFileSync(journalFile),injected);
+    assert.deepEqual(treeHashes(h.s.registry),before);
+  }
 });
 
 let oneShotRun;
