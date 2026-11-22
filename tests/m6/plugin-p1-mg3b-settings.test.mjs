@@ -6,8 +6,11 @@ import {randomUUID} from 'node:crypto';
 import {fixture, options} from '../../deploy/test-support.mjs';
 import * as engine from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
+import {loadObject} from '../../deploy/plugin-migration-data.mjs';
+import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
 import {migrationApply, migrationPreview, validateMigrationSpec} from '../../deploy/plugin-migration.mjs';
 import {cliStepFactory} from '../../deploy/plugin-migration-cli-steps.mjs';
+import {gitInstallPath, withoutOwnedGlobalHooks, withPluginsEnabled} from './plugin-p1-mg3c-world.mjs';
 
 const moduleUnderTest = () => import('../../deploy/plugin-migration-settings-steps.mjs');
 const keys = ['claudePath','claudeMinVersion','paseoInstallRoot','hookPort','nativeMcpHttpsPort','hiddenTerminal'];
@@ -84,7 +87,7 @@ test('factory and host export contract, read-only phases and retained evidence',
   assert.equal(treeHash(f.spec),initial);
   assert.equal(plan.restore.exportFile.existed,false);
   await f.exp.apply(roundTrip(plan));
-  const hostFile = {sha256:sha(bytes(f.host)),base64:bytes(f.host).toString('base64')};
+  const hostFile = {sha256:sha(bytes(f.host))};
   const expected = {source:'host-settings',values,valuesSha256:sha(JSON.stringify(values)),hostFile,revision:hostFile.sha256};
   assert.deepEqual(await f.api.readSettingsExport(f.spec),expected);
   assert.deepEqual(JSON.parse(bytes(f.evidence)),{version:1,kind:'terminal-chat-settings-export',
@@ -216,12 +219,20 @@ test('reader rejects inconsistent export digest, raw host bytes or revision', as
   writeHost(f.host,{});
   await f.capture();
   const original = JSON.parse(bytes(f.evidence));
+  const objFile = path.join(f.spec.backup,'objects',original.hostFile.sha256+'.bin');
+  const objBytes = bytes(objFile);
   for (const edit of [x=>x.values.hiddenTerminal=true,x=>x.hostFile.base64='',x=>x.revision='missing',x=>delete x.values.hookPort]) {
     const copy = roundTrip(original);
     edit(copy);
     fs.writeFileSync(f.evidence,JSON.stringify(copy));
     await assert.rejects(f.imp.plan(),{code:'SETTINGS_EXPORT_CORRUPT'});
   }
+  fs.writeFileSync(f.evidence,JSON.stringify(original));
+  fs.writeFileSync(objFile,'tampered');
+  await assert.rejects(f.imp.plan(),{code:'SETTINGS_EXPORT_CORRUPT'});
+  fs.unlinkSync(objFile);
+  await assert.rejects(f.imp.plan(),{code:'SETTINGS_EXPORT_CORRUPT'});
+  fs.writeFileSync(objFile,objBytes);
 });
 test('stopped daemon interrupts before touching any path', async t => {
   const f = await setup(t);
@@ -235,17 +246,28 @@ test('stopped daemon interrupts before touching any path', async t => {
 async function updateTransaction(t) {
   const f = await setup(t), {spec,deps,state} = f;
   migrationFields(spec);
+  fs.copyFileSync(spec.oldRuntime,path.join(spec.registry,'terminal-chat-runtime.json'));
+  withoutOwnedGlobalHooks(spec);
+  withPluginsEnabled(spec);
+  const runtime = JSON.parse(bytes(path.join(spec.registry,'terminal-chat-runtime.json')));
   const config = JSON.parse(bytes(spec.config));
-  delete config.agents.providers['terminal-claude'];
+  const rowPath = gitInstallPath(spec,'u1');
+  config.agents.providers['terminal-claude'] = pluginProvider(spec,runtime,rowPath);
   fs.writeFileSync(spec.config,JSON.stringify(config));
-  const row = {id:'terminal-claude-provider',enabled:true,status:'running',installation:{
+  state.pid = 44000;
+  state.createdAt = '2026-11-21T00:00:00.000Z';
+  state.seq = 0;
+  const row = {id:'terminal-claude-provider',path:rowPath,enabled:true,status:'running',installation:{
     identity:{kind:'git',remote:spec.remote,pluginPath:spec.pluginPath},currentRevision:'b'.repeat(40)}};
   Object.assign(deps.pluginCli,{list:async()=>[structuredClone(row)],
     configGet:async key=>({path:key,set:true,value:config.agents.providers}),
+    daemonStatus:async()=>({localDaemon:state.running?'running':'stopped',...(state.running?{pid:state.pid}:{})}),
     disable:async()=>{row.enabled=false;},daemonStop:async()=>{state.running=false;},
-    daemonStart:async()=>{state.running=true;},update:async({ref})=>{row.installation.currentRevision=ref;}});
+    daemonStart:async()=>{state.running=true;state.seq+=1;state.pid=44000+state.seq;state.createdAt='2026-11-21T00:00:'+String(state.seq).padStart(2,'0')+'.000Z';},
+    update:async({ref})=>{row.installation.currentRevision=ref;}});
   deps.pluginRevision = ([p])=>({found:true,kind:p.installation.identity.kind,currentRevision:p.installation.currentRevision,enabled:p.enabled});
   deps.classify = async()=>({items:[],counts:{},blocking:false});
+  deps.processIdentity = pid=>state.running&&pid===state.pid?{pid:state.pid,createdAt:state.createdAt,commandSha256:sha('paseo')}:null;
   writeHost(f.host,{nativeMcpHttpsPort:443,hiddenTerminal:true});
   const done = new Set();
   const {reviewHash} = await migrationPreview(spec,deps);
@@ -300,7 +322,7 @@ for (const target of [exportName,importName]) for (const point of ['before-apply
       assert.deepEqual(bytes(f.host),initial);
     } else {
       assert.deepEqual(await f.step(target).rollback(null,plan),{ok:true,code:'SETTINGS_EXPORT_KEPT'});
-      assert.deepEqual(Buffer.from((await f.api.readSettingsExport(spec)).hostFile.base64,'base64'),initial);
+      assert.deepEqual(loadObject(spec,(await f.api.readSettingsExport(spec)).hostFile.sha256),initial);
     }
   });
 }
@@ -341,9 +363,7 @@ test('recheck drift after staging before rename', async t => {
 for (const [name,raw] of [
   ['extra envelope key','{"version":1,"values":{},"extra":1}'],
   ['null values','{"version":1,"values":null}'],
-  ['missing values','{"version":1}'],
   ['own __proto__','{"version":1,"values":{"__proto__":{"hookPort":1}}}'],
-  ['unknown value key','{"version":1,"values":{"extra":true}}'],
 ]) {
   test('read host with '+name, async t => {
     const f = await setup(t);
@@ -351,7 +371,18 @@ for (const [name,raw] of [
     await f.capture();
     const record = await f.api.readSettingsExport(f.spec);
     assert.deepEqual(record.values,defaults);
-    assert.deepEqual(Buffer.from(record.hostFile.base64,'base64'),Buffer.from(raw));
+    assert.deepEqual(loadObject(f.spec,record.hostFile.sha256),Buffer.from(raw));
+  });
+}
+
+for (const [name,raw] of [
+  ['missing values','{"version":1}'],
+  ['unknown value key','{"version":1,"values":{"extra":true}}'],
+]) {
+  test('reject host with '+name, async t => {
+    const f = await setup(t);
+    writeRawHost(f.host,raw);
+    await assert.rejects(f.exp.plan(),{code:'SETTINGS_EXPORT_INVALID'});
   });
 }
 
@@ -393,7 +424,7 @@ test('unknown host fields stay out of the import journal and rollback restores o
   const f = await setup(t);
   writeHost(f.host,{hookPort:1});
   await f.capture();
-  const raw = '{"version":1,"values":{"hookPort":2,"extra":"private-extension"}}';
+  const raw = '{"version":1,"values":{"hookPort":2},"extra":"private-extension"}';
   writeRawHost(f.host,raw);
   const before = sha(Buffer.from(raw)), plan = await f.imp.plan();
   assert.equal(JSON.stringify(plan).includes(Buffer.from(raw).toString('base64')),false);

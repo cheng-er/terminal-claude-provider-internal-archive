@@ -11,6 +11,7 @@ import {migrationApply, migrationPreview, migrationReviewHash} from '../../deplo
 import {cliStepFactory} from '../../deploy/plugin-migration-cli-steps.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {createLogger,processLogFile} from '../../stage/terminal-chat/logging.mjs';
+import {gitInstallPath, withoutOwnedGlobalHooks} from './plugin-p1-mg3c-world.mjs';
 
 const data = () => import('../../deploy/plugin-migration-data.mjs');
 const factory = () => import('../../deploy/plugin-migration-quiesce-steps.mjs');
@@ -42,6 +43,7 @@ before(async () => {
   assert.equal(preflight.ok,true,JSON.stringify(preflight.blockers));
   const preview = await engine.preview(spec,options);
   assert.equal((await engine.apply(spec,{...options,reviewHash:preview.reviewHash})).ok,true);
+  withoutOwnedGlobalHooks(spec);
   original = fs.readFileSync(spec.config);
   initial = fs.mkdtempSync(path.join(spec.rehearsalRoot,'seed-'));
   Object.assign(spec,{operation:'migrate-plugin',stateRoot:spec.state,protectedPaths:[spec.registry],commit:'a'.repeat(40),remote:'https://example.org/plugin.git',pluginPath:'stage/terminal-chat',liveDirectoryPlugin:path.join(spec.install,'provider')});
@@ -70,14 +72,15 @@ beforeEach(() => {
   spec.legacyHistory={sourceRoot,archiveParent,sourceDigest:sha(source)};
   spec.operation='migrate-plugin';
   clock=150000;rows=blank();token=randomUUID();readonlyCalls=0;
-  state={running:false,row:{id,path:spec.liveDirectoryPlugin,enabled:true,status:'running',installation:{identity:{kind:'directory',path:spec.liveDirectoryPlugin}}}};
+  state={running:false,pid:43000,createdAt:'2026-11-21T00:00:00.000Z',seq:0,row:{id,path:spec.liveDirectoryPlugin,enabled:true,status:'running',installation:{identity:{kind:'directory',path:spec.liveDirectoryPlugin}}}};
   deps={now:()=>clock,sleep:async ms=>{clock+=ms;},inventory:()=>rows,registryGate:()=>({active:[],safe:true}),classify:()=>({items:[],counts:{},blocking:false}),
+    processIdentity:pid=>state.running&&pid===state.pid?{pid:state.pid,createdAt:state.createdAt,commandSha256:sha('paseo')}:null,
     pluginRevision:list=>({found:!!list.length,enabled:list[0]?.enabled??null,kind:list[0]?.installation.identity.kind??null,currentRevision:list[0]?.installation.currentRevision??null,status:list[0]?.status??null}),
-    pluginCli:{daemonStatus:()=>({localDaemon:state.running?'running':'stopped'}),list:()=>state.row?[state.row]:[],
+    pluginCli:{daemonStatus:()=>({localDaemon:state.running?'running':'stopped',...(state.running?{pid:state.pid}:{})}),list:()=>state.row?[state.row]:[],
       configGet:key=>({path:key,set:true,value:read(spec.config).agents.providers}),
-      daemonStart:()=>{readonlyCalls++;state.running=true;},daemonStop:()=>{readonlyCalls++;state.running=false;},
+      daemonStart:()=>{readonlyCalls++;state.running=true;state.seq+=1;state.pid=43000+state.seq;state.createdAt='2026-11-21T00:00:'+String(state.seq).padStart(2,'0')+'.000Z';},daemonStop:()=>{readonlyCalls++;state.running=false;},
       disable:()=>{readonlyCalls++;state.row.enabled=false;},remove:()=>{readonlyCalls++;state.row=null;},
-      install:({ref})=>{readonlyCalls++;state.row={id,enabled:false,status:'disabled',installation:{identity:{kind:'git'},currentRevision:ref}};}}};
+      install:({ref})=>{readonlyCalls++;state.row={id,path:gitInstallPath(spec,'u1'),enabled:false,status:'disabled',installation:{identity:{kind:'git'},currentRevision:ref}};}}};
 });
 async function coordinator(){
   const pid=31001;

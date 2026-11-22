@@ -7,7 +7,9 @@ import test from 'node:test';
 import {fixture} from './test-support.mjs';
 import {tree} from './engine.mjs';
 import {sha} from './platform.mjs';
+import {pluginProvider} from './plugin-migration-activation-contract.mjs';
 import {writeRegistration} from '../stage/terminal-chat/registration.mjs';
+import {gitInstallPath, legacyHistoryInput, withoutOwnedGlobalHooks, withPluginsEnabled} from '../tests/m6/plugin-p1-mg3c-world.mjs';
 
 const api=()=>import('./plugin-migration.mjs');
 const expectedSteps={
@@ -19,6 +21,8 @@ function setup(t,operation='migrate-plugin'){
   const s=fixture(t), root=s.rehearsalRoot;
   const runtime=JSON.parse(fs.readFileSync(s.oldRuntime));
   fs.copyFileSync(s.oldRuntime,path.join(s.registry,'terminal-chat-runtime.json'));
+  withoutOwnedGlobalHooks(s);
+  withPluginsEnabled(s);
   Object.assign(s,{operation,commit:'a'.repeat(40),remote:'https://example.org/plugin.git',pluginPath:'stage/terminal-chat',
     rollbackArtifact:{path:path.join(root,'rollback.bin'),sha256:sha('backup')},protectedPaths:[s.registry],stateRoot:s.state});
   fs.writeFileSync(s.rollbackArtifact.path,'backup');
@@ -28,11 +32,14 @@ function setup(t,operation='migrate-plugin'){
   if(operation==='migrate-plugin'){
     s.liveDirectoryPlugin=row.path;
     fs.mkdirSync(row.path);
+    s.legacyHistory=legacyHistoryInput(s);
     providers['terminal-claude']=provider;
     row.installation={identity:{kind:'directory',path:row.path}};
   }else{
+    row.path=gitInstallPath(s,'u1');
     row.installation={identity:{kind:'git',remote:s.remote,pluginPath:s.pluginPath},currentRevision:'b'.repeat(40)};
     Object.assign(row,{source:'git',remote:s.remote,commit:row.installation.currentRevision});
+    providers['terminal-claude']=pluginProvider(s,runtime,row.path);
   }
   const config=JSON.parse(fs.readFileSync(s.config));
   config.agents.providers=structuredClone(providers);
@@ -54,7 +61,7 @@ function editProviders(s,edit){
   fs.writeFileSync(file,JSON.stringify(config));
 }
 
-for(const [field,bad] of Object.entries({operation:'install',home:'relative',commit:'A'.repeat(40),remote:'git://host',pluginPath:'a/../b',rollbackArtifact:{path:'relative',sha256:'f'.repeat(64)},protectedPaths:['relative'],stateRoot:'state',liveDirectoryPlugin:'provider',evidence:'evidence'})){
+for(const [field,bad] of Object.entries({operation:'install',home:'relative',commit:'A'.repeat(40),remote:'git://host',pluginPath:'a/../b',rollbackArtifact:{path:'relative',sha256:'f'.repeat(64)},protectedPaths:['relative'],stateRoot:'state',liveDirectoryPlugin:'provider',evidence:'evidence',legacyHistory:{sourceRoot:'relative',archiveParent:'relative',sourceDigest:'bad'}})){
   test('invalid migration field '+field,async t=>{
     const {s}=setup(t),{validateMigrationSpec}=await api();
     assert.throws(()=>validateMigrationSpec({...s,[field]:bad}),{code:'MIGRATION_SPEC_INVALID',detail:field});
@@ -128,26 +135,30 @@ test('review binds each observed input and preserves canonical key order',async 
   for(const [key,change] of [
     ['spec',()=>s.commit='e'.repeat(40)],['plugin',()=>row.name='Changed'],['providers',()=>editProviders(s,p=>p.other.label='changed')],
     ['registry',()=>fs.writeFileSync(path.join(s.registry,'marker'),'changed')],['classify',()=>classification.counts.OTHER=0],
-    ['rollbackArtifact',()=>{fs.writeFileSync(s.rollbackArtifact.path,'new');s.rollbackArtifact.sha256=sha('new');}]
+    ['rollbackArtifact',()=>{fs.writeFileSync(s.rollbackArtifact.path,'new');s.rollbackArtifact.sha256=sha('new');}],
+    ['pluginSettings',()=>{const d=path.join(s.home,'plugin-settings','terminal-claude-provider');fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,'runtime.json'),'{}');}],
+    ['legacyHistory',()=>{const m2=JSON.stringify({v:1,entries:[1]});fs.writeFileSync(path.join(s.legacyHistory.sourceRoot,'manifest.json'),m2);s.legacyHistory.sourceDigest=sha(m2);}],
+    ['maintenance',()=>{const mb=Buffer.from('{"v":1}');fs.writeFileSync(path.join(s.stateRoot,'terminal-chat-maintenance.json'),mb);fs.writeFileSync(path.join(s.stateRoot,'terminal-chat-activation.json'),JSON.stringify({v:1,kind:'terminal-chat-activation',markerSha256:sha(mb)}));}]
   ]){
     change();const next=await preview();
     assert.notEqual(next.inputs[key],last.inputs[key],key);
     assert.notEqual(next.reviewHash,last.reviewHash);
     last=next;
   }
-  for(const key of ['source','steps']){
+  for(const key of ['source','steps','globalHooks','pluginsEnabled']){
     assert.ok(Object.hasOwn(last.inputs,key));
-    const changed=key==='source'?sha('other-source'):['changed',...last.steps.slice(1)];
+    const changed=key==='source'?sha('other-source'):key==='steps'?['changed',...last.steps.slice(1)]:key==='globalHooks'?sha('other-hooks'):false;
     assert.notEqual(last.reviewHash,m.migrationReviewHash({...last.inputs,[key]:changed}));
   }
   assert.equal(m.migrationReviewHash({b:1,a:{y:0,x:1}}),sha('{"a":{"x":1,"y":0},"b":1}'));
 });
 test('migration CLI dispatch preserves legacy apply routing',t=>{
   const {s}=setup(t),file=path.join(s.state,'spec.json');
-  for(const [phase,expected] of [['preflight','MIGRATION_NOT_WIRED'],['preview','MIGRATION_NOT_WIRED'],['apply','MIGRATION_NOT_WIRED'],['verify','MIGRATION_NOT_WIRED'],['rollback','MIGRATION_PHASE_NOT_IMPLEMENTED'],['future','MIGRATION_PHASE_NOT_IMPLEMENTED'],['legacy','MISSING_PREVIEW']]){
+  for(const [phase,expected] of [['apply-missing-hash','MIGRATION_REVIEW_HASH_REQUIRED'],['rollback','MIGRATION_PHASE_NOT_IMPLEMENTED'],['future','MIGRATION_PHASE_NOT_IMPLEMENTED'],['legacy','MISSING_PREVIEW']]){
     if(phase==='legacy')delete s.operation;
     fs.writeFileSync(file,JSON.stringify(s));
-    const r=spawnSync(process.execPath,[path.join(import.meta.dirname,'terminal-chat-deploy.mjs'),phase==='legacy'?'apply':phase,'--apply','--rehearsal','--spec',file],{encoding:'utf8',windowsHide:true});
+    const cmd=phase==='legacy'||phase==='apply-missing-hash'?'apply':phase;
+    const r=spawnSync(process.execPath,[path.join(import.meta.dirname,'terminal-chat-deploy.mjs'),cmd,'--apply','--rehearsal','--spec',file],{encoding:'utf8',windowsHide:true});
     assert.equal(r.status,2);
     assert.match(r.stderr,new RegExp(expected));
   }

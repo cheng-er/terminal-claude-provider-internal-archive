@@ -199,7 +199,7 @@ function globalHookEntry(s,hook,event,runtime,commands){
   }
   return null;
 }
-function globalHookPlan(s,settings,runtime,manifest){
+export function globalHookPlan(s,settings,runtime,manifest){
   const registryRuntime=path.join(s.registry,'terminal-chat-runtime.json');
   const legacyCommand=manifest?.owned?.command;
   // Match the v1 manifest and the exact r4 rewrite of its runtime argument.

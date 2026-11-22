@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {noLinks} from './engine.mjs';
 import {migrationReviewHash} from './plugin-migration.mjs';
+import {loadObject, storeObject} from './plugin-migration-data.mjs';
 import {fail, sha} from './platform.mjs';
 
 export const SETTINGS_KEYS = Object.freeze([
@@ -95,8 +96,13 @@ function normalizeValues(input, code) {
 }
 
 function hostValues(row, code) {
-  if (!object(row) || row.version !== 1) fail(code);
-  return normalizeValues(row.values ?? {},code);
+  if (!object(row) || row.version !== 1 || !Object.hasOwn(row,'values')) fail(code);
+  const values = row.values === null ? {} : row.values;
+  if (!object(values)) fail(code);
+  for (const key of Object.keys(values)) {
+    if (!SETTINGS_KEYS.includes(key) && key !== '__proto__') fail(code);
+  }
+  return normalizeValues(values,code);
 }
 
 function windowsPathKey(value) {
@@ -110,7 +116,7 @@ function sourceRecord(spec) {
   if (host !== null) {
     values = hostValues(parse(host,invalid),invalid);
     sourceSha256 = sha(host);
-    hostFile = {sha256:sourceSha256,base64:host.toString('base64')};
+    hostFile = {sha256:sourceSha256};
   } else {
     const bytes = read(runtimePath(spec),invalid,limit,'SETTINGS_EXPORT_TOO_LARGE');
     const runtime = parse(bytes,invalid);
@@ -127,7 +133,7 @@ function sourceRecord(spec) {
   const record = {version:1,kind:'terminal-chat-settings-export',operation:spec.operation,
     source:hostFile?'host-settings':'runtime-derived',settingsId:'runtime',schemaVersion:1,
     values,valuesSha256:sha(encode(values)),hostFile,revision:hostFile?.sha256 ?? 'missing'};
-  return {record,sourceSha256};
+  return {record,sourceSha256,hostBytes:host};
 }
 
 export function readSettingsExport(spec) {
@@ -138,10 +144,11 @@ export function readSettingsExport(spec) {
   const values = normalizeValues(row.values,corrupt);
   if (!isDeepStrictEqual(row.values,values) || sha(encode(values)) !== valuesSha256) fail(corrupt);
   if (source === 'host-settings') {
-    if (!object(hostFile) || typeof hostFile.base64 !== 'string') fail(corrupt);
-    const data = Buffer.from(hostFile.base64,'base64');
-    if (data.length > limit || data.toString('base64') !== hostFile.base64 || sha(data) !== revision ||
-        revision !== hostFile.sha256 || !isDeepStrictEqual(hostValues(parse(data,corrupt),corrupt),values)) fail(corrupt);
+    if (!object(hostFile) || Object.keys(hostFile).length !== 1 || typeof hostFile.sha256 !== 'string' || hostFile.sha256 !== revision) fail(corrupt);
+    let data;
+    try { data = loadObject(spec,hostFile.sha256); }
+    catch { fail(corrupt); }
+    if (data.length > limit || !isDeepStrictEqual(hostValues(parse(data,corrupt),corrupt),values)) fail(corrupt);
   } else if (source !== 'runtime-derived' || hostFile !== null || revision !== 'missing') fail(corrupt);
   return {source,values,valuesSha256,hostFile,revision};
 }
@@ -177,7 +184,16 @@ function replace(file, beforeSha, target, drift, max) {
 
 function exportStep(spec) {
   const file = exportPath(spec);
-  const final = ({summary}) => result(hash(read(file,exportDrift,limit*3)) === summary.targetSha256,exportDrift);
+  function hasBackup(summary) {
+    if (summary.source !== 'host-settings') return true;
+    try {
+      loadObject(spec,summary.hostFileSha256);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const final = ({summary}) => result(hash(read(file,exportDrift,limit*3)) === summary.targetSha256 && hasBackup(summary),exportDrift);
   function sourceMatches(summary) {
     const host = read(hostPath(spec),exportDrift);
     if (summary.source === 'host-settings') return hash(host) === summary.sourceSha256;
@@ -193,8 +209,18 @@ function exportStep(spec) {
     },
     apply({summary,restore}) {
       if (!sourceMatches(summary)) return result(false,exportDrift);
-      const {record,sourceSha256} = sourceRecord(spec), target = encode(record);
+      const {record,sourceSha256,hostBytes} = sourceRecord(spec), target = encode(record);
       if (sourceSha256 !== summary.sourceSha256 || sha(target) !== summary.targetSha256) return result(false,exportDrift);
+      if (summary.source === 'host-settings') {
+        try {
+          if (storeObject(spec,hostBytes) !== summary.hostFileSha256) return result(false,exportDrift);
+        } catch (error) {
+          if (error.code === 'BACKUP_CORRUPT' || error.code === 'LINK_FORBIDDEN' || error.code === 'NON_REGULAR_FILE') {
+            return result(false,exportDrift);
+          }
+          throw error;
+        }
+      }
       const write = replace(file,restore.exportFile.sha256,target,exportDrift,limit*3);
       return write.ok ? {journal:{sha256:summary.targetSha256}} : write;
     },
@@ -208,7 +234,13 @@ function importTarget(spec) {
   const {hostFile,values} = readSettingsExport(spec);
   const clearedKeys = RETIRED_SETTINGS_KEYS.filter(k => values[k] !== null);
   for (const key of clearedKeys) values[key] = null;
-  const target = hostFile && !clearedKeys.length ? Buffer.from(hostFile.base64,'base64') : encode({version:1,values});
+  let target;
+  if (hostFile && !clearedKeys.length) {
+    try { target = loadObject(spec,hostFile.sha256); }
+    catch { fail(corrupt); }
+  } else {
+    target = encode({version:1,values});
+  }
   return {target,clearedKeys};
 }
 
@@ -220,11 +252,6 @@ function settingsSnapshot(before) {
     Object.keys(row.values ?? {}).every(k => SETTINGS_KEYS.includes(k));
   if (known && before.equals(encode(row))) return {existed:true,base64:before.toString('base64')};
   return {existed:true,sha256:sha(before)};
-}
-
-function backupPath(spec, snapshot, beforeSha) {
-  if (snapshot.sha256 !== beforeSha || !/^[a-f0-9]{64}$/.test(beforeSha)) fail(importDrift);
-  return path.join(spec.backup,'objects',beforeSha+'.bin');
 }
 
 function importStep(spec) {
@@ -241,13 +268,21 @@ function importStep(spec) {
       const {target} = importTarget(spec);
       if (sha(target) !== summary.targetSha256) return result(false,corrupt);
       if (Object.hasOwn(restore.settingsFile,'sha256')) {
-        const backup = backupPath(spec,restore.settingsFile,summary.beforeSha256);
-        const current = read(file,importDrift);
-        if (hash(current) === summary.beforeSha256) {
-          const saved = replace(backup,null,current,importDrift,limit);
-          if (!saved.ok) return saved;
-        } else if (hash(current) !== summary.targetSha256 || hash(read(backup,importDrift)) !== summary.beforeSha256) {
+        if (restore.settingsFile.sha256 !== summary.beforeSha256 || !/^[a-f0-9]{64}$/.test(summary.beforeSha256)) {
           return result(false,importDrift);
+        }
+        const current = read(file,importDrift);
+        try {
+          if (hash(current) === summary.beforeSha256) {
+            if (storeObject(spec,current) !== summary.beforeSha256) return result(false,importDrift);
+          } else if (hash(current) !== summary.targetSha256 || sha(loadObject(spec,summary.beforeSha256)) !== summary.beforeSha256) {
+            return result(false,importDrift);
+          }
+        } catch (error) {
+          if (error.code === 'BACKUP_CORRUPT' || error.code === 'LINK_FORBIDDEN' || error.code === 'NON_REGULAR_FILE') {
+            return result(false,importDrift);
+          }
+          throw error;
         }
       }
       const write = replace(file,summary.beforeSha256,target,importDrift,limit);
@@ -256,8 +291,8 @@ function importStep(spec) {
     verify({summary,restore}) {
       const code = 'SETTINGS_IMPORT_READBACK_MISMATCH';
       if (Object.hasOwn(restore.settingsFile,'sha256') && summary.beforeSha256 !== summary.targetSha256) {
-        const backup = backupPath(spec,restore.settingsFile,summary.beforeSha256);
-        if (hash(read(backup,code)) !== summary.beforeSha256) return result(false,code);
+        try { loadObject(spec,summary.beforeSha256); }
+        catch { return result(false,code); }
       }
       return result(hash(read(file,code)) === summary.targetSha256,code);
     },
@@ -265,9 +300,14 @@ function importStep(spec) {
       const {existed,base64} = restore.settingsFile;
       let before = null;
       if (Object.hasOwn(restore.settingsFile,'sha256')) {
-        const backup = backupPath(spec,restore.settingsFile,summary.beforeSha256);
         if (hash(read(file,importDrift)) === summary.beforeSha256) return result(true);
-        before = read(backup,importDrift);
+        try { before = loadObject(spec,summary.beforeSha256); }
+        catch (error) {
+          if (error.code === 'BACKUP_CORRUPT' || error.code === 'LINK_FORBIDDEN' || error.code === 'NON_REGULAR_FILE') {
+            return result(false,importDrift);
+          }
+          throw error;
+        }
       } else if (existed) {
         before = Buffer.from(base64,'base64');
       }

@@ -5,7 +5,9 @@ import test from 'node:test';
 import {fixture} from '../../deploy/test-support.mjs';
 import {desiredProvider} from '../../deploy/engine.mjs';
 import {fail,sha} from '../../deploy/platform.mjs';
+import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
 import * as m from '../../deploy/plugin-migration.mjs';
+import {gitInstallPath, legacyHistoryInput, withoutOwnedGlobalHooks, withPluginsEnabled} from './plugin-p1-mg3c-world.mjs';
 
 const id='terminal-claude-provider';
 const migrate='migrate-plugin', update='update-plugin';
@@ -24,23 +26,27 @@ function setup(t,operation=migrate){
     rollbackArtifact:{path:path.join(spec.evidence,'backup.bin'),sha256:sha('backup')}});
   fs.writeFileSync(spec.rollbackArtifact.path,'backup');
   fs.copyFileSync(spec.oldRuntime,path.join(spec.registry,'terminal-chat-runtime.json'));
+  withoutOwnedGlobalHooks(spec);
+  withPluginsEnabled(spec);
+  const runtime=JSON.parse(fs.readFileSync(spec.oldRuntime));
   const config=JSON.parse(fs.readFileSync(spec.config)), providers=config.agents.providers;
-  const state={running:true,wrongRevision:false};
-  const git=ref=>({id,enabled:false,status:'disabled',installation:{identity:{kind:'git',remote:spec.remote,pluginPath:spec.pluginPath},currentRevision:ref}});
+  const state={running:true,wrongRevision:false,pid:42000,createdAt:'2026-11-21T00:00:00.000Z',seq:0};
+  const git=(ref,uuid='u2')=>({id,path:gitInstallPath(spec,uuid),enabled:false,status:'disabled',installation:{identity:{kind:'git',remote:spec.remote,pluginPath:spec.pluginPath},currentRevision:ref}});
   if(operation===migrate){
     spec.liveDirectoryPlugin=path.join(spec.install,'provider');
     fs.mkdirSync(spec.liveDirectoryPlugin);
-    providers['terminal-claude']=desiredProvider(spec,JSON.parse(fs.readFileSync(spec.oldRuntime)));
+    spec.legacyHistory=legacyHistoryInput(spec);
+    providers['terminal-claude']=desiredProvider(spec,runtime);
     state.row={id,path:spec.liveDirectoryPlugin,enabled:true,status:'running',installation:{identity:{kind:'directory',path:spec.liveDirectoryPlugin}}};
   }else{
-    state.row={...git('b'.repeat(40)),enabled:true,status:'running'};
-    delete providers['terminal-claude'];
+    state.row={...git('b'.repeat(40),'u1'),enabled:true,status:'running'};
+    providers['terminal-claude']=pluginProvider(spec,runtime,state.row.path);
   }
   fs.writeFileSync(spec.config,JSON.stringify(config));
   const calls=[],methods={
     list:()=>structuredClone(state.row?[state.row]:[]),
-    daemonStatus:()=>({localDaemon:state.running?'running':'stopped'}),
-    daemonStart:()=>{state.running=true;},daemonStop:()=>{state.running=false;},
+    daemonStatus:()=>({localDaemon:state.running?'running':'stopped',...(state.running?{pid:state.pid}:{})}),
+    daemonStart:()=>{state.running=true;state.seq+=1;state.pid=42000+state.seq;state.createdAt='2026-11-21T00:00:'+String(state.seq).padStart(2,'0')+'.000Z';},daemonStop:()=>{state.running=false;},
     remove:()=>{assert.ok(state.row);state.row=null;},
     disable:()=>{state.row.enabled=false;},enable:()=>{state.row.enabled=true;},
     install:({ref})=>{assert.equal(state.row,null);state.row=git(state.wrongRevision?'0'.repeat(40):ref);},
@@ -56,7 +62,8 @@ function setup(t,operation=migrate){
   const deps={pluginCli,pluginRevision:list=>{
     const row=list.find(p=>p.id===id);
     return {found:!!row,enabled:row?.enabled??null,status:row?.status??null,kind:row?.installation.identity.kind??null,currentRevision:row?.installation.currentRevision??null};
-  },classify:async()=>({items:[],counts:{},blocking:false})};
+  },classify:async()=>({items:[],counts:{},blocking:false}),
+    processIdentity:pid=>state.running&&pid===state.pid?{pid:state.pid,createdAt:state.createdAt,commandSha256:sha('paseo')}:null};
   const data=new Set(), trace=[];
   const fake=name=>({name,plan:()=>({summary:{name},digest:m.migrationReviewHash({name})}),
     apply:()=>{data.add(name);return {journal:{name}};},verify:()=>({ok:data.has(name),code:'DATA_MISSING'}),
@@ -158,8 +165,11 @@ test('final checks detect drift, independent revision readback and journal tampe
   const f=setup(t),{apply,verify}=await f.prepare();
   await assert.rejects(verify(),{code:'MIGRATION_NOT_APPLIED'});
   await apply();
+  const runningId={pid:f.state.pid,createdAt:f.state.createdAt};
   f.state.running=true;
-  await assert.rejects(verify(),{code:'MIGRATION_DAEMON_STATE_MISMATCH'});
+  await assert.rejects(verify(),{code:'MANAGEMENT_DAEMON_STILL_RUNNING'});
+  f.state.pid=runningId.pid+100;f.state.createdAt='2026-11-21T01:00:00.000Z';
+  assert.deepEqual(await verify(),{ok:true});
   f.state.running=false;
   f.controls.after=(name,method)=>{if(name==='commit-activation'&&method==='final')f.state.row.installation.currentRevision='c'.repeat(40);};
   await assert.rejects(verify(),{code:'MIGRATION_REVISION_MISMATCH'});
@@ -197,6 +207,7 @@ test('CLI step preconditions, idempotence and rollback',async t=>{
       await assert.rejects(step.plan());f.state.row.installation.identity.path=f.spec.liveDirectoryPlugin;
     }
     if(name==='update-git-plugin')f.state.row.installation.currentRevision='b'.repeat(40);
+    if(name==='stop-management-daemon')f.state.running=true;
     const plan=await step.plan(),{journal}=await step.apply(plan);
     const writes=f.calls.filter(k=>!['list','daemonStatus'].includes(k)).length;
     await step.apply(plan);

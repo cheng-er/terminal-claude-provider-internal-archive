@@ -4,8 +4,11 @@ import {isDeepStrictEqual} from 'node:util';
 import {directProcessIdentity} from '../stage/terminal-chat/direct-mcp.mjs';
 import {atomicJson} from '../stage/terminal-chat/registration.mjs';
 import {cliStepFactory} from './plugin-migration-cli-steps.mjs';
-import {checkBridgeNode, cliCheck, desiredProvider, noLinks, registryGate, sourceCheck, tree, validate} from './engine.mjs';
-import {fail,sha} from './platform.mjs';
+import {activationPermitFile, maintenanceInProgress, pluginInstallPath, pluginProvider} from './plugin-migration-activation-contract.mjs';
+import {maintenanceMarkerFile, readOrdinary} from './plugin-migration-data.mjs';
+import {createLegacyFreezeStep} from './plugin-migration-steps.mjs';
+import {checkBridgeNode, cliCheck, desiredProvider, globalHookPlan, noLinks, registryGate, sourceCheck, tree, validate} from './engine.mjs';
+import {canonicalPath, fail, sha} from './platform.mjs';
 
 const migrate='migrate-plugin', update='update-plugin';
 const beforeSwitch=['export-settings','disable-old-plugin','stop-daemon','verify-writers-exited','snapshot-and-mark-maintenance'];
@@ -40,9 +43,23 @@ function prepare(spec){
   if(s.operation===migrate){
     if(!absolute(s.liveDirectoryPlugin))invalid('liveDirectoryPlugin');
     s.liveDirectoryPlugin=path.normalize(s.liveDirectoryPlugin);
-  }else if(Object.hasOwn(s,'liveDirectoryPlugin'))invalid('liveDirectoryPlugin');
+    if(!object(s.legacyHistory))invalid('legacyHistory');
+    const historyKeys=Object.keys(s.legacyHistory);
+    if(historyKeys.length!==3||!['sourceRoot','archiveParent','sourceDigest'].every(k=>Object.hasOwn(s.legacyHistory,k))||
+      !absolute(s.legacyHistory.sourceRoot)||!absolute(s.legacyHistory.archiveParent)||
+      typeof s.legacyHistory.sourceDigest!=='string'||!/^[0-9a-f]{64}$/.test(s.legacyHistory.sourceDigest))invalid('legacyHistory');
+    s.legacyHistory={
+      sourceRoot:path.normalize(s.legacyHistory.sourceRoot),
+      archiveParent:path.normalize(s.legacyHistory.archiveParent),
+      sourceDigest:s.legacyHistory.sourceDigest
+    };
+  }else{
+    if(Object.hasOwn(s,'liveDirectoryPlugin'))invalid('liveDirectoryPlugin');
+    if(Object.hasOwn(s,'legacyHistory'))invalid('legacyHistory');
+  }
   const readOnly=[...paths.filter(k=>k!=='evidence').map(k=>s[k]),...s.protectedPaths,s.rollbackArtifact.path];
   if(s.liveDirectoryPlugin)readOnly.push(s.liveDirectoryPlugin);
+  if(s.legacyHistory)readOnly.push(s.legacyHistory.sourceRoot,s.legacyHistory.archiveParent);
   const reports=['migration-preflight.json','migration-preview.json','migration-transaction.json','migration.lock'].map(name=>path.join(s.evidence,name));
   if(readOnly.some(p=>reports.some(file=>inside(p,file)||inside(file,p))))invalid('evidence');
   try{
@@ -109,10 +126,12 @@ async function preflight(spec,deps,persist){
     observed.classify=migrationReviewHash(result);
     if(result.blocking)block('MAINTENANCE_DATA_BLOCKING',result.counts);
   });
+  let pluginRow=null;
   await check(async()=>{
     const list=await deps.pluginCli.list();
     const matches=list.filter(p=>p.id==='terminal-claude-provider');
     const row=matches.length===1?matches[0]:null, install=row?.installation, identity=install?.identity;
+    pluginRow=row;
     observed.plugin=migrationReviewHash(row);
     observed.revision={found:!!row,enabled:row?.enabled??null,status:row?.status??null,kind:identity?.kind??null,currentRevision:install?.currentRevision??null};
     if(s.operation===migrate){
@@ -122,6 +141,53 @@ async function preflight(spec,deps,persist){
       if(install?.currentRevision===s.commit)block('PLUGIN_ALREADY_AT_COMMIT','no-op');
     }
   });
+  await check(()=>{
+    const readOptJson=file=>{
+      noLinks(file);
+      if(!fs.statSync(file,{throwIfNoEntry:false}))return {};
+      return JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+    };
+    const settings=readOptJson(s.settings);
+    const runtimeFile=path.join(s.registry,'terminal-chat-runtime.json');
+    noLinks(runtimeFile);
+    const runtime=JSON.parse(fs.readFileSync(runtimeFile,'utf8'));
+    const manifest=readOptJson(s.legacyManifest);
+    const plan=globalHookPlan(s,settings,runtime,manifest);
+    observed.globalHooks=migrationReviewHash(plan);
+    if(plan.state==='present')block('GLOBAL_HOOKS_PRESENT');
+  });
+  await check(()=>{
+    const runtimeFile=path.join(s.registry,'terminal-chat-runtime.json');
+    noLinks(runtimeFile);
+    const runtime=JSON.parse(fs.readFileSync(runtimeFile,'utf8'));
+    let endpoint;
+    try{endpoint=new URL(runtime?.url);}catch{endpoint=null;}
+    if(typeof runtime?.registry!=='string'||canonicalPath(runtime.registry)!==canonicalPath(s.registry)||
+      !endpoint||endpoint.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(endpoint.hostname)||
+      endpoint.username||endpoint.password||endpoint.search||endpoint.hash){
+      block('HOME_BINDING_MISMATCH');
+    }
+  });
+  await check(()=>{
+    const dir=path.join(s.home,'plugin-settings','terminal-claude-provider');
+    noLinks(dir);
+    observed.pluginSettings=fs.statSync(dir,{throwIfNoEntry:false})?migrationReviewHash(tree(dir)):null;
+  });
+  await check(async()=>{
+    if(s.operation===migrate){
+      const plan=await createLegacyFreezeStep(s.legacyHistory).plan();
+      if(!plan.ok){block(plan.code);return;}
+      observed.legacyHistory=migrationReviewHash(plan.summary);
+    }else{
+      observed.legacyHistory=null;
+    }
+  });
+  await check(()=>{
+    if(maintenanceInProgress(s))block('MAINTENANCE_IN_PROGRESS');
+    const marker=readOrdinary(maintenanceMarkerFile(s));
+    const permit=readOrdinary(activationPermitFile(s));
+    observed.maintenance={marker:marker===null?null:sha(marker),permit:permit===null?null:sha(permit)};
+  });
   let providerNames;
   await check(()=>{
     const file=path.join(s.home,'config.json');
@@ -129,16 +195,19 @@ async function preflight(spec,deps,persist){
     const bytes=fs.readFileSync(file);
     observed.configSha256=sha(bytes);
     const config=JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,''));
+    observed.pluginsEnabled=config.pluginsEnabled??null;
+    if(config.pluginsEnabled!==true)block('PLUGINS_NOT_ENABLED');
     const providers=config.agents?.providers===undefined?{}:config.agents.providers;
     if(!object(providers)){block('PROVIDER_OVERRIDE_DRIFT');return;}
     providerNames=Object.keys(providers).sort();
     observed.providers=migrationReviewHash(providers);
+    const runtimeFile=path.join(s.registry,'terminal-chat-runtime.json');
+    noLinks(runtimeFile);
+    const runtime=JSON.parse(fs.readFileSync(runtimeFile,'utf8'));
     if(s.operation===update){
-      if(Object.hasOwn(providers,'terminal-claude'))block('PROVIDER_OVERRIDE_DRIFT');
+      const installPath=pluginInstallPath(s,pluginRow);
+      if(!isDeepStrictEqual(providers['terminal-claude'],pluginProvider(s,runtime,installPath)))block('PROVIDER_OVERRIDE_DRIFT');
     }else{
-      const runtimeFile=path.join(s.registry,'terminal-chat-runtime.json');
-      noLinks(runtimeFile);
-      const runtime=JSON.parse(fs.readFileSync(runtimeFile,'utf8'));
       if(!isDeepStrictEqual(providers['terminal-claude'],desiredProvider(s,runtime)))block('PROVIDER_OVERRIDE_DRIFT');
     }
   });
@@ -266,6 +335,7 @@ function serializablePlan(result){
 async function runStep(row,step,save,readPlan){
   if(row.state==='pending'){
     row.plan=serializablePlan(checked(await step.plan()));
+    row.code=null;
   }else{
     if(!['applying','applied'].includes(row.state)||!row.plan)fail('MIGRATION_JOURNAL_INCOMPLETE');
     if((await step.verify(readPlan())).ok){
@@ -318,8 +388,10 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
       try{await runStep(row,resolveStep(row.name,context,stepFactory),save,readPlan);}
       catch(error){
         if(error?.code==='MIGRATION_PLAN_NOT_SERIALIZABLE')throw error;
-        if(projectError(error)){row.state='failed';row.code=error.code;tx.status='failed';}
-        else tx.status='interrupted';
+        if(projectError(error)){
+          if(row.state==='pending'){row.plan=null;row.code=error.code;tx.status='interrupted';}
+          else{row.state='failed';row.code=error.code;tx.status='failed';}
+        }else tx.status='interrupted';
         await save();
         throw error;
       }

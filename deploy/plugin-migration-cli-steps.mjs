@@ -32,19 +32,66 @@ export function cliStepFactory(name,{spec,deps}){
     },...(final?{final:verify}:{})};
   }
   const requireGit=row=>{if(row.kind!=='git'||!row.currentRevision)fail('PLUGIN_STATE_UNEXPECTED');};
+  const daemonIdentity=status=>{
+    const pid=status?.pid;
+    const identity=Number.isSafeInteger(pid)&&pid>0?deps.processIdentity(pid):null;
+    if(!identity)fail('MANAGEMENT_DAEMON_IDENTITY_UNAVAILABLE');
+    return {pid:identity.pid,createdAt:identity.createdAt};
+  };
   switch(name){
     case 'disable-old-plugin':
       return step({read:revision,check:row=>{if(!row.found)fail('PLUGIN_STATE_UNEXPECTED');},
         reached:row=>row.found&&row.enabled===false,change:()=>cli.disable(),
         undo:row=>row.enabled?cli.enable():undefined,code:'PLUGIN_STATE_UNEXPECTED'});
     case 'stop-daemon':
+      return step({read:daemon,reached:row=>row.localDaemon==='stopped',
+        change:()=>cli.daemonStop(),undo:()=>cli.daemonStart(),
+        code:'MIGRATION_DAEMON_STATE_MISMATCH',final:false});
     case 'start-management-daemon':
-    case 'stop-management-daemon':{
-      const start=name==='start-management-daemon';
-      return step({read:daemon,reached:row=>row.localDaemon===(start?'running':'stopped'),
-        change:()=>start?cli.daemonStart():cli.daemonStop(),undo:()=>start?cli.daemonStop():cli.daemonStart(),
-        code:'MIGRATION_DAEMON_STATE_MISMATCH',final:name==='stop-management-daemon'});
-    }
+      return {
+        name,
+        async plan(){
+          const summary=await daemon();
+          return {summary,digest:migrationReviewHash(summary)};
+        },
+        async apply({summary}){
+          const current=await daemon();
+          if(current.localDaemon!=='running')await cli.daemonStart();
+          const managementDaemon=daemonIdentity(await cli.daemonStatus());
+          return {journal:{...summary,managementDaemon}};
+        },
+        verify:async()=>(await daemon()).localDaemon==='running'?success():{ok:false,code:'MIGRATION_DAEMON_STATE_MISMATCH'},
+        async rollback(){
+          await cli.daemonStop();
+          return success();
+        }
+      };
+    case 'stop-management-daemon':
+      return {
+        name,
+        async plan(){
+          const status=await cli.daemonStatus();
+          if(status?.localDaemon!=='running')fail('MANAGEMENT_DAEMON_IDENTITY_UNAVAILABLE');
+          const summary={localDaemon:'running',managementDaemon:daemonIdentity(status)};
+          return {summary,digest:migrationReviewHash(summary)};
+        },
+        async apply({summary}){
+          const current=await daemon();
+          if(current.localDaemon!=='stopped')await cli.daemonStop();
+          return {journal:summary};
+        },
+        verify:async()=>(await daemon()).localDaemon==='stopped'?success():{ok:false,code:'MIGRATION_DAEMON_STATE_MISMATCH'},
+        async final(planResult){
+          const expected=planResult?.summary?.managementDaemon;
+          const current=expected?deps.processIdentity(expected.pid):null;
+          if(!current||current.createdAt!==expected.createdAt)return success();
+          return {ok:false,code:'MANAGEMENT_DAEMON_STILL_RUNNING'};
+        },
+        async rollback(){
+          await cli.daemonStart();
+          return success();
+        }
+      };
     case 'remove-directory-plugin':
       return step({async read(){
         const row=await list();
