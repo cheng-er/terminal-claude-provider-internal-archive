@@ -20,19 +20,14 @@ const STATUS_CODES = {
   artifactMissing: 'TERMINAL_CHAT_ARTIFACT_MISSING',
 } as const;
 
-const REQUIRED_ARTIFACTS: ReadonlyArray<readonly [string, string]> = [
+const PATH_SPAWNED_OR_READ_ARTIFACTS: ReadonlyArray<readonly [string, string]> = [
   ['bridge.mjs', '桥接入口'],
-  ['managed-bridge.mjs', '受管桥接模块'],
   ['managed-boot.mjs', '协调器引导程序'],
   ['coordinator.mjs', '协调器入口'],
-  ['managed-owner.mjs', '受管会话所有者'],
   ['managed-launcher.mjs', '受管终端启动器'],
-  ['managed-contract.mjs', '受管模型契约'],
   ['model-manifest-probe.mjs', '模型清单探针'],
   ['hook/register.mjs', '会话登记钩子'],
   ['hook/notify.mjs', '权限通知钩子'],
-  ['sdk.mjs', 'SDK 加载器'],
-  ['sdk-artifact.mjs', 'SDK 工件校验器'],
   ['sdk/manifest.json', 'SDK 工件清单'],
   ['package-lock.json', 'SDK 锁文件'],
 ];
@@ -41,6 +36,24 @@ function isRegularFile(file: string): boolean {
   try {
     const stat = fs.lstatSync(file);
     return !stat.isSymbolicLink() && stat.isFile();
+  } catch {
+    return false;
+  }
+}
+
+function hasValidSdkManifestEntries(manifestFile: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const entries: unknown = 'entries' in parsed ? parsed.entries : null;
+    if (!Array.isArray(entries) || entries.length === 0) return false;
+    const sdkDir = path.dirname(manifestFile);
+    return entries.every((entry: unknown) => {
+      if (typeof entry !== 'string' || !entry || path.isAbsolute(entry)) return false;
+      const resolved = path.resolve(sdkDir, entry);
+      const inside = path.relative(sdkDir, resolved);
+      return !inside.startsWith('..') && !path.isAbsolute(inside) && isRegularFile(resolved);
+    });
   } catch {
     return false;
   }
@@ -112,9 +125,13 @@ export default function contribute(server) {
       if (!isDirectory(trusted.registry)) {
         return {available: false, diagnostic: `受信登记目录不存在（${STATUS_CODES.registryMissing}）`};
       }
-      for (const [relative, category] of REQUIRED_ARTIFACTS) {
-        if (!isRegularFile(path.join(trusted.pluginRoot, relative))) {
+      for (const [relative, category] of PATH_SPAWNED_OR_READ_ARTIFACTS) {
+        const file = path.join(trusted.pluginRoot, relative);
+        if (!isRegularFile(file)) {
           return {available: false, diagnostic: `插件运行时工件缺失或不可用：${category}（${STATUS_CODES.artifactMissing}）`};
+        }
+        if (relative === 'sdk/manifest.json' && !hasValidSdkManifestEntries(file)) {
+          return {available: false, diagnostic: `插件运行时工件缺失或不可用：SDK 入口（${STATUS_CODES.artifactMissing}）`};
         }
       }
       return {available: true, diagnostic: '就绪'};

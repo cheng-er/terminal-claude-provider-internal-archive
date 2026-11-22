@@ -15,7 +15,7 @@ while ($at) {
 const cache = new Map();
 
 function keyOf(file) {
-  return process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
+  return path.resolve(file);
 }
 
 function ancestors(file) {
@@ -62,7 +62,8 @@ export function resetTrustedPathCache() {
 
 export function assertNoReparsePoint(file, {check = runPowerShell, stat = defaultStat, store = cache} = {}) {
   if (process.platform !== 'win32') return;
-  const chain = ancestors(file);
+  const resolved = path.resolve(file);
+  const chain = ancestors(resolved);
   let hit = true;
   for (const entry of chain) {
     const cached = store.get(keyOf(entry));
@@ -73,20 +74,18 @@ export function assertNoReparsePoint(file, {check = runPowerShell, stat = defaul
     }
   }
   if (hit) return;
+  const pre = chain.map(entry => [keyOf(entry), stat(entry)]);
   try {
-    check(file);
+    check(resolved);
   } catch (error) {
-    for (const entry of chain) store.delete(keyOf(entry));
+    for (const [key] of pre) store.delete(key);
     throw error;
   }
-  const snapshots = [];
-  for (const entry of chain) {
-    const current = stat(entry);
-    if (!current) {
-      for (const item of chain) store.delete(keyOf(item));
-      return;
-    }
-    snapshots.push([keyOf(entry), current]);
+  const post = chain.map(entry => stat(entry));
+  const unchanged = pre.every(([, snapshot], index) => sameSnapshot(snapshot, post[index]));
+  if (!unchanged) {
+    for (const [key] of pre) store.delete(key);
+    return;
   }
-  for (const [key, current] of snapshots) store.set(key, current);
+  for (const [key, snapshot] of pre) store.set(key, snapshot);
 }
