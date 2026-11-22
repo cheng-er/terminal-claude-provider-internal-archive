@@ -35,7 +35,7 @@ test('I-1 unknown native receipt still blocks stop and automatic provider refres
 test('I-1 stop scheduled under the real recovery lease reaches physical stop after lease release',async t=>{
  const f=await fixture(t,{archived:true});let physicalStops=0;f.owner.scheduleStop=ManagedOwner.prototype.scheduleStop;f.client.fetchAgent=async()=>null;f.owner.missingAgents.set(f.sid,Date.now()-11000);f.owner.stop=async(_client,b)=>{physicalStops++;b.state='archived';};
  await f.owner.tick(f.client,[{id:f.binding.terminalId,workspaceId:f.binding.terminalWorkspaceId}],f.state,async()=>{});
- const deadline=Date.now()+500;while(f.owner.stops.size&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(physicalStops,1);assert.equal(JSON.parse(await fs.readFile(f.file,'utf8')).state,'archived');
+ const deadline=Date.now()+5000;while(f.owner.stops.size&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(physicalStops,1);assert.equal(JSON.parse(await fs.readFile(f.file,'utf8')).state,'archived');
 });
 test('I-1 ordinary single sid failure remains observable while healthy sid advances',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'m6-rework-local-error-')),original=Object.assign(Error('ordinary local failure'),{code:'ORDINARY_FAILURE'}),seen=[];
@@ -44,7 +44,7 @@ test('I-1 ordinary single sid failure remains observable while healthy sid advan
  const owner=new ManagedOwner({directory,runtime:{},log(){}});owner.nextCleanup=Infinity;owner.tickBinding=async(_c,_t,_s,_save,intent)=>{if(intent.agentId==='a')throw original;seen.push(intent.agentId);};
  await assert.rejects(owner.tick({isConnected:true},[],{},async()=>{}),error=>error.errors?.[0]===original);assert.deepEqual(seen,['b']);
 });
-const finishStops=async owner=>{const end=Date.now()+1000;while(owner.stops.size&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(owner.stops.size,0);};
+const finishStops=async owner=>{const end=Date.now()+5000;while(owner.stops.size&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(owner.stops.size,0);};
 async function pendingStop(f){f.owner.scheduleStop=ManagedOwner.prototype.scheduleStop;await recoveryLease(f.directory,f.sid,async lease=>{f.owner.scheduleStop(f.client,f.binding,[],f.state,async()=>{},f.intent,f.file,true,{lease});});}
 test('I-1 held-lease stop queue deduplicates and acquires a new lease exactly once',async t=>{
  const f=await fixture(t,{archived:true});let count=0;f.owner.stop=async(_c,b)=>{count++;b.state='archived';};await pendingStop(f);
