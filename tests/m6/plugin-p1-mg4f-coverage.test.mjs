@@ -559,7 +559,7 @@ async function getF3Baseline(t) {
       w.paseo.cli.remove = origRemove;
     }
 
-    assert.deepEqual(observedHostRuntimeBeforeRemove, originalHostSettings['runtime.json']);
+    assert.equal(observedHostRuntimeBeforeRemove, null, 'undo-import-settings must revert imported runtime.json before remove');
     const projectRow = captured.journal.actions.find(row => row.id === 'project-sessions');
     assert(projectRow.plan.summary.changes.length > 0, 'project-sessions must perform real writes');
 
@@ -599,12 +599,15 @@ for (const id of ['project-sessions', 'undo-verify-writers-exited', 'undo-import
   for (const point of ['before-apply', 'after-effect']) {
     test('F3 ' + id + ' ' + point, async t => {
       const {
-        w, checkpoints, counts, originalHostSettings, hostRuntimeFile,
+        w, checkpoints, counts, hostRuntimeFile,
         agentFile, ledgerFile, managedFile,
         expectedAgentBytes, expectedBindingsBytes, expectedManagedBytes, sessionMeta
       } = await getF3Baseline(t);
 
       restore(w, checkpoints.get(id));
+      if (id === 'undo-import-settings') {
+        assert.notEqual(readOrdinary(hostRuntimeFile), null, 'imported runtime.json must exist before undo-import-settings');
+      }
       const preview = await review(w);
       assert.equal(preview.stoppedAt.id, id);
       await cutRollback(t, w, preview, id, point);
@@ -626,7 +629,7 @@ for (const id of ['project-sessions', 'undo-verify-writers-exited', 'undo-import
       }
 
       if (id === 'undo-import-settings') {
-        assert.deepEqual(observedHostRuntimeBeforeRemove, originalHostSettings['runtime.json']);
+        assert.equal(observedHostRuntimeBeforeRemove, null, 'undo-import-settings must revert imported runtime.json before remove');
       }
       assert.deepEqual(callCounts(w.paseo), counts, 'cumulative mutating CLI calls');
       assert.equal(readOrdinary(path.join(w.spec.registry, 'stop-request.json')), null);
