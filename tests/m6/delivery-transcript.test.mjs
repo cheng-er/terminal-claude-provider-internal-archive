@@ -29,6 +29,9 @@ const systemCommand = (name, args) => ({
   type: 'system', subtype: 'local_command', uuid: 'receipt', sessionId: 'session', content: command(name, args),
 });
 
+const legacySample = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures/delivery-transcript-legacy-ledgers.json'), 'utf8'));
+const escapedTmpdir = JSON.stringify(os.tmpdir()).slice(1, -1);
+
 function fixture(t, {verifyMs = 20} = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'delivery-transcript-'));
   const transcriptPath = path.join(directory, 'transcript.jsonl');
@@ -63,6 +66,9 @@ function fixture(t, {verifyMs = 20} = {}) {
       delete saved.textVersion;
       delete saved.echoMissing;
       fs.writeFileSync(queue.file, JSON.stringify(ledger));
+      const key = JSON.stringify([raw, attachmentPaths]).replaceAll(escapedTmpdir, legacySample.placeholder);
+      assert.ok(Object.hasOwn(legacySample.ledgers, key), 'legacy sample has no ledger for ' + key);
+      assert.equal(fs.readFileSync(queue.file, 'utf8'), legacySample.ledgers[key].replaceAll(legacySample.placeholder, escapedTmpdir));
     }
     return entry;
   };
