@@ -781,6 +781,16 @@ test('three unavailable creation-time sources still block a persistent unreadabl
   assert.deepEqual(violations.map(row => [row.process.pid, row.kind, row.reason]), [[52, 'coverage-gap', 'still-present']]);
 });
 
+test('measurement accepts the installed stage plugin path and rejects paths outside that checkout', async () => {
+  const {checkoutEntry} = await import('./measure-hs.mjs');
+  const checkout = path.join(home, 'plugins/terminal-claude-provider', randomUUID(), 'checkout');
+  const plugin = path.join(checkout, 'stage/terminal-chat');
+  const file = 'server/trusted-path.mjs';
+  assert.equal(checkoutEntry(env, plugin, file), path.join(plugin, file));
+  assert.throws(() => checkoutEntry(env, checkout, file), {code: 'BLOCKED'});
+  assert.throws(() => checkoutEntry(env, plugin, '../../outside.mjs'), {code: 'BLOCKED'});
+});
+
 test('candidate exit uses the native code or next identity, and a live or unresolved candidate blocks', async () => {
   const {settleUnreadable} = await import('./egress.mjs');
   const candidate = (pid, nativeError, createdAt) => ({process: {pid, parent: 8, nativeError, createdAt,

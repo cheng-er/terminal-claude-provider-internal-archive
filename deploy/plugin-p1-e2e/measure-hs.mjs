@@ -25,7 +25,10 @@ export function hitStatistics(rows) {
 
 export function checkoutEntry(env, checkout, file) {
   const pluginRoot = path.join(env.home, 'plugins/terminal-claude-provider');
-  if (!inRoot(pluginRoot, checkout) || !inRoot(env.root, checkout) || path.basename(checkout) !== 'checkout') {
+  const [installation, ...pluginPath] = path.relative(pluginRoot, checkout).split(path.sep);
+  if (!inRoot(pluginRoot, checkout) || !inRoot(env.root, checkout) ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(installation) ||
+    pluginPath.join('/') !== 'checkout/stage/terminal-chat') {
     throw blocked('BLOCKED', 'measurement checkout outside installed plugin');
   }
   const entry = path.join(checkout, file);
