@@ -12,6 +12,7 @@ import {compareSnapshots, snapshotWorld} from './snapshot.mjs';
 import {compareRollback, mutationCounts} from './rollback-snapshot.mjs';
 import {beforeUpdate, cuts, early, full, partial, pauses, worldA, worldB} from './e2e3-plan.mjs';
 import {compareArtifact, disposeLegacy} from './e2e3-fixtures.mjs';
+import {checkoutEntry} from './measure-hs.mjs';
 import {git, system32} from './windows-runtime.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
@@ -44,7 +45,11 @@ function recorder(dir, head) {
     if (!ids.includes(id) || rows.has(id)) throw new Error('Unexpected scenario ' + id);
     const conclusion = verdict ?? (actual.skip ? 'skipped' : actual.ok === true ? 'pass' : 'product-failure');
     const evidence = save(dir, id + '.json', actual);
-    rows.set(id, {id, expected, actual: actual.summary ?? actual.skip ?? actual.code ?? conclusion, conclusion, evidence, durationMs});
+    const observed = actual.summary ?? actual.skip ?? actual.code ?? actual.result?.summary ?? {
+      ok: actual.ok === true, equal: actual.comparison?.equal ?? actual.compared?.equal,
+      status: actual.run?.status, productCode: actual.run?.code ?? actual.context?.applied?.code,
+    };
+    rows.set(id, {id, expected, actual: observed, conclusion, evidence, durationMs});
     persist();
   };
   return {
@@ -99,7 +104,9 @@ async function forward(world, run, operation = migrate) {
   const count = operation === migrate ? 14 : 12;
   const effect = tx?.status === 'applied' && tx.steps.length === count && tx.steps.every(row => row.state === 'verified');
   const ok = effect && runs.at(-1)?.status === 0 && runs.at(-1)?.json?.ok === true;
-  return {spec, tool, tx, runs, ok, snapshot: ok ? await snapshot(world) : undefined};
+  return {spec, tool, tx, runs, ok, snapshot: ok ? await snapshot(world) : undefined,
+    summary: {transaction: tx?.status, verified: tx?.steps.filter(row => row.state === 'verified').length,
+      lastStatus: runs.at(-1)?.status, lastCode: runs.at(-1)?.code}};
 }
 
 async function interruptedForward(world, run, operation, point) {
@@ -107,10 +114,15 @@ async function interruptedForward(world, run, operation, point) {
   const tool = operation === migrate ? world.tools.tool1 : world.tools.tool2;
   world.active = {spec: spec.spec, tool};
   const preview = await invoke(world, spec, tool, 'preview');
-  const applied = preview.status === 0 && preview.json?.ok === true ? await invoke(world, spec, tool, 'apply', 'driver',
-    {apply: true, reviewHash: preview.json.reviewHash, cut: point}) : null;
+  const hash = preview.json?.reviewHash;
+  const applied = preview.status === 0 && /^[a-f0-9]{64}$/.test(hash ?? '') ?
+    await invoke(world, spec, tool, 'apply', 'driver', {apply: true, reviewHash: hash, cut: point}) : null;
   const tx = transaction(world.env, spec.spec);
-  return {spec, tool, preview, applied, tx, ok: equal(applied?.checkpoint, point)};
+  const index = tx?.steps.findIndex(row => row.name === point.name) ?? -1;
+  const expectedState = point.at === 'plan' ? 'pending' : 'applying';
+  const ok = equal(applied?.checkpoint, point) && tx?.status === 'running' && index >= 0 &&
+    tx.steps[index].state === expectedState && tx.steps.slice(0, index).every(row => row.state === 'verified');
+  return {spec, tool, preview, applied, tx, ok};
 }
 
 async function rollbackFiles({world, spec, tool}) {
@@ -153,8 +165,7 @@ async function measure(world, baseline, kind) {
   if (typeof checkout !== 'string') throw blocked('E2E_ISOLATION_NOT_READY', 'measurement checkout missing');
   const hs = kind === 'hs';
   const entry = path.join(import.meta.dirname, hs ? 'measure-hs.mjs' : 'measure-dg.mjs');
-  const source = path.join(checkout, hs ? 'server/trusted-path.mjs' : 'server/transport.mjs');
-  checkOrdinaryPath(source);
+  const source = checkoutEntry(world.env, checkout, hs ? 'server/trusted-path.mjs' : 'server/transport.mjs');
   const hasFeature = fs.readFileSync(source, 'utf8').includes(hs ? 'export function resetTrustedPathCache' : 'isCapabilityProbe');
   if (!hasFeature) return {skip: (hs ? 'HS' : 'DG') + ' 未合入'};
   await world.runtime.preProduct(world.env, baseline.spec.spec);
@@ -167,6 +178,9 @@ async function measure(world, baseline, kind) {
     safety = await world.runtime.afterProduct(world.env, since);
   }
   if (run.json?.error?.code === 'BLOCKED') throw blocked('BLOCKED', run.json.error.message);
+  if (run.json?.code === 'NEEDS_CONTEXT') {
+    throw Object.assign(blocked('NEEDS_CONTEXT', run.json.reason), {result: {run, safety}});
+  }
   return {...run.json, run, safety, ok: run.status === 0 && run.json?.ok === true};
 }
 
@@ -285,7 +299,10 @@ async function operateB(world, log, initial, reference) {
   save(world.evidence, 'r1-preview.json', view);
   if (!view.ok) return;
   const interrupted = [];
-  const result = await rollback(world, base, view, {cuts, pauses, record: (id, actual) => interrupted.push([id, actual])});
+  const result = await rollback(world, base, view, {cuts, pauses, record(id, actual) {
+    interrupted.push([id, actual]);
+    save(world.evidence, 'r1-progress.json', Object.fromEntries(interrupted));
+  }});
   const counts = mutationCounts(result.runs);
   const lockCount = result.journal?.recoveredLocks?.length ?? 0;
   const baselineCounts = reference?.counts;
@@ -298,6 +315,7 @@ async function operateB(world, log, initial, reference) {
     const durationMs = (actual.run?.durationMs ?? 0) + (actual.paused?.durationMs ?? 0) + (actual.refused?.durationMs ?? 0);
     log.record(id, '切点或停顿符合预期，续跑完成且动作变更次数一致', {
       ...actual, action, counts: action && [baselineCounts?.[action] ?? 0, counts[action] ?? 0], matches, lockCount,
+      summary: {action, checkpoint: actual.run?.checkpoint ?? actual.paused?.checkpoint, refusal: actual.refused?.code, matches},
       ok: actual.ok && result.ok && lockCount === cuts.length + pauses.length && matches === true,
     }, durationMs);
   }
