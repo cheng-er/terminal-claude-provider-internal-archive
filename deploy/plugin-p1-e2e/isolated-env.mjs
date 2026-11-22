@@ -1,0 +1,366 @@
+import assert from 'node:assert/strict';
+import {spawn, spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import {randomInt} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
+
+const base = path.resolve('D:/CCSwitch/tmp');
+const paseo = 'C:\\Program Files\\Paseo\\resources\\bin\\paseo.cmd';
+const windows = process.env.SystemRoot;
+const powershell = path.join(windows, 'System32/WindowsPowerShell/v1.0/powershell.exe');
+const protectedPorts = [6767, 16868, 18468, 18470, 19468, 19660, 19662];
+
+export function validateRoot(input) {
+  assert.equal(process.platform, 'win32');
+  const root = path.resolve(input);
+  assert.equal(path.dirname(root).toLowerCase(), base.toLowerCase());
+  assert.match(path.basename(root), /^e2e1-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+  for (const dir of [base, root, path.join(root, 'home')]) {
+    const stat = fs.lstatSync(dir, {throwIfNoEntry: false});
+    if (!stat) continue;
+    assert(stat.isDirectory() && !stat.isSymbolicLink(), dir);
+    assert.equal(fs.realpathSync.native(dir).toLowerCase(), dir.toLowerCase());
+  }
+  return root;
+}
+
+function readJson(file) {
+  const stat = fs.lstatSync(file, {throwIfNoEntry: false});
+  if (!stat) return null;
+  assert(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1, file);
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function stateFile(env) {
+  return path.join(validateRoot(env.root), 'env-state.json');
+}
+
+function saveState(env, state) {
+  const file = stateFile(env);
+  const pending = file + '.pending';
+  fs.writeFileSync(pending, JSON.stringify(state, null, 2), {flag: 'wx'});
+  fs.renameSync(pending, file);
+}
+
+function ps(script) {
+  const encoded = Buffer.from("$ErrorActionPreference='Stop'\n[Console]::OutputEncoding=[Text.Encoding]::UTF8\n" + script, 'utf16le');
+  const result = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded.toString('base64')],
+    {encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 4 * 1024 * 1024});
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+export function productionSnapshot() {
+  return ps(`
+$rows = @(Get-NetTCPConnection -LocalPort 6767 -State Listen -ErrorAction SilentlyContinue -ErrorVariable lookupErrors)
+foreach ($failure in $lookupErrors) {
+  if ($failure.FullyQualifiedErrorId -notlike 'CmdletizationQuery_NotFound,*') { throw $failure }
+}
+$records = @($rows | Sort-Object LocalAddress,OwningProcess | ForEach-Object {
+  $owner = Get-Process -Id $_.OwningProcess
+  if (-not $owner.StartTime) { throw 'Listener creation time unavailable' }
+  @{ address = $_.LocalAddress; port = $_.LocalPort; pid = $_.OwningProcess; createdAt = $owner.StartTime.ToUniversalTime().ToString('o') }
+})
+ConvertTo-Json -Compress -InputObject $records
+`);
+}
+
+function windowsSnapshot() {
+  return ps(`
+$listeners = @(Get-NetTCPConnection -State Listen | ForEach-Object {
+  @{ address = $_.LocalAddress; port = $_.LocalPort; pid = $_.OwningProcess }
+})
+$processes = @(Get-CimInstance Win32_Process | ForEach-Object {
+  if ($_.CreationDate) { @{ pid = $_.ProcessId; parent = $_.ParentProcessId; createdAt = $_.CreationDate.ToUniversalTime().ToString('o') } }
+})
+ConvertTo-Json -Compress @{ listeners = $listeners; processes = $processes } -Depth 4
+`);
+}
+
+function validatePort(port) {
+  assert(Number.isInteger(port) && port >= 20000 && port <= 29999, 'Invalid isolation port');
+  return port;
+}
+
+function endpoint(env) {
+  return '127.0.0.1:' + validatePort(env.port);
+}
+
+function childEnv(root) {
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (/^(SystemRoot|windir|ComSpec|Path|PATHEXT|SystemDrive|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|OS)$/i.test(key)) env[key] = value;
+  }
+  const profile = path.join(root, 'profile');
+  return Object.assign(env, {
+    USERPROFILE: profile, HOME: profile, APPDATA: profile, LOCALAPPDATA: profile, TEMP: root, TMP: root,
+    GIT_ALLOW_PROTOCOL: 'file', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(profile, 'gitconfig'),
+    GIT_TERMINAL_PROMPT: '0', NO_PROXY: '127.0.0.1,localhost',
+  });
+}
+
+function cmdArg(arg) {
+  assert(typeof arg === 'string' && !/[%!&|<>^\r\n\0]/.test(arg), 'Unsafe cmd argument');
+  return '"' + arg.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&') + '"';
+}
+
+async function invoke(env, args, {timeoutMs = 30000, launched} = {}) {
+  assert.equal(env.home, path.join(validateRoot(env.root), 'home'));
+  assert(!args.some(arg => /^(--(?:home|host)(?:=|$)|--$|--force$)/.test(arg)));
+  const argv = [...args, '--home', env.home];
+  const command = '"' + [paseo, ...argv].map(cmdArg).join(' ') + '"';
+  const result = await new Promise((resolve, reject) => {
+    const child = spawn(path.join(windows, 'System32/cmd.exe'), ['/d', '/v:off', '/s', '/c', command], {
+      cwd: env.root, env: childEnv(env.root), windowsHide: true,
+      windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }, timeoutMs);
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', status => {
+      clearTimeout(timer);
+      let json = null;
+      try {
+        json = JSON.parse(stdout);
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) return reject(error);
+      }
+      resolve({status, stdout, stderr, json, timedOut});
+    });
+    if (child.pid) launched?.(child.pid);
+  });
+  env.observe?.({command: [paseo, ...argv], ...result});
+  return result;
+}
+
+function envFor(root, port) {
+  const env = {root, home: path.join(root, 'home'), port};
+  env.cli = (args, options) => {
+    assert(!(args[0] === 'daemon' && ['start', 'run', 'restart', 'stop'].includes(args[1])),
+      'Use startDaemon or stopDaemon for daemon lifecycle');
+    return invoke(env, args, options);
+  };
+  return env;
+}
+
+export function createIsolatedEnv({root: input, excludePorts = []}) {
+  const root = validateRoot(input);
+  const occupied = new Set(windowsSnapshot().listeners.map(row => row.port).concat(excludePorts));
+  const free = Array.from({length: 10000}, (_, index) => 20000 + index).filter(port => !occupied.has(port));
+  assert(free.length > 0, 'No free E2E1 TCP port');
+  const env = envFor(root, free[randomInt(free.length)]);
+  fs.mkdirSync(root);
+  fs.mkdirSync(env.home);
+  fs.mkdirSync(path.join(root, 'profile'));
+  return env;
+}
+
+function lockFor(env) {
+  return readJson(path.join(env.home, 'paseo.pid'));
+}
+
+function lockTargetsEnv(env, lock, snapshot) {
+  return lock?.listen === endpoint(env)
+    && Number.isSafeInteger(lock.pid) && lock.pid > 0
+    && !snapshot.listeners.some(row => row.pid === lock.pid && protectedPorts.includes(row.port))
+    && snapshot.listeners.some(row => row.port === env.port && row.address === '127.0.0.1');
+}
+
+function descendants(snapshot, ancestor) {
+  const tree = [ancestor];
+  for (const parent of tree) {
+    tree.push(...snapshot.processes.filter(item => item.parent === parent.pid
+      && item.createdAt >= parent.createdAt && !tree.some(known => known.pid === item.pid)));
+  }
+  return tree;
+}
+
+function parentChain(snapshot, owner, state) {
+  const chain = [];
+  let child = owner;
+  while (child.parent > 0) {
+    const parent = snapshot.processes.find(item => item.pid === child.parent);
+    if (!parent || parent.createdAt > child.createdAt || chain.includes(parent.pid)) {
+      return {chain, result: '父链不可得'};
+    }
+    chain.push(parent.pid);
+    if ((parent.pid === state.launcherPid && Date.parse(parent.createdAt) >= state.requestedAt)
+      || (parent.pid === state.node.pid && parent.createdAt === state.node.createdAt)) {
+      return {chain, result: 'matched'};
+    }
+    child = parent;
+  }
+  throw new Error('Available parent chain does not include the launcher');
+}
+
+function requireJson(result, operation) {
+  assert.equal(result.status, 0, result.stderr || operation);
+  assert(result.json && typeof result.json === 'object', operation + ' did not produce JSON');
+  return result.json;
+}
+
+async function verify(env, state) {
+  assert(state.start?.action === 'started', 'Start did not confirm a new daemon');
+  const lock = lockFor(env);
+  const snapshot = windowsSnapshot();
+  assert(lockTargetsEnv(env, lock, snapshot), 'PID lock or loopback listener does not match the isolated endpoint');
+  const status = requireJson(await invoke(env, ['daemon', 'status', '--json']), 'daemon status');
+  assert.equal(status.pid, state.start.pid);
+  assert.equal(lock.pid, state.start.pid);
+  assert.equal(status.home.toLowerCase(), env.home.toLowerCase());
+  assert.equal(status.listen, endpoint(env));
+  assert.equal(state.start.listen, endpoint(env));
+  assert.equal(state.start.home.toLowerCase(), env.home.toLowerCase());
+  assert.equal(status.connectedDaemon, 'reachable');
+  assert.equal(status.desktopManaged, false);
+  const owner = snapshot.processes.find(item => item.pid === lock.pid);
+  assert(owner && Date.parse(owner.createdAt) > state.requestedAt, 'Supervisor was not created after start was requested');
+  if (state.createdAt) assert.equal(owner.createdAt, state.createdAt, 'Supervisor PID was reused');
+  const tree = descendants(snapshot, owner);
+  const listeners = snapshot.listeners.filter(row => row.port === env.port);
+  assert(listeners.length > 0 && listeners.every(row => row.address === '127.0.0.1' && tree.some(item => item.pid === row.pid)),
+    'The isolation port has a non-loopback or unrelated listener');
+  const protectedPids = new Set([
+    ...state.production.map(row => row.pid),
+    ...snapshot.listeners.filter(row => protectedPorts.includes(row.port)).map(row => row.pid),
+  ]);
+  assert(!tree.some(item => protectedPids.has(item.pid)), 'Supervisor tree intersects a protected listener');
+  const ancestry = parentChain(snapshot, owner, state);
+  const proof = {
+    pid: owner.pid, createdAt: owner.createdAt, listen: status.listen, lock, listeners, tree, ancestry,
+    startRequestedAt: new Date(state.requestedAt).toISOString(), protectedPids: [...protectedPids],
+  };
+  env.observe?.({ownership: proof});
+  return proof;
+}
+
+async function graceful(env) {
+  assert(lockTargetsEnv(env, lockFor(env), windowsSnapshot()), 'Cannot issue stop against an unverified endpoint');
+  return invoke(env, ['daemon', 'stop', '--json', '--timeout', '15'], {timeoutMs: 25000});
+}
+
+async function block(env, error) {
+  const blocked = new Error('Isolation ownership check failed: ' + error.message, {cause: error});
+  blocked.code = 'BLOCKED';
+  try {
+    if (lockFor(env)) {
+      const result = await graceful(env);
+      env.observe?.({blockedStopStatus: result.status});
+    }
+  } catch (stopError) {
+    env.observe?.({blockedStopError: stopError.message});
+  }
+  throw blocked;
+}
+
+export async function startDaemon(env) {
+  assert(!readJson(stateFile(env)) && !lockFor(env), 'Expected a fresh isolated home');
+  const config = [['daemon.listen', endpoint(env)], ['daemon.relay.enabled', false], ['pluginsEnabled', true]];
+  for (const [key, value] of config) {
+    requireJson(await env.cli(['daemon', 'config', 'set', key, String(value), '--json']), key);
+    const readBack = requireJson(await env.cli(['daemon', 'config', 'get', key, '--json']), key);
+    assert.equal(readBack.value, value, key);
+  }
+  const snapshot = windowsSnapshot();
+  assert(!snapshot.listeners.some(row => row.port === env.port), 'Isolation port became occupied');
+  const production = productionSnapshot();
+  const state = {root: env.root, home: env.home, port: env.port, production,
+    node: snapshot.processes.find(item => item.pid === process.pid), requestedAt: Date.now()};
+  assert(state.node, 'Cannot read smoke process creation time');
+  saveState(env, state);
+  try {
+    const result = await invoke(env, ['daemon', 'start', '--timeout', '45', '--json'], {
+      timeoutMs: 55000,
+      launched(pid) {
+        state.launcherPid = pid;
+        saveState(env, state);
+      },
+    });
+    state.start = requireJson(result, 'daemon start');
+    saveState(env, state);
+    const {pid, createdAt, listen, tree} = await verify(env, state);
+    saveState(env, {...state, pid, createdAt, listen, tree});
+    return {pid, createdAt, listen};
+  } catch (error) {
+    return block(env, error);
+  }
+}
+
+function matchingProcess(snapshot, record) {
+  return snapshot.processes.some(item => item.pid === record.pid && item.createdAt === record.createdAt);
+}
+
+async function waitGone(tree) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const snapshot = windowsSnapshot();
+    if (!tree.some(old => matchingProcess(snapshot, old))) return;
+    await delay(250);
+  }
+  throw new Error('An isolated daemon process is still present');
+}
+
+export async function stopDaemon(env) {
+  const state = readJson(stateFile(env));
+  if (!state && !lockFor(env)) return;
+  if (!lockFor(env) && state?.tree) {
+    await waitGone(state.tree);
+    return;
+  }
+  try {
+    assert(state?.pid === state?.start?.pid && state?.createdAt && state?.tree, 'Missing established daemon identity');
+    const proof = await verify(env, state);
+    const stop = await graceful(env);
+    if (stop.status !== 0 && matchingProcess(windowsSnapshot(), proof)) {
+      const fresh = await verify(env, state);
+      const killed = ps(`
+$p = Get-Process -Id ${fresh.pid}
+$null = $p.Handle
+$owner = Get-CimInstance Win32_Process -Filter 'ProcessId = ${fresh.pid}'
+if ($owner.CreationDate.ToUniversalTime().ToString('o') -cne '${fresh.createdAt}') { throw 'PID creation time changed' }
+$p.Kill()
+if (-not $p.WaitForExit(5000)) { throw 'Supervisor did not exit' }
+ConvertTo-Json -Compress @{ pid = $p.Id; killed = $true }
+`);
+      env.observe?.({forcedStop: killed});
+    }
+    await waitGone(proof.tree);
+    env.observe?.({gone: proof.tree});
+  } catch (error) {
+    return block(env, error);
+  }
+}
+
+export async function destroyIsolatedEnv(env) {
+  const root = validateRoot(env.root);
+  assert.equal(env.home, path.join(root, 'home'));
+  if (!fs.existsSync(root)) return;
+  await stopDaemon(env);
+  fs.rmSync(validateRoot(root), {recursive: true, maxRetries: 3});
+}
+
+export async function cleanupRoot(input, observe) {
+  const root = validateRoot(input);
+  if (!fs.existsSync(root)) return;
+  const state = readJson(path.join(root, 'env-state.json'));
+  const home = path.join(root, 'home');
+  if (!state) {
+    assert(!fs.existsSync(path.join(home, 'paseo.pid')), 'Missing ownership state for a PID lock');
+    fs.rmSync(validateRoot(root), {recursive: true, maxRetries: 3});
+    return;
+  }
+  assert.equal(state.root, root);
+  assert.equal(state.home, home);
+  const env = envFor(root, validatePort(state.port));
+  env.observe = observe;
+  await destroyIsolatedEnv(env);
+}
