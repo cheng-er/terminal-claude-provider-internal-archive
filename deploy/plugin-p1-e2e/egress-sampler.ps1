@@ -63,7 +63,7 @@ public static class E2ETcp {
             }
             var candidates = new List<uint>();
             foreach (var row in processes) {
-                if (row.executable == null && row.nativeError != 87 && row.nativeError != 1168 && parents.Contains(row.parent)) {
+                if ((row.createdAt == null || row.executable == null) && row.nativeError != 87 && row.nativeError != 1168 && parents.Contains(row.parent)) {
                     candidates.Add(row.pid);
                 }
             }

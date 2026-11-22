@@ -306,17 +306,20 @@ async function operateB(world, log, initial, reference) {
   const counts = mutationCounts(result.runs);
   const lockCount = result.journal?.recoveredLocks?.length ?? 0;
   const baselineCounts = reference?.counts;
-  const countMatch = id => baselineCounts && !reference.unmeasured.includes(id) ? (counts[id] ?? 0) === (baselineCounts[id] ?? 0) : null;
-  const countsOk = full.every(id => countMatch(id) === true);
-  save(world.evidence, 'r1-audit-summary.json', {counts, baselineCounts, unmeasured: reference?.unmeasured, countsOk, lockCount});
+  const unmeasured = Object.fromEntries((reference?.unmeasured ?? []).map(id =>
+    [id, '不可比较：R0b 走原样 PS 入口，没有审计']));
+  const countMatch = id => baselineCounts && !Object.hasOwn(unmeasured, id) ? (counts[id] ?? 0) === (baselineCounts[id] ?? 0) : null;
+  const countsOk = Boolean(baselineCounts) && full.every(id => Object.hasOwn(unmeasured, id) || countMatch(id) === true);
+  save(world.evidence, 'r1-audit-summary.json', {counts, baselineCounts, unmeasured, countsOk, lockCount});
   for (const [id, actual] of interrupted) {
     const action = cuts.find(row => row.id === id)?.cut.name;
     const matches = action ? countMatch(action) : true;
+    const auditNote = unmeasured[action];
     const durationMs = (actual.run?.durationMs ?? 0) + (actual.paused?.durationMs ?? 0) + (actual.refused?.durationMs ?? 0);
     log.record(id, '切点或停顿符合预期，续跑完成且动作变更次数一致', {
-      ...actual, action, counts: action && [baselineCounts?.[action] ?? 0, counts[action] ?? 0], matches, lockCount,
-      summary: {action, checkpoint: actual.run?.checkpoint ?? actual.paused?.checkpoint, refusal: actual.refused?.code, matches},
-      ok: actual.ok && result.ok && lockCount === cuts.length + pauses.length && matches === true,
+      ...actual, action, counts: action && !auditNote && [baselineCounts?.[action] ?? 0, counts[action] ?? 0], matches, lockCount,
+      summary: {action, checkpoint: actual.run?.checkpoint ?? actual.paused?.checkpoint, refusal: actual.refused?.code, matches, auditNote},
+      ok: actual.ok && result.ok && lockCount === cuts.length + pauses.length && (matches === true || Boolean(auditNote)),
     }, durationMs);
   }
   save(world.evidence, 'r1-complete.json', result);

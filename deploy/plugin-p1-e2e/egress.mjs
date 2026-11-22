@@ -83,13 +83,13 @@ function wasReplaced(previous, current) {
   return previous.process.createdAt ? current.createdAt > previous.process.createdAt : Date.parse(current.createdAt) > previous.lastSeenAt;
 }
 
-export function settleUnreadable(sample, unreadable, pending, {excluded = []} = {}) {
+export function settleUnreadable(sample, unreadable, pending, {excluded = [], inspected = []} = {}) {
   const present = new Map((sample?.processes ?? []).map(item => [item.pid, item]));
   const exited = [];
   const violations = [];
   const next = new Map();
   const handled = new Set();
-  const outside = new Map(excluded.map(item => [item.pid, item]));
+  const resolved = new Map([...excluded, ...inspected.filter(row => row.executable)].map(row => [row.pid, row]));
   const exitedAs = (record, reason) => exited.push({...record, kind: 'exited-before-inspect', reason});
   const conflict = record => violations.push({...record, kind: 'coverage-gap', reason: 'conflicting-creation-time'});
   for (const [pid, previous] of pending) {
@@ -98,11 +98,11 @@ export function settleUnreadable(sample, unreadable, pending, {excluded = []} = 
       continue;
     }
     const current = present.get(pid);
-    if (sameProcess(current, outside.get(pid))) continue;
     if (current?.creationTimeConflict) {
       conflict({...previous, process: current, lastSeenAt: sample.at});
       handled.add(pid);
-    } else if (wasReplaced(previous, current)) exitedAs(previous, 'pid-reused');
+    } else if (sameProcess(current, resolved.get(pid))) continue;
+    else if (wasReplaced(previous, current)) exitedAs(previous, 'pid-reused');
     else if (!current) exitedAs(previous, 'absent-in-next-snapshot');
     else if (processNotFound(current)) {
       exitedAs({...previous, process: current, lastSeenAt: sample.at}, 'process-not-found');
@@ -336,22 +336,24 @@ export async function stopEgress(env) {
   return ready?.processes ?? [];
 }
 
-export function resolveProcessTimes(sample, state, previous) {
+const sourceNumber = {'open-process': 1, cim: 2, baseline: 3};
+const baselineFirst = ['baseline', 'cim', 'open-process'];
+const openProcessFirst = [...baselineFirst].reverse();
+
+export function resolveProcessTimes(sample, state, previous, {rollback = false} = {}) {
   const cim = new Map((sample.cim ?? []).map(row => [row.pid, row]));
-  const baseline = new Map((state.preexistingProcesses ?? []).map(row => [row.pid, row]));
+  const baseline = new Map((state?.preexistingProcesses ?? []).map(row => [row.pid, row]));
+  const order = rollback ? openProcessFirst : baselineFirst;
   const next = new Map();
   const processes = sample.processes.map(item => {
-    if (item.executable || processNotFound(item) || systemProcess(item)) return item;
+    const native = sameProcess(item, item) ? item : null;
+    if ((item.executable && native) || processNotFound(item) || systemProcess(item)) return item;
     const name = processName(item);
     if (!name) return item;
     const live = cim.get(item.pid);
     const startup = baseline.get(item.pid);
-    const native = sameProcess(item, item) ? item : null;
-    const proofs = [
-      ['baseline', processName(startup) === name ? startup : null],
-      ['cim', live],
-      ['open-process', native],
-    ].filter(([, row]) => sameProcess(row, row));
+    const sources = {baseline: processName(startup) === name ? startup : null, cim: live, 'open-process': native};
+    const proofs = order.map(source => [source, sources[source]]).filter(([, row]) => sameProcess(row, row));
     const [source, proof] = proofs[0] ?? [];
     const prior = previous.get(item.pid);
     const conflict = (live && processName(live) !== name) ||
@@ -373,27 +375,34 @@ function subMillisecond(time) {
   return Number('0.' + (time.match(/\.\d{3}(\d+)Z$/)?.[1] ?? '0'));
 }
 
-export function keepTree(sample, state, seen, excluded = [], pending = new Map()) {
+export function keepTree(sample, state, seen, excluded = [], pending = new Map(), {rollback = false} = {}) {
   if (!state) return [];
   const protectedIds = new Set((state.protectedIdentities ?? []).map(identity));
   const eligible = sample.processes.filter(item => !systemProcess(item) && !protectedIds.has(identity(item)));
   const roots = registeredRoots(state);
   const anchor = eligible.filter(item => item.createdAt && (seen.has(identity(item)) || roots.some(root => sameProcess(item, root))));
+  const preexisting = new Map((state.preexistingProcesses ?? []).map(row => [row.pid, row]));
   const tree = isolationTree(eligible, anchor, state.preexistingProcesses);
   for (const item of tree) seen.add(identity(item));
   const parents = new Map(tree.map(row => [row.pid, row]));
   for (const row of eligible) {
-    if (parents.has(row.pid) || !row.createdAt || !processName(row)) continue;
+    const name = processName(row);
+    if (parents.has(row.pid) || !row.createdAt || !name) continue;
     const prior = pending.get(row.pid);
     const parent = parents.get(row.parent) ??
-      (prior?.parent?.pid === row.parent && processName(prior.process) === processName(row) ? prior.parent : null);
-    if (parent && compareCreationTimes(row.createdAt, parent.createdAt) < 0) {
-      const differenceMs = Date.parse(parent.createdAt) - Date.parse(row.createdAt) +
-        subMillisecond(parent.createdAt) - subMillisecond(row.createdAt);
-      excluded.push({pid: row.pid, name: processName(row), createdAt: row.createdAt, source: row.creationSource ?? 'open-process',
-        parentPid: parent.pid, parentCreatedAt: parent.createdAt, differenceMs: Number(differenceMs.toFixed(4)),
-        reason: 'parent-created-later'});
-    }
+      (prior?.parent?.pid === row.parent && sameProcess(prior.parent, prior.parent) &&
+        processName(prior.process) === name ? prior.parent : null);
+    const older = parent && compareCreationTimes(row.createdAt, parent.createdAt) < 0;
+    const existed = rollback && sameProcess(row, preexisting.get(row.pid)) && (parent || anchor.includes(row));
+    if (!older && !existed) continue;
+    const source = row.creationSource ?? 'open-process';
+    const differenceMs = parent ? Date.parse(parent.createdAt) - Date.parse(row.createdAt) +
+      subMillisecond(parent.createdAt) - subMillisecond(row.createdAt) : null;
+    excluded.push({pid: row.pid, name, exe: row.executable ?? row.snapshotName ?? row.name,
+      createdAt: row.createdAt, source, sourceNumber: sourceNumber[source],
+      parentPid: parent?.pid ?? null, parentCreatedAt: parent?.createdAt ?? null,
+      differenceMs: differenceMs === null ? null : Number(differenceMs.toFixed(4)),
+      reason: older ? 'parent-created-later' : 'preexisting'});
   }
   const inaccessible = eligible.filter(row => !row.createdAt && parents.has(row.parent));
   return [...tree, ...inaccessible];
@@ -412,6 +421,7 @@ async function monitor(env) {
   const journal = location(env, 'samples.jsonl');
   const alert = location(env, 'alert.json');
   const done = location(env, 'done.json');
+  const rollback = /^e2e3-/i.test(path.basename(env.root));
   const isStopping = () => fs.existsSync(stop);
   const readState = () => fs.readFileSync(path.join(env.root, 'env-state.json'));
   let lastAt;
@@ -461,7 +471,7 @@ async function monitor(env) {
         continue;
       }
       const {state, retries, incidents} = await readMonitorState(readState, isStopping);
-      const {sample, next} = resolveProcessTimes(raw, state, previousTimes);
+      const {sample, next} = resolveProcessTimes(raw, state, previousTimes, {rollback});
       previousTimes = next;
       let lock;
       if (state && (!state.stopped || state.drivers?.length)) {
@@ -473,7 +483,7 @@ async function monitor(env) {
       }
       const present = new Map(sample.processes.map(row => [row.pid, row]));
       const excluded = [];
-      const scope = keepTree(sample, state, seen, excluded, pending);
+      const scope = keepTree(sample, state, seen, excluded, pending, {rollback});
       const foreign = new Set(excluded.map(identity));
       const previousCandidates = [...pending.values()].flatMap(record => {
         const current = present.get(record.process.pid);
@@ -491,12 +501,12 @@ async function monitor(env) {
         result.additionalListeners = listenerEvidence.additional;
         result.violations.push(...listenerEvidence.violations.map(row => ({kind: 'scoped-listener', ...row})));
       }
-      const settled = settleUnreadable(sample, result.unreadable, pending, {excluded});
+      const settled = settleUnreadable(sample, result.unreadable, pending, {excluded, inspected: rollback ? scope : []});
       pending = settled.pending;
       result.violations.push(...settled.violations);
       result.exitedBeforeInspect = settled.exited;
       const newExclusions = excluded.filter(row => {
-        const key = [identity(row), row.parentPid, row.parentCreatedAt, row.source].join('/');
+        const key = [identity(row), row.parentPid, row.parentCreatedAt, row.source, row.reason].join('/');
         if (loggedExclusions.has(key)) return false;
         loggedExclusions.add(key);
         return true;

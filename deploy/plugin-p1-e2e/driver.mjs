@@ -104,10 +104,12 @@ function commandInRoot(command, root) {
 const sessionShells = new Set(['cmd.exe', 'powershell.exe', 'pwsh.exe', 'bash.exe', 'sh.exe', 'zsh.exe',
   'fish.exe', 'windowsterminal.exe', 'wezterm-gui.exe', 'openconsole.exe', 'mintty.exe']);
 
-export function narrowInventory(buckets, {root, current, runIdentities, adopted, production, productionRoots, runStartedAt, ports, portOwners}) {
+export function narrowInventory(buckets, {root, current, runIdentities, adopted, production, productionRoots,
+  preexisting = [], runStartedAt, ports, portOwners}) {
   const owners = new Map(current.map(row => [row.pid, row]));
   const owned = new Set([...runIdentities, ...adopted].map(identity).filter(Boolean));
   const baseline = new Set(production.map(identity).filter(Boolean));
+  const startup = new Map(preexisting.map(row => [row.pid, row]));
   const protectedRoots = new Set(productionRoots.map(identity).filter(Boolean));
   const dropped = [];
   const retainedUnknown = {};
@@ -123,9 +125,16 @@ export function narrowInventory(buckets, {root, current, runIdentities, adopted,
 
   const inventory = Object.fromEntries(Object.entries(buckets).map(([bucket, rows]) => [bucket, rows.filter(row => {
     const currentRow = owners.get(row.pid);
-    const parents = sameProcess(row, currentRow) ? processParents(currentRow, owners) : [];
-    const inTree = owned.has(identity(row)) || parents.some(parent => owned.has(identity(parent)));
     const evidence = {pid: row.pid, createdAt: row.createdAt, bucket, exe: row.exe ?? null, commandSha256: digest(row.command ?? '')};
+    const initial = startup.get(row.pid);
+    const name = processName(row);
+    if (sameProcess(row, initial) && sameProcess(row, currentRow) && name &&
+      name === processName(initial) && name === processName(currentRow)) {
+      dropped.push({...evidence, source: 2, reason: 'preexisting'});
+      return false;
+    }
+    const parents = sameProcess(row, currentRow) ? processParents(currentRow, owners) : [];
+    const inTree = !sameProcess(row, initial) && (owned.has(identity(row)) || parents.some(parent => owned.has(identity(parent))));
     let checked;
     if (absoluteWindowsPath(row.exe) === paseo) {
       const cleanCommand = command => typeof command === 'string' && command.trim() && !mentionsScope(command);

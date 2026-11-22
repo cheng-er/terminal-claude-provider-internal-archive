@@ -734,23 +734,32 @@ test('two matching CIM frames prove an unreadable child predates the reused pare
   const state = {node: parent, preexistingProcesses: []};
   const sample = {at: Date.parse(parent.createdAt), processes: [parent, child], cim: [observed], tcp: []};
   const seen = new Set();
-  const first = resolveProcessTimes(sample, state, new Map());
+  const rollback = {rollback: true};
+  const first = resolveProcessTimes(sample, state, new Map(), rollback);
   const initial = inspectEgress(first.sample, keepTree(first.sample, state, seen));
   assert.equal(initial.unreadable.length, 1);
   const pending = settleUnreadable(first.sample, initial.unreadable, new Map()).pending;
-  const second = resolveProcessTimes(sample, state, first.next);
+  const second = resolveProcessTimes(sample, state, first.next, rollback);
   const excluded = [];
-  assert.deepEqual(keepTree(second.sample, state, seen, excluded), [parent]);
-  assert.deepEqual(excluded, [{pid: child.pid, createdAt: observed.createdAt, source: 2,
+  assert.deepEqual(keepTree(second.sample, state, seen, excluded, pending, rollback), [parent]);
+  assert.deepEqual(excluded.map(({pid, createdAt, source, sourceNumber, parentPid, exe, reason}) =>
+    ({pid, createdAt, source, sourceNumber, parentPid, exe, reason})),
+  [{pid: child.pid, createdAt: observed.createdAt, source: 'cim', sourceNumber: 2, parentPid: parent.pid,
     exe: child.snapshotName, reason: 'parent-created-later'}]);
+  assert.ok(excluded[0].differenceMs > 0);
+  const allProofs = {...sample, processes: [parent, {...child, createdAt: observed.createdAt}]};
+  const corroborated = {...state, preexistingProcesses: [observed]};
+  assert.equal(resolveProcessTimes(allProofs, corroborated, new Map(), rollback).sample.processes[1].creationSource, 'open-process');
+  assert.equal(resolveProcessTimes(allProofs, corroborated, new Map()).sample.processes[1].creationSource, 'baseline');
   assert.deepEqual(settleUnreadable(second.sample, [], pending, {excluded}).violations, []);
   const baselineState = {...state, preexistingProcesses: [{...observed, createdAt: parent.createdAt}]};
   const later = {...sample, cim: []};
-  const one = resolveProcessTimes(later, baselineState, new Map());
-  const two = resolveProcessTimes(later, baselineState, one.next);
+  const one = resolveProcessTimes(later, baselineState, new Map(), rollback);
+  const two = resolveProcessTimes(later, baselineState, one.next, rollback);
   const baselineExclusions = [];
-  assert.deepEqual(keepTree(two.sample, baselineState, seen, baselineExclusions), [parent]);
-  assert.equal(baselineExclusions[0].source, 3);
+  assert.deepEqual(keepTree(two.sample, baselineState, seen, baselineExclusions, new Map(), rollback), [parent]);
+  assert.equal(baselineExclusions[0].source, 'baseline');
+  assert.equal(baselineExclusions[0].sourceNumber, 3);
   assert.equal(baselineExclusions[0].reason, 'preexisting');
 });
 
@@ -760,8 +769,9 @@ test('three unavailable creation-time sources still block a persistent unreadabl
   const child = {pid: 52, parent: 51, snapshotName: 'unreadable.exe', createdAt: null, failedQuery: 'OpenProcess', nativeError: 5};
   const sample = {at: Date.parse(parent.createdAt), processes: [parent, child], cim: [], tcp: []};
   const state = {node: parent, preexistingProcesses: []};
-  const first = resolveProcessTimes(sample, state, new Map());
-  const next = resolveProcessTimes(sample, state, first.next);
+  const rollback = {rollback: true};
+  const first = resolveProcessTimes(sample, state, new Map(), rollback);
+  const next = resolveProcessTimes(sample, state, first.next, rollback);
   assert.equal(next.sample.processes[1].createdAt, null);
   const seen = new Set();
   const initial = inspectEgress(first.sample, keepTree(first.sample, state, seen));

@@ -150,7 +150,7 @@ export function createRuntime({deadline, adapter = isolation}) {
     const productionRoots = baseline.protectedProcesses.filter(row => row.protection?.some(reason =>
       reason === 'listener-owner' || reason === 'desktop-main'));
     return {root: env.root, production: [...baseline.protectedProcesses, ...baseline.observedProcesses],
-      productionRoots, runIdentities: [state.runner, ...registeredRoots(recorded)],
+      productionRoots, preexisting: recorded?.preexistingProcesses, runIdentities: [state.runner, ...registeredRoots(recorded)],
       adopted: recorded?.adopted ?? [], runStartedAt: env.runStartedAt,
       ports: [env.port, ...(env.reserved ?? [])]};
   }
@@ -368,8 +368,11 @@ export function createRuntime({deadline, adapter = isolation}) {
         checkOrdinaryPath(log);
         const drivers = envState(env)?.drivers ?? [];
         if (fs.existsSync(log)) copyLog(log);
-        if (drivers.length > 0) await adapter.cleanupRoot(env.root);
-        else await adapter.destroyIsolatedEnv(env);
+        if (drivers.length > 0) {
+          await adapter.cleanupRoot(env.root, event => {
+            if (event.egress) env.egress = event.egress;
+          });
+        } else await adapter.destroyIsolatedEnv(env);
       } catch (error) {
         cleanupError = error;
       }

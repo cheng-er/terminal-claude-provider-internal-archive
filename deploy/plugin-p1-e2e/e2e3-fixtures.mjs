@@ -80,10 +80,10 @@ async function cleanFixture(root, input) {
     return import(pathToFileURL(source).href);
   };
   const [{ManagedOwner, managedPath}, {atomicJson}, {register}, {defaults}, {prepareDirectOpen, recordDirectLaunch,
-    completeDirectLaunch}, {disposePreview, disposeApply}] = await Promise.all([
+    completeDirectLaunch}, {disposePreview, disposeApply}, {resolveCoordinatorRuntimeFile}] = await Promise.all([
     load('stage/terminal-chat/managed-owner.mjs'), load('stage/terminal-chat/registration.mjs'),
     load('stage/terminal-chat/hook/register.mjs'), load('stage/terminal-chat/managed-contract.mjs'),
-    load('stage/terminal-chat/direct-mcp.mjs'), load('deploy/maintenance/dispose.mjs'),
+    load('stage/terminal-chat/direct-mcp.mjs'), load('deploy/maintenance/dispose.mjs'), load('stage/terminal-chat/coordinator.mjs'),
   ]);
   const config = readScopedJson(env, path.join(env.home, 'config.json'));
   const address = config.daemon.listen;
@@ -93,8 +93,16 @@ async function cleanFixture(root, input) {
   const bindings = path.join(registry, 'bindings.json');
   const state = readScopedJson(env, bindings);
   const save = () => atomicJson(bindings, state);
-  const owner = new ManagedOwner({directory: registry, runtime: {hiddenTerminal: true, managedEnabled: true,
-    url: 'ws://' + address + '/ws', nativeMcpPrivateRoot: privateRoot}, log() {}});
+  const runtime = readScopedJson(env, resolveCoordinatorRuntimeFile(undefined, registry));
+  const claudePath = path.join(root, 'no-claude', 'claude.exe');
+  checkOrdinaryPath(claudePath);
+  if (runtime.claudePath !== claudePath || fs.lstatSync(claudePath, {throwIfNoEntry: false}) ||
+    runtime.url !== 'ws://' + address + '/ws' || runtime.nativeMcpPrivateRoot !== privateRoot ||
+    runtime.registry !== registry || runtime.hiddenTerminal !== true || runtime.managedEnabled !== true ||
+    !path.isAbsolute(runtime.paseoCli?.program ?? '') || !Array.isArray(runtime.paseoCli.args)) {
+    throw blocked('BLOCKED', 'DS fixture runtime is outside the r7b isolation contract');
+  }
+  const owner = new ManagedOwner({directory: registry, runtime, log() {}});
   let terminals = [];
   let next = 0;
   const agents = new Map();
@@ -124,7 +132,7 @@ async function cleanFixture(root, input) {
       const persistence = {version: 1, data: {sessionId: sid}};
       const agent = {id: agentId, provider: 'terminal-claude', workspaceId, cwd, createdAt: time, updatedAt: time,
         title: 'Archived E2E3 fixture', persistence: {provider: 'terminal-claude',
-          sessionId: 'plugin:' + JSON.stringify(persistence), metadata: {pluginProviderPersistence: persistence}}};
+          sessionId: sid, nativeHandle: sid, metadata: {pluginProviderPersistence: persistence}}};
       agents.set(agentId, agent);
       const directMcp = prepareDirectOpen(privateRoot, sid, {url: 'http://' + address + '/mcp/agents?callerAgentId=' + agentId, headers: {}});
       await atomicJson(path.join(registry, 'intents', sid + '.json'), {agentId, acpSessionId: sid, cwd,
