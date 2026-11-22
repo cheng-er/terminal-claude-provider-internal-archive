@@ -437,25 +437,32 @@ export class DeliveryQueue{
  }
  async checkDirectMenus(ids){return withTerminalLease(this.directory,this.terminalId,async()=>{if(this.closed||this.paused||archived(this.directory,this.terminalId,this.runId))return false;const e=this.state.entries.findLast(e=>ids?.includes(e.id)&&['verifying','delivered'].includes(e.state));return e?this.closeDirectMenu(e):false;});}
  async step(){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');for(const e of this.state.entries.filter(e=>e.state==='verifying'&&e.claudeQueuedAt!==undefined))this.settle(e,'unverified','对话已归档，排队消息尚未核实；请检查对话记录');return;}return this.stepOwned();});}
+ async captureEcho(deadline){
+  let capture;
+  try{capture=this.echo();}catch{return null;}
+  if(typeof capture?.then!=='function')return capture;
+  const settled=capture.then(frame=>({frame}),()=>({frame:null}));
+  while(this.now()<deadline){
+   const outcome=await Promise.race([settled,this.pause(Math.min(100,deadline-this.now())).then(()=>null)]);
+   if(outcome)return outcome.frame;
+  }
+  return null;
+ }
  async waitForEcho(body,minimumMs){
   const needle=echoNeedle(body),start=this.now(),deadline=start+5000;
-  let timer,previous=null,next=start+100;
-  const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),5000);});
-  try{
-   while(this.now()<deadline){
-    await this.pause(Math.max(0,Math.min(next,deadline)-this.now()));
-    if(this.now()>deadline)break;
-    next=this.now()+100;
-    let frame;
-    try{frame=await Promise.race([this.echo(),timeout]);}catch{frame=null;}
-    if(this.now()>deadline)break;
-    const lines=frame?.lines;
-    const current=pasteEchoSeen(lines,needle)?JSON.stringify(lines):null;
-    if(current!==null&&current===previous&&this.now()-start>=minimumMs)return true;
-    previous=current;
-   }
-   return false;
-  }finally{clearTimeout(timer);}
+  let previous=null,next=start+100;
+  while(this.now()<deadline){
+   await this.pause(Math.max(0,Math.min(next,deadline)-this.now()));
+   if(this.now()>deadline)break;
+   next=this.now()+100;
+   const frame=await this.captureEcho(deadline);
+   if(this.now()>deadline)break;
+   const lines=frame?.lines;
+   const current=pasteEchoSeen(lines,needle)?JSON.stringify(lines):null;
+   if(current!==null&&current===previous&&this.now()-start>=minimumMs)return true;
+   previous=current;
+  }
+  return false;
  }
  async stepOwned(){
   if(this.paused||this.closed)return;
