@@ -115,7 +115,6 @@ export function selectProduction(snapshot, excluded = [], protectedBefore) {
   const candidates = new Map();
   function protect(item) {
     if (item.pid === snapshot.samplerPid && !listenerPids.has(item.pid)) return;
-    if (['cli', 'test'].includes(item.kind) && !listenerPids.has(item.pid)) return;
     assert(item.createdAt, `Creation time unavailable for protected PID ${item.pid}`);
     candidates.set(processIdentity(item), item);
   }
@@ -125,7 +124,7 @@ export function selectProduction(snapshot, excluded = [], protectedBefore) {
   }
   for (const pid of listenerPids) {
     const owner = owners.get(pid);
-    descendants({processes}, owner).forEach(protect);
+    protect(owner);
     const ancestors = new Set([owner.pid]);
     let child = owner;
     while (!/^explorer\.exe$/i.test(child.name)) {
@@ -139,7 +138,10 @@ export function selectProduction(snapshot, excluded = [], protectedBefore) {
   for (const item of processes) {
     if (item.kind !== 'desktop-child') continue;
     const parent = liveParent(item);
-    if (parent && /^paseo\.exe$/i.test(parent.name)) descendants({processes}, parent).forEach(protect);
+    if (parent?.kind === 'other' && /^paseo\.exe$/i.test(parent.name)) {
+      protect(parent);
+      protect(item);
+    }
   }
   const protectedRows = protectedBefore
     ? protectedBefore.flatMap(record => {
@@ -148,8 +150,7 @@ export function selectProduction(snapshot, excluded = [], protectedBefore) {
     })
     : [...candidates.values()];
   const protectedIds = new Set(protectedRows.map(processIdentity));
-  const observed = processes.filter(item => !protectedIds.has(processIdentity(item))
-    && (item.kind || candidates.has(processIdentity(item))));
+  const observed = processes.filter(item => item.pid !== snapshot.samplerPid && !protectedIds.has(processIdentity(item)));
   function describe({name, pid, createdAt, executable, kind}) {
     return {name, pid, createdAt, ...(executable ? {executable} : {}), ...(kind ? {kind} : {})};
   }
