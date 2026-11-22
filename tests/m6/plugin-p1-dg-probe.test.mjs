@@ -23,16 +23,27 @@ test('the first direct identity probe can finish after 800 ms within startup bud
   assert.equal(row.createdAt,'133000000000000000');
   assert.equal(calls.length,1);
 });
-test('exhausting the startup time leaves an explicit pending proof and preserves the observed child exit',async t=>{
-  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'dg-expired-'));
+
+test('completeDirectLaunch keeps retrying with backoff after startup budget expires until identity resolves',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'dg-retry-'));
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
-  const launch=await recordDirectLaunch(directory,{runId:'expired',agentId:'agent'},process.pid,'terminal');
-  const spy=t.mock.method(cp,'execFile',()=>{throw Error('expired budget must not start a probe');});
+  const launch=await recordDirectLaunch(directory,{runId:'retry',agentId:'agent'},process.pid,'terminal');
+  const calls=[];
+  const probe=t.mock.method(cp,'execFile',(_file,_args,options,callback)=>{
+    calls.push(options.timeout);
+    if(calls.length===1)setTimeout(()=>callback(Error('probe timeout')),80);
+    else setTimeout(()=>callback(null,'{"createdAt":"133000000000000000"}'),20);
+  });
   syncBuiltinESMExports();
-  t.after(()=>{spy.mock.restore();syncBuiltinESMExports();});
-  await completeDirectLaunch(directory,launch,new AbortController().signal,Date.now()-1);
-  const record=JSON.parse(await fs.readFile(path.join(directory,'launch','expired.started.json')));
-  assert.equal(record.identityPending,true);
-  assert.equal(record.probeDiagnostic,'DIRECT_MCP_PROCESS_PROBE_FAILED');
-  assert.equal(spy.mock.callCount(),0);
+  t.after(()=>{probe.mock.restore();syncBuiltinESMExports();});
+  const start=performance.now();
+  await completeDirectLaunch(directory,launch,AbortSignal.timeout(3000),Date.now()+60);
+  const elapsed=performance.now()-start;
+  const record=JSON.parse(await fs.readFile(path.join(directory,'launch','retry.started.json')));
+  assert.equal(calls.length,2);
+  assert.ok(calls[0]>0 && calls[0]<=60);
+  assert.equal(calls[1],3000);
+  assert.ok(elapsed>=160,`expected backoff retry >=160 ms, got ${elapsed.toFixed(1)} ms`);
+  assert.equal(record.createdAt,'133000000000000000');
+  assert.equal(record.identityPending,undefined);
 });
