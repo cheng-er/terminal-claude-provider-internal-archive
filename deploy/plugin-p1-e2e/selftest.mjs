@@ -6,6 +6,71 @@ import {createHash, randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {execFileSync} from 'node:child_process';
 
+test('DS puts archived agents in the Paseo directory for their cwd', async () => {
+  const {paseoProjectDir} = await import('./e2e3-fixtures.mjs');
+  assert.equal(paseoProjectDir('D:\\CCSwitch\\tmp\\e2e3-fixture\\home'), 'D-CCSwitch-tmp-e2e3-fixture-home');
+  assert.equal(paseoProjectDir('D:\\'), 'D');
+  assert.equal(paseoProjectDir('\\\\host\\share\\folder\\'), 'host-share-folder');
+});
+
+test('DS takes its baseline after daemon serialization and protects both ended run hashes', async () => {
+  const {disposeLegacy} = await import('./e2e3-fixtures.mjs');
+  const {checkOrdinaryPath, validateRunRoot} = await import('./isolated-env-ext.mjs');
+  const scratch = path.join('D:/CCSwitch/tmp', 'e2e3-' + randomUUID());
+  const home = path.join(scratch, 'home');
+  const registry = path.join(scratch, 'registry');
+  const agents = path.join(home, 'agents', home.replace(/^([A-Za-z]):/, '$1').replace(/[/\\]+/g, '-'));
+  const spec = {};
+  const ended = ['runs/one.json', 'runs/two.json'].map(file => ({file, endReason: 'maintenance-exit',
+    sha256: createHash('sha256').update(file).digest('hex')}));
+  const ids = ['e2e3-ds-1', 'e2e3-ds-2'];
+  const steps = [];
+  const records = ids.map(id => ({id, cwd: home, provider: 'terminal-claude', archivedAt: '2026-11-22T00:00:00Z'}));
+  let alterSecondRun = false;
+  const runtime = {
+    preProduct: async (_env, checked) => { assert.equal(checked, spec); steps.push('guard'); },
+    runChild: async () => {
+      for (const {file} of ended) fs.writeFileSync(path.join(registry, file), file);
+      for (const record of records) fs.writeFileSync(path.join(agents, record.id + '.json'), JSON.stringify(record));
+      steps.push('dispose');
+      return {status: 0, json: {ok: true, ended, runFile: ended[0].file, runHash: ended[0].sha256}};
+    },
+    afterProduct: async () => { steps.push('audit'); return {}; },
+    stopDaemon: async () => { steps.push('stop'); },
+    startDaemon: async (_env, options) => {
+      assert.deepEqual(options, {configure: false});
+      steps.push('start');
+      for (const record of records) fs.writeFileSync(path.join(agents, record.id + '.json'), JSON.stringify({
+        ...record, labels: {}, metadata: {}, lastStatus: 'closed', resumeOnStartup: false,
+      }, null, 2));
+      if (alterSecondRun) fs.writeFileSync(path.join(registry, ended[1].file), 'changed');
+      return {pid: 12};
+    },
+    quick: () => ({}),
+  };
+  validateRunRoot(scratch);
+  checkOrdinaryPath(scratch);
+  fs.mkdirSync(scratch);
+  try {
+    for (const dir of [agents, path.join(registry, 'runs'), path.join(scratch, 'specs')]) fs.mkdirSync(dir, {recursive: true});
+    fs.writeFileSync(path.join(registry, 'bindings.json'), '{}');
+    const world = {env: {root: scratch, home}, runtime, tools: {tool1: scratch}, paths: {registry}, base: {}, active: {spec}};
+    const result = await disposeLegacy(world);
+    assert.deepEqual(steps, ['guard', 'dispose', 'audit', 'guard', 'stop', 'start']);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.normalization.agents.map(row => path.basename(row.file)), ids.map(id => id + '.json'));
+    fs.unlinkSync(path.join(scratch, 'specs/e2e3-dispose.json'));
+    alterSecondRun = true;
+    const changed = await disposeLegacy(world);
+    assert.equal(changed.ok, false);
+    assert.equal(changed.code, 'DS_BASELINE_DRIFT');
+    assert.deepEqual(changed.normalization.changedRuns, [ended[1].file]);
+  } finally {
+    validateRunRoot(fs.realpathSync(scratch));
+    fs.rmSync(scratch, {recursive: true});
+  }
+});
+
 test('rollback cuts select the action and interrupt only at the specified boundary', async () => {
   const {wrapActionFactory} = await import('./driver.mjs');
   for (const [at, expected] of [
