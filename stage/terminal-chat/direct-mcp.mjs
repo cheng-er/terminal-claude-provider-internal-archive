@@ -236,17 +236,14 @@ export async function completeDirectLaunch(directory,launch,signal,deadline=Date
  const backoff=[100,200,1000,2000,4000];
  for(let attempt=0;!signal.aborted;attempt++){
   const remaining=deadline-Date.now();
-  if(remaining<=0){
-   if(!attempt)await atomicJson(file,{...record,identityPending,probeDiagnostic:'DIRECT_MCP_PROCESS_PROBE_FAILED',probeFailures:0});
-   return;
-  }
+  const timeout=remaining>0?Math.min(PROCESS_PROBE_TIMEOUT_MS,remaining):PROCESS_PROBE_TIMEOUT_MS;
   let identity;
-  try{identity=await probeProcessIdentity(launch.pid,Math.min(PROCESS_PROBE_TIMEOUT_MS,remaining),signal);}catch(error){if(error.code!=='DIRECT_MCP_PROCESS_PROBE_FAILED')throw error;}
+  try{identity=await probeProcessIdentity(launch.pid,timeout,signal);}catch(error){if(error.code!=='DIRECT_MCP_PROCESS_PROBE_FAILED')throw error;}
   if(signal.aborted)return;
   if(identity){await atomicJson(file,{...record,...identity});return;}
   record.probeDiagnostic='DIRECT_MCP_PROCESS_PROBE_FAILED';
   record.probeFailures=attempt+1;
   await atomicJson(file,{...record,identityPending});
-  await setTimeout(Math.min(backoff[attempt]??5000,Math.max(0,deadline-Date.now())),undefined,{signal});
+  await setTimeout(backoff[attempt]??5000,undefined,{signal});
  }
 }

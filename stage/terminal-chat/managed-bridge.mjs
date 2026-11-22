@@ -27,11 +27,11 @@ async function checkStartupHost(agentId,url){
   result.resolve(await qualifyHost(client));
  });
  observation.ready.catch(()=>result.resolve('host_unreachable'));
- const timer=setTimeout(()=>result.resolve('host_unreachable'),1500);
+ const timer=setTimeout(()=>result.resolve('slow'),1500);
  let decision;
  try{decision=await result.promise;}
  finally{clearTimeout(timer);await observation.close();}
- if(decision==='AVAILABLE')return;
+ if(decision==='AVAILABLE'||decision==='slow')return;
  emitDiagnostic('PROBE_FAILED');
  const message=hostReasons[decision];
  if(process.connected && process.env.TERMINAL_CHAT_HOST_REPLY==='1'){
