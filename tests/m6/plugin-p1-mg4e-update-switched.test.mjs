@@ -243,6 +243,29 @@ test('E2 permit replaced after clean preview rejects in apply before first actio
   assert.deepEqual(mutatingCalls(w2.paseo), []);
 });
 
+test('E2b permit replaced before calling apply rejects with ROLLBACK_PREVIEW_BLOCKED without writes', async t => {
+  const w = await setup(t);
+  await runForward(w.spec, w.deps);
+  await w.paseo.cli.daemonStart();
+
+  const preview = await migrationRollbackPreview(w.spec, w.deps);
+  assert.equal(preview.ok, true, JSON.stringify(preview.blockers));
+  assert.deepEqual(preview.blockers, []);
+
+  replacePermitBytes(w.spec, w.deps);
+  const treeBeforeApply = diskTree(w.spec.rehearsalRoot);
+  w.paseo.state.calls.length = 0;
+
+  await assert.rejects(
+    migrationRollbackApply(w.spec, w.deps, {reviewHash: preview.reviewHash, stepFactory: migrationStepFactory}),
+    error => error?.code === 'ROLLBACK_PREVIEW_BLOCKED' && error.detail?.includes('ACTIVATION_PERMIT_DRIFT')
+  );
+  assert.deepEqual(diskTree(w.spec.rehearsalRoot), treeBeforeApply);
+  assert.equal(fs.existsSync(path.join(w.spec.evidence, 'migration.lock')), false);
+  assert.equal(fs.existsSync(rollbackJournalFile(w.spec)), false);
+  assert.deepEqual(mutatingCalls(w.paseo), []);
+});
+
 test('E3 update spec rollback still rejects with ROLLBACK_UPDATE_SWITCHED_UNSUPPORTED and zero writes', async t => {
   const w = await setupMigratedAndUpdated(t);
   await w.paseo.cli.daemonStart();
