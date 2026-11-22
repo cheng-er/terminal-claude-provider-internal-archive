@@ -35,6 +35,7 @@ const bridge=value=>identifier(value)&&value.startsWith('terminal-')&&value.leng
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const settledBase=state=>['delivered','expired','cancelled'].includes(state);
 const absolute=value=>typeof value==='string'&&value.length>0&&path.isAbsolute(value);
+const reviewable=item=>item?.disposition==='verify-then-clear'&&item?.root==='registry';
 
 function fail(code,detail={}){
   throw Object.assign(Error(code),{code,detail});
@@ -118,7 +119,7 @@ function listClearReceipts(registry){
   }
   return names.filter(name=>clearReceiptName.test(name)).sort(compareText).map(name=>{
     const [,runId,terminalId,key]=clearReceiptName.exec(name);
-    return {class:'CLEAR_RECEIPT_RESIDUE',root:'registry',path:'launch/'+name,id:runId,disposition:'user',receipt:{runId,terminalId,key}};
+    return {class:'CLEAR_RECEIPT_RESIDUE',root:'registry',path:'launch/'+name,id:runId,disposition:'verify-then-clear',receipt:{runId,terminalId,key}};
   });
 }
 
@@ -151,6 +152,7 @@ function clearReceiptState(item,view){
 }
 
 async function planEndRun(item,{view}){
+  if(!reviewable(item))return null;
   const evidence=object(item.evidence)?item.evidence:{};
   const verification=object(evidence.verification)?evidence.verification:{};
   const runId=item.id,terminalId=evidence.terminalId,agentId=evidence.agentId;
@@ -165,13 +167,16 @@ async function planEndRun(item,{view}){
   const updatedAt=verification.method==='directExitMatches'&&Number.isFinite(exitedAt)?new Date(exitedAt).toISOString():run.updatedAt;
   const record=await freezeRegistration({...run,event:'SessionEnd',ended:true,endReason:maintenanceEndReason,updatedAt});
   const after=serialize(record);
+  const pointer={path:currentPath,beforeSha256:hashOf(currentBytes),afterSha256:hashOf(after)};
   const summary={set:{event:'SessionEnd',ended:true,endReason:maintenanceEndReason},
-    verification:{method:verification.method,reason:verification.reason??null},sessions:Array.isArray(record.sessions)?record.sessions.length:0};
+    verification:{method:verification.method,reason:verification.reason??null},sessions:Array.isArray(record.sessions)?record.sessions.length:0,pointer};
   return [
     {action:'end-run',path:item.path,before:runBytes,after,summary,
-      operation:{kind:'end-run',terminalId,record,recheck:{runId,agentId,method:verification.method}}},
+      operation:{kind:'end-run',terminalId,record,recheck:{runId,agentId,method:verification.method},
+        lockCheck:[{path:item.path,sha256:hashOf(runBytes)},{path:currentPath,sha256:pointer.beforeSha256}]}},
     {action:'end-run-current',path:currentPath,before:currentBytes,after,summary:{sameAs:item.path},
-      operation:{kind:'end-run-current',terminalId,record}}
+      operation:{kind:'end-run-current',terminalId,record,
+        lockCheck:[{path:item.path,sha256:hashOf(after)},{path:currentPath,sha256:pointer.beforeSha256}]}}
   ];
 }
 
@@ -182,7 +187,14 @@ function planRemove(item,{view},action,summary={}){
   return [{action,path:item.path,before,after:null,summary:{delete:true,...summary},operation:{kind:'delete'}}];
 }
 
+function ledgerLeftRebuild(view){
+  const state=parseJson(view.bytes('bindings.json'));
+  return object(state)&&state.v===1&&object(state.bindings)&&!Object.hasOwn(state,'unprovenBindings')&&!Object.hasOwn(state,'preRebuildFiles');
+}
+
 function planCorruptEvidence(item,context){
+  if(!reviewable(item))return null;
+  if(!ledgerLeftRebuild(context.view))return refused;
   const before=context.view.bytes(item.path);
   if(before===null||sha(before)!==item.evidence?.sha256)return refused;
   return planRemove(item,context,'remove-corrupt-bindings-evidence');
@@ -195,7 +207,13 @@ function settledLedger(bytes){
   return ledger;
 }
 
+function planStaleIntent(item,context){
+  if(!reviewable(item))return null;
+  return planRemove(item,context,'remove-stale-intent');
+}
+
 function planOrphanLedger(item,context){
+  if(!reviewable(item))return null;
   if(item.root!=='registry'||item.evidence?.orphanReason!=='MANAGED_RECORD_MISSING'||
      !actionPaths['remove-orphan-ledger'].test(item.path))return refused;
   const ledger=settledLedger(context.view.bytes(item.path));
@@ -207,6 +225,7 @@ function planOrphanLedger(item,context){
 }
 
 function planClearReceipt(item,context){
+  if(!reviewable(item))return null;
   const state=clearReceiptState(item,context.view);
   if(!state.done)return refused;
   return planRemove(item,context,'remove-clear-receipt',{reason:state.reason});
@@ -235,7 +254,29 @@ function attachmentOwnerPresent(registry,view,agentId){
   return [...Object.values(state.bindings),...(state.history??[])].some(row=>!object(row)||row.managed!==true&&sameAgent(row.agentId));
 }
 
-function planAttachment(item,{registry,view}){
+function hostArchived(agentsRoot,agentId){
+  const wanted=agentId.toLowerCase()+'.json';
+  let top;
+  try{
+    noLinks(agentsRoot);
+    top=fs.readdirSync(agentsRoot,{withFileTypes:true});
+  }catch{return false;}
+  const found=[];
+  for(const folder of ['',...top.filter(entry=>entry.isDirectory()).map(entry=>entry.name)]){
+    const dir=folder?path.join(agentsRoot,folder):agentsRoot;
+    let entries;
+    try{entries=folder?fs.readdirSync(dir,{withFileTypes:true}):top;}catch{return false;}
+    for(const entry of entries)if(!entry.isDirectory()&&entry.name.toLowerCase()===wanted)found.push(path.join(dir,entry.name));
+  }
+  if(found.length!==1)return false;
+  let record;
+  try{record=parseJson(readRegistryBytes(found[0]));}catch{return false;}
+  return object(record)&&(record.id===undefined||typeof record.id==='string'&&record.id.toLowerCase()===agentId)&&
+    typeof record.archivedAt==='string'&&Number.isFinite(Date.parse(record.archivedAt));
+}
+
+function planAttachment(item,{registry,agentsRoot,view}){
+  if(!reviewable(item))return null;
   const agentId=item.id;
   if(item.path!=='attachment-retention.json'||!isAttachmentAgentId(agentId)||agentId!==agentId.toLowerCase())return refused;
   const before=view.bytes(item.path);
@@ -245,6 +286,7 @@ function planAttachment(item,{registry,view}){
   if(!object(row)||row.managed!==true||row.retired!==true||row.verified===true||
      Object.keys(row).some(key=>!['managed','retired','verified'].includes(key)))return refused;
   if(attachmentOwnerPresent(registry,view,agentId))return refused;
+  if(!hostArchived(agentsRoot,agentId))return refused;
   const agents={};
   for(const [key,value] of Object.entries(index.agents)){
     Object.defineProperty(agents,key,{value:key===agentId?{managed:true,verified:true,retired:true}:value,enumerable:true,writable:true,configurable:true});
@@ -255,6 +297,7 @@ function planAttachment(item,{registry,view}){
 }
 
 function planMcpNotice(item,{view}){
+  if(!reviewable(item))return null;
   if(item.path!=='managed/'+item.id+'.json'||!actionPaths['clear-mcp-notice'].test(item.path))return refused;
   const before=view.bytes(item.path);
   const record=parseJson(before);
@@ -269,6 +312,7 @@ function planMcpNotice(item,{view}){
 }
 
 function planClearUnproven(item,{view}){
+  if(!reviewable(item))return null;
   if(item.path!=='bindings.json')return refused;
   const before=view.bytes(item.path);
   const state=parseJson(before);
@@ -280,16 +324,15 @@ function planClearUnproven(item,{view}){
 }
 
 async function planItem(item,context){
-  const reviewed=item.disposition==='verify-then-clear';
   switch(item.class){
-    case 'RUN_NOT_ENDED':return reviewed?planEndRun(item,context):null;
-    case 'STALE_INTENT_CONFLICT':return reviewed?planRemove(item,context,'remove-stale-intent'):null;
+    case 'RUN_NOT_ENDED':return planEndRun(item,context);
+    case 'STALE_INTENT_CONFLICT':return planStaleIntent(item,context);
     case 'ORPHAN_DELIVERY_LEDGER':return planOrphanLedger(item,context);
-    case 'ATTACHMENT_RETIRED_UNVERIFIED':return reviewed?planAttachment(item,context):null;
-    case 'MCP_CONTROL_UNAVAILABLE_NOTICE':return reviewed?planMcpNotice(item,context):null;
+    case 'ATTACHMENT_RETIRED_UNVERIFIED':return planAttachment(item,context);
+    case 'MCP_CONTROL_UNAVAILABLE_NOTICE':return planMcpNotice(item,context);
     case 'CLEAR_RECEIPT_RESIDUE':return planClearReceipt(item,context);
-    case 'UNPROVEN_BINDINGS':return reviewed?planClearUnproven(item,context):null;
-    case 'CORRUPT_BINDINGS_EVIDENCE':return reviewed?planCorruptEvidence(item,context):null;
+    case 'UNPROVEN_BINDINGS':return planClearUnproven(item,context);
+    case 'CORRUPT_BINDINGS_EVIDENCE':return planCorruptEvidence(item,context);
     default:return null;
   }
 }
@@ -299,7 +342,7 @@ function compareUntouched(left,right){
     compareText(left.id,right.id)||compareText(left.disposition,right.disposition);
 }
 
-async function buildPreview(registry,classification){
+async function buildPreview({registry,agentsRoot},classification){
   if(classification?.version!==1||!Array.isArray(classification.items))fail('DISPOSE_CLASSIFY_FAILED');
   const items=[...classification.items,...listClearReceipts(registry)];
   const rank=item=>{const at=actionOrder.indexOf(item.class);return at<0?actionOrder.length:at;};
@@ -310,9 +353,9 @@ async function buildPreview(registry,classification){
   for(const item of ordered){
     counts[item.class]=(counts[item.class]??0)+1;
     let steps;
-    try{steps=await planItem(item,{registry,view});}catch{steps=refused;}
+    try{steps=await planItem(item,{registry,agentsRoot,view});}catch{steps=refused;}
     if(!steps||!steps.length){
-      untouched.push({class:item.class,root:item.root,path:item.path,id:item.id,disposition:steps?'user':item.disposition});
+      untouched.push({class:item.class,root:item.root,path:item.path,id:item.id,disposition:steps||item.disposition==='verify-then-clear'?'user':item.disposition});
       continue;
     }
     for(const step of steps){
@@ -330,7 +373,7 @@ async function buildPreview(registry,classification){
 }
 
 async function computePlan(scope,classify=classifyInChild){
-  return buildPreview(scope.registry,await classify(scope));
+  return buildPreview(scope,await classify(scope));
 }
 
 export async function disposePreview({registry,agentsRoot}={}){
@@ -340,7 +383,7 @@ export async function disposePreview({registry,agentsRoot}={}){
 
 export async function disposePlanFor({registry,agentsRoot,classification}={}){
   if(!absolute(registry)||!absolute(agentsRoot))fail('DISPOSE_INPUT_INVALID');
-  return (await buildPreview(registry,classification)).preview;
+  return (await buildPreview({registry,agentsRoot},classification)).preview;
 }
 
 function checkApplyInput({registry,agentsRoot,reviewHash,backupDir,journalFile}){
@@ -361,7 +404,8 @@ function readJournal(file){
 }
 
 function journalEntry(action){
-  return {path:action.path,action:action.action,beforeSha256:action.beforeSha256,afterSha256:action.afterSha256,state:'pending'};
+  const pointer=action.action==='end-run'&&object(action.summary?.pointer)?{pointer:action.summary.pointer}:{};
+  return {path:action.path,action:action.action,beforeSha256:action.beforeSha256,afterSha256:action.afterSha256,...pointer,state:'pending'};
 }
 
 async function saveReviewed(backupDir,preview){
@@ -388,8 +432,7 @@ function checkJournalMatches(journal,reviewed){
   if(journal.entries.length!==reviewed.actions.length)fail('DISPOSE_JOURNAL_INVALID');
   for(const [index,entry] of journal.entries.entries()){
     const expected=journalEntry(reviewed.actions[index]);
-    if(entry.path!==expected.path||entry.action!==expected.action||entry.beforeSha256!==expected.beforeSha256||
-       entry.afterSha256!==expected.afterSha256)fail('DISPOSE_JOURNAL_INVALID',{index});
+    if(canonical(withoutKeys(entry,['state']))!==canonical(withoutKeys(expected,['state'])))fail('DISPOSE_JOURNAL_INVALID',{index});
   }
 }
 
@@ -464,10 +507,19 @@ async function executeAction({registry,backupDir,journalFile,journal,hooks,asser
     if(current!==action.beforeSha256)fail('DISPOSE_STATE_DRIFT',{index,path:action.path});
     if(operation.kind==='end-run'&&!runProcessGone(registry,operation.recheck))fail('DISPOSE_RUN_PROCESS_ALIVE',{index,path:action.path});
     if(before!==null)await storeObject(backupDir,before);
+    for(const check of operation.lockCheck??[]){
+      const bytes=readRegistryBytes(registryPath(registry,check.path));
+      if(bytes!==null&&hashOf(bytes)===check.sha256)await storeObject(backupDir,bytes);
+    }
     entry.state='prepared';
     await atomicJson(journalFile,journal);
     if(operation.kind==='end-run'||operation.kind==='end-run-current'){
-      await withRegistrationLock(registry,operation.terminalId,()=>writeRegistration(registry,operation.record));
+      await withRegistrationLock(registry,operation.terminalId,async()=>{
+        for(const check of operation.lockCheck){
+          if(hashOf(readRegistryBytes(registryPath(registry,check.path)))!==check.sha256)fail('DISPOSE_STATE_DRIFT',{index,path:check.path});
+        }
+        await writeRegistration(registry,operation.record);
+      });
     }else if(operation.kind==='write'){
       await atomicJson(file,operation.value);
     }else{
