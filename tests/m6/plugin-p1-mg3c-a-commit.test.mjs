@@ -29,9 +29,10 @@ const round = x => JSON.parse(JSON.stringify(x));
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value));
 
-let spec, initial, cleanup, state, clock, rows, token, deps, mutatingCalls;
+let spec, initial, readySeed, readyRow, readyReviewHash, readyLocatorBytes, cleanup, state, clock, rows, token, deps, mutatingCalls;
 
 const roots = () => [...new Set([spec.registry, spec.home, spec.state, spec.stateRoot, spec.backup, spec.evidence])];
+const smallRoots = () => [...new Set([spec.registry, spec.state, spec.stateRoot, spec.backup, spec.evidence])];
 const hashes = () => roots().map(root => fs.existsSync(root) ? engine.tree(root) : null);
 const blankRows = () => ({bridge: [], claude: [], desktop: [], unexpected: [], coordinator: []});
 const runtimeFile = () => path.join(spec.registry, 'terminal-chat-runtime.json');
@@ -181,7 +182,29 @@ async function runUpdateApply(stepFactory) {
   return migrationApply(spec, deps, {reviewHash, stepFactory});
 }
 
+function restoreHomeSmall(seedDir) {
+  for (const name of ['config.json', 'settings.json', 'plugin-settings']) {
+    const dst = path.join(spec.home, name);
+    const src = path.join(seedDir, 'home', name);
+    fs.rmSync(dst, {recursive: true, force: true});
+    if (fs.existsSync(src)) fs.cpSync(src, dst, {recursive: true});
+  }
+}
+
 async function setupReadyForCommit({withCoordinator = true} = {}) {
+  if (withCoordinator && readySeed) {
+    for (const root of smallRoots()) {
+      fs.rmSync(root, {recursive: true, force: true});
+      const src = path.join(readySeed, path.basename(root));
+      if (fs.existsSync(src)) fs.cpSync(src, root, {recursive: true});
+    }
+    restoreHomeSmall(readySeed);
+    fs.writeFileSync(locatorFile(readyRow.path), readyLocatorBytes);
+    state.running = false;
+    state.row = round(readyRow);
+    const validated = validateMigrationSpec(spec);
+    return {validated, reviewHash: readyReviewHash, step: activationStepFactory(STEP, {spec: validated, deps})};
+  }
   if (withCoordinator) await seedCoordinator();
   const {reviewHash} = await migrationPreview(spec, deps);
   const haltAtCommit = createFactory({
@@ -228,16 +251,57 @@ before(async () => {
   for (const root of roots()) {
     if (fs.existsSync(root)) fs.cpSync(root, path.join(initial, path.basename(root)), {recursive: true});
   }
+  spec.legacyHistory = legacyHistoryInput(spec);
+  clock = 1700000000000;
+  rows = blankRows();
+  token = randomUUID();
+  mutatingCalls = 0;
+  state = {
+    running: true,
+    pid: 42000,
+    daemonCreatedAt: new Date(clock).toISOString(),
+    uuid: null,
+    reformatOnEnable: false,
+    row: {
+      id: PLUGIN_ID,
+      path: spec.liveDirectoryPlugin,
+      enabled: true,
+      status: 'running',
+      installation: {identity: {kind: 'directory', path: spec.liveDirectoryPlugin}},
+    },
+  };
+  deps = makeDeps();
+  const seeded = await setupReadyForCommit({withCoordinator: true});
+  readyRow = round(state.row);
+  readyReviewHash = seeded.reviewHash;
+  readyLocatorBytes = fs.readFileSync(locatorFile(readyRow.path));
+  readySeed = fs.mkdtempSync(path.join(spec.rehearsalRoot, 'ready-commit-'));
+  for (const root of smallRoots()) {
+    if (fs.existsSync(root)) fs.cpSync(root, path.join(readySeed, path.basename(root)), {recursive: true});
+  }
+  fs.mkdirSync(path.join(readySeed, 'home'), {recursive: true});
+  for (const name of ['config.json', 'settings.json', 'plugin-settings']) {
+    const src = path.join(spec.home, name);
+    if (fs.existsSync(src)) fs.cpSync(src, path.join(readySeed, 'home', name), {recursive: true});
+  }
 });
 
 after(() => cleanup?.());
 
 beforeEach(() => {
-  for (const root of roots()) {
+  for (const root of smallRoots()) {
     assert.equal(path.dirname(root), spec.rehearsalRoot);
     fs.rmSync(root, {recursive: true, force: true});
     const seed = path.join(initial, path.basename(root));
     if (fs.existsSync(seed)) fs.cpSync(seed, root, {recursive: true});
+  }
+  restoreHomeSmall(initial);
+  const pluginsDir = path.join(spec.home, 'plugins', PLUGIN_ID);
+  if (fs.existsSync(pluginsDir)) {
+    const keepUuid = readyRow ? path.basename(path.dirname(path.dirname(path.dirname(readyRow.path)))) : null;
+    for (const entry of fs.readdirSync(pluginsDir)) {
+      if (entry !== keepUuid) fs.rmSync(path.join(pluginsDir, entry), {recursive: true, force: true});
+    }
   }
   spec.operation = 'migrate-plugin';
   spec.liveDirectoryPlugin = path.join(spec.install, 'provider');

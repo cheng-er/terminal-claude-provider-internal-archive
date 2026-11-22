@@ -48,9 +48,10 @@ function writeHost(file, values) {
   fs.renameSync(tmp, file);
 }
 
-let spec, initial, cleanup, state, clock, rows, token, deps, cliEvents, mutatingCalls;
+let spec, initial, readySeed, readyRow, readyReviewHash, cleanup, state, clock, rows, token, deps, cliEvents, mutatingCalls;
 
 const roots = () => [...new Set([spec.registry, spec.home, spec.state, spec.stateRoot, spec.backup, spec.evidence])];
+const smallRoots = () => [...new Set([spec.registry, spec.state, spec.stateRoot, spec.backup, spec.evidence])];
 const hashes = () => roots().map(root => fs.existsSync(root) ? engine.tree(root) : null);
 const blankRows = () => ({bridge: [], claude: [], desktop: [], unexpected: [], coordinator: []});
 const runtimeFile = () => path.join(spec.registry, 'terminal-chat-runtime.json');
@@ -205,7 +206,30 @@ async function runUpdateApply(stepFactory) {
   return migrationApply(spec, deps, {reviewHash, stepFactory});
 }
 
+function restoreHomeSmall(seedDir) {
+  for (const name of ['config.json', 'settings.json', 'plugin-settings']) {
+    const dst = path.join(spec.home, name);
+    const src = path.join(seedDir, 'home', name);
+    fs.rmSync(dst, {recursive: true, force: true});
+    if (fs.existsSync(src)) fs.cpSync(src, dst, {recursive: true});
+  }
+}
+
 async function setupReadyForPublish({hostValues} = {}) {
+  if (!hostValues && readySeed) {
+    for (const root of smallRoots()) {
+      fs.rmSync(root, {recursive: true, force: true});
+      const src = path.join(readySeed, path.basename(root));
+      if (fs.existsSync(src)) fs.cpSync(src, root, {recursive: true});
+    }
+    restoreHomeSmall(readySeed);
+    fs.rmSync(locatorFile(readyRow.path), {force: true});
+    state.running = true;
+    state.rows = null;
+    state.row = round(readyRow);
+    const validated = validateMigrationSpec(spec);
+    return {validated, reviewHash: readyReviewHash, step: activationStepFactory(STEP, {spec: validated, deps})};
+  }
   spec.operation = 'migrate-plugin';
   spec.legacyHistory = legacyHistoryInput(spec);
   if (hostValues) writeHost(hostSettingsFile(), hostValues);
@@ -268,16 +292,57 @@ before(async () => {
   for (const root of roots()) {
     if (fs.existsSync(root)) fs.cpSync(root, path.join(initial, path.basename(root)), {recursive: true});
   }
+  clock = 1700000000000;
+  rows = blankRows();
+  token = randomUUID();
+  cliEvents = [];
+  mutatingCalls = 0;
+  state = {
+    running: true,
+    pid: 41000,
+    daemonCreatedAt: new Date(clock).toISOString(),
+    uuid: null,
+    rows: null,
+    enableStatus: 'running',
+    row: {
+      id: PLUGIN_ID,
+      path: spec.liveDirectoryPlugin,
+      enabled: true,
+      status: 'running',
+      installation: {identity: {kind: 'directory', path: spec.liveDirectoryPlugin}},
+    },
+  };
+  deps = makeDeps();
+  const seeded = await setupReadyForPublish();
+  readyRow = round(state.row);
+  readyReviewHash = seeded.reviewHash;
+  readySeed = fs.mkdtempSync(path.join(spec.rehearsalRoot, 'ready-publish-'));
+  for (const root of smallRoots()) {
+    if (fs.existsSync(root)) fs.cpSync(root, path.join(readySeed, path.basename(root)), {recursive: true});
+  }
+  fs.mkdirSync(path.join(readySeed, 'home'), {recursive: true});
+  for (const name of ['config.json', 'settings.json', 'plugin-settings']) {
+    const src = path.join(spec.home, name);
+    if (fs.existsSync(src)) fs.cpSync(src, path.join(readySeed, 'home', name), {recursive: true});
+  }
 });
 
 after(() => cleanup?.());
 
 beforeEach(() => {
-  for (const root of roots()) {
+  for (const root of smallRoots()) {
     assert.equal(path.dirname(root), spec.rehearsalRoot);
     fs.rmSync(root, {recursive: true, force: true});
     const seed = path.join(initial, path.basename(root));
     if (fs.existsSync(seed)) fs.cpSync(seed, root, {recursive: true});
+  }
+  restoreHomeSmall(initial);
+  const pluginsDir = path.join(spec.home, 'plugins', PLUGIN_ID);
+  if (fs.existsSync(pluginsDir)) {
+    const keepUuid = readyRow ? path.basename(path.dirname(path.dirname(path.dirname(readyRow.path)))) : null;
+    for (const entry of fs.readdirSync(pluginsDir)) {
+      if (entry !== keepUuid) fs.rmSync(path.join(pluginsDir, entry), {recursive: true, force: true});
+    }
   }
   spec.operation = 'migrate-plugin';
   spec.liveDirectoryPlugin = path.join(spec.install, 'provider');
@@ -386,15 +451,23 @@ for (const mode of ['extra', 'missing', 'modified']) {
   test('P3 install tree mismatch rejects ' + mode + ' file with zero writes', async () => {
     const {step} = await setupReadyForPublish();
     const installPath = state.row.path;
-    if (mode === 'extra') fs.writeFileSync(path.join(installPath, 'unexpected-extra.txt'), 'x');
-    if (mode === 'missing') fs.unlinkSync(path.join(installPath, 'bridge.mjs'));
-    if (mode === 'modified') fs.appendFileSync(path.join(installPath, 'bridge.mjs'), ' ');
-    const before = hashes();
-    const callsBefore = mutatingCalls;
-    const res = await step.plan();
-    assert.deepEqual(res, {ok: false, code: 'INSTALL_TREE_MISMATCH'});
-    assert.deepEqual(hashes(), before);
-    assert.equal(mutatingCalls, callsBefore);
+    const bridge = path.join(installPath, 'bridge.mjs');
+    const origBridge = fs.readFileSync(bridge);
+    const extra = path.join(installPath, 'unexpected-extra.txt');
+    try {
+      if (mode === 'extra') fs.writeFileSync(extra, 'x');
+      if (mode === 'missing') fs.unlinkSync(bridge);
+      if (mode === 'modified') fs.appendFileSync(bridge, ' ');
+      const before = hashes();
+      const callsBefore = mutatingCalls;
+      const res = await step.plan();
+      assert.deepEqual(res, {ok: false, code: 'INSTALL_TREE_MISMATCH'});
+      assert.deepEqual(hashes(), before);
+      assert.equal(mutatingCalls, callsBefore);
+    } finally {
+      fs.rmSync(extra, {force: true});
+      fs.writeFileSync(bridge, origBridge);
+    }
   });
 }
 
