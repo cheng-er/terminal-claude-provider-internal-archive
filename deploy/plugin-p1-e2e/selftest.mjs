@@ -6,6 +6,89 @@ import {createHash, randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {execFileSync} from 'node:child_process';
 
+test('rollback cuts select the action and interrupt only at the specified boundary', async () => {
+  const {wrapActionFactory} = await import('./driver.mjs');
+  for (const [at, expected] of [
+    ['apply-entry', ['plan', 'cut', 'apply', 'verify']],
+    ['apply-exit', ['plan', 'apply', 'cut', 'verify']],
+    ['verify-entry', ['plan', 'apply', 'cut', 'verify']],
+  ]) {
+    const events = [];
+    const cut = {kind: 'action', name: 'undo', at, occurrence: 1};
+    const factory = wrapActionFactory(() => ({
+      id: 'undo',
+      plan: () => events.push('plan'),
+      apply: () => events.push('apply'),
+      verify: () => events.push('verify'),
+    }), cut, point => {
+      assert.deepEqual(point, cut);
+      events.push('cut');
+    }, id => assert.equal(id, 'undo'));
+    const action = factory('undo', {});
+    await action.plan();
+    await action.apply();
+    await action.verify();
+    assert.deepEqual(events, expected);
+  }
+  assert.throws(() => wrapActionFactory(() => {}, {kind: 'action', name: 'undo', at: 'plan', occurrence: 1}), {code: 'E2E_CUT_INVALID'});
+});
+
+test('rollback inventory preserves the synchronous writer guard and rechecks exited identities', async () => {
+  const {buildDriverHooks} = await import('./driver-child.mjs');
+  const writer = {pid: 101, createdAt: '2026-11-21T00:00:00.0000000Z'};
+  const exited = {...writer, pid: 102};
+  const hooks = buildDriverHooks({env, inventory: 'narrowed', actionFactory: () => {},
+    cli: {createPluginCli: () => ({})},
+    wiring: {createMigrationDeps: () => ({inventory: () => ({desktop: [writer, exited]})}), pluginCliOptions: () => ({})},
+    inventoryContext: () => ({root, current: [], runIdentities: [], adopted: [], production: [], productionRoots: []}),
+    inventoryRecheck: () => [writer], onAudit() {}, onDropped() {},
+  });
+  assert.deepEqual(hooks.createDeps({}).inventory({}), {desktop: [writer]});
+});
+
+test('audited directory reinstallation accepts only the reviewed rollback directory', async () => {
+  const {validatePaseoArgs} = await import('./driver.mjs');
+  const directory = spec().liveDirectoryPlugin;
+  const base = ['--disable-warning=DEP0040', path.win32.join(official, 'resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js'),
+    'node-script', path.win32.join(official, 'resources/app.asar/node_modules/@getpaseo/cli/dist/index.js'), 'plugin', 'install'];
+  const validate = (target, options) => validatePaseoArgs(path.win32.join(official, 'Paseo.exe'),
+    [...base, target, '--id', 'terminal-claude-provider', '--json', '--home', home], env, options);
+  assert.deepEqual(validate(directory, {directory}), {mutating: true});
+  assert.throws(() => validate(directory), {code: 'E2E_PASEO_ARGV'});
+  assert.throws(() => validate(under('other'), {directory}), {code: 'E2E_PASEO_ARGV'});
+});
+
+test('rollback comparison permits only new state and explicitly supported daemon and plugin observations', async () => {
+  const {compareRollback} = await import('./rollback-snapshot.mjs');
+  const plugin = {path: '<ROOT>/tc/install/provider', enabled: true, status: 'running', identity: {kind: 'directory'}};
+  const before = {config: {pluginsEnabled: true}, state: {'original': 'a'}, registry: {'old': 'a'},
+    daemon: 'running', plugin, maintenance: null, permit: null, projections: null, gitInstall: null};
+  const after = {...before, state: {...before.state, 'archive/': 'directory', 'archive/manifest.json': 'b'}, daemon: 'stopped', plugin: null};
+  const result = compareRollback(before, after, {daemon: 'stopped'});
+  assert.equal(result.equal, true);
+  assert.deepEqual(result.addedState, ['archive/manifest.json']);
+  assert.equal(compareRollback(before, {...after, state: {...after.state, original: 'changed'}}, {daemon: 'stopped'}).equal, false);
+  assert.equal(compareRollback(before, {...after, registry: {old: 'changed'}}, {daemon: 'stopped'}).equal, false);
+  assert.equal(compareRollback(before, {...after, config: {pluginsEnabled: false}}, {daemon: 'stopped'}).equal, false);
+  assert.equal(compareRollback(before, {...after, daemon: 'running'}, {daemon: 'stopped'}).equal, false);
+  assert.equal(compareRollback(before, {...after, plugin}, {daemon: 'stopped'}).equal, false);
+  assert.equal(compareRollback(before, {...before, plugin: {...plugin, enabled: false}}, {daemon: 'running'}).equal, false);
+  assert.equal(compareRollback(before, {...before, maintenance: {}}, {daemon: 'running'}).equal, false);
+  assert.equal(compareRollback(before, before, {daemon: 'running'}).equal, true);
+});
+
+test('HS counts one miss per invocation and DG reports nearest-rank timing statistics', async () => {
+  const {cacheObservation, hitStatistics} = await import('./measure-hs.mjs');
+  const {timingStatistics, openBreakdown} = await import('./measure-dg.mjs');
+  const first = new Map([['home', {dev: 1n, ino: 2n, mtimeNs: 3n, ctimeNs: 4n}]]);
+  const next = new Map([['home', {dev: 1n, ino: 2n, mtimeNs: 5n, ctimeNs: 6n}]]);
+  assert.deepEqual(cacheObservation(first, next), [{path: 'home', changed: ['mtimeNs', 'ctimeNs']}]);
+  assert.deepEqual(hitStatistics([{miss: true}, {miss: false}, {miss: false}, {miss: true}]), {calls: 4, misses: 2, hitRate: 0.5});
+  assert.deepEqual(timingStatistics([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]), {p50: 5, p95: 10, max: 10});
+  assert.deepEqual(openBreakdown([1, 2], [4, 6]), {pin: {p50: 1, p95: 2, max: 2}, refused: {p50: 4, p95: 6, max: 6},
+    estimatedHost: {p50: 3, p95: 4, max: 4}, daemonWaitFraction: 0.3, method: 'paired-sample-subtraction'});
+});
+
 const root = 'D:\\CCSwitch\\tmp\\e2e2-6cf0c5fa-1663-47f5-838f-de54b56034fa';
 const under = (...parts) => path.win32.join(root, ...parts);
 const home = under('home');
