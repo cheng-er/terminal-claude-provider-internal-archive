@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createIsolatedEnv, startDaemon, stopDaemon, destroyIsolatedEnv, productionSnapshot, compareProduction} from './isolated-env.mjs';
+import {extractPluginTree} from './local-git-source.mjs';
+import {openEvidence} from './run-evidence.mjs';
+
+const id = 'terminal-claude-provider';
+const {repo, run, save} = openEvidence('dir-install-evidence.json');
+const ownership = [];
+let step = 1;
+let before;
+let env;
+let failure;
+
+function note(event) {
+  if (event.ownership) ownership.push(...event.ownership.tree);
+  run.steps.push({step, ...event});
+  save();
+}
+
+function fileHashes(directory) {
+  const stat = fs.lstatSync(directory, {throwIfNoEntry: false});
+  if (!stat) return null;
+  assert(stat.isDirectory() && !stat.isSymbolicLink(), directory);
+  const files = {};
+  function walk(relative) {
+    for (const entry of fs.readdirSync(path.join(directory, relative), {withFileTypes: true})) {
+      const name = relative ? relative + '/' + entry.name : entry.name;
+      if (entry.isDirectory()) {
+        walk(name);
+      } else {
+        assert(entry.isFile(), name);
+        files[name] = createHash('sha256').update(fs.readFileSync(path.join(directory, name))).digest('hex');
+      }
+    }
+  }
+  walk('');
+  return files;
+}
+
+try {
+  before = productionSnapshot();
+  note({production: before});
+  env = createIsolatedEnv({root: run.root});
+  run.port = env.port;
+  env.observe = note;
+
+  const source = extractPluginTree({root: env.root, fromRepo: repo, revision: '87f3411'});
+  const pluginDir = path.join(env.root, 'dir-plugin', 'terminal-chat');
+  fs.mkdirSync(path.dirname(pluginDir));
+  fs.renameSync(source, pluginDir);
+  assert.match(pluginDir, /^[A-Za-z]:\\/);
+  const settingsDir = path.join(env.home, 'plugin-settings', id);
+  const install = ['plugin', 'install', pluginDir, '--id', id, '--json'];
+
+  async function command(args) {
+    const result = await env.cli([...args, '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    assert(result.json !== null, 'Expected JSON from ' + args.join(' '));
+    return result.json;
+  }
+
+  async function plugin() {
+    const result = await command(['plugin', 'ls']);
+    assert(Array.isArray(result));
+    return result.find(row => row.id === id) ?? null;
+  }
+
+  step = 2;
+  note({source: {revision: '87f3411', path: pluginDir}, daemon: await startDaemon(env)});
+
+  step = 3;
+  const installed = await env.cli(install, {timeoutMs: 310000});
+  assert.equal(installed.status, 0, installed.stderr);
+  assert(installed.json);
+
+  step = 4;
+  const record = await plugin();
+  const settingsFiles = fileHashes(settingsDir);
+  note({installed: record, settings: {exists: settingsFiles !== null, files: settingsFiles}});
+  assert.equal(record?.installation?.identity?.kind, 'directory');
+  assert.equal(path.normalize(record.path).toLowerCase(), pluginDir.toLowerCase());
+
+  step = 5;
+  await command(['plugin', 'disable', id]);
+  const disabled = await plugin();
+  note({disabled});
+  assert.equal(disabled?.enabled, false);
+
+  step = 6;
+  await command(['plugin', 'enable', id]);
+  const enabled = await plugin();
+  note({enabled});
+  assert.equal(enabled?.enabled, true);
+
+  step = 7;
+  await command(['plugin', 'remove', id]);
+  const remaining = await plugin();
+  note({remaining, sourceExists: fs.existsSync(pluginDir), settingsExists: fs.existsSync(settingsDir)});
+  assert.equal(remaining, null);
+  assert(fs.existsSync(pluginDir), 'Directory plugin source was removed');
+
+  step = 8;
+  await stopDaemon(env);
+  assert(!fs.existsSync(path.join(env.home, 'paseo.pid')), 'Daemon lock remains');
+  const offline = await env.cli(install, {timeoutMs: 310000});
+  let stderrJson = null;
+  for (const line of offline.stderr.split('\n')) {
+    if (line.trim().startsWith('{')) stderrJson = JSON.parse(line);
+  }
+  note({offlineInstall: {status: offline.status, json: offline.json, stderrJson}});
+  assert(offline.status !== null && !offline.timedOut, 'Offline install did not complete');
+
+  step = 9;
+  note({daemon: await startDaemon(env)});
+  note({afterRestart: await plugin()});
+
+  step = 10;
+  await stopDaemon(env);
+} catch (error) {
+  failure = {step, code: error.code ?? null, message: error.message};
+} finally {
+  step = 11;
+  try {
+    if (env && failure?.code !== 'BLOCKED') await destroyIsolatedEnv(env);
+  } catch (error) {
+    run.cleanupFailure = error.message;
+    failure = {step, code: error.code ?? null, message: error.message};
+  }
+  try {
+    if (before) {
+      const after = productionSnapshot(ownership);
+      const differences = compareProduction(before, after);
+      note({production: after, differences, rootExists: fs.existsSync(run.root)});
+    }
+  } catch (error) {
+    if (error.differences) note({production: error.after, differences: error.differences});
+    run.snapshotFailure = error.message;
+    failure = {step, code: error.code ?? 'BLOCKED', message: error.message};
+  }
+  run.failure = failure ?? null;
+  run.exitCode = failure ? 1 : 0;
+  save();
+  if (failure) console.error(JSON.stringify(failure));
+  process.exitCode = run.exitCode;
+}
