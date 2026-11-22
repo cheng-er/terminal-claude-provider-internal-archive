@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {syncBuiltinESMExports} from 'node:module';
 import test from 'node:test';
 import {noLinks, registryGate} from '../../deploy/engine.mjs';
 import {classifyMaintenance} from '../../deploy/maintenance/index.mjs';
@@ -45,6 +47,30 @@ const provider = 'terminal-claude';
 const at = '2026-11-20T00:00:00.000Z';
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 const hostSettings = spec => path.join(spec.home, 'plugin-settings', PLUGIN_ID);
+
+const execFileSync = childProcess.execFileSync;
+test.before(() => {
+  const self = JSON.stringify({pid: process.pid});
+  const query = "$p=Get-CimInstance Win32_Process -Filter ('ProcessId='+[int]$v.pid);";
+  let cached;
+  childProcess.execFileSync = (file, args, options) => {
+    const sameProcess = file === 'powershell.exe' && options?.input === self && args[2] === '-EncodedCommand';
+    const script = sameProcess ? Buffer.from(args[3], 'base64').toString('utf16le') : '';
+    if (!script.includes(query)) return execFileSync(file, args, options);
+    if (cached === undefined) {
+      const output = execFileSync(file, args, options);
+      assert.equal(JSON.parse(output).pid, process.pid);
+      cached = output;
+    }
+    return cached;
+  };
+  syncBuiltinESMExports();
+});
+
+test.after(() => {
+  childProcess.execFileSync = execFileSync;
+  syncBuiltinESMExports();
+});
 
 function diskTree(root, withTimes = false) {
   const entries = {};
@@ -151,23 +177,10 @@ function snapshot(w, previous) {
       if (old && bytes?.equals(old)) files.set(file, old);
     }
   }
-  const {before, after, ...paseo} = w.paseo.state;
-  return {files, paseo: structuredClone(paseo), world: structuredClone(w.world)};
-}
-
-function moveCheckout(root, from, to) {
-  assert(from.startsWith(root + path.sep) && to.startsWith(root + path.sep));
-  assert.equal(fs.realpathSync(from), from);
-  fs.mkdirSync(path.dirname(to), {recursive: true});
-  assert.equal(fs.realpathSync(path.dirname(to)), path.dirname(to));
-  fs.renameSync(from, to);
+  return {files, paseo: structuredClone(w.paseo.state), world: structuredClone(w.world)};
 }
 
 function restore(w, saved) {
-  const {root, uuid, checkout, retired} = w.reusableCheckout;
-  if (saved.paseo.uuid === uuid && fs.existsSync(retired) && !fs.existsSync(checkout)) {
-    moveCheckout(root, retired, checkout);
-  }
   const current = mutableFiles(w);
   for (const [file, bytes] of [...current].reverse()) {
     if (!saved.files.has(file)) {
@@ -203,15 +216,6 @@ async function sharedWorld() {
       }
     });
     finishForward(await migrationApply(w.spec, w.deps, {reviewHash, stepFactory: checkpointFactory}), w);
-    const root = fs.realpathSync(w.spec.rehearsalRoot);
-    const uuid = w.paseo.state.uuid;
-    assert.match(uuid, /^[a-f0-9-]{36}$/);
-    const checkout = path.join(w.spec.home, 'plugins', PLUGIN_ID, uuid);
-    const retired = path.join(root, 'retired-fixture-checkout');
-    w.reusableCheckout = {root, uuid, checkout, retired};
-    w.paseo.state.before = name => {
-      if (name === 'remove' && w.paseo.state.uuid === uuid) moveCheckout(root, checkout, retired);
-    };
     shared = {w, checkpoints, migrated: snapshot(w, last), reviewHash};
   }
   return shared;
