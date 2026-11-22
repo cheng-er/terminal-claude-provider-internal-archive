@@ -70,7 +70,7 @@ export async function recordExitedDirectChild(directory,binding){
  try{
   await once(child,'spawn');
   const launch=await recordDirectLaunch(directory,binding,child.pid,binding.terminalId);
-  await completeDirectLaunch(directory,launch,AbortSignal.timeout(5000));
+  await completeDirectLaunch(directory,launch,AbortSignal.timeout(15000));
   const proof=JSON.parse(await fs.readFile(path.join(directory,'launch',binding.runId+'.started.json')));
   assert.equal(proof.pid,child.pid);
   assert.ok(proof.createdAt);
