@@ -224,7 +224,7 @@ export function normalizeReceiptFields(value, {rawDigest, migrationHash, tx, pri
   return view;
 }
 
-export async function snapshotWorld(world, {label}) {
+export async function snapshotWorld(world, {label, rollback = false}) {
   const {env, tools, ports, paths} = world;
   const spec = world.active?.spec ?? {...world.base, ...paths, evidence: paths.r7bEvidence};
   const tool = world.active?.tool ?? tools.tool1;
@@ -264,6 +264,15 @@ export async function snapshotWorld(world, {label}) {
     agents: tree(path.join(spec.home, 'agents')),
     legacyInstall: tree(spec.install),
     gitInstall: installation?.identity?.kind === 'git' ? tree(plugin.path, {json: true}) : null,
+    ...(rollback && {
+      registryBytes: tree(spec.registry),
+      stateBytes: tree(spec.stateRoot),
+      settingsBytes: rawDigest(spec.settings) ?? null,
+      directoryInstall: tree(world.paths.liveDirectoryPlugin),
+      pluginSettings: tree(path.dirname(locations.hostSettings)),
+      pluginSettingsPresent: entries[relative(path.dirname(locations.hostSettings)) + '/'] === 'directory',
+      gitInstallPresent: entries['home/plugins/terminal-claude-provider/'] === 'directory',
+    }),
   };
   const migrationHash = (await import(pathToFileURL(path.join(tool, 'deploy/plugin-migration.mjs')).href)).migrationReviewHash;
   const tx = world.active && snapshotFile(env.root, path.join(spec.evidence, 'migration-transaction.json'));

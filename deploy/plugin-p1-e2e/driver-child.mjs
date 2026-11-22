@@ -1,18 +1,31 @@
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {auditRunner, narrowInventory, recheckUnknownInventory, wrapStepFactory} from './driver.mjs';
+import {auditRunner, narrowInventory, recheckUnknownInventory, removeExitedInventory, unknownInventoryPids,
+  wrapActionFactory, wrapStepFactory} from './driver.mjs';
 import {blocked, checkOrdinaryPath, inRoot, readScopedJson, requireIsolatedProfile, validateSpecPaths} from './isolated-env-ext.mjs';
 import {inventoryIdentities, processSnapshot} from './runtime.mjs';
 import {registeredRoots} from './process-tree.mjs';
 import {sampledIdentities} from './egress.mjs';
 
-export function buildDriverHooks({wiring, cli, env, inventory, inventoryContext, inventoryRecheck, onAudit, onDropped, onInventory = () => {}, cut, checkpoint}) {
+export function buildDriverHooks({wiring, cli, env, inventory, inventoryContext, inventoryRecheck, onAudit, onDropped,
+  onInventory = () => {}, cut, checkpoint, actionFactory}) {
   let step = null;
+  let directory;
   let safetyError = null;
-  const run = auditRunner(env, cli.defaultRun, onAudit, () => step);
+  const run = auditRunner(env, cli.defaultRun, onAudit, () => step, () => ({
+    directory: step === 'reinstall-directory-plugin' ? directory : undefined,
+  }));
+  function emitInventory(filtered) {
+    for (const dropped of filtered.dropped) onDropped(dropped);
+    const byBucket = {};
+    for (const row of filtered.dropped) byBucket[row.bucket] = (byBucket[row.bucket] ?? 0) + 1;
+    onInventory({dropped: byBucket, retainedUnknown: filtered.retainedUnknown, retainedUnknownRows: filtered.retainedUnknownRows});
+    return filtered.inventory;
+  }
   return {
     createDeps(spec) {
       const deps = wiring.createMigrationDeps(spec);
+      directory = actionFactory && spec.liveDirectoryPlugin;
       return {
         ...deps,
         pluginCli: cli.createPluginCli({...wiring.pluginCliOptions(spec), async run(...args) {
@@ -23,20 +36,28 @@ export function buildDriverHooks({wiring, cli, env, inventory, inventoryContext,
             throw error;
           }
         }}),
-        async inventory(input) {
+        inventory: actionFactory ? input => {
+          try {
+            const buckets = deps.inventory(input);
+            if (inventory === 'product') return buckets;
+            const narrowed = narrowInventory(buckets, inventoryContext());
+            const pids = unknownInventoryPids(narrowed);
+            return emitInventory(pids.length ? removeExitedInventory(narrowed, inventoryRecheck(pids)) : narrowed);
+          } catch (error) {
+            if (error.code === 'BLOCKED') safetyError ??= error;
+            throw error;
+          }
+        } : async input => {
           const buckets = await deps.inventory(input);
           if (inventory === 'product') return buckets;
           const narrowed = narrowInventory(buckets, await inventoryContext());
-          const filtered = await recheckUnknownInventory(narrowed, inventoryRecheck);
-          for (const dropped of filtered.dropped) onDropped(dropped);
-          const byBucket = {};
-          for (const row of filtered.dropped) byBucket[row.bucket] = (byBucket[row.bucket] ?? 0) + 1;
-          onInventory({dropped: byBucket, retainedUnknown: filtered.retainedUnknown, retainedUnknownRows: filtered.retainedUnknownRows});
-          return filtered.inventory;
+          return emitInventory(await recheckUnknownInventory(narrowed, inventoryRecheck));
         },
       };
     },
-    stepFactory: wrapStepFactory(wiring.migrationStepFactory, cut, checkpoint, name => { step = name; }),
+    stepFactory: actionFactory ? wiring.migrationStepFactory :
+      wrapStepFactory(wiring.migrationStepFactory, cut, checkpoint, name => { step = name; }),
+    ...(actionFactory && {actionFactory: wrapActionFactory(actionFactory, cut, checkpoint, name => { step = name; })}),
     assertAudit() {
       if (safetyError) throw safetyError;
     },
@@ -75,6 +96,7 @@ async function execute(args, emit) {
   const phase = options['--phase'];
   if (!['preflight', 'preview', 'apply', 'verify', 'rollback'].includes(phase)) throw blocked('E2E_DRIVER_ARGS', 'phase');
   const [wiring, cli] = await Promise.all([fromTool('plugin-migration-wiring.mjs'), fromTool('paseo-plugin-cli.mjs')]);
+  const actionFactory = phase === 'rollback' ? (await fromTool('plugin-migration-rollback.mjs')).rollbackActionFactory : undefined;
   const inventory = options['--inventory'];
   if (!['product', 'narrowed'].includes(inventory)) throw blocked('E2E_DRIVER_ARGS', 'inventory');
   const cut = options['--cut'] ? JSON.parse(options['--cut']) : null;
@@ -84,7 +106,7 @@ async function execute(args, emit) {
       const liveState = readScopedJson(env, path.join(root, 'env-state.json'));
       return {...context, current, portOwners,
         runIdentities: [...context.runIdentities, ...registeredRoots(liveState), ...sampledIdentities(env)]};
-    }, inventoryRecheck: inventoryIdentities, cut,
+    }, inventoryRecheck: pids => inventoryIdentities(pids, process.env), cut, actionFactory,
     onAudit: audit => emit({audit}), onDropped: dropped => emit({dropped}), onInventory: inventorySummary => emit({inventorySummary}),
     checkpoint: async point => {
       await new Promise((resolve, reject) => process.stdout.write(JSON.stringify({checkpoint: point}) + '\n', error => error ? reject(error) : resolve()));

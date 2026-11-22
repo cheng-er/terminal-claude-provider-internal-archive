@@ -20,7 +20,7 @@ const identity = row => row?.createdAt && `${row.pid}@${row.createdAt}`;
 const stages = new Set(['plan', 'apply-entry', 'apply-exit', 'verify-entry']);
 const digest = value => createHash('sha256').update(value).digest('hex');
 
-export function validatePaseoArgs(file, argv, env) {
+export function validatePaseoArgs(file, argv, env, {directory} = {}) {
   function require(ok, detail) {
     if (!ok) throw blocked('E2E_PASEO_ARGV', detail);
   }
@@ -45,6 +45,11 @@ export function validatePaseoArgs(file, argv, env) {
       case 'update':
         require(target === pluginId && flags.length === 2 && flags[0] === '--ref' && ref.test(flags[1]), 'plugin update'); break;
       case 'install':
+        if (directory && absoluteWindowsPath(target) === absoluteWindowsPath(directory)) {
+          require(inRoot(env.root, target) && flags.length === 2 && flags[0] === '--id' && flags[1] === pluginId,
+            'directory plugin install');
+          break;
+        }
         require(inRoot(env.root, localSourcePath(target)) && flags.length === 6 && flags[0] === '--id' &&
           flags[1] === pluginId && flags[2] === '--ref' && ref.test(flags[3]) && flags[4] === '--path' &&
           flags[5] === 'stage/terminal-chat', 'plugin install'); break;
@@ -62,9 +67,9 @@ export function validatePaseoArgs(file, argv, env) {
   return {mutating: verb !== 'ls' && verb !== 'status'};
 }
 
-export function auditRunner(env, defaultRun, record, step = () => null) {
+export function auditRunner(env, defaultRun, record, step = () => null, auditOptions = () => ({})) {
   return async (file, argv, options) => {
-    const {mutating} = validatePaseoArgs(file, argv, env);
+    const {mutating} = validatePaseoArgs(file, argv, env, auditOptions());
     const started = performance.now();
     const name = step();
     let result;
@@ -150,13 +155,22 @@ export function narrowInventory(buckets, {root, current, runIdentities, adopted,
 }
 
 export async function recheckUnknownInventory(filtered, probe) {
+  const pids = unknownInventoryPids(filtered);
+  return pids.length ? removeExitedInventory(filtered, await probe(pids)) : filtered;
+}
+
+export function unknownInventoryPids(filtered) {
   const candidates = filtered.retainedUnknownRows.filter(row => Number.isSafeInteger(row.pid) && row.pid > 0 &&
     row.pid <= 0xffffffff && Number.isFinite(Date.parse(row.createdAt)));
-  if (!candidates.length) return filtered;
-  const pids = [...new Set(candidates.map(row => row.pid))];
-  const current = new Map((await probe(pids)).map(row => [row.pid, row]));
+  return [...new Set(candidates.map(row => row.pid))];
+}
+
+export function removeExitedInventory(filtered, live) {
+  const pids = new Set(unknownInventoryPids(filtered));
+  const current = new Map(live.map(row => [row.pid, row]));
   const exited = new Map();
-  for (const row of candidates) {
+  for (const row of filtered.retainedUnknownRows) {
+    if (!pids.has(row.pid) || !Number.isFinite(Date.parse(row.createdAt))) continue;
     if (current.has(row.pid) && !(compareCreationTimes(current.get(row.pid).createdAt, row.createdAt) > 0)) continue;
     const {bucket} = row;
     if (!exited.has(bucket)) exited.set(bucket, new Set());
@@ -181,7 +195,16 @@ export async function recheckUnknownInventory(filtered, probe) {
 
 export function wrapStepFactory(factory, cut, checkpoint, select = () => {}) {
   if (cut?.kind === 'action') throw blocked('E2E_CUT_KIND_UNSUPPORTED', cut.kind);
-  if (cut && (cut.kind !== 'step' || typeof cut.name !== 'string' || !cut.name || !stages.has(cut.at) ||
+  return wrapFactory('step', factory, cut, checkpoint, select);
+}
+
+export function wrapActionFactory(factory, cut, checkpoint, select = () => {}) {
+  return wrapFactory('action', factory, cut, checkpoint, select);
+}
+
+function wrapFactory(kind, factory, cut, checkpoint, select) {
+  if (cut && (cut.kind !== kind || typeof cut.name !== 'string' || !cut.name || !stages.has(cut.at) ||
+    (kind === 'action' && cut.at === 'plan') ||
     !Number.isSafeInteger(cut.occurrence) || cut.occurrence < 1)) throw blocked('E2E_CUT_INVALID');
   let occurrence = 0;
   return (name, context) => {
@@ -270,7 +293,7 @@ async function startWriteObserver(env, childEnv) {
 }
 
 export async function runDeploy(env, {tool, entry, phase, spec, apply = false, reviewHash, cut = null,
-  inventory = 'narrowed', atCheckpoint} = {}) {
+  inventory = 'narrowed', atCheckpoint, observeWrites = false} = {}) {
   const runtime = env.runtime;
   if (!runtime) throw blocked('E2E_ISOLATION_NOT_READY', 'deploy runtime');
   if (!['ps', 'driver'].includes(entry) || !['preflight', 'preview', 'apply', 'verify', 'rollback'].includes(phase) ||
@@ -282,7 +305,10 @@ export async function runDeploy(env, {tool, entry, phase, spec, apply = false, r
   if (!inRoot(env.root, tool)) throw blocked('E2E_SPEC_PATH', 'tool');
   const toolEntry = path.join(tool, 'deploy/terminal-chat-deploy.ps1');
   checkOrdinaryPath(toolEntry);
-  if (cut) wrapStepFactory(() => {}, cut, () => {});
+  if (cut) {
+    if (phase === 'rollback') wrapActionFactory(() => {}, cut, () => {});
+    else wrapStepFactory(() => {}, cut, () => {});
+  }
   await runtime.preProduct(env, input);
   const since = Date.now();
   const started = performance.now();
@@ -290,7 +316,8 @@ export async function runDeploy(env, {tool, entry, phase, spec, apply = false, r
   let result;
   let safety;
   let contextCreated = false;
-  const readOnlyPreview = phase === 'preflight' || phase === 'preview' || (phase === 'apply' && !apply);
+  const readOnlyPreview = observeWrites || phase === 'preflight' || phase === 'preview' ||
+    (['apply', 'rollback'].includes(phase) && !apply);
   const before = readOnlyPreview ? captureWorldEntries({env}) : null;
   const stopWatching = readOnlyPreview ? await startWriteObserver(env, runtime.childEnv(env)) : null;
   let observed;
@@ -444,4 +471,57 @@ export async function runForward(world, {spec, tool, cuts = [], pauses = [], dai
     if (verify) runs.push(await invoke('ps', 'verify'));
   }
   return {tx, runs};
+}
+
+export async function runRollback(world, {spec, tool, cuts = [], pauses = [], reviewHash, record = () => {}}) {
+  const {env, runtime} = world;
+  const input = typeof spec === 'string' ? readScopedJson(env, spec) : spec.spec;
+  const contract = await import(pathToFileURL(path.join(tool, 'deploy/plugin-migration-rollback-contract.mjs')).href);
+  const file = contract.rollbackJournalFile(input);
+  const read = () => fs.existsSync(file) ? readScopedJson(env, file) : null;
+  const runs = [];
+  const invoke = async (entry, options) => {
+    const result = await runDeploy(env, {tool, spec, entry, phase: 'rollback', ...options});
+    runs.push(result);
+    return result;
+  };
+  if (!reviewHash) {
+    const preview = await invoke('ps', {});
+    reviewHash = preview.json?.reviewHash;
+    if (preview.status !== 0 || !reviewHash || preview.json.ok !== true) return {journal: read(), runs};
+  }
+  const apply = options => invoke('driver', {apply: true, reviewHash, ...options});
+  const setDaemon = wanted => wanted === 'running' ? runtime.startDaemon(env, {configure: false}) : runtime.stopDaemon(env);
+  for (const row of cuts) {
+    const point = row.cut ?? row;
+    const pause = pauses.find(item => item.cut.name === point.name);
+    if (pause) {
+      const paused = await apply({cut: pause.cut, atCheckpoint: async (_point, _identity, since, audit) => {
+        await runtime.afterProduct(env, since, audit);
+        await setDaemon(pause.daemon);
+      }});
+      if (!paused.checkpoint) {
+        await record(pause.id, {paused, ok: false});
+        return {journal: read(), runs};
+      }
+      const prior = read()?.actions.find(item => item.id === point.name);
+      const refused = await apply({cut: point});
+      const journal = read();
+      const current = journal?.actions.find(item => item.id === point.name);
+      const ok = refused.status === 2 && refused.code === pause.code && journal?.status === 'interrupted' &&
+        current?.state === 'applying' && isDeepStrictEqual(current, prior);
+      if (refused.code === pause.code) await setDaemon(pause.daemon === 'stopped' ? 'running' : 'stopped');
+      await record(pause.id, {paused, refused, journal, ok});
+      if (!ok) return {journal, runs};
+    }
+    const interrupted = await apply({cut: point});
+    const journal = read();
+    const index = journal?.actions.findIndex(item => item.id === point.name) ?? -1;
+    const ok = Boolean(interrupted.checkpoint) && index >= 0 && journal.status === 'running' &&
+      journal.actions[index].state === 'applying' && journal.actions.slice(0, index).every(item => item.state === 'done');
+    await record(row.id ?? point.name, {run: interrupted, journal, ok});
+    if (!ok) return {journal, runs};
+  }
+  await apply({});
+  return {journal: read(), runs};
 }

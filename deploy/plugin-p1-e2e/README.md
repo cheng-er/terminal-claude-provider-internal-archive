@@ -84,3 +84,29 @@ TCP 和监听始终按隔离树与候选 PID 检查。候选身份不可读时�
 额外的监听允许绑定 `127.0.0.1` 或 `::1`。PID 与创建时间须能关联到已核验的隔离 supervisor 树，端口须避开保护名单和本世界的预留端口。预留端口在需要监听的阶段使用显式的预期 PID 与创建时间核对。没有此阶段预期时要求空闲。`additionalListeners` 摘要记录端口、exe、身份和首次、最后观察时间。
 
 preflight 和 preview 的文件事件由隔离根内的 Windows 文件观察器收集，使用 256 KiB 缓冲，并记录重命名前后的路径。丢失路径或缓冲溢出会中止核验。观察器在产品调用前就绪，世界摘要仍独立核对前后的文件内容。
+
+## E2E-3 回退
+
+在获得正式起点后，用 Windows PowerShell 和 Node 24 运行 `node deploy/plugin-p1-e2e/e2e3-run.mjs`。临时分支用 `--trial`，将证据写入 `runs/e2e3/trial-<时间>`。正式轮写入 `runs/e2e3`，其中 `scenarios.json` 记录 A、B 两个世界的 42 项场景和各项证据。原划分的 r7b 日常启动记作 `R6-start`，新增的 DS 清理链记作 `R6`。整轮限 60 分钟。发现其他 E2E 根时，记录名称并停在建世界前。
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 场景与约定一致，允许任务单规定的跳过 |
+| 3 | 发现产品行为或场景证据不符合期望 |
+| 1 | 运行脚本或证据生成失败 |
+| 2 | 安全门禁或隔离前提触发停止 |
+
+| 模块 | E2E-3 接口 |
+|---|---|
+| `driver.mjs` | `wrapActionFactory(factory, cut, checkpoint, select?)`，`runRollback(world, {spec, tool, cuts?, pauses?, reviewHash?, record?}) → {journal, runs}` |
+| `driver.mjs` | `runDeploy(env, {…, observeWrites?})`，回退预览自动监视写入，R2 用可选参数同样监视重复 apply |
+| `snapshot.mjs` | `snapshotWorld(world, {label, rollback?})`，回退模式补充文件原字节摘要 |
+| `rollback-snapshot.mjs` | `compareRollback(before, after, {daemon})`，`mutationCounts(runs)` |
+| `measure-hs.mjs` | `cacheObservation(before, after)`，`hitStatistics(rows)` |
+| `measure-dg.mjs` | `timingStatistics(values)`，`openBreakdown(pin, refused)` |
+
+驱动将 `kind:'action'` 切点绑定到回退动作。R-C1、R-C2、R-C3 对应 `apply-entry`、`apply-exit`、`verify-entry`。仅 R0b 使用未改动的回退 apply PS 入口。其余回退 apply 继续审计每条 Paseo 调用。目录插件安装要求目标精确匹配本次 spec 的 `liveDirectoryPlugin` 且位于隔离根。回退驱动保持同步的产品写入者检查，按 PID 加创建时间复核候选。
+
+回退快照逐项列出配置差异，既有状态文件以原字节摘要校验。新增状态文件逐个列出。R2 和 R5a 检查输出目录也没有发生写入。ART 从已钉住的 tar 解包，对每个文件对照字节摘要，列出已安装树的额外文件及其 r7b 起点证据。
+
+M1 以缓存中首个不匹配的祖先判定一次 miss，并记录全部变化的祖先属性。PowerShell 校验保持产品默认。M2 的 pin 用 Node 替身进程，逐次确认测量后没有残余子进程。DG 当前在 `bridge.mjs` 进程内检查宿主权限并经 IPC 发回拒绝，受任务单禁止桥进程的规则约束，真实被拒 open 等待裁定。
