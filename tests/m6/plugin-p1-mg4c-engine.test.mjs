@@ -206,6 +206,8 @@ test('C14 active locks are respected and stale lock owners are recorded', async 
   await assert.rejects(w.apply(), error('MIGRATION_LOCKED'));
   const dead = {pid:2147483647, createdAt:'2024-01-01T00:00:00.000Z'};
   fs.writeFileSync(lock, JSON.stringify(dead));
+  await w.preview();
+  assert.deepEqual(JSON.parse(fs.readFileSync(lock)), dead);
   assert.deepEqual((await w.apply()).recoveredLocks, [dead]);
   assert.equal(fs.existsSync(lock), false);
 });
@@ -316,13 +318,14 @@ test('C23 undo writers restores stop-request and refuses drift', async t => {
   assert.equal((await action.verify(plan)).ok, true);
 });
 
-test('C24 keep actions return their reason without calling the forward factory', async t => {
-  const w = await exercise(t, {real:true});
+test('C24 keep actions return their reason without calling the forward factory', async () => {
+  const w = await completedReplayWorld();
+  const actualFactory = realEngineFactory(await api());
   for (const [id, code] of [
     ['keep-settings-export', 'SETTINGS_EXPORT_KEPT'], ['keep-maintenance-snapshot', 'MAINTENANCE_SNAPSHOT_KEPT'],
     ['keep-verify-revision', 'REVISION_CHECK_ONLY']
   ]) {
-    const action = w.actualFactory(id, {...w, stepFactory:() => assert.fail('keep called the forward factory')});
+    const action = actualFactory(id, {...w, stepFactory:() => assert.fail('keep called the forward factory')});
     const plan = await action.plan();
     assert.deepEqual(plan.summary, {step:ROLLBACK_ACTIONS[id].step, kept:code});
     assert.equal(plan.digest, migrationReviewHash(plan.summary));
@@ -361,21 +364,27 @@ test('C26 synthetic daemon start and stop are both idempotent', async t => {
   assert.deepEqual(w.paseo.state.calls.filter(call => ['daemonStart', 'daemonStop'].includes(call)), ['daemonStart', 'daemonStop']);
 });
 
+let completedReplay;
+function completedReplayWorld() {
+  completedReplay ??= (async () => {
+    const w = await world({after: dispose => cleanup.push(dispose)});
+    return {...w, tx:await forward(w, migrationStepFactory)};
+  })();
+  return completedReplay;
+}
 async function daemonReplay(t, cutAt) {
   const mod = await api();
-  const w = await world(t);
+  const initial = cutAt !== 'start-daemon-for-rollback';
+  const w = await (initial ? completedReplayWorld() : world(t));
   const {spec, deps, paseo} = w;
-  let tx;
-  if (cutAt === 'start-daemon-for-rollback') {
+  let tx = w.tx;
+  if (!initial) {
     const cut = new Error('stop forward after import');
     await assert.rejects(forward(w, cutFactory(migrationStepFactory, (id, method, when) => {
       if (id === 'import-settings' && method === 'apply' && when === 'after') throw cut;
     })), error => error === cut);
     tx = JSON.parse(fs.readFileSync(forwardTransactionFile(spec)));
-  } else {
-    tx = await forward(w, migrationStepFactory);
   }
-  const initial = cutAt !== 'start-daemon-for-rollback';
   const noop = {plan:() => ({}), apply:() => success, verify:() => success};
   const actionFactory = (id, context) => ({
     id, ...(ROLLBACK_ACTIONS[id].sets ? mod.engineRollbackActionFactory(id, context) : noop)
@@ -408,9 +417,14 @@ async function daemonReplay(t, cutAt) {
     assert.equal(finished.forwardReviewHash, tx.reviewHash);
     return {snapshot:snapshot(), calls:paseo.state.calls.filter(call => ['daemonStart','daemonStop'].includes(call))};
   }
-  const uninterrupted = await run(false);
-  fs.unlinkSync(rollbackJournalFile(spec));
-  assert.deepEqual(await run(true), uninterrupted);
+  const journalFile = rollbackJournalFile(spec);
+  try {
+    const uninterrupted = await run(false);
+    fs.unlinkSync(journalFile);
+    assert.deepEqual(await run(true), uninterrupted);
+  } finally {
+    fs.rmSync(journalFile, {force:true});
+  }
 }
 
 for (const [id, meta] of Object.entries(ROLLBACK_ACTIONS)) {
@@ -439,3 +453,92 @@ test('R1 applying transition rejects an unexpected daemon state without calling 
   assert.equal(fs.statSync(file).mtimeMs, beforeMtime);
   assert.deepEqual(tree(w.spec.home), product);
 });
+
+function pauseClassification(deps) {
+  const entered = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  return {
+    entered, resume,
+    deps:{...deps, async classify(spec) {
+      entered.resolve();
+      await resume.promise;
+      return deps.classify(spec);
+    }}
+  };
+}
+
+function fakeForwardStep(name, onApply = () => {}) {
+  return {
+    name, plan:() => ({summary:{name}}),
+    apply() { onApply(); return {journal:null}; },
+    verify:() => success
+  };
+}
+
+async function interruptFirstForward(w, reviewHash) {
+  const stepFactory = name => ({name, plan:() => ({ok:false, code:'FORWARD_PLAN_PAUSE'})});
+  await assert.rejects(migrationApply(w.spec, w.deps, {reviewHash, stepFactory}), error('FORWARD_PLAN_PAUSE'));
+}
+
+test('C27 forward apply waiting on preview refuses a completed rollback without writing', async t => {
+  const {migrationRollbackApply, migrationRollbackPreview} = await api();
+  const w = await world(t, true);
+  const {spec, deps} = w;
+  const {reviewHash} = await migrationPreview(spec, deps);
+  const paused = pauseClassification(deps);
+  let forwardCalls = 0;
+  const pending = migrationApply(spec, paused.deps, {
+    reviewHash, stepFactory:name => fakeForwardStep(name, () => { forwardCalls++; })
+  });
+  pending.catch(paused.entered.reject);
+  try {
+    await paused.entered.promise;
+    await interruptFirstForward(w, reviewHash);
+    const report = await migrationRollbackPreview(spec, deps);
+    assert.deepEqual(report.actions, []);
+    const rolledBack = await migrationRollbackApply(spec, deps, {reviewHash:report.reviewHash, stepFactory:name => fakeForwardStep(name)});
+    assert.equal(rolledBack.status, 'rolled-back');
+    const files = [forwardTransactionFile(spec), rollbackJournalFile(spec)];
+    const before = files.map(file => fs.readFileSync(file));
+    paused.resume.resolve();
+    await assert.rejects(pending, error('MIGRATION_ROLLBACK_STARTED'));
+    assert.equal(forwardCalls, 0);
+    assert.deepEqual(files.map(file => fs.readFileSync(file)), before);
+    assert.equal(fs.existsSync(path.join(spec.evidence, 'migration.lock')), false);
+  } finally {
+    paused.resume.resolve();
+    await pending.catch(() => {});
+  }
+});
+
+for (const [scenario, phase] of [['C28', 'apply'], ['C29', 'preview']]) {
+  test(scenario + ' rollback ' + phase + ' rejects a forward transaction that completed during review', async t => {
+    const {migrationRollbackApply, migrationRollbackPreview} = await api();
+    const w = await world(t, true);
+    const {spec, deps} = w;
+    const {reviewHash} = await migrationPreview(spec, deps);
+    await interruptFirstForward(w, reviewHash);
+    const report = await migrationRollbackPreview(spec, deps);
+    assert.deepEqual(report.actions, []);
+    const previewBefore = fs.readFileSync(rollbackPreviewFile(spec));
+    const paused = pauseClassification(deps);
+    const pending = phase === 'apply'
+      ? migrationRollbackApply(spec, paused.deps, {reviewHash:report.reviewHash, stepFactory:name => fakeForwardStep(name)})
+      : migrationRollbackPreview(spec, paused.deps);
+    pending.catch(paused.entered.reject);
+    try {
+      await paused.entered.promise;
+      assert.equal((await migrationApply(spec, deps, {reviewHash, stepFactory:name => fakeForwardStep(name)})).status, 'applied');
+      const forwardBefore = fs.readFileSync(forwardTransactionFile(spec));
+      paused.resume.resolve();
+      await assert.rejects(pending, error('STALE_ROLLBACK_PREVIEW'));
+      assert.deepEqual(fs.readFileSync(forwardTransactionFile(spec)), forwardBefore);
+      assert.deepEqual(fs.readFileSync(rollbackPreviewFile(spec)), previewBefore);
+      assert.equal(fs.existsSync(rollbackJournalFile(spec)), false);
+      assert.equal(fs.existsSync(path.join(spec.evidence, 'migration.lock')), false);
+    } finally {
+      paused.resume.resolve();
+      await pending.catch(() => {});
+    }
+  });
+}
