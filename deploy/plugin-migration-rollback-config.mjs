@@ -60,15 +60,28 @@ function planRestore(currentSha256, writtenSha256, targetSha256, code) {
   return {mode: 'restore', currentSha256, targetSha256};
 }
 
-function applyChange(spec, file, entry, code, bytesForTarget) {
+function inspectChange(file, entry, code) {
   const current = readOrdinary(file);
   const currentSha256 = digest(current);
-  if (currentSha256 === entry.targetSha256) return;
+  if (currentSha256 === entry.targetSha256) return {current, needed: false};
   if (currentSha256 !== entry.currentSha256) fail(code);
-  const target = bytesForTarget(entry.targetSha256, current);
+  return {current, needed: true};
+}
+
+function prepareChange(file, entry, code, bytesForTarget) {
+  const {current, needed} = inspectChange(file, entry, code);
+  const target = needed ? bytesForTarget(entry.targetSha256, current) : current;
   if (digest(target) !== entry.targetSha256) fail(code);
-  if (current !== null) storeObject(spec, current);
-  casWrite(file, target, {before: currentSha256, after: entry.targetSha256, code});
+  return {file, entry, code, target};
+}
+
+function writeChanges(spec, changes) {
+  const checked = changes.map(change => ({...change, ...inspectChange(change.file, change.entry, change.code)}));
+  for (const {file, entry, code, target, current, needed} of checked) {
+    if (!needed) continue;
+    if (current !== null) storeObject(spec, current);
+    casWrite(file, target, {before: entry.currentSha256, after: entry.targetSha256, code});
+  }
 }
 
 function verifyChange(file, entry, code) {
@@ -91,8 +104,8 @@ function configChange(spec, definition) {
       const {mode, targetBytes} = targetFor(current);
       return {mode, currentSha256: sha(current), targetSha256: sha(targetBytes)};
     },
-    apply(entry) {
-      applyChange(spec, spec.config, entry, configDrift, (_, current) => targetFor(current).targetBytes);
+    prepare(entry) {
+      return prepareChange(spec.config, entry, configDrift, (_, current) => targetFor(current).targetBytes);
     },
     verify(entry) {
       verifyChange(spec.config, entry, configDrift);
@@ -116,7 +129,7 @@ function clearProvider(spec, readPlan) {
   });
   return {
     plan: () => ({config: config.plan()}),
-    apply: summary => config.apply(summary.config),
+    apply: summary => writeChanges(spec, [config.prepare(summary.config)]),
     verify: summary => config.verify(summary.config)
   };
 }
@@ -155,17 +168,21 @@ function undoCommit(spec, readPlan) {
       const stopCurrent = digest(readOrdinary(stopPath));
       const stopRequest = summary.stopRequest.action === 'delete'
         ? planObjectRestore(stopCurrent, null, restore.stopRequest.sha256, stopDrift)
-        : {mode: 'untouched', currentSha256: stopCurrent, targetSha256: stopCurrent};
+        : {mode: 'untouched', currentSha256: stopCurrent, targetSha256: restore.stopRequest.sha256};
       return {permit, stopRequest, config: config.plan()};
     },
     apply(summary) {
-      applyChange(spec, permitPath, summary.permit, permitDrift, restoreObject);
-      applyChange(spec, stopPath, summary.stopRequest, stopDrift, restoreObject);
-      config.apply(summary.config);
+      const permit = prepareChange(permitPath, summary.permit, permitDrift, restoreObject);
+      const changes = [permit];
+      if (summary.stopRequest.mode !== 'untouched') {
+        changes.push(prepareChange(stopPath, summary.stopRequest, stopDrift, restoreObject));
+      }
+      changes.push(config.prepare(summary.config));
+      writeChanges(spec, changes);
     },
     verify(summary) {
       verifyChange(permitPath, summary.permit, permitDrift);
-      verifyChange(stopPath, summary.stopRequest, stopDrift);
+      if (summary.stopRequest.mode !== 'untouched') verifyChange(stopPath, summary.stopRequest, stopDrift);
       config.verify(summary.config);
     }
   };
@@ -185,7 +202,7 @@ function clearMaintenance(spec, readPlan) {
   }
   return {
     plan: () => ({marker: planMarker()}),
-    apply: summary => applyChange(spec, markerPath, summary.marker, markerDrift, markerTarget),
+    apply: summary => writeChanges(spec, [prepareChange(markerPath, summary.marker, markerDrift, markerTarget)]),
     verify(summary) {
       verifyChange(markerPath, summary.marker, markerDrift);
       if (maintenanceInProgress(spec)) fail('MAINTENANCE_STILL_IN_PROGRESS');
