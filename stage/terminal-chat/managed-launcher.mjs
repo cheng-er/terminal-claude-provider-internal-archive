@@ -1,7 +1,7 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {classifyError} from './server/error-classification.ts';
-import {privateSettings} from './hook-settings.mjs';
+import {hookSettingsForLaunch} from './hook-settings.mjs';
 import {nativeEnvironment,prepareNativeCli,assertLaunchBinding,assertCurrentBinding,commandFor} from './native-identity.mjs';
 import {completeDirectLaunch,directLaunchArgs,directProgram,recordDirectLaunch,withDirectLaunchLease} from './direct-mcp.mjs';
 import {archived} from './terminal-lease.mjs';
@@ -30,7 +30,7 @@ try{
   directProgram(job.program);
  const directRoot=runtime.nativeMcpPrivateRoot;
  const directStop=()=>archived(job.registry,env.PASEO_TERMINAL_ID,job.runId);
- const settingsFile=path.join(job.registry,'launch',job.runId+'.settings.json');fs.writeFileSync(settingsFile,JSON.stringify(privateSettings({port:job.hookPort,runtimeFile:job.runtimeFile})));job.args.push('--settings',settingsFile);
+ const settingsFile=path.join(job.registry,'launch',job.runId+'.settings.json');fs.writeFileSync(settingsFile,JSON.stringify(hookSettingsForLaunch({port:job.hookPort,runtimeFile:job.runtimeFile})));job.args.push('--settings',settingsFile);
  const launch=async()=>{
  job.args=directLaunchArgs(directRoot,job.acpSessionId,job.directMcp,job.args);
  for(let attempt=1;;attempt++){

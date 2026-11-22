@@ -112,14 +112,14 @@ test('DU3-02 managed launch without any hook port still writes the private setti
 });
 
 test('DU3-03 private settings without a port are hookSettings without hooks', () => {
-  const {privateSettings} = hookSettingsModule;
+  const {hookSettingsForLaunch} = hookSettingsModule;
   const runtimeFile = path.join(import.meta.dirname, 'du3-runtime.json');
-  assert.equal(typeof privateSettings, 'function');
-  assert.deepEqual(privateSettings({port: 28460, runtimeFile}), hookSettings({port: 28460, runtimeFile}));
+  assert.equal(typeof hookSettingsForLaunch, 'function');
+  assert.deepEqual(hookSettingsForLaunch({port: 28460, runtimeFile}), hookSettings({port: 28460, runtimeFile}));
   for (const port of [undefined, null, 0]) {
-    assert.deepEqual(privateSettings({port, runtimeFile}), withoutHooks(hookSettings({port: 28460, runtimeFile})));
+    assert.deepEqual(hookSettingsForLaunch({port, runtimeFile}), withoutHooks(hookSettings({port: 28460, runtimeFile})));
   }
-  assert.deepEqual(privateSettings({runtimeFile}), {promptSuggestionEnabled: false});
+  assert.deepEqual(hookSettingsForLaunch({runtimeFile}), {promptSuggestionEnabled: false});
   const anchor = 'return {promptSuggestionEnabled:false,';
   const hook = `import {registerHooks} from 'node:module';
 registerHooks({load(url,context,next){
@@ -129,10 +129,10 @@ registerHooks({load(url,context,next){
  if(changed===source)throw Error('fixture missed hookSettings anchor');
  return {...loaded,source:changed};
 }});`;
-  const probe = `const {hookSettings,privateSettings}=await import(${JSON.stringify(pathToFileURL(hookSettingsFile).href)});
+  const probe = `const {hookSettings,hookSettingsForLaunch}=await import(${JSON.stringify(pathToFileURL(hookSettingsFile).href)});
 const runtimeFile=${JSON.stringify(runtimeFile)};
 const {hooks,...nonHook}=hookSettings({port:28460,runtimeFile});
-console.log(JSON.stringify({nonHook,portless:privateSettings({runtimeFile})}));`;
+console.log(JSON.stringify({nonHook,portless:hookSettingsForLaunch({runtimeFile})}));`;
   const result = spawnSync(process.execPath, ['--import', 'data:text/javascript;base64,' + Buffer.from(hook).toString('base64'),
     '--input-type=module', '-e', probe], {encoding: 'utf8', windowsHide: true});
   assert.equal(result.status, 0, result.stderr);
