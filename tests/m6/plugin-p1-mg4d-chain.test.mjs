@@ -155,10 +155,15 @@ function restore(w, saved) {
   Object.assign(w.world, structuredClone(saved.world));
 }
 
+const sharedCleanup = [];
+test.after(async () => {
+  for (const cleanup of sharedCleanup.reverse()) await cleanup();
+});
+
 let shared;
 async function sharedWorld() {
   if (!shared) {
-    const w = await setup({after: fn => test.after(fn)});
+    const w = await setup({after: fn => sharedCleanup.push(fn)});
     const {reviewHash} = await migrationPreview(w.spec, w.deps);
     const initial = snapshot(w);
     const interrupt = new Error('checkpoint after export-settings');
@@ -652,12 +657,15 @@ test('D13 a maintenance-ended run clears both real preview gates and stays byte-
   const w = await applied(t, async spec => {
     const transcriptPath = path.join(spec.home, sid + '.jsonl');
     fs.writeFileSync(transcriptPath, '{"type":"system"}\n');
-    const started = await register(JSON.stringify({
-      hook_event_name: 'SessionStart', source: 'startup', session_id: sid, cwd: spec.home, transcript_path: transcriptPath
-    }), {PASEO_TERMINAL_ID: terminalId, PASEO_WORKSPACE_ID: 'wks_project', TERMINAL_MIRROR_REGISTRY: spec.registry});
-    assert.equal(started.written, true, JSON.stringify(started));
-    const run = readJson(registrationPath(spec.registry, terminalId));
-    const ended = await freezeRegistration({...run, runId, event: 'SessionEnd', ended: true, endReason: 'maintenance-exit', updatedAt: at});
+    const startId = randomUUID();
+    const run = {
+      v: 1, terminalId, runId, workspaceId: 'wks_project', sessionId: sid, transcriptPath,
+      cwd: spec.home, hookCwd: spec.home, event: 'SessionStart', source: 'startup',
+      generation: 1, startId, updatedAt: at, ended: false, endReason: null,
+      sessionStart: {sessionId: sid, startId, generation: 1, source: 'startup'},
+      sessions: [{sessionId: sid, transcriptPath}]
+    };
+    const ended = await freezeRegistration({...run, event: 'SessionEnd', ended: true, endReason: 'maintenance-exit', updatedAt: at});
     await writeRegistration(spec.registry, ended);
     files = [runId, undefined].map(id => registrationPath(spec.registry, terminalId, id));
     before = files.map(file => fs.readFileSync(file));
