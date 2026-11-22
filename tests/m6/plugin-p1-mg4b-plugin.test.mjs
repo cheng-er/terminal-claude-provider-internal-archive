@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
 import {migrationApply, migrationPreview, migrationReviewHash, validateMigrationSpec} from '../../deploy/plugin-migration.mjs';
@@ -8,6 +9,8 @@ import {forwardRow, forwardTransactionFile, ROLLBACK_ACTIONS} from '../../deploy
 import {pluginRollbackActionFactory} from '../../deploy/plugin-migration-rollback-plugin.mjs';
 import {migrationStepFactory} from '../../deploy/plugin-migration-wiring.mjs';
 import {createPluginCli, PLUGIN_ID} from '../../deploy/paseo-plugin-cli.mjs';
+import {sha} from '../../deploy/platform.mjs';
+import {fixture} from '../../deploy/test-support.mjs';
 import {checkoutCandidate} from './plugin-p1-mg3c-world.mjs';
 import {buildR7bWorld, createFakeDeps, createFakePaseo, cutFactory, directoryRow, gitRow, paseoRewriteConfig} from './plugin-p1-mg4-world.mjs';
 
@@ -44,7 +47,7 @@ async function setup(t, {cut = 'import-settings', when = 'after', method = 'veri
   }
   let row;
   if (update) {
-    const installed = checkoutCandidate(spec, 'old');
+    const installed = checkoutCandidate(spec, randomUUID());
     row = gitRow(spec, installed, 'b'.repeat(40), true);
     const runtime = readJson(path.join(spec.registry, 'terminal-chat-runtime.json'));
     paseoRewriteConfig(spec, config => { config.agents.providers['terminal-claude'] = pluginProvider(spec, runtime, installed); });
@@ -174,10 +177,10 @@ test('B8 installs exactly the original directory reference and disables it', asy
 
 test('B9 restores runtime.json and extra.json byte for byte', async t => {
   const w = await setup(t, {host: true});
-  await directoryDisabled(w);
+  await removeGit(w);
   const step = action(reinstall, w);
   const plan = await planFor(step);
-  assert.equal(plan.summary.plugin, 'present');
+  assert.equal(plan.summary.plugin, 'install');
   assert.equal((await step.apply(plan)).ok, true);
   for (const [name, bytes] of Object.entries(w.originals)) assert.deepEqual(fs.readFileSync(path.join(w.hostRoot, name)), bytes);
   assert.deepEqual(await step.verify(plan), {ok: true, code: null});
@@ -301,10 +304,18 @@ test('B20 update before git switch re-enables original git revision', async t =>
   assert.deepEqual(await step.verify(plan), {ok: true, code: null});
 });
 
-test('B29 the factory routes only its four action IDs', () => {
+test('B29 the factory routes only its four action IDs', t => {
+  const input = fixture(t);
+  const rollbackArtifact = {path: path.join(input.rehearsalRoot, 'rollback.bin'), sha256: sha('backup')};
+  fs.writeFileSync(rollbackArtifact.path, 'backup');
+  const spec = validateMigrationSpec({
+    ...input, operation: 'update-plugin', stateRoot: input.state, protectedPaths: [input.registry],
+    rollbackArtifact, commit: 'a'.repeat(40), remote: 'https://example.org/plugin.git', pluginPath: 'stage/terminal-chat'
+  });
+  const {deps} = createFakeDeps(spec, createFakePaseo(spec));
   const pluginIds = [undoInstall, reinstall, undoDisable, 'project-sessions'];
   for (const id of [...Object.keys(ROLLBACK_ACTIONS), 'unknown', 'constructor']) {
-    const step = action(id, {});
+    const step = action(id, {spec, deps});
     if (!pluginIds.includes(id)) {
       assert.equal(step, null, id);
       continue;

@@ -275,6 +275,14 @@ export function createPluginCli(options = {}) {
         TIMEOUTS.install,
       );
     },
+    async installDirectory(dir) {
+      const directory = assertAbsolutePath(dir);
+      if (!/^[A-Za-z]:\\/.test(directory)) throw cliError('PASEO_CLI_INVALID_INPUT');
+      return invoke(
+        ['plugin', 'install', directory, '--id', PLUGIN_ID, '--json', '--home', validatedHome],
+        TIMEOUTS.install,
+      );
+    },
     async update(input) {
       if (!input || typeof input !== 'object') {
         throw cliError('PASEO_CLI_INVALID_INPUT');

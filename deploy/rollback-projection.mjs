@@ -201,8 +201,7 @@ function confirmProcessGone({pid,createdAt}){
   unresolvedLaunch('DIRECT_MCP_PROCESS_PROBE_FAILED');
 }
 
-export function rollbackProjectionIO(s,{noLinks,read,write}){
-  const agentsRoot=path.join(s.home,'.paseo','agents');
+export function rollbackProjectionIO(s,{noLinks,read,write,agentsRoot=path.join(s.home,'.paseo','agents')}){
   const issued=new WeakSet();
   const overlaps=(a,b)=>{
     const rel=path.relative(a,b);
