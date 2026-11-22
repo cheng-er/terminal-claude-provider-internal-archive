@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import test, {before, beforeEach, after} from 'node:test';
+import {currentPhase,history,phases} from '../../deploy/plugin-p1/git-authority.mjs';
 
 const repo=path.resolve(import.meta.dirname,'../..');
 const baseline='f2f4dc84505376a8ec5d8b816db1a6182909a990';
@@ -87,13 +88,14 @@ test('历史模式在缺失和损坏清单时返回完全相同的结果',()=>{
 
 for(const deadline of ['T3','T5'])test('同一命中同时登记债务和裁定 — '+deadline,()=>{
   const entries=[...JSON.parse(fs.readFileSync(debts)),{...site,deadline,fingerprint:digest(JSON.stringify([reason,call]))}];
-  const options={entries,phase:'T3'};
+  const phase=currentPhase(checker,history(checker));
+  const options={entries,phase};
   assert.equal(check([site],0).exit,0);
   const expected=scan([],options);
   assert.equal(expected.exit,1);
   const lines=original.split('\n').flatMap((line,index)=>line.includes(call)?[index+1]:[]);
   assert.equal(lines.length,2);
-  const due=deadline==='T3';
+  const due=phases.indexOf(phase)>=phases.indexOf(deadline);
   assert.deepEqual(expected.findings.map(hit=>[hit.line,hit.reason,hit.deadline]),(due?lines:lines.slice(-1)).map(line=>[line,reason,due?deadline:undefined]));
   const result=scan([site],options);
   assert.deepEqual(result.findings,expected.findings);

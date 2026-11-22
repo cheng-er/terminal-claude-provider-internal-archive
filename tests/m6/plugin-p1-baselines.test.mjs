@@ -166,7 +166,7 @@ test('返工2 旧清单向新增模块传播版本来源，到期及清除分别
     [plugin+'server/new.ts','VERSION_MATERIAL_OUTSIDE_GATE'],
   ]);
   write('paseo-plugin.json','{"requirements":{"paseo":">=0.16.2 <0.17.0"}}');
-  assert.ok(run(root,'S2',{phase:'T3'}).notices.some(row=>row.file===plugin+'paseo-plugin.json'));
+  assert.ok(run(root,'S2').notices.some(row=>row.file===plugin+'paseo-plugin.json'));
 });
 
 test('返工2 新模块使用来自未改旧模块的异常类型',t=>{
