@@ -452,12 +452,17 @@ test('P6 reviewedCli changed returns REVIEWED_CLI_CHANGED and CLI_PIN_* passes t
   assert.deepEqual(await step.plan(), {ok: false, code: 'REVIEWED_CLI_CHANGED'});
   fs.writeFileSync(previewPath, origPreview);
   fs.writeFileSync(txFile(), origTx);
-  const cli = readJson(spec.reviewedCli);
-  cli.admissionPin.cliVersion = '0.0.0';
-  writeJson(spec.reviewedCli, cli);
-  const pinRes = await step.plan();
-  assert.equal(pinRes.ok, false);
-  assert.ok(pinRes.code.startsWith('CLI_PIN_'));
+  const origCli = fs.readFileSync(spec.reviewedCli);
+  try {
+    const cli = readJson(spec.reviewedCli);
+    cli.admissionPin.cliVersion = '0.0.0';
+    writeJson(spec.reviewedCli, cli);
+    const pinRes = await step.plan();
+    assert.equal(pinRes.ok, false);
+    assert.ok(pinRes.code.startsWith('CLI_PIN_'));
+  } finally {
+    fs.writeFileSync(spec.reviewedCli, origCli);
+  }
 });
 
 test('P7 host settings hookPort or hiddenTerminal conflicting with runtime fails closed', async () => {
@@ -544,6 +549,7 @@ for (const cut of ['after-runtime', 'after-locator', 'after-disable', 'after-ena
     const origSyncRename = fs.renameSync;
     const origAsyncRename = fs.promises.rename;
     let shouldCut = true;
+    let cutFired = false;
     let locatorDone = false;
     let lastLocWriteIndex = -1;
     let lastEnableIndex = -1;
@@ -553,6 +559,7 @@ for (const cut of ['after-runtime', 'after-locator', 'after-disable', 'after-ena
       syncWrites.set(dst, (syncWrites.get(dst) ?? 0) + 1);
       if (shouldCut && cut === 'after-runtime' && dst === runtimeFile()) {
         shouldCut = false;
+        cutFired = true;
         throw new Error('cut-runtime');
       }
       return res;
@@ -565,6 +572,7 @@ for (const cut of ['after-runtime', 'after-locator', 'after-disable', 'after-ena
         locatorDone = true;
         if (shouldCut && cut === 'after-locator') {
           shouldCut = false;
+          cutFired = true;
           throw new Error('cut-locator');
         }
       }
@@ -573,6 +581,7 @@ for (const cut of ['after-runtime', 'after-locator', 'after-disable', 'after-ena
     state.onDisable = () => {
       if (shouldCut && cut === 'after-disable' && locatorDone) {
         shouldCut = false;
+        cutFired = true;
         throw new Error('cut-disable');
       }
     };
@@ -580,10 +589,24 @@ for (const cut of ['after-runtime', 'after-locator', 'after-disable', 'after-ena
       lastEnableIndex = ++seq;
       if (shouldCut && cut === 'after-enable' && locatorDone) {
         shouldCut = false;
+        cutFired = true;
         throw new Error('cut-enable');
       }
     };
-    await assert.rejects(() => migrationApply(spec, deps, {reviewHash, stepFactory: createFactory()}), /cut-/);
+    const cutFactory = () => createFactory({
+      [STEP]: base => ({
+        ...base,
+        async apply(p) {
+          const r = await base.apply(round(p));
+          if (cutFired) {
+            cutFired = false;
+            throw new Error('cut-' + cut);
+          }
+          return r;
+        },
+      }),
+    });
+    await assert.rejects(() => migrationApply(spec, deps, {reviewHash, stepFactory: cutFactory()}), /cut-/);
     assert.equal(readJson(txFile()).status, 'interrupted');
     const result = await migrationApply(spec, deps, {reviewHash, stepFactory: createFactory()});
     assert.equal(result.status, 'applied');
@@ -733,6 +756,8 @@ test('publish verify catches drift and corrupt backup, and wrapper maps pass-thr
   const rtOrig = fs.readFileSync(runtimeFile());
   fs.appendFileSync(runtimeFile(), ' ');
   assert.deepEqual(await step.verify(planned), {ok: false, code: 'RUNTIME_PROJECTION_DRIFT'});
+  fs.writeFileSync(runtimeFile(), '{bad-runtime-json');
+  assert.deepEqual(await step.plan(), {ok: false, code: 'RUNTIME_PROJECTION_INVALID'});
   fs.writeFileSync(runtimeFile(), rtOrig);
 
   fs.writeFileSync(path.join(validated.evidence, 'migration-settings-export.json'), '{bad');

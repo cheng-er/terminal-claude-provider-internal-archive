@@ -452,7 +452,6 @@ test('C11 rollback rejects running daemon, restores exact bytes when stopped, an
 });
 
 test('C12 daily-boot final is read-only, tolerates reformatted config, and catches changed marker', async () => {
-  await seedCoordinator();
   const {reviewHash} = await migrationPreview(spec, deps);
   const result = await migrationApply(spec, deps, {reviewHash, stepFactory: createFactory()});
   assert.equal(result.status, 'applied');
@@ -570,4 +569,17 @@ test('commit verify catches drift and corrupt backup, and plan checks journal co
   writeJson(txFile(), brokenTx);
   assert.deepEqual(await step.plan(), {ok: false, code: 'MIGRATION_JOURNAL_INCOMPLETE'});
   fs.writeFileSync(txFile(), origTx);
+
+  const installPath = planned.summary.installPath;
+  const extraFile = path.join(installPath, 'extra-after-publish.txt');
+  fs.writeFileSync(extraFile, 'x');
+  assert.deepEqual(await step.plan(), {ok: false, code: 'INSTALL_TREE_MISMATCH'});
+  fs.unlinkSync(extraFile);
+
+  const origDaemonStatus = deps.pluginCli.daemonStatus;
+  deps.pluginCli.daemonStatus = async () => { throw Object.assign(new Error(SECRET_PROVIDER), {code: 'EACCES', errno: -13, syscall: 'open'}); };
+  const ioRes = await step.plan();
+  assert.deepEqual(ioRes, {ok: false, code: 'MIGRATION_DATA_IO_ERROR', detail: 'EACCES'});
+  assert.equal(JSON.stringify(ioRes).includes(SECRET_PROVIDER), false);
+  deps.pluginCli.daemonStatus = origDaemonStatus;
 });
