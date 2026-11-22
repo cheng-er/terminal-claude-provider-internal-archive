@@ -60,6 +60,18 @@ function planRestore(currentSha256, writtenSha256, targetSha256, code) {
   return {mode: 'restore', currentSha256, targetSha256};
 }
 
+export function planActivationPermitRestore(spec, plan) {
+  const permitTarget = plan.restore.permit.existed ? plan.restore.permit.sha256 : null;
+  const entry = planRestore(
+    digest(readOrdinary(activationPermitFile(spec))),
+    plan.summary.permit.afterSha256,
+    permitTarget,
+    permitDrift
+  );
+  if (entry.mode === 'restore' && permitTarget !== null) loadObject(spec, permitTarget);
+  return entry;
+}
+
 function inspectChange(file, entry, code) {
   const current = readOrdinary(file);
   const currentSha256 = digest(current);
@@ -162,9 +174,9 @@ function undoCommit(spec, readPlan) {
 
   return {
     plan() {
-      const {summary, restore} = readPlan();
-      const permitTarget = restore.permit.existed ? restore.permit.sha256 : null;
-      const permit = planObjectRestore(digest(readOrdinary(permitPath)), summary.permit.afterSha256, permitTarget, permitDrift);
+      const plan = readPlan();
+      const {summary, restore} = plan;
+      const permit = planActivationPermitRestore(spec, plan);
       const stopCurrent = digest(readOrdinary(stopPath));
       const stopRequest = summary.stopRequest.action === 'delete'
         ? planObjectRestore(stopCurrent, null, restore.stopRequest.sha256, stopDrift)

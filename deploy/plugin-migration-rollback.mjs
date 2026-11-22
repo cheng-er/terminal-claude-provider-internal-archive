@@ -9,7 +9,7 @@ import {
   checked, claim, migrationReviewHash, owner, projectError, readLock, readRecord,
   record, requireOk, serializablePlan, validateMigrationSpec
 } from './plugin-migration.mjs';
-import {configRollbackActionFactory} from './plugin-migration-rollback-config.mjs';
+import {configRollbackActionFactory, planActivationPermitRestore} from './plugin-migration-rollback-config.mjs';
 import {pluginRollbackActionFactory} from './plugin-migration-rollback-plugin.mjs';
 import {
   ROLLBACK_ACTIONS, ROLLBACK_JOURNAL_KIND, ROLLBACK_PREVIEW_PHASE, forwardRow,
@@ -173,6 +173,12 @@ function journalPreview(spec, journal) {
   };
 }
 
+function checkActivationPermit(spec, tx) {
+  const row = tx.steps.find(step => step.name === 'commit-activation');
+  if (!row?.plan?.summary?.permit || !row?.plan?.restore?.permit) return;
+  planActivationPermitRestore(spec, row.plan);
+}
+
 async function preview(spec, deps, actionFactory) {
   const {tx, transactionSha256} = forwardTransaction(spec);
   readLock(migrationLock(spec));
@@ -186,8 +192,10 @@ async function preview(spec, deps, actionFactory) {
     try {
       return await probe();
     } catch (error) {
-      if (projectError(error)) blockers.push({code:error.code, detail:null});
-      else blockers.push({code:'ROLLBACK_PREVIEW_IO_ERROR', detail:error?.code ?? null});
+      const blocker = projectError(error)
+        ? {code:error.code, detail:null}
+        : {code:'ROLLBACK_PREVIEW_IO_ERROR', detail:error?.code ?? null};
+      if (!blockers.some(item => item.code === blocker.code && item.detail === blocker.detail)) blockers.push(blocker);
       return null;
     }
   }
@@ -203,6 +211,7 @@ async function preview(spec, deps, actionFactory) {
     projections:projectionsRecordFile(spec), stopRequest:stopRequestFile(spec),
     coordinatorLock:path.join(spec.registry, 'coordinator.lock'), hostSettings:hostSettingsFile(spec)
   })) files[key] = await observe(() => fileSha(file));
+  await observe(() => checkActivationPermit(spec, tx));
   const install = await observe(() => migrationReviewHash(tree(spec.install)));
   const artifactValid = await observe(() => {
     const {path:artifact, sha256} = spec.rollbackArtifact;
@@ -351,6 +360,7 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
         actions:reviewed.actions.map(id => ({id, state:'pending', plan:null, result:null, code:null}))
       };
     }
+    checkActivationPermit(spec, tx);
     if (stale) (journal.recoveredLocks ??= []).push({pid:stale.pid, createdAt:stale.createdAt});
     const save = () => atomicJson(file, journal);
     const first = stoppedAction(journal);
