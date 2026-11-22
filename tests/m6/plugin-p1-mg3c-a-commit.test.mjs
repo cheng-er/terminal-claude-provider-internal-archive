@@ -440,6 +440,10 @@ test('C6 missing or mismatched maintenance marker returns ACTIVATION_MARKER_MISS
   foreign.operation = 'update-plugin';
   writeJson(markerFile(), foreign);
   assert.deepEqual(await step.plan(), {ok: false, code: 'ACTIVATION_MARKER_MISSING'});
+  const sameShapeDiffBytes = JSON.parse(origMarker.toString('utf8'));
+  sameShapeDiffBytes.startedAt += 1;
+  writeJson(markerFile(), sameShapeDiffBytes);
+  assert.deepEqual(await step.plan(), {ok: false, code: 'ACTIVATION_MARKER_MISSING'});
 });
 
 test('C7 pluginsEnabled false returns PLUGINS_NOT_ENABLED with zero writes', async () => {

@@ -538,10 +538,24 @@ test('P6 reviewedCli changed returns REVIEWED_CLI_CHANGED and CLI_PIN_* passes t
   }
 });
 
-test('P7 host settings hookPort or hiddenTerminal conflicting with runtime fails closed', async () => {
+test('P7 host settings hookPort conflicting with runtime fails closed', async () => {
   const rt = readJson(runtimeFile());
   const {step} = await setupReadyForPublish({hostValues: {hookPort: rt.hookPort + 1, hiddenTerminal: rt.hiddenTerminal}});
   assert.deepEqual(await step.plan(), {ok: false, code: 'RUNTIME_SETTINGS_CONFLICT'});
+});
+
+test('P7 host settings hiddenTerminal conflicting with runtime fails closed', async () => {
+  const rt = readJson(runtimeFile());
+  const {step} = await setupReadyForPublish({hostValues: {hookPort: rt.hookPort, hiddenTerminal: !rt.hiddenTerminal}});
+  assert.deepEqual(await step.plan(), {ok: false, code: 'RUNTIME_SETTINGS_CONFLICT'});
+});
+
+test('P7 host settings matching non-null hookPort and hiddenTerminal allows plan', async () => {
+  const rt = readJson(runtimeFile());
+  assert.notEqual(rt.hookPort, null);
+  assert.notEqual(rt.hiddenTerminal, null);
+  const {step} = await setupReadyForPublish({hostValues: {hookPort: rt.hookPort, hiddenTerminal: rt.hiddenTerminal}});
+  assert.equal((await step.plan()).ok, true);
 });
 
 test('P8 failed plugin enable returns PLUGIN_ENABLE_FAILED without writing record', async () => {
@@ -581,19 +595,32 @@ test('P10 runtime secret stored only in backup object, absent from planResult, t
   }
 });
 
+async function assertRollbackKeepsPluginState(run) {
+  const callsBefore = mutatingCalls;
+  const eventsBefore = [...cliEvents];
+  const enabledBefore = state.row.enabled;
+  const statusBefore = state.row.status;
+  const res = await run();
+  assert.equal(mutatingCalls, callsBefore);
+  assert.deepEqual(cliEvents, eventsBefore);
+  assert.equal(state.row.enabled, enabledBefore);
+  assert.equal(state.row.status, statusBefore);
+  return res;
+}
+
 test('P11 rollback from planResult only is idempotent and fails closed with zero writes on drift', async () => {
   const {step} = await setupReadyForPublish();
   const rtBefore = fs.readFileSync(runtimeFile());
   const installPath = state.row.path;
   const planned = round(await step.plan());
   assert.equal((await step.apply(planned)).ok, true);
-  const rb1 = await step.rollback(null, planned);
+  const rb1 = await assertRollbackKeepsPluginState(() => step.rollback(null, planned));
   assert.deepEqual(rb1, {ok: true, code: null});
   assert.deepEqual(fs.readFileSync(runtimeFile()), rtBefore);
   assert.equal(fs.existsSync(protectedRootsFile()), false);
   assert.equal(fs.existsSync(locatorFile(installPath)), false);
   assert.equal(fs.existsSync(recordFile()), false);
-  const rb2 = await step.rollback(null, planned);
+  const rb2 = await assertRollbackKeepsPluginState(() => step.rollback(null, planned));
   assert.deepEqual(rb2, {ok: true, code: null});
 
   assert.equal((await step.apply(planned)).ok, true);
@@ -692,7 +719,8 @@ for (const cut of ['after-runtime', 'after-locator', 'after-disable', 'after-ena
     assert.equal(state.row.status, 'running');
     assert.ok(lastEnableIndex > lastLocWriteIndex);
     const freshStep = activationStepFactory(STEP, {spec: validateMigrationSpec(spec), deps});
-    assert.deepEqual(await freshStep.rollback(null, publishPlan), {ok: true, code: null});
+    const rb = await assertRollbackKeepsPluginState(() => freshStep.rollback(null, publishPlan));
+    assert.deepEqual(rb, {ok: true, code: null});
     assert.deepEqual(fs.readFileSync(runtimeFile()), rtBefore);
     assert.equal(fs.existsSync(protectedRootsFile()), false);
     assert.equal(fs.existsSync(locatorFile(installPath)), false);
@@ -759,7 +787,8 @@ for (const cut of ['before-apply', 'after-effect', 'before-verify']) {
     assert.equal(asyncWrites.get(protectedRootsFile()), 1);
     assert.equal(asyncWrites.get(locatorFile(installPath)), 1);
     const freshStep = activationStepFactory(STEP, {spec: validateMigrationSpec(spec), deps});
-    assert.deepEqual(await freshStep.rollback(null, publishPlan), {ok: true, code: null});
+    const rb = await assertRollbackKeepsPluginState(() => freshStep.rollback(null, publishPlan));
+    assert.deepEqual(rb, {ok: true, code: null});
     assert.deepEqual(fs.readFileSync(runtimeFile()), rtBefore);
     assert.equal(fs.existsSync(recordFile()), false);
   });
