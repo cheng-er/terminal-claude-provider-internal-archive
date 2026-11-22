@@ -107,9 +107,10 @@ function s0({spec, paseo}) {
   };
 }
 
-function assertS0(w) {
+function assertS0(w, daemon = w.before.daemon) {
   const actual = s0(w);
-  for (const key of Object.keys(w.before)) assert.deepEqual(actual[key], w.before[key], 'S0 ' + key);
+  const expected = {...w.before, daemon};
+  for (const key of Object.keys(expected)) assert.deepEqual(actual[key], expected[key], 'S0 ' + key);
 }
 
 async function setup(t) {
@@ -289,8 +290,7 @@ for (const [index, name] of steps.entries()) {
     ['after-effect', 'apply', 'after', 'applying'],
     ['before-verify', 'verify', 'before', 'applied']
   ]) {
-    const todo = index < 2 ? 'Rollback leaves the preflight daemon running before stop-daemon' : false;
-    test('D3 ' + name + ' ' + point, {todo}, async () => {
+    test('D3 ' + name + ' ' + point, async () => {
       const {w, checkpoints, reviewHash} = await sharedWorld();
       restore(w, checkpoints.get(name));
       const interrupted = new Error(point);
@@ -303,10 +303,19 @@ for (const [index, name] of steps.entries()) {
       assert.equal(tx.steps[index].state, state);
       assert(tx.steps[index].plan);
       assert(tx.steps.slice(index + 1).every(row => row.state === 'pending' && row.plan === null));
+      const touchedStopDaemon = tx.steps.some(row => row.name === 'stop-daemon' && row.plan !== null);
+      const interruptedDaemon = w.paseo.state.running ? 'running' : 'stopped';
+      const rollbackCallStart = w.paseo.state.calls.length;
       const preview = await review(w);
       assertForwardPrefix(preview, index + 1);
       await rollBack(w, preview);
-      assertS0(w);
+      if (!touchedStopDaemon) {
+        assert.equal(interruptedDaemon, 'running');
+        const daemonCalls = w.paseo.state.calls.slice(rollbackCallStart)
+          .filter(call => call === 'daemonStop' || call === 'daemonStart');
+        assert.deepEqual(daemonCalls, [], 'rollback leaves the daemon alone before stop-daemon');
+      }
+      assertS0(w, touchedStopDaemon ? 'stopped' : interruptedDaemon);
     });
   }
 }
