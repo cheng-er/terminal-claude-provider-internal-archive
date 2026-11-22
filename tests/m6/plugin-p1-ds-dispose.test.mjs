@@ -738,8 +738,19 @@ test('DS journal holds no body or raw bytes and every original is restorable fro
   assert.equal(journal.entries.length,planned.actions.length);
   for(const [index,entry] of journal.entries.entries()){
     const action=planned.actions[index];
-    assert.deepEqual(Object.keys(entry).sort(),action.action==='end-run'?['action','afterSha256','beforeSha256','path','pointer','state']:['action','afterSha256','beforeSha256','path','state']);
+    const keys=['action','afterSha256','beforeSha256','path','state'];
+    if(action.action==='end-run')keys.push('pointer');
+    if(action.action==='mark-attachment-verified')keys.push('host');
+    assert.deepEqual(Object.keys(entry).sort(),keys.sort());
     if(action.action==='end-run')assert.deepEqual(entry.pointer,action.summary.pointer);
+    if(action.action==='mark-attachment-verified'){
+      const host=h.agentFile('ds-att-gone');
+      const rel=path.relative(h.agentsRoot,host).split(path.sep).join('/');
+      const recordSha256=sha256(fs.readFileSync(host));
+      const recordsSha256=sha256(canonical([{path:rel,sha256:recordSha256}]));
+      assert.deepEqual(action.summary.host,{recordSha256,recordsSha256});
+      assert.deepEqual(entry.host,action.summary.host);
+    }
     assert.equal(entry.state,'applied');
     assert.deepEqual([entry.path,entry.action,entry.beforeSha256,entry.afterSha256],[action.path,action.action,action.beforeSha256,action.afterSha256]);
   }

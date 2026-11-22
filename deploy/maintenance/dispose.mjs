@@ -15,6 +15,8 @@ const digestPattern=/^[a-f0-9]{64}$/;
 const identifierPattern=/^[a-zA-Z0-9_-]{1,128}$/;
 const clearReceiptName=/^([a-zA-Z0-9_-]{1,128})\.([a-zA-Z0-9_-]{1,128})\.clear-([a-f0-9]{16})\.json$/;
 const maintenanceEndReason='maintenance-exit';
+const invalidLedgerReasons=new Set(['INVALID_BINDINGS_LEDGER','INVALID_BINDING_ROW','LINK_FORBIDDEN',
+  'FILE_READ_ERROR','NON_REGULAR_FILE','UTF8_BOM','INVALID_UTF8','INVALID_JSON','DUPLICATE_JSON_KEY']);
 const refused=[];
 const actionOrder=['RUN_NOT_ENDED','STALE_INTENT_CONFLICT','ORPHAN_DELIVERY_LEDGER','ATTACHMENT_RETIRED_UNVERIFIED',
   'MCP_CONTROL_UNAVAILABLE_NOTICE','CLEAR_RECEIPT_RESIDUE','UNPROVEN_BINDINGS','CORRUPT_BINDINGS_EVIDENCE'];
@@ -189,11 +191,12 @@ function planRemove(item,{view},action,summary={}){
 
 function ledgerLeftRebuild(view){
   const state=parseJson(view.bytes('bindings.json'));
-  return object(state)&&state.v===1&&object(state.bindings)&&!Object.hasOwn(state,'unprovenBindings')&&!Object.hasOwn(state,'preRebuildFiles');
+  return object(state)&&!Object.hasOwn(state,'unprovenBindings')&&!Object.hasOwn(state,'preRebuildFiles');
 }
 
 function planCorruptEvidence(item,context){
   if(!reviewable(item))return null;
+  if(context.invalidLedger)return refused;
   if(!ledgerLeftRebuild(context.view))return refused;
   const before=context.view.bytes(item.path);
   if(before===null||sha(before)!==item.evidence?.sha256)return refused;
@@ -254,28 +257,31 @@ function attachmentOwnerPresent(registry,view,agentId){
   return [...Object.values(state.bindings),...(state.history??[])].some(row=>!object(row)||row.managed!==true&&sameAgent(row.agentId));
 }
 
-function hostArchived(agentsRoot,agentId){
-  const wanted=agentId.toLowerCase()+'.json';
-  let top;
+function archivedHostHashes(agentsRoot,agentId){
   try{
     noLinks(agentsRoot);
-    top=fs.readdirSync(agentsRoot,{withFileTypes:true});
-  }catch{return false;}
-  const found=[];
-  for(const folder of ['',...top.filter(entry=>entry.isDirectory()).map(entry=>entry.name)]){
-    const dir=folder?path.join(agentsRoot,folder):agentsRoot;
-    let entries;
-    try{entries=folder?fs.readdirSync(dir,{withFileTypes:true}):top;}catch{return false;}
-    for(const entry of entries)if(!entry.isDirectory()&&entry.name.toLowerCase()===wanted)found.push(path.join(dir,entry.name));
-  }
-  if(found.length!==1)return false;
-  let record;
-  try{record=parseJson(readRegistryBytes(found[0]));}catch{return false;}
-  return object(record)&&(record.id===undefined||typeof record.id==='string'&&record.id.toLowerCase()===agentId)&&
-    typeof record.archivedAt==='string'&&Number.isFinite(Date.parse(record.archivedAt));
+    const top=fs.readdirSync(agentsRoot,{withFileTypes:true});
+    let match=null;
+    for(const folder of ['',...top.filter(entry=>entry.isDirectory()).map(entry=>entry.name)]){
+      const dir=folder?path.join(agentsRoot,folder):agentsRoot;
+      noLinks(dir);
+      const entries=folder?fs.readdirSync(dir,{withFileTypes:true}):top;
+      for(const entry of entries){
+        if(entry.isDirectory()||!entry.name.toLowerCase().endsWith('.json'))continue;
+        const bytes=readRegistryBytes(path.join(dir,entry.name));
+        const record=parseJson(bytes);
+        if(!object(record))return null;
+        if(!identifier(record.id)&&entry.name.toLowerCase()===agentId+'.json')return null;
+        if(typeof record.id!=='string'||record.id.toLowerCase()!==agentId)continue;
+        if(match||typeof record.archivedAt!=='string'||!Number.isFinite(Date.parse(record.archivedAt)))return null;
+        match={path:folder?folder+'/'+entry.name:entry.name,sha256:sha(bytes)};
+      }
+    }
+    return match&&{recordSha256:match.sha256,recordsSha256:sha(canonical([match]))};
+  }catch{return null;}
 }
 
-function planAttachment(item,{registry,agentsRoot,view}){
+function planAttachment(item,{registry,agentsRoot,view,ambiguousHostIds}){
   if(!reviewable(item))return null;
   const agentId=item.id;
   if(item.path!=='attachment-retention.json'||!isAttachmentAgentId(agentId)||agentId!==agentId.toLowerCase())return refused;
@@ -286,14 +292,16 @@ function planAttachment(item,{registry,agentsRoot,view}){
   if(!object(row)||row.managed!==true||row.retired!==true||row.verified===true||
      Object.keys(row).some(key=>!['managed','retired','verified'].includes(key)))return refused;
   if(attachmentOwnerPresent(registry,view,agentId))return refused;
-  if(!hostArchived(agentsRoot,agentId))return refused;
+  if(ambiguousHostIds.has(agentId))return refused;
+  const host=archivedHostHashes(agentsRoot,agentId);
+  if(!host)return refused;
   const agents={};
   for(const [key,value] of Object.entries(index.agents)){
     Object.defineProperty(agents,key,{value:key===agentId?{managed:true,verified:true,retired:true}:value,enumerable:true,writable:true,configurable:true});
   }
   const next={...index,agents};
   return [{action:'mark-attachment-verified',path:item.path,before,after:serialize(next),
-    summary:{agentId,set:{verified:true}},operation:{kind:'write',value:next}}];
+    summary:{agentId,set:{verified:true},host},operation:{kind:'write',value:next}}];
 }
 
 function planMcpNotice(item,{view}){
@@ -344,16 +352,21 @@ function compareUntouched(left,right){
 
 async function buildPreview({registry,agentsRoot},classification){
   if(classification?.version!==1||!Array.isArray(classification.items))fail('DISPOSE_CLASSIFY_FAILED');
+  const invalidLedger=classification.items.some(item=>item.class==='PROJECTION_OTHER'&&item.root==='registry'&&
+    item.path==='bindings.json'&&item.id==='bindings'&&invalidLedgerReasons.has(item.evidence?.reason));
+  const ambiguousHostIds=new Set(classification.items.filter(item=>item.root==='agentsRoot'&&
+    item.evidence?.reason==='STORED_AGENT_ID_COUNT').map(item=>item.id.toLowerCase()));
   const items=[...classification.items,...listClearReceipts(registry)];
   const rank=item=>{const at=actionOrder.indexOf(item.class);return at<0?actionOrder.length:at;};
   const ordered=items.map((item,index)=>({item,index})).sort((a,b)=>rank(a.item)-rank(b.item)||
     compareText(a.item.path,b.item.path)||compareText(a.item.id,b.item.id)||a.index-b.index).map(entry=>entry.item);
   const view=createView(registry);
+  const context={registry,agentsRoot,view,invalidLedger,ambiguousHostIds};
   const actions=[],operations=[],untouched=[],counts={};
   for(const item of ordered){
     counts[item.class]=(counts[item.class]??0)+1;
     let steps;
-    try{steps=await planItem(item,{registry,agentsRoot,view});}catch{steps=refused;}
+    try{steps=await planItem(item,context);}catch{steps=refused;}
     if(!steps||!steps.length){
       untouched.push({class:item.class,root:item.root,path:item.path,id:item.id,disposition:steps||item.disposition==='verify-then-clear'?'user':item.disposition});
       continue;
@@ -398,6 +411,7 @@ function readJournal(file){
   try{bytes=fs.readFileSync(file);}catch(error){if(error?.code==='ENOENT')return null;throw error;}
   const journal=parseJson(bytes);
   if(!object(journal)||journal.version!==1||!digestPattern.test(journal.reviewHash??'')||
+     Object.keys(journal).some(key=>!['version','reviewHash','status','entries'].includes(key))||
      !['applying','done'].includes(journal.status)||!Array.isArray(journal.entries)||
      journal.entries.some(entry=>!object(entry)||!['pending','prepared','applied'].includes(entry.state)))fail('DISPOSE_JOURNAL_INVALID');
   return journal;
@@ -405,7 +419,8 @@ function readJournal(file){
 
 function journalEntry(action){
   const pointer=action.action==='end-run'&&object(action.summary?.pointer)?{pointer:action.summary.pointer}:{};
-  return {path:action.path,action:action.action,beforeSha256:action.beforeSha256,afterSha256:action.afterSha256,...pointer,state:'pending'};
+  const host=action.action==='mark-attachment-verified'&&object(action.summary?.host)?{host:action.summary.host}:{};
+  return {path:action.path,action:action.action,beforeSha256:action.beforeSha256,afterSha256:action.afterSha256,...pointer,...host,state:'pending'};
 }
 
 async function saveReviewed(backupDir,preview){
@@ -432,8 +447,7 @@ function checkJournalMatches(journal,reviewed){
   if(journal.entries.length!==reviewed.actions.length)fail('DISPOSE_JOURNAL_INVALID');
   for(const [index,entry] of journal.entries.entries()){
     const expected=journalEntry(reviewed.actions[index]);
-    if(entry.path!==expected.path||entry.action!==expected.action||entry.beforeSha256!==expected.beforeSha256||
-       entry.afterSha256!==expected.afterSha256||canonical(entry.pointer)!==canonical(expected.pointer))fail('DISPOSE_JOURNAL_INVALID',{index});
+    if(!isDeepStrictEqual(entry,{...expected,state:entry.state}))fail('DISPOSE_JOURNAL_INVALID',{index});
   }
 }
 
@@ -495,7 +509,7 @@ function mismatch(reviewHash){
   return {ok:false,code:'DISPOSE_REVIEW_HASH_MISMATCH',detail:{reviewHash}};
 }
 
-async function executeAction({registry,backupDir,journalFile,journal,hooks,assertOwner},index,action,operation){
+async function executeAction({registry,agentsRoot,backupDir,journalFile,journal,hooks,assertOwner},index,action,operation){
   const entry=journal.entries[index];
   const file=registryPath(registry,action.path);
   const step={index,path:action.path,action:action.action};
@@ -522,6 +536,10 @@ async function executeAction({registry,backupDir,journalFile,journal,hooks,asser
         await writeRegistration(registry,operation.record);
       });
     }else if(operation.kind==='write'){
+      if(action.action==='mark-attachment-verified'&&
+         !isDeepStrictEqual(archivedHostHashes(agentsRoot,action.summary.agentId),action.summary.host)){
+        fail('DISPOSE_STATE_DRIFT',{index,path:action.path});
+      }
       await atomicJson(file,operation.value);
     }else{
       await fsp.unlink(file);
@@ -557,7 +575,7 @@ async function applyLocked(scope,{reviewHash,backupDir,journalFile,hooks},assert
       return mismatch(sha(canonical({version:1,actions:[...finished,...preview.actions],untouched:preview.untouched})));
     }
   }
-  const context={registry,backupDir,journalFile,journal,hooks,assertOwner};
+  const context={...scope,backupDir,journalFile,journal,hooks,assertOwner};
   let next=0;
   for(const [index,action] of reviewed.actions.entries()){
     if(done[index]){
