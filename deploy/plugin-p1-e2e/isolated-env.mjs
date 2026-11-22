@@ -402,11 +402,15 @@ async function monitored(env, operation) {
     try {
       assertEgress(env);
     } catch {
-      if (lockFor(env)?.listen === endpoint(env)) {
-        emergencyStop = graceful(env).then(
-          result => env.observe?.({egressStop: result.status}),
-          error => env.observe?.({egressStopError: error.message}),
-        );
+      try {
+        if (lockFor(env)?.listen === endpoint(env)) {
+          emergencyStop = graceful(env).then(
+            result => env.observe?.({egressStop: result.status}),
+            error => env.observe?.({egressStopError: error.message}),
+          );
+        }
+      } catch (error) {
+        env.observe?.({egressStopError: error.message});
       }
     }
   }, 100);
@@ -417,6 +421,7 @@ async function monitored(env, operation) {
     return value;
   } finally {
     clearInterval(timer);
+    if (emergencyStop) await emergencyStop;
   }
 }
 

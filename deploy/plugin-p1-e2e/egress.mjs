@@ -93,9 +93,17 @@ export function assertEgress(env) {
   const alert = readEgressAlert(env);
   const journal = fs.statSync(location(env, 'samples.jsonl'), {throwIfNoEntry: false});
   if (alert || (!journal || Date.now() - journal.mtimeMs > 1000)) {
+    const violation = alert ?? {kind: 'sample-gap', at: Date.now()};
+    if (!alert) {
+      try {
+        write(location(env, 'alert.json'), violation);
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
+    }
     const error = new Error(alert ? 'Isolation egress violation: ' + alert.kind : 'Isolation egress sampler is stale');
     error.code = 'EGRESS_BLOCKED';
-    error.violation = alert ?? {kind: 'sample-gap'};
+    error.violation = violation;
     throw error;
   }
 }
@@ -166,7 +174,13 @@ async function monitor(env) {
   const seen = new Set();
   function record(result) {
     fs.appendFileSync(journal, JSON.stringify(result) + '\n', 'utf8');
-    if (result.violations.length && !fs.existsSync(alert)) write(alert, result.violations[0]);
+    if (result.violations.length && !fs.existsSync(alert)) {
+      try {
+        write(alert, result.violations[0]);
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
+    }
   }
   sampler.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
   const closed = new Promise(resolve => {
