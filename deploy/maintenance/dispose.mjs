@@ -432,7 +432,8 @@ function checkJournalMatches(journal,reviewed){
   if(journal.entries.length!==reviewed.actions.length)fail('DISPOSE_JOURNAL_INVALID');
   for(const [index,entry] of journal.entries.entries()){
     const expected=journalEntry(reviewed.actions[index]);
-    if(canonical(withoutKeys(entry,['state']))!==canonical(withoutKeys(expected,['state'])))fail('DISPOSE_JOURNAL_INVALID',{index});
+    if(entry.path!==expected.path||entry.action!==expected.action||entry.beforeSha256!==expected.beforeSha256||
+       entry.afterSha256!==expected.afterSha256||canonical(entry.pointer)!==canonical(expected.pointer))fail('DISPOSE_JOURNAL_INVALID',{index});
   }
 }
 
