@@ -6,6 +6,7 @@ import {setInterval} from 'node:timers';
 import {createIsolatedEnv, startDaemon, stopDaemon, destroyIsolatedEnv, productionSnapshot, compareProduction} from './isolated-env.mjs';
 import {makeLocalSource} from './local-git-source.mjs';
 import {openEvidence} from './run-evidence.mjs';
+import {assertEgress} from './egress.mjs';
 
 const id = 'terminal-claude-provider';
 const pause = process.argv[2] === '--pause-after=4';
@@ -87,7 +88,16 @@ try {
   note({installedPath: installed.path, oldRoot, checkpoint: 'step-4-complete'});
   if (pause) {
     console.log(JSON.stringify({checkpoint: 'step-4-complete', root: env.root, pid: process.pid}));
-    await new Promise(() => setInterval(() => {}, 1000));
+    await new Promise((_, reject) => {
+      const timer = setInterval(() => {
+        try {
+          assertEgress(env);
+        } catch (error) {
+          clearInterval(timer);
+          reject(error);
+        }
+      }, 100);
+    });
   }
 
   step = 5;
