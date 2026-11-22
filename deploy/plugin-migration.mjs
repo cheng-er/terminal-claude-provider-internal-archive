@@ -361,17 +361,15 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   const context={spec,deps};
   const file=path.join(spec.evidence,transactionFile),lock=path.join(spec.evidence,'migration.lock');
   let tx=readRecord(file);
+  let reviewed,previewError;
   if(tx&&!resumable(tx,spec,reviewHash))return tx;
   readLock(lock);
   if(!tx){
-    let reviewed,previewError;
     try{reviewed=await preview(spec,deps,false);}
     catch(error){previewError=error;}
     readLock(lock);
     tx=readRecord(file);
-    if(tx){
-      if(!resumable(tx,spec,reviewHash))return tx;
-    }else{
+    if(!tx){
       if(previewError)throw previewError;
       if(reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
     }
@@ -379,8 +377,14 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   fs.mkdirSync(spec.evidence,{recursive:true});
   const stale=claim(lock,owner());
   try{
+    if(readRecord(rollbackJournalFile(spec))!==null)fail('MIGRATION_ROLLBACK_STARTED');
     tx=readRecord(file);
-    if(tx&&!resumable(tx,spec,reviewHash))return tx;
+    if(tx){
+      if(!resumable(tx,spec,reviewHash))return tx;
+    }else{
+      if(previewError)throw previewError;
+      if(!reviewed||reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
+    }
     tx??={version:1,operation:spec.operation,reviewHash,status:'running',steps:stepsByOperation[spec.operation].map(name=>({name,state:'pending',plan:null,journal:null,code:null}))};
     if(stale)(tx.recoveredLocks??=[]).push({pid:stale.pid,createdAt:stale.createdAt});
     tx.status='running';
