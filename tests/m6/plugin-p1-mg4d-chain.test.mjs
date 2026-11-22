@@ -4,7 +4,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
-import {registryGate} from '../../deploy/engine.mjs';
+import {noLinks, registryGate} from '../../deploy/engine.mjs';
 import {classifyMaintenance} from '../../deploy/maintenance/index.mjs';
 import {PLUGIN_ID} from '../../deploy/paseo-plugin-cli.mjs';
 import {sha} from '../../deploy/platform.mjs';
@@ -14,6 +14,7 @@ import {forwardTransactionFile, rollbackJournalFile} from '../../deploy/plugin-m
 import {migrationRollbackApply, migrationRollbackPreview} from '../../deploy/plugin-migration-rollback.mjs';
 import {migrationApply, migrationPreflight, migrationPreview, validateMigrationSpec} from '../../deploy/plugin-migration.mjs';
 import {migrationStepFactory} from '../../deploy/plugin-migration-wiring.mjs';
+import {describeProjection, rollbackProjectionIO} from '../../deploy/rollback-projection.mjs';
 import {prepareDirectOpen} from '../../stage/terminal-chat/direct-mcp.mjs';
 import {register} from '../../stage/terminal-chat/hook/register.mjs';
 import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
@@ -85,8 +86,15 @@ function assertS0(w) {
   for (const key of Object.keys(w.before)) assert.deepEqual(actual[key], w.before[key], 'S0 ' + key);
 }
 
-async function setup(t, seed = async () => {}) {
+async function setup(t) {
   const spec = validateMigrationSpec(await buildR7bWorld(t));
+  const root = fs.realpathSync(spec.rehearsalRoot);
+  assert.equal(fs.realpathSync(spec.install), path.join(root, 'install'));
+  for (const name of ['sdk', 'vendor']) {
+    const directory = path.join(spec.install, name);
+    assert.equal(fs.realpathSync(directory), path.join(root, 'install', name));
+    fs.renameSync(directory, path.join(root, 'unused-r7b-' + name));
+  }
   const paseo = createFakePaseo(spec, {row: directoryRow(spec.liveDirectoryPlugin, true), running: false});
   const {deps, world} = createFakeDeps(spec, paseo);
   deps.registryGate = async input => {
@@ -94,7 +102,6 @@ async function setup(t, seed = async () => {}) {
     return {safe: gate.safe === true, active};
   };
   deps.classify = ({registry, agentsRoot}) => classifyMaintenance({registry, agentsRoot: agentsRoot ?? path.join(spec.home, 'agents')});
-  await seed(spec);
   const w = {spec, paseo, deps, world};
   w.before = s0(w);
   assert.equal(w.before.config.plugins[PLUGIN_ID].enabled, true);
@@ -135,8 +142,16 @@ function mutableFiles({spec}) {
   return files;
 }
 
-function snapshot(w) {
-  return {files: mutableFiles(w), paseo: structuredClone(w.paseo.state), world: structuredClone(w.world)};
+function snapshot(w, previous) {
+  const files = mutableFiles(w);
+  files.delete(path.join(w.spec.evidence, 'migration.lock'));
+  if (previous) {
+    for (const [file, bytes] of files) {
+      const old = previous.files.get(file);
+      if (old && bytes?.equals(old)) files.set(file, old);
+    }
+  }
+  return {files, paseo: structuredClone(w.paseo.state), world: structuredClone(w.world)};
 }
 
 function restore(w, saved) {
@@ -166,27 +181,33 @@ async function sharedWorld() {
     const w = await setup({after: fn => sharedCleanup.push(fn)});
     const {reviewHash} = await migrationPreview(w.spec, w.deps);
     const initial = snapshot(w);
-    const interrupt = new Error('checkpoint after export-settings');
-    const stepFactory = cutFactory(migrationStepFactory, (name, method, phase) => {
-      if (name === 'disable-old-plugin' && method === 'plan' && phase === 'before') throw interrupt;
+    const checkpoints = new Map([[steps[0], initial]]);
+    let last = initial;
+    const checkpointFactory = cutFactory(migrationStepFactory, (name, method, phase) => {
+      if (name !== steps[0] && method === 'plan' && phase === 'before') {
+        last = snapshot(w, last);
+        checkpoints.set(name, last);
+      }
     });
-    await assert.rejects(migrationApply(w.spec, w.deps, {reviewHash, stepFactory}), error => error === interrupt);
-    const exported = snapshot(w);
-    finishForward(await migrationApply(w.spec, w.deps, {reviewHash, stepFactory: migrationStepFactory}), w);
-    shared = {w, initial, exported, migrated: snapshot(w), reviewHash};
+    finishForward(await migrationApply(w.spec, w.deps, {reviewHash, stepFactory: checkpointFactory}), w);
+    shared = {w, checkpoints, migrated: snapshot(w, last), reviewHash};
   }
   return shared;
 }
 
 async function applied(t, seed) {
+  const {w, migrated, checkpoints} = await sharedWorld();
   if (!seed) {
-    const {w, migrated} = await sharedWorld();
     restore(w, migrated);
     return w;
   }
-  const w = await setup(t, seed);
-  finishForward(await forward(w), w);
-  return w;
+  restore(w, checkpoints.get(steps[0]));
+  await w.paseo.cli.daemonStop();
+  await seed(w.spec);
+  const seeded = {...w, before: s0(w)};
+  await w.paseo.cli.daemonStart();
+  finishForward(await forward(seeded), seeded);
+  return seeded;
 }
 
 async function review(w) {
@@ -244,8 +265,8 @@ for (const [index, name] of steps.entries()) {
   ]) {
     const todo = index < 2 ? 'Rollback leaves the preflight daemon running before stop-daemon' : false;
     test('D3 ' + name + ' ' + point, {todo}, async () => {
-      const {w, initial, exported, reviewHash} = await sharedWorld();
-      restore(w, index === 0 ? initial : exported);
+      const {w, checkpoints, reviewHash} = await sharedWorld();
+      restore(w, checkpoints.get(name));
       const interrupted = new Error(point);
       const stepFactory = cutFactory(migrationStepFactory, (step, call, side) => {
         if (step === name && call === method && side === phase) throw interrupted;
@@ -264,14 +285,16 @@ for (const [index, name] of steps.entries()) {
   }
 }
 
-test('D4 a coded forward plan error is reported and its step is excluded', async t => {
-  const w = await setup(t);
+test('D4 a coded forward plan error is reported and its step is excluded', async () => {
   const name = 'clear-provider-override';
+  const {w, checkpoints, reviewHash} = await sharedWorld();
+  restore(w, checkpoints.get(name));
   const code = 'PROVIDER_OVERRIDE_DRIFT';
   const interrupted = Object.assign(new Error(code), {code});
-  await assert.rejects(forward(w, (step, method, phase) => {
+  const stepFactory = cutFactory(migrationStepFactory, (step, method, phase) => {
     if (step === name && method === 'plan' && phase === 'before') throw interrupted;
-  }), error => error === interrupted);
+  });
+  await assert.rejects(migrationApply(w.spec, w.deps, {reviewHash, stepFactory}), error => error === interrupted);
   const tx = readJson(forwardTransactionFile(w.spec));
   assert.equal(tx.status, 'interrupted');
   assert.equal(tx.steps.find(row => row.name === name).plan, null);
@@ -294,13 +317,17 @@ async function rollbackStart(t) {
     w.paseo.state.calls.length = 0;
     const file = rollbackJournalFile(w.spec);
     const rename = fsp.rename;
-    let beginning;
+    const checkpoints = new Map();
+    let last;
     const mock = t.mock.method(fsp, 'rename', async (from, to) => {
       await rename(from, to);
-      if (to === file && !beginning) {
-        assert(readJson(file).actions.every(row => row.state === 'pending'));
-        beginning = snapshot(w);
-        beginning.files.delete(path.join(w.spec.evidence, 'migration.lock'));
+      if (to === file) {
+        const journal = readJson(file);
+        const next = journal.actions.find(row => row.state !== 'done');
+        if (journal.status === 'running' && next?.state === 'pending' && !checkpoints.has(next.id)) {
+          last = snapshot(w, last);
+          checkpoints.set(next.id, last);
+        }
       }
     });
     try {
@@ -308,8 +335,8 @@ async function rollbackStart(t) {
     } finally {
       mock.mock.restore();
     }
-    assert(beginning);
-    uncut = {w, beginning, counts: callCounts(w.paseo)};
+    assert.deepEqual([...checkpoints.keys()], preview.actions);
+    uncut = {w, checkpoints, counts: callCounts(w.paseo)};
   }
   return uncut;
 }
@@ -351,11 +378,11 @@ async function cutRollback(t, w, preview, id, point) {
 for (const id of fullChain) {
   for (const point of ['before-apply', 'after-effect']) {
     test('D5 ' + id + ' ' + point, async t => {
-      const {w, beginning, counts} = await rollbackStart(t);
-      restore(w, beginning);
+      const {w, checkpoints, counts} = await rollbackStart(t);
+      assert(checkpoints.has(id), id);
+      restore(w, checkpoints.get(id));
       const preview = await review(w);
-      assert(preview.actions.includes(id), id);
-      w.paseo.state.calls.length = 0;
+      assert.equal(preview.stoppedAt.id, id);
       await cutRollback(t, w, preview, id, point);
       const resumed = await review(w);
       assert.equal(resumed.resume, true);
@@ -650,24 +677,26 @@ test('D12 interrupted update restores the original git install and matched marke
 });
 
 test('D13 a maintenance-ended run clears both real preview gates and stays byte-identical', async t => {
-  const terminalId = 'pty-maintenance-exit';
-  const runId = 'run-maintenance-exit';
-  const sid = randomUUID();
   let files, before;
   const w = await applied(t, async spec => {
-    const transcriptPath = path.join(spec.home, sid + '.jsonl');
-    fs.writeFileSync(transcriptPath, '{"type":"system"}\n');
-    const startId = randomUUID();
-    const run = {
-      v: 1, terminalId, runId, workspaceId: 'wks_project', sessionId: sid, transcriptPath,
-      cwd: spec.home, hookCwd: spec.home, event: 'SessionStart', source: 'startup',
-      generation: 1, startId, updatedAt: at, ended: false, endReason: null,
-      sessionStart: {sessionId: sid, startId, generation: 1, source: 'startup'},
-      sessions: [{sessionId: sid, transcriptPath}]
-    };
+    const h = createSessionHarness(t, spec);
+    const started = await h.startSession({agentId: 'ds-rne', sid: 'terminal-ds-rne'});
+    const archived = await h.stopRunningSession(started, {archive: true, sendSessionEnd: false});
+    const {terminalId, runId} = archived.binding;
+    files = [runId, undefined].map(id => registrationPath(spec.registry, terminalId, id));
+    const run = readJson(files[0]);
+    assert.equal(run.ended, false);
+    assert.deepEqual(readJson(files[1]), run);
     const ended = await freezeRegistration({...run, event: 'SessionEnd', ended: true, endReason: 'maintenance-exit', updatedAt: at});
     await writeRegistration(spec.registry, ended);
-    files = [runId, undefined].map(id => registrationPath(spec.registry, terminalId, id));
+    const io = rollbackProjectionIO(spec, {
+      noLinks, read: readOrdinary, agentsRoot: path.join(spec.home, 'agents'),
+      write: (file, output) => fs.writeFileSync(file, output)
+    });
+    for (const change of io.plan().changes) {
+      await io.apply(change, describeProjection(change), async () => true, () => {});
+    }
+    assertOldReaderCompatible(h, archived.agentId, archived.sid, terminalId, runId);
     before = files.map(file => fs.readFileSync(file));
   });
   const preview = await migrationRollbackPreview(w.spec, w.deps);
