@@ -41,7 +41,8 @@ async function launchThroughOwner(context, ports) {
   const cwd = import.meta.dirname, workspaceId = 'du3-workspace';
   const dummy = path.join(folder, 'fake-claude.mjs'), argvFile = path.join(folder, 'argv.json'), stop = path.join(folder, 'stop');
   await fs.writeFile(dummy, `import fs from 'node:fs';
-fs.writeFileSync(${JSON.stringify(argvFile)},JSON.stringify(process.argv.slice(1)));
+fs.writeFileSync(${JSON.stringify(argvFile + '.tmp')},JSON.stringify(process.argv.slice(1)));
+fs.renameSync(${JSON.stringify(argvFile + '.tmp')},${JSON.stringify(argvFile)});
 const timer=setInterval(()=>{
  if(fs.existsSync(${JSON.stringify(stop)})){
   clearInterval(timer);
