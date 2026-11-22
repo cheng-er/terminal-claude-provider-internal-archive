@@ -725,6 +725,52 @@ test('a management daemon lock selects a supervisor only inside the proved run t
   assert.equal(scopedSupervisor([supervisor], scope, {...lock, listen: '127.0.0.1:23001'}), null);
 });
 
+test('two matching CIM frames prove an unreadable child predates the reused parent PID', async () => {
+  const {resolveProcessTimes, keepTree, inspectEgress, settleUnreadable} = await import('./egress.mjs');
+  const parent = {pid: 38840, createdAt: '2026-11-22T13:50:48.3517370Z', executable: 'C:\\Windows\\System32\\conhost.exe'};
+  const child = {pid: 24708, parent: parent.pid, snapshotName: 'clouddrive_desktop_widget.exe',
+    createdAt: null, failedQuery: 'OpenProcess', nativeError: 5};
+  const observed = {pid: child.pid, snapshotName: child.snapshotName, createdAt: '2026-11-19T07:30:56.2877870Z'};
+  const state = {node: parent, preexistingProcesses: []};
+  const sample = {at: Date.parse(parent.createdAt), processes: [parent, child], cim: [observed], tcp: []};
+  const seen = new Set();
+  const first = resolveProcessTimes(sample, state, new Map());
+  const initial = inspectEgress(first.sample, keepTree(first.sample, state, seen));
+  assert.equal(initial.unreadable.length, 1);
+  const pending = settleUnreadable(first.sample, initial.unreadable, new Map()).pending;
+  const second = resolveProcessTimes(sample, state, first.next);
+  const excluded = [];
+  assert.deepEqual(keepTree(second.sample, state, seen, excluded), [parent]);
+  assert.deepEqual(excluded, [{pid: child.pid, createdAt: observed.createdAt, source: 2,
+    exe: child.snapshotName, reason: 'parent-created-later'}]);
+  assert.deepEqual(settleUnreadable(second.sample, [], pending, {excluded}).violations, []);
+  const baselineState = {...state, preexistingProcesses: [{...observed, createdAt: parent.createdAt}]};
+  const later = {...sample, cim: []};
+  const one = resolveProcessTimes(later, baselineState, new Map());
+  const two = resolveProcessTimes(later, baselineState, one.next);
+  const baselineExclusions = [];
+  assert.deepEqual(keepTree(two.sample, baselineState, seen, baselineExclusions), [parent]);
+  assert.equal(baselineExclusions[0].source, 3);
+  assert.equal(baselineExclusions[0].reason, 'preexisting');
+});
+
+test('three unavailable creation-time sources still block a persistent unreadable candidate', async () => {
+  const {resolveProcessTimes, keepTree, inspectEgress, settleUnreadable} = await import('./egress.mjs');
+  const parent = {pid: 51, createdAt: '2026-11-22T13:50:48.3517370Z', executable: 'C:\\Windows\\System32\\conhost.exe'};
+  const child = {pid: 52, parent: 51, snapshotName: 'unreadable.exe', createdAt: null, failedQuery: 'OpenProcess', nativeError: 5};
+  const sample = {at: Date.parse(parent.createdAt), processes: [parent, child], cim: [], tcp: []};
+  const state = {node: parent, preexistingProcesses: []};
+  const first = resolveProcessTimes(sample, state, new Map());
+  const next = resolveProcessTimes(sample, state, first.next);
+  assert.equal(next.sample.processes[1].createdAt, null);
+  const seen = new Set();
+  const initial = inspectEgress(first.sample, keepTree(first.sample, state, seen));
+  const {pending} = settleUnreadable(first.sample, initial.unreadable, new Map());
+  const second = inspectEgress(next.sample, keepTree(next.sample, state, seen));
+  const {violations} = settleUnreadable(next.sample, second.unreadable, pending);
+  assert.deepEqual(violations.map(row => [row.process.pid, row.kind, row.reason]), [[52, 'coverage-gap', 'still-present']]);
+});
+
 test('candidate exit uses the native code or next identity, and a live or unresolved candidate blocks', async () => {
   const {settleUnreadable} = await import('./egress.mjs');
   const candidate = (pid, nativeError, createdAt) => ({process: {pid, parent: 8, nativeError, createdAt,
