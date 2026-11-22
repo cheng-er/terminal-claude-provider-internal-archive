@@ -68,6 +68,16 @@ try {
   }
   console.log('PASS: exact isolated PATH, profile and provider exclusion');
   await startEgress(env, child);
+  const ready = JSON.parse(fs.readFileSync(path.join(root, 'egress-ready.json'), 'utf8'));
+  const ids = ready.processes.map(item => item.pid);
+  const identityProbe = spawnSync(powershell, ['-NonInteractive', '-NoProfile', '-Command',
+    '@(Get-CimInstance Win32_Process -Property ProcessId,CreationDate | Where-Object ProcessId -in ' + ids.join(',') +
+    " | ForEach-Object { @{pid=$_.ProcessId;createdAt=$_.CreationDate.ToUniversalTime().ToString('o')} }) | ConvertTo-Json -Compress"],
+  {encoding: 'utf8', windowsHide: true});
+  assert.equal(identityProbe.status, 0, identityProbe.stderr);
+  for (const row of JSON.parse(identityProbe.stdout)) {
+    assert.equal(row.createdAt, ready.processes.find(item => item.pid === row.pid)?.createdAt);
+  }
   await delay(2800);
   assertEgress(env);
   const samples = readEgress(env).samples;

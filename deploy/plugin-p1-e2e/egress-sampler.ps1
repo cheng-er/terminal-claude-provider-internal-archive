@@ -6,10 +6,73 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Runtime.InteropServices;
+using System.Text;
 
 public static class E2ETcp {
     [DllImport("iphlpapi.dll")]
     private static extern uint GetExtendedTcpTable(IntPtr buffer, ref int size, bool sort, int family, int table, uint reserved);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+    [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode, ExactSpelling=true)]
+    private static extern bool Process32FirstW(IntPtr snapshot, ref Entry entry);
+    [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode, ExactSpelling=true)]
+    private static extern bool Process32NextW(IntPtr snapshot, ref Entry entry);
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")]
+    private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr process, int flags, StringBuilder image, ref int length);
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+    private struct Entry {
+        public uint size, usage, pid;
+        public UIntPtr heap;
+        public uint module, threads, parent;
+        public int priority;
+        public uint flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=260)]
+        public string name;
+    }
+
+    public sealed class ProcessRow {
+        public uint pid, parent;
+        public string createdAt, executable;
+    }
+
+    public static ProcessRow[] Processes() {
+        IntPtr snapshot = CreateToolhelp32Snapshot(2, 0);
+        if (snapshot == new IntPtr(-1)) throw new InvalidOperationException("Process snapshot failed: " + Marshal.GetLastWin32Error());
+        try {
+            var entry = new Entry { size = (uint)Marshal.SizeOf(typeof(Entry)) };
+            if (!Process32FirstW(snapshot, ref entry)) throw new InvalidOperationException("Process enumeration failed: " + Marshal.GetLastWin32Error());
+            var rows = new List<ProcessRow>();
+            var image = new StringBuilder(4096);
+            do {
+                IntPtr handle = OpenProcess(0x1000, false, entry.pid);
+                if (handle == IntPtr.Zero) continue;
+                try {
+                    long created, exited, kernel, user;
+                    if (!GetProcessTimes(handle, out created, out exited, out kernel, out user) || exited != 0) continue;
+                    int length = image.Capacity;
+                    image.Clear();
+                    rows.Add(new ProcessRow {
+                        pid = entry.pid, parent = entry.parent,
+                        createdAt = DateTime.FromFileTimeUtc(created - created % 10).ToString("o"),
+                        executable = QueryFullProcessImageNameW(handle, 0, image, ref length) ? image.ToString() : null,
+                    });
+                } finally {
+                    CloseHandle(handle);
+                }
+            } while (Process32NextW(snapshot, ref entry));
+            if (Marshal.GetLastWin32Error() != 18) throw new InvalidOperationException("Process enumeration incomplete: " + Marshal.GetLastWin32Error());
+            return rows.ToArray();
+        } finally {
+            CloseHandle(snapshot);
+        }
+    }
 
     public sealed class Row {
         public int pid, localPort, remotePort, state;
@@ -66,11 +129,7 @@ public static class E2ETcp {
 
 while (-not (Test-Path -LiteralPath $StopFile)) {
   $startedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $processes = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate,ExecutablePath | ForEach-Object {
-    if ($_.CreationDate) {
-      @{ pid = $_.ProcessId; parent = $_.ParentProcessId; createdAt = $_.CreationDate.ToUniversalTime().ToString('o'); executable = $_.ExecutablePath }
-    }
-  })
+  $processes = [E2ETcp]::Processes()
   $tcp = @([E2ETcp]::Snapshot(2)) + @([E2ETcp]::Snapshot(23))
   [Console]::WriteLine((ConvertTo-Json -Compress -Depth 4 @{ startedAt = $startedAt; at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); processes = $processes; tcp = $tcp }))
   Start-Sleep -Milliseconds 125
