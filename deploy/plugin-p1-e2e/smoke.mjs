@@ -1,47 +1,20 @@
 import assert from 'node:assert/strict';
-import {createHash, randomUUID} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {spawnSync} from 'node:child_process';
 import {setInterval} from 'node:timers';
-import {createIsolatedEnv, startDaemon, stopDaemon, destroyIsolatedEnv, productionSnapshot} from './isolated-env.mjs';
+import {createIsolatedEnv, startDaemon, stopDaemon, destroyIsolatedEnv, productionSnapshot, compareProduction} from './isolated-env.mjs';
 import {makeLocalSource} from './local-git-source.mjs';
+import {openEvidence} from './run-evidence.mjs';
 
-const repo = path.resolve(import.meta.dirname, '../..');
-const evidenceDir = path.resolve(repo, '../runs/e2e1');
-const evidenceFile = path.join(evidenceDir, 'smoke-evidence.json');
 const id = 'terminal-claude-provider';
 const pause = process.argv[2] === '--pause-after=4';
 assert(process.argv.length === (pause ? 3 : 2), 'Usage: node smoke.mjs [--pause-after=4]');
-
-function git(args) {
-  const result = spawnSync('git', args, {cwd: repo, encoding: 'utf8', windowsHide: true});
-  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
-  return result.stdout.trim();
-}
-
-const evidence = fs.existsSync(evidenceFile)
-  ? JSON.parse(fs.readFileSync(evidenceFile, 'utf8'))
-  : {runs: []};
-const run = {
-  head: git(['rev-parse', 'HEAD']),
-  status: git(['status', '--short']),
-  root: path.join('D:/CCSwitch/tmp', 'e2e1-' + randomUUID()),
-  smokePid: process.pid,
-  pause,
-  steps: [],
-};
-evidence.runs.push(run);
-assert.equal(run.status, '');
-
-function save() {
-  fs.mkdirSync(evidenceDir, {recursive: true});
-  const pending = evidenceFile + '.pending';
-  fs.writeFileSync(pending, JSON.stringify(evidence, null, 2) + '\n');
-  fs.renameSync(pending, evidenceFile);
-}
+const {repo, run, save, usedPorts} = openEvidence('smoke-evidence.json', {pause});
+const ownership = [];
 
 function note(data) {
+  if (data.ownership) ownership.push(...data.ownership.tree);
   run.steps.push({step, ...data});
   save();
 }
@@ -71,12 +44,13 @@ function versionRoot(env, plugin) {
 
 let step = 1;
 let env;
+let before;
 try {
-  const before = productionSnapshot();
+  before = productionSnapshot();
   note({production: before});
 
   step = 2;
-  env = createIsolatedEnv({root: run.root, excludePorts: evidence.runs.slice(0, -1).map(item => item.port)});
+  env = createIsolatedEnv({root: run.root, excludePorts: usedPorts});
   env.observe = note;
   run.port = env.port;
   async function command(args, timeoutMs) {
@@ -147,22 +121,28 @@ try {
 
   step = 10;
   await destroyIsolatedEnv(env);
-  const after = productionSnapshot();
-  note({production: after, rootExists: fs.existsSync(run.root)});
-  assert.deepEqual(after, before);
+  const after = productionSnapshot(ownership);
+  note({production: after, differences: compareProduction(before, after), rootExists: fs.existsSync(run.root)});
   run.exitCode = 0;
   save();
 } catch (error) {
-  run.failure = {step, message: error.message, code: error.code ?? null};
+  run.failure = {step, message: error.message, code: error.code ?? (step === 1 ? 'BLOCKED' : null)};
   try {
     if (env && fs.existsSync(env.root) && error.code !== 'BLOCKED') await destroyIsolatedEnv(env);
   } catch (cleanupError) {
     run.cleanupFailure = cleanupError.message;
   }
   try {
-    note({afterFailure: productionSnapshot(), rootExists: fs.existsSync(run.root)});
+    if (error.differences) {
+      note({production: error.after, differences: error.differences, rootExists: fs.existsSync(run.root)});
+    } else if (before) {
+      const after = productionSnapshot(ownership);
+      note({afterFailure: after, differences: compareProduction(before, after), rootExists: fs.existsSync(run.root)});
+    }
   } catch (snapshotError) {
+    if (snapshotError.differences) note({production: snapshotError.after, differences: snapshotError.differences});
     run.snapshotFailure = snapshotError.message;
+    run.failure.code = 'BLOCKED';
   }
   run.exitCode = 1;
   save();

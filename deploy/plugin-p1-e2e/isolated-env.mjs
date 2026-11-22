@@ -51,7 +51,7 @@ function ps(script) {
   return JSON.parse(result.stdout);
 }
 
-export function productionSnapshot() {
+function protected6767Snapshot() {
   return ps(`
 $rows = @(Get-NetTCPConnection -LocalPort 6767 -State Listen -ErrorAction SilentlyContinue -ErrorVariable lookupErrors)
 foreach ($failure in $lookupErrors) {
@@ -66,16 +66,64 @@ ConvertTo-Json -Compress -InputObject $records
 `);
 }
 
-function windowsSnapshot() {
+function windowsSnapshot(includeNames = false) {
+  const fields = includeNames ? ',Name,ExecutablePath' : '';
+  const details = includeNames ? '; name = $_.Name; executable = $_.ExecutablePath' : '';
   return ps(`
 $listeners = @(Get-NetTCPConnection -State Listen | ForEach-Object {
   @{ address = $_.LocalAddress; port = $_.LocalPort; pid = $_.OwningProcess }
 })
-$processes = @(Get-CimInstance Win32_Process | ForEach-Object {
-  if ($_.CreationDate) { @{ pid = $_.ProcessId; parent = $_.ParentProcessId; createdAt = $_.CreationDate.ToUniversalTime().ToString('o') } }
+$processes = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate${fields} | ForEach-Object {
+  $createdAt = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') }
+  @{ pid = $_.ProcessId; parent = $_.ParentProcessId; createdAt = $createdAt${details} }
 })
 ConvertTo-Json -Compress @{ listeners = $listeners; processes = $processes } -Depth 4
 `);
+}
+
+export function productionSnapshot(excluded = []) {
+  const snapshot = windowsSnapshot(true);
+  const owners = new Map(snapshot.processes.map(item => [item.pid, item]));
+  const isolated = new Set(excluded.map(item => item.pid + '@' + item.createdAt));
+  function belongsToIsolation(item) {
+    return isolated.has(item.pid + '@' + item.createdAt);
+  }
+  function sorted(rows) {
+    return rows.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  }
+  const listeners = snapshot.listeners.flatMap(({address, port, pid}) => {
+    const owner = owners.get(pid);
+    assert(owner?.createdAt, `Creation time unavailable for TCP listener ${address}:${port} PID ${pid}`);
+    return belongsToIsolation(owner) ? [] : [{address, port, pid, createdAt: owner.createdAt}];
+  });
+  const paseoProcesses = snapshot.processes.filter(item => /paseo/i.test(item.name) && !belongsToIsolation(item))
+    .map(({name, pid, createdAt, executable}) => {
+      assert(createdAt && executable, `Creation time or executable unavailable for ${name} PID ${pid}`);
+      return {name, pid, createdAt, executable};
+    });
+  return {listeners: sorted(listeners), paseoProcesses: sorted(paseoProcesses)};
+}
+
+export function compareProduction(before, after) {
+  function subtract(left, right) {
+    const remaining = right.map(row => JSON.stringify(row));
+    return left.filter(row => {
+      const index = remaining.indexOf(JSON.stringify(row));
+      if (index === -1) return true;
+      remaining.splice(index, 1);
+      return false;
+    });
+  }
+  const differences = {};
+  for (const key of ['listeners', 'paseoProcesses']) {
+    differences[key] = {removed: subtract(before[key], after[key]), added: subtract(after[key], before[key])};
+  }
+  if (Object.values(differences).some(group => group.removed.length || group.added.length)) {
+    throw Object.assign(new Error('Non-isolated TCP listeners or Paseo processes changed across the run'), {
+      code: 'BLOCKED', differences, after,
+    });
+  }
+  return differences;
 }
 
 function validatePort(port) {
@@ -264,7 +312,12 @@ async function block(env, error) {
 }
 
 export async function startDaemon(env) {
-  assert(!readJson(stateFile(env)) && !lockFor(env), 'Expected a fresh isolated home');
+  const previous = readJson(stateFile(env));
+  assert(!lockFor(env), 'An isolated daemon lock still exists');
+  if (previous) {
+    assert(previous.stopped === true && previous.tree, 'Previous isolated daemon stop is unconfirmed');
+    await waitGone(previous.tree);
+  }
   const config = [['daemon.listen', endpoint(env)], ['daemon.relay.enabled', false], ['pluginsEnabled', true]];
   for (const [key, value] of config) {
     requireJson(await env.cli(['daemon', 'config', 'set', key, String(value), '--json']), key);
@@ -273,7 +326,7 @@ export async function startDaemon(env) {
   }
   const snapshot = windowsSnapshot();
   assert(!snapshot.listeners.some(row => row.port === env.port), 'Isolation port became occupied');
-  const production = productionSnapshot();
+  const production = protected6767Snapshot();
   const state = {root: env.root, home: env.home, port: env.port, production,
     node: snapshot.processes.find(item => item.pid === process.pid), requestedAt: Date.now()};
   assert(state.node, 'Cannot read smoke process creation time');
@@ -314,11 +367,14 @@ export async function stopDaemon(env) {
   if (!state && !lockFor(env)) return;
   if (!lockFor(env) && state?.tree) {
     await waitGone(state.tree);
+    if (!state.stopped) saveState(env, {...state, stopped: true});
     return;
   }
   try {
     assert(state?.pid === state?.start?.pid && state?.createdAt && state?.tree, 'Missing established daemon identity');
     const proof = await verify(env, state);
+    state.tree = proof.tree;
+    saveState(env, state);
     const stop = await graceful(env);
     if (stop.status !== 0 && matchingProcess(windowsSnapshot(), proof)) {
       const fresh = await verify(env, state);
@@ -334,6 +390,7 @@ ConvertTo-Json -Compress @{ pid = $p.Id; killed = $true }
       env.observe?.({forcedStop: killed});
     }
     await waitGone(proof.tree);
+    saveState(env, {...state, stopped: true});
     env.observe?.({gone: proof.tree});
   } catch (error) {
     return block(env, error);

@@ -7,7 +7,7 @@ import {extractPluginTree} from './local-git-source.mjs';
 import {openEvidence} from './run-evidence.mjs';
 
 const id = 'terminal-claude-provider';
-const {repo, run, save} = openEvidence('dir-install-evidence.json');
+const {repo, run, save, usedPorts} = openEvidence('dir-install-evidence.json');
 const ownership = [];
 let step = 1;
 let before;
@@ -43,7 +43,7 @@ function fileHashes(directory) {
 try {
   before = productionSnapshot();
   note({production: before});
-  env = createIsolatedEnv({root: run.root});
+  env = createIsolatedEnv({root: run.root, excludePorts: usedPorts});
   run.port = env.port;
   env.observe = note;
 
@@ -120,7 +120,7 @@ try {
   step = 10;
   await stopDaemon(env);
 } catch (error) {
-  failure = {step, code: error.code ?? null, message: error.message};
+  failure = {step, code: error.code ?? (before ? null : 'BLOCKED'), message: error.message};
 } finally {
   step = 11;
   try {

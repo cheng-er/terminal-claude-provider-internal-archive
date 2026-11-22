@@ -4,6 +4,8 @@
 
 中断演练用 `node deploy/plugin-p1-e2e/smoke.mjs --pause-after=4`。等 stdout 打出 `step-4-complete`，以本次启动的进程句柄或 PID 和创建时间确认 smoke 身份后结束它。用 `node deploy/plugin-p1-e2e/cleanup.mjs <root>` 收尾。`<root>` 取自该行 JSON，清理命令可对同一路径重复运行。
 
+运行 `node deploy/plugin-p1-e2e/probe-directory-install.mjs` 可测目录型插件。探针以固定提交内容建立隔离副本，记录运行中安装、停用、启用、移除，以及 daemon 停止时尝试安装和重新启动后的列表。证据追加到 `runs/e2e1/dir-install-evidence.json`。
+
 ## 接口
 
 | 模块 | 签名 |
@@ -17,6 +19,8 @@
 
 调用者先生成 UUID 并传入新目录。用 `startDaemon` 和 `stopDaemon` 管理生命周期，`env.cli` 用于配置和插件命令。调用 `destroyIsolatedEnv` 可先确认停止再删除。给 `env.observe` 赋函数可接收命令和归属证据。
 
+同一个隔离 home 可以在 `stopDaemon` 确认旧进程树已经退出后再次调用 `startDaemon`。每次启动都写入新的进程身份。
+
 ## 安全规则
 
 - 官方绝对路径启动 CLI，每条追加隔离 `--home`。CLI 子进程环境删除 `PASEO_HOME`、`PASEO_HOST`，使用隔离用户目录和临时目录。官方启动器将隔离 home 传给它创建的 supervisor。
@@ -24,3 +28,4 @@
 - 核对 PID 锁、start 和 status 的 PID 一致，创建时间晚于发出 start 的时间，监听者属于 supervisor 的进程树，且该树没有保护端口的监听者。记录父链匹配或 Windows 无法取得父链。停止前重复核对并比对启动时身份。
 - 优先使用隔离 home 的 `daemon stop`。普通停止失败后，只有当五项全部再次符合且 Windows 创建时间相同，才结束指定 supervisor PID。归属核对失败时仅在端点仍可确认隔离的情况下尝试隔离 home 的普通停止，随后报错。
 - Git 只允许本机 `file:///` 传输。实测不建立 agent 或会话。清理仅删除通过路径校验的本次 UUID 目录。
+- 两种探针均对比前后的全部 TCP 监听记录和 Paseo 进程元数据。仅按已核验的 PID 与创建时间排除自身进程树。证据记录每项增减，对照有差异即退出并报告 BLOCKED。
