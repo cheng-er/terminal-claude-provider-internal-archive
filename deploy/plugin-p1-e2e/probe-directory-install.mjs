@@ -106,10 +106,8 @@ try {
   await stopDaemon(env);
   assert(!fs.existsSync(path.join(env.home, 'paseo.pid')), 'Daemon lock remains');
   const offline = await env.cli(install, {timeoutMs: 310000});
-  let stderrJson = null;
-  for (const line of offline.stderr.split('\n')) {
-    if (line.trim().startsWith('{')) stderrJson = JSON.parse(line);
-  }
+  const errorAt = offline.stderr.search(/^\s*\{/m);
+  const stderrJson = errorAt === -1 ? null : JSON.parse(offline.stderr.slice(errorAt));
   note({offlineInstall: {status: offline.status, json: offline.json, stderrJson}});
   assert(offline.status !== null && !offline.timedOut, 'Offline install did not complete');
 
