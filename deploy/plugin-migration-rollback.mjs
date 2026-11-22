@@ -192,10 +192,8 @@ async function preview(spec, deps, actionFactory) {
     try {
       return await probe();
     } catch (error) {
-      const blocker = projectError(error)
-        ? {code:error.code, detail:null}
-        : {code:'ROLLBACK_PREVIEW_IO_ERROR', detail:error?.code ?? null};
-      if (!blockers.some(item => item.code === blocker.code && item.detail === blocker.detail)) blockers.push(blocker);
+      if (projectError(error)) blockers.push({code:error.code, detail:null});
+      else blockers.push({code:'ROLLBACK_PREVIEW_IO_ERROR', detail:error?.code ?? null});
       return null;
     }
   }
@@ -211,7 +209,14 @@ async function preview(spec, deps, actionFactory) {
     projections:projectionsRecordFile(spec), stopRequest:stopRequestFile(spec),
     coordinatorLock:path.join(spec.registry, 'coordinator.lock'), hostSettings:hostSettingsFile(spec)
   })) files[key] = await observe(() => fileSha(file));
-  await observe(() => checkActivationPermit(spec, tx));
+  try {
+    checkActivationPermit(spec, tx);
+  } catch (error) {
+    const blocker = projectError(error)
+      ? {code:error.code, detail:null}
+      : {code:'ROLLBACK_PREVIEW_IO_ERROR', detail:error?.code ?? null};
+    if (!blockers.some(item => item.code === blocker.code && item.detail === blocker.detail)) blockers.push(blocker);
+  }
   const install = await observe(() => migrationReviewHash(tree(spec.install)));
   const artifactValid = await observe(() => {
     const {path:artifact, sha256} = spec.rollbackArtifact;
