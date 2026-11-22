@@ -291,6 +291,9 @@ function importStep(spec) {
     verify({summary,restore}) {
       const code = 'SETTINGS_IMPORT_READBACK_MISMATCH';
       if (Object.hasOwn(restore.settingsFile,'sha256') && summary.beforeSha256 !== summary.targetSha256) {
+        if (restore.settingsFile.sha256 !== summary.beforeSha256 || !/^[a-f0-9]{64}$/.test(summary.beforeSha256)) {
+          return result(false,importDrift);
+        }
         try { loadObject(spec,summary.beforeSha256); }
         catch { return result(false,code); }
       }
@@ -300,6 +303,9 @@ function importStep(spec) {
       const {existed,base64} = restore.settingsFile;
       let before = null;
       if (Object.hasOwn(restore.settingsFile,'sha256')) {
+        if (restore.settingsFile.sha256 !== summary.beforeSha256 || !/^[a-f0-9]{64}$/.test(summary.beforeSha256)) {
+          return result(false,importDrift);
+        }
         if (hash(read(file,importDrift)) === summary.beforeSha256) return result(true);
         try { before = loadObject(spec,summary.beforeSha256); }
         catch (error) {

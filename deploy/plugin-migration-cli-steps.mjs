@@ -83,7 +83,12 @@ export function cliStepFactory(name,{spec,deps}){
         verify:async()=>(await daemon()).localDaemon==='stopped'?success():{ok:false,code:'MIGRATION_DAEMON_STATE_MISMATCH'},
         async final(planResult){
           const expected=planResult?.summary?.managementDaemon;
-          const current=expected?deps.processIdentity(expected.pid):null;
+          if(!expected||typeof expected!=='object'||Array.isArray(expected)||
+            !Number.isSafeInteger(expected.pid)||expected.pid<=0||
+            typeof expected.createdAt!=='string'||!expected.createdAt){
+            return {ok:false,code:'MIGRATION_JOURNAL_INCOMPLETE'};
+          }
+          const current=deps.processIdentity(expected.pid);
           if(!current||current.createdAt!==expected.createdAt)return success();
           return {ok:false,code:'MANAGEMENT_DAEMON_STILL_RUNNING'};
         },
