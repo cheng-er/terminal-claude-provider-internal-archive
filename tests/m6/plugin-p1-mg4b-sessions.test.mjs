@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
-import {noLinks,registryGate,tree} from '../../deploy/engine.mjs';
+import {noLinks,registryGate,tree,visitTree} from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {rollbackProjectionIO} from '../../deploy/rollback-projection.mjs';
 import {fixture} from '../../deploy/test-support.mjs';
@@ -284,10 +284,19 @@ test('B23 the gate blocks a running session before checking its unresolved recei
     assert(result.active.some(row => row.sessionId === session.sid));
     return result;
   };
+  const agentsRoot = migrationAgentsRoot(h.spec);
+  const readAgents = () => {
+    const files = new Map();
+    visitTree(agentsRoot, (file, name) => files.set(name, fs.readFileSync(file)));
+    return files;
+  };
   const before = tree(h.spec.registry);
+  const agentsBefore = readAgents();
   assert.deepEqual(await h.step.plan(), {ok: false, code: 'ROLLBACK_GATE_BLOCKED'});
   assert.equal(checked, 1);
   assert.deepEqual(tree(h.spec.registry), before);
+  assert.deepEqual(readAgents(), agentsBefore);
+  assert.equal(fs.existsSync(h.spec.backup), false);
 });
 
 test('B24 live inventory and a coordinator lock each block session rollback', async t => {
