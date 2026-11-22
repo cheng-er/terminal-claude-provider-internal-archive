@@ -184,6 +184,7 @@ test('C18 update with a planned git switch cannot be rolled back', async t => {
   const {checkoutCandidate} = await import('./plugin-p1-mg3c-world.mjs');
   const update = {...spec, operation:'update-plugin', evidence:spec.evidence + '-update'};
   delete update.legacyHistory;
+  delete update.liveDirectoryPlugin;
   const {randomUUID} = await import('node:crypto');
   const checkout = checkoutCandidate(update, randomUUID());
   const row = gitRow(update, checkout, 'b'.repeat(40), true);
