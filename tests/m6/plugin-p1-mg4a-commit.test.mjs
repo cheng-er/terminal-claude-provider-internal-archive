@@ -9,7 +9,7 @@ import {ROLLBACK_ACTIONS, forwardRow, forwardTransactionFile, rollbackActionIds}
 import {configRollbackActionFactory} from '../../deploy/plugin-migration-rollback-config.mjs';
 import {migrationApply, migrationPreview, migrationReviewHash, validateMigrationSpec} from '../../deploy/plugin-migration.mjs';
 import {migrationStepFactory} from '../../deploy/plugin-migration-wiring.mjs';
-import {buildR7bWorld, createFakeDeps, createFakePaseo, cutFactory, directoryRow, seedCoordinator} from './plugin-p1-mg4-world.mjs';
+import {buildR7bWorld, createFakeDeps, createFakePaseo, cutFactory, directoryRow, paseoRewriteConfig, seedCoordinator} from './plugin-p1-mg4-world.mjs';
 
 const commitId = 'undo-commit-activation';
 const markerId = 'clear-maintenance';
@@ -21,13 +21,16 @@ function listObjects(spec) {
   return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
 }
 
-async function forward(spec, paseo, {coordinator = false, cutBeforeSnapshot = false} = {}) {
+async function forward(spec, paseo, {coordinator = false, cutBeforeSnapshot = false, foreignStop = false} = {}) {
   const {world, deps} = createFakeDeps(spec, paseo);
   if (coordinator) seedCoordinator(spec, world);
   const cut = new Error('cut before maintenance marker');
   let configBefore;
   let stopBytes;
   const stepFactory = cutFactory(migrationStepFactory, (name, method, phase) => {
+    if (name === 'commit-activation' && method === 'plan' && phase === 'before' && foreignStop) {
+      fs.appendFileSync(stopFile(spec), '\n');
+    }
     if (method !== 'apply') return;
     if (name === 'snapshot-and-mark-maintenance' && phase === 'before' && cutBeforeSnapshot) throw cut;
     if (name === 'verify-writers-exited' && phase === 'after') stopBytes = readOrdinary(stopFile(spec));
@@ -308,4 +311,47 @@ test('A26 native storeObject failure reports only a safe IO code', async t => {
   });
   assert.deepEqual(await action.apply(plan), {ok: false, code: 'MIGRATION_DATA_IO_ERROR', detail});
   assert.deepEqual(fs.readFileSync(maintenanceMarkerFile(spec)), marker);
+});
+
+test('A28 commit config drift after plan leaves all files and backups unchanged', async t => {
+  const {spec, actionFor} = await migrateWorld(t, {coordinator: true});
+  const action = actionFor(commitId);
+  const plan = await serializedPlan(action);
+  paseoRewriteConfig(spec, config => { config.daemon.mcp.injectIntoAgents = false; });
+  const before = snapshot(spec);
+  assert.deepEqual(await action.apply(plan), {ok: false, code: 'ROLLBACK_CONFIG_DRIFT'});
+  assert.deepEqual(snapshot(spec), before);
+});
+
+test('A29 commit stop-request drift after plan leaves all files and backups unchanged', async t => {
+  const {spec, actionFor, stopBytes} = await migrateWorld(t, {coordinator: true});
+  const action = actionFor(commitId);
+  const plan = await serializedPlan(action);
+  fs.writeFileSync(stopFile(spec), Buffer.concat([stopBytes, Buffer.from('\n')]));
+  const before = snapshot(spec);
+  assert.deepEqual(await action.apply(plan), {ok: false, code: 'STOP_REQUEST_DRIFT'});
+  assert.deepEqual(snapshot(spec), before);
+});
+
+test('A30 foreign stop-request keeps the forward target and ignores later edits', async t => {
+  const {spec, context, actionFor} = await migrateWorld(t, {coordinator: true, foreignStop: true});
+  const {summary, restore} = forwardRow(context.tx, 'commit-activation').plan;
+  assert.equal(summary.stopRequest.action, 'foreign-kept');
+  assert.equal(restore.stopRequest.sha256, sha(fs.readFileSync(stopFile(spec))));
+  const action = actionFor(commitId);
+  fs.appendFileSync(stopFile(spec), ' ');
+  const plan = await serializedPlan(action);
+  assert.deepEqual(plan.summary.stopRequest, {
+    mode: 'untouched',
+    currentSha256: sha(fs.readFileSync(stopFile(spec))),
+    targetSha256: restore.stopRequest.sha256
+  });
+  fs.appendFileSync(stopFile(spec), '\n');
+  const beforeApply = fs.readFileSync(stopFile(spec));
+  await apply(action, plan);
+  assert.deepEqual(fs.readFileSync(stopFile(spec)), beforeApply);
+  fs.appendFileSync(stopFile(spec), ' ');
+  const beforeVerify = fs.readFileSync(stopFile(spec));
+  await verify(action, plan);
+  assert.deepEqual(fs.readFileSync(stopFile(spec)), beforeVerify);
 });
