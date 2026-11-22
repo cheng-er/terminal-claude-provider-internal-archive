@@ -8,6 +8,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {after,test} from 'node:test';
+import * as dispose from '../../deploy/maintenance/dispose.mjs';
 import {disposeApply,disposePreview} from '../../deploy/maintenance/dispose.mjs';
 import {classifyMaintenance} from '../../deploy/maintenance/index.mjs';
 import {saveImages} from '../../stage/terminal-chat/attachments.mjs';
@@ -66,6 +67,10 @@ function treeMeta(root){
   }
   walk(root);
   return out;
+}
+
+function withoutKeys(value,keys){
+  return Object.fromEntries(Object.entries(value).filter(([key])=>!keys.includes(key)));
 }
 
 function changedPaths(before,after){
@@ -225,9 +230,13 @@ async function buildMixed(h){
   const odu=await h.startSession({agentId:'ds-odu',sid:'terminal-ds-odu'});
   await seedRealDeliveryEntries(h,odu,{entries:[{mode:'unverified'}],replay:true});
   await h.stopRunningSession(odu,{archive:true,pid:26002});
+  const att=await h.startSession({agentId:'ds-att-gone',sid:'terminal-ds-att-gone'});
+  await h.stopRunningSession(att,{archive:true,pid:26007});
   await evictManagedRecord(h,odl);
   await evictManagedRecord(h,odu);
+  await evictManagedRecord(h,att);
   await h.owner.cleanup(h.state,h.save,[]);
+  assert.equal(fs.existsSync(h.registry('managed/'+att.sid+'.json')),false);
   assert.equal(fs.existsSync(h.registry('managed/'+odl.sid+'.json')),false);
   assert.equal(fs.existsSync(h.registry('managed/'+odu.sid+'.json')),false);
 
@@ -351,6 +360,9 @@ test('DS preview is read-only, deterministic and hash-addressed',slow,async t=>{
 
 test('DS every clearable class is planned, applied, and leaves the classifier',slow,async t=>{
   const h=await mixedClone(t);
+  const mcpBefore=readJson(h.registry('managed/'+h.meta.mcp.sid+'.json'));
+  const ledgerBefore=readJson(h.registry('bindings.json'));
+  const attachmentsBefore=readJson(h.registry('attachment-retention.json'));
   const planned=await preview(h);
   const classes=new Set(planned.actions.map(a=>a.class));
   for(const cls of CLEARABLE)assert.ok(classes.has(cls),'missing action for '+cls);
@@ -376,6 +388,12 @@ test('DS every clearable class is planned, applied, and leaves the classifier',s
   const mcpRow=readJson(h.registry('managed/'+h.meta.mcp.sid+'.json'));
   assert.equal(Object.hasOwn(mcpRow,'notice'),false);
   assert.equal(Object.hasOwn(mcpRow,'mcpAvailability'),false);
+  const mcpAction=planned.actions.find(a=>a.action==='clear-mcp-notice');
+  assert.deepEqual(mcpAction.summary.removedFields,['mcpAvailability','notice']);
+  assert.equal(JSON.stringify(mcpRow),JSON.stringify(withoutKeys(mcpBefore,mcpAction.summary.removedFields)));
+  assert.equal(JSON.stringify(ledger),JSON.stringify(withoutKeys(ledgerBefore,['unprovenBindings','preRebuildFiles'])));
+  assert.equal(JSON.stringify(readJson(h.registry('attachment-retention.json'))),
+    JSON.stringify({...attachmentsBefore,agents:{...attachmentsBefore.agents,'ds-att-gone':{managed:true,verified:true,retired:true}}}));
 });
 
 test('DS mixed tree: only clearable files change, everything else is byte-identical',slow,async t=>{
@@ -455,6 +473,30 @@ test('DS near-miss ATTACHMENT_RETIRED_UNVERIFIED: legacy row whose managed recor
   await checkUntouched(h,'attachment-retention.json',{class:'ATTACHMENT_RETIRED_UNVERIFIED',disposition:'user'});
 });
 
+test('DS near-miss ATTACHMENT_RETIRED_UNVERIFIED: host agent record still live is not verified',slow,async t=>{
+  const h=createPf1Harness(t);
+  const s=await h.startSession({agentId:'ds-nm-host',sid:'terminal-ds-nm-host'});
+  await h.stopRunningSession(s,{archive:true,pid:26203});
+  await evictManagedRecord(h,s);
+  await h.owner.cleanup(h.state,h.save,[]);
+  assert.equal(fs.existsSync(h.registry('managed/'+s.sid+'.json')),false);
+  await seedLegacyUnverifiedRetiredAttachment(h,s.agentId);
+  const live={...s.agentRecord};
+  delete live.archivedAt;
+  put(h.agentFile(s.agentId),live);
+  const attachmentsBefore=treeHashes(h.registry('attachments'));
+  await checkUntouched(h,'attachment-retention.json',{class:'ATTACHMENT_RETIRED_UNVERIFIED',disposition:'user'});
+  assert.deepEqual(treeHashes(h.registry('attachments')),attachmentsBefore);
+});
+
+test('DS CORRUPT_BINDINGS_EVIDENCE without a valid bindings.json stays user',slow,async t=>{
+  const h=createPf1Harness(t);
+  const evidence=await rebuildBindings(h);
+  assert.equal(evidence.length,1);
+  fs.unlinkSync(h.ledgerFile);
+  await checkUntouched(h,evidence[0],{class:'CORRUPT_BINDINGS_EVIDENCE',disposition:'user'});
+});
+
 test('DS near-miss STALE_INTENT_CONFLICT: intent under its own name is not removed',slow,async t=>{
   const h=createPf1Harness(t);
   const s=await h.startSession({agentId:'ds-nm-sic',sid:'terminal-ds-nm-sic'});
@@ -529,6 +571,45 @@ test('DS RUN_NOT_ENDED stand-in back right before the write: end write refused',
   assert.deepEqual(fs.readFileSync(h.registry(runFile)),runBytes);
 });
 
+test('DS end-run rechecks the terminal pointer under the registration lock',slow,async t=>{
+  const h=await rneClone(t);
+  const planned=await preview(h);
+  const index=planned.actions.findIndex(a=>a.action==='end-run');
+  assert.ok(index>=0);
+  const current=h.meta.binding.terminalId+'.json';
+  let injected;
+  const result=await apply(h,planned.reviewHash,{hooks:{beforeWrite:({index:at})=>{
+    if(at!==index)return;
+    const row=readJson(h.registry(current));
+    injected=Buffer.from(JSON.stringify({...row,runId:'ds-newer-run',sessionId:'ds-newer-session',generation:(row.generation??0)+1,ended:false,updatedAt:new Date().toISOString()})+'\n');
+    fs.writeFileSync(h.registry(current),injected);
+  }}});
+  assert.equal(result.ok,false,JSON.stringify(result));
+  assert.equal(result.code,'DISPOSE_STATE_DRIFT');
+  assert.deepEqual(fs.readFileSync(h.registry(current)),injected);
+});
+
+async function planWithClassification(h,edit){
+  const classified=await classifyMaintenance({registry:h.s.registry,agentsRoot:h.agentsRoot});
+  return dispose.disposePlanFor({registry:h.s.registry,agentsRoot:h.agentsRoot,classification:{...classified,items:classified.items.map(edit)}});
+}
+
+test('DS defence in depth: ORPHAN_DELIVERY_LEDGER not marked verify-then-clear is not planned',slow,async t=>{
+  const h=await mixedClone(t);
+  const rel='delivery/'+h.meta.odl.runId+'.json';
+  const planned=await planWithClassification(h,item=>item.class==='ORPHAN_DELIVERY_LEDGER'&&item.path===rel?{...item,disposition:'user'}:item);
+  assert.equal(planned.actions.some(a=>a.path===rel),false);
+  assert.ok(planned.untouched.some(u=>u.class==='ORPHAN_DELIVERY_LEDGER'&&u.path===rel&&u.disposition==='user'));
+});
+
+test('DS defence in depth: MCP_CONTROL_UNAVAILABLE_NOTICE outside the registry root is not planned',slow,async t=>{
+  const h=await mixedClone(t);
+  const rel='managed/'+h.meta.mcp.sid+'.json';
+  const planned=await planWithClassification(h,item=>item.class==='MCP_CONTROL_UNAVAILABLE_NOTICE'&&item.path===rel?{...item,root:'agentsRoot'}:item);
+  assert.equal(planned.actions.some(a=>a.path===rel),false);
+  assert.ok(planned.untouched.some(u=>u.class==='MCP_CONTROL_UNAVAILABLE_NOTICE'&&u.path===rel&&u.root==='agentsRoot'&&u.disposition==='user'));
+});
+
 test('DS wrong reviewHash changes nothing',slow,async t=>{
   const h=await mixedClone(t);
   const planned=await preview(h);
@@ -571,9 +652,10 @@ test('DS journal holds no body or raw bytes and every original is restorable fro
   assert.equal(journal.reviewHash,planned.reviewHash);
   assert.equal(journal.entries.length,planned.actions.length);
   for(const [index,entry] of journal.entries.entries()){
-    assert.deepEqual(Object.keys(entry).sort(),['action','afterSha256','beforeSha256','path','state']);
-    assert.equal(entry.state,'applied');
     const action=planned.actions[index];
+    assert.deepEqual(Object.keys(entry).sort(),action.action==='end-run'?['action','afterSha256','beforeSha256','path','pointer','state']:['action','afterSha256','beforeSha256','path','state']);
+    if(action.action==='end-run')assert.deepEqual(entry.pointer,action.summary.pointer);
+    assert.equal(entry.state,'applied');
     assert.deepEqual([entry.path,entry.action,entry.beforeSha256,entry.afterSha256],[action.path,action.action,action.beforeSha256,action.afterSha256]);
   }
   for(const [rel,bytes] of originals){

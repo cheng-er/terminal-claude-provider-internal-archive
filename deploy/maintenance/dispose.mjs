@@ -338,6 +338,11 @@ export async function disposePreview({registry,agentsRoot}={}){
   return (await computePlan({registry,agentsRoot})).preview;
 }
 
+export async function disposePlanFor({registry,agentsRoot,classification}={}){
+  if(!absolute(registry)||!absolute(agentsRoot))fail('DISPOSE_INPUT_INVALID');
+  return (await buildPreview(registry,classification)).preview;
+}
+
 function checkApplyInput({registry,agentsRoot,reviewHash,backupDir,journalFile}){
   if(![registry,agentsRoot,backupDir,journalFile].every(absolute)||!digestPattern.test(reviewHash??''))fail('DISPOSE_INPUT_INVALID');
   for(const target of [backupDir,journalFile]){
