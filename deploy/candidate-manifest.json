@@ -43,7 +43,7 @@
     "managed-owner.mjs": "f7c66d3ddd8bedaddd7fd160736c6691cd04f236",
     "managed-run.mjs": "30ca9632cff8be2e27d53264f8c72b7465e13789",
     "model-manifest-probe.mjs": "5c05a235fd99e92fa8cfc83c4684a189f56b4b86",
-    "native-cli-admission.mjs": "2594852ef34ede447f247603305dd0825d2aceb3",
+    "native-cli-admission.mjs": "dc47f680e3a73b90da4fb5f45ed24446e904d3f2",
     "native-commands.mjs": "aada13571b30aee4ade101e8c0649a1e9a5fc5bb",
     "native-identity.mjs": "d9f604c0c748bc1bf33083ffba4cce8cd1b4a759",
     "native-mcp-observation.mjs": "7760750fa479ed40816a71980d5cd2df731a01d3",
