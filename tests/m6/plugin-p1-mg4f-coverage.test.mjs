@@ -430,18 +430,17 @@ for (const id of quiesceActions) {
 
       if (id === 'quiesce-writers' && point === 'after-effect') {
         const stopFile = path.join(w.spec.registry, 'stop-request.json');
-        const originalSleep = w.deps.sleep;
         const interruption = new Error('quiesce-writers after stop-request before cleanup');
-        w.deps.sleep = async ms => {
-          await originalSleep(ms);
-          assert.notEqual(readOrdinary(stopFile), null);
-          throw interruption;
-        };
-        try {
-          await assert.rejects(apply(w, preview), error => error === interruption);
-        } finally {
-          w.deps.sleep = originalSleep;
-        }
+        const cutStepFactory = cutFactory(migrationStepFactory, (stepName, method, side) => {
+          if (stepName === 'verify-writers-exited' && method === 'rollback' && side === 'before') {
+            assert.notEqual(readOrdinary(stopFile), null);
+            throw interruption;
+          }
+        });
+        await assert.rejects(
+          migrationRollbackApply(w.spec, w.deps, {reviewHash: preview.reviewHash, stepFactory: cutStepFactory}),
+          error => error === interruption
+        );
         const journal = readJson(rollbackJournalFile(w.spec));
         assert.equal(journal.status, 'interrupted');
         const row = journal.actions.find(item => item.id === id);
@@ -548,11 +547,17 @@ async function getF3Baseline(t) {
 
     const hostRuntimeFile = path.join(hostRoot, 'runtime.json');
     let observedHostRuntimeBeforeRemove = null;
-    w.paseo.state.before = name => {
-      if (name === 'remove') observedHostRuntimeBeforeRemove = readOrdinary(hostRuntimeFile);
+    const origRemove = w.paseo.cli.remove;
+    w.paseo.cli.remove = () => {
+      observedHostRuntimeBeforeRemove = readOrdinary(hostRuntimeFile);
+      return origRemove();
     };
-    const captured = await captureRollbackCheckpoints(t, w, preview);
-    w.paseo.state.before = null;
+    let captured;
+    try {
+      captured = await captureRollbackCheckpoints(t, w, preview);
+    } finally {
+      w.paseo.cli.remove = origRemove;
+    }
 
     assert.deepEqual(observedHostRuntimeBeforeRemove, originalHostSettings['runtime.json']);
     const projectRow = captured.journal.actions.find(row => row.id === 'project-sessions');
@@ -609,13 +614,15 @@ for (const id of ['project-sessions', 'undo-verify-writers-exited', 'undo-import
       assert.equal(resumed.stoppedAt.id, id);
 
       let observedHostRuntimeBeforeRemove = null;
-      w.paseo.state.before = name => {
-        if (name === 'remove') observedHostRuntimeBeforeRemove = readOrdinary(hostRuntimeFile);
+      const origRemove = w.paseo.cli.remove;
+      w.paseo.cli.remove = () => {
+        observedHostRuntimeBeforeRemove = readOrdinary(hostRuntimeFile);
+        return origRemove();
       };
       try {
         await rollBack(w, resumed);
       } finally {
-        w.paseo.state.before = null;
+        w.paseo.cli.remove = origRemove;
       }
 
       if (id === 'undo-import-settings') {
