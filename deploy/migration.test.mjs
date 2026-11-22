@@ -154,7 +154,7 @@ test('review binds each observed input and preserves canonical key order',async 
 });
 test('migration CLI dispatch preserves legacy apply routing',t=>{
   const {s}=setup(t),file=path.join(s.state,'spec.json');
-  for(const [phase,expected] of [['apply-missing-hash','MIGRATION_REVIEW_HASH_REQUIRED'],['rollback','MIGRATION_PHASE_NOT_IMPLEMENTED'],['future','MIGRATION_PHASE_NOT_IMPLEMENTED'],['legacy','MISSING_PREVIEW']]){
+  for(const [phase,expected] of [['apply-missing-hash','MIGRATION_REVIEW_HASH_REQUIRED'],['rollback','MIGRATION_REVIEW_HASH_REQUIRED'],['future','MIGRATION_PHASE_NOT_IMPLEMENTED'],['legacy','MISSING_PREVIEW']]){
     if(phase==='legacy')delete s.operation;
     fs.writeFileSync(file,JSON.stringify(s));
     const cmd=phase==='legacy'||phase==='apply-missing-hash'?'apply':phase;

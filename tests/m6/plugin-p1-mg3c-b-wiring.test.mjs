@@ -212,15 +212,21 @@ test('W5 runMigrationPhase apply with apply:true rejects missing or invalid revi
   assert.equal(calls, 0);
 });
 
-test('W6 runMigrationPhase rejects rollback and unknown phase before calling createDeps', async t => {
+test('W6 runMigrationPhase rejects unknown phase and invalid rollback hash before calling createDeps', async t => {
   const {runMigrationPhase} = await wiringMod();
   const {spec} = setupSpec(t, 'migrate-plugin');
   let calls = 0;
   const createDeps = () => { calls++; return {}; };
-  for (const phase of ['rollback', 'future']) {
+  for (const phase of ['future']) {
     await assert.rejects(
       runMigrationPhase(phase, spec, {}, {createDeps}),
       {code: 'MIGRATION_PHASE_NOT_IMPLEMENTED'}
+    );
+  }
+  for (const reviewHash of [undefined, 'not-a-sha256']) {
+    await assert.rejects(
+      runMigrationPhase('rollback', spec, {apply: true, reviewHash}, {createDeps}),
+      {code: 'MIGRATION_REVIEW_HASH_REQUIRED'}
     );
   }
   assert.equal(calls, 0);
@@ -284,7 +290,7 @@ test('W9 terminal-chat-deploy CLI pre-deps failure paths never touch real Paseo'
   const specFile = path.join(spec.state, 'cli-spec.json');
   const script = path.resolve(import.meta.dirname, '../../deploy/terminal-chat-deploy.mjs');
   const cases = [
-    ['rollback', ['rollback', '--spec', specFile], 'MIGRATION_PHASE_NOT_IMPLEMENTED'],
+    ['rollback-no-hash', ['rollback', '--apply', '--spec', specFile], 'MIGRATION_REVIEW_HASH_REQUIRED'],
     ['future', ['future', '--spec', specFile], 'MIGRATION_PHASE_NOT_IMPLEMENTED'],
     ['apply-no-hash', ['apply', '--apply', '--spec', specFile], 'MIGRATION_REVIEW_HASH_REQUIRED'],
     ['legacy', ['apply', '--apply', '--rehearsal', '--spec', specFile], 'MISSING_PREVIEW']
