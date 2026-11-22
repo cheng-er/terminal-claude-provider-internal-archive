@@ -6,21 +6,31 @@ import path from 'node:path';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
 
 const paste = body => '\x1b[200~' + body + '\x1b[201~';
-function fixture(t, {frame, lifecycle = false, ready = true} = {}) {
+function fixture(t, {frame, capture, lifecycle = false, ready = true} = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'du2-'));
   const transcriptPath = path.join(directory, 'receipt.jsonl');
   fs.writeFileSync(transcriptPath, '');
   let time = 0;
-  const samples = [], writes = [], logs = [];
+  const samples = [], writes = [], logs = [], sequence = [];
+  const sample = () => {
+    samples.push({time, state: queue.state.entries[0].state});
+    sequence.push('echo');
+  };
   const queue = new DeliveryQueue({
     directory, runId: 'run', terminalId: 'terminal', lifecycle, now: () => time,
     pause: async ms => { time += ms; },
     inspect: async () => ({ready, reason: ready ? 'ready' : 'draft', sessionId: 'session', transcriptPath}),
-    echo: frame && (() => {
-      samples.push({time, state: queue.state.entries[0].state});
+    echo: capture ? (() => {
+      sample();
+      return capture({calls: samples.length, advance: ms => { time += ms; }});
+    }) : frame && (() => {
+      sample();
       return {lines: frame(time)};
     }),
-    write: async (id, data) => writes.push({id, data, time}),
+    write: async (id, data) => {
+      writes.push({id, data, time});
+      sequence.push(data === '\r' ? 'enter' : data.startsWith('\x1b[200~') ? 'paste' : JSON.stringify(data));
+    },
     log: (event, data) => logs.push({event, data}), emit() {},
   });
   queue.kick = () => {};
@@ -30,7 +40,19 @@ function fixture(t, {frame, lifecycle = false, ready = true} = {}) {
     await queue.step();
     return entry;
   };
-  return {queue, send, writes, samples, logs, transcriptPath, now: () => time, advance: ms => { time += ms; }};
+  return {queue, send, writes, samples, logs, sequence, transcriptPath, now: () => time, advance: ms => { time += ms; }};
+}
+async function assertSingleSubmitAfterMissingEcho(h, body) {
+  const e = await h.send(body);
+  await h.queue.step();
+  await h.queue.step();
+  assert.deepEqual(h.writes.map(w => w.data), [paste(body), '\r']);
+  assert.equal(h.writes.at(-1).time, 5000);
+  assert.equal(e.state, 'verifying');
+  assert.equal(e.echoMissing, true);
+  assert.deepEqual(h.logs.filter(x => x.event === 'delivery-echo-missing').map(x => x.data.id), [e.id]);
+  assert.deepEqual(h.sequence, ['paste', ...h.samples.map(() => 'echo'), 'enter']);
+  return e;
 }
 const userRow = (content, time, uuid = 'receipt') => ({
   type: 'user', uuid, sessionId: 'session', timestamp: new Date(time).toISOString(), message: {role: 'user', content},
@@ -76,6 +98,9 @@ test('DU2-03 Chinese and Japanese needle appears on the second frame', async t =
   assert.ok(h.samples.every(x => x.state === 'writing'));
   assert.equal(e.echoMissing, false);
   assert.equal(h.writes.at(-1).time, 600);
+  assert.deepEqual(h.writes.map(w => w.data), [paste(body), '\r']);
+  assert.deepEqual(h.sequence, ['paste', ...h.samples.map(() => 'echo'), 'enter']);
+  assert.ok(h.writes[0].time <= h.samples[0].time && h.samples.at(-1).time <= h.writes[1].time);
 });
 test('DU2-04 thrown capture stays bounded', async t => {
   const h = fixture(t, {frame() { throw Error('capture unavailable'); }});
@@ -179,4 +204,42 @@ test('DU2-16 v2 attachment caption allows normalized text when non-empty and kee
     await verifyV2(t, 'caption', [at => userRow(payload('caption', paths), at)], 'unverified', [a, b]);
   }
   await verifyV2(t, zw, [at => userRow(payload('', [a, b]), at)], 'unverified', [a, b]);
+});
+test('DU2-17 asynchronously rejected capture submits once and records missing echo', async t => {
+  const h = fixture(t, {capture: () => Promise.reject(Error('capture failed'))});
+  await assertSingleSubmitAfterMissingEcho(h, 'message');
+  assert.ok(h.samples.length > 0);
+});
+test('DU2-18 slow first capture delays the first frame without an extra submit', async t => {
+  const h = fixture(t, {capture: ({calls, advance}) => {
+    if (calls === 1) {
+      advance(1500);
+      return {lines: ['❯ ']};
+    }
+    return {lines: ['❯ message']};
+  }});
+  const e = await h.send('message');
+  await h.queue.step();
+  await h.queue.step();
+  assert.deepEqual(h.samples.map(x => x.time), [100, 1600, 1700]);
+  assert.deepEqual(h.writes.map(w => [w.data, w.time]), [[paste('message'), 0], ['\r', 1700]]);
+  assert.deepEqual(h.sequence, ['paste', 'echo', 'echo', 'echo', 'enter']);
+  assert.equal(e.echoMissing, false);
+  assert.deepEqual(h.logs.filter(x => x.event === 'delivery-echo-missing'), []);
+});
+test('DU2-19 capture that never settles ends on the injected clock', async t => {
+  const h = fixture(t, {capture: () => new Promise(() => {})});
+  const started = performance.now();
+  await assertSingleSubmitAfterMissingEcho(h, 'message');
+  assert.ok(performance.now() - started < 1000, 'waited on a real timer');
+});
+test('DU2-20 capture returning an error object submits once and records missing echo', async t => {
+  for (const capture of [() => ({error: 'capture failed'}), async () => ({error: 'capture failed'})]) {
+    await assertSingleSubmitAfterMissingEcho(fixture(t, {capture}), 'message');
+  }
+});
+test('DU2-21 capture returning undefined submits once and records missing echo', async t => {
+  for (const capture of [() => undefined, async () => undefined]) {
+    await assertSingleSubmitAfterMissingEcho(fixture(t, {capture}), 'message');
+  }
 });
