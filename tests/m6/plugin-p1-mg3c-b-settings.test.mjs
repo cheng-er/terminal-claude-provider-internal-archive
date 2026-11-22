@@ -147,3 +147,24 @@ test('S5 envelope extra field stays out of journal/planResult and rollback resto
   assert.ok((await f.imp.rollback(null, roundTrip(plan))).ok);
   assert.deepEqual(fs.readFileSync(f.host), rawBytes);
 });
+
+test('R1 M2 import verify and rollback reject inconsistent or non-hex restore.settingsFile.sha256 with SETTINGS_IMPORT_DRIFT', async t => {
+  const f = setup(t);
+  writeRaw(f.host, JSON.stringify({version: 1, values: {...defaults, hookPort: 1}}));
+  await f.exp.apply(roundTrip(await f.exp.plan()));
+
+  writeRaw(f.host, JSON.stringify({version: 1, values: {...defaults, hookPort: 2}, extra: 'x'}));
+  const plan = roundTrip(await f.imp.plan());
+  await f.imp.apply(plan);
+
+  const tamperedSha = roundTrip(plan);
+  tamperedSha.restore.settingsFile.sha256 = 'f'.repeat(64);
+  assert.deepEqual(await f.imp.verify(tamperedSha), {ok: false, code: 'SETTINGS_IMPORT_DRIFT'});
+  assert.deepEqual(await f.imp.rollback(null, tamperedSha), {ok: false, code: 'SETTINGS_IMPORT_DRIFT'});
+
+  const tamperedHex = roundTrip(plan);
+  tamperedHex.summary.beforeSha256 = 'not-hex';
+  tamperedHex.restore.settingsFile.sha256 = 'not-hex';
+  assert.deepEqual(await f.imp.verify(tamperedHex), {ok: false, code: 'SETTINGS_IMPORT_DRIFT'});
+  assert.deepEqual(await f.imp.rollback(null, tamperedHex), {ok: false, code: 'SETTINGS_IMPORT_DRIFT'});
+});

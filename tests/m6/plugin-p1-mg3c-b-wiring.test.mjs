@@ -417,3 +417,26 @@ test('W12 classify child avoids in-process rebuild-trace cache and masks child f
     );
   }
 });
+
+test('R1 M1 stop-management-daemon final rejects missing or malformed managementDaemon identity with MIGRATION_JOURNAL_INCOMPLETE', async () => {
+  let identityCalls = 0;
+  const step = cliStepFactory('stop-management-daemon', {
+    spec: {},
+    deps: {
+      pluginCli: {},
+      processIdentity() {
+        identityCalls += 1;
+        return {pid: 1, createdAt: 'x'};
+      }
+    }
+  });
+  for (const planResult of [
+    null,
+    {summary: {localDaemon: 'running'}},
+    {summary: {localDaemon: 'running', managementDaemon: {pid: 0, createdAt: '2026-11-21T00:00:00.000Z'}}},
+    {summary: {localDaemon: 'running', managementDaemon: {pid: 123, createdAt: ''}}}
+  ]) {
+    assert.deepEqual(await step.final(planResult), {ok: false, code: 'MIGRATION_JOURNAL_INCOMPLETE'});
+  }
+  assert.equal(identityCalls, 0);
+});
