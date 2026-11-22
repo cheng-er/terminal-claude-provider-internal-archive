@@ -151,10 +151,23 @@ function snapshot(w, previous) {
       if (old && bytes?.equals(old)) files.set(file, old);
     }
   }
-  return {files, paseo: structuredClone(w.paseo.state), world: structuredClone(w.world)};
+  const {before, after, ...paseo} = w.paseo.state;
+  return {files, paseo: structuredClone(paseo), world: structuredClone(w.world)};
+}
+
+function moveCheckout(root, from, to) {
+  assert(from.startsWith(root + path.sep) && to.startsWith(root + path.sep));
+  assert.equal(fs.realpathSync(from), from);
+  fs.mkdirSync(path.dirname(to), {recursive: true});
+  assert.equal(fs.realpathSync(path.dirname(to)), path.dirname(to));
+  fs.renameSync(from, to);
 }
 
 function restore(w, saved) {
+  const {root, uuid, checkout, retired} = w.reusableCheckout;
+  if (saved.paseo.uuid === uuid && fs.existsSync(retired) && !fs.existsSync(checkout)) {
+    moveCheckout(root, retired, checkout);
+  }
   const current = mutableFiles(w);
   for (const [file, bytes] of [...current].reverse()) {
     if (!saved.files.has(file)) {
@@ -190,12 +203,21 @@ async function sharedWorld() {
       }
     });
     finishForward(await migrationApply(w.spec, w.deps, {reviewHash, stepFactory: checkpointFactory}), w);
+    const root = fs.realpathSync(w.spec.rehearsalRoot);
+    const uuid = w.paseo.state.uuid;
+    assert.match(uuid, /^[a-f0-9-]{36}$/);
+    const checkout = path.join(w.spec.home, 'plugins', PLUGIN_ID, uuid);
+    const retired = path.join(root, 'retired-fixture-checkout');
+    w.reusableCheckout = {root, uuid, checkout, retired};
+    w.paseo.state.before = name => {
+      if (name === 'remove' && w.paseo.state.uuid === uuid) moveCheckout(root, checkout, retired);
+    };
     shared = {w, checkpoints, migrated: snapshot(w, last), reviewHash};
   }
   return shared;
 }
 
-async function applied(t, seed) {
+async function applied(seed) {
   const {w, migrated, checkpoints} = await sharedWorld();
   if (!seed) {
     restore(w, migrated);
@@ -235,16 +257,16 @@ function assertForwardPrefix(preview, touched) {
   assert.equal(preview.actions.includes('clear-maintenance'), touched >= 5);
 }
 
-test('D1 applied migration rolls back all 17 actions to S0', async t => {
-  const w = await applied(t);
+test('D1 applied migration rolls back all 17 actions to S0', async () => {
+  const w = await applied();
   const preview = await review(w);
   assert.deepEqual(preview.actions, fullChain);
   await rollBack(w, preview);
   assertS0(w);
 });
 
-test('D2 a fresh daemon PID adds three quiesce actions and rolls back to S0', async t => {
-  const w = await applied(t);
+test('D2 a fresh daemon PID adds three quiesce actions and rolls back to S0', async () => {
+  const w = await applied();
   const previousPid = w.paseo.state.pid;
   const {pid} = await w.paseo.cli.daemonStart();
   assert.notEqual(pid, previousPid);
@@ -312,7 +334,7 @@ function callCounts(paseo) {
 let uncut;
 async function rollbackStart(t) {
   if (!uncut) {
-    const w = await applied(t);
+    const w = await applied();
     const preview = await review(w);
     w.paseo.state.calls.length = 0;
     const file = rollbackJournalFile(w.spec);
@@ -395,8 +417,8 @@ for (const id of fullChain) {
   }
 }
 
-test('D6 user provider and daemon MCP edits survive rollback', async t => {
-  const w = await applied(t);
+test('D6 user provider and daemon MCP edits survive rollback', async () => {
+  const w = await applied();
   const extra = {command: ['node', 'extra.mjs'], extends: 'acp'};
   const mcp = {enabled: false, injectIntoAgents: false};
   paseoRewriteConfig(w.spec, config => {
@@ -410,8 +432,8 @@ test('D6 user provider and daemon MCP edits survive rollback', async t => {
   assert.deepEqual(config.agents.providers[provider], w.before.config.agents.providers[provider]);
 });
 
-test('D7 owned provider drift interrupts rollback and the same review hash resumes it', async t => {
-  const w = await applied(t);
+test('D7 owned provider drift interrupts rollback and the same review hash resumes it', async () => {
+  const w = await applied();
   const config = fs.readFileSync(w.spec.config);
   const marker = fs.readFileSync(maintenanceMarkerFile(w.spec));
   paseoRewriteConfig(w.spec, value => { value.agents.providers[provider].command.push('--edited'); });
@@ -427,8 +449,8 @@ test('D7 owned provider drift interrupts rollback and the same review hash resum
   assertS0(w);
 });
 
-test('D8 completed apply and preview are read-only and report alreadyRolledBack', async t => {
-  const w = await applied(t);
+test('D8 completed apply and preview are read-only and report alreadyRolledBack', async () => {
+  const w = await applied();
   const preview = await review(w);
   const journal = await apply(w, preview);
   assert.equal(journal.status, 'rolled-back');
@@ -443,8 +465,8 @@ test('D8 completed apply and preview are read-only and report alreadyRolledBack'
   assert.deepEqual(w.paseo.state.calls, []);
 });
 
-test('D9 fresh evidence permits migration preflight after rollback', async t => {
-  const w = await applied(t);
+test('D9 fresh evidence permits migration preflight after rollback', async () => {
+  const w = await applied();
   await rollBack(w);
   await w.paseo.cli.daemonStart();
   const fresh = {...w.spec, evidence: path.join(w.spec.rehearsalRoot, 'fresh-preflight')};
@@ -455,7 +477,7 @@ test('D9 fresh evidence permits migration preflight after rollback', async t => 
   assert.equal(result.ok, true, JSON.stringify(result.blockers));
 });
 
-test('D10 rollback restores runtime.json and another host settings file byte for byte', async t => {
+test('D10 rollback restores runtime.json and another host settings file byte for byte', async () => {
   const original = {
     'runtime.json': Buffer.from(JSON.stringify({version: 1, values: {
       claudePath: null, claudeMinVersion: null, paseoInstallRoot: null, hookPort: 28468,
@@ -463,7 +485,7 @@ test('D10 rollback restores runtime.json and another host settings file byte for
     }}) + '\r\n'),
     'extra.json': Buffer.from('{ "preserve": true }\r\n')
   };
-  const w = await applied(t, spec => {
+  const w = await applied(spec => {
     const root = hostSettings(spec);
     fs.mkdirSync(root, {recursive: true});
     for (const [name, bytes] of Object.entries(original)) fs.writeFileSync(path.join(root, name), bytes);
@@ -626,7 +648,7 @@ function assertOldReaderCompatible(h,agentId,sid,terminalId,runId){
 }
 
 test('D11 an owner-archived session remains compatible with the old reader', async t => {
-  const w = await applied(t);
+  const w = await applied();
   await w.paseo.cli.daemonStart();
   const h = createSessionHarness(t, w.spec);
   const started = await h.startSession({agentId: 'agent-mg4d', sid: 'terminal-mg4d'});
@@ -638,8 +660,8 @@ test('D11 an owner-archived session remains compatible with the old reader', asy
   assert.deepEqual(fs.readFileSync(managed), before);
 });
 
-test('D12 interrupted update restores the original git install and matched marker and permit', async t => {
-  const w = await applied(t);
+test('D12 interrupted update restores the original git install and matched marker and permit', async () => {
+  const w = await applied();
   const {liveDirectoryPlugin, legacyHistory, ...prior} = w.spec;
   const spec = validateMigrationSpec({
     ...prior, operation: 'update-plugin', commit: 'b'.repeat(40), evidence: path.join(prior.rehearsalRoot, 'update')
@@ -678,7 +700,7 @@ test('D12 interrupted update restores the original git install and matched marke
 
 test('D13 a maintenance-ended run clears both real preview gates and stays byte-identical', async t => {
   let files, before;
-  const w = await applied(t, async spec => {
+  const w = await applied(async spec => {
     const h = createSessionHarness(t, spec);
     const started = await h.startSession({agentId: 'ds-rne', sid: 'terminal-ds-rne'});
     const archived = await h.stopRunningSession(started, {archive: true, sendSessionEnd: false});
