@@ -300,3 +300,23 @@ test('E5 migration interrupted before commit-activation skips permit check and r
   assert.equal(journal.status, 'rolled-back');
   assertS0(w, 'stopped');
 });
+
+test('E6 independent probes throwing the same error code preserve both blockers in preview', async t => {
+  const w = await setup(t);
+  await runForward(w.spec, w.deps);
+  await w.paseo.cli.daemonStart();
+
+  const probeError = () => Object.assign(new Error('NON_REGULAR_FILE'), {code: 'NON_REGULAR_FILE'});
+  const failingDeps = {
+    ...w.deps,
+    pluginRevision: () => { throw probeError(); },
+    classify: async () => { throw probeError(); }
+  };
+
+  const preview = await migrationRollbackPreview(w.spec, failingDeps);
+  assert.equal(preview.ok, false);
+  assert.deepEqual(preview.blockers, [
+    {code: 'NON_REGULAR_FILE', detail: null},
+    {code: 'NON_REGULAR_FILE', detail: null}
+  ]);
+});
