@@ -35,8 +35,10 @@ async function settleDsBaseline(world, ended) {
     const file = path.join(env.home, 'agents', paseoProjectDir(env.home), id + '.json');
     const bytes = readBytes(env, file);
     const record = JSON.parse(bytes);
+    const keys = Object.keys(record);
     const serialized = record.id === id && record.cwd === env.home && record.provider === 'terminal-claude' &&
       typeof record.archivedAt === 'string' && record.lastStatus === 'closed' && record.resumeOnStartup === false &&
+      keys.indexOf('resumeOnStartup') < keys.indexOf('persistence') &&
       bytes.equals(Buffer.from(JSON.stringify(record, null, 2)));
     return {file: rel(env.home, file), sha256: digest(bytes), serialized};
   });
@@ -173,7 +175,7 @@ async function cleanFixture(root, input) {
       const time = new Date().toISOString();
       const persistence = {version: 1, data: {sessionId: sid}};
       const agent = {id: agentId, provider: 'terminal-claude', workspaceId, cwd, createdAt: time, updatedAt: time,
-        title: 'Archived E2E3 fixture', persistence: {provider: 'terminal-claude',
+        title: 'Archived E2E3 fixture', resumeOnStartup: false, persistence: {provider: 'terminal-claude',
           sessionId: sid, nativeHandle: sid, metadata: {pluginProviderPersistence: persistence}}};
       agents.set(agentId, agent);
       const directMcp = prepareDirectOpen(privateRoot, sid, {url: 'http://' + address + '/mcp/agents?callerAgentId=' + agentId, headers: {}});
