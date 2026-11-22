@@ -157,7 +157,7 @@ test('review mismatch preserves evidence and failed transactions retain maintena
   await assert.rejects(verify(),{code:'MIGRATION_NOT_APPLIED'});
   await assert.rejects(apply(),{code:'MIGRATION_FAILED_NEEDS_ROLLBACK'});
   await assert.rejects(apply('other'),{code:'MIGRATION_REVIEW_MISMATCH'});
-  const changed={...f.spec,operation:update};delete changed.liveDirectoryPlugin;
+  const changed={...f.spec,operation:update};delete changed.liveDirectoryPlugin;delete changed.legacyHistory;
   await assert.rejects(m.migrationApply(changed,f.deps,{reviewHash:preview.reviewHash,stepFactory}),{code:'MIGRATION_REVIEW_MISMATCH'});
   assert.equal(f.calls.length,n);assert.deepEqual(evidence(f.spec),failed);
 });

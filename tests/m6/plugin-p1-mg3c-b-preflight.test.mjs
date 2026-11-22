@@ -43,6 +43,8 @@ function setup(t, operation = 'migrate-plugin') {
     s.liveDirectoryPlugin = row.path;
     fs.mkdirSync(row.path, {recursive: true});
     s.legacyHistory = legacyHistoryInput(s);
+    config.agents.providers['terminal-claude'] = engine.desiredProvider(s, runtime);
+    fs.writeFileSync(s.config, JSON.stringify(config));
     row.installation = {identity: {kind: 'directory', path: row.path}};
   } else {
     row.path = gitInstallPath(s, 'u1');

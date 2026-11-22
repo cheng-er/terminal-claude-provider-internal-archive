@@ -10,7 +10,7 @@ import {loadObject} from '../../deploy/plugin-migration-data.mjs';
 import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
 import {migrationApply, migrationPreview, validateMigrationSpec} from '../../deploy/plugin-migration.mjs';
 import {cliStepFactory} from '../../deploy/plugin-migration-cli-steps.mjs';
-import {gitInstallPath, withoutOwnedGlobalHooks, withPluginsEnabled} from './plugin-p1-mg3c-world.mjs';
+import {gitInstallPath, legacyHistoryInput, withoutOwnedGlobalHooks, withPluginsEnabled} from './plugin-p1-mg3c-world.mjs';
 
 const moduleUnderTest = () => import('../../deploy/plugin-migration-settings-steps.mjs');
 const keys = ['claudePath','claudeMinVersion','paseoInstallRoot','hookPort','nativeMcpHttpsPort','hiddenTerminal'];
@@ -114,6 +114,7 @@ test('real engine runtime-derived export and migrate import after remove', async
   const runtime = JSON.parse(bytes(f.runtime));
   migrationFields(s);
   s.liveDirectoryPlugin = path.join(s.install,'provider');
+  s.legacyHistory = legacyHistoryInput(s);
   const validated = validateMigrationSpec(s);
   assert.equal(runtime.paseoInstallRoot,'C:/Program Files/Paseo');
   assert.equal(validated.paseoInstallRoot,path.win32.normalize(runtime.paseoInstallRoot));

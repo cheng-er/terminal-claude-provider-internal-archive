@@ -5,6 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {fixture, ownRoot} from '../../deploy/test-support.mjs';
+import {desiredProvider} from '../../deploy/engine.mjs';
 import {classifyProcesses, sha} from '../../deploy/platform.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {quiesceStepFactory} from '../../deploy/plugin-migration-quiesce-steps.mjs';
@@ -57,6 +58,8 @@ function setupSpec(t, operation = 'migrate-plugin') {
     spec.liveDirectoryPlugin = row.path;
     fs.mkdirSync(row.path, {recursive: true});
     spec.legacyHistory = legacyHistoryInput(spec);
+    config.agents.providers['terminal-claude'] = desiredProvider(spec, runtime);
+    fs.writeFileSync(spec.config, JSON.stringify(config));
     row.installation = {identity: {kind: 'directory', path: row.path}};
   } else {
     row.path = gitInstallPath(spec, 'u1');
@@ -401,16 +404,16 @@ test('W12 classify child avoids in-process rebuild-trace cache and masks child f
   assert.equal(bySpec.version, 1);
 
   const badDir = ownRoot(t);
-  const badRegistry = path.join(badDir, 'not-a-dir');
-  fs.writeFileSync(badRegistry, 'not-a-directory');
-  await assert.rejects(
-    deps.classify({registry: badRegistry, agentsRoot: agentsUnderHome}),
-    err => {
-      assert.equal(err.code, 'MAINTENANCE_CLASSIFY_FAILED');
-      const serialized = JSON.stringify({message: err.message, ...err});
-      assert.equal(serialized.includes(badDir), false);
-      assert.equal(serialized.includes('not-a-dir'), false);
-      return true;
-    }
-  );
+  for (const badInput of [{registry: '', agentsRoot: badDir}, {registry: badDir}]) {
+    await assert.rejects(
+      deps.classify(badInput),
+      err => {
+        assert.equal(err.code, 'MAINTENANCE_CLASSIFY_FAILED');
+        const serialized = JSON.stringify({message: err.message, ...err});
+        assert.equal(serialized.includes(badDir), false);
+        assert.equal(serialized.includes('plugin-migration-classify-child'), false);
+        return true;
+      }
+    );
+  }
 });
