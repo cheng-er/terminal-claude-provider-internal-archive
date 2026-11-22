@@ -439,6 +439,25 @@ async function block(env, error) {
   throw blocked;
 }
 
+export async function configureDaemon(env) {
+  assert(!lockFor(env), 'An isolated daemon lock still exists');
+  const providers = Object.fromEntries([
+    'claude', 'codex', 'copilot', 'opencode', 'pi', 'omp', 'antigravity', 'fx', 'hoplite', 'muse',
+  ].map(id => [id, {enabled: false}]));
+  const config = [
+    ['daemon.listen', endpoint(env)], ['daemon.relay.enabled', false],
+    ['daemon.usage.enabled', false], ['features.dictation.enabled', false],
+    ['features.voiceMode.enabled', false], ['agents.resumeOnStartup', false],
+    ['agents.providers', providers], ['pluginsEnabled', true],
+  ];
+  for (const [key, value] of config) {
+    const argument = typeof value === 'string' ? value : JSON.stringify(value);
+    requireJson(await env.cli(['daemon', 'config', 'set', key, argument, '--json']), key);
+    const readBack = requireJson(await env.cli(['daemon', 'config', 'get', key, '--json']), key);
+    assert.deepEqual(readBack.value, value, key);
+  }
+}
+
 export async function startDaemon(env) {
   const previous = readJson(stateFile(env));
   assert(!lockFor(env), 'An isolated daemon lock still exists');
@@ -446,16 +465,7 @@ export async function startDaemon(env) {
     assert(previous.stopped === true && previous.tree, 'Previous isolated daemon stop is unconfirmed');
     await waitGone(previous.tree);
   }
-  const config = [
-    ['daemon.listen', endpoint(env)], ['daemon.relay.enabled', false],
-    ['daemon.usage.enabled', false], ['features.dictation.enabled', false],
-    ['features.voiceMode.enabled', false], ['agents.resumeOnStartup', false], ['pluginsEnabled', true],
-  ];
-  for (const [key, value] of config) {
-    requireJson(await env.cli(['daemon', 'config', 'set', key, String(value), '--json']), key);
-    const readBack = requireJson(await env.cli(['daemon', 'config', 'get', key, '--json']), key);
-    assert.equal(readBack.value, value, key);
-  }
+  await configureDaemon(env);
   const snapshot = windowsSnapshot();
   assert(!snapshot.listeners.some(row => row.port === env.port), 'Isolation port became occupied');
   const production = env.production ?? productionSnapshot();

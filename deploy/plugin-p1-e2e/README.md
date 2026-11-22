@@ -20,6 +20,7 @@
 | `isolated-env.mjs` | `cleanupRoot(root, observe?) → Promise<void>` |
 | `isolated-env.mjs` | `validateRoot(root) → string` |
 | `isolated-env.mjs` | `childEnv(env) → Object` |
+| `isolated-env.mjs` | `configureDaemon(env) → Promise<void>` |
 | `local-git-source.mjs` | `extractPluginTree({root, fromRepo, revision}) → string` |
 | `local-git-source.mjs` | `makeLocalSource({root, fromRepo, commits: [revision, {readmeAppend}]}) → {url, revisions: [sha1, sha2], pluginPath}` |
 | `egress.mjs` | `startEgress(env, childEnvironment) → Promise<void>`, `stopEgress(env) → Promise<ProcessIdentity[]>` |
@@ -38,4 +39,4 @@
 - Git 只允许本机 `file:///` 传输。实测不建立 agent 或会话。清理仅删除通过路径校验的本次 UUID 目录。
 - 两种探针都要求非隔离 TCP 监听表前后完全相同，并核验开跑前受保护的 PID 和创建时间。保护范围包括监听属主、其祖先，以及 Paseo 桌面主进程和它直接带 `--type=` 的 Electron 子进程。祖先追踪到 `explorer.exe` 或缺失的父进程为止。其余进程保留观察记录。
 - Paseo 命令行只用于本机分类，证据保存进程元数据和分类。清除采集命令自身的临时进程记录后，分别记录监听表、受保护进程和观察进程的前后对照。
-- 启动前写入并读回用量、语音、relay 和恢复会话的关闭设置。独立采样器在启动前就绪，记录隔离树的 TCP、监听和可执行路径，采样间隔上限一秒。出现越界连接、监听、可执行路径或采样失效时走普通停止，退出 2。清理前归档 `daemon.log` 和 `egress`。
+- 启动前写入并读回用量、语音、relay、恢复会话和内置 provider 的关闭设置。独立采样器在启动前就绪，记录隔离树的 TCP、监听和可执行路径，采样间隔上限一秒。出现越界连接、监听、可执行路径或采样失效时走普通停止，退出 2。清理前归档 `daemon.log` 和 `egress`。

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {spawnSync} from 'node:child_process';
-import {childEnv, cleanupRoot, spawnedTree, validateRoot} from './isolated-env.mjs';
+import {childEnv, cleanupRoot, configureDaemon, createIsolatedEnv, spawnedTree, validateRoot} from './isolated-env.mjs';
 import {assertEgress, inspectEgress, isLoopback, readEgress, startEgress} from './egress.mjs';
 import {git, node, powershell, system32, windows} from './windows-runtime.mjs';
 
@@ -47,9 +47,8 @@ for (const prefix of ['e2e1', 'e2e2', 'e2e3']) {
 console.log('PASS: network, executable, startup lineage and root predicates');
 
 const root = path.join('D:/CCSwitch/tmp', 'e2e1-' + randomUUID());
-fs.mkdirSync(root);
-const env = {root, home: path.join(root, 'home')};
 try {
+  const env = createIsolatedEnv({root});
   const child = childEnv(env);
   assert.deepEqual(child.PATH.split(path.delimiter), [system32, windows, path.dirname(powershell), path.dirname(git), path.dirname(node)]);
   const allowed = new Set(['SystemRoot', 'windir', 'ComSpec', 'PATHEXT', 'SystemDrive', 'OS', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE',
@@ -67,6 +66,12 @@ try {
     assert.equal(result.status, 1, name + ' unexpectedly resolved: ' + result.stdout);
   }
   console.log('PASS: exact isolated PATH, profile and provider exclusion');
+  await configureDaemon(env);
+  assert(!fs.existsSync(path.join(env.home, 'paseo.pid')));
+  const gitPolicy = spawnSync(git, ['config', '--get', 'protocol.allow'], {cwd: root, env: child, encoding: 'utf8', windowsHide: true});
+  assert.equal(gitPolicy.status, 0, gitPolicy.stderr);
+  assert.equal(gitPolicy.stdout.trim(), 'never');
+  console.log('PASS: no-daemon CLI configuration readback and local Git protocol policy');
   await startEgress(env, child);
   const ready = JSON.parse(fs.readFileSync(path.join(root, 'egress-ready.json'), 'utf8'));
   const ids = ready.processes.map(item => item.pid);

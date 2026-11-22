@@ -1,12 +1,15 @@
 param([Parameter(Mandatory=$true)][string]$StopFile)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -TypeDefinition @'
+[Diagnostics.Process]::GetCurrentProcess().PriorityClass = [Diagnostics.ProcessPriorityClass]::AboveNormal
+Add-Type -AssemblyName System.Web.Extensions
+Add-Type -ReferencedAssemblies 'System.dll','System.Web.Extensions.dll' -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Web.Script.Serialization;
 
 public static class E2ETcp {
     [DllImport("iphlpapi.dll")]
@@ -40,6 +43,22 @@ public static class E2ETcp {
     public sealed class ProcessRow {
         public uint pid, parent;
         public string createdAt, executable;
+    }
+
+    public sealed class Sample {
+        public long startedAt, at;
+        public ProcessRow[] processes;
+        public Row[] tcp;
+    }
+
+    public static string Capture() {
+        var sample = new Sample { startedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+        sample.processes = Processes();
+        var rows = new List<Row>(Snapshot(2));
+        rows.AddRange(Snapshot(23));
+        sample.tcp = rows.ToArray();
+        sample.at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        return new JavaScriptSerializer().Serialize(sample);
     }
 
     public static ProcessRow[] Processes() {
@@ -128,9 +147,6 @@ public static class E2ETcp {
 '@
 
 while (-not (Test-Path -LiteralPath $StopFile)) {
-  $startedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $processes = [E2ETcp]::Processes()
-  $tcp = @([E2ETcp]::Snapshot(2)) + @([E2ETcp]::Snapshot(23))
-  [Console]::WriteLine((ConvertTo-Json -Compress -Depth 4 @{ startedAt = $startedAt; at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); processes = $processes; tcp = $tcp }))
-  Start-Sleep -Milliseconds 125
+  [Console]::WriteLine([E2ETcp]::Capture())
+  Start-Sleep -Milliseconds 60
 }
