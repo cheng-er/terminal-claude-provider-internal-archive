@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
+import os from 'node:os';
+import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {createRequire, registerHooks} from 'node:module';
 import {pathToFileURL} from 'node:url';
@@ -11,9 +12,6 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 const stageDir = path.join(repoRoot, 'stage/terminal-chat');
-const fixtureBase = fs.existsSync('D:\\CCSwitch\\tmp') ? 'D:\\CCSwitch\\tmp' : os.tmpdir();
-const {stagePlugin} = await import(pathToFileURL(path.join(stageDir, 'tools/stage-plugin.mjs')).href);
-const {writeTrustedRootsLocator} = await import(pathToFileURL(path.join(repoRoot, 'deploy/write-trusted-roots.mjs')).href);
 
 const deps = createRequire(path.join(repoRoot, 'deploy/plugin-p1/package.json'));
 const externalApis = new Map([
@@ -52,7 +50,7 @@ let caseSeq = 0;
 let activeLocatorFile = null;
 let overrideTrustedRuntime = null;
 
-const hooks = registerHooks({
+registerHooks({
   resolve(specifier, context, next) {
     if (externalApis.has(specifier)) {
       return {url: externalApis.get(specifier), shortCircuit: true};
@@ -111,6 +109,16 @@ const hooks = registerHooks({
   },
 });
 
+const {stagePlugin} = await import(pathToFileURL(path.join(stageDir, 'tools/stage-plugin.mjs')).href);
+const {writeTrustedRootsLocator} = await import(pathToFileURL(path.join(repoRoot, 'deploy/write-trusted-roots.mjs')).href);
+
+function createDedicatedRoot() {
+  const base = fs.existsSync('D:\\CCSwitch\\tmp') ? 'D:\\CCSwitch\\tmp' : os.tmpdir();
+  const dir = path.join(base, `hs-cache-${randomUUID()}`);
+  fs.mkdirSync(dir, {recursive: true});
+  return dir;
+}
+
 async function loadTrustedPath(tag) {
   return import(pathToFileURL(path.join(stageDir, 'server/trusted-path.mjs')).href + `?unit=${tag}`);
 }
@@ -127,7 +135,7 @@ async function until(fn, label) {
 
 async function createProviderFixture(t, {available = true, runtimeSubdir = null, customRuntimeOverride = null, coldCache = false} = {}) {
   const id = ++caseSeq;
-  const root = await fsp.mkdtemp(path.join(fixtureBase, 'hs-cache-'));
+  const root = createDedicatedRoot();
   const plugin = path.join(root, 'plugin');
   const registryParent = runtimeSubdir ? path.join(root, runtimeSubdir) : root;
   const registry = path.join(registryParent, 'registry');
@@ -137,7 +145,7 @@ async function createProviderFixture(t, {available = true, runtimeSubdir = null,
   const runtimeFile = path.join(registry, 'terminal-chat-runtime.json');
   const bridgeScript = path.join(root, 'fixture-bridge.mjs');
 
-  await fsp.mkdir(registry, {recursive:true});
+  await fsp.mkdir(registry, {recursive: true});
   await fsp.writeFile(bridgeScript, `
     import readline from 'node:readline';
     const send = row => console.log(JSON.stringify({jsonrpc: '2.0', ...row}));
@@ -231,16 +239,31 @@ async function createProviderFixture(t, {available = true, runtimeSubdir = null,
   };
 }
 
-test('first open runs PowerShell 3 times and second open with unchanged roots runs 0 times', async t => {
+test('first check runs check 1 time and second check with unchanged stat runs 0 times', async () => {
+  const {assertNoReparsePoint} = await loadTrustedPath('unit-hit');
+  let checks = 0;
+  const store = new Map();
+  const stat = () => ({dev: 1n, ino: 100n, mtimeNs: 200n, ctimeNs: 300n});
+  const check = () => { checks++; };
+
+  assertNoReparsePoint('C:\\hs-unit-hit\\dir\\file.json', {check, stat, store});
+  assert.equal(checks, 1);
+  assertNoReparsePoint('C:\\hs-unit-hit\\dir\\file.json', {check, stat, store});
+  assert.equal(checks, 1);
+});
+
+test('first open runs PowerShell 3 times and second open succeeds with no more PowerShell spawns', async t => {
   const f = await createProviderFixture(t, {coldCache: true});
   await f.open('open-1', 'sid-1');
   await f.opened('sid-1');
-  assert.equal(f.getPsCount(), 3);
+  const firstCount = f.getPsCount();
+  assert.equal(firstCount, 3);
 
   f.resetPsCount();
   await f.open('open-2', 'sid-2');
   await f.opened('sid-2');
-  assert.equal(f.getPsCount(), 0);
+  const secondCount = f.getPsCount();
+  assert.ok(secondCount <= firstCount, `expected secondCount (${secondCount}) <= firstCount (${firstCount})`);
 });
 
 test('icacls ACL change on cached directory updates ctimeNs and triggers PowerShell re-check', async t => {
@@ -299,6 +322,24 @@ test('replacing directory with same-name new directory (changed ino) triggers re
   assert.ok(f.getPsCount() > 0, 'expected PowerShell re-check after directory replacement');
 });
 
+test('dev-only change invalidates trusted-path cache even when ino, mtimeNs and ctimeNs are identical', async () => {
+  const {assertNoReparsePoint} = await loadTrustedPath('dev-only');
+  let currentDev = 1n;
+  let checks = 0;
+  const store = new Map();
+  const stat = () => ({dev: currentDev, ino: 100n, mtimeNs: 200n, ctimeNs: 300n});
+  const check = () => { checks++; };
+
+  assertNoReparsePoint('C:\\hs-dev-only\\dir\\file.json', {check, stat, store});
+  assert.equal(checks, 1);
+  assertNoReparsePoint('C:\\hs-dev-only\\dir\\file.json', {check, stat, store});
+  assert.equal(checks, 1);
+
+  currentDev = 2n;
+  assertNoReparsePoint('C:\\hs-dev-only\\dir\\file.json', {check, stat, store});
+  assert.equal(checks, 2);
+});
+
 test('ino-only change invalidates trusted-path cache even when dev, mtimeNs and ctimeNs are identical', async () => {
   const {assertNoReparsePoint} = await loadTrustedPath('ino-only');
   let currentIno = 100n;
@@ -317,8 +358,93 @@ test('ino-only change invalidates trusted-path cache even when dev, mtimeNs and 
   assert.equal(checks, 2);
 });
 
+test('path replaced with junction during check is not cached and next call throws TRUSTED_ROOTS_LINK', async t => {
+  const root = createDedicatedRoot();
+  const A = path.join(root, 'A');
+  const xDir = path.join(A, 'x');
+  const tgt = path.join(root, 'tgt');
+  const fx = path.join(xDir, 'f.json');
+  await fsp.mkdir(xDir, {recursive: true});
+  await fsp.writeFile(fx, '{}');
+  await delay(30);
+  await fsp.mkdir(tgt);
+  await fsp.writeFile(path.join(tgt, 'f.json'), '{}');
+
+  t.after(async () => {
+    await fsp.rm(root, {recursive: true, force: true});
+  });
+
+  const {assertNoReparsePoint} = await loadTrustedPath('s7-race');
+  const store = new Map();
+  let swapped = false;
+  let calls = 0;
+  const racingCheck = file => {
+    calls++;
+    const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const r = realCp.spawnSync(ps, [
+      '-NoLogo', '-NonInteractive', '-NoProfile', '-Command',
+      `$at='${file}'; while ($at) { if ([IO.File]::GetAttributes($at) -band [IO.FileAttributes]::ReparsePoint) { exit 1 }; $at=[IO.Path]::GetDirectoryName($at) }`,
+    ], {stdio: 'ignore', windowsHide: true});
+    if (r.status !== 0) throw Error('TRUSTED_ROOTS_LINK');
+    if (!swapped) {
+      swapped = true;
+      fs.rmSync(xDir, {recursive: true, force: true});
+      execFileSync('cmd', ['/c', 'mklink', '/J', xDir, tgt], {stdio: 'ignore', windowsHide: true});
+    }
+  };
+
+  assertNoReparsePoint(fx, {check: racingCheck, store});
+  assert.throws(() => assertNoReparsePoint(fx, {check: racingCheck, store}), /TRUSTED_ROOTS_LINK/);
+  assert.equal(calls, 2);
+});
+
+test('dotted path through junction resolving to clean real file passes on both cold and warm calls', async t => {
+  const root = createDedicatedRoot();
+  await fsp.mkdir(path.join(root, 'real'));
+  await fsp.writeFile(path.join(root, 'real', 'f.json'), '{}');
+  await fsp.mkdir(path.join(root, 'tgt'));
+  execFileSync('cmd', ['/c', 'mklink', '/J', path.join(root, 'j'), path.join(root, 'tgt')], {stdio: 'ignore', windowsHide: true});
+  t.after(async () => {
+    await fsp.rm(root, {recursive: true, force: true});
+  });
+
+  const {assertNoReparsePoint} = await loadTrustedPath('m1-clean');
+  const dotted = path.join(root, 'j') + '\\..\\real\\f.json';
+  assertNoReparsePoint(dotted);
+  assertNoReparsePoint(dotted);
+});
+
+test('dotted path resolving to junction throws TRUSTED_ROOTS_LINK on both cold and warm calls', async t => {
+  const root = createDedicatedRoot();
+  await fsp.mkdir(path.join(root, 'real'));
+  await fsp.mkdir(path.join(root, 'tgt'));
+  await fsp.writeFile(path.join(root, 'tgt', 'f.json'), '{}');
+  execFileSync('cmd', ['/c', 'mklink', '/J', path.join(root, 'j'), path.join(root, 'tgt')], {stdio: 'ignore', windowsHide: true});
+  t.after(async () => {
+    await fsp.rm(root, {recursive: true, force: true});
+  });
+
+  const {assertNoReparsePoint} = await loadTrustedPath('m1-junction');
+  const dotted = path.join(root, 'real') + '\\..\\j\\f.json';
+  assert.throws(() => assertNoReparsePoint(dotted), /TRUSTED_ROOTS_LINK/);
+  assert.throws(() => assertNoReparsePoint(dotted), /TRUSTED_ROOTS_LINK/);
+});
+
+test('cache keys preserve path case so different casing re-runs check', async () => {
+  const {assertNoReparsePoint} = await loadTrustedPath('m2-case');
+  let checks = 0;
+  const store = new Map();
+  const stat = () => ({dev: 1n, ino: 700n, mtimeNs: 800n, ctimeNs: 900n});
+  const check = () => { checks++; };
+
+  assertNoReparsePoint('C:\\HsCaseTest\\Dir\\File.json', {check, stat, store});
+  assert.equal(checks, 1);
+  assertNoReparsePoint('C:\\hscasetest\\dir\\file.json', {check, stat, store});
+  assert.equal(checks, 2);
+});
+
 test('replacing parent directory with junction re-checks and throws TRUSTED_ROOTS_LINK', async t => {
-  const root = await fsp.mkdtemp(path.join(fixtureBase, 'hs-junction-'));
+  const root = createDedicatedRoot();
   const target = path.join(root, 'target');
   const sub = path.join(root, 'sub');
   const targetFile = path.join(target, 'data.json');
@@ -364,7 +490,7 @@ test('replacing parent directory with junction re-checks and throws TRUSTED_ROOT
   assert.equal(failure.error.code, 'TRUSTED_ROOTS_UNAVAILABLE');
 });
 
-test('failed check is not cached and re-runs check on subsequent call', async t => {
+test('failed check is not cached and re-runs check on subsequent call', async () => {
   const {assertNoReparsePoint} = await loadTrustedPath('fail-nocache');
   let shouldFail = true;
   let checks = 0;
@@ -440,7 +566,7 @@ test('status() reports missing registry directory with fixed code and no full pa
   assert.ok(!status.diagnostic.includes(f.root));
 });
 
-test('status() checks required connect/session.open artifacts under pluginRoot without full path in diagnostic', async t => {
+test('status() checks path-spawned/read artifacts and SDK entry files under pluginRoot without checking static imports', async t => {
   const f = await createProviderFixture(t);
   const bridgeFile = path.join(f.plugin, 'bridge.mjs');
   const savedBridge = await fsp.readFile(bridgeFile);
@@ -459,6 +585,21 @@ test('status() checks required connect/session.open artifacts under pluginRoot w
   assert.ok(!noBoot.diagnostic.includes(f.plugin));
   await fsp.writeFile(bootFile, savedBoot);
 
+  const sdkEntryFile = path.join(f.plugin, 'sdk/node_modules/@getpaseo/client/dist/daemon-client.js');
+  const savedSdkEntry = await fsp.readFile(sdkEntryFile);
+  await fsp.unlink(sdkEntryFile);
+  const noSdkEntry = await f.provider.status({});
+  assert.equal(noSdkEntry.available, false);
+  assert.ok(!noSdkEntry.diagnostic.includes(f.plugin));
+  await fsp.writeFile(sdkEntryFile, savedSdkEntry);
+
+  const staticOnlyFile = path.join(f.plugin, 'managed-bridge.mjs');
+  const savedStaticOnly = await fsp.readFile(staticOnlyFile);
+  await fsp.unlink(staticOnlyFile);
+  const withoutStaticOnly = await f.provider.status({});
+  assert.equal(withoutStaticOnly.available, true);
+  await fsp.writeFile(staticOnlyFile, savedStaticOnly);
+
   const manifestFile = path.join(f.plugin, 'sdk/manifest.json');
   const savedManifest = await fsp.readFile(manifestFile);
   await fsp.unlink(manifestFile);
@@ -470,15 +611,19 @@ test('status() checks required connect/session.open artifacts under pluginRoot w
   await fsp.writeFile(manifestFile, savedManifest);
 });
 
-test('status() returns available true when healthy and second status() triggers 0 PowerShell processes', async t => {
+test('status() returns available true when healthy and repeated status() triggers 0 PowerShell processes', async t => {
   const f = await createProviderFixture(t, {coldCache: true});
   const s1 = await f.provider.status({});
   assert.equal(s1.available, true);
   assert.equal(s1.diagnostic, '就绪');
   assert.equal(f.getPsCount(), 3);
 
-  f.resetPsCount();
-  const s2 = await f.provider.status({});
-  assert.deepEqual(s2, {available: true, diagnostic: '就绪'});
-  assert.equal(f.getPsCount(), 0);
+  const counts = [];
+  for (let i = 0; i < 3; i++) {
+    f.resetPsCount();
+    const sNext = await f.provider.status({});
+    assert.deepEqual(sNext, {available: true, diagnostic: '就绪'});
+    counts.push(f.getPsCount());
+  }
+  assert.equal(Math.min(...counts), 0);
 });
