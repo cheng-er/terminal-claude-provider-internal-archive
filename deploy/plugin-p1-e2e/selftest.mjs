@@ -27,6 +27,7 @@ test('DS takes its baseline after daemon serialization and protects both ended r
   const steps = [];
   const records = ids.map(id => ({id, cwd: home, provider: 'terminal-claude', archivedAt: '2026-11-22T00:00:00Z'}));
   let alterSecondRun = false;
+  let appendRestartFlag = false;
   const runtime = {
     preProduct: async (_env, checked) => { assert.equal(checked, spec); steps.push('guard'); },
     runChild: async () => {
@@ -40,9 +41,14 @@ test('DS takes its baseline after daemon serialization and protects both ended r
     startDaemon: async (_env, options) => {
       assert.deepEqual(options, {configure: false});
       steps.push('start');
-      for (const record of records) fs.writeFileSync(path.join(agents, record.id + '.json'), JSON.stringify({
-        ...record, labels: {}, metadata: {}, lastStatus: 'closed', resumeOnStartup: false,
-      }, null, 2));
+      for (const record of records) {
+        const {archivedAt, ...identity} = record;
+        const parsed = {...identity, labels: {}, metadata: {}, lastStatus: 'closed'};
+        const persistence = {provider: record.provider, sessionId: 'terminal-' + record.id};
+        const serialized = appendRestartFlag ? {...parsed, persistence, archivedAt, resumeOnStartup: false} :
+          {...parsed, resumeOnStartup: false, persistence, archivedAt};
+        fs.writeFileSync(path.join(agents, record.id + '.json'), JSON.stringify(serialized, null, 2));
+      }
       if (alterSecondRun) fs.writeFileSync(path.join(registry, ended[1].file), 'changed');
       return {pid: 12};
     },
@@ -65,6 +71,13 @@ test('DS takes its baseline after daemon serialization and protects both ended r
     assert.equal(changed.ok, false);
     assert.equal(changed.code, 'DS_BASELINE_DRIFT');
     assert.deepEqual(changed.normalization.changedRuns, [ended[1].file]);
+    fs.unlinkSync(path.join(scratch, 'specs/e2e3-dispose.json'));
+    alterSecondRun = false;
+    appendRestartFlag = true;
+    const unstable = await disposeLegacy(world);
+    assert.equal(unstable.ok, false);
+    assert.equal(unstable.code, 'DS_BASELINE_DRIFT');
+    assert.equal(unstable.normalization.agents.every(agent => !agent.serialized), true);
   } finally {
     validateRunRoot(fs.realpathSync(scratch));
     fs.rmSync(scratch, {recursive: true});
