@@ -8,6 +8,43 @@ import {captureWorldEntries} from './snapshot.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const rel = (root, file) => path.relative(root, file).replaceAll('\\', '/');
+const dsAgentIds = ['e2e3-ds-1', 'e2e3-ds-2'];
+
+export function paseoProjectDir(cwd) {
+  const {root} = path.win32.parse(cwd);
+  const suffix = cwd.slice(root.length).replace(/[\\/]+$/, '').replace(/[\\/]+/g, '-');
+  const prefix = root.replace(/[:\\/]+/g, '-').replace(/^-+|-+$/g, '');
+  return [prefix, suffix].filter(Boolean).join('-') || 'root';
+}
+
+function readBytes(env, file) {
+  if (!inRoot(env.root, file)) throw blocked('BLOCKED', 'DS baseline path outside isolation');
+  checkOrdinaryPath(file);
+  return fs.readFileSync(file);
+}
+
+async function settleDsBaseline(world, ended) {
+  const {env, runtime, paths} = world;
+  const {registry} = paths;
+  const bindings = path.join(registry, 'bindings.json');
+  const before = digest(readBytes(env, bindings));
+  await runtime.preProduct(env, world.active.spec);
+  await runtime.stopDaemon(env);
+  const daemon = await runtime.startDaemon(env, {configure: false});
+  const agents = dsAgentIds.map(id => {
+    const file = path.join(env.home, 'agents', paseoProjectDir(env.home), id + '.json');
+    const bytes = readBytes(env, file);
+    const record = JSON.parse(bytes);
+    const serialized = record.id === id && record.cwd === env.home && record.provider === 'terminal-claude' &&
+      typeof record.archivedAt === 'string' && record.lastStatus === 'closed' && record.resumeOnStartup === false &&
+      bytes.equals(Buffer.from(JSON.stringify(record, null, 2)));
+    return {file: rel(env.home, file), sha256: digest(bytes), serialized};
+  });
+  const changedRuns = ended.filter(({file, sha256}) => digest(readBytes(env, path.join(registry, file))) !== sha256)
+    .map(({file}) => file);
+  const bindingUnchanged = digest(readBytes(env, bindings)) === before;
+  return {daemon, agents, changedRuns, bindingUnchanged, safety: runtime.quick(env)};
+}
 
 export async function compareArtifact(world, artifact, install, system32) {
   const {env, runtime} = world;
@@ -63,7 +100,13 @@ export async function disposeLegacy(world) {
     safety = await runtime.afterProduct(env, since);
   }
   if (result.json?.error?.code === 'BLOCKED') throw blocked('BLOCKED', result.json.error.message);
-  return {...result.json, result, safety, ok: result.status === 0 && result.json?.ok === true};
+  const evidence = {...result.json, result, safety};
+  if (result.status !== 0 || result.json?.ok !== true) return {...evidence, ok: false};
+  const ended = result.json.ended;
+  if (ended?.length !== dsAgentIds.length) return {...evidence, ok: false, code: 'DS_BASELINE_RUNS'};
+  const normalization = await settleDsBaseline(world, ended);
+  const ok = normalization.agents.every(agent => agent.serialized) && normalization.bindingUnchanged && !normalization.changedRuns.length;
+  return {...evidence, normalization, ok, ...(ok ? {} : {code: 'DS_BASELINE_DRIFT'})};
 }
 
 async function cleanFixture(root, input) {
@@ -125,9 +168,8 @@ async function cleanFixture(root, input) {
   const readBinding = id => readScopedJson(env, managedPath(registry, id));
   const paths = [];
   try {
-    for (const i of [1, 2]) {
-      const sid = 'terminal-e2e3-ds-' + i;
-      const agentId = 'e2e3-ds-' + i;
+    for (const agentId of dsAgentIds) {
+      const sid = 'terminal-' + agentId;
       const time = new Date().toISOString();
       const persistence = {version: 1, data: {sessionId: sid}};
       const agent = {id: agentId, provider: 'terminal-claude', workspaceId, cwd, createdAt: time, updatedAt: time,
@@ -170,7 +212,7 @@ async function cleanFixture(root, input) {
       });
       const archived = {...agent, archivedAt: new Date().toISOString()};
       agents.set(agentId, archived);
-      await atomicJson(path.join(agentsRoot, workspaceId, agentId + '.json'), archived);
+      await atomicJson(path.join(agentsRoot, paseoProjectDir(cwd), agentId + '.json'), archived);
       await owner.tick(client, terminals, state, save);
       if (owner.stops.has(sid)) await owner.stops.get(sid);
       if (readBinding(sid).state !== 'archived') throw new Error('DS fixture did not archive the simulated binding');
