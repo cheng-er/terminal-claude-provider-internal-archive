@@ -66,7 +66,7 @@ export function pluginCliOptions(spec) {
   };
 }
 
-function classifyInChild(input) {
+async function classifyInChild(input) {
   if (typeof input?.registry !== 'string') fail('MAINTENANCE_CLASSIFY_FAILED');
   const agentsRoot = typeof input.agentsRoot === 'string'
     ? input.agentsRoot

@@ -58,7 +58,7 @@ function setup(t, operation = 'migrate-plugin') {
   const classification = {version: 1, items: [], counts: {}, blocking: false};
   const deps = {
     pluginCli: {
-      async list() { return [structuredClone(row)]; },
+      async list() { return row.removed ? [] : [structuredClone(row)]; },
       async configGet(key) { return {source: 'configured', path: key, set: true, value: structuredClone(providers)}; },
       async daemonStatus() { return {localDaemon: daemon.running ? 'running' : 'stopped', ...(daemon.running ? {pid: daemon.pid} : {})}; },
       async daemonStart() {
@@ -71,7 +71,7 @@ function setup(t, operation = 'migrate-plugin') {
       async disable() { row.enabled = false; },
       async enable() { row.enabled = true; },
       async remove() { row.removed = true; },
-      async install({ref}) { row.installation = {identity: {kind: 'git', remote: s.remote, pluginPath: s.pluginPath}, currentRevision: ref}; },
+      async install({ref}) { row.removed = false; row.installation = {identity: {kind: 'git', remote: s.remote, pluginPath: s.pluginPath}, currentRevision: ref}; },
       async update({ref}) { row.installation.currentRevision = ref; }
     },
     pluginRevision(list) {
