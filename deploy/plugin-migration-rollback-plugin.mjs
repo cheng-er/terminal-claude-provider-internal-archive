@@ -209,7 +209,7 @@ function projectSessions({spec, deps}) {
     if (fs.lstatSync(path.join(spec.registry, 'coordinator.lock'), {throwIfNoEntry: false})) fail(writersAlive);
   };
   const projectionIO = () => rollbackProjectionIO(spec, {
-    noLinks, read: readOrdinary, agentsRoot: migrationAgentsRoot(spec),
+    noLinks, read: readOrdinary, agentsRoot: migrationAgentsRoot(spec), preserveExistingBinding: true,
     write(file, output, before) {
       return casWrite(file, output, {before, after: sha(output), code: staleProjection});
     }

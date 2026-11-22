@@ -101,7 +101,7 @@ function projectAgent(raw,agentId,sid){
   return result;
 }
 
-function project(ledger,managed,agents,registration){
+function project(ledger,managed,agents,registration,preserveExistingBinding=false){
   const changes=[], settled=new Set();
   if(!managed.size&&!agents.size)return {changes,settled};
   const doc=document(ledger.raw??Buffer.from('{"v":1,"bindings":{}}\n')), state=doc.value;
@@ -165,9 +165,9 @@ function project(ledger,managed,agents,registration){
          typeof m.workspaceId!=='string'||!m.workspaceId)conflict();
       additions.set(terminalId,{agentId,acpSessionId:sid,runId,lastStartId:run.startId,
         workspaceId:m.workspaceId,createdAt:m.startedAt,managed:true,archived});
-    }else if(old.acpSessionId===undefined)doc.set(found.range,{acpSessionId:sid});
+    }else if(!preserveExistingBinding&&old.acpSessionId===undefined)doc.set(found.range,{acpSessionId:sid});
     if(!found?.history)settled.add(terminalId);
-    expected.push({terminalId,runId,agentId,sid,archived,managed:!!m,history:!!found?.history});
+    expected.push({terminalId,runId,agentId,sid,archived,managed:!!m,history:!!found?.history,existing:!!found});
     changes.push({...agent,output:projectAgent(agent.raw,agentId,sid)});
   }
   if([...managed.keys()].some(sid=>!used.has(sid)))conflict();
@@ -177,8 +177,9 @@ function project(ledger,managed,agents,registration){
   for(const item of expected){
     const rows=item.history?projected.history.filter(b=>b.agentId===item.agentId):[projected.bindings[item.terminalId]];
     const [binding]=rows;
+    const acpOk=preserveExistingBinding&&item.existing?(binding?.acpSessionId===undefined||binding.acpSessionId===item.sid):binding?.acpSessionId===item.sid;
     if(rows.length!==1||binding?.agentId!==item.agentId||binding.runId!==item.runId||
-       binding.acpSessionId!==item.sid||binding.archived!==item.archived||Boolean(binding.managed)!==item.managed)conflict();
+       !acpOk||binding.archived!==item.archived||Boolean(binding.managed)!==item.managed)conflict();
   }
   changes.push({...ledger,output});
   return {changes:changes.filter(({raw,output})=>!raw?.equals(output)),settled};
@@ -201,7 +202,7 @@ function confirmProcessGone({pid,createdAt}){
   unresolvedLaunch('DIRECT_MCP_PROCESS_PROBE_FAILED');
 }
 
-export function rollbackProjectionIO(s,{noLinks,read,write,agentsRoot=path.join(s.home,'.paseo','agents')}){
+export function rollbackProjectionIO(s,{noLinks,read,write,agentsRoot=path.join(s.home,'.paseo','agents'),preserveExistingBinding=false}){
   const issued=new WeakSet();
   const overlaps=(a,b)=>{
     const rel=path.relative(a,b);
@@ -299,7 +300,7 @@ export function rollbackProjectionIO(s,{noLinks,read,write,agentsRoot=path.join(
     if([...agents.keys()].some(agentId=>storedIds.get(agentId)!==1))conflict();
     const ledger=input(path.join(s.registry,'bindings.json'),'bindings.json');
     const registration=(runId,terminalId)=>({run:row(input(registryFile('runs',runId))),terminal:row(input(registryFile('',terminalId)))});
-    const {changes,settled}=project(ledger,managed,agents,registration);
+    const {changes,settled}=project(ledger,managed,agents,registration,preserveExistingBinding);
     for(const change of changes)issued.add(Object.freeze(change));
     return {changes,settled,agents:agentHashes};
   }

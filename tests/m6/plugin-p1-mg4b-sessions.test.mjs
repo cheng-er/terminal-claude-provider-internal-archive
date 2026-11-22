@@ -161,7 +161,7 @@ function createHarness(t){
   return {s, projectWs, owner, registry, agentFile, ledgerFile, startSession, stopRunningSession};
 }
 
-function assertOldReaderCompatible(h,agentId,sid,terminalId,runId){
+function assertOldReaderCompatible(h,agentId,sid,terminalId,runId,expectedRow){
   const agent=readJson(h.agentFile(agentId));
   assert.equal(agent.persistence.sessionId,sid);
   assert.equal(agent.persistence.nativeHandle,sid);
@@ -170,7 +170,7 @@ function assertOldReaderCompatible(h,agentId,sid,terminalId,runId){
   const ledger=readJson(h.ledgerFile);
   const row=ledger.bindings[terminalId];
   assert.equal(row.agentId,agentId);
-  assert.equal(row.acpSessionId,sid);
+  assert.deepEqual(row,expectedRow);
   assert.equal(row.runId,runId);
   assert.equal(row.managed,true);
   assert.equal(row.archived,true);
@@ -226,8 +226,8 @@ async function planFor(h) {
   return roundTrip(plan);
 }
 
-function assertCompatible(h, session) {
-  assertOldReaderCompatible(h, session.agentId, session.sid, session.binding.terminalId, session.binding.runId);
+function assertCompatible(h, session, expectedRow) {
+  assertOldReaderCompatible(h, session.agentId, session.sid, session.binding.terminalId, session.binding.runId, expectedRow);
 }
 
 test('B3 projection defaults to the user home and accepts an explicit Paseo agents root', async t => {
@@ -263,13 +263,17 @@ test('B22 projects an archived session for the r7b reader without changing its m
   const session = await archive(h);
   const managed = h.registry('managed/' + session.sid + '.json');
   const before = fs.readFileSync(managed);
+  const ledgerBefore = fs.readFileSync(h.ledgerFile);
+  const rowBefore = readJson(h.ledgerFile).bindings[session.binding.terminalId];
   const plan = await planFor(h);
-  assert.equal(plan.summary.changes.length, 2);
+  assert.deepEqual(plan.summary.changes.map(change => change.key), ['agent/project/' + session.agentId + '.json']);
+  assert.equal(plan.summary.changes.some(change => change.key === 'bindings.json'), false);
   assert.equal((await h.step.apply(plan)).ok, true);
   assert.deepEqual(await h.step.verify(plan), verifyOk);
-  assertCompatible(h, session);
+  assert.deepEqual(fs.readFileSync(h.ledgerFile), ledgerBefore);
+  assertCompatible(h, session, rowBefore);
   assert.deepEqual(fs.readFileSync(managed), before);
-  assert.deepEqual(readProjection(h.spec, {agentsRoot: migrationAgentsRoot(h.spec)}).plan().changes, []);
+  assert.deepEqual(readProjection(h.spec, {agentsRoot: migrationAgentsRoot(h.spec), preserveExistingBinding: true}).plan().changes, []);
 });
 
 test('B23 the gate blocks a running session before checking its unresolved receipt', async t => {
@@ -331,6 +335,7 @@ test('B25 changed launch receipt makes apply stale before any writes', async t =
 test('B26 resuming a partially completed projection only writes the remaining change', async t => {
   const h = setup(t);
   const sessions = [await archive(h, 1), await archive(h, 2)];
+  const rowsBefore = sessions.map(session => readJson(h.ledgerFile).bindings[session.binding.terminalId]);
   const plan = await planFor(h);
   assert.equal((await h.step.apply(plan)).ok, true);
   const files = new Map(sessions.map(({agentId}) => ['agent/project/' + agentId + '.json', h.agentFile(agentId)]));
@@ -347,7 +352,7 @@ test('B26 resuming a partially completed projection only writes the remaining ch
   for (const [file, mtime] of times) assert.equal(fs.statSync(file).mtimeMs, mtime);
   assert.equal(sha(fs.readFileSync(files.get(last.key))), last.after);
   assert.deepEqual(await h.step.verify(plan), verifyOk);
-  for (const session of sessions) assertCompatible(h, session);
+  for (const [index, session] of sessions.entries()) assertCompatible(h, session, rowsBefore[index]);
 });
 
 test('B27 migration projection reads and updates agents directly under Paseo home', async t => {
@@ -367,23 +372,22 @@ test('B27 migration projection reads and updates agents directly under Paseo hom
 test('B28 original binding and agent bytes are recoverable and absent from results', async t => {
   const h = setup(t);
   const session = await archive(h);
-  const originals = {
-    'bindings.json': fs.readFileSync(h.ledgerFile),
-    ['agent/project/' + session.agentId + '.json']: fs.readFileSync(h.agentFile(session.agentId))
-  };
+  const bindingBytes = fs.readFileSync(h.ledgerFile);
+  const agentKey = 'agent/project/' + session.agentId + '.json';
+  const agentBytes = fs.readFileSync(h.agentFile(session.agentId));
   const plan = await planFor(h);
   const result = await h.step.apply(plan);
   assert.equal(result.ok, true);
   assert.deepEqual(Object.keys(plan.summary).sort(), ['agents', 'changes', 'processExits', 'receipts']);
-  for (const [key, bytes] of Object.entries(originals)) {
-    const change = plan.summary.changes.find(item => item.key === key);
-    assert.deepEqual(Object.keys(change).sort(), ['after', 'before', 'key']);
-    assert.equal(change.before, sha(bytes));
-    assert.deepEqual(loadObject(h.spec, change.before), bytes);
-    const serialized = JSON.stringify({plan, result});
-    for (const encoding of ['utf8', 'base64', 'hex']) assert.equal(serialized.includes(bytes.toString(encoding)), false);
-    assert.equal(serialized.includes('"type":"Buffer"'), false);
-  }
+  assert.equal(plan.summary.changes.find(item => item.key === 'bindings.json'), undefined);
+  assert.deepEqual(fs.readFileSync(h.ledgerFile), bindingBytes);
+  const change = plan.summary.changes.find(item => item.key === agentKey);
+  assert.deepEqual(Object.keys(change).sort(), ['after', 'before', 'key']);
+  assert.equal(change.before, sha(agentBytes));
+  assert.deepEqual(loadObject(h.spec, change.before), agentBytes);
+  const serialized = JSON.stringify({plan, result});
+  for (const encoding of ['utf8', 'base64', 'hex']) assert.equal(serialized.includes(agentBytes.toString(encoding)), false);
+  assert.equal(serialized.includes('"type":"Buffer"'), false);
 });
 
 test('B31 a gate pass preserves the unresolved direct launch error', async t => {

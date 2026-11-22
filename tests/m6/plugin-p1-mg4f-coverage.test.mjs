@@ -381,7 +381,7 @@ function createSessionHarness(t, s) {
   return {owner, registry, agentFile, ledgerFile, projectWs, startSession, stopRunningSession};
 }
 
-function assertOldReaderCompatible(agentFile, ledgerFile, managedFile, owner, projectWs, agentId, sid, terminalId, runId) {
+function assertOldReaderCompatible(agentFile, ledgerFile, managedFile, owner, projectWs, agentId, sid, terminalId, runId, expectedRow) {
   const agent = readJson(agentFile);
   assert.equal(agent.persistence.sessionId, sid);
   assert.equal(agent.persistence.nativeHandle, sid);
@@ -390,7 +390,7 @@ function assertOldReaderCompatible(agentFile, ledgerFile, managedFile, owner, pr
   const ledger = readJson(ledgerFile);
   const row = ledger.bindings[terminalId];
   assert.equal(row.agentId, agentId);
-  assert.equal(row.acpSessionId, sid);
+  assert.deepEqual(row, expectedRow);
   assert.equal(row.runId, runId);
   assert.equal(row.managed, true);
   assert.equal(row.archived, true);
@@ -538,6 +538,7 @@ async function getF3Baseline(t) {
     const h = createSessionHarness({after: fn => cleanupFns.push(fn)}, w.spec);
     const started = await h.startSession({agentId: 'agent-mg4f', sid: 'terminal-mg4f'});
     const session = await h.stopRunningSession(started, {archive: true});
+    const expectedBindingRow = readJson(h.ledgerFile).bindings[session.binding.terminalId];
     await w.paseo.cli.daemonStop();
 
     const preview = await review(w);
@@ -567,7 +568,7 @@ async function getF3Baseline(t) {
     const managedFile = h.registry('managed/' + session.sid + '.json');
     assertOldReaderCompatible(
       agentFile, h.ledgerFile, managedFile, h.owner, h.projectWs,
-      session.agentId, session.sid, session.binding.terminalId, session.binding.runId
+      session.agentId, session.sid, session.binding.terminalId, session.binding.runId, expectedBindingRow
     );
     assert.equal(readOrdinary(path.join(w.spec.registry, 'stop-request.json')), null);
     assertS0(w, 'stopped', ['bindings']);
@@ -588,7 +589,8 @@ async function getF3Baseline(t) {
         agentId: session.agentId,
         sid: session.sid,
         terminalId: session.binding.terminalId,
-        runId: session.binding.runId
+        runId: session.binding.runId,
+        expectedBindingRow
       }
     };
   }
@@ -638,7 +640,7 @@ for (const id of ['project-sessions', 'undo-verify-writers-exited', 'undo-import
       assert.deepEqual(fs.readFileSync(managedFile), expectedManagedBytes);
       assertOldReaderCompatible(
         agentFile, ledgerFile, managedFile, sessionMeta.owner, sessionMeta.projectWs,
-        sessionMeta.agentId, sessionMeta.sid, sessionMeta.terminalId, sessionMeta.runId
+        sessionMeta.agentId, sessionMeta.sid, sessionMeta.terminalId, sessionMeta.runId, sessionMeta.expectedBindingRow
       );
       assertS0(w, 'stopped', ['bindings']);
     });

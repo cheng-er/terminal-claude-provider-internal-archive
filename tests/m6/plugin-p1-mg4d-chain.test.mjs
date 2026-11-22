@@ -639,7 +639,7 @@ function createSessionHarness(t,s){
   return {owner, registry, agentFile, ledgerFile, projectWs, startSession, stopRunningSession};
 }
 
-function assertOldReaderCompatible(h,agentId,sid,terminalId,runId){
+function assertOldReaderCompatible(h,agentId,sid,terminalId,runId,expectedRow){
   const agent=readJson(h.agentFile(agentId));
   assert.equal(agent.persistence.sessionId,sid);
   assert.equal(agent.persistence.nativeHandle,sid);
@@ -648,7 +648,8 @@ function assertOldReaderCompatible(h,agentId,sid,terminalId,runId){
   const ledger=readJson(h.ledgerFile);
   const row=ledger.bindings[terminalId];
   assert.equal(row.agentId,agentId);
-  assert.equal(row.acpSessionId,sid);
+  if(expectedRow!==undefined)assert.deepEqual(row,expectedRow);
+  else assert.equal(row.acpSessionId,sid);
   assert.equal(row.runId,runId);
   assert.equal(row.managed,true);
   assert.equal(row.archived,true);
@@ -668,8 +669,9 @@ test('D11 an owner-archived session remains compatible with the old reader', asy
   const session = await h.stopRunningSession(started, {archive: true});
   const managed = h.registry('managed/' + session.sid + '.json');
   const before = fs.readFileSync(managed);
+  const rowBefore = readJson(h.ledgerFile).bindings[session.binding.terminalId];
   await rollBack(w);
-  assertOldReaderCompatible(h, session.agentId, session.sid, session.binding.terminalId, session.binding.runId);
+  assertOldReaderCompatible(h, session.agentId, session.sid, session.binding.terminalId, session.binding.runId, rowBefore);
   assert.deepEqual(fs.readFileSync(managed), before);
 });
 
