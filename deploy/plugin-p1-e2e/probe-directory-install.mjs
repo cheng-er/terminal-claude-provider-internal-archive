@@ -15,6 +15,12 @@ let env;
 let failure;
 
 function note(event) {
+  if (event.egress) {
+    run.egress = event.egress;
+    run.daemonLog = event.daemonLog;
+    save();
+    return;
+  }
   if (event.ownership) ownership.push(...event.ownership.tree);
   run.steps.push({step, ...event});
   save();
@@ -43,7 +49,7 @@ function fileHashes(directory) {
 try {
   before = productionSnapshot();
   note({production: before});
-  env = createIsolatedEnv({root: run.root, excludePorts: usedPorts});
+  env = createIsolatedEnv({root: run.root, excludePorts: usedPorts, production: before});
   run.port = env.port;
   env.observe = note;
 
@@ -147,7 +153,7 @@ try {
     failure = {step, code: error.code ?? 'BLOCKED', message: error.message};
   }
   run.failure = failure ?? null;
-  run.exitCode = failure ? 1 : 0;
+  run.exitCode = run.egress?.violations.length || failure?.code === 'EGRESS_BLOCKED' ? 2 : failure ? 1 : 0;
   save();
   if (failure) console.error(JSON.stringify(failure));
   process.exitCode = run.exitCode;

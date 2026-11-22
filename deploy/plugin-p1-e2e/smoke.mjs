@@ -14,6 +14,12 @@ const {repo, run, save, usedPorts} = openEvidence('smoke-evidence.json', {pause}
 const ownership = [];
 
 function note(data) {
+  if (data.egress) {
+    run.egress = data.egress;
+    run.daemonLog = data.daemonLog;
+    save();
+    return;
+  }
   if (data.ownership) ownership.push(...data.ownership.tree);
   run.steps.push({step, ...data});
   save();
@@ -50,7 +56,7 @@ try {
   note({production: before});
 
   step = 2;
-  env = createIsolatedEnv({root: run.root, excludePorts: usedPorts});
+  env = createIsolatedEnv({root: run.root, excludePorts: usedPorts, production: before});
   env.observe = note;
   run.port = env.port;
   async function command(args, timeoutMs) {
@@ -131,6 +137,7 @@ try {
     if (env && fs.existsSync(env.root) && error.code !== 'BLOCKED') await destroyIsolatedEnv(env);
   } catch (cleanupError) {
     run.cleanupFailure = cleanupError.message;
+    if (cleanupError.code === 'EGRESS_BLOCKED') run.failure.code = cleanupError.code;
   }
   try {
     if (error.differences) {
@@ -144,8 +151,8 @@ try {
     run.snapshotFailure = snapshotError.message;
     run.failure.code = 'BLOCKED';
   }
-  run.exitCode = 1;
+  run.exitCode = run.egress?.violations.length || run.failure.code === 'EGRESS_BLOCKED' ? 2 : 1;
   save();
   console.error(error);
-  process.exitCode = 1;
+  process.exitCode = run.exitCode;
 }

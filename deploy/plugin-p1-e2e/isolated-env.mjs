@@ -4,18 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomInt} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
+import {cmd, powershell, paseoRoot, windowsEnv} from './windows-runtime.mjs';
+import {assertEgress, identity, lineage, readEgress, readEgressAlert, startEgress, stopEgress} from './egress.mjs';
 
 const base = path.resolve('D:/CCSwitch/tmp');
-const paseo = 'C:\\Program Files\\Paseo\\resources\\bin\\paseo.cmd';
-const windows = process.env.SystemRoot;
-const powershell = path.join(windows, 'System32/WindowsPowerShell/v1.0/powershell.exe');
+const paseo = path.join(paseoRoot, 'resources/bin/paseo.cmd');
 const protectedPorts = [6767, 16868, 18468, 18470, 19468, 19660, 19662];
 
 export function validateRoot(input) {
   assert.equal(process.platform, 'win32');
+  assert(typeof input === 'string' && input.length > 0 && /^[A-Za-z]:[\\/]/.test(input), 'Expected an absolute root path');
   const root = path.resolve(input);
   assert.equal(path.dirname(root).toLowerCase(), base.toLowerCase());
-  assert.match(path.basename(root), /^e2e1-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+  assert.match(path.basename(root), /^e2e[123]-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
   for (const dir of [base, root, path.join(root, 'home')]) {
     const stat = fs.lstatSync(dir, {throwIfNoEntry: false});
     if (!stat) continue;
@@ -49,21 +50,6 @@ function ps(script) {
     {encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 4 * 1024 * 1024});
   assert.equal(result.status, 0, result.error?.message ?? result.stderr);
   return JSON.parse(result.stdout);
-}
-
-function protected6767Snapshot() {
-  return ps(`
-$rows = @(Get-NetTCPConnection -LocalPort 6767 -State Listen -ErrorAction SilentlyContinue -ErrorVariable lookupErrors)
-foreach ($failure in $lookupErrors) {
-  if ($failure.FullyQualifiedErrorId -notlike 'CmdletizationQuery_NotFound,*') { throw $failure }
-}
-$records = @($rows | Sort-Object LocalAddress,OwningProcess | ForEach-Object {
-  $owner = Get-Process -Id $_.OwningProcess
-  if (-not $owner.StartTime) { throw 'Listener creation time unavailable' }
-  @{ address = $_.LocalAddress; port = $_.LocalPort; pid = $_.OwningProcess; createdAt = $owner.StartTime.ToUniversalTime().ToString('o') }
-})
-ConvertTo-Json -Compress -InputObject $records
-`);
 }
 
 function windowsSnapshot(includeNames = false) {
@@ -198,17 +184,8 @@ function endpoint(env) {
   return '127.0.0.1:' + validatePort(env.port);
 }
 
-function childEnv(root) {
-  const env = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (/^(SystemRoot|windir|ComSpec|Path|PATHEXT|SystemDrive|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|OS)$/i.test(key)) env[key] = value;
-  }
-  const profile = path.join(root, 'profile');
-  return Object.assign(env, {
-    USERPROFILE: profile, HOME: profile, APPDATA: profile, LOCALAPPDATA: profile, TEMP: root, TMP: root,
-    GIT_ALLOW_PROTOCOL: 'file', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(profile, 'gitconfig'),
-    GIT_TERMINAL_PROMPT: '0', NO_PROXY: '127.0.0.1,localhost',
-  });
+export function childEnv(env) {
+  return windowsEnv(validateRoot(env.root));
 }
 
 function cmdArg(arg) {
@@ -222,16 +199,33 @@ async function invoke(env, args, {timeoutMs = 30000, launched} = {}) {
   const argv = [...args, '--home', env.home];
   const command = '"' + [paseo, ...argv].map(cmdArg).join(' ') + '"';
   const result = await new Promise((resolve, reject) => {
-    const child = spawn(path.join(windows, 'System32/cmd.exe'), ['/d', '/v:off', '/s', '/c', command], {
-      cwd: env.root, env: childEnv(env.root), windowsHide: true,
+    const childEnvironment = childEnv(env);
+    const spawnedAt = Date.now();
+    const child = spawn(cmd, ['/d', '/v:off', '/s', '/c', command], {
+      cwd: env.root, env: childEnvironment, windowsHide: true,
       windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
+    let exitedAt;
+    child.once('exit', () => { exitedAt = Date.now(); });
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill();
+      try {
+        const tree = spawnedTree(windowsSnapshot(), {pid: child.pid, spawnedAt, exitedAt});
+        const receipt = readJson(stateFile(env));
+        const watched = readEgressAlert(env);
+        const permitted = watched && args[0] === 'daemon' && args[1] === 'start'
+          ? tree.filter(item => item.pid === child.pid)
+          : tree;
+        assertNoProtected(permitted, receipt);
+        env.observe?.({cliTimeout: {command: [paseo, ...argv], ended: terminateOwned(env, permitted)}});
+      } catch (error) {
+        env.observe?.({cliTimeout: {command: [paseo, ...argv], error: error.message, ended: error.ended ?? []}});
+        error.code = 'BLOCKED';
+        reject(error);
+      }
       child.stdout.destroy();
       child.stderr.destroy();
     }, timeoutMs);
@@ -248,7 +242,7 @@ async function invoke(env, args, {timeoutMs = 30000, launched} = {}) {
       }
       resolve({status, stdout, stderr, json, timedOut});
     });
-    if (child.pid) launched?.(child.pid);
+    if (child.pid) launched?.(child.pid, spawnedAt);
   });
   env.observe?.({command: [paseo, ...argv], ...result});
   return result;
@@ -259,20 +253,24 @@ function envFor(root, port) {
   env.cli = (args, options) => {
     assert(!(args[0] === 'daemon' && ['start', 'run', 'restart', 'stop'].includes(args[1])),
       'Use startDaemon or stopDaemon for daemon lifecycle');
-    return invoke(env, args, options);
+    return fs.existsSync(path.join(root, 'egress-ready.json'))
+      ? monitored(env, () => invoke(env, args, options))
+      : invoke(env, args, options);
   };
   return env;
 }
 
-export function createIsolatedEnv({root: input, excludePorts = []}) {
+export function createIsolatedEnv({root: input, excludePorts = [], production}) {
   const root = validateRoot(input);
   const occupied = new Set(windowsSnapshot().listeners.map(row => row.port).concat(excludePorts));
   const free = Array.from({length: 10000}, (_, index) => 20000 + index).filter(port => !occupied.has(port));
   assert(free.length > 0, 'No free E2E1 TCP port');
   const env = envFor(root, free[randomInt(free.length)]);
+  env.production = production ?? productionSnapshot();
   fs.mkdirSync(root);
   fs.mkdirSync(env.home);
-  fs.mkdirSync(path.join(root, 'profile'));
+  const profile = childEnv(env).HOME;
+  fs.writeFileSync(path.join(profile, '.gitconfig'), '[protocol]\n\tallow = never\n[protocol "file"]\n\tallow = always\n[core]\n\tautocrlf = false\n', {flag: 'wx'});
   return env;
 }
 
@@ -288,12 +286,39 @@ function lockTargetsEnv(env, lock, snapshot) {
 }
 
 function descendants(snapshot, ancestor) {
-  const tree = [ancestor];
-  for (const parent of tree) {
-    tree.push(...snapshot.processes.filter(item => item.parent === parent.pid
-      && item.createdAt >= parent.createdAt && !tree.some(known => known.pid === item.pid)));
+  return lineage(snapshot.processes, [ancestor]);
+}
+
+export function spawnedTree(snapshot, receipt) {
+  if (!receipt.pid) return [];
+  const eligible = snapshot.processes.filter(row => Date.parse(row.createdAt) >= receipt.spawnedAt);
+  const launcher = snapshot.processes.find(row => row.pid === receipt.pid);
+  if (launcher && !receipt.exitedAt) {
+    assert(eligible.includes(launcher) && (!receipt.createdAt || launcher.createdAt === receipt.createdAt), 'Launcher identity changed');
+    return lineage(eligible, [launcher]);
   }
-  return tree;
+  const roots = eligible.filter(row => row.parent === receipt.pid && (!receipt.exitedAt || Date.parse(row.createdAt) <= receipt.exitedAt));
+  if (launcher) assert(roots.every(item => item.createdAt < launcher.createdAt), 'Launcher PID was reused');
+  return lineage(eligible, roots);
+}
+
+function assertNoProtected(tree, state) {
+  const protectedIds = new Set((state?.protectedIdentities ?? []).map(identity));
+  assert(!tree.some(item => protectedIds.has(identity(item))), 'Isolation tree intersects a protected process');
+}
+
+function terminateOwned(env, tree) {
+  if (!tree.length) return [];
+  const ids = [...tree].reverse().map(({pid, createdAt}) => ({pid, createdAt}));
+  const encoded = Buffer.from(JSON.stringify(ids), 'utf8').toString('base64');
+  const result = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-File', path.join(import.meta.dirname, 'terminate-owned.ps1'), encoded],
+    {cwd: env.root, env: childEnv(env), encoding: 'utf8', windowsHide: true, timeout: 20000 + ids.length * 5000});
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+  const ended = JSON.parse(result.stdout);
+  if (ended.some(item => item.result === 'BLOCKED')) {
+    throw Object.assign(new Error('A process handle check failed'), {code: 'BLOCKED', ended});
+  }
+  return ended;
 }
 
 function parentChain(snapshot, owner, state) {
@@ -341,23 +366,58 @@ async function verify(env, state) {
   const listeners = snapshot.listeners.filter(row => row.port === env.port);
   assert(listeners.length > 0 && listeners.every(row => row.address === '127.0.0.1' && tree.some(item => item.pid === row.pid)),
     'The isolation port has a non-loopback or unrelated listener');
-  const protectedPids = new Set([
-    ...state.production.map(row => row.pid),
-    ...snapshot.listeners.filter(row => protectedPorts.includes(row.port)).map(row => row.pid),
-  ]);
-  assert(!tree.some(item => protectedPids.has(item.pid)), 'Supervisor tree intersects a protected listener');
+  assertNoProtected(tree, state);
+  const reservedPids = snapshot.listeners.filter(row => protectedPorts.includes(row.port)).map(row => row.pid);
+  assert(!tree.some(item => reservedPids.includes(item.pid)), 'Supervisor tree intersects a reserved listener');
   const ancestry = parentChain(snapshot, owner, state);
   const proof = {
     pid: owner.pid, createdAt: owner.createdAt, listen: status.listen, lock, listeners, tree, ancestry,
-    startRequestedAt: new Date(state.requestedAt).toISOString(), protectedPids: [...protectedPids],
+    startRequestedAt: new Date(state.requestedAt).toISOString(), protectedIdentities: state.protectedIdentities, reservedPids,
   };
   env.observe?.({ownership: proof});
   return proof;
 }
 
 async function graceful(env) {
-  assert(lockTargetsEnv(env, lockFor(env), windowsSnapshot()), 'Cannot issue stop against an unverified endpoint');
+  const lock = lockFor(env);
+  const snapshot = windowsSnapshot();
+  assert(lockTargetsEnv(env, lock, snapshot), 'Cannot issue stop against an unverified endpoint');
+  const state = readJson(stateFile(env));
+  const owner = snapshot.processes.find(row => row.pid === lock.pid);
+  assert(owner?.createdAt && state && Date.parse(owner.createdAt) >= state.requestedAt, 'Isolated supervisor identity unavailable');
+  if (state.start?.pid) assert.equal(owner.pid, state.start.pid);
+  if (state.createdAt) assert.equal(owner.createdAt, state.createdAt);
+  const tree = descendants(snapshot, owner);
+  const listeners = snapshot.listeners.filter(row => row.port === env.port);
+  assert(listeners.every(row => row.address === '127.0.0.1' && tree.some(item => item.pid === row.pid)), 'Stop endpoint outside the isolated tree');
+  assertNoProtected(tree, state);
   return invoke(env, ['daemon', 'stop', '--json', '--timeout', '15'], {timeoutMs: 25000});
+}
+
+async function monitored(env, operation) {
+  assertEgress(env);
+  let emergencyStop;
+  const timer = setInterval(() => {
+    if (emergencyStop) return;
+    try {
+      assertEgress(env);
+    } catch {
+      if (lockFor(env)?.listen === endpoint(env)) {
+        emergencyStop = graceful(env).then(
+          result => env.observe?.({egressStop: result.status}),
+          error => env.observe?.({egressStopError: error.message}),
+        );
+      }
+    }
+  }, 100);
+  try {
+    const value = await operation();
+    if (emergencyStop) await emergencyStop;
+    assertEgress(env);
+    return value;
+  } finally {
+    clearInterval(timer);
+  }
 }
 
 async function block(env, error) {
@@ -381,7 +441,11 @@ export async function startDaemon(env) {
     assert(previous.stopped === true && previous.tree, 'Previous isolated daemon stop is unconfirmed');
     await waitGone(previous.tree);
   }
-  const config = [['daemon.listen', endpoint(env)], ['daemon.relay.enabled', false], ['pluginsEnabled', true]];
+  const config = [
+    ['daemon.listen', endpoint(env)], ['daemon.relay.enabled', false],
+    ['daemon.usage.enabled', false], ['features.dictation.enabled', false],
+    ['features.voiceMode.enabled', false], ['agents.resumeOnStartup', false], ['pluginsEnabled', true],
+  ];
   for (const [key, value] of config) {
     requireJson(await env.cli(['daemon', 'config', 'set', key, String(value), '--json']), key);
     const readBack = requireJson(await env.cli(['daemon', 'config', 'get', key, '--json']), key);
@@ -389,25 +453,34 @@ export async function startDaemon(env) {
   }
   const snapshot = windowsSnapshot();
   assert(!snapshot.listeners.some(row => row.port === env.port), 'Isolation port became occupied');
-  const production = protected6767Snapshot();
-  const state = {root: env.root, home: env.home, port: env.port, production,
+  const production = env.production ?? productionSnapshot();
+  const protectedIdentities = [...new Map([...production.listeners, ...production.protectedProcesses].map(row => [
+    identity(row), {pid: row.pid, createdAt: row.createdAt},
+  ])).values()];
+  await startEgress(env, childEnv(env));
+  const state = {root: env.root, home: env.home, port: env.port, protectedIdentities,
     node: snapshot.processes.find(item => item.pid === process.pid), requestedAt: Date.now()};
   assert(state.node, 'Cannot read smoke process creation time');
   saveState(env, state);
   try {
-    const result = await invoke(env, ['daemon', 'start', '--timeout', '45', '--json'], {
+    const result = await monitored(env, () => invoke(env, ['daemon', 'start', '--timeout', '45', '--json'], {
       timeoutMs: 55000,
-      launched(pid) {
+      launched(pid, spawnedAt) {
         state.launcherPid = pid;
+        state.launcherSpawnedAt = spawnedAt;
         saveState(env, state);
       },
-    });
+    }));
     state.start = requireJson(result, 'daemon start');
     saveState(env, state);
-    const {pid, createdAt, listen, tree} = await verify(env, state);
+    const {pid, createdAt, listen, tree} = await monitored(env, () => verify(env, state));
     saveState(env, {...state, pid, createdAt, listen, tree});
+    assertEgress(env);
     return {pid, createdAt, listen};
   } catch (error) {
+    if (error.code === 'EGRESS_BLOCKED' || readEgressAlert(env)) {
+      throw Object.assign(error, {code: 'EGRESS_BLOCKED'});
+    }
     return block(env, error);
   }
 }
@@ -428,9 +501,15 @@ async function waitGone(tree) {
 export async function stopDaemon(env) {
   const state = readJson(stateFile(env));
   if (!state && !lockFor(env)) return;
-  if (!lockFor(env) && state?.tree) {
-    await waitGone(state.tree);
-    if (!state.stopped) saveState(env, {...state, stopped: true});
+  if (!lockFor(env) && state) {
+    const snapshot = windowsSnapshot();
+    assert(!snapshot.listeners.some(row => row.port === env.port), 'Isolated port still has a listener');
+    const tracked = readEgress(env).samples.filter(row => row.at >= state.requestedAt).flatMap(row => row.processes ?? []);
+    const unreaped = state.stopped ? [] : spawnedTree(snapshot, {pid: state.launcherPid, spawnedAt: state.launcherSpawnedAt ?? state.requestedAt});
+    assert(!unreaped.length, 'Startup launcher or its descendants are still live');
+    const tree = [...new Map([...(state.tree ?? []), ...tracked].map(item => [identity(item), item])).values()];
+    await waitGone(tree);
+    if (!state.stopped) saveState(env, {...state, tree, stopped: true});
     return;
   }
   try {
@@ -440,22 +519,18 @@ export async function stopDaemon(env) {
     saveState(env, state);
     const stop = await graceful(env);
     if (stop.status !== 0 && matchingProcess(windowsSnapshot(), proof)) {
+      if (readEgressAlert(env)) throw Object.assign(new Error('Only graceful stop is allowed after an egress violation'), {code: 'EGRESS_BLOCKED'});
       const fresh = await verify(env, state);
-      const killed = ps(`
-$p = Get-Process -Id ${fresh.pid}
-$null = $p.Handle
-$owner = Get-CimInstance Win32_Process -Filter 'ProcessId = ${fresh.pid}'
-if ($owner.CreationDate.ToUniversalTime().ToString('o') -cne '${fresh.createdAt}') { throw 'PID creation time changed' }
-$p.Kill()
-if (-not $p.WaitForExit(5000)) { throw 'Supervisor did not exit' }
-ConvertTo-Json -Compress @{ pid = $p.Id; killed = $true }
-`);
-      env.observe?.({forcedStop: killed});
+      state.tree = fresh.tree;
+      saveState(env, state);
+      env.observe?.({forcedStop: terminateOwned(env, fresh.tree)});
     }
-    await waitGone(proof.tree);
+    await waitGone(state.tree);
     saveState(env, {...state, stopped: true});
-    env.observe?.({gone: proof.tree});
+    env.observe?.({gone: state.tree});
   } catch (error) {
+    if (error.ended) env.observe?.({forcedStop: error.ended});
+    if (error.code === 'EGRESS_BLOCKED') throw error;
     return block(env, error);
   }
 }
@@ -464,8 +539,33 @@ export async function destroyIsolatedEnv(env) {
   const root = validateRoot(env.root);
   assert.equal(env.home, path.join(root, 'home'));
   if (!fs.existsSync(root)) return;
-  await stopDaemon(env);
+  try {
+    if (readEgressAlert(env) && lockFor(env)) {
+      const stop = await graceful(env);
+      assert.equal(stop.status, 0, stop.stderr);
+    }
+    await stopDaemon(env);
+    await waitGone(await stopEgress(env));
+  } finally {
+    archiveEgress(env);
+  }
   fs.rmSync(validateRoot(root), {recursive: true, maxRetries: 3});
+  if (env.egress.violations.length) throw Object.assign(new Error('Isolation egress violation'), {code: 'EGRESS_BLOCKED'});
+}
+
+function archiveEgress(env) {
+  const log = path.join(env.home, 'daemon.log');
+  let daemonLog = null;
+  if (fs.existsSync(log)) {
+    const stat = fs.lstatSync(log);
+    assert(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1, log);
+    const evidenceDirectory = path.resolve(import.meta.dirname, '../../../runs/e2e1');
+    fs.mkdirSync(evidenceDirectory, {recursive: true});
+    daemonLog = path.join(evidenceDirectory, path.basename(env.root) + '-daemon.log');
+    fs.copyFileSync(log, daemonLog);
+  }
+  env.egress = readEgress(env);
+  env.observe?.({egress: env.egress, daemonLog});
 }
 
 export async function cleanupRoot(input, observe) {
@@ -475,7 +575,11 @@ export async function cleanupRoot(input, observe) {
   const home = path.join(root, 'home');
   if (!state) {
     assert(!fs.existsSync(path.join(home, 'paseo.pid')), 'Missing ownership state for a PID lock');
+    const env = {root, home, observe};
+    await waitGone(await stopEgress(env));
+    archiveEgress(env);
     fs.rmSync(validateRoot(root), {recursive: true, maxRetries: 3});
+    if (env.egress.violations.length) throw Object.assign(new Error('Isolation egress violation'), {code: 'EGRESS_BLOCKED'});
     return;
   }
   assert.equal(state.root, root);

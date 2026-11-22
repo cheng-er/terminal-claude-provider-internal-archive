@@ -7,5 +7,5 @@ try {
   console.log(JSON.stringify({production: productionSnapshot()}));
 } catch (error) {
   console.error(JSON.stringify({code: error.code ?? null, message: error.message}));
-  process.exitCode = 1;
+  process.exitCode = error.code === 'EGRESS_BLOCKED' ? 2 : 1;
 }
