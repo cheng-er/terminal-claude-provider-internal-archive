@@ -73,7 +73,7 @@
     "registration.mjs": "02494a844766331348e8313293ce91e3ebfd1894",
     "rollback.mjs": "915704b71ccfeef51afebe9ba886560e119fdd0f",
     "runtime/host-version-gate.ts": "76603177ecee01118b455b322a003b2e9bb2cc8f",
-    "sdk-artifact.mjs": "92decb56cf276523d725419a77bad82c3855fbad",
+    "sdk-artifact.mjs": "850e40c9c42a2f041e775027513263440b4f708b",
     "sdk.mjs": "f6e13531fc1d008c06e4415f3cca7cdc0c64c665",
     "sdk/manifest.json": "a89f95e2bb1d4af96320c5d0916ad7e86ad26b78",
     "sdk/node_modules/@getpaseo/client/LICENSE": "2f5903143b08de0aa991ab535d9582aca6b9b44a",
