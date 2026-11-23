@@ -48,11 +48,16 @@ test('T2 documented operation values are accepted by migration entry', () => {
   const acceptedMatch = /const\s+migrate\s*=\s*'([^']+)'\s*,\s*update\s*=\s*'([^']+)'/.exec(source);
   assert.ok(acceptedMatch, 'plugin-migration.mjs 缺少 operation 白名单');
   const accepted = new Set([acceptedMatch[1], acceptedMatch[2]]);
+  const contract = read('deploy/plugin-migration-rollback-contract.mjs');
+  const forward = /const\s+FORWARD_STEPS\s*=\s*Object\.freeze\(\{([\s\S]*?)\n\}\);/.exec(contract);
+  assert.ok(forward, 'rollback-contract.mjs 缺少 FORWARD_STEPS');
+  const steps = new Set([...forward[1].matchAll(/'([^']+)'/g)].map(match => match[1]));
   const found = new Set();
+  const consider = value => { if (!steps.has(value)) found.add(value); };
   for (const section of Object.values(sections)) {
     for (const match of section.matchAll(/"operation"\s*:\s*"([^"]+)"/g)) found.add(match[1]);
-    for (const match of section.matchAll(/`([a-z][a-z0-9-]*-plugin)`/g)) found.add(match[1]);
-    for (const match of section.matchAll(/\boperation\b[^.\n]{0,60}?\b([a-z][a-z0-9]*-plugin)\b/g)) found.add(match[1]);
+    for (const match of section.matchAll(/`([a-z][a-z0-9-]*-plugin)`/g)) consider(match[1]);
+    for (const match of section.matchAll(/\boperation\b[^.\n]{0,60}?\b([a-z][a-z0-9]*-plugin)\b/g)) consider(match[1]);
   }
   assert.ok(found.size > 0, '新增节没有写 operation 取值');
   for (const value of found) assert.ok(accepted.has(value), `未知 operation：${value}`);
