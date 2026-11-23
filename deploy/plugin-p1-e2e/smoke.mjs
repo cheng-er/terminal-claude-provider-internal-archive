@@ -60,6 +60,7 @@ try {
   env = createIsolatedEnv({root: run.root, excludePorts: usedPorts, production: before});
   env.observe = note;
   run.port = env.port;
+  run.pinnedOpenSsl = env.pinnedOpenSsl;
   async function command(args, timeoutMs) {
     const result = await env.cli([...args, '--json'], {timeoutMs});
     assert.equal(result.status, 0, result.stderr || args.join(' '));

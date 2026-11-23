@@ -3,22 +3,24 @@ import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {evidenceDirectory, git as gitExe} from './windows-runtime.mjs';
 
-export function openEvidence(filename, flags = {}) {
+export function openEvidence(filename, flags = {}, {prefix = 'e2e1', directory} = {}) {
   const repo = path.resolve(import.meta.dirname, '../..');
-  const evidenceFile = path.resolve(repo, '../runs/e2e1', filename);
+  const root = path.join('D:/CCSwitch/tmp', prefix + '-' + randomUUID());
+  const evidenceFile = path.join(evidenceDirectory(root, directory), filename);
   const evidence = fs.existsSync(evidenceFile)
     ? JSON.parse(fs.readFileSync(evidenceFile, 'utf8'))
     : {runs: []};
   function git(args) {
-    const result = spawnSync('git', args, {cwd: repo, encoding: 'utf8', windowsHide: true});
+    const result = spawnSync(gitExe, args, {cwd: repo, encoding: 'utf8', windowsHide: true});
     assert.equal(result.status, 0, result.error?.message ?? result.stderr);
     return result.stdout.trim();
   }
   const run = {
     head: git(['rev-parse', 'HEAD']),
     status: git(['status', '--short']),
-    root: path.join('D:/CCSwitch/tmp', 'e2e1-' + randomUUID()),
+    root,
     smokePid: process.pid,
     ...flags,
     steps: [],

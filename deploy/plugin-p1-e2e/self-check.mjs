@@ -6,7 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {spawnSync} from 'node:child_process';
 import {childEnv, cleanupRoot, configureDaemon, createIsolatedEnv, spawnedTree, validateRoot} from './isolated-env.mjs';
 import {assertEgress, inspectEgress, isLoopback, readEgress, startEgress} from './egress.mjs';
-import {git, node, powershell, system32, windows} from './windows-runtime.mjs';
+import {git, node, pathNode, powershell, system32, windows} from './windows-runtime.mjs';
 
 assert.deepEqual(['127.0.0.0', '127.1.2.3', '127.255.255.255', '::1'].map(isLoopback), [true, true, true, true]);
 for (const address of ['0.0.0.0', '::', '198.18.0.93', '128.0.0.1', 'localhost', '127.0.0.999', '::ffff:127.0.0.1']) {
@@ -50,9 +50,9 @@ const root = path.join('D:/CCSwitch/tmp', 'e2e1-' + randomUUID());
 try {
   const env = createIsolatedEnv({root});
   const child = childEnv(env);
-  assert.deepEqual(child.PATH.split(path.delimiter), [system32, windows, path.dirname(powershell), path.dirname(git), path.dirname(node)]);
+  assert.deepEqual(child.PATH.split(path.delimiter), [system32, windows, path.dirname(powershell), path.dirname(git), path.dirname(pathNode(root))]);
   const allowed = new Set(['SystemRoot', 'windir', 'ComSpec', 'PATHEXT', 'SystemDrive', 'OS', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE',
-    'PATH', 'USERPROFILE', 'HOME', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP']);
+    'PATH', 'USERPROFILE', 'HOME', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'PSModuleAnalysisCachePath']);
   assert(Object.keys(child).every(key => allowed.has(key)));
   for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP']) {
     assert(child[key].startsWith(path.join(root, 'profile')));
@@ -60,8 +60,8 @@ try {
   }
   const where = spawnSync(path.join(system32, 'where.exe'), ['git', 'node'], {cwd: root, env: child, encoding: 'utf8', windowsHide: true});
   assert.equal(where.status, 0, where.stderr);
-  assert.deepEqual(where.stdout.trim().split(/\r?\n/).map(s => s.toLowerCase()), [git.toLowerCase(), node.toLowerCase()]);
-  for (const name of ['agy', 'claude', 'codex']) {
+  assert.deepEqual(where.stdout.trim().split(/\r?\n/).map(s => s.toLowerCase()), [git.toLowerCase(), pathNode(root).toLowerCase()]);
+  for (const name of ['agy', 'claude', 'codex', 'npm', 'npx']) {
     const result = spawnSync(path.join(system32, 'where.exe'), [name], {cwd: root, env: child, encoding: 'utf8', windowsHide: true});
     assert.equal(result.status, 1, name + ' unexpectedly resolved: ' + result.stdout);
   }
@@ -88,7 +88,7 @@ try {
   const samples = readEgress(env).samples;
   assert(samples.length > 3);
   const maxInterval = Math.max(...samples.slice(1).map((sample, index) => sample.at - samples[index].at));
-  assert(maxInterval <= 1000, 'Sampler interval exceeded one second: ' + maxInterval);
+  assert(maxInterval <= 10000, 'Sampler interval exceeded ten seconds: ' + maxInterval);
   console.log(JSON.stringify({samples: samples.length, maxInterval, violations: readEgress(env).violations}));
 } finally {
   await cleanupRoot(root);

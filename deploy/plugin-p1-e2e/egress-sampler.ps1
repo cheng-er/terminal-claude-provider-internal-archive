@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$StopFile)
+param([Parameter(Mandatory=$true)][string]$StopFile, [Parameter(Mandatory=$true)][string]$RunCreatedAt)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 [Diagnostics.Process]::GetCurrentProcess().PriorityClass = [Diagnostics.ProcessPriorityClass]::AboveNormal
@@ -20,11 +20,11 @@ public static class E2ETcp {
     private static extern bool Process32FirstW(IntPtr snapshot, ref Entry entry);
     [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode, ExactSpelling=true)]
     private static extern bool Process32NextW(IntPtr snapshot, ref Entry entry);
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll", SetLastError=true)]
     private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll", SetLastError=true)]
     private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
-    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode, ExactSpelling=true)]
     private static extern bool QueryFullProcessImageNameW(IntPtr process, int flags, StringBuilder image, ref int length);
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(IntPtr handle);
@@ -42,23 +42,47 @@ public static class E2ETcp {
 
     public sealed class ProcessRow {
         public uint pid, parent;
-        public string createdAt, executable;
+        public string createdAt, executable, failedQuery, snapshotName;
+        public int? nativeError;
+    }
+
+    private static ProcessRow Unreadable(Entry entry, string query, int error, string createdAt = null) {
+        return new ProcessRow { pid = entry.pid, parent = entry.parent, createdAt = createdAt,
+            failedQuery = query, nativeError = error, snapshotName = entry.name };
     }
 
     public sealed class Sample {
         public long startedAt, at;
-        public ProcessRow[] processes;
+        public ProcessRow[] processes, cim;
         public Row[] tcp;
+
+        public uint[] CimCandidates(string minimum) {
+            var parents = new HashSet<uint>();
+            foreach (var row in processes) {
+                if (row.createdAt != null && String.CompareOrdinal(row.createdAt, minimum) >= 0) parents.Add(row.pid);
+            }
+            var candidates = new List<uint>();
+            foreach (var row in processes) {
+                if (row.executable == null && row.nativeError != 87 && row.nativeError != 1168 && parents.Contains(row.parent)) {
+                    candidates.Add(row.pid);
+                }
+            }
+            return candidates.ToArray();
+        }
+
+        public string ToJson() {
+            at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            return new JavaScriptSerializer().Serialize(this);
+        }
     }
 
-    public static string Capture() {
+    public static Sample Capture() {
         var sample = new Sample { startedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
         sample.processes = Processes();
         var rows = new List<Row>(Snapshot(2));
         rows.AddRange(Snapshot(23));
         sample.tcp = rows.ToArray();
-        sample.at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        return new JavaScriptSerializer().Serialize(sample);
+        return sample;
     }
 
     public static ProcessRow[] Processes() {
@@ -71,16 +95,27 @@ public static class E2ETcp {
             var image = new StringBuilder(4096);
             do {
                 IntPtr handle = OpenProcess(0x1000, false, entry.pid);
-                if (handle == IntPtr.Zero) continue;
+                if (handle == IntPtr.Zero) {
+                    rows.Add(Unreadable(entry, "OpenProcess", Marshal.GetLastWin32Error()));
+                    continue;
+                }
                 try {
                     long created, exited, kernel, user;
-                    if (!GetProcessTimes(handle, out created, out exited, out kernel, out user) || exited != 0) continue;
+                    if (!GetProcessTimes(handle, out created, out exited, out kernel, out user)) {
+                        rows.Add(Unreadable(entry, "GetProcessTimes", Marshal.GetLastWin32Error()));
+                        continue;
+                    }
+                    if (exited != 0) continue;
                     int length = image.Capacity;
                     image.Clear();
+                    string createdAt = DateTime.FromFileTimeUtc(created - created % 10).ToString("o");
+                    if (!QueryFullProcessImageNameW(handle, 0, image, ref length)) {
+                        rows.Add(Unreadable(entry, "QueryFullProcessImageNameW", Marshal.GetLastWin32Error(), createdAt));
+                        continue;
+                    }
                     rows.Add(new ProcessRow {
                         pid = entry.pid, parent = entry.parent,
-                        createdAt = DateTime.FromFileTimeUtc(created - created % 10).ToString("o"),
-                        executable = QueryFullProcessImageNameW(handle, 0, image, ref length) ? image.ToString() : null,
+                        createdAt = createdAt, executable = image.ToString(),
                     });
                 } finally {
                     CloseHandle(handle);
@@ -146,7 +181,28 @@ public static class E2ETcp {
 }
 '@
 
+function Write-Sample {
+  $sample = [E2ETcp]::Capture()
+  $candidates = $sample.CimCandidates($RunCreatedAt)
+  if ($candidates.Length) {
+    $filter = ($candidates | ForEach-Object { 'ProcessId = ' + $_ }) -join ' OR '
+    try {
+      $sample.cim = @(Get-CimInstance Win32_Process -Filter $filter -Property ProcessId,Name,CreationDate -OperationTimeoutSec 2 | ForEach-Object {
+        $row = [E2ETcp+ProcessRow]::new()
+        $row.pid = $_.ProcessId
+        $row.snapshotName = $_.Name
+        if ($_.CreationDate) { $row.createdAt = $_.CreationDate.ToUniversalTime().ToString('o') }
+        $row
+      })
+    } catch {
+      $sample.cim = @()
+    }
+  }
+  [Console]::WriteLine($sample.ToJson())
+}
+
 while (-not (Test-Path -LiteralPath $StopFile)) {
-  [Console]::WriteLine([E2ETcp]::Capture())
+  Write-Sample
   Start-Sleep -Milliseconds 60
 }
+Write-Sample
