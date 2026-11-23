@@ -7,18 +7,20 @@ const info = {version: '0.16.3', serverId: 'one', permissions: ['daemon.read'], 
 const override = !!process.env.TERMINAL_CHAT_SDK_DIST;
 for (const [decision, handshake] of [
   ['AVAILABLE', info],
+  ['AVAILABLE', {...info, version: '0.16.2'}],
+  ['AVAILABLE', {...info, version: '0.17.3'}],
   ['INCOMPATIBLE', {...info, version: '0.16.1'}],
   ['WRONG_IDENTITY', {...info, serverId: 'two'}],
   ['MISSING_CAPABILITY', {...info, permissions: []}],
 ]) {
-  test('r7b qualification: ' + decision, async () => {
+  test('r7b qualification: ' + decision + ' ' + handshake.version, async () => {
     const events = [], notices = [];
     const client = {getLastServerInfoMessage: () => handshake, getDaemonStatus: async () => ({serverId: 'one'})};
     const qualified = decision === 'AVAILABLE';
     assert.equal(await compareVersions(client, (event, fields) => events.push([event, fields]),
       notice => notices.push(notice)), qualified);
     assert.deepEqual(events, [[qualified ? 'vendor-version-match' : 'vendor-version-mismatch',
-      {vendor: '0.16.2', decision, override}]]);
+      {vendor: '0.17.3', decision, override}]]);
     assert.deepEqual(notices, qualified ? [] : [upgradeNotice]);
   });
 }

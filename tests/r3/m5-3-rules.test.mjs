@@ -6,7 +6,7 @@ import {setThinkingOption,isClaudeThinkingEffort} from '../../stage/terminal-cha
 import {THINKING_APPLIES_NEXT_TURN_NOTICE} from '../../stage/terminal-chat/vendor/provider-notices.mjs';
 import {ManagedBridge} from '../../stage/terminal-chat/managed-bridge.mjs';
 import {ManagedOwner,managedPath} from '../../stage/terminal-chat/managed-owner.mjs';
-import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
+import {defaults,readAsarFile} from '../../stage/terminal-chat/managed-contract.mjs';
 import {TranscriptReader} from '../../stage/terminal-chat/plugin/server/reader.mjs';
 import {hookSettings} from '../../stage/terminal-chat/hook-settings.mjs';
 const tmp=()=>fs.mkdtempSync(path.join(import.meta.dirname,'tmp/m5-3-rules-'));
@@ -25,13 +25,13 @@ test('compact metadata uses native parser and post-compaction count; missing pos
  assert.equal(m.observe({...r,uuid:'no-post',compactMetadata:{preTokens:99999}}),null);assert.equal(m.snapshot().usage.contextWindowUsedTokens,1530);
 });
 test('vendor source hashes and extracted bodies remain equal to read-only upstream',()=>{
- const dir=path.resolve(import.meta.dirname,'../../stage/terminal-chat/vendor'),v=JSON.parse(fs.readFileSync(dir+'/VERSION.json')),source=fs.readFileSync(path.resolve(import.meta.dirname,'../../probe/source-0.15.2/node_modules/@getpaseo/server/dist/server/server/agent/providers/claude/agent.js'),'utf8');
+ const dir=path.resolve(import.meta.dirname,'../../stage/terminal-chat/vendor'),v=JSON.parse(fs.readFileSync(dir+'/VERSION.json')),source=readAsarFile(v.sourcePath,'/node_modules/@getpaseo/server/dist/server/server/agent/providers/claude/agent.js').toString('utf8');
  assert.equal(createHash('sha256').update(source).digest('hex'),v.pureRules.sourceAgentSha256);
  for(const name of ['claude-usage-rules.mjs','claude-thinking-rules.mjs']){const copied=fs.readFileSync(dir+'/'+name,'utf8');assert.doesNotMatch(copied,/spawn\(|\.query\(|@anthropic|class ClaudeAgentSession/);}
  for(const name of ['streamUsedTokens','buildCompactionUsageEvent']){const start=source.indexOf('    '+name+'('),end=source.indexOf('\n    }',start)+6;assert(fs.readFileSync(dir+'/claude-usage-rules.mjs','utf8').includes(source.slice(start,end)));}
 });
 test('native thinking validation and next-turn notice are reused',async()=>{
- for(const level of ['low','medium','high','xhigh','max']){assert(isClaudeThinkingEffort(level));const ctx={config:{model:'claude-opus-4-6'},activeForegroundTurnId:'active'};assert.deepEqual(await setThinkingOption.call(ctx,level),THINKING_APPLIES_NEXT_TURN_NOTICE);assert.equal(ctx.config.thinkingOptionId,level);assert.equal(ctx.queryRestartNeeded,true);}
+ for(const level of ['low','medium','high','xhigh','max']){assert(isClaudeThinkingEffort(level));const ctx={config:{model:'claude-opus-4-6',providerOptions:{}},applyEffortToRunningQuery:()=>false,activeForegroundTurnId:'active'};assert.deepEqual(await setThinkingOption.call(ctx,level),THINKING_APPLIES_NEXT_TURN_NOTICE);assert.equal(ctx.config.thinkingOptionId,level);assert.equal(ctx.queryRestartNeeded,true);}
  await assert.rejects(setThinkingOption.call({config:{}},'invalid'),/Unknown thinking option/);
 });
 test('probe-only opens leave no recovery-access orphan (N-5)',async()=>{
