@@ -873,7 +873,11 @@ test('DS apply classifies in a fresh child process; same-process apply then prev
 
 async function runDisposeCli(h,...args){
   const file=path.join(h.s.state,'dispose-spec.json');
-  await atomicJson(file,h.s);
+  // PF1 keeps host agents under home/.paseo while its generic deploy fixture
+  // puts config.json directly under home. Place the test spec at the host layout.
+  const config=path.join(path.dirname(h.agentsRoot),'config.json');
+  await fsp.copyFile(h.s.config,config);
+  await atomicJson(file,{...h.s,config});
   const cli=path.resolve(import.meta.dirname,'../../deploy/maintenance/dispose-cli.mjs');
   try{
     const {stdout}=await execFileAsync(process.execPath,[cli,'--spec',file,...args],{windowsHide:true});
