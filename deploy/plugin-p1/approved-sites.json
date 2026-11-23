@@ -110,13 +110,5 @@
     "reason": "KEY_INPUT_CAPABILITY",
     "fingerprint": "babddc0dda6742331cdabc6626e7dccbe6b090eb10f4b8ecc716ca34aee740d3",
     "source": "第二期 U2 裁定 1：原有 child.stdin.write 写入 ACP 帧，仅增加 U+2028/U+2029 转义"
-  },
-  {
-    "rule": "S5",
-    "file": "stage/terminal-chat/vendor/claude-model-manifest.mjs",
-    "line": 210,
-    "reason": "FIRST_PARTY_COMMENT",
-    "fingerprint": "ba63db6a956562debd8f087f6839cfef05132c05776caba32f87e1709d8967f3",
-    "source": "第二期 U2 裁定 1：上游原文，逐字节受审，改动会破坏来源 SHA-256"
   }
 ]
