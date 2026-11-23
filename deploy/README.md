@@ -119,13 +119,13 @@ D2 返工2补做“用过之后回退”：完整副本 daemon、3个正式 prov
 
 ## 插件第一期：迁移、更新、回退和维护处置
 
-本节只讲插件第一期（`operation` 为 `migrate-plugin` 或 `update-plugin`）的操作。入口仍是 `deploy/terminal-chat-deploy.ps1`；spec 里带 `operation` 字段时，`deploy/terminal-chat-deploy.mjs:34` 会把它交给 `runMigrationPhase`，`-Phase` 只接受 `preflight`、`preview`、`apply`、`verify`、`rollback`（`deploy/plugin-migration-wiring.mjs:151`）。所有路径都在 spec 里写绝对路径（`deploy/plugin-migration.mjs:22-43`）。
+本节只讲插件第一期（`operation` 为 `migrate-plugin` 或 `update-plugin`）的操作。入口仍是 `deploy/terminal-chat-deploy.ps1`；spec 里带 `operation` 字段时，`deploy/terminal-chat-deploy.mjs:34` 会把它交给 `runMigrationPhase`，`-Phase` 只接受 `preflight`、`preview`、`apply`、`verify`、`rollback`（`deploy/plugin-migration-wiring.mjs:151`）。除 `pluginPath` 必须是仓库内相对正斜杠路径（`deploy/plugin-migration.mjs:39`）外，其余文件系统路径都要在 spec 里写绝对路径（`deploy/plugin-migration.mjs:22-43`）。
 
 ### 前提和迁移顺序
 
 插件加载要求的 Paseo 版本以 `stage/terminal-chat/paseo-plugin.json` 的 `requirements.paseo` 为准，本文不抄范围原文。插件加载只限最低版本；迁移、回退只在验证过的 Paseo 版本上做，当前是 0.16.2（`deploy/engine.mjs:13` 的 `PASEO_VERSION`）。本机 Paseo 已自动升到 0.17.3，所以现在不准做迁移；要等下一期在 0.17.3 上验证完。
 
-迁移固定按 preflight → preview → 审阅 → apply → verify 走，每一步用同一个 spec。`-Phase apply` 不带 `-Apply` 时只做预览（`deploy/plugin-migration-wiring.mjs:154`）。apply 必须带 `-Apply` 和本轮 `reviewHash`，否则报 `MIGRATION_REVIEW_HASH_REQUIRED`（`deploy/plugin-migration-wiring.mjs:156-159`）；hash 不是本轮预览的 64 位小写十六进制值时，apply 报 `STALE_MIGRATION_PREVIEW`（`deploy/plugin-migration.mjs:374,386`）。preflight 有阻断项时，preview 报 `MIGRATION_PREFLIGHT_REQUIRED`（`deploy/plugin-migration.mjs:244`）。
+迁移固定按 preflight → preview → 审阅 → apply → verify 走，每一步用同一个 spec。`-Phase apply` 不带 `-Apply` 时只做预览（`deploy/plugin-migration-wiring.mjs:154`）。apply 必须带 `-Apply` 和本轮 `reviewHash`；缺 hash 或不是 64 位小写十六进制时先报 `MIGRATION_REVIEW_HASH_REQUIRED`（`deploy/plugin-migration-wiring.mjs:156-159`），格式合法但和最新预览不符时报 `STALE_MIGRATION_PREVIEW`（`deploy/plugin-migration.mjs:374,386`），已有事务且 hash 不符时报 `MIGRATION_REVIEW_MISMATCH`（`deploy/plugin-migration.mjs:307`）。preflight 有阻断项时，preview 报 `MIGRATION_PREFLIGHT_REQUIRED`（`deploy/plugin-migration.mjs:244`）。
 
 手工乱序先跑 verify 会失败：没有已应用的迁移事务时 verify 报 `MIGRATION_NOT_APPLIED`（`deploy/plugin-migration.mjs:416`）。这不是坏了，按上面的顺序重来。
 
@@ -139,32 +139,59 @@ D2 返工2补做“用过之后回退”：完整副本 daemon、3个正式 prov
 
 `operation` 在 spec 里写 `migrate-plugin` 表示第一次从 r7b 迁移，写 `update-plugin` 表示后续换版本（`deploy/plugin-migration.mjs:14,30`）。
 
-### Claude CLI 锁定
+### Claude CLI
 
-插件第一期锁定 Claude CLI 2.1.330。spec 的 `claudeMinVersion` 必须是三段版本号（`deploy/engine.mjs:74`），且 `reviewedCli` 里的受审描述必须和当前 CLI 一致，否则报 `CLI_PIN_REVIEW_CHANGED`（`deploy/engine.mjs:142`）。CLI 自动升级以后，先重跑锚点核对，退出码 0 才准部署；不过就停下，等适配：
+插件第一期锁定 Claude CLI 2.1.330。spec 的 `claudePath` 指向本机 CLI，`claudeMinVersion` 必须是三段版本号（`deploy/engine.mjs:74`）。CLI 自动升级以后，先重跑锚点核对，退出码 0 才准部署；不过就停下，等适配：
 
 ```powershell
 node '<绝对路径>\runs\cli-probe-2.1.330\verify-anchors.mjs'
 ```
 
-这条命令读同目录的 `anchors.json`，逐条比对安装的 2.1.330 CLI 字节偏移，失败时退出 1（`runs\cli-probe-2.1.330\verify-anchors.mjs:31`；命令来源 `R0-任务单.md:63`）。不要拿旧版本的锚点核对结果当新版本通过。
+这条命令读同目录的 `anchors.json`，逐条比对安装的 2.1.330 CLI 字节偏移，失败时退出 1（`runs\cli-probe-2.1.330\verify-anchors.mjs:31`；命令来源 `R0-核对.md:5-6`、`R0-任务单.md:63`）。不要拿旧版本的锚点核对结果当新版本通过。
+
+### Paseo CLI 受审描述
+
+`reviewedCli` 不是 Claude CLI，而是 Paseo CLI 0.16.2 的受审基线：`artifacts/m6/integrated-ebb9/reviewed-cli.json` 的 `program` 是 `Paseo.exe`，`admissionPin.cliVersion` 和 `admissionPin.clientVersion` 都是 `0.16.2`。部署在 `deploy/engine.mjs:139-152` 用它核 Paseo CLI：`:146` 要求 `cliVersion` 等于 `PASEO_VERSION`，形状或版本不对报 `CLI_PIN_INVALID`，本机 observer/adapter 哈希变了报 `CLI_PIN_LOCAL_CHANGED`（`:147`）；`:142` 的 `CLI_PIN_REVIEW_CHANGED` 比较的是 spec 给的 `reviewedCli` 和仓库受审基线，不是本机安装的 Claude CLI。要换 Paseo 版本，先换受审基线并重跑核对，不能改 spec 绕过。
 
 ### 迁移前的维护处置
 
-preflight 会在子进程里重新分类维护数据（`deploy/plugin-migration.mjs:125-129`，`deploy/plugin-migration-classify-child.mjs:1-5`）。只要有一条的 `disposition` 不是 `record-only`，preflight 就报 `MAINTENANCE_DATA_BLOCKING`，`detail` 里带各类计数（`deploy/plugin-migration.mjs:128`；`deploy/maintenance/index.mjs:24-25`）。常见阻断类：
+preflight 会在子进程里重新分类维护数据（`deploy/plugin-migration.mjs:125-129`，`deploy/plugin-migration-classify-child.mjs:1-6`）。只要有一条的 `disposition` 不是 `record-only`，preflight 就报 `MAINTENANCE_DATA_BLOCKING`，`detail` 里带各类计数（`deploy/plugin-migration.mjs:128`；`deploy/maintenance/index.mjs:24-25`）。
 
-- `MANAGED_RUNNING`：还在活动的 managed 会话（`deploy/maintenance/registry-classes.mjs:197-214`）。
-- `MANAGED_START_FAILED`：启动失败的 managed 记录（`deploy/maintenance/registry-classes.mjs:216-233`）。
-- `MANAGED_RECOVERY_MISSING`：恢复信息缺失的 managed 记录（`deploy/maintenance/registry-classes.mjs:235-252`）。
-- `MANAGED_OTHER_STATE`、`ARCHIVED_WHILE_STARTING`：其他 managed 异常状态（`deploy/maintenance/registry-classes.mjs:254-271,348-367`）。
-- `RUN_NOT_ENDED`：run 文件没有写 `ended`，且无法确认进程已退出（`deploy/maintenance/registry-classes.mjs:273-291`）。
-- `RUN_REGISTRATION_MISSING`、`ORPHAN_AGENT`：登记缺失或孤儿 agent（`deploy/maintenance/registry-classes.mjs:293-309,331-346`）。
-- `REPLAY_UNVERIFIED`、`LEGACY_TAKEOVER_PENDING`：无法核实的重放和未完成的接管（`deploy/maintenance/registry-classes.mjs:369-402`）。
-- `DELIVERY_UNSETTLED`：投递账本没有结清（`deploy/maintenance/aux-classes.mjs:226-244`）。
+`deploy/maintenance/dispose.mjs:21-22` 的 `actionOrder` 会依次处理下面 8 类。核实通过才清理；核实不通过或分类为 `user` 的仍留在 `untouched`，交人工：
 
-维护处置目前没有命令行入口。`deploy/maintenance/dispose.mjs` 只导出两个函数：`disposePreview({registry, agentsRoot})`（`:392`）先重新分类并给出 `reviewHash`；`disposeApply({registry, agentsRoot, reviewHash, backupDir, journalFile})`（`:602`）按这个 hash 执行。`registry` 和 `agentsRoot` 必须是绝对路径（`:393`）；`backupDir`、`journalFile` 也必须是绝对路径，且不能放在前两个目录里面（`:402-406`）。apply 会重新分类，hash 不符报 `DISPOSE_REVIEW_HASH_MISMATCH`（`:509,561,611`）；数据在预览后变了报 `DISPOSE_STATE_DRIFT`（`:465,468,522,541,598`）；没有结束的 run 进程其实还活着报 `DISPOSE_RUN_PROCESS_ALIVE`（`:523`）；同一 `journalFile` 换了 hash 报 `DISPOSE_JOURNAL_CONFLICT`（`:557,607`）。
+| dispose 会核实后清理的类 | 处理条件 |
+|---|---|
+| `RUN_NOT_ENDED` | 确认 run 进程已退出（`confirmedGone=true`）时结束 run 并清指针；确认不了时归 `block`，不清理（`deploy/maintenance/registry-classes.mjs:273-291`） |
+| `STALE_INTENT_CONFLICT` | 核实冲突后删除过期 intent（`deploy/maintenance/aux-classes.mjs:196-205`） |
+| `ORPHAN_DELIVERY_LEDGER` | 核实账本无主且可结清后删除；`OWNER_MISSING` 等 `user` 情形留人工（`deploy/maintenance/aux-classes.mjs:166-176,470,511`） |
+| `ATTACHMENT_RETIRED_UNVERIFIED` | 宿主已归档且记录匹配时，把保留行标成 `verified`（`deploy/maintenance/aux-classes.mjs:177-193`；`deploy/maintenance/dispose.mjs:284-305`） |
+| `MCP_CONTROL_UNAVAILABLE_NOTICE` | 清掉 `mcp-control-unavailable` notice 或 `mcpAvailability`（`deploy/maintenance/aux-classes.mjs:206-224`） |
+| `CLEAR_RECEIPT_RESIDUE` | 删除已完成的 clear 收据（`deploy/maintenance/dispose.mjs:230-235`） |
+| `UNPROVEN_BINDINGS` | 清掉 `bindings.json` 的 `unprovenBindings`/`preRebuildFiles`（`deploy/maintenance/dispose.mjs:322-332`） |
+| `CORRUPT_BINDINGS_EVIDENCE` | 清掉 `bindings.json.corrupt-*` 留证；不可读的 `user` 情形留人工（`deploy/maintenance/aux-classes.mjs:155-164`） |
 
-上线前要补一个命令行入口；补之前由主会话按 `tests/m6/plugin-p1-ds-dispose.test.mjs` 的用法代为执行。不要自己写临时的 PowerShell 调这两个函数，避免绕过参数校验和 journal。
+下面这些 disposition 不是 `record-only`，也不在 `actionOrder` 里，dispose 不会自动清理，需要人工处理：
+
+| 会阻断、需要人工处理的类 | 依据 |
+|---|---|
+| `MANAGED_RUNNING` | `block`，活动中的 managed 会话（`deploy/maintenance/registry-classes.mjs:197-214`） |
+| `MANAGED_START_FAILED` | `archive-then-retry`（`deploy/maintenance/registry-classes.mjs:216-233`） |
+| `MANAGED_RECOVERY_MISSING` | `user`（`deploy/maintenance/registry-classes.mjs:235-252`） |
+| `MANAGED_OTHER_STATE` | `user`（`deploy/maintenance/registry-classes.mjs:254-271`） |
+| `RUN_NOT_ENDED` | 确认不了 run 进程已退出时归 `block`，不清理（`deploy/maintenance/registry-classes.mjs:273-291`） |
+| `RUN_REGISTRATION_MISSING` | `user`（`deploy/maintenance/registry-classes.mjs:293-309`） |
+| `ORPHAN_AGENT` | `user`（`deploy/maintenance/registry-classes.mjs:331-346`） |
+| `ARCHIVED_WHILE_STARTING` | `user`（`deploy/maintenance/registry-classes.mjs:348-367`） |
+| `REPLAY_UNVERIFIED` | `block`（`deploy/maintenance/registry-classes.mjs:369-386`） |
+| `LEGACY_TAKEOVER_PENDING` | `block`（`deploy/maintenance/registry-classes.mjs:388-402`） |
+| `PROJECTION_OTHER` | `user`（`deploy/maintenance/registry-classes.mjs:404-414`） |
+| `DELIVERY_UNSETTLED` | `block`（`deploy/maintenance/aux-classes.mjs:226-244`） |
+
+`OLD_EPOCH_NOT_ENDED` 是 `record-only`，不阻断，也不在 dispose 的 `actionOrder` 里。
+
+维护处置目前没有命令行入口。`deploy/maintenance/dispose.mjs` 导出 `disposePreview({registry, agentsRoot})`（`:392`）先重新分类并给出 `reviewHash`；`disposeApply({registry, agentsRoot, reviewHash, backupDir, journalFile})`（`:602`）按这个 hash 执行；另有只读的 `disposePlanFor({registry, agentsRoot, classification})`（`:397`），只给测试用，日常处置不要拿它代替 `disposePreview`。`registry` 和 `agentsRoot` 必须是绝对路径（`:393`）；`backupDir`、`journalFile` 也必须是绝对路径，且不能放在前两个目录里面（`:402-406`）。apply 会重新分类，hash 不符报 `DISPOSE_REVIEW_HASH_MISMATCH`（`:509,561,611`）；数据在预览后变了报 `DISPOSE_STATE_DRIFT`（`:465,468,522,541,598`）；没有结束的 run 进程其实还活着报 `DISPOSE_RUN_PROCESS_ALIVE`（`:523`）；同一 `journalFile` 换了 hash 报 `DISPOSE_JOURNAL_CONFLICT`（`:557,607`）。
+
+上线前要补一个命令行入口；补之前由主会话按 `tests/m6/plugin-p1-ds-dispose.test.mjs` 的用法代为执行。不要自己写临时的 PowerShell 调这些函数，避免绕过参数校验和 journal。
 
 ### 更新（update-plugin）
 
@@ -176,7 +203,7 @@ preflight 会在子进程里重新分类维护数据（`deploy/plugin-migration.
 
 回退只能回到现网 r7b，或回到 update 还没换版本时的状态（`MG4-划分.md` 第一节第 4 条）。迁移后的回退会把目录插件装回 `liveDirectoryPlugin`、恢复 config、runtime、settings、投影和维护标记（`deploy/plugin-migration-rollback-contract.mjs:26-48`）；update 已经执行 `update-git-plugin` 的不支持。
 
-先预览，再执行；预览默认只读不写：
+先预览，再执行；预览默认不改现网配置与状态，只写 `evidence/migration-rollback-preview.json` 并短暂持/放 `evidence/migration.lock`（`deploy/plugin-migration-rollback.mjs:261-271`）：
 
 ```powershell
 & '<本工作树>\deploy\terminal-chat-deploy.ps1' -Phase rollback -Spec '<绝对路径>\spec.json' -Node 'C:\Program Files\nodejs\node.exe'
@@ -204,4 +231,4 @@ preflight 会在子进程里重新分类维护数据（`deploy/plugin-migration.
 
 ### 命令约定
 
-上面的命令都在 PowerShell 里执行；`<本工作树>`、`<绝对路径>`、`<preview.reviewHash>`、`<rollback-preview.reviewHash>` 是占位符，按本轮实际路径和输出替换。spec 和所有路径写绝对路径，不写相对路径；不要把 token、密钥、私钥或账户口令写进 spec、命令或日志。
+上面的命令都在 PowerShell 里执行；`<本工作树>`、`<绝对路径>`、`<preview.reviewHash>`、`<rollback-preview.reviewHash>` 是占位符，按本轮实际路径和输出替换。spec 里除 `pluginPath`（仓库内相对正斜杠路径，`deploy/plugin-migration.mjs:39`）外，文件系统路径都写绝对路径，不写相对路径；不要把 token、密钥、私钥或账户口令写进 spec、命令或日志。
