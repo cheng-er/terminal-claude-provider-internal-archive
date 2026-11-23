@@ -36,7 +36,7 @@
     "local-command.mjs": "6ad0f44898b06fd80c9b303009ff885a4dba36aa",
     "logging.mjs": "6c43d42bb53bf434484985d8236fc385a6e908f0",
     "managed-boot.mjs": "446177e2f2f047f733c60ae562e1df0a66c36a23",
-    "managed-bridge.mjs": "bd2f5179bff59eaca2515e79480887539202cf69",
+    "managed-bridge.mjs": "b5b807bd106a77ec6011f60ce2db3cc9660d0ffe",
     "managed-contract.mjs": "b0d32d1cc1855f938a210af8c64436209be7348d",
     "managed-launcher.mjs": "2959417a2fee57588ee7c75fc6e18d65ae086880",
     "managed-notice.mjs": "f8c4bc22d3562af5a88ab815d76f90b1ca56d622",
