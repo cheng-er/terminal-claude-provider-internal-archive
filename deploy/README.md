@@ -123,7 +123,7 @@ D2 返工2补做“用过之后回退”：完整副本 daemon、3个正式 prov
 
 ### 前提和迁移顺序
 
-Paseo 支持范围：`>=0.16.2 <0.17.0`（`stage/terminal-chat/paseo-plugin.json:5`）。本机 Paseo 已自动升到 0.17.3，宿主会拒载这个插件，所以现在不准做迁移；等下一期适配完成后再做。
+插件加载要求的 Paseo 版本以 `stage/terminal-chat/paseo-plugin.json` 的 `requirements.paseo` 为准，本文不抄范围原文。插件加载只限最低版本；迁移、回退只在验证过的 Paseo 版本上做，当前是 0.16.2（`deploy/engine.mjs:13` 的 `PASEO_VERSION`）。本机 Paseo 已自动升到 0.17.3，所以现在不准做迁移；要等下一期在 0.17.3 上验证完。
 
 迁移固定按 preflight → preview → 审阅 → apply → verify 走，每一步用同一个 spec。`-Phase apply` 不带 `-Apply` 时只做预览（`deploy/plugin-migration-wiring.mjs:154`）。apply 必须带 `-Apply` 和本轮 `reviewHash`，否则报 `MIGRATION_REVIEW_HASH_REQUIRED`（`deploy/plugin-migration-wiring.mjs:156-159`）；hash 不是本轮预览的 64 位小写十六进制值时，apply 报 `STALE_MIGRATION_PREVIEW`（`deploy/plugin-migration.mjs:374,386`）。preflight 有阻断项时，preview 报 `MIGRATION_PREFLIGHT_REQUIRED`（`deploy/plugin-migration.mjs:244`）。
 

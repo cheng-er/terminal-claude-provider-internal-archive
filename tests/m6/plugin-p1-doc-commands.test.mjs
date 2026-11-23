@@ -55,11 +55,14 @@ test('T2 documented operation values are accepted by migration entry', () => {
   for (const value of found) assert.ok(accepted.has(value), `未知 operation：${value}`);
 });
 
-test('T3 documented Paseo support range equals plugin manifest requirement', () => {
-  const manifest = JSON.parse(read('stage/terminal-chat/paseo-plugin.json'));
-  const range = manifest.requirements.paseo;
+test('T3 documented verified Paseo version matches engine PASEO_VERSION and has no range string', () => {
+  const engine = read('deploy/engine.mjs');
+  const versionMatch = /const\s+PASEO_VERSION\s*=\s*'([^']+)'/.exec(engine);
+  assert.ok(versionMatch, 'deploy/engine.mjs 缺少 PASEO_VERSION');
+  const version = versionMatch[1];
   for (const [file, section] of Object.entries(sections)) {
-    assert.ok(section.includes(`Paseo 支持范围：\`${range}\``), `${file} 的 Paseo 支持范围与清单不一致`);
+    assert.ok(section.includes(`当前是 ${version}`), `${file} 没有写迁移验证版本 ${version}`);
+    assert.doesNotMatch(section, />=\d+\.\d+\.\d+/, `${file} 新增节出现了版本范围字串`);
   }
 });
 
