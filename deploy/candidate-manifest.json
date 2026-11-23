@@ -377,7 +377,7 @@
     "server/prompt-binding.mjs": "c2e786419fb5d7c3becadcc7080efa75205a4f72",
     "server/transport.mjs": "92ce665647de44909d4a616014b4b721e05aa50b",
     "server/trusted-bootstrap.ts": "61c30f16b6a2d9d54ffb88e10b4c5d45cfb21752",
-    "server/trusted-path.mjs": "1d6739c02b74741ebf45f6ba8a975bd86acadfe4",
+    "server/trusted-path.mjs": "c88b3c71cf39438bfb9dc762f64710fea67afc9d",
     "server/trusted-roots-location.js": "4d1c915e1d106851e44ebaaaeb48aafbf0d072b9",
     "shared/close-budgets.mjs": "4a7d8b146321e142e7c14a113a7a4e617225aae8",
     "shared/settings-contract.ts": "766a0cf083453870b3046c516495eac2ca2a5f01",
