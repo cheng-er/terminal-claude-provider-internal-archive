@@ -386,7 +386,9 @@ test('B28 original binding and agent bytes are recoverable and absent from resul
   assert.equal(change.before, sha(agentBytes));
   assert.deepEqual(loadObject(h.spec, change.before), agentBytes);
   const serialized = JSON.stringify({plan, result});
-  for (const encoding of ['utf8', 'base64', 'hex']) assert.equal(serialized.includes(agentBytes.toString(encoding)), false);
+  for (const bytes of [bindingBytes, agentBytes]) {
+    for (const encoding of ['utf8', 'base64', 'hex']) assert.equal(serialized.includes(bytes.toString(encoding)), false);
+  }
   assert.equal(serialized.includes('"type":"Buffer"'), false);
 });
 
