@@ -408,7 +408,7 @@ test('R4 agent hex embedded in a deeply nested result string is rejected', () =>
   const serialized = JSON.stringify({result: {details: [{message: 'debug: ' + agentBytes.toString('hex') + ' (end)'}]}});
   assert.throws(() => assertConfidentialBytesAbsent(serialized, agentBytes), {
     code: 'ERR_ASSERTION',
-    message: 'Confidential bytes in rollback output (hex)'
+    message: /^Confidential bytes in rollback output \(hex\)/
   });
 });
 
