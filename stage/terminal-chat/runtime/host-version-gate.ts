@@ -40,11 +40,14 @@ function bound(value: string): Triple | undefined {
 function compare(a: Triple, b: Triple): number {
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 }
-function hostRange(range: unknown): readonly [Triple, Triple] | undefined {
+function hostRange(range: unknown): readonly [Triple, Triple | undefined] | undefined {
   if (typeof range !== 'string') return undefined;
-  const match = /^>=(\S+) <(\S+)$/.exec(range);
-  const lower = match && bound(match[1]), upper = match && bound(match[2]);
-  return lower && upper && compare(lower, upper) < 0 ? [lower, upper] : undefined;
+  const match = /^>=(\S+)(?: <(\S+))?$/.exec(range);
+  if (!match) return undefined;
+  const lower = bound(match[1]);
+  const upper = match[2] === undefined ? undefined : bound(match[2]);
+  if (!lower || (match[2] !== undefined && (!upper || compare(lower, upper) >= 0))) return undefined;
+  return [lower, upper];
 }
 
 export async function qualifyHost(client: HostClient): Promise<Decision> {
@@ -65,7 +68,7 @@ export async function qualifyHost(client: HostClient): Promise<Decision> {
   const parsed = typeof version === 'string' ? parse(version) : undefined;
   if (!parsed || !parsed.canonical) return 'INVALID_VERSION';
   const range = hostRange(manifest.requirements?.paseo);
-  if (parsed.prerelease || !range || compare(parsed.core, range[0]) < 0 || compare(parsed.core, range[1]) >= 0) return 'INCOMPATIBLE';
+  if (parsed.prerelease || !range || compare(parsed.core, range[0]) < 0 || (range[1] !== undefined && compare(parsed.core, range[1]) >= 0)) return 'INCOMPATIBLE';
   const reported = typeof status === 'object' && status !== null && 'serverId' in status ? status.serverId : undefined;
   if (typeof serverId !== 'string' || !serverId || reported !== serverId) return 'WRONG_IDENTITY';
   if (!Array.isArray(permissions) || !permissions.includes(requiredPermission)) return 'MISSING_CAPABILITY';
