@@ -42,6 +42,10 @@ async function main(){
     return blocked?1:0;
   }
   // A resumed journal is bound to the original hash even after some actions have finished.
+  if(preview.reviewHash!==reviewHash&&!fs.existsSync(journalFile)){
+    console.log(JSON.stringify({ok:false,code:'DISPOSE_REVIEW_HASH_MISMATCH',detail:{reviewHash:preview.reviewHash}}));
+    return 1;
+  }
   const result=await disposeApply({...scope,reviewHash,backupDir,journalFile});
   console.log(JSON.stringify(result));
   if(result.ok)return 0;

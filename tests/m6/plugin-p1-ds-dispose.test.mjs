@@ -874,7 +874,7 @@ test('DS apply classifies in a fresh child process; same-process apply then prev
 async function runDisposeCli(h,...args){
   const file=path.join(h.s.state,'dispose-spec.json');
   // PF1 keeps host agents under home/.paseo while its generic deploy fixture
-  // puts config.json directly under home. Place the test spec at the host layout.
+  // puts config.json directly under home. Point the CLI at the PF1 host layout.
   const config=path.join(path.dirname(h.agentsRoot),'config.json');
   await fsp.copyFile(h.s.config,config);
   await atomicJson(file,{...h.s,config});
@@ -900,7 +900,9 @@ test('U4 default CLI preview writes evidence and keeps the registry unchanged',s
 
 test('U4 CLI applies reviewed actions and writes the done journal',slow,async t=>{
   const h=await rneClone(t);
-  const {reviewHash}=await preview(h);
+  const reviewed=await runDisposeCli(h);
+  assert.equal(reviewed.status,0);
+  const {reviewHash}=reviewed.result;
   const {status,result}=await runDisposeCli(h,'--apply','--review-hash',reviewHash);
   assert.equal(status,0,JSON.stringify(result));
   assert.ok(result.applied.some(a=>a.action==='end-run'));
