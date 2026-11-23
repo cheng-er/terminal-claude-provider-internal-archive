@@ -50,10 +50,15 @@ function runPowerShell(file) {
   const system = process.env.SystemRoot;
   if (!system || !path.isAbsolute(system)) throw Error('TRUSTED_ROOTS_OS_PATH');
   const powershell = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const {status} = childProcess.spawnSync(powershell, ['-NoLogo', '-NonInteractive', '-NoProfile', '-Command', checkAttributes], {
-    input: file, stdio: ['pipe', 'ignore', 'ignore'], timeout: 5000, windowsHide: true,
-  });
-  if (status !== 0) throw Error('TRUSTED_ROOTS_LINK');
+  const timeouts = [5000, 10000, 20000];
+  for (let attempt = 0; attempt < timeouts.length; attempt += 1) {
+    const result = childProcess.spawnSync(powershell, ['-NoLogo', '-NonInteractive', '-NoProfile', '-Command', checkAttributes], {
+      input: file, stdio: ['pipe', 'ignore', 'ignore'], timeout: timeouts[attempt], windowsHide: true,
+    });
+    if (result.status === 0) return;
+    if (result.error?.code === 'ETIMEDOUT' && attempt < timeouts.length - 1) continue;
+    throw Error('TRUSTED_ROOTS_LINK');
+  }
 }
 
 export function resetTrustedPathCache() {
