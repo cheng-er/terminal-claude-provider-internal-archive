@@ -7,7 +7,7 @@ const info = {version: '0.16.3', serverId: 'one', permissions: ['daemon.read'], 
 const override = !!process.env.TERMINAL_CHAT_SDK_DIST;
 for (const [decision, handshake] of [
   ['AVAILABLE', info],
-  ['INCOMPATIBLE', {...info, version: '0.17.0'}],
+  ['INCOMPATIBLE', {...info, version: '0.16.1'}],
   ['WRONG_IDENTITY', {...info, serverId: 'two'}],
   ['MISSING_CAPABILITY', {...info, permissions: []}],
 ]) {

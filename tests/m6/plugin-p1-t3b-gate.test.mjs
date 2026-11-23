@@ -75,7 +75,7 @@ test('T3b-1 版本门：版本只取自 serverInfo，状态里的版本不参与
 
 test('T3b-1 版本门：清单范围缺失、精确值或无法解析一律拒绝',async t=>{
   for(const manifest of [{},{requirements:{}},{requirements:{paseo:'0.16.2'}},{requirements:{paseo:'*'}},
-    {requirements:{paseo:'>=0.17.0 <0.16.2'}},{requirements:{paseo:'>=0.16.2'}},{requirements:{paseo:7}}]){
+    {requirements:{paseo:'>=0.17.0 <0.16.2'}},{requirements:{paseo:7}}]){
     const qualifyHost=await gate(t,manifest);
     assert.equal(await qualifyHost(client(info())),'INCOMPATIBLE',JSON.stringify(manifest));
   }

@@ -13,13 +13,13 @@ import {pathToFileURL} from 'node:url';
 // Set T3B_HOST_REQUIREMENTS to an extracted copy of plugin-requirements.js to also run the host live.
 // accept = host loads the plugin; unknown = host cannot parse the version; range = parsed but outside the range.
 // Rows marked contract keep the shared contract table's stricter rule (tests/m6/plugin-p1-contracts.test.mjs:19-20).
-const range='>=0.16.2 <0.17.0';
+const range='>=0.16.2';
 const long=length=>'0.16.2+'+'a'.repeat(length-7);
 const cases=[
   ['0.16.2','accept','AVAILABLE'],
   ['0.16.2+local.1','accept','AVAILABLE'],
   ['0.16.3+build.5.x-y','accept','AVAILABLE'],
-  ['0.17.0+local','range','INCOMPATIBLE'],
+  ['0.17.0+local','accept','AVAILABLE'],
   ['0.16.1+local','range','INCOMPATIBLE'],
   ['0.16.2+','unknown','INVALID_VERSION'],
   ['0.16.2+a..b','unknown','INVALID_VERSION'],
@@ -36,7 +36,7 @@ const cases=[
   ['0.16.2-','unknown','INVALID_VERSION'],
   ['0.16.2-a..b','unknown','INVALID_VERSION'],
   ['0.16.2-rc_1','unknown','INVALID_VERSION'],
-  ['0.17.0-rc.1','range','INCOMPATIBLE'],
+  ['0.17.0-rc.1','accept','INCOMPATIBLE','contract'],
   ['0.16.1-rc.1','range','INCOMPATIBLE'],
   ['0.16.3-rc.1','accept','INCOMPATIBLE','contract'],
   ['0.16.2-0','accept','INCOMPATIBLE','contract'],

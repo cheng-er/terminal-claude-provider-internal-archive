@@ -16,7 +16,7 @@ const marker='QA Private/Synthetic Marker';
 async function versions(qualify){
   const samples=[
     ['0.16.2','AVAILABLE'],['0.16.3','AVAILABLE'],['0.16.0','INCOMPATIBLE'],['0.16.1','INCOMPATIBLE'],
-    ['0.17.0','INCOMPATIBLE'],['0.16.3-rc.1','INCOMPATIBLE'],['?','INVALID_VERSION'],
+    ['0.17.0','AVAILABLE'],['0.16.3-rc.1','INCOMPATIBLE'],['?','INVALID_VERSION'],
     [' v0.16.2','INVALID_VERSION'],['v0.16.2','INVALID_VERSION'],[' 0.16.2','INVALID_VERSION'],
     ['0.16.2','MISSING_CAPABILITY',{permissions:[]}],['0.16.2','WRONG_IDENTITY',{serverId:'other'}],
     ['0.16.2','UNKNOWN_ABI',{protocolVersion:99}],

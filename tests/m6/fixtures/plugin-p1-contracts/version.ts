@@ -18,8 +18,10 @@ export async function qualifyHost(client:QualificationClient):Promise<VersionDec
   const {version}=info;
   if(typeof version!=='string'||!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version))return 'INVALID_VERSION';
   const parsed=tuple(version);
-  const [min,max]=manifest.requirements.paseo.split(' ').map(bound=>tuple(bound.replace(/^[<>=]+/,'')));
-  if(!parsed||!min||!max||compare(parsed,min)<0||compare(parsed,max)>=0)return 'INCOMPATIBLE';
+  const [minimum,maximum]=manifest.requirements.paseo.split(' ');
+  const min=tuple(minimum.replace(/^[<>=]+/,''));
+  const max=maximum===undefined?undefined:tuple(maximum.replace(/^[<>=]+/,''));
+  if(!parsed||!min||(maximum!==undefined&&!max)||compare(parsed,min)<0||(max&&compare(parsed,max)>=0))return 'INCOMPATIBLE';
   if(!info.serverId||typeof status!=='object'||status===null||!('serverId' in status)||status.serverId!==info.serverId)return 'WRONG_IDENTITY';
   if(!info.permissions?.includes('daemon.read'))return 'MISSING_CAPABILITY';
   if(sdk.version!=='0.16.2'||info.protocolVersion!==1)return 'UNKNOWN_ABI';

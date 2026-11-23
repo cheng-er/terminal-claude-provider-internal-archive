@@ -70,7 +70,7 @@ test('direct coordinator preserves business state when the asynchronous host che
     export class DaemonClient {
       subscribeConnectionStatus() {return () => {};}
       async connect() {}
-      getLastServerInfoMessage() {return {version:'0.17.0'};}
+      getLastServerInfoMessage() {return {version:'0.16.1'};}
       async getDaemonStatus() {return {};}
       constructor() {
         return new Proxy(this, {get(target, key) {

@@ -7,7 +7,7 @@ const handshake = {version: '0.16.3', serverId: 'one', permissions: ['daemon.rea
 const status = async () => ({serverId: 'one'});
 for (const [decision, info, rpc = status] of [
   ['AVAILABLE', handshake],
-  ['INCOMPATIBLE', {...handshake, version: '0.17.0'}],
+  ['INCOMPATIBLE', {...handshake, version: '0.16.1'}],
   ['WRONG_IDENTITY', {...handshake, serverId: 'two'}],
   ['MISSING_CAPABILITY', {...handshake, permissions: []}],
   ['UNKNOWN_ABI', {...handshake, protocolVersion: 2}],
@@ -58,7 +58,7 @@ test('a failing diagnostic sink cannot reject the version check', async () => {
 
 test('r7b handshake returns promised booleans and vendor events', async () => {
   const events = [];
-  for (const version of ['0.16.3', '0.17.0']) {
+  for (const version of ['0.16.3', '0.16.1']) {
     const result = legacy({getLastServerInfoMessage: () => ({...handshake, version}), getDaemonStatus: status},
       event => events.push(event));
     assert.ok(result instanceof Promise);
