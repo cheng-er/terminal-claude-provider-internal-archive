@@ -369,6 +369,17 @@ test('B27 migration projection reads and updates agents directly under Paseo hom
   assert.equal(readJson(file).persistence.sessionId, session.sid);
 });
 
+function assertConfidentialBytesAbsent(serialized, ...secrets) {
+  for (const bytes of secrets) {
+    for (const encoding of ['utf8', 'base64', 'hex']) {
+      const text = bytes.toString(encoding);
+      const escaped = JSON.stringify(text).slice(1, -1);
+      assert.equal(serialized.includes(text) || serialized.includes(escaped), false,
+        `Confidential bytes in rollback output (${encoding})`);
+    }
+  }
+}
+
 test('B28 original binding and agent bytes are recoverable and absent from results', async t => {
   const h = setup(t);
   const session = await archive(h);
@@ -386,10 +397,26 @@ test('B28 original binding and agent bytes are recoverable and absent from resul
   assert.equal(change.before, sha(agentBytes));
   assert.deepEqual(loadObject(h.spec, change.before), agentBytes);
   const serialized = JSON.stringify({plan, result});
-  for (const bytes of [bindingBytes, agentBytes]) {
-    for (const encoding of ['utf8', 'base64', 'hex']) assert.equal(serialized.includes(bytes.toString(encoding)), false);
-  }
+  await t.test('R5 normal rollback output excludes the original binding and agent bytes', () => {
+    assertConfidentialBytesAbsent(serialized, bindingBytes, agentBytes);
+  });
   assert.equal(serialized.includes('"type":"Buffer"'), false);
+});
+
+test('R4 agent hex embedded in a deeply nested result string is rejected', () => {
+  const agentBytes = Buffer.from('{"v":1,"agent":"fixture"}\n');
+  const serialized = JSON.stringify({result: {details: [{message: 'debug: ' + agentBytes.toString('hex') + ' (end)'}]}});
+  assert.throws(() => assertConfidentialBytesAbsent(serialized, agentBytes), {
+    code: 'ERR_ASSERTION',
+    message: 'Confidential bytes in rollback output (hex)'
+  });
+});
+
+test('R6 a shared JSON fragment in legitimate output is accepted', () => {
+  const bindingBytes = Buffer.from('{"v":1,"bindings":{}}\n');
+  const agentBytes = Buffer.from('{"v":1,"agent":"fixture"}\n');
+  const serialized = JSON.stringify({result: {message: 'schema has "v":1'}});
+  assertConfidentialBytesAbsent(serialized, bindingBytes, agentBytes);
 });
 
 test('B31 a gate pass preserves the unresolved direct launch error', async t => {
