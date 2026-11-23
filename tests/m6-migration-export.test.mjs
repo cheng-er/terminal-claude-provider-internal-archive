@@ -133,8 +133,19 @@ test('authorized 0.16.2 snapshot version is supported explicitly',async()=>{
  const manifest=JSON.parse(fs.readFileSync(path.join(f.dir,'snapshot.json')));manifest.productVersion='0.16.2';f.put('snapshot.json',manifest);f.put('version.json',{version:'0.16.2'});f.put('config.json',{providerId:'terminal-claude',persistenceVersion:1,sessionKey:'sessionId',handleMode:'plugin-id',targetPaseoVersion:'0.16.2'});
  const p=exportSnapshot(f.options);assert.equal(p.offlineChecksPassed,true,JSON.stringify(p.issues));assert.equal(p.actualPaseoVersion,'0.16.2');
 });
+test('authorized 0.17.3 snapshot version is supported explicitly',async()=>{
+ const f=await fixture();
+ const version='0.17.3';
+ const manifest=JSON.parse(fs.readFileSync(f.options.snapshotManifest));
+ f.put('snapshot.json',{...manifest,productVersion:version});
+ f.put('version.json',{version});
+ f.put('config.json',{...JSON.parse(fs.readFileSync(f.options.config)),targetPaseoVersion:version});
+ const result=exportSnapshot(f.options);
+ assert.equal(result.offlineChecksPassed,true,JSON.stringify(result.issues));
+ assert.equal(result.actualPaseoVersion,version);
+});
 test('component version table is exact, immutable and retains beta.1 pins',async()=>{
- const {MIGRATION_COMPONENT_PINS:pins}=await import('../stage/terminal-chat/native-migration-export.mjs');assert.deepEqual(Object.keys(pins),['0.16.0-beta.1','0.16.0-beta.2','0.16.1','0.16.2']);
+ const {MIGRATION_COMPONENT_PINS:pins}=await import('../stage/terminal-chat/native-migration-export.mjs');assert.deepEqual(Object.keys(pins),['0.16.0-beta.1','0.16.0-beta.2','0.16.1','0.16.2','0.17.3']);
  assert.equal(pins['0.16.0-beta.1']['dist/server/server/agent/agent-storage.js'],'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6');assert.equal(Object.keys(pins['0.16.0-beta.2']).length,3);assert.equal(Object.keys(pins['0.16.1']).length,3);assert.equal(pins['0.16.1']['dist/server/server/agent/agent-storage.js'],'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6');assert.deepEqual(pins['0.16.2'],pins['0.16.1']);assert.equal(pins['0.16.0-beta.3'],undefined);assert.ok(Object.isFrozen(pins)&&Object.values(pins).every(Object.isFrozen));
 });
 test('provider turn review identifies present nativeHandle including null without disclosing values',async()=>{
