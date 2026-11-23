@@ -64,7 +64,7 @@ test('extended SDK receipt preserves admitted IPC and the persisted CLI journal'
     return Reflect.apply(emit, this, [event, ...args]);
   });
 
-  const sessionId = 'u1-receipts';
+  const sessionId = 'terminal-u1-receipts';
   const snapshots = [];
   for (const extras of [{}, {activeTurnBehavior: 'queue', guidance: 'queued guidance'}]) {
     const result = await runObservedNativeCli({

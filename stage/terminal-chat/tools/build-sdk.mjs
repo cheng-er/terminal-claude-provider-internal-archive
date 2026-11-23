@@ -242,7 +242,6 @@ function manifestFor(lock, lockBytes, closure) {
     schema: 1,
     kind: 'terminal-claude-sdk-artifact',
     artifact: 'sdk/',
-    generatedAt: new Date().toISOString(),
     clientVersion: lock.packages[`node_modules/${clientName}`].version,
     lockfile: {file: 'package-lock.json', lockfileVersion: lock.lockfileVersion, sha256: sha256(lockBytes)},
     source: {packageManager: 'npm', registry: 'https://registry.npmjs.org', install: 'npm ci --ignore-scripts --omit=dev'},

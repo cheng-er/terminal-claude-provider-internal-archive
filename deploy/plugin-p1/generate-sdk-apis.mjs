@@ -4,11 +4,12 @@ import {fileURLToPath} from 'node:url';
 import {ts} from './scan.mjs';
 
 const lock=JSON.parse(fs.readFileSync(new URL('../../stage/terminal-chat/package-lock.json',import.meta.url)));
+const targetVersion=lock.packages[''].dependencies['@getpaseo/client'];
 const root=path.resolve(process.argv[2]??'.');
 for(const pkg of ['@getpaseo/client','@getpaseo/protocol']){
   const key='node_modules/'+pkg;
   const installed=JSON.parse(fs.readFileSync(path.join(root,key,'package.json')));
-  if(installed.version!==lock.packages[key].version || installed.version!=='0.16.2')throw Error('SDK_DECLARATION_VERSION: '+pkg);
+  if(installed.version!==lock.packages[key].version || installed.version!==targetVersion)throw Error('SDK_DECLARATION_VERSION: '+pkg);
 }
 const declaration=path.join(root,'node_modules/@getpaseo/client/dist/daemon-client.d.ts');
 const program=ts.createProgram([declaration],{module:ts.ModuleKind.NodeNext,strict:true,skipLibCheck:true,noEmit:true});

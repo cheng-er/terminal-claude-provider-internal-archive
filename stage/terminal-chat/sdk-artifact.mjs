@@ -12,9 +12,9 @@ export const artifactRoot = path.join(import.meta.dirname, 'sdk');
 export const manifestFile = path.join(artifactRoot, 'manifest.json');
 const lockFile = path.join(import.meta.dirname, 'package-lock.json');
 
-// SHA-256 of the canonical manifest content without its build timestamp
-// (`generatedAt`). A reviewed rebuild keeps this value unchanged.
-export const ARTIFACT_MANIFEST_ANCHOR = '6aaf84022d914f865f2143479fa28a578fc375a4c82dc8f0e5c5bc6402f45fa9';
+// SHA-256 of the canonical manifest. Build-time metadata is omitted so
+// reproducible builds produce identical manifest bytes.
+export const ARTIFACT_MANIFEST_ANCHOR = '58e9bc386414ddafd8286b6d6ad3b23c3177bc8decf8b78919c910e62695f434';
 
 let cached;
 
@@ -33,8 +33,7 @@ function canonicalJson(value) {
   return JSON.stringify(value);
 }
 export function manifestDigest(manifest) {
-  const {generatedAt, ...content} = manifest ?? {};
-  return sha256(Buffer.from(canonicalJson(content), 'utf8'));
+  return sha256(Buffer.from(canonicalJson(manifest), 'utf8'));
 }
 function relativeFile(root, relative) {
   if (typeof relative !== 'string' || !relative || relative.includes('\\') || path.isAbsolute(relative)) fail(`SDK 工件路径非法 (invalid path): ${relative}`);
