@@ -166,7 +166,10 @@ export class ManagedBridge{
    const b=await readJson(managedPath(this.directory,this.sid));
    const effective=b?.effectiveOptions;
    if(id==='mode'&&effective&&next.mode!==effective.mode&&nativeRunChangeBlocked(this.directory,this.sid))throw modeBlocked(effective,before);
-   const nativeNotice=id==='effort'?await setThinkingOption.call({config:{model:before.model},activeForegroundTurnId:b?.state==='running'?'pending-next-message':undefined},value):undefined;
+   const nativeNotice=id==='effort'?await setThinkingOption.call({// Managed launches apply pending options at the next message and own no SDK query.
+    config:{model:before.model,thinkingOptionId:before.effort,providerOptions:{}},
+    independentUltracode:false, pushEvent(){}, applyEffortToRunningQuery(){return false;},
+    activeForegroundTurnId:b?.state==='running'?'pending-next-message':undefined},value):undefined;
    const intent={...this.intent,pendingOptions:next,optionsRevision:randomUUID()};
    if(this.committed&&!this.unbound)await this.writeIntent(intent);else this.intent=intent;
    this.options=next;return {b,nativeNotice};

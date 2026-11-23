@@ -126,12 +126,13 @@ const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd
 const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),startupLog));
 await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log:startupLog});
 let nativeTextPromptId=null;
-const send=message=>{if(message.id===nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))nativeTextPromptId=null;process.stdout.write(JSON.stringify(message)+'\n');log('out',acpSummary(message));};
+const acpFrame=message=>JSON.stringify(message).replaceAll('\u2028','\\u2028').replaceAll('\u2029','\\u2029')+'\n';
+const send=message=>{if(message.id===nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))nativeTextPromptId=null;process.stdout.write(acpFrame(message));log('out',acpSummary(message));};
 let transportClosed=false;
 const displayNotice=(messageId,value)=>new Promise((resolve,reject)=>{
  if(transportClosed||process.stdout.destroyed){reject(Error('ACP transport closed'));return;}
  const message={jsonrpc:'2.0',method:'session/update',params:{sessionId,update:{sessionUpdate:'agent_message_chunk',messageId,content:{type:'text',text:value}}}};
- process.stdout.write(JSON.stringify(message)+'\n',error=>{if(error)reject(error);else{log('out',acpSummary(message));resolve();}});
+ process.stdout.write(acpFrame(message),error=>{if(error)reject(error);else{log('out',acpSummary(message));resolve();}});
 });
 process.stdout.on('error',error=>{transportClosed=true;currentPrompt?.controller.abort();log('transport-error',{error:String(error)});});
 const result=(id,value)=>send({jsonrpc:'2.0',id,result:value});
