@@ -89,7 +89,7 @@ test('ACP bridge initialize echoes a separator-bearing id in one escaped frame',
   const directory=temp(t);
   const result=spawnSync(process.execPath,[path.join(stage,'bridge.mjs'),'--terminal-chat-direct-mcp'],{
     env:{...process.env,TERMINAL_CHAT_PASEO_CONFIG:path.join(directory,'config.json'),TERMINAL_CHAT_LOG_DIR:directory},
-    input:JSON.stringify({jsonrpc:'2.0',id:sample,method:'initialize'})+'\n',encoding:'utf8',timeout:15000,windowsHide:true});
+    input:JSON.stringify({jsonrpc:'2.0',id:sample,method:'initialize'}).replaceAll('\u2028','\\u2028').replaceAll('\u2029','\\u2029')+'\n',encoding:'utf8',timeout:15000,windowsHide:true});
   assert.equal(result.status,0,String(result.error??result.stderr));
   assert.equal(checkFrame(result.stdout).id,sample);
 });
