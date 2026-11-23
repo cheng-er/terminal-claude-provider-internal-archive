@@ -60,7 +60,7 @@ test('0.17.3 setter toggles coupled ultracode and preserves independent ultracod
   }
 });
 
-test('managed effort changes preserve running and idle notices',async t=>{
+test('managed effort is staged for the next message without a live SDK query and preserves running and idle notices',async t=>{
   const directory=temp(t), bridge=new ManagedBridge({directory,directMcp:true,log(){}});
   bridge.sid='terminal-fixture';
   const file=managedPath(directory,bridge.sid);
