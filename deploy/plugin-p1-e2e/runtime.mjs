@@ -126,7 +126,8 @@ export function createRuntime({deadline, adapter = isolation}) {
     const registered = envState(env);
     const owner = current.processes.find(row => row.pid === lock?.pid);
     const record = [registered, ...(registered?.adopted ?? [])].find(row => same(row, owner));
-    const tree = record ? isolationTree(current.processes, [owner], registered.preexistingProcesses) : [];
+    const rollback = /^e2e3-/i.test(path.basename(env.root));
+    const tree = record ? isolationTree(current.processes, [owner], registered.preexistingProcesses, {rollback}) : [];
     const listenerEvidence = classifyDaemonListeners(current.listeners, tree, env, {expectedReserved: registered?.expectedReserved});
     if (listenerEvidence.violations.length) {
       throw Object.assign(blocked('BLOCKED', 'isolated or reserved listener changed'), {evidence: listenerEvidence.violations});

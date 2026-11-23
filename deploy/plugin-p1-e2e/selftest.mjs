@@ -791,6 +791,11 @@ test('PID reuse and known exit times break isolation and inventory parent chains
   assert.equal(isChildProcess(child, oldParent), false);
   assert.deepEqual(processParents(child, new Map([[31, newParent]])), [child]);
   assert.deepEqual(keepTree({processes: [newParent, child, system, inaccessibleGrandchild]}, {drivers: [newParent]}, new Set()), [newParent]);
+  const present = {...child, createdAt: newParent.createdAt, name: 'candidate.exe'};
+  const state = {drivers: [newParent], preexistingProcesses: [{...present, name: 'other.exe'}]};
+  const sample = {processes: [newParent, present]};
+  assert.deepEqual(keepTree(sample, state, new Set()), [newParent, present]);
+  assert.deepEqual(keepTree(sample, state, new Set(), [], new Map(), {rollback: true}), [newParent]);
 });
 
 test('a management daemon lock selects a supervisor only inside the proved run tree', async () => {

@@ -382,7 +382,7 @@ export function keepTree(sample, state, seen, excluded = [], pending = new Map()
   const roots = registeredRoots(state);
   const anchor = eligible.filter(item => item.createdAt && (seen.has(identity(item)) || roots.some(root => sameProcess(item, root))));
   const preexisting = new Map((state.preexistingProcesses ?? []).map(row => [row.pid, row]));
-  const tree = isolationTree(eligible, anchor, state.preexistingProcesses);
+  const tree = isolationTree(eligible, anchor, state.preexistingProcesses, {rollback});
   for (const item of tree) seen.add(identity(item));
   const parents = new Map(tree.map(row => [row.pid, row]));
   for (const row of eligible) {
@@ -493,7 +493,7 @@ async function monitor(env) {
         [...allowedExecutables, pathNode(env.root), ...(state?.nodePath ? [state.nodePath] : [])], previousCandidates);
       const supervisor = scopedSupervisor(scope, state, lock);
       if (supervisor) {
-        const tree = isolationTree(sample.processes, [supervisor], state.preexistingProcesses);
+        const tree = isolationTree(sample.processes, [supervisor], state.preexistingProcesses, {rollback});
         const listeners = sample.tcp.filter(row => row.state === 2).map(row => ({address: row.localAddress, port: row.localPort, pid: row.pid}));
         const listenerEvidence = classifyDaemonListeners(listeners, tree, state, {
           expectedReserved: state.expectedReserved, candidatePids: result.processes.map(row => row.pid),

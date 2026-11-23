@@ -51,9 +51,14 @@ export function processParents(start, owners) {
   }
 }
 
-export function isolationTree(processes, roots, preexisting = []) {
+export function isolationTree(processes, roots, preexisting = [], {rollback = false} = {}) {
   const existing = new Map(preexisting.map(row => [row.pid, row]));
-  const eligibleProcess = row => !systemProcess(row) && !sameProcess(row, existing.get(row.pid));
+  const eligibleProcess = row => {
+    const baseline = existing.get(row.pid);
+    const name = processName(row);
+    const wasPresent = sameProcess(row, baseline) && (rollback || (name && name === processName(baseline)));
+    return !systemProcess(row) && !wasPresent;
+  };
   const tree = new Map(roots.filter(row => sameProcess(row, row) && eligibleProcess(row)).map(row => [row.pid, row]));
   const eligible = processes.filter(eligibleProcess);
   for (const parent of tree.values()) {
