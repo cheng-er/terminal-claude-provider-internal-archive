@@ -52,6 +52,8 @@ test('T2 documented operation values are accepted by migration entry', () => {
   const forward = /const\s+FORWARD_STEPS\s*=\s*Object\.freeze\(\{([\s\S]*?)\n\}\);/.exec(contract);
   assert.ok(forward, 'rollback-contract.mjs 缺少 FORWARD_STEPS');
   const steps = new Set([...forward[1].matchAll(/'([^']+)'/g)].map(match => match[1]));
+  steps.delete(acceptedMatch[1]);
+  steps.delete(acceptedMatch[2]);
   const found = new Set();
   const consider = value => { if (!steps.has(value)) found.add(value); };
   for (const section of Object.values(sections)) {
