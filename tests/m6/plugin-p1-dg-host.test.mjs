@@ -22,7 +22,7 @@ const sdk=`export const createPaseoApi=()=>{throw Error('unexpected subscription
   async close(){this.ac.abort();}
   getLastServerInfoMessage(){
     if(this.reason==='no_server_info')return null;
-    return {serverId:'dg',version:this.reason==='INVALID_VERSION'?'invalid':this.reason==='INCOMPATIBLE'?'1.0.0':'0.16.2',
+    return {serverId:'dg',version:this.reason==='INVALID_VERSION'?'invalid':this.reason==='INCOMPATIBLE'?'0.15.9':'0.16.2',
       permissions:this.reason==='MISSING_CAPABILITY'?[]:['daemon.read'],protocolVersion:this.reason==='UNKNOWN_ABI'?2:1};
   }
   async getDaemonStatus(){
