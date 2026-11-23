@@ -9,7 +9,12 @@ const identifier=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
 const stable=v=>JSON.stringify(v,(_,x)=>object(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a.localeCompare(b))):x);
 const slash=v=>v.split(path.sep).join('/');
 const reviewPins={'dist/server/server/agent/agent-storage.js':'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6','dist/server/server/atomic-file.js':'93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c','dist/server/server/agent/agent-projections.js':'b5e54ba2a754e53c62602e8d0b778925820198b38f245988b912be1f622b1a65'};
-export const MIGRATION_COMPONENT_PINS=Object.freeze({'0.16.0-beta.1':Object.freeze({...reviewPins}),'0.16.0-beta.2':Object.freeze({...reviewPins}),'0.16.1':Object.freeze({...reviewPins}),'0.16.2':Object.freeze({...reviewPins})});
+const reviewPins0173=Object.freeze({
+ 'dist/server/server/agent/agent-storage.js':'963db8135bb922734dcc43ba5c98a5a162f059074d82dfd2a63db4c86eb221f5',
+ 'dist/server/server/atomic-file.js':'93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c',
+ 'dist/server/server/agent/agent-projections.js':'62b459c1c9f8ccccad816c219d1294a981fbb830d6045373f97c4cb71afdc568'
+});
+export const MIGRATION_COMPONENT_PINS=Object.freeze({'0.16.0-beta.1':Object.freeze({...reviewPins}),'0.16.0-beta.2':Object.freeze({...reviewPins}),'0.16.1':Object.freeze({...reviewPins}),'0.16.2':Object.freeze({...reviewPins}),'0.17.3':reviewPins0173});
 const fieldClasses=new Set(['retained','expected-operation','contract-normalization','unrecognized-field-loss','unexplained-loss','unexplained-addition','unexplained-change']);
 const reviewHash=h=>h===null||typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
 function validFieldReview(r){
