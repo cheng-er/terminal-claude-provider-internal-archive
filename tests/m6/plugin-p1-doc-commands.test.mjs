@@ -6,15 +6,15 @@ import {execFileSync, spawnSync} from 'node:child_process';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const baseCommit = '3eafa3b';
-const marker = '## 插件第一期：迁移、更新、回退和维护处置';
+const heading = /^##(?:\s+\d+\.)?\s*插件第一期：迁移、更新、回退和维护处置\s*$/m;
 const docs = ['deploy/README.md', 'M6-切换手册.md'];
 const read = file => fs.readFileSync(path.join(repo, file), 'utf8');
 const buffers = Object.fromEntries(docs.map(file => [file, fs.readFileSync(path.join(repo, file))]));
 
 function newSection(file) {
   const text = buffers[file].toString('utf8');
-  const at = text.lastIndexOf(marker);
-  return at === -1 ? '' : text.slice(at);
+  const match = heading.exec(text);
+  return match ? text.slice(match.index) : '';
 }
 
 const sections = Object.fromEntries(docs.map(file => [file, newSection(file)]));
