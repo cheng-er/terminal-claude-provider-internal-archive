@@ -26,7 +26,7 @@ for (const [decision, info, rpc = status] of [
     assert.equal(events.length, 1);
     assert.equal(event, qualified ? 'host-qualified' : 'host-unqualified');
     assert.ok(Number.isInteger(fields.packages) && fields.packages > 0);
-    assert.deepEqual(fields, {decision, artifact: '0.16.2', packages: fields.packages, source: 'https://registry.npmjs.org'});
+    assert.deepEqual(fields, {decision, artifact: '0.17.3', packages: fields.packages, source: 'https://registry.npmjs.org'});
   });
 }
 
