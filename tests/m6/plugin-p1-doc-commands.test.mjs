@@ -28,7 +28,7 @@ test('T1 documented terminal-chat-deploy.ps1 phases and parameters exist', () =>
   const phases = new Set([...validate[1].matchAll(/'([^']+)'/g)].map(match => match[1]));
   const commands = [];
   for (const [file, section] of Object.entries(sections)) {
-    for (const line of section.split(/\r?\n/)) if (line.includes('terminal-chat-deploy.ps1')) commands.push({file, line});
+    for (const line of section.split(/\r?\n/)) if (/^\s*&.*terminal-chat-deploy\.ps1/.test(line)) commands.push({file, line});
   }
   assert.ok(commands.length > 0, '新增节没有调用 terminal-chat-deploy.ps1 的命令');
   for (const {file, line} of commands) {

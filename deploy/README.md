@@ -116,3 +116,92 @@ node '<工作树>\deploy\run-tests.mjs' --evidence-root '<绝对路径>\fresh-ru
 不要对 run-tests.mjs 再加 `--test`；runner 会拒绝递归调用。直接 `node --test --test-concurrency=1 deploy/deployment.test.mjs deploy/global-hooks.test.mjs deploy/rework1.test.mjs deploy/d2.test.mjs deploy/renewal.test.mjs deploy/d2-rework1.test.mjs deploy/d2-rework1-docs.test.mjs deploy/d2-rework2.test.mjs` 也可，测试 bootstrap 自行清理继承的 PASEO_*/TERMINAL_CHAT_*/CLAUDE_*；候选校验用从 `4abf9f6` 生成并随工具审核的 candidate-manifest.json（可通过 `deploy/regen-candidate-manifest.mjs` 复现），不依赖当前目录或 GIT_DIR。测试默认在 D:/CCSwitch/tmp/m6-d1 下建临时根。可通过 `M6_D1_TEST_SCRATCH` 指定本次专用的绝对 scratch 路径，runner 检查同一路径。临时根带归属标记，finally/t.after 清理全部合成私钥；删除前核实 realpath、固定父目录和随机归属标记。runner 还核结束后无新增残留根、已跟踪的旧 synthetic-evidence 未改变。默认不会覆盖任何仓库证据文件。
 
 D2 返工2补做“用过之后回退”：完整副本 daemon、3个正式 provider 的 fake 对话、后台通知、实际 PTY 中断及归档，再由工具自己停 coordinator；回退后旧 ACP 新建 fake 验证发送/接收/停止。另在真实 coordinator 日志距5MB阈值2字节时触发停止轮换，工具保持严格拒绝，再用新的显式 rollback 预览和 review hash 恢复。没有扩大日志轮换/裁剪白名单。手册已说明拒绝时两种方式暂不可用、如何重新预览，以及完整回退开始后 rollback-tls 不能恢复 applied；隐藏终端 /mcp 未验证，以 verify -Online 和实际调用为准。证据见 artifacts/m6-d2/rework2/。
+
+## 插件第一期：迁移、更新、回退和维护处置
+
+本节只讲插件第一期（`operation` 为 `migrate-plugin` 或 `update-plugin`）的操作。入口仍是 `deploy/terminal-chat-deploy.ps1`；spec 里带 `operation` 字段时，`deploy/terminal-chat-deploy.mjs:34` 会把它交给 `runMigrationPhase`，`-Phase` 只接受 `preflight`、`preview`、`apply`、`verify`、`rollback`（`deploy/plugin-migration-wiring.mjs:151`）。所有路径都在 spec 里写绝对路径（`deploy/plugin-migration.mjs:22-43`）。
+
+### 前提和迁移顺序
+
+Paseo 支持范围：`>=0.16.2 <0.17.0`（`stage/terminal-chat/paseo-plugin.json:5`）。本机 Paseo 已自动升到 0.17.3，宿主会拒载这个插件，所以现在不准做迁移；等下一期适配完成后再做。
+
+迁移固定按 preflight → preview → 审阅 → apply → verify 走，每一步用同一个 spec。`-Phase apply` 不带 `-Apply` 时只做预览（`deploy/plugin-migration-wiring.mjs:154`）。apply 必须带 `-Apply` 和本轮 `reviewHash`，否则报 `MIGRATION_REVIEW_HASH_REQUIRED`（`deploy/plugin-migration-wiring.mjs:156-159`）；hash 不是本轮预览的 64 位小写十六进制值时，apply 报 `STALE_MIGRATION_PREVIEW`（`deploy/plugin-migration.mjs:374,386`）。preflight 有阻断项时，preview 报 `MIGRATION_PREFLIGHT_REQUIRED`（`deploy/plugin-migration.mjs:244`）。
+
+手工乱序先跑 verify 会失败：没有已应用的迁移事务时 verify 报 `MIGRATION_NOT_APPLIED`（`deploy/plugin-migration.mjs:416`）。这不是坏了，按上面的顺序重来。
+
+```powershell
+& '<本工作树>\deploy\terminal-chat-deploy.ps1' -Phase preflight -Spec '<绝对路径>\spec.json' -Node 'C:\Program Files\nodejs\node.exe'
+& '<本工作树>\deploy\terminal-chat-deploy.ps1' -Phase preview -Spec '<绝对路径>\spec.json' -Node 'C:\Program Files\nodejs\node.exe'
+# 人工审阅 <绝对路径>\evidence\migration-preview.json，逐字复制本轮 reviewHash。
+& '<本工作树>\deploy\terminal-chat-deploy.ps1' -Phase apply -Apply -ReviewHash '<preview.reviewHash>' -Spec '<绝对路径>\spec.json' -Node 'C:\Program Files\nodejs\node.exe'
+& '<本工作树>\deploy\terminal-chat-deploy.ps1' -Phase verify -Spec '<绝对路径>\spec.json' -Node 'C:\Program Files\nodejs\node.exe'
+```
+
+`operation` 在 spec 里写 `migrate-plugin` 表示第一次从 r7b 迁移，写 `update-plugin` 表示后续换版本（`deploy/plugin-migration.mjs:14,30`）。
+
+### Claude CLI 锁定
+
+插件第一期锁定 Claude CLI 2.1.330。spec 的 `claudeMinVersion` 必须是三段版本号（`deploy/engine.mjs:74`），且 `reviewedCli` 里的受审描述必须和当前 CLI 一致，否则报 `CLI_PIN_REVIEW_CHANGED`（`deploy/engine.mjs:142`）。CLI 自动升级以后，先重跑锚点核对，退出码 0 才准部署；不过就停下，等适配：
+
+```powershell
+node '<绝对路径>\runs\cli-probe-2.1.330\verify-anchors.mjs'
+```
+
+这条命令读同目录的 `anchors.json`，逐条比对安装的 2.1.330 CLI 字节偏移，失败时退出 1（`runs\cli-probe-2.1.330\verify-anchors.mjs:31`；命令来源 `R0-任务单.md:63`）。不要拿旧版本的锚点核对结果当新版本通过。
+
+### 迁移前的维护处置
+
+preflight 会在子进程里重新分类维护数据（`deploy/plugin-migration.mjs:125-129`，`deploy/plugin-migration-classify-child.mjs:1-5`）。只要有一条的 `disposition` 不是 `record-only`，preflight 就报 `MAINTENANCE_DATA_BLOCKING`，`detail` 里带各类计数（`deploy/plugin-migration.mjs:128`；`deploy/maintenance/index.mjs:24-25`）。常见阻断类：
+
+- `MANAGED_RUNNING`：还在活动的 managed 会话（`deploy/maintenance/registry-classes.mjs:197-214`）。
+- `MANAGED_START_FAILED`：启动失败的 managed 记录（`deploy/maintenance/registry-classes.mjs:216-233`）。
+- `MANAGED_RECOVERY_MISSING`：恢复信息缺失的 managed 记录（`deploy/maintenance/registry-classes.mjs:235-252`）。
+- `MANAGED_OTHER_STATE`、`ARCHIVED_WHILE_STARTING`：其他 managed 异常状态（`deploy/maintenance/registry-classes.mjs:254-271,348-367`）。
+- `RUN_NOT_ENDED`：run 文件没有写 `ended`，且无法确认进程已退出（`deploy/maintenance/registry-classes.mjs:273-291`）。
+- `RUN_REGISTRATION_MISSING`、`ORPHAN_AGENT`：登记缺失或孤儿 agent（`deploy/maintenance/registry-classes.mjs:293-309,331-346`）。
+- `REPLAY_UNVERIFIED`、`LEGACY_TAKEOVER_PENDING`：无法核实的重放和未完成的接管（`deploy/maintenance/registry-classes.mjs:369-402`）。
+- `DELIVERY_UNSETTLED`：投递账本没有结清（`deploy/maintenance/aux-classes.mjs:226-244`）。
+
+维护处置目前没有命令行入口。`deploy/maintenance/dispose.mjs` 只导出两个函数：`disposePreview({registry, agentsRoot})`（`:392`）先重新分类并给出 `reviewHash`；`disposeApply({registry, agentsRoot, reviewHash, backupDir, journalFile})`（`:602`）按这个 hash 执行。`registry` 和 `agentsRoot` 必须是绝对路径（`:393`）；`backupDir`、`journalFile` 也必须是绝对路径，且不能放在前两个目录里面（`:402-406`）。apply 会重新分类，hash 不符报 `DISPOSE_REVIEW_HASH_MISMATCH`（`:509,561,611`）；数据在预览后变了报 `DISPOSE_STATE_DRIFT`（`:465,468,522,541,598`）；没有结束的 run 进程其实还活着报 `DISPOSE_RUN_PROCESS_ALIVE`（`:523`）；同一 `journalFile` 换了 hash 报 `DISPOSE_JOURNAL_CONFLICT`（`:557,607`）。
+
+上线前要补一个命令行入口；补之前由主会话按 `tests/m6/plugin-p1-ds-dispose.test.mjs` 的用法代为执行。不要自己写临时的 PowerShell 调这两个函数，避免绕过参数校验和 journal。
+
+### 更新（update-plugin）
+
+更新用同一个入口和同一组阶段：spec 的 `operation` 改为 `update-plugin`，`commit` 写新版本的 40 位提交 SHA，`remote` 写插件 git 源（`deploy/plugin-migration.mjs:37-38`）。preflight 要求现网插件是 git 安装且 remote 与 spec 一致（`:141`）；已经在目标提交时以 `PLUGIN_ALREADY_AT_COMMIT` 阻断（`:142`）。更新的步骤是 12 步，含 `update-git-plugin`（`deploy/plugin-migration-rollback-contract.mjs:14-19`）。
+
+换版本成功以后，回退不支持：只要正向事务里 `update-git-plugin` 已留下计划，回退预览就报 `ROLLBACK_UPDATE_SWITCHED_UNSUPPORTED`（`deploy/plugin-migration-rollback-contract.mjs:123`）。要回退只能在 `update-git-plugin` 还没执行前做。
+
+### 回退
+
+回退只能回到现网 r7b，或回到 update 还没换版本时的状态（`MG4-划分.md` 第一节第 4 条）。迁移后的回退会把目录插件装回 `liveDirectoryPlugin`、恢复 config、runtime、settings、投影和维护标记（`deploy/plugin-migration-rollback-contract.mjs:26-48`）；update 已经执行 `update-git-plugin` 的不支持。
+
+先预览，再执行；预览默认只读不写：
+
+```powershell
+& '<本工作树>\deploy\terminal-chat-deploy.ps1' -Phase rollback -Spec '<绝对路径>\spec.json' -Node 'C:\Program Files\nodejs\node.exe'
+# 人工审阅 <绝对路径>\evidence\migration-rollback-preview.json，逐字复制本轮 reviewHash。
+& '<本工作树>\deploy\terminal-chat-deploy.ps1' -Phase rollback -Apply -ReviewHash '<rollback-preview.reviewHash>' -Spec '<绝对路径>\spec.json' -Node 'C:\Program Files\nodejs\node.exe'
+```
+
+预览把阻断项写进 `blockers`；有阻断时退出 1，执行时再报 `ROLLBACK_PREVIEW_BLOCKED`（`deploy/plugin-migration-rollback.mjs:283-289`）。常见阻断码：`ROLLBACK_GATE_BLOCKED`（registry 不干净或有活动记录）、`MAINTENANCE_DATA_BLOCKING`、`ROLLBACK_ARTIFACT_INVALID`（回退工件哈希不符）、`ROLLBACK_DIRECTORY_PLUGIN_MISSING`（目录插件不在 `liveDirectoryPlugin`）（`:240-247`）。正向事务不存在报 `ROLLBACK_NO_TRANSACTION`（`:145`）；正向事务字节变了报 `ROLLBACK_TRANSACTION_CHANGED`（`:276`）；预览和当前事务对不上报 `STALE_ROLLBACK_PREVIEW`（`:280,289`）；journal 的 hash 不是本轮预览值报 `MIGRATION_ROLLBACK_REVIEW_MISMATCH`（`:275`）。
+
+中断以后按同一命令、同一 `reviewHash` 重跑 `-Phase rollback -Apply`；`evidence/migration-rollback.json` 里已 `done` 的动作会跳过，从 `applying` 或 `pending` 的动作续跑（`deploy/plugin-migration-rollback.mjs:337-366,384-389`）。已经 `rolled-back` 的 journal 会直接返回，不重复执行（`:344-346`）。不要手改 journal，也不要换新的 hash 续跑。
+
+### 退出码和 reviewHash
+
+`terminal-chat-deploy.ps1` 直接返回 `terminal-chat-deploy.mjs` 的退出码（`deploy/terminal-chat-deploy.ps1:21-22`）：
+
+- 0：该阶段完成（`deploy/terminal-chat-deploy.mjs:35`）。
+- 1：该阶段返回 `ok:false`，例如 preflight 有阻断项、rollback 预览有阻断项（`deploy/terminal-chat-deploy.mjs:36`）。
+- 2：命令或操作失败，例如参数不合法、apply/verify 被拒绝、回退不支持（`deploy/terminal-chat-deploy.mjs:37-43`）。
+
+`reviewHash` 必须逐字复制本轮预览输出的值；不要复用上一轮、不要自己拼。apply 中断后先看 `evidence/migration-transaction.json`：状态是 `interrupted` 时可以用同一 hash 续跑；状态是 `failed` 时再 apply 会报 `MIGRATION_FAILED_NEEDS_ROLLBACK`（`deploy/plugin-migration.mjs:308`），这时按回退处理，不要盲重试 apply。
+
+### 彩排
+
+正式操作前先在隔离环境里彩排，入口和接口见 `deploy/plugin-p1-e2e/README.md`。迁移和更新用 `node deploy/plugin-p1-e2e/e2e2-run.mjs`，回退用 `node deploy/plugin-p1-e2e/e2e3-run.mjs`，都在 Node 24 下、按 README 的正式起点和参数跑。彩排会起真实 Paseo 进程；现网有人在用时不准跑。彩排只在 `D:\CCSwitch\tmp\e2e2-<uuid>`、`D:\CCSwitch\tmp\e2e3-<uuid>` 这类隔离根里进行，不要指向现网 home、`.paseo` 或 `terminal-chat-state`。
+
+### 命令约定
+
+上面的命令都在 PowerShell 里执行；`<本工作树>`、`<绝对路径>`、`<preview.reviewHash>`、`<rollback-preview.reviewHash>` 是占位符，按本轮实际路径和输出替换。spec 和所有路径写绝对路径，不写相对路径；不要把 token、密钥、私钥或账户口令写进 spec、命令或日志。
