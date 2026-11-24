@@ -85,7 +85,14 @@ for(const row of [...cases,...extra,...review4]){
     }
     const result=run(root,rule);
     assert.equal(result.exit,expected,JSON.stringify(result.findings));
-    if(id==='S1-stub-verifier')assert.ok(result.findings.some(hit=>hit.reason==='SDK_VERIFIER_EARLY_RETURN'&&hit.line===62));
+    if(id==='S1-stub-verifier'){
+      const name='sdk-artifact.mjs';
+      const lines=fixture[name].split(/\r?\n/);
+      const line=lines.findIndex(text=>text.trimStart().startsWith('if (root) return {clientVersion:'))+1;
+      assert.ok(line>0,'missing injected early return in '+name);
+      const hits=result.findings.filter(hit=>hit.reason==='SDK_VERIFIER_EARLY_RETURN');
+      assert.deepEqual(hits.map(hit=>[hit.file,hit.line]),[[stage+name,line]]);
+    }
     if(expected)assert.ok(result.findings.some(hit=>hit.rule===rule && Object.keys(files).some(f=>hit.file===stage+f)),
       JSON.stringify(result.findings));
   });
