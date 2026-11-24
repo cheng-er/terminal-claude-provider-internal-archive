@@ -48,3 +48,18 @@ export function registerDiagnostic<const D extends DiagnosticDto>(
   if (route.kind === 'settings') host.registerSettings(route.settings);
   host.handle(route.rpc, settled);
 }
+
+export function registerReadModel<Rpc extends {readonly name: string}, Input, Context, Result>(
+  host: {handle(rpc: Rpc, callback: (input: Input, context: Context) => Promise<Result | DiagnosticDto>): void},
+  rpc: Rpc,
+  schema: {parse(value: unknown): Result},
+  handler: (input: Input, context: Context) => unknown,
+): void {
+  host.handle(rpc, async (input, context) => {
+    try {
+      return schema.parse(await handler(input, context));
+    } catch (problem) {
+      return response(classifyError(problem));
+    }
+  });
+}
