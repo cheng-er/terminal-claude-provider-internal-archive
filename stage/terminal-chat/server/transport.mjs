@@ -150,6 +150,7 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
     child.on('message',message=>{
       if(typeof message?.hostRejection!=='string')return;
       onHostQualification?.(source,message);
+      if(!message.hostRejection && Object.hasOwn(message,'qualifiedAt'))return;
       if(message.hostRejection)onHostRejection?.(message.hostRejection);
       child.send({received:true},error=>{if(error)binding.close(error);});
     });

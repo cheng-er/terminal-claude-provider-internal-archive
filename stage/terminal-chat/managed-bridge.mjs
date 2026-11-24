@@ -36,15 +36,7 @@ async function checkStartupHost(agentId,url){
  if(decision==='slow')return;
  const message=decision==='AVAILABLE'?'':hostReasons[decision];
  if(message)emitDiagnostic('PROBE_FAILED');
- if(process.connected && process.env.TERMINAL_CHAT_HOST_REPLY==='1'){
-  await new Promise((resolve,reject)=>{
-   const ack=()=>{cleanup();resolve();};
-   const lost=()=>{cleanup();reject(Error('Bridge transport closed'));};
-   const cleanup=()=>{process.off('message',ack);process.off('disconnect',lost);};
-   process.once('message',ack);process.once('disconnect',lost);
-   process.send({hostRejection:message,version:qualification?.version??null,qualifiedAt:qualification?.checkedAt??null},error=>{if(error)lost();});
-  });
- }
+ await observation.replyToHost(message,qualification);
  if(message)throw Object.assign(Error(message),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
 }
 function modeBlocked(effective,options){
