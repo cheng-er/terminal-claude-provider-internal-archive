@@ -12,7 +12,12 @@ export function overviewStatus(reasons: readonly Reason[]) {
 
 const version = z.string().max(128).regex(/^\d+\.\d+\.\d+(?:\.\d+)?(?:-[\da-zA-Z.-]+)?(?:\+[\da-zA-Z.-]+)?$/).nullable();
 const timestamp = z.number().int().nonnegative();
-export const overviewSchema = z.strictObject({
+const hostQualificationReply = z.strictObject({
+  hostRejection: z.string(),
+  version: version.optional(),
+  qualifiedAt: timestamp.nullable().optional(),
+});
+const overviewDataSchema = z.strictObject({
   status: z.enum(["ok", "attention", "unavailable"]),
   reasons: z.array(reason),
   plugin: z.strictObject({commit: z.string().regex(/^[a-f0-9]{40}$/).nullable(), installedAt: timestamp.nullable()}),
@@ -22,6 +27,7 @@ export const overviewSchema = z.strictObject({
   sessions: z.strictObject({running: z.number().int().nonnegative().nullable()}),
   checkedAt: timestamp,
 }).refine(data => data.status === overviewStatus(data.reasons));
+export const overviewSchema = Object.assign(overviewDataSchema, {hostQualificationReply});
 
 export type OverviewData = z.infer<typeof overviewSchema>;
 

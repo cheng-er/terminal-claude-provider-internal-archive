@@ -135,7 +135,7 @@ export async function readProviderCatalog(launch) {
   return reply.result;
 }
 
-export function bridgeConnector(launch, env, binding, {onHostRejection,isCapabilityProbe}={}) {
+export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQualification,isCapabilityProbe}={}) {
   let stopped=false;
   let shutdown=async()=>{};
   let forceShutdown=async()=>{};
@@ -143,16 +143,19 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,isCapabil
   let completion=Promise.resolve(observed);
   const connect=async () => {
     if(stopped)throw Error('DIRECT_MCP_BRIDGE_CLOSE_FAILED');
+    const source=Symbol();
     const child = spawn(launch.command, [...launch.args,'--terminal-chat-direct-mcp'], {env: {...launch.env, ...env, TERMINAL_CHAT_HOST_REPLY:'1'}, stdio: ['pipe', 'pipe', 'pipe', 'ipc'], windowsHide: true, detached:process.platform!=='win32'});
     const guard=process.platform==='win32' && child.pid ? pinWindowsBridge(child) : null;
     let forcing=false,drainFamily=false;
     child.on('message',message=>{
       if(typeof message?.hostRejection!=='string')return;
-      onHostRejection?.(message.hostRejection);
+      onHostQualification?.(source,message);
+      if(message.hostRejection)onHostRejection?.(message.hostRejection);
       child.send({received:true},error=>{if(error)binding.close(error);});
     });
     observed=null;
     completion=new Promise(resolve=>child.once('close',(code,signal)=>{
+      onHostQualification?.(source,null);
       observed=Object.freeze({code,signal});
       if(!forcing && !drainFamily)guard?.release();
       resolve(observed);

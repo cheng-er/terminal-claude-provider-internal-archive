@@ -11,6 +11,7 @@ import {bridgeConnector, readProviderCatalog} from './server/transport.mjs';
 import {ApprovalCards, approvalConnector} from './server/approval.mjs';
 import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
 import {registerAdminReadings} from './server/admin-readings.mjs';
+import {overviewSchema} from './shared/admin-contract.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS, PLUGIN_SHUTDOWN_MS, PLUGIN_GRACE_MS} from './shared/close-budgets.mjs';
 
@@ -84,6 +85,18 @@ async function closePhase(work: () => Promise<unknown>, budget: number, deadline
 }
 
 export default function contribute(server) {
+  const qualifications = new Map<symbol, {version: string | null; qualifiedAt: number}>();
+  function rememberQualification(bridge: symbol, message: unknown) {
+    const reply = overviewSchema.hostQualificationReply.safeParse(message);
+    if (!reply.success || reply.data.qualifiedAt == null || reply.data.version === undefined) {
+      qualifications.delete(bridge);
+      return;
+    }
+    const {version, qualifiedAt} = reply.data;
+    if (qualifiedAt >= (qualifications.get(bridge)?.qualifiedAt ?? 0)) {
+      qualifications.set(bridge, {version, qualifiedAt});
+    }
+  }
   const closingSessions = new Map();
   const activeConnections=new Set<() => Promise<void>>();
   let stopping=false;
@@ -219,7 +232,7 @@ export default function contribute(server) {
             let capabilityProbe=true;
             let hostRejection: string | undefined;
             const connector = approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
-              binding,{onHostRejection:(message:string)=>{hostRejection=message;},isCapabilityProbe:()=>capabilityProbe}), approvals);
+              binding,{onHostRejection:(message:string)=>{hostRejection=message;},onHostQualification:rememberQualification,isCapabilityProbe:()=>capabilityProbe}), approvals);
             opening.add(connector);
             let connection:ProviderConnection;
             try{connection=await runAcpProvider({...sessionOptions, connector}).connect(trustedRequest);}
@@ -343,7 +356,7 @@ export default function contribute(server) {
       receive = wrapped.receive;
       return wrapped.connection;
     },
-  }));
+  }, qualifications));
   return async () => {
     stopping=true;
     const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;

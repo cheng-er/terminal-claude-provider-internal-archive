@@ -159,10 +159,14 @@ export function collectOverview(trusted, version, available) {
     sessions:{running:readSessions(trusted)},checkedAt};
 }
 
-export function registerAdminReadings(host, resolveRuntime, provider) {
+export function registerAdminReadings(host, resolveRuntime, provider, qualifications = new Map()) {
   registerReadModel(host, overviewRpc, overviewSchema, async () => {
     const {available}=await provider.status();
-    return collectOverview(resolveRuntime(),null,available);
+    let latest;
+    for (const sample of qualifications.values()) {
+      if (!latest || sample.qualifiedAt >= latest.qualifiedAt) latest = sample;
+    }
+    return collectOverview(resolveRuntime(),latest?.version ?? null,available);
   });
   registerReadModel(host, candidateVersionRpc, candidateVersionSchema, ({selected}) => {
     const roots=resolveRuntime()?.protectedRoots;
