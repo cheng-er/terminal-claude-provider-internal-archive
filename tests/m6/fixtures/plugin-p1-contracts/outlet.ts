@@ -1,4 +1,4 @@
-import type {DiagnosticCode,DiagnosticDto,RegisterDiagnostic,RegisterReadModel} from '../../../../deploy/plugin-p1/outlet-contract.ts';
+import type {DiagnosticCode,DiagnosticDto,RegisterDiagnostic,RegisterReadModel,RegisterAction} from '../../../../deploy/plugin-p1/outlet-contract.ts';
 import {classifyError} from './classifier.ts';
 
 function response(code:DiagnosticCode):DiagnosticDto {
@@ -26,4 +26,8 @@ export const registerReadModel: RegisterReadModel = (host, rpc, schema, handler)
       return response(classifyError(problem));
     }
   });
+};
+
+export const registerAction: RegisterAction = (host, rpc, schema, handler) => {
+  registerReadModel(host, rpc, schema.output, (input, context) => handler(schema.input.parse(input), context));
 };

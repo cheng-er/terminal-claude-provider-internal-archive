@@ -63,3 +63,12 @@ export function registerReadModel<Rpc extends {readonly name: string}, Input, Co
     }
   });
 }
+
+export function registerAction<Rpc extends {readonly name: string}, Input, Context, Result>(
+  host: {handle(rpc: Rpc, callback: (input: Input, context: Context) => Promise<Result | DiagnosticDto>): void},
+  rpc: Rpc,
+  schema: {input: {parse(value: unknown): Input}; output: {parse(value: unknown): Result}},
+  handler: (input: Input, context: Context) => unknown,
+): void {
+  registerReadModel(host, rpc, schema.output, (input, context) => handler(schema.input.parse(input), context));
+}
