@@ -32,10 +32,9 @@ export function reviewedInput(input) {
       checkOrdinaryPath(source);
       const bytes = fs.readFileSync(source);
       const version = JSON.parse(bytes).admissionPin?.cliVersion;
-      const parts = /^0\.(\d{1,2})\.(\d{1,2})$/.exec(version ?? '');
-      if (!parts) throw new Error('invalid admissionPin.cliVersion');
+      if (!/^0\.\d+\.\d+$/.test(version ?? '')) throw new Error('invalid admissionPin.cliVersion');
       const relative = version === '0.16.2' ? reviewedCli :
-        reviewedCli.replace(/\.json$/, '-' + parts.slice(1).map(part => part.padStart(2, '0')).join('') + '.json');
+        reviewedCli.replace(/\.json$/, '-' + version.replaceAll('.', '') + '.json');
       return {source, version, relative, sha256: digest(bytes)};
     });
     if (new Set(copies.map(row => row.relative)).size !== copies.length || !copies.some(row => row.version === cliVersion)) {
