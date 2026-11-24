@@ -384,7 +384,7 @@
     "server/trusted-bootstrap.ts": "61c30f16b6a2d9d54ffb88e10b4c5d45cfb21752",
     "server/trusted-path.mjs": "c88b3c71cf39438bfb9dc762f64710fea67afc9d",
     "server/trusted-roots-location.js": "4d1c915e1d106851e44ebaaaeb48aafbf0d072b9",
-    "shared/admin-contract.ts": "9439dd3064b7d9bf2629f8760c5319e2bbc3d291",
+    "shared/admin-contract.ts": "2530c56dac369b2db6c1c2b0d8439d0031cd562e",
     "shared/close-budgets.mjs": "4a7d8b146321e142e7c14a113a7a4e617225aae8",
     "shared/settings-contract.ts": "766a0cf083453870b3046c516495eac2ca2a5f01",
     "streaming.mjs": "fe8a3e10caa541d3c37fa8858e57532755074804",
