@@ -97,5 +97,5 @@ test('宿主注册的 overview 在真实临时文件上执行 status 并返回�
   assert.equal(view.sessions.running,1);
   assert.equal(view.reasons.includes('PROVIDER_UNAVAILABLE'),true);
   assert.equal(JSON.stringify(view).includes('private text'),false);
-  assert.deepEqual(await registered.get('candidateVersion')({selected:'not a candidate'}), {version:null,reason:'VERSION_UNAVAILABLE'});
+  assert.deepEqual(await registered.get('settings.runtime.candidate-version')({selected:'not a candidate'}), {version:null,reason:'VERSION_UNAVAILABLE'});
 });

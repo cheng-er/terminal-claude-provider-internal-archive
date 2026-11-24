@@ -35,7 +35,7 @@ const diagnosticSchema = z.union([
   z.strictObject({code: z.literal("unknown"), message: z.literal("Unknown error")}),
 ]);
 export const candidateVersionRpc = defineRpc({
-  name:"candidateVersion",
+  name:"settings.runtime.candidate-version",
   input:z.strictObject({selected:z.string().min(1)}),
   output:z.union([candidateVersionSchema,diagnosticSchema]),
 });
