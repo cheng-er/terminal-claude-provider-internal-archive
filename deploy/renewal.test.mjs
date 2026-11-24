@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {fixture,options,repo} from './test-support.mjs';
+import {fixture,options,ownRoot,repo} from './test-support.mjs';
 import * as m from './engine.mjs';
 import * as p from './platform.mjs';
 
@@ -32,6 +32,7 @@ test('replica pin permits only reviewed root substitution in rehearsal',t=>{
   assert.equal(relocated.program,path.join(s.paseoInstallRoot,'Paseo.exe'));
   assert.equal(relocated.admissionPin.methods.close,baseline.admissionPin.methods.close);
   assert.throws(()=>m.reviewedCliFor(s,{...options,rehearsal:false}),/REHEARSAL/);
+  assert.throws(()=>m.reviewedCliFor(s,{}),/REHEARSAL/);
   const outsideRoot=ownRoot(t),outsidePaseo=path.join(outsideRoot,'outside');
   copyHost(outsidePaseo);
   assert.throws(()=>m.reviewedCliFor({...s,paseoInstallRoot:outsidePaseo},options),/REHEARSAL/);

@@ -7,8 +7,8 @@ import {pathToFileURL} from 'node:url';
 import * as engine from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {activationStepFactory} from '../../deploy/plugin-migration-activation-steps.mjs';
-import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
-import {migrationPreflight, migrationPreview} from '../../deploy/plugin-migration.mjs';
+import {LOCATOR_RELATIVE, pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
+import {migrationPreflight, migrationPreview, migrationReviewHash} from '../../deploy/plugin-migration.mjs';
 import {listReviewedVersions, resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
 import {fixture, options, ownRoot, repo} from '../../deploy/test-support.mjs';
 import {gitInstallPath, withPluginsEnabled, withoutOwnedGlobalHooks} from './plugin-p1-mg3c-world.mjs';
@@ -59,8 +59,6 @@ function setupMigrationSpec(t) {
   fs.copyFileSync(s.oldRuntime, path.join(s.registry, 'terminal-chat-runtime.json'));
   withoutOwnedGlobalHooks(s);
   withPluginsEnabled(s);
-  const rowPath = gitInstallPath(s, 'u3a');
-  fs.mkdirSync(rowPath, {recursive: true});
   Object.assign(s, {
     operation: 'update-plugin',
     commit: 'a'.repeat(40),
@@ -70,6 +68,8 @@ function setupMigrationSpec(t) {
     protectedPaths: [s.registry],
     stateRoot: s.state
   });
+  const rowPath = gitInstallPath(s, 'u3a');
+  fs.mkdirSync(rowPath, {recursive: true});
   fs.writeFileSync(s.rollbackArtifact.path, 'backup');
   const row = {
     id: 'terminal-claude-provider',
@@ -114,13 +114,45 @@ test('S6 HR gap blocks unreviewed 0.17.x host in migration preflight and preview
 test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REGISTRY_INVALID instead of IO error', async t => {
   const {s, deps, rowPath} = setupMigrationSpec(t);
   fs.cpSync(s.source, rowPath, {recursive: true});
+  const list = await deps.pluginCli.list();
+  list[0].commit = s.commit;
+  list[0].installation.currentRevision = s.commit;
+  const alignedDeps = {
+    ...deps,
+    pluginCli: {...deps.pluginCli, async list() { return structuredClone(list); }}
+  };
+  const snapshot = engine.tree(rowPath);
+  delete snapshot[LOCATOR_RELATIVE];
+  const inputs = {source: migrationReviewHash(snapshot), cli: '0'.repeat(64)};
+  const reviewHash = migrationReviewHash(inputs);
+  writeJson(path.join(s.evidence, 'migration-preview.json'), {inputs, reviewHash});
+  writeJson(path.join(s.evidence, 'migration-transaction.json'), {reviewHash, steps: []});
+
   const unreviewedHost = path.join(s.rehearsalRoot, 'unreviewed-activation-host');
   makeFakeHost(unreviewedHost, 'changed-host-exe', 'changed-host-asar');
   s.paseoInstallRoot = unreviewedHost;
 
-  const step = activationStepFactory('publish-projections', {spec: s, deps});
+  const step = activationStepFactory('publish-projections', {spec: s, deps: alignedDeps});
   const planRes = await step.plan();
   assert.deepEqual(planRes, {ok: false, code: 'REVIEWED_HOST_UNKNOWN'});
+
+  const scratchRoot = ownRoot(t);
+  const scratchDeploy = path.join(scratchRoot, 'deploy');
+  fs.mkdirSync(path.join(scratchDeploy, 'reviewed-paseo'), {recursive: true});
+  for (const ent of fs.readdirSync(path.join(repo, 'deploy'), {withFileTypes: true})) {
+    if (!ent.isFile()) continue;
+    if (ent.name.endsWith('.mjs') && !ent.name.endsWith('.test.mjs') || ent.name === 'candidate-manifest.json') {
+      fs.copyFileSync(path.join(repo, 'deploy', ent.name), path.join(scratchDeploy, ent.name));
+    }
+  }
+  fs.cpSync(path.join(repo, 'stage', 'terminal-chat'), path.join(scratchRoot, 'stage', 'terminal-chat'), {recursive: true});
+  fs.writeFileSync(path.join(scratchDeploy, 'reviewed-paseo', '0.17.4.json'), '{broken');
+  const {activationStepFactory: scratchStepFactory} = await import(
+    pathToFileURL(path.join(scratchDeploy, 'plugin-migration-activation-steps.mjs')).href + '?u3a_inv=' + Date.now()
+  );
+  s.paseoInstallRoot = 'C:\\Program Files\\Paseo';
+  const scratchStep = scratchStepFactory('publish-projections', {spec: s, deps: alignedDeps});
+  assert.deepEqual(await scratchStep.plan(), {ok: false, code: 'REVIEWED_HOST_REGISTRY_INVALID'});
 });
 
 test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0.16.2/0.17.4 entries and enforces S3/S5/S8', async t => {
@@ -150,6 +182,8 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   const synthEntry = structuredClone(entry0174);
   synthEntry.installIdentity.paseoExe.sha256 = sha(Buffer.from('synthetic-exe-1'));
   synthEntry.installIdentity.appAsar.sha256 = sha(Buffer.from('synthetic-asar-1'));
+  synthEntry.cli.admissionPin.files[0].sha256 = synthEntry.installIdentity.paseoExe.sha256;
+  synthEntry.cli.admissionPin.files[1].sha256 = synthEntry.installIdentity.appAsar.sha256;
   writeJson(path.join(regDir, '0.17.4.json'), synthEntry);
 
   assert.equal(

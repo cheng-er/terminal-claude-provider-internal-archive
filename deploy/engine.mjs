@@ -117,7 +117,7 @@ export function checkBridgeNode(s){
   const major=Number(version[1]),minor=Number(version[2]);
   return major===22&&minor>=18||major===23&&minor>=6||major>=24;
 }
-const hostParams=(s,o={})=>({paseoInstallRoot:s.paseoInstallRoot,rehearsalRoot:o.rehearsal===false?undefined:s.rehearsalRoot});
+const hostParams=(s,o={})=>({paseoInstallRoot:s.paseoInstallRoot,rehearsalRoot:o.rehearsal?s.rehearsalRoot:undefined});
 const hostOptions=(o={})=>({...(o.registryDir?{registryDir:o.registryDir}:{}),...(o.readIdentity?{readIdentity:o.readIdentity}:{})});
 export function sourceCheck(s,o={}){
   const manifest=json(bytes(path.join(import.meta.dirname,'candidate-manifest.json'))),expected=manifest.files;

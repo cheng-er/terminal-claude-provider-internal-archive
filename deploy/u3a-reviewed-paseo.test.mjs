@@ -119,14 +119,14 @@ test('S1 migrates 0.16.2 baseline cleanly, preserves reviewed-cli.json and passe
   assert.ok(versions.includes('0.17.4'));
   assert.deepEqual(versions, [...versions].sort((a, b) => a.localeCompare(b, undefined, {numeric: true})));
 
-  const root = ownRoot(t);
-  const fake0162HostDir = path.join(root, 'Paseo-0162');
+  const spec = fixture(t);
+  const fake0162HostDir = path.join(spec.rehearsalRoot, 'Paseo-0162');
   makeFakeHost(fake0162HostDir, 'old-exe', 'old-asar');
   const injectedIdentity = {
     paseoExe: {fileVersion: null, sha256: entry0162.installIdentity.paseoExe.sha256},
     appAsar: {sha256: entry0162.installIdentity.appAsar.sha256}
   };
-  const resolved = resolveReviewedHost({paseoInstallRoot: fake0162HostDir, rehearsalRoot: root}, {
+  const resolved = resolveReviewedHost({paseoInstallRoot: fake0162HostDir, rehearsalRoot: spec.rehearsalRoot}, {
     readIdentity: () => injectedIdentity
   });
   assert.equal(resolved.version, '0.16.2');
@@ -143,7 +143,6 @@ test('S1 migrates 0.16.2 baseline cleanly, preserves reviewed-cli.json and passe
   };
   const {sourceDir, deployDir} = makeScratchEngine(t, vendor0162, {'0.16.2.json': entry0162});
   const scratchEngine = await import(pathToFileURL(path.join(deployDir, 'engine.mjs')).href + '?s1=' + Date.now());
-  const spec = fixture(t);
   spec.source = sourceDir;
   spec.paseoInstallRoot = fake0162HostDir;
   writeJson(spec.reviewedCli, resolved.entry.cli);
