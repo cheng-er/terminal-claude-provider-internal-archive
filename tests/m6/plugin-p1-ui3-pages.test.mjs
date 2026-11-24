@@ -29,6 +29,43 @@ function all(node) {
 
 const theme = {colors: {foreground: '#111', foregroundMuted: '#71717a', border: '#ccc', surface1: '#fff'}};
 
+test('管理页最后一个页签打开版本组件', async () => {
+  const states = [];
+  const effects = [];
+  let index = 0;
+  const content = () => '版本资料组件';
+  const jsx = (type, props) => typeof type === 'function' ? type(props) : node(type, props);
+  const {default: AdminScreen} = load('client/admin-screen.tsx', {
+    react: {
+      useState(initial) {
+        const slot = index++;
+        if (!Object.hasOwn(states, slot)) states[slot] = typeof initial === 'function' ? initial() : initial;
+        return [states[slot], value => {states[slot] = typeof value === 'function' ? value(states[slot]) : value;}];
+      },
+      useEffect: effect => {effects.push(effect);},
+      useRef: value => ({current: value}),
+      useCallback: callback => callback,
+    },
+    'react/jsx-runtime': {jsx, jsxs: jsx},
+    'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
+    '@getpaseo/plugin/client': {useRpc: () => async () => ({})},
+    '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
+    './versions-tab': {default: content},
+  });
+  const show = () => {
+    index = 0;
+    effects.length = 0;
+    return all(AdminScreen({theme, layout: {compact: true}}));
+  };
+  const tabs = show().filter(item => item.accessibilityRole === 'tab');
+  assert.equal(tabs.at(-1).children.children, '版本与备份');
+  tabs.at(-1).onPress();
+  show();
+  effects.at(-1)();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(show().includes('版本资料组件'));
+});
+
 test('版本卡片显示本地日期、短提交号、当天与往日安装文案和三种退回提示', () => {
   let model;
   const {default: VersionsTab} = load('client/versions-tab.tsx', {
