@@ -96,19 +96,6 @@ export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
 
   const styles = useMemo(
     () => ({
-      screen: {
-        flex: 1,
-        backgroundColor: theme.colors.surface0,
-      },
-      content: {
-        padding: layout.compact ? 16 : 24,
-        gap: layout.compact ? 12 : 16,
-      },
-      title: {
-        color: theme.colors.foreground,
-        fontSize: layout.compact ? 20 : 24,
-        fontWeight: "600" as const,
-      },
       sectionTitle: {
         color: theme.colors.foreground,
         fontSize: layout.compact ? 15 : 16,
@@ -152,12 +139,6 @@ export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
         paddingVertical: 4,
         borderBottomColor: theme.colors.border,
         borderBottomWidth: 1,
-      },
-      rowValue: {
-        color: theme.colors.foreground,
-        fontSize: 12,
-        flexShrink: 1,
-        textAlign: "right" as const,
       },
       button: {
         backgroundColor: theme.colors.accent,

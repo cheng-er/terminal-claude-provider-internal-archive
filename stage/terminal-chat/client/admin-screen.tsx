@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from "react";
-import {Pressable, ScrollView, Text, View} from "react-native";
+import {Image, Pressable, ScrollView, Text, View} from "react-native";
 import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
-import {Icon} from "@getpaseo/plugin/client/ui";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {adminIcon} from "./admin-icon";
 import SettingsScreen from "./settings-screen";
@@ -12,6 +11,7 @@ type PageProps = PluginSurfaceProps & {
   reload: () => void;
   now: number;
 };
+const headerIcon = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(adminIcon.svg.replaceAll("currentColor", "#a64f35"));
 const labels = {ok: "运行正常", attention: "需要留意", unavailable: "暂时不可用"};
 const colors = {ok: "#1b6340", attention: "#855500", unavailable: "#a73532"};
 const backgrounds = {ok: "#ecf6f0", attention: "#fff6dc", unavailable: "#fff0ed"};
@@ -98,7 +98,7 @@ export default function AdminScreen(props: PluginSurfaceProps) {
   const status = data?.status ?? "unavailable";
   return <ScrollView style={{flex:1, backgroundColor:theme.colors.surface0}} contentContainerStyle={{maxWidth: 920, width: "100%", padding: layout.compact ? 16 : 32, gap: 22}}>
     <View style={{flexDirection:"row", gap:14, alignItems:"center", flexWrap:"wrap"}}>
-      <View style={{backgroundColor:"#f4efe6", borderRadius:10, padding:5}}><Icon icon={adminIcon} size={34} color="#a64f35"/></View>
+      <View style={{backgroundColor:"#f4efe6", borderRadius:10, padding:5}}><Image accessibilityLabel="终端 Claude" source={{uri: headerIcon}} style={{width:34,height:34}}/></View>
       <View style={{flexGrow:1, gap:3}}><Text style={{color:theme.colors.foreground, fontWeight:"600", fontSize:20}}>终端 Claude</Text>
         <Text style={{color:theme.colors.foregroundMuted, fontSize:13}}>在 Paseo 里使用原版 Claude 终端</Text></View>
       {data || !busy ? <View style={{backgroundColor:backgrounds[status], paddingHorizontal:10, paddingVertical:4, borderRadius:18}}>
