@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {readAsarFile} from '../stage/terminal-chat/managed-contract.mjs';
 import {captureNativeCliPin} from '../stage/terminal-chat/native-cli-admission.mjs';
 import {cliCheck} from './engine.mjs';
-import {fail} from './platform.mjs';
+import {canonicalPath, fail} from './platform.mjs';
 import {
   DEFAULT_REGISTRY_DIR,
   REVIEWED_BY,
@@ -21,10 +21,54 @@ const MODEL_MANIFEST_ENTRY = 'node_modules/@getpaseo/server/dist/server/server/a
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
-const inside = (root, file) => {
-  const rel = path.relative(path.resolve(root), path.resolve(file));
-  return rel === '' || rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+const insideOrEqual = (root, target) => {
+  const base = canonicalPath(root);
+  const child = canonicalPath(target);
+  return child === base || child.startsWith(base + '\\');
 };
+
+function realPathOf(file) {
+  try {
+    return fs.realpathSync.native(file);
+  } catch {
+    return path.resolve(file);
+  }
+}
+
+function assertSafeOutputPath(targetOut, registryDir = DEFAULT_REGISTRY_DIR) {
+  const resolvedOut = path.resolve(targetOut);
+  const resolvedReg = path.resolve(registryDir);
+  const realReg = realPathOf(resolvedReg);
+  if (insideOrEqual(resolvedReg, resolvedOut) || insideOrEqual(realReg, resolvedOut)) {
+    fail('REVIEW_OUTPUT_IN_REGISTRY_FORBIDDEN');
+  }
+  let probe = resolvedOut;
+  const tail = [];
+  while (true) {
+    const stat = fs.lstatSync(probe, {throwIfNoEntry: false});
+    if (stat) {
+      const realProbe = realPathOf(probe);
+      const effective = tail.length ? path.join(realProbe, ...tail.slice().reverse()) : realProbe;
+      if (insideOrEqual(resolvedReg, effective) || insideOrEqual(realReg, effective)) {
+        fail('REVIEW_OUTPUT_IN_REGISTRY_FORBIDDEN');
+      }
+      if (stat.isSymbolicLink() || stat.isFile() && stat.nlink !== 1) {
+        fail('LINK_FORBIDDEN');
+      }
+      if (tail.length === 0) {
+        if (!stat.isFile()) fail('NON_REGULAR_FILE');
+      } else if (!stat.isDirectory()) {
+        fail('NON_REGULAR_FILE');
+      }
+      break;
+    }
+    const parent = path.dirname(probe);
+    if (parent === probe) break;
+    tail.push(path.basename(probe));
+    probe = parent;
+  }
+  noLinks(resolvedOut);
+}
 
 function printHelp() {
   process.stdout.write(
@@ -87,6 +131,10 @@ export async function generateReviewedHostDraft({
 } = {}) {
   if (process.versions.electron) fail('NATIVE_CLI_CAPTURE_REQUIRES_SYSTEM_NODE');
   if (typeof installRoot !== 'string' || !path.isAbsolute(installRoot)) fail('INVALID_INSTALL_ROOT');
+  if (outPath !== null) {
+    if (typeof outPath !== 'string' || !outPath.trim() || outPath.includes('\0')) fail('INVALID_ARGUMENTS');
+    assertSafeOutputPath(outPath);
+  }
 
   const resolvedInstall = path.resolve(installRoot);
   const resolvedSource = path.resolve(sourceRoot);
@@ -99,7 +147,7 @@ export async function generateReviewedHostDraft({
   if (!version) fail('REVIEW_PACKAGE_VERSION_UNAVAILABLE');
 
   const targetOut = path.resolve(outPath ?? path.join(os.tmpdir(), `paseo-review-${version}.json`));
-  if (inside(DEFAULT_REGISTRY_DIR, targetOut)) fail('REVIEW_OUTPUT_IN_REGISTRY_FORBIDDEN');
+  assertSafeOutputPath(targetOut);
 
   const program = path.join(resolvedInstall, 'Paseo.exe');
   const runner = path.join(resolvedInstall, 'resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js');
@@ -144,6 +192,7 @@ export async function generateReviewedHostDraft({
   validateRegistryEntry(entry, version);
 
   const bytes = Buffer.from(JSON.stringify(entry, null, 2) + '\n', 'utf8');
+  assertSafeOutputPath(targetOut);
   fs.mkdirSync(path.dirname(targetOut), {recursive: true});
   noLinks(targetOut);
   fs.writeFileSync(targetOut, bytes);

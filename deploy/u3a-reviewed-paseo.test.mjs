@@ -440,3 +440,80 @@ test('R2 rejects rehearsal escape via dotdot and mixed-case drive before reading
   assert.equal(positive.version, '0.17.4');
   assert.equal(canonicalPath(positive.entry.cli.program), canonicalPath(path.join(insideHost, 'Paseo.exe')));
 });
+
+test('R3 rejects output path through junction to registry copy without creating directories or corrupting registry', t => {
+  const root = ownRoot(t);
+  const scratchDeploy = path.join(root, 'deploy');
+  const scratchSource = path.join(root, 'stage', 'terminal-chat');
+  const scratchRegDir = path.join(scratchDeploy, 'reviewed-paseo');
+  fs.mkdirSync(scratchRegDir, {recursive: true});
+  for (const ent of fs.readdirSync(path.join(repo, 'deploy'), {withFileTypes: true})) {
+    if (!ent.isFile()) continue;
+    if (ent.name.endsWith('.mjs') && !ent.name.endsWith('.test.mjs') || ent.name === 'candidate-manifest.json') {
+      fs.copyFileSync(path.join(repo, 'deploy', ent.name), path.join(scratchDeploy, ent.name));
+    }
+  }
+  for (const ent of fs.readdirSync(path.join(repo, 'deploy', 'reviewed-paseo'), {withFileTypes: true})) {
+    if (ent.isFile()) {
+      fs.copyFileSync(path.join(repo, 'deploy', 'reviewed-paseo', ent.name), path.join(scratchRegDir, ent.name));
+    }
+  }
+  fs.cpSync(path.join(repo, 'stage', 'terminal-chat'), scratchSource, {recursive: true});
+
+  const snapshotTree = dir => {
+    const out = [];
+    const walk = cur => {
+      for (const ent of fs.readdirSync(cur, {withFileTypes: true}).sort((a, b) => a.name.localeCompare(b.name))) {
+        const full = path.join(cur, ent.name);
+        const rel = path.relative(dir, full).split(path.sep).join('/');
+        if (ent.isDirectory()) {
+          out.push([rel, 'dir']);
+          walk(full);
+        } else {
+          out.push([rel, sha(fs.readFileSync(full))]);
+        }
+      }
+    };
+    walk(dir);
+    return out;
+  };
+
+  const beforeReg = snapshotTree(scratchRegDir);
+  assert.ok(beforeReg.some(([rel]) => rel === '0.16.2.json'));
+  assert.ok(beforeReg.some(([rel]) => rel === '0.17.4.json'));
+
+  const regJunction = path.join(root, 'reg-junction');
+  const otherDir = path.join(root, 'other-dir');
+  const otherJunction = path.join(root, 'other-junction');
+  fs.mkdirSync(otherDir, {recursive: true});
+  fs.symlinkSync(scratchRegDir, regJunction, 'junction');
+  fs.symlinkSync(otherDir, otherJunction, 'junction');
+
+  const scratchCli = path.join(scratchDeploy, 'review-paseo-version.mjs');
+  try {
+    const viaRegJunction = spawnSync(
+      process.execPath,
+      [scratchCli, '--install', realInstall, '--out', path.join(regJunction, 'injected-sub', '0.17.4.json'), '--source', scratchSource],
+      {encoding: 'utf8', windowsHide: true}
+    );
+    assert.notEqual(viaRegJunction.status, 0);
+    assert.deepEqual(snapshotTree(scratchRegDir), beforeReg);
+    assert.deepEqual(listReviewedVersions({registryDir: scratchRegDir}), ['0.16.2', '0.17.4']);
+    assert.match(viaRegJunction.stderr, /REVIEW_OUTPUT_IN_REGISTRY_FORBIDDEN/);
+
+    const viaOtherJunction = spawnSync(
+      process.execPath,
+      [scratchCli, '--install', realInstall, '--out', path.join(otherJunction, 'nested-sub', '0.17.4.json'), '--source', scratchSource],
+      {encoding: 'utf8', windowsHide: true}
+    );
+    assert.notEqual(viaOtherJunction.status, 0);
+    assert.match(viaOtherJunction.stderr, /LINK_FORBIDDEN/);
+    assert.deepEqual(fs.readdirSync(otherDir), []);
+  } finally {
+    for (const j of [regJunction, otherJunction]) {
+      if (fs.lstatSync(j, {throwIfNoEntry: false})) {
+        try { fs.unlinkSync(j); } catch { fs.rmdirSync(j); }
+      }
+    }
+  }
+});
