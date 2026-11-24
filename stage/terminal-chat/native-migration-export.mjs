@@ -14,7 +14,12 @@ const reviewPins0173=Object.freeze({
  'dist/server/server/atomic-file.js':'93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c',
  'dist/server/server/agent/agent-projections.js':'62b459c1c9f8ccccad816c219d1294a981fbb830d6045373f97c4cb71afdc568'
 });
-export const MIGRATION_COMPONENT_PINS=Object.freeze({'0.16.0-beta.1':Object.freeze({...reviewPins}),'0.16.0-beta.2':Object.freeze({...reviewPins}),'0.16.1':Object.freeze({...reviewPins}),'0.16.2':Object.freeze({...reviewPins}),'0.17.3':reviewPins0173});
+const reviewPins0174=Object.freeze({
+ 'dist/server/server/agent/agent-storage.js':'e554d3932434d1b88142d032ef90a7629891d314d34b28fbc5e95da20f2722b5',
+ 'dist/server/server/atomic-file.js':'93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c',
+ 'dist/server/server/agent/agent-projections.js':'62b459c1c9f8ccccad816c219d1294a981fbb830d6045373f97c4cb71afdc568'
+});
+export const MIGRATION_COMPONENT_PINS=Object.freeze({'0.16.0-beta.1':Object.freeze({...reviewPins}),'0.16.0-beta.2':Object.freeze({...reviewPins}),'0.16.1':Object.freeze({...reviewPins}),'0.16.2':Object.freeze({...reviewPins}),'0.17.3':reviewPins0173,'0.17.4':reviewPins0174});
 const fieldClasses=new Set(['retained','expected-operation','contract-normalization','unrecognized-field-loss','unexplained-loss','unexplained-addition','unexplained-change']);
 const reviewHash=h=>h===null||typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
 function validFieldReview(r){
