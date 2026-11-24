@@ -63,7 +63,7 @@ test('失效租约、归档记录和最低版本均按现有记录判断', async
   assert.equal(result.status,'unavailable');
   assert.deepEqual(new Set(result.reasons),new Set(['CLAUDE_UNUSABLE','SERVICE_DOWN','PROVIDER_UNAVAILABLE','PASEO_UNTESTED']));
   assert.deepEqual(result.sessions,{running:0});
-  assert.deepEqual(result.service,{running:false,since:null});
+  assert.deepEqual(result.service,{running:null,since:null});
   assert.deepEqual(result.plugin,{commit:null,installedAt:null});
   assert.equal(result.paseo.version,null);
   assert.deepEqual(fs.readFileSync(trusted.runtimeFile),before);
@@ -98,4 +98,40 @@ test('宿主注册的 overview 在真实临时文件上执行 status 并返回�
   assert.equal(view.reasons.includes('PROVIDER_UNAVAILABLE'),true);
   assert.equal(JSON.stringify(view).includes('private text'),false);
   assert.deepEqual(await registered.get('settings.runtime.candidate-version')({selected:'not a candidate'}), {version:null,reason:'VERSION_UNAVAILABLE'});
+});
+
+test('后台仅在确认锁缺失时为停机，读取异常与损坏均为未知', async t => {
+  const {collectOverview} = await readings();
+  const {registry,trusted} = fixture(t);
+  const lock = path.join(registry,'coordinator.lock');
+  const service = () => collectOverview(trusted,null,true).service;
+  fs.unlinkSync(lock);
+  assert.deepEqual(service(),{running:false,since:null});
+  fs.mkdirSync(lock);
+  assert.deepEqual(service(),{running:null,since:null});
+  fs.rmdirSync(lock);
+  fs.writeFileSync(lock,'invalid');
+  assert.deepEqual(service(),{running:null,since:null});
+  fs.unlinkSync(lock);
+  assert.deepEqual(collectOverview({...trusted,registry:path.join(registry,'absent')},null,true).service,{running:null,since:null});
+});
+
+test('版本门以只读快照记录最后一次判定，仅在判定时读取宿主', async () => {
+  const {qualifyHost,lastHostQualification} = await import('../../stage/terminal-chat/runtime/host-version-gate.ts?ui1-readings');
+  assert.equal(lastHostQualification(),null);
+  let reads = 0;
+  const client = {
+    getLastServerInfoMessage(){reads++;return {version:'0.17.4',serverId:'local',permissions:['daemon.read'],protocolVersion:1};},
+    async getDaemonStatus(){return {serverId:'local'};},
+  };
+  const decision = await qualifyHost(client);
+  const snapshot = lastHostQualification();
+  assert.equal(snapshot.decision,decision);
+  assert.equal(snapshot.version,'0.17.4');
+  assert.ok(Number.isSafeInteger(snapshot.checkedAt));
+  assert.ok(Object.isFrozen(snapshot));
+  assert.equal(reads,1);
+  await qualifyHost({...client,getLastServerInfoMessage(){return null;}});
+  assert.equal(lastHostQualification().version,null);
+  assert.equal(lastHostQualification().decision,'no_server_info');
 });
