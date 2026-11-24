@@ -8,6 +8,7 @@ import test from 'node:test';
 
 const product=new URL('../../stage/terminal-chat/',import.meta.url);
 const deps=createRequire(new URL('../../deploy/plugin-p1/package.json',import.meta.url));
+const packages=new Map(['@getpaseo/plugin','zod','@getpaseo/plugin/server/provider'].map(key=>[key,pathToFileURL(deps.resolve(key)).href]));
 const acp=`export const runAcpProvider=({connector})=>({async connect(){
   const stream=await connector(), reader=stream.readable.getReader(), writer=stream.writable.getWriter();
   return {onEvent(){return ()=>{};},async send(input){
@@ -18,8 +19,7 @@ const acp=`export const runAcpProvider=({connector})=>({async connect(){
 }});`;
 let trusted;
 const hooks=registerHooks({resolve(key,context,next) {
-  if(['@getpaseo/plugin','zod','@getpaseo/plugin/server/provider'].includes(key))
-    return {url:pathToFileURL(deps.resolve(key)).href,shortCircuit:true};
+  if(packages.has(key)) return {url:packages.get(key),shortCircuit:true};
   const stubs={
     '@getpaseo/plugin/server/acp':acp,
     './server/host-settings':'export function registerHostSettings(){}',
