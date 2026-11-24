@@ -2,15 +2,21 @@ import fs from 'node:fs';
 import childProcess from 'node:child_process';
 import { register, syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 function denyPath(value, cwd = process.cwd()) {
   if (value instanceof URL) value = value.href;
   if (Buffer.isBuffer(value)) value = value.toString();
   if (typeof value !== 'string') return;
 
-  const decoded = value.replace(/%20/gi, ' ').replace(/%2f/gi, '/').replace(/%5c/gi, '\\');
+  let decoded = value;
+  if (/^file:/i.test(value)) {
+    try { decoded = fileURLToPath(value, { windows: true }); }
+    catch { return; }
+  } else {
+    decoded = value.replace(/%20/gi, ' ');
+  }
   const windows = decoded.replace(/\//g, '\\')
-    .replace(/^file:\\{2,}(?:localhost\\)?/i, '')
     .replace(/^\\+(?=[a-z]:)/i, '')
     .replace(/^\\\\\?\\(?=[a-z]:)/i, '');
   const candidate = path.win32.resolve(cwd, windows).toLowerCase();
@@ -70,6 +76,7 @@ syncBuiltinESMExports();
 
 const hook = [
   "import path from 'node:path';",
+  "import { fileURLToPath } from 'node:url';",
   'const denyPath = ' + denyPath.toString() + ';',
   'export async function resolve(specifier, context, nextResolve) {',
   '  denyPath(specifier);',
