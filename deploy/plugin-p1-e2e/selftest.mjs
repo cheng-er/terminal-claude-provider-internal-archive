@@ -6,6 +6,9 @@ import {createHash, randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {execFileSync} from 'node:child_process';
 
+const root = 'D:\\CCSwitch\\tmp\\e2e2-6cf0c5fa-1663-47f5-838f-de54b56034fa';
+const under = (...parts) => path.win32.join(root, ...parts);
+
 test('E1 reviewed input requires a full revision and a selected description', async () => {
   const {reviewedInput} = await import('./world.mjs');
   assert.throws(() => reviewedInput(), {code: 'NEEDS_CONTEXT'});
@@ -343,8 +346,6 @@ test('HS counts one miss per invocation and DG reports nearest-rank timing stati
     estimatedHost: {p50: 3, p95: 4, max: 4}, daemonWaitFraction: 0.3, method: 'paired-sample-subtraction'});
 });
 
-const root = 'D:\\CCSwitch\\tmp\\e2e2-6cf0c5fa-1663-47f5-838f-de54b56034fa';
-const under = (...parts) => path.win32.join(root, ...parts);
 const home = under('home');
 const official = 'C:\\Program Files\\Paseo';
 const env = {root, home};
