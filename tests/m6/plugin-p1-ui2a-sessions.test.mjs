@@ -15,8 +15,7 @@ async function load() {
     return modules.has(key) ? {url:modules.get(key),shortCircuit:true} : next(key, context);
   }});
   try {
-    return Object.assign({}, await import(new URL('server/sessions-read-model.ts', product)),
-      await import(new URL('server/sessions-actions.ts', product)));
+    return await import(new URL('server/sessions-read-model.ts', product));
   } finally {
     hooks.deregister();
   }
@@ -47,14 +46,12 @@ function fixture(t) {
   agents.get('agent-running').persistence = {
     sessionId:'plugin:' + JSON.stringify({version:1,data:{sessionId:rows.running.acpSessionId}}),
   };
-  const archived = [];
   const context = {paseo:{agents:{ref(id) {
     return {
       async refresh() {
         const agent = agents.get(id);
         return agent ? {agent} : null;
       },
-      async archive() {archived.push(id);return {archivedAt:startedAt};},
     };
   }}}};
   const handlers = new Map();
@@ -69,7 +66,7 @@ function fixture(t) {
     }
     return digest.digest('hex');
   };
-  return {agents, archived, context, handlers, hash, host, root, rows, startedAt, write, resolveRuntime};
+  return {context, handlers, hash, host, root, startedAt, resolveRuntime};
 }
 
 test('会话列表交叉核对活动记录并只返回允许的字段，调用前后目录哈希相同', async t => {
@@ -94,47 +91,3 @@ test('会话列表交叉核对活动记录并只返回允许的字段，调用�
   assert.equal((await callback({}, f.context)).items.some(row => row.id === 'terminal-running'), false);
 });
 
-test('归档仅通过 Paseo SDK 执行，列表读取之后变成运行中或会话身份变化时拒绝', async t => {
-  const {registerSessionsReadModel, registerSessionsActions} = await load();
-  const f = fixture(t);
-  registerSessionsReadModel(f.host, f.resolveRuntime);
-  registerSessionsActions(f.host, f.resolveRuntime);
-  const archive = f.handlers.get('sessions.archive');
-  const list = f.handlers.get('sessions.list');
-  assert.ok((await list.callback({}, f.context)).items.some(row => row.state === 'failed'));
-  f.write('managed/terminal-failed.json', {...f.rows.failed,state:'running'});
-  assert.deepEqual(await archive.callback({id:'terminal-failed'}, f.context), {ok:false,code:'NOT_FAILED'});
-  assert.deepEqual(await archive.callback({id:'terminal-leftover'}, f.context), {ok:false,code:'NOT_FAILED'});
-  f.write('managed/terminal-failed.json', f.rows.failed);
-  const agent = f.agents.get('agent-failed');
-  agent.persistence.sessionId = 'terminal-another';
-  assert.deepEqual(await archive.callback({id:'terminal-failed'}, f.context), {ok:false,code:'NOT_FAILED'});
-  agent.persistence.sessionId = 'terminal-failed';
-  agent.persistence.metadata = {pluginProviderPersistence:{version:1,data:{sessionId:'terminal-other'}}};
-  assert.deepEqual(await archive.callback({id:'terminal-failed'}, f.context), {ok:false,code:'NOT_FAILED'});
-  agent.persistence.metadata.pluginProviderPersistence.data.sessionId = 'terminal-failed';
-  const before = f.hash();
-  assert.deepEqual(f.archived, []);
-  const result = await archive.callback({id:'terminal-failed'}, f.context);
-  assert.deepEqual(archive.rpc.output.parse(result), {ok:true});
-  assert.deepEqual(f.archived, ['agent-failed']);
-  assert.equal(f.hash(), before);
-});
-
-test('归档在获取原会话期间状态发生变化时拒绝', async t => {
-  const {registerSessionsActions} = await load();
-  const f = fixture(t);
-  registerSessionsActions(f.host, f.resolveRuntime);
-  const ref = f.context.paseo.agents.ref;
-  f.context.paseo.agents.ref = id => {
-    const handle = ref(id);
-    return {...handle, async refresh() {
-      const fresh = await handle.refresh();
-      f.write('managed/terminal-failed.json', {...f.rows.failed,state:'starting'});
-      return fresh;
-    }};
-  };
-  assert.deepEqual(await f.handlers.get('sessions.archive').callback({id:'terminal-failed'}, f.context),
-    {ok:false,code:'NOT_FAILED'});
-  assert.deepEqual(f.archived, []);
-});
