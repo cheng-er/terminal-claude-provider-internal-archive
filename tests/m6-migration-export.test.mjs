@@ -4,24 +4,39 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {register} from '../stage/terminal-chat/hook/register.mjs';
-import {atomicJson} from '../stage/terminal-chat/registration.mjs';
+import {randomUUID} from 'node:crypto';
+import {atomicJson,writeRegistration} from '../stage/terminal-chat/registration.mjs';
 import {DeliveryQueue} from '../stage/terminal-chat/delivery.mjs';
 import {exportSnapshot, planHandlePatch,MIGRATION_COMPONENT_PINS} from '../stage/terminal-chat/native-migration-export.mjs';
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-c-export-fixtures-'));test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 const electron='C:/Program Files/Paseo/Paseo.exe';
 const official='file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/agent/';
+// Pin the fixture writer independently so snapshot admission is tested on its own.
+const fixtureWriterPins={...MIGRATION_COMPONENT_PINS,'0.17.3':{
+ 'dist/server/server/agent/agent-storage.js':'963db8135bb922734dcc43ba5c98a5a162f059074d82dfd2a63db4c86eb221f5',
+ 'dist/server/server/atomic-file.js':'93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c',
+ 'dist/server/server/agent/agent-projections.js':'62b459c1c9f8ccccad816c219d1294a981fbb830d6045373f97c4cb71afdc568'
+}};
 function officialRun(code){
- const check=`{const fs=require('fs'),crypto=require('crypto'),base='C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server',pins=${JSON.stringify(MIGRATION_COMPONENT_PINS)},version=JSON.parse(fs.readFileSync(base+'/package.json')).version;if(!Object.hasOwn(pins,version))throw Error('OFFICIAL_VERSION_MISMATCH');for(const [f,h]of Object.entries(pins[version]))if(crypto.createHash('sha256').update(fs.readFileSync(base+'/'+f)).digest('hex')!==h)throw Error('OFFICIAL_HASH_MISMATCH');}\n`;
+ const check=`{const fs=require('fs'),crypto=require('crypto'),base='C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server',pins=${JSON.stringify(fixtureWriterPins)},version=JSON.parse(fs.readFileSync(base+'/package.json')).version;if(!Object.hasOwn(pins,version))throw Error('OFFICIAL_VERSION_MISMATCH');for(const [f,h]of Object.entries(pins[version]))if(crypto.createHash('sha256').update(fs.readFileSync(base+'/'+f)).digest('hex')!==h)throw Error('OFFICIAL_HASH_MISMATCH');}\n`;
  const p=spawnSync(electron,['-'],{input:check+code,encoding:'utf8',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});assert.equal(p.status,0,p.stderr);assert.ok(!p.stderr,p.stderr);return p.stdout;
+}
+// Traditional SessionStart records written before d7b3cc3 (including clear history).
+async function traditionalSnapshot(dir,sessionId,previous){
+ const transcriptPath=path.join(dir,'transcripts',sessionId+'.jsonl');
+ const record={v:1,terminalId:'term-1',workspaceId:'ws-1',sessionId,transcriptPath,cwd:dir,hookCwd:dir,
+  event:'SessionStart',source:previous?'clear':'resume',generation:(previous?.generation??0)+1,
+  runId:previous?.runId??randomUUID(),startId:randomUUID(),updatedAt:'2026-11-11T00:00:00Z',
+  ended:false,endReason:null,sessions:[...(previous?.sessions??[]),{sessionId,transcriptPath}]};
+ await writeRegistration(path.join(dir,'registry'),record);
+ return record;
 }
 async function fixture(){
  const dir=fs.mkdtempSync(path.join(root,'case-')),registry=path.join(dir,'registry'),agents=path.join(dir,'agents');
  fs.mkdirSync(path.join(dir,'transcripts'));fs.mkdirSync(path.join(dir,'timelines'));
  const transcript=path.join(dir,'transcripts/claude-1.jsonl');fs.writeFileSync(transcript,JSON.stringify({type:'user',uuid:'record-1',message:{content:'BODY-SENTINEL'}})+'\n');
- await register(JSON.stringify({hook_event_name:'SessionStart',session_id:'claude-1',transcript_path:transcript,cwd:dir,source:'resume'}),{PASEO_TERMINAL_ID:'term-1',PASEO_WORKSPACE_ID:'ws-1',TERMINAL_MIRROR_REGISTRY:registry});
- const reg=JSON.parse(fs.readFileSync(path.join(registry,'term-1.json')));
+ const reg=await traditionalSnapshot(dir,'claude-1');
  await atomicJson(path.join(registry,'bindings.json'),{v:1,bindings:{'term-1':{agentId:'agent-1',acpSessionId:'terminal-acp-1',runId:reg.runId,archived:false}},history:[]});
  const q=new DeliveryQueue({directory:registry,terminalId:'term-1',runId:reg.runId,inspect:()=>{throw Error('must not inspect')},write:()=>{throw Error('must not write terminal')},emit:()=>{}});
  q.state.entries=[{id:'message-1',state:'delivered',sessionId:'claude-1',body:'BODY-SENTINEL',display:'BODY-SENTINEL',finishedAt:Date.now()}];q.state.recordMap={'record-1':'message-1'};q.save();q.saveArchive();await q.close();
@@ -77,7 +92,7 @@ test('managed state joins separate sources without inventing generation',async()
  const p=exportSnapshot(f.options);assert.equal(p.inventory.agents[0].epoch,4);assert.equal(p.inventory.agents[0].generation,f.reg.generation);assert.equal(p.offlineChecksPassed,true,JSON.stringify(p.issues));
 });
 test('history and old runs remain visible and their transcripts are hashed',async()=>{
- const f=await fixture();await register(JSON.stringify({hook_event_name:'SessionStart',session_id:'claude-2',transcript_path:path.join(f.dir,'transcripts/claude-2.jsonl'),cwd:f.dir,source:'clear'}),{PASEO_TERMINAL_ID:'term-1',PASEO_WORKSPACE_ID:'ws-1',TERMINAL_MIRROR_REGISTRY:f.registry});
+ const f=await fixture();await traditionalSnapshot(f.dir,'claude-2',f.reg);
  fs.writeFileSync(path.join(f.dir,'transcripts/claude-2.jsonl'),'');const p=exportSnapshot(f.options);assert.ok(p.origins.some(o=>o.ref==='transcripts/claude-1.jsonl'));assert.ok(p.origins.some(o=>o.ref==='transcripts/claude-2.jsonl'));assert.equal(p.inventory.agents[0].claudeSessionId,'claude-2');assert.equal(p.offlineChecksPassed,true,JSON.stringify(p.issues));
 });
 test('entire snapshot change invalidates plan, including new files',async()=>{
@@ -133,8 +148,19 @@ test('authorized 0.16.2 snapshot version is supported explicitly',async()=>{
  const manifest=JSON.parse(fs.readFileSync(path.join(f.dir,'snapshot.json')));manifest.productVersion='0.16.2';f.put('snapshot.json',manifest);f.put('version.json',{version:'0.16.2'});f.put('config.json',{providerId:'terminal-claude',persistenceVersion:1,sessionKey:'sessionId',handleMode:'plugin-id',targetPaseoVersion:'0.16.2'});
  const p=exportSnapshot(f.options);assert.equal(p.offlineChecksPassed,true,JSON.stringify(p.issues));assert.equal(p.actualPaseoVersion,'0.16.2');
 });
+test('authorized 0.17.3 snapshot version is supported explicitly',async()=>{
+ const f=await fixture();
+ const version='0.17.3';
+ const manifest=JSON.parse(fs.readFileSync(f.options.snapshotManifest));
+ f.put('snapshot.json',{...manifest,productVersion:version});
+ f.put('version.json',{version});
+ f.put('config.json',{...JSON.parse(fs.readFileSync(f.options.config)),targetPaseoVersion:version});
+ const result=exportSnapshot(f.options);
+ assert.equal(result.offlineChecksPassed,true,JSON.stringify(result.issues));
+ assert.equal(result.actualPaseoVersion,version);
+});
 test('component version table is exact, immutable and retains beta.1 pins',async()=>{
- const {MIGRATION_COMPONENT_PINS:pins}=await import('../stage/terminal-chat/native-migration-export.mjs');assert.deepEqual(Object.keys(pins),['0.16.0-beta.1','0.16.0-beta.2','0.16.1','0.16.2']);
+ const {MIGRATION_COMPONENT_PINS:pins}=await import('../stage/terminal-chat/native-migration-export.mjs');assert.deepEqual(Object.keys(pins),['0.16.0-beta.1','0.16.0-beta.2','0.16.1','0.16.2','0.17.3']);
  assert.equal(pins['0.16.0-beta.1']['dist/server/server/agent/agent-storage.js'],'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6');assert.equal(Object.keys(pins['0.16.0-beta.2']).length,3);assert.equal(Object.keys(pins['0.16.1']).length,3);assert.equal(pins['0.16.1']['dist/server/server/agent/agent-storage.js'],'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6');assert.deepEqual(pins['0.16.2'],pins['0.16.1']);assert.equal(pins['0.16.0-beta.3'],undefined);assert.ok(Object.isFrozen(pins)&&Object.values(pins).every(Object.isFrozen));
 });
 test('provider turn review identifies present nativeHandle including null without disclosing values',async()=>{

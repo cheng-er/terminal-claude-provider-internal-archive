@@ -870,3 +870,73 @@ test('DS apply classifies in a fresh child process; same-process apply then prev
   assert.deepEqual((await preview(h)).actions,[]);
   assert.ok(fs.existsSync(h.registry('intents/'+sid+'.json')));
 });
+
+async function runDisposeCli(h,...args){
+  const file=path.join(h.s.state,'dispose-spec.json');
+  // PF1 keeps host agents under home/.paseo while its generic deploy fixture
+  // puts config.json directly under home. Point the CLI at the PF1 host layout.
+  const config=path.join(path.dirname(h.agentsRoot),'config.json');
+  await fsp.copyFile(h.s.config,config);
+  await atomicJson(file,{...h.s,config});
+  const cli=path.resolve(import.meta.dirname,'../../deploy/maintenance/dispose-cli.mjs');
+  try{
+    const {stdout}=await execFileAsync(process.execPath,[cli,'--spec',file,...args],{windowsHide:true});
+    return {status:0,result:JSON.parse(stdout)};
+  }catch(error){
+    assert.ok(error.stdout,error.stderr);
+    return {status:error.code,result:JSON.parse(error.stdout)};
+  }
+}
+
+test('U4 default CLI preview writes evidence and keeps the registry unchanged',slow,async t=>{
+  const h=await rneClone(t),before=treeHashes(h.s.registry);
+  const {status,result}=await runDisposeCli(h);
+  assert.equal(status,0,JSON.stringify(result));
+  assert.match(result.reviewHash,/^[a-f0-9]{64}$/);
+  assert.ok(result.actions.some(a=>a.class==='RUN_NOT_ENDED'));
+  assert.deepEqual(readJson(path.join(h.s.evidence,'dispose-preview.json')),result);
+  assert.deepEqual(treeHashes(h.s.registry),before);
+});
+
+test('U4 CLI applies reviewed actions and writes the done journal',slow,async t=>{
+  const h=await rneClone(t);
+  const reviewed=await runDisposeCli(h);
+  assert.equal(reviewed.status,0);
+  const {reviewHash}=reviewed.result;
+  const {status,result}=await runDisposeCli(h,'--apply','--review-hash',reviewHash);
+  assert.equal(status,0,JSON.stringify(result));
+  assert.ok(result.applied.some(a=>a.action==='end-run'));
+  assert.equal(readJson(h.registry('runs/'+h.meta.binding.runId+'.json')).ended,true);
+  assert.equal(readJson(path.join(h.s.evidence,'dispose-journal.json')).status,'done');
+  assert.equal(readJson(path.join(h.s.backup,'dispose','preview.json')).reviewHash,reviewHash);
+});
+
+test('U4 CLI rejects an unreviewed hash',slow,async t=>{
+  const h=await rneClone(t),before=treeHashes(h.s.registry);
+  const {status,result}=await runDisposeCli(h,'--apply','--review-hash','0'.repeat(64));
+  assert.equal(status,1);assert.equal(result.code,'DISPOSE_REVIEW_HASH_MISMATCH');
+  assert.deepEqual(treeHashes(h.s.registry),before);
+});
+
+test('U4 CLI blocks preview and apply when the run is still alive',slow,async t=>{
+  const h=await rneClone(t);
+  fs.unlinkSync(h.registry('launch/'+h.meta.binding.runId+'.exit.json'));
+  const live=h.currentProcessIdentity(process.pid);
+  h.writeLaunchExit(h.meta.binding,live.pid,{createdAt:live.createdAt,skipExit:true});
+  const before=treeHashes(h.s.registry);
+  const {status,result}=await runDisposeCli(h,'--preview');
+  assert.equal(status,1);
+  assert.ok(result.untouched.some(a=>a.class==='RUN_NOT_ENDED'&&a.disposition==='block'));
+  assert.deepEqual(readJson(path.join(h.s.evidence,'dispose-preview.json')),result);
+  assert.equal((await runDisposeCli(h,'--apply','--review-hash',result.reviewHash)).status,1);
+  assert.deepEqual(treeHashes(h.s.registry),before);
+  assert.equal(fs.existsSync(path.join(h.s.evidence,'dispose-journal.json')),false);
+});
+
+test('U4 CLI rejects conflicting modes and missing apply hash',slow,async t=>{
+  const h=createPf1Harness(t);
+  for(const [args,code] of [[['--preview','--apply'],'PREVIEW_APPLY_CONFLICT'],[['--apply'],'DISPOSE_REVIEW_HASH_REQUIRED']]){
+    const result=await runDisposeCli(h,...args);
+    assert.equal(result.status,2);assert.equal(result.result.code,code);
+  }
+});

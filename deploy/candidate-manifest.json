@@ -49,7 +49,7 @@
     "native-mcp-observation.mjs": "7760750fa479ed40816a71980d5cd2df731a01d3",
     "native-mcp-open.mjs": "f9066455922eb166e8fcf69c588a3faf894f9117",
     "native-migration-cli.mjs": "3478e64b3c1b90a188ded340c9756d4a2476e8ea",
-    "native-migration-export.mjs": "9a60c8e3c3392241a8829a617be47c1cda4f0347",
+    "native-migration-export.mjs": "dce74820337589640e2f5f1464246b42acde639c",
     "native-migration.mjs": "7c9e455831eb337691c5a9872c2a5c86a48187d3",
     "native-run-guard.mjs": "fdae31ad67ce6d5cb12d0b61f6a9c3af11ac5d1f",
     "package-lock.json": "d1cb3452ff717c2c8649988c218c22c19dc532ba",

@@ -47,8 +47,21 @@ test('source-bound official review losses remain blockers even when baseline and
  put('snapshot.json',{v:1,productVersion:JSON.parse(fs.readFileSync(o.versionFile)).version,registry:'registry',agents:'agents',timelines:{},transcriptMap:{},fieldReviews:{'agent-1':'review.json'}});fs.mkdirSync(path.join(o.sourceRoot,'registry'));put('registry/bindings.json',{v:1,bindings:{},history:[]});
  const options={snapshotRoot:o.sourceRoot,snapshotManifest:path.join(o.sourceRoot,'snapshot.json'),candidate:o.candidateFile,version:o.versionFile,config:o.configFile};
  const p=exportSnapshot(options);assert.ok(p.issues.some(i=>i.code==='FIELD_LOSS_REQUIRES_REVIEW'));assert.equal(p.fieldReviews[0].status,'blocked');
- const storageKey='dist/server/server/agent/agent-storage.js',originalPin=review.componentHashes[storageKey];review.componentHashes[storageKey]='0'.repeat(64);put('review.json',review);assert.ok(exportSnapshot(options).issues.some(i=>i.code==='INVALID_FIELD_REVIEW'));review.componentHashes[storageKey]=originalPin;
- const reviewedVersion=review.productVersion;review.productVersion=reviewedVersion==='0.16.0-beta.2'?'0.16.0-beta.1':'0.16.0-beta.2';put('review.json',review);assert.ok(exportSnapshot(options).issues.some(i=>i.code==='FIELD_REVIEW_VERSION_MISMATCH'));review.productVersion=reviewedVersion;
+ const reviewedVersion=review.productVersion;
+ for(const [file,digest] of Object.entries(review.componentHashes)){
+   review.componentHashes[file]='0'.repeat(64);put('review.json',review);
+   const result=exportSnapshot(options);
+   assert.equal(result.offlineChecksPassed,false);assert.ok(result.issues.some(i=>i.code==='INVALID_FIELD_REVIEW'),file);
+   review.componentHashes[file]=digest;
+ }
+ // A label with the wrong generation's digests is invalid even before snapshot binding.
+ review.productVersion=reviewedVersion==='0.17.3'?'0.16.2':'0.17.3';put('review.json',review);
+ assert.ok(exportSnapshot(options).issues.some(i=>i.code==='INVALID_FIELD_REVIEW'));
+ review.productVersion=reviewedVersion;put('review.json',review);
+ const manifest=JSON.parse(fs.readFileSync(options.snapshotManifest));
+ put('snapshot.json',{...manifest,productVersion:reviewedVersion==='0.16.2'?'0.16.1':'0.16.2'});
+ assert.ok(exportSnapshot(options).issues.some(i=>i.code==='FIELD_REVIEW_VERSION_MISMATCH'));
+ put('snapshot.json',manifest);
  const sourceSHA=review.sourceSHA256;review.sourceSHA256='wrong';put('review.json',review);assert.ok(exportSnapshot(options).issues.some(i=>i.code==='FIELD_REVIEW_SOURCE_MISMATCH'));
  review.sourceSHA256=sourceSHA;review.arms=[null];put('review.json',review);assert.ok(exportSnapshot(options).issues.some(i=>i.code==='INVALID_FIELD_REVIEW'));
  const missing=JSON.parse(fs.readFileSync(options.snapshotManifest));delete missing.fieldReviews;put('snapshot.json',missing);const required=exportSnapshot(options);assert.equal(required.fieldReviews[0].status,'required');assert.ok(required.productionGates.includes('OFFICIAL_FIELD_BOUNDARY_REVIEW_REQUIRED'));
