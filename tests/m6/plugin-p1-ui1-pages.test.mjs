@@ -71,3 +71,24 @@ test('设置区与命令面板进入同一页面并释放注册', () => {
   cleanup();
   assert.deepEqual(removed, ['command','settings']);
 });
+
+test('后台状态行分别显示停机、读取失败和运行时长', () => {
+  let model;
+  const node = (type, props) => typeof type === 'function' ? type(props) : props.children;
+  const {default: screen} = load('client/admin-screen.tsx', {
+    react: {
+      useState: value => [value === null ? model : typeof value === 'function' ? value() : value, () => {}],
+      useEffect() {}, useRef: value => ({current:value}), useCallback: callback => callback,
+    },
+    'react/jsx-runtime': {jsx:node,jsxs:node},
+    'react-native': {}, '@getpaseo/plugin/client': {useRpc:() => () => {}},
+    '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
+  });
+  for (const [running, expected] of [[false,'没有运行'],[null,'状态读取失败'],[true,'运行中 · 已持续 0 分钟']]) {
+    const now = Date.now();
+    model = {status:'unavailable',reasons:[],service:{running,since:running ? now : null},
+      plugin:{},paseo:{},claude:{},sessions:{},checkedAt:now};
+    const text = screen({theme:{colors:{}},layout:{compact:true}}).flat(Infinity);
+    assert.equal(text[text.indexOf('后台服务') + 1],expected);
+  }
+});

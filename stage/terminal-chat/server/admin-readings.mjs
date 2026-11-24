@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import {lastHostQualification} from '../runtime/host-version-gate.ts';
 import path from 'node:path';
 import os from 'node:os';
 import {readClaudeFileVersion, readClaudePackageVersion} from './claude-version.mjs';
@@ -163,7 +162,7 @@ export function collectOverview(trusted, version, available) {
 export function registerAdminReadings(host, resolveRuntime, provider) {
   registerReadModel(host, overviewRpc, overviewSchema, async () => {
     const {available}=await provider.status();
-    return collectOverview(resolveRuntime(),lastHostQualification()?.version ?? null,available);
+    return collectOverview(resolveRuntime(),null,available);
   });
   registerReadModel(host, candidateVersionRpc, candidateVersionSchema, ({selected}) => {
     const roots=resolveRuntime()?.protectedRoots;

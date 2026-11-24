@@ -107,9 +107,17 @@ test('后台仅在确认锁缺失时为停机，读取异常与损坏均为未�
   const service = () => collectOverview(trusted,null,true).service;
   fs.unlinkSync(lock);
   assert.deepEqual(service(),{running:false,since:null});
-  fs.mkdirSync(lock);
+  fs.writeFileSync(lock,JSON.stringify({pid:process.pid,token:'lease',startedAt:new Date().toISOString()}));
+  const read = fs.readFileSync;
+  const bytes = fs.statSync(lock);
+  const mock = t.mock.method(fs,'readFileSync',function(file,...args) {
+    if (typeof file === 'number' && fs.fstatSync(file).ino === bytes.ino) {
+      throw Object.assign(new Error('private access error'),{code:'EACCES'});
+    }
+    return read.call(this,file,...args);
+  });
   assert.deepEqual(service(),{running:null,since:null});
-  fs.rmdirSync(lock);
+  mock.mock.restore();
   fs.writeFileSync(lock,'invalid');
   assert.deepEqual(service(),{running:null,since:null});
   fs.unlinkSync(lock);
