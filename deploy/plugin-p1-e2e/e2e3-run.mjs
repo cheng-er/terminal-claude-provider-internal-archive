@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawn, spawnSync} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual as equal} from 'node:util';
@@ -438,20 +438,29 @@ async function operateB(world, log, initial, reference) {
     if (!inRoot(world.env.root, permit)) throw blocked('E2E_SPEC_PATH', 'R5b permit');
     for (const file of [permit, ...Object.values(files)]) checkOrdinaryPath(file);
     if (fs.existsSync(files.lock) || fs.existsSync(files.journal)) throw blocked('BLOCKED', 'R5b starting lock or journal exists');
-    const original = fs.readFileSync(permit);
-    const tampered = Buffer.concat([original, Buffer.from('\n')]);
-    fs.writeFileSync(permit, tampered);
-    try {
+    return withTamperedPermit(permit, async () => {
       const before = await snapshot(world);
       const run = await invoke(world, second.spec, second.tool, 'rollback');
       const compared = compareSnapshots(before, await snapshot(world));
       return checkRefusedRollback(world.env.root, files, run, compared,
         {lock: fs.existsSync(files.lock), journal: fs.existsSync(files.journal)});
-    } finally {
-      checkOrdinaryPath(permit);
-      fs.writeFileSync(permit, original);
-    }
+    });
   });
+}
+
+export async function withTamperedPermit(permit, preview) {
+  checkOrdinaryPath(permit);
+  const original = fs.readFileSync(permit);
+  const tampered = Buffer.concat([original, Buffer.from('\n')]);
+  const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+  try {
+    fs.writeFileSync(permit, tampered);
+    return {...await preview(), fixture: {permit, originalSha256: sha256(original), tamperedSha256: sha256(tampered)}};
+  } finally {
+    checkOrdinaryPath(permit);
+    fs.writeFileSync(permit, original);
+    if (!fs.readFileSync(permit).equals(original)) throw blocked('BLOCKED', 'R5b fixture permit was not restored');
+  }
 }
 
 export function checkRefusedRollback(root, files, run, compared, {lock, journal}) {

@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {createInterface} from 'node:readline';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {openIsolatedEnv} from './isolated-env.mjs';
@@ -80,73 +78,72 @@ function proveDaemon(env, {processes, listeners}) {
   return {pid: daemon.pid, createdAt: daemon.createdAt, listen: state.listen, owners};
 }
 
-async function refusedOpen(env, entry, registry, runtimeFile) {
+async function refusedOpen(env, entry, registry, runtimeFile, bridgeConnector) {
   const agentId = randomUUID();
   const token = '--e2e-dg=' + agentId;
   const executable = fs.realpathSync(process.execPath);
   const childEnv = {...process.env, PASEO_AGENT_ID: agentId, TERMINAL_CHAT_REGISTRY: registry,
-    TERMINAL_CHAT_RUNTIME: runtimeFile, TERMINAL_CHAT_PASEO_CONFIG: path.join(env.home, 'config.json'),
-    TERMINAL_CHAT_HOST_REPLY: '1'};
+    TERMINAL_CHAT_RUNTIME: runtimeFile, TERMINAL_CHAT_PASEO_CONFIG: path.join(env.home, 'config.json')};
+  let reason = null;
+  let transportError;
+  const launch = {command: executable, env: childEnv, args: [
+    '--permission', '--allow-fs-read=' + env.root, '--allow-fs-write=' + registry, entry, token]};
+  const connect = bridgeConnector(launch, {}, {
+    serialize: message => message,
+    close(error) { transportError = error?.message; },
+  }, {onHostRejection(message) { reason = message; }, isCapabilityProbe: () => false});
   const started = Date.now();
   const clock = performance.now();
-  const child = spawn(executable, ['--permission', '--allow-fs-read=' + env.root, '--allow-fs-write=' + registry,
-    entry, '--terminal-chat-direct-mcp', token], {cwd: env.root, env: childEnv, windowsHide: true,
-    stdio: ['pipe', 'pipe', 'pipe', 'ipc']});
-  let stderr = '';
-  let reason = null;
   let reply = null;
-  let identity, daemon, durationMs, exit;
-  const lines = createInterface({input: child.stdout});
-  child.stderr.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
-  child.stdin.on('error', error => { stderr = (stderr + error.message).slice(-4000); });
-  child.on('error', error => { stderr = (stderr + error.message).slice(-4000); });
-  const closed = new Promise(resolve => child.once('close', (code, signal) => resolve({code, signal})));
-  const response = new Promise(resolve => lines.on('line', line => {
-    try {
-      const row = JSON.parse(line);
-      if (row.jsonrpc === '2.0' && row.id === 'open') resolve(row);
-    } catch (error) {
-      stderr = (stderr + error.message).slice(-4000);
-    }
-  }));
-  child.on('message', message => {
-    if (typeof message?.hostRejection !== 'string') return;
-    reason = message.hostRejection;
-    child.send({received: true}, error => { if (error) stderr = (stderr + error.message).slice(-4000); });
-  });
+  let identity, daemon, durationMs, reader, writer;
   try {
+    const stream = await connect();
     const beforeCensus = performance.now();
     const census = processSnapshot();
     daemon = proveDaemon(env, census);
-    identity = proveScopedChild(census.processes, {parentPid: process.pid, pid: child.pid, executable, entry, token, started});
+    const candidates = census.processes.filter(row => row.parent === process.pid && row.command?.endsWith(' ' + token + ' --terminal-chat-direct-mcp'));
+    if (candidates.length !== 1) throw blocked('BLOCKED', 'DG bridge launch token does not identify one process');
+    identity = proveScopedChild(census.processes, {parentPid: process.pid, pid: candidates[0].pid, executable, entry, token, started});
     const upstream = 'http://' + daemon.listen + '/mcp/agents?callerAgentId=' + agentId;
     const request = {jsonrpc: '2.0', id: 'open', method: 'session/new',
       params: {cwd: env.root, mcpServers: [{type: 'http', name: 'paseo', url: upstream, headers: []}]}};
     const rpcStart = performance.now();
-    child.stdin.write(JSON.stringify(request) + '\n');
+    reader = stream.readable.getReader();
+    writer = stream.writable.getWriter();
+    const open = async () => {
+      await writer.write(request);
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) return null;
+        if (value.jsonrpc === '2.0' && value.id === 'open') return value;
+      }
+    };
     const timeout = new AbortController();
     try {
-      reply = await Promise.race([response, closed.then(() => null), delay(7000, null, {signal: timeout.signal})]);
+      reply = await Promise.race([open(), connect.waitForExit().then(() => null), delay(7000, null, {signal: timeout.signal})]);
+    } catch (error) {
+      transportError ??= error.message;
     } finally {
       timeout.abort();
+      reader.releaseLock();
+      writer.releaseLock();
     }
     durationMs = (beforeCensus - clock) + (performance.now() - rpcStart);
   } finally {
-    child.stdin.end();
     const timeout = new AbortController();
-    try {
-      exit = await Promise.race([closed, delay(4000, null, {signal: timeout.signal})]);
-    } finally {
-      timeout.abort();
-    }
-    if (!exit) {
-      child.kill();
-      await closed;
+    const closed = connect.shutdown(true).then(() => true, error => {
+      transportError ??= error.message;
+      return true;
+    });
+    const finished = await Promise.race([closed, delay(4000, false, {signal: timeout.signal})]);
+    timeout.abort();
+    if (!finished) {
+      await connect.forceShutdown(true);
       throw blocked('BLOCKED', 'DG bridge required forced termination');
     }
-    lines.close();
   }
-  return {durationMs, reason, reply, stderr, identity, daemon, exit, cleanup: proveScopedExit(identity, process.env)};
+  return {durationMs, reason, reply, transportError, identity, daemon, exit: connect.exitStatus(),
+    cleanup: proveScopedExit(identity, process.env)};
 }
 
 async function measure(env, checkout, consoleHelpers) {
@@ -176,7 +173,7 @@ async function measure(env, checkout, consoleHelpers) {
     } finally {
       await connect.shutdown(true);
     }
-  }), () => guard(() => refusedOpen(env, entry, registry, runtimeFile)));
+  }), () => guard(() => refusedOpen(env, entry, registry, runtimeFile, bridgeConnector)));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {

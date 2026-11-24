@@ -10,13 +10,14 @@ const root = 'D:\\CCSwitch\\tmp\\e2e2-6cf0c5fa-1663-47f5-838f-de54b56034fa';
 const under = (...parts) => path.win32.join(root, ...parts);
 
 test('E1 reviewed input requires a full revision and a selected description', async () => {
-  const {reviewedInput} = await import('./world.mjs');
+  const {readReviewedArgs, reviewedInput} = await import('./world.mjs');
+  assert.throws(() => readReviewedArgs([]), {code: 'NEEDS_CONTEXT'});
   assert.throws(() => reviewedInput(), {code: 'NEEDS_CONTEXT'});
   assert.throws(() => reviewedInput({revision: '1234567', descriptions: []}), {code: 'NEEDS_CONTEXT'});
 });
 
 test('E1 reviewed description copies are exclusive and compare all three hashes', async () => {
-  const {copyReviewedDescription} = await import('./world.mjs');
+  const {copyReviewedDescription, reviewedInput} = await import('./world.mjs');
   const folder = path.join('D:/CCSwitch/tmp', 'u5-cli-' + randomUUID());
   fs.mkdirSync(folder);
   const source = path.join(folder, 'source.json');
@@ -24,6 +25,9 @@ test('E1 reviewed description copies are exclusive and compare all three hashes'
   try {
     fs.writeFileSync(source, '{"admissionPin":{"cliVersion":"0.17.3"}}\r\n');
     const sha256 = createHash('sha256').update(fs.readFileSync(source)).digest('hex');
+    const selected = reviewedInput({revision: 'a'.repeat(40), cliVersion: '0.17.3', descriptions: [source]});
+    assert.deepEqual(selected.pin.descriptions, {'0.17.3': sha256});
+    assert.match(selected.copies[0].relative, /reviewed-cli-0173\.json$/);
     const proof = copyReviewedDescription({source, sha256}, copied);
     assert.deepEqual([proof.sourceBeforeSha256, proof.sourceAfterSha256, proof.copySha256], Array(3).fill(sha256));
     assert.throws(() => copyReviewedDescription({source, sha256}, copied), {code: 'BLOCKED'});
@@ -133,11 +137,25 @@ const previewRun = {status: 1, code: 1, json: {ok: false, blockers: [{code: 'ACT
   writes: {equal: true, outside: [], outputs: ['ev/b-second/migration-rollback-preview.json', 'ev/b-second/migration.lock']}};
 
 test('E4 rejects the tampered permit with two allowed evidence paths and no apply', async () => {
-  const {checkRefusedRollback} = await import('./e2e3-run.mjs');
-  const outcome = checkRefusedRollback(root, previewFiles, previewRun, {equal: true}, {lock: false, journal: false});
-  assert.equal(outcome.ok, true);
-  assert.deepEqual(outcome.blockers, ['ACTIVATION_PERMIT_DRIFT']);
-  assert.equal(outcome.applied, false);
+  const {checkRefusedRollback, withTamperedPermit} = await import('./e2e3-run.mjs');
+  const file = path.join('D:/CCSwitch/tmp', 'u5-permit-' + randomUUID() + '.json');
+  const initial = '{"v":1}';
+  fs.writeFileSync(file, initial, {flag: 'wx'});
+  try {
+    const outcome = await withTamperedPermit(file, () => {
+      assert.equal(fs.readFileSync(file, 'utf8'), initial + '\n');
+      return checkRefusedRollback(root, previewFiles, previewRun, {equal: true}, {lock: false, journal: false});
+    });
+    assert.equal(outcome.ok, true);
+    assert.deepEqual(outcome.blockers, ['ACTIVATION_PERMIT_DRIFT']);
+    assert.equal(outcome.applied, false);
+    assert.notEqual(outcome.fixture.originalSha256, outcome.fixture.tamperedSha256);
+    assert.equal(fs.readFileSync(file, 'utf8'), initial);
+    await assert.rejects(withTamperedPermit(file, () => { throw Error('preview failure'); }), /preview failure/);
+    assert.equal(fs.readFileSync(file, 'utf8'), initial);
+  } finally {
+    fs.unlinkSync(file);
+  }
 });
 
 test('E4 historical null or wrong process exit is a product failure', async () => {
