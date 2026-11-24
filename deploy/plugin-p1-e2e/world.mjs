@@ -55,7 +55,7 @@ export function readReviewedArgs(args) {
     if (!path.win32.isAbsolute(file)) throw new Error('absolute reviewed input path required');
     checkOrdinaryPath(file);
     const input = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return {args: args.filter(arg => arg !== flags[0]), old: reviewedInput(input), p0File: input.p0};
+    return {args: args.filter(arg => arg !== flags[0]), old: reviewedInput(input), p0Files: input.p0};
   } catch (error) {
     throw blocked('NEEDS_CONTEXT', error.message);
   }

@@ -78,7 +78,7 @@
 | `revision` | 当前仓库可读取的受审旧世界完整 40 位提交 SHA |
 | `cliVersion` | 与机器实际隔离 daemon 相匹配的受审 CLI 版本，例如 `0.17.3` |
 | `descriptions` | 受审 CLI 描述的绝对路径数组，包含 `cliVersion` 选中的文件和旧引擎所需的配套描述。0.17.3 摸底旧引擎还读取 `0.17.2` 的描述 |
-| `p0` | E2E-3 必需的同版 P0 证据绝对路径。文件含 `oldPin`（`revision`、`cliVersion`、按版本索引的描述 SHA-256）和 `P0`。E2E-2 输出的 `terminal-snapshots.json` 包含此结构，经核准后可显式选作输入 |
+| `p0` | E2E-3 必需的对象，`A` 和 `B` 分别提供该世界同版 P0 证据文件的绝对路径。每个文件含 `oldPin`（`revision`、`cliVersion`、按版本索引的描述 SHA-256）和 `P0`。E2E-2 输出的 `terminal-snapshots.json` 包含此结构，经核准后可显式选作输入 |
 
 Git 夹具使用白名单环境和绝对 `git.exe`。子进程 PATH 使用根内只含 `node.exe` 的目录。出站采样超过 3 秒至 10 秒记覆盖警告，超过 10 秒及隔离树仍在运行的不可读候选进程按安全停止处理。采样间隔与网络、进程越界分开保存。强制结束必须有本次 spawn 的后代证明和 Windows 句柄核验，归属核验失败走普通停机路径。
 

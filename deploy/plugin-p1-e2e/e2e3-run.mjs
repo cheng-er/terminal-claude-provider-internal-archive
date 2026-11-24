@@ -524,17 +524,20 @@ async function runWorld(name, runtime, head, log, dir, old, referenceP0, operate
 async function main(argv) {
   const started = Date.now();
   if (process.platform !== 'win32' || !process.versions.node.startsWith('24.')) throw blocked('NEEDS_CONTEXT', 'Windows Node 24 required');
-  const {args, old, p0File} = readReviewedArgs(argv);
+  const {args, old, p0Files} = readReviewedArgs(argv);
   if (args.length > 1 || (args.length && args[0] !== '--trial')) throw new Error('Expected --trial or no additional arguments');
-  let reviewedP0;
-  try {
-    if (typeof p0File !== 'string' || !path.win32.isAbsolute(p0File)) throw new Error('absolute reviewed P0 path required');
-    checkOrdinaryPath(p0File);
-    reviewedP0 = JSON.parse(fs.readFileSync(p0File, 'utf8'));
-    compareOpening(old.pin, reviewedP0, reviewedP0.P0);
-  } catch (error) {
-    throw blocked('NEEDS_CONTEXT', error.message);
-  }
+  const reviewedP0 = Object.fromEntries(['A', 'B'].map(name => {
+    try {
+      const file = p0Files?.[name];
+      if (typeof file !== 'string' || !path.win32.isAbsolute(file)) throw new Error('absolute reviewed P0 path required');
+      checkOrdinaryPath(file);
+      const reference = JSON.parse(fs.readFileSync(file, 'utf8'));
+      compareOpening(old.pin, reference, reference.P0);
+      return [name, reference];
+    } catch (error) {
+      throw blocked('NEEDS_CONTEXT', name + ' P0: ' + error.message);
+    }
+  }));
   const trial = args[0] === '--trial';
   const head = readGit('rev-parse', 'HEAD');
   const branch = readGit('branch', '--show-current');
@@ -546,9 +549,9 @@ async function main(argv) {
   const runtime = createRuntime({deadline: started + 60 * 60_000});
   let status;
   try {
-    const reference = await runWorld('A', runtime, head, log, evidence, old, reviewedP0, operateA);
+    const reference = await runWorld('A', runtime, head, log, evidence, old, reviewedP0.A, operateA);
     log.omit(worldA);
-    await runWorld('B', runtime, head, log, evidence, old, reviewedP0, (world, log, initial) => operateB(world, log, initial, reference));
+    await runWorld('B', runtime, head, log, evidence, old, reviewedP0.B, (world, log, initial) => operateB(world, log, initial, reference));
     log.omit(worldB);
     if (readGit('status', '--short') !== '') throw new Error('Worktree changed during E2E-3');
     status = log.exit();
