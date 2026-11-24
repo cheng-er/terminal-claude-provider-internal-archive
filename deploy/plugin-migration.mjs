@@ -10,6 +10,7 @@ import {createLegacyFreezeStep} from './plugin-migration-steps.mjs';
 import {checkBridgeNode, cliCheck, desiredProvider, globalHookPlan, noLinks, registryGate, sourceCheck, tree, validate} from './engine.mjs';
 import {canonicalPath, fail, sha} from './platform.mjs';
 import {rollbackJournalFile} from './plugin-migration-rollback-contract.mjs';
+import {resolveReviewedHost} from './reviewed-paseo.mjs';
 
 const migrate='migrate-plugin', update='update-plugin';
 const beforeSwitch=['export-settings','disable-old-plugin','stop-daemon','verify-writers-exited','snapshot-and-mark-maintenance'];
@@ -303,6 +304,31 @@ function checkSteps(tx,spec){
   if(tx.version!==1||tx.operation!==spec.operation||!Array.isArray(tx.steps)||tx.steps.length!==names.length||
     !tx.steps.every((row,i)=>row?.name===names[i]&&['pending','applying','applied','verified','failed'].includes(row.state)))fail('MIGRATION_JOURNAL_INCOMPLETE');
 }
+const hex64=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
+function reviewedHostFrom(resolved){
+  return {
+    version:resolved.version,
+    paseoExe:{sha256:resolved.entry.installIdentity.paseoExe.sha256},
+    appAsar:{sha256:resolved.entry.installIdentity.appAsar.sha256}
+  };
+}
+function checkRecordedReviewedHost(recorded,current){
+  if(!object(recorded)||typeof recorded.version!=='string'||!recorded.version||
+    !object(recorded.paseoExe)||!object(recorded.appAsar)||
+    !hex64(recorded.paseoExe.sha256)||!hex64(recorded.appAsar.sha256)){
+    fail('MIGRATION_JOURNAL_INCOMPLETE');
+  }
+  if(recorded.paseoExe.sha256!==current.paseoExe.sha256||recorded.appAsar.sha256!==current.appAsar.sha256){
+    fail('REVIEWED_HOST_CHANGED');
+  }
+}
+function checkHostAndVersionGate(spec,tx){
+  const current=reviewedHostFrom(resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot}));
+  if(tx&&Object.hasOwn(tx,'reviewedHost'))checkRecordedReviewedHost(tx.reviewedHost,current);
+  sourceCheck(spec,{});
+  cliCheck(spec,{});
+  return current;
+}
 function resumable(tx,spec,reviewHash){
   if(tx.operation!==spec.operation||tx.reviewHash!==reviewHash)fail('MIGRATION_REVIEW_MISMATCH');
   if(tx.status==='failed')fail('MIGRATION_FAILED_NEEDS_ROLLBACK');
@@ -379,16 +405,22 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   try{
     if(readRecord(rollbackJournalFile(spec))!==null)fail('MIGRATION_ROLLBACK_STARTED');
     tx=readRecord(file);
+    let currentHost;
     if(tx){
       if(!resumable(tx,spec,reviewHash))return tx;
+      currentHost=checkHostAndVersionGate(spec,tx);
     }else{
       if(previewError)throw previewError;
       if(!reviewed||reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
+      currentHost=checkHostAndVersionGate(spec,null);
     }
-    tx??={version:1,operation:spec.operation,reviewHash,status:'running',steps:stepsByOperation[spec.operation].map(name=>({name,state:'pending',plan:null,journal:null,code:null}))};
+    const backfillReviewedHost=Boolean(tx)&&!Object.hasOwn(tx,'reviewedHost');
+    tx??={version:1,operation:spec.operation,reviewHash,status:'running',reviewedHost:currentHost,steps:stepsByOperation[spec.operation].map(name=>({name,state:'pending',plan:null,journal:null,code:null}))};
+    if(backfillReviewedHost)tx.reviewedHost=currentHost;
     if(stale)(tx.recoveredLocks??=[]).push({pid:stale.pid,createdAt:stale.createdAt});
     tx.status='running';
     const save=()=>atomicJson(file,tx);
+    if(backfillReviewedHost)await save();
     for(const [index,row] of tx.steps.entries()){
       if(row.state==='verified')continue;
       const readPlan=()=>readRecord(file).steps[index].plan;
