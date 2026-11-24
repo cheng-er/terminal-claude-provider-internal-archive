@@ -8,7 +8,7 @@ const require = createRequire(new URL('../../deploy/plugin-p1/package.json', imp
 const ts = require('typescript');
 const product = new URL('../../stage/terminal-chat/', import.meta.url);
 
-function page({items, cleanup, navigation, now}) {
+function page({items, cleanup, navigation, now, blockedIds = []}) {
   const source = readFileSync(new URL('client/sessions-tab.tsx', product), 'utf8');
   const code = ts.transpileModule(source, {compilerOptions:{
     module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.ReactJSX,
@@ -19,6 +19,7 @@ function page({items, cleanup, navigation, now}) {
   let index = 0;
   const jsx = (type, props) => typeof type === 'function' ? type(props) : {type, ...props};
   const read = async () => ({items, checkedAt:now});
+  const blockers = async () => ({blockedIds});
   const archive = async input => {
     calls.push(input);
     items = items.filter(row => row.id !== input.id);
@@ -40,8 +41,8 @@ function page({items, cleanup, navigation, now}) {
     },
     'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-native':{Pressable:'Pressable',Text:'Text',View:'View',ScrollView:'ScrollView',Modal:'Modal'},
-    '@getpaseo/plugin/client':{useRpc:rpc => rpc === 'list' ? read : archive},
-    '../shared/sessions-contract':{sessionsListRpc:'list',sessionsArchiveRpc:'archive'},
+    '@getpaseo/plugin/client':{useRpc:rpc => ({list:read, archive, blockers})[rpc]},
+    '../shared/sessions-contract':{sessionsListRpc:'list',sessionsArchiveRpc:'archive',sessionsArchiveBlockersRpc:'blockers'},
   };
   const exports = {};
   vm.runInThisContext('(function(exports,require){' + code + '\n})')(exports, name => {
@@ -63,6 +64,7 @@ function page({items, cleanup, navigation, now}) {
   return {render, calls, async mount() {
     render();
     effects[0]();
+    await Promise.resolve();
     await Promise.resolve();
   }};
 }
@@ -112,4 +114,12 @@ test('归档先确认，取消不发请求，成功后刷新列表', async () =>
   await view.render().buttons.filter(node => node.accessibilityLabel === '归档').at(-1).onPress();
   assert.deepEqual(view.calls, [{id:'bad'}]);
   assert.match(view.render().text, /还没有会话/);
+});
+
+test('有子会话的归档按钮置灰并展示裁定文案', async () => {
+  const view = page({items:[items[2]],now,blockedIds:['bad']});
+  await view.mount();
+  assert.equal(button(view.render(), '归档').disabled, true);
+  assert.match(view.render().text, /这个会话下面还有子会话，请到 Paseo 里处理/);
+  assert.deepEqual(view.calls, []);
 });

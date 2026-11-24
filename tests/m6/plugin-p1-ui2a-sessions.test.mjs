@@ -46,12 +46,21 @@ function fixture(t) {
   agents.get('agent-running').persistence = {
     sessionId:'plugin:' + JSON.stringify({version:1,data:{sessionId:rows.running.acpSessionId}}),
   };
-  const context = {paseo:{agents:{ref(id) {
+  const archived = [];
+  const children = [];
+  const context = {paseo:{agents:{async list({filter,page}) {
+    assert.deepEqual(filter, {
+      labels:{'paseo.parent-agent-id':'agent-failed'},includeArchived:true,includeBackground:true,
+    });
+    assert.deepEqual(page, {limit:1});
+    return {entries:children.map(agent => ({agent})),pageInfo:{hasMore:false}};
+  },ref(id) {
     return {
       async refresh() {
         const agent = agents.get(id);
         return agent ? {agent} : null;
       },
+      async archive() {archived.push(id);return {archivedAt:startedAt};},
     };
   }}}};
   const handlers = new Map();
@@ -66,7 +75,7 @@ function fixture(t) {
     }
     return digest.digest('hex');
   };
-  return {context, handlers, hash, host, root, startedAt, resolveRuntime};
+  return {archived, children, context, handlers, hash, host, root, rows, startedAt, write, resolveRuntime};
 }
 
 test('会话列表交叉核对活动记录并只返回允许的字段，调用前后目录哈希相同', async t => {
@@ -101,4 +110,53 @@ test('归档请求只接受 id，返回值为封闭的成功、失败或诊断�
   assert.deepEqual(output.parse({ok:false,code:'NOT_FAILED'}), {ok:false,code:'NOT_FAILED'});
   assert.deepEqual(output.parse({code:'TYPE',message:'Invalid input'}), {code:'TYPE',message:'Invalid input'});
   assert.equal(output.safeParse({ok:false,code:'NOT_FAILED', raw:'private'}).success, false);
+});
+
+async function archiveFixture(t) {
+  const {registerSessionsActions} = await load('server/sessions-actions.ts');
+  const f = fixture(t);
+  registerSessionsActions(f.host, f.resolveRuntime);
+  const invoke = (name, input) => f.handlers.get(name).callback(input, f.context);
+  return {...f, archive:() => invoke('sessions.archive', {id:'terminal-failed'}),
+    blockers:() => invoke('sessions.archive-blockers', {ids:['terminal-failed']})};
+}
+
+test('宿主列表有子会话时返回该行并拒绝归档，宿主调用次数为零', async t => {
+  const f = await archiveFixture(t);
+  f.children.push({id:'other-provider-child',labels:{'paseo.parent-agent-id':'agent-failed'}});
+  assert.deepEqual(await f.blockers(), {blockedIds:['terminal-failed']});
+  assert.deepEqual(await f.archive(), {ok:false,code:'HAS_CHILD_SESSIONS'});
+  assert.deepEqual(f.archived, []);
+});
+
+test('列表检查后和宿主读取期间变为非 failed 的目标均不能归档', async t => {
+  const f = await archiveFixture(t);
+  assert.deepEqual(await f.blockers(), {blockedIds:[]});
+  const file = 'managed/terminal-failed.json';
+  f.write(file, {...f.rows.failed,state:'running'});
+  assert.deepEqual(await f.archive(), {ok:false,code:'NOT_FAILED'});
+  f.write(file, f.rows.failed);
+  const original = f.context.paseo.agents.list;
+  f.context.paseo.agents.list = async options => {
+    const response = await original(options);
+    f.write(file, {...f.rows.failed,state:'starting'});
+    return response;
+  };
+  assert.deepEqual(await f.archive(), {ok:false,code:'NOT_FAILED'});
+  assert.deepEqual(f.archived, []);
+});
+
+test('无子会话的 failed 只调用一次宿主归档，插件记录哈希相同', async t => {
+  const f = await archiveFixture(t);
+  const before = f.hash();
+  assert.deepEqual(await f.archive(), {ok:true});
+  assert.deepEqual(f.archived, ['agent-failed']);
+  assert.equal(f.hash(), before);
+});
+
+test('宿主列表读取失败时封闭错误，归档调用次数为零', async t => {
+  const f = await archiveFixture(t);
+  f.context.paseo.agents.list = async () => {throw Error('private provider response');};
+  assert.deepEqual(await f.archive(), {code:'PROBE_FAILED',message:'Probe failed'});
+  assert.deepEqual(f.archived, []);
 });
