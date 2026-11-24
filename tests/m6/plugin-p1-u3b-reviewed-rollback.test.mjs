@@ -44,8 +44,8 @@ function setup(t) {
   fs.writeFileSync(forwardTransactionFile(spec), JSON.stringify({
     version:1, operation:spec.operation, status:'interrupted', reviewHash:sha('forward'),
     steps:FORWARD_STEPS[spec.operation].map((name, i) => i === 0
-      ? {name, state:'verified', plan:{summary:{name}}}
-      : {name, state:'pending', plan:null})
+      ? {name, state:'verified', plan:{summary:{name}}, code:null}
+      : {name, state:'pending', plan:null, code:null})
   }));
   const state = {host:hostA, code:null, stop:false, lookups:0, probes:0, effects:0};
   const deps = {
