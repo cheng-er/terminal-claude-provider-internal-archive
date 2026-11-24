@@ -1,0 +1,37 @@
+import {defineRpc} from "@getpaseo/plugin";
+import {z} from "zod";
+
+export const TESTED_PASEO_VERSIONS = ["0.16.2"] as const;
+const reason = z.enum(["PASEO_UNTESTED", "CLAUDE_UNUSABLE", "SERVICE_DOWN", "PROVIDER_UNAVAILABLE"]);
+type Reason = z.infer<typeof reason>;
+
+export function overviewStatus(reasons: readonly Reason[]) {
+  if (reasons.some(value => value !== "PASEO_UNTESTED")) return "unavailable";
+  return reasons.length ? "attention" : "ok";
+}
+
+const version = z.string().max(128).regex(/^\d+\.\d+\.\d+(?:\.\d+)?(?:-[\da-zA-Z.-]+)?(?:\+[\da-zA-Z.-]+)?$/).nullable();
+const timestamp = z.number().int().nonnegative();
+export const overviewSchema = z.strictObject({
+  status: z.enum(["ok", "attention", "unavailable"]),
+  reasons: z.array(reason),
+  plugin: z.strictObject({commit: z.string().regex(/^[a-f0-9]{40}$/).nullable(), installedAt: timestamp.nullable()}),
+  paseo: z.strictObject({version, tested: z.boolean()}),
+  claude: z.strictObject({version, usable: z.boolean()}),
+  service: z.strictObject({running: z.boolean(), since: timestamp.nullable()}),
+  sessions: z.strictObject({running: z.number().int().nonnegative().nullable()}),
+  checkedAt: timestamp,
+}).refine(data => data.status === overviewStatus(data.reasons));
+
+export type OverviewData = z.infer<typeof overviewSchema>;
+
+export const overviewRpc = defineRpc({
+  name: "overview",
+  input: z.strictObject({}),
+  output: z.union([
+    overviewSchema,
+    z.strictObject({code: z.literal("TYPE"), message: z.literal("Invalid input")}),
+    z.strictObject({code: z.literal("PROBE_FAILED"), message: z.literal("Probe failed")}),
+    z.strictObject({code: z.literal("unknown"), message: z.literal("Unknown error")}),
+  ]),
+});
