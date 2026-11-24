@@ -764,11 +764,13 @@ test('fixture and migration specs use the pinned sources, revisions and rollback
   const nodePath = spec().nodePath;
   const source = {url: spec().remote, pluginPath: 'stage/terminal-chat', revisions: ['1'.repeat(40), '2'.repeat(40)]};
   const artifact = name => ({path: under('artifacts', name + '.tar'), sha256: 'a'.repeat(64)});
-  const tools = {r7bTool: under('r7b-tool'), tool1: under('tool-1'), tool2: under('tool-2'), source,
+  const tools = {r7bTool: under('r7b-tool'), r7bReviewedCli: under('r7b-tool', 'artifacts/m6/integrated-ebb9/reviewed-cli-0173.json'),
+    tool1: under('tool-1'), tool2: under('tool-2'), source,
     artifacts: {r7b: artifact('r7b-stage'), sha1: artifact('sha1-stage')}};
   const config = {daemon: {listen: '127.0.0.1:23456', relay: {enabled: false}}, plugins: {builtin: {enabled: false}}};
   const fixture = r7bFixture(fixtureEnv, tools, {nodePath, config, hookSettings});
   assert.equal(fixture.spec.rehearsalRoot, root);
+  assert.equal(fixture.spec.reviewedCli, tools.r7bReviewedCli);
   assert.equal(fixture.spec.httpsPort, 23458);
   assert.equal(JSON.parse(fixture.files[fixture.spec.oldRuntime]).hookPort, 23457);
   const hooks = JSON.parse(fixture.files[fixture.spec.settings]).hooks;
