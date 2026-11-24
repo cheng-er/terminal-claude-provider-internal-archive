@@ -5,7 +5,7 @@ import {matchesSessionAgent, readManagedSession, type ResolveSessionsRuntime} fr
 
 export function registerSessionsActions(host: PluginServerContext, resolveRuntime: ResolveSessionsRuntime) {
   const pending = new Set<string>();
-  registerAction(host, sessionsArchiveRpc, sessionsArchiveSchema, async ({id}, {paseo}: PluginHandlerContext) => {
+  registerAction(host, sessionsArchiveRpc, sessionsArchiveSchema, async ({id}: {id: string}, {paseo}: PluginHandlerContext) => {
     if (pending.has(id)) return {ok:false, code:'ARCHIVE_IN_PROGRESS'};
     const runtime = resolveRuntime();
     if (!runtime) return {ok:false, code:'SESSIONS_UNAVAILABLE'};

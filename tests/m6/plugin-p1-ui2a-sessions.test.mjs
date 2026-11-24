@@ -44,6 +44,9 @@ function fixture(t) {
     id:rows[key].agentId, provider:'terminal-claude', archivedAt:null, title:key + ' title',
     cwd:root, persistence:{sessionId:rows[key].acpSessionId}, timeline:'private contents',
   }]));
+  agents.get('agent-running').persistence = {
+    sessionId:'plugin:' + JSON.stringify({version:1,data:{sessionId:rows.running.acpSessionId}}),
+  };
   const archived = [];
   const context = {paseo:{agents:{ref(id) {
     return {
@@ -107,6 +110,9 @@ test('归档仅通过 Paseo SDK 执行，列表读取之后变成运行中或会
   agent.persistence.sessionId = 'terminal-another';
   assert.deepEqual(await archive.callback({id:'terminal-failed'}, f.context), {ok:false,code:'NOT_FAILED'});
   agent.persistence.sessionId = 'terminal-failed';
+  agent.persistence.metadata = {pluginProviderPersistence:{version:1,data:{sessionId:'terminal-other'}}};
+  assert.deepEqual(await archive.callback({id:'terminal-failed'}, f.context), {ok:false,code:'NOT_FAILED'});
+  agent.persistence.metadata.pluginProviderPersistence.data.sessionId = 'terminal-failed';
   const before = f.hash();
   assert.deepEqual(f.archived, []);
   const result = await archive.callback({id:'terminal-failed'}, f.context);

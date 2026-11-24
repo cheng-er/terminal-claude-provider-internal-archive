@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type {PluginHandlerContext, PluginServerContext} from '@getpaseo/plugin/server';
-import {terminalSessionId} from '../provider-persistence.mjs';
 import {sessionsListRpc, sessionsListSchema, type SessionItem} from '../shared/sessions-contract.ts';
 import {registerReadModel} from './diagnostic-outlet.ts';
 
 export type ResolveSessionsRuntime = () => {registry: string} | null;
 type Agents = PluginHandlerContext['paseo']['agents'];
-type Agent = NonNullable<Awaited<ReturnType<ReturnType<Agents['ref']>['refresh']>>>['agent'];
+type AgentHandle = ReturnType<Agents['ref']>;
+type Agent = NonNullable<Awaited<ReturnType<AgentHandle['refresh']>>>['agent'];
 const sessionId = /^terminal-[a-zA-Z0-9-]+$/;
 const registrationId = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -45,8 +45,18 @@ export function readManagedSession(registry: string, id: string) {
 }
 
 export function matchesSessionAgent(agent: Agent, id: string, agentId: string) {
-  return agent.id === agentId && agent.provider === 'terminal-claude' &&
-    terminalSessionId(agent.persistence) === id;
+  if (agent.id !== agentId || agent.provider !== 'terminal-claude' || !agent.persistence) return false;
+  const {sessionId, metadata} = agent.persistence;
+  const native = metadata?.pluginProviderPersistence;
+  if (native !== undefined && !matchesNativeSession(native, id)) return false;
+  if (sessionId?.startsWith('plugin:')) return matchesNativeSession(JSON.parse(sessionId.slice(7)), id);
+  return sessionId === id || (!sessionId && native !== undefined);
+}
+
+function matchesNativeSession(value: unknown, id: string) {
+  if (!value || typeof value !== 'object' || !('version' in value) || value.version !== 1 || !('data' in value)) return false;
+  const {data} = value;
+  return !!data && typeof data === 'object' && 'sessionId' in data && data.sessionId === id;
 }
 
 function liveCoordinator(registry: string, now: number) {
