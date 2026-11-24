@@ -48,7 +48,10 @@ test('页签顺序与独立设置页共用同一外壳', () => {
 });
 
 test('设置区与命令面板进入同一页面并释放注册', () => {
-  const icon = {svg:readFileSync(new URL('provider/icon.svg',root),'utf8').trim()};
+  const {adminIcon: icon, headerIcon} = load('client/admin-icon.ts', {});
+  assert.equal(icon.svg, readFileSync(new URL('provider/icon.svg',root),'utf8').trim());
+  assert.match(decodeURIComponent(headerIcon), /#D97757/);
+  assert.match(decodeURIComponent(headerIcon), /#1F1E1D/);
   const screen = () => {};
   const {default: contribute} = load('index.client.tsx', {
     './client/admin-screen': {default:screen}, './client/admin-icon': {adminIcon:icon},
