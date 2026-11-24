@@ -22,6 +22,7 @@ const doubles = new Map(Object.entries({
   './server/transport.mjs': 'export const bridgeConnector=(...args)=>globalThis.closeFixture.makeConnector?.(...args)??globalThis.closeFixture.connector;export function readProviderCatalog(){}',
 }));
 const hooks=registerHooks({resolve(specifier,context,next){
+  if (specifier === '@getpaseo/plugin' || specifier === 'zod') return next(specifier, {...context,parentURL:new URL('../../deploy/plugin-p1/package.json',import.meta.url).href});
   if(doubles.has(specifier))return {url:'data:text/javascript,'+encodeURIComponent(doubles.get(specifier)),shortCircuit:true};
   return next(specifier,context);
 }});
@@ -58,7 +59,7 @@ async function fixture(t,{send='ack',exit='hold',force='hold'}={}){
   };
   t.after(()=>{delete globalThis.closeFixture;});
   let provider;
-  contribute({registerProvider(value){provider=value;}});
+  contribute({handle(){},registerProvider(value){provider=value;}});
   const connect=async()=>{
     const connection=await provider.connect({versions:[1],capabilities:[],launch:{command:process.execPath,args:[],env:{}}});
     connection.onEvent(event=>events.push(event));
@@ -179,7 +180,7 @@ test('the root provider terminates its real bridge and grandchild after the grac
       }
     },
   })};
-  contribute({registerProvider(value){provider=value;}});
+  contribute({handle(){},registerProvider(value){provider=value;}});
   const c=await provider.connect({versions:[1],capabilities:[],launch});
   const events=[];c.onEvent(event=>events.push(event));
   await c.send({type:'session.open',sessionId:'sid',requestId:'open',history:'skip',
@@ -245,7 +246,7 @@ async function childProvider(t,{launch,env={},sessionId='sid',openChild}){
         }};
     },
   };
-  let provider;contribute({registerProvider(value){provider=value;}});
+  let provider;contribute({handle(){},registerProvider(value){provider=value;}});
   const connect=async()=>{
     const c=await provider.connect({versions:[1],capabilities:[],launch});
     c.onEvent(e=>events.push(e));return c;

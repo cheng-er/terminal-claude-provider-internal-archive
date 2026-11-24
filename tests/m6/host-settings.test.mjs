@@ -1097,11 +1097,11 @@ if (process.versions.electron) {
     const cleanup = exports.default(client);
     assert.equal(screens.length, 1);
     assert.equal(screens[0].id, "terminal-claude-settings");
-    assert.equal(screens[0].title, "终端 Claude 设置");
+    assert.equal(screens[0].title, "终端 Claude");
     assert.equal(typeof screens[0].Component, "function");
     assert.equal(items.length, 1);
     assert.equal(items[0].id, "terminal-claude-settings");
-    assert.equal(items[0].title, "终端 Claude 设置");
+    assert.equal(items[0].title, "终端 Claude");
     assert.equal(items[0].icon, "Settings");
     assert.equal(items[0].context, "global");
     let opened = null;

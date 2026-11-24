@@ -15,6 +15,7 @@ const labels = {ok: "运行正常", attention: "需要留意", unavailable: "暂
 const colors = {ok: "#1b6340", attention: "#855500", unavailable: "#a73532"};
 const backgrounds = {ok: "#ecf6f0", attention: "#fff6dc", unavailable: "#fff0ed"};
 const reasons = {
+  SERVICE_STATUS_UNAVAILABLE: "状态读取失败",
   SERVICE_DOWN: "后台服务没有运行",
   CLAUDE_UNUSABLE: "找不到能用的 Claude",
   PROVIDER_UNAVAILABLE: "终端 Claude 的运行文件或目录不可用",
@@ -34,7 +35,7 @@ function Overview({data, theme, layout, reload, busy, now}: PageProps) {
     ["Claude", data?.claude.version ?? "—", data ? (data.claude.version === null ? "版本读取失败" : data.claude.usable ? "可以使用" : "用不了") : ""],
   ];
   const rows = [
-    ["后台服务", !service ? "—" : !service.running ? "没有运行" : service.since === null ? "运行中" : "运行中 · 已持续 " + minutes(service.since) + " 分钟"],
+    ["后台服务", !service ? "—" : service.running === null ? "状态读取失败" : !service.running ? "没有运行" : service.since === null ? "运行中" : "运行中 · 已持续 " + minutes(service.since) + " 分钟"],
     ["插件版本", date ? (date.getMonth()+1) + " 月 " + date.getDate() + " 日版" : data ? "读取失败" : "—"],
     ["上次检查", checked === null ? "—" : checked === 0 ? "刚刚" : checked + " 分钟前"],
   ];

@@ -83,6 +83,6 @@ test('T3b-1 版本门：清单范围缺失、精确值或无法解析一律拒�
 
 test('T3b-1 版本门只导出 qualifyHost，且是异步函数',async t=>{
   const module=await import(pathToFileURL(source).href);
-  assert.deepEqual(Object.keys(module),['qualifyHost']);
+  assert.deepEqual(Object.keys(module),['lastHostQualification','qualifyHost']);
   assert.ok(module.qualifyHost(client(null)) instanceof Promise);
 });

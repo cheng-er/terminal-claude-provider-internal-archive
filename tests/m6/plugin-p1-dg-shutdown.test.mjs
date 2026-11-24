@@ -15,6 +15,7 @@ const modules=new Map(Object.entries({
   './server/trusted-bootstrap':'export const runtime={protectedRoots:[]},resolveTrustedRuntime=()=>({registry:"unused",runtimeFile:"unused"});',
 }));
 const hooks=registerHooks({resolve(key,context,next){
+  if (key === '@getpaseo/plugin' || key === 'zod') return next(key, {...context,parentURL:new URL('../../deploy/plugin-p1/package.json',import.meta.url).href});
   if(modules.has(key))return {url:'data:text/javascript,'+encodeURIComponent(modules.get(key)),shortCircuit:true};
   return next(key,context);
 }});
@@ -46,7 +47,7 @@ function alive(pid){
 }
 test('aggregate shutdown ends every held bridge within 1500 ms after attempting graceful close',async t=>{
   const f=await family(t,'alone');
-  let provider;contribute({registerProvider(value){provider=value;}});
+  let provider;contribute({handle(){},registerProvider(value){provider=value;}});
   const connection=await provider.connect({versions:[1],capabilities:[],launch:f.launch});
   await connection.send({type:'session.open',sessionId:'dg',requestId:'open',config:{env:{},settings:{}}});
   const pid=await f.pid('alone');
@@ -71,7 +72,7 @@ test('forced close ends verified descendants and preserves their shared coordina
 test('plugin disposal shuts down bridges on all live provider connections',async t=>{
   const fixtures=await Promise.all([family(t,'family'),family(t,'alone')]);
   let provider;
-  const dispose=contribute({registerProvider(value){provider=value;}});
+  const dispose=contribute({handle(){},registerProvider(value){provider=value;}});
   const connections=await Promise.all(fixtures.map(f=>provider.connect({versions:[1],capabilities:[],launch:f.launch})));
   try{
     await Promise.all(connections.map((c,i)=>c.send({type:'session.open',sessionId:'dg-'+i,requestId:'open-'+i,config:{env:{},settings:{}}})));

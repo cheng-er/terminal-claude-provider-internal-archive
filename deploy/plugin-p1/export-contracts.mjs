@@ -5,7 +5,7 @@ import {resolveLocal} from './source-model.mjs';
 
 const contract=fileURLToPath(new URL('./outlet-contract.ts',import.meta.url)).replaceAll('\\','/');
 const expectations={
-  version:{file:'runtime/host-version-gate.ts',values:['qualifyHost'],checks:[
+  version:{file:'runtime/host-version-gate.ts',values:['lastHostQualification','qualifyHost'],checks:[
     'const v:(client:QualificationClient)=>Promise<VersionDecision>=impl.qualifyHost;',
     'type P=Parameters<typeof impl.qualifyHost>;',
     'type N=Assert<P extends [QualificationClient]?([QualificationClient] extends P?true:false):false>;',

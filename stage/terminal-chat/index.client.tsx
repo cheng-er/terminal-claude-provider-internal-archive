@@ -8,7 +8,7 @@ export default function contribute(client: PluginClientContext) {
     id, title: "终端 Claude", icon: adminIcon, Component: AdminScreen,
   });
   const removeCommand = client.addCommandCenterItem({
-    id, title: "终端 Claude", icon: adminIcon, context: "global",
+    id, title: "终端 Claude", icon: "Settings", context: "global",
     onSelect({openSettings}) { openSettings(id); },
   });
   return () => {

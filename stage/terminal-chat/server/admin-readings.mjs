@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {lastHostQualification} from '../runtime/host-version-gate.ts';
 import path from 'node:path';
 import os from 'node:os';
 import {readClaudeFileVersion, readClaudePackageVersion} from './claude-version.mjs';
@@ -71,16 +72,29 @@ function readClaude(trusted) {
 }
 
 function readService(trusted, now) {
+  const unknown = {running:null,since:null};
+  if (!trusted) return unknown;
+  const lock = path.join(trusted.registry,'coordinator.lock');
   try {
-    const {stat,value} = record(path.join(trusted.registry,'coordinator.lock'));
+    const {stat,value} = record(lock);
     const since = Date.parse(value.startedAt);
-    if (Number.isSafeInteger(value.pid) && value.pid>0 && typeof value.token==='string' && value.token &&
-        stat.mtimeMs > now-15000 && Number.isFinite(since) && since>=0 && since<=now) {
-      process.kill(value.pid,0);
-      return {running:true,since};
+    if (!Number.isSafeInteger(value.pid) || value.pid <= 0 || !value.token || typeof value.token !== 'string' ||
+        !Number.isFinite(since) || since < 0 || since > now || stat.mtimeMs <= now - 15000) return unknown;
+    process.kill(value.pid,0);
+    return {running:true,since};
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      try {
+        if (fs.realpathSync.native(trusted.registry).toLowerCase() === path.resolve(trusted.registry).toLowerCase() &&
+            fs.lstatSync(trusted.registry).isDirectory() && !fs.lstatSync(lock,{throwIfNoEntry:false})) {
+          return {running:false,since:null};
+        }
+      } catch {
+        return unknown;
+      }
     }
-  } catch {}
-  return {running:false,since:null};
+    return unknown;
+  }
 }
 
 function readPlugin(trusted) {
@@ -139,7 +153,8 @@ export function collectOverview(trusted, version, available) {
   const reasons=[];
   if (!paseo.tested) reasons.push('PASEO_UNTESTED');
   if (!claude.usable) reasons.push('CLAUDE_UNUSABLE');
-  if (!service.running) reasons.push('SERVICE_DOWN');
+  if (service.running === false) reasons.push('SERVICE_DOWN');
+  if (service.running === null) reasons.push('SERVICE_STATUS_UNAVAILABLE');
   if (!available) reasons.push('PROVIDER_UNAVAILABLE');
   return {status:overviewStatus(reasons),reasons,paseo,claude,service,plugin:readPlugin(trusted),
     sessions:{running:readSessions(trusted)},checkedAt};
@@ -148,7 +163,7 @@ export function collectOverview(trusted, version, available) {
 export function registerAdminReadings(host, resolveRuntime, provider) {
   registerReadModel(host, overviewRpc, overviewSchema, async () => {
     const {available}=await provider.status();
-    return collectOverview(resolveRuntime(),null,available);
+    return collectOverview(resolveRuntime(),lastHostQualification()?.version ?? null,available);
   });
   registerReadModel(host, candidateVersionRpc, candidateVersionSchema, ({selected}) => {
     const roots=resolveRuntime()?.protectedRoots;

@@ -61,7 +61,7 @@ test('失效租约、归档记录和最低版本均按现有记录判断', async
   const before=fs.readFileSync(trusted.runtimeFile);
   const result=await collectOverview(trusted,null,false);
   assert.equal(result.status,'unavailable');
-  assert.deepEqual(new Set(result.reasons),new Set(['CLAUDE_UNUSABLE','SERVICE_DOWN','PROVIDER_UNAVAILABLE','PASEO_UNTESTED']));
+  assert.deepEqual(new Set(result.reasons),new Set(['CLAUDE_UNUSABLE','SERVICE_STATUS_UNAVAILABLE','PROVIDER_UNAVAILABLE','PASEO_UNTESTED']));
   assert.deepEqual(result.sessions,{running:0});
   assert.deepEqual(result.service,{running:null,since:null});
   assert.deepEqual(result.plugin,{commit:null,installedAt:null});

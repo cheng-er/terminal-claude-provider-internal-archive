@@ -2,7 +2,7 @@ import {defineRpc} from "@getpaseo/plugin";
 import {z} from "zod";
 
 export const TESTED_PASEO_VERSIONS = ["0.16.2"] as const;
-const reason = z.enum(["PASEO_UNTESTED", "CLAUDE_UNUSABLE", "SERVICE_DOWN", "PROVIDER_UNAVAILABLE"]);
+const reason = z.enum(["PASEO_UNTESTED", "CLAUDE_UNUSABLE", "SERVICE_DOWN", "SERVICE_STATUS_UNAVAILABLE", "PROVIDER_UNAVAILABLE"]);
 type Reason = z.infer<typeof reason>;
 
 export function overviewStatus(reasons: readonly Reason[]) {
@@ -18,7 +18,7 @@ export const overviewSchema = z.strictObject({
   plugin: z.strictObject({commit: z.string().regex(/^[a-f0-9]{40}$/).nullable(), installedAt: timestamp.nullable()}),
   paseo: z.strictObject({version, tested: z.boolean()}),
   claude: z.strictObject({version, usable: z.boolean()}),
-  service: z.strictObject({running: z.boolean(), since: timestamp.nullable()}),
+  service: z.strictObject({running: z.boolean().nullable(), since: timestamp.nullable()}),
   sessions: z.strictObject({running: z.number().int().nonnegative().nullable()}),
   checkedAt: timestamp,
 }).refine(data => data.status === overviewStatus(data.reasons));

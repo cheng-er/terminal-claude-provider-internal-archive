@@ -31,6 +31,7 @@ const modules = new Map(Object.entries({
 }));
 const hooks = registerHooks({
   resolve(key, context, next) {
+    if (key === '@getpaseo/plugin' || key === 'zod') return next(key, {...context,parentURL:new URL('../../deploy/plugin-p1/package.json',import.meta.url).href});
     if (modules.has(key)) return {url: 'data:text/javascript,' + encodeURIComponent(modules.get(key)), shortCircuit: true};
     return next(key, context);
   },
@@ -59,7 +60,7 @@ test('aggregate.close enforces 1500 ms total shutdown budget and emits PROBE_FAI
   const state = createStallState(t);
   const writes = t.mock.method(process.stderr, 'write', () => true);
   let provider;
-  contribute({registerProvider(value) { provider = value; }});
+  contribute({handle(){},registerProvider(value) { provider = value; }});
   const connection = await provider.connect({versions: [1], capabilities: [], launch: {command: process.execPath, args: [], env: {}}});
   await connection.send({type: 'session.open', sessionId: 'dg-stall-close', requestId: 'open-1', config: {env: {}, settings: {}}});
   const start = performance.now();
@@ -78,7 +79,7 @@ test('plugin dispose enforces 1500 ms total shutdown budget and emits PROBE_FAIL
   const state = createStallState(t);
   const writes = t.mock.method(process.stderr, 'write', () => true);
   let provider;
-  const dispose = contribute({registerProvider(value) { provider = value; }});
+  const dispose = contribute({handle(){},registerProvider(value) { provider = value; }});
   const connection = await provider.connect({versions: [1], capabilities: [], launch: {command: process.execPath, args: [], env: {}}});
   await connection.send({type: 'session.open', sessionId: 'dg-stall-dispose', requestId: 'open-2', config: {env: {}, settings: {}}});
   const start = performance.now();

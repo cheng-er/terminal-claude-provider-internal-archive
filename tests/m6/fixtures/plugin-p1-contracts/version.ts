@@ -8,6 +8,7 @@ function tuple(value:string){
 function compare(a:number[],b:number[]){
   return a[0]-b[0] || a[1]-b[1] || a[2]-b[2];
 }
+export function lastHostQualification(){return null;}
 export async function qualifyHost(client:QualificationClient):Promise<VersionDecision>{
   let info:ReturnType<QualificationClient['getLastServerInfoMessage']>;
   try { info=client.getLastServerInfoMessage(); }
