@@ -10,12 +10,12 @@ import {pathToFileURL} from 'node:url';
 const product = new URL('../../stage/terminal-chat/', import.meta.url);
 const require = createRequire(new URL('../../deploy/plugin-p1/package.json', import.meta.url));
 const modules = new Map(['@getpaseo/plugin','zod'].map(key => [key,pathToFileURL(require.resolve(key)).href]));
-async function load() {
+async function load(file) {
   const hooks = registerHooks({resolve(key, context, next) {
     return modules.has(key) ? {url:modules.get(key),shortCircuit:true} : next(key, context);
   }});
   try {
-    return await import(new URL('server/sessions-read-model.ts', product));
+    return await import(new URL(file, product));
   } finally {
     hooks.deregister();
   }
@@ -70,7 +70,7 @@ function fixture(t) {
 }
 
 test('会话列表交叉核对活动记录并只返回允许的字段，调用前后目录哈希相同', async t => {
-  const {registerSessionsReadModel} = await load();
+  const {registerSessionsReadModel} = await load('server/sessions-read-model.ts');
   const f = fixture(t);
   registerSessionsReadModel(f.host, f.resolveRuntime);
   const before = f.hash();
@@ -91,3 +91,14 @@ test('会话列表交叉核对活动记录并只返回允许的字段，调用�
   assert.equal((await callback({}, f.context)).items.some(row => row.id === 'terminal-running'), false);
 });
 
+test('归档请求只接受 id，返回值为封闭的成功、失败或诊断结构', async () => {
+  const {sessionsArchiveRpc} = await load('shared/sessions-contract.ts');
+  const {name,input,output} = sessionsArchiveRpc;
+  assert.equal(name, 'sessions.archive');
+  assert.deepEqual(input.parse({id:'terminal-failed'}), {id:'terminal-failed'});
+  assert.equal(input.safeParse({id:'terminal-failed', state:'failed'}).success, false);
+  assert.deepEqual(output.parse({ok:true}), {ok:true});
+  assert.deepEqual(output.parse({ok:false,code:'NOT_FAILED'}), {ok:false,code:'NOT_FAILED'});
+  assert.deepEqual(output.parse({code:'TYPE',message:'Invalid input'}), {code:'TYPE',message:'Invalid input'});
+  assert.equal(output.safeParse({ok:false,code:'NOT_FAILED', raw:'private'}).success, false);
+});
