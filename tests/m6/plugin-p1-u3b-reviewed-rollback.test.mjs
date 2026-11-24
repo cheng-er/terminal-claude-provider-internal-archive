@@ -216,7 +216,9 @@ test('default CLI wiring converts a failed dynamic import to a blocked preview w
   const hook = new URL('data:text/javascript,' + encodeURIComponent(`
     import {registerHooks} from 'node:module';
     registerHooks({resolve(specifier, context, next) {
-      if (specifier === './reviewed-paseo.mjs') throw new Error('delivery fixture import failure');
+      if (specifier === './reviewed-paseo.mjs' && context.parentURL?.endsWith('/deploy/plugin-migration-wiring.mjs')) {
+        throw new Error('delivery fixture import failure');
+      }
       return next(specifier, context);
     }});
   `));
