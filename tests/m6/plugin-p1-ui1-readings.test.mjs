@@ -7,8 +7,9 @@ import test from 'node:test';
 import {createRequire, registerHooks} from 'node:module';
 import {pathToFileURL} from 'node:url';
 const require=createRequire(new URL('../../deploy/plugin-p1/package.json',import.meta.url));
+const urls=new Map(['zod','@getpaseo/plugin'].map(name=>[name,pathToFileURL(require.resolve(name)).href]));
 registerHooks({resolve(spec,context,next) {
-  if (spec==='zod' || spec==='@getpaseo/plugin') return {url:pathToFileURL(require.resolve(spec)).href,shortCircuit:true};
+  if (urls.has(spec)) return {url:urls.get(spec),shortCircuit:true};
   return next(spec,context);
 }});
 const readings = () => import('../../stage/terminal-chat/server/admin-readings.mjs');
@@ -81,4 +82,20 @@ test('原 Claude 版本导出与服务器导出指向同一实现', async ()=>{
   const moved=await import('../../stage/terminal-chat/server/claude-version.mjs');
   assert.equal(legacy.readClaudeFileVersion,moved.readClaudeFileVersion);
   assert.equal(legacy.readClaudePackageVersion,moved.readClaudePackageVersion);
+});
+
+test('宿主注册的 overview 在真实临时文件上执行 status 并返回封闭模型', async t=>{
+  const {registerAdminReadings}=await readings();
+  const {trusted}=fixture(t);
+  const registered=new Map();
+  let checked=0;
+  const provider={async status(){checked++;return {available:false,diagnostic:'private text'};}};
+  const same=registerAdminReadings({handle(rpc,call){registered.set(rpc.name,call);}},()=>trusted,provider);
+  assert.equal(same,provider);
+  const view=await registered.get('overview')({});
+  assert.equal(checked,1);
+  assert.equal(view.sessions.running,1);
+  assert.equal(view.reasons.includes('PROVIDER_UNAVAILABLE'),true);
+  assert.equal(JSON.stringify(view).includes('private text'),false);
+  assert.deepEqual(await registered.get('candidateVersion')({selected:'not a candidate'}), {version:null,reason:'VERSION_UNAVAILABLE'});
 });
