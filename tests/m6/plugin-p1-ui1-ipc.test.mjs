@@ -45,11 +45,15 @@ function setup(t) {
   const entry=path.join(root,'child.mjs');
   fs.writeFileSync(entry,`import readline from 'node:readline';
     import {ManagedBridge} from ${JSON.stringify(new URL('managed-bridge.mjs',product).href)};
+    import {ReadinessBarrier} from ${JSON.stringify(new URL('readiness.mjs',product).href)};
     for await(const line of readline.createInterface({input:process.stdin})){
       const {id}=JSON.parse(line);
       let result='completed';
       if(process.env.UI1_HOST_VERSION==='legacy'){
         await new Promise(resolve=>{process.once('message',resolve);process.send({hostRejection:'旧版拒绝'});});
+      }else if(process.env.UI1_WARM==='1'){
+        const barrier=new ReadinessBarrier({agentId:'fixture',url:'ws://127.0.0.1:0/ws',emit(){},log(){}});
+        try{await barrier.prepare();}finally{await barrier.close();}
       }else{
         const bridge=new ManagedBridge({directory:process.env.UI1_ROOT,directMcp:true});
         bridge.intent={agentId:'fixture'};
@@ -70,9 +74,9 @@ function setup(t) {
   t.after(async()=>{
     try {await dispose();} finally {delete globalThis.ui1IpcRoots;fs.rmSync(root,{recursive:true,force:true});}
   });
-  async function start(version) {
+  async function start(version,warm=false) {
     const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^(PASEO_|CLAUDE_|TERMINAL_CHAT_|NODE_(TEST|CHANNEL|OPTIONS))/.test(key)));
-    Object.assign(env,{HOME:root,USERPROFILE:root,UI1_HOST_VERSION:version,UI1_ROOT:root,TERMINAL_CHAT_SDK_DIST:sdk});
+    Object.assign(env,{HOME:root,USERPROFILE:root,UI1_HOST_VERSION:version,UI1_ROOT:root,UI1_WARM:warm?'1':'0',TERMINAL_CHAT_SDK_DIST:sdk});
     const connection=await provider.connect({versions:[1],capabilities:[],launch:{command:process.execPath,args:[entry],env}});
     await connection.send({type:'session.open',sessionId:'fixture',requestId:'open',history:'skip',config:{cwd:root,env:{},settings:{}}});
     return connection;
@@ -97,4 +101,11 @@ test('真实版本门经原 IPC 到概览，重启期间清空并读取新子进
   const next=await start('0.17.4');
   assert.deepEqual(await read(),{version:'0.17.4',tested:false});
   await next.close();
+});
+
+test('后台已启动时从就绪订阅已有的资格判定更新概览',async t=>{
+  const {start,read}=setup(t);
+  const connection=await start('0.17.4',true);
+  assert.deepEqual(await read(),{version:'0.17.4',tested:false});
+  await connection.close();
 });
