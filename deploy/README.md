@@ -123,7 +123,7 @@ D2 返工2补做“用过之后回退”：完整副本 daemon、3个正式 prov
 
 ### 前提和迁移顺序
 
-插件加载要求的 Paseo 版本以 `stage/terminal-chat/paseo-plugin.json` 的 `requirements.paseo` 为准，本文不抄范围原文。插件加载只限最低版本；迁移、回退只在验证过的 Paseo 版本上做，当前是 0.16.2（`deploy/engine.mjs:13` 的 `PASEO_VERSION`）。本机 Paseo 已自动升到 0.17.3，所以现在不准做迁移；要等下一期在 0.17.3 上验证完。
+插件加载要求的 Paseo 版本以 `stage/terminal-chat/paseo-plugin.json` 的 `requirements.paseo` 为准，本文不抄范围原文。插件加载只设最低版本要求；迁移、回退只在审核登记过的 Paseo 上做：本机 Paseo 的两个摘要要和 `deploy/reviewed-paseo/<版本>.json` 中某一份登记对上（查询接口 `deploy/reviewed-paseo.mjs`），对不上就拒绝。
 
 迁移固定按 preflight → preview → 审阅 → apply → verify 走，每一步用同一个 spec。`-Phase apply` 不带 `-Apply` 时只做预览（`deploy/plugin-migration-wiring.mjs:154`）。apply 必须带 `-Apply` 和本轮 `reviewHash`；缺 hash 或不是 64 位小写十六进制时先报 `MIGRATION_REVIEW_HASH_REQUIRED`（`deploy/plugin-migration-wiring.mjs:156-159`），格式合法但和最新预览不符时报 `STALE_MIGRATION_PREVIEW`（`deploy/plugin-migration.mjs:374,386`），已有事务且 hash 不符时报 `MIGRATION_REVIEW_MISMATCH`（`deploy/plugin-migration.mjs:307`）。preflight 有阻断项时，preview 报 `MIGRATION_PREFLIGHT_REQUIRED`（`deploy/plugin-migration.mjs:244`）。
 
@@ -151,7 +151,7 @@ node '<绝对路径>\runs\cli-probe-2.1.330\verify-anchors.mjs'
 
 ### Paseo CLI 受审描述
 
-`reviewedCli` 不是 Claude CLI，而是 Paseo CLI 0.16.2 的受审基线：`artifacts/m6/integrated-ebb9/reviewed-cli.json` 的 `program` 是 `Paseo.exe`，`admissionPin.cliVersion` 和 `admissionPin.clientVersion` 都是 `0.16.2`。部署在 `deploy/engine.mjs:139-152` 用它核 Paseo CLI：`:146` 要求 `cliVersion` 等于 `PASEO_VERSION`，形状或版本不对报 `CLI_PIN_INVALID`，本机 observer/adapter 哈希变了报 `CLI_PIN_LOCAL_CHANGED`（`:147`）；`:142` 的 `CLI_PIN_REVIEW_CHANGED` 比较的是 spec 给的 `reviewedCli` 和仓库受审基线，不是本机安装的 Claude CLI。要换 Paseo 版本，先换受审基线并重跑核对，不能改 spec 绕过。
+`reviewedCli` 不是 Claude CLI，而是受审 Paseo CLI 的描述：每个受审版本一份，放在 `deploy/reviewed-paseo/<版本>.json` 的 `cli` 字段（0.16.2 那份由 `artifacts/m6/integrated-ebb9/reviewed-cli.json` 原样转入）。部署时 `deploy/engine.mjs` 的 `cliCheck` 先按本机 Paseo 的两个摘要查到对应登记（查不到报 `REVIEWED_HOST_UNKNOWN`），再用那份的 `cli` 核 Paseo CLI：`admissionPin.cliVersion` 要等于登记的版本，形状或版本不对报 `CLI_PIN_INVALID`，本机 observer/adapter 哈希变了报 `CLI_PIN_LOCAL_CHANGED`；`CLI_PIN_REVIEW_CHANGED` 比较的是 spec 给的 `reviewedCli` 和登记里的 `cli`，不是本机安装的 Claude CLI。Paseo 升级后，先用 `node deploy/review-paseo-version.mjs` 生成新版本登记、审过再提交，不能改 spec 绕过。
 
 ### 迁移前的维护处置
 
