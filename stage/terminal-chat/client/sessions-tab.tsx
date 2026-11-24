@@ -141,7 +141,7 @@ export default function SessionsTab({theme, now, layout, navigation, openCleanup
       <View style={{flex:1, backgroundColor:"#0006", justifyContent:"center", alignItems:"center", padding:20}}>
         <View accessibilityViewIsModal style={{width:"100%", maxWidth:460, backgroundColor:surface0,
           borderColor:border, borderWidth:1, borderRadius:12, padding:20, gap:16}}>
-          <Text style={{color:foreground}}>归档「{titleOf(selected)}」？会关掉这个会话，对话记录会留着。</Text>
+          <Text style={{color:foreground}}>{`归档「${titleOf(selected)}」？会关掉这个会话，对话记录会留着。`}</Text>
           <View style={{flexDirection:"row", justifyContent:"flex-end", gap:8}}>
             {button("取消", cancelArchive, archiving)}
             {button("归档", confirmArchive, archiving)}
