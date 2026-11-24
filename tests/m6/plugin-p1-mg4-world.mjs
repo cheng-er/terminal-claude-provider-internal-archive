@@ -166,6 +166,13 @@ export function blankInventory() {
 export function createFakeDeps(spec, paseo) {
   const world = {clock: 1700000000000, rows: blankInventory()};
   const deps = {
+    resolveReviewedHost: async () => ({
+      version: '0.16.2',
+      entry: {installIdentity: {
+        paseoExe: {fileVersion: null, sha256: sha('fixture Paseo.exe')},
+        appAsar: {sha256: sha('fixture app.asar')}
+      }}
+    }),
     pluginCli: paseo.cli,
     pluginRevision,
     processIdentity: paseo.processIdentity,

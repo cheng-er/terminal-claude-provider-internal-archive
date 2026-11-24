@@ -14,7 +14,7 @@ import {pluginRollbackActionFactory} from './plugin-migration-rollback-plugin.mj
 import {
   ROLLBACK_ACTIONS, ROLLBACK_JOURNAL_KIND, ROLLBACK_PREVIEW_PHASE, forwardRow,
   forwardTransactionFile, migrationAgentsRoot, rollbackActionIds, rollbackActionMeta,
-  rollbackDaemonPause, rollbackJournalFile
+  rollbackDaemonPause, rollbackJournalFile, rollbackPreviewFile
 } from './plugin-migration-rollback-contract.mjs';
 
 const ok = () => ({ok:true, code:null});
@@ -163,12 +163,30 @@ const stoppedAction = journal => journal.actions.find(row => row.state !== 'done
 
 const previewHeader = spec => ({version:1, phase:ROLLBACK_PREVIEW_PHASE, dryRun:true, operation:spec.operation});
 
-function journalPreview(spec, journal) {
+async function reviewedHostIdentity(spec, deps) {
+  if (typeof deps.resolveReviewedHost !== 'function') fail('REVIEWED_HOST_REGISTRY_INVALID');
+  const {version, entry:{installIdentity}} = await deps.resolveReviewedHost({
+    paseoInstallRoot:spec.paseoInstallRoot, rehearsalRoot:spec.rehearsalRoot
+  });
+  return {version, paseoExeSha256:installIdentity.paseoExe.sha256, appAsarSha256:installIdentity.appAsar.sha256};
+}
+
+function hostMatches(expected, actual) {
+  return expected === undefined || (expected?.paseoExeSha256 === actual.paseoExeSha256 &&
+    expected?.appAsarSha256 === actual.appAsarSha256);
+}
+
+function refusedPreview(spec, code) {
+  return {...previewHeader(spec), ok:false, blockers:[{code, detail:null}]};
+}
+
+function journalPreview(spec, journal, reviewedHost) {
+  if (!hostMatches(journal.reviewedHost, reviewedHost)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
   const row = stoppedAction(journal);
   const alreadyRolledBack = journal.status === 'rolled-back';
   return {
     ...previewHeader(spec), ok:true, blockers:[], actions:journal.actions.map(action => action.id),
-    reviewHash:journal.reviewHash, alreadyRolledBack, resume:!alreadyRolledBack,
+    reviewHash:journal.reviewHash, reviewedHost, alreadyRolledBack, resume:!alreadyRolledBack,
     stoppedAt:row ? {id:row.id, state:row.state, code:row.code} : null
   };
 }
@@ -179,11 +197,7 @@ function checkActivationPermit(spec, tx) {
   planActivationPermitRestore(spec, row.plan);
 }
 
-async function preview(spec, deps, actionFactory) {
-  const {tx, transactionSha256} = forwardTransaction(spec);
-  readLock(migrationLock(spec));
-  const journal = readJournal(spec);
-  if (journal) return journalPreview(spec, journal);
+async function preview(spec, deps, actionFactory, {tx, transactionSha256}, reviewedHost) {
   const daemon = await daemonStatus(deps);
   const actions = rollbackActionIds(tx, daemon);
   for (const id of actions) actionFactory(id, {spec, deps, tx, stepFactory:null});
@@ -248,21 +262,31 @@ async function preview(spec, deps, actionFactory) {
   blockers.sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
   const inputs = {
     spec:migrationReviewHash(spec), transactionSha256, forward, daemon, plugin, files, install, rollbackArtifact,
-    liveDirectoryPlugin, gates:{registry, classify}, actions
+    liveDirectoryPlugin, gates:{registry, classify}, actions, reviewedHost
   };
   return {...previewHeader(spec), ok:blockers.length === 0, blockers, actions, inputs, reviewHash:migrationReviewHash(inputs)};
 }
 
 export async function migrationRollbackPreview(input, deps, {actionFactory = rollbackActionFactory} = {}) {
   const spec = validateMigrationSpec(input);
-  const report = await preview(spec, deps, actionFactory);
-  if (!report.inputs) return report;
+  let reviewedHost;
+  try {
+    reviewedHost = await reviewedHostIdentity(spec, deps);
+  } catch (error) {
+    if (error?.code !== 'REVIEWED_HOST_UNKNOWN' && error?.code !== 'REVIEWED_HOST_REGISTRY_INVALID') throw error;
+    return refusedPreview(spec, error.code);
+  }
+  const forward = forwardTransaction(spec);
   const lock = migrationLock(spec);
+  readLock(lock);
+  const existing = readJournal(spec);
+  if (existing) return journalPreview(spec, existing, reviewedHost);
+  const report = await preview(spec, deps, actionFactory, forward, reviewedHost);
   const stale = claim(lock, owner());
   try {
     const {transactionSha256} = forwardTransaction(spec);
     const journal = readJournal(spec);
-    if (journal) return journalPreview(spec, journal);
+    if (journal) return journalPreview(spec, journal, reviewedHost);
     requirePreviewTransaction(report, transactionSha256);
     return record(spec, report);
   } finally {
@@ -271,7 +295,8 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
   }
 }
 
-function checkJournal(journal, reviewHash, transactionSha256) {
+function checkJournal(journal, reviewHash, transactionSha256, reviewedHost) {
+  if (!hostMatches(journal.reviewedHost, reviewedHost)) fail('REVIEWED_HOST_CHANGED');
   if (journal.reviewHash !== reviewHash) fail('MIGRATION_ROLLBACK_REVIEW_MISMATCH');
   if (journal.transactionSha256 !== transactionSha256) fail('ROLLBACK_TRANSACTION_CHANGED');
 }
@@ -337,16 +362,21 @@ async function interrupt(journal, row, error, save, forceSave = true) {
 export async function migrationRollbackApply(input, deps, {reviewHash, actionFactory = rollbackActionFactory, stepFactory} = {}) {
   const spec = validateMigrationSpec(input);
   if (typeof stepFactory !== 'function') fail('MIGRATION_NOT_WIRED');
+  const reviewedHost = await reviewedHostIdentity(spec, deps);
   let {tx, transactionSha256} = forwardTransaction(spec);
   let journal = readJournal(spec);
   let reviewed;
   const lock = migrationLock(spec), file = rollbackJournalFile(spec);
   if (journal) {
-    checkJournal(journal, reviewHash, transactionSha256);
+    checkJournal(journal, reviewHash, transactionSha256, reviewedHost);
     if (journal.status === 'rolled-back') return journal;
   } else {
     readLock(lock);
-    reviewed = await preview(spec, deps, actionFactory);
+    const saved = readRecord(rollbackPreviewFile(spec), 'STALE_ROLLBACK_PREVIEW');
+    if (saved?.reviewHash === reviewHash && saved?.inputs &&
+        migrationReviewHash(saved.inputs) === reviewHash &&
+        !hostMatches(saved.inputs.reviewedHost, reviewedHost)) fail('REVIEWED_HOST_CHANGED');
+    reviewed = await preview(spec, deps, actionFactory, {tx, transactionSha256}, reviewedHost);
     checkPreview(reviewed, reviewHash);
   }
   const stale = claim(lock, owner());
@@ -354,18 +384,19 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
     ({tx, transactionSha256} = forwardTransaction(spec));
     journal = readJournal(spec);
     if (journal) {
-      checkJournal(journal, reviewHash, transactionSha256);
+      checkJournal(journal, reviewHash, transactionSha256, reviewedHost);
       if (journal.status === 'rolled-back') return journal;
     } else {
       requirePreviewTransaction(reviewed, transactionSha256);
       checkPreview(reviewed, reviewHash);
       journal = {
         version:1, kind:ROLLBACK_JOURNAL_KIND, operation:spec.operation, forwardReviewHash:tx.reviewHash,
-        transactionSha256, reviewHash, status:'running',
+        transactionSha256, reviewHash, reviewedHost, status:'running',
         actions:reviewed.actions.map(id => ({id, state:'pending', plan:null, result:null, code:null}))
       };
     }
     checkActivationPermit(spec, tx);
+    journal.reviewedHost ??= reviewedHost;
     if (stale) (journal.recoveredLocks ??= []).push({pid:stale.pid, createdAt:stale.createdAt});
     const save = () => atomicJson(file, journal);
     const first = stoppedAction(journal);

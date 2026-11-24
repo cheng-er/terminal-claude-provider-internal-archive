@@ -142,6 +142,17 @@ export function createMigrationDeps(input) {
   };
 }
 
+async function resolveRollbackReviewedHost(input) {
+  let resolver;
+  try {
+    ({resolveReviewedHost:resolver} = await import('./reviewed-paseo.mjs'));
+  } catch {
+    fail('REVIEWED_HOST_REGISTRY_INVALID');
+  }
+  if (typeof resolver !== 'function') fail('REVIEWED_HOST_REGISTRY_INVALID');
+  return resolver(input);
+}
+
 export async function runMigrationPhase(
   phase,
   spec,
@@ -161,8 +172,9 @@ export async function runMigrationPhase(
   const deps = createDeps(effectivePhase === 'rollback' ? validateMigrationSpec(spec) : spec);
   try {
     if (effectivePhase === 'rollback') {
-      if (rollbackApply) return await migrationRollbackApply(spec, deps, {reviewHash: options.reviewHash, actionFactory, stepFactory});
-      return await migrationRollbackPreview(spec, deps, {actionFactory});
+      const rollbackDeps = createDeps === createMigrationDeps ? {...deps, resolveReviewedHost:resolveRollbackReviewedHost} : deps;
+      if (rollbackApply) return await migrationRollbackApply(spec, rollbackDeps, {reviewHash: options.reviewHash, actionFactory, stepFactory});
+      return await migrationRollbackPreview(spec, rollbackDeps, {actionFactory});
     }
     return await dispatchMigration(effectivePhase, spec, deps, {
       reviewHash: options?.reviewHash,
