@@ -31,7 +31,7 @@ test('reviewed rules and staged plugin share a rules-only inventory', t => {
   for (const dir of [stage, out]) {
     const vendor = path.join(dir, 'vendor');
     const version = JSON.parse(fs.readFileSync(path.join(vendor, 'VERSION.json')));
-    assert.equal(version.paseoVersion, '0.17.3');
+    assert.equal(version.paseoVersion, '0.17.4');
     assert.equal(version.sdkArtifact, 'sdk/manifest.json');
     assert.deepEqual(Object.keys(version.files).sort(), ['LICENSE','NOTICE','claude-model-manifest.mjs','claude-thinking-rules.mjs','claude-usage-rules.mjs','provider-notices.mjs','task-state.mjs']);
     assert.deepEqual(version.pureRules.entries.toSorted(), Object.keys(version.files).filter(f=>f.endsWith('.mjs')).sort());
@@ -43,7 +43,7 @@ test('reviewed rules and staged plugin share a rules-only inventory', t => {
   assert.equal(fs.existsSync(path.join(out,'vendor/node_modules')),false);
 });
 
-test('0.17.3 setter toggles coupled ultracode and preserves independent ultracode',async()=>{
+test('0.17.4 setter toggles coupled ultracode and preserves independent ultracode',async()=>{
   for (const independentUltracode of [true,false]) {
     const events=[], applied=[];
     const ctx={config:{model:'claude-opus-4-6',thinkingOptionId:'high',providerOptions:{}}, independentUltracode,
