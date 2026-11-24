@@ -54,5 +54,61 @@
     "reason": "HOST_INTERNAL_WRITE",
     "fingerprint": "917922c76370ff8b40e6ec1b452414884925cabbe43e87760dc26faef44435cb",
     "source": "T4-4seg-4b-裁定2 第 1 条（11-20）：日志滚动阈值去掉 TLS 日志项后照真实开机日志计算，resume.gate 写入保留"
+  },
+  {
+    "rule": "A2",
+    "file": "stage/terminal-chat/tools/plugin-files/vendor-sync.mjs",
+    "line": 18,
+    "reason": "PRIVATE_HOST_PATH",
+    "fingerprint": "7078a2c655d2bd0b58e0d57ae439cf59c558ec73164cf6287209d5a57cf41f3e",
+    "source": "第二期 U2 裁定 1：vendor-sync 只读本机 Paseo 安装包提取受审纯规则，不进运行时"
+  },
+  {
+    "rule": "A2",
+    "file": "stage/terminal-chat/tools/plugin-files/vendor-sync.mjs",
+    "line": 19,
+    "reason": "PRIVATE_HOST_PATH",
+    "fingerprint": "064550d15be884465c0ed2ded16cb78b794d0147d9728477031f1c88580233d9",
+    "source": "第二期 U2 裁定 1：vendor-sync 只读本机 Paseo 安装包提取受审纯规则，不进运行时"
+  },
+  {
+    "rule": "A2",
+    "file": "stage/terminal-chat/tools/plugin-files/vendor-sync.mjs",
+    "line": 19,
+    "reason": "PRIVATE_HOST_PATH",
+    "fingerprint": "e2c697d9cab8225d0d58209942cb3da6f5e29ede01bc4a8b6f50b42499e6368c",
+    "source": "第二期 U2 裁定 1：vendor-sync 只读本机 Paseo 安装包提取受审纯规则，不进运行时"
+  },
+  {
+    "rule": "A2",
+    "file": "stage/terminal-chat/vendor-sync.mjs",
+    "line": 98,
+    "reason": "PRIVATE_HOST_PATH",
+    "fingerprint": "7078a2c655d2bd0b58e0d57ae439cf59c558ec73164cf6287209d5a57cf41f3e",
+    "source": "第二期 U2 裁定 1：vendor-sync 只读本机 Paseo 安装包提取受审纯规则，不进运行时"
+  },
+  {
+    "rule": "A2",
+    "file": "stage/terminal-chat/vendor-sync.mjs",
+    "line": 99,
+    "reason": "PRIVATE_HOST_PATH",
+    "fingerprint": "064550d15be884465c0ed2ded16cb78b794d0147d9728477031f1c88580233d9",
+    "source": "第二期 U2 裁定 1：vendor-sync 只读本机 Paseo 安装包提取受审纯规则，不进运行时"
+  },
+  {
+    "rule": "A2",
+    "file": "stage/terminal-chat/vendor-sync.mjs",
+    "line": 99,
+    "reason": "PRIVATE_HOST_PATH",
+    "fingerprint": "e2c697d9cab8225d0d58209942cb3da6f5e29ede01bc4a8b6f50b42499e6368c",
+    "source": "第二期 U2 裁定 1：vendor-sync 只读本机 Paseo 安装包提取受审纯规则，不进运行时"
+  },
+  {
+    "rule": "A3",
+    "file": "stage/terminal-chat/server/transport.mjs",
+    "line": 240,
+    "reason": "KEY_INPUT_CAPABILITY",
+    "fingerprint": "d1ad574cdc1ef1a7a01073af37759b08a17f58912059b84a5a4fa97a99b3e930",
+    "source": "第二期 U2 裁定 1：原有 child.stdin.write 写入 ACP 帧，仅增加 U+2028/U+2029 转义"
   }
 ]

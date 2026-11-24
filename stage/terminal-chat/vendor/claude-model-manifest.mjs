@@ -197,22 +197,25 @@ export const CLAUDE_MODEL_MANIFEST = [
 function getDefaultThinkingOptionId(model) {
     return model.defaultThinkingOptionId ?? CLAUDE_DEFAULT_THINKING_OPTION_ID;
 }
-function buildThinkingOptions(effortLevels, supportsThinkingDisabled, defaultThinkingOptionId) {
+function buildThinkingOptions(effortLevels, supportsThinkingDisabled, defaultThinkingOptionId, independentUltracode) {
     if (!effortLevels) {
         return undefined;
     }
-    const options = [
+    return [
         ...(supportsThinkingDisabled ? [{ id: CLAUDE_DISABLED_THINKING_OPTION_ID, label: "Off" }] : []),
         ...effortLevels.map((id) => ({
             id,
             label: CLAUDE_EFFORT_LABELS[id],
             ...(id === defaultThinkingOptionId ? { isDefault: true } : {}),
+            // COMPAT(claudeUltracodeThinkingOption): added in v0.17.0, remove after 2027-05-18.
+            ...(independentUltracode && id === "xhigh"
+                ? { metadata: { replacesThinkingOptionId: CLAUDE_ULTRACODE_THINKING_OPTION_ID } }
+                : {}),
         })),
+        ...(!independentUltracode && effortLevels.includes("xhigh")
+            ? [{ id: CLAUDE_ULTRACODE_THINKING_OPTION_ID, label: "Ultra Code" }]
+            : []),
     ];
-    if (effortLevels.includes("xhigh")) {
-        options.push({ id: CLAUDE_ULTRACODE_THINKING_OPTION_ID, label: "Ultra Code" });
-    }
-    return options;
 }
 export function getClaudeManifestModels(claudeCodeVersion, discoveredModelIds) {
     const availableModels = CLAUDE_MODEL_MANIFEST.filter((model) => isModelAvailableInClaudeCode(model, claudeCodeVersion) &&
@@ -222,7 +225,7 @@ export function getClaudeManifestModels(claudeCodeVersion, discoveredModelIds) {
     const defaultModel = availableModels.reduce((selected, candidate) => (candidate.defaultPriority ?? 0) > (selected?.defaultPriority ?? 0) ? candidate : selected, undefined);
     const definitions = [];
     for (const model of availableModels) {
-        const thinkingOptions = buildThinkingOptions(model.effortLevels, model.supportsThinkingDisabled === true, getDefaultThinkingOptionId(model));
+        const thinkingOptions = buildThinkingOptions(model.effortLevels, model.supportsThinkingDisabled === true, getDefaultThinkingOptionId(model), supportsIndependentClaudeUltracode(claudeCodeVersion));
         const definition = {
             provider: "claude",
             id: model.id,
@@ -284,6 +287,9 @@ export function parseClaudeCodeVersion(value) {
         value.match(/\b(\d+)\.(\d+)\.(\d+)\b/);
     return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
+export function supportsIndependentClaudeUltracode(version) {
+    return version === undefined || compareVersions(version, "2.1.284") >= 0;
+}
 /**
  * Resolve the disabled-thinking capability from the curated manifest only. Runtime/provider
  * model aliases intentionally do not inherit this capability.
@@ -309,6 +315,11 @@ export function claudeManifestModelSupportsFastMode(modelId) {
     return CLAUDE_MODEL_MANIFEST.some((model) => model.id === normalizedModelId &&
         "supportsFastMode" in model &&
         model.supportsFastMode === true);
+}
+export function claudeManifestModelSupportsUltracode(modelId) {
+    const normalized = normalizeClaudeRuntimeModelId(modelId);
+    const model = CLAUDE_MODEL_MANIFEST.find((candidate) => candidate.id === normalized);
+    return model?.effortLevels?.includes("xhigh") === true;
 }
 /**
  * Normalize first-party Claude model IDs for manifest capability checks. Provider-prefixed

@@ -237,7 +237,7 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,isCapabil
       writable: new WritableStream({
         write(message) {
           const value = binding.serialize(message);
-          return new Promise((resolve, reject) => child.stdin.write(JSON.stringify(value) + '\n', error => error ? reject(error) : resolve()));
+          return new Promise((resolve, reject) => child.stdin.write(JSON.stringify(value).replaceAll('\u2028','\\u2028').replaceAll('\u2029','\\u2029') + '\n', error => error ? reject(error) : resolve()));
         },
         close,
         abort: close,

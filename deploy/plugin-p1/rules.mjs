@@ -228,9 +228,16 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
   }
 }
 import {s3} from './diagnostic-boundary.mjs';
-function s5({sources,cover,issue}){
+function s5({root,sources,cover,issue}){
+  const vendor=plugin+'vendor/';
+  const manifest=path.join(root,vendor,'VERSION.json');
+  const files=fs.existsSync(manifest)?JSON.parse(fs.readFileSync(manifest,'utf8')).files:undefined;
   for(const [file,{source}] of sources){
     cover(file);
+    if(file.startsWith(vendor)){
+      const digest=files?.[file.slice(vendor.length)];
+      if(typeof digest==='string' && sha(fs.readFileSync(path.join(root,file)))===digest)continue;
+    }
     for(const pos of comments(source))issue(file,pos,'FIRST_PARTY_COMMENT');
   }
 }

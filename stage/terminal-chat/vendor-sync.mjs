@@ -95,8 +95,8 @@ try{
 }catch(e){if(!e.ruleSyncFailure)throw e;console.error('PURE_RULE_SYNC_FAILED: '+e.message+'; SDK/vendor replacement not committed. Old vendor retained.');process.exitCode=42;}finally{if(fs.existsSync(stage))fs.rmSync(stage,{recursive:true});}
 
 function syncRules(targetDirectory=destination,source,sourceVersion){
- sourceVersion??=JSON.parse(fs.readFileSync(path.join(targetDirectory,'VERSION.json'),'utf8')).paseoVersion;
- source??=path.resolve(root,'../../probe/'+(sourceVersion==='0.15.0'?'source':'source-'+sourceVersion)+'/node_modules/@getpaseo/server/dist/server/server/agent');
+ sourceVersion??=JSON.parse(fs.readFileSync(path.join(asar,'package.json'),'utf8')).version;
+ source??=path.join(asar,'node_modules/@getpaseo/server/dist/server/server/agent');
  const arg=process.argv.indexOf('--rules-source');if(arg>=0){const value=process.argv[arg+1];if(!value||!path.isAbsolute(value))throw Error('--rules-source requires an absolute agent source directory');source=value;}
  const agentPath=path.join(source,'providers/claude/agent.js'),agent=fs.readFileSync(agentPath,'utf8');
  // Balanced extraction is bounded by the next declaration at the same indent.
@@ -105,7 +105,7 @@ function syncRules(targetDirectory=destination,source,sourceVersion){
   const a=agent.indexOf('    '+start,agent.indexOf('class ClaudeContextUsageState {'));if(a<0)throw Error('Missing '+start);const end=agent.indexOf('\n    }',a)+6;if(end<6)throw Error('Missing method boundary');return agent.slice(a,end);
  }).join('\n');
  const thinking=section('function isClaudeThinkingEffort(value) {','const MAX_RECENT_STDERR_CHARS');
- const setter=section('    async setThinkingOption(thinkingOptionId) {','    async applyOptions(').replace('    async setThinkingOption(', 'export async function setThinkingOption(');
+ const setter=section('    async setThinkingOption(thinkingOptionId) {','\n    }').replace('    async setThinkingOption(', 'export async function setThinkingOption(')+'\n    }';
  const metadata=section('function readCompactionMetadata(source) {','function normalizeHistoryBlocks(');
  const func=name=>{const a=agent.indexOf('function '+name+'(');if(a<0)throw Error('Missing pure helper '+name);return agent.slice(a,agent.indexOf('\n}',a)+2);};
  const toObject=func('isObjectRecord')+'\n'+func('toObjectRecord');
@@ -117,17 +117,15 @@ function syncRules(targetDirectory=destination,source,sourceVersion){
   'task-state.mjs':fs.readFileSync(path.join(source,'providers/claude/task-state.js')),
   'LICENSE':fs.readFileSync(path.join(destination,'LICENSE')),
  };
- const versionFile=path.join(targetDirectory,'VERSION.json'),manifest=JSON.parse(fs.readFileSync(versionFile,'utf8'));
+ const versionFile=path.join(targetDirectory,'VERSION.json');
+ const manifest={schema:1,sourcePath:path.win32.normalize(asar),paseoVersion:sourceVersion,sdkArtifact:'sdk/manifest.json',files:{}};
  const sourceManifest=fs.readFileSync(path.join(source,'providers/claude/model-manifest.js'));
- const pinned=path.join(targetDirectory,'claude-model-manifest.mjs');
- // The pinned vendor manifest is the offline fallback when the installed Paseo
- // app.asar cannot be read. Keep the equality check so a fallback change is an
- // explicit, reviewed upgrade rather than silently following the source tree.
- if(fs.existsSync(pinned)&&!sourceManifest.equals(fs.readFileSync(pinned)))throw Error('Pinned model manifest differs; review upgrade before syncing');
- if(!fs.existsSync(pinned))added['claude-model-manifest.mjs']=sourceManifest;
+ const pinned=fs.readFileSync(path.join(destination,'claude-model-manifest.mjs'));
+ if(!sourceManifest.equals(pinned))throw Error('Pinned model manifest differs; review upgrade before syncing');
+ added['claude-model-manifest.mjs']=sourceManifest;
  manifest.pureRules={source:'Paseo '+sourceVersion+' read-only source',sourceAgentSha256:createHash('sha256').update(agent).digest('hex'),modelManifestSha256:createHash('sha256').update(sourceManifest).digest('hex'),entries:Object.keys(added).filter(n=>n.endsWith('.mjs'))};
  for(const [name,content]of Object.entries(added)){const target=path.join(targetDirectory,name);fs.writeFileSync(target,content);manifest.files[name]=createHash('sha256').update(content).digest('hex');}
- const notice='Paseo '+sourceVersion+' — Copyright Mohamed Boudra. Apache-2.0, see LICENSE.\nPure task-state and provider-notices copied byte-for-byte; usage/compaction and thinking validation/setter extracted verbatim from claude/agent.js via vendor-sync.mjs --rules-only.\nNo provider, query, process startup or API code is included. Source hashes and files are pinned in VERSION.json. Existing claude-model-manifest.mjs is unchanged.\n';
+ const notice='Paseo '+sourceVersion+' — Copyright Mohamed Boudra. Apache-2.0, see LICENSE.\nPure task-state and provider-notices copied byte-for-byte; usage/compaction and thinking validation/setter extracted verbatim from claude/agent.js via vendor-sync.mjs --rules-only.\nNo provider, query, process startup or API code is included. Source hashes and files are pinned in VERSION.json. Model manifest copied byte-for-byte from the reviewed source.\n';
  fs.writeFileSync(path.join(targetDirectory,'NOTICE'),notice);manifest.files.NOTICE=createHash('sha256').update(notice).digest('hex');
  fs.writeFileSync(versionFile,JSON.stringify(manifest,null,2)+'\n');console.log(JSON.stringify({added:Object.keys(added),pureRules:manifest.pureRules}));
 }
