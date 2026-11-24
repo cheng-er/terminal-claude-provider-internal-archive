@@ -8,6 +8,7 @@ import test from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {fixture, options, ownRoot, repo} from './test-support.mjs';
 import * as engine from './engine.mjs';
+import {canonicalPath} from './platform.mjs';
 import {listReviewedVersions, resolveReviewedHost} from './reviewed-paseo.mjs';
 
 const realInstall = 'C:\\Program Files\\Paseo';
@@ -370,4 +371,72 @@ test('S8 rejects unknown version, same-version tampered digest, corrupt/incomple
     () => resolveReviewedHost({paseoInstallRoot: replicaHost}, {registryDir: regDir}),
     {code: 'CLI_PIN_RELOCATION_REQUIRES_REHEARSAL'}
   );
+});
+
+test('R2 rejects rehearsal escape via dotdot and mixed-case drive before reading outside directory', t => {
+  const root = ownRoot(t);
+  const entry0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const origHost = path.join(root, 'orig-host');
+  const rehearsalDir = path.join(root, 'rehearsal');
+  const outsideHost = path.join(root, 'outside-host');
+  const siblingHost = path.join(root, 'rehearsal-sibling');
+  const insideHost = path.join(rehearsalDir, 'inside-host');
+
+  const origInfo = makeFakeHost(origHost, 'r2-exe-bytes', 'r2-asar-bytes');
+  makeFakeHost(outsideHost, 'r2-exe-bytes', 'r2-asar-bytes');
+  makeFakeHost(siblingHost, 'r2-exe-bytes', 'r2-asar-bytes');
+  makeFakeHost(insideHost, 'r2-exe-bytes', 'r2-asar-bytes');
+
+  const regDir = path.join(root, 'reg-r2');
+  writeJson(path.join(regDir, '0.17.4.json'), buildEntryForHost('0.17.4', origHost, origInfo, entry0174));
+
+  const flipDrive = p => /^[A-Z]:/.test(p) ? p[0].toLowerCase() + p.slice(1) : p[0].toUpperCase() + p.slice(1);
+  const watched = [canonicalPath(outsideHost), canonicalPath(siblingHost)];
+  const recordIfOutside = p => {
+    if (typeof p !== 'string' && !Buffer.isBuffer(p)) return;
+    const text = Buffer.isBuffer(p) ? p.toString('utf8') : p;
+    if (!path.isAbsolute(text)) return;
+    const c = canonicalPath(text);
+    if (watched.some(w => c === w || c.startsWith(w + '\\'))) touches.push(c);
+  };
+  let touches = [];
+  const spyOutside = fn => {
+    touches = [];
+    const orig = {
+      lstatSync: fs.lstatSync,
+      statSync: fs.statSync,
+      openSync: fs.openSync,
+      readFileSync: fs.readFileSync,
+      readdirSync: fs.readdirSync
+    };
+    fs.lstatSync = (p, ...rest) => { recordIfOutside(p); return orig.lstatSync.call(fs, p, ...rest); };
+    fs.statSync = (p, ...rest) => { recordIfOutside(p); return orig.statSync.call(fs, p, ...rest); };
+    fs.openSync = (p, ...rest) => { recordIfOutside(p); return orig.openSync.call(fs, p, ...rest); };
+    fs.readFileSync = (p, ...rest) => { recordIfOutside(p); return orig.readFileSync.call(fs, p, ...rest); };
+    fs.readdirSync = (p, ...rest) => { recordIfOutside(p); return orig.readdirSync.call(fs, p, ...rest); };
+    try {
+      return fn();
+    } finally {
+      Object.assign(fs, orig);
+    }
+  };
+
+  const escapeInputs = [
+    rehearsalDir + '\\..\\outside-host',
+    flipDrive(outsideHost),
+    flipDrive(rehearsalDir) + '\\..\\outside-host',
+    flipDrive(rehearsalDir),
+    siblingHost
+  ];
+  for (const paseoInstallRoot of escapeInputs) {
+    assert.throws(
+      () => spyOutside(() => resolveReviewedHost({paseoInstallRoot, rehearsalRoot: rehearsalDir}, {registryDir: regDir})),
+      {code: 'CLI_PIN_RELOCATION_REQUIRES_REHEARSAL'}
+    );
+    assert.deepEqual(touches, [], 'unexpected fs reads outside rehearsalRoot for ' + paseoInstallRoot);
+  }
+
+  const positive = resolveReviewedHost({paseoInstallRoot: flipDrive(insideHost), rehearsalRoot: rehearsalDir}, {registryDir: regDir});
+  assert.equal(positive.version, '0.17.4');
+  assert.equal(canonicalPath(positive.entry.cli.program), canonicalPath(path.join(insideHost, 'Paseo.exe')));
 });

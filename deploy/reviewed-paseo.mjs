@@ -16,9 +16,10 @@ const REQUIRED_METHODS = ['sendAgentMessage', 'sendRequest', 'sendSessionPayload
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isHex64 = value => typeof value === 'string' && HEX64.test(value);
 const isNonEmptyString = value => typeof value === 'string' && value.trim().length > 0;
-const inside = (root, file) => {
-  const rel = path.relative(path.resolve(root), path.resolve(file));
-  return rel === '' || rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+const isStrictSubpath = (root, target) => {
+  const base = canonicalPath(root);
+  const child = canonicalPath(target);
+  return child !== base && child.startsWith(base + '\\');
 };
 
 function noLinks(file) {
@@ -213,10 +214,10 @@ export function relocateReviewedCli(cli, paseoInstallRoot, rehearsalRoot) {
   if (typeof rehearsalRoot !== 'string' || !path.isAbsolute(rehearsalRoot)) {
     fail('CLI_PIN_RELOCATION_REQUIRES_REHEARSAL');
   }
-  noLinks(rehearsalRoot);
-  if (!inside(rehearsalRoot, target) || canonicalPath(target) === canonicalPath(rehearsalRoot)) {
+  if (!isStrictSubpath(rehearsalRoot, target)) {
     fail('CLI_PIN_RELOCATION_REQUIRES_REHEARSAL');
   }
+  noLinks(rehearsalRoot);
   noLinks(target);
   const fromUrl = pathToFileURL(original).href;
   const toUrl = pathToFileURL(target).href;
@@ -241,6 +242,17 @@ export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, opti
     fail('REVIEWED_HOST_UNKNOWN');
   }
   const target = path.resolve(paseoInstallRoot);
+  const targetCanon = canonicalPath(target);
+  const registeredRoots = new Set(entries.map(entry => canonicalPath(path.dirname(entry.cli.program))));
+  if (rehearsalRoot !== undefined && !registeredRoots.has(targetCanon)) {
+    if (typeof rehearsalRoot !== 'string' || !path.isAbsolute(rehearsalRoot)) {
+      fail('CLI_PIN_RELOCATION_REQUIRES_REHEARSAL');
+    }
+    if (!isStrictSubpath(rehearsalRoot, target)) {
+      fail('CLI_PIN_RELOCATION_REQUIRES_REHEARSAL');
+    }
+    noLinks(rehearsalRoot);
+  }
   noLinks(target);
 
   const identity = (options.readIdentity ?? readInstallIdentity)(target);
