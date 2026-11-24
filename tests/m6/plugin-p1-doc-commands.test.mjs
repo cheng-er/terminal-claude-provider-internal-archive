@@ -65,13 +65,14 @@ test('T2 documented operation values are accepted by migration entry', () => {
   for (const value of found) assert.ok(accepted.has(value), `未知 operation：${value}`);
 });
 
-test('T3 documented verified Paseo version matches engine PASEO_VERSION and has no range string', () => {
+test('T3 engine version gate uses reviewed host registry and docs have no range string', async () => {
   const engine = read('deploy/engine.mjs');
-  const versionMatch = /const\s+PASEO_VERSION\s*=\s*'([^']+)'/.exec(engine);
-  assert.ok(versionMatch, 'deploy/engine.mjs 缺少 PASEO_VERSION');
-  const version = versionMatch[1];
+  assert.equal(/const\s+PASEO_VERSION\b/.test(engine), false, 'deploy/engine.mjs 不应再写死 PASEO_VERSION');
+  assert.match(engine, /from\s+'\.\/reviewed-paseo\.mjs'/);
+  const {listReviewedVersions} = await import('../../deploy/reviewed-paseo.mjs');
+  const versions = listReviewedVersions();
+  assert.ok(versions.includes('0.16.2') && versions.includes('0.17.4'));
   for (const [file, section] of Object.entries(sections)) {
-    assert.ok(section.includes(`当前是 ${version}`), `${file} 没有写迁移验证版本 ${version}`);
     assert.doesNotMatch(section, />=\d+\.\d+\.\d+/, `${file} 新增节出现了版本范围字串`);
   }
 });

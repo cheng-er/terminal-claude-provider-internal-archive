@@ -1,8 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {canonicalPath} from './platform.mjs';
+import {resolveReviewedHost} from './reviewed-paseo.mjs';
 export const repo=path.resolve(import.meta.dirname,'..');
 export const scratchBase=path.resolve(process.env.M6_D1_TEST_SCRATCH ?? 'D:/CCSwitch/tmp/m6-d1');
+const reviewedCliCache=new Map();
+function reviewedCliBytesFor(paseoInstallRoot,rehearsalRoot){
+  const key=canonicalPath(paseoInstallRoot);
+  if(key===canonicalPath('C:/Program Files/Paseo')&&reviewedCliCache.has(key))return reviewedCliCache.get(key);
+  const text=JSON.stringify(resolveReviewedHost({paseoInstallRoot,rehearsalRoot}).entry.cli,null,2)+'\n';
+  if(key===canonicalPath('C:/Program Files/Paseo'))reviewedCliCache.set(key,text);
+  return text;
+}
 // The tested deploy command must still reject a Paseo shell; only the test
 // process removes inherited product environment before creating children.
 for(const key of Object.keys(process.env))if(/^(PASEO_|TERMINAL_CHAT_|CLAUDE_)/i.test(key))delete process.env[key];
@@ -27,6 +37,6 @@ export function fixture(t){
   fs.writeFileSync(s.settings,JSON.stringify({hooks:Object.fromEntries(['SessionStart','UserPromptSubmit','SessionEnd'].map(e=>[e,[{hooks:[{type:'command',command,timeout:1}]}]]))}));
   fs.writeFileSync(s.config,JSON.stringify({daemon:{mcp:{injectIntoAgents:true}},agents:{providers:{'terminal-claude':provider}},plugins:{'better-paseo':{enabled:true}}}));
   fs.writeFileSync(s.legacyManifest,JSON.stringify({v:1,status:'active',targets:[s.settings,s.config,s.oldRuntime],owned:{command,provider}}));
-  fs.writeFileSync(path.join(s.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));fs.copyFileSync(path.join(repo,'artifacts/m6/integrated-ebb9/reviewed-cli.json'),s.reviewedCli);
+  fs.writeFileSync(path.join(s.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));fs.writeFileSync(s.reviewedCli,reviewedCliBytesFor(s.paseoInstallRoot,s.rehearsalRoot));
   return s;
 }

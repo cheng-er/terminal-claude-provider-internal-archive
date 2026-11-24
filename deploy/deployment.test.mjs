@@ -12,12 +12,16 @@ test('D1 部署入口存在且提供离线事务接口', async () => {
   const m = await import(moduleFile);
   for (const name of ['preflight','preview','apply','verify','rollback']) assert.equal(typeof m[name], 'function');
 });
-test('F6 online verify requires current generation 0.16.2 vendor and AVAILABLE host decision',async()=>{
+test('F6 online verify requires reviewed vendor and AVAILABLE host decision',async()=>{
   const m=await import(moduleFile);assert.equal(typeof m.onlineLogReady,'function');
   const row=(event,at='2026-11-13T01:00:01Z',extra={})=>JSON.stringify({event,at,pid:42,...extra});
   const matching=row('vendor-version-match',undefined,{vendor:'0.16.2',decision:'AVAILABLE'});
+  const matching174=row('vendor-version-match',undefined,{vendor:'0.17.4',decision:'AVAILABLE'});
   const created='2026-11-13T01:00:00Z';
   assert.equal(m.onlineLogReady(matching,42,created),true);
+  assert.equal(m.onlineLogReady(matching174,42,created),true);
+  assert.equal(m.onlineLogReady(matching174,42,created,'0.17.4'),true);
+  assert.equal(m.onlineLogReady(matching,42,created,'0.17.4'),false);
   assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.1',decision:'AVAILABLE'}),42,created),false);
   assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',daemon:'0.16.2'}),42,created),false);
   assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',decision:'INCOMPATIBLE'}),42,created),false);
@@ -42,10 +46,9 @@ test('D1 synthetic deployment and rollback', async t => {
   fs.writeFileSync(s.config,JSON.stringify({daemon:{mcp:{injectIntoAgents:true}},agents:{providers:{'terminal-claude':provider}},pluginsEnabled:true,plugins:{'better-paseo':{enabled:true}},unrelated:'config secret sentinel'}));
   fs.writeFileSync(s.legacyManifest,JSON.stringify({v:1,status:'active',targets:[s.settings,s.config,s.oldRuntime],owned:{command,provider},original:['sensitive legacy bytes']}));
   fs.writeFileSync(path.join(s.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));
-  const official=JSON.parse(fs.readFileSync(path.join(repo,'artifacts/m6/integrated-ebb9/reviewed-cli.json')));
-  fs.writeFileSync(s.reviewedCli,JSON.stringify(official));
   const options={rehearsal:true,existingServerNames:[],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]})}};
   s.paseoInstallRoot='C:/Program Files/Paseo';
+  fs.writeFileSync(s.reviewedCli,JSON.stringify(m.reviewedCliFor(s,options)));
   const oldFiles = [s.config,s.settings,s.oldRuntime,s.legacyManifest].map(f=>fs.readFileSync(f));
   let p, result;
   await t.test('preflight/preview do not change application bytes',async()=>{
@@ -190,6 +193,8 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   fs.mkdirSync(scratchDeploy,{recursive:true});
   fs.copyFileSync(path.join(repo,'deploy/platform.mjs'),path.join(scratchDeploy,'platform.mjs'));
   fs.copyFileSync(path.join(repo,'deploy/rollback-projection.mjs'),path.join(scratchDeploy,'rollback-projection.mjs'));
+  fs.copyFileSync(path.join(repo,'deploy/reviewed-paseo.mjs'),path.join(scratchDeploy,'reviewed-paseo.mjs'));
+  fs.cpSync(path.join(repo,'deploy/reviewed-paseo'),path.join(scratchDeploy,'reviewed-paseo'),{recursive:true});
   const origEngine = fs.readFileSync(path.join(repo,'deploy/engine.mjs'),'utf8');
   fs.writeFileSync(path.join(scratchDeploy,'engine.mjs'),origEngine);
   const oldFiles = structuredClone(manifest.files);

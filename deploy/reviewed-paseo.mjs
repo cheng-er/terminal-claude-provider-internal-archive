@@ -1,0 +1,258 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {isDeepStrictEqual as equal} from 'node:util';
+import {pathToFileURL} from 'node:url';
+import {canonicalPath, fail, ps} from './platform.mjs';
+
+export const DEFAULT_REGISTRY_DIR = path.join(import.meta.dirname, 'reviewed-paseo');
+export const REVIEWED_BY = 'deploy/review-paseo-version.mjs';
+
+const HEX64 = /^[0-9a-f]{64}$/;
+const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const CHUNK_BYTES = 4 * 1024 * 1024;
+const REQUIRED_METHODS = ['sendAgentMessage', 'sendRequest', 'sendSessionPayload', 'waitForFinish', 'close'];
+
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isHex64 = value => typeof value === 'string' && HEX64.test(value);
+const isNonEmptyString = value => typeof value === 'string' && value.trim().length > 0;
+const inside = (root, file) => {
+  const rel = path.relative(path.resolve(root), path.resolve(file));
+  return rel === '' || rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+};
+
+function noLinks(file) {
+  let at = path.resolve(file);
+  while (true) {
+    try {
+      const stat = fs.lstatSync(at);
+      if (stat.isSymbolicLink() || stat.isFile() && stat.nlink !== 1) fail('LINK_FORBIDDEN');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    const parent = path.dirname(at);
+    if (parent === at) break;
+    at = parent;
+  }
+}
+
+function compareVersions(a, b) {
+  const [aMain, aPre = ''] = a.split('-', 2);
+  const [bMain, bPre = ''] = b.split('-', 2);
+  const aParts = aMain.split('.').map(Number);
+  const bParts = bMain.split('.').map(Number);
+  for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
+    const diff = (aParts[i] ?? 0) - (bParts[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  if (!aPre && !bPre) return 0;
+  if (!aPre) return 1;
+  if (!bPre) return -1;
+  return aPre.localeCompare(bPre, 'en', {numeric: true});
+}
+
+export function hashFileSync(file) {
+  const previous = process.noAsar;
+  let fd;
+  try {
+    if (/\.asar$/i.test(file)) process.noAsar = true;
+    const stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink() || stat.nlink !== 1) fail('LINK_FORBIDDEN');
+    if (!stat.isFile()) fail('NON_REGULAR_FILE');
+    fd = fs.openSync(file, 'r');
+    const hasher = createHash('sha256');
+    const buffer = Buffer.allocUnsafe(CHUNK_BYTES);
+    let offset = 0;
+    while (true) {
+      const read = fs.readSync(fd, buffer, 0, buffer.length, offset);
+      if (read <= 0) break;
+      hasher.update(buffer.subarray(0, read));
+      offset += read;
+    }
+    return hasher.digest('hex');
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+    if (previous === undefined) delete process.noAsar;
+    else process.noAsar = previous;
+  }
+}
+
+export function readInstallIdentity(paseoInstallRoot, {includeFileVersion = false} = {}) {
+  if (typeof paseoInstallRoot !== 'string' || !path.isAbsolute(paseoInstallRoot)) {
+    fail('REVIEWED_HOST_UNKNOWN');
+  }
+  const root = path.resolve(paseoInstallRoot);
+  noLinks(root);
+  const rootStat = fs.lstatSync(root, {throwIfNoEntry: false});
+  if (!rootStat) fail('REVIEWED_HOST_UNKNOWN');
+  if (rootStat.isSymbolicLink()) fail('LINK_FORBIDDEN');
+  if (!rootStat.isDirectory()) fail('REVIEWED_HOST_UNKNOWN');
+
+  const exePath = path.join(root, 'Paseo.exe');
+  const asarPath = path.join(root, 'resources', 'app.asar');
+  noLinks(exePath);
+  noLinks(asarPath);
+
+  for (const target of [exePath, asarPath]) {
+    const stat = fs.lstatSync(target, {throwIfNoEntry: false});
+    if (!stat || !stat.isFile()) fail('REVIEWED_HOST_UNKNOWN');
+  }
+
+  let fileVersion = null;
+  if (includeFileVersion) {
+    const info = ps(
+      "$v=(Get-Item -LiteralPath $v.path).VersionInfo;@{fileVersion=[string]$v.FileVersion}|ConvertTo-Json -Compress",
+      {path: exePath}
+    );
+    fileVersion = typeof info?.fileVersion === 'string' && info.fileVersion.trim() ? info.fileVersion.trim() : null;
+  }
+
+  return {
+    paseoExe: {
+      fileVersion,
+      sha256: hashFileSync(exePath)
+    },
+    appAsar: {
+      sha256: hashFileSync(asarPath)
+    }
+  };
+}
+
+export function validateRegistryEntry(entry, expectedVersion) {
+  const invalid = () => fail('REVIEWED_HOST_REGISTRY_INVALID');
+  if (!isObject(entry)) invalid();
+  if (!isNonEmptyString(entry.version) || !VERSION_PATTERN.test(entry.version)) invalid();
+  if (expectedVersion !== undefined && entry.version !== expectedVersion) invalid();
+  if (entry.reviewedBy !== REVIEWED_BY) invalid();
+
+  const identity = entry.installIdentity;
+  if (!isObject(identity) || !isObject(identity.paseoExe) || !isObject(identity.appAsar)) invalid();
+  if (identity.paseoExe.fileVersion !== null && !isNonEmptyString(identity.paseoExe.fileVersion)) invalid();
+  if (!isHex64(identity.paseoExe.sha256) || !isHex64(identity.appAsar.sha256)) invalid();
+
+  const vendorSource = entry.vendorSource;
+  if (!isObject(vendorSource) || !isHex64(vendorSource.sourceAgentSha256) || !isHex64(vendorSource.modelManifestSha256)) {
+    invalid();
+  }
+
+  const cli = entry.cli;
+  if (!isObject(cli) || !isNonEmptyString(cli.program) || !path.win32.isAbsolute(cli.program)) invalid();
+  if (!Array.isArray(cli.args) || !cli.args.length || !cli.args.every(isNonEmptyString)) invalid();
+
+  const pin = cli.admissionPin;
+  if (!isObject(pin) || pin.version !== 1 || pin.program !== cli.program || !equal(pin.prefixArgs, cli.args)) invalid();
+  if (pin.cliVersion !== entry.version || pin.clientVersion !== entry.version) invalid();
+  if (!isHex64(pin.observerSha256)) invalid();
+  if (!isObject(pin.adapterSha256) || !isHex64(pin.adapterSha256.runGuard) || !isHex64(pin.adapterSha256.lease)) invalid();
+  for (const field of ['clientModule', 'hostModule', 'cliEntry', 'cliClientModule', 'factorySpecifier', 'moduleURL', 'factoryURL', 'clientImporterURL', 'nodeVersion', 'electronVersion']) {
+    if (!isNonEmptyString(pin[field])) invalid();
+  }
+  if (!Array.isArray(pin.files) || pin.files.length !== 3) invalid();
+  for (const file of pin.files) {
+    if (!isObject(file) || !isNonEmptyString(file.path) || !path.win32.isAbsolute(file.path) || !isHex64(file.sha256)) {
+      invalid();
+    }
+  }
+  const baseRoot = path.dirname(cli.program);
+  const exePin = pin.files.find(file => canonicalPath(file.path) === canonicalPath(path.join(baseRoot, 'Paseo.exe')));
+  const asarPin = pin.files.find(file => canonicalPath(file.path) === canonicalPath(path.join(baseRoot, 'resources', 'app.asar')));
+  if (!exePin || exePin.sha256 !== identity.paseoExe.sha256 || !asarPin || asarPin.sha256 !== identity.appAsar.sha256) {
+    invalid();
+  }
+  if (!isObject(pin.methods) || !REQUIRED_METHODS.every(name => isHex64(pin.methods[name]))) invalid();
+  return entry;
+}
+
+export function loadReviewedRegistry({registryDir = DEFAULT_REGISTRY_DIR} = {}) {
+  const dir = path.resolve(registryDir);
+  noLinks(dir);
+  const stat = fs.lstatSync(dir, {throwIfNoEntry: false});
+  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) fail('REVIEWED_HOST_REGISTRY_INVALID');
+
+  const names = fs.readdirSync(dir).sort();
+  if (!names.length) fail('REVIEWED_HOST_REGISTRY_INVALID');
+
+  const entries = [];
+  const seenIdentities = new Set();
+  for (const name of names) {
+    if (!name.endsWith('.json')) fail('REVIEWED_HOST_REGISTRY_INVALID');
+    const file = path.join(dir, name);
+    noLinks(file);
+    const fileStat = fs.lstatSync(file, {throwIfNoEntry: false});
+    if (!fileStat || !fileStat.isFile()) fail('REVIEWED_HOST_REGISTRY_INVALID');
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      fail('REVIEWED_HOST_REGISTRY_INVALID');
+    }
+    const expectedVersion = name.slice(0, -5);
+    validateRegistryEntry(parsed, expectedVersion);
+    const pairKey = parsed.installIdentity.paseoExe.sha256 + ':' + parsed.installIdentity.appAsar.sha256;
+    if (seenIdentities.has(pairKey)) fail('REVIEWED_HOST_REGISTRY_INVALID');
+    seenIdentities.add(pairKey);
+    entries.push(parsed);
+  }
+  entries.sort((a, b) => compareVersions(a.version, b.version));
+  return entries;
+}
+
+export function listReviewedVersions(options = {}) {
+  return loadReviewedRegistry(options).map(entry => entry.version);
+}
+
+export function getReviewedVersion(version, options = {}) {
+  if (typeof version !== 'string' || !version) return null;
+  return loadReviewedRegistry(options).find(entry => entry.version === version) ?? null;
+}
+
+export function relocateReviewedCli(cli, paseoInstallRoot, rehearsalRoot) {
+  const original = path.dirname(cli.program);
+  const target = path.resolve(paseoInstallRoot);
+  if (canonicalPath(original) === canonicalPath(target)) return structuredClone(cli);
+  if (typeof rehearsalRoot !== 'string' || !path.isAbsolute(rehearsalRoot)) {
+    fail('CLI_PIN_RELOCATION_REQUIRES_REHEARSAL');
+  }
+  noLinks(rehearsalRoot);
+  if (!inside(rehearsalRoot, target) || canonicalPath(target) === canonicalPath(rehearsalRoot)) {
+    fail('CLI_PIN_RELOCATION_REQUIRES_REHEARSAL');
+  }
+  noLinks(target);
+  const fromUrl = pathToFileURL(original).href;
+  const toUrl = pathToFileURL(target).href;
+  const mapValue = value => {
+    if (typeof value === 'string') {
+      if (value.startsWith(original + '\\')) return target + value.slice(original.length);
+      if (value.startsWith(fromUrl + '/')) return toUrl + value.slice(fromUrl.length);
+      return value;
+    }
+    if (Array.isArray(value)) return value.map(mapValue);
+    if (isObject(value)) {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapValue(item)]));
+    }
+    return value;
+  };
+  return mapValue(cli);
+}
+
+export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, options = {}) {
+  const entries = loadReviewedRegistry(options);
+  if (typeof paseoInstallRoot !== 'string' || !path.isAbsolute(paseoInstallRoot)) {
+    fail('REVIEWED_HOST_UNKNOWN');
+  }
+  const target = path.resolve(paseoInstallRoot);
+  noLinks(target);
+
+  const identity = (options.readIdentity ?? readInstallIdentity)(target);
+  const match = entries.find(
+    entry =>
+      entry.installIdentity.paseoExe.sha256 === identity.paseoExe.sha256 &&
+      entry.installIdentity.appAsar.sha256 === identity.appAsar.sha256
+  );
+  if (!match) fail('REVIEWED_HOST_UNKNOWN');
+
+  const relocatedCli = relocateReviewedCli(match.cli, target, rehearsalRoot);
+  const entry = structuredClone(match);
+  entry.cli = relocatedCli;
+  return {version: match.version, entry};
+}

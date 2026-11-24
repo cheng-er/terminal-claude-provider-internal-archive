@@ -15,15 +15,18 @@ test('MG1 receives the reviewed descriptor, source hashes and registry assessmen
   assert.deepEqual([active,staleManaged],[[],[]]);
 });
 
-test('preflight accepts a changed byte in the official executable',async t=>{
+test('preflight and cliCheck reject a changed byte in the official executable',async t=>{
   const s=fixture(t),original=engine.reviewedCliFor(s,options);
   s.paseoInstallRoot=path.join(s.rehearsalRoot,'Paseo');
-  const pin=engine.reviewedCliFor(s,options);
-  for(const [i,file] of pin.admissionPin.files.entries()){
-    fs.mkdirSync(path.dirname(file.path),{recursive:true});
-    fs.copyFileSync(original.admissionPin.files[i].path,file.path);
+  for(const [i,file] of original.admissionPin.files.entries()){
+    const rel=path.relative(path.dirname(original.program),file.path);
+    const dest=path.join(s.paseoInstallRoot,rel);
+    fs.mkdirSync(path.dirname(dest),{recursive:true});
+    fs.copyFileSync(file.path,dest);
   }
+  const pin=engine.reviewedCliFor(s,options);
   fs.writeFileSync(s.reviewedCli,JSON.stringify(pin));
+  assert.deepEqual(engine.cliCheck(s,options),pin);
   const fd=fs.openSync(pin.program,'r+');
   try{
     const byte=Buffer.alloc(1);
@@ -31,8 +34,8 @@ test('preflight accepts a changed byte in the official executable',async t=>{
     byte[0]^=1;
     fs.writeSync(fd,byte,0,1,0);
   }finally{fs.closeSync(fd);}
-  assert.equal((await engine.preflight(s,options)).ok,true);
-  assert.deepEqual(engine.cliCheck(s,options),pin);
+  assert.throws(()=>engine.cliCheck(s,options),{code:'REVIEWED_HOST_UNKNOWN'});
+  await assert.rejects(engine.preflight(s,options),{code:'REVIEWED_HOST_UNKNOWN'});
 });
 
 test('local admission adapter hash remains enforced',t=>{

@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {pathToFileURL} from 'node:url';
+import * as engine from '../../deploy/engine.mjs';
+import {sha} from '../../deploy/platform.mjs';
+import {activationStepFactory} from '../../deploy/plugin-migration-activation-steps.mjs';
+import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
+import {migrationPreflight, migrationPreview} from '../../deploy/plugin-migration.mjs';
+import {listReviewedVersions, resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
+import {fixture, options, ownRoot, repo} from '../../deploy/test-support.mjs';
+import {gitInstallPath, withPluginsEnabled, withoutOwnedGlobalHooks} from './plugin-p1-mg3c-world.mjs';
+
+const blob = b => createHash('sha1').update(Buffer.from('blob ' + b.length + '\0')).update(b).digest('hex');
+const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const writeJson = (file, value) => {
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
+};
+
+function makeFakeHost(dir, exeContent, asarContent) {
+  fs.mkdirSync(path.join(dir, 'resources'), {recursive: true});
+  fs.writeFileSync(path.join(dir, 'Paseo.exe'), exeContent);
+  fs.writeFileSync(path.join(dir, 'resources', 'app.asar'), asarContent);
+}
+
+function makeScratchEngine(t, versionJson, registryEntries) {
+  const root = ownRoot(t);
+  const sourceDir = path.join(root, 'stage', 'terminal-chat');
+  const deployDir = path.join(root, 'deploy');
+  const regDir = path.join(deployDir, 'reviewed-paseo');
+  fs.cpSync(path.join(repo, 'stage', 'terminal-chat'), sourceDir, {recursive: true});
+  writeJson(path.join(sourceDir, 'vendor', 'VERSION.json'), versionJson);
+  fs.mkdirSync(regDir, {recursive: true});
+  for (const name of ['engine.mjs', 'platform.mjs', 'rollback-projection.mjs', 'reviewed-paseo.mjs']) {
+    fs.copyFileSync(path.join(repo, 'deploy', name), path.join(deployDir, name));
+  }
+  for (const [name, entry] of Object.entries(registryEntries)) {
+    writeJson(path.join(regDir, name), entry);
+  }
+  const files = {};
+  const walk = dir => {
+    for (const ent of fs.readdirSync(dir, {withFileTypes: true}).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else files[path.relative(sourceDir, full).split(path.sep).join('/')] = blob(fs.readFileSync(full));
+    }
+  };
+  walk(sourceDir);
+  writeJson(path.join(deployDir, 'candidate-manifest.json'), {base: engine.BASE, files});
+  return {root, sourceDir, deployDir, regDir};
+}
+
+function setupMigrationSpec(t) {
+  const s = fixture(t);
+  const runtime = readJson(s.oldRuntime);
+  fs.copyFileSync(s.oldRuntime, path.join(s.registry, 'terminal-chat-runtime.json'));
+  withoutOwnedGlobalHooks(s);
+  withPluginsEnabled(s);
+  const rowPath = gitInstallPath(s, 'u3a');
+  fs.mkdirSync(rowPath, {recursive: true});
+  Object.assign(s, {
+    operation: 'update-plugin',
+    commit: 'a'.repeat(40),
+    remote: 'https://example.org/plugin.git',
+    pluginPath: 'stage/terminal-chat',
+    rollbackArtifact: {path: path.join(s.rehearsalRoot, 'rollback.bin'), sha256: sha('backup')},
+    protectedPaths: [s.registry],
+    stateRoot: s.state
+  });
+  fs.writeFileSync(s.rollbackArtifact.path, 'backup');
+  const row = {
+    id: 'terminal-claude-provider',
+    path: rowPath,
+    source: 'git',
+    remote: s.remote,
+    commit: 'b'.repeat(40),
+    enabled: true,
+    status: 'running',
+    installation: {identity: {kind: 'git', remote: s.remote, pluginPath: s.pluginPath}, currentRevision: 'b'.repeat(40)}
+  };
+  const config = readJson(s.config);
+  config.agents.providers = {other: {extends: 'acp'}, 'terminal-claude': pluginProvider(s, runtime, row.path)};
+  writeJson(s.config, config);
+  const deps = {
+    pluginCli: {
+      async list() { return [structuredClone(row)]; },
+      async configGet(key) { return {source: 'configured', path: key, set: true, value: structuredClone(config.agents.providers)}; },
+      async daemonStatus() { return {localDaemon: 'running', pid: 41000}; }
+    },
+    pluginRevision(list) {
+      const item = list.find(x => x.id === 'terminal-claude-provider');
+      return {found: !!item, enabled: item?.enabled ?? null, status: item?.status ?? null, kind: item?.installation?.identity?.kind ?? null, currentRevision: item?.installation?.currentRevision ?? null};
+    },
+    async classify() { return {version: 1, items: [], counts: {}, blocking: false}; }
+  };
+  return {s, deps, rowPath};
+}
+
+test('S6 HR gap blocks unreviewed 0.17.x host in migration preflight and preview with REVIEWED_HOST_UNKNOWN', async t => {
+  const {s, deps} = setupMigrationSpec(t);
+  const unreviewedHost = path.join(s.rehearsalRoot, 'unreviewed-017x');
+  makeFakeHost(unreviewedHost, 'unreviewed-0.17.5-exe', 'unreviewed-0.17.5-asar');
+  s.paseoInstallRoot = unreviewedHost;
+
+  const pf = await migrationPreflight(s, deps);
+  assert.equal(pf.ok, false);
+  assert.ok(pf.blockers.some(b => b.code === 'REVIEWED_HOST_UNKNOWN'), JSON.stringify(pf.blockers));
+  await assert.rejects(migrationPreview(s, deps), {code: 'MIGRATION_PREFLIGHT_REQUIRED'});
+});
+
+test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REGISTRY_INVALID instead of IO error', async t => {
+  const {s, deps, rowPath} = setupMigrationSpec(t);
+  fs.cpSync(s.source, rowPath, {recursive: true});
+  const unreviewedHost = path.join(s.rehearsalRoot, 'unreviewed-activation-host');
+  makeFakeHost(unreviewedHost, 'changed-host-exe', 'changed-host-asar');
+  s.paseoInstallRoot = unreviewedHost;
+
+  const step = activationStepFactory('publish-projections', {spec: s, deps});
+  const planRes = await step.plan();
+  assert.deepEqual(planRes, {ok: false, code: 'REVIEWED_HOST_UNKNOWN'});
+});
+
+test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0.16.2/0.17.4 entries and enforces S3/S5/S8', async t => {
+  const engineSource = fs.readFileSync(path.join(repo, 'deploy', 'engine.mjs'), 'utf8');
+  assert.equal(/const\s+PASEO_VERSION\b/.test(engineSource), false);
+  assert.match(engineSource, /from\s+'\.\/reviewed-paseo\.mjs'/);
+
+  const versions = listReviewedVersions();
+  assert.ok(versions.includes('0.16.2'));
+  assert.ok(versions.includes('0.17.4'));
+
+  const host0174 = resolveReviewedHost({paseoInstallRoot: 'C:\\Program Files\\Paseo'});
+  assert.equal(host0174.version, '0.17.4');
+  assert.equal(host0174.entry.installIdentity.paseoExe.fileVersion, '0.17.4');
+
+  const root = ownRoot(t);
+  const entry0162 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.16.2.json'));
+  const entry0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  assert.equal(entry0162.installIdentity.paseoExe.fileVersion, null);
+  assert.equal(entry0162.reviewedBy, 'deploy/review-paseo-version.mjs');
+  assert.equal(Object.hasOwn(entry0162, 'reviewedAt'), false);
+  assert.equal(Object.hasOwn(entry0174, 'reviewedAt'), false);
+
+  const synthHostDir = path.join(root, 'paseo-copy');
+  makeFakeHost(synthHostDir, 'synthetic-exe-1', 'synthetic-asar-1');
+  const regDir = path.join(root, 'reg');
+  const synthEntry = structuredClone(entry0174);
+  synthEntry.installIdentity.paseoExe.sha256 = sha(Buffer.from('synthetic-exe-1'));
+  synthEntry.installIdentity.appAsar.sha256 = sha(Buffer.from('synthetic-asar-1'));
+  writeJson(path.join(regDir, '0.17.4.json'), synthEntry);
+
+  assert.equal(
+    resolveReviewedHost(
+      {paseoInstallRoot: synthHostDir, rehearsalRoot: root},
+      {registryDir: regDir, readIdentity: () => ({paseoExe: {fileVersion: '0.9.9-different', sha256: synthEntry.installIdentity.paseoExe.sha256}, appAsar: {sha256: synthEntry.installIdentity.appAsar.sha256}})}
+    ).version,
+    '0.17.4'
+  );
+  assert.throws(
+    () => resolveReviewedHost(
+      {paseoInstallRoot: synthHostDir, rehearsalRoot: root},
+      {registryDir: regDir, readIdentity: () => ({paseoExe: {fileVersion: '0.17.4', sha256: 'f'.repeat(64)}, appAsar: {sha256: synthEntry.installIdentity.appAsar.sha256}})}
+    ),
+    {code: 'REVIEWED_HOST_UNKNOWN'}
+  );
+  assert.throws(
+    () => resolveReviewedHost({paseoInstallRoot: synthHostDir}, {registryDir: regDir}),
+    {code: 'CLI_PIN_RELOCATION_REQUIRES_REHEARSAL'}
+  );
+
+  const brokenReg = path.join(root, 'broken-reg');
+  fs.mkdirSync(brokenReg, {recursive: true});
+  fs.writeFileSync(path.join(brokenReg, '0.17.4.json'), '{broken');
+  assert.throws(() => listReviewedVersions({registryDir: brokenReg}), {code: 'REVIEWED_HOST_REGISTRY_INVALID'});
+
+  const v0173 = {
+    schema: 1,
+    paseoVersion: '0.17.3',
+    pureRules: {sourceAgentSha256: 'a'.repeat(64), modelManifestSha256: 'b'.repeat(64), entries: []}
+  };
+  const m173 = makeScratchEngine(t, v0173, {'0.16.2.json': entry0162, '0.17.4.json': entry0174});
+  const eng173 = await import(pathToFileURL(path.join(m173.deployDir, 'engine.mjs')).href + '?u3a173=' + Date.now());
+  const spec = fixture(t);
+  assert.throws(
+    () => eng173.sourceCheck({...spec, source: m173.sourceDir}, options),
+    {code: 'VENDOR_HOST_VERSION_MISMATCH'}
+  );
+
+  const vBadSource = {
+    schema: 1,
+    paseoVersion: '0.17.4',
+    pureRules: {sourceAgentSha256: '0'.repeat(64), modelManifestSha256: entry0174.vendorSource.modelManifestSha256, entries: []}
+  };
+  const mBadSource = makeScratchEngine(t, vBadSource, {'0.16.2.json': entry0162, '0.17.4.json': entry0174});
+  const engBad = await import(pathToFileURL(path.join(mBadSource.deployDir, 'engine.mjs')).href + '?u3abad=' + Date.now());
+  assert.throws(
+    () => engBad.sourceCheck({...spec, source: mBadSource.sourceDir}, options),
+    {code: 'VENDOR_SOURCE_MISMATCH'}
+  );
+});
