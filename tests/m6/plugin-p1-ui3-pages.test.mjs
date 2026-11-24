@@ -98,11 +98,12 @@ test('版本卡片显示本地日期、短提交号、当天与往日安装文�
 
 test('查看办法从提醒打开，展示对应文案并调用切换页签回调', () => {
   let open = false;
-  const {default: OverviewWarningHelp} = load('client/overview-warning-help.tsx', {
+  const {OverviewWarningHelp} = load('client/admin-screen.tsx', {
     react: {useState: () => [open, value => {open = value;}]},
     'react/jsx-runtime': {jsx: node, jsxs: node},
     'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {Modal: {Content: 'ModalContent'}},
+    '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
   });
   let navigated = 0;
   const show = (version, messages) => all(OverviewWarningHelp({theme, version, messages, onOpenVersions() {navigated++;}}));

@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Image, Pressable, ScrollView, Text, View} from "react-native";
-import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
+import {Modal, useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {headerIcon} from "./admin-icon";
 import SettingsScreen from "./settings-screen";
@@ -21,6 +21,51 @@ const reasons = {
   PROVIDER_UNAVAILABLE: "终端 Claude 的运行文件或目录不可用",
 };
 
+export function OverviewWarningHelp({theme, version, messages, onOpenVersions}: Pick<PluginSurfaceProps, "theme"> & {
+  version: string | null;
+  messages: readonly string[];
+  onOpenVersions?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const {foreground, border, surface1} = theme.colors;
+  const title = version ? "Paseo 自动升级到了 " + version : "终端 Claude 暂时用不了";
+  const button = {borderWidth: 1, borderColor: border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: surface1};
+  return <>
+    <Pressable accessibilityRole="button" onPress={() => setOpen(true)}
+      style={{...button, borderColor: "#e8cf92", alignSelf: "flex-start"}}>
+      <Text style={{color: foreground}}>查看办法</Text>
+    </Pressable>
+    {open ? <Modal title={title} open={open} onOpenChange={setOpen}>
+      <Modal.Content>
+        {version ? <Text style={{color: foreground}}>终端 Claude 还没在这个版本上测试过。目前能用；如果用着出问题，先在「版本与备份」里看怎么恢复。</Text> : <>
+          {messages.map(message => <Text key={message} style={{color: foreground}}>{message}</Text>)}
+          <Text style={{color: foreground}}>如果一直这样，可以在「版本与备份」里看怎么恢复。</Text>
+        </>}
+        <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
+          {onOpenVersions ? <Pressable accessibilityRole="button" onPress={() => {setOpen(false); onOpenVersions();}} style={button}>
+            <Text style={{color: foreground}}>去版本与备份</Text>
+          </Pressable> : null}
+          <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={button}>
+            <Text style={{color: foreground}}>知道了</Text>
+          </Pressable>
+        </View>
+      </Modal.Content>
+    </Modal> : null}
+  </>;
+}
+
+function OverviewWarning({data, theme}: Pick<PageProps, "data" | "theme">) {
+  const status = data?.status ?? "unavailable";
+  const version = status === "attention" ? data?.paseo.version ?? null : null;
+  const messages = data ? data.reasons.flatMap(reason => reason === "PASEO_UNTESTED" ? [] : [reasons[reason]]) : ["读取运行情况失败，请重新检查。"];
+  return <View style={{borderWidth: 1, borderColor: theme.colors.border, backgroundColor: backgrounds[status], borderRadius: 12, padding: 16, gap: 6}}>
+    <Text style={{color: colors[status], fontWeight: "600"}}>{version ? "Paseo 自动升级到了 " + version : status === "attention" ? "无法读取 Paseo 版本" : "终端 Claude 暂时用不了"}</Text>
+    {version ? <Text style={{color: colors.attention}}>这个版本还没测试过，目前能用。</Text> : null}
+    {messages.map(message => <Text key={message} style={{color: colors.unavailable}}>{message}</Text>)}
+    <OverviewWarningHelp theme={theme} version={version} messages={messages}/>
+  </View>;
+}
+
 function Overview({data, theme, layout, reload, busy, now}: PageProps) {
   const {foreground, foregroundMuted, border, surface1} = theme.colors;
   const card = {borderWidth: 1, borderColor: border, backgroundColor: surface1, borderRadius: 12, padding: 16, gap: 6};
@@ -40,11 +85,7 @@ function Overview({data, theme, layout, reload, busy, now}: PageProps) {
     ["上次检查", checked === null ? "—" : checked === 0 ? "刚刚" : checked + " 分钟前"],
   ];
   return <View style={{gap: 18}}>
-    {status === "attention" || status === "unavailable" || (!data && !busy) ? <View style={{...card, backgroundColor: backgrounds[status ?? "unavailable"]}}>
-      <Text style={{color: colors[status ?? "unavailable"], fontWeight: "600"}}>{status === "attention" && data?.paseo.version ? "Paseo 自动升级到了 " + data.paseo.version : status === "attention" ? "无法读取 Paseo 版本" : "终端 Claude 暂时用不了"}</Text>
-      {status === "attention" && data?.paseo.version ? <Text style={{color: colors.attention}}>这个版本还没测试过，目前能用。</Text> : null}
-      {!data ? <Text style={{color: colors.unavailable}}>读取运行情况失败，请重新检查。</Text> : data.reasons.map(reason => reason === "PASEO_UNTESTED" ? null : <Text key={reason} style={{color: colors.unavailable}}>{reasons[reason]}</Text>)}
-    </View> : null}
+    {status === "attention" || status === "unavailable" || (!data && !busy) ? <OverviewWarning data={data} theme={theme}/> : null}
     <View style={{flexDirection: layout.compact ? "column" : "row", gap: 12}}>
       {entries.map(([title, value, hint]) => <View key={title} style={{...card, flex: 1}}>
         <Text style={{color: foregroundMuted}}>{title}</Text><Text style={{color: foreground, fontSize: 24, fontWeight: "600"}}>{value}</Text>
@@ -67,6 +108,19 @@ function Overview({data, theme, layout, reload, busy, now}: PageProps) {
 const tabs = [
   {id: "overview", title: "概览", Component: Overview},
   {id: "settings", title: "设置", Component: SettingsScreen},
+  {id: "versions", title: "版本与备份", Component: function Versions(props: PageProps) {
+    const [Tab, setTab] = useState<typeof import("./versions-tab").default | null>(null);
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+      let active = true;
+      void import("./versions-tab").then(
+        ({default: Tab}) => {if (active) setTab(() => Tab);},
+        () => {if (active) setFailed(true);},
+      );
+      return () => {active = false;};
+    }, []);
+    return Tab ? <Tab {...props}/> : failed ? <Text style={{color: props.theme.colors.foregroundMuted}}>读取失败</Text> : null;
+  }},
 ];
 
 export default function AdminScreen(props: PluginSurfaceProps) {
