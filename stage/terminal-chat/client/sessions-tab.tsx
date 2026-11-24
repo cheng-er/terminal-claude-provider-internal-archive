@@ -1,12 +1,13 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Modal, Pressable, ScrollView, Text, View} from "react-native";
 import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
-import {sessionsArchiveRpc, sessionsListRpc, type SessionItem} from "../shared/sessions-contract";
+import {sessionsArchiveBlockersRpc, sessionsArchiveRpc, sessionsListRpc, type SessionItem} from "../shared/sessions-contract";
 
 type Props = PluginSurfaceProps & {now: number; openCleanup?: () => void};
 const filters = {all:"全部", running:"运行中", problems:"有问题"} as const;
 type Filter = keyof typeof filters;
 const filterKeys: readonly Filter[] = ["all", "running", "problems"];
+const childSessionHint = "这个会话下面还有子会话，请到 Paseo 里处理";
 const statuses = {
   running:{label:"运行中", color:"#1b6340"},
   failed:{label:"没能启动", color:"#9a3a31"},
@@ -29,6 +30,7 @@ function titleOf(item: SessionItem) {
 export default function SessionsTab({theme, now, layout, navigation, openCleanup}: Props) {
   const {foreground, foregroundMuted, border, surface0, surface1} = theme.colors;
   const [items, setItems] = useState<SessionItem[] | null>(null);
+  const [blockedIds, setBlockedIds] = useState<Set<string> | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<SessionItem | null>(null);
   const [busy, setBusy] = useState(true);
@@ -37,20 +39,30 @@ export default function SessionsTab({theme, now, layout, navigation, openCleanup
   const request = useRef(0);
   const pending = useRef(false);
   const list = useRpc(sessionsListRpc);
+  const readBlockers = useRpc(sessionsArchiveBlockersRpc);
   const archive = useRpc(sessionsArchiveRpc);
 
   const reload = useCallback(async () => {
     const id = ++request.current;
     setBusy(true);
+    setBlockedIds(null);
     try {
       const result = await list({});
-      if (id === request.current) setItems("items" in result ? result.items : null);
+      if (id !== request.current) return;
+      setItems("items" in result ? result.items : null);
+      if ("items" in result) {
+        const ids = result.items.filter(item => item.state === "failed").map(item => item.id);
+        if (ids.length) {
+          const response = await readBlockers({ids}).catch(() => null);
+          if (id === request.current && response && "blockedIds" in response) setBlockedIds(new Set(response.blockedIds));
+        }
+      }
     } catch {
       if (id === request.current) setItems(null);
     } finally {
       if (id === request.current) setBusy(false);
     }
-  }, [list]);
+  }, [list, readBlockers]);
   useEffect(() => {
     void reload();
     return () => {request.current++;};
@@ -82,11 +94,12 @@ export default function SessionsTab({theme, now, layout, navigation, openCleanup
   const running = all.filter(item => item.state === "running");
   const problems = all.filter(item => item.state !== "running");
   const groups = {all, running, problems};
-  const columnWidths = [0, 126, 104, 72];
+  const columnWidths = [0, 126, 104, blockedIds?.size ? 196 : 72];
   const cell = {paddingHorizontal:10, paddingVertical:10};
   const buttonStyle = {borderWidth:1, borderColor:border, borderRadius:8, paddingHorizontal:10, paddingVertical:6};
   const button = (label: string, onPress: () => void, disabled = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={buttonStyle}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+      style={{...buttonStyle, opacity:disabled ? 0.5 : 1}}>
       <Text style={{color:foreground, fontSize:13}}>{label}</Text>
     </Pressable>
   );
@@ -115,6 +128,7 @@ export default function SessionsTab({theme, now, layout, navigation, openCleanup
           {groups[filter].map(item => {
             const status = statuses[item.state];
             const ref = item.agentRef;
+            const hasChild = blockedIds?.has(item.id);
             return <View key={item.id} style={{flexDirection:"row", alignItems:"center", borderTopWidth:1, borderColor:border}}>
               <View style={{...cell, flex:1, gap:3}}>
                 <Text style={{color:foreground, fontWeight:"500"}}>{titleOf(item)}</Text>
@@ -127,7 +141,8 @@ export default function SessionsTab({theme, now, layout, navigation, openCleanup
               <Text style={{...cell, width:columnWidths[2], color:foregroundMuted}}>{startedTime(item.startedAt, now)}</Text>
               <View style={{...cell, width:columnWidths[3], alignItems:"flex-end"}}>
                 {item.state === "running" && ref && navigation ? button("打开", () => navigation.openAgent(ref)) : null}
-                {item.state === "failed" ? button("归档", () => setSelected(item), archiving) : null}
+                {item.state === "failed" ? button("归档", () => setSelected(item), archiving || !blockedIds || hasChild) : null}
+                {hasChild ? <Text style={{color:foregroundMuted, fontSize:12, marginTop:4}}>{childSessionHint}</Text> : null}
                 {item.state === "leftover" && openCleanup ? button("去清理", openCleanup) : null}
               </View>
             </View>;
@@ -136,6 +151,8 @@ export default function SessionsTab({theme, now, layout, navigation, openCleanup
       </ScrollView>
     </View>
     <Text style={{color:foregroundMuted, fontSize:13}}>归档会关掉这个会话，对话记录会留着。</Text>
+    {!busy && !blockedIds && problems.some(item => item.state === "failed") ?
+      <Text accessibilityRole="alert" style={{color:foreground}}>无法确认是否可以归档</Text> : null}
     {archiveError ? <Text accessibilityRole="alert" style={{color:foreground}}>归档失败</Text> : null}
     {selected ? <Modal transparent visible onRequestClose={cancelArchive}>
       <View style={{flex:1, backgroundColor:"#0006", justifyContent:"center", alignItems:"center", padding:20}}>

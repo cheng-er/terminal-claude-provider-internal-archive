@@ -36,7 +36,7 @@ function record(file: string) {
   }
 }
 
-function readManagedSession(registry: string, id: string) {
+export function readManagedSession(registry: string, id: string) {
   if (!sessionId.test(id)) return null;
   const row = record(path.join(registry, 'managed', id + '.json'))?.value;
   if (row?.v !== 1 || row.acpSessionId !== id ||
@@ -44,7 +44,7 @@ function readManagedSession(registry: string, id: string) {
   return row;
 }
 
-function matchesSessionAgent(agent: Agent, id: string, agentId: string) {
+export function matchesSessionAgent(agent: Agent, id: string, agentId: string) {
   if (agent.id !== agentId || agent.provider !== 'terminal-claude' || !agent.persistence) return false;
   const {sessionId, metadata} = agent.persistence;
   const native = metadata?.pluginProviderPersistence;

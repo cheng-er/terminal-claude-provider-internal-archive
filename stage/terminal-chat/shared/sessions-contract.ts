@@ -35,3 +35,10 @@ export const sessionsArchiveRpc = defineRpc({
   input:sessionsArchiveSchema.input,
   output:z.union([sessionsArchiveSchema.output, diagnosticSchema]),
 });
+
+export const sessionsArchiveBlockersSchema = z.strictObject({blockedIds:z.array(z.string())});
+export const sessionsArchiveBlockersRpc = defineRpc({
+  name:"sessions.archive-blockers",
+  input:z.strictObject({ids:z.array(z.string())}),
+  output:z.union([sessionsArchiveBlockersSchema, diagnosticSchema]),
+});

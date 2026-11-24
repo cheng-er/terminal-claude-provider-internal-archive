@@ -3,6 +3,7 @@ import {Image, Pressable, ScrollView, Text, View} from "react-native";
 import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {headerIcon} from "./admin-icon";
+import SessionsTab from "./sessions-tab";
 import SettingsScreen from "./settings-screen";
 
 type PageProps = PluginSurfaceProps & {
@@ -66,6 +67,7 @@ function Overview({data, theme, layout, reload, busy, now}: PageProps) {
 
 const tabs = [
   {id: "overview", title: "概览", Component: Overview},
+  {id: "sessions", title: "会话", Component: SessionsTab},
   {id: "settings", title: "设置", Component: SettingsScreen},
 ];
 
