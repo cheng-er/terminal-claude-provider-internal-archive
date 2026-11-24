@@ -5,7 +5,7 @@ import {resolveLocal} from './source-model.mjs';
 
 const contract=fileURLToPath(new URL('./outlet-contract.ts',import.meta.url)).replaceAll('\\','/');
 const expectations={
-  version:{file:'runtime/host-version-gate.ts',values:['qualifyHost'],checks:[
+  version:{file:'runtime/host-version-gate.ts',values:['lastHostQualification','qualifyHost'],checks:[
     'const v:(client:QualificationClient)=>Promise<VersionDecision>=impl.qualifyHost;',
     'type P=Parameters<typeof impl.qualifyHost>;',
     'type N=Assert<P extends [QualificationClient]?([QualificationClient] extends P?true:false):false>;',
@@ -15,7 +15,8 @@ const expectations={
   classifier:{file:'server/error-classification.ts',values:['classifyError'],checks:[
     'const c:(input:unknown)=>DiagnosticCode=impl.classifyError;',
     'type A=Assert<Closed<ReturnType<typeof impl.classifyError>,DiagnosticCode>>;']},
-  outlet:{file:'server/diagnostic-outlet.ts',values:['emitDiagnostic','registerDiagnostic'],checks:[
+  outlet:{file:'server/diagnostic-outlet.ts',values:['emitDiagnostic','registerDiagnostic','registerReadModel'],checks:[
+    'const m:RegisterReadModel=impl.registerReadModel;',
     'const r:RegisterDiagnostic=impl.registerDiagnostic;',
     'const e:(code:DiagnosticCode)=>void=impl.emitDiagnostic;',
     'type A=Assert<Closed<Parameters<typeof impl.emitDiagnostic>[0],DiagnosticCode>>;',
@@ -42,7 +43,7 @@ export function inspectContract(root,kind,issue,sources=new Map(),override){
     allowImportingTsExtensions:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler};
   const host=ts.createCompilerHost(options);
   const source=[
-    'import type {DiagnosticCode,DiagnosticDto,QualificationClient,VersionDecision,RegisterDiagnostic} from '+JSON.stringify(contract)+';',
+    'import type {DiagnosticCode,DiagnosticDto,QualificationClient,VersionDecision,RegisterDiagnostic,RegisterReadModel} from '+JSON.stringify(contract)+';',
     'import * as impl from '+JSON.stringify('./'+path.posix.basename(target))+';',
     'type Assert<T extends true>=T;',
     'type Closed<T,Allowed>=0 extends (1&T)?false:[T] extends [never]?false:[T] extends [Allowed]?true:false;',

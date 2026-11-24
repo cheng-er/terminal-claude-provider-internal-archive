@@ -200,7 +200,7 @@ async function createProviderFixture(t, {available = true, runtimeSubdir = null,
   const {default: contribute} = await import(pathToFileURL(path.join(stageDir, 'index.server.ts')).href + query);
 
   let provider;
-  contribute({registerProvider(value) { provider = value; }});
+  contribute({handle(){},registerProvider(value) { provider = value; }});
   assert.ok(provider);
 
   const connection = await provider.connect({

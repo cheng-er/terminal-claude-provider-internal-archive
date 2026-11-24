@@ -23,3 +23,10 @@ type IsAny<T>=0 extends (1 & T)?true:false;
 export type RegisterDiagnostic=<const D extends DiagnosticDto>(
   host:RegistrationHost,route:DiagnosticRoute,handler:(()=>D|Promise<D>) & (IsAny<NoInfer<D['code']>> extends true?never:unknown)
 )=>void;
+
+export type RegisterReadModel = <Rpc extends {readonly name: string}, Input, Context, Result>(
+  host: {handle(rpc: Rpc, callback: (input: Input, context: Context) => Promise<Result | DiagnosticDto>): void},
+  rpc: Rpc,
+  schema: {parse(value: unknown): Result},
+  handler: (input: Input, context: Context) => unknown,
+) => void;

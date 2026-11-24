@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { Pressable, Text, TextInput, View } from "react-native";
+import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
+import {candidateVersionRpc} from "../shared/admin-contract";
 import { useRpc } from "@getpaseo/plugin/client";
 import {
   EMPTY_RUNTIME_SETTINGS,
   RUNTIME_DIAGNOSTIC_SEVERITY,
-  RUNTIME_SETTING_FIELDS,
-  RUNTIME_SETTING_LABELS,
-  buildSettingsRows,
   candidateStatusMessage,
   resetRuntimeSettings,
   runtimeCandidatesRpc,
@@ -15,7 +13,6 @@ import {
   runtimeSettingsRpc,
   safeParseRuntimeSettings,
   saveRuntimeSettings,
-  withRuntimeDefaults,
   type ProbeCandidate,
   type RuntimeCandidatesStatus,
   type RuntimeDiagnostics,
@@ -24,19 +21,19 @@ import {
   type SettingsFormIssue,
 } from "../shared/settings-contract";
 
-export const TERMINAL_CLAUDE_SETTINGS_SCREEN_ID = "terminal-claude-settings";
-
+const labels: Record<RuntimeSettingField, string> = {
+  claudePath: "Claude 程序位置", hiddenTerminal: "终端窗口", claudeMinVersion: "Claude 最低版本",
+  paseoInstallRoot: "Paseo 安装位置", hookPort: "内部通信端口",
+};
 type Notice = { kind: "info" | "success" | "error"; text: string };
+const appliedLater = "设置已保存。请在维护窗口结束或归档会话，再用维护工具应用设置。";
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
+export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const read = useRpc(runtimeSettingsRpc.read);
   const write = useRpc(runtimeSettingsRpc.write);
   const reset = useRpc(runtimeSettingsRpc.reset);
   const loadDiagnostics = useRpc(runtimeDiagnosticsRpc);
+  const readCandidateVersion = useRpc(candidateVersionRpc);
   const loadCandidates = useRpc(runtimeCandidatesRpc);
 
   const [draft, setDraft] = useState<RuntimeSettingsInput>({
@@ -50,7 +47,24 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
   const [issues, setIssues] = useState<SettingsFormIssue[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [stale, setStale] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const [probe, setProbe] = useState<{path:string; version:string|null} | null>(null);
+  const selected = candidates.find(item => item.field === "claudePath" && item.exists && item.value === draft.claudePath)?.value;
+  useEffect(() => {
+    let active = true;
+    setProbe(null);
+    if (selected) {
+      void readCandidateVersion({selected}).then(result => {
+        if (active) setProbe({path:selected, version:"version" in result ? result.version : null});
+      }, () => {
+        if (active) setProbe({path:selected,version:null});
+      });
+    }
+    return () => {active=false;};
+  }, [selected, readCandidateVersion]);
 
   const refreshDiagnostics = useCallback(async () => {
     try {
@@ -61,8 +75,8 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
       setDiagnostics(nextDiagnostics);
       setCandidates(nextCandidates.candidates);
       setCandidateStatus(nextCandidates.status);
-    } catch (error) {
-      setNotice({ kind: "error", text: messageOf(error) });
+    } catch {
+      setNotice({ kind: "error", text: "读取设置失败，请重试。" });
     }
   }, [loadDiagnostics, loadCandidates]);
 
@@ -82,12 +96,12 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
         setNotice(null);
       } else {
         setRevision(result.revision);
-        setNotice({ kind: "error", text: result.error });
+        setNotice({ kind: "error", text: "无法读取已保存的设置。" });
       }
       setStale(false);
       await refreshDiagnostics();
-    } catch (error) {
-      setNotice({ kind: "error", text: messageOf(error) });
+    } catch {
+      setNotice({ kind: "error", text: "读取设置失败，请重试。" });
     } finally {
       setBusy(false);
     }
@@ -97,26 +111,8 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
     void reload();
   }, [reload]);
 
-  const rows = useMemo(
-    () => buildSettingsRows(withRuntimeDefaults(draft), null),
-    [draft],
-  );
-
   const styles = useMemo(
     () => ({
-      screen: {
-        flex: 1,
-        backgroundColor: theme.colors.surface0,
-      },
-      content: {
-        padding: layout.compact ? 16 : 24,
-        gap: layout.compact ? 12 : 16,
-      },
-      title: {
-        color: theme.colors.foreground,
-        fontSize: layout.compact ? 20 : 24,
-        fontWeight: "600" as const,
-      },
       sectionTitle: {
         color: theme.colors.foreground,
         fontSize: layout.compact ? 15 : 16,
@@ -160,12 +156,6 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
         paddingVertical: 4,
         borderBottomColor: theme.colors.border,
         borderBottomWidth: 1,
-      },
-      rowValue: {
-        color: theme.colors.foreground,
-        fontSize: 12,
-        flexShrink: 1,
-        textAlign: "right" as const,
       },
       button: {
         backgroundColor: theme.colors.accent,
@@ -230,14 +220,15 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
         setRevision(outcome.revision);
         setIssues([]);
         setStale(false);
-        setNotice({ kind: "success", text: outcome.message });
+        setNotice({ kind: "success", text: appliedLater });
         await refreshDiagnostics();
       } else if (outcome.kind === "conflict") {
         setStale(true);
         setNotice({ kind: "error", text: outcome.message });
       } else {
         setIssues(outcome.issues);
-        setNotice({ kind: "error", text: outcome.message });
+        if (outcome.issues.some(issue => ["claudeMinVersion", "paseoInstallRoot", "hookPort"].includes(issue.field))) setAdvanced(true);
+        setNotice({ kind: "error", text: outcome.issues.length ? "请先修正表单中的错误。" : "保存设置失败，请刷新后重试。" });
       }
     } finally {
       setBusy(false);
@@ -254,220 +245,102 @@ export default function SettingsScreen({ theme, layout }: PluginScreenProps) {
         setRevision(outcome.revision);
         setIssues([]);
         setStale(false);
-        setNotice({ kind: "success", text: "已重置为默认值，等待应用。" });
+        setNotice({ kind: "success", text: "已恢复默认。请在维护窗口应用设置。" });
         await refreshDiagnostics();
       } else if (outcome.kind === "conflict") {
         setStale(true);
         setNotice({ kind: "error", text: outcome.message });
       } else {
         setIssues(outcome.issues);
-        setNotice({ kind: "error", text: outcome.message });
+        if (outcome.issues.some(issue => ["claudeMinVersion", "paseoInstallRoot", "hookPort"].includes(issue.field))) setAdvanced(true);
+        setNotice({ kind: "error", text: outcome.issues.length ? "请先修正表单中的错误。" : "保存设置失败，请刷新后重试。" });
       }
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>终端 Claude 设置</Text>
-      <Text style={styles.muted}>
-        保存只会写入待应用值。维护窗口应用后，受管会话才会使用新路径和端口。
-      </Text>
+  function button(label: string, action: () => void, disabled = busy, primary = false) {
+    return <Pressable accessibilityRole="button" disabled={disabled} onPress={action}
+      style={[primary ? styles.button : styles.secondaryButton, disabled && styles.buttonDisabled]}>
+      <Text style={primary ? styles.buttonText : styles.secondaryButtonText}>{label}</Text>
+    </Pressable>;
+  }
 
-      {notice ? (
-        <View style={styles.banner}>
-          <Text style={notice.kind === "error" ? styles.error : styles.muted}>
-            {notice.text}
-          </Text>
-        </View>
-      ) : null}
+  function input(field: Exclude<RuntimeSettingField, "hiddenTerminal">) {
+    const value = draft[field];
+    return <View key={field} style={{gap: 6, flexGrow: 1, flexBasis: 160, minWidth: 130}}>
+      <Text style={styles.label}>{labels[field]}</Text>
+      {field === "claudePath" ? <Text style={styles.muted}>留空就自动查找</Text> : null}
+      <TextInput accessibilityLabel={labels[field]} value={value == null ? "" : String(value)}
+        keyboardType={field === "hookPort" ? "number-pad" : "default"} style={styles.input}
+        onChangeText={text => updateField(field, text === "" ? null : field === "hookPort" ? Number(text) : text)}/>
+      {fieldIssues(field).map(issue => <Text key={issue.message} style={styles.error}>{issue.message}</Text>)}
+    </View>;
+  }
 
-      {stale ? (
-        <View style={styles.banner}>
-          <Text style={styles.error}>检测到其他客户端的新保存，已停止覆盖。</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="刷新设置"
-            disabled={busy}
-            onPress={() => void reload()}
-            style={[styles.secondaryButton, busy ? styles.buttonDisabled : null]}
-          >
-            <Text style={styles.secondaryButtonText}>刷新后再试</Text>
-          </Pressable>
-        </View>
-      ) : null}
+  async function findClaude() {
+    setFinding(true);
+    try {
+      const result = await loadCandidates({});
+      setCandidates(result.candidates);
+      setCandidateStatus(result.status);
+      const candidate = result.candidates.find(item => item.field === "claudePath" && item.exists);
+      if (candidate) updateField("claudePath", candidate.value);
+      else setNotice({kind: "info", text: candidateStatusMessage(result.status) ?? "没有找到 Claude，请手动填写。"});
+    } catch {
+      setNotice({kind: "error", text: "自动查找失败，请重试。"});
+    } finally {setFinding(false);}
+  }
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>待应用</Text>
-        {RUNTIME_SETTING_FIELDS.map((field) => {
-          const raw = draft[field];
-          const text = raw === null || raw === undefined ? "" : String(raw);
-          const fieldError = fieldIssues(field);
-          if (field === "hiddenTerminal") {
-            const label =
-              raw === null || raw === undefined
-                ? "未设置（沿用部署值）"
-                : raw
-                  ? "隐藏终端"
-                  : "受管可见终端";
-            return (
-              <View key={field} style={{ gap: 4 }}>
-                <Text style={styles.label}>{RUNTIME_SETTING_LABELS[field]}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`切换${RUNTIME_SETTING_LABELS[field]}，当前${label}`}
-                  onPress={() =>
-                    updateField(field, raw === null || raw === undefined ? true : raw ? false : null)
-                  }
-                  style={styles.secondaryButton}
-                >
-                  <Text style={styles.secondaryButtonText}>{label}</Text>
-                </Pressable>
-                {fieldError.map((issue) => (
-                  <Text key={issue.message} style={styles.error}>
-                    {issue.message}
-                  </Text>
-                ))}
-              </View>
-            );
-          }
-          const isPort = field === "hookPort";
-          return (
-            <View key={field} style={{ gap: 4 }}>
-              <Text style={styles.label}>{RUNTIME_SETTING_LABELS[field]}</Text>
-              <TextInput
-                value={text}
-                accessibilityLabel={RUNTIME_SETTING_LABELS[field]}
-                keyboardType={isPort ? "number-pad" : "default"}
-                placeholder={isPort ? "回环端口 1-65535" : "留空表示未设置"}
-                placeholderTextColor={theme.colors.foregroundMuted}
-                onChangeText={(next) => {
-                  if (isPort) {
-                    updateField(field, next.trim() === "" ? null : Number(next));
-                  } else {
-                    updateField(field, next === "" ? null : next);
-                  }
-                }}
-                style={styles.input}
-              />
-              {fieldError.map((issue) => (
-                <Text key={issue.message} style={styles.error}>
-                  {issue.message}
-                </Text>
-              ))}
-            </View>
-          );
-        })}
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="保存待应用设置"
-            disabled={busy || stale || revision === null}
-            onPress={() => void handleSave()}
-            style={[styles.button, busy || stale ? styles.buttonDisabled : null]}
-          >
-            <Text style={styles.buttonText}>保存待应用</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="重置为默认设置"
-            disabled={busy || stale || revision === null}
-            onPress={() => void handleReset()}
-            style={[styles.secondaryButton, busy || stale ? styles.buttonDisabled : null]}
-          >
-            <Text style={styles.secondaryButtonText}>重置为默认</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="刷新设置"
-            disabled={busy}
-            onPress={() => void reload()}
-            style={[styles.secondaryButton, busy ? styles.buttonDisabled : null]}
-          >
-            <Text style={styles.secondaryButtonText}>刷新</Text>
-          </Pressable>
-        </View>
+  return <View style={{gap: 16}}>
+    {notice ? <View style={styles.banner}><Text style={notice.kind === "error" ? styles.error : styles.label}>{notice.text}</Text></View> : null}
+    {stale ? button("刷新后再试", reload) : null}
+    <View style={styles.card}>
+      <View style={[styles.row, {alignItems: "center", flexWrap: "wrap"}]}>
+        <View><Text style={styles.label}>终端窗口</Text><Text style={styles.muted}>会话运行时，要不要把终端显示出来</Text></View>
+        <View style={styles.actions}>{button("显示", () => updateField("hiddenTerminal", false), busy, draft.hiddenTerminal === false)}
+          {button("隐藏", () => updateField("hiddenTerminal", true), busy, draft.hiddenTerminal === true)}</View>
       </View>
-
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>生效状态与待应用设置</Text>
-        {diagnostics?.active.status === "applied" ? (
-          <Text style={styles.muted}>
-            生效 revision：{diagnostics.active.revision}
-            {diagnostics.active.appliedAt
-              ? `（${diagnostics.active.appliedAt}）`
-              : ""}
-          </Text>
-        ) : (
-          <Text style={styles.muted}>
-            {diagnostics?.active.status === "unknown"
-              ? diagnostics.active.reason
-              : "尚未应用。保存后需要维护窗口发布运行投影。"}
-          </Text>
-        )}
-        {rows.map((row) => (
-          <View key={row.field} style={styles.row}>
-            <Text style={styles.label}>{row.label}</Text>
-            <Text style={styles.rowValue}>{row.pending}</Text>
-          </View>
-        ))}
+      {draft.hiddenTerminal == null ? <Text style={styles.muted}>沿用安装时的设置</Text> : null}
+      <View style={{flexDirection: "row", alignItems: "flex-end", flexWrap: "wrap", gap: 8}}>
+        {input("claudePath")}{button("自动查找", findClaude, finding || busy)}
       </View>
-
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>探测候选</Text>
-        {candidates.length > 0 ? (
-          candidates.map((candidate) => (
-            <Pressable
-              key={`${candidate.field}:${candidate.value}`}
-              accessibilityRole="button"
-              accessibilityLabel={`使用候选 ${candidate.value}`}
-              onPress={() => updateField(candidate.field, candidate.value)}
-              style={styles.secondaryButton}
-            >
-              <Text style={styles.secondaryButtonText}>
-                {RUNTIME_SETTING_LABELS[candidate.field]}：{candidate.value}
-                {candidate.note ? `（${candidate.note}）` : ""}
-              </Text>
-            </Pressable>
-          ))
-        ) : (
-          <Text style={styles.muted}>
-            {candidateStatusMessage(candidateStatus ?? "none") ??
-              "没有探测到候选，请手动填写。"}
-          </Text>
-        )}
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>诊断与维护指引</Text>
-        {diagnostics && diagnostics.diagnostics.length > 0 ? (
-          diagnostics.diagnostics.map((diagnostic) => (
-            <Text
-              key={`${diagnostic.code}:${diagnostic.field ?? ""}`}
-              style={
-                RUNTIME_DIAGNOSTIC_SEVERITY[diagnostic.code] === "error"
-                  ? styles.error
-                  : styles.label
-              }
-            >
-              {diagnostic.field && diagnostic.field !== "settings"
-                ? `${RUNTIME_SETTING_LABELS[diagnostic.field]}：`
-                : ""}
-              {diagnostic.hint}
-            </Text>
-          ))
-        ) : (
-          <Text style={styles.muted}>暂无诊断。</Text>
-        )}
-        <Text style={styles.muted}>维护指引：</Text>
-        <Text style={styles.muted}>1. 保存后先在维护窗口结束或归档受管会话。</Text>
-        <Text style={styles.muted}>2. 由维护工具核验路径、摘要、签名和实际版本。</Text>
-        <Text style={styles.muted}>3. 端口或 TLS 变更由维护工具验证并发布运行投影。</Text>
-        <Text style={styles.muted}>
-          4. 页面不显示证书、私钥、凭据等秘密材料。
-        </Text>
-      </View>
-    </ScrollView>
-  );
+      {selected && probe?.path === selected ? <Text style={probe.version ? styles.muted : styles.error}>
+        {probe.version ? "找到了，版本 " + probe.version : "版本读取失败"}
+      </Text> : null}
+      {candidates.filter(item => item.field === "claudePath" && item.value !== draft.claudePath).map(item =>
+        <Pressable key={item.value} accessibilityRole="button" onPress={() => updateField("claudePath", item.value)}>
+          <Text style={styles.muted}>{item.value}</Text>
+        </Pressable>)}
+      {candidateStatus === "probe_failed" ? <Text style={styles.error}>自动查找失败，请手动填写。</Text> : null}
+    </View>
+    <View style={styles.card}>
+      <Pressable accessibilityRole="button" accessibilityState={{expanded: advanced}} onPress={() => setAdvanced(!advanced)}>
+        <Text style={styles.sectionTitle}>高级（一般不用改）</Text>
+      </Pressable>
+      {advanced ? <View style={{gap: 10}}>
+        <View style={styles.actions}>{input("claudeMinVersion")}{input("paseoInstallRoot")}{input("hookPort")}</View>
+        {candidates.filter(item => item.field === "paseoInstallRoot").map(item =>
+          <Pressable key={item.value} accessibilityRole="button" onPress={() => updateField("paseoInstallRoot", item.value)}>
+            <Text style={styles.muted}>{item.value}</Text>
+          </Pressable>)}
+      </View> : null}
+    </View>
+    <View style={styles.actions}>{button("保存", handleSave, busy || stale || revision === null, true)}
+      {button("恢复默认", handleReset, busy || stale || revision === null)}{button("刷新", reload)}</View>
+    <Text style={styles.muted}>保存后，请在维护窗口结束或归档会话，再用维护工具应用设置。</Text>
+    {diagnostics ? <View style={styles.card}>
+      <Text style={styles.sectionTitle}>生效状态</Text>
+      <Text style={styles.label}>{diagnostics.active.status === "applied" ?
+        (diagnostics.active.revision === revision ? "当前设置已生效" : "已保存的新设置待生效") :
+        diagnostics.active.status === "unknown" ? "无法读取生效状态" : "已保存的设置待生效"}
+        {diagnostics.active.appliedAt ? " · " + diagnostics.active.appliedAt : ""}</Text>
+      {diagnostics.diagnostics.map(item => <Text key={item.code + (item.field ?? "")}
+        style={RUNTIME_DIAGNOSTIC_SEVERITY[item.code] === "error" ? styles.error : styles.muted}>
+        {item.field && item.field !== "settings" ? labels[item.field] + "：" : ""}
+        {item.code === "settings.unapplied" ? "保存的设置尚未生效。" : item.hint}
+      </Text>)}
+    </View> : null}
+  </View>;
 }

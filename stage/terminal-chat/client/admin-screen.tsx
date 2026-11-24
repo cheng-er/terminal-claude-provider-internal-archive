@@ -1,0 +1,115 @@
+import {useCallback, useEffect, useRef, useState} from "react";
+import {Image, Pressable, ScrollView, Text, View} from "react-native";
+import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
+import {overviewRpc, type OverviewData} from "../shared/admin-contract";
+import {headerIcon} from "./admin-icon";
+import SettingsScreen from "./settings-screen";
+
+type PageProps = PluginSurfaceProps & {
+  data: OverviewData | null;
+  busy: boolean;
+  reload: () => void;
+  now: number;
+};
+const labels = {ok: "运行正常", attention: "需要留意", unavailable: "暂时不可用"};
+const colors = {ok: "#1b6340", attention: "#855500", unavailable: "#a73532"};
+const backgrounds = {ok: "#ecf6f0", attention: "#fff6dc", unavailable: "#fff0ed"};
+const reasons = {
+  SERVICE_STATUS_UNAVAILABLE: "状态读取失败",
+  SERVICE_DOWN: "后台服务没有运行",
+  CLAUDE_UNUSABLE: "找不到能用的 Claude",
+  PROVIDER_UNAVAILABLE: "终端 Claude 的运行文件或目录不可用",
+};
+
+function Overview({data, theme, layout, reload, busy, now}: PageProps) {
+  const {foreground, foregroundMuted, border, surface1} = theme.colors;
+  const card = {borderWidth: 1, borderColor: border, backgroundColor: surface1, borderRadius: 12, padding: 16, gap: 6};
+  const status = data?.status;
+  const minutes = (since: number) => Math.max(0, Math.floor((now - since) / 60000));
+  const date = data?.plugin.installedAt == null ? null : new Date(data.plugin.installedAt);
+  const checked = data ? minutes(data.checkedAt) : null;
+  const service = data?.service;
+  const entries = [
+    ["正在运行", data?.sessions.running == null ? "—" : data.sessions.running + " 个会话", data && data.sessions.running === null ? "读取失败" : ""],
+    ["Paseo", data?.paseo.version ?? "—", data ? (data.paseo.version === null ? "版本读取失败" : data.paseo.tested ? "已测试过" : "还没测试过") : ""],
+    ["Claude", data?.claude.version ?? "—", data ? (data.claude.version === null ? "版本读取失败" : data.claude.usable ? "可以使用" : "用不了") : ""],
+  ];
+  const rows = [
+    ["后台服务", !service ? "—" : service.running === null ? "状态读取失败" : !service.running ? "没有运行" : service.since === null ? "运行中" : "运行中 · 已持续 " + minutes(service.since) + " 分钟"],
+    ["插件版本", date ? (date.getMonth()+1) + " 月 " + date.getDate() + " 日版" : data ? "读取失败" : "—"],
+    ["上次检查", checked === null ? "—" : checked === 0 ? "刚刚" : checked + " 分钟前"],
+  ];
+  return <View style={{gap: 18}}>
+    {status === "attention" || status === "unavailable" || (!data && !busy) ? <View style={{...card, backgroundColor: backgrounds[status ?? "unavailable"]}}>
+      <Text style={{color: colors[status ?? "unavailable"], fontWeight: "600"}}>{status === "attention" && data?.paseo.version ? "Paseo 自动升级到了 " + data.paseo.version : status === "attention" ? "无法读取 Paseo 版本" : "终端 Claude 暂时用不了"}</Text>
+      {status === "attention" && data?.paseo.version ? <Text style={{color: colors.attention}}>这个版本还没测试过，目前能用。</Text> : null}
+      {!data ? <Text style={{color: colors.unavailable}}>读取运行情况失败，请重新检查。</Text> : data.reasons.map(reason => reason === "PASEO_UNTESTED" ? null : <Text key={reason} style={{color: colors.unavailable}}>{reasons[reason]}</Text>)}
+    </View> : null}
+    <View style={{flexDirection: layout.compact ? "column" : "row", gap: 12}}>
+      {entries.map(([title, value, hint]) => <View key={title} style={{...card, flex: 1}}>
+        <Text style={{color: foregroundMuted}}>{title}</Text><Text style={{color: foreground, fontSize: 24, fontWeight: "600"}}>{value}</Text>
+        {hint ? <Text style={{color: foregroundMuted, fontSize: 12}}>{hint}</Text> : null}
+      </View>)}
+    </View>
+    <Text style={{color: foreground, fontSize: 16, fontWeight: "600"}}>运行情况</Text>
+    <View style={{...card, paddingVertical: 0, gap: 0}}>
+      {rows.map(([title, value], i) => <View key={title} style={{flexDirection: "row", alignItems: "center", paddingVertical: 12, gap: 8, borderColor: border, borderTopWidth: i ? 1 : 0}}>
+        <Text style={{color: foregroundMuted, flex: 1}}>{title}</Text><Text style={{color: foreground}}>{value}</Text>
+        {i === 1 && data?.plugin.commit ? <Text style={{color: foregroundMuted, fontSize: 11}}>{data.plugin.commit.slice(0,7)}</Text> : null}
+      </View>)}
+    </View>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={reload} style={{...card, alignSelf: "flex-start", paddingVertical: 8}}>
+      <Text style={{color: foreground}}>{busy ? "检查中…" : "重新检查"}</Text>
+    </Pressable>
+  </View>;
+}
+
+const tabs = [
+  {id: "overview", title: "概览", Component: Overview},
+  {id: "settings", title: "设置", Component: SettingsScreen},
+];
+
+export default function AdminScreen(props: PluginSurfaceProps) {
+  const {theme, layout} = props;
+  const [active, select] = useState(tabs[0].id);
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [now, setNow] = useState(Date.now);
+  const request = useRef(0);
+  const read = useRpc(overviewRpc);
+  const reload = useCallback(async () => {
+    const id = ++request.current;
+    setBusy(true);
+    try {
+      const model = await read({});
+      if (id === request.current) setData("status" in model ? model : null);
+    } catch {
+      if (id === request.current) setData(null);
+    } finally {
+      if (id === request.current) {setBusy(false); setNow(Date.now());}
+    }
+  }, [read]);
+  useEffect(() => {
+    void reload();
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => {request.current++; clearInterval(timer);};
+  }, [reload]);
+  const {Component} = tabs.find(item => item.id === active) ?? tabs[0];
+  const status = data?.status ?? "unavailable";
+  return <ScrollView style={{flex:1, backgroundColor:theme.colors.surface0}} contentContainerStyle={{maxWidth: 920, width: "100%", padding: layout.compact ? 16 : 32, gap: 22}}>
+    <View style={{flexDirection:"row", gap:14, alignItems:"center", flexWrap:"wrap"}}>
+      <Image accessibilityLabel="终端 Claude" source={{uri: headerIcon}} style={{width:44,height:44}}/>
+      <View style={{flexGrow:1, gap:3}}><Text style={{color:theme.colors.foreground, fontWeight:"600", fontSize:20}}>终端 Claude</Text>
+        <Text style={{color:theme.colors.foregroundMuted, fontSize:13}}>在 Paseo 里使用原版 Claude 终端</Text></View>
+      {data || !busy ? <View style={{backgroundColor:backgrounds[status], paddingHorizontal:10, paddingVertical:4, borderRadius:18}}>
+        <Text style={{color:colors[status]}}>● {labels[status]}</Text></View> : null}
+    </View>
+    <View accessibilityRole="tablist" style={{flexDirection:"row", gap:4, borderBottomWidth:1, borderColor:theme.colors.border}}>
+      {tabs.map(({id,title}) => <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:active===id}} onPress={() => select(id)}
+        style={{paddingHorizontal:16, paddingVertical:9, borderBottomWidth:2, borderColor:active===id ? theme.colors.foreground : "transparent"}}>
+        <Text style={{color:active===id ? theme.colors.foreground : theme.colors.foregroundMuted}}>{title}</Text>
+      </Pressable>)}
+    </View>
+    <Component {...props} data={data} now={now} busy={busy} reload={reload}/>
+  </ScrollView>;
+}

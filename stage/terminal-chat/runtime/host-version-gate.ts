@@ -50,28 +50,41 @@ function hostRange(range: unknown): readonly [Triple, Triple | undefined] | unde
   return [lower, upper];
 }
 
+type Qualification = Readonly<{decision: Decision; version: string | null; checkedAt: number}>;
+let lastQualification: Qualification | null = null;
+
+export function lastHostQualification(): Qualification | null {
+  return lastQualification;
+}
+
 export async function qualifyHost(client: HostClient): Promise<Decision> {
+  let observedVersion: string | null = null;
+  function finish(decision: Decision): Decision {
+    lastQualification = Object.freeze({decision, version: observedVersion, checkedAt: Date.now()});
+    return decision;
+  }
   let info: ReturnType<HostClient['getLastServerInfoMessage']>;
   try {
     info = client.getLastServerInfoMessage();
   } catch {
-    return 'no_server_info';
+    return finish('no_server_info');
   }
-  if (!info) return 'no_server_info';
+  if (!info) return finish('no_server_info');
+  const {version, serverId, permissions, protocolVersion} = info;
+  const parsed = typeof version === 'string' ? parse(version) : undefined;
+  if (typeof version === 'string' && parsed?.canonical) observedVersion = version;
   let status: Awaited<ReturnType<HostClient['getDaemonStatus']>>;
   try {
     status = await client.getDaemonStatus();
   } catch {
-    return 'host_unreachable';
+    return finish('host_unreachable');
   }
-  const {version, serverId, permissions, protocolVersion} = info;
-  const parsed = typeof version === 'string' ? parse(version) : undefined;
-  if (!parsed || !parsed.canonical) return 'INVALID_VERSION';
+  if (!parsed || !parsed.canonical) return finish('INVALID_VERSION');
   const range = hostRange(manifest.requirements?.paseo);
-  if (parsed.prerelease || !range || compare(parsed.core, range[0]) < 0 || (range[1] !== undefined && compare(parsed.core, range[1]) >= 0)) return 'INCOMPATIBLE';
+  if (parsed.prerelease || !range || compare(parsed.core, range[0]) < 0 || (range[1] !== undefined && compare(parsed.core, range[1]) >= 0)) return finish('INCOMPATIBLE');
   const reported = typeof status === 'object' && status !== null && 'serverId' in status ? status.serverId : undefined;
-  if (typeof serverId !== 'string' || !serverId || reported !== serverId) return 'WRONG_IDENTITY';
-  if (!Array.isArray(permissions) || !permissions.includes(requiredPermission)) return 'MISSING_CAPABILITY';
-  if (typeof protocolVersion !== 'number' || !reviewedProtocols.has(protocolVersion)) return 'UNKNOWN_ABI';
-  return 'AVAILABLE';
+  if (typeof serverId !== 'string' || !serverId || reported !== serverId) return finish('WRONG_IDENTITY');
+  if (!Array.isArray(permissions) || !permissions.includes(requiredPermission)) return finish('MISSING_CAPABILITY');
+  if (typeof protocolVersion !== 'number' || !reviewedProtocols.has(protocolVersion)) return finish('UNKNOWN_ABI');
+  return finish('AVAILABLE');
 }

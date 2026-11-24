@@ -9,7 +9,7 @@ import {sha,fail,protect,inventory,ports,withRegistryLock,processIdentity,instal
 import {describeProjection,rollbackProjectionIO} from './rollback-projection.mjs';
 export {withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
-export const CANDIDATE_FILE_COUNT=613;
+export const CANDIDATE_FILE_COUNT=619;
 const PASEO_VERSION='0.16.2';
 const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
 const httpEvents=['MessageDisplay','Stop','StopFailure'];

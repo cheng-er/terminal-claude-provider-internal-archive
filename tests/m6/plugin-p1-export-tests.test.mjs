@@ -45,9 +45,9 @@ test('自加 资格模块不得向外放出版本原料或第二个导出',t=>{
   const file='runtime/host-version-gate.ts';
   const types=path.join(repo,'deploy/plugin-p1/outlet-contract.ts').replaceAll('\\','/');
   const head="import type {QualificationClient,VersionDecision} from "+JSON.stringify(types)+";";
-  const good="export async function qualifyHost(client:QualificationClient):Promise<VersionDecision>{return 'AVAILABLE';}";
+  const good="export function lastHostQualification(){return null;}export async function qualifyHost(client:QualificationClient):Promise<VersionDecision>{return 'AVAILABLE';}";
   put("runtime/typed.mts",head+good);
-  put(file,"export {qualifyHost} from './typed.mts';");
+  put(file,"export {lastHostQualification,qualifyHost} from './typed.mts';");
   assert.equal(run(root,'S2').exit,0);
   for(const bad of [good+"qualifyHost.serverInfo='raw';",good.replace('client:QualificationClient','client:QualificationClient,cb?:(raw:string)=>void'),good.replace('client:QualificationClient','')]){
     put('runtime/typed.mts',head+bad);
@@ -114,7 +114,7 @@ test('S2 and S3 allow protected conversions inside their contract modules',t=>{
   const host=type('@getpaseo/plugin/dist/server/contracts.d.ts','PluginServerContext');
   const helper=target=>"function internal(value:"+target+"){return value as unknown;}";
   const contract=JSON.stringify(checkerDir+'/outlet-contract.ts');
-  put('runtime/host-version-gate.ts',"import type {QualificationClient,VersionDecision} from "+contract+";export async function qualifyHost(client:QualificationClient):Promise<VersionDecision>{return 'AVAILABLE';}"+helper(sdk));
+  put('runtime/host-version-gate.ts',"import type {QualificationClient,VersionDecision} from "+contract+";export function lastHostQualification(){return null;}export async function qualifyHost(client:QualificationClient):Promise<VersionDecision>{return 'AVAILABLE';}"+helper(sdk));
   put('server/diagnostic-outlet.ts',outlet+helper(host));
   for(const [rule,target] of [['S2',sdk],['S3',host]]){
     assert.deepEqual(run(root,rule).findings,[]);

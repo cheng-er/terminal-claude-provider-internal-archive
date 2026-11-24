@@ -1,10 +1,27 @@
 import {DaemonClient,createPaseoApi} from './sdk.mjs';
 import {compareVersions} from './vendor-version.mjs';
+import {lastHostQualification} from './runtime/host-version-gate.ts';
+import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 export const incompleteNotice='实时内容可能不完整，重新打开对话可补齐';
 export function localEndpoint(value){
  const url=new URL(value);
  if(url.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('就绪状态连接只接受本机 websocket');
  return url.href;
+}
+async function replyToHost(hostRejection,qualification){
+ if(!process.connected||process.env.TERMINAL_CHAT_HOST_REPLY!=='1')return;
+ const packet={hostRejection,version:qualification?.version??null,qualifiedAt:qualification?.checkedAt??null};
+ if(!hostRejection){
+  await new Promise(resolve=>process.send(packet,error=>{if(error)emitDiagnostic('PROBE_FAILED');resolve();}));
+  return;
+ }
+ await new Promise((resolve,reject)=>{
+  const ack=()=>{cleanup();resolve();};
+  const lost=()=>{cleanup();reject(Error('Bridge transport closed'));};
+  const cleanup=()=>{process.off('message',ack);process.off('disconnect',lost);};
+  process.once('message',ack);process.once('disconnect',lost);
+  process.send(packet,error=>{if(error)lost();});
+ });
 }
 export function observeOwnState(agentId,url,onState,onVersion){
  const client=new DaemonClient({url:localEndpoint(url),clientId:'terminal-chat-ready-'+agentId,clientType:'cli',reconnect:{enabled:false}});
@@ -31,7 +48,7 @@ export function observeOwnState(agentId,url,onState,onVersion){
   }).map(e=>e.item));if(!page.hasOlder)break;const next=page.startCursor;if(!next||JSON.stringify(next)===JSON.stringify(cursor))throw Error('历史分页游标没有推进');cursor=next;}while(!closed);
   return entries;
  };
- return {ready,close,timeline,client};
+ return {ready,close,timeline,client,replyToHost};
 }
 export function missingReplay(replay,entries){
  const messages=new Map(entries.filter(i=>['user_message','assistant_message'].includes(i.type)).map(i=>[i.messageId,i.text]));
@@ -110,7 +127,13 @@ export class ReadinessBarrier {
   try{
    if(!this.agentId||!this.url)throw Error('缺少 agentId 或本机守护进程地址');
    localEndpoint(this.url);
-   this.observation=this.observe(this.agentId,this.url,state=>this.state(state),client=>compareVersions(client,this.log,notice=>{this.versionNotice=notice;}));
+   this.observation=this.observe(this.agentId,this.url,state=>this.state(state),async client=>{
+    const previous=lastHostQualification();
+    const matched=await compareVersions(client,this.log,notice=>{this.versionNotice=notice;});
+    const current=lastHostQualification();
+    if(current&&current!==previous)await replyToHost('',current);
+    return matched;
+   });
    let timer;
    try{await Promise.race([this.observation.ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('状态订阅建立超时')),this.timeoutMs);})]);}
    finally{clearTimeout(timer);}

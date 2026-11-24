@@ -1,7 +1,7 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
 import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,sessionModes,notice} from './managed-contract.mjs';
 import {observeOwnState} from './readiness.mjs';
-import {qualifyHost} from './runtime/host-version-gate.ts';
+import {lastHostQualification,qualifyHost} from './runtime/host-version-gate.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {DaemonClient} from './sdk.mjs';
 import {recoveryLease,nativeRunChangeBlocked,touchRecovery} from './recovery-access.mjs';
@@ -24,26 +24,20 @@ const hostReasons={
 async function checkStartupHost(agentId,url){
  const result=Promise.withResolvers();
  const observation=observeOwnState(agentId,url,()=>{},async client=>{
-  result.resolve(await qualifyHost(client));
+  const decision=await qualifyHost(client);
+  result.resolve({decision,qualification:lastHostQualification()});
  });
- observation.ready.catch(()=>result.resolve('host_unreachable'));
- const timer=setTimeout(()=>result.resolve('slow'),1500);
- let decision;
- try{decision=await result.promise;}
+ observation.ready.catch(()=>result.resolve({decision:'host_unreachable'}));
+ const timer=setTimeout(()=>result.resolve({decision:'slow'}),1500);
+ let reply;
+ try{reply=await result.promise;}
  finally{clearTimeout(timer);await observation.close();}
- if(decision==='AVAILABLE'||decision==='slow')return;
- emitDiagnostic('PROBE_FAILED');
- const message=hostReasons[decision];
- if(process.connected && process.env.TERMINAL_CHAT_HOST_REPLY==='1'){
-  await new Promise((resolve,reject)=>{
-   const ack=()=>{cleanup();resolve();};
-   const lost=()=>{cleanup();reject(Error('Bridge transport closed'));};
-   const cleanup=()=>{process.off('message',ack);process.off('disconnect',lost);};
-   process.once('message',ack);process.once('disconnect',lost);
-   process.send({hostRejection:message},error=>{if(error)lost();});
-  });
- }
- throw Object.assign(Error(message),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
+ const {decision,qualification}=reply;
+ if(decision==='slow')return;
+ const message=decision==='AVAILABLE'?'':hostReasons[decision];
+ if(message)emitDiagnostic('PROBE_FAILED');
+ await observation.replyToHost(message,qualification);
+ if(message)throw Object.assign(Error(message),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
 }
 function modeBlocked(effective,options){
  const {availableModes}=sessionModes(effective),name=availableModes.find(mode=>mode.id===effective.mode)?.name??effective.mode;

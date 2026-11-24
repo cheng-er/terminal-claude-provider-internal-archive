@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const deps=createRequire(path.resolve(import.meta.dirname,'../../deploy/plugin-p1/package.json'));
-const apis=new Map(['@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider'].map(key=>[key,pathToFileURL(deps.resolve(key)).href]));
+const apis=new Map(['@getpaseo/plugin','zod','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider'].map(key=>[key,pathToFileURL(deps.resolve(key)).href]));
 const hooks=registerHooks({resolve(key,context,next){
   if(apis.has(key))return {url:apis.get(key),shortCircuit:true};
   const mocks={'./server/host-settings':'export function registerHostSettings(){}',
@@ -35,7 +35,7 @@ test('provider session.open returns the existing code and readable host refusal'
     async getDaemonStatus(){return {serverId:'dg'};}
   }`);
   globalThis.dgProviderRoots={registry:directory,runtimeFile};
-  let provider;contribute({registerProvider(p){provider=p;}});
+  let provider;contribute({handle(){},registerProvider(p){provider=p;}});
   const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^(PASEO_|CLAUDE_|TERMINAL_CHAT_|NODE_(TEST|CHANNEL)_)/i.test(key)));
   Object.assign(env,{HOME:directory,USERPROFILE:directory,TERMINAL_CHAT_SDK_DIST:sdk,TERMINAL_CHAT_PASEO_CONFIG:configFile,
     TERMINAL_CHAT_NO_WATCH:'1',TERMINAL_CHAT_DAEMON_URL:url,PASEO_AGENT_ID:'dg-agent'});
