@@ -4,6 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import {createRequire, registerHooks} from 'node:module';
+import {pathToFileURL} from 'node:url';
+const require=createRequire(new URL('../../deploy/plugin-p1/package.json',import.meta.url));
+registerHooks({resolve(spec,context,next) {
+  if (spec==='zod' || spec==='@getpaseo/plugin') return {url:pathToFileURL(require.resolve(spec)).href,shortCircuit:true};
+  return next(spec,context);
+}});
 const readings = () => import('../../stage/terminal-chat/server/admin-readings.mjs');
 
 function fixture(t) {

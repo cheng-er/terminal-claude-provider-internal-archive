@@ -1054,6 +1054,10 @@ if (process.versions.electron) {
     const items = [];
     const removed = [];
     const client = {
+      addSettingsScreen(registration) {
+        screens.push(registration);
+        return () => removed.push("screen");
+      },
       addScreen(registration) {
         screens.push(registration);
         return () => removed.push("screen");
@@ -1101,7 +1105,7 @@ if (process.versions.electron) {
     assert.equal(items[0].icon, "Settings");
     assert.equal(items[0].context, "global");
     let opened = null;
-    items[0].onSelect({ openScreen: (input) => (opened = input) });
+    items[0].onSelect({ openScreen: (input) => (opened = input), openSettings: (screenId) => (opened = {screenId}) });
     assert.deepEqual(opened, { screenId: "terminal-claude-settings" });
     cleanup();
     assert.deepEqual(removed, ["command", "screen"]);

@@ -25,13 +25,23 @@ export const overviewSchema = z.strictObject({
 
 export type OverviewData = z.infer<typeof overviewSchema>;
 
+export const candidateVersionSchema = z.union([
+  z.strictObject({version:version.unwrap(), reason:z.null()}),
+  z.strictObject({version:z.null(), reason:z.literal("VERSION_UNAVAILABLE")}),
+]);
+const diagnosticSchema = z.union([
+  z.strictObject({code: z.literal("TYPE"), message: z.literal("Invalid input")}),
+  z.strictObject({code: z.literal("PROBE_FAILED"), message: z.literal("Probe failed")}),
+  z.strictObject({code: z.literal("unknown"), message: z.literal("Unknown error")}),
+]);
+export const candidateVersionRpc = defineRpc({
+  name:"candidateVersion",
+  input:z.strictObject({selected:z.string().min(1)}),
+  output:z.union([candidateVersionSchema,diagnosticSchema]),
+});
+
 export const overviewRpc = defineRpc({
   name: "overview",
   input: z.strictObject({}),
-  output: z.union([
-    overviewSchema,
-    z.strictObject({code: z.literal("TYPE"), message: z.literal("Invalid input")}),
-    z.strictObject({code: z.literal("PROBE_FAILED"), message: z.literal("Probe failed")}),
-    z.strictObject({code: z.literal("unknown"), message: z.literal("Unknown error")}),
-  ]),
+  output: z.union([overviewSchema, diagnosticSchema]),
 });

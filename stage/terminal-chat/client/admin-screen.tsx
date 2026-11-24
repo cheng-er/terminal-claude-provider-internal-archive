@@ -29,13 +29,13 @@ function Overview({data, theme, layout, reload, busy, now}: PageProps) {
   const checked = data ? minutes(data.checkedAt) : null;
   const service = data?.service;
   const entries = [
-    ["正在运行", data?.sessions.running == null ? "—" : data.sessions.running + " 个会话", ""],
-    ["Paseo", data?.paseo.version ?? "—", data ? (data.paseo.tested ? "已测试过" : "还没测试过") : ""],
-    ["Claude", data?.claude.version ?? "—", data ? (data.claude.usable ? "可以使用" : "用不了") : ""],
+    ["正在运行", data?.sessions.running == null ? "—" : data.sessions.running + " 个会话", data && data.sessions.running === null ? "读取失败" : ""],
+    ["Paseo", data?.paseo.version ?? "—", data ? (data.paseo.version === null ? "版本读取失败" : data.paseo.tested ? "已测试过" : "还没测试过") : ""],
+    ["Claude", data?.claude.version ?? "—", data ? (data.claude.version === null ? "版本读取失败" : data.claude.usable ? "可以使用" : "用不了") : ""],
   ];
   const rows = [
     ["后台服务", !service ? "—" : !service.running ? "没有运行" : service.since === null ? "运行中" : "运行中 · 已持续 " + minutes(service.since) + " 分钟"],
-    ["插件版本", date ? (date.getMonth()+1) + " 月 " + date.getDate() + " 日版" : "—"],
+    ["插件版本", date ? (date.getMonth()+1) + " 月 " + date.getDate() + " 日版" : data ? "读取失败" : "—"],
     ["上次检查", checked === null ? "—" : checked === 0 ? "刚刚" : checked + " 分钟前"],
   ];
   return <View style={{gap: 18}}>

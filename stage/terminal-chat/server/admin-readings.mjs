@@ -1,0 +1,160 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {readClaudeFileVersion, readClaudePackageVersion} from './claude-version.mjs';
+import {registerReadModel} from './diagnostic-outlet.ts';
+import {candidateVersionRpc, candidateVersionSchema, overviewRpc, overviewSchema, overviewStatus, TESTED_PASEO_VERSIONS} from '../shared/admin-contract.ts';
+
+function ordinary(file) {
+  const resolved = path.resolve(file);
+  if (fs.realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) throw new TypeError();
+  const stat = fs.lstatSync(resolved);
+  if (!stat.isFile() || stat.nlink !== 1) throw new TypeError();
+  return stat;
+}
+
+function record(file) {
+  const before = ordinary(file);
+  const fd = fs.openSync(file, 'r');
+  try {
+    const stat = fs.fstatSync(fd);
+    if (before.ino !== stat.ino || before.dev !== stat.dev || stat.nlink !== 1) throw new TypeError();
+    return {value: JSON.parse(fs.readFileSync(fd, 'utf8')), stat};
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function versionOf(file) {
+  if (!file || !path.isAbsolute(file)) return null;
+  try {
+    ordinary(file);
+    return readClaudeFileVersion(file) ?? readClaudePackageVersion(file);
+  } catch {
+    return null;
+  }
+}
+
+export function candidateVersion(selected, entries, protectedRoots) {
+  const missing = {version:null, reason:'VERSION_UNAVAILABLE'};
+  if (!protectedRoots || !path.isAbsolute(selected)) return missing;
+  const resolved = path.resolve(selected);
+  const name = path.basename(resolved);
+  if (!/^claude(?:\.exe|\.cmd|\.bat)?$/i.test(name)) return missing;
+  if (!entries.some(dir => path.isAbsolute(dir) && path.relative(path.resolve(dir),path.dirname(resolved)) === '')) return missing;
+  if (protectedRoots.some(root => {
+    const rel = path.relative(root,resolved);
+    return rel === '' || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..'+path.sep));
+  })) return missing;
+  const version = versionOf(resolved);
+  return version ? {version, reason:null} : missing;
+}
+
+function meetsMinimum(actual, minimum) {
+  if (!actual || typeof minimum !== 'string' || !/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(minimum)) return false;
+  const a=actual.split('.').map(Number), b=minimum.split('.').map(Number);
+  for (let i=0;i<Math.max(a.length,b.length);i++) {
+    const diff=(a[i] ?? 0)-(b[i] ?? 0);
+    if (diff) return diff>0;
+  }
+  return true;
+}
+
+function readClaude(trusted) {
+  try {
+    const {value} = record(trusted.runtimeFile);
+    const version = versionOf(value.claudePath);
+    return {version,usable:meetsMinimum(version,value.claudeMinVersion)};
+  } catch {
+    return {version:null,usable:false};
+  }
+}
+
+function readService(trusted, now) {
+  try {
+    const {stat,value} = record(path.join(trusted.registry,'coordinator.lock'));
+    const since = Date.parse(value.startedAt);
+    if (Number.isSafeInteger(value.pid) && value.pid>0 && typeof value.token==='string' && value.token &&
+        stat.mtimeMs > now-15000 && Number.isFinite(since) && since>=0 && since<=now) {
+      process.kill(value.pid,0);
+      return {running:true,since};
+    }
+  } catch {}
+  return {running:false,since:null};
+}
+
+function readPlugin(trusted) {
+  try {
+    const {value} = record(path.join(trusted.protectedRoots[2],'terminal-chat-activation.json'));
+    if (value.v===1 && value.kind==='terminal-chat-activation' && path.relative(value.registry,trusted.registry)==='' &&
+        path.relative(value.installPath,trusted.pluginRoot)==='') {
+      return {commit:/^[a-f0-9]{40}$/.test(value.commit) ? value.commit : null,
+        installedAt:Number.isSafeInteger(value.committedAt) && value.committedAt>=0 ? value.committedAt : null};
+    }
+  } catch {}
+  return {commit:null,installedAt:null};
+}
+
+function readSessions(trusted) {
+  try {
+    const dir = path.join(trusted.registry,'managed');
+    let names;
+    try {
+      if (fs.realpathSync.native(dir).toLowerCase() !== path.resolve(dir).toLowerCase()) return null;
+      names=fs.readdirSync(dir).filter(name=>/^terminal-[a-zA-Z0-9-]+\.json$/.test(name));
+    } catch (error) {
+      if (error.code==='ENOENT' && fs.statSync(trusted.registry).isDirectory()) return 0;
+      throw error;
+    }
+    if (!names.length) return 0;
+    const {bindings} = record(path.join(trusted.registry,'bindings.json')).value;
+    if (!bindings || typeof bindings!=='object' || Array.isArray(bindings)) return null;
+    let count = 0;
+    for (const name of names) {
+      try {
+        const row=record(path.join(dir,name)).value;
+        if (name!==row.acpSessionId+'.json' || !['starting','running'].includes(row.state) ||
+            ![row.agentId,row.runId,row.terminalId].every(id=>typeof id==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id))) continue;
+        const binding=bindings[row.terminalId];
+        if (binding && (binding.managed!==true || binding.archived)) continue;
+        const reg=record(path.join(trusted.registry,row.terminalId+'.json')).value;
+        if (reg.v===1 && reg.ended===false && reg.terminalId===row.terminalId && reg.runId===row.runId &&
+            reg.managedAgentId===row.agentId && reg.managedSessionId===row.acpSessionId &&
+            reg.workspaceId===(row.terminalWorkspaceId ?? row.workspaceId)) count++;
+      } catch (error) {
+        if (error.code!=='ENOENT') throw error;
+      }
+    }
+    return count;
+  } catch {
+    return null;
+  }
+}
+
+export function collectOverview(trusted, version, available) {
+  const checkedAt=Date.now();
+  const paseo={version,tested:TESTED_PASEO_VERSIONS.includes(version)};
+  const claude=readClaude(trusted);
+  const service=readService(trusted,checkedAt);
+  const reasons=[];
+  if (!paseo.tested) reasons.push('PASEO_UNTESTED');
+  if (!claude.usable) reasons.push('CLAUDE_UNUSABLE');
+  if (!service.running) reasons.push('SERVICE_DOWN');
+  if (!available) reasons.push('PROVIDER_UNAVAILABLE');
+  return {status:overviewStatus(reasons),reasons,paseo,claude,service,plugin:readPlugin(trusted),
+    sessions:{running:readSessions(trusted)},checkedAt};
+}
+
+export function registerAdminReadings(host, resolveRuntime, provider) {
+  registerReadModel(host, overviewRpc, overviewSchema, async () => {
+    const {available}=await provider.status();
+    return collectOverview(resolveRuntime(),null,available);
+  });
+  registerReadModel(host, candidateVersionRpc, candidateVersionSchema, ({selected}) => {
+    const roots=resolveRuntime()?.protectedRoots;
+    const protectedRoots=roots ? [...roots,path.join(os.homedir(),'.paseo'),process.env.PASEO_HOME,
+      process.env.TERMINAL_CHAT_INSTALL_ROOT,...(process.env.TERMINAL_CHAT_PROTECTED_ROOTS ?? '').split(path.delimiter)].filter(Boolean) : null;
+    return candidateVersion(selected,(process.env.PATH ?? '').split(path.delimiter),protectedRoots);
+  });
+  return provider;
+}

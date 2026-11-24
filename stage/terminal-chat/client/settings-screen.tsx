@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
+import {candidateVersionRpc} from "../shared/admin-contract";
 import { useRpc } from "@getpaseo/plugin/client";
 import {
   EMPTY_RUNTIME_SETTINGS,
@@ -32,6 +33,7 @@ export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const write = useRpc(runtimeSettingsRpc.write);
   const reset = useRpc(runtimeSettingsRpc.reset);
   const loadDiagnostics = useRpc(runtimeDiagnosticsRpc);
+  const readCandidateVersion = useRpc(candidateVersionRpc);
   const loadCandidates = useRpc(runtimeCandidatesRpc);
 
   const [draft, setDraft] = useState<RuntimeSettingsInput>({
@@ -48,6 +50,21 @@ export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const [advanced, setAdvanced] = useState(false);
   const [finding, setFinding] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const [probe, setProbe] = useState<{path:string; version:string|null} | null>(null);
+  const selected = candidates.find(item => item.field === "claudePath" && item.exists && item.value === draft.claudePath)?.value;
+  useEffect(() => {
+    let active = true;
+    setProbe(null);
+    if (selected) {
+      void readCandidateVersion({selected}).then(result => {
+        if (active) setProbe({path:selected, version:"version" in result ? result.version : null});
+      }, () => {
+        if (active) setProbe({path:selected,version:null});
+      });
+    }
+    return () => {active=false;};
+  }, [selected, readCandidateVersion]);
 
   const refreshDiagnostics = useCallback(async () => {
     try {
@@ -289,6 +306,9 @@ export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
       <View style={{flexDirection: "row", alignItems: "flex-end", flexWrap: "wrap", gap: 8}}>
         {input("claudePath")}{button("自动查找", findClaude, finding || busy)}
       </View>
+      {selected && probe?.path === selected ? <Text style={probe.version ? styles.muted : styles.error}>
+        {probe.version ? "找到了，版本 " + probe.version : "版本读取失败"}
+      </Text> : null}
       {candidates.filter(item => item.field === "claudePath" && item.value !== draft.claudePath).map(item =>
         <Pressable key={item.value} accessibilityRole="button" onPress={() => updateField("claudePath", item.value)}>
           <Text style={styles.muted}>{item.value}</Text>
