@@ -82,7 +82,7 @@ for(const code of ['TYPE','PROBE_FAILED','unknown',${JSON.stringify(marker)},nul
   assert.ok(!proc.stderr.includes(marker));
 });
 
-test('T3b-1 出口只导出两个值入口',async()=>{
+test('T3b-1 出口导出 emitDiagnostic、registerAction、registerDiagnostic、registerReadModel 四个值入口，分类器导出 classifyError',async()=>{
   assert.deepEqual(Object.keys(await load(outletFile)).sort(),['emitDiagnostic','registerAction','registerDiagnostic','registerReadModel']);
   assert.deepEqual(Object.keys(await load(classifierFile)),['classifyError']);
 });

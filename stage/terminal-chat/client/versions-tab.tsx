@@ -96,7 +96,7 @@ export default function VersionsTab({theme, layout, now}: PluginSurfaceProps & {
           <Text style={muted}>{monthDay(date) + " " + clock(date)}</Text>
           <View style={{flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 8}}>
             <Text style={{color: foreground}}>{change === "installed" ? "首次安装，旧版终端 Claude 换成插件" : "更新到 " + monthDay(date) + "版"}</Text>
-            {change === "updated" && commit ? <Text style={{color: foregroundMuted, fontSize: 12}}>{commit}</Text> : null}
+            {commit ? <Text style={{color: foregroundMuted, fontSize: 12}}>{commit}</Text> : null}
           </View>
           <Text style={muted}>仅显示最近一次记录。</Text>
         </> : <Text style={muted}>这里看不到记录</Text>}
