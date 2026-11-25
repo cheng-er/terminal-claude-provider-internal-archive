@@ -29,16 +29,19 @@ function all(node) {
 
 const theme = {colors: {foreground: '#111', foregroundMuted: '#71717a', border: '#ccc', surface1: '#fff'}};
 
-test('管理页最后一个页签打开版本组件', () => {
+test('管理页从概览查看办法切到版本页签，忽略未知页签', () => {
   const states = [];
   let index = 0;
-  const content = () => '版本资料组件';
+  let switchTab;
+  const content = ({onSwitchTab}) => {switchTab = onSwitchTab; return '版本资料组件';};
+  const overview = {status: 'attention', paseo: {version: '0.17.4'}, reasons: ['PASEO_UNTESTED'],
+    plugin: {}, claude: {}, service: {}, sessions: {}, checkedAt: 0};
   const jsx = (type, props) => typeof type === 'function' ? type(props) : node(type, props);
   const {default: AdminScreen} = load('client/admin-screen.tsx', {
     react: {
       useState(initial) {
         const slot = index++;
-        if (!Object.hasOwn(states, slot)) states[slot] = typeof initial === 'function' ? initial() : initial;
+        if (!Object.hasOwn(states, slot)) states[slot] = initial === null ? overview : typeof initial === 'function' ? initial() : initial;
         return [states[slot], value => {states[slot] = typeof value === 'function' ? value(states[slot]) : value;}];
       },
       useEffect() {},
@@ -47,7 +50,7 @@ test('管理页最后一个页签打开版本组件', () => {
     },
     'react/jsx-runtime': {jsx, jsxs: jsx},
     'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
-    '@getpaseo/plugin/client': {useRpc: () => async () => ({})},
+    '@getpaseo/plugin/client': {Modal: {Content: 'ModalContent'}, useRpc: () => async () => ({})},
     '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
     './versions-tab': {default: content},
   });
@@ -57,8 +60,14 @@ test('管理页最后一个页签打开版本组件', () => {
   };
   const tabs = show().filter(item => item.accessibilityRole === 'tab');
   assert.equal(tabs.at(-1).children.children, '版本与备份');
-  tabs.at(-1).onPress();
+  const click = name => show().find(item => item.type === 'Pressable' && item.children.children === name).onPress();
+  click('查看办法');
+  click('去版本与备份');
   assert.ok(show().includes('版本资料组件'));
+  switchTab('unknown-tab');
+  assert.ok(show().includes('版本资料组件'));
+  switchTab('overview');
+  assert.ok(show().some(item => item.accessibilityRole === 'tab' && item.children.children === '概览' && item.accessibilityState.selected));
 });
 
 test('版本卡片显示本地日期、短提交号、当天与往日安装文案和三种退回提示', () => {
@@ -102,7 +111,10 @@ test('查看办法从提醒打开，展示对应文案并调用切换页签回�
     './versions-tab': {},
   });
   let navigated = 0;
-  const show = (version, messages) => all(OverviewWarningHelp({theme, version, messages, onOpenVersions() {navigated++;}}));
+  const show = (version, messages) => all(OverviewWarningHelp({theme, version, messages, onSwitchTab(id) {
+    assert.equal(id, 'versions');
+    navigated++;
+  }}));
   const button = (items, text) => items.find(item => item.type === 'Pressable' && item.children.children === text);
   button(show('0.17.4', []), '查看办法').onPress();
   const untested = show('0.17.4', []);
@@ -118,4 +130,44 @@ test('查看办法从提醒打开，展示对应文案并调用切换页签回�
   button(unavailable, '去版本与备份').onPress();
   assert.equal(open, false);
   assert.equal(navigated, 1);
+});
+
+test('恢复步骤复制成功后短暂反馈，失败时可手动选中文案', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  let rejected = false;
+  let copied;
+  let status = 'idle';
+  let settleFeedback;
+  const {default: VersionsTab} = load('client/versions-tab.tsx', {
+    react: {
+      useState: initial => initial === null ? [null, () => {}] : [status, value => {status = value;}],
+      useEffect(effect, deps) {if (deps.includes('copied')) settleFeedback = effect;},
+    },
+    'react/jsx-runtime': {jsx: node, jsxs: node},
+    'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
+    '@getpaseo/plugin/client': {
+      useRpc: () => () => {},
+      async copyText(text) {
+        if (rejected) throw new Error('private fixture detail');
+        copied = text;
+      },
+    },
+    '../shared/versions-contract': {},
+  });
+  const show = () => all(VersionsTab({theme, layout: {compact: true}, now: 0}));
+  const click = name => show().find(item => item.type === 'Pressable' && item.children.children === name).onPress();
+  await click('复制恢复步骤');
+  assert.match(copied, /关掉 Paseo[\s\S]+robocopy[\s\S]+terminal-chat-state[\s\S]+\/MIR[\s\S]+config\.json[\s\S]+settings\.json[\s\S]+重新打开 Paseo/);
+  assert.match(copied, /<备份目录>/);
+  assert.doesNotMatch(copied, /[a-z]:[\\/]|\.paseo|20261123|agent|归档/i);
+  assert.ok(show().includes('已复制'));
+  settleFeedback();
+  t.mock.timers.tick(2000);
+  assert.ok(show().includes('复制恢复步骤'));
+  rejected = true;
+  await click('复制恢复步骤');
+  const failure = show();
+  assert.ok(failure.includes('复制失败，请手动选中'));
+  assert.ok(failure.some(item => item.selectable === true && item.children === copied));
+  assert.ok(!failure.includes('private fixture detail'));
 });
