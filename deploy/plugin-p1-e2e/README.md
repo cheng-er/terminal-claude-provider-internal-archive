@@ -48,7 +48,7 @@
 | 模块 | 已实现接口 |
 |---|---|
 | `isolated-env-ext.mjs` | `validateSpecPaths(env, spec, options?)`、`availablePorts(listeners, excludePorts?)`、`validateDaemonPidLock(env, lock, processes, identities)` |
-| `world.mjs` | `prepareTools({root, fromRepo, head, readmeAppend})`、`buildR7bWorld({env, tools, variant})`、`migrationSpec(world, {operation, run, overrides?})` |
+| `world.mjs` | `prepareTools({root, fromRepo, head, readmeAppend, old})`、`buildR7bWorld({env, tools, variant})`、`migrationSpec(world, {operation, run, overrides?})` |
 | `driver.mjs` | `runDeploy(env, {tool, entry, phase, spec, apply, reviewHash, cut, inventory})`、`runForward(world, {spec, tool, cuts, pauses, dailyStart, verify})` |
 | `driver-child.mjs` | `buildDriverHooks(options)` 生成可注入产品的依赖和步骤工厂 |
 | `snapshot.mjs` | `snapshotWorld(world, {label})`、`compareSnapshots(a, b, {allow}?)`、`worldHash(world, {exclude}?)`、`volatileFiles(world)` |
@@ -69,13 +69,22 @@
 
 驱动在执行前通过 IPC 等待父进程确认并登记身份，以便核验立即返回的幂等调用。易变文件的两次空闲快照同时采集内容和修改时间。先观察一次内容未变的 PID 锁更新时间，再据此定位 10 秒窗口。只有两次快照间实测变动的文件加入当轮名单。
 
-在获准的正式起点上使用 Node 24 执行 `node deploy/plugin-p1-e2e/e2e2-run.mjs`。临时起点试跑参数为 `--through=W0-5`，该入口在 W0-5 后收尾。单世界调试可用 `--only=W0`、`--only=W1` 或 `--only=W1-z`，W1 调试会先建 W0 对照。入口缺少白名单、配置、归属或出站接口时退出 2。运行证据按根目录前缀保存。退出码为 0（全部符合）、3（发现产品问题）、1（脚本失败）和 2（安全停止）。
+在获准的正式起点上使用 Node 24 执行 `node deploy/plugin-p1-e2e/e2e2-run.mjs --reviewed=D:/reviewed/old-world.json`。临时起点试跑参数为 `--through=W0-5`，该入口在 W0-5 后收尾。单世界调试可用 `--only=W0`、`--only=W1` 或 `--only=W1-z`，W1 调试会先建 W0 对照。入口缺少白名单、配置、归属或出站接口时退出 2。运行证据按根目录前缀保存。退出码为 0（全部符合）、3（发现产品问题）、1（脚本失败）和 2（安全停止）。
+
+`--reviewed` 对应的 UTF-8 JSON 文件提供以下字段。缺少受审输入会在建世界前退出 2。
+
+| 字段 | 内容 |
+|---|---|
+| `revision` | 当前仓库可读取的受审旧世界完整 40 位提交 SHA |
+| `cliVersion` | 与机器实际隔离 daemon 相匹配的受审 CLI 版本，例如 `0.17.3` |
+| `descriptions` | 受审 CLI 描述的绝对路径数组，包含 `cliVersion` 选中的文件和旧引擎所需的配套描述。0.17.3 摸底旧引擎还读取 `0.17.2` 的描述 |
+| `p0` | E2E-3 必需的对象，`A` 和 `B` 分别提供该世界同版 P0 证据文件的绝对路径。每个文件含 `oldPin`（`revision`、`cliVersion`、按版本索引的描述 SHA-256）和 `P0`。E2E-2 输出的 `terminal-snapshots.json` 包含此结构，经核准后可显式选作输入 |
 
 Git 夹具使用白名单环境和绝对 `git.exe`。子进程 PATH 使用根内只含 `node.exe` 的目录。出站采样超过 3 秒至 10 秒记覆盖警告，超过 10 秒及隔离树仍在运行的不可读候选进程按安全停止处理。采样间隔与网络、进程越界分开保存。强制结束必须有本次 spawn 的后代证明和 Windows 句柄核验，归属核验失败走普通停机路径。
 
 r7b 世界生成前先从工具树读取 TLS 程序的固定路径，核对它在同一出站可执行文件白名单中。固定程序超出白名单时，入口以 `NEEDS_CONTEXT` 停在调用 r7b 引擎之前。
 
-全局钩子由固定 `7eaff84` 工具树的 `stage/terminal-chat/hook-settings.mjs` 生成，入口使用清单中三条 command 与三条 HTTP 钩子的原始条目。生成模块临时从隔离安装目录加载，使 command 指向正式的隔离安装路径。r7b 子进程在候选设置上先跑原版 preflight，通过后发布同一份字节，读回后再跑 preflight。证据保存两次校验结果和发布时的设置 SHA256。
+全局钩子由受审旧提交的 `stage/terminal-chat/hook-settings.mjs` 生成，入口使用清单中三条 command 与三条 HTTP 钩子的原始条目。生成模块临时从隔离安装目录加载，使 command 指向正式的隔离安装路径。r7b 子进程在候选设置上先跑原版 preflight，通过后发布同一份字节，读回后再跑 preflight。证据保存两次校验结果和发布时的设置 SHA256。描述文件按其声明的版本排他复制到旧工具树，记录源复制前后及副本三方 SHA-256。候选工具树使用自身随提交归档的描述。
 
 每个实跑环境创建前校验 `C:\Program Files\Git\usr\bin\openssl.exe` 的 SHA256，沿用 `7eaff84:deploy/platform.mjs:8–9,77–78` 的精确路径和摘要。`Git\usr\bin` 下的其他 Git 助手只有在同一采样的隔离树中能核对直接父进程为 Git 的 `git.exe`、`sh.exe` 或 `bash.exe` 时准入，证据记子进程和父进程的路径与身份。适用同一非回环连接和监听门槛。
 
@@ -87,12 +96,12 @@ preflight 和 preview 的文件事件由隔离根内的 Windows 文件观察器�
 
 ## E2E-3 回退
 
-在获得正式起点后，用 Windows PowerShell 和 Node 24 运行 `node deploy/plugin-p1-e2e/e2e3-run.mjs`。临时分支用 `--trial`，将证据写入 `runs/e2e3/trial-<时间>`。正式轮写入 `runs/e2e3`，其中 `scenarios.json` 记录 A、B 两个世界的 42 项场景和各项证据。原划分的 r7b 日常启动记作 `R6-start`，新增的 DS 清理链记作 `R6`。整轮限 60 分钟。发现其他 E2E 根时，记录名称并停在建世界前。
+在获得正式起点后，用 Windows PowerShell 和 Node 24 运行 `node deploy/plugin-p1-e2e/e2e3-run.mjs --reviewed=D:/reviewed/old-world.json`。A0 和 B0 各自与输入指定的同版 P0 逐项比对，各世界仍以自己的起始快照核对回退结果。临时分支用 `--trial`，将证据写入 `runs/e2e3/trial-<时间>`。正式轮写入 `runs/e2e3`，其中 `scenarios.json` 记录 A、B 两个世界的 42 项场景和各项证据。原划分的 r7b 日常启动记作 `R6-start`，新增的 DS 清理链记作 `R6`。整轮限 60 分钟。发现其他 E2E 根时，记录名称并停在建世界前。
 
 | 退出码 | 含义 |
 |---|---|
 | 0 | 场景与约定一致，允许任务单规定的跳过 |
-| 3 | 发现产品行为或场景证据不符合期望 |
+| 3 | 发现产品行为或场景证据不符合期望，或有未覆盖的场景 |
 | 1 | 运行脚本或证据生成失败 |
 | 2 | 安全门禁或隔离前提触发停止 |
 
@@ -105,8 +114,8 @@ preflight 和 preview 的文件事件由隔离根内的 Windows 文件观察器�
 | `measure-hs.mjs` | `cacheObservation(before, after)`，`hitStatistics(rows)` |
 | `measure-dg.mjs` | `timingStatistics(values)`，`openBreakdown(pin, refused)` |
 
-驱动将 `kind:'action'` 切点绑定到回退动作。R-C1、R-C2、R-C3 对应 `apply-entry`、`apply-exit`、`verify-entry`。仅 R0b 使用未改动的回退 apply PS 入口。其余回退 apply 继续审计每条 Paseo 调用。目录插件安装要求目标精确匹配本次 spec 的 `liveDirectoryPlugin` 且位于隔离根。回退驱动保持同步的产品写入者检查，按 PID 加创建时间复核候选。
+驱动将 `kind:'action'` 切点绑定到回退动作。R-C1、R-C2、R-C3 对应 `apply-entry`、`apply-exit`、`verify-entry`。R0b 以本轮创建的空闲 Node 进程触发产品写入者检查。进程的命令参数指向隔离安装树，保持 stdin 等待且无监听。R0c 对中断 journal 复用原 reviewHash，核对原停止点及零写入。夹具无法准备时分别记录 `uncovered` 和原因。目录插件安装要求目标精确匹配本次 spec 的 `liveDirectoryPlugin` 且位于隔离根。回退驱动保持同步的产品写入者检查，按 PID 加创建时间复核候选。
 
-回退快照逐项列出配置差异，既有状态文件以原字节摘要校验。新增状态文件逐个列出。R2 和 R5a 检查输出目录也没有发生写入。ART 从已钉住的 tar 解包，对每个文件对照字节摘要，列出已安装树的额外文件及其 r7b 起点证据。
+回退快照逐项列出配置差异，既有状态文件以原字节摘要校验。新增状态文件逐个列出。R2 和 R5a 检查输出目录也没有发生写入。R5b 临时改变许可文件的字节后只调用预览，记录实际 blocker，要求进程退出码和顶层 `run.code` 同为 1，仅允许预览证据和临时锁路径写入，产品快照相同且锁及 journal 均不存在。ART 从已钉住的 tar 解包，对每个文件对照字节摘要，列出已安装树的额外文件及其 r7b 起点证据。
 
-M1 以缓存中首个不匹配的祖先判定一次 miss，并记录全部变化的祖先属性。PowerShell 校验保持产品默认。M2 的 pin 用 Node 替身进程，逐次确认测量后没有残余子进程。DG 当前在 `bridge.mjs` 进程内检查宿主权限并经 IPC 发回拒绝，受任务单禁止桥进程的规则约束，真实被拒 open 等待裁定。
+M1 以缓存中首个不匹配的祖先判定一次 miss，并记录全部变化的祖先属性。PowerShell 校验保持产品默认。M2 配对记录 10 次 Node 替身 pin 和 10 次真实 bridge open。bridge 在受限子进程中使用隔离运行目录和已核验的 loopback daemon，记录实际入口、父子 PID 和创建时间、IPC 权限拒绝、JSON-RPC 结果及退出复查。计时扣除外部归属采样窗口。测量父进程退出后复查记录过的 System32 控制台辅助进程。

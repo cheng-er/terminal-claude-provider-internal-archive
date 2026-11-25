@@ -6,6 +6,203 @@ import {createHash, randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {execFileSync} from 'node:child_process';
 
+const root = 'D:\\CCSwitch\\tmp\\e2e2-6cf0c5fa-1663-47f5-838f-de54b56034fa';
+const under = (...parts) => path.win32.join(root, ...parts);
+
+test('E1 reviewed input requires a full revision and a selected description', async () => {
+  const {readReviewedArgs, reviewedInput} = await import('./world.mjs');
+  assert.throws(() => readReviewedArgs([]), {code: 'NEEDS_CONTEXT'});
+  assert.throws(() => reviewedInput(), {code: 'NEEDS_CONTEXT'});
+  assert.throws(() => reviewedInput({revision: '1234567', descriptions: []}), {code: 'NEEDS_CONTEXT'});
+});
+
+test('E1 reviewed description copies are exclusive and compare all three hashes', async () => {
+  const {copyReviewedDescription, reviewedInput} = await import('./world.mjs');
+  const folder = path.join('D:/CCSwitch/tmp', 'u5-cli-' + randomUUID());
+  fs.mkdirSync(folder);
+  const source = path.join(folder, 'source.json');
+  const copied = path.join(folder, 'copied.json');
+  try {
+    fs.writeFileSync(source, '{"admissionPin":{"cliVersion":"0.17.3"}}\r\n');
+    const sha256 = createHash('sha256').update(fs.readFileSync(source)).digest('hex');
+    const selected = reviewedInput({revision: 'a'.repeat(40), cliVersion: '0.17.3', descriptions: [source]});
+    assert.deepEqual(selected.pin.descriptions, {'0.17.3': sha256});
+    assert.match(selected.copies[0].relative, /reviewed-cli-0173\.json$/);
+    const proof = copyReviewedDescription({source, sha256}, copied);
+    assert.deepEqual([proof.sourceBeforeSha256, proof.sourceAfterSha256, proof.copySha256], Array(3).fill(sha256));
+    assert.throws(() => copyReviewedDescription({source, sha256}, copied), {code: 'BLOCKED'});
+    fs.appendFileSync(source, ' ');
+    assert.throws(() => copyReviewedDescription({source, sha256}, copied + '.new'), {code: 'BLOCKED'});
+    assert.equal(fs.existsSync(copied + '.new'), false);
+  } finally {
+    if (path.dirname(path.resolve(folder)) === path.resolve('D:/CCSwitch/tmp')) fs.rmSync(folder, {recursive: true});
+  }
+});
+
+const measureTime = '2026-11-23T10:09:22.0000001Z';
+const laterMeasureTime = '2026-11-23T10:09:22.0000002Z';
+const measurementIdentity = {pid: 80, createdAt: measureTime};
+const consoleIdentity = {pid: 82, createdAt: laterMeasureTime};
+
+test('E1 measurement accepts System32 consoles under the verified measurement or sampler', async () => {
+  const {checkMeasurementDescendants, verifyMeasurementConsoles} = await import('./measure-hs.mjs');
+  const {powershell, system32} = await import('./windows-runtime.mjs');
+  const sampler = {pid: 81, parent: 80, createdAt: measureTime, name: 'powershell.exe', executable: powershell};
+  const child = {...consoleIdentity, name: 'conhost.exe', executable: path.join(system32, 'conhost.exe')};
+  const processes = [measurementIdentity, sampler, {...child, parent: 80}, {...child, pid: 83, parent: 81}];
+  const tracked = new Map();
+  checkMeasurementDescendants({processes, samplerPid: 81}, 80, tracked);
+  assert.deepEqual([...tracked.values()].map(row => [row.pid, row.parent.pid]), [[82, 80], [83, 81]]);
+  assert.deepEqual(verifyMeasurementConsoles([...tracked.values()], {}, () => []), {checked: 2});
+});
+
+test('E1 a newer PID reuse confirms the original console has exited', async () => {
+  const {verifyMeasurementConsoles} = await import('./measure-hs.mjs');
+  assert.deepEqual(verifyMeasurementConsoles([{...consoleIdentity, createdAt: measureTime}], {},
+    () => [consoleIdentity]), {checked: 1});
+});
+
+test('E1 a still-live console blocks measurement cleanup', async () => {
+  const {verifyMeasurementConsoles} = await import('./measure-hs.mjs');
+  assert.throws(() => verifyMeasurementConsoles([consoleIdentity], {}, () => [consoleIdentity]), {code: 'BLOCKED'});
+});
+
+test('E1 unprovable console or sampler identity blocks measurement', async () => {
+  const {checkMeasurementDescendants, verifyMeasurementConsoles} = await import('./measure-hs.mjs');
+  const child = {...consoleIdentity, parent: 80, name: 'conhost.exe'};
+  for (const row of [child, {...child, createdAt: null}, {...child, executable: 'D:/fake/conhost.exe'}]) {
+    assert.throws(() => checkMeasurementDescendants({processes: [measurementIdentity, row]}, 80, new Map()), {code: 'BLOCKED'});
+  }
+  assert.throws(() => verifyMeasurementConsoles([consoleIdentity], {}, () => [{pid: 82}]), {code: 'BLOCKED'});
+});
+
+const oldPin = {revision: 'a'.repeat(40), cliVersion: '0.17.3', descriptions: {'0.17.3': 'b'.repeat(64)}};
+const p0 = {label: 'P0', daemon: 'running', config: {value: 1}};
+
+test('E2 each opening accepts an identical P0 from the same reviewed world', async () => {
+  const {compareOpening} = await import('./e2e3-run.mjs');
+  assert.deepEqual(compareOpening(oldPin, {oldPin, P0: p0}, structuredClone(p0)), {equal: true, diffs: []});
+});
+
+test('E2 opening reports a single changed configuration field', async () => {
+  const {compareOpening} = await import('./e2e3-run.mjs');
+  assert.deepEqual(compareOpening(oldPin, {oldPin, P0: p0}, {...p0, config: {value: 2}}),
+    {equal: false, diffs: [{key: '/config/value', a: 1, b: 2, allowed: false}]});
+});
+
+test('E2 wrong revision, CLI version or description digest stops before opening', async () => {
+  const {compareOpening} = await import('./e2e3-run.mjs');
+  for (const changes of [{revision: 'b'.repeat(40)}, {cliVersion: '0.16.2'}, {descriptions: {}}]) {
+    assert.throws(() => compareOpening(oldPin, {oldPin: {...oldPin, ...changes}, P0: p0}, p0), {code: 'NEEDS_CONTEXT'});
+  }
+});
+
+const refusedOpen = {durationMs: 5, reason: '宿主缺少 daemon.read 权限。',
+  reply: {error: {data: {code: 'DIRECT_MCP_COORDINATOR_NOT_READY'}}}, exit: {code: 0, signal: null}};
+
+test('E3 ten paired samples retain all permissions rejection reasons', async () => {
+  const {measureDgPairs} = await import('./measure-dg.mjs');
+  const result = await measureDgPairs(async () => 2, async () => refusedOpen);
+  assert.equal(result.status, 0);
+  assert.equal(result.samples.length, 10);
+  assert.equal(result.samples.every(row => row.pinMs === 2 && row.refused.reason === refusedOpen.reason), true);
+});
+
+test('E3 one open without the expected refusal yields product failure 3', async () => {
+  const {measureDgPairs} = await import('./measure-dg.mjs');
+  const result = await measureDgPairs(async () => 2, async index => index === 4 ?
+    {...refusedOpen, reason: null, reply: {result: {sessionId: 'unexpected'}}} : refusedOpen);
+  assert.equal(result.status, 3);
+  assert.equal(result.samples[4].refused.reason, null);
+  assert.equal(result.samples.length, 10);
+});
+
+test('E3 mismatched bridge PID identity stops safely before an open', async () => {
+  const {proveScopedChild, measureDgPairs} = await import('./measure-dg.mjs');
+  const executable = 'C:/Program Files/nodejs/node.exe';
+  const entry = under('home', 'plugins', 'checkout', 'bridge.mjs');
+  const child = {...consoleIdentity, parent: 80, executable, command: `"${executable}" "${entry}" --token`};
+  assert.equal(proveScopedChild([measurementIdentity, child], {parentPid: 80, pid: 82,
+    executable, entry, token: '--token', started: Date.parse(measureTime)}).pid, 82);
+  const result = await measureDgPairs(async () => 2, async () =>
+    proveScopedChild([measurementIdentity, {...child, parent: 79}], {parentPid: 80, pid: 82,
+      executable, entry, token: '--token', started: Date.parse(measureTime)}));
+  assert.equal(result.status, 2);
+  assert.equal(result.error.code, 'BLOCKED');
+});
+
+const previewFiles = {preview: under('ev', 'b-second', 'migration-rollback-preview.json'),
+  lock: under('ev', 'b-second', 'migration.lock')};
+const previewRun = {status: 1, code: 1, json: {ok: false, blockers: [{code: 'ACTIVATION_PERMIT_DRIFT'}]},
+  writes: {equal: true, outside: [], outputs: ['ev/b-second/migration-rollback-preview.json', 'ev/b-second/migration.lock']}};
+
+test('E4 rejects the tampered permit with two allowed evidence paths and no apply', async () => {
+  const {checkRefusedRollback, withTamperedPermit} = await import('./e2e3-run.mjs');
+  const file = path.join('D:/CCSwitch/tmp', 'u5-permit-' + randomUUID() + '.json');
+  const initial = '{"v":1}';
+  fs.writeFileSync(file, initial, {flag: 'wx'});
+  try {
+    const outcome = await withTamperedPermit(file, () => {
+      assert.equal(fs.readFileSync(file, 'utf8'), initial + '\n');
+      return checkRefusedRollback(root, previewFiles, previewRun, {equal: true}, {lock: false, journal: false});
+    });
+    assert.equal(outcome.ok, true);
+    assert.deepEqual(outcome.blockers, ['ACTIVATION_PERMIT_DRIFT']);
+    assert.equal(outcome.applied, false);
+    assert.notEqual(outcome.fixture.originalSha256, outcome.fixture.tamperedSha256);
+    assert.equal(fs.readFileSync(file, 'utf8'), initial);
+    await assert.rejects(withTamperedPermit(file, () => { throw Error('preview failure'); }), /preview failure/);
+    assert.equal(fs.readFileSync(file, 'utf8'), initial);
+  } finally {
+    fs.unlinkSync(file);
+  }
+});
+
+test('E4 historical null or wrong process exit is a product failure', async () => {
+  const {checkRefusedRollback} = await import('./e2e3-run.mjs');
+  for (const run of [{...previewRun, code: null}, {...previewRun, status: 2}]) {
+    assert.equal(checkRefusedRollback(root, previewFiles, run, {equal: true}, {lock: false, journal: false}).ok, false);
+  }
+});
+
+test('E4 extra writes, changed product bytes, a held lock or a journal fail', async () => {
+  const {checkRefusedRollback} = await import('./e2e3-run.mjs');
+  const extra = {...previewRun, writes: {...previewRun.writes, outputs: [...previewRun.writes.outputs, 'ev/b-second/extra.json']}};
+  for (const [run, compared, ending] of [[extra, {equal: true}, {lock: false, journal: false}],
+    [previewRun, {equal: false}, {lock: false, journal: false}],
+    [previewRun, {equal: true}, {lock: true, journal: false}],
+    [previewRun, {equal: true}, {lock: false, journal: true}]]) {
+    assert.equal(checkRefusedRollback(root, previewFiles, run, compared, ending).ok, false);
+  }
+});
+
+const resumeStop = {id: 'quiesce-writers', state: 'pending', code: 'MIGRATION_WRITERS_ALIVE'};
+const resumeHash = 'c'.repeat(64);
+const interruptedJournal = {status: 'interrupted', reviewHash: resumeHash, actions: [
+  {id: 'quiesce-disable-plugin', state: 'done'}, {id: 'quiesce-stop-daemon', state: 'done'}, resumeStop]};
+
+test('E5 controlled writer refusal needs an interrupted journal with the original reviewHash', async () => {
+  const {checkWriterInterruption} = await import('./e2e3-run.mjs');
+  const run = {code: resumeStop.code};
+  assert.equal(checkWriterInterruption(run, interruptedJournal, resumeHash), true);
+  assert.equal(checkWriterInterruption(run, null, resumeHash), false);
+  assert.equal(checkWriterInterruption(run, {...interruptedJournal, reviewHash: 'different'}, resumeHash), false);
+});
+
+test('E5 journal resume keeps the same stop and reviewHash without writes', async () => {
+  const {checkWriterResume} = await import('./e2e3-run.mjs');
+  const run = {json: {reviewHash: resumeHash, resume: true, stoppedAt: resumeStop}, writes: {equal: true, outputs: []}};
+  assert.equal(checkWriterResume({ok: true, run}, resumeHash), true);
+  assert.equal(checkWriterResume({ok: true, run: {...run, writes: {equal: true, outputs: ['extra']}}}, resumeHash), false);
+});
+
+test('E5 unavailable preconditions are recorded as uncovered and cannot yield a passing run', async () => {
+  const {scenarioVerdict, scenarioExit} = await import('./e2e3-run.mjs');
+  assert.equal(scenarioVerdict({uncovered: 'isolated writer not available'}), 'uncovered');
+  assert.equal(scenarioExit([{conclusion: 'pass'}, {conclusion: 'uncovered'}]), 3);
+  assert.equal(scenarioExit([{conclusion: 'pass'}, {conclusion: 'skipped'}]), 0);
+});
+
 test('DS puts archived agents in the Paseo directory for their cwd', async () => {
   const {paseoProjectDir} = await import('./e2e3-fixtures.mjs');
   assert.equal(paseoProjectDir('D:\\CCSwitch\\tmp\\e2e3-fixture\\home'), 'D-CCSwitch-tmp-e2e3-fixture-home');
@@ -167,8 +364,6 @@ test('HS counts one miss per invocation and DG reports nearest-rank timing stati
     estimatedHost: {p50: 3, p95: 4, max: 4}, daemonWaitFraction: 0.3, method: 'paired-sample-subtraction'});
 });
 
-const root = 'D:\\CCSwitch\\tmp\\e2e2-6cf0c5fa-1663-47f5-838f-de54b56034fa';
-const under = (...parts) => path.win32.join(root, ...parts);
 const home = under('home');
 const official = 'C:\\Program Files\\Paseo';
 const env = {root, home};
@@ -587,11 +782,13 @@ test('fixture and migration specs use the pinned sources, revisions and rollback
   const nodePath = spec().nodePath;
   const source = {url: spec().remote, pluginPath: 'stage/terminal-chat', revisions: ['1'.repeat(40), '2'.repeat(40)]};
   const artifact = name => ({path: under('artifacts', name + '.tar'), sha256: 'a'.repeat(64)});
-  const tools = {r7bTool: under('r7b-tool'), tool1: under('tool-1'), tool2: under('tool-2'), source,
+  const tools = {r7bTool: under('r7b-tool'), r7bReviewedCli: under('r7b-tool', 'artifacts/m6/integrated-ebb9/reviewed-cli-0173.json'),
+    tool1: under('tool-1'), tool2: under('tool-2'), source,
     artifacts: {r7b: artifact('r7b-stage'), sha1: artifact('sha1-stage')}};
   const config = {daemon: {listen: '127.0.0.1:23456', relay: {enabled: false}}, plugins: {builtin: {enabled: false}}};
   const fixture = r7bFixture(fixtureEnv, tools, {nodePath, config, hookSettings});
   assert.equal(fixture.spec.rehearsalRoot, root);
+  assert.equal(fixture.spec.reviewedCli, tools.r7bReviewedCli);
   assert.equal(fixture.spec.httpsPort, 23458);
   assert.equal(JSON.parse(fixture.files[fixture.spec.oldRuntime]).hookPort, 23457);
   const hooks = JSON.parse(fixture.files[fixture.spec.settings]).hooks;
