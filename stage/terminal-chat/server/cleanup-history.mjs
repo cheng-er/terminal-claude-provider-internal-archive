@@ -50,8 +50,20 @@ function validMeta(meta,runDir,id){
     id:meta.id,
     completedAt:meta.completedAt,
     cleanedCount:meta.cleanedCount,
-    backupPath:meta.backupDir
+    backupPath:meta.backupDir,
+    status:'done'
   };
+}
+
+function validPartial(runDir,id){
+  const partial=safeJson(path.join(runDir,'partial.json'));
+  if(!partial||typeof partial!=='object'||Array.isArray(partial))return null;
+  if(Object.keys(partial).sort().join(',')!=='backupPath,cleanedKeys,completedAt,id,remainingKeys,v')return null;
+  if(partial.v!==1||partial.id!==id||!Number.isSafeInteger(partial.completedAt)||partial.completedAt<0)return null;
+  if(!Array.isArray(partial.cleanedKeys)||!Array.isArray(partial.remainingKeys)||
+     ![...partial.cleanedKeys,...partial.remainingKeys].every(key=>digestPattern.test(key)))return null;
+  if(partial.backupPath!==path.join(runDir,'backup'))return null;
+  return {id,completedAt:partial.completedAt,cleanedCount:partial.cleanedKeys.length,backupPath:partial.backupPath,status:'partial'};
 }
 
 function journalFallback(runDir,id){
@@ -65,7 +77,7 @@ function journalFallback(runDir,id){
   const unique=new Set(preview.actions.map(action=>[action.class??'',action.path??'',action.id??''].join('|')));
   let completedAt;
   try{completedAt=Math.trunc(fs.lstatSync(path.join(runDir,'journal.json')).mtimeMs);}catch{return null;}
-  return {id,completedAt,cleanedCount:unique.size,backupPath:path.join(runDir,'backup')};
+  return {id,completedAt,cleanedCount:unique.size,backupPath:path.join(runDir,'backup'),status:'done'};
 }
 
 export function readCleanupHistory(stateRoot,{limit=20}={}){
@@ -89,6 +101,7 @@ export function readCleanupHistory(stateRoot,{limit=20}={}){
     const meta=validMeta(safeJson(path.join(runDir,'meta.json')),runDir,name);
     let entry=meta;
     if(!entry)entry=journalFallback(runDir,name);
+    if(!entry)entry=validPartial(runDir,name);
     if(!entry)continue;
     if(!Number.isSafeInteger(entry.cleanedCount)||entry.cleanedCount<0)continue;
     entries.push(entry);

@@ -95,9 +95,18 @@ function withoutKeys(value,keys){
 
 function createView(registry){
   const planned=new Map();
+  const writers=new Map();
+  let current=null,dependencies=null,reads=null;
   return {
-    bytes:rel=>planned.has(rel)?planned.get(rel):readRegistryBytes(registryPath(registry,rel)),
-    set:(rel,bytes)=>planned.set(rel,bytes)
+    begin:(key,deps,seen)=>{current=key;dependencies=deps;reads=seen;},
+    bytes:rel=>{
+      const writer=writers.get(rel);
+      if(writer&&writer!==current)dependencies.add(writer);
+      const bytes=planned.has(rel)?planned.get(rel):readRegistryBytes(registryPath(registry,rel));
+      reads.set(rel,hashOf(bytes));
+      return bytes;
+    },
+    set:(rel,bytes)=>{planned.set(rel,bytes);writers.set(rel,current);}
   };
 }
 
@@ -356,12 +365,14 @@ async function buildPreview({registry,agentsRoot},classification){
   const context={registry,agentsRoot,view,invalidLedger,ambiguousHostIds};
   const actions=[],operations=[],untouched=[],entries=[],counts={};
   for(const item of ordered){
+    const key=itemKey(item),dependencies=new Set(),reads=new Map();
+    view.begin(key,dependencies,reads);
     counts[item.class]=(counts[item.class]??0)+1;
     let steps;
     try{steps=await planItem(item,context);}catch{steps=refused;}
     if(!steps||!steps.length){
       untouched.push({class:item.class,root:item.root,path:item.path,id:item.id,disposition:steps||item.disposition==='verify-then-clear'?'user':item.disposition});
-      entries.push({key:itemKey(item),item,actions:[],operations:[]});
+      entries.push({key,item,actions:[],operations:[],dependencies:[...dependencies],reads});
       continue;
     }
     const plannedActions=[],plannedOperations=[];
@@ -375,7 +386,7 @@ async function buildPreview({registry,agentsRoot},classification){
       plannedOperations.push(step.operation);
       view.set(step.path,step.after);
     }
-    entries.push({key:itemKey(item),item,actions:plannedActions,operations:plannedOperations});
+    entries.push({key,item,actions:plannedActions,operations:plannedOperations,dependencies:[...dependencies],reads});
   }
   untouched.sort(compareUntouched);
   const sortedCounts=Object.fromEntries(Object.keys(counts).sort(compareText).map(key=>[key,counts[key]]));
@@ -759,7 +770,7 @@ function observedTime(registry,item){
 
 function cleanSessionTitle(value){
   if(typeof value!=='string')return null;
-  const title=value.replace(/[\u0000-\u001f\u007f]/g,' ').trim();
+  const title=value.replace(/[\u0000-\u001f\u007f-\u009f]/g,'');
   return title?title.slice(0,80):null;
 }
 
@@ -955,7 +966,9 @@ export async function disposeApplyOnline({registry,agentsRoot,stateRoot,reviewHa
       return {ok:false,code:alive?'RUN_PROCESS_ALIVE':'STALE_PREVIEW'};
     }
     if(uniqueKeys.some(key=>!byKey.has(key)))return {ok:false,code:'SELECTION_INVALID'};
-    const selected=uniqueKeys.map(key=>byKey.get(key));
+    const selected=cleanable.filter(entry=>uniqueKeys.includes(entry.key));
+    const missingKeys=[...new Set(selected.flatMap(entry=>entry.dependencies.filter(key=>!uniqueKeys.includes(key))))];
+    if(missingKeys.length)return {ok:false,code:'SELECTION_INVALID',missingKeys};
     const actions=selected.flatMap(entry=>entry.actions);
     const operations=selected.flatMap(entry=>entry.operations);
     const filteredHash=sha(canonical({version:1,actions,untouched:[]}));
@@ -964,16 +977,26 @@ export async function disposeApplyOnline({registry,agentsRoot,stateRoot,reviewHa
     const runDir=path.join(cleanupRoot,'runs',runId);
     const backupDir=path.join(runDir,'backup');
     const journalFile=path.join(runDir,'journal.json');
-    const lockPlan=new Map();
+    const lockPlan=new Map(),dependencyChecks=new Map();
     for(const entry of selected){
       const plan=actionLock(entry.item);
       if(plan)for(const action of entry.actions)lockPlan.set(action,plan);
+      if(entry.item.class==='CLEAR_RECEIPT_RESIDUE'){
+        const rel='runs/'+entry.item.receipt.runId+'.json';
+        const expected=entry.reads.get(rel);
+        for(const action of entry.actions)dependencyChecks.set(action,{path:rel,sha256:expected});
+      }
     }
+    const lockedRun=(action,run)=>withOnlineActionLock(registry,lockPlan.get(action),async()=>{
+      const check=dependencyChecks.get(action);
+      if(check&&hashOf(readRegistryBytes(registryPath(registry,check.path)))!==check.sha256)fail('DISPOSE_STATE_DRIFT');
+      return run();
+    });
     const onlineHooks={
       ...hooks,
       withActionLock:async(action,run)=>hooks?.withActionLock
-        ? hooks.withActionLock(action,()=>withOnlineActionLock(registry,lockPlan.get(action),run))
-        : withOnlineActionLock(registry,lockPlan.get(action),run)
+        ? hooks.withActionLock(action,()=>lockedRun(action,run))
+        : lockedRun(action,run)
     };
     const apply=async assertOwner=>{
       const root=cleanupRootFor(stateRoot);
@@ -985,11 +1008,29 @@ export async function disposeApplyOnline({registry,agentsRoot,stateRoot,reviewHa
       const journal={version:1,reviewHash:filteredHash,status:'applying',entries:actions.map(journalEntry)};
       await atomicJson(journalFile,journal);
       const context={registry,agentsRoot,backupDir,journalFile,journal,hooks:onlineHooks,assertOwner};
-      return runReviewedActions(context,reviewed,operations,actions.map(()=>false));
+      try{
+        return await runReviewedActions(context,reviewed,operations,actions.map(()=>false));
+      }catch(error){
+        if(onlineErrorCode(error)!=='LOCK_BUSY')throw error;
+        const done=completedEntries(registry,journal.entries);
+        if(!done.some(Boolean))throw error;
+        let offset=0;
+        const cleanedKeys=[],remainingKeys=[];
+        for(const entry of selected){
+          const complete=done.slice(offset,offset+entry.actions.length).every(Boolean);
+          (complete?cleanedKeys:remainingKeys).push(entry.key);
+          offset+=entry.actions.length;
+        }
+        const completedAt=Date.now();
+        const partial={v:1,id:runId,completedAt,cleanedKeys,remainingKeys,backupPath:backupDir};
+        await atomicJson(path.join(runDir,'partial.json'),partial);
+        return {ok:false,code:'LOCK_BUSY',runId,backupPath:backupDir,cleanedKeys,remainingKeys};
+      }
     };
     const result=await withCleanupSerialLock(stateRoot,()=>current.running===false
       ? withCleanupRegistryLock(registry,assertOwner=>apply(assertOwner))
       : apply(async()=>true));
+    if(!result.ok)return result;
     const completedAt=Date.now();
     try{
       await atomicJson(path.join(runDir,'meta.json'),{

@@ -310,6 +310,128 @@ function fakeHost() {
 
 const allKinds = ['run-not-ended', 'orphan-delivery-ledger', 'stale-intent-conflict', 'mcp-notice-residue', 'clear-receipt-residue', 'bindings-rebuild-residue', 'attachment-retention-unverified'];
 
+function assertTemporaryHarness(h) {
+  const root = h.s.rehearsalRoot;
+  assert.ok(fs.existsSync(path.join(root, '.m6-d1-test-owner')));
+  for (const target of [h.s.registry, h.s.state, h.agentsRoot]) {
+    const relative = path.relative(root, target);
+    assert.ok(relative && !relative.startsWith('..') && !path.isAbsolute(relative), target);
+  }
+}
+
+test('R1 evidence requires selected bindings dependency', SLOW, async t => {
+  const h = await mixedClone(t);
+  assertTemporaryHarness(h);
+  const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+  const group = preview.groups.find(g => g.kind === 'bindings-rebuild-residue');
+  const evidence = group.items.find(i => i.actions.some(a => a.action === 'remove-corrupt-bindings-evidence'));
+  const dependency = group.items.find(i => i.actions.some(a => a.action === 'clear-unproven-bindings'));
+  const before = treeHashes(h.s.registry);
+  const result = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, selectedKeys: [evidence.key], serviceRunning: false});
+  assert.deepEqual(result, {ok: false, code: 'SELECTION_INVALID', missingKeys: [dependency.key]});
+  const {cleanupSchemas} = await import('../../stage/terminal-chat/shared/cleanup-contract.ts');
+  assert.equal(cleanupSchemas.apply.output.safeParse(result).success, true);
+  assert.deepEqual(treeHashes(h.s.registry), before);
+  const valid = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, selectedKeys: [evidence.key, dependency.key], serviceRunning: false});
+  assert.equal(valid.ok, true, JSON.stringify(valid));
+  assert.equal(fs.existsSync(h.registry(h.meta.evidence)), false);
+  assert.equal(readJson(h.ledgerFile).unprovenBindings, undefined);
+});
+
+test('R2 receipt requires selected run end', SLOW, async t => {
+  const h = createPf1Harness(t);
+  assertTemporaryHarness(h);
+  const session = await h.startSession({agentId: 'ui2b-r2', sid: 'terminal-ui2b-r2'});
+  const receipt = await busyClearEnd(h, session);
+  await h.stopRunningSession(session, {archive: true, pid: 26031, sendSessionEnd: false});
+  const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+  const receiptItem = preview.groups.find(g => g.kind === 'clear-receipt-residue').items.find(i => i.actions[0].relativePath === receipt);
+  const runItem = preview.groups.find(g => g.kind === 'run-not-ended').items.find(i => i.actions.some(a => a.relativePath === 'runs/' + session.binding.runId + '.json'));
+  assert.ok(receiptItem && runItem);
+  const before = treeHashes(h.s.registry);
+  const result = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, selectedKeys: [receiptItem.key], serviceRunning: false});
+  assert.deepEqual(result, {ok: false, code: 'SELECTION_INVALID', missingKeys: [runItem.key]});
+  assert.deepEqual(treeHashes(h.s.registry), before);
+  const valid = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, selectedKeys: [receiptItem.key, runItem.key], serviceRunning: false});
+  assert.equal(valid.ok, true, JSON.stringify(valid));
+  assert.equal(fs.existsSync(h.registry(receipt)), false);
+  assert.equal(readJson(h.registry('runs/' + session.binding.runId + '.json')).ended, true);
+});
+
+test('R3 stopped cleanup holds its coordinator lock during action', SLOW, async t => {
+  const h = await mixedClone(t);
+  assertTemporaryHarness(h);
+  const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+  const item = preview.groups.find(g => g.kind === 'stale-intent-conflict').items[0];
+  let observed = false;
+  const result = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, selectedKeys: [item.key], serviceRunning: false,
+    hooks: {withActionLock: async (action, run) => {
+      const lock = readJson(h.registry('coordinator.lock'));
+      assert.equal(lock.tool, 'plugin-cleanup');
+      assert.equal(lock.pid, process.pid);
+      assert.ok(lock.token && lock.startedAt);
+      observed = true;
+      return run();
+    }}});
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(observed, true);
+  assert.equal(fs.existsSync(h.registry('coordinator.lock')), false);
+});
+
+test('R2 receipt rechecks the run under registration lock', SLOW, async t => {
+  const h = await mixedClone(t);
+  assertTemporaryHarness(h);
+  const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+  const item = preview.groups.find(g => g.kind === 'clear-receipt-residue').items[0];
+  const receiptFile = h.registry(item.actions[0].relativePath);
+  const runFile = h.registry('runs/' + readJson(receiptFile).runId + '.json');
+  const original = readJson(runFile);
+  const result = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, selectedKeys: [item.key], serviceRunning: false,
+    hooks: {withActionLock: async (action, run) => {
+      fs.writeFileSync(runFile, JSON.stringify({...original, ended: false}) + '\n');
+      return run();
+    }}});
+  assert.deepEqual(result, {ok: false, code: 'STATE_DRIFT'});
+  assert.equal(fs.existsSync(receiptFile), true);
+});
+
+test('R4 lock busy reports completed and remaining selections and partial history', SLOW, async t => {
+  const h = await mixedClone(t);
+  assertTemporaryHarness(h);
+  const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+  const first = preview.groups.find(g => g.kind === 'stale-intent-conflict').items[0];
+  const second = preview.groups.find(g => g.kind === 'clear-receipt-residue').items[0];
+  const result = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, selectedKeys: [first.key, second.key], serviceRunning: false,
+    hooks: {withActionLock: async (action, run) => {
+      if (action.action === 'remove-clear-receipt') throw Object.assign(Error('busy'), {code: 'REGISTER_LOCK_BUSY'});
+      return run();
+    }}});
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'LOCK_BUSY');
+  assert.deepEqual(result.cleanedKeys, [first.key]);
+  assert.deepEqual(result.remainingKeys, [second.key]);
+  assert.equal(fs.existsSync(h.registry(first.actions[0].relativePath)), false);
+  assert.equal(fs.existsSync(h.registry(second.actions[0].relativePath)), true);
+  const {readCleanupHistory} = await import('../../stage/terminal-chat/server/cleanup-history.mjs');
+  const history = readCleanupHistory(h.s.state);
+  assert.equal(history[0].id, result.runId);
+  assert.equal(history[0].status, 'partial');
+  assert.equal(history[0].backupPath, result.backupPath);
+  const handlers = handlersFor(h);
+  const refreshed = await handlers.preview({refresh: true});
+  assert.equal(refreshed.history[0].status, 'partial');
+  const {cleanupSchemas} = await import('../../stage/terminal-chat/shared/cleanup-contract.ts');
+  assert.equal(cleanupSchemas.preview.output.safeParse(refreshed).success, true);
+  assert.equal(cleanupSchemas.apply.output.safeParse(result).success, true);
+});
+
 test('在线预览在后台运行中只放行 1-5 类，清理按勾选子集完成', SLOW, async t => {
   const h = await mixedClone(t);
   startService(h);
@@ -516,24 +638,12 @@ test('备份含改前原字节，journal 四字段 done，meta 与历史可读�
 
 test('预览与清理输出、备份与记录不含正文标记和模拟密钥', SLOW, async t => {
   const h = await mixedClone(t);
+  assertTemporaryHarness(h);
   stopService(h);
-  for (const name of fs.readdirSync(h.registry('managed'))) {
-    const file = h.registry('managed/' + name);
-    const row = readJson(file);
-    row.title = 'session-' + row.acpSessionId;
-    fs.writeFileSync(file, JSON.stringify(row) + '\n');
-  }
-  for (const name of fs.readdirSync(h.agentsRoot)) {
-    const dir = path.join(h.agentsRoot, name);
-    if (!fs.statSync(dir).isDirectory()) continue;
-    for (const file of fs.readdirSync(dir)) {
-      if (!file.endsWith('.json')) continue;
-      const full = path.join(dir, file);
-      const row = readJson(full);
-      row.title = 'agent-' + row.id;
-      fs.writeFileSync(full, JSON.stringify(row) + '\n');
-    }
-  }
+  const titleFile = h.registry('managed/' + h.meta.mcpRun.sid + '.json');
+  const titleRow = readJson(titleFile);
+  titleRow.title = ' ' + BODY_MARKER + '\u0001' + REDACT_MARKER + ' '.repeat(90);
+  fs.writeFileSync(titleFile, JSON.stringify(titleRow) + '\n');
   const ledger = readJson(h.ledgerFile);
   ledger.note = REDACT_MARKER;
   fs.writeFileSync(h.ledgerFile, JSON.stringify(ledger) + '\n');
@@ -553,11 +663,15 @@ test('预览与清理输出、备份与记录不含正文标记和模拟密钥',
   assert.equal(result.ok, true, JSON.stringify(result));
   const runDir = path.dirname(result.backupPath);
   const outputs = [
-    JSON.stringify(preview), JSON.stringify(result),
+    JSON.stringify(preview, (key, value) => key === 'sessionTitle' ? undefined : value),
+    JSON.stringify(result, (key, value) => key === 'sessionTitle' ? undefined : value),
     fs.readFileSync(path.join(result.backupPath, 'preview.json'), 'utf8'),
     fs.readFileSync(path.join(runDir, 'journal.json'), 'utf8'),
     fs.readFileSync(path.join(runDir, 'meta.json'), 'utf8'),
   ];
+  const titles = [...preview.blocked, ...result.skipped].map(item => item.sessionTitle).filter(Boolean);
+  assert.ok(titles.includes((' ' + BODY_MARKER + REDACT_MARKER + ' '.repeat(90)).slice(0, 80)));
+  for (const title of titles) assert.ok(title.length <= 80 && !/[\u0000-\u001f\u007f-\u009f]/.test(title));
   for (const output of outputs) {
     assert.equal(output.includes(REDACT_MARKER), false);
     assert.equal(output.includes(BODY_MARKER), false);

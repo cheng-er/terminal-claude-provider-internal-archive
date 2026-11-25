@@ -77,6 +77,7 @@ export const cleanupHistoryEntrySchema = z.strictObject({
   completedAt: timestamp,
   cleanedCount: z.number().int().nonnegative(),
   backupPath: z.string().min(1).max(512),
+  status: z.enum(["done", "partial"]),
 });
 
 export const cleanupPreviewInputSchema = z.strictObject({
@@ -121,6 +122,11 @@ export const cleanupApplyResultSchema = z.union([
   z.strictObject({
     ok: z.literal(false),
     code: cleanupApplyErrorCodeSchema,
+    missingKeys: z.array(hash64).optional(),
+    runId: z.string().min(1).max(128).optional(),
+    backupPath: z.string().min(1).max(512).optional(),
+    cleanedKeys: z.array(hash64).optional(),
+    remainingKeys: z.array(hash64).optional(),
   }),
 ]);
 
