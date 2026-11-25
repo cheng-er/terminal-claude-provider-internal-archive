@@ -83,6 +83,7 @@ test('后台状态行分别显示停机、读取失败和运行时长', () => {
     'react/jsx-runtime': {jsx:node,jsxs:node},
     'react-native': {}, '@getpaseo/plugin/client': {useRpc:() => () => {}},
     '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
+    './sessions-tab': {},
   });
   for (const [running, expected] of [[false,'没有运行'],[null,'状态读取失败'],[true,'运行中 · 已持续 0 分钟']]) {
     const now = Date.now();

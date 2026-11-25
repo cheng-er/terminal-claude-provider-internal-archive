@@ -30,3 +30,10 @@ export type RegisterReadModel = <Rpc extends {readonly name: string}, Input, Con
   schema: {parse(value: unknown): Result},
   handler: (input: Input, context: Context) => unknown,
 ) => void;
+
+export type RegisterAction = <Rpc extends {readonly name: string}, Input, Context, Result>(
+  host: {handle(rpc: Rpc, callback: (input: Input, context: Context) => Promise<Result | DiagnosticDto>): void},
+  rpc: Rpc,
+  schema: {input: {parse(value: unknown): Input}; output: {parse(value: unknown): Result}},
+  handler: (input: Input, context: Context) => unknown,
+) => void;
