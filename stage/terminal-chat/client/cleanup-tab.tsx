@@ -91,7 +91,7 @@ export default function CleanupTab({theme, cleanup, cleanupBusy, refreshCleanup,
     }
   }
   async function copy(id: string, path: string) {
-    try {if ((Clipboard.setString(path) as unknown) === false) throw new Error(); setCopied(id); setTimeout(() => setCopied(current => current === id ? null : current), 2000);}
+    try {if ((Clipboard.setString(path) as unknown) === false || await Clipboard.getString() !== path) throw new Error(); setCopied(id); setTimeout(() => setCopied(current => current === id ? null : current), 2000);}
     catch {setCopyFailed(old => [...old, id]);}
   }
   if (cleanupBusy) return <Text style={{color:foregroundMuted}}>正在检查…</Text>;
