@@ -82,7 +82,8 @@ test('后台状态行分别显示停机、读取失败和运行时长', () => {
     },
     'react/jsx-runtime': {jsx:node,jsxs:node},
     'react-native': {}, '@getpaseo/plugin/client': {useRpc:() => () => {}},
-    '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
+    '../shared/admin-contract': {}, '../shared/cleanup-contract': {}, './admin-icon': {}, './settings-screen': {},
+    './cleanup-tab': {},
     './sessions-tab': {},
     './versions-tab': {},
   });
