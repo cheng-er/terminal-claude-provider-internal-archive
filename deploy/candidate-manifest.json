@@ -12,7 +12,7 @@
     "bridge.mjs": "f6202931dfa0a8a062bf71442655e96749700f44",
     "claude-version.mjs": "cb6acb0767c12ab37bba982308433f47d11aeb52",
     "client/admin-icon.ts": "57f42b94d656b56fa8525529b2e3a07f803fbf38",
-    "client/admin-screen.tsx": "ff032d3e31a9188e8797e9ab9dee78a289185121",
+    "client/admin-screen.tsx": "567f8b4fb3c3612beb48307ca22f54f30bf515fa",
     "client/settings-screen.tsx": "79c94142ed48a64419c4a7e4573eba3ed47c9903",
     "client/versions-tab.tsx": "abd317929dafd13b8e3b636b4d5024c3c92752c7",
     "commands.mjs": "b96774efb1fd5b5102da0f62552860021bf7e94d",
