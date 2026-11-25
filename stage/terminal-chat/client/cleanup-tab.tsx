@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from "react";
 import {Modal, Pressable, Text, View} from "react-native";
-import {copyText, useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
+import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
+import {copyText} from "@getpaseo/plugin/client/ui";
 import {cleanupApplyRpc, cleanupPreviewDataSchema, cleanupBlockedItemSchema} from "../shared/cleanup-contract";
 import type {z} from "zod";
 
