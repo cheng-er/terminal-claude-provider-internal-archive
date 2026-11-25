@@ -134,6 +134,8 @@ test('管理页向组件提供统一切页回调，仅切换到已注册页签',
     '@getpaseo/plugin/client':{useRpc:() => () => {}},
     '../shared/admin-contract':{},
     './admin-icon':{},
+    '../shared/cleanup-contract':{},
+    './cleanup-tab':{default:capture('cleanup')},
     './sessions-tab':{default:capture('sessions')},
     './settings-screen':{default:capture('settings')},
     './versions-tab': {},
@@ -144,7 +146,7 @@ test('管理页向组件提供统一切页回调，仅切换到已注册页签',
   };
   render();
   assert.equal(currentPage, 'sessions');
-  assert.equal(currentProps.hasCleanupTab, false);
+  assert.equal(currentProps.hasCleanupTab, true);
   currentProps.onSwitchTab('unknown');
   render();
   assert.equal(currentPage, 'sessions');
