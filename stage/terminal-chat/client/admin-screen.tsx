@@ -182,7 +182,7 @@ export default function AdminScreen(props: PluginSurfaceProps) {
     <View accessibilityRole="tablist" style={{flexDirection:"row", gap:4, borderBottomWidth:1, borderColor:theme.colors.border}}>
       {tabs.map(({id,title}) => <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:active===id}} onPress={() => onSwitchTab(id)}
         style={{paddingHorizontal:16, paddingVertical:9, borderBottomWidth:2, borderColor:active===id ? theme.colors.foreground : "transparent"}}>
-        <Text style={{color:active===id ? theme.colors.foreground : theme.colors.foregroundMuted}}>{title}{id === "cleanup" && !cleanupBusy && cleanup && cleanup.cleanableCount > 0 ? ` ${cleanup.cleanableCount}` : ""}</Text>
+        <Text style={{color:active===id ? theme.colors.foreground : theme.colors.foregroundMuted}}>{title}{id === "cleanup" && !cleanupBusy && cleanup && cleanup.cleanableCount > 0 ? <Text style={{backgroundColor:theme.colors.foreground, color:theme.colors.surface0, borderRadius:9, fontSize:11}}> {cleanup.cleanableCount} </Text> : null}</Text>
       </Pressable>)}
     </View>
     <Component {...props} data={data} cleanup={cleanup} cleanupBusy={cleanupBusy} refreshCleanup={refreshCleanup} now={now} busy={busy} reload={reloadAll}

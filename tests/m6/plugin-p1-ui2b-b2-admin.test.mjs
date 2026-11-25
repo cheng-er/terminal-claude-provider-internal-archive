@@ -42,17 +42,17 @@ test('打开和重新检查并行发起，概览不等待清理预览，三处�
   h.calls[0].resolve(data);await flush();
   let view=h.render();assert.match(view.text,/2 个会话/);assert.match(view.text,/待清理.*—/);assert.doesNotMatch(view.text,/去清理 →/);
   h.calls[1].resolve(preview(3));await flush();view=h.render();
-  assert.match(view.text,/清理 3/);assert.match(view.text,/待清理.*3 项/);
+  assert.match(view.text,/清理\s+3/);assert.match(view.text,/待清理.*3 项/);
   view.press('去清理 →').onPress();view=h.render();assert.equal(view.page,'cleanup');assert.equal(view.props.cleanup.cleanableCount,3);
   view.nodes.find(n=>n?.accessibilityRole==='tab'&&n.children?.children?.includes?.('概览'))?.onPress();
   view.props.onSwitchTab('overview');view=h.render();view.press('重新检查').onPress();
   assert.deepEqual(h.calls.slice(2).map(c=>[c.rpc,c.input]),[['overview',{}],['preview',{refresh:true}]]);
   h.calls[2].resolve(data);h.calls[3].resolve(preview(0));await flush();view=h.render();
-  assert.match(view.text,/待清理.*0 项/);assert.equal(view.press('去清理 →'),undefined);assert.equal(view.nodes.find(n=>n?.accessibilityRole==='tab' && n.children?.children?.[0]==='清理').children.children[1], '');
+  assert.match(view.text,/待清理.*0 项/);assert.equal(view.press('去清理 →'),undefined);assert.equal(view.nodes.find(n=>n?.accessibilityRole==='tab' && n.children?.children?.[0]==='清理').children.children[1], null);
 });
 
 test('预览诊断失败时卡片和徽章不显示旧数字，重试可恢复', async t=>{
   const h=shell();const cleanup=h.mount();t.after(cleanup);h.calls[0].resolve(data);h.calls[1].resolve({code:'PROBE_FAILED',message:'secret'});await flush();
   let view=h.render();assert.match(view.text,/待清理.*—.*读取失败/);assert.doesNotMatch(view.text,/secret|清理 0|去清理 →/);
-  view.press('重新检查').onPress();h.calls[2].resolve(data);h.calls[3].resolve(preview(2));await flush();view=h.render();assert.match(view.text,/清理 2/);
+  view.press('重新检查').onPress();h.calls[2].resolve(data);h.calls[3].resolve(preview(2));await flush();view=h.render();assert.match(view.text,/清理\s+2/);
 });
