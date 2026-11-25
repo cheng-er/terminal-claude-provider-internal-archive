@@ -13,6 +13,7 @@ import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
 import {registerAdminReadings} from './server/admin-readings.mjs';
 import {registerSessionsReadModel} from './server/sessions-read-model.ts';
 import {registerSessionsActions} from './server/sessions-actions.ts';
+import {registerVersionsReadModel} from './server/versions-read-model.mjs';
 import {overviewSchema} from './shared/admin-contract.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS, PLUGIN_SHUTDOWN_MS, PLUGIN_GRACE_MS} from './shared/close-budgets.mjs';
@@ -114,6 +115,7 @@ export default function contribute(server) {
   registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
   registerSessionsReadModel(server, resolveTrustedRuntime);
   registerSessionsActions(server, resolveTrustedRuntime);
+  registerVersionsReadModel(server, resolveTrustedRuntime);
   server.registerProvider(registerAdminReadings(server, resolveTrustedRuntime, {
     id: 'terminal-claude',
     label: '终端 Claude',
