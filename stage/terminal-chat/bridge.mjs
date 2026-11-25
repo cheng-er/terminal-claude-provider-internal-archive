@@ -167,11 +167,11 @@ function answerPermission(params){
 let boundOptions,interactions,commands,boundAgentId,pendingTitle,titleSync,titleUpdating=false;
 function flushTitle(){if(!pendingTitle||titleUpdating||!terminalClient||!boundAgentId||!titleSync)return;const title=pendingTitle,agentId=boundAgentId,client=terminalClient,sync=titleSync;titleUpdating=true;void sync.apply(client,title).then(applied=>{if(applied!==false&&boundAgentId===agentId&&pendingTitle===title)pendingTitle=null;}).catch(e=>log('title-update-error',{error:String(e)})).finally(()=>titleUpdating=false);}
 const transcriptReader=()=>new TranscriptReader({window:Infinity,getModel:()=>boundOptions?.model});
-let sessionId, hub, barrier, delivery, activity, streaming, terminalClient, reader=transcriptReader(), childReader=new SubagentReader(), normalizer=new Normalizer(), version=0, registration, warning,clearPending=false,projectedSid=null;
+let sessionId, hub, barrier, delivery, activity, streaming, terminalClient, reader=transcriptReader(), childReader=new SubagentReader(), normalizer=new Normalizer(), version=0, registration, warning,clearPending=false,projectedSid=null,projectedOwner=null,loadSeen=new Set(),loadTextSeen=new Set(),readOnlyProjection=false,replayActivity=null,cursorHandoff=null;
 const outputs=new Map(),inputs=new Map(),sentTools=new Set(),messageIds=new Map();
 const localOutputs=new Map(),localOutputSent=new Set();
 const localOutputChoices=directory?new LocalOutputChoices({directory}):null;
-function showLocalOutput(row){const chosen=managed?.historyBinding?localOutputChoices?.read(row.id)??row:localOutputChoices?.choose(row)??row;text(row.id,chosen.text);localOutputSent.add(row.id);clearTimeout(localOutputs.get(row.id)?.timer);localOutputs.delete(row.id);}
+function showLocalOutput(row){const chosen=(managed?.historyBinding||readOnlyProjection)?localOutputChoices?.read(row.id)??row:localOutputChoices?.choose(row)??row;text(row.id,chosen.text);localOutputSent.add(row.id);clearTimeout(localOutputs.get(row.id)?.timer);localOutputs.delete(row.id);}
 function flushLocalOutputs({force=false}={}){for(const [id,item]of localOutputs){if(force||item.row.format==='markdown'||Date.now()-item.at>=1500){try{showLocalOutput(item.row);}catch(e){log('local-output-persist-failed',{id,error:String(e)});}}}}
 const exitPlans=new Map();
 const interactionCompletions=new Map();
@@ -185,7 +185,15 @@ function flushTools(){if(streaming?.hasPending())return;for(const u of deferredT
 // On load, replay frozen snapshots only; never update them from a later turn.
 let replayingCards=false,replaying=false,replaySeen=new Set(),replayPending=[],replayInteractionUpdates=[],replayProjectedInteractions=new Set();
 const recorded=e=>!!(e.recordId&&delivery?.state.recordMap[e.recordId]===e.id);
-function replayDelivery(e){if(!e||replaySeen.has(e.id))return;replaySeen.add(e.id);delivery.replayEntry(e);}
+function replayDelivery(e){
+ if(!e||replaySeen.has(e.id)||readOnlyProjection&&!e.cardSnapshot)return;
+ replaySeen.add(e.id);
+ if(loadTextSeen.has(e.id)&&!readOnlyProjection){
+  const emit=delivery.emit;
+  delivery.emit=u=>{if(u.sessionUpdate!=='user_message_chunk'&&u.messageId!=='flush-delivery-'+e.id)emit(u);};
+  try{delivery.replayEntry(e);}finally{delivery.emit=emit;}
+ }else delivery.replayEntry(e);
+}
 function replayCompletionsBefore(t){
  for(const entry of replayInteractionUpdates.filter(e=>e.at<=t).sort((a,b)=>a.at-b.at)){if(!replayProjectedInteractions.has(entry.update.toolCallId)){barrier?.excludeReplayWatermark(entry.update);update(entry.update);replayProjectedInteractions.add(entry.update.toolCallId);}}
  replayInteractionUpdates=replayInteractionUpdates.filter(e=>e.at>t);
@@ -212,7 +220,7 @@ function publish(){
    if(row.kind==='assistant'&&streaming?.suppress(row.id))continue;
    if(row.kind==='user'){
     const mapped=delivery?.state.recordMap[row.id];
-    if(mapped){if(replaying)replayDelivery(delivery.findEntry(mapped));continue;}
+    if(mapped){const entry=delivery.findEntry(mapped);if(readOnlyProjection&&!entry?.cardSnapshot)loadTextSeen.add(mapped);else{if(replaying)replayDelivery(entry);continue;}}
    }
    if(row.kind==='divider'&&row.text==='会话已清空'){clearPending=true;continue;}
    const id=row.kind==='assistant'?(messageIds.get(row.id.replace(/:\d+$/,''))??row.id):row.id;
@@ -238,6 +246,7 @@ function accept(record){
  delivery?.displayRecord(record);
  delivery?.observeCompaction(record);
  activity?.record(record,{replay:replaying});
+ if(replaying&&!activity&&replayActivity&&record.type!=='queue-operation')replayActivity.replayRecord(record);
  streaming?.transcript(record);
  for(const u of reader.extras.observe(record)){if(u.sessionUpdate==='session_info_update')pendingTitle=u.title;if(u.sessionUpdate==='tool_call'){if(sentTools.has(u.toolCallId))continue;sentTools.add(u.toolCallId);exitPlans.set(u.toolCallId,u.rawInput.plan);}update(u);}
  if(record.type==='assistant')messageIds.set(record.uuid??record.id,record.message?.id??record.uuid??record.id);
@@ -304,20 +313,52 @@ async function refresh({readOnly=false}={}){
   return false;
  }
 }
+function cursorSnapshot(value){
+ const current=value?.current;
+ return current?{path:current.path,sessionId:current.sessionId,identity:current.identity,offset:current.offset,maxBytes:current.maxBytes}:null;
+}
+async function restoreCursor(target,cursor){
+ if(!cursor)return;
+ let handle;
+ try{
+  handle=await fs.promises.open(cursor.path,'r');
+  const stat=await handle.stat();
+  const identity=[stat.dev,String(stat.ino),stat.birthtimeMs].join(':');
+  if(!stat.isFile()||identity!==cursor.identity||stat.size<cursor.offset){await handle.close();return;}
+  target.current={...cursor,handle};
+ }catch(error){if(handle)await handle.close();if(error.code!=='ENOENT')throw error;}
+}
 async function bind(sid){
- const preserve=sid===sessionId&&projectedSid===sid;
- if(!preserve&&sessionId!==sid)interactionCompletions.clear();
+ let nextReg=null;
+ try{nextReg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));}catch(error){if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))throw error;}
+ const owner=projectedOwner;
+ const sessions=Array.isArray(nextReg?.sessions)?nextReg.sessions:nextReg?.sessionId&&nextReg?.transcriptPath?[{sessionId:nextReg.sessionId,transcriptPath:nextReg.transcriptPath}]:[];
+ const valid=sessions.length>0&&nextReg?.v===1&&nextReg.terminalId===terminalId&&nextReg.runId===runId&&nextReg.managedAgentId===managed?.intent?.agentId&&nextReg.managedSessionId===sid;
+ const snapshot=reader.current?{main:cursorSnapshot(reader),childSession:childReader.session,children:[...childReader.readers].map(([id,r])=>[id,cursorSnapshot(r)]),owner}:cursorHandoff;
+ const cursor=snapshot?.main;
+ const continuous=!!(valid&&projectedSid===sid&&owner?.sid===sid&&owner.agentId===managed.intent.agentId&&cursor&&sessions.some(item=>item.sessionId===cursor.sessionId&&item.transcriptPath===cursor.path));
+ const preserve=continuous&&owner.terminalId===terminalId&&owner.runId===runId&&reader.current;
+ if(!preserve)interactionCompletions.clear();
  interactions?.close();interactions=null;closePermissionRun();
- if(preserve)for(const item of deferredTools.values())emitUpdate(item);
+ for(const item of deferredTools.values())emitUpdate(item);
  deferredTools.clear();streaming=null;replaying=false;replayingCards=false;replaySeen=new Set();replayPending=[];replayInteractionUpdates=[];replayProjectedInteractions.clear();
  await activity?.close();activity=null;
  await delivery?.close();await terminalClient?.close();terminalClient=null;
  await hub?.close();await barrier?.close();
- if(!preserve){await reader.close();await childReader.close();reader=transcriptReader();normalizer=new Normalizer();version=0;for(const item of localOutputs.values())clearTimeout(item.timer);localOutputs.clear();localOutputSent.clear();sentTools.clear();outputs.clear();inputs.clear();messageIds.clear();exitPlans.clear();}
+ if(!preserve){
+  await reader.close();await childReader.close();reader=transcriptReader();childReader=new SubagentReader();normalizer=new Normalizer();version=0;
+  for(const item of localOutputs.values())clearTimeout(item.timer);localOutputs.clear();localOutputSent.clear();sentTools.clear();outputs.clear();inputs.clear();messageIds.clear();exitPlans.clear();
+  cursorHandoff=snapshot;
+  if(continuous){
+   await restoreCursor(reader,cursor);
+   if(reader.current){childReader.session=snapshot.childSession;for(const [id,childCursor]of snapshot.children){const child=transcriptReader();await restoreCursor(child,childCursor);if(child.current)childReader.readers.set(id,child);}}
+  }
+ }
  registration=null;warning=null;clearPending=false;
  sessionId=sid;
  pendingTitle=null;boundAgentId=null;titleSync=null;
- if(!await connectRun(sid))return;
+ if(!valid||!await connectRun(sid))return false;
+ cursorHandoff=null;
  // I5: turns from the previous bridge process are gone. Never deliver their
  // unwritten entries; surface one visible notice instead.
  const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1';
@@ -325,6 +366,10 @@ async function bind(sid){
  delivery.freezeWritten(delivery.state.entries.map(e=>e.id));
  activity=new Activity({queue:delivery,formal:process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1',lifecycle:event=>{if(process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1')send({jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});},result:(id,stopReason)=>result(id,{stopReason}),fail:(id,error)=>send({jsonrpc:'2.0',id,error:{code:-32001,message:error.type+': '+error.message,data:{type:error.type}}}),emit:update,log});
  streaming=new Streaming({directory,terminalId,runId,emit:update,activity,log});streaming.poll({replay:true});
+ const loadHandoff=projectedOwner?.sid===sid&&projectedOwner.agentId===managed.intent.agentId&&projectedOwner.terminalId===terminalId&&projectedOwner.runId===runId;
+ if(loadHandoff)for(const id of loadSeen)replaySeen.add(id);else loadTextSeen.clear();
+ if(loadHandoff&&replayActivity?.recoveryRecord&&formal)activity.recoveryRecord=replayActivity.recoveryRecord;
+ loadSeen.clear();replayActivity=null;
  replayPending=delivery.allEntries().filter(e=>!recorded(e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
  replayingCards=true;replaying=true;
  try{await refresh();}
@@ -333,7 +378,7 @@ async function bind(sid){
   // transcript row goes last; undated leftovers keep queue order.
   const tailEntries=[...replayPending,...delivery.allEntries().filter(e=>!replaySeen.has(e.id))].filter((e,i,a)=>a.findIndex(x=>x.id===e.id)===i).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
   for(const e of tailEntries){replayCompletionsBefore(e.createdAt??-Infinity);replayDelivery(e);}
-  replayPending=[];replayCompletionsBefore(Infinity);replayInteractionUpdates=[];replayProjectedInteractions.clear();replaying=false;replayingCards=false;
+  replayPending=[];loadTextSeen.clear();replayCompletionsBefore(Infinity);replayInteractionUpdates=[];replayProjectedInteractions.clear();replaying=false;replayingCards=false;
  }
  streaming.finishReplay();
  if(formal)activity.recover(streaming.recoveryActivity(),await delivery.inspect());
@@ -341,7 +386,8 @@ async function bind(sid){
  delivery.kick();
  hub=new ChangeHub(refresh,{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});hub.watch([directory]);hub.start();
  update(commands.update);
- projectedSid=sid;
+ projectedSid=sid;projectedOwner={sid,agentId:managed.intent.agentId,terminalId,runId};
+ return true;
 }
 async function connectRun(sid){
  let valid=false;
@@ -463,6 +509,33 @@ async function replayManagedHistory(binding){
  }
  await showMcpTimeouts({replay:true});
 }
+async function replayLoadHistory(binding){
+ if(projectedOwner?.sid===managed.sid&&projectedOwner.agentId===managed.intent?.agentId&&(delivery||reader.current&&projectedOwner.terminalId===binding?.terminalId&&projectedOwner.runId===binding?.runId))return;
+ if(!validRegistrationId(binding?.terminalId)||!validRegistrationId(binding?.runId))return;
+ const candidate=registrationPath(directory,binding.terminalId,binding.runId);
+ let ledger;
+ try{ledger=JSON.parse(await fs.promises.readFile(path.join(directory,'delivery',binding.runId+'.json'),'utf8'));}
+ catch(error){if(error.code!=='ENOENT')throw error;ledger={v:1,terminalId:binding.terminalId,runId:binding.runId,entries:[],recordMap:{}};}
+ if(ledger.v!==1||ledger.terminalId!==binding.terminalId||ledger.runId!==binding.runId||!Array.isArray(ledger.entries))throw Error('DELIVERY_IDENTITY_INVALID');
+ let archived=[];
+ try{const archive=JSON.parse(await fs.promises.readFile(path.join(directory,'delivery-replay',binding.runId+'.json'),'utf8'));if(!Array.isArray(archive.entries))throw Error('DELIVERY_ARCHIVE_INVALID');archived=archive.entries;}
+ catch(error){if(error.code!=='ENOENT')throw error;}
+ const entries=[...archived,...ledger.entries],byId=id=>entries.find(e=>e.id===id);
+ const previous={terminalId,runId,regFile,boundOptions,delivery};
+ terminalId=binding.terminalId;runId=binding.runId;regFile=candidate;boundOptions=binding.effectiveOptions;
+ delivery={state:ledger,allEntries:()=>entries,findEntry:byId,displayRecord(){},observeCompaction(){},observeInputRegistration(){},replayEntry(e){text(e.id,e.display,true);text('flush-delivery-'+e.id,'');if(e.cardSnapshot)update(e.cardSnapshot);}};
+ loadTextSeen.clear();replaySeen=new Set();replayPending=entries.filter(e=>!recorded(e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
+ registration=null;warning=null;replaying=true;replayingCards=true;readOnlyProjection=true;
+ replayActivity=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1'?new Activity({formal:true}):null;
+ try{
+  await refresh({readOnly:true});
+  if(registration?.runId===binding.runId&&registration?.terminalId===binding.terminalId){
+   for(const e of [...replayPending,...entries].sort((a,b)=>(a.createdAt??0)-(b.createdAt??0)))replayDelivery(e);
+   flushLocalOutputs({force:true});
+   projectedSid=managed.sid;projectedOwner={sid:managed.sid,agentId:managed.intent.agentId,terminalId:binding.terminalId,runId:binding.runId};loadSeen=new Set(replaySeen);
+  }
+ }finally{replaying=false;replayingCards=false;readOnlyProjection=false;replayPending=[];({terminalId,runId,regFile,boundOptions,delivery}=previous);}
+}
 async function pollManaged(){
  if(!managed?.sid||managed.unbound||!managed.intent?.agentId||managedPolling)return;managedPolling=true;
  let rebindBefore;
@@ -474,7 +547,7 @@ async function pollManaged(){
    rebindBefore={terminalId,runId,regFile,boundOptions};
    boundOptions=b.effectiveOptions;
    terminalId=b.terminalId;runId=b.runId;regFile=registrationPath(directory,terminalId,runId);
-   await bind(managed.sid);barrier?.arm();
+   if(!await bind(managed.sid)){({terminalId,runId,regFile,boundOptions}=rebindBefore);rebindBefore=null;return;}barrier?.arm();
    rebindBefore=null;
    // Managed binding exists only after daemon registration and configured overrides.
    // Unlike terminal-first load, that commit has already happened before bind().
@@ -531,7 +604,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
     sessionId=p.sessionId;
     const response=await managed.open(sessionId,p.cwd,true,{mcpServers:p.mcpServers});
     if(managed.historyBinding){await replayManagedHistory(managed.historyBinding);result(m.id,response);}
-    else{result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}
+    else{if(managed.loadedBinding)await replayLoadHistory(managed.loadedBinding);result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}
     resumeGuard.loaded(sessionId);
    }
    else if(m.method==='session/close'&&managed?.directMcp&&p.sessionId===sessionId){await managed.closeDirect();result(m.id,{});}

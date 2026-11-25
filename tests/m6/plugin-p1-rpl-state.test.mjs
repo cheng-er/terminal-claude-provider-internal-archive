@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+
+const source=fs.readFileSync(new URL('../../stage/terminal-chat/bridge.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+const start=source.indexOf('function cursorSnapshot('),end=source.indexOf(' // I5:',start);
+assert.ok(start>=0&&end>start);
+const code=source.slice(start,end)+'\n}\nbind(sessionId)';
+
+test('RPL5 run identity clears all previous run state and flushes deferred tools first',async t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'rpl-state-'));
+ t.after(()=>fs.rmSync(directory,{recursive:true,force:true,maxRetries:20,retryDelay:100}));
+ const transcript=path.join(directory,'history.jsonl');fs.writeFileSync(transcript,'');
+ const handle=await fs.promises.open(transcript,'r');
+ const stat=await handle.stat(),identity=[stat.dev,String(stat.ino),stat.birthtimeMs].join(':');
+ const regFile=path.join(directory,'reg.json');
+ fs.writeFileSync(regFile,JSON.stringify({v:1,terminalId:'terminal-new',runId:'run-new',managedAgentId:'agent',managedSessionId:'sid',sessions:[{sessionId:'claude',transcriptPath:transcript}]}));
+ const oldReader={current:{handle,path:transcript,sessionId:'claude',identity,offset:0,maxBytes:Infinity},async close(){await this.current.handle.close();this.current=null;}};
+ const events=[];
+ const makeReader=()=>({current:null,async close(){await this.current?.handle.close();this.current=null;}});
+ class Children{constructor(){this.readers=new Map();this.session=null;}async close(){for(const reader of this.readers.values())await reader.close();this.readers.clear();}}
+ const context={fs,Map,Set,Error,SyntaxError,clearTimeout,directory,regFile,sessionId:'sid',terminalId:'terminal-new',runId:'run-new',managed:{intent:{agentId:'agent'}},
+  projectedSid:'sid',projectedOwner:{sid:'sid',agentId:'agent',terminalId:'terminal-new',runId:'run-old'},cursorHandoff:null,reader:oldReader,childReader:new Children(),SubagentReader:Children,transcriptReader:makeReader,Normalizer:class{},normalizer:{old:true},version:17,
+  interactionCompletions:new Map([['old',{}]]),interactions:null,closePermissionRun(){},deferredTools:new Map([['old',{toolCallId:'old'}]]),emitUpdate(value){events.push(value);},streaming:null,replaying:false,replayingCards:false,replaySeen:new Set(),replayPending:[],replayInteractionUpdates:[],replayProjectedInteractions:new Set(),
+  activity:null,delivery:null,terminalClient:null,hub:null,barrier:null,localOutputs:new Map([['old',{timer:setTimeout(()=>{},10000)}]]),localOutputSent:new Set(['old']),sentTools:new Set(['old']),outputs:new Map([['old',1]]),inputs:new Map([['old',1]]),messageIds:new Map([['old',1]]),exitPlans:new Map([['old',1]]),registration:null,warning:null,clearPending:true,pendingTitle:null,boundAgentId:null,titleSync:null,connectRun:async()=>false};
+ await vm.runInNewContext(code,context);
+ assert.notEqual(context.reader,oldReader);
+ assert.equal(context.version,0);
+ for(const name of ['interactionCompletions','localOutputs','localOutputSent','sentTools','outputs','inputs','messageIds','exitPlans'])assert.equal(context[name].size,0,name);
+ assert.deepEqual(events,[{toolCallId:'old'}]);
+ await context.reader.close();
+});
+test('RPL2 repeated load preserves binding and does not touch live collaborators',async()=>{
+ const from=source.indexOf('async function replayLoadHistory('),to=source.indexOf('async function pollManaged(',from);
+ assert.ok(from>=0&&to>from);
+ const liveDelivery={name:'delivery'},liveStreaming={name:'streaming'},liveInteractions={name:'interactions'},liveHub={name:'hub'};
+ const options={model:'old'},previousFile='old-registration';let refreshes=0;
+ const context={fs,path,Set,Error,Activity:class{},process:{env:{}},directory:os.tmpdir(),managed:{sid:'sid',intent:{agentId:'agent'}},projectedOwner:{sid:'sid',agentId:'agent'},sessionId:'sid',terminalId:'old-terminal',runId:'old-run',regFile:previousFile,boundOptions:options,delivery:liveDelivery,streaming:liveStreaming,interactions:liveInteractions,hub:liveHub,
+  binding:{terminalId:'new-terminal',runId:'new-run',effectiveOptions:{model:'new'}},validRegistrationId:()=>true,registrationPath:()=>path.join(os.tmpdir(),'missing-rpl-registration'),refresh:async()=>{refreshes++;},text(){},update(){},recorded:()=>false,replaySeen:new Set(),loadSeen:new Set(),loadTextSeen:new Set(),replayPending:[],replaying:false,replayingCards:false,readOnlyProjection:false,replayActivity:null,registration:null};
+ await vm.runInNewContext(source.slice(from,to)+'\nreplayLoadHistory(binding)',context);
+ assert.equal(refreshes,0);
+ assert.equal(context.terminalId,'old-terminal');assert.equal(context.runId,'old-run');assert.equal(context.regFile,previousFile);assert.equal(context.boundOptions,options);
+ assert.equal(context.delivery,liveDelivery);assert.equal(context.streaming,liveStreaming);assert.equal(context.interactions,liveInteractions);assert.equal(context.hub,liveHub);
+});
+test('RPL8 read-only recovery uses Activity semantics only for formal sessions',async()=>{
+ const {Activity}=await import('../../stage/terminal-chat/activity.mjs');
+ const from=source.indexOf(' if(replaying&&!activity&&replayActivity&&'),to=source.indexOf('\n streaming?.transcript(record);',from);
+ assert.ok(from>=0&&to>from);
+ const collect=source.slice(from,to);
+ for(const record of [
+  {type:'user',uuid:'u',timestamp:'2026-11-25T08:00:00Z',message:{content:'hello'}},
+  {type:'user',uuid:'i',timestamp:'2026-11-25T08:00:00Z',message:{content:'[Request interrupted by user]'}},
+  {type:'assistant',timestamp:'2026-11-25T08:00:00Z',message:{stop_reason:'end_turn'}},
+  {type:'system',timestamp:'2026-11-25T08:00:00Z',content:'<local-command-stdout>ok</local-command-stdout>'},
+  {type:'user',isMeta:true,timestamp:'2026-11-25T08:00:00Z',message:{content:'metadata'}},
+  {type:'queue-operation',timestamp:'2026-11-25T08:00:00Z'}
+ ]){
+  const expected=new Activity({formal:true});expected.record(record,{replay:true});
+  const collector=new Activity({formal:true});
+  vm.runInNewContext(collect,{replaying:true,activity:null,replayActivity:collector,record});
+  assert.deepEqual(collector.recoveryRecord,expected.recoveryRecord);
+  vm.runInNewContext(collect,{replaying:true,activity:null,replayActivity:null,record});
+ }
+});

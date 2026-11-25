@@ -46,7 +46,7 @@ function modeBlocked(effective,options){
 export class ManagedBridge{
  constructor({directory,runtimeFile,log,directMcp=false}){if(!directMcp)throw Object.assign(Error('DIRECT_MCP_REQUIRED'),{code:'DIRECT_MCP_REQUIRED'});Object.assign(this,{directory,runtimeFile,log,directMcp});this.options=defaults();this.intent=null;}
  async open(sid,cwd,load,{mcpServers}={}){
-  this.openFailed=true;this.historyBinding=null;this.historyGuard=null;
+  this.openFailed=true;this.historyBinding=null;this.historyGuard=null;this.loadedBinding=null;
   if(legacyOperationBlocks(this.directory,sid))throw Object.assign(Error('TYPE'),{code:'TYPE'});
   try{return await recoveryLease(this.directory,sid,async lease=>{
   this.sid=sid;const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));const b=await readJson(managedPath(this.directory,sid));
@@ -64,6 +64,7 @@ export class ManagedBridge{
    const snapshot=mcpOpenSnapshot({servers:mcpServers,agentId:this.intent.agentId,sessionId:sid,generation:this.intent.activateRequest,daemonUrl:runtime.url});
    if(!snapshot)throw Object.assign(Error('DIRECT_MCP_OPEN_REQUIRED'),{code:'DIRECT_MCP_OPEN_REQUIRED'});
    if(!this.unbound)await this.prepareDirectOpen(snapshot,b,old);
+   this.loadedBinding=load&&b&&b.agentId===this.intent.agentId&&b.acpSessionId===sid?b:null;
    this.openFailed=false;
    return {modes:sessionModes(b?.effectiveOptions??this.options),configOptions:configOptions(this.options)};
   });}catch(error){
