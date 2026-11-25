@@ -11,6 +11,7 @@ type PageProps = PluginSurfaceProps & {
   busy: boolean;
   reload: () => void;
   now: number;
+  onSwitchTab: (tabId: string) => void;
 };
 const labels = {ok: "运行正常", attention: "需要留意", unavailable: "暂时不可用"};
 const colors = {ok: "#1b6340", attention: "#855500", unavailable: "#a73532"};
@@ -22,10 +23,9 @@ const reasons = {
   PROVIDER_UNAVAILABLE: "终端 Claude 的运行文件或目录不可用",
 };
 
-export function OverviewWarningHelp({theme, version, messages, onOpenVersions}: Pick<PluginSurfaceProps, "theme"> & {
+export function OverviewWarningHelp({theme, version, messages, onSwitchTab}: Pick<PageProps, "theme" | "onSwitchTab"> & {
   version: string | null;
   messages: readonly string[];
-  onOpenVersions?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const {foreground, border, surface1} = theme.colors;
@@ -43,9 +43,9 @@ export function OverviewWarningHelp({theme, version, messages, onOpenVersions}: 
           <Text style={{color: foreground}}>如果一直这样，可以在「版本与备份」里看怎么恢复。</Text>
         </>}
         <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
-          {onOpenVersions ? <Pressable accessibilityRole="button" onPress={() => {setOpen(false); onOpenVersions();}} style={button}>
+          <Pressable accessibilityRole="button" onPress={() => {setOpen(false); onSwitchTab("versions");}} style={button}>
             <Text style={{color: foreground}}>去版本与备份</Text>
-          </Pressable> : null}
+          </Pressable>
           <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={button}>
             <Text style={{color: foreground}}>知道了</Text>
           </Pressable>
@@ -55,7 +55,7 @@ export function OverviewWarningHelp({theme, version, messages, onOpenVersions}: 
   </>;
 }
 
-function OverviewWarning({data, theme}: Pick<PageProps, "data" | "theme">) {
+function OverviewWarning({data, theme, onSwitchTab}: Pick<PageProps, "data" | "theme" | "onSwitchTab">) {
   const status = data?.status ?? "unavailable";
   const version = status === "attention" ? data?.paseo.version ?? null : null;
   const messages = data ? data.reasons.flatMap(reason => reason === "PASEO_UNTESTED" ? [] : [reasons[reason]]) : ["读取运行情况失败，请重新检查。"];
@@ -63,11 +63,11 @@ function OverviewWarning({data, theme}: Pick<PageProps, "data" | "theme">) {
     <Text style={{color: colors[status], fontWeight: "600"}}>{version ? "Paseo 自动升级到了 " + version : status === "attention" ? "无法读取 Paseo 版本" : "终端 Claude 暂时用不了"}</Text>
     {version ? <Text style={{color: colors.attention}}>这个版本还没测试过，目前能用。</Text> : null}
     {messages.map(message => <Text key={message} style={{color: colors.unavailable}}>{message}</Text>)}
-    <OverviewWarningHelp theme={theme} version={version} messages={messages}/>
+    <OverviewWarningHelp theme={theme} version={version} messages={messages} onSwitchTab={onSwitchTab}/>
   </View>;
 }
 
-function Overview({data, theme, layout, reload, busy, now}: PageProps) {
+function Overview({data, theme, layout, reload, busy, now, onSwitchTab}: PageProps) {
   const {foreground, foregroundMuted, border, surface1} = theme.colors;
   const card = {borderWidth: 1, borderColor: border, backgroundColor: surface1, borderRadius: 12, padding: 16, gap: 6};
   const status = data?.status;
@@ -86,7 +86,7 @@ function Overview({data, theme, layout, reload, busy, now}: PageProps) {
     ["上次检查", checked === null ? "—" : checked === 0 ? "刚刚" : checked + " 分钟前"],
   ];
   return <View style={{gap: 18}}>
-    {status === "attention" || status === "unavailable" || (!data && !busy) ? <OverviewWarning data={data} theme={theme}/> : null}
+    {status === "attention" || status === "unavailable" || (!data && !busy) ? <OverviewWarning data={data} theme={theme} onSwitchTab={onSwitchTab}/> : null}
     <View style={{flexDirection: layout.compact ? "column" : "row", gap: 12}}>
       {entries.map(([title, value, hint]) => <View key={title} style={{...card, flex: 1}}>
         <Text style={{color: foregroundMuted}}>{title}</Text><Text style={{color: foreground, fontSize: 24, fontWeight: "600"}}>{value}</Text>
@@ -115,6 +115,9 @@ const tabs = [
 export default function AdminScreen(props: PluginSurfaceProps) {
   const {theme, layout} = props;
   const [active, select] = useState(tabs[0].id);
+  const onSwitchTab = useCallback((tabId: string) => {
+    if (tabs.some(tab => tab.id === tabId)) select(tabId);
+  }, []);
   const [data, setData] = useState<OverviewData | null>(null);
   const [busy, setBusy] = useState(true);
   const [now, setNow] = useState(Date.now);
@@ -148,11 +151,11 @@ export default function AdminScreen(props: PluginSurfaceProps) {
         <Text style={{color:colors[status]}}>● {labels[status]}</Text></View> : null}
     </View>
     <View accessibilityRole="tablist" style={{flexDirection:"row", gap:4, borderBottomWidth:1, borderColor:theme.colors.border}}>
-      {tabs.map(({id,title}) => <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:active===id}} onPress={() => select(id)}
+      {tabs.map(({id,title}) => <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:active===id}} onPress={() => onSwitchTab(id)}
         style={{paddingHorizontal:16, paddingVertical:9, borderBottomWidth:2, borderColor:active===id ? theme.colors.foreground : "transparent"}}>
         <Text style={{color:active===id ? theme.colors.foreground : theme.colors.foregroundMuted}}>{title}</Text>
       </Pressable>)}
     </View>
-    <Component {...props} data={data} now={now} busy={busy} reload={reload}/>
+    <Component {...props} data={data} now={now} busy={busy} reload={reload} onSwitchTab={onSwitchTab}/>
   </ScrollView>;
 }
