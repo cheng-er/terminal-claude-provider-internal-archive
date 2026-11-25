@@ -48,7 +48,7 @@ test('打开和重新检查并行发起，概览不等待清理预览，三处�
   view.props.onSwitchTab('overview');view=h.render();view.press('重新检查').onPress();
   assert.deepEqual(h.calls.slice(2).map(c=>[c.rpc,c.input]),[['overview',{}],['preview',{refresh:true}]]);
   h.calls[2].resolve(data);h.calls[3].resolve(preview(0));await flush();view=h.render();
-  assert.match(view.text,/待清理.*0 项/);assert.doesNotMatch(view.text,/去清理 →|清理 0/);
+  assert.match(view.text,/待清理.*0 项/);assert.equal(view.press('去清理 →'),undefined);assert.equal(view.nodes.find(n=>n?.accessibilityRole==='tab' && n.children?.children?.[0]==='清理').children.children[1], '');
 });
 
 test('预览诊断失败时卡片和徽章不显示旧数字，重试可恢复', async t=>{

@@ -13,7 +13,7 @@ const item = (key, operation, relativePath) => ({key, observedAt:now, actions:[{
 const group = (kind, items) => ({kind, count:items.length, dates:[now], items});
 const initial = {reviewHash:'a'.repeat(64), cleanableCount:3, groups:[group('run-not-ended',[item('a','update','runs/a.json'),item('b','delete','runs/b.json')]),group('mcp-notice-residue',[item('c','update','runs/c.json')])], blocked:[{key:'private',reason:'SESSION_RUNNING',sessionTitle:'测试会话',canOpenSessions:true,count:1}], history:[{id:'old', completedAt:now, cleanedCount:2, backupPath:'C:/backup',status:'partial'}]};
 
-function harness({data=initial, result={ok:true,cleanedCount:3,skipped:[]}, refreshed=data}={}) {
+function harness({data=initial, result={ok:true,cleanedCount:3,skipped:[]}, refreshed=data, copyError=false}={}) {
   const slots=[], effects=[], calls=[], switches=[], copies=[];
   let cursor=0, props, component;
   const jsx=(type, values) => typeof type === 'function' ? type(values) : {type,...values};
@@ -23,7 +23,7 @@ function harness({data=initial, result={ok:true,cleanedCount:3,skipped:[]}, refr
       useEffect(fn, list){const i=cursor++; if (!slots[i] || list.some((v,j)=>v!==slots[i][j])) {slots[i]=list; effects.push(fn);}}},
     'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
     'react-native':{View:'View',Text:'Text',Pressable:'Pressable',Modal:'Modal'},
-    '@getpaseo/plugin/client':{copyText:async path=>copies.push(path),useRpc:()=>async input=>{calls.push(['apply',input]); return result;}},
+    '@getpaseo/plugin/client':{copyText:async path=>{if(copyError) throw Error('unavailable'); copies.push(path);},useRpc:()=>async input=>{calls.push(['apply',input]); return result;}},
     '../shared/cleanup-contract':{cleanupApplyRpc:'apply'},
   };
   const exports={};
@@ -34,7 +34,7 @@ function harness({data=initial, result={ok:true,cleanedCount:3,skipped:[]}, refr
     cursor=0;
     let tree=component(props);
     if(effects.length){effects.splice(0).forEach(fn=>fn());cursor=0;tree=component(props);}
-    const flat=node=>Array.isArray(node)?node.flatMap(flat):node && typeof node==='object'?[node,...flat(node.children)]:[node];
+    const flat=node=>Array.isArray(node)?node.flatMap(flat):node && typeof node==='object'?[node,...(node.type==='Modal' && !node.visible ? [] : flat(node.children))]:[node];
     const nodes=flat(tree);
     const text=nodes.filter(node=>typeof node==='string'||typeof node==='number').join(' ');
     const press=label=>nodes.find(node=>node?.type==='Pressable' && flat(node.children).includes(label));
@@ -89,4 +89,54 @@ test('读取失败不提供清理，空态显示无记录', () => {
   const empty=harness({data:{...initial,cleanableCount:0,groups:[],blocked:[],history:[]}});
   assert.match(empty.render().text,/现在没有要清理的旧记录/);
   assert.match(empty.render().text,/还没有清理记录/);
+});
+
+test('每类失败均显示固定文案并重新预览，不暴露错误代码或详情', async () => {
+  const messages = [
+    ['SELECTION_INVALID','选中的记录少了它要一起清的另一项，请把同一组一起勾上再清理。'],
+    ...['STALE_PREVIEW','STATE_DRIFT','SERVICE_STATE_CHANGED'].map(code=>[code,'记录在这期间有变化，已经重新检查，请再确认一次。']),
+    ['RUN_PROCESS_ALIVE','有会话还没完全退出，已经重新检查，请稍后再试。'],
+    ['LOCK_BUSY','有别的操作在进行，稍后再试。'],
+    ['APPLY_FAILED','清理没能完成，请点「重新检查」看看现在的情况。'],
+    ...['TYPE','PROBE_FAILED','unknown'].map(code=>[code,'清理没能完成，请点「重新检查」看看现在的情况。']),
+  ];
+  for (const [code,message] of messages) {
+    const result=['TYPE','PROBE_FAILED','unknown'].includes(code)?{code,message:'secret error'}:{ok:false,code};
+    const h=harness({result});let view=h.render();view.press('清理选中的 ').onPress();view=h.render();view.press('清理').onPress();await Promise.resolve();await Promise.resolve();
+    view=h.render();assert.ok(view.text.includes(message),code);assert.ok(!view.text.includes(code));assert.ok(!view.text.includes('secret error'));assert.deepEqual(h.calls.at(-1),['refresh',true]);
+  }
+});
+
+test('取消、空选和请求期间均不会重复提交', async () => {
+  let resolve;const pending=new Promise(done=>{resolve=done;});const h=harness({result:pending});let view=h.render();
+  view.press('清理选中的 ').onPress();view=h.render();view.press('取消').onPress();assert.deepEqual(h.calls,[]);
+  view=h.render();const checks=view.nodes.filter(node=>node?.accessibilityRole==='checkbox');checks.forEach(node=>node.onPress());view=h.render();assert.equal(view.press('清理选中的 ').disabled,true);
+  view.nodes.find(node=>node?.accessibilityRole==='checkbox').onPress();view=h.render();view.press('清理选中的 ').onPress();view=h.render();const confirm=view.press('清理');confirm.onPress();confirm.onPress();
+  assert.equal(h.calls.filter(call=>call[0]==='apply').length,1);view=h.render();assert.equal(view.press('清理选中的 ').disabled,true);
+  resolve({ok:true,cleanedCount:2,skipped:[]});await Promise.resolve();await Promise.resolve();await Promise.resolve();assert.deepEqual(h.calls.at(-1),['refresh',true]);
+});
+
+test('跳过项、全部阻塞原因和备份历史不显示内部字段', async () => {
+  const blocked=[
+    {reason:'SESSION_RUNNING',sessionTitle:null,canOpenSessions:true,count:1},
+    {reason:'PROCESS_ALIVE_OR_UNCONFIRMED',sessionTitle:null,canOpenSessions:true,count:1},
+    {reason:'SESSION_START_FAILED',sessionTitle:null,canOpenSessions:true,count:1},
+    {reason:'DELIVERY_UNCONFIRMED',sessionTitle:null,canOpenSessions:false,count:1},
+    {reason:'SERVICE_RUNNING_GLOBAL_LEDGER',sessionTitle:null,canOpenSessions:false,count:1},
+    {reason:'LEGACY_TAKEOVER_PENDING',sessionTitle:null,canOpenSessions:false,count:1},
+    {reason:'NEEDS_MANUAL_REVIEW',sessionTitle:null,canOpenSessions:false,count:3},
+  ].map((row,index)=>({...row,key:'secret-key-'+index}));
+  const data={...initial,blocked,history:[...initial.history,{id:'new',completedAt:now+60000,cleanedCount:1,backupPath:'D:/backup',status:'done'}]};
+  const h=harness({data,result:{ok:true,cleanedCount:1,skipped:blocked},copyError:true});let view=h.render();view.press('另有 ').onPress();view=h.render();
+  for(const phrase of ['有一个会话还在运行','有一条会话可能还在运行','有一个会话上次没能启动','有消息还没确认','后台服务还在运行','有一条旧终端切换','有 3 条异常旧记录'])assert.ok(view.text.includes(phrase),phrase);
+  assert.equal(view.nodes.filter(node=>node?.accessibilityRole==='link').length,3);
+  assert.ok(view.text.indexOf('清理  1  项')<view.text.indexOf('清理  2  项'));
+  view.press('复制备份位置').onPress();await Promise.resolve();view=h.render();assert.match(view.text,/D:\/backup/);assert.equal(view.nodes.some(node=>node?.selectable && node.children==='D:/backup'),true);
+  view.press('清理选中的 ').onPress();view=h.render();view.press('清理').onPress();await Promise.resolve();await Promise.resolve();view=h.render();assert.match(view.text,/这次跳过了 9 条/);
+  for(const secret of ['secret-key','a'.repeat(64),'end-run','C:/backup'])assert.equal(view.text.includes(secret),false,secret);
+});
+
+test('读取中及诊断错误禁止提交并允许重新检查', async () => {
+  const loading=harness();loading.props.cleanupBusy=true;let view=loading.render();assert.match(view.text,/正在检查…/);assert.equal(view.press('清理选中的 '),undefined);
+  const error=harness({data:null});view=error.render();view.press('重新检查').onPress();await Promise.resolve();assert.deepEqual(error.calls,[['refresh',true]]);
 });
