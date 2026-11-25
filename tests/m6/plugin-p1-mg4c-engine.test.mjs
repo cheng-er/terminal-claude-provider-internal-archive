@@ -239,9 +239,15 @@ test('C19 interrupted preview returns original hash and first unfinished row wit
   await assert.rejects(w.apply(), error('CUT'));
   const file = rollbackPreviewFile(w.spec);
   const bytes = fs.readFileSync(file);
+  const host = await w.deps.resolveReviewedHost({paseoInstallRoot:w.spec.paseoInstallRoot, rehearsalRoot:w.spec.rehearsalRoot});
   assert.deepEqual(await w.preview(), {
     version:1, phase:'migration-rollback-preview', dryRun:true, ok:true, blockers:[],
     operation:w.spec.operation, actions:w.report.actions, reviewHash:w.report.reviewHash,
+    reviewedHost:{
+      version:host.version,
+      paseoExeSha256:host.entry.installIdentity.paseoExe.sha256,
+      appAsarSha256:host.entry.installIdentity.appAsar.sha256
+    },
     alreadyRolledBack:false, resume:true, stoppedAt:{id:undo, state:'pending', code:'CUT'}
   });
   assert.deepEqual(fs.readFileSync(file), bytes);
