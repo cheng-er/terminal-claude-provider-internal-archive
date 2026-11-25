@@ -140,3 +140,9 @@ test('读取中及诊断错误禁止提交并允许重新检查', async () => {
   const loading=harness();loading.props.cleanupBusy=true;let view=loading.render();assert.match(view.text,/正在检查…/);assert.equal(view.press('清理选中的 '),undefined);
   const error=harness({data:null});view=error.render();view.press('重新检查').onPress();await Promise.resolve();assert.deepEqual(error.calls,[['refresh',true]]);
 });
+
+test('复制成功后按钮旁显示反馈，预览失败仍保留清理结果与重新检查入口', async () => {
+  const copy=harness();let view=copy.render();view.press('复制备份位置').onPress();await Promise.resolve();view=copy.render();assert.ok(view.press('复制备份位置'));assert.match(view.text,/已复制/);
+  const h=harness({result:{ok:false,code:'BACKUP_FAILED'},refreshed:null});view=h.render();view.press('清理选中的 ').onPress();view=h.render();view.press('清理').onPress();await Promise.resolve();await Promise.resolve();view=h.render();
+  assert.match(view.text,/备份没能完成，清理已停下/);assert.match(view.text,/暂时读不到要清理的记录/);assert.ok(view.press('重新检查'));
+});
