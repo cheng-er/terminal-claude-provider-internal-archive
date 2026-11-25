@@ -3,7 +3,11 @@ import {Modal, Pressable, ScrollView, Text, View} from "react-native";
 import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {sessionsArchiveBlockersRpc, sessionsArchiveRpc, sessionsListRpc, type SessionItem} from "../shared/sessions-contract";
 
-type Props = PluginSurfaceProps & {now: number; openCleanup?: () => void};
+type Props = PluginSurfaceProps & {
+  now: number;
+  onSwitchTab: (tabId: string) => void;
+  hasCleanupTab: boolean;
+};
 const filters = {all:"全部", running:"运行中", problems:"有问题"} as const;
 type Filter = keyof typeof filters;
 const filterKeys: readonly Filter[] = ["all", "running", "problems"];
@@ -27,7 +31,7 @@ function titleOf(item: SessionItem) {
   return item.title ?? "（原会话已不在）";
 }
 
-export default function SessionsTab({theme, now, layout, navigation, openCleanup}: Props) {
+export default function SessionsTab({theme, now, layout, navigation, onSwitchTab, hasCleanupTab}: Props) {
   const {foreground, foregroundMuted, border, surface0, surface1} = theme.colors;
   const [items, setItems] = useState<SessionItem[] | null>(null);
   const [blockedIds, setBlockedIds] = useState<Set<string> | null>(null);
@@ -143,7 +147,7 @@ export default function SessionsTab({theme, now, layout, navigation, openCleanup
                 {item.state === "running" && ref && navigation ? button("打开", () => navigation.openAgent(ref)) : null}
                 {item.state === "failed" ? button("归档", () => setSelected(item), archiving || !blockedIds || hasChild) : null}
                 {hasChild ? <Text style={{color:foregroundMuted, fontSize:12, marginTop:4}}>{childSessionHint}</Text> : null}
-                {item.state === "leftover" && openCleanup ? button("去清理", openCleanup) : null}
+                {item.state === "leftover" && hasCleanupTab ? button("去清理", () => onSwitchTab("cleanup")) : null}
               </View>
             </View>;
           })}

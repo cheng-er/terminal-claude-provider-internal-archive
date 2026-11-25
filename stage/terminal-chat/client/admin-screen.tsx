@@ -11,6 +11,7 @@ type PageProps = PluginSurfaceProps & {
   busy: boolean;
   reload: () => void;
   now: number;
+  onSwitchTab: (tabId: string) => void;
 };
 const labels = {ok: "运行正常", attention: "需要留意", unavailable: "暂时不可用"};
 const colors = {ok: "#1b6340", attention: "#855500", unavailable: "#a73532"};
@@ -97,6 +98,9 @@ export default function AdminScreen(props: PluginSurfaceProps) {
     return () => {request.current++; clearInterval(timer);};
   }, [reload]);
   const {Component} = tabs.find(item => item.id === active) ?? tabs[0];
+  const onSwitchTab = (tabId: string) => {
+    if (tabs.some(item => item.id === tabId)) select(tabId);
+  };
   const status = data?.status ?? "unavailable";
   return <ScrollView style={{flex:1, backgroundColor:theme.colors.surface0}} contentContainerStyle={{maxWidth: 920, width: "100%", padding: layout.compact ? 16 : 32, gap: 22}}>
     <View style={{flexDirection:"row", gap:14, alignItems:"center", flexWrap:"wrap"}}>
@@ -112,6 +116,7 @@ export default function AdminScreen(props: PluginSurfaceProps) {
         <Text style={{color:active===id ? theme.colors.foreground : theme.colors.foregroundMuted}}>{title}</Text>
       </Pressable>)}
     </View>
-    <Component {...props} data={data} now={now} busy={busy} reload={reload}/>
+    <Component {...props} data={data} now={now} busy={busy} reload={reload}
+      onSwitchTab={onSwitchTab} hasCleanupTab={tabs.some(item => item.id === "cleanup")}/>
   </ScrollView>;
 }
