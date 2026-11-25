@@ -51,7 +51,8 @@ test('管理页从概览查看办法切到版本页签，忽略未知页签', ()
     'react/jsx-runtime': {jsx, jsxs: jsx},
     'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {Modal: {Content: 'ModalContent'}, useRpc: () => async () => ({})},
-    '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
+    '../shared/admin-contract': {}, '../shared/cleanup-contract': {}, './admin-icon': {}, './settings-screen': {},
+    './cleanup-tab': {},
     './sessions-tab': {},
     './versions-tab': {default: content},
   });
@@ -108,7 +109,8 @@ test('查看办法从提醒打开，展示对应文案并调用切换页签回�
     'react/jsx-runtime': {jsx: node, jsxs: node},
     'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {Modal: {Content: 'ModalContent'}},
-    '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
+    '../shared/admin-contract': {}, '../shared/cleanup-contract': {}, './admin-icon': {}, './settings-screen': {},
+    './cleanup-tab': {},
     './sessions-tab': {},
     './versions-tab': {},
   });
