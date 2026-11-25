@@ -1,7 +1,6 @@
 // ACP terminal chat: durable delivery and read-only transcript projection.
 import fs from 'node:fs';
 import path from 'node:path';
-import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {TranscriptReader,SubagentReader,subagentDirectory} from './plugin/server/reader.mjs';
 import {Normalizer} from './plugin/server/parser.mjs';
@@ -37,6 +36,7 @@ const insideInstall=(p,installDirectory)=>{const rel=path.relative(installDirect
 export function resolveBridgeRegistry(explicit, runtime, installDirectory){
  return explicit?(path.isAbsolute(explicit)&&!insideInstall(explicit,installDirectory)?explicit:null):runtime?.registry??null;
 }
+export const encodeJson=value=>JSON.stringify(value).replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
 
 if(import.meta.main??(process.argv[1]!==undefined&&path.resolve(process.argv[1])===import.meta.filename)){
 if(!process.argv.includes(directFlag))throw Object.assign(Error('DIRECT_MCP_REQUIRED'),{code:'DIRECT_MCP_REQUIRED'});
@@ -126,12 +126,12 @@ const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd
 const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),startupLog));
 await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log:startupLog});
 let nativeTextPromptId=null;
-const send=message=>{if(message.id===nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))nativeTextPromptId=null;process.stdout.write(JSON.stringify(message)+'\n');log('out',acpSummary(message));};
+const send=message=>{if(message.id===nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))nativeTextPromptId=null;process.stdout.write(encodeJson(message)+'\n');log('out',acpSummary(message));};
 let transportClosed=false;
 const displayNotice=(messageId,value)=>new Promise((resolve,reject)=>{
  if(transportClosed||process.stdout.destroyed){reject(Error('ACP transport closed'));return;}
  const message={jsonrpc:'2.0',method:'session/update',params:{sessionId,update:{sessionUpdate:'agent_message_chunk',messageId,content:{type:'text',text:value}}}};
- process.stdout.write(JSON.stringify(message)+'\n',error=>{if(error)reject(error);else{log('out',acpSummary(message));resolve();}});
+ process.stdout.write(encodeJson(message)+'\n',error=>{if(error)reject(error);else{log('out',acpSummary(message));resolve();}});
 });
 process.stdout.on('error',error=>{transportClosed=true;currentPrompt?.controller.abort();log('transport-error',{error:String(error)});});
 const result=(id,value)=>send({jsonrpc:'2.0',id,result:value});
@@ -501,7 +501,10 @@ async function fastCancel(message){
  try{announceMcpWait('停止');await activity?.cancel();if(message.id!==undefined)result(message.id,{});}catch(e){log('cancel-error',{error:String(e)});if(message.id!==undefined)send({jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
 }
 if(process.argv.includes('--terminal-chat-read-catalog'))result('catalog',providerCatalog());
-else readline.createInterface({input:process.stdin}).on('line',line=>{
+else {
+ const stdinDecoder=new StringDecoder('utf8');
+ let stdinBuffer='',stdinClosed=false;
+ const onStdinLine=line=>{
  // Reverse RPC responses cannot wait behind an outstanding prompt or restart.
  try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){void fastCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(reply.params);return;}}catch{}
  const receivedCancelEpoch=cancelEpoch;
@@ -603,7 +606,11 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text('managed-missing-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text('managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}
   finally{if(promptTask)try{await managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}if(currentPrompt===promptTask){currentPrompt=null;if(managed&&!transportClosed)void pollManaged();}}
  });
-}).on('close',async()=>{transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();closePermissionRun();await queue;
+ };
+ const onStdinClose=async()=>{
+  if(stdinClosed)return;
+  stdinClosed=true;
+  transportClosed=true;for(const item of localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);interactions?.close();closePermissionRun();await queue;
  let closeCode=0;
  try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
  await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();
@@ -612,5 +619,22 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
  log('bridge-exit',{code:closeCode,reason:'transport-closed'});
  await flushBeforeExit(sink.flushCounts);
  if(!fatalExit)process.exit(closeCode);
-});
+ };
+ process.stdin.on('data',chunk=>{
+  stdinBuffer+=typeof chunk==='string'?chunk:stdinDecoder.write(chunk);
+  let start=0;
+  for(let end=stdinBuffer.indexOf('\n');end>=0;end=stdinBuffer.indexOf('\n',start)){
+   let line=stdinBuffer.slice(start,end);
+   if(line.endsWith('\r'))line=line.slice(0,-1);
+   onStdinLine(line);
+   start=end+1;
+  }
+  stdinBuffer=stdinBuffer.slice(start);
+ });
+ process.stdin.on('end',()=>{
+  stdinBuffer+=stdinDecoder.end();
+  if(stdinBuffer.length>0){const tail=stdinBuffer.endsWith('\r')?stdinBuffer.slice(0,-1):stdinBuffer;stdinBuffer='';onStdinLine(tail);}
+  void onStdinClose();
+ });
+}
 }
