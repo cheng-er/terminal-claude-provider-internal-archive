@@ -4,6 +4,7 @@ import {Modal, useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {headerIcon} from "./admin-icon";
 import SettingsScreen from "./settings-screen";
+import VersionsTab from "./versions-tab";
 
 type PageProps = PluginSurfaceProps & {
   data: OverviewData | null;
@@ -108,19 +109,7 @@ function Overview({data, theme, layout, reload, busy, now}: PageProps) {
 const tabs = [
   {id: "overview", title: "概览", Component: Overview},
   {id: "settings", title: "设置", Component: SettingsScreen},
-  {id: "versions", title: "版本与备份", Component: function Versions(props: PageProps) {
-    const [Tab, setTab] = useState<typeof import("./versions-tab").default | null>(null);
-    const [failed, setFailed] = useState(false);
-    useEffect(() => {
-      let active = true;
-      void import("./versions-tab").then(
-        ({default: Tab}) => {if (active) setTab(() => Tab);},
-        () => {if (active) setFailed(true);},
-      );
-      return () => {active = false;};
-    }, []);
-    return Tab ? <Tab {...props}/> : failed ? <Text style={{color: props.theme.colors.foregroundMuted}}>读取失败</Text> : null;
-  }},
+  {id: "versions", title: "版本与备份", Component: VersionsTab},
 ];
 
 export default function AdminScreen(props: PluginSurfaceProps) {

@@ -29,9 +29,8 @@ function all(node) {
 
 const theme = {colors: {foreground: '#111', foregroundMuted: '#71717a', border: '#ccc', surface1: '#fff'}};
 
-test('管理页最后一个页签打开版本组件', async () => {
+test('管理页最后一个页签打开版本组件', () => {
   const states = [];
-  const effects = [];
   let index = 0;
   const content = () => '版本资料组件';
   const jsx = (type, props) => typeof type === 'function' ? type(props) : node(type, props);
@@ -42,7 +41,7 @@ test('管理页最后一个页签打开版本组件', async () => {
         if (!Object.hasOwn(states, slot)) states[slot] = typeof initial === 'function' ? initial() : initial;
         return [states[slot], value => {states[slot] = typeof value === 'function' ? value(states[slot]) : value;}];
       },
-      useEffect: effect => {effects.push(effect);},
+      useEffect() {},
       useRef: value => ({current: value}),
       useCallback: callback => callback,
     },
@@ -54,15 +53,11 @@ test('管理页最后一个页签打开版本组件', async () => {
   });
   const show = () => {
     index = 0;
-    effects.length = 0;
     return all(AdminScreen({theme, layout: {compact: true}}));
   };
   const tabs = show().filter(item => item.accessibilityRole === 'tab');
   assert.equal(tabs.at(-1).children.children, '版本与备份');
   tabs.at(-1).onPress();
-  show();
-  effects.at(-1)();
-  await new Promise(resolve => setImmediate(resolve));
   assert.ok(show().includes('版本资料组件'));
 });
 
@@ -104,6 +99,7 @@ test('查看办法从提醒打开，展示对应文案并调用切换页签回�
     'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {Modal: {Content: 'ModalContent'}},
     '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
+    './versions-tab': {},
   });
   let navigated = 0;
   const show = (version, messages) => all(OverviewWarningHelp({theme, version, messages, onOpenVersions() {navigated++;}}));
