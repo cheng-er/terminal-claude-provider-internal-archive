@@ -84,7 +84,7 @@ function a1({root,sources,cover,issue,approved}){
         if(bundle(file)!==bundle(target)||!['shared',side].includes(zoneOf(target))){issue(file,node.getStart(source),'BUNDLE_BOUNDARY',[...chain,target],node.getEnd?.());continue;}
         queue.push([...chain,target]);
       } else {
-        const common=['zod','@getpaseo/plugin'],client=['react','react-native','@getpaseo/plugin/client'],server=['@getpaseo/plugin/server','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider'];
+        const common=['zod','@getpaseo/plugin'],client=['react','react-native','@getpaseo/plugin/client','@getpaseo/plugin/client/ui'],server=['@getpaseo/plugin/server','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider'];
         if(!common.includes(spec) && !(side==='server' && (isBuiltin(spec)||server.includes(spec))) && !(side==='client' && client.includes(spec)))fail('BUNDLE_EXTERNAL');
       }
     }

@@ -49,7 +49,7 @@ function cliPinTarget(node,model,imports) {
 
 const packageTarget=value=>/(?:^|\/)@getpaseo\//.test(value);
 const artifactTarget=value=>/(?:^|\/)(?:sdk(?:\/|$)|vendor\/node_modules(?:\/|$))/.test(value) || packageTarget(value);
-const publicImports=new Set(['@getpaseo/plugin','@getpaseo/plugin/client','@getpaseo/plugin/server',
+const publicImports=new Set(['@getpaseo/plugin','@getpaseo/plugin/client','@getpaseo/plugin/client/ui','@getpaseo/plugin/server',
   '@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider']);
 
 export function sdkEdges(sources,file,source,fail,{sdkOnly=false}={}){

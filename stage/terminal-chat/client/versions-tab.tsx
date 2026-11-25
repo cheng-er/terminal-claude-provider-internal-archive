@@ -1,6 +1,7 @@
 import {useEffect, useState} from "react";
 import {Pressable, Text, View} from "react-native";
-import {copyText, useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
+import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
+import {copyText} from "@getpaseo/plugin/client/ui";
 import {versionsRpc, type VersionsData} from "../shared/versions-contract";
 
 const rollbackText = {

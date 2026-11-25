@@ -50,7 +50,8 @@ test('管理页从概览查看办法切到版本页签，忽略未知页签', ()
     },
     'react/jsx-runtime': {jsx, jsxs: jsx},
     'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
-    '@getpaseo/plugin/client': {Modal: {Content: 'ModalContent'}, useRpc: () => async () => ({})},
+    '@getpaseo/plugin/client': {useRpc: () => async () => ({})},
+    '@getpaseo/plugin/client/ui': {Modal: {Content: 'ModalContent'}},
     '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
     './sessions-tab': {},
     './versions-tab': {default: content},
@@ -78,6 +79,7 @@ test('版本卡片显示本地日期、短提交号、当天与往日安装文�
     'react/jsx-runtime': {jsx: node, jsxs: node},
     'react-native': {Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {useRpc: () => () => {}},
+    '@getpaseo/plugin/client/ui': {copyText: async () => {}},
     '../shared/versions-contract': {},
   });
   const installed = new Date(2026, 10, 23, 19, 5).getTime();
@@ -107,7 +109,8 @@ test('查看办法从提醒打开，展示对应文案并调用切换页签回�
     react: {useState: () => [open, value => {open = value;}]},
     'react/jsx-runtime': {jsx: node, jsxs: node},
     'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
-    '@getpaseo/plugin/client': {Modal: {Content: 'ModalContent'}},
+    '@getpaseo/plugin/client': {},
+    '@getpaseo/plugin/client/ui': {Modal: {Content: 'ModalContent'}},
     '../shared/admin-contract': {}, './admin-icon': {}, './settings-screen': {},
     './sessions-tab': {},
     './versions-tab': {},
@@ -149,6 +152,8 @@ test('恢复步骤复制成功后短暂反馈，失败时可手动选中文案',
     'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {
       useRpc: () => () => {},
+    },
+    '@getpaseo/plugin/client/ui': {
       async copyText(text) {
         if (rejected) throw new Error('private fixture detail');
         copied = text;

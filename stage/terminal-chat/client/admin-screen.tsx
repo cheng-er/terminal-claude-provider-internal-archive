@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Image, Pressable, ScrollView, Text, View} from "react-native";
-import {Modal, useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
+import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
+import {Modal} from "@getpaseo/plugin/client/ui";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {headerIcon} from "./admin-icon";
 import SessionsTab from "./sessions-tab";

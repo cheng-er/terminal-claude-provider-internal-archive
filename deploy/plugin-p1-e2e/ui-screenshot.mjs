@@ -13,9 +13,9 @@ const scriptFile = fileURLToPath(import.meta.url);
 const repo = path.resolve(import.meta.dirname, '../..');
 const tempBase = path.resolve('D:/CCSwitch/tmp');
 const sc1Root = path.join(tempBase, 'sc1');
-const shotDir = path.resolve(repo, '../runs/p2-sc1/shots');
-const evidenceDir = path.resolve(repo, '../runs/p2-sc1/isolation');
-const runFile = path.resolve(repo, '../runs/p2-sc1/ui-screenshot-run.json');
+const shotDir = path.resolve(repo, '../runs/p2-uim/shots');
+const evidenceDir = path.resolve(repo, '../runs/p2-uim/isolation');
+const runFile = path.resolve(repo, '../runs/p2-uim/ui-screenshot-run.json');
 const pluginId = 'terminal-claude-provider';
 const pluginPath = 'stage/terminal-chat';
 const playwrightFile = 'D:/CCSwitch/claude/kala-platform/readonly-browser/node_modules/playwright/index.mjs';
@@ -28,7 +28,7 @@ const screenshots = [
   'sessions-light-1280x800.png',
   'settings-light-1280x800.png',
   'versions-light-1280x800.png',
-  'help-modal-error-light-1280x800.png',
+  'help-modal-light-1280x800.png',
   'plugin-entry-light-1280x800.png',
   'plugin-entry-icon-light-1280x800.png',
   'admin-header-icon-light-1280x800.png',
@@ -37,7 +37,7 @@ const screenshots = [
   'sessions-dark-1280x800.png',
   'settings-dark-1280x800.png',
   'versions-dark-1280x800.png',
-  'help-modal-error-dark-1280x800.png',
+  'help-modal-dark-1280x800.png',
   'plugin-entry-dark-1280x800.png',
   'plugin-entry-icon-dark-1280x800.png',
   'admin-header-icon-dark-1280x800.png',
@@ -389,24 +389,13 @@ async function captureTheme(page, {port, serverId, theme, width, height, evidenc
   guardClean(evidence);
   await clickTab(page, '概览', '查看办法');
   await page.getByText('查看办法', {exact: true}).first().click();
-  await page.waitForTimeout(1500);
   const modalBody = page.getByText('去版本与备份', {exact: false});
-  if (await modalBody.count()) {
-    shots.push(await capturePage(page, `help-modal-${suffix}`));
-    guardClean(evidence);
-    const close = page.getByText('知道了', {exact: true});
-    if (await close.count()) await close.first().click();
-  } else {
-    const text = await page.locator('body').innerText();
-    if (!/Cannot read properties of undefined|重试/.test(text)) {
-      throw new Error('help modal did not open: ' + text.slice(0, 600).replace(/\s+/g, ' '));
-    }
-    evidence.modalError = text.split('\n').find(line => line.includes('Cannot read properties of undefined')) ?? 'help modal error';
-    shots.push(await capturePage(page, `help-modal-error-${suffix}`));
-    guardClean(evidence);
-    const retry = page.getByText('重试', {exact: true});
-    if (await retry.count()) await retry.first().click();
-  }
+  await modalBody.first().waitFor({timeout: 30000});
+  await page.waitForTimeout(800);
+  shots.push(await capturePage(page, `help-modal-${suffix}`));
+  guardClean(evidence);
+  const close = page.getByText('知道了', {exact: true});
+  if (await close.count()) await close.first().click();
   await page.waitForTimeout(1000);
   await page.goto(pluginsUrl(port, serverId), {waitUntil: 'domcontentloaded', timeout: 60000});
   await page.getByText('已安装', {exact: false}).first().waitFor({timeout: 30000});
