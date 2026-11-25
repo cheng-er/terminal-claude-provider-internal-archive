@@ -57,8 +57,8 @@ export default function CleanupTab({theme, cleanup, cleanupBusy, refreshCleanup,
   const keys = cleanup?.groups.filter(group => selected?.includes(group.kind)).flatMap(group => group.items.map(item => item.key)) ?? [];
   function blockedRow(item: Blocked, index: number) {
     const text = blockedText(item);
-    const parts = text.split("会话");
-    return <Text key={index} style={{color:foregroundMuted}}>{item.canOpenSessions && parts.length > 1 ? <>{parts[0]}<Text accessibilityRole="link" onPress={() => onSwitchTab("sessions")} style={{color:foreground}}>会话</Text>{parts.slice(1).join("会话")}</> : text}</Text>;
+    const position = text.lastIndexOf("「会话」");
+    return <Text key={index} style={{color:foregroundMuted}}>{item.canOpenSessions && position >= 0 ? <>{text.slice(0,position + 1)}<Text accessibilityRole="link" onPress={() => onSwitchTab("sessions")} style={{color:foreground}}>会话</Text>{text.slice(position + 3)}</> : text}</Text>;
   }
   async function inspect() {
     const latest = await refreshCleanup(true);

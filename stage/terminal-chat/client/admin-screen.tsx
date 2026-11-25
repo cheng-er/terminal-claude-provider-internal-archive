@@ -82,7 +82,7 @@ function Overview({data, cleanup, cleanupBusy, theme, layout, reload, busy, now,
   const service = data?.service;
   const entries = [
     ["正在运行", data?.sessions.running == null ? "—" : data.sessions.running + " 个会话", data && data.sessions.running === null ? "读取失败" : ""],
-    ["???", cleanupBusy || !cleanup ? "?" : cleanup.cleanableCount + " ?", !cleanupBusy && !cleanup ? "????" : ""],
+    ["待清理", cleanupBusy || !cleanup ? "—" : cleanup.cleanableCount + " 项", !cleanupBusy && !cleanup ? "读取失败" : ""],
     ["Paseo", data?.paseo.version ?? "—", data ? (data.paseo.version === null ? "版本读取失败" : data.paseo.tested ? "已测试过" : "还没测试过") : ""],
     ["Claude", data?.claude.version ?? "—", data ? (data.claude.version === null ? "版本读取失败" : data.claude.usable ? "可以使用" : "用不了") : ""],
   ];
@@ -97,7 +97,7 @@ function Overview({data, cleanup, cleanupBusy, theme, layout, reload, busy, now,
       {entries.map(([title, value, hint]) => <View key={title} style={{...card, flex: 1}}>
         <Text style={{color: foregroundMuted}}>{title}</Text><Text style={{color: foreground, fontSize: 24, fontWeight: "600"}}>{value}</Text>
         {hint ? <Text style={{color: foregroundMuted, fontSize: 12}}>{hint}</Text> : null}
-        {title === "???" && !cleanupBusy && cleanup && cleanup.cleanableCount > 0 ? <Pressable accessibilityRole="button" onPress={() => onSwitchTab("cleanup")}><Text style={{color: foreground}}>??? ?</Text></Pressable> : null}
+        {title === "待清理" && !cleanupBusy && cleanup && cleanup.cleanableCount > 0 ? <Pressable accessibilityRole="button" onPress={() => onSwitchTab("cleanup")}><Text style={{color: foreground}}>去清理 →</Text></Pressable> : null}
       </View>)}
     </View>
     <Text style={{color: foreground, fontSize: 16, fontWeight: "600"}}>运行情况</Text>
@@ -116,7 +116,7 @@ function Overview({data, cleanup, cleanupBusy, theme, layout, reload, busy, now,
 const tabs = [
   {id: "overview", title: "概览", Component: Overview},
   {id: "sessions", title: "会话", Component: SessionsTab},
-  {id: "cleanup", title: "??", Component: CleanupTab},
+  {id: "cleanup", title: "清理", Component: CleanupTab},
   {id: "settings", title: "设置", Component: SettingsScreen},
   {id: "versions", title: "版本与备份", Component: VersionsTab},
 ];

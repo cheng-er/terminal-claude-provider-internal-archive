@@ -50,7 +50,7 @@ test('按组选择、详情、确认和清理传入最新预览', async () => {
   checks[1].onPress(); v=h.render();
   assert.match(v.text,/清理选中的  2  项/);
   v.press('详情').onPress(); v=h.render();
-  assert.match(v.text,/修改  runs\/a.json/);
+  assert.match(v.text,/修改\s+runs\/a.json/);
   v.press('清理选中的 ').onPress(); v=h.render();
   assert.match(v.text,/清理前会自动备份/);
   assert.deepEqual(h.calls,[]);
