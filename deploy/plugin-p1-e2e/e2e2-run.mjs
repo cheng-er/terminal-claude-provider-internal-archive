@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash, randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {isDeepStrictEqual} from 'node:util';
-import {buildR7bWorld, migrationSpec, prepareTools} from './world.mjs';
+import {buildR7bWorld, migrationSpec, prepareTools, readReviewedArgs} from './world.mjs';
 import {dailyStart, runDeploy, runForward, transaction} from './driver.mjs';
 import {captureWorldEntries, compareRunWrites, compareSnapshots, compareTerminalSnapshots, normalizeTerminalMaintenance, snapshotWorld} from './snapshot.mjs';
 import {blocked, checkOrdinaryPath, readScopedJson, requireIsolatedProfile, validateRunRoot} from './isolated-env-ext.mjs';
@@ -345,7 +345,7 @@ async function W1(world, log, baseline, matrix) {
     maintenanceEvidence: {migrated: terminalMigrated?.evidence, updated: terminalUpdated?.evidence}};
 }
 
-async function runWorld(name, runtime, head, log, beforeCleanup, baselineP0, trial = false) {
+async function runWorld(name, runtime, head, old, log, beforeCleanup, baselineP0, trial = false) {
   const root = exclusiveRoot();
   const started = performance.now();
   let env;
@@ -357,7 +357,7 @@ async function runWorld(name, runtime, head, log, beforeCleanup, baselineP0, tri
   try {
     await log.run(`${name}-0`, 'r7b apply 通过，目录插件运行并取得 P0', async () => {
       env = await runtime.create(root);
-      const tools = prepareTools({root, fromRepo: repo, head, readmeAppend});
+      const tools = prepareTools({root, fromRepo: repo, head, readmeAppend, old});
       world = await buildR7bWorld({env, tools});
       if (name === 'W1') p0Comparison = compareSnapshots(baselineP0, world.p0);
       return {tools, base: world.base, P0: world.p0, volatile: world.volatile, pinnedOpenSsl: env.pinnedOpenSsl,
@@ -394,7 +394,7 @@ async function runWorld(name, runtime, head, log, beforeCleanup, baselineP0, tri
   return {...output, P0: world?.p0, volatile: world?.volatile, cleanup};
 }
 
-async function runDrill(runtime, head) {
+async function runDrill(runtime, head, old) {
   const root = exclusiveRoot();
   function saveExits(first, second) {
     save('w1z-exits.json', {head, root, first: first?.status ?? null, second: second?.status ?? null,
@@ -404,7 +404,7 @@ async function runDrill(runtime, head) {
   const env = await runtime.create(root);
   const node = fs.realpathSync(process.execPath);
   const input = path.join(root, 'drill.json');
-  fs.writeFileSync(input, JSON.stringify({head, baseline: runtime.baseline(env)}), {flag: 'wx'});
+  fs.writeFileSync(input, JSON.stringify({head, old, baseline: runtime.baseline(env)}), {flag: 'wx'});
   let first;
   let second;
   let cleanup;
@@ -456,7 +456,7 @@ async function drillChild(runtime, root) {
   requireIsolatedProfile({root});
   const input = readScopedJson({root}, path.join(root, 'drill.json'));
   const env = await runtime.attach(root, input.baseline);
-  const tools = prepareTools({root, fromRepo: repo, head: input.head, readmeAppend});
+  const tools = prepareTools({root, fromRepo: repo, head: input.head, readmeAppend, old: input.old});
   const world = await buildR7bWorld({env, tools});
   const spec = migrationSpec(world, {operation: migration, run: 'migrate'});
   const invoke = phase(world, spec, tools.tool1);
@@ -471,11 +471,12 @@ async function drillChild(runtime, root) {
   throw blocked('E2E_DRILL_NO_CHECKPOINT', result.code);
 }
 
-async function main(argv) {
+async function main(args) {
   const started = Date.now();
   const runtime = createRuntime({deadline: started + 60 * 60_000});
   if (process.platform !== 'win32' || !process.versions.node.startsWith('24.')) throw blocked('NEEDS_CONTEXT', 'E2E requires Windows and Node 24');
-  if (argv.length === 1 && argv[0].startsWith('--drill=')) return drillChild(runtime, argv[0].slice('--drill='.length));
+  if (args.length === 1 && args[0].startsWith('--drill=')) return drillChild(runtime, args[0].slice('--drill='.length));
+  const {args: argv, old} = readReviewedArgs(args);
   const only = argv[0]?.match(/^--only=(W0|W1|W1-z)$/)?.[1];
   const trial = argv.length === 1 && argv[0] === '--through=W0-5';
   if (argv.length > 1 || (argv.length === 1 && !only && !trial)) throw blocked('E2E_ARGS');
@@ -488,13 +489,13 @@ async function main(argv) {
   let matrix = {migrate: migrationCuts, update: updateCuts};
   try {
     if (trial) {
-      await runWorld('W0', runtime, head, log, world => W0(world, log, true), undefined, true);
+      await runWorld('W0', runtime, head, old, log, world => W0(world, log, true), undefined, true);
       log.omit(scenarioIds.slice(0, 6), '试跑前置步骤未完成');
       return log.hasFailure() ? 3 : 0;
     }
     if (!only || only === 'W0' || only === 'W1') {
       const w0Started = performance.now();
-      w0 = await runWorld('W0', runtime, head, log, world => W0(world, log));
+      w0 = await runWorld('W0', runtime, head, old, log, world => W0(world, log));
       log.omit(scenarioIds.filter(id => id.startsWith('W0-')), '迁移或更新前置步骤未完成');
       if (performance.now() - w0Started > 15 * 60_000) {
         matrix = {migrate: migrationCuts.filter(row => row.boundary === 'C2' || pauses.some(p => p.operation === migration && p.cut.name === row.cut.name)),
@@ -503,12 +504,12 @@ async function main(argv) {
       }
     }
     if (!only || only === 'W1') {
-      w1 = await runWorld('W1', runtime, head, log, world => W1(world, log, w0, matrix), w0?.P0);
+      w1 = await runWorld('W1', runtime, head, old, log, world => W1(world, log, w0, matrix), w0?.P0);
       log.omit(scenarioIds.filter(id => !id.startsWith('W0-') && id !== 'W1-z'), '切点已延期或前置步骤未完成');
     }
-    if (w0) save('terminal-snapshots.json', {version: 1, head, P0: w0.P0, S_migrated: w0.S_migrated,
+    if (w0) save('terminal-snapshots.json', {version: 1, head, oldPin: old.pin, P0: w0.P0, S_migrated: w0.S_migrated,
       S_updated: w0.S_updated, volatile: {W0: w0.volatile, W1: w1?.volatile}, world: {W0: w0, W1: w1 ?? null}});
-    if (!only || only === 'W1-z') await log.run('W1-z', '只结束子运行脚本，cleanup 两次退出 0', () => runDrill(runtime, head));
+    if (!only || only === 'W1-z') await log.run('W1-z', '只结束子运行脚本，cleanup 两次退出 0', () => runDrill(runtime, head, old));
     if (git(['status', '--short']) !== '') throw blocked('E2E_DIRTY_WORKTREE', 'after scenarios');
     return log.hasFailure() ? 3 : 0;
   } finally {
