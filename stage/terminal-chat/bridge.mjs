@@ -551,6 +551,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
     if(settingsRoute){clearTimeout(activity?.cancelTimer);if(activity)activity.cancelTimer=null;const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,managed);if(options)update({sessionUpdate:'config_option_update',configOptions:options});text('settings-command-'+randomUUID(),notice);result(m.id,{stopReason:'end_turn'});return;}
     if(resumeGuard.intercept(p.sessionId,body)){text('managed-resume-'+randomUUID(),resumeNotice);result(m.id,{stopReason:'end_turn'});return;}
     if(managed&&body.trim()==='/restart-terminal'){
+     if(managed.unbound){text('managed-unbound-'+randomUUID(),missingRecoveryNotice);result(m.id,{stopReason:'end_turn'});return;}
      let restarted;try{restarted=await readyManaged(true,signal,true);}catch(e){throwIfCancelled(signal);const failed=await managed.binding();if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;await deliverManagedNotice(failed);result(m.id,{stopReason:'end_turn'});return;}
      throwIfCancelled(signal);if(!await deliverManagedNotice(restarted,'\n终端 Claude 已就绪'))text('managed-restart-'+randomUUID(),'终端 Claude 已就绪');result(m.id,{stopReason:'end_turn'});return;
     }

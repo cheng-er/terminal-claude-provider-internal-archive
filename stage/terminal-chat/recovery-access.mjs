@@ -62,4 +62,4 @@ export async function readRecoveryAccess(directory,sid){
  return value;
 }
 export const touchRecovery=async(directory,sid)=>atomicJson(accessPath(directory,sid),{...await readRecoveryAccess(directory,sid),accessedAt:Date.now()});
-export const missingRecoveryNotice='找不到这个对话原来的 Claude 会话记录，没有启动终端。输入 /restart-terminal 可以新开一个，但不带之前的上下文。';
+export const missingRecoveryNotice='找不到这个对话原来的 Claude 会话记录，没有启动终端。原上下文无法恢复，请在 Paseo 里新建一个对话。';
