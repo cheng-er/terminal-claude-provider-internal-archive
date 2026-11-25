@@ -1,7 +1,6 @@
 import {useEffect, useRef, useState} from "react";
-import {Modal, Pressable, Text, View} from "react-native";
+import {Clipboard, Modal, Pressable, Text, View} from "react-native";
 import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
-import {copyText} from "@getpaseo/plugin/client/ui";
 import {cleanupApplyRpc, cleanupPreviewDataSchema, cleanupBlockedItemSchema} from "../shared/cleanup-contract";
 import type {z} from "zod";
 
@@ -92,7 +91,7 @@ export default function CleanupTab({theme, cleanup, cleanupBusy, refreshCleanup,
     }
   }
   async function copy(id: string, path: string) {
-    try {await copyText(path); setCopied(id); setTimeout(() => setCopied(current => current === id ? null : current), 2000);}
+    try {if ((Clipboard.setString(path) as unknown) === false) throw new Error(); setCopied(id); setTimeout(() => setCopied(current => current === id ? null : current), 2000);}
     catch {setCopyFailed(old => [...old, id]);}
   }
   if (cleanupBusy) return <Text style={{color:foregroundMuted}}>正在检查…</Text>;

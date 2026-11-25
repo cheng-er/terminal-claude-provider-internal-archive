@@ -22,8 +22,7 @@ function harness({data=initial, result={ok:true,cleanedCount:3,skipped:[]}, refr
       useRef(value){const i=cursor++; return slots[i] ??= {current:value};},
       useEffect(fn, list){const i=cursor++; if (!slots[i] || list.some((v,j)=>v!==slots[i][j])) {slots[i]=list; effects.push(fn);}}},
     'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
-    'react-native':{View:'View',Text:'Text',Pressable:'Pressable',Modal:'Modal'},
-    '@getpaseo/plugin/client/ui':{copyText:async path=>{if(copyError) throw Error('unavailable'); copies.push(path);}},
+    'react-native':{View:'View',Text:'Text',Pressable:'Pressable',Modal:'Modal',Clipboard:{setString:path=>{if(copyError) return false; copies.push(path);}}},
     '@getpaseo/plugin/client':{useRpc:()=>async input=>{calls.push(['apply',input]); return result;}},
     '../shared/cleanup-contract':{cleanupApplyRpc:'apply'},
   };
