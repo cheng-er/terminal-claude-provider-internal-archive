@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
+import {resolveReviewedHost} from '../deploy/reviewed-paseo.mjs';
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-b-pin-parent-'));test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 const executable='C:/Program Files/Paseo/Paseo.exe',archive='C:/Program Files/Paseo/resources/app.asar';
 const config={program:executable,args:['C:/Program Files/Paseo/resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js','node-script',archive+'/node_modules/@getpaseo/cli/dist/index.js'],clientModule:archive+'/node_modules/@getpaseo/client/dist/daemon-client.js',hostModule:archive+'/node_modules/@getpaseo/client/dist/node/index.js'};
@@ -20,7 +21,8 @@ test('Electron capture parent is explicitly rejected before it can silently omit
 test('system Node capture parent pins the physical archive and still probes the actual Electron factory child',()=>{
  const result=capture(process.execPath);fs.writeFileSync(path.join(root,'node-parent-proof.json'),JSON.stringify(result,null,2));assert.equal(result.code,null);assert.equal(result.parentElectron,null);
  for(const required of [executable,archive,config.args[0]])assert.ok(result.files.some(f=>path.resolve(f.path).toLowerCase()===path.resolve(required).toLowerCase()&&/^[a-f0-9]{64}$/.test(f.sha256)),required);
- assert.ok(result.proof.electronVersion);assert.equal(result.proof.clientVersion,'0.16.2');
+ const reviewed=resolveReviewedHost({paseoInstallRoot:path.dirname(executable)});
+ assert.ok(result.proof.electronVersion);assert.equal(result.proof.clientVersion,reviewed.version);
 });
 test('declared directory or missing pin inputs fail explicitly rather than disappearing through file filters',()=>{
  for(const file of [root,path.join(root,'missing-code-file.mjs')])assert.equal(capture(process.execPath,[file]).code,'NATIVE_CLI_PIN_FILE_INVALID');

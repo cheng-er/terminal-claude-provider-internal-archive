@@ -683,7 +683,12 @@ function commitStep(spec, deps) {
 }
 
 function isKnownCode(code) {
-  return typeof code === 'string' && (KNOWN_CODES.has(code) || code.startsWith('CLI_PIN_'));
+  return typeof code === 'string' && (
+    KNOWN_CODES.has(code) ||
+    code.startsWith('CLI_PIN_') ||
+    code === 'REVIEWED_HOST_UNKNOWN' ||
+    code === 'REVIEWED_HOST_REGISTRY_INVALID'
+  );
 }
 
 export function activationStepFactory(name, {spec, deps}) {

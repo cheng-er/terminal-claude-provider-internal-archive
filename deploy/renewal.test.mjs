@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {fixture,options,repo} from './test-support.mjs';
+import {fixture,options,ownRoot,repo} from './test-support.mjs';
 import * as m from './engine.mjs';
 import * as p from './platform.mjs';
 
@@ -18,12 +18,24 @@ test('replica pin permits only reviewed root substitution in rehearsal',t=>{
   assert.equal(typeof m.reviewedCliFor,'function');
   const s=fixture(t),baseline=JSON.parse(fs.readFileSync(s.reviewedCli));
   assert.deepEqual(m.reviewedCliFor(s,options),baseline);
+  const copyHost=rootDir=>{
+    const originalRoot=path.dirname(baseline.program);
+    for(const file of baseline.admissionPin.files.slice(0,2)){
+      const dest=path.join(rootDir,path.relative(originalRoot,file.path));
+      fs.mkdirSync(path.dirname(dest),{recursive:true});
+      fs.copyFileSync(file.path,dest);
+    }
+  };
   s.paseoInstallRoot=path.join(s.rehearsalRoot,'Paseo');
+  copyHost(s.paseoInstallRoot);
   const relocated=m.reviewedCliFor(s,options);
   assert.equal(relocated.program,path.join(s.paseoInstallRoot,'Paseo.exe'));
   assert.equal(relocated.admissionPin.methods.close,baseline.admissionPin.methods.close);
   assert.throws(()=>m.reviewedCliFor(s,{...options,rehearsal:false}),/REHEARSAL/);
-  assert.throws(()=>m.reviewedCliFor({...s,paseoInstallRoot:path.join(s.rehearsalRoot,'..','outside')},options),/REHEARSAL/);
+  assert.throws(()=>m.reviewedCliFor(s,{}),/REHEARSAL/);
+  const outsideRoot=ownRoot(t),outsidePaseo=path.join(outsideRoot,'outside');
+  copyHost(outsidePaseo);
+  assert.throws(()=>m.reviewedCliFor({...s,paseoInstallRoot:outsidePaseo},options),/REHEARSAL/);
   for(const mutate of [c=>c.admissionPin.methods.close='tampered',c=>c.program=baseline.program,c=>c.args[1]=baseline.args[1],c=>c.admissionPin.hostModule='C:/outside/host.js',c=>delete c.admissionPin.moduleURL]){
     const c=structuredClone(relocated);mutate(c);assert.throws(()=>m.assertReviewedCli(c,s,options),/CLI_PIN_REVIEW_CHANGED/);
   }
