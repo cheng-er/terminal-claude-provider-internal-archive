@@ -136,6 +136,7 @@ test('管理页向组件提供统一切页回调，仅切换到已注册页签',
     './admin-icon':{},
     './sessions-tab':{default:capture('sessions')},
     './settings-screen':{default:capture('settings')},
+    './versions-tab': {},
   });
   const render = () => {
     stateSlot = 0;
