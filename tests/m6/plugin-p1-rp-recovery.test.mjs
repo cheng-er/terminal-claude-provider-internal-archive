@@ -71,6 +71,7 @@ test('A1 unbound ordinary message keeps the missing recovery notice',{timeout:30
  const f=fixture(),engine=launch(t,f);
  const opened=await load(engine,f);
  assert.ok(opened.result,JSON.stringify(opened.error));
+ await waitFor(()=>engine.messages.some(message=>textOf(message)===missingRecoveryNotice),'load notice');
  const before=engine.messages.length;
  const reply=await engine.request('session/prompt',{sessionId:f.sid,prompt:[{type:'text',text:'hello'}]});
  assert.equal(reply.result?.stopReason,'end_turn');
@@ -82,6 +83,7 @@ test('A2 unbound /restart-terminal reports the aligned notice instead of an inte
  const f=fixture(),engine=launch(t,f);
  const opened=await load(engine,f);
  assert.ok(opened.result,JSON.stringify(opened.error));
+ await waitFor(()=>engine.messages.some(message=>textOf(message)===missingRecoveryNotice),'load notice');
  const before=engine.messages.length;
  const reply=await engine.request('session/prompt',{sessionId:f.sid,prompt:[{type:'text',text:'/restart-terminal'}]});
  assert.equal(reply.error,undefined,JSON.stringify(reply.error));
