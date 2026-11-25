@@ -22,7 +22,7 @@ function harness({data=initial, result={ok:true,cleanedCount:3,skipped:[]}, refr
       useRef(value){const i=cursor++; return slots[i] ??= {current:value};},
       useEffect(fn, list){const i=cursor++; if (!slots[i] || list.some((v,j)=>v!==slots[i][j])) {slots[i]=list; effects.push(fn);}}},
     'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
-    'react-native':{View:'View',Text:'Text',Pressable:'Pressable',Modal:'Modal',Clipboard:{setString:path=>{if(copyError) return false; copies.push(path);}}},
+    'react-native':{View:'View',Text:'Text',Pressable:'Pressable',Modal:'Modal',Clipboard:{setString:path=>{if(copyError === true) return false; if(copyError !== 'silent') copies.push(path);},getString:async()=>copies.at(-1) ?? ''}},
     '@getpaseo/plugin/client':{useRpc:()=>async input=>{calls.push(['apply',input]); return result;}},
     '../shared/cleanup-contract':{cleanupApplyRpc:'apply'},
   };
@@ -145,4 +145,9 @@ test('复制成功后按钮旁显示反馈，预览失败仍保留清理结果�
   const copy=harness();let view=copy.render();view.press('复制备份位置').onPress();await Promise.resolve();view=copy.render();assert.ok(view.press('复制备份位置'));assert.match(view.text,/已复制/);
   const h=harness({result:{ok:false,code:'BACKUP_FAILED'},refreshed:null});view=h.render();view.press('清理选中的 ').onPress();view=h.render();view.press('清理').onPress();await Promise.resolve();await Promise.resolve();view=h.render();
   assert.match(view.text,/备份没能完成，清理已停下/);assert.match(view.text,/暂时读不到要清理的记录/);assert.ok(view.press('重新检查'));
+});
+
+test('剪贴板静默拒绝时不报告已复制，显示可选路径', async () => {
+  const h=harness({copyError:'silent'});let view=h.render();view.press('复制备份位置').onPress();await Promise.resolve();await Promise.resolve();view=h.render();
+  assert.doesNotMatch(view.text,/已复制/);assert.ok(view.nodes.some(node=>node?.selectable && node.children==='C:/backup'));
 });
