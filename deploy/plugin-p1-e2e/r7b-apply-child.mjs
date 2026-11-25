@@ -6,10 +6,11 @@ import {isDeepStrictEqual} from 'node:util';
 import {blocked, checkOrdinaryPath, inRoot, readScopedJson, requireIsolatedProfile, validateSpecPaths} from './isolated-env-ext.mjs';
 
 async function run() {
-  const [root, tool, file, ...extra] = process.argv.slice(2);
+  const [root, tool, file, revision, ...extra] = process.argv.slice(2);
   const env = {root, home: path.join(root, 'home')};
   requireIsolatedProfile(env);
-  if (extra.length || !inRoot(root, tool) || path.relative(path.join(root, 'r7b-tool'), tool) !== '') throw blocked('E2E_TOOL_INPUT');
+  if (extra.length || !/^[a-f0-9]{40}$/.test(revision ?? '') || !inRoot(root, tool) ||
+      path.relative(path.join(root, 'r7b-tool'), tool) !== '') throw blocked('E2E_TOOL_INPUT');
   const spec = readScopedJson(env, file);
   validateSpecPaths(env, spec, {rehearsal: true, checkPath: checkOrdinaryPath});
   if (fs.existsSync(spec.claudePath)) throw blocked('E2E_CLAUDE_PRESENT');
@@ -42,7 +43,7 @@ async function run() {
   const preflight = await engine.preflight(spec, options);
   if (!preflight.ok) return {preflight};
   if (!isDeepStrictEqual(preflight.globalHooks, before.globalHooks)) throw blocked('E2E_R7B_GENERATED_HOOKS');
-  const globalSettings = {source: '7eaff84:stage/terminal-chat/hook-settings.mjs:3–7', sha256: settingsSha256,
+  const globalSettings = {source: revision + ':stage/terminal-chat/hook-settings.mjs', sha256: settingsSha256,
     beforePublish: before.globalHooks, afterPublish: preflight.globalHooks};
   try {
     const preview = await engine.preview(spec, options);

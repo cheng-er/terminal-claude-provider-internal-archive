@@ -1,8 +1,13 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {openIsolatedEnv} from './isolated-env.mjs';
-import {blocked, requireIsolatedProfile} from './isolated-env-ext.mjs';
+import {blocked, checkOrdinaryPath, readScopedJson, requireIsolatedProfile} from './isolated-env-ext.mjs';
 import {checkoutEntry, measurementGuard} from './measure-hs.mjs';
+import {inventoryIdentities, processSnapshot} from './runtime.mjs';
+import {compareCreationTimes, isChildProcess, isolationTree, sameProcess} from './process-tree.mjs';
 
 export function timingStatistics(values) {
   if (values.length === 0 || values.some(value => !Number.isFinite(value))) throw new RangeError('Invalid timing samples');
@@ -19,34 +24,168 @@ export function openBreakdown(pin, refused) {
     daemonWaitFraction: sum(pin) / sum(refused), method: 'paired-sample-subtraction'};
 }
 
-async function measure(env, checkout) {
-  const source = checkoutEntry(env, checkout, 'server/transport.mjs');
-  const {bridgeConnector} = await import(pathToFileURL(source).href);
+const permissionReason = '宿主缺少 daemon.read 权限。';
+const rejectionCode = 'DIRECT_MCP_COORDINATOR_NOT_READY';
+
+export async function measureDgPairs(pin, open) {
   const samples = [];
-  for (let index = 0; index < 10; index++) {
-    const before = measurementGuard(env);
+  try {
+    for (let index = 0; index < 10; index++) {
+      const pinMs = await pin(index);
+      samples.push({pinMs, refused: await open(index)});
+    }
+  } catch (error) {
+    if (error.code !== 'BLOCKED') throw error;
+    return {status: 2, ok: false, samples, error: {code: error.code, message: error.message, evidence: error.evidence}};
+  }
+  const ok = samples.every(({refused}) => refused.reason === permissionReason &&
+    refused.reply?.error?.data?.code === rejectionCode && refused.exit.code === 0 && !refused.exit.signal);
+  return {status: ok ? 0 : 3, ok, samples, breakdown: ok ?
+    openBreakdown(samples.map(row => row.pinMs), samples.map(row => row.refused.durationMs)) : null};
+}
+
+export function proveScopedChild(processes, {parentPid, pid, executable, entry, token, started}) {
+  const parent = processes.find(row => row.pid === parentPid);
+  const child = processes.find(row => row.pid === pid);
+  const args = [...(child?.command ?? '').matchAll(/"([^"]*)"|(\S+)/g)].map(match => match[1] ?? match[2]);
+  const samePath = (file, expected) => path.win32.isAbsolute(file ?? '') && path.win32.relative(file, expected) === '';
+  if (!sameProcess(child, child) || !isChildProcess(child, parent) || !(Date.parse(child.createdAt) >= started) ||
+      !samePath(child.executable, executable) || !args.some(arg => samePath(arg, entry)) || !args.includes(token)) {
+    throw blocked('BLOCKED', 'scoped child identity or command does not match the requested launch');
+  }
+  return {pid: child.pid, createdAt: child.createdAt, executable: child.executable, entry, token,
+    parent: {pid: parent.pid, createdAt: parent.createdAt}};
+}
+
+export function proveScopedExit(identity, env) {
+  const [current] = inventoryIdentities([identity.pid], env);
+  if (current && !(compareCreationTimes(current.createdAt, identity.createdAt) > 0)) {
+    throw Object.assign(blocked('BLOCKED', 'scoped child exit is unconfirmed'), {evidence: {identity, current}});
+  }
+  return {gone: true, reusedBy: current ?? null};
+}
+
+function proveDaemon(env, {processes, listeners}) {
+  const state = readScopedJson(env, path.join(env.root, 'env-state.json'));
+  const daemon = processes.find(row => sameProcess(row, state));
+  const owners = listeners.filter(row => row.port === env.port);
+  const tree = isolationTree(processes, [daemon]);
+  if (state.stopped !== false || state.start?.action !== 'started' || state.start.pid !== state.pid ||
+      state.listen !== '127.0.0.1:' + env.port || !daemon || !owners.length ||
+      owners.some(row => row.address !== '127.0.0.1' || !tree.some(process => process.pid === row.pid))) {
+    throw blocked('BLOCKED', 'DG daemon ownership or loopback listener cannot be proved');
+  }
+  return {pid: daemon.pid, createdAt: daemon.createdAt, listen: state.listen, owners};
+}
+
+async function refusedOpen(env, entry, registry, runtimeFile, bridgeConnector) {
+  const agentId = randomUUID();
+  const token = '--e2e-dg=' + agentId;
+  const executable = fs.realpathSync(process.execPath);
+  const childEnv = {...process.env, PASEO_AGENT_ID: agentId, TERMINAL_CHAT_REGISTRY: registry,
+    TERMINAL_CHAT_RUNTIME: runtimeFile, TERMINAL_CHAT_PASEO_CONFIG: path.join(env.home, 'config.json')};
+  let reason = null;
+  let transportError;
+  const launch = {command: executable, env: childEnv, args: [
+    '--permission', '--allow-fs-read=' + env.root, '--allow-fs-write=' + registry, entry, token]};
+  const connect = bridgeConnector(launch, {}, {
+    serialize: message => message,
+    close(error) { transportError = error?.message; },
+  }, {onHostRejection(message) { reason = message; }, isCapabilityProbe: () => false});
+  const started = Date.now();
+  const clock = performance.now();
+  let reply = null;
+  let identity, daemon, durationMs, reader, writer;
+  try {
+    const stream = await connect();
+    const beforeCensus = performance.now();
+    const census = processSnapshot();
+    daemon = proveDaemon(env, census);
+    const candidates = census.processes.filter(row => row.parent === process.pid && row.command?.endsWith(' ' + token + ' --terminal-chat-direct-mcp'));
+    if (candidates.length !== 1) throw blocked('BLOCKED', 'DG bridge launch token does not identify one process');
+    identity = proveScopedChild(census.processes, {parentPid: process.pid, pid: candidates[0].pid, executable, entry, token, started});
+    const upstream = 'http://' + daemon.listen + '/mcp/agents?callerAgentId=' + agentId;
+    const request = {jsonrpc: '2.0', id: 'open', method: 'session/new',
+      params: {cwd: env.root, mcpServers: [{type: 'http', name: 'paseo', url: upstream, headers: []}]}};
+    const rpcStart = performance.now();
+    reader = stream.readable.getReader();
+    writer = stream.writable.getWriter();
+    const open = async () => {
+      await writer.write(request);
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) return null;
+        if (value.jsonrpc === '2.0' && value.id === 'open') return value;
+      }
+    };
+    const timeout = new AbortController();
+    try {
+      reply = await Promise.race([open(), connect.waitForExit().then(() => null), delay(7000, null, {signal: timeout.signal})]);
+    } catch (error) {
+      transportError ??= error.message;
+    } finally {
+      timeout.abort();
+      reader.releaseLock();
+      writer.releaseLock();
+    }
+    durationMs = (beforeCensus - clock) + (performance.now() - rpcStart);
+  } finally {
+    const timeout = new AbortController();
+    const closed = connect.shutdown(true).then(() => true, error => {
+      transportError ??= error.message;
+      return true;
+    });
+    const finished = await Promise.race([closed, delay(4000, false, {signal: timeout.signal})]);
+    timeout.abort();
+    if (!finished) {
+      await connect.forceShutdown(true);
+      throw blocked('BLOCKED', 'DG bridge required forced termination');
+    }
+  }
+  return {durationMs, reason, reply, transportError, identity, daemon, exit: connect.exitStatus(),
+    cleanup: proveScopedExit(identity, process.env)};
+}
+
+async function measure(env, checkout, consoleHelpers) {
+  const source = checkoutEntry(env, checkout, 'server/transport.mjs');
+  const entry = checkoutEntry(env, checkout, 'bridge.mjs');
+  const {bridgeConnector} = await import(pathToFileURL(source).href);
+  proveDaemon(env, processSnapshot());
+  const registry = path.join(env.root, 'measure-dg');
+  checkOrdinaryPath(registry);
+  fs.mkdirSync(registry);
+  const runtimeFile = path.join(registry, 'runtime.json');
+  const url = 'ws://127.0.0.1:' + env.port + '/ws';
+  fs.writeFileSync(runtimeFile, JSON.stringify({registry, managedEnabled: true, url, nativeMcpPrivateRoot: registry}), {flag: 'wx'});
+  const guard = async sample => {
+    const before = measurementGuard(env, consoleHelpers);
+    const result = await sample();
+    if (measurementGuard(env, consoleHelpers) !== before) throw blocked('BLOCKED', 'agents changed during DG measurement');
+    return result;
+  };
+  return measureDgPairs(() => guard(async () => {
     const launch = {command: process.execPath, env: process.env, args: ['-e', 'process.stdin.resume()', '--']};
     const connect = bridgeConnector(launch, {}, {close() {}}, {isCapabilityProbe: () => false});
     const start = performance.now();
     try {
       await connect();
-      samples.push(performance.now() - start);
+      return performance.now() - start;
     } finally {
       await connect.shutdown(true);
     }
-    if (measurementGuard(env) !== before) throw blocked('BLOCKED', 'agents changed during DG pin measurement');
-  }
-  return {code: 'NEEDS_CONTEXT', pin: timingStatistics(samples), samples,
-    reason: 'The product performs the permissions rejection inside bridge.mjs, which this measurement may not start.'};
+  }), () => guard(() => refusedOpen(env, entry, registry, runtimeFile, bridgeConnector)));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+  const consoleHelpers = new Map();
   try {
     const [root, checkout] = process.argv.slice(2);
     requireIsolatedProfile({root});
-    console.log(JSON.stringify(await measure(openIsolatedEnv(root), checkout)));
+    const result = await measure(openIsolatedEnv(root), checkout, consoleHelpers);
+    console.log(JSON.stringify({...result, consoleHelpers: [...consoleHelpers.values()]}));
+    process.exitCode = result.status;
   } catch (error) {
-    console.log(JSON.stringify({error: {code: error.code, message: error.message}}));
+    console.log(JSON.stringify({error: {code: error.code, message: error.message}, consoleHelpers: [...consoleHelpers.values()]}));
     process.exitCode = 2;
   }
 }
