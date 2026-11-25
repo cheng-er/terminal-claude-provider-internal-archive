@@ -1,18 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {spawnSync} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {spawn, spawnSync} from 'node:child_process';
+import {createHash, randomUUID} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {runDeploy, runForward, runRollback, transaction} from './driver.mjs';
-import {buildR7bWorld, migrationSpec, prepareTools} from './world.mjs';
-import {createRuntime} from './runtime.mjs';
-import {blocked, checkOrdinaryPath, readScopedJson} from './isolated-env-ext.mjs';
+import {buildR7bWorld, migrationSpec, prepareTools, readReviewedArgs} from './world.mjs';
+import {createRuntime, processSnapshot} from './runtime.mjs';
+import {blocked, checkOrdinaryPath, inRoot, readScopedJson} from './isolated-env-ext.mjs';
 import {compareSnapshots, snapshotWorld} from './snapshot.mjs';
 import {compareRollback, mutationCounts} from './rollback-snapshot.mjs';
 import {beforeUpdate, cuts, early, full, partial, pauses, worldA, worldB} from './e2e3-plan.mjs';
 import {compareArtifact, disposeLegacy} from './e2e3-fixtures.mjs';
-import {checkoutEntry} from './measure-hs.mjs';
+import {checkoutEntry, verifyMeasurementConsoles} from './measure-hs.mjs';
+import {proveScopedChild, proveScopedExit} from './measure-dg.mjs';
 import {git, system32} from './windows-runtime.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
@@ -37,15 +39,25 @@ function readGit(...args) {
   return result.stdout.trim();
 }
 
+export function scenarioVerdict(actual) {
+  if (actual.uncovered) return 'uncovered';
+  if (actual.skip) return 'skipped';
+  return actual.ok === true ? 'pass' : 'product-failure';
+}
+
+export function scenarioExit(rows) {
+  return rows.some(row => ['product-failure', 'dependency-failed', 'uncovered'].includes(row.conclusion)) ? 3 : 0;
+}
+
 function recorder(dir, head) {
   const rows = new Map();
   let current = null;
   const persist = () => save(dir, 'scenarios.json', {head, current, scenarios: ids.map(id => rows.get(id)).filter(Boolean)});
   const record = (id, expected, actual, durationMs, verdict) => {
     if (!ids.includes(id) || rows.has(id)) throw new Error('Unexpected scenario ' + id);
-    const conclusion = verdict ?? (actual.skip ? 'skipped' : actual.ok === true ? 'pass' : 'product-failure');
+    const conclusion = verdict ?? scenarioVerdict(actual);
     const evidence = save(dir, id + '.json', actual);
-    const observed = actual.summary ?? actual.skip ?? actual.code ?? actual.result?.summary ?? {
+    const observed = actual.summary ?? actual.uncovered ?? actual.skip ?? actual.code ?? actual.result?.summary ?? {
       ok: actual.ok === true, equal: actual.comparison?.equal ?? actual.compared?.equal,
       status: actual.run?.status, productCode: actual.run?.code ?? actual.context?.applied?.code,
     };
@@ -75,7 +87,7 @@ function recorder(dir, head) {
         if (!rows.has(id)) record(id, '完成场景', {summary: '前置场景未完成'}, 0, 'dependency-failed');
       }
     },
-    failed: () => [...rows.values()].some(row => ['product-failure', 'dependency-failed'].includes(row.conclusion)),
+    exit: () => scenarioExit([...rows.values()]),
   };
 }
 
@@ -167,7 +179,7 @@ async function measure(world, baseline, kind) {
   const entry = path.join(import.meta.dirname, hs ? 'measure-hs.mjs' : 'measure-dg.mjs');
   const source = checkoutEntry(world.env, checkout, hs ? 'server/trusted-path.mjs' : 'server/transport.mjs');
   const hasFeature = fs.readFileSync(source, 'utf8').includes(hs ? 'export function resetTrustedPathCache' : 'isCapabilityProbe');
-  if (!hasFeature) return {skip: (hs ? 'HS' : 'DG') + ' 未合入'};
+  if (!hasFeature) return hs ? {skip: 'HS 未合入'} : {ok: false, summary: 'DG 未合入'};
   await world.runtime.preProduct(world.env, baseline.spec.spec);
   const since = Date.now();
   let run;
@@ -177,11 +189,77 @@ async function measure(world, baseline, kind) {
   } finally {
     safety = await world.runtime.afterProduct(world.env, since);
   }
-  if (run.json?.error?.code === 'BLOCKED') throw blocked('BLOCKED', run.json.error.message);
-  if (run.json?.code === 'NEEDS_CONTEXT') {
-    throw Object.assign(blocked('NEEDS_CONTEXT', run.json.reason), {result: {run, safety}});
+  const consoleCleanup = verifyMeasurementConsoles(run.json?.consoleHelpers, world.runtime.childEnv(world.env));
+  if (run.json?.error?.code === 'BLOCKED' || (!hs && run.status === 2)) {
+    throw Object.assign(blocked('BLOCKED', run.json?.error?.message ?? 'DG isolation proof failed'),
+      {result: {run, safety, consoleCleanup}});
   }
-  return {...run.json, run, safety, ok: run.status === 0 && run.json?.ok === true};
+  if (run.json?.code === 'NEEDS_CONTEXT') {
+    throw Object.assign(blocked('NEEDS_CONTEXT', run.json.reason), {result: {run, safety, consoleCleanup}});
+  }
+  const enoughPairs = hs || run.json?.samples?.length === 10;
+  return {...run.json, run, safety, consoleCleanup, ok: enoughPairs && run.status === 0 && run.json?.ok === true};
+}
+
+const writerStop = {id: 'quiesce-writers', state: 'pending', code: 'MIGRATION_WRITERS_ALIVE'};
+
+export function checkWriterInterruption(run, journal, reviewHash) {
+  const row = journal?.actions[2];
+  return run.code === writerStop.code && journal?.reviewHash === reviewHash && journal?.status === 'interrupted' &&
+    journal.actions[0]?.id === 'quiesce-disable-plugin' && journal.actions[1]?.id === 'quiesce-stop-daemon' &&
+    journal.actions.slice(0, 2).every(item => item.state === 'done') &&
+    row?.id === writerStop.id && row.state === writerStop.state && row.code === writerStop.code;
+}
+
+export function checkWriterResume(resumed, reviewHash) {
+  const {run} = resumed;
+  return resumed.ok && run.json.resume === true && run.json.reviewHash === reviewHash &&
+    equal(run.json.stoppedAt, writerStop) && zero(run);
+}
+
+async function withScopedWriter(world, spec, run) {
+  const {env, runtime} = world;
+  const entry = path.join(spec.install, 'u5-writer-fixture');
+  if (!inRoot(env.root, entry)) return {uncovered: '未覆盖：写入者夹具路径不在隔离根'};
+  await runtime.preProduct(env, spec);
+  const childEnv = runtime.childEnv(env);
+  const token = '--e2e-writer=' + randomUUID();
+  const started = Date.now();
+  const child = spawn(spec.nodePath, ['-e', 'process.stdin.resume()', '--', entry, token], {
+    cwd: env.root, env: childEnv, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  let spawnError;
+  child.on('error', error => { spawnError = error.message; });
+  child.stdin.on('error', error => { spawnError = error.message; });
+  const closed = new Promise(resolve => child.once('close', (code, signal) => resolve({code, signal})));
+  let fixture;
+  let outcome;
+  let cleanup;
+  try {
+    if (!child.pid) return {uncovered: '未覆盖：无法启动隔离写入者夹具', exit: await closed, spawnError};
+    const census = processSnapshot(childEnv);
+    fixture = proveScopedChild(census.processes, {parentPid: process.pid, pid: child.pid,
+      executable: spec.nodePath, entry, token, started});
+    if (census.listeners.some(row => row.pid === fixture.pid)) throw blocked('BLOCKED', 'writer fixture opened a listener');
+    outcome = await run();
+  } finally {
+    child.stdin.end();
+    const timeout = new AbortController();
+    let exit;
+    try {
+      exit = await Promise.race([closed, delay(4000, null, {signal: timeout.signal})]);
+    } finally {
+      timeout.abort();
+    }
+    if (!exit) {
+      child.kill();
+      await closed;
+      throw blocked('BLOCKED', 'writer fixture required forced termination');
+    }
+    if (fixture) cleanup = {exit, ...proveScopedExit(fixture, childEnv)};
+    if (fixture && (exit.code !== 0 || exit.signal)) throw blocked('BLOCKED', 'writer fixture did not exit cleanly');
+  }
+  return {...outcome, fixture, cleanup};
 }
 
 async function operateA(world, log, initial) {
@@ -208,27 +286,22 @@ async function operateA(world, log, initial) {
   });
   const reviewed = await log.run('R0a', '预览按序列出 20 个动作', () => preview(world, baseline, full));
   if (!reviewed.ok) return {};
-  const probe = await log.run('R0b', '在真实清单的 quiesce-writers 停下', async () => {
-    if (!runtime.baseline(env).listeners.some(row => row.port === 6767)) return {skip: '现网 6767 无监听者'};
-    const run = await invoke(world, baseline.spec, baseline.tool, 'rollback', 'ps', {apply: true,
-      reviewHash: reviewed.run.json.reviewHash, inventory: 'product'});
+  const reviewHash = reviewed.run.json.reviewHash;
+  const probe = await log.run('R0b', '在隔离写入者夹具存活时于 quiesce-writers 中断', () => withScopedWriter(world, baseline.spec.spec, async () => {
+    const run = await invoke(world, baseline.spec, baseline.tool, 'rollback', 'driver', {apply: true, reviewHash});
     const files = await rollbackFiles({world, ...baseline});
     const journal = fs.existsSync(files.journal) ? readScopedJson(env, files.journal) : null;
-    const row = journal?.actions[2];
-    return {run, journal, ok: journal?.status === 'interrupted' && journal.actions.slice(0, 2).every(item => item.state === 'done') &&
-      row?.id === 'quiesce-writers' && row.state === 'pending' && row.code === 'MIGRATION_WRITERS_ALIVE'};
-  });
-  if (!probe.ok && !probe.skip) return {};
+    return {run, journal, ok: checkWriterInterruption(run, journal, reviewHash)};
+  }));
   await log.run('R0c', '同一 reviewHash 续跑，停在 quiesce-writers，零写入', async () => {
-    if (probe.skip) return {skip: 'R0b 未创建续跑 journal'};
+    if (!probe.ok) return {uncovered: '未覆盖：R0b 未创建满足续跑条件的 journal'};
     const resumed = await preview(world, baseline, full);
-    const {run} = resumed;
-    return {...resumed, ok: resumed.ok && run.json.resume === true && run.json.reviewHash === reviewed.run.json.reviewHash &&
-      equal(run.json.stoppedAt, {id: 'quiesce-writers', state: 'pending', code: 'MIGRATION_WRITERS_ALIVE'}) && zero(run)};
+    return {...resumed, ok: checkWriterResume(resumed, reviewHash)};
   });
+  if (!probe.ok && !probe.uncovered) return {};
   const done = await log.run('R0d', '审计驱动完成整链回退', () => rollback(world, baseline, reviewed));
   if (!done.ok) return {};
-  const result = {counts: mutationCounts(done.runs), unmeasured: probe.skip ? [] : full.slice(0, 2)};
+  const result = {counts: mutationCounts([...(probe.run ? [probe.run] : []), ...done.runs])};
   await log.run('R0e', '回退后的文件和配置满足 5.3', async () => {
     const compared = await comparison(world, initial, 'stopped');
     result.diffs = compared.comparison.diffs.map(row => row.key);
@@ -306,20 +379,17 @@ async function operateB(world, log, initial, reference) {
   const counts = mutationCounts(result.runs);
   const lockCount = result.journal?.recoveredLocks?.length ?? 0;
   const baselineCounts = reference?.counts;
-  const unmeasured = Object.fromEntries((reference?.unmeasured ?? []).map(id =>
-    [id, '不可比较：R0b 走原样 PS 入口，没有审计']));
-  const countMatch = id => baselineCounts && !Object.hasOwn(unmeasured, id) ? (counts[id] ?? 0) === (baselineCounts[id] ?? 0) : null;
-  const countsOk = Boolean(baselineCounts) && full.every(id => Object.hasOwn(unmeasured, id) || countMatch(id) === true);
-  save(world.evidence, 'r1-audit-summary.json', {counts, baselineCounts, unmeasured, countsOk, lockCount});
+  const countMatch = id => baselineCounts ? (counts[id] ?? 0) === (baselineCounts[id] ?? 0) : null;
+  const countsOk = Boolean(baselineCounts) && full.every(id => countMatch(id) === true);
+  save(world.evidence, 'r1-audit-summary.json', {counts, baselineCounts, countsOk, lockCount});
   for (const [id, actual] of interrupted) {
     const action = cuts.find(row => row.id === id)?.cut.name;
     const matches = action ? countMatch(action) : true;
-    const auditNote = unmeasured[action];
     const durationMs = (actual.run?.durationMs ?? 0) + (actual.paused?.durationMs ?? 0) + (actual.refused?.durationMs ?? 0);
     log.record(id, '切点或停顿符合预期，续跑完成且动作变更次数一致', {
-      ...actual, action, counts: action && !auditNote && [baselineCounts?.[action] ?? 0, counts[action] ?? 0], matches, lockCount,
-      summary: {action, checkpoint: actual.run?.checkpoint ?? actual.paused?.checkpoint, refusal: actual.refused?.code, matches, auditNote},
-      ok: actual.ok && result.ok && lockCount === cuts.length + pauses.length && (matches === true || Boolean(auditNote)),
+      ...actual, action, counts: action && [baselineCounts?.[action] ?? 0, counts[action] ?? 0], matches, lockCount,
+      summary: {action, checkpoint: actual.run?.checkpoint ?? actual.paused?.checkpoint, refusal: actual.refused?.code, matches},
+      ok: actual.ok && result.ok && lockCount === cuts.length + pauses.length && matches === true,
     }, durationMs);
   }
   save(world.evidence, 'r1-complete.json', result);
@@ -359,20 +429,59 @@ async function operateB(world, log, initial, reference) {
       zero(run) && !fs.existsSync(files.preview)};
   });
   if (!switched.context?.ok) return;
-  await log.run('R5b', '观察旧 migrate spec 被拒或完整回到 P0', async () => {
-    const run = await invoke(world, second.spec, second.tool, 'rollback');
-    if (run.json?.ok !== true || run.status !== 0) {
-      return {run, ok: Boolean(run.code) && zero(run), summary: run.code ?? '预览返回 blockers'};
-    }
-    world.active = {spec: second.spec.spec, tool: second.tool};
-    const result = await rollback(world, second, {run});
-    if (!result.ok) return {run, result, ok: false};
-    const compared = await comparison(world, initial, 'stopped');
-    return {run, result, ...compared, ok: compared.comparison.equal};
+  await log.run('R5b', '篡改许可后旧 migrate 预览退出 1，仅写预览证据和临时锁', async () => {
+    const files = await rollbackFiles({world, ...second});
+    const contractFile = path.join(second.tool, 'deploy/plugin-migration-activation-contract.mjs');
+    checkOrdinaryPath(contractFile);
+    const {activationPermitFile} = await import(pathToFileURL(contractFile).href);
+    const permit = activationPermitFile(second.spec.spec);
+    if (!inRoot(world.env.root, permit)) throw blocked('E2E_SPEC_PATH', 'R5b permit');
+    for (const file of [permit, ...Object.values(files)]) checkOrdinaryPath(file);
+    if (fs.existsSync(files.lock) || fs.existsSync(files.journal)) throw blocked('BLOCKED', 'R5b starting lock or journal exists');
+    return withTamperedPermit(permit, async () => {
+      const before = await snapshot(world);
+      const run = await invoke(world, second.spec, second.tool, 'rollback');
+      const compared = compareSnapshots(before, await snapshot(world));
+      return checkRefusedRollback(world.env.root, files, run, compared,
+        {lock: fs.existsSync(files.lock), journal: fs.existsSync(files.journal)});
+    });
   });
 }
 
-async function runWorld(name, runtime, head, log, dir, referenceP0, operate) {
+export async function withTamperedPermit(permit, preview) {
+  checkOrdinaryPath(permit);
+  const original = fs.readFileSync(permit);
+  const tampered = Buffer.concat([original, Buffer.from('\n')]);
+  const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+  try {
+    fs.writeFileSync(permit, tampered);
+    return {...await preview(), fixture: {permit, originalSha256: sha256(original), tamperedSha256: sha256(tampered)}};
+  } finally {
+    checkOrdinaryPath(permit);
+    fs.writeFileSync(permit, original);
+    if (!fs.readFileSync(permit).equals(original)) throw blocked('BLOCKED', 'R5b fixture permit was not restored');
+  }
+}
+
+export function checkRefusedRollback(root, files, run, compared, {lock, journal}) {
+  const allowed = [files.preview, files.lock].map(file => path.win32.relative(root, file).replaceAll('\\', '/'));
+  const blockers = Array.isArray(run.json?.blockers) ? run.json.blockers.map(row => row.code) : [];
+  const ok = run.status === 1 && run.code === 1 && run.json?.ok === false && blockers.includes('ACTIVATION_PERMIT_DRIFT') &&
+    run.writes?.equal === true && run.writes.outside.length === 0 && run.writes.outputs.every(file => allowed.includes(file)) &&
+    compared.equal && !lock && !journal;
+  return {run, compared, blockers, lock, journal, applied: false, ok,
+    summary: {status: run.status, code: run.code, blockers}};
+}
+
+export function compareOpening(oldPin, reference, actual) {
+  if (!equal(reference?.oldPin, oldPin) || reference?.P0?.label !== 'P0' ||
+      reference.P0.daemon !== 'running' || !reference.P0.config) {
+    throw blocked('NEEDS_CONTEXT', 'reviewed P0 revision, CLI version or description hashes do not match');
+  }
+  return compareSnapshots(reference.P0, actual);
+}
+
+async function runWorld(name, runtime, head, log, dir, old, referenceP0, operate) {
   const root = exclusiveRoot(dir);
   const started = performance.now();
   let env;
@@ -380,12 +489,13 @@ async function runWorld(name, runtime, head, log, dir, referenceP0, operate) {
   let cleanup;
   let specs;
   try {
-    const opening = await log.run(name + '0', 'r7b 世界与 E2E-2 的 P0 一致', async () => {
+    const opening = await log.run(name + '0', 'r7b 世界与同一受审起点的 P0 一致', async () => {
       env = await runtime.create(root);
-      const tools = prepareTools({root, fromRepo: repo, head, readmeAppend: '\nIsolated plugin update smoke fixture.\n'});
+      const tools = prepareTools({root, fromRepo: repo, head, old, readmeAppend: '\nIsolated plugin update smoke fixture.\n'});
+      save(dir, name + '-r7b-cli.json', {pin: tools.oldPin, copies: tools.r7bCliCopies});
       world = await buildR7bWorld({env, tools});
       world.evidence = dir;
-      const compared = compareSnapshots(referenceP0, world.p0);
+      const compared = compareOpening(tools.oldPin, referenceP0, world.p0);
       return {base: world.base, tools, p0: world.p0, compared, volatile: world.volatile, pinnedOpenSsl: env.pinnedOpenSsl,
         fixture: world.fixtureEvidence, privateFileHashes: world.privateFiles, ok: compared.equal};
     });
@@ -411,10 +521,23 @@ async function runWorld(name, runtime, head, log, dir, referenceP0, operate) {
   }
 }
 
-async function main(args) {
+async function main(argv) {
   const started = Date.now();
   if (process.platform !== 'win32' || !process.versions.node.startsWith('24.')) throw blocked('NEEDS_CONTEXT', 'Windows Node 24 required');
-  if (args.length > 1 || (args.length && args[0] !== '--trial')) throw new Error('Expected --trial or no arguments');
+  const {args, old, p0Files} = readReviewedArgs(argv);
+  if (args.length > 1 || (args.length && args[0] !== '--trial')) throw new Error('Expected --trial or no additional arguments');
+  const reviewedP0 = Object.fromEntries(['A', 'B'].map(name => {
+    try {
+      const file = p0Files?.[name];
+      if (typeof file !== 'string' || !path.win32.isAbsolute(file)) throw new Error('absolute reviewed P0 path required');
+      checkOrdinaryPath(file);
+      const reference = JSON.parse(fs.readFileSync(file, 'utf8'));
+      compareOpening(old.pin, reference, reference.P0);
+      return [name, reference];
+    } catch (error) {
+      throw blocked('NEEDS_CONTEXT', name + ' P0: ' + error.message);
+    }
+  }));
   const trial = args[0] === '--trial';
   const head = readGit('rev-parse', 'HEAD');
   const branch = readGit('branch', '--show-current');
@@ -426,13 +549,12 @@ async function main(args) {
   const runtime = createRuntime({deadline: started + 60 * 60_000});
   let status;
   try {
-    const {P0} = JSON.parse(fs.readFileSync(path.resolve(repo, '../runs/e2e2/terminal-snapshots.json'), 'utf8'));
-    const reference = await runWorld('A', runtime, head, log, evidence, P0, operateA);
+    const reference = await runWorld('A', runtime, head, log, evidence, old, reviewedP0.A, operateA);
     log.omit(worldA);
-    await runWorld('B', runtime, head, log, evidence, P0, (world, log, initial) => operateB(world, log, initial, reference));
+    await runWorld('B', runtime, head, log, evidence, old, reviewedP0.B, (world, log, initial) => operateB(world, log, initial, reference));
     log.omit(worldB);
     if (readGit('status', '--short') !== '') throw new Error('Worktree changed during E2E-3');
-    status = log.failed() ? 3 : 0;
+    status = log.exit();
     return status;
   } catch (error) {
     status = isSafety(error) ? 2 : 1;
