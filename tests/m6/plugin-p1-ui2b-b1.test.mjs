@@ -387,10 +387,11 @@ test('R2 receipt rechecks the run under registration lock', SLOW, async t => {
   const h = await mixedClone(t);
   assertTemporaryHarness(h);
   const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
-  const item = preview.groups.find(g => g.kind === 'clear-receipt-residue').items[0];
+  const item = preview.groups.find(g => g.kind === 'clear-receipt-residue').items.find(i => i.actions[0].relativePath === h.meta.endedReceipt);
   const receiptFile = h.registry(item.actions[0].relativePath);
   const runFile = h.registry('runs/' + readJson(receiptFile).runId + '.json');
   const original = readJson(runFile);
+  assert.equal(original.ended, true);
   const result = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
     reviewHash: preview.reviewHash, selectedKeys: [item.key], serviceRunning: false,
     hooks: {withActionLock: async (action, run) => {
