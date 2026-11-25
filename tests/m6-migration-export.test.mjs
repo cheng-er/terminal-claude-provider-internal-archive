@@ -8,19 +8,18 @@ import {randomUUID} from 'node:crypto';
 import {atomicJson,writeRegistration} from '../stage/terminal-chat/registration.mjs';
 import {DeliveryQueue} from '../stage/terminal-chat/delivery.mjs';
 import {exportSnapshot, planHandlePatch,MIGRATION_COMPONENT_PINS} from '../stage/terminal-chat/native-migration-export.mjs';
+import {loadPaseoUpstreamFixture,upstreamServer} from './helpers/paseo-upstream-fixture.mjs';
 
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-c-export-fixtures-'));test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-const electron='C:/Program Files/Paseo/Paseo.exe';
-const official='file:///C:/Program%20Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/agent/';
-// Pin the fixture writer independently so snapshot admission is tested on its own.
-const fixtureWriterPins={...MIGRATION_COMPONENT_PINS,'0.17.3':{
- 'dist/server/server/agent/agent-storage.js':'963db8135bb922734dcc43ba5c98a5a162f059074d82dfd2a63db4c86eb221f5',
- 'dist/server/server/atomic-file.js':'93f2a6b26e04e019cd9c6a7490880dc46cc06a75020f6d05ba3ac29afc57f36c',
- 'dist/server/server/agent/agent-projections.js':'62b459c1c9f8ccccad816c219d1294a981fbb830d6045373f97c4cb71afdc568'
-}};
+const upstream=loadPaseoUpstreamFixture();
+const official=file=>upstream.url(upstreamServer+'dist/server/server/agent/'+file);
 function officialRun(code){
- const check=`{const fs=require('fs'),crypto=require('crypto'),base='C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server',pins=${JSON.stringify(fixtureWriterPins)},version=JSON.parse(fs.readFileSync(base+'/package.json')).version;if(!Object.hasOwn(pins,version))throw Error('OFFICIAL_VERSION_MISMATCH');for(const [f,h]of Object.entries(pins[version]))if(crypto.createHash('sha256').update(fs.readFileSync(base+'/'+f)).digest('hex')!==h)throw Error('OFFICIAL_HASH_MISMATCH');}\n`;
- const p=spawnSync(electron,['-'],{input:check+code,encoding:'utf8',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});assert.equal(p.status,0,p.stderr);assert.ok(!p.stderr,p.stderr);return p.stdout;
+ const pins=MIGRATION_COMPONENT_PINS[upstream.version];
+ if(!pins)throw Error('OFFICIAL_VERSION_MISMATCH');
+ for(const [file,hash] of Object.entries(pins)){
+  if(upstream.hashes[upstreamServer+file]!==hash)throw Error('OFFICIAL_HASH_MISMATCH');
+ }
+ const p=spawnSync(process.execPath,['--input-type=commonjs','-'],{input:code,encoding:'utf8'});assert.equal(p.status,0,p.stderr);assert.ok(!p.stderr,p.stderr);return p.stdout;
 }
 // Traditional SessionStart records written before d7b3cc3 (including clear history).
 async function traditionalSnapshot(dir,sessionId,previous){
@@ -40,7 +39,7 @@ async function fixture(){
  await atomicJson(path.join(registry,'bindings.json'),{v:1,bindings:{'term-1':{agentId:'agent-1',acpSessionId:'terminal-acp-1',runId:reg.runId,archived:false}},history:[]});
  const q=new DeliveryQueue({directory:registry,terminalId:'term-1',runId:reg.runId,inspect:()=>{throw Error('must not inspect')},write:()=>{throw Error('must not write terminal')},emit:()=>{}});
  q.state.entries=[{id:'message-1',state:'delivered',sessionId:'claude-1',body:'BODY-SENTINEL',display:'BODY-SENTINEL',finishedAt:Date.now()}];q.state.recordMap={'record-1':'message-1'};q.save();q.saveArchive();await q.close();
- officialRun(`(async()=>{const fs=require('fs');const {AgentStorage}=await import(${JSON.stringify(official+'agent-storage.js')});const {InMemoryAgentTimelineStore}=await import(${JSON.stringify(official+'agent-timeline-store.js')});const logger={child(){return this},error(){},warn(){}};const storage=new AgentStorage(${JSON.stringify(agents)},logger);await storage.initialize();await storage.upsert({id:'agent-1',provider:'terminal-claude',cwd:${JSON.stringify(dir)},workspaceId:'ws-1',createdAt:'2026-11-11T00:00:00Z',updatedAt:'2026-11-11T00:00:00Z',title:'BODY-SENTINEL',labels:{test:'kept'},metadata:{arbitrary:{keep:1}},lastStatus:'idle',resumeOnStartup:true,config:{model:'readonly'},launchEnv:{TOKEN:'SECRET-SENTINEL'},persistence:{provider:'terminal-claude',sessionId:'terminal-acp-1',nativeHandle:{keep:true},metadata:{custom:{keep:2}}},unknownFutureField:{keep:3}});await storage.flush();const timeline=new InMemoryAgentTimelineStore();timeline.initialize('agent-1');timeline.append('agent-1',{type:'user_message',text:'BODY-SENTINEL',clientMessageId:'message-1'});fs.writeFileSync(${JSON.stringify(path.join(dir,'timelines/agent-1.json'))},JSON.stringify(timeline.getRows('agent-1')));})().catch(e=>{console.error(e);process.exitCode=1});`);
+ officialRun(`(async()=>{const fs=require('fs');const {AgentStorage}=await import(${JSON.stringify(official('agent-storage.js'))});const {InMemoryAgentTimelineStore}=await import(${JSON.stringify(official('agent-timeline-store.js'))});const logger={child(){return this},error(){},warn(){}};const storage=new AgentStorage(${JSON.stringify(agents)},logger);await storage.initialize();await storage.upsert({id:'agent-1',provider:'terminal-claude',cwd:${JSON.stringify(dir)},workspaceId:'ws-1',createdAt:'2026-11-11T00:00:00Z',updatedAt:'2026-11-11T00:00:00Z',title:'BODY-SENTINEL',labels:{test:'kept'},metadata:{arbitrary:{keep:1}},lastStatus:'idle',resumeOnStartup:true,config:{model:'readonly'},launchEnv:{TOKEN:'SECRET-SENTINEL'},persistence:{provider:'terminal-claude',sessionId:'terminal-acp-1',nativeHandle:{keep:true},metadata:{custom:{keep:2}}},unknownFutureField:{keep:3}});await storage.flush();const timeline=new InMemoryAgentTimelineStore();timeline.initialize('agent-1');timeline.append('agent-1',{type:'user_message',text:'BODY-SENTINEL',clientMessageId:'message-1'});fs.writeFileSync(${JSON.stringify(path.join(dir,'timelines/agent-1.json'))},JSON.stringify(timeline.getRows('agent-1')));})().catch(e=>{console.error(e);process.exitCode=1});`);
  const put=(ref,v)=>{fs.mkdirSync(path.dirname(path.join(dir,ref)),{recursive:true});fs.writeFileSync(path.join(dir,ref),JSON.stringify(v));};
  put('snapshot.json',{v:1,productVersion:'0.16.0-beta.1',registry:'registry',agents:'agents',timelines:{'agent-1':'timelines/agent-1.json'},transcriptMap:{}});
  put('candidate.json',{synthetic:true});put('version.json',{version:'0.16.0-beta.1'});put('config.json',{providerId:'terminal-claude',persistenceVersion:1,sessionKey:'sessionId',handleMode:'plugin-id',targetPaseoVersion:'0.16.0-beta.1'});
@@ -63,7 +62,7 @@ test('patch keeps all other raw fields, including unknown fields, through offici
  assert.deepEqual(next.persistence.nativeHandle,raw.persistence.nativeHandle);assert.deepEqual(next.persistence.metadata.custom,raw.persistence.metadata.custom);
  const restore=structuredClone(next);restore.persistence.sessionId=raw.persistence.sessionId;delete restore.persistence.metadata.pluginProviderPersistence;assert.deepEqual(restore,raw);
  const copy=path.join(f.dir,'rehearsal-agents');
- officialRun(`(async()=>{const fs=require('fs');const {AgentStorage,parseStoredAgentRecord}=await import(${JSON.stringify(official+'agent-storage.js')});if(parseStoredAgentRecord(${JSON.stringify(next)}).unknownFutureField!==undefined)throw Error('Unknown-field stripping contract changed');const logger={child(){return this},error(){},warn(){}};const s=new AgentStorage(${JSON.stringify(copy)},logger);await s.initialize();await s.upsert(${JSON.stringify(next)});await s.flush();})().catch(e=>{console.error(e);process.exitCode=1});`);
+ officialRun(`(async()=>{const fs=require('fs');const {AgentStorage,parseStoredAgentRecord}=await import(${JSON.stringify(official('agent-storage.js'))});if(parseStoredAgentRecord(${JSON.stringify(next)}).unknownFutureField!==undefined)throw Error('Unknown-field stripping contract changed');const logger={child(){return this},error(){},warn(){}};const s=new AgentStorage(${JSON.stringify(copy)},logger);await s.initialize();await s.upsert(${JSON.stringify(next)});await s.flush();})().catch(e=>{console.error(e);process.exitCode=1});`);
  const file=fs.readdirSync(copy,{recursive:true}).find(n=>n.endsWith('agent-1.json'));assert.deepEqual(JSON.parse(fs.readFileSync(path.join(copy,file))),next);
 });
 for(const [name,change,code] of [
@@ -160,7 +159,7 @@ test('authorized 0.17.3 snapshot version is supported explicitly',async()=>{
  assert.equal(result.actualPaseoVersion,version);
 });
 test('component version table is exact, immutable and retains beta.1 pins',async()=>{
- const {MIGRATION_COMPONENT_PINS:pins}=await import('../stage/terminal-chat/native-migration-export.mjs');assert.deepEqual(Object.keys(pins),['0.16.0-beta.1','0.16.0-beta.2','0.16.1','0.16.2','0.17.3']);
+ const {MIGRATION_COMPONENT_PINS:pins}=await import('../stage/terminal-chat/native-migration-export.mjs');assert.deepEqual(Object.keys(pins),['0.16.0-beta.1','0.16.0-beta.2','0.16.1','0.16.2','0.17.3','0.17.4']);
  assert.equal(pins['0.16.0-beta.1']['dist/server/server/agent/agent-storage.js'],'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6');assert.equal(Object.keys(pins['0.16.0-beta.2']).length,3);assert.equal(Object.keys(pins['0.16.1']).length,3);assert.equal(pins['0.16.1']['dist/server/server/agent/agent-storage.js'],'f4c6b4e0acdeb060c1b183a2f853c7e06c9a51d2cfcb3d7fe1d09cfd7e5a7ab6');assert.deepEqual(pins['0.16.2'],pins['0.16.1']);assert.equal(pins['0.16.0-beta.3'],undefined);assert.ok(Object.isFrozen(pins)&&Object.values(pins).every(Object.isFrozen));
 });
 test('provider turn review identifies present nativeHandle including null without disclosing values',async()=>{

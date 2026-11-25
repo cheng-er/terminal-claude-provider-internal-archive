@@ -188,9 +188,10 @@ test('the root provider terminates its real bridge and grandchild after the grac
   for(const pid of pids)assert.equal(process.kill(pid,0),true);
   const work=c.send({type:'session.close',sessionId:'sid',requestId:'close'});
   await flush();t.mock.timers.tick(10000);
-  for(let i=0;i<100&&!events.length;i++)await pause(25);
-  assert.equal(events[0]?.error.code,'DIRECT_MCP_BRIDGE_CLOSE_FAILED');
   await work;
+  const failures=events.filter(event=>event.requestId==='close'&&event.type==='request.failed');
+  assert.equal(failures.length,1);
+  assert.equal(failures[0].error.code,'DIRECT_MCP_BRIDGE_CLOSE_FAILED');
   for(const pid of pids)assert.throws(()=>process.kill(pid,0),{code:'ESRCH'});
   pids=[];
 });

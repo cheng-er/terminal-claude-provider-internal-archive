@@ -12,7 +12,7 @@ export const artifactRoot = path.join(import.meta.dirname, 'sdk');
 export const manifestFile = path.join(artifactRoot, 'manifest.json');
 const lockFile = path.join(import.meta.dirname, 'package-lock.json');
 
-export const ARTIFACT_MANIFEST_ANCHOR = '58e9bc386414ddafd8286b6d6ad3b23c3177bc8decf8b78919c910e62695f434';
+export const ARTIFACT_MANIFEST_ANCHOR = '437e2ff8221ce6389b50c4d56e5cace71ac85bf74c5a960cb968ff8e592a386b';
 
 let cached;
 
