@@ -24,10 +24,11 @@ const reasons = {
   PROVIDER_UNAVAILABLE: "终端 Claude 的运行文件或目录不可用",
 };
 
-export function OverviewWarningHelp({theme, version, messages, title: heading, onSwitchTab}: Pick<PageProps, "theme" | "onSwitchTab"> & {
+export function OverviewWarningHelp({theme, version, messages, title: heading, reason, onSwitchTab}: Pick<PageProps, "theme" | "onSwitchTab"> & {
   version: string | null;
   messages: readonly string[];
   title?: string;
+  reason?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const {foreground, border, surface1} = theme.colors;
@@ -41,6 +42,7 @@ export function OverviewWarningHelp({theme, version, messages, title: heading, o
     {open ? <Modal title={title} open={open} onOpenChange={setOpen}>
       <Modal.Content>
         {version ? <Text style={{color: foreground}}>终端 Claude 还没在这个版本上测试过。目前能用；如果用着出问题，先在「版本与备份」里看怎么恢复。</Text> : <>
+          {reason ? <Text style={{color: foreground}}>{reason}</Text> : null}
           {messages.map(message => <Text key={message} style={{color: foreground}}>{message}</Text>)}
           <Text style={{color: foreground}}>如果一直这样，可以在「版本与备份」里看怎么恢复。</Text>
         </>}
@@ -62,11 +64,12 @@ function OverviewWarning({data, theme, onSwitchTab}: Pick<PageProps, "data" | "t
   const version = status === "attention" ? data?.paseo.version ?? null : null;
   const messages = data ? data.reasons.flatMap(reason => reason === "PASEO_UNTESTED" ? [] : [reasons[reason]]) : ["读取运行情况失败，请重新检查。"];
   const title = version ? "Paseo 自动升级到了 " + version : status === "attention" ? "无法读取 Paseo 版本" : "终端 Claude 暂时用不了";
+  const reason = data && data.paseo.version === null && data.reasons.includes("PASEO_UNTESTED") ? "读不到 Paseo 的版本号，没法确认这个版本测试过，目前能用。" : null;
   return <View style={{borderWidth: 1, borderColor: theme.colors.border, backgroundColor: backgrounds[status], borderRadius: 12, padding: 16, gap: 6}}>
     <Text style={{color: colors[status], fontWeight: "600"}}>{title}</Text>
-    {version ? <Text style={{color: colors.attention}}>这个版本还没测试过，目前能用。</Text> : null}
+    {version ? <Text style={{color: colors.attention}}>这个版本还没测试过，目前能用。</Text> : reason ? <Text style={{color: colors.attention}}>{reason}</Text> : null}
     {messages.map(message => <Text key={message} style={{color: colors.unavailable}}>{message}</Text>)}
-    <OverviewWarningHelp theme={theme} version={version} messages={messages} title={title} onSwitchTab={onSwitchTab}/>
+    <OverviewWarningHelp theme={theme} version={version} messages={messages} title={title} reason={reason} onSwitchTab={onSwitchTab}/>
   </View>;
 }
 

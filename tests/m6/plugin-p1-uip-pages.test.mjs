@@ -84,6 +84,7 @@ function sessionsTab(items, filter) {
 }
 
 const now = new Date(2026, 10, 24, 12, 0).getTime();
+const untestedReason = '读不到 Paseo 的版本号，没法确认这个版本测试过，目前能用。';
 const overview = {
   status: 'ok', reasons: [],
   plugin: {commit: null, installedAt: now},
@@ -109,13 +110,52 @@ test('UIP-2 后台服务持续时间按分钟小时天显示，零级省略且�
 
 test('UIP-3 概览仅有未测试提醒且版本缺失时，查看办法弹窗沿用提醒条标题', () => {
   const screen = adminScreen({...overview, status: 'attention', reasons: ['PASEO_UNTESTED'], paseo: {version: null, tested: false}}, {now});
-  assert.ok(screen.show().includes('无法读取 Paseo 版本'));
+  const bar = screen.show().filter(item => typeof item === 'string');
   const modal = screen.click('查看办法').find(item => item.open === true && typeof item.title === 'string');
   assert.ok(modal);
-  assert.equal(modal.title, '无法读取 Paseo 版本');
   const texts = all(modal).filter(item => typeof item === 'string');
-  assert.ok(!texts.includes('终端 Claude 暂时用不了'));
-  assert.ok(texts.includes('如果一直这样，可以在「版本与备份」里看怎么恢复。'));
+  const tail = '如果一直这样，可以在「版本与备份」里看怎么恢复。';
+  assert.deepEqual({
+    barReasonCount: bar.filter(item => item === untestedReason).length,
+    barOrder: bar.includes(untestedReason) && bar.indexOf('无法读取 Paseo 版本') < bar.indexOf(untestedReason),
+    modalTitle: modal.title,
+    modalReasonCount: texts.filter(item => item === untestedReason).length,
+    modalOrder: texts.includes(untestedReason) && texts.indexOf(untestedReason) < texts.indexOf(tail),
+    oldTitleInModal: texts.includes('终端 Claude 暂时用不了'),
+  }, {
+    barReasonCount: 1,
+    barOrder: true,
+    modalTitle: '无法读取 Paseo 版本',
+    modalReasonCount: 1,
+    modalOrder: true,
+    oldTitleInModal: false,
+  });
+});
+
+test('UIP-3b 未测试提醒叠加其他原因且版本缺失时原因在前并保持两端一致', () => {
+  const screen = adminScreen({...overview, status: 'unavailable', reasons: ['PASEO_UNTESTED', 'SERVICE_DOWN'],
+    paseo: {version: null, tested: false}, service: {running: false, since: null}}, {now});
+  const bar = screen.show().filter(item => typeof item === 'string');
+  const modal = screen.click('查看办法').find(item => item.open === true && typeof item.title === 'string');
+  assert.ok(modal);
+  const texts = all(modal).filter(item => typeof item === 'string');
+  const other = '后台服务没有运行';
+  const tail = '如果一直这样，可以在「版本与备份」里看怎么恢复。';
+  assert.deepEqual({
+    barTitle: '终端 Claude 暂时用不了',
+    barOrder: bar.includes(untestedReason) && bar.includes(other) &&
+      bar.indexOf('终端 Claude 暂时用不了') < bar.indexOf(untestedReason) && bar.indexOf(untestedReason) < bar.indexOf(other),
+    modalTitle: modal.title,
+    modalReasonCount: texts.filter(item => item === untestedReason).length,
+    modalOrder: texts.includes(untestedReason) && texts.indexOf(untestedReason) < texts.indexOf(other) &&
+      texts.indexOf(other) < texts.indexOf(tail),
+  }, {
+    barTitle: '终端 Claude 暂时用不了',
+    barOrder: true,
+    modalTitle: '终端 Claude 暂时用不了',
+    modalReasonCount: 1,
+    modalOrder: true,
+  });
 });
 
 test('UIP-4 首次安装记录有提交号时按更新记录同样样式显示七位', () => {
