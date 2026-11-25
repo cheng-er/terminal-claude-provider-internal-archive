@@ -13,7 +13,7 @@
     "claude-version.mjs": "cb6acb0767c12ab37bba982308433f47d11aeb52",
     "client/admin-icon.ts": "57f42b94d656b56fa8525529b2e3a07f803fbf38",
     "client/admin-screen.tsx": "5158ac48373cec625aedb4d68b8aa4082662567d",
-    "client/cleanup-tab.tsx": "9f5ab97318d1df189a83a8954dfb9c97b44fd2c3",
+    "client/cleanup-tab.tsx": "33433066de36486debb285a483488412802497de",
     "client/sessions-tab.tsx": "56c59f9e1344288db5f0035634bbafbb3e53a81e",
     "client/settings-screen.tsx": "79c94142ed48a64419c4a7e4573eba3ed47c9903",
     "client/versions-tab.tsx": "f4afd1af57f8f21b60d2f94212d4e72202a844d0",
