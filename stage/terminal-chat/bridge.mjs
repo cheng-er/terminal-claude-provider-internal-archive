@@ -167,7 +167,7 @@ function answerPermission(params){
 let boundOptions,interactions,commands,boundAgentId,pendingTitle,titleSync,titleUpdating=false;
 function flushTitle(){if(!pendingTitle||titleUpdating||!terminalClient||!boundAgentId||!titleSync)return;const title=pendingTitle,agentId=boundAgentId,client=terminalClient,sync=titleSync;titleUpdating=true;void sync.apply(client,title).then(applied=>{if(applied!==false&&boundAgentId===agentId&&pendingTitle===title)pendingTitle=null;}).catch(e=>log('title-update-error',{error:String(e)})).finally(()=>titleUpdating=false);}
 const transcriptReader=()=>new TranscriptReader({window:Infinity,getModel:()=>boundOptions?.model});
-let sessionId, hub, barrier, delivery, activity, streaming, terminalClient, reader=transcriptReader(), childReader=new SubagentReader(), normalizer=new Normalizer(), version=0, registration, warning,clearPending=false;
+let sessionId, hub, barrier, delivery, activity, streaming, terminalClient, reader=transcriptReader(), childReader=new SubagentReader(), normalizer=new Normalizer(), version=0, registration, warning,clearPending=false,projectedSid=null;
 const outputs=new Map(),inputs=new Map(),sentTools=new Set(),messageIds=new Map();
 const localOutputs=new Map(),localOutputSent=new Set();
 const localOutputChoices=directory?new LocalOutputChoices({directory}):null;
@@ -305,12 +305,16 @@ async function refresh({readOnly=false}={}){
  }
 }
 async function bind(sid){
- if(sessionId!==sid)interactionCompletions.clear();
+ const preserve=sid===sessionId&&projectedSid===sid;
+ if(!preserve&&sessionId!==sid)interactionCompletions.clear();
  interactions?.close();interactions=null;closePermissionRun();
+ if(preserve)for(const item of deferredTools.values())emitUpdate(item);
  deferredTools.clear();streaming=null;replaying=false;replayingCards=false;replaySeen=new Set();replayPending=[];replayInteractionUpdates=[];replayProjectedInteractions.clear();
  await activity?.close();activity=null;
  await delivery?.close();await terminalClient?.close();terminalClient=null;
- await hub?.close();await barrier?.close();await reader.close();await childReader.close();reader=transcriptReader();normalizer=new Normalizer();version=0;for(const item of localOutputs.values())clearTimeout(item.timer);localOutputs.clear();localOutputSent.clear();sentTools.clear();outputs.clear();inputs.clear();messageIds.clear();exitPlans.clear();registration=null;warning=null;clearPending=false;
+ await hub?.close();await barrier?.close();
+ if(!preserve){await reader.close();await childReader.close();reader=transcriptReader();normalizer=new Normalizer();version=0;for(const item of localOutputs.values())clearTimeout(item.timer);localOutputs.clear();localOutputSent.clear();sentTools.clear();outputs.clear();inputs.clear();messageIds.clear();exitPlans.clear();}
+ registration=null;warning=null;clearPending=false;
  sessionId=sid;
  pendingTitle=null;boundAgentId=null;titleSync=null;
  if(!await connectRun(sid))return;
@@ -337,6 +341,7 @@ async function bind(sid){
  delivery.kick();
  hub=new ChangeHub(refresh,{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});hub.watch([directory]);hub.start();
  update(commands.update);
+ projectedSid=sid;
 }
 async function connectRun(sid){
  let valid=false;
