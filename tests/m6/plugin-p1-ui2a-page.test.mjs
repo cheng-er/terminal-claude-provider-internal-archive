@@ -8,11 +8,20 @@ const require = createRequire(new URL('../../deploy/plugin-p1/package.json', imp
 const ts = require('typescript');
 const product = new URL('../../stage/terminal-chat/', import.meta.url);
 
-function page({items, cleanup, navigation, now, blockedIds = []}) {
-  const source = readFileSync(new URL('client/sessions-tab.tsx', product), 'utf8');
+function load(file, dependencies) {
+  const source = readFileSync(new URL(file, product), 'utf8');
   const code = ts.transpileModule(source, {compilerOptions:{
     module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.ReactJSX,
   }}).outputText;
+  const exports = {};
+  vm.runInThisContext('(function(exports,require){' + code + '\n})')(exports, name => {
+    assert.ok(Object.hasOwn(dependencies, name), name);
+    return dependencies[name];
+  });
+  return exports.default;
+}
+
+function page({items, hasCleanupTab = false, onSwitchTab = () => {}, navigation, now, blockedIds = []}) {
   const calls = [];
   const state = [];
   const effects = [];
@@ -44,15 +53,11 @@ function page({items, cleanup, navigation, now, blockedIds = []}) {
     '@getpaseo/plugin/client':{useRpc:rpc => ({list:read, archive, blockers})[rpc]},
     '../shared/sessions-contract':{sessionsListRpc:'list',sessionsArchiveRpc:'archive',sessionsArchiveBlockersRpc:'blockers'},
   };
-  const exports = {};
-  vm.runInThisContext('(function(exports,require){' + code + '\n})')(exports, name => {
-    assert.ok(Object.hasOwn(dependencies, name), name);
-    return dependencies[name];
-  });
-  const props = {theme:{colors:{}},layout:{compact:false},now,openCleanup:cleanup,navigation};
+  const component = load('client/sessions-tab.tsx', dependencies);
+  const props = {theme:{colors:{}},layout:{compact:false},now,hasCleanupTab,onSwitchTab,navigation};
   function render() {
     index = 0;
-    const tree = exports.default(props);
+    const tree = component(props);
     const flatten = node => Array.isArray(node) ? node.flatMap(flatten)
       : node && typeof node === 'object' ? [node, ...flatten(node.children)] : [node];
     const nodes = flatten(tree);
@@ -80,7 +85,8 @@ const button = (rendered, name) => rendered.buttons.find(node => node.accessibil
 
 test('三个筛选显示计数，打开只传现有引用，清理入口依赖宿主页签', async () => {
   const opened = [], selected = [];
-  const view = page({items, now, navigation:{openAgent:ref => opened.push(ref)}});
+  const onSwitchTab = id => selected.push(id);
+  const view = page({items, now, navigation:{openAgent:ref => opened.push(ref)}, onSwitchTab});
   await view.mount();
   const full = view.render();
   assert.match(full.text, /全部 4.*运行中 2.*有问题 2/);
@@ -96,10 +102,55 @@ test('三个筛选显示计数，打开只传现有引用，清理入口依赖�
   button(view.render(), '有问题 2').onPress();
   assert.doesNotMatch(view.render().text, /正在处理|引用缺失/);
   assert.match(view.render().text, /昨日启动.*原会话已不在/);
-  const linked = page({items, now, cleanup:() => selected.push('cleanup')});
+  const linked = page({items, now, hasCleanupTab:true, onSwitchTab});
   await linked.mount();
   button(linked.render(), '去清理').onPress();
   assert.deepEqual(selected, ['cleanup']);
+});
+
+test('管理页向组件提供统一切页回调，仅切换到已注册页签', () => {
+  let active = 'sessions';
+  let stateSlot;
+  let currentPage;
+  let currentProps;
+  const capture = page => props => {
+    currentPage = page;
+    currentProps = props;
+    return null;
+  };
+  const jsx = (type, props) => typeof type === 'function' ? type(props) : props.children;
+  const admin = load('client/admin-screen.tsx', {
+    react:{
+      useState(initial) {
+        if (stateSlot++ === 0) return [active, value => {active = value;}];
+        return [typeof initial === 'function' ? initial() : initial, () => {}];
+      },
+      useEffect() {},
+      useRef:current => ({current}),
+      useCallback:callback => callback,
+    },
+    'react/jsx-runtime':{jsx,jsxs:jsx},
+    'react-native':{},
+    '@getpaseo/plugin/client':{useRpc:() => () => {}},
+    '../shared/admin-contract':{},
+    './admin-icon':{},
+    './sessions-tab':{default:capture('sessions')},
+    './settings-screen':{default:capture('settings')},
+  });
+  const render = () => {
+    stateSlot = 0;
+    admin({theme:{colors:{}},layout:{compact:true}});
+  };
+  render();
+  assert.equal(currentPage, 'sessions');
+  assert.equal(currentProps.hasCleanupTab, false);
+  currentProps.onSwitchTab('unknown');
+  render();
+  assert.equal(currentPage, 'sessions');
+  currentProps.onSwitchTab('settings');
+  render();
+  assert.equal(currentPage, 'settings');
+  assert.equal(typeof currentProps.onSwitchTab, 'function');
 });
 
 test('归档先确认，取消不发请求，成功后刷新列表', async () => {
