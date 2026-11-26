@@ -270,3 +270,18 @@ test('R2 返回失败或抛错后解除在途状态并保留提示', async t => 
     assert.deepEqual(h.calls.at(-1),['preview',{refresh:true}]);
   }
 });
+
+test('R3 首批 500 后刷新并可用新预览清理剩余一项', async t => {
+  const remainder = preview(1,'b');
+  const h = harness(t, {previews:[preview(501),remainder,preview(0)], applyReply:{ok:true,cleanedCount:1,skipped:[]}});
+  apply(h, await open(h), 501);
+  await tick();
+  let page = h.render();
+  assert.ok(page.button('清理选中的 1 项'));
+  apply(h, page, 1);
+  await tick();
+  const calls = h.calls.filter(call => call[0] === 'apply');
+  assert.equal(calls.length,2);
+  assert.equal(calls[0][1].selectedKeys.length,500);
+  assert.deepEqual(calls[1][1],{reviewHash:'b'.repeat(64),selectedKeys:[remainder.groups[0].items[0].key]});
+});
