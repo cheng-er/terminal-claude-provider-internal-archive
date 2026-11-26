@@ -127,7 +127,7 @@ const acpFrame=message=>JSON.stringify(message).replaceAll('\u2028','\\u2028').r
 const send=(ctx,message,callback)=>{
  const unanswered=ctx.requests?.unanswered;
  if((ctx!==currentSession||ctx.retired)&&!(staleReply(message)&&unanswered?.has(message.id))){callback?.(Error('STALE_SESSION'));return;}
- if(message.method===undefined)unanswered?.delete(message.id);
+ if(message.method===undefined&&unanswered?.delete(message.id))ctx.requests.held?.get(message.id)?.answered();
  if(message.id===ctx.nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))ctx.nativeTextPromptId=null;
  process.stdout.write(acpFrame(message),callback);
  if(!callback)log('out',acpSummary(message));
@@ -611,6 +611,7 @@ function selectRun(ctx,binding){
   next.requests=ctx.requests;
   ctx.successor=next;
   ctx=switchSession(ctx,next);
+  for(const record of ctx.requests.held?.values()??[])if(record.owner.retired)record.retire();
  }
  ctx.terminalId=terminalId;ctx.runId=runId;ctx.regFile=registrationPath(directory,terminalId,runId);ctx.boundOptions=effectiveOptions;
  return ctx;
@@ -831,7 +832,9 @@ function openSessionContext(ctx,sid,fresh){
  enableProcessLog(ctx);
  if(ctx.sessionId!==sid){
   currentPrompt?.controller.abort();currentPrompt=null;
+  const old=ctx;
   ctx=switchSession(ctx,makeSession(sid));
+  for(const record of old.requests.held?.values()??[])if(record.owner.retired)record.retire();
   ctx.freshCommands=fresh;
  }
  return ctx;
@@ -851,8 +854,29 @@ function dispatchSessionRequest(ctx,m,p,receivedCancelEpoch){
 }
 function answerStale(ctx,lane,m){
  const latest=promptRun(ctx);
- if(latest.retired&&lane.unanswered.has(m.id))send(latest,staleAnswer(m.id));
+ if(lane.held?.has(m.id))return;
+ if((latest.retired||ctx.retired)&&lane.unanswered.has(m.id))send(latest,staleAnswer(m.id));
  lane.unanswered.delete(m.id);
+}
+function holdAnswer(ctx,id){
+ const lane=ctx.requests,activity=ctx.activity,{promise,resolve}=Promise.withResolvers();
+ if(!lane.unanswered.has(id))return;
+ const record={owner:ctx,activity,answered(){if(lane.held.get(id)===record)lane.held.delete(id);resolve();},retire(){if(lane.unanswered.has(id))send(ctx,staleAnswer(id));record.answered();}};
+ (lane.held??=new Map()).set(id,record);
+ const settled=promise.finally(()=>acceptedRequests.delete(settled));
+ acceptedRequests.add(settled);
+ if(transportClosed)releaseHeld(id,record);
+}
+function releaseHeld(id,record){if(record.activity.release?.(id)===false)result(record.owner,id,{stopReason:'cancelled'});}
+function acceptCancel(message){
+ const ctx=currentSession,lane=ctx.requests,id=message.id;
+ if(id!==undefined)lane.unanswered.add(id);
+ const settled=fastCancel(message).then(()=>{
+  if(id===undefined)return;
+  if(ctx.retired&&lane.unanswered.has(id))send(ctx,staleAnswer(id));
+  lane.unanswered.delete(id);
+ }).finally(()=>acceptedRequests.delete(settled));
+ acceptedRequests.add(settled);
 }
 const acceptedRequests=new Set();
 async function settleAcceptedRequests(){
@@ -968,7 +992,7 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
        if(!attachmentPaths.length&&!body.trim()){result(ctx,m.id,{stopReason:'end_turn'});return;}
       }catch(error){ctx=promptRun(ctx);text(ctx,'image-error-'+randomUUID(),'图片未发送：'+error.message);result(ctx,m.id,{stopReason:'end_turn'});return;}
      }
-     throwIfCancelled(signal);if(ctx.retired)return;const notice=forwardNotice(body);if(notice)text(ctx,'command-forward-'+randomUUID(),notice);const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);ctx.activity.open(m.id,entries);
+     throwIfCancelled(signal);if(ctx.retired)return;const notice=forwardNotice(body);if(notice)text(ctx,'command-forward-'+randomUUID(),notice);const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);ctx.activity.open(m.id,entries);holdAnswer(ctx,m.id);
     }
    }
    else if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Unsupported ACP method'}});
@@ -986,7 +1010,7 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
 }
 if(process.argv.includes('--terminal-chat-read-catalog'))result(currentSession,'catalog',providerCatalog());
 else readline.createInterface({input:process.stdin}).on('line',line=>{
- try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){void fastCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
+ try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){acceptCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
  const receivedCancelEpoch=cancelEpoch;
  queue=queue.then(async()=>{
   let ctx=currentSession,m;
@@ -1005,7 +1029,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    await dispatchSessionRequest(ctx,m,p,receivedCancelEpoch);
   }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
  });
-}).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);await queue;await settleAcceptedRequests();
+}).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();for(const [id,record] of currentSession.requests.held??[])releaseHeld(id,record);clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);await queue;await settleAcceptedRequests();
  const {managed,activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
  let closeCode=0;
  try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}

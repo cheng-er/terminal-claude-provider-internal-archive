@@ -33,6 +33,7 @@ export class Activity{
   }
   if(entries.length&&entries.every(e=>['expired','unverified','cancelled'].includes(e.state))){if(this.formal)this.failActive('DeliveryUnconfirmed','消息投递未确认');else this.finish('end_turn');}
  }
+ release(id){const a=this.active;if(a?.id!==id)return false;this.active=null;this.result(id,'cancelled');this.log('foreground-finished',{id,stopReason:'cancelled',reason:'transport-closed'});return true;}
  failActive(type,message){const a=this.active;if(!a)return;this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type,message});}
  async cancel(){
   if(this.formal)return this.confirmedCancel();
