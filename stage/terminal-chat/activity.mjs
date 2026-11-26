@@ -6,8 +6,10 @@ export class Activity{
  constructor({queue,result,fail,emit,log=()=>{},now=Date.now,windowMs=600,maxMs=21600000,pollMs=1000,fallbackMs=30000,formal=false,lifecycle=()=>{},stopTimeoutMs=10000}){Object.assign(this,{queue,result,fail,emit,log,now,windowMs,maxMs,pollMs,fallbackMs,formal,lifecycle,stopTimeoutMs});this.active=null;this.external=null;this.closed=false;this.pendingIds=new Set();this.transferred=new Set();}
  pending(id){return this.pendingIds.has(id);}
  transferredId(id){return this.transferred.has(id);}
+ releasedId(id){return !!this.released?.entries.includes(id);}
  open(id,entries){
   this.pendingTerminalHook=null;
+  if(this.released){const released=this.released;this.released=null;this.queue.closeCards?.(released.entries);}
   clearTimeout(this.cancelTimer);this.cancelTimer=null;
   if(this.active)this.finish('cancelled','前台轮次已被替换');
   this.endExternal('前台对话接续');
@@ -26,6 +28,8 @@ export class Activity{
  }
  finish(stopReason='end_turn',reason=''){const a=this.active;if(!a||this.finishing)return;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.pendingIds.clear();this.transferred.clear();this.queue.resumeQueue?.();if(reason)this.emit({sessionUpdate:'agent_message_chunk',messageId:'turn-end-'+randomUUID(),content:{type:'text',text:reason}});this.result(a.id,stopReason);this.log('foreground-finished',{id:a.id,stopReason,reason});}finally{this.finishing=false;}}
  checkDelivery(){
+  const released=this.released,settled=released&&this.queue.state.entries.filter(e=>released.entries.includes(e.id));
+  if(settled?.length&&settled.every(e=>['expired','unverified','cancelled'].includes(e.state))){this.released=null;this.queue.closeCards?.(released.entries);}
   if(!this.active||this.cancelling)return;
   const entries=this.queue.state.entries.filter(e=>this.active.entries.includes(e.id));
   if(this.pendingTerminalHook&&entries.some(e=>e.state==='delivered')){
@@ -33,7 +37,7 @@ export class Activity{
   }
   if(entries.length&&entries.every(e=>['expired','unverified','cancelled'].includes(e.state))){if(this.formal)this.failActive('DeliveryUnconfirmed','消息投递未确认');else this.finish('end_turn');}
  }
- release(id){const a=this.active;if(a?.id!==id)return false;this.active=null;this.result(id,'cancelled');this.log('foreground-finished',{id,stopReason:'cancelled',reason:'transport-closed'});return true;}
+ release(id){const a=this.active;if(a?.id!==id)return false;this.active=null;this.released=a;this.result(id,'cancelled');this.log('foreground-finished',{id,stopReason:'cancelled',reason:'transport-closed'});return true;}
  failActive(type,message){const a=this.active;if(!a)return;this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type,message});}
  async cancel(){
   if(this.formal)return this.confirmedCancel();

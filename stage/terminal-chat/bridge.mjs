@@ -202,7 +202,7 @@ function replayBefore(ctx,at){
  while(ctx.replayPending.length&&ctx.replayPending[0].createdAt<=t){const entry=ctx.replayPending.shift();replayCompletionsBefore(ctx,entry.createdAt);replayDelivery(ctx,entry);}
  replayCompletionsBefore(ctx,t);
 }
-const deliveryUpdate=(ctx,u)=>{if(!ctx.replayingCards&&!u.rawInput?.compaction&&!u.rawInput?.reconciled&&!u.rawInput?.claudeQueued&&u.sessionUpdate==='tool_call_update'&&!ctx.activity?.active?.entries.includes(u.rawInput?.messageId)&&!ctx.activity?.pending(u.rawInput?.messageId)&&!ctx.activity?.transferredId(u.rawInput?.messageId))return;forward(ctx,u);ctx.activity?.checkDelivery();};
+const deliveryUpdate=(ctx,u)=>{if(!ctx.replayingCards&&!u.rawInput?.compaction&&!u.rawInput?.reconciled&&!u.rawInput?.claudeQueued&&u.sessionUpdate==='tool_call_update'&&!ctx.activity?.active?.entries.includes(u.rawInput?.messageId)&&!ctx.activity?.pending(u.rawInput?.messageId)&&!ctx.activity?.transferredId(u.rawInput?.messageId)&&!ctx.activity?.releasedId(u.rawInput?.messageId))return;forward(ctx,u);ctx.activity?.checkDelivery();};
 const text=(ctx,messageId,value,user=false)=>update(ctx,{sessionUpdate:user?'user_message_chunk':'agent_message_chunk',messageId,content:{type:'text',text:value}});
 function publish(ctx){
  const delta=ctx.normalizer.delta(ctx.version);ctx.version=delta.version;
@@ -824,8 +824,8 @@ async function fastCancel(message){
   announceMcpWait(ctx,'停止');
   await ctx.activity?.cancel();
   if(ctx.retired)return;
-  if(message.id!==undefined)result(ctx,message.id,{});
- }catch(e){if(ctx.retired)return;log('cancel-error',{error:String(e)});if(message.id!==undefined)send(ctx,{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
+  if(ctx.requests.unanswered.has(message.id))result(ctx,message.id,{});
+ }catch(e){if(ctx.retired)return;log('cancel-error',{error:String(e)});if(ctx.requests.unanswered.has(message.id))send(ctx,{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
 }
 function openSessionContext(ctx,sid,fresh){
  ctx=promptRun(ctx);
@@ -858,25 +858,26 @@ function answerStale(ctx,lane,m){
  if((latest.retired||ctx.retired)&&lane.unanswered.has(m.id))send(latest,staleAnswer(m.id));
  lane.unanswered.delete(m.id);
 }
-function holdAnswer(ctx,id){
- const lane=ctx.requests,activity=ctx.activity,{promise,resolve}=Promise.withResolvers();
- if(!lane.unanswered.has(id))return;
- const record={owner:ctx,activity,answered(){if(lane.held.get(id)===record)lane.held.delete(id);resolve();},retire(){if(lane.unanswered.has(id))send(ctx,staleAnswer(id));record.answered();}};
+function oweAnswer(ctx,id,release){
+ const lane=ctx.requests,{promise,resolve}=Promise.withResolvers();
+ const record={owner:ctx,release,answered(){if(lane.held.get(id)===record)lane.held.delete(id);clearTimeout(record.timer);resolve();},retire(){if(lane.unanswered.has(id))send(ctx,staleAnswer(id));record.answered();}};
  (lane.held??=new Map()).set(id,record);
  const settled=promise.finally(()=>acceptedRequests.delete(settled));
  acceptedRequests.add(settled);
- if(transportClosed)releaseHeld(id,record);
+ return record;
 }
-function releaseHeld(id,record){if(record.activity.release?.(id)===false)result(record.owner,id,{stopReason:'cancelled'});}
+function holdAnswer(ctx,id){
+ const activity=ctx.activity;
+ if(!ctx.requests.unanswered.has(id))return;
+ const record=oweAnswer(ctx,id,()=>{if(activity.release?.(id)===false)result(ctx,id,{stopReason:'cancelled'});});
+ if(transportClosed)record.release();
+}
 function acceptCancel(message){
- const ctx=currentSession,lane=ctx.requests,id=message.id;
- if(id!==undefined)lane.unanswered.add(id);
- const settled=fastCancel(message).then(()=>{
-  if(id===undefined)return;
-  if(ctx.retired&&lane.unanswered.has(id))send(ctx,staleAnswer(id));
-  lane.unanswered.delete(id);
- }).finally(()=>acceptedRequests.delete(settled));
- acceptedRequests.add(settled);
+ const ctx=currentSession,lane=ctx.requests,id=message.id,limit=ctx.activity?.stopTimeoutMs;
+ if(id===undefined){void fastCancel(message);return;}
+ lane.unanswered.add(id);
+ const record=oweAnswer(ctx,id,()=>{if(limit!==undefined)record.timer=setTimeout(record.retire,limit);});
+ void fastCancel(message).then(()=>{if(ctx.retired)record.retire();lane.unanswered.delete(id);record.answered();});
 }
 const acceptedRequests=new Set();
 async function settleAcceptedRequests(){
@@ -1029,7 +1030,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    await dispatchSessionRequest(ctx,m,p,receivedCancelEpoch);
   }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
  });
-}).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();for(const [id,record] of currentSession.requests.held??[])releaseHeld(id,record);clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);await queue;await settleAcceptedRequests();
+}).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();for(const record of currentSession.requests.held?.values()??[])record.release();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);await queue;await settleAcceptedRequests();
  const {managed,activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
  let closeCode=0;
  try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
