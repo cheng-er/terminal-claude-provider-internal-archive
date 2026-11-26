@@ -283,7 +283,7 @@ async function refresh(ctx,{readOnly=false}={}){
    if(ctx.retired)return false;
    const switching=ctx.reader.current&&(ctx.reader.current.sessionId!==session.sessionId||ctx.reader.current.path!==session.transcriptPath);
    const polled=await pollReader(ctx,ctx.reader,{...session,userPromptSeen:session.userPromptSeen||(session.sessionId===reg.sessionId&&reg.userPromptSeen)});if(ctx.retired)return false;count+=polled.records.length;
-   if(!readOnly&&!polled.waiting&&!session.snapshotEmpty)await observeTranscript(directory,reg,session);
+   if(!readOnly&&!polled.waiting&&!session.snapshotEmpty)await observeTranscript(directory,reg,session,()=>!ctx.retired);
    if(ctx.retired)return false;
    // Auxiliary reads must never discard main records whose cursor advanced.
    let children;
@@ -320,8 +320,14 @@ async function refresh(ctx,{readOnly=false}={}){
 }
 function pollReader(ctx,target,session){
  const task=target.poll(session);
- ctx.readerTasks.set(target,task);
- return task.finally(()=>{if(!ctx.retired)ctx.readerTasks.delete(target);});
+ let tasks=ctx.readerTasks.get(target);
+ if(!tasks){tasks=new Set();ctx.readerTasks.set(target,tasks);}
+ tasks.add(task);
+ return task.finally(()=>{
+  if(ctx.retired)return;
+  tasks.delete(task);
+  if(!tasks.size)ctx.readerTasks.delete(target);
+ });
 }
 function registrationSessions(reg){
  return Array.isArray(reg?.sessions)?reg.sessions:reg?.sessionId&&reg.transcriptPath?[{sessionId:reg.sessionId,transcriptPath:reg.transcriptPath}]:[];
@@ -537,6 +543,7 @@ const makeManaged=()=>directory&&managedRuntime?new ManagedBridge({directory,run
 function makeSession(sessionId,managed=makeManaged()){
  const ctx={
   sessionId,managed,retired:false,bound:false,managedPolling:false,managedOpening:false,freshCommands:false,
+  sessionWork:Promise.resolve(),
   nativeTextPromptId:null,permissionReplies:new Map(),deferredTools:new Map(),
   childReader:new SubagentReader(),normalizer:new Normalizer(),version:0,readerTasks:new Map(),
   localOutputs:new Map(),localOutputSent:new Set(),sentTools:new Set(),outputs:new Map(),inputs:new Map(),messageIds:new Map(),exitPlans:new Map(),
@@ -556,8 +563,8 @@ function switchSession(ctx,next){
  ctx.retired=true;
  ctx.interactions?.close();
  for(const item of ctx.localOutputs.values())clearTimeout(item.timer);
- const close=async(value,task)=>{
-  try{if(task)await task.catch(()=>{});await value?.close();}
+ const close=async(value,tasks)=>{
+  try{if(tasks?.size)await Promise.allSettled(tasks);await value?.close();}
   catch(error){log('old-session-close-error',{error:String(error)});}
  };
  for(const value of [ctx.hub,ctx.activity,ctx.delivery,ctx.barrier,ctx.terminalClient,ctx.reader,ctx.childReader])void close(value,ctx.readerTasks.get(value));
@@ -631,7 +638,7 @@ async function replayManagedHistory(ctx,binding){
  await showMcpTimeouts(ctx,{replay:true});
 }
 async function replayLoadHistory(ctx,binding){
- if(ctx.retired)return;
+ if(ctx.retired||ctx.delivery)return;
  let restored=false;
  if(!ctx.reader.current&&ctx.cursorHandoff?.main&&ctx.projectedOwner?.sid===ctx.managed.sid&&ctx.projectedOwner.agentId===ctx.managed.intent?.agentId&&ctx.projectedOwner.terminalId===binding?.terminalId&&ctx.projectedOwner.runId===binding?.runId){
   try{
@@ -645,7 +652,7 @@ async function replayLoadHistory(ctx,binding){
    }
   }catch(error){if(ctx.retired)return;log('registration-read-error',{code:error.code??'INVALID_JSON'});}
  }
- if(!restored&&ctx.projectedOwner?.sid===ctx.managed.sid&&ctx.projectedOwner.agentId===ctx.managed.intent?.agentId&&(ctx.delivery||ctx.reader.current&&ctx.projectedOwner.terminalId===binding?.terminalId&&ctx.projectedOwner.runId===binding?.runId))return;
+ if(!restored&&ctx.projectedOwner?.sid===ctx.managed.sid&&ctx.projectedOwner.agentId===ctx.managed.intent?.agentId&&ctx.reader.current&&ctx.projectedOwner.terminalId===binding?.terminalId&&ctx.projectedOwner.runId===binding?.runId)return;
  if(!validRegistrationId(binding?.terminalId)||!validRegistrationId(binding?.runId))return;
  const candidate=registrationPath(directory,binding.terminalId,binding.runId);
  let ledger;
@@ -674,6 +681,11 @@ async function replayLoadHistory(ctx,binding){
   }
  }finally{if(!ctx.retired){ctx.replaying=false;ctx.replayingCards=false;ctx.readOnlyProjection=false;ctx.replayPending=[];({terminalId:ctx.terminalId,runId:ctx.runId,regFile:ctx.regFile,boundOptions:ctx.boundOptions,delivery:ctx.delivery}=previous);}}
 }
+function runSessionWork(ctx,work){
+ const task=ctx.sessionWork.then(()=>{if(!ctx.retired)return work();});
+ ctx.sessionWork=task.then(()=>{},()=>{});
+ return task;
+}
 async function pollManaged(ctx){
  if(transportClosed||ctx.retired||!ctx.managed?.sid||ctx.managed.unbound||!ctx.managed.intent?.agentId||ctx.managedPolling||ctx.managedOpening)return;
  ctx.managedPolling=true;
@@ -693,15 +705,17 @@ async function pollManaged(ctx){
   if(b.state==='running'&&b.terminalId&&(!ctx.bound||ctx.terminalId!==b.terminalId||ctx.runId!==b.runId)){
    ctx=selectRun(ctx,b);
    ctx.managedPolling=true;
-   if(!await bind(ctx,owner.sid)||ctx.retired)return;
-   ctx.barrier?.arm();
-   // Managed binding exists only after daemon registration and configured overrides.
-   // Unlike terminal-first load, that commit has already happened before bind().
-   await ctx.barrier?.open(true);
-   if(ctx.retired)return;
-   ctx.bound=true;
-   if(b.effectiveOptions)update(ctx,{sessionUpdate:'config_option_update',configOptions:configOptions(b.effectiveOptions)});
-   if(ctx.commands)update(ctx,ctx.commands.update);
+   await runSessionWork(ctx,async()=>{
+    if(!await bind(ctx,owner.sid)||ctx.retired)return;
+    ctx.barrier?.arm();
+    // Managed binding exists only after daemon registration and configured overrides.
+    // Unlike terminal-first load, that commit has already happened before bind().
+    await ctx.barrier?.open(true);
+    if(ctx.retired)return;
+    ctx.bound=true;
+    if(b.effectiveOptions)update(ctx,{sessionUpdate:'config_option_update',configOptions:configOptions(b.effectiveOptions)});
+    if(ctx.commands)update(ctx,ctx.commands.update);
+   });
   }
  }catch(e){if(!ctx.retired)log.count('managed-poll-error',(e.code??'ERROR')+':'+String(e.message??e).slice(0,160),{error:String(e)});}
  finally{if(!ctx.retired)ctx.managedPolling=false;}
@@ -783,9 +797,13 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
     enableProcessLog(ctx);
     ctx=switchSession(promptRun(ctx),makeSession(freshSid));
     ctx.freshCommands=true;
-    const response=await ctx.managed.open(ctx.sessionId,p.cwd,false,{mcpServers:p.mcpServers});
-    if(ctx.retired)return;
-    result(ctx,m.id,{sessionId:ctx.sessionId,...response});watchManaged(ctx);
+    ctx.managedOpening=true;
+    try{
+     const response=await runSessionWork(ctx,()=>ctx.managed.open(ctx.sessionId,p.cwd,false,{mcpServers:p.mcpServers}));
+     if(ctx.retired)return;
+     result(ctx,m.id,{sessionId:ctx.sessionId,...response});
+    }finally{if(!ctx.retired)ctx.managedOpening=false;}
+    watchManaged(ctx);
    }
    else if(m.method==='session/load'){
     enableProcessLog(ctx);
@@ -793,19 +811,21 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
     if(ctx.sessionId!==p.sessionId)ctx=switchSession(ctx,makeSession(p.sessionId));
     ctx.managedOpening=true;let watchAfterLoad=false;
     try{
-     const response=await ctx.managed.open(ctx.sessionId,p.cwd,true,{mcpServers:p.mcpServers});
-     if(ctx.retired)return;
-     if(ctx.managed.historyBinding){
-      await replayManagedHistory(ctx,ctx.managed.historyBinding);
+     await runSessionWork(ctx,async()=>{
+      const response=await ctx.managed.open(ctx.sessionId,p.cwd,true,{mcpServers:p.mcpServers});
       if(ctx.retired)return;
-      result(ctx,m.id,response);
-     }else{
-      if(ctx.managed.loadedBinding)await replayLoadHistory(ctx,ctx.managed.loadedBinding);
-      if(ctx.retired)return;
-      result(ctx,m.id,response);watchAfterLoad=true;
-      if(ctx.managed.unbound)text(ctx,'managed-unbound-'+randomUUID(),missingRecoveryNotice);
-     }
-     resumeGuard.loaded(ctx.sessionId);
+      if(ctx.managed.historyBinding){
+       await replayManagedHistory(ctx,ctx.managed.historyBinding);
+       if(ctx.retired)return;
+       result(ctx,m.id,response);
+      }else{
+       if(ctx.managed.loadedBinding)await replayLoadHistory(ctx,ctx.managed.loadedBinding);
+       if(ctx.retired)return;
+       result(ctx,m.id,response);watchAfterLoad=true;
+       if(ctx.managed.unbound)text(ctx,'managed-unbound-'+randomUUID(),missingRecoveryNotice);
+      }
+      resumeGuard.loaded(ctx.sessionId);
+     });
     }finally{if(!ctx.retired)ctx.managedOpening=false;}
     if(watchAfterLoad)watchManaged(ctx);
    }

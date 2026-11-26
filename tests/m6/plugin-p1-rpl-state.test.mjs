@@ -76,34 +76,55 @@ test('RPL read-only session load emits directly without touching the previous ru
 test('RPL switching sessions retires the old context before closing and opening',async()=>{
  const marker="   else if(m.method==='session/load'){",from=source.indexOf(marker),to=source.indexOf("\n   else if(m.method==='session/close'",from);
  const factory=source.slice(source.indexOf('function makeSession('),source.indexOf('function selectRun('));
- assert.ok(from>=0&&to>from&&factory.includes('function switchSession'));
+ const sessionWork=source.slice(source.indexOf('function runSessionWork('),source.indexOf('async function pollManaged('));
+ assert.ok(from>=0&&to>from&&factory.includes('function switchSession')&&sessionWork.includes('function runSessionWork'));
  const body=source.slice(from+marker.length,to).replace(/\n\s*}\s*$/,'');
  const events=[];
  const context={p:{sessionId:'new-sid',cwd:'fixture',mcpServers:[]},m:{id:1},Map,Set,log(){},clearTimeout,closePermissionRun(){},emitUpdate(){},
-  makeManaged(){return {historyBinding:null,loadedBinding:null,unbound:false,async open(){events.push('open');return {};}};},
+  makeManaged(){return {historyBinding:null,loadedBinding:null,unbound:false};},
   transcriptReader(){return {async close(){}};},SubagentReader:class{},Normalizer:class{},
   enableProcessLog(){},result(){events.push('result');},watchManaged(){events.push('watch');},resumeGuard:{loaded(){events.push('loaded');}},text(){},promptRun:value=>value};
- await vm.runInNewContext(factory+`
+ await vm.runInNewContext(factory+sessionWork+`
  const old=currentSession;
  old.sessionId='old-sid';old.managedPolling=true;
+ seedOld(old);
+ makeManaged=()=>({async open(){verifyFresh(old,currentSession);return {};},unbound:false});
  old.hub={close(){verifyRetirement(old,currentSession);}};
  (async()=>{let ctx=old;
  `+body+`
  verifyNext(old,ctx);
  })()`,{...context,
   verifyRetirement(old,next){assert.equal(old.retired,true);assert.equal(next,old);events.push('close');},
-  verifyNext(old,next){assert.notEqual(old,next);assert.equal(next.sessionId,'new-sid');assert.equal(next.managedOpening,false);assert.equal(next.managedPolling,false);assert.equal(next.projectedSid,null);assert.equal(next.reader.current,undefined);}});
- assert.deepEqual(events,['close','open','result','loaded','watch']);
+  seedOld(old){old.projectedSid='old-sid';old.reader.current={path:'old'};old.sentTools.add('old-tool');old.delivery={old:true};old.registration={old:true};},
+  verifyFresh(old,next){
+   assert.notEqual(old,next);assert.equal(next.sessionId,'new-sid');assert.equal(next.managedPolling,false);
+   assert.equal(next.projectedSid,null);assert.equal(next.reader.current,undefined);assert.notEqual(next.reader,old.reader);
+   assert.equal(next.sentTools.size,0);assert.equal(next.delivery,undefined);assert.equal(next.registration,undefined);
+   events.push('reset','open');
+  },
+  verifyNext(_old,next){assert.equal(next.managedOpening,false);}});
+ assert.deepEqual(events,['close','reset','open','result','loaded','watch']);
 });
 
 test('RPL R1 generation discards callbacks from old sessions and runs',()=>{
  const from=source.indexOf('const activeCallback='),to=source.indexOf('\n',from);
- assert.ok(from>=0&&to>from);
- const seen=[],owner={retired:false};
- const context={owner,seen};
- vm.runInNewContext(source.slice(from,to)+'\nthis.callback=activeCallback(owner,value=>seen.push(value));',context);
- context.callback('current');
- owner.retired=true;context.callback('old-session');context.callback('old-run');
+ const factory=source.slice(source.indexOf('function makeSession('),source.indexOf('async function deliverManagedNotice('));
+ assert.ok(from>=0&&to>from&&factory.includes('function selectRun'));
+ const seen=[];
+ const context={seen,log(){},clearTimeout,makeManaged:()=>({}),transcriptReader:()=>({close(){}}),SubagentReader:class{},Normalizer:class{},
+  closePermissionRun(){},emitUpdate(){},registrationPath:()=> 'fixture',directory:'fixture'};
+ vm.runInNewContext(source.slice(from,to)+'\n'+factory+`
+ const oldSession=currentSession;
+ oldSession.sessionId='sid-a';
+ const staleSession=activeCallback(oldSession,value=>seen.push(value));
+ staleSession('current');
+ const oldRun=switchSession(oldSession,makeSession('sid-b'));
+ staleSession('old-session');
+ selectRun(oldRun,{terminalId:'terminal',runId:'run-a'});
+ const staleRun=activeCallback(oldRun,value=>seen.push(value));
+ selectRun(oldRun,{terminalId:'terminal',runId:'run-b'});
+ staleRun('old-run');
+ `,context);
  assert.deepEqual(seen,['current']);
 });
 

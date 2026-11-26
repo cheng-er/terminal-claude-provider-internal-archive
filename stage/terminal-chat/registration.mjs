@@ -183,11 +183,12 @@ export async function writeRegistration(directory,record){
  await atomicJson(registrationPath(directory,record.terminalId),record);
 }
 export const runSnapshot=record=>{const {beforeStart,...snapshot}=record;return snapshot;};
-export async function observeTranscript(directory,record,session){
+export async function observeTranscript(directory,record,session,isCurrent=()=>true){
  if(!session.awaitingTranscript)return;
  await withRegistrationLock(directory,record.terminalId,async()=>{
+  if(!isCurrent())return;
   const file=registrationPath(directory,record.terminalId);let current;try{current=JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return;throw e;}
-  if(current.runId!==record.runId)return;
+  if(!isCurrent()||current.runId!==record.runId)return;
   const item=current.sessions?.find(s=>s.sessionId===session.sessionId&&s.transcriptPath===session.transcriptPath);
   if(item?.awaitingTranscript){item.awaitingTranscript=false;await writeRegistration(directory,current);}
  });
