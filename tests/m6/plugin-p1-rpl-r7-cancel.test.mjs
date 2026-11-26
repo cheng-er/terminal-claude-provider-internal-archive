@@ -58,13 +58,13 @@ function fixture(){
  return {events,box,send(id,method,sid,params){callbacks.line(line(id,method,sid,params));},eof(){return callbacks.close();}};
 }
 function stuckWorker(){
- const entered=gate(),release=gate();
+ const entered=gate(),release=gate(),pauses=[];
  const queue={running:false,timer:null,receiptTimers:new Map(),state:{entries:[]},resumeQueue(){},log(){},
   async step(){await release.promise;},
-  pauseQueue(){entered.resolve();return DeliveryQueue.prototype.pauseQueue.call(this);},
+  pauseQueue(){entered.resolve();const paused=DeliveryQueue.prototype.pauseQueue.call(this);pauses.push(paused);return paused;},
   close(){return DeliveryQueue.prototype.close.call(this);}};
  const worker=DeliveryQueue.prototype.run.call(queue);
- return {queue,entered:entered.promise,worker,async release(){release.resolve();await worker;}};
+ return {queue,entered:entered.promise,worker,async release(){release.resolve();await worker;await Promise.all(pauses);await flush();}};
 }
 function runSwitch(box,ctx){
  ctx.runId??='run-a';ctx.terminalId??='terminal';
