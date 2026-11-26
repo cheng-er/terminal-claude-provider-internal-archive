@@ -30,16 +30,21 @@ export function nativeRunChangeBlocked(directory,sid){
  const pending=pendingReceipts(directory,sid);if(!pending.length)return null;
  const row=pending[0];return Object.freeze({channel:row.channel??null,phase:row.phase,inflightMcp:inflightMcp(row)});
 }
-export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,settleMs=5000,onMcpWait}={}){
+export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,settleMs=5000,onMcpWait,onWait=()=>{}}={}){
  const context={directory,sessionId:sid},deadline=Date.now()+Math.max(0,settleMs);
  for(;;){
-  const outcome=await withNativeRunLease(context,async lease=>{
+  let entered=false;
+  const attempt=withNativeRunLease(context,async lease=>{
+   entered=true;
    const pending=pendingReceipts(directory,sid),blocker=pending.find(row=>!inflightMcp(row));
    if(blocker)throw unresolvedResult(blocker);
    if(!pending.length)return {ran:true,value:await work(lease)};
    return {ran:false,row:pending[0]};
   },{waitMs,signal});
+  if(!entered)onWait();
+  const outcome=await attempt;
   if(outcome.ran)return outcome.value;
+  onWait();
   onMcpWait?.(outcome.row);onMcpWait=null;
   if(Date.now()>=deadline)throw unresolvedResult(outcome.row);
   await abortablePause(Math.min(50,Math.max(1,deadline-Date.now())),signal);

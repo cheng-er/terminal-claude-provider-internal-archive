@@ -80,7 +80,6 @@ test('same-sid read-only load must preserve delivery installed by a bind already
   await refreshEntered.promise;
   releaseBind.resolve();
   await poll;
-  await Promise.race([refreshEntered.promise,loading]);
   assert.equal(ctx.delivery,liveDelivery);
   assert.equal(ctx.bound,true);
   releaseRefresh.resolve();

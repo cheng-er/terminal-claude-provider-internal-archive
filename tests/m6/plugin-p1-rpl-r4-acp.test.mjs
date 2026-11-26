@@ -151,7 +151,7 @@ test('ACP dispatcher releases host waits and starts another session without wait
  const from=source.indexOf('function dispatchSessionRequest('),to=source.indexOf('async function handleSessionRequest(',from);
  assert.ok(from>=0&&to>from);
  const held=Promise.withResolvers(),entered=Promise.withResolvers(),events=[];
- const a={requests:{pending:null}},b={requests:{pending:null}};
+ const a={requests:{pending:null,unanswered:new Set()}},b={requests:{pending:null,unanswered:new Set()}};
  const dispatch=vm.runInNewContext(source.slice(from,to)+'\ndispatchSessionRequest',{
   promptRun:value=>value,
   async handleSessionRequest(ctx,message,_p,_epoch,allowHostWait){

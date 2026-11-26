@@ -71,7 +71,7 @@ export class ManagedBridge{
    this.loadedBinding=load&&b&&b.agentId===this.intent.agentId&&b.acpSessionId===sid?b:null;
    this.openFailed=false;
    return {modes:sessionModes(b?.effectiveOptions??this.options),configOptions:configOptions(this.options)};
-  });}catch(error){
+  },{onWait:allowHostWait});}catch(error){
    assertCurrent();
    if(!load||error.code!=='NATIVE_RUN_SEND_UNRESOLVED'||error.pending?.channel!=='mcp'||!['unknown','in-flight'].includes(error.pending.phase))throw error;
    const agentId=process.env.PASEO_AGENT_ID,b=await readJson(managedPath(this.directory,sid));
@@ -111,6 +111,7 @@ export class ManagedBridge{
    if(binding?.runId&&binding.directMcp?.path!==next.path){
     if(!binding.directMcp&&!old?.directClosed)throw Object.assign(Error('DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'),{code:'DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'});
     if(binding.directMcp){
+     allowHostWait();
      await requestDirectExit(this.directory,binding);
      assertCurrent();
      removeDirectKey(root,sid,binding.directMcp);

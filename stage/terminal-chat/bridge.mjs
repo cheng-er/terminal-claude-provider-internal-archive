@@ -125,11 +125,15 @@ const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PAS
 await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log:startupLog});
 const acpFrame=message=>JSON.stringify(message).replaceAll('\u2028','\\u2028').replaceAll('\u2029','\\u2029')+'\n';
 const send=(ctx,message,callback)=>{
- if(ctx!==currentSession||ctx.retired){callback?.(Error('STALE_SESSION'));return;}
+ const unanswered=ctx.requests?.unanswered;
+ if((ctx!==currentSession||ctx.retired)&&!(staleReply(message)&&unanswered?.has(message.id))){callback?.(Error('STALE_SESSION'));return;}
+ if(message.method===undefined)unanswered?.delete(message.id);
  if(message.id===ctx.nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))ctx.nativeTextPromptId=null;
  process.stdout.write(acpFrame(message),callback);
  if(!callback)log('out',acpSummary(message));
 };
+const staleAnswer=id=>({jsonrpc:'2.0',id,error:{code:-32603,message:'STALE_SESSION',data:{code:'STALE_SESSION'}}});
+const staleReply=message=>JSON.stringify(message)===JSON.stringify(staleAnswer(message.id));
 let transportClosed=false;
 const displayNotice=(ctx,messageId,value)=>new Promise((resolve,reject)=>{
  if(transportClosed||process.stdout.destroyed){reject(Error('ACP transport closed'));return;}
@@ -166,7 +170,7 @@ function answerPermission(ctx,params){
 }
 // A native durable timeline must not be replaced by M1's 300-row panel tail.
 function flushTitle(ctx){if(!ctx.pendingTitle||ctx.titleUpdating||!ctx.terminalClient||!ctx.boundAgentId||!ctx.titleSync)return;const title=ctx.pendingTitle,agentId=ctx.boundAgentId,client=ctx.terminalClient,sync=ctx.titleSync;ctx.titleUpdating=true;void sync.apply(client,title).then(applied=>{if(!ctx.retired&&applied!==false&&ctx.boundAgentId===agentId&&ctx.pendingTitle===title)ctx.pendingTitle=null;}).catch(e=>log('title-update-error',{error:String(e)})).finally(()=>{if(!ctx.retired)ctx.titleUpdating=false;});}
-const transcriptReader=ctx=>new TranscriptReader({window:Infinity,getModel:()=>ctx.boundOptions?.model});
+const transcriptReader=ctx=>{const modelOwner={ctx};return Object.assign(new TranscriptReader({window:Infinity,getModel:()=>modelOwner.ctx.boundOptions?.model}),{modelOwner});};
 const activeCallback=(ctx,fn)=>(...args)=>{if(!ctx.retired)return fn(...args);};
 const projectionKey=ctx=>JSON.stringify([ctx.sessionId,ctx.managed?.intent?.agentId,ctx.terminalId,ctx.runId]);
 const localOutputChoices=directory?new LocalOutputChoices({directory}):null;
@@ -390,7 +394,7 @@ async function adoptLoadProjection(ctx,sessions){
  if(!ctx.reader.current)return true;
  const {normalizer,version,outputs,inputs,sentTools,messageIds,localOutputSent,exitPlans,clearPending}=view;
  Object.assign(ctx,{normalizer,version,outputs,inputs,sentTools,messageIds,localOutputSent,exitPlans,clearPending,publishedCursor:snapshot});
- ctx.reader.extras=view.reader.extras;
+ ctx.reader.extras=view.reader.extras;view.reader.modelOwner.ctx=ctx;
  return true;
 }
 
@@ -566,7 +570,7 @@ const makeManaged=()=>directory&&managedRuntime?new ManagedBridge({directory,run
 function makeSession(sessionId,managed=makeManaged()){
  const ctx={
   sessionId,managed,retired:false,bound:false,managedPolling:false,managedOpening:false,freshCommands:false,
-  sessionWork:Promise.resolve(),requests:{pending:null},
+  sessionWork:Promise.resolve(),requests:{pending:null,unanswered:new Set()},
   nativeTextPromptId:null,permissionReplies:new Map(),deferredTools:new Map(),
   childReader:new SubagentReader(),normalizer:new Normalizer(),version:0,readerTasks:new Map(),
   localOutputs:new Map(),localOutputSent:new Set(),sentTools:new Set(),outputs:new Map(),inputs:new Map(),messageIds:new Map(),exitPlans:new Map(),
@@ -836,12 +840,23 @@ function openSessionContext(ctx,sid,fresh){
 function dispatchSessionRequest(ctx,m,p,receivedCancelEpoch){
  const lane=ctx.requests,previous=lane.pending;
  const {promise:hostWait,resolve:allowHostWait}=Promise.withResolvers();
+ if(m.id!==undefined)lane.unanswered.add(m.id);
  const run=()=>handleSessionRequest(promptRun(ctx),m,p,receivedCancelEpoch,allowHostWait);
- const task=(previous?previous.then(run):run()).catch(error=>exitOnError(error,'request-dispatch'));
- const settled=task.finally(()=>{if(lane.pending===settled)lane.pending=null;});
+ const task=(previous?previous.then(run):run()).then(()=>answerStale(ctx,lane,m)).catch(error=>exitOnError(error,'request-dispatch'));
+ const settled=task.finally(()=>{acceptedRequests.delete(settled);if(lane.pending===settled)lane.pending=null;});
  lane.pending=settled;
+ acceptedRequests.add(settled);
  if(previous)return;
  return Promise.race([settled,hostWait]);
+}
+function answerStale(ctx,lane,m){
+ const latest=promptRun(ctx);
+ if(latest.retired&&lane.unanswered.has(m.id))send(latest,staleAnswer(m.id));
+ lane.unanswered.delete(m.id);
+}
+const acceptedRequests=new Set();
+async function settleAcceptedRequests(){
+ while(acceptedRequests.size)await Promise.allSettled(acceptedRequests);
 }
 
 async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
@@ -876,13 +891,13 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
     }finally{if(!ctx.retired)ctx.managedOpening=false;}
     if(watchAfterLoad)watchManaged(ctx);
    }
-   else if(m.method==='session/close'&&ctx.managed?.directMcp&&p.sessionId===ctx.sessionId){await ctx.managed.closeDirect();ctx=promptRun(ctx);result(ctx,m.id,{});}
+   else if(m.method==='session/close'&&ctx.managed?.directMcp&&p.sessionId===ctx.sessionId){allowHostWait();await ctx.managed.closeDirect();ctx=promptRun(ctx);result(ctx,m.id,{});}
    else if(ctx.managed?.historyGuard){
     if(!['session/set_config_option','session/set_mode'].includes(m.method)||p.sessionId!==ctx.sessionId)throw ctx.managed.historyGuard;
     result(ctx,m.id,ctx.managed.confirmHistoryOption(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId));
    }
    else if(ctx.managed&&['session/set_config_option','session/set_mode'].includes(m.method)){
-    try{const {notice,...response}=await ctx.managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);ctx=promptRun(ctx);result(ctx,m.id,response);if(notice)text(ctx,'managed-options-'+randomUUID(),notice);}
+    try{allowHostWait();const {notice,...response}=await ctx.managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);ctx=promptRun(ctx);result(ctx,m.id,response);if(notice)text(ctx,'managed-options-'+randomUUID(),notice);}
     catch(error){
      if(error.modeConfig)showBlockedMode(ctx,error);
      throw error;
@@ -990,7 +1005,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    await dispatchSessionRequest(ctx,m,p,receivedCancelEpoch);
   }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
  });
-}).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);await queue;
+}).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);await queue;await settleAcceptedRequests();
  const {managed,activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
  let closeCode=0;
  try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
