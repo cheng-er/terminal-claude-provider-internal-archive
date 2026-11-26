@@ -705,11 +705,11 @@ async function pollManaged(ctx){
   if(b.state==='running'&&b.terminalId&&(!ctx.bound||ctx.terminalId!==b.terminalId||ctx.runId!==b.runId)){
    ctx=selectRun(ctx,b);
    ctx.managedPolling=true;
+   // Managed binding exists only after daemon registration and configured overrides.
+   // Unlike terminal-first load, that commit has already happened before bind().
    await runSessionWork(ctx,async()=>{
     if(!await bind(ctx,owner.sid)||ctx.retired)return;
     ctx.barrier?.arm();
-    // Managed binding exists only after daemon registration and configured overrides.
-    // Unlike terminal-first load, that commit has already happened before bind().
     await ctx.barrier?.open(true);
     if(ctx.retired)return;
     ctx.bound=true;
