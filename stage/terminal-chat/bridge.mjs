@@ -851,7 +851,7 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
    if(m.method==='session/new'){
     ctx.managedOpening=true;
     try{
-     const response=await ctx.managed.open(ctx.sessionId,p.cwd,false,{mcpServers:p.mcpServers,allowHostWait,isCurrent:()=>!ctx.retired&&!transportClosed});
+     const response=await ctx.managed.open(ctx.sessionId,p.cwd,false,{mcpServers:p.mcpServers,allowHostWait,isCurrent:()=>!ctx.retired});
      if(ctx.retired)return;
      result(ctx,m.id,{sessionId:ctx.sessionId,...response});
     }finally{if(!ctx.retired)ctx.managedOpening=false;}
@@ -860,7 +860,7 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
    else if(m.method==='session/load'){
     ctx.managedOpening=true;let watchAfterLoad=false;
     try{
-     const response=await ctx.managed.open(ctx.sessionId,p.cwd,true,{mcpServers:p.mcpServers,allowHostWait,isCurrent:()=>!ctx.retired&&!transportClosed});
+     const response=await ctx.managed.open(ctx.sessionId,p.cwd,true,{mcpServers:p.mcpServers,allowHostWait,isCurrent:()=>!ctx.retired});
      if(ctx.retired)return;
      if(ctx.managed.historyBinding){
       await replayManagedHistory(ctx,ctx.managed.historyBinding);
