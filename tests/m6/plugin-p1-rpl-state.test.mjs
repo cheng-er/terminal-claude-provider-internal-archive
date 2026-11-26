@@ -76,21 +76,21 @@ test('RPL read-only session load emits directly without touching the previous ru
 test('RPL switching sessions retires the old context before closing and opening',async()=>{
  const marker="   else if(m.method==='session/load'){",from=source.indexOf(marker),to=source.indexOf("\n   else if(m.method==='session/close'",from);
  const factory=source.slice(source.indexOf('function makeSession('),source.indexOf('function selectRun('));
- const sessionWork=source.slice(source.indexOf('function runSessionWork('),source.indexOf('async function pollManaged('));
- assert.ok(from>=0&&to>from&&factory.includes('function switchSession')&&sessionWork.includes('function runSessionWork'));
+ const select=source.slice(source.indexOf('function openSessionContext('),source.indexOf('function dispatchSessionRequest('));
+ assert.ok(from>=0&&to>from&&factory.includes('function switchSession')&&select.includes('function openSessionContext'));
  const body=source.slice(from+marker.length,to).replace(/\n\s*}\s*$/,'');
  const events=[];
  const context={p:{sessionId:'new-sid',cwd:'fixture',mcpServers:[]},m:{id:1},Map,Set,log(){},clearTimeout,closePermissionRun(){},emitUpdate(){},
   makeManaged(){return {historyBinding:null,loadedBinding:null,unbound:false};},
   transcriptReader(){return {async close(){}};},SubagentReader:class{},Normalizer:class{},
-  enableProcessLog(){},result(){events.push('result');},watchManaged(){events.push('watch');},resumeGuard:{loaded(){events.push('loaded');}},text(){},promptRun:value=>value};
- await vm.runInNewContext(factory+sessionWork+`
+  enableProcessLog(){},result(){events.push('result');},watchManaged(){events.push('watch');},resumeGuard:{loaded(){events.push('loaded');}},text(){},promptRun:value=>value,allowHostWait(){},currentPrompt:null,transportClosed:false};
+ await vm.runInNewContext(factory+select+`
  const old=currentSession;
  old.sessionId='old-sid';old.managedPolling=true;
  seedOld(old);
  makeManaged=()=>({async open(){verifyFresh(old,currentSession);return {};},unbound:false});
  old.hub={close(){verifyRetirement(old,currentSession);}};
- (async()=>{let ctx=old;
+ (async()=>{let ctx=openSessionContext(old,p.sessionId,false);
  `+body+`
  verifyNext(old,ctx);
  })()`,{...context,

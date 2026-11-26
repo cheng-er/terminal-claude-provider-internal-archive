@@ -45,11 +45,14 @@ function modeBlocked(effective,options){
 }
 export class ManagedBridge{
  constructor({directory,runtimeFile,log,directMcp=false}){if(!directMcp)throw Object.assign(Error('DIRECT_MCP_REQUIRED'),{code:'DIRECT_MCP_REQUIRED'});Object.assign(this,{directory,runtimeFile,log,directMcp});this.options=defaults();this.intent=null;}
- async open(sid,cwd,load,{mcpServers}={}){
+ async open(sid,cwd,load,{mcpServers,allowHostWait=()=>{},isCurrent=()=>true}={}){
+  const assertCurrent=()=>{if(!isCurrent())throw Error('STALE_SESSION');};
+  assertCurrent();
   this.openFailed=true;this.historyBinding=null;this.historyGuard=null;this.loadedBinding=null;
   if(legacyOperationBlocks(this.directory,sid))throw Object.assign(Error('TYPE'),{code:'TYPE'});
   try{return await recoveryLease(this.directory,sid,async lease=>{
   this.sid=sid;const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));const b=await readJson(managedPath(this.directory,sid));
+  assertCurrent();
   if(old&&old.agentId!==process.env.PASEO_AGENT_ID)throw Object.assign(Error('MANAGED_IDENTITY_CONFLICT'),{code:'MANAGED_IDENTITY_CONFLICT'});
   if(b&&b.agentId!==process.env.PASEO_AGENT_ID)throw Error('此终端会话已属于另一个 agent；请恢复原对话，不要重复导入');
   this.options=old?.pendingOptions??b?.pendingOptions??old?.options??b?.options??defaults();
@@ -63,15 +66,18 @@ export class ManagedBridge{
   this.runtime=runtime;
    const snapshot=mcpOpenSnapshot({servers:mcpServers,agentId:this.intent.agentId,sessionId:sid,generation:this.intent.activateRequest,daemonUrl:runtime.url});
    if(!snapshot)throw Object.assign(Error('DIRECT_MCP_OPEN_REQUIRED'),{code:'DIRECT_MCP_OPEN_REQUIRED'});
-   if(!this.unbound)await this.prepareDirectOpen(snapshot,b,old);
+   if(!this.unbound)await this.prepareDirectOpen(snapshot,b,old,{allowHostWait,assertCurrent});
+   assertCurrent();
    this.loadedBinding=load&&b&&b.agentId===this.intent.agentId&&b.acpSessionId===sid?b:null;
    this.openFailed=false;
    return {modes:sessionModes(b?.effectiveOptions??this.options),configOptions:configOptions(this.options)};
   });}catch(error){
+   assertCurrent();
    if(!load||error.code!=='NATIVE_RUN_SEND_UNRESOLVED'||error.pending?.channel!=='mcp'||!['unknown','in-flight'].includes(error.pending.phase))throw error;
    const agentId=process.env.PASEO_AGENT_ID,b=await readJson(managedPath(this.directory,sid));
    if(!agentId||b?.agentId!==agentId||b.acpSessionId!==sid)throw error;
    const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));
+   assertCurrent();
    if(old&&old.agentId!==agentId)throw error;
    const pending=nativeRunStatus({directory:this.directory,sessionId:sid}).filter(row=>row.phase!=='complete');
    if(!pending.some(row=>row.attemptId===error.pending.attemptId&&row.phase!=='complete')||pending.some(row=>row.channel!=='mcp'||row.agentId!==agentId))throw error;
@@ -82,18 +88,19 @@ export class ManagedBridge{
    return {modes:sessionModes(this.options),configOptions:configOptions(this.options)};
   }
  }
- async prepareDirectOpen(snapshot,binding,old){
+ async prepareDirectOpen(snapshot,binding,old,{allowHostWait=()=>{},assertCurrent=()=>{}}={}){
   const root=this.runtime.nativeMcpPrivateRoot,sid=this.sid;
   const deadline=Date.now()+25000;
   let nextBoot=0,qualified=false;
   for(;;){
    const owner=await readCoordinatorLease(this.directory);
+   assertCurrent();
    if(owner?.directMcpReady){
     if(directProcessAlive(owner))break;
    }
    if(Date.now()>=deadline)throw Object.assign(Error('DIRECT_MCP_COORDINATOR_NOT_READY'),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
-   if(!qualified){await checkStartupHost(this.intent.agentId,this.runtime.url);qualified=true;}
-   if(Date.now()>=nextBoot){await this.bootCoordinator();nextBoot=Date.now()+3000;}
+   if(!qualified){allowHostWait();await checkStartupHost(this.intent.agentId,this.runtime.url);assertCurrent();qualified=true;}
+   if(Date.now()>=nextBoot){await this.bootCoordinator();assertCurrent();nextBoot=Date.now()+3000;}
    await new Promise(resolve=>setTimeout(resolve,100));
   }
   const active=old?.directMcp??binding?.directMcp;
@@ -105,13 +112,16 @@ export class ManagedBridge{
     if(!binding.directMcp&&!old?.directClosed)throw Object.assign(Error('DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'),{code:'DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'});
     if(binding.directMcp){
      await requestDirectExit(this.directory,binding);
+     assertCurrent();
      removeDirectKey(root,sid,binding.directMcp);
     }
     this.intent.directRestart=this.intent.activateRequest;
    }
    delete this.intent.nativeMcpOpen;
    delete this.intent.directClosed;
+   assertCurrent();
    await this.writeIntent({...this.intent,directMcp:next});
+   assertCurrent();
    this.committed=true;
    if(previous&&previous.path!==next.path&&previous.path!==binding?.directMcp?.path)removeDirectKey(root,sid,previous);
   }catch(error){if(next.path!==previous?.path&&this.intent.directMcp!==next)removeDirectKey(root,sid,next);throw error;}

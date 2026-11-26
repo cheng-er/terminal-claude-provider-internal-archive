@@ -64,7 +64,8 @@ test('same-sid read-only load must preserve delivery installed by a bind already
       return JSON.stringify({v:1,terminalId:binding.terminalId,runId:binding.runId,entries:[],recordMap:{}});}}},
     log:{count(){}},transportClosed:false,showMcpTimeouts:async()=>{},managedNoticeEvent:()=>null,configOptions:()=>[],update(){},
     selectRun:c=>c,async bind(c){binds++;bindEntered.resolve();await releaseBind.promise;c.delivery=liveDelivery;return true;},
-    validRegistrationId:()=>true,registrationPath:()=> 'reg-a',projectionKey:()=> 'fixture',flushLocalOutputs(){},recorded:()=>false,
+    validRegistrationId:()=>true,registrationPath:()=> 'reg-a',projectionKey:()=> 'fixture',flushLocalOutputs(){},recorded:()=>false,emitUpdate(){},allowHostWait(){},
+    makeSession:()=>({reader:{async close(){}},childReader:{async close(){}},projectedCards:new Map(),localOutputs:new Map(),loadTextSeen:new Set()}),
     async refresh(c,{readOnly}){assert.equal(readOnly,true);refreshEntered.resolve();await releaseRefresh.promise;
       c.registration={terminalId:binding.terminalId,runId:binding.runId};}};
   const functions=slice('async function replayLoadHistory(','function watchManaged(');
@@ -76,7 +77,7 @@ test('same-sid read-only load must preserve delivery installed by a bind already
   const poll=sandbox.poll(ctx);
   await bindEntered.promise;
   const loading=sandbox.load(ctx);
-  await new Promise(setImmediate);
+  await refreshEntered.promise;
   releaseBind.resolve();
   await poll;
   await Promise.race([refreshEntered.promise,loading]);

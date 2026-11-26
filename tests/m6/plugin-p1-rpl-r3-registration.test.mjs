@@ -19,8 +19,9 @@ test('RPL R3 observation waiting for the terminal lock cannot write after contex
  const source=(await fs.readFile(new URL('../../stage/terminal-chat/registration.mjs',import.meta.url),'utf8')).replaceAll('\r\n','\n');
  const start=source.indexOf('async function observeTranscript('),end=source.indexOf('export async function freezeRegistration(',start);
  assert.ok(start>=0&&end>start);
+ let observationReads=0;
  const observe=vm.runInNewContext(source.slice(start,end)+'\nobserveTranscript',{
-  fs,registrationPath,writeRegistration,
+  fs:{readFile(...args){observationReads++;return fs.readFile(...args);}},registrationPath,writeRegistration,
   async withRegistrationLock(dir,id,work){waiting.resolve();await unlock.promise;return withRegistrationLock(dir,id,work);}
  });
  const bridge=(await fs.readFile(new URL('../../stage/terminal-chat/bridge.mjs',import.meta.url),'utf8')).replaceAll('\r\n','\n');
@@ -45,6 +46,7 @@ test('RPL R3 observation waiting for the terminal lock cannot write after contex
  switchSession(old,makeSession('terminal-b'));
  unlock.resolve();
  await Promise.all([held,pending]);
+ assert.equal(observationReads,0,'retired observation must not read after taking the lock');
  assert.deepEqual(await Promise.all([fs.readFile(runFile),fs.readFile(terminalFile)]),before);
  await observe(directory,record,session);
  const updated=JSON.parse(await fs.readFile(terminalFile,'utf8'));

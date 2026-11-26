@@ -172,7 +172,7 @@ const projectionKey=ctx=>JSON.stringify([ctx.sessionId,ctx.managed?.intent?.agen
 const localOutputChoices=directory?new LocalOutputChoices({directory}):null;
 function showLocalOutput(ctx,row){const chosen=(ctx.managed?.historyBinding||ctx.readOnlyProjection)?localOutputChoices?.read(row.id)??row:localOutputChoices?.choose(row)??row;text(ctx,row.id,chosen.text);ctx.localOutputSent.add(row.id);clearTimeout(ctx.localOutputs.get(row.id)?.timer);ctx.localOutputs.delete(row.id);}
 function flushLocalOutputs(ctx,{force=false}={}){if(ctx.retired)return;for(const [id,item]of ctx.localOutputs){if(force||item.row.format==='markdown'||Date.now()-item.at>=1500){try{showLocalOutput(ctx,item.row);}catch(e){log('local-output-persist-failed',{id,error:String(e)});}}}}
-const emitUpdate=(ctx,u)=>send(ctx,{jsonrpc:'2.0',method:'session/update',params:{sessionId:ctx.sessionId,update:u}});
+const emitUpdate=(ctx,u)=>ctx.projectionOutput?ctx.projectionOutput.push(u):send(ctx,{jsonrpc:'2.0',method:'session/update',params:{sessionId:ctx.sessionId,update:u}});
 const forward=(ctx,u)=>ctx.readOnlyProjection?emitUpdate(ctx,u):ctx.barrier?ctx.barrier.push(u):emitUpdate(ctx,u);
 const update=(ctx,u)=>{if(ctx.readOnlyProjection){forward(ctx,u);return;}if(u.toolCallId&&ctx.streaming?.hasPending()){ctx.deferredTools.set(u.toolCallId,u);return;}if(u.toolCallId)ctx.deferredTools.delete(u.toolCallId);forward(ctx,u);};
 function flushTools(ctx){if(ctx.streaming?.hasPending())return;for(const u of ctx.deferredTools.values())forward(ctx,u);ctx.deferredTools.clear();}
@@ -363,6 +363,37 @@ async function resetProjection(ctx){
  for(const item of ctx.localOutputs.values())clearTimeout(item.timer);ctx.localOutputs.clear();ctx.localOutputSent.clear();ctx.sentTools.clear();ctx.outputs.clear();ctx.inputs.clear();ctx.messageIds.clear();ctx.exitPlans.clear();
  await Promise.all([oldReader.close(),oldChildReader.close()]);
 }
+async function restoreProjectionCursor(ctx,snapshot){
+ const cursor=snapshot.main;
+ await restoreCursor(ctx,ctx.reader,cursor);
+ if(ctx.retired)return false;
+ if(ctx.reader.current){
+  ctx.childReader.session=snapshot.childSession;
+  for(const [id,childCursor] of snapshot.children){
+   const child=transcriptReader(ctx);
+   await restoreCursor(ctx,child,childCursor);
+   if(ctx.retired){await child.close();return false;}
+   if(child.current)ctx.childReader.readers.set(id,child);
+  }
+ }
+ return !ctx.retired;
+}
+
+async function adoptLoadProjection(ctx,sessions){
+ const view=ctx.loadProjection;
+ if(!view)return true;
+ ctx.loadProjection=null;
+ const snapshot=view.publishedCursor,cursor=snapshot?.main;
+ if(!cursor||projectionKey(view)!==projectionKey(ctx)||!sessions.some(item=>item.sessionId===cursor.sessionId&&item.transcriptPath===cursor.path))return true;
+ await resetProjection(ctx);
+ if(ctx.retired||!await restoreProjectionCursor(ctx,snapshot))return false;
+ if(!ctx.reader.current)return true;
+ const {normalizer,version,outputs,inputs,sentTools,messageIds,localOutputSent,exitPlans,clearPending}=view;
+ Object.assign(ctx,{normalizer,version,outputs,inputs,sentTools,messageIds,localOutputSent,exitPlans,clearPending,publishedCursor:snapshot});
+ ctx.reader.extras=view.reader.extras;
+ return true;
+}
+
 async function bind(ctx,sid){
  if(ctx.retired)return false;
  let nextReg=null;
@@ -371,7 +402,7 @@ async function bind(ctx,sid){
  const owner=ctx.projectedOwner;
  const sessions=registrationSessions(nextReg);
  const valid=sessions.length>0&&nextReg?.v===1&&nextReg.terminalId===ctx.terminalId&&nextReg.runId===ctx.runId&&nextReg.managedAgentId===ctx.managed?.intent?.agentId&&nextReg.managedSessionId===sid;
- const snapshot=projectionCursor(ctx)??ctx.cursorHandoff;
+ const snapshot=ctx.loadProjection?.publishedCursor??projectionCursor(ctx)??ctx.cursorHandoff;
  const cursor=snapshot?.main;
  const continuous=!!(valid&&ctx.projectedSid===sid&&owner?.sid===sid&&owner.agentId===ctx.managed.intent.agentId&&cursor&&sessions.some(item=>item.sessionId===cursor.sessionId&&item.transcriptPath===cursor.path));
  const preserve=continuous&&owner.terminalId===ctx.terminalId&&owner.runId===ctx.runId&&ctx.reader.current;
@@ -385,24 +416,16 @@ async function bind(ctx,sid){
  if(!preserve){
   await resetProjection(ctx);if(ctx.retired)return false;
   ctx.cursorHandoff=snapshot;
-  if(continuous){
-   await restoreCursor(ctx,ctx.reader,cursor);
-   if(ctx.retired)return false;
-   if(ctx.reader.current){
-    ctx.childReader.session=snapshot.childSession;
-    for(const [id,childCursor] of snapshot.children){
-     const child=transcriptReader(ctx);
-     await restoreCursor(ctx,child,childCursor);
-     if(ctx.retired){await child.close();return false;}
-     if(child.current)ctx.childReader.readers.set(id,child);
-    }
-   }
+  if(continuous&&!ctx.loadProjection){
+   if(!await restoreProjectionCursor(ctx,snapshot))return false;
   }
  }
  ctx.registration=null;ctx.warning=null;ctx.clearPending=false;
  ctx.sessionId=sid;
  ctx.pendingTitle=null;ctx.boundAgentId=null;ctx.titleSync=null;
- if(!valid||!await connectRun(ctx,sid)||ctx.retired)return false;
+ if(!valid){ctx.loadProjection=null;return false;}
+ if(!await connectRun(ctx,sid)||ctx.retired)return false;
+ if(ctx.loadProjection&&(!await adoptLoadProjection(ctx,sessions)||ctx.retired))return false;
  // I5: turns from the previous bridge process are gone. Never deliver their
  // unwritten entries; surface one visible notice instead.
  const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1';
@@ -543,7 +566,7 @@ const makeManaged=()=>directory&&managedRuntime?new ManagedBridge({directory,run
 function makeSession(sessionId,managed=makeManaged()){
  const ctx={
   sessionId,managed,retired:false,bound:false,managedPolling:false,managedOpening:false,freshCommands:false,
-  sessionWork:Promise.resolve(),
+  sessionWork:Promise.resolve(),requests:{pending:null},
   nativeTextPromptId:null,permissionReplies:new Map(),deferredTools:new Map(),
   childReader:new SubagentReader(),normalizer:new Normalizer(),version:0,readerTasks:new Map(),
   localOutputs:new Map(),localOutputSent:new Set(),sentTools:new Set(),outputs:new Map(),inputs:new Map(),messageIds:new Map(),exitPlans:new Map(),
@@ -581,6 +604,7 @@ function selectRun(ctx,binding){
   next.cursorHandoff=ctx.publishedCursor??ctx.cursorHandoff;
   next.freshCommands=ctx.freshCommands;
   next.nativeTextPromptId=ctx.nativeTextPromptId;
+  next.requests=ctx.requests;
   ctx.successor=next;
   ctx=switchSession(ctx,next);
  }
@@ -639,22 +663,12 @@ async function replayManagedHistory(ctx,binding){
 }
 async function replayLoadHistory(ctx,binding){
  if(ctx.retired||ctx.delivery)return;
- let restored=false;
- if(!ctx.reader.current&&ctx.cursorHandoff?.main&&ctx.projectedOwner?.sid===ctx.managed.sid&&ctx.projectedOwner.agentId===ctx.managed.intent?.agentId&&ctx.projectedOwner.terminalId===binding?.terminalId&&ctx.projectedOwner.runId===binding?.runId){
-  try{
-   const reg=JSON.parse(await fs.promises.readFile(registrationPath(directory,binding.terminalId,binding.runId),'utf8'));
-   if(ctx.retired)return;
-   const current=ctx.cursorHandoff.main;
-   if(reg.v===1&&reg.terminalId===binding.terminalId&&reg.runId===binding.runId&&reg.managedAgentId===ctx.managed.intent.agentId&&reg.managedSessionId===ctx.managed.sid&&registrationSessions(reg).some(item=>item.sessionId===current.sessionId&&item.transcriptPath===current.path)){
-    await restoreCursor(ctx,ctx.reader,current);
-    if(ctx.retired)return;
-    restored=!!ctx.reader.current;
-   }
-  }catch(error){if(ctx.retired)return;log('registration-read-error',{code:error.code??'INVALID_JSON'});}
- }
- if(!restored&&ctx.projectedOwner?.sid===ctx.managed.sid&&ctx.projectedOwner.agentId===ctx.managed.intent?.agentId&&ctx.reader.current&&ctx.projectedOwner.terminalId===binding?.terminalId&&ctx.projectedOwner.runId===binding?.runId)return;
  if(!validRegistrationId(binding?.terminalId)||!validRegistrationId(binding?.runId))return;
- const candidate=registrationPath(directory,binding.terminalId,binding.runId);
+ const {terminalId,runId,effectiveOptions}=binding,{sid,intent}=ctx.managed,agentId=intent?.agentId;
+ const owner={sid,agentId,terminalId,runId};
+ const sameOwner=ctx.projectedOwner?.sid===sid&&ctx.projectedOwner.agentId===agentId&&ctx.projectedOwner.terminalId===terminalId&&ctx.projectedOwner.runId===runId;
+ if(sameOwner&&(ctx.loadProjection||ctx.reader.current))return;
+ const candidate=registrationPath(directory,terminalId,runId);
  let ledger;
  try{ledger=JSON.parse(await fs.promises.readFile(path.join(directory,'delivery',binding.runId+'.json'),'utf8'));}
  catch(error){if(ctx.retired)return;if(error.code!=='ENOENT')throw error;ledger={v:1,terminalId:binding.terminalId,runId:binding.runId,entries:[],recordMap:{}};}
@@ -665,21 +679,49 @@ async function replayLoadHistory(ctx,binding){
  catch(error){if(ctx.retired)return;if(error.code!=='ENOENT')throw error;}
  if(ctx.retired)return;
  const entries=[...archived,...ledger.entries],byId=id=>entries.find(e=>e.id===id);
- const previous={terminalId:ctx.terminalId,runId:ctx.runId,regFile:ctx.regFile,boundOptions:ctx.boundOptions,delivery:ctx.delivery};
- ctx.terminalId=binding.terminalId;ctx.runId=binding.runId;ctx.regFile=candidate;ctx.boundOptions=binding.effectiveOptions;
- ctx.delivery={state:ledger,allEntries:()=>entries,findEntry:byId,displayRecord(){},observeCompaction(){},observeInputRegistration(){},replayEntry(e){text(ctx,e.id,e.display,true);text(ctx,'flush-delivery-'+e.id,'');if(e.cardSnapshot)update(ctx,e.cardSnapshot);}};
- if(!restored)ctx.loadTextSeen.clear();ctx.replaySeen=new Set(ctx.projectedCards.get(projectionKey(ctx))??[]);ctx.replayPending=entries.filter(e=>!recorded(ctx,e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
- ctx.registration=null;ctx.warning=null;ctx.replaying=true;ctx.replayingCards=true;ctx.readOnlyProjection=true;
- ctx.replayActivity=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1'?(restored&&ctx.replayActivity?ctx.replayActivity:new Activity({formal:true})):null;
+ const view=makeSession(ctx.sessionId,{sid,intent:{agentId}});
+ Object.defineProperty(view,'retired',{get:()=>ctx.retired});
+ Object.assign(view,{terminalId,runId,regFile:candidate,boundOptions:effectiveOptions,projectionOutput:[],readOnlyProjection:true,replaying:true,replayingCards:true});
+ view.delivery={state:ledger,allEntries:()=>entries,findEntry:byId,displayRecord(){},observeCompaction(){},observeInputRegistration(){},replayEntry(e){text(view,e.id,e.display,true);text(view,'flush-delivery-'+e.id,'');if(e.cardSnapshot)update(view,e.cardSnapshot);}};
+ const key=projectionKey(view);
+ view.replaySeen=new Set(ctx.projectedCards.get(key)??[]);
+ view.replayPending=entries.filter(e=>!recorded(view,e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
+ if(process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1')view.replayActivity=new Activity({formal:true});
  try{
-  await refresh(ctx,{readOnly:true});
-  if(ctx.retired)return;
-  if(ctx.registration?.runId===binding.runId&&ctx.registration?.terminalId===binding.terminalId){
-   for(const e of [...ctx.replayPending,...entries].sort((a,b)=>(a.createdAt??0)-(b.createdAt??0)))replayDelivery(ctx,e);
-   flushLocalOutputs(ctx,{force:true});
-   ctx.projectedSid=ctx.managed.sid;ctx.projectedOwner={sid:ctx.managed.sid,agentId:ctx.managed.intent.agentId,terminalId:binding.terminalId,runId:binding.runId};ctx.loadSeen=new Set(ctx.replaySeen);
+  const cursor=ctx.cursorHandoff?.main;
+  if(sameOwner&&cursor){
+   try{
+    const reg=JSON.parse(await fs.promises.readFile(candidate,'utf8'));
+    if(ctx.retired||ctx.delivery)return;
+    if(reg.v===1&&reg.terminalId===terminalId&&reg.runId===runId&&reg.managedAgentId===agentId&&reg.managedSessionId===sid&&registrationSessions(reg).some(item=>item.sessionId===cursor.sessionId&&item.transcriptPath===cursor.path)){
+     await restoreCursor(view,view.reader,cursor);
+     if(ctx.retired||ctx.delivery)return;
+     if(view.reader.current){
+      view.loadTextSeen=new Set(ctx.loadTextSeen);
+      if(view.replayActivity)view.replayActivity.recoveryRecord=ctx.replayActivity?.recoveryRecord;
+     }
+    }
+   }catch(error){if(ctx.retired)return;log('registration-read-error',{code:error.code??'INVALID_JSON'});}
   }
- }finally{if(!ctx.retired){ctx.replaying=false;ctx.replayingCards=false;ctx.readOnlyProjection=false;ctx.replayPending=[];({terminalId:ctx.terminalId,runId:ctx.runId,regFile:ctx.regFile,boundOptions:ctx.boundOptions,delivery:ctx.delivery}=previous);}}
+  if(ctx.retired||ctx.delivery)return;
+  await refresh(view,{readOnly:true});
+  if(ctx.retired||ctx.delivery)return;
+  if(view.registration?.runId===runId&&view.registration?.terminalId===terminalId){
+   for(const e of [...view.replayPending,...entries].sort((a,b)=>(a.createdAt??0)-(b.createdAt??0)))replayDelivery(view,e);
+   flushLocalOutputs(view,{force:true});
+   ctx.projectedSid=sid;ctx.projectedOwner=owner;ctx.loadSeen=view.replaySeen;ctx.loadTextSeen=view.loadTextSeen;
+   if(view.projectedCards.has(key))ctx.projectedCards.set(key,view.projectedCards.get(key));
+   ctx.replayActivity=view.replayActivity;
+   ctx.publishedCursor=view.publishedCursor;ctx.cursorHandoff=view.publishedCursor;
+   if(view.publishedCursor)ctx.loadProjection=view;
+  }
+  for(const update of view.projectionOutput)emitUpdate(ctx,update);
+ }finally{
+  view.projectionOutput.length=0;
+  for(const item of view.localOutputs.values())clearTimeout(item.timer);
+  const closed=await Promise.allSettled([view.reader.close(),view.childReader.close()]);
+  for(const result of closed)if(result.status==='rejected')log('old-reader-close-error',{error:String(result.reason)});
+ }
 }
 function runSessionWork(ctx,work){
  const task=ctx.sessionWork.then(()=>{if(!ctx.retired)return work();});
@@ -733,7 +775,8 @@ async function readyManaged(ctx,restart=false,signal,explicit=false){
  throwIfCancelled(signal);
  const owner=ctx.managed;
  let restartRequest;
- const before=await owner.binding();
+ const isCurrent=()=>!signal?.aborted&&!promptRun(ctx).retired;
+ const before=await owner.binding({isCurrent});
  ctx=promptRun(ctx);throwIfCancelled(signal);
  if(restart){
   const requestId=randomUUID();currentPrompt.noticeOperation=requestId;
@@ -742,7 +785,7 @@ async function readyManaged(ctx,restart=false,signal,explicit=false){
  }
  await pollManaged(ctx);
  ctx=promptRun(ctx);
- let b=await owner.binding();
+ let b=await owner.binding({isCurrent});
  ctx=promptRun(ctx);
  if(b?.state==='recovery-missing'&&!restart)throw Error(b.error);
  if(['stopped','start-failed','close-timeout'].includes(b?.state)){throwIfCancelled(signal);await owner.requestResume();ctx=promptRun(ctx);}
@@ -752,7 +795,7 @@ async function readyManaged(ctx,restart=false,signal,explicit=false){
   throwIfCancelled(signal);
   await pollManaged(ctx);
   ctx=promptRun(ctx);
-  b=await owner.binding();
+  b=await owner.binding({isCurrent});
   ctx=promptRun(ctx);
   if(b?.state==='recovery-missing'&&!restart)throw Error(b.error);
   const restartReady=!restart||owner.restartReady(b,restartRequest,restartFromRunId);
@@ -779,53 +822,57 @@ async function fastCancel(message){
   if(message.id!==undefined)result(ctx,message.id,{});
  }catch(e){if(ctx.retired)return;log('cancel-error',{error:String(e)});if(message.id!==undefined)send(ctx,{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
 }
-if(process.argv.includes('--terminal-chat-read-catalog'))result(currentSession,'catalog',providerCatalog());
-else readline.createInterface({input:process.stdin}).on('line',line=>{
- // Reverse RPC responses cannot wait behind an outstanding prompt or restart.
- try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){void fastCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
- const receivedCancelEpoch=cancelEpoch;
- queue=queue.then(async()=>{
-  let ctx=currentSession,m,promptTask;try{m=JSON.parse(line);log('in',acpSummary(m));const p=m.params??{};
-   const freshSid=m.method==='session/new'?'terminal-'+randomUUID():undefined;
-   if(m.method==='initialize')result(ctx,m.id,{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true}},agentInfo:{name:'terminal-claude',version:'0.2'},authMethods:[]});
-   else if(m.method.startsWith('session/')&&(retiredMirror||(['session/new','session/load'].includes(m.method)&&(!ctx.managed||await rejectsOpen(freshSid??p.sessionId,!!freshSid))))){
-    retiredMirror=true;
-    if(rebuildDenial)reportRebuildDenial();else emitDiagnostic('TYPE');
-    if(m.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32602,message:'Invalid input',data:{code:'TYPE'}}});
-   }
-   else if(m.method==='session/new'){
-    enableProcessLog(ctx);
-    ctx=switchSession(promptRun(ctx),makeSession(freshSid));
-    ctx.freshCommands=true;
+function openSessionContext(ctx,sid,fresh){
+ ctx=promptRun(ctx);
+ enableProcessLog(ctx);
+ if(ctx.sessionId!==sid){
+  currentPrompt?.controller.abort();currentPrompt=null;
+  ctx=switchSession(ctx,makeSession(sid));
+  ctx.freshCommands=fresh;
+ }
+ return ctx;
+}
+
+function dispatchSessionRequest(ctx,m,p,receivedCancelEpoch){
+ const lane=ctx.requests,previous=lane.pending;
+ const {promise:hostWait,resolve:allowHostWait}=Promise.withResolvers();
+ const run=()=>handleSessionRequest(promptRun(ctx),m,p,receivedCancelEpoch,allowHostWait);
+ const task=(previous?previous.then(run):run()).catch(error=>exitOnError(error,'request-dispatch'));
+ const settled=task.finally(()=>{if(lane.pending===settled)lane.pending=null;});
+ lane.pending=settled;
+ if(previous)return;
+ return Promise.race([settled,hostWait]);
+}
+
+async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
+ let promptTask;
+ if(ctx.retired)return;
+ try{
+   if(m.method==='session/new'){
     ctx.managedOpening=true;
     try{
-     const response=await runSessionWork(ctx,()=>ctx.managed.open(ctx.sessionId,p.cwd,false,{mcpServers:p.mcpServers}));
+     const response=await ctx.managed.open(ctx.sessionId,p.cwd,false,{mcpServers:p.mcpServers,allowHostWait,isCurrent:()=>!ctx.retired&&!transportClosed});
      if(ctx.retired)return;
      result(ctx,m.id,{sessionId:ctx.sessionId,...response});
     }finally{if(!ctx.retired)ctx.managedOpening=false;}
     watchManaged(ctx);
    }
    else if(m.method==='session/load'){
-    enableProcessLog(ctx);
-    ctx=promptRun(ctx);
-    if(ctx.sessionId!==p.sessionId)ctx=switchSession(ctx,makeSession(p.sessionId));
     ctx.managedOpening=true;let watchAfterLoad=false;
     try{
-     await runSessionWork(ctx,async()=>{
-      const response=await ctx.managed.open(ctx.sessionId,p.cwd,true,{mcpServers:p.mcpServers});
+     const response=await ctx.managed.open(ctx.sessionId,p.cwd,true,{mcpServers:p.mcpServers,allowHostWait,isCurrent:()=>!ctx.retired&&!transportClosed});
+     if(ctx.retired)return;
+     if(ctx.managed.historyBinding){
+      await replayManagedHistory(ctx,ctx.managed.historyBinding);
       if(ctx.retired)return;
-      if(ctx.managed.historyBinding){
-       await replayManagedHistory(ctx,ctx.managed.historyBinding);
-       if(ctx.retired)return;
-       result(ctx,m.id,response);
-      }else{
-       if(ctx.managed.loadedBinding)await replayLoadHistory(ctx,ctx.managed.loadedBinding);
-       if(ctx.retired)return;
-       result(ctx,m.id,response);watchAfterLoad=true;
-       if(ctx.managed.unbound)text(ctx,'managed-unbound-'+randomUUID(),missingRecoveryNotice);
-      }
-      resumeGuard.loaded(ctx.sessionId);
-     });
+      result(ctx,m.id,response);
+     }else{
+      if(ctx.managed.loadedBinding)await replayLoadHistory(ctx,ctx.managed.loadedBinding);
+      if(ctx.retired)return;
+      result(ctx,m.id,response);watchAfterLoad=true;
+      if(ctx.managed.unbound)text(ctx,'managed-unbound-'+randomUUID(),missingRecoveryNotice);
+     }
+     resumeGuard.loaded(ctx.sessionId);
     }finally{if(!ctx.retired)ctx.managedOpening=false;}
     if(watchAfterLoad)watchManaged(ctx);
    }
@@ -842,19 +889,21 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
     }
    }
    else if(m.method==='session/prompt'){
+    allowHostWait();
     if(receivedCancelEpoch!==cancelEpoch){result(ctx,m.id,{stopReason:'cancelled'});return;}
     ctx.nativeTextPromptId=(p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n').trim()?m.id:null;
     promptTask={id:m.id,controller:new AbortController()};currentPrompt=promptTask;const signal=promptTask.controller.signal;throwIfCancelled(signal);
     const body=parseMessage((p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n')).body;
-    const currentBinding=ctx.managed?await ctx.managed.binding({forPrompt:true}):null;
-    ctx=promptRun(ctx);
+    const isCurrent=()=>!signal.aborted&&!promptRun(ctx).retired;
+    const currentBinding=ctx.managed?await ctx.managed.binding({forPrompt:true,isCurrent}):null;
+    throwIfCancelled(signal);ctx=promptRun(ctx);
     const hiddenManaged=!!ctx.managed&&ctx.managed.runtime.hiddenTerminal!==false&&currentBinding?.terminalVisible!==true;
     const settingsRoute=routeCommand(body,{managed:hiddenManaged});
     if(settingsRoute){clearTimeout(ctx.activity?.cancelTimer);if(ctx.activity)ctx.activity.cancelTimer=null;const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,ctx.managed);ctx=promptRun(ctx);if(options)update(ctx,{sessionUpdate:'config_option_update',configOptions:options});text(ctx,'settings-command-'+randomUUID(),notice);result(ctx,m.id,{stopReason:'end_turn'});return;}
     if(resumeGuard.intercept(p.sessionId,body)){text(ctx,'managed-resume-'+randomUUID(),resumeNotice);result(ctx,m.id,{stopReason:'end_turn'});return;}
     if(ctx.managed&&body.trim()==='/restart-terminal'){
      if(ctx.managed.unbound){text(ctx,'managed-unbound-'+randomUUID(),missingRecoveryNotice);result(ctx,m.id,{stopReason:'end_turn'});return;}
-     let restarted;try{({ctx,b:restarted}=await readyManaged(ctx,true,signal,true));}catch(e){ctx=promptRun(ctx);throwIfCancelled(signal);const failed=await ctx.managed.binding();ctx=promptRun(ctx);if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;await deliverManagedNotice(ctx,failed);result(ctx,m.id,{stopReason:'end_turn'});return;}
+     let restarted;try{({ctx,b:restarted}=await readyManaged(ctx,true,signal,true));}catch(e){ctx=promptRun(ctx);throwIfCancelled(signal);const failed=await ctx.managed.binding({isCurrent});throwIfCancelled(signal);ctx=promptRun(ctx);if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;await deliverManagedNotice(ctx,failed);result(ctx,m.id,{stopReason:'end_turn'});return;}
      throwIfCancelled(signal);if(!await deliverManagedNotice(ctx,restarted,'\n终端 Claude 已就绪'))text(ctx,'managed-restart-'+randomUUID(),'终端 Claude 已就绪');result(ctx,m.id,{stopReason:'end_turn'});return;
     }
     if(ctx.managed?.unbound){text(ctx,'managed-unbound-'+randomUUID(),missingRecoveryNotice);result(ctx,m.id,{stopReason:'end_turn'});return;}
@@ -875,7 +924,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
       await pauseControl(100,signal);
       if(ctx.retired)return;
      }
-     throwIfCancelled(signal);const prior=(await ctx.managed.binding())?.effectiveOptions??{};
+     throwIfCancelled(signal);const prior=(await ctx.managed.binding({isCurrent}))?.effectiveOptions??{};
      ctx=promptRun(ctx);
      const labels={effort:'思考强度',model:'模型',mode:'权限模式'},changed=Object.keys(labels).filter(k=>prior[k]!==ctx.managed.options[k]).map(k=>labels[k]+' '+ctx.managed.options[k]);
      try{({ctx}=await readyManaged(ctx,true,signal));text(ctx,'options-restarted-'+randomUUID(),'已按新的'+changed.join('、')+' 重启终端');}
@@ -884,7 +933,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
       const blocked=e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&await ctx.managed.discardBlockedMode();ctx=promptRun(ctx);
       if(blocked)showBlockedMode(ctx,blocked);
       else{
-       if(e.code==='OPTIONS_RESTART_CANCELLED'){const b=await ctx.managed.binding();ctx=promptRun(ctx);update(ctx,{sessionUpdate:'config_option_update',configOptions:configOptions(ctx.managed.options)});update(ctx,{sessionUpdate:'current_mode_update',currentModeId:ctx.managed.options.mode});await deliverManagedNotice(ctx,b);}
+       if(e.code==='OPTIONS_RESTART_CANCELLED'){const b=await ctx.managed.binding({isCurrent});throwIfCancelled(signal);ctx=promptRun(ctx);update(ctx,{sessionUpdate:'config_option_update',configOptions:configOptions(ctx.managed.options)});update(ctx,{sessionUpdate:'current_mode_update',currentModeId:ctx.managed.options.mode});await deliverManagedNotice(ctx,b);}
        else text(ctx,'options-restart-failed-'+randomUUID(),'按新选项重启失败：'+e.message+'。消息尚未送出；可以用 /restart-terminal 重试，成功后请重新发送消息。');
        result(ctx,m.id,{stopReason:'end_turn'});return;
       }
@@ -919,6 +968,28 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    }
    if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(ctx,m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text(ctx,'managed-missing-'+randomUUID(),missingRecoveryNotice);result(ctx,m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text(ctx,'managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(ctx,m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}
   finally{if(promptTask)try{ctx=promptRun(ctx);if(!ctx.retired)await ctx.managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}if(currentPrompt===promptTask){currentPrompt=null;if(ctx.managed&&!transportClosed)void pollManaged(ctx);}}
+}
+if(process.argv.includes('--terminal-chat-read-catalog'))result(currentSession,'catalog',providerCatalog());
+else readline.createInterface({input:process.stdin}).on('line',line=>{
+ // Reverse RPC responses cannot wait behind an outstanding prompt or restart.
+ try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){void fastCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
+ const receivedCancelEpoch=cancelEpoch;
+ queue=queue.then(async()=>{
+  let ctx=currentSession,m;
+  try{
+   m=JSON.parse(line);log('in',acpSummary(m));const p=m.params??{};
+   const freshSid=m.method==='session/new'?'terminal-'+randomUUID():undefined;
+   const opening=m.method==='session/new'||m.method==='session/load';
+   if(m.method==='initialize'){result(ctx,m.id,{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true}},agentInfo:{name:'terminal-claude',version:'0.2'},authMethods:[]});return;}
+   if(m.method.startsWith('session/')&&(retiredMirror||opening&&(!ctx.managed||await rejectsOpen(freshSid??p.sessionId,!!freshSid)))){
+    retiredMirror=true;
+    if(rebuildDenial)reportRebuildDenial();else emitDiagnostic('TYPE');
+    if(m.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32602,message:'Invalid input',data:{code:'TYPE'}}});
+    return;
+   }
+   ctx=opening?openSessionContext(ctx,freshSid??p.sessionId,!!freshSid):promptRun(ctx);
+   await dispatchSessionRequest(ctx,m,p,receivedCancelEpoch);
+  }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
  });
 }).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);await queue;
  const {managed,activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
