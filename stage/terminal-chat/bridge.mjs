@@ -178,8 +178,8 @@ const interactionCompletions=new Map();
 const notificationSeen=new Set();
 const emitUpdate=u=>send({jsonrpc:'2.0',method:'session/update',params:{sessionId,update:u}});
 const deferredTools=new Map();
-const forward=u=>barrier?barrier.push(u):emitUpdate(u);
-const update=u=>{if(u.toolCallId&&streaming?.hasPending()){deferredTools.set(u.toolCallId,u);return;}if(u.toolCallId)deferredTools.delete(u.toolCallId);forward(u);};
+const forward=u=>readOnlyProjection?emitUpdate(u):barrier?barrier.push(u):emitUpdate(u);
+const update=u=>{if(readOnlyProjection){forward(u);return;}if(u.toolCallId&&streaming?.hasPending()){deferredTools.set(u.toolCallId,u);return;}if(u.toolCallId)deferredTools.delete(u.toolCallId);forward(u);};
 function flushTools(){if(streaming?.hasPending())return;for(const u of deferredTools.values())forward(u);deferredTools.clear();}
 // Delivery cards belong exclusively to the foreground that created them.
 // On load, replay frozen snapshots only; never update them from a later turn.
@@ -217,7 +217,7 @@ function publish(){
    const known=sentTools.has(row.id);sentTools.add(row.id);update({sessionUpdate:known?'tool_call_update':'tool_call',toolCallId:row.id,title:row.title,kind:'other',status:row.status,content:[{type:'content',content:{type:'text',text:row.title}}]});continue;
   }
   if(['assistant','user','divider'].includes(row.kind)){
-   if(row.kind==='assistant'&&streaming?.suppress(row.id))continue;
+   if(row.kind==='assistant'&&!readOnlyProjection&&streaming?.suppress(row.id))continue;
    if(row.kind==='user'){
     const mapped=delivery?.state.recordMap[row.id];
     if(mapped){const entry=delivery.findEntry(mapped);if(readOnlyProjection&&!entry?.cardSnapshot)loadTextSeen.add(mapped);else{if(replaying)replayDelivery(entry);continue;}}
@@ -245,9 +245,9 @@ function accept(record){
  if(record.isSidechain){normalizer.accept(record);return;}
  delivery?.displayRecord(record);
  delivery?.observeCompaction(record);
- activity?.record(record,{replay:replaying});
- if(replaying&&!activity&&replayActivity&&record.type!=='queue-operation')replayActivity.replayRecord(record);
- streaming?.transcript(record);
+ if(!readOnlyProjection)activity?.record(record,{replay:replaying});
+ if(replaying&&(!activity||readOnlyProjection)&&replayActivity&&record.type!=='queue-operation')replayActivity.replayRecord(record);
+ if(!readOnlyProjection)streaming?.transcript(record);
  for(const u of reader.extras.observe(record)){if(u.sessionUpdate==='session_info_update')pendingTitle=u.title;if(u.sessionUpdate==='tool_call'){if(sentTools.has(u.toolCallId))continue;sentTools.add(u.toolCallId);exitPlans.set(u.toolCallId,u.rawInput.plan);}update(u);}
  if(record.type==='assistant')messageIds.set(record.uuid??record.id,record.message?.id??record.uuid??record.id);
  const blocks=Array.isArray(record.message?.content)?record.message.content:[];
@@ -268,13 +268,13 @@ function accept(record){
 async function refresh({readOnly=false}={}){
  if(!terminalId||!directory||!regFile)return false;
  try{
-  streaming?.poll();
+  if(!readOnly)streaming?.poll();
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(terminalId))throw Error('终端绑定无效');
   const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));
   if(reg.v!==1||reg.terminalId!==terminalId||!reg.sessionId||!path.isAbsolute(reg.transcriptPath)||reg.managedAgentId!==managed.intent?.agentId||reg.managedSessionId!==managed.sid)throw Error('登记文件无效或工作区身份不符');
   if(readOnly&&(reg.runId!==runId||reg.managedAgentId!==managed.intent.agentId||reg.managedSessionId!==managed.sid))throw Error('终端历史登记身份不符');
   delivery?.observeInputRegistration?.(reg);
-  await interactions?.poll();
+  if(!readOnly)await interactions?.poll();
   if(!readOnly&&reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(notificationSeen.has(n.id))continue;notificationSeen.add(n.id);if(n.terminalId===terminalId&&n.runId===runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,runId))text('fallback-permission-'+n.id,fallbackNotice);fs.unlinkSync(path.join(dir,name));}while(notificationSeen.size>2000)notificationSeen.delete(notificationSeen.values().next().value);}
   const sessions=reg.sessions??[{sessionId:reg.sessionId,transcriptPath:reg.transcriptPath}];
   const current=reader.current;
@@ -302,10 +302,10 @@ async function refresh({readOnly=false}={}){
    for(const w of children.warnings)log('warning',{warning:w});
    for(const w of polled.warnings)log.count('warning',String(w).replace(/\d+/g,'#'),{warning:w});
   }
-  publish();flushLocalOutputs({force:replaying});flushTools();flushTitle();streaming?.drainLifecycle();
+  publish();flushLocalOutputs({force:replaying});if(!readOnly){flushTools();flushTitle();streaming?.drainLifecycle();}
   if(reg.ended&&!isSessionSwitchEnd(reg.endReason)&&!registration?.ended){normalizer.endUnresolved();publish();text('terminal-ended','终端已结束');}
   registration=reg;warning=null;
-  hub?.watch([directory,path.dirname(regFile),path.dirname(reg.transcriptPath),subagentDirectory(reg.transcriptPath),path.join(directory,'streams'),...(runId?[path.join(directory,'interactions',runId)]:[])]);
+  if(!readOnly)hub?.watch([directory,path.dirname(regFile),path.dirname(reg.transcriptPath),subagentDirectory(reg.transcriptPath),path.join(directory,'streams'),...(runId?[path.join(directory,'interactions',runId)]:[])]);
   return count>0;
  }catch(e){
   const message='无法读取终端会话：'+(e.code??e.message);
@@ -328,6 +328,10 @@ async function restoreCursor(target,cursor){
   target.current={...cursor,handle};
  }catch(error){if(handle)await handle.close();if(error.code!=='ENOENT')throw error;}
 }
+async function resetProjection(){
+ await reader.close();await childReader.close();reader=transcriptReader();childReader=new SubagentReader();normalizer=new Normalizer();version=0;
+ for(const item of localOutputs.values())clearTimeout(item.timer);localOutputs.clear();localOutputSent.clear();sentTools.clear();outputs.clear();inputs.clear();messageIds.clear();exitPlans.clear();
+}
 async function bind(sid){
  let nextReg=null;
  try{nextReg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));}catch(error){if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))throw error;}
@@ -346,8 +350,7 @@ async function bind(sid){
  await delivery?.close();await terminalClient?.close();terminalClient=null;
  await hub?.close();await barrier?.close();
  if(!preserve){
-  await reader.close();await childReader.close();reader=transcriptReader();childReader=new SubagentReader();normalizer=new Normalizer();version=0;
-  for(const item of localOutputs.values())clearTimeout(item.timer);localOutputs.clear();localOutputSent.clear();sentTools.clear();outputs.clear();inputs.clear();messageIds.clear();exitPlans.clear();
+  await resetProjection();
   cursorHandoff=snapshot;
   if(continuous){
    await restoreCursor(reader,cursor);
@@ -457,7 +460,7 @@ async function connectRun(sid){
 
 const managedRuntime=process.env.TERMINAL_CHAT_RUNTIME;
 const managed=directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log,directMcp:process.argv.includes(directFlag)}):null;
-let managedTimer,managedPolling=false;
+let managedTimer,managedPolling=false,managedOpening=false,managedPollFinished=Promise.resolve();
 const noticeInFlight=new Set();
 async function deliverManagedNotice(binding,suffix=''){
  const event=managedNoticeEvent(binding);
@@ -537,7 +540,8 @@ async function replayLoadHistory(binding){
  }finally{replaying=false;replayingCards=false;readOnlyProjection=false;replayPending=[];({terminalId,runId,regFile,boundOptions,delivery}=previous);}
 }
 async function pollManaged(){
- if(!managed?.sid||managed.unbound||!managed.intent?.agentId||managedPolling)return;managedPolling=true;
+ if(!managed?.sid||managed.unbound||!managed.intent?.agentId||managedPolling||managedOpening)return;managedPolling=true;
+ let finishPolling;managedPollFinished=new Promise(resolve=>{finishPolling=resolve;});
  let rebindBefore;
  try{await showMcpTimeouts();const b=await managed.binding();if(!b)return;
   const event=managedNoticeEvent(b);
@@ -555,7 +559,7 @@ async function pollManaged(){
    if(b.effectiveOptions)update({sessionUpdate:'config_option_update',configOptions:configOptions(b.effectiveOptions)});
    if(commands)update(commands.update);
   }
- }catch(e){if(rebindBefore)({terminalId,runId,regFile,boundOptions}=rebindBefore);log.count('managed-poll-error',(e.code??'ERROR')+':'+String(e.message??e).slice(0,160),{error:String(e)});}finally{managedPolling=false;}
+ }catch(e){if(rebindBefore)({terminalId,runId,regFile,boundOptions}=rebindBefore);log.count('managed-poll-error',(e.code??'ERROR')+':'+String(e.message??e).slice(0,160),{error:String(e)});}finally{managedPolling=false;finishPolling();}
 }
 function watchManaged(){if(managed.unbound||!managed.intent?.agentId)return;if(!managedTimer)managedTimer=setInterval(()=>{void pollManaged();},250);void pollManaged();}
 async function readyManaged(restart=false,signal,explicit=false){
@@ -601,11 +605,20 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    }
    else if(m.method==='session/load'){
     enableProcessLog();
-    sessionId=p.sessionId;
-    const response=await managed.open(sessionId,p.cwd,true,{mcpServers:p.mcpServers});
-    if(managed.historyBinding){await replayManagedHistory(managed.historyBinding);result(m.id,response);}
-    else{if(managed.loadedBinding)await replayLoadHistory(managed.loadedBinding);result(m.id,response);watchManaged();if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}
-    resumeGuard.loaded(sessionId);
+    managedOpening=true;let watchAfterLoad=false;
+    try{
+     await managedPollFinished;
+     if(sessionId&&sessionId!==p.sessionId){
+      await hub?.close();for(const item of deferredTools.values())emitUpdate(item);deferredTools.clear();
+      await resetProjection();interactionCompletions.clear();clearPending=false;cursorHandoff=null;projectedSid=null;projectedOwner=null;loadSeen.clear();loadTextSeen.clear();replayActivity=null;
+     }
+     sessionId=p.sessionId;
+     const response=await managed.open(sessionId,p.cwd,true,{mcpServers:p.mcpServers});
+     if(managed.historyBinding){await replayManagedHistory(managed.historyBinding);result(m.id,response);}
+     else{if(managed.loadedBinding)await replayLoadHistory(managed.loadedBinding);result(m.id,response);watchAfterLoad=true;if(managed.unbound)text('managed-unbound-'+randomUUID(),missingRecoveryNotice);}
+     resumeGuard.loaded(sessionId);
+    }finally{managedOpening=false;}
+    if(watchAfterLoad)watchManaged();
    }
    else if(m.method==='session/close'&&managed?.directMcp&&p.sessionId===sessionId){await managed.closeDirect();result(m.id,{});}
    else if(managed?.historyGuard){

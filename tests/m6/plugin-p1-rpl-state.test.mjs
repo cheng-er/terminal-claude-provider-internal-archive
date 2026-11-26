@@ -47,7 +47,7 @@ test('RPL2 repeated load preserves binding and does not touch live collaborators
 });
 test('RPL8 read-only recovery uses Activity semantics only for formal sessions',async()=>{
  const {Activity}=await import('../../stage/terminal-chat/activity.mjs');
- const from=source.indexOf(' if(replaying&&!activity&&replayActivity&&'),to=source.indexOf('\n streaming?.transcript(record);',from);
+ const from=source.indexOf(' if(replaying&&(!activity||readOnlyProjection)&&replayActivity&&'),to=source.indexOf('\n if(!readOnlyProjection)streaming?.transcript(record);',from);
  assert.ok(from>=0&&to>from);
  const collect=source.slice(from,to);
  for(const record of [
@@ -60,8 +60,30 @@ test('RPL8 read-only recovery uses Activity semantics only for formal sessions',
  ]){
   const expected=new Activity({formal:true});expected.record(record,{replay:true});
   const collector=new Activity({formal:true});
-  vm.runInNewContext(collect,{replaying:true,activity:null,replayActivity:collector,record});
+  vm.runInNewContext(collect,{replaying:true,activity:null,readOnlyProjection:true,replayActivity:collector,record});
   assert.deepEqual(collector.recoveryRecord,expected.recoveryRecord);
-  vm.runInNewContext(collect,{replaying:true,activity:null,replayActivity:null,record});
+  vm.runInNewContext(collect,{replaying:true,activity:null,readOnlyProjection:true,replayActivity:null,record});
  }
+});
+test('RPL read-only session load emits directly without touching the previous run barrier or streaming',()=>{
+ const from=source.indexOf('const forward=u=>'),to=source.indexOf('\nfunction flushTools()',from);
+ assert.ok(from>=0&&to>from);
+ const sent=[],buffered=[],deferredTools=new Map();
+ const context={readOnlyProjection:true,barrier:{push:value=>buffered.push(value)},streaming:{hasPending:()=>true},emitUpdate:value=>sent.push(value),deferredTools,Map};
+ vm.runInNewContext(source.slice(from,to)+"\nupdate({sessionUpdate:'tool_call',toolCallId:'new-tool'});update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'SESSION-B'}});",context);
+ assert.equal(sent.length,2);assert.equal(buffered.length,0);assert.equal(deferredTools.size,0);
+});
+test('RPL switching sessions waits for the old poll and closes its hub before opening',async()=>{
+ const marker="   else if(m.method==='session/load'){",from=source.indexOf(marker),to=source.indexOf("\n   else if(m.method==='session/close'",from);
+ assert.ok(from>=0&&to>from);
+ const body=source.slice(from+marker.length,to).replace(/\n\s*}\s*$/,'');
+ let release;const managedPollFinished=new Promise(resolve=>{release=resolve;});const events=[];
+ const context={managedPollFinished,managedOpening:false,sessionId:'old-sid',p:{sessionId:'new-sid',cwd:'fixture',mcpServers:[]},m:{id:1},randomUUID:()=> 'id',
+  managed:{historyBinding:null,loadedBinding:null,unbound:false,async open(){events.push('open');return {};}},hub:{async close(){events.push('close');}},deferredTools:new Map(),emitUpdate(){},resetProjection:async()=>{events.push('reset');},interactionCompletions:new Map(),clearPending:true,cursorHandoff:null,projectedSid:'old-sid',projectedOwner:{},loadSeen:new Set(),loadTextSeen:new Set(),replayActivity:null,
+  enableProcessLog(){},result(){events.push('result');},watchManaged(){events.push('watch');},resumeGuard:{loaded(){events.push('loaded');}},text(){},missingRecoveryNotice:''};
+ const running=vm.runInNewContext('(async()=>{'+body+'})()',context);
+ await Promise.resolve();assert.deepEqual(events,[]);
+ release();await running;
+ assert.deepEqual(events,['close','reset','open','result','loaded','watch']);
+ assert.equal(context.managedOpening,false);
 });
