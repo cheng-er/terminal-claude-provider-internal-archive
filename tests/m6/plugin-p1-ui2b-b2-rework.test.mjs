@@ -251,3 +251,22 @@ test('R4 概览去清理链接使用渲染稿绿色', async t => {
   const link = h.render().button('去清理 →');
   assert.equal(link.children.style.color,'#20744A');
 });
+
+test('R2 返回失败或抛错后解除在途状态并保留提示', async t => {
+  for (const reject of [false, true]) {
+    let finish, fail;
+    const reply = new Promise((resolve, rejectPromise) => {finish = resolve; fail = rejectPromise;});
+    const h = harness(t, {previews:[preview(2),preview(2)], applyReply:reply});
+    apply(h, await open(h), 2);
+    h.render().tab('概览').onPress();
+    h.render().tab('清理').onPress();
+    assert.equal(h.render().button('清理选中的 2 项').disabled,true);
+    if (reject) fail(new Error('private failure')); else finish({ok:false,code:'APPLY_FAILED'});
+    await tick();
+    const page=h.render();
+    assert.equal(page.button('清理选中的 2 项').disabled,false);
+    assert.match(page.text,/清理没能完成，请点「重新检查」看看现在的情况。/);
+    assert.doesNotMatch(page.text,/private failure/);
+    assert.deepEqual(h.calls.at(-1),['preview',{refresh:true}]);
+  }
+});
