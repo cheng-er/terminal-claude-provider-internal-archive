@@ -172,11 +172,12 @@ test('review: old activity completing after switch must not emit under stopped B
  assert.ok(opened.result,JSON.stringify(opened.error));
  await waitFor(()=>engine.messages.some(m=>m.method==='_terminal_chat/turn'&&m.params.turnId==='recovered-a-pending'&&m.params.state==='started'),'old activity active');
  await waitFor(()=>fs.existsSync(entered),'old activity blocked in synthetic capture');
+ t.after(()=>fs.writeFileSync(release,''));
  const request=engine.request('session/load',{sessionId:b.sid,cwd:first.root,mcpServers:directServers(first.url,first.agentId)});
- const early=await Promise.race([request,delay(2500).then(()=>null)]);
+ const switched=await Promise.race([request,delay(10000).then(()=>null)]);
+ assert.equal(fs.existsSync(release),false,'A capture must remain blocked until B answers');
+ assert.ok(switched?.result,JSON.stringify(switched?.error));
  fs.writeFileSync(release,'');
- const switched=early??await request;
- assert.ok(switched.result,JSON.stringify(switched.error));
  await waitFor(()=>fs.existsSync(returned),'old activity capture returned');
  await delay(400);
  assert.ok(!engine.messages.some(m=>m.method==='_terminal_chat/permission_bind'&&m.params.runId===b.run),'B was never bound');

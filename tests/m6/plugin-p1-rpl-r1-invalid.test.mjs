@@ -10,7 +10,7 @@ const source = fs.readFileSync(filename, 'utf8').replaceAll('\r\n','\n');
 const from = source.indexOf('function cursorSnapshot(');
 const to = source.indexOf(' // I5:', from);
 assert.ok(from >= 0 && to > from);
-const code = source.slice(from,to) + '\n}\nbind(sessionId)';
+const code = source.slice(source.indexOf('function registrationSessions('),to) + '\n}\nbind(ctx,ctx.sessionId)';
 const fixture = state => ({
   missing: null,
   json: '{',
@@ -45,7 +45,7 @@ for (const kind of cases) {
       replayProjectedInteractions:new Set(),activity:null,delivery:null,terminalClient:null,hub:null,barrier:null,localOutputs:new Map(),localOutputSent:new Set(['old']),
       sentTools:new Set(['old']),outputs:new Map(),inputs:new Map(),messageIds:new Map(),exitPlans:new Map(),registration:null,warning:null,clearPending:true,pendingTitle:null,boundAgentId:null,titleSync:null,
       connectRun:async()=>assert.fail('invalid registration cannot connect')};
-    assert.equal(await vm.runInNewContext(code,context),false);
+    assert.equal(await vm.runInNewContext(code,{...context,ctx:context}),false);
     assert.equal(closes,1,'invalid registration must close the old reader before returning');
     assert.notEqual(context.reader,oldReader);
     assert.equal(context.sentTools.size,0);

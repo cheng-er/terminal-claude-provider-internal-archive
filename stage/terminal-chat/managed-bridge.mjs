@@ -140,19 +140,24 @@ export class ManagedBridge{
   const child=spawn(process.execPath,[path.join(import.meta.dirname,'managed-boot.mjs'),this.directory,this.runtime.url,this.runtimeFile,directFlag],{stdio:'ignore',windowsHide:true});
   await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Coordinator boot failed')));});
  }
- async bookkeeping(work){
+ async bookkeeping(work,isCurrent=()=>true){
   return recoveryLease(this.directory,this.sid,async()=>{
-   await this.assertCurrentOpen();return work();
+   if(!isCurrent())return;
+   await this.assertCurrentOpen();
+   if(isCurrent())return work();
   });
  }
- async writeIntent(intent){
-  await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();
+ async writeIntent(intent,isCurrent=()=>true){
+  if(!isCurrent())return;
+  await touchRecovery(this.directory,this.sid);
+  if(!isCurrent())return;
+  this.lastTouch=Date.now();
   await atomicJson(path.join(this.directory,'intents',this.sid+'.json'),intent);
-  this.intent=intent;
+  if(isCurrent())this.intent=intent;
  }
- async save(){
+ async save(isCurrent=()=>true){
   if(!this.committed||this.unbound)return;
-  await this.bookkeeping(()=>this.writeIntent(this.intent));
+  await this.bookkeeping(()=>this.writeIntent(this.intent,isCurrent),isCurrent);
  }
  async set(id,value){
   await this.syncOptionsCancellation();
@@ -195,34 +200,66 @@ export class ManagedBridge{
    return modeBlocked(effective,pendingOptions);
   });
  }
- async syncOptionsCancellation(){
+ async syncOptionsCancellation(isCurrent=()=>true){
   const b=await readJson(managedPath(this.directory,this.sid)),cancelled=b?.optionsRestartCancelled;
-  if(!cancelled||b.agentId!==this.intent?.agentId||cancelled.runId!==b.runId||cancelled.epoch!==b.epoch||cancelled.requestId===this.optionsCancellationSeen)return;
+  if(!isCurrent()||!cancelled||b.agentId!==this.intent?.agentId||cancelled.runId!==b.runId||cancelled.epoch!==b.epoch||cancelled.requestId===this.optionsCancellationSeen)return;
   await this.bookkeeping(async()=>{
    const current=await readJson(path.join(this.directory,'intents',this.sid+'.json'));
+   if(!isCurrent())return;
    if(current?.agentId!==this.intent.agentId||current?.acpSessionId!==this.sid)throw Error('Option rollback identity mismatch');
    if(this.intent.optionsRevision===cancelled.optionsRevision){this.options={...current.pendingOptions};this.intent={...this.intent,...current,pendingOptions:this.options};}
    this.optionsCancellationSeen=cancelled.requestId;
-  });
+  },isCurrent);
  }
- async binding({forPrompt=false}={}){
+ async binding({forPrompt=false,isCurrent=()=>true}={}){
   if(forPrompt&&legacyOperationBlocks(this.directory,this.sid))throw Object.assign(Error('TYPE'),{code:'TYPE'});
-  if(this.unbound||!this.intent?.agentId)return null;await this.syncOptionsCancellation();const handoff=await readStopHandoff(this.directory,this.sid);
+  if(!isCurrent()||this.unbound||!this.intent?.agentId)return null;
+  await this.syncOptionsCancellation(isCurrent);
+  if(!isCurrent())return null;
+  const handoff=await readStopHandoff(this.directory,this.sid);
+  if(!isCurrent())return null;
   const renew=!handoff&&Date.now()-(this.lastTouch??0)>10000;
-  if(renew||forPrompt)await this.bookkeeping(async()=>{if(renew){await touchRecovery(this.directory,this.sid);this.lastTouch=Date.now();}});
-  if(this.booted){try{const lease=await readCoordinatorLease(this.directory);if(!lease)this.booted=false;else{process.kill(lease.pid,0);if(Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>15000)this.booted=false;}}catch{this.booted=false;}}
+  if(renew||forPrompt){
+   await this.bookkeeping(async()=>{
+    if(renew){await touchRecovery(this.directory,this.sid);if(isCurrent())this.lastTouch=Date.now();}
+   },isCurrent);
+   if(!isCurrent())return null;
+  }
+  if(this.booted){
+   try{
+    const lease=await readCoordinatorLease(this.directory);
+    if(!isCurrent())return null;
+    if(!lease)this.booted=false;
+    else{process.kill(lease.pid,0);if(Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>15000)this.booted=false;}
+   }catch{if(!isCurrent())return null;this.booted=false;}
+  }
   if(!this.booted){
    const c=new DaemonClient({url:this.runtime.url,clientId:'managed-start-check',clientType:'cli',reconnect:{enabled:false}});
-   try{await c.connect();const response=await c.fetchAgent({agentId:this.intent.agentId});
+   try{
+    await c.connect();
+    if(!isCurrent())return null;
+    const response=await c.fetchAgent({agentId:this.intent.agentId});
+    if(!isCurrent())return null;
     if(terminalSessionId(response?.agent?.persistence)===this.sid){
-     this.committed=true;if(!handoff)await this.save();
-     await this.bootCoordinator();this.booted=true;
+     this.committed=true;
+     if(!handoff){await this.save(isCurrent);if(!isCurrent())return null;}
+     await this.bootCoordinator();
+     if(!isCurrent())return null;
+     this.booted=true;
     }
    }finally{await c.close();}
+   if(!isCurrent())return null;
   }
   const b=await readJson(managedPath(this.directory,this.sid));
-  if(!handoff&&b&&b.state!=='recovery-missing'&&(!this.intent.recoveryRequired||this.intent.restartRequest)&&(!this.intent.restartRequest||b.lastRestartRequest===this.intent.restartRequest&&b.state==='running')){this.intent.recoveryRequired=true;delete this.intent.restartRequest;await this.save();}
-  return readStopHandoff(this.directory,this.sid,b);
+  if(!isCurrent())return null;
+  if(!handoff&&b&&b.state!=='recovery-missing'&&(!this.intent.recoveryRequired||this.intent.restartRequest)&&(!this.intent.restartRequest||b.lastRestartRequest===this.intent.restartRequest&&b.state==='running')){
+   this.intent.recoveryRequired=true;
+   delete this.intent.restartRequest;
+   await this.save(isCurrent);
+   if(!isCurrent())return null;
+  }
+  const stopped=await readStopHandoff(this.directory,this.sid,b);
+  return isCurrent()?stopped:null;
  }
  async requestResume({restart=false,explicit=false,requestId=randomUUID(),signal,onMcpWait}={}){
   await recoveryLease(this.directory,this.sid,async()=>{
@@ -246,7 +283,7 @@ export class ManagedBridge{
   const requestId=this.promptRestartRequest;this.promptRestartRequest=undefined;delete this.intent.restartTarget;if(!requestId)return;
   await this.bookkeeping(async()=>{const file=path.join(this.directory,'intents',this.sid+'.json'),current=await readJson(file),binding=managedPath(this.directory,this.sid),b=await readJson(binding);if(current?.resumeRequest===requestId){delete current.restartTarget;await atomicJson(file,current);}if(b?.recoveryRestart?.requestId===requestId){delete b.recoveryRestart;await atomicJson(binding,b);}});
  }
- async acknowledgeNotice(id){this.intent.noticeAck=id;await this.save();}
+ async acknowledgeNotice(id,isCurrent=()=>true){if(!isCurrent())return;this.intent.noticeAck=id;await this.save(isCurrent);}
 
 }
 export {notice};
