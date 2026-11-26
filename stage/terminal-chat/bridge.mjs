@@ -971,7 +971,6 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
 }
 if(process.argv.includes('--terminal-chat-read-catalog'))result(currentSession,'catalog',providerCatalog());
 else readline.createInterface({input:process.stdin}).on('line',line=>{
- // Reverse RPC responses cannot wait behind an outstanding prompt or restart.
  try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){void fastCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
  const receivedCancelEpoch=cancelEpoch;
  queue=queue.then(async()=>{
