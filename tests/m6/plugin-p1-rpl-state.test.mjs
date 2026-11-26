@@ -22,7 +22,7 @@ test('RPL5 run identity clears all previous run state and flushes deferred tools
  const events=[];
  const makeReader=()=>({current:null,async close(){await this.current?.handle.close();this.current=null;}});
  class Children{constructor(){this.readers=new Map();this.session=null;}async close(){for(const reader of this.readers.values())await reader.close();this.readers.clear();}}
- const context={fs,Map,Set,Error,SyntaxError,clearTimeout,directory,regFile,sessionId:'sid',terminalId:'terminal-new',runId:'run-new',managed:{intent:{agentId:'agent'}},
+ const context={fs,Map,Set,Error,SyntaxError,clearTimeout,sessionGeneration:0,log(){},directory,regFile,sessionId:'sid',terminalId:'terminal-new',runId:'run-new',managed:{intent:{agentId:'agent'}},
   projectedSid:'sid',projectedOwner:{sid:'sid',agentId:'agent',terminalId:'terminal-new',runId:'run-old'},cursorHandoff:null,reader:oldReader,childReader:new Children(),SubagentReader:Children,transcriptReader:makeReader,Normalizer:class{},normalizer:{old:true},version:17,
   interactionCompletions:new Map([['old',{}]]),interactions:null,closePermissionRun(){},deferredTools:new Map([['old',{toolCallId:'old'}]]),emitUpdate(value){events.push(value);},streaming:null,replaying:false,replayingCards:false,replaySeen:new Set(),replayPending:[],replayInteractionUpdates:[],replayProjectedInteractions:new Set(),
   activity:null,delivery:null,terminalClient:null,hub:null,barrier:null,localOutputs:new Map([['old',{timer:setTimeout(()=>{},10000)}]]),localOutputSent:new Set(['old']),sentTools:new Set(['old']),outputs:new Map([['old',1]]),inputs:new Map([['old',1]]),messageIds:new Map([['old',1]]),exitPlans:new Map([['old',1]]),registration:null,warning:null,clearPending:true,pendingTitle:null,boundAgentId:null,titleSync:null,connectRun:async()=>false};
@@ -38,7 +38,7 @@ test('RPL2 repeated load preserves binding and does not touch live collaborators
  assert.ok(from>=0&&to>from);
  const liveDelivery={name:'delivery'},liveStreaming={name:'streaming'},liveInteractions={name:'interactions'},liveHub={name:'hub'};
  const options={model:'old'},previousFile='old-registration';let refreshes=0;
- const context={fs,path,Set,Error,Activity:class{},process:{env:{}},directory:os.tmpdir(),managed:{sid:'sid',intent:{agentId:'agent'}},projectedOwner:{sid:'sid',agentId:'agent'},sessionId:'sid',terminalId:'old-terminal',runId:'old-run',regFile:previousFile,boundOptions:options,delivery:liveDelivery,streaming:liveStreaming,interactions:liveInteractions,hub:liveHub,
+ const context={fs,path,Set,Error,Activity:class{},process:{env:{}},directory:os.tmpdir(),managed:{sid:'sid',intent:{agentId:'agent'}},projectedOwner:{sid:'sid',agentId:'agent'},reader:{current:null},cursorHandoff:null,sessionId:'sid',terminalId:'old-terminal',runId:'old-run',regFile:previousFile,boundOptions:options,delivery:liveDelivery,streaming:liveStreaming,interactions:liveInteractions,hub:liveHub,
   binding:{terminalId:'new-terminal',runId:'new-run',effectiveOptions:{model:'new'}},validRegistrationId:()=>true,registrationPath:()=>path.join(os.tmpdir(),'missing-rpl-registration'),refresh:async()=>{refreshes++;},text(){},update(){},recorded:()=>false,replaySeen:new Set(),loadSeen:new Set(),loadTextSeen:new Set(),replayPending:[],replaying:false,replayingCards:false,readOnlyProjection:false,replayActivity:null,registration:null};
  await vm.runInNewContext(source.slice(from,to)+'\nreplayLoadHistory(binding)',context);
  assert.equal(refreshes,0);
@@ -73,17 +73,41 @@ test('RPL read-only session load emits directly without touching the previous ru
  vm.runInNewContext(source.slice(from,to)+"\nupdate({sessionUpdate:'tool_call',toolCallId:'new-tool'});update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'SESSION-B'}});",context);
  assert.equal(sent.length,2);assert.equal(buffered.length,0);assert.equal(deferredTools.size,0);
 });
-test('RPL switching sessions waits for the old poll and closes its hub before opening',async()=>{
+test('RPL switching sessions invalidates the old generation before closing and opening',async()=>{
  const marker="   else if(m.method==='session/load'){",from=source.indexOf(marker),to=source.indexOf("\n   else if(m.method==='session/close'",from);
  assert.ok(from>=0&&to>from);
  const body=source.slice(from+marker.length,to).replace(/\n\s*}\s*$/,'');
- let release;const managedPollFinished=new Promise(resolve=>{release=resolve;});const events=[];
- const context={managedPollFinished,managedOpening:false,sessionId:'old-sid',p:{sessionId:'new-sid',cwd:'fixture',mcpServers:[]},m:{id:1},randomUUID:()=> 'id',
-  managed:{historyBinding:null,loadedBinding:null,unbound:false,async open(){events.push('open');return {};}},hub:{async close(){events.push('close');}},deferredTools:new Map(),emitUpdate(){},resetProjection:async()=>{events.push('reset');},interactionCompletions:new Map(),clearPending:true,cursorHandoff:null,projectedSid:'old-sid',projectedOwner:{},loadSeen:new Set(),loadTextSeen:new Set(),replayActivity:null,
+ const events=[];
+ const context={sessionGeneration:3,managedPolling:true,managedOpening:false,sessionId:'old-sid',p:{sessionId:'new-sid',cwd:'fixture',mcpServers:[]},m:{id:1},randomUUID:()=> 'id',
+  managed:{},makeManaged(){return {historyBinding:null,loadedBinding:null,unbound:false,async open(){events.push('open');return {};}};},hub:{async close(){assert.equal(context.sessionGeneration,4);events.push('close');}},activity:null,delivery:null,barrier:null,terminalClient:null,streaming:null,interactions:null,closePermissionRun(){},log(){},deferredTools:new Map(),emitUpdate(){},resetProjection:async()=>{events.push('reset');},interactionCompletions:new Map(),clearPending:true,cursorHandoff:null,projectedSid:'old-sid',projectedOwner:{},projectedCards:new Map(),loadSeen:new Set(),loadTextSeen:new Set(),replayActivity:null,
   enableProcessLog(){},result(){events.push('result');},watchManaged(){events.push('watch');},resumeGuard:{loaded(){events.push('loaded');}},text(){},missingRecoveryNotice:''};
- const running=vm.runInNewContext('(async()=>{'+body+'})()',context);
- await Promise.resolve();assert.deepEqual(events,[]);
- release();await running;
+ await vm.runInNewContext('(async()=>{'+body+'})()',context);
  assert.deepEqual(events,['close','reset','open','result','loaded','watch']);
- assert.equal(context.managedOpening,false);
+ assert.equal(context.managedOpening,false);assert.equal(context.managedPolling,false);
+});
+
+test('RPL R1 generation discards callbacks from old sessions and runs',()=>{
+ const from=source.indexOf('const generationCallback='),to=source.indexOf('\n',from);
+ assert.ok(from>=0&&to>from);
+ const seen=[];
+ const context={sessionGeneration:1,terminalId:'term-a',runId:'run-a',seen};
+ vm.runInNewContext(source.slice(from,to)+'\nthis.callback=generationCallback(1,value=>seen.push(value));',context);
+ context.callback('current');
+ context.sessionGeneration=2;context.callback('old-session');
+ context.sessionGeneration=1;context.runId='run-b';context.callback('old-run');
+ assert.deepEqual(seen,['current']);
+});
+
+test('RPL R3 protected history uses the same read-only projection without replacing a live binding',async()=>{
+ const from=source.indexOf('async function replayManagedHistory('),to=source.indexOf('async function replayLoadHistory(',from);
+ assert.ok(from>=0&&to>from);
+ const live={terminalId:'old-terminal',runId:'old-run',regFile:'old-reg',boundOptions:{model:'old'}};
+ const binding={terminalId:'new-terminal',runId:'new-run',effectiveOptions:{model:'new'}};
+ const calls=[];
+ const context={...live,binding,validRegistrationId:()=>true,directory:'fixture',registrationPath:()=> 'new-reg',
+  async replayLoadHistory(value){assert.equal(value,binding);calls.push('readonly-projection');},
+  async showMcpTimeouts(){calls.push('timeouts');},async refresh(){calls.push('unprotected-refresh');},flushLocalOutputs(){}};
+ await vm.runInNewContext(source.slice(from,to)+'\nreplayManagedHistory(binding)',context);
+ assert.deepEqual(calls,['readonly-projection','timeouts']);
+ for(const key of Object.keys(live))assert.equal(context[key],live[key],key);
 });

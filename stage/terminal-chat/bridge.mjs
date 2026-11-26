@@ -167,9 +167,13 @@ function answerPermission(params){
 let boundOptions,interactions,commands,boundAgentId,pendingTitle,titleSync,titleUpdating=false;
 function flushTitle(){if(!pendingTitle||titleUpdating||!terminalClient||!boundAgentId||!titleSync)return;const title=pendingTitle,agentId=boundAgentId,client=terminalClient,sync=titleSync;titleUpdating=true;void sync.apply(client,title).then(applied=>{if(applied!==false&&boundAgentId===agentId&&pendingTitle===title)pendingTitle=null;}).catch(e=>log('title-update-error',{error:String(e)})).finally(()=>titleUpdating=false);}
 const transcriptReader=()=>new TranscriptReader({window:Infinity,getModel:()=>boundOptions?.model});
+let sessionGeneration=0;
+const generationCallback=(generation,fn)=>{const ownerTerminal=terminalId,ownerRun=runId;return (...args)=>{if(generation===sessionGeneration&&terminalId===ownerTerminal&&runId===ownerRun)return fn(...args);};};
 let sessionId, hub, barrier, delivery, activity, streaming, terminalClient, reader=transcriptReader(), childReader=new SubagentReader(), normalizer=new Normalizer(), version=0, registration, warning,clearPending=false,projectedSid=null,projectedOwner=null,loadSeen=new Set(),loadTextSeen=new Set(),readOnlyProjection=false,replayActivity=null,cursorHandoff=null;
 const outputs=new Map(),inputs=new Map(),sentTools=new Set(),messageIds=new Map();
 const localOutputs=new Map(),localOutputSent=new Set();
+const projectedCards=new Map();
+const projectionKey=()=>JSON.stringify([sessionId,managed?.intent?.agentId,terminalId,runId]);
 const localOutputChoices=directory?new LocalOutputChoices({directory}):null;
 function showLocalOutput(row){const chosen=(managed?.historyBinding||readOnlyProjection)?localOutputChoices?.read(row.id)??row:localOutputChoices?.choose(row)??row;text(row.id,chosen.text);localOutputSent.add(row.id);clearTimeout(localOutputs.get(row.id)?.timer);localOutputs.delete(row.id);}
 function flushLocalOutputs({force=false}={}){for(const [id,item]of localOutputs){if(force||item.row.format==='markdown'||Date.now()-item.at>=1500){try{showLocalOutput(item.row);}catch(e){log('local-output-persist-failed',{id,error:String(e)});}}}}
@@ -188,6 +192,7 @@ const recorded=e=>!!(e.recordId&&delivery?.state.recordMap[e.recordId]===e.id);
 function replayDelivery(e){
  if(!e||replaySeen.has(e.id)||readOnlyProjection&&!e.cardSnapshot)return;
  replaySeen.add(e.id);
+ const key=projectionKey();if(!projectedCards.has(key))projectedCards.set(key,new Set());projectedCards.get(key).add(e.id);
  if(loadTextSeen.has(e.id)&&!readOnlyProjection){
   const emit=delivery.emit;
   delivery.emit=u=>{if(u.sessionUpdate!=='user_message_chunk'&&u.messageId!=='flush-delivery-'+e.id)emit(u);};
@@ -265,16 +270,18 @@ function accept(record){
  // Auxiliary identities follow the same bounded window as the M1 tool cache.
  for(const map of [outputs,inputs,messageIds])while(map.size>1200)map.delete(map.keys().next().value);
 }
-async function refresh({readOnly=false}={}){
- if(!terminalId||!directory||!regFile)return false;
+async function refresh({readOnly=false,generation=sessionGeneration}={}){
+ if(generation!==sessionGeneration||!terminalId||!directory||!regFile)return false;
  try{
   if(!readOnly)streaming?.poll();
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(terminalId))throw Error('终端绑定无效');
   const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));
+  if(generation!==sessionGeneration)return false;
   if(reg.v!==1||reg.terminalId!==terminalId||!reg.sessionId||!path.isAbsolute(reg.transcriptPath)||reg.managedAgentId!==managed.intent?.agentId||reg.managedSessionId!==managed.sid)throw Error('登记文件无效或工作区身份不符');
   if(readOnly&&(reg.runId!==runId||reg.managedAgentId!==managed.intent.agentId||reg.managedSessionId!==managed.sid))throw Error('终端历史登记身份不符');
   delivery?.observeInputRegistration?.(reg);
   if(!readOnly)await interactions?.poll();
+  if(generation!==sessionGeneration)return false;
   if(!readOnly&&reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(notificationSeen.has(n.id))continue;notificationSeen.add(n.id);if(n.terminalId===terminalId&&n.runId===runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,runId))text('fallback-permission-'+n.id,fallbackNotice);fs.unlinkSync(path.join(dir,name));}while(notificationSeen.size>2000)notificationSeen.delete(notificationSeen.values().next().value);}
   const sessions=reg.sessions??[{sessionId:reg.sessionId,transcriptPath:reg.transcriptPath}];
   const current=reader.current;
@@ -284,10 +291,11 @@ async function refresh({readOnly=false}={}){
    const pendingFirstWrite=delivery?.state.entries.some(e=>e.sessionId===session.sessionId&&e.awaitingTranscript&&['writing','verifying'].includes(e.state)&&Date.now()<e.verifyDeadline);
    if(pendingFirstWrite){try{await fs.promises.stat(session.transcriptPath);}catch(e){if(e.code==='ENOENT')continue;throw e;}}
    const switching=reader.current&&(reader.current.sessionId!==session.sessionId||reader.current.path!==session.transcriptPath);
-   const polled=await reader.poll({...session,userPromptSeen:session.userPromptSeen||(session.sessionId===reg.sessionId&&reg.userPromptSeen)});count+=polled.records.length;
+   const polled=await reader.poll({...session,userPromptSeen:session.userPromptSeen||(session.sessionId===reg.sessionId&&reg.userPromptSeen)});if(generation!==sessionGeneration)return false;count+=polled.records.length;
    if(!readOnly&&!polled.waiting&&!session.snapshotEmpty)await observeTranscript(directory,reg,session);
+  if(generation!==sessionGeneration)return false;
    // Auxiliary reads must never discard main records whose cursor advanced.
-   let children;try{children=await childReader.poll(session);}catch(e){const warnings=[];childReader.warn(subagentDirectory(session.transcriptPath),e,warnings);children={agents:[],warnings};}let childrenAccepted=false;
+   let children;try{children=await childReader.poll(session);if(generation!==sessionGeneration)return false;}catch(e){const warnings=[];childReader.warn(subagentDirectory(session.transcriptPath),e,warnings);children={agents:[],warnings};}let childrenAccepted=false;
    const acceptChildren=()=>{if(childrenAccepted)return;childrenAccepted=true;for(const child of children.agents){normalizer.acceptSubagent(null,child);publish();for(const record of child.records){normalizer.acceptSubagent(record,child);publish();}count+=child.records.length;}};
    const boundary=()=>{normalizer.endUnresolved();publish();normalizer.segment++;normalizer.subagents.agents.clear();text('segment-'+normalizer.segment,clearPending?'\n── 会话已清空并切换 ──\n':'\n── 会话已切换 ──\n');clearPending=false;};
    // Buffer history before parent declarations, as native sidechain replay does.
@@ -308,6 +316,7 @@ async function refresh({readOnly=false}={}){
   if(!readOnly)hub?.watch([directory,path.dirname(regFile),path.dirname(reg.transcriptPath),subagentDirectory(reg.transcriptPath),path.join(directory,'streams'),...(runId?[path.join(directory,'interactions',runId)]:[])]);
   return count>0;
  }catch(e){
+  if(generation!==sessionGeneration)return false;
   const message='无法读取终端会话：'+(e.code??e.message);
   if(warning!==message){warning=message;text('warning-'+randomUUID(),message);log('warning',message);}
   return false;
@@ -328,13 +337,19 @@ async function restoreCursor(target,cursor){
   target.current={...cursor,handle};
  }catch(error){if(handle)await handle.close();if(error.code!=='ENOENT')throw error;}
 }
-async function resetProjection(){
- await reader.close();await childReader.close();reader=transcriptReader();childReader=new SubagentReader();normalizer=new Normalizer();version=0;
+async function resetProjection({detached=false}={}){
+ const oldReader=reader,oldChildReader=childReader;
+ reader=transcriptReader();childReader=new SubagentReader();normalizer=new Normalizer();version=0;
  for(const item of localOutputs.values())clearTimeout(item.timer);localOutputs.clear();localOutputSent.clear();sentTools.clear();outputs.clear();inputs.clear();messageIds.clear();exitPlans.clear();
+ if(detached){for(const old of [oldReader,oldChildReader])void old.close().catch(error=>log('old-reader-close-error',{error:String(error)}));}
+ else{await oldReader.close();await oldChildReader.close();}
 }
 async function bind(sid){
+ const generation=sessionGeneration,bindingTerminal=terminalId,bindingRun=runId;
+ const currentBinding=()=>generation===sessionGeneration&&terminalId===bindingTerminal&&runId===bindingRun;
  let nextReg=null;
- try{nextReg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));}catch(error){if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))throw error;}
+ try{nextReg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));}catch(error){log('registration-read-error',{code:error.code??'INVALID_JSON'});}
+ if(generation!==sessionGeneration)return false;
  const owner=projectedOwner;
  const sessions=Array.isArray(nextReg?.sessions)?nextReg.sessions:nextReg?.sessionId&&nextReg?.transcriptPath?[{sessionId:nextReg.sessionId,transcriptPath:nextReg.transcriptPath}]:[];
  const valid=sessions.length>0&&nextReg?.v===1&&nextReg.terminalId===terminalId&&nextReg.runId===runId&&nextReg.managedAgentId===managed?.intent?.agentId&&nextReg.managedSessionId===sid;
@@ -346,83 +361,93 @@ async function bind(sid){
  interactions?.close();interactions=null;closePermissionRun();
  for(const item of deferredTools.values())emitUpdate(item);
  deferredTools.clear();streaming=null;replaying=false;replayingCards=false;replaySeen=new Set();replayPending=[];replayInteractionUpdates=[];replayProjectedInteractions.clear();
- await activity?.close();activity=null;
- await delivery?.close();await terminalClient?.close();terminalClient=null;
- await hub?.close();await barrier?.close();
+ await activity?.close();if(generation!==sessionGeneration)return false;activity=null;
+ await delivery?.close();if(generation!==sessionGeneration)return false;await terminalClient?.close();if(generation!==sessionGeneration)return false;terminalClient=null;
+ await hub?.close();if(generation!==sessionGeneration)return false;await barrier?.close();if(generation!==sessionGeneration)return false;
  if(!preserve){
-  await resetProjection();
+  await resetProjection();if(generation!==sessionGeneration)return false;
   cursorHandoff=snapshot;
   if(continuous){
-   await restoreCursor(reader,cursor);
+   await restoreCursor(reader,cursor);if(generation!==sessionGeneration)return false;
    if(reader.current){childReader.session=snapshot.childSession;for(const [id,childCursor]of snapshot.children){const child=transcriptReader();await restoreCursor(child,childCursor);if(child.current)childReader.readers.set(id,child);}}
   }
  }
  registration=null;warning=null;clearPending=false;
  sessionId=sid;
  pendingTitle=null;boundAgentId=null;titleSync=null;
- if(!valid||!await connectRun(sid))return false;
+ if(!valid||!await connectRun(sid,generation)||generation!==sessionGeneration)return false;
  cursorHandoff=null;
  // I5: turns from the previous bridge process are gone. Never deliver their
  // unwritten entries; surface one visible notice instead.
  const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1';
+ const guardedUpdate=generationCallback(generation,update);
  const restarted=formal?0:delivery.cancelQueued('对话程序重启');
  delivery.freezeWritten(delivery.state.entries.map(e=>e.id));
- activity=new Activity({queue:delivery,formal:process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1',lifecycle:event=>{if(process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1')send({jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});},result:(id,stopReason)=>result(id,{stopReason}),fail:(id,error)=>send({jsonrpc:'2.0',id,error:{code:-32001,message:error.type+': '+error.message,data:{type:error.type}}}),emit:update,log});
- streaming=new Streaming({directory,terminalId,runId,emit:update,activity,log});streaming.poll({replay:true});
+ activity=new Activity({queue:delivery,formal:process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1',lifecycle:event=>{if(currentBinding()&&process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1')send({jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});},result:generationCallback(generation,(id,stopReason)=>result(id,{stopReason})),fail:generationCallback(generation,(id,error)=>send({jsonrpc:'2.0',id,error:{code:-32001,message:error.type+': '+error.message,data:{type:error.type}}})),emit:guardedUpdate,log});
+ streaming=new Streaming({directory,terminalId,runId,emit:guardedUpdate,activity,log});streaming.poll({replay:true});
  const loadHandoff=projectedOwner?.sid===sid&&projectedOwner.agentId===managed.intent.agentId&&projectedOwner.terminalId===terminalId&&projectedOwner.runId===runId;
- if(loadHandoff)for(const id of loadSeen)replaySeen.add(id);else loadTextSeen.clear();
+ if(loadHandoff){for(const id of loadSeen)replaySeen.add(id);for(const id of projectedCards.get(projectionKey())??[])replaySeen.add(id);}else loadTextSeen.clear();
  if(loadHandoff&&replayActivity?.recoveryRecord&&formal)activity.recoveryRecord=replayActivity.recoveryRecord;
- loadSeen.clear();replayActivity=null;
  replayPending=delivery.allEntries().filter(e=>!recorded(e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
  replayingCards=true;replaying=true;
- try{await refresh();}
+ try{await refresh({generation});}
  finally{
   // Recorded entries were emitted at their user row. Whatever never matched a
   // transcript row goes last; undated leftovers keep queue order.
-  const tailEntries=[...replayPending,...delivery.allEntries().filter(e=>!replaySeen.has(e.id))].filter((e,i,a)=>a.findIndex(x=>x.id===e.id)===i).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
+  const tailEntries=generation!==sessionGeneration?[]:[...replayPending,...delivery.allEntries().filter(e=>!replaySeen.has(e.id))].filter((e,i,a)=>a.findIndex(x=>x.id===e.id)===i).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
   for(const e of tailEntries){replayCompletionsBefore(e.createdAt??-Infinity);replayDelivery(e);}
-  replayPending=[];loadTextSeen.clear();replayCompletionsBefore(Infinity);replayInteractionUpdates=[];replayProjectedInteractions.clear();replaying=false;replayingCards=false;
+  if(generation===sessionGeneration){replayPending=[];if(loadHandoff)for(const id of replaySeen)loadSeen.add(id);replayCompletionsBefore(Infinity);replayInteractionUpdates=[];replayProjectedInteractions.clear();replaying=false;replayingCards=false;}
  }
+ if(generation!==sessionGeneration)return false;
  streaming.finishReplay();
- if(formal)activity.recover(streaming.recoveryActivity(),await delivery.inspect());
+ if(generation!==sessionGeneration)return false;
+ if(formal){const frame=await delivery.inspect();if(generation!==sessionGeneration)return false;activity.recover(streaming.recoveryActivity(),frame);}
  if(restarted)text('restart-cancelled-'+randomUUID(),`重启前有 ${restarted} 条消息没有送出，已取消，请重新发送。`);
  delivery.kick();
- hub=new ChangeHub(refresh,{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});hub.watch([directory]);hub.start();
+ hub=new ChangeHub(()=>refresh({generation}),{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});hub.watch([directory]);hub.start();
  update(commands.update);
  projectedSid=sid;projectedOwner={sid,agentId:managed.intent.agentId,terminalId,runId};
+ loadSeen.clear();loadTextSeen.clear();replayActivity=null;
  return true;
 }
-async function connectRun(sid){
+async function connectRun(sid,generation=sessionGeneration){
+ const owner=managed,boundTerminal=terminalId,boundRun=runId,boundRegFile=regFile;
+ const currentRun=()=>generation===sessionGeneration&&terminalId===boundTerminal&&runId===boundRun;
  let valid=false;
  if(directory&&terminalId&&regFile){try{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));valid=reg.v===1&&reg.terminalId===terminalId&&(!runId||reg.runId===runId)&&reg.managedAgentId===managed.intent?.agentId&&reg.managedSessionId===sid;}catch{}}
  if(!valid){
   // No terminal binding: no queue, no files, no daemon connection.
   delivery=null;activity=null;streaming=null;registration=null;barrier=null;return false;
  }
- await withRegistrationLock(directory,terminalId,async()=>{const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));const current=JSON.parse(await fs.promises.readFile(registrationPath(directory,terminalId),'utf8'));if(current.runId===reg.runId&&current.managedAgentId===managed.intent.agentId&&current.managedSessionId===sid)await writeRegistration(directory,{...current,acpSessionId:sid});});
+ await withRegistrationLock(directory,boundTerminal,async()=>{const reg=JSON.parse(await fs.promises.readFile(boundRegFile,'utf8'));const current=JSON.parse(await fs.promises.readFile(registrationPath(directory,boundTerminal),'utf8'));if(generation===sessionGeneration&&reg.runId===boundRun&&current.runId===reg.runId&&current.managedAgentId===owner.intent.agentId&&current.managedSessionId===sid)await writeRegistration(directory,{...current,acpSessionId:sid});});
+ if(generation!==sessionGeneration)return false;
  const cardRun=runId;
  permissionNotice('_terminal_chat/permission_bind',{sessionId:sid,runId:cardRun});
- interactions=new InteractionBridge({directory,terminalId,runId,sessionId:sid,requestPermission:params=>requestPermission(params,sid,cardRun),withdrawPermission:async row=>{
+ interactions=new InteractionBridge({directory,terminalId,runId,sessionId:sid,requestPermission:params=>currentRun()?requestPermission(params,sid,cardRun):Promise.resolve({outcome:{outcome:'cancelled'}}),withdrawPermission:async row=>{
+  if(!currentRun())return;
   const binding={sessionId:sid,runId:cardRun,requestId:row.id,questionIndex:row.questionIndex};
   const key=permissionKey(binding),pending=permissionReplies.get(key);
   if(!pending||pending.binding.sessionId!==sid||pending.binding.runId!==cardRun)return;
   permissionReplies.delete(key);
   permissionNotice('_terminal_chat/permission_resolved',binding);
   pending.resolve({outcome:{outcome:'cancelled'}});
- },emit:(u,meta)=>{if(meta?.completion&&u.sessionUpdate==='tool_call_update')interactionCompletions.set(u.toolCallId,u);if(replaying&&meta?.completion)replayInteractionUpdates.push({update:u,at:meta?.at??-Infinity});else update(u);},log});
+ },emit:(u,meta)=>{if(!currentRun())return;if(meta?.completion&&u.sessionUpdate==='tool_call_update')interactionCompletions.set(u.toolCallId,u);if(replaying&&meta?.completion)replayInteractionUpdates.push({update:u,at:meta?.at??-Infinity});else update(u);},log});
  const commandCwd=JSON.parse(await fs.promises.readFile(regFile,'utf8')).cwd;
  const fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false});
- commands=nativeCommands&&commandCwd?nativeCommands.open(commandCwd,{fresh:freshCommands,fallback:fallbackCommands,onUpdate:(u,next)=>{if(sessionId===sid&&!transportClosed){commands=next;update(u);}}}):fallbackCommands;freshCommands=false;
+ if(generation!==sessionGeneration)return false;
+ commands=nativeCommands&&commandCwd?nativeCommands.open(commandCwd,{fresh:freshCommands,fallback:fallbackCommands,onUpdate:(u,next)=>{if(generation===sessionGeneration&&sessionId===sid&&!transportClosed){commands=next;update(u);}}}):fallbackCommands;freshCommands=false;
  const agentId=managed.intent.agentId;
  boundAgentId=agentId;
  if(agentId){titleSync=new TitleSync({directory,agentId,log});await titleSync.ready;}
- barrier=new ReadinessBarrier({agentId,url:process.env.TERMINAL_CHAT_DAEMON_URL??process.env.TERMINAL_MIRROR_DAEMON_URL,emit:emitUpdate,log,keepAlive:true,userReplaySuppressed:()=>nativeTextPromptId!==null,timeoutMs:Math.min(10000,Math.max(25,Number(process.env.TERMINAL_CHAT_READY_TIMEOUT_MS??10000)))});
+ if(generation!==sessionGeneration)return false;
+ barrier=new ReadinessBarrier({agentId,url:process.env.TERMINAL_CHAT_DAEMON_URL??process.env.TERMINAL_MIRROR_DAEMON_URL,emit:generationCallback(generation,emitUpdate),log,keepAlive:true,userReplaySuppressed:()=>nativeTextPromptId!==null,timeoutMs:Math.min(10000,Math.max(25,Number(process.env.TERMINAL_CHAT_READY_TIMEOUT_MS??10000)))});
  await barrier.prepare();
+ if(generation!==sessionGeneration)return false;
  terminalClient=barrier.observation?.client??null;
  const boundTerminalId=terminalId,boundRunId=runId;
  let inputBinding;
  const connectionEvidence=new WeakMap();
- delivery=new DeliveryQueue({directory,terminalId,runId,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false,log,emit:deliveryUpdate,
+ delivery=new DeliveryQueue({directory,terminalId,runId,managed:!!managed&&JSON.parse(fs.readFileSync(regFile,'utf8')).terminalVisible!==true&&managed.runtime.hiddenTerminal!==false,log,emit:generationCallback(generation,deliveryUpdate),
   echo:()=>inputBinding.client.captureTerminal(boundTerminalId,{stripAnsi:true}),
   inputInvalidated:()=>{
    if(inputBinding?.invalidated||terminalId!==boundTerminalId||runId!==boundRunId||terminalClient!==inputBinding?.client||terminalClient?.isConnected===false)return true;
@@ -432,17 +457,20 @@ async function connectRun(sid){
    return r&&r!==inputBinding?.observedRegistration&&(r.terminalId!==boundTerminalId||r.runId!==boundRunId||r.sessionId!==inputBinding?.sessionId||r.transcriptPath!==inputBinding?.transcriptPath||r.ended&&!isSessionSwitchEnd(r.endReason));
   },
   inspect:async()=>{
+   if(!currentRun())throw Error('STALE_SESSION');
    // Activity shares inspect. An in-flight input unit keeps its original binding;
    // concurrent polls must neither capture again nor replace its loss baseline.
    if(delivery?.state.entries.some(e=>e.state==='writing'))return {ready:false,reason:'writing'};
    const reg=JSON.parse(await fs.promises.readFile(regFile,'utf8'));
+   if(!currentRun())throw Error('STALE_SESSION');
    if(reg.v!==1||reg.terminalId!==terminalId||(runId&&reg.runId!==runId)||reg.managedAgentId!==managed.intent?.agentId||reg.managedSessionId!==managed.sid)throw Error('写入登记身份无效');
    if(reg.ended)return {ready:false,reason:isSessionSwitchEnd(reg.endReason)?'正在切换会话':'ended'};
    if(pendingInteraction(directory,runId))return {ready:false,reason:'请先处理上面的审批或提问，处理完会自动发送；如果直接在对话里发新消息，上面的卡片可能会被取消'};
-   if(!terminalClient){const c=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+terminalId,clientType:'cli',reconnect:{enabled:false}});try{await c.connect();terminalClient=c;}catch(e){await c.close();throw e;}}
-   const {terminals}=await terminalClient.listTerminals();const present=terminals.some(t=>t.id===terminalId&&(!t.workspaceId||t.workspaceId===reg.workspaceId));
+   if(!terminalClient){const c=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+terminalId,clientType:'cli',reconnect:{enabled:false}});try{await c.connect();if(generation!==sessionGeneration||terminalId!==boundTerminalId||runId!==boundRunId)throw Error('STALE_SESSION');terminalClient=c;}catch(e){await c.close();throw e;}}
+   const {terminals}=await terminalClient.listTerminals();if(!currentRun())throw Error('STALE_SESSION');const present=terminals.some(t=>t.id===terminalId&&(!t.workspaceId||t.workspaceId===reg.workspaceId));
    if(!present)return {ready:false,reason:'ended'};
    const capture=await terminalClient.captureTerminal(terminalId,{stripAnsi:true});
+   if(!currentRun())throw Error('STALE_SESSION');
    // An inspect already awaiting RPCs can finish after paste. Keep the binding
    // fixed for the whole writing unit, including its latched loss evidence.
    if(delivery?.state.entries.some(e=>e.state==='writing'))return {ready:false,reason:'writing'};
@@ -451,7 +479,7 @@ async function connectRun(sid){
    inputBinding={client:terminalClient,connection,losses:connection.losses,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,observedRegistration:registration};
    return {...terminalState({lines:capture.lines,present}),lines:capture.lines,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,awaitingTranscript:!reg.userPromptSeen&&reg.sessions?.some(s=>s.sessionId===reg.sessionId&&s.transcriptPath===reg.transcriptPath&&s.awaitingTranscript&&!s.userPromptSeen)===true};
   },
-  write:async(target,data)=>{if(target!==terminalId)throw Error('终端写入绑定不符');terminalClient.sendTerminalInput(terminalId,{type:'input',data});}
+  write:async(target,data)=>{if(!currentRun()||target!==terminalId)throw Error('终端写入绑定不符');terminalClient.sendTerminalInput(terminalId,{type:'input',data});}
  });
  delivery.canCloseMenu=()=>!pendingInteraction(directory,runId)&&!activity?.active?.busySeen;
  delivery.observeInputRegistration=r=>{if(inputBinding&&(r.terminalId!==boundTerminalId||r.runId!==boundRunId||r.sessionId!==inputBinding.sessionId||r.transcriptPath!==inputBinding.transcriptPath||r.ended&&!isSessionSwitchEnd(r.endReason)))inputBinding.invalidated=true;};
@@ -459,10 +487,12 @@ async function connectRun(sid){
 }
 
 const managedRuntime=process.env.TERMINAL_CHAT_RUNTIME;
-const managed=directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log,directMcp:process.argv.includes(directFlag)}):null;
-let managedTimer,managedPolling=false,managedOpening=false,managedPollFinished=Promise.resolve();
+const makeManaged=()=>directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log,directMcp:process.argv.includes(directFlag)}):null;
+let managed=makeManaged();
+let managedTimer,managedPolling=false,managedOpening=false;
 const noticeInFlight=new Set();
 async function deliverManagedNotice(binding,suffix=''){
+ const generation=sessionGeneration,owner=managed;
  const event=managedNoticeEvent(binding);
  if(!event||managed.intent.noticeAck===event.id||noticeInFlight.has(event.id))return false;
  noticeInFlight.add(event.id);
@@ -470,7 +500,7 @@ async function deliverManagedNotice(binding,suffix=''){
   // Go through the transport callback, not a readiness buffer: an enqueued
   // update is not evidence of display. No ack is saved on a failed write.
   await displayNotice('managed-notice-'+event.id,event.text+suffix);
-  await managed.acknowledgeNotice(event.id);return true;
+  if(generation!==sessionGeneration)return false;await owner.acknowledgeNotice(event.id);return generation===sessionGeneration;
  }finally{noticeInFlight.delete(event.id);}
 }
 const mcpWaitNotices=new Set(),mcpTimeoutNotices=new Set();
@@ -495,25 +525,27 @@ function announceMcpWait(action,row){
  text(id,action==='停止'? `终端正在停止本轮，Paseo 仍在等待 ${label} 返回并记下结果。请勿重复调用。`:`正在等待 ${label} 返回并结算，之后才能重启终端。请勿重复调用。`);
 }
 async function showMcpTimeouts({replay=false}={}){
+ const generation=sessionGeneration,owner=managed;
  if(!replay&&Date.now()<mcpTimeoutCheckAt)return;
  mcpTimeoutCheckAt=Date.now()+1000;
  const rows=nativeRunStatus({directory,sessionId:managed.sid});
  for(const row of rows){
-  if(row.agentId!==managed.intent.agentId||row.channel!=='mcp'||row.phase!=='unknown'||row.errorCode!==MCP_UPSTREAM_TIMEOUT||mcpTimeoutNotices.has(row.attemptId))continue;
+  if(generation!==sessionGeneration)return;
+  if(row.agentId!==owner.intent.agentId||row.channel!=='mcp'||row.phase!=='unknown'||row.errorCode!==MCP_UPSTREAM_TIMEOUT||mcpTimeoutNotices.has(row.attemptId))continue;
   await displayNotice('paseo-mcp-timeout-'+row.attemptId,`Paseo 调用 ${mcpCallLabel(row)} 于 ${row.startedAt} 发起。已超过等待上限，结果尚未确认。请在 Paseo 按工具和发起时间核对实际结果（如创建子任务，请检查父会话下的子任务）。核对前请勿重试。核对结果后如需重启终端或切换模式，请联系维护处理。`);
-  mcpTimeoutNotices.add(row.attemptId);
+  if(generation!==sessionGeneration)return;mcpTimeoutNotices.add(row.attemptId);
  }
 }
 async function replayManagedHistory(binding){
- if(validRegistrationId(binding.terminalId)&&validRegistrationId(binding.runId)){
-  terminalId=binding.terminalId;runId=binding.runId;boundOptions=binding.effectiveOptions;
-  regFile=registrationPath(directory,terminalId,runId);
-  await refresh({readOnly:true});flushLocalOutputs({force:true});
- }
+ await replayLoadHistory(binding);
  await showMcpTimeouts({replay:true});
 }
 async function replayLoadHistory(binding){
- if(projectedOwner?.sid===managed.sid&&projectedOwner.agentId===managed.intent?.agentId&&(delivery||reader.current&&projectedOwner.terminalId===binding?.terminalId&&projectedOwner.runId===binding?.runId))return;
+ let restored=false;
+ if(!reader.current&&cursorHandoff?.main&&projectedOwner?.sid===managed.sid&&projectedOwner.agentId===managed.intent?.agentId&&projectedOwner.terminalId===binding?.terminalId&&projectedOwner.runId===binding?.runId){
+  try{const reg=JSON.parse(await fs.promises.readFile(registrationPath(directory,binding.terminalId,binding.runId),'utf8'));const current=cursorHandoff.main;if(reg.v===1&&reg.terminalId===binding.terminalId&&reg.runId===binding.runId&&reg.managedAgentId===managed.intent.agentId&&reg.managedSessionId===managed.sid&&Array.isArray(reg.sessions)&&reg.sessions.some(item=>item.sessionId===current.sessionId&&item.transcriptPath===current.path)){await restoreCursor(reader,current);restored=!!reader.current;}}catch(error){log('registration-read-error',{code:error.code??'INVALID_JSON'});}
+ }
+ if(!restored&&projectedOwner?.sid===managed.sid&&projectedOwner.agentId===managed.intent?.agentId&&(delivery||reader.current&&projectedOwner.terminalId===binding?.terminalId&&projectedOwner.runId===binding?.runId))return;
  if(!validRegistrationId(binding?.terminalId)||!validRegistrationId(binding?.runId))return;
  const candidate=registrationPath(directory,binding.terminalId,binding.runId);
  let ledger;
@@ -527,9 +559,9 @@ async function replayLoadHistory(binding){
  const previous={terminalId,runId,regFile,boundOptions,delivery};
  terminalId=binding.terminalId;runId=binding.runId;regFile=candidate;boundOptions=binding.effectiveOptions;
  delivery={state:ledger,allEntries:()=>entries,findEntry:byId,displayRecord(){},observeCompaction(){},observeInputRegistration(){},replayEntry(e){text(e.id,e.display,true);text('flush-delivery-'+e.id,'');if(e.cardSnapshot)update(e.cardSnapshot);}};
- loadTextSeen.clear();replaySeen=new Set();replayPending=entries.filter(e=>!recorded(e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
+ if(!restored)loadTextSeen.clear();replaySeen=new Set(projectedCards.get(projectionKey())??[]);replayPending=entries.filter(e=>!recorded(e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
  registration=null;warning=null;replaying=true;replayingCards=true;readOnlyProjection=true;
- replayActivity=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1'?new Activity({formal:true}):null;
+ replayActivity=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1'?(restored&&replayActivity?replayActivity:new Activity({formal:true})):null;
  try{
   await refresh({readOnly:true});
   if(registration?.runId===binding.runId&&registration?.terminalId===binding.terminalId){
@@ -541,25 +573,25 @@ async function replayLoadHistory(binding){
 }
 async function pollManaged(){
  if(!managed?.sid||managed.unbound||!managed.intent?.agentId||managedPolling||managedOpening)return;managedPolling=true;
- let finishPolling;managedPollFinished=new Promise(resolve=>{finishPolling=resolve;});
+ const generation=sessionGeneration,owner=managed;
  let rebindBefore;
- try{await showMcpTimeouts();const b=await managed.binding();if(!b)return;
+ try{await showMcpTimeouts();if(generation!==sessionGeneration)return;const b=await owner.binding();if(generation!==sessionGeneration||!b)return;
   const event=managedNoticeEvent(b);
-  if(event&&!commandOwnsNotice(event,currentPrompt,transportClosed)&&await deliverManagedNotice(b))update({sessionUpdate:'available_commands_update',availableCommands:[{name:'restart-terminal',description:'核验终端状态并重试失败的启动'}]});
+  if(event&&!commandOwnsNotice(event,currentPrompt,transportClosed)&&await deliverManagedNotice(b)&&generation===sessionGeneration)update({sessionUpdate:'available_commands_update',availableCommands:[{name:'restart-terminal',description:'核验终端状态并重试失败的启动'}]});
   if(b.state==='running'&&b.terminalId&&(terminalId!==b.terminalId||runId!==b.runId)){
-   await hub?.close();
+   await hub?.close();if(generation!==sessionGeneration)return;
    rebindBefore={terminalId,runId,regFile,boundOptions};
    boundOptions=b.effectiveOptions;
    terminalId=b.terminalId;runId=b.runId;regFile=registrationPath(directory,terminalId,runId);
-   if(!await bind(managed.sid)){({terminalId,runId,regFile,boundOptions}=rebindBefore);rebindBefore=null;return;}barrier?.arm();
+   if(!await bind(owner.sid)){if(generation===sessionGeneration)({terminalId,runId,regFile,boundOptions}=rebindBefore);rebindBefore=null;return;}if(generation!==sessionGeneration)return;barrier?.arm();
    rebindBefore=null;
    // Managed binding exists only after daemon registration and configured overrides.
    // Unlike terminal-first load, that commit has already happened before bind().
-   await barrier?.open(true);
+   await barrier?.open(true);if(generation!==sessionGeneration)return;
    if(b.effectiveOptions)update({sessionUpdate:'config_option_update',configOptions:configOptions(b.effectiveOptions)});
    if(commands)update(commands.update);
   }
- }catch(e){if(rebindBefore)({terminalId,runId,regFile,boundOptions}=rebindBefore);log.count('managed-poll-error',(e.code??'ERROR')+':'+String(e.message??e).slice(0,160),{error:String(e)});}finally{managedPolling=false;finishPolling();}
+ }catch(e){if(generation===sessionGeneration){if(rebindBefore)({terminalId,runId,regFile,boundOptions}=rebindBefore);log.count('managed-poll-error',(e.code??'ERROR')+':'+String(e.message??e).slice(0,160),{error:String(e)});}}finally{if(generation===sessionGeneration)managedPolling=false;}
 }
 function watchManaged(){if(managed.unbound||!managed.intent?.agentId)return;if(!managedTimer)managedTimer=setInterval(()=>{void pollManaged();},250);void pollManaged();}
 async function readyManaged(restart=false,signal,explicit=false){
@@ -607,10 +639,13 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
     enableProcessLog();
     managedOpening=true;let watchAfterLoad=false;
     try{
-     await managedPollFinished;
      if(sessionId&&sessionId!==p.sessionId){
-      await hub?.close();for(const item of deferredTools.values())emitUpdate(item);deferredTools.clear();
-      await resetProjection();interactionCompletions.clear();clearPending=false;cursorHandoff=null;projectedSid=null;projectedOwner=null;loadSeen.clear();loadTextSeen.clear();replayActivity=null;
+      sessionGeneration++;managedPolling=false;
+      for(const item of deferredTools.values())emitUpdate(item);deferredTools.clear();
+      closePermissionRun();interactions?.close();interactions=null;
+      for(const old of [activity,delivery,hub,barrier,terminalClient])if(old?.close)void Promise.resolve(old.close()).catch(error=>log('old-session-close-error',{error:String(error)}));
+      activity=null;delivery=null;hub=null;barrier=null;terminalClient=null;streaming=null;
+      await resetProjection({detached:true});interactionCompletions.clear();clearPending=false;cursorHandoff=null;projectedSid=null;projectedOwner=null;projectedCards.clear();loadSeen.clear();loadTextSeen.clear();replayActivity=null;managed=makeManaged();
      }
      sessionId=p.sessionId;
      const response=await managed.open(sessionId,p.cwd,true,{mcpServers:p.mcpServers});
