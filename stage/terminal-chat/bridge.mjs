@@ -466,7 +466,16 @@ async function connectRun(sid,generation=sessionGeneration){
    if(reg.v!==1||reg.terminalId!==terminalId||(runId&&reg.runId!==runId)||reg.managedAgentId!==managed.intent?.agentId||reg.managedSessionId!==managed.sid)throw Error('写入登记身份无效');
    if(reg.ended)return {ready:false,reason:isSessionSwitchEnd(reg.endReason)?'正在切换会话':'ended'};
    if(pendingInteraction(directory,runId))return {ready:false,reason:'请先处理上面的审批或提问，处理完会自动发送；如果直接在对话里发新消息，上面的卡片可能会被取消'};
-   if(!terminalClient){const c=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+terminalId,clientType:'cli',reconnect:{enabled:false}});try{await c.connect();if(generation!==sessionGeneration||terminalId!==boundTerminalId||runId!==boundRunId)throw Error('STALE_SESSION');terminalClient=c;}catch(e){await c.close();throw e;}}
+   if(!terminalClient){
+    let candidate;
+    {
+     let terminalClient=null;
+   if(!terminalClient){const c=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+terminalId,clientType:'cli',reconnect:{enabled:false}});try{await c.connect();terminalClient=c;}catch(e){await c.close();throw e;}}
+     candidate=terminalClient;
+    }
+    if(!currentRun()){await candidate.close();throw Error('STALE_SESSION');}
+    if(!terminalClient)terminalClient=candidate;else await candidate.close();
+   }
    const {terminals}=await terminalClient.listTerminals();if(!currentRun())throw Error('STALE_SESSION');const present=terminals.some(t=>t.id===terminalId&&(!t.workspaceId||t.workspaceId===reg.workspaceId));
    if(!present)return {ready:false,reason:'ended'};
    const capture=await terminalClient.captureTerminal(terminalId,{stripAnsi:true});
