@@ -499,7 +499,8 @@ async function connectRun(ctx,sid){
    if(reg.ended)return {ready:false,reason:isSessionSwitchEnd(reg.endReason)?'正在切换会话':'ended'};
    if(pendingInteraction(directory,ctx.runId))return {ready:false,reason:'请先处理上面的审批或提问，处理完会自动发送；如果直接在对话里发新消息，上面的卡片可能会被取消'};
    if(!ctx.terminalClient){
-    const candidate=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+ctx.terminalId,clientType:'cli',reconnect:{enabled:false}});
+    const {terminalId}=ctx;
+    const candidate=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+terminalId,clientType:'cli',reconnect:{enabled:false}});
     try{await candidate.connect();}catch(error){await candidate.close();if(!currentRun())throw Error('STALE_SESSION');throw error;}
     if(!currentRun()){await candidate.close();throw Error('STALE_SESSION');}
     if(!ctx.terminalClient)ctx.terminalClient=candidate;
