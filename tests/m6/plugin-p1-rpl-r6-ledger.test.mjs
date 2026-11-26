@@ -83,9 +83,10 @@ test('R6-1 a prompt the Activity answers during handoff is not held, so EOF stil
  assert.deepEqual(f.events,[reply(1,{stopReason:'end_turn'}),'close','exit:0']);
 });
 
-test('R6-3 EOF releases the real Activity turn as cancelled without closing cards, resuming the queue or sending Escape',{timeout:5000},async()=>{
+test('R6-3 EOF releases the real Activity turn as cancelled without closing cards, resuming the queue or sending Escape',{timeout:5000},async t=>{
  const calls=[];
  let activity;
+ t.after(()=>activity?.close());
  const f=fixture({activity(ctx,box){
   const queue={state:{entries:[]},card(){calls.push('card');},closeCards(){calls.push('closeCards');},resumeQueue(){calls.push('resume');},
    async pauseQueue(){calls.push('pause');},async inspect(){return {busy:true};},async escape(){calls.push('escape');return true;}};
