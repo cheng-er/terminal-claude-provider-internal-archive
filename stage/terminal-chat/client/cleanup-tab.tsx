@@ -1,12 +1,13 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useState} from "react";
 import {Clipboard, Modal, Pressable, Text, View} from "react-native";
 import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {cleanupApplyRpc, cleanupPreviewDataSchema, cleanupBlockedItemSchema} from "../shared/cleanup-contract";
 import type {z} from "zod";
 
 export type CleanupData = z.infer<typeof cleanupPreviewDataSchema>;
-type Blocked = z.infer<typeof cleanupBlockedItemSchema>;
-type Props = PluginSurfaceProps & {cleanup: CleanupData | null; cleanupBusy: boolean; refreshCleanup: (refresh: boolean) => Promise<CleanupData | null>; onSwitchTab: (id: string) => void; now: number};
+export type CleanupBlocked = z.infer<typeof cleanupBlockedItemSchema>;
+type Blocked = CleanupBlocked;
+type Props = PluginSurfaceProps & {cleanup: CleanupData | null; cleanupBusy: boolean; refreshCleanup: (refresh: boolean) => Promise<CleanupData | null>; onSwitchTab: (id: string) => void; now: number; reload: () => void; applying: boolean; setApplying: (value: boolean) => void; pending: {current: boolean}; message: string; setMessage: (value: string) => void; skipped: Blocked[]; setSkipped: (value: Blocked[]) => void};
 const titles = {
   "run-not-ended":"会话已结束，但没收尾",
   "orphan-delivery-ledger":"已结束会话留下的旧消息记录",
@@ -35,7 +36,7 @@ function dateText(value: number, now: number, history = false) {
   return `${date.getMonth()+1} 月 ${date.getDate()} 日${history ? ` ${time}` : ""}`;
 }
 
-export default function CleanupTab({theme, cleanup, cleanupBusy, refreshCleanup, onSwitchTab, now}: Props) {
+export default function CleanupTab({theme, cleanup, cleanupBusy, refreshCleanup, onSwitchTab, now, reload, applying, setApplying, pending, message, setMessage, skipped, setSkipped}: Props) {
   const {foreground, foregroundMuted, border, surface1} = theme.colors;
   const card = {borderWidth:1, borderColor:border, backgroundColor:surface1, borderRadius:12, padding:14, gap:8};
   const button = {borderWidth:1, borderColor:border, borderRadius:8, padding:8, alignSelf:"flex-start" as const};
@@ -43,12 +44,8 @@ export default function CleanupTab({theme, cleanup, cleanupBusy, refreshCleanup,
   const [expanded, setExpanded] = useState<string[]>([]);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [skipped, setSkipped] = useState<Blocked[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState<string[]>([]);
-  const pending = useRef(false);
   const apply = useRpc(cleanupApplyRpc);
   useEffect(() => {
     if (!cleanup) return;
@@ -67,11 +64,11 @@ export default function CleanupTab({theme, cleanup, cleanupBusy, refreshCleanup,
   async function perform() {
     if (!cleanup || !keys.length || pending.current) return;
     pending.current = true;
-    setBusy(true);
+    setApplying(true);
     setConfirm(false);
     setSkipped([]);
     try {
-      const result = await apply({reviewHash:cleanup.reviewHash, selectedKeys:keys});
+      const result = await apply({reviewHash:cleanup.reviewHash, selectedKeys:keys.slice(0,500)});
       if ("ok" in result && result.ok) {
         setMessage(`已清理 ${result.cleanedCount} 项，备份在下面的清理记录里。${result.skipped.length ? `这次跳过了 ${result.skipped.reduce((sum, item) => sum + item.count, 0)} 条：` : ""}`);
         setSkipped(result.skipped);
@@ -87,7 +84,7 @@ export default function CleanupTab({theme, cleanup, cleanupBusy, refreshCleanup,
     } finally {
       await refreshCleanup(true);
       pending.current = false;
-      setBusy(false);
+      setApplying(false);
     }
   }
   async function copy(id: string, path: string) {
@@ -95,17 +92,17 @@ export default function CleanupTab({theme, cleanup, cleanupBusy, refreshCleanup,
     catch {setCopyFailed(old => [...old, id]);}
   }
   if (cleanupBusy) return <Text style={{color:foregroundMuted}}>正在检查…</Text>;
-  if (!cleanup) return <View style={card}>{message ? <Text style={{color:foreground}}>{message}</Text> : null}<Text style={{color:foreground}}>暂时读不到要清理的记录</Text><Pressable accessibilityRole="button" onPress={() => void refreshCleanup(true)} style={button}><Text style={{color:foreground}}>重新检查</Text></Pressable></View>;
+  if (!cleanup) return <View style={card}>{message ? <Text style={{color:foreground}}>{message}</Text> : null}<Text style={{color:foreground}}>暂时读不到要清理的记录</Text><Pressable accessibilityRole="button" onPress={reload} style={button}><Text style={{color:foreground}}>重新检查</Text></Pressable></View>;
   return <View style={{gap:16}}>
     {cleanup.cleanableCount ? <View style={card}><Text style={{color:foreground}}>有 {cleanup.cleanableCount} 项旧记录可以清理</Text><Text style={{color:foregroundMuted}}>都是已经结束、但没收好尾的记录。不清理不影响使用，但会挡住以后的升级。</Text></View> : <Text style={{color:foreground}}>现在没有要清理的旧记录</Text>}
-    {message ? <View style={card}><Text style={{color:foreground}}>{message}</Text>{skipped.map(blockedRow)}<Pressable accessibilityRole="button" onPress={() => void refreshCleanup(true)} style={button}><Text style={{color:foreground}}>重新检查</Text></Pressable></View> : null}
+    {message ? <View style={card}><Text style={{color:foreground}}>{message}</Text>{skipped.map(blockedRow)}<Pressable accessibilityRole="button" onPress={reload} style={button}><Text style={{color:foreground}}>重新检查</Text></Pressable></View> : null}
     {cleanup.groups.length ? <View style={card}><Text style={{color:foreground,fontWeight:"600"}}>要清理的记录</Text>{cleanup.groups.map(group => <View key={group.kind} style={{gap:6}}>
       <View style={{flexDirection:"row", gap:10, alignItems:"center"}}><Pressable accessibilityRole="checkbox" accessibilityState={{checked:!!selected?.includes(group.kind)}} onPress={() => setSelected(old => old?.includes(group.kind) ? old.filter(kind => kind !== group.kind) : [...(old ?? []),group.kind])}><Text style={{color:foreground}}>{selected?.includes(group.kind) ? "☑" : "☐"}</Text></Pressable><View style={{flex:1}}><Text style={{color:foreground}}>{titles[group.kind]}</Text><Text style={{color:foregroundMuted}}>{group.count} 条{group.dates.length ? ` · ${group.dates.map(date => dateText(date,now)).join("、")}` : ""}</Text></View><Pressable accessibilityRole="button" onPress={() => setExpanded(old => old.includes(group.kind) ? old.filter(kind => kind !== group.kind) : [...old,group.kind])}><Text style={{color:foreground}}>{expanded.includes(group.kind) ? "收起" : "详情"}</Text></Pressable></View>
       {expanded.includes(group.kind) ? group.items.flatMap(item => item.actions.map((action, index) => <Text key={item.key + index} style={{color:foregroundMuted}}>会{action.operation === "update" ? "修改" : "删除"} {action.relativePath}</Text>)) : null}
     </View>)}</View> : null}
     {cleanup.blocked.length ? <View style={card}><Pressable accessibilityRole="button" onPress={() => setBlockedOpen(!blockedOpen)}><Text style={{color:foreground}}>另有 {cleanup.blocked.reduce((sum,item) => sum + item.count,0)} 条暂时不能清理</Text></Pressable>{blockedOpen ? cleanup.blocked.map(blockedRow) : null}</View> : null}
-    {cleanup.groups.length ? <View style={{gap:8}}><Pressable accessibilityRole="button" disabled={!keys.length || busy} onPress={() => setConfirm(true)} style={button}><Text style={{color:foreground}}>清理选中的 {keys.length} 项</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={() => void inspect()} style={button}><Text style={{color:foreground}}>先看会改哪些</Text></Pressable><Text style={{color:foregroundMuted}}>清理前自动备份，可以恢复。</Text></View> : null}
+    {cleanup.groups.length ? <View style={{gap:8}}><Pressable accessibilityRole="button" disabled={!keys.length || applying} onPress={() => setConfirm(true)} style={button}><Text style={{color:foreground}}>清理选中的 {keys.length} 项</Text></Pressable><Pressable accessibilityRole="button" disabled={applying} onPress={() => void inspect()} style={button}><Text style={{color:foreground}}>先看会改哪些</Text></Pressable><Text style={{color:foregroundMuted}}>清理前自动备份，可以恢复。</Text></View> : null}
     <View style={card}><Text style={{color:foreground,fontWeight:"600"}}>清理记录</Text>{cleanup.history.length ? [...cleanup.history].sort((a,b) => b.completedAt - a.completedAt).map(entry => <View key={entry.id} style={{gap:4}}><Text style={{color:foreground}}>{dateText(entry.completedAt,now,true)} · 清理 {entry.cleanedCount} 项{entry.status === "partial" ? "（部分完成）" : ""}</Text>{copyFailed.includes(entry.id) ? <Text selectable style={{color:foregroundMuted}}>{entry.backupPath}</Text> : <View style={{flexDirection:"row",gap:8}}><Pressable accessibilityRole="button" onPress={() => void copy(entry.id,entry.backupPath)}><Text style={{color:foreground}}>复制备份位置</Text></Pressable>{copied === entry.id ? <Text style={{color:foregroundMuted}}>已复制</Text> : null}</View>}</View>) : <Text style={{color:foregroundMuted}}>还没有清理记录</Text>}</View>
-    <Modal visible={confirm} transparent animationType="fade" onRequestClose={() => setConfirm(false)}><View style={{flex:1,justifyContent:"center",padding:24,backgroundColor:"#0008"}}><View style={card}><Text style={{color:foreground}}>清理选中的 {keys.length} 项？清理前会自动备份，可以恢复。</Text><Pressable accessibilityRole="button" disabled={busy} onPress={() => void perform()} style={button}><Text style={{color:foreground}}>清理</Text></Pressable><Pressable accessibilityRole="button" onPress={() => setConfirm(false)} style={button}><Text style={{color:foreground}}>取消</Text></Pressable></View></View></Modal>
+    <Modal visible={confirm} transparent animationType="fade" onRequestClose={() => setConfirm(false)}><View style={{flex:1,justifyContent:"center",padding:24,backgroundColor:"#0008"}}><View style={card}><Text style={{color:foreground}}>清理选中的 {keys.length} 项？清理前会自动备份，可以恢复。</Text>{keys.length > 500 ? <Text style={{color:foreground}}>一次最多清理 500 项，这次先清前 500 项，剩下的清完后再点一次。</Text> : null}<Pressable accessibilityRole="button" disabled={applying} onPress={() => void perform()} style={button}><Text style={{color:foreground}}>清理</Text></Pressable><Pressable accessibilityRole="button" onPress={() => setConfirm(false)} style={button}><Text style={{color:foreground}}>取消</Text></Pressable></View></View></Modal>
   </View>;
 }

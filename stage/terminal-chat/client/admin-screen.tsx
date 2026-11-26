@@ -2,7 +2,7 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {Image, Pressable, ScrollView, Text, View} from "react-native";
 import {Modal, useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {cleanupPreviewRpc} from "../shared/cleanup-contract";
-import CleanupTab, {type CleanupData} from "./cleanup-tab";
+import CleanupTab, {type CleanupData, type CleanupBlocked} from "./cleanup-tab";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {headerIcon} from "./admin-icon";
 import SessionsTab from "./sessions-tab";
@@ -97,7 +97,7 @@ function Overview({data, cleanup, cleanupBusy, theme, layout, reload, busy, now,
       {entries.map(([title, value, hint]) => <View key={title} style={{...card, flex: 1}}>
         <Text style={{color: foregroundMuted}}>{title}</Text><Text style={{color: foreground, fontSize: 24, fontWeight: "600"}}>{value}</Text>
         {hint ? <Text style={{color: foregroundMuted, fontSize: 12}}>{hint}</Text> : null}
-        {title === "待清理" && !cleanupBusy && cleanup && cleanup.cleanableCount > 0 ? <Pressable accessibilityRole="button" onPress={() => onSwitchTab("cleanup")}><Text style={{color: foreground}}>去清理 →</Text></Pressable> : null}
+        {title === "待清理" && !cleanupBusy && cleanup && cleanup.cleanableCount > 0 ? <Pressable accessibilityRole="button" onPress={() => onSwitchTab("cleanup")}><Text style={{color: "#20744A"}}>去清理 →</Text></Pressable> : null}
       </View>)}
     </View>
     <Text style={{color: foreground, fontSize: 16, fontWeight: "600"}}>运行情况</Text>
@@ -131,6 +131,10 @@ export default function AdminScreen(props: PluginSurfaceProps) {
   const [busy, setBusy] = useState(true);
   const [cleanup, setCleanup] = useState<CleanupData | null>(null);
   const [cleanupBusy, setCleanupBusy] = useState(true);
+  const [applying, setApplying] = useState(false);
+  const pendingCleanup = useRef(false);
+  const [cleanupMessage, setCleanupMessage] = useState("");
+  const [cleanupSkipped, setCleanupSkipped] = useState<CleanupBlocked[]>([]);
   const cleanupRequest = useRef(0);
   const preview = useRpc(cleanupPreviewRpc);
   const refreshCleanup = useCallback(async (refresh: boolean) => {
@@ -185,7 +189,7 @@ export default function AdminScreen(props: PluginSurfaceProps) {
         <Text style={{color:active===id ? theme.colors.foreground : theme.colors.foregroundMuted}}>{id === "cleanup" && !cleanupBusy && cleanup && cleanup.cleanableCount > 0 ? <>{title}<Text style={{backgroundColor:theme.colors.foreground, color:theme.colors.surface0, borderRadius:9, fontSize:11}}> {cleanup.cleanableCount} </Text></> : title}</Text>
       </Pressable>)}
     </View>
-    <Component {...props} data={data} cleanup={cleanup} cleanupBusy={cleanupBusy} refreshCleanup={refreshCleanup} now={now} busy={busy} reload={reloadAll}
+    <Component {...props} data={data} cleanup={cleanup} cleanupBusy={cleanupBusy} refreshCleanup={refreshCleanup} applying={applying} setApplying={setApplying} pending={pendingCleanup} message={cleanupMessage} setMessage={setCleanupMessage} skipped={cleanupSkipped} setSkipped={setCleanupSkipped} now={now} busy={busy} reload={reloadAll}
       onSwitchTab={onSwitchTab} hasCleanupTab={tabs.some(item => item.id === "cleanup")}/>
   </ScrollView>;
 }

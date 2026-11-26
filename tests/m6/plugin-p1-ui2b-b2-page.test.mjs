@@ -16,6 +16,7 @@ const initial = {reviewHash:'a'.repeat(64), cleanableCount:3, groups:[group('run
 function harness({data=initial, result={ok:true,cleanedCount:3,skipped:[]}, refreshed=data, copyError=false}={}) {
   const slots=[], effects=[], calls=[], switches=[], copies=[];
   let cursor=0, props, component;
+  const shared = {applying:false, pending:{current:false}, message:"", skipped:[]};
   const jsx=(type, values) => typeof type === 'function' ? type(values) : {type,...values};
   const deps={
     react:{useState(value){const i=cursor++; if (!(i in slots)) slots[i]=typeof value==='function'?value():value; return [slots[i], next => {slots[i]=typeof next==='function'?next(slots[i]):next;}];},
@@ -30,7 +31,9 @@ function harness({data=initial, result={ok:true,cleanedCount:3,skipped:[]}, refr
   vm.runInThisContext('(function(exports,require){'+code+'\n})')(exports,name=>{assert.ok(name in deps,name);return deps[name];});
   component=exports.default;
   props={theme:{colors:{}},cleanup:data,cleanupBusy:false,now,onSwitchTab:id=>switches.push(id),refreshCleanup:async refresh=>{calls.push(['refresh',refresh]); props.cleanup=refreshed; return refreshed;}};
+  props.reload = () => {void props.refreshCleanup(true);};
   function render(){
+    Object.assign(props, shared, {setApplying:value=>{shared.applying=value;}, setMessage:value=>{shared.message=value;}, setSkipped:value=>{shared.skipped=value;}});
     cursor=0;
     let tree=component(props);
     if(effects.length){effects.splice(0).forEach(fn=>fn());cursor=0;tree=component(props);}
