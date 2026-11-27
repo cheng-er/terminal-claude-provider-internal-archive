@@ -1,1 +1,1 @@
-synthetic resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js 0.17.4
+throw new Error('SYNTHETIC_HOST_RUNNER 0.17.4');

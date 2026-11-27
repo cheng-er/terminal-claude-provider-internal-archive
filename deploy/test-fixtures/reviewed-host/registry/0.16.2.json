@@ -47,7 +47,7 @@
         },
         {
           "path": "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
-          "sha256": "13aa9bc357396daabacba51f9ec5bf15002191d2dd11f9abef98b25fe17311fd"
+          "sha256": "3681132c14c45fcc1f4602fef6c50a5e064a5a1446a0623bd732a81566dfdc43"
         }
       ],
       "moduleURL": "file:///C:/Synthetic%20Reviewed/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js",
