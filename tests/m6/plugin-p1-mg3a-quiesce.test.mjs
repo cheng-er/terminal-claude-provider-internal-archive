@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import test, {before, beforeEach, after} from 'node:test';
-import {fixture, options} from '../../deploy/test-support.mjs';
+import {fixture, options, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import * as engine from '../../deploy/engine.mjs';
 import {migrationApply, migrationPreview, migrationReviewHash} from '../../deploy/plugin-migration.mjs';
 import {cliStepFactory} from '../../deploy/plugin-migration-cli-steps.mjs';
@@ -73,7 +73,7 @@ beforeEach(() => {
   spec.operation='migrate-plugin';
   clock=150000;rows=blank();token=randomUUID();readonlyCalls=0;
   state={running:false,pid:43000,createdAt:'2026-11-21T00:00:00.000Z',seq:0,row:{id,path:spec.liveDirectoryPlugin,enabled:true,status:'running',installation:{identity:{kind:'directory',path:spec.liveDirectoryPlugin}}}};
-  deps={now:()=>clock,sleep:async ms=>{clock+=ms;},inventory:()=>rows,registryGate:()=>({active:[],safe:true}),classify:()=>({items:[],counts:{},blocking:false}),
+  deps={reviewedHostOptions:reviewedHostOptions(spec),now:()=>clock,sleep:async ms=>{clock+=ms;},inventory:()=>rows,registryGate:()=>({active:[],safe:true}),classify:()=>({items:[],counts:{},blocking:false}),
     processIdentity:pid=>state.running&&pid===state.pid?{pid:state.pid,createdAt:state.createdAt,commandSha256:sha('paseo')}:null,
     pluginRevision:list=>({found:!!list.length,enabled:list[0]?.enabled??null,kind:list[0]?.installation.identity.kind??null,currentRevision:list[0]?.installation.currentRevision??null,status:list[0]?.status??null}),
     pluginCli:{daemonStatus:()=>({localDaemon:state.running?'running':'stopped',...(state.running?{pid:state.pid}:{})}),list:()=>state.row?[state.row]:[],
