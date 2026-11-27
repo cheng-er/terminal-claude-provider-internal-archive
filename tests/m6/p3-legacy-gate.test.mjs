@@ -165,6 +165,29 @@ test('P3 legacy rollback refuses a corrupt coordinator lock without a transactio
   assert.deepEqual(tree(root), before);
 });
 
+test('P3 legacy rollback gives recovery guidance for a complete coordinator lock with a dead owner and no transaction', async t => {
+  const {root,s,options} = setupReviewed(t);
+  fs.unlinkSync(path.join(s.evidence, 'transaction.json'));
+  const lock = path.join(s.registry, 'coordinator.lock');
+  const raw = encode({pid:lockOwner.pid, token:lockOwner.token, startedAt:lockOwner.createdAt});
+  fs.writeFileSync(lock, raw);
+  options.boundaries.processIdentity = () => null;
+  const evidence = fs.readdirSync(s.evidence);
+  const before = tree(root);
+  await assert.rejects(rollback(s, options), hasRecoveryGuidance('LOCK_RECOVERY_REFUSED'));
+  assert.deepEqual(fs.readFileSync(lock), raw);
+  assert.deepEqual(fs.readdirSync(s.evidence), evidence);
+  assert.deepEqual(tree(root), before);
+});
+
+test('P3 legacy rollback reports a missing transaction when there is no coordinator lock', async t => {
+  const {root,s,options} = setupReviewed(t);
+  fs.unlinkSync(path.join(s.evidence, 'transaction.json'));
+  const before = tree(root);
+  await assert.rejects(rollback(s, options), {code:'MISSING_TRANSACTION'});
+  assert.deepEqual(tree(root), before);
+});
+
 for (const [reason, identity] of [
   ['owner-dead', null],
   ['pid-reused', {...lockOwner, createdAt:'2026-01-01T00:00:00.0000001Z'}]

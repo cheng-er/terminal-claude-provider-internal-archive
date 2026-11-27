@@ -999,10 +999,9 @@ export async function rollback(s,o={}){
   try{t=transaction(s);}catch(error){
     if(error.code==='MISSING_TRANSACTION'){
       const file=path.join(s.registry,'coordinator.lock');
-      let held;
-      try{noLinks(file);const raw=bytes(file);if(raw)held=json(raw);}catch{return lockRecoveryRefused();}
-      if(held!==undefined&&(held?.tool==='m6-d1'||!Number.isSafeInteger(held?.pid)||held.pid<=0||
-         typeof held.token!=='string'||!held.token||typeof held.startedAt!=='string'||!Number.isFinite(Date.parse(held.startedAt))))lockRecoveryRefused();
+      let lockStat;
+      try{lockStat=fs.lstatSync(file,{throwIfNoEntry:false});}catch{return lockRecoveryRefused();}
+      if(lockStat)lockRecoveryRefused();
     }
     throw error;
   }
