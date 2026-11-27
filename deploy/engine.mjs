@@ -1154,7 +1154,7 @@ function ctRollbackOrder(s,baseline){
     if(!equal(current,baseline))throw refuse();
   }
 }
-function ctPlan(s,o){
+function ctPlan(s,o,identity){
   const processes=ctProcesses(s,o),registry=registryTree(s),records=[];
   const agentsRoot=path.join(s.home,'.paseo','agents'),agents=fs.existsSync(agentsRoot)?tree(agentsRoot):{};
   for(const name of Object.keys(registry).filter(n=>n.endsWith('.json'))){
@@ -1169,18 +1169,21 @@ function ctPlan(s,o){
     records.push({acpSessionId:b.acpSessionId,title:b.title??null,agentId:b.agentId,archivedAt:agent.archivedAt,beforeState:b.state,afterState:'archived',file:name,sha256:registry[name],agentFile:matches[0],agentSha256:agents[matches[0]]});
   }
   if(!records.length)fail('CT_NOT_FOUND');
-  const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames??[]),deploymentBaseline:ctDeploymentTargets(s),registry,processes,records};p.reviewHash=fingerprint(p);return p;
+  const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames??[]),maintenanceIdentity:identity,deploymentBaseline:ctDeploymentTargets(s),registry,processes,records};p.reviewHash=fingerprint(p);return p;
 }
 export async function resolveCloseTimeout(s,o={}){
-  return withLegacyMaintenance(s,o,guard=>resolveCloseTimeoutHeld(s,o,guard));
+  return withLegacyMaintenance(s,o,(guard,identity)=>resolveCloseTimeoutHeld(s,o,guard,identity));
 }
-async function resolveCloseTimeoutHeld(s,o,maintenanceGuard){
-  validate(s,o);maintenanceGuard();checkLegacyCandidate(s,o);const p=ctPlan(s,o);
+async function resolveCloseTimeoutHeld(s,o,maintenanceGuard,identity){
+  validate(s,o);maintenanceGuard();checkLegacyCandidate(s,o);const p=ctPlan(s,o,identity);
   if(!o.apply){maintenanceGuard();return record(s,'resolve-close-timeout-preview',p);}
-  const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');
+  const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);
+  if(!reviewed.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+  maintenanceIdentity(s,o,false,reviewed.maintenanceIdentity);
+  if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');
   if(fs.existsSync(s.backup)||bytes(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
   requireToolIdentity(o);maintenanceGuard();protect(s.backup);
-  const t={version:1,phase:'resolve-close-timeout',transactionId:randomUUID(),specHash:fingerprint(s),reviewHash:p.reviewHash,deploymentBaseline:p.deploymentBaseline,status:'prepared',ops:[]};saveTx(s,t);
+  const t={version:1,phase:'resolve-close-timeout',transactionId:randomUUID(),specHash:fingerprint(s),reviewHash:p.reviewHash,maintenanceIdentity:identity,deploymentBaseline:p.deploymentBaseline,status:'prepared',ops:[]};saveTx(s,t);
   const dispose=installTransactionSignals(t,()=>{t.status='interrupted';saveTx(s,t);});
   try{
     maintenanceGuard();const stopped=await stopCoordinator(s,o,p.processes,t,p.registry,'resolve-close-timeout');
