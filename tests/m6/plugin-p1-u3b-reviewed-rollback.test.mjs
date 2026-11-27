@@ -61,9 +61,13 @@ function setup(t) {
   });
   fs.mkdirSync(spec.evidence);
   fs.writeFileSync(spec.rollbackArtifact.path, 'backup');
+  const forwardHost = {version:hostA.version, paseoExe:{sha256:identity.paseoExeSha256}, appAsar:{sha256:identity.appAsarSha256}};
+  const forwardInputs = {reviewedHost:forwardHost, source:'0'.repeat(64), cli:'1'.repeat(64)};
+  const forwardReviewHash = migrationReviewHash(forwardInputs);
+  fs.writeFileSync(path.join(spec.evidence, 'migration-preview.json'), JSON.stringify({inputs:forwardInputs, reviewHash:forwardReviewHash}));
   fs.writeFileSync(forwardTransactionFile(spec), JSON.stringify({
-    version:1, operation:spec.operation, status:'interrupted', reviewHash:sha('forward'),
-    reviewedHost:{version:hostA.version, paseoExe:{sha256:identity.paseoExeSha256}, appAsar:{sha256:identity.appAsarSha256}},
+    version:1, operation:spec.operation, status:'interrupted', reviewHash:forwardReviewHash,
+    reviewedHost:forwardHost,
     steps:FORWARD_STEPS[spec.operation].map((name, i) => i === 0
       ? {name, state:'verified', plan:{summary:{name}}, code:null}
       : {name, state:'pending', plan:null, code:null})
@@ -299,6 +303,7 @@ test('P3 rollback preserves a forward journal without provable host identity', a
   const file = forwardTransactionFile(w.spec), tx = readJson(file);
   delete tx.reviewedHost;
   fs.writeFileSync(file, JSON.stringify(tx));
+  fs.unlinkSync(path.join(w.spec.evidence, 'migration-preview.json'));
   const before = w.snapshot();
   const result = await w.preview();
   assert.equal(result.ok, false);
