@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import {encode, preview, apply, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from './engine.mjs';
+import {encode, preview, apply, verify, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from './engine.mjs';
 import {sha} from './platform.mjs';
 import {pathToFileURL} from 'node:url';
 import {ownRoot, repo} from './test-support.mjs';
@@ -79,6 +79,13 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
   options.readIdentity = () => ({productVersion:'0.18.0',paseoExe:{sha256:'a'.repeat(64)},appAsar:{sha256:'b'.repeat(64)}});
   await assert.rejects(apply(s, {...options,reviewHash:deploymentPreview.reviewHash}), {code:'REVIEWED_HOST_CHANGED'});
   assert.deepEqual(tree(root), beforeDeployment);
+  const transactionFile = path.join(s.evidence, 'transaction.json');
+  const originalTransaction = fs.readFileSync(transactionFile);
+  fs.writeFileSync(transactionFile, encode({version:1,phase:'apply',status:'applied',specHash:sha(encode(s)),reviewHash:deploymentPreview.reviewHash,installed:deploymentPreview.inputs.source,ops:[]}));
+  const beforeVerify = tree(root);
+  await assert.rejects(verify(s, options), {code:'REVIEWED_HOST_CHANGED'});
+  assert.deepEqual(tree(root), beforeVerify);
+  fs.writeFileSync(transactionFile, originalTransaction);
   options.readIdentity = () => {
     if (fs.existsSync(path.join(s.evidence, 'migration.lock'))) lockedReads++;
     return entry.installIdentity;
