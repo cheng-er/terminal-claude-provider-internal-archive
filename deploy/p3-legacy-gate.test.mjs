@@ -67,4 +67,8 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
   assert.deepEqual(result.maintenanceIdentity?.host, {version:'0.17.4', exe:entry.installIdentity.paseoExe.sha256, asar:entry.installIdentity.appAsar.sha256});
   assert.ok(lockedReads > 0);
   assert.equal(fs.existsSync(path.join(s.evidence, 'migration.lock')), false);
+  const before = tree(root);
+  options.readIdentity = () => ({productVersion:'0.18.0', paseoExe:{sha256:'a'.repeat(64)}, appAsar:{sha256:'b'.repeat(64)}});
+  await assert.rejects(resolveCloseTimeout(s, {...options, apply:true, reviewHash:result.reviewHash}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.deepEqual(tree(root), before);
 });
