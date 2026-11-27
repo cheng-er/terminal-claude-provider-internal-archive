@@ -273,20 +273,23 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
   try {
     reviewedHost = await reviewedHostIdentity(spec, deps);
   } catch (error) {
-    if (error?.code !== 'REVIEWED_HOST_UNKNOWN' && error?.code !== 'REVIEWED_HOST_REGISTRY_INVALID') throw error;
+    if (!['REVIEWED_HOST_UNKNOWN', 'REVIEWED_HOST_REGISTRY_INVALID', 'REVIEWED_HOST_BUILD_MISMATCH'].includes(error?.code)) throw error;
     return refusedPreview(spec, error.code);
   }
-  const forward = forwardTransaction(spec);
   const lock = migrationLock(spec);
   readLock(lock);
-  const existing = readJournal(spec);
-  if (existing) return journalPreview(spec, existing, reviewedHost);
-  const report = await preview(spec, deps, actionFactory, forward, reviewedHost);
   const stale = claim(lock, owner());
   try {
-    const {transactionSha256} = forwardTransaction(spec);
+    let current = await reviewedHostIdentity(spec, deps);
+    if (!hostMatches(reviewedHost, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
+    const forward = forwardTransaction(spec);
     const journal = readJournal(spec);
-    if (journal) return journalPreview(spec, journal, reviewedHost);
+    if (journal) return journalPreview(spec, journal, current);
+    const report = await preview(spec, deps, actionFactory, forward, current);
+    current = await reviewedHostIdentity(spec, deps);
+    if (!hostMatches(reviewedHost, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
+    const {transactionSha256} = forwardTransaction(spec);
+    if (readJournal(spec)) fail('STALE_ROLLBACK_PREVIEW');
     requirePreviewTransaction(report, transactionSha256);
     return record(spec, report);
   } finally {
