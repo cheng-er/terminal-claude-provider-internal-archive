@@ -249,7 +249,7 @@ export async function migrationPreview(input,deps){
     const options=deps.reviewedHostOptions??{};
     if(migrationReviewHash(sourceCheck(spec,options))!==result.observed.source)fail('REVIEWED_SOURCE_CHANGED');
     if(migrationReviewHash(cliCheck(spec,options))!==result.observed.cli)fail('REVIEWED_CLI_CHANGED');
-    const steps=[...stepsByOperation[result.operation]],inputs={...result.observed,steps};
+    const steps=[...stepsByOperation[result.operation]],inputs={...result.observed,reviewedHost:initial,steps};
     const report={version:1,phase:'migration-preview',dryRun:true,operation:result.operation,steps,inputs,reviewHash:migrationReviewHash(inputs)};
     record(spec,result);
     return record(spec,report);
@@ -259,9 +259,11 @@ export async function migrationPreview(input,deps){
   }
 }
 async function preview(spec,deps,persist){
+  const initial=checkHostAndVersionGate(spec,null,deps);
   const result=await preflight(spec,deps,persist);
+  checkHostAndVersionGate(spec,{reviewedHost:initial},deps);
   if(!result.ok)throw Object.assign(Error('MIGRATION_PREFLIGHT_REQUIRED'),{code:'MIGRATION_PREFLIGHT_REQUIRED'});
-  const steps=[...stepsByOperation[result.operation]], inputs={...result.observed,steps};
+  const steps=[...stepsByOperation[result.operation]], inputs={...result.observed,reviewedHost:initial,steps};
   const report={version:1,phase:'migration-preview',dryRun:true,operation:result.operation,steps,inputs,reviewHash:migrationReviewHash(inputs)};
   return persist?record(spec,report):report;
 }
@@ -357,6 +359,7 @@ function checkHostAndVersionGate(spec,tx,deps={}){
   if(tx&&Object.hasOwn(tx,'reviewHash')){
     const reviewed=readRecord(path.join(spec.evidence,'migration-preview.json'));
     if(!reviewed?.inputs||reviewed.reviewHash!==tx.reviewHash||migrationReviewHash(reviewed.inputs)!==tx.reviewHash)fail('MIGRATION_REVIEW_MISMATCH');
+    checkRecordedReviewedHost(reviewed.inputs.reviewedHost,current);
     if(migrationReviewHash(source)!==reviewed.inputs.source)fail('REVIEWED_SOURCE_CHANGED');
     if(migrationReviewHash(cli)!==reviewed.inputs.cli)fail('REVIEWED_CLI_CHANGED');
   }
@@ -420,10 +423,13 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   const context={spec,deps};
   const file=path.join(spec.evidence,transactionFile),lock=path.join(spec.evidence,'migration.lock');
   let tx=readRecord(file);
-  let reviewed,previewError;
+  let reviewed,previewError,accepted;
   if(tx)resumable(tx,spec,reviewHash);
   readLock(lock);
   if(!tx){
+    accepted=readRecord(path.join(spec.evidence,'migration-preview.json'));
+    if(!accepted?.inputs||accepted.reviewHash!==reviewHash||migrationReviewHash(accepted.inputs)!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
+    checkHostAndVersionGate(spec,{reviewedHost:accepted.inputs.reviewedHost,reviewHash},deps);
     try{reviewed=await preview(spec,deps,false);}
     catch(error){previewError=error;}
     readLock(lock);
@@ -446,7 +452,7 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
     }else{
       if(previewError)throw previewError;
       if(!reviewed||reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
-      currentHost=checkHostAndVersionGate(spec,null,deps);
+      currentHost=checkHostAndVersionGate(spec,{reviewedHost:accepted.inputs.reviewedHost,reviewHash},deps);
     }
     const backfillReviewedHost=Boolean(tx)&&!Object.hasOwn(tx,'reviewedHost');
     tx??={version:1,operation:spec.operation,reviewHash,status:'running',reviewedHost:currentHost,steps:stepsByOperation[spec.operation].map(name=>({name,state:'pending',plan:null,journal:null,code:null}))};
