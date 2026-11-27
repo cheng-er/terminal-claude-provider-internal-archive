@@ -137,7 +137,7 @@ async function setupScratchMigration(t, tag) {
   const baseEntry = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
   const liveHostDir = path.join(scratch, 'paseo-live');
   const altHostDir = path.join(scratch, 'paseo-alt-b');
-  const unreviewedHostDir = path.join(scratch, 'paseo-unreviewed');
+  let unreviewedHostDir = path.join(scratch, 'paseo-unreviewed');
 
   const hostA = writeHostFiles(liveHostDir, 'paseo-0174-exe', 'paseo-0174-asar');
   const hostBInfo = {
@@ -170,6 +170,8 @@ async function setupScratchMigration(t, tag) {
   const migration = await import(modUrl);
 
   const s = localFixture(t);
+  unreviewedHostDir = path.join(s.rehearsalRoot, 'paseo-unreviewed');
+  writeHostFiles(unreviewedHostDir, 'paseo-unreviewed-exe', 'paseo-unreviewed-asar');
   const runtime = readJson(s.oldRuntime);
   fs.copyFileSync(s.oldRuntime, path.join(s.registry, 'terminal-chat-runtime.json'));
   withoutOwnedGlobalHooks(s);
@@ -454,4 +456,11 @@ test('P3 preview rechecks the host under the maintenance lock before recording',
   assert.equal(calls, 1);
   assert.equal(ctx.getStepCalls(), 0);
   assert.deepEqual(fs.readdirSync(ctx.s.evidence).sort(), before);
+});
+
+test('P3 preflight honors reviewed host dependency options', async t => {
+  const ctx = await setupScratchMigration(t, 'preflight-options');
+  ctx.deps.reviewedHostOptions = {registryDir:ctx.regDir, readIdentity:() => ({paseoExe:{fileVersion:'9.9.9', sha256:'f'.repeat(64)}, appAsar:{sha256:'e'.repeat(64)}})};
+  const result = await ctx.migration.migrationPreflight(ctx.s, ctx.deps);
+  assert.ok(result.blockers.some(item => item.code === 'REVIEWED_HOST_UNKNOWN'));
 });

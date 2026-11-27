@@ -125,7 +125,7 @@ test('S6 HR gap blocks unreviewed 0.17.x host in migration preflight and preview
   const pf = await migrationPreflight(s, deps);
   assert.equal(pf.ok, false);
   assert.ok(pf.blockers.some(b => b.code === 'REVIEWED_HOST_UNKNOWN'), JSON.stringify(pf.blockers));
-  await assert.rejects(migrationPreview(s, deps), {code: 'MIGRATION_PREFLIGHT_REQUIRED'});
+  await assert.rejects(migrationPreview(s, deps), {code: 'REVIEWED_HOST_UNKNOWN'});
 });
 
 test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REGISTRY_INVALID instead of IO error', async t => {
