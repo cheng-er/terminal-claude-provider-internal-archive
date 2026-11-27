@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import {encode, preview, apply, verify, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from './engine.mjs';
+import {encode, preflight, preview, apply, verify, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from './engine.mjs';
 import {sha} from './platform.mjs';
 import {pathToFileURL} from 'node:url';
 import {ownRoot, repo} from './test-support.mjs';
@@ -29,7 +29,7 @@ for (const [name, run] of Object.entries({rollback, resolveCloseTimeout, rollbac
   });
 }
 
-test('P3 legacy close-timeout preview reviews identity while holding its maintenance lock', async t => {
+function setupReviewed(t) {
   const {root, s, options} = setup(t);
   const host = s.paseoInstallRoot, asar = path.join(host, 'resources', 'app.asar');
   const runner = path.join(host, 'resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js');
@@ -50,6 +50,13 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
   fs.mkdirSync(registryDir);
   fs.writeFileSync(path.join(registryDir, '0.17.4.json'), JSON.stringify(entry));
   fs.writeFileSync(s.reviewedCli, JSON.stringify(entry.cli));
+  options.registryDir = registryDir;
+  options.readIdentity = () => entry.installIdentity;
+  return {root,s,options,entry};
+}
+
+test('P3 legacy close-timeout preview reviews identity while holding its maintenance lock', async t => {
+  const {root,s,options,entry} = setupReviewed(t);
   const managed = path.join(s.registry, 'managed', 'terminal-test.json');
   const agent = path.join(s.home, '.paseo', 'agents', 'agent-test.json');
   fs.mkdirSync(path.dirname(managed), {recursive:true});
@@ -124,4 +131,28 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
   options.readIdentity = () => entry.installIdentity;
   await rollbackCloseTimeout(s, {...options, apply:true, reviewHash:rollbackPreview.reviewHash});
   assert.deepEqual(fs.readFileSync(managed), originalManaged);
+});
+
+test('P3 legacy deployment verifies and rolls back an isolated transaction with a reviewed host', async t => {
+  const {s, options} = setupReviewed(t);
+  fs.unlinkSync(path.join(s.evidence, 'transaction.json'));
+  fs.writeFileSync(path.join(s.install, 'bridge.mjs'), 'old code\r\n');
+  fs.writeFileSync(path.join(s.registry, 'bindings.json'), JSON.stringify({v:1,bindings:{}}));
+  const command = `"${process.execPath}" "${path.join(s.install, 'hook/register.mjs')}" --runtime "${s.oldRuntime}" --terminal-chat-owned-v1`;
+  const provider = {extends:'acp',command:[process.execPath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:s.oldRuntime}};
+  fs.writeFileSync(s.oldRuntime, JSON.stringify({registry:s.registry,url:'ws://127.0.0.1:29660/ws',hookPort:28468,managedEnabled:true,hiddenTerminal:true,claudePath:process.execPath}));
+  fs.writeFileSync(s.settings, JSON.stringify({hooks:Object.fromEntries(['SessionStart','UserPromptSubmit','SessionEnd'].map(event=>[event,[{hooks:[{type:'command',command,timeout:1}]}]]))}));
+  fs.writeFileSync(s.config, JSON.stringify({daemon:{mcp:{injectIntoAgents:true}},agents:{providers:{'terminal-claude':provider}},plugins:{}}));
+  fs.writeFileSync(s.legacyManifest, JSON.stringify({v:1,status:'active',targets:[s.settings,s.config,s.oldRuntime],owned:{command,provider}}));
+  const original = Object.fromEntries([s.settings,s.config,s.oldRuntime,s.legacyManifest].map(file=>[file,fs.readFileSync(file)]));
+  const pf = await preflight(s,options);
+  assert.equal(pf.ok,true,JSON.stringify(pf.blockers));
+  const plan = await preview(s,options);
+  const applied = await apply(s,{...options,reviewHash:plan.reviewHash});
+  assert.equal(applied.ok,true);
+  assert.equal((await verify(s,options)).ok,true);
+  const reverse = await rollback(s,options);
+  const result = await rollback(s,{...options,apply:true,reviewHash:reverse.reviewHash});
+  assert.equal(result.ok,true);
+  for(const [file,bytes] of Object.entries(original))assert.deepEqual(fs.readFileSync(file),bytes,file);
 });
