@@ -178,9 +178,9 @@ function maintenanceIdentity(s,o={},recovery=false,expected=null){
   if(expected&&cli!==expected.cli)fail('REVIEWED_CLI_CHANGED');
   return {host,source,cli};
 }
-async function withLegacyMaintenance(s,o,run,recovery=false){
+async function withLegacyMaintenance(s,o,run,recovery=false,expected=null){
   validate(s,o);
-  const initial=maintenanceIdentity(s,o,recovery);
+  const initial=maintenanceIdentity(s,o,recovery,expected);
   const identity=(o.boundaries?.processIdentity??processIdentity)(process.pid);
   if(!identity||identity.pid!==process.pid||!Number.isFinite(Date.parse(identity.createdAt)))fail('TOOL_PROCESS_IDENTITY_UNAVAILABLE');
   noLinks(s.evidence);fs.mkdirSync(s.evidence,{recursive:true});
@@ -1172,7 +1172,14 @@ function ctPlan(s,o,identity){
   const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames??[]),maintenanceIdentity:identity,deploymentBaseline:ctDeploymentTargets(s),registry,processes,records};p.reviewHash=fingerprint(p);return p;
 }
 export async function resolveCloseTimeout(s,o={}){
-  return withLegacyMaintenance(s,o,(guard,identity)=>resolveCloseTimeoutHeld(s,o,guard,identity));
+  validate(s,o);
+  let expected=null;
+  if(o.apply){
+    const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);
+    if(!reviewed.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+    expected=reviewed.maintenanceIdentity;
+  }
+  return withLegacyMaintenance(s,o,(guard,identity)=>resolveCloseTimeoutHeld(s,o,guard,identity),false,expected);
 }
 async function resolveCloseTimeoutHeld(s,o,maintenanceGuard,identity){
   validate(s,o);maintenanceGuard();checkLegacyCandidate(s,o);const p=ctPlan(s,o,identity);
