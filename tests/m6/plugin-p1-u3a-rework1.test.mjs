@@ -55,6 +55,7 @@ function makeEntryForRoot(version, hostRoot, hostInfo, baseEntry) {
   entry.cli.admissionPin.clientVersion = version;
   entry.cli.admissionPin.files[0].sha256 = hostInfo.exeSha;
   entry.cli.admissionPin.files[1].sha256 = hostInfo.asarSha;
+  entry.cli.admissionPin.files[2].sha256 = sha('runner');
   return entry;
 }
 

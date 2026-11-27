@@ -90,6 +90,7 @@ function buildEntryForHost(version, hostDir, host, baseEntry) {
   entry.cli.admissionPin.clientVersion = version;
   entry.cli.admissionPin.files[0].sha256 = host.exeSha;
   entry.cli.admissionPin.files[1].sha256 = host.asarSha;
+  entry.cli.admissionPin.files[2].sha256 = sha(Buffer.from('runner'));
   return entry;
 }
 
@@ -128,8 +129,12 @@ test('S1 migrates 0.16.2 baseline cleanly, preserves reviewed-cli.json and passe
     paseoExe: {fileVersion: null, sha256: entry0162.installIdentity.paseoExe.sha256},
     appAsar: {sha256: entry0162.installIdentity.appAsar.sha256}
   };
+  const oldEntry = structuredClone(entry0162);
+  oldEntry.cli.admissionPin.files[2].sha256 = sha(Buffer.from('runner'));
+  const oldRegistry = path.join(root, 'registry');
+  writeJson(path.join(oldRegistry, '0.16.2.json'), oldEntry);
   const resolved = resolveReviewedHost({paseoInstallRoot: fake0162HostDir, rehearsalRoot: spec.rehearsalRoot}, {
-    readIdentity: () => injectedIdentity
+    registryDir: oldRegistry, readIdentity: () => injectedIdentity
   });
   assert.equal(resolved.version, '0.16.2');
   assert.equal(resolved.entry.cli.program, path.join(fake0162HostDir, 'Paseo.exe'));
@@ -143,7 +148,7 @@ test('S1 migrates 0.16.2 baseline cleanly, preserves reviewed-cli.json and passe
       entries: ['claude-model-manifest.mjs']
     }
   };
-  const {sourceDir, deployDir} = makeScratchEngine(t, vendor0162, {'0.16.2.json': entry0162});
+  const {sourceDir, deployDir} = makeScratchEngine(t, vendor0162, {'0.16.2.json': oldEntry});
   const scratchEngine = await import(pathToFileURL(path.join(deployDir, 'engine.mjs')).href + '?s1=' + Date.now());
   spec.source = sourceDir;
   spec.paseoInstallRoot = fake0162HostDir;
@@ -188,6 +193,8 @@ test('S2 matches installed 0.17.4 by two SHA-256 digests and ignores fileVersion
   const spec = {source: path.join(repo, 'stage', 'terminal-chat'), reviewedCli: path.join(root, 'reviewed-cli.json'), paseoInstallRoot: replicaDir, rehearsalRoot: root};
   writeJson(spec.reviewedCli, relocated.entry.cli);
   assert.deepEqual(engine.cliCheck(spec, {...options, registryDir: regDir}), relocated.entry.cli);
+  fs.writeFileSync(path.join(replicaDir, 'resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js'), 'tampered');
+  assert.throws(() => engine.cliCheck(spec, {...options, registryDir: regDir}), {code:'CLI_PIN_FILE_CHANGED'});
 });
 
 test('S3 and S5 validate source provenance independently of reviewed host', async t => {
