@@ -116,8 +116,8 @@ async function preflight(spec,deps,persist){
     noLinks(legacy);
     if(fs.statSync(legacy,{throwIfNoEntry:false})?.isFile())block('MIGRATION_CANDIDATE_NOT_PLUGIN');
   });
-  await check(()=>{observed.source=migrationReviewHash(sourceCheck(s,{}));});
-  await check(()=>{observed.cli=migrationReviewHash(cliCheck(s,{}));});
+  await check(()=>{observed.source=migrationReviewHash(sourceCheck(s,deps.reviewedHostOptions??{}));});
+  await check(()=>{observed.cli=migrationReviewHash(cliCheck(s,deps.reviewedHostOptions??{}));});
   await check(()=>{observed.registry=migrationReviewHash(tree(s.registry));});
   await check(async()=>{
     const {active,gate}=await registryGate(s,path.resolve(import.meta.dirname,'../stage/terminal-chat'));
