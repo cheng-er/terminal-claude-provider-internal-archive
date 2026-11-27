@@ -10,7 +10,7 @@ import {createLegacyFreezeStep} from './plugin-migration-steps.mjs';
 import {checkBridgeNode, cliCheck, desiredProvider, globalHookPlan, noLinks, registryGate, sourceCheck, tree, validate} from './engine.mjs';
 import {canonicalPath, fail, sha} from './platform.mjs';
 import {rollbackJournalFile} from './plugin-migration-rollback-contract.mjs';
-import {resolveReviewedHost} from './reviewed-paseo.mjs';
+import {resolveReviewedHost,readInstallIdentity} from './reviewed-paseo.mjs';
 
 const migrate='migrate-plugin', update='update-plugin';
 const beforeSwitch=['export-settings','disable-old-plugin','stop-daemon','verify-writers-exited','snapshot-and-mark-maintenance'];
@@ -339,7 +339,16 @@ function checkRecordedReviewedHost(recorded,current){
 }
 function checkHostAndVersionGate(spec,tx,deps={}){
   const options=deps.reviewedHostOptions??{};
-  const current=reviewedHostFrom(resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot,rehearsalRoot:spec.rehearsalRoot},options));
+  let resolved;
+  try{resolved=resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot,rehearsalRoot:spec.rehearsalRoot},options);}
+  catch(error){
+    if(tx?.reviewedHost&&['REVIEWED_HOST_UNKNOWN','REVIEWED_HOST_BUILD_MISMATCH'].includes(error?.code)){
+      const identity=(options.readIdentity??readInstallIdentity)(spec.paseoInstallRoot);
+      checkRecordedReviewedHost(tx.reviewedHost,{paseoExe:identity.paseoExe,appAsar:identity.appAsar});
+    }
+    throw error;
+  }
+  const current=reviewedHostFrom(resolved);
   if(tx&&Object.hasOwn(tx,'reviewedHost'))checkRecordedReviewedHost(tx.reviewedHost,current);
   const source=sourceCheck(spec,options),cli=cliCheck(spec,options);
   if(tx&&Object.hasOwn(tx,'reviewHash')){
