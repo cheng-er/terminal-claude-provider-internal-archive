@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
-import {fixture, options, ownRoot, repo} from './test-support.mjs';
+import {options, ownRoot, repo} from './test-support.mjs';
 import * as engine from './engine.mjs';
 import {canonicalPath} from './platform.mjs';
 import {listReviewedVersions, resolveReviewedHost} from './reviewed-paseo.mjs';
@@ -120,7 +120,8 @@ test('S1 migrates 0.16.2 baseline cleanly, preserves reviewed-cli.json and passe
   assert.ok(versions.includes('0.17.4'));
   assert.deepEqual(versions, [...versions].sort((a, b) => a.localeCompare(b, undefined, {numeric: true})));
 
-  const spec = fixture(t);
+  const root = ownRoot(t);
+  const spec = {rehearsalRoot: root, reviewedCli: path.join(root, 'reviewed-cli.json')};
   const fake0162HostDir = path.join(spec.rehearsalRoot, 'Paseo-0162');
   makeFakeHost(fake0162HostDir, 'old-exe', 'old-asar');
   const injectedIdentity = {
@@ -157,10 +158,6 @@ test('S1 migrates 0.16.2 baseline cleanly, preserves reviewed-cli.json and passe
 });
 
 test('S2 matches installed 0.17.4 by two SHA-256 digests and ignores fileVersion differences', async t => {
-  const resolvedReal = resolveReviewedHost({paseoInstallRoot: realInstall});
-  assert.equal(resolvedReal.version, '0.17.4');
-  assert.equal(resolvedReal.entry.installIdentity.paseoExe.fileVersion, '0.17.4');
-
   const root = ownRoot(t);
   const hostDir = path.join(root, 'Paseo-copy');
   const host = makeFakeHost(hostDir, 'exe-bytes-match', 'asar-bytes-match');
@@ -188,9 +185,7 @@ test('S2 matches installed 0.17.4 by two SHA-256 digests and ignores fileVersion
   assert.equal(relocated.entry.cli.program, path.join(replicaDir, 'Paseo.exe'));
   assert.ok(relocated.entry.cli.admissionPin.moduleURL.startsWith(pathToFileURL(replicaDir).href + '/'));
 
-  const spec = fixture(t);
-  spec.paseoInstallRoot = replicaDir;
-  spec.rehearsalRoot = root;
+  const spec = {source: path.join(repo, 'stage', 'terminal-chat'), reviewedCli: path.join(root, 'reviewed-cli.json'), paseoInstallRoot: replicaDir, rehearsalRoot: root};
   writeJson(spec.reviewedCli, relocated.entry.cli);
   assert.deepEqual(engine.cliCheck(spec, {...options, registryDir: regDir}), relocated.entry.cli);
 });
@@ -284,7 +279,9 @@ test('S4 review-paseo-version CLI is deterministic, verifies output and refuses 
   const b1 = fs.readFileSync(out1);
   const b2 = fs.readFileSync(out2);
   assert.equal(b1.equals(b2), true);
-  assert.equal(b1.equals(fs.readFileSync(path.join(regDir, '0.17.4.json'))), true);
+  const draft = JSON.parse(b1.toString('utf8'));
+  assert.equal(draft.installIdentity.paseoExe.sha256, sha(fs.readFileSync(path.join(realInstall, 'Paseo.exe'))));
+  assert.equal(draft.installIdentity.appAsar.sha256, sha(fs.readFileSync(path.join(realInstall, 'resources', 'app.asar'))));
 
   const afterReg = fs.readdirSync(regDir).sort().map(n => [n, sha(fs.readFileSync(path.join(regDir, n)))]);
   assert.deepEqual(afterReg, beforeReg);

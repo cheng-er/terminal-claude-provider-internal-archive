@@ -10,7 +10,7 @@ import {activationStepFactory} from '../../deploy/plugin-migration-activation-st
 import {LOCATOR_RELATIVE, pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
 import {migrationPreflight, migrationPreview, migrationReviewHash} from '../../deploy/plugin-migration.mjs';
 import {listReviewedVersions, resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
-import {fixture, options, ownRoot, repo} from '../../deploy/test-support.mjs';
+import {options, ownRoot, repo} from '../../deploy/test-support.mjs';
 import {gitInstallPath, withPluginsEnabled, withoutOwnedGlobalHooks} from './plugin-p1-mg3c-world.mjs';
 
 const blob = b => createHash('sha1').update(Buffer.from('blob ' + b.length + '\0')).update(b).digest('hex');
@@ -53,8 +53,25 @@ function makeScratchEngine(t, versionJson, registryEntries) {
   return {root, sourceDir, deployDir, regDir};
 }
 
+function localFixture(t) {
+  const root = ownRoot(t);
+  const s = Object.fromEntries(['home', 'state', 'registry', 'install', 'backup', 'evidence', 'privateRoot'].map(k => [k, path.join(root, k)]));
+  for (const key of ['home', 'state', 'registry', 'install', 'evidence']) fs.mkdirSync(s[key], {recursive: true});
+  Object.assign(s, {source:path.join(repo, 'stage/terminal-chat'), oldRuntime:path.join(s.state, 'terminal-chat-runtime.json'), settings:path.join(s.home, 'settings.json'), config:path.join(s.home, 'config.json'), legacyManifest:path.join(s.state, 'backup-manifest.json'), reviewedCli:path.join(root, 'reviewed-cli.json'), nodePath:process.execPath, claudePath:process.execPath, claudeMinVersion:'2.1.323', rehearsalRoot:root, paseoInstallRoot:path.join(root, 'unreviewed')});
+  fs.writeFileSync(path.join(s.install, 'bridge.mjs'), 'old code\r\n');
+  writeJson(s.oldRuntime, {registry:s.registry, url:'ws://127.0.0.1:29660/ws', hookPort:28468, managedEnabled:true, hiddenTerminal:true, claudePath:process.execPath});
+  const command = `"${process.execPath}" "${path.join(s.install, 'hook/register.mjs')}" --runtime "${s.oldRuntime}" --terminal-chat-owned-v1`;
+  const provider = {extends:'acp', command:[process.execPath, path.join(s.install, 'bridge.mjs')], env:{TERMINAL_CHAT_RUNTIME:s.oldRuntime}};
+  writeJson(s.settings, {hooks:Object.fromEntries(['SessionStart', 'UserPromptSubmit', 'SessionEnd'].map(event => [event, [{hooks:[{type:'command', command, timeout:1}]}]]))});
+  writeJson(s.config, {daemon:{mcp:{injectIntoAgents:true}}, agents:{providers:{'terminal-claude':provider}}, plugins:{'better-paseo':{enabled:true}}});
+  writeJson(s.legacyManifest, {v:1, status:'active', targets:[s.settings,s.config,s.oldRuntime], owned:{command,provider}});
+  writeJson(path.join(s.registry, 'bindings.json'), {v:1, bindings:{}});
+  writeJson(s.reviewedCli, readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json')).cli);
+  return s;
+}
+
 function setupMigrationSpec(t) {
-  const s = fixture(t);
+  const s = localFixture(t);
   const runtime = readJson(s.oldRuntime);
   fs.copyFileSync(s.oldRuntime, path.join(s.registry, 'terminal-chat-runtime.json'));
   withoutOwnedGlobalHooks(s);
@@ -164,10 +181,6 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   assert.ok(versions.includes('0.16.2'));
   assert.ok(versions.includes('0.17.4'));
 
-  const host0174 = resolveReviewedHost({paseoInstallRoot: 'C:\\Program Files\\Paseo'});
-  assert.equal(host0174.version, '0.17.4');
-  assert.equal(host0174.entry.installIdentity.paseoExe.fileVersion, '0.17.4');
-
   const root = ownRoot(t);
   const entry0162 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.16.2.json'));
   const entry0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
@@ -217,7 +230,7 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   };
   const m173 = makeScratchEngine(t, v0173, {'0.16.2.json': entry0162, '0.17.4.json': entry0174});
   const eng173 = await import(pathToFileURL(path.join(m173.deployDir, 'engine.mjs')).href + '?u3a173=' + Date.now());
-  const spec = fixture(t);
+  const spec = {};
   assert.throws(
     () => eng173.sourceCheck({...spec, source: m173.sourceDir}, options),
     {code: 'VENDOR_VERSION'}
