@@ -151,8 +151,17 @@ export function cliCheck(s,o={}){
   if(!pinned||hash(bytes(runner))!==pinned.sha256)fail('CLI_PIN_FILE_CHANGED');
   return cli;
 }
-function maintenanceIdentity(s,o={}){
-  const source=sourceCheck(s,o),cli=cliCheck(s,o);
+function maintenanceIdentity(s,o={},recovery=false){
+  let candidate=s;
+  if(recovery){
+    const t=transaction(s);
+    if(t.recoveryCode){
+      const tool=path.join(s.evidence,'recovery-code','tool');
+      if(canonicalPath(import.meta.dirname)!==canonicalPath(path.join(tool,'deploy'))||!equal(t.recoveryCode,plannedRecoveryCode(s)))fail('RECOVERY_CODE_RUNTIME');
+      candidate={...s,source:path.join(tool,'stage','terminal-chat')};
+    }
+  }
+  const source=sourceCheck(candidate,o),cli=cliCheck(candidate,o);
   return fingerprint({source,cli});
 }
 function ownedSettings(s,settings,command,mode){
@@ -869,7 +878,7 @@ function inspectRollbackProgress(s,t,projection,{hashes:receipts,processExits}){
   return {remaining,state,done};
 }
 export async function rollback(s,o={}){
-  validate(s,o);maintenanceIdentity(s,o);
+  validate(s,o);maintenanceIdentity(s,o,true);
   const heldBytes=bytes(path.join(s.registry,'coordinator.lock'));let held={};
   if(o.rollbackOwner){
     if(!await o.rollbackOwner())fail('ROLLBACK_LEASE_LOST');
