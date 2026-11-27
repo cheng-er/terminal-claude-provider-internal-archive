@@ -24,6 +24,7 @@ function shell() {
     'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
     'react-native':{Image:'Image',Pressable:'Pressable',ScrollView:'ScrollView',Text:'Text',View:'View'},
     '@getpaseo/plugin/client':{useRpc:rpc=>rpc==='overview'?read:clean,Modal:{}},
+    '@getpaseo/plugin/client/ui':{Modal:{}},
     '../shared/admin-contract':{overviewRpc:'overview'},'../shared/cleanup-contract':{cleanupPreviewRpc:'preview'},'./admin-icon':{},
     './sessions-tab':{default:component('sessions')},'./cleanup-tab':{default:component('cleanup')},'./settings-screen':{default:component('settings')},'./versions-tab':{default:component('versions')},
   };

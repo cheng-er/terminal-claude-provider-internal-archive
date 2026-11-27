@@ -42,7 +42,7 @@ function sheet(initial) {
 }
 
 function adminScreen(data, {busy = false, now = Date.now()} = {}) {
-  const state = sheet(['overview', data, busy, now]);
+  const state = sheet(['overview', data, busy, , , , , , now]);
   const jsx = (type, props) => typeof type === 'function' ? type(props) : node(type, props);
   const {default: AdminScreen} = load('client/admin-screen.tsx', {
     react: {useState: state.useState, useEffect() {}, useRef: value => ({current: value}), useCallback: callback => callback},
@@ -50,7 +50,8 @@ function adminScreen(data, {busy = false, now = Date.now()} = {}) {
     'react-native': {Image: 'Image', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {useRpc: () => async () => ({})},
     '@getpaseo/plugin/client/ui': {Modal: {Content: 'ModalContent'}},
-    '../shared/admin-contract': {}, './admin-icon': {headerIcon: 'icon'}, './settings-screen': {},
+    '../shared/admin-contract': {}, '../shared/cleanup-contract': {}, './admin-icon': {headerIcon: 'icon'}, './settings-screen': {},
+    './cleanup-tab': {default: () => 'CleanupTabContent'},
     './sessions-tab': {default: () => 'SessionsTabContent'},
     './versions-tab': {default: () => 'VersionsTabContent'},
   });

@@ -106,6 +106,7 @@ function harness(t, {previews, applyReply = {ok:false,code:'APPLY_FAILED'}}) {
   const common = {
     react, 'react/jsx-runtime': {jsx, jsxs:jsx, Fragment:'Fragment'}, 'react-native': native,
     '@getpaseo/plugin/client': {Modal:{}, useRpc: rpc => handlers[rpc.name]},
+    '@getpaseo/plugin/client/ui': {Modal:{}},
     '../shared/cleanup-contract': contract,
   };
   const Cleanup = load(cleanupCode, common).default;
