@@ -1,15 +1,19 @@
-import {Component, type ReactNode} from "react";
+import {Component, Suspense, lazy, type ReactNode} from "react";
 import {ScrollView, Text, View} from "react-native";
 import {useRpc, type PluginClientContext, type PluginSurfaceProps} from "@getpaseo/plugin/client";
-import {overviewRpc} from "./shared/admin-contract";
-import AdminScreen from "./client/admin-screen";
+import {defineRpc, defineSettings, settingsRpc} from "@getpaseo/plugin";
+import {z} from "zod";
 import {adminIcon} from "./client/admin-icon";
+
+const AdminScreen = lazy(() => import("./client/admin-screen"));
+const probeContract = {name: "overview", input: z.object({}), output: z.unknown()};
 
 class RpcUnavailable extends Error {}
 
 function RpcProbe({children}: {children: ReactNode}) {
   try {
-    if (typeof useRpc !== "function" || typeof useRpc(overviewRpc) !== "function") throw new RpcUnavailable();
+    if (typeof defineRpc !== "function" || typeof defineSettings !== "function" || typeof settingsRpc !== "function" ||
+        typeof useRpc !== "function" || typeof useRpc(probeContract) !== "function") throw new RpcUnavailable();
   } catch {
     throw new RpcUnavailable();
   }
@@ -35,7 +39,7 @@ class RpcBoundary extends Component<{children: ReactNode; theme: PluginSurfacePr
 }
 
 function RpcProtectedAdminScreen(props: PluginSurfaceProps) {
-  return <RpcBoundary theme={props.theme}><RpcProbe><AdminScreen {...props}/></RpcProbe></RpcBoundary>;
+  return <RpcBoundary theme={props.theme}><RpcProbe><Suspense fallback={null}><AdminScreen {...props}/></Suspense></RpcProbe></RpcBoundary>;
 }
 
 const id = "terminal-claude-settings";

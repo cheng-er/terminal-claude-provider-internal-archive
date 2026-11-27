@@ -44,9 +44,9 @@ test('missing RPC export or surface context opens static diagnostic without writ
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'p32-rpc-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const before=fs.readdirSync(dir), writes=[];
   for(const useRpc of [undefined,()=>{throw Error('useRpc must run inside a contributed plugin surface');}]) {
-    const deps={react:{Component},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
+    const deps={react:{Component,lazy:()=>deps['./client/admin-screen'].default,Suspense:'Suspense'},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
       'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
-      '@getpaseo/plugin/client':{useRpc},'./shared/admin-contract':{overviewRpc:{}},
+      '@getpaseo/plugin/client':{useRpc},'@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}},zod:require('zod'),
       './client/admin-screen':{default:()=>{writes.push('screen mounted');throw Error('unavailable');}},
       './admin-screen':{default:()=>{writes.push('screen mounted');throw Error('unavailable');}},
       './client/admin-icon':{adminIcon:'icon'}};
@@ -63,9 +63,9 @@ test('missing RPC export or surface context opens static diagnostic without writ
 test('healthy RPC opens the existing screen and unrelated render failures are not hidden',()=>{
   for(const fail of [false,true]){
     let calls=0;
-    const deps={react:{Component},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
+    const deps={react:{Component,lazy:()=>deps['./client/admin-screen'].default,Suspense:'Suspense'},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
       'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
-      '@getpaseo/plugin/client':{useRpc:()=>()=>{calls++;}},'./shared/admin-contract':{overviewRpc:{}},
+      '@getpaseo/plugin/client':{useRpc:()=>()=>{calls++;}},'@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}},zod:require('zod'),
       './client/admin-screen':{default:()=>{if(fail)throw Error('unexpected failure');return element('Text',{children:'settings available'});}},
       './client/admin-icon':{adminIcon:'icon'}};
     let screen;loader(deps)('index.client.tsx').default({addSettingsScreen(value){screen=value.Component;},addCommandCenterItem(){}});
@@ -80,8 +80,7 @@ test('missing defineRpc export renders static diagnosis before loading RPC contr
   const deps={react:{Component,lazy:()=>()=>{screens++;return null;},Suspense:'Suspense'},
     'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
     'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
-    '@getpaseo/plugin':{},'@getpaseo/plugin/client':{useRpc:()=>()=>{}},
-    './shared/admin-contract':{overviewRpc:{}},
+    '@getpaseo/plugin':{defineSettings(){},settingsRpc(){}},'@getpaseo/plugin/client':{useRpc:()=>()=>{}},zod:require('zod'),
     './client/admin-screen':{default:()=>{screens++;return null;}},'./client/admin-icon':{adminIcon:'icon'}};
   let screen;loader(deps)('index.client.tsx').default({addSettingsScreen(value){screen=value.Component;},addCommandCenterItem(){}});
   const output=render(element(screen,{theme:{colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff'}},layout:{compact:true}}));
