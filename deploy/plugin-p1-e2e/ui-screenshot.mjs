@@ -1,25 +1,18 @@
 import assert from 'node:assert/strict';
-import {execFileSync, spawn} from 'node:child_process';
-import {createHash, randomUUID} from 'node:crypto';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
+import {createHash, randomInt, randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {configureDaemon, createIsolatedEnv, destroyIsolatedEnv, productionSnapshot, startDaemon} from './isolated-env.mjs';
-import {makeLocalSource} from './local-git-source.mjs';
-import {git as gitExe} from './windows-runtime.mjs';
+import {availablePorts, protectedPorts} from './isolated-env-ext.mjs';
+import {cmd, git as gitExe, node as nodeExe, powershell, system32, windows} from './windows-runtime.mjs';
 
 const scriptFile = fileURLToPath(import.meta.url);
 const repo = path.resolve(import.meta.dirname, '../..');
-const tempBase = path.resolve('D:/CCSwitch/tmp');
-const sc1Root = path.join(tempBase, 'sc1');
-const shotDir = path.resolve(repo, '../runs/p2-int10/shots');
-const evidenceDir = path.resolve(repo, '../runs/p2-int10/isolation');
-const runFile = path.resolve(repo, '../runs/p2-int10/ui-screenshot-run.json');
 const pluginId = 'terminal-claude-provider';
 const pluginPath = 'stage/terminal-chat';
 const playwrightFile = 'D:/CCSwitch/claude/kala-platform/readonly-browser/node_modules/playwright/index.mjs';
-const daemonDist = 'C:\\Program Files\\Paseo\\resources\\app-dist';
 const pluginUrl = (port, serverId) => `http://127.0.0.1:${port}/settings/hosts/${serverId}/plugins/${pluginId}/terminal-claude-settings`;
 const pluginsUrl = (port, serverId) => `http://127.0.0.1:${port}/settings/hosts/${serverId}/plugins`;
 
@@ -51,6 +44,20 @@ const screenshots = [
   'admin-header-icon-dark-1280x800.png',
   'overview-dark-390x844.png',
 ];
+
+export function parseCliArgs(argv) {
+  let hostRoot = null;
+  let outDir = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--host-root') hostRoot = argv[++i];
+    else if (argv[i] === '--out-dir') outDir = argv[++i];
+    else throw new Error('Unknown argument: ' + argv[i]);
+  }
+  if (!hostRoot || !outDir) throw new Error('Required arguments: --host-root <abs path> --out-dir <abs path>');
+  if (!path.isAbsolute(hostRoot)) throw new Error('--host-root must be an absolute path');
+  if (!path.isAbsolute(outDir)) throw new Error('--out-dir must be an absolute path');
+  return {hostRoot: path.resolve(hostRoot), outDir: path.resolve(outDir)};
+}
 
 export function guardError(target) {
   return Object.assign(new Error('SC1_CONNECTION_GUARD ' + target), {code: 'SC1_CONNECTION_GUARD', target});
@@ -114,15 +121,6 @@ export async function runWithCleanup({create, start = async () => {}, capture, s
   return result;
 }
 
-function readJson(file) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  }
-}
-
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), {recursive: true});
   const pending = file + '.pending';
@@ -134,34 +132,162 @@ function fileDigest(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-async function waitForFile(file, timeoutMs, worker) {
-  const deadline = Date.now() + timeoutMs;
-  while (!fs.existsSync(file)) {
-    if (worker.exitCode !== null) throw new Error('screenshot worker exited early');
-    if (Date.now() >= deadline) throw new Error('timed out waiting for ' + path.basename(file));
-    await delay(250);
-  }
-  return readJson(file);
+function psJson(script, env = process.env) {
+  const encoded = Buffer.from("$ErrorActionPreference='Stop'\n[Console]::OutputEncoding=[Text.Encoding]::UTF8\n" + script, 'utf16le');
+  const result = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded.toString('base64')], {
+    env, encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 8 * 1024 * 1024,
+  });
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+  return JSON.parse(result.stdout);
 }
 
-async function command(env, args, timeoutMs = 120000) {
-  const result = await env.cli([...args, '--json'], {timeoutMs});
-  assert.equal(result.status, 0, args.join(' ') + ': ' + result.stderr);
+function snapshotSystem() {
+  return psJson(`
+$listeners = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
+  @{ address = $_.LocalAddress; port = $_.LocalPort; pid = $_.OwningProcess }
+})
+$processes = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate,Name,ExecutablePath,CommandLine | ForEach-Object {
+  $createdAt = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { $null }
+  @{ pid = $_.ProcessId; parent = $_.ParentProcessId; createdAt = $createdAt; name = $_.Name; executable = $_.ExecutablePath; command = $_.CommandLine }
+})
+ConvertTo-Json -Compress @{ listeners = $listeners; processes = $processes } -Depth 4
+`);
+}
+
+function hostFingerprint(hostRoot) {
+  const exe = path.join(hostRoot, 'Paseo.exe');
+  const asar = path.join(hostRoot, 'resources', 'app.asar');
+  const runner = path.join(hostRoot, 'resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js');
+  const appDistIndex = path.join(hostRoot, 'resources', 'app-dist', 'index.html');
+  for (const file of [exe, asar, runner, appDistIndex]) assert(fs.existsSync(file), 'Missing host file: ' + file);
+  const escaped = exe.replace(/'/g, "''");
+  const version = psJson(`$vi = (Get-Item -LiteralPath '${escaped}').VersionInfo; @{ fileVersion = $vi.FileVersion; productVersion = $vi.ProductVersion } | ConvertTo-Json -Compress`);
+  return {
+    root: hostRoot,
+    paseoExe: {size: fs.statSync(exe).size, sha256: fileDigest(exe), fileVersion: version.fileVersion, productVersion: version.productVersion},
+    appAsar: {size: fs.statSync(asar).size, sha256: fileDigest(asar)},
+    runner: {size: fs.statSync(runner).size, sha256: fileDigest(runner)},
+    appDistIndex: {size: fs.statSync(appDistIndex).size, sha256: fileDigest(appDistIndex)},
+  };
+}
+
+function copyHost(sourceHost, targetHost) {
+  fs.mkdirSync(targetHost, {recursive: true});
+  const result = spawnSync(path.join(system32, 'robocopy.exe'), [sourceHost, targetHost, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/MT:8'], {
+    encoding: 'utf8', windowsHide: true, timeout: 300000,
+  });
+  assert(result.status !== null && result.status <= 7, `robocopy failed (${result.status}): ${result.stdout} ${result.stderr}`);
+}
+
+function buildIsolatedEnv(root) {
+  const profile = path.join(root, 'profile');
+  const local = path.join(profile, 'Local');
+  const roaming = path.join(profile, 'Roaming');
+  const temp = path.join(profile, 'Temp');
+  const bin = path.join(profile, 'bin');
+  const psCache = path.join(profile, 'harness', 'ps-cache', 'ModuleAnalysisCache');
+  for (const dir of [profile, local, roaming, temp, bin, path.dirname(psCache)]) fs.mkdirSync(dir, {recursive: true});
+  const copiedNode = path.join(bin, 'node.exe');
+  if (!fs.existsSync(copiedNode)) fs.copyFileSync(nodeExe, copiedNode);
+  const gitconfig = path.join(profile, '.gitconfig');
+  if (!fs.existsSync(gitconfig)) {
+    fs.writeFileSync(gitconfig, '[protocol]\n\tallow = never\n[protocol "file"]\n\tallow = always\n[core]\n\tautocrlf = false\n\tlongpaths = true\n');
+  }
+  const env = {
+    SystemRoot: windows, windir: windows, ComSpec: cmd, SystemDrive: path.parse(windows).root.slice(0, 2),
+    PATH: [system32, windows, path.dirname(powershell), path.dirname(gitExe), bin].join(path.delimiter),
+    USERPROFILE: profile, HOME: profile, APPDATA: roaming, LOCALAPPDATA: local, TEMP: temp, TMP: temp,
+    PSModuleAnalysisCachePath: psCache,
+  };
+  for (const key of ['PATHEXT', 'OS', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE']) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  return env;
+}
+
+function cmdArg(arg) {
+  assert(typeof arg === 'string' && !/[%!&|<>^\r\n\0]/.test(arg), 'Unsafe cmd argument');
+  return '"' + arg.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&') + '"';
+}
+
+function invokeCli(ctx, args, timeoutMs = 120000) {
+  const paseoCmd = path.join(ctx.hostCopy, 'resources', 'bin', 'paseo.cmd');
+  assert(fs.existsSync(paseoCmd), 'Missing copied paseo.cmd');
+  assert(path.resolve(paseoCmd).toLowerCase().startsWith(path.resolve(ctx.workRoot).toLowerCase() + '\\'), 'CLI must run from copied host');
+  const argv = [...args, '--home', ctx.home];
+  const command = '"' + [paseoCmd, ...argv].map(cmdArg).join(' ') + '"';
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, ['/d', '/v:off', '/s', '/c', command], {
+      cwd: ctx.workRoot, env: ctx.childEnv, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      reject(new Error(`paseo cli timed out (${timeoutMs}ms): ${args.join(' ')}`));
+    }, timeoutMs);
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', status => {
+      clearTimeout(timer);
+      let json = null;
+      try { json = JSON.parse(stdout); } catch {}
+      resolve({status, stdout, stderr, json});
+    });
+  });
+}
+
+async function command(ctx, args, timeoutMs = 120000) {
+  const result = await invokeCli(ctx, [...args, '--json'], timeoutMs);
+  assert.equal(result.status, 0, args.join(' ') + ': ' + (result.stderr || result.stdout));
   assert.notEqual(result.json, null, args.join(' ') + ' returned no JSON');
   return result.json;
 }
 
-async function pluginRow(env) {
-  const list = await command(env, ['plugin', 'ls']);
+async function pluginRow(ctx) {
+  const list = await command(ctx, ['plugin', 'ls']);
   return list.find(item => item.id === pluginId);
 }
 
-function writeFixtures(env, pluginRoot, commit) {
+function buildLocalGitSource(ctx, revision) {
+  const sourceTree = path.join(ctx.workRoot, 'source-tree');
+  const archive = path.join(ctx.workRoot, 'source.tar');
+  const gitEnv = {
+    ...ctx.childEnv,
+    GIT_ALLOW_PROTOCOL: 'file', GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: path.join(ctx.workRoot, 'fixture.gitconfig'), GIT_TERMINAL_PROMPT: '0',
+  };
+  const run = (exe, args, cwd) => {
+    const res = spawnSync(exe, args, {cwd, env: gitEnv, encoding: 'utf8', windowsHide: true, timeout: 60000});
+    assert.equal(res.status, 0, `${exe} ${args.join(' ')}: ${res.stderr}`);
+    return res.stdout.trim();
+  };
+  fs.mkdirSync(sourceTree, {recursive: true});
+  run(gitExe, ['archive', '--format=tar', '--output=' + archive, revision, pluginPath], repo);
+  run(path.join(system32, 'tar.exe'), ['-xf', archive], sourceTree);
+  const repository = path.join(ctx.workRoot, 'source-repo');
+  fs.mkdirSync(path.join(repository, 'stage'), {recursive: true});
+  fs.cpSync(path.join(sourceTree, pluginPath), path.join(repository, pluginPath), {recursive: true});
+  const git = args => run(gitExe, ['-c', 'core.autocrlf=false', '-c', 'core.hooksPath=' + path.join(ctx.workRoot, 'hooks'), ...args], repository);
+  git(['init', '--initial-branch=main']);
+  git(['add', '--force', '--', pluginPath]);
+  git(['-c', 'user.name=SC1 fixture', '-c', 'user.email=sc1@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '-m', 'Import terminal-chat from ' + revision]);
+  const sha1 = git(['rev-parse', 'HEAD']);
+  fs.appendFileSync(path.join(repository, pluginPath, 'README.md'), '\nSC1 screenshot fixture.\n');
+  git(['add', '--force', '--', pluginPath]);
+  git(['-c', 'user.name=SC1 fixture', '-c', 'user.email=sc1@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '-m', 'Add local smoke update marker']);
+  const sha2 = git(['rev-parse', 'HEAD']);
+  return {url: pathToFileURL(repository).href, revisions: [sha1, sha2], pluginPath};
+}
+
+export function writeFixtures(env, pluginRoot, commit) {
   const stateRoot = path.join(env.root, 'state');
   const registry = path.join(stateRoot, 'registry');
   const privateRoot = path.join(stateRoot, 'private');
   const claudeDir = path.join(env.root, 'no-claude');
-  for (const dir of [registry, privateRoot, path.join(registry, 'managed'), claudeDir]) fs.mkdirSync(dir, {recursive: true});
+  const agentsRoot = path.join(env.home, 'agents');
+  for (const dir of [registry, privateRoot, path.join(registry, 'managed'), claudeDir, agentsRoot]) fs.mkdirSync(dir, {recursive: true});
   const claudePath = path.join(claudeDir, 'claude.exe');
   fs.writeFileSync(claudePath, '');
   writeJson(path.join(claudeDir, 'package.json'), {name: '@anthropic-ai/claude-code', version: '2.0.1'});
@@ -170,7 +296,7 @@ function writeFixtures(env, pluginRoot, commit) {
     registry,
     claudePath,
     claudeMinVersion: '1.0.0',
-    paseoInstallRoot: 'C:\\Program Files\\Paseo',
+    paseoInstallRoot: env.hostCopy,
     nativeMcpPrivateRoot: privateRoot,
   });
   const companion = path.join(registry, 'terminal-chat-protected-roots.json');
@@ -195,10 +321,11 @@ function writeFixtures(env, pluginRoot, commit) {
   }
   writeJson(path.join(registry, 'bindings.json'), {v: 1, bindings: {}});
   writeJson(path.join(stateRoot, 'terminal-chat-maintenance.json'), {v: 1, kind: 'terminal-chat-maintenance', marker: 'sc1-fixture'});
-  const markerSha256 = createHash('sha256').update(fs.readFileSync(path.join(stateRoot, 'terminal-chat-maintenance.json'))).digest('hex');
+  const markerSha256 = fileDigest(path.join(stateRoot, 'terminal-chat-maintenance.json'));
   writeJson(path.join(stateRoot, 'terminal-chat-activation.json'), {
     v: 1,
     kind: 'terminal-chat-activation',
+    home: env.home,
     registry,
     installPath: pluginRoot,
     commit,
@@ -216,67 +343,6 @@ function writeFixtures(env, pluginRoot, commit) {
   }, 4000);
   timer.unref();
   return {stateRoot, registry, runtimeFile, lock, timer};
-}
-
-async function workerMain(root, signalDir, mainPid) {
-  const readyFile = path.join(signalDir, 'ready.json');
-  const errorFile = path.join(signalDir, 'error.json');
-  const doneFile = path.join(signalDir, 'done.json');
-  const stopFile = path.join(signalDir, 'stop');
-  let timer;
-  let setupError = null;
-  try {
-    await runWithCleanup({
-      create: async () => createIsolatedEnv({root, evidenceDir}),
-      start: async env => {
-        await configureDaemon(env);
-        await command(env, ['daemon', 'config', 'set', 'features.webUi.enabled', 'true']);
-        await command(env, ['daemon', 'config', 'set', 'features.webUi.distDir', daemonDist]);
-        await startDaemon(env, {configure: false});
-        const head = execFileSync(gitExe, ['rev-parse', 'HEAD'], {cwd: repo, encoding: 'utf8'}).trim();
-        const source = makeLocalSource({root: env.root, fromRepo: repo, commits: [head, {readmeAppend: '\nSC1 screenshot fixture.\n'}]});
-        const install = await env.cli(['plugin', 'install', source.url, '--path', source.pluginPath, '--ref', source.revisions[0]], {timeoutMs: 310000});
-        assert.equal(install.status, 0, install.stderr);
-        let row = await pluginRow(env);
-        assert.equal(row?.status, 'running', 'plugin is not running after install');
-        const fixtures = writeFixtures(env, row.path, row.installation.currentRevision);
-        timer = fixtures.timer;
-        await command(env, ['plugin', 'disable', pluginId]);
-        await command(env, ['plugin', 'enable', pluginId]);
-        row = await pluginRow(env);
-        assert.equal(row?.status, 'running', 'plugin is not running after reload');
-        const status = await command(env, ['daemon', 'status']);
-        const serverId = status.serverId ?? fs.readFileSync(path.join(env.home, 'server-id'), 'utf8').trim();
-        writeJson(readyFile, {ok: true, root: env.root, port: env.port, serverId, pluginRoot: row.path,
-          commit: row.installation.currentRevision, home: env.home});
-      },
-      capture: async () => {
-        for (;;) {
-          if (fs.existsSync(stopFile)) return;
-          if (mainPid && !processExists(mainPid)) throw new Error('main process exited');
-          await delay(500);
-        }
-      },
-      destroy: async env => destroyIsolatedEnv(env),
-    });
-  } catch (error) {
-    setupError = error;
-    writeJson(errorFile, {ok: false, message: error.message, code: error.code ?? null, cleanup: (error.cleanupErrors ?? []).map(item => item.message)});
-  } finally {
-    if (timer) clearInterval(timer);
-    const rootExists = fs.existsSync(root);
-    writeJson(doneFile, {ok: !setupError && !rootExists, rootExists, error: setupError?.message ?? null});
-    process.exit(rootExists ? 1 : 0);
-  }
-}
-
-function processExists(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code !== 'ESRCH';
-  }
 }
 
 function emptyRegistryIndex() {
@@ -366,9 +432,10 @@ async function waitForPluginScreen(page, url) {
   throw new Error('plugin settings screen did not render: ' + text.slice(0, 300).replace(/\s+/g, ' '));
 }
 
-async function capturePage(page, file) {
-  await page.screenshot({path: path.join(shotDir, file), fullPage: false});
-  return {file, sha256: fileDigest(path.join(shotDir, file))};
+async function capturePage(page, shotDir, file) {
+  const full = path.join(shotDir, file);
+  await page.screenshot({path: full, fullPage: false});
+  return {file, sha256: fileDigest(full)};
 }
 
 async function clickTab(page, name, expect) {
@@ -377,44 +444,51 @@ async function clickTab(page, name, expect) {
   await page.waitForTimeout(600);
 }
 
-async function captureTheme(page, {port, serverId, theme, width, height, evidence, root}) {
-  writeJson(path.join(root, "state", "registry", "intents", `int10-${theme}.json`), {});
+async function captureTheme(page, {port, serverId, theme, width, height, evidence, root, shotDir}) {
+  writeJson(path.join(root, 'state', 'registry', 'intents', `sc1-${theme}.json`), {});
   const suffix = `${theme}-${width}x${height}.png`;
   await page.setViewportSize({width, height});
   await page.emulateMedia({colorScheme: theme});
   await waitForPluginScreen(page, pluginUrl(port, serverId));
+  const recheck = page.getByRole('button', {name: '重新检查', exact: true});
+  if (await recheck.count()) {
+    await recheck.first().click();
+    await page.getByText('去清理', {exact: false}).first().waitFor({timeout: 30000});
+    await page.waitForTimeout(400);
+  }
   guardClean(evidence);
   const shots = [];
-  shots.push(await capturePage(page, `overview-${suffix}`));
+  shots.push(await capturePage(page, shotDir, `overview-${suffix}`));
   guardClean(evidence);
   await page.getByRole('tab', {name: /清理/}).click();
   await page.getByText('要清理的记录', {exact: true}).waitFor({timeout: 30000});
-  shots.push(await capturePage(page, `cleanup-tab-${suffix}`));
+  shots.push(await capturePage(page, shotDir, `cleanup-tab-${suffix}`));
   await page.getByRole('button', {name: '先看会改哪些'}).click();
   await page.getByText('会删除', {exact: false}).first().waitFor({timeout: 30000});
-  shots.push(await capturePage(page, `cleanup-preview-${suffix}`));
+  shots.push(await capturePage(page, shotDir, `cleanup-preview-${suffix}`));
   await page.getByRole('button', {name: /清理选中的/}).click();
   await page.getByText(/清理前会自动备份/).waitFor({timeout: 30000});
-  shots.push(await capturePage(page, `cleanup-confirm-${suffix}`));
+  await page.waitForTimeout(600);
+  shots.push(await capturePage(page, shotDir, `cleanup-confirm-${suffix}`));
   await page.getByRole('button', {name: '清理', exact: true}).click();
   await page.getByText(/已清理 .+ 项/).waitFor({timeout: 30000});
-  shots.push(await capturePage(page, `cleanup-result-${suffix}`));
+  shots.push(await capturePage(page, shotDir, `cleanup-result-${suffix}`));
   guardClean(evidence);
   await clickTab(page, '会话', '留下的旧记录');
-  shots.push(await capturePage(page, `sessions-${suffix}`));
+  shots.push(await capturePage(page, shotDir, `sessions-${suffix}`));
   guardClean(evidence);
   await clickTab(page, '设置', '终端窗口');
-  shots.push(await capturePage(page, `settings-${suffix}`));
+  shots.push(await capturePage(page, shotDir, `settings-${suffix}`));
   guardClean(evidence);
   await clickTab(page, '版本与备份', '当前版本');
-  shots.push(await capturePage(page, `versions-${suffix}`));
+  shots.push(await capturePage(page, shotDir, `versions-${suffix}`));
   guardClean(evidence);
   await clickTab(page, '概览', '查看办法');
   await page.getByText('查看办法', {exact: true}).first().click();
   const modalBody = page.getByText('去版本与备份', {exact: false});
   await modalBody.first().waitFor({timeout: 30000});
   await page.waitForTimeout(800);
-  shots.push(await capturePage(page, `help-modal-${suffix}`));
+  shots.push(await capturePage(page, shotDir, `help-modal-${suffix}`));
   guardClean(evidence);
   const close = page.getByText('知道了', {exact: true});
   if (await close.count()) await close.first().click();
@@ -422,7 +496,7 @@ async function captureTheme(page, {port, serverId, theme, width, height, evidenc
   await page.goto(pluginsUrl(port, serverId), {waitUntil: 'domcontentloaded', timeout: 60000});
   await page.getByText('已安装', {exact: false}).first().waitFor({timeout: 30000});
   await page.getByText('终端 Claude', {exact: true}).first().waitFor({timeout: 30000});
-  shots.push(await capturePage(page, `plugin-entry-${suffix}`));
+  shots.push(await capturePage(page, shotDir, `plugin-entry-${suffix}`));
   const cards = page.getByRole('button', {name: '终端 Claude', exact: true});
   const count = await cards.count();
   if (!count) throw new Error('plugin entry button not found');
@@ -444,126 +518,236 @@ async function captureTheme(page, {port, serverId, theme, width, height, evidenc
   return shots;
 }
 
+async function stopOwnedProcesses(workRoot) {
+  const normWork = path.resolve(workRoot).toLowerCase();
+  const snap = snapshotSystem();
+  const owned = snap.processes.filter(item => {
+    const exe = (item.executable ?? '').toLowerCase();
+    const cmdLine = (item.command ?? '').toLowerCase();
+    return (exe.startsWith(normWork + '\\') || cmdLine.includes(normWork)) && item.pid !== process.pid;
+  });
+  for (const proc of owned) {
+    try { process.kill(proc.pid, 'SIGTERM'); } catch {}
+  }
+  if (owned.length) {
+    await delay(1000);
+    const after = snapshotSystem();
+    for (const proc of owned) {
+      if (after.processes.some(item => item.pid === proc.pid && item.createdAt === proc.createdAt)) {
+        try { process.kill(proc.pid, 'SIGKILL'); } catch {}
+      }
+    }
+    await delay(500);
+  }
+  return owned.map(item => ({pid: item.pid, name: item.name, executable: item.executable}));
+}
+
 async function main() {
   assert.equal(process.platform, 'win32');
+  const {hostRoot: sourceHost, outDir} = parseCliArgs(process.argv.slice(2));
+  const shotDir = path.join(outDir, 'shots');
+  const evidenceDir = path.join(outDir, 'isolation');
+  const runFile = path.join(outDir, 'ui-screenshot-run.json');
   fs.mkdirSync(shotDir, {recursive: true});
   fs.mkdirSync(evidenceDir, {recursive: true});
-  fs.mkdirSync(sc1Root, {recursive: true});
-  const root = path.join(tempBase, 'e2e3-' + randomUUID());
-  const signalDir = path.join(sc1Root, 'run-' + randomUUID());
-  fs.mkdirSync(signalDir, {recursive: true});
-  const worker = spawn(process.execPath, [scriptFile, '--worker', root, signalDir, String(process.pid)], {
-    cwd: import.meta.dirname, env: process.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let workerOutput = '';
-  worker.stdout.setEncoding('utf8').on('data', chunk => { workerOutput += chunk; });
-  worker.stderr.setEncoding('utf8').on('data', chunk => { workerOutput += chunk; });
+
+  const workRoot = path.join(outDir, 'w-' + randomUUID().slice(0, 6));
+  const hostCopy = path.join(workRoot, 'host');
+  const home = path.join(workRoot, 'home');
+  const sourceFingerprint = hostFingerprint(sourceHost);
+  const beforeSnap = snapshotSystem();
+  const prodListenersBefore = beforeSnap.listeners.filter(row => protectedPorts.includes(row.port)).sort((a, b) => a.port - b.port || a.pid - b.pid);
+  const freePorts = availablePorts(beforeSnap.listeners);
+  assert(freePorts.length > 0, 'No free isolation TCP port');
+  const port = freePorts[randomInt(freePorts.length)];
+
   const startedAt = new Date().toISOString();
-  let browser;
-  const evidence = {port: null, http: [], websockets: [], violations: [], registryRequests: 0};
+  const evidence = {port, http: [], websockets: [], violations: [], registryRequests: 0};
+  let copyFingerprint = null;
+  let daemonInfo = null;
+  let serverId = null;
+  let commit = null;
   let shots = [];
   let failure;
-  let ready = null;
+  let browser;
+  let fixtureTimer;
+  let stopStatus = null;
+  let forcedKilled = [];
+
   try {
-    const readyFile = path.join(signalDir, 'ready.json');
-    const errorFile = path.join(signalDir, 'error.json');
-    const doneFile = path.join(signalDir, 'done.json');
-    ready = await Promise.race([
-      waitForFile(readyFile, 900000, worker),
-      (async () => {
-        for (;;) {
-          if (fs.existsSync(errorFile)) return readJson(errorFile);
-          if (fs.existsSync(doneFile)) return readJson(doneFile);
-          if (worker.exitCode !== null) throw new Error('screenshot worker exited before ready');
-          await delay(250);
+    await runWithCleanup({
+      create: async () => {
+        fs.mkdirSync(home, {recursive: true});
+        copyHost(sourceHost, hostCopy);
+        copyFingerprint = hostFingerprint(hostCopy);
+        assert.equal(copyFingerprint.paseoExe.sha256, sourceFingerprint.paseoExe.sha256, 'copied Paseo.exe digest mismatch');
+        assert.equal(copyFingerprint.appAsar.sha256, sourceFingerprint.appAsar.sha256, 'copied app.asar digest mismatch');
+        assert.equal(copyFingerprint.runner.sha256, sourceFingerprint.runner.sha256, 'copied runner digest mismatch');
+        assert.equal(copyFingerprint.appDistIndex.sha256, sourceFingerprint.appDistIndex.sha256, 'copied app-dist digest mismatch');
+        const childEnv = buildIsolatedEnv(workRoot);
+        return {root: workRoot, workRoot, hostCopy, home, port, childEnv};
+      },
+      start: async ctx => {
+        const providers = Object.fromEntries([
+          'claude', 'codex', 'copilot', 'opencode', 'pi', 'omp', 'antigravity', 'fx', 'hoplite', 'muse',
+        ].map(id => [id, {enabled: false}]));
+        for (const [key, value] of [
+          ['daemon.listen', `127.0.0.1:${port}`],
+          ['daemon.relay.enabled', false],
+          ['daemon.usage.enabled', false],
+          ['features.dictation.enabled', false],
+          ['features.voiceMode.enabled', false],
+          ['agents.resumeOnStartup', false],
+          ['agents.providers', providers],
+          ['pluginsEnabled', true],
+          ['features.webUi.enabled', true],
+          ['features.webUi.distDir', path.join(ctx.hostCopy, 'resources', 'app-dist')],
+        ]) {
+          await command(ctx, ['daemon', 'config', 'set', key, typeof value === 'string' ? value : JSON.stringify(value)]);
         }
-      })(),
-    ]);
-    if (!ready?.ok) throw new Error('screenshot worker setup failed: ' + (ready?.message ?? 'unknown'));
-    evidence.port = ready.port;
-    const {chromium} = await import(pathToFileURL(playwrightFile).href);
-    browser = await chromium.launch({channel: 'msedge', headless: true,
-      args: ['--host-resolver-rules=MAP localhost 127.0.0.1', '--no-proxy-server']});
-    const context = await browser.newContext({viewport: {width: 1280, height: 800}, colorScheme: 'light'});
-    await context.addInitScript(() => {
-      const Native = window.WebSocket;
-      const rewrite = value => typeof value === 'string' && value.startsWith('ws://localhost:') ? value.replace('ws://localhost:', 'ws://127.0.0.1:') : value;
-      function Patched(url, protocols) { return new Native(rewrite(url), protocols); }
-      Patched.prototype = Native.prototype;
-      for (const key of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) Object.defineProperty(Patched, key, {value: Native[key]});
-      window.WebSocket = Patched;
-      const nativeFetch = window.fetch;
-      if (nativeFetch) window.fetch = (input, init) => {
-        const rewriteHttp = value => typeof value === 'string' && value.startsWith('http://localhost:') ? value.replace('http://localhost:', 'http://127.0.0.1:') : value;
-        return nativeFetch(typeof input === 'string' ? rewriteHttp(input) : input, init);
-      };
+        const started = await command(ctx, ['daemon', 'start', '--timeout', '45'], 90000);
+        assert.equal(started.action, 'started', 'daemon did not start');
+        const status = await command(ctx, ['daemon', 'status'], 60000);
+        assert.equal(status.connectedDaemon, 'reachable');
+        assert.equal(status.desktopManaged, false);
+        assert.equal(status.listen, `127.0.0.1:${port}`);
+        assert.equal(path.resolve(status.home).toLowerCase(), path.resolve(ctx.home).toLowerCase());
+        const liveSnap = snapshotSystem();
+        const daemonProc = liveSnap.processes.find(item => item.pid === status.pid);
+        assert(daemonProc?.executable, 'Cannot inspect daemon executable path');
+        assert(path.resolve(daemonProc.executable).toLowerCase().startsWith(path.resolve(ctx.hostCopy).toLowerCase() + '\\'),
+          'Daemon must execute from copied host');
+        daemonInfo = {pid: status.pid, executable: daemonProc.executable, listen: status.listen, home: status.home};
+
+        const head = execFileSync(gitExe, ['rev-parse', 'HEAD'], {cwd: repo, encoding: 'utf8'}).trim();
+        const source = buildLocalGitSource(ctx, head);
+        const install = await invokeCli(ctx, ['plugin', 'install', source.url, '--path', source.pluginPath, '--ref', source.revisions[0]], 310000);
+        assert.equal(install.status, 0, install.stderr || install.stdout);
+        let row = await pluginRow(ctx);
+        assert.equal(row?.status, 'running', 'plugin is not running after install');
+        const fixtures = writeFixtures(ctx, row.path, row.installation.currentRevision);
+        fixtureTimer = fixtures.timer;
+        await command(ctx, ['plugin', 'disable', pluginId]);
+        await command(ctx, ['plugin', 'enable', pluginId]);
+        row = await pluginRow(ctx);
+        assert.equal(row?.status, 'running', 'plugin is not running after reload');
+        serverId = status.serverId ?? fs.readFileSync(path.join(ctx.home, 'server-id'), 'utf8').trim();
+        commit = row.installation.currentRevision;
+      },
+      capture: async ctx => {
+        const {chromium} = await import(pathToFileURL(playwrightFile).href);
+        browser = await chromium.launch({channel: 'msedge', headless: true,
+          args: ['--host-resolver-rules=MAP localhost 127.0.0.1', '--no-proxy-server']});
+        const context = await browser.newContext({viewport: {width: 1280, height: 800}, colorScheme: 'light'});
+        await context.addInitScript(() => {
+          const Native = window.WebSocket;
+          const rewrite = value => typeof value === 'string' && value.startsWith('ws://localhost:') ? value.replace('ws://localhost:', 'ws://127.0.0.1:') : value;
+          function Patched(url, protocols) { return new Native(rewrite(url), protocols); }
+          Patched.prototype = Native.prototype;
+          for (const key of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) Object.defineProperty(Patched, key, {value: Native[key]});
+          window.WebSocket = Patched;
+          const nativeFetch = window.fetch;
+          if (nativeFetch) window.fetch = (input, init) => {
+            const rewriteHttp = value => typeof value === 'string' && value.startsWith('http://localhost:') ? value.replace('http://localhost:', 'http://127.0.0.1:') : value;
+            return nativeFetch(typeof input === 'string' ? rewriteHttp(input) : input, init);
+          };
+        });
+        const page = await context.newPage();
+        page.setDefaultTimeout(30000);
+        await installGuard(context, page, port, evidence);
+        shots.push(...await captureTheme(page, {port, serverId, theme: 'light', width: 1280, height: 800, evidence, root: ctx.workRoot, shotDir}));
+        shots.push(...await captureTheme(page, {port, serverId, theme: 'dark', width: 1280, height: 800, evidence, root: ctx.workRoot, shotDir}));
+        await page.setViewportSize({width: 390, height: 844});
+        await page.emulateMedia({colorScheme: 'light'});
+        await waitForPluginScreen(page, pluginUrl(port, serverId));
+        shots.push(await capturePage(page, shotDir, 'overview-light-390x844.png'));
+        guardClean(evidence);
+        await page.emulateMedia({colorScheme: 'dark'});
+        await waitForPluginScreen(page, pluginUrl(port, serverId));
+        shots.push(await capturePage(page, shotDir, 'overview-dark-390x844.png'));
+        guardClean(evidence);
+      },
+      stop: async ctx => {
+        if (fixtureTimer) { clearInterval(fixtureTimer); fixtureTimer = null; }
+        if (browser) { await browser.close().catch(() => {}); browser = null; }
+        if (fs.existsSync(path.join(ctx.home, 'paseo.pid'))) {
+          const stopped = await invokeCli(ctx, ['daemon', 'stop', '--json', '--timeout', '15'], 30000);
+          stopStatus = stopped.status;
+          await delay(1500);
+        }
+        forcedKilled = await stopOwnedProcesses(ctx.workRoot);
+        const daemonLog = path.join(ctx.home, 'daemon.log');
+        if (fs.existsSync(daemonLog)) fs.copyFileSync(daemonLog, path.join(evidenceDir, 'daemon.log'));
+      },
+      destroy: async ctx => {
+        if (fs.existsSync(ctx.workRoot)) fs.rmSync(ctx.workRoot, {recursive: true, force: true, maxRetries: 5, retryDelay: 500});
+      },
     });
-    const page = await context.newPage();
-    page.setDefaultTimeout(30000);
-    await installGuard(context, page, ready.port, evidence);
-    shots.push(...await captureTheme(page, {port: ready.port, serverId: ready.serverId, theme: 'light', width: 1280, height: 800, evidence, root: ready.root}));
-    shots.push(...await captureTheme(page, {port: ready.port, serverId: ready.serverId, theme: 'dark', width: 1280, height: 800, evidence, root: ready.root}));
-    await page.setViewportSize({width: 390, height: 844});
-    await page.emulateMedia({colorScheme: 'light'});
-    await waitForPluginScreen(page, pluginUrl(ready.port, ready.serverId));
-    shots.push(await capturePage(page, 'overview-light-390x844.png'));
-    guardClean(evidence);
-    await page.emulateMedia({colorScheme: 'dark'});
-    await waitForPluginScreen(page, pluginUrl(ready.port, ready.serverId));
-    shots.push(await capturePage(page, 'overview-dark-390x844.png'));
-    guardClean(evidence);
   } catch (error) {
     failure = error;
-  } finally {
-    const doneFile = path.join(signalDir, 'done.json');
-    try {
-      fs.writeFileSync(path.join(signalDir, 'stop'), '');
-      await waitForFile(doneFile, 180000, worker);
-    } catch (error) {
-      failure ??= error;
-    }
-    if (browser) await browser.close().catch(() => {});
-    const done = readJson(doneFile);
-    const rootExists = fs.existsSync(root);
-    const run = {
-      startedAt,
-      finishedAt: new Date().toISOString(),
-      root,
-      port: ready?.port ?? null,
-      serverId: ready?.serverId ?? null,
-      commit: ready?.commit ?? null,
-      shots,
-      guard: {httpTargets: [...new Set(evidence.http.map(url => targetOrigin(url, evidence.port)))],
-        websocketTargets: [...new Set(evidence.websockets.map(url => targetOrigin(url, evidence.port)))],
-        blocked: evidence.violations, registryRequests: evidence.registryRequests},
-      modalError: evidence.modalError ?? null,
-      cleanup: {done, rootExists, workerOutput: workerOutput.slice(-4000)},
-      error: failure ? {message: failure.message, code: failure.code ?? null, cleanup: (failure.cleanupErrors ?? []).map(item => item.message)} : null,
-    };
-    writeJson(runFile, run);
-    const missing = screenshots.filter(name => !fs.existsSync(path.join(shotDir, name)));
-    try {
-      if (fs.existsSync(signalDir)) fs.rmSync(signalDir, {recursive: true, force: true});
-      if (fs.existsSync(sc1Root) && fs.readdirSync(sc1Root).length === 0) fs.rmdirSync(sc1Root);
-    } catch {}
-    if (failure) throw failure;
-    if (rootExists) throw new Error('isolated root remains after cleanup: ' + root);
-    if (missing.length) throw new Error('missing screenshots: ' + missing.join(', '));
-    console.log(JSON.stringify({ok: true, root, port: ready.port, serverId: ready.serverId, shots: shots.length,
-      httpTargets: run.guard.httpTargets, websocketTargets: run.guard.websocketTargets, registryRequests: evidence.registryRequests}));
   }
+
+  const afterSnap = snapshotSystem();
+  const prodListenersAfter = afterSnap.listeners.filter(row => protectedPorts.includes(row.port)).sort((a, b) => a.port - b.port || a.pid - b.pid);
+  const isolatedPortStillListening = afterSnap.listeners.some(row => row.port === port);
+  const normWork = path.resolve(workRoot).toLowerCase();
+  const remainingOwnedProcesses = afterSnap.processes.filter(item => {
+    const exe = (item.executable ?? '').toLowerCase();
+    const cmdLine = (item.command ?? '').toLowerCase();
+    return (exe.startsWith(normWork + '\\') || cmdLine.includes(normWork)) && item.pid !== process.pid;
+  });
+  const rootExists = fs.existsSync(workRoot);
+  const run = {
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    sourceFingerprint,
+    copyFingerprint,
+    digestVerifiedAfterCopy: Boolean(copyFingerprint &&
+      copyFingerprint.paseoExe.sha256 === sourceFingerprint.paseoExe.sha256 &&
+      copyFingerprint.appAsar.sha256 === sourceFingerprint.appAsar.sha256 &&
+      copyFingerprint.runner.sha256 === sourceFingerprint.runner.sha256 &&
+      copyFingerprint.appDistIndex.sha256 === sourceFingerprint.appDistIndex.sha256),
+    root: workRoot,
+    port,
+    serverId,
+    commit,
+    daemonInfo,
+    shots,
+    guard: {
+      httpTargets: [...new Set(evidence.http.map(url => targetOrigin(url, port)))],
+      websocketTargets: [...new Set(evidence.websockets.map(url => targetOrigin(url, port)))],
+      blocked: evidence.violations,
+      registryRequests: evidence.registryRequests,
+    },
+    cleanup: {
+      daemonStopStatus: stopStatus,
+      forcedKilled,
+      rootExists,
+      isolatedPortStillListening,
+      remainingOwnedProcesses,
+      protectedListenersUnchanged: JSON.stringify(prodListenersBefore) === JSON.stringify(prodListenersAfter),
+    },
+    error: failure ? {message: failure.message, code: failure.code ?? null, cleanup: (failure.cleanupErrors ?? []).map(item => item.message)} : null,
+  };
+  writeJson(runFile, run);
+  const missing = screenshots.filter(name => !fs.existsSync(path.join(shotDir, name)));
+  if (failure) throw failure;
+  if (rootExists) throw new Error('isolated root remains after cleanup: ' + workRoot);
+  if (isolatedPortStillListening) throw new Error('isolated port still listening: ' + port);
+  if (remainingOwnedProcesses.length) throw new Error('remaining owned processes: ' + remainingOwnedProcesses.length);
+  if (missing.length) throw new Error('missing screenshots: ' + missing.join(', '));
+  console.log(JSON.stringify({
+    ok: true, root: workRoot, port, serverId, daemonExecutable: daemonInfo.executable,
+    shots: shots.length, httpTargets: run.guard.httpTargets, websocketTargets: run.guard.websocketTargets,
+    registryRequests: evidence.registryRequests, rootExists, isolatedPortStillListening,
+    remainingOwnedProcesses: remainingOwnedProcesses.length,
+    protectedListenersUnchanged: run.cleanup.protectedListenersUnchanged,
+  }));
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === pathToFileURL(scriptFile).href) {
-  if (process.argv[2] === '--worker') {
-    workerMain(path.resolve(process.argv[3]), path.resolve(process.argv[4]), Number(process.argv[5])).catch(error => {
-      console.error(error);
-      process.exit(1);
-    });
-  } else {
-    main().catch(error => {
-      console.error(error);
-      process.exit(1);
-    });
-  }
+  main().catch(error => {
+    console.error(error);
+    process.exit(1);
+  });
 }

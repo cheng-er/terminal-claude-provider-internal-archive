@@ -97,16 +97,29 @@ export function spawnCleanupWorker(input, {timeoutMs = WORKER_TIMEOUT_MS, worker
       resolve(value);
     };
     try {
-      if (workerPath) {
+      const env = process.versions.electron ? {...process.env, ELECTRON_RUN_AS_NODE: '1'} : process.env;
+      if (typeof workerPath === 'string' && workerPath.length > 0) {
         child = spawn(process.execPath, [workerPath], {
           stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
           windowsHide: true,
+          env,
         });
-      } else {
+      } else if (typeof input?.pluginRoot === 'string' && path.isAbsolute(input.pluginRoot)) {
+        const candidate = path.join(input.pluginRoot, 'maintenance', 'worker.mjs');
+        ordinaryFile(candidate);
+        child = spawn(process.execPath, [candidate], {
+          stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+          windowsHide: true,
+          env,
+        });
+      } else if (typeof import.meta.dirname === 'string' && import.meta.dirname.length > 0) {
         child = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'maintenance', 'worker.mjs')], {
           stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
           windowsHide: true,
+          env,
         });
+      } else {
+        throw new TypeError('WORKER_PATH_UNAVAILABLE');
       }
     } catch {
       resolve({ok: false, code: 'WORKER_FAILED'});
@@ -117,7 +130,8 @@ export function spawnCleanupWorker(input, {timeoutMs = WORKER_TIMEOUT_MS, worker
     child.once('message', message => finish(message && typeof message === 'object' ? message : {ok: false, code: 'WORKER_FAILED'}));
     child.once('error', () => finish({ok: false, code: 'WORKER_FAILED'}));
     child.once('exit', () => finish({ok: false, code: 'WORKER_FAILED'}));
-    try { child.send(input); } catch { finish({ok: false, code: 'WORKER_FAILED'}); }
+    const {pluginRoot: _ignored, ...payload} = input ?? {};
+    try { child.send(payload); } catch { finish({ok: false, code: 'WORKER_FAILED'}); }
   });
 }
 
@@ -142,7 +156,7 @@ export function createCleanupHandlers({resolveRuntime, spawnWorker = spawnCleanu
     }
     if (!inflight) {
       inflight = (async () => {
-        const response = await spawnWorker({op: 'preview', registry: resolved.trusted.registry, agentsRoot: resolved.agentsRoot});
+        const response = await spawnWorker({op: 'preview', pluginRoot: resolved.trusted.pluginRoot, registry: resolved.trusted.registry, agentsRoot: resolved.agentsRoot});
         if (!response?.ok || !response.preview) return null;
         cache = {key, at: now(), value: response.preview};
         return response.preview;
@@ -161,6 +175,7 @@ export function createCleanupHandlers({resolveRuntime, spawnWorker = spawnCleanu
     }
     const response = await spawnWorker({
       op: 'apply',
+      pluginRoot: resolved.trusted.pluginRoot,
       registry: resolved.trusted.registry,
       agentsRoot: resolved.agentsRoot,
       stateRoot: resolved.stateRoot,
