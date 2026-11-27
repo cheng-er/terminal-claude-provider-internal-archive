@@ -1071,7 +1071,7 @@ if (process.versions.electron) {
     const pluginShared = await import("@getpaseo/plugin");
     const requireStub = (name) => {
       if (name === "react") {
-        return { useState() {}, useEffect() {}, useMemo() {}, useCallback() {}, useRef() {} };
+        return { Component: class {}, Suspense: 'Suspense', lazy: () => () => null, useState() {}, useEffect() {}, useMemo() {}, useCallback() {}, useRef() {} };
       }
       if (name === "react/jsx-runtime") {
         return { jsx() {}, jsxs() {}, Fragment: "Fragment" };
