@@ -500,3 +500,15 @@ test('P3 already applied retry refuses a changed host without calling steps or r
   assert.equal(ctx.getStepCalls(), 0);
   assertSnapshotsByteEqual(before, ctx.snap());
 });
+
+test('P3 verification rejects changed host under lock before running final checks', async t => {
+  const ctx = await setupScratchMigration(t, 'verify-host');
+  const reviewed = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
+  await ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory});
+  ctx.resetStepCalls();
+  writeHostFiles(ctx.liveHostDir, 'paseo-0175-exe', 'paseo-0175-asar');
+  const before = ctx.snap();
+  await assert.rejects(ctx.migration.migrationVerify(ctx.s, ctx.deps, {stepFactory:ctx.stepFactory}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.equal(ctx.getStepCalls(), 0);
+  assertSnapshotsByteEqual(before, ctx.snap());
+});
