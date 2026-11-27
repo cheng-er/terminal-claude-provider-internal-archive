@@ -382,7 +382,7 @@
     "server/approval.mjs": "26ca776ea40bb16c9f4fd7fdae12e73c42d1277a",
     "server/claude-version.mjs": "c965d1b094fb961b357505ef75903c18dcaf19d5",
     "server/cleanup-history.mjs": "e2e383249b0d2638fd9a75b56aa7ddcda03e6792",
-    "server/cleanup-service.mjs": "af409f0e1e1d6f2632fb7559fec435ddb01f6e4f",
+    "server/cleanup-service.mjs": "9d3f447a0a3d40c32907c1237591e29a912d6169",
     "server/diagnostic-outlet.ts": "755a2af151b1a213c6223eeb4d61f1159ce079c0",
     "server/error-classification.ts": "29351703f116d43b01079d5ce3cff09a2962fc4b",
     "server/explicit-read.ts": "eff673165b10488c5ab6519408896146d4c26c61",
