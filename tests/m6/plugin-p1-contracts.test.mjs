@@ -28,6 +28,17 @@ async function versions(qualify){
   }
 }
 const available={version:'0.16.10',serverId:'fixture-daemon',permissions:['daemon.read'],protocolVersion:1};
+async function runtimeCapabilities(qualify){
+  for(const version of ['0.16.0','0.16.1','0.16.2','0.17.4','0.18.0','9.9.9','?']){
+    const info={version,serverId:'fixture-daemon',permissions:['daemon.read'],protocolVersion:1};
+    const client={getLastServerInfoMessage:()=>info,getDaemonStatus:async()=>({serverId:'fixture-daemon'})};
+    assert.equal(await qualify(client),'AVAILABLE',version);
+    assert.equal(await qualify({...client,getLastServerInfoMessage:()=>({...info,permissions:[]})}),'MISSING_CAPABILITY');
+    assert.equal(await qualify({...client,getDaemonStatus:async()=>({serverId:'other'})}),'WRONG_IDENTITY');
+    assert.equal(await qualify({...client,getLastServerInfoMessage:()=>({...info,protocolVersion:99})}),'UNKNOWN_ABI');
+    assert.equal(await qualify({...client,getDaemonStatus:undefined}),'MISSING_STATUS_METHOD');
+  }
+}
 const failure=new Error(marker);
 const versionCases=[
   ['numeric patch ordering',()=>available,async()=>({version:'0.16.10',serverId:'fixture-daemon'}),'AVAILABLE',lexical],
@@ -104,7 +115,7 @@ test('自加 S2/S3 当前阶段的真实模块和 tsc --noEmit 合同',async()=>
   const inputs=['classifier.ts','outlet.ts','version.ts'].map(f=>path.join(import.meta.dirname,'fixtures/plugin-p1-contracts',f));
   const proc=spawnSync(process.execPath,[compiler,'--noEmit','--strict','--resolveJsonModule','--target','es2022','--module','esnext','--moduleResolution','bundler','--allowImportingTsExtensions',...inputs],{encoding:'utf8',windowsHide:true});
   assert.equal(proc.status,0,proc.stdout+proc.stderr);
-  for(const [file,spec,check] of [['runtime/host-version-gate.ts','qualifyHost',versions],
+  for(const [file,spec,check] of [['runtime/host-version-gate.ts','qualifyHost',runtimeCapabilities],
     ['server/error-classification.ts','classifyError',classify],['server/diagnostic-outlet.ts','registerDiagnostic',clientTable]]){
     const target=path.join(product,file);
     if(phase==='P1'&&!fs.existsSync(target))continue;
