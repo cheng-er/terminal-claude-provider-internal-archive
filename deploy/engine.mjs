@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {userInfo} from 'node:os';
 import {sha,fail,protect,inventory,ports,withRegistryLock,processIdentity,installTransactionSignals,canonicalPath} from './platform.mjs';
 import {describeProjection,rollbackProjectionIO} from './rollback-projection.mjs';
-import {getReviewedVersion,listReviewedVersions,resolveReviewedHost} from './reviewed-paseo.mjs';
+import {getReviewedVersion,listReviewedVersions,resolveReviewedHost,readInstallIdentity} from './reviewed-paseo.mjs';
 export {withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
 export const CANDIDATE_FILE_COUNT=637;
@@ -151,7 +151,7 @@ export function cliCheck(s,o={}){
   if(!pinned||hash(bytes(runner))!==pinned.sha256)fail('CLI_PIN_FILE_CHANGED');
   return cli;
 }
-function maintenanceIdentity(s,o={},recovery=false){
+function maintenanceIdentity(s,o={},recovery=false,expected=null){
   let candidate=s;
   if(recovery){
     const t=transaction(s);
@@ -161,9 +161,43 @@ function maintenanceIdentity(s,o={},recovery=false){
       candidate={...s,source:path.join(tool,'stage','terminal-chat')};
     }
   }
-  const source=sourceCheck(candidate,o),cli=cliCheck(candidate,o);
-  return fingerprint({source,cli});
+  const opts=hostOptions(o);
+  let resolved;
+  try{resolved=resolveReviewedHost(hostParams(candidate,o),opts);}
+  catch(error){
+    if(expected&&['REVIEWED_HOST_UNKNOWN','REVIEWED_HOST_BUILD_MISMATCH'].includes(error?.code)){
+      const actual=(opts.readIdentity??readInstallIdentity)(candidate.paseoInstallRoot);
+      if(actual.paseoExe?.sha256!==expected.host.exe||actual.appAsar?.sha256!==expected.host.asar)fail('REVIEWED_HOST_CHANGED');
+    }
+    throw error;
+  }
+  const host={version:resolved.version,exe:resolved.entry.installIdentity.paseoExe.sha256,asar:resolved.entry.installIdentity.appAsar.sha256};
+  if(expected&&!equal(host,expected.host))fail('REVIEWED_HOST_CHANGED');
+  const source=fingerprint(sourceCheck(candidate,o)),cli=fingerprint(cliCheck(candidate,o));
+  if(expected&&source!==expected.source)fail('REVIEWED_SOURCE_CHANGED');
+  if(expected&&cli!==expected.cli)fail('REVIEWED_CLI_CHANGED');
+  return {host,source,cli};
 }
+async function withLegacyMaintenance(s,o,run,recovery=false){
+  validate(s,o);
+  const initial=maintenanceIdentity(s,o,recovery);
+  const identity=(o.boundaries?.processIdentity??processIdentity)(process.pid);
+  if(!identity||identity.pid!==process.pid||!Number.isFinite(Date.parse(identity.createdAt)))fail('TOOL_PROCESS_IDENTITY_UNAVAILABLE');
+  noLinks(s.evidence);fs.mkdirSync(s.evidence,{recursive:true});
+  const file=path.join(s.evidence,'migration.lock'),row={pid:identity.pid,createdAt:identity.createdAt,token:randomUUID()};
+  noLinks(file);let fd;
+  try{fd=fs.openSync(file,'wx');}catch(error){if(error.code==='EEXIST')fail('MIGRATION_LOCKED');throw error;}
+  try{fs.writeFileSync(fd,JSON.stringify(row));}catch(error){fs.closeSync(fd);fs.unlinkSync(file);throw error;}
+  fs.closeSync(fd);
+  const guard=()=>maintenanceIdentity(s,o,recovery,initial);
+  try{guard();return await run(guard,initial);}
+  finally{
+    const current=json(bytes(file));
+    if(current.pid!==row.pid||current.createdAt!==row.createdAt||current.token!==row.token)fail('MIGRATION_LOCKED');
+    fs.unlinkSync(file);
+  }
+}
+
 function ownedSettings(s,settings,command,mode){
   const v=structuredClone(settings);
   for(const event of commandEvents){
@@ -1138,18 +1172,21 @@ function ctPlan(s,o){
   const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames??[]),deploymentBaseline:ctDeploymentTargets(s),registry,processes,records};p.reviewHash=fingerprint(p);return p;
 }
 export async function resolveCloseTimeout(s,o={}){
-  validate(s,o);maintenanceIdentity(s,o);checkLegacyCandidate(s,o);const p=ctPlan(s,o);
-  if(!o.apply)return record(s,'resolve-close-timeout-preview',p);
+  return withLegacyMaintenance(s,o,guard=>resolveCloseTimeoutHeld(s,o,guard));
+}
+async function resolveCloseTimeoutHeld(s,o,maintenanceGuard){
+  validate(s,o);maintenanceGuard();checkLegacyCandidate(s,o);const p=ctPlan(s,o);
+  if(!o.apply){maintenanceGuard();return record(s,'resolve-close-timeout-preview',p);}
   const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');
   if(fs.existsSync(s.backup)||bytes(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
-  requireToolIdentity(o);protect(s.backup);
+  requireToolIdentity(o);maintenanceGuard();protect(s.backup);
   const t={version:1,phase:'resolve-close-timeout',transactionId:randomUUID(),specHash:fingerprint(s),reviewHash:p.reviewHash,deploymentBaseline:p.deploymentBaseline,status:'prepared',ops:[]};saveTx(s,t);
   const dispose=installTransactionSignals(t,()=>{t.status='interrupted';saveTx(s,t);});
   try{
-    const stopped=await stopCoordinator(s,o,p.processes,t,p.registry,'resolve-close-timeout');
+    maintenanceGuard();const stopped=await stopCoordinator(s,o,p.processes,t,p.registry,'resolve-close-timeout');
     await withRegistryLock(s,async owner=>{
       const expected=registryAfterStop(s,t,p.registry,stopped);
-      const guard=async()=>{if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expected))fail('CT_STALE_PREVIEW');
+      const guard=async()=>{maintenanceGuard();if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expected))fail('CT_STALE_PREVIEW');
         for(const r of p.records)if(hash(bytes(path.join(s.home,'.paseo/agents',r.agentFile)))!==r.agentSha256)fail('CT_STALE_PREVIEW');
         if(!equal(ctDeploymentTargets(s),p.deploymentBaseline))fail('CT_STALE_PREVIEW');};
       const write=async(file,data)=>{await guard();const op=await writeOp(s,t,'resolve-close-timeout',file,data,owner);const rel=path.relative(s.registry,file).split(path.sep).join('/');if(op.after===null)delete expected[rel];else expected[rel]=op.after;};
