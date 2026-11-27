@@ -83,19 +83,6 @@ function releaseWorkerLocks(pid, registry, stateRoot) {
   }
 }
 
-function resolveWorkerScript(input, workerPath) {
-  if (typeof workerPath === 'string' && workerPath.length > 0) return workerPath;
-  if (typeof input?.pluginRoot === 'string' && path.isAbsolute(input.pluginRoot)) {
-    const candidate = path.join(input.pluginRoot, 'maintenance', 'worker.mjs');
-    ordinaryFile(candidate);
-    return candidate;
-  }
-  if (typeof import.meta.dirname === 'string' && import.meta.dirname.length > 0) {
-    return path.join(import.meta.dirname, '..', 'maintenance', 'worker.mjs');
-  }
-  throw new TypeError('WORKER_PATH_UNAVAILABLE');
-}
-
 export function spawnCleanupWorker(input, {timeoutMs = WORKER_TIMEOUT_MS, workerPath} = {}) {
   return new Promise(resolve => {
     let child;
@@ -110,13 +97,30 @@ export function spawnCleanupWorker(input, {timeoutMs = WORKER_TIMEOUT_MS, worker
       resolve(value);
     };
     try {
-      const target = resolveWorkerScript(input, workerPath);
       const env = process.versions.electron ? {...process.env, ELECTRON_RUN_AS_NODE: '1'} : process.env;
-      child = spawn(process.execPath, [target], {
-        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-        windowsHide: true,
-        env,
-      });
+      if (typeof workerPath === 'string' && workerPath.length > 0) {
+        child = spawn(process.execPath, [workerPath], {
+          stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+          windowsHide: true,
+          env,
+        });
+      } else if (typeof input?.pluginRoot === 'string' && path.isAbsolute(input.pluginRoot)) {
+        const candidate = path.join(input.pluginRoot, 'maintenance', 'worker.mjs');
+        ordinaryFile(candidate);
+        child = spawn(process.execPath, [candidate], {
+          stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+          windowsHide: true,
+          env,
+        });
+      } else if (typeof import.meta.dirname === 'string' && import.meta.dirname.length > 0) {
+        child = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'maintenance', 'worker.mjs')], {
+          stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+          windowsHide: true,
+          env,
+        });
+      } else {
+        throw new TypeError('WORKER_PATH_UNAVAILABLE');
+      }
     } catch {
       resolve({ok: false, code: 'WORKER_FAILED'});
       return;
