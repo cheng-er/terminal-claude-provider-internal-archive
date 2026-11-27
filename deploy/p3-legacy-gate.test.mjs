@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {encode, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from './engine.mjs';
 import {sha} from './platform.mjs';
+import {pathToFileURL} from 'node:url';
 import {ownRoot, repo} from './test-support.mjs';
 
 function setup(t) {
@@ -27,3 +28,42 @@ for (const [name, run] of Object.entries({rollback, resolveCloseTimeout, rollbac
     assert.deepEqual(tree(root), before);
   });
 }
+
+test('P3 legacy close-timeout preview reviews identity while holding its maintenance lock', async t => {
+  const {root, s, options} = setup(t);
+  const host = s.paseoInstallRoot, asar = path.join(host, 'resources', 'app.asar');
+  const runner = path.join(host, 'resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js');
+  fs.mkdirSync(path.dirname(runner), {recursive:true});
+  fs.writeFileSync(path.join(host, 'Paseo.exe'), 'legacy-test-exe');
+  fs.writeFileSync(asar, 'legacy-test-asar');
+  fs.writeFileSync(runner, 'legacy-test-runner');
+  const entry = JSON.parse(fs.readFileSync(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'), 'utf8'));
+  const old = path.dirname(entry.cli.program), oldUrl = pathToFileURL(old).href, newUrl = pathToFileURL(host).href;
+  const relocate = value => typeof value === 'string' ? (value.startsWith(old + '\\') ? host + value.slice(old.length) : value.startsWith(oldUrl + '/') ? newUrl + value.slice(oldUrl.length) : value) : Array.isArray(value) ? value.map(relocate) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k,v]) => [k,relocate(v)])) : value;
+  entry.cli = relocate(entry.cli);
+  entry.installIdentity.paseoExe.sha256 = sha('legacy-test-exe');
+  entry.installIdentity.appAsar.sha256 = sha('legacy-test-asar');
+  entry.cli.admissionPin.files[0].sha256 = entry.installIdentity.paseoExe.sha256;
+  entry.cli.admissionPin.files[1].sha256 = entry.installIdentity.appAsar.sha256;
+  entry.cli.admissionPin.files[2].sha256 = sha('legacy-test-runner');
+  const registryDir = path.join(root, 'reviewed');
+  fs.mkdirSync(registryDir);
+  fs.writeFileSync(path.join(registryDir, '0.17.4.json'), JSON.stringify(entry));
+  fs.writeFileSync(s.reviewedCli, JSON.stringify(entry.cli));
+  const managed = path.join(s.registry, 'managed', 'terminal-test.json');
+  const agent = path.join(s.home, '.paseo', 'agents', 'agent-test.json');
+  fs.mkdirSync(path.dirname(managed), {recursive:true});
+  fs.mkdirSync(path.dirname(agent), {recursive:true});
+  fs.writeFileSync(managed, JSON.stringify({state:'close-timeout', acpSessionId:'terminal-test', agentId:'agent-test'}));
+  fs.writeFileSync(agent, JSON.stringify({id:'agent-test', archivedAt:'2026-01-01T00:00:00Z'}));
+  let lockedReads = 0;
+  options.registryDir = registryDir;
+  options.readIdentity = () => {
+    if (fs.existsSync(path.join(s.evidence, 'migration.lock'))) lockedReads++;
+    return entry.installIdentity;
+  };
+  const result = await resolveCloseTimeout(s, options);
+  assert.equal(result.dryRun, true);
+  assert.ok(lockedReads > 0);
+  assert.equal(fs.existsSync(path.join(s.evidence, 'migration.lock')), false);
+});
