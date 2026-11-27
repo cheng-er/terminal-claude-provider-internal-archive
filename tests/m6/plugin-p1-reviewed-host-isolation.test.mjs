@@ -7,7 +7,7 @@ import {ts} from '../../deploy/plugin-p1/scan.mjs';
 const root = path.resolve(import.meta.dirname, '../..');
 const installPath = /(?:program files|program%20files)[\\/]+paseo(?:[\\/]|$)/i;
 const readCall = /^(?:readFile(?:Sync)?|open(?:Sync)?|readdir(?:Sync)?|stat(?:Sync)?|lstat(?:Sync)?|existsSync|createReadStream|copyFile(?:Sync)?|cp(?:Sync)?|spawn(?:Sync)?|execFile(?:Sync)?)$/;
-const registryLoader = /^(?:resolveReviewedHost|loadReviewedRegistry|listReviewedVersions|getReviewedVersion|readInstallIdentity)$/;
+const registryLoader = /^(?:resolveReviewedHost|loadReviewedRegistry|listReviewedVersions|getReviewedVersion)$/;
 
 test('ordinary suites use explicit reviewed fixtures and never invoke the compatibility runner', () => {
   const runner = fs.readFileSync(path.join(root, 'deploy/run-tests.mjs'), 'utf8');
@@ -25,16 +25,18 @@ test('ordinary suites use explicit reviewed fixtures and never invoke the compat
     const flag = (node, kind) => issues.push(rel + ':' +
       (source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1) + ' ' + kind);
     function visit(node) {
-      if (ts.isStringLiteralLike(node) && /(?:^|[\\/])host-compat[\\/]/.test(node.text))
+      if (ts.isStringLiteralLike(node) && /(?:^|[\\/])host-compat(?:[\\/]|$)/.test(node.text))
         flag(node, 'compatibility runner');
       if (ts.isCallExpression(node)) {
         const callee = node.expression.getText(source);
         const name = callee.split('.').at(-1);
         if (readCall.test(name) && node.arguments.some(arg => installPath.test(arg.getText(source).replace(/['"]$/, ''))))
           flag(node, 'official install I/O');
+        if (readCall.test(name) && node.arguments.some(arg => /['"]deploy(?:['"]\s*,\s*['"]|[/\\]+)reviewed-paseo(?:[/\\]|['"])/.test(arg.getText(source))))
+          flag(node, 'direct production registry I/O');
         if (registryLoader.test(callee)) {
           const optionsIndex = ['listReviewedVersions', 'loadReviewedRegistry'].includes(callee) ? 0 : 1;
-          if (callee !== 'readInstallIdentity' && (!node.arguments[optionsIndex] || /^\{\s*\}$/.test(node.arguments[optionsIndex].getText(source))))
+          if (!node.arguments[optionsIndex] || /^\{\s*\}$/.test(node.arguments[optionsIndex].getText(source)))
             flag(node, 'implicit production registry');
         }
       }

@@ -379,7 +379,7 @@ test('R3 rejects output path through junction to registry copy without creating 
   }
   for (const ent of fs.readdirSync(fixedRegistryDir, {withFileTypes: true})) {
     if (ent.isFile()) {
-      fs.copyFileSync(path.join(repo, 'deploy', 'reviewed-paseo', ent.name), path.join(scratchRegDir, ent.name));
+      fs.copyFileSync(path.join(fixedRegistryDir, ent.name), path.join(scratchRegDir, ent.name));
     }
   }
   fs.cpSync(path.join(repo, 'stage', 'terminal-chat'), scratchSource, {recursive: true});
