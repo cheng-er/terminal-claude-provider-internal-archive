@@ -170,6 +170,21 @@ test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REG
   s.paseoInstallRoot = 'C:\\Program Files\\Paseo';
   const scratchStep = scratchStepFactory('publish-projections', {spec: s, deps: alignedDeps});
   assert.deepEqual(await scratchStep.plan(), {ok: false, code: 'REVIEWED_HOST_REGISTRY_INVALID'});
+
+  const buildRoot = ownRoot(t);
+  const buildDeploy = path.join(buildRoot, 'deploy');
+  fs.cpSync(scratchDeploy, buildDeploy, {recursive:true});
+  const resolverFile = path.join(buildDeploy, 'reviewed-paseo.mjs');
+  const resolverText = fs.readFileSync(resolverFile, 'utf8');
+  fs.writeFileSync(resolverFile, resolverText.replace(
+    'export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, options = {}) {',
+    "export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, options = {}) { fail('REVIEWED_HOST_BUILD_MISMATCH');"
+  ));
+  const {activationStepFactory: buildStepFactory} = await import(
+    pathToFileURL(path.join(buildDeploy, 'plugin-migration-activation-steps.mjs')).href + '?build=' + Date.now()
+  );
+  const buildStep = buildStepFactory('publish-projections', {spec:s, deps:alignedDeps});
+  assert.deepEqual(await buildStep.plan(), {ok:false, code:'REVIEWED_HOST_BUILD_MISMATCH'});
 });
 
 test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0.16.2/0.17.4 entries and enforces S3/S5/S8', async t => {
