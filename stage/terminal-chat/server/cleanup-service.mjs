@@ -83,6 +83,19 @@ function releaseWorkerLocks(pid, registry, stateRoot) {
   }
 }
 
+function resolveWorkerScript(input, workerPath) {
+  if (typeof workerPath === 'string' && workerPath.length > 0) return workerPath;
+  if (typeof input?.pluginRoot === 'string' && path.isAbsolute(input.pluginRoot)) {
+    const candidate = path.join(input.pluginRoot, 'maintenance', 'worker.mjs');
+    ordinaryFile(candidate);
+    return candidate;
+  }
+  if (typeof import.meta.dirname === 'string' && import.meta.dirname.length > 0) {
+    return path.join(import.meta.dirname, '..', 'maintenance', 'worker.mjs');
+  }
+  throw new TypeError('WORKER_PATH_UNAVAILABLE');
+}
+
 export function spawnCleanupWorker(input, {timeoutMs = WORKER_TIMEOUT_MS, workerPath} = {}) {
   return new Promise(resolve => {
     let child;
@@ -97,17 +110,13 @@ export function spawnCleanupWorker(input, {timeoutMs = WORKER_TIMEOUT_MS, worker
       resolve(value);
     };
     try {
-      if (workerPath) {
-        child = spawn(process.execPath, [workerPath], {
-          stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-          windowsHide: true,
-        });
-      } else {
-        child = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'maintenance', 'worker.mjs')], {
-          stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-          windowsHide: true,
-        });
-      }
+      const target = resolveWorkerScript(input, workerPath);
+      const env = process.versions.electron ? {...process.env, ELECTRON_RUN_AS_NODE: '1'} : process.env;
+      child = spawn(process.execPath, [target], {
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+        windowsHide: true,
+        env,
+      });
     } catch {
       resolve({ok: false, code: 'WORKER_FAILED'});
       return;
@@ -117,7 +126,8 @@ export function spawnCleanupWorker(input, {timeoutMs = WORKER_TIMEOUT_MS, worker
     child.once('message', message => finish(message && typeof message === 'object' ? message : {ok: false, code: 'WORKER_FAILED'}));
     child.once('error', () => finish({ok: false, code: 'WORKER_FAILED'}));
     child.once('exit', () => finish({ok: false, code: 'WORKER_FAILED'}));
-    try { child.send(input); } catch { finish({ok: false, code: 'WORKER_FAILED'}); }
+    const {pluginRoot: _ignored, ...payload} = input ?? {};
+    try { child.send(payload); } catch { finish({ok: false, code: 'WORKER_FAILED'}); }
   });
 }
 
@@ -142,7 +152,7 @@ export function createCleanupHandlers({resolveRuntime, spawnWorker = spawnCleanu
     }
     if (!inflight) {
       inflight = (async () => {
-        const response = await spawnWorker({op: 'preview', registry: resolved.trusted.registry, agentsRoot: resolved.agentsRoot});
+        const response = await spawnWorker({op: 'preview', pluginRoot: resolved.trusted.pluginRoot, registry: resolved.trusted.registry, agentsRoot: resolved.agentsRoot});
         if (!response?.ok || !response.preview) return null;
         cache = {key, at: now(), value: response.preview};
         return response.preview;
@@ -161,6 +171,7 @@ export function createCleanupHandlers({resolveRuntime, spawnWorker = spawnCleanu
     }
     const response = await spawnWorker({
       op: 'apply',
+      pluginRoot: resolved.trusted.pluginRoot,
       registry: resolved.trusted.registry,
       agentsRoot: resolved.agentsRoot,
       stateRoot: resolved.stateRoot,
