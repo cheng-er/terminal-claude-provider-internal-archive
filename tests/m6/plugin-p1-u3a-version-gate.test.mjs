@@ -174,6 +174,7 @@ test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REG
   const buildRoot = ownRoot(t);
   const buildDeploy = path.join(buildRoot, 'deploy');
   fs.cpSync(scratchDeploy, buildDeploy, {recursive:true});
+  fs.cpSync(path.join(repo, 'stage', 'terminal-chat'), path.join(buildRoot, 'stage', 'terminal-chat'), {recursive:true});
   const resolverFile = path.join(buildDeploy, 'reviewed-paseo.mjs');
   const resolverText = fs.readFileSync(resolverFile, 'utf8');
   fs.writeFileSync(resolverFile, resolverText.replace(
