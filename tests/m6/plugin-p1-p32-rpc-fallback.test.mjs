@@ -87,3 +87,14 @@ test('missing defineRpc export renders static diagnosis before loading RPC contr
   assert.ok(output.includes('设置和诊断暂时读不到：宿主 RPC 不可用'));
   assert.equal(screens,0);
 });
+
+test('an unexpected RPC hook failure is not misreported as missing context',()=>{
+  const deps={react:{Component,lazy:()=>()=>null,Suspense:'Suspense'},
+    'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
+    'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
+    '@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}},
+    '@getpaseo/plugin/client':{useRpc:()=>{throw Error('unexpected hook failure');}},zod:require('zod'),
+    './client/admin-icon':{adminIcon:'icon'}};
+  let screen;loader(deps)('index.client.tsx').default({addSettingsScreen(value){screen=value.Component;},addCommandCenterItem(){}});
+  assert.throws(()=>render(element(screen,{theme:{colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff'}},layout:{compact:true}})),/unexpected hook failure/);
+});
