@@ -18,6 +18,8 @@ function fixture(t){
   put('server/error-classification.ts',fs.readFileSync(path.join(contracts,'classifier.ts'),'utf8'));
   const outlet=fs.readFileSync(path.join(contracts,'outlet.ts'),'utf8').replace('../../../../deploy/plugin-p1/outlet-contract.ts',types).replace('./classifier.ts','./error-classification.ts');
   put('server/diagnostic-outlet.ts',outlet);
+  const manifest='stage/terminal-chat/paseo-plugin.json';
+  fs.copyFileSync(path.join(repo,manifest),path.join(root,manifest));
   return {root,put,outlet};
 }
 test('自加 出口调用方的处理器成功值必须是封闭 DTO',t=>{

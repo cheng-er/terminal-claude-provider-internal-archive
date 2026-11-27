@@ -239,26 +239,28 @@ test('the artifact file set must equal the manifest file set', async () => {
   }
 });
 
-test('version check accepts a qualified handshake and rejects incompatible or unavailable hosts', async () => {
+test('host check accepts qualified handshakes across versions and rejects a wrong identity or missing handshake', async () => {
   const {compareVersions, resetSdkArtifactCache, upgradeNotice} = await import(pathToFileURL(path.join(plugin, 'sdk-artifact.mjs')).href);
   resetSdkArtifactCache();
-  const run = async version => {
+  const run = async (version, statusServerId = 'one') => {
     const events = [];
     const notices = [];
     const client = {
       getLastServerInfoMessage: () => version === undefined ? undefined : {version, serverId: 'one', permissions: ['daemon.read'], protocolVersion: 1},
-      getDaemonStatus: async () => ({serverId: 'one'}),
+      getDaemonStatus: async () => ({serverId: statusServerId}),
     };
     const accepted = await compareVersions(client, (event, details) => events.push([event, details]), notice => notices.push(notice));
     return {accepted, events, notices};
   };
-  const match = await run('0.16.2');
-  assert.equal(match.accepted, true);
-  assert.equal(match.events.at(-1)[0], 'host-qualified');
-  const mismatch = await run('0.16.1');
+  for (const version of ['0.16.2', '0.18.0']) {
+    const match = await run(version);
+    assert.equal(match.accepted, true);
+    assert.equal(match.events.at(-1)[0], 'host-qualified');
+  }
+  const mismatch = await run('0.16.2', 'other');
   assert.equal(mismatch.accepted, false);
   assert.equal(mismatch.events.at(-1)[0], 'host-unqualified');
-  assert.equal(mismatch.events.at(-1)[1].decision, 'INCOMPATIBLE');
+  assert.equal(mismatch.events.at(-1)[1].decision, 'WRONG_IDENTITY');
   assert.deepEqual(mismatch.notices, [upgradeNotice]);
   const unknown = await run(undefined);
   assert.equal(unknown.accepted, false);
