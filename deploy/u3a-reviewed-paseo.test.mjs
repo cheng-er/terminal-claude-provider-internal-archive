@@ -537,7 +537,7 @@ test('R3 rejects output path through junction to registry copy without creating 
   try {
     const viaRegJunction = spawnSync(
       process.execPath,
-      [scratchCli, '--install', realInstall, '--out', path.join(regJunction, 'injected-sub', '0.17.4.json'), '--source', scratchSource],
+      [scratchCli, '--install', path.join(root, 'absent-host'), '--out', path.join(regJunction, 'injected-sub', '0.17.4.json'), '--source', scratchSource],
       {encoding: 'utf8', windowsHide: true}
     );
     assert.notEqual(viaRegJunction.status, 0);
@@ -547,7 +547,7 @@ test('R3 rejects output path through junction to registry copy without creating 
 
     const viaOtherJunction = spawnSync(
       process.execPath,
-      [scratchCli, '--install', realInstall, '--out', path.join(otherJunction, 'nested-sub', '0.17.4.json'), '--source', scratchSource],
+      [scratchCli, '--install', path.join(root, 'absent-host'), '--out', path.join(otherJunction, 'nested-sub', '0.17.4.json'), '--source', scratchSource],
       {encoding: 'utf8', windowsHide: true}
     );
     assert.notEqual(viaOtherJunction.status, 0);
