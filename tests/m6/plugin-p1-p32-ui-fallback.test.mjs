@@ -33,7 +33,7 @@ test('missing host Modal.Content leaves help and navigation readable', () => {
     'react/jsx-runtime': {jsx:element, jsxs:element, Fragment:'Fragment'},
     'react-native': {Pressable:'Pressable', Text:'Text', View:'View'},
     '@getpaseo/plugin/client': {}, '@getpaseo/plugin/client/ui': {Modal:()=>null},
-    '../shared/admin-contract': {}, '../shared/cleanup-contract': {}, './admin-icon': {}, './settings-screen': {},
+    '../shared/admin-contract': {}, '../shared/cleanup-contract': {}, '../shared/settings-contract': {runtimeSettingsRpc:{read:{name:'settings.runtime.read'}}, runtimeDiagnosticsRpc:{name:'settings.runtime.diagnostics'}}, './admin-icon': {}, './settings-screen': {},
     './cleanup-tab': {}, './sessions-tab': {}, './versions-tab': {},
   });
   let destination;
