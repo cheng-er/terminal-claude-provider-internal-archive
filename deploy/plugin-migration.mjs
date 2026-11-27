@@ -237,8 +237,23 @@ async function preflight(spec,deps,persist){
   sort();
   return result;
 }
-export async function migrationPreview(spec,deps){
-  return preview(spec,deps,true);
+export async function migrationPreview(input,deps){
+  const spec=validateMigrationSpec(input),initial=checkHostAndVersionGate(spec,null,deps);
+  const lock=path.join(spec.evidence,'migration.lock');
+  const stale=claim(lock,owner());
+  try{
+    checkHostAndVersionGate(spec,{reviewedHost:initial},deps);
+    const result=await preflight(spec,deps,false);
+    checkHostAndVersionGate(spec,{reviewedHost:initial},deps);
+    if(!result.ok)fail('MIGRATION_PREFLIGHT_REQUIRED');
+    const steps=[...stepsByOperation[result.operation]],inputs={...result.observed,steps};
+    const report={version:1,phase:'migration-preview',dryRun:true,operation:result.operation,steps,inputs,reviewHash:migrationReviewHash(inputs)};
+    record(spec,result);
+    return record(spec,report);
+  }finally{
+    if(stale)await atomicJson(lock,stale);
+    else fs.unlinkSync(lock);
+  }
 }
 async function preview(spec,deps,persist){
   const result=await preflight(spec,deps,persist);
@@ -322,11 +337,12 @@ function checkRecordedReviewedHost(recorded,current){
     fail('REVIEWED_HOST_CHANGED');
   }
 }
-function checkHostAndVersionGate(spec,tx){
-  const current=reviewedHostFrom(resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot}));
+function checkHostAndVersionGate(spec,tx,deps={}){
+  const options=deps.reviewedHostOptions??{};
+  const current=reviewedHostFrom(resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot,rehearsalRoot:spec.rehearsalRoot},options));
   if(tx&&Object.hasOwn(tx,'reviewedHost'))checkRecordedReviewedHost(tx.reviewedHost,current);
-  sourceCheck(spec,{});
-  cliCheck(spec,{});
+  sourceCheck(spec,options);
+  cliCheck(spec,options);
   return current;
 }
 function resumable(tx,spec,reviewHash){
@@ -408,11 +424,11 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
     let currentHost;
     if(tx){
       if(!resumable(tx,spec,reviewHash))return tx;
-      currentHost=checkHostAndVersionGate(spec,tx);
+      currentHost=checkHostAndVersionGate(spec,tx,deps);
     }else{
       if(previewError)throw previewError;
       if(!reviewed||reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
-      currentHost=checkHostAndVersionGate(spec,null);
+      currentHost=checkHostAndVersionGate(spec,null,deps);
     }
     const backfillReviewedHost=Boolean(tx)&&!Object.hasOwn(tx,'reviewedHost');
     tx??={version:1,operation:spec.operation,reviewHash,status:'running',reviewedHost:currentHost,steps:stepsByOperation[spec.operation].map(name=>({name,state:'pending',plan:null,journal:null,code:null}))};
