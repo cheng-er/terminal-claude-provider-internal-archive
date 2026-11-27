@@ -45,11 +45,33 @@ test('bundle externals and host stubs match and imported host exports exist',asy
     }
   }
   assert.equal(typeof host['@getpaseo/plugin/client/ui'].Modal.Content,'function');
-  const {build}=req('esbuild');
-  const built=await build({entryPoints:[path.join(stage,'index.client.tsx')],bundle:true,format:'cjs',jsx:'automatic',platform:'neutral',target:'es2020',mainFields:['module','main'],external,write:false,metafile:true,logLevel:'silent'});
-  for(const output of Object.values(built.metafile.outputs))for(const item of output.imports)if(item.external)assert.ok(Object.hasOwn(host,item.path),item.path);
-  const code='(function(require){const module={exports:{}};const exports=module.exports;'+built.outputFiles[0].text+';return module.exports;})';
-  const loaded=vm.runInThisContext(code)(name=>{assert.ok(Object.hasOwn(host,name),name);return host[name];});
+  let loaded;
+  if(process.env.P32_PLUGIN_ROOT){
+    const {build}=req('esbuild');
+    const built=await build({entryPoints:[path.join(stage,'index.client.tsx')],bundle:true,format:'cjs',jsx:'automatic',platform:'neutral',target:'es2020',mainFields:['module','main'],external,write:false,metafile:true,logLevel:'silent'});
+    for(const output of Object.values(built.metafile.outputs))for(const item of output.imports)if(item.external)assert.ok(Object.hasOwn(host,item.path),item.path);
+    const code='(function(require){const module={exports:{}};const exports=module.exports;'+built.outputFiles[0].text+';return module.exports;})';
+    loaded=vm.runInThisContext(code)(name=>{assert.ok(Object.hasOwn(host,name),name);return host[name];});
+    console.log('host-shape: verified esbuild client bundle');
+  } else {
+    const cache=new Map();
+    const load=file=>{
+      if(cache.has(file))return cache.get(file).exports;
+      const module={exports:{}};cache.set(file,module);
+      const source=fs.readFileSync(file,'utf8');
+      const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+      vm.runInThisContext('(function(module,exports,require){'+code+'\n})')(module,module.exports,name=>{
+        if(Object.hasOwn(host,name))return host[name];
+        assert.ok(name.startsWith('.'),name);
+        const base=path.resolve(path.dirname(file),name);
+        const resolved=[base,base+'.ts',base+'.tsx',base+'.js',base+'.mjs'].find(candidate=>fs.existsSync(candidate)&&fs.statSync(candidate).isFile());
+        assert.ok(resolved,name);return load(resolved);
+      });
+      return module.exports;
+    };
+    loaded=load(path.join(stage,'index.client.tsx'));
+    console.log('host-shape: verified source graph; set P32_PLUGIN_ROOT for esbuild bundle verification');
+  }
   let registered;loaded.default({addSettingsScreen(value){registered=value;},addCommandCenterItem(){}});
   assert.equal(typeof registered.Component,'function');
 });

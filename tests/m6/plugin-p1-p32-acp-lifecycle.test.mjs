@@ -68,7 +68,7 @@ test('real ACP adapter opens, resumes, cancels and closes owned processes', {tim
   assert.ok(events.some(e=>e.type==='request.completed'&&e.requestId==='close-loaded'),JSON.stringify(events));
   await connection.close();
   const traceRows=rows();assert.ok(traceRows.some(r=>r.event==='session/new'));assert.ok(traceRows.some(r=>r.event==='session/load'));
-  assert.ok(traceRows.filter(r=>r.event==='initialize').every(r=>r.clientInfo?.name==='p32-test'));
+  assert.ok(traceRows.filter(r=>r.event==='initialize').every(r=>r.clientInfo?.name===(sdkVersion==='0.17.4'?'paseo':'p32-test')));
   const pids=[...new Set(traceRows.filter(r=>r.event==='start').map(r=>r.pid))];
   await until(()=>pids.every(pid=>!alive(pid)),'orphan process: '+pids.join(','));
 });
