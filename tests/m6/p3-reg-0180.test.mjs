@@ -23,8 +23,45 @@ function setup(t) {
 
 test('P3 registration resolves the exact 0.18.0 fingerprints and refuses each changed digest', t => {
   const {root, entry, paseoInstallRoot, registryDir} = setup(t);
+  const installIdentity = {
+    paseoExe: {
+      fileVersion:version,
+      sha256:'cc0e552b2d32ba64a30ba5b08f390d8dd849a87a3e000b42547c3803f16fd02a'
+    },
+    appAsar: {sha256:'8fb6dd9eef8e2f246961a3c5fdc75f6d18cc234c6eb34cdb623bd3d9c19b78b6'}
+  };
+  const pin = entry.cli.admissionPin;
+  assert.equal(entry.version, version);
+  assert.deepEqual(entry.installIdentity, installIdentity, 'installIdentity');
+  assert.equal(pin.version, 1);
+  assert.equal(pin.nodeVersion, '24.20.0');
+  assert.equal(pin.electronVersion, '44.2.0');
+  assert.equal(pin.clientVersion, version);
+  assert.equal(pin.cliVersion, version);
+  assert.deepEqual(pin.files.map(file => file.sha256), [
+    installIdentity.paseoExe.sha256,
+    installIdentity.appAsar.sha256,
+    '1f4e8bcf57373018b7f9e0a0fc14cc0e7b51ab7f977a1339a52e2a7fac399c66'
+  ], 'admissionPin.files');
+  assert.equal(pin.observerSha256, '8300776afbda8efeba27ac34f0aadb34dd4570403e9249f011c92bc848374f27');
+  assert.deepEqual(pin.adapterSha256, {
+    runGuard:'c64e0e0a65ea7cc55f151cc14dd8f8baec7179c4d1d9b44b56bda7bdc3bc28ea',
+    lease:'7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e'
+  }, 'admissionPin.adapterSha256');
+  assert.deepEqual(pin.methods, {
+    sendAgentMessage:'fea396530d47829c2d486c4023d35174b4d6c9441e310c72a79fabbc1ba59a2a',
+    sendRequest:'d02a29c65222faf78755308c21fa20edcc5b702426d6b12e84a43bd97bc204ff',
+    sendSessionPayload:'bb44564e2abf0e81d3a50e3a099aa264c0013460a78c60f94c81c598cef74548',
+    waitForFinish:'51f0dea26277a6b5e4ac8ad6612a2050d1f81d58826599645eed7d01fae39118',
+    close:'21f5fd94e52330de20f1b270cb2e777120645f04208f48823cbb9213eeb614e2'
+  }, 'admissionPin.methods');
+  assert.deepEqual(entry.vendorSource, {
+    sourceAgentSha256:'6f56bf2aee54221707b40ea35bcc201525190d6e88a20c0414f465c1ba088569',
+    modelManifestSha256:'2b151d27b373dac88b718bfed7f34385fe982a196e7ee25301f069aa57aba632'
+  }, 'vendorSource');
+
   const input = {paseoInstallRoot, rehearsalRoot:root};
-  const identity = {productVersion:version, ...entry.installIdentity};
+  const identity = {productVersion:version, ...installIdentity};
   const resolve = readIdentity => resolveReviewedHost(input, {registryDir, readIdentity});
   assert.equal(resolve(() => identity).version, version);
   for (const key of ['paseoExe', 'appAsar']) {
