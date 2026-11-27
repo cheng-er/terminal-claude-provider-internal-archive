@@ -2,14 +2,13 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {options, ownRoot, repo} from './test-support.mjs';
 import * as engine from './engine.mjs';
 import {canonicalPath} from './platform.mjs';
-import {listReviewedVersions, resolveReviewedHost} from './reviewed-paseo.mjs';
+import {hashFileSync, listReviewedVersions, resolveReviewedHost} from './reviewed-paseo.mjs';
 
 const realInstall = 'C:\\Program Files\\Paseo';
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -294,56 +293,59 @@ test('P3 reads the product version from the candidate asar when classifying a ne
   assert.throws(resolve, {code:'REVIEWED_HOST_UNKNOWN'});
 });
 
-test('S4 review-paseo-version CLI is deterministic, verifies output and refuses writing inside registry dir', t => {
+test('S4 captures a deterministic draft from an isolated installation snapshot', t => {
   const cmd = path.join(repo, 'deploy', 'review-paseo-version.mjs');
-  const help = spawnSync(process.execPath, [cmd, '--help'], {encoding: 'utf8', windowsHide: true});
+  const help = spawnSync(process.execPath, [cmd, '--help'], {encoding:'utf8', windowsHide:true});
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /--install/);
   assert.match(help.stdout, /--out/);
 
-  const root = ownRoot(t);
-  const out1 = path.join(root, 'draft-1.json');
-  const out2 = path.join(root, 'draft-2.json');
+  const root = ownRoot(t), snapshot = path.join(root, 'paseo-snapshot');
+  const profile = path.join(root, 'profile'), roaming = path.join(profile, 'Roaming');
+  const local = path.join(profile, 'Local'), temp = path.join(profile, 'Temp');
+  for (const dir of [profile, roaming, local, temp]) fs.mkdirSync(dir, {recursive:true});
+  const systemRoot = process.env.SystemRoot;
+  const env = {SystemRoot:systemRoot, WINDIR:systemRoot, ComSpec:path.join(systemRoot, 'System32', 'cmd.exe'),
+    PATH:[path.join(systemRoot, 'System32'), path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0')].join(path.delimiter),
+    PATHEXT:'.COM;.EXE;.BAT;.CMD', USERPROFILE:profile, HOME:profile, APPDATA:roaming, LOCALAPPDATA:local, TEMP:temp, TMP:temp};
+  const relativeFiles = ['Paseo.exe', path.join('resources', 'app.asar'), path.join('resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js')];
+  const hashes = dir => relativeFiles.map(file => hashFileSync(path.join(dir, file)));
+  const original = hashes(realInstall);
+  fs.cpSync(realInstall, snapshot, {recursive:true, errorOnExist:true, force:false});
+  assert.deepEqual(hashes(snapshot), original);
+  assert.deepEqual(hashes(realInstall), original);
+  const out1 = path.join(root, 'draft-1.json'), out2 = path.join(root, 'draft-2.json');
   const regDir = path.join(repo, 'deploy', 'reviewed-paseo');
   const beforeReg = fs.readdirSync(regDir).sort().map(n => [n, sha(fs.readFileSync(path.join(regDir, n)))]);
-
-  const r1 = spawnSync(process.execPath, [cmd, '--install', realInstall, '--out', out1], {encoding: 'utf8', windowsHide: true});
+  const run = args => spawnSync(process.execPath, [cmd, ...args], {encoding:'utf8', windowsHide:true, env});
+  const r1 = run(['--install', snapshot, '--out', out1]);
   assert.equal(r1.status, 0, r1.stderr);
-  const r2 = spawnSync(process.execPath, [cmd, '--install', realInstall, '--out', out2], {encoding: 'utf8', windowsHide: true});
+  const r2 = run(['--install', snapshot, '--out', out2]);
   assert.equal(r2.status, 0, r2.stderr);
-
-  const b1 = fs.readFileSync(out1);
-  const b2 = fs.readFileSync(out2);
+  const b1 = fs.readFileSync(out1), b2 = fs.readFileSync(out2);
   assert.equal(b1.equals(b2), true);
   const draft = JSON.parse(b1.toString('utf8'));
-  assert.equal(draft.installIdentity.paseoExe.sha256, sha(fs.readFileSync(path.join(realInstall, 'Paseo.exe'))));
-  assert.equal(draft.installIdentity.appAsar.sha256, sha(fs.readFileSync(path.join(realInstall, 'resources', 'app.asar'))));
-
-  const afterReg = fs.readdirSync(regDir).sort().map(n => [n, sha(fs.readFileSync(path.join(regDir, n)))]);
-  assert.deepEqual(afterReg, beforeReg);
-
-  const forbidden = spawnSync(process.execPath, [cmd, '--install', realInstall, '--out', path.join(regDir, '0.17.4.json')], {
-    encoding: 'utf8',
-    windowsHide: true
-  });
+  assert.equal(draft.installIdentity.paseoExe.sha256, original[0]);
+  assert.equal(draft.installIdentity.appAsar.sha256, original[1]);
+  assert.equal(draft.cli.admissionPin.files[2].sha256, original[2]);
+  assert.equal(inside(snapshot, draft.cli.program), true);
+  assert.deepEqual(hashes(snapshot), original);
+  assert.deepEqual(hashes(realInstall), original);
+  assert.deepEqual(fs.readdirSync(regDir).sort().map(n => [n, sha(fs.readFileSync(path.join(regDir, n)))]), beforeReg);
+  const forbidden = run(['--install', snapshot, '--out', path.join(regDir, '0.17.4.json')]);
   assert.notEqual(forbidden.status, 0);
   assert.match(forbidden.stderr, /REVIEW_OUTPUT_IN_REGISTRY_FORBIDDEN/);
-
-  const defRun = spawnSync(process.execPath, [cmd, '--install', realInstall], {encoding: 'utf8', windowsHide: true});
+  const defRun = run(['--install', snapshot]);
   assert.equal(defRun.status, 0, defRun.stderr);
   const summary = JSON.parse(defRun.stdout.trim());
   try {
     assert.equal(inside(regDir, summary.out), false);
-    assert.equal(inside(os.tmpdir(), summary.out), true);
+    assert.equal(inside(temp, summary.out), true);
     assert.equal(fs.readFileSync(summary.out).equals(b1), true);
   } finally {
     if (fs.existsSync(summary.out)) fs.unlinkSync(summary.out);
   }
-
-  const missingInstall = spawnSync(process.execPath, [cmd, '--install', path.join(root, 'absent-paseo'), '--out', path.join(root, 'bad.json')], {
-    encoding: 'utf8',
-    windowsHide: true
-  });
+  const missingInstall = run(['--install', path.join(root, 'absent-paseo'), '--out', path.join(root, 'bad.json')]);
   assert.notEqual(missingInstall.status, 0);
 });
 
