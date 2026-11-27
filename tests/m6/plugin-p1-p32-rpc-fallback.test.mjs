@@ -33,7 +33,6 @@ function loader(deps) {
     const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
     const mod={exports:{}};cache.set(file,mod.exports);
     vm.runInThisContext('(function(exports,require){'+code+'\n})')(mod.exports,name=>{
-      if(name==='./client/rpc-boundary')return load('client/rpc-boundary.tsx');
       assert.ok(Object.hasOwn(deps,name),name);return deps[name];
     });
     return mod.exports;
@@ -47,7 +46,7 @@ test('missing RPC export or surface context opens static diagnostic without writ
   for(const useRpc of [undefined,()=>{throw Error('useRpc must run inside a contributed plugin surface');}]) {
     const deps={react:{Component},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
       'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
-      '@getpaseo/plugin/client':{useRpc},'../shared/admin-contract':{overviewRpc:{}},
+      '@getpaseo/plugin/client':{useRpc},'./shared/admin-contract':{overviewRpc:{}},
       './client/admin-screen':{default:()=>{writes.push('screen mounted');throw Error('unavailable');}},
       './admin-screen':{default:()=>{writes.push('screen mounted');throw Error('unavailable');}},
       './client/admin-icon':{adminIcon:'icon'}};
