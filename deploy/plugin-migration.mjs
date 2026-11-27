@@ -116,8 +116,9 @@ async function preflight(spec,deps,persist){
     noLinks(legacy);
     if(fs.statSync(legacy,{throwIfNoEntry:false})?.isFile())block('MIGRATION_CANDIDATE_NOT_PLUGIN');
   });
-  await check(()=>{observed.source=migrationReviewHash(sourceCheck(s,{}));});
-  await check(()=>{observed.cli=migrationReviewHash(cliCheck(s,{}));});
+  const reviewedHostOptions=deps.reviewedHostOptions??{};
+  await check(()=>{observed.source=migrationReviewHash(sourceCheck(s,reviewedHostOptions));});
+  await check(()=>{observed.cli=migrationReviewHash(cliCheck(s,reviewedHostOptions));});
   await check(()=>{observed.registry=migrationReviewHash(tree(s.registry));});
   await check(async()=>{
     const {active,gate}=await registryGate(s,path.resolve(import.meta.dirname,'../stage/terminal-chat'));
@@ -322,11 +323,11 @@ function checkRecordedReviewedHost(recorded,current){
     fail('REVIEWED_HOST_CHANGED');
   }
 }
-function checkHostAndVersionGate(spec,tx){
-  const current=reviewedHostFrom(resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot}));
+function checkHostAndVersionGate(spec,tx,reviewedHostOptions){
+  const current=reviewedHostFrom(resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot},reviewedHostOptions));
   if(tx&&Object.hasOwn(tx,'reviewedHost'))checkRecordedReviewedHost(tx.reviewedHost,current);
-  sourceCheck(spec,{});
-  cliCheck(spec,{});
+  sourceCheck(spec,reviewedHostOptions);
+  cliCheck(spec,reviewedHostOptions);
   return current;
 }
 function resumable(tx,spec,reviewHash){
@@ -408,11 +409,11 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
     let currentHost;
     if(tx){
       if(!resumable(tx,spec,reviewHash))return tx;
-      currentHost=checkHostAndVersionGate(spec,tx);
+      currentHost=checkHostAndVersionGate(spec,tx,deps.reviewedHostOptions??{});
     }else{
       if(previewError)throw previewError;
       if(!reviewed||reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
-      currentHost=checkHostAndVersionGate(spec,null);
+      currentHost=checkHostAndVersionGate(spec,null,deps.reviewedHostOptions??{});
     }
     const backfillReviewedHost=Boolean(tx)&&!Object.hasOwn(tx,'reviewedHost');
     tx??={version:1,operation:spec.operation,reviewHash,status:'running',reviewedHost:currentHost,steps:stepsByOperation[spec.operation].map(name=>({name,state:'pending',plan:null,journal:null,code:null}))};

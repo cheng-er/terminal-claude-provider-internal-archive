@@ -167,7 +167,7 @@ async function reviewedHostIdentity(spec, deps) {
   if (typeof deps.resolveReviewedHost !== 'function') fail('REVIEWED_HOST_REGISTRY_INVALID');
   const {version, entry:{installIdentity}} = await deps.resolveReviewedHost({
     paseoInstallRoot:spec.paseoInstallRoot, rehearsalRoot:spec.rehearsalRoot
-  });
+  }, deps.reviewedHostOptions ?? {});
   return {version, paseoExeSha256:installIdentity.paseoExe.sha256, appAsarSha256:installIdentity.appAsar.sha256};
 }
 
