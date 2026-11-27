@@ -527,3 +527,16 @@ test('P3 resume refuses a re-manifested source change and preserves its journal'
   assert.equal(ctx.getStepCalls(), 0);
   assertSnapshotsByteEqual(before, ctx.snap());
 });
+
+test('P3 preview detects source and manifest replacement during inspection before recording', async t => {
+  const ctx = await setupScratchMigration(t, 'preview-source-change');
+  ctx.deps.classify = async () => {
+    fs.appendFileSync(path.join(ctx.sourceDir, 'bridge.mjs'), '\n');
+    buildManifest(ctx.sourceDir, ctx.deployDir);
+    return {version:1, items:[], counts:{}, blocking:false};
+  };
+  const before = fs.readdirSync(ctx.s.evidence).sort();
+  await assert.rejects(ctx.migration.migrationPreview(ctx.s, ctx.deps), {code:'REVIEWED_SOURCE_CHANGED'});
+  assert.equal(ctx.getStepCalls(), 0);
+  assert.deepEqual(fs.readdirSync(ctx.s.evidence).sort(), before);
+});
