@@ -124,9 +124,9 @@ const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd
 const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),startupLog));
 await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log:startupLog});
 const acpFrame=message=>JSON.stringify(message).replaceAll('\u2028','\\u2028').replaceAll('\u2029','\\u2029')+'\n';
-const send=(ctx,message,callback)=>{
- const unanswered=ctx.requests?.unanswered;
- if((ctx!==currentSession||ctx.retired)&&!(staleReply(message)&&unanswered?.has(message.id))){callback?.(Error('STALE_SESSION'));return;}
+const send=(ctx,message,callback,request)=>{
+ const unanswered=ctx.requests?.byId;
+ if((ctx!==currentSession||ctx.retired)&&!(staleReply(message)&&request!==undefined&&unanswered?.get(message.id)===request)){callback?.(Error('STALE_SESSION'));return;}
  if(message.method===undefined&&unanswered?.delete(message.id))ctx.requests.held?.get(message.id)?.answered();
  if(message.id===ctx.nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))ctx.nativeTextPromptId=null;
  process.stdout.write(acpFrame(message),callback);
@@ -570,7 +570,7 @@ const makeManaged=()=>directory&&managedRuntime?new ManagedBridge({directory,run
 function makeSession(sessionId,managed=makeManaged()){
  const ctx={
   sessionId,managed,retired:false,bound:false,managedPolling:false,managedOpening:false,freshCommands:false,
-  sessionWork:Promise.resolve(),requests:{pending:null,unanswered:new Set()},
+  sessionWork:Promise.resolve(),requests:{pending:null},
   nativeTextPromptId:null,permissionReplies:new Map(),deferredTools:new Map(),
   childReader:new SubagentReader(),normalizer:new Normalizer(),version:0,readerTasks:new Map(),
   localOutputs:new Map(),localOutputSent:new Set(),sentTools:new Set(),outputs:new Map(),inputs:new Map(),messageIds:new Map(),exitPlans:new Map(),
@@ -824,8 +824,8 @@ async function fastCancel(message){
   announceMcpWait(ctx,'停止');
   await ctx.activity?.cancel();
   if(ctx.retired)return;
-  if(ctx.requests.unanswered.has(message.id))result(ctx,message.id,{});
- }catch(e){if(ctx.retired)return;log('cancel-error',{error:String(e)});if(ctx.requests.unanswered.has(message.id))send(ctx,{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
+  if(message.id!==undefined&&ctx.requests.byId.get(message.id)===message)result(ctx,message.id,{});
+ }catch(e){if(ctx.retired)return;log('cancel-error',{error:String(e)});if(message.id!==undefined&&ctx.requests.byId.get(message.id)===message)send(ctx,{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
 }
 function openSessionContext(ctx,sid,fresh){
  ctx=promptRun(ctx);
@@ -843,7 +843,7 @@ function openSessionContext(ctx,sid,fresh){
 function dispatchSessionRequest(ctx,m,p,receivedCancelEpoch){
  const lane=ctx.requests,previous=lane.pending;
  const {promise:hostWait,resolve:allowHostWait}=Promise.withResolvers();
- if(m.id!==undefined)lane.unanswered.add(m.id);
+ if(m.id!==undefined)(lane.byId??=new Map()).set(m.id,m);
  const run=()=>handleSessionRequest(promptRun(ctx),m,p,receivedCancelEpoch,allowHostWait);
  const task=(previous?previous.then(run):run()).then(()=>answerStale(ctx,lane,m)).catch(error=>exitOnError(error,'request-dispatch'));
  const settled=task.finally(()=>{acceptedRequests.delete(settled);if(lane.pending===settled)lane.pending=null;});
@@ -854,30 +854,32 @@ function dispatchSessionRequest(ctx,m,p,receivedCancelEpoch){
 }
 function answerStale(ctx,lane,m){
  const latest=promptRun(ctx);
- if(lane.held?.has(m.id))return;
- if((latest.retired||ctx.retired)&&lane.unanswered.has(m.id))send(latest,staleAnswer(m.id));
- lane.unanswered.delete(m.id);
+ if(m.id===undefined||lane.byId.get(m.id)!==m||lane.held?.has(m.id))return;
+ if(latest.retired||ctx.retired)send(latest,staleAnswer(m.id),undefined,m);
+ lane.byId.delete(m.id);
 }
-function oweAnswer(ctx,id,release){
+function oweAnswer(ctx,request,release){
+ const id=request.id;
  const lane=ctx.requests,{promise,resolve}=Promise.withResolvers();
- const record={owner:ctx,release,answered(){if(lane.held.get(id)===record)lane.held.delete(id);clearTimeout(record.timer);resolve();},retire(){if(lane.unanswered.has(id))send(ctx,staleAnswer(id));record.answered();}};
+ const record={owner:ctx,release,answered(){if(lane.held.get(id)===record)lane.held.delete(id);clearTimeout(record.timer);resolve();},retire(){if(lane.byId.get(id)===request)send(ctx,staleAnswer(id),undefined,request);record.answered();}};
  (lane.held??=new Map()).set(id,record);
  const settled=promise.finally(()=>acceptedRequests.delete(settled));
  acceptedRequests.add(settled);
  return record;
 }
-function holdAnswer(ctx,id){
+function holdAnswer(ctx,request){
+ const id=request.id;
  const activity=ctx.activity;
- if(!ctx.requests.unanswered.has(id))return;
- const record=oweAnswer(ctx,id,()=>{if(activity.release?.(id)===false)result(ctx,id,{stopReason:'cancelled'});});
+ if(id===undefined||ctx.requests.byId.get(id)!==request)return;
+ const record=oweAnswer(ctx,request,()=>{if(activity.release?.(id)===false)result(ctx,id,{stopReason:'cancelled'});});
  if(transportClosed)record.release();
 }
 function acceptCancel(message){
  const ctx=currentSession,lane=ctx.requests,id=message.id,limit=ctx.activity?.stopTimeoutMs;
  if(id===undefined){void fastCancel(message);return;}
- lane.unanswered.add(id);
- const record=oweAnswer(ctx,id,()=>{if(limit!==undefined)record.timer=setTimeout(record.retire,limit);});
- void fastCancel(message).then(()=>{if(ctx.retired)record.retire();lane.unanswered.delete(id);record.answered();});
+ (lane.byId??=new Map()).set(id,message);
+ const record=oweAnswer(ctx,message,()=>{if(limit!==undefined)record.timer=setTimeout(record.retire,limit);});
+ void fastCancel(message).then(()=>{if(ctx.retired)record.retire();record.answered();});
 }
 const acceptedRequests=new Set();
 async function settleAcceptedRequests(){
@@ -993,7 +995,7 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
        if(!attachmentPaths.length&&!body.trim()){result(ctx,m.id,{stopReason:'end_turn'});return;}
       }catch(error){ctx=promptRun(ctx);text(ctx,'image-error-'+randomUUID(),'图片未发送：'+error.message);result(ctx,m.id,{stopReason:'end_turn'});return;}
      }
-     throwIfCancelled(signal);if(ctx.retired)return;const notice=forwardNotice(body);if(notice)text(ctx,'command-forward-'+randomUUID(),notice);const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);ctx.activity.open(m.id,entries);holdAnswer(ctx,m.id);
+     throwIfCancelled(signal);if(ctx.retired)return;const notice=forwardNotice(body);if(notice)text(ctx,'command-forward-'+randomUUID(),notice);const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);ctx.activity.open(m.id,entries);holdAnswer(ctx,m);
     }
    }
    else if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Unsupported ACP method'}});

@@ -178,25 +178,28 @@ test('R5-6 same-session cancel is acknowledged first, then the held load, then t
 
 test('R5 writer admits only one fixed stale reply for an unanswered request of a retired context',async()=>{
  const writes=[];
- const lane={pending:null,unanswered:new Set([7,8])};
- const active={sessionId:'B',retired:false,requests:{pending:null,unanswered:new Set([9])}};
+ const request={id:7};
+ const lane={pending:null,byId:new Map([[7,request],[8,{id:8}]])};
+ const active={sessionId:'B',retired:false,requests:{pending:null,byId:new Map([[9,{id:9}]])}};
  const retired={sessionId:'A',retired:true,requests:lane};
- const sandbox={currentSession:active,active,retired,stale,acpFrame:JSON.stringify,log(){},acpSummary:value=>value,
+ const sandbox={currentSession:active,active,retired,request,stale,assert,writes,acpFrame:JSON.stringify,log(){},acpSummary:value=>value,
   process:{stdout:{write(value,callback){writes.push(JSON.parse(value));callback?.();}}}};
  const late=vm.runInNewContext(writer+`
   send(retired,{jsonrpc:'2.0',id:7,result:{}});
   send(retired,{jsonrpc:'2.0',method:'session/update',params:{sessionId:'A'}});
-  send(retired,{...stale(7),params:{sessionId:'A'}});
-  send(retired,stale(7));
-  send(retired,stale(7));
+  send(retired,{...stale(7),params:{sessionId:'A'}},undefined,request);
+  send(retired,stale(7),undefined,{id:7});
+  assert.equal(writes.length,0);
+  send(retired,stale(7),undefined,request);
+  send(retired,stale(7),undefined,request);
   send(retired,stale(9));
   send(active,{jsonrpc:'2.0',id:9,result:{}});
   displayNotice(retired,'old','OLD');
  `,sandbox);
  await assert.rejects(late,/STALE_SESSION/);
  assert.deepEqual(writes,[stale(7),{jsonrpc:'2.0',id:9,result:{}}]);
- assert.deepEqual([...lane.unanswered],[8]);
- assert.deepEqual([...active.requests.unanswered],[]);
+ assert.deepEqual([...lane.byId.keys()],[8]);
+ assert.deepEqual([...active.requests.byId.keys()],[]);
 });
 
 test('R5 adopting load projection extras reads the model from the live context, not the local view',async()=>{

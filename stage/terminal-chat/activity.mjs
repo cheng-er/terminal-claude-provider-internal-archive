@@ -109,6 +109,13 @@ export class Activity{
  }
  startExternal(value){this.external=value;this.lifecycle({turnId:value.id,state:'started'});}
  hook(event){
+  const released=this.released;
+  if(!this.closed&&released&&['Stop','StopFailure'].includes(event.hook_event_name)&&
+     (!event.turn_id||!released.hookTurnId||event.turn_id===released.hookTurnId)&&
+     this.queue.state.entries.some(e=>released.entries.includes(e.id)&&e.state==='delivered')){
+   this.released=null;
+   this.queue.closeCards?.(released.entries);
+  }
   const current=this.active??this.external;
   if(['Stop','StopFailure'].includes(event.hook_event_name)&&event.turn_id&&current?.hookTurnId&&event.turn_id!==current.hookTurnId)return;
   if(event.hook_event_name==='UserPromptSubmit'&&this.active)this.active.hookTurnId=event.turn_id;
