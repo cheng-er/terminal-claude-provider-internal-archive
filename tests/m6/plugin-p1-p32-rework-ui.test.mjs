@@ -35,3 +35,38 @@ test('failing overview and cleanup alone do not hide available settings or repor
  try{assert.ok(!texts(tree).includes(notice),JSON.stringify(calls));assert.ok(calls.includes('settings.runtime.read'));assert.deepEqual(calls.filter(name=>/\.(?:write|reset|apply|archive)$/.test(name)),[]);}
  finally{await renderer.act(async()=>tree.unmount());}
 });
+
+async function settingsCase(failure){
+ const calls=[],now=new Date().toISOString();
+ const diagnostics={expectedRevision:'fixture',pending:{status:'ready',error:null,issues:[]},active:{status:'applied',revision:'fixture'},diagnostics:[],generatedAt:now};
+ const overview={status:'attention',reasons:['PASEO_UNTESTED'],service:{running:true,since:null},plugin:{commit:null,installedAt:null},paseo:{version:'0.18.0',tested:false},claude:{version:null,usable:true},sessions:{running:0},checkedAt:0};
+ const invoke=async name=>{calls.push(name);if(name===failure)throw Error('Unknown RPC method: '+name);
+   if(name==='overview')return overview;
+   if(name==='settings.runtime.read')return {status:'ready',revision:'fixture',values:{hiddenTerminal:true}};
+   if(name==='settings.runtime.diagnostics')return diagnostics;
+   if(name==='settings.runtime.candidates')return {status:'ok',candidates:[{field:'claudePath',value:'fixture-claude',source:'path',exists:true}],generatedAt:now};
+   throw Error('Unknown RPC method: '+name);
+ };
+ const tree=await mount(invoke);
+ const button=tree.root.findAllByType('Pressable').find(node=>node.findAllByType('Text').some(child=>child.children.includes('设置')));
+ assert.ok(button,'settings tab');await renderer.act(async()=>{button.props.onPress();});
+ return {tree,calls};
+}
+
+test('missing candidates retains successful applied diagnosis and explains candidate failure',async()=>{
+ const {tree,calls}=await settingsCase('settings.runtime.candidates');
+ try{const text=texts(tree);assert.ok(text.includes('当前设置已生效'),JSON.stringify(text));assert.ok(text.includes('自动查找失败，请手动填写。'));assert.deepEqual(calls.filter(name=>/\.(?:write|reset|apply|archive)$/.test(name)),[]);}
+ finally{await renderer.act(async()=>tree.unmount());}
+});
+
+test('missing diagnostics leaves successful candidates and marks only diagnosis unavailable',async()=>{
+ const {tree,calls}=await settingsCase('settings.runtime.diagnostics');
+ try{const text=texts(tree);assert.ok(text.includes('fixture-claude'),JSON.stringify(text));assert.ok(text.includes('读取设置诊断失败，请重试。'));assert.deepEqual(calls.filter(name=>/\.(?:write|reset|apply|archive)$/.test(name)),[]);}
+ finally{await renderer.act(async()=>tree.unmount());}
+});
+
+test('missing saved settings does not suppress successful read-only diagnostics',async()=>{
+ const {tree,calls}=await settingsCase('settings.runtime.read');
+ try{assert.ok(texts(tree).includes('生效状态'),JSON.stringify(texts(tree)));assert.ok(calls.includes('settings.runtime.diagnostics'));assert.deepEqual(calls.filter(name=>/\.(?:write|reset|apply|archive)$/.test(name)),[]);}
+ finally{await renderer.act(async()=>tree.unmount());}
+});
