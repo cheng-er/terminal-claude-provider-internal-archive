@@ -2,10 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import {encode, preflight, preview, apply, verify, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from './engine.mjs';
-import {sha} from './platform.mjs';
+import {encode, preflight, preview, apply, verify, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from '../../deploy/engine.mjs';
+import {sha} from '../../deploy/platform.mjs';
 import {pathToFileURL} from 'node:url';
-import {ownRoot, repo} from './test-support.mjs';
+import {ownRoot, repo} from '../../deploy/test-support.mjs';
 
 function setup(t) {
   const root = ownRoot(t);
@@ -64,7 +64,6 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
   fs.writeFileSync(managed, JSON.stringify({state:'close-timeout', acpSessionId:'terminal-test', agentId:'agent-test'}));
   fs.writeFileSync(agent, JSON.stringify({id:'agent-test', archivedAt:'2026-01-01T00:00:00Z'}));
   let lockedReads = 0;
-  options.registryDir = registryDir;
   options.readIdentity = () => {
     if (fs.existsSync(path.join(s.evidence, 'migration.lock'))) lockedReads++;
     return entry.installIdentity;
