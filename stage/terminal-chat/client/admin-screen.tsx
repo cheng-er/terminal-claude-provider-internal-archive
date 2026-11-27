@@ -2,6 +2,8 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {Image, Pressable, ScrollView, Text, View} from "react-native";
 import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {Modal} from "@getpaseo/plugin/client/ui";
+import {cleanupPreviewRpc} from "../shared/cleanup-contract";
+import CleanupTab, {type CleanupData, type CleanupBlocked} from "./cleanup-tab";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {headerIcon} from "./admin-icon";
 import SessionsTab from "./sessions-tab";
@@ -10,6 +12,8 @@ import VersionsTab from "./versions-tab";
 
 type PageProps = PluginSurfaceProps & {
   data: OverviewData | null;
+  cleanup: CleanupData | null;
+  cleanupBusy: boolean;
   busy: boolean;
   reload: () => void;
   now: number;
@@ -74,7 +78,7 @@ function OverviewWarning({data, theme, onSwitchTab}: Pick<PageProps, "data" | "t
   </View>;
 }
 
-function Overview({data, theme, layout, reload, busy, now, onSwitchTab}: PageProps) {
+function Overview({data, cleanup, cleanupBusy, theme, layout, reload, busy, now, onSwitchTab}: PageProps) {
   const {foreground, foregroundMuted, border, surface1} = theme.colors;
   const card = {borderWidth: 1, borderColor: border, backgroundColor: surface1, borderRadius: 12, padding: 16, gap: 6};
   const status = data?.status;
@@ -89,6 +93,7 @@ function Overview({data, theme, layout, reload, busy, now, onSwitchTab}: PagePro
   const service = data?.service;
   const entries = [
     ["正在运行", data?.sessions.running == null ? "—" : data.sessions.running + " 个会话", data && data.sessions.running === null ? "读取失败" : ""],
+    ["待清理", cleanupBusy || !cleanup ? "—" : cleanup.cleanableCount + " 项", !cleanupBusy && !cleanup ? "读取失败" : ""],
     ["Paseo", data?.paseo.version ?? "—", data ? (data.paseo.version === null ? "版本读取失败" : data.paseo.tested ? "已测试过" : "还没测试过") : ""],
     ["Claude", data?.claude.version ?? "—", data ? (data.claude.version === null ? "版本读取失败" : data.claude.usable ? "可以使用" : "用不了") : ""],
   ];
@@ -103,6 +108,7 @@ function Overview({data, theme, layout, reload, busy, now, onSwitchTab}: PagePro
       {entries.map(([title, value, hint]) => <View key={title} style={{...card, flex: 1}}>
         <Text style={{color: foregroundMuted}}>{title}</Text><Text style={{color: foreground, fontSize: 24, fontWeight: "600"}}>{value}</Text>
         {hint ? <Text style={{color: foregroundMuted, fontSize: 12}}>{hint}</Text> : null}
+        {title === "待清理" && !cleanupBusy && cleanup && cleanup.cleanableCount > 0 ? <Pressable accessibilityRole="button" onPress={() => onSwitchTab("cleanup")}><Text style={{color: "#20744A"}}>去清理 →</Text></Pressable> : null}
       </View>)}
     </View>
     <Text style={{color: foreground, fontSize: 16, fontWeight: "600"}}>运行情况</Text>
@@ -121,6 +127,7 @@ function Overview({data, theme, layout, reload, busy, now, onSwitchTab}: PagePro
 const tabs = [
   {id: "overview", title: "概览", Component: Overview},
   {id: "sessions", title: "会话", Component: SessionsTab},
+  {id: "cleanup", title: "清理", Component: CleanupTab},
   {id: "settings", title: "设置", Component: SettingsScreen},
   {id: "versions", title: "版本与备份", Component: VersionsTab},
 ];
@@ -133,6 +140,28 @@ export default function AdminScreen(props: PluginSurfaceProps) {
   }, []);
   const [data, setData] = useState<OverviewData | null>(null);
   const [busy, setBusy] = useState(true);
+  const [cleanup, setCleanup] = useState<CleanupData | null>(null);
+  const [cleanupBusy, setCleanupBusy] = useState(true);
+  const [applying, setApplying] = useState(false);
+  const pendingCleanup = useRef(false);
+  const [cleanupMessage, setCleanupMessage] = useState("");
+  const [cleanupSkipped, setCleanupSkipped] = useState<CleanupBlocked[]>([]);
+  const cleanupRequest = useRef(0);
+  const preview = useRpc(cleanupPreviewRpc);
+  const refreshCleanup = useCallback(async (refresh: boolean) => {
+    const id = ++cleanupRequest.current;
+    setCleanupBusy(true);
+    try {
+      const model = await preview(refresh ? {refresh:true} : {});
+      if (id === cleanupRequest.current) setCleanup("groups" in model ? model : null);
+      return "groups" in model ? model : null;
+    } catch {
+      if (id === cleanupRequest.current) setCleanup(null);
+      return null;
+    } finally {
+      if (id === cleanupRequest.current) setCleanupBusy(false);
+    }
+  }, [preview]);
   const [now, setNow] = useState(Date.now);
   const request = useRef(0);
   const read = useRpc(overviewRpc);
@@ -148,11 +177,13 @@ export default function AdminScreen(props: PluginSurfaceProps) {
       if (id === request.current) {setBusy(false); setNow(Date.now());}
     }
   }, [read]);
+  const reloadAll = useCallback(() => {void reload(); void refreshCleanup(true);}, [reload, refreshCleanup]);
   useEffect(() => {
     void reload();
+    void refreshCleanup(false);
     const timer = setInterval(() => setNow(Date.now()), 60000);
-    return () => {request.current++; clearInterval(timer);};
-  }, [reload]);
+    return () => {request.current++; cleanupRequest.current++; clearInterval(timer);};
+  }, [reload, refreshCleanup]);
   const {Component} = tabs.find(item => item.id === active) ?? tabs[0];
   const status = data?.status ?? "unavailable";
   return <ScrollView style={{flex:1, backgroundColor:theme.colors.surface0}} contentContainerStyle={{maxWidth: 920, width: "100%", padding: layout.compact ? 16 : 32, gap: 22}}>
@@ -166,10 +197,10 @@ export default function AdminScreen(props: PluginSurfaceProps) {
     <View accessibilityRole="tablist" style={{flexDirection:"row", gap:4, borderBottomWidth:1, borderColor:theme.colors.border}}>
       {tabs.map(({id,title}) => <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:active===id}} onPress={() => onSwitchTab(id)}
         style={{paddingHorizontal:16, paddingVertical:9, borderBottomWidth:2, borderColor:active===id ? theme.colors.foreground : "transparent"}}>
-        <Text style={{color:active===id ? theme.colors.foreground : theme.colors.foregroundMuted}}>{title}</Text>
+        <Text style={{color:active===id ? theme.colors.foreground : theme.colors.foregroundMuted}}>{id === "cleanup" && !cleanupBusy && cleanup && cleanup.cleanableCount > 0 ? <>{title}<Text style={{backgroundColor:theme.colors.foreground, color:theme.colors.surface0, borderRadius:9, fontSize:11}}> {cleanup.cleanableCount} </Text></> : title}</Text>
       </Pressable>)}
     </View>
-    <Component {...props} data={data} now={now} busy={busy} reload={reload}
+    <Component {...props} data={data} cleanup={cleanup} cleanupBusy={cleanupBusy} refreshCleanup={refreshCleanup} applying={applying} setApplying={setApplying} pending={pendingCleanup} message={cleanupMessage} setMessage={setCleanupMessage} skipped={cleanupSkipped} setSkipped={setCleanupSkipped} now={now} busy={busy} reload={reloadAll}
       onSwitchTab={onSwitchTab} hasCleanupTab={tabs.some(item => item.id === "cleanup")}/>
   </ScrollView>;
 }

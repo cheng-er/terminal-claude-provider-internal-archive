@@ -80,6 +80,7 @@ function readService(trusted, now) {
     if (!Number.isSafeInteger(value.pid) || value.pid <= 0 || !value.token || typeof value.token !== 'string' ||
         !Number.isFinite(since) || since < 0 || since > now || stat.mtimeMs <= now - 15000) return unknown;
     process.kill(value.pid,0);
+    if (value.tool === "plugin-cleanup") return {running:false,since:null};
     return {running:true,since};
   } catch (error) {
     if (error?.code === 'ENOENT') {

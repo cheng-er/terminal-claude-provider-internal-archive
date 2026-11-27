@@ -13,6 +13,7 @@ import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
 import {registerAdminReadings} from './server/admin-readings.mjs';
 import {registerSessionsReadModel} from './server/sessions-read-model.ts';
 import {registerSessionsActions} from './server/sessions-actions.ts';
+import {registerCleanupReadingsAndActions} from './server/cleanup-service.mjs';
 import {registerVersionsReadModel} from './server/versions-read-model.mjs';
 import {overviewSchema} from './shared/admin-contract.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
@@ -115,6 +116,7 @@ export default function contribute(server) {
   registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
   registerSessionsReadModel(server, resolveTrustedRuntime);
   registerSessionsActions(server, resolveTrustedRuntime);
+  registerCleanupReadingsAndActions(server, resolveTrustedRuntime);
   registerVersionsReadModel(server, resolveTrustedRuntime);
   server.registerProvider(registerAdminReadings(server, resolveTrustedRuntime, {
     id: 'terminal-claude',
