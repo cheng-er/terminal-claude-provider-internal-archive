@@ -261,7 +261,11 @@ export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, opti
       entry.installIdentity.paseoExe.sha256 === identity.paseoExe.sha256 &&
       entry.installIdentity.appAsar.sha256 === identity.appAsar.sha256
   );
-  if (!match) fail('REVIEWED_HOST_UNKNOWN');
+  if (!match) {
+    const detailed = options.readIdentity ? identity : readInstallIdentity(target, {includeFileVersion: true});
+    if (entries.some(entry => entry.version === detailed.paseoExe?.fileVersion)) fail('REVIEWED_HOST_BUILD_MISMATCH');
+    fail('REVIEWED_HOST_UNKNOWN');
+  }
 
   const relocatedCli = relocateReviewedCli(match.cli, target, rehearsalRoot);
   const entry = structuredClone(match);
