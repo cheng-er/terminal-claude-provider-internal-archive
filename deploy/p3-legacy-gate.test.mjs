@@ -76,10 +76,18 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
     return entry.installIdentity;
   };
   fs.unlinkSync(path.join(s.evidence, 'transaction.json'));
+  const originalManaged = fs.readFileSync(managed);
   const fresh = await resolveCloseTimeout(s, options);
   await resolveCloseTimeout(s, {...options, apply:true, reviewHash:fresh.reviewHash});
   lockedReads = 0;
   const rollbackPreview = await rollbackCloseTimeout(s, options);
   assert.equal(rollbackPreview.dryRun, true);
   assert.ok(lockedReads > 0);
+  const afterApply = tree(root);
+  options.readIdentity = () => ({productVersion:'0.18.0', paseoExe:{sha256:'a'.repeat(64)}, appAsar:{sha256:'b'.repeat(64)}});
+  await assert.rejects(rollbackCloseTimeout(s, {...options, apply:true, reviewHash:rollbackPreview.reviewHash}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.deepEqual(tree(root), afterApply);
+  options.readIdentity = () => entry.installIdentity;
+  await rollbackCloseTimeout(s, {...options, apply:true, reviewHash:rollbackPreview.reviewHash});
+  assert.deepEqual(fs.readFileSync(managed), originalManaged);
 });
