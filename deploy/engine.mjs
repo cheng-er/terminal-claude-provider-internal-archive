@@ -145,6 +145,10 @@ export function cliCheck(s,o={}){
   if(p?.version!==1||p.program!==cli.program||!equal(p.prefixArgs,cli.args)||p.cliVersion!==version||p.files?.length!==3)fail('CLI_PIN_INVALID');
   for(const [name,file]of Object.entries({observer:'native-cli-admission.mjs',runGuard:'native-run-guard.mjs',lease:'terminal-lease.mjs'}))if(hash(bytes(path.join(s.source,file)))!==(name==='observer'?p.observerSha256:p.adapterSha256?.[name]))fail('CLI_PIN_LOCAL_CHANGED');
   if(!equal(cli,entry.cli))fail('CLI_PIN_REVIEW_CHANGED');
+  const runner=path.join(s.paseoInstallRoot,'resources','app.asar.unpacked','dist','daemon','node-entrypoint-runner.js');
+  noLinks(runner);
+  const pinned=p.files.find(file=>canonicalPath(file.path)===canonicalPath(runner));
+  if(!pinned||hash(bytes(runner))!==pinned.sha256)fail('CLI_PIN_FILE_CHANGED');
   return cli;
 }
 function ownedSettings(s,settings,command,mode){

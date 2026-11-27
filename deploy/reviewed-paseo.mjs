@@ -157,7 +157,8 @@ export function validateRegistryEntry(entry, expectedVersion) {
   const baseRoot = path.dirname(cli.program);
   const exePin = pin.files.find(file => canonicalPath(file.path) === canonicalPath(path.join(baseRoot, 'Paseo.exe')));
   const asarPin = pin.files.find(file => canonicalPath(file.path) === canonicalPath(path.join(baseRoot, 'resources', 'app.asar')));
-  if (!exePin || exePin.sha256 !== identity.paseoExe.sha256 || !asarPin || asarPin.sha256 !== identity.appAsar.sha256) {
+  const runnerPin = pin.files.find(file => canonicalPath(file.path) === canonicalPath(path.join(baseRoot, 'resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js')));
+  if (!exePin || exePin.sha256 !== identity.paseoExe.sha256 || !asarPin || asarPin.sha256 !== identity.appAsar.sha256 || !runnerPin) {
     invalid();
   }
   if (!isObject(pin.methods) || !REQUIRED_METHODS.every(name => isHex64(pin.methods[name]))) invalid();
