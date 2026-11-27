@@ -30,7 +30,7 @@ test('missing host Modal.Content leaves help and navigation readable', () => {
   let open = false;
   const {OverviewWarningHelp} = load('client/admin-screen.tsx', {
     react: {useState: () => [open, value => {open = value;}]},
-    'react/jsx-runtime': {jsx:element, jsxs:element},
+    'react/jsx-runtime': {jsx:element, jsxs:element, Fragment:'Fragment'},
     'react-native': {Pressable:'Pressable', Text:'Text', View:'View'},
     '@getpaseo/plugin/client': {}, '@getpaseo/plugin/client/ui': {Modal:()=>null},
     '../shared/admin-contract': {}, '../shared/cleanup-contract': {}, './admin-icon': {}, './settings-screen': {},
@@ -50,7 +50,7 @@ test('rejected clipboard keeps selectable recovery steps and reports failure', a
   let status='idle';
   const {default:VersionsTab} = load('client/versions-tab.tsx', {
     react: {useState: initial => initial === null ? [null,()=>{}] : [status,value=>{status=value;}], useEffect(){}},
-    'react/jsx-runtime': {jsx:element, jsxs:element},
+    'react/jsx-runtime': {jsx:element, jsxs:element, Fragment:'Fragment'},
     'react-native': {Pressable:'Pressable',Text:'Text',View:'View'},
     '@getpaseo/plugin/client': {useRpc:()=>()=>{}},
     '@getpaseo/plugin/client/ui': {copyText:async()=>{throw Error('denied');}},
