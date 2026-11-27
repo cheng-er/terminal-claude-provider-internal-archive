@@ -14,8 +14,9 @@ function RpcProbe({children}: {children: ReactNode}) {
   try {
     if (typeof defineRpc !== "function" || typeof defineSettings !== "function" || typeof settingsRpc !== "function" ||
         typeof useRpc !== "function" || typeof useRpc(probeContract) !== "function") throw new RpcUnavailable();
-  } catch {
-    throw new RpcUnavailable();
+  } catch (error) {
+    if (error instanceof RpcUnavailable || (error instanceof Error && /useRpc.*(?:context|plugin surface)/i.test(error.message))) throw new RpcUnavailable();
+    throw error;
   }
   return children;
 }
