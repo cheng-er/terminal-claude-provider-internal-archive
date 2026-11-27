@@ -42,6 +42,9 @@ export function s2({root,sources,cover,issue}) {
   const files=[];
   filesIn(path.join(root,plugin),plugin,name=>name.split('/').includes('node_modules'),files);
   const manifests=new Set(files.filter(file=>file.endsWith('/paseo-plugin.json')));
+  if(stage.has(qualification) && !manifests.has(plugin+'paseo-plugin.json')) {
+    issue(plugin+'paseo-plugin.json',null,'MISSING_PLUGIN_MANIFEST');
+  }
   for(const file of manifests){
     const target=path.join(root,file);
     if(!fs.existsSync(target))continue;
