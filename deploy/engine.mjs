@@ -178,21 +178,67 @@ function maintenanceIdentity(s,o={},recovery=false,expected=null){
   if(expected&&cli!==expected.cli)fail('REVIEWED_CLI_CHANGED');
   return {host,source,cli};
 }
+function maintenanceLocked(){
+  throw Object.assign(Error('MIGRATION_LOCKED'),{code:'MIGRATION_LOCKED',next:'保留 migration.lock 和事务证据，核对锁主人的 PID 与 CreationDate。活进程先正常退出；身份无法核实时交主会话审查，勿手动删锁或按超时推定。'});
+}
+function readMaintenanceLock(file){
+  try{noLinks(file);return bytes(file);}catch{return maintenanceLocked();}
+}
+function maintenanceLockTime(value){
+  if(typeof value!=='string')return null;
+  const timestamp=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.(\d+))?(?:Z|[+-]\d\d:\d\d)$/i.exec(value);
+  const millis=Date.parse(value);
+  if(!timestamp||!Number.isFinite(millis))return null;
+  return String(millis)+'/'+(timestamp[1]??'').slice(3).replace(/0+$/,'');
+}
+function maintenanceRecovery(file,raw,o){
+  let prior;
+  try{prior=json(raw);}catch{return maintenanceLocked();}
+  if(!Number.isSafeInteger(prior?.pid)||prior.pid<=0||typeof prior.token!=='string'||
+     !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(prior.token))maintenanceLocked();
+  const originalTime=maintenanceLockTime(prior.createdAt);
+  if(originalTime===null)maintenanceLocked();
+  let current;
+  try{current=(o.boundaries?.processIdentity??processIdentity)(prior.pid);}catch{return maintenanceLocked();}
+  if(current!==null){
+    const currentTime=maintenanceLockTime(current?.createdAt);
+    if(current?.pid!==prior.pid||currentTime===null||currentTime===originalTime)maintenanceLocked();
+  }
+  return {ok:true,lock:path.basename(file),pid:prior.pid,createdAt:prior.createdAt,reason:current===null?'owner-dead':'pid-reused'};
+}
+function replaceMaintenanceLock(file,raw,data){
+  const claim=file+'.recover';
+  try{fs.mkdirSync(claim);}catch(error){if(error.code==='EEXIST')maintenanceLocked();throw error;}
+  try{
+    if(!readMaintenanceLock(file)?.equals(raw))maintenanceLocked();
+    atomic(file,data,hash(raw));
+  }finally{fs.rmdirSync(claim);}
+}
 async function withLegacyMaintenance(s,o,run,recovery=false,expected=null){
   validate(s,o);
   const initial=maintenanceIdentity(s,o,recovery,expected);
+  const file=path.join(s.evidence,'migration.lock');
+  const raw=readMaintenanceLock(file);
+  const recovered=raw?maintenanceRecovery(file,raw,o):null;
   const identity=requireToolIdentity(o,{commandDigest:false});
-  noLinks(s.evidence);fs.mkdirSync(s.evidence,{recursive:true});
-  const file=path.join(s.evidence,'migration.lock'),row={pid:identity.pid,createdAt:identity.createdAt,token:randomUUID()};
-  noLinks(file);let fd;
-  try{fd=fs.openSync(file,'wx');}catch(error){if(error.code==='EEXIST')fail('MIGRATION_LOCKED');throw error;}
-  try{fs.writeFileSync(fd,JSON.stringify(row));}catch(error){fs.closeSync(fd);fs.unlinkSync(file);throw error;}
-  fs.closeSync(fd);
+  const data=Buffer.from(JSON.stringify({pid:identity.pid,createdAt:identity.createdAt,token:randomUUID()}));
   const guard=()=>maintenanceIdentity(s,o,recovery,initial);
-  try{guard();return await run(guard,initial);}
-  finally{
-    const current=json(bytes(file));
-    if(current.pid!==row.pid||current.createdAt!==row.createdAt||current.token!==row.token)fail('MIGRATION_LOCKED');
+  if(recovered){
+    guard();
+    replaceMaintenanceLock(file,raw,data);
+  }else{
+    fs.mkdirSync(s.evidence,{recursive:true});
+    let fd;
+    try{fd=fs.openSync(file,'wx');}catch(error){if(error.code==='EEXIST')maintenanceLocked();throw error;}
+    try{fs.writeFileSync(fd,data);}catch(error){fs.closeSync(fd);fs.unlinkSync(file);throw error;}
+    fs.closeSync(fd);
+  }
+  try{
+    guard();
+    if(recovered)record(s,'migration-lock-recovery',recovered);
+    return await run(guard,initial);
+  }finally{
+    if(!readMaintenanceLock(file)?.equals(data))maintenanceLocked();
     fs.unlinkSync(file);
   }
 }
@@ -572,17 +618,19 @@ function plannedRecoveryCode(s){
 export function desiredProvider(s,r){return {command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:r.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};}
 function saveTx(s,t){record(s,'transaction',t);}
 function lockOptions(s,t,beforeAcquire=()=>{}){return {transactionId:t.transactionId,onAcquire:owner=>{beforeAcquire();t.locks??=[];t.locks.push({...owner,state:'prepared'});saveTx(s,t);},onRelease:owner=>{const row=t.locks.find(x=>x.tokenSha256===owner.tokenSha256);row.state='released';saveTx(s,t);}};}
+function lockRecoveryRefused(){
+  throw Object.assign(Error('LOCK_RECOVERY_REFUSED'),{code:'LOCK_RECOVERY_REFUSED',next:'保留 lock 和 transaction.json；按 PID/CreationDate/命令行核对所有权。活进程通过正常产品退出或 stop-request 收拢；身份不全交主会话审查，勿手删锁或按超时推定。'});
+}
 export async function recoverToolLock(s,o={},checkIdentity=()=>{}){
   const file=path.join(s.registry,'coordinator.lock'),raw=bytes(file);if(!raw)return false;noLinks(file);
-  const refuse=()=>{const e=Object.assign(Error('LOCK_RECOVERY_REFUSED'),{code:'LOCK_RECOVERY_REFUSED',next:'保留 lock 和 transaction.json；按 PID/CreationDate/命令行核对所有权。活进程通过正常产品退出或 stop-request 收拢；身份不全交主会话审查，勿手删锁或按超时推定。'});throw e;};
-  let row,t;try{row=json(raw);t=transaction(s);}catch{return refuse();}
-  if(row.tool!=='m6-d1'||typeof row.transactionId!=='string'||!Number.isSafeInteger(row.pid)||!row.createdAt||!row.commandSha256||typeof row.token!=='string'||row.tokenSha256!==sha(row.token)||row.transactionId!==t.transactionId||s.excludePids?.includes(row.pid))return refuse();
+  let row,t;try{row=json(raw);t=transaction(s);}catch{return lockRecoveryRefused();}
+  if(row.tool!=='m6-d1'||typeof row.transactionId!=='string'||!Number.isSafeInteger(row.pid)||!row.createdAt||!row.commandSha256||typeof row.token!=='string'||row.tokenSha256!==sha(row.token)||row.transactionId!==t.transactionId||s.excludePids?.includes(row.pid))return lockRecoveryRefused();
   const expected=t.locks?.find(x=>x.tool===row.tool&&x.transactionId===row.transactionId&&x.pid===row.pid&&x.createdAt===row.createdAt&&x.commandSha256===row.commandSha256&&x.tokenSha256===row.tokenSha256&&['prepared','recovery-prepared'].includes(x.state));
-  if(!expected)return refuse();let current;try{current=(o.boundaries?.processIdentity??processIdentity)(row.pid);}catch{return refuse();}
-  if(current&&(current.pid!==row.pid||!current.createdAt||!current.commandSha256||current.createdAt===row.createdAt))return refuse();
+  if(!expected)return lockRecoveryRefused();let current;try{current=(o.boundaries?.processIdentity??processIdentity)(row.pid);}catch{return lockRecoveryRefused();}
+  if(current&&(current.pid!==row.pid||!current.createdAt||!current.commandSha256||current.createdAt===row.createdAt))return lockRecoveryRefused();
   checkIdentity(t);
   expected.state='recovery-prepared';saveTx(s,t);
-  if(hash(bytes(file))!==hash(raw))return refuse();fs.unlinkSync(file);
+  if(hash(bytes(file))!==hash(raw))return lockRecoveryRefused();fs.unlinkSync(file);
   expected.state='recovered';expected.recoveryReason=current?'pid-reused':'pid-not-found';t.status='interrupted';saveTx(s,t);
   record(s,'lock-recovery',{ok:true,transactionId:t.transactionId,pid:row.pid,createdAt:row.createdAt,commandSha256:row.commandSha256,reason:expected.recoveryReason});return true;
 }
@@ -943,7 +991,19 @@ function inspectRollbackProgress(s,t,projection,{hashes:receipts,processExits}){
   return {remaining,state,done};
 }
 export async function rollback(s,o={}){
-  validate(s,o);const t=transaction(s),expected=legacyTransactionIdentity(s,o,t);
+  validate(s,o);
+  let t;
+  try{t=transaction(s);}catch(error){
+    if(error.code==='MISSING_TRANSACTION'){
+      const file=path.join(s.registry,'coordinator.lock');
+      let held;
+      try{noLinks(file);const raw=bytes(file);if(raw)held=json(raw);}catch{return lockRecoveryRefused();}
+      if(held!==undefined&&(held?.tool==='m6-d1'||!Number.isSafeInteger(held?.pid)||held.pid<=0||
+         typeof held.token!=='string'||!held.token||typeof held.startedAt!=='string'||!Number.isFinite(Date.parse(held.startedAt))))lockRecoveryRefused();
+    }
+    throw error;
+  }
+  const expected=legacyTransactionIdentity(s,o,t);
   return withLegacyMaintenance(s,o,(guard,identity)=>rollbackHeld(s,o,guard,identity),true,expected);
 }
 async function rollbackHeld(s,o,maintenanceGuard,identity){

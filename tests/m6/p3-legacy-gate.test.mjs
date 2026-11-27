@@ -6,9 +6,10 @@ import test from 'node:test';
 import {encode, preflight, preview, apply, verify, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {pathToFileURL} from 'node:url';
-import {copyDeployWithRegistry, fixedRegistryDir, ownRoot, repo} from '../../deploy/test-support.mjs';
+import {copyDeployWithRegistry, fixedRegistryDir, fixture, options as fixtureOptions, ownRoot, repo} from '../../deploy/test-support.mjs';
 import {migrationApply, migrationPreview} from '../../deploy/plugin-migration.mjs';
 import {migrationRollbackApply, migrationRollbackPreview} from '../../deploy/plugin-migration-rollback.mjs';
+import {rollbackJournalFile} from '../../deploy/plugin-migration-rollback-contract.mjs';
 import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
 import {resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
 
@@ -99,6 +100,90 @@ test('P3 legacy preflight preserves a stale lease if its journal lacks identity'
   await assert.rejects(preflight(s, options), {code:'REVIEWED_IDENTITY_REQUIRED'});
   assert.deepEqual(tree(root), before);
 });
+
+const lockOwner = {pid:55555, createdAt:'2026-01-01T00:00:00Z', token:'12ee5296-cb84-4661-a8eb-685648a2ecbe'};
+const selfIdentity = {pid:process.pid, createdAt:'2026-01-01T00:00:02Z'};
+const maintenanceLock = s => path.join(s.evidence, 'migration.lock');
+const hasRecoveryGuidance = code => error => error.code === code && typeof error.next === 'string' && error.next.length > 0;
+
+for (const [name, raw, ownerIdentity] of [
+  ['a live owner', encode(lockOwner), () => lockOwner],
+  ['a live owner reported at a different time precision', encode(lockOwner), () => ({...lockOwner, createdAt:'2026-01-01T00:00:00.0000000Z'})],
+  ['malformed JSON', Buffer.from('{'), () => null],
+  ['an incomplete record', encode({pid:lockOwner.pid, createdAt:lockOwner.createdAt}), () => null],
+  ['a malformed creation time', encode({...lockOwner, createdAt:'0'}), () => null],
+  ['an unproven owner identity', encode(lockOwner), () => ({pid:lockOwner.pid})],
+  ['an unavailable owner identity probe', encode(lockOwner), () => { throw Error('IDENTITY_PROBE_FAILED'); }]
+]) {
+  test('P3 legacy maintenance refuses lock recovery with ' + name + ' before writes', async t => {
+    const {root,s,options} = setupReviewed(t);
+    fs.writeFileSync(maintenanceLock(s), raw);
+    options.boundaries.processIdentity = pid => pid === process.pid ? selfIdentity : ownerIdentity();
+    const before = tree(root);
+    await assert.rejects(preview(s, options), hasRecoveryGuidance('MIGRATION_LOCKED'));
+    assert.deepEqual(tree(root), before);
+  });
+}
+
+test('P3 legacy rollback preserves a dead maintenance lock and journals when transaction identity is missing', async t => {
+  const {root,s,options} = setupReviewed(t);
+  fs.writeFileSync(maintenanceLock(s), encode(lockOwner));
+  fs.writeFileSync(rollbackJournalFile(s), encode({status:'prepared'}));
+  const probed = [];
+  options.boundaries.processIdentity = pid => { probed.push(pid); return pid === process.pid ? selfIdentity : null; };
+  const before = tree(root);
+  await assert.rejects(rollback(s, options), {code:'REVIEWED_IDENTITY_REQUIRED'});
+  assert.deepEqual(probed, []);
+  assert.deepEqual(tree(root), before);
+});
+
+test('P3 legacy maintenance rechecks host identity after probing a stale lock owner', async t => {
+  const {root,s,options} = setupReviewed(t);
+  fs.writeFileSync(maintenanceLock(s), encode(lockOwner));
+  options.boundaries.processIdentity = pid => {
+    if (pid === process.pid) return selfIdentity;
+    options.readIdentity = () => ({productVersion:'9.9.9', paseoExe:{sha256:'a'.repeat(64)}, appAsar:{sha256:'b'.repeat(64)}});
+    return null;
+  };
+  const before = tree(root);
+  await assert.rejects(preview(s, options), {code:'REVIEWED_HOST_CHANGED'});
+  assert.deepEqual(tree(root), before);
+});
+
+test('P3 legacy rollback refuses a corrupt coordinator lock without a transaction before writes', async t => {
+  const {root,s,options} = setupReviewed(t);
+  fs.unlinkSync(path.join(s.evidence, 'transaction.json'));
+  fs.writeFileSync(path.join(s.registry, 'coordinator.lock'), '{');
+  fs.writeFileSync(maintenanceLock(s), encode(lockOwner));
+  options.boundaries.processIdentity = pid => pid === process.pid ? selfIdentity : null;
+  const before = tree(root);
+  await assert.rejects(rollback(s, options), hasRecoveryGuidance('LOCK_RECOVERY_REFUSED'));
+  assert.deepEqual(tree(root), before);
+});
+
+for (const [reason, identity] of [
+  ['owner-dead', null],
+  ['pid-reused', {...lockOwner, createdAt:'2026-01-01T00:00:00.0000001Z'}]
+]) {
+  test('P3 legacy maintenance recovers an authenticated stale lock and records ' + reason, async t => {
+    const s = fixture(t);
+    const probed = [];
+    const options = {...fixtureOptions, boundaries:{...fixtureOptions.boundaries, processIdentity:pid => {
+      probed.push(pid);
+      return pid === process.pid ? selfIdentity : identity;
+    }}};
+    assert.equal((await preflight(s, options)).ok, true);
+    fs.writeFileSync(maintenanceLock(s), encode(lockOwner));
+    assert.equal((await preview(s, options)).dryRun, true);
+    assert.ok(probed.includes(lockOwner.pid));
+    assert.equal(fs.existsSync(maintenanceLock(s)), false);
+    const evidence = JSON.parse(fs.readFileSync(path.join(s.evidence, 'migration-lock-recovery.json')));
+    assert.equal(evidence.ok, true);
+    assert.equal(evidence.pid, lockOwner.pid);
+    assert.equal(evidence.createdAt, lockOwner.createdAt);
+    assert.equal(evidence.reason, reason);
+  });
+}
 
 function migrationSpec(s) {
   return {...s, operation:'update-plugin', stateRoot:s.state, commit:'a'.repeat(40), remote:'https://example.org/plugin.git',
