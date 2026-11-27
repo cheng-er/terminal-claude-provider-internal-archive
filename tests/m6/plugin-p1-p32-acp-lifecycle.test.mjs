@@ -9,7 +9,7 @@ import test from 'node:test';
 
 const depRoot=process.env.P32_PLUGIN_ROOT ?? path.resolve('deploy/plugin-p1');
 const req=createRequire(path.join(depRoot,'package.json'));
-const sdkVersion=req('@getpaseo/plugin/package.json').version;
+const sdkVersion=JSON.parse(fs.readFileSync(path.join(depRoot,'node_modules/@getpaseo/plugin/package.json'),'utf8')).version;
 const hostModules=new Map(['@getpaseo/plugin','zod','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider'].map(name=>[name,pathToFileURL(req.resolve(name)).href]));
 const hooks=registerHooks({resolve(name,ctx,next){
   if(hostModules.has(name))return {url:hostModules.get(name),shortCircuit:true};
