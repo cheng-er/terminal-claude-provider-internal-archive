@@ -1,0 +1,74 @@
+{
+  "version": "0.16.2",
+  "installIdentity": {
+    "paseoExe": {
+      "fileVersion": null,
+      "sha256": "79e254bafe680895d52dae0836847935059ed9ee3e73ab71fbb431e4d742d511"
+    },
+    "appAsar": {
+      "sha256": "b817b5c683e244237055f9d4309e81bfbf4b6ab6a88fd494a8c0ddba3d6ef7a3"
+    }
+  },
+  "cli": {
+    "program": "C:\\Synthetic Reviewed\\Paseo\\Paseo.exe",
+    "args": [
+      "--disable-warning=DEP0040",
+      "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+      "node-script",
+      "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js"
+    ],
+    "admissionPin": {
+      "version": 1,
+      "observerSha256": "8300776afbda8efeba27ac34f0aadb34dd4570403e9249f011c92bc848374f27",
+      "adapterSha256": {
+        "runGuard": "c64e0e0a65ea7cc55f151cc14dd8f8baec7179c4d1d9b44b56bda7bdc3bc28ea",
+        "lease": "7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e"
+      },
+      "program": "C:\\Synthetic Reviewed\\Paseo\\Paseo.exe",
+      "prefixArgs": [
+        "--disable-warning=DEP0040",
+        "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+        "node-script",
+        "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js"
+      ],
+      "clientModule": "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\client\\dist\\daemon-client.js",
+      "hostModule": "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\client\\dist\\node\\index.js",
+      "cliEntry": "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\index.js",
+      "cliClientModule": "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar\\node_modules\\@getpaseo\\cli\\dist\\utils\\client.js",
+      "factorySpecifier": "@getpaseo/client/node",
+      "files": [
+        {
+          "path": "C:\\Synthetic Reviewed\\Paseo\\Paseo.exe",
+          "sha256": "79e254bafe680895d52dae0836847935059ed9ee3e73ab71fbb431e4d742d511"
+        },
+        {
+          "path": "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar",
+          "sha256": "b817b5c683e244237055f9d4309e81bfbf4b6ab6a88fd494a8c0ddba3d6ef7a3"
+        },
+        {
+          "path": "C:\\Synthetic Reviewed\\Paseo\\resources\\app.asar.unpacked\\dist\\daemon\\node-entrypoint-runner.js",
+          "sha256": "13aa9bc357396daabacba51f9ec5bf15002191d2dd11f9abef98b25fe17311fd"
+        }
+      ],
+      "moduleURL": "file:///C:/Synthetic%20Reviewed/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/daemon-client.js",
+      "factoryURL": "file:///C:/Synthetic%20Reviewed/Paseo/resources/app.asar/node_modules/@getpaseo/client/dist/node/index.js",
+      "clientImporterURL": "file:///C:/Synthetic%20Reviewed/Paseo/resources/app.asar/node_modules/@getpaseo/cli/dist/utils/client.js",
+      "nodeVersion": "24.20.0",
+      "electronVersion": "44.2.0",
+      "clientVersion": "0.16.2",
+      "cliVersion": "0.16.2",
+      "methods": {
+        "sendAgentMessage": "1f159b90ba928c40f6e25e434ffd04d2ff2b41ae3a598ce4788b171f23540c04",
+        "sendRequest": "d02a29c65222faf78755308c21fa20edcc5b702426d6b12e84a43bd97bc204ff",
+        "sendSessionPayload": "bb44564e2abf0e81d3a50e3a099aa264c0013460a78c60f94c81c598cef74548",
+        "waitForFinish": "51f0dea26277a6b5e4ac8ad6612a2050d1f81d58826599645eed7d01fae39118",
+        "close": "21f5fd94e52330de20f1b270cb2e777120645f04208f48823cbb9213eeb614e2"
+      }
+    }
+  },
+  "vendorSource": {
+    "sourceAgentSha256": "db8fae662a6d61a4641e6def1a69917c5d017557874979aaa5b56909dfd1228b",
+    "modelManifestSha256": "4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5"
+  },
+  "reviewedBy": "deploy/review-paseo-version.mjs"
+}

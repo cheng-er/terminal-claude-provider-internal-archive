@@ -2,9 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {canonicalPath} from './platform.mjs';
-import {resolveReviewedHost} from './reviewed-paseo.mjs';
+import {loadReviewedRegistry, relocateReviewedCli, resolveReviewedHost} from './reviewed-paseo.mjs';
 export const repo=path.resolve(import.meta.dirname,'..');
 export const scratchBase=path.resolve(process.env.M6_D1_TEST_SCRATCH ?? 'D:/CCSwitch/tmp/m6-d1');
+export const fixedRegistryDir=path.join(import.meta.dirname,'test-fixtures','reviewed-host','registry');
+export function makeReviewedHost(root,version='0.17.4'){
+  const paseoInstallRoot=path.join(root,'paseo-host'),registryDir=path.join(root,'test-reviewed-registry');
+  fs.cpSync(path.join(path.dirname(fixedRegistryDir),version),paseoInstallRoot,{recursive:true});
+  fs.mkdirSync(registryDir,{recursive:true});
+  for(const entry of loadReviewedRegistry({registryDir:fixedRegistryDir})){
+    entry.cli=relocateReviewedCli(entry.cli,paseoInstallRoot,root);
+    fs.writeFileSync(path.join(registryDir,entry.version+'.json'),JSON.stringify(entry,null,2)+'\n');
+  }
+  return {paseoInstallRoot,registryDir};
+}
 const reviewedCliCache=new Map();
 function reviewedCliBytesFor(paseoInstallRoot,rehearsalRoot){
   const key=canonicalPath(paseoInstallRoot);
@@ -27,7 +38,7 @@ export function ownRoot(t){
   });return root;
 }
 export const options={rehearsal:true,existingServerNames:[],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]})}};
-export function fixture(t){
+export function fixture(t,{fixedHost=false}={}){
   const root=ownRoot(t),s=Object.fromEntries(['home','state','registry','install','backup','evidence','privateRoot'].map(k=>[k,path.join(root,k)]));
   for(const k of ['home','state','registry','install','evidence'])fs.mkdirSync(s[k],{recursive:true});
   Object.assign(s,{source:path.join(repo,'stage/terminal-chat'),oldRuntime:path.join(s.state,'terminal-chat-runtime.json'),settings:path.join(s.home,'settings.json'),config:path.join(s.home,'config.json'),legacyManifest:path.join(s.state,'backup-manifest.json'),reviewedCli:path.join(root,'reviewed-cli.json'),nodePath:process.execPath,claudePath:process.execPath,claudeMinVersion:'2.1.323',rehearsalRoot:root,paseoInstallRoot:'C:/Program Files/Paseo'});
@@ -37,6 +48,12 @@ export function fixture(t){
   fs.writeFileSync(s.settings,JSON.stringify({hooks:Object.fromEntries(['SessionStart','UserPromptSubmit','SessionEnd'].map(e=>[e,[{hooks:[{type:'command',command,timeout:1}]}]]))}));
   fs.writeFileSync(s.config,JSON.stringify({daemon:{mcp:{injectIntoAgents:true}},agents:{providers:{'terminal-claude':provider}},plugins:{'better-paseo':{enabled:true}}}));
   fs.writeFileSync(s.legacyManifest,JSON.stringify({v:1,status:'active',targets:[s.settings,s.config,s.oldRuntime],owned:{command,provider}}));
-  fs.writeFileSync(path.join(s.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));fs.writeFileSync(s.reviewedCli,reviewedCliBytesFor(s.paseoInstallRoot,s.rehearsalRoot));
+  fs.writeFileSync(path.join(s.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));
+  if(fixedHost){
+    const {paseoInstallRoot,registryDir}=makeReviewedHost(root);
+    s.paseoInstallRoot=paseoInstallRoot;
+    const {entry}=resolveReviewedHost({paseoInstallRoot},{registryDir});
+    fs.writeFileSync(s.reviewedCli,JSON.stringify(entry.cli,null,2)+'\n');
+  }else fs.writeFileSync(s.reviewedCli,reviewedCliBytesFor(s.paseoInstallRoot,s.rehearsalRoot));
   return s;
 }

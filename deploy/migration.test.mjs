@@ -4,7 +4,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
-import {fixture} from './test-support.mjs';
+import {fixture, makeReviewedHost} from './test-support.mjs';
 import {tree} from './engine.mjs';
 import {sha} from './platform.mjs';
 import {pluginProvider} from './plugin-migration-activation-contract.mjs';
@@ -17,8 +17,8 @@ const expectedSteps={
   'update-plugin':'export-settings disable-old-plugin stop-daemon verify-writers-exited snapshot-and-mark-maintenance start-management-daemon update-git-plugin verify-revision import-settings publish-projections stop-management-daemon commit-activation'
 };
 
-function setup(t,operation='migrate-plugin'){
-  const s=fixture(t), root=s.rehearsalRoot;
+function setup(t,operation='migrate-plugin',createFixture=fixture){
+  const s=createFixture(t), root=s.rehearsalRoot;
   const runtime=JSON.parse(fs.readFileSync(s.oldRuntime));
   fs.copyFileSync(s.oldRuntime,path.join(s.registry,'terminal-chat-runtime.json'));
   withoutOwnedGlobalHooks(s);
@@ -234,4 +234,31 @@ test('linked home config blocks even with safe CLI output and a separate spec.co
   const r=await m.migrationPreflight(s,deps);
   assert.ok(r.blockers.some(b=>b.code==='LINK_FORBIDDEN'));
   assert.ok(calls.includes('agents.providers'));
+});
+
+test('injected reviewed registry admits preflight, fresh apply and interrupted resume',async t=>{
+  const {s,deps}=setup(t,'update-plugin',context=>fixture(context,{fixedHost:true}));
+  const registryDir=path.join(s.rehearsalRoot,'test-reviewed-registry');
+  deps.reviewedHostOptions={registryDir};
+  const m=await api();
+  const pf=await m.migrationPreflight(s,deps);
+  assert.deepEqual(pf.blockers,[]);
+  const {reviewHash,steps}=await m.migrationPreview(s,deps);
+  const actions=[];
+  const interruption=new Error('injected interruption');
+  const stepFactory=name=>({
+    name,
+    plan:async()=>({ok:true}),
+    apply:async()=>{
+      actions.push(name);
+      if(actions.length===1)throw interruption;
+      return {ok:true,journal:null};
+    },
+    verify:async()=>({ok:actions.filter(action=>action===name).length>(name===steps[0]?1:0)})
+  });
+  await assert.rejects(m.migrationApply(s,deps,{reviewHash,stepFactory}),error=>error===interruption);
+  assert.deepEqual(actions,[steps[0]]);
+  const result=await m.migrationApply(s,deps,{reviewHash,stepFactory});
+  assert.equal(result.status,'applied');
+  assert.deepEqual(actions,[steps[0],...steps]);
 });
