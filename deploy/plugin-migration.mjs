@@ -342,7 +342,7 @@ function checkRecordedReviewedHost(recorded,current){
     fail('REVIEWED_HOST_CHANGED');
   }
 }
-function checkHostAndVersionGate(spec,tx,deps={}){
+export function checkHostAndVersionGate(spec,tx,deps={}){
   const options=deps.reviewedHostOptions??{};
   let resolved;
   try{resolved=resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot,rehearsalRoot:spec.rehearsalRoot},options);}

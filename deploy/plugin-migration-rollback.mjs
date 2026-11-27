@@ -6,7 +6,7 @@ import {fail, sha} from './platform.mjs';
 import {activationPermitFile, projectionsRecordFile} from './plugin-migration-activation-contract.mjs';
 import {maintenanceMarkerFile, requireDaemon} from './plugin-migration-data.mjs';
 import {
-  checked, claim, migrationReviewHash, owner, projectError, readLock, readRecord,
+  checked, checkHostAndVersionGate, claim, migrationReviewHash, owner, projectError, readLock, readRecord,
   record, requireOk, serializablePlan, validateMigrationSpec
 } from './plugin-migration.mjs';
 import {configRollbackActionFactory, planActivationPermitRestore} from './plugin-migration-rollback-config.mjs';
@@ -302,6 +302,8 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
       if (['REVIEWED_IDENTITY_REQUIRED', 'MIGRATION_REVIEW_MISMATCH', 'MIGRATION_JOURNAL_INCOMPLETE'].includes(error?.code)) return refusedPreview(spec, error.code);
       throw error;
     }
+    try{checkHostAndVersionGate(spec, forward.tx, deps);}
+    catch(error){if(projectError(error))return refusedPreview(spec,error.code);throw error;}
     const journal = readJournal(spec);
     if (journal) return journalPreview(spec, journal, current);
     const report = await preview(spec, deps, actionFactory, forward, current);
@@ -387,6 +389,7 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
   const reviewedHost = await reviewedHostIdentity(spec, deps);
   let {tx, transactionSha256} = forwardTransaction(spec);
   if (!forwardHostMatches(spec, tx, reviewedHost)) fail('REVIEWED_HOST_CHANGED');
+  checkHostAndVersionGate(spec, tx, deps);
   let journal = readJournal(spec);
   let reviewed;
   const lock = migrationLock(spec), file = rollbackJournalFile(spec);
@@ -407,6 +410,7 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
     if (!hostMatches(reviewedHost, lockedHost)) fail('REVIEWED_HOST_CHANGED');
     ({tx, transactionSha256} = forwardTransaction(spec));
     if (!forwardHostMatches(spec, tx, lockedHost)) fail('REVIEWED_HOST_CHANGED');
+    checkHostAndVersionGate(spec, tx, deps);
     journal = readJournal(spec);
     if (journal) {
       checkJournal(journal, reviewHash, transactionSha256, reviewedHost);
@@ -440,6 +444,7 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
     for (const [index, row] of journal.actions.entries()) {
       if (row.state === 'done') continue;
       if (!hostMatches(reviewedHost, await reviewedHostIdentity(spec, deps))) fail('REVIEWED_HOST_CHANGED');
+      checkHostAndVersionGate(spec, tx, deps);
       const readPlan = () => readRecord(file).actions[index].plan;
       try {
         await runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save);
