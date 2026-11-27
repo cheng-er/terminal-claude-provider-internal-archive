@@ -450,6 +450,12 @@ async function captureTheme(page, {port, serverId, theme, width, height, evidenc
   await page.setViewportSize({width, height});
   await page.emulateMedia({colorScheme: theme});
   await waitForPluginScreen(page, pluginUrl(port, serverId));
+  const recheck = page.getByRole('button', {name: '重新检查', exact: true});
+  if (await recheck.count()) {
+    await recheck.first().click();
+    await page.getByText('去清理', {exact: false}).first().waitFor({timeout: 30000});
+    await page.waitForTimeout(400);
+  }
   guardClean(evidence);
   const shots = [];
   shots.push(await capturePage(page, shotDir, `overview-${suffix}`));
@@ -462,6 +468,7 @@ async function captureTheme(page, {port, serverId, theme, width, height, evidenc
   shots.push(await capturePage(page, shotDir, `cleanup-preview-${suffix}`));
   await page.getByRole('button', {name: /清理选中的/}).click();
   await page.getByText(/清理前会自动备份/).waitFor({timeout: 30000});
+  await page.waitForTimeout(600);
   shots.push(await capturePage(page, shotDir, `cleanup-confirm-${suffix}`));
   await page.getByRole('button', {name: '清理', exact: true}).click();
   await page.getByText(/已清理 .+ 项/).waitFor({timeout: 30000});
