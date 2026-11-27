@@ -176,11 +176,15 @@ function hostMatches(expected, actual) {
     expected?.appAsarSha256 === actual.appAsarSha256);
 }
 
-function forwardHostMatches(tx, actual) {
-  const host = tx.reviewedHost;
-  if (host === undefined) return true;
+function forwardHostMatches(spec, tx, actual) {
+  const reviewed = readRecord(path.join(spec.evidence, 'migration-preview.json'));
+  if (!reviewed?.inputs?.reviewedHost) fail('REVIEWED_IDENTITY_REQUIRED');
+  if (reviewed.reviewHash !== tx.reviewHash || migrationReviewHash(reviewed.inputs) !== tx.reviewHash) fail('MIGRATION_REVIEW_MISMATCH');
+  const host = reviewed.inputs.reviewedHost, recorded = tx.reviewedHost;
   if (!host || typeof host.version !== 'string' || !/^[a-f0-9]{64}$/.test(host.paseoExe?.sha256 ?? '') ||
       !/^[a-f0-9]{64}$/.test(host.appAsar?.sha256 ?? '')) fail('MIGRATION_JOURNAL_INCOMPLETE');
+  if (recorded !== undefined && (recorded?.version !== host.version || recorded?.paseoExe?.sha256 !== host.paseoExe.sha256 ||
+      recorded?.appAsar?.sha256 !== host.appAsar.sha256)) fail('MIGRATION_REVIEW_MISMATCH');
   return host.version === actual.version && host.paseoExe.sha256 === actual.paseoExeSha256 &&
     host.appAsar.sha256 === actual.appAsarSha256;
 }
@@ -292,7 +296,12 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
     let current = await reviewedHostIdentity(spec, deps);
     if (!hostMatches(reviewedHost, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
     const forward = forwardTransaction(spec);
-    if (!forwardHostMatches(forward.tx, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
+    try {
+      if (!forwardHostMatches(spec, forward.tx, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
+    } catch (error) {
+      if (['REVIEWED_IDENTITY_REQUIRED', 'MIGRATION_REVIEW_MISMATCH', 'MIGRATION_JOURNAL_INCOMPLETE'].includes(error?.code)) return refusedPreview(spec, error.code);
+      throw error;
+    }
     const journal = readJournal(spec);
     if (journal) return journalPreview(spec, journal, current);
     const report = await preview(spec, deps, actionFactory, forward, current);
@@ -377,7 +386,7 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
   if (typeof stepFactory !== 'function') fail('MIGRATION_NOT_WIRED');
   const reviewedHost = await reviewedHostIdentity(spec, deps);
   let {tx, transactionSha256} = forwardTransaction(spec);
-  if (!forwardHostMatches(tx, reviewedHost)) fail('REVIEWED_HOST_CHANGED');
+  if (!forwardHostMatches(spec, tx, reviewedHost)) fail('REVIEWED_HOST_CHANGED');
   let journal = readJournal(spec);
   let reviewed;
   const lock = migrationLock(spec), file = rollbackJournalFile(spec);
@@ -397,7 +406,7 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
     const lockedHost = await reviewedHostIdentity(spec, deps);
     if (!hostMatches(reviewedHost, lockedHost)) fail('REVIEWED_HOST_CHANGED');
     ({tx, transactionSha256} = forwardTransaction(spec));
-    if (!forwardHostMatches(tx, lockedHost)) fail('REVIEWED_HOST_CHANGED');
+    if (!forwardHostMatches(spec, tx, lockedHost)) fail('REVIEWED_HOST_CHANGED');
     journal = readJournal(spec);
     if (journal) {
       checkJournal(journal, reviewHash, transactionSha256, reviewedHost);
