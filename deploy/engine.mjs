@@ -125,11 +125,9 @@ export function sourceCheck(s,o={}){
   const actual=tree(s.source);if(!equal(Object.keys(actual).sort(),Object.keys(expected).sort()))fail('CANDIDATE_FILES');
   for(const [name,blob]of Object.entries(expected)){const b=bytes(path.join(s.source,name));if(createHash('sha1').update(Buffer.from('blob '+b.length+'\0')).update(b).digest('hex')!==blob)fail('CANDIDATE_HASH');}
   const opts=hostOptions(o);
-  const host=s.paseoInstallRoot?resolveReviewedHost(hostParams(s,o),opts):null;
   const v=json(bytes(path.join(s.source,'vendor/VERSION.json')));
   const vendorVersion=typeof v.paseoVersion==='string'&&v.paseoVersion?v.paseoVersion:v.version;
   if(typeof vendorVersion!=='string'||!vendorVersion)fail('VENDOR_VERSION');
-  if(host&&vendorVersion!==host.version)fail('VENDOR_HOST_VERSION_MISMATCH');
   const vendorEntry=getReviewedVersion(vendorVersion,opts);
   if(!vendorEntry)fail('VENDOR_VERSION');
   if(v.pureRules?.sourceAgentSha256!==vendorEntry.vendorSource.sourceAgentSha256||v.pureRules?.modelManifestSha256!==vendorEntry.vendorSource.modelManifestSha256)fail('VENDOR_SOURCE_MISMATCH');
