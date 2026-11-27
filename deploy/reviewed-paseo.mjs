@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {canonicalPath, fail, ps} from './platform.mjs';
+import {readAsarFile} from '../stage/terminal-chat/managed-contract.mjs';
 
 export const DEFAULT_REGISTRY_DIR = path.join(import.meta.dirname, 'reviewed-paseo');
 export const REVIEWED_BY = 'deploy/review-paseo-version.mjs';
@@ -263,8 +264,16 @@ export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, opti
       entry.installIdentity.appAsar.sha256 === identity.appAsar.sha256
   );
   if (!match) {
-    const detailed = options.readIdentity ? identity : readInstallIdentity(target, {includeFileVersion: true});
-    if (entries.some(entry => entry.version === detailed.paseoExe?.fileVersion)) fail('REVIEWED_HOST_BUILD_MISMATCH');
+    let productVersion = identity.productVersion;
+    if (!options.readIdentity) {
+      try {
+        const pkg = JSON.parse(readAsarFile(path.join(target, 'resources', 'app.asar'), 'package.json', {maxEntryBytes: 256 * 1024}).toString('utf8'));
+        productVersion = pkg?.version;
+      } catch (error) {
+        if (!(error instanceof SyntaxError) && !['MODEL_CATALOG_ASAR_INVALID', 'MODEL_CATALOG_ENTRY_MISSING', 'MODEL_CATALOG_UNPACKED_NOT_ALLOWED'].includes(error?.code)) throw error;
+      }
+    }
+    if (entries.some(entry => entry.version === productVersion)) fail('REVIEWED_HOST_BUILD_MISMATCH');
     fail('REVIEWED_HOST_UNKNOWN');
   }
 
