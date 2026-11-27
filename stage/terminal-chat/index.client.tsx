@@ -1,5 +1,5 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import AdminScreen from "./client/admin-screen";
+import AdminScreen from "./client/rpc-boundary";
 import {adminIcon} from "./client/admin-icon";
 
 const id = "terminal-claude-settings";
