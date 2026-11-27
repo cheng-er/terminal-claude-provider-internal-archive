@@ -464,3 +464,26 @@ test('P3 preflight honors reviewed host dependency options', async t => {
   const result = await ctx.migration.migrationPreflight(ctx.s, ctx.deps);
   assert.ok(result.blockers.some(item => item.code === 'REVIEWED_HOST_UNKNOWN'));
 });
+
+test('P3 stops before the next action if the host changes during a transaction', async t => {
+  const ctx = await setupScratchMigration(t, 'mid-transaction');
+  const reviewed = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
+  let changed = false;
+  const factory = (name, context) => {
+    const step = ctx.stepFactory(name, context);
+    const apply = step.apply;
+    step.apply = async (...args) => {
+      const result = await apply(...args);
+      if (!changed) {
+        changed = true;
+        writeHostFiles(ctx.liveHostDir, 'paseo-0175-exe', 'paseo-0175-asar');
+      }
+      return result;
+    };
+    return step;
+  };
+  await assert.rejects(ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:factory}), {code:'REVIEWED_HOST_CHANGED'});
+  const tx = readJson(ctx.txFile);
+  assert.equal(tx.steps[0].state, 'verified');
+  assert.ok(tx.steps.slice(1).every(row => row.state === 'pending'));
+});
