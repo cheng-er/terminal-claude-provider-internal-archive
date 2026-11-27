@@ -1088,6 +1088,7 @@ if (process.versions.electron) {
       if (name === "@getpaseo/plugin/client") {
         return { useRpc() { return async () => ({}); } };
       }
+      if (name === "@getpaseo/plugin/client/ui") return { Modal() {}, copyText() {} };
       if (name === "@getpaseo/plugin") return pluginShared;
       if (name === "zod") return zod;
       throw Error(`unexpected require ${name}`);
