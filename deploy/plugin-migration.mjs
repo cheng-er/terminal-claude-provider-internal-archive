@@ -341,8 +341,13 @@ function checkHostAndVersionGate(spec,tx,deps={}){
   const options=deps.reviewedHostOptions??{};
   const current=reviewedHostFrom(resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot,rehearsalRoot:spec.rehearsalRoot},options));
   if(tx&&Object.hasOwn(tx,'reviewedHost'))checkRecordedReviewedHost(tx.reviewedHost,current);
-  sourceCheck(spec,options);
-  cliCheck(spec,options);
+  const source=sourceCheck(spec,options),cli=cliCheck(spec,options);
+  if(tx&&Object.hasOwn(tx,'reviewHash')){
+    const reviewed=readRecord(path.join(spec.evidence,'migration-preview.json'));
+    if(!reviewed?.inputs||reviewed.reviewHash!==tx.reviewHash||migrationReviewHash(reviewed.inputs)!==tx.reviewHash)fail('MIGRATION_REVIEW_MISMATCH');
+    if(migrationReviewHash(source)!==reviewed.inputs.source)fail('REVIEWED_SOURCE_CHANGED');
+    if(migrationReviewHash(cli)!==reviewed.inputs.cli)fail('REVIEWED_CLI_CHANGED');
+  }
   return current;
 }
 function resumable(tx,spec,reviewHash){
