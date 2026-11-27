@@ -1103,7 +1103,13 @@ export function ownedSettingsMatches(expected,current){
   for(const row of a){const i=b.findIndex(v=>equal(v,row));if(i<0)return false;b.splice(i,1);}return true;
 }
 export async function verify(s,o={}){
-  validate(s,o);const t=transaction(s);if(t.status!=='applied')fail('APPLY_NOT_COMPLETE');
+  validate(s,o);const t=transaction(s),reviewed=readRecord(s,'preview');
+  checkPreview(s,{reviewHash:t.reviewHash},reviewed);
+  if(!reviewed.maintenanceIdentity||!equal(t.maintenanceIdentity,reviewed.maintenanceIdentity))fail('REVIEWED_IDENTITY_REQUIRED');
+  return withLegacyMaintenance(s,o,guard=>verifyHeld(s,o,guard),false,reviewed.maintenanceIdentity);
+}
+async function verifyHeld(s,o,maintenanceGuard){
+  validate(s,o);maintenanceGuard();const t=transaction(s);if(t.status!=='applied')fail('APPLY_NOT_COMPLETE');
   if(t.renewals?.some(c=>['prepared','interrupted'].includes(c.status)))fail('TLS_RENEWAL_INCOMPLETE');
   const p=readRecord(s,'preview');checkPreview(s,{reviewHash:t.reviewHash},p);
   const approved=approvedInstall(s,p);
@@ -1129,7 +1135,7 @@ export async function verify(s,o={}){
     const removed=t.globalHooks.removed??(t.globalHooks.entries??[]).filter(entry=>entry.present).length;
     result.globalHooks={mode:'remove',removed,hookPort:runtime.hookPort,privateHookSettings:true,...(removed===0?{note:'全局钩子本来就不存在，本周期移除 0 条'}:{})};
   }
-  return record(s,'verify',result);
+  maintenanceGuard();return record(s,'verify',result);
 }
 
 // An independent cycle: its backup/evidence must not be reused for deployment.
