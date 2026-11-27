@@ -540,3 +540,20 @@ test('P3 preview detects source and manifest replacement during inspection befor
   assert.equal(ctx.getStepCalls(), 0);
   assert.deepEqual(fs.readdirSync(ctx.s.evidence).sort(), before);
 });
+
+test('P3 legacy rollback validates its preserved recovery source when the original source is gone', async t => {
+  const ctx = await setupScratchMigration(t, 'legacy-recovery-source');
+  const tool = path.join(ctx.s.evidence, 'recovery-code', 'tool');
+  fs.cpSync(ctx.deployDir, path.join(tool, 'deploy'), {recursive:true});
+  fs.cpSync(ctx.sourceDir, path.join(tool, 'stage', 'terminal-chat'), {recursive:true});
+  ctx.s.source = path.join(ctx.s.rehearsalRoot, 'missing-original-source');
+  const proof = path.join(ctx.s.evidence, 'recovery-code', 'files.json');
+  writeJson(proof, {version:1, specHash:sha(engine.encode(ctx.s)), commit:'c'.repeat(40)});
+  const transaction = path.join(ctx.s.evidence, 'transaction.json');
+  writeJson(transaction, {version:1, phase:'apply', status:'manualRequired', specHash:sha(engine.encode(ctx.s)),
+    transactionId:'recovery-test', ops:[], recoveryCode:{file:proof, sha256:sha(fs.readFileSync(proof))}});
+  const before = fs.readFileSync(transaction);
+  const recoveryEngine = await import(pathToFileURL(path.join(tool, 'deploy', 'engine.mjs')).href + '?recovery=' + Date.now());
+  await assert.rejects(recoveryEngine.rollback(ctx.s, {boundaries:{inventory:() => []}}), {code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED'});
+  assert.deepEqual(fs.readFileSync(transaction), before);
+});
