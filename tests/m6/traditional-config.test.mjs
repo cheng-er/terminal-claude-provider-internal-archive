@@ -26,7 +26,7 @@ if(!process.versions.electron)test('old mirror new, refresh and continue refuse 
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const runtime=path.join(root,'runtime.json'), registry=path.join(root,'registry'), privateRoot=path.join(root,'keys');
   await fs.mkdir(registry);
-  await fs.writeFile(runtime,JSON.stringify({registry,nativeMcpPrivateRoot:privateRoot,managedEnabled:true}));
+  await fs.writeFile(runtime,JSON.stringify({registry,nativeMcpPrivateRoot:privateRoot,managedEnabled:true,paseoInstallRoot:root}));
   const records=JSON.stringify({v:1,bindings:{archived:{agentId:'old-agent',runId:'retired',acpSessionId:'terminal-old',archived:true}}});
   await fs.writeFile(path.join(registry,'bindings.json'),records);
   const before=await digest(registry);
