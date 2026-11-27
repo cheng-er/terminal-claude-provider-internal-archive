@@ -564,7 +564,7 @@ function plannedRecoveryCode(s){
 }
 export function desiredProvider(s,r){return {command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:r.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};}
 function saveTx(s,t){record(s,'transaction',t);}
-function lockOptions(s,t){return {transactionId:t.transactionId,onAcquire:owner=>{t.locks??=[];t.locks.push({...owner,state:'prepared'});saveTx(s,t);},onRelease:owner=>{const row=t.locks.find(x=>x.tokenSha256===owner.tokenSha256);row.state='released';saveTx(s,t);}};}
+function lockOptions(s,t,beforeAcquire=()=>{}){return {transactionId:t.transactionId,onAcquire:owner=>{beforeAcquire();t.locks??=[];t.locks.push({...owner,state:'prepared'});saveTx(s,t);},onRelease:owner=>{const row=t.locks.find(x=>x.tokenSha256===owner.tokenSha256);row.state='released';saveTx(s,t);}};}
 export async function recoverToolLock(s,o={}){
   const file=path.join(s.registry,'coordinator.lock'),raw=bytes(file);if(!raw)return false;noLinks(file);
   const refuse=()=>{const e=Object.assign(Error('LOCK_RECOVERY_REFUSED'),{code:'LOCK_RECOVERY_REFUSED',next:'保留 lock 和 transaction.json；按 PID/CreationDate/命令行核对所有权。活进程通过正常产品退出或 stop-request 收拢；身份不全交主会话审查，勿手删锁或按超时推定。'});throw e;};
@@ -1223,20 +1223,26 @@ async function resolveCloseTimeoutHeld(s,o,maintenanceGuard,identity){
   }catch(e){t.status='interrupted';t.errorCode=e.code??'CT_RESOLVE_FAILED';saveTx(s,t);throw e;}finally{dispose();}
 }
 export async function rollbackCloseTimeout(s,o={}){
-  validate(s,o);maintenanceIdentity(s,o);ctRollbackOrder(s);await recoverToolLock(s,o);const t=transaction(s);
+  validate(s,o);const prior=transaction(s);
+  return withLegacyMaintenance(s,o,(guard,identity)=>rollbackCloseTimeoutHeld(s,o,guard,identity),false,prior.maintenanceIdentity??null);
+}
+async function rollbackCloseTimeoutHeld(s,o,maintenanceGuard,identity){
+  validate(s,o);maintenanceGuard();ctRollbackOrder(s);await recoverToolLock(s,o);const t=transaction(s);
+  if(!t.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+  maintenanceIdentity(s,o,false,t.maintenanceIdentity);
   if(t.phase!=='resolve-close-timeout'||!['resolved','interrupted'].includes(t.status))fail('CT_TRANSACTION_REQUIRED');
   ctRollbackOrder(s,t.deploymentBaseline??null);
   if(ctProcesses(s,o).length)fail('CT_ROLLBACK_REQUIRES_QUIESCENCE');
   const changes=[],virtual=new Map();
   for(let i=t.ops.length-1;i>=0;i--){const op=t.ops[i];if(op.status==='undone')continue;const current=virtual.has(op.file)?virtual.get(op.file):hash(bytes(op.file));if(current===op.before&&op.status==='prepared')continue;if(current!==op.after)ctFileFailure('CT_ROLLBACK_CONFLICT',path.relative(s.registry,op.file).split(path.sep).join('/'));changes.push({index:i,file:op.file,before:op.after,after:op.before});virtual.set(op.file,op.before);}
-  const p={phase:'rollback-close-timeout-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),registry:registryTree(s),changes};p.reviewHash=fingerprint(p);
-  if(!o.apply)return record(s,'rollback-close-timeout-preview',p);
+  const p={phase:'rollback-close-timeout-preview',dryRun:true,specHash:fingerprint(s),maintenanceIdentity:identity,transactionHash:fingerprint(t),registry:registryTree(s),changes};p.reviewHash=fingerprint(p);
+  if(!o.apply){maintenanceGuard();return record(s,'rollback-close-timeout-preview',p);}
   const reviewed=readRecord(s,'rollback-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');requireToolIdentity(o);
-  await withRegistryLock(s,async owner=>{
-    ctRollbackOrder(s,t.deploymentBaseline??null);
+  maintenanceGuard();await withRegistryLock(s,async owner=>{
+    maintenanceGuard();ctRollbackOrder(s,t.deploymentBaseline??null);
     if((o.boundaries?.inventory??inventory)(s).length||!equal(registryTree(s),p.registry))fail('CT_STALE_PREVIEW');
-    for(const c of changes){if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');ctRollbackOrder(s,t.deploymentBaseline??null);atomic(c.file,load(s,c.after),c.before);t.ops[c.index].status='undone';saveTx(s,t);}
-    t.status='rolledBack';saveTx(s,t);
-  },lockOptions(s,t));
-  return record(s,'rollback-close-timeout',{ok:true});
+    for(const c of changes){maintenanceGuard();if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');ctRollbackOrder(s,t.deploymentBaseline??null);atomic(c.file,load(s,c.after),c.before);t.ops[c.index].status='undone';saveTx(s,t);}
+    maintenanceGuard();t.status='rolledBack';saveTx(s,t);
+  },lockOptions(s,t,maintenanceGuard));
+  maintenanceGuard();return record(s,'rollback-close-timeout',{ok:true});
 }
