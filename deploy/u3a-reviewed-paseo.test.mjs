@@ -266,6 +266,34 @@ test('P3 distinguishes unknown versions from a different build of a reviewed ver
   assert.equal(resolve({paseoExe: {fileVersion: '0.17.4', sha256: host.exeSha}, appAsar: {sha256: host.asarSha}}).version, '0.17.4');
 });
 
+test('P3 reads the product version from the candidate asar when classifying a new build', t => {
+  const root = ownRoot(t);
+  const hostDir = path.join(root, 'host');
+  const host = makeFakeHost(hostDir, 'first-exe', 'placeholder');
+  const packageAsar = (version, marker) => {
+    const body = Buffer.from(JSON.stringify({version, marker}));
+    const header = Buffer.from(JSON.stringify({files:{'package.json':{size:body.length, offset:'0'}}}));
+    const prefix = Buffer.alloc(16);
+    prefix.writeUInt32LE(4, 0); prefix.writeUInt32LE(header.length + 8, 4);
+    prefix.writeUInt32LE(header.length + 4, 8); prefix.writeUInt32LE(header.length, 12);
+    return Buffer.concat([prefix, header, body]);
+  };
+  const firstAsar = packageAsar('0.17.4', 'a');
+  fs.writeFileSync(host.asarPath, firstAsar);
+  host.asarSha = sha(firstAsar);
+  const base = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const registryDir = path.join(root, 'registry');
+  writeJson(path.join(registryDir, '0.17.4.json'), buildEntryForHost('0.17.4', hostDir, host, base));
+  const resolve = () => resolveReviewedHost({paseoInstallRoot:hostDir, rehearsalRoot:root}, {registryDir});
+  fs.writeFileSync(host.exePath, 'new-exe');
+  assert.throws(resolve, {code:'REVIEWED_HOST_BUILD_MISMATCH'});
+  fs.writeFileSync(host.exePath, 'first-exe');
+  fs.writeFileSync(host.asarPath, packageAsar('0.17.4', 'b'));
+  assert.throws(resolve, {code:'REVIEWED_HOST_BUILD_MISMATCH'});
+  fs.writeFileSync(host.asarPath, packageAsar('0.18.0', 'c'));
+  assert.throws(resolve, {code:'REVIEWED_HOST_UNKNOWN'});
+});
+
 test('S4 review-paseo-version CLI is deterministic, verifies output and refuses writing inside registry dir', t => {
   const cmd = path.join(repo, 'deploy', 'review-paseo-version.mjs');
   const help = spawnSync(process.execPath, [cmd, '--help'], {encoding: 'utf8', windowsHide: true});
