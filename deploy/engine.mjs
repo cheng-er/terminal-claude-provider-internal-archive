@@ -526,21 +526,24 @@ export async function preflight(s,o={}){
   result.recordHash=fingerprint(result);return record(s,'preflight',result);
 }
 export async function preview(s,o={}){
-  validate(s,o);const pf=readRecord(s,'preflight');if(!pf.ok||pf.specHash!==fingerprint(s)||pf.namesHash!==fingerprint(o.existingServerNames??[]))fail('PREFLIGHT_REQUIRED');
+  return withLegacyMaintenance(s,o,(guard,identity)=>previewHeld(s,o,guard,identity));
+}
+async function previewHeld(s,o,maintenanceGuard,identity){
+  validate(s,o);maintenanceGuard();const pf=readRecord(s,'preflight');if(!pf.ok||pf.specHash!==fingerprint(s)||pf.namesHash!==fingerprint(o.existingServerNames??[]))fail('PREFLIGHT_REQUIRED');
   const source=sourceCheck(s,o),cli=cliCheck(s,o);
   const base=migratedBase(s),r=base?base.runtime:json(bytes(s.oldRuntime)),old=json(bytes(s.legacyManifest)),settings=json(bytes(s.settings)),hookPlan=s.globalHooks==='remove'?globalHookPlan(s,settings,r,old):null;
   const baseKeys=['agents.providers.terminal-claude','pluginsEnabled','plugins.terminal-claude-provider','daemon.mcp (read only)','runtime (move + claudeMinVersion/paseoInstallRoot/paseoCli/nativeMcp*)','backup-manifest (v2 supersession)'];
   const baseSteps=['stop-verified-coordinator','lease-and-consistent-state-backup','replace-code-and-vendor',base?'rewrite-runtime':'migrate-runtime','write-provider-and-plugin'];
   const keys=hookPlan?['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command','settings.hooks.{MessageDisplay,Stop,StopFailure}[*].hooks[*].url',...baseKeys]:['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command',...baseKeys];
   const steps=hookPlan?['suspend-owned-hooks',...baseSteps,'remove-global-hooks','supersede-legacy-manifest','offline-verify']:['suspend-owned-hooks',...baseSteps,'restore-updated-hooks','supersede-legacy-manifest','offline-verify'];
-  const wanted={version:1,phase:'preview',dryRun:true,preflightHash:pf.recordHash,inputs:inputs(s,o,source),processes:pf.processes,daemonMcp:daemonMcp(s),keys,steps,coordinatorEnv:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json')},note:'不会启动 Paseo；启动后须以 verify --online 单独核对新 coordinator / vendor / MCP'};
+  const wanted={version:1,phase:'preview',dryRun:true,maintenanceIdentity:identity,preflightHash:pf.recordHash,inputs:inputs(s,o,source),processes:pf.processes,daemonMcp:daemonMcp(s),keys,steps,coordinatorEnv:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json')},note:'不会启动 Paseo；启动后须以 verify --online 单独核对新 coordinator / vendor / MCP'};
   let hooksTarget;
   if(hookPlan)hooksTarget=Object.fromEntries(commandEvents.map(e=>[e,hookPlan.entries.find(x=>x.event===e&&x.type==='command')?.command??expectedOwnedCommand(s,base?path.join(s.registry,'terminal-chat-runtime.json'):s.oldRuntime)]));
   else{const hooks=ownedSettings(s,settings,old.owned.command,'final');hooksTarget=Object.fromEntries(commandEvents.map(e=>[e,hooks.hooks[e].flatMap(g=>g.hooks).find(h=>h.type==='command'&&h.command.includes('--terminal-chat-owned-v1')).command]));}
   wanted.targets={provider:desiredProvider(s,r),plugin:{source:'directory',path:path.join(s.install,'provider'),enabled:true},pluginsEnabled:true,hooks:hooksTarget,...(hookPlan?{globalHooks:globalHookPreview(hookPlan)}:{}),suspendedHooks:Object.fromEntries(commandEvents.map(e=>[e,[]])),runtime:{url:r.url,registry:s.registry,hookPort:r.hookPort,managedEnabled:r.managedEnabled,hiddenTerminal:r.hiddenTerminal,claudePath:s.claudePath,claudeMinVersion:s.claudeMinVersion,paseoInstallRoot:s.paseoInstallRoot,paseoCli:cli,nativeMcpPrivateRoot:s.privateRoot},oldRuntime:base?'不存在（上一轮已迁移）':'删除（原字节备份）',manifest:{v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:hash(bytes(s.legacyManifest))},stopRequest:'已生成/哈希（有旧 owner 时）',lease:'已生成/哈希',codeFiles:codeTargets(s,source)};
   wanted.targets.runtimeRetained=Object.fromEntries(Object.keys(r).filter(k=>!Object.hasOwn(wanted.targets.runtime,k)&&k!=='claudeSha256').map(k=>[k,{action:'保留，值不公开',sha256:fingerprint(r[k])}]));wanted.targets.runtimeRemoved=['claudeSha256'];
   if(s.rehearsalFakeClaude)wanted.rehearsalFakeClaude={mode:'FAKE_ONLY_HASH_POLICY',program:s.claudePath,...s.rehearsalFakeClaude};
-  wanted.reviewHash=fingerprint(wanted);return record(s,'preview',wanted);
+  maintenanceGuard();wanted.reviewHash=fingerprint(wanted);return record(s,'preview',wanted);
 }
 function checkPreview(s,o,p){const {reviewHash,...base}=p;if(!o.reviewHash||o.reviewHash!==reviewHash||fingerprint(base)!==reviewHash)fail('REVIEW_REQUIRED');}
 function codeTargets(s,source){
@@ -670,7 +673,12 @@ function requireToolIdentity(o){
   if(!identity||identity.pid!==process.pid||!Number.isFinite(Date.parse(identity.createdAt))||!/^[a-f0-9]{64}$/.test(identity.commandSha256??''))throw Object.assign(Error('TOOL_PROCESS_IDENTITY_UNAVAILABLE'),{code:'TOOL_PROCESS_IDENTITY_UNAVAILABLE',next:'PowerShell CIM 必须可查询工具自身 PID、CreationDate 和命令行。恢复查询能力后重新预览；本次未改目标文件，不以 PID 或进程名代替精确身份。'});
 }
 export async function apply(s,o={}){
-  validate(s,o);checkLegacyCandidate(s,o);
+  validate(s,o);const reviewed=readRecord(s,'preview');checkPreview(s,o,reviewed);
+  if(!reviewed.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+  return withLegacyMaintenance(s,o,guard=>applyHeld(s,o,guard),false,reviewed.maintenanceIdentity);
+}
+async function applyHeld(s,o,maintenanceGuard){
+  validate(s,o);maintenanceGuard();checkLegacyCandidate(s,o);
   if(!checkBridgeNode(s))fail('NODE_VERSION_UNSUPPORTED');
   const p=readRecord(s,'preview');checkPreview(s,o,p);const pf=readRecord(s,'preflight');if(!pf.ok||pf.recordHash!==p.preflightHash)fail('PREFLIGHT_REQUIRED');
   const source=sourceCheck(s,o);cliCheck(s,o);if(!equal(inputs(s,o,source),p.inputs))fail('STALE_PREVIEW');
@@ -694,19 +702,19 @@ export async function apply(s,o={}){
   const recoveryCode=plannedRecoveryCode(s);
   if(o.recoveryCodeSha256!==undefined&&o.recoveryCodeSha256!==recoveryCode?.sha256)
     fail('RECOVERY_CODE_PROOF');
-  requireToolIdentity(o);protect(s.backup);
-  const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null,...(globalHooks?{globalHooks}:{})};
+  requireToolIdentity(o);maintenanceGuard();protect(s.backup);
+  const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,maintenanceIdentity:p.maintenanceIdentity,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null,...(globalHooks?{globalHooks}:{})};
   if(recoveryCode)t.recoveryCode=recoveryCode;
-  Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});saveTx(s,t);
+  Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});maintenanceGuard();saveTx(s,t);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));
   try{
     // Quiesce hook autostart before stopping coordinator or replacing any code.
     const suspendData=hookPlan?(hookData?hookData.suspend.bytes:original):encode(ownedSettings(s,settings,oldCommand,'suspend'));
-    await writeOp(s,t,'suspend-hooks',s.settings,suspendData,null,p.inputs.files[s.settings]);
-    const stopped=await stopCoordinator(s,o,p.processes,t,p.inputs.registry,'apply');
+    maintenanceGuard();await writeOp(s,t,'suspend-hooks',s.settings,suspendData,null,p.inputs.files[s.settings]);
+    maintenanceGuard();const stopped=await stopCoordinator(s,o,p.processes,t,p.inputs.registry,'apply');
     await withRegistryLock(s,async owner=>{
       const expectedRegistry=registryAfterStop(s,t,p.inputs.registry,stopped);
-      const guard=async()=>{if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expectedRegistry))fail('STALE_REGISTRY');};
+      const guard=async()=>{maintenanceGuard();if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expectedRegistry))fail('STALE_REGISTRY');};
       await guard();copySnapshot(s,t,'originalRegistry',registryTree(s));
       const before=tree(s.install);
       if(!equal(before,p.inputs.install))fail('STALE_INSTALL');
@@ -745,8 +753,8 @@ export async function apply(s,o={}){
       if(!equal(tree(s.source),approved))fail('STALE_SOURCE');
       if(!equal(tree(s.install),approved))fail('CODE_READBACK_FAILED');
       t.installed=approved;t.status='applied';t.appliedAt=new Date().toISOString();saveTx(s,t);
-    },lockOptions(s,t));
-    return record(s,'apply',{ok:true,steps:t.ops.length,coordinatorEnv:t.coordinatorEnv,next:'用户启动 Paseo，再运行 verify --online。未启动任何服务。'});
+    },lockOptions(s,t,maintenanceGuard));
+    maintenanceGuard();return record(s,'apply',{ok:true,steps:t.ops.length,coordinatorEnv:t.coordinatorEnv,next:'用户启动 Paseo，再运行 verify --online。未启动任何服务。'});
   }catch(error){t.status='interrupted';t.errorCode=error.code??'APPLY_FAILED';if(error.publicWindow)t.publicCertificateWindow=error.publicWindow;saveTx(s,t);throw error;}finally{disposeSignals();}
 }
 
