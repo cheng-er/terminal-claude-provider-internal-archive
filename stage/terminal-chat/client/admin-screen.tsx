@@ -3,6 +3,7 @@ import {Image, Pressable, ScrollView, Text, View} from "react-native";
 import {useRpc, type PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {Modal} from "@getpaseo/plugin/client/ui";
 import {cleanupPreviewRpc} from "../shared/cleanup-contract";
+import {runtimeDiagnosticsRpc, runtimeSettingsRpc} from "../shared/settings-contract";
 import CleanupTab, {type CleanupData, type CleanupBlocked} from "./cleanup-tab";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {headerIcon} from "./admin-icon";
@@ -145,6 +146,9 @@ export default function AdminScreen(props: PluginSurfaceProps) {
   const [busy, setBusy] = useState(true);
   const [cleanup, setCleanup] = useState<CleanupData | null>(null);
   const [cleanupBusy, setCleanupBusy] = useState(true);
+  const [overviewFailed, setOverviewFailed] = useState(false);
+  const [cleanupFailed, setCleanupFailed] = useState(false);
+  const [rpcUnavailable, setRpcUnavailable] = useState(false);
   const [applying, setApplying] = useState(false);
   const pendingCleanup = useRef(false);
   const [cleanupMessage, setCleanupMessage] = useState("");
@@ -154,12 +158,13 @@ export default function AdminScreen(props: PluginSurfaceProps) {
   const refreshCleanup = useCallback(async (refresh: boolean) => {
     const id = ++cleanupRequest.current;
     setCleanupBusy(true);
+    setCleanupFailed(false);
     try {
       const model = await preview(refresh ? {refresh:true} : {});
       if (id === cleanupRequest.current) setCleanup("groups" in model ? model : null);
       return "groups" in model ? model : null;
     } catch {
-      if (id === cleanupRequest.current) setCleanup(null);
+      if (id === cleanupRequest.current) {setCleanup(null); setCleanupFailed(true);}
       return null;
     } finally {
       if (id === cleanupRequest.current) setCleanupBusy(false);
@@ -171,15 +176,29 @@ export default function AdminScreen(props: PluginSurfaceProps) {
   const reload = useCallback(async () => {
     const id = ++request.current;
     setBusy(true);
+    setOverviewFailed(false);
     try {
       const model = await read({});
       if (id === request.current) setData("status" in model ? model : null);
     } catch {
-      if (id === request.current) setData(null);
+      if (id === request.current) {setData(null); setOverviewFailed(true);}
     } finally {
       if (id === request.current) {setBusy(false); setNow(Date.now());}
     }
   }, [read]);
+  const readSettings = useRpc(runtimeSettingsRpc.read);
+  const readDiagnostics = useRpc(runtimeDiagnosticsRpc);
+  useEffect(() => {
+    let active = true;
+    if (!overviewFailed || !cleanupFailed) {
+      setRpcUnavailable(false);
+    } else {
+      void Promise.allSettled([readSettings({}), readDiagnostics({})]).then(results => {
+        if (active) setRpcUnavailable(results.every(result => result.status === "rejected"));
+      });
+    }
+    return () => {active = false;};
+  }, [overviewFailed, cleanupFailed, readSettings, readDiagnostics]);
   const reloadAll = useCallback(() => {void reload(); void refreshCleanup(true);}, [reload, refreshCleanup]);
   useEffect(() => {
     void reload();
@@ -190,6 +209,10 @@ export default function AdminScreen(props: PluginSurfaceProps) {
   const {Component} = tabs.find(item => item.id === active) ?? tabs[0];
   const status = data?.status ?? "unavailable";
   return <ScrollView style={{flex:1, backgroundColor:theme.colors.surface0}} contentContainerStyle={{maxWidth: 920, width: "100%", padding: layout.compact ? 16 : 32, gap: 22}}>
+    {rpcUnavailable ? <View accessibilityRole="alert" style={{padding: 12, gap: 8, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 8}}>
+      <Text style={{color: theme.colors.foreground, fontWeight: "600"}}>设置和诊断暂时读不到：宿主 RPC 不可用</Text>
+      <Text style={{color: theme.colors.foregroundMuted}}>请重启 Paseo，并检查终端 Claude 插件是否已启用。如果仍无法读取，请检查宿主和插件的运行状态。</Text>
+    </View> : null}
     <View style={{flexDirection:"row", gap:14, alignItems:"center", flexWrap:"wrap"}}>
       <Image accessibilityLabel="终端 Claude" source={{uri: headerIcon}} style={{width:44,height:44}}/>
       <View style={{flexGrow:1, gap:3}}><Text style={{color:theme.colors.foreground, fontWeight:"600", fontSize:20}}>终端 Claude</Text>
