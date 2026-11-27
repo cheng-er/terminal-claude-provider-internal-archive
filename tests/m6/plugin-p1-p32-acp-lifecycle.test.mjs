@@ -45,11 +45,16 @@ test('real ACP adapter opens, resumes, cancels and closes owned processes', {tim
   let provider,connection,dispose;
   t.after(async()=>{try{await connection?.close();await dispose?.();}finally{delete globalThis.p32AcpRoots;fs.rmSync(root,{recursive:true,force:true});}});
   dispose=contribute({handle(){},registerProvider(p){provider=p;}});
-  connection=await provider.connect({versions:[1],capabilities:['prompt.message','session.persistence','permission'],clientInfo:{name:'p32-test',version:'0.18.0'},
+  connection=await provider.connect({versions:[1],capabilities:['prompt.message','session.persistence','permission','permission.tool_policy'],clientInfo:{name:'p32-test',version:'0.18.0'},
     launch:{command:process.execPath,args:[script],env:{...process.env,P32_TRACE:trace}}});
   const events=[];connection.onEvent(event=>events.push(event));
   const rows=()=>fs.existsSync(trace)?fs.readFileSync(trace,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse):[];
   const cfg={cwd:root,env:{},settings:{},mcpServers:{},persist:true};
+  assert.ok(!connection.capabilities.includes('permission.tool_policy'));
+  const before=Object.fromEntries(fs.readdirSync(root).map(name=>[name,fs.readFileSync(path.join(root,name),'utf8')]));
+  await connection.send({type:'session.open',sessionId:'policy',requestId:'policy',history:'skip',config:{...cfg,toolPolicy:{preapproved:[]}}});
+  assert.equal(events.find(event=>event.requestId==='policy')?.error?.code,'TOOL_POLICY_UNSUPPORTED');
+  assert.deepEqual(Object.fromEntries(fs.readdirSync(root).map(name=>[name,fs.readFileSync(path.join(root,name),'utf8')])),before);
   const open=async(id,persistence)=>{await connection.send({type:'session.open',sessionId:id,requestId:'open-'+id,history:'skip',config:cfg,...(persistence?{persistence}: {})});
     await until(()=>events.find(e=>e.type==='session.ready'&&e.sessionId===id)||events.find(e=>e.type==='request.failed'&&e.requestId==='open-'+id),'open '+id);
     assert.ok(events.some(e=>e.type==='session.ready'&&e.sessionId===id),JSON.stringify(events));};
