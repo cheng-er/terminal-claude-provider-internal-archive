@@ -32,7 +32,7 @@ test('replica pin permits only reviewed root substitution in rehearsal',t=>{
   assert.equal(relocated.program,path.join(s.paseoInstallRoot,'Paseo.exe'));
   assert.equal(relocated.admissionPin.methods.close,baseline.admissionPin.methods.close);
   assert.throws(()=>m.reviewedCliFor(s,{...options,rehearsal:false}),/REHEARSAL/);
-  assert.throws(()=>m.reviewedCliFor(s,{}),/REHEARSAL/);
+  assert.throws(()=>m.reviewedCliFor(s,{registryDir:options.registryDir}),/REHEARSAL/);
   const outsideRoot=ownRoot(t),outsidePaseo=path.join(outsideRoot,'outside');
   copyHost(outsidePaseo);
   assert.throws(()=>m.reviewedCliFor({...s,paseoInstallRoot:outsidePaseo},options),/REHEARSAL/);
