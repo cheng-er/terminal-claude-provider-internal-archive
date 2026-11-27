@@ -20,18 +20,19 @@ function shell() {
   const jsx=(type,props)=>typeof type==='function'?type(props):{type,...props};
   const component = name => props => {selectedPage=name;selectedProps=props;return {type:name,children:null};};
   const deps={
-    react:{useState(initial){const slot=cursor++;if(!(slot in slots)) slots[slot]=typeof initial==='function'?initial():initial;return [slots[slot],value=>{slots[slot]=typeof value==='function'?value(slots[slot]):value;}];},useRef(initial){const slot=cursor++;return slots[slot] ??= {current:initial};},useCallback:fn=>fn,useEffect(fn){if(!effects.length)effects.push(fn);}},
+    react:{useState(initial){const slot=cursor++;if(!(slot in slots)) slots[slot]=typeof initial==='function'?initial():initial;return [slots[slot],value=>{slots[slot]=typeof value==='function'?value(slots[slot]):value;}];},useRef(initial){const slot=cursor++;return slots[slot] ??= {current:initial};},useCallback:fn=>fn,useEffect(fn){if(effects.length<2)effects.push(fn);}},
     'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
     'react-native':{Image:'Image',Pressable:'Pressable',ScrollView:'ScrollView',Text:'Text',View:'View'},
     '@getpaseo/plugin/client':{useRpc:rpc=>rpc==='overview'?read:clean,Modal:{}},
     '@getpaseo/plugin/client/ui':{Modal:{}},
     '../shared/admin-contract':{overviewRpc:'overview'},'../shared/cleanup-contract':{cleanupPreviewRpc:'preview'},'./admin-icon':{},
+    '../shared/settings-contract': {runtimeSettingsRpc:{read:{name:'settings.runtime.read'}},runtimeDiagnosticsRpc:{name:'settings.runtime.diagnostics'}},
     './sessions-tab':{default:component('sessions')},'./cleanup-tab':{default:component('cleanup')},'./settings-screen':{default:component('settings')},'./versions-tab':{default:component('versions')},
   };
   const exports={}; vm.runInThisContext('(function(exports,require){'+code+'\n})')(exports,name=>{assert.ok(name in deps,name);return deps[name];});
   const flat=node=>Array.isArray(node)?node.flatMap(flat):node && typeof node==='object'?[node,...flat(node.children)]:[node];
   function render(){cursor=0;selectedPage='overview';selectedProps=null;const tree=exports.default({theme:{colors:{}},layout:{compact:false}});const nodes=flat(tree);return {nodes,text:nodes.filter(n=>typeof n==='string'||typeof n==='number').join(' '),page:selectedPage,props:selectedProps,press:label=>nodes.find(n=>n?.type==='Pressable'&&flat(n.children).includes(label))};}
-  function mount(){render();return effects[0]();}
+  function mount(){render();const cleanup=effects.map(effect=>effect());return ()=>cleanup.forEach(dispose=>dispose?.());}
   return {render,mount,calls};
 }
 
