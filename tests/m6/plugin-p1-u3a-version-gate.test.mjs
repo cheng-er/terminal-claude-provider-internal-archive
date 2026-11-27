@@ -152,7 +152,10 @@ test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REG
   const {activationStepFactory: scratchStepFactory} = await import(
     pathToFileURL(path.join(scratchDeploy, 'plugin-migration-activation-steps.mjs')).href + '?u3a_inv=' + Date.now()
   );
-  const scratchStep = scratchStepFactory('publish-projections', {spec: s, deps: alignedDeps});
+  const scratchStep = scratchStepFactory('publish-projections', {
+    spec: s,
+    deps: {...alignedDeps, reviewedHostOptions: {registryDir: path.join(scratchDeploy, 'reviewed-paseo')}}
+  });
   assert.deepEqual(await scratchStep.plan(), {ok: false, code: 'REVIEWED_HOST_REGISTRY_INVALID'});
 });
 
