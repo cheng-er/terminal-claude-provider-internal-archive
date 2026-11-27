@@ -6,11 +6,12 @@ import {fail, sha} from './platform.mjs';
 import {activationPermitFile, projectionsRecordFile} from './plugin-migration-activation-contract.mjs';
 import {maintenanceMarkerFile, requireDaemon} from './plugin-migration-data.mjs';
 import {
-  checked, claim, migrationReviewHash, owner, projectError, readLock, readRecord,
+  checked, checkHostAndVersionGate, claim, migrationReviewHash, owner, projectError, readLock, readRecord,
   record, requireOk, serializablePlan, validateMigrationSpec
 } from './plugin-migration.mjs';
 import {configRollbackActionFactory, planActivationPermitRestore} from './plugin-migration-rollback-config.mjs';
 import {pluginRollbackActionFactory} from './plugin-migration-rollback-plugin.mjs';
+import {reviewedHostPreviewDiagnostic} from './reviewed-paseo.mjs';
 import {
   ROLLBACK_ACTIONS, ROLLBACK_JOURNAL_KIND, ROLLBACK_PREVIEW_PHASE, forwardRow,
   forwardTransactionFile, migrationAgentsRoot, rollbackActionIds, rollbackActionMeta,
@@ -176,8 +177,21 @@ function hostMatches(expected, actual) {
     expected?.appAsarSha256 === actual.appAsarSha256);
 }
 
-function refusedPreview(spec, code) {
-  return {...previewHeader(spec), ok:false, blockers:[{code, detail:null}]};
+function forwardHostMatches(spec, tx, actual) {
+  const reviewed = readRecord(path.join(spec.evidence, 'migration-preview.json'));
+  if (!reviewed?.inputs?.reviewedHost) fail('REVIEWED_IDENTITY_REQUIRED');
+  if (reviewed.reviewHash !== tx.reviewHash || migrationReviewHash(reviewed.inputs) !== tx.reviewHash) fail('MIGRATION_REVIEW_MISMATCH');
+  const host = reviewed.inputs.reviewedHost, recorded = tx.reviewedHost;
+  if (!host || typeof host.version !== 'string' || !/^[a-f0-9]{64}$/.test(host.paseoExe?.sha256 ?? '') ||
+      !/^[a-f0-9]{64}$/.test(host.appAsar?.sha256 ?? '')) fail('MIGRATION_JOURNAL_INCOMPLETE');
+  if (recorded !== undefined && (recorded?.version !== host.version || recorded?.paseoExe?.sha256 !== host.paseoExe.sha256 ||
+      recorded?.appAsar?.sha256 !== host.appAsar.sha256)) fail('MIGRATION_REVIEW_MISMATCH');
+  return host.version === actual.version && host.paseoExe.sha256 === actual.paseoExeSha256 &&
+    host.appAsar.sha256 === actual.appAsarSha256;
+}
+
+function refusedPreview(spec, code, diagnostic = {}) {
+  return {...previewHeader(spec), ok:false, blockers:[{code, detail:null}], ...diagnostic};
 }
 
 function journalPreview(spec, journal, reviewedHost) {
@@ -273,22 +287,37 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
   try {
     reviewedHost = await reviewedHostIdentity(spec, deps);
   } catch (error) {
-    if (error?.code !== 'REVIEWED_HOST_UNKNOWN' && error?.code !== 'REVIEWED_HOST_REGISTRY_INVALID') throw error;
-    return refusedPreview(spec, error.code);
+    if (!['REVIEWED_HOST_UNKNOWN', 'REVIEWED_HOST_REGISTRY_INVALID', 'REVIEWED_HOST_BUILD_MISMATCH'].includes(error?.code)) throw error;
+    return refusedPreview(spec, error.code, reviewedHostPreviewDiagnostic(error));
   }
-  const forward = forwardTransaction(spec);
   const lock = migrationLock(spec);
   readLock(lock);
-  const existing = readJournal(spec);
-  if (existing) return journalPreview(spec, existing, reviewedHost);
-  const report = await preview(spec, deps, actionFactory, forward, reviewedHost);
   const stale = claim(lock, owner());
   try {
-    const {transactionSha256} = forwardTransaction(spec);
+    let current = await reviewedHostIdentity(spec, deps);
+    if (!hostMatches(reviewedHost, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
+    const forward = forwardTransaction(spec);
+    try {
+      if (!forwardHostMatches(spec, forward.tx, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
+    } catch (error) {
+      if (['REVIEWED_IDENTITY_REQUIRED', 'MIGRATION_REVIEW_MISMATCH', 'MIGRATION_JOURNAL_INCOMPLETE'].includes(error?.code)) return refusedPreview(spec, error.code);
+      throw error;
+    }
+    try{checkHostAndVersionGate(spec, forward.tx, deps);}
+    catch(error){if(projectError(error))return refusedPreview(spec,error.code,reviewedHostPreviewDiagnostic(error));throw error;}
     const journal = readJournal(spec);
-    if (journal) return journalPreview(spec, journal, reviewedHost);
+    if (journal) return journalPreview(spec, journal, current);
+    const report = await preview(spec, deps, actionFactory, forward, current);
+    current = await reviewedHostIdentity(spec, deps);
+    if (!hostMatches(reviewedHost, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
+    const {transactionSha256} = forwardTransaction(spec);
+    if (readJournal(spec)) fail('STALE_ROLLBACK_PREVIEW');
     requirePreviewTransaction(report, transactionSha256);
     return record(spec, report);
+  } catch (error) {
+    const diagnostic = reviewedHostPreviewDiagnostic(error);
+    if (diagnostic.next) return refusedPreview(spec, error.code, diagnostic);
+    throw error;
   } finally {
     if (stale) await atomicJson(lock, stale);
     else fs.unlinkSync(lock);
@@ -324,7 +353,7 @@ async function checkDaemon(deps, meta, state) {
   }
 }
 
-async function runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save) {
+async function runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save, beforeApply) {
   const meta = rollbackActionMeta(row.id);
   const action = actionFactory(row.id, {spec, deps, tx, stepFactory});
   if (row.state === 'pending') {
@@ -336,7 +365,10 @@ async function runAction(row, {spec, deps, tx, stepFactory, actionFactory}, read
   }
   if (row.state !== 'applying' || !row.plan) fail('MIGRATION_JOURNAL_INCOMPLETE');
   await checkDaemon(deps, meta, 'applying');
-  const result = checked(await action.apply(readPlan()));
+  const plan = readPlan();
+  try { beforeApply(); }
+  catch (error) { return {error}; }
+  const result = checked(await action.apply(plan));
   row.result = result?.result ?? null;
   await save();
   requireOk(await action.verify(readPlan()));
@@ -364,12 +396,13 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
   if (typeof stepFactory !== 'function') fail('MIGRATION_NOT_WIRED');
   const reviewedHost = await reviewedHostIdentity(spec, deps);
   let {tx, transactionSha256} = forwardTransaction(spec);
+  if (!forwardHostMatches(spec, tx, reviewedHost)) fail('REVIEWED_HOST_CHANGED');
+  checkHostAndVersionGate(spec, tx, deps);
   let journal = readJournal(spec);
   let reviewed;
   const lock = migrationLock(spec), file = rollbackJournalFile(spec);
   if (journal) {
     checkJournal(journal, reviewHash, transactionSha256, reviewedHost);
-    if (journal.status === 'rolled-back') return journal;
   } else {
     readLock(lock);
     const saved = readRecord(rollbackPreviewFile(spec), 'STALE_ROLLBACK_PREVIEW');
@@ -381,7 +414,11 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
   }
   const stale = claim(lock, owner());
   try {
+    const lockedHost = await reviewedHostIdentity(spec, deps);
+    if (!hostMatches(reviewedHost, lockedHost)) fail('REVIEWED_HOST_CHANGED');
     ({tx, transactionSha256} = forwardTransaction(spec));
+    if (!forwardHostMatches(spec, tx, lockedHost)) fail('REVIEWED_HOST_CHANGED');
+    checkHostAndVersionGate(spec, tx, deps);
     journal = readJournal(spec);
     if (journal) {
       checkJournal(journal, reviewHash, transactionSha256, reviewedHost);
@@ -414,11 +451,25 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
     await save();
     for (const [index, row] of journal.actions.entries()) {
       if (row.state === 'done') continue;
+      if (!hostMatches(reviewedHost, await reviewedHostIdentity(spec, deps))) fail('REVIEWED_HOST_CHANGED');
+      const guard = () => checkHostAndVersionGate(spec, tx, deps);
+      guard();
       const readPlan = () => readRecord(file).actions[index].plan;
+      const previousState = row.state;
+      let rejected;
       try {
-        await runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save);
+        rejected = await runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save, guard);
       } catch (error) {
         await interrupt(journal, row, error, save);
+      }
+      if (rejected) {
+        const {error} = rejected;
+        row.state = previousState;
+        if (previousState === 'pending') row.plan = null;
+        row.code = projectError(error) ? error.code : null;
+        journal.status = 'interrupted';
+        await save();
+        throw error;
       }
     }
     journal.status = 'rolled-back';

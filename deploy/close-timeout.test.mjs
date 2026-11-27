@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as m from './engine.mjs';
-import {fixture,options} from './test-support.mjs';
+import {copyDeployWithRegistry,fixture,options,reviewedHostOptions} from './test-support.mjs';
 function setup(t){const s=fixture(t);const f=path.join(s.registry,'managed','terminal-test.json');fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,JSON.stringify({acpSessionId:'terminal-test',agentId:'agent-test',state:'close-timeout',title:'test',runId:'run-test',notice:{kind:'close-timeout'},error:'timeout'})+'\r\n');const a=path.join(s.home,'.paseo/agents/project/agent-test.json');fs.mkdirSync(path.dirname(a),{recursive:true});fs.writeFileSync(a,JSON.stringify({id:'agent-test',archivedAt:'2026-11-11T03:28:50Z'}));return {s,f,a};}
 test('resolve preview is read-only, apply clears gate, rollback restores exact bytes',async t=>{const {s,f}=setup(t),before=fs.readFileSync(f);const p=await m.resolveCloseTimeout(s,options);assert.equal(p.records[0].afterState,'archived');assert.deepEqual(fs.readFileSync(f),before);assert.equal(fs.existsSync(s.backup),false);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});const b=JSON.parse(fs.readFileSync(f));assert.equal(b.notice,null);assert.equal(b.error,null);assert.equal((await m.preflight(s,options)).ok,true);const r=await m.rollbackCloseTimeout(s,options);await m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:r.reviewHash});assert.deepEqual(fs.readFileSync(f),before);assert.equal((await m.preflight(s,options)).ok,false);});
 for(const [label,change,code]of [
@@ -31,8 +31,9 @@ test('rollback refuses target changes instead of overwriting new state',async t=
 test('verified coordinator is stopped normally before resolve writes',async t=>{
  const {s}=setup(t),lock=path.join(s.registry,'coordinator.lock');const p={pid:999001,kind:'coordinator',createdAt:'2026-11-14T00:00:00Z',command:'isolated coordinator'};let alive=true,clock=0;
  fs.writeFileSync(lock,JSON.stringify({pid:p.pid,token:'isolated-test-token'}));const {sha}=await import('./platform.mjs');
- const o={...options,boundaries:{...options.boundaries,inventory:()=>alive?[p]:[],processIdentity:pid=>pid===p.pid?{pid,createdAt:p.createdAt,commandSha256:sha(p.command)}:null,now:()=>clock,sleep:async()=>{assert.equal(JSON.parse(fs.readFileSync(path.join(s.registry,'stop-request.json'))).token,'isolated-test-token');alive=false;clock+=500;fs.unlinkSync(lock);}}};
- const preview=await m.resolveCloseTimeout(s,o);const applyOptions={...o,apply:true,reviewHash:preview.reviewHash,boundaries:{...o.boundaries,processIdentity:pid=>pid===process.pid?{pid,createdAt:new Date().toISOString(),commandSha256:'a'.repeat(64)}:o.boundaries.processIdentity(pid)}};
+ const toolIdentity={pid:process.pid,createdAt:new Date().toISOString(),commandSha256:'a'.repeat(64)};
+ const o={...options,boundaries:{...options.boundaries,inventory:()=>alive?[p]:[],processIdentity:pid=>pid===toolIdentity.pid?toolIdentity:pid===p.pid?{pid,createdAt:p.createdAt,commandSha256:sha(p.command)}:null,now:()=>clock,sleep:async()=>{assert.equal(JSON.parse(fs.readFileSync(path.join(s.registry,'stop-request.json'))).token,'isolated-test-token');alive=false;clock+=500;fs.unlinkSync(lock);}}};
+ const preview=await m.resolveCloseTimeout(s,o);const applyOptions={...o,apply:true,reviewHash:preview.reviewHash};
  assert.equal((await m.resolveCloseTimeout(s,applyOptions)).ok,true);assert.equal(alive,false);
 });
 test('multiple records sharing binding writes roll back in reverse byte order',async t=>{const {s,f}=setup(t);const second=path.join(path.dirname(f),'terminal-two.json');fs.writeFileSync(second,JSON.stringify({...JSON.parse(fs.readFileSync(f)),acpSessionId:'terminal-two',agentId:'agent-two'}));const a=path.join(s.home,'.paseo/agents/project/agent-two.json');fs.writeFileSync(a,JSON.stringify({id:'agent-two',archivedAt:'2026-11-11Z'}));const bf=path.join(s.registry,'bindings.json');fs.writeFileSync(bf,JSON.stringify({bindings:{one:{managed:true,agentId:'agent-test',archived:false},two:{managed:true,agentId:'agent-two',archived:false}}}));const original=[f,second,bf].map(x=>fs.readFileSync(x));const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});const r=await m.rollbackCloseTimeout(s,options);await m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:r.reviewHash});[f,second,bf].forEach((x,i)=>assert.deepEqual(fs.readFileSync(x),original[i]));});
@@ -77,11 +78,15 @@ test('invalid registry errors identify only the relative file, including unrelat
 });
 test('CLI reports safe relative file and deployment rollback guidance',async t=>{
  const {spawnSync}=await import('node:child_process');const {s,f}=setup(t);
- s.claudePath=path.join(s.rehearsalRoot,'absent-claude.exe');s.paseoInstallRoot=path.join(s.rehearsalRoot,'Paseo');
+ s.claudePath=path.join(s.rehearsalRoot,'absent-claude.exe');
+ const tools=copyDeployWithRegistry(s.rehearsalRoot,reviewedHostOptions(s).registryDir);
  const spec=path.join(s.rehearsalRoot,'spec.json'),names=path.join(s.rehearsalRoot,'names.json');fs.writeFileSync(spec,JSON.stringify(s));fs.writeFileSync(names,'[]');
- fs.writeFileSync(f,'PRIVATE_CONTENT_SENTINEL');
- const run=(phase,extra=[])=>spawnSync(process.execPath,[path.join(import.meta.dirname,'terminal-chat-deploy.mjs'),phase,'--spec',spec,'--existing-server-names',names,'--rehearsal',...extra],{encoding:'utf8',windowsHide:true});
+ const original=fs.readFileSync(f);fs.writeFileSync(f,'PRIVATE_CONTENT_SENTINEL');
+ const run=(phase,extra=[])=>spawnSync(process.execPath,[path.join(tools,'terminal-chat-deploy.mjs'),phase,'--spec',spec,'--existing-server-names',names,'--rehearsal',...extra],{encoding:'utf8',windowsHide:true});
  const invalid=run('resolve-close-timeout');assert.equal(invalid.status,2);const detail=JSON.parse(invalid.stderr.trim().split(/\r?\n/).at(-1));assert.equal(detail.file,'managed/terminal-test.json');assert.equal(detail.code,'CT_RECORD_INVALID');assert.equal(invalid.stderr.includes('PRIVATE_CONTENT_SENTINEL'),false);assert.equal(invalid.stderr.includes(s.registry),false);
+ fs.writeFileSync(f,original);
+ const reviewed=await m.resolveCloseTimeout(s,options);
+ await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:reviewed.reviewHash});
  fs.writeFileSync(path.join(s.registry,'terminal-chat-runtime.json'),'{}');
  for(const extra of [[],['--apply','--review-hash','stale']]){const result=run('rollback-close-timeout',extra);assert.equal(result.status,2);const error=JSON.parse(result.stderr.trim().split(/\r?\n/).at(-1));assert.equal(error.code,'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED');assert.equal(error.next,'先按部署轮次 rollback 回退');}
 });

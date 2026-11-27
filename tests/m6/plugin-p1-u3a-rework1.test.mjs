@@ -55,6 +55,7 @@ function makeEntryForRoot(version, hostRoot, hostInfo, baseEntry) {
   entry.cli.admissionPin.clientVersion = version;
   entry.cli.admissionPin.files[0].sha256 = hostInfo.exeSha;
   entry.cli.admissionPin.files[1].sha256 = hostInfo.asarSha;
+  entry.cli.admissionPin.files[2].sha256 = sha('runner');
   return entry;
 }
 
@@ -120,7 +121,7 @@ async function setupScratchMigration(t, tag) {
   const baseEntry = readJson(path.join(fixedRegistryDir, '0.17.4.json'));
   const liveHostDir = path.join(scratch, 'paseo-live');
   const altHostDir = path.join(scratch, 'paseo-alt-b');
-  const unreviewedHostDir = path.join(scratch, 'paseo-unreviewed');
+  let unreviewedHostDir = path.join(scratch, 'paseo-unreviewed');
 
   const hostA = writeHostFiles(liveHostDir, 'paseo-0174-exe', 'paseo-0174-asar');
   const hostBInfo = {
@@ -153,6 +154,8 @@ async function setupScratchMigration(t, tag) {
   const migration = await import(modUrl);
 
   const s = fixture(t);
+  unreviewedHostDir = path.join(s.rehearsalRoot, 'paseo-unreviewed');
+  writeHostFiles(unreviewedHostDir, 'paseo-unreviewed-exe', 'paseo-unreviewed-asar');
   const runtime = readJson(s.oldRuntime);
   fs.copyFileSync(s.oldRuntime, path.join(s.registry, 'terminal-chat-runtime.json'));
   withoutOwnedGlobalHooks(s);
@@ -251,7 +254,7 @@ async function setupScratchMigration(t, tag) {
   };
 }
 
-test('R1 unregistered host rejects interrupted transaction with REVIEWED_HOST_UNKNOWN and zero step calls', async t => {
+test('P3 interrupted transaction detects replacement by an unreviewed host and zero step calls', async t => {
   const ctx = await setupScratchMigration(t, 'unreg');
   const preview = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
   ctx.setInterruptAt('disable-old-plugin');
@@ -267,7 +270,7 @@ test('R1 unregistered host rejects interrupted transaction with REVIEWED_HOST_UN
   const before = ctx.snap();
   await assert.rejects(
     ctx.migration.migrationApply(sUnreg, ctx.deps, {reviewHash: preview.reviewHash, stepFactory: ctx.stepFactory}),
-    {code: 'REVIEWED_HOST_UNKNOWN'}
+    {code: 'REVIEWED_HOST_CHANGED'}
   );
   assert.equal(ctx.getStepCalls(), 0);
   assertSnapshotsByteEqual(before, ctx.snap());
@@ -277,7 +280,7 @@ test('R1 unregistered host rejects interrupted transaction with REVIEWED_HOST_UN
   const beforeInPlace = ctx.snap();
   await assert.rejects(
     ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash: preview.reviewHash, stepFactory: ctx.stepFactory}),
-    {code: 'REVIEWED_HOST_UNKNOWN'}
+    {code: 'REVIEWED_HOST_CHANGED'}
   );
   assert.equal(ctx.getStepCalls(), 0);
   assertSnapshotsByteEqual(beforeInPlace, ctx.snap());
@@ -421,4 +424,131 @@ test('R1 resume on same registered host still enforces sourceCheck and cliCheck 
   assert.equal(ctx.getStepCalls(), 0);
   assertSnapshotsByteEqual(beforeCliTamper, ctx.snap());
   assert.equal(fs.existsSync(ctx.lockFile), false);
+});
+
+test('P3 preview rechecks the host under the maintenance lock before recording', async t => {
+  const ctx = await setupScratchMigration(t, 'preview-lock');
+  let calls = 0;
+  ctx.deps.classify = async () => {
+    calls++;
+    assert.equal(fs.existsSync(ctx.lockFile), true);
+    writeHostFiles(ctx.liveHostDir, 'paseo-0175-exe', 'paseo-0175-asar');
+    return {version:1, items:[], counts:{}, blocking:false};
+  };
+  const before = fs.readdirSync(ctx.s.evidence).sort();
+  await assert.rejects(ctx.migration.migrationPreview(ctx.s, ctx.deps), {code:'REVIEWED_HOST_CHANGED'});
+  assert.equal(calls, 1);
+  assert.equal(ctx.getStepCalls(), 0);
+  assert.deepEqual(fs.readdirSync(ctx.s.evidence).sort(), before);
+});
+
+test('P3 preflight honors reviewed host dependency options', async t => {
+  const ctx = await setupScratchMigration(t, 'preflight-options');
+  ctx.deps.reviewedHostOptions = {registryDir:ctx.regDir, readIdentity:() => ({paseoExe:{fileVersion:'9.9.9', sha256:'f'.repeat(64)}, appAsar:{sha256:'e'.repeat(64)}})};
+  const result = await ctx.migration.migrationPreflight(ctx.s, ctx.deps);
+  assert.ok(result.blockers.some(item => item.code === 'REVIEWED_HOST_UNKNOWN'));
+});
+
+test('P3 stops before the next action if the host changes during a transaction', async t => {
+  const ctx = await setupScratchMigration(t, 'mid-transaction');
+  const reviewed = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
+  let changed = false;
+  const factory = (name, context) => {
+    const step = ctx.stepFactory(name, context);
+    const apply = step.apply;
+    step.apply = async (...args) => {
+      const result = await apply(...args);
+      if (!changed) {
+        changed = true;
+        writeHostFiles(ctx.liveHostDir, 'paseo-0175-exe', 'paseo-0175-asar');
+      }
+      return result;
+    };
+    return step;
+  };
+  await assert.rejects(ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:factory}), {code:'REVIEWED_HOST_CHANGED'});
+  const tx = readJson(ctx.txFile);
+  assert.equal(tx.steps[0].state, 'verified');
+  assert.ok(tx.steps.slice(1).every(row => row.state === 'pending'));
+});
+
+test('P3 already applied retry refuses a changed host without calling steps or rewriting journal', async t => {
+  const ctx = await setupScratchMigration(t, 'applied-retry');
+  const reviewed = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
+  await ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory});
+  ctx.resetStepCalls();
+  writeHostFiles(ctx.liveHostDir, 'paseo-0175-exe', 'paseo-0175-asar');
+  const before = ctx.snap();
+  await assert.rejects(ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.equal(ctx.getStepCalls(), 0);
+  assertSnapshotsByteEqual(before, ctx.snap());
+});
+
+test('P3 verification rejects changed host under lock before running final checks', async t => {
+  const ctx = await setupScratchMigration(t, 'verify-host');
+  const reviewed = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
+  await ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory});
+  ctx.resetStepCalls();
+  writeHostFiles(ctx.liveHostDir, 'paseo-0175-exe', 'paseo-0175-asar');
+  const before = ctx.snap();
+  await assert.rejects(ctx.migration.migrationVerify(ctx.s, ctx.deps, {stepFactory:ctx.stepFactory}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.equal(ctx.getStepCalls(), 0);
+  assertSnapshotsByteEqual(before, ctx.snap());
+});
+
+test('P3 resume refuses a re-manifested source change and preserves its journal', async t => {
+  const ctx = await setupScratchMigration(t, 'changed-release');
+  const reviewed = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
+  ctx.setInterruptAt('disable-old-plugin');
+  await assert.rejects(ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory}), /SIMULATED_INTERRUPT/);
+  ctx.setInterruptAt(null);
+  ctx.resetStepCalls();
+  fs.appendFileSync(path.join(ctx.sourceDir, 'bridge.mjs'), '\n');
+  buildManifest(ctx.sourceDir, ctx.deployDir);
+  const before = ctx.snap();
+  await assert.rejects(ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory}), {code:'REVIEWED_SOURCE_CHANGED'});
+  assert.equal(ctx.getStepCalls(), 0);
+  assertSnapshotsByteEqual(before, ctx.snap());
+});
+
+test('P3 preview detects source and manifest replacement during inspection before recording', async t => {
+  const ctx = await setupScratchMigration(t, 'preview-source-change');
+  ctx.deps.classify = async () => {
+    fs.appendFileSync(path.join(ctx.sourceDir, 'bridge.mjs'), '\n');
+    buildManifest(ctx.sourceDir, ctx.deployDir);
+    return {version:1, items:[], counts:{}, blocking:false};
+  };
+  const before = fs.readdirSync(ctx.s.evidence).sort();
+  await assert.rejects(ctx.migration.migrationPreview(ctx.s, ctx.deps), {code:'REVIEWED_SOURCE_CHANGED'});
+  assert.equal(ctx.getStepCalls(), 0);
+  assert.deepEqual(fs.readdirSync(ctx.s.evidence).sort(), before);
+});
+
+test('P3 legacy rollback validates its preserved recovery source when the original source is gone', async t => {
+  const ctx = await setupScratchMigration(t, 'legacy-recovery-source');
+  const tool = path.join(ctx.s.evidence, 'recovery-code', 'tool');
+  fs.cpSync(ctx.deployDir, path.join(tool, 'deploy'), {recursive:true});
+  fs.cpSync(ctx.sourceDir, path.join(tool, 'stage', 'terminal-chat'), {recursive:true});
+  ctx.s.source = path.join(ctx.s.rehearsalRoot, 'missing-original-source');
+  const proof = path.join(ctx.s.evidence, 'recovery-code', 'files.json');
+  writeJson(proof, {version:1, specHash:sha(engine.encode(ctx.s)), commit:'c'.repeat(40)});
+  const transaction = path.join(ctx.s.evidence, 'transaction.json');
+  writeJson(transaction, {version:1, phase:'apply', status:'manualRequired', specHash:sha(engine.encode(ctx.s)),
+    transactionId:'recovery-test', ops:[], recoveryCode:{file:proof, sha256:sha(fs.readFileSync(proof))}});
+  const before = fs.readFileSync(transaction);
+  const recoveryEngine = await import(pathToFileURL(path.join(tool, 'deploy', 'engine.mjs')).href + '?recovery=' + Date.now());
+  await assert.rejects(recoveryEngine.rollback(ctx.s, {boundaries:{inventory:() => []}}), {code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED'});
+  assert.deepEqual(fs.readFileSync(transaction), before);
+});
+
+test('P3 first apply rejects a host changed since preview without actions or journal writes', async t => {
+  const ctx = await setupScratchMigration(t, 'first-apply-changed');
+  const reviewed = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
+  writeHostFiles(ctx.liveHostDir, 'paseo-0175-exe', 'paseo-0175-asar');
+  ctx.resetStepCalls();
+  const before = engine.tree(ctx.s.rehearsalRoot);
+  await assert.rejects(ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.equal(ctx.getStepCalls(), 0);
+  assert.deepEqual(engine.tree(ctx.s.rehearsalRoot), before);
+  assert.equal(fs.existsSync(ctx.txFile), false);
 });

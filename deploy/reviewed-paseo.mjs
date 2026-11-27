@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {canonicalPath, fail, ps} from './platform.mjs';
+import {readAsarFile} from '../stage/terminal-chat/managed-contract.mjs';
 
 export const DEFAULT_REGISTRY_DIR = path.join(import.meta.dirname, 'reviewed-paseo');
 export const REVIEWED_BY = 'deploy/review-paseo-version.mjs';
@@ -157,7 +158,8 @@ export function validateRegistryEntry(entry, expectedVersion) {
   const baseRoot = path.dirname(cli.program);
   const exePin = pin.files.find(file => canonicalPath(file.path) === canonicalPath(path.join(baseRoot, 'Paseo.exe')));
   const asarPin = pin.files.find(file => canonicalPath(file.path) === canonicalPath(path.join(baseRoot, 'resources', 'app.asar')));
-  if (!exePin || exePin.sha256 !== identity.paseoExe.sha256 || !asarPin || asarPin.sha256 !== identity.appAsar.sha256) {
+  const runnerPin = pin.files.find(file => canonicalPath(file.path) === canonicalPath(path.join(baseRoot, 'resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js')));
+  if (!exePin || exePin.sha256 !== identity.paseoExe.sha256 || !asarPin || asarPin.sha256 !== identity.appAsar.sha256 || !runnerPin) {
     invalid();
   }
   if (!isObject(pin.methods) || !REQUIRED_METHODS.every(name => isHex64(pin.methods[name]))) invalid();
@@ -261,10 +263,35 @@ export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, opti
       entry.installIdentity.paseoExe.sha256 === identity.paseoExe.sha256 &&
       entry.installIdentity.appAsar.sha256 === identity.appAsar.sha256
   );
-  if (!match) fail('REVIEWED_HOST_UNKNOWN');
+  if (!match) {
+    let productVersion = identity.productVersion;
+    if (!options.readIdentity) {
+      try {
+        const pkg = JSON.parse(readAsarFile(path.join(target, 'resources', 'app.asar'), 'package.json', {maxEntryBytes: 256 * 1024}).toString('utf8'));
+        productVersion = pkg?.version;
+      } catch (error) {
+        if (!(error instanceof SyntaxError) && !['MODEL_CATALOG_ASAR_INVALID', 'MODEL_CATALOG_ENTRY_MISSING', 'MODEL_CATALOG_UNPACKED_NOT_ALLOWED'].includes(error?.code)) throw error;
+      }
+    }
+    const code = entries.some(entry => entry.version === productVersion) ? 'REVIEWED_HOST_BUILD_MISMATCH' : 'REVIEWED_HOST_UNKNOWN';
+    const hostFingerprint = {
+      productVersion: typeof productVersion === 'string' && VERSION_PATTERN.test(productVersion) ? productVersion : null,
+      paseoExeSha256: identity.paseoExe.sha256,
+      appAsarSha256: identity.appAsar.sha256
+    };
+    throw Object.assign(Error(code), {code, hostFingerprint});
+  }
 
   const relocatedCli = relocateReviewedCli(match.cli, target, rehearsalRoot);
   const entry = structuredClone(match);
   entry.cli = relocatedCli;
   return {version: match.version, entry};
+}
+
+export function reviewedHostPreviewDiagnostic(error) {
+  if (!['REVIEWED_HOST_UNKNOWN', 'REVIEWED_HOST_BUILD_MISMATCH'].includes(error?.code)) return {};
+  return {
+    hostFingerprint: error.hostFingerprint,
+    next: '先将宿主复制到快照目录，再对快照采集：node deploy/review-paseo-version.mjs --install "<快照目录>" --out "<scratch目录>\\reviewed-paseo-draft.json"'
+  };
 }

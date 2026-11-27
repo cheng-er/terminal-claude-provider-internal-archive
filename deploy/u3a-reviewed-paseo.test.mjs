@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
-import {fixture, fixedRegistryDir, makeReviewedHost, options, ownRoot, repo} from './test-support.mjs';
+import {copyDeployWithRegistry, fixture, fixedRegistryDir, makeReviewedHost, options, ownRoot, repo} from './test-support.mjs';
 import * as engine from './engine.mjs';
 import {canonicalPath} from './platform.mjs';
-import {listReviewedVersions, resolveReviewedHost} from './reviewed-paseo.mjs';
+import {hashFileSync, listReviewedVersions, resolveReviewedHost} from './reviewed-paseo.mjs';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
 const blob = b => createHash('sha1').update(Buffer.from('blob ' + b.length + '\0')).update(b).digest('hex');
@@ -83,6 +83,7 @@ function buildEntryForHost(version, hostDir, host, baseEntry) {
   entry.cli.admissionPin.clientVersion = version;
   entry.cli.admissionPin.files[0].sha256 = host.exeSha;
   entry.cli.admissionPin.files[1].sha256 = host.asarSha;
+  entry.cli.admissionPin.files[2].sha256 = sha(Buffer.from('runner'));
   return entry;
 }
 
@@ -163,18 +164,18 @@ test('S2 matches two SHA-256 digests and ignores fileVersion differences', async
   assert.equal(relocated.entry.cli.program, path.join(replicaDir, 'Paseo.exe'));
   assert.ok(relocated.entry.cli.admissionPin.moduleURL.startsWith(pathToFileURL(replicaDir).href + '/'));
 
-  const spec = fixture(t);
-  spec.paseoInstallRoot = replicaDir;
-  spec.rehearsalRoot = root;
+  const spec = {source: path.join(repo, 'stage', 'terminal-chat'), reviewedCli: path.join(root, 'reviewed-cli.json'), paseoInstallRoot: replicaDir, rehearsalRoot: root};
   writeJson(spec.reviewedCli, relocated.entry.cli);
   assert.deepEqual(engine.cliCheck(spec, {...options, registryDir: regDir}), relocated.entry.cli);
+  fs.writeFileSync(path.join(replicaDir, 'resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js'), 'tampered');
+  assert.throws(() => engine.cliCheck(spec, {...options, registryDir: regDir}), {code:'CLI_PIN_FILE_CHANGED'});
 });
 
-test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.17.4 vendor', async t => {
+test('S3 and S5 validate source provenance independently of reviewed host', async t => {
   const spec = fixture(t);
   const currentVendor = readJson(path.join(repo, 'stage', 'terminal-chat', 'vendor', 'VERSION.json'));
   if (currentVendor.paseoVersion !== '0.17.4') {
-    assert.throws(() => engine.sourceCheck(spec, options), {code: 'VENDOR_HOST_VERSION_MISMATCH'});
+    assert.throws(() => engine.sourceCheck(spec, options), {code: 'VENDOR_VERSION'});
   }
 
   const entry0162 = readJson(path.join(fixedRegistryDir, '0.16.2.json'));
@@ -189,15 +190,15 @@ test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.1
   const eng0173 = await import(pathToFileURL(path.join(m0173.deployDir, 'engine.mjs')).href + '?s30=' + Date.now());
   assert.throws(
     () => eng0173.sourceCheck({...spec, source: m0173.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, {...options, registryDir: path.join(m0173.deployDir, "reviewed-paseo")}),
-    {code: 'VENDOR_HOST_VERSION_MISMATCH'}
+    {code: 'VENDOR_VERSION'}
   );
 
   const v0162 = {schema: 1, paseoVersion: '0.16.2', pureRules: {...entry0162.vendorSource, entries: []}};
   const m0162 = makeScratchEngine(t, v0162, {'0.16.2.json': entry0162, '0.17.4.json': synth0174});
   const eng0162 = await import(pathToFileURL(path.join(m0162.deployDir, 'engine.mjs')).href + '?s3a=' + Date.now());
-  assert.throws(
-    () => eng0162.sourceCheck({...spec, source: m0162.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, {...options, registryDir: path.join(m0162.deployDir, "reviewed-paseo")}),
-    {code: 'VENDOR_HOST_VERSION_MISMATCH'}
+  assert.deepEqual(
+    eng0162.sourceCheck({...spec, source: m0162.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, {...options, registryDir: path.join(m0162.deployDir, "reviewed-paseo")}),
+    eng0162.tree(m0162.sourceDir)
   );
 
   const badDigest = {
@@ -227,6 +228,115 @@ test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.1
     engGood.sourceCheck({...spec, source: mGood.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, {...options, registryDir: path.join(mGood.deployDir, "reviewed-paseo")}),
     engGood.tree(mGood.sourceDir)
   );
+});
+
+test('P3 distinguishes unknown versions from a different build of a reviewed version', t => {
+  const root = ownRoot(t);
+  const hostDir = path.join(root, 'host');
+  const host = makeFakeHost(hostDir, 'reviewed-exe', 'reviewed-asar');
+  const base = readJson(path.join(fixedRegistryDir, '0.17.4.json'));
+  const registryDir = path.join(root, 'registry');
+  writeJson(path.join(registryDir, '0.17.4.json'), buildEntryForHost('0.17.4', hostDir, host, base));
+  const resolve = identity => resolveReviewedHost({paseoInstallRoot: hostDir, rehearsalRoot: root}, {registryDir, readIdentity: () => identity});
+  assert.throws(() => resolve({productVersion:'0.17.4', paseoExe: {fileVersion: '0.99.0', sha256: 'a'.repeat(64)}, appAsar: {sha256: host.asarSha}}), {code: 'REVIEWED_HOST_BUILD_MISMATCH'});
+  assert.throws(() => resolve({productVersion:'0.18.0', paseoExe: {fileVersion: '0.17.4', sha256: 'a'.repeat(64)}, appAsar: {sha256: host.asarSha}}), {code: 'REVIEWED_HOST_UNKNOWN'});
+  assert.throws(() => resolve({productVersion:'0.17.4', paseoExe: {fileVersion: '0.17.4', sha256: host.exeSha}, appAsar: {sha256: 'b'.repeat(64)}}), {code: 'REVIEWED_HOST_BUILD_MISMATCH'});
+  assert.throws(() => resolve({paseoExe: {fileVersion: '0.18.0', sha256: 'a'.repeat(64)}, appAsar: {sha256: host.asarSha}}), {code: 'REVIEWED_HOST_UNKNOWN'});
+  assert.equal(resolve({paseoExe: {fileVersion: '0.17.4', sha256: host.exeSha}, appAsar: {sha256: host.asarSha}}).version, '0.17.4');
+});
+
+test('P3 reads the product version from the candidate asar when classifying a new build', t => {
+  const root = ownRoot(t);
+  const hostDir = path.join(root, 'host');
+  const host = makeFakeHost(hostDir, 'first-exe', 'placeholder');
+  const packageAsar = (version, marker) => {
+    const body = Buffer.from(JSON.stringify({version, marker}));
+    const header = Buffer.from(JSON.stringify({files:{'package.json':{size:body.length, offset:'0'}}}));
+    const prefix = Buffer.alloc(16);
+    prefix.writeUInt32LE(4, 0); prefix.writeUInt32LE(header.length + 8, 4);
+    prefix.writeUInt32LE(header.length + 4, 8); prefix.writeUInt32LE(header.length, 12);
+    return Buffer.concat([prefix, header, body]);
+  };
+  const firstAsar = packageAsar('0.17.4', 'a');
+  fs.writeFileSync(host.asarPath, firstAsar);
+  host.asarSha = sha(firstAsar);
+  const base = readJson(path.join(fixedRegistryDir, '0.17.4.json'));
+  const registryDir = path.join(root, 'registry');
+  writeJson(path.join(registryDir, '0.17.4.json'), buildEntryForHost('0.17.4', hostDir, host, base));
+  const resolve = () => resolveReviewedHost({paseoInstallRoot:hostDir, rehearsalRoot:root}, {registryDir});
+  fs.writeFileSync(host.exePath, 'new-exe');
+  assert.throws(resolve, {code:'REVIEWED_HOST_BUILD_MISMATCH'});
+  fs.writeFileSync(host.exePath, 'first-exe');
+  fs.writeFileSync(host.asarPath, packageAsar('0.17.4', 'b'));
+  assert.throws(resolve, {code:'REVIEWED_HOST_BUILD_MISMATCH'});
+  fs.writeFileSync(host.asarPath, packageAsar('0.18.0', 'c'));
+  assert.throws(resolve, {code:'REVIEWED_HOST_UNKNOWN'});
+});
+
+const reviewSnapshot = process.env.P3_REVIEW_INSTALL_SNAPSHOT;
+const inside = (root, file) => {
+  const rel = path.relative(path.resolve(root), path.resolve(file));
+  return rel === '' || rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+};
+
+test('S4 captures a deterministic draft from an isolated installation snapshot', {
+  skip: reviewSnapshot ? false : 'set P3_REVIEW_INSTALL_SNAPSHOT to an isolated Paseo snapshot'
+}, t => {
+  const root = ownRoot(t);
+  const tools = copyDeployWithRegistry(root, fixedRegistryDir);
+  const cmd = path.join(tools, 'review-paseo-version.mjs');
+  const help = spawnSync(process.execPath, [cmd, '--help'], {encoding:'utf8', windowsHide:true});
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--install/);
+  assert.match(help.stdout, /--out/);
+
+  const snapshot = path.join(root, 'paseo-snapshot');
+  const profile = path.join(root, 'profile'), roaming = path.join(profile, 'Roaming');
+  const local = path.join(profile, 'Local'), temp = path.join(profile, 'Temp');
+  for (const dir of [profile, roaming, local, temp]) fs.mkdirSync(dir, {recursive:true});
+  const systemRoot = process.env.SystemRoot;
+  const env = {SystemRoot:systemRoot, WINDIR:systemRoot, ComSpec:path.join(systemRoot, 'System32', 'cmd.exe'),
+    PATH:[path.join(systemRoot, 'System32'), path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0')].join(path.delimiter),
+    PATHEXT:'.COM;.EXE;.BAT;.CMD', USERPROFILE:profile, HOME:profile, APPDATA:roaming, LOCALAPPDATA:local, TEMP:temp, TMP:temp};
+  const relativeFiles = ['Paseo.exe', path.join('resources', 'app.asar'), path.join('resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js')];
+  const hashes = dir => relativeFiles.map(file => hashFileSync(path.join(dir, file)));
+  const original = hashes(reviewSnapshot);
+  fs.cpSync(reviewSnapshot, snapshot, {recursive:true, errorOnExist:true, force:false});
+  assert.deepEqual(hashes(snapshot), original);
+  assert.deepEqual(hashes(reviewSnapshot), original);
+  const out1 = path.join(root, 'draft-1.json'), out2 = path.join(root, 'draft-2.json');
+  const regDir = path.join(tools, 'reviewed-paseo');
+  const beforeReg = fs.readdirSync(regDir).sort().map(n => [n, sha(fs.readFileSync(path.join(regDir, n)))]);
+  const run = args => spawnSync(process.execPath, [cmd, ...args], {encoding:'utf8', windowsHide:true, env});
+  const r1 = run(['--install', snapshot, '--out', out1]);
+  assert.equal(r1.status, 0, r1.stderr);
+  const r2 = run(['--install', snapshot, '--out', out2]);
+  assert.equal(r2.status, 0, r2.stderr);
+  const b1 = fs.readFileSync(out1), b2 = fs.readFileSync(out2);
+  assert.equal(b1.equals(b2), true);
+  const draft = JSON.parse(b1.toString('utf8'));
+  assert.equal(draft.installIdentity.paseoExe.sha256, original[0]);
+  assert.equal(draft.installIdentity.appAsar.sha256, original[1]);
+  assert.equal(draft.cli.admissionPin.files[2].sha256, original[2]);
+  assert.equal(inside(snapshot, draft.cli.program), true);
+  assert.deepEqual(hashes(snapshot), original);
+  assert.deepEqual(hashes(reviewSnapshot), original);
+  assert.deepEqual(fs.readdirSync(regDir).sort().map(n => [n, sha(fs.readFileSync(path.join(regDir, n)))]), beforeReg);
+  const forbidden = run(['--install', snapshot, '--out', path.join(regDir, '0.17.4.json')]);
+  assert.notEqual(forbidden.status, 0);
+  assert.match(forbidden.stderr, /REVIEW_OUTPUT_IN_REGISTRY_FORBIDDEN/);
+  const defRun = run(['--install', snapshot]);
+  assert.equal(defRun.status, 0, defRun.stderr);
+  const summary = JSON.parse(defRun.stdout.trim());
+  try {
+    assert.equal(inside(regDir, summary.out), false);
+    assert.equal(inside(temp, summary.out), true);
+    assert.equal(fs.readFileSync(summary.out).equals(b1), true);
+  } finally {
+    if (fs.existsSync(summary.out)) fs.unlinkSync(summary.out);
+  }
+  const missingInstall = run(['--install', path.join(root, 'absent-paseo'), '--out', path.join(root, 'bad.json')]);
+  assert.notEqual(missingInstall.status, 0);
 });
 
 test('S8 rejects unknown version, same-version tampered digest, corrupt/incomplete registry and rehearsal escape', t => {

@@ -108,7 +108,7 @@ test('S6 HR gap blocks unreviewed 0.17.x host in migration preflight and preview
   const pf = await migrationPreflight(s, deps);
   assert.equal(pf.ok, false);
   assert.ok(pf.blockers.some(b => b.code === 'REVIEWED_HOST_UNKNOWN'), JSON.stringify(pf.blockers));
-  await assert.rejects(migrationPreview(s, deps), {code: 'MIGRATION_PREFLIGHT_REQUIRED'});
+  await assert.rejects(migrationPreview(s, deps), {code: 'REVIEWED_HOST_UNKNOWN'});
 });
 
 test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REGISTRY_INVALID instead of IO error', async t => {
@@ -157,6 +157,22 @@ test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REG
     deps: {...alignedDeps, reviewedHostOptions: {registryDir: path.join(scratchDeploy, 'reviewed-paseo')}}
   });
   assert.deepEqual(await scratchStep.plan(), {ok: false, code: 'REVIEWED_HOST_REGISTRY_INVALID'});
+
+  const buildRoot = ownRoot(t);
+  const buildDeploy = path.join(buildRoot, 'deploy');
+  fs.cpSync(scratchDeploy, buildDeploy, {recursive:true});
+  fs.cpSync(path.join(repo, 'stage', 'terminal-chat'), path.join(buildRoot, 'stage', 'terminal-chat'), {recursive:true});
+  const resolverFile = path.join(buildDeploy, 'reviewed-paseo.mjs');
+  const resolverText = fs.readFileSync(resolverFile, 'utf8');
+  fs.writeFileSync(resolverFile, resolverText.replace(
+    'export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, options = {}) {',
+    "export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, options = {}) { fail('REVIEWED_HOST_BUILD_MISMATCH');"
+  ));
+  const {activationStepFactory: buildStepFactory} = await import(
+    pathToFileURL(path.join(buildDeploy, 'plugin-migration-activation-steps.mjs')).href + '?build=' + Date.now()
+  );
+  const buildStep = buildStepFactory('publish-projections', {spec:s, deps:alignedDeps});
+  assert.deepEqual(await buildStep.plan(), {ok:false, code:'REVIEWED_HOST_BUILD_MISMATCH'});
 });
 
 test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0.16.2/0.17.4 entries and enforces S3/S5/S8', async t => {
@@ -201,9 +217,9 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   assert.throws(
     () => resolveReviewedHost(
       {paseoInstallRoot: synthHostDir, rehearsalRoot: root},
-      {registryDir: regDir, readIdentity: () => ({paseoExe: {fileVersion: '0.17.4', sha256: 'f'.repeat(64)}, appAsar: {sha256: synthEntry.installIdentity.appAsar.sha256}})}
+      {registryDir: regDir, readIdentity: () => ({productVersion:'0.17.4', paseoExe: {fileVersion: '0.17.4', sha256: 'f'.repeat(64)}, appAsar: {sha256: synthEntry.installIdentity.appAsar.sha256}})}
     ),
-    {code: 'REVIEWED_HOST_UNKNOWN'}
+    {code: 'REVIEWED_HOST_BUILD_MISMATCH'}
   );
   assert.throws(
     () => resolveReviewedHost({paseoInstallRoot: synthHostDir}, {registryDir: regDir}),
@@ -222,10 +238,10 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   };
   const m173 = makeScratchEngine(t, v0173, {'0.16.2.json': entry0162, '0.17.4.json': entry0174});
   const eng173 = await import(pathToFileURL(path.join(m173.deployDir, 'engine.mjs')).href + '?u3a173=' + Date.now());
-  const spec = fixture(t);
+  const spec = {};
   assert.throws(
     () => eng173.sourceCheck({...spec, source: m173.sourceDir}, {...options, registryDir: m173.regDir}),
-    {code: 'VENDOR_HOST_VERSION_MISMATCH'}
+    {code: 'VENDOR_VERSION'}
   );
 
   const vBadSource = {

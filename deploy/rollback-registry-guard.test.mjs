@@ -4,18 +4,19 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import {tree} from './engine.mjs';
+import {encode, preview, tree} from './engine.mjs';
 import {classifyProcesses,sha} from './platform.mjs';
-import {fixture} from './test-support.mjs';
+import {copyDeployWithRegistry, fixture, options, reviewedHostOptions} from './test-support.mjs';
 import {onlineProductChanges} from './rollback-product-paths.mjs';
 import {directProcessIdentity} from '../stage/terminal-chat/direct-mcp.mjs';
 
 const guard=path.join(import.meta.dirname,'rollback-registry-guard.mjs');
 const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2)+'\n');
-function setup(t){
+function setup(t,{reviewed=false}={}){
   const spec=fixture(t), cycle=spec.rehearsalRoot;
-  spec.paseoInstallRoot=path.join(cycle,'paseo-test');
+  if(!reviewed)spec.paseoInstallRoot=path.join(cycle,'paseo-test');
   spec.claudePath=path.join(cycle,'claude-test.exe');
+  const tool=reviewed?path.join(copyDeployWithRegistry(cycle,reviewedHostOptions(spec).registryDir),path.basename(guard)):guard;
   fs.mkdirSync(spec.evidence,{recursive:true});
   const specFile=path.join(cycle,'spec.json'),names=path.join(cycle,'names.json');
   write(specFile,spec);
@@ -27,7 +28,7 @@ function setup(t){
     version:1,fingerprint:sha(JSON.stringify(spec)),snapshot:{registry:b}
   });
   const call=mode=>{
-    const result=spawnSync(process.execPath,[guard,mode,'--rehearsal','--spec',specFile,'--names',names],{
+    const result=spawnSync(process.execPath,[tool,mode,'--rehearsal','--spec',specFile,'--names',names],{
       windowsHide:true,encoding:'utf8',timeout:mode==='rollback'?60000:12000,env:{...process.env,NODE_OPTIONS:''}
     });
     assert.equal(result.error,undefined);
@@ -156,8 +157,10 @@ test('product-path validation authenticates both sides and accepts title and exi
   assert.equal(check(exit,null,y[exit]),true);
 });
 
-function launchFixture(t,{interrupted=false}={}){
-  const {call,spec,runtime}=setup(t);
+async function launchFixture(t,{interrupted=false}={}){
+  const {call,spec,runtime}=setup(t,{reviewed:true});
+  write(path.join(spec.evidence,'preflight.json'),{ok:true,specHash:sha(encode(spec)),namesHash:sha(encode([])),recordHash:'a'.repeat(64),processes:[]});
+  const reviewed=await preview(spec,options);
   write(runtime,{});
   if(interrupted)write(spec.settings,{hooks:{}});
   const files=tree(spec.registry);
@@ -168,6 +171,7 @@ function launchFixture(t,{interrupted=false}={}){
   assert.equal(call('save').status,0);
   const tx={
     version:1,phase:'apply',status:'applied',transactionId:randomUUID(),specHash:sha(JSON.stringify(spec,null,2)+'\n'),
+    reviewHash:reviewed.reviewHash,maintenanceIdentity:reviewed.maintenanceIdentity,
     originalRegistry:files,appliedRegistry:files,originalInstall:tree(spec.install),ops:[]
   };
   write(txFile,tx);
@@ -189,8 +193,8 @@ function launchFixture(t,{interrupted=false}={}){
   return {call,spec,put,startName,exitName,start,exit,startedFile,readTx};
 }
 
-test('known pending launch reaches the engine and leaves maintenance and its receipt intact',t=>{
-  const f=launchFixture(t,{interrupted:true});
+test('known pending launch reaches the engine and leaves maintenance and its receipt intact',async t=>{
+  const f=await launchFixture(t,{interrupted:true});
   const identity=directProcessIdentity(process.pid);
   assert.ok(identity);
   f.put(f.startName,{...f.start,pid:identity.pid,createdAt:identity.createdAt});
@@ -206,8 +210,8 @@ test('known pending launch reaches the engine and leaves maintenance and its rec
 });
 
 for(const [name,code] of [['missing',undefined],['invalid','0']]){
-  test('exit receipt with '+name+' code is unexplained registry drift',t=>{
-    const f=launchFixture(t);
+  test('exit receipt with '+name+' code is unexplained registry drift',async t=>{
+    const f=await launchFixture(t);
     const file=f.put(f.exitName,{...f.exit,code});
     const result=f.call('check');
     assert.equal(result.code,'UNEXPLAINED_REGISTRY_DIFFERENCE');
@@ -217,8 +221,8 @@ for(const [name,code] of [['missing',undefined],['invalid','0']]){
   });
 }
 
-test('known exited launch rolls back and preserves both receipts byte for byte',t=>{
-  const f=launchFixture(t);
+test('known exited launch rolls back and preserves both receipts byte for byte',async t=>{
+  const f=await launchFixture(t);
   const exitFile=f.put(f.exitName,f.exit);
   const startedBytes=fs.readFileSync(f.startedFile),exitBytes=fs.readFileSync(exitFile);
   const result=f.call('rollback');
@@ -229,8 +233,8 @@ test('known exited launch rolls back and preserves both receipts byte for byte',
   assert.deepEqual(fs.readFileSync(exitFile),exitBytes);
 });
 
-test('receipt filename, its run, and the launch job agent must agree',t=>{
-  const f=launchFixture(t);
+test('receipt filename, its run, and the launch job agent must agree',async t=>{
+  const f=await launchFixture(t);
   const wrongExit=f.put(f.exitName,{...f.exit,agentId:'different-agent',code:0});
   const forged=f.call('check');
   assert.equal(forged.code,'UNEXPLAINED_REGISTRY_DIFFERENCE');
@@ -244,8 +248,8 @@ test('receipt filename, its run, and the launch job agent must agree',t=>{
   assert.equal(f.readTx().status,'applied');
 });
 
-test('a recognized receipt does not admit an unknown file in its directory',t=>{
-  const f=launchFixture(t);
+test('a recognized receipt does not admit an unknown file in its directory',async t=>{
+  const f=await launchFixture(t);
   const name='launch/run-test.telemetry.json';
   const file=f.put(name,{...f.start});
   const result=f.call('rollback');

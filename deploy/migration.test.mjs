@@ -87,9 +87,9 @@ for(const operation of Object.keys(expectedSteps))test(operation+' entry to evid
 
 const changes=[
   ['bridge','NODE_VERSION_UNSUPPORTED',({s})=>s.nodePath=path.join(s.state,'missing-node')],
-  ['legacy','MIGRATION_CANDIDATE_NOT_PLUGIN',({s})=>{s.source=path.join(s.rehearsalRoot,'legacy');fs.mkdirSync(path.join(s.source,'provider'),{recursive:true});fs.writeFileSync(path.join(s.source,'provider/index.server.ts'),'');}],
-  ['empty candidate','CANDIDATE_FILES',({s})=>{s.source=path.join(s.rehearsalRoot,'empty');fs.mkdirSync(s.source);}],
-  ['pin','CLI_PIN_INVALID',({s})=>fs.writeFileSync(s.reviewedCli,'{}')],
+  ['legacy','MIGRATION_CANDIDATE_NOT_PLUGIN',({s})=>{s.source=path.join(s.rehearsalRoot,'legacy');fs.mkdirSync(path.join(s.source,'provider'),{recursive:true});fs.writeFileSync(path.join(s.source,'provider/index.server.ts'),'');},undefined,'CANDIDATE_FILES'],
+  ['empty candidate','CANDIDATE_FILES',({s})=>{s.source=path.join(s.rehearsalRoot,'empty');fs.mkdirSync(s.source);},undefined,'CANDIDATE_FILES'],
+  ['pin','CLI_PIN_INVALID',({s})=>fs.writeFileSync(s.reviewedCli,'{}'),undefined,'CLI_PIN_INVALID'],
   ['active registry','REGISTRY_ACTIVE_OR_UNSAFE',({s})=>writeRegistration(s.registry,{v:1,terminalId:randomUUID(),runId:randomUUID(),sessionId:randomUUID(),workspaceId:'wks_fixture',ended:false})],
   ['maintenance','MAINTENANCE_DATA_BLOCKING',({classification:c})=>Object.assign(c,{blocking:true,counts:{RUN_NOT_ENDED:1},items:[{class:'RUN_NOT_ENDED',evidence:{id:'PRIVATE_ID'}}]}),{RUN_NOT_ENDED:1}],
   ['directory disabled','PLUGIN_STATE_UNEXPECTED',({row})=>row.enabled=false],
@@ -105,7 +105,7 @@ const changes=[
   ['changed rollback','ROLLBACK_ARTIFACT_INVALID',({s})=>fs.appendFileSync(s.rollbackArtifact.path,'x')],
   ['existing transaction','EVIDENCE_NOT_FRESH',({s})=>fs.writeFileSync(path.join(s.evidence,'migration-transaction.json'),JSON.stringify({operation:s.operation}))]
 ];
-for(const [name,code,change,detail] of changes)test(name+' blocks preflight and preview',async t=>{
+for(const [name,code,change,detail,previewCode='MIGRATION_PREFLIGHT_REQUIRED'] of changes)test(name+' blocks preflight and preview',async t=>{
   const f=setup(t,name.startsWith('update')?'update-plugin':'migrate-plugin'),m=await api();
   await change(f);
   const r=await m.migrationPreflight(f.s,f.deps), b=r.blockers.find(x=>x.code===code);
@@ -113,7 +113,7 @@ for(const [name,code,change,detail] of changes)test(name+' blocks preflight and 
   assert.ok(b,JSON.stringify(r.blockers));
   if(detail!==undefined)assert.deepEqual(b.detail,detail);
   assert.ok(!JSON.stringify(r).includes('PRIVATE_ID'));
-  await assert.rejects(m.migrationPreview(f.s,f.deps),{code:'MIGRATION_PREFLIGHT_REQUIRED'});
+  await assert.rejects(m.migrationPreview(f.s,f.deps),{code:previewCode});
   assert.equal(fs.existsSync(path.join(f.s.evidence,'migration-preview.json')),false);
 });
 test('independent native and project errors aggregate without private details',async t=>{
@@ -247,7 +247,7 @@ test('injected reviewed registry admits preflight, fresh apply and interrupted r
   delete withoutRegistry.reviewedHostOptions;
   const transaction=path.join(s.evidence,'migration-transaction.json');
   const noRegistry=await isolated.migrationPreflight(s,withoutRegistry);
-  assert.deepEqual(noRegistry.blockers,[{code:'REVIEWED_HOST_UNKNOWN',detail:null}]);
+  assert.deepEqual(noRegistry.blockers,[{code:'REVIEWED_HOST_UNKNOWN',detail:null},{code:'VENDOR_VERSION',detail:null}]);
   const pf=await m.migrationPreflight(s,deps);
   assert.deepEqual(pf.blockers,[]);
   const {reviewHash,steps}=await m.migrationPreview(s,deps);
@@ -263,7 +263,7 @@ test('injected reviewed registry admits preflight, fresh apply and interrupted r
     },
     verify:async()=>({ok:actions.filter(action=>action===name).length>(name===steps[0]?1:0)})
   });
-  await assert.rejects(isolated.migrationApply(s,withoutRegistry,{reviewHash,stepFactory}),{code:'MIGRATION_PREFLIGHT_REQUIRED'});
+  await assert.rejects(isolated.migrationApply(s,withoutRegistry,{reviewHash,stepFactory}),{code:'REVIEWED_HOST_UNKNOWN'});
   assert.deepEqual(actions,[]);
   assert.equal(fs.existsSync(transaction),false);
   await assert.rejects(m.migrationApply(s,deps,{reviewHash,stepFactory}),error=>error===interruption);

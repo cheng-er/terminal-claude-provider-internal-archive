@@ -230,6 +230,7 @@ for(const drift of ['add','delete','replace','replace during writes','late sourc
     const late=drift.startsWith('late '),during=drift==='replace during writes';
     const changedRoot=drift==='late install addition'?s.install:s.source;
     const editedFile=path.join(changedRoot,drift==='delete'||drift.startsWith('replace')?receipt:extra);
+    const reviewedBytes=fs.existsSync(editedFile)?fs.readFileSync(editedFile):null;
     let injected=false;
     const afterWrite=op=>{
       if(op.label!==(late?'legacy-manifest':during?'code':'suspend-hooks'))return;
@@ -248,7 +249,8 @@ for(const drift of ['add','delete','replace','replace during writes','late sourc
         approvedReceiptSha:approved[receipt],installedReceiptSha:installed[receipt]??null,
         extraInstalled:Object.hasOwn(installed,extra)}));
     }
-    assert.equal(result.error?.code,drift==='late install addition'?'CODE_READBACK_FAILED':'STALE_SOURCE');
+    const sourceError=drift.startsWith('replace')?'CANDIDATE_HASH':'CANDIDATE_FILES';
+    assert.equal(result.error?.code,drift==='late install addition'?'CODE_READBACK_FAILED':sourceError);
     const tx=JSON.parse(fs.readFileSync(path.join(s.evidence,'transaction.json')));
     assert.equal(tx.status,'interrupted');
     assert(!fs.existsSync(path.join(s.evidence,'apply.json')));
@@ -265,6 +267,11 @@ for(const drift of ['add','delete','replace','replace during writes','late sourc
     if(drift==='late install addition'){
       assert.equal(fs.readFileSync(editedFile,'utf8'),'// unapproved file\n');
     }else{
+      const blocked=m.tree(s.rehearsalRoot);
+      await assert.rejects(m.rollback(s,options),{code:sourceError});
+      assert.deepEqual(m.tree(s.rehearsalRoot),blocked);
+      if(reviewedBytes===null)fs.unlinkSync(editedFile);
+      else fs.writeFileSync(editedFile,reviewedBytes);
       const rollback=await m.rollback(s,options);
       assert((await m.rollback(s,{...options,apply:true,reviewHash:rollback.reviewHash})).ok);
       assert.deepEqual(m.tree(s.install),original);

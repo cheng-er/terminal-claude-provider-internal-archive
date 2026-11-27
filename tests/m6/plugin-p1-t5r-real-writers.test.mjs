@@ -4,7 +4,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
-import {noLinks,rollback,tree} from '../../deploy/engine.mjs';
+import {noLinks,preflight,preview,rollback,tree} from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {rollbackProjectionIO} from '../../deploy/rollback-projection.mjs';
 import {fixture,options} from '../../deploy/test-support.mjs';
@@ -26,8 +26,10 @@ function put(file,value){
   fs.writeFileSync(file,typeof value==='string'||Buffer.isBuffer(value)?value:encode(value));
 }
 
-function createHarness(t){
+async function createHarness(t){
   const s=fixture(t);
+  assert.equal((await preflight(s,options)).ok,true);
+  const reviewed=await preview(s,options);
   const projectWs='wks_project', backgroundWs='wks_background';
   const runtime={
     hiddenTerminal:true,
@@ -187,7 +189,8 @@ function createHarness(t){
     put(journal,{
       version:1,phase:'apply',status:'applied',
       transactionId:'e59e51df-6a25-4518-b3dd-da84f65645ca',
-      specHash:sha(encode(s)),ops:[],originalInstall:tree(s.install),originalRegistry
+      specHash:sha(encode(s)),reviewHash:reviewed.reviewHash,maintenanceIdentity:reviewed.maintenanceIdentity,
+      ops:[],originalInstall:tree(s.install),originalRegistry
     });
     return journal;
   }
@@ -228,7 +231,7 @@ function assertOldReaderCompatible(h,agentId,sid,terminalId,runId){
 test('hidden terminal run with distinct terminal and project workspaces projects cleanly and stays old-reader compatible',async t=>{
   for(const missingBinding of [false,true]){
     await t.test(missingBinding?'synthesizes missing binding with project workspace':'updates existing binding',async st=>{
-      const h=createHarness(st);
+      const h=await createHarness(st);
       const session=await h.startSession({agentId:'agent-hidden',sid:'terminal-hidden'});
       await h.stopRunningSession(session,{archive:true,pid:20010});
       if(missingBinding){
@@ -250,7 +253,7 @@ test('hidden terminal run with distinct terminal and project workspaces projects
 });
 
 test('restarted agent with archived old epoch binding projects current binding and keeps old binding bytes identical',async t=>{
-  const h=createHarness(t);
+  const h=await createHarness(t);
   const agentId='agent-restarted', sid='terminal-restarted';
   const epoch1=await h.startSession({agentId,sid});
   const oldTerminalId=epoch1.binding.terminalId, oldRunId=epoch1.binding.runId;
@@ -279,7 +282,7 @@ test('restarted agent with archived old epoch binding projects current binding a
 });
 
 test('stopped agent projects cleanly with archived matching real writer and idempotent second run',async t=>{
-  const h=createHarness(t);
+  const h=await createHarness(t);
   const session=await h.startSession({agentId:'agent-stopped',sid:'terminal-stopped'});
   await h.stopRunningSession(session,{archive:false,pid:20030});
   assert.equal(session.binding.state,'stopped');
@@ -298,7 +301,7 @@ test('stopped agent projects cleanly with archived matching real writer and idem
 test('rejects ambiguous multiple bindings when two bindings are unarchived or current cannot be identified',async t=>{
   for(const mode of ['two-unarchived','two-archived-none-current']){
     await t.test(mode,async st=>{
-      const h=createHarness(st);
+      const h=await createHarness(st);
       const agentId='agent-ambiguous', sid='terminal-ambiguous';
       const epoch1=await h.startSession({agentId,sid});
       const oldTerminalId=epoch1.binding.terminalId;
@@ -321,7 +324,7 @@ test('rejects ambiguous multiple bindings when two bindings are unarchived or cu
 test('rejects run registration whose workspaceId differs from terminalWorkspaceId',async t=>{
   for(const missingBinding of [false,true]){
     await t.test(missingBinding?'without existing binding':'with existing binding',async st=>{
-      const h=createHarness(st);
+      const h=await createHarness(st);
       const session=await h.startSession({agentId:'agent-ws-bad',sid:'terminal-ws-bad'});
       await h.stopRunningSession(session,{archive:true,pid:20050});
       if(missingBinding){
@@ -340,7 +343,7 @@ test('rejects run registration whose workspaceId differs from terminalWorkspaceI
 test('keeps all four non-relaxable conflict rules strictly enforced',async t=>{
   for(const stateName of ['running','start-failed','recovery-missing']){
     await t.test('managed state '+stateName+' conflicts',async st=>{
-      const h=createHarness(st);
+      const h=await createHarness(st);
       const session=await h.startSession({agentId:'agent-state',sid:'terminal-state'});
       await h.stopRunningSession(session,{archive:true,pid:20060});
       put(h.registry('managed/'+session.sid+'.json'),{...session.binding,state:stateName});
@@ -350,7 +353,7 @@ test('keeps all four non-relaxable conflict rules strictly enforced',async t=>{
 
   for(const runMode of ['ended-false','missing-run']){
     await t.test('run registration '+runMode+' conflicts',async st=>{
-      const h=createHarness(st);
+      const h=await createHarness(st);
       const session=await h.startSession({agentId:'agent-run',sid:'terminal-run'});
       await h.stopRunningSession(session,{archive:true,pid:20061});
       const runFile=h.registry('runs/'+session.binding.runId+'.json');
@@ -365,7 +368,7 @@ test('keeps all four non-relaxable conflict rules strictly enforced',async t=>{
   }
 
   await t.test('agent with neither managed record nor any binding conflicts',async st=>{
-    const h=createHarness(st);
+    const h=await createHarness(st);
     const session=await h.startSession({agentId:'agent-orphan',sid:'terminal-orphan'});
     await h.stopRunningSession(session,{archive:true,pid:20062});
     await fsp.unlink(h.registry('managed/'+session.sid+'.json'));
@@ -376,7 +379,7 @@ test('keeps all four non-relaxable conflict rules strictly enforced',async t=>{
 
   for(const badField of ['terminalId','runId']){
     await t.test('invalid '+badField+' format conflicts',async st=>{
-      const h=createHarness(st);
+      const h=await createHarness(st);
       const session=await h.startSession({agentId:'agent-badid',sid:'terminal-badid'});
       await h.stopRunningSession(session,{archive:true,pid:20063});
       put(h.registry('managed/'+session.sid+'.json'),{...session.binding,[badField]:'../bad/id'});
@@ -388,7 +391,7 @@ test('keeps all four non-relaxable conflict rules strictly enforced',async t=>{
 test('isolated negative cases guard rule 1 state check, current-row identification, and old-epoch archived requirement',async t=>{
   for(const stateName of ['running','start-failed','recovery-missing']){
     await t.test('rule 1 isolated: managed state '+stateName+' with matching unarchived binding conflicts',async st=>{
-      const h=createHarness(st);
+      const h=await createHarness(st);
       const session=await h.startSession({agentId:'agent-iso-r1',sid:'terminal-iso-r1'});
       await h.stopRunningSession(session,{archive:true,pid:20101});
       put(h.registry('managed/'+session.sid+'.json'),{...session.binding,state:stateName});
@@ -399,7 +402,7 @@ test('isolated negative cases guard rule 1 state check, current-row identificati
   }
 
   await t.test('multi-binding isolated: current row missing with two archived old epochs conflicts',async st=>{
-    const h=createHarness(st);
+    const h=await createHarness(st);
     const agentId='agent-iso-cur', sid='terminal-iso-cur';
     const e1=await h.startSession({agentId,sid});
     await h.stopRunningSession(e1,{archive:false,pid:20111});
@@ -414,7 +417,7 @@ test('isolated negative cases guard rule 1 state check, current-row identificati
   });
 
   await t.test('multi-binding isolated: valid current row with one unarchived old epoch conflicts',async st=>{
-    const h=createHarness(st);
+    const h=await createHarness(st);
     const agentId='agent-iso-old', sid='terminal-iso-old';
     const e1=await h.startSession({agentId,sid});
     const oldTerminalId=e1.binding.terminalId;
@@ -429,7 +432,7 @@ test('isolated negative cases guard rule 1 state check, current-row identificati
 
 test('old epoch run with ended false passes with old bytes intact while current run ended false conflicts',async t=>{
   await t.test('old epoch run ended false is accepted and left byte-identical',async st=>{
-    const h=createHarness(st);
+    const h=await createHarness(st);
     const agentId='agent-u1-old', sid='terminal-u1-old';
     const e1=await h.startSession({agentId,sid});
     const oldTerminalId=e1.binding.terminalId, oldRunId=e1.binding.runId;
@@ -454,7 +457,7 @@ test('old epoch run with ended false passes with old bytes intact while current 
   });
 
   await t.test('current epoch run ended false still conflicts even with archived old epoch',async st=>{
-    const h=createHarness(st);
+    const h=await createHarness(st);
     const agentId='agent-u1-cur', sid='terminal-u1-cur';
     const e1=await h.startSession({agentId,sid});
     await h.stopRunningSession(e1,{archive:false,pid:20141,sendSessionEnd:true});
@@ -466,7 +469,7 @@ test('old epoch run with ended false passes with old bytes intact while current 
 });
 
 test('real recovery-missing record without terminalId, runId, or bindings throws ROLLBACK_PROJECTION_CONFLICT',async t=>{
-  const h=createHarness(t);
+  const h=await createHarness(t);
   await h.seedRecoveryMissing({agentId:'agent-m4',sid:'terminal-m4'});
   assert.deepEqual(h.state.bindings,{});
   assert.throws(()=>h.planDirect(),{code:'ROLLBACK_PROJECTION_CONFLICT'});

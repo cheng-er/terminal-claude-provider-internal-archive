@@ -4,7 +4,7 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import test from 'node:test';
-import {rollback,tree} from '../../deploy/engine.mjs';
+import {preflight,preview,rollback,tree} from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {fixture,options} from '../../deploy/test-support.mjs';
 import {terminalSessionId} from '../../stage/terminal-chat/provider-persistence.mjs';
@@ -18,10 +18,12 @@ function put(file,value){
   fs.mkdirSync(path.dirname(file),{recursive:true});
   fs.writeFileSync(file,typeof value==='string'?value:encode(value));
 }
-function setup(t,{unverified=false}={}){
+async function setup(t,{unverified=false}={}){
   const s=fixture(t);
   s.nodePath=nodePath;
   s.claudePath=nodePath;
+  assert.equal((await preflight(s,options)).ok,true);
+  const reviewed=await preview(s,options);
   const journal=path.join(s.evidence,'transaction.json');
   const registry=name=>path.join(s.registry,name);
   const agent=id=>path.join(s.home,'.paseo','agents','workspace','agent-'+id+'.json');
@@ -54,7 +56,8 @@ function setup(t,{unverified=false}={}){
     if(!fs.existsSync(object))put(object,fs.readFileSync(registry(name),'utf8'));
   }
   put(journal,{version:1,phase:'apply',status:'applied',transactionId:'e59e51df-6a25-4518-b3dd-da84f65645ca',
-    specHash:sha(encode(s)),ops:[],originalInstall:tree(s.install),originalRegistry});
+    specHash:sha(encode(s)),reviewHash:reviewed.reviewHash,maintenanceIdentity:reviewed.maintenanceIdentity,
+    ops:[],originalInstall:tree(s.install),originalRegistry});
   add('b',false);
   const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
   return {s,journal,registry,agent,privateFile,ledger,ledgerBytes,read,preview:()=>rollback(s,options),
@@ -76,7 +79,7 @@ function verifyReaders(f){
 }
 
 test('rollback retains both sessions and unrelated bytes, then repeats without a write',async t=>{
-  const f=setup(t);
+  const f=await setup(t);
   const before=tree(f.s.registry), beforeAgents=tree(path.join(f.s.home,'.paseo','agents'));
   const draft=await f.preview();
   assert.deepEqual(tree(f.s.registry),before);
@@ -96,7 +99,7 @@ test('rollback retains both sessions and unrelated bytes, then repeats without a
 });
 
 test('rollback blocks an unverified archived binding and preserves its original bytes',async t=>{
-  const f=setup(t,{unverified:true});
+  const f=await setup(t,{unverified:true});
   const before=tree(f.s.registry),journal=fs.readFileSync(f.journal);
   await assert.rejects(f.preview(),{code:'ROLLBACK_GATE_BLOCKED'});
   assert.deepEqual(tree(f.s.registry),before);
@@ -105,7 +108,7 @@ test('rollback blocks an unverified archived binding and preserves its original 
 });
 
 test('unconfirmed direct launch blocks rollback with its receipts unchanged',async t=>{
-  const f=setup(t);
+  const f=await setup(t);
   const started=f.privateFile('launch/run-b.started.json'), exit=f.privateFile('launch/run-b.exit.json');
   put(started,{runId:'run-b',agentId:'agent-b',pid:12345,createdAt:'134123456789000000',terminalId:'pty-b'});
   put(exit,{runId:'run-b',agentId:'agent-b',pid:12346,code:0,exitedAt:at});
@@ -117,7 +120,7 @@ test('unconfirmed direct launch blocks rollback with its receipts unchanged',asy
 });
 
 test('confirmed receipt stays byte-identical and MCP keys stay outside the projection',async t=>{
-  const f=setup(t);
+  const f=await setup(t);
   const secret='SYNTHETIC-KEY-MUST-NOT-APPEAR';
   put(f.privateFile('mcp/synthetic.key'),secret);
   put(f.privateFile('launch/run-b.started.json'),{runId:'run-b',agentId:'agent-b',pid:12345,createdAt:'134123456789000000',terminalId:'pty-b'});
@@ -134,7 +137,7 @@ test('confirmed receipt stays byte-identical and MCP keys stay outside the proje
 });
 
 test('a verified managed run can seed a missing legacy bindings ledger',async t=>{
-  const f=setup(t,{unverified:true});
+  const f=await setup(t,{unverified:true});
   fs.unlinkSync(f.ledger);
   await f.apply(await f.preview());
   verifyReaders(f);
@@ -142,7 +145,7 @@ test('a verified managed run can seed a missing legacy bindings ledger',async t=
 });
 
 test('the actual launcher registry receipt blocks until a matching exit is present',async t=>{
-  const f=setup(t);
+  const f=await setup(t);
   const started=f.registry('launch/run-b.started.json');
   const identity=currentIdentity();
   put(started,{...identity,runId:'run-b',agentId:'agent-b',terminalId:'pty-b'});
@@ -158,7 +161,7 @@ test('the actual launcher registry receipt blocks until a matching exit is prese
 });
 
 for(const exited of [true,false])test('identityPending '+(exited?'accepts a matching exit without rewriting receipts':'without exit remains unresolved'),async t=>{
-  const f=setup(t), started=f.registry('launch/run-b.started.json'), exit=f.registry('launch/run-b.exit.json');
+  const f=await setup(t), started=f.registry('launch/run-b.started.json'), exit=f.registry('launch/run-b.exit.json');
   const run={runId:'run-b',agentId:'agent-b',pid:12345};
   put(started,{...run,terminalId:'pty-b',launcherPid:12344,identityPending:true});
   const original=fs.readFileSync(started);
@@ -182,7 +185,7 @@ for(const [identity,fields] of [
     ['missing',{},false],['string',{code:'0'},false],['fractional',{code:1.5},false],
     ['signal',{code:null},true],['zero',{code:0},true],['nonzero',{code:17},true]
   ])test('exit code for '+identity+' identity: '+label,async t=>{
-    const f=setup(t), started=f.registry('launch/run-b.started.json'), exit=f.registry('launch/run-b.exit.json');
+    const f=await setup(t), started=f.registry('launch/run-b.started.json'), exit=f.registry('launch/run-b.exit.json');
     const run={runId:'run-b',agentId:'agent-b',pid:12345};
     put(started,{...run,terminalId:'pty-b',launcherPid:12344,...fields});
     put(exit,{...run,exitedAt:at,...exitFields});
@@ -204,7 +207,7 @@ function currentIdentity(pid=process.pid){
 }
 
 for(const reused of [false,true])test('missing exit for a '+(reused?'reused PID':'finished process')+' is settled and journaled',async t=>{
-  const f=setup(t);
+  const f=await setup(t);
   let identity;
   if(reused){
     const live=currentIdentity();
@@ -231,7 +234,7 @@ for(const reused of [false,true])test('missing exit for a '+(reused?'reused PID'
 });
 
 for(const missing of [false,true])test('missing exit stays unresolved for '+(missing?'incomplete process identity':'the live process identity'),async t=>{
-  const f=setup(t), identity=currentIdentity();
+  const f=await setup(t), identity=currentIdentity();
   put(f.registry('launch/run-b.started.json'),{
     ...identity,createdAt:missing?undefined:identity.createdAt,runId:'run-b',agentId:'agent-b',terminalId:'pty-b'
   });
@@ -244,7 +247,7 @@ for(const missing of [false,true])test('missing exit stays unresolved for '+(mis
 });
 
 test('a general deployment journal operation cannot target a host agent record',async t=>{
-  const f=setup(t), tx=f.read(f.journal), file=f.agent('a'), raw=fs.readFileSync(file,'utf8'), hash=sha(raw);
+  const f=await setup(t), tx=f.read(f.journal), file=f.agent('a'), raw=fs.readFileSync(file,'utf8'), hash=sha(raw);
   put(path.join(f.s.backup,'objects',hash+'.bin'),raw);
   tx.ops.push({label:'code',file,before:hash,after:hash,status:'applied'});
   put(f.journal,tx);
@@ -253,7 +256,7 @@ test('a general deployment journal operation cannot target a host agent record',
 });
 
 for(const conflict of ['bare','encoded','nativeHandle','duplicateHistory','registration'])test('rejects conflicting '+conflict,async t=>{
-  const f=setup(t), b=f.read(f.agent('b'));
+  const f=await setup(t), b=f.read(f.agent('b'));
   if(conflict==='bare')b.persistence.sessionId='terminal-x';
   if(conflict==='encoded')b.persistence.sessionId='plugin:'+JSON.stringify(payload('x'));
   if(conflict==='nativeHandle')b.persistence.nativeHandle='terminal-x';
@@ -273,7 +276,7 @@ for(const conflict of ['bare','encoded','nativeHandle','duplicateHistory','regis
 });
 
 test('interrupted projection reconciles a write that landed before the journal update',async t=>{
-  const f=setup(t), draft=await f.preview(), rename=fs.renameSync;
+  const f=await setup(t), draft=await f.preview(), rename=fs.renameSync;
   const settings=fs.readFileSync(f.s.settings);
   let injected=false;
   t.mock.method(fs,'renameSync',(from,to)=>{

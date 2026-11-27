@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {userInfo} from 'node:os';
 import {sha,fail,protect,inventory,ports,withRegistryLock,processIdentity,installTransactionSignals,canonicalPath} from './platform.mjs';
 import {describeProjection,rollbackProjectionIO} from './rollback-projection.mjs';
-import {getReviewedVersion,listReviewedVersions,resolveReviewedHost} from './reviewed-paseo.mjs';
+import {getReviewedVersion,listReviewedVersions,resolveReviewedHost,readInstallIdentity} from './reviewed-paseo.mjs';
 export {withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
 export const CANDIDATE_FILE_COUNT=637;
@@ -125,11 +125,9 @@ export function sourceCheck(s,o={}){
   const actual=tree(s.source);if(!equal(Object.keys(actual).sort(),Object.keys(expected).sort()))fail('CANDIDATE_FILES');
   for(const [name,blob]of Object.entries(expected)){const b=bytes(path.join(s.source,name));if(createHash('sha1').update(Buffer.from('blob '+b.length+'\0')).update(b).digest('hex')!==blob)fail('CANDIDATE_HASH');}
   const opts=hostOptions(o);
-  const host=s.paseoInstallRoot?resolveReviewedHost(hostParams(s,o),opts):null;
   const v=json(bytes(path.join(s.source,'vendor/VERSION.json')));
   const vendorVersion=typeof v.paseoVersion==='string'&&v.paseoVersion?v.paseoVersion:v.version;
   if(typeof vendorVersion!=='string'||!vendorVersion)fail('VENDOR_VERSION');
-  if(host&&vendorVersion!==host.version)fail('VENDOR_HOST_VERSION_MISMATCH');
   const vendorEntry=getReviewedVersion(vendorVersion,opts);
   if(!vendorEntry)fail('VENDOR_VERSION');
   if(v.pureRules?.sourceAgentSha256!==vendorEntry.vendorSource.sourceAgentSha256||v.pureRules?.modelManifestSha256!==vendorEntry.vendorSource.modelManifestSha256)fail('VENDOR_SOURCE_MISMATCH');
@@ -147,8 +145,58 @@ export function cliCheck(s,o={}){
   if(p?.version!==1||p.program!==cli.program||!equal(p.prefixArgs,cli.args)||p.cliVersion!==version||p.files?.length!==3)fail('CLI_PIN_INVALID');
   for(const [name,file]of Object.entries({observer:'native-cli-admission.mjs',runGuard:'native-run-guard.mjs',lease:'terminal-lease.mjs'}))if(hash(bytes(path.join(s.source,file)))!==(name==='observer'?p.observerSha256:p.adapterSha256?.[name]))fail('CLI_PIN_LOCAL_CHANGED');
   if(!equal(cli,entry.cli))fail('CLI_PIN_REVIEW_CHANGED');
+  const runner=path.join(s.paseoInstallRoot,'resources','app.asar.unpacked','dist','daemon','node-entrypoint-runner.js');
+  noLinks(runner);
+  const pinned=p.files.find(file=>canonicalPath(file.path)===canonicalPath(runner));
+  if(!pinned||hash(bytes(runner))!==pinned.sha256)fail('CLI_PIN_FILE_CHANGED');
   return cli;
 }
+function maintenanceIdentity(s,o={},recovery=false,expected=null){
+  let candidate=s;
+  if(recovery){
+    const t=transaction(s);
+    if(t.recoveryCode){
+      const tool=path.join(s.evidence,'recovery-code','tool');
+      if(canonicalPath(import.meta.dirname)!==canonicalPath(path.join(tool,'deploy'))||!equal(t.recoveryCode,plannedRecoveryCode(s)))fail('RECOVERY_CODE_RUNTIME');
+      candidate={...s,source:path.join(tool,'stage','terminal-chat')};
+    }
+  }
+  const opts=hostOptions(o);
+  let resolved;
+  try{resolved=resolveReviewedHost(hostParams(candidate,o),opts);}
+  catch(error){
+    if(expected&&['REVIEWED_HOST_UNKNOWN','REVIEWED_HOST_BUILD_MISMATCH'].includes(error?.code)){
+      const actual=(opts.readIdentity??readInstallIdentity)(candidate.paseoInstallRoot);
+      if(actual.paseoExe?.sha256!==expected.host.exe||actual.appAsar?.sha256!==expected.host.asar)fail('REVIEWED_HOST_CHANGED');
+    }
+    throw error;
+  }
+  const host={version:resolved.version,exe:resolved.entry.installIdentity.paseoExe.sha256,asar:resolved.entry.installIdentity.appAsar.sha256};
+  if(expected&&!equal(host,expected.host))fail('REVIEWED_HOST_CHANGED');
+  const source=fingerprint(sourceCheck(candidate,o)),cli=fingerprint(cliCheck(candidate,o));
+  if(expected&&source!==expected.source)fail('REVIEWED_SOURCE_CHANGED');
+  if(expected&&cli!==expected.cli)fail('REVIEWED_CLI_CHANGED');
+  return {host,source,cli};
+}
+async function withLegacyMaintenance(s,o,run,recovery=false,expected=null){
+  validate(s,o);
+  const initial=maintenanceIdentity(s,o,recovery,expected);
+  const identity=requireToolIdentity(o,{commandDigest:false});
+  noLinks(s.evidence);fs.mkdirSync(s.evidence,{recursive:true});
+  const file=path.join(s.evidence,'migration.lock'),row={pid:identity.pid,createdAt:identity.createdAt,token:randomUUID()};
+  noLinks(file);let fd;
+  try{fd=fs.openSync(file,'wx');}catch(error){if(error.code==='EEXIST')fail('MIGRATION_LOCKED');throw error;}
+  try{fs.writeFileSync(fd,JSON.stringify(row));}catch(error){fs.closeSync(fd);fs.unlinkSync(file);throw error;}
+  fs.closeSync(fd);
+  const guard=()=>maintenanceIdentity(s,o,recovery,initial);
+  try{guard();return await run(guard,initial);}
+  finally{
+    const current=json(bytes(file));
+    if(current.pid!==row.pid||current.createdAt!==row.createdAt||current.token!==row.token)fail('MIGRATION_LOCKED');
+    fs.unlinkSync(file);
+  }
+}
+
 function ownedSettings(s,settings,command,mode){
   const v=structuredClone(settings);
   for(const event of commandEvents){
@@ -439,10 +487,15 @@ export async function preflight(s,o={}){
   validate(s,o);
   checkLegacyCandidate(s,o);
   if(!checkBridgeNode(s))return {ok:false,phase:'preflight',blockers:['NODE_VERSION_UNSUPPORTED']};
-  if(bytes(path.join(s.evidence,'transaction.json'))||json(bytes(path.join(s.registry,'coordinator.lock'))).tool==='m6-d1')await recoverToolLock(s,o);
+  sourceCheck(s,o);cliCheck(s,o);
+  if(bytes(path.join(s.evidence,'transaction.json'))||json(bytes(path.join(s.registry,'coordinator.lock'))).tool==='m6-d1'){
+    await recoverToolLock(s,o,t=>{
+      if(!t.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+      maintenanceIdentity(s,o,false,t.maintenanceIdentity);
+    });
+  }
   const existing=bytes(path.join(s.evidence,'transaction.json'));
   if(existing){const t=transaction(s);if(['prepared','interrupted'].includes(t.status))return record(s,'preflight',{ok:false,phase:'preflight',blockers:['INTERRUPTED_TRANSACTION_ROLLBACK_REQUIRED'],next:'先运行 rollback 预览并审阅，再回退；不要重新 apply。'});}
-  sourceCheck(s,o);cliCheck(s,o);
   const base=migratedBase(s),runtimeFile=path.join(s.registry,'terminal-chat-runtime.json');
   if(!base&&!bytes(s.oldRuntime))fail('OLD_RUNTIME_REQUIRED');
   const runtime=base?base.runtime:json(bytes(s.oldRuntime));let endpoint;try{endpoint=new URL(runtime.url);}catch{fail('RUNTIME_URL_INVALID');}
@@ -477,21 +530,24 @@ export async function preflight(s,o={}){
   result.recordHash=fingerprint(result);return record(s,'preflight',result);
 }
 export async function preview(s,o={}){
-  validate(s,o);const pf=readRecord(s,'preflight');if(!pf.ok||pf.specHash!==fingerprint(s)||pf.namesHash!==fingerprint(o.existingServerNames??[]))fail('PREFLIGHT_REQUIRED');
+  return withLegacyMaintenance(s,o,(guard,identity)=>previewHeld(s,o,guard,identity));
+}
+async function previewHeld(s,o,maintenanceGuard,identity){
+  validate(s,o);maintenanceGuard();const pf=readRecord(s,'preflight');if(!pf.ok||pf.specHash!==fingerprint(s)||pf.namesHash!==fingerprint(o.existingServerNames??[]))fail('PREFLIGHT_REQUIRED');
   const source=sourceCheck(s,o),cli=cliCheck(s,o);
   const base=migratedBase(s),r=base?base.runtime:json(bytes(s.oldRuntime)),old=json(bytes(s.legacyManifest)),settings=json(bytes(s.settings)),hookPlan=s.globalHooks==='remove'?globalHookPlan(s,settings,r,old):null;
   const baseKeys=['agents.providers.terminal-claude','pluginsEnabled','plugins.terminal-claude-provider','daemon.mcp (read only)','runtime (move + claudeMinVersion/paseoInstallRoot/paseoCli/nativeMcp*)','backup-manifest (v2 supersession)'];
   const baseSteps=['stop-verified-coordinator','lease-and-consistent-state-backup','replace-code-and-vendor',base?'rewrite-runtime':'migrate-runtime','write-provider-and-plugin'];
   const keys=hookPlan?['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command','settings.hooks.{MessageDisplay,Stop,StopFailure}[*].hooks[*].url',...baseKeys]:['settings.hooks.{SessionStart,UserPromptSubmit,SessionEnd}[*].hooks[*].command',...baseKeys];
   const steps=hookPlan?['suspend-owned-hooks',...baseSteps,'remove-global-hooks','supersede-legacy-manifest','offline-verify']:['suspend-owned-hooks',...baseSteps,'restore-updated-hooks','supersede-legacy-manifest','offline-verify'];
-  const wanted={version:1,phase:'preview',dryRun:true,preflightHash:pf.recordHash,inputs:inputs(s,o,source),processes:pf.processes,daemonMcp:daemonMcp(s),keys,steps,coordinatorEnv:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json')},note:'不会启动 Paseo；启动后须以 verify --online 单独核对新 coordinator / vendor / MCP'};
+  const wanted={version:1,phase:'preview',dryRun:true,maintenanceIdentity:identity,preflightHash:pf.recordHash,inputs:inputs(s,o,source),processes:pf.processes,daemonMcp:daemonMcp(s),keys,steps,coordinatorEnv:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json')},note:'不会启动 Paseo；启动后须以 verify --online 单独核对新 coordinator / vendor / MCP'};
   let hooksTarget;
   if(hookPlan)hooksTarget=Object.fromEntries(commandEvents.map(e=>[e,hookPlan.entries.find(x=>x.event===e&&x.type==='command')?.command??expectedOwnedCommand(s,base?path.join(s.registry,'terminal-chat-runtime.json'):s.oldRuntime)]));
   else{const hooks=ownedSettings(s,settings,old.owned.command,'final');hooksTarget=Object.fromEntries(commandEvents.map(e=>[e,hooks.hooks[e].flatMap(g=>g.hooks).find(h=>h.type==='command'&&h.command.includes('--terminal-chat-owned-v1')).command]));}
   wanted.targets={provider:desiredProvider(s,r),plugin:{source:'directory',path:path.join(s.install,'provider'),enabled:true},pluginsEnabled:true,hooks:hooksTarget,...(hookPlan?{globalHooks:globalHookPreview(hookPlan)}:{}),suspendedHooks:Object.fromEntries(commandEvents.map(e=>[e,[]])),runtime:{url:r.url,registry:s.registry,hookPort:r.hookPort,managedEnabled:r.managedEnabled,hiddenTerminal:r.hiddenTerminal,claudePath:s.claudePath,claudeMinVersion:s.claudeMinVersion,paseoInstallRoot:s.paseoInstallRoot,paseoCli:cli,nativeMcpPrivateRoot:s.privateRoot},oldRuntime:base?'不存在（上一轮已迁移）':'删除（原字节备份）',manifest:{v:2,status:'superseded-by-m6-d1',targets:[s.settings,s.config,path.join(s.registry,'terminal-chat-runtime.json')],predecessorSha256:hash(bytes(s.legacyManifest))},stopRequest:'已生成/哈希（有旧 owner 时）',lease:'已生成/哈希',codeFiles:codeTargets(s,source)};
   wanted.targets.runtimeRetained=Object.fromEntries(Object.keys(r).filter(k=>!Object.hasOwn(wanted.targets.runtime,k)&&k!=='claudeSha256').map(k=>[k,{action:'保留，值不公开',sha256:fingerprint(r[k])}]));wanted.targets.runtimeRemoved=['claudeSha256'];
   if(s.rehearsalFakeClaude)wanted.rehearsalFakeClaude={mode:'FAKE_ONLY_HASH_POLICY',program:s.claudePath,...s.rehearsalFakeClaude};
-  wanted.reviewHash=fingerprint(wanted);return record(s,'preview',wanted);
+  maintenanceGuard();wanted.reviewHash=fingerprint(wanted);return record(s,'preview',wanted);
 }
 function checkPreview(s,o,p){const {reviewHash,...base}=p;if(!o.reviewHash||o.reviewHash!==reviewHash||fingerprint(base)!==reviewHash)fail('REVIEW_REQUIRED');}
 function codeTargets(s,source){
@@ -515,8 +571,8 @@ function plannedRecoveryCode(s){
 }
 export function desiredProvider(s,r){return {command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:r.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};}
 function saveTx(s,t){record(s,'transaction',t);}
-function lockOptions(s,t){return {transactionId:t.transactionId,onAcquire:owner=>{t.locks??=[];t.locks.push({...owner,state:'prepared'});saveTx(s,t);},onRelease:owner=>{const row=t.locks.find(x=>x.tokenSha256===owner.tokenSha256);row.state='released';saveTx(s,t);}};}
-export async function recoverToolLock(s,o={}){
+function lockOptions(s,t,beforeAcquire=()=>{}){return {transactionId:t.transactionId,onAcquire:owner=>{beforeAcquire();t.locks??=[];t.locks.push({...owner,state:'prepared'});saveTx(s,t);},onRelease:owner=>{const row=t.locks.find(x=>x.tokenSha256===owner.tokenSha256);row.state='released';saveTx(s,t);}};}
+export async function recoverToolLock(s,o={},checkIdentity=()=>{}){
   const file=path.join(s.registry,'coordinator.lock'),raw=bytes(file);if(!raw)return false;noLinks(file);
   const refuse=()=>{const e=Object.assign(Error('LOCK_RECOVERY_REFUSED'),{code:'LOCK_RECOVERY_REFUSED',next:'保留 lock 和 transaction.json；按 PID/CreationDate/命令行核对所有权。活进程通过正常产品退出或 stop-request 收拢；身份不全交主会话审查，勿手删锁或按超时推定。'});throw e;};
   let row,t;try{row=json(raw);t=transaction(s);}catch{return refuse();}
@@ -524,6 +580,7 @@ export async function recoverToolLock(s,o={}){
   const expected=t.locks?.find(x=>x.tool===row.tool&&x.transactionId===row.transactionId&&x.pid===row.pid&&x.createdAt===row.createdAt&&x.commandSha256===row.commandSha256&&x.tokenSha256===row.tokenSha256&&['prepared','recovery-prepared'].includes(x.state));
   if(!expected)return refuse();let current;try{current=(o.boundaries?.processIdentity??processIdentity)(row.pid);}catch{return refuse();}
   if(current&&(current.pid!==row.pid||!current.createdAt||!current.commandSha256||current.createdAt===row.createdAt))return refuse();
+  checkIdentity(t);
   expected.state='recovery-prepared';saveTx(s,t);
   if(hash(bytes(file))!==hash(raw))return refuse();fs.unlinkSync(file);
   expected.state='recovered';expected.recoveryReason=current?'pid-reused':'pid-not-found';t.status='interrupted';saveTx(s,t);
@@ -616,12 +673,20 @@ function copySnapshot(s,t,name,map){
   t[name]=snapshot;saveTx(s,t);
   if(!equal(registryTree(s),map))fail('STALE_REGISTRY');
 }
-function requireToolIdentity(o){
+function requireToolIdentity(o,{commandDigest=true}={}){
   let identity;try{identity=(o.boundaries?.processIdentity??processIdentity)(process.pid);}catch{/* Refuse before suspending hooks or creating a transaction. */}
-  if(!identity||identity.pid!==process.pid||!Number.isFinite(Date.parse(identity.createdAt))||!/^[a-f0-9]{64}$/.test(identity.commandSha256??''))throw Object.assign(Error('TOOL_PROCESS_IDENTITY_UNAVAILABLE'),{code:'TOOL_PROCESS_IDENTITY_UNAVAILABLE',next:'PowerShell CIM 必须可查询工具自身 PID、CreationDate 和命令行。恢复查询能力后重新预览；本次未改目标文件，不以 PID 或进程名代替精确身份。'});
+  if(!identity||identity.pid!==process.pid||!Number.isFinite(Date.parse(identity.createdAt))||commandDigest&&!/^[a-f0-9]{64}$/.test(identity.commandSha256??''))throw Object.assign(Error('TOOL_PROCESS_IDENTITY_UNAVAILABLE'),{code:'TOOL_PROCESS_IDENTITY_UNAVAILABLE',next:'PowerShell CIM 必须可查询工具自身 PID、CreationDate 和命令行。恢复查询能力后重新预览；本次未改目标文件，不以 PID 或进程名代替精确身份。'});
+  return identity;
 }
 export async function apply(s,o={}){
   validate(s,o);checkLegacyCandidate(s,o);
+  if(!checkBridgeNode(s))fail('NODE_VERSION_UNSUPPORTED');
+  const reviewed=readRecord(s,'preview');checkPreview(s,o,reviewed);
+  if(!reviewed.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+  return withLegacyMaintenance(s,o,guard=>applyHeld(s,o,guard),false,reviewed.maintenanceIdentity);
+}
+async function applyHeld(s,o,maintenanceGuard){
+  validate(s,o);maintenanceGuard();checkLegacyCandidate(s,o);
   if(!checkBridgeNode(s))fail('NODE_VERSION_UNSUPPORTED');
   const p=readRecord(s,'preview');checkPreview(s,o,p);const pf=readRecord(s,'preflight');if(!pf.ok||pf.recordHash!==p.preflightHash)fail('PREFLIGHT_REQUIRED');
   const source=sourceCheck(s,o);cliCheck(s,o);if(!equal(inputs(s,o,source),p.inputs))fail('STALE_PREVIEW');
@@ -645,19 +710,19 @@ export async function apply(s,o={}){
   const recoveryCode=plannedRecoveryCode(s);
   if(o.recoveryCodeSha256!==undefined&&o.recoveryCodeSha256!==recoveryCode?.sha256)
     fail('RECOVERY_CODE_PROOF');
-  requireToolIdentity(o);protect(s.backup);
-  const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null,...(globalHooks?{globalHooks}:{})};
+  requireToolIdentity(o);maintenanceGuard();protect(s.backup);
+  const t={version:1,transactionId:randomUUID(),phase:'apply',status:'prepared',specHash:fingerprint(s),reviewHash:p.reviewHash,maintenanceIdentity:p.maintenanceIdentity,ops:[],originalInstall:p.inputs.install,daemonMcp:p.daemonMcp,coordinatorEnv:p.coordinatorEnv,coordinatorBefore:p.processes.find(x=>x.kind==='coordinator')??null,...(globalHooks?{globalHooks}:{})};
   if(recoveryCode)t.recoveryCode=recoveryCode;
-  Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});saveTx(s,t);
+  Object.defineProperty(t,'afterWrite',{value:o.boundaries?.afterWrite,enumerable:false});maintenanceGuard();saveTx(s,t);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));
   try{
     // Quiesce hook autostart before stopping coordinator or replacing any code.
     const suspendData=hookPlan?(hookData?hookData.suspend.bytes:original):encode(ownedSettings(s,settings,oldCommand,'suspend'));
-    await writeOp(s,t,'suspend-hooks',s.settings,suspendData,null,p.inputs.files[s.settings]);
-    const stopped=await stopCoordinator(s,o,p.processes,t,p.inputs.registry,'apply');
+    maintenanceGuard();await writeOp(s,t,'suspend-hooks',s.settings,suspendData,null,p.inputs.files[s.settings]);
+    maintenanceGuard();const stopped=await stopCoordinator(s,o,p.processes,t,p.inputs.registry,'apply');
     await withRegistryLock(s,async owner=>{
       const expectedRegistry=registryAfterStop(s,t,p.inputs.registry,stopped);
-      const guard=async()=>{if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expectedRegistry))fail('STALE_REGISTRY');};
+      const guard=async()=>{maintenanceGuard();if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expectedRegistry))fail('STALE_REGISTRY');};
       await guard();copySnapshot(s,t,'originalRegistry',registryTree(s));
       const before=tree(s.install);
       if(!equal(before,p.inputs.install))fail('STALE_INSTALL');
@@ -696,8 +761,8 @@ export async function apply(s,o={}){
       if(!equal(tree(s.source),approved))fail('STALE_SOURCE');
       if(!equal(tree(s.install),approved))fail('CODE_READBACK_FAILED');
       t.installed=approved;t.status='applied';t.appliedAt=new Date().toISOString();saveTx(s,t);
-    },lockOptions(s,t));
-    return record(s,'apply',{ok:true,steps:t.ops.length,coordinatorEnv:t.coordinatorEnv,next:'用户启动 Paseo，再运行 verify --online。未启动任何服务。'});
+    },lockOptions(s,t,maintenanceGuard));
+    maintenanceGuard();return record(s,'apply',{ok:true,steps:t.ops.length,coordinatorEnv:t.coordinatorEnv,next:'用户启动 Paseo，再运行 verify --online。未启动任何服务。'});
   }catch(error){t.status='interrupted';t.errorCode=error.code??'APPLY_FAILED';if(error.publicWindow)t.publicCertificateWindow=error.publicWindow;saveTx(s,t);throw error;}finally{disposeSignals();}
 }
 
@@ -785,18 +850,33 @@ function reverseOps(s,t,{start=0,settingsRecovery,strictBytes=false}={}){
     virtual.set(op.file,restored);changes.push({index:i,file:op.file,before:hash(current),after:hash(restored),bytes:restored});
   }return changes;
 }
+function legacyTransactionIdentity(s,o,t){
+  const raw=bytes(path.join(s.evidence,'preview.json'));
+  if(!raw){
+    maintenanceIdentity(s,o,true);
+    if(t.status==='manualRequired')return null;
+    fail('REVIEWED_IDENTITY_REQUIRED');
+  }
+  const reviewed=json(raw);checkPreview(s,{reviewHash:t.reviewHash},reviewed);
+  if(!reviewed.maintenanceIdentity||!equal(t.maintenanceIdentity,reviewed.maintenanceIdentity))fail('REVIEWED_IDENTITY_REQUIRED');
+  return reviewed.maintenanceIdentity;
+}
 export async function withRollbackLease(s,o,run){
   validate(s,o);
-  const t=transaction(s), id=t.transactionId;
-  const update=(name,owner)=>{
-    const fresh=transaction(s);
-    if(fresh.transactionId!==id)fail('ROLLBACK_TRANSACTION_CHANGED');
-    lockOptions(s,fresh)[name](owner);
-  };
-  return withRegistryLock(s,owner=>run(options=>rollback(s,{...o,...options,rollbackOwner:owner}),owner),{
-    transactionId:id,onAcquire:row=>update('onAcquire',row),onRelease:row=>update('onRelease',row)
-  });
+  const t=transaction(s),id=t.transactionId,expected=legacyTransactionIdentity(s,o,t);
+  if(t.status==='manualRequired')throw Object.assign(Error('ROLLBACK_REGISTRY_UNSNAPSHOTTED'),{code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED',differences:t.rollbackBlocked?.differences});
+  return withLegacyMaintenance(s,o,(maintenanceGuard,identity)=>{
+    const update=(name,owner)=>{
+      maintenanceGuard();const fresh=transaction(s);
+      if(fresh.transactionId!==id)fail('ROLLBACK_TRANSACTION_CHANGED');
+      lockOptions(s,fresh)[name](owner);
+    };
+    return withRegistryLock(s,owner=>run(options=>rollbackHeld(s,{...o,...options,rollbackOwner:owner},maintenanceGuard,identity),owner),{
+      transactionId:id,onAcquire:row=>update('onAcquire',row),onRelease:row=>update('onRelease',row)
+    });
+  },true,expected);
 }
+
 function rollbackInventory(s,o){
   return (o.boundaries?.inventory??inventory)({...s,excludePids:[]},{includePaseoCommand:true,unresolvedProductWriters:true});
 }
@@ -863,7 +943,11 @@ function inspectRollbackProgress(s,t,projection,{hashes:receipts,processExits}){
   return {remaining,state,done};
 }
 export async function rollback(s,o={}){
-  validate(s,o);
+  validate(s,o);const t=transaction(s),expected=legacyTransactionIdentity(s,o,t);
+  return withLegacyMaintenance(s,o,(guard,identity)=>rollbackHeld(s,o,guard,identity),true,expected);
+}
+async function rollbackHeld(s,o,maintenanceGuard,identity){
+  validate(s,o);maintenanceGuard();
   const heldBytes=bytes(path.join(s.registry,'coordinator.lock'));let held={};
   if(o.rollbackOwner){
     if(!await o.rollbackOwner())fail('ROLLBACK_LEASE_LOST');
@@ -915,15 +999,15 @@ export async function rollback(s,o={}){
   const {hashes:receipts,processExits}=launchEvidence;
   const exitEvidence=processExits.length?{processExits}:{};
   const projectionReview={agents:projection.agents,receipts,...exitEvidence,changes:progress.remaining};
-  const p={version:1,phase:'rollback-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),state,currentInstall,installDifferences,processes:processes.map(publicProcess),changes:changes.map(({bytes,...c})=>c),projection:projectionReview,privateRootRetained:true,...(settingsBackup?{settingsBackup}:{}),note:'保留当前状态，在停写且取得 owner 后投影已核对的绑定与 agent 句柄。'};
+  const p={version:1,phase:'rollback-preview',dryRun:true,specHash:fingerprint(s),maintenanceIdentity:identity,transactionHash:fingerprint(t),state,currentInstall,installDifferences,processes:processes.map(publicProcess),changes:changes.map(({bytes,...c})=>c),projection:projectionReview,privateRootRetained:true,...(settingsBackup?{settingsBackup}:{}),note:'保留当前状态，在停写且取得 owner 后投影已核对的绑定与 agent 句柄。'};
   p.reviewHash=fingerprint(p);
-  if(!o.apply)return record(s,'rollback-preview',p);
+  if(!o.apply){maintenanceGuard();return record(s,'rollback-preview',p);}
   if(!equal(p,reviewed))fail('STALE_ROLLBACK_PREVIEW');
   if(installDifferences.unownedExtras.length||installDifferences.unownedChanges.length)fail('INSTALL_UNOWNED_CHANGES');
   requireToolIdentity(o);
   const disposeSignals=installTransactionSignals(t,()=>saveTx(s,t));try{
   if(settingsBackup){
-    if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
+    maintenanceGuard();if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
     t.rollbackSettingsBackups??=[];
     const registered=t.rollbackSettingsBackups.find(row=>row.file===settingsBackup.file);
     if(registered){
@@ -936,7 +1020,7 @@ export async function rollback(s,o={}){
     if(hash(bytes(settingsBackup.file))!==settingsHash)fail('BACKUP_CORRUPT');
   }
   const suspend=async offline=>{
-    if(settingsBackup&&hash(bytes(settingsBackup.file))!==settingsHash)fail('BACKUP_CORRUPT');
+    maintenanceGuard();if(settingsBackup&&hash(bytes(settingsBackup.file))!==settingsHash)fail('BACKUP_CORRUPT');
     if(hash(bytes(s.settings))!==settingsHash)fail('STALE_WRITE');
     t.rollbackStarted=true;
     if(offline||remove)t.status='interrupted';
@@ -945,9 +1029,9 @@ export async function rollback(s,o={}){
   };
   const stopping=processes.length>0;
   const earlySuspension=stopping?await suspend(false):null;
-  const stopRequest=stopping?await stopCoordinator(s,o,reviewed.processes,t,state,'rollback'):undefined;
+  maintenanceGuard();const stopRequest=stopping?await stopCoordinator(s,o,reviewed.processes,t,state,'rollback'):undefined;
   const restore=async owner=>{
-    const assertStopped=()=>{if(rollbackInventory(s,o).length)fail('PASEO_NOT_FULLY_EXITED');};
+    maintenanceGuard();const assertStopped=()=>{if(rollbackInventory(s,o).length)fail('PASEO_NOT_FULLY_EXITED');};
     if(!await owner())fail('ROLLBACK_LEASE_LOST');
     assertStopped();
     const stoppedState=registryAfterStop(s,t,state,stopRequest);
@@ -970,7 +1054,7 @@ export async function rollback(s,o={}){
     t.rollbackOfflineVerifiedAt=new Date().toISOString();
     saveTx(s,t);
     for(const [index,change] of locked.changes.entries()){
-      assertRollbackRegistry(s,t,t.rollbackState);
+      maintenanceGuard();assertRollbackRegistry(s,t,t.rollbackState);
       if(!equal(io.receipts(),launchEvidence))fail('STALE_ROLLBACK_PROJECTION');
       const reviewedChange=progress.remaining[index];
       journal.pending=true;saveTx(s,t);
@@ -984,7 +1068,7 @@ export async function rollback(s,o={}){
     inspectRollbackProgress(s,t,verified,verifiedLaunchEvidence);
     const settingsChanges=changes.filter(c=>c.file===s.settings);
     for(const c of changes.filter(c=>c.file!==s.settings)){
-      if(!await owner())fail('LEASE_LOST');
+      maintenanceGuard();if(!await owner())fail('LEASE_LOST');
       const name=registryName(s,c.file);
       if(name!==null){
         t.rollbackUndo={name,before:c.before,after:c.after};
@@ -1000,7 +1084,7 @@ export async function rollback(s,o={}){
     assertRollbackRegistry(s,t,t.rollbackState);
     if(!equal(tree(s.install),t.originalInstall))fail('INSTALL_ROLLBACK_MISMATCH');
     inspectRollbackProgress(s,t,io.plan(),io.receipts());
-    if(!settingsFinalized){
+    maintenanceGuard();if(!settingsFinalized){
       const finalSettings=settingsChanges.at(-1),before=suspension?.after??settingsHash;
       const result=finalSettings?finalSettings.bytes:settingsCurrent,after=hash(result);
       const indices=settingsChanges.map(({index})=>index);
@@ -1013,8 +1097,8 @@ export async function rollback(s,o={}){
     for(const child of t.renewals??[])child.status='rolledBack';t.status='rolledBack';saveTx(s,t);
   };
   if(o.rollbackOwner)await restore(o.rollbackOwner);
-  else await withRegistryLock(s,restore,lockOptions(s,t));
-  const lastSettingsBackup=t.rollbackSettingsBackups?.at(-1);
+  else await withRegistryLock(s,restore,lockOptions(s,t,maintenanceGuard));
+  maintenanceGuard();const lastSettingsBackup=t.rollbackSettingsBackups?.at(-1);
   return record(s,'rollback',{ok:true,restoredOperations:changes.length,privateRootRetained:true,projectedFiles:t.rollbackProjection.done,...exitEvidence,
     ...(lastSettingsBackup?{settingsBackup:lastSettingsBackup}:{})});
   }finally{disposeSignals();}
@@ -1046,7 +1130,13 @@ export function ownedSettingsMatches(expected,current){
   for(const row of a){const i=b.findIndex(v=>equal(v,row));if(i<0)return false;b.splice(i,1);}return true;
 }
 export async function verify(s,o={}){
-  validate(s,o);const t=transaction(s);if(t.status!=='applied')fail('APPLY_NOT_COMPLETE');
+  validate(s,o);const t=transaction(s),reviewed=readRecord(s,'preview');
+  checkPreview(s,{reviewHash:t.reviewHash},reviewed);
+  if(!reviewed.maintenanceIdentity||!equal(t.maintenanceIdentity,reviewed.maintenanceIdentity))fail('REVIEWED_IDENTITY_REQUIRED');
+  return withLegacyMaintenance(s,o,guard=>verifyHeld(s,o,guard),false,reviewed.maintenanceIdentity);
+}
+async function verifyHeld(s,o,maintenanceGuard){
+  validate(s,o);maintenanceGuard();const t=transaction(s);if(t.status!=='applied')fail('APPLY_NOT_COMPLETE');
   if(t.renewals?.some(c=>['prepared','interrupted'].includes(c.status)))fail('TLS_RENEWAL_INCOMPLETE');
   const p=readRecord(s,'preview');checkPreview(s,{reviewHash:t.reviewHash},p);
   const approved=approvedInstall(s,p);
@@ -1072,7 +1162,7 @@ export async function verify(s,o={}){
     const removed=t.globalHooks.removed??(t.globalHooks.entries??[]).filter(entry=>entry.present).length;
     result.globalHooks={mode:'remove',removed,hookPort:runtime.hookPort,privateHookSettings:true,...(removed===0?{note:'全局钩子本来就不存在，本周期移除 0 条'}:{})};
   }
-  return record(s,'verify',result);
+  maintenanceGuard();return record(s,'verify',result);
 }
 
 // An independent cycle: its backup/evidence must not be reused for deployment.
@@ -1105,7 +1195,7 @@ function ctRollbackOrder(s,baseline){
     if(!equal(current,baseline))throw refuse();
   }
 }
-function ctPlan(s,o){
+function ctPlan(s,o,identity){
   const processes=ctProcesses(s,o),registry=registryTree(s),records=[];
   const agentsRoot=path.join(s.home,'.paseo','agents'),agents=fs.existsSync(agentsRoot)?tree(agentsRoot):{};
   for(const name of Object.keys(registry).filter(n=>n.endsWith('.json'))){
@@ -1120,21 +1210,34 @@ function ctPlan(s,o){
     records.push({acpSessionId:b.acpSessionId,title:b.title??null,agentId:b.agentId,archivedAt:agent.archivedAt,beforeState:b.state,afterState:'archived',file:name,sha256:registry[name],agentFile:matches[0],agentSha256:agents[matches[0]]});
   }
   if(!records.length)fail('CT_NOT_FOUND');
-  const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames??[]),deploymentBaseline:ctDeploymentTargets(s),registry,processes,records};p.reviewHash=fingerprint(p);return p;
+  const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames??[]),maintenanceIdentity:identity,deploymentBaseline:ctDeploymentTargets(s),registry,processes,records};p.reviewHash=fingerprint(p);return p;
 }
 export async function resolveCloseTimeout(s,o={}){
-  validate(s,o);checkLegacyCandidate(s,o);const p=ctPlan(s,o);
-  if(!o.apply)return record(s,'resolve-close-timeout-preview',p);
-  const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');
+  validate(s,o);checkLegacyCandidate(s,o);
+  let expected=null;
+  if(o.apply){
+    const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);
+    if(!reviewed.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+    expected=reviewed.maintenanceIdentity;
+  }
+  return withLegacyMaintenance(s,o,(guard,identity)=>resolveCloseTimeoutHeld(s,o,guard,identity),false,expected);
+}
+async function resolveCloseTimeoutHeld(s,o,maintenanceGuard,identity){
+  validate(s,o);maintenanceGuard();checkLegacyCandidate(s,o);const p=ctPlan(s,o,identity);
+  if(!o.apply){maintenanceGuard();return record(s,'resolve-close-timeout-preview',p);}
+  const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);
+  if(!reviewed.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+  maintenanceIdentity(s,o,false,reviewed.maintenanceIdentity);
+  if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');
   if(fs.existsSync(s.backup)||bytes(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
-  requireToolIdentity(o);protect(s.backup);
-  const t={version:1,phase:'resolve-close-timeout',transactionId:randomUUID(),specHash:fingerprint(s),reviewHash:p.reviewHash,deploymentBaseline:p.deploymentBaseline,status:'prepared',ops:[]};saveTx(s,t);
+  requireToolIdentity(o);maintenanceGuard();protect(s.backup);
+  const t={version:1,phase:'resolve-close-timeout',transactionId:randomUUID(),specHash:fingerprint(s),reviewHash:p.reviewHash,maintenanceIdentity:identity,deploymentBaseline:p.deploymentBaseline,status:'prepared',ops:[]};saveTx(s,t);
   const dispose=installTransactionSignals(t,()=>{t.status='interrupted';saveTx(s,t);});
   try{
-    const stopped=await stopCoordinator(s,o,p.processes,t,p.registry,'resolve-close-timeout');
+    maintenanceGuard();const stopped=await stopCoordinator(s,o,p.processes,t,p.registry,'resolve-close-timeout');
     await withRegistryLock(s,async owner=>{
       const expected=registryAfterStop(s,t,p.registry,stopped);
-      const guard=async()=>{if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expected))fail('CT_STALE_PREVIEW');
+      const guard=async()=>{maintenanceGuard();if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expected))fail('CT_STALE_PREVIEW');
         for(const r of p.records)if(hash(bytes(path.join(s.home,'.paseo/agents',r.agentFile)))!==r.agentSha256)fail('CT_STALE_PREVIEW');
         if(!equal(ctDeploymentTargets(s),p.deploymentBaseline))fail('CT_STALE_PREVIEW');};
       const write=async(file,data)=>{await guard();const op=await writeOp(s,t,'resolve-close-timeout',file,data,owner);const rel=path.relative(s.registry,file).split(path.sep).join('/');if(op.after===null)delete expected[rel];else expected[rel]=op.after;};
@@ -1161,20 +1264,28 @@ export async function resolveCloseTimeout(s,o={}){
   }catch(e){t.status='interrupted';t.errorCode=e.code??'CT_RESOLVE_FAILED';saveTx(s,t);throw e;}finally{dispose();}
 }
 export async function rollbackCloseTimeout(s,o={}){
-  validate(s,o);ctRollbackOrder(s);await recoverToolLock(s,o);const t=transaction(s);
+  validate(s,o);const prior=transaction(s);
+  if(prior.phase==='resolve-close-timeout'&&!prior.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+  return withLegacyMaintenance(s,o,(guard,identity)=>rollbackCloseTimeoutHeld(s,o,guard,identity),false,prior.maintenanceIdentity??null);
+}
+async function rollbackCloseTimeoutHeld(s,o,maintenanceGuard,identity){
+  validate(s,o);maintenanceGuard();ctRollbackOrder(s);let t=transaction(s);
+  if(!t.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+  maintenanceIdentity(s,o,false,t.maintenanceIdentity);
+  if(await recoverToolLock(s,o))t=transaction(s);
   if(t.phase!=='resolve-close-timeout'||!['resolved','interrupted'].includes(t.status))fail('CT_TRANSACTION_REQUIRED');
   ctRollbackOrder(s,t.deploymentBaseline??null);
   if(ctProcesses(s,o).length)fail('CT_ROLLBACK_REQUIRES_QUIESCENCE');
   const changes=[],virtual=new Map();
   for(let i=t.ops.length-1;i>=0;i--){const op=t.ops[i];if(op.status==='undone')continue;const current=virtual.has(op.file)?virtual.get(op.file):hash(bytes(op.file));if(current===op.before&&op.status==='prepared')continue;if(current!==op.after)ctFileFailure('CT_ROLLBACK_CONFLICT',path.relative(s.registry,op.file).split(path.sep).join('/'));changes.push({index:i,file:op.file,before:op.after,after:op.before});virtual.set(op.file,op.before);}
-  const p={phase:'rollback-close-timeout-preview',dryRun:true,specHash:fingerprint(s),transactionHash:fingerprint(t),registry:registryTree(s),changes};p.reviewHash=fingerprint(p);
-  if(!o.apply)return record(s,'rollback-close-timeout-preview',p);
+  const p={phase:'rollback-close-timeout-preview',dryRun:true,specHash:fingerprint(s),maintenanceIdentity:identity,transactionHash:fingerprint(t),registry:registryTree(s),changes};p.reviewHash=fingerprint(p);
+  if(!o.apply){maintenanceGuard();return record(s,'rollback-close-timeout-preview',p);}
   const reviewed=readRecord(s,'rollback-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');requireToolIdentity(o);
-  await withRegistryLock(s,async owner=>{
-    ctRollbackOrder(s,t.deploymentBaseline??null);
+  maintenanceGuard();await withRegistryLock(s,async owner=>{
+    maintenanceGuard();ctRollbackOrder(s,t.deploymentBaseline??null);
     if((o.boundaries?.inventory??inventory)(s).length||!equal(registryTree(s),p.registry))fail('CT_STALE_PREVIEW');
-    for(const c of changes){if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');ctRollbackOrder(s,t.deploymentBaseline??null);atomic(c.file,load(s,c.after),c.before);t.ops[c.index].status='undone';saveTx(s,t);}
-    t.status='rolledBack';saveTx(s,t);
-  },lockOptions(s,t));
-  return record(s,'rollback-close-timeout',{ok:true});
+    for(const c of changes){maintenanceGuard();if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');ctRollbackOrder(s,t.deploymentBaseline??null);atomic(c.file,load(s,c.after),c.before);t.ops[c.index].status='undone';saveTx(s,t);}
+    maintenanceGuard();t.status='rolledBack';saveTx(s,t);
+  },lockOptions(s,t,maintenanceGuard));
+  maintenanceGuard();return record(s,'rollback-close-timeout',{ok:true});
 }

@@ -518,7 +518,9 @@ test('C27 forward apply waiting on preview refuses a completed rollback without 
 });
 
 for (const [scenario, phase] of [['C28', 'apply'], ['C29', 'preview']]) {
-  test(scenario + ' rollback ' + phase + ' rejects a forward transaction that completed during review', async t => {
+  const behavior = phase === 'apply' ? 'rejects a forward transaction that completed during review'
+    : 'locks out forward apply and rejects external journal drift';
+  test(scenario + ' rollback ' + phase + ' ' + behavior, async t => {
     const {migrationRollbackApply, migrationRollbackPreview} = await api();
     const w = await world(t, true);
     const {spec, deps} = w;
@@ -534,8 +536,17 @@ for (const [scenario, phase] of [['C28', 'apply'], ['C29', 'preview']]) {
     pending.catch(paused.entered.reject);
     try {
       await paused.entered.promise;
-      assert.equal((await migrationApply(spec, deps, {reviewHash, stepFactory:name => fakeForwardStep(name)})).status, 'applied');
-      const forwardBefore = fs.readFileSync(forwardTransactionFile(spec));
+      const applyForward = () => migrationApply(spec, deps, {reviewHash, stepFactory:name => fakeForwardStep(name)});
+      const forwardFile = forwardTransactionFile(spec);
+      if (phase === 'apply') {
+        assert.equal((await applyForward()).status, 'applied');
+      } else {
+        const lockedBytes = fs.readFileSync(forwardFile);
+        await assert.rejects(applyForward(), error('MIGRATION_LOCKED'));
+        assert.deepEqual(fs.readFileSync(forwardFile), lockedBytes);
+        fs.appendFileSync(forwardFile, ' ');
+      }
+      const forwardBefore = fs.readFileSync(forwardFile);
       paused.resume.resolve();
       await assert.rejects(pending, error('STALE_ROLLBACK_PREVIEW'));
       assert.deepEqual(fs.readFileSync(forwardTransactionFile(spec)), forwardBefore);

@@ -10,7 +10,7 @@ import {createLegacyFreezeStep} from './plugin-migration-steps.mjs';
 import {checkBridgeNode, cliCheck, desiredProvider, globalHookPlan, noLinks, registryGate, sourceCheck, tree, validate} from './engine.mjs';
 import {canonicalPath, fail, sha} from './platform.mjs';
 import {rollbackJournalFile} from './plugin-migration-rollback-contract.mjs';
-import {resolveReviewedHost} from './reviewed-paseo.mjs';
+import {resolveReviewedHost,readInstallIdentity} from './reviewed-paseo.mjs';
 
 const migrate='migrate-plugin', update='update-plugin';
 const beforeSwitch=['export-settings','disable-old-plugin','stop-daemon','verify-writers-exited','snapshot-and-mark-maintenance'];
@@ -238,13 +238,34 @@ async function preflight(spec,deps,persist){
   sort();
   return result;
 }
-export async function migrationPreview(spec,deps){
-  return preview(spec,deps,true);
+export async function migrationPreview(input,deps){
+  const spec=validateMigrationSpec(input),initial=checkHostAndVersionGate(spec,null,deps);
+  const lock=path.join(spec.evidence,'migration.lock');
+  fs.mkdirSync(spec.evidence,{recursive:true});
+  const stale=claim(lock,owner());
+  try{
+    checkHostAndVersionGate(spec,{reviewedHost:initial},deps);
+    const result=await preflight(spec,deps,false);
+    checkHostAndVersionGate(spec,{reviewedHost:initial},deps);
+    if(!result.ok)fail('MIGRATION_PREFLIGHT_REQUIRED');
+    const options=deps.reviewedHostOptions??{};
+    if(migrationReviewHash(sourceCheck(spec,options))!==result.observed.source)fail('REVIEWED_SOURCE_CHANGED');
+    if(migrationReviewHash(cliCheck(spec,options))!==result.observed.cli)fail('REVIEWED_CLI_CHANGED');
+    const steps=[...stepsByOperation[result.operation]],inputs={...result.observed,reviewedHost:initial,steps};
+    const report={version:1,phase:'migration-preview',dryRun:true,operation:result.operation,steps,inputs,reviewHash:migrationReviewHash(inputs)};
+    record(spec,result);
+    return record(spec,report);
+  }finally{
+    if(stale)await atomicJson(lock,stale);
+    else fs.unlinkSync(lock);
+  }
 }
 async function preview(spec,deps,persist){
+  const initial=checkHostAndVersionGate(spec,null,deps);
   const result=await preflight(spec,deps,persist);
+  checkHostAndVersionGate(spec,{reviewedHost:initial},deps);
   if(!result.ok)throw Object.assign(Error('MIGRATION_PREFLIGHT_REQUIRED'),{code:'MIGRATION_PREFLIGHT_REQUIRED'});
-  const steps=[...stepsByOperation[result.operation]], inputs={...result.observed,steps};
+  const steps=[...stepsByOperation[result.operation]], inputs={...result.observed,reviewedHost:initial,steps};
   const report={version:1,phase:'migration-preview',dryRun:true,operation:result.operation,steps,inputs,reviewHash:migrationReviewHash(inputs)};
   return persist?record(spec,report):report;
 }
@@ -323,11 +344,27 @@ function checkRecordedReviewedHost(recorded,current){
     fail('REVIEWED_HOST_CHANGED');
   }
 }
-function checkHostAndVersionGate(spec,tx,reviewedHostOptions){
-  const current=reviewedHostFrom(resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot},reviewedHostOptions));
+export function checkHostAndVersionGate(spec,tx,deps={}){
+  const options=deps.reviewedHostOptions??{};
+  let resolved;
+  try{resolved=resolveReviewedHost({paseoInstallRoot:spec.paseoInstallRoot,rehearsalRoot:spec.rehearsalRoot},options);}
+  catch(error){
+    if(tx?.reviewedHost&&['REVIEWED_HOST_UNKNOWN','REVIEWED_HOST_BUILD_MISMATCH'].includes(error?.code)){
+      const identity=(options.readIdentity??readInstallIdentity)(spec.paseoInstallRoot);
+      checkRecordedReviewedHost(tx.reviewedHost,{paseoExe:identity.paseoExe,appAsar:identity.appAsar});
+    }
+    throw error;
+  }
+  const current=reviewedHostFrom(resolved);
   if(tx&&Object.hasOwn(tx,'reviewedHost'))checkRecordedReviewedHost(tx.reviewedHost,current);
-  sourceCheck(spec,reviewedHostOptions);
-  cliCheck(spec,reviewedHostOptions);
+  const source=sourceCheck(spec,options),cli=cliCheck(spec,options);
+  if(tx&&Object.hasOwn(tx,'reviewHash')){
+    const reviewed=readRecord(path.join(spec.evidence,'migration-preview.json'));
+    if(!reviewed?.inputs||reviewed.reviewHash!==tx.reviewHash||migrationReviewHash(reviewed.inputs)!==tx.reviewHash)fail('MIGRATION_REVIEW_MISMATCH');
+    checkRecordedReviewedHost(reviewed.inputs.reviewedHost,current);
+    if(migrationReviewHash(source)!==reviewed.inputs.source)fail('REVIEWED_SOURCE_CHANGED');
+    if(migrationReviewHash(cli)!==reviewed.inputs.cli)fail('REVIEWED_CLI_CHANGED');
+  }
   return current;
 }
 function resumable(tx,spec,reviewHash){
@@ -360,7 +397,7 @@ export function serializablePlan(result){
   if(!object(decoded)||!isDeepStrictEqual(result,decoded))fail('MIGRATION_PLAN_NOT_SERIALIZABLE');
   return decoded;
 }
-async function runStep(row,step,save,readPlan){
+async function runStep(row,step,save,readPlan,beforeApply){
   if(row.state==='pending'){
     row.plan=serializablePlan(checked(await step.plan()));
     row.code=null;
@@ -374,7 +411,10 @@ async function runStep(row,step,save,readPlan){
   }
   row.state='applying';
   await save();
-  const result=checked(await step.apply(readPlan()));
+  const plan=readPlan();
+  try{beforeApply();}
+  catch(error){return {error};}
+  const result=checked(await step.apply(plan));
   row.journal=result.journal;
   row.state='applied';
   await save();
@@ -388,10 +428,13 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   const context={spec,deps};
   const file=path.join(spec.evidence,transactionFile),lock=path.join(spec.evidence,'migration.lock');
   let tx=readRecord(file);
-  let reviewed,previewError;
-  if(tx&&!resumable(tx,spec,reviewHash))return tx;
+  let reviewed,previewError,accepted;
+  if(tx)resumable(tx,spec,reviewHash);
   readLock(lock);
   if(!tx){
+    accepted=readRecord(path.join(spec.evidence,'migration-preview.json'));
+    if(!accepted?.inputs||accepted.reviewHash!==reviewHash||migrationReviewHash(accepted.inputs)!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
+    checkHostAndVersionGate(spec,{reviewedHost:accepted.inputs.reviewedHost,reviewHash},deps);
     try{reviewed=await preview(spec,deps,false);}
     catch(error){previewError=error;}
     readLock(lock);
@@ -401,6 +444,7 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
       if(reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
     }
   }
+  if(tx)checkHostAndVersionGate(spec,tx,deps);
   fs.mkdirSync(spec.evidence,{recursive:true});
   const stale=claim(lock,owner());
   try{
@@ -408,12 +452,13 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
     tx=readRecord(file);
     let currentHost;
     if(tx){
-      if(!resumable(tx,spec,reviewHash))return tx;
-      currentHost=checkHostAndVersionGate(spec,tx,deps.reviewedHostOptions??{});
+      const pending=resumable(tx,spec,reviewHash);
+      currentHost=checkHostAndVersionGate(spec,tx,deps);
+      if(!pending)return tx;
     }else{
       if(previewError)throw previewError;
       if(!reviewed||reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
-      currentHost=checkHostAndVersionGate(spec,null,deps.reviewedHostOptions??{});
+      currentHost=checkHostAndVersionGate(spec,{reviewedHost:accepted.inputs.reviewedHost,reviewHash},deps);
     }
     const backfillReviewedHost=Boolean(tx)&&!Object.hasOwn(tx,'reviewedHost');
     tx??={version:1,operation:spec.operation,reviewHash,status:'running',reviewedHost:currentHost,steps:stepsByOperation[spec.operation].map(name=>({name,state:'pending',plan:null,journal:null,code:null}))};
@@ -424,14 +469,27 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
     if(backfillReviewedHost)await save();
     for(const [index,row] of tx.steps.entries()){
       if(row.state==='verified')continue;
+      const guard=()=>checkHostAndVersionGate(spec,tx,deps);
+      guard();
       const readPlan=()=>readRecord(file).steps[index].plan;
-      try{await runStep(row,resolveStep(row.name,context,stepFactory),save,readPlan);}
+      const previousState=row.state;
+      let rejected;
+      try{rejected=await runStep(row,resolveStep(row.name,context,stepFactory),save,readPlan,guard);}
       catch(error){
         if(error?.code==='MIGRATION_PLAN_NOT_SERIALIZABLE')throw error;
         if(projectError(error)){
           if(row.state==='pending'){row.plan=null;row.code=error.code;tx.status='interrupted';}
           else{row.state='failed';row.code=error.code;tx.status='failed';}
         }else tx.status='interrupted';
+        await save();
+        throw error;
+      }
+      if(rejected){
+        const {error}=rejected;
+        row.state=previousState;
+        if(previousState==='pending')row.plan=null;
+        row.code=projectError(error)?error.code:null;
+        tx.status='interrupted';
         await save();
         throw error;
       }
@@ -442,21 +500,33 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   }finally{fs.unlinkSync(lock);}
 }
 export async function migrationVerify(input,deps,{stepFactory=cliStepFactory}={}){
-  const spec=validateMigrationSpec(input);
-  if(readRecord(rollbackJournalFile(spec))!==null)fail('MIGRATION_ROLLBACK_STARTED');
-  const context={spec,deps};
-  const tx=readRecord(path.join(spec.evidence,transactionFile));
-  if(tx?.status!=='applied')fail('MIGRATION_NOT_APPLIED');
-  checkSteps(tx,spec);
-  if(!tx.steps.every(row=>row.state==='verified'))fail('MIGRATION_JOURNAL_INCOMPLETE');
-  for(const row of tx.steps){
-    const step=resolveStep(row.name,context,stepFactory);
-    if(step.final)requireOk(await step.final(row.plan));
+  const spec=validateMigrationSpec(input),lock=path.join(spec.evidence,'migration.lock');
+  const context={spec,deps},stale=claim(lock,owner());
+  try{
+    if(readRecord(rollbackJournalFile(spec))!==null)fail('MIGRATION_ROLLBACK_STARTED');
+    const tx=readRecord(path.join(spec.evidence,transactionFile));
+    if(tx?.status!=='applied')fail('MIGRATION_NOT_APPLIED');
+    checkSteps(tx,spec);
+    if(!tx.steps.every(row=>row.state==='verified'))fail('MIGRATION_JOURNAL_INCOMPLETE');
+    if(!Object.hasOwn(tx,'reviewedHost'))fail('MIGRATION_JOURNAL_INCOMPLETE');
+    checkHostAndVersionGate(spec,tx,deps);
+    const reviewed=readRecord(path.join(spec.evidence,'migration-preview.json'));
+    if(!reviewed?.inputs||reviewed.reviewHash!==tx.reviewHash||migrationReviewHash(reviewed.inputs)!==tx.reviewHash)fail('MIGRATION_REVIEW_MISMATCH');
+    for(const row of tx.steps){
+      checkHostAndVersionGate(spec,tx,deps);
+      const step=resolveStep(row.name,context,stepFactory);
+      if(step.final)requireOk(await step.final(row.plan));
+    }
+    checkHostAndVersionGate(spec,tx,deps);
+    const revision=deps.pluginRevision(await deps.pluginCli.list());
+    if(revision.currentRevision!==spec.commit)fail('MIGRATION_REVISION_MISMATCH');
+    return {ok:true};
+  }finally{
+    if(stale)await atomicJson(lock,stale);
+    else fs.unlinkSync(lock);
   }
-  const revision=deps.pluginRevision(await deps.pluginCli.list());
-  if(revision.currentRevision!==spec.commit)fail('MIGRATION_REVISION_MISMATCH');
-  return {ok:true};
 }
+
 export async function dispatchMigration(phase,spec,deps,options){
   const handler={preflight:migrationPreflight,preview:migrationPreview,apply:migrationApply,verify:migrationVerify};
   if(!Object.hasOwn(handler,phase))fail('MIGRATION_PHASE_NOT_IMPLEMENTED');

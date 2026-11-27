@@ -5,6 +5,7 @@ import * as engine from '../../deploy/engine.mjs';
 import {fixture, options, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {PLUGIN_ID, pluginRevision} from '../../deploy/paseo-plugin-cli.mjs';
+import {resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
 import {checkoutCandidate, legacyHistoryInput, withPluginsEnabled, withoutOwnedGlobalHooks} from './plugin-p1-mg3c-world.mjs';
 
 export const MG4_COMMIT = 'a'.repeat(40);
@@ -165,15 +166,10 @@ export function blankInventory() {
 
 export function createFakeDeps(spec, paseo) {
   const world = {clock: 1700000000000, rows: blankInventory()};
+  const hostOptions = reviewedHostOptions(spec);
   const deps = {
-    reviewedHostOptions: reviewedHostOptions(spec),
-    resolveReviewedHost: async () => ({
-      version: '0.16.2',
-      entry: {installIdentity: {
-        paseoExe: {fileVersion: null, sha256: sha('fixture Paseo.exe')},
-        appAsar: {sha256: sha('fixture app.asar')}
-      }}
-    }),
+    reviewedHostOptions: hostOptions,
+    resolveReviewedHost: (roots, options = hostOptions) => resolveReviewedHost(roots, options),
     pluginCli: paseo.cli,
     pluginRevision,
     processIdentity: paseo.processIdentity,

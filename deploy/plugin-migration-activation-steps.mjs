@@ -687,6 +687,7 @@ function isKnownCode(code) {
     KNOWN_CODES.has(code) ||
     code.startsWith('CLI_PIN_') ||
     code === 'REVIEWED_HOST_UNKNOWN' ||
+    code === 'REVIEWED_HOST_BUILD_MISMATCH' ||
     code === 'REVIEWED_HOST_REGISTRY_INVALID'
   );
 }
