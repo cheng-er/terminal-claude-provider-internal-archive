@@ -459,21 +459,33 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   }finally{fs.unlinkSync(lock);}
 }
 export async function migrationVerify(input,deps,{stepFactory=cliStepFactory}={}){
-  const spec=validateMigrationSpec(input);
-  if(readRecord(rollbackJournalFile(spec))!==null)fail('MIGRATION_ROLLBACK_STARTED');
-  const context={spec,deps};
-  const tx=readRecord(path.join(spec.evidence,transactionFile));
-  if(tx?.status!=='applied')fail('MIGRATION_NOT_APPLIED');
-  checkSteps(tx,spec);
-  if(!tx.steps.every(row=>row.state==='verified'))fail('MIGRATION_JOURNAL_INCOMPLETE');
-  for(const row of tx.steps){
-    const step=resolveStep(row.name,context,stepFactory);
-    if(step.final)requireOk(await step.final(row.plan));
+  const spec=validateMigrationSpec(input),lock=path.join(spec.evidence,'migration.lock');
+  const context={spec,deps},stale=claim(lock,owner());
+  try{
+    if(readRecord(rollbackJournalFile(spec))!==null)fail('MIGRATION_ROLLBACK_STARTED');
+    const tx=readRecord(path.join(spec.evidence,transactionFile));
+    if(tx?.status!=='applied')fail('MIGRATION_NOT_APPLIED');
+    checkSteps(tx,spec);
+    if(!tx.steps.every(row=>row.state==='verified'))fail('MIGRATION_JOURNAL_INCOMPLETE');
+    if(!Object.hasOwn(tx,'reviewedHost'))fail('MIGRATION_JOURNAL_INCOMPLETE');
+    checkHostAndVersionGate(spec,tx,deps);
+    const reviewed=readRecord(path.join(spec.evidence,'migration-preview.json'));
+    if(!reviewed?.inputs||reviewed.reviewHash!==tx.reviewHash||migrationReviewHash(reviewed.inputs)!==tx.reviewHash)fail('MIGRATION_REVIEW_MISMATCH');
+    for(const row of tx.steps){
+      checkHostAndVersionGate(spec,tx,deps);
+      const step=resolveStep(row.name,context,stepFactory);
+      if(step.final)requireOk(await step.final(row.plan));
+    }
+    checkHostAndVersionGate(spec,tx,deps);
+    const revision=deps.pluginRevision(await deps.pluginCli.list());
+    if(revision.currentRevision!==spec.commit)fail('MIGRATION_REVISION_MISMATCH');
+    return {ok:true};
+  }finally{
+    if(stale)await atomicJson(lock,stale);
+    else fs.unlinkSync(lock);
   }
-  const revision=deps.pluginRevision(await deps.pluginCli.list());
-  if(revision.currentRevision!==spec.commit)fail('MIGRATION_REVISION_MISMATCH');
-  return {ok:true};
 }
+
 export async function dispatchMigration(phase,spec,deps,options){
   const handler={preflight:migrationPreflight,preview:migrationPreview,apply:migrationApply,verify:migrationVerify};
   if(!Object.hasOwn(handler,phase))fail('MIGRATION_PHASE_NOT_IMPLEMENTED');
