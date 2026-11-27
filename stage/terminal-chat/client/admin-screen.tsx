@@ -39,13 +39,7 @@ export function OverviewWarningHelp({theme, version, messages, title: heading, r
   const {foreground, border, surface1} = theme.colors;
   const title = heading ?? (version ? "Paseo 自动升级到了 " + version : "终端 Claude 暂时用不了");
   const button = {borderWidth: 1, borderColor: border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: surface1};
-  return <>
-    <Pressable accessibilityRole="button" onPress={() => setOpen(true)}
-      style={{...button, borderColor: "#e8cf92", alignSelf: "flex-start"}}>
-      <Text style={{color: foreground}}>查看办法</Text>
-    </Pressable>
-    {open ? <Modal title={title} open={open} onOpenChange={setOpen}>
-      <Modal.Content>
+  const details = <View style={{gap: 8}}>
         {version ? <Text style={{color: foreground}}>终端 Claude 还没在这个版本上测试过。目前能用；如果用着出问题，先在「版本与备份」里看怎么恢复。</Text> : <>
           {reason ? <Text style={{color: foreground}}>{reason}</Text> : null}
           {messages.map(message => <Text key={message} style={{color: foreground}}>{message}</Text>)}
@@ -59,8 +53,17 @@ export function OverviewWarningHelp({theme, version, messages, title: heading, r
             <Text style={{color: foreground}}>知道了</Text>
           </Pressable>
         </View>
-      </Modal.Content>
-    </Modal> : null}
+  </View>;
+  return <>
+    <Pressable accessibilityRole="button" onPress={() => setOpen(true)}
+      style={{...button, borderColor: "#e8cf92", alignSelf: "flex-start"}}>
+      <Text style={{color: foreground}}>查看办法</Text>
+    </Pressable>
+    {open ? Modal && Modal.Content ? <Modal title={title} open={open} onOpenChange={setOpen}>
+      <Modal.Content>{details}</Modal.Content>
+    </Modal> : <View style={{gap: 8, borderWidth: 1, borderColor: border, borderRadius: 8, padding: 12}}>
+      <Text style={{color: foreground, fontWeight: "600"}}>{title}</Text>{details}
+    </View> : null}
   </>;
 }
 
