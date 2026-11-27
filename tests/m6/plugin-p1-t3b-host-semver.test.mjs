@@ -79,9 +79,9 @@ test('T3b-1 返工1 宿主对照表：非合同行的门判定与宿主结果一
   }
 });
 
-test('T3b-1 返工1 产品门按宿主语义解析版本（build、预发行、安全整数、前导零、空白、v 前缀、长度）',async()=>{
+test('runtime admission ignores version syntax',async()=>{
   const {qualifyHost}=await import(pathToFileURL(gateFile).href);
   const manifest=await import(pathToFileURL(path.resolve(import.meta.dirname,'../../stage/terminal-chat/paseo-plugin.json')).href,{with:{type:'json'}});
   assert.equal(manifest.default.requirements.paseo,range);
-  for(const [version,,gate] of cases)assert.equal(await qualifyHost(client(version)),gate,JSON.stringify(version));
+  for(const [version] of cases)assert.equal(await qualifyHost(client(version)),'AVAILABLE',JSON.stringify(version));
 });

@@ -17,7 +17,6 @@ import {nativeRunStatus} from './native-run-guard.mjs';
 import {directFlag,directProcessAlive,prepareDirectOpen,removeDirectKey,requestDirectExit,sweepDirectKeys} from './direct-mcp.mjs';
 const hostReasons={
  no_server_info:'未收到宿主的握手信息。',host_unreachable:'无法连接宿主或读取宿主状态。',
- INVALID_VERSION:'宿主版本格式无效。',INCOMPATIBLE:'宿主不在支持的版本范围内。',
  WRONG_IDENTITY:'握手与状态答复中的宿主身份不一致。',MISSING_CAPABILITY:'宿主缺少 daemon.read 权限。',
  UNKNOWN_ABI:'宿主使用了不受支持的协议版本。',
 };
