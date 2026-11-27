@@ -142,7 +142,7 @@ export function createMigrationDeps(input) {
   };
 }
 
-async function resolveRollbackReviewedHost(input) {
+async function resolveRollbackReviewedHost(input, reviewedHostOptions = {}) {
   let resolver;
   try {
     ({resolveReviewedHost:resolver} = await import('./reviewed-paseo.mjs'));
@@ -150,7 +150,7 @@ async function resolveRollbackReviewedHost(input) {
     fail('REVIEWED_HOST_REGISTRY_INVALID');
   }
   if (typeof resolver !== 'function') fail('REVIEWED_HOST_REGISTRY_INVALID');
-  return resolver(input);
+  return resolver(input, reviewedHostOptions);
 }
 
 export async function runMigrationPhase(

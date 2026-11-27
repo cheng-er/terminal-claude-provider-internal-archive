@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync, spawnSync} from 'node:child_process';
+import {fixedRegistryDir} from '../../deploy/test-support.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const baseCommit = '3eafa3b';
@@ -70,7 +71,7 @@ test('T3 engine version gate uses reviewed host registry and docs have no range 
   assert.equal(/const\s+PASEO_VERSION\b/.test(engine), false, 'deploy/engine.mjs 不应再写死 PASEO_VERSION');
   assert.match(engine, /from\s+'\.\/reviewed-paseo\.mjs'/);
   const {listReviewedVersions} = await import('../../deploy/reviewed-paseo.mjs');
-  const versions = listReviewedVersions();
+  const versions = listReviewedVersions({registryDir: fixedRegistryDir});
   assert.ok(versions.includes('0.16.2') && versions.includes('0.17.4'));
   for (const [file, section] of Object.entries(sections)) {
     assert.doesNotMatch(section, />=\d+\.\d+\.\d+/, `${file} 新增节出现了版本范围字串`);

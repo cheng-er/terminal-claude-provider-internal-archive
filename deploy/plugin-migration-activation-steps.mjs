@@ -92,9 +92,9 @@ function verifyInstallTree(spec, installPath) {
   return treeSha256;
 }
 
-function computeRuntimeProjection(spec, runtimeBytes) {
+function computeRuntimeProjection(spec, runtimeBytes, reviewedHostOptions) {
   const runtime = parseJsonObject(runtimeBytes, 'RUNTIME_PROJECTION_INVALID');
-  const paseoCli = cliCheck(spec, {});
+  const paseoCli = cliCheck(spec, reviewedHostOptions);
   if (migrationReviewHash(paseoCli) !== reviewedInputs(spec).cli) fail('REVIEWED_CLI_CHANGED');
   const {values} = readSettingsExport(spec);
   for (const key of ['hookPort', 'hiddenTerminal']) {
@@ -186,7 +186,7 @@ function publishStep(spec, deps) {
       const installPath = pluginInstallPath(spec, row);
       const treeSha256 = verifyInstallTree(spec, installPath);
       const beforeRuntimeBytes = readOrdinary(runtimePath);
-      const {targetBytes, removedKeys} = computeRuntimeProjection(spec, beforeRuntimeBytes);
+      const {targetBytes, removedKeys} = computeRuntimeProjection(spec, beforeRuntimeBytes, deps.reviewedHostOptions ?? {});
       const beforeSha256 = sha(beforeRuntimeBytes);
       const afterSha256 = sha(targetBytes);
       const locatorPlan = await makeLocator(installPath).plan();
@@ -249,7 +249,7 @@ function publishStep(spec, deps) {
             storeObject(spec, currentRuntimeBytes);
           }
         } else if (currentRuntimeSha === summary.runtime.beforeSha256) {
-          const {targetBytes} = computeRuntimeProjection(spec, currentRuntimeBytes);
+          const {targetBytes} = computeRuntimeProjection(spec, currentRuntimeBytes, deps.reviewedHostOptions ?? {});
           if (sha(targetBytes) !== summary.runtime.afterSha256) fail('RUNTIME_PROJECTION_DRIFT');
           if (!(await owner())) fail('RUNTIME_PROJECTION_DRIFT');
           storeObject(spec, currentRuntimeBytes);
