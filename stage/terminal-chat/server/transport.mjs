@@ -1,8 +1,33 @@
 import {execFile, spawn} from 'node:child_process';
 import readline from 'node:readline';
 import path from 'node:path';
+import {StringDecoder} from 'node:string_decoder';
 import {emitDiagnostic} from './diagnostic-outlet.ts';
 import {CLOSE_FORCE_MS} from '../shared/close-budgets.mjs';
+
+function readJsonLines(stream, onLine) {
+  const decoder = new StringDecoder('utf8');
+  let buffer = '';
+  stream.on('data', chunk => {
+    buffer += typeof chunk === 'string' ? chunk : decoder.write(chunk);
+    let start = 0;
+    for (let end = buffer.indexOf('\n'); end >= 0; end = buffer.indexOf('\n', start)) {
+      let line = buffer.slice(start, end);
+      if (line.endsWith('\r')) line = line.slice(0, -1);
+      onLine(line);
+      start = end + 1;
+    }
+    buffer = buffer.slice(start);
+  });
+  stream.on('end', () => {
+    buffer += decoder.end();
+    if (buffer.length > 0) {
+      const line = buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer;
+      buffer = '';
+      onLine(line);
+    }
+  });
+}
 
 const windowsGuardProgram=String.raw`
 $ErrorActionPreference='Stop'
@@ -162,7 +187,6 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
       resolve(observed);
     }));
     let reader, closing = false, stderr = '', settled;
-    const lines = readline.createInterface({input: child.stdout});
     const explain = () => stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ');
     const close = (pluginShutdown=false) => {
       if(pluginShutdown===true)drainFamily=true;
@@ -223,7 +247,7 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
       readable: new ReadableStream({
         start(controller) {
           reader = controller;
-          lines.on('line', line => {
+          readJsonLines(child.stdout, line => {
             if (closing) return;
             try {controller.enqueue(JSON.parse(line));} catch (error) {controller.error(error); void close().catch(()=>{});}
           });

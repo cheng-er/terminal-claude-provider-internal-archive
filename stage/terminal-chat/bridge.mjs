@@ -1,7 +1,7 @@
 // ACP terminal chat: durable delivery and read-only transcript projection.
 import fs from 'node:fs';
 import path from 'node:path';
-import readline from 'node:readline';
+import * as readline from './line-reader.mjs';
 import {randomUUID} from 'node:crypto';
 import {TranscriptReader,SubagentReader,subagentDirectory} from './plugin/server/reader.mjs';
 import {Normalizer} from './plugin/server/parser.mjs';
