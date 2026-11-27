@@ -72,6 +72,7 @@ function setup(t) {
     async resolveReviewedHost(roots) {
       assert.deepEqual(roots, {paseoInstallRoot:spec.paseoInstallRoot, rehearsalRoot:root});
       state.lookups++;
+      if (state.onLookup) state.onLookup(state.lookups);
       if (state.code) throw Object.assign(Error(state.code), {code:state.code});
       return state.host;
     },
@@ -261,6 +262,17 @@ test('P3 rollback preview rechecks host under lock and leaves journal and produc
   const result = await w.preview();
   assert.equal(result.ok, false);
   assert.deepEqual(result.blockers, [{code:changed, detail:null}]);
+  assert.equal(w.state.effects, 0);
+  assert.deepEqual(w.snapshot(), before);
+});
+
+test('P3 rollback execution rechecks host after taking lock and performs no action on change', async t => {
+  const w = setup(t);
+  const {reviewHash} = await w.preview();
+  const before = w.snapshot();
+  const initialLookups = w.state.lookups;
+  w.state.onLookup = count => { if (count === initialLookups + 2) w.state.host = hostB; };
+  await assert.rejects(w.apply(reviewHash), {code:changed});
   assert.equal(w.state.effects, 0);
   assert.deepEqual(w.snapshot(), before);
 });
