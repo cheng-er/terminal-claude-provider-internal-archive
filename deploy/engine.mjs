@@ -151,6 +151,10 @@ export function cliCheck(s,o={}){
   if(!pinned||hash(bytes(runner))!==pinned.sha256)fail('CLI_PIN_FILE_CHANGED');
   return cli;
 }
+function maintenanceIdentity(s,o={}){
+  const source=sourceCheck(s,o),cli=cliCheck(s,o);
+  return fingerprint({source,cli});
+}
 function ownedSettings(s,settings,command,mode){
   const v=structuredClone(settings);
   for(const event of commandEvents){
@@ -865,7 +869,7 @@ function inspectRollbackProgress(s,t,projection,{hashes:receipts,processExits}){
   return {remaining,state,done};
 }
 export async function rollback(s,o={}){
-  validate(s,o);
+  validate(s,o);maintenanceIdentity(s,o);
   const heldBytes=bytes(path.join(s.registry,'coordinator.lock'));let held={};
   if(o.rollbackOwner){
     if(!await o.rollbackOwner())fail('ROLLBACK_LEASE_LOST');
@@ -1125,7 +1129,7 @@ function ctPlan(s,o){
   const p={phase:'resolve-close-timeout-preview',dryRun:true,specHash:fingerprint(s),namesHash:fingerprint(o.existingServerNames??[]),deploymentBaseline:ctDeploymentTargets(s),registry,processes,records};p.reviewHash=fingerprint(p);return p;
 }
 export async function resolveCloseTimeout(s,o={}){
-  validate(s,o);checkLegacyCandidate(s,o);const p=ctPlan(s,o);
+  validate(s,o);maintenanceIdentity(s,o);checkLegacyCandidate(s,o);const p=ctPlan(s,o);
   if(!o.apply)return record(s,'resolve-close-timeout-preview',p);
   const reviewed=readRecord(s,'resolve-close-timeout-preview');checkPreview(s,o,reviewed);if(!equal(p,reviewed))fail('CT_STALE_PREVIEW');
   if(fs.existsSync(s.backup)||bytes(path.join(s.evidence,'transaction.json')))fail('FRESH_BACKUP_REQUIRED');
@@ -1163,7 +1167,7 @@ export async function resolveCloseTimeout(s,o={}){
   }catch(e){t.status='interrupted';t.errorCode=e.code??'CT_RESOLVE_FAILED';saveTx(s,t);throw e;}finally{dispose();}
 }
 export async function rollbackCloseTimeout(s,o={}){
-  validate(s,o);ctRollbackOrder(s);await recoverToolLock(s,o);const t=transaction(s);
+  validate(s,o);maintenanceIdentity(s,o);ctRollbackOrder(s);await recoverToolLock(s,o);const t=transaction(s);
   if(t.phase!=='resolve-close-timeout'||!['resolved','interrupted'].includes(t.status))fail('CT_TRANSACTION_REQUIRED');
   ctRollbackOrder(s,t.deploymentBaseline??null);
   if(ctProcesses(s,o).length)fail('CT_ROLLBACK_REQUIRES_QUIESCENCE');
