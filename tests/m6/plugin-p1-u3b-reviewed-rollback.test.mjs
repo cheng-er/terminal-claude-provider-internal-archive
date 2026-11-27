@@ -63,6 +63,7 @@ function setup(t) {
   fs.writeFileSync(spec.rollbackArtifact.path, 'backup');
   fs.writeFileSync(forwardTransactionFile(spec), JSON.stringify({
     version:1, operation:spec.operation, status:'interrupted', reviewHash:sha('forward'),
+    reviewedHost:{version:hostA.version, paseoExe:{sha256:identity.paseoExeSha256}, appAsar:{sha256:identity.appAsarSha256}},
     steps:FORWARD_STEPS[spec.operation].map((name, i) => i === 0
       ? {name, state:'verified', plan:{summary:{name}}, code:null}
       : {name, state:'pending', plan:null, code:null})
@@ -112,10 +113,10 @@ test('preview passes both roots, reports the identity and binds each digest into
   w.state.host = host(hostA.version, identity.paseoExeSha256, identity.appAsarSha256, 'different file version');
   assert.equal((await w.preview()).reviewHash, a.reviewHash);
   w.state.host = host(hostA.version, sha('altered exe'), identity.appAsarSha256);
-  assert.notEqual((await w.preview()).reviewHash, a.reviewHash);
+  assert.deepEqual((await w.preview()).blockers, [{code:changed, detail:null}]);
   w.state.host = host(hostA.version, identity.paseoExeSha256, sha('altered asar'));
-  assert.notEqual((await w.preview()).reviewHash, a.reviewHash);
-  assert.equal(w.state.lookups, 12);
+  assert.deepEqual((await w.preview()).blockers, [{code:changed, detail:null}]);
+  assert.equal(w.state.lookups, 10);
 });
 
 for (const code of [unknown, invalid]) {
@@ -288,6 +289,20 @@ test('P3 rollback refuses a host different from the forward transaction before p
   const result = await w.preview();
   assert.equal(result.ok, false);
   assert.deepEqual(result.blockers, [{code:changed, detail:null}]);
+  assert.equal(w.state.probes, 0);
+  assert.equal(w.state.effects, 0);
+  assert.deepEqual(w.snapshot(), before);
+});
+
+test('P3 rollback preserves a forward journal without provable host identity', async t => {
+  const w = setup(t);
+  const file = forwardTransactionFile(w.spec), tx = readJson(file);
+  delete tx.reviewedHost;
+  fs.writeFileSync(file, JSON.stringify(tx));
+  const before = w.snapshot();
+  const result = await w.preview();
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.blockers, [{code:'REVIEWED_IDENTITY_REQUIRED', detail:null}]);
   assert.equal(w.state.probes, 0);
   assert.equal(w.state.effects, 0);
   assert.deepEqual(w.snapshot(), before);
