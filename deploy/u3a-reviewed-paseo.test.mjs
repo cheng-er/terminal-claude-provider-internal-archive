@@ -259,8 +259,9 @@ test('P3 distinguishes unknown versions from a different build of a reviewed ver
   const registryDir = path.join(root, 'registry');
   writeJson(path.join(registryDir, '0.17.4.json'), buildEntryForHost('0.17.4', hostDir, host, base));
   const resolve = identity => resolveReviewedHost({paseoInstallRoot: hostDir, rehearsalRoot: root}, {registryDir, readIdentity: () => identity});
-  assert.throws(() => resolve({paseoExe: {fileVersion: '0.17.4', sha256: 'a'.repeat(64)}, appAsar: {sha256: host.asarSha}}), {code: 'REVIEWED_HOST_BUILD_MISMATCH'});
-  assert.throws(() => resolve({paseoExe: {fileVersion: '0.17.4', sha256: host.exeSha}, appAsar: {sha256: 'b'.repeat(64)}}), {code: 'REVIEWED_HOST_BUILD_MISMATCH'});
+  assert.throws(() => resolve({productVersion:'0.17.4', paseoExe: {fileVersion: '0.99.0', sha256: 'a'.repeat(64)}, appAsar: {sha256: host.asarSha}}), {code: 'REVIEWED_HOST_BUILD_MISMATCH'});
+  assert.throws(() => resolve({productVersion:'0.18.0', paseoExe: {fileVersion: '0.17.4', sha256: 'a'.repeat(64)}, appAsar: {sha256: host.asarSha}}), {code: 'REVIEWED_HOST_UNKNOWN'});
+  assert.throws(() => resolve({productVersion:'0.17.4', paseoExe: {fileVersion: '0.17.4', sha256: host.exeSha}, appAsar: {sha256: 'b'.repeat(64)}}), {code: 'REVIEWED_HOST_BUILD_MISMATCH'});
   assert.throws(() => resolve({paseoExe: {fileVersion: '0.18.0', sha256: 'a'.repeat(64)}, appAsar: {sha256: host.asarSha}}), {code: 'REVIEWED_HOST_UNKNOWN'});
   assert.equal(resolve({paseoExe: {fileVersion: '0.17.4', sha256: host.exeSha}, appAsar: {sha256: host.asarSha}}).version, '0.17.4');
 });

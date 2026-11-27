@@ -225,7 +225,7 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   assert.throws(
     () => resolveReviewedHost(
       {paseoInstallRoot: synthHostDir, rehearsalRoot: root},
-      {registryDir: regDir, readIdentity: () => ({paseoExe: {fileVersion: '0.17.4', sha256: 'f'.repeat(64)}, appAsar: {sha256: synthEntry.installIdentity.appAsar.sha256}})}
+      {registryDir: regDir, readIdentity: () => ({productVersion:'0.17.4', paseoExe: {fileVersion: '0.17.4', sha256: 'f'.repeat(64)}, appAsar: {sha256: synthEntry.installIdentity.appAsar.sha256}})}
     ),
     {code: 'REVIEWED_HOST_BUILD_MISMATCH'}
   );
