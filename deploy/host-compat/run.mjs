@@ -26,6 +26,10 @@ const cases = fs.readdirSync(import.meta.dirname)
 if (!cases.length) throw new Error('NO_HOST_COMPAT_CASES');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'paseo-compat-'));
 try {
+  const host = path.join(root, 'host');
+  fs.cpSync(installRoot, host, {recursive: true, errorOnExist: true, force: false});
+  const copied = resolveReviewedHost({paseoInstallRoot: host, rehearsalRoot: root});
+  if (copied.version !== version) throw new Error('REVIEWED_HOST_CHANGED');
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !/^(PASEO_|TERMINAL_CHAT_|CLAUDE_|NODE_TEST_|NODE_CHANNEL_|NODE_OPTIONS$|ELECTRON_RUN_AS_NODE$|T2_RUN_ROOT$|PLUGIN_P1_TEST_ROOT$|P3_HOST_COMPAT_ROOT$)/i.test(key)));
   for (const dir of ['home', 'appdata', 'localappdata', 'fixtures']) fs.mkdirSync(path.join(root, dir));
@@ -34,7 +38,7 @@ try {
     USERPROFILE: path.join(root, 'home'),
     APPDATA: path.join(root, 'appdata'),
     LOCALAPPDATA: path.join(root, 'localappdata'),
-    P3_HOST_COMPAT_ROOT: installRoot,
+    P3_HOST_COMPAT_ROOT: host,
     PLUGIN_P1_TEST_ROOT: path.join(root, 'fixtures')
   });
   const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=tap', ...cases],
