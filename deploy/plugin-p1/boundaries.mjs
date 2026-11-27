@@ -6,7 +6,7 @@ import {symbols} from './source-model.mjs';
 import {issueNode} from './finding-site.mjs';
 
 const adapter=plugin+'runtime/paseo-private-adapter.mjs';
-const allowedPaseo=new Set(['@getpaseo/plugin','@getpaseo/plugin/client','@getpaseo/plugin/server','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider']);
+const allowedPaseo=new Set(['@getpaseo/plugin','@getpaseo/plugin/client','@getpaseo/plugin/client/ui','@getpaseo/plugin/server','@getpaseo/plugin/server/acp','@getpaseo/plugin/server/provider']);
 const privateUse=new Set(['DaemonClient','createHostClient','respondToPermissionAndWait','captureNativeCliPin']);
 function stageSources(context,inspect){
   for(const [file,{source}] of context.sources)if(file.startsWith(plugin)){context.cover(file);inspect(file,source);}

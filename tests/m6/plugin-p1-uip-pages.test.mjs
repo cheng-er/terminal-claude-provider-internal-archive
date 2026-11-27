@@ -48,7 +48,8 @@ function adminScreen(data, {busy = false, now = Date.now()} = {}) {
     react: {useState: state.useState, useEffect() {}, useRef: value => ({current: value}), useCallback: callback => callback},
     'react/jsx-runtime': {jsx, jsxs: jsx},
     'react-native': {Image: 'Image', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View'},
-    '@getpaseo/plugin/client': {Modal: {Content: 'ModalContent'}, useRpc: () => async () => ({})},
+    '@getpaseo/plugin/client': {useRpc: () => async () => ({})},
+    '@getpaseo/plugin/client/ui': {Modal: {Content: 'ModalContent'}},
     '../shared/admin-contract': {}, './admin-icon': {headerIcon: 'icon'}, './settings-screen': {},
     './sessions-tab': {default: () => 'SessionsTabContent'},
     './versions-tab': {default: () => 'VersionsTabContent'},
@@ -174,6 +175,7 @@ test('UIP-4 首次安装记录有提交号时按更新记录同样样式显示�
       'react/jsx-runtime': {jsx: node, jsxs: node},
       'react-native': {Pressable: 'Pressable', Text: 'Text', View: 'View'},
       '@getpaseo/plugin/client': {useRpc: () => async () => ({})},
+      '@getpaseo/plugin/client/ui': {copyText: async () => {}},
       '../shared/versions-contract': {},
     });
     state.reset();
