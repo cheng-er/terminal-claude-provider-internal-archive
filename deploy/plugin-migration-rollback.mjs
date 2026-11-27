@@ -372,7 +372,6 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
   const lock = migrationLock(spec), file = rollbackJournalFile(spec);
   if (journal) {
     checkJournal(journal, reviewHash, transactionSha256, reviewedHost);
-    if (journal.status === 'rolled-back') return journal;
   } else {
     readLock(lock);
     const saved = readRecord(rollbackPreviewFile(spec), 'STALE_ROLLBACK_PREVIEW');
@@ -384,6 +383,8 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
   }
   const stale = claim(lock, owner());
   try {
+    const lockedHost = await reviewedHostIdentity(spec, deps);
+    if (!hostMatches(reviewedHost, lockedHost)) fail('REVIEWED_HOST_CHANGED');
     ({tx, transactionSha256} = forwardTransaction(spec));
     journal = readJournal(spec);
     if (journal) {
@@ -417,6 +418,7 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
     await save();
     for (const [index, row] of journal.actions.entries()) {
       if (row.state === 'done') continue;
+      if (!hostMatches(reviewedHost, await reviewedHostIdentity(spec, deps))) fail('REVIEWED_HOST_CHANGED');
       const readPlan = () => readRecord(file).actions[index].plan;
       try {
         await runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save);
