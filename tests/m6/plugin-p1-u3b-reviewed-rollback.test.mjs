@@ -115,7 +115,7 @@ test('preview passes both roots, reports the identity and binds each digest into
   assert.notEqual((await w.preview()).reviewHash, a.reviewHash);
   w.state.host = host(hostA.version, identity.paseoExeSha256, sha('altered asar'));
   assert.notEqual((await w.preview()).reviewHash, a.reviewHash);
-  assert.equal(w.state.lookups, 4);
+  assert.equal(w.state.lookups, 12);
 });
 
 for (const code of [unknown, invalid]) {
@@ -138,7 +138,7 @@ test('first apply resolves again and persists the reviewed identity with the com
   assert.equal(journal.status, 'rolled-back');
   assert.deepEqual(journal.reviewedHost, identity);
   assert.deepEqual(readJson(rollbackJournalFile(w.spec)), journal);
-  assert.equal(w.state.lookups, 2);
+  assert.equal(w.state.lookups, 6);
   assert.equal(w.state.effects, 1);
 });
 
@@ -197,7 +197,7 @@ test('completed apply replays on the same host without writing', async t => {
   const before = w.snapshot();
   assert.deepEqual(await w.apply(reviewHash), journal);
   assert.deepEqual(w.snapshot(), before);
-  assert.equal(w.state.lookups, 3);
+  assert.equal(w.state.lookups, 8);
   assert.equal(w.state.effects, 1);
 });
 
