@@ -196,7 +196,7 @@ test('S2 matches installed 0.17.4 by two SHA-256 digests and ignores fileVersion
 });
 
 test('S3 and S5 validate source provenance independently of reviewed host', async t => {
-  const spec = fixture(t);
+  const spec = {};
   const entry0162 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.16.2.json'));
   const entry0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
   const hostRoot = ownRoot(t);
