@@ -3,8 +3,8 @@ import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import {fileURLToPath} from 'node:url';
-import {tree} from '../../deploy/engine.mjs';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {tree, sourceCheck, cliCheck} from '../../deploy/engine.mjs';
 import {migrationReviewHash, validateMigrationSpec} from '../../deploy/plugin-migration.mjs';
 import {
   FORWARD_STEPS, forwardTransactionFile, rollbackJournalFile, rollbackPreviewFile
@@ -61,8 +61,33 @@ function setup(t) {
   });
   fs.mkdirSync(spec.evidence);
   fs.writeFileSync(spec.rollbackArtifact.path, 'backup');
+  const state = {host:hostA, code:null, stop:false, lookups:0, probes:0, effects:0};
+  const hostRoot = spec.paseoInstallRoot;
+  const runner = path.join(hostRoot, 'resources', 'app.asar.unpacked', 'dist', 'daemon', 'node-entrypoint-runner.js');
+  fs.mkdirSync(path.dirname(runner), {recursive:true});
+  fs.writeFileSync(path.join(hostRoot, 'Paseo.exe'), 'exe-a');
+  fs.writeFileSync(path.join(hostRoot, 'resources', 'app.asar'), 'asar-a');
+  fs.writeFileSync(runner, 'runner');
+  const base = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const oldRoot = path.dirname(base.cli.program), oldUrl = pathToFileURL(oldRoot).href, newUrl = pathToFileURL(hostRoot).href;
+  const relocate = value => typeof value === 'string' ? (value.startsWith(oldRoot + '\\') ? hostRoot + value.slice(oldRoot.length) : value.startsWith(oldUrl + '/') ? newUrl + value.slice(oldUrl.length) : value) : Array.isArray(value) ? value.map(relocate) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k,v]) => [k,relocate(v)])) : value;
+  const registryDir = path.join(root, 'reviewed');
+  for (const candidate of [hostA, hostB]) {
+    const entry = structuredClone(base);
+    entry.version = candidate.version;
+    entry.installIdentity = structuredClone(candidate.entry.installIdentity);
+    entry.cli = relocate(entry.cli);
+    entry.cli.admissionPin.cliVersion = candidate.version;
+    entry.cli.admissionPin.clientVersion = candidate.version;
+    entry.cli.admissionPin.files[0].sha256 = candidate.entry.installIdentity.paseoExe.sha256;
+    entry.cli.admissionPin.files[1].sha256 = candidate.entry.installIdentity.appAsar.sha256;
+    entry.cli.admissionPin.files[2].sha256 = sha('runner');
+    writeJson(path.join(registryDir, candidate.version + '.json'), entry);
+    if (candidate === hostA) writeJson(spec.reviewedCli, entry.cli);
+  }
+  const reviewedHostOptions = {registryDir, readIdentity:() => state.host.entry.installIdentity};
   const forwardHost = {version:hostA.version, paseoExe:{sha256:identity.paseoExeSha256}, appAsar:{sha256:identity.appAsarSha256}};
-  const forwardInputs = {reviewedHost:forwardHost, source:'0'.repeat(64), cli:'1'.repeat(64)};
+  const forwardInputs = {reviewedHost:forwardHost, source:migrationReviewHash(sourceCheck(spec, reviewedHostOptions)), cli:migrationReviewHash(cliCheck(spec, reviewedHostOptions))};
   const forwardReviewHash = migrationReviewHash(forwardInputs);
   fs.writeFileSync(path.join(spec.evidence, 'migration-preview.json'), JSON.stringify({inputs:forwardInputs, reviewHash:forwardReviewHash}));
   fs.writeFileSync(forwardTransactionFile(spec), JSON.stringify({
@@ -72,8 +97,8 @@ function setup(t) {
       ? {name, state:'verified', plan:{summary:{name}}, code:null}
       : {name, state:'pending', plan:null, code:null})
   }));
-  const state = {host:hostA, code:null, stop:false, lookups:0, probes:0, effects:0};
   const deps = {
+    reviewedHostOptions,
     async resolveReviewedHost(roots) {
       assert.deepEqual(roots, {paseoInstallRoot:spec.paseoInstallRoot, rehearsalRoot:root});
       state.lookups++;
@@ -308,6 +333,21 @@ test('P3 rollback preserves a forward journal without provable host identity', a
   const result = await w.preview();
   assert.equal(result.ok, false);
   assert.deepEqual(result.blockers, [{code:'REVIEWED_IDENTITY_REQUIRED', detail:null}]);
+  assert.equal(w.state.probes, 0);
+  assert.equal(w.state.effects, 0);
+  assert.deepEqual(w.snapshot(), before);
+});
+
+test('P3 rollback refuses altered release source before probes or persistent writes', async t => {
+  const w = setup(t);
+  const isolatedSource = path.join(w.spec.rehearsalRoot, 'candidate-source');
+  fs.cpSync(w.spec.source, isolatedSource, {recursive:true});
+  w.spec.source = isolatedSource;
+  fs.appendFileSync(path.join(isolatedSource, 'bridge.mjs'), '\n');
+  const before = w.snapshot();
+  const result = await w.preview();
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.blockers, [{code:'CANDIDATE_HASH', detail:null}]);
   assert.equal(w.state.probes, 0);
   assert.equal(w.state.effects, 0);
   assert.deepEqual(w.snapshot(), before);
