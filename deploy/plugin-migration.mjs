@@ -395,7 +395,7 @@ export function serializablePlan(result){
   if(!object(decoded)||!isDeepStrictEqual(result,decoded))fail('MIGRATION_PLAN_NOT_SERIALIZABLE');
   return decoded;
 }
-async function runStep(row,step,save,readPlan){
+async function runStep(row,step,save,readPlan,beforeApply){
   if(row.state==='pending'){
     row.plan=serializablePlan(checked(await step.plan()));
     row.code=null;
@@ -409,7 +409,10 @@ async function runStep(row,step,save,readPlan){
   }
   row.state='applying';
   await save();
-  const result=checked(await step.apply(readPlan()));
+  const plan=readPlan();
+  try{beforeApply();}
+  catch(error){return {error};}
+  const result=checked(await step.apply(plan));
   row.journal=result.journal;
   row.state='applied';
   await save();
@@ -439,6 +442,7 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
       if(reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
     }
   }
+  if(tx)checkHostAndVersionGate(spec,tx,deps);
   fs.mkdirSync(spec.evidence,{recursive:true});
   const stale=claim(lock,owner());
   try{
@@ -463,15 +467,27 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
     if(backfillReviewedHost)await save();
     for(const [index,row] of tx.steps.entries()){
       if(row.state==='verified')continue;
-      checkHostAndVersionGate(spec,tx,deps);
+      const guard=()=>checkHostAndVersionGate(spec,tx,deps);
+      guard();
       const readPlan=()=>readRecord(file).steps[index].plan;
-      try{await runStep(row,resolveStep(row.name,context,stepFactory),save,readPlan);}
+      const previousState=row.state;
+      let rejected;
+      try{rejected=await runStep(row,resolveStep(row.name,context,stepFactory),save,readPlan,guard);}
       catch(error){
         if(error?.code==='MIGRATION_PLAN_NOT_SERIALIZABLE')throw error;
         if(projectError(error)){
           if(row.state==='pending'){row.plan=null;row.code=error.code;tx.status='interrupted';}
           else{row.state='failed';row.code=error.code;tx.status='failed';}
         }else tx.status='interrupted';
+        await save();
+        throw error;
+      }
+      if(rejected){
+        const {error}=rejected;
+        row.state=previousState;
+        if(previousState==='pending')row.plan=null;
+        row.code=projectError(error)?error.code:null;
+        tx.status='interrupted';
         await save();
         throw error;
       }

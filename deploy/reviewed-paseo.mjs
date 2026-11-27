@@ -273,12 +273,25 @@ export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, opti
         if (!(error instanceof SyntaxError) && !['MODEL_CATALOG_ASAR_INVALID', 'MODEL_CATALOG_ENTRY_MISSING', 'MODEL_CATALOG_UNPACKED_NOT_ALLOWED'].includes(error?.code)) throw error;
       }
     }
-    if (entries.some(entry => entry.version === productVersion)) fail('REVIEWED_HOST_BUILD_MISMATCH');
-    fail('REVIEWED_HOST_UNKNOWN');
+    const code = entries.some(entry => entry.version === productVersion) ? 'REVIEWED_HOST_BUILD_MISMATCH' : 'REVIEWED_HOST_UNKNOWN';
+    const hostFingerprint = {
+      productVersion: typeof productVersion === 'string' && VERSION_PATTERN.test(productVersion) ? productVersion : null,
+      paseoExeSha256: identity.paseoExe.sha256,
+      appAsarSha256: identity.appAsar.sha256
+    };
+    throw Object.assign(Error(code), {code, hostFingerprint});
   }
 
   const relocatedCli = relocateReviewedCli(match.cli, target, rehearsalRoot);
   const entry = structuredClone(match);
   entry.cli = relocatedCli;
   return {version: match.version, entry};
+}
+
+export function reviewedHostPreviewDiagnostic(error) {
+  if (!['REVIEWED_HOST_UNKNOWN', 'REVIEWED_HOST_BUILD_MISMATCH'].includes(error?.code)) return {};
+  return {
+    hostFingerprint: error.hostFingerprint,
+    next: '先将宿主复制到快照目录，再对快照采集：node deploy/review-paseo-version.mjs --install "<快照目录>" --out "<scratch目录>\\reviewed-paseo-draft.json"'
+  };
 }

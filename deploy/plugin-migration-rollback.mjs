@@ -11,6 +11,7 @@ import {
 } from './plugin-migration.mjs';
 import {configRollbackActionFactory, planActivationPermitRestore} from './plugin-migration-rollback-config.mjs';
 import {pluginRollbackActionFactory} from './plugin-migration-rollback-plugin.mjs';
+import {reviewedHostPreviewDiagnostic} from './reviewed-paseo.mjs';
 import {
   ROLLBACK_ACTIONS, ROLLBACK_JOURNAL_KIND, ROLLBACK_PREVIEW_PHASE, forwardRow,
   forwardTransactionFile, migrationAgentsRoot, rollbackActionIds, rollbackActionMeta,
@@ -189,8 +190,8 @@ function forwardHostMatches(spec, tx, actual) {
     host.appAsar.sha256 === actual.appAsarSha256;
 }
 
-function refusedPreview(spec, code) {
-  return {...previewHeader(spec), ok:false, blockers:[{code, detail:null}]};
+function refusedPreview(spec, code, diagnostic = {}) {
+  return {...previewHeader(spec), ok:false, blockers:[{code, detail:null}], ...diagnostic};
 }
 
 function journalPreview(spec, journal, reviewedHost) {
@@ -287,7 +288,7 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
     reviewedHost = await reviewedHostIdentity(spec, deps);
   } catch (error) {
     if (!['REVIEWED_HOST_UNKNOWN', 'REVIEWED_HOST_REGISTRY_INVALID', 'REVIEWED_HOST_BUILD_MISMATCH'].includes(error?.code)) throw error;
-    return refusedPreview(spec, error.code);
+    return refusedPreview(spec, error.code, reviewedHostPreviewDiagnostic(error));
   }
   const lock = migrationLock(spec);
   readLock(lock);
@@ -303,7 +304,7 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
       throw error;
     }
     try{checkHostAndVersionGate(spec, forward.tx, deps);}
-    catch(error){if(projectError(error))return refusedPreview(spec,error.code);throw error;}
+    catch(error){if(projectError(error))return refusedPreview(spec,error.code,reviewedHostPreviewDiagnostic(error));throw error;}
     const journal = readJournal(spec);
     if (journal) return journalPreview(spec, journal, current);
     const report = await preview(spec, deps, actionFactory, forward, current);
@@ -313,6 +314,10 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
     if (readJournal(spec)) fail('STALE_ROLLBACK_PREVIEW');
     requirePreviewTransaction(report, transactionSha256);
     return record(spec, report);
+  } catch (error) {
+    const diagnostic = reviewedHostPreviewDiagnostic(error);
+    if (diagnostic.next) return refusedPreview(spec, error.code, diagnostic);
+    throw error;
   } finally {
     if (stale) await atomicJson(lock, stale);
     else fs.unlinkSync(lock);
@@ -348,7 +353,7 @@ async function checkDaemon(deps, meta, state) {
   }
 }
 
-async function runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save) {
+async function runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save, beforeApply) {
   const meta = rollbackActionMeta(row.id);
   const action = actionFactory(row.id, {spec, deps, tx, stepFactory});
   if (row.state === 'pending') {
@@ -360,7 +365,10 @@ async function runAction(row, {spec, deps, tx, stepFactory, actionFactory}, read
   }
   if (row.state !== 'applying' || !row.plan) fail('MIGRATION_JOURNAL_INCOMPLETE');
   await checkDaemon(deps, meta, 'applying');
-  const result = checked(await action.apply(readPlan()));
+  const plan = readPlan();
+  try { beforeApply(); }
+  catch (error) { return {error}; }
+  const result = checked(await action.apply(plan));
   row.result = result?.result ?? null;
   await save();
   requireOk(await action.verify(readPlan()));
@@ -444,12 +452,24 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
     for (const [index, row] of journal.actions.entries()) {
       if (row.state === 'done') continue;
       if (!hostMatches(reviewedHost, await reviewedHostIdentity(spec, deps))) fail('REVIEWED_HOST_CHANGED');
-      checkHostAndVersionGate(spec, tx, deps);
+      const guard = () => checkHostAndVersionGate(spec, tx, deps);
+      guard();
       const readPlan = () => readRecord(file).actions[index].plan;
+      const previousState = row.state;
+      let rejected;
       try {
-        await runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save);
+        rejected = await runAction(row, {spec, deps, tx, stepFactory, actionFactory}, readPlan, save, guard);
       } catch (error) {
         await interrupt(journal, row, error, save);
+      }
+      if (rejected) {
+        const {error} = rejected;
+        row.state = previousState;
+        if (previousState === 'pending') row.plan = null;
+        row.code = projectError(error) ? error.code : null;
+        journal.status = 'interrupted';
+        await save();
+        throw error;
       }
     }
     journal.status = 'rolled-back';

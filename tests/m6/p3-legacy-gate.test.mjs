@@ -1,11 +1,16 @@
 ﻿import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import test from 'node:test';
 import {encode, preflight, preview, apply, verify, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {pathToFileURL} from 'node:url';
 import {ownRoot, repo} from '../../deploy/test-support.mjs';
+import {migrationApply, migrationPreview} from '../../deploy/plugin-migration.mjs';
+import {migrationRollbackApply, migrationRollbackPreview} from '../../deploy/plugin-migration-rollback.mjs';
+import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
+import {resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
 
 function setup(t) {
   const root = ownRoot(t);
@@ -54,6 +59,167 @@ function setupReviewed(t) {
   options.readIdentity = () => entry.installIdentity;
   return {root,s,options,entry};
 }
+
+function writeStaleLease(s, phase, status) {
+  const file = path.join(s.evidence, 'transaction.json');
+  const tx = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const token = 'synthetic-lease';
+  const lock = {tool:'m6-d1', transactionId:tx.transactionId, pid:55555, createdAt:'2026-01-01T00:00:00Z', commandSha256:sha('synthetic-command'), token, tokenSha256:sha(token)};
+  fs.writeFileSync(file, encode({...tx, phase, status, locks:[{...lock, state:'prepared'}]}));
+  fs.writeFileSync(path.join(s.registry, 'coordinator.lock'), encode(lock));
+}
+
+for (const status of ['interrupted', 'resolved']) {
+  for (const apply of [false, true]) {
+    test('P3 historical close-timeout rollback preserves stale lease and journal: ' + status + ' / ' + (apply ? 'apply' : 'preview'), async t => {
+      const {root,s,options} = setupReviewed(t);
+      writeStaleLease(s, 'resolve-close-timeout', status);
+      options.boundaries.processIdentity = pid => pid === process.pid ? {pid, createdAt:'2026-01-01T00:00:01Z'} : null;
+      const before = tree(root);
+      await assert.rejects(rollbackCloseTimeout(s, {...options,apply}), {code:'REVIEWED_IDENTITY_REQUIRED'});
+      assert.deepEqual(tree(root), before);
+    });
+  }
+}
+
+test('P3 legacy preflight refuses unknown host before recovering a stale lease', async t => {
+  const {root,s,options} = setup(t);
+  writeStaleLease(s, 'apply', 'interrupted');
+  options.boundaries.processIdentity = () => null;
+  const before = tree(root);
+  await assert.rejects(preflight(s, options), {code:'REVIEWED_HOST_UNKNOWN'});
+  assert.deepEqual(tree(root), before);
+});
+
+test('P3 legacy preflight preserves a stale lease if its journal lacks identity', async t => {
+  const {root,s,options} = setupReviewed(t);
+  writeStaleLease(s, 'apply', 'interrupted');
+  options.boundaries.processIdentity = () => null;
+  const before = tree(root);
+  await assert.rejects(preflight(s, options), {code:'REVIEWED_IDENTITY_REQUIRED'});
+  assert.deepEqual(tree(root), before);
+});
+
+function migrationSpec(s) {
+  return {...s, operation:'update-plugin', stateRoot:s.state, commit:'a'.repeat(40), remote:'https://example.org/plugin.git',
+    pluginPath:'stage/terminal-chat', protectedPaths:[s.registry], rollbackArtifact:{path:path.join(s.state, 'rollback.bin'), sha256:sha('backup')}};
+}
+
+function packageAsar(productVersion) {
+  const body = Buffer.from(JSON.stringify({version:productVersion}));
+  const header = Buffer.from(JSON.stringify({files:{'package.json':{size:body.length, offset:'0'}}}));
+  const prefix = Buffer.alloc(16);
+  prefix.writeUInt32LE(4, 0);
+  prefix.writeUInt32LE(header.length + 8, 4);
+  prefix.writeUInt32LE(header.length + 4, 8);
+  prefix.writeUInt32LE(header.length, 12);
+  return Buffer.concat([prefix, header, body]);
+}
+
+for (const [productVersion, code] of [
+  ['9.9.9', 'REVIEWED_HOST_UNKNOWN'],
+  ['0.17.4', 'REVIEWED_HOST_BUILD_MISMATCH']
+]) {
+  for (const [phase, mode, exit] of [['preview','legacy',2], ['preview','migration',2], ['rollback','migration',1]]) {
+    test('P3 ' + mode + ' ' + phase + ' reports ' + code + ' with current fingerprints and no writes', t => {
+      const {root,s} = setup(t);
+      const asar = packageAsar(productVersion), exe = 'synthetic-unreviewed-exe';
+      fs.mkdirSync(path.join(s.paseoInstallRoot, 'resources'));
+      fs.writeFileSync(path.join(s.paseoInstallRoot, 'Paseo.exe'), exe);
+      fs.writeFileSync(path.join(s.paseoInstallRoot, 'resources', 'app.asar'), asar);
+      const specFile = path.join(root, 'spec.json');
+      fs.writeFileSync(specFile, encode(mode === 'legacy' ? s : migrationSpec(s)));
+      const before = tree(root);
+      const child = spawnSync(process.execPath, [path.join(repo, 'deploy', 'terminal-chat-deploy.mjs'), phase, '--spec', specFile], {encoding:'utf8', windowsHide:true, timeout:60000});
+      assert.ifError(child.error);
+      assert.equal(child.status, exit, child.stderr);
+      assert.deepEqual(tree(root), before);
+      const report = phase === 'rollback' ? JSON.parse(child.stdout.slice(child.stdout.indexOf('\n') + 1)) : JSON.parse(child.stderr.trim().split(/\r?\n/).at(-1));
+      assert.equal(phase === 'rollback' ? report.blockers[0].code : report.code, code);
+      assert.deepEqual(report.hostFingerprint, {productVersion, paseoExeSha256:sha(exe), appAsarSha256:sha(asar)});
+      assert.match(report.next, /先将宿主复制到快照目录.*node deploy\/review-paseo-version\.mjs --install "[^"]+" --out "[^"]+"$/);
+    });
+  }
+}
+
+async function setupMigration(t) {
+  const {root,s,options} = setupReviewed(t);
+  const spec = migrationSpec(s);
+  const runtime = {registry:s.registry, url:'ws://127.0.0.1:29660/ws', hookPort:28468};
+  const id = 'terminal-claude-provider';
+  const installPath = path.join(s.home, 'plugins', id, 'fixture', 'checkout', ...spec.pluginPath.split('/'));
+  const providers = {'terminal-claude':pluginProvider(spec, runtime, installPath)};
+  fs.writeFileSync(path.join(s.registry, 'bindings.json'), encode({v:1, bindings:{}}));
+  fs.writeFileSync(path.join(s.registry, 'terminal-chat-runtime.json'), encode(runtime));
+  fs.writeFileSync(s.config, encode({pluginsEnabled:true, agents:{providers}}));
+  fs.writeFileSync(spec.rollbackArtifact.path, 'backup');
+  const deps = {
+    reviewedHostOptions:{registryDir:options.registryDir},
+    resolveReviewedHost: input => resolveReviewedHost(input, {registryDir:options.registryDir}),
+    pluginCli:{
+      list:() => [{id, path:installPath, enabled:true, installation:{identity:{kind:'git', remote:spec.remote}, currentRevision:'b'.repeat(40)}}],
+      configGet: key => ({path:key, set:true, value:providers}),
+      daemonStatus:() => ({localDaemon:'running'})
+    },
+    pluginRevision:() => ({currentRevision:'b'.repeat(40)}),
+    classify:() => ({blocking:false, counts:{}}),
+    registryGate:() => ({safe:true, active:[]})
+  };
+  const report = await migrationPreview(spec,deps);
+  const lock = path.join(s.evidence, 'migration.lock');
+  const journal = path.join(s.evidence, 'migration-transaction.json');
+  const replaceHost = () => fs.writeFileSync(path.join(s.paseoInstallRoot, 'Paseo.exe'), 'host-changed-during-plan');
+  const replaceUnderLock = () => {
+    assert.equal(JSON.parse(fs.readFileSync(lock, 'utf8')).pid, process.pid);
+    replaceHost();
+  };
+  return {root, spec, deps, report, lock, journal, replaceHost, replaceUnderLock};
+}
+
+test('P3 migration refuses a step apply when the host changes during its plan', async t => {
+  const {spec,deps,report,journal,replaceUnderLock} = await setupMigration(t);
+  let effects = 0;
+  const stepFactory = name => ({
+    name,
+    plan() { replaceUnderLock(); return {}; },
+    apply() { effects++; return {journal:{}}; },
+    verify() { return {ok:true}; }
+  });
+  await assert.rejects(migrationApply(spec,deps,{reviewHash:report.reviewHash,stepFactory}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.equal(effects, 0);
+  assert.ok(JSON.parse(fs.readFileSync(journal, 'utf8')).steps.every(row => row.state === 'pending'));
+});
+
+test('P3 rollback refuses an action apply when the host changes during its plan', async t => {
+  const {spec,deps,report,journal,replaceUnderLock} = await setupMigration(t);
+  const steps = report.steps.map((name, index) => ({name, state:index === 0 ? 'verified' : 'pending', plan:index === 0 ? {} : null, journal:null, code:null}));
+  fs.writeFileSync(journal, encode({version:1, operation:spec.operation, reviewHash:report.reviewHash, reviewedHost:report.inputs.reviewedHost, status:'interrupted', steps}));
+  let effects = 0;
+  const actionFactory = id => ({
+    id,
+    plan() { replaceUnderLock(); return {}; },
+    apply() { effects++; return {ok:true}; },
+    verify() { return {ok:true}; }
+  });
+  const reverse = await migrationRollbackPreview(spec,deps,{actionFactory});
+  assert.equal(reverse.ok, true, JSON.stringify(reverse.blockers));
+  await assert.rejects(migrationRollbackApply(spec,deps,{reviewHash:reverse.reviewHash,actionFactory,stepFactory:()=>{}}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.equal(effects, 0);
+  const reverseJournal = JSON.parse(fs.readFileSync(path.join(spec.evidence, 'migration-rollback.json'), 'utf8'));
+  assert.equal(reverseJournal.status, 'interrupted');
+  assert.ok(reverseJournal.actions.every(row => row.state === 'pending'));
+});
+
+test('P3 migration resume preserves a stale lock when its recorded host has changed', async t => {
+  const {root,spec,deps,report,lock,journal,replaceHost} = await setupMigration(t);
+  const steps = report.steps.map(name => ({name, state:'pending', plan:null, journal:null, code:null}));
+  fs.writeFileSync(journal, encode({version:1, operation:spec.operation, reviewHash:report.reviewHash, reviewedHost:report.inputs.reviewedHost, status:'interrupted', steps}));
+  fs.writeFileSync(lock, encode({pid:process.pid, createdAt:'2026-01-01T00:00:00Z'}));
+  replaceHost();
+  const before = tree(root);
+  await assert.rejects(migrationApply(spec,deps,{reviewHash:report.reviewHash}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.deepEqual(tree(root), before);
+});
 
 test('P3 legacy close-timeout preview reviews identity while holding its maintenance lock', async t => {
   const {root,s,options,entry} = setupReviewed(t);

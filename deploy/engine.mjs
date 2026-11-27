@@ -488,10 +488,15 @@ export async function preflight(s,o={}){
   validate(s,o);
   checkLegacyCandidate(s,o);
   if(!checkBridgeNode(s))return {ok:false,phase:'preflight',blockers:['NODE_VERSION_UNSUPPORTED']};
-  if(bytes(path.join(s.evidence,'transaction.json'))||json(bytes(path.join(s.registry,'coordinator.lock'))).tool==='m6-d1')await recoverToolLock(s,o);
+  sourceCheck(s,o);cliCheck(s,o);
+  if(bytes(path.join(s.evidence,'transaction.json'))||json(bytes(path.join(s.registry,'coordinator.lock'))).tool==='m6-d1'){
+    await recoverToolLock(s,o,t=>{
+      if(!t.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
+      maintenanceIdentity(s,o,false,t.maintenanceIdentity);
+    });
+  }
   const existing=bytes(path.join(s.evidence,'transaction.json'));
   if(existing){const t=transaction(s);if(['prepared','interrupted'].includes(t.status))return record(s,'preflight',{ok:false,phase:'preflight',blockers:['INTERRUPTED_TRANSACTION_ROLLBACK_REQUIRED'],next:'先运行 rollback 预览并审阅，再回退；不要重新 apply。'});}
-  sourceCheck(s,o);cliCheck(s,o);
   const base=migratedBase(s),runtimeFile=path.join(s.registry,'terminal-chat-runtime.json');
   if(!base&&!bytes(s.oldRuntime))fail('OLD_RUNTIME_REQUIRED');
   const runtime=base?base.runtime:json(bytes(s.oldRuntime));let endpoint;try{endpoint=new URL(runtime.url);}catch{fail('RUNTIME_URL_INVALID');}
@@ -568,7 +573,7 @@ function plannedRecoveryCode(s){
 export function desiredProvider(s,r){return {command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:r.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};}
 function saveTx(s,t){record(s,'transaction',t);}
 function lockOptions(s,t,beforeAcquire=()=>{}){return {transactionId:t.transactionId,onAcquire:owner=>{beforeAcquire();t.locks??=[];t.locks.push({...owner,state:'prepared'});saveTx(s,t);},onRelease:owner=>{const row=t.locks.find(x=>x.tokenSha256===owner.tokenSha256);row.state='released';saveTx(s,t);}};}
-export async function recoverToolLock(s,o={}){
+export async function recoverToolLock(s,o={},checkIdentity=()=>{}){
   const file=path.join(s.registry,'coordinator.lock'),raw=bytes(file);if(!raw)return false;noLinks(file);
   const refuse=()=>{const e=Object.assign(Error('LOCK_RECOVERY_REFUSED'),{code:'LOCK_RECOVERY_REFUSED',next:'保留 lock 和 transaction.json；按 PID/CreationDate/命令行核对所有权。活进程通过正常产品退出或 stop-request 收拢；身份不全交主会话审查，勿手删锁或按超时推定。'});throw e;};
   let row,t;try{row=json(raw);t=transaction(s);}catch{return refuse();}
@@ -576,6 +581,7 @@ export async function recoverToolLock(s,o={}){
   const expected=t.locks?.find(x=>x.tool===row.tool&&x.transactionId===row.transactionId&&x.pid===row.pid&&x.createdAt===row.createdAt&&x.commandSha256===row.commandSha256&&x.tokenSha256===row.tokenSha256&&['prepared','recovery-prepared'].includes(x.state));
   if(!expected)return refuse();let current;try{current=(o.boundaries?.processIdentity??processIdentity)(row.pid);}catch{return refuse();}
   if(current&&(current.pid!==row.pid||!current.createdAt||!current.commandSha256||current.createdAt===row.createdAt))return refuse();
+  checkIdentity(t);
   expected.state='recovery-prepared';saveTx(s,t);
   if(hash(bytes(file))!==hash(raw))return refuse();fs.unlinkSync(file);
   expected.state='recovered';expected.recoveryReason=current?'pid-reused':'pid-not-found';t.status='interrupted';saveTx(s,t);
@@ -1257,12 +1263,14 @@ async function resolveCloseTimeoutHeld(s,o,maintenanceGuard,identity){
 }
 export async function rollbackCloseTimeout(s,o={}){
   validate(s,o);const prior=transaction(s);
+  if(prior.phase==='resolve-close-timeout'&&!prior.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
   return withLegacyMaintenance(s,o,(guard,identity)=>rollbackCloseTimeoutHeld(s,o,guard,identity),false,prior.maintenanceIdentity??null);
 }
 async function rollbackCloseTimeoutHeld(s,o,maintenanceGuard,identity){
-  validate(s,o);maintenanceGuard();ctRollbackOrder(s);await recoverToolLock(s,o);const t=transaction(s);
+  validate(s,o);maintenanceGuard();ctRollbackOrder(s);let t=transaction(s);
   if(!t.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
   maintenanceIdentity(s,o,false,t.maintenanceIdentity);
+  if(await recoverToolLock(s,o))t=transaction(s);
   if(t.phase!=='resolve-close-timeout'||!['resolved','interrupted'].includes(t.status))fail('CT_TRANSACTION_REQUIRED');
   ctRollbackOrder(s,t.deploymentBaseline??null);
   if(ctProcesses(s,o).length)fail('CT_ROLLBACK_REQUIRES_QUIESCENCE');

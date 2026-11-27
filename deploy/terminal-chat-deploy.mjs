@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as engine from './engine.mjs';
 import {runMigrationPhase} from './plugin-migration-wiring.mjs';
+import {reviewedHostPreviewDiagnostic} from './reviewed-paseo.mjs';
 const argv=process.argv.slice(2),value=k=>{const i=argv.indexOf('--'+k);return i<0?undefined:argv[i+1];};
 const phase=argv[0]?.startsWith('--')?'preview':argv[0]??'preview';
 try{
@@ -38,7 +39,8 @@ try{
   // No raw exception messages from OpenSSL, PowerShell, JSON/config or product
   // modules: these boundaries can contain private content.
   const code=/^[A-Z][A-Z0-9_]{1,100}$/.test(e.code??'')?e.code:/^[A-Z][A-Z0-9_]{1,100}$/.test(e.message??'')?e.message:'DEPLOY_FAILED';
-  const next=['LOCK_RECOVERY_REFUSED','COORDINATOR_STOP_TIMEOUT','MCP_TLS_POLICY_REJECTED','TOOL_PROCESS_IDENTITY_UNAVAILABLE','CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED'].includes(code)||code.startsWith('GLOBAL_HOOK')?e.next:undefined;
+  const diagnostic=!argv.includes('--apply')&&['preview','apply','rollback','resolve-close-timeout','rollback-close-timeout'].includes(phase)?reviewedHostPreviewDiagnostic(e):{};
+  const next=diagnostic.next??(['LOCK_RECOVERY_REFUSED','COORDINATOR_STOP_TIMEOUT','MCP_TLS_POLICY_REJECTED','TOOL_PROCESS_IDENTITY_UNAVAILABLE','CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED'].includes(code)||code.startsWith('GLOBAL_HOOK')?e.next:undefined);
   const file=code.startsWith('CT_')&&typeof e.file==='string'&&!path.isAbsolute(e.file)&&e.file.split(/[\\/]/).every(p=>p&&p!=='.'&&p!=='..')?e.file:undefined;
-  console.error(`${phase}: 拒绝继续 (${code})${file?'；file='+JSON.stringify(file):''}${next?'；'+next:''}`);console.error(JSON.stringify({ok:false,phase,code,file,next}));process.exitCode=2;
+  console.error(`${phase}: 拒绝继续 (${code})${file?'；file='+JSON.stringify(file):''}${next?'；'+next:''}`);console.error(JSON.stringify({ok:false,phase,code,file,next,...diagnostic}));process.exitCode=2;
 }
