@@ -249,6 +249,19 @@ test('S3 and S5 validate source provenance independently of reviewed host', asyn
   );
 });
 
+test('P3 distinguishes unknown versions from a different build of a reviewed version', t => {
+  const root = ownRoot(t);
+  const hostDir = path.join(root, 'host');
+  const host = makeFakeHost(hostDir, 'reviewed-exe', 'reviewed-asar');
+  const base = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const registryDir = path.join(root, 'registry');
+  writeJson(path.join(registryDir, '0.17.4.json'), buildEntryForHost('0.17.4', hostDir, host, base));
+  const resolve = identity => resolveReviewedHost({paseoInstallRoot: hostDir, rehearsalRoot: root}, {registryDir, readIdentity: () => identity});
+  assert.throws(() => resolve({paseoExe: {fileVersion: '0.17.4', sha256: 'a'.repeat(64)}, appAsar: {sha256: host.asarSha}}), {code: 'REVIEWED_HOST_BUILD_MISMATCH'});
+  assert.throws(() => resolve({paseoExe: {fileVersion: '0.18.0', sha256: 'a'.repeat(64)}, appAsar: {sha256: host.asarSha}}), {code: 'REVIEWED_HOST_UNKNOWN'});
+  assert.equal(resolve({paseoExe: {fileVersion: '0.17.4', sha256: host.exeSha}, appAsar: {sha256: host.asarSha}}).version, '0.17.4');
+});
+
 test('S4 review-paseo-version CLI is deterministic, verifies output and refuses writing inside registry dir', t => {
   const cmd = path.join(repo, 'deploy', 'review-paseo-version.mjs');
   const help = spawnSync(process.execPath, [cmd, '--help'], {encoding: 'utf8', windowsHide: true});
