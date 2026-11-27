@@ -439,6 +439,7 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
     if(backfillReviewedHost)await save();
     for(const [index,row] of tx.steps.entries()){
       if(row.state==='verified')continue;
+      checkHostAndVersionGate(spec,tx,deps);
       const readPlan=()=>readRecord(file).steps[index].plan;
       try{await runStep(row,resolveStep(row.name,context,stepFactory),save,readPlan);}
       catch(error){
