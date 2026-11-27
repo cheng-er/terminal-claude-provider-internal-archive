@@ -36,7 +36,7 @@ async function fixture(t,terminals=[],{hiddenTerminal=false}={}){
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const directory=path.join(root,'registry'), runtime=path.join(root,'runtime.json'), calls=path.join(root,'calls.ndjson');
   await fs.mkdir(directory);
-  await atomicJson(runtime,{registry:directory,managedEnabled:true,hiddenTerminal,nativeMcpPrivateRoot:path.join(root,'keys')});
+  await atomicJson(runtime,{registry:directory,managedEnabled:true,hiddenTerminal,paseoInstallRoot:root,nativeMcpPrivateRoot:path.join(root,'keys')});
   const sdk=path.join(root,'sdk.json');
   await atomicJson(sdk,{terminals,calls,version:'0.16.2',agents:{}});
   const env={SystemRoot:process.env.SystemRoot,PATH:process.env.PATH,TEMP:root,TMP:root,USERPROFILE:root,HOME:root,
