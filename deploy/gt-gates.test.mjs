@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import childProcess from 'node:child_process';
-import {fixture,options,repo} from './test-support.mjs';
+import {copyDeployWithRegistry,fixture,options,repo,reviewedHostOptions} from './test-support.mjs';
 import * as engine from './engine.mjs';
 
 test('MG1 receives the reviewed descriptor, source hashes and registry assessment',async t=>{
@@ -86,7 +86,8 @@ test('legacy provider and isolated rehearsal pass candidate gate',t=>{
 for(const ps of [false,true])test((ps?'PowerShell':'CLI')+' accepts omitted server names',t=>{
   const s=fixture(t),spec=path.join(s.rehearsalRoot,'spec.json');
   fs.writeFileSync(spec,JSON.stringify(s));
-  const base=path.join(repo,'deploy/terminal-chat-deploy');
+  const tools=copyDeployWithRegistry(s.rehearsalRoot,reviewedHostOptions(s).registryDir);
+  const base=path.join(tools,'terminal-chat-deploy');
   const args=ps?['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',base+'.ps1','-Phase','apply','-Apply','-Rehearsal','-Node',process.execPath,'-Spec',spec]:
     [base+'.mjs','apply','--apply','--rehearsal','--spec',spec];
   const names=path.join(s.rehearsalRoot,'names.json');

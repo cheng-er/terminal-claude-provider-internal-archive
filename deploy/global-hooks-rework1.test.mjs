@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {fixture,options,repo} from './test-support.mjs';
+import {copyDeployWithRegistry,fixture,options,repo,reviewedHostOptions} from './test-support.mjs';
 import * as m from './engine.mjs';
 
 const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
@@ -151,7 +151,8 @@ test('返工 M1 CLI 边界拒绝提示写出命中的事件名',async t=>{
   const settings=parsedSettings(s);locateHook(settings,'SessionStart','command').timeout=2;fs.writeFileSync(s.settings,JSON.stringify(settings));
   const spec=path.join(s.rehearsalRoot,'spec.json'),names=path.join(s.rehearsalRoot,'names.json');
   fs.writeFileSync(spec,JSON.stringify(s));fs.writeFileSync(names,'[]');
-  const run=spawnSync(process.execPath,[path.join(repo,'deploy/terminal-chat-deploy.mjs'),'preflight','--spec',spec,'--existing-server-names',names,'--rehearsal'],{encoding:'utf8',windowsHide:true});
+  const tools=copyDeployWithRegistry(s.rehearsalRoot,reviewedHostOptions(s).registryDir);
+  const run=spawnSync(process.execPath,[path.join(tools,'terminal-chat-deploy.mjs'),'preflight','--spec',spec,'--existing-server-names',names,'--rehearsal'],{encoding:'utf8',windowsHide:true});
   assert.equal(run.status,2);
   assert.match(run.stderr,/GLOBAL_HOOK_MODIFIED/);
   assert.match(run.stderr,/SessionStart/);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {fixture, options} from '../../deploy/test-support.mjs';
+import {fixture, options, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import * as engine from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {loadObject} from '../../deploy/plugin-migration-data.mjs';
@@ -41,7 +41,7 @@ async function setup(t) {
   const evidence = path.join(spec.evidence,'migration-settings-export.json');
   const runtime = path.join(spec.registry,'terminal-chat-runtime.json');
   const state = {running:true};
-  const deps = {pluginCli:{daemonStatus:async () => ({localDaemon:state.running?'running':'stopped'})}};
+  const deps = {reviewedHostOptions:reviewedHostOptions(spec),pluginCli:{daemonStatus:async () => ({localDaemon:state.running?'running':'stopped'})}};
   const step = name => api.settingsStepFactory(name,{spec,deps});
   const exp = step(exportName), imp = step(importName);
   async function capture() {

@@ -344,7 +344,7 @@ test('W11 createMigrationDeps exposes all 8 fields, pluginCliOptions normalizes 
   const {spec} = setupSpec(t, 'migrate-plugin');
   const unnormalized = {
     ...spec,
-    paseoInstallRoot: 'C:/Program Files/Paseo/',
+    paseoInstallRoot: spec.paseoInstallRoot.replaceAll('\\', '/') + '/',
     home: spec.home.replaceAll('\\', '/') + '/'
   };
   const deps = createMigrationDeps(unnormalized);
