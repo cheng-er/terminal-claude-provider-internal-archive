@@ -85,6 +85,10 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
   const beforeVerify = tree(root);
   await assert.rejects(verify(s, options), {code:'REVIEWED_HOST_CHANGED'});
   assert.deepEqual(tree(root), beforeVerify);
+  fs.writeFileSync(transactionFile, encode({version:1,phase:'apply',status:'interrupted',specHash:sha(encode(s)),reviewHash:deploymentPreview.reviewHash,maintenanceIdentity:deploymentPreview.maintenanceIdentity,transactionId:'test',ops:[],originalInstall:{}}));
+  const beforeRollback = tree(root);
+  await assert.rejects(rollback(s, options), {code:'REVIEWED_HOST_CHANGED'});
+  assert.deepEqual(tree(root), beforeRollback);
   fs.writeFileSync(transactionFile, originalTransaction);
   options.readIdentity = () => {
     if (fs.existsSync(path.join(s.evidence, 'migration.lock'))) lockedReads++;
