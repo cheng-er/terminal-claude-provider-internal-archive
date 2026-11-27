@@ -81,7 +81,7 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
   assert.deepEqual(tree(root), beforeDeployment);
   const transactionFile = path.join(s.evidence, 'transaction.json');
   const originalTransaction = fs.readFileSync(transactionFile);
-  fs.writeFileSync(transactionFile, encode({version:1,phase:'apply',status:'applied',specHash:sha(encode(s)),reviewHash:deploymentPreview.reviewHash,installed:deploymentPreview.inputs.source,ops:[]}));
+  fs.writeFileSync(transactionFile, encode({version:1,phase:'apply',status:'applied',specHash:sha(encode(s)),reviewHash:deploymentPreview.reviewHash,maintenanceIdentity:deploymentPreview.maintenanceIdentity,installed:deploymentPreview.inputs.source,ops:[]}));
   const beforeVerify = tree(root);
   await assert.rejects(verify(s, options), {code:'REVIEWED_HOST_CHANGED'});
   assert.deepEqual(tree(root), beforeVerify);
