@@ -557,3 +557,15 @@ test('P3 legacy rollback validates its preserved recovery source when the origin
   await assert.rejects(recoveryEngine.rollback(ctx.s, {boundaries:{inventory:() => []}}), {code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED'});
   assert.deepEqual(fs.readFileSync(transaction), before);
 });
+
+test('P3 first apply rejects a host changed since preview without actions or journal writes', async t => {
+  const ctx = await setupScratchMigration(t, 'first-apply-changed');
+  const reviewed = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
+  writeHostFiles(ctx.liveHostDir, 'paseo-0175-exe', 'paseo-0175-asar');
+  ctx.resetStepCalls();
+  const before = engine.tree(ctx.s.rehearsalRoot);
+  await assert.rejects(ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.equal(ctx.getStepCalls(), 0);
+  assert.deepEqual(engine.tree(ctx.s.rehearsalRoot), before);
+  assert.equal(fs.existsSync(ctx.txFile), false);
+});
