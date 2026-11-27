@@ -132,7 +132,8 @@ test('D1 synthetic deployment and rollback', async t => {
         function remap(v){if(typeof v==='string')return v.replaceAll(root,nextRoot);if(Array.isArray(v))return v.map(remap);if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,remap(x)]));return v;}
         fs.writeFileSync(n[k],JSON.stringify(remap(value)));
       }
-      fs.copyFileSync(s.reviewedCli,n.reviewedCli);fs.writeFileSync(path.join(n.install,'bridge.mjs'),'original\r\n');fs.writeFileSync(path.join(n.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));
+      n.paseoInstallRoot=makeReviewedHost(nextRoot).paseoInstallRoot;
+      fs.writeFileSync(n.reviewedCli,JSON.stringify(m.reviewedCliFor(n,options)));fs.writeFileSync(path.join(n.install,'bridge.mjs'),'original\r\n');fs.writeFileSync(path.join(n.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));
       const originals=['config','settings','oldRuntime','legacyManifest'].map(k=>fs.readFileSync(n[k]));
       const mockCoordinator={pid:987654,createdAt:'2026-11-13T00:00:00.000Z',kind:'coordinator',command:`node "${path.join(n.install,'coordinator.mjs')}" --registry "${n.registry}"`};
       const lock=path.join(n.registry,'coordinator.lock');let sawStop=false;
