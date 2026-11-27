@@ -5,13 +5,16 @@ import {spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 
-const fixtures = process.env.PLUGIN_P1_TEST_ROOT ?? path.resolve(import.meta.dirname,'../../../runs/t3c1/fixtures');
+
+const installRoot = process.env.P3_HOST_COMPAT_ROOT;
+if (!installRoot) throw new Error('USE_HOST_COMPAT_RUNNER');
+const fixtures = process.env.PLUGIN_P1_TEST_ROOT ?? path.resolve(import.meta.dirname,'../../runs/t3c1/fixtures');
 
 test('Paseo compiles staged settings, gates activation and derives the four writer roots', async () => {
   if (!process.versions.electron) {
     fs.mkdirSync(fixtures,{recursive:true});
     const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^NODE_TEST_|^NODE_CHANNEL_/.test(key)));
-    const result = spawnSync('C:/Program Files/Paseo/Paseo.exe',[import.meta.filename],{
+    const result = spawnSync(path.join(installRoot, 'Paseo.exe'),[import.meta.filename],{
       env:{...env,ELECTRON_RUN_AS_NODE:'1',PLUGIN_P1_TEST_ROOT:fixtures}, encoding:'utf8', windowsHide:true,
     });
     assert.equal(result.status,0,result.stdout+result.stderr);
@@ -25,7 +28,7 @@ test('Paseo compiles staged settings, gates activation and derives the four writ
   const {resolveCoordinatorRuntimeFile} = await import(pathToFileURL(path.join(stage,'coordinator.mjs')));
   assert.equal(typeof resolveBridgeRegistry,'function');
   assert.equal(typeof resolveCoordinatorRuntimeFile,'function');
-  const asar = 'C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/plugins';
+  const asar = path.join(installRoot, "resources/app.asar/node_modules/@getpaseo/server/dist/server/server/plugins");
   const {compileDirectoryPlugin} = await import(pathToFileURL(path.join(asar,'compiler-build.js')));
   const {evaluateBundle} = await import(pathToFileURL(path.join(asar,'bundle-evaluator.js')));
   const root = fs.mkdtempSync(path.join(fixtures,'t3c-settings-'));

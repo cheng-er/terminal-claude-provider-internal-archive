@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {canonicalPath} from './platform.mjs';
 import {loadReviewedRegistry, relocateReviewedCli, resolveReviewedHost} from './reviewed-paseo.mjs';
 export const repo=path.resolve(import.meta.dirname,'..');
 export const scratchBase=path.resolve(process.env.M6_D1_TEST_SCRATCH ?? 'D:/CCSwitch/tmp/m6-d1');
@@ -16,14 +15,7 @@ export function makeReviewedHost(root,version='0.17.4'){
   }
   return {paseoInstallRoot,registryDir};
 }
-const reviewedCliCache=new Map();
-function reviewedCliBytesFor(paseoInstallRoot,rehearsalRoot){
-  const key=canonicalPath(paseoInstallRoot);
-  if(key===canonicalPath('C:/Program Files/Paseo')&&reviewedCliCache.has(key))return reviewedCliCache.get(key);
-  const text=JSON.stringify(resolveReviewedHost({paseoInstallRoot,rehearsalRoot}).entry.cli,null,2)+'\n';
-  if(key===canonicalPath('C:/Program Files/Paseo'))reviewedCliCache.set(key,text);
-  return text;
-}
+export const reviewedHostOptions=spec=>({registryDir:path.join(spec.rehearsalRoot,'test-reviewed-registry')});
 // The tested deploy command must still reject a Paseo shell; only the test
 // process removes inherited product environment before creating children.
 for(const key of Object.keys(process.env))if(/^(PASEO_|TERMINAL_CHAT_|CLAUDE_)/i.test(key))delete process.env[key];
@@ -37,11 +29,24 @@ export function ownRoot(t){
     if(fs.existsSync(root))throw Error('TEST_CLEANUP_FAILED');
   });return root;
 }
-export const options={rehearsal:true,existingServerNames:[],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]})}};
-export function fixture(t,{fixedHost=false}={}){
+export function copyDeployWithRegistry(root,registryDir){
+  const deploy=path.join(root,'deploy');
+  fs.mkdirSync(deploy,{recursive:true});
+  for(const name of fs.readdirSync(import.meta.dirname)){
+    if((name.endsWith('.mjs')&&!name.endsWith('.test.mjs'))||['candidate-manifest.json','terminal-chat-deploy.ps1'].includes(name)){
+      fs.copyFileSync(path.join(import.meta.dirname,name),path.join(deploy,name));
+    }
+  }
+  fs.cpSync(path.join(import.meta.dirname,'maintenance'),path.join(deploy,'maintenance'),{recursive:true});
+  fs.cpSync(path.join(repo,'stage','terminal-chat'),path.join(root,'stage','terminal-chat'),{recursive:true});
+  fs.cpSync(registryDir,path.join(deploy,'reviewed-paseo'),{recursive:true});
+  return deploy;
+}
+export const options={registryDir:fixedRegistryDir,rehearsal:true,existingServerNames:[],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]})}};
+export function fixture(t){
   const root=ownRoot(t),s=Object.fromEntries(['home','state','registry','install','backup','evidence','privateRoot'].map(k=>[k,path.join(root,k)]));
   for(const k of ['home','state','registry','install','evidence'])fs.mkdirSync(s[k],{recursive:true});
-  Object.assign(s,{source:path.join(repo,'stage/terminal-chat'),oldRuntime:path.join(s.state,'terminal-chat-runtime.json'),settings:path.join(s.home,'settings.json'),config:path.join(s.home,'config.json'),legacyManifest:path.join(s.state,'backup-manifest.json'),reviewedCli:path.join(root,'reviewed-cli.json'),nodePath:process.execPath,claudePath:process.execPath,claudeMinVersion:'2.1.323',rehearsalRoot:root,paseoInstallRoot:'C:/Program Files/Paseo'});
+  Object.assign(s,{source:path.join(repo,'stage/terminal-chat'),oldRuntime:path.join(s.state,'terminal-chat-runtime.json'),settings:path.join(s.home,'settings.json'),config:path.join(s.home,'config.json'),legacyManifest:path.join(s.state,'backup-manifest.json'),reviewedCli:path.join(root,'reviewed-cli.json'),nodePath:process.execPath,claudePath:process.execPath,claudeMinVersion:'2.1.323',rehearsalRoot:root,paseoInstallRoot:makeReviewedHost(root).paseoInstallRoot});
   fs.writeFileSync(path.join(s.install,'bridge.mjs'),'old code\r\n');
   fs.writeFileSync(s.oldRuntime,JSON.stringify({registry:s.registry,url:'ws://127.0.0.1:29660/ws',hookPort:28468,managedEnabled:true,hiddenTerminal:true,claudePath:process.execPath}));
   const command=`"${process.execPath}" "${path.join(s.install,'hook/register.mjs')}" --runtime "${s.oldRuntime}" --terminal-chat-owned-v1`,provider={extends:'acp',command:[process.execPath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:s.oldRuntime}};
@@ -49,11 +54,7 @@ export function fixture(t,{fixedHost=false}={}){
   fs.writeFileSync(s.config,JSON.stringify({daemon:{mcp:{injectIntoAgents:true}},agents:{providers:{'terminal-claude':provider}},plugins:{'better-paseo':{enabled:true}}}));
   fs.writeFileSync(s.legacyManifest,JSON.stringify({v:1,status:'active',targets:[s.settings,s.config,s.oldRuntime],owned:{command,provider}}));
   fs.writeFileSync(path.join(s.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));
-  if(fixedHost){
-    const {paseoInstallRoot,registryDir}=makeReviewedHost(root);
-    s.paseoInstallRoot=paseoInstallRoot;
-    const {entry}=resolveReviewedHost({paseoInstallRoot},{registryDir});
-    fs.writeFileSync(s.reviewedCli,JSON.stringify(entry.cli,null,2)+'\n');
-  }else fs.writeFileSync(s.reviewedCli,reviewedCliBytesFor(s.paseoInstallRoot,s.rehearsalRoot));
+  const {entry}=resolveReviewedHost({paseoInstallRoot:s.paseoInstallRoot},reviewedHostOptions(s));
+  fs.writeFileSync(s.reviewedCli,JSON.stringify(entry.cli,null,2)+'\n');
   return s;
 }

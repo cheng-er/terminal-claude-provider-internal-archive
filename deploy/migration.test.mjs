@@ -4,6 +4,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
+import {pathToFileURL} from 'node:url';
 import {fixture, makeReviewedHost} from './test-support.mjs';
 import {tree} from './engine.mjs';
 import {sha} from './platform.mjs';
@@ -17,8 +18,8 @@ const expectedSteps={
   'update-plugin':'export-settings disable-old-plugin stop-daemon verify-writers-exited snapshot-and-mark-maintenance start-management-daemon update-git-plugin verify-revision import-settings publish-projections stop-management-daemon commit-activation'
 };
 
-function setup(t,operation='migrate-plugin',createFixture=fixture){
-  const s=createFixture(t), root=s.rehearsalRoot;
+function setup(t,operation='migrate-plugin'){
+  const s=fixture(t), root=s.rehearsalRoot;
   const runtime=JSON.parse(fs.readFileSync(s.oldRuntime));
   fs.copyFileSync(s.oldRuntime,path.join(s.registry,'terminal-chat-runtime.json'));
   withoutOwnedGlobalHooks(s);
@@ -45,7 +46,7 @@ function setup(t,operation='migrate-plugin',createFixture=fixture){
   config.agents.providers=structuredClone(providers);
   fs.writeFileSync(s.config,JSON.stringify(config));
   const calls=[];
-  const deps={pluginCli:{
+  const deps={reviewedHostOptions:reviewedHostOptions(s),pluginCli:{
     async list(){calls.push('list');return [row];},
     async configGet(key){calls.push(key);assert.equal(key,'agents.providers');return {source:'configured',path:key,set:true,value:providers};}
   },async classify(args){
@@ -237,9 +238,7 @@ test('linked home config blocks even with safe CLI output and a separate spec.co
 });
 
 test('injected reviewed registry admits preflight, fresh apply and interrupted resume',async t=>{
-  const {s,deps}=setup(t,'update-plugin',context=>fixture(context,{fixedHost:true}));
-  const registryDir=path.join(s.rehearsalRoot,'test-reviewed-registry');
-  deps.reviewedHostOptions={registryDir};
+  const {s,deps}=setup(t,'update-plugin');
   const m=await api();
   const pf=await m.migrationPreflight(s,deps);
   assert.deepEqual(pf.blockers,[]);
@@ -258,6 +257,16 @@ test('injected reviewed registry admits preflight, fresh apply and interrupted r
   });
   await assert.rejects(m.migrationApply(s,deps,{reviewHash,stepFactory}),error=>error===interruption);
   assert.deepEqual(actions,[steps[0]]);
+  const tools=copyDeployWithRegistry(s.rehearsalRoot,fixedRegistryDir);
+  const isolated=await import(pathToFileURL(path.join(tools,'plugin-migration.mjs')));
+  fs.unlinkSync(path.join(tools,'reviewed-paseo','0.17.4.json'));
+  const withoutRegistry={...deps};
+  delete withoutRegistry.reviewedHostOptions;
+  const transaction=path.join(s.evidence,'migration-transaction.json');
+  const before=fs.readFileSync(transaction);
+  await assert.rejects(isolated.migrationApply(s,withoutRegistry,{reviewHash,stepFactory}),{code:'REVIEWED_HOST_UNKNOWN'});
+  assert.deepEqual(actions,[steps[0]]);
+  assert.deepEqual(fs.readFileSync(transaction),before);
   const result=await m.migrationApply(s,deps,{reviewHash,stepFactory});
   assert.equal(result.status,'applied');
   assert.deepEqual(actions,[steps[0],...steps]);

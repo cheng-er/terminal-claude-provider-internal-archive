@@ -2,16 +2,14 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
-import {fixture, options, ownRoot, repo} from './test-support.mjs';
+import {fixture, fixedRegistryDir, makeReviewedHost, options, ownRoot, repo} from './test-support.mjs';
 import * as engine from './engine.mjs';
 import {canonicalPath} from './platform.mjs';
 import {listReviewedVersions, resolveReviewedHost} from './reviewed-paseo.mjs';
 
-const realInstall = 'C:\\Program Files\\Paseo';
 const sha = b => createHash('sha256').update(b).digest('hex');
 const blob = b => createHash('sha1').update(Buffer.from('blob ' + b.length + '\0')).update(b).digest('hex');
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -19,11 +17,6 @@ const writeJson = (file, value) => {
   fs.mkdirSync(path.dirname(file), {recursive: true});
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 };
-const inside = (root, file) => {
-  const rel = path.relative(path.resolve(root), path.resolve(file));
-  return rel === '' || rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
-};
-
 function makeScratchEngine(t, versionJson, registryEntries) {
   const root = ownRoot(t);
   const sourceDir = path.join(root, 'stage', 'terminal-chat');
@@ -93,42 +86,28 @@ function buildEntryForHost(version, hostDir, host, baseEntry) {
   return entry;
 }
 
-test('S1 migrates 0.16.2 baseline cleanly, preserves reviewed-cli.json and passes old 0.16.2 combination', async t => {
-  const originalPath = path.join(repo, 'artifacts', 'm6', 'integrated-ebb9', 'reviewed-cli.json');
-  const originalCli = readJson(originalPath);
-  const entry0162 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.16.2.json'));
+test('S1 resolves the fixed 0.16.2 executable and archive through the original gate', async t => {
+  const entry0162 = readJson(path.join(fixedRegistryDir, '0.16.2.json'));
   assert.equal(entry0162.version, '0.16.2');
   assert.equal(entry0162.reviewedBy, 'deploy/review-paseo-version.mjs');
   assert.equal(Object.hasOwn(entry0162, 'reviewedAt'), false);
-  assert.deepEqual(entry0162.installIdentity, {
-    paseoExe: {
-      fileVersion: null,
-      sha256: '2c7d46cff24ecaef5dcfd2bea4350b41e3eeb316867c568be5069a309ba5671b'
-    },
-    appAsar: {
-      sha256: '960e38aebd9224ada1d8fc6dd46c9a75b8584166754c7abcda05c4f36107202f'
-    }
-  });
+  assert.equal(entry0162.installIdentity.paseoExe.fileVersion, null);
   assert.deepEqual(entry0162.vendorSource, {
     sourceAgentSha256: 'db8fae662a6d61a4641e6def1a69917c5d017557874979aaa5b56909dfd1228b',
     modelManifestSha256: '4208c431ffb3711649a31ab6837d7cf720f01dcc051e2c482125af0b17a386b5'
   });
-  assert.deepEqual(entry0162.cli, originalCli);
 
-  const versions = listReviewedVersions();
+  const versions = listReviewedVersions({registryDir: fixedRegistryDir});
   assert.ok(versions.includes('0.16.2'));
   assert.ok(versions.includes('0.17.4'));
   assert.deepEqual(versions, [...versions].sort((a, b) => a.localeCompare(b, undefined, {numeric: true})));
 
   const spec = fixture(t);
-  const fake0162HostDir = path.join(spec.rehearsalRoot, 'Paseo-0162');
-  makeFakeHost(fake0162HostDir, 'old-exe', 'old-asar');
-  const injectedIdentity = {
-    paseoExe: {fileVersion: null, sha256: entry0162.installIdentity.paseoExe.sha256},
-    appAsar: {sha256: entry0162.installIdentity.appAsar.sha256}
-  };
+  const hostRoot = ownRoot(t);
+  const {paseoInstallRoot:fake0162HostDir} = makeReviewedHost(hostRoot,'0.16.2');
+  spec.rehearsalRoot=hostRoot;
   const resolved = resolveReviewedHost({paseoInstallRoot: fake0162HostDir, rehearsalRoot: spec.rehearsalRoot}, {
-    readIdentity: () => injectedIdentity
+    registryDir: fixedRegistryDir
   });
   assert.equal(resolved.version, '0.16.2');
   assert.equal(resolved.entry.cli.program, path.join(fake0162HostDir, 'Paseo.exe'));
@@ -156,15 +135,11 @@ test('S1 migrates 0.16.2 baseline cleanly, preserves reviewed-cli.json and passe
   assert.deepEqual(scratchEngine.sourceCheck(spec, s1Options), scratchEngine.tree(sourceDir));
 });
 
-test('S2 matches installed 0.17.4 by two SHA-256 digests and ignores fileVersion differences', async t => {
-  const resolvedReal = resolveReviewedHost({paseoInstallRoot: realInstall});
-  assert.equal(resolvedReal.version, '0.17.4');
-  assert.equal(resolvedReal.entry.installIdentity.paseoExe.fileVersion, '0.17.4');
-
+test('S2 matches two SHA-256 digests and ignores fileVersion differences', async t => {
   const root = ownRoot(t);
   const hostDir = path.join(root, 'Paseo-copy');
   const host = makeFakeHost(hostDir, 'exe-bytes-match', 'asar-bytes-match');
-  const base0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const base0174 = readJson(path.join(fixedRegistryDir, '0.17.4.json'));
   const entry = buildEntryForHost('0.17.4', hostDir, host, base0174);
   entry.installIdentity.paseoExe.fileVersion = '9.9.9-ignored';
   const regDir = path.join(root, 'registry');
@@ -202,8 +177,8 @@ test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.1
     assert.throws(() => engine.sourceCheck(spec, options), {code: 'VENDOR_HOST_VERSION_MISMATCH'});
   }
 
-  const entry0162 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.16.2.json'));
-  const entry0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const entry0162 = readJson(path.join(fixedRegistryDir, '0.16.2.json'));
+  const entry0174 = readJson(path.join(fixedRegistryDir, '0.17.4.json'));
   const hostRoot = ownRoot(t);
   const hostDir = path.join(hostRoot, 'Paseo-0174');
   const host = makeFakeHost(hostDir, 'host-174', 'asar-174');
@@ -213,7 +188,7 @@ test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.1
   const m0173 = makeScratchEngine(t, v0173, {'0.16.2.json': entry0162, '0.17.4.json': synth0174});
   const eng0173 = await import(pathToFileURL(path.join(m0173.deployDir, 'engine.mjs')).href + '?s30=' + Date.now());
   assert.throws(
-    () => eng0173.sourceCheck({...spec, source: m0173.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, options),
+    () => eng0173.sourceCheck({...spec, source: m0173.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, {...options, registryDir: path.join(m0173.deployDir, "reviewed-paseo")}),
     {code: 'VENDOR_HOST_VERSION_MISMATCH'}
   );
 
@@ -221,7 +196,7 @@ test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.1
   const m0162 = makeScratchEngine(t, v0162, {'0.16.2.json': entry0162, '0.17.4.json': synth0174});
   const eng0162 = await import(pathToFileURL(path.join(m0162.deployDir, 'engine.mjs')).href + '?s3a=' + Date.now());
   assert.throws(
-    () => eng0162.sourceCheck({...spec, source: m0162.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, options),
+    () => eng0162.sourceCheck({...spec, source: m0162.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, {...options, registryDir: path.join(m0162.deployDir, "reviewed-paseo")}),
     {code: 'VENDOR_HOST_VERSION_MISMATCH'}
   );
 
@@ -237,7 +212,7 @@ test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.1
   const mBad = makeScratchEngine(t, badDigest, {'0.17.4.json': synth0174});
   const engBad = await import(pathToFileURL(path.join(mBad.deployDir, 'engine.mjs')).href + '?s3b=' + Date.now());
   assert.throws(
-    () => engBad.sourceCheck({...spec, source: mBad.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, options),
+    () => engBad.sourceCheck({...spec, source: mBad.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, {...options, registryDir: path.join(mBad.deployDir, "reviewed-paseo")}),
     {code: 'VENDOR_SOURCE_MISMATCH'}
   );
 
@@ -249,69 +224,18 @@ test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.1
   const mGood = makeScratchEngine(t, v0174, {'0.17.4.json': synth0174});
   const engGood = await import(pathToFileURL(path.join(mGood.deployDir, 'engine.mjs')).href + '?s3c=' + Date.now());
   assert.deepEqual(
-    engGood.sourceCheck({...spec, source: mGood.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, options),
+    engGood.sourceCheck({...spec, source: mGood.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, {...options, registryDir: path.join(mGood.deployDir, "reviewed-paseo")}),
     engGood.tree(mGood.sourceDir)
   );
 });
 
-test('S4 review-paseo-version CLI is deterministic, verifies output and refuses writing inside registry dir', t => {
-  const cmd = path.join(repo, 'deploy', 'review-paseo-version.mjs');
-  const help = spawnSync(process.execPath, [cmd, '--help'], {encoding: 'utf8', windowsHide: true});
-  assert.equal(help.status, 0, help.stderr);
-  assert.match(help.stdout, /--install/);
-  assert.match(help.stdout, /--out/);
-
-  const root = ownRoot(t);
-  const out1 = path.join(root, 'draft-1.json');
-  const out2 = path.join(root, 'draft-2.json');
-  const regDir = path.join(repo, 'deploy', 'reviewed-paseo');
-  const beforeReg = fs.readdirSync(regDir).sort().map(n => [n, sha(fs.readFileSync(path.join(regDir, n)))]);
-
-  const r1 = spawnSync(process.execPath, [cmd, '--install', realInstall, '--out', out1], {encoding: 'utf8', windowsHide: true});
-  assert.equal(r1.status, 0, r1.stderr);
-  const r2 = spawnSync(process.execPath, [cmd, '--install', realInstall, '--out', out2], {encoding: 'utf8', windowsHide: true});
-  assert.equal(r2.status, 0, r2.stderr);
-
-  const b1 = fs.readFileSync(out1);
-  const b2 = fs.readFileSync(out2);
-  assert.equal(b1.equals(b2), true);
-  assert.equal(b1.equals(fs.readFileSync(path.join(regDir, '0.17.4.json'))), true);
-
-  const afterReg = fs.readdirSync(regDir).sort().map(n => [n, sha(fs.readFileSync(path.join(regDir, n)))]);
-  assert.deepEqual(afterReg, beforeReg);
-
-  const forbidden = spawnSync(process.execPath, [cmd, '--install', realInstall, '--out', path.join(regDir, '0.17.4.json')], {
-    encoding: 'utf8',
-    windowsHide: true
-  });
-  assert.notEqual(forbidden.status, 0);
-  assert.match(forbidden.stderr, /REVIEW_OUTPUT_IN_REGISTRY_FORBIDDEN/);
-
-  const defRun = spawnSync(process.execPath, [cmd, '--install', realInstall], {encoding: 'utf8', windowsHide: true});
-  assert.equal(defRun.status, 0, defRun.stderr);
-  const summary = JSON.parse(defRun.stdout.trim());
-  try {
-    assert.equal(inside(regDir, summary.out), false);
-    assert.equal(inside(os.tmpdir(), summary.out), true);
-    assert.equal(fs.readFileSync(summary.out).equals(b1), true);
-  } finally {
-    if (fs.existsSync(summary.out)) fs.unlinkSync(summary.out);
-  }
-
-  const missingInstall = spawnSync(process.execPath, [cmd, '--install', path.join(root, 'absent-paseo'), '--out', path.join(root, 'bad.json')], {
-    encoding: 'utf8',
-    windowsHide: true
-  });
-  assert.notEqual(missingInstall.status, 0);
-});
-
 test('S8 rejects unknown version, same-version tampered digest, corrupt/incomplete registry and rehearsal escape', t => {
   const root = ownRoot(t);
-  const entry0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const entry0174 = readJson(path.join(fixedRegistryDir, '0.17.4.json'));
 
   const unknownHost = path.join(root, 'paseo-01799');
   makeFakeHost(unknownHost, 'unreviewed-exe', 'unreviewed-asar');
-  assert.throws(() => resolveReviewedHost({paseoInstallRoot: unknownHost, rehearsalRoot: root}), {code: 'REVIEWED_HOST_UNKNOWN'});
+  assert.throws(() => resolveReviewedHost({paseoInstallRoot: unknownHost, rehearsalRoot: root}, {registryDir: fixedRegistryDir}), {code: 'REVIEWED_HOST_UNKNOWN'});
 
   const validHost = path.join(root, 'paseo-valid');
   const host = makeFakeHost(validHost, 'same-ver-exe-a', 'same-ver-asar-a');
@@ -375,7 +299,7 @@ test('S8 rejects unknown version, same-version tampered digest, corrupt/incomple
 
 test('R2 rejects rehearsal escape via dotdot and mixed-case drive before reading outside directory', t => {
   const root = ownRoot(t);
-  const entry0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const entry0174 = readJson(path.join(fixedRegistryDir, '0.17.4.json'));
   const origHost = path.join(root, 'orig-host');
   const rehearsalDir = path.join(root, 'rehearsal');
   const outsideHost = path.join(root, 'outside-host');
@@ -453,7 +377,7 @@ test('R3 rejects output path through junction to registry copy without creating 
       fs.copyFileSync(path.join(repo, 'deploy', ent.name), path.join(scratchDeploy, ent.name));
     }
   }
-  for (const ent of fs.readdirSync(path.join(repo, 'deploy', 'reviewed-paseo'), {withFileTypes: true})) {
+  for (const ent of fs.readdirSync(fixedRegistryDir, {withFileTypes: true})) {
     if (ent.isFile()) {
       fs.copyFileSync(path.join(repo, 'deploy', 'reviewed-paseo', ent.name), path.join(scratchRegDir, ent.name));
     }
@@ -490,10 +414,11 @@ test('R3 rejects output path through junction to registry copy without creating 
   fs.symlinkSync(otherDir, otherJunction, 'junction');
 
   const scratchCli = path.join(scratchDeploy, 'review-paseo-version.mjs');
+  const {paseoInstallRoot} = makeReviewedHost(root);
   try {
     const viaRegJunction = spawnSync(
       process.execPath,
-      [scratchCli, '--install', realInstall, '--out', path.join(regJunction, 'injected-sub', '0.17.4.json'), '--source', scratchSource],
+      [scratchCli, '--install', paseoInstallRoot, '--out', path.join(regJunction, 'injected-sub', '0.17.4.json'), '--source', scratchSource],
       {encoding: 'utf8', windowsHide: true}
     );
     assert.notEqual(viaRegJunction.status, 0);
@@ -503,7 +428,7 @@ test('R3 rejects output path through junction to registry copy without creating 
 
     const viaOtherJunction = spawnSync(
       process.execPath,
-      [scratchCli, '--install', realInstall, '--out', path.join(otherJunction, 'nested-sub', '0.17.4.json'), '--source', scratchSource],
+      [scratchCli, '--install', paseoInstallRoot, '--out', path.join(otherJunction, 'nested-sub', '0.17.4.json'), '--source', scratchSource],
       {encoding: 'utf8', windowsHide: true}
     );
     assert.notEqual(viaOtherJunction.status, 0);

@@ -6,11 +6,10 @@ import test from 'node:test';
 import {pathToFileURL} from 'node:url';
 import * as engine from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
-import {activationStepFactory} from '../../deploy/plugin-migration-activation-steps.mjs';
 import {LOCATOR_RELATIVE, pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
 import {migrationPreflight, migrationPreview, migrationReviewHash} from '../../deploy/plugin-migration.mjs';
 import {listReviewedVersions, resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
-import {fixture, options, ownRoot, repo} from '../../deploy/test-support.mjs';
+import {copyDeployWithRegistry, fixture, fixedRegistryDir, options, ownRoot, repo, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import {gitInstallPath, withPluginsEnabled, withoutOwnedGlobalHooks} from './plugin-p1-mg3c-world.mjs';
 
 const blob = b => createHash('sha1').update(Buffer.from('blob ' + b.length + '\0')).update(b).digest('hex');
@@ -85,6 +84,7 @@ function setupMigrationSpec(t) {
   config.agents.providers = {other: {extends: 'acp'}, 'terminal-claude': pluginProvider(s, runtime, row.path)};
   writeJson(s.config, config);
   const deps = {
+    reviewedHostOptions: reviewedHostOptions(s),
     pluginCli: {
       async list() { return [structuredClone(row)]; },
       async configGet(key) { return {source: 'configured', path: key, set: true, value: structuredClone(config.agents.providers)}; },
@@ -132,6 +132,8 @@ test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REG
   makeFakeHost(unreviewedHost, 'changed-host-exe', 'changed-host-asar');
   s.paseoInstallRoot = unreviewedHost;
 
+  const tools = copyDeployWithRegistry(s.rehearsalRoot, fixedRegistryDir);
+  const {activationStepFactory} = await import(pathToFileURL(path.join(tools,'plugin-migration-activation-steps.mjs')));
   const step = activationStepFactory('publish-projections', {spec: s, deps: alignedDeps});
   const planRes = await step.plan();
   assert.deepEqual(planRes, {ok: false, code: 'REVIEWED_HOST_UNKNOWN'});
@@ -150,7 +152,6 @@ test('activation step passes through REVIEWED_HOST_UNKNOWN and REVIEWED_HOST_REG
   const {activationStepFactory: scratchStepFactory} = await import(
     pathToFileURL(path.join(scratchDeploy, 'plugin-migration-activation-steps.mjs')).href + '?u3a_inv=' + Date.now()
   );
-  s.paseoInstallRoot = 'C:\\Program Files\\Paseo';
   const scratchStep = scratchStepFactory('publish-projections', {spec: s, deps: alignedDeps});
   assert.deepEqual(await scratchStep.plan(), {ok: false, code: 'REVIEWED_HOST_REGISTRY_INVALID'});
 });
@@ -160,17 +161,18 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   assert.equal(/const\s+PASEO_VERSION\b/.test(engineSource), false);
   assert.match(engineSource, /from\s+'\.\/reviewed-paseo\.mjs'/);
 
-  const versions = listReviewedVersions();
+  const versions = listReviewedVersions({registryDir: fixedRegistryDir});
   assert.ok(versions.includes('0.16.2'));
   assert.ok(versions.includes('0.17.4'));
 
-  const host0174 = resolveReviewedHost({paseoInstallRoot: 'C:\\Program Files\\Paseo'});
+  const fixture0174 = fixture(t);
+  const host0174 = resolveReviewedHost({paseoInstallRoot: fixture0174.paseoInstallRoot, rehearsalRoot: fixture0174.rehearsalRoot}, options);
   assert.equal(host0174.version, '0.17.4');
   assert.equal(host0174.entry.installIdentity.paseoExe.fileVersion, '0.17.4');
 
   const root = ownRoot(t);
-  const entry0162 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.16.2.json'));
-  const entry0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const entry0162 = readJson(path.join(fixedRegistryDir, '0.16.2.json'));
+  const entry0174 = readJson(path.join(fixedRegistryDir, '0.17.4.json'));
   assert.equal(entry0162.installIdentity.paseoExe.fileVersion, null);
   assert.equal(entry0162.reviewedBy, 'deploy/review-paseo-version.mjs');
   assert.equal(Object.hasOwn(entry0162, 'reviewedAt'), false);
@@ -219,7 +221,7 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   const eng173 = await import(pathToFileURL(path.join(m173.deployDir, 'engine.mjs')).href + '?u3a173=' + Date.now());
   const spec = fixture(t);
   assert.throws(
-    () => eng173.sourceCheck({...spec, source: m173.sourceDir}, options),
+    () => eng173.sourceCheck({...spec, source: m173.sourceDir}, {...options, registryDir: m173.regDir}),
     {code: 'VENDOR_HOST_VERSION_MISMATCH'}
   );
 
@@ -231,7 +233,7 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   const mBadSource = makeScratchEngine(t, vBadSource, {'0.16.2.json': entry0162, '0.17.4.json': entry0174});
   const engBad = await import(pathToFileURL(path.join(mBadSource.deployDir, 'engine.mjs')).href + '?u3abad=' + Date.now());
   assert.throws(
-    () => engBad.sourceCheck({...spec, source: mBadSource.sourceDir}, options),
+    () => engBad.sourceCheck({...spec, source: mBadSource.sourceDir}, {...options, registryDir: mBadSource.regDir}),
     {code: 'VENDOR_SOURCE_MISMATCH'}
   );
 });

@@ -116,7 +116,7 @@ test('real engine runtime-derived export and migrate import after remove', async
   s.liveDirectoryPlugin = path.join(s.install,'provider');
   s.legacyHistory = legacyHistoryInput(s);
   const validated = validateMigrationSpec(s);
-  assert.equal(runtime.paseoInstallRoot,'C:/Program Files/Paseo');
+  assert.equal(runtime.paseoInstallRoot,s.paseoInstallRoot);
   assert.equal(validated.paseoInstallRoot,path.win32.normalize(runtime.paseoInstallRoot));
   const exp = f.api.settingsStepFactory(exportName,{spec:validated,deps:f.deps});
   const plan = await exp.plan();
@@ -407,12 +407,12 @@ for (const [key,value] of [['hookPort',65536],['nativeMcpHttpsPort',0]]) {
   });
 }
 
-for (const [index,form] of ['C:/Program Files/Paseo','c:\\program files\\paseo','C:\\Program Files\\Paseo\\'].entries()) {
+for (const [index, format] of [value=>value, value=>value.replaceAll('\\','/'), value=>value.toUpperCase()+'\\'].entries()) {
   test('equivalent Windows paths '+index,async t=>{
     const f = await setup(t);
     migrationFields(f.spec);
     const spec = validateMigrationSpec(f.spec);
-    const values = {paseoInstallRoot:form,claudePath:spec.claudePath.toUpperCase().replaceAll('\\','/')};
+    const values = {paseoInstallRoot:format(spec.paseoInstallRoot),claudePath:spec.claudePath.toUpperCase().replaceAll('\\','/')};
     writeHost(f.host,values);
     const exp = f.api.settingsStepFactory(exportName,{spec,deps:f.deps});
     await exp.apply(await exp.plan());

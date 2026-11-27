@@ -3,10 +3,13 @@ import {directProcessIdentity} from '../../stage/terminal-chat/direct-mcp.mjs';
 import {stagePlugin} from '../../stage/terminal-chat/tools/stage-plugin.mjs';
 import {writeTrustedRootsLocator} from '../../deploy/write-trusted-roots.mjs';
 import {modes,defaults} from '../../stage/terminal-chat/managed-contract.mjs';
+
+const installRoot = process.env.P3_HOST_COMPAT_ROOT;
+if (!installRoot) throw new Error('USE_HOST_COMPAT_RUNNER');
 const here=import.meta.filename;
-if(!process.versions.electron)test('official beta2 ACP discovers modes and applies a nondefault initial mode without skips',async()=>{const r=await promisify(execFile)('C:/Program Files/Paseo/Paseo.exe',['--test','--test-reporter=tap',here],{env:{...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('NODE_TEST_')&&!k.startsWith('NODE_CHANNEL_'))),ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:''},windowsHide:true,timeout:90000}).catch(e=>{throw Error(e.stdout+e.stderr);});assert.match(r.stdout,/# tests 4\r?\n/);assert.match(r.stdout,/# pass 4\r?\n/);assert.match(r.stdout,/# skipped 0\r?\n/);});
+if(!process.versions.electron)test('official beta2 ACP discovers modes and applies a nondefault initial mode without skips',async()=>{const r=await promisify(execFile)(path.join(installRoot, 'Paseo.exe'),['--test','--test-reporter=tap',here],{env:{...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('NODE_TEST_')&&!k.startsWith('NODE_CHANNEL_'))),ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:''},windowsHide:true,timeout:90000}).catch(e=>{throw Error(e.stdout+e.stderr);});assert.match(r.stdout,/# tests 4\r?\n/);assert.match(r.stdout,/# pass 4\r?\n/);assert.match(r.stdout,/# skipped 0\r?\n/);});
 if(process.versions.electron){
- const compiler='C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/plugins/';
+ const compiler=path.join(installRoot, "resources/app.asar/node_modules/@getpaseo/server/dist/server/server/plugins/") + path.sep;
  const {compileDirectoryPlugin}=await import(pathToFileURL(compiler+'compiler-build.js'));
  const {evaluateBundle}=await import(pathToFileURL(compiler+'bundle-evaluator.js'));
  const stage=path.resolve('stage/terminal-chat');

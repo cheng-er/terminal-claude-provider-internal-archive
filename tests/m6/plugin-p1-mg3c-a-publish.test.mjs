@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import test, {before, beforeEach, after} from 'node:test';
-import {fixture, options} from '../../deploy/test-support.mjs';
+import {fixture, options, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import * as engine from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {PLUGIN_ID, pluginRevision} from '../../deploy/paseo-plugin-cli.mjs';
@@ -76,6 +76,7 @@ function createFactory(overrides = {}) {
 
 function makeDeps() {
   return {
+    reviewedHostOptions: reviewedHostOptions(spec),
     now: () => clock,
     sleep: async ms => {
       clock += ms;
@@ -399,7 +400,7 @@ test('P1 migrate full chain writes runtime, locators, record in exact order and 
   const rt = readJson(runtimeFile());
   for (const key of RETIRED_RUNTIME_KEYS) assert.equal(Object.hasOwn(rt, key), false);
   assert.deepEqual(summary.runtime.removedKeys, [...RETIRED_RUNTIME_KEYS]);
-  assert.deepEqual(rt.paseoCli, engine.cliCheck(spec, {}));
+  assert.deepEqual(rt.paseoCli, engine.cliCheck(spec, options));
   const validated = validateMigrationSpec(spec);
   assert.equal(rt.claudePath, validated.claudePath);
   assert.equal(rt.claudeMinVersion, validated.claudeMinVersion);

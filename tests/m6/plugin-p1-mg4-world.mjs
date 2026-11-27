@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import * as engine from '../../deploy/engine.mjs';
-import {fixture, options} from '../../deploy/test-support.mjs';
+import {fixture, options, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {PLUGIN_ID, pluginRevision} from '../../deploy/paseo-plugin-cli.mjs';
 import {checkoutCandidate, legacyHistoryInput, withPluginsEnabled, withoutOwnedGlobalHooks} from './plugin-p1-mg3c-world.mjs';
@@ -166,6 +166,7 @@ export function blankInventory() {
 export function createFakeDeps(spec, paseo) {
   const world = {clock: 1700000000000, rows: blankInventory()};
   const deps = {
+    reviewedHostOptions: reviewedHostOptions(spec),
     resolveReviewedHost: async () => ({
       version: '0.16.2',
       entry: {installIdentity: {

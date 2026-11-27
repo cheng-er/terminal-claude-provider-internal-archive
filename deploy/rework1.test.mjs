@@ -14,7 +14,7 @@ test('I-2 hard exit during code writes leaves a reclaimable tool lock',async t=>
   const s=fixture(t),spec=path.join(s.rehearsalRoot,'spec.json');fs.writeFileSync(spec,JSON.stringify(s));
   await m.preflight(s,options);const preview=await m.preview(s,options);
   const child=path.join(s.rehearsalRoot,'crash-worker.mjs');
-  fs.writeFileSync(child,`import fs from 'node:fs';import {apply} from ${JSON.stringify(pathToFileURL(path.join(repo,'deploy/engine.mjs')).href)};const s=JSON.parse(fs.readFileSync(process.argv[2]));await apply(s,{rehearsal:true,existingServerNames:[],reviewHash:process.argv[3],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]}),afterWrite:op=>{if(op.label==='code')process.exit(9);}}});`);
+  fs.writeFileSync(child,`import fs from 'node:fs';import {apply} from ${JSON.stringify(pathToFileURL(path.join(repo,'deploy/engine.mjs')).href)};const s=JSON.parse(fs.readFileSync(process.argv[2]));await apply(s,{registryDir:${JSON.stringify(options.registryDir)},rehearsal:true,existingServerNames:[],reviewHash:process.argv[3],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]}),afterWrite:op=>{if(op.label==='code')process.exit(9);}}});`);
   assert.throws(()=>execFileSync(process.execPath,[child,spec,preview.reviewHash],{stdio:'pipe',windowsHide:true}),e=>e.status===9);
   assert.ok(fs.existsSync(path.join(s.registry,'coordinator.lock')));
   const pf=await m.preflight(s,options);assert.ok(pf.blockers.includes('INTERRUPTED_TRANSACTION_ROLLBACK_REQUIRED'));
@@ -39,7 +39,7 @@ test('I-2 rollback with corrupt or incomplete lock gives manual recovery guidanc
 });
 test('I-2 SIGINT records interrupted and releases the tool lease',async t=>{
   const s=fixture(t);await m.preflight(s,options);const v=await m.preview(s,options),spec=path.join(s.rehearsalRoot,'spec.json');fs.writeFileSync(spec,JSON.stringify(s));
-  const script=path.join(s.rehearsalRoot,'signal-worker.mjs');fs.writeFileSync(script,`import fs from 'node:fs';import {apply} from ${JSON.stringify(pathToFileURL(path.join(repo,'deploy/engine.mjs')).href)};await apply(JSON.parse(fs.readFileSync(process.argv[2])),{rehearsal:true,existingServerNames:[],reviewHash:process.argv[3],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]}),afterWrite:op=>{if(op.label==='code')process.emit('SIGINT');}}});`);
+  const script=path.join(s.rehearsalRoot,'signal-worker.mjs');fs.writeFileSync(script,`import fs from 'node:fs';import {apply} from ${JSON.stringify(pathToFileURL(path.join(repo,'deploy/engine.mjs')).href)};await apply(JSON.parse(fs.readFileSync(process.argv[2])),{registryDir:${JSON.stringify(options.registryDir)},rehearsal:true,existingServerNames:[],reviewHash:process.argv[3],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]}),afterWrite:op=>{if(op.label==='code')process.emit('SIGINT');}}});`);
   assert.throws(()=>execFileSync(process.execPath,[script,spec,v.reviewHash],{stdio:'pipe',windowsHide:true}),e=>e.status===130);
   assert.equal(fs.existsSync(path.join(s.registry,'coordinator.lock')),false);assert.equal(JSON.parse(fs.readFileSync(path.join(s.evidence,'transaction.json'))).errorCode,'SIGNAL_SIGINT');const r=await m.rollback(s,options);assert.equal((await m.rollback(s,{...options,apply:true,reviewHash:r.reviewHash})).ok,true);
 });

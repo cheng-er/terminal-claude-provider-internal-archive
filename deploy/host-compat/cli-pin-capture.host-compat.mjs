@@ -4,11 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {resolveReviewedHost} from '../deploy/reviewed-paseo.mjs';
+import {resolveReviewedHost} from '../reviewed-paseo.mjs';
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-b-pin-parent-'));test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-const executable='C:/Program Files/Paseo/Paseo.exe',archive='C:/Program Files/Paseo/resources/app.asar';
-const config={program:executable,args:['C:/Program Files/Paseo/resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js','node-script',archive+'/node_modules/@getpaseo/cli/dist/index.js'],clientModule:archive+'/node_modules/@getpaseo/client/dist/daemon-client.js',hostModule:archive+'/node_modules/@getpaseo/client/dist/node/index.js'};
-const moduleURL=new URL('../stage/terminal-chat/native-cli-admission.mjs',import.meta.url).href;
+const installRoot = process.env.P3_HOST_COMPAT_ROOT;
+if (!installRoot) throw new Error('USE_HOST_COMPAT_RUNNER');
+const executable=path.join(installRoot,'Paseo.exe'),archive=path.join(installRoot,'resources/app.asar');
+const config={program:executable,args:[path.join(installRoot,'resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js'),'node-script',archive+'/node_modules/@getpaseo/cli/dist/index.js'],clientModule:archive+'/node_modules/@getpaseo/client/dist/daemon-client.js',hostModule:archive+'/node_modules/@getpaseo/client/dist/node/index.js'};
+const moduleURL=new URL('../../stage/terminal-chat/native-cli-admission.mjs',import.meta.url).href;
 function capture(parent,files=[]){
  const env={...process.env};for(const key of Object.keys(env))if(/^(PASEO_|TERMINAL_CHAT_|NODE_OPTIONS$)/i.test(key))delete env[key];Object.assign(env,{ELECTRON_RUN_AS_NODE:'1',PASEO_NODE_ENV:'production'});
  const code=`import {captureNativeCliPin} from ${JSON.stringify(moduleURL)};try{const pin=await captureNativeCliPin(${JSON.stringify({...config,files})},{env:process.env});console.log(JSON.stringify({parentElectron:process.versions.electron??null,files:pin.files,proof:{electronVersion:pin.electronVersion,clientVersion:pin.clientVersion},code:null}));}catch(e){console.log(JSON.stringify({code:e.code??null,message:e.message,parentElectron:process.versions.electron??null}));}`;

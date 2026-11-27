@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import {fixture, options} from '../../deploy/test-support.mjs';
+import {fixture, options, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import * as engine from '../../deploy/engine.mjs';
 import {fail, sha} from '../../deploy/platform.mjs';
 import {
@@ -57,6 +57,7 @@ function setup(t, operation = 'migrate-plugin') {
   const providers = config.agents.providers;
   const classification = {version: 1, items: [], counts: {}, blocking: false};
   const deps = {
+    reviewedHostOptions: reviewedHostOptions(s),
     pluginCli: {
       async list() { return row.removed ? [] : [structuredClone(row)]; },
       async configGet(key) { return {source: 'configured', path: key, set: true, value: structuredClone(providers)}; },
@@ -123,6 +124,7 @@ test('P1 global hooks incomplete after legacy apply and 6 owned hooks block pref
     installation: {identity: {kind: 'directory', path: base.liveDirectoryPlugin}}
   };
   const deps = {
+    reviewedHostOptions: reviewedHostOptions(base),
     pluginCli: {
       async list() { return [row]; },
       async configGet(key) { return {source: 'configured', path: key, set: true, value: config.agents.providers}; }

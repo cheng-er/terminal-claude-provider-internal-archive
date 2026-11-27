@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {ownRoot,fixture,options,repo} from './test-support.mjs';
+import {ownRoot,fixture,options,repo,makeReviewedHost,reviewedHostOptions,copyDeployWithRegistry} from './test-support.mjs';
 
 const moduleFile = new URL('./engine.mjs', import.meta.url);
 test('D1 部署入口存在且提供离线事务接口', async () => {
@@ -18,15 +18,15 @@ test('F6 online verify requires reviewed vendor and AVAILABLE host decision',asy
   const matching=row('vendor-version-match',undefined,{vendor:'0.16.2',decision:'AVAILABLE'});
   const matching174=row('vendor-version-match',undefined,{vendor:'0.17.4',decision:'AVAILABLE'});
   const created='2026-11-13T01:00:00Z';
-  assert.equal(m.onlineLogReady(matching,42,created),true);
-  assert.equal(m.onlineLogReady(matching174,42,created),true);
+  assert.equal(m.onlineLogReady(matching,42,created,'0.16.2'),true);
+  assert.equal(m.onlineLogReady(matching174,42,created,'0.17.4'),true);
   assert.equal(m.onlineLogReady(matching174,42,created,'0.17.4'),true);
   assert.equal(m.onlineLogReady(matching,42,created,'0.17.4'),false);
-  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.1',decision:'AVAILABLE'}),42,created),false);
-  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',daemon:'0.16.2'}),42,created),false);
-  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',decision:'INCOMPATIBLE'}),42,created),false);
-  assert.equal(m.onlineLogReady(row('vendor-version-match','2026-11-12T01:00:00Z',{vendor:'0.16.2',decision:'AVAILABLE'}),42,created),false);
-  assert.equal(m.onlineLogReady(matching+'\n'+row('vendor-version-mismatch'),42,created),false);
+  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.1',decision:'AVAILABLE'}),42,created,'0.16.2'),false);
+  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',daemon:'0.16.2'}),42,created,'0.16.2'),false);
+  assert.equal(m.onlineLogReady(row('vendor-version-match',undefined,{vendor:'0.16.2',decision:'INCOMPATIBLE'}),42,created,'0.16.2'),false);
+  assert.equal(m.onlineLogReady(row('vendor-version-match','2026-11-12T01:00:00Z',{vendor:'0.16.2',decision:'AVAILABLE'}),42,created,'0.16.2'),false);
+  assert.equal(m.onlineLogReady(matching+'\n'+row('vendor-version-mismatch'),42,created,'0.16.2'),false);
 });
 
 test('D1 synthetic deployment and rollback', async t => {
@@ -46,8 +46,7 @@ test('D1 synthetic deployment and rollback', async t => {
   fs.writeFileSync(s.config,JSON.stringify({daemon:{mcp:{injectIntoAgents:true}},agents:{providers:{'terminal-claude':provider}},pluginsEnabled:true,plugins:{'better-paseo':{enabled:true}},unrelated:'config secret sentinel'}));
   fs.writeFileSync(s.legacyManifest,JSON.stringify({v:1,status:'active',targets:[s.settings,s.config,s.oldRuntime],owned:{command,provider},original:['sensitive legacy bytes']}));
   fs.writeFileSync(path.join(s.registry,'bindings.json'),JSON.stringify({v:1,bindings:{}}));
-  const options={rehearsal:true,existingServerNames:[],boundaries:{inventory:()=>[],ports:()=>({listening:[],reserved:[]})}};
-  s.paseoInstallRoot='C:/Program Files/Paseo';
+  s.paseoInstallRoot=makeReviewedHost(root).paseoInstallRoot;
   fs.writeFileSync(s.reviewedCli,JSON.stringify(m.reviewedCliFor(s,options)));
   const oldFiles = [s.config,s.settings,s.oldRuntime,s.legacyManifest].map(f=>fs.readFileSync(f));
   let p, result;
@@ -58,7 +57,8 @@ test('D1 synthetic deployment and rollback', async t => {
   });
   await t.test('PowerShell single entry defaults apply phase to preview',()=>{
     const spec=path.join(root,'spec.json'),names=path.join(root,'names.json');fs.writeFileSync(spec,JSON.stringify(s));fs.writeFileSync(names,'[]');
-    const output=execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-File',path.join(repo,'deploy/terminal-chat-deploy.ps1'),'-Phase','apply','-Spec',spec,'-ExistingServerNames',names,'-Node',process.execPath,'-Rehearsal'],{encoding:'utf8',windowsHide:true,timeout:30000,maxBuffer:4*1024*1024});
+    const tools=copyDeployWithRegistry(root,reviewedHostOptions(s).registryDir);
+    const output=execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-File',path.join(tools,'terminal-chat-deploy.ps1'),'-Phase','apply','-Spec',spec,'-ExistingServerNames',names,'-Node',process.execPath,'-Rehearsal'],{encoding:'utf8',windowsHide:true,timeout:30000,maxBuffer:4*1024*1024});
     assert.match(output,/review-hash=/);assert.equal(fs.existsSync(s.backup),false);assert.deepEqual(fs.readFileSync(s.config),oldFiles[0]);
   });
   await t.test('review hash is mandatory',async()=>assert.rejects(m.apply(s,options),/REVIEW_REQUIRED/));
@@ -194,7 +194,6 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   fs.copyFileSync(path.join(repo,'deploy/platform.mjs'),path.join(scratchDeploy,'platform.mjs'));
   fs.copyFileSync(path.join(repo,'deploy/rollback-projection.mjs'),path.join(scratchDeploy,'rollback-projection.mjs'));
   fs.copyFileSync(path.join(repo,'deploy/reviewed-paseo.mjs'),path.join(scratchDeploy,'reviewed-paseo.mjs'));
-  fs.cpSync(path.join(repo,'deploy/reviewed-paseo'),path.join(scratchDeploy,'reviewed-paseo'),{recursive:true});
   const origEngine = fs.readFileSync(path.join(repo,'deploy/engine.mjs'),'utf8');
   fs.writeFileSync(path.join(scratchDeploy,'engine.mjs'),origEngine);
   const oldFiles = structuredClone(manifest.files);

@@ -7,21 +7,24 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 
+
+const installRoot = process.env.P3_HOST_COMPAT_ROOT;
+if (!installRoot) throw new Error('USE_HOST_COMPAT_RUNNER');
 const fixtures = path.resolve(process.env.PLUGIN_P1_TEST_ROOT ??
-  path.join(import.meta.dirname,'../../../runs/t3c1/fixtures'));
+  path.join(import.meta.dirname,'../../runs/t3c1/fixtures'));
 const stage = path.resolve(import.meta.dirname,'../../stage/terminal-chat');
 
 if (!process.versions.electron) {
   test('compiled provider regressions run under Paseo 0.16.2', async () => {
     const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^NODE_TEST_|^NODE_CHANNEL_/.test(key)));
-    const result=await promisify(execFile)('C:/Program Files/Paseo/Paseo.exe',
+    const result=await promisify(execFile)(path.join(installRoot, 'Paseo.exe'),
       ['--test','--test-reporter=tap',import.meta.filename], {
         env:{...env,ELECTRON_RUN_AS_NODE:'1',PLUGIN_P1_TEST_ROOT:fixtures,NODE_OPTIONS:''},windowsHide:true,timeout:50000,
       }).catch(error=>{throw Error(error.stdout+error.stderr);});
     assert.match(result.stdout,/# pass 2\b/);
   });
 } else {
-  const compiler = 'C:/Program Files/Paseo/resources/app.asar/node_modules/@getpaseo/server/dist/server/server/plugins';
+  const compiler = path.join(installRoot, "resources/app.asar/node_modules/@getpaseo/server/dist/server/server/plugins");
   const {compileDirectoryPlugin}=await import(pathToFileURL(path.join(compiler,'compiler-build.js')));
   const {evaluateBundle}=await import(pathToFileURL(path.join(compiler,'bundle-evaluator.js')));
   const {stagePlugin}=await import('../../stage/terminal-chat/tools/stage-plugin.mjs');

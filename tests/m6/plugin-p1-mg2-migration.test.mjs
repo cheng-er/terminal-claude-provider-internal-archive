@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import {fixture} from '../../deploy/test-support.mjs';
+import {fixture, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import {desiredProvider} from '../../deploy/engine.mjs';
 import {fail,sha} from '../../deploy/platform.mjs';
 import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
@@ -59,7 +59,7 @@ function setup(t,operation=migrate){
     if(key==='update')assert.match(args[0].ref,/^[0-9a-f]{40}$/);
     calls.push(key);return fn(...args);
   }]));
-  const deps={pluginCli,pluginRevision:list=>{
+  const deps={reviewedHostOptions:reviewedHostOptions(spec),pluginCli,pluginRevision:list=>{
     const row=list.find(p=>p.id===id);
     return {found:!!row,enabled:row?.enabled??null,status:row?.status??null,kind:row?.installation.identity.kind??null,currentRevision:row?.installation.currentRevision??null};
   },classify:async()=>({items:[],counts:{},blocking:false}),

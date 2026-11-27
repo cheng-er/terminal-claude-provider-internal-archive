@@ -9,13 +9,13 @@ import * as engine from './engine.mjs';
 test('MG1 receives the reviewed descriptor, source hashes and registry assessment',async t=>{
   const s=fixture(t);
   assert.deepEqual(engine.cliCheck(s,options),engine.reviewedCliFor(s,options));
-  assert.deepEqual(engine.sourceCheck(s),engine.tree(s.source));
+  assert.deepEqual(engine.sourceCheck(s,options),engine.tree(s.source));
   const {gate,active,staleManaged}=await engine.registryGate(s);
   assert.ok(gate.safe);
   assert.deepEqual([active,staleManaged],[[],[]]);
 });
 
-test('preflight and cliCheck reject a changed byte in the official executable',async t=>{
+test('preflight and cliCheck reject a changed byte in the reviewed fixture executable',async t=>{
   const s=fixture(t),original=engine.reviewedCliFor(s,options);
   s.paseoInstallRoot=path.join(s.rehearsalRoot,'Paseo');
   for(const [i,file] of original.admissionPin.files.entries()){

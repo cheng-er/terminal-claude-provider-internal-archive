@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import * as engine from '../../deploy/engine.mjs';
 import {sha} from '../../deploy/platform.mjs';
 import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
-import {fixture, ownRoot, repo} from '../../deploy/test-support.mjs';
+import {fixture, fixedRegistryDir, ownRoot, repo} from '../../deploy/test-support.mjs';
 import {gitInstallPath, withPluginsEnabled, withoutOwnedGlobalHooks} from './plugin-p1-mg3c-world.mjs';
 
 const blob = b => createHash('sha1').update(Buffer.from('blob ' + b.length + '\0')).update(b).digest('hex');
@@ -117,7 +117,7 @@ async function setupScratchMigration(t, tag) {
   fs.cpSync(path.join(repo, 'deploy', 'maintenance'), path.join(deployDir, 'maintenance'), {recursive: true});
   fs.cpSync(path.join(repo, 'stage', 'terminal-chat'), sourceDir, {recursive: true});
 
-  const baseEntry = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
+  const baseEntry = readJson(path.join(fixedRegistryDir, '0.17.4.json'));
   const liveHostDir = path.join(scratch, 'paseo-live');
   const altHostDir = path.join(scratch, 'paseo-alt-b');
   const unreviewedHostDir = path.join(scratch, 'paseo-unreviewed');
