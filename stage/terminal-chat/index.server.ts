@@ -186,6 +186,10 @@ export default function contribute(server) {
         onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
         async send(input) {
           if(closed||stopping)throw Error('Provider closed');
+          if(input.type==='session.open' && input.config.toolPolicy !== undefined){
+            emit({type:'request.failed',requestId:input.requestId,error:{code:'TOOL_POLICY_UNSUPPORTED',message:'当前终端 Claude 不支持工具预授权策略，请移除该策略后重试。'}});
+            return;
+          }
           let pending = 'sessionId' in input && closingSessions.get(input.sessionId);
           if(pending && input.type==='session.open' && pending.connector.exitStatus()){
             if(pending.closing.running)await pending.closing.running;
