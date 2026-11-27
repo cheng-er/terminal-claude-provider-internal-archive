@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import {encode, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from './engine.mjs';
+import {encode, preview, apply, rollback, resolveCloseTimeout, rollbackCloseTimeout, tree} from './engine.mjs';
 import {sha} from './platform.mjs';
 import {pathToFileURL} from 'node:url';
 import {ownRoot, repo} from './test-support.mjs';
@@ -62,6 +62,29 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
     if (fs.existsSync(path.join(s.evidence, 'migration.lock'))) lockedReads++;
     return entry.installIdentity;
   };
+  const command = `"${process.execPath}" "${path.join(s.install, 'hook/register.mjs')}" --runtime "${s.oldRuntime}" --terminal-chat-owned-v1`;
+  const provider = {extends:'acp',command:[process.execPath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:s.oldRuntime}};
+  fs.writeFileSync(s.oldRuntime, JSON.stringify({registry:s.registry,url:'ws://127.0.0.1:29660/ws',hookPort:28468,managedEnabled:true,hiddenTerminal:true,claudePath:process.execPath}));
+  fs.writeFileSync(s.settings, JSON.stringify({hooks:Object.fromEntries(['SessionStart','UserPromptSubmit','SessionEnd'].map(event=>[event,[{hooks:[{type:'command',command,timeout:1}]}]]))}));
+  fs.writeFileSync(s.config, JSON.stringify({daemon:{mcp:{injectIntoAgents:true}},agents:{providers:{'terminal-claude':provider}},plugins:{}}));
+  fs.writeFileSync(s.legacyManifest, JSON.stringify({v:1,status:'active',targets:[s.settings,s.config,s.oldRuntime],owned:{command,provider}}));
+  const preflight = {ok:true,specHash:sha(encode(s)),namesHash:sha(encode([])),recordHash:'a'.repeat(64),processes:[]};
+  fs.writeFileSync(path.join(s.evidence,'preflight.json'), JSON.stringify(preflight));
+  lockedReads = 0;
+  const deploymentPreview = await preview(s, options);
+  assert.equal(deploymentPreview.dryRun, true);
+  assert.ok(lockedReads > 0);
+  assert.deepEqual(deploymentPreview.maintenanceIdentity?.host, {version:'0.17.4',exe:entry.installIdentity.paseoExe.sha256,asar:entry.installIdentity.appAsar.sha256});
+  const beforeDeployment = tree(root);
+  options.readIdentity = () => ({productVersion:'0.18.0',paseoExe:{sha256:'a'.repeat(64)},appAsar:{sha256:'b'.repeat(64)}});
+  await assert.rejects(apply(s, {...options,reviewHash:deploymentPreview.reviewHash}), {code:'REVIEWED_HOST_CHANGED'});
+  assert.deepEqual(tree(root), beforeDeployment);
+  options.readIdentity = () => {
+    if (fs.existsSync(path.join(s.evidence, 'migration.lock'))) lockedReads++;
+    return entry.installIdentity;
+  };
+  fs.unlinkSync(path.join(s.evidence,'preflight.json'));
+  fs.unlinkSync(path.join(s.evidence,'preview.json'));
   const result = await resolveCloseTimeout(s, options);
   assert.equal(result.dryRun, true);
   assert.deepEqual(result.maintenanceIdentity?.host, {version:'0.17.4', exe:entry.installIdentity.paseoExe.sha256, asar:entry.installIdentity.appAsar.sha256});
