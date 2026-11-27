@@ -512,3 +512,18 @@ test('P3 verification rejects changed host under lock before running final check
   assert.equal(ctx.getStepCalls(), 0);
   assertSnapshotsByteEqual(before, ctx.snap());
 });
+
+test('P3 resume refuses a re-manifested source change and preserves its journal', async t => {
+  const ctx = await setupScratchMigration(t, 'changed-release');
+  const reviewed = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
+  ctx.setInterruptAt('disable-old-plugin');
+  await assert.rejects(ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory}), /SIMULATED_INTERRUPT/);
+  ctx.setInterruptAt(null);
+  ctx.resetStepCalls();
+  fs.appendFileSync(path.join(ctx.sourceDir, 'bridge.mjs'), '\n');
+  buildManifest(ctx.sourceDir, ctx.deployDir);
+  const before = ctx.snap();
+  await assert.rejects(ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash:reviewed.reviewHash, stepFactory:ctx.stepFactory}), {code:'REVIEWED_SOURCE_CHANGED'});
+  assert.equal(ctx.getStepCalls(), 0);
+  assertSnapshotsByteEqual(before, ctx.snap());
+});
