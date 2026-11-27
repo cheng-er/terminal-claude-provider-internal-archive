@@ -166,7 +166,7 @@ export async function withRegistrationLock(directory,terminalId,work){
  for(let i=0;i<40;i++){try{handle=await fs.open(lock,'wx');break;}catch(e){if(e.code!=='EEXIST')throw e;try{if(Date.now()-(await fs.stat(lock)).mtimeMs>15000)await fs.unlink(lock);}catch{}await new Promise(r=>setTimeout(r,5));}}
  if(!handle)throw Object.assign(Error('Registration lock busy'),{code:'REGISTER_LOCK_BUSY'});try{return await work();}finally{await handle.close();await fs.unlink(lock).catch(()=>{});}
 }
-export async function writeRegistration(directory,record){
+export async function writeRegistration(directory,record,isCurrent=()=>true){
  if(record.managedAgentId!==undefined||record.managedSessionId!==undefined){
   const conflict=()=>Object.assign(Error('REGISTER_IDENTITY_MISMATCH'),{code:'REGISTER_IDENTITY_MISMATCH'});
   if(!validRegistrationId(record.managedAgentId)||!/^terminal-[a-zA-Z0-9-]+$/.test(record.managedSessionId??'')||
@@ -179,17 +179,18 @@ export async function writeRegistration(directory,record){
       previous.terminalId!==record.terminalId||previous.workspaceId!==record.workspaceId||run&&previous.runId!==run)throw conflict();
   }
  }
- if(record.runId)await atomicJson(registrationPath(directory,record.terminalId,record.runId),record);
- await atomicJson(registrationPath(directory,record.terminalId),record);
+ if(record.runId&&isCurrent())await atomicJson(registrationPath(directory,record.terminalId,record.runId),record);
+ if(isCurrent())await atomicJson(registrationPath(directory,record.terminalId),record);
 }
 export const runSnapshot=record=>{const {beforeStart,...snapshot}=record;return snapshot;};
-export async function observeTranscript(directory,record,session){
+export async function observeTranscript(directory,record,session,isCurrent=()=>true){
  if(!session.awaitingTranscript)return;
  await withRegistrationLock(directory,record.terminalId,async()=>{
+  if(!isCurrent())return;
   const file=registrationPath(directory,record.terminalId);let current;try{current=JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return;throw e;}
-  if(current.runId!==record.runId)return;
+  if(!isCurrent()||current.runId!==record.runId)return;
   const item=current.sessions?.find(s=>s.sessionId===session.sessionId&&s.transcriptPath===session.transcriptPath);
-  if(item?.awaitingTranscript){item.awaitingTranscript=false;await writeRegistration(directory,current);}
+  if(item?.awaitingTranscript){item.awaitingTranscript=false;await writeRegistration(directory,current,isCurrent);}
  });
 }
 export async function freezeRegistration(record){

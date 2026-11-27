@@ -30,16 +30,21 @@ export function nativeRunChangeBlocked(directory,sid){
  const pending=pendingReceipts(directory,sid);if(!pending.length)return null;
  const row=pending[0];return Object.freeze({channel:row.channel??null,phase:row.phase,inflightMcp:inflightMcp(row)});
 }
-export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,settleMs=5000,onMcpWait}={}){
+export async function runChangeLease(directory,sid,work,{waitMs=12000,signal,settleMs=5000,onMcpWait,onWait=()=>{}}={}){
  const context={directory,sessionId:sid},deadline=Date.now()+Math.max(0,settleMs);
  for(;;){
-  const outcome=await withNativeRunLease(context,async lease=>{
+  let entered=false;
+  const attempt=withNativeRunLease(context,async lease=>{
+   entered=true;
    const pending=pendingReceipts(directory,sid),blocker=pending.find(row=>!inflightMcp(row));
    if(blocker)throw unresolvedResult(blocker);
    if(!pending.length)return {ran:true,value:await work(lease)};
    return {ran:false,row:pending[0]};
   },{waitMs,signal});
+  if(!entered)onWait();
+  const outcome=await attempt;
   if(outcome.ran)return outcome.value;
+  onWait();
   onMcpWait?.(outcome.row);onMcpWait=null;
   if(Date.now()>=deadline)throw unresolvedResult(outcome.row);
   await abortablePause(Math.min(50,Math.max(1,deadline-Date.now())),signal);
@@ -62,4 +67,4 @@ export async function readRecoveryAccess(directory,sid){
  return value;
 }
 export const touchRecovery=async(directory,sid)=>atomicJson(accessPath(directory,sid),{...await readRecoveryAccess(directory,sid),accessedAt:Date.now()});
-export const missingRecoveryNotice='找不到这个对话原来的 Claude 会话记录，没有启动终端。输入 /restart-terminal 可以新开一个，但不带之前的上下文。';
+export const missingRecoveryNotice='找不到这个对话原来的 Claude 会话记录，没有启动终端。原上下文无法恢复，请在 Paseo 里新建一个对话。';
