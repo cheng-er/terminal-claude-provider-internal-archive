@@ -64,6 +64,7 @@ test('P3 legacy close-timeout preview reviews identity while holding its mainten
   };
   const result = await resolveCloseTimeout(s, options);
   assert.equal(result.dryRun, true);
+  assert.deepEqual(result.maintenanceIdentity?.host, {version:'0.17.4', exe:entry.installIdentity.paseoExe.sha256, asar:entry.installIdentity.appAsar.sha256});
   assert.ok(lockedReads > 0);
   assert.equal(fs.existsSync(path.join(s.evidence, 'migration.lock')), false);
 });
