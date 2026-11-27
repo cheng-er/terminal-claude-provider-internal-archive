@@ -128,7 +128,7 @@ test('S1 resolves the fixed 0.16.2 executable and archive through the original g
   writeJson(spec.reviewedCli, resolved.entry.cli);
   const s1Options = {
     ...options,
-    readIdentity: () => injectedIdentity
+    registryDir: fixedRegistryDir
   };
   assert.deepEqual(scratchEngine.cliCheck(spec, s1Options), resolved.entry.cli);
   assert.doesNotThrow(() => scratchEngine.assertReviewedCli(resolved.entry.cli, spec, s1Options));

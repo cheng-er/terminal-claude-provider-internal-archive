@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
-import {fixture, makeReviewedHost} from './test-support.mjs';
+import {copyDeployWithRegistry, fixedRegistryDir, fixture, reviewedHostOptions} from './test-support.mjs';
 import {tree} from './engine.mjs';
 import {sha} from './platform.mjs';
 import {pluginProvider} from './plugin-migration-activation-contract.mjs';
@@ -240,6 +240,14 @@ test('linked home config blocks even with safe CLI output and a separate spec.co
 test('injected reviewed registry admits preflight, fresh apply and interrupted resume',async t=>{
   const {s,deps}=setup(t,'update-plugin');
   const m=await api();
+  const tools=copyDeployWithRegistry(s.rehearsalRoot,fixedRegistryDir);
+  fs.unlinkSync(path.join(tools,'reviewed-paseo','0.17.4.json'));
+  const isolated=await import(pathToFileURL(path.join(tools,'plugin-migration.mjs')));
+  const withoutRegistry={...deps};
+  delete withoutRegistry.reviewedHostOptions;
+  const transaction=path.join(s.evidence,'migration-transaction.json');
+  const noRegistry=await isolated.migrationPreflight(s,withoutRegistry);
+  assert.deepEqual(noRegistry.blockers,[{code:'REVIEWED_HOST_UNKNOWN',detail:null}]);
   const pf=await m.migrationPreflight(s,deps);
   assert.deepEqual(pf.blockers,[]);
   const {reviewHash,steps}=await m.migrationPreview(s,deps);
@@ -255,14 +263,11 @@ test('injected reviewed registry admits preflight, fresh apply and interrupted r
     },
     verify:async()=>({ok:actions.filter(action=>action===name).length>(name===steps[0]?1:0)})
   });
+  await assert.rejects(isolated.migrationApply(s,withoutRegistry,{reviewHash,stepFactory}),{code:'MIGRATION_PREFLIGHT_REQUIRED'});
+  assert.deepEqual(actions,[]);
+  assert.equal(fs.existsSync(transaction),false);
   await assert.rejects(m.migrationApply(s,deps,{reviewHash,stepFactory}),error=>error===interruption);
   assert.deepEqual(actions,[steps[0]]);
-  const tools=copyDeployWithRegistry(s.rehearsalRoot,fixedRegistryDir);
-  const isolated=await import(pathToFileURL(path.join(tools,'plugin-migration.mjs')));
-  fs.unlinkSync(path.join(tools,'reviewed-paseo','0.17.4.json'));
-  const withoutRegistry={...deps};
-  delete withoutRegistry.reviewedHostOptions;
-  const transaction=path.join(s.evidence,'migration-transaction.json');
   const before=fs.readFileSync(transaction);
   await assert.rejects(isolated.migrationApply(s,withoutRegistry,{reviewHash,stepFactory}),{code:'REVIEWED_HOST_UNKNOWN'});
   assert.deepEqual(actions,[steps[0]]);
