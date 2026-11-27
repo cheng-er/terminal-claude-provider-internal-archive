@@ -107,7 +107,7 @@ export default function SessionsTab({theme, now, layout, navigation, onSwitchTab
       <Text style={{color:foreground, fontSize:13}}>{label}</Text>
     </Pressable>
   );
-  const message = busy ? "读取中…" : items ? "还没有会话" : "读取会话失败";
+  const message = busy ? "读取中…" : !items ? "读取会话失败" : all.length ? "这个分组里没有会话" : "还没有会话";
 
   return <View style={{gap:16}}>
     {items ? <View style={{flexDirection:"row", flexWrap:"wrap", gap:8}}>
@@ -140,7 +140,7 @@ export default function SessionsTab({theme, now, layout, navigation, onSwitchTab
               </View>
               <View style={{...cell, width:columnWidths[1], flexDirection:"row", alignItems:"center", gap:6}}>
                 <View style={{width:7, height:7, borderRadius:4, backgroundColor:status.color}}/>
-                <Text style={{color:foreground}}>{status.label}</Text>
+                <Text style={{color:status.color}}>{status.label}</Text>
               </View>
               <Text style={{...cell, width:columnWidths[2], color:foregroundMuted}}>{startedTime(item.startedAt, now)}</Text>
               <View style={{...cell, width:columnWidths[3], alignItems:"flex-end"}}>
