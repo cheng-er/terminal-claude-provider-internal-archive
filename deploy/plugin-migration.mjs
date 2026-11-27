@@ -404,7 +404,7 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
   const file=path.join(spec.evidence,transactionFile),lock=path.join(spec.evidence,'migration.lock');
   let tx=readRecord(file);
   let reviewed,previewError;
-  if(tx&&!resumable(tx,spec,reviewHash))return tx;
+  if(tx)resumable(tx,spec,reviewHash);
   readLock(lock);
   if(!tx){
     try{reviewed=await preview(spec,deps,false);}
@@ -423,8 +423,9 @@ export async function migrationApply(input,deps,{reviewHash,stepFactory=cliStepF
     tx=readRecord(file);
     let currentHost;
     if(tx){
-      if(!resumable(tx,spec,reviewHash))return tx;
+      const pending=resumable(tx,spec,reviewHash);
       currentHost=checkHostAndVersionGate(spec,tx,deps);
+      if(!pending)return tx;
     }else{
       if(previewError)throw previewError;
       if(!reviewed||reviewed.reviewHash!==reviewHash)fail('STALE_MIGRATION_PREVIEW');
