@@ -21,7 +21,7 @@ const host={
   '@getpaseo/plugin/client':{useRpc:()=>async()=>({})},
   '@getpaseo/plugin/client/ui':{Modal,copyText:async()=>{}},
   '@getpaseo/plugin/client/react-native':{},'@tanstack/react-query':{},
-  react:{Component:class {},useState(){},useEffect(){},useRef(){},useCallback(){},useMemo(){}},
+  react:{Component:class {},Suspense:"Suspense",lazy:()=>()=>null,useState(){},useEffect(){},useRef(){},useCallback(){},useMemo(){}},
   'react/jsx-runtime':{jsx(){},jsxs(){},Fragment:'Fragment'},
   'react-native':{Image:'Image',View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',TextInput:'TextInput',Modal:'Modal',Clipboard:{}},
   zod:req('zod'),
