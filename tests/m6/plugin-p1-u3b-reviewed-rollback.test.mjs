@@ -276,3 +276,19 @@ test('P3 rollback execution rechecks host after taking lock and performs no acti
   assert.equal(w.state.effects, 0);
   assert.deepEqual(w.snapshot(), before);
 });
+
+test('P3 rollback refuses a host different from the forward transaction before probes or writes', async t => {
+  const w = setup(t);
+  const file = forwardTransactionFile(w.spec);
+  const tx = readJson(file);
+  tx.reviewedHost = {version:hostA.version, paseoExe:{sha256:identity.paseoExeSha256}, appAsar:{sha256:identity.appAsarSha256}};
+  fs.writeFileSync(file, JSON.stringify(tx));
+  w.state.host = hostB;
+  const before = w.snapshot();
+  const result = await w.preview();
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.blockers, [{code:changed, detail:null}]);
+  assert.equal(w.state.probes, 0);
+  assert.equal(w.state.effects, 0);
+  assert.deepEqual(w.snapshot(), before);
+});
