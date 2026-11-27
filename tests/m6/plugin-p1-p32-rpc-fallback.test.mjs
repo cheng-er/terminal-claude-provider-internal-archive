@@ -59,3 +59,18 @@ test('missing RPC export or surface context opens static diagnostic without writ
   assert.deepEqual(writes,[]);
   assert.deepEqual(fs.readdirSync(dir),before);
 });
+
+test('healthy RPC opens the existing screen and unrelated render failures are not hidden',()=>{
+  for(const fail of [false,true]){
+    let calls=0;
+    const deps={react:{Component},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
+      'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
+      '@getpaseo/plugin/client':{useRpc:()=>()=>{calls++;}},'./shared/admin-contract':{overviewRpc:{}},
+      './client/admin-screen':{default:()=>{if(fail)throw Error('unexpected failure');return element('Text',{children:'settings available'});}},
+      './client/admin-icon':{adminIcon:'icon'}};
+    let screen;loader(deps)('index.client.tsx').default({addSettingsScreen(value){screen=value.Component;},addCommandCenterItem(){}});
+    const draw=()=>render(element(screen,{theme:{colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff'}},layout:{compact:true}}));
+    if(fail)assert.throws(draw,/unexpected failure/);else assert.ok(draw().includes('settings available'));
+    assert.equal(calls,0);
+  }
+});
