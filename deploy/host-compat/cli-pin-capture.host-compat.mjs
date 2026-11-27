@@ -23,7 +23,7 @@ test('Electron capture parent is explicitly rejected before it can silently omit
 test('system Node capture parent pins the physical archive and still probes the actual Electron factory child',()=>{
  const result=capture(process.execPath);fs.writeFileSync(path.join(root,'node-parent-proof.json'),JSON.stringify(result,null,2));assert.equal(result.code,null);assert.equal(result.parentElectron,null);
  for(const required of [executable,archive,config.args[0]])assert.ok(result.files.some(f=>path.resolve(f.path).toLowerCase()===path.resolve(required).toLowerCase()&&/^[a-f0-9]{64}$/.test(f.sha256)),required);
- const reviewed=resolveReviewedHost({paseoInstallRoot:path.dirname(executable)});
+ const reviewed=resolveReviewedHost({paseoInstallRoot:installRoot,rehearsalRoot:path.dirname(installRoot)});
  assert.ok(result.proof.electronVersion);assert.equal(result.proof.clientVersion,reviewed.version);
 });
 test('declared directory or missing pin inputs fail explicitly rather than disappearing through file filters',()=>{

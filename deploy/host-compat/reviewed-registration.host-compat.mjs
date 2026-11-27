@@ -37,7 +37,8 @@ test('S4 review-paseo-version CLI is deterministic, verifies output and refuses 
   const b1 = fs.readFileSync(out1);
   const b2 = fs.readFileSync(out2);
   assert.equal(b1.equals(b2), true);
-  assert.equal(b1.equals(fs.readFileSync(path.join(regDir, resolveReviewedHost({paseoInstallRoot: realInstall}).version + '.json'))), true);
+  const {entry} = resolveReviewedHost({paseoInstallRoot: realInstall, rehearsalRoot: path.dirname(realInstall)});
+  assert.deepEqual(JSON.parse(b1), entry);
 
   const afterReg = fs.readdirSync(regDir).sort().map(n => [n, sha(fs.readFileSync(path.join(regDir, n)))]);
   assert.deepEqual(afterReg, beforeReg);

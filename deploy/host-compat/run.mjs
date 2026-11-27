@@ -12,7 +12,7 @@ if (args.length !== 2 || args[0] !== '--install-root' || !path.isAbsolute(args[1
 const installRoot = path.resolve(args[1]);
 let version;
 try {
-  ({version} = resolveReviewedHost({paseoInstallRoot: installRoot}));
+  ({version} = resolveReviewedHost({paseoInstallRoot: installRoot, rehearsalRoot: path.dirname(installRoot)}));
 } catch (error) {
   if (error.code !== 'REVIEWED_HOST_UNKNOWN') throw error;
   console.log(JSON.stringify({status: 'pending-review', code: 'NEW_HOST_PENDING_REVIEW'}));
@@ -38,7 +38,7 @@ try {
     PLUGIN_P1_TEST_ROOT: path.join(root, 'fixtures')
   });
   const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=tap', ...cases],
-    {env, stdio: 'inherit', windowsHide: true});
+    {cwd: path.resolve(import.meta.dirname, '../..'), env, stdio: 'inherit', windowsHide: true});
   if (result.error) throw result.error;
   const status = result.status === 0 ? 'passed' : 'failed';
   console.log(JSON.stringify({status, version}));
