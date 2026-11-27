@@ -9,7 +9,7 @@ for (const [decision, handshake] of [
   ['AVAILABLE', info],
   ['AVAILABLE', {...info, version: '0.16.2'}],
   ['AVAILABLE', {...info, version: '0.17.4'}],
-  ['INCOMPATIBLE', {...info, version: '0.16.1'}],
+  ['AVAILABLE', {...info, version: '0.16.1'}],
   ['WRONG_IDENTITY', {...info, serverId: 'two'}],
   ['MISSING_CAPABILITY', {...info, permissions: []}],
 ]) {

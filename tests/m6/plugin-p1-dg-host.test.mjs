@@ -9,11 +9,11 @@ import {directProcessIdentity} from '../../stage/terminal-chat/direct-mcp.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 
 const cases=[
-  ['no_server_info','握手'],['host_unreachable','连接'],['INVALID_VERSION','版本格式'],
-  ['INCOMPATIBLE','版本范围'],['WRONG_IDENTITY','身份'],['MISSING_CAPABILITY','权限'],['UNKNOWN_ABI','协议'],
+  ['no_server_info','握手'],['host_unreachable','连接'],
+  ['MISSING_STATUS_METHOD','缺少能力：状态方法'],['WRONG_IDENTITY','身份'],['MISSING_CAPABILITY','权限'],['UNKNOWN_ABI','协议'],
 ];
 const sdk=`export const createPaseoApi=()=>{throw Error('unexpected subscription');};export class DaemonClient{
-  constructor({url}){this.reason=new URL(url).searchParams.get('case');this.ac=new AbortController();}
+  constructor({url}){this.reason=new URL(url).searchParams.get('case');this.ac=new AbortController();if(this.reason==='MISSING_STATUS_METHOD')this.getDaemonStatus=undefined;}
   wait(ms){return new Promise((resolve,reject)=>{const t=setTimeout(resolve,ms);this.ac.signal.addEventListener('abort',()=>{clearTimeout(t);reject(Error('aborted'));},{once:true});});}
   async connect(){
     if(this.reason==='econnrefused')throw Object.assign(Error('connect ECONNREFUSED 127.0.0.1:1'),{code:'ECONNREFUSED'});
@@ -22,7 +22,7 @@ const sdk=`export const createPaseoApi=()=>{throw Error('unexpected subscription
   async close(){this.ac.abort();}
   getLastServerInfoMessage(){
     if(this.reason==='no_server_info')return null;
-    return {serverId:'dg',version:this.reason==='INVALID_VERSION'?'invalid':this.reason==='INCOMPATIBLE'?'0.15.9':'0.16.2',
+    return {serverId:'dg',version:'0.16.2',
       permissions:this.reason==='MISSING_CAPABILITY'?[]:['daemon.read'],protocolVersion:this.reason==='UNKNOWN_ABI'?2:1};
   }
   async getDaemonStatus(){

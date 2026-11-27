@@ -111,6 +111,6 @@ test('direct coordinator preserves business state when the asynchronous host che
   assert.deepEqual(after, before);
   assert.deepEqual(snapshot(privateRoot), keysBefore);
   const rows = fs.readFileSync(path.join(directory, log), 'utf8').trim().split('\n').map(JSON.parse);
-  assert.ok(rows.some(row => row.event === 'host-unqualified' && row.decision === 'INCOMPATIBLE'));
+  assert.ok(rows.some(row => row.event === 'host-unqualified' && row.decision === 'WRONG_IDENTITY'));
   assert.ok(rows.some(row => row.counters?.some(counter => counter.key === 'DAEMON_VERSION_UNVERIFIED')));
 });

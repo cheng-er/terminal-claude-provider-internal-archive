@@ -7,7 +7,7 @@ const handshake = {version: '0.16.3', serverId: 'one', permissions: ['daemon.rea
 const status = async () => ({serverId: 'one'});
 for (const [decision, info, rpc = status] of [
   ['AVAILABLE', handshake],
-  ['INCOMPATIBLE', {...handshake, version: '0.16.1'}],
+  ['AVAILABLE', {...handshake, version: '0.16.1'}],
   ['WRONG_IDENTITY', {...handshake, serverId: 'two'}],
   ['MISSING_CAPABILITY', {...handshake, permissions: []}],
   ['UNKNOWN_ABI', {...handshake, protocolVersion: 2}],
@@ -62,7 +62,7 @@ test('r7b handshake returns promised booleans and vendor events', async () => {
     const result = legacy({getLastServerInfoMessage: () => ({...handshake, version}), getDaemonStatus: status},
       event => events.push(event));
     assert.ok(result instanceof Promise);
-    assert.equal(await result, version === '0.16.3');
+    assert.equal(await result, true);
   }
-  assert.deepEqual(events, ['vendor-version-match', 'vendor-version-mismatch']);
+  assert.deepEqual(events, ['vendor-version-match', 'vendor-version-match']);
 });

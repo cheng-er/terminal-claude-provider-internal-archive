@@ -54,7 +54,9 @@ test('设置区与命令面板进入同一页面并释放注册', () => {
   assert.match(decodeURIComponent(headerIcon), /#1F1E1D/);
   const screen = () => {};
   const {default: contribute} = load('index.client.tsx', {
-    './client/admin-screen': {default:screen}, './client/admin-icon': {adminIcon:icon},
+    react:{Component:class {},Suspense:'Suspense',lazy:()=>screen}, 'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})},
+    'react-native':{ScrollView:'ScrollView',Text:'Text',View:'View'}, '@getpaseo/plugin/client':{useRpc:()=>()=>{}},
+    '@getpaseo/plugin':require('@getpaseo/plugin'), zod:require('zod'), './client/admin-icon': {adminIcon:icon},
   });
   let settings, command, opened;
   const removed = [];
@@ -64,7 +66,11 @@ test('设置区与命令面板进入同一页面并释放注册', () => {
   });
   assert.equal(settings.title, '终端 Claude');
   assert.equal(command.title, settings.title);
-  assert.equal(settings.Component, screen);
+  assert.equal(typeof settings.Component, 'function');
+  const boundary=settings.Component({theme:{colors:{}},layout:{compact:true}});
+  const probe=boundary.props.children, content=probe.type(probe.props);
+  assert.equal(content.type,'Suspense');
+  assert.equal(content.props.children.type,screen);
   assert.deepEqual(settings.icon, icon);
   command.onSelect({openSettings:id => {opened=id;}});
   assert.equal(opened, settings.id);
@@ -83,7 +89,7 @@ test('后台状态行分别显示停机、读取失败和运行时长', () => {
     'react/jsx-runtime': {jsx:node,jsxs:node},
     'react-native': {}, '@getpaseo/plugin/client': {useRpc:() => () => {}},
     '@getpaseo/plugin/client/ui': {Modal: {Content: 'ModalContent'}},
-    '../shared/admin-contract': {}, '../shared/cleanup-contract': {}, './admin-icon': {}, './settings-screen': {},
+    '../shared/admin-contract': {}, '../shared/cleanup-contract': {}, '../shared/settings-contract': {runtimeSettingsRpc:{read:{name:'settings.runtime.read'}},runtimeDiagnosticsRpc:{name:'settings.runtime.diagnostics'}}, './admin-icon': {}, './settings-screen': {},
     './cleanup-tab': {},
     './sessions-tab': {},
     './versions-tab': {},

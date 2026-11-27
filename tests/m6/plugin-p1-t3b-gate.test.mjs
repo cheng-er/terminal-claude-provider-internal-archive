@@ -24,21 +24,12 @@ const client=(handshake,status={version:'0.16.2',serverId:id})=>({
   getDaemonStatus:typeof status==='function'?status:async()=>status,
 });
 
-test('T3b-1 版本门行为表：范围、预发行、空白与 v 前缀、能力、ABI',async t=>{
+test('capability admission does not depend on product version',async t=>{
   const qualifyHost=await gate(t);
-  for(const [version,expected,overrides] of [
-    ['0.16.2','AVAILABLE'],['0.16.3','AVAILABLE'],['0.16.10','AVAILABLE'],['0.16.99','AVAILABLE'],
-    ['0.16.0','INCOMPATIBLE'],['0.16.1','INCOMPATIBLE'],['0.17.0','INCOMPATIBLE'],['1.0.0','INCOMPATIBLE'],['0.15.9','INCOMPATIBLE'],
-    ['0.16.3-rc.1','INCOMPATIBLE'],['0.16.2-beta.1','INCOMPATIBLE'],
-    ['?','INVALID_VERSION'],['',  'INVALID_VERSION'],[' v0.16.2','INVALID_VERSION'],['v0.16.2','INVALID_VERSION'],
-    [' 0.16.2','INVALID_VERSION'],['0.16.2 ','INVALID_VERSION'],['0.16','INVALID_VERSION'],['00.16.2','INVALID_VERSION'],
-    [null,'INVALID_VERSION'],[undefined,'INVALID_VERSION'],[16,'INVALID_VERSION'],
-    ['0.16.2','MISSING_CAPABILITY',{permissions:[]}],['0.16.2','MISSING_CAPABILITY',{permissions:undefined}],
-    ['0.16.2','MISSING_CAPABILITY',{permissions:['workspace.read']}],
-    ['0.16.2','UNKNOWN_ABI',{protocolVersion:99}],['0.16.2','UNKNOWN_ABI',{protocolVersion:undefined}],['0.16.2','UNKNOWN_ABI',{protocolVersion:'1'}],
-  ]){
-    assert.equal(await qualifyHost(client(info({version,...overrides}))),expected,JSON.stringify([version,overrides]));
-  }
+  for(const version of ['0.16.2','0.17.4','0.18.0','9.9.9','0.16.1','0.16.2-rc.1','?',null,undefined])
+    assert.equal(await qualifyHost(client(info({version}))),'AVAILABLE',String(version));
+  for(const [overrides,expected] of [[{permissions:[]},'MISSING_CAPABILITY'],[{permissions:undefined},'MISSING_CAPABILITY'],[{protocolVersion:99},'UNKNOWN_ABI'],[{protocolVersion:undefined},'UNKNOWN_ABI']])
+    assert.equal(await qualifyHost(client(info(overrides))),expected);
 });
 
 test('T3b-1 版本门身份：握手与状态 RPC 的 serverId 必须一致且都存在',async t=>{
@@ -70,14 +61,14 @@ test('T3b-1 版本门：拿不到 serverInfo 与状态请求失败',async t=>{
 test('T3b-1 版本门：版本只取自 serverInfo，状态里的版本不参与',async t=>{
   const qualifyHost=await gate(t);
   assert.equal(await qualifyHost(client(info(),{version:'invalid status version',serverId:id})),'AVAILABLE');
-  assert.equal(await qualifyHost(client(info({version:'0.16.1'}),{version:'0.16.2',serverId:id})),'INCOMPATIBLE');
+  assert.equal(await qualifyHost(client(info({version:'0.16.1'}),{version:'0.16.2',serverId:id})),'AVAILABLE');
 });
 
-test('T3b-1 版本门：清单范围缺失、精确值或无法解析一律拒绝',async t=>{
+test('runtime admission ignores manifest range',async t=>{
   for(const manifest of [{},{requirements:{}},{requirements:{paseo:'0.16.2'}},{requirements:{paseo:'*'}},
     {requirements:{paseo:'>=0.17.0 <0.16.2'}},{requirements:{paseo:7}}]){
     const qualifyHost=await gate(t,manifest);
-    assert.equal(await qualifyHost(client(info())),'INCOMPATIBLE',JSON.stringify(manifest));
+    assert.equal(await qualifyHost(client(info())),'AVAILABLE',JSON.stringify(manifest));
   }
 });
 

@@ -29,7 +29,7 @@ test('review3 删除清单项、改为不存在路径、原样移动与真正修
   fs.unlinkSync(target+'.moved');
   const deleted=check(rest);
   assert.equal(deleted.exit,1);
-  assert.deepEqual(deleted.findings.map(row=>row.reason),['INVALID_VERSION_CONTRACT']);
+  assert.deepEqual(deleted.findings.map(row=>row.reason),['MISSING_PLUGIN_MANIFEST']);
   fs.writeFileSync(target,'{"requirements":{"paseo":">=0.16.2 <0.17.0"}}');
   assert.equal(check(rest).exit,0);
 });

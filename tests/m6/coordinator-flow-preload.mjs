@@ -10,7 +10,7 @@ const log=(event,details={})=>fs.appendFileSync(f.calls,JSON.stringify({event,..
 export class DaemonClient{
  constructor(){this.isConnected=false;log('construct');}
  getLastServerInfoMessage(){return {version:f.version,serverId:'one',permissions:['daemon.read'],protocolVersion:1};}
- async getDaemonStatus(){return {serverId:'one'};}
+ async getDaemonStatus(){return {serverId:f.wrongIdentity?'other':'one'};}
  subscribeConnectionStatus(fn){this.status=fn;return ()=>{};}
  async connect(){this.isConnected=true;this.status?.({status:'connected'});log('connect');}
  async close(){this.isConnected=false;log('close');}

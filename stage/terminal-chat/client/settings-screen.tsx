@@ -41,6 +41,7 @@ export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
   });
   const [revision, setRevision] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<RuntimeDiagnostics | null>(null);
+  const [diagnosticsFailed, setDiagnosticsFailed] = useState(false);
   const [candidates, setCandidates] = useState<ProbeCandidate[]>([]);
   const [candidateStatus, setCandidateStatus] =
     useState<RuntimeCandidatesStatus | null>(null);
@@ -67,21 +68,24 @@ export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
   }, [selected, readCandidateVersion]);
 
   const refreshDiagnostics = useCallback(async () => {
-    try {
-      const [nextDiagnostics, nextCandidates] = await Promise.all([
-        loadDiagnostics({}),
-        loadCandidates({}),
-      ]);
-      setDiagnostics(nextDiagnostics);
-      setCandidates(nextCandidates.candidates);
-      setCandidateStatus(nextCandidates.status);
-    } catch {
-      setNotice({ kind: "error", text: "读取设置失败，请重试。" });
+    const [diagnosticResult, candidateResult] = await Promise.allSettled([
+      Promise.resolve().then(() => loadDiagnostics({})),
+      Promise.resolve().then(() => loadCandidates({})),
+    ]);
+    setDiagnostics(diagnosticResult.status === "fulfilled" ? diagnosticResult.value : null);
+    setDiagnosticsFailed(diagnosticResult.status === "rejected");
+    if (candidateResult.status === "fulfilled") {
+      setCandidates(candidateResult.value.candidates);
+      setCandidateStatus(candidateResult.value.status);
+    } else {
+      setCandidates([]);
+      setCandidateStatus("probe_failed");
     }
   }, [loadDiagnostics, loadCandidates]);
 
   const reload = useCallback(async () => {
     setBusy(true);
+    const diagnosticsWork = refreshDiagnostics();
     try {
       const result = await read({});
       if (result.status === "ready") {
@@ -99,10 +103,10 @@ export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
         setNotice({ kind: "error", text: "无法读取已保存的设置。" });
       }
       setStale(false);
-      await refreshDiagnostics();
     } catch {
       setNotice({ kind: "error", text: "读取设置失败，请重试。" });
     } finally {
+      await diagnosticsWork;
       setBusy(false);
     }
   }, [read, refreshDiagnostics]);
@@ -330,6 +334,7 @@ export default function SettingsScreen({ theme, layout }: PluginSurfaceProps) {
     <View style={styles.actions}>{button("保存", handleSave, busy || stale || revision === null, true)}
       {button("恢复默认", handleReset, busy || stale || revision === null)}{button("刷新", reload)}</View>
     <Text style={styles.muted}>保存后，请在维护窗口结束或归档会话，再用维护工具应用设置。</Text>
+    {diagnosticsFailed ? <Text accessibilityRole="alert" style={styles.error}>读取设置诊断失败，请重试。</Text> : null}
     {diagnostics ? <View style={styles.card}>
       <Text style={styles.sectionTitle}>生效状态</Text>
       <Text style={styles.label}>{diagnostics.active.status === "applied" ?

@@ -108,6 +108,7 @@ function harness(t, {previews, applyReply = {ok:false,code:'APPLY_FAILED'}}) {
     '@getpaseo/plugin/client': {Modal:{}, useRpc: rpc => handlers[rpc.name]},
     '@getpaseo/plugin/client/ui': {Modal:{}},
     '../shared/cleanup-contract': contract,
+    '../shared/settings-contract': {runtimeSettingsRpc:{read:{name:'settings.runtime.read'}},runtimeDiagnosticsRpc:{name:'settings.runtime.diagnostics'}},
   };
   const Cleanup = load(cleanupCode, common).default;
   const Screen = load(adminCode, {
