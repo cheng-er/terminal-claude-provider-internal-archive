@@ -125,17 +125,21 @@ for (const [name, raw, ownerIdentity] of [
   });
 }
 
-test('P3 legacy rollback preserves a dead maintenance lock and journals when transaction identity is missing', async t => {
-  const {root,s,options} = setupReviewed(t);
-  fs.writeFileSync(maintenanceLock(s), encode(lockOwner));
-  fs.writeFileSync(rollbackJournalFile(s), encode({status:'prepared'}));
-  const probed = [];
-  options.boundaries.processIdentity = pid => { probed.push(pid); return pid === process.pid ? selfIdentity : null; };
-  const before = tree(root);
-  await assert.rejects(rollback(s, options), {code:'REVIEWED_IDENTITY_REQUIRED'});
-  assert.deepEqual(probed, []);
-  assert.deepEqual(tree(root), before);
-});
+for (const status of ['interrupted', 'manualRequired']) {
+  test('P3 legacy rollback preserves a dead maintenance lock and journals when transaction identity is missing: ' + status, async t => {
+    const {root,s,options} = setupReviewed(t);
+    const transaction = path.join(s.evidence, 'transaction.json');
+    fs.writeFileSync(transaction, encode({...JSON.parse(fs.readFileSync(transaction)), status}));
+    fs.writeFileSync(maintenanceLock(s), encode(lockOwner));
+    fs.writeFileSync(rollbackJournalFile(s), encode({status:'prepared'}));
+    const probed = [];
+    options.boundaries.processIdentity = pid => { probed.push(pid); return pid === process.pid ? selfIdentity : null; };
+    const before = tree(root);
+    await assert.rejects(rollback(s, options), {code:'REVIEWED_IDENTITY_REQUIRED'});
+    assert.deepEqual(probed, []);
+    assert.deepEqual(tree(root), before);
+  });
+}
 
 test('P3 legacy maintenance rechecks host identity after probing a stale lock owner', async t => {
   const {root,s,options} = setupReviewed(t);

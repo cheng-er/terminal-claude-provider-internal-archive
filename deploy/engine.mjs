@@ -898,11 +898,14 @@ function reverseOps(s,t,{start=0,settingsRecovery,strictBytes=false}={}){
     virtual.set(op.file,restored);changes.push({index:i,file:op.file,before:hash(current),after:hash(restored),bytes:restored});
   }return changes;
 }
+function rollbackManualRequired(t){
+  throw Object.assign(Error('ROLLBACK_REGISTRY_UNSNAPSHOTTED'),{code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED',differences:t.rollbackBlocked?.differences});
+}
 function legacyTransactionIdentity(s,o,t){
   const raw=bytes(path.join(s.evidence,'preview.json'));
   if(!raw){
     maintenanceIdentity(s,o,true);
-    if(t.status==='manualRequired')return null;
+    if(t.status==='manualRequired'&&t.recoveryCode)rollbackManualRequired(t);
     fail('REVIEWED_IDENTITY_REQUIRED');
   }
   const reviewed=json(raw);checkPreview(s,{reviewHash:t.reviewHash},reviewed);
@@ -912,7 +915,7 @@ function legacyTransactionIdentity(s,o,t){
 export async function withRollbackLease(s,o,run){
   validate(s,o);
   const t=transaction(s),id=t.transactionId,expected=legacyTransactionIdentity(s,o,t);
-  if(t.status==='manualRequired')throw Object.assign(Error('ROLLBACK_REGISTRY_UNSNAPSHOTTED'),{code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED',differences:t.rollbackBlocked?.differences});
+  if(t.status==='manualRequired')rollbackManualRequired(t);
   return withLegacyMaintenance(s,o,(maintenanceGuard,identity)=>{
     const update=(name,owner)=>{
       maintenanceGuard();const fresh=transaction(s);
@@ -1016,7 +1019,7 @@ async function rollbackHeld(s,o,maintenanceGuard,identity){
     if(heldBytes&&(held.tool==='m6-d1'||!held.pid||!(o.boundaries?.inventory??inventory)(s).some(p=>p.kind==='coordinator'&&p.pid===held.pid)))await recoverToolLock(s,o);
   }
   const t=transaction(s);if(t.status==='rolledBack')return {ok:true,alreadyRolledBack:true,...(t.rollbackSettingsBackups?.length?{settingsBackup:t.rollbackSettingsBackups.at(-1)}:{})};
-  if(t.status==='manualRequired')throw Object.assign(Error('ROLLBACK_REGISTRY_UNSNAPSHOTTED'),{code:'ROLLBACK_REGISTRY_UNSNAPSHOTTED',differences:t.rollbackBlocked?.differences});
+  if(t.status==='manualRequired')rollbackManualRequired(t);
   assertRollbackTargets(s,t.ops);
   let codeSource=s.source;
   if(t.recoveryCode){
