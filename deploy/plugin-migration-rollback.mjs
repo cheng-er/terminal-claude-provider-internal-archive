@@ -176,6 +176,15 @@ function hostMatches(expected, actual) {
     expected?.appAsarSha256 === actual.appAsarSha256);
 }
 
+function forwardHostMatches(tx, actual) {
+  const host = tx.reviewedHost;
+  if (host === undefined) return true;
+  if (!host || typeof host.version !== 'string' || !/^[a-f0-9]{64}$/.test(host.paseoExe?.sha256 ?? '') ||
+      !/^[a-f0-9]{64}$/.test(host.appAsar?.sha256 ?? '')) fail('MIGRATION_JOURNAL_INCOMPLETE');
+  return host.version === actual.version && host.paseoExe.sha256 === actual.paseoExeSha256 &&
+    host.appAsar.sha256 === actual.appAsarSha256;
+}
+
 function refusedPreview(spec, code) {
   return {...previewHeader(spec), ok:false, blockers:[{code, detail:null}]};
 }
@@ -283,6 +292,7 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
     let current = await reviewedHostIdentity(spec, deps);
     if (!hostMatches(reviewedHost, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
     const forward = forwardTransaction(spec);
+    if (!forwardHostMatches(forward.tx, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
     const journal = readJournal(spec);
     if (journal) return journalPreview(spec, journal, current);
     const report = await preview(spec, deps, actionFactory, forward, current);
@@ -367,6 +377,7 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
   if (typeof stepFactory !== 'function') fail('MIGRATION_NOT_WIRED');
   const reviewedHost = await reviewedHostIdentity(spec, deps);
   let {tx, transactionSha256} = forwardTransaction(spec);
+  if (!forwardHostMatches(tx, reviewedHost)) fail('REVIEWED_HOST_CHANGED');
   let journal = readJournal(spec);
   let reviewed;
   const lock = migrationLock(spec), file = rollbackJournalFile(spec);
@@ -386,6 +397,7 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
     const lockedHost = await reviewedHostIdentity(spec, deps);
     if (!hostMatches(reviewedHost, lockedHost)) fail('REVIEWED_HOST_CHANGED');
     ({tx, transactionSha256} = forwardTransaction(spec));
+    if (!forwardHostMatches(tx, lockedHost)) fail('REVIEWED_HOST_CHANGED');
     journal = readJournal(spec);
     if (journal) {
       checkJournal(journal, reviewHash, transactionSha256, reviewedHost);
