@@ -195,13 +195,8 @@ test('S2 matches installed 0.17.4 by two SHA-256 digests and ignores fileVersion
   assert.deepEqual(engine.cliCheck(spec, {...options, registryDir: regDir}), relocated.entry.cli);
 });
 
-test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.17.4 vendor', async t => {
+test('S3 and S5 validate source provenance independently of reviewed host', async t => {
   const spec = fixture(t);
-  const currentVendor = readJson(path.join(repo, 'stage', 'terminal-chat', 'vendor', 'VERSION.json'));
-  if (currentVendor.paseoVersion !== '0.17.4') {
-    assert.throws(() => engine.sourceCheck(spec, options), {code: 'VENDOR_HOST_VERSION_MISMATCH'});
-  }
-
   const entry0162 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.16.2.json'));
   const entry0174 = readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json'));
   const hostRoot = ownRoot(t);
@@ -214,15 +209,15 @@ test('S3 and S5 reject 0.17.3 vendor against 0.17.4 host and accept matching 0.1
   const eng0173 = await import(pathToFileURL(path.join(m0173.deployDir, 'engine.mjs')).href + '?s30=' + Date.now());
   assert.throws(
     () => eng0173.sourceCheck({...spec, source: m0173.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, options),
-    {code: 'VENDOR_HOST_VERSION_MISMATCH'}
+    {code: 'VENDOR_VERSION'}
   );
 
   const v0162 = {schema: 1, paseoVersion: '0.16.2', pureRules: {...entry0162.vendorSource, entries: []}};
   const m0162 = makeScratchEngine(t, v0162, {'0.16.2.json': entry0162, '0.17.4.json': synth0174});
   const eng0162 = await import(pathToFileURL(path.join(m0162.deployDir, 'engine.mjs')).href + '?s3a=' + Date.now());
-  assert.throws(
-    () => eng0162.sourceCheck({...spec, source: m0162.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, options),
-    {code: 'VENDOR_HOST_VERSION_MISMATCH'}
+  assert.deepEqual(
+    eng0162.sourceCheck({...spec, source: m0162.sourceDir, paseoInstallRoot: hostDir, rehearsalRoot: hostRoot}, options),
+    eng0162.tree(m0162.sourceDir)
   );
 
   const badDigest = {

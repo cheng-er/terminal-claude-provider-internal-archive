@@ -220,7 +220,7 @@ test('U3a contract: engine uses registry without PASEO_VERSION constant, keeps 0
   const spec = fixture(t);
   assert.throws(
     () => eng173.sourceCheck({...spec, source: m173.sourceDir}, options),
-    {code: 'VENDOR_HOST_VERSION_MISMATCH'}
+    {code: 'VENDOR_VERSION'}
   );
 
   const vBadSource = {
