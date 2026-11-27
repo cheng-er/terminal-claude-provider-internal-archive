@@ -74,3 +74,17 @@ test('healthy RPC opens the existing screen and unrelated render failures are no
     assert.equal(calls,0);
   }
 });
+
+test('missing defineRpc export renders static diagnosis before loading RPC contracts',()=>{
+  let screens=0;
+  const deps={react:{Component,lazy:()=>()=>{screens++;return null;},Suspense:'Suspense'},
+    'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
+    'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
+    '@getpaseo/plugin':{},'@getpaseo/plugin/client':{useRpc:()=>()=>{}},
+    './shared/admin-contract':{overviewRpc:{}},
+    './client/admin-screen':{default:()=>{screens++;return null;}},'./client/admin-icon':{adminIcon:'icon'}};
+  let screen;loader(deps)('index.client.tsx').default({addSettingsScreen(value){screen=value.Component;},addCommandCenterItem(){}});
+  const output=render(element(screen,{theme:{colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff'}},layout:{compact:true}}));
+  assert.ok(output.includes('设置和诊断暂时读不到：宿主 RPC 不可用'));
+  assert.equal(screens,0);
+});
