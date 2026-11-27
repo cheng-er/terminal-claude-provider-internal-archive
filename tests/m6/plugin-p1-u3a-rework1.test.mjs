@@ -271,7 +271,7 @@ async function setupScratchMigration(t, tag) {
   };
 }
 
-test('R1 unregistered host rejects interrupted transaction with REVIEWED_HOST_UNKNOWN and zero step calls', async t => {
+test('P3 interrupted transaction detects replacement by an unreviewed host and zero step calls', async t => {
   const ctx = await setupScratchMigration(t, 'unreg');
   const preview = await ctx.migration.migrationPreview(ctx.s, ctx.deps);
   ctx.setInterruptAt('disable-old-plugin');
@@ -287,7 +287,7 @@ test('R1 unregistered host rejects interrupted transaction with REVIEWED_HOST_UN
   const before = ctx.snap();
   await assert.rejects(
     ctx.migration.migrationApply(sUnreg, ctx.deps, {reviewHash: preview.reviewHash, stepFactory: ctx.stepFactory}),
-    {code: 'REVIEWED_HOST_UNKNOWN'}
+    {code: 'REVIEWED_HOST_CHANGED'}
   );
   assert.equal(ctx.getStepCalls(), 0);
   assertSnapshotsByteEqual(before, ctx.snap());
@@ -297,7 +297,7 @@ test('R1 unregistered host rejects interrupted transaction with REVIEWED_HOST_UN
   const beforeInPlace = ctx.snap();
   await assert.rejects(
     ctx.migration.migrationApply(ctx.s, ctx.deps, {reviewHash: preview.reviewHash, stepFactory: ctx.stepFactory}),
-    {code: 'REVIEWED_HOST_UNKNOWN'}
+    {code: 'REVIEWED_HOST_CHANGED'}
   );
   assert.equal(ctx.getStepCalls(), 0);
   assertSnapshotsByteEqual(beforeInPlace, ctx.snap());
