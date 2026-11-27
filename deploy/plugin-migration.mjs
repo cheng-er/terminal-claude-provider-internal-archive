@@ -246,6 +246,9 @@ export async function migrationPreview(input,deps){
     const result=await preflight(spec,deps,false);
     checkHostAndVersionGate(spec,{reviewedHost:initial},deps);
     if(!result.ok)fail('MIGRATION_PREFLIGHT_REQUIRED');
+    const options=deps.reviewedHostOptions??{};
+    if(migrationReviewHash(sourceCheck(spec,options))!==result.observed.source)fail('REVIEWED_SOURCE_CHANGED');
+    if(migrationReviewHash(cliCheck(spec,options))!==result.observed.cli)fail('REVIEWED_CLI_CHANGED');
     const steps=[...stepsByOperation[result.operation]],inputs={...result.observed,steps};
     const report={version:1,phase:'migration-preview',dryRun:true,operation:result.operation,steps,inputs,reviewHash:migrationReviewHash(inputs)};
     record(spec,result);
