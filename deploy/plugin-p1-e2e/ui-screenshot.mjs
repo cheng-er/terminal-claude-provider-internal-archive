@@ -13,9 +13,9 @@ const scriptFile = fileURLToPath(import.meta.url);
 const repo = path.resolve(import.meta.dirname, '../..');
 const tempBase = path.resolve('D:/CCSwitch/tmp');
 const sc1Root = path.join(tempBase, 'sc1');
-const shotDir = path.resolve(repo, '../runs/p2-uim/shots');
-const evidenceDir = path.resolve(repo, '../runs/p2-uim/isolation');
-const runFile = path.resolve(repo, '../runs/p2-uim/ui-screenshot-run.json');
+const shotDir = path.resolve(repo, '../runs/p2-int10/shots');
+const evidenceDir = path.resolve(repo, '../runs/p2-int10/isolation');
+const runFile = path.resolve(repo, '../runs/p2-int10/ui-screenshot-run.json');
 const pluginId = 'terminal-claude-provider';
 const pluginPath = 'stage/terminal-chat';
 const playwrightFile = 'D:/CCSwitch/claude/kala-platform/readonly-browser/node_modules/playwright/index.mjs';
@@ -25,6 +25,10 @@ const pluginsUrl = (port, serverId) => `http://127.0.0.1:${port}/settings/hosts/
 
 const screenshots = [
   'overview-light-1280x800.png',
+  'cleanup-tab-light-1280x800.png',
+  'cleanup-preview-light-1280x800.png',
+  'cleanup-confirm-light-1280x800.png',
+  'cleanup-result-light-1280x800.png',
   'sessions-light-1280x800.png',
   'settings-light-1280x800.png',
   'versions-light-1280x800.png',
@@ -34,6 +38,10 @@ const screenshots = [
   'admin-header-icon-light-1280x800.png',
   'overview-light-390x844.png',
   'overview-dark-1280x800.png',
+  'cleanup-tab-dark-1280x800.png',
+  'cleanup-preview-dark-1280x800.png',
+  'cleanup-confirm-dark-1280x800.png',
+  'cleanup-result-dark-1280x800.png',
   'sessions-dark-1280x800.png',
   'settings-dark-1280x800.png',
   'versions-dark-1280x800.png',
@@ -369,7 +377,8 @@ async function clickTab(page, name, expect) {
   await page.waitForTimeout(600);
 }
 
-async function captureTheme(page, {port, serverId, theme, width, height, evidence}) {
+async function captureTheme(page, {port, serverId, theme, width, height, evidence, root}) {
+  writeJson(path.join(root, "state", "registry", "intents", `int10-${theme}.json`), {});
   const suffix = `${theme}-${width}x${height}.png`;
   await page.setViewportSize({width, height});
   await page.emulateMedia({colorScheme: theme});
@@ -479,8 +488,8 @@ async function main() {
     const page = await context.newPage();
     page.setDefaultTimeout(30000);
     await installGuard(context, page, ready.port, evidence);
-    shots.push(...await captureTheme(page, {port: ready.port, serverId: ready.serverId, theme: 'light', width: 1280, height: 800, evidence}));
-    shots.push(...await captureTheme(page, {port: ready.port, serverId: ready.serverId, theme: 'dark', width: 1280, height: 800, evidence}));
+    shots.push(...await captureTheme(page, {port: ready.port, serverId: ready.serverId, theme: 'light', width: 1280, height: 800, evidence, root: ready.root}));
+    shots.push(...await captureTheme(page, {port: ready.port, serverId: ready.serverId, theme: 'dark', width: 1280, height: 800, evidence, root: ready.root}));
     await page.setViewportSize({width: 390, height: 844});
     await page.emulateMedia({colorScheme: 'light'});
     await waitForPluginScreen(page, pluginUrl(ready.port, ready.serverId));
