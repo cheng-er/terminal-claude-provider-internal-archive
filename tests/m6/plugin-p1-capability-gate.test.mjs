@@ -17,7 +17,7 @@ test('missing methods, permissions, identity and protocol produce distinct diagn
   const valid = info('9.9.9');
   for (const [input, expected] of [
     [{getDaemonStatus: async () => ({serverId: id})}, 'no_server_info'],
-    [{getLastServerInfoMessage: () => valid}, 'MISSING_CAPABILITY'],
+    [{getLastServerInfoMessage: () => valid}, 'MISSING_STATUS_METHOD'],
     [client(info('9.9.9', {permissions: []})), 'MISSING_CAPABILITY'],
     [client(info('9.9.9', {protocolVersion: 2})), 'UNKNOWN_ABI'],
     [client(valid, async () => ({})), 'WRONG_IDENTITY'],

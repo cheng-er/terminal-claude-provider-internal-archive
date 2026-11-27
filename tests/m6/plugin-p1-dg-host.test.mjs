@@ -10,10 +10,10 @@ import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 
 const cases=[
   ['no_server_info','握手'],['host_unreachable','连接'],
-  ['WRONG_IDENTITY','身份'],['MISSING_CAPABILITY','权限'],['UNKNOWN_ABI','协议'],
+  ['MISSING_STATUS_METHOD','缺少能力：状态方法'],['WRONG_IDENTITY','身份'],['MISSING_CAPABILITY','权限'],['UNKNOWN_ABI','协议'],
 ];
 const sdk=`export const createPaseoApi=()=>{throw Error('unexpected subscription');};export class DaemonClient{
-  constructor({url}){this.reason=new URL(url).searchParams.get('case');this.ac=new AbortController();}
+  constructor({url}){this.reason=new URL(url).searchParams.get('case');this.ac=new AbortController();if(this.reason==='MISSING_STATUS_METHOD')this.getDaemonStatus=undefined;}
   wait(ms){return new Promise((resolve,reject)=>{const t=setTimeout(resolve,ms);this.ac.signal.addEventListener('abort',()=>{clearTimeout(t);reject(Error('aborted'));},{once:true});});}
   async connect(){
     if(this.reason==='econnrefused')throw Object.assign(Error('connect ECONNREFUSED 127.0.0.1:1'),{code:'ECONNREFUSED'});

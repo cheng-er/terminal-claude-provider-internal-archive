@@ -18,6 +18,7 @@ import {directFlag,directProcessAlive,prepareDirectOpen,removeDirectKey,requestD
 const hostReasons={
  no_server_info:'未收到宿主的握手信息。',host_unreachable:'无法连接宿主或读取宿主状态。',
  WRONG_IDENTITY:'握手与状态答复中的宿主身份不一致。',MISSING_CAPABILITY:'宿主缺少 daemon.read 权限。',
+ MISSING_STATUS_METHOD:'宿主缺少能力：状态方法（MISSING_STATUS_METHOD）。',
  UNKNOWN_ABI:'宿主使用了不受支持的协议版本。',
 };
 async function checkStartupHost(agentId,url){

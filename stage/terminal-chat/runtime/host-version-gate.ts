@@ -1,4 +1,4 @@
-type Decision = 'AVAILABLE' | 'MISSING_CAPABILITY' | 'WRONG_IDENTITY' | 'UNKNOWN_ABI' | 'no_server_info' | 'host_unreachable';
+type Decision = 'AVAILABLE' | 'MISSING_CAPABILITY' | 'MISSING_STATUS_METHOD' | 'WRONG_IDENTITY' | 'UNKNOWN_ABI' | 'no_server_info' | 'host_unreachable';
 interface HostClient {
   getLastServerInfoMessage(): {version?: string | null; serverId: string; permissions?: readonly string[]; protocolVersion?: number} | null;
   getDaemonStatus(): Promise<{version?: string | null; serverId?: string}>;
@@ -29,7 +29,7 @@ export async function qualifyHost(client: HostClient): Promise<Decision> {
   if (!info) return finish('no_server_info');
   const {version, serverId, permissions, protocolVersion} = info;
   if (typeof version === 'string') observedVersion = version;
-  if (typeof client.getDaemonStatus !== 'function') return finish('MISSING_CAPABILITY');
+  if (typeof client.getDaemonStatus !== 'function') return finish('MISSING_STATUS_METHOD');
   let status: Awaited<ReturnType<HostClient['getDaemonStatus']>>;
   try {
     status = await client.getDaemonStatus();
