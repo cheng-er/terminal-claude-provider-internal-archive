@@ -11,7 +11,7 @@ import {
 } from '../../deploy/plugin-migration-rollback-contract.mjs';
 import {runMigrationPhase} from '../../deploy/plugin-migration-wiring.mjs';
 import {sha} from '../../deploy/platform.mjs';
-import {fixture} from '../../deploy/test-support.mjs';
+import {ownRoot, repo} from '../../deploy/test-support.mjs';
 
 function host(version, exe, asar, fileVersion = version) {
   return {version, entry:{installIdentity:{paseoExe:{fileVersion, sha256:exe}, appAsar:{sha256:asar}}}};
@@ -28,9 +28,29 @@ const unknown = 'REVIEWED_HOST_UNKNOWN';
 const invalid = 'REVIEWED_HOST_REGISTRY_INVALID';
 const changed = 'REVIEWED_HOST_CHANGED';
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const writeJson = (file, value) => { fs.mkdirSync(path.dirname(file), {recursive:true}); fs.writeFileSync(file, JSON.stringify(value)); };
+
+function localFixture(t) {
+  const root = ownRoot(t);
+  const s = Object.fromEntries(['home', 'state', 'registry', 'install', 'backup', 'evidence', 'privateRoot'].map(k => [k, path.join(root, k)]));
+  for (const key of ['home', 'state', 'registry', 'install', 'evidence']) fs.mkdirSync(s[key], {recursive: true});
+  Object.assign(s, {source:path.join(repo, 'stage/terminal-chat'), oldRuntime:path.join(s.state, 'terminal-chat-runtime.json'), settings:path.join(s.home, 'settings.json'), config:path.join(s.home, 'config.json'), legacyManifest:path.join(s.state, 'backup-manifest.json'), reviewedCli:path.join(root, 'reviewed-cli.json'), nodePath:process.execPath, claudePath:process.execPath, claudeMinVersion:'2.1.323', rehearsalRoot:root, paseoInstallRoot:path.join(root, 'unreviewed')});
+  fs.writeFileSync(path.join(s.install, 'bridge.mjs'), 'old code\r\n');
+  writeJson(s.oldRuntime, {registry:s.registry, url:'ws://127.0.0.1:29660/ws', hookPort:28468, managedEnabled:true, hiddenTerminal:true, claudePath:process.execPath});
+  const command = `"${process.execPath}" "${path.join(s.install, 'hook/register.mjs')}" --runtime "${s.oldRuntime}" --terminal-chat-owned-v1`;
+  const provider = {extends:'acp', command:[process.execPath, path.join(s.install, 'bridge.mjs')], env:{TERMINAL_CHAT_RUNTIME:s.oldRuntime}};
+  writeJson(s.settings, {hooks:Object.fromEntries(['SessionStart', 'UserPromptSubmit', 'SessionEnd'].map(event => [event, [{hooks:[{type:'command', command, timeout:1}]}]]))});
+  writeJson(s.config, {daemon:{mcp:{injectIntoAgents:true}}, agents:{providers:{'terminal-claude':provider}}, plugins:{'better-paseo':{enabled:true}}});
+  writeJson(s.legacyManifest, {v:1, status:'active', targets:[s.settings,s.config,s.oldRuntime], owned:{command,provider}});
+  writeJson(path.join(s.registry, 'bindings.json'), {v:1, bindings:{}});
+  writeJson(s.reviewedCli, readJson(path.join(repo, 'deploy', 'reviewed-paseo', '0.17.4.json')).cli);
+  return s;
+}
+
+
 
 function setup(t) {
-  const fixtureSpec = fixture(t);
+  const fixtureSpec = localFixture(t);
   const root = fixtureSpec.rehearsalRoot;
   const spec = validateMigrationSpec({
     ...fixtureSpec, operation:'update-plugin', stateRoot:fixtureSpec.state,
@@ -57,7 +77,7 @@ function setup(t) {
     },
     pluginCli:{daemonStatus() { state.probes++; return {localDaemon:'stopped'}; }},
     registryGate:() => ({active:[], safe:true}),
-    classify:() => ({blocking:false, counts:{}})
+    classify:() => { if (state.onClassify) state.onClassify(); return {blocking:false, counts:{}}; }
   };
   const wiring = {
     createDeps:() => deps,
@@ -228,5 +248,19 @@ test('default CLI wiring converts a failed dynamic import to a blocked preview w
   const output = JSON.parse(child.stdout.slice(child.stdout.indexOf('\n') + 1));
   assert.equal(output.ok, false);
   assert.deepEqual(output.blockers, [{code:invalid, detail:null}]);
+  assert.deepEqual(w.snapshot(), before);
+});
+
+test('P3 rollback preview rechecks host under lock and leaves journal and product bytes unchanged', async t => {
+  const w = setup(t);
+  const before = w.snapshot();
+  w.state.onClassify = () => {
+    assert.equal(fs.existsSync(path.join(w.spec.evidence, 'migration.lock')), true);
+    w.state.host = hostB;
+  };
+  const result = await w.preview();
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.blockers, [{code:changed, detail:null}]);
+  assert.equal(w.state.effects, 0);
   assert.deepEqual(w.snapshot(), before);
 });
