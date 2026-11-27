@@ -4,7 +4,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
-import {fixture, ownRoot} from '../../deploy/test-support.mjs';
+import {fixture, ownRoot, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import {desiredProvider} from '../../deploy/engine.mjs';
 import {classifyProcesses, sha} from '../../deploy/platform.mjs';
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
@@ -101,6 +101,7 @@ function makeFakeDeps(t, spec, row, providers) {
   return {
     mutatingCalls,
     deps: {
+      reviewedHostOptions: reviewedHostOptions(spec),
       pluginCli,
       pluginRevision: list => ({
         found: list.length > 0,
