@@ -217,7 +217,7 @@ export default function contribute(server) {
               return;
             }
             const trustedEnv = {TERMINAL_CHAT_RUNTIME:trusted.runtimeFile, TERMINAL_CHAT_REGISTRY:trusted.registry};
-            const trustedRequest = {...request, launch:{...launch, env:{...launch.env, ...trustedEnv}}};
+            const trustedRequest = {...request, capabilities:aggregate.capabilities, launch:{...launch, env:{...launch.env, ...trustedEnv}}};
             if (input.type === 'catalog') {
               const catalog = await readProviderCatalog(trustedRequest.launch);
               emit({type:'catalog', requestId:input.requestId, catalog});
