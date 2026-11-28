@@ -7,7 +7,7 @@ import {sha} from '../../deploy/platform.mjs';
 import {loadObject} from '../../deploy/plugin-migration-data.mjs';
 import {readSettingsExport, settingsStepFactory} from '../../deploy/plugin-migration-settings-steps.mjs';
 
-const keys = ['claudePath', 'claudeMinVersion', 'paseoInstallRoot', 'hookPort', 'nativeMcpHttpsPort', 'hiddenTerminal'];
+const keys = ['claudePath', 'claudeMinVersion', 'paseoInstallRoot', 'hookPort', 'nativeMcpHttpsPort', 'hiddenTerminal', 'idleCloseTerminal'];
 const defaults = Object.fromEntries(keys.map(k => [k, null]));
 const roundTrip = value => JSON.parse(JSON.stringify(value));
 
@@ -49,8 +49,10 @@ const s1Cases = [
   ['array values', '{"version":1,"values":[]}', 'SETTINGS_EXPORT_INVALID'],
   ['string values', '{"version":1,"values":"x"}', 'SETTINGS_EXPORT_INVALID'],
   ['number values', '{"version":1,"values":1}', 'SETTINGS_EXPORT_INVALID'],
-  ['all 6 null', '{"version":1,"values":{"claudePath":null,"claudeMinVersion":null,"paseoInstallRoot":null,"hookPort":null,"nativeMcpHttpsPort":null,"hiddenTerminal":null}}', defaults],
+  ['all 7 null', '{"version":1,"values":{"claudePath":null,"claudeMinVersion":null,"paseoInstallRoot":null,"hookPort":null,"nativeMcpHttpsPort":null,"hiddenTerminal":null,"idleCloseTerminal":null}}', defaults],
   ['hiddenTerminal and hookPort', '{"version":1,"values":{"hiddenTerminal":true,"hookPort":1}}', {...defaults, hiddenTerminal: true, hookPort: 1}],
+  ['idleCloseTerminal string', '{"version":1,"values":{"idleCloseTerminal":"true"}}', 'SETTINGS_EXPORT_INVALID'],
+  ['idleCloseTerminal number', '{"version":1,"values":{"idleCloseTerminal":1}}', 'SETTINGS_EXPORT_INVALID'],
   ['duplicate hookPort last wins', '{"version":1,"values":{"hookPort":1,"hookPort":2}}', {...defaults, hookPort: 2}]
 ];
 
@@ -112,7 +114,7 @@ test('S3 readSettingsExport rejects missing/tampered backup object or extra host
 
 test('S4 import without clearing retired keys restores exact original bytes from backup object and preserves revision', async t => {
   const f = setup(t);
-  const raw = ' ' + JSON.stringify({version: 1, values: {...defaults, hookPort: 7, hiddenTerminal: true}}) + '\n';
+  const raw = ' ' + JSON.stringify({version: 1, values: {...defaults, hookPort: 7, hiddenTerminal: true, idleCloseTerminal: false}}) + '\n';
   writeRaw(f.host, raw);
   const rawBytes = Buffer.from(raw);
   const rawSha = sha(rawBytes);
@@ -124,6 +126,26 @@ test('S4 import without clearing retired keys restores exact original bytes from
   assert.deepEqual(fs.readFileSync(f.host), rawBytes);
   assert.equal(readSettingsExport(f.spec).revision, rawSha);
   assert.ok((await f.imp.verify(impPlan)).ok);
+});
+
+test('pre-P6c settings evidence still imports and rolls back with its original value shape', async t => {
+  const f = setup(t);
+  const {idleCloseTerminal, ...legacy} = {...defaults, nativeMcpHttpsPort:443};
+  writeRaw(f.host, JSON.stringify({version:1, values:legacy}));
+  await f.exp.apply(await f.exp.plan());
+  const evidence = JSON.parse(fs.readFileSync(f.evidence, 'utf8'));
+  evidence.values = legacy;
+  evidence.valuesSha256 = sha(JSON.stringify(legacy));
+  writeRaw(f.evidence, JSON.stringify(evidence));
+  assert.deepEqual(readSettingsExport(f.spec).values, legacy);
+  const before = JSON.stringify({version:1, values:{...defaults, idleCloseTerminal:true}});
+  writeRaw(f.host, before);
+  const plan = await f.imp.plan();
+  await f.imp.apply(plan);
+  assert.ok((await f.imp.verify(plan)).ok);
+  assert.deepEqual(JSON.parse(fs.readFileSync(f.host, 'utf8')).values, {...legacy, nativeMcpHttpsPort:null});
+  assert.ok((await f.imp.rollback(null,plan)).ok);
+  assert.equal(fs.readFileSync(f.host, 'utf8'), before);
 });
 
 test('S5 envelope extra field stays out of journal/planResult and rollback restores exact bytes', async t => {

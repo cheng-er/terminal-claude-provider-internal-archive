@@ -13,7 +13,7 @@ import {cliStepFactory} from '../../deploy/plugin-migration-cli-steps.mjs';
 import {gitInstallPath, legacyHistoryInput, withoutOwnedGlobalHooks, withPluginsEnabled} from './plugin-p1-mg3c-world.mjs';
 
 const moduleUnderTest = () => import('../../deploy/plugin-migration-settings-steps.mjs');
-const keys = ['claudePath','claudeMinVersion','paseoInstallRoot','hookPort','nativeMcpHttpsPort','hiddenTerminal'];
+const keys = ['claudePath','claudeMinVersion','paseoInstallRoot','hookPort','nativeMcpHttpsPort','hiddenTerminal','idleCloseTerminal'];
 const defaults = Object.fromEntries(keys.map(key => [key, null]));
 const exportName = 'export-settings', importName = 'import-settings';
 const roundTrip = value => JSON.parse(JSON.stringify(value));
@@ -26,7 +26,8 @@ function writeHost(file, values) {
   const normalized = {
     claudePath:values.claudePath?.trim() ?? null, claudeMinVersion:values.claudeMinVersion?.trim() ?? null,
     paseoInstallRoot:values.paseoInstallRoot?.trim() ?? null, hookPort:values.hookPort ?? null,
-    nativeMcpHttpsPort:values.nativeMcpHttpsPort ?? null, hiddenTerminal:values.hiddenTerminal ?? null
+    nativeMcpHttpsPort:values.nativeMcpHttpsPort ?? null, hiddenTerminal:values.hiddenTerminal ?? null,
+    idleCloseTerminal:values.idleCloseTerminal ?? null
   };
   const tmp = file + '.' + randomUUID() + '.tmp';
   fs.writeFileSync(tmp,hostBytes(normalized),{flag:'wx',mode:0o600});
@@ -141,6 +142,24 @@ for (const [key,value] of Object.entries({claudePath:'C:relative',claudeMinVersi
     await assert.rejects(f.exp.plan(),{code:'SETTINGS_EXPORT_INVALID'});
   });
 }
+for (const value of [true, false, null]) {
+  test('idleCloseTerminal ' + value + ' survives export, import and rollback', async t => {
+    const f = await setup(t);
+    writeHost(f.host,{nativeMcpHttpsPort:443,idleCloseTerminal:value});
+    await f.capture();
+    assert.equal(f.api.readSettingsExport(f.spec).values.idleCloseTerminal,value);
+    const before = {...defaults,idleCloseTerminal:value === true ? false : true};
+    writeHost(f.host,before);
+    const plan = roundTrip(await f.imp.plan());
+    assert.deepEqual(plan.summary.clearedKeys,['nativeMcpHttpsPort']);
+    await f.imp.apply(plan);
+    assert.ok((await f.imp.verify(plan)).ok);
+    assert.deepEqual(bytes(f.host),hostBytes({...defaults,idleCloseTerminal:value}));
+    assert.ok((await f.imp.rollback(null,plan)).ok);
+    assert.deepEqual(bytes(f.host),hostBytes(before));
+  });
+}
+
 for (const key of ['claudePath','paseoInstallRoot','claudeMinVersion']) {
   test('spec conflict '+key, async t => {
     const f = await setup(t);

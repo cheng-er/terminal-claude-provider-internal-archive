@@ -120,7 +120,7 @@ function uniqueRepairs(updates){
 }
 export class ReadinessBarrier {
  constructor({agentId,url,emit,log,timeoutMs=10000,reconcileAttempts=20,reconcileDelayMs=100,userReplaySuppressed=false,observe=observeOwnState,keepAlive=false,onState}){
-  Object.assign(this,{agentId,url,emit,log,timeoutMs,reconcileAttempts,reconcileDelayMs,userReplaySuppressed,observe,keepAlive,onState});this.phase='history';this.buffer=[];this.replay=[];this.closed=false;this.nonWatermarks=new WeakSet();
+  Object.assign(this,{agentId,url,emit,log,timeoutMs,reconcileAttempts,reconcileDelayMs,userReplaySuppressed,observe,keepAlive,onState});this.phase='history';this.buffer=[];this.replay=[];this.closed=false;this.subscribed=false;this.nonWatermarks=new WeakSet();
   // Constructed before bind emits any replay, not arm() after replay is sent.
   this.loadStartedAt=Date.now();
  }
@@ -138,6 +138,7 @@ export class ReadinessBarrier {
    let timer;
    try{await Promise.race([this.observation.ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('状态订阅建立超时')),this.timeoutMs);})]);}
    finally{clearTimeout(timer);}
+   this.subscribed=true;
    this.log('ready-subscribed',{agentId:this.agentId});
   }catch(e){this.log('ready-subscription-error',{agentId:this.agentId,error:String(e)});}
  }
@@ -145,6 +146,7 @@ export class ReadinessBarrier {
   if(this.closed)return;this.phase='buffering';this.armedAt=new Date().toISOString();
   this.deadline=Date.now()+this.timeoutMs;
   this.log('ready-armed',{agentId:this.agentId,armedAt:this.armedAt});
+  if(!this.subscribed){void this.open(false);return;}
   this.timer=setTimeout(()=>this.open(false),this.timeoutMs);
  }
  state(state){

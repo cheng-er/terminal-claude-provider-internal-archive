@@ -122,14 +122,14 @@ export function initializeModelCatalog({installRoot,asarPath,claudePath,claudeVe
  try{log?.('model-catalog',{...modelCatalogStatus});}catch{}
  return modelCatalogStatus;
 }
-export const modes=['default','acceptEdits','plan','bypassPermissions'];
-const modeNames={default:'始终询问',acceptEdits:'接受文件编辑',plan:'计划模式',bypassPermissions:'跳过权限确认'};
+export const modes=['default','acceptEdits','auto','plan','bypassPermissions'];
+const modeNames={default:'始终询问',acceptEdits:'接受文件编辑',auto:'自动模式',plan:'计划模式',bypassPermissions:'跳过权限确认'};
 export function sessionModes(v){return {currentModeId:v.mode,availableModes:modes.map(id=>({id,name:modeNames[id]}))};}
 const model=id=>{const m=catalog.find(m=>m.id===id);if(!m)throw Error('Unsupported model: '+id);return m;};
 const efforts=m=>m.thinkingOptions.filter(o=>isClaudeThinkingEffort(o.id));
 export function defaults(id=(catalog.find(m=>m.isDefault)??catalog[0]).id){const m=model(id);return {model:id,effort:m.defaultThinkingOptionId,mode:'default'};}
 export function select(current,id,value){const next={...current};if(id==='model'){const m=model(value);next.model=value;if(!efforts(m).some(o=>o.id===next.effort))next.effort=m.defaultThinkingOptionId;}else if(id==='effort'){if(!efforts(model(next.model)).some(o=>o.id===value))throw Error('Unsupported effort');next.effort=value;}else if(id==='mode'){if(!modes.includes(value))throw Error('Unsupported mode');next.mode=value;}else throw Error('Unsupported config option');return next;}
-export function configOptions(v){return [{id:'model',category:'model',name:'模型',type:'select',currentValue:v.model,options:catalog.map(m=>({value:m.id,name:m.label+(modelCatalogStatus.source==='vendor'?' (内置目录，可能不是最新)':'')}))},{id:'effort',category:'thought_level',name:'思考强度',type:'select',currentValue:v.effort,options:efforts(model(v.model)).map(o=>({value:o.id,name:o.label}))},{id:'mode',category:'mode',name:'权限模式',type:'select',currentValue:v.mode,options:modes.map(value=>({value,name:modeNames[value]}))}];}
+export function configOptions(v){return [{id:'model',category:'model',name:'模型',type:'select',currentValue:v.model,options:catalog.map(m=>({value:m.id,name:m.label}))},{id:'effort',category:'thought_level',name:'思考强度',type:'select',currentValue:v.effort,options:efforts(model(v.model)).map(o=>({value:o.id,name:o.label}))},{id:'mode',category:'mode',name:'权限模式',type:'select',currentValue:v.mode,options:modes.map(value=>({value,name:modeNames[value]}))}];}
 export function providerCatalog(){
  const options=defaults(),{currentModeId,availableModes}=sessionModes(options),configuration=configOptions(options);
  const choices=id=>configuration.find(option=>option.id===id).options.map(({value,name})=>({id:value,label:name}));

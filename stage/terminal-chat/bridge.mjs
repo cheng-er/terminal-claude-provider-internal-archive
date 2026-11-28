@@ -281,7 +281,10 @@ function accept(ctx,record){
   if(b.type==='tool_use')ctx.inputs.set(b.id,b.input);
   if(b.type==='tool_result'){
    const raw=typeof b.content==='string'?b.content:Array.isArray(b.content)?b.content.flatMap(c=>c.type==='text'?[c.text??'']:c.type==='image'?['[图片]']:[]).join('\n'):'';
-   ctx.outputs.set(b.tool_use_id,new StringDecoder('utf8').write(Buffer.from(raw).subarray(0,4000)));
+   const buf=Buffer.from(raw);
+   const output=buf.length<=16000?raw:new StringDecoder('utf8').write(buf.subarray(0,16000))+
+    `\n…（已截断，共 ${(buf.length / 1024).toFixed(1)} KB，完整输出请看终端）`;
+   ctx.outputs.set(b.tool_use_id,output);
   }
  }
  const before=ctx.normalizer.version;ctx.normalizer.accept(record);

@@ -91,8 +91,12 @@ export class ApprovalCards {
     this.seen.add(id);
     const binding = {sessionId:params.sessionId, runId:params.runId, requestId:params.requestId, questionIndex:params.questionIndex};
     this.pending.set(id, {binding, options, answering:false});
-    const description = toolCall.content?.map(item => item?.content?.text).filter(value => typeof value === 'string').join('\n');
-    const built = buildToolDetail(approvalToolName(toolCall), toolCall.rawInput, toolCall.rawOutput, toolCall.content);
+    const built = buildToolDetail(approvalToolName(toolCall), toolCall.rawInput, toolCall.rawOutput);
+    const descriptions = toolCall.content?.map(item => item?.content?.text).filter(value => typeof value === 'string');
+    const json = built && descriptions?.length ? JSON.stringify(toolCall.rawInput, null, 2) : undefined;
+    const command = toolCall.rawInput?.command;
+    const shellPreview = json !== undefined && typeof command === 'string' ? '$ ' + command + '\n\n' + json : undefined;
+    const description = descriptions?.filter(value => value !== json && value !== shellPreview).join('\n');
     this.emit({type:'session.permission', sessionId:this.sessionId, request:{
       id, kind:'tool', name:toolCall.title, title:toolCall.title,
       input:toolCall.rawInput,

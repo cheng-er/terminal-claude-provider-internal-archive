@@ -8,7 +8,7 @@ import {loadObject, storeObject} from './plugin-migration-data.mjs';
 import {fail, sha} from './platform.mjs';
 
 export const SETTINGS_KEYS = Object.freeze([
-  'claudePath', 'claudeMinVersion', 'paseoInstallRoot', 'hookPort', 'nativeMcpHttpsPort', 'hiddenTerminal'
+  'claudePath', 'claudeMinVersion', 'paseoInstallRoot', 'hookPort', 'nativeMcpHttpsPort', 'hiddenTerminal', 'idleCloseTerminal'
 ]);
 export const RETIRED_SETTINGS_KEYS = Object.freeze(['nativeMcpHttpsPort']);
 
@@ -85,6 +85,7 @@ function normalizeValues(input, code) {
           value = value.trim();
           break;
         case 'hiddenTerminal':
+        case 'idleCloseTerminal':
           if (typeof value !== 'boolean') fail(code);
           break;
         default:
@@ -142,7 +143,9 @@ export function readSettingsExport(spec) {
       row.operation !== spec.operation || row.settingsId !== 'runtime' || row.schemaVersion !== 1) fail(corrupt);
   const {source,valuesSha256,hostFile,revision} = row;
   const values = normalizeValues(row.values,corrupt);
-  if (!isDeepStrictEqual(row.values,values) || sha(encode(values)) !== valuesSha256) fail(corrupt);
+  const storedValues = {...values};
+  if (!Object.hasOwn(row.values,'idleCloseTerminal')) delete storedValues.idleCloseTerminal;
+  if (!isDeepStrictEqual(row.values,storedValues) || sha(encode(storedValues)) !== valuesSha256) fail(corrupt);
   if (source === 'host-settings') {
     if (!object(hostFile) || Object.keys(hostFile).length !== 1 || typeof hostFile.sha256 !== 'string' || hostFile.sha256 !== revision) fail(corrupt);
     let data;
@@ -150,7 +153,7 @@ export function readSettingsExport(spec) {
     catch { fail(corrupt); }
     if (data.length > limit || !isDeepStrictEqual(hostValues(parse(data,corrupt),corrupt),values)) fail(corrupt);
   } else if (source !== 'runtime-derived' || hostFile !== null || revision !== 'missing') fail(corrupt);
-  return {source,values,valuesSha256,hostFile,revision};
+  return {source,values:storedValues,valuesSha256,hostFile,revision};
 }
 
 function replace(file, beforeSha, target, drift, max) {

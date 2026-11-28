@@ -430,7 +430,10 @@ test('A6 normal interrupt stays busy past 1500ms then confirms via transcript in
 
   h.seedDeliveredTurn('turn-a6', '都同意');
   const cancelling = h.activity.cancel();
-  await new Promise(r => setTimeout(r, 30));
+  const deadline = performance.now() + 2000;
+  while (h.now() < 1500 && performance.now() < deadline) {
+    await new Promise(r => setTimeout(r, 5));
+  }
   assert.equal(h.results.length, 0);
   assert.ok(h.now() >= 1500, 'should have observed full 1500ms busy window before late confirmation');
   h.activity.record({type: 'user', message: {content: '[Request interrupted by user]'}});

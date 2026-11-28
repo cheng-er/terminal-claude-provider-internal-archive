@@ -163,7 +163,7 @@ export async function readProviderCatalog(launch) {
 export function archiveProviderSession(launch, sessionId) {
   const args = [...launch.args, '--terminal-chat-direct-mcp', '--terminal-chat-archive', sessionId];
   return new Promise((resolve, reject) => {
-    execFile(launch.command, args, {env:launch.env, windowsHide:true, timeout:5000},
+    execFile(launch.command, args, {env:launch.env, windowsHide:true, timeout:12000},
       error => error ? reject(Error('Terminal archive unavailable')) : resolve());
   });
 }
