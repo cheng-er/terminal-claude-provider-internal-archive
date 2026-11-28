@@ -11,7 +11,7 @@ import {StringDecoder} from 'node:string_decoder';
 import {createLogger,acpSummary,processLogFile} from './logging.mjs';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {classifyError} from './server/error-classification.ts';
-import {registrationPath,observeTranscript,hasBindingsEvidence,hasRebuildTrace,identifiesManagedSession,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
+import {atomicJson,registrationPath,observeTranscript,hasBindingsEvidence,hasRebuildTrace,identifiesManagedSession,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
 import {DaemonClient} from './sdk.mjs';
 import {localEndpoint} from './readiness.mjs';
 import {DeliveryQueue,terminalState,parseMessage,runtime as deliveryRuntime} from './delivery.mjs';
@@ -127,10 +127,20 @@ const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd
 const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),startupLog));
 await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log:startupLog});
 const acpFrame=message=>JSON.stringify(message).replaceAll('\u2028','\\u2028').replaceAll('\u2029','\\u2029')+'\n';
+const foregroundRecords=new Map();
+function finishForeground(id){
+ const file=foregroundRecords.get(id);
+ if(!file)return;
+ foregroundRecords.delete(id);
+ try{fs.unlinkSync(file);}catch(error){if(error.code!=='ENOENT')emitDiagnostic('PROBE_FAILED');}
+}
 const send=(ctx,message,callback,request)=>{
  const unanswered=ctx.requests?.byId;
  if((ctx!==currentSession||ctx.retired)&&!(staleReply(message)&&request!==undefined&&unanswered?.get(message.id)===request)){callback?.(Error('STALE_SESSION'));return;}
- if(message.method===undefined&&unanswered?.delete(message.id))ctx.requests.held?.get(message.id)?.answered();
+ if(message.method===undefined&&unanswered?.delete(message.id)){
+  finishForeground(message.id);
+  ctx.requests.held?.get(message.id)?.answered();
+ }
  if(message.id===ctx.nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))ctx.nativeTextPromptId=null;
  process.stdout.write(acpFrame(message),callback);
  if(!callback)log('out',acpSummary(message));
@@ -1004,6 +1014,12 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
  let promptTask;
  if(ctx.retired)return;
  try{
+   if(m.method==='session/prompt'&&m.id!==undefined&&directory&&process.env.TERMINAL_CHAT_HOT_STATE_ROOT){
+    const file=path.join(directory,'managed','.foreground-'+randomUUID()+'.json');
+    await atomicJson(file,{v:1,pid:process.pid,state:'foreground'});
+    foregroundRecords.set(m.id,file);
+    if(transportClosed){finishForeground(m.id);return;}
+   }
    if(m.method==='session/new'){
     ctx.managedOpening=true;
     try{
@@ -1149,6 +1165,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
   }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
  });
 }).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();for(const record of currentSession.requests.held?.values()??[])record.release();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);
+ for(const id of foregroundRecords.keys())finishForeground(id);
  if(detached){
   const {activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
   const deadline=setTimeout(()=>process.exit(0),350);

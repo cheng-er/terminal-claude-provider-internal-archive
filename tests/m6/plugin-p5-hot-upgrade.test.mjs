@@ -71,10 +71,11 @@ test('v2 selects the unique bundled nonce with both managed generations on disk'
   json(path.join(first, '.instance-nonce.json'), {v:1, nonce:'b'.repeat(64), commit:commit1});
   json(path.join(next, '.instance-nonce.json'), {v:1, nonce, commit:commit2});
   const deps = createRequire(path.resolve(stage, '../../deploy/plugin-p1/package.json'));
+  const externals = new Map(['@getpaseo/plugin','zod'].map(name => [name,pathToFileURL(deps.resolve(name)).href]));
   const hook = registerHooks({
     resolve(specifier, context, next) {
-      if (['@getpaseo/plugin','zod'].includes(specifier)) {
-        return {url:pathToFileURL(deps.resolve(specifier)).href, shortCircuit:true};
+      if (externals.has(specifier)) {
+        return {url:externals.get(specifier), shortCircuit:true};
       }
       if (context.parentURL?.includes('/trusted-bootstrap.ts')) {
         if (specifier === './trusted-roots-location') return {url: 'data:text/javascript,export%20const%20description%3Dnull', shortCircuit:true};

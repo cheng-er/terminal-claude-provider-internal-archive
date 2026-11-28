@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {spawn} from 'node:child_process';
+import {execFile} from 'node:child_process';
 import {setTimeout as wait} from 'node:timers/promises';
 import {writeUpgradeRecord} from './upgrade-record.mjs';
 
@@ -64,11 +64,10 @@ export async function handoffCoordinatorIfNeeded({registry, stateRoot, pluginRoo
   }
   signal?.throwIfAborted();
   if (Date.now() >= deadline) return timeout;
-  const boot = spawn(nodePath, [path.join(pluginRoot, 'managed-boot.mjs'), registry, url, runtimeFile, '--terminal-chat-direct-mcp'],
-    {stdio: 'ignore', windowsHide: true, env: {...process.env, TERMINAL_CHAT_HOT_STATE_ROOT: stateRoot}});
-  const launched = await new Promise((resolve, reject) => {
-    boot.once('error', reject);
-    boot.once('exit', code => resolve(code === 0));
+  const launched = await new Promise(resolve => {
+    execFile(nodePath, [path.join(pluginRoot, 'managed-boot.mjs'), registry, url, runtimeFile, '--terminal-chat-direct-mcp'],
+      {timeout: Math.max(1, deadline - Date.now()), signal, windowsHide: true,
+        env: {...process.env, TERMINAL_CHAT_HOT_STATE_ROOT: stateRoot}}, error => resolve(!error));
   });
   if (!launched) return timeout;
   while (Date.now() < deadline) {

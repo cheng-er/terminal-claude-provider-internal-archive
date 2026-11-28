@@ -32,6 +32,8 @@ function shimSource(installRoot, target) {
   const forward = target === targets['native-cli-shim.mjs']
     ? 'export async function runNativeCli(...args) { return (await load()).runNativeCli(...args); }'
     : 'await load();';
+  const checkPaths = checkAttributes.replace('$at = [Console]::In.ReadToEnd()',
+    'foreach ($file in ([Console]::In.ReadToEnd() | ConvertFrom-Json)) {\n$at = $file') + '\n}';
   return `import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -46,21 +48,23 @@ function ordinary(file) {
       fs.realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) {
     throw Error('PLUGIN_SHIM_INVALID_PATH');
   }
-  if (process.platform === 'win32') {
-    const system = process.env.SystemRoot;
-    if (!system || !path.isAbsolute(system)) throw Error('PLUGIN_SHIM_INVALID_PATH');
-    const ps = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const result = spawnSync(ps, ['-NoLogo', '-NonInteractive', '-NoProfile', '-Command', ${JSON.stringify(checkAttributes)}],
-      {input: resolved, stdio: ['pipe', 'ignore', 'ignore'], timeout: 1000, windowsHide: true});
-    if (result.status !== 0) throw Error('PLUGIN_SHIM_INVALID_PATH');
-  }
   return resolved;
+}
+function assertOrdinaryAttributes(files) {
+  if (process.platform !== 'win32') return;
+  const system = process.env.SystemRoot;
+  if (!system || !path.isAbsolute(system)) throw Error('PLUGIN_SHIM_INVALID_PATH');
+  const ps = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const result = spawnSync(ps, ['-NoLogo', '-NonInteractive', '-NoProfile', '-Command', ${JSON.stringify(checkPaths)}],
+    {input: JSON.stringify(files), stdio: ['pipe', 'ignore', 'ignore'], timeout: 1200, windowsHide: true});
+  if (result.status !== 0) throw Error('PLUGIN_SHIM_INVALID_PATH');
 }
 async function load() {
   const pointer = ordinary(path.join(import.meta.dirname, '..', 'current-plugin.json'));
   const {v, pluginRoot} = JSON.parse(fs.readFileSync(pointer, 'utf8'));
   if (v !== 1 || !managedLayout(path, root, pluginRoot)) throw Error('PLUGIN_SHIM_INVALID_ROOT');
   const entry = ordinary(path.join(pluginRoot, target));
+  assertOrdinaryAttributes([pointer, entry]);
   if (target !== 'native-identity.mjs') process.argv[1] = entry;
   return import(pathToFileURL(entry).href);
 }
@@ -79,6 +83,9 @@ export function usesManagedShims(pluginRoot) {
 export async function syncCurrentPlugin(stateRoot, pluginRoot, commit) {
   const installRoot = installationRoot();
   if (!managedLayout(path, installRoot, pluginRoot)) throw Error('PLUGIN_SHIM_INVALID_ROOT');
+  const hostHome = path.resolve(installRoot, '..', '..');
+  const relativeState = path.relative(hostHome, stateRoot);
+  if (!path.isAbsolute(relativeState) && relativeState.split(path.sep)[0] !== '..') throw Error('PLUGIN_SHIM_INVALID_STATE');
   ordinary(pluginRoot, true);
   for (const entry of ['sdk/manifest.json', 'bridge.mjs']) ordinary(path.join(pluginRoot, entry));
   ordinary(stateRoot, true);
