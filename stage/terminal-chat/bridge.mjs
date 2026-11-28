@@ -1181,8 +1181,9 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
 }
 if(process.argv.includes('--terminal-chat-read-catalog'))result(currentSession,'catalog',providerCatalog());
 else if(process.argv.includes('--terminal-chat-archive')){
- try{await archiveManagedSession(process.argv[process.argv.indexOf('--terminal-chat-archive')+1]);}
- catch(error){log('archive-error',{error:String(error)});process.exitCode=1;}
+ void archiveManagedSession(process.argv[process.argv.indexOf('--terminal-chat-archive')+1]).catch(error=>{
+  log('archive-error',{error:String(error)});process.exitCode=1;
+ });
 }
 else readline.createInterface({input:process.stdin}).on('line',line=>{
  try{const reply=JSON.parse(line);if(reply.method==='_terminal_chat/detach'){detached=true;return;}if(reply.method==='_terminal_chat/close'){closeRequested=true;return;}if(reply.method==='session/close'&&reply.params?.sessionId===currentSession.sessionId)closeRequested=true;if(reply.method==='session/cancel'){acceptCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}

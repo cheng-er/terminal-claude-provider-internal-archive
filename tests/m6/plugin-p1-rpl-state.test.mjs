@@ -6,7 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const source=fs.readFileSync(new URL('../../stage/terminal-chat/bridge.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n');
-const start=source.indexOf('function cursorSnapshot('),end=source.indexOf(' // I5:',start);
+const start=source.indexOf('function cursorSnapshot('),end=source.indexOf(' const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER',start);
 assert.ok(start>=0&&end>start);
 const code=source.slice(source.indexOf('function registrationSessions('),end)+'\n}\nbind(ctx,ctx.sessionId)';
 

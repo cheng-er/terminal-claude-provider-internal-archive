@@ -81,6 +81,7 @@ export class Activity{
   if(this.exitReported)return;
   this.exitReported=true;
   const kind=exit?.kind??'worker_lost';
+  this.log('terminal-ended',exit??{kind});
   const level=kind==='user_closed'?'info':'error';
   const message=kind==='user_closed'?'终端已按操作关闭。下次可重新打开对话。':
    kind==='process_exited'?'Claude 进程已退出，结果可能不完整。请核对记录后再继续。':

@@ -130,7 +130,8 @@ test('P4 merge: S2 stop recognizes and clears a withdrawn S1 steered entry', asy
   await h.activity.cancel();
   assert.deepEqual(h.writes.map(w => w.data), ['\x1b', '\x15']);
   assert.deepEqual(h.results, [{id: 'rpc-1', stopReason: 'cancelled'}]);
-  assert.ok(h.emitted.some(u => u.content?.text === '已停止：Claude 还没开始回答，这条消息已撤回。'));
+  assert.ok(h.emitted.some(u => u.method === '_terminal_chat/notice' && u.params.level === 'info' &&
+    u.params.message === '已停止：Claude 还没开始回答，这条消息已撤回。'));
 });
 
 test('P4 merge: S2 stop cancels a still-queued S1 steered entry without leaking it', async t => {

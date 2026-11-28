@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import {noticeUpdate} from '../../stage/terminal-chat/server/notice-transformer.mjs';
 
 const source=fs.readFileSync(new URL('../../stage/terminal-chat/bridge.mjs',import.meta.url),'utf8').replaceAll('\r\n','\n');
 const functionSlice=(start,end)=>{
@@ -56,27 +57,26 @@ test('late terminal client candidate is closed and cannot be promoted',async()=>
   assert.equal(b.terminalClient,null);
   assert.equal(c.terminalClient,null);
 });
-test('waiting for redundant client close cannot query the new session client',async()=>{
-  const connectEntered=[gate(),gate()],resume=[gate(),gate()],closing=gate(),releaseClose=gate();
+test('waiters for the shared reconnect cannot query the new session client',async()=>{
+  const connectEntered=gate(),resume=gate();
   let next=0,queriesB=0,queriesA=0;
   class DaemonClient {
-    constructor(){this.index=next++;}
-    async connect(){connectEntered[this.index].resolve();await resume[this.index].promise;}
-    async close(){if(this.index===1){closing.resolve();await releaseClose.promise;}}
+    constructor(){next++;}
+    async connect(){connectEntered.resolve();await resume.promise;}
+    async close(){}
     async listTerminals(){queriesA++;return {terminals:[]};}
   }
   const c=fixture({DaemonClient});
   await run(connect+'\nconnectRun(ctx,ctx.sessionId)',c);
   const first=c.delivery.inspect(),second=c.delivery.inspect();
-  await Promise.all(connectEntered.map(x=>x.promise));
-  resume[0].resolve();await first;
-  resume[1].resolve();await closing.promise;
+  await connectEntered.promise;
   switchToB(c,{async listTerminals(){queriesB++;return {terminals:[]};}});
-  releaseClose.resolve();
-  await assert.rejects(second,/STALE_SESSION/);
+  resume.resolve();
+  for(const inspection of [first,second])await assert.rejects(inspection,/STALE_SESSION/);
   console.log(JSON.stringify({queriesB}));
   assert.equal(queriesB,0,'the stale inspect must not call into the B client at all');
-  assert.equal(queriesA,1,'only the first inspect may query A');
+  assert.equal(queriesA,0,'no waiter may query the retired run');
+  assert.equal(next,1,'both inspections must share the reconnect');
 });
 test('failed old registration read cannot null collaborators installed by B',async()=>{
   const entered=gate(),resume=gate();
@@ -134,7 +134,7 @@ test('old pending first-write stat cannot pass A registration to the new reader'
 });
 
 test('old cursor recovery cannot install child reader into a new session',async()=>{
- const from=source.indexOf('function registrationSessions('),to=source.indexOf(' // I5:',from);
+ const from=source.indexOf('function registrationSessions('),to=source.indexOf(' const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER',from);
  assert.ok(from>=0&&to>from);
  const entered=gate(),resume=gate(),stat={dev:1,ino:2,birthtimeMs:3,size:10,isFile:()=>true};
  const cursor=(path,sessionId)=>({path,sessionId,identity:'1:2:3',offset:1,maxBytes:Infinity});
@@ -174,12 +174,12 @@ test('ACP writer drops stale output even when a caller reaches the transport',as
  const writer=functionSlice('const send=', "process.stdout.on('error'");
  const writes=[];
  const active={sessionId:'sid-b'},retired={sessionId:'sid-a',retired:true};
- const sandbox={currentSession:active,active,retired,acpFrame:JSON.stringify,log(){},acpSummary:value=>value,
+ const sandbox={currentSession:active,active,retired,noticeUpdate,acpFrame:JSON.stringify,log(){},acpSummary:value=>value,
   process:{stdout:{write(value,callback){writes.push(JSON.parse(value));callback?.();}}}};
  const late=vm.runInNewContext(writer+`
  send(active,{id:1,result:{}});
  send(retired,{id:2,result:{}});
- displayNotice(retired,'old','OLD');
+ displayNotice(retired,'old','info','OLD');
  `,sandbox);
  await assert.rejects(late,/STALE_SESSION/);
  assert.deepEqual(writes,[{id:1,result:{}}]);

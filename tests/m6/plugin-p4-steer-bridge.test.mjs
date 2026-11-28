@@ -691,7 +691,7 @@ test('RW1-3 / D & C (activity): ordinary prompt StopFailure and Stop survive sta
       entry.state = 'delivered';
       entry.finishedAt = now;
       activity.checkDelivery();
-      assert.deepEqual(failures, [['ordinary-rpc', {type: 'StopFailure', message: 'terminal failed'}]]);
+      assert.deepEqual(failures, [['ordinary-rpc', {type: 'StopFailure', message: 'Claude 本轮出错。消息已送达，请查看终端后再继续。'}]]);
       assert.deepEqual(returns, []);
       assert.equal(activity.active, null);
     } finally {

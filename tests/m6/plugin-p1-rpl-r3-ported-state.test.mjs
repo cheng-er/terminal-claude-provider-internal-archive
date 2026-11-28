@@ -10,7 +10,7 @@ function slice(start,end){
 }
 const connect=slice('async function connectRun(', 'const managedRuntime=');
 const refresh=slice('async function refresh(', 'async function bind(');
-const bindingCode=slice('function registrationSessions(', ' // I5:');
+const bindingCode=slice('function registrationSessions(', ' const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER');
 const gate=()=>Promise.withResolvers();
 const base={v:1,terminalId:'terminal-a',runId:'run-a',managedAgentId:'agent',managedSessionId:'sid-a',sessionId:'claude-a',transcriptPath:'/synthetic-a',cwd:'fixture',sessions:[{sessionId:'claude-a',transcriptPath:'/synthetic-a'}]};
 const log=Object.assign(()=>{},{count(){}});
