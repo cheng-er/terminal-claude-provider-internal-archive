@@ -438,7 +438,7 @@ export default function contribute(server) {
                 if(!acknowledged){closing.accepting=false;session.unsubscribe();}
                 closing.settle();
               }
-              const graceful=pending?'done':await closePhase(()=>session.connector.shutdown(),CLOSE_EXIT_MS,deadline);
+              const graceful=pending?'done':await closePhase(()=>session.connector.shutdown(false,true),CLOSE_EXIT_MS,deadline);
               let status=session.connector.exitStatus();
               if(!status){
                 await closePhase(async()=>{

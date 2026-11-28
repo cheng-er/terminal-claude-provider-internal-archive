@@ -210,7 +210,7 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
         if(code!==0)throw Error(code===73?'DIRECT_MCP_EXIT_UNCONFIRMED':'DIRECT_MCP_BRIDGE_CLOSE_FAILED');
       })();
     };
-    shutdown=pluginShutdown=>close(pluginShutdown,!pluginShutdown);
+    shutdown=close;
     forceShutdown=async(pluginShutdown=false)=>{
       const canSignal=!observed&&child.pid&&child.exitCode===null&&child.signalCode===null;
       if(canSignal){
@@ -286,7 +286,7 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
     return stream;
   };
   return Object.assign(connect,{
-    shutdown(pluginShutdown=false){stopped=true;return shutdown(pluginShutdown);},
+    shutdown(pluginShutdown=false,explicitClose=false){stopped=true;return shutdown(pluginShutdown,explicitClose);},
     forceShutdown(pluginShutdown=false){stopped=true;return forceShutdown(pluginShutdown);},
     exitStatus:()=>observed,
     waitForExit:()=>completion,

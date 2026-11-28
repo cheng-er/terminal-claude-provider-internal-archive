@@ -275,9 +275,9 @@ export function steerConnector(connect, steer) {
     };
   };
   return Object.assign(wrapped, {
-    shutdown: async (pluginShutdown = false) => {
+    shutdown: async (pluginShutdown = false, explicitClose = false) => {
       steer.close();
-      await connect.shutdown(pluginShutdown);
+      await connect.shutdown(pluginShutdown, explicitClose);
     },
     forceShutdown: pluginShutdown => connect.forceShutdown(pluginShutdown),
     exitStatus: () => connect.exitStatus(),

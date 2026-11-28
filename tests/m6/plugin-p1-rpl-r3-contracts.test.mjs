@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import {noticeUpdate} from '../../stage/terminal-chat/server/notice-transformer.mjs';
 import path from 'node:path';
 const source=fs.readFileSync(new URL('../../stage/terminal-chat/bridge.mjs',import.meta.url),'utf8').replaceAll('\r\n','\n');
 function slice(start,end){
@@ -44,8 +45,8 @@ test('ACP writer rejects a noncurrent context even before its retired flag is se
   const writes=[];
   const active={sessionId:'B',retired:false},foreign={sessionId:'A',retired:false};
   const sandbox={process:{stdout:{write(value,callback){writes.push(JSON.parse(value));callback?.();}}},acpFrame:JSON.stringify,
-    currentSession:active,active,foreign,log(){},acpSummary:value=>value};
-  const stale=vm.runInNewContext(writer+"\nsend(active,{id:1});displayNotice(foreign,'late','A');",sandbox);
+    currentSession:active,active,foreign,noticeUpdate,log(){},acpSummary:value=>value};
+  const stale=vm.runInNewContext(writer+"\nsend(active,{id:1});displayNotice(foreign,'late','info','A');",sandbox);
   await assert.rejects(stale,/STALE_SESSION/);
   assert.deepEqual(writes,[{id:1}]);
 });

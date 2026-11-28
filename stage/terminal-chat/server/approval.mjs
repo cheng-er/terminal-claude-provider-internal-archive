@@ -194,8 +194,8 @@ export function approvalConnector(connect, cards) {
       }),
     };
   };
-  return Object.assign(wrapped, {shutdown: async (pluginShutdown=false) => {
+  return Object.assign(wrapped, {shutdown: async (pluginShutdown=false,explicitClose=false) => {
     cards.close();
-    await connect.shutdown(pluginShutdown);
+    await connect.shutdown(pluginShutdown,explicitClose);
   },forceShutdown:pluginShutdown=>connect.forceShutdown(pluginShutdown),exitStatus:()=>connect.exitStatus(),waitForExit:()=>connect.waitForExit()});
 }
