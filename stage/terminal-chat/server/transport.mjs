@@ -160,7 +160,15 @@ export async function readProviderCatalog(launch) {
   return reply.result;
 }
 
-export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQualification,isCapabilityProbe}={}) {
+export function archiveProviderSession(launch, sessionId) {
+  const args = [...launch.args, '--terminal-chat-direct-mcp', '--terminal-chat-archive', sessionId];
+  return new Promise((resolve, reject) => {
+    execFile(launch.command, args, {env:launch.env, windowsHide:true, timeout:5000},
+      error => error ? reject(Error('Terminal archive unavailable')) : resolve());
+  });
+}
+
+export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQualification,isCapabilityProbe,onTransportLost}={}) {
   let stopped=false;
   let shutdown=async()=>{};
   let forceShutdown=async()=>{};
@@ -188,20 +196,21 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
     }));
     let reader, closing = false, stderr = '', settled;
     const explain = () => stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ');
-    const close = (pluginShutdown=false) => {
+    const close = (pluginShutdown=false, explicitClose=false) => {
       if(pluginShutdown===true)drainFamily=true;
       if(settled)return settled;
       closing=true;
       return settled=(async()=>{
         void guard?.capture();
         if (pluginShutdown === true) child.stdin.end('{"jsonrpc":"2.0","method":"_terminal_chat/detach"}\n');
+        else if (explicitClose) child.stdin.end('{"jsonrpc":"2.0","method":"_terminal_chat/close"}\n');
         else child.stdin.end();
         const {code}=await completion;
         if(drainFamily && guard && !await guard.swept)emitDiagnostic('PROBE_FAILED');
         if(code!==0)throw Error(code===73?'DIRECT_MCP_EXIT_UNCONFIRMED':'DIRECT_MCP_BRIDGE_CLOSE_FAILED');
       })();
     };
-    shutdown=close;
+    shutdown=pluginShutdown=>close(pluginShutdown,!pluginShutdown);
     forceShutdown=async(pluginShutdown=false)=>{
       const canSignal=!observed&&child.pid&&child.exitCode===null&&child.signalCode===null;
       if(canSignal){
@@ -239,8 +248,8 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
     const fail = error => {
       const detail = explain();
       binding.close(detail ? Error(`${error.message}：${detail}`) : error);
-      if (!closing) reader?.error(error);
-      void close().catch(()=>{});
+      if (!closing) {reader?.error(error);onTransportLost?.();}
+      void close(true).catch(()=>{});
     };
     child.stdin.on('error', fail);
     child.on('error', fail);
@@ -258,6 +267,7 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
               binding.close(detail ? Error(`终端 Claude 桥接进程退出：${detail}`) : Error('Bridge process exited'));
               closing = true;
               controller.close();
+              onTransportLost?.();
             }
           });
         },

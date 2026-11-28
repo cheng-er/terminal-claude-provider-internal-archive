@@ -46,6 +46,7 @@ export class SteerSession {
   }
 
   open(nativeSession, send) {
+    this.closing = false;
     this.nativeSession = nativeSession;
     this.send = send;
   }
@@ -69,7 +70,7 @@ export class SteerSession {
 
   recordSettled(clientMessageId, result) {
     this.settled.add(clientMessageId);
-    if (this.settled.size > 1024) this.settled.delete(this.settled.values().next().value);
+    while (!this.closing && this.settled.size > 1024) this.settled.delete(this.settled.values().next().value);
     this.emit({
       type: 'session.prompt_result',
       sessionId: this.sessionId,
@@ -200,6 +201,7 @@ export class SteerSession {
 
   close(owner, message = '桥接连接已关闭，无法插入消息') {
     if (owner && this.send && owner !== this.send) return;
+    this.closing = true;
     this.nativeSession = null;
     this.send = null;
     for (const id of [...this.pending.keys()]) {

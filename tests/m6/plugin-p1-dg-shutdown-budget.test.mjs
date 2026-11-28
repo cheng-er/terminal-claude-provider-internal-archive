@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {registerHooks} from 'node:module';
 
-const transportStub = `
+const transportStub = `export async function archiveProviderSession(){}
 export async function readProviderCatalog(){ return {modes:[], models:[]}; }
 export function bridgeConnector(){
   let status = Object.freeze({started:false});

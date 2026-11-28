@@ -18,22 +18,24 @@ import {DeliveryQueue,terminalState,parseMessage,runtime as deliveryRuntime} fro
 import {cleanPromptBody} from './prompt-text.mjs';
 import {Activity} from './activity.mjs';
 import {Streaming} from './streaming.mjs';
-import {ManagedBridge,notice as resumeNotice} from './managed-bridge.mjs';
+import {ManagedBridge} from './managed-bridge.mjs';
+import {managedExit,managedPath,readJson} from './managed-owner.mjs';
 import {directFlag,directOpenError} from './direct-mcp.mjs';
 import {inflightMcpReceipts,missingRecoveryNotice} from './recovery-access.mjs';
 import {InteractionBridge,pendingInteraction} from './interactions.mjs';
+import {fallbackNotice} from './hook/notify.mjs';
 import {discoverCommands,routeCommand,handleSettingsCommand,commandNotice,forwardNotice,NativeCommands} from './commands.mjs';
 import {LocalOutputChoices} from './local-command.mjs';
 import {legacyOperationBlocks} from './managed-run.mjs';
 
 import {saveImages,MAX_IMAGES,MAX_IMAGE_BYTES} from './attachments.mjs';
 import os from 'node:os';import {ResumeGuard,readResumePrompt,configOptions,initializeModelCatalog,providerCatalog} from './managed-contract.mjs';
-import {fallbackNotice} from './hook/notify.mjs';
 import {throwIfCancelled,pauseControl} from './control.mjs';
 import {TitleSync} from './title-sync.mjs';
 import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
-import {MCP_UPSTREAM_TIMEOUT,readMcpObservation,validMcpToolName} from './native-mcp-observation.mjs';
+import {MCP_UPSTREAM_TIMEOUT} from './native-mcp-observation.mjs';
+import {noticeUpdate} from './server/notice-transformer.mjs';
 import {processCreated} from './process-created.mjs';
 const insideInstall=(p,installDirectory)=>{const rel=path.relative(installDirectory,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
 export function resolveBridgeRegistry(explicit, runtime, installDirectory){
@@ -154,10 +156,10 @@ const send=(ctx,message,callback,request)=>{
 const staleAnswer=id=>({jsonrpc:'2.0',id,error:{code:-32603,message:'STALE_SESSION',data:{code:'STALE_SESSION'}}});
 const staleReply=message=>JSON.stringify(message)===JSON.stringify(staleAnswer(message.id));
 let transportClosed=false;
-const displayNotice=(ctx,messageId,value)=>new Promise((resolve,reject)=>{
+const displayNotice=(ctx,id,level,message)=>new Promise((resolve,reject)=>{
  if(transportClosed||process.stdout.destroyed){reject(Error('ACP transport closed'));return;}
- const message={jsonrpc:'2.0',method:'session/update',params:{sessionId:ctx.sessionId,update:{sessionUpdate:'agent_message_chunk',messageId,content:{type:'text',text:value}}}};
- send(ctx,message,error=>{if(error)reject(error);else{log('out',acpSummary(message));resolve();}});
+ const frame={jsonrpc:'2.0',...noticeUpdate(level,message,undefined,id)};
+ send(ctx,frame,error=>{if(error)reject(error);else{log('out',acpSummary(frame));resolve();}});
 });
 process.stdout.on('error',error=>{transportClosed=true;currentPrompt?.controller.abort();log('transport-error',{error:String(error)});});
 const result=(ctx,id,value)=>send(ctx,{jsonrpc:'2.0',id,result:value});
@@ -195,9 +197,14 @@ const projectionKey=ctx=>JSON.stringify([ctx.sessionId,ctx.managed?.intent?.agen
 const localOutputChoices=directory?new LocalOutputChoices({directory}):null;
 function showLocalOutput(ctx,row){const chosen=(ctx.managed?.historyBinding||ctx.readOnlyProjection)?localOutputChoices?.read(row.id)??row:localOutputChoices?.choose(row)??row;text(ctx,row.id,chosen.text);ctx.localOutputSent.add(row.id);clearTimeout(ctx.localOutputs.get(row.id)?.timer);ctx.localOutputs.delete(row.id);}
 function flushLocalOutputs(ctx,{force=false}={}){if(ctx.retired)return;for(const [id,item]of ctx.localOutputs){if(force||item.row.format==='markdown'||Date.now()-item.at>=1500){try{showLocalOutput(ctx,item.row);}catch(e){log('local-output-persist-failed',{id,error:String(e)});}}}}
-const emitUpdate=(ctx,u)=>ctx.projectionOutput?ctx.projectionOutput.push(u):send(ctx,{jsonrpc:'2.0',method:'session/update',params:{sessionId:ctx.sessionId,update:u}});
+const emitUpdate=(ctx,u)=>ctx.projectionOutput?ctx.projectionOutput.push(u):send(ctx,u.method==='_terminal_chat/notice'?{jsonrpc:'2.0',...u}:{jsonrpc:'2.0',method:'session/update',params:{sessionId:ctx.sessionId,update:u}});
 const forward=(ctx,u)=>ctx.readOnlyProjection?emitUpdate(ctx,u):ctx.barrier?ctx.barrier.push(u):emitUpdate(ctx,u);
 const update=(ctx,u)=>{if(ctx.readOnlyProjection){forward(ctx,u);return;}if(u.toolCallId&&ctx.streaming?.hasPending()){ctx.deferredTools.set(u.toolCallId,u);return;}if(u.toolCallId)ctx.deferredTools.delete(u.toolCallId);forward(ctx,u);};
+const notice=(ctx,level,message,code,id)=>emitUpdate(ctx,noticeUpdate(level,message,code,id));
+function failPrompt(ctx,id,message,code='PromptNotSent'){
+ notice(ctx,'error',message,code);
+ send(ctx,{jsonrpc:'2.0',id,error:{code:-32001,message:'发送失败',data:{type:code}}});
+}
 function flushTools(ctx){if(ctx.streaming?.hasPending())return;for(const u of ctx.deferredTools.values())forward(ctx,u);ctx.deferredTools.clear();}
 // Delivery cards belong exclusively to the foreground that created them.
 // On load, replay frozen snapshots only; never update them from a later turn.
@@ -231,8 +238,8 @@ function publish(ctx){
   flushLocalOutputs(ctx,{force:true});
   if(row.kind==='compaction'){
    const entry=ctx.delivery?.findEntry(ctx.delivery?.state.recordMap[row.commandId])??ctx.delivery?.allEntries().find(e=>e.compactionRecordId===row.id.replace(/^compact:/,''));
-   if(entry){if(ctx.replaying)replayDelivery(ctx,entry);continue;}
-   const known=ctx.sentTools.has(row.id);ctx.sentTools.add(row.id);update(ctx,{sessionUpdate:known?'tool_call_update':'tool_call',toolCallId:row.id,title:row.title,kind:'other',status:row.status,content:[{type:'content',content:{type:'text',text:row.title}}]});continue;
+   if(entry&&ctx.replaying)replayDelivery(ctx,entry);
+   update(ctx,{sessionUpdate:'compaction_update',compactionId:row.id,status:row.status});continue;
   }
   if(['assistant','user','divider'].includes(row.kind)){
    if(row.kind==='assistant'&&!ctx.readOnlyProjection&&ctx.streaming?.suppress(row.id))continue;
@@ -242,9 +249,8 @@ function publish(ctx){
    }
    if(row.kind==='divider'&&row.text==='会话已清空'){ctx.clearPending=true;continue;}
    const id=row.kind==='assistant'?(ctx.messageIds.get(row.id.replace(/:\d+$/,''))??row.id):row.id;
-   text(ctx,id,row.kind==='divider'?'\n── '+row.text+' ──\n':row.text,row.kind==='user');
-   // Paseo buffers user chunks until a non-user update, even outside a turn.
-   if(row.kind==='user')text(ctx,'flush-'+row.id,'');
+   if(row.kind==='divider')notice(ctx,'info',row.text,undefined,id);
+   else text(ctx,id,row.text,row.kind==='user');
   }
   else if(row.kind==='tool'){
    const known=ctx.sentTools.has(row.toolId);ctx.sentTools.add(row.toolId);
@@ -253,7 +259,7 @@ function publish(ctx){
     title:row.description+(unknown?'（状态未知）':'')+(ctx.interactionCompletions.has(row.toolId)?' · '+ctx.interactionCompletions.get(row.toolId).title:''),kind:ctx.interactionCompletions.get(row.toolId)?.kind??({Bash:'execute',PowerShell:'execute',Read:'read',Edit:'edit',Write:'edit',Grep:'search',Glob:'search'})[row.name]??'other',
     status:({running:'in_progress',complete:'completed',failed:'failed',unknown:'failed'})[row.state],
     rawOutput:unknown?{message:'状态未知：没有收到工具结束记录'}:row.state==='failed'?{message:ctx.outputs.get(row.toolId)??'工具执行失败'}:undefined,
-    rawInput:ctx.inputs.get(row.toolId),content:[...(ctx.interactionCompletions.get(row.toolId)?.content??[]),...(ctx.exitPlans.has(row.toolId)?[{type:'content',content:{type:'text',text:ctx.exitPlans.get(row.toolId)}}]:unknown?[{type:'content',content:{type:'text',text:'状态未知：没有收到工具结束记录'}}]:row.notificationText?[{type:'content',content:{type:'text',text:row.notificationText}}]:ctx.outputs.has(row.toolId)?[{type:'content',content:{type:'text',text:ctx.outputs.get(row.toolId)}}]:[]),...(row.subagentText?[{type:'content',content:{type:'text',text:row.subagentText}}]:[])]};
+    rawInput:{...ctx.inputs.get(row.toolId),_terminalChatTool:row.name},content:[...(ctx.interactionCompletions.get(row.toolId)?.content??[]),...(ctx.exitPlans.has(row.toolId)?[{type:'content',content:{type:'text',text:ctx.exitPlans.get(row.toolId)}}]:unknown?[{type:'content',content:{type:'text',text:'状态未知：没有收到工具结束记录'}}]:row.notificationText?[{type:'content',content:{type:'text',text:row.notificationText}}]:ctx.outputs.has(row.toolId)?[{type:'content',content:{type:'text',text:ctx.outputs.get(row.toolId)}}]:[]),...(row.subagentText?[{type:'content',content:{type:'text',text:row.subagentText}}]:[])]};
    update(ctx,toolUpdate);
    if(ctx.replaying&&ctx.interactionCompletions.has(row.toolId)&&!ctx.replayProjectedInteractions.has(row.toolId)){ctx.replayProjectedInteractions.add(row.toolId);if(!['complete','failed'].includes(row.state))update(ctx.interactionCompletions.get(row.toolId));}
   }
@@ -295,7 +301,7 @@ async function refresh(ctx,{readOnly=false}={}){
   ctx.delivery?.observeInputRegistration?.(reg);
   if(!readOnly)await ctx.interactions?.poll();
   if(ctx.retired)return false;
-  if(!readOnly&&reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',ctx.runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(ctx.notificationSeen.has(n.id))continue;ctx.notificationSeen.add(n.id);if(n.terminalId===ctx.terminalId&&n.runId===ctx.runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,ctx.runId))text(ctx,'fallback-permission-'+n.id,fallbackNotice);fs.unlinkSync(path.join(dir,name));}while(ctx.notificationSeen.size>2000)ctx.notificationSeen.delete(ctx.notificationSeen.values().next().value);}
+  if(!readOnly&&reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',ctx.runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(ctx.notificationSeen.has(n.id))continue;ctx.notificationSeen.add(n.id);if(n.terminalId===ctx.terminalId&&n.runId===ctx.runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,ctx.runId))notice(ctx,'warning',fallbackNotice,undefined,'fallback-permission-'+n.id);fs.unlinkSync(path.join(dir,name));}while(ctx.notificationSeen.size>2000)ctx.notificationSeen.delete(ctx.notificationSeen.values().next().value);}
   const sessions=reg.sessions??[{sessionId:reg.sessionId,transcriptPath:reg.transcriptPath}];
   const current=ctx.reader.current;
   const index=current?sessions.findIndex(s=>s.sessionId===current.sessionId&&s.transcriptPath===current.path):0;
@@ -315,7 +321,7 @@ async function refresh(ctx,{readOnly=false}={}){
    if(ctx.retired)return false;
    let childrenAccepted=false;
    const acceptChildren=()=>{if(childrenAccepted)return;childrenAccepted=true;for(const child of children.agents){ctx.normalizer.acceptSubagent(null,child);publish(ctx);for(const record of child.records){ctx.normalizer.acceptSubagent(record,child);publish(ctx);}count+=child.records.length;}};
-   const boundary=()=>{ctx.normalizer.endUnresolved();publish(ctx);ctx.normalizer.segment++;ctx.normalizer.subagents.agents.clear();text(ctx,'segment-'+ctx.normalizer.segment,ctx.clearPending?'\n── 会话已清空并切换 ──\n':'\n── 会话已切换 ──\n');ctx.clearPending=false;};
+   const boundary=()=>{ctx.normalizer.endUnresolved();publish(ctx);ctx.normalizer.segment++;ctx.normalizer.subagents.agents.clear();notice(ctx,'info',ctx.clearPending?'会话已清空并切换。':'会话已切换。',undefined,'segment-'+ctx.normalizer.segment);ctx.clearPending=false;};
    // Buffer history before parent declarations, as native sidechain replay does.
    // Completed parent cards can leave the ordinary window later in this pass.
    if(!polled.rotated||!switching)acceptChildren();
@@ -330,14 +336,14 @@ async function refresh(ctx,{readOnly=false}={}){
    for(const w of polled.warnings)log.count('warning',String(w).replace(/\d+/g,'#'),{warning:w});
   }
   publish(ctx);flushLocalOutputs(ctx,{force:ctx.replaying});if(!readOnly){flushTools(ctx);flushTitle(ctx);ctx.streaming?.drainLifecycle();}
-  if(reg.ended&&!isSessionSwitchEnd(reg.endReason)&&!ctx.registration?.ended){ctx.normalizer.endUnresolved();publish(ctx);text(ctx,'terminal-ended','终端已结束');}
+  if(reg.ended&&!isSessionSwitchEnd(reg.endReason)&&!ctx.registration?.ended){ctx.normalizer.endUnresolved();publish(ctx);if(ctx.activity)ctx.activity.terminalEnded(await managedExit(directory,ctx.terminalId,ctx.runId));}
   ctx.registration=reg;ctx.warning=null;
   if(!readOnly)ctx.hub?.watch([directory,path.dirname(ctx.regFile),path.dirname(reg.transcriptPath),subagentDirectory(reg.transcriptPath),path.join(directory,'streams'),...(ctx.runId?[path.join(directory,'interactions',ctx.runId)]:[])]);
   return count>0;
  }catch(e){
   if(ctx.retired)return false;
   const message='无法读取终端会话：'+(e.code??e.message);
-  if(ctx.warning!==message){ctx.warning=message;text(ctx,'warning-'+randomUUID(),message);log('warning',message);}
+  if(ctx.warning!==message){ctx.warning=message;notice(ctx,'warning','聊天记录暂时无法完整显示。请重新打开对话。');log('warning',message);}
   return false;
  }
 }
@@ -449,13 +455,10 @@ async function bind(ctx,sid){
  if(!valid){ctx.loadProjection=null;return false;}
  if(!await connectRun(ctx,sid)||ctx.retired)return false;
  if(ctx.loadProjection&&(!await adoptLoadProjection(ctx,sessions)||ctx.retired))return false;
- // I5: turns from the previous bridge process are gone. Never deliver their
- // unwritten entries; surface one visible notice instead.
  const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1';
  const guardedUpdate=activeCallback(ctx,value=>update(ctx,value));
- const restarted=formal?0:ctx.delivery.cancelQueued('对话程序重启');
- ctx.delivery.freezeWritten(ctx.delivery.state.entries.map(e=>e.id));
- ctx.activity=new Activity({queue:ctx.delivery,formal:process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1',lifecycle:event=>{if(!ctx.retired&&process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1')send(ctx,{jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});},result:activeCallback(ctx,(id,stopReason)=>result(ctx,id,{stopReason})),fail:activeCallback(ctx,(id,error)=>send(ctx,{jsonrpc:'2.0',id,error:{code:-32001,message:error.type+': '+error.message,data:{type:error.type}}})),emit:guardedUpdate,log});
+ ctx.activity=new Activity({queue:ctx.delivery,formal,lifecycle:event=>{if(!ctx.retired&&formal)send(ctx,{jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});},result:activeCallback(ctx,(id,stopReason)=>result(ctx,id,{stopReason})),fail:activeCallback(ctx,(id,error)=>send(ctx,{jsonrpc:'2.0',id,error:{code:-32001,message:'本轮失败',data:{type:error.type}}})),emit:guardedUpdate,log});
+ ctx.activity.trackRecoveredDelivery();
  ctx.streaming=new Streaming({directory,terminalId:ctx.terminalId,runId:ctx.runId,emit:guardedUpdate,activity:ctx.activity,log});ctx.streaming.poll({replay:true});
  const loadHandoff=ctx.projectedOwner?.sid===sid&&ctx.projectedOwner.agentId===ctx.managed.intent.agentId&&ctx.projectedOwner.terminalId===ctx.terminalId&&ctx.projectedOwner.runId===ctx.runId;
  if(loadHandoff){for(const id of ctx.loadSeen)ctx.replaySeen.add(id);for(const id of ctx.projectedCards.get(projectionKey(ctx))??[])ctx.replaySeen.add(id);}else ctx.loadTextSeen.clear();
@@ -474,7 +477,6 @@ async function bind(ctx,sid){
  ctx.streaming.finishReplay();
  if(ctx.retired)return false;
  if(formal){const frame=await ctx.delivery.inspect();if(ctx.retired)return false;ctx.activity.recover(ctx.streaming.recoveryActivity(),frame);}
- if(restarted)text(ctx,'restart-cancelled-'+randomUUID(),`重启前有 ${restarted} 条消息没有送出，已取消，请重新发送。`);
  ctx.delivery.kick();
  ctx.hub=new ChangeHub(()=>refresh(ctx),{interval:1000,coalesce:20,watch:process.env.TERMINAL_CHAT_NO_WATCH!=='1'});ctx.hub.watch([directory]);ctx.hub.start();
  update(ctx,ctx.commands.update);
@@ -531,11 +533,31 @@ async function connectRun(ctx,sid){
  const boundTerminalId=ctx.terminalId,boundRunId=ctx.runId;
  let inputBinding;
  const connectionEvidence=new WeakMap();
+ let connecting, retryAt=0;
+ const connectionLost=binding=>!binding||binding.client.isConnected===false||binding.connection.losses!==binding.losses;
+ async function ensureTerminalClient(){
+  if(ctx.terminalClient&&ctx.terminalClient.isConnected!==false)return ctx.terminalClient;
+  if(connecting)return connecting;
+  if(Date.now()<retryAt)throw Error('终端连接正在恢复');
+  const old=ctx.terminalClient;
+  connecting=(async()=>{
+   await old?.close();
+   if(!currentRun())throw Error('STALE_SESSION');
+   const client=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+boundTerminalId,clientType:'cli',reconnect:{enabled:false}});
+   try{
+    await client.connect();
+    if(!currentRun())throw Error('STALE_SESSION');
+    ctx.terminalClient=client;
+    return client;
+   }catch(error){retryAt=Date.now()+1000;await client.close();throw error;}
+  })();
+  try{return await connecting;}finally{connecting=undefined;}
+ }
  ctx.delivery=new DeliveryQueue({directory,terminalId:ctx.terminalId,runId:ctx.runId,managed:hidden,log,emit:activeCallback(ctx,value=>deliveryUpdate(ctx,value)),
   echo:()=>{if(!currentRun())throw Error('STALE_SESSION');return inputBinding.client.captureTerminal(boundTerminalId,{stripAnsi:true});},
+  watchWriteConnection:()=>{const binding=inputBinding;return ()=>connectionLost(binding);},
   inputInvalidated:()=>{
-   if(ctx.retired||inputBinding?.invalidated||ctx.terminalId!==boundTerminalId||ctx.runId!==boundRunId||ctx.terminalClient!==inputBinding?.client||ctx.terminalClient?.isConnected===false)return true;
-   if(inputBinding?.connection.losses!==inputBinding?.losses)return true;
+   if(ctx.retired||inputBinding?.invalidated||ctx.terminalId!==boundTerminalId||ctx.runId!==boundRunId||ctx.terminalClient!==inputBinding?.client||connectionLost(inputBinding))return true;
    // refresh has already observed this record; never read registration here.
    const r=ctx.registration;
    return r&&r!==inputBinding?.observedRegistration&&(r.terminalId!==boundTerminalId||r.runId!==boundRunId||r.sessionId!==inputBinding?.sessionId||r.transcriptPath!==inputBinding?.transcriptPath||r.ended&&!isSessionSwitchEnd(r.endReason));
@@ -548,33 +570,23 @@ async function connectRun(ctx,sid){
    const reg=JSON.parse(await fs.promises.readFile(ctx.regFile,'utf8'));
    if(!currentRun())throw Error('STALE_SESSION');
    if(reg.v!==1||reg.terminalId!==ctx.terminalId||(ctx.runId&&reg.runId!==ctx.runId)||reg.managedAgentId!==ctx.managed.intent?.agentId||reg.managedSessionId!==ctx.managed.sid)throw Error('写入登记身份无效');
-   if(reg.ended)return {ready:false,reason:isSessionSwitchEnd(reg.endReason)?'正在切换会话':'ended'};
+   if(reg.ended&&isSessionSwitchEnd(reg.endReason))return {ready:false,reason:'正在切换会话'};
+   if(reg.ended)return {ready:false,reason:'ended',exit:await managedExit(directory,boundTerminalId,boundRunId)};
    if(pendingInteraction(directory,ctx.runId))return {ready:false,reason:'请先处理上面的审批或提问，处理完会自动发送；如果直接在对话里发新消息，上面的卡片可能会被取消'};
-   if(!ctx.terminalClient){
-    const {terminalId}=ctx;
-    let candidate;
-    {
-     let terminalClient=null;
-   if(!terminalClient){const c=new DaemonClient({url:localEndpoint(process.env.TERMINAL_CHAT_DAEMON_URL),clientId:'terminal-chat-delivery-'+terminalId,clientType:'cli',reconnect:{enabled:false}});try{await c.connect();terminalClient=c;}catch(e){await c.close();throw e;}}
-     candidate=terminalClient;
-    }
-    if(!currentRun()){await candidate.close();throw Error('STALE_SESSION');}
-    if(!ctx.terminalClient)ctx.terminalClient=candidate;
-    else{
-     await candidate.close();
-     if(!currentRun())throw Error('STALE_SESSION');
-    }
-   }
-   const {terminals}=await ctx.terminalClient.listTerminals();if(!currentRun())throw Error('STALE_SESSION');const present=terminals.some(t=>t.id===ctx.terminalId&&(!t.workspaceId||t.workspaceId===reg.workspaceId));
-   if(!present)return {ready:false,reason:'ended'};
-   const capture=await ctx.terminalClient.captureTerminal(ctx.terminalId,{stripAnsi:true});
+   const client=await ensureTerminalClient();
    if(!currentRun())throw Error('STALE_SESSION');
+   let connection=connectionEvidence.get(client);
+   if(!connection){connection={losses:0};connectionEvidence.set(client,connection);client.subscribeConnectionStatus?.(state=>{if(state.status!=='connected')connection.losses++;});}
+   const losses=connection.losses;
+   const {terminals}=await client.listTerminals();if(!currentRun())throw Error('STALE_SESSION');const present=terminals.some(t=>t.id===ctx.terminalId&&(!t.workspaceId||t.workspaceId===reg.workspaceId));
+   if(!present)return {ready:false,reason:'ended',exit:await managedExit(directory,boundTerminalId,boundRunId)};
+   const capture=await client.captureTerminal(ctx.terminalId,{stripAnsi:true});
+   if(!currentRun())throw Error('STALE_SESSION');
+   if(ctx.terminalClient!==client||connectionLost({client,connection,losses}))return {ready:false,reason:'no-capture'};
    // An inspect already awaiting RPCs can finish after paste. Keep the binding
    // fixed for the whole writing unit, including its latched loss evidence.
    if(ctx.delivery?.state.entries.some(e=>e.state==='writing'))return {ready:false,reason:'writing'};
-   let connection=connectionEvidence.get(ctx.terminalClient);
-   if(!connection){connection={losses:0};connectionEvidence.set(ctx.terminalClient,connection);ctx.terminalClient.subscribeConnectionStatus?.(state=>{if(state.status!=='connected')connection.losses++;});}
-   inputBinding={client:ctx.terminalClient,connection,losses:connection.losses,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,observedRegistration:ctx.registration};
+   inputBinding={client,connection,losses,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,observedRegistration:ctx.registration};
    return {...terminalState({lines:capture.lines,present}),lines:capture.lines,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,awaitingTranscript:!reg.userPromptSeen&&reg.sessions?.some(s=>s.sessionId===reg.sessionId&&s.transcriptPath===reg.transcriptPath&&s.awaitingTranscript&&!s.userPromptSeen)===true};
   },
   write:async(target,data)=>{if(!currentRun()||target!==ctx.terminalId)throw Error('终端写入绑定不符');ctx.terminalClient.sendTerminalInput(ctx.terminalId,{type:'input',data});}
@@ -635,7 +647,7 @@ function selectRun(ctx,binding){
  ctx.terminalId=terminalId;ctx.runId=runId;ctx.regFile=registrationPath(directory,terminalId,runId);ctx.boundOptions=effectiveOptions;
  return ctx;
 }
-async function deliverManagedNotice(ctx,binding,suffix=''){
+async function deliverManagedNotice(ctx,binding){
  if(ctx.retired)return false;
  const owner=ctx.managed;
  const event=managedNoticeEvent(binding);
@@ -644,16 +656,9 @@ async function deliverManagedNotice(ctx,binding,suffix=''){
  try{
   // Go through the transport callback, not a readiness buffer: an enqueued
   // update is not evidence of display. No ack is saved on a failed write.
-  await displayNotice(ctx,'managed-notice-'+event.id,event.text+suffix);
+  await displayNotice(ctx,'managed-notice-'+event.id,event.level,event.message);
   if(ctx.retired)return false;await owner.acknowledgeNotice(event.id,()=>!ctx.retired);return !ctx.retired;
  }finally{if(!ctx.retired)ctx.noticeInFlight.delete(event.id);}
-}
-function mcpCallLabel(row){
- if(row.rpcMethod==='initialize')return 'Paseo initialize';
- if(row.rpcMethod==='tools/list')return 'Paseo tools/list';
- try{const name=readMcpObservation(directory,row)?.toolName;if(validMcpToolName(name))return name;}
- catch(error){log('paseo-mcp-observation-read-error',{code:error.code??'INVALID_MCP_OBSERVATION'});}
- return row.rpcMethod==='tools/call'?'Paseo 工具（名称不可用）':'Paseo MCP 请求';
 }
 function announceMcpWait(ctx,action,row){
  if(!row&&ctx.managed?.sid&&ctx.runId){
@@ -664,8 +669,7 @@ function announceMcpWait(ctx,action,row){
  const id='mcp-wait-'+action+'-'+row.attemptId;
  if(ctx.mcpWaitNotices.has(id))return;
  ctx.mcpWaitNotices.add(id);
- const label=mcpCallLabel(row);
- text(ctx,id,action==='停止'? `终端正在停止本轮，Paseo 仍在等待 ${label} 返回并记下结果。请勿重复调用。`:`正在等待 ${label} 返回并结算，之后才能重启终端。请勿重复调用。`);
+ notice(ctx,'info',action==='停止'?'工具仍在运行，本轮正在停止。请等待结果，避免重复调用。':'工具仍在运行，终端需等待结果后才能重开。请稍候。',undefined,id);
 }
 async function showMcpTimeouts(ctx,{replay=false}={}){
  if(ctx.retired)return;
@@ -676,7 +680,7 @@ async function showMcpTimeouts(ctx,{replay=false}={}){
  for(const row of rows){
   if(ctx.retired)return;
   if(row.agentId!==owner.intent.agentId||row.channel!=='mcp'||row.phase!=='unknown'||row.errorCode!==MCP_UPSTREAM_TIMEOUT||ctx.mcpTimeoutNotices.has(row.attemptId))continue;
-  await displayNotice(ctx,'paseo-mcp-timeout-'+row.attemptId,`Paseo 调用 ${mcpCallLabel(row)} 于 ${row.startedAt} 发起。已超过等待上限，结果尚未确认。请在 Paseo 按工具和发起时间核对实际结果（如创建子任务，请检查父会话下的子任务）。核对前请勿重试。核对结果后如需重启终端或切换模式，请联系维护处理。`);
+  await displayNotice(ctx,'paseo-mcp-timeout-'+row.attemptId,'warning','工具等待超时，结果待确认。请到 Paseo 核对结果后再决定是否重试。');
   if(ctx.retired)return;ctx.mcpTimeoutNotices.add(row.attemptId);
  }
 }
@@ -830,10 +834,11 @@ async function readyManaged(ctx,restart=false,signal,explicit=false){
  throw Error('终端尚未就绪，请检查启动日志后重试');
 }
 let queue=Promise.resolve(),cancelEpoch=0,currentPrompt;
+let closeRequested=false;
 function showBlockedMode(ctx,error){
  update(ctx,{sessionUpdate:'config_option_update',configOptions:error.modeConfig.configOptions});
  update(ctx,{sessionUpdate:'current_mode_update',currentModeId:error.modeConfig.mode});
- text(ctx,'managed-mode-blocked-'+randomUUID(),error.message);
+ notice(ctx,'warning','工具结果待确认，权限模式未切换。请核对工具结果后再试。');
 }
 async function fastCancel(message){
  const ctx=currentSession;
@@ -1019,7 +1024,18 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
   replySteer(false,'桥接处理插入请求失败');
  }
 }
-async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
+async function archiveManagedSession(sid){
+ const managed=currentSession.managed;
+ if(!managed)throw Error('Managed archive unavailable');
+ managedPath(directory,sid);
+ const intent=await readJson(path.join(directory,'intents',sid+'.json'))??await readJson(path.join(directory,'intents-done',sid+'.json'));
+ if(!intent||intent.directClosed)return;
+ managed.sid=sid;
+ managed.intent=intent;
+ managed.runtime=await readJson(managedRuntime);
+ await managed.closeDirect();
+}
+async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
  let promptTask;
  if(ctx.retired)return;
  try{
@@ -1045,19 +1061,19 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
       if(ctx.managed.loadedBinding)await replayLoadHistory(ctx,ctx.managed.loadedBinding);
       if(ctx.retired)return;
       result(ctx,m.id,response);watchAfterLoad=true;
-      if(ctx.managed.unbound)text(ctx,'managed-unbound-'+randomUUID(),missingRecoveryNotice);
+      if(ctx.managed.unbound)notice(ctx,'error','缺少恢复信息，无法接回终端。请打开新对话。');
      }
      resumeGuard.loaded(ctx.sessionId);
     }finally{if(!ctx.retired)ctx.managedOpening=false;}
     if(watchAfterLoad)watchManaged(ctx);
    }
-   else if(m.method==='session/close'&&ctx.managed?.directMcp&&p.sessionId===ctx.sessionId){allowHostWait();await ctx.managed.closeDirect();ctx=promptRun(ctx);result(ctx,m.id,{});}
+   else if(m.method==='session/close'&&ctx.managed?.directMcp&&p.sessionId===ctx.sessionId){allowHostWait();await ctx.managed.closeDirect();ctx=promptRun(ctx);ctx.activity?.terminalEnded({kind:'user_closed'});result(ctx,m.id,{});}
    else if(ctx.managed?.historyGuard){
     if(!['session/set_config_option','session/set_mode'].includes(m.method)||p.sessionId!==ctx.sessionId)throw ctx.managed.historyGuard;
     result(ctx,m.id,ctx.managed.confirmHistoryOption(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId));
    }
    else if(ctx.managed&&['session/set_config_option','session/set_mode'].includes(m.method)){
-    try{allowHostWait();const {notice,...response}=await ctx.managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);ctx=promptRun(ctx);result(ctx,m.id,response);if(notice)text(ctx,'managed-options-'+randomUUID(),notice);}
+    try{allowHostWait();const {notice,...response}=await ctx.managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);ctx=promptRun(ctx);result(ctx,m.id,response);if(notice)emitUpdate(ctx,noticeUpdate('info',notice));}
     catch(error){
      if(error.modeConfig)showBlockedMode(ctx,error);
      throw error;
@@ -1065,7 +1081,6 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
    }
    else if(m.method==='session/prompt'){
     allowHostWait();
-    if(receivedCancelEpoch!==cancelEpoch){result(ctx,m.id,{stopReason:'cancelled'});return;}
     ctx.nativeTextPromptId=(p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n').trim()?m.id:null;
     promptTask={id:m.id,controller:new AbortController()};currentPrompt=promptTask;const signal=promptTask.controller.signal;throwIfCancelled(signal);
     const body=parseMessage((p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n')).body;
@@ -1074,14 +1089,14 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
     throwIfCancelled(signal);ctx=promptRun(ctx);
     const hiddenManaged=!!ctx.managed&&ctx.managed.runtime.hiddenTerminal!==false&&currentBinding?.terminalVisible!==true;
     const settingsRoute=routeCommand(body,{managed:hiddenManaged});
-    if(settingsRoute){clearTimeout(ctx.activity?.cancelTimer);if(ctx.activity)ctx.activity.cancelTimer=null;const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,ctx.managed);ctx=promptRun(ctx);if(options)update(ctx,{sessionUpdate:'config_option_update',configOptions:options});text(ctx,'settings-command-'+randomUUID(),notice);result(ctx,m.id,{stopReason:'end_turn'});return;}
-    if(resumeGuard.intercept(p.sessionId,body)){text(ctx,'managed-resume-'+randomUUID(),resumeNotice);result(ctx,m.id,{stopReason:'end_turn'});return;}
+    if(settingsRoute){clearTimeout(ctx.activity?.cancelTimer);if(ctx.activity)ctx.activity.cancelTimer=null;const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,ctx.managed);ctx=promptRun(ctx);if(options)update(ctx,{sessionUpdate:'config_option_update',configOptions:options});emitUpdate(ctx,noticeUpdate(settingsRoute.destination==='resume'||settingsRoute.destination==='menu'?'warning':'info',notice));result(ctx,m.id,{stopReason:'end_turn'});return;}
+    if(resumeGuard.intercept(p.sessionId,body)){failPrompt(ctx,m.id,'恢复命令未送出。请继续在当前对话发送消息。');return;}
     if(ctx.managed&&body.trim()==='/restart-terminal'){
-     if(ctx.managed.unbound){text(ctx,'managed-unbound-'+randomUUID(),missingRecoveryNotice);result(ctx,m.id,{stopReason:'end_turn'});return;}
-     let restarted;try{({ctx,b:restarted}=await readyManaged(ctx,true,signal,true));}catch(e){ctx=promptRun(ctx);throwIfCancelled(signal);const failed=await ctx.managed.binding({isCurrent});throwIfCancelled(signal);ctx=promptRun(ctx);if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;await deliverManagedNotice(ctx,failed);result(ctx,m.id,{stopReason:'end_turn'});return;}
-     throwIfCancelled(signal);if(!await deliverManagedNotice(ctx,restarted,'\n终端 Claude 已就绪'))text(ctx,'managed-restart-'+randomUUID(),'终端 Claude 已就绪');result(ctx,m.id,{stopReason:'end_turn'});return;
+     if(ctx.managed.unbound){failPrompt(ctx,m.id,'缺少恢复信息，无法重开终端。请打开新对话。');return;}
+     let restarted;try{({ctx,b:restarted}=await readyManaged(ctx,true,signal,true));}catch(e){ctx=promptRun(ctx);throwIfCancelled(signal);const failed=await ctx.managed.binding({isCurrent});throwIfCancelled(signal);ctx=promptRun(ctx);if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;failPrompt(ctx,m.id,'终端未按时关闭，重开失败。请检查终端后再重试。');return;}
+     throwIfCancelled(signal);if(!await deliverManagedNotice(ctx,restarted))notice(ctx,'info','终端 Claude 已就绪。可以继续发送消息。');result(ctx,m.id,{stopReason:'end_turn'});return;
     }
-    if(ctx.managed?.unbound){text(ctx,'managed-unbound-'+randomUUID(),missingRecoveryNotice);result(ctx,m.id,{stopReason:'end_turn'});return;}
+    if(ctx.managed?.unbound){failPrompt(ctx,m.id,'缺少恢复信息，消息未送出。请打开新对话。');return;}
     if(ctx.managed)({ctx}=await readyManaged(ctx,false,signal));
     const pendingOptions=ctx.managed&&await ctx.managed.hasPendingOptions();ctx=promptRun(ctx);
     const blockedMode=pendingOptions&&await ctx.managed.discardBlockedMode();ctx=promptRun(ctx);
@@ -1099,22 +1114,19 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
       await pauseControl(100,signal);
       if(ctx.retired)return;
      }
-     throwIfCancelled(signal);const prior=(await ctx.managed.binding({isCurrent}))?.effectiveOptions??{};
-     ctx=promptRun(ctx);
-     const labels={effort:'思考强度',model:'模型',mode:'权限模式'},changed=Object.keys(labels).filter(k=>prior[k]!==ctx.managed.options[k]).map(k=>labels[k]+' '+ctx.managed.options[k]);
-     try{({ctx}=await readyManaged(ctx,true,signal));text(ctx,'options-restarted-'+randomUUID(),'已按新的'+changed.join('、')+' 重启终端');}
+     throwIfCancelled(signal);
+     try{({ctx}=await readyManaged(ctx,true,signal));notice(ctx,'info','终端已按新设置重开。消息将继续发送。');}
      catch(e){
       ctx=promptRun(ctx);throwIfCancelled(signal);
       const blocked=e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&await ctx.managed.discardBlockedMode();ctx=promptRun(ctx);
       if(blocked)showBlockedMode(ctx,blocked);
       else{
        if(e.code==='OPTIONS_RESTART_CANCELLED'){const b=await ctx.managed.binding({isCurrent});throwIfCancelled(signal);ctx=promptRun(ctx);update(ctx,{sessionUpdate:'config_option_update',configOptions:configOptions(ctx.managed.options)});update(ctx,{sessionUpdate:'current_mode_update',currentModeId:ctx.managed.options.mode});await deliverManagedNotice(ctx,b);}
-       else text(ctx,'options-restart-failed-'+randomUUID(),'按新选项重启失败：'+e.message+'。消息尚未送出；可以用 /restart-terminal 重试，成功后请重新发送消息。');
-       result(ctx,m.id,{stopReason:'end_turn'});return;
+       failPrompt(ctx,m.id,'按新设置重开失败，消息未送出。请用 /restart-terminal 重开后再发。');return;
       }
      }
     }
-    throwIfCancelled(signal);if(!ctx.delivery){emitUpdate(ctx,{sessionUpdate:'agent_message_chunk',messageId:'unbound-'+randomUUID(),content:{type:'text',text:'这个对话没有绑定终端'}});result(ctx,m.id,{stopReason:'end_turn'});}
+    throwIfCancelled(signal);if(!ctx.delivery){failPrompt(ctx,m.id,'当前对话未连接终端，消息未送出。请打开新对话。');}
     else{
      let attachmentPaths=[];
      if(p.prompt?.some(b=>b.type==='image')){
@@ -1124,9 +1136,9 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
        if(raw.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/).length!==1)throw Error('多来源批量消息的图片归属不明确，请分开发送');
        const images=await saveImages({agentId:ctx.boundAgentId,messageKey:p.messageId,blocks:p.prompt},{root:path.join(directory,'attachments')});
        ctx=promptRun(ctx);attachmentPaths=images.paths;
-       for(const rejected of images.rejected)text(ctx,'image-rejected-'+randomUUID(),`第 ${p.prompt.slice(0,rejected.index+1).filter(b=>b.type==='image').length} 张图片未接收：${rejected.reason}`);
-       if(!attachmentPaths.length&&!body.trim()){result(ctx,m.id,{stopReason:'end_turn'});return;}
-      }catch(error){ctx=promptRun(ctx);text(ctx,'image-error-'+randomUUID(),'图片未发送：'+error.message);result(ctx,m.id,{stopReason:'end_turn'});return;}
+       if(!attachmentPaths.length&&!body.trim()){failPrompt(ctx,m.id,'图片无法接收，消息未送出。请重新添加图片后再发。');return;}
+       if(images.rejected.length)notice(ctx,'warning','部分图片无法接收，其余内容将继续发送。请检查附件后再补发。');
+      }catch(error){ctx=promptRun(ctx);log('image-save-error',{error:String(error)});failPrompt(ctx,m.id,'图片无法保存，消息未送出。请重新添加图片后再发。');return;}
      }
      if(m.id!==undefined&&directory&&process.env.TERMINAL_CHAT_HOT_STATE_ROOT){
       const created=await processCreated(process.pid,log);
@@ -1139,7 +1151,7 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
       ctx=promptRun(ctx);
       if(fatalExit||transportClosed||ctx.requests.byId.get(m.id)!==m)return;
      }
-     throwIfCancelled(signal);if(ctx.retired)return;const notice=forwardNotice(body);if(notice)text(ctx,'command-forward-'+randomUUID(),notice);const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);const turnId=typeof p.turnId==='string'&&p.turnId?p.turnId:(typeof p.messageId==='string'&&p.messageId?'acp:'+p.messageId:String(m.id));ctx.activity.open(m.id,entries,turnId);holdAnswer(ctx,m);
+     throwIfCancelled(signal);if(ctx.retired)return;const notice=forwardNotice(body);if(notice)emitUpdate(ctx,noticeUpdate('info',notice));const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);const turnId=typeof p.turnId==='string'&&p.turnId?p.turnId:(typeof p.messageId==='string'&&p.messageId?'acp:'+p.messageId:String(m.id));ctx.activity.open(m.id,entries,turnId);holdAnswer(ctx,m);
     }
    }
    else if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Unsupported ACP method'}});
@@ -1152,7 +1164,15 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
     if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:code==='NATIVE_RUN_SEND_UNRESOLVED'?'工具调用结果未确认':code,data:{code}}});
     return;
    }
-   if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(ctx,m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text(ctx,'managed-missing-'+randomUUID(),missingRecoveryNotice);result(ctx,m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text(ctx,'managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(ctx,m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}
+   if(promptTask?.controller.signal.aborted){if(m.id!==undefined)result(ctx,m.id,{stopReason:'cancelled'});return;}
+   log('error',{error:String(e),code:e.code});
+   if(m.method==='session/prompt'){
+    const message=e.message===missingRecoveryNotice?'缺少恢复信息，消息未送出。请打开新对话。':
+     e.code==='NATIVE_RUN_SEND_UNRESOLVED'?'上一次操作结果待确认，本条消息未送出。请核对后再发。':
+     '终端处理消息时出错。请检查终端和对话记录后再决定是否重发。';
+    failPrompt(ctx,m.id,message);
+   }else if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});
+  }
   finally{
    if(promptRun(ctx).requests.held?.get(m.id)?.request!==m)finishForeground(m);
    if(promptTask)try{ctx=promptRun(ctx);if(!ctx.retired)await ctx.managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}
@@ -1160,8 +1180,12 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
   }
 }
 if(process.argv.includes('--terminal-chat-read-catalog'))result(currentSession,'catalog',providerCatalog());
+else if(process.argv.includes('--terminal-chat-archive')){
+ try{await archiveManagedSession(process.argv[process.argv.indexOf('--terminal-chat-archive')+1]);}
+ catch(error){log('archive-error',{error:String(error)});process.exitCode=1;}
+}
 else readline.createInterface({input:process.stdin}).on('line',line=>{
- try{const reply=JSON.parse(line);if(reply.method==='_terminal_chat/detach'){detached=true;return;}if(reply.method==='session/cancel'){acceptCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
+ try{const reply=JSON.parse(line);if(reply.method==='_terminal_chat/detach'){detached=true;return;}if(reply.method==='_terminal_chat/close'){closeRequested=true;return;}if(reply.method==='session/close'&&reply.params?.sessionId===currentSession.sessionId)closeRequested=true;if(reply.method==='session/cancel'){acceptCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
  const receivedCancelEpoch=cancelEpoch;
  const receivedMono=typeof performance==='object'&&typeof performance?.now==='function'?performance.now():Date.now();
  queue=queue.then(async()=>{
@@ -1197,7 +1221,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
  await queue;await settleAcceptedRequests();
  const {managed,activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
  let closeCode=0;
- try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
+ if(closeRequested)try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
  await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();
  if(fatalExit)return;
  enableProcessLog(currentSession);

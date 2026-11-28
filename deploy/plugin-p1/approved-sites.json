@@ -110,5 +110,13 @@
     "reason": "KEY_INPUT_CAPABILITY",
     "fingerprint": "d1ad574cdc1ef1a7a01073af37759b08a17f58912059b84a5a4fa97a99b3e930",
     "source": "第二期 U2 裁定 1：原有 child.stdin.write 写入 ACP 帧，仅增加 U+2028/U+2029 转义"
+  },
+  {
+    "rule": "A2",
+    "file": "stage/terminal-chat/bridge.mjs",
+    "line": 546,
+    "reason": "PRIVATE_HOST_CALL",
+    "fingerprint": "96c65de52cc94be75ded91979d1058e645403cd7a9b5b1bdabdbbab6af12038f",
+    "source": "P6a R1：原投递客户端使用同一本机 URL 和既有 SDK，仅允许断连后重建同一受管终端的连接。"
   }
 ]

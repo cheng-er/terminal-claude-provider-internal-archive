@@ -3,12 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
 import {negotiateProviderCapabilities, PROVIDER_PROTOCOL_VERSION} from '@getpaseo/plugin/server/provider';
-import type {ProviderCatalogOptions, ProviderConnection, ProviderConnectRequest, ProviderEvent, ProviderStatus, ProviderStatusRequest} from '@getpaseo/plugin/server/provider';
+import type {ProviderCatalogOptions, ProviderConnection, ProviderConnectRequest, ProviderEvent, ProviderInput, ProviderStatus, ProviderStatusRequest} from '@getpaseo/plugin/server/provider';
+import type {AcpTransformer} from '@getpaseo/plugin/server/acp';
 import {registerHostSettings} from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
-import {bridgeConnector, readProviderCatalog} from './server/transport.mjs';
+import {archiveProviderSession, bridgeConnector, readProviderCatalog} from './server/transport.mjs';
 import {bridgeLaunch} from './server/bridge-launch.mjs';
+import {noticeTransformer} from './server/notice-transformer.mjs';
+import {toolDetailTransformer} from './server/tool-detail-transformer.mjs';
 import {ApprovalCards, approvalConnector} from './server/approval.mjs';
 import {SteerSession, steerConnector} from './server/steer.mjs';
 import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
@@ -138,7 +141,12 @@ export default function contribute(server) {
     const result=await closePhase(()=>connector.forceShutdown(true),PLUGIN_SHUTDOWN_MS,deadline);
     if(result!=='done')emitDiagnostic('PROBE_FAILED');
   }
-  registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
+  const hostSettings = registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
+  async function idleCloseTerminal(){
+    const read=await hostSettings.settings.read();
+    return read.status==='ready' && (read.values as Record<string, unknown>)?.idleCloseTerminal===true;
+  }
+  const archiving = new Map<string, Promise<void>>();
   registerSessionsReadModel(server, resolveTrustedRuntime);
   registerSessionsActions(server, resolveTrustedRuntime);
   registerCleanupReadingsAndActions(server, resolveTrustedRuntime);
@@ -189,13 +197,15 @@ export default function contribute(server) {
       const launch = request.launch;
       if (!launch) throw Error('Terminal Claude launch is unavailable');
       let receive = () => {};
-      const options = {
-        id: 'terminal-claude', label: '终端 Claude', command: ['node'],
-        transformers: [{notification(notification, context) {
+      const turnTransformer: AcpTransformer = {notification(notification, context) {
           if (notification.method === '_terminal_chat/turn') {
             receive({...notification.params, sessionId: context.sessionId});
           }
-        }}],
+          return null;
+      }};
+      const options = {
+        id: 'terminal-claude', label: '终端 Claude', command: ['node'],
+        transformers: [turnTransformer, noticeTransformer(), toolDetailTransformer()],
       };
       const listeners = new Set();
       const sessions = new Map();
@@ -204,13 +214,54 @@ export default function contribute(server) {
       const emit = event => listeners.forEach(listener => listener(event));
       let catalog: Promise<ProviderConnection> | undefined;
       let unsubscribeCatalog: (() => void) | undefined;
+      async function detachSession(session:NonNullable<ReturnType<typeof sessions.get>>){
+        session.steer.close();session.approvals.close();
+        const detached=await closePhase(()=>session.connector.shutdown(true),CLOSE_TOTAL_MS,Date.now()+CLOSE_TOTAL_MS);
+        if(detached!=='done')throw Error('Terminal detach unavailable');
+        session.unsubscribe();session.release();
+        emit({type:'session.closed',sessionId:session.sessionId});
+      }
       const aggregate = {
         version: PROVIDER_PROTOCOL_VERSION,
         capabilities: negotiateProviderCapabilities(request.capabilities,
-          ['prompt.message','prompt.command','prompt.image','prompt.steer','session.configure','session.persistence','permission']),
+          ['prompt.message','prompt.command','prompt.image','prompt.steer','session.configure','session.persistence','permission','session.can_stop_runtime','session.archive']),
         onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
-        async send(input) {
+        async send(input:ProviderInput) {
           if(closed||stopping)throw Error('Provider closed');
+          if(input.type==='session.can_stop_runtime'){
+            const session=sessions.get(input.sessionId);
+            const closeTerminal=await idleCloseTerminal();
+            const canStop=!session||(!session.closing.running&&!session.steer.hasActiveTurn()&&!session.approvals.pending.size&&!session.promptInFlight);
+            if(session)session.idleCanStopAt=canStop&&!closeTerminal?Date.now():undefined;
+            emit({type:'session.can_stop_runtime',requestId:input.requestId,sessionId:input.sessionId,canStop});
+            return;
+          }
+          if(input.type==='session.archive'){
+            const {requestId,persistence}=input;
+            const nativeId=(persistence.data as {sessionId?:unknown}|null)?.sessionId;
+            if(persistence.version!==1||typeof nativeId!=='string'||!/^terminal-[a-zA-Z0-9-]+$/.test(nativeId)){
+              emit({type:'request.failed',requestId,error:{message:'无法读取会话恢复信息'}});
+              return;
+            }
+            let operation=archiving.get(nativeId);
+            if(!operation){
+              operation=(async()=>{
+                const trusted=resolveTrustedRuntime();
+                if(!trusted)throw Error('Trusted runtime unavailable');
+                const attached=[...sessions.values()].find(session=>session.nativeId===nativeId);
+                if(attached?.closing.running)await attached.closing.running;
+                const currentLaunch=bridgeLaunch(launch,trusted);
+                await archiveProviderSession({...currentLaunch,env:{...currentLaunch.env,
+                  TERMINAL_CHAT_RUNTIME:trusted.runtimeFile,TERMINAL_CHAT_REGISTRY:trusted.registry}},nativeId);
+                if(attached&&sessions.get(attached.sessionId)===attached)await detachSession(attached);
+              })();
+              archiving.set(nativeId,operation);
+            }
+            try{await operation;emit({type:'request.completed',requestId});}
+            catch{emit({type:'request.failed',requestId,error:{message:'终端归档未完成，请重试'}});}
+            finally{if(archiving.get(nativeId)===operation)archiving.delete(nativeId);}
+            return;
+          }
           if(input.type==='session.open' && input.config.toolPolicy !== undefined){
             emit({type:'request.failed',requestId:input.requestId,error:{code:'TOOL_POLICY_UNSUPPORTED',message:'当前终端 Claude 不支持工具预授权策略，请移除该策略后重试。'}});
             return;
@@ -237,6 +288,12 @@ export default function contribute(server) {
             closeFailed();return;
           }
           if (input.type === 'session.open' || !('sessionId' in input)) {
+            if(input.type==='session.open'){
+              const nativeId=(input.persistence?.data as {sessionId?:unknown}|null)?.sessionId;
+              if(typeof nativeId==='string')await archiving.get(nativeId)?.catch(()=>{});
+              const detaching=sessions.get(input.sessionId);
+              if(detaching?.idleDetaching)await detaching.closing.running;
+            }
             const trusted = resolveTrustedRuntime();
             if (!trusted) {
               if (input.type === 'catalog') {
@@ -289,8 +346,15 @@ export default function contribute(server) {
             const openRequestId=input.requestId;
             let capabilityProbe=true;
             let hostRejection: string | undefined;
+            const openSessionId=input.sessionId;
             const connector = steerConnector(approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
-              binding,{onHostRejection:(message:string)=>{hostRejection=message;},onHostQualification:rememberQualification,isCapabilityProbe:()=>capabilityProbe}), approvals), steer);
+              binding,{onHostRejection:(message:string)=>{hostRejection=message;},onHostQualification:rememberQualification,isCapabilityProbe:()=>capabilityProbe,
+                onTransportLost:()=>{
+                  const lost=sessions.get(openSessionId);
+                  if(lost?.binding!==binding||lost.closing.running)return;
+                  lost.release();
+                  emit({type:'session.closed',sessionId:openSessionId});
+                }}), approvals), steer);
             opening.add(connector);
             let connection:ProviderConnection;
             try{connection=await runAcpProvider({...sessionOptions, connector}).connect({...trustedRequest, capabilities: aggregate.capabilities});}
@@ -304,8 +368,12 @@ export default function contribute(server) {
                 return;
               }
               if(event.type==='session.opened'){
+                const opened=sessions.get(event.sessionId);
+                if(opened)opened.nativeId=(event.persistence?.data as {sessionId?:unknown}|null)?.sessionId;
                 const allowed=event.capabilities.filter((cap:string)=>aggregate.capabilities.includes(cap));
-                if(aggregate.capabilities.includes('prompt.steer') && !allowed.includes('prompt.steer'))allowed.push('prompt.steer');
+                for(const cap of ['prompt.steer','session.can_stop_runtime','session.archive']){
+                  if(aggregate.capabilities.includes(cap) && !allowed.includes(cap))allowed.push(cap);
+                }
                 event={...event,capabilities:allowed};
               }
               if(closing.requestId&&(event.type==='session.closed'||'requestId' in event&&event.requestId===closing.requestId)){
@@ -318,12 +386,16 @@ export default function contribute(server) {
             if(closingSessions.has(input.sessionId)){unsubscribe();await connection.close();closeFailed();return;}
             const sessionId=input.sessionId;
             const release=()=>{sessions.delete(sessionId);closingSessions.delete(sessionId);};
-            sessions.set(sessionId, {binding, connection, unsubscribe, connector, closing, approvals, steer, release});
+            sessions.set(sessionId, {sessionId,binding, connection, unsubscribe, connector, closing, approvals, steer, release,promptInFlight:0});
             await connection.send(input);
             return;
           }
           const session = pending || sessions.get(input.sessionId);
-          if (!session) throw Error('Unknown terminal session');
+          if (!session) {
+            if(input.type==='session.close'){emit({type:'request.completed',requestId:input.requestId});return;}
+            if(input.type==='session.prompt')emit({type:'session.closed',sessionId:input.sessionId});
+            throw Error('Unknown terminal session');
+          }
           if (input.type === 'session.permission') {
             await session.approvals.answer(input);
             return;
@@ -339,6 +411,20 @@ export default function contribute(server) {
               }
               return;
             }
+            if(session.idleCanStopAt!==undefined&&!await idleCloseTerminal()&&Date.now()-session.idleCanStopAt<=3000&&
+               !session.steer.hasActiveTurn()&&!session.approvals.pending.size&&!session.promptInFlight&&!archiving.has(session.nativeId)){
+              if(closing.running)return aggregate.send(input);
+              session.idleCanStopAt=undefined;
+              session.idleDetaching=true;
+              closing.requestId=input.requestId;
+              closing.running=(async()=>{
+                try{await detachSession(session);}catch{return closeFailed('bridge');}
+                emit({type:'request.completed',requestId:input.requestId});
+              })();
+              try{await closing.running;}finally{closing.running=undefined;session.idleDetaching=false;}
+              return;
+            }
+            if(closing.running)return aggregate.send(input);
             closingSessions.set(input.sessionId,session);
             session.steer.close(null, '会话正在关闭，无法插入消息');
             closing.requestId=input.requestId;
@@ -381,10 +467,13 @@ export default function contribute(server) {
             return;
           }
           if (input.type === 'session.prompt') {
+            session.idleCanStopAt=undefined;
             if (input.prompt.delivery === 'steer') {
               await session.steer.submit(input);
             } else {
-              await session.binding.admit(input.prompt.clientMessageId, () => session.connection.send(input));
+              session.promptInFlight++;
+              try{await session.binding.admit(input.prompt.clientMessageId, () => session.connection.send(input));}
+              finally{session.promptInFlight--;}
             }
           } else {
             await session.connection.send(input);

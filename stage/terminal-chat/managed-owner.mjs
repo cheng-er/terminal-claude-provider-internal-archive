@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';import path from 'node:path';import {randomUUI
 import {identifiesManagedSession,hasRebuildTrace,verifiedMaintenanceRun,atomicJson,registrationPath,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
 import {action} from './managed-contract.mjs';
 import {DeliveryQueue,terminalState} from './delivery.mjs';
-import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
+import {archived,beginArchive,withTerminalLease} from './terminal-lease.mjs';
 import {recoveryLease,bookkeepingLease,runChangeLease,assertNativeRunBookkeepingAllowed,inflightMcpReceipts,nativeRunChangeBlocked,readRecoveryAccess,missingRecoveryNotice} from './recovery-access.mjs';
 import {cleanupInteractions} from './interactions.mjs';
 import {buildLaunchSpec,launchArguments} from './launch-spec.mjs';
@@ -18,6 +18,14 @@ import {directLaunchArgs,directProgram,removeDirectKey,requestDirectExit} from '
 import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 export const managedPath=(dir,sid)=>{if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid))throw Error('Invalid managed session');return path.join(dir,'managed',sid+'.json');};
 export async function readJson(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
+export async function managedExit(directory,terminalId,runId){
+ if(archived(directory,terminalId,runId))return {kind:'user_closed'};
+ const receipt=await readJson(path.join(directory,'launch',runId+'.exit.json'));
+ if(receipt?.runId===runId&&(Number.isInteger(receipt.code)||typeof receipt.signal==='string')){
+  return {kind:'process_exited',code:receipt.code,signal:receipt.signal};
+ }
+ return {kind:'worker_lost'};
+}
 export const STOP_RETRY_LIMIT=3,STOP_RETRY_MS=1000,STOP_DRAIN_MS=15000;
 export {MCP_STOP_WAIT_LIMIT_MS};
 const INTENT_ARCHIVE_RETRY_MS=1000,INTENT_ARCHIVE_RETRY_MAX_MS=30000;

@@ -8,7 +8,7 @@ import vm from 'node:vm';
 const filename = path.resolve('stage/terminal-chat/bridge.mjs');
 const source = fs.readFileSync(filename, 'utf8').replaceAll('\r\n','\n');
 const from = source.indexOf('function cursorSnapshot(');
-const to = source.indexOf(' // I5:', from);
+const to = source.indexOf(' const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER', from);
 assert.ok(from >= 0 && to > from);
 const code = source.slice(source.indexOf('function registrationSessions('),to) + '\n}\nbind(ctx,ctx.sessionId)';
 const fixture = state => ({

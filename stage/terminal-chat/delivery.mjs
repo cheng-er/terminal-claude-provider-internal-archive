@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {archived,withTerminalLease} from './terminal-lease.mjs';
 import {routeCommand,commandNotice,PARAMETER_FORMS} from './commands.mjs';
 import {compactionTitle} from './local-command.mjs';
+import {noticeUpdate} from './server/notice-transformer.mjs';
 import {cleanPromptBody,echoNeedle,pasteEchoSeen,TEXT_VERSION} from './prompt-text.mjs';
 import {buildPromptText} from './attachments.mjs';
 import {deliveryReceiptRank,EXACT_RECEIPT,isEnqueueReceipt,transcriptReceipt} from './delivery-receipt.mjs';
@@ -125,7 +126,7 @@ const terminalStateName=e=>['delivered','expired','cancelled','unverified'].incl
 const label=e=>e.state==='cancelled'&&e.reason==='Claude 已退出'?'Claude 已退出':e.state==='verifying'&&e.claudeQueuedAt!==undefined?'已排队，Claude 这一轮结束后处理':({queued:'排队中',writing:'写入中',verifying:'已写入，等核实',delivered:'已送达',expired:'作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const progressLabel=e=>({queued:'排队',writing:'送入中',verifying:'送入中',delivered:'已送达',expired:'已作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const preview=e=>Array.from(String(e?.display??e?.body??'').replace(/\s+/g,' ').trim()).slice(0,20).join('');
-const slim=e=>({id:e.id,display:e.display,body:e.body,textVersion:e.textVersion,echoMissing:e.echoMissing,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,receiptPolicy:e.receiptPolicy,receiptVisible:e.receiptVisible,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
+const slim=e=>({id:e.id,display:e.display,body:e.body,textVersion:e.textVersion,echoMissing:e.echoMissing,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,startOffset:e.startOffset,attemptAt:e.attemptAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,receiptPolicy:e.receiptPolicy,receiptVisible:e.receiptVisible,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
 // B3i evidence only: no controller head exists yet. Missing, inconsistent or
 // unreadable evidence is unknown and cannot authorize deletion.
 export function deliveryDeletionEligible(directory,runId){
@@ -174,10 +175,12 @@ export function cleanupDeliveryFiles(directory,{runId,olderThanMs}={}){
  return removed;
 }
 export class DeliveryQueue{
- constructor({directory,terminalId,runId,managed=false,inspect,echo,write,emit,inputInvalidated=()=>false,log=()=>{},now=Date.now,verifyMs=20000,pollMs=1000,pause=ms=>new Promise(r=>setTimeout(r,ms)),retainMs=7*24*3600*1000,retainCount=500,archiveCount=2000,lifecycle=false}){
+ constructor({directory,terminalId,runId,managed=false,inspect,echo,write,emit,inputInvalidated=()=>false,watchWriteConnection,log=()=>{},now=Date.now,verifyMs=20000,pollMs=1000,pause=ms=>new Promise(r=>setTimeout(r,ms)),retainMs=7*24*3600*1000,retainCount=500,archiveCount=2000,lifecycle=false}){
   this.lifecycle=lifecycle;
   this.managed=managed;
   Object.assign(this,{directory,terminalId,runId,inspect,echo,write,emit,inputInvalidated,log,now,verifyMs,pollMs,pause,retainMs,retainCount,archiveCount});
+  this.watchWriteConnection=watchWriteConnection;
+  this.writeConnections=new WeakMap();
   this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;this.receiptTimers=new Map();this.queuedChecks=new Map();this.endedChecks=new Map();
   try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
   catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
@@ -253,7 +256,7 @@ export class DeliveryQueue{
  }
  card(e,opts={}){this.render(e,opts);this.save();}
  refreshProgress(id){for(const owner of this.state.entries)if(!owner.cardClosed&&owner.progressFor?.includes(id))this.card(owner);}
- replayEntry(e){if(e.receiptPolicy==='defer-text-v1'&&!e.cardSnapshot&&this.render(e,{silent:true})){if(this.archived.includes(e))this.saveArchive();else this.save();}if(!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())&&(e.compactionIncomplete&&!compactionStarted(e)||e.cardClosed&&e.cardSnapshot?.status==='in_progress')){if(compactionStarted(e))e.compactionIncomplete=true;else delete e.compactionIncomplete;this.render(e,{force:true,silent:true});if(this.archived.includes(e))this.saveArchive();else this.save();}this.emit({sessionUpdate:'user_message_chunk',messageId:e.id,content:{type:'text',text:e.display}});this.emit({sessionUpdate:'agent_message_chunk',messageId:'flush-delivery-'+e.id,content:{type:'text',text:''}});if(e.cardSnapshot)this.emit(e.cardSnapshot);}
+ replayEntry(e){if(e.receiptPolicy==='defer-text-v1'&&!e.cardSnapshot&&this.render(e,{silent:true})){if(this.archived.includes(e))this.saveArchive();else this.save();}if(!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())&&(e.compactionIncomplete&&!compactionStarted(e)||e.cardClosed&&e.cardSnapshot?.status==='in_progress')){if(compactionStarted(e))e.compactionIncomplete=true;else delete e.compactionIncomplete;this.render(e,{force:true,silent:true});if(this.archived.includes(e))this.saveArchive();else this.save();}this.emit({sessionUpdate:'user_message_chunk',messageId:e.id,content:{type:'text',text:e.display}});if(e.cardSnapshot)this.emit(e.cardSnapshot);}
  replay({onlyUnmatched=false}={}){for(const e of this.allEntries()){if(onlyUnmatched&&e.recordId&&this.state.recordMap[e.recordId]===e.id)continue;this.replayEntry(e);}}
  freezeWritten(ids){for(const e of this.state.entries.filter(e=>ids.includes(e.id)&&!e.cardClosed&&(['writing','verifying'].includes(e.state)||e.state==='delivered'&&!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())))){if(!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim()))e.compactionIncomplete=true;e.cardClosed=true;this.card(e,{force:true,title:'已写入终端，结果见对话记录',status:'completed'});}this.save();}
  closeCards(ids){for(const e of this.state.entries.filter(e=>ids.includes(e.id)&&!e.cardClosed)){if(compactionStarted(e)&&!e.compactionTitle&&/^\/compact(?:\s|$)/.test(e.body?.trim())){e.compactionIncomplete=true;e.cardClosed=true;this.render(e,{force:true});continue;}if(e.state==='queued')this.settle(e,'cancelled');else if(['writing','verifying'].includes(e.state)){e.cardClosed=true;this.card(e,{force:true,title:'已写入终端，结果见对话记录',status:'completed'});}e.cardClosed=true;}this.save();}
@@ -280,7 +283,10 @@ export class DeliveryQueue{
   const result=[];
   for(const [i,part]of parts.entries()){
    const parsed=parseMessage(part),id=parts.length===1?(messageId??randomUUID()):(part.match(/message-id="([^"]+)"/)?.[1]??messageId+'-'+i);
-   const old=this.findEntry(id);if(old){this.card(old);result.push(old);continue;}
+   const old=this.findEntry(id);
+   const retry=old?.state==='cancelled'&&old.startOffset===undefined&&old.attemptAt===undefined&&
+    old.recordId===undefined&&old.reason!=='Claude 已退出';
+   if(old&&!retry){this.card(old);result.push(old);continue;}
    const cfg=runtime(this.directory),rate=this.state.rate,now=this.now();
    if(parsed.human){rate.pausedUntil=0;rate.events=[];}
    if(rate.pausedUntil&&rate.pausedUntil<=now){rate.pausedUntil=0;rate.events=[];}
@@ -294,12 +300,16 @@ export class DeliveryQueue{
    else if(!e.body.trim()||(!parsed.human&&!part.trim())){e.state='expired';e.reason='没有可发送的文字';}
    else if(!parsed.human&&cfg.agentMessages==='block'){e.state='expired';e.reason='智能体消息已关闭';}
    else if(!parsed.human){
-    if(!rate.pausedUntil&&(rate.events.filter(x=>x.source===e.source&&now-x.at<cfg.sourceWindowMs).length>=cfg.sourceLimit||rate.events.length>=cfg.conversationLimit)){rate.pausedUntil=now+cfg.pauseMs;this.emit({sessionUpdate:'agent_message_chunk',messageId:'rate-'+e.id,content:{type:'text',text:'频率保护：已暂停转发非真人消息，真人发消息或 30 分钟后恢复'}});}
+    if(!rate.pausedUntil&&(rate.events.filter(x=>x.source===e.source&&now-x.at<cfg.sourceWindowMs).length>=cfg.sourceLimit||rate.events.length>=cfg.conversationLimit)){rate.pausedUntil=now+cfg.pauseMs;this.emit(noticeUpdate('warning','自动消息过多，转发已暂停。可以手动发一条消息，或等 30 分钟恢复。',undefined,'rate-'+e.id));}
     if(rate.pausedUntil){e.state='expired';e.reason='频率保护';}else rate.events.push({source:e.source,at:now});
    }
    if(parsed.human&&!image&&!/^\s*\//.test(e.body)&&e.state==='queued'){
     e.receiptPolicy='defer-text-v1';
     if(this.state.entries.some(active))e.receiptVisible=true;
+   }
+   if(retry){
+    this.state.entries=this.state.entries.filter(entry=>entry!==old);
+    if(this.archived.includes(old)){this.archived=this.archived.filter(entry=>entry!==old);this.saveArchive();}
    }
    this.state.entries.push(e);if(terminalStateName(e))this.prune();this.card(e);result.push(e);
   }
@@ -469,8 +479,7 @@ export class DeliveryQueue{
   e.menuChecked=true;if(this.now()-(this.state.lastEscAt??-Infinity)<2000){this.save();return false;}
   this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');await this.pause(100);
   const after=await this.inspect(),closed=after.reason!=='menu'&&after.box===true,example=PARAMETER_FORMS[e.body.match(/^\/(\S+)/)?.[1]];
-  const notice=closed?'这个命令在终端里打开了需要选择的界面，聊天里没法操作，已自动关闭。':'这个命令在终端里打开了需要选择的界面，已按一次 Esc，但未确认界面关闭；不会再次按 Esc。';
-  this.emit({sessionUpdate:'agent_message_chunk',messageId:'menu-closed-'+e.id,content:{type:'text',text:notice+(example?' 可以改用 '+example+'。':'')}});this.log('delivery-menu-closed',{id:e.id,closed});this.settle(e,'cancelled',closed?'交互界面已自动关闭':'界面未关闭，已停止转发');return true;
+  this.emit(noticeUpdate('warning','命令打开了终端菜单，消息未继续发送。'+(example?'请改用 '+example+'。':'请到终端处理菜单。'),undefined,'menu-closed-'+e.id));this.log('delivery-menu-closed',{id:e.id,closed});this.settle(e,'cancelled',closed?'交互界面已自动关闭':'界面未关闭，已停止转发');return true;
  }
  async checkDirectMenus(ids){return withTerminalLease(this.directory,this.terminalId,async()=>{if(this.closed||this.paused||archived(this.directory,this.terminalId,this.runId))return false;const e=this.state.entries.findLast(e=>ids?.includes(e.id)&&['verifying','delivered'].includes(e.state));return e?this.closeDirectMenu(e):false;});}
  async step(){return withTerminalLease(this.directory,this.terminalId,async()=>{if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');for(const e of this.state.entries.filter(e=>e.state==='verifying'&&e.claudeQueuedAt!==undefined))this.settle(e,'unverified','对话已归档，排队消息尚未核实；请检查对话记录');return;}return this.stepOwned();});}
@@ -518,6 +527,7 @@ export class DeliveryQueue{
    if(first.sessionId!==second.sessionId||first.transcriptPath!==second.transcriptPath){e.reason='会话正在切换';this.save();this.card(e);return;}
    if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)){this.cancelQueued('对话已归档');return;}
    try{
+    if(this.inputInvalidated())return;
     e.transcriptPath=second.transcriptPath;e.sessionId=second.sessionId;
     try{
      const stat=fs.statSync(e.transcriptPath,{bigint:true});
@@ -526,14 +536,14 @@ export class DeliveryQueue{
      e.startOffset=offset;e.transcriptIdentity=transcriptIdentity(stat);
     }catch(err){if(err.code!=='ENOENT')throw err;if(!first.awaitingTranscript||!second.awaitingTranscript||this.state.transcriptStarted?.[e.sessionId]){e.reason=this.managed?'会话记录尚未出现，请用 /restart-terminal 检查并重试':'会话记录尚未出现，请到原终端检查 Claude 会话后重试';this.card(e);return;}e.startOffset=0;e.awaitingTranscript=true;}
     e.state='writing';e.attemptAt=this.now();e.verifyDeadline=this.now()+this.verifyMs;e.reason='';(this.state.transcriptStarted??={})[e.sessionId]=true;this.save();this.card(e);
-    if(this.paused||this.closed){
+    if(this.paused||this.closed||this.inputInvalidated()){
      e.state='queued';delete e.startOffset;delete e.transcriptIdentity;delete e.attemptAt;delete e.verifyDeadline;delete e.awaitingTranscript;this.save();this.card(e);return;
     }
     const paste='\x1b[200~'+e.body+'\x1b[201~',bytes=Buffer.byteLength(paste,'utf8'),lines=Math.max(1,e.body.split('\n').length);
     // I4: Claude's per-line stability initial value is 0ms (U, not calibrated).
     // The throughput belongs to the PTY host, not the CLI command's OS.
     const lineStabilityMs=0,enterDelayMs=500+Math.ceil(bytes/(process.platform==='win32'?64:4096))+lines*lineStabilityMs;
-    if(this.inputInvalidated())throw Error('写入前连接或身份已失效');
+    if(this.watchWriteConnection)this.writeConnections.set(e,this.watchWriteConnection());
     await this.write(this.terminalId,paste);
     // Successful paste supplies positive write evidence and the original weak
     // receipt cutoff. Recovery can renew the poll deadline without moving this cutoff.
@@ -551,6 +561,10 @@ export class DeliveryQueue{
    }catch(err){if(e.state==='queued')throw err;this.settle(e,'unverified','终端写入未核实：'+String(err));}
   }
   if(e.state==='verifying'){
+   if(this.writeConnections.get(e)?.()){
+    try{if(this.match(e,{scanAt:this.now()}))return;}catch(error){this.log('delivery-verify-error',{error:String(error)});}
+    this.settle(e,'unverified','终端连接中断，消息结果待确认。请核对记录后再决定是否重发。');return;
+   }
    if(e.claudeQueuedAt!==undefined&&this.now()<(this.queuedChecks.get(e.id)??0)&&this.now()<e.verifyDeadline)return;
    const inspectDue=this.now()>=(this.endedChecks.get(e.id)??0)||this.now()>=e.verifyDeadline;
    if(inspectDue){this.endedChecks.set(e.id,this.now()+2000);if(await this.closeDirectMenu(e))return;}

@@ -17,9 +17,9 @@ import {recordDirectLaunch,completeDirectLaunch,directProcessIdentity} from '../
 const doubles = new Map(Object.entries({
   '@getpaseo/plugin/server/acp': 'export const runAcpProvider=options=>({connect:async()=>globalThis.closeFixture.sdk(options)});',
   '@getpaseo/plugin/server/provider': 'export const PROVIDER_PROTOCOL_VERSION=1,negotiateProviderCapabilities=()=>[];',
-  './server/host-settings': 'export function registerHostSettings(){}',
+  './server/host-settings': 'export function registerHostSettings(){return {settings:{read:async()=>({status:"ready",values:globalThis.closeFixture.settings})}}}',
   './server/trusted-bootstrap': 'export const runtime={protectedRoots:[]},resolveTrustedRuntime=()=>({runtimeFile:"fixture",registry:"fixture"});',
-  './server/transport.mjs': 'export const bridgeConnector=(...args)=>globalThis.closeFixture.makeConnector?.(...args)??globalThis.closeFixture.connector;export function readProviderCatalog(){}',
+  './server/transport.mjs': 'export const bridgeConnector=(...args)=>globalThis.closeFixture.makeConnector?.(...args)??globalThis.closeFixture.connector;export function readProviderCatalog(){} export async function archiveProviderSession(_,id){globalThis.closeFixture.recordArchive(id)}',
 }));
 const hooks=registerHooks({resolve(specifier,context,next){
   if (specifier === '@getpaseo/plugin' || specifier === 'zod') return next(specifier, {...context,parentURL:new URL('../../deploy/plugin-p1/package.json',import.meta.url).href});
@@ -34,7 +34,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const config=()=>({cwd:process.cwd(),persist:true,settings:{},env:{PASEO_AGENT_ID:'close-fixture'},
   mcpServers:{paseo:{type:'http',url:'http://127.0.0.1:9/mcp/agents?callerAgentId=close-fixture',headers:{}}}});
 
-async function fixture(t,{send='ack',exit='hold',force='hold'}={}){
+async function fixture(t,{send='ack',exit='hold',force='hold',settings={},nativeId}={}){
   t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
   const timers=t.mock.method(globalThis,'setTimeout');
   const hold=deferred(),exited=deferred(),forced=deferred(),events=[],calls=[];
@@ -44,16 +44,21 @@ async function fixture(t,{send='ack',exit='hold',force='hold'}={}){
   let notify=()=>{},opens=0;
   const ack=id=>{notify({type:'session.closed',sessionId:'sid'});notify({type:'request.completed',requestId:id});};
   globalThis.closeFixture={
+    settings,recordArchive:id=>calls.push(['archive',id]),
     sdk:()=>({onEvent(fn){notify=fn;return ()=>{notify=()=>{};};},close:async()=>{},
       async send(input){
-        if(input.type==='session.open'){opens++;return;}
+        if(input.type==='session.open'){
+          opens++;
+          if(nativeId)notify({type:'session.opened',sessionId:'sid',capabilities:[],persistence:{version:1,data:{sessionId:nativeId}}});
+          return;
+        }
         calls.push(['send',Date.now()]);
         if(send==='ack')ack(input.requestId);
         if(send==='hold')await hold.promise;
       }}),
     connector:Object.assign(async()=>{},{
       exitStatus:()=>observed,waitForExit:()=>Promise.race([exited.promise,forced.promise]),
-      async shutdown(){calls.push(['shutdown',Date.now()]);if(exit==='hold')await exited.promise;observed={code:0};},
+      async shutdown(detach){calls.push([detach?'detach':'shutdown',Date.now()]);if(exit==='hold')await exited.promise;observed={code:0};},
       async forceShutdown(){calls.push(['force',Date.now()]);if(force==='hold')await forced.promise;observed={code:1};},
     }),
   };
@@ -73,8 +78,32 @@ async function fixture(t,{send='ack',exit='hold',force='hold'}={}){
   const tick=async ms=>{await flush();t.mock.timers.tick(ms);await flush();};
   const failures=id=>events.filter(e=>e.type==='request.failed'&&e.requestId===id);
   const success=id=>events.filter(e=>e.type==='request.completed'&&e.requestId===id);
-  return {ack,close,connect,connection,events,calls,timers,open,opens:()=>opens,tick,hold,exited,forced,failures,success};
+  return {ack,close,connect,connection,events,calls,timers,open,opens:()=>opens,tick,hold,exited,forced,failures,success,notify:event=>notify(event)};
 }
+
+test('idle probe defaults to bridge detach and archive still closes the saved run',async t=>{
+  const f=await fixture(t,{exit:'ok',nativeId:'terminal-fixture'});
+  await f.connection.send({type:'session.can_stop_runtime',requestId:'probe',sessionId:'sid'});
+  assert.equal(f.events.find(event=>event.requestId==='probe').canStop,true);
+  await f.close();
+  assert.deepEqual(f.calls,[['detach',100]]);
+  assert.equal(f.success('close').length,1);
+  await f.connection.send({type:'session.archive',requestId:'archive',persistence:{version:1,data:{sessionId:'terminal-fixture'}}});
+  assert.deepEqual(f.calls.at(-1),['archive','terminal-fixture']);
+  assert.equal(f.success('archive').length,1);
+});
+
+test('active turns deny idle reclaim and explicit opt-in preserves a native close',async t=>{
+  const f=await fixture(t,{exit:'ok',settings:{idleCloseTerminal:true}});
+  f.notify({type:'session.turn',sessionId:'sid',turnId:'busy',state:'started'});
+  await f.connection.send({type:'session.can_stop_runtime',requestId:'busy',sessionId:'sid'});
+  assert.equal(f.events.find(event=>event.requestId==='busy').canStop,false);
+  f.notify({type:'session.turn',sessionId:'sid',turnId:'busy',state:'completed'});
+  await f.connection.send({type:'session.can_stop_runtime',requestId:'idle',sessionId:'sid'});
+  assert.equal(f.events.find(event=>event.requestId==='idle').canStop,true);
+  await f.close();
+  assert.deepEqual(f.calls,[['send',100],['shutdown',100]]);
+});
 
 test('a blocked send consumes the acknowledgement budget from dispatch',async t=>{
   const f=await fixture(t,{send:'hold',exit:'ok'});const work=f.close();

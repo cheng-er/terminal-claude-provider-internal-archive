@@ -1,3 +1,4 @@
+import {noticeUpdate} from './server/notice-transformer.mjs';
 import { randomUUID } from 'node:crypto';
 
 export const TERMINAL_NOTICE = 'Claude 的提问含自由填写或无法显示的格式，已请它改在正文里问。';
@@ -58,7 +59,7 @@ export class Interaction {
     this.#state = state;
     if (this.#timer !== undefined) this.#deps.clearTimer(this.#timer);
     const update = { sessionUpdate: 'tool_call_update', toolCallId: this.toolCallId, title:statusText, kind:'other', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: statusText+(detail?'\n'+detail:'') } }] };
-    const notice = reason === 'unsupported_question' ? { sessionUpdate: 'agent_message_chunk', messageId: `notice:${this.requestId}`, content: { type: 'text', text: statusText } } : undefined;
+    const notice = reason === 'unsupported_question' ? noticeUpdate('warning','聊天无法显示这个多选问题。请到终端回答后再继续。',undefined,'notice:'+this.requestId) : undefined;
     this.#completion = Object.freeze({ requestId: this.requestId, state, reason, body, statusText, update, ...(notice ? { notice } : {}), ...(error ? { error } : {}) });
     this.#resolve(this.#completion);
     this.#abort.abort(reason);

@@ -169,8 +169,8 @@ function makeHarness(t, {
 
   function notices() {
     return emitted
-      .filter(x => x.u.sessionUpdate === 'agent_message_chunk' && typeof x.u.content?.text === 'string')
-      .map(x => x.u.content.text);
+      .filter(x => x.u.method === '_terminal_chat/notice' && typeof x.u.params?.message === 'string')
+      .map(x => x.u.params.message);
   }
 
   return {
@@ -665,7 +665,7 @@ test('C3 non-formal cancel on idle draft frame keeps exact c85e558 write sequenc
 
   assert.deepEqual(h.writes, []);
   assert.deepEqual(h.results.map(r => [r.id, r.stopReason]), [['turn-c3', 'cancelled']]);
-  assert.deepEqual(h.notices(), ['未发送 Esc：终端未确认正在工作，或正在菜单/确认框中，或距离上一次 Esc 不足 2 秒']);
+  assert.deepEqual(h.notices(), ['当前无法确认可以安全停止。请检查终端或稍后再试。']);
 });
 
 test('D late Stop hook and interruption record after withdraw recognition produce single result and single closeCards', async t => {

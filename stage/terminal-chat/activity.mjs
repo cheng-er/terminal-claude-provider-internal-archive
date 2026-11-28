@@ -4,13 +4,17 @@ import {localCommand,localStdout} from './local-command.mjs';
 import {taskNotification} from './task-notifications.mjs';
 import {echoNeedle,pasteEchoSeen} from './prompt-text.mjs';
 import {inputBoxArea} from './delivery.mjs';
+import {noticeUpdate} from './server/notice-transformer.mjs';
 const WITHDRAW_NOTICE='已停止：Claude 还没开始回答，这条消息已撤回。';
 const IDLE_EMPTY_NOTICE='已停止：终端里的 Claude 当前没有在工作，本轮已结束。';
 const IDLE_OTHER_NOTICE='已停止：终端里的 Claude 当前没有在工作，本轮已结束。输入框里有别的内容，没有清除。';
 const CLEAR_LIMIT_NOTICE='输入框里还留着这条消息，下一条消息发送前会被拦住，请在终端里手动清掉。';
 export class Activity{
  constructor({queue,result,fail,emit,log=()=>{},now=Date.now,pause=ms=>new Promise(r=>setTimeout(r,ms)),windowMs=600,maxMs=21600000,pollMs=1000,fallbackMs=30000,formal=false,lifecycle=()=>{},stopTimeoutMs=10000}){Object.assign(this,{queue,result,fail,emit,log,now,pause,windowMs,maxMs,pollMs,fallbackMs,formal,lifecycle,stopTimeoutMs});this.active=null;this.external=null;this.closed=false;this.pendingIds=new Set();this.transferred=new Set();this.clearController=null;this.clearing=false;this.stopTarget=null;}
- pending(id){return this.pendingIds.has(id);}
+ pending(id){return this.pendingIds.has(id)||this.recoveredIds?.has(id);}
+ trackRecoveredDelivery(){
+  this.recoveredIds=new Set(this.queue.state.entries.filter(e=>['queued','writing','verifying'].includes(e.state)).map(e=>e.id));
+ }
  transferredId(id){return this.transferred.has(id);}
  releasedId(id){return !!this.released?.entries.includes(id);}
  open(id,entries,turnId){
@@ -41,8 +45,15 @@ export class Activity{
   this.kick();this.checkDelivery();
   return true;
  }
- finish(stopReason='end_turn',reason='',{resume=true}={}){const a=this.active;if(!a||this.finishing)return;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.pendingIds.clear();this.transferred.clear();if(resume&&!this.clearing)this.queue.resumeQueue?.();if(reason)this.emit({sessionUpdate:'agent_message_chunk',messageId:'turn-end-'+randomUUID(),content:{type:'text',text:reason}});this.result(a.id,stopReason);this.log('foreground-finished',{id:a.id,stopReason,reason});}finally{this.finishing=false;}}
+ finish(stopReason='end_turn',reason='',{resume=true}={}){const a=this.active;if(!a||this.finishing)return;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.pendingIds.clear();this.transferred.clear();if(resume&&!this.clearing)this.queue.resumeQueue?.();if(reason)this.emit(noticeUpdate('info',reason));this.result(a.id,stopReason);this.log('foreground-finished',{id:a.id,stopReason,reason});}finally{this.finishing=false;}}
  checkDelivery(){
+  for(const id of this.recoveredIds??[]){
+   const entry=this.queue.findEntry(id);
+   if(entry&&['queued','writing','verifying'].includes(entry.state))continue;
+   this.recoveredIds.delete(id);
+   if(entry?.state==='unverified')this.emit(noticeUpdate('warning','重连前的消息结果待确认。请核对记录后再决定是否重发。'));
+   else if(entry&&entry.state!=='delivered')this.emit(noticeUpdate('warning','重连前的排队消息未送出。请检查终端后重发。'));
+  }
   const released=this.released,settled=released&&this.queue.state.entries.filter(e=>released.entries.includes(e.id));
   if(settled?.length&&(settled.every(e=>['expired','unverified','cancelled'].includes(e.state))||
      released.pendingTerminalHook&&settled.some(e=>e.state==='delivered'))){
@@ -50,7 +61,7 @@ export class Activity{
    this.queue.closeCards?.(released.entries);
   }
   if(!this.active||this.cancelling)return;
-  const entries=this.queue.state.entries.filter(e=>this.active.entries.includes(e.id));
+  const entries=this.active.entries.map(id=>this.queue.findEntry?.(id)??this.queue.state.entries.find(e=>e.id===id)).filter(Boolean);
   const pending=entries.some(e=>['queued','writing','verifying'].includes(e.state));
   if(this.active.pendingTerminalHook&&!pending){
    const held=this.active.pendingTerminalHook;
@@ -59,10 +70,25 @@ export class Activity{
    this.active.pendingTerminalHook=null;
    if(!deliveredAfter&&entries.some(e=>e.state==='delivered')){this.hook(event);return;}
   }
-  if(entries.length&&entries.every(e=>['expired','unverified','cancelled'].includes(e.state))){if(this.formal)this.failActive('DeliveryUnconfirmed','消息投递未确认');else this.finish('end_turn');}
+  if(entries.length&&entries.every(e=>['expired','unverified','cancelled'].includes(e.state))){
+   const mayHaveWritten=entries.some(e=>e.state==='unverified'||e.startOffset!==undefined||e.attemptAt!==undefined);
+   this.failActive('DeliveryUnconfirmed',mayHaveWritten?'消息结果待确认。请核对对话和终端后再决定是否重发。':'消息未送出。请检查终端后重发。');
+  }
  }
  release(id){const a=this.active;if(a?.id!==id)return false;this.active=null;this.released=a;this.result(id,'cancelled');this.log('foreground-finished',{id,stopReason:'cancelled',reason:'transport-closed'});return true;}
- failActive(type,message){const a=this.active;if(!a)return;this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type,message});}
+ failActive(type,message,level='error'){const a=this.active;if(!a)return;this.active=null;this.queue.closeCards?.(a.entries);this.emit(noticeUpdate(level,message,type));this.fail?.(a.id,{type,message});}
+ terminalEnded(exit){
+  if(this.exitReported)return;
+  this.exitReported=true;
+  const kind=exit?.kind??'worker_lost';
+  const level=kind==='user_closed'?'info':'error';
+  const message=kind==='user_closed'?'终端已按操作关闭。下次可重新打开对话。':
+   kind==='process_exited'?'Claude 进程已退出，结果可能不完整。请核对记录后再继续。':
+   'Paseo 终端宿主连接中断，结果待确认。请重开对话并核对记录。';
+  if(this.active)this.failActive(kind,message,level);
+  else this.emit(noticeUpdate(level,message,kind));
+  this.endExternal('终端已结束');
+ }
  async cancel(){
   if(this.formal)return this.confirmedCancel();
   if(this.closed||this.cancelTimer||this.cancelling)return;
@@ -88,10 +114,10 @@ export class Activity{
    if(ids.length){
     const stopped=this.queue.stopPending?.(ids)??{count:0,previews:[]};
     this.queue.resumeQueue?.();
-    if(stopped.count)this.emit({sessionUpdate:'agent_message_chunk',messageId:'stop-cancelled-'+randomUUID(),content:{type:'text',text:`已取消 ${stopped.count} 条还没送出的消息：`+stopped.previews.map(x=>'「'+x+'」').join('、')}});
+    if(stopped.count)this.emit(noticeUpdate('info',`已取消 ${stopped.count} 条尚未送出的消息。需要时可重新发送。`));
    }else this.queue.resumeQueue?.();
    if(this.closed||this.active)return;
-   try{const frame=await this.queue.inspect();if(this.closed||this.active)return;const sent=await this.queue.escape(frame);this.log('cancel-window-result',{at,sent,reason:frame.reason});if(!sent)this.emit({sessionUpdate:'agent_message_chunk',messageId:'stop-suppressed-'+randomUUID(),content:{type:'text',text:'未发送 Esc：终端未确认正在工作，或正在菜单/确认框中，或距离上一次 Esc 不足 2 秒'}});}catch(e){this.log('stop-error',{error:String(e)});}
+   try{const frame=await this.queue.inspect();if(this.closed||this.active)return;const sent=await this.queue.escape(frame);this.log('cancel-window-result',{at,sent,reason:frame.reason});if(!sent)this.emit(noticeUpdate('warning','当前无法确认可以安全停止。请检查终端或稍后再试。'));}catch(e){this.log('stop-error',{error:String(e)});}
   },this.windowMs);
   }finally{this.cancelling=false;}
  }
@@ -145,7 +171,7 @@ export class Activity{
   }
   if(this.external===a){
    this.endExternal('已中断');
-   this.emit({sessionUpdate:'agent_message_chunk',messageId:'turn-end-'+randomUUID(),content:{type:'text',text:notice}});
+   this.emit(noticeUpdate('info',notice));
    return true;
   }
   return false;
@@ -286,7 +312,7 @@ export class Activity{
       signal:clearController.signal,
       isCurrent:()=>!this.closed&&!clearController.signal.aborted,
      });
-     if(cleared?.hitLimit)this.emit({sessionUpdate:'agent_message_chunk',messageId:'clear-limit-'+randomUUID(),content:{type:'text',text:CLEAR_LIMIT_NOTICE}});
+     if(cleared?.hitLimit)this.emit(noticeUpdate('warning',CLEAR_LIMIT_NOTICE));
     }catch(err){
      this.log('withdraw-clear-error',{error:String(err)});
     }finally{
@@ -315,7 +341,7 @@ export class Activity{
   const stoppingActive=this.stopConfirmation?.target===this.active;
   if(this.active&&['Stop','StopFailure'].includes(event.hook_event_name)&&(!stoppingActive&&activePending||this.formal&&!activeEntries.some(entry=>entry.state==='delivered'))){this.active.pendingTerminalHook={event,at:this.now()};return;}
   if(event.hook_event_name==='UserPromptSubmit'){if(!this.active&&!this.external)this.startExternal({id:'work-'+(event.turn_id??randomUUID()),hookTurnId:event.turn_id,start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()});this.kick();}
-  if(['Stop','StopFailure'].includes(event.hook_event_name)){if(this.active){const delivered=activeEntries.some(e=>e.state==='delivered');if(delivered){if(event.hook_event_name==='StopFailure'){const a=this.active;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type:'StopFailure',message:String(event.error??'Claude 本轮出错')});}finally{this.finishing=false;}}else this.finish('end_turn');}}this.endExternal(event.hook_event_name==='StopFailure'?'出错':'完成');this.stopConfirmation?.resolve();}
+  if(['Stop','StopFailure'].includes(event.hook_event_name)){if(this.active&&activeEntries.some(e=>e.state==='delivered')){if(event.hook_event_name==='StopFailure')this.failActive('StopFailure','Claude 本轮出错。消息已送达，请查看终端后再继续。');else this.finish('end_turn');}this.endExternal(event.hook_event_name==='StopFailure'?'出错':'完成');this.stopConfirmation?.resolve();}
  }
  recordText(content){return typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b?.type==='text').map(b=>b.text??'').join(''):'';}
  record(r,{replay=false}={}){if(r.type==='queue-operation')return;const at=this.now();this.lastRecordAt=at;if(this.active)this.active.lastRecordAt=at;if(this.external)this.external.lastRecordAt=at;
@@ -354,10 +380,10 @@ export class Activity{
  }
  async poll(){if(this.closed)return;this.polling=true;try{
   this.checkDelivery();const a=this.active??this.external;if(!a)return;
-  if(this.now()-a.start>=this.maxMs){if(this.formal)this.failActive('TurnTimeout','终端轮次超时，运行状态未确认');else this.finish('end_turn','终端轮次已达到 6 小时上限，请检查终端');this.endExternal('超时');return;}
+  if(this.now()-a.start>=this.maxMs){this.failActive('TurnTimeout','等待超过 6 小时，结果待确认。请检查终端后再继续。','warning');this.endExternal('超时');return;}
   const f=await this.queue.inspect();if(this.closed||a!==(this.active??this.external))return;
   if(f.reason==='menu'&&this.active&&await this.queue.checkDirectMenus?.(a.entries)){this.checkDelivery();return;}
-  if(f.reason==='ended'){this.queue.terminalEnded?.();if(this.formal)this.failActive('TerminalExited','终端里的 Claude 已退出');else this.finish('end_turn','终端里的 Claude 已退出');this.endExternal('终端已结束');return;}
+  if(f.reason==='ended'){this.terminalEnded(f.exit);this.queue.terminalEnded?.();return;}
   if(f.busy){a.busySeen=true;a.idleSince=null;a.noPromptSince=null;}
   else if(this.shellFrame(f)){
    a.noPromptSince??=this.now();

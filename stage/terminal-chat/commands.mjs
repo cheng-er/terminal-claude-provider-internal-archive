@@ -4,7 +4,7 @@ import {configOptions} from './managed-contract.mjs';
 import {retiredTerminalCommand} from './native-commands.mjs';
 export {NativeCommands} from './native-commands.mjs';
 export const SETTINGS_COMMANDS=Object.freeze(['model','effort','fast','config','settings','permissions','allowed-tools','output-style','theme','login','logout','terminal-setup','keybindings','privacy','privacy-settings','tui','statusline','vim','voice','memory','mcp','plugin','plugins','sandbox','auto-mode-setup','autocompact','focus','scroll-speed','import','setup-bedrock','setup-vertex','skills','update-config','remote-env','chrome','web-setup','design-login','advisor']);
-export const SETTINGS_NOTICE='这个命令会修改全局默认设置，对话里不转发；请在终端里自己输入，或者在 Paseo 选项里修改';
+export const SETTINGS_NOTICE='此命令会修改全局设置，未转发。请在终端运行，或使用 Paseo 选项。';
 const slash=text=>{const m=String(text).replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,'').trimStart().match(/^\/([a-z-]+)(?=\s|$)([\s\S]*)$/i);return m?{command:m[1].toLowerCase(),value:m[2].trim()}:null;};
 export function routeSettingsCommand(text){const r=slash(text);return r&&SETTINGS_COMMANDS.includes(r.command)?{destination:'settings',...r}:null;}
 // Bare forms only. /model and /effort retain the existing pending-option/help path.
@@ -14,7 +14,7 @@ export const ALWAYS_MENU_COMMANDS=Object.freeze(['rewind','checkpoint','undo','t
 export const MENU_NOTICE='这个命令会在终端里打开菜单，聊天里没法操作。请使用支持的带参数写法。';
 export const RESUME_NOTICE='请从 Paseo 历史对话里打开要继续的对话，发一条消息就会接着聊。';
 export const PARAMETER_FORMS=Object.freeze({config:'/config key=value',fast:'/fast on|off',focus:'/focus …','output-style':'/output-style …',advisor:'/advisor …',autocompact:'/autocompact …',mcp:'/mcp reconnect|enable|disable …',import:'/import …','auto-mode-setup':'/auto-mode-setup …','update-config':'/update-config …'});
-export const forwardNotice=text=>slash(text)?.command==='fast'?'正在转发 /fast；会改全局设置（默认跨会话保存）。':'';
+export const forwardNotice=text=>slash(text)?.command==='fast'?'正在转发 /fast。它会修改全局设置，并在后续对话生效。':'';
 export function commandNotice(route){return route.destination==='resume'?RESUME_NOTICE:PARAMETER_FORMS[route.command]?`这个命令在终端里需要选择，聊天里没法操作。请改用 ${PARAMETER_FORMS[route.command]}。`:route.destination==='menu'?MENU_NOTICE:SETTINGS_NOTICE;}
 export function routeCommand(text,{managed=false}={}){const r=slash(text);if(!r)return null;if(r.command==='resume'&&managed)return {destination:'resume',...r};if(PARAMETER_FORMS[r.command]){const allowed=r.command==='fast'?/^(on|off)$/i.test(r.value):r.command==='mcp'?/^(reconnect|enable|disable)(?:\s|$)/i.test(r.value):r.command==='config'?/^\S+=\S[\s\S]*$/.test(r.value):!!r.value;if(allowed)return null;if(!managed&&!r.value&&MENU_COMMANDS.includes(r.command))return null;return {destination:'menu',...r};}if(ALWAYS_MENU_COMMANDS.includes(r.command)||(!r.value&&MENU_COMMANDS.includes(r.command)))return managed?{destination:'menu',...r}:null;return routeSettingsCommand(text);}
 export async function handleSettingsCommand(route,managed){

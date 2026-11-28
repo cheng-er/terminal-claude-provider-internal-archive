@@ -1,3 +1,4 @@
+import {noticeUpdate} from './server/notice-transformer.mjs';
 // Per-request mailbox; coordinator generations and HTTP owners are explicit.
 import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
 import {atomicJson,verifiedMaintenanceRun} from './registration.mjs';
@@ -53,7 +54,7 @@ export class InteractionBridge{
  async poll(){
   if(this.closed)return;
   for(const row of interactionRows(this.directory,this.runId))try{
-   if(row.corrupt){const key='corrupt:'+row.id;if(!this.sent.has(key)){this.sent.add(key);this.log('interaction-row-corrupt',{runId:this.runId,file:row.file,code:row.code});this.emit({sessionUpdate:'agent_message_chunk',messageId:'interaction-corrupt-'+this.runId+'-'+row.id,content:{type:'text',text:'审批记录损坏，已暂停这个终端的消息投递。请用 /restart-terminal 核验并重开，或保留现场交维护者处理。'}});}continue;}
+   if(row.corrupt){const key='corrupt:'+row.id;if(!this.sent.has(key)){this.sent.add(key);this.log('interaction-row-corrupt',{runId:this.runId,file:row.file,code:row.code});this.emit(noticeUpdate('error','审批记录无法读取，消息投递已暂停。请用 /restart-terminal 重开终端。',undefined,'interaction-corrupt-'+this.runId+'-'+row.id));}continue;}
    if(row.context.terminalId!==this.terminalId||row.context.runEpoch!==this.runId||row.context.sessionId!==this.sessionId)continue;
    const key=row.id+':'+row.questionIndex;
    if(row.state==='pending'&&!this.sent.has(key)){

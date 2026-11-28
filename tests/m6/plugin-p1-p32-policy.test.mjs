@@ -7,7 +7,7 @@ const doubles = new Map(Object.entries({
   '@getpaseo/plugin/server/provider': 'export const PROVIDER_PROTOCOL_VERSION=1,negotiateProviderCapabilities=(offered,supported)=>offered.filter(x=>supported.includes(x));',
   './server/host-settings': 'export function registerHostSettings(){}',
   './server/trusted-bootstrap': 'export const runtime={protectedRoots:[]},resolveTrustedRuntime=()=>({runtimeFile:"fixture",registry:"fixture"});',
-  './server/transport.mjs': 'export const bridgeConnector=()=>globalThis.p32Policy.connector;export function readProviderCatalog(){}',
+  './server/transport.mjs': 'export const bridgeConnector=()=>globalThis.p32Policy.connector;export function readProviderCatalog(){} export async function archiveProviderSession(){}',
 }));
 const hooks=registerHooks({resolve(specifier,context,next){
   if(specifier==='@getpaseo/plugin'||specifier==='zod')return next(specifier,{...context,parentURL:new URL('../../deploy/plugin-p1/package.json',import.meta.url).href});

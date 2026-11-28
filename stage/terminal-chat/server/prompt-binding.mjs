@@ -15,7 +15,7 @@ export class PromptBinding {
       void serialized.catch(() => {});
       void aborted.catch(() => {});
       const timer = setTimeout(() => this.close(Error('ACP prompt serialization timed out')), this.timeoutMs);
-      this.pending = {clientMessageId, resolve: resolveSerialized, reject: rejectAdmission};
+      this.pending = {clientMessageId, resolve: resolveSerialized, reject: rejectAdmission, serialized:false};
       try {
         const sent = Promise.resolve().then(send);
         await Promise.race([Promise.all([sent, serialized]), aborted]);
@@ -36,11 +36,12 @@ export class PromptBinding {
     if (!this.pending || message.id === undefined) throw Error('ACP prompt has no admitted identity');
     if (message.params.messageId && message.params.messageId !== this.pending.clientMessageId) throw Error('ACP prompt identity conflicts with admission');
     const value = {...message, params: {...message.params, messageId: this.pending.clientMessageId}};
+    this.pending.serialized = true;
     this.pending.resolve({rpcId: message.id});
     return value;
   }
   close(error = Error('Prompt transport closed before serialization')) {
     this.closed = true;
-    this.pending?.reject(error);
+    if(!this.pending?.serialized)this.pending?.reject(error);
   }
 }

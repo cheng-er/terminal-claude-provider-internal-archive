@@ -1,3 +1,4 @@
+import {noticeUpdate} from './server/notice-transformer.mjs';
 import {DaemonClient,createPaseoApi} from './sdk.mjs';
 import {compareVersions} from './vendor-version.mjs';
 import {lastHostQualification} from './runtime/host-version-gate.ts';
@@ -185,8 +186,8 @@ export class ReadinessBarrier {
   clearTimeout(this.timer);const queued=this.buffer;this.buffer=[];this.replay=[];this.phase='live';
   this.log(confirmed?'ready-confirmed':'ready-timeout',{agentId:this.agentId,buffered:queued.length,armedAt:this.armedAt});
   for(const update of queued)this.emit(update);
-  if(this.versionNotice)this.emit({sessionUpdate:'agent_message_chunk',messageId:'vendor-version-'+this.armedAt,content:{type:'text',text:this.versionNotice}});
-  if(!confirmed)this.emit({sessionUpdate:'agent_message_chunk',messageId:'ready-incomplete-'+this.armedAt,content:{type:'text',text:incompleteNotice}});
+  if(this.versionNotice)this.emit(noticeUpdate('warning','Paseo 版本与插件的验证版本不同。若显示异常，请联系维护。',undefined,'vendor-version-'+this.armedAt));
+  if(!confirmed)this.emit(noticeUpdate('warning',incompleteNotice,undefined,'ready-incomplete-'+this.armedAt));
   if(!this.keepAlive)void this.release();
  }
  async release(){try{await this.observation?.close();}catch(e){this.log('ready-close-error',{error:String(e)});}}

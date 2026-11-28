@@ -1,4 +1,5 @@
 import {emitDiagnostic} from './diagnostic-outlet.ts';
+import {buildToolDetail} from './tool-detail-transformer.mjs';
 
 const bind = '_terminal_chat/permission_bind';
 const show = '_terminal_chat/permission_requested';
@@ -7,6 +8,15 @@ const reply = '_terminal_chat/permission_reply';
 const cardId = ({runId, requestId, questionIndex}) => `permission:${runId}:${requestId}:${questionIndex}`;
 const key = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 const behavior = option => option.kind.startsWith('allow') ? 'allow' : 'deny';
+function approvalToolName({name, title, rawInput}) {
+  if(name)return name;
+  if(typeof rawInput?.command==='string')return 'Bash';
+  if(Array.isArray(rawInput?.edits))return 'MultiEdit';
+  if(typeof rawInput?.old_string==='string')return 'Edit';
+  if(typeof rawInput?.file_path==='string')return typeof rawInput.content==='string'?'Write':'Read';
+  if(typeof rawInput?.plan==='string')return 'ExitPlanMode';
+  return title;
+}
 
 export class ApprovalCards {
   constructor(sessionId, emit, diagnostic) {
@@ -82,9 +92,11 @@ export class ApprovalCards {
     const binding = {sessionId:params.sessionId, runId:params.runId, requestId:params.requestId, questionIndex:params.questionIndex};
     this.pending.set(id, {binding, options, answering:false});
     const description = toolCall.content?.map(item => item?.content?.text).filter(value => typeof value === 'string').join('\n');
+    const built = buildToolDetail(approvalToolName(toolCall), toolCall.rawInput, toolCall.rawOutput, toolCall.content);
     this.emit({type:'session.permission', sessionId:this.sessionId, request:{
       id, kind:'tool', name:toolCall.title, title:toolCall.title,
       input:toolCall.rawInput,
+      ...(built ? {detail:built.detail} : {}),
       ...(description ? {description} : {}),
       actions:options.map(o => ({id:o.optionId, label:o.name, behavior:behavior(o)})),
     }});
