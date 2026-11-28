@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {writeUpgradeRecord} from './upgrade-record.mjs';
-import {assertNoReparsePoint, checkAttributes} from './trusted-path.mjs';
+import {assertNoReparsePoint} from './trusted-path.mjs';
 
 const targets = {
   'hook-register-shim.mjs': 'hook/register.mjs',
@@ -13,9 +13,25 @@ const targets = {
 
 function managedLayout(pathApi, root, pluginRoot) {
   if (typeof pluginRoot !== 'string' || !pathApi.isAbsolute(pluginRoot)) return false;
-  const [version, ...layout] = pathApi.relative(root, pluginRoot).split(pathApi.sep);
-  return version && version !== '..' && !pathApi.isAbsolute(version) &&
-    (layout.length === 0 || layout.join('/') === 'checkout/stage/terminal-chat');
+  const rel = pathApi.relative(root, pluginRoot);
+  if (!rel || pathApi.isAbsolute(rel)) return false;
+  const [version, ...layout] = rel.split(pathApi.sep);
+  if (!version || version === '.' || version === '..' || version.includes(':')) return false;
+  if (pathApi.dirname(pathApi.resolve(root, version)).toLowerCase() !== pathApi.resolve(root).toLowerCase()) return false;
+  return layout.length === 0 || layout.join('/') === 'checkout/stage/terminal-chat';
+}
+
+export function checkShimEntry(fsApi, pathApi, file) {
+  const resolved = pathApi.resolve(file);
+  for (let entry = resolved; ; entry = pathApi.dirname(entry)) {
+    const stat = fsApi.lstatSync(entry);
+    const wrongType = entry === resolved ? !stat.isFile() || stat.nlink !== 1 : !stat.isDirectory();
+    if (stat.isSymbolicLink() || wrongType ||
+        fsApi.realpathSync.native(entry).toLowerCase() !== entry.toLowerCase()) {
+      throw Error('PLUGIN_SHIM_INVALID_PATH');
+    }
+    if (entry === pathApi.dirname(entry)) return resolved;
+  }
 }
 
 function ordinary(file, directory = false) {
@@ -32,39 +48,18 @@ function shimSource(installRoot, target) {
   const forward = target === targets['native-cli-shim.mjs']
     ? 'export async function runNativeCli(...args) { return (await load()).runNativeCli(...args); }'
     : 'await load();';
-  const checkPaths = checkAttributes.replace('$at = [Console]::In.ReadToEnd()',
-    'foreach ($file in ([Console]::In.ReadToEnd() | ConvertFrom-Json)) {\n$at = $file') + '\n}';
   return `import fs from 'node:fs';
 import path from 'node:path';
-import {spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 const root = ${JSON.stringify(installRoot)};
 const target = ${JSON.stringify(target)};
 ${managedLayout.toString()}
-function ordinary(file) {
-  const resolved = path.resolve(file);
-  const stat = fs.lstatSync(resolved);
-  if (!stat.isFile() || stat.nlink !== 1 || stat.isSymbolicLink() ||
-      fs.realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) {
-    throw Error('PLUGIN_SHIM_INVALID_PATH');
-  }
-  return resolved;
-}
-function assertOrdinaryAttributes(files) {
-  if (process.platform !== 'win32') return;
-  const system = process.env.SystemRoot;
-  if (!system || !path.isAbsolute(system)) throw Error('PLUGIN_SHIM_INVALID_PATH');
-  const ps = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const result = spawnSync(ps, ['-NoLogo', '-NonInteractive', '-NoProfile', '-Command', ${JSON.stringify(checkPaths)}],
-    {input: JSON.stringify(files), stdio: ['pipe', 'ignore', 'ignore'], timeout: 1200, windowsHide: true});
-  if (result.status !== 0) throw Error('PLUGIN_SHIM_INVALID_PATH');
-}
+${checkShimEntry.toString()}
 async function load() {
-  const pointer = ordinary(path.join(import.meta.dirname, '..', 'current-plugin.json'));
+  const pointer = checkShimEntry(fs, path, path.join(import.meta.dirname, '..', 'current-plugin.json'));
   const {v, pluginRoot} = JSON.parse(fs.readFileSync(pointer, 'utf8'));
   if (v !== 1 || !managedLayout(path, root, pluginRoot)) throw Error('PLUGIN_SHIM_INVALID_ROOT');
-  const entry = ordinary(path.join(pluginRoot, target));
-  assertOrdinaryAttributes([pointer, entry]);
+  const entry = checkShimEntry(fs, path, path.join(pluginRoot, target));
   if (target !== 'native-identity.mjs') process.argv[1] = entry;
   return import(pathToFileURL(entry).href);
 }

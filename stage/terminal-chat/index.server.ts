@@ -111,7 +111,8 @@ export default function contribute(server) {
   const upgrade = new AbortController();
   let startup: Promise<void> | undefined;
   function initializeManagedRelease(trusted: NonNullable<ReturnType<typeof resolveTrustedRuntime>>) {
-    return startup ??= (async () => {
+    if (startup) return startup;
+    const currentPromise = (async () => {
       await syncCurrentPlugin(trusted.stateRoot, trusted.pluginRoot, trusted.pluginCommit);
       upgrade.signal.throwIfAborted();
       const {url} = JSON.parse(fs.readFileSync(trusted.runtimeFile, 'utf8'));
@@ -121,7 +122,12 @@ export default function contribute(server) {
         emitDiagnostic(code);
         throw Error(code);
       }
-    })();
+    })().catch(error => {
+      if (startup === currentPromise && !stopping) startup = undefined;
+      throw error;
+    });
+    startup = currentPromise;
+    return currentPromise;
   }
   async function shutdownBridge(connector:ReturnType<typeof steerConnector>,graceful:()=>Promise<unknown>,deadline:number){
     const normal=await closePhase(graceful,PLUGIN_GRACE_MS,deadline);

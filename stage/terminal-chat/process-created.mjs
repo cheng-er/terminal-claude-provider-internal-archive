@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs/promises';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
+import fs from 'node:fs/promises';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
 const run=promisify(execFile);
 async function queryCreated(pid){
  if(process.platform==='win32'){
@@ -29,3 +29,11 @@ export function createProcessIdentity({query=queryCreated,kill=pid=>process.kill
 const identities=createProcessIdentity();
 export const processCreated=(pid,log)=>identities.read(pid,log);
 export const ownerProcessAlive=(owner,log)=>identities.alive(owner,log);
+
+export async function confirmOwnerProcessAlive(owner,log){
+ const probe={pid:owner.pid};
+ if(!ownerProcessAlive(probe,log))return false;
+ if(!owner.processCreated)return true;
+ try{return await queryCreated(owner.pid)===owner.processCreated;}
+ catch{return ownerProcessAlive(probe,log);}
+}

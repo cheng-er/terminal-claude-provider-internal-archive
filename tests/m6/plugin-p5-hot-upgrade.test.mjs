@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
-import {createRequire, registerHooks} from 'node:module';
+import {randomUUID} from 'node:crypto';
+import {createRequire, registerHooks, stripTypeScriptTypes} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as wait} from 'node:timers/promises';
 import test from 'node:test';
@@ -52,6 +53,135 @@ test('the build stamp refuses to modify a source checkout', t => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /managed plugin staging/);
   assert.equal(fs.existsSync(path.join(stage, '.instance-nonce.json')), false);
+});
+
+test('pure Node rejects actual Windows junction, directory and file symlinks, and hardlinks', {skip:process.platform!=='win32'}, async t => {
+  const root = temp(t);
+  const ordinary = path.join(root, 'real');
+  const file = path.join(ordinary, 'entry.mjs');
+  fs.mkdirSync(ordinary);
+  fs.writeFileSync(file, '');
+  const junction = path.join(root, 'junction');
+  const result = spawnSync(process.env.ComSpec, ['/d','/c','mklink','/J',junction,ordinary],
+    {encoding:'utf8', windowsHide:true});
+  assert.equal(result.status,0,result.stderr);
+  const directoryLink = path.join(root, 'dir-link');
+  const fileLink = path.join(root, 'file-link.mjs');
+  fs.symlinkSync(ordinary, directoryLink, 'dir');
+  fs.symlinkSync(file, fileLink, 'file');
+  const hardlink = path.join(root, 'hardlink.mjs');
+  fs.linkSync(file, hardlink);
+
+  const {checkShimEntry} = await import('../../stage/terminal-chat/server/plugin-shims.mjs');
+  const check = file => checkShimEntry(fs,path,file);
+  const evidence = Object.fromEntries([['junction ancestor',path.join(junction,'entry.mjs')],
+    ['directory symlink ancestor',path.join(directoryLink,'entry.mjs')],['file symlink',fileLink],['hardlink',hardlink]]
+    .map(([name, entry]) => {
+      assert.throws(() => check(entry), /PLUGIN_SHIM_INVALID_PATH/, name);
+      return [name, 'rejected'];
+    }));
+  fs.unlinkSync(hardlink);
+  assert.doesNotThrow(() => check(file));
+  console.log(JSON.stringify(evidence));
+});
+
+test('managed layout rejects another drive and all aliases outside its version directory', {skip:process.platform!=='win32'}, async t => {
+  const home = 'C:\\p5-review-fakehome';
+  testHome(t, home);
+  const root = path.join(home, 'plugins', id);
+  const {usesManagedShims} = await import('../../stage/terminal-chat/server/plugin-shims.mjs');
+  for (const candidate of ['D:\\checkout\\stage\\terminal-chat',root,'.','..','foo','C:foo',path.dirname(root)]) {
+    assert.equal(usesManagedShims(candidate), false, candidate);
+  }
+  for (const candidate of [managed(home,'uuid'),path.join(root,'uuid')]) assert.equal(usesManagedShims(candidate),true);
+});
+
+test('a failed managed release is retried by the next session', async () => {
+  const source = fs.readFileSync(path.join(stage,'index.server.ts'),'utf8');
+  const start = source.indexOf('  function initializeManagedRelease(');
+  const end = source.indexOf('  async function shutdownBridge(', start);
+  assert(start >= 0 && end > start);
+  const definition = stripTypeScriptTypes(source.slice(start,end));
+  let handoffs=0;
+  const load = new Function('fs','syncCurrentPlugin','handoffCoordinatorIfNeeded','emitDiagnostic',
+    'let startup, stopping=false; const upgrade=new AbortController();\n'+definition+'return initializeManagedRelease;');
+  const initialize = load({readFileSync:()=>JSON.stringify({url:'ws://127.0.0.1:1/ws'})},async()=>{},
+    async()=>++handoffs===1 ? {code:'COORDINATOR_HANDOFF_TIMEOUT'} : {status:'current'},()=>{});
+  await assert.rejects(initialize({}), /COORDINATOR_HANDOFF_TIMEOUT/);
+  await initialize({});
+  assert.equal(handoffs,2);
+});
+
+test('shutdown sends a detach frame on stdin before EOF, and ordinary close sends no frame', async t => {
+  const root=temp(t);
+  const file=path.join(root,'stdin-fixture.mjs');
+  fs.writeFileSync(file,`import fs from 'node:fs';
+let input='';
+for await (const chunk of process.stdin) input+=chunk.toString();
+fs.writeFileSync(process.env.P5_STDIN_PROOF,input);`);
+  const {bridgeConnector}=await import('../../stage/terminal-chat/server/transport.mjs');
+  for (const pluginShutdown of [true,false]) {
+    const proof = path.join(root,String(pluginShutdown));
+    const connector=bridgeConnector({command:process.execPath,args:[file],env:process.env},
+      {P5_STDIN_PROOF:proof},{close(){}});
+    await connector();
+    await connector.shutdown(pluginShutdown);
+    assert.equal(fs.readFileSync(proof,'utf8'),pluginShutdown ? '{"jsonrpc":"2.0","method":"_terminal_chat/detach"}\n' : '');
+  }
+});
+
+async function until(testCondition, timeout=5000) {
+  const deadline=Date.now()+timeout;
+  while (Date.now()<deadline) {
+    const value=await testCondition();
+    if (value) return value;
+    await wait(25);
+  }
+  assert.fail('Timed out waiting for isolated fixture');
+}
+
+test('coordinator takeover starts the real managed boot after the old process dies leaving a fresh lease', {skip:process.platform!=='win32'}, async t => {
+  const registry=temp(t);
+  const lock=path.join(registry,'coordinator.lock');
+  const stop=path.join(registry,'stop-request.json');
+  const runtimeFile=path.join(registry,'terminal-chat-runtime.json');
+  json(runtimeFile,{nativeMcpPrivateRoot:path.join(registry,'private')});
+  const fixture=path.join(registry,'fixture.json');
+  json(fixture,{calls:path.join(registry,'calls.ndjson'),version:'0.18.0',terminals:[],agents:{}});
+  const old=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore',windowsHide:true});
+  const oldExit=once(old,'exit');
+  t.after(async()=>{if(old.exitCode===null&&old.signalCode===null)old.kill();await oldExit;});
+  await once(old,'spawn');
+  json(lock,{pid:old.pid,token:'crash-fixture',protocolVersion:1,pluginRoot:path.join(registry,'previous')});
+  const vars={NODE_OPTIONS:'--import '+pathToFileURL(path.join(import.meta.dirname,'coordinator-flow-preload.mjs')).href,
+    M6_COORDINATOR_FLOW_FIXTURE:fixture};
+  const previous=Object.fromEntries(Object.keys(vars).map(key=>[key,process.env[key]]));
+  Object.assign(process.env,vars);
+  const restore=()=>{for (const [key,value] of Object.entries(previous)) {
+    if (value===undefined) delete process.env[key];else process.env[key]=value;
+  }};
+  const {handoffCoordinatorIfNeeded}=await import('../../stage/terminal-chat/server/coordinator-handoff.mjs');
+  try {
+    const handoff=handoffCoordinatorIfNeeded({registry,stateRoot:registry,pluginRoot:stage,pluginCommit:null,
+      runtimeFile,url:'ws://127.0.0.1:1/ws',nodePath:process.execPath,timeoutMs:5000});
+    await until(()=>fs.existsSync(stop));
+    old.kill();
+    await oldExit;
+    assert.deepEqual(await handoff,{status:'handed-off'});
+    const ready=JSON.parse(fs.readFileSync(lock,'utf8'));
+    assert.notEqual(ready.pid,old.pid);
+    assert.equal(ready.pluginRoot,stage);
+    assert.equal(ready.directMcpReady,true);
+  } finally {
+    restore();
+    if (fs.existsSync(lock)) {
+      const owner=JSON.parse(fs.readFileSync(lock,'utf8'));
+      if (owner.pid!==old.pid) {
+        json(stop,{token:owner.token});
+        await until(()=>!fs.existsSync(lock));
+      }
+    }
+  }
 });
 
 test('v2 selects the unique bundled nonce with both managed generations on disk', {skip:process.platform!=='win32'}, async t => {
@@ -224,19 +354,15 @@ test('publishes an immutable tag and advances only a temporary bare release bran
   assert.equal(fs.readFileSync(path.join(bare,'HEAD'),'utf8').trim(),'ref: refs/heads/release');
 });
 
-test('hot update waits for approvals, force bypasses busy state, and rollback uses the prior commit', {skip:process.platform!=='win32'}, async t => {
+function updateFixture(t) {
   const root=temp(t);
   const home=path.join(root,'home');
   const state=path.join(root,'state');
   const registry=path.join(root,'registry');
   const card=path.join(registry,'interactions','run','permission.json');
-  const foreground=path.join(registry,'managed','foreground.json');
+  const foreground=path.join(registry,'foreground',randomUUID()+'.json');
   json(path.join(home,'plugin-data',id,'trusted-roots.json'),{v:2,runtimeFile:path.join(registry,'runtime.json')});
   json(path.join(state,'current-plugin.json'),{v:1,commit:commit1});
-  json(card,{state:'pending',deadline:Date.now()+30000});
-  json(foreground,{state:'foreground',pid:process.pid});
-  const {activeUpgradeWork,hotUpdate}=await import('../../deploy/hot-update.mjs');
-  assert.deepEqual(activeUpgradeWork(registry).map(row=>row.kind),['foreground','approval']);
   const cli=path.join(root,'paseo.cmd');
   const fixture=path.join(root,'cli.mjs');
   fs.writeFileSync(cli,`@"${process.execPath}" "${fixture}" %*\r\n`);
@@ -246,6 +372,16 @@ const ref=args.indexOf('--ref');
 console.log(JSON.stringify([{id:'${id}',outcome:args.includes('--check')?'update':'updated',plugin:{installation:{currentRevision:ref<0?'${commit2}':args[ref+1]}}}]));`);
   const options={home,'paseo-cmd':cli,'state-root':state,'wait-timeout':'0'};
   const history=path.join(state,'hot-update-history.json');
+  return {root,state,registry,card,foreground,options,history};
+}
+
+test('hot update waits for approvals, force bypasses busy state, and rollback uses the prior commit', {skip:process.platform!=='win32'}, async t => {
+  const {state,registry,card,foreground,options,history}=updateFixture(t);
+  json(card,{state:'pending',deadline:Date.now()+30000});
+  const {processCreated}=await import('../../stage/terminal-chat/process-created.mjs');
+  json(foreground,{v:1,state:'foreground',pid:process.pid,processCreated:await processCreated(process.pid)});
+  const {activeUpgradeWork,hotUpdate}=await import('../../deploy/hot-update.mjs');
+  assert.deepEqual((await activeUpgradeWork(registry)).map(row=>row.kind),['foreground','approval']);
   assert.equal((await hotUpdate({...options,check:true})).busy.length,2);
   assert(!fs.existsSync(history));
   await assert.rejects(hotUpdate(options),{code:'PLUGIN_BUSY'});
@@ -262,4 +398,125 @@ console.log(JSON.stringify([{id:'${id}',outcome:args.includes('--check')?'update
   assert.equal(back.toCommit,commit1);
   assert.equal(back.ref,commit1);
   assert.deepEqual(JSON.parse(fs.readFileSync(history,'utf8')).map(row=>row.action),['update','rollback']);
+});
+
+test('foreground records do not block owner cleanup or pollute registry classification; abandoned records are removed', async t => {
+  const registry=temp(t);
+  const managedDir=path.join(registry,'managed');
+  const agentsRoot=path.join(registry,'agents');
+  for(const dir of [managedDir,agentsRoot,path.join(registry,'terminal-writes')])fs.mkdirSync(dir);
+  const {ManagedOwner}=await import('../../stage/terminal-chat/managed-owner.mjs');
+  const {classifyRegistry}=await import('../../stage/terminal-chat/maintenance/registry-classes.mjs');
+  const {processCreated}=await import('../../stage/terminal-chat/process-created.mjs');
+  const {activeUpgradeWork}=await import('../../deploy/hot-update.mjs');
+  const file=()=>path.join(registry,'foreground',randomUUID()+'.json');
+  const live = file(), orphan = file(), reused = file(), corrupt = file();
+  const marker=(pid,created)=>({v:1,pid,processCreated:created,state:'foreground'});
+  json(live,marker(process.pid,await processCreated(process.pid)));
+  const bridge=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore',windowsHide:true});
+  const exit=once(bridge,'exit');
+  try{
+    await once(bridge,'spawn');
+    json(orphan,marker(bridge.pid,await processCreated(bridge.pid)));
+  }finally{
+    bridge.kill();
+    await exit;
+  }
+  json(reused,marker(process.pid,'1'));
+  fs.writeFileSync(corrupt,'{');
+  const old=new Date(Date.now()-3000);
+  fs.utimesSync(corrupt,old,old);
+  assert.deepEqual(await activeUpgradeWork(registry),[{kind:'foreground',id:path.basename(live)}]);
+  for(const entry of [orphan,reused,corrupt])assert(fs.existsSync(entry));
+  const logs=[];
+  const owner=new ManagedOwner({directory:registry,runtime:{},log:(event,detail)=>logs.push({event,...detail})});
+  let ran=false;
+  owner.cleanupLocked=async()=>{ran=true;};
+  await owner.cleanup({v:1,bindings:{}},async()=>{});
+  assert(ran);
+  assert(!JSON.stringify(logs).includes('NATIVE_RUN_INVALID'));
+  assert(!JSON.stringify(await classifyRegistry({registry,agentsRoot})).includes('INVALID_MANAGED_RECORD'));
+  assert.deepEqual(fs.readdirSync(path.dirname(live)),[path.basename(live)]);
+});
+
+test('fatal bridge exit clears foreground records before exiting', async () => {
+  const source=fs.readFileSync(path.join(stage,'bridge.mjs'),'utf8');
+  const start=source.indexOf('async function exitOnError(');
+  const end=source.indexOf('let detached=',start);
+  assert(start>=0&&end>start);
+  const events=[];
+  const load=new Function('process','clearForeground','enableProcessLog','emitDiagnostic','classifyError','log',
+    'flushBeforeExit','sink','let fatalExit=false;\n'+source.slice(start,end)+'return exitOnError;');
+  const exit=load({exit:code=>events.push(code)},()=>events.push('clear'),
+    ()=>{},()=>{},()=>{},()=>{},async()=>{},{});
+  await exit(Error('isolated'),'fault');
+  assert.deepEqual(events,['clear',1]);
+});
+
+test('hot update reclaims a killed waiter and malformed stale locks, but preserves an active owner', {skip:process.platform!=='win32'}, async t => {
+  const {state,card,options}=updateFixture(t);
+  const {hotUpdate}=await import('../../deploy/hot-update.mjs');
+  const lock=path.join(state,'hot-update.lock');
+  const pointer=path.join(state,'current-plugin.json');
+  const tool=path.resolve(stage,'../../deploy/hot-update.mjs');
+  const args=[tool,'--home',options.home,'--paseo-cmd',options['paseo-cmd'],'--state-root',state,'--wait-timeout','60000','--json'];
+  json(card,{state:'pending'});
+  const waiter=spawn(process.execPath,args,{stdio:'ignore',windowsHide:true});
+  const ended=once(waiter,'exit');
+  let deadOwner;
+  try {
+    const row=await until(()=>{
+      if(!fs.existsSync(lock))return;
+      try{return JSON.parse(fs.readFileSync(lock,'utf8'));}catch{}
+    });
+    assert.equal(row.pid,waiter.pid);
+    assert.match(row.processCreated,/^\d+$/);
+    assert.equal(row.v,1);
+    deadOwner=fs.readFileSync(lock,'utf8');
+    await assert.rejects(hotUpdate({...options,force:true}),error=>
+      error.code==='HOT_UPDATE_LOCKED'&&error.message.includes(String(waiter.pid))&&error.message.includes(lock));
+    assert.equal(fs.readFileSync(lock,'utf8'),deadOwner);
+  } finally {
+    if(waiter.exitCode===null&&waiter.signalCode===null)waiter.kill();
+    await ended;
+  }
+  assert(fs.existsSync(lock));
+  fs.unlinkSync(card);
+  assert.equal((await hotUpdate(options)).toCommit,commit2);
+  fs.writeFileSync(lock,deadOwner);
+  assert.equal((await hotUpdate({...options,force:true})).toCommit,commit2);
+  assert(!fs.existsSync(lock));
+
+  json(pointer,{v:1,commit:commit2});
+  fs.writeFileSync(lock,deadOwner);
+  assert.equal((await hotUpdate({...options,rollback:true})).toCommit,commit1);
+  assert(!fs.existsSync(lock));
+  fs.writeFileSync(lock,'');
+  await assert.rejects(hotUpdate({...options,rollback:true}),{code:'HOT_UPDATE_LOCKED'});
+  const stale=new Date(Date.now()-3000);
+  fs.utimesSync(lock,stale,stale);
+  assert.equal((await hotUpdate({...options,rollback:true})).toCommit,commit1);
+  assert(!fs.existsSync(lock));
+});
+
+test('SIGINT and SIGTERM clear the CLI lock while waiting for idle', {skip:process.platform!=='win32'}, t => {
+  const {root,state,card,options}=updateFixture(t);
+  const preload=path.join(root,'interrupt.mjs');
+  const lock=path.join(state,'hot-update.lock');
+  const tool=path.resolve(stage,'../../deploy/hot-update.mjs');
+  json(card,{state:'pending'});
+  fs.writeFileSync(preload,`import fs from 'node:fs';
+const timer=setInterval(()=>{
+ if (!fs.existsSync(process.env.P5_LOCK_FILE)) return;
+ clearInterval(timer);
+ process.emit(process.env.P5_SIGNAL);
+},10);`);
+  for (const signal of ['SIGINT','SIGTERM']) {
+    const result=spawnSync(process.execPath,['--import',pathToFileURL(preload).href,tool,'--home',options.home,
+      '--paseo-cmd',options['paseo-cmd'],'--state-root',state,'--wait-timeout','60000','--json'],
+    {env:{...process.env,P5_LOCK_FILE:lock,P5_SIGNAL:signal},encoding:'utf8',windowsHide:true,timeout:12000});
+    assert.equal(result.status,1,result.stderr);
+    assert.equal(JSON.parse(result.stderr).code,'HOT_UPDATE_INTERRUPTED');
+    assert(!fs.existsSync(lock));
+  }
 });

@@ -9,6 +9,7 @@ import {buildLaunchSpec,launchArguments} from './launch-spec.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {runtimeForBinding} from './agent-launch-runtime.mjs';
 import {assertNativeRunChangeAllowed,assertNativeRunLease,withNativeRunChange} from './native-run-guard.mjs';
+import {confirmOwnerProcessAlive} from './process-created.mjs';
 import {legacyOperationBlocks} from './managed-run.mjs';
 import {retainedArchives,cleanupAttachments} from './attachment-retention.mjs';
 import {promptDraft,stableExitDraft} from './exit-draft.mjs';
@@ -244,7 +245,28 @@ export class ManagedOwner{
    this.log('managed-identity-conflict',{file:name});
   }
  }
+ async sweepForeground(){
+  const directory=path.join(this.directory,'foreground');
+  let entries;
+  try{entries=await fs.readdir(directory,{withFileTypes:true});}catch(error){if(error.code==='ENOENT')return;throw error;}
+  for(const entry of entries){
+   if(!entry.isFile()||!/^[a-f0-9-]{36}\.json(?:\.[a-f0-9-]{36}\.tmp)?$/.test(entry.name))continue;
+   const file=path.join(directory,entry.name);
+   try{
+    const stat=await fs.lstat(file);
+    if(!stat.isFile()||stat.nlink!==1)continue;
+    let row;
+    if(entry.name.endsWith('.json')){
+     try{row=await readJson(file);}catch(error){if(!(error instanceof SyntaxError))throw error;}
+    }
+    const valid=row?.v===1&&row.state==='foreground'&&Number.isSafeInteger(row.pid)&&row.pid>0&&/^\d+$/.test(row.processCreated??'');
+    if(valid?await confirmOwnerProcessAlive(row,this.log):Date.now()-stat.mtimeMs<2000)continue;
+    await fs.unlink(file);
+   }catch(error){if(error.code!=='ENOENT')this.log('foreground-cleanup-error',{code:error.code??'INVALID_RECORD'});}
+  }
+ }
  async cleanup(state,save,terminals=[]){
+  try{await this.sweepForeground();}catch(error){this.log('foreground-cleanup-error',{code:error.code??'INVALID_RECORD'});}
   const sessions=new Set(),blocked=error=>this.log('managed-cleanup-blocked',{code:error.code??'CLEANUP_FAILED',error:String(error)});
   for(const sub of ['managed','intents','intents-done','native-send-receipts']){
    let names;try{names=await fs.readdir(path.join(this.directory,sub));}catch(error){

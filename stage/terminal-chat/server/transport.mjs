@@ -194,10 +194,8 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
       closing=true;
       return settled=(async()=>{
         void guard?.capture();
-        const end = () => child.stdin.end();
-        if (pluginShutdown === true && child.connected) {
-          try {child.send({detach: true}, end);} catch {end();}
-        } else end();
+        if (pluginShutdown === true) child.stdin.end('{"jsonrpc":"2.0","method":"_terminal_chat/detach"}\n');
+        else child.stdin.end();
         const {code}=await completion;
         if(drainFamily && guard && !await guard.swept)emitDiagnostic('PROBE_FAILED');
         if(code!==0)throw Error(code===73?'DIRECT_MCP_EXIT_UNCONFIRMED':'DIRECT_MCP_BRIDGE_CLOSE_FAILED');

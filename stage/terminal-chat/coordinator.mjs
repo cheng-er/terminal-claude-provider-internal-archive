@@ -1,5 +1,6 @@
 // Owns native chat lifecycles; never sends terminal input.
 import fs from 'node:fs/promises';
+import {lstatSync, readFileSync, renameSync} from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {DaemonClient} from './sdk.mjs';
@@ -26,14 +27,27 @@ if(endpoint.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(endpoi
 await fs.mkdir(directory,{recursive:true});
 const lock=path.join(directory,'coordinator.lock'),token=randomUUID(),log=createLogger(processLogFile(directory,'coordinator'));
 let lease,client,clientVerified=false,hookServer,stopped=false,heartbeat,state,offlineSince=null,retryMs=500,idleSince=null,managed;
+function reclaimCoordinatorLease(){
+ const before=lstatSync(lock,{bigint:true});
+ if(!before.isFile()||before.nlink!==1n)return false;
+ let owner;
+ try{owner=JSON.parse(readFileSync(lock,'utf8'));}catch(error){if(!(error instanceof SyntaxError))throw error;}
+ const identified=Number.isSafeInteger(owner?.pid)&&owner.pid>0&&typeof owner.token==='string'&&owner.token.length>0;
+ if(identified){
+  try{process.kill(owner.pid,0);return false;}catch(error){if(error.code!=='ESRCH')return false;}
+ }
+ const requested=identified&&owner.token===process.env.TERMINAL_CHAT_HANDOFF_DEAD_TOKEN;
+ if(!requested&&Date.now()-Number(before.mtimeMs)<15000)return false;
+ const after=lstatSync(lock,{bigint:true});
+ if(before.dev!==after.dev||before.ino!==after.ino||before.mtimeNs!==after.mtimeNs||before.size!==after.size)return false;
+ renameSync(lock,lock+'.stale-'+token);
+ return true;
+}
 for(let attempt=0;!lease;attempt++)try{lease=await fs.open(lock,'wx');}catch(e){
  if(e.code!=='EEXIST')throw e;
- let stat;try{stat=await fs.stat(lock);}catch(err){if(err.code==='ENOENT')continue;throw err;}
- if(Date.now()-stat.mtimeMs<15000){
-  if(attempt>=20)process.exit(0);
-  await new Promise(r=>setTimeout(r,100));continue;
- }
- try{await fs.rename(lock,lock+'.stale-'+token);}catch(err){if(err.code!=='ENOENT')throw err;}
+ try{if(reclaimCoordinatorLease())continue;}catch(err){if(err.code==='ENOENT')continue;throw err;}
+ if(attempt>=20)process.exit(0);
+ await new Promise(r=>setTimeout(r,100));
 }
 await lease.writeFile(JSON.stringify({pid:process.pid,token,startedAt:new Date().toISOString()}));await lease.close();
 const assertRegistryOwner=async()=>{try{const value=JSON.parse(await fs.readFile(lock,'utf8'));return value?.pid===process.pid&&value?.token===token;}catch{return false;}};

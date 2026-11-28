@@ -50,12 +50,17 @@ export async function handoffCoordinatorIfNeeded({registry, stateRoot, pluginRoo
   const request = {token: old.token, reason: 'plugin-upgrade', nextPluginRoot: pluginRoot, requestedAt: new Date().toISOString()};
   const existing = await stopRecord(file);
   if (!existing) await writeUpgradeRecord(file, request);
+  let deadToken;
   try {
     for (;;) {
       signal?.throwIfAborted();
       const lease = await readLease();
       if (current(lease) && alive(lease)) return {status: 'handed-off'};
       if (!lease) break;
+      if (lease.token === old.token && !alive(lease)) {
+        deadToken = lease.token;
+        break;
+      }
       if (Date.now() >= deadline) return timeout;
       await wait(40, undefined, {signal});
     }
@@ -67,7 +72,8 @@ export async function handoffCoordinatorIfNeeded({registry, stateRoot, pluginRoo
   const launched = await new Promise(resolve => {
     execFile(nodePath, [path.join(pluginRoot, 'managed-boot.mjs'), registry, url, runtimeFile, '--terminal-chat-direct-mcp'],
       {timeout: Math.max(1, deadline - Date.now()), signal, windowsHide: true,
-        env: {...process.env, TERMINAL_CHAT_HOT_STATE_ROOT: stateRoot}}, error => resolve(!error));
+        env: {...process.env, TERMINAL_CHAT_HOT_STATE_ROOT: stateRoot,
+          TERMINAL_CHAT_HANDOFF_DEAD_TOKEN: deadToken}}, error => resolve(!error));
   });
   if (!launched) return timeout;
   while (Date.now() < deadline) {

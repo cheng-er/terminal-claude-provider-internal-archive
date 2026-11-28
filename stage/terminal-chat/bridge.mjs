@@ -34,6 +34,7 @@ import {TitleSync} from './title-sync.mjs';
 import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
 import {MCP_UPSTREAM_TIMEOUT,readMcpObservation,validMcpToolName} from './native-mcp-observation.mjs';
+import {processCreated} from './process-created.mjs';
 const insideInstall=(p,installDirectory)=>{const rel=path.relative(installDirectory,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
 export function resolveBridgeRegistry(explicit, runtime, installDirectory){
  return explicit?(path.isAbsolute(explicit)&&!insideInstall(explicit,installDirectory)?explicit:null):runtime?.registry??null;
@@ -97,6 +98,16 @@ function enableProcessLog(ctx){
  startupEvents.length=0;
 }
 let fatalExit=false;
+const foregroundRecords=new Map();
+function finishForeground(request){
+ const file=foregroundRecords.get(request);
+ if(!file)return;
+ foregroundRecords.delete(request);
+ try{fs.unlinkSync(file);}catch(error){if(error.code!=='ENOENT')emitDiagnostic('PROBE_FAILED');}
+}
+function clearForeground(){
+ for(const request of foregroundRecords.keys())finishForeground(request);
+}
 async function flushBeforeExit(flush){
  let timer;
  try{
@@ -105,6 +116,7 @@ async function flushBeforeExit(flush){
  }finally{clearTimeout(timer);}
 }
 async function exitOnError(error,reason){
+ clearForeground();
  if(fatalExit)process.exit(1);
  fatalExit=true;
  try{
@@ -127,18 +139,12 @@ const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd
 const resumeGuard=new ResumeGuard(readResumePrompt(process.env.TERMINAL_CHAT_PASEO_CONFIG??path.join(os.homedir(),'.paseo/config.json'),startupLog));
 await initializeModelCatalog({installRoot:runtimeConfig?.paseoInstallRoot,claudePath:runtimeConfig?.claudePath,log:startupLog});
 const acpFrame=message=>JSON.stringify(message).replaceAll('\u2028','\\u2028').replaceAll('\u2029','\\u2029')+'\n';
-const foregroundRecords=new Map();
-function finishForeground(id){
- const file=foregroundRecords.get(id);
- if(!file)return;
- foregroundRecords.delete(id);
- try{fs.unlinkSync(file);}catch(error){if(error.code!=='ENOENT')emitDiagnostic('PROBE_FAILED');}
-}
 const send=(ctx,message,callback,request)=>{
  const unanswered=ctx.requests?.byId;
  if((ctx!==currentSession||ctx.retired)&&!(staleReply(message)&&request!==undefined&&unanswered?.get(message.id)===request)){callback?.(Error('STALE_SESSION'));return;}
- if(message.method===undefined&&unanswered?.delete(message.id)){
-  finishForeground(message.id);
+ if(message.method===undefined&&unanswered?.has(message.id)){
+  finishForeground(unanswered.get(message.id));
+  unanswered.delete(message.id);
   ctx.requests.held?.get(message.id)?.answered();
  }
  if(message.id===ctx.nativeTextPromptId&&(message.result!==undefined||message.error!==undefined))ctx.nativeTextPromptId=null;
@@ -856,7 +862,10 @@ function openSessionContext(ctx,sid,fresh){
 function dispatchSessionRequest(ctx,m,p,receivedCancelEpoch){
  const lane=ctx.requests,previous=lane.pending;
  const {promise:hostWait,resolve:allowHostWait}=Promise.withResolvers();
- if(m.id!==undefined)(lane.byId??=new Map()).set(m.id,m);
+ if(m.id!==undefined){
+  if(lane.byId?.has(m.id))return;
+  (lane.byId??=new Map()).set(m.id,m);
+ }
  const run=()=>handleSessionRequest(promptRun(ctx),m,p,receivedCancelEpoch,allowHostWait);
  const task=(previous?previous.then(run):run()).then(()=>answerStale(ctx,lane,m)).catch(error=>exitOnError(error,'request-dispatch'));
  const settled=task.finally(()=>{acceptedRequests.delete(settled);if(lane.pending===settled)lane.pending=null;});
@@ -874,7 +883,7 @@ function answerStale(ctx,lane,m){
 function oweAnswer(ctx,request,release){
  const id=request.id;
  const lane=ctx.requests,{promise,resolve}=Promise.withResolvers();
- const record={owner:ctx,release,answered(){if(lane.held.get(id)===record)lane.held.delete(id);clearTimeout(record.timer);resolve();},retire(){if(lane.byId.get(id)===request)send(ctx,staleAnswer(id),undefined,request);record.answered();}};
+ const record={owner:ctx,request,release,answered(){if(lane.held.get(id)===record)lane.held.delete(id);finishForeground(request);clearTimeout(record.timer);resolve();},retire(){if(lane.byId.get(id)===request)send(ctx,staleAnswer(id),undefined,request);record.answered();}};
  (lane.held??=new Map()).set(id,record);
  const settled=promise.finally(()=>acceptedRequests.delete(settled));
  acceptedRequests.add(settled);
@@ -1014,12 +1023,6 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
  let promptTask;
  if(ctx.retired)return;
  try{
-   if(m.method==='session/prompt'&&m.id!==undefined&&directory&&process.env.TERMINAL_CHAT_HOT_STATE_ROOT){
-    const file=path.join(directory,'managed','.foreground-'+randomUUID()+'.json');
-    await atomicJson(file,{v:1,pid:process.pid,state:'foreground'});
-    foregroundRecords.set(m.id,file);
-    if(transportClosed){finishForeground(m.id);return;}
-   }
    if(m.method==='session/new'){
     ctx.managedOpening=true;
     try{
@@ -1125,6 +1128,17 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
        if(!attachmentPaths.length&&!body.trim()){result(ctx,m.id,{stopReason:'end_turn'});return;}
       }catch(error){ctx=promptRun(ctx);text(ctx,'image-error-'+randomUUID(),'图片未发送：'+error.message);result(ctx,m.id,{stopReason:'end_turn'});return;}
      }
+     if(m.id!==undefined&&directory&&process.env.TERMINAL_CHAT_HOT_STATE_ROOT){
+      const created=await processCreated(process.pid,log);
+      throwIfCancelled(signal);
+      if(!created)throw Error('FOREGROUND_RECORD_UNAVAILABLE');
+      const file=path.join(directory,'foreground',randomUUID()+'.json');
+      try{await atomicJson(file,{v:1,pid:process.pid,processCreated:created,state:'foreground'});}
+      catch{throw Error('FOREGROUND_RECORD_UNAVAILABLE');}
+      foregroundRecords.set(m,file);
+      ctx=promptRun(ctx);
+      if(fatalExit||transportClosed||ctx.requests.byId.get(m.id)!==m)return;
+     }
      throwIfCancelled(signal);if(ctx.retired)return;const notice=forwardNotice(body);if(notice)text(ctx,'command-forward-'+randomUUID(),notice);const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);const turnId=typeof p.turnId==='string'&&p.turnId?p.turnId:(typeof p.messageId==='string'&&p.messageId?'acp:'+p.messageId:String(m.id));ctx.activity.open(m.id,entries,turnId);holdAnswer(ctx,m);
     }
    }
@@ -1139,7 +1153,11 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
     return;
    }
    if(promptTask?.controller.signal.aborted){if(m?.id!==undefined)result(ctx,m.id,{stopReason:'cancelled'});return;}log('error',{error:String(e),code:e.code});if(e.message===missingRecoveryNotice&&m?.method==='session/prompt'){text(ctx,'managed-missing-'+randomUUID(),missingRecoveryNotice);result(ctx,m.id,{stopReason:'end_turn'});}else if(e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&m?.method==='session/prompt'){text(ctx,'managed-run-busy-'+randomUUID(),/[\u4e00-\u9fff]/.test(e.message??'')?e.message:'Claude 还有未确认的发送结果，暂时不能继续；请稍后重新发送或联系维护。');result(ctx,m.id,{stopReason:'end_turn'});}else if(m?.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});}
-  finally{if(promptTask)try{ctx=promptRun(ctx);if(!ctx.retired)await ctx.managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}if(currentPrompt===promptTask){currentPrompt=null;if(ctx.managed&&!transportClosed)void pollManaged(ctx);}}
+  finally{
+   if(promptRun(ctx).requests.held?.get(m.id)?.request!==m)finishForeground(m);
+   if(promptTask)try{ctx=promptRun(ctx);if(!ctx.retired)await ctx.managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}
+   if(currentPrompt===promptTask){currentPrompt=null;if(ctx.managed&&!transportClosed)void pollManaged(ctx);}
+  }
 }
 if(process.argv.includes('--terminal-chat-read-catalog'))result(currentSession,'catalog',providerCatalog());
 else readline.createInterface({input:process.stdin}).on('line',line=>{
@@ -1165,7 +1183,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
   }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
  });
 }).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();for(const record of currentSession.requests.held?.values()??[])record.release();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);
- for(const id of foregroundRecords.keys())finishForeground(id);
+ clearForeground();
  if(detached){
   const {activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
   const deadline=setTimeout(()=>process.exit(0),350);
