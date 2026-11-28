@@ -162,7 +162,7 @@ test('B1 restarting the same ACP session does not replay delivered history',{tim
  assert.deepEqual(after.map(textOf).filter(text=>['NEW-ONE','NEW-USER','NEW-TWO'].includes(text)),['NEW-ONE','NEW-USER','NEW-TWO']);
 });
 
-test('B2 a session switch resends only unseen records and one divider',{timeout:45000},async t=>{
+test('B2 a session switch resends only unseen records and one structured notice',{timeout:45000},async t=>{
  const first=await managed(t,claudeUuid=>[assistantRecord(claudeUuid,'a-1','OLD-INITIAL')]);
  const engine=launch(t,{...first,daemonUrl:first.url});
  const opened=await openSession(engine,first.sid,first.root,directServers(first.url,first.agentId));
@@ -181,11 +181,11 @@ test('B2 a session switch resends only unseen records and one divider',{timeout:
  assert.equal(switched.filter(message=>textOf(message)==='OLD-INITIAL').length,0);
  assert.equal(switched.filter(message=>textOf(message)==='OLD-TAIL').length,1);
  assert.equal(switched.filter(message=>textOf(message)==='NEW-SESSION-ONE').length,1);
- assert.equal(switched.filter(message=>textOf(message)?.includes('── 会话已切换 ──')).length,1);
- const switchedTexts=switched.map(textOf).filter(Boolean);
- const dividerAt=switchedTexts.findIndex(text=>text.includes('── 会话已切换 ──'));
- assert.ok(switchedTexts.indexOf('OLD-TAIL')<dividerAt);
- assert.ok(dividerAt<switchedTexts.indexOf('NEW-SESSION-ONE'));
+ const switchNotice=message=>message.method==='_terminal_chat/notice'&&message.params?.level==='info'&&message.params.message==='会话已切换。';
+ assert.equal(switched.filter(switchNotice).length,1);
+ const noticeAt=switched.findIndex(switchNotice);
+ assert.ok(switched.findIndex(message=>textOf(message)==='OLD-TAIL')<noticeAt);
+ assert.ok(noticeAt<switched.findIndex(message=>textOf(message)==='NEW-SESSION-ONE'));
  const beforeSecond=engine.messages.length;
  fs.appendFileSync(secondPath,JSON.stringify(assistantRecord(secondUuid,'b-2','NEW-SESSION-TWO'))+'\n');
  const switchedAgain=await nextRun(first,{transcriptPath:secondPath,claudeUuid:secondUuid,sessions});
@@ -196,7 +196,7 @@ test('B2 a session switch resends only unseen records and one divider',{timeout:
  assert.equal(secondSlice.filter(message=>textOf(message)==='NEW-SESSION-TWO').length,1);
  assert.equal(secondSlice.filter(message=>textOf(message)==='OLD-TAIL').length,0);
  assert.equal(secondSlice.filter(message=>textOf(message)==='NEW-SESSION-ONE').length,0);
- assert.equal(engine.messages.filter(message=>textOf(message)?.includes('── 会话已切换 ──')).length,1);
+ assert.equal(engine.messages.filter(switchNotice).length,1);
 });
 
 test('B3 records written while bind is reading history appear once in order',{timeout:45000},async t=>{
@@ -219,13 +219,16 @@ test('B3 records written while bind is reading history appear once in order',{ti
  assert.ok(texts.indexOf('DURING-BIND-USER')<texts.indexOf('DURING-BIND-ASSISTANT'));
 });
 
-test('B4 in-flight delivery and interactions keep their restart handling',{timeout:45000},async t=>{
+test('B4 restart recovers queued delivery, a frozen written card and one approval',{timeout:45000},async t=>{
  const f=await managed(t,claudeUuid=>[assistantRecord(claudeUuid,'a-1','COLD-B4')]);
  const binding=JSON.parse(fs.readFileSync(f.run.file,'utf8'));
- put(path.join(f.root,'delivery',binding.runId+'.json'),{v:1,terminalId:binding.terminalId,runId:binding.runId,rate:{events:[],pausedUntil:0},recordMap:{},
+ const queueFile=path.join(f.root,'delivery',binding.runId+'.json');
+ put(queueFile,{v:1,terminalId:binding.terminalId,runId:binding.runId,rate:{events:[],pausedUntil:0},recordMap:{},
   entries:[
    {id:'queued-1',state:'queued',sessionId:f.claudeUuid,display:'QUEUED-MARKER',body:'QUEUED-MARKER',createdAt:Date.now(),human:true},
-   {id:'writing-1',state:'writing',sessionId:f.claudeUuid,display:'WRITING-MARKER',body:'WRITING-MARKER',createdAt:Date.now(),attemptAt:Date.now(),verifyDeadline:Date.now()+20000,startOffset:0,human:true}
+   {id:'writing-1',state:'writing',sessionId:f.claudeUuid,display:'WRITING-MARKER',body:'WRITING-MARKER',createdAt:Date.now(),attemptAt:Date.now(),verifyDeadline:Date.now()+20000,startOffset:0,human:true,
+    cardClosed:true,cardSnapshot:{sessionUpdate:'tool_call_update',toolCallId:'delivery-writing-1',
+     title:'送入终端 · 已写入终端，结果见对话记录',kind:'other',status:'completed'}}
   ]});
  put(path.join(f.root,'interactions',binding.runId,'perm-1.json'),{id:'perm-1',state:'pending',questionIndex:0,
   context:{sessionId:f.sid,terminalId:binding.terminalId,runEpoch:binding.runId,claudeSessionId:f.claudeUuid},
@@ -234,12 +237,20 @@ test('B4 in-flight delivery and interactions keep their restart handling',{timeo
  const engine=launch(t,{...f,daemonUrl:f.url});
  const opened=await openSession(engine,f.sid,f.root,directServers(f.url,f.agentId));
  assert.ok(opened.result,JSON.stringify(opened.error));
- await waitFor(()=>engine.messages.some(message=>textOf(message)?.includes('重启前有 1 条消息没有送出')),'restart cancelled notice');
- await waitFor(()=>engine.messages.some(message=>message.method==='_terminal_chat/permission_requested'&&message.params.requestId==='perm-1'),'pending interaction recovery');
+ const permission=message=>message.method==='_terminal_chat/permission_requested'&&message.params?.requestId==='perm-1';
+ const queuedCards=()=>engine.messages.map(updateOf).filter(update=>update?.toolCallId==='delivery-queued-1');
+ await waitFor(()=>engine.messages.some(permission),'pending interaction recovery');
  await waitFor(()=>engine.messages.some(message=>updateOf(message)?.toolCallId==='delivery-writing-1'&&updateOf(message)?.title?.includes('已写入终端，结果见对话记录')),'writing card frozen');
- assert.ok(engine.messages.some(message=>updateOf(message)?.toolCallId==='delivery-queued-1'),'queued card cancelled');
- assert.equal(engine.messages.filter(message=>message.method==='_terminal_chat/permission_requested'&&message.params.requestId==='perm-1').length,1);
- assert.equal(engine.messages.filter(message=>textOf(message)?.includes('重启前有 1 条消息没有送出')).length,1);
+ await waitFor(()=>queuedCards().some(card=>card.status==='in_progress'&&card.title.includes('处理完会自动发送')),'queued delivery resumed behind pending approval');
+ const entries=JSON.parse(fs.readFileSync(queueFile,'utf8')).entries;
+ assert.equal(entries.find(entry=>entry.id==='queued-1').state,'queued');
+ const written=entries.find(entry=>entry.id==='writing-1');
+ assert.equal(written.state,'verifying');
+ assert.equal(written.cardClosed,true);
+ assert.ok(queuedCards().every(card=>card.status==='in_progress'&&!card.title.includes('已取消')));
+ assert.equal(engine.messages.filter(permission).length,1);
+ assert.equal(engine.messages.some(message=>[textOf(message),message.params?.message]
+  .some(text=>text?.includes('重启前有 1 条消息没有送出'))),false);
 });
 
 test('B5 cold open still projects the complete transcript',{timeout:30000},async t=>{
