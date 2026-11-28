@@ -292,8 +292,13 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
   }
   const lock = migrationLock(spec);
   readLock(lock);
-  const stale = claim(lock, owner());
+  let held = false, stale;
   try {
+    const completed = readJournal(spec)?.status === 'rolled-back';
+    if (!completed) {
+      stale = claim(lock, owner());
+      held = true;
+    }
     let current = await reviewedHostIdentity(spec, deps);
     if (!hostMatches(reviewedHost, current)) return refusedPreview(spec, 'REVIEWED_HOST_CHANGED');
     const forward = forwardTransaction(spec);
@@ -306,6 +311,11 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
     try{checkHostAndVersionGate(spec, forward.tx, deps);}
     catch(error){if(projectError(error))return refusedPreview(spec,error.code,reviewedHostPreviewDiagnostic(error));throw error;}
     const journal = readJournal(spec);
+    if (completed) {
+      readLock(lock);
+      if (journal?.status !== 'rolled-back') fail('STALE_ROLLBACK_PREVIEW');
+      if (journal.transactionSha256 !== forward.transactionSha256) fail('ROLLBACK_TRANSACTION_CHANGED');
+    }
     if (journal) return journalPreview(spec, journal, current);
     const report = await preview(spec, deps, actionFactory, forward, current);
     current = await reviewedHostIdentity(spec, deps);
@@ -319,8 +329,10 @@ export async function migrationRollbackPreview(input, deps, {actionFactory = rol
     if (diagnostic.next) return refusedPreview(spec, error.code, diagnostic);
     throw error;
   } finally {
-    if (stale) await atomicJson(lock, stale);
-    else fs.unlinkSync(lock);
+    if (held) {
+      if (stale) await atomicJson(lock, stale);
+      else fs.unlinkSync(lock);
+    }
   }
 }
 
@@ -403,6 +415,10 @@ export async function migrationRollbackApply(input, deps, {reviewHash, actionFac
   const lock = migrationLock(spec), file = rollbackJournalFile(spec);
   if (journal) {
     checkJournal(journal, reviewHash, transactionSha256, reviewedHost);
+    if (journal.status === 'rolled-back') {
+      readLock(lock);
+      return journal;
+    }
   } else {
     readLock(lock);
     const saved = readRecord(rollbackPreviewFile(spec), 'STALE_ROLLBACK_PREVIEW');

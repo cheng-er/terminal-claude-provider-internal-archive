@@ -109,13 +109,18 @@ test('interrupted deploy before runtime must roll back before close-timeout roll
 });
 
 test('all deployment target fingerprints gate preview and old reviewHash apply',async t=>{
+ const {s,f}=setup(t);const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});const ct=await m.rollbackCloseTimeout(s,options),archived=fs.readFileSync(f);
  for(const target of ['install-change','install-add','install-delete','settings','config','oldRuntime','legacyManifest','runtime'])await t.test(target,async t=>{
-  const {s,f}=setup(t);const p=await m.resolveCloseTimeout(s,options);await m.resolveCloseTimeout(s,{...options,apply:true,reviewHash:p.reviewHash});const ct=await m.rollbackCloseTimeout(s,options),archived=fs.readFileSync(f);
   const file=target==='runtime'?path.join(s.registry,'terminal-chat-runtime.json'):target==='install-add'?path.join(s.install,'unowned.txt'):target.startsWith('install-')?path.join(s.install,'bridge.mjs'):s[target];
   const before=fs.existsSync(file)?fs.readFileSync(file):null;
-  if(target==='install-delete')fs.unlinkSync(file);else if(before)fs.appendFileSync(file,' ');else fs.writeFileSync(file,'{}');
-  const block={code:'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED',next:'先按部署轮次 rollback 回退'};await assert.rejects(m.rollbackCloseTimeout(s,options),block);await assert.rejects(m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:ct.reviewHash}),block);assert.deepEqual(fs.readFileSync(f),archived);
-  if(before===null)fs.unlinkSync(file);else fs.writeFileSync(file,before);assert.equal((await m.rollbackCloseTimeout(s,options)).dryRun,true);
+  try{
+   if(target==='install-delete')fs.unlinkSync(file);else if(before)fs.appendFileSync(file,' ');else fs.writeFileSync(file,'{}');
+   const block={code:'CT_ROLLBACK_AFTER_DEPLOY_ROLLBACK_REQUIRED',next:'先按部署轮次 rollback 回退'};await assert.rejects(m.rollbackCloseTimeout(s,options),block);await assert.rejects(m.rollbackCloseTimeout(s,{...options,apply:true,reviewHash:ct.reviewHash}),block);assert.deepEqual(fs.readFileSync(f),archived);
+  }finally{
+   if(before===null){if(fs.existsSync(file))fs.unlinkSync(file);}
+   else fs.writeFileSync(file,before);
+  }
+  assert.equal((await m.rollbackCloseTimeout(s,options)).dryRun,true);
  });
 });
 test('legacy close-timeout journal without target fingerprints fails closed',async t=>{
