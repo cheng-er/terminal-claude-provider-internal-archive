@@ -194,7 +194,10 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
       closing=true;
       return settled=(async()=>{
         void guard?.capture();
-        child.stdin.end();
+        const end = () => child.stdin.end();
+        if (pluginShutdown === true && child.connected) {
+          try {child.send({detach: true}, end);} catch {end();}
+        } else end();
         const {code}=await completion;
         if(drainFamily && guard && !await guard.swept)emitDiagnostic('PROBE_FAILED');
         if(code!==0)throw Error(code===73?'DIRECT_MCP_EXIT_UNCONFIRMED':'DIRECT_MCP_BRIDGE_CLOSE_FAILED');

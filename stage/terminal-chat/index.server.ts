@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
@@ -8,6 +8,7 @@ import {registerHostSettings} from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
 import {bridgeConnector, readProviderCatalog} from './server/transport.mjs';
+import {bridgeLaunch} from './server/bridge-launch.mjs';
 import {ApprovalCards, approvalConnector} from './server/approval.mjs';
 import {SteerSession, steerConnector} from './server/steer.mjs';
 import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
@@ -18,6 +19,9 @@ import {registerCleanupReadingsAndActions} from './server/cleanup-service.mjs';
 import {registerVersionsReadModel} from './server/versions-read-model.mjs';
 import {overviewSchema} from './shared/admin-contract.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
+import {syncCurrentPlugin, usesManagedShims} from './server/plugin-shims.mjs';
+import {handoffCoordinatorIfNeeded} from './server/coordinator-handoff.mjs';
+import {writeUpgradeRecord} from './server/upgrade-record.mjs';
 import {CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS, PLUGIN_SHUTDOWN_MS, PLUGIN_GRACE_MS} from './shared/close-budgets.mjs';
 
 const STATUS_CODES = {
@@ -105,6 +109,21 @@ export default function contribute(server) {
   const closingSessions = new Map();
   const activeConnections=new Set<() => Promise<void>>();
   let stopping=false;
+  const upgrade = new AbortController();
+  let startup: Promise<void> | undefined;
+  function initializeManagedRelease(trusted: NonNullable<ReturnType<typeof resolveTrustedRuntime>>) {
+    return startup ??= (async () => {
+      await syncCurrentPlugin(trusted.stateRoot, trusted.pluginRoot, trusted.pluginCommit);
+      upgrade.signal.throwIfAborted();
+      const {url} = JSON.parse(fs.readFileSync(trusted.runtimeFile, 'utf8'));
+      const handoff = await handoffCoordinatorIfNeeded({...trusted, url, nodePath: process.execPath, signal: upgrade.signal});
+      const code = handoff.code;
+      if (code === 'COORDINATOR_HANDOFF_TIMEOUT' || code === 'COORDINATOR_PROTOCOL_INCOMPATIBLE') {
+        emitDiagnostic(code);
+        throw Error(code);
+      }
+    })();
+  }
   async function shutdownBridge(connector:ReturnType<typeof steerConnector>,graceful:()=>Promise<unknown>,deadline:number){
     const normal=await closePhase(graceful,PLUGIN_GRACE_MS,deadline);
     if(connector.exitStatus()){
@@ -177,7 +196,20 @@ export default function contribute(server) {
       const sessions = new Map();
       const opening=new Set<ReturnType<typeof steerConnector>>();
       let closed=false,shutdown:Promise<void>|undefined;
-      const emit = event => listeners.forEach(listener => listener(event));
+      const foreground = new Map<string, {file: string; sessionId: string}>();
+      function finishForeground(requestId: string) {
+        const entry = foreground.get(requestId);
+        if (!entry) return;
+        foreground.delete(requestId);
+        try {fs.unlinkSync(entry.file);} catch (error) {
+          if (error.code !== 'ENOENT') emitDiagnostic('PROBE_FAILED');
+        }
+      }
+      const emit = (event: ProviderEvent) => {
+        if (event.type === 'session.prompt_result' || event.type === 'request.completed' ||
+            event.type === 'request.failed') finishForeground(event.requestId);
+        listeners.forEach(listener => listener(event));
+      };
       let catalog: Promise<ProviderConnection> | undefined;
       let unsubscribeCatalog: (() => void) | undefined;
       const aggregate = {
@@ -224,7 +256,18 @@ export default function contribute(server) {
               return;
             }
             const trustedEnv = {TERMINAL_CHAT_RUNTIME:trusted.runtimeFile, TERMINAL_CHAT_REGISTRY:trusted.registry};
-            const trustedRequest = {...request, capabilities:aggregate.capabilities, launch:{...launch, env:{...launch.env, ...trustedEnv}}};
+            const managedRelease = usesManagedShims(trusted.pluginRoot);
+            if (managedRelease && input.type === 'session.open') {
+              const initialized = await closePhase(() => initializeManagedRelease(trusted), 2000, Date.now() + 2000);
+              if (initialized !== 'done') {
+                emit({type:'request.failed', requestId:input.requestId,
+                  error:{code:'DIRECT_MCP_COORDINATOR_NOT_READY', message:'Coordinator handoff is pending or unavailable'}});
+                return;
+              }
+            }
+            const currentLaunch = bridgeLaunch(launch, trusted);
+            const trustedRequest = {...request, capabilities:aggregate.capabilities, launch:{...currentLaunch,
+              env:{...launch.env, ...trustedEnv, ...(managedRelease ? {TERMINAL_CHAT_HOT_STATE_ROOT:trusted.stateRoot} : {})}}};
             if (input.type === 'catalog') {
               const catalog = await readProviderCatalog(trustedRequest.launch);
               emit({type:'catalog', requestId:input.requestId, catalog});
@@ -282,8 +325,12 @@ export default function contribute(server) {
             });
             if(closingSessions.has(input.sessionId)){unsubscribe();await connection.close();closeFailed();return;}
             const sessionId=input.sessionId;
-            const release=()=>{sessions.delete(sessionId);closingSessions.delete(sessionId);};
-            sessions.set(sessionId, {binding, connection, unsubscribe, connector, closing, approvals, steer, release});
+            const release=()=>{
+              for (const [id, entry] of foreground) if (entry.sessionId === sessionId) finishForeground(id);
+              sessions.delete(sessionId);closingSessions.delete(sessionId);
+            };
+            sessions.set(sessionId, {binding, connection, unsubscribe, connector, closing, approvals, steer, release,
+              hotRegistry: managedRelease ? trusted.registry : undefined});
             await connection.send(input);
             return;
           }
@@ -349,7 +396,21 @@ export default function contribute(server) {
             if (input.prompt.delivery === 'steer') {
               await session.steer.submit(input);
             } else {
-              await session.binding.admit(input.prompt.clientMessageId, () => session.connection.send(input));
+              await session.binding.admit(input.prompt.clientMessageId, async () => {
+                if (session.hotRegistry && typeof input.requestId === 'string') {
+                  const file = path.join(session.hotRegistry, 'managed', '.foreground-' + randomUUID() + '.json');
+                  await writeUpgradeRecord(file, {v:1, pid:process.pid, state:'foreground'});
+                  if (closed || stopping) {
+                    fs.unlinkSync(file);
+                    throw Error('Provider closed');
+                  }
+                  foreground.set(input.requestId, {file, sessionId: input.sessionId});
+                }
+                try {await session.connection.send(input);} catch (error) {
+                  finishForeground(input.requestId);
+                  throw error;
+                }
+              });
             }
           } else {
             await session.connection.send(input);
@@ -358,6 +419,7 @@ export default function contribute(server) {
         close() {
           if(shutdown)return shutdown;
           closed=true;
+          for (const id of foreground.keys()) finishForeground(id);
           return shutdown=(async()=>{
             const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
             const work=[...sessions.entries()].map(async ([sid,session])=>{
@@ -394,8 +456,18 @@ export default function contribute(server) {
       return wrapped.connection;
     },
   }, qualifications));
+  setImmediate(() => {
+    if (stopping) return;
+    const trusted = resolveTrustedRuntime();
+    if (trusted && usesManagedShims(trusted.pluginRoot)) {
+      void initializeManagedRelease(trusted).catch(() => {
+        if (!stopping) emitDiagnostic('PROBE_FAILED');
+      });
+    }
+  });
   return async () => {
     stopping=true;
+    upgrade.abort();
     const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
     const detached=[...closingSessions.values()].filter(session=>session.disconnected);
     await Promise.all([

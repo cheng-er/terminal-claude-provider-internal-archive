@@ -49,7 +49,10 @@ export function prepareNativeCli(job,jobFile){
  validateCli(job.paseoCli);
  const dir=path.join(job.registry,'launch',job.runId+'.bin');fs.mkdirSync(dir,{recursive:true});
  const runner=path.join(dir,'paseo-runner.mjs');
- fs.writeFileSync(runner,`import {runNativeCli} from ${JSON.stringify(pathToFileURL(fileURLToPath(import.meta.url)).href)};process.exitCode=1;await runNativeCli(${JSON.stringify(jobFile)},process.argv.slice(2));\n`);
+ const shim = job.shimsDir ? path.join(job.shimsDir,'native-cli-shim.mjs')
+   : job.stateRoot && path.join(job.stateRoot,'shims','native-cli-shim.mjs');
+ const entry = job.shimsDir || shim && fs.existsSync(shim) ? shim : fileURLToPath(import.meta.url);
+ fs.writeFileSync(runner,`import {runNativeCli} from ${JSON.stringify(pathToFileURL(entry).href)};process.exitCode=1;await runNativeCli(${JSON.stringify(jobFile)},process.argv.slice(2));\n`);
  // A structured caller can bypass shell parsing entirely. Identity still comes
  // from the job and is revalidated by runNativeCli, never from this descriptor.
  fs.writeFileSync(path.join(dir,'paseo-command.json'),JSON.stringify({program:process.execPath,args:[runner],env:{ELECTRON_RUN_AS_NODE:'1'}}));

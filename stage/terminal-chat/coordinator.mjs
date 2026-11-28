@@ -11,6 +11,7 @@ import {cleanupDeliveryFiles} from './delivery.mjs';
 import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
 import {recoverInteractions} from './interactions.mjs';
 import {directFlag,directProcessIdentity,sweepDirectKeysOnStartup} from './direct-mcp.mjs';
+import {INSTANCE_COMMIT} from './server/build-instance.ts';
 export function resolveCoordinatorRuntimeFile(explicit,directory){
  return explicit??path.join(directory,'terminal-chat-runtime.json');
 }
@@ -102,10 +103,12 @@ try{
    if(!await assertRegistryOwner())throw Error('Coordinator lease lost during MCP startup');
    const identity=directProcessIdentity(process.pid);
    if(!identity)throw Error('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
-   await atomicJson(lock,{...identity,token,startedAt:new Date().toISOString(),directMcpReady:true});
-  managed=runtime.managedEnabled?new ManagedOwner({directory,runtime:{...runtime,url},log}):null;
+  managed=runtime.managedEnabled?new ManagedOwner({directory,runtime:{...runtime,url,
+   stateRoot:process.env.TERMINAL_CHAT_HOT_STATE_ROOT},log}):null;
   if(runtime.hookPort)hookServer=await startHookServer({directory,port:runtime.hookPort,log});
   recoverInteractions(directory);
+  await atomicJson(lock,{...identity,token,startedAt:new Date().toISOString(),directMcpReady:true,
+   pluginRoot:import.meta.dirname,pluginCommit:INSTANCE_COMMIT,protocolVersion:1});
  }
  let directStartupPending=true;
  for(const [key,row] of Object.entries(state.bindings)){

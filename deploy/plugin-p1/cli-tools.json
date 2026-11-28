@@ -4,5 +4,11 @@
     "packageEvidence": "stage/terminal-chat/tools/stage-plugin.mjs excludes itself from the stagePlugin output. deploy/candidate-manifest.json inventories the whole source tree, including this build input.",
     "runtimeEvidence": "Neither the candidate nor the installed host bundle, bridge, coordinator and hook entry graphs reach this file by import or child-process launch. See the actual stagePlugin package test.",
     "cliEvidence": "stage/terminal-chat/README.md:31 invokes node tools/stage-plugin.mjs <全新目录> before installing the resulting source."
+  },
+  {
+    "file": "stage/terminal-chat/tools/stamp-instance.mjs",
+    "packageEvidence": "stagePlugin excludes the managed Git checkout build tool from the directory-install artifact and removes its build command.",
+    "runtimeEvidence": "The installed entry graphs do not import or invoke this build tool.",
+    "cliEvidence": "paseo-plugin.json invokes this tool during managed Git staging."
   }
 ]

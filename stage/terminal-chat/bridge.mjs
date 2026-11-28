@@ -114,6 +114,8 @@ async function exitOnError(error,reason){
   await flushBeforeExit(sink.flush);
  }finally{process.exit(1);}
 }
+let detached=false;
+process.on('message',message=>{if(message?.detach===true)detached=true;});
 process.on('uncaughtException',error=>exitOnError(error,'uncaught-exception'));
 process.on('unhandledRejection',error=>exitOnError(error,'unhandled-rejection'));
 const nativeCommands=directory?new NativeCommands({directory,log,fetch:async(cwd,signal)=>{
@@ -1125,7 +1127,7 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
 }
 if(process.argv.includes('--terminal-chat-read-catalog'))result(currentSession,'catalog',providerCatalog());
 else readline.createInterface({input:process.stdin}).on('line',line=>{
- try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){acceptCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
+ try{const reply=JSON.parse(line);if(reply.method==='_terminal_chat/detach'){detached=true;return;}if(reply.method==='session/cancel'){acceptCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
  const receivedCancelEpoch=cancelEpoch;
  const receivedMono=typeof performance==='object'&&typeof performance?.now==='function'?performance.now():Date.now();
  queue=queue.then(async()=>{
@@ -1146,7 +1148,18 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    await dispatchSessionRequest(ctx,m,p,receivedCancelEpoch);
   }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
  });
-}).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();for(const record of currentSession.requests.held?.values()??[])record.release();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);await queue;await settleAcceptedRequests();
+}).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();for(const record of currentSession.requests.held?.values()??[])record.release();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);
+ if(detached){
+  const {activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
+  const deadline=setTimeout(()=>process.exit(0),350);
+  enableProcessLog(currentSession);
+  log('bridge-exit',{code:0,reason:'plugin-detach'});
+  await Promise.allSettled([activity?.close(),delivery?.close(),terminalClient?.close(),hub?.close(),
+    barrier?.close(),reader.close(),childReader.close(),nativeCommands?.close(),sink.flushCounts()]);
+  clearTimeout(deadline);
+  process.exit(0);
+ }
+ await queue;await settleAcceptedRequests();
  const {managed,activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
  let closeCode=0;
  try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}

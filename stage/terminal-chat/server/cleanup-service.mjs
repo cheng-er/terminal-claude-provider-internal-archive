@@ -60,9 +60,9 @@ export function resolveCleanupContext(resolveRuntime) {
   let activation;
   try { activation = readRecord(path.join(stateRoot, 'terminal-chat-activation.json')); } catch { return null; }
   if (!activation || activation.v !== 1 || activation.kind !== 'terminal-chat-activation') return null;
-  if (typeof activation.registry !== 'string' || typeof activation.installPath !== 'string') return null;
+  if (typeof activation.registry !== 'string' || !path.isAbsolute(activation.registry)) return null;
   if (path.relative(activation.registry, trusted.registry) !== '') return null;
-  if (path.relative(activation.installPath, trusted.pluginRoot) !== '') return null;
+  if (!ordinaryDirectory(trusted.registry)) return null;
   if (typeof activation.home !== 'string' || !path.isAbsolute(activation.home)) return null;
   const agentsRoot = path.join(activation.home, 'agents');
   if (!ordinaryDirectory(agentsRoot)) return null;

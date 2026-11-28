@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {stampInstanceFile} from './stamp-instance.mjs';
 
 const stage = path.resolve(import.meta.dirname, '..');
 const pluginFiles = ['sdk.mjs', 'vendor-version.mjs', 'vendor-sync.mjs', 'provisional-title.mjs'];
@@ -21,6 +22,8 @@ export function stagePlugin(source, destination) {
       return name !== 'node_modules' &&
         name !== 'tools/plugin-files' &&
         name !== 'tools/stage-plugin.mjs' &&
+        name !== stampInstanceFile &&
+        name !== '.instance-nonce.json' &&
         name !== 'server/trusted-roots-location.ts' &&
         name !== 'server/legacy-history' &&
         name !== 'vendor/node_modules' &&
@@ -31,6 +34,12 @@ export function stagePlugin(source, destination) {
   // these local entry points. Their r7b counterparts stay in the deploy tree.
   for (const file of pluginFiles) {
     fs.copyFileSync(path.join(root, 'tools/plugin-files', file), path.join(out, file));
+  }
+  const pluginManifest = path.join(out, 'paseo-plugin.json');
+  const plugin = JSON.parse(fs.readFileSync(pluginManifest, 'utf8'));
+  if (plugin.build) {
+    delete plugin.build;
+    fs.writeFileSync(pluginManifest, JSON.stringify(plugin, null, 2) + '\n');
   }
   const packageFile = path.join(out, 'package.json');
   if (fs.existsSync(packageFile)) {

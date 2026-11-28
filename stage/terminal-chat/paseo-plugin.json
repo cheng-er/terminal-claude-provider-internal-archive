@@ -3,6 +3,7 @@
   "name": "终端 Claude",
   "description": "在 Paseo 里使用原版 Claude 终端",
   "icon": "assets/icon.png",
+  "build": [["node", "tools/stamp-instance.mjs"]],
   "requirements": {
     "paseo": ">=0.16.2"
   }

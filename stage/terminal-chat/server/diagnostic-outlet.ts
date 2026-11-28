@@ -28,8 +28,14 @@ function codeOf(result: unknown): unknown {
   return typeof result === 'object' && result !== null && 'code' in result ? result.code : undefined;
 }
 
-export function emitDiagnostic(code: DiagnosticCode): void {
-  const dto = response(code);
+type CoordinatorDiagnostic = 'COORDINATOR_HANDOFF_TIMEOUT' | 'COORDINATOR_PROTOCOL_INCOMPATIBLE';
+
+export function emitDiagnostic(code: CoordinatorDiagnostic): void;
+export function emitDiagnostic(code: DiagnosticCode): void;
+export function emitDiagnostic(code: DiagnosticCode | CoordinatorDiagnostic): void {
+  const dto = code === 'COORDINATOR_HANDOFF_TIMEOUT' ? {code, message: 'Coordinator handoff timed out'}
+    : code === 'COORDINATOR_PROTOCOL_INCOMPATIBLE' ? {code, message: 'Coordinator protocol is incompatible'}
+    : response(code);
   process.stderr.write(JSON.stringify({event: 'terminal-chat-diagnostic', code: dto.code, message: dto.message}) + '\n');
 }
 

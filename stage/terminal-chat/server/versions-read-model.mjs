@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {versionsRpc, versionsSchema} from '../shared/versions-contract.ts';
 import {registerReadModel} from './diagnostic-outlet.ts';
+import {matchesActivationRegistry, readCurrentCommit} from './plugin-version-record.mjs';
 
 function readRecordBytes(file) {
   const resolved = path.resolve(file);
@@ -22,9 +23,7 @@ function readRecordBytes(file) {
 function activation(trusted, stateRoot) {
   try {
     const record = JSON.parse(readRecordBytes(path.join(stateRoot, 'terminal-chat-activation.json')).toString('utf8'));
-    if (record.v === 1 && record.kind === 'terminal-chat-activation' &&
-        path.isAbsolute(record.registry) && path.relative(record.registry, trusted.registry) === '' &&
-        path.isAbsolute(record.installPath) && path.relative(record.installPath, trusted.pluginRoot) === '') return record;
+    if (matchesActivationRegistry(trusted, record)) return record;
   } catch {}
   return null;
 }
@@ -43,7 +42,8 @@ const reading = (value, reason) => value === null ? {value, reason} : {value, re
 export function collectVersions(trusted) {
   const stateRoot = trusted?.protectedRoots?.[2];
   const permit = stateRoot ? activation(trusted, stateRoot) : null;
-  const commit = typeof permit?.commit === 'string' && /^[a-f0-9]{40}$/.test(permit.commit) ? permit.commit : null;
+  const commit = readCurrentCommit(trusted, file => JSON.parse(readRecordBytes(file).toString('utf8'))) ??
+    (typeof permit?.commit === 'string' && /^[a-f0-9]{40}$/.test(permit.commit) ? permit.commit : null);
   const installedAt = Number.isSafeInteger(permit?.committedAt) && permit.committedAt >= 0 &&
     permit.committedAt <= 8640000000000000 ? permit.committedAt : null;
   const change = permit?.operation === 'migrate-plugin' ? 'installed' : permit?.operation === 'update-plugin' ? 'updated' : null;

@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {readClaudeFileVersion, readClaudePackageVersion} from './claude-version.mjs';
 import {registerReadModel} from './diagnostic-outlet.ts';
+import {matchesActivationRegistry, readCurrentCommit} from './plugin-version-record.mjs';
 import {candidateVersionRpc, candidateVersionSchema, overviewRpc, overviewSchema, overviewStatus, TESTED_PASEO_VERSIONS} from '../shared/admin-contract.ts';
 
 function ordinary(file) {
@@ -98,15 +99,15 @@ function readService(trusted, now) {
 }
 
 function readPlugin(trusted) {
+  const commit = readCurrentCommit(trusted, file => record(file).value);
   try {
     const {value} = record(path.join(trusted.protectedRoots[2],'terminal-chat-activation.json'));
-    if (value.v===1 && value.kind==='terminal-chat-activation' && path.relative(value.registry,trusted.registry)==='' &&
-        path.relative(value.installPath,trusted.pluginRoot)==='') {
-      return {commit:/^[a-f0-9]{40}$/.test(value.commit) ? value.commit : null,
+    if (matchesActivationRegistry(trusted, value)) {
+      return {commit:commit ?? (/^[a-f0-9]{40}$/.test(value.commit) ? value.commit : null),
         installedAt:Number.isSafeInteger(value.committedAt) && value.committedAt>=0 ? value.committedAt : null};
     }
   } catch {}
-  return {commit:null,installedAt:null};
+  return {commit,installedAt:null};
 }
 
 function readSessions(trusted) {

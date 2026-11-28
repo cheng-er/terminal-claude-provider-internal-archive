@@ -30,7 +30,7 @@ try{
   directProgram(job.program);
  const directRoot=runtime.nativeMcpPrivateRoot;
  const directStop=()=>archived(job.registry,env.PASEO_TERMINAL_ID,job.runId);
- const settingsFile=path.join(job.registry,'launch',job.runId+'.settings.json');fs.writeFileSync(settingsFile,JSON.stringify(hookSettingsForLaunch({port:job.hookPort,runtimeFile:job.runtimeFile})));job.args.push('--settings',settingsFile);
+ const settingsFile=path.join(job.registry,'launch',job.runId+'.settings.json');fs.writeFileSync(settingsFile,JSON.stringify(hookSettingsForLaunch({port:job.hookPort,runtimeFile:job.runtimeFile,shimsDir:job.shimsDir})));job.args.push('--settings',settingsFile);
  const launch=async()=>{
  job.args=directLaunchArgs(directRoot,job.acpSessionId,job.directMcp,job.args);
  for(let attempt=1;;attempt++){
