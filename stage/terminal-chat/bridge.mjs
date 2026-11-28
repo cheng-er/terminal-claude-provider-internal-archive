@@ -888,7 +888,7 @@ async function settleAcceptedRequests(){
 }
 
 const STEER_IMAGE_TYPES=new Set(['image/png','image/jpeg','image/gif','image/webp']);
-async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=performance.now()){
+async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof performance==='object'&&typeof performance?.now==='function'?performance.now():Date.now()){
  const replySteer=(accepted,reason='')=>{
   if(transportClosed||process.stdout.destroyed)return;
   const msg={jsonrpc:'2.0',method:'_terminal_chat/steer_result',params:{sessionId:p?.sessionId??ctx?.sessionId??'',clientMessageId:p?.clientMessageId??'',accepted,reason}};
@@ -903,10 +903,11 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=performance.no
   const hasExpiresAt=p.expiresAt!==undefined;
   const hasTtlMs=p.ttlMs!==undefined;
   if((hasExpiresAt&&!Number.isFinite(p.expiresAt))||(hasTtlMs&&(!Number.isFinite(p.ttlMs)||p.ttlMs<=0))){replySteer(false,'插入请求失效时间无效');return;}
+  const nowMono=()=>typeof performance==='object'&&typeof performance?.now==='function'?performance.now():Date.now();
   const remainingMs=()=>{
    let rem=Infinity;
    if(hasExpiresAt)rem=Math.min(rem,p.expiresAt-Date.now());
-   if(hasTtlMs)rem=Math.min(rem,receivedMono+p.ttlMs-performance.now());
+   if(hasTtlMs)rem=Math.min(rem,receivedMono+p.ttlMs-nowMono());
    return rem;
   };
   const isExpired=()=>remainingMs()<=0;
@@ -1126,7 +1127,7 @@ if(process.argv.includes('--terminal-chat-read-catalog'))result(currentSession,'
 else readline.createInterface({input:process.stdin}).on('line',line=>{
  try{const reply=JSON.parse(line);if(reply.method==='session/cancel'){acceptCancel(reply);return;}if(reply.method==='_terminal_chat/permission_reply'){answerPermission(currentSession,reply.params);return;}}catch{}
  const receivedCancelEpoch=cancelEpoch;
- const receivedMono=performance.now();
+ const receivedMono=typeof performance==='object'&&typeof performance?.now==='function'?performance.now():Date.now();
  queue=queue.then(async()=>{
   let ctx=currentSession,m;
   try{
