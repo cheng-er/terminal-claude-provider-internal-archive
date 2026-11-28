@@ -721,3 +721,227 @@ test('D2 late interruption record arriving during second withdraw inspect suppre
   assert.equal(h.getCloseCardsCalls(), 1);
   assert.deepEqual(h.notices(), ['终端本轮已中断']);
 });
+
+test('R1 changed draft to shorter substring before first clear produces zero clear writes', async t => {
+  const original = '请保留草稿';
+  const replacement = '草稿';
+  const h = makeHarness(t, {
+    initialLines: frameSingleLine(original),
+    echoOverride: ({lines, writes}) => ({lines: writes.length ? lines : frameSingleLine(replacement)}),
+    onWrite: (data, {setLines}) => { if (data === '\x15') setLines(frameEmpty(true)); },
+  });
+
+  h.seedDeliveredTurn('turn-r1', original);
+  await h.activity.cancel();
+
+  assert.deepEqual(h.writes.map(w => w.data), []);
+  assert.deepEqual(h.results.map(r => [r.id, r.stopReason]), [['turn-r1', 'cancelled']]);
+});
+
+test('R1b draft shortened to substring between steps without any key write stops with zero further writes', async t => {
+  const body = '第一行内容比较短\n第二行：天空为什么是蓝色\n第三行：请简短回答';
+  let echoCalls = 0;
+  const h = makeHarness(t, {
+    initialLines: frameBusy(),
+    echoOverride: ({lines}) => {
+      echoCalls += 1;
+      if (echoCalls === 3) {
+        return {lines: frameThreeLines(['第一行内容比较短', '蓝色'])};
+      }
+      return {lines};
+    },
+    onWrite: (data, {setLines}) => {
+      if (data === '\x1b') setLines(frameThreeLines());
+      else if (data === '\x15') setLines(frameThreeLines(['第一行内容比较短', '第二行：天空为什么是蓝色']));
+    },
+  });
+
+  h.seedDeliveredTurn('turn-r1b', body);
+  await h.activity.cancel();
+
+  assert.deepEqual(h.writes.map(w => w.data), ['\x1b', '\x15']);
+  assert.deepEqual(h.results.map(r => [r.id, r.stopReason]), [['turn-r1b', 'cancelled']]);
+});
+
+test('R2a new turn enqueue and open while clear awaits first echo keeps queue paused and finishes clearing', async t => {
+  let enter, unblock;
+  const entered = new Promise(r => { enter = r; });
+  const blocked = new Promise(r => { unblock = r; });
+  let firstEcho = true;
+  const h = makeHarness(t, {
+    initialLines: frameSingleLine('原消息'),
+    echoOverride: async ({lines}) => {
+      if (firstEcho) {
+        firstEcho = false;
+        enter();
+        await blocked;
+      }
+      return {lines};
+    },
+    onWrite: (data, {setLines}) => {
+      if (data === '\x15') setLines(frameEmpty(true));
+      else if (data.startsWith('\x1b[200~')) setLines(frameSingleLine('马上发送下一条'));
+    },
+  });
+
+  h.seedDeliveredTurn('old', '原消息');
+  const cancel = h.activity.cancel();
+  await entered;
+  const duplicate = h.activity.cancel();
+  const entries = h.queue.enqueue({prompt: [{type: 'text', text: '马上发送下一条'}], messageId: 'rw1-new'}, 'new');
+  h.activity.open('new', entries);
+  const pausedDuringOpen = h.queue.paused;
+  unblock();
+  await Promise.all([cancel, duplicate]);
+
+  assert.equal(pausedDuringOpen, true);
+  assert.equal(h.queue.paused, false);
+  assert.deepEqual(h.writes.map(w => w.data), ['\x15']);
+  assert.equal(terminalState({lines: h.getLines()}).reason, 'ready');
+  assert.deepEqual(h.results.map(r => [r.id, r.stopReason]), [['old', 'cancelled']]);
+  assert.equal(h.getCloseCardsCalls(), 1);
+  assert.equal(h.activity.active?.id, 'new');
+
+  await h.queue.step();
+  assert.deepEqual(h.writes.map(w => w.data), ['\x15', paste('马上发送下一条'), '\r']);
+  assert.equal(entries[0].state, 'verifying');
+});
+
+test('R2b new turn open mid-clear during three-line draft keeps queue paused until box is empty', async t => {
+  const body = '第一行内容比较短\n第二行：天空为什么是蓝色\n第三行：请简短回答';
+  let stage = 'l3';
+  let openedMidClear = false;
+  let pausedAtMidOpen = null;
+  let nextEntries = null;
+  const h = makeHarness(t, {
+    initialLines: frameThreeLines(),
+    echoOverride: ({lines}) => {
+      if (!openedMidClear && stage === 'l2-stuck') {
+        openedMidClear = true;
+        nextEntries = h.queue.enqueue({prompt: [{type: 'text', text: '中途新消息'}], messageId: 'rw1-mid'}, 'new-mid');
+        h.activity.open('new-mid', nextEntries);
+        pausedAtMidOpen = h.queue.paused;
+      }
+      return {lines};
+    },
+    onWrite: (data, {setLines}) => {
+      if (data === '\x15') {
+        if (stage === 'l3') { stage = 'l2-stuck'; setLines(frameThreeLines(['第一行内容比较短', '第二行：天空为什么是蓝色'])); }
+        else if (stage === 'l2-bs') { stage = 'l1-bs'; setLines(frameSingleLine('第一行内容比较短')); }
+        else if (stage === 'l1-bs') { stage = 'empty'; setLines(frameEmpty(true)); }
+      } else if (data === '\x7f') {
+        if (stage === 'l2-stuck') { stage = 'l2-bs'; setLines(frameThreeLines(['第一行内容比较短', '第二行：天空为什么是蓝'])); }
+      } else if (data.startsWith('\x1b[200~')) {
+        setLines(frameSingleLine('中途新消息'));
+      }
+    },
+  });
+
+  h.seedDeliveredTurn('old-3l', body);
+  await h.activity.cancel();
+
+  assert.equal(openedMidClear, true);
+  assert.equal(pausedAtMidOpen, true);
+  assert.equal(h.queue.paused, false);
+  assert.equal(terminalState({lines: h.getLines()}).reason, 'ready');
+  assert.deepEqual(h.results.map(r => [r.id, r.stopReason]), [['old-3l', 'cancelled']]);
+  assert.equal(h.activity.active?.id, 'new-mid');
+
+  await h.queue.step();
+  assert.deepEqual(h.writes.slice(-2).map(w => w.data), [paste('中途新消息'), '\r']);
+  assert.equal(nextEntries[0].state, 'verifying');
+});
+
+test('R3 slow fake-clock post-Esc inspect crossing 1500ms discards stale frame and follows fixed cadence', async t => {
+  const starts = [];
+  let esc = false;
+  const h = makeHarness(t, {
+    inspectOverride: ({time}) => {
+      if (!esc) {
+        const busy = frameBusy();
+        return {...terminalState({lines: busy, present: true}), lines: busy, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+      }
+      starts.push(time);
+      h.advance(800);
+      const draft = frameSingleLine('原消息');
+      return {...terminalState({lines: draft, present: true}), lines: draft, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+    },
+    onWrite: data => { if (data === '\x1b') esc = true; },
+    stopTimeoutMs: 350,
+  });
+
+  h.seedDeliveredTurn('turn-r3', '原消息');
+  const code = await h.activity.cancel().catch(e => e.code);
+
+  assert.equal(code, 'STOP_UNCONFIRMED');
+  assert.deepEqual(h.results, []);
+  assert.deepEqual(h.writes.map(w => w.data), ['\x1b']);
+  assert.deepEqual(starts, [100, 900]);
+});
+
+test('R3b real delayed inspect calls cannot accept withdrawal past 1500ms or after 2s', async t => {
+  const starts = [];
+  let escAt;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const h = makeHarness(t, {
+    initialLines: frameBusy(),
+    inspectOverride: async ({lines}) => {
+      const wasBusy = escAt === undefined;
+      if (!wasBusy) starts.push(Math.round(performance.now() - escAt));
+      await sleep(wasBusy ? 350 : 800);
+      return {...terminalState({lines, present: true}), lines, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+    },
+    onWrite: (data, {setLines}) => {
+      if (data === '\x1b') {
+        escAt = performance.now();
+        setLines(frameSingleLine('原消息'));
+      } else if (data === '\x15') {
+        setLines(frameEmpty(true));
+      }
+    },
+    stopTimeoutMs: 2400,
+  });
+  h.activity.now = () => performance.now();
+  h.activity.pause = sleep;
+
+  h.seedDeliveredTurn('turn-r3b', '原消息');
+  const code = await h.activity.cancel().catch(e => e.code);
+
+  assert.equal(code, 'STOP_UNCONFIRMED');
+  assert.deepEqual(h.results, []);
+  assert.deepEqual(h.writes.map(w => w.data), ['\x1b']);
+  assert.ok(starts.length >= 2 && starts[1] - starts[0] < 900, 'second sample must not add extra 100ms sleep after 800ms inspect: ' + JSON.stringify(starts));
+});
+
+test('R3c hung post-Esc inspect exits at 1500ms cutoff and lets late Stop hook confirm with zero Ctrl+U', async t => {
+  let esc = false;
+  let postCalls = 0;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const h = makeHarness(t, {
+    initialLines: frameBusy(),
+    inspectOverride: async () => {
+      if (!esc) {
+        const busy = frameBusy();
+        return {...terminalState({lines: busy, present: true}), lines: busy, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+      }
+      postCalls += 1;
+      await new Promise(() => {});
+    },
+    onWrite: data => { if (data === '\x1b') esc = true; },
+    stopTimeoutMs: 4000,
+  });
+  h.activity.now = () => performance.now();
+  h.activity.pause = sleep;
+
+  h.seedDeliveredTurn('turn-r3c', '原消息');
+  const started = performance.now();
+  const cancelling = h.activity.cancel();
+  setTimeout(() => h.activity.hook({hook_event_name: 'Stop'}), 1650);
+  await cancelling;
+  const elapsed = performance.now() - started;
+
+  assert.equal(postCalls, 1);
+  assert.ok(elapsed >= 1500 && elapsed < 2500, 'should confirm promptly via late Stop hook after 1500ms cutoff: ' + elapsed);
+  assert.deepEqual(h.writes.map(w => w.data), ['\x1b']);
+  assert.deepEqual(h.results.map(r => [r.id, r.stopReason]), [['turn-r3c', 'end_turn']]);
+});

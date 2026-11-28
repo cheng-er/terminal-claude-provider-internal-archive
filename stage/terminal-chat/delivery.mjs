@@ -79,6 +79,9 @@ function inspectInputBox(lines){
  const textLines=empty?[]:area.map((l,i)=>i===0?l.replace(/^\s*❯[ \u00a0]?/u,''):l.replace(/^  /,''));
  return {idle:true,empty,state,area,textLines,text:textLines.join('\n'),lineCount:Math.max(1,area.length)};
 }
+function sameBoxText(a,b){
+ return a.text===b.text&&a.textLines.length===b.textLines.length&&a.textLines.every((line,i)=>line===b.textLines[i]);
+}
 function isMonotonicBoxText(prevLines,currLines){
  const prevText=prevLines.join('\n'),currText=currLines.join('\n');
  if(currText.length>prevText.length)return false;
@@ -591,14 +594,14 @@ export class DeliveryQueue{
    const first=await captureBox();
    if(!first.idle)return {cleared:false,stopped:'not-idle',steps:0,writes:0};
    if(first.empty)return {cleared:true,steps:0,writes:0};
-   if(seed.idle&&!seed.empty&&!isMonotonicBoxText(seed.textLines,first.textLines))return {cleared:false,stopped:'changed',steps:0,writes:0};
-   let prev=first,writes=0;
+   if(!seed.idle||seed.empty||!sameBoxText(seed,first))return {cleared:false,stopped:'changed',steps:0,writes:0};
+   let prev=first,writes=0,wroteSinceCapture=false;
    const maxSteps=2*first.lineCount+2;
    for(let step=0;step<maxSteps;step++){
     const current=step===0?prev:await captureBox();
     if(!current.idle)return {cleared:false,stopped:'not-idle',steps:step,writes};
     if(current.empty)return {cleared:true,steps:step,writes};
-    if(!isMonotonicBoxText(prev.textLines,current.textLines))return {cleared:false,stopped:'changed',steps:step,writes};
+    if(step>0&&!(wroteSinceCapture?isMonotonicBoxText(prev.textLines,current.textLines):sameBoxText(prev,current)))return {cleared:false,stopped:'changed',steps:step,writes};
     prev=current;
     if(!allowed())return {cleared:false,stopped:'guard',steps:step,writes};
     await this.write(this.terminalId,'\x15');writes++;
@@ -610,8 +613,9 @@ export class DeliveryQueue{
     if(afterU.text===prev.text){
      if(!allowed())return {cleared:false,stopped:'guard',steps:step+1,writes};
      await this.write(this.terminalId,'\x7f');writes++;
+     wroteSinceCapture=true;
      await waitStep(50);
-    }else prev=afterU;
+    }else{prev=afterU;wroteSinceCapture=false;}
    }
    const finalBox=await captureBox();
    if(finalBox.idle&&finalBox.empty)return {cleared:true,steps:maxSteps,writes};
