@@ -14,7 +14,8 @@ import {classifyError} from './server/error-classification.ts';
 import {registrationPath,observeTranscript,hasBindingsEvidence,hasRebuildTrace,identifiesManagedSession,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
 import {DaemonClient} from './sdk.mjs';
 import {localEndpoint} from './readiness.mjs';
-import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
+import {DeliveryQueue,terminalState,parseMessage,runtime as deliveryRuntime} from './delivery.mjs';
+import {cleanPromptBody} from './prompt-text.mjs';
 import {Activity} from './activity.mjs';
 import {Streaming} from './streaming.mjs';
 import {ManagedBridge,notice as resumeNotice} from './managed-bridge.mjs';
@@ -25,7 +26,7 @@ import {discoverCommands,routeCommand,handleSettingsCommand,commandNotice,forwar
 import {LocalOutputChoices} from './local-command.mjs';
 import {legacyOperationBlocks} from './managed-run.mjs';
 
-import {saveImages} from './attachments.mjs';
+import {saveImages,MAX_IMAGES,MAX_IMAGE_BYTES} from './attachments.mjs';
 import os from 'node:os';import {ResumeGuard,readResumePrompt,configOptions,initializeModelCatalog,providerCatalog} from './managed-contract.mjs';
 import {fallbackNotice} from './hook/notify.mjs';
 import {throwIfCancelled,pauseControl} from './control.mjs';
@@ -886,6 +887,76 @@ async function settleAcceptedRequests(){
  while(acceptedRequests.size)await Promise.allSettled(acceptedRequests);
 }
 
+const STEER_IMAGE_TYPES=new Set(['image/png','image/jpeg','image/gif','image/webp']);
+async function handleSteer(ctx,p,receivedCancelEpoch){
+ const replySteer=(accepted,reason='')=>{
+  if(transportClosed||process.stdout.destroyed)return;
+  const msg={jsonrpc:'2.0',method:'_terminal_chat/steer_result',params:{sessionId:p?.sessionId??ctx?.sessionId??'',clientMessageId:p?.clientMessageId??'',accepted,reason}};
+  process.stdout.write(acpFrame(msg));
+  log('out',acpSummary(msg));
+ };
+ try{
+  if(transportClosed||process.stdout.destroyed)return;
+  if(retiredMirror||!ctx||ctx.retired){replySteer(false,'会话已退役，无法插入消息');return;}
+  if(receivedCancelEpoch!==cancelEpoch){replySteer(false,'当前轮次正在取消，无法插入消息');return;}
+  if(!p||typeof p.clientMessageId!=='string'||!p.clientMessageId||typeof p.expectedTurnId!=='string'||!p.expectedTurnId||p.sessionId!==ctx.sessionId){replySteer(false,'插入请求参数或会话身份不匹配');return;}
+  if(ctx.managed?.unbound||ctx.managed?.historyGuard||ctx.managed?.openFailed||ctx.managedOpening||ctx.managedPolling||ctx.replaying||!ctx.delivery||!ctx.activity||(ctx.managed&&!ctx.bound)||(directory&&legacyOperationBlocks(directory,ctx.sessionId))){replySteer(false,'终端会话未就绪或处于管理待处理状态，无法插入消息');return;}
+  if(ctx.managed?.intent?.restartRequest){replySteer(false,'终端正在等待重启，无法插入消息');return;}
+  if(!ctx.activity.canSteer(p.expectedTurnId)){replySteer(false,'当前没有匹配的前台轮次或处于取消状态，无法插入消息');return;}
+  if(ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId))){replySteer(false,'当前有待确认的权限卡片或提问，无法插入消息');return;}
+  if(!Array.isArray(p.prompt)||!p.prompt.length){replySteer(false,'没有可插入的消息内容');return;}
+  if(p.prompt.some(b=>!b||(b.type!=='text'&&b.type!=='image')||(b.type==='text'&&typeof b.text!=='string'))){replySteer(false,'包含不支持的附件或内容块，无法插入消息');return;}
+  const imageBlocks=p.prompt.filter(b=>b.type==='image');
+  const raw=p.prompt.filter(b=>b.type==='text').map(b=>b.text??'').join('\n');
+  const parts=raw.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/);
+  if(imageBlocks.length&&parts.length!==1){replySteer(false,'多来源批量消息的图片归属不明确，无法插入消息');return;}
+  if(ctx.managed&&await ctx.managed.hasPendingOptions()){replySteer(false,'有待生效的配置改动需要重启终端，无法插入消息');return;}
+  ctx=promptRun(ctx);
+  if(transportClosed||process.stdout.destroyed)return;
+  if(retiredMirror||ctx.retired||receivedCancelEpoch!==cancelEpoch||!ctx.activity?.canSteer(p.expectedTurnId)||ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId))){replySteer(false,'终端状态已变化，无法插入消息');return;}
+  const hiddenManaged=!!ctx.delivery.managed;
+  for(const part of parts){
+   const parsed=parseMessage(part),cleaned=cleanPromptBody(parsed.body);
+   if(routeCommand(parsed.body,{managed:hiddenManaged})||routeCommand(cleaned,{managed:hiddenManaged})||ctx.commands?.route?.(cleaned.trim())||/^\s*\//.test(cleaned)||/^\s*\//.test(parsed.body)||resumeGuard.intercept(ctx.sessionId,parsed.body)||forwardNotice(parsed.body)){replySteer(false,'命令消息不能插入当前轮次');return;}
+   if(Array.from(parsed.human?cleaned:cleaned.slice(cleaned.indexOf('\n')+1)).length>20000){replySteer(false,'消息超过 20000 字，无法插入当前轮次');return;}
+   if(!parsed.human&&!part.trim()){replySteer(false,'没有可插入的消息内容');return;}
+   if(!parsed.human&&directory&&deliveryRuntime(directory).agentMessages==='block'){replySteer(false,'智能体消息已关闭，无法插入当前轮次');return;}
+  }
+  if(!imageBlocks.length&&!parts.some(part=>cleanPromptBody(parseMessage(part).body).trim())){replySteer(false,'没有可插入的消息内容');return;}
+  const existing=ctx.delivery.findEntry?.(p.clientMessageId);
+  if(existing){
+   if(ctx.activity.active.entries.includes(existing.id)){replySteer(true,'');return;}
+   replySteer(false,'消息编号已使用，无法重复插入');return;
+  }
+  if(typeof ctx.delivery.inspect==='function'){
+   const frame=await ctx.delivery.inspect();
+   ctx=promptRun(ctx);
+   if(transportClosed||process.stdout.destroyed)return;
+   if(retiredMirror||ctx.retired||receivedCancelEpoch!==cancelEpoch||!ctx.activity?.canSteer(p.expectedTurnId)||ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId))){replySteer(false,'终端状态已变化，无法插入消息');return;}
+   if(frame?.reason==='menu'){replySteer(false,'终端正在显示交互菜单或确认框，无法插入消息');return;}
+   if(frame?.reason==='ended'){replySteer(false,'终端里的 Claude 已退出，无法插入消息');return;}
+  }
+  let attachmentPaths=[];
+  if(imageBlocks.length){
+   if(!ctx.boundAgentId||imageBlocks.length>MAX_IMAGES){replySteer(false,'图片附件数量或对话身份无效，无法插入消息');return;}
+   for(const img of imageBlocks){
+    if(!STEER_IMAGE_TYPES.has(img.mimeType)||typeof img.data!=='string'||!img.data.length||img.data.length>Math.ceil(MAX_IMAGE_BYTES/3)*4){replySteer(false,'包含不支持或无效的图片附件，无法插入消息');return;}
+   }
+   const images=await saveImages({agentId:ctx.boundAgentId,messageKey:p.clientMessageId,blocks:p.prompt},{root:path.join(directory,'attachments')});
+   ctx=promptRun(ctx);
+   if(transportClosed||process.stdout.destroyed)return;
+   if(retiredMirror||ctx.retired||receivedCancelEpoch!==cancelEpoch||!ctx.activity?.canSteer(p.expectedTurnId)||ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId))){replySteer(false,'终端状态已变化，无法插入消息');return;}
+   if(images.rejected.length>0||(!images.paths.length&&!raw.trim())){replySteer(false,images.rejected[0]?.reason??'图片附件无效，无法插入消息');return;}
+   attachmentPaths=images.paths;
+  }
+  const entries=ctx.delivery.enqueue({prompt:p.prompt.filter(b=>b.type!=='image'),messageId:p.clientMessageId,attachmentPaths},ctx.activity.active.id);
+  ctx.activity.append(entries);
+  replySteer(true,'');
+ }catch(error){
+  log('steer-error',{error:String(error)});
+  replySteer(false,'桥接处理插入请求失败');
+ }
+}
 async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
  let promptTask;
  if(ctx.retired)return;
@@ -995,7 +1066,7 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
        if(!attachmentPaths.length&&!body.trim()){result(ctx,m.id,{stopReason:'end_turn'});return;}
       }catch(error){ctx=promptRun(ctx);text(ctx,'image-error-'+randomUUID(),'图片未发送：'+error.message);result(ctx,m.id,{stopReason:'end_turn'});return;}
      }
-     throwIfCancelled(signal);if(ctx.retired)return;const notice=forwardNotice(body);if(notice)text(ctx,'command-forward-'+randomUUID(),notice);const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);ctx.activity.open(m.id,entries);holdAnswer(ctx,m);
+     throwIfCancelled(signal);if(ctx.retired)return;const notice=forwardNotice(body);if(notice)text(ctx,'command-forward-'+randomUUID(),notice);const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);const turnId=typeof p.turnId==='string'&&p.turnId?p.turnId:(typeof p.messageId==='string'&&p.messageId?'acp:'+p.messageId:String(m.id));ctx.activity.open(m.id,entries,turnId);holdAnswer(ctx,m);
     }
    }
    else if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Unsupported ACP method'}});
@@ -1022,6 +1093,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    const freshSid=m.method==='session/new'?'terminal-'+randomUUID():undefined;
    const opening=m.method==='session/new'||m.method==='session/load';
    if(m.method==='initialize'){result(ctx,m.id,{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true}},agentInfo:{name:'terminal-claude',version:'0.2'},authMethods:[]});return;}
+   if(m.method==='_terminal_chat/steer'){await handleSteer(promptRun(ctx),p,receivedCancelEpoch);return;}
    if(m.method.startsWith('session/')&&(retiredMirror||opening&&(!ctx.managed||await rejectsOpen(freshSid??p.sessionId,!!freshSid)))){
     retiredMirror=true;
     if(rebuildDenial)reportRebuildDenial();else emitDiagnostic('TYPE');

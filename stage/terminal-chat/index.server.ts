@@ -9,6 +9,7 @@ import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
 import {bridgeConnector, readProviderCatalog} from './server/transport.mjs';
 import {ApprovalCards, approvalConnector} from './server/approval.mjs';
+import {SteerSession, steerConnector} from './server/steer.mjs';
 import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
 import {registerAdminReadings} from './server/admin-readings.mjs';
 import {registerSessionsReadModel} from './server/sessions-read-model.ts';
@@ -104,7 +105,7 @@ export default function contribute(server) {
   const closingSessions = new Map();
   const activeConnections=new Set<() => Promise<void>>();
   let stopping=false;
-  async function shutdownBridge(connector:ReturnType<typeof approvalConnector>,graceful:()=>Promise<unknown>,deadline:number){
+  async function shutdownBridge(connector:ReturnType<typeof steerConnector>,graceful:()=>Promise<unknown>,deadline:number){
     const normal=await closePhase(graceful,PLUGIN_GRACE_MS,deadline);
     if(connector.exitStatus()){
       if(normal==='timeout' && await closePhase(()=>connector.shutdown(true),PLUGIN_SHUTDOWN_MS,deadline)==='timeout')emitDiagnostic('PROBE_FAILED');
@@ -174,7 +175,7 @@ export default function contribute(server) {
       };
       const listeners = new Set();
       const sessions = new Map();
-      const opening=new Set<ReturnType<typeof approvalConnector>>();
+      const opening=new Set<ReturnType<typeof steerConnector>>();
       let closed=false,shutdown:Promise<void>|undefined;
       const emit = event => listeners.forEach(listener => listener(event));
       let catalog: Promise<ProviderConnection> | undefined;
@@ -182,7 +183,7 @@ export default function contribute(server) {
       const aggregate = {
         version: PROVIDER_PROTOCOL_VERSION,
         capabilities: negotiateProviderCapabilities(request.capabilities,
-          ['prompt.message','prompt.command','prompt.image','session.configure','session.persistence','permission']),
+          ['prompt.message','prompt.command','prompt.image','prompt.steer','session.configure','session.persistence','permission']),
         onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
         async send(input) {
           if(closed||stopping)throw Error('Provider closed');
@@ -204,7 +205,13 @@ export default function contribute(server) {
             if('requestId' in input && input.requestId !== undefined)emit({type:'request.failed',requestId:input.requestId,error});
             return error;
           };
-          if (pending && input.type !== 'session.close') {closeFailed();return;}
+          if (pending && input.type !== 'session.close') {
+            if (input.type === 'session.prompt' && input.prompt.delivery === 'steer') {
+              emit({type:'session.prompt_result',sessionId:input.sessionId,clientMessageId:input.prompt.clientMessageId,result:{type:'failed',error:{code:'STEER_UNAVAILABLE',message:'会话正在关闭，无法插入消息'}}});
+              return;
+            }
+            closeFailed();return;
+          }
           if (input.type === 'session.open' || !('sessionId' in input)) {
             const trusted = resolveTrustedRuntime();
             if (!trusted) {
@@ -240,11 +247,15 @@ export default function contribute(server) {
             const binding = new PromptBinding();
             const {command, ...sessionOptions} = options;
             const approvals = new ApprovalCards(input.sessionId, emit);
+            const steer = new SteerSession(input.sessionId, emit, {
+              enabled: aggregate.capabilities.includes('prompt.steer'),
+              hasPendingPermissions: () => approvals.pending.size > 0,
+            });
             const openRequestId=input.requestId;
             let capabilityProbe=true;
             let hostRejection: string | undefined;
-            const connector = approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
-              binding,{onHostRejection:(message:string)=>{hostRejection=message;},onHostQualification:rememberQualification,isCapabilityProbe:()=>capabilityProbe}), approvals);
+            const connector = steerConnector(approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
+              binding,{onHostRejection:(message:string)=>{hostRejection=message;},onHostQualification:rememberQualification,isCapabilityProbe:()=>capabilityProbe}), approvals), steer);
             opening.add(connector);
             let connection:ProviderConnection;
             try{connection=await runAcpProvider({...sessionOptions, connector}).connect(trustedRequest);}
@@ -257,6 +268,9 @@ export default function contribute(server) {
                 hostRejection=undefined;
                 return;
               }
+              if(event.type==='session.opened' && aggregate.capabilities.includes('prompt.steer') && !event.capabilities.includes('prompt.steer')){
+                event={...event,capabilities:[...event.capabilities,'prompt.steer']};
+              }
               if(closing.requestId&&(event.type==='session.closed'||'requestId' in event&&event.requestId===closing.requestId)){
                 if(closing.accepting){
                   closing.events.push(event);
@@ -267,7 +281,7 @@ export default function contribute(server) {
             if(closingSessions.has(input.sessionId)){unsubscribe();await connection.close();closeFailed();return;}
             const sessionId=input.sessionId;
             const release=()=>{sessions.delete(sessionId);closingSessions.delete(sessionId);};
-            sessions.set(sessionId, {binding, connection, unsubscribe, connector, closing, approvals, release});
+            sessions.set(sessionId, {binding, connection, unsubscribe, connector, closing, approvals, steer, release});
             await connection.send(input);
             return;
           }
@@ -329,7 +343,11 @@ export default function contribute(server) {
             return;
           }
           if (input.type === 'session.prompt') {
-            await session.binding.admit(input.prompt.clientMessageId, () => session.connection.send(input));
+            if (input.prompt.delivery === 'steer') {
+              await session.steer.submit(input);
+            } else {
+              await session.binding.admit(input.prompt.clientMessageId, () => session.connection.send(input));
+            }
           } else {
             await session.connection.send(input);
           }
@@ -340,6 +358,7 @@ export default function contribute(server) {
           return shutdown=(async()=>{
             const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
             const work=[...sessions.entries()].map(async ([sid,session])=>{
+              session.steer.close();
               session.approvals.close();
               session.unsubscribe();
               session.binding.close();
@@ -363,6 +382,9 @@ export default function contribute(server) {
         },
       };
       const wrapped = wrapTerminalConnection(aggregate);
+      wrapped.connection.onEvent((event: ProviderEvent) => {
+        if (event.type === 'session.turn') sessions.get(event.sessionId)?.steer.observeTurn(event);
+      });
       const disconnect=()=>wrapped.connection.close();
       activeConnections.add(disconnect);
       receive = wrapped.receive;

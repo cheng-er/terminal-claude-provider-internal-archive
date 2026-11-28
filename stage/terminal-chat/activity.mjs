@@ -7,7 +7,7 @@ export class Activity{
  pending(id){return this.pendingIds.has(id);}
  transferredId(id){return this.transferred.has(id);}
  releasedId(id){return !!this.released?.entries.includes(id);}
- open(id,entries){
+ open(id,entries,turnId){
   if(this.released){const released=this.released;this.released=null;this.queue.closeCards?.(released.entries);}
   clearTimeout(this.cancelTimer);this.cancelTimer=null;
   if(this.active)this.finish('cancelled','前台轮次已被替换');
@@ -16,7 +16,7 @@ export class Activity{
   this.queue.resumeQueue?.();
   let all=entries??[];
   if(transfer.length){const ids=new Set([...transfer,...all.map(e=>e.id)]);all=this.queue.state.entries.filter(e=>ids.has(e.id));}
-  this.active={id,entries:all.map(e=>e.id),start:this.now(),busySeen:false,idleSince:null,lastRecordAt:this.now()};
+  this.active={id,turnId:turnId??String(id),entries:all.map(e=>e.id),start:this.now(),busySeen:false,idleSince:null,lastRecordAt:this.now()};
   if(transfer.length){
    const owner=(entries??[]).at(-1)?.id;
    this.transferred=new Set(transfer);
@@ -24,6 +24,16 @@ export class Activity{
   }
   for(const e of all)this.queue.card?.(e);
   this.kick();this.checkDelivery();
+ }
+ canSteer(expectedTurnId){return !this.closed&&!this.finishing&&!this.cancelling&&!this.cancelTimer&&!this.stopOperation&&!this.stopConfirmation&&!!this.active&&typeof expectedTurnId==='string'&&expectedTurnId.length>0&&this.active.turnId===expectedTurnId;}
+ append(entries){
+  if(!this.active)return false;
+  const added=[];
+  for(const e of entries??[])if(!this.active.entries.includes(e.id)){this.active.entries.push(e.id);added.push(e);}
+  this.active.idleSince=null;this.active.noPromptSince=null;this.active.lastRecordAt=this.now();
+  for(const e of added)this.queue.card?.(e);
+  this.kick();this.checkDelivery();
+  return true;
  }
  finish(stopReason='end_turn',reason=''){const a=this.active;if(!a||this.finishing)return;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.pendingIds.clear();this.transferred.clear();this.queue.resumeQueue?.();if(reason)this.emit({sessionUpdate:'agent_message_chunk',messageId:'turn-end-'+randomUUID(),content:{type:'text',text:reason}});this.result(a.id,stopReason);this.log('foreground-finished',{id:a.id,stopReason,reason});}finally{this.finishing=false;}}
  checkDelivery(){
@@ -35,8 +45,13 @@ export class Activity{
   }
   if(!this.active||this.cancelling)return;
   const entries=this.queue.state.entries.filter(e=>this.active.entries.includes(e.id));
-  if(this.active.pendingTerminalHook&&entries.some(e=>e.state==='delivered')){
-   const event=this.active.pendingTerminalHook;this.active.pendingTerminalHook=null;this.hook(event);return;
+  const pending=entries.some(e=>['queued','writing','verifying'].includes(e.state));
+  if(this.active.pendingTerminalHook&&!pending){
+   const held=this.active.pendingTerminalHook;
+   const event=held.event??held;
+   const deliveredAfter=held.at!==undefined&&entries.some(e=>e.state==='delivered'&&Number.isFinite(e.finishedAt)&&e.finishedAt>held.at&&((Number.isFinite(e.attemptAt)&&e.attemptAt>held.at)||e.claudeQueuedAt!==undefined));
+   this.active.pendingTerminalHook=null;
+   if(!deliveredAfter&&entries.some(e=>e.state==='delivered')){this.hook(event);return;}
   }
   if(entries.length&&entries.every(e=>['expired','unverified','cancelled'].includes(e.state))){if(this.formal)this.failActive('DeliveryUnconfirmed','消息投递未确认');else this.finish('end_turn');}
  }
@@ -122,10 +137,12 @@ export class Activity{
   }
   const current=this.active??this.external;
   if(['Stop','StopFailure'].includes(event.hook_event_name)&&event.turn_id&&current?.hookTurnId&&event.turn_id!==current.hookTurnId)return;
-  if(event.hook_event_name==='UserPromptSubmit'&&this.active)this.active.hookTurnId=event.turn_id;
-  if(this.formal&&this.active&&['Stop','StopFailure'].includes(event.hook_event_name)&&!this.queue.state.entries.some(entry=>this.active.entries.includes(entry.id)&&entry.state==='delivered')){this.active.pendingTerminalHook=event;return;}
+  if(event.hook_event_name==='UserPromptSubmit'&&this.active){this.active.hookTurnId=event.turn_id;this.active.pendingTerminalHook=null;}
+  const activeEntries=this.active?this.queue.state.entries.filter(entry=>this.active.entries.includes(entry.id)):[];
+  const activePending=activeEntries.some(entry=>['queued','writing','verifying'].includes(entry.state));
+  if(this.active&&['Stop','StopFailure'].includes(event.hook_event_name)&&(activePending||this.formal&&!activeEntries.some(entry=>entry.state==='delivered'))){this.active.pendingTerminalHook={event,at:this.now()};return;}
   if(event.hook_event_name==='UserPromptSubmit'){if(!this.active&&!this.external)this.startExternal({id:'work-'+(event.turn_id??randomUUID()),hookTurnId:event.turn_id,start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()});this.kick();}
-  if(['Stop','StopFailure'].includes(event.hook_event_name)){if(this.active){const delivered=this.queue.state.entries.some(e=>this.active.entries.includes(e.id)&&e.state==='delivered');if(delivered){if(event.hook_event_name==='StopFailure'){const a=this.active;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type:'StopFailure',message:String(event.error??'Claude 本轮出错')});}finally{this.finishing=false;}}else this.finish('end_turn');}}this.endExternal(event.hook_event_name==='StopFailure'?'出错':'完成');this.stopConfirmation?.resolve();}
+  if(['Stop','StopFailure'].includes(event.hook_event_name)){if(this.active){const delivered=activeEntries.some(e=>e.state==='delivered');if(delivered){if(event.hook_event_name==='StopFailure'){const a=this.active;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type:'StopFailure',message:String(event.error??'Claude 本轮出错')});}finally{this.finishing=false;}}else this.finish('end_turn');}}this.endExternal(event.hook_event_name==='StopFailure'?'出错':'完成');this.stopConfirmation?.resolve();}
  }
  recordText(content){return typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b?.type==='text').map(b=>b.text??'').join(''):'';}
  record(r,{replay=false}={}){if(r.type==='queue-operation')return;const at=this.now();this.lastRecordAt=at;if(this.active)this.active.lastRecordAt=at;if(this.external)this.external.lastRecordAt=at;
@@ -168,7 +185,7 @@ export class Activity{
   const f=await this.queue.inspect();if(this.closed||a!==(this.active??this.external))return;
   if(f.reason==='menu'&&this.active&&await this.queue.checkDirectMenus?.(a.entries)){this.checkDelivery();return;}
   if(f.reason==='ended'){this.queue.terminalEnded?.();if(this.formal)this.failActive('TerminalExited','终端里的 Claude 已退出');else this.finish('end_turn','终端里的 Claude 已退出');this.endExternal('终端已结束');return;}
-  if(f.busy){a.busySeen=true;a.idleSince=null;a.noPromptSince=null;}
+  if(f.busy){a.busySeen=true;a.idleSince=null;a.noPromptSince=null;if(this.active&&a===this.active)a.pendingTerminalHook=null;}
   else if(this.shellFrame(f)){
    a.noPromptSince??=this.now();
    const quiet=Math.max(a.noPromptSince,a.lastRecordAt??a.start);
@@ -181,8 +198,9 @@ export class Activity{
    a.noPromptSince=null;
    a.idleSince??=this.now();
    const quiet=Math.max(a.idleSince,a.lastRecordAt??a.start);
-   const delivered=!this.active||this.queue.state.entries.some(e=>this.active.entries.includes(e.id)&&e.state==='delivered');
-   if(delivered&&this.now()-quiet>=this.fallbackMs&&!this.formal){this.finish('end_turn');this.endExternal('完成');return;}
+   const entries=this.active?this.queue.state.entries.filter(e=>this.active.entries.includes(e.id)):[];
+   const settled=!this.active||(!entries.some(e=>['queued','writing','verifying'].includes(e.state))&&entries.some(e=>e.state==='delivered'));
+   if(settled&&this.now()-quiet>=this.fallbackMs&&!this.formal){this.finish('end_turn');this.endExternal('完成');return;}
   }else {a.idleSince=null;a.noPromptSince=null;}
   if(this.external&&(this.external.last===0||this.now()-this.external.last>=15000))this.externalCard();
  }catch(e){this.log('activity-inspect-error',{error:String(e)});}finally{this.polling=false;this.kick();}}
