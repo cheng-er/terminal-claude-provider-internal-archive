@@ -74,6 +74,7 @@ function journalFallback(runDir,id){
   if(!Array.isArray(journal.entries))return null;
   const preview=safeJson(path.join(runDir,'backup','preview.json'));
   if(!preview||preview.version!==1||preview.reviewHash!==journal.reviewHash||!Array.isArray(preview.actions))return null;
+  if(!preview.actions.every(action=>action&&typeof action==='object'&&!Array.isArray(action)))return null;
   const unique=new Set(preview.actions.map(action=>[action.class??'',action.path??'',action.id??''].join('|')));
   let completedAt;
   try{completedAt=Math.trunc(fs.lstatSync(path.join(runDir,'journal.json')).mtimeMs);}catch{return null;}
@@ -98,10 +99,12 @@ export function readCleanupHistory(stateRoot,{limit=20}={}){
     }catch{
       continue;
     }
-    const meta=validMeta(safeJson(path.join(runDir,'meta.json')),runDir,name);
-    let entry=meta;
-    if(!entry)entry=journalFallback(runDir,name);
-    if(!entry)entry=validPartial(runDir,name);
+    let entry;
+    try{
+      entry=validMeta(safeJson(path.join(runDir,'meta.json')),runDir,name)??journalFallback(runDir,name)??validPartial(runDir,name);
+    }catch{
+      continue;
+    }
     if(!entry)continue;
     if(!Number.isSafeInteger(entry.cleanedCount)||entry.cleanedCount<0)continue;
     entries.push(entry);

@@ -15,15 +15,17 @@ const external=['@getpaseo/plugin','@getpaseo/plugin/server','@getpaseo/plugin/s
   '@getpaseo/plugin/client/ui','@getpaseo/plugin/client/react-native','@tanstack/react-query',
   'react','react/jsx-runtime','react-native','zod'];
 const Modal=Object.assign(()=>null,{Content:()=>null});
+const UI_0174=['Modal','copyText','useToast','Icon','SettingsSection','SettingsCard','SettingsInput','SettingsSwitch'];
+const factories=[];
 const host={
   '@getpaseo/plugin':req('@getpaseo/plugin'),
   '@getpaseo/plugin/server':{},'@getpaseo/plugin/server/provider':{},'@getpaseo/plugin/server/usage':{},'@getpaseo/plugin/server/acp':{},
   '@getpaseo/plugin/client':{useRpc:()=>async()=>({})},
-  '@getpaseo/plugin/client/ui':{Modal,copyText:async()=>{}},
+  '@getpaseo/plugin/client/ui':{Modal,copyText:async()=>{},useToast:()=>({show(){}}),Icon:()=>null,SettingsSection:()=>null,SettingsCard:()=>null,SettingsInput:()=>null,SettingsSwitch:()=>null},
   '@getpaseo/plugin/client/react-native':{},'@tanstack/react-query':{},
-  react:{Component:class {},Suspense:"Suspense",lazy:()=>()=>null,useState(){},useEffect(){},useRef(){},useCallback(){},useMemo(){}},
+  react:{Component:class {},Suspense:"Suspense",lazy:factory=>{factories.push(factory);return ()=>null;},useState(){},useEffect(){},useRef(){},useCallback(){},useMemo(){}},
   'react/jsx-runtime':{jsx(){},jsxs(){},Fragment:'Fragment'},
-  'react-native':{Image:'Image',View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',TextInput:'TextInput',Modal:'Modal',Clipboard:{}},
+  'react-native':{ActivityIndicator:'ActivityIndicator',Image:'Image',View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',TextInput:'TextInput',Modal:'Modal',Clipboard:{}},
   zod:req('zod'),
 };
 if(process.env.P32_SHAPE_MUTATE==='useRpc')delete host['@getpaseo/plugin/client'].useRpc;
@@ -45,6 +47,7 @@ test('bundle externals and host stubs match and imported host exports exist',asy
     }
   }
   assert.equal(typeof host['@getpaseo/plugin/client/ui'].Modal.Content,'function');
+  assert.deepEqual(Object.keys(host['@getpaseo/plugin/client/ui']),UI_0174);
   let loaded;
   if(process.env.P32_PLUGIN_ROOT){
     const {build}=req('esbuild');
@@ -72,6 +75,17 @@ test('bundle externals and host stubs match and imported host exports exist',asy
     loaded=load(path.join(stage,'index.client.tsx'));
     console.log('host-shape: verified source graph; set P32_PLUGIN_ROOT for esbuild bundle verification');
   }
-  let registered;loaded.default({addSettingsScreen(value){registered=value;},addCommandCenterItem(){}});
-  assert.equal(typeof registered.Component,'function');
+  const registered=[],opened=[];let command;
+  const release=loaded.default({addSettingsScreen(value){registered.push(value);return ()=>{};},addCommandCenterItem(value){command=value;return ()=>{};}});
+  assert.deepEqual(registered.map(value=>[value.id,value.title]),[
+    ['terminal-claude-status','状态与会话'],['terminal-claude-settings','设置'],['terminal-claude-cleanup','清理与维护'],['terminal-claude-versions','版本与更新'],
+  ]);
+  for(const value of registered)assert.equal(typeof value.Component,'function',value.id);
+  assert.equal(typeof registered[0].icon.svg,'string');
+  command.onSelect({openSettings:id=>opened.push(id)});
+  assert.deepEqual(opened,['terminal-claude-status']);
+  assert.equal(typeof release,'function');release();
+  assert.equal(factories.length,4);
+  const screens=await Promise.all(factories.map(factory=>factory()));
+  for(const screen of screens)assert.equal(typeof screen.default,'function');
 });

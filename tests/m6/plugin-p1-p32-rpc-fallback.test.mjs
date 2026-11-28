@@ -11,6 +11,7 @@ const require = createRequire(new URL('../../deploy/plugin-p1/package.json', imp
 const ts = require('typescript');
 const element = (type, props) => ({type, props:props??{}});
 class Component {constructor(props){this.props=props;this.state={};}}
+const SCREEN_IDS=['terminal-claude-status','terminal-claude-settings','terminal-claude-cleanup','terminal-claude-versions'];
 function render(item) {
   if(item==null || typeof item === 'boolean')return [];
   if(Array.isArray(item))return item.flatMap(render);
@@ -39,22 +40,31 @@ function loader(deps) {
   }
   return load;
 }
+const adminIcon=loader({})('client/admin-icon.ts');
+const theme={colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff',surface1:'#eee',border:'#ccc'}};
+function contribute(deps) {
+  const screens=new Map();
+  loader({'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
+    zod:require('zod'),'./client/admin-icon':adminIcon,...deps})('index.client.tsx').default({
+    addSettingsScreen(value){screens.set(value.id,value.Component);},addCommandCenterItem(){},
+  });
+  assert.deepEqual([...screens.keys()],SCREEN_IDS);
+  return screens;
+}
+const draw=screen=>render(element(screen,{theme,layout:{compact:true}}));
 
-test('missing RPC export or surface context opens static diagnostic without writes', t=>{
+test('missing RPC export or surface context opens static diagnostic on every screen without writes', t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'p32-rpc-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const before=fs.readdirSync(dir), writes=[];
-  for(const useRpc of [undefined,()=>{throw Error('useRpc must run inside a contributed plugin surface');}]) {
-    const deps={react:{Component,lazy:()=>deps['./client/admin-screen'].default,Suspense:'Suspense'},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
-      'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
-      '@getpaseo/plugin/client':{useRpc},'@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}},zod:require('zod'),
-      './client/admin-screen':{default:()=>{writes.push('screen mounted');throw Error('unavailable');}},
-      './admin-screen':{default:()=>{writes.push('screen mounted');throw Error('unavailable');}},
-      './client/admin-icon':{adminIcon:'icon'}};
-    let screen;
-    loader(deps)('index.client.tsx').default({addSettingsScreen(value){screen=value.Component;},addCommandCenterItem(){}});
-    const text=render(element(screen,{theme:{colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff'}},layout:{compact:true}}));
-    assert.ok(text.includes('设置和诊断暂时读不到：宿主 RPC 不可用'));
-    assert.ok(text.some(s=>typeof s==='string' && s.includes('重启 Paseo')));
+  for(const useRpc of [undefined,()=>{throw Error('useRpc must run inside a contributed plugin surface');},()=>undefined]) {
+    const mounted=()=>{writes.push('screen mounted');throw Error('unavailable');};
+    const screens=contribute({react:{Component,lazy:()=>mounted,Suspense:'Suspense'},
+      '@getpaseo/plugin/client':{useRpc},'@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}}});
+    for(const [id,screen] of screens){
+      const text=draw(screen);
+      assert.ok(text.includes('设置和诊断暂时读不到：宿主 RPC 不可用'),id);
+      assert.ok(text.some(s=>typeof s==='string' && s.includes('重启 Paseo')),id);
+    }
   }
   assert.deepEqual(writes,[]);
   assert.deepEqual(fs.readdirSync(dir),before);
@@ -63,38 +73,32 @@ test('missing RPC export or surface context opens static diagnostic without writ
 test('healthy RPC opens the existing screen and unrelated render failures are not hidden',()=>{
   for(const fail of [false,true]){
     let calls=0;
-    const deps={react:{Component,lazy:()=>deps['./client/admin-screen'].default,Suspense:'Suspense'},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
-      'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
-      '@getpaseo/plugin/client':{useRpc:()=>()=>{calls++;}},'@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}},zod:require('zod'),
-      './client/admin-screen':{default:()=>{if(fail)throw Error('unexpected failure');return element('Text',{children:'settings available'});}},
-      './client/admin-icon':{adminIcon:'icon'}};
-    let screen;loader(deps)('index.client.tsx').default({addSettingsScreen(value){screen=value.Component;},addCommandCenterItem(){}});
-    const draw=()=>render(element(screen,{theme:{colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff'}},layout:{compact:true}}));
-    if(fail)assert.throws(draw,/unexpected failure/);else assert.ok(draw().includes('settings available'));
+    const seen=[];
+    const screens=contribute({react:{Component,lazy:()=>props=>{seen.push(typeof props.go);if(fail)throw Error('unexpected failure');return element('Text',{children:'screen available'});},Suspense:'Suspense'},
+      '@getpaseo/plugin/client':{useRpc:()=>()=>{calls++;}},'@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}}});
+    for(const screen of screens.values()){
+      if(fail)assert.throws(()=>draw(screen),/unexpected failure/);else assert.ok(draw(screen).includes('screen available'));
+    }
+    assert.deepEqual(seen,['function','function','function','function']);
     assert.equal(calls,0);
   }
 });
 
-test('missing defineRpc export renders static diagnosis before loading RPC contracts',()=>{
-  let screens=0;
-  const deps={react:{Component,lazy:()=>()=>{screens++;return null;},Suspense:'Suspense'},
-    'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
-    'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
-    '@getpaseo/plugin':{defineSettings(){},settingsRpc(){}},'@getpaseo/plugin/client':{useRpc:()=>()=>{}},zod:require('zod'),
-    './client/admin-screen':{default:()=>{screens++;return null;}},'./client/admin-icon':{adminIcon:'icon'}};
-  let screen;loader(deps)('index.client.tsx').default({addSettingsScreen(value){screen=value.Component;},addCommandCenterItem(){}});
-  const output=render(element(screen,{theme:{colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff'}},layout:{compact:true}}));
-  assert.ok(output.includes('设置和诊断暂时读不到：宿主 RPC 不可用'));
-  assert.equal(screens,0);
+test('missing defineRpc, defineSettings or settingsRpc export renders static diagnosis before loading screens',()=>{
+  for(const missing of ['defineRpc','defineSettings','settingsRpc']){
+    let screens=0;
+    const sdk={defineRpc(){},defineSettings(){},settingsRpc(){}};
+    delete sdk[missing];
+    const registered=contribute({react:{Component,lazy:()=>()=>{screens++;return null;},Suspense:'Suspense'},
+      '@getpaseo/plugin':sdk,'@getpaseo/plugin/client':{useRpc:()=>()=>{}}});
+    for(const screen of registered.values())assert.ok(draw(screen).includes('设置和诊断暂时读不到：宿主 RPC 不可用'),missing);
+    assert.equal(screens,0,missing);
+  }
 });
 
 test('an unexpected RPC hook failure is not misreported as missing context',()=>{
-  const deps={react:{Component,lazy:()=>()=>null,Suspense:'Suspense'},
-    'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
-    'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},
+  const screens=contribute({react:{Component,lazy:()=>()=>null,Suspense:'Suspense'},
     '@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}},
-    '@getpaseo/plugin/client':{useRpc:()=>{throw Error('unexpected hook failure');}},zod:require('zod'),
-    './client/admin-icon':{adminIcon:'icon'}};
-  let screen;loader(deps)('index.client.tsx').default({addSettingsScreen(value){screen=value.Component;},addCommandCenterItem(){}});
-  assert.throws(()=>render(element(screen,{theme:{colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff'}},layout:{compact:true}})),/unexpected hook failure/);
+    '@getpaseo/plugin/client':{useRpc:()=>{throw Error('unexpected hook failure');}}});
+  for(const screen of screens.values())assert.throws(()=>draw(screen),/unexpected hook failure/);
 });

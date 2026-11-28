@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type {PluginHandlerContext, PluginServerContext} from '@getpaseo/plugin/server';
-import {sessionsListRpc, sessionsListSchema, type SessionItem} from '../shared/sessions-contract.ts';
+import {SESSION_FAILURE_HINTS, sessionsListRpc, sessionsListSchema, type SessionItem} from '../shared/sessions-contract.ts';
 import {registerReadModel} from './diagnostic-outlet.ts';
 
 export type ResolveSessionsRuntime = () => {registry: string} | null;
@@ -95,6 +95,26 @@ function textField(value: unknown) {
   return typeof value === 'string' && value.trim() ? value : null;
 }
 
+function timeField(...values: unknown[]) {
+  for (const value of values) {
+    const time = typeof value === 'string' ? Date.parse(value) : typeof value === 'number' ? value : NaN;
+    if (Number.isSafeInteger(time) && time >= 0) return time;
+  }
+  return null;
+}
+
+function visibleTerminal(registry: string, row: Record<string, unknown>) {
+  if (row.terminalVisible === true) return true;
+  if (typeof row.terminalId !== 'string' || !registrationId.test(row.terminalId)) return null;
+  try {
+    const binding = record(path.join(registry, 'bindings.json'))?.value?.bindings?.[row.terminalId];
+    if (binding?.terminalVisible === true) return true;
+    return typeof row.terminalVisible === 'boolean' ? row.terminalVisible : null;
+  } catch {
+    return null;
+  }
+}
+
 async function collectSessions(registry: string, agents: Agents) {
   const checkedAt = Date.now();
   const directory = path.join(registry, 'managed');
@@ -117,11 +137,15 @@ async function collectSessions(registry: string, agents: Agents) {
     else if (running && ['starting', 'running'].includes(row.state) && liveRegistration(registry, row)) state = 'running';
     else continue;
     const startedAt = typeof row.startedAt === 'string' ? Date.parse(row.startedAt) : NaN;
+    const activity = agent as {lastActivityAt?: unknown; updatedAt?: unknown} | null;
     items.push({
       id, state, startedAt:Number.isFinite(startedAt) && startedAt >= 0 ? startedAt : null,
       title:agent ? textField(agent.title) ?? textField(row.title) : null,
       cwd:textField(agent?.cwd) ?? textField(row.cwd),
       agentRef:state === 'running' && agent ? {agentId:agent.id} : null,
+      lastActivityAt:timeField(activity?.lastActivityAt, activity?.updatedAt, row.updatedAt),
+      terminalVisible:state === 'running' ? visibleTerminal(registry, row) : null,
+      failureHint:state === 'failed' ? SESSION_FAILURE_HINTS[0] : state === 'leftover' ? SESSION_FAILURE_HINTS[1] : null,
     });
   }
   return {items, checkedAt};

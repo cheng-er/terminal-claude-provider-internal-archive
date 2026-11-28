@@ -141,7 +141,7 @@ export default function contribute(server) {
     const result=await closePhase(()=>connector.forceShutdown(true),PLUGIN_SHUTDOWN_MS,deadline);
     if(result!=='done')emitDiagnostic('PROBE_FAILED');
   }
-  const hostSettings = registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
+  const hostSettings = registerHostSettings(server, {protectedRoots: runtime.protectedRoots, resolveRuntime: resolveTrustedRuntime});
   async function idleCloseTerminal(){
     const read=await hostSettings.settings.read();
     return read.status==='ready' && (read.values as Record<string, unknown>)?.idleCloseTerminal===true;

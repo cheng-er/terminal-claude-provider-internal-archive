@@ -89,10 +89,11 @@ test('会话列表交叉核对活动记录并只返回允许的字段，调用�
   assert.ok(Number.isSafeInteger(data.checkedAt));
   assert.deepEqual(Object.fromEntries(data.items.map(row => [row.id,row])), {
     'terminal-running':{id:'terminal-running',title:'running title',cwd:f.root,state:'running',
-      startedAt:Date.parse(f.startedAt),agentRef:{agentId:'agent-running'}},
+      startedAt:Date.parse(f.startedAt),agentRef:{agentId:'agent-running'},lastActivityAt:null,terminalVisible:null,failureHint:null},
     'terminal-failed':{id:'terminal-failed',title:'failed title',cwd:f.root,state:'failed',
-      startedAt:Date.parse(f.startedAt),agentRef:null},
-    'terminal-leftover':{id:'terminal-leftover',title:null,cwd:f.root,state:'leftover',startedAt:null,agentRef:null},
+      startedAt:Date.parse(f.startedAt),agentRef:null,lastActivityAt:null,terminalVisible:null,failureHint:'终端没能启动，归档后可以重新开始。'},
+    'terminal-leftover':{id:'terminal-leftover',title:null,cwd:f.root,state:'leftover',startedAt:null,agentRef:null,
+      lastActivityAt:null,terminalVisible:null,failureHint:'原会话已经不在了，留下的记录可以去清理。'},
   });
   assert.equal(f.hash(), before);
   const stale = new Date(Date.now() - 20000);

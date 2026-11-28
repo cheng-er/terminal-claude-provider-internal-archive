@@ -1,31 +1,10 @@
-function iconSvg(color: boolean) {
-  const background = color ? '<rect width="512" height="512" rx="112" fill="#F4EFE6"/>' : "";
-  const star = color ? "#D97757" : "currentColor";
-  const edge = color ? "#F4EFE6" : "currentColor";
-  const frame = color ? "#1F1E1D" : "none";
-  return `<svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-<g transform="scale(0.046875)">${background}
-<g fill="${star}" stroke="${star}" stroke-width="9" stroke-linejoin="round">
-<path d="M212.3 217.9 L361.8 232.1 L363.3 221.7 L215.7 194.1 Z"/>
-<path d="M206.6 215.5 L303.0 282.2 L309.4 273.9 L221.4 196.5 Z"/>
-<path d="M202.9 210.5 L262.5 340.1 L272.2 336.2 L225.1 201.5 Z"/>
-<path d="M202.1 204.3 L193.8 312.2 L204.2 313.7 L225.9 207.7 Z"/>
-<path d="M204.5 198.6 L117.5 321.0 L125.8 327.4 L223.5 213.4 Z"/>
-<path d="M209.5 194.9 L98.0 247.2 L101.9 256.9 L218.5 217.1 Z"/>
-<path d="M215.7 194.1 L76.6 181.4 L75.1 191.8 L212.3 217.9 Z"/>
-<path d="M221.4 196.5 L134.5 137.2 L128.0 145.5 L206.6 215.5 Z"/>
-<path d="M225.1 201.5 L163.8 67.7 L154.1 71.7 L202.9 210.5 Z"/>
-<path d="M225.9 207.7 L235.9 87.9 L225.5 86.4 L202.1 204.3 Z"/>
-<path d="M223.5 213.4 L301.3 102.9 L293.0 96.4 L204.5 198.6 Z"/>
-<path d="M218.5 217.1 L318.9 169.3 L315.0 159.6 L209.5 194.9 Z"/>
-</g>
-<circle cx="214" cy="206" r="25.5" fill="${star}"/>
-<rect x="268" y="282" width="204" height="164" rx="36" fill="${frame}" stroke="${edge}" stroke-width="16"/>
-<path d="M312 334 L354 364 L312 394" fill="none" stroke="${edge}" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M374 398 H428" stroke="${star}" stroke-width="22" stroke-linecap="round"/>
-</g>
-</svg>`;
-}
+export const adminIcon = {svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M4.14 14.04L8.30 11.71L8.37 11.51L8.30 11.40L8.10 11.40L7.40 11.35L5.03 11.29L2.97 11.20L0.97 11.10L0.47 10.99L0.00 10.37L0.05 10.06L0.47 9.78L1.07 9.83L2.41 9.92L4.42 10.06L5.87 10.15L8.03 10.37L8.37 10.37L8.42 10.23L8.30 10.15L8.21 10.06L6.13 8.66L3.89 7.17L2.71 6.31L2.07 5.88L1.75 5.48L1.61 4.59L2.19 3.95L2.97 4.01L3.17 4.06L3.95 4.66L5.63 5.96L7.82 7.58L8.14 7.84L8.27 7.75L8.29 7.69L8.14 7.45L6.95 5.29L5.68 3.10L5.11 2.20L4.96 1.65L4.87 1.01L5.53 0.12L5.89 0.00L6.77 0.12L7.14 0.44L7.68 1.68L8.57 3.64L9.93 6.31L10.34 7.10L10.55 7.83L10.63 8.06L10.77 8.06L10.77 7.93L10.88 6.43L11.09 4.58L11.29 2.21L11.36 1.54L11.69 0.74L12.35 0.31L12.86 0.56L13.29 1.16L13.23 1.55L12.98 3.18L12.48 5.73L12.16 7.44L12.35 7.44L12.56 7.23L13.43 6.08L14.89 4.26L15.53 3.54L16.28 2.75L16.76 2.37L17.67 2.37L18.33 3.36L18.04 4.39L17.10 5.57L16.32 6.58L15.21 8.07L14.52 9.27L14.58 9.37L14.75 9.35L17.26 8.82L18.62 8.57L20.24 8.29L20.97 8.63L21.05 8.98L20.76 9.69L19.03 10.12L17.00 10.53L14.14 11.20L12.54 11.21L11.07 11.80L10.15 13.09L10.00 14.68L10.00 16.29L10.00 17.90L10.00 19.50L10.00 21.11L9.48 20.71L9.20 20.06L9.48 18.76L9.82 17.06L10.00 16.20L10.00 15.92L10.00 15.65L10.00 15.37L10.00 15.09L10.00 14.81L10.00 14.53L10.00 14.25L10.00 13.97L9.11 15.20L7.19 17.79L5.67 19.42L5.30 19.56L4.67 19.23L4.73 18.65L5.08 18.13L7.19 15.46L8.45 13.81L9.27 12.85L9.27 12.71L9.22 12.71L3.64 16.33L2.64 16.46L2.21 16.06L2.27 15.40L2.47 15.19L4.15 14.04L4.14 14.04Z\"/><path fill-rule=\"evenodd\" d=\"M12.8 12.8H22a2 2 0 0 1 2 2V22a2 2 0 0 1-2 2h-9.2a2 2 0 0 1-2-2v-7.2a2 2 0 0 1 2-2zm1 3.15l2.75 2.3-2.75 2.3.95 1.15 4.1-3.45-4.1-3.45-.95 1.15zm4.6 4.75v1.5h3.6v-1.5h-3.6z\"/></svg>"};
 
-export const adminIcon = {svg: iconSvg(false)};
-export const headerIcon = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(iconSvg(true));
+export const SCREEN_IDS = {
+  status: "terminal-claude-status",
+  settings: "terminal-claude-settings",
+  cleanup: "terminal-claude-cleanup",
+  versions: "terminal-claude-versions",
+} as const;
+
+export type ScreenId = (typeof SCREEN_IDS)[keyof typeof SCREEN_IDS];

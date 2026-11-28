@@ -8,15 +8,38 @@ function reading<T extends z.ZodType, const R extends string>(value: T, unavaila
   ]);
 }
 
+const commitId = z.string().regex(/^[a-f0-9]{40}$/);
+const moment = z.number().int().min(0).max(8640000000000000);
+
+export const versionHistoryEntrySchema = z.strictObject({
+  at: moment,
+  action: z.enum(["update", "rollback"]),
+  fromCommit: commitId.nullable(),
+  toCommit: commitId.nullable(),
+});
+
+export const backupRecordSchema = z.strictObject({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+  kind: z.literal("cleanup"),
+  createdAt: moment,
+  itemCount: z.number().int().nonnegative(),
+  status: z.enum(["done", "partial"]),
+  path: z.string().min(1).max(4096),
+});
+
 export const versionsSchema = z.strictObject({
-  commit: reading(z.string().regex(/^[a-f0-9]{40}$/), "COMMIT_UNAVAILABLE"),
-  installedAt: reading(z.number().int().min(0).max(8640000000000000), "INSTALL_TIME_UNAVAILABLE"),
+  commit: reading(commitId, "COMMIT_UNAVAILABLE"),
+  installedAt: reading(moment, "INSTALL_TIME_UNAVAILABLE"),
   rollback: reading(z.enum(["available", "switched"]), "ROLLBACK_UNDETERMINED"),
   latestChange: reading(z.enum(["installed", "updated"]), "CHANGE_RECORD_UNAVAILABLE"),
-  backups: z.strictObject({value: z.null(), reason: z.literal("BACKUP_RECORDS_UNAVAILABLE")}),
+  backups: reading(z.array(backupRecordSchema).max(20), "BACKUP_RECORDS_UNAVAILABLE"),
+  history: reading(z.array(versionHistoryEntrySchema).max(20), "HISTORY_UNAVAILABLE").optional(),
+  hotUpgradeReady: z.boolean().optional(),
 });
 
 export type VersionsData = z.infer<typeof versionsSchema>;
+export type VersionHistoryEntry = z.infer<typeof versionHistoryEntrySchema>;
+export type BackupRecord = z.infer<typeof backupRecordSchema>;
 
 const diagnostic = z.union([
   z.strictObject({code: z.literal("TYPE"), message: z.literal("Invalid input")}),
