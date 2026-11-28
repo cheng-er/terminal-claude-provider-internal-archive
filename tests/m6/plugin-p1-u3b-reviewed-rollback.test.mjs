@@ -208,7 +208,7 @@ test('completed apply replays on the same host without writing', async t => {
   const before = w.snapshot();
   assert.deepEqual(await w.apply(reviewHash), journal);
   assert.deepEqual(w.snapshot(), before);
-  assert.equal(w.state.lookups, 8);
+  assert.equal(w.state.lookups, 7);
   assert.equal(w.state.effects, 1);
 });
 
