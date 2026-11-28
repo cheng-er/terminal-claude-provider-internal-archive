@@ -378,7 +378,7 @@
     "sdk/node_modules/zod/v4/locales/zh-CN.js": "52f638bb43e5393076c1e574fd398b56d5f08415",
     "sdk/node_modules/zod/v4/locales/zh-TW.js": "cf132220acd058eea690c913e15ff79b913bc72f",
     "sdk/node_modules/zod/v4/package.json": "f5d2e90cdae223ed38764ab1d69169a1c54b6661",
-    "server/admin-readings.mjs": "c5aac1b843c2322bdc4e3195112a07c78d7cb7e2",
+    "server/admin-readings.mjs": "a6b3ed4c9044fe41297c25920f3c3f55a5d12553",
     "server/approval.mjs": "26ca776ea40bb16c9f4fd7fdae12e73c42d1277a",
     "server/bridge-launch.mjs": "564f5934ffc893615a4cd47da0f368bdd04dc780",
     "server/build-instance.ts": "65bc7c83b31461f1add847208c6cf4c47f76509c",

@@ -229,6 +229,51 @@ test('只认合法 PE 可选头、三层 RT_VERSION 资源目录与 VS_VERSIONIN
   assert.notEqual(view.status, 'ok');
 });
 
+function withResourceSize(bytes, size) {
+  const optional = bytes.readUInt32LE(0x3c) + 24;
+  bytes.writeUInt32LE(size, optional + 108 + 4 + 2 * 8 + 4);
+  return bytes;
+}
+
+function withProductValueLength(length) {
+  const info = versionInfo('0.18.0.0');
+  const key = info.indexOf(Buffer.from('ProductVersion\0', 'utf16le'));
+  info.writeUInt16LE(length, key - 4);
+  return fakeExecutable('0.18.0.0', {info});
+}
+
+test('资源目录只按声明长度遍历，ProductVersion 只按声明字数取值，越界一律读不到版本', async t => {
+  const {readPaseoInstallVersion} = await load('server/admin-readings.mjs');
+  const root = tempRoot(t, 'p6b-pe-bounds-');
+  const probe = (name, bytes) => {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'Paseo.exe'), bytes);
+    return readPaseoInstallVersion(dir);
+  };
+  const full = fakeExecutable('0.18.0.0');
+  const declared = full.readUInt32LE(full.readUInt32LE(0x3c) + 24 + 108 + 4 + 2 * 8 + 4);
+  assert.equal(probe('declared-full', withResourceSize(Buffer.from(full), declared)), '0.18.0');
+  for (const size of [8, 16, 0x18, 0x30 + 16, 0x48 + 8, 0x58, declared - 8]) {
+    assert.equal(probe('declared-' + size, withResourceSize(fakeExecutable('0.18.0.0'), size)), null, String(size));
+  }
+  const text = '0.18.0.0'.length + 1;
+  assert.equal(probe('value-exact', withProductValueLength(text)), '0.18.0');
+  assert.equal(probe('value-zero', withProductValueLength(0)), null);
+  assert.equal(probe('value-overflow', withProductValueLength(0x7fff)), null);
+  assert.equal(probe('value-short', withProductValueLength(4)), null);
+
+  for (const bytes of [withResourceSize(fakeExecutable('0.18.0.0'), 8), withProductValueLength(0x7fff)]) {
+    const f = overviewFixture(t);
+    fs.writeFileSync(path.join(f.install, 'Paseo.exe'), bytes);
+    const before = treeHash(f.root);
+    const view = await readOverview(f.trusted);
+    assert.equal(treeHash(f.root), before);
+    assert.deepEqual(view.paseo, {version: null, tested: false});
+    assert.notEqual(view.status, 'ok');
+  }
+});
+
 const snapshotRoot = path.resolve(fileURLToPath(new URL('../../../runs/p3-6/snapshot', import.meta.url)));
 test('隔离只读快照里的真实 Paseo.exe 仍按版本资源读出 0.18.0', {skip: !fs.existsSync(path.join(snapshotRoot, 'Paseo.exe'))}, async () => {
   const {readPaseoInstallVersion} = await load('server/admin-readings.mjs');

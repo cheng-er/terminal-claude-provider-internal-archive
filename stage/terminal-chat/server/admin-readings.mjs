@@ -218,7 +218,7 @@ function versionChildren(data, start, limit) {
 
 function textValue(data, node) {
   let finish = node.valueStart;
-  const limit = Math.min(node.end, node.valueStart + 256);
+  const limit = Math.min(node.end, node.valueStart + node.valueLength * 2, node.valueStart + 256);
   while (finish + 2 <= limit && data.readUInt16LE(finish) !== 0) finish += 2;
   return data.toString('utf16le', node.valueStart, finish);
 }
@@ -241,16 +241,18 @@ export function productVersionFromVersionInfo(data) {
       const strings = versionChildren(data, table.valueStart + table.valueLength, table.end);
       if (!strings) return null;
       const product = strings.find(entry => entry.key === 'ProductVersion' && entry.type === 1);
-      if (product) return normalizeProductVersion(textValue(data, product));
+      if (!product) continue;
+      if (!product.valueLength || product.valueStart + product.valueLength * 2 > product.end) return null;
+      return normalizeProductVersion(textValue(data, product));
     }
   }
   return null;
 }
 
-function resourceEntries(section, offset) {
-  if (offset + 16 > section.length) return null;
+function resourceEntries(section, offset, base, limit) {
+  if (offset < base || offset + 16 > limit) return null;
   const count = section.readUInt16LE(offset + 12) + section.readUInt16LE(offset + 14);
-  if (count > 4096 || offset + 16 + count * 8 > section.length) return null;
+  if (count > 4096 || offset + 16 + count * 8 > limit) return null;
   return Array.from({length: count}, (_, index) => {
     const at = offset + 16 + index * 8;
     const name = section.readUInt32LE(at), target = section.readUInt32LE(at + 4);
@@ -258,17 +260,18 @@ function resourceEntries(section, offset) {
   });
 }
 
-function versionResource(section, base, rva) {
-  const types = resourceEntries(section, base);
+function versionResource(section, base, limit, rva) {
+  if (base < 0 || limit > section.length || base >= limit) return null;
+  const types = resourceEntries(section, base, base, limit);
   const versions = types?.find(entry => entry.id === 16 && entry.directory);
   if (!versions) return null;
-  for (const name of resourceEntries(section, base + versions.offset) ?? []) {
+  for (const name of resourceEntries(section, base + versions.offset, base, limit) ?? []) {
     if (!name.directory) continue;
-    for (const language of resourceEntries(section, base + name.offset) ?? []) {
-      if (language.directory || base + language.offset + 16 > section.length) continue;
+    for (const language of resourceEntries(section, base + name.offset, base, limit) ?? []) {
       const at = base + language.offset;
+      if (language.directory || at + 16 > limit) continue;
       const start = section.readUInt32LE(at) - rva, size = section.readUInt32LE(at + 4);
-      if (start < 0 || !size || start + size > section.length) continue;
+      if (start < base || !size || start + size > limit) continue;
       const version = productVersionFromVersionInfo(section.subarray(start, start + size));
       if (version) return version;
     }
@@ -303,7 +306,7 @@ function executableVersion(file, stat) {
       const rawSize = head.readUInt32LE(offset + 16), pointer = head.readUInt32LE(offset + 20);
       if (rva < address || rva >= address + Math.max(virtualSize, rawSize)) continue;
       if (!rawSize || rawSize > RESOURCE_LIMIT || pointer + rawSize > stat.size || rva - address + size > rawSize) return null;
-      return versionResource(readExactly(fd, rawSize, pointer), rva - address, address);
+      return versionResource(readExactly(fd, rawSize, pointer), rva - address, rva - address + size, address);
     }
     return null;
   } finally {
