@@ -140,6 +140,90 @@ async function until(testCondition, timeout=5000) {
   assert.fail('Timed out waiting for isolated fixture');
 }
 
+function coordinatorFixture(t) {
+  const registry=temp(t);
+  const lock=path.join(registry,'coordinator.lock');
+  const stop=path.join(registry,'stop-request.json');
+  const runtimeFile=path.join(registry,'terminal-chat-runtime.json');
+  const fixture=path.join(registry,'fixture.json');
+  const unblock=path.join(registry,'unblock-owner');
+  json(runtimeFile,{nativeMcpPrivateRoot:path.join(registry,'private')});
+  json(fixture,{calls:path.join(registry,'calls.ndjson'),version:'0.18.0',terminals:[],agents:{}});
+  const regular=pathToFileURL(path.join(import.meta.dirname,'coordinator-flow-preload.mjs')).href;
+  const stalled=path.join(registry,'owner-preload.mjs');
+  fs.writeFileSync(stalled,`
+import ${JSON.stringify(regular)};
+import fs from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+const interval=globalThis.setInterval;
+globalThis.setInterval=(work,ms,...args)=>interval(work,ms===2000?60000:ms,...args);
+const read=fs.readFile;
+fs.readFile=(file,...args)=>file===${JSON.stringify(stop)}&&!existsSync(${JSON.stringify(unblock)})
+  ? Promise.reject(Object.assign(Error('fixture holds the owner'),{code:'ENOENT'}))
+  : read(file,...args);`);
+  const start=({hold=false}={})=>{
+    const child=spawn(process.execPath,['--import',hold?pathToFileURL(stalled).href:regular,
+      path.join(stage,'coordinator.mjs'),'--registry',registry,'--url','ws://127.0.0.1:1/ws','--terminal-chat-direct-mcp'],
+    {env:{...process.env,NODE_OPTIONS:'',TERMINAL_CHAT_RUNTIME:runtimeFile,M6_COORDINATOR_FLOW_FIXTURE:fixture},
+      windowsHide:true,stdio:'ignore'});
+    const exited=once(child,'exit');
+    t.after(async()=>{if(child.exitCode===null&&child.signalCode===null)child.kill();await exited;});
+    return {child,exited};
+  };
+  function lease() {
+    try{return JSON.parse(fs.readFileSync(lock,'utf8'));}
+    catch(error){if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))throw error;}
+  }
+  const ready=process=>until(()=>{
+    const row=lease();
+    return row?.pid===process.pid&&row.directMcpReady&&row;
+  },12000);
+  const age=()=>{const old=new Date(Date.now()-3600000);fs.utimesSync(lock,old,old);};
+  return {registry,lock,stop,runtimeFile,unblock,start,lease,ready,age};
+}
+
+for (const [label, identity] of [['legacy',{}],['reused PID',{createdAt:'100000000000000000'}]]) {
+  test(`coordinator reclaims an hour-old ${label} lease and removes the stale file`, {skip:process.platform!=='win32'}, async t => {
+    const f=coordinatorFixture(t);
+    json(f.lock,{pid:process.pid,token:'previous-lease',...identity});
+    f.age();
+    const {child,exited}=f.start();
+    const outcome=await until(()=>{
+      const row=f.lease();
+      if(row?.pid===child.pid&&row.directMcpReady)return row;
+      if(child.exitCode!==null||child.signalCode!==null)return {exitCode:child.exitCode,signal:child.signalCode};
+    },12000);
+    assert.equal(outcome.pid,child.pid,JSON.stringify(outcome));
+    assert(!fs.readdirSync(f.registry).some(name=>name.startsWith('coordinator.lock.stale-')));
+    json(f.stop,{token:outcome.token});
+    assert.deepEqual(await exited,[0,null]);
+  });
+}
+
+test('coordinator preserves a confirmed live stalled owner even with an expired heartbeat', {skip:process.platform!=='win32'}, async t => {
+  const f=coordinatorFixture(t);
+  const owner=f.start({hold:true});
+  const settled=await f.ready(owner.child);
+  assert.match(settled.createdAt,/^\d+$/);
+  f.age();
+  const bytes=fs.readFileSync(f.lock,'utf8');
+  try{
+    const newcomer=f.start();
+    assert.deepEqual(await newcomer.exited,[0,null]);
+    const {handoffCoordinatorIfNeeded}=await import('../../stage/terminal-chat/server/coordinator-handoff.mjs');
+    assert.deepEqual(await handoffCoordinatorIfNeeded({
+      registry:f.registry,stateRoot:f.registry,pluginRoot:path.join(f.registry,'next'),pluginCommit:commit2,
+      runtimeFile:f.runtimeFile,url:'ws://127.0.0.1:1/ws',nodePath:process.execPath,timeoutMs:150,
+    }),{status:'timeout',code:'COORDINATOR_HANDOFF_TIMEOUT'});
+    assert.equal(fs.readFileSync(f.lock,'utf8'),bytes);
+    assert.equal(owner.child.exitCode,null);
+  }finally{
+    json(f.stop,{token:settled.token});
+    fs.writeFileSync(f.unblock,'');
+    assert.deepEqual(await owner.exited,[0,null]);
+  }
+});
+
 test('coordinator takeover starts the real managed boot after the old process dies leaving a fresh lease', {skip:process.platform!=='win32'}, async t => {
   const registry=temp(t);
   const lock=path.join(registry,'coordinator.lock');
@@ -451,6 +535,62 @@ test('fatal bridge exit clears foreground records before exiting', async () => {
     ()=>{},()=>{},()=>{},()=>{},async()=>{},{});
   await exit(Error('isolated'),'fault');
   assert.deepEqual(events,['clear',1]);
+});
+
+test('process identity lookup retries a failed query and caches the successful timestamp', async () => {
+  const {createProcessIdentity}=await import('../../stage/terminal-chat/process-created.mjs');
+  let attempts=0;
+  const identity=createProcessIdentity({
+    query:async()=>{if(++attempts===1)throw Error('temporary fixture failure');return '123';},
+    log:()=>{},
+  });
+  assert.equal(await identity.read(process.pid),null);
+  assert.equal(await identity.read(process.pid),'123');
+  assert.equal(await identity.read(process.pid),'123');
+  assert.equal(attempts,2);
+});
+
+test('a usable bridge prompt survives missing foreground identity and failed marker writes', async () => {
+  const source=fs.readFileSync(path.join(stage,'bridge.mjs'),'utf8');
+  const start=source.indexOf('async function handleSessionRequest(');
+  const end=source.indexOf("if(process.argv.includes('--terminal-chat-read-catalog'))result",start);
+  assert(start>=0&&end>start);
+  const instantiate=new Function('deps',`
+    const {process,parseMessage,routeCommand,resumeGuard,promptRun,processCreated,throwIfCancelled,
+      path,directory,randomUUID,atomicJson,log,foregroundRecords,finishForeground,forwardNotice,holdAnswer,send,missingRecoveryNotice}=deps;
+    let currentPrompt, cancelEpoch=0, fatalExit=false, transportClosed=false;
+    ${source.slice(start,end)}
+    return handleSessionRequest;`);
+  const prompt={id:1,method:'session/prompt',params:{prompt:[{type:'text',text:'isolated fixture'}]}};
+  const outcomes=[];
+  const payloads=[];
+  const logs=[];
+  for(const failWrite of [false,true]){
+    const records=new Map();
+    const ctx={
+      requests:{byId:new Map([[prompt.id,prompt]])},
+      delivery:{enqueue:(payload)=>{outcomes.push({delivered:payload.prompt[0].text});return [];}},
+      activity:{open:()=>{}},
+    };
+    const handle=instantiate({
+      process:{pid:process.pid,env:{TERMINAL_CHAT_HOT_STATE_ROOT:'fixture'}},
+      parseMessage:body=>({body}),routeCommand:()=>null,resumeGuard:{intercept:()=>false},
+      promptRun:ctx=>ctx,processCreated:async()=>null,throwIfCancelled:signal=>signal.throwIfAborted(),
+      path,directory:stage,randomUUID,atomicJson:async(file,row)=>{
+        payloads.push(row);
+        if(failWrite)throw Object.assign(Error('fixture could not write'),{code:'EACCES'});
+      },
+      log:(event,detail)=>logs.push({event,detail}),foregroundRecords:records,
+      finishForeground:request=>records.delete(request),forwardNotice:()=>null,
+      holdAnswer:()=>{},send:(ctx,msg)=>outcomes.push({error:msg.error?.message}),
+      missingRecoveryNotice:'not this fixture',
+    });
+    await handle(ctx,prompt,prompt.params,0,()=>{});
+    assert.equal(records.size,0);
+  }
+  assert.deepEqual(outcomes,Array(2).fill({delivered:'isolated fixture'}));
+  assert.deepEqual(payloads,Array(2).fill({v:1,pid:process.pid,state:'foreground'}));
+  assert.equal(logs.filter(row=>row.event==='foreground-record-error').length,1);
 });
 
 test('hot update reclaims a killed waiter and malformed stale locks, but preserves an active owner', {skip:process.platform!=='win32'}, async t => {

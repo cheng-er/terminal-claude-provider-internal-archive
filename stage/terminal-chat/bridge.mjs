@@ -1131,11 +1131,11 @@ async function handleSessionRequest(ctx,m,p,receivedCancelEpoch,allowHostWait){
      if(m.id!==undefined&&directory&&process.env.TERMINAL_CHAT_HOT_STATE_ROOT){
       const created=await processCreated(process.pid,log);
       throwIfCancelled(signal);
-      if(!created)throw Error('FOREGROUND_RECORD_UNAVAILABLE');
       const file=path.join(directory,'foreground',randomUUID()+'.json');
-      try{await atomicJson(file,{v:1,pid:process.pid,processCreated:created,state:'foreground'});}
-      catch{throw Error('FOREGROUND_RECORD_UNAVAILABLE');}
-      foregroundRecords.set(m,file);
+      try{
+       await atomicJson(file,{v:1,pid:process.pid,state:'foreground',...(created?{processCreated:created}:{})});
+       foregroundRecords.set(m,file);
+      }catch(error){log('foreground-record-error',{code:error.code??'WRITE_FAILED'});}
       ctx=promptRun(ctx);
       if(fatalExit||transportClosed||ctx.requests.byId.get(m.id)!==m)return;
      }

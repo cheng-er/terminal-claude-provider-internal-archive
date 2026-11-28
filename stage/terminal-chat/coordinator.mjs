@@ -1,6 +1,6 @@
 // Owns native chat lifecycles; never sends terminal input.
 import fs from 'node:fs/promises';
-import {lstatSync, readFileSync, renameSync} from 'node:fs';
+import {lstatSync, readFileSync, renameSync, unlinkSync} from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {DaemonClient} from './sdk.mjs';
@@ -13,6 +13,8 @@ import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
 import {recoverInteractions} from './interactions.mjs';
 import {directFlag,directProcessIdentity,sweepDirectKeysOnStartup} from './direct-mcp.mjs';
 import {INSTANCE_COMMIT} from './server/build-instance.ts';
+import {confirmOwnerProcessAlive,processCreated} from './process-created.mjs';
+const fileTimeEpochTicks=504911232000000000n;
 export function resolveCoordinatorRuntimeFile(explicit,directory){
  return explicit??path.join(directory,'terminal-chat-runtime.json');
 }
@@ -27,29 +29,36 @@ if(endpoint.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(endpoi
 await fs.mkdir(directory,{recursive:true});
 const lock=path.join(directory,'coordinator.lock'),token=randomUUID(),log=createLogger(processLogFile(directory,'coordinator'));
 let lease,client,clientVerified=false,hookServer,stopped=false,heartbeat,state,offlineSince=null,retryMs=500,idleSince=null,managed;
-function reclaimCoordinatorLease(){
+const created=await processCreated(process.pid,log);
+async function reclaimCoordinatorLease(){
  const before=lstatSync(lock,{bigint:true});
  if(!before.isFile()||before.nlink!==1n)return false;
  let owner;
  try{owner=JSON.parse(readFileSync(lock,'utf8'));}catch(error){if(!(error instanceof SyntaxError))throw error;}
  const identified=Number.isSafeInteger(owner?.pid)&&owner.pid>0&&typeof owner.token==='string'&&owner.token.length>0;
- if(identified){
-  try{process.kill(owner.pid,0);return false;}catch(error){if(error.code!=='ESRCH')return false;}
- }
  const requested=identified&&owner.token===process.env.TERMINAL_CHAT_HANDOFF_DEAD_TOKEN;
  if(!requested&&Date.now()-Number(before.mtimeMs)<15000)return false;
+ if(identified){
+  const timestamp=typeof owner.processCreated==='string'&&/^\d+$/.test(owner.processCreated)?owner.processCreated
+   :process.platform==='win32'&&typeof owner.createdAt==='string'&&/^\d{17,18}$/.test(owner.createdAt)
+    ?String(BigInt(owner.createdAt)+fileTimeEpochTicks):undefined;
+  if((timestamp||requested)&&await confirmOwnerProcessAlive({pid:owner.pid,processCreated:timestamp},log))return false;
+ }
  const after=lstatSync(lock,{bigint:true});
  if(before.dev!==after.dev||before.ino!==after.ino||before.mtimeNs!==after.mtimeNs||before.size!==after.size)return false;
- renameSync(lock,lock+'.stale-'+token);
+ const stale=lock+'.stale-'+token;
+ renameSync(lock,stale);
+ try{unlinkSync(stale);}catch(error){if(error.code!=='ENOENT')throw error;}
  return true;
 }
 for(let attempt=0;!lease;attempt++)try{lease=await fs.open(lock,'wx');}catch(e){
  if(e.code!=='EEXIST')throw e;
- try{if(reclaimCoordinatorLease())continue;}catch(err){if(err.code==='ENOENT')continue;throw err;}
+ try{if(await reclaimCoordinatorLease())continue;}catch(err){if(err.code==='ENOENT')continue;throw err;}
  if(attempt>=20)process.exit(0);
  await new Promise(r=>setTimeout(r,100));
 }
-await lease.writeFile(JSON.stringify({pid:process.pid,token,startedAt:new Date().toISOString()}));await lease.close();
+await lease.writeFile(JSON.stringify({pid:process.pid,token,startedAt:new Date().toISOString(),
+ ...(created?{processCreated:created}:{})}));await lease.close();
 const assertRegistryOwner=async()=>{try{const value=JSON.parse(await fs.readFile(lock,'utf8'));return value?.pid===process.pid&&value?.token===token;}catch{return false;}};
 const stateFile=path.join(directory,'bindings.json'),save=()=>atomicJson(stateFile,state);
 process.on('SIGTERM',()=>stopped=true);process.on('SIGINT',()=>stopped=true);
