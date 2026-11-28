@@ -192,7 +192,7 @@ async function createHarness(t, {capabilities, mode = 'accept'} = {}) {
 
 const CAP_018 = [
   'prompt.message', 'prompt.command', 'prompt.image', 'prompt.steer',
-  'session.configure', 'session.persistence', 'permission', 'permission.tool_policy',
+  'session.configure', 'session.persistence', 'permission', 'permission.tool_policy', 'request.cancel',
 ];
 const CAP_0174 = [
   'prompt.message', 'prompt.command', 'prompt.image',
@@ -206,10 +206,15 @@ test('P1/D: 0.18.0 negotiates prompt.steer on connection and session.opened; 0.1
   const h18 = await createHarness(t, {capabilities: CAP_018});
   assert.ok(h18.connection.capabilities.includes('prompt.steer'), '0.18.0 connection must negotiate prompt.steer');
   assert.ok(!h18.connection.capabilities.includes('permission.tool_policy'));
+  assert.ok(!h18.connection.capabilities.includes('request.cancel'));
   await h18.openSession('s18');
   const opened18 = h18.events.find(e => e.type === 'session.opened' && e.sessionId === 's18');
   assert.ok(opened18, 'session.opened missing');
   assert.ok(opened18.capabilities.includes('prompt.steer'), '0.18.0 session.opened must include prompt.steer');
+  assert.ok(
+    opened18.capabilities.every(cap => h18.connection.capabilities.includes(cap)),
+    'session.opened capabilities must be a subset of connection capabilities: ' + JSON.stringify(opened18.capabilities),
+  );
 
   const h17 = await createHarness(t, {capabilities: CAP_0174});
   assert.ok(!h17.connection.capabilities.includes('prompt.steer'), '0.17.4 connection must NOT negotiate prompt.steer');

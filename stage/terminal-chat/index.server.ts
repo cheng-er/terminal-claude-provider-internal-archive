@@ -258,7 +258,7 @@ export default function contribute(server) {
               binding,{onHostRejection:(message:string)=>{hostRejection=message;},onHostQualification:rememberQualification,isCapabilityProbe:()=>capabilityProbe}), approvals), steer);
             opening.add(connector);
             let connection:ProviderConnection;
-            try{connection=await runAcpProvider({...sessionOptions, connector}).connect(trustedRequest);}
+            try{connection=await runAcpProvider({...sessionOptions, connector}).connect({...trustedRequest, capabilities: aggregate.capabilities});}
             finally{capabilityProbe=false;opening.delete(connector);}
             if(closed){await connection.close();return;}
             const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{},accepting:false};
@@ -268,8 +268,10 @@ export default function contribute(server) {
                 hostRejection=undefined;
                 return;
               }
-              if(event.type==='session.opened' && aggregate.capabilities.includes('prompt.steer') && !event.capabilities.includes('prompt.steer')){
-                event={...event,capabilities:[...event.capabilities,'prompt.steer']};
+              if(event.type==='session.opened'){
+                const allowed=event.capabilities.filter((cap:string)=>aggregate.capabilities.includes(cap));
+                if(aggregate.capabilities.includes('prompt.steer') && !allowed.includes('prompt.steer'))allowed.push('prompt.steer');
+                event={...event,capabilities:allowed};
               }
               if(closing.requestId&&(event.type==='session.closed'||'requestId' in event&&event.requestId===closing.requestId)){
                 if(closing.accepting){
