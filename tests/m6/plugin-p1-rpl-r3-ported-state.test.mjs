@@ -41,22 +41,22 @@ test('ported old candidate closes without promotion after switch',async()=>{
  await assert.rejects(inspect,/STALE_SESSION/);
  assert.deepEqual({closed,queries,a:c.terminalClient,b:b.terminalClient},{closed:1,queries:0,a:null,b:null});
 });
-test('ported discarded second client never queries A or B after close',async()=>{
- const entered=[gate(),gate()],release=[gate(),gate()],closing=gate(),closed=gate();
+test('ported waiters abandon reconnect when the old client closes after switch',async()=>{
+ const closing=gate(),closed=gate();
  let candidate=0,queriesA=0,queriesB=0;
  class DaemonClient{
-  constructor(){this.index=candidate++;}
-  async connect(){entered[this.index].resolve();await release[this.index].promise;}
-  async close(){if(this.index===1){closing.resolve();await closed.promise;}}
+  constructor(){candidate++;}
+  async connect(){}
+  async close(){}
   async listTerminals(){queriesA++;return {terminals:[]};}
  }
  const c=fixture({DaemonClient}),h=vmFixture(c,{terminalClient:{async listTerminals(){queriesB++;return {terminals:[]};}}});
  await h.run(connect+'\nconnectRun(ctx,ctx.sessionId)');
- const first=c.delivery.inspect(),second=c.delivery.inspect();await Promise.all(entered.map(item=>item.promise));
- release[0].resolve();await first;release[1].resolve();await closing.promise;
- h.switch();closed.resolve();await assert.rejects(second,/STALE_SESSION/);
- console.log(JSON.stringify({queriesA,queriesB}));
- assert.deepEqual({queriesA,queriesB},{queriesA:1,queriesB:0});
+ c.terminalClient={isConnected:false,async close(){closing.resolve();await closed.promise;}};
+ const inspections=Promise.all([assert.rejects(c.delivery.inspect(),/STALE_SESSION/),assert.rejects(c.delivery.inspect(),/STALE_SESSION/)]);
+ await closing.promise;
+ h.switch();closed.resolve();await inspections;
+ assert.deepEqual({candidate,queriesA,queriesB},{candidate:0,queriesA:0,queriesB:0});
 });
 test('ported ENOENT in old connect preserves all five B collaborators',async()=>{
  const entered=gate(),release=gate();
