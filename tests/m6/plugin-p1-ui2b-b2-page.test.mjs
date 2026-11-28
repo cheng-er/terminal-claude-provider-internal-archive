@@ -333,9 +333,12 @@ test('清理确认用宿主弹窗，勾选框是原生组件而不是字符', ()
   assert.match(kit, /<Glyph name="Check"/);
 });
 
-test('清理进行中离开再回来，按钮仍为忙碌且不会重复提交，结束后恢复', async t => {
+const cleaned = {...initial, cleanableCount:0, groups:[], blocked:[]};
+const done = '已清理 3 项，备份在下面的清理记录里。';
+
+test('清理进行中离开再回来，按钮仍为忙碌且不会重复提交，完成后在新页面显示结果并刷新列表', async t => {
   let resolve;
-  const h = screen(t, {previews:[initial], apply:new Promise(done => {resolve = done;})});
+  const h = screen(t, {previews:[initial, initial, cleaned], apply:new Promise(finish => {resolve = finish;})});
   await h.settle();
   h.render().button('清理选中的 3 项').onPress();
   h.render().button('清理').onPress();
@@ -349,7 +352,31 @@ test('清理进行中离开再回来，按钮仍为忙碌且不会重复提交�
   resolve({ok:true, cleanedCount:3, skipped:[]});
   view = await h.settle();
   assert.equal(h.calls.filter(call => call[0] === 'apply').length, 1);
-  assert.equal(view.button('清理选中的 3 项').disabled, false);
+  assert.deepEqual(h.calls.filter(call => call[0] === 'preview').at(-1), ['preview', {refresh:true}]);
+  assert.ok(view.texts.includes(done), view.text);
+  assert.ok(view.texts.includes('现在没有要清理的旧记录'), view.text);
+  assert.equal(view.starting('清理选中的 '), undefined);
+});
+
+test('清理在离开期间完成，回到清理屏时显示一次结果和最新列表，再次进入不重复显示', async t => {
+  let resolve;
+  const h = screen(t, {previews:[initial, cleaned], apply:new Promise(finish => {resolve = finish;})});
+  await h.settle();
+  h.render().button('清理选中的 3 项').onPress();
+  h.render().button('清理').onPress();
+  h.unmount();
+  resolve({ok:true, cleanedCount:3, skipped:[]});
+  for (let round = 0; round < 6; round++) await new Promise(next => setImmediate(next));
+  assert.deepEqual(h.calls.map(call => call[0]), ['preview', 'apply', 'preview']);
+  assert.deepEqual(h.calls.at(-1), ['preview', {refresh:true}]);
+  h.remount();
+  let view = await h.settle();
+  assert.ok(view.texts.includes(done), view.text);
+  assert.ok(view.texts.includes('现在没有要清理的旧记录'), view.text);
+  h.remount();
+  view = await h.settle();
+  assert.ok(!view.texts.includes(done), view.text);
+  assert.ok(view.texts.includes('现在没有要清理的旧记录'), view.text);
 });
 
 test('宿主没有弹窗组件时，确认框退回为页内确认区，仍可取消和确认', async t => {

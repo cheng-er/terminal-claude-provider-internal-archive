@@ -45,14 +45,20 @@ function matchesMaintenance(permit, stateRoot) {
 
 const commitOrNull = value => typeof value === 'string' && commitPattern.test(value) ? value : null;
 
-export function readHotUpdateHistory(stateRoot) {
+function readHotUpdateRows(stateRoot) {
   let rows;
   try {
     rows = JSON.parse(readRecordBytes(path.join(stateRoot, 'hot-update-history.json')).toString('utf8'));
   } catch (error) {
     return error?.code === 'ENOENT' ? [] : null;
   }
-  if (!Array.isArray(rows)) return null;
+  return Array.isArray(rows) ? rows : null;
+}
+
+const hasRollbackTarget = rows => rows.some(row => row && typeof row === 'object' && row.action === 'update' &&
+  commitOrNull(row.fromCommit) !== null);
+
+function displayHistory(rows) {
   const entries = [];
   for (const row of rows) {
     if (!row || typeof row !== 'object' || !['update', 'rollback'].includes(row.action)) continue;
@@ -61,6 +67,11 @@ export function readHotUpdateHistory(stateRoot) {
     entries.push({at, action: row.action, fromCommit: commitOrNull(row.fromCommit), toCommit: commitOrNull(row.toCommit)});
   }
   return entries.sort((left, right) => right.at - left.at).slice(0, LIST_LIMIT);
+}
+
+export function readHotUpdateHistory(stateRoot) {
+  const rows = readHotUpdateRows(stateRoot);
+  return rows === null ? null : displayHistory(rows);
 }
 
 function readBackups(stateRoot) {
@@ -98,9 +109,10 @@ export function collectVersions(trusted) {
     permit.committedAt <= 8640000000000000 ? permit.committedAt : null;
   const change = permit?.operation === 'migrate-plugin' ? 'installed' : permit?.operation === 'update-plugin' ? 'updated' : null;
   const latestChange = commit !== null && installedAt !== null ? change : null;
-  const history = stateRoot ? readHotUpdateHistory(stateRoot) : null;
+  const rows = stateRoot ? readHotUpdateRows(stateRoot) : null;
+  const history = rows === null ? null : displayHistory(rows);
   const ready = stateRoot ? hotUpgradeReady(trusted, stateRoot) : false;
-  const canHotRollback = ready && !!history?.some(entry => entry.action === 'update' && entry.fromCommit !== null);
+  const canHotRollback = ready && rows !== null && hasRollbackTarget(rows);
   const rollback = canHotRollback ? 'available' : latestChange && matchesMaintenance(permit, stateRoot)
     ? latestChange === 'updated' ? 'switched' : 'available'
     : null;

@@ -5,7 +5,7 @@ import {createRequire, registerHooks} from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const product = new URL('../../stage/terminal-chat/', import.meta.url);
 const require = createRequire(new URL('../../deploy/plugin-p1/package.json', import.meta.url));
@@ -40,7 +40,70 @@ function treeHash(root) {
   return hash.digest('hex');
 }
 
-function fakeExecutable(version) {
+const pad4 = buffer => Buffer.concat([buffer, Buffer.alloc((4 - buffer.length % 4) % 4)]);
+
+function versionNode(key, {value = Buffer.alloc(0), valueLength = value.length, type = 0, children = []} = {}) {
+  let node = pad4(Buffer.concat([Buffer.alloc(6), Buffer.from(key + '\0', 'utf16le')]));
+  node = Buffer.concat([node, value]);
+  for (const child of children) node = Buffer.concat([pad4(node), child]);
+  node.writeUInt16LE(node.length, 0);
+  node.writeUInt16LE(valueLength, 2);
+  node.writeUInt16LE(type, 4);
+  return node;
+}
+
+function versionString(key, text) {
+  return versionNode(key, {value: Buffer.from(text + '\0', 'utf16le'), valueLength: text.length + 1, type: 1});
+}
+
+function versionInfo(version, {signature = 0xFEEF04BD, productKey = 'ProductVersion'} = {}) {
+  const fixed = Buffer.alloc(52);
+  fixed.writeUInt32LE(signature, 0);
+  fixed.writeUInt32LE(0x10000, 4);
+  const table = versionNode('040904b0', {type: 1, children: [versionString('FileVersion', '9.9.9.9'), versionString(productKey, version)]});
+  return versionNode('VS_VERSION_INFO', {value: fixed, children: [versionNode('StringFileInfo', {type: 1, children: [table]})]});
+}
+
+function fakeExecutable(version, {magic = 0x20b, resourceType = 16, info = versionInfo(version), resourceDirectory = true} = {}) {
+  const head = Buffer.alloc(4096);
+  const pe = 0x80, optional = pe + 24, optionalSize = magic === 0x10b ? 224 : 240;
+  head.write('MZ', 0, 'latin1');
+  head.writeUInt32LE(pe, 0x3c);
+  head.write('PE\0\0', pe, 'latin1');
+  head.writeUInt16LE(magic === 0x10b ? 0x14c : 0x8664, pe + 4);
+  head.writeUInt16LE(1, pe + 6);
+  head.writeUInt16LE(optionalSize, pe + 20);
+  head.writeUInt16LE(magic, optional);
+  const counts = optional + (magic === 0x10b ? 92 : 108);
+  head.writeUInt32LE(16, counts);
+  const address = 0x1000;
+  const directory = Buffer.alloc(0x58);
+  directory.writeUInt16LE(1, 14);
+  directory.writeUInt32LE(resourceType, 16);
+  directory.writeUInt32LE((0x80000000 | 0x18) >>> 0, 20);
+  directory.writeUInt16LE(1, 0x18 + 14);
+  directory.writeUInt32LE(1, 0x18 + 16);
+  directory.writeUInt32LE((0x80000000 | 0x30) >>> 0, 0x18 + 20);
+  directory.writeUInt16LE(1, 0x30 + 14);
+  directory.writeUInt32LE(0x409, 0x30 + 16);
+  directory.writeUInt32LE(0x48, 0x30 + 20);
+  directory.writeUInt32LE(address + 0x58, 0x48);
+  directory.writeUInt32LE(info.length, 0x48 + 4);
+  const section = pad4(Buffer.concat([directory, info]));
+  if (resourceDirectory) {
+    head.writeUInt32LE(address, counts + 4 + 16);
+    head.writeUInt32LE(section.length, counts + 4 + 20);
+  }
+  const table = optional + optionalSize;
+  head.write('.rsrc', table, 'latin1');
+  head.writeUInt32LE(section.length, table + 8);
+  head.writeUInt32LE(address, table + 12);
+  head.writeUInt32LE(section.length, table + 16);
+  head.writeUInt32LE(4096, table + 20);
+  return Buffer.concat([head, section]);
+}
+
+function rawStringExecutable(version) {
   const head = Buffer.alloc(4096);
   head.write('MZ', 0, 'latin1');
   head.writeUInt32LE(0x80, 0x3c);
@@ -138,6 +201,66 @@ test('版本探测拒绝硬链接、目录联接与损坏的可执行文件，�
   assert.doesNotMatch(source, /app\.asar|config\.json/);
 });
 
+test('只认合法 PE 可选头、三层 RT_VERSION 资源目录与 VS_VERSIONINFO；畸形文件一律判为读不到版本', async t => {
+  const {readPaseoInstallVersion} = await load('server/admin-readings.mjs');
+  const root = tempRoot(t, 'p6b-pe-');
+  const probe = (name, bytes) => {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'Paseo.exe'), bytes);
+    return readPaseoInstallVersion(dir);
+  };
+  assert.equal(probe('pe32plus', fakeExecutable('0.18.0.0')), '0.18.0');
+  assert.equal(probe('pe32', fakeExecutable('0.18.0.0', {magic: 0x10b})), '0.18.0');
+  assert.equal(probe('raw-string', rawStringExecutable('0.18.0.0')), null);
+  assert.equal(probe('bad-magic', fakeExecutable('0.18.0.0', {magic: 0x30b})), null);
+  assert.equal(probe('no-resource-directory', fakeExecutable('0.18.0.0', {resourceDirectory: false})), null);
+  assert.equal(probe('not-rt-version', fakeExecutable('0.18.0.0', {resourceType: 6})), null);
+  assert.equal(probe('bad-signature', fakeExecutable('0.18.0.0', {info: versionInfo('0.18.0.0', {signature: 0xDEADBEEF})})), null);
+  assert.equal(probe('no-product', fakeExecutable('0.18.0.0', {info: versionInfo('0.18.0.0', {productKey: 'ProductName'})})), null);
+  const truncated = versionInfo('0.18.0.0');
+  truncated.writeUInt16LE(truncated.length + 64, 0);
+  assert.equal(probe('overrun', fakeExecutable('0.18.0.0', {info: truncated})), null);
+
+  const f = overviewFixture(t);
+  fs.writeFileSync(path.join(f.install, 'Paseo.exe'), rawStringExecutable('0.18.0.0'));
+  const view = await readOverview(f.trusted);
+  assert.deepEqual(view.paseo, {version: null, tested: false});
+  assert.notEqual(view.status, 'ok');
+});
+
+const snapshotRoot = path.resolve(fileURLToPath(new URL('../../../runs/p3-6/snapshot', import.meta.url)));
+test('隔离只读快照里的真实 Paseo.exe 仍按版本资源读出 0.18.0', {skip: !fs.existsSync(path.join(snapshotRoot, 'Paseo.exe'))}, async () => {
+  const {readPaseoInstallVersion} = await load('server/admin-readings.mjs');
+  const file = path.join(snapshotRoot, 'Paseo.exe');
+  const before = fs.statSync(file);
+  assert.equal(readPaseoInstallVersion(snapshotRoot), '0.18.0');
+  const after = fs.statSync(file);
+  assert.deepEqual([after.size, after.mtimeMs, after.ctimeMs], [before.size, before.mtimeMs, before.ctimeMs]);
+});
+
+test('版本探测缓存随文件内容替换失效：同大小同修改时间但 ctime 变化时重新读取', async t => {
+  const {readPaseoInstallVersion} = await load('server/admin-readings.mjs');
+  const root = tempRoot(t, 'p6b-pe-cache-');
+  const file = path.join(root, 'Paseo.exe');
+  const first = fakeExecutable('0.18.0.0');
+  fs.writeFileSync(file, first);
+  fs.utimesSync(file, 1700000000, 1700000000);
+  const stat = fs.statSync(file);
+  assert.equal(readPaseoInstallVersion(root), '0.18.0');
+  const second = fakeExecutable('0.18.1.0');
+  assert.equal(second.length, first.length);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  fs.writeFileSync(file, second);
+  fs.utimesSync(file, 1700000000, 1700000000);
+  const after = fs.statSync(file);
+  assert.equal(after.mtimeMs, stat.mtimeMs);
+  assert.equal(after.size, stat.size);
+  assert.equal(after.ino, stat.ino);
+  assert.notEqual(after.ctimeMs, stat.ctimeMs);
+  assert.equal(readPaseoInstallVersion(root), '0.18.1');
+});
+
 function settingsFixture(t, runtime, values, revision = 'rev-1') {
   const root = tempRoot(t, 'p6b-settings-');
   const runtimeFile = path.join(root, 'terminal-chat-runtime.json');
@@ -184,6 +307,17 @@ test('确有未应用改动时返回 unapplied 并用白话说明生效时机', 
   const unapplied = result.diagnostics.find(item => item.code === 'settings.unapplied');
   assert.equal(unapplied.hint, '保存后，新开或重启终端时生效。');
   assert.doesNotMatch(JSON.stringify(result), /维护窗口|维护工具|回环/);
+});
+
+test('旧配置保留的退役端口 nativeMcpHttpsPort 不参与比对，也不遮蔽当前字段的待生效差异', async t => {
+  const changed = await diagnose(t, {hiddenTerminal: true, nativeMcpHttpsPort: 42000}, {nativeMcpHttpsPort: 41000, hiddenTerminal: false});
+  assert.equal(changed.result.pending.status, 'ready');
+  assert.equal(changed.result.active.status, 'unapplied');
+  assert.deepEqual(changed.result.active.changedFields, ['hiddenTerminal']);
+  assert.ok(changed.result.diagnostics.some(item => item.code === 'settings.unapplied'));
+  const same = await diagnose(t, {hiddenTerminal: true}, {nativeMcpHttpsPort: 41000, hiddenTerminal: true});
+  assert.equal(same.result.active.status, 'applied');
+  assert.deepEqual(same.result.active.changedFields, []);
 });
 
 test('runtime.json 缺失、被硬链接或受信目录不可用时只给出看不出是否生效', async t => {
@@ -293,6 +427,52 @@ test('无历史与无备份时返回空数组而非写死不可用，损坏历�
   const linkedView = collectVersions(linkedTrusted);
   assert.equal(linkedView.hotUpgradeReady, false);
   assert.equal(linkedView.commit.value, null);
+});
+
+test('一条损坏的旧备份记录只跳过它自己，其余合法备份照常列出', async t => {
+  const {collectVersions} = await load('server/versions-read-model.mjs');
+  const {readCleanupHistory} = await load('server/cleanup-history.mjs');
+  const f = versionsFixture(t);
+  const good = cleanupRun(f.root, 'good', 100, 1);
+  const reviewHash = 'a'.repeat(64);
+  for (const [name, actions] of [['broken-null', [null]], ['broken-array', [[]]], ['broken-text', ['x']]]) {
+    const run = path.join(f.root, 'cleanup', 'runs', name);
+    fs.mkdirSync(path.join(run, 'backup'), {recursive: true});
+    fs.writeFileSync(path.join(run, 'journal.json'), JSON.stringify({version: 1, reviewHash, status: 'done', entries: []}));
+    fs.writeFileSync(path.join(run, 'backup', 'preview.json'), JSON.stringify({version: 1, reviewHash, actions}));
+  }
+  const legacy = path.join(f.root, 'cleanup', 'runs', 'legacy-ok');
+  fs.mkdirSync(path.join(legacy, 'backup'), {recursive: true});
+  fs.writeFileSync(path.join(legacy, 'journal.json'), JSON.stringify({version: 1, reviewHash, status: 'done', entries: []}));
+  fs.writeFileSync(path.join(legacy, 'backup', 'preview.json'), JSON.stringify({version: 1, reviewHash,
+    actions: [{class: 'run', path: 'runs/a.json', id: 'a'}, {class: 'run', path: 'runs/b.json', id: 'b'}]}));
+  const before = treeHash(f.root);
+  const {backups} = collectVersions(f.trusted);
+  assert.equal(treeHash(f.root), before);
+  assert.equal(backups.reason, null);
+  assert.deepEqual(backups.value.map(item => item.id).sort(), ['good', 'legacy-ok']);
+  assert.equal(backups.value.find(item => item.id === 'good').path, good);
+  assert.equal(backups.value.find(item => item.id === 'legacy-ok').itemCount, 2);
+  assert.deepEqual(readCleanupHistory(f.root).map(item => item.id).sort(), ['good', 'legacy-ok']);
+});
+
+test('回退判定看完整历史：早期一条 update 之后有 20 条以上 rollback 时仍可回退，展示仍限 20 条', async t => {
+  const {collectVersions} = await load('server/versions-read-model.mjs');
+  const f = versionsFixture(t);
+  const previous = 'b'.repeat(40);
+  fs.writeFileSync(path.join(f.root, 'current-plugin.json'), JSON.stringify({v: 1, pluginRoot: f.pluginRoot, commit}));
+  const rows = [{at: new Date(0).toISOString(), action: 'update', fromCommit: previous, toCommit: commit}];
+  for (let index = 1; index <= 20; index++) {
+    rows.push({at: new Date(index * 1000).toISOString(), action: 'rollback', fromCommit: commit, toCommit: previous});
+  }
+  fs.writeFileSync(path.join(f.root, 'hot-update-history.json'), JSON.stringify(rows));
+  const view = collectVersions(f.trusted);
+  assert.equal(view.hotUpgradeReady, true);
+  assert.equal(view.history.value.length, 20);
+  assert.ok(view.history.value.every(entry => entry.action === 'rollback'));
+  assert.deepEqual(view.rollback, {value: 'available', reason: null});
+  fs.writeFileSync(path.join(f.root, 'hot-update-history.json'), JSON.stringify(rows.slice(1)));
+  assert.deepEqual(collectVersions(f.trusted).rollback, {value: null, reason: 'ROLLBACK_UNDETERMINED'});
 });
 
 test('会话条目新增最近活动、终端可见与封闭的失败提示字段', async () => {

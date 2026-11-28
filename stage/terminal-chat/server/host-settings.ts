@@ -135,7 +135,8 @@ const CANDIDATE_SOURCE_NOTES: Record<ProbeCandidate["source"], string> = {
 };
 
 const RUNTIME_FILE_LIMIT = 1024 * 1024;
-const APPLIED_FIELDS = ["claudePath", "claudeMinVersion", "paseoInstallRoot", "hookPort", "nativeMcpHttpsPort", "hiddenTerminal"] as const;
+const COMPARED_FIELDS = ["claudePath", "claudeMinVersion", "paseoInstallRoot", "hookPort", "hiddenTerminal"] as const;
+const APPLIED_FIELDS = [...COMPARED_FIELDS, "nativeMcpHttpsPort"] as const;
 type AppliedField = (typeof APPLIED_FIELDS)[number];
 const ACTIVE_UNKNOWN = "暂时看不出设置有没有生效。";
 
@@ -166,7 +167,7 @@ function sameSetting(field: AppliedField, saved: string | number | boolean, acti
 
 export function compareWithRuntime(pending: RuntimeSettings | null, runtime: Record<string, unknown>, revision: string): ActiveRuntimeSettings {
   const changedFields: RuntimeSettingField[] = [];
-  for (const field of APPLIED_FIELDS) {
+  for (const field of COMPARED_FIELDS) {
     const saved = pending?.[field] ?? null;
     if (saved === null) continue;
     if (!sameSetting(field, saved, effectiveValue(field, runtime))) changedFields.push(field);

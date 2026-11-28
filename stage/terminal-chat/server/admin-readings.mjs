@@ -164,7 +164,6 @@ export function collectOverview(trusted, version, available) {
 const RESOURCE_LIMIT = 32 * 1024 * 1024;
 const installVersions = new Map();
 const versionPattern = /^\d+\.\d+\.\d+(?:\.\d+)?(?:-[\da-zA-Z.-]+)?(?:\+[\da-zA-Z.-]+)?$/;
-const productVersionKey = Buffer.from('ProductVersion\0', 'utf16le');
 
 function readExactly(fd, length, position) {
   const buffer = Buffer.alloc(length);
@@ -185,34 +184,126 @@ export function normalizeProductVersion(value) {
   return parts.length === 4 && parts[3] === '0' ? parts.slice(0, 3).join('.') : text;
 }
 
-export function productVersionFromResources(resources) {
-  const index = resources.indexOf(productVersionKey);
-  if (index < 0) return null;
-  let position = index + productVersionKey.length;
-  while (position % 4) position++;
-  while (position + 1 < resources.length && resources.readUInt16LE(position) === 0) position += 2;
-  let finish = position;
-  while (finish + 1 < resources.length && resources.readUInt16LE(finish) !== 0 && finish - position < 256) finish += 2;
-  return normalizeProductVersion(resources.toString('utf16le', position, finish));
+const align4 = value => (value + 3) & ~3;
+
+function versionNode(data, position, limit) {
+  if (position + 6 > limit) return null;
+  const length = data.readUInt16LE(position);
+  const end = position + length;
+  if (length < 6 || end > limit) return null;
+  let cursor = position + 6, key = '';
+  while (true) {
+    if (cursor + 2 > end || key.length > 64) return null;
+    const unit = data.readUInt16LE(cursor);
+    cursor += 2;
+    if (!unit) break;
+    key += String.fromCharCode(unit);
+  }
+  const valueStart = align4(cursor);
+  if (valueStart > end) return null;
+  return {key, end, type: data.readUInt16LE(position + 4), valueLength: data.readUInt16LE(position + 2), valueStart};
+}
+
+function versionChildren(data, start, limit) {
+  const children = [];
+  let position = align4(start);
+  while (position < limit && children.length < 256) {
+    const child = versionNode(data, position, limit);
+    if (!child) return null;
+    children.push(child);
+    position = align4(child.end);
+  }
+  return children;
+}
+
+function textValue(data, node) {
+  let finish = node.valueStart;
+  const limit = Math.min(node.end, node.valueStart + 256);
+  while (finish + 2 <= limit && data.readUInt16LE(finish) !== 0) finish += 2;
+  return data.toString('utf16le', node.valueStart, finish);
+}
+
+export function productVersionFromVersionInfo(data) {
+  const root = versionNode(data, 0, data.length);
+  if (!root || root.key !== 'VS_VERSION_INFO' || root.type !== 0) return null;
+  if (root.valueLength) {
+    if (root.valueLength < 52 || root.valueStart + root.valueLength > root.end) return null;
+    if (data.readUInt32LE(root.valueStart) !== 0xFEEF04BD) return null;
+  }
+  const blocks = versionChildren(data, root.valueStart + root.valueLength, root.end);
+  if (!blocks) return null;
+  for (const block of blocks) {
+    if (block.key !== 'StringFileInfo') continue;
+    const tables = versionChildren(data, block.valueStart + block.valueLength, block.end);
+    if (!tables) return null;
+    for (const table of tables) {
+      if (!/^[\da-fA-F]{8}$/.test(table.key)) continue;
+      const strings = versionChildren(data, table.valueStart + table.valueLength, table.end);
+      if (!strings) return null;
+      const product = strings.find(entry => entry.key === 'ProductVersion' && entry.type === 1);
+      if (product) return normalizeProductVersion(textValue(data, product));
+    }
+  }
+  return null;
+}
+
+function resourceEntries(section, offset) {
+  if (offset + 16 > section.length) return null;
+  const count = section.readUInt16LE(offset + 12) + section.readUInt16LE(offset + 14);
+  if (count > 4096 || offset + 16 + count * 8 > section.length) return null;
+  return Array.from({length: count}, (_, index) => {
+    const at = offset + 16 + index * 8;
+    const name = section.readUInt32LE(at), target = section.readUInt32LE(at + 4);
+    return {id: name & 0x80000000 ? null : name, directory: Boolean(target & 0x80000000), offset: target & 0x7fffffff};
+  });
+}
+
+function versionResource(section, base, rva) {
+  const types = resourceEntries(section, base);
+  const versions = types?.find(entry => entry.id === 16 && entry.directory);
+  if (!versions) return null;
+  for (const name of resourceEntries(section, base + versions.offset) ?? []) {
+    if (!name.directory) continue;
+    for (const language of resourceEntries(section, base + name.offset) ?? []) {
+      if (language.directory || base + language.offset + 16 > section.length) continue;
+      const at = base + language.offset;
+      const start = section.readUInt32LE(at) - rva, size = section.readUInt32LE(at + 4);
+      if (start < 0 || !size || start + size > section.length) continue;
+      const version = productVersionFromVersionInfo(section.subarray(start, start + size));
+      if (version) return version;
+    }
+  }
+  return null;
 }
 
 function executableVersion(file, stat) {
   const fd = fs.openSync(file, 'r');
   try {
     const opened = fs.fstatSync(fd);
-    if (opened.ino !== stat.ino || opened.dev !== stat.dev || opened.size !== stat.size || stat.size < 4096) return null;
+    if (opened.ino !== stat.ino || opened.dev !== stat.dev || opened.size !== stat.size || opened.nlink !== 1 || stat.size < 4096) return null;
     const head = readExactly(fd, 4096, 0);
     if (head.toString('latin1', 0, 2) !== 'MZ') return null;
     const pe = head.readUInt32LE(0x3c);
     if (pe + 24 > head.length || head.toString('latin1', pe, pe + 4) !== 'PE\0\0') return null;
-    const sections = head.readUInt16LE(pe + 6), table = pe + 24 + head.readUInt16LE(pe + 20);
-    if (sections > 96 || table + sections * 40 > head.length) return null;
+    const sections = head.readUInt16LE(pe + 6), optionalSize = head.readUInt16LE(pe + 20), optional = pe + 24;
+    if (!sections || sections > 96 || optionalSize < 2 || optional + optionalSize > head.length) return null;
+    const magic = head.readUInt16LE(optional);
+    const counts = magic === 0x10b ? 92 : magic === 0x20b ? 108 : -1;
+    if (counts < 0 || counts + 4 > optionalSize) return null;
+    const directories = head.readUInt32LE(optional + counts);
+    const resourceEntry = optional + counts + 4 + 2 * 8;
+    if (directories <= 2 || directories > 16 || resourceEntry + 8 > optional + optionalSize) return null;
+    const rva = head.readUInt32LE(resourceEntry), size = head.readUInt32LE(resourceEntry + 4);
+    if (!rva || !size || size > RESOURCE_LIMIT) return null;
+    const table = optional + optionalSize;
+    if (table + sections * 40 > head.length) return null;
     for (let index = 0; index < sections; index++) {
       const offset = table + index * 40;
-      if (head.toString('latin1', offset, offset + 8).replace(/\0+$/, '') !== '.rsrc') continue;
-      const size = head.readUInt32LE(offset + 16), pointer = head.readUInt32LE(offset + 20);
-      if (!size || size > RESOURCE_LIMIT || pointer + size > stat.size) return null;
-      return productVersionFromResources(readExactly(fd, size, pointer));
+      const virtualSize = head.readUInt32LE(offset + 8), address = head.readUInt32LE(offset + 12);
+      const rawSize = head.readUInt32LE(offset + 16), pointer = head.readUInt32LE(offset + 20);
+      if (rva < address || rva >= address + Math.max(virtualSize, rawSize)) continue;
+      if (!rawSize || rawSize > RESOURCE_LIMIT || pointer + rawSize > stat.size || rva - address + size > rawSize) return null;
+      return versionResource(readExactly(fd, rawSize, pointer), rva - address, address);
     }
     return null;
   } finally {
@@ -227,9 +318,9 @@ export function readPaseoInstallVersion(root) {
     const stat = ordinary(file);
     const key = file.toLowerCase();
     const cached = installVersions.get(key);
-    if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs && cached.ino === stat.ino) return cached.version;
+    if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs && cached.ctimeMs === stat.ctimeMs && cached.ino === stat.ino && cached.dev === stat.dev) return cached.version;
     const version = executableVersion(file, stat);
-    installVersions.set(key, {size: stat.size, mtimeMs: stat.mtimeMs, ino: stat.ino, version});
+    installVersions.set(key, {size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, ino: stat.ino, dev: stat.dev, version});
     return version;
   } catch {
     return null;

@@ -55,11 +55,21 @@ export function applyMessage(result: unknown): Omit<Outcome, "skipped"> & {skipp
   }
 }
 
-const applyLock = {current: false, listeners: new Set<(value: boolean) => void>()};
+type ApplyResult = {outcome: Outcome; latest: CleanupData | null};
+type ApplyListener = (running: boolean, result: ApplyResult | null) => void;
 
-function setApplyLock(value: boolean) {
-  applyLock.current = value;
-  for (const listener of applyLock.listeners) listener(value);
+const applyJob = {running: false, pending: null as ApplyResult | null, listeners: new Set<ApplyListener>()};
+
+function publishApply(running: boolean, result: ApplyResult | null) {
+  applyJob.running = running;
+  applyJob.pending = result && !applyJob.listeners.size ? result : null;
+  for (const listener of applyJob.listeners) listener(running, result);
+}
+
+function takeApplyResult() {
+  const result = applyJob.pending;
+  applyJob.pending = null;
+  return result;
 }
 
 function dateText(value: number, now: number) {
@@ -120,7 +130,7 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [applying, setApplying] = useState(applyLock.current);
+  const [applying, setApplying] = useState(applyJob.running);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [copyFailed, setCopyFailed] = useState<string[]>([]);
   const request = useRef(0);
@@ -148,11 +158,21 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
     return () => {request.current++;};
   }, [refresh]);
 
-  useEffect(() => {
-    applyLock.listeners.add(setApplying);
-    setApplying(applyLock.current);
-    return () => {applyLock.listeners.delete(setApplying);};
+  const receive = useCallback((running: boolean, result: ApplyResult | null) => {
+    setApplying(running);
+    if (!result) return;
+    request.current++;
+    setOutcome(result.outcome);
+    setCleanup(result.latest);
+    setFailed(!result.latest);
+    setBusy(false);
   }, []);
+
+  useEffect(() => {
+    applyJob.listeners.add(receive);
+    receive(applyJob.running, takeApplyResult());
+    return () => {applyJob.listeners.delete(receive);};
+  }, [receive]);
 
   useEffect(() => {
     if (!cleanup) return;
@@ -167,19 +187,23 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
   }
 
   async function perform() {
-    if (!cleanup || !keys.length || applyLock.current) return;
-    setApplyLock(true);
+    if (!cleanup || !keys.length || applyJob.running) return;
+    const input = {reviewHash: cleanup.reviewHash, selectedKeys: keys.slice(0, 500)};
+    publishApply(true, null);
     setConfirm(false);
+    let outcome: Outcome;
     try {
-      const result = await apply({reviewHash: cleanup.reviewHash, selectedKeys: keys.slice(0, 500)});
-      const message = applyMessage(result);
-      setOutcome({...message, skipped: message.skipped ?? []});
+      const message = applyMessage(await apply(input));
+      outcome = {...message, skipped: message.skipped ?? []};
     } catch {
-      setOutcome({tone: "danger", text: "清理没能完成，请点「重新检查」看看现在的情况。", skipped: []});
-    } finally {
-      await refresh(true);
-      setApplyLock(false);
+      outcome = {tone: "danger", text: "清理没能完成，请点「重新检查」看看现在的情况。", skipped: []};
     }
+    let latest: CleanupData | null = null;
+    try {
+      const model = await preview({refresh: true});
+      latest = "groups" in model ? model : null;
+    } catch {}
+    publishApply(false, {outcome, latest});
   }
 
   async function copy(id: string, value: string) {

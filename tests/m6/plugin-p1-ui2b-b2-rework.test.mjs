@@ -108,8 +108,9 @@ function harness(t, {previews, applyReply = {ok: false, code: 'APPLY_FAILED'}}) 
     }
     throw new Error('Effects did not settle');
   }
-  t.after(() => { for (const effect of ran.values()) effect.dispose?.(); });
-  return {render, calls, went};
+  const unmount = () => { for (const effect of ran.values()) effect.dispose?.(); ran.clear(); };
+  t.after(unmount);
+  return {render, calls, went, remount() { unmount(); slots.length = 0; queued.length = 0; }};
 }
 const tick = async () => { for (let round = 0; round < 4; round++) await new Promise(resolve => setImmediate(resolve)); };
 async function open(h) {
@@ -181,6 +182,26 @@ test('500 项边界对照，确认请求通过 apply 契约', async t => {
   await tick();
   assert.equal(contract.cleanupApplyInputSchema.safeParse(input).success, true);
 });
+test('R2 在途切页保持禁用，成功结果在重挂载后仍显示且列表刷新为已清理', async t => {
+  let finish;
+  const reply = new Promise(resolve => {finish = resolve;});
+  const h = harness(t, {previews: [preview(2), preview(2), preview(0)], applyReply: reply});
+  apply(h, await open(h), 2);
+  h.remount();
+  let page = await open(h);
+  assert.equal(page.button('清理选中的 2 项').disabled, true);
+  assert.equal(page.button('预览变更').disabled, true);
+  assert.equal(h.calls.filter(call => call[0] === 'apply').length, 1);
+  finish({ok: true, cleanedCount: 2, skipped: []});
+  await tick();
+  page = h.render();
+  assert.equal(h.calls.filter(call => call[0] === 'apply').length, 1);
+  assert.match(page.text, /已清理 2 项，备份在下面的清理记录里。/);
+  assert.match(page.text, /现在没有要清理的旧记录/);
+  assert.equal(page.button('清理选中的 2 项'), undefined);
+  assert.deepEqual(h.calls.at(-1), ['preview', {refresh: true}]);
+});
+
 test('R2 在途期间保持禁用，成功结果在刷新后的列表上方仍显示', async t => {
   let finish;
   const reply = new Promise(resolve => {finish = resolve;});
