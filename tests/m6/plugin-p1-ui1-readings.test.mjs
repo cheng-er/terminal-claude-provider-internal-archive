@@ -45,7 +45,7 @@ test('真实活动记录、心跳及本次激活记录生成只读概览', async
   assert.deepEqual(view.sessions,{running:1});
   assert.deepEqual(view.plugin,{commit:'f'.repeat(40),installedAt:42});
   assert.deepEqual(view.paseo,{version:'0.16.2',tested:true});
-  const changed=await collectOverview(trusted,'0.17.4',true);
+  const changed=await collectOverview(trusted,'0.19.0',true);
   assert.equal(changed.status,'attention');
   assert.deepEqual(changed.reasons,['PASEO_UNTESTED']);
 });

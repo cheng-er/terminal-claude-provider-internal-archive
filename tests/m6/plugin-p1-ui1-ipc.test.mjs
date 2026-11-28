@@ -98,14 +98,14 @@ test('真实版本门经原 IPC 到概览，重启期间清空并读取新子进
   assert.deepEqual(await read(),{version:'0.16.2',tested:true});
   await first.close();
   assert.deepEqual(await read(),{version:null,tested:false});
-  const next=await start('0.17.4');
-  assert.deepEqual(await read(),{version:'0.17.4',tested:false});
+  const next=await start('0.19.0');
+  assert.deepEqual(await read(),{version:'0.19.0',tested:false});
   await next.close();
 });
 
 test('后台已启动时从就绪订阅已有的资格判定更新概览',async t=>{
   const {start,read}=setup(t);
-  const connection=await start('0.17.4',true);
-  assert.deepEqual(await read(),{version:'0.17.4',tested:false});
+  const connection=await start('0.19.0',true);
+  assert.deepEqual(await read(),{version:'0.19.0',tested:false});
   await connection.close();
 });

@@ -44,8 +44,8 @@ function titleOf(item: SessionItem) {
   return item.title ?? "原会话已不在";
 }
 
-function HealthStrip({tokens, data, failed, busy, reload, now, go}: {
-  tokens: Tokens; data: OverviewData | null; failed: boolean; busy: boolean; reload: () => void; now: number; go?: (id: string) => void;
+function HealthStrip({tokens, data, failed, busy, reload, now, go, compact}: {
+  tokens: Tokens; data: OverviewData | null; failed: boolean; busy: boolean; reload: () => void; now: number; go?: (id: string) => void; compact: boolean;
 }) {
   const summary = healthSummary(data, failed);
   const tone = tokens.tones[summary.tone];
@@ -67,7 +67,7 @@ function HealthStrip({tokens, data, failed, busy, reload, now, go}: {
         <Text style={{color: tone.foreground, fontSize: tokens.font.small, fontWeight: "500"}}>出问题时怎么退回 ›</Text>
       </Pressable> : null}
     </View>
-    <Button tokens={tokens} label={busy ? "检查中" : "重新检查"} icon="RefreshCw" busy={busy} onPress={reload}/>
+    <Button tokens={tokens} label={compact ? "" : busy ? "检查中" : "重新检查"} accessibilityLabel="重新检查" icon="RefreshCw" busy={busy} onPress={reload}/>
   </View>;
 }
 
@@ -153,9 +153,10 @@ function SessionCards({items, tokens, now, ...actions}: RowActions & {items: Ses
   </View>;
 }
 
-function Environment({tokens, data, busy, cleanable, now, go}: {
-  tokens: Tokens; data: OverviewData | null; busy: boolean; cleanable: number | null; now: number; go?: (id: string) => void;
+function Environment({tokens, data, busy, cleanable, now, go, compact}: {
+  tokens: Tokens; data: OverviewData | null; busy: boolean; cleanable: number | null; now: number; go?: (id: string) => void; compact: boolean;
 }) {
+  const labelWidth = compact ? 72 : 104;
   const dash = busy ? "—" : "读取失败";
   const service = data?.service;
   const installed = data?.plugin.installedAt ?? null;
@@ -163,17 +164,17 @@ function Environment({tokens, data, busy, cleanable, now, go}: {
   const paseo = data?.paseo;
   const claude = data?.claude;
   return <NativeCard tokens={tokens}>
-    <InfoRow tokens={tokens} label="Paseo" value={paseo?.version ?? (data ? "读不到版本" : dash)}
+    <InfoRow tokens={tokens} labelWidth={labelWidth} label="Paseo" value={paseo?.version ?? (data ? "读不到版本" : dash)}
       trailing={paseo?.version ? <Pill tokens={tokens} tone={paseo.tested ? "success" : "warning"} label={paseo.tested ? "已测试" : "未测试"}/> : null}/>
-    <InfoRow tokens={tokens} label="Claude" value={claude?.version ?? (data ? "读不到版本" : dash)}
+    <InfoRow tokens={tokens} labelWidth={labelWidth} label="Claude" value={claude?.version ?? (data ? "读不到版本" : dash)}
       trailing={data ? <Pill tokens={tokens} tone={claude?.usable ? "success" : "danger"} label={claude?.usable ? "可以使用" : "用不了"}/> : null}/>
-    <InfoRow tokens={tokens} label="后台服务" value={!service ? dash : service.running === null ? "读不到状态" : !service.running ? "没有运行" : "运行中"}
+    <InfoRow tokens={tokens} labelWidth={labelWidth} label="后台服务" value={!service ? dash : service.running === null ? "读不到状态" : !service.running ? "没有运行" : "运行中"}
       detail={service?.running && service.since !== null ? "已持续 " + duration(service.since, now) : null}
       trailing={service ? <Pill tokens={tokens} tone={service.running ? "success" : service.running === null ? "neutral" : "danger"} label={service.running ? "正常" : service.running === null ? "未知" : "停止"}/> : null}/>
-    <InfoRow tokens={tokens} label="插件版本" value={installed !== null ? monthDay(installed) + "版" : data ? "—" : dash} detail={commit}
-      trailing={go ? <Button tokens={tokens} variant="ghost" label="版本与更新" icon="ChevronRight" onPress={() => go(SCREEN_IDS.versions)}/> : null}/>
-    <InfoRow tokens={tokens} label="待清理" value={cleanable === null ? "—" : cleanable === 0 ? "没有" : cleanable + " 项"}
-      trailing={go && cleanable ? <Button tokens={tokens} variant="ghost" label="去清理" icon="ChevronRight" onPress={() => go(SCREEN_IDS.cleanup)}/> : null}/>
+    <InfoRow tokens={tokens} labelWidth={labelWidth} label="插件版本" value={installed !== null ? monthDay(installed) + "版" : data ? "—" : dash} detail={commit}
+      trailing={go ? <Button tokens={tokens} variant="ghost" label={compact ? "" : "版本与更新"} accessibilityLabel="版本与更新" icon="ChevronRight" onPress={() => go(SCREEN_IDS.versions)}/> : null}/>
+    <InfoRow tokens={tokens} labelWidth={labelWidth} label="待清理" value={cleanable === null ? "—" : cleanable === 0 ? "没有" : cleanable + " 项"}
+      trailing={go && cleanable ? <Button tokens={tokens} variant="ghost" label={compact ? "" : "去清理"} accessibilityLabel="去清理" icon="ChevronRight" onPress={() => go(SCREEN_IDS.cleanup)}/> : null}/>
   </NativeCard>;
 }
 
@@ -323,7 +324,7 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
   }
 
   return <Frame theme={theme} layout={layout}>
-    <HealthStrip tokens={tokens} data={data} failed={overviewFailed} busy={overviewBusy} reload={refreshAll} now={now} go={go}/>
+    <HealthStrip tokens={tokens} data={data} failed={overviewFailed} busy={overviewBusy} reload={refreshAll} now={now} go={go} compact={compact}/>
     <Section title="会话" trailing={sessionsTrailing}>
       <View style={{gap: 12}}>
         {items && all.length ? <FilterChips tokens={tokens} filter={filter} setFilter={setFilter} counts={counts}/> : null}
@@ -334,7 +335,7 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
       </View>
     </Section>
     <Section title="运行环境">
-      <Environment tokens={tokens} data={data} busy={overviewBusy} cleanable={cleanable} now={now} go={go}/>
+      <Environment tokens={tokens} data={data} busy={overviewBusy} cleanable={cleanable} now={now} go={go} compact={compact}/>
     </Section>
     {selected ? <Modal title="归档这个会话？" open onOpenChange={open => {if (!open) cancelArchive();}}>
       <Modal.Content>

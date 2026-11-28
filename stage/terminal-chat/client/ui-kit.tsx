@@ -77,12 +77,12 @@ export function NativeCard({tokens, children}: {tokens: Tokens; children: ReactN
   return <Card tokens={tokens} padded={false}>{children}</Card>;
 }
 
-export function InfoRow({tokens, label, value, detail, trailing}: {
-  tokens: Tokens; label: string; value: ReactNode; detail?: string | null; trailing?: ReactNode;
+export function InfoRow({tokens, label, value, detail, trailing, labelWidth = 104}: {
+  tokens: Tokens; label: string; value: ReactNode; detail?: string | null; trailing?: ReactNode; labelWidth?: number;
 }) {
   const {colors} = tokens;
   return <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, minHeight: 48}}>
-    <Text numberOfLines={1} style={{color: colors.foregroundMuted, fontSize: tokens.font.small, width: 104, flexShrink: 0}}>{label}</Text>
+    <Text numberOfLines={1} style={{color: colors.foregroundMuted, fontSize: tokens.font.small, width: labelWidth, flexShrink: 0}}>{label}</Text>
     <View style={{flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8}}>
       {typeof value === "string" ? <Text style={{color: colors.foreground, fontSize: tokens.font.body}}>{value}</Text> : value}
       {detail ? <Text numberOfLines={1} style={{color: colors.foregroundMuted, fontSize: tokens.font.tiny}}>{detail}</Text> : null}
