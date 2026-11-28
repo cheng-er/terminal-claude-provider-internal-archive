@@ -13,6 +13,7 @@ import {directFlag, directProcessIdentity} from '../../stage/terminal-chat/direc
 import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
+import {SteerSession} from '../../stage/terminal-chat/server/steer.mjs';
 
 const bridgePath = path.resolve(import.meta.dirname, '../../stage/terminal-chat/bridge.mjs');
 
@@ -88,6 +89,11 @@ async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null} = {}) {
         return {terminals: [{id: b.terminalId, workspaceId: b.terminalWorkspaceId}]};
       }
       async captureTerminal() {
+        const delayFile = path.join(root, 'delay-capture');
+        if (fs.existsSync(delayFile)) {
+          const ms = Number(fs.readFileSync(delayFile, 'utf8').trim()) || 5700;
+          await new Promise(resolve => setTimeout(resolve, ms));
+        }
         const lines = JSON.parse(fs.readFileSync(path.join(root, 'screen.json'), 'utf8'));
         return {lines};
       }
@@ -530,4 +536,200 @@ test('C (delivery + activity): failed steered delivery (unverified/expired) beha
   fs.appendFileSync(transcriptPath, JSON.stringify({type: 'user', uuid: 'u-s2', sessionId: 'cs-1', timestamp: new Date(now).toISOString(), message: {role: 'user', content: '重启前已写入的跟进'}}) + '\n');
   assert.equal(recovered.match(entry), true);
   assert.equal(recovered.findEntry('s2').state, 'delivered');
+});
+
+test('RW1-1 / B7 (bridge + server): timed-out steer produces zero terminal writes even after slow captureTerminal resumes', {timeout: 45000}, async t => {
+  const bridge = await spawnSteerBridge(t);
+  const {turnId} = await openAndStartTurn(bridge);
+  const writesBefore = bridge.writes().length;
+  const events = [];
+  const steer = new SteerSession('rw1-host-session', event => events.push(event), {enabled: true});
+  steer.open(bridge.sid, message => bridge.send(message));
+  steer.observeTurn({type: 'session.turn', sessionId: 'rw1-host-session', state: 'started', turnId});
+
+  const screenDelay = path.join(bridge.root, 'delay-capture');
+  fs.writeFileSync(screenDelay, '5700');
+  const text = 'rw1-timeout: must never reach the terminal';
+  await steer.submit({prompt: {clientMessageId: 'rw1-late', input: {type: 'message', content: [{type: 'text', text}]}}});
+  assert.equal(events.length, 1);
+  assert.equal(events[0].result.type, 'failed');
+  assert.equal(events[0].result.error.code, 'STEER_UNAVAILABLE');
+  assert.match(events[0].result.error.message, /超时/);
+  assert.equal(bridge.writes().length, writesBefore);
+  fs.unlinkSync(screenDelay);
+
+  const late = await waitFor(
+    () => bridge.messages.find(m => m.method === '_terminal_chat/steer_result' && m.params.clientMessageId === 'rw1-late'),
+    'late bridge steer_result',
+    10000,
+  );
+  steer.receive(late.method, late.params);
+  if (late.params.accepted) {
+    await waitFor(() => bridge.writes().slice(writesBefore).some(w => w.data === '\r'), 'late terminal submit');
+  } else {
+    await delay(200);
+  }
+  const added = bridge.writes().slice(writesBefore);
+  assert.equal(late.params.accepted, false, 'bridge must reject expired steer');
+  assert.equal(events.length, 1, 'late steer_result must not emit a second prompt_result');
+  assert.deepEqual(added, [], 'a timed-out steer must produce zero terminal writes');
+  assert.equal(bridge.readDelivery().entries.some(e => e.id === 'rw1-late'), false, 'timed-out steer must not enqueue into DeliveryQueue');
+});
+
+test('RW1-2 / B2 (server + real bridge): queued follow-up bound to turn A fails with zero writes when turn switches to turn B', {timeout: 45000}, async t => {
+  // Part A: server lane unit check — stale steer admitted in turn-A must not dispatch to turn-B
+  const unitResults = [];
+  const unitSends = [];
+  const unitSteer = new SteerSession('rw1-unit-host', event => unitResults.push(event), {enabled: true});
+  unitSteer.open('native-unit', message => unitSends.push(message.params));
+  const unitTurn = (state, id) => unitSteer.observeTurn({type: 'session.turn', sessionId: 'rw1-unit-host', state, turnId: id});
+  const unitSubmit = id => unitSteer.submit({prompt: {clientMessageId: id, input: {type: 'message', content: [{type: 'text', text: id}]}}});
+  const unitReply = (id, accepted) => unitSteer.receive('_terminal_chat/steer_result', {sessionId: 'native-unit', clientMessageId: id, accepted});
+
+  unitTurn('started', 'turn-A');
+  const uFirst = unitSubmit('u-first');
+  await waitFor(() => unitSends.length === 1, 'unit first dispatched');
+  const uSecond = unitSubmit('u-second');
+  unitTurn('completed', 'turn-A');
+  unitTurn('started', 'turn-B');
+  unitReply('u-first', false);
+  await uFirst;
+  await waitFor(() => unitSends.length === 2 || unitResults.length === 2, 'unit second settled or dispatched');
+  if (unitSends.length === 2) unitReply('u-second', true);
+  await uSecond;
+  assert.equal(unitSends.length, 1, 'stale steer admitted during turn A must not dispatch to turn B');
+  assert.deepEqual(
+    unitResults.map(e => [e.clientMessageId, e.result.type, e.result.error?.code]),
+    [['u-first', 'failed', 'STEER_UNAVAILABLE'], ['u-second', 'failed', 'STEER_UNAVAILABLE']],
+  );
+
+  // Part B: real bridge end-to-end wire check
+  const bridge = await spawnSteerBridge(t);
+  const {turnId, promptId} = await openAndStartTurn(bridge);
+  const hostSession = 'rw1-wire-session';
+  const results = [];
+  const sends = [];
+  const steer = new SteerSession(hostSession, event => results.push(event), {enabled: true});
+  steer.open(bridge.sid, message => {
+    sends.push(message.params);
+    if (message.params.clientMessageId !== 'wire-first') bridge.send(message);
+  });
+  const turn = (state, id) => steer.observeTurn({type: 'session.turn', sessionId: hostSession, state, turnId: id});
+  const submit = (id, text) => steer.submit({prompt: {clientMessageId: id, input: {type: 'message', content: [{type: 'text', text}]}}});
+
+  turn('started', turnId);
+  const first = submit('wire-first', 'held first request');
+  await waitFor(() => sends.length === 1, 'wire first dispatched');
+  const second = submit('wire-second', '指向上一轮的跟进');
+
+  bridge.appendStreamHook({hook_event_name: 'Stop', turn_id: 'hook-old'});
+  const finished = await waitFor(() => bridge.messages.find(message => message.id === promptId), 'turn A finished');
+  assert.equal(finished.result?.stopReason, 'end_turn');
+  turn('completed', turnId);
+
+  const nextTurnId = 'acp:turn-new';
+  bridge.send({id: 11, method: 'session/prompt', params: {sessionId: bridge.sid, messageId: 'turn-new', turnId: nextTurnId, prompt: [{type: 'text', text: '新一轮任务'}]}});
+  await waitFor(
+    () => bridge.writes().some(w => w.data.includes('新一轮任务')) && bridge.writes().filter(w => w.data === '\r').length === 2,
+    'turn B starts and submits',
+  );
+  bridge.appendTranscript({
+    type: 'user',
+    uuid: 'u-turn-new',
+    sessionId: bridge.claudeSessionId,
+    timestamp: new Date().toISOString(),
+    message: {role: 'user', content: '新一轮任务'},
+  });
+  await waitFor(() => bridge.readDelivery().entries.some(entry => entry.id === 'turn-new' && entry.state === 'delivered'), 'turn B delivered');
+  turn('started', nextTurnId);
+
+  const writesBefore = bridge.writes().length;
+  steer.receive('_terminal_chat/steer_result', {sessionId: bridge.sid, clientMessageId: 'wire-first', accepted: false});
+  await first;
+
+  const reply = await waitFor(
+    () => results.find(event => event.clientMessageId === 'wire-second')
+      || bridge.messages.find(message => message.method === '_terminal_chat/steer_result' && message.params.clientMessageId === 'wire-second'),
+    'wire second result',
+  );
+  if (reply.method) {
+    steer.receive(reply.method, reply.params);
+    if (reply.params.accepted) await waitFor(() => bridge.writes().slice(writesBefore).some(w => w.data === '\r'), 'wrong-turn submit');
+  }
+  await second;
+  const added = bridge.writes().slice(writesBefore).map(w => w.data);
+  assert.deepEqual(added, [], 'request originating in turn A must produce zero writes in turn B');
+  assert.equal(results.find(event => event.clientMessageId === 'wire-second')?.result.type, 'failed');
+  assert.equal(results.find(event => event.clientMessageId === 'wire-second')?.result.error?.code, 'STEER_UNAVAILABLE');
+  assert.equal(bridge.readDelivery().entries.some(entry => entry.id === 'wire-second'), false, 'stale steer must not enqueue into turn B');
+});
+
+test('RW1-3 / D & C (activity): ordinary prompt StopFailure and Stop survive stale busy poll before delivery confirmation', {timeout: 10000}, async () => {
+  // Subcase A: StopFailure on ordinary prompt
+  {
+    const failures = [];
+    const returns = [];
+    let now = 100;
+    const entry = {id: 'ordinary-message', state: 'verifying', attemptAt: now};
+    const queue = {
+      state: {entries: [entry]},
+      inspect: async () => ({busy: true}),
+      resumeQueue() {},
+      closeCards() {},
+    };
+    const activity = new Activity({
+      queue, now: () => now, formal: true, pollMs: 60000, emit() {},
+      result: (...args) => returns.push(args), fail: (...args) => failures.push(args),
+    });
+    try {
+      activity.open('ordinary-rpc', [entry]);
+      activity.hook({hook_event_name: 'UserPromptSubmit', turn_id: 'ordinary-hook-turn'});
+      activity.hook({hook_event_name: 'StopFailure', turn_id: 'ordinary-hook-turn', error: 'terminal failed'});
+      assert.equal(failures.length, 0);
+      await activity.poll();
+      now += 1;
+      entry.state = 'delivered';
+      entry.finishedAt = now;
+      activity.checkDelivery();
+      assert.deepEqual(failures, [['ordinary-rpc', {type: 'StopFailure', message: 'terminal failed'}]]);
+      assert.deepEqual(returns, []);
+      assert.equal(activity.active, null);
+    } finally {
+      await activity.close();
+    }
+  }
+
+  // Subcase B: Stop on ordinary prompt
+  {
+    const failures = [];
+    const returns = [];
+    let now = 200;
+    const entry = {id: 'ordinary-stop-message', state: 'verifying', attemptAt: now};
+    const queue = {
+      state: {entries: [entry]},
+      inspect: async () => ({busy: true}),
+      resumeQueue() {},
+      closeCards() {},
+    };
+    const activity = new Activity({
+      queue, now: () => now, formal: true, pollMs: 60000, emit() {},
+      result: (...args) => returns.push(args), fail: (...args) => failures.push(args),
+    });
+    try {
+      activity.open('ordinary-stop-rpc', [entry]);
+      activity.hook({hook_event_name: 'UserPromptSubmit', turn_id: 'ordinary-stop-turn'});
+      activity.hook({hook_event_name: 'Stop', turn_id: 'ordinary-stop-turn'});
+      assert.equal(returns.length, 0);
+      await activity.poll();
+      now += 1;
+      entry.state = 'delivered';
+      entry.finishedAt = now;
+      activity.checkDelivery();
+      assert.deepEqual(returns, [['ordinary-stop-rpc', 'end_turn']]);
+      assert.deepEqual(failures, []);
+      assert.equal(activity.active, null);
+    } finally {
+      await activity.close();
+    }
+  }
 });

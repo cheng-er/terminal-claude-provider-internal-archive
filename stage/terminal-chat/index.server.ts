@@ -207,7 +207,7 @@ export default function contribute(server) {
           };
           if (pending && input.type !== 'session.close') {
             if (input.type === 'session.prompt' && input.prompt.delivery === 'steer') {
-              emit({type:'session.prompt_result',sessionId:input.sessionId,clientMessageId:input.prompt.clientMessageId,result:{type:'failed',error:{code:'STEER_UNAVAILABLE',message:'会话正在关闭，无法插入消息'}}});
+              pending.steer.reject(input.prompt.clientMessageId, '会话正在关闭，无法插入消息');
               return;
             }
             closeFailed();return;
@@ -305,6 +305,7 @@ export default function contribute(server) {
               return;
             }
             closingSessions.set(input.sessionId,session);
+            session.steer.close(null, '会话正在关闭，无法插入消息');
             closing.requestId=input.requestId;
             const deadline=Date.now()+CLOSE_TOTAL_MS;
             closing.running=(async()=>{

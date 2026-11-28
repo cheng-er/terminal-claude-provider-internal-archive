@@ -185,7 +185,7 @@ export class Activity{
   const f=await this.queue.inspect();if(this.closed||a!==(this.active??this.external))return;
   if(f.reason==='menu'&&this.active&&await this.queue.checkDirectMenus?.(a.entries)){this.checkDelivery();return;}
   if(f.reason==='ended'){this.queue.terminalEnded?.();if(this.formal)this.failActive('TerminalExited','终端里的 Claude 已退出');else this.finish('end_turn','终端里的 Claude 已退出');this.endExternal('终端已结束');return;}
-  if(f.busy){a.busySeen=true;a.idleSince=null;a.noPromptSince=null;if(this.active&&a===this.active)a.pendingTerminalHook=null;}
+  if(f.busy){a.busySeen=true;a.idleSince=null;a.noPromptSince=null;}
   else if(this.shellFrame(f)){
    a.noPromptSince??=this.now();
    const quiet=Math.max(a.noPromptSince,a.lastRecordAt??a.start);

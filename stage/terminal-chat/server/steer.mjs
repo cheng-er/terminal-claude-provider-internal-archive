@@ -39,6 +39,7 @@ export class SteerSession {
     this.nativeSession = null;
     this.send = null;
     this.activeTurnId = null;
+    this.turnEpoch = 0;
     this.pending = new Map();
     this.settled = new Set();
     this.lane = Promise.resolve();
@@ -51,19 +52,22 @@ export class SteerSession {
 
   observeTurn(event) {
     if (!event || event.type !== 'session.turn' || event.sessionId !== this.sessionId) return;
-    if (event.state === 'started') this.activeTurnId = event.turnId;
-    else if (this.activeTurnId === event.turnId) this.activeTurnId = null;
+    if (event.state === 'started') {
+      if (this.activeTurnId !== event.turnId) {
+        this.activeTurnId = event.turnId;
+        this.turnEpoch++;
+      }
+    } else if (this.activeTurnId === event.turnId) {
+      this.activeTurnId = null;
+      this.turnEpoch++;
+    }
   }
 
   hasActiveTurn() {
     return typeof this.activeTurnId === 'string' && this.activeTurnId.length > 0;
   }
 
-  settle(clientMessageId, result) {
-    const entry = this.pending.get(clientMessageId);
-    if (!entry) return;
-    clearTimeout(entry.timer);
-    this.pending.delete(clientMessageId);
+  recordSettled(clientMessageId, result) {
     this.settled.add(clientMessageId);
     if (this.settled.size > 1024) this.settled.delete(this.settled.values().next().value);
     this.emit({
@@ -72,7 +76,31 @@ export class SteerSession {
       clientMessageId,
       result,
     });
+  }
+
+  settle(clientMessageId, result) {
+    const entry = this.pending.get(clientMessageId);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    this.pending.delete(clientMessageId);
+    this.recordSettled(clientMessageId, result);
     entry.resolve();
+  }
+
+  reject(clientMessageId, message) {
+    if (typeof clientMessageId !== 'string' || !clientMessageId) return;
+    if (this.settled.has(clientMessageId)) return;
+    if (this.pending.has(clientMessageId)) {
+      this.settle(clientMessageId, {
+        type: 'failed',
+        error: {code: 'STEER_UNAVAILABLE', message},
+      });
+      return;
+    }
+    this.recordSettled(clientMessageId, {
+      type: 'failed',
+      error: {code: 'STEER_UNAVAILABLE', message},
+    });
   }
 
   submit(input) {
@@ -81,8 +109,11 @@ export class SteerSession {
     const existing = this.pending.get(clientMessageId);
     if (existing) return existing.promise;
     if (this.settled.has(clientMessageId)) return Promise.resolve();
+    const admittedActive = this.hasActiveTurn();
+    const admittedTurnId = this.activeTurnId;
+    const admittedTurnEpoch = this.turnEpoch;
     const {promise, resolve} = Promise.withResolvers();
-    const entry = {promise, resolve, timer: null, expectedTurnId: null, dispatched: false};
+    const entry = {promise, resolve, timer: null, expectedTurnId: admittedTurnId, turnEpoch: admittedTurnEpoch, dispatched: false};
     this.pending.set(clientMessageId, entry);
     const task = this.lane.then(async () => {
       if (!this.pending.has(clientMessageId)) return;
@@ -94,8 +125,12 @@ export class SteerSession {
         fail('当前宿主未协商 prompt.steer 能力');
         return;
       }
-      if (!this.hasActiveTurn()) {
+      if (!admittedActive) {
         fail('当前没有进行中的轮次，无法插入消息');
+        return;
+      }
+      if (!this.hasActiveTurn() || this.activeTurnId !== entry.expectedTurnId || this.turnEpoch !== entry.turnEpoch) {
+        fail('当前轮次已结束或已切换，无法插入消息');
         return;
       }
       if (this.hasPendingPermissions()) {
@@ -111,8 +146,10 @@ export class SteerSession {
         fail('桥接连接尚未就绪或已关闭，无法插入消息');
         return;
       }
-      const expectedTurnId = this.activeTurnId;
-      entry.expectedTurnId = expectedTurnId;
+      const expectedTurnId = entry.expectedTurnId;
+      const bridgeMargin = Math.min(250, Math.floor(this.timeoutMs / 4));
+      const ttlMs = Math.max(1, this.timeoutMs - bridgeMargin);
+      const expiresAt = Date.now() + ttlMs;
       entry.dispatched = true;
       entry.timer = setTimeout(() => {
         fail('等待桥接确认插入超时');
@@ -125,6 +162,8 @@ export class SteerSession {
             sessionId: this.nativeSession,
             clientMessageId,
             expectedTurnId,
+            expiresAt,
+            ttlMs,
             prompt: converted.blocks,
           },
         });
@@ -159,14 +198,14 @@ export class SteerSession {
     return true;
   }
 
-  close(owner) {
+  close(owner, message = '桥接连接已关闭，无法插入消息') {
     if (owner && this.send && owner !== this.send) return;
     this.nativeSession = null;
     this.send = null;
     for (const id of [...this.pending.keys()]) {
       this.settle(id, {
         type: 'failed',
-        error: {code: 'STEER_UNAVAILABLE', message: '桥接连接已关闭，无法插入消息'},
+        error: {code: 'STEER_UNAVAILABLE', message},
       });
     }
   }

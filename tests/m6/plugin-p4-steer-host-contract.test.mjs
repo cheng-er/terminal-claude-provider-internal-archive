@@ -438,3 +438,44 @@ test('B7: bridge reject, crash, and timeout with late steer_result each emit exa
   assert.equal(consumed, true);
   assert.equal(unitEvents.length, 1, 'late steer_result must not emit a second prompt_result');
 });
+
+test('RW1-4 / P2 & B6: deduplicate same clientMessageId steer while session close is pending', {timeout: 30000}, async t => {
+  const h = await createHarness(t, {capabilities: CAP_018});
+  const sessionId = 'rw1-close-dedup';
+  await h.openSession(sessionId);
+
+  // Settle one steer while idle before closing, then resend it + a duplicate new id while closing.
+  await h.connection.send({
+    type: 'session.prompt',
+    sessionId,
+    prompt: {delivery: 'steer', clientMessageId: 'pre-close-id', input: {type: 'message', content: [{type: 'text', text: '先结算'}]}},
+  });
+  await until(() => h.events.find(e => e.type === 'session.prompt_result' && e.clientMessageId === 'pre-close-id'), 'pre-close-id result');
+
+  const close = h.connection.send({type: 'session.close', sessionId, requestId: 'close-rw1'});
+  const dupPrompt = {
+    type: 'session.prompt',
+    sessionId,
+    prompt: {delivery: 'steer', clientMessageId: 'same-close-id', input: {type: 'message', content: [{type: 'text', text: 'never write this'}]}},
+  };
+  const replayPrompt = {
+    type: 'session.prompt',
+    sessionId,
+    prompt: {delivery: 'steer', clientMessageId: 'pre-close-id', input: {type: 'message', content: [{type: 'text', text: '先结算'}]}},
+  };
+  await Promise.all([
+    h.connection.send(dupPrompt),
+    h.connection.send(dupPrompt),
+    h.connection.send(replayPrompt),
+    close,
+  ]);
+
+  const dupResults = h.events.filter(e => e.type === 'session.prompt_result' && e.clientMessageId === 'same-close-id');
+  const replayResults = h.events.filter(e => e.type === 'session.prompt_result' && e.clientMessageId === 'pre-close-id');
+  const bridgeSends = h.rows().filter(row => row.event === '_terminal_chat/steer' || row.event === 'session/prompt');
+  assert.deepEqual(bridgeSends, [], 'closing window must send zero steer/prompt to bridge');
+  assert.equal(dupResults.length, 1, 'duplicate clientMessageId during close must emit exactly one prompt_result');
+  assert.equal(dupResults[0].result.type, 'failed');
+  assert.equal(dupResults[0].result.error.code, 'STEER_UNAVAILABLE');
+  assert.equal(replayResults.length, 1, 'already-settled clientMessageId resent during close must emit zero additional prompt_result');
+});
