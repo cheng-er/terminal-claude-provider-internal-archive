@@ -58,6 +58,43 @@ export function terminalState({lines,ended=false,present=true}){
  if(area[0].replace(/^\s*❯\s*/u,'').trim()||area.slice(1).some(l=>l.trim()))return {ready:false,reason:'draft',box:true,busy};
  return {ready:true,reason:'ready',box:true,busy};
 }
+export function inputBoxArea(lines){
+ if(!Array.isArray(lines))return [];
+ const cleaned=lines.map(l=>String(l).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g,'').trimEnd());
+ while(cleaned.length&&!cleaned.at(-1).trim())cleaned.pop();
+ const tail=cleaned.slice(-30);
+ const borders=tail.map((l,i)=>/^\s*[─━]{8,}\s*$/u.test(l)?i:-1).filter(i=>i>=0);
+ const bottom=borders.at(-1),top=borders.at(-2);
+ if(top!==undefined&&bottom!==undefined&&tail.length-bottom<=8){
+  const area=tail.slice(top+1,bottom);
+  if(area.length&&/^\s*❯(?:\s|$)/u.test(area[0]))return area;
+ }
+ return cleaned;
+}
+function inspectInputBox(lines){
+ const state=terminalState({lines});
+ if(state.box!==true||state.busy!==false||(state.reason!=='ready'&&state.reason!=='draft'))return {idle:false,empty:false,state,area:[],textLines:[],text:'',lineCount:0};
+ const area=inputBoxArea(lines);
+ const empty=state.reason==='ready';
+ const textLines=empty?[]:area.map((l,i)=>i===0?l.replace(/^\s*❯[ \u00a0]?/u,''):l.replace(/^  /,''));
+ return {idle:true,empty,state,area,textLines,text:textLines.join('\n'),lineCount:Math.max(1,area.length)};
+}
+function sameBoxText(a,b){
+ return a.text===b.text&&a.textLines.length===b.textLines.length&&a.textLines.every((line,i)=>line===b.textLines[i]);
+}
+function isMonotonicBoxText(prevLines,currLines){
+ const prevText=prevLines.join('\n'),currText=currLines.join('\n');
+ if(currText.length>prevText.length)return false;
+ if(currText===prevText)return true;
+ if(currLines.length>prevLines.length)return false;
+ let j=0;
+ for(const line of currLines){
+  while(j<prevLines.length&&!prevLines[j].includes(line))j++;
+  if(j>=prevLines.length)return false;
+  j++;
+ }
+ return true;
+}
 const reasons={menu:'菜单或确认框',draft:'输入框里有内容','transcript-view':'详细记录视图','no-prompt':'看不到输入框（可能已退回 shell）','no-capture':'无法截取画面',ended:'终端里的 Claude 已退出'};
 const active=e=>['queued','writing','verifying'].includes(e.state);
 const hasWriteOffset=e=>Number.isSafeInteger(e.startOffset)&&e.startOffset>=0;
@@ -538,5 +575,52 @@ export class DeliveryQueue{
  resumeQueue(){if(!this.paused)return;this.paused=false;this.kick();}
  cancel(){for(const e of this.state.entries.filter(e=>e.state==='queued'))this.settle(e,'cancelled');}
  async escape(frame,{signal,isCurrent}={}){return withTerminalLease(this.directory,this.terminalId,async()=>{if(signal?.aborted||isCurrent&&isCurrent()!==true)return false;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))return false;if(!frame.box||!frame.busy||frame.reason==='menu'||frame.reason==='ended'||this.now()-(this.state.lastEscAt??-Infinity)<2000)return false;this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');return true;},{signal});}
+ async clearDraft(initialFrame,{signal,isCurrent}={}){
+  return withTerminalLease(this.directory,this.terminalId,async()=>{
+   const allowed=()=>!this.closed&&!signal?.aborted&&(!isCurrent||isCurrent()===true)&&!this.inputInvalidated()&&(this.lifecycle||!archived(this.directory,this.terminalId,this.runId));
+   const waitStep=async ms=>{
+    if(!signal)return this.pause(ms);
+    if(signal.aborted)return;
+    let onAbort;
+    const aborted=new Promise(resolve=>{onAbort=resolve;signal.addEventListener('abort',onAbort,{once:true});});
+    try{await Promise.race([this.pause(ms),aborted]);}finally{signal.removeEventListener('abort',onAbort);}
+   };
+   const captureBox=async()=>{
+    const frame=this.echo?await this.captureEcho(this.now()+1000):null;
+    return inspectInputBox(frame?.lines);
+   };
+   if(!allowed())return {cleared:false,stopped:'guard',steps:0,writes:0};
+   const seed=inspectInputBox(initialFrame?.lines);
+   const first=await captureBox();
+   if(!first.idle)return {cleared:false,stopped:'not-idle',steps:0,writes:0};
+   if(first.empty)return {cleared:true,steps:0,writes:0};
+   if(!seed.idle||seed.empty||!sameBoxText(seed,first))return {cleared:false,stopped:'changed',steps:0,writes:0};
+   let prev=first,writes=0,wroteSinceCapture=false;
+   const maxSteps=2*first.lineCount+2;
+   for(let step=0;step<maxSteps;step++){
+    const current=step===0?prev:await captureBox();
+    if(!current.idle)return {cleared:false,stopped:'not-idle',steps:step,writes};
+    if(current.empty)return {cleared:true,steps:step,writes};
+    if(step>0&&!(wroteSinceCapture?isMonotonicBoxText(prev.textLines,current.textLines):sameBoxText(prev,current)))return {cleared:false,stopped:'changed',steps:step,writes};
+    prev=current;
+    if(!allowed())return {cleared:false,stopped:'guard',steps:step,writes};
+    await this.write(this.terminalId,'\x15');writes++;
+    await waitStep(50);
+    const afterU=await captureBox();
+    if(!afterU.idle)return {cleared:false,stopped:'not-idle',steps:step+1,writes};
+    if(afterU.empty)return {cleared:true,steps:step+1,writes};
+    if(!isMonotonicBoxText(prev.textLines,afterU.textLines))return {cleared:false,stopped:'changed',steps:step+1,writes};
+    if(afterU.text===prev.text){
+     if(!allowed())return {cleared:false,stopped:'guard',steps:step+1,writes};
+     await this.write(this.terminalId,'\x7f');writes++;
+     wroteSinceCapture=true;
+     await waitStep(50);
+    }else{prev=afterU;wroteSinceCapture=false;}
+   }
+   const finalBox=await captureBox();
+   if(finalBox.idle&&finalBox.empty)return {cleared:true,steps:maxSteps,writes};
+   return {cleared:false,hitLimit:true,stopped:'limit',steps:maxSteps,writes};
+  },{signal});
+ }
  async close(){this.closed=true;for(const timer of this.receiptTimers.values())clearTimeout(timer);this.receiptTimers.clear();clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,10));}
 }

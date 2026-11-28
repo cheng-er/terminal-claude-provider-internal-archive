@@ -3,7 +3,7 @@
   "files": {
     "MANAGED.md": "78b58c32d3afce9d28ec845a35eda157036b2d7d",
     "README.md": "71933589bf145bc89b5a02f9339aa057c69a8094",
-    "activity.mjs": "4b03fe2803d2a916496328889d13200c99d87ae2",
+    "activity.mjs": "2f7e41fc4919c536a49cf16ec4aa4f4f1c98f91c",
     "agent-launch-runtime.mjs": "cef6837e2388ff251ece08c9eebc898cbdbf47e7",
     "assets/icon.png": "1dfcead9debcc122004ae61f10b60e4e2896af72",
     "attachment-retention.mjs": "2b0c27e70558c5837ea530b7a9713efc1d8187d7",
@@ -22,7 +22,7 @@
     "coordinator-lease.mjs": "6d754f78bca9473c621e5960d8ae1d6fdbed030d",
     "coordinator.mjs": "63424f231e18430c7651cc74c50cd4e6cab3fef0",
     "delivery-receipt.mjs": "f188bda250d48b9f51deff5d89339fc6c90ce264",
-    "delivery.mjs": "64cd1820b9bbeed43288471cbb96c84c3f876485",
+    "delivery.mjs": "018c7fb790d7c68d4372bfff154b12185005a774",
     "deploy.mjs": "f79635c85eaabb1d6fa990266ac7b43ad1156787",
     "deployment.mjs": "9b0e1fd20f7618cd8f3a70ec45eb0631aee0481c",
     "direct-mcp.mjs": "946d8ff3cafbc23d75091a838ab774dd34a174ea",
