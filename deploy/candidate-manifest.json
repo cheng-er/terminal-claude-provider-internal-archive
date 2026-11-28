@@ -14,7 +14,7 @@
     "client/admin-icon.ts": "e3d818186a592135137b3794b9dc49aa60594f60",
     "client/maintenance-screens.tsx": "861aa68d3a5e004ff7eb5f113c1adc0001b35051",
     "client/settings-screen.tsx": "022bcbd7143c44897c2b137e747fedd154a79a76",
-    "client/status-screen.tsx": "9ebe7532087016e026919fdd92a34563fb417bb7",
+    "client/status-screen.tsx": "433c2609d4568e72019fbd3aa395fb0f7f1ea2db",
     "client/theme-tokens.ts": "974696905f6066ce33ca0471932fe68ade5a00a6",
     "client/ui-kit.tsx": "dbe5aa6efc4efed7568ed6937f2779d324208795",
     "commands.mjs": "b96774efb1fd5b5102da0f62552860021bf7e94d",

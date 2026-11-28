@@ -348,4 +348,3 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
     </Modal> : null}
   </Frame>;
 }
-
