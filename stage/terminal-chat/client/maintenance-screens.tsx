@@ -1,12 +1,12 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Pressable, Text, View} from "react-native";
 import {useRpc} from "@getpaseo/plugin/client";
-import {Modal, copyText, useToast} from "@getpaseo/plugin/client/ui";
+import {copyText, useToast} from "@getpaseo/plugin/client/ui";
 import type {z} from "zod";
 import {cleanupApplyRpc, cleanupPreviewRpc, cleanupBlockedItemSchema, cleanupPreviewDataSchema} from "../shared/cleanup-contract";
 import {versionsRpc, type BackupRecord, type VersionHistoryEntry, type VersionsData} from "../shared/versions-contract";
 import type {Tokens} from "./theme-tokens";
-import {Button, Card, Checkbox, Disclosure, EmptyState, ErrorState, Frame, Glyph, LoadingState, NativeCard, Notice, Pill, SCREEN_IDS, Section, clock, monthDay, relativeTime, useTokens, type ScreenProps} from "./ui-kit";
+import {Button, Card, Checkbox, ConfirmDialog, Disclosure, EmptyState, ErrorState, Frame, Glyph, LoadingState, NativeCard, Notice, Pill, SCREEN_IDS, Section, clock, monthDay, relativeTime, useTokens, type ScreenProps} from "./ui-kit";
 
 export type CleanupData = z.infer<typeof cleanupPreviewDataSchema>;
 export type CleanupBlocked = z.infer<typeof cleanupBlockedItemSchema>;
@@ -53,6 +53,13 @@ export function applyMessage(result: unknown): Omit<Outcome, "skipped"> & {skipp
     case "BACKUP_FAILED": return {tone: "danger", text: "备份没能完成，清理已停下，什么都没改。"};
     default: return {tone: "danger", text: "清理没能完成，请点「重新检查」看看现在的情况。"};
   }
+}
+
+const applyLock = {current: false, listeners: new Set<(value: boolean) => void>()};
+
+function setApplyLock(value: boolean) {
+  applyLock.current = value;
+  for (const listener of applyLock.listeners) listener(value);
 }
 
 function dateText(value: number, now: number) {
@@ -113,11 +120,10 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [applying, setApplying] = useState(false);
+  const [applying, setApplying] = useState(applyLock.current);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [copyFailed, setCopyFailed] = useState<string[]>([]);
   const request = useRef(0);
-  const pending = useRef(false);
   const now = Date.now();
 
   const refresh = useCallback(async (fresh: boolean) => {
@@ -143,6 +149,12 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
   }, [refresh]);
 
   useEffect(() => {
+    applyLock.listeners.add(setApplying);
+    setApplying(applyLock.current);
+    return () => {applyLock.listeners.delete(setApplying);};
+  }, []);
+
+  useEffect(() => {
     if (!cleanup) return;
     setSelected(old => old === null ? cleanup.groups.map(group => group.kind) : old.filter(kind => cleanup.groups.some(group => group.kind === kind)));
   }, [cleanup]);
@@ -155,9 +167,8 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
   }
 
   async function perform() {
-    if (!cleanup || !keys.length || pending.current) return;
-    pending.current = true;
-    setApplying(true);
+    if (!cleanup || !keys.length || applyLock.current) return;
+    setApplyLock(true);
     setConfirm(false);
     try {
       const result = await apply({reviewHash: cleanup.reviewHash, selectedKeys: keys.slice(0, 500)});
@@ -167,8 +178,7 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
       setOutcome({tone: "danger", text: "清理没能完成，请点「重新检查」看看现在的情况。", skipped: []});
     } finally {
       await refresh(true);
-      pending.current = false;
-      setApplying(false);
+      setApplyLock(false);
     }
   }
 
@@ -243,16 +253,14 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
         </View>)}
       </NativeCard> : <Card tokens={tokens}><EmptyState tokens={tokens} icon="History" title="还没有清理记录" detail="清理一次之后，备份位置会显示在这里。"/></Card>}
     </Section>
-    {confirm ? <Modal title={`清理选中的 ${keys.length} 项？`} open onOpenChange={open => {if (!open) setConfirm(false);}}>
-      <Modal.Content>
+    {confirm ? <ConfirmDialog tokens={tokens} title={`清理选中的 ${keys.length} 项？`} onClose={() => setConfirm(false)}>
         <Text style={{color: colors.foreground, fontSize: tokens.font.body}}>清理前会自动备份，可以恢复。</Text>
         {keys.length > 500 ? <Text style={{color: colors.foregroundMuted, fontSize: tokens.font.small}}>一次最多清理 500 项，这次先清前 500 项，剩下的清完后再点一次。</Text> : null}
         <View style={{flexDirection: "row", justifyContent: "flex-end", gap: 8}}>
           <Button tokens={tokens} label="取消" onPress={() => setConfirm(false)}/>
           <Button tokens={tokens} variant="primary" label="清理" icon="Trash2" busy={applying} onPress={() => void perform()}/>
         </View>
-      </Modal.Content>
-    </Modal> : null}
+    </ConfirmDialog> : null}
   </Frame>;
 }
 
@@ -356,7 +364,7 @@ export function VersionsScreen({theme, layout}: ScreenProps) {
   const installedAt = data.installedAt.value;
   const commit = data.commit.value?.slice(0, 7) ?? null;
   const ready = data.hotUpgradeReady === true;
-  const history = data.history?.value ?? null;
+  const history = data.history ? data.history.value : [];
   const backups = data.backups.value;
   const canRollback = data.rollback.value === "available";
   const muted = {color: colors.foregroundMuted, fontSize: tokens.font.small};

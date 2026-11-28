@@ -1,13 +1,12 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Pressable, Text, View} from "react-native";
 import {useRpc} from "@getpaseo/plugin/client";
-import {Modal} from "@getpaseo/plugin/client/ui";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {cleanupPreviewRpc} from "../shared/cleanup-contract";
 import {runtimeDiagnosticsRpc, runtimeSettingsRpc} from "../shared/settings-contract";
 import {sessionsArchiveBlockersRpc, sessionsArchiveRpc, sessionsListRpc, type SessionItem} from "../shared/sessions-contract";
 import type {Tokens, Tone} from "./theme-tokens";
-import {Button, Card, EmptyState, ErrorState, Frame, InfoRow, LoadingState, NativeCard, Pill, SCREEN_IDS, Section, duration, monthDay, relativeTime, useTokens, type ScreenProps} from "./ui-kit";
+import {Button, Card, ConfirmDialog, EmptyState, ErrorState, Frame, InfoRow, LoadingState, NativeCard, Pill, SCREEN_IDS, Section, duration, monthDay, relativeTime, useTokens, type ScreenProps} from "./ui-kit";
 
 const HEALTH: Record<OverviewData["status"], {tone: Tone; title: string}> = {
   ok: {tone: "success", title: "运行正常"},
@@ -205,10 +204,11 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
   const sessionsRequest = useRef(0);
   const pending = useRef(false);
 
-  const reloadOverview = useCallback(async () => {
+  const reloadOverview = useCallback(async (fresh = false) => {
     const id = ++overviewRequest.current;
     setOverviewBusy(true);
     setOverviewFailed(false);
+    const previewWork = Promise.resolve().then(() => preview(fresh ? {refresh: true} : {}));
     try {
       const model = await readOverview({});
       if (id === overviewRequest.current) {
@@ -221,7 +221,7 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
       if (id === overviewRequest.current) {setOverviewBusy(false); setNow(Date.now());}
     }
     try {
-      const model = await preview({});
+      const model = await previewWork;
       if (id === overviewRequest.current) setCleanable("groups" in model ? model.cleanableCount : null);
     } catch {
       if (id === overviewRequest.current) setCleanable(null);
@@ -305,7 +305,7 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
     archive: item => setSelected(item),
     clean: go ? () => go(SCREEN_IDS.cleanup) : null,
   };
-  const refreshAll = () => {void reloadOverview(); void reloadSessions();};
+  const refreshAll = () => {void reloadOverview(true); void reloadSessions();};
   const sessionsTrailing = <Button tokens={tokens} variant="ghost" label={compact ? "" : "刷新"} accessibilityLabel="刷新会话" icon="RefreshCw" busy={sessionsBusy} onPress={() => void reloadSessions()}/>;
   let sessionBody;
   if (sessionsBusy && !items) sessionBody = <Card tokens={tokens}><LoadingState tokens={tokens} label="正在读取会话…"/></Card>;
@@ -337,14 +337,12 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
     <Section title="运行环境">
       <Environment tokens={tokens} data={data} busy={overviewBusy} cleanable={cleanable} now={now} go={go} compact={compact}/>
     </Section>
-    {selected ? <Modal title="归档这个会话？" open onOpenChange={open => {if (!open) cancelArchive();}}>
-      <Modal.Content>
+    {selected ? <ConfirmDialog tokens={tokens} title="归档这个会话？" onClose={cancelArchive}>
         <Text style={{color: tokens.colors.foreground, fontSize: tokens.font.body}}>{`「${titleOf(selected)}」会被关掉，对话记录会留着。`}</Text>
         <View style={{flexDirection: "row", justifyContent: "flex-end", gap: 8}}>
           <Button tokens={tokens} label="取消" onPress={cancelArchive} disabled={archiving}/>
           <Button tokens={tokens} variant="primary" label="归档" busy={archiving} onPress={() => void confirmArchive()}/>
         </View>
-      </Modal.Content>
-    </Modal> : null}
+    </ConfirmDialog> : null}
   </Frame>;
 }

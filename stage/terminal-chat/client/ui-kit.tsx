@@ -1,7 +1,7 @@
 import type {ReactNode} from "react";
 import {ActivityIndicator, Pressable, ScrollView, Text, View} from "react-native";
 import type {PluginSurfaceProps} from "@getpaseo/plugin/client";
-import {Icon, SettingsCard, SettingsSection} from "@getpaseo/plugin/client/ui";
+import {Icon, Modal, SettingsCard, SettingsSection} from "@getpaseo/plugin/client/ui";
 import {SCREEN_IDS} from "./admin-icon";
 import {themeTokens, type Tokens, type Tone} from "./theme-tokens";
 
@@ -162,6 +162,21 @@ export function Notice({tokens, tone, title, detail, children}: {tokens: Tokens;
       {detail ? <Text style={{color: tokens.colors.foregroundMuted, fontSize: tokens.font.small}}>{detail}</Text> : null}
       {children}
     </View>
+  </View>;
+}
+
+export function ConfirmDialog({tokens, title, onClose, children}: {tokens: Tokens; title: string; onClose: () => void; children: ReactNode}) {
+  const body = <View style={{gap: 16}}>{children}</View>;
+  const Content = Modal && (Modal as {Content?: unknown}).Content;
+  if ((typeof Modal === "function" || (typeof Modal === "object" && Modal !== null)) && Content) {
+    return <Modal title={title} open onOpenChange={open => {if (!open) onClose();}}>
+      <Modal.Content>{body}</Modal.Content>
+    </Modal>;
+  }
+  return <View accessibilityViewIsModal style={{gap: 12, padding: 16, borderRadius: tokens.radius.card, borderWidth: 1,
+    borderColor: tokens.colors.border, backgroundColor: tokens.colors.surface1}}>
+    <Text style={{color: tokens.colors.foreground, fontSize: tokens.font.title, fontWeight: "600"}}>{title}</Text>
+    {body}
   </View>;
 }
 

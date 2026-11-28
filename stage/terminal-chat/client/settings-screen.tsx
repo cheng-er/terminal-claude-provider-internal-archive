@@ -285,9 +285,19 @@ export default function SettingsScreen({theme, layout}: ScreenProps) {
   else if (active?.status === "unapplied") status = <Pill tokens={tokens} tone="warning" label="新开或重启终端时生效"/>;
   else if (diagnostics) status = <Pill tokens={tokens} tone="neutral" label="看不出是否已生效"/>;
 
+  const problemNotices = problems.length || diagnosticsFailed ? <View style={{gap: 8}}>
+    {diagnosticsFailed ? <Notice tokens={tokens} tone="warning" title="暂时读不到设置状态，请稍后点「刷新」。"/> : null}
+    {problems.map(item => <Notice key={item.code + (item.field ?? "")} tokens={tokens}
+      tone={RUNTIME_DIAGNOSTIC_SEVERITY[item.code] === "error" ? "danger" : "warning"}
+      title={(item.field && item.field !== "settings" ? RUNTIME_SETTING_LABELS[item.field] + "：" : "") + item.hint}/>)}
+  </View> : null;
+
   if (!loaded && loadFailed) {
     return <Frame theme={theme} layout={layout}>
       <ErrorState tokens={tokens} title="读不到设置" detail="稍后再试一次；如果一直这样，请重启 Paseo。" onRetry={() => void reload()}/>
+      {status ? <View style={{flexDirection: "row"}}>{status}</View> : null}
+      {problemNotices}
+      {candidateStatus === "probe_failed" ? <Text style={{color: tokens.tones.danger.foreground, fontSize: tokens.font.small}}>自动查找失败，请手动填写。</Text> : null}
     </Frame>;
   }
   if (!loaded) return <Frame theme={theme} layout={layout}><Card tokens={tokens}><LoadingState tokens={tokens} label="正在读取设置…"/></Card></Frame>;
@@ -334,12 +344,7 @@ export default function SettingsScreen({theme, layout}: ScreenProps) {
         {input("hookPort")}
       </View> : null}
     </Card>
-    {problems.length || diagnosticsFailed ? <View style={{gap: 8}}>
-      {diagnosticsFailed ? <Notice tokens={tokens} tone="warning" title="暂时读不到设置状态，请稍后点「刷新」。"/> : null}
-      {problems.map(item => <Notice key={item.code + (item.field ?? "")} tokens={tokens}
-        tone={RUNTIME_DIAGNOSTIC_SEVERITY[item.code] === "error" ? "danger" : "warning"}
-        title={(item.field && item.field !== "settings" ? RUNTIME_SETTING_LABELS[item.field] + "：" : "") + item.hint}/>)}
-    </View> : null}
+    {problemNotices}
     {changed.length && !dirty ? <Notice tokens={tokens} tone="warning" title="有改动还没生效" detail={changed.join("、") + "：保存后，新开或重启终端时生效。"}/> : null}
     <View style={{flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8}}>
       <Button tokens={tokens} variant="primary" label="保存" icon="Check" busy={busy && !finding} disabled={stale || revision === null || !dirty} onPress={() => void handleSave()}/>
