@@ -48,7 +48,7 @@ export class SubagentProgress {
         item.error = block.is_error ? errorText(block.content) : '';
       } else if (record.type === 'assistant') {
         if (block?.type === 'tool_use') {
-          state.items.set(block.id,{name:line(block.name,52), target:target(block.input), status:'running'});
+          state.items.set(block.id,{name:line(block.name,52) || '工具', target:target(block.input), status:'running'});
         } else if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
           state.reply = clip(block.text,1200);
           state.thinking = '';
@@ -67,7 +67,8 @@ export class SubagentProgress {
     if (tools.length) {
       const complete = tools.filter(tool => tool.status === 'complete').length;
       const running = tools.filter(tool => tool.status === 'running').length;
-      lines.push(`子智能体进度：已完成 ${complete}/${tools.length} 步工具${running ? '，' + running + ' 步进行中' : ''}`);
+      const failed = tools.length - complete - running;
+      lines.push(`子智能体进度：已完成 ${complete}/${tools.length} 步工具${running ? '，' + running + ' 步进行中' : ''}${failed ? '（失败 ' + failed + ' 步）' : ''}`);
       if (tools.length > 12) lines.push('已省略 ' + (tools.length - 12) + ' 步');
       for (const tool of tools.slice(-12)) {
         lines.push(statusIcons[tool.status] + ' ' + tool.name + (tool.target ? ' · ' + tool.target : ''));

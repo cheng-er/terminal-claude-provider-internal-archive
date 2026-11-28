@@ -460,6 +460,7 @@ async function bind(ctx,sid){
  if(ctx.loadProjection&&(!await adoptLoadProjection(ctx,sessions)||ctx.retired))return false;
  const formal=process.env.TERMINAL_CHAT_FORMAL_PROVIDER==='1';
  const guardedUpdate=activeCallback(ctx,value=>update(ctx,value));
+ ctx.delivery.freezeWritten?.(ctx.delivery.state.entries.map(e=>e.id));
  ctx.activity=new Activity({queue:ctx.delivery,formal,lifecycle:event=>{if(!ctx.retired&&formal)send(ctx,{jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});},result:activeCallback(ctx,(id,stopReason)=>result(ctx,id,{stopReason})),fail:activeCallback(ctx,(id,error)=>send(ctx,{jsonrpc:'2.0',id,error:{code:-32001,message:'本轮失败',data:{type:error.type}}})),emit:guardedUpdate,log});
  ctx.activity.trackRecoveredDelivery();
  ctx.streaming=new Streaming({directory,terminalId:ctx.terminalId,runId:ctx.runId,emit:guardedUpdate,activity:ctx.activity,log});ctx.streaming.poll({replay:true});

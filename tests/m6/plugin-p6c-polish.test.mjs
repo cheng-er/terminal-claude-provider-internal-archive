@@ -63,7 +63,7 @@ test('subagent progress shows recent compact steps, errors and the latest reply'
   assert.equal(progress.render(state).split('\n').length, 1);
   observe('old-reply', 'assistant', {type:'text', text:'stale reply'});
   for (let index = 0; index < 15; index++) {
-    state = observe('call-' + index, 'assistant', {type:'tool_use', id:String(index), name:index === 14 ? 'Bash' : 'Read',
+    state = observe('call-' + index, 'assistant', {type:'tool_use', id:String(index), name:index === 14 ? '  ' : 'Read',
       input:index === 14 ? {command:'echo demo\nnext line'} : {file_path:`file-${index}/${'x'.repeat(4000)}`, body:'private bulk input'}});
     if (index < 14) observe('result-' + index, 'user', {type:'tool_result', tool_use_id:String(index),
       is_error:index === 13, content:[{type:'text', text:index === 13 ? 'Tool error ' + 'e'.repeat(4000) + '\nsecret stack' : 'bulk success'}]});
@@ -73,12 +73,12 @@ test('subagent progress shows recent compact steps, errors and the latest reply'
   observe('new-reply', 'assistant', {type:'text', text:'duplicate record'});
   const summary = progress.render(state);
   assert.equal(state.toolUseId, 'parent');
-  assert.match(summary, /^子智能体进度：已完成 13\/15 步工具.*进行中/m);
+  assert.equal(summary.split('\n')[0], '子智能体进度：已完成 13/15 步工具，1 步进行中（失败 1 步）');
   assert.match(summary, /省略 3 步/);
   assert.equal(summary.split('\n').filter(line => /^[⋯✓✗] /.test(line)).length, 12);
   assert.match(summary, /✓ Read · file-3\//);
   assert.match(summary, /✗ Read · file-13\//);
-  assert.match(summary, /⋯ Bash · echo demo next line/);
+  assert.match(summary, /⋯ 工具 · echo demo next line/);
   assert.match(summary, /错误：Tool error/);
   assert.match(summary, /回复：SUBAGENT-MARKER$/);
   assert.doesNotMatch(summary, /file-0|THOUGHT|private bulk input|bulk success|secret stack|duplicate record|stale reply/);
@@ -97,6 +97,7 @@ test('subagent rendering and caches stay bounded under verbose failed tools', ()
   const summary = progress.render(state);
   assert.equal(state.items.size, 100);
   assert.equal(state.seen.size, 4000);
+  assert.equal(summary.split('\n')[0], '子智能体进度：已完成 0/100 步工具（失败 100 步）');
   assert.ok(summary.length <= 4000);
   assert.equal(summary.split('\n').filter(line => line.startsWith('✗ ')).length, 12);
   assert.ok(summary.split('\n').filter(line => line.startsWith('错误：')).every(line => line.length <= 160));

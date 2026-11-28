@@ -226,9 +226,7 @@ test('B4 restart recovers queued delivery, a frozen written card and one approva
  put(queueFile,{v:1,terminalId:binding.terminalId,runId:binding.runId,rate:{events:[],pausedUntil:0},recordMap:{},
   entries:[
    {id:'queued-1',state:'queued',sessionId:f.claudeUuid,display:'QUEUED-MARKER',body:'QUEUED-MARKER',createdAt:Date.now(),human:true},
-   {id:'writing-1',state:'writing',sessionId:f.claudeUuid,display:'WRITING-MARKER',body:'WRITING-MARKER',createdAt:Date.now(),attemptAt:Date.now(),verifyDeadline:Date.now()+20000,startOffset:0,human:true,
-    cardClosed:true,cardSnapshot:{sessionUpdate:'tool_call_update',toolCallId:'delivery-writing-1',
-     title:'送入终端 · 已写入终端，结果见对话记录',kind:'other',status:'completed'}}
+   {id:'writing-1',state:'writing',sessionId:f.claudeUuid,display:'WRITING-MARKER',body:'WRITING-MARKER',createdAt:Date.now(),attemptAt:Date.now(),verifyDeadline:Date.now()+20000,startOffset:0,human:true}
   ]});
  put(path.join(f.root,'interactions',binding.runId,'perm-1.json'),{id:'perm-1',state:'pending',questionIndex:0,
   context:{sessionId:f.sid,terminalId:binding.terminalId,runEpoch:binding.runId,claudeSessionId:f.claudeUuid},
@@ -246,7 +244,10 @@ test('B4 restart recovers queued delivery, a frozen written card and one approva
  assert.equal(entries.find(entry=>entry.id==='queued-1').state,'queued');
  const written=entries.find(entry=>entry.id==='writing-1');
  assert.equal(written.state,'verifying');
+ assert.equal(written.recovered,true);
  assert.equal(written.cardClosed,true);
+ assert.equal(written.cardSnapshot?.title,'送入终端 · 已写入终端，结果见对话记录');
+ assert.equal(written.cardSnapshot?.status,'completed');
  assert.ok(queuedCards().every(card=>card.status==='in_progress'&&!card.title.includes('已取消')));
  assert.equal(engine.messages.filter(permission).length,1);
  assert.equal(engine.messages.some(message=>[textOf(message),message.params?.message]
