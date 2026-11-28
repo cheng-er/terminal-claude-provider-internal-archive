@@ -1,10 +1,11 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   ActiveRuntimeSettingsSchema,
   ProbeCandidateSchema,
+  RUNTIME_UNAPPLIED_REASON,
   RuntimeCandidatesSchema,
   RuntimeDiagnosticsSchema,
   isWindowsAbsolutePath,
@@ -18,6 +19,7 @@ import {
   type RuntimeActiveSummary,
   type RuntimeDiagnostic,
   type RuntimeDiagnosticCode,
+  type RuntimeSettingField,
   type RuntimeSettings,
   type SettingsFormField,
   type SettingsFormIssue,
@@ -27,7 +29,8 @@ export type { ActiveRuntimeSettings, ProbeCandidate };
 
 export type HostSettingsOptions = {
   homeDirectory?: string;
-  readActive?: () => Promise<ActiveRuntimeSettings> | ActiveRuntimeSettings;
+  readActive?: (pending: RuntimeSettings | null, revision: string) => Promise<ActiveRuntimeSettings> | ActiveRuntimeSettings;
+  resolveRuntime?: () => {runtimeFile: string} | null;
   probeCandidates?: () => Promise<ProbeCandidate[]> | ProbeCandidate[];
   protectedRoots: readonly string[] | null;
   now?: () => Date;
@@ -38,9 +41,6 @@ const CLAUDE_EXECUTABLES =
     ? ["claude.exe", "claude.cmd", "claude.bat", "claude"]
     : ["claude"];
 
-// Diagnostics and logs never interpolate exception messages, storage errors,
-// paths, or probe notes. Log lines carry only a diagnostic code, a setting
-// field, and one of a fixed list of error class names.
 const ERROR_CLASS_NAMES = [
   "Error",
   "TypeError",
@@ -80,7 +80,7 @@ function canonicalPath(value: string): string {
   try {
     resolved = realpathSync.native(resolved);
   } catch {
-    // Missing paths are compared lexically after resolution.
+    resolved = path.resolve(value);
   }
   return path.normalize(resolved.replace(/^\\\\\?\\/, ""));
 }
@@ -134,11 +134,63 @@ const CANDIDATE_SOURCE_NOTES: Record<ProbeCandidate["source"], string> = {
   registered: "已登记",
 };
 
-function defaultReadActive(): ActiveRuntimeSettings {
+const RUNTIME_FILE_LIMIT = 1024 * 1024;
+const APPLIED_FIELDS = ["claudePath", "claudeMinVersion", "paseoInstallRoot", "hookPort", "nativeMcpHttpsPort", "hiddenTerminal"] as const;
+type AppliedField = (typeof APPLIED_FIELDS)[number];
+const ACTIVE_UNKNOWN = "暂时看不出设置有没有生效。";
+
+export function readRuntimeRecord(file: string): Record<string, unknown> | null {
+  if (typeof file !== "string" || !path.isAbsolute(file)) return null;
+  const resolved = path.resolve(file);
+  if (realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) return null;
+  const stat = lstatSync(resolved);
+  if (stat.isSymbolicLink() || !stat.isFile() || stat.nlink !== 1 || stat.size > RUNTIME_FILE_LIMIT) return null;
+  const value: unknown = JSON.parse(readFileSync(resolved, "utf8"));
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function effectiveValue(field: AppliedField, runtime: Record<string, unknown>): string | number | boolean | null {
+  const value = runtime[field];
+  if (field === "hiddenTerminal") return value !== false;
+  if (field === "hookPort" || field === "nativeMcpHttpsPort") return typeof value === "number" && Number.isInteger(value) ? value : null;
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function sameSetting(field: AppliedField, saved: string | number | boolean, active: string | number | boolean | null): boolean {
+  if (active === null) return false;
+  if (field === "claudePath" || field === "paseoInstallRoot") {
+    return typeof active === "string" && forComparison(String(saved)) === forComparison(active);
+  }
+  return saved === active;
+}
+
+export function compareWithRuntime(pending: RuntimeSettings | null, runtime: Record<string, unknown>, revision: string): ActiveRuntimeSettings {
+  const changedFields: RuntimeSettingField[] = [];
+  for (const field of APPLIED_FIELDS) {
+    const saved = pending?.[field] ?? null;
+    if (saved === null) continue;
+    if (!sameSetting(field, saved, effectiveValue(field, runtime))) changedFields.push(field);
+  }
+  if (changedFields.length) {
+    return { status: "unapplied", revision, reason: RUNTIME_UNAPPLIED_REASON, changedFields };
+  }
+  const values = Object.fromEntries(APPLIED_FIELDS.map(field => [field, effectiveValue(field, runtime)]));
+  const parsed = safeParseRuntimeSettings({ ...values, idleCloseTerminal: pending?.idleCloseTerminal ?? null });
   return {
-    status: "unapplied",
-    revision: null,
-    reason: "设置尚未通过维护窗口应用。",
+    status: "applied",
+    revision,
+    values: parsed.ok ? parsed.values : { hiddenTerminal: runtime.hiddenTerminal !== false },
+    appliedAt: null,
+  };
+}
+
+function runtimeReader(options: HostSettingsOptions) {
+  return (pending: RuntimeSettings | null, revision: string): ActiveRuntimeSettings => {
+    const runtime = options.resolveRuntime?.() ?? null;
+    if (!runtime) return { status: "unknown", revision: null, reason: ACTIVE_UNKNOWN };
+    const record = readRuntimeRecord(runtime.runtimeFile);
+    if (!record) return { status: "unknown", revision: null, reason: ACTIVE_UNKNOWN };
+    return compareWithRuntime(pending, record, revision);
   };
 }
 
@@ -205,12 +257,7 @@ function defaultProbeCandidates(): ProbeCandidate[] {
 function normalizeActive(state: ActiveRuntimeSettings): RuntimeActiveSummary {
   const parsed = ActiveRuntimeSettingsSchema.safeParse(state);
   if (!parsed.success) {
-    return {
-      status: "unknown",
-      revision: null,
-      appliedAt: null,
-      reason: "生效状态无法识别。",
-    };
+    return { status: "unknown", revision: null, appliedAt: null, reason: ACTIVE_UNKNOWN, changedFields: [], hiddenTerminal: null };
   }
   if (parsed.data.status === "applied") {
     return {
@@ -218,16 +265,17 @@ function normalizeActive(state: ActiveRuntimeSettings): RuntimeActiveSummary {
       revision: parsed.data.revision,
       appliedAt: parsed.data.appliedAt ?? null,
       reason: null,
+      changedFields: [],
+      hiddenTerminal: parsed.data.values.hiddenTerminal,
     };
   }
   return {
     status: parsed.data.status,
     revision: parsed.data.revision ?? null,
     appliedAt: null,
-    reason:
-      parsed.data.status === "unapplied"
-        ? "保存的设置尚未应用。"
-        : "生效状态无法识别。",
+    reason: parsed.data.status === "unapplied" ? RUNTIME_UNAPPLIED_REASON : ACTIVE_UNKNOWN,
+    changedFields: parsed.data.status === "unapplied" ? parsed.data.changedFields : [],
+    hiddenTerminal: null,
   };
 }
 
@@ -283,7 +331,7 @@ export function registerHostSettings(
           status: "unknown",
           revision: null,
           appliedAt: null,
-          reason: "读取生效状态失败。",
+          reason: ACTIVE_UNKNOWN,
         },
         diagnostics: [runtimeDiagnostic("settings.diagnostics.failed")],
         generatedAt: new Date().toISOString(),
@@ -374,9 +422,6 @@ async function buildDiagnostics(
   }
 
   if (pendingStatus === "ready" && pendingValues) {
-    if (pendingValues.hookPort === null) {
-      diagnostics.push(runtimeDiagnostic("settings.ports.empty", "hookPort"));
-    }
     for (const field of ["claudePath", "paseoInstallRoot"] as const) {
       const value = pendingValues[field];
       if (value && pathExists(value) === false) {
@@ -387,25 +432,21 @@ async function buildDiagnostics(
 
   let active: RuntimeActiveSummary;
   try {
-    active = normalizeActive(await (options.readActive?.() ?? defaultReadActive()));
+    const readActive = options.readActive ?? runtimeReader(options);
+    active = normalizeActive(await readActive(pendingStatus === "ready" ? pendingValues : null, expectedRevision));
   } catch (error) {
-    active = {
-      status: "unknown",
-      revision: null,
-      appliedAt: null,
-      reason: "读取生效状态失败。",
-    };
+    active = { status: "unknown", revision: null, appliedAt: null, reason: ACTIVE_UNKNOWN, changedFields: [], hiddenTerminal: null };
     diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
     logSettingsFailure("settings.active.unknown", null, error);
   }
   if (!rootsAvailable) {
-    active = {status:"unknown", revision:null, appliedAt:null, reason:"受信运行目录不可用。"};
+    active = {status:"unknown", revision:null, appliedAt:null, reason:ACTIVE_UNKNOWN, changedFields:[], hiddenTerminal:null};
     if (!diagnostics.some(item => item.code === "settings.active.unknown")) {
       diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
     }
   }
 
-  if (active.status !== "applied") {
+  if (active.status === "unapplied") {
     diagnostics.push(runtimeDiagnostic("settings.unapplied"));
   }
 

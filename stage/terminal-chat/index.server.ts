@@ -138,7 +138,7 @@ export default function contribute(server) {
     const result=await closePhase(()=>connector.forceShutdown(true),PLUGIN_SHUTDOWN_MS,deadline);
     if(result!=='done')emitDiagnostic('PROBE_FAILED');
   }
-  registerHostSettings(server, {protectedRoots: runtime.protectedRoots});
+  registerHostSettings(server, {protectedRoots: runtime.protectedRoots, resolveRuntime: resolveTrustedRuntime});
   registerSessionsReadModel(server, resolveTrustedRuntime);
   registerSessionsActions(server, resolveTrustedRuntime);
   registerCleanupReadingsAndActions(server, resolveTrustedRuntime);

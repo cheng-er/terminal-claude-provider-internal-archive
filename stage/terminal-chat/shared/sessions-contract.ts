@@ -7,6 +7,10 @@ const diagnosticSchema = z.union([
   z.strictObject({code:z.literal("unknown"), message:z.literal("Unknown error")}),
 ]);
 const timestamp = z.number().int().nonnegative();
+export const SESSION_FAILURE_HINTS = [
+  "终端没能启动，归档后可以重新开始。",
+  "原会话已经不在了，留下的记录可以去清理。",
+] as const;
 const itemSchema = z.strictObject({
   id:z.string(),
   title:z.string().nullable(),
@@ -14,6 +18,9 @@ const itemSchema = z.strictObject({
   state:z.enum(["running", "failed", "leftover"]),
   startedAt:timestamp.nullable(),
   agentRef:z.strictObject({agentId:z.string()}).nullable(),
+  lastActivityAt:timestamp.nullable().optional(),
+  terminalVisible:z.boolean().nullable().optional(),
+  failureHint:z.enum(SESSION_FAILURE_HINTS).nullable().optional(),
 });
 export type SessionItem = z.infer<typeof itemSchema>;
 export const sessionsListSchema = z.strictObject({items:z.array(itemSchema), checkedAt:timestamp});

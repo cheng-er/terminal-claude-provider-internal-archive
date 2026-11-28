@@ -161,6 +161,99 @@ export function collectOverview(trusted, version, available) {
     sessions:{running:readSessions(trusted)},checkedAt};
 }
 
+const RESOURCE_LIMIT = 32 * 1024 * 1024;
+const installVersions = new Map();
+const versionPattern = /^\d+\.\d+\.\d+(?:\.\d+)?(?:-[\da-zA-Z.-]+)?(?:\+[\da-zA-Z.-]+)?$/;
+const productVersionKey = Buffer.from('ProductVersion\0', 'utf16le');
+
+function readExactly(fd, length, position) {
+  const buffer = Buffer.alloc(length);
+  let offset = 0;
+  while (offset < length) {
+    const count = fs.readSync(fd, buffer, offset, length - offset, position + offset);
+    if (count <= 0) throw new TypeError();
+    offset += count;
+  }
+  return buffer;
+}
+
+export function normalizeProductVersion(value) {
+  if (typeof value !== 'string' || value.length > 128) return null;
+  const text = value.trim();
+  if (!versionPattern.test(text)) return null;
+  const parts = text.split('.');
+  return parts.length === 4 && parts[3] === '0' ? parts.slice(0, 3).join('.') : text;
+}
+
+export function productVersionFromResources(resources) {
+  const index = resources.indexOf(productVersionKey);
+  if (index < 0) return null;
+  let position = index + productVersionKey.length;
+  while (position % 4) position++;
+  while (position + 1 < resources.length && resources.readUInt16LE(position) === 0) position += 2;
+  let finish = position;
+  while (finish + 1 < resources.length && resources.readUInt16LE(finish) !== 0 && finish - position < 256) finish += 2;
+  return normalizeProductVersion(resources.toString('utf16le', position, finish));
+}
+
+function executableVersion(file, stat) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const opened = fs.fstatSync(fd);
+    if (opened.ino !== stat.ino || opened.dev !== stat.dev || opened.size !== stat.size || stat.size < 4096) return null;
+    const head = readExactly(fd, 4096, 0);
+    if (head.toString('latin1', 0, 2) !== 'MZ') return null;
+    const pe = head.readUInt32LE(0x3c);
+    if (pe + 24 > head.length || head.toString('latin1', pe, pe + 4) !== 'PE\0\0') return null;
+    const sections = head.readUInt16LE(pe + 6), table = pe + 24 + head.readUInt16LE(pe + 20);
+    if (sections > 96 || table + sections * 40 > head.length) return null;
+    for (let index = 0; index < sections; index++) {
+      const offset = table + index * 40;
+      if (head.toString('latin1', offset, offset + 8).replace(/\0+$/, '') !== '.rsrc') continue;
+      const size = head.readUInt32LE(offset + 16), pointer = head.readUInt32LE(offset + 20);
+      if (!size || size > RESOURCE_LIMIT || pointer + size > stat.size) return null;
+      return productVersionFromResources(readExactly(fd, size, pointer));
+    }
+    return null;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function readPaseoInstallVersion(root) {
+  if (typeof root !== 'string' || !path.isAbsolute(root)) return null;
+  const file = path.join(path.resolve(root), 'Paseo.exe');
+  try {
+    const stat = ordinary(file);
+    const key = file.toLowerCase();
+    const cached = installVersions.get(key);
+    if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs && cached.ino === stat.ino) return cached.version;
+    const version = executableVersion(file, stat);
+    installVersions.set(key, {size: stat.size, mtimeMs: stat.mtimeMs, ino: stat.ino, version});
+    return version;
+  } catch {
+    return null;
+  }
+}
+
+export function installRootCandidates(trusted, execPath = process.execPath) {
+  const roots = [];
+  if (typeof execPath === 'string' && /^paseo(?:\.exe)?$/i.test(path.basename(execPath))) roots.push(path.dirname(execPath));
+  try {
+    const configured = trusted?.runtimeFile ? record(trusted.runtimeFile).value?.paseoInstallRoot : null;
+    if (typeof configured === 'string' && path.isAbsolute(configured)) roots.push(configured);
+  } catch {}
+  return [...new Map(roots.map(root => [path.resolve(root).toLowerCase(), path.resolve(root)])).values()];
+}
+
+export function fallbackPaseoVersion(trusted, execPath = process.execPath) {
+  for (const root of installRootCandidates(trusted, execPath)) {
+    const version = readPaseoInstallVersion(root);
+    if (version) return version;
+  }
+  return null;
+}
+
 export function registerAdminReadings(host, resolveRuntime, provider, qualifications = new Map()) {
   registerReadModel(host, overviewRpc, overviewSchema, async () => {
     const {available}=await provider.status();
@@ -168,7 +261,8 @@ export function registerAdminReadings(host, resolveRuntime, provider, qualificat
     for (const sample of qualifications.values()) {
       if (!latest || sample.qualifiedAt >= latest.qualifiedAt) latest = sample;
     }
-    return collectOverview(resolveRuntime(),latest?.version ?? null,available);
+    const trusted = resolveRuntime();
+    return collectOverview(trusted,latest?.version ?? fallbackPaseoVersion(trusted),available);
   });
   registerReadModel(host, candidateVersionRpc, candidateVersionSchema, ({selected}) => {
     const roots=resolveRuntime()?.protectedRoots;

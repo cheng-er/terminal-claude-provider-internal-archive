@@ -10,17 +10,19 @@ export const RUNTIME_SETTING_FIELDS = [
   "paseoInstallRoot",
   "hookPort",
   "hiddenTerminal",
+  "idleCloseTerminal",
 ] as const;
 
 export type RuntimeSettingField = (typeof RUNTIME_SETTING_FIELDS)[number];
 export type SettingsFormField = RuntimeSettingField | "settings";
 
 export const RUNTIME_SETTING_LABELS: Record<RuntimeSettingField, string> = {
-  claudePath: "Claude 可执行文件",
+  claudePath: "Claude 程序位置",
   claudeMinVersion: "最低 Claude 版本",
-  paseoInstallRoot: "Paseo 安装根",
-  hookPort: "私有 hook 端口",
-  hiddenTerminal: "终端显示方式",
+  paseoInstallRoot: "Paseo 安装位置",
+  hookPort: "内部通信端口",
+  hiddenTerminal: "在后台隐藏终端窗口",
+  idleCloseTerminal: "空闲 1 小时后自动关闭后台终端",
 };
 
 export const EMPTY_RUNTIME_SETTINGS = {
@@ -30,6 +32,7 @@ export const EMPTY_RUNTIME_SETTINGS = {
   hookPort: null,
   nativeMcpHttpsPort: null,
   hiddenTerminal: null,
+  idleCloseTerminal: null,
 } as const;
 
 const LoopbackPortSchema = z.number().int().min(1).max(65535);
@@ -70,6 +73,7 @@ export const RuntimeSettingsSchema = z
     hookPort: LoopbackPortSchema.nullable().default(null),
     nativeMcpHttpsPort: LoopbackPortSchema.nullable().default(null),
     hiddenTerminal: z.boolean().nullable().default(null),
+    idleCloseTerminal: z.boolean().nullable().default(null),
   });
 
 export type RuntimeSettings = z.infer<typeof RuntimeSettingsSchema>;
@@ -81,19 +85,15 @@ export const SettingsFormIssueSchema = z.strictObject({
 });
 export type SettingsFormIssue = z.infer<typeof SettingsFormIssueSchema>;
 
-// Diagnostics never carry free text from storage, bindings, probes, or
-// exceptions. Every item is a fixed code plus an optional setting field, and
-// the human-readable hint is looked up in this table. Add new codes here with
-// one fixed Chinese hint; callers must use runtimeDiagnostic().
 export const RUNTIME_DIAGNOSTIC_HINTS = {
-  "settings.storage.invalid": "已保存的设置无法读取，请在设置页重置后重新填写。",
-  "settings.read.failed": "设置存储读取失败，请重试；若持续失败，请在维护窗口重置设置。",
-  "settings.ports.empty": "尚未填写回环端口。填写两个不同的回环端口后再应用。",
-  "settings.path.missing": "设置的路径不存在。请确认路径后重新保存，或从探测候选中选择。",
-  "settings.active.unknown": "无法读取当前生效状态。确认维护窗口状态后重试。",
-  "settings.unapplied": "保存的设置尚未生效。按维护指引结束或归档受管会话，再由维护工具应用。",
-  "settings.diagnostics.failed": "读取设置诊断失败，请查看 Paseo 插件日志。",
-  "settings.probe.failed": "自动探测失败，请手动填写。",
+  "settings.storage.invalid": "保存的设置读不出来了，请点「恢复默认」后重新填写。",
+  "settings.read.failed": "暂时读不到保存的设置，请点「刷新」重试。",
+  "settings.ports.empty": "端口号不对，请填 1 到 65535 之间的数字，或者留空让它自动分配。",
+  "settings.path.missing": "这个位置上找不到文件，请确认后重新保存，或点「自动查找」。",
+  "settings.active.unknown": "暂时看不出设置有没有生效，请稍后点「刷新」。",
+  "settings.unapplied": "保存后，新开或重启终端时生效。",
+  "settings.diagnostics.failed": "暂时读不到设置状态，请稍后点「刷新」。",
+  "settings.probe.failed": "自动查找失败，请手动填写。",
 } as const;
 
 export type RuntimeDiagnosticCode = keyof typeof RUNTIME_DIAGNOSTIC_HINTS;
@@ -107,10 +107,10 @@ export const RUNTIME_DIAGNOSTIC_SEVERITY: Record<
 > = {
   "settings.storage.invalid": "error",
   "settings.read.failed": "error",
-  "settings.ports.empty": "info",
+  "settings.ports.empty": "warning",
   "settings.path.missing": "warning",
   "settings.active.unknown": "warning",
-  "settings.unapplied": "warning",
+  "settings.unapplied": "info",
   "settings.diagnostics.failed": "error",
   "settings.probe.failed": "warning",
 };
@@ -161,6 +161,7 @@ export const ActiveRuntimeSettingsSchema = z.discriminatedUnion("status", [
     status: z.literal("unapplied"),
     revision: z.string().min(1).nullable().default(null),
     reason: z.string().min(1),
+    changedFields: z.array(z.enum(RUNTIME_SETTING_FIELDS)).default([]),
   }),
   z.strictObject({
     status: z.literal("unknown"),
@@ -169,18 +170,17 @@ export const ActiveRuntimeSettingsSchema = z.discriminatedUnion("status", [
   }),
 ]);
 
-export type ActiveRuntimeSettings = z.infer<typeof ActiveRuntimeSettingsSchema>;
+export type ActiveRuntimeSettings = z.input<typeof ActiveRuntimeSettingsSchema>;
 
-// Diagnostics responses never carry raw setting values. The settings page
-// reads user-entered values through the settings read RPC; applied values are
-// wired in T3, so only status/revision/timestamps are summarized here.
-// Auto-probed install candidates are class-3 data for the user to pick; they
-// live in their own read-only RPC so diagnostics never has to carry paths.
+export const RUNTIME_UNAPPLIED_REASON = "保存后，新开或重启终端时生效。";
+
 export const RuntimeActiveSummarySchema = z.strictObject({
   status: z.enum(["applied", "unapplied", "unknown"]),
   revision: z.string().min(1).nullable().default(null),
   appliedAt: z.string().min(1).nullable().default(null),
   reason: z.string().min(1).nullable().default(null),
+  changedFields: z.array(z.enum(RUNTIME_SETTING_FIELDS)).default([]),
+  hiddenTerminal: z.boolean().nullable().default(null),
 });
 export type RuntimeActiveSummary = z.infer<typeof RuntimeActiveSummarySchema>;
 
@@ -221,7 +221,7 @@ export function candidateStatusMessage(
   if (status === "probe_failed") {
     return RUNTIME_DIAGNOSTIC_HINTS["settings.probe.failed"];
   }
-  if (status === "none") return "没有探测到候选，请手动填写。";
+  if (status === "none") return "没有找到 Claude，请手动填写。";
   return null;
 }
 
@@ -268,13 +268,14 @@ function issueMessage(field: SettingsFormField): string {
   switch (field) {
     case "claudePath":
     case "paseoInstallRoot":
-      return "路径必须是不含控制字符的绝对路径，且不能为空。";
+      return "请填写完整的位置，例如 C:\Program Files\…";
     case "claudeMinVersion":
-      return "版本格式应为 x.y.z。";
+      return "版本号的格式像 2.1.0 这样。";
     case "hookPort":
-      return "端口必须是 1 到 65535 的整数。";
+      return "端口号要填 1 到 65535 之间的整数。";
     case "hiddenTerminal":
-      return "取值必须是布尔值或留空。";
+    case "idleCloseTerminal":
+      return "请选择开或关。";
     default:
       return "设置值无效。";
   }
@@ -305,6 +306,7 @@ export function withRuntimeDefaults(
     hookPort: values?.hookPort ?? null,
     nativeMcpHttpsPort: values?.nativeMcpHttpsPort ?? null,
     hiddenTerminal: values?.hiddenTerminal ?? null,
+    idleCloseTerminal: values?.idleCloseTerminal ?? null,
   };
 }
 
@@ -324,7 +326,8 @@ export function displaySettingValue(
   value: RuntimeSettings[RuntimeSettingField] | undefined,
 ): string {
   if (value === null || value === undefined) return "未设置";
-  if (field === "hiddenTerminal") return value ? "隐藏终端" : "受管可见终端";
+  if (field === "hiddenTerminal") return value ? "隐藏" : "显示";
+  if (field === "idleCloseTerminal") return value ? "开启" : "关闭";
   return String(value);
 }
 
@@ -353,8 +356,10 @@ export function buildSettingsRows(
   });
 }
 
+const SAVE_FAILED = "保存没成功，请点「刷新」后再试一次。";
+
 export function staleRevisionNotice(): string {
-  return "设置已在其他客户端更新。请刷新后重试，当前草稿不会覆盖新保存的值。";
+  return "设置刚在别处改过了，请点「刷新」后再改，这次的修改不会覆盖它。";
 }
 
 export type SettingsSaveOutcome =
@@ -375,19 +380,19 @@ export function describeSaveResult(result: SettingsWriteResult): SettingsSaveOut
         kind: "saved",
         revision: result.revision,
         values: parsed.values,
-        message: "设置已保存为待应用。维护窗口应用后才会影响受管会话。",
+        message: "已保存。新开或重启终端时生效。",
       };
     }
     return {
       kind: "invalid",
-      message: "宿主返回的设置值无法识别。",
+      message: "保存结果读不懂，请点「刷新」看看现在的设置。",
       issues: parsed.issues,
     };
   }
   if (result.status === "conflict") {
     return { kind: "conflict", message: staleRevisionNotice(), requiresReload: true };
   }
-  return { kind: "invalid", message: result.error, issues: [] };
+  return { kind: "invalid", message: SAVE_FAILED, issues: [] };
 }
 
 export async function saveRuntimeSettings(
@@ -397,18 +402,14 @@ export async function saveRuntimeSettings(
 ): Promise<SettingsSaveOutcome> {
   const parsed = safeParseRuntimeSettings(draft);
   if (!parsed.ok) {
-    return { kind: "invalid", message: "请先修正表单中的错误。", issues: parsed.issues };
+    return { kind: "invalid", message: "有几项填得不对，请先改好。", issues: parsed.issues };
   }
   try {
     return describeSaveResult(
       await rpc.write({ revision, values: parsed.values }),
     );
-  } catch (error) {
-    return {
-      kind: "invalid",
-      message: error instanceof Error ? error.message : String(error),
-      issues: [],
-    };
+  } catch {
+    return { kind: "invalid", message: SAVE_FAILED, issues: [] };
   }
 }
 
@@ -418,11 +419,7 @@ export async function resetRuntimeSettings(
 ): Promise<SettingsSaveOutcome> {
   try {
     return describeSaveResult(await rpc.reset({ revision }));
-  } catch (error) {
-    return {
-      kind: "invalid",
-      message: error instanceof Error ? error.message : String(error),
-      issues: [],
-    };
+  } catch {
+    return { kind: "invalid", message: SAVE_FAILED, issues: [] };
   }
 }
