@@ -34,7 +34,7 @@
     "hook/notify.mjs": "ec3916d12fbe8446408cd177116868ef2776a336",
     "hook/register.mjs": "c2300a6b6570b16b2dcabc101b3df69b665568b7",
     "index.client.tsx": "9bc361e9d52d0c01a10816966d0aaae821e03c9c",
-    "index.server.ts": "a2f17f681efb3cddee364c8d095982152f6e78bf",
+    "index.server.ts": "040475acf51bf2cd3b2a3f0e3b9a94c0fe03f175",
     "interaction.mjs": "8eae87062e69d70fac04a14a323ae77e40458a68",
     "interactions.mjs": "99bbd27616f2afb178c45ff396b75644d9c9f18e",
     "launch-budgets.mjs": "27915e4930eb4877b7b11c9448960c185086cd95",

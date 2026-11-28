@@ -226,7 +226,7 @@ export default function contribute(server) {
         capabilities: negotiateProviderCapabilities(request.capabilities,
           ['prompt.message','prompt.command','prompt.image','prompt.steer','session.configure','session.persistence','permission','session.can_stop_runtime','session.archive']),
         onEvent(listener:(event:ProviderEvent)=>void) {listeners.add(listener); return () => listeners.delete(listener);},
-        async send(input:ProviderInput) {
+        async send(input:ProviderInput):Promise<void> {
           if(closed||stopping)throw Error('Provider closed');
           if(input.type==='session.can_stop_runtime'){
             const session=sessions.get(input.sessionId);
