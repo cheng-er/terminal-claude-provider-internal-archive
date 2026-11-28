@@ -10,7 +10,7 @@ import {describeProjection,rollbackProjectionIO} from './rollback-projection.mjs
 import {getReviewedVersion,listReviewedVersions,resolveReviewedHost,readInstallIdentity} from './reviewed-paseo.mjs';
 export {withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
-export const CANDIDATE_FILE_COUNT=637;
+export const CANDIDATE_FILE_COUNT=638;
 const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
 const httpEvents=['MessageDisplay','Stop','StopFailure'];
 const requiredPaths=['home','source','state','registry','install','backup','evidence','privateRoot','paseoInstallRoot','oldRuntime','settings','config','legacyManifest','reviewedCli','nodePath','claudePath'];
