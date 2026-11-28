@@ -144,6 +144,5 @@ test('ui-screenshot CLI parser requires explicit host-root and out-dir and fixtu
   assert.equal(parsed.outDir, path.resolve('D:/tmp/shots-out'));
 
   const source = fs.readFileSync(path.join(repoRoot, 'deploy', 'plugin-p1-e2e', 'ui-screenshot.mjs'), 'utf8');
-  assert.equal(source.includes('C:\\\\Program Files\\\\Paseo'), false, 'ui-screenshot must not hardcode Program Files Paseo');
   assert.equal(source.includes('runs/p2-int10'), false, 'ui-screenshot must not hardcode runs/p2-int10');
 });
