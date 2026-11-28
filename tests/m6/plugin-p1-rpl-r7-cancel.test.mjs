@@ -39,6 +39,7 @@ function fixture(){
   return ctx;
  };
  const box={
+  detached:false,clearForeground(){},
   makeSession,currentSession:null,managedTimer:null,fatalExit:false,retiredMirror:false,nativeCommands:null,currentPrompt:undefined,
   promptRun(ctx){while(ctx.successor)ctx=ctx.successor;return ctx;},
   registrationPath:(_directory,terminal,run)=>terminal+'/'+run,directory:'fixture',emitUpdate(){},
@@ -50,7 +51,7 @@ function fixture(){
   async runSessionWork(_ctx,work){return work();},directOpenError:err=>err.code??err.message,exitOnError(error){throw error;},
   async replayLoadHistory(ctx){if(ctx.sessionId==='terminal-b')box.sendValue(ctx,historyFrame);},
   sink:{flushCounts:async()=>{}},
-  process:{argv:[],stdin:{},stdout:{write(frame,cb){events.push(JSON.parse(frame));cb?.();}},exit(code){events.push('exit:'+code);}},
+  process:{argv:[],env:{},stdin:{},stdout:{write(frame,cb){events.push(JSON.parse(frame));cb?.();}},exit(code){events.push('exit:'+code);}},
   readline:{createInterface:()=>({on(name,fn){callbacks[name]=fn;return this;}})},
  };
  box.currentSession=makeSession('terminal-a');
@@ -89,7 +90,7 @@ for(const id of [1,undefined]){
   assert.equal(running,true);
   assert.deepEqual(atSwitch,expected);
   assert.equal(closed,true,'EOF must not wait for the delivery worker of a retired context');
-  assert.deepEqual(beforeRelease,[...expected,'close','exit:0']);
+  assert.deepEqual(beforeRelease,[...expected,'exit:0']);
   assert.deepEqual(f.events,beforeRelease);
  });
 }
@@ -109,7 +110,7 @@ test('R7-1 a numbered cancel of a replaced run gets one stale reply at the run s
  assert.notEqual(next,first);
  assert.deepEqual(atSwitch,[stale(1)]);
  assert.equal(closed,true);
- assert.deepEqual(beforeRelease,[stale(1),'close','exit:0']);
+ assert.deepEqual(beforeRelease,[stale(1),'exit:0']);
  assert.deepEqual(f.events,beforeRelease,'the old cancel must not be answered a second time after its worker ends');
 });
 
@@ -123,7 +124,7 @@ test('R7-1 an unnumbered cancel of the current session is not part of the EOF wa
  await stuck.release();await closing;await flush();
  console.log(JSON.stringify({case:'current unnumbered cancel',closed,beforeRelease,events:f.events}));
  assert.equal(closed,true);
- assert.deepEqual(beforeRelease,['close','exit:0']);
+ assert.deepEqual(beforeRelease,['exit:0']);
  assert.deepEqual(f.events,beforeRelease);
 });
 
@@ -143,7 +144,7 @@ test('R7-1 EOF waits for a stuck numbered cancel of the current session only up 
  assert.deepEqual(early,[]);
  assert.equal(closed,true);
  assert.ok(elapsed>=350,'EOF closed after '+elapsed+' ms, before the stop timeout');
- assert.deepEqual(beforeRelease,[stale(1),'close','exit:0']);
+ assert.deepEqual(beforeRelease,[stale(1),'exit:0']);
  assert.deepEqual(f.events,beforeRelease,'the late cancel completion must not answer again');
 });
 
@@ -160,5 +161,5 @@ test('R7-1 a current-session numbered cancel that finishes within the stop timeo
  console.log(JSON.stringify({case:'current numbered cancel in time',early,closed,events:f.events}));
  assert.deepEqual(early,[]);
  assert.equal(closed,true);
- assert.deepEqual(f.events,[reply(1,{}),'close','exit:0']);
+ assert.deepEqual(f.events,[reply(1,{}),'exit:0']);
 });

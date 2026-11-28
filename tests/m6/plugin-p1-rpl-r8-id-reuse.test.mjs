@@ -39,6 +39,7 @@ function fixture(){
   return ctx;
  };
  const box={
+  detached:false,clearForeground(){},
   makeSession,currentSession:null,managedTimer:null,fatalExit:false,retiredMirror:false,nativeCommands:null,currentPrompt:undefined,
   promptRun(ctx){while(ctx.successor)ctx=ctx.successor;return ctx;},
   registrationPath:(_directory,terminal,run)=>terminal+'/'+run,directory:'fixture',emitUpdate(){},
@@ -50,7 +51,7 @@ function fixture(){
   async runSessionWork(_ctx,work){return work();},directOpenError:err=>err.code??err.message,exitOnError(error){throw error;},
   async replayLoadHistory(ctx){if(ctx.sessionId==='terminal-b')box.sendValue(ctx,historyFrame);},
   sink:{flushCounts:async()=>{}},
-  process:{argv:[],stdin:{},stdout:{write(frame,cb){events.push(JSON.parse(frame));cb?.();}},exit(code){events.push('exit:'+code);}},
+  process:{argv:[],env:{},stdin:{},stdout:{write(frame,cb){events.push(JSON.parse(frame));cb?.();}},exit(code){events.push('exit:'+code);}},
   readline:{createInterface:()=>({on(name,fn){callbacks[name]=fn;return this;}})},
  };
  box.currentSession=makeSession('terminal-a');

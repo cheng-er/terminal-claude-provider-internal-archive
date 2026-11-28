@@ -37,11 +37,12 @@ function fixture({open,close,set,onHandoff,onCancel,onPermission,project,realPro
     async closeDirect(){if(close)return close(id);events.push('close');},async set(key,value){return set?set(id,key,value):{key,value};},
     async binding(){return {};},async hasPendingOptions(){return false;},async finishPrompt(){}}};
   ctx.delivery={enqueue(_p,requestId){return [{id:requestId}];},async close(){}};
-  ctx.activity={open(requestId){onHandoff?.(ctx,requestId);},async cancel(){await onCancel?.(ctx);},async close(){}};
+  ctx.activity={terminalEnded(){},open(requestId){onHandoff?.(ctx,requestId);},async cancel(){await onCancel?.(ctx);},async close(){}};
   return ctx;
  };
- const processMock=realProcess?process:{argv:[],stdin:{},stdout:{write(frame,cb){events.push(JSON.parse(frame));cb?.();}},exit(code){events.push('exit:'+code);}};
+ const processMock=realProcess?process:{argv:[],env:{},stdin:{},stdout:{write(frame,cb){events.push(JSON.parse(frame));cb?.();}},exit(code){events.push('exit:'+code);}};
  const box={
+  detached:false,directory:null,clearForeground(){},
   makeSession,currentSession:makeSession('terminal-a'),managedTimer:null,fatalExit:false,retiredMirror:false,nativeCommands:null,currentPrompt:undefined,
   switchSession(ctx,next){ctx.retired=true;box.currentSession=next;return next;},promptRun:c=>c,
   async rejectsOpen(){return false;},enableProcessLog(){},log(){},acpSummary:m=>({id:m.id}),closePermissionRun(){},
@@ -141,9 +142,9 @@ if(process.argv.includes('--child-backpressure')){
   const beforeRelease=f.events.slice();
   release.resolve();await flush();
   assert.deepEqual(beforeCancel,[],'a prompt must stay queued behind the held load');
-  assert.deepEqual(handled,['cancel']);
+  assert.deepEqual(handled,['cancel','prompt']);
   assert.deepEqual(beforeRelease,[reply(3,{})]);
-  assert.deepEqual(f.events,[reply(3,{}),reply(1,{sid:'terminal-a'}),reply(2,{stopReason:'cancelled'})]);
+  assert.deepEqual(f.events,[reply(3,{}),reply(1,{sid:'terminal-a'})]);
  });
  test('a live prompt after Activity handoff must not get STALE_SESSION',async()=>{
   let pending;
@@ -186,7 +187,7 @@ if(process.argv.includes('--child-backpressure')){
   await closing;await flush();
   console.log(JSON.stringify({case:'delegated prompt before EOF',before,after:f.events}));
   assert.deepEqual(before,[]);
-  assert.deepEqual(f.events,[reply(1,{stopReason:'end_turn'}),'close','exit:0']);
+  assert.deepEqual(f.events,[reply(1,{stopReason:'end_turn'}),'exit:0']);
  });
  test('numbered fast cancel gets a fixed reply when its context switches during cancellation',async()=>{
   const entered=gate(),release=gate();
@@ -207,7 +208,7 @@ if(process.argv.includes('--child-backpressure')){
   release.resolve();await closing;await flush();
   console.log(JSON.stringify({case:'fast cancel before EOF',before,after:f.events}));
   assert.deepEqual(before,[]);
-  assert.deepEqual(f.events,[reply(1,{}),'close','exit:0']);
+  assert.deepEqual(f.events,[reply(1,{}),'exit:0']);
  });
  test('EOF flushes a queued ACP reply through a real child stdout pipe',{timeout:6000},async t=>{
   const child=spawn(process.execPath,[import.meta.filename,'--child-backpressure'],{

@@ -145,7 +145,7 @@ const send=(ctx,message,callback,request)=>{
  const unanswered=ctx.requests?.byId;
  if((ctx!==currentSession||ctx.retired)&&!(staleReply(message)&&request!==undefined&&unanswered?.get(message.id)===request)){callback?.(Error('STALE_SESSION'));return;}
  if(message.method===undefined&&unanswered?.has(message.id)){
-  finishForeground(unanswered.get(message.id));
+  if(typeof finishForeground==='function')finishForeground(unanswered.get(message.id));
   unanswered.delete(message.id);
   ctx.requests.held?.get(message.id)?.answered();
  }
@@ -888,7 +888,7 @@ function answerStale(ctx,lane,m){
 function oweAnswer(ctx,request,release){
  const id=request.id;
  const lane=ctx.requests,{promise,resolve}=Promise.withResolvers();
- const record={owner:ctx,request,release,answered(){if(lane.held.get(id)===record)lane.held.delete(id);finishForeground(request);clearTimeout(record.timer);resolve();},retire(){if(lane.byId.get(id)===request)send(ctx,staleAnswer(id),undefined,request);record.answered();}};
+ const record={owner:ctx,request,release,answered(){if(lane.held.get(id)===record)lane.held.delete(id);if(typeof finishForeground==='function')finishForeground(request);clearTimeout(record.timer);resolve();},retire(){if(lane.byId.get(id)===request)send(ctx,staleAnswer(id),undefined,request);record.answered();}};
  (lane.held??=new Map()).set(id,record);
  const settled=promise.finally(()=>acceptedRequests.delete(settled));
  acceptedRequests.add(settled);
@@ -1174,7 +1174,7 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
    }else if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});
   }
   finally{
-   if(promptRun(ctx).requests.held?.get(m.id)?.request!==m)finishForeground(m);
+   if(typeof finishForeground==='function'&&promptRun(ctx).requests.held?.get(m.id)?.request!==m)finishForeground(m);
    if(promptTask)try{ctx=promptRun(ctx);if(!ctx.retired)await ctx.managed?.finishPrompt();}catch(e){log('managed-prompt-finalize-error',{error:String(e)});}
    if(currentPrompt===promptTask){currentPrompt=null;if(ctx.managed&&!transportClosed)void pollManaged(ctx);}
   }

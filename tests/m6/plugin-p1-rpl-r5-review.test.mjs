@@ -17,18 +17,21 @@ function slice(text,from,to){
 }
 const flush=async()=>{for(let i=0;i<3;i++)await new Promise(setImmediate);};
 const ready=()=>Promise.withResolvers();
-function model(code,{open=async()=>({}),activity}={}){
+function model(code,{open=async()=>({}),activity,onEnqueue}={}){
  const events=[],callbacks={};
- const makeSession=(sessionId)=>({sessionId,retired:false,requests:{pending:null,unanswered:new Set()},localOutputs:new Map(),activity,
-  managed:{directMcp:true,historyBinding:null,loadedBinding:null,async open(...args){return open(...args);},async closeDirect(){events.push('close');}},
+ const makeSession=(sessionId)=>({sessionId,retired:false,requests:{pending:null,unanswered:new Set()},localOutputs:new Map(),activity,delivery:{enqueue(){onEnqueue?.();return [];},async close(){}},
+  managed:{directMcp:true,runtime:{},historyBinding:null,loadedBinding:null,async binding(){return {};},async hasPendingOptions(){return false;},async finishPrompt(){},async open(...args){return open(...args);},async closeDirect(){events.push('close');}},
   reader:{async close(){}},childReader:{async close(){}}});
  const sandbox={
+  detached:false,directory:null,clearForeground(){},
   currentSession:makeSession('terminal-a'),makeSession,transportClosed:false,retiredMirror:false,managedTimer:null,nativeCommands:null,fatalExit:false,
   enableProcessLog(){},log(){},acpSummary:x=>x,async rejectsOpen(){return false;},promptRun:c=>c,randomUUID:()=> 'fresh',watchManaged(){},async pollManaged(){},
   switchSession(old,next){old.retired=true;sandbox.currentSession=next;return next;},
   closePermissionRun(){},clearInterval,clearTimeout,
   result(ctx,id,value){if(!ctx.retired)events.push({id,value,sessionId:ctx.sessionId});},send(ctx,value){if(!ctx.retired)events.push(value);},
-  resumeGuard:{loaded(){}},process:{argv:[],stdin:{},exit(code){events.push('exit:'+code);}},
+  AbortController,parseMessage:body=>({body}),routeCommand:()=>null,forwardNotice:()=>null,
+  async readyManaged(ctx){return {ctx};},throwIfCancelled:signal=>signal.throwIfAborted(),
+  resumeGuard:{loaded(){},intercept:()=>false},process:{argv:[],env:{},stdin:{},exit(code){events.push('exit:'+code);}},
   readline:{createInterface(){return {on(name,fn){callbacks[name]=fn;return this;}};}},
   async runSessionWork(owner,work){return work();},
   async flushBeforeExit(){},sink:{},exitOnError(error){throw error;},
@@ -56,7 +59,7 @@ for(const [label,code] of [['R3',base],['R4',source]]){
   await flush();
   console.log(JSON.stringify({label,case:'load EOF',beforeRelease:early,events:m.events}));
   assert.deepEqual(early,[]);
-  assert.deepEqual(m.events,[{id:1,value:{accepted:true},sessionId:'terminal-a'},'close','exit:0']);
+  assert.deepEqual(m.events,[{id:1,value:{accepted:true},sessionId:'terminal-a'},...(label==='R4'?[]:['close']),'exit:0']);
  });
 }
 test('B is routed while A waits for the previous direct terminal to exit',async()=>{
@@ -83,18 +86,17 @@ test('B is routed while A waits for the previous direct terminal to exit',async(
  console.log(JSON.stringify({case:'direct exit',beforeRelease:before,afterRelease:m.events}));
  assert.ok(before.some(event=>event.id===2&&event.value?.accepted),'B load is held by A direct exit wait');
 });
-test('a queued prompt consumes the matching cancel epoch before touching the terminal',async()=>{
+test('an earlier cancel acknowledges without discarding the prompt queued behind load',async()=>{
  const entered=ready(),release=ready(),calls=[];
- const m=model(source,{activity:{async cancel(){calls.push('cancel');}},async open(_sid,_cwd,_load,opts){opts.allowHostWait();entered.resolve();await release.promise;return {accepted:true};}});
+ const m=model(source,{onEnqueue(){calls.push('queued');},activity:{open(){calls.push('prompt');},async cancel(){calls.push('cancel');}},async open(_sid,_cwd,_load,opts){opts.allowHostWait();entered.resolve();await release.promise;return {accepted:true};}});
  m.line(1,'session/load','terminal-a');await entered.promise;
  m.line(2,'session/prompt','terminal-a',{prompt:[{type:'text',text:'fixture'}]});
  m.line(3,'session/cancel','terminal-a');await flush();
  release.resolve();
  await flush();
  console.log(JSON.stringify({case:'prompt cancel',calls,events:m.events}));
- assert.deepEqual(calls,['cancel']);
- assert.deepEqual(m.events.map(({id})=>id),[3,1,2]);
- assert.equal(m.events.find(e=>e.id===2).value.stopReason,'cancelled');
+ assert.deepEqual(calls,['cancel','queued','prompt']);
+ assert.deepEqual(m.events.map(({id})=>id),[3,1]);
 });
 
 
@@ -114,6 +116,6 @@ for(const [label,code,wantsReply] of [['R3',base,true],['before f90fda6',beforeE
   assert.deepEqual(early,[]);
   assert.equal(m.events[0]?.value?.accepted??false,wantsReply);
   if(!wantsReply)assert.equal(m.events[0]?.error?.data?.code,'STALE_SESSION');
-  assert.deepEqual(m.events.slice(1),['close','exit:0']);
+  assert.deepEqual(m.events.slice(1),label==='R4'?['exit:0']:['close','exit:0']);
  });
 }

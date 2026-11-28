@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import {noticeUpdate} from '../../stage/terminal-chat/server/notice-transformer.mjs';
 
 const read=file=>fs.readFileSync(new URL('../../stage/terminal-chat/'+file,import.meta.url),'utf8').replaceAll('\r\n','\n');
 const source=read('bridge.mjs'),managedSource=read('managed-bridge.mjs');
@@ -23,24 +24,27 @@ const gate=()=>Promise.withResolvers();
 const stale=id=>({jsonrpc:'2.0',id,error:{code:-32603,message:'STALE_SESSION',data:{code:'STALE_SESSION'}}});
 const reply=(id,value)=>({jsonrpc:'2.0',id,result:value});
 
-function model({open=async()=>({accepted:true}),closeDirect,rejectsOpen=async()=>false,activity}={}){
+function model({open=async()=>({accepted:true}),closeDirect,rejectsOpen=async()=>false,activity,onEnqueue}={}){
  const events=[],callbacks={};
  const makeSession=sessionId=>{
-  const ctx={sessionId,retired:false,requests:{pending:null,unanswered:new Set()},localOutputs:new Map(),activity,reader:{async close(){}},childReader:{async close(){}}};
-  ctx.managed={directMcp:true,historyBinding:null,loadedBinding:null,
-   open,
+  const ctx={sessionId,retired:false,requests:{pending:null,unanswered:new Set()},localOutputs:new Map(),activity,delivery:{enqueue(){onEnqueue?.();return [];},async close(){}},reader:{async close(){}},childReader:{async close(){}}};
+  ctx.managed={directMcp:true,runtime:{},historyBinding:null,loadedBinding:null,
+   async binding(){return {};},async hasPendingOptions(){return false;},async finishPrompt(){},open,
    closeDirect:async()=>{if(closeDirect&&!ctx.retired&&sandbox.currentSession===ctx&&!sandbox.eof)return closeDirect(sessionId);events.push('close');}};
   return ctx;
  };
  const sandbox={
+  detached:false,directory:null,clearForeground(){},
   makeSession,currentSession:makeSession('terminal-a'),retiredMirror:false,managedTimer:null,nativeCommands:null,fatalExit:false,eof:false,
   enableProcessLog(){},log(){},acpSummary:value=>value,acpFrame:value=>JSON.stringify(value),rejectsOpen,randomUUID:()=> 'fresh',
   watchManaged(){},async pollManaged(){},promptRun(ctx){while(ctx.successor)ctx=ctx.successor;return ctx;},
   switchSession(old,next){old.retired=true;sandbox.currentSession=next;return next;},
-  closePermissionRun(){},clearInterval,clearTimeout,resumeGuard:{loaded(){}},announceMcpWait(){},replayLoadHistory:async()=>{},
+  closePermissionRun(){},clearInterval,clearTimeout,AbortController,parseMessage:body=>({body}),routeCommand:()=>null,forwardNotice:()=>null,
+  async readyManaged(ctx){return {ctx};},throwIfCancelled:signal=>signal.throwIfAborted(),
+  resumeGuard:{loaded(){},intercept:()=>false},announceMcpWait(){},replayLoadHistory:async()=>{},
   directOpenError:error=>error.code??error.message,async runSessionWork(_owner,work){return work();},async flushBeforeExit(){},sink:{},
   exitOnError(error){throw error;},
-  process:{argv:[],stdin:{},stdout:{write(frame,callback){events.push(JSON.parse(frame));callback?.();}},exit(code){events.push('exit:'+code);}},
+  process:{argv:[],env:{},stdin:{},stdout:{write(frame,callback){events.push(JSON.parse(frame));callback?.();}},exit(code){events.push('exit:'+code);}},
   readline:{createInterface(){return {on(name,fn){callbacks[name]=fn;return this;}};}},
  };
  vm.runInNewContext(writer+'\nconst result=(ctx,id,value)=>send(ctx,{jsonrpc:\'2.0\',id,result:value});\n'+scheduler,sandbox);
@@ -131,7 +135,7 @@ test('R5-4 stdin EOF waits for a load that released the queue before closing and
  assert.equal(beforeRelease.filter(event=>event==='close').length,0);
  assert.equal(beforeRelease.filter(event=>String(event).startsWith('exit:')).length,0);
  assert.deepEqual(beforeRelease,[]);
- assert.deepEqual(m.events,[reply(1,{accepted:true}),'close','exit:0']);
+ assert.deepEqual(m.events,[reply(1,{accepted:true}),'exit:0']);
 });
 
 test('R5-5 stdin EOF answers queued and per-session requests, including stale ones, before closing',async()=>{
@@ -156,12 +160,12 @@ test('R5-5 stdin EOF answers queued and per-session requests, including stale on
  console.log(JSON.stringify({atEof,afterRoute,events:m.events}));
  assert.deepEqual(atEof,[]);
  assert.deepEqual(afterRoute,[reply(3,{sid:'terminal-b'})]);
- assert.deepEqual(m.events,[reply(3,{sid:'terminal-b'}),stale(1),stale(2),'close','exit:0']);
+ assert.deepEqual(m.events,[reply(3,{sid:'terminal-b'}),stale(1),stale(2),'exit:0']);
 });
 
-test('R5-6 same-session cancel is acknowledged first, then the held load, then the queued prompt as cancelled',async()=>{
+test('R5-6 same-session cancel is acknowledged first, then the held load, then the queued prompt reaches Activity',async()=>{
  const entered=gate(),release=gate(),calls=[];
- const m=model({activity:{async cancel(){calls.push('cancel');}},async open(_sid,_cwd,_load,{allowHostWait}){allowHostWait();entered.resolve();await release.promise;return {accepted:true};}});
+ const m=model({onEnqueue(){calls.push('queued');},activity:{open(){calls.push('prompt');},async cancel(){calls.push('cancel');}},async open(_sid,_cwd,_load,{allowHostWait}){allowHostWait();entered.resolve();await release.promise;return {accepted:true};}});
  m.line(1,'session/load','terminal-a');
  await entered.promise;
  m.line(2,'session/prompt','terminal-a',{prompt:[{type:'text',text:'fixture'}]});
@@ -172,8 +176,8 @@ test('R5-6 same-session cancel is acknowledged first, then the held load, then t
  await flush();
  console.log(JSON.stringify({beforeRelease,events:m.events,calls}));
  assert.deepEqual(beforeRelease,[reply(3,{})]);
- assert.deepEqual(calls,['cancel']);
- assert.deepEqual(m.events,[reply(3,{}),reply(1,{accepted:true}),reply(2,{stopReason:'cancelled'})]);
+ assert.deepEqual(calls,['cancel','queued','prompt']);
+ assert.deepEqual(m.events,[reply(3,{}),reply(1,{accepted:true})]);
 });
 
 test('R5 writer admits only one fixed stale reply for an unanswered request of a retired context',async()=>{
@@ -182,7 +186,7 @@ test('R5 writer admits only one fixed stale reply for an unanswered request of a
  const lane={pending:null,byId:new Map([[7,request],[8,{id:8}]])};
  const active={sessionId:'B',retired:false,requests:{pending:null,byId:new Map([[9,{id:9}]])}};
  const retired={sessionId:'A',retired:true,requests:lane};
- const sandbox={currentSession:active,active,retired,request,stale,assert,writes,acpFrame:JSON.stringify,log(){},acpSummary:value=>value,
+ const sandbox={currentSession:active,active,retired,request,stale,assert,writes,noticeUpdate,acpFrame:JSON.stringify,log(){},acpSummary:value=>value,
   process:{stdout:{write(value,callback){writes.push(JSON.parse(value));callback?.();}}}};
  const late=vm.runInNewContext(writer+`
   send(retired,{jsonrpc:'2.0',id:7,result:{}});
@@ -194,7 +198,7 @@ test('R5 writer admits only one fixed stale reply for an unanswered request of a
   send(retired,stale(7),undefined,request);
   send(retired,stale(9));
   send(active,{jsonrpc:'2.0',id:9,result:{}});
-  displayNotice(retired,'old','OLD');
+  displayNotice(retired,'old','info','OLD');
  `,sandbox);
  await assert.rejects(late,/STALE_SESSION/);
  assert.deepEqual(writes,[stale(7),{jsonrpc:'2.0',id:9,result:{}}]);

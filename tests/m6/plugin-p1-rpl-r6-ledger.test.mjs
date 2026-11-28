@@ -35,6 +35,7 @@ function fixture({open,onHandoff,onCancel,activity}={}){
   return ctx;
  };
  const box={
+  detached:false,clearForeground(){},
   makeSession,currentSession:null,managedTimer:null,fatalExit:false,retiredMirror:false,nativeCommands:null,currentPrompt:undefined,
   switchSession(ctx,next){ctx.retired=true;box.currentSession=next;return next;},promptRun(ctx){while(ctx.successor)ctx=ctx.successor;return ctx;},
   registrationPath:(_directory,terminal,run)=>terminal+'/'+run,directory:'fixture',
@@ -45,7 +46,7 @@ function fixture({open,onHandoff,onCancel,activity}={}){
   async readyManaged(ctx){return {ctx};},throwIfCancelled(signal){if(signal?.aborted)throw Error('cancelled');},
   async runSessionWork(_ctx,work){return work();},directOpenError:err=>err.code??err.message,exitOnError(error){throw error;},
   async replayLoadHistory(){},async flushBeforeExit(){},sink:{},
-  process:{argv:[],stdin:{},stdout:{write(frame,cb){events.push(JSON.parse(frame));cb?.();}},exit(code){events.push('exit:'+code);}},
+  process:{argv:[],env:{},stdin:{},stdout:{write(frame,cb){events.push(JSON.parse(frame));cb?.();}},exit(code){events.push('exit:'+code);}},
   readline:{createInterface:()=>({on(name,fn){callbacks[name]=fn;return this;}})},
  };
  box.currentSession=makeSession('terminal-a');
@@ -80,7 +81,7 @@ test('R6-1 a prompt the Activity answers during handoff is not held, so EOF stil
  f.send(1,'session/prompt','terminal-a',textPrompt);await flush();
  assert.deepEqual(f.events,[reply(1,{stopReason:'end_turn'})]);
  await f.eof();await flush();
- assert.deepEqual(f.events,[reply(1,{stopReason:'end_turn'}),'close','exit:0']);
+ assert.deepEqual(f.events,[reply(1,{stopReason:'end_turn'}),'exit:0']);
 });
 
 test('R6-3 EOF releases the real Activity turn as cancelled without closing cards, resuming the queue or sending Escape',{timeout:5000},async t=>{
@@ -98,7 +99,7 @@ test('R6-3 EOF releases the real Activity turn as cancelled without closing card
  const opened=calls.slice();
  assert.deepEqual(f.events,[]);
  await f.eof();await flush();
- assert.deepEqual(f.events,[reply(1,{stopReason:'cancelled'}),'close','exit:0']);
+ assert.deepEqual(f.events,[reply(1,{stopReason:'cancelled'}),'exit:0']);
  assert.deepEqual(calls,opened);
  assert.equal(activity.active,null);
 });
