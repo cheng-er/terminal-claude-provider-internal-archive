@@ -945,3 +945,259 @@ test('R3c hung post-Esc inspect exits at 1500ms cutoff and lets late Stop hook c
   assert.deepEqual(h.writes.map(w => w.data), ['\x1b']);
   assert.deepEqual(h.results.map(r => [r.id, r.stopReason]), [['turn-r3c', 'end_turn']]);
 });
+
+function makeHandoffHarness(t) {
+  let enter, release;
+  const entered = new Promise(r => { enter = r; });
+  const gate = new Promise(r => { release = r; });
+  const h = makeHarness(t, {
+    initialLines: frameSingleLine('上一轮'),
+    echoOverride: async ({lines}) => {
+      enter();
+      await gate;
+      return {lines};
+    },
+    onWrite: (data, {setLines}) => {
+      if (data === '\x15') setLines(frameEmpty(true));
+      else if (data === paste('下一轮尚未提交')) setLines(frameSingleLine('下一轮尚未提交'));
+    },
+  });
+  h.seedDeliveredTurn('old', '上一轮');
+  const oldStop = h.activity.cancel();
+  const openNew = (turnId = 'new', text = '下一轮尚未提交') => {
+    const entries = h.queue.enqueue({prompt: [{type: 'text', text}], messageId: turnId}, turnId);
+    h.activity.open(turnId, entries);
+    return entries[0];
+  };
+  return {h, oldStop, openNew, entered, release};
+}
+
+test('N1 cancel after new turn opens during old clear stops new turn before paste and CR', async t => {
+  const {h, oldStop, openNew, entered, release} = makeHandoffHarness(t);
+  await entered;
+  const entry = openNew();
+  const newStop = h.activity.cancel();
+  const pausedDuringOldClear = h.queue.paused;
+  release();
+  await Promise.all([oldStop, newStop]);
+  await h.queue.step();
+
+  assert.equal(pausedDuringOldClear, true);
+  assert.deepEqual(h.results.map(r => [r.id, r.stopReason]), [['old', 'cancelled'], ['new', 'cancelled']]);
+  assert.equal(entry.state, 'cancelled');
+  assert.deepEqual(h.writes.map(w => w.data), ['\x15']);
+  assert.equal(h.activity.active, null);
+  assert.equal(h.queue.paused, false);
+});
+
+test('N2 late interruption record during old clear does not cancel newly opened unwritten turn', async t => {
+  const {h, oldStop, openNew, entered, release} = makeHandoffHarness(t);
+  await entered;
+  const entry = openNew();
+  h.activity.record({type: 'user', message: {content: '[Request interrupted by user]'}});
+  const during = {
+    results: h.results.map(r => [r.id, r.stopReason]),
+    active: h.activity.active?.id,
+    paused: h.queue.paused,
+    closes: h.getCloseCardsCalls(),
+    entryState: entry.state,
+  };
+  release();
+  await oldStop;
+  await h.queue.step();
+
+  assert.deepEqual(during, {
+    results: [['old', 'cancelled']],
+    active: 'new',
+    paused: true,
+    closes: 1,
+    entryState: 'queued',
+  });
+  assert.deepEqual(h.writes.map(w => w.data), ['\x15', paste('下一轮尚未提交'), '\r']);
+  assert.equal(entry.state, 'verifying');
+  assert.equal(h.activity.active?.id, 'new');
+});
+
+test('N2b late Stop and StopFailure hooks during old clear do not poison newly opened unwritten turn', async t => {
+  {
+    const {h, oldStop, openNew, entered, release} = makeHandoffHarness(t);
+    await entered;
+    const entry = openNew('new-stop', '下一轮尚未提交');
+    h.activity.hook({hook_event_name: 'Stop'});
+    assert.equal(h.activity.active?.pendingTerminalHook, undefined);
+    release();
+    await oldStop;
+    await h.queue.step();
+    entry.state = 'delivered';
+    h.activity.checkDelivery();
+
+    assert.equal(h.activity.active?.id, 'new-stop');
+    assert.deepEqual(h.results.map(r => [r.id, r.stopReason]), [['old', 'cancelled']]);
+    assert.equal(h.failures.length, 0);
+  }
+  {
+    const {h, oldStop, openNew, entered, release} = makeHandoffHarness(t);
+    await entered;
+    const entry = openNew('new-fail', '下一轮尚未提交');
+    h.activity.hook({hook_event_name: 'StopFailure', error: 'stale failure'});
+    assert.equal(h.activity.active?.pendingTerminalHook, undefined);
+    release();
+    await oldStop;
+    await h.queue.step();
+    entry.state = 'delivered';
+    h.activity.checkDelivery();
+
+    assert.equal(h.activity.active?.id, 'new-fail');
+    assert.equal(h.failures.length, 0);
+    h.activity.hook({hook_event_name: 'StopFailure', error: 'real failure'});
+    assert.equal(h.failures.length, 1);
+    assert.equal(h.failures[0].id, 'new-fail');
+    assert.equal(h.failures[0].err.type, 'StopFailure');
+  }
+});
+
+test('T1 fake-clock slow pre-Esc and post-Esc captures honor 2s cancel-to-result deadline', async t => {
+  const starts = [];
+  let escAt;
+  const h = makeHarness(t, {
+    inspectOverride: ({time, lines}) => {
+      if (escAt === undefined) {
+        h.advance(720);
+        const busy = frameBusy();
+        return {...terminalState({lines: busy, present: true}), lines: busy, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+      }
+      starts.push(time - escAt);
+      h.advance(650);
+      return {...terminalState({lines, present: true}), lines, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+    },
+    onWrite: (data, {time, setLines}) => {
+      if (data === '\x1b') {
+        escAt = time;
+        setLines(frameSingleLine('原消息'));
+      } else if (data === '\x15') {
+        setLines(frameEmpty(true));
+      }
+    },
+    stopTimeoutMs: 400,
+  });
+
+  h.seedDeliveredTurn('turn-t1', '原消息');
+  const started = h.now();
+  const code = await h.activity.cancel().catch(e => e.code);
+  const afterCancel = h.results[0]?.time - started;
+
+  assert.equal(code, 'STOP_UNCONFIRMED');
+  assert.ok(!h.results.length || afterCancel <= 2000, 'accepted withdrawal after ' + afterCancel + ' ms');
+  assert.deepEqual(h.results, []);
+  assert.deepEqual(h.writes.map(w => w.data), ['\x1b']);
+});
+
+test('T1-real real-timer slow captures cannot accept withdrawal past 2s from cancel', async t => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let escAt, resultAt;
+  const h = makeHarness(t, {
+    inspectOverride: async ({lines}) => {
+      const afterEsc = escAt !== undefined;
+      await sleep(afterEsc ? 625 : 825);
+      return {...terminalState({lines, present: true}), lines, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+    },
+    onWrite: (data, {setLines}) => {
+      if (data === '\x1b') {
+        escAt = performance.now();
+        setLines(frameSingleLine('原消息'));
+      } else if (data === '\x15') {
+        setLines(frameEmpty(true));
+      }
+    },
+    stopTimeoutMs: 2600,
+  });
+  h.activity.now = () => performance.now();
+  h.activity.pause = sleep;
+  const origResult = h.activity.result;
+  h.activity.result = (...args) => { resultAt = performance.now(); return origResult(...args); };
+
+  h.seedDeliveredTurn('turn-t1-real', '原消息');
+  const start = performance.now();
+  const code = await h.activity.cancel().catch(e => e.code);
+  const afterCancel = resultAt === undefined ? undefined : Math.round(resultAt - start);
+
+  assert.equal(code, 'STOP_UNCONFIRMED');
+  assert.ok(!h.results.length || afterCancel <= 2000, 'accepted withdrawal after ' + afterCancel + ' ms');
+  assert.deepEqual(h.results, []);
+  assert.deepEqual(h.writes.map(w => w.data), ['\x1b']);
+});
+
+test('T1c P1 rejects slow post-Esc capture pairs exceeding 100ms even inside 1500ms window', async t => {
+  let esc = false;
+  const h = makeHarness(t, {
+    inspectOverride: ({lines}) => {
+      if (!esc) {
+        const busy = frameBusy();
+        return {...terminalState({lines: busy, present: true}), lines: busy, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+      }
+      h.advance(150);
+      return {...terminalState({lines, present: true}), lines, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+    },
+    onWrite: (data, {setLines}) => {
+      if (data === '\x1b') {
+        esc = true;
+        setLines(frameSingleLine('原消息'));
+      } else if (data === '\x15') {
+        setLines(frameEmpty(true));
+      }
+    },
+    stopTimeoutMs: 400,
+  });
+
+  h.seedDeliveredTurn('turn-t1c', '原消息');
+  const code = await h.activity.cancel().catch(e => e.code);
+
+  assert.equal(code, 'STOP_UNCONFIRMED');
+  assert.deepEqual(h.results, []);
+  assert.deepEqual(h.writes.map(w => w.data), ['\x1b']);
+});
+
+test('T2 fake-clock P2 rejects idle captures spaced more than 100ms apart', async t => {
+  const starts = [];
+  const h = makeHarness(t, {
+    initialLines: frameEmpty(),
+    inspectOverride: ({time, lines}) => {
+      starts.push(time);
+      h.advance(125);
+      return {...terminalState({lines, present: true}), lines, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+    },
+    stopTimeoutMs: 400,
+  });
+
+  h.seedDeliveredTurn('turn-t2', '原消息');
+  const code = await h.activity.cancel().catch(e => e.code);
+
+  assert.equal(code, 'STOP_UNCONFIRMED');
+  assert.ok(!h.results.length || starts.some((time, i) => i > 0 && time - starts[i - 1] <= 100), 'idle success with no qualifying sample interval');
+  assert.deepEqual(h.results, []);
+  assert.deepEqual(h.writes, []);
+});
+
+test('T2-real real-timer P2 rejects 125ms-spaced idle captures', async t => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const starts = [];
+  const h = makeHarness(t, {
+    initialLines: frameEmpty(),
+    inspectOverride: async ({lines}) => {
+      starts.push(performance.now());
+      await sleep(125);
+      return {...terminalState({lines, present: true}), lines, sessionId: 'session-1', transcriptPath: h.transcriptPath};
+    },
+    stopTimeoutMs: 1200,
+  });
+  h.activity.now = () => performance.now();
+  h.activity.pause = sleep;
+
+  h.seedDeliveredTurn('turn-t2-real', '原消息');
+  const code = await h.activity.cancel().catch(e => e.code);
+
+  assert.equal(code, 'STOP_UNCONFIRMED');
+  assert.ok(!h.results.length || starts.some((time, i) => i > 0 && time - starts[i - 1] <= 100), 'idle success with no qualifying sample interval');
+  assert.deepEqual(h.results, []);
+  assert.deepEqual(h.writes, []);
+});
