@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {copyDeployWithRegistry, fixedRegistryDir, fixture, options as fixtureOptions, ownRoot, repo} from '../../deploy/test-support.mjs';
 import {migrationApply, migrationPreview} from '../../deploy/plugin-migration.mjs';
 import {migrationRollbackApply, migrationRollbackPreview} from '../../deploy/plugin-migration-rollback.mjs';
-import {rollbackJournalFile} from '../../deploy/plugin-migration-rollback-contract.mjs';
+import {ROLLBACK_JOURNAL_KIND, rollbackJournalFile} from '../../deploy/plugin-migration-rollback-contract.mjs';
 import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
 import {resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
 
@@ -323,6 +323,37 @@ test('P3 rollback refuses an action apply when the host changes during its plan'
   assert.ok(reverseJournal.actions.every(row => row.state === 'pending'));
 });
 
+function evidenceTimes(s) {
+  const {mtimeNs, ctimeNs} = fs.statSync(s.evidence, {bigint:true});
+  return {mtimeNs,ctimeNs};
+}
+
+test('P3 completed migration rollback status leaves the evidence directory untouched', async t => {
+  const {root,spec,deps,report,journal,replaceHost} = await setupMigration(t);
+  const steps = report.steps.map(name => ({name, state:'verified', plan:null, journal:null, code:null}));
+  const host = report.inputs.reviewedHost;
+  const forward = encode({version:1, operation:spec.operation, reviewHash:report.reviewHash, reviewedHost:host, status:'applied', steps});
+  fs.writeFileSync(journal, forward);
+  const reverse = {
+    version:1, kind:ROLLBACK_JOURNAL_KIND, operation:spec.operation, status:'rolled-back', actions:[],
+    transactionSha256:sha(forward), reviewHash:'c'.repeat(64),
+    reviewedHost:{version:host.version, paseoExeSha256:host.paseoExe.sha256, appAsarSha256:host.appAsar.sha256}
+  };
+  fs.writeFileSync(rollbackJournalFile(spec), encode(reverse));
+  const before = tree(root), timestamps = evidenceTimes(spec);
+  const status = await migrationRollbackPreview(spec, deps);
+  assert.equal(status.alreadyRolledBack, true);
+  assert.deepEqual(evidenceTimes(spec), timestamps);
+  assert.deepEqual(await migrationRollbackApply(spec,deps,{reviewHash:reverse.reviewHash,stepFactory:()=>{}}), reverse);
+  assert.deepEqual(evidenceTimes(spec), timestamps);
+  assert.deepEqual(tree(root), before);
+  replaceHost();
+  const drifted = tree(root);
+  assert.equal((await migrationRollbackPreview(spec, deps)).ok, false);
+  assert.deepEqual(evidenceTimes(spec), timestamps);
+  assert.deepEqual(tree(root), drifted);
+});
+
 test('P3 migration resume preserves a stale lock when its recorded host has changed', async t => {
   const {root,spec,deps,report,lock,journal,replaceHost} = await setupMigration(t);
   const steps = report.steps.map(name => ({name, state:'pending', plan:null, journal:null, code:null}));
@@ -434,3 +465,38 @@ test('P3 legacy deployment verifies and rolls back an isolated transaction with 
   assert.equal(result.ok,true);
   for(const [file,bytes] of Object.entries(original))assert.deepEqual(fs.readFileSync(file),bytes,file);
 });
+
+test('P3 completed legacy rollback status leaves the evidence directory untouched', async t => {
+  const s = fixture(t);
+  assert.equal((await preflight(s,fixtureOptions)).ok, true);
+  const plan = await preview(s,fixtureOptions);
+  fs.writeFileSync(path.join(s.evidence,'transaction.json'), encode({
+    version:1, phase:'apply', status:'rolledBack', specHash:sha(encode(s)),
+    reviewHash:plan.reviewHash, maintenanceIdentity:plan.maintenanceIdentity, transactionId:'completed', ops:[]
+  }));
+  const before = tree(s.rehearsalRoot), timestamps = evidenceTimes(s);
+  assert.deepEqual(await rollback(s,fixtureOptions), {ok:true,alreadyRolledBack:true});
+  assert.deepEqual(evidenceTimes(s), timestamps);
+  assert.deepEqual(tree(s.rehearsalRoot), before);
+});
+
+for (const [drift, code] of [['host','REVIEWED_HOST_CHANGED'], ['pending code file','STALE_SOURCE']]) {
+  test('P3 legacy code batch stops before writing a second file when the ' + drift + ' changes', async t => {
+    const s = fixture(t);
+    const source = path.join(s.rehearsalRoot, 'candidate');
+    fs.cpSync(s.source, source, {recursive:true});
+    s.source = source;
+    assert.equal((await preflight(s,fixtureOptions)).ok, true);
+    const plan = await preview(s,fixtureOptions);
+    const pending = Object.keys(plan.inputs.source).find(name => name !== 'bridge.mjs');
+    let writes = 0;
+    const boundaries = {...fixtureOptions.boundaries, afterWrite(op) {
+      if (op.label !== 'code' || ++writes !== 1) return;
+      if (drift === 'host') fs.writeFileSync(path.join(s.paseoInstallRoot, 'Paseo.exe'), 'changed host');
+      else fs.writeFileSync(path.join(s.source,pending), 'changed code');
+    }};
+    await assert.rejects(apply(s,{...fixtureOptions,reviewHash:plan.reviewHash,boundaries}), {code});
+    assert.equal(writes, 1);
+    assert.equal(fs.existsSync(path.join(s.install,pending)), false);
+  });
+}

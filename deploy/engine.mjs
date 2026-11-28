@@ -151,7 +151,7 @@ export function cliCheck(s,o={}){
   if(!pinned||hash(bytes(runner))!==pinned.sha256)fail('CLI_PIN_FILE_CHANGED');
   return cli;
 }
-function maintenanceIdentity(s,o={},recovery=false,expected=null){
+function maintenanceIdentity(s,o={},recovery=false,expected=null,{codeWrite=false}={}){
   let candidate=s;
   if(recovery){
     const t=transaction(s);
@@ -173,8 +173,8 @@ function maintenanceIdentity(s,o={},recovery=false,expected=null){
   }
   const host={version:resolved.version,exe:resolved.entry.installIdentity.paseoExe.sha256,asar:resolved.entry.installIdentity.appAsar.sha256};
   if(expected&&!equal(host,expected.host))fail('REVIEWED_HOST_CHANGED');
-  const source=fingerprint(sourceCheck(candidate,o)),cli=fingerprint(cliCheck(candidate,o));
-  if(expected&&source!==expected.source)fail('REVIEWED_SOURCE_CHANGED');
+  const source=codeWrite?null:fingerprint(sourceCheck(candidate,o)),cli=fingerprint(cliCheck(candidate,o));
+  if(expected&&!codeWrite&&source!==expected.source)fail('REVIEWED_SOURCE_CHANGED');
   if(expected&&cli!==expected.cli)fail('REVIEWED_CLI_CHANGED');
   return {host,source,cli};
 }
@@ -236,7 +236,8 @@ async function withLegacyMaintenance(s,o,run,recovery=false,expected=null){
   try{
     guard();
     if(recovered)record(s,'migration-lock-recovery',recovered);
-    return await run(guard,initial);
+    const guardCodeWrite=()=>maintenanceIdentity(s,o,recovery,initial,{codeWrite:true});
+    return await run(guard,initial,guardCodeWrite);
   }finally{
     if(!readMaintenanceLock(file)?.equals(data))maintenanceLocked();
     fs.unlinkSync(file);
@@ -731,9 +732,9 @@ export async function apply(s,o={}){
   if(!checkBridgeNode(s))fail('NODE_VERSION_UNSUPPORTED');
   const reviewed=readRecord(s,'preview');checkPreview(s,o,reviewed);
   if(!reviewed.maintenanceIdentity)fail('REVIEWED_IDENTITY_REQUIRED');
-  return withLegacyMaintenance(s,o,guard=>applyHeld(s,o,guard),false,reviewed.maintenanceIdentity);
+  return withLegacyMaintenance(s,o,(guard,identity,guardCodeWrite)=>applyHeld(s,o,guard,guardCodeWrite),false,reviewed.maintenanceIdentity);
 }
-async function applyHeld(s,o,maintenanceGuard){
+async function applyHeld(s,o,maintenanceGuard,guardCodeWrite){
   validate(s,o);maintenanceGuard();checkLegacyCandidate(s,o);
   if(!checkBridgeNode(s))fail('NODE_VERSION_UNSUPPORTED');
   const p=readRecord(s,'preview');checkPreview(s,o,p);const pf=readRecord(s,'preflight');if(!pf.ok||pf.recordHash!==p.preflightHash)fail('PREFLIGHT_REQUIRED');
@@ -770,7 +771,7 @@ async function applyHeld(s,o,maintenanceGuard){
     maintenanceGuard();const stopped=await stopCoordinator(s,o,p.processes,t,p.inputs.registry,'apply');
     await withRegistryLock(s,async owner=>{
       const expectedRegistry=registryAfterStop(s,t,p.inputs.registry,stopped);
-      const guard=async()=>{maintenanceGuard();if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expectedRegistry))fail('STALE_REGISTRY');};
+      const guard=async(checkIdentity=maintenanceGuard)=>{checkIdentity();if(!(await owner()))fail('LEASE_LOST');if((o.boundaries?.inventory??inventory)(s).length)fail('PROCESS_REAPPEARED');if(!equal(registryTree(s),expectedRegistry))fail('STALE_REGISTRY');};
       await guard();copySnapshot(s,t,'originalRegistry',registryTree(s));
       const before=tree(s.install);
       if(!equal(before,p.inputs.install))fail('STALE_INSTALL');
@@ -780,7 +781,7 @@ async function applyHeld(s,o,maintenanceGuard){
         const previous=Object.hasOwn(before,name)?before[name]:null;
         const target=Object.hasOwn(approved,name)?approved[name]:null;
         if(previous===target)continue;
-        await guard();
+        await guard(guardCodeWrite);
         let data=null;
         if(target!==null){
           const file=path.join(s.source,name);
@@ -916,13 +917,13 @@ export async function withRollbackLease(s,o,run){
   validate(s,o);
   const t=transaction(s),id=t.transactionId,expected=legacyTransactionIdentity(s,o,t);
   if(t.status==='manualRequired')rollbackManualRequired(t);
-  return withLegacyMaintenance(s,o,(maintenanceGuard,identity)=>{
+  return withLegacyMaintenance(s,o,(maintenanceGuard,identity,guardCodeWrite)=>{
     const update=(name,owner)=>{
       maintenanceGuard();const fresh=transaction(s);
       if(fresh.transactionId!==id)fail('ROLLBACK_TRANSACTION_CHANGED');
       lockOptions(s,fresh)[name](owner);
     };
-    return withRegistryLock(s,owner=>run(options=>rollbackHeld(s,{...o,...options,rollbackOwner:owner},maintenanceGuard,identity),owner),{
+    return withRegistryLock(s,owner=>run(options=>rollbackHeld(s,{...o,...options,rollbackOwner:owner},maintenanceGuard,identity,guardCodeWrite),owner),{
       transactionId:id,onAcquire:row=>update('onAcquire',row),onRelease:row=>update('onRelease',row)
     });
   },true,expected);
@@ -993,6 +994,10 @@ function inspectRollbackProgress(s,t,projection,{hashes:receipts,processExits}){
     !equal(remaining,journal.changes.slice(done)))fail('STALE_ROLLBACK_PROJECTION');
   return {remaining,state,done};
 }
+function legacyRollbackStatus(t){
+  const settingsBackup=t.rollbackSettingsBackups?.at(-1);
+  return {ok:true,alreadyRolledBack:true,...(settingsBackup?{settingsBackup}:{})};
+}
 export async function rollback(s,o={}){
   validate(s,o);
   let t;
@@ -1006,9 +1011,16 @@ export async function rollback(s,o={}){
     throw error;
   }
   const expected=legacyTransactionIdentity(s,o,t);
-  return withLegacyMaintenance(s,o,(guard,identity)=>rollbackHeld(s,o,guard,identity),true,expected);
+  if(t.status==='rolledBack'){
+    maintenanceIdentity(s,o,true,expected);
+    const lock=path.join(s.evidence,'migration.lock'),raw=readMaintenanceLock(lock);
+    if(raw)maintenanceRecovery(lock,raw,o);
+    if(!equal(t,transaction(s)))fail('ROLLBACK_TRANSACTION_CHANGED');
+    return legacyRollbackStatus(t);
+  }
+  return withLegacyMaintenance(s,o,(guard,identity,guardCodeWrite)=>rollbackHeld(s,o,guard,identity,guardCodeWrite),true,expected);
 }
-async function rollbackHeld(s,o,maintenanceGuard,identity){
+async function rollbackHeld(s,o,maintenanceGuard,identity,guardCodeWrite){
   validate(s,o);maintenanceGuard();
   const heldBytes=bytes(path.join(s.registry,'coordinator.lock'));let held={};
   if(o.rollbackOwner){
@@ -1017,7 +1029,7 @@ async function rollbackHeld(s,o,maintenanceGuard,identity){
     try{held=json(heldBytes);}catch{await recoverToolLock(s,o);}
     if(heldBytes&&(held.tool==='m6-d1'||!held.pid||!(o.boundaries?.inventory??inventory)(s).some(p=>p.kind==='coordinator'&&p.pid===held.pid)))await recoverToolLock(s,o);
   }
-  const t=transaction(s);if(t.status==='rolledBack')return {ok:true,alreadyRolledBack:true,...(t.rollbackSettingsBackups?.length?{settingsBackup:t.rollbackSettingsBackups.at(-1)}:{})};
+  const t=transaction(s);if(t.status==='rolledBack')return legacyRollbackStatus(t);
   if(t.status==='manualRequired')rollbackManualRequired(t);
   assertRollbackTargets(s,t.ops);
   let codeSource=s.source;
@@ -1129,8 +1141,11 @@ async function rollbackHeld(s,o,maintenanceGuard,identity){
     if(verified.changes.length||!equal(verifiedLaunchEvidence,launchEvidence))fail('ROLLBACK_PROJECTION_READBACK');
     inspectRollbackProgress(s,t,verified,verifiedLaunchEvidence);
     const settingsChanges=changes.filter(c=>c.file===s.settings);
+    maintenanceGuard();
     for(const c of changes.filter(c=>c.file!==s.settings)){
-      maintenanceGuard();if(!await owner())fail('LEASE_LOST');
+      if(t.ops[c.index].label==='code')guardCodeWrite();
+      else maintenanceGuard();
+      if(!await owner())fail('LEASE_LOST');
       const name=registryName(s,c.file);
       if(name!==null){
         t.rollbackUndo={name,before:c.before,after:c.after};
