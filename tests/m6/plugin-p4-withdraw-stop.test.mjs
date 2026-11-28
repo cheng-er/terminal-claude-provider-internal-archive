@@ -1201,3 +1201,111 @@ test('T2-real real-timer P2 rejects 125ms-spaced idle captures', async t => {
   assert.deepEqual(h.results, []);
   assert.deepEqual(h.writes, []);
 });
+
+const keys=h=>h.writes.map(w=>w.data);
+const pairs=h=>h.results.map(({id,stopReason})=>[id,stopReason]);
+const frame=lines=>({...terminalState({lines}),lines});
+
+test('Q1 P1 accepts two withdrawn captures whose sample times are 80ms apart',async t=>{
+  const intervals=[];
+  let escAt;
+  const h=makeHarness(t,{
+    initialLines:frameBusy(),
+    inspectOverride:({time,lines})=>{
+      if(escAt===undefined)return frame(lines);
+      const snapshot=frame(lines);
+      h.advance(30);
+      intervals.push([time-escAt,h.now()-escAt]);
+      return snapshot;
+    },
+    onWrite:(data,{time,setLines})=>{
+      if(data==='\x1b'){escAt=time;setLines(frameSingleLine('原消息'));}
+      if(data==='\x15')setLines(frameEmpty());
+    },
+    stopTimeoutMs:450,
+  });
+  h.seedDeliveredTurn('old','原消息');
+  const error=await h.activity.cancel().catch(error=>error.code);
+  const actual={results:pairs(h),writes:keys(h)};
+  console.log('Q1',JSON.stringify({intervals,error,...actual}));
+  assert.deepEqual(actual,{results:[['old','cancelled']],writes:['\x1b','\x15']});
+});
+
+test('Q2 P2 accepts already idle captures whose sample times are 80ms apart',async t=>{
+  const intervals=[];
+  const h=makeHarness(t,{
+    initialLines:frameEmpty(),
+    inspectOverride:({time,lines})=>{
+      const snapshot=frame(lines);
+      h.advance(30);
+      intervals.push([time,h.now()]);
+      return snapshot;
+    },
+    stopTimeoutMs:450,
+  });
+  h.seedDeliveredTurn('old','原消息');
+  const error=await h.activity.cancel().catch(error=>error.code);
+  const actual={results:pairs(h),writes:keys(h)};
+  console.log('Q2',JSON.stringify({intervals,error,...actual}));
+  assert.deepEqual(actual,{results:[['old','cancelled']],writes:[]});
+});
+
+test('Q3 late old interruption while the next message is only pasted must not cancel the next turn',async t=>{
+  let injected=false,during;
+  const body='新的消息，还没回车';
+  const h=makeHarness(t,{
+    initialLines:frameSingleLine('原消息'),
+    echoOverride:({lines,writes})=>{
+      if(!injected&&writes.at(-1)?.data===paste(body)){
+        injected=true;
+        const before=keys(h);
+        const pending=h.activity.active?.id;
+        h.activity.record({type:'user',uuid:'late-old-interruption',sessionId:'session-1',message:{content:'[Request interrupted by user]'}});
+        during={before,pending,after:h.activity.active?.id,results:pairs(h)};
+      }
+      return {lines};
+    },
+    onWrite:(data,{setLines})=>{
+      if(data==='\x15')setLines(frameEmpty());
+      else if(data===paste(body))setLines(frameSingleLine(body));
+    },
+  });
+  h.seedDeliveredTurn('old','原消息');
+  await h.activity.cancel();
+  const entries=h.queue.enqueue({prompt:[{type:'text',text:body}],messageId:'new'},'new');
+  h.activity.open('new',entries);
+  await h.queue.step();
+  console.log('Q3',JSON.stringify({injected,during,writes:keys(h),results:pairs(h),state:entries[0].state}));
+  assert.equal(injected,true);
+  assert.deepEqual(during,{before:['\x15',paste(body)],pending:'new',after:'new',results:[['old','cancelled']]});
+});
+
+test('Q4 real-timer P1 accepts moderate RPC latency when the real captured frames are adequately spaced',async t=>{
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const intervals=[];
+  let escAt;
+  const h=makeHarness(t,{
+    initialLines:frameBusy(),
+    inspectOverride:async ({lines})=>{
+      const snapshot=frame(lines);
+      if(escAt===undefined)return snapshot;
+      const observedAt=performance.now();
+      await sleep(40);
+      intervals.push([Math.round(observedAt-escAt),Math.round(performance.now()-escAt)]);
+      return snapshot;
+    },
+    onWrite:(data,{setLines})=>{
+      if(data==='\x1b'){escAt=performance.now();setLines(frameSingleLine('原消息'));}
+      if(data==='\x15')setLines(frameEmpty());
+    },
+    stopTimeoutMs:2300,
+  });
+  h.activity.now=()=>performance.now();
+  h.activity.pause=sleep;
+  h.seedDeliveredTurn('old','原消息');
+  const error=await h.activity.cancel().catch(error=>error.code);
+  const actual={results:pairs(h),writes:keys(h)};
+  console.log('Q4',JSON.stringify({intervals,error,...actual}));
+  assert.ok(intervals.some(([at],i)=>i>0&&at-intervals[i-1][0]<=100),'fixture must contain a valid pair');
+  assert.deepEqual(actual,{results:[['old','cancelled']],writes:['\x1b','\x15']});
+});

@@ -83,6 +83,9 @@ export class Activity{
  hasWrittenEntry(turn){
   return (turn?.entries??[]).some(id=>this.queue.state.entries.some(e=>e.id===id&&e.state!=='queued'&&e.state!=='cancelled'));
  }
+ hasSubmittedEntry(turn){
+  return (turn?.entries??[]).some(id=>this.queue.state.entries.some(e=>e.id===id&&['verifying','delivered','unverified'].includes(e?.state)));
+ }
  confirmedCancel(){
   const target=this.active??this.external;
   if(this.stopOperation&&(this.stopTarget===target||(!target&&this.clearing)))return this.stopOperation;
@@ -163,7 +166,7 @@ export class Activity{
      if(confirmed||(this.active??this.external)!==a)break;
      if(this.isIdleFrame(frame)){
       if(sampleEnd>cancelWithdrawDeadline){idleCount=0;break;}
-      if(idleCount===1&&firstIdleStart!==null&&sampleStart-firstIdleEnd>=50&&sampleEnd-firstIdleStart<=100){
+      if(idleCount===1&&firstIdleStart!==null&&sampleStart-firstIdleStart>=50&&sampleStart-firstIdleStart<=100&&sampleEnd-firstIdleEnd<=100){
        idleCount=2;idleResolved=frame;break;
       }
       idleCount=1;firstIdleStart=sampleStart;firstIdleEnd=sampleEnd;
@@ -174,14 +177,14 @@ export class Activity{
      const hasNext=attempt+1<5||(idleCount===1&&attempt+1<6);
      if(!hasNext)break;
      if(idleCount===1){
-      const targetWait=firstIdleEnd+50;
+      const targetWait=firstIdleStart+60;
       const wait=Math.max(0,targetWait-this.now());
       if(wait>0){
        await raceStop(this.pause(wait));
        if(expired)throw Error('Terminal stop inspection timed out');
        if(confirmed||(this.active??this.external)!==a)break;
-       const rem=Math.ceil(targetWait-this.now());
-       if(rem>0&&rem<=50){
+       const rem=Math.ceil(firstIdleStart+50-this.now());
+       if(rem>0){
         await raceStop(this.pause(rem));
         if(expired)throw Error('Terminal stop inspection timed out');
         if(confirmed||(this.active??this.external)!==a)break;
@@ -216,7 +219,7 @@ export class Activity{
      if(!expired&&!confirmed&&(this.active??this.external)===a){
       const escAt=this.now(),withdrawDeadline=Math.min(escAt+1500,cancelWithdrawDeadline);
       if(withdrawDeadline>escAt){
-       let idleKind=null,idleFrames=0,firstSampleStart=null,withdrawExpired=false,withdrawTimer=null;
+       let idleKind=null,idleFrames=0,firstSampleStart=null,firstSampleEnd=null,withdrawExpired=false,withdrawTimer=null;
        const withdrawTimeout=new Promise(done=>{withdrawTimer=setTimeout(()=>{withdrawExpired=true;done(null);},Math.max(0,withdrawDeadline-this.now()));});
        const raceWithdraw=task=>Promise.race([task,promise.then(()=>null),withdrawTimeout]);
        let nextSampleAt=escAt+100;
@@ -231,14 +234,14 @@ export class Activity{
          nextSampleAt=sampleStart+80;
          let postFrame;
          try{postFrame=await raceWithdraw(this.queue.inspect());}
-         catch(err){if(expired)throw err;this.log('withdraw-inspect-error',{error:String(err)});idleKind=null;idleFrames=0;firstSampleStart=null;continue;}
+         catch(err){if(expired)throw err;this.log('withdraw-inspect-error',{error:String(err)});idleKind=null;idleFrames=0;firstSampleStart=null;firstSampleEnd=null;continue;}
          const sampleEnd=this.now();
          if(expired||withdrawExpired||confirmed||(this.active??this.external)!==a||sampleEnd>withdrawDeadline)break;
          if(postFrame?.reason==='ended')break;
          const kind=this.classifyIdleFrame(a,postFrame);
          if(kind){
-          if(kind===idleKind&&firstSampleStart!==null&&sampleStart-firstSampleStart<=100&&sampleEnd-firstSampleStart<=100)idleFrames++;
-          else{idleKind=kind;idleFrames=1;firstSampleStart=sampleStart;}
+          if(kind===idleKind&&firstSampleStart!==null&&sampleStart-firstSampleStart<=100&&sampleEnd-firstSampleEnd<=100)idleFrames++;
+          else{idleKind=kind;idleFrames=1;firstSampleStart=sampleStart;firstSampleEnd=sampleEnd;}
           if(idleFrames>=2){
            if(kind==='withdrawn'){ownsClearing=true;this.clearing=true;}
            if(this.settleIdleTurn(a,kind)){
@@ -249,7 +252,7 @@ export class Activity{
            }else if(ownsClearing){ownsClearing=false;this.clearing=false;}
            break;
           }
-         }else{idleKind=null;idleFrames=0;firstSampleStart=null;}
+         }else{idleKind=null;idleFrames=0;firstSampleStart=null;firstSampleEnd=null;}
         }
        }finally{clearTimeout(withdrawTimer);}
       }
@@ -292,7 +295,7 @@ export class Activity{
   if(['Stop','StopFailure'].includes(event.hook_event_name)&&event.turn_id&&current?.hookTurnId&&event.turn_id!==current.hookTurnId)return;
   if(event.hook_event_name==='UserPromptSubmit'&&this.active)this.active.hookTurnId=event.turn_id;
   if(this.formal&&this.active&&['Stop','StopFailure'].includes(event.hook_event_name)){
-   if(!this.active.hookTurnId&&!this.hasWrittenEntry(this.active))return;
+   if(!this.active.hookTurnId&&!this.hasSubmittedEntry(this.active))return;
    if(!this.queue.state.entries.some(entry=>this.active.entries.includes(entry.id)&&entry.state==='delivered')){this.active.pendingTerminalHook=event;return;}
   }
   if(event.hook_event_name==='UserPromptSubmit'){if(!this.active&&!this.external)this.startExternal({id:'work-'+(event.turn_id??randomUUID()),hookTurnId:event.turn_id,start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()});this.kick();}
@@ -308,7 +311,7 @@ export class Activity{
   if(this.external?.autonomous&&r.type==='assistant'&&r.message?.stop_reason==='end_turn')this.endExternal('完成');
   const command=localCommand(r),entryId=this.queue.state.recordMap?.[r.uuid];if(command&&this.active?.entries.includes(entryId))this.active.localCommand={entryId,sessionId:r.sessionId};
   if(localStdout(r)!==null&&this.active?.localCommand?.sessionId===r.sessionId&&this.queue.state.entries.some(e=>e.id===this.active.localCommand.entryId&&e.state==='delivered'))this.finish('end_turn');
-  if(r.type==='user'&&/^\[Request interrupted/.test(this.recordText(r.message?.content??r.content))){if(!(this.formal&&this.active&&!this.hasWrittenEntry(this.active)))this.finish(this.formal?'cancelled':'end_turn','终端本轮已中断');this.endExternal('已中断');this.stopConfirmation?.resolve();}}
+  if(r.type==='user'&&/^\[Request interrupted/.test(this.recordText(r.message?.content??r.content))){if(!(this.formal&&this.active&&!this.active.hookTurnId&&!this.hasSubmittedEntry(this.active)))this.finish(this.formal?'cancelled':'end_turn','终端本轮已中断');this.endExternal('已中断');this.stopConfirmation?.resolve();}}
  endExternal(label){if(!this.external)return;const a=this.external;this.externalCard(label);this.external=null;const state=label==='完成'?'completed':label==='已中断'?'canceled':'failed';this.lifecycle({turnId:a.id,state,...(state==='failed'?{error:{message:label}}:{})});}
  replayRecord(record){
   const at=Date.parse(record.timestamp??'')||0;
