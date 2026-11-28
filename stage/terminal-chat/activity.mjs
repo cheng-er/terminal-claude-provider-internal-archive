@@ -312,7 +312,8 @@ export class Activity{
   if(this.formal&&this.active&&['Stop','StopFailure'].includes(event.hook_event_name)&&!this.active.hookTurnId&&!this.hasSubmittedEntry(this.active))return;
   const activeEntries=this.active?this.queue.state.entries.filter(entry=>this.active.entries.includes(entry.id)):[];
   const activePending=activeEntries.some(entry=>['queued','writing','verifying'].includes(entry.state));
-  if(this.active&&['Stop','StopFailure'].includes(event.hook_event_name)&&(activePending||this.formal&&!activeEntries.some(entry=>entry.state==='delivered'))){this.active.pendingTerminalHook={event,at:this.now()};return;}
+  const stoppingActive=this.stopConfirmation?.target===this.active;
+  if(this.active&&['Stop','StopFailure'].includes(event.hook_event_name)&&(!stoppingActive&&activePending||this.formal&&!activeEntries.some(entry=>entry.state==='delivered'))){this.active.pendingTerminalHook={event,at:this.now()};return;}
   if(event.hook_event_name==='UserPromptSubmit'){if(!this.active&&!this.external)this.startExternal({id:'work-'+(event.turn_id??randomUUID()),hookTurnId:event.turn_id,start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()});this.kick();}
   if(['Stop','StopFailure'].includes(event.hook_event_name)){if(this.active){const delivered=activeEntries.some(e=>e.state==='delivered');if(delivered){if(event.hook_event_name==='StopFailure'){const a=this.active;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.fail(a.id,{type:'StopFailure',message:String(event.error??'Claude 本轮出错')});}finally{this.finishing=false;}}else this.finish('end_turn');}}this.endExternal(event.hook_event_name==='StopFailure'?'出错':'完成');this.stopConfirmation?.resolve();}
  }

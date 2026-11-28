@@ -151,3 +151,95 @@ test('P4 merge: S2 stop cancels a still-queued S1 steered entry without leaking 
   assert.equal(h.queue.findEntry('e-2').state, 'cancelled');
   assert.deepEqual(h.results, [{id: 'rpc-1', stopReason: 'cancelled'}]);
 });
+
+for (const receiptConfirmed of [true, false]) {
+  test('P4 merge: explicit stop with verifying S1 follow-up accepts matching Stop hook, receiptConfirmed=' + receiptConfirmed, {timeout: 10000}, async t => {
+    const paste = body => '\x1b[200~' + body + '\x1b[201~';
+    const body = '跟进消息，已回车';
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'p4-merge-stop-'));
+    const transcriptPath = path.join(directory, 'transcript.jsonl');
+    fs.writeFileSync(transcriptPath, '');
+    let lines = frameBusy();
+    let afterEscape = false;
+    const escaped = Promise.withResolvers();
+    const writes = [];
+    const results = [];
+    const queue = new DeliveryQueue({
+      directory,
+      terminalId: 't-merge-stop',
+      runId: 'r-merge-stop',
+      now: () => performance.now(),
+      pause: ms => new Promise(done => setTimeout(done, ms)),
+      inputInvalidated: () => false,
+      inspect: async () => {
+        if (afterEscape) return new Promise(() => {});
+        return {...terminalState({lines, present: true}), lines, sessionId: 's-1', transcriptPath};
+      },
+      echo: () => ({lines}),
+      write: async (_id, data) => {
+        writes.push(data);
+        if (data === paste(body)) lines = frameDraft(body);
+        if (data === '\r') lines = frameBusy();
+        if (data === '\x1b') {
+          afterEscape = true;
+          escaped.resolve();
+        }
+      },
+      emit: () => {},
+      log: () => {},
+    });
+    queue.kick = () => {};
+    const activity = new Activity({
+      queue,
+      formal: true,
+      now: () => performance.now(),
+      pause: ms => new Promise(done => setTimeout(done, ms)),
+      pollMs: 60000,
+      stopTimeoutMs: 3500,
+      result: (id, stopReason) => results.push({id, stopReason}),
+      fail: () => {},
+      emit: () => {},
+      lifecycle: () => {},
+      log: () => {},
+    });
+    t.after(async () => {
+      await activity.close();
+      await queue.close();
+      fs.rmSync(directory, {recursive: true, force: true});
+    });
+    const first = {
+      id: 'e-1',
+      human: true,
+      kind: 'human',
+      source: 'human',
+      body: '首发消息',
+      display: '首发消息',
+      textVersion: 2,
+      sessionId: 's-1',
+      transcriptPath,
+      createdAt: performance.now(),
+      state: 'delivered',
+      reason: '',
+      finishedAt: performance.now(),
+      recordId: 'rec-e-1',
+      cardClosed: false,
+    };
+    queue.state.entries.push(first);
+    queue.save();
+    activity.open('rpc-1', [first], 'turn-1');
+    const [followup] = queue.enqueue({prompt: [{type: 'text', text: body}], messageId: 'steer-1'}, 'rpc-1');
+    activity.append([followup]);
+    await queue.step();
+    assert.equal(followup.state, 'verifying');
+    activity.hook({hook_event_name: 'UserPromptSubmit', turn_id: 'sub-follow-up'});
+    if (receiptConfirmed) queue.settle(followup, 'delivered');
+    const stopping = activity.cancel().then(() => 'confirmed', err => err.code);
+    await escaped.promise;
+    await new Promise(done => setTimeout(done, 1650));
+    activity.hook({hook_event_name: 'Stop', turn_id: 'sub-follow-up'});
+    const outcome = await stopping;
+    assert.equal(outcome, 'confirmed');
+    assert.deepEqual(results, [{id: 'rpc-1', stopReason: 'end_turn'}]);
+    assert.deepEqual(writes, [paste(body), '\r', '\x1b']);
+  });
+}
