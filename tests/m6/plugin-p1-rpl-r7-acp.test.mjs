@@ -80,7 +80,7 @@ async function managed(t){
  return {...fixture,sid,agentId,run,url:run.runtime.url};
 }
 
-test('R7-2 stdin EOF answers the held prompt once, then still forwards the archive card and closes it in the ledger',{timeout:90000},async t=>{
+test('R7-2 stdin EOF settles the held RPC and preserves the queued entry and card through load',{timeout:90000},async t=>{
  const first=await managed(t);
  const binding=JSON.parse(fs.readFileSync(first.run.file,'utf8'));
  put(path.join(first.root,'terminals.json'),{terminals:[{id:binding.terminalId,workspaceId:'background'}]});
@@ -90,7 +90,7 @@ test('R7-2 stdin EOF answers the held prompt once, then still forwards the archi
  assert.ok(opened.result,JSON.stringify(opened.error));
  await waitFor(()=>engine.messages.some(m=>m.method==='_terminal_chat/permission_bind'&&m.params.runId===binding.runId),'bind');
  const before=engine.messages.length;
- const id=engine.send('session/prompt',{sessionId:first.sid,prompt:[{type:'text',text:'R7 archived card'}]});
+ const id=engine.send('session/prompt',{sessionId:first.sid,prompt:[{type:'text',text:'R7 recovered card'}]});
  await waitFor(()=>engine.messages.slice(before).some(m=>m.params?.update?.sessionUpdate==='tool_call_update'&&String(m.params.update.toolCallId).startsWith('delivery-')),'prompt handed to the terminal Activity');
  const handedOff={reply:engine.reply(id)??null,exitCode:engine.child.exitCode};
  const atEof=engine.messages.length;
@@ -105,9 +105,14 @@ test('R7-2 stdin EOF answers the held prompt once, then still forwards the archi
  assert.notEqual(code,'timeout');
  assert.deepEqual(answers,[{jsonrpc:'2.0',id,result:{stopReason:'cancelled'}}]);
  assert.deepEqual(afterEof[0],{id,result:{stopReason:'cancelled'},error:undefined},'the reply must be written before the close sequence emits anything');
- const archived=afterEof.filter(row=>row.update==='tool_call_update'&&row.title==='送入终端 · 已取消（对话已归档）');
- assert.equal(archived.length,1,'the archive card produced by the close sequence must reach ACP');
- assert.ok(archived[0].toolCallId==='delivery-'+state.entries[0].id);
- assert.equal(archived[0].status,'completed');
- assert.deepEqual(durable,[{state:'cancelled',cardClosed:true,reason:'对话已归档',title:'送入终端 · 已取消（对话已归档）',status:'completed'}]);
+ assert.equal(fs.existsSync(path.join(first.root,'terminal-writes',binding.terminalId+'.archive')),false);
+ assert.equal(durable.length,1);
+ assert.equal(durable[0].state,'queued');
+ assert.equal(durable[0].cardClosed,false);
+ assert.equal(durable[0].status,'in_progress');
+ const restarted=launch(t,{...first,daemonUrl:first.url});
+ assert.ok((await restarted.request('initialize',{})).result);
+ const loaded=await restarted.request('session/load',{sessionId:first.sid,cwd:first.root,mcpServers:directServers(first.url,first.agentId)});
+ assert.ok(loaded.result,JSON.stringify(loaded.error));
+ await waitFor(()=>restarted.messages.some(m=>m.params?.update?.toolCallId==='delivery-'+state.entries[0].id),'recovered delivery card');
 });
