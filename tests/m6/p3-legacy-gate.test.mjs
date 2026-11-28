@@ -11,7 +11,7 @@ import {migrationApply, migrationPreview} from '../../deploy/plugin-migration.mj
 import {migrationRollbackApply, migrationRollbackPreview} from '../../deploy/plugin-migration-rollback.mjs';
 import {ROLLBACK_JOURNAL_KIND, rollbackJournalFile} from '../../deploy/plugin-migration-rollback-contract.mjs';
 import {pluginProvider} from '../../deploy/plugin-migration-activation-contract.mjs';
-import {resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
+import {readInstallIdentity, resolveReviewedHost} from '../../deploy/reviewed-paseo.mjs';
 
 function setup(t) {
   const root = ownRoot(t);
@@ -480,19 +480,30 @@ test('P3 completed legacy rollback status leaves the evidence directory untouche
   assert.deepEqual(tree(s.rehearsalRoot), before);
 });
 
-for (const [drift, code] of [['host','REVIEWED_HOST_CHANGED'], ['pending code file','STALE_SOURCE']]) {
+async function prepareLegacyCodeBatch(t) {
+  const s = fixture(t);
+  const source = path.join(s.rehearsalRoot, 'candidate');
+  fs.cpSync(s.source, source, {recursive:true});
+  s.source = source;
+  assert.equal((await preflight(s,fixtureOptions)).ok, true);
+  return {s, plan:await preview(s,fixtureOptions)};
+}
+
+const readLegacyTransaction = s => JSON.parse(fs.readFileSync(path.join(s.evidence, 'transaction.json'), 'utf8'));
+
+for (const [drift, code] of [
+  ['host','REVIEWED_HOST_CHANGED'],
+  ['pending code file','CANDIDATE_HASH'],
+  ['missing pending code file','CANDIDATE_FILES']
+]) {
   test('P3 legacy code batch stops before writing a second file when the ' + drift + ' changes', async t => {
-    const s = fixture(t);
-    const source = path.join(s.rehearsalRoot, 'candidate');
-    fs.cpSync(s.source, source, {recursive:true});
-    s.source = source;
-    assert.equal((await preflight(s,fixtureOptions)).ok, true);
-    const plan = await preview(s,fixtureOptions);
+    const {s,plan} = await prepareLegacyCodeBatch(t);
     const pending = Object.keys(plan.inputs.source).find(name => name !== 'bridge.mjs');
     let writes = 0;
     const boundaries = {...fixtureOptions.boundaries, afterWrite(op) {
       if (op.label !== 'code' || ++writes !== 1) return;
       if (drift === 'host') fs.writeFileSync(path.join(s.paseoInstallRoot, 'Paseo.exe'), 'changed host');
+      else if (drift === 'missing pending code file') fs.unlinkSync(path.join(s.source,pending));
       else fs.writeFileSync(path.join(s.source,pending), 'changed code');
     }};
     await assert.rejects(apply(s,{...fixtureOptions,reviewHash:plan.reviewHash,boundaries}), {code});
@@ -500,3 +511,45 @@ for (const [drift, code] of [['host','REVIEWED_HOST_CHANGED'], ['pending code fi
     assert.equal(fs.existsSync(path.join(s.install,pending)), false);
   });
 }
+
+test('P3 legacy apply rechecks the full candidate after the code batch before publishing runtime or settings', async t => {
+  const {s,plan} = await prepareLegacyCodeBatch(t);
+  let writes = 0;
+  const boundaries = {...fixtureOptions.boundaries, afterWrite(op) {
+    if (op.label !== 'code' || ++writes !== 1) return;
+    const written = path.relative(s.install, op.file);
+    fs.appendFileSync(path.join(s.source, written), '\nchanged after write');
+  }};
+  await assert.rejects(apply(s,{...fixtureOptions,reviewHash:plan.reviewHash,boundaries}), {code:'CANDIDATE_HASH'});
+  const tx = readLegacyTransaction(s);
+  assert.equal(writes, Object.keys(plan.inputs.source).length);
+  assert.equal(tx.status, 'interrupted');
+  assert.deepEqual(tx.ops.filter(op => op.label !== 'code').map(op => op.label), ['suspend-hooks']);
+});
+
+test('P3 legacy rollback rechecks the full candidate after restoring code before finalizing settings', async t => {
+  const {s,plan} = await prepareLegacyCodeBatch(t);
+  const written = [];
+  const boundaries = {...fixtureOptions.boundaries, afterWrite(op) {
+    if (op.label === 'code') written.push(op.file);
+  }};
+  assert.equal((await apply(s,{...fixtureOptions,reviewHash:plan.reviewHash,boundaries})).ok, true);
+  const reverse = await rollback(s,fixtureOptions);
+  assert.equal(reverse.dryRun, true);
+  const firstToUndo = written.at(-1);
+  assert.ok(fs.existsSync(firstToUndo));
+  let driftedAfter;
+  const readIdentity = root => {
+    if (driftedAfter === undefined && !fs.existsSync(firstToUndo)) {
+      driftedAfter = readLegacyTransaction(s).ops.filter(op => op.label === 'code' && op.status === 'undone').length;
+      fs.appendFileSync(path.join(s.source, 'bridge.mjs'), '\nchanged after undo');
+    }
+    return readInstallIdentity(root);
+  };
+  await assert.rejects(rollback(s,{...fixtureOptions,readIdentity,apply:true,reviewHash:reverse.reviewHash}), {code:'CANDIDATE_HASH'});
+  const tx = readLegacyTransaction(s);
+  assert.equal(driftedAfter, 1);
+  assert.equal(tx.ops.filter(op => op.label === 'code' && op.status === 'undone').length, written.length);
+  assert.equal(tx.rollbackFinalSettings, undefined);
+  assert.notEqual(tx.status, 'rolledBack');
+});

@@ -787,7 +787,8 @@ async function applyHeld(s,o,maintenanceGuard,guardCodeWrite){
           const file=path.join(s.source,name);
           noLinks(file);
           data=bytes(file);
-          if(hash(data)!==target)fail('STALE_SOURCE');
+          if(data===null)fail('CANDIDATE_FILES');
+          if(hash(data)!==target)fail('CANDIDATE_HASH');
         }
         await writeOp(s,t,'code',path.join(s.install,name),data,owner,previous);
       }
