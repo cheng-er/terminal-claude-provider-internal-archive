@@ -67,7 +67,9 @@ test('激活记录给出版本、安装时间、最近安装记录与可退回�
     installedAt: {value: installedAt, reason: null},
     rollback: {value: 'available', reason: null},
     latestChange: {value: 'installed', reason: null},
-    backups: {value: null, reason: 'BACKUP_RECORDS_UNAVAILABLE'},
+    backups: {value: [], reason: null},
+    history: {value: [], reason: null},
+    hotUpgradeReady: false,
   });
   assert.deepEqual(rpc.output.parse(model), model);
   assert.equal(rpc.output.safeParse({...model, arbitrary: 'private fixture text'}).success, false);
@@ -91,14 +93,17 @@ test('缺少、损坏或错绑的激活记录只返回空值和固定原因码',
     installedAt: {value: null, reason: 'INSTALL_TIME_UNAVAILABLE'},
     rollback: {value: null, reason: 'ROLLBACK_UNDETERMINED'},
     latestChange: {value: null, reason: 'CHANGE_RECORD_UNAVAILABLE'},
-    backups: {value: null, reason: 'BACKUP_RECORDS_UNAVAILABLE'},
   };
-  assert.deepEqual(collectVersions(null), missing);
-  assert.deepEqual(collectVersions(trusted), missing);
+  assert.deepEqual(collectVersions(null), {...missing,
+    backups: {value: null, reason: 'BACKUP_RECORDS_UNAVAILABLE'},
+    history: {value: null, reason: 'HISTORY_UNAVAILABLE'},
+    hotUpgradeReady: false});
+  const present = {...missing, backups: {value: [], reason: null}, history: {value: [], reason: null}, hotUpgradeReady: false};
+  assert.deepEqual(collectVersions(trusted), present);
   fs.writeFileSync(permit, 'private fixture text');
-  assert.deepEqual(collectVersions(trusted), missing);
-  write('migrate-plugin', {installPath: path.dirname(trusted.pluginRoot)});
-  assert.deepEqual(collectVersions(trusted), missing);
+  assert.deepEqual(collectVersions(trusted), present);
+  write('migrate-plugin', {registry: path.join(path.dirname(trusted.registry), 'other-registry')});
+  assert.deepEqual(collectVersions(trusted), present);
 });
 
 test('分别处理无效提交号、安装时间和不明操作，旧记录不会证明当前能退回', async t => {
