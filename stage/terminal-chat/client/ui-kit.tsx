@@ -16,8 +16,8 @@ export function Glyph({name, size = 16, color}: {name: string; size?: number; co
 export function Frame({theme, layout, children}: Pick<ScreenProps, "theme" | "layout"> & {children: ReactNode}) {
   const compact = !!layout?.compact;
   return <ScrollView style={{flex: 1, backgroundColor: theme.colors.surface0}}
-    contentContainerStyle={{flexGrow: 1, width: "100%", paddingHorizontal: compact ? 16 : 4, paddingTop: compact ? 12 : 8, paddingBottom: 32}}>
-    <View style={{width: "100%", maxWidth: 960, gap: compact ? 20 : 24}}>{children}</View>
+    contentContainerStyle={{flexGrow: 1, width: "100%", paddingTop: compact ? 8 : 4, paddingBottom: 32}}>
+    <View style={{width: "100%", maxWidth: 960, gap: 16}}>{children}</View>
   </ScrollView>;
 }
 
@@ -77,12 +77,11 @@ export function NativeCard({tokens, children}: {tokens: Tokens; children: ReactN
   return <Card tokens={tokens} padded={false}>{children}</Card>;
 }
 
-export function InfoRow({tokens, label, value, detail, first = false, trailing}: {
-  tokens: Tokens; label: string; value: ReactNode; detail?: string | null; first?: boolean; trailing?: ReactNode;
+export function InfoRow({tokens, label, value, detail, trailing}: {
+  tokens: Tokens; label: string; value: ReactNode; detail?: string | null; trailing?: ReactNode;
 }) {
   const {colors} = tokens;
-  return <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12,
-    borderTopWidth: first ? 0 : 1, borderColor: colors.border}}>
+  return <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, minHeight: 48}}>
     <Text numberOfLines={1} style={{color: colors.foregroundMuted, fontSize: tokens.font.small, width: 104, flexShrink: 0}}>{label}</Text>
     <View style={{flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8}}>
       {typeof value === "string" ? <Text style={{color: colors.foreground, fontSize: tokens.font.body}}>{value}</Text> : value}

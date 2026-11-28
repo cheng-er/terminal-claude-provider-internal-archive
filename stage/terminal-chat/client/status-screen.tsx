@@ -117,7 +117,7 @@ function SessionTable({items, tokens, now, ...actions}: RowActions & {items: Ses
     {items.map(item => {
       const state = STATES[item.state];
       const hint = rowHint(item, actions.blockedIds);
-      return <View key={item.id} style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderColor: colors.border}}>
+      return <View key={item.id} style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderColor: colors.border, minHeight: 60}}>
         <View style={{flex: 1, minWidth: 0, gap: 3}}>
           <Text numberOfLines={1} style={{color: item.title ? colors.foreground : colors.foregroundMuted, fontSize: tokens.font.body, fontWeight: "500"}}>{titleOf(item)}</Text>
           {item.cwd ? <Text numberOfLines={1} style={{color: colors.foregroundMuted, fontSize: tokens.font.tiny}}>{item.cwd}</Text> : null}
@@ -163,7 +163,7 @@ function Environment({tokens, data, busy, cleanable, now, go}: {
   const paseo = data?.paseo;
   const claude = data?.claude;
   return <NativeCard tokens={tokens}>
-    <InfoRow tokens={tokens} first label="Paseo" value={paseo?.version ?? (data ? "读不到版本" : dash)}
+    <InfoRow tokens={tokens} label="Paseo" value={paseo?.version ?? (data ? "读不到版本" : dash)}
       trailing={paseo?.version ? <Pill tokens={tokens} tone={paseo.tested ? "success" : "warning"} label={paseo.tested ? "已测试" : "未测试"}/> : null}/>
     <InfoRow tokens={tokens} label="Claude" value={claude?.version ?? (data ? "读不到版本" : dash)}
       trailing={data ? <Pill tokens={tokens} tone={claude?.usable ? "success" : "danger"} label={claude?.usable ? "可以使用" : "用不了"}/> : null}/>
@@ -315,9 +315,14 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
   else if (compact) sessionBody = <SessionCards items={visible} {...rowActions}/>;
   else sessionBody = <NativeCard tokens={tokens}><SessionTable items={visible} {...rowActions}/></NativeCard>;
 
+  if (rpcDown) {
+    return <Frame theme={theme} layout={layout}>
+      <ErrorState tokens={tokens} title="设置和诊断暂时读不到：宿主 RPC 不可用"
+        detail="请重启 Paseo，并检查终端 Claude 插件是否已启用。如果仍无法读取，请检查宿主和插件的运行状态。" onRetry={refreshAll}/>
+    </Frame>;
+  }
+
   return <Frame theme={theme} layout={layout}>
-    {rpcDown ? <ErrorState tokens={tokens} title="设置和诊断暂时读不到：宿主 RPC 不可用"
-      detail="请重启 Paseo，并检查终端 Claude 插件是否已启用。如果仍无法读取，请检查宿主和插件的运行状态。" onRetry={refreshAll}/> : null}
     <HealthStrip tokens={tokens} data={data} failed={overviewFailed} busy={overviewBusy} reload={refreshAll} now={now} go={go}/>
     <Section title="会话" trailing={sessionsTrailing}>
       <View style={{gap: 12}}>

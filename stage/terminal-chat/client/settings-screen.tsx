@@ -35,9 +35,9 @@ const HINTS: Record<TextField, string> = {
   hookPort: "留空会自动分配",
 };
 const PLACEHOLDERS: Record<TextField, string> = {
-  claudePath: "C:\\Users\\…\\claude.exe",
-  claudeMinVersion: "例如 2.0.0",
-  paseoInstallRoot: "C:\\Program Files\\Paseo",
+  claudePath: "自动查找",
+  claudeMinVersion: "不限",
+  paseoInstallRoot: "自动",
   hookPort: "自动",
 };
 
@@ -327,7 +327,7 @@ export default function SettingsScreen({theme, layout}: ScreenProps) {
         {input("paseoInstallRoot", installInput)}
         {installCandidates.length ? <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingBottom: 12}}>
           {installCandidates.map(item => <Pressable key={item.value} accessibilityRole="button" accessibilityLabel={"使用 " + item.value} onPress={() => pick("paseoInstallRoot", item.value)}
-            style={{paddingHorizontal: 10, paddingVertical: 4, borderRadius: tokens.radius.pill, borderWidth: 1, borderColor: colors.border}}>
+            style={{paddingHorizontal: 10, paddingVertical: 4, borderRadius: tokens.radius.pill, borderWidth: 1, borderColor: colors.border, maxWidth: "100%"}}>
             <Text numberOfLines={1} style={{color: colors.foregroundMuted, fontSize: tokens.font.tiny}}>{item.value}</Text>
           </Pressable>)}
         </View> : null}

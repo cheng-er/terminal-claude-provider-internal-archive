@@ -73,12 +73,12 @@ function BlockedLine({tokens, item, go}: {tokens: Tokens; item: CleanupBlocked; 
   </View>;
 }
 
-function GroupRow({tokens, group, checked, toggle, open, expand, now, first}: {
-  tokens: Tokens; group: Group; checked: boolean; toggle: () => void; open: boolean; expand: () => void; now: number; first: boolean;
+function GroupRow({tokens, group, checked, toggle, open, expand, now}: {
+  tokens: Tokens; group: Group; checked: boolean; toggle: () => void; open: boolean; expand: () => void; now: number;
 }) {
   const {colors} = tokens;
   const dates = group.dates.length ? " · " + group.dates.map(date => dateText(date, now)).join("、") : "";
-  return <View style={{borderTopWidth: first ? 0 : 1, borderColor: colors.border}}>
+  return <View>
     <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12}}>
       <Checkbox tokens={tokens} checked={checked} onToggle={toggle} label={CLEANUP_TITLES[group.kind]}/>
       <Pressable onPress={toggle} style={{flex: 1, minWidth: 0, gap: 2}}>
@@ -209,8 +209,8 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
             <Checkbox tokens={tokens} checked={allSelected} label="全选" onToggle={() => setSelected(allSelected ? [] : cleanup.groups.map(group => group.kind))}/>
             <Text style={{flex: 1, color: colors.foregroundMuted, fontSize: tokens.font.small}}>已选 {keys.length} 项</Text>
           </View>
-          {cleanup.groups.map((group, index) => <View key={group.kind} style={{borderTopWidth: 1, borderColor: colors.border}}>
-            <GroupRow tokens={tokens} group={group} first now={now} checked={!!selected?.includes(group.kind)} toggle={() => toggleGroup(group.kind)}
+          {cleanup.groups.map(group => <View key={group.kind}>
+            <GroupRow tokens={tokens} group={group} now={now} checked={!!selected?.includes(group.kind)} toggle={() => toggleGroup(group.kind)}
               open={expanded.includes(group.kind)} expand={() => toggleExpand(group.kind)}/>
           </View>)}
         </NativeCard>
@@ -230,7 +230,7 @@ export function CleanupScreen({theme, layout, go}: ScreenProps) {
     </Card> : null}
     <Section title="清理记录">
       {history.length ? <NativeCard tokens={tokens}>
-        {history.map((entry, index) => <View key={entry.id} style={{paddingHorizontal: 16, paddingVertical: 12, gap: 6, borderTopWidth: index ? 1 : 0, borderColor: colors.border}}>
+        {history.map(entry => <View key={entry.id} style={{paddingHorizontal: 16, paddingVertical: 12, gap: 6}}>
           <View style={{flexDirection: "row", alignItems: "center", gap: 10}}>
             <View style={{flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap"}}>
               <Text style={{color: colors.foreground, fontSize: tokens.font.body}}>{monthDay(entry.completedAt)} {clock(entry.completedAt)}</Text>
@@ -270,10 +270,10 @@ export const RECOVERY_STEPS = [
 
 const short = (commit: string | null) => commit ? commit.slice(0, 7) : "未知版本";
 
-function HistoryRow({tokens, entry, now, first}: {tokens: Tokens; entry: VersionHistoryEntry; now: number; first: boolean}) {
+function HistoryRow({tokens, entry, now}: {tokens: Tokens; entry: VersionHistoryEntry; now: number}) {
   const {colors} = tokens;
   const rollback = entry.action === "rollback";
-  return <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderColor: colors.border}}>
+  return <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12}}>
     <View style={{width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: tokens.tones[rollback ? "warning" : "info"].background}}>
       <Glyph name={rollback ? "Undo2" : "ArrowUp"} size={14} color={tokens.tones[rollback ? "warning" : "info"].foreground}/>
     </View>
@@ -285,9 +285,9 @@ function HistoryRow({tokens, entry, now, first}: {tokens: Tokens; entry: Version
   </View>;
 }
 
-function BackupRow({tokens, entry, first, onCopy, failed}: {tokens: Tokens; entry: BackupRecord; first: boolean; onCopy: () => void; failed: boolean}) {
+function BackupRow({tokens, entry, onCopy, failed}: {tokens: Tokens; entry: BackupRecord; onCopy: () => void; failed: boolean}) {
   const {colors} = tokens;
-  return <View style={{paddingHorizontal: 16, paddingVertical: 12, gap: 6, borderTopWidth: first ? 0 : 1, borderColor: colors.border}}>
+  return <View style={{paddingHorizontal: 16, paddingVertical: 12, gap: 6}}>
     <View style={{flexDirection: "row", alignItems: "center", gap: 12}}>
       <Glyph name="Archive" size={16} color={colors.foregroundMuted}/>
       <View style={{flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8}}>
@@ -393,14 +393,14 @@ export function VersionsScreen({theme, layout}: ScreenProps) {
     <Section title="更新记录">
       {history === null ? <ErrorState tokens={tokens} title="读不到更新记录" onRetry={() => void refresh()}/> :
         history.length ? <NativeCard tokens={tokens}>
-          {history.map((entry, index) => <HistoryRow key={entry.at + entry.action + index} tokens={tokens} entry={entry} now={now} first={index === 0}/>)}
+          {history.map((entry, index) => <HistoryRow key={entry.at + entry.action + index} tokens={tokens} entry={entry} now={now}/>)}
         </NativeCard> : <Card tokens={tokens}><EmptyState tokens={tokens} icon="History" title="还没有更新记录"
           detail={installedAt !== null ? `${monthDay(installedAt)} 装上之后还没有更新过。` : "以后每次更新或退回都会记在这里。"}/></Card>}
     </Section>
     <Section title="备份">
       {backups === null ? <ErrorState tokens={tokens} title="读不到备份记录" onRetry={() => void refresh()}/> :
         backups.length ? <NativeCard tokens={tokens}>
-          {backups.map((entry, index) => <BackupRow key={entry.id} tokens={tokens} entry={entry} first={index === 0}
+          {backups.map(entry => <BackupRow key={entry.id} tokens={tokens} entry={entry}
             failed={copyFailed.includes(entry.id)} onCopy={() => void copy(entry.id, entry.path, "已复制备份位置")}/>)}
         </NativeCard> : <Card tokens={tokens}><EmptyState tokens={tokens} icon="Archive" title="还没有备份" detail="清理旧记录前会自动备份，备份会列在这里。"/></Card>}
     </Section>
