@@ -1309,3 +1309,79 @@ test('Q4 real-timer P1 accepts moderate RPC latency when the real captured frame
   assert.ok(intervals.some(([at],i)=>i>0&&at-intervals[i-1][0]<=100),'fixture must contain a valid pair');
   assert.deepEqual(actual,{results:[['old','cancelled']],writes:['\x1b','\x15']});
 });
+
+test('Q5 idle snapshots observed only 15ms apart must not settle the running turn',async t=>{
+  const observations=[];
+  let esc=false;
+  const h=makeHarness(t,{
+    initialLines:frameBusy(),
+    inspectOverride:({time})=>{
+      h.advance(observations.length===0?55:10);
+      const at=h.now();
+      const inIdleFlicker=at>=50&&at<90;
+      observations.push({start:time,observed:at,display:inIdleFlicker?'idle':'busy'});
+      return frame(inIdleFlicker?frameEmpty():frameBusy());
+    },
+    onWrite:data=>{
+      if(data==='\x1b'){
+        esc=true;
+        h.activity.record({type:'user',message:{content:'[Request interrupted by user]'}});
+      }
+    },
+    stopTimeoutMs:600,
+  });
+  h.seedDeliveredTurn('old','原消息');
+  await h.activity.cancel();
+  console.log('Q5',JSON.stringify({observations,esc,results:pairs(h),writes:keys(h),notices:h.notices()}));
+  assert.deepEqual(keys(h),['\x1b'],'two actual idle observations less than 50ms apart must not trigger idle fallback');
+  assert.deepEqual(pairs(h),[['old','cancelled']]);
+  assert.deepEqual(h.notices(),['终端本轮已中断']);
+});
+
+test('Q5-real uneven RPC latency must not compress the observed idle gap below 50ms',async t=>{
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const observations=[];
+  let firstIdleAt;
+  const epoch=performance.now();
+  const h=makeHarness(t,{
+    initialLines:frameBusy(),
+    inspectOverride:async ()=>{
+      const start=performance.now();
+      await sleep(observations.length===0?64:1);
+      const observed=performance.now();
+      firstIdleAt??=observed;
+      const idle=observed-firstIdleAt<30;
+      observations.push({start:Math.round(start-epoch),observed:Math.round(observed-epoch),display:idle?'idle':'busy'});
+      return frame(idle?frameEmpty():frameBusy());
+    },
+    onWrite:data=>{if(data==='\x1b')h.activity.record({type:'user',message:{content:'[Request interrupted by user]'}});},
+    stopTimeoutMs:800,
+  });
+  h.activity.now=()=>performance.now();
+  h.activity.pause=sleep;
+  h.seedDeliveredTurn('old','原消息');
+  await h.activity.cancel();
+  console.log('Q5-real',JSON.stringify({observations,results:pairs(h),writes:keys(h),notices:h.notices()}));
+  assert.deepEqual(keys(h),['\x1b']);
+  assert.deepEqual(h.notices(),['终端本轮已中断']);
+});
+
+test('Q5-pos asymmetric 55ms+10ms+10ms sustained idle rejects the 15ms return gap, re-anchors, then settles with zero Esc',async t=>{
+  const observations=[];
+  const h=makeHarness(t,{
+    initialLines:frameEmpty(),
+    inspectOverride:({time,lines})=>{
+      h.advance(observations.length===0?55:10);
+      observations.push([time,h.now()]);
+      return frame(lines);
+    },
+    stopTimeoutMs:600,
+  });
+  h.seedDeliveredTurn('old','原消息');
+  await h.activity.cancel();
+  console.log('Q5-pos',JSON.stringify({observations,results:pairs(h),writes:keys(h),notices:h.notices()}));
+  assert.deepEqual(observations,[[0,55],[60,70],[120,130]]);
+  assert.deepEqual(keys(h),[]);
+  assert.deepEqual(pairs(h),[['old','cancelled']]);
+  assert.deepEqual(h.notices(),[P2_EMPTY_NOTICE]);
+});

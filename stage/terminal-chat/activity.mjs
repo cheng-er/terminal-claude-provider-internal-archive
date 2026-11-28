@@ -166,7 +166,7 @@ export class Activity{
      if(confirmed||(this.active??this.external)!==a)break;
      if(this.isIdleFrame(frame)){
       if(sampleEnd>cancelWithdrawDeadline){idleCount=0;break;}
-      if(idleCount===1&&firstIdleStart!==null&&sampleStart-firstIdleStart>=50&&sampleStart-firstIdleStart<=100&&sampleEnd-firstIdleEnd<=100){
+      if(idleCount===1&&firstIdleStart!==null&&sampleStart-firstIdleStart>=50&&sampleStart-firstIdleStart<=100&&sampleEnd-firstIdleEnd>=50&&sampleEnd-firstIdleEnd<=100){
        idleCount=2;idleResolved=frame;break;
       }
       idleCount=1;firstIdleStart=sampleStart;firstIdleEnd=sampleEnd;
