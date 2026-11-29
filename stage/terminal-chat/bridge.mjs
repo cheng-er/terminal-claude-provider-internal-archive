@@ -466,7 +466,7 @@ async function bind(ctx,sid){
  ctx.interactions?.close();ctx.interactions=null;closePermissionRun(ctx);
  for(const item of ctx.deferredTools.values())emitUpdate(ctx,item);
  ctx.deferredTools.clear();ctx.streaming=null;ctx.replaying=false;ctx.replayingCards=false;ctx.replaySeen=new Set();ctx.replayPending=[];ctx.replayInteractionUpdates=[];ctx.replayProjectedInteractions.clear();
- finishForeground(ctx);
+ if(typeof finishForeground==='function')finishForeground(ctx);
  await ctx.activity?.close();if(ctx.retired)return false;ctx.activity=null;
  await ctx.delivery?.close();if(ctx.retired)return false;await ctx.terminalClient?.close();if(ctx.retired)return false;ctx.terminalClient=null;
  await ctx.hub?.close();if(ctx.retired)return false;await ctx.barrier?.close();if(ctx.retired)return false;
@@ -488,8 +488,8 @@ async function bind(ctx,sid){
  ctx.delivery.freezeWritten?.(ctx.delivery.state.entries.map(e=>e.id));
  ctx.activity=new Activity({queue:ctx.delivery,formal,lifecycle:event=>{
   if(ctx.retired)return;
-  if(event.state!=='started')finishForeground(ctx);
-  else if(!ctx.delivery.managed)startForeground(ctx);
+  if(event.state!=='started'){if(typeof finishForeground==='function')finishForeground(ctx);}
+  else if(!ctx.delivery.managed&&typeof startForeground==='function')startForeground(ctx);
   if(formal)send(ctx,{jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});
  },result:activeCallback(ctx,(id,stopReason)=>result(ctx,id,{stopReason})),fail:activeCallback(ctx,(id,error)=>send(ctx,{jsonrpc:'2.0',id,error:{code:-32001,message:'本轮失败',data:{type:error.type}}})),emit:guardedUpdate,log});
  ctx.activity.trackRecoveredDelivery();
@@ -653,7 +653,7 @@ function switchSession(ctx,next){
  for(const item of ctx.deferredTools.values())emitUpdate(ctx,item);
  closePermissionRun(ctx);
  ctx.retired=true;
- finishForeground(ctx);
+ if(typeof finishForeground==='function')finishForeground(ctx);
  ctx.interactions?.close();
  for(const item of ctx.localOutputs.values())clearTimeout(item.timer);
  const close=async(value,tasks)=>{

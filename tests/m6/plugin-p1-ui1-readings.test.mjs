@@ -203,7 +203,7 @@ test('F-06 readModelCatalogStatus 返回封闭只读诊断且不泄露路径，o
     claudeVersion: '2.1.330',
     manifestCount: 6,
     catalogCount: 4,
-    installRoot: 'C:\\Program Files\\Paseo',
+    installRoot: 'D:\\fake-paseo-install',
   });
   assert.deepEqual(installed, {
     source: 'installed',

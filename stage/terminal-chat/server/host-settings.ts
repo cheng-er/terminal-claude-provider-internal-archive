@@ -432,16 +432,19 @@ async function buildDiagnostics(
     }
   }
 
-  let active: RuntimeActiveSummary = {status:"unknown", revision:null, appliedAt:null, reason:ACTIVE_UNKNOWN, changedFields:[], hiddenTerminal:null};
-  if (!rootsAvailable || pendingStatus !== "ready") {
+  let active: RuntimeActiveSummary;
+  try {
+    const readActive = options.readActive ?? runtimeReader(options);
+    active = normalizeActive(await readActive(pendingStatus === "ready" ? pendingValues : null, expectedRevision));
+  } catch (error) {
+    active = {status:"unknown", revision:null, appliedAt:null, reason:ACTIVE_UNKNOWN, changedFields:[], hiddenTerminal:null};
     diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
-  } else {
-    try {
-      const readActive = options.readActive ?? runtimeReader(options);
-      active = normalizeActive(await readActive(pendingValues, expectedRevision));
-    } catch (error) {
+    logSettingsFailure("settings.active.unknown", null, error);
+  }
+  if (!rootsAvailable || pendingStatus !== "ready") {
+    active = {status:"unknown", revision:null, appliedAt:null, reason:ACTIVE_UNKNOWN, changedFields:[], hiddenTerminal:null};
+    if (!diagnostics.some(item => item.code === "settings.active.unknown")) {
       diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
-      logSettingsFailure("settings.active.unknown", null, error);
     }
   }
 
