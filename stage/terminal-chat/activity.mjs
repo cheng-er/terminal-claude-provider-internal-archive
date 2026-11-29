@@ -11,6 +11,7 @@ const IDLE_OTHER_NOTICE='已停止：终端里的 Claude 当前没有在工作�
 const CLEAR_LIMIT_NOTICE='输入框里还留着这条消息，下一条消息发送前会被拦住，请在终端里手动清掉。';
 export class Activity{
  constructor({queue,result,fail,emit,log=()=>{},now=Date.now,pause=ms=>new Promise(r=>setTimeout(r,ms)),windowMs=600,maxMs=21600000,pollMs=1000,fallbackMs=30000,formal=false,lifecycle=()=>{},stopTimeoutMs=10000}){Object.assign(this,{queue,result,fail,emit,log,now,pause,windowMs,maxMs,pollMs,fallbackMs,formal,lifecycle,stopTimeoutMs});this.active=null;this.external=null;this.closed=false;this.pendingIds=new Set();this.transferred=new Set();this.clearController=null;this.clearing=false;this.stopTarget=null;}
+ submissionEpoch=0;
  pending(id){return this.pendingIds.has(id)||this.recoveredIds?.has(id);}
  trackRecoveredDelivery(){
   this.recoveredIds=new Set(this.queue.state.entries.filter(e=>['queued','writing','verifying'].includes(e.state)).map(e=>e.id));
@@ -66,18 +67,17 @@ export class Activity{
   const entries=this.active.entries.map(id=>this.queue.findEntry?.(id)??this.queue.state.entries.find(e=>e.id===id)).filter(Boolean);
   const pending=entries.some(e=>['queued','writing','verifying'].includes(e.state));
   if(this.active.pendingTerminalHook&&!pending){
-   const held=this.active.pendingTerminalHook;
-   const event=held.event??held;
-   const deliveredAfter=held.at!==undefined&&entries.some(e=>e.state==='delivered'&&Number.isFinite(e.finishedAt)&&e.finishedAt>held.at&&((Number.isFinite(e.attemptAt)&&e.attemptAt>held.at)||e.claudeQueuedAt!==undefined));
+   const {event,scope,at}=this.active.pendingTerminalHook;
+   const deliveredAfter=entries.some(e=>e.state==='delivered'&&Number.isFinite(e.finishedAt)&&e.finishedAt>at&&((Number.isFinite(e.attemptAt)&&e.attemptAt>at)||e.claudeQueuedAt!==undefined));
    this.active.pendingTerminalHook=null;
-   if(!deliveredAfter&&entries.some(e=>e.state==='delivered')){this.hook(event);return;}
+   if(!deliveredAfter&&entries.some(e=>e.state==='delivered')){this.hook(event,scope);return;}
   }
   if(entries.length&&entries.every(e=>['expired','unverified','cancelled'].includes(e.state))){
    const mayHaveWritten=entries.some(e=>e.state==='unverified'||e.startOffset!==undefined||e.attemptAt!==undefined);
    this.failActive('DeliveryUnconfirmed',mayHaveWritten?'消息结果待确认。请核对对话和终端后再决定是否重发。':'消息未送出。请检查终端后重发。');
   }
  }
- release(id){const a=this.active;if(a?.id!==id)return false;this.active=null;this.released=a;this.result(id,'cancelled');this.log('foreground-finished',{id,stopReason:'cancelled',reason:'transport-closed'});return true;}
+ release(id){const a=this.active;if(a?.id!==id)return false;this.active=null;this.released=a;a.releasedAtEpoch=this.submissionEpoch;this.result(id,'cancelled');this.log('foreground-finished',{id,stopReason:'cancelled',reason:'transport-closed'});return true;}
  failActive(type,message,level='error'){const a=this.active;if(!a)return;this.active=null;this.queue.closeCards?.(a.entries);this.emit(noticeUpdate(level,message,type));this.fail?.(a.id,{type,message});}
  terminalEnded(exit){
   if(this.exitReported)return;
@@ -343,25 +343,50 @@ export class Activity{
   }
  }
  startExternal(value){this.external=value;this.lifecycle({turnId:value.id,state:'started'});}
- hook(event){
+ terminalHookScope(){
+  const target=this.active??this.external;
+  return {epoch:this.submissionEpoch,target,turnId:target?.hookTurnId,released:this.released};
+ }
+ hook(event,scope){
+  const name=event.hook_event_name;
+  if(name==='UserPromptSubmit'){
+   const current=this.active??this.external;
+   this.submissionEpoch++;
+   if(current)current.hookTurnId=event.turn_id;
+   else this.startExternal({id:'work-'+(event.turn_id??randomUUID()),hookTurnId:event.turn_id,start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()});
+   if(this.active)this.active.pendingTerminalHook=null;
+   this.kick();
+   return;
+  }
+  if(name!=='Stop'&&name!=='StopFailure')return;
+  scope??=this.terminalHookScope();
   const released=this.released;
-  if(released&&['Stop','StopFailure'].includes(event.hook_event_name)&&
+  if(released&&(released===scope.released||released===scope.target&&released.releasedAtEpoch===scope.epoch)&&
      (!event.turn_id||!released.hookTurnId||event.turn_id===released.hookTurnId)){
    if(this.queue.state.entries.some(e=>released.entries.includes(e.id)&&e.state==='delivered')){
     this.released=null;
     this.queue.closeCards?.(released.entries);
    }else if(this.formal)released.pendingTerminalHook=event;
+   if(this.stopConfirmation?.target===released)this.stopConfirmation.resolve();
   }
   const current=this.active??this.external;
-  if(['Stop','StopFailure'].includes(event.hook_event_name)&&event.turn_id&&current?.hookTurnId&&event.turn_id!==current.hookTurnId)return;
-  if(event.hook_event_name==='UserPromptSubmit'&&this.active){this.active.hookTurnId=event.turn_id;this.active.pendingTerminalHook=null;}
-  if(this.formal&&this.active&&['Stop','StopFailure'].includes(event.hook_event_name)&&!this.active.hookTurnId&&!this.hasSubmittedEntry(this.active))return;
+  const sameTarget=scope.target===current||!scope.target&&!this.active&&current?.autonomous;
+  if(scope.epoch!==this.submissionEpoch||!sameTarget||event.turn_id&&scope.turnId&&event.turn_id!==scope.turnId)return;
+  if(this.formal&&this.active&&!this.active.hookTurnId&&!this.hasSubmittedEntry(this.active))return;
   const activeEntries=this.active?this.queue.state.entries.filter(entry=>this.active.entries.includes(entry.id)):[];
   const activePending=activeEntries.some(entry=>['queued','writing','verifying'].includes(entry.state));
-  const stoppingActive=this.stopConfirmation?.target===this.active;
-  if(this.active&&['Stop','StopFailure'].includes(event.hook_event_name)&&(!stoppingActive&&activePending||this.formal&&!activeEntries.some(entry=>entry.state==='delivered'))){this.active.pendingTerminalHook={event,at:this.now()};return;}
-  if(event.hook_event_name==='UserPromptSubmit'){if(!this.active&&!this.external)this.startExternal({id:'work-'+(event.turn_id??randomUUID()),hookTurnId:event.turn_id,start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()});this.kick();}
-  if(['Stop','StopFailure'].includes(event.hook_event_name)){if(this.active&&activeEntries.some(e=>e.state==='delivered')){if(event.hook_event_name==='StopFailure')this.failActive('StopFailure','Claude 本轮出错。消息已送达，请查看终端后再继续。');else this.finish('end_turn');}this.endExternal(event.hook_event_name==='StopFailure'?'出错':'完成');this.stopConfirmation?.resolve();}
+  const confirmation=this.stopConfirmation,stoppingActive=confirmation?.target===this.active;
+  const delivered=activeEntries.some(entry=>entry.state==='delivered');
+  if(this.active&&(!stoppingActive&&activePending||this.formal&&!delivered)){
+   this.active.pendingTerminalHook={event,scope,at:this.now()};
+   return;
+  }
+  if(this.active&&delivered){
+   if(name==='StopFailure')this.failActive('StopFailure','Claude 本轮出错。消息已送达，请查看终端后再继续。');
+   else this.finish('end_turn');
+  }
+  this.endExternal(name==='StopFailure'?'出错':'完成');
+  if(confirmation&&confirmation.target===current)confirmation.resolve();
  }
  recordText(content){return typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b?.type==='text').map(b=>b.text??'').join(''):'';}
  record(r,{replay=false}={}){if(r.type==='queue-operation')return;const at=this.now();this.lastRecordAt=at;if(this.active)this.active.lastRecordAt=at;if(this.external)this.external.lastRecordAt=at;

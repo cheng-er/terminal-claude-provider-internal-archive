@@ -169,7 +169,7 @@ export async function register(input,env=process.env){
    if(!clearStart&&(p.hook_event_name!=='SessionStart'||p.source==='clear'||p.source==='resume'))throw fail('REGISTER_SESSION_MISMATCH');
   }
   if(p.hook_event_name==='SessionEnd'&&previous?.sessionId!==p.session_id)throw fail('REGISTER_SESSION_MISMATCH');
-  const activity=async record=>{if(!staged&&p.hook_event_name==='UserPromptSubmit')await appendStream(dir,terminalId,record.runId,{receivedAt:Date.now(),terminalId,runId:record.runId,session_id:p.session_id,hook_event_name:'UserPromptSubmit'});};
+  const activity=async record=>{if(!staged&&p.hook_event_name==='UserPromptSubmit')await appendStream(dir,terminalId,record.runId,{receivedAt:Date.now(),terminalId,runId:record.runId,session_id:p.session_id,hook_event_name:'UserPromptSubmit',...(typeof p.turn_id==='string'&&p.turn_id.length>0?{turn_id:p.turn_id}:{})});};
   if(p.hook_event_name==='UserPromptSubmit'&&previous?.sessionId===p.session_id&&previous?.transcriptPath===p.transcript_path){
    if(!previous.userPromptSeen||directoryChanged){previous.userPromptSeen=true;previous.sessions=(previous.sessions??[{sessionId:previous.sessionId,transcriptPath:previous.transcriptPath}]).map(s=>s.sessionId===p.session_id&&s.transcriptPath===p.transcript_path?{...s,userPromptSeen:true}:s);await persist(previous);}
    await activity(previous);return {written:false};
