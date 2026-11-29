@@ -11,7 +11,13 @@ export const DEFAULT_PASEO_INSTALL_ROOT='C:\\Program Files\\Paseo';
 export const MODEL_CATALOG_BUDGET_MS=3500;
 const MODEL_MANIFEST_PROBE=path.join(import.meta.dirname,'model-manifest-probe.mjs');
 const failCatalog=(code,cause)=>{const error=Error(code);error.code=code;if(cause!==undefined)error.cause=cause;return error;};
-function realpath(file){return fs.realpathSync.native?fs.realpathSync.native(file):fs.realpathSync(file);}
+function rawRealpath(file){return fs.realpathSync.native?fs.realpathSync.native(file):fs.realpathSync(file);}
+function realpath(file){
+ const stat=fs.lstatSync(file);
+ if(stat.isSymbolicLink())throw Object.assign(Error('SYMLINK_NOT_ALLOWED'),{code:'ERR_SYMLINK'});
+ if(stat.isFile()&&stat.nlink!==1)throw Object.assign(Error('HARDLINK_NOT_ALLOWED'),{code:'ERR_HARDLINK'});
+ return rawRealpath(file);
+}
 function trustedInstallRoot(installRoot){
  const requested=typeof installRoot==='string'&&path.isAbsolute(installRoot)?installRoot:DEFAULT_PASEO_INSTALL_ROOT;
  let root;try{root=realpath(requested);}catch(error){throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{code:error?.code??'UNKNOWN'});}
@@ -26,7 +32,7 @@ function trustedAsarPath(installRoot,asarPath){
  return {root,asar};
 }
 function sameRealPath(target){
- try{return realpath(target).toLowerCase()===path.resolve(target).toLowerCase();}
+ try{return rawRealpath(target).toLowerCase()===path.resolve(target).toLowerCase();}
  catch{return false;}
 }
 function isOrdinaryDirectory(dir){
@@ -40,6 +46,15 @@ function isOrdinarySingleLinkFile(file){
   const stat=fs.lstatSync(file);
   return !stat.isSymbolicLink()&&stat.isFile()&&stat.nlink===1&&sameRealPath(file);
  }catch{return false;}
+}
+function validateRawResources(rootDir,explicitAsarPath){
+ if(explicitAsarPath!==undefined){
+  let stat;try{stat=fs.lstatSync(path.resolve(explicitAsarPath));}catch(error){throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{code:error?.code??'UNKNOWN'});}
+  if(stat.isSymbolicLink()||!stat.isFile()||stat.nlink!==1)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_ASAR'});
+  return;
+ }
+ const resDir=path.join(rootDir,'resources');
+ if(pathExists(resDir)&&!isOrdinaryDirectory(resDir))throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_RESOURCES'});
 }
 function validateAsarLocation(pair,explicitAsarPath){
  if(!explicitAsarPath){
@@ -75,7 +90,8 @@ function resolveTrustedCatalogLocation({installRoot,asarPath,execPath=process.ex
   if(typeof installRoot!=='string'||!path.isAbsolute(installRoot))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'NOT_ABSOLUTE'});
   const resolved=path.resolve(installRoot);
   let stat;try{stat=fs.lstatSync(resolved);}catch(error){throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{code:error?.code??'UNKNOWN'});}
-  if(stat.isSymbolicLink())throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'SYMLINK_NOT_ALLOWED'});
+  if(stat.isSymbolicLink()||!stat.isDirectory())throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:stat.isSymbolicLink()?'SYMLINK_NOT_ALLOWED':'NOT_DIRECTORY'});
+  validateRawResources(resolved,asarPath);
   return validateAsarLocation(trustedAsarPath(resolved,asarPath),asarPath);
  }
  let anySystemExists=false,firstSystemError=null;
@@ -84,6 +100,7 @@ function resolveTrustedCatalogLocation({installRoot,asarPath,execPath=process.ex
   anySystemExists=true;
   try{
    if(!isOrdinaryDirectory(candidate))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'UNSAFE_DIRECTORY'});
+   validateRawResources(candidate,asarPath);
    return validateAsarLocation(trustedAsarPath(candidate,asarPath),asarPath);
   }catch(error){firstSystemError??=error;}
  }
@@ -93,6 +110,7 @@ function resolveTrustedCatalogLocation({installRoot,asarPath,execPath=process.ex
   if(pathExists(userRoot)){
    if(!isOrdinaryDirectory(userRoot))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'UNSAFE_USER_ROOT'});
    if(!isOrdinarySingleLinkFile(path.join(userRoot,'Paseo.exe')))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'UNSAFE_USER_EXE'});
+   validateRawResources(userRoot,asarPath);
    return validateAsarLocation(trustedAsarPath(userRoot,asarPath),asarPath);
   }
  }

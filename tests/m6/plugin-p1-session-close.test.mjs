@@ -407,21 +407,23 @@ if(process.platform==='win32')for(const action of ['retry','open']){
   });
 }
 
-async function archiveLifecycleFixture(t,{emitOpened=true,nativeId='terminal-cross',archiveHandler,shutdownHandler,openHandler}={}){
-  t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
+async function archiveLifecycleFixture(t,{emitOpened=true,nativeId='terminal-cross',archiveHandler,shutdownHandler,openHandler,connectHook,useTimers=true}={}){
+  if(useTimers)t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
   const calls=[],bindings=new Map();
+  let serial=0;
   let nextArchive=archiveHandler??(async id=>{calls.push(['archive',id]);});
   let nextShutdown=shutdownHandler??(async detach=>{calls.push([detach?'detach':'shutdown']);});
   globalThis.closeFixture={
     settings:{},
     recordArchive:id=>nextArchive(id),
     makeConnector:(_launch,_env,binding)=>{
+      const id=++serial;
       let observed=null;
       const connector=Object.assign(async()=>{},{
         exitStatus:()=>observed,
         waitForExit:async()=>observed??{code:0},
         async shutdown(detach){
-          await nextShutdown(detach);
+          await nextShutdown(detach,id);
           observed={code:0};
         },
         async forceShutdown(){observed={code:1};},
@@ -429,11 +431,12 @@ async function archiveLifecycleFixture(t,{emitOpened=true,nativeId='terminal-cro
       bindings.set(connector,binding);
       return connector;
     },
-    sdk:({connector})=>{
+    sdk:async({connector})=>{
+      await connectHook?.(connector);
       let notify=()=>{};
       return {
         onEvent(fn){notify=fn;return ()=>{notify=()=>{};};},
-        close:async()=>{},
+        close:async()=>{calls.push(['sdkClose']);},
         async send(input){
           calls.push(['sdk',input.type,input.sessionId]);
           if(input.type==='session.open'){
@@ -574,4 +577,128 @@ test('F-05 archive failure keeps active bridge intact; detach failure emits diag
   await connB.connection.send({type:'session.archive',requestId:'arch-retry-ok',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
   assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-retry-ok'),true);
   assert.equal(connA.events.some(e=>e.type==='session.closed'&&e.sessionId==='sid-fail'),true);
+});
+
+test('M3-01 session.archive during SDK connect invalidates pending open without blocking post-archive reopen',async t=>{
+  const connectEntered=deferred(),connectHold=deferred();
+  let holdFirst=true;
+  const f=await archiveLifecycleFixture(t,{
+    nativeId:'terminal-sdk-race',
+    connectHook:async()=>{
+      if(!holdFirst)return;
+      holdFirst=false;
+      connectEntered.resolve();
+      await connectHold.promise;
+    },
+  });
+  const connA=await f.connect();
+  const connB=await f.connect();
+  const opening=connA.connection.send({
+    type:'session.open',sessionId:'sid-race',requestId:'open-race',history:'skip',config:config(),
+    persistence:{version:1,data:{sessionId:'terminal-sdk-race'}},
+  });
+  await connectEntered.promise;
+  await connB.connection.send({type:'session.archive',requestId:'arch-race',persistence:{version:1,data:{sessionId:'terminal-sdk-race'}}});
+  assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-race'),true);
+  connectHold.resolve();
+  await opening;
+  assert.equal(connA.events.some(e=>e.type==='session.opened'&&e.sessionId==='sid-race'),false);
+  assert.equal(connA.events.some(e=>e.type==='session.ready'&&e.sessionId==='sid-race'),false);
+  assert.equal(connA.events.some(e=>e.type==='request.failed'&&e.requestId==='open-race'),true);
+  assert.equal(f.calls.some(([name])=>name==='sdkClose'),true);
+  await assert.rejects(connA.connection.send({
+    type:'session.prompt',sessionId:'sid-race',
+    prompt:{clientMessageId:'after-race',delivery:'auto',input:{type:'message',content:[{type:'text',text:'hi'}]}},
+  }),/Unknown terminal session/);
+
+  const archHold=deferred(),archEntered=deferred();
+  f.setArchive(async id=>{f.calls.push(['archive-held',id]);archEntered.resolve();await archHold.promise;});
+  const archGate=connB.connection.send({type:'session.archive',requestId:'arch-gate',persistence:{version:1,data:{sessionId:'terminal-sdk-race'}}});
+  await archEntered.promise;
+  const reopen=connA.connection.send({
+    type:'session.open',sessionId:'sid-reopen',requestId:'open-reopen',history:'skip',config:config(),
+    persistence:{version:1,data:{sessionId:'terminal-sdk-race'}},
+  });
+  await flush();
+  assert.equal(f.calls.some(([name,type,sid])=>name==='sdk'&&type==='session.open'&&sid==='sid-reopen'),false);
+  archHold.resolve();
+  await Promise.all([archGate,reopen]);
+  assert.equal(connA.events.some(e=>e.type==='session.opened'&&e.sessionId==='sid-reopen'),true);
+});
+
+test('M3-02 exited bridge with cached shutdown failure is diagnosed and released on session.archive',async t=>{
+  const diagnostics=t.mock.method(process.stderr,'write',()=>true);
+  const script='process.stdin.resume();process.stdin.on("end",()=>{process.exitCode=1;});';
+  const launch={command:process.execPath,args:['-e',script,'--'],env:process.env};
+  const connectors=[];
+  globalThis.closeFixture={
+    settings:{},
+    recordArchive:async()=>{},
+    makeConnector:(req,sessionEnv,binding,cb)=>{
+      const c=bridgeConnector(req,sessionEnv,binding,cb);
+      connectors.push(c);
+      return c;
+    },
+    sdk:({connector})=>({
+      onEvent:()=>()=>{},
+      close:async()=>{},
+      async send(input){
+        if(input.type==='session.open')await connector();
+      },
+    }),
+  };
+  let provider;
+  contribute({handle(){},registerProvider(value){provider=value;}});
+  const connect=async()=>{
+    const events=[];
+    const connection=await provider.connect({versions:[1],capabilities:['session.archive'],launch});
+    connection.onEvent(e=>events.push(e));
+    return {connection,events};
+  };
+  const connA=await connect(),connB=await connect();
+  t.after(async()=>{
+    delete globalThis.closeFixture;
+    await connA.connection.close();
+    await connB.connection.close();
+    await Promise.allSettled(connectors.map(c=>c.shutdown()));
+  });
+  await connA.connection.send({
+    type:'session.open',sessionId:'sid-dead',requestId:'open-dead',history:'skip',config:config(),
+    persistence:{version:1,data:{sessionId:'terminal-dead-child'}},
+  });
+  await connB.connection.send({type:'session.archive',requestId:'arch-dead-1',persistence:{version:1,data:{sessionId:'terminal-dead-child'}}});
+  await connB.connection.send({type:'session.archive',requestId:'arch-dead-2',persistence:{version:1,data:{sessionId:'terminal-dead-child'}}});
+  assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-dead-2'),true);
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-dead').length,1);
+  assert.ok(diagnostics.mock.calls.some(call=>String(call.arguments[0]).includes('PROBE_FAILED')));
+  await assert.rejects(connA.connection.send({
+    type:'session.prompt',sessionId:'sid-dead',
+    prompt:{clientMessageId:'dead-prompt',delivery:'auto',input:{type:'message',content:[{type:'text',text:'hi'}]}},
+  }),/Unknown terminal session/);
+});
+
+test('M3-03 detach failure on first matching session does not short-circuit remaining matching sessions',async t=>{
+  const diagnostics=t.mock.method(process.stderr,'write',()=>true);
+  let failFirst=true;
+  const f=await archiveLifecycleFixture(t,{
+    shutdownHandler:async(detach,id)=>{
+      f.calls.push([detach?'detach':'shutdown',id]);
+      if(id===1&&failFirst)throw Error('first detach failed');
+    },
+  });
+  const connA=await f.connect(),connB=await f.connect();
+  await connA.connection.send({type:'session.open',sessionId:'sid-m1',requestId:'open-m1',history:'skip',config:config()});
+  await connA.connection.send({type:'session.open',sessionId:'sid-m2',requestId:'open-m2',history:'skip',config:config()});
+
+  await connB.connection.send({type:'session.archive',requestId:'arch-multi-1',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
+  assert.equal(connB.events.some(e=>e.type==='request.failed'&&e.requestId==='arch-multi-1'),true);
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-m1').length,0);
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-m2').length,1);
+  assert.ok(diagnostics.mock.calls.some(call=>String(call.arguments[0]).includes('PROBE_FAILED')));
+
+  failFirst=false;
+  await connB.connection.send({type:'session.archive',requestId:'arch-multi-2',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
+  assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-multi-2'),true);
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-m1').length,1);
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-m2').length,1);
 });

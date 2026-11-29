@@ -230,3 +230,35 @@ test('F-06 user-local fallback rejects missing Paseo.exe, hardlinks, junctions, 
  assert.equal(status.installRoot,null);
  assert.equal(catalog.some(m=>m.id==='claude-probe-GOOD'),false);
 });
+
+test('M3-04 symlinked app.asar in user-local install is rejected before manifest probe runs',t=>{
+ const caseDir=fs.mkdtempSync(path.join(dir,'m3-04-symlink-asar-'));
+ const localBase=path.join(caseDir,'local');
+ const root=createInstallTree(path.join(localBase,'Programs','Paseo'),{label:'SYM_ASAR'});
+ const resources=path.join(root,'resources');
+ const asarFile=path.join(resources,'app.asar');
+ const targetFile=path.join(resources,'target-vendor.asar');
+ fs.renameSync(asarFile,targetFile);
+ try{fs.symlinkSync(targetFile,asarFile,'file');}
+ catch(error){
+  if(error.code==='EPERM'||error.code==='EACCES'){t.skip('file symlink not permitted: '+error.code);return;}
+  throw error;
+ }
+ let probeCalled=false;
+ assert.throws(()=>loadInstalledClaudeManifest({
+  claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,
+  env:{ProgramFiles:path.join(caseDir,'absent-pf'),LOCALAPPDATA:localBase},
+  defaultInstallRoot:path.join(caseDir,'absent-def'),
+  spawn:()=>{probeCalled=true;return {status:1};},
+ }),error=>error?.code==='MODEL_CATALOG_ASAR_INVALID');
+ assert.equal(probeCalled,false);
+ const status=initializeModelCatalog({
+  claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,
+  env:{ProgramFiles:path.join(caseDir,'absent-pf'),LOCALAPPDATA:localBase},
+  defaultInstallRoot:path.join(caseDir,'absent-def'),
+ });
+ assert.equal(status.source,'vendor');
+ assert.equal(status.reason,'MODEL_CATALOG_ASAR_INVALID');
+ assert.equal(status.installRoot,null);
+ assert.equal(catalog.some(m=>m.id==='claude-probe-SYM_ASAR'),false);
+});
