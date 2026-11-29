@@ -97,3 +97,178 @@ test('B3 real installed Paseo read-only catalog matches official filtering and e
  fs.mkdirSync(path.dirname(evidence),{recursive:true});
  fs.writeFileSync(evidence,JSON.stringify({asarPath,paseoVersion:status.paseoVersion,claudeVersion,manifestModels:getManifestModels().map(m=>m.id),catalog:catalog.map(m=>m.id),source:status.source},null,2)+'\n');
 });
+
+function createInstallTree(root,{label='PROBE_MODEL',withExe=true,withAsar=true}={}){
+ fs.mkdirSync(root,{recursive:true});
+ if(withExe)fs.writeFileSync(path.join(root,'Paseo.exe'),'fixture-exe');
+ if(withAsar){
+  const resources=path.join(root,'resources');
+  fs.mkdirSync(resources,{recursive:true});
+  fs.writeFileSync(path.join(resources,'app.asar'),asar({
+   [MODEL_MANIFEST_ENTRY]:manifestSource(`{id:"claude-probe-${label}",label:"Probe ${label}",description:"probe",defaultPriority:99,contextWindowMaxTokens:200000,effortLevels:CLAUDE_EFFORT_LEVELS.xhigh},`),
+   '/package.json':JSON.stringify({version:'0.99.0-probe'}),
+  }));
+ }
+ return root;
+}
+
+test('F-06 explicit invalid or nonexistent installRoot never skips to fallback candidates',()=>{
+ const validExecRoot=createInstallTree(path.join(dir,'explicit-unused-exec'),{label:'UNUSED'});
+ const missingRoot=path.join(dir,'explicit-missing-root');
+ const status=initializeModelCatalog({
+  installRoot:missingRoot,
+  claudeVersion:LOCKED_CLAUDE_VERSION,
+  execPath:path.join(validExecRoot,'Paseo.exe'),
+  defaultInstallRoot:validExecRoot,
+ });
+ assert.equal(status.source,'vendor');
+ assert.equal(status.reason,'MODEL_CATALOG_ROOT_INVALID');
+ assert.equal(status.installRoot,null);
+ assert.equal(catalog.some(m=>m.id==='claude-probe-UNUSED'),false);
+ const relStatus=initializeModelCatalog({
+  installRoot:'relative\\Paseo',
+  claudeVersion:LOCKED_CLAUDE_VERSION,
+  execPath:path.join(validExecRoot,'Paseo.exe'),
+  defaultInstallRoot:validExecRoot,
+ });
+ assert.equal(relStatus.source,'vendor');
+ assert.equal(relStatus.reason,'MODEL_CATALOG_ROOT_INVALID');
+ assert.equal(relStatus.installRoot,null);
+});
+
+test('F-06 auto-discovery follows trusted precedence and validates user-local single-link structure',()=>{
+ const caseDir=fs.mkdtempSync(path.join(dir,'f06-order-'));
+ const execRoot=createInstallTree(path.join(caseDir,'exec-paseo'),{label:'EXEC'});
+ const pfBase=path.join(caseDir,'pf'),pfRoot=createInstallTree(path.join(pfBase,'Paseo'),{label:'PF'});
+ const pf86Base=path.join(caseDir,'pf86'),pf86Root=createInstallTree(path.join(pf86Base,'Paseo'),{label:'PF86'});
+ const defRoot=createInstallTree(path.join(caseDir,'def-paseo'),{label:'DEF'});
+ const localBase=path.join(caseDir,'local'),localRoot=createInstallTree(path.join(localBase,'Programs','Paseo'),{label:'LOCAL'});
+ const env={ProgramFiles:pfBase,'ProgramFiles(x86)':pf86Base,LOCALAPPDATA:localBase};
+
+ let status=initializeModelCatalog({claudeVersion:LOCKED_CLAUDE_VERSION,execPath:path.join(execRoot,'Paseo.exe'),env,defaultInstallRoot:defRoot});
+ assert.equal(status.source,'installed');
+ assert.equal(status.installRoot,fs.realpathSync.native(execRoot));
+ assert.equal(catalog.some(m=>m.id==='claude-probe-EXEC'),true);
+
+ status=initializeModelCatalog({claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,env,defaultInstallRoot:defRoot});
+ assert.equal(status.source,'installed');
+ assert.equal(status.installRoot,fs.realpathSync.native(pfRoot));
+ assert.equal(catalog.some(m=>m.id==='claude-probe-PF'),true);
+
+ fs.rmSync(pfRoot,{recursive:true,force:true});
+ status=initializeModelCatalog({claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,env,defaultInstallRoot:defRoot});
+ assert.equal(status.source,'installed');
+ assert.equal(status.installRoot,fs.realpathSync.native(pf86Root));
+ assert.equal(catalog.some(m=>m.id==='claude-probe-PF86'),true);
+
+ fs.rmSync(pf86Root,{recursive:true,force:true});
+ status=initializeModelCatalog({claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,env,defaultInstallRoot:defRoot});
+ assert.equal(status.source,'installed');
+ assert.equal(status.installRoot,fs.realpathSync.native(defRoot));
+ assert.equal(catalog.some(m=>m.id==='claude-probe-DEF'),true);
+
+ fs.rmSync(defRoot,{recursive:true,force:true});
+ status=initializeModelCatalog({claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,env,defaultInstallRoot:defRoot});
+ assert.equal(status.source,'installed');
+ assert.equal(status.installRoot,fs.realpathSync.native(localRoot));
+ assert.equal(catalog.some(m=>m.id==='claude-probe-LOCAL'),true);
+
+ status=initializeModelCatalog({claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,env,defaultInstallRoot:defRoot,allowUserLocal:false});
+ assert.equal(status.source,'vendor');
+ assert.equal(status.reason,'MODEL_CATALOG_ROOT_INVALID');
+ assert.equal(status.installRoot,null);
+});
+
+test('F-06 user-local fallback rejects missing Paseo.exe, hardlinks, junctions, and broken machine dirs',()=>{
+ const caseDir=fs.mkdtempSync(path.join(dir,'f06-sec-'));
+ const absentPf=path.join(caseDir,'absent-pf');
+ const absentDef=path.join(caseDir,'absent-def');
+
+ const noExeLocal=path.join(caseDir,'local-no-exe');
+ createInstallTree(path.join(noExeLocal,'Programs','Paseo'),{label:'NOEXE',withExe:false});
+ let status=initializeModelCatalog({
+  claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,
+  env:{ProgramFiles:absentPf,LOCALAPPDATA:noExeLocal},defaultInstallRoot:absentDef,
+ });
+ assert.equal(status.source,'vendor');
+ assert.equal(status.installRoot,null);
+ assert.equal(catalog.some(m=>m.id==='claude-probe-NOEXE'),false);
+
+ const hardlinkLocal=path.join(caseDir,'local-hardlink');
+ const hardRoot=createInstallTree(path.join(hardlinkLocal,'Programs','Paseo'),{label:'HARD'});
+ fs.linkSync(path.join(hardRoot,'Paseo.exe'),path.join(caseDir,'Paseo-hardlink.exe'));
+ status=initializeModelCatalog({
+  claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,
+  env:{ProgramFiles:absentPf,LOCALAPPDATA:hardlinkLocal},defaultInstallRoot:absentDef,
+ });
+ assert.equal(status.source,'vendor');
+ assert.equal(status.installRoot,null);
+ assert.equal(catalog.some(m=>m.id==='claude-probe-HARD'),false);
+
+ const junctionLocal=path.join(caseDir,'local-junction');
+ const targetRoot=createInstallTree(path.join(caseDir,'outside-target'),{label:'JUNC'});
+ fs.mkdirSync(path.join(junctionLocal,'Programs'),{recursive:true});
+ fs.symlinkSync(targetRoot,path.join(junctionLocal,'Programs','Paseo'),'junction');
+ status=initializeModelCatalog({
+  claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,
+  env:{ProgramFiles:absentPf,LOCALAPPDATA:junctionLocal},defaultInstallRoot:absentDef,
+ });
+ assert.equal(status.source,'vendor');
+ assert.equal(status.installRoot,null);
+ assert.equal(catalog.some(m=>m.id==='claude-probe-JUNC'),false);
+
+ const brokenPf=path.join(caseDir,'broken-pf');
+ fs.mkdirSync(path.join(brokenPf,'Paseo'),{recursive:true});
+ const goodLocal=path.join(caseDir,'local-good');
+ createInstallTree(path.join(goodLocal,'Programs','Paseo'),{label:'GOOD'});
+ status=initializeModelCatalog({
+  claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,
+  env:{ProgramFiles:brokenPf,LOCALAPPDATA:goodLocal},defaultInstallRoot:absentDef,
+ });
+ assert.equal(status.source,'vendor');
+ assert.equal(status.reason,'MODEL_CATALOG_ASAR_INVALID');
+ assert.equal(status.installRoot,null);
+ assert.equal(catalog.some(m=>m.id==='claude-probe-GOOD'),false);
+});
+
+test('M3-04 symlinked app.asar in user-local install is rejected before manifest probe runs',t=>{
+ const caseDir=fs.mkdtempSync(path.join(dir,'m3-04-symlink-asar-'));
+ const localBase=path.join(caseDir,'local');
+ const root=createInstallTree(path.join(localBase,'Programs','Paseo'),{label:'SYM_ASAR'});
+ const resources=path.join(root,'resources');
+ const asarFile=path.join(resources,'app.asar');
+ const targetFile=path.join(resources,'target-vendor.asar');
+ fs.renameSync(asarFile,targetFile);
+ try{fs.symlinkSync(targetFile,asarFile,'file');}
+ catch(error){
+  if(error.code==='EPERM'||error.code==='EACCES'){t.skip('file symlink not permitted: '+error.code);return;}
+  throw error;
+ }
+ let probeCalled=false;
+ assert.throws(()=>loadInstalledClaudeManifest({
+  claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,
+  env:{ProgramFiles:path.join(caseDir,'absent-pf'),LOCALAPPDATA:localBase},
+  defaultInstallRoot:path.join(caseDir,'absent-def'),
+  spawn:()=>{probeCalled=true;return {status:1};},
+ }),error=>error?.code==='MODEL_CATALOG_ASAR_INVALID');
+ assert.equal(probeCalled,false);
+ const status=initializeModelCatalog({
+  claudeVersion:LOCKED_CLAUDE_VERSION,execPath:process.execPath,
+  env:{ProgramFiles:path.join(caseDir,'absent-pf'),LOCALAPPDATA:localBase},
+  defaultInstallRoot:path.join(caseDir,'absent-def'),
+ });
+ assert.equal(status.source,'vendor');
+ assert.equal(status.reason,'MODEL_CATALOG_ASAR_INVALID');
+ assert.equal(status.installRoot,null);
+ assert.equal(catalog.some(m=>m.id==='claude-probe-SYM_ASAR'),false);
+});
+
+test('M3-R1-02 asarPath null is normalized identically to undefined',()=>{
+ const fake=fakeAsar('null-asar',{[MODEL_MANIFEST_ENTRY]:manifestSource(sentinel),'/package.json':JSON.stringify({version:'0.99.0-null'})});
+ const nullStatus=initializeModelCatalog({installRoot:fake.root,asarPath:null,claudeVersion:LOCKED_CLAUDE_VERSION});
+ assert.equal(nullStatus.source,'installed');
+ assert.equal(nullStatus.reason,null);
+ assert.equal(nullStatus.paseoVersion,'0.99.0-null');
+ const loaded=loadInstalledClaudeManifest({installRoot:fake.root,asarPath:null,claudeVersion:LOCKED_CLAUDE_VERSION});
+ assert.equal(loaded.paseoVersion,'0.99.0-null');
+});

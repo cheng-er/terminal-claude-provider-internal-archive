@@ -81,6 +81,26 @@ function isDirectory(directory: string): boolean {
   }
 }
 
+type ActiveSessionEntry = {
+  sessionId: string;
+  nativeId?: string;
+  closing: {running?: Promise<unknown>};
+  detach: () => Promise<void>;
+};
+
+type PendingOpenEntry = {
+  sessionId: string;
+  nativeId?: string;
+  waitForArchive?: Promise<void>;
+  archived: boolean;
+};
+
+function persistentNativeId(persistence: {version?: unknown; data?: unknown} | null | undefined): string | undefined {
+  if (persistence?.version !== undefined && persistence.version !== 1) return undefined;
+  const nativeId = (persistence?.data as {sessionId?: unknown} | null)?.sessionId;
+  return typeof nativeId === 'string' && /^terminal-[a-zA-Z0-9-]+$/.test(nativeId) ? nativeId : undefined;
+}
+
 async function closePhase(work: () => Promise<unknown>, budget: number, deadline: number) {
   const remaining = Math.min(budget, deadline - Date.now());
   if (remaining <= 0) return 'timeout';
@@ -147,6 +167,8 @@ export default function contribute(server) {
     return read.status==='ready' && (read.values as Record<string, unknown>)?.idleCloseTerminal===true;
   }
   const archiving = new Map<string, Promise<void>>();
+  const activeSessions = new Set<ActiveSessionEntry>();
+  const pendingOpens = new Set<PendingOpenEntry>();
   registerSessionsReadModel(server, resolveTrustedRuntime);
   registerSessionsActions(server, resolveTrustedRuntime);
   registerCleanupReadingsAndActions(server, resolveTrustedRuntime);
@@ -214,12 +236,22 @@ export default function contribute(server) {
       const emit = event => listeners.forEach(listener => listener(event));
       let catalog: Promise<ProviderConnection> | undefined;
       let unsubscribeCatalog: (() => void) | undefined;
-      async function detachSession(session:NonNullable<ReturnType<typeof sessions.get>>){
-        session.steer.close();session.approvals.close();
+      async function detachSession(session:NonNullable<ReturnType<typeof sessions.get>>, releaseOnExited = false){
+        if(session.released)return;
+        session.steer.close();session.approvals.close();session.binding.close();
         const detached=await closePhase(()=>session.connector.shutdown(true),CLOSE_TOTAL_MS,Date.now()+CLOSE_TOTAL_MS);
-        if(detached!=='done')throw Error('Terminal detach unavailable');
-        session.unsubscribe();session.release();
-        emit({type:'session.closed',sessionId:session.sessionId});
+        if(detached!=='done'){
+          const status = session.connector.exitStatus();
+          if (releaseOnExited && status && 'code' in status) {
+            emitDiagnostic('PROBE_FAILED');
+            session.unsubscribe();
+            if(session.release())session.emitClosed();
+            return;
+          }
+          throw Error('Terminal detach unavailable');
+        }
+        session.unsubscribe();
+        if(session.release())session.emitClosed();
       }
       const aggregate = {
         version: PROVIDER_PROTOCOL_VERSION,
@@ -248,12 +280,30 @@ export default function contribute(server) {
               operation=(async()=>{
                 const trusted=resolveTrustedRuntime();
                 if(!trusted)throw Error('Trusted runtime unavailable');
-                const attached=[...sessions.values()].find(session=>session.nativeId===nativeId);
-                if(attached?.closing.running)await attached.closing.running;
+                const matching=[...activeSessions].filter(entry=>entry.nativeId===nativeId);
+                for(const entry of matching){
+                  if(entry.closing.running)await entry.closing.running.catch(()=>{});
+                }
                 const currentLaunch=bridgeLaunch(launch,trusted);
                 await archiveProviderSession({...currentLaunch,env:{...currentLaunch.env,
                   TERMINAL_CHAT_RUNTIME:trusted.runtimeFile,TERMINAL_CHAT_REGISTRY:trusted.registry}},nativeId);
-                if(attached&&sessions.get(attached.sessionId)===attached)await detachSession(attached);
+                for(const pendingOpen of pendingOpens){
+                  if(pendingOpen.nativeId===nativeId && pendingOpen.waitForArchive!==operation){
+                    pendingOpen.archived=true;
+                  }
+                }
+                const remaining=[...activeSessions].filter(entry=>entry.nativeId===nativeId);
+                let detachError: unknown;
+                for(const entry of remaining){
+                  if(entry.closing.running)await entry.closing.running.catch(()=>{});
+                  if(!activeSessions.has(entry))continue;
+                  try{await entry.detach();}
+                  catch(error){detachError??=error;}
+                }
+                if(detachError!==undefined){
+                  emitDiagnostic('PROBE_FAILED');
+                  throw detachError;
+                }
               })();
               archiving.set(nativeId,operation);
             }
@@ -288,41 +338,27 @@ export default function contribute(server) {
             closeFailed();return;
           }
           if (input.type === 'session.open' || !('sessionId' in input)) {
-            if(input.type==='session.open'){
-              const nativeId=(input.persistence?.data as {sessionId?:unknown}|null)?.sessionId;
-              if(typeof nativeId==='string')await archiving.get(nativeId)?.catch(()=>{});
-              const detaching=sessions.get(input.sessionId);
-              if(detaching?.idleDetaching)await detaching.closing.running;
-            }
-            const trusted = resolveTrustedRuntime();
-            if (!trusted) {
-              if (input.type === 'catalog') {
-                emit({type:'catalog', requestId:input.requestId, catalog:{models:[], modes:[]}});
-              } else {
-                emit({type:'request.failed', requestId:input.requestId,
-                  error:{code:'TRUSTED_ROOTS_UNAVAILABLE', message:'受信运行目录不可用（TRUSTED_ROOTS_UNAVAILABLE）'}});
-              }
-              return;
-            }
-            const trustedEnv = {TERMINAL_CHAT_RUNTIME:trusted.runtimeFile, TERMINAL_CHAT_REGISTRY:trusted.registry};
-            const managedRelease = usesManagedShims(trusted.pluginRoot);
-            if (managedRelease && input.type === 'session.open') {
-              const initialized = await closePhase(() => initializeManagedRelease(trusted), 2000, Date.now() + 2000);
-              if (initialized !== 'done') {
-                emit({type:'request.failed', requestId:input.requestId,
-                  error:{code:'DIRECT_MCP_COORDINATOR_NOT_READY', message:'Coordinator handoff is pending or unavailable'}});
+            if(input.type!=='session.open'){
+              const trusted = resolveTrustedRuntime();
+              if (!trusted) {
+                if (input.type === 'catalog') {
+                  emit({type:'catalog', requestId:input.requestId, catalog:{models:[], modes:[]}});
+                } else {
+                  emit({type:'request.failed', requestId:input.requestId,
+                    error:{code:'TRUSTED_ROOTS_UNAVAILABLE', message:'受信运行目录不可用（TRUSTED_ROOTS_UNAVAILABLE）'}});
+                }
                 return;
               }
-            }
-            const currentLaunch = bridgeLaunch(launch, trusted);
-            const trustedRequest = {...request, capabilities:aggregate.capabilities, launch:{...currentLaunch,
-              env:{...launch.env, ...trustedEnv, ...(managedRelease ? {TERMINAL_CHAT_HOT_STATE_ROOT:trusted.stateRoot} : {})}}};
-            if (input.type === 'catalog') {
-              const catalog = await readProviderCatalog(trustedRequest.launch);
-              emit({type:'catalog', requestId:input.requestId, catalog});
-              return;
-            }
-            if (!('sessionId' in input)) {
+              const trustedEnv = {TERMINAL_CHAT_RUNTIME:trusted.runtimeFile, TERMINAL_CHAT_REGISTRY:trusted.registry};
+              const managedRelease = usesManagedShims(trusted.pluginRoot);
+              const currentLaunch = bridgeLaunch(launch, trusted);
+              const trustedRequest = {...request, capabilities:aggregate.capabilities, launch:{...currentLaunch,
+                env:{...launch.env, ...trustedEnv, ...(managedRelease ? {TERMINAL_CHAT_HOT_STATE_ROOT:trusted.stateRoot} : {})}}};
+              if (input.type === 'catalog') {
+                const catalog = await readProviderCatalog(trustedRequest.launch);
+                emit({type:'catalog', requestId:input.requestId, catalog});
+                return;
+              }
               catalog ??= runAcpProvider(options).connect(trustedRequest).then(connection => {
                 unsubscribeCatalog = connection.onEvent(emit);
                 return connection;
@@ -330,65 +366,157 @@ export default function contribute(server) {
               await (await catalog).send(input);
               return;
             }
-            if (sessions.has(input.sessionId)) throw Error('Session already open');
+            const openNativeId = persistentNativeId(input.persistence);
+            const waitForArchive = openNativeId ? archiving.get(openNativeId) : undefined;
+            const pendingOpen: PendingOpenEntry = {
+              sessionId: input.sessionId,
+              nativeId: openNativeId,
+              waitForArchive,
+              archived: false,
+            };
+            pendingOpens.add(pendingOpen);
+            try {
+              if(waitForArchive)await waitForArchive.catch(()=>{});
+              if(pendingOpen.archived){
+                emit({type:'request.failed',requestId:input.requestId,error:{message:'会话已归档，无法继续打开'}});
+                return;
+              }
+              const detaching=sessions.get(input.sessionId);
+              if(detaching?.idleDetaching)await detaching.closing.running;
+              if(pendingOpen.archived){
+                emit({type:'request.failed',requestId:input.requestId,error:{message:'会话已归档，无法继续打开'}});
+                return;
+              }
+              const trusted = resolveTrustedRuntime();
+              if (!trusted) {
+                emit({type:'request.failed', requestId:input.requestId,
+                  error:{code:'TRUSTED_ROOTS_UNAVAILABLE', message:'受信运行目录不可用（TRUSTED_ROOTS_UNAVAILABLE）'}});
+                return;
+              }
+              const trustedEnv = {TERMINAL_CHAT_RUNTIME:trusted.runtimeFile, TERMINAL_CHAT_REGISTRY:trusted.registry};
+              const managedRelease = usesManagedShims(trusted.pluginRoot);
+              if (managedRelease) {
+                const initialized = await closePhase(() => initializeManagedRelease(trusted), 2000, Date.now() + 2000);
+                if (initialized !== 'done') {
+                  emit({type:'request.failed', requestId:input.requestId,
+                    error:{code:'DIRECT_MCP_COORDINATOR_NOT_READY', message:'Coordinator handoff is pending or unavailable'}});
+                  return;
+                }
+                if (pendingOpen.archived) {
+                  emit({type:'request.failed', requestId:input.requestId, error:{message:'会话已归档，无法继续打开'}});
+                  return;
+                }
+              }
+              const currentLaunch = bridgeLaunch(launch, trusted);
+              const trustedRequest = {...request, capabilities:aggregate.capabilities, launch:{...currentLaunch,
+                env:{...launch.env, ...trustedEnv, ...(managedRelease ? {TERMINAL_CHAT_HOT_STATE_ROOT:trusted.stateRoot} : {})}}};
+              if (sessions.has(input.sessionId)) throw Error('Session already open');
             // A dedicated mode selection outranks the pre-D5 settings.mode alias.
             if (Object.hasOwn(input.config.settings ?? {}, 'mode')) {
               const {mode: legacyMode, ...settings} = input.config.settings;
               input = {...input, config: {...input.config, mode: input.config.mode ?? legacyMode, settings}};
             }
-            const binding = new PromptBinding();
-            const {command, ...sessionOptions} = options;
-            const approvals = new ApprovalCards(input.sessionId, emit);
-            const steer = new SteerSession(input.sessionId, emit, {
-              enabled: aggregate.capabilities.includes('prompt.steer'),
-              hasPendingPermissions: () => approvals.pending.size > 0,
-            });
-            const openRequestId=input.requestId;
-            let capabilityProbe=true;
-            let hostRejection: string | undefined;
-            const openSessionId=input.sessionId;
-            const connector = steerConnector(approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
-              binding,{onHostRejection:(message:string)=>{hostRejection=message;},onHostQualification:rememberQualification,isCapabilityProbe:()=>capabilityProbe,
-                onTransportLost:()=>{
-                  const lost=sessions.get(openSessionId);
-                  if(lost?.binding!==binding||lost.closing.running)return;
-                  lost.release();
-                  emit({type:'session.closed',sessionId:openSessionId});
-                }}), approvals), steer);
-            opening.add(connector);
-            let connection:ProviderConnection;
-            try{connection=await runAcpProvider({...sessionOptions, connector}).connect({...trustedRequest, capabilities: aggregate.capabilities});}
-            finally{capabilityProbe=false;opening.delete(connector);}
-            if(closed){await connection.close();return;}
-            const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{},accepting:false};
-            const unsubscribe = connection.onEvent(event=>{
-              if(hostRejection && event.type==='request.failed' && event.requestId===openRequestId){
-                emit({...event,error:{code:'DIRECT_MCP_COORDINATOR_NOT_READY',message:hostRejection}});
-                hostRejection=undefined;
+              const binding = new PromptBinding();
+              const {command, ...sessionOptions} = options;
+              const approvals = new ApprovalCards(input.sessionId, emit);
+              const steer = new SteerSession(input.sessionId, emit, {
+                enabled: aggregate.capabilities.includes('prompt.steer'),
+                hasPendingPermissions: () => approvals.pending.size > 0,
+              });
+              const openRequestId=input.requestId;
+              let capabilityProbe=true;
+              let hostRejection: string | undefined;
+              const openSessionId=input.sessionId;
+              const connector = steerConnector(approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
+                binding,{onHostRejection:(message:string)=>{hostRejection=message;},onHostQualification:rememberQualification,isCapabilityProbe:()=>capabilityProbe,
+                  onTransportLost:()=>{
+                    const lost=sessions.get(openSessionId);
+                    if(lost?.binding!==binding||lost.closing.running)return;
+                    if(lost.release())lost.emitClosed();
+                  }}), approvals), steer);
+              opening.add(connector);
+              let connection:ProviderConnection;
+              try{connection=await runAcpProvider({...sessionOptions, connector}).connect({...trustedRequest, capabilities: aggregate.capabilities});}
+              finally{capabilityProbe=false;opening.delete(connector);}
+              if(closed || pendingOpen.archived){
+                steer.close();approvals.close();binding.close();
+                await closePhase(()=>Promise.allSettled([connection.close(),connector.shutdown(true)]),CLOSE_TOTAL_MS,Date.now()+CLOSE_TOTAL_MS);
+                if(!closed && pendingOpen.archived){
+                  emit({type:'request.failed',requestId:openRequestId,error:{message:'会话已归档，无法继续打开'}});
+                }
                 return;
               }
-              if(event.type==='session.opened'){
-                const opened=sessions.get(event.sessionId);
-                if(opened)opened.nativeId=(event.persistence?.data as {sessionId?:unknown}|null)?.sessionId;
-                const allowed=event.capabilities.filter((cap:string)=>aggregate.capabilities.includes(cap));
-                for(const cap of ['prompt.steer','session.can_stop_runtime','session.archive']){
-                  if(aggregate.capabilities.includes(cap) && !allowed.includes(cap))allowed.push(cap);
+              const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{},accepting:false};
+              const unsubscribe = connection.onEvent(event=>{
+                if(pendingOpen.archived)return;
+                if(hostRejection && event.type==='request.failed' && event.requestId===openRequestId){
+                  emit({...event,error:{code:'DIRECT_MCP_COORDINATOR_NOT_READY',message:hostRejection}});
+                  hostRejection=undefined;
+                  return;
                 }
-                event={...event,capabilities:allowed};
+                if(event.type==='session.opened'){
+                  const opened=sessions.get(event.sessionId);
+                  const openedNativeId=persistentNativeId(event.persistence);
+                  if(opened&&openedNativeId)opened.nativeId=openedNativeId;
+                  const allowed=event.capabilities.filter((cap:string)=>aggregate.capabilities.includes(cap));
+                  for(const cap of ['prompt.steer','session.can_stop_runtime','session.archive']){
+                    if(aggregate.capabilities.includes(cap) && !allowed.includes(cap))allowed.push(cap);
+                  }
+                  event={...event,capabilities:allowed};
+                }
+                if(closing.requestId&&(event.type==='session.closed'||'requestId' in event&&event.requestId===closing.requestId)){
+                  if(closing.accepting){
+                    closing.events.push(event);
+                    if(event.type==='request.completed'||event.type==='request.failed')closing.settle();
+                  }
+                }else emit(event);
+              });
+              if(pendingOpen.archived){
+                unsubscribe();steer.close();approvals.close();binding.close();
+                await closePhase(()=>Promise.allSettled([connection.close(),connector.shutdown(true)]),CLOSE_TOTAL_MS,Date.now()+CLOSE_TOTAL_MS);
+                emit({type:'request.failed',requestId:openRequestId,error:{message:'会话已归档，无法继续打开'}});
+                return;
               }
-              if(closing.requestId&&(event.type==='session.closed'||'requestId' in event&&event.requestId===closing.requestId)){
-                if(closing.accepting){
-                  closing.events.push(event);
-                  if(event.type==='request.completed'||event.type==='request.failed')closing.settle();
-                }
-              }else emit(event);
-            });
-            if(closingSessions.has(input.sessionId)){unsubscribe();await connection.close();closeFailed();return;}
-            const sessionId=input.sessionId;
-            const release=()=>{sessions.delete(sessionId);closingSessions.delete(sessionId);};
-            sessions.set(sessionId, {sessionId,binding, connection, unsubscribe, connector, closing, approvals, steer, release,promptInFlight:0});
-            await connection.send(input);
-            return;
+              if(closingSessions.has(input.sessionId)){unsubscribe();await connection.close();closeFailed();return;}
+              const sessionId=input.sessionId;
+              const sessionRecord = {
+                sessionId,
+                nativeId: openNativeId,
+                binding,
+                connection,
+                unsubscribe,
+                connector,
+                closing,
+                approvals,
+                steer,
+                promptInFlight: 0,
+                released: false,
+                closedEmitted: false,
+                emitClosed: () => {
+                  if (sessionRecord.closedEmitted) return;
+                  sessionRecord.closedEmitted = true;
+                  emit({type: 'session.closed', sessionId});
+                },
+                detach: async () => {
+                  if (!sessionRecord.released && sessions.get(sessionId) === sessionRecord) await detachSession(sessionRecord, true);
+                },
+                release: () => {
+                  if (sessionRecord.released) return false;
+                  sessionRecord.released = true;
+                  activeSessions.delete(sessionRecord);
+                  if (sessions.get(sessionId) === sessionRecord) sessions.delete(sessionId);
+                  if (closingSessions.get(sessionId) === sessionRecord) closingSessions.delete(sessionId);
+                  return true;
+                },
+              };
+              sessions.set(sessionId, sessionRecord);
+              activeSessions.add(sessionRecord);
+              try{await connection.send(input);}
+              catch(error){if(!pendingOpen.archived)throw error;}
+              return;
+            } finally {
+              pendingOpens.delete(pendingOpen);
+            }
           }
           const session = pending || sessions.get(input.sessionId);
           if (!session) {
@@ -454,12 +582,15 @@ export default function contribute(server) {
               if(status.code===73)return closeFailed('run');
               if(('code' in status && status.code!==0)||!acknowledged||graceful!=='done')return closeFailed('bridge');
               if(pending){
-                emit({type:'session.closed',sessionId:input.sessionId});
+                session.emitClosed();
                 emit({type:'request.completed',requestId:input.requestId});
               }else{
                 const failure=closing.events.find((event:ProviderEvent)=>event.type==='request.failed');
                 if(failure)emitDiagnostic('PROBE_FAILED');
-                for(const event of closing.events)emit(event);
+                for(const event of closing.events){
+                  if(event.type==='session.closed')session.emitClosed();
+                  else emit(event);
+                }
                 return failure?.error;
               }
             })();
@@ -485,6 +616,7 @@ export default function contribute(server) {
           return shutdown=(async()=>{
             const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
             const work=[...sessions.entries()].map(async ([sid,session])=>{
+              activeSessions.delete(session);
               session.steer.close();
               session.approvals.close();
               session.unsubscribe();

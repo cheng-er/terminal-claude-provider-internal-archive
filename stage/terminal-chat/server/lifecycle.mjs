@@ -93,7 +93,7 @@ export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationF
         }
         try {await base.send(input);} catch (error) {
           const pending = interrupts.get(input.sessionId);
-          if (pending?.requestId === input.requestId) {clearTimeout(pending.timer); interrupts.delete(input.sessionId);}
+          if (pending && pending.requestId === input.requestId) {clearTimeout(pending.timer); interrupts.delete(input.sessionId);}
           throw error;
         }
       },

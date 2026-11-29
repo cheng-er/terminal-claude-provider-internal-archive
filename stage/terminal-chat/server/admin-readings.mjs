@@ -348,6 +348,44 @@ export function fallbackPaseoVersion(trusted, execPath = process.execPath) {
   return null;
 }
 
+const CATALOG_SOURCES = new Set(['installed', 'vendor']);
+const CATALOG_REASONS = new Set([
+  'not-initialized',
+  'READ_FAILED',
+  'VENDOR_FALLBACK_FAILED',
+  'NO_MODEL_ENTRY',
+  'MODEL_CATALOG_ROOT_INVALID',
+  'MODEL_CATALOG_ASAR_INVALID',
+  'MODEL_CATALOG_ROOT_MISMATCH',
+  'MODEL_CATALOG_ENTRY_MISSING',
+  'MODEL_CATALOG_UNPACKED_NOT_ALLOWED',
+  'MODEL_CATALOG_READ_FAILED',
+  'MODEL_CATALOG_INVALID',
+  'MODEL_CATALOG_NO_USABLE_MODELS',
+  'MODEL_CATALOG_CHILD_TIMEOUT',
+  'MODEL_CATALOG_CHILD_FAILED',
+]);
+
+export function readModelCatalogStatus(status) {
+  const source = CATALOG_SOURCES.has(status?.source) ? status.source : 'vendor';
+  const reason = source === 'installed'
+    ? null
+    : CATALOG_REASONS.has(status?.reason)
+      ? status.reason
+      : status?.reason == null
+        ? 'not-initialized'
+        : 'READ_FAILED';
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  return Object.freeze({
+    source,
+    reason,
+    paseoVersion: normalizeProductVersion(status?.paseoVersion),
+    claudeVersion: normalizeProductVersion(status?.claudeVersion),
+    manifestCount: count(status?.manifestCount),
+    catalogCount: count(status?.catalogCount),
+  });
+}
+
 export function registerAdminReadings(host, resolveRuntime, provider, qualifications = new Map()) {
   registerReadModel(host, overviewRpc, overviewSchema, async () => {
     const {available}=await provider.status();
