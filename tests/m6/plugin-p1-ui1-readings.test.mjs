@@ -220,3 +220,32 @@ test('F-06 readModelCatalogStatus 返回封闭只读诊断且不泄露路径，o
   const view = await registered.get('overview')({});
   assert.deepEqual(overviewSchema.parse(view), view);
 });
+
+test('Claude 可执行文件硬链接可正常读版本，但符号链接与 JSON 状态文件硬链接仍拒绝', {skip:process.platform!=='win32'}, async t => {
+  const {collectOverview, candidateVersion} = await readings();
+  const {root, registry, exe, put, trusted} = fixture(t);
+  const hardlinkExe = path.join(root, 'claude-hardlink.exe');
+  fs.linkSync(exe, hardlinkExe);
+  assert.equal(fs.lstatSync(exe).nlink, 2);
+
+  const view = collectOverview(trusted, '0.18.0', true);
+  assert.equal(view.status, 'ok');
+  assert.deepEqual(view.reasons, []);
+  assert.deepEqual(view.claude, {version: '2.1.331', usable: true});
+  assert.deepEqual(candidateVersion(exe, [root], []), {version: '2.1.331', reason: null});
+
+  const symlinkExe = path.join(root, 'claude.cmd');
+  fs.symlinkSync(exe, symlinkExe, 'file');
+  put(trusted.runtimeFile, {claudePath: symlinkExe, claudeMinVersion: '2.1.323'});
+  const symView = collectOverview(trusted, '0.18.0', true);
+  assert.equal(symView.claude.usable, false);
+  assert.equal(symView.reasons.includes('CLAUDE_UNUSABLE'), true);
+  assert.deepEqual(candidateVersion(symlinkExe, [root], []), {version: null, reason: 'VERSION_UNAVAILABLE'});
+
+  put(trusted.runtimeFile, {claudePath: exe, claudeMinVersion: '2.1.323'});
+  const lockHardlink = path.join(registry, 'coordinator.lock.hardlink');
+  fs.linkSync(path.join(registry, 'coordinator.lock'), lockHardlink);
+  const lockView = collectOverview(trusted, '0.18.0', true);
+  assert.deepEqual(lockView.service, {running: null, since: null});
+  assert.equal(lockView.reasons.includes('SERVICE_STATUS_UNAVAILABLE'), true);
+});

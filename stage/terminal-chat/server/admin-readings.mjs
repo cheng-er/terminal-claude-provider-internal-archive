@@ -6,11 +6,11 @@ import {registerReadModel} from './diagnostic-outlet.ts';
 import {matchesActivationRegistry, readCurrentCommit} from './plugin-version-record.mjs';
 import {candidateVersionRpc, candidateVersionSchema, overviewRpc, overviewSchema, overviewStatus, TESTED_PASEO_VERSIONS} from '../shared/admin-contract.ts';
 
-function ordinary(file) {
+function ordinary(file, {allowHardlink = false} = {}) {
   const resolved = path.resolve(file);
-  if (fs.realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) throw new TypeError();
   const stat = fs.lstatSync(resolved);
-  if (!stat.isFile() || stat.nlink !== 1) throw new TypeError();
+  if (stat.isSymbolicLink() || !stat.isFile() || (!allowHardlink && stat.nlink !== 1)) throw new TypeError();
+  if (fs.realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) throw new TypeError();
   return stat;
 }
 
@@ -29,7 +29,7 @@ function record(file) {
 function versionOf(file) {
   if (!file || !path.isAbsolute(file)) return null;
   try {
-    ordinary(file);
+    ordinary(file, {allowHardlink: true});
     return readClaudeFileVersion(file) ?? readClaudePackageVersion(file);
   } catch {
     return null;

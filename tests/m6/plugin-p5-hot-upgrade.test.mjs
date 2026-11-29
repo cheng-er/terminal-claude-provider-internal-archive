@@ -771,3 +771,92 @@ const timer=setInterval(()=>{
     assert(!fs.existsSync(lock));
   }
 });
+
+test('coordinator handoff resolves real node.exe when hosted inside Paseo.exe and never spawns Paseo.exe', {skip:process.platform!=='win32'}, async t => {
+  const root = temp(t);
+  const home = path.join(root, 'home');
+  const registry = path.join(root, 'registry');
+  const pluginRoot = path.join(root, 'next');
+  fs.mkdirSync(home, {recursive: true});
+  fs.mkdirSync(registry, {recursive: true});
+  fs.mkdirSync(pluginRoot, {recursive: true});
+  const fakeHost = path.join(root, 'Paseo.exe');
+  fs.writeFileSync(fakeHost, '');
+  const configNode = path.join(root, 'config-node.exe');
+  fs.copyFileSync(process.execPath, configNode);
+  const oldNode = path.join(root, 'old-node.exe');
+  fs.copyFileSync(process.execPath, oldNode);
+  const fallbackNode = path.join(root, 'fallback-node.exe');
+  fs.copyFileSync(process.execPath, fallbackNode);
+  const linkedNode = path.join(root, 'link-node.exe');
+  fs.symlinkSync(configNode, linkedNode, 'file');
+  const {resolveCoordinatorNodePath, handoffCoordinatorIfNeeded} = await import('../../stage/terminal-chat/server/coordinator-handoff.mjs');
+
+  assert.equal(resolveCoordinatorNodePath(process.execPath, null, {paseoHome: home, fallbackCandidates: []}), process.execPath);
+  json(path.join(home, 'config.json'), {agents: {providers: {'terminal-claude': {command: [configNode, 'bridge.mjs']}}}});
+  assert.equal(resolveCoordinatorNodePath(fakeHost, oldNode, {paseoHome: home, fallbackCandidates: [fallbackNode]}), configNode);
+  json(path.join(home, 'config.json'), {agents: {providers: {'terminal-claude': {command: [linkedNode, 'bridge.mjs']}}}});
+  assert.equal(resolveCoordinatorNodePath(fakeHost, oldNode, {paseoHome: home, fallbackCandidates: [fallbackNode]}), oldNode);
+  assert.equal(resolveCoordinatorNodePath(fakeHost, fakeHost, {paseoHome: home, fallbackCandidates: [fallbackNode]}), fallbackNode);
+  assert.equal(resolveCoordinatorNodePath(fakeHost, fakeHost, {paseoHome: home, fallbackCandidates: []}), null);
+
+  testHome(t, home);
+  json(path.join(home, 'config.json'), {agents: {providers: {'terminal-claude': {command: [configNode, 'bridge.mjs']}}}});
+  const lock = path.join(registry, 'coordinator.lock');
+  const stop = path.join(registry, 'stop-request.json');
+  const proof = path.join(root, 'boot-proof.json');
+  const old = {pid: process.pid, token: 'old-host-token', protocolVersion: 1, directMcpReady: true, image: fakeHost, pluginRoot: path.join(root, 'old'), pluginCommit: commit1};
+  const next = {...old, token: 'next-host-token', image: configNode, pluginRoot, pluginCommit: commit2};
+  json(lock, old);
+  fs.writeFileSync(path.join(pluginRoot, 'managed-boot.mjs'),
+    `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(proof)}, JSON.stringify({execPath: process.execPath, electronAsNode: process.env.ELECTRON_RUN_AS_NODE ?? null})); fs.writeFileSync(${JSON.stringify(lock)}, ${JSON.stringify(JSON.stringify(next))});`);
+  const handoff = handoffCoordinatorIfNeeded({
+    registry, stateRoot: root, pluginRoot, pluginCommit: commit2, runtimeFile: path.join(registry, 'runtime.json'),
+    url: 'ws://127.0.0.1:22000', nodePath: fakeHost, timeoutMs: 5000,
+  });
+  await until(() => fs.existsSync(stop));
+  fs.unlinkSync(lock);
+  assert.deepEqual(await handoff, {status: 'handed-off'});
+  const observed = JSON.parse(fs.readFileSync(proof, 'utf8'));
+  assert.equal(observed.execPath.toLowerCase(), configNode.toLowerCase());
+  assert.equal(observed.electronAsNode, null);
+});
+
+test('coordinator handoff overwrites stale or corrupt stop-request.json while preserving same-token requests', async t => {
+  const registry = temp(t);
+  const lock = path.join(registry, 'coordinator.lock');
+  const request = path.join(registry, 'stop-request.json');
+  const pluginRoot = path.join(registry, 'next');
+  fs.mkdirSync(pluginRoot);
+  const {handoffCoordinatorIfNeeded} = await import('../../stage/terminal-chat/server/coordinator-handoff.mjs');
+  const old = {pid: process.pid, token: 'live-token', protocolVersion: 1, directMcpReady: true, pluginRoot: path.join(registry, 'old'), pluginCommit: commit1};
+  const next = {...old, token: 'next-token', pluginRoot, pluginCommit: commit2};
+  fs.writeFileSync(path.join(pluginRoot, 'managed-boot.mjs'),
+    `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(lock)}, ${JSON.stringify(JSON.stringify(next))});`);
+  const options = {
+    registry, stateRoot: registry, pluginRoot, pluginCommit: commit2,
+    runtimeFile: path.join(registry, 'runtime.json'), url: 'ws://127.0.0.1:22000', nodePath: process.execPath, timeoutMs: 2000,
+  };
+
+  for (const seed of [() => json(request, {token: 'stale-previous-token'}), () => fs.writeFileSync(request, '{broken')]) {
+    json(lock, old);
+    seed();
+    const handoff = handoffCoordinatorIfNeeded(options);
+    await until(() => {
+      try { return JSON.parse(fs.readFileSync(request, 'utf8')).token === old.token; } catch { return false; }
+    });
+    fs.unlinkSync(lock);
+    assert.deepEqual(await handoff, {status: 'handed-off'});
+    assert.equal(fs.existsSync(request), false);
+  }
+
+  json(lock, old);
+  const external = {token: old.token, reason: 'external-maintenance'};
+  json(request, external);
+  const handoff = handoffCoordinatorIfNeeded(options);
+  await wait(80);
+  assert.deepEqual(JSON.parse(fs.readFileSync(request, 'utf8')), external);
+  fs.unlinkSync(lock);
+  assert.deepEqual(await handoff, {status: 'handed-off'});
+  assert.deepEqual(JSON.parse(fs.readFileSync(request, 'utf8')), external);
+});
