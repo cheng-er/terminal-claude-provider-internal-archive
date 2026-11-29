@@ -465,21 +465,33 @@ function checkJournalMatches(journal,reviewed){
   }
 }
 
-function completedEntries(registry,entries){
-  const done=entries.map(()=>false);
+function completedEntries(registry,entries,{tolerateDrift=false}={}){
+  const done=entries.map(entry=>tolerateDrift&&entry.state==='applied');
+  const pairedPaths=tolerateDrift?new Set(entries.filter(entry=>entry.state!=='pending'&&entry.action==='end-run')
+    .map(entry=>entry.pointer?.path)):null;
   const byPath=new Map();
   for(const [index,entry] of entries.entries()){
     if(!byPath.has(entry.path))byPath.set(entry.path,[]);
     byPath.get(entry.path).push(index);
   }
   for(const [rel,indexes] of byPath){
-    const current=hashOf(readRegistryBytes(registryPath(registry,rel)));
-    const chain=[entries[indexes[0]].beforeSha256,...indexes.map(index=>entries[index].afterSha256)];
-    const position=chain.lastIndexOf(current);
-    if(position<0)fail('DISPOSE_STATE_DRIFT',{path:rel});
-    for(const [step,index] of indexes.entries()){
-      done[index]=step<position;
-      if(entries[index].state==='applied'&&!done[index])fail('DISPOSE_STATE_DRIFT',{path:rel});
+    try{
+      const current=hashOf(readRegistryBytes(registryPath(registry,rel)));
+      const chain=[entries[indexes[0]].beforeSha256,...indexes.map(index=>entries[index].afterSha256)];
+      const position=chain.lastIndexOf(current);
+      if(position<0)fail('DISPOSE_STATE_DRIFT',{path:rel});
+      for(const [step,index] of indexes.entries()){
+        if(tolerateDrift){
+          const entry=entries[index];
+          const prepared=entry.state==='prepared'||entry.action==='end-run-current'&&pairedPaths.has(rel);
+          done[index]||=prepared&&step<position;
+        }else{
+          done[index]=step<position;
+          if(entries[index].state==='applied'&&!done[index])fail('DISPOSE_STATE_DRIFT',{path:rel});
+        }
+      }
+    }catch(error){
+      if(!tolerateDrift)throw error;
     }
   }
   return done;
@@ -544,8 +556,10 @@ async function executeAction(context,index,action,operation){
       }
       entry.state='prepared';
       await atomicJson(journalFile,journal);
+      if(!(await assertOwner()))fail('DISPOSE_LEASE_LOST',{index});
       if(operation.kind==='end-run'||operation.kind==='end-run-current'){
         await withRegistrationLock(registry,operation.terminalId,async()=>{
+          if(!(await assertOwner()))fail('DISPOSE_LEASE_LOST',{index});
           for(const check of operation.lockCheck){
             if(hashOf(readRegistryBytes(registryPath(registry,check.path)))!==check.sha256)fail('DISPOSE_STATE_DRIFT',{index,path:check.path});
           }
@@ -695,35 +709,94 @@ function cleanupRootFor(stateRoot){
   return root;
 }
 
+function lockStat(file){
+  const stat=fs.lstatSync(file,{bigint:true});
+  if(!stat.isFile()||stat.nlink!==1n)throw new TypeError();
+  return stat;
+}
+
+function sameLockIdentity(left,right){
+  return left.dev===right.dev&&left.ino===right.ino;
+}
+
+function sameLockSnapshot(left,right){
+  return sameLockIdentity(left,right)&&left.mtimeNs===right.mtimeNs&&left.size===right.size;
+}
+
+function lockText(file,before){
+  const fd=fs.openSync(file,'r');
+  try{
+    const opened=fs.fstatSync(fd,{bigint:true});
+    if(!opened.isFile()||opened.nlink!==1n||!sameLockSnapshot(before,opened))throw new TypeError();
+    const text=fs.readFileSync(fd,'utf8');
+    if(!sameLockSnapshot(before,lockStat(file)))throw new TypeError();
+    return text;
+  }finally{
+    fs.closeSync(fd);
+  }
+}
+
+function unlinkLock(file,before){
+  if(sameLockSnapshot(before,lockStat(file)))fs.unlinkSync(file);
+}
+
+function reclaimLock(file){
+  try{
+    const stat=lockStat(file);
+    const text=lockText(file,stat);
+    const old=stat.mtimeMs<=BigInt(Date.now()-15000);
+    let stale=false;
+    try{
+      const row=JSON.parse(text);
+      stale=row?.tool==='plugin-cleanup'&&Number.isSafeInteger(row.pid)&&row.pid>0&&
+        typeof row.token==='string'&&row.token.length>0&&(!lockOwnerAlive(row.pid)||old);
+    }catch(error){
+      stale=error instanceof SyntaxError&&path.basename(file)==='cleanup.lock'&&old;
+    }
+    if(!stale)return false;
+    unlinkLock(file,stat);
+    return true;
+  }catch(error){
+    return error?.code==='ENOENT';
+  }
+}
+
 async function withFileLock(file,busyCode,work){
   const token=randomUUID(),startedAt=new Date().toISOString();
   let handle;
-  for(let attempt=0;!handle;attempt++){
+  for(let attempt=0;;attempt++){
     try{
       handle=fs.openSync(file,'wx');
+      break;
     }catch(error){
       if(error?.code!=='EEXIST')throw error;
-      let stale=false;
-      try{
-        const stat=fs.statSync(file);
-        const row=JSON.parse(fs.readFileSync(file,'utf8'));
-        stale=attempt===0&&row?.tool==='plugin-cleanup'&&
-          (!lockOwnerAlive(row.pid)||stat.mtimeMs<=Date.now()-15000);
-      }catch{}
-      if(stale){
-        try{fs.unlinkSync(file);}catch{}
-        continue;
-      }
+      if(attempt===0&&reclaimLock(file))continue;
       fail(busyCode);
     }
   }
-  fs.writeFileSync(handle,JSON.stringify({tool:'plugin-cleanup',pid:process.pid,token,startedAt}));
+  let created;
+  try{
+    created=fs.fstatSync(handle,{bigint:true});
+    fs.writeFileSync(handle,JSON.stringify({tool:'plugin-cleanup',pid:process.pid,token,startedAt}));
+  }catch(error){
+    let residue;
+    try{residue=fs.fstatSync(handle,{bigint:true});}catch{}
+    try{fs.closeSync(handle);}catch{}
+    try{if(residue)unlinkLock(file,residue);}catch{}
+    throw error;
+  }
+  const ownedSnapshot=()=>{
+    const stat=lockStat(file);
+    if(!sameLockIdentity(created,stat))return null;
+    const row=JSON.parse(lockText(file,stat));
+    return row?.tool==='plugin-cleanup'&&row.pid===process.pid&&row.token===token?stat:null;
+  };
   const timer=setInterval(()=>{
-    try{const now=new Date();fs.utimesSync(file,now,now);}catch{}
+    try{if(ownedSnapshot()){const now=new Date();fs.futimesSync(handle,now,now);}}catch{}
   },2000);
   timer.unref?.();
   const assertOwner=async()=>{
-    try{return JSON.parse(fs.readFileSync(file,'utf8')).token===token;}catch{return false;}
+    try{return Boolean(ownedSnapshot());}catch{return false;}
   };
   try{
     return await work(assertOwner);
@@ -731,8 +804,8 @@ async function withFileLock(file,busyCode,work){
     clearInterval(timer);
     try{fs.closeSync(handle);}catch{}
     try{
-      const row=JSON.parse(fs.readFileSync(file,'utf8'));
-      if(row?.token===token)fs.unlinkSync(file);
+      const stat=ownedSnapshot();
+      if(stat)unlinkLock(file,stat);
     }catch{}
   }
 }
@@ -891,7 +964,7 @@ export function buildOnlinePreview(detailed,{serviceRunning,registry,agentsRoot}
       key:entry.key,
       reason,
       sessionTitle:reference.title,
-      canOpenSessions:reason==='SESSION_RUNNING'||reason==='SESSION_START_FAILED'||reason==='PROCESS_ALIVE_OR_UNCONFIRMED',
+      canOpenSessions:reason==='SESSION_START_FAILED'||(reason==='SESSION_RUNNING'&&serviceRunning!==false),
       count:1
     });
   }
@@ -1011,8 +1084,10 @@ export async function disposeApplyOnline({registry,agentsRoot,stateRoot,reviewHa
       try{
         return await runReviewedActions(context,reviewed,operations,actions.map(()=>false));
       }catch(error){
-        if(onlineErrorCode(error)!=='LOCK_BUSY')throw error;
-        const done=completedEntries(registry,journal.entries);
+        let done;
+        try{done=completedEntries(registry,journal.entries);}catch{
+          done=completedEntries(registry,journal.entries,{tolerateDrift:true});
+        }
         if(!done.some(Boolean))throw error;
         let offset=0;
         const cleanedKeys=[],remainingKeys=[];
@@ -1023,13 +1098,13 @@ export async function disposeApplyOnline({registry,agentsRoot,stateRoot,reviewHa
         }
         const completedAt=Date.now();
         const partial={v:1,id:runId,completedAt,cleanedKeys,remainingKeys,backupPath:backupDir};
-        await atomicJson(path.join(runDir,'partial.json'),partial);
-        return {ok:false,code:'LOCK_BUSY',runId,backupPath:backupDir,cleanedKeys,remainingKeys};
+        await atomicJson(path.join(runDir,'partial.json'),partial).catch(()=>{});
+        return {ok:false,code:onlineErrorCode(error),runId,backupPath:backupDir,cleanedKeys,remainingKeys};
       }
     };
-    const result=await withCleanupSerialLock(stateRoot,()=>current.running===false
-      ? withCleanupRegistryLock(registry,assertOwner=>apply(assertOwner))
-      : apply(async()=>true));
+    const result=await withCleanupSerialLock(stateRoot,assertSerialOwner=>current.running===false
+      ? withCleanupRegistryLock(registry,assertRegistryOwner=>apply(async()=>await assertSerialOwner()&&await assertRegistryOwner()))
+      : apply(assertSerialOwner));
     if(!result.ok)return result;
     const completedAt=Date.now();
     try{

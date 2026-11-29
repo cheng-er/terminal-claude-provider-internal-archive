@@ -5,6 +5,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   ActiveRuntimeSettingsSchema,
   ProbeCandidateSchema,
+  RUNTIME_STATIC_SETTING_FIELDS,
   RUNTIME_UNAPPLIED_REASON,
   RuntimeCandidatesSchema,
   RuntimeDiagnosticsSchema,
@@ -135,8 +136,7 @@ const CANDIDATE_SOURCE_NOTES: Record<ProbeCandidate["source"], string> = {
 };
 
 const RUNTIME_FILE_LIMIT = 1024 * 1024;
-const COMPARED_FIELDS = ["claudePath", "claudeMinVersion", "paseoInstallRoot", "hookPort", "hiddenTerminal"] as const;
-const APPLIED_FIELDS = [...COMPARED_FIELDS, "nativeMcpHttpsPort"] as const;
+const APPLIED_FIELDS = [...RUNTIME_STATIC_SETTING_FIELDS, "nativeMcpHttpsPort"] as const;
 type AppliedField = (typeof APPLIED_FIELDS)[number];
 const ACTIVE_UNKNOWN = "暂时看不出设置有没有生效。";
 
@@ -167,7 +167,7 @@ function sameSetting(field: AppliedField, saved: string | number | boolean, acti
 
 export function compareWithRuntime(pending: RuntimeSettings | null, runtime: Record<string, unknown>, revision: string): ActiveRuntimeSettings {
   const changedFields: RuntimeSettingField[] = [];
-  for (const field of COMPARED_FIELDS) {
+  for (const field of RUNTIME_STATIC_SETTING_FIELDS) {
     const saved = pending?.[field] ?? null;
     if (saved === null) continue;
     if (!sameSetting(field, saved, effectiveValue(field, runtime))) changedFields.push(field);
@@ -223,6 +223,7 @@ export function paseoInstallRootCandidates(
   for (const base of [env.ProgramFiles, env["ProgramFiles(x86)"]]) {
     if (base) add(path.join(base, "Paseo"));
   }
+  if (env.LOCALAPPDATA) add(path.join(env.LOCALAPPDATA, "Programs", "Paseo"));
   add("C:\\Program Files\\Paseo");
   return roots.map((value) => ({
     field: "paseoInstallRoot",
@@ -431,19 +432,16 @@ async function buildDiagnostics(
     }
   }
 
-  let active: RuntimeActiveSummary;
-  try {
-    const readActive = options.readActive ?? runtimeReader(options);
-    active = normalizeActive(await readActive(pendingStatus === "ready" ? pendingValues : null, expectedRevision));
-  } catch (error) {
-    active = { status: "unknown", revision: null, appliedAt: null, reason: ACTIVE_UNKNOWN, changedFields: [], hiddenTerminal: null };
+  let active: RuntimeActiveSummary = {status:"unknown", revision:null, appliedAt:null, reason:ACTIVE_UNKNOWN, changedFields:[], hiddenTerminal:null};
+  if (!rootsAvailable || pendingStatus !== "ready") {
     diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
-    logSettingsFailure("settings.active.unknown", null, error);
-  }
-  if (!rootsAvailable) {
-    active = {status:"unknown", revision:null, appliedAt:null, reason:ACTIVE_UNKNOWN, changedFields:[], hiddenTerminal:null};
-    if (!diagnostics.some(item => item.code === "settings.active.unknown")) {
+  } else {
+    try {
+      const readActive = options.readActive ?? runtimeReader(options);
+      active = normalizeActive(await readActive(pendingValues, expectedRevision));
+    } catch (error) {
       diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
+      logSettingsFailure("settings.active.unknown", null, error);
     }
   }
 

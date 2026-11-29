@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 
 const identifierPattern=/^[a-zA-Z0-9_-]{1,128}$/;
 const digestPattern=/^[a-f0-9]{64}$/;
@@ -66,22 +67,71 @@ function validPartial(runDir,id){
   return {id,completedAt:partial.completedAt,cleanedCount:partial.cleanedKeys.length,backupPath:partial.backupPath,status:'partial'};
 }
 
-function journalFallback(runDir,id){
-  const journal=safeJson(path.join(runDir,'journal.json'));
-  if(!journal||typeof journal!=='object'||Array.isArray(journal))return null;
-  if(Object.keys(journal).some(key=>!['version','reviewHash','status','entries'].includes(key)))return null;
-  if(journal.version!==1||journal.status!=='done'||!digestPattern.test(journal.reviewHash??''))return null;
-  if(!Array.isArray(journal.entries))return null;
-  const preview=safeJson(path.join(runDir,'backup','preview.json'));
-  if(!preview||preview.version!==1||preview.reviewHash!==journal.reviewHash||!Array.isArray(preview.actions))return null;
-  if(!preview.actions.every(action=>action&&typeof action==='object'&&!Array.isArray(action)))return null;
-  const unique=new Set(preview.actions.map(action=>[action.class??'',action.path??'',action.id??''].join('|')));
-  let completedAt;
-  try{completedAt=Math.trunc(fs.lstatSync(path.join(runDir,'journal.json')).mtimeMs);}catch{return null;}
-  return {id,completedAt,cleanedCount:unique.size,backupPath:path.join(runDir,'backup'),status:'done'};
+function actionKey(action){
+  const relative=action.action==='end-run-current'?action.summary?.sameAs??action.path:action.path;
+  return JSON.stringify([action.class,relative,action.id]);
 }
 
-export function readCleanupHistory(stateRoot,{limit=20}={}){
+function preparedActionLanded(registry,backupPath,entry,action){
+  if(!registry||typeof entry.path!=='string'||!/^[a-zA-Z0-9_./-]+$/.test(entry.path)||entry.path.includes('..')||
+     path.isAbsolute(entry.path)||!digestPattern.test(entry.beforeSha256??'')||
+     (entry.afterSha256!==null&&!digestPattern.test(entry.afterSha256??''))||
+     entry.beforeSha256===entry.afterSha256)return false;
+  try{
+    if(!ordinary(path.join(backupPath,'objects',entry.beforeSha256+'.bin')))return false;
+    const target=path.join(registry,entry.path);
+    if(!ordinary(path.dirname(target),{directory:true}))return false;
+    try{fs.lstatSync(target);}catch(error){return error?.code==='ENOENT'&&entry.afterSha256===null;}
+    const stat=ordinary(target);
+    return stat&&stat.size<=1024*1024&&entry.afterSha256!==null&&
+      createHash('sha256').update(fs.readFileSync(target)).digest('hex')===entry.afterSha256;
+  }catch{
+    return false;
+  }
+}
+
+function journalFallback(runDir,id,registry){
+  const journalFile=path.join(runDir,'journal.json');
+  const journal=safeJson(journalFile);
+  if(!journal||typeof journal!=='object'||Array.isArray(journal))return null;
+  if(Object.keys(journal).some(key=>!['version','reviewHash','status','entries'].includes(key)))return null;
+  if(journal.version!==1||!['done','applying'].includes(journal.status)||!digestPattern.test(journal.reviewHash??''))return null;
+  if(!Array.isArray(journal.entries)||journal.entries.some(entry=>!entry||!['pending','prepared','applied'].includes(entry.state)))return null;
+  const backupPath=path.join(runDir,'backup');
+  if(!ordinary(backupPath,{directory:true}))return null;
+  const preview=safeJson(path.join(backupPath,'preview.json'));
+  const actions=preview?.version===1&&preview.reviewHash===journal.reviewHash&&Array.isArray(preview.actions)&&
+    preview.actions.every(action=>action&&typeof action==='object'&&!Array.isArray(action))?preview.actions:null;
+  const completedAt=Math.trunc(fs.lstatSync(journalFile).mtimeMs);
+  if(journal.status==='done'){
+    if(!actions)return null;
+    return {id,completedAt,cleanedCount:new Set(actions.map(actionKey)).size,backupPath,status:'done'};
+  }
+  const matched=actions?.length===journal.entries.length&&journal.entries.every((entry,index)=>
+    entry.path===actions[index].path&&entry.action===actions[index].action&&
+    entry.beforeSha256===actions[index].beforeSha256&&entry.afterSha256===actions[index].afterSha256);
+  const groups=new Map();
+  const preparedRuns=new Set();
+  if(matched){
+    for(const [index,entry] of journal.entries.entries()){
+      if(entry.action==='end-run'&&entry.state!=='pending')preparedRuns.add(actionKey(actions[index]));
+    }
+  }
+  let anyLanded=false;
+  for(const [index,entry] of journal.entries.entries()){
+    const action=matched?actions[index]:null;
+    const key=action?actionKey(action):entry.path;
+    const prepared=action&&(entry.state==='prepared'||entry.action==='end-run-current'&&preparedRuns.has(key));
+    const landed=entry.state==='applied'||Boolean(prepared&&preparedActionLanded(registry,backupPath,entry));
+    anyLanded||=landed;
+    if(!action&&entry.action==='end-run-current')continue;
+    groups.set(key,(groups.get(key)??true)&&landed);
+  }
+  if(!anyLanded)return null;
+  return {id,completedAt,cleanedCount:[...groups.values()].filter(Boolean).length,backupPath,status:'partial'};
+}
+
+export function readCleanupHistory(stateRoot,{limit=20,registry}={}){
   const runsDir=path.join(stateRoot,'cleanup','runs');
   let names;
   try{
@@ -101,7 +151,7 @@ export function readCleanupHistory(stateRoot,{limit=20}={}){
     }
     let entry;
     try{
-      entry=validMeta(safeJson(path.join(runDir,'meta.json')),runDir,name)??journalFallback(runDir,name)??validPartial(runDir,name);
+      entry=validMeta(safeJson(path.join(runDir,'meta.json')),runDir,name)??validPartial(runDir,name)??journalFallback(runDir,name,registry);
     }catch{
       continue;
     }

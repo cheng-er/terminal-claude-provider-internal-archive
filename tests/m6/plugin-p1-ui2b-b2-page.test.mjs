@@ -155,10 +155,14 @@ test('按组选择、详情、宿主弹窗确认，清理传入当前预览的�
   assert.deepEqual(h.calls.slice(1), [['apply', {reviewHash:initial.reviewHash, selectedKeys:['a', 'b']}], ['preview', {refresh:true}]]);
 });
 
-test('备份失败显示裁定文案并刷新，锁忙部分完成显示数量', async t => {
+test('M1 无落盘的备份失败和各类部分完成分别显示准确结果并刷新', async t => {
+  const partial = {cleanedKeys:['a'], remainingKeys:['b', 'c']};
   for (const [result, message] of [
     [{ok:false, code:'BACKUP_FAILED'}, '备份没能完成，清理已停下，什么都没改。'],
     [{ok:false, code:'LOCK_BUSY', cleanedKeys:['a'], remainingKeys:['b', 'c']}, '已清理 1 项，还有 2 项因为别的操作在进行没做，稍后再点一次清理。'],
+    ...['APPLY_FAILED', 'BACKUP_FAILED', 'STATE_DRIFT'].map(code => [
+      {ok:false, code, ...partial}, '已清理 1 项并生成备份（见下方清理记录），其余 2 项因出错未完成。',
+    ]),
   ]) {
     const h = screen(t, {previews:[initial], apply:result});
     const view = await confirm(h, await h.settle());
@@ -254,7 +258,8 @@ test('取消、空选和请求期间均不会重复提交', async t => {
 test('跳过项、全部阻塞原因和清理记录不显示内部字段', async t => {
   const blocked = [
     {reason:'SESSION_RUNNING', sessionTitle:null, canOpenSessions:true, count:1},
-    {reason:'PROCESS_ALIVE_OR_UNCONFIRMED', sessionTitle:null, canOpenSessions:true, count:1},
+    {reason:'SESSION_RUNNING', sessionTitle:'已停服', canOpenSessions:false, count:1},
+    {reason:'PROCESS_ALIVE_OR_UNCONFIRMED', sessionTitle:null, canOpenSessions:false, count:1},
     {reason:'SESSION_START_FAILED', sessionTitle:null, canOpenSessions:true, count:1},
     {reason:'DELIVERY_UNCONFIRMED', sessionTitle:null, canOpenSessions:false, count:1},
     {reason:'SERVICE_RUNNING_GLOBAL_LEDGER', sessionTitle:null, canOpenSessions:false, count:1},
@@ -264,15 +269,17 @@ test('跳过项、全部阻塞原因和清理记录不显示内部字段', async
   const data = {...initial, blocked, history:[...initial.history, {id:'new', completedAt:now + 60000, cleanedCount:1, backupPath:'D:/backup', status:'done'}]};
   const {h, view: first} = await open(t, {data, result:{ok:true, cleanedCount:1, skipped:blocked}, copyText:async () => {throw Error('denied');}});
   let view = first;
-  assert.ok(view.texts.includes('另有 9 条暂时不能清理'));
+  assert.ok(view.texts.includes('另有 10 条暂时不能清理'));
   view.starting('另有 ').onPress();
   view = h.render();
-  for (const phrase of ['有一个会话还在运行，先在「状态与会话」里关掉它。', '有一个会话可能还在运行，先在「状态与会话」里检查并关掉它。',
+  for (const phrase of ['有一个会话还在运行，先在「状态与会话」里关掉它。',
+    '「已停服」仍有运行记录。请确认对应终端已经关闭，然后重新检查。',
+    '暂时无法确认旧终端进程已经退出。请核查对应的终端进程，确认退出后重新检查。',
     '有一个会话上次没能启动，先在「状态与会话」里归档它。', '有消息还没确认是否送到，先去原会话确认后再处理。',
     '后台服务还在运行，等会话都关掉、后台停下来后再清理。', '有一个旧终端的切换还没完成，暂时不能清理。', '有 3 条异常旧记录需要人工核查，这里不能自动清理。']) {
     assert.ok(view.texts.includes(phrase), phrase);
   }
-  assert.equal(view.buttons('去处理').length, 3);
+  assert.equal(view.buttons('去处理').length, 2);
   assert.ok(view.texts.indexOf('清理 1 项') < view.texts.indexOf('清理 2 项'));
   assert.ok(view.texts.includes('部分完成'));
   view.buttons('复制备份位置')[0].onPress();
@@ -280,7 +287,7 @@ test('跳过项、全部阻塞原因和清理记录不显示内部字段', async
   assert.ok(view.nodes.some(node => node?.type === 'Text' && node.selectable && node.children === 'D:/backup'));
   assert.deepEqual(h.toasts, [['复制失败，下面显示了完整位置，可以手动选中', 'warning']]);
   view = await confirm(h, view);
-  assert.ok(view.texts.includes('已清理 1 项，备份在下面的清理记录里。这次跳过了 9 条：'));
+  assert.ok(view.texts.includes('已清理 1 项，备份在下面的清理记录里。这次跳过了 10 条：'));
   for (const secret of ['secret-key', 'a'.repeat(64), 'end-run', 'C:/backup', 'denied']) assert.equal(view.text.includes(secret), false, secret);
 });
 

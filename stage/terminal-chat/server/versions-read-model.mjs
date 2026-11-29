@@ -74,9 +74,9 @@ export function readHotUpdateHistory(stateRoot) {
   return rows === null ? null : displayHistory(rows);
 }
 
-function readBackups(stateRoot) {
+function readBackups(stateRoot, registry) {
   try {
-    return readCleanupHistory(stateRoot, {limit: LIST_LIMIT})
+    return readCleanupHistory(stateRoot, {limit: LIST_LIMIT, registry})
       .filter(entry => typeof entry.backupPath === 'string' && path.isAbsolute(entry.backupPath) && entry.backupPath.length <= 4096)
       .map(entry => ({id: entry.id, kind: 'cleanup', createdAt: entry.completedAt, itemCount: entry.cleanedCount,
         status: entry.status === 'partial' ? 'partial' : 'done', path: entry.backupPath}));
@@ -121,7 +121,7 @@ export function collectVersions(trusted) {
     installedAt: reading(installedAt, 'INSTALL_TIME_UNAVAILABLE'),
     rollback: reading(rollback, 'ROLLBACK_UNDETERMINED'),
     latestChange: reading(latestChange, 'CHANGE_RECORD_UNAVAILABLE'),
-    backups: reading(stateRoot ? readBackups(stateRoot) : null, 'BACKUP_RECORDS_UNAVAILABLE'),
+    backups: reading(stateRoot ? readBackups(stateRoot, trusted.registry) : null, 'BACKUP_RECORDS_UNAVAILABLE'),
     history: reading(history, 'HISTORY_UNAVAILABLE'),
     hotUpgradeReady: ready,
   };
