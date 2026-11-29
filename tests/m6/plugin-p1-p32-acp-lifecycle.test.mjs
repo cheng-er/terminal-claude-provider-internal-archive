@@ -77,3 +77,51 @@ test('real ACP adapter opens, resumes, cancels and closes owned processes', {tim
   const pids=[...new Set(traceRows.filter(r=>r.event==='start').map(r=>r.pid))];
   await until(()=>pids.every(pid=>!alive(pid)),'orphan process: '+pids.join(','));
 });
+
+test('failed ACP load releases the bridge before same-connection retry delivers ready', {timeout:30000}, async t=>{
+  t.diagnostic('plugin-sdk='+sdkVersion);
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'p32-open-retry-'));
+  const script=path.join(root,'agent.mjs'),trace=path.join(root,'trace.ndjson');
+  const failingLoad=agent.replace("else if(m.method==='session/load')send(m.id,{});",`
+ else if(m.method==='session/load'){
+   if(process.env.P32_FAIL_LOAD==='1')process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:'temporary ACP load failure'}})+'\\n');
+   else send(m.id,{});
+ }`);
+  assert.notEqual(failingLoad,agent);
+  fs.writeFileSync(script,failingLoad);
+  globalThis.p32AcpRoots={runtimeFile:path.join(root,'runtime.json'),registry:root};
+  let provider,connection,dispose;
+  t.after(async()=>{try{await connection?.close();await dispose?.();}finally{delete globalThis.p32AcpRoots;fs.rmSync(root,{recursive:true,force:true});}});
+  dispose=contribute({handle(){},registerProvider(p){provider=p;}});
+  connection=await provider.connect({versions:[1],capabilities:['session.persistence'],clientInfo:{name:'p32-test',version:'0.18.0'},
+    launch:{command:process.execPath,args:[script],env:{...process.env,P32_TRACE:trace}}});
+  const events=[];
+  const open=(requestId,fail=false)=>connection.send({type:'session.open',sessionId:'retry',requestId,history:'skip',
+    config:{cwd:root,env:{P32_FAIL_LOAD:fail?'1':'0'},settings:{},mcpServers:{},persist:true},
+    persistence:{version:1,data:{sessionId:'native-p32'}}});
+  let retry;
+  connection.onEvent(event=>{
+    events.push(event);
+    if(event.type==='request.failed'&&event.requestId==='failed-open'){
+      retry=open('retry-open');
+      void retry.catch(()=>{});
+    }
+  });
+  await open('failed-open',true);
+  const failed=await until(()=>events.find(e=>e.type==='request.failed'&&e.requestId==='failed-open'),'first open failed');
+  assert.match(failed.error.message,/temporary ACP load failure/);
+  await retry;
+  await until(()=>events.find(e=>e.type==='session.ready'&&e.requestId==='retry-open'),'retry ready');
+  assert.equal(events.filter(e=>e.type==='request.failed').length,1);
+  assert.ok(!events.some(e=>e.type==='session.closed'));
+  const rows=fs.readFileSync(trace,'utf8').trim().split('\n').map(JSON.parse);
+  const openedPids=rows.filter(r=>r.event==='session/load').map(r=>r.pid);
+  assert.equal(openedPids.length,2);
+  const exitIndex=rows.findIndex(r=>r.event==='exit'&&r.pid===openedPids[0]);
+  const retryIndex=rows.findIndex(r=>r.event==='session/load'&&r.pid===openedPids[1]);
+  assert.ok(exitIndex>=0&&exitIndex<retryIndex,'failed bridge exits before retry loads');
+  const startedPids=[...new Set(rows.filter(r=>r.event==='start').map(r=>r.pid))];
+  await until(()=>startedPids.filter(alive).length===1,'only one bridge remains alive');
+  assert.ok(alive(openedPids[1]));
+  await assert.rejects(open('duplicate-open'),/Session already open/);
+});

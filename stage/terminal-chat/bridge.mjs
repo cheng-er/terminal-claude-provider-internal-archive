@@ -553,8 +553,23 @@ async function connectRun(ctx,sid){
  },emit:(u,meta)=>{if(!currentRun())return;if(meta?.completion&&u.sessionUpdate==='tool_call_update')ctx.interactionCompletions.set(u.toolCallId,u);if(ctx.replaying&&meta?.completion)ctx.replayInteractionUpdates.push({update:u,at:meta?.at??-Infinity});else update(ctx,u);},log});
  const commandCwd=registration.cwd;
  const hidden=registration.terminalVisible!==true&&owner.runtime.hiddenTerminal!==false;
- const fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:hidden});
+ let fallbackCommands;
+ try{
+  fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:hidden});
+ }catch(error){
+  if(typeof log==='function')log('commands-discover-warning',{error:String(error)});
+  fallbackCommands=await discoverCommands({managed:hidden});
+ }
  if(ctx.retired)return false;
+ const commandErrors=fallbackCommands.errors;
+ if(commandErrors?.length){
+  if(typeof log==='function')log('commands-discover-warning',{errors:commandErrors});
+  if(typeof notice==='function'){
+   const sample=commandErrors.slice(0,3).map(({file,name,code,message})=>file.split(/[\\/]/).at(-1)+' ('+(code===name?message:code)+')');
+   const more=commandErrors.length>sample.length?'，另有 '+(commandErrors.length-sample.length)+' 项':'';
+   notice(ctx,'warning','已跳过自定义命令文件或目录：'+sample.join('、')+more);
+  }
+ }
  ctx.commands=nativeCommands&&commandCwd?nativeCommands.open(commandCwd,{fresh:ctx.freshCommands,fallback:fallbackCommands,onUpdate:(u,next)=>{if(!ctx.retired&&ctx.sessionId===sid&&!transportClosed){ctx.commands=next;update(ctx,u);}}}):fallbackCommands;ctx.freshCommands=false;
  const agentId=ctx.managed.intent.agentId;
  ctx.boundAgentId=agentId;

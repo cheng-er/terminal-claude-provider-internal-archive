@@ -880,3 +880,69 @@ test('M3-R1-01 overlapping session.close cannot delete replacement after archive
   assert.equal(newDetachCommands,1);
   assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId===sid).length,2);
 });
+
+test('open send rejection closes SDK and bridge before allowing same-connection retry',async t=>{
+  let attempts=0;
+  const f=await archiveLifecycleFixture(t,{async openHandler(input,notify){
+    if(++attempts===1)throw Error('open send rejected');
+    notify({type:'session.ready',requestId:input.requestId,sessionId:input.sessionId});
+  }});
+  const {connection,events}=await f.connect();
+  t.after(()=>connection.close());
+  const open=requestId=>connection.send({type:'session.open',sessionId:'retry',requestId,history:'skip',config:config()});
+  await assert.rejects(open('fail'),/open send rejected/);
+  await open('retry');
+  assert.deepEqual(f.calls.map(call=>call[0]),['sdk','detach','sdkClose','sdk']);
+  assert.deepEqual(events.map(e=>e.type),['session.ready']);
+  await assert.rejects(open('duplicate'),/Session already open/);
+});
+
+test('failed open fences the same session until a stuck bridge is confirmed exited',async t=>{
+  const f=await archiveLifecycleFixture(t,{async openHandler(input,notify){
+    if(input.requestId==='fail')notify({type:'request.failed',requestId:'fail',error:{message:'open failed'}});
+    else notify({type:'session.ready',requestId:input.requestId,sessionId:input.sessionId});
+  }});
+  const {connection,events}=await f.connect();
+  const graceful=deferred();
+  let exited=false,forceCalls=0;
+  const connector=Object.assign(async()=>{},{
+    exitStatus:()=>exited?{code:1}:null,
+    shutdown:()=>graceful.promise,
+    forceShutdown:async()=>{forceCalls++;throw Error('force failed');},
+    waitForExit:()=>graceful.promise,
+  });
+  const makeConnector=globalThis.closeFixture.makeConnector;
+  globalThis.closeFixture.makeConnector=(...args)=>exited?makeConnector(...args):connector;
+  t.after(async()=>{exited=true;graceful.resolve();await connection.close();});
+  const open=(requestId,c=connection)=>c.send({type:'session.open',sessionId:'stuck',requestId,history:'skip',config:config()});
+  const failed=open('fail');
+  await f.tick(10000);
+  await f.tick(2000);
+  await failed;
+  assert.equal(forceCalls,1);
+  assert.deepEqual(events.map(e=>[e.type,e.requestId]),[['request.failed','fail']]);
+  await open('blocked');
+  assert.equal(events.at(-1).error.code,'DIRECT_MCP_EXIT_UNCONFIRMED');
+  const other=await f.connect();
+  t.after(()=>other.connection.close());
+  await open('other-blocked',other.connection);
+  assert.equal(other.events.at(-1).error.code,'DIRECT_MCP_EXIT_UNCONFIRMED');
+  assert.equal(f.calls.filter(call=>call[0]==='sdk').length,1);
+  exited=true;graceful.resolve();
+  await open('retry');
+  assert.equal(events.at(-1).type,'session.ready');
+});
+
+test('a failure after session.opened preserves the active session',async t=>{
+  const f=await archiveLifecycleFixture(t,{async openHandler(input,notify){
+    notify({type:'session.opened',sessionId:input.sessionId,capabilities:[]});
+    notify({type:'request.failed',requestId:input.requestId,error:{message:'late failure'}});
+  }});
+  const {connection,events}=await f.connect();
+  t.after(()=>connection.close());
+  const open=requestId=>connection.send({type:'session.open',sessionId:'opened',requestId,history:'skip',config:config()});
+  await open('open');
+  assert.deepEqual(events.map(e=>e.type),['session.opened','request.failed']);
+  assert.deepEqual(f.calls.map(call=>call[0]),['sdk']);
+  await assert.rejects(open('duplicate'),/Session already open/);
+});
