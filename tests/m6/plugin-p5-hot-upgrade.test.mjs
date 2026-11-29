@@ -438,7 +438,7 @@ test('publishes an immutable tag and advances only a temporary bare release bran
   assert.equal(fs.readFileSync(path.join(bare,'HEAD'),'utf8').trim(),'ref: refs/heads/release');
 });
 
-function updateFixture(t) {
+function updateFixture(t, {listing = false, wrongRevision = false} = {}) {
   const root=temp(t);
   const home=path.join(root,'home');
   const state=path.join(root,'state');
@@ -449,14 +449,25 @@ function updateFixture(t) {
   json(path.join(state,'current-plugin.json'),{v:1,commit:commit1});
   const cli=path.join(root,'paseo.cmd');
   const fixture=path.join(root,'cli.mjs');
+  const installed=path.join(home,'installed.json');
   fs.writeFileSync(cli,`@"${process.execPath}" "${fixture}" %*\r\n`);
-  fs.writeFileSync(fixture,`const args=process.argv.slice(2);
+  fs.writeFileSync(fixture,`import fs from 'node:fs';
+import path from 'node:path';
+const args=process.argv.slice(2);
+const installed=path.join(process.env.PASEO_HOME,'installed.json');
+if(${listing}&&args.join(' ')==='plugin ls --json'){
+ const row=fs.existsSync(installed)?[{id:'${id}',installation:{currentRevision:JSON.parse(fs.readFileSync(installed))}}]:[];
+ console.log(JSON.stringify(row));
+ process.exit(0);
+}
 if(args[0]!=='plugin'||args[1]!=='update'||args[2]!=='${id}')process.exit(42);
 const ref=args.indexOf('--ref');
-console.log(JSON.stringify([{id:'${id}',outcome:args.includes('--check')?'update':'updated',plugin:{installation:{currentRevision:ref<0?'${commit2}':args[ref+1]}}}]));`);
+const revision=ref<0?'${commit2}':${wrongRevision}?'3'.repeat(40):args[ref+1];
+if(!args.includes('--check'))fs.writeFileSync(installed,JSON.stringify(revision));
+console.log(JSON.stringify([{id:'${id}',outcome:args.includes('--check')?'update':'updated',plugin:{installation:{currentRevision:revision}}}]));`);
   const options={home,'paseo-cmd':cli,'state-root':state,'wait-timeout':'0'};
   const history=path.join(state,'hot-update-history.json');
-  return {root,state,registry,card,foreground,options,history};
+  return {root,state,registry,card,foreground,options,history,installed};
 }
 
 test('hot update waits for approvals, force bypasses busy state, and rollback uses the prior commit', {skip:process.platform!=='win32'}, async t => {
@@ -482,6 +493,88 @@ test('hot update waits for approvals, force bypasses busy state, and rollback us
   assert.equal(back.toCommit,commit1);
   assert.equal(back.ref,commit1);
   assert.deepEqual(JSON.parse(fs.readFileSync(history,'utf8')).map(row=>row.action),['update','rollback']);
+});
+
+for(const listing of [true,false]){
+  test('cold crash rollback with '+(listing?'the host installation list':'only update history'), {skip:process.platform!=='win32'}, async t => {
+    const {state,options,history,installed}=updateFixture(t,{listing});
+    const {hotUpdate}=await import('../../deploy/hot-update.mjs');
+    const pointer=path.join(state,'current-plugin.json');
+    const beforePointer=fs.readFileSync(pointer,'utf8');
+    const update=await hotUpdate(options);
+    assert.equal(update.toCommit,commit2);
+    assert.equal(fs.readFileSync(pointer,'utf8'),beforePointer);
+    if(listing)json(history,[update,{action:'update',fromCommit:commit1,toCommit:'3'.repeat(40)}]);
+    const {at,...rollback}=await hotUpdate({...options,rollback:true});
+    assert.deepEqual(rollback,{action:'rollback',fromCommit:commit2,toCommit:commit1,ref:commit1});
+    assert.deepEqual(JSON.parse(fs.readFileSync(history,'utf8')).at(-1),{at,...rollback});
+    assert.equal(JSON.parse(fs.readFileSync(installed)),commit1);
+    assert.equal(fs.readFileSync(pointer,'utf8'),beforePointer);
+  });
+}
+
+test('rollback refuses a different acknowledged commit', {skip:process.platform!=='win32'}, async t => {
+  const {options,history}=updateFixture(t,{listing:true,wrongRevision:true});
+  const {hotUpdate}=await import('../../deploy/hot-update.mjs');
+  const update=await hotUpdate(options);
+  await assert.rejects(hotUpdate({...options,rollback:true}),{code:'PASEO_UPDATE_UNCONFIRMED'});
+  assert.deepEqual(JSON.parse(fs.readFileSync(history,'utf8')),[update]);
+});
+
+test('Windows default Paseo discovery uses the user installation if ProgramFiles has none', {skip:process.platform!=='win32'}, t => {
+  const {root,options}=updateFixture(t);
+  const programFiles=path.join(root,'program-files');
+  const local=path.join(root,'local');
+  const cli=path.join(local,'Programs','Paseo','resources','bin','paseo.cmd');
+  fs.mkdirSync(path.dirname(cli),{recursive:true});
+  fs.copyFileSync(options['paseo-cmd'],cli);
+  const moduleUrl=new URL('../../deploy/hot-update.mjs',import.meta.url).href;
+  const defaults={...options,check:true};
+  delete defaults['paseo-cmd'];
+  const code=`import {hotUpdate} from ${JSON.stringify(moduleUrl)};
+process.env.ProgramFiles=${JSON.stringify(programFiles)};
+process.env.LOCALAPPDATA=${JSON.stringify(local)};
+console.log(JSON.stringify(await hotUpdate(${JSON.stringify(defaults)})));`;
+  const result=spawnSync(process.execPath,['--input-type=module','--eval',code],{encoding:'utf8',timeout:15000,windowsHide:true});
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(JSON.parse(result.stdout).action,'check');
+});
+
+test('degraded foreground leases protect live turns and expire without blocking upgrades', async t => {
+  const {registry,foreground,options}=updateFixture(t);
+  const {ManagedOwner}=await import('../../stage/terminal-chat/managed-owner.mjs');
+  const {activeUpgradeWork,hotUpdate}=await import('../../deploy/hot-update.mjs');
+  const owner=new ManagedOwner({directory:registry,runtime:{},log:()=>{}});
+  const row={v:1,pid:process.pid,state:'foreground'};
+  json(foreground,row);
+  const backdate=ms=>{const date=new Date(Date.now()-ms);fs.utimesSync(foreground,date,date);};
+  backdate(3000);
+  assert.deepEqual(await activeUpgradeWork(registry),[{kind:'foreground',id:path.basename(foreground)}]);
+  if(process.platform==='win32')await assert.rejects(hotUpdate(options),{code:'PLUGIN_BUSY'});
+  await owner.sweepForeground();
+  assert(fs.existsSync(foreground));
+  backdate(16000);
+  assert.deepEqual(await activeUpgradeWork(registry),[]);
+  await owner.sweepForeground();
+  assert(!fs.existsSync(foreground));
+
+  const bridge=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore',windowsHide:true});
+  const exit=once(bridge,'exit');
+  await once(bridge,'spawn');
+  const pid=bridge.pid;
+  bridge.kill();
+  await exit;
+  for(const invalid of [{...row,pid},{...row,processCreated:null}]){
+    json(foreground,invalid);
+    assert.deepEqual(await activeUpgradeWork(registry),[]);
+    if(invalid.pid===process.pid){
+      await owner.sweepForeground();
+      assert(fs.existsSync(foreground));
+      backdate(3000);
+    }
+    await owner.sweepForeground();
+    assert(!fs.existsSync(foreground));
+  }
 });
 
 test('foreground records do not block owner cleanup or pollute registry classification; abandoned records are removed', async t => {
@@ -552,41 +645,59 @@ test('process identity lookup retries a failed query and caches the successful t
 
 test('a usable bridge prompt survives missing foreground identity and failed marker writes', async () => {
   const source=fs.readFileSync(path.join(stage,'bridge.mjs'),'utf8');
+  const helpers=source.slice(source.indexOf('const foregroundRecords='),source.indexOf('async function flushBeforeExit('));
   const start=source.indexOf('async function handleSessionRequest(');
   const end=source.indexOf("if(process.argv.includes('--terminal-chat-read-catalog'))result",start);
   assert(start>=0&&end>start);
   const instantiate=new Function('deps',`
     const {process,parseMessage,routeCommand,resumeGuard,promptRun,processCreated,throwIfCancelled,
-      path,directory,randomUUID,atomicJson,log,foregroundRecords,finishForeground,forwardNotice,holdAnswer,send,missingRecoveryNotice}=deps;
+      path,directory,randomUUID,fs,setInterval,clearInterval,emitDiagnostic,log,forwardNotice,holdAnswer,send,missingRecoveryNotice}=deps;
     let currentPrompt, cancelEpoch=0, fatalExit=false, transportClosed=false;
+    ${helpers}
     ${source.slice(start,end)}
-    return handleSessionRequest;`);
+    return {handleSessionRequest,foregroundRecords};`);
   const prompt={id:1,method:'session/prompt',params:{prompt:[{type:'text',text:'isolated fixture'}]}};
   const outcomes=[];
   const payloads=[];
   const logs=[];
   for(const failWrite of [false,true]){
-    const records=new Map();
+    const lifecycle=[];
+    let heartbeat;
     const ctx={
       requests:{byId:new Map([[prompt.id,prompt]])},
-      delivery:{enqueue:(payload)=>{outcomes.push({delivered:payload.prompt[0].text});return [];}},
+      delivery:{enqueue:(payload)=>{heartbeat?.();outcomes.push({delivered:payload.prompt[0].text});return [];}},
       activity:{open:()=>{}},
     };
-    const handle=instantiate({
-      process:{pid:process.pid,env:{TERMINAL_CHAT_HOT_STATE_ROOT:'fixture'}},
+    const {handleSessionRequest,foregroundRecords}=instantiate({
+      process:{pid:process.pid,stdout:{destroyed:false},env:{TERMINAL_CHAT_HOT_STATE_ROOT:'fixture'}},
       parseMessage:body=>({body}),routeCommand:()=>null,resumeGuard:{intercept:()=>false},
       promptRun:ctx=>ctx,processCreated:async()=>null,throwIfCancelled:signal=>signal.throwIfAborted(),
-      path,directory:stage,randomUUID,atomicJson:async(file,row)=>{
-        payloads.push(row);
-        if(failWrite)throw Object.assign(Error('fixture could not write'),{code:'EACCES'});
+      path,directory:stage,randomUUID,
+      fs:{
+        mkdirSync(){},
+        writeFileSync(file,row){
+          payloads.push(JSON.parse(row));
+          if(failWrite)throw Object.assign(Error('fixture could not write'),{code:'EACCES'});
+        },
+        renameSync(from,to){assert(from.startsWith(to+'.'));lifecycle.push(['publish',to]);},
+        utimesSync(file){lifecycle.push(['renew',file]);},
+        unlinkSync(file){lifecycle.push(['unlink',file]);},
       },
-      log:(event,detail)=>logs.push({event,detail}),foregroundRecords:records,
-      finishForeground:request=>records.delete(request),forwardNotice:()=>null,
+      setInterval(callback,ms){
+        assert.equal(ms,2500);
+        heartbeat=callback;
+        return {unref:()=>lifecycle.push(['unref'])};
+      },
+      clearInterval(timer){assert(timer);lifecycle.push(['clear']);heartbeat=null;},
+      emitDiagnostic:code=>assert.fail(code),log:(event,detail)=>logs.push({event,detail}),
+      forwardNotice:()=>null,
       holdAnswer:()=>{},send:(ctx,msg)=>outcomes.push({error:msg.error?.message}),
       missingRecoveryNotice:'not this fixture',
     });
-    await handle(ctx,prompt,prompt.params,0,()=>{});
-    assert.equal(records.size,0);
+    await handleSessionRequest(ctx,prompt,prompt.params,0,()=>{});
+    assert.equal(foregroundRecords.size,0);
+    const file=lifecycle[0]?.[1];
+    assert.deepEqual(lifecycle,failWrite?[]:[['publish',file],['unref'],['renew',file],['clear'],['unlink',file]]);
   }
   assert.deepEqual(outcomes,Array(2).fill({delivered:'isolated fixture'}));
   assert.deepEqual(payloads,Array(2).fill({v:1,pid:process.pid,state:'foreground'}));

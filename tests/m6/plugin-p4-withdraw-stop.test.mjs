@@ -594,6 +594,67 @@ test('B7 recent Esc within 2s still settles via P2 when screen is already idle',
   assert.deepEqual(h.notices(), [P1_NOTICE]);
 });
 
+for (const idleDuringCooldown of [false, true]) {
+  test('explicit Stop rechecks the terminal after Escape cooldown (' + (idleDuringCooldown ? 'now idle' : 'still busy') + ')', async t => {
+    const inspections = [];
+    const h = makeHarness(t, {
+      inspectOverride: ({time, writes}) => {
+        inspections.push(time);
+        const lines = (idleDuringCooldown && time >= 1500) || writes.length ? frameEmpty() : frameBusy();
+        return {...terminalState({lines}), lines};
+      },
+    });
+    h.queue.state.lastEscAt = -500;
+    h.seedDeliveredTurn('cooldown', 'body');
+    await h.activity.cancel();
+    assert.equal(inspections[0], 0);
+    assert(inspections.includes(1500), 'a fresh frame is required after the cooldown');
+    assert.deepEqual(h.writes, idleDuringCooldown ? [] : [{data: '\x1b', time: 1500}]);
+    assert.deepEqual(h.results.map(r => r.stopReason), ['cancelled']);
+  });
+}
+
+test('direct menu closure can retry after the Escape cooldown', async t => {
+  const h = makeHarness(t, {
+    initialLines: frameMenu(),
+    onWrite: data => { if (data === '\x1b') return frameEmpty(); },
+  });
+  h.queue.managed = true;
+  h.queue.state.lastEscAt = -500;
+  const entry = h.seedDeliveredTurn('menu', '/model');
+  assert.equal(await h.queue.closeDirectMenu(entry), false);
+  assert(!entry.menuChecked);
+  assert.deepEqual(h.writes, []);
+  h.advance(1500);
+  assert.equal(await h.queue.closeDirectMenu(entry), true);
+  assert.deepEqual(h.writes, [{data: '\x1b', time: 1500}]);
+});
+
+test('a new turn takes over while explicit Stop is waiting for Escape cooldown', {timeout: 3000}, async t => {
+  const h = makeHarness(t, {stopTimeoutMs: 2500});
+  const waiting = Promise.withResolvers(), release = Promise.withResolvers();
+  h.activity.pause = ms => { waiting.resolve(ms); return release.promise; };
+  h.queue.state.lastEscAt = -500;
+  h.seedDeliveredTurn('old-turn', 'old', 'old');
+  const stopping = h.activity.cancel();
+  await Promise.race([waiting.promise, stopping]);
+  assert.equal(await waiting.promise, 1500);
+  h.seedDeliveredTurn('new-turn', 'new', 'new');
+  await stopping;
+  release.resolve();
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.activity.active.id, 'new-turn');
+});
+
+test('clearDraft waits for a slow Ctrl+U echo before falling back to Backspace', async t => {
+  const h = makeHarness(t, {
+    initialLines: frameSingleLine('draft'),
+    echoOverride: ({time, writes, lines}) => ({lines: writes.length && time >= 150 ? frameEmpty() : lines}),
+  });
+  assert.equal((await h.queue.clearDraft({lines: h.getLines()})).cleared, true);
+  assert.deepEqual(h.writes, [{data: '\x15', time: 0}]);
+});
+
 test('C1 lease held during clear and stop aborted produces zero clear writes and single result', async t => {
   let releaseLease, leaseEntered;
   const leaseLocked = new Promise(resolve => { leaseEntered = resolve; });

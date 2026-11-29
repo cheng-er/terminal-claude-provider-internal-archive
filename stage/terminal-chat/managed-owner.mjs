@@ -9,7 +9,7 @@ import {buildLaunchSpec,launchArguments} from './launch-spec.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {runtimeForBinding} from './agent-launch-runtime.mjs';
 import {assertNativeRunChangeAllowed,assertNativeRunLease,withNativeRunChange} from './native-run-guard.mjs';
-import {confirmOwnerProcessAlive} from './process-created.mjs';
+import {foregroundWorkAlive} from './process-created.mjs';
 import {legacyOperationBlocks} from './managed-run.mjs';
 import {retainedArchives,cleanupAttachments} from './attachment-retention.mjs';
 import {promptDraft,stableExitDraft} from './exit-draft.mjs';
@@ -267,8 +267,10 @@ export class ManagedOwner{
     if(entry.name.endsWith('.json')){
      try{row=await readJson(file);}catch(error){if(!(error instanceof SyntaxError))throw error;}
     }
-    const valid=row?.v===1&&row.state==='foreground'&&Number.isSafeInteger(row.pid)&&row.pid>0&&/^\d+$/.test(row.processCreated??'');
-    if(valid?await confirmOwnerProcessAlive(row,this.log):Date.now()-stat.mtimeMs<2000)continue;
+    const alive=await foregroundWorkAlive(row,stat.mtimeMs,this.log);
+    if(alive??Date.now()-stat.mtimeMs<2000)continue;
+    const latest=await fs.lstat(file);
+    if(!latest.isFile()||latest.nlink!==1||latest.dev!==stat.dev||latest.ino!==stat.ino||latest.mtimeMs!==stat.mtimeMs)continue;
     await fs.unlink(file);
    }catch(error){if(error.code!=='ENOENT')this.log('foreground-cleanup-error',{code:error.code??'INVALID_RECORD'});}
   }

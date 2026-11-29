@@ -8,6 +8,7 @@ export const MAX_IMAGES = 8;
 export async function prepareAttachmentRoot(root){root=rootPath(root);await directories(nativeFs,root,true);return root;}
 const extensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 const locks = new Map();
+const createdImages = new WeakMap();
 const nofollow = constants.O_NOFOLLOW ?? 0;
 const hash = value => createHash('sha256').update(value).digest('hex');
 
@@ -69,8 +70,9 @@ async function checkedFile(fs, root, file) {
   if (comparable(path.resolve(real)) !== comparable(file)) throw new Error('附件文件的真实路径不一致');
   return stat;
 }
-async function readRegular(fs, root, file) {
+async function readRegular(fs, root, file, expected) {
   const before = await checkedFile(fs, root, file);
+  if (expected && (before.ino !== expected.ino || before.dev !== expected.dev || before.birthtimeMs !== expected.birthtimeMs)) return null;
   const handle = await fs.open(file, constants.O_RDONLY | nofollow);
   try {
     const opened = await handle.stat(); regular(opened);
@@ -129,14 +131,15 @@ async function atomicWrite(fs, root, destination, bytes, randomId, created) {
   if (await statOrNull(fs, destination)) throw new Error('附件目标文件已存在，拒绝覆盖');
   await fs.rename(temporary, destination);
   created.delete(temporary); created.add(destination);
-  await checkedFile(fs, root, destination);
+  return checkedFile(fs, root, destination);
 }
 
 /** Promise<{paths: string[], rejected: {index:number, reason:string}[]}>.
  * fs is a node:fs/promises-compatible object; root is absolute and single-writer.
  * I/O/safety errors throw. Only invalid image blocks become rejected entries.
  */
-export async function saveImages({ agentId, messageKey, blocks }, { root, fs = nativeFs, randomId = randomUUID, now = Date.now }) {
+export async function saveImages({ agentId, messageKey, blocks }, { root, fs = nativeFs, randomId = randomUUID, now = Date.now, signal }) {
+  signal?.throwIfAborted();
   safeId(agentId); root = rootPath(root);
   if (typeof messageKey !== 'string' || !messageKey.length || messageKey.length > 4096) throw new Error('messageKey 必须是 1–4096 字符的稳定消息标识');
   if (!Array.isArray(blocks)) throw new Error('blocks 必须是 ACP 内容块数组');
@@ -152,6 +155,7 @@ export async function saveImages({ agentId, messageKey, blocks }, { root, fs = n
   }
   const fingerprint=digest.digest('hex');
   return serial(lockKey(root, agentId), async () => {
+    signal?.throwIfAborted();
     const directory = path.join(root, agentId);
     inside(root, directory);
     await directories(fs, directory, true);
@@ -181,18 +185,58 @@ export async function saveImages({ agentId, messageKey, blocks }, { root, fs = n
       }
       const createdAt = now();
       if (!Number.isFinite(createdAt)) throw new Error('now 必须返回有效的毫秒时间戳');
-      await atomicWrite(fs, root, manifest, JSON.stringify({ version: 1, agentId, messageKey, fingerprint,
-        createdAt, files: paths.map(file => path.basename(file)), rejected }), randomId, created);
-      return { paths, rejected };
+      const contents = JSON.stringify({ version: 1, agentId, messageKey, fingerprint,
+        createdAt, files: paths.map(file => path.basename(file)), rejected });
+      const identity = await atomicWrite(fs, root, manifest, contents, randomId, created);
+      signal?.throwIfAborted();
+      const result = { paths, rejected };
+      createdImages.set(result, {root, fs, agentId, manifest, identity, contents, paths: [...paths]});
+      return result;
     } catch (error) {
       const failures = [];
+      if (created.delete(manifest)) {
+        try { await unlinkChecked(fs, root, manifest); }
+        catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], '附件保存失败，且清单无法移除', {cause: error});
+        }
+      }
       for (const file of created) {
-        try { await checkedFile(fs, root, file); await fs.unlink(file); }
-        catch (cleanupError) { if (cleanupError.code !== 'ENOENT') failures.push(cleanupError); }
+        try { await unlinkChecked(fs, root, file); }
+        catch (cleanupError) { failures.push(cleanupError); }
       }
       if (failures.length) throw new AggregateError([error, ...failures], '附件保存失败，且部分临时文件清理失败', { cause: error });
       throw error;
     }
+  });
+}
+
+async function unlinkChecked(fs, root, file) {
+  try { await checkedFile(fs, root, file); await fs.unlink(file); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+}
+
+export async function rollbackImages(images) {
+  const saved = createdImages.get(images);
+  if (!saved) return;
+  const {root, fs, agentId, manifest, identity, contents, paths} = saved;
+  await serial(lockKey(root, agentId), async () => {
+    let current;
+    try { current = await readRegular(fs, root, manifest, identity); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (current !== contents) return;
+    const present = [];
+    for (const file of paths) {
+      try { await checkedFile(fs, root, file); present.push(file); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    await unlinkChecked(fs, root, manifest);
+    createdImages.delete(images);
+    const failures = [];
+    for (const file of present) {
+      try { await unlinkChecked(fs, root, file); }
+      catch (error) { failures.push(error); }
+    }
+    if (failures.length) throw new AggregateError(failures, '附件清单已移除，部分图片无法清理');
   });
 }
 

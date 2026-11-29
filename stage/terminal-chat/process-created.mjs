@@ -42,3 +42,10 @@ export async function confirmOwnerProcessAlive(owner,log){
  try{return await queryCreated(owner.pid)===owner.processCreated;}
  catch{return ownerProcessAlive(probe,log);}
 }
+
+export async function foregroundWorkAlive(row,mtimeMs,log){
+ if(row?.v!==1||row.state!=='foreground'||!Number.isSafeInteger(row.pid)||row.pid<=0)return null;
+ if(row.processCreated===undefined)return Date.now()-mtimeMs<15000&&ownerProcessAlive({pid:row.pid},log);
+ if(typeof row.processCreated!=='string'||!/^\d+$/.test(row.processCreated))return null;
+ return confirmOwnerProcessAlive(row,log);
+}
