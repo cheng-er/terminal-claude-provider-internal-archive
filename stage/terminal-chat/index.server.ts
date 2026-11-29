@@ -236,6 +236,7 @@ export default function contribute(server) {
       const emit = event => listeners.forEach(listener => listener(event));
       let catalog: Promise<ProviderConnection> | undefined;
       let unsubscribeCatalog: (() => void) | undefined;
+      const unconfirmedBridgeExit={code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:'桥接进程尚未确认退出，请重试关闭。'};
       async function detachSession(session:NonNullable<ReturnType<typeof sessions.get>>, releaseOnExited = false){
         if(session.released)return;
         session.steer.close();session.approvals.close();session.binding.close();
@@ -326,7 +327,7 @@ export default function contribute(server) {
             emitDiagnostic('PROBE_FAILED');
             const error=reason==='bridge'
               ? {code:'DIRECT_MCP_BRIDGE_CLOSE_FAILED',message:'桥接进程已退出，关闭请求未正常完成。'}
-              : {code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:reason==='run'?'桥接进程已退出，旧运行的退出尚未确认。':'桥接进程尚未确认退出，请重试关闭。'};
+              : reason==='run'?{code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:'桥接进程已退出，旧运行的退出尚未确认。'}:unconfirmedBridgeExit;
             if('requestId' in input && input.requestId !== undefined)emit({type:'request.failed',requestId:input.requestId,error});
             return error;
           };
@@ -426,12 +427,13 @@ export default function contribute(server) {
               const openRequestId=input.requestId;
               let capabilityProbe=true;
               let hostRejection: string | undefined;
+              let opened=false;
               const openSessionId=input.sessionId;
               const connector = steerConnector(approvalConnector(bridgeConnector(trustedRequest.launch, {...input.config.env, ...trustedEnv},
                 binding,{onHostRejection:(message:string)=>{hostRejection=message;},onHostQualification:rememberQualification,isCapabilityProbe:()=>capabilityProbe,
                   onTransportLost:()=>{
                     const lost=sessions.get(openSessionId);
-                    if(lost?.binding!==binding||lost.closing.running)return;
+                    if(!opened||lost?.binding!==binding||lost.closing.running)return;
                     if(lost.release())lost.emitClosed();
                   }}), approvals), steer);
               opening.add(connector);
@@ -446,18 +448,56 @@ export default function contribute(server) {
                 }
                 return;
               }
-              const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{},accepting:false};
+              const closing = {requestId:'', events:[] as ProviderEvent[],settle:()=>{},accepting:false,failedOpen:false,
+                running:undefined as Promise<{code:string;message:string}|undefined>|undefined};
+              function cleanupFailedOpen(){
+                if(closing.running || closing.failedOpen)return closing.running;
+                closing.failedOpen=true;
+                if(sessions.get(openSessionId)===sessionRecord)closingSessions.set(openSessionId,sessionRecord);
+                const deadline=Date.now()+CLOSE_TOTAL_MS;
+                closing.running=Promise.resolve().then(async()=>{
+                  steer.close();approvals.close();binding.close();
+                  if(!connector.exitStatus()){
+                    await closePhase(()=>Promise.allSettled([connector.shutdown(true),connection.close()]),CLOSE_EXIT_MS,deadline);
+                  }
+                  if(!connector.exitStatus()){
+                    await closePhase(async()=>{
+                      try{await connector.forceShutdown(true);}
+                      catch{await connector.waitForExit();}
+                    },CLOSE_FORCE_MS,deadline);
+                  }
+                  unsubscribe();
+                  if(connector.exitStatus()){
+                    sessionRecord.release();
+                    return;
+                  }
+                  emitDiagnostic('PROBE_FAILED');
+                  return unconfirmedBridgeExit;
+                }).finally(()=>{closing.running=undefined;});
+                return closing.running;
+              }
               const unsubscribe = connection.onEvent(event=>{
-                if(pendingOpen.archived)return;
-                if(hostRejection && event.type==='request.failed' && event.requestId===openRequestId){
-                  emit({...event,error:{code:'DIRECT_MCP_COORDINATOR_NOT_READY',message:hostRejection}});
-                  hostRejection=undefined;
-                  return;
+                if(pendingOpen.archived || closing.failedOpen)return;
+                if(event.type==='request.failed' && event.requestId===openRequestId){
+                  if(hostRejection){
+                    event={...event,error:{code:'DIRECT_MCP_COORDINATOR_NOT_READY',message:hostRejection}};
+                    hostRejection=undefined;
+                  }
+                  if(!opened && sessions.get(openSessionId)?.binding===binding){
+                    const failure=event;
+                    void Promise.resolve(cleanupFailedOpen()).then(()=>{
+                      if(!closed && !pendingOpen.archived)emit(failure);
+                    });
+                    return;
+                  }
+                }
+                if((event.type==='session.opened' || event.type==='session.ready') && event.sessionId===openSessionId){
+                  opened=true;
                 }
                 if(event.type==='session.opened'){
-                  const opened=sessions.get(event.sessionId);
+                  const record=sessions.get(event.sessionId);
                   const openedNativeId=persistentNativeId(event.persistence);
-                  if(opened&&openedNativeId)opened.nativeId=openedNativeId;
+                  if(record?.binding===binding&&openedNativeId)record.nativeId=openedNativeId;
                   const allowed=event.capabilities.filter((cap:string)=>aggregate.capabilities.includes(cap));
                   for(const cap of ['prompt.steer','session.can_stop_runtime','session.archive']){
                     if(aggregate.capabilities.includes(cap) && !allowed.includes(cap))allowed.push(cap);
@@ -512,7 +552,13 @@ export default function contribute(server) {
               sessions.set(sessionId, sessionRecord);
               activeSessions.add(sessionRecord);
               try{await connection.send(input);}
-              catch(error){if(!pendingOpen.archived)throw error;}
+              catch(error){
+                if(!pendingOpen.archived){
+                  if(!opened)await cleanupFailedOpen();
+                  throw error;
+                }
+              }
+              if(closing.failedOpen)await closing.running;
               return;
             } finally {
               pendingOpens.delete(pendingOpen);
@@ -582,7 +628,7 @@ export default function contribute(server) {
               if(status.code===73)return closeFailed('run');
               if(('code' in status && status.code!==0)||!acknowledged||graceful!=='done')return closeFailed('bridge');
               if(pending){
-                session.emitClosed();
+                if(!closing.failedOpen)session.emitClosed();
                 emit({type:'request.completed',requestId:input.requestId});
               }else{
                 const failure=closing.events.find((event:ProviderEvent)=>event.type==='request.failed');

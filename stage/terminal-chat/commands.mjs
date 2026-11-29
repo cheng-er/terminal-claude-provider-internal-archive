@@ -95,9 +95,7 @@ async function* fileLines(filename) {
 }
 
 async function listEntries(directory) {
-  let entries;
-  try { entries = await readdir(directory, { withFileTypes: true }); }
-  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+  const entries = await readdir(directory, { withFileTypes: true });
   return entries.map(e => ({ name: e.name, kind: e.isSymbolicLink() ? 'symlink' : e.isDirectory() ? 'directory' : e.isFile() ? 'file' : 'other' }));
 }
 
@@ -105,28 +103,50 @@ export async function discoverCommands({ userCommandsDir, projectCommandsDir, ho
   const list = deps.listEntries ?? listEntries, read = deps.readDescription ?? (file => readFrontmatterDescription(fileLines(file)));
   if (!Array.isArray(approvedBuiltins) || approvedBuiltins.some(name => !APPROVED_BUILTINS.includes(name))) throw new TypeError('Built-in command is not in the approved documented subset');
   const commands = new Map();
+  const errors = [];
   for (const [name, description] of Object.entries(bridge)) commands.set(name, { name, description: `对话处理 · ${description}`, destination: 'bridge', source: 'bridge' });
   for (const name of approvedBuiltins) commands.set(name, { name, description: `送入终端 · ${builtins[name]}`, destination: 'terminal', source: COMMANDS_REFERENCE });
   const reserved = new Set([...Object.keys(bridge), ...APPROVED_BUILTINS,...SETTINGS_COMMANDS,...MENU_COMMANDS,...ALWAYS_MENU_COMMANDS]);
-  async function scan(directory, prefix = '', depth = 0) {
-    if (depth > 16) throw new RangeError('Command directory nesting exceeds 16');
-    const entries = await list(directory);
+  function report(file, error) {
+    const name = error?.name ?? 'Error';
+    const detail = { file, name, code: error?.code ?? name, message: error?.message ?? String(error) };
+    errors.push(detail);
+    if (typeof deps.onError === 'function') deps.onError({ ...detail });
+  }
+  async function scan(directory, prefix = '', depth = 0, optional = false) {
+    let entries;
+    try {
+      if (depth > 16) throw new RangeError('Command directory nesting exceeds 16');
+      entries = await list(directory);
+    } catch (error) {
+      if (!optional || error?.code !== 'ENOENT') report(directory, error);
+      return;
+    }
     for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       if (e.kind === 'directory' && validName(e.name)) await scan(path.join(directory, e.name), prefix + e.name + ':', depth + 1);
       if (e.kind !== 'file' || !e.name.endsWith('.md')) continue;
       const stem = e.name.slice(0, -3), name = prefix + stem;
       if (!validName(stem) || reserved.has(name) || retiredTerminalCommand(name)) continue;
-      const description = await read(path.join(directory, e.name));
-      if (description !== undefined && typeof description !== 'string') throw new TypeError('Command description must be a string');
-      commands.set(name, { name, description: `送入终端 · ${description || '自定义命令'}`, destination: 'terminal', source: path.join(directory, e.name) });
+      const file = path.join(directory, e.name);
+      let description;
+      try {
+        description = await read(file);
+        if (description !== undefined && typeof description !== 'string') throw new TypeError('Command description must be a string');
+      } catch (error) {
+        report(file, error);
+        continue;
+      }
+      commands.set(name, { name, description: `送入终端 · ${description || '自定义命令'}`, destination: 'terminal', source: file });
     }
   }
   const user = userCommandsDir ?? (homeDir ? path.join(homeDir, '.claude', 'commands') : undefined);
   const project = projectCommandsDir ?? (cwd ? path.join(cwd, '.claude', 'commands') : undefined);
-  if (user) await scan(user); if (project) await scan(project);
+  if (user) await scan(user, '', 0, userCommandsDir == null && list === listEntries);
+  if (project) await scan(project, '', 0, projectCommandsDir == null && list === listEntries);
   const listValue = [...commands.values()];
   return {
     get commands() { return structuredClone(listValue); },
+    get errors() { return structuredClone(errors); },
     get update() { return { sessionUpdate: 'available_commands_update', availableCommands: listValue.map(({ name, description }) => ({ name, description })) }; },
     route(text) {
       const settings=routeCommand(text,{managed});if(settings)return settings;
