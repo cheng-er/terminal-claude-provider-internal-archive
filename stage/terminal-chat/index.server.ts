@@ -20,6 +20,7 @@ import {registerSessionsReadModel} from './server/sessions-read-model.ts';
 import {registerSessionsActions} from './server/sessions-actions.ts';
 import {registerCleanupReadingsAndActions} from './server/cleanup-service.mjs';
 import {registerVersionsReadModel} from './server/versions-read-model.mjs';
+import {createTerminalClaudeUsageSource} from './server/usage-source.ts';
 import {overviewSchema} from './shared/admin-contract.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {syncCurrentPlugin, usesManagedShims} from './server/plugin-shims.mjs';
@@ -173,6 +174,10 @@ export default function contribute(server) {
   registerSessionsActions(server, resolveTrustedRuntime);
   registerCleanupReadingsAndActions(server, resolveTrustedRuntime);
   registerVersionsReadModel(server, resolveTrustedRuntime);
+  const usageSource = createTerminalClaudeUsageSource(resolveTrustedRuntime);
+  if (typeof server.registerUsageSource === 'function') {
+    server.registerUsageSource(usageSource.source);
+  }
   server.registerProvider(registerAdminReadings(server, resolveTrustedRuntime, {
     id: 'terminal-claude',
     label: '终端 Claude',
@@ -698,6 +703,7 @@ export default function contribute(server) {
   }, qualifications));
   setImmediate(() => {
     if (stopping) return;
+    void usageSource.warmup().catch(() => {});
     void Promise.resolve().then(() => {
       const trusted = resolveTrustedRuntime();
       if (trusted && usesManagedShims(trusted.pluginRoot)) return initializeManagedRelease(trusted);
@@ -707,6 +713,7 @@ export default function contribute(server) {
   });
   return async () => {
     stopping=true;
+    usageSource.close();
     upgrade.abort();
     const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
     const detached=[...closingSessions.values()].filter(session=>session.disconnected);

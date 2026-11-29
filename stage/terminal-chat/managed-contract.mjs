@@ -227,7 +227,7 @@ export function configOptions(v){return [{id:'model',category:'model',name:'цибх
 export function providerCatalog(){
  const options=defaults(),{currentModeId,availableModes}=sessionModes(options),configuration=configOptions(options);
  const choices=id=>configuration.find(option=>option.id===id).options.map(({value,name})=>({id:value,label:name}));
- return {modes:availableModes.map(({id,name})=>({id,label:name})),defaultMode:currentModeId,
+ return {modes:availableModes.map(({id,name})=>({id,label:name,...(id==='bypassPermissions'?{isUnattended:true}:{})})),defaultMode:currentModeId,
   models:choices('model'),defaultModel:options.model,thinkingOptions:choices('effort'),defaultThinkingOption:options.effort};
 }
 export function argv(v,resume){if(resume&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resume))throw Error('Invalid Claude session UUID');select(select(select(defaults(),'model',v.model),'effort',v.effort),'mode',v.mode);return ['--model',v.model,'--effort',v.effort,'--permission-mode',v.mode,...(resume?['--resume',resume]:[])];}
