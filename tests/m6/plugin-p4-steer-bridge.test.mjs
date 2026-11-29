@@ -7,6 +7,7 @@ import readline from 'node:readline';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {projectRun, directServers} from './project-run-fixture.mjs';
 import {directFlag, directProcessIdentity} from '../../stage/terminal-chat/direct-mcp.mjs';
@@ -14,6 +15,8 @@ import {atomicJson} from '../../stage/terminal-chat/registration.mjs';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
 import {SteerSession} from '../../stage/terminal-chat/server/steer.mjs';
+import {saveImages, sweep} from '../../stage/terminal-chat/attachments.mjs';
+import {activeUpgradeWork} from '../../deploy/hot-update.mjs';
 
 const bridgePath = path.resolve(import.meta.dirname, '../../stage/terminal-chat/bridge.mjs');
 
@@ -27,11 +30,11 @@ async function waitFor(check, label, timeoutMs = 5000) {
   assert.fail(label);
 }
 
-async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null} = {}) {
+async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null, hiddenTerminal = true, gateAttachmentSave = false} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'p4-steer-bridge-'));
   const sid = 'terminal-steer-e2e';
   const agentId = 'steer-agent';
-  const run = await projectRun(root, {hiddenTerminal: true, sid, agentId});
+  const run = await projectRun(root, {hiddenTerminal, sid, agentId});
   const initial = JSON.parse(fs.readFileSync(run.file, 'utf8'));
   const claudeSessionId = run.event.session_id;
   const transcriptPath = run.event.transcript_path;
@@ -136,7 +139,27 @@ async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null} = {}) {
     ...extraEnv,
   });
 
-  const child = spawn(process.execPath, [bridgePath, directFlag], {
+  const preload = path.join(root, 'gate-attachments.mjs');
+  if (gateAttachmentSave) fs.writeFileSync(preload, `
+    import fs from 'node:fs/promises';
+    import path from 'node:path';
+    import {setTimeout as sleep} from 'node:timers/promises';
+    const root = process.env.STEER_FIXTURE_ROOT;
+    const gate = path.join(root, 'hold-attachment-save');
+    const published = path.join(root, 'attachment-published');
+    const rename = fs.rename.bind(fs);
+    fs.rename = async (from, to) => {
+      await rename(from, to);
+      if (!path.basename(to).startsWith('.message-')) return;
+      try { await fs.access(gate); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+      await fs.writeFile(published, to);
+      while (true) {
+        try { await fs.access(gate); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+        await sleep(10);
+      }
+    };
+  `);
+  const child = spawn(process.execPath, [...(gateAttachmentSave ? ['--import', pathToFileURL(preload).href] : []), bridgePath, directFlag], {
     env,
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -150,6 +173,7 @@ async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null} = {}) {
   child.stderr.on('data', chunk => { stderr += chunk.toString('utf8'); });
 
   t.after(async () => {
+    fs.rmSync(path.join(root, 'hold-attachment-save'), {force: true});
     if (!child.stdin.destroyed) child.stdin.end();
     const timer = setTimeout(() => child.kill(), 4000);
     try { await exit; } finally { clearTimeout(timer); }
@@ -178,7 +202,7 @@ async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null} = {}) {
 
   return {
     root, sid, agentId, run, initial, claudeSessionId, transcriptPath,
-    child, messages, send, writes, setScreen, appendTranscript, appendStreamHook, readDelivery,
+    child, exit, messages, send, writes, setScreen, appendTranscript, appendStreamHook, readDelivery,
     getStderr: () => stderr,
   };
 }
@@ -536,6 +560,140 @@ test('C (delivery + activity): failed steered delivery (unverified/expired) beha
   fs.appendFileSync(transcriptPath, JSON.stringify({type: 'user', uuid: 'u-s2', sessionId: 'cs-1', timestamp: new Date(now).toISOString(), message: {role: 'user', content: '重启前已写入的跟进'}}) + '\n');
   assert.equal(recovered.match(entry), true);
   assert.equal(recovered.findEntry('s2').state, 'delivered');
+});
+
+const fixtureImage = {type: 'image', mimeType: 'image/png', data: Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')};
+const rejectedImage = {...fixtureImage, data: 'AAAA'};
+const imagePrompt = [{type: 'text', text: '后续消息'}, fixtureImage];
+
+function sendSteer(b, turnId, clientMessageId, options = {}) {
+  b.send({method: '_terminal_chat/steer', params: {sessionId: b.sid, expectedTurnId: turnId, clientMessageId, prompt: imagePrompt, ...options}});
+  return () => b.messages.find(m => m.method === '_terminal_chat/steer_result' && m.params.clientMessageId === clientMessageId)?.params;
+}
+
+function attachmentFixture(b) {
+  const root = path.join(b.root, 'attachments');
+  const agent = path.join(root, b.agentId);
+  const files = () => fs.existsSync(agent) ? fs.readdirSync(agent).sort() : [];
+  const checkSweep = async () => assert.deepEqual(await sweep({root, keepAgentIds: [b.agentId], olderThanMs: 0}), {removed: []});
+  return {root, files, checkSweep};
+}
+
+test('Steer rejects draft and transcript-view frames, while a transient no-prompt frame can enqueue', {timeout: 15000}, async t => {
+  const b = await spawnSteerBridge(t);
+  const {turnId} = await openAndStartTurn(b);
+  const prompt = [{type: 'text', text: '允许的后续消息'}];
+  for (const [id, lines, accepted, reason] of [
+    ['draft', ['─'.repeat(60), '❯ local draft', '─'.repeat(60), 'esc to interrupt'], false, /未发送/],
+    ['transcript', ['Showing detailed transcript'], false, /详细记录/],
+    ['no-prompt', ['rendering'], true, /^$/],
+  ]) {
+    await t.test(id, async () => {
+      b.setScreen(lines);
+      const reply = await waitFor(sendSteer(b, turnId, id, {prompt}), id);
+      assert.equal(reply.accepted, accepted);
+      assert.match(reply.reason, reason);
+    });
+  }
+});
+
+test('partially rejected Steer images roll back their manifest and do not remove an idempotent replay', {timeout: 15000}, async t => {
+  const b = await spawnSteerBridge(t);
+  const {turnId} = await openAndStartTurn(b);
+  const {root, files, checkSweep} = attachmentFixture(b);
+  const prompt = [...imagePrompt, rejectedImage];
+  const original = await saveImages({agentId: b.agentId, messageKey: 'existing', blocks: prompt}, {root});
+  const retained = files();
+  assert.equal(original.paths.length, 1);
+  assert.equal(retained.length, 2);
+  for (const id of ['existing', 'new-rejected']) {
+    assert.equal((await waitFor(sendSteer(b, turnId, id, {prompt}), id)).accepted, false);
+    assert.deepEqual(files(), retained);
+    await checkSweep();
+  }
+  assert(!b.readDelivery().entries.some(e => ['existing', 'new-rejected'].includes(e.id)));
+});
+
+for (const reason of ['ttl', 'turn ended', 'permission', 'transport closed', 'cancelled prompt', 'empty prompt']) {
+  test('rejected image save cleans up the manifest and images after '+reason, {timeout: 15000}, async t => {
+    const b = await spawnSteerBridge(t, {gateAttachmentSave: true});
+    const plainPrompt = reason.endsWith('prompt');
+    const emptyPrompt = reason === 'empty prompt';
+    let turnId;
+    if (plainPrompt) {
+      b.send({id: 1, method: 'session/load', params: {sessionId: b.sid, cwd: b.root, mcpServers: directServers(b.run.runtime.url, b.agentId)}});
+      await waitFor(() => b.messages.find(m => m.method === '_terminal_chat/permission_bind'), 'bound');
+    } else ({turnId} = await openAndStartTurn(b));
+    const {files, checkSweep} = attachmentFixture(b);
+    const gate = path.join(b.root, 'hold-attachment-save');
+    fs.writeFileSync(gate, '');
+    let reply;
+    if (plainPrompt) {
+      b.send({id: 12, method: 'session/prompt', params: {sessionId: b.sid, messageId: 'aborted-image', prompt: emptyPrompt ? [rejectedImage] : imagePrompt}});
+    } else reply = sendSteer(b, turnId, 'blocked-image', reason === 'ttl' ? {ttlMs: 1000} : {});
+    await waitFor(() => fs.existsSync(path.join(b.root, 'attachment-published')), 'manifest published');
+    assert.equal(files().length, emptyPrompt ? 1 : 2);
+    if (reason === 'ttl') {
+      assert.match((await waitFor(reply, 'expired before save resumes')).reason, /超时/);
+    } else if (reason === 'turn ended') {
+      b.appendStreamHook({hook_event_name: 'Stop', turn_id: 'finished'});
+      await waitFor(() => b.messages.find(m => m.id === 10 && m.result?.stopReason === 'end_turn'), 'foreground finished');
+    } else if (reason === 'permission') {
+      await atomicJson(path.join(b.root, 'interactions', b.initial.runId, 'pending.json'), {id: 'pending', state: 'pending'});
+    } else if (reason === 'transport closed') {
+      b.child.stdin.end();
+      await delay(75);
+    } else if (reason === 'cancelled prompt') {
+      b.send({id: 13, method: 'session/cancel', params: {sessionId: b.sid}});
+      await waitFor(() => b.messages.find(m => m.id === 13), 'cancel processed');
+    }
+    fs.unlinkSync(gate);
+    if (reason === 'transport closed') {
+      assert.equal((await b.exit)[0], 0);
+    } else if (emptyPrompt) {
+      assert((await waitFor(() => b.messages.find(m => m.id === 12), 'failed image prompt')).error);
+    } else if (plainPrompt) {
+      assert.equal((await waitFor(() => b.messages.find(m => m.id === 12), 'cancelled image prompt')).result?.stopReason, 'cancelled');
+    } else assert.equal((await waitFor(reply, 'steer rejected')).accepted, false);
+    await waitFor(() => files().length === 0, 'only this message files should be rolled back', 1500);
+    await checkSweep();
+    assert(!b.readDelivery().entries.some(e => ['blocked-image', 'aborted-image'].includes(e.id)));
+  });
+}
+
+test('external turns from the visible terminal block hot upgrade until Stop or bridge exit', {timeout: 15000}, async t => {
+  const b = await spawnSteerBridge(t, {hiddenTerminal: false, extraEnv: {TERMINAL_CHAT_HOT_STATE_ROOT: 'test'}});
+  const {promptId} = await openAndStartTurn(b);
+  b.appendStreamHook({hook_event_name: 'Stop', turn_id: 'finish-acp'});
+  await waitFor(() => b.messages.find(m => m.id === promptId && m.result?.stopReason === 'end_turn'), 'ACP foreground ended');
+  const folder = path.join(b.root, 'foreground');
+  const files = () => fs.existsSync(folder) ? fs.readdirSync(folder).filter(n => n.endsWith('.json')) : [];
+  for (const turn_id of ['manual-first', 'manual-second']) {
+    b.appendStreamHook({hook_event_name: 'UserPromptSubmit', turn_id});
+    await waitFor(() => b.messages.some(m => m.method === '_terminal_chat/turn' && m.params.turnId === 'work-'+turn_id && m.params.state === 'started'), 'external turn started');
+    await waitFor(() => files().length === 1, 'external foreground marker');
+    assert.deepEqual(await activeUpgradeWork(b.root), [{kind: 'foreground', id: files()[0]}]);
+    if (turn_id === 'manual-first') {
+      b.appendStreamHook({hook_event_name: 'Stop', turn_id});
+      await waitFor(() => files().length === 0, 'external foreground marker removed on Stop');
+    }
+  }
+  b.child.stdin.end();
+  assert.equal((await b.exit)[0], 0);
+  assert.deepEqual(files(), []);
+});
+
+test('retiring a visible terminal session removes its external foreground marker', {timeout: 15000}, async t => {
+  const b = await spawnSteerBridge(t, {hiddenTerminal: false, extraEnv: {TERMINAL_CHAT_HOT_STATE_ROOT: 'test'}});
+  const {promptId} = await openAndStartTurn(b);
+  b.appendStreamHook({hook_event_name: 'Stop', turn_id: 'finish-acp'});
+  await waitFor(() => b.messages.find(m => m.id === promptId && m.result?.stopReason === 'end_turn'), 'ACP foreground ended');
+  b.appendStreamHook({hook_event_name: 'UserPromptSubmit', turn_id: 'retire'});
+  await waitFor(() => b.messages.some(m => m.method === '_terminal_chat/turn' && m.params.turnId === 'work-retire'), 'external turn started');
+  assert.equal((await activeUpgradeWork(b.root)).length, 1);
+  b.send({id: 2, method: 'session/load', params: {sessionId: 'terminal-following-session', cwd: b.root, mcpServers: directServers(b.run.runtime.url, b.agentId)}});
+  await waitFor(() => b.messages.find(m => m.id === 2), 'replacement session returned');
+  assert.deepEqual(await activeUpgradeWork(b.root), []);
 });
 
 test('RW1-1 / B7 (bridge + server): timed-out steer produces zero terminal writes even after slow captureTerminal resumes', {timeout: 45000}, async t => {

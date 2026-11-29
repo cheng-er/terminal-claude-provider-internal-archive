@@ -474,9 +474,10 @@ export class DeliveryQueue{
   const frame=await this.inspect();if(frame.reason!=='menu'||frame.sessionId!==e.sessionId||frame.transcriptPath!==e.transcriptPath||this.inputInvalidated()||this.canCloseMenu?.()===false)return false;
   const afterInspect=this.receipts(e);if(e.transcriptInvalidated)return false;
   if(afterInspect.some(({record:r})=>r.sessionId===e.sessionId&&r.type==='assistant')){e.modelStarted=true;this.save();return false;}
+  if(this.escapeCooldownRemainingMs()>0)return false;
   // Hook-backed permission/question/plan UI never yields reason=menu in bridge inspect.
   // Persist before the single Esc. A crash or an unchanged frame can never retry it.
-  e.menuChecked=true;if(this.now()-(this.state.lastEscAt??-Infinity)<2000){this.save();return false;}
+  e.menuChecked=true;
   this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');await this.pause(100);
   const after=await this.inspect(),closed=after.reason!=='menu'&&after.box===true,example=PARAMETER_FORMS[e.body.match(/^\/(\S+)/)?.[1]];
   this.emit(noticeUpdate('warning','命令打开了终端菜单，消息未继续发送。'+(example?'请改用 '+example+'。':'请到终端处理菜单。'),undefined,'menu-closed-'+e.id));this.log('delivery-menu-closed',{id:e.id,closed});this.settle(e,'cancelled',closed?'交互界面已自动关闭':'界面未关闭，已停止转发');return true;
@@ -588,7 +589,8 @@ export class DeliveryQueue{
  async pauseQueue(){this.paused=true;clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,5));}
  resumeQueue(){if(!this.paused)return;this.paused=false;this.kick();}
  cancel(){for(const e of this.state.entries.filter(e=>e.state==='queued'))this.settle(e,'cancelled');}
- async escape(frame,{signal,isCurrent}={}){return withTerminalLease(this.directory,this.terminalId,async()=>{if(signal?.aborted||isCurrent&&isCurrent()!==true)return false;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))return false;if(!frame.box||!frame.busy||frame.reason==='menu'||frame.reason==='ended'||this.now()-(this.state.lastEscAt??-Infinity)<2000)return false;this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');return true;},{signal});}
+ escapeCooldownRemainingMs(){return Math.max(0,2000-(this.now()-(this.state.lastEscAt??-Infinity)));}
+ async escape(frame,{signal,isCurrent}={}){return withTerminalLease(this.directory,this.terminalId,async()=>{if(signal?.aborted||isCurrent&&isCurrent()!==true)return false;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))return false;if(!frame?.box||!frame.busy||frame.reason==='menu'||frame.reason==='ended'||this.escapeCooldownRemainingMs()>0)return false;this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');return true;},{signal});}
  async clearDraft(initialFrame,{signal,isCurrent}={}){
   return withTerminalLease(this.directory,this.terminalId,async()=>{
    const allowed=()=>!this.closed&&!signal?.aborted&&(!isCurrent||isCurrent()===true)&&!this.inputInvalidated()&&(this.lifecycle||!archived(this.directory,this.terminalId,this.runId));
@@ -620,7 +622,12 @@ export class DeliveryQueue{
     if(!allowed())return {cleared:false,stopped:'guard',steps:step,writes};
     await this.write(this.terminalId,'\x15');writes++;
     await waitStep(50);
-    const afterU=await captureBox();
+    let afterU=await captureBox();
+    if(afterU.idle&&!afterU.empty&&afterU.text===prev.text){
+     await waitStep(100);
+     if(!allowed())return {cleared:false,stopped:'guard',steps:step+1,writes};
+     afterU=await captureBox();
+    }
     if(!afterU.idle)return {cleared:false,stopped:'not-idle',steps:step+1,writes};
     if(afterU.empty)return {cleared:true,steps:step+1,writes};
     if(!isMonotonicBoxText(prev.textLines,afterU.textLines))return {cleared:false,stopped:'changed',steps:step+1,writes};

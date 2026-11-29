@@ -73,6 +73,25 @@ test('concurrent same message is idempotent', async t => {
   for (const r of results) assert.deepEqual(r, results[0]);
   assert.equal((await fs.readdir(path.join(root, 'agent-1'))).filter(n => n.endsWith('.png')).length, 1);
 });
+
+test('rollback accepts only the creation result and serializes removal with a same-key retry', async t => {
+  const { root } = await fixture(t);
+  const {rollbackImages} = await import('../../stage/terminal-chat/attachments.mjs');
+  const first = await saveImages(request(), {root});
+  const replay = await saveImages(request(), {root});
+  const other = await saveImages(request(undefined, 'other'), {root});
+  await rollbackImages(replay);
+  assert.deepEqual(await fs.readFile(first.paths[0]), images().png);
+
+  const removing = rollbackImages(first);
+  const retry = await saveImages(request(), {root});
+  await removing;
+  await rollbackImages(first);
+  await assert.rejects(fs.lstat(first.paths[0]), {code:'ENOENT'});
+  assert.deepEqual(await fs.readFile(retry.paths[0]), images().png);
+  assert.deepEqual(await fs.readFile(other.paths[0]), images().png);
+  assert.deepEqual(await sweep({root, keepAgentIds:['agent-1'], olderThanMs:0}), {removed:[]});
+});
 test('partial write, rename and manifest failures roll back only files created by this call', async t => {
   const { root } = await fixture(t);
   const original = await saveImages(request(), { root });

@@ -7,7 +7,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {atomicJson} from '../stage/terminal-chat/registration.mjs';
 import {commandFor} from '../stage/terminal-chat/native-identity.mjs';
-import {confirmOwnerProcessAlive, ownerProcessAlive, processCreated} from '../stage/terminal-chat/process-created.mjs';
+import {confirmOwnerProcessAlive, foregroundWorkAlive, ownerProcessAlive, processCreated} from '../stage/terminal-chat/process-created.mjs';
 
 const exec = promisify(execFile);
 const defaultId = 'terminal-claude-provider';
@@ -33,12 +33,12 @@ export async function activeUpgradeWork(registry) {
   const busy = [];
   for (const entry of list(foreground)) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    const file = path.join(foreground, entry.name);
+    const stat = fs.lstatSync(file, {throwIfNoEntry: false});
+    if (!stat?.isFile() || stat.nlink !== 1) continue;
     let row;
-    try {row = read(path.join(foreground, entry.name), null);} catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
-    }
-    if (row?.v === 1 && row.state === 'foreground' && Number.isSafeInteger(row.pid) && row.pid > 0 &&
-        /^\d+$/.test(row.processCreated ?? '') && await confirmOwnerProcessAlive(row)) {
+    try {row = read(file, null);} catch (error) {if (!(error instanceof SyntaxError)) throw error;}
+    if (await foregroundWorkAlive(row, stat.mtimeMs)) {
       busy.push({kind: 'foreground', id: entry.name});
     }
   }
@@ -118,15 +118,50 @@ function releaseLock(file, fd) {
   }
 }
 
-async function paseoUpdate(program, home, pluginId, ref, check) {
-  const args = ['plugin', 'update', pluginId, ...(ref ? ['--ref', ref] : []), check ? '--check' : '--yes', '--json'];
+function runPaseo(program, home, args, options) {
   const command = commandFor(program, args);
   const env = {...process.env, PASEO_HOME: home};
   delete env.PASEO_HOST;
+  return exec(command.program, command.args, {env, windowsHide: true,
+    windowsVerbatimArguments: command.windowsVerbatimArguments, maxBuffer: 1024 * 1024, ...options});
+}
+
+function defaultProgram() {
+  if (process.platform !== 'win32') return 'paseo';
+  const bin = ['Paseo', 'resources', 'bin', 'paseo.cmd'];
+  const system = path.join('C:\\Program Files', ...bin);
+  const configured = process.env.ProgramFiles && path.join(process.env.ProgramFiles, ...bin);
+  const local = process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', ...bin);
+  return [configured, local, system].find(candidate => candidate && fs.existsSync(candidate)) ?? (configured || system);
+}
+
+async function installedRevision(program, home, pluginId, signal) {
+  try {
+    const {stdout} = await runPaseo(program, home, ['plugin', 'ls', '--json'], {signal, timeout: 60000});
+    const parsed = JSON.parse(stdout);
+    const rows = Array.isArray(parsed) ? parsed : parsed?.items;
+    const revision = Array.isArray(rows) && rows.find(row => row?.id === pluginId)?.installation?.currentRevision;
+    return typeof revision === 'string' && hash.test(revision) ? revision : null;
+  } catch {
+    signal?.throwIfAborted();
+    return null;
+  }
+}
+
+function fallbackRevision(pointer, lastUpdate, rollbackRef) {
+  let published;
+  try {published = read(pointer, null)?.commit;} catch (error) {if (!(error instanceof SyntaxError)) throw error;}
+  const recorded = lastUpdate?.toCommit;
+  const publishedValid = typeof published === 'string' && hash.test(published);
+  if (publishedValid && published !== rollbackRef) return published;
+  return typeof recorded === 'string' && hash.test(recorded) ? recorded : published;
+}
+
+async function paseoUpdate(program, home, pluginId, ref, check) {
+  const args = ['plugin', 'update', pluginId, ...(ref ? ['--ref', ref] : []), check ? '--check' : '--yes', '--json'];
   let stdout;
   try {
-    ({stdout} = await exec(command.program, command.args, {env, windowsHide: true,
-      windowsVerbatimArguments: command.windowsVerbatimArguments, maxBuffer: 1024 * 1024}));
+    ({stdout} = await runPaseo(program, home, args));
   } catch (error) {
     throw failure('PASEO_UPDATE_FAILED', String(error.stderr || error.stdout || error.message).trim());
   }
@@ -139,8 +174,7 @@ async function paseoUpdate(program, home, pluginId, ref, check) {
 export async function hotUpdate(options, {signal} = {}) {
   const home = path.resolve(options.home ?? (process.env.PASEO_HOME || path.join(os.homedir(), '.paseo')));
   const pluginId = options['plugin-id'] ?? defaultId;
-  const program = options['paseo-cmd'] ? path.resolve(options['paseo-cmd']) :
-    process.platform === 'win32' ? path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Paseo', 'resources', 'bin', 'paseo.cmd') : 'paseo';
+  const program = options['paseo-cmd'] ? path.resolve(options['paseo-cmd']) : defaultProgram();
   const description = read(path.join(home, 'plugin-data', pluginId, 'trusted-roots.json'), null);
   const stateRoot = options['state-root'] ?? description?.stateRoot;
   if (!stateRoot || !path.isAbsolute(stateRoot)) throw Error('Provide an absolute --state-root or install trusted-roots.json');
@@ -178,12 +212,15 @@ export async function hotUpdate(options, {signal} = {}) {
       await wait(Math.min(1000, deadline - Date.now()), undefined, {signal});
     }
     signal?.throwIfAborted();
-    const before = read(pointer, null)?.commit;
-    if (!hash.test(before ?? '')) throw Error('Current plugin commit is unavailable');
+    const before = await installedRevision(program, home, pluginId, signal) ??
+      fallbackRevision(pointer, history.at(-1), options.rollback ? ref : undefined);
+    if (typeof before !== 'string' || !hash.test(before)) throw Error('Current plugin commit is unavailable');
+    signal?.throwIfAborted();
     const result = await paseoUpdate(program, home, pluginId, ref, false);
     if (result.outcome === 'current' || result.outcome === 'installed-newer') return {action: 'unchanged', result};
     const after = result.plugin?.installation?.currentRevision;
-    if (result.outcome !== 'updated' || !hash.test(after ?? '') || before === after) {
+    if (result.outcome !== 'updated' || typeof after !== 'string' || !hash.test(after) || before === after ||
+        (options.rollback && hash.test(ref ?? '') && after !== ref)) {
       throw failure('PASEO_UPDATE_UNCONFIRMED', 'Paseo did not confirm the requested version change');
     }
     const row = {at: new Date().toISOString(), action: options.rollback ? 'rollback' : 'update',
