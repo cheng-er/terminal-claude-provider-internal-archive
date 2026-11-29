@@ -181,6 +181,7 @@ export class DeliveryQueue{
   Object.assign(this,{directory,terminalId,runId,inspect,echo,write,emit,inputInvalidated,log,now,verifyMs,pollMs,pause,retainMs,retainCount,archiveCount});
   this.watchWriteConnection=watchWriteConnection;
   this.writeConnections=new WeakMap();
+  this.receiptRows=new WeakMap();
   this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;this.receiptTimers=new Map();this.queuedChecks=new Map();this.endedChecks=new Map();
   try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
   catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
@@ -326,6 +327,7 @@ export class DeliveryQueue{
   return {start:e.startOffset,end:entries[index+1]?.startOffset??Infinity};
  }
  invalidateReceiptWindow(e,error){
+  this.receiptRows.delete(e);
   e.transcriptInvalidated=true;
   this.save();
   this.log('delivery-verify-error',{error});
@@ -337,10 +339,10 @@ export class DeliveryQueue{
   try{fd=fs.openSync(e.transcriptPath,'r');}catch(err){
    if(err.code!=='ENOENT')throw err;
    if(e.awaitingTranscript)return [];
-   if(e.transcriptIdentity)return this.invalidateReceiptWindow(e,'核实期间会话记录消失');
-   throw err;
+   return this.invalidateReceiptWindow(e,'核实期间会话记录消失');
   }
-  let b,identity;
+  let b,identity,end,snapshot;
+  const readStart=Math.max(0,window.start-1);
   const observed=e.transcriptObservedSize??window.start;
   try{
    // Read from the same descriptor used to check identity, even if the path is replaced.
@@ -348,34 +350,55 @@ export class DeliveryQueue{
    identity=transcriptIdentity(stat);
    if(!stat.isFile()||e.transcriptIdentity&&identity!==e.transcriptIdentity)return this.invalidateReceiptWindow(e,'核实期间会话记录身份已改变');
    if(stat.size<BigInt(observed))return this.invalidateReceiptWindow(e,'核实期间会话记录被截断');
-   b=fs.readFileSync(fd);
+   const fileSize=Number(stat.size);
+   end=Math.min(window.end,fileSize);
+   if(end>window.start){
+    const cached=this.receiptRows.get(e),{size,mtimeNs,ctimeNs}=stat;
+    if(cached?.identity===identity&&cached.size===size&&cached.mtimeNs===mtimeNs&&cached.ctimeNs===ctimeNs&&
+       cached.start===window.start&&cached.end===end)return cached.rows;
+    b=Buffer.alloc(end-readStart);
+    let length=0;
+    while(length<b.length){
+     const bytes=fs.readSync(fd,b,length,b.length-length,readStart+length);
+     if(bytes===0)break;
+     length+=bytes;
+    }
+    if(length<b.length){
+     end=readStart+length;
+     if(end<observed)return this.invalidateReceiptWindow(e,'核实期间会话记录被截断');
+     b=b.subarray(0,length);
+    }else snapshot={identity,size,mtimeNs,ctimeNs,start:window.start,end};
+   }
   }finally{fs.closeSync(fd);}
-  if(b.length<observed)return this.invalidateReceiptWindow(e,'核实期间会话记录被截断');
-  const rows=[],end=Math.min(window.end,b.length);
   if(e.awaitingTranscript||awaitingReceipt(e)&&end>observed){
    if(e.awaitingTranscript){e.awaitingTranscript=false;e.transcriptIdentity=identity;}
    e.transcriptObservedSize=Math.max(observed,end);
    this.save();
   }
+  const rows=[];
   if(end<=window.start)return rows;
-  let offset=window.start;
-  if(offset>0&&b[offset-1]!==10){
+  let offset=window.start-readStart;
+  if(offset>0&&b[0]!==10){
    const newline=b.indexOf(10,offset);
-   if(newline===-1||newline>=end)return rows;
-   offset=newline+1;
+   offset=newline===-1?b.length:newline+1;
   }
-  for(let newline=b.indexOf(10,offset);newline!==-1&&newline<end;newline=b.indexOf(10,offset)){
+  for(let newline=b.indexOf(10,offset);newline!==-1;newline=b.indexOf(10,offset)){
    let record;
    try{record=JSON.parse(receiptDecoder.decode(b.subarray(offset,newline)));}catch{}
-   if(record&&typeof record==='object')rows.push({record,offset,end:newline+1});
+   if(record&&typeof record==='object')rows.push({record,offset:readStart+offset,end:readStart+newline+1});
    offset=newline+1;
   }
+  if(snapshot&&awaitingReceipt(e))this.receiptRows.set(e,{...snapshot,rows});
   return rows;
  }
  match(e,{settle=true,scanAt=this.now()}={}){
   if(!awaitingReceipt(e))return false;
   const all=this.allEntries(),entries=this.receiptEntries(e,all),window=this.receiptWindow(e,entries);
-  if(!window||window.end<=window.start)return false;
+  if(!window)return false;
+  if(window.end<=window.start){
+   this.receipts(e,window);
+   return false;
+  }
   const previous=all.slice(0,all.indexOf(e)).filter(entry=>
    entry.sessionId===e.sessionId&&hasWriteOffset(entry)&&unresolvedReceipt(entry));
   const peers=entries.flatMap((entry,index)=>{
@@ -448,12 +471,14 @@ export class DeliveryQueue{
   if(selected&&(selected.rank===EXACT_RECEIPT||windowClosed)){
    Object.defineProperty(this.state.recordMap,selected.uuid,{value:e.id,enumerable:true,configurable:true,writable:true});
    e.recordId=selected.uuid;
+   this.receiptRows.delete(e);
    if(settle)this.settle(e,'delivered');else this.save();
    return true;
   }
   return false;
  }
  displayRecord(record){
+  if(!isEnqueueReceipt(record)&&!transcriptReceipt(record))return undefined;
   const mapping=this.state.recordMap,lookup=()=>typeof record.uuid==='string'&&Object.hasOwn(mapping,record.uuid)?mapping[record.uuid]:undefined;
   let id=lookup();
   if(!id)for(const e of [...this.state.entries.filter(e=>['writing','verifying'].includes(e.state)),...this.state.entries.filter(e=>e.state==='unverified')]){

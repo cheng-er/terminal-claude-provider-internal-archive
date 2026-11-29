@@ -9,13 +9,22 @@ export async function appendStream(directory,terminalId,runId,row){
 export class Streaming{
  constructor({directory,terminalId,runId,emit,activity,log=()=>{}}){Object.assign(this,{directory,terminalId,runId,emit,activity,log});const perRun=streamFile(directory,terminalId,runId),legacy=path.join(directory,'streams',terminalId+'.ndjson');this.file=fs.existsSync(perRun)||!fs.existsSync(legacy)?perRun:legacy;this.mapFile=path.join(directory,'streams','mapping-'+(runId??terminalId)+'.json');this.offset=undefined;this.identity=null;this.messages=new Map();this.suppressed=new Set();this.resume=0;
   try{const raw=JSON.parse(fs.readFileSync(this.mapFile,'utf8'));if(raw&&raw.v===2&&raw.mapping){this.mapping=raw.mapping;this.resumeIdentity=raw.identity;this.resume=Number.isFinite(raw.pendingStart)?raw.pendingStart:Number.isFinite(raw.checkpoint)?raw.checkpoint:0;}else this.mapping=raw??{};}catch(e){if(e.code!=='ENOENT')throw e;this.mapping={};}
-  this.done=new Set();this.transcripts=new Map();this.turns=new Map();
+  this.done=new Set();this.transcripts=new Map();this.turns=new Map();this.lifecycle=[];
  }
  rebind({terminalId,runId}){this.save();Object.assign(this,{terminalId,runId,file:streamFile(this.directory,terminalId,runId),mapFile:path.join(this.directory,'streams','mapping-'+runId+'.json'),offset:undefined,identity:null,resumeIdentity:null,resume:0});for(const m of this.messages.values())m.startOffset=0;this.save();}
  save(){fs.mkdirSync(path.dirname(this.mapFile),{recursive:true});const checkpoint=this.offset??this.resume??0;const pending=[...this.messages.values()].filter(m=>!m.confirmed).map(m=>m.startOffset).filter(Number.isFinite);const pendingStart=pending.length?Math.min(...pending):checkpoint;const tmp=this.mapFile+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify({v:2,mapping:this.mapping,checkpoint,pendingStart,identity:this.identity??this.resumeIdentity}));try{fs.renameSync(tmp,this.mapFile);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}}
  finishReplay(){for(const m of this.messages.values())if(m.replay){m.replay=false;if(!m.confirmed)this.update(m,m.replayed);}}
  hasPending(){return [...this.messages.values()].some(m=>!m.confirmed&&!m.failed&&(m.final===null||m.next<=m.final));}
- drainLifecycle(){const events=this.lifecycle??[];if(events.some(e=>e.hook_event_name==='StopFailure'))for(const m of this.messages.values())if(!m.confirmed)m.failed=true;if(this.hasPending())return;for(const e of events)this.activity.hook(e);this.lifecycle=[];}
+ drainLifecycle(){
+  for(const {event,scope} of this.lifecycle){
+   if(event.hook_event_name!=='StopFailure'||event.turn_id&&scope?.turnId&&event.turn_id!==scope.turnId)continue;
+   for(const m of this.messages.values())if(!m.confirmed&&m.submissionEpoch===scope?.epoch)m.failed=true;
+  }
+  if(this.hasPending())return;
+  const events=this.lifecycle;
+  this.lifecycle=[];
+  for(const {event,scope} of events)this.activity.hook(event,scope);
+ }
  recoveryActivity(){
   let latest;
   for(const file of [this.file+'.1',this.file]){
@@ -33,11 +42,14 @@ export class Streaming{
  process(line,lineOffset,replay){
   let e;try{e=JSON.parse(line);}catch{this.log.count?.('stream-bad-line','parse',{bytes:Buffer.byteLength(line)});return;}
   if(!e||typeof e!=='object'||e.runId!==this.runId)return;
-  if(!replay){if(['Stop','StopFailure'].includes(e.hook_event_name))(this.lifecycle??=[]).push(e);else this.activity.hook(e);}
+  if(!replay){
+   if(['Stop','StopFailure'].includes(e.hook_event_name))this.lifecycle.push({event:e,scope:this.activity.terminalHookScope?.()});
+   else this.activity.hook(e);
+  }
   if(e.hook_event_name!=='MessageDisplay')return;
   const key=e.session_id+':'+e.turn_id+':'+e.message_id;
   if(this.done.has(key))return;
-  let m=this.messages.get(key);if(!m){m={key,turnId:e.turn_id,messageId:e.message_id,sessionId:e.session_id,firstAt:e.receivedAt,startOffset:lineOffset,chunks:new Map(),next:0,emitted:'',final:null,replay,replayed:''};this.messages.set(key,m);}
+  let m=this.messages.get(key);if(!m){m={key,turnId:e.turn_id,messageId:e.message_id,sessionId:e.session_id,submissionEpoch:this.activity.submissionEpoch,firstAt:e.receivedAt,startOffset:lineOffset,chunks:new Map(),next:0,emitted:'',final:null,replay,replayed:''};this.messages.set(key,m);}
   if(m.chunks.has(e.index)){if(m.chunks.get(e.index)!==e.delta)this.log.count?.('stream-conflicting-batch',key+':'+e.index,{index:e.index});return;}
   m.chunks.set(e.index,e.delta);if(e.final)m.final=e.index;
   while(m.chunks.has(m.next)){const delta=m.chunks.get(m.next);m.chunks.delete(m.next);m.next++;if(!m.confirmed){

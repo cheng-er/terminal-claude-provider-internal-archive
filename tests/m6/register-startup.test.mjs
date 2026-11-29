@@ -9,6 +9,7 @@ import {register} from '../../stage/terminal-chat/hook/register.mjs';
 import {ManagedOwner} from '../../stage/terminal-chat/managed-owner.mjs';
 import {atomicJson,registrationPath} from '../../stage/terminal-chat/registration.mjs';
 import {withNativeRunLease} from '../../stage/terminal-chat/native-run-guard.mjs';
+import {streamFile} from '../../stage/terminal-chat/streaming.mjs';
 
 const script = path.resolve(import.meta.dirname,'../../stage/terminal-chat/hook/register.mjs');
 const read = async file=>JSON.parse(await fs.readFile(file,'utf8'));
@@ -201,6 +202,14 @@ test('UserPromptSubmit survives a 500 ms recovery lock and persists activity',as
  let entered;const ready=new Promise(resolve=>entered=resolve);
  const holding=withNativeRunLease(f.context,async()=>{entered();await new Promise(resolve=>setTimeout(resolve,500));});
  await ready;
- try{await register(JSON.stringify({...f.hook,hook_event_name:'UserPromptSubmit'}),f.env);
+ try{await register(JSON.stringify({...f.hook,hook_event_name:'UserPromptSubmit',turn_id:'cli-turn'}),f.env);
  assert.equal((await read(f.canonical)).userPromptSeen,true);}finally{await holding;}
+ for(const value of [undefined,'',42]){
+  await register(JSON.stringify({...f.hook,hook_event_name:'UserPromptSubmit',turn_id:value}),f.env);
+ }
+ const lines=(await fs.readFile(streamFile(f.directory,f.terminalId,f.b.runId),'utf8')).trimEnd().split('\n');
+ const rows=lines.map(line=>JSON.parse(line));
+ assert.deepEqual(rows.map(row=>row.hook_event_name),Array(4).fill('UserPromptSubmit'));
+ assert.equal(rows[0].turn_id,'cli-turn');
+ for(const row of rows.slice(1))assert.equal(Object.hasOwn(row,'turn_id'),false);
 });

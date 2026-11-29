@@ -27,6 +27,160 @@ function fixture(t,{fresh=false,inputInvalidated=()=>false}={}) {
 }
 function pending(e){assert.equal(e.state,'verifying');assert.equal(e.recordId,undefined);}
 function unclaimed(e){assert.equal(e.recordId,undefined);assert.equal(e.state,'unverified');}
+
+function watchTranscriptReads(t,file,{maxRead=Infinity}={}){
+  const fds=new Set(),reads=[],whole=[];
+  const {openSync,closeSync,readSync,readFileSync}=fs;
+  t.mock.method(fs,'openSync',(name,...args)=>{
+    const fd=openSync(name,...args);
+    if(name===file)fds.add(fd);
+    return fd;
+  });
+  t.mock.method(fs,'closeSync',fd=>{fds.delete(fd);return closeSync(fd);});
+  t.mock.method(fs,'readSync',(fd,buffer,offset,length,position)=>{
+    if(!fds.has(fd))return readSync(fd,buffer,offset,length,position);
+    const bytes=readSync(fd,buffer,offset,Math.min(length,maxRead),position);
+    reads.push({position,bytes});
+    return bytes;
+  });
+  t.mock.method(fs,'readFileSync',(source,...args)=>{
+    const contents=readFileSync(source,...args);
+    if(source===file||fds.has(source))whole.push(Buffer.byteLength(contents));
+    return contents;
+  });
+  return {reads,whole};
+}
+
+test('F5 skips 50 assistant records in a long history and confirms a late user by position',async t=>{
+  const h=fixture(t);
+  const history=(JSON.stringify({...meta,pad:'x'.repeat(1024)})+'\n').repeat(8192);
+  fs.writeFileSync(h.file,history);
+  const e=await h.send('late confirmation');
+  assert.ok(e.startOffset>=8*1024*1024);
+  h.time(e.verifyDeadline+1);
+  await h.q.step();
+  unclaimed(e);
+  const {reads,whole}=watchTranscriptReads(t,h.file);
+  const later=Array.from({length:50},(_,i)=>({type:'assistant',sessionId:'session',uuid:'assistant-'+i}));
+  h.append(...later);
+  const scans=t.mock.method(h.q,'match');
+  for(const row of later)assert.equal(h.q.displayRecord(row),undefined);
+  assert.equal(h.q.displayRecord(meta),undefined);
+  assert.equal(h.q.displayRecord({type:'system',subtype:'turn_duration'}),undefined);
+  assert.equal(scans.mock.callCount(),0);
+  assert.deepEqual(whole,[]);
+  assert.deepEqual(reads,[]);
+  const receipt=user('late-user',e.body,e.verifyDeadline+1);
+  h.append(receipt);
+  assert.equal(h.q.displayRecord(receipt),e);
+  assert.equal(e.state,'delivered');
+  assert.equal(h.q.state.recordMap[receipt.uuid],e.id);
+  assert.deepEqual(whole,[]);
+  assert.equal(reads[0].position,e.startOffset-1);
+  assert.equal(reads.reduce((sum,read)=>sum+read.bytes,0),fs.statSync(h.file).size-e.startOffset+1);
+});
+
+test('F5 bounded partial reads keep absolute offsets through half lines, CRLF and UTF-8',async t=>{
+  const h=fixture(t),e=await h.send(body);
+  const head=JSON.stringify({...meta,note:'前缀😀'})+'\r\n';
+  const row=user('unicode','内容😀',1400), line=JSON.stringify(row)+'\n';
+  const partial=JSON.stringify(user('unclosed','尾部',1401));
+  fs.writeFileSync(h.file,head+line+partial);
+  const {reads,whole}=watchTranscriptReads(t,h.file,{maxRead:17});
+  const firstEnd=Buffer.byteLength(head), secondEnd=Buffer.byteLength(head+line), fileEnd=Buffer.byteLength(head+line+partial);
+  assert.deepEqual(h.q.receipts(e,{start:0,end:Infinity}),[
+    {record:{...meta,note:'前缀😀'},offset:0,end:firstEnd},
+    {record:row,offset:firstEnd,end:secondEnd},
+  ]);
+  assert.equal(reads[0].position,0);
+  assert.equal(reads.reduce((sum,read)=>sum+read.bytes,0),fileEnd);
+  reads.length=0;
+  const start=firstEnd-5;
+  assert.deepEqual(h.q.receipts(e,{start,end:secondEnd}),[{record:row,offset:firstEnd,end:secondEnd}]);
+  assert.equal(reads[0].position,start-1);
+  assert.equal(reads.reduce((sum,read)=>sum+read.bytes,0),secondEnd-start+1);
+  reads.length=0;
+  assert.deepEqual(h.q.receipts(e,{start:fileEnd,end:Infinity}),[]);
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(whole,[]);
+});
+
+test('F5 reuses unchanged transcript bytes but settles a weak receipt when the window closes',async t=>{
+  const h=fixture(t),e=await h.send(body);
+  const {reads,whole}=watchTranscriptReads(t,h.file);
+  const weak=user('weak','AB',1400);
+  h.time(1400);h.append(weak);
+  assert.equal(h.q.displayRecord(weak),undefined);
+  pending(e);
+  assert.ok(reads.length>0);
+  reads.length=0;
+  assert.equal(h.q.displayRecord(weak),undefined);
+  assert.equal(h.q.displayRecord(user('absent','other',1400)),undefined);
+  h.time(e.verifyDeadline+1);
+  await h.q.step();
+  assert.equal(e.state,'delivered');
+  assert.equal(h.q.state.recordMap[weak.uuid],e.id);
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(whole,[]);
+});
+
+for(const change of ['replacement','truncation','disappearance','same-size rewrite']){
+  test('F5 revalidates a cached window on '+change,async t=>{
+    const h=fixture(t),e=await h.send(body);
+    await weakSeen(h,e);
+    const replacement=user('weak-new','AB',1400);
+    if(change==='replacement'){
+      fs.renameSync(h.file,h.file+'.old');
+      h.append(replacement);
+    }else if(change==='truncation')fs.truncateSync(h.file,0);
+    else if(change==='disappearance')fs.unlinkSync(h.file);
+    else {
+      assert.equal(Buffer.byteLength(JSON.stringify(replacement)+'\n'),fs.statSync(h.file).size);
+      fs.writeFileSync(h.file,JSON.stringify(replacement)+'\n');
+      fs.utimesSync(h.file,new Date(1000),new Date(1000));
+    }
+    assert.equal(h.q.displayRecord(replacement),undefined);
+    assert.equal(Boolean(e.transcriptInvalidated),change!=='same-size rewrite');
+    h.time(e.verifyDeadline+1);
+    await h.q.step();
+    if(change==='same-size rewrite')assert.equal(e.recordId,'weak-new');
+    else {unclaimed(e);assert.deepEqual(h.q.state.recordMap,{});}
+  });
+}
+
+test('F5 validates the file even when a later send bounds the earlier window to zero bytes',async t=>{
+  const h=fixture(t),e=await h.send(body);
+  h.time(e.verifyDeadline+1);
+  await h.q.step();unclaimed(e);
+  const next=await h.send('second','two');
+  assert.equal(e.startOffset,next.startOffset);
+  fs.renameSync(h.file,h.file+'.old');
+  h.append(user('raw',e.body,e.verifyDeadline+1));
+  const {reads,whole}=watchTranscriptReads(t,h.file);
+  assert.equal(h.q.match(e),false);
+  assert.equal(e.transcriptInvalidated,true);
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(whole,[]);
+});
+
+for(const started of [{type:'assistant'},meta,{type:'system',subtype:'turn_duration'}]){
+  test('F5 closeDirectMenu recognizes model activity from '+(started.subtype??started.type),async t=>{
+    const h=fixture(t);
+    h.append({type:'assistant',sessionId:'session'});
+    const e=await h.send('/compact keep notes');
+    h.q.managed=true;
+    h.q.inspect=async()=>{assert.fail('model already started');};
+    h.append({...started,sessionId:'session'});
+    const writeCount=h.writes.length;
+    const {reads,whole}=watchTranscriptReads(t,h.file);
+    assert.equal(await h.q.closeDirectMenu(e),false);
+    assert.equal(e.modelStarted,true);
+    assert.equal(h.writes.length,writeCount);
+    assert.deepEqual(whole,[]);
+    assert.equal(reads[0].position,e.startOffset-1);
+  });
+}
+
 async function weakSeen(h,e) {
   h.time(1400); h.append(user('weak-old','AB',1400)); await h.q.step();pending(e);
 }
