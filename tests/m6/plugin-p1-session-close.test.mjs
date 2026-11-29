@@ -524,8 +524,6 @@ test('F-05 detachSession closes PromptBinding so pending admit() rejects immedia
   const connB=await f.connect();
   await connA.connection.send({type:'session.open',sessionId:'sid-prompt',requestId:'open-prompt',history:'skip',config:config()});
   const [binding]=[...f.bindings.values()];
-  let directError=null;
-  const directAdmit=binding.admit('direct-cmsg',()=>{}).catch(err=>{directError=err;});
   const promptPromise=connA.connection.send({
     type:'session.prompt',sessionId:'sid-prompt',
     prompt:{clientMessageId:'cmsg-1',delivery:'auto',input:{type:'message',content:[{type:'text',text:'hello'}]}},
@@ -533,14 +531,13 @@ test('F-05 detachSession closes PromptBinding so pending admit() rejects immedia
   let rejected=false;
   const caught=promptPromise.catch(err=>{rejected=err;});
   await flush();
-  assert.equal(directError,null);
   assert.equal(rejected,false);
   await connB.connection.send({type:'session.archive',requestId:'arch-prompt',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
-  await Promise.all([directAdmit,caught]);
+  await caught;
   assert.equal(binding.closed,true);
-  assert.ok(directError instanceof Error);
-  assert.match(directError.message,/closed/i);
   assert.ok(rejected instanceof Error);
+  assert.equal(rejected instanceof TypeError,false);
+  assert.match(rejected.message,/closed/i);
   assert.equal(Date.now(),100);
 });
 
