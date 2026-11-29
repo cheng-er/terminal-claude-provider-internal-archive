@@ -27,7 +27,7 @@ async function gate(t,manifest){
 test('H1 清单 requirements.paseo 只写最低版本且其余字节不变',()=>{
   const bytes=fs.readFileSync(manifestFile,'utf8');
   assert.equal(JSON.parse(bytes).requirements.paseo,'>=0.16.2');
-  assert.equal(bytes,'{\n  "id": "terminal-claude-provider",\n  "name": "终端 Claude",\n  "description": "在 Paseo 里使用原版 Claude 终端",\n  "icon": "assets/icon.png",\n  "requirements": {\n    "paseo": ">=0.16.2"\n  }\n}\n');
+  assert.equal(bytes,'{\n  "id": "terminal-claude-provider",\n  "name": "终端 Claude",\n  "description": "在 Paseo 里使用原版 Claude 终端",\n  "icon": "assets/icon.png",\n  "build": [["node", "tools/stamp-instance.mjs"]],\n  "requirements": {\n    "paseo": ">=0.16.2"\n  }\n}\n');
 });
 
 test('runtime admission ignores version and manifest range',async t=>{

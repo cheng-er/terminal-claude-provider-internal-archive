@@ -183,7 +183,7 @@ for(const hiddenTerminal of [false,true])test('unknown managed SID with an empty
   assert.deepEqual([result.status,result.stderr],[0,'']);
   const rows=result.stdout.trim().split(/\r?\n/).map(JSON.parse);
   assert.ok(rows.find(row=>row.id===2)?.result?.configOptions);
-  assert.ok(rows.some(row=>row.params?.update?.content?.text?.includes('找不到这个对话原来的 Claude 会话记录，没有启动终端')));
+  assert.ok(rows.some(row=>row.method==='_terminal_chat/notice'&&row.params?.level==='error'&&row.params?.message?.includes('缺少恢复信息，无法接回终端')));
   for(const key of ['intents','launch'])await assert.rejects(fs.access(path.join(f.directory,key)),{code:'ENOENT'});
 });
 

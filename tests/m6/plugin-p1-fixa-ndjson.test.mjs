@@ -292,7 +292,10 @@ async function runBridgeExitCase(t, expected, throwCode) {
     options = {preload, env: {FIXA_CLOSE_THROW: throwCode, FIXA_MANAGED_BRIDGE: managedBridgePath}};
   }
   const {child, output, errors} = await spawnBridge(t, root, options);
-  child.stdin.end(JSON.stringify({jsonrpc: '2.0', id: 1, method: 'initialize'}));
+  const tail = throwCode
+    ? JSON.stringify({jsonrpc: '2.0', id: 1, method: 'initialize'}) + '\n' + JSON.stringify({jsonrpc: '2.0', method: '_terminal_chat/close'})
+    : JSON.stringify({jsonrpc: '2.0', id: 1, method: 'initialize'});
+  child.stdin.end(tail);
   const [status] = await waitClose(child);
   assert.equal(status, expected, errors());
   const replies = jsonLines(output());

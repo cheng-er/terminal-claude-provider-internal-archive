@@ -18,7 +18,7 @@ const roots=[];
 test.after(()=>{for(const root of roots)fs.rmSync(root,{recursive:true,force:true,maxRetries:20,retryDelay:100});});
 const put=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+randomUUID()+'.tmp';fs.writeFileSync(temp,JSON.stringify(value));fs.renameSync(temp,file);};
 const waitFor=async(fn,label,ms=10000)=>{const end=Date.now()+ms;for(;;){const value=await fn();if(value)return value;if(Date.now()>=end)throw Error('timed out: '+label);await delay(25);}};
-const textOf=message=>message.params?.update?.content?.text;
+const noticeOf=message=>message.method==='_terminal_chat/notice'?message.params:null;
 
 function fixture(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'m6-rp-a-'));
@@ -71,11 +71,12 @@ test('A1 unbound ordinary message keeps the missing recovery notice',{timeout:30
  const f=fixture(),engine=launch(t,f);
  const opened=await load(engine,f);
  assert.ok(opened.result,JSON.stringify(opened.error));
- await waitFor(()=>engine.messages.some(message=>textOf(message)===missingRecoveryNotice),'load notice');
+ await waitFor(()=>engine.messages.some(message=>noticeOf(message)?.message==='缺少恢复信息，无法接回终端。请打开新对话。'),'load notice');
  const before=engine.messages.length;
  const reply=await engine.request('session/prompt',{sessionId:f.sid,prompt:[{type:'text',text:'hello'}]});
- assert.equal(reply.result?.stopReason,'end_turn');
- assert.deepEqual(engine.messages.slice(before).map(textOf).filter(Boolean),[missingRecoveryNotice]);
+ assert.equal(reply.error?.code,-32001);
+ assert.equal(reply.error?.data?.type,'PromptNotSent');
+ assert.deepEqual(engine.messages.slice(before).map(noticeOf).filter(Boolean).map(n=>[n.level,n.message]),[['error','缺少恢复信息，消息未送出。请打开新对话。']]);
  assert.equal(fs.existsSync(path.join(f.root,'intents')),false);
 });
 
@@ -83,11 +84,11 @@ test('A2 unbound /restart-terminal reports the aligned notice instead of an inte
  const f=fixture(),engine=launch(t,f);
  const opened=await load(engine,f);
  assert.ok(opened.result,JSON.stringify(opened.error));
- await waitFor(()=>engine.messages.some(message=>textOf(message)===missingRecoveryNotice),'load notice');
+ await waitFor(()=>engine.messages.some(message=>noticeOf(message)?.message==='缺少恢复信息，无法接回终端。请打开新对话。'),'load notice');
  const before=engine.messages.length;
  const reply=await engine.request('session/prompt',{sessionId:f.sid,prompt:[{type:'text',text:'/restart-terminal'}]});
- assert.equal(reply.error,undefined,JSON.stringify(reply.error));
- assert.equal(reply.result?.stopReason,'end_turn');
- assert.deepEqual(engine.messages.slice(before).map(textOf).filter(Boolean),[missingRecoveryNotice]);
+ assert.equal(reply.error?.code,-32001);
+ assert.equal(reply.error?.data?.type,'PromptNotSent');
+ assert.deepEqual(engine.messages.slice(before).map(noticeOf).filter(Boolean).map(n=>[n.level,n.message]),[['error','缺少恢复信息，无法重开终端。请打开新对话。']]);
  assert.equal(fs.existsSync(path.join(f.root,'intents')),false);
 });

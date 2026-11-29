@@ -174,13 +174,14 @@ test('R3 a prior unconfirmed raw match remains plausible across transcript rotat
   assert.deepEqual(h.q.state.recordMap,{});
 });
 
-test('T1 zero PTY writes after pre-paste disconnect prevent a weak claim after reconnect and restart',async t=>{
+test('T1 zero PTY writes after pre-paste disconnect stay queued and prevent a weak claim after reconnect and restart',async t=>{
   let invalidated=true;
   const h=fixture(t,{inputInvalidated:()=>invalidated}),e=h.queue(body,'send');
   await h.q.step();
   assert.deepEqual(h.writes,[]);
-  unclaimed(e);
-  assert.match(e.reason,/写入前连接或身份已失效/);
+  assert.equal(e.state,'queued');
+  assert.equal(e.startOffset,undefined);
+  assert.equal(e.attemptAt,undefined);
   invalidated=false;
   h.time(10000);
   const retry=user('manual-retry','AB',10000);
@@ -190,12 +191,12 @@ test('T1 zero PTY writes after pre-paste disconnect prevent a weak claim after r
   const activity={type:'assistant',sessionId:'session',uuid:'next-record',timestamp:new Date(21001).toISOString()};
   h.append(activity);
   h.q.displayRecord(activity);
-  unclaimed(e);
+  assert.equal(e.state,'queued');
   assert.deepEqual(h.q.state.recordMap,{});
   await h.q.close();
   const q=reopen(t,h,()=>61000);
   assert.equal(q.displayRecord(retry),undefined);
-  unclaimed(q.findEntry('send'));
+  assert.equal(q.findEntry('send').state,'queued');
   assert.deepEqual(q.state.recordMap,{});
 });
 

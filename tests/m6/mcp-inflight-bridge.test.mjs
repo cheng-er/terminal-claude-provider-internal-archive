@@ -56,10 +56,10 @@ test('history load replays one durable MCP timeout notice without activating a r
  assert.ok(loaded.result,JSON.stringify(loaded.error));
  assert(loaded.result.configOptions.some(option=>option.category==='model'),'ACP must see the persisted model in read-only load');
  assert.ok(messages.some(message=>message.params?.update?.content?.text==='BEFORE canonical'));
- const warnings=messages.map(message=>message.params?.update).filter(update=>update?.messageId==='paseo-mcp-timeout-'+row.attemptId);
+ const warnings=messages.filter(message=>message.method==='_terminal_chat/notice'&&message.params?.id==='paseo-mcp-timeout-'+row.attemptId);
  assert.equal(warnings.length,1);
- assert.match(warnings[0].content.text,/list_agents.+已超过等待上限.+联系维护/);
- assert(warnings[0].content.text.includes(row.startedAt));
+ assert.equal(warnings[0].params.level,'warning');
+ assert.match(warnings[0].params.message,/工具等待超时.+结果待确认/);
  const configured=await request(3,'session/set_config_option',{sessionId:f.sid,configId:'model',value:f.b.pendingOptions.model});
  assert.ok(configured.result,JSON.stringify(configured.error));
  const changed=await request(4,'session/set_mode',{sessionId:f.sid,modeId:'acceptEdits'});
@@ -92,9 +92,9 @@ for(const corrupt of [false,true])test('same hidden identity replayed in two ACP
    await request(1,'initialize');
    const opened=await request(2,'session/load',{sessionId:f.sid,cwd:f.dir});
    assert.ok(opened.result);
-   const notices=messages.map(m=>m.params?.update).filter(u=>u?.messageId==='paseo-mcp-timeout-'+row.attemptId);
+   const notices=messages.filter(m=>m.method==='_terminal_chat/notice'&&m.params?.id==='paseo-mcp-timeout-'+row.attemptId);
    assert.equal(notices.length,1);assert.equal(writes().length,0);assert.deepEqual(original(),before);
-   return {options:opened.result.configOptions,notice:notices[0].content,canonical:messages.filter(m=>m.params?.update?.content?.text==='BEFORE canonical').length};
+   return {options:opened.result.configOptions,notice:notices[0].params,canonical:messages.filter(m=>m.params?.update?.content?.text==='BEFORE canonical').length};
   }finally{for(const fn of after)await fn();}
  }
  const first=await replay();assert.equal(first.canonical,1);assert.deepEqual(await replay(),first);

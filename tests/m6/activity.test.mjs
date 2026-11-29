@@ -31,7 +31,7 @@ test('terminal exit fails the foreground and old hook cannot close a newer turn'
  f.activity.hook({hook_event_name:'UserPromptSubmit',turn_id:'new'});
  f.activity.hook({hook_event_name:'Stop',turn_id:'old'});assert.equal(f.results.length,0);
  f.queue.inspect=async()=>({reason:'ended'});await f.activity.poll();
- assert.equal(f.failures[0][1].type,'TerminalExited');assert.equal(f.results.length,0);await f.activity.close();
+ assert.equal(f.failures[0][1].type,'worker_lost');assert.equal(f.results.length,0);await f.activity.close();
 });
 test('replayed interruption does not stop a current foreground', async () => {
   const f = fixture();
