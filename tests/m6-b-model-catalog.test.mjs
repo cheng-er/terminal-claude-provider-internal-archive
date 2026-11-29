@@ -262,3 +262,13 @@ test('M3-04 symlinked app.asar in user-local install is rejected before manifest
  assert.equal(status.installRoot,null);
  assert.equal(catalog.some(m=>m.id==='claude-probe-SYM_ASAR'),false);
 });
+
+test('M3-R1-02 asarPath null is normalized identically to undefined',()=>{
+ const fake=fakeAsar('null-asar',{[MODEL_MANIFEST_ENTRY]:manifestSource(sentinel),'/package.json':JSON.stringify({version:'0.99.0-null'})});
+ const nullStatus=initializeModelCatalog({installRoot:fake.root,asarPath:null,claudeVersion:LOCKED_CLAUDE_VERSION});
+ assert.equal(nullStatus.source,'installed');
+ assert.equal(nullStatus.reason,null);
+ assert.equal(nullStatus.paseoVersion,'0.99.0-null');
+ const loaded=loadInstalledClaudeManifest({installRoot:fake.root,asarPath:null,claudeVersion:LOCKED_CLAUDE_VERSION});
+ assert.equal(loaded.paseoVersion,'0.99.0-null');
+});

@@ -9,7 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
 import {syncBuiltinESMExports} from 'node:module';
-import {once} from 'node:events';
+import {once,EventEmitter} from 'node:events';
+import {PassThrough} from 'node:stream';
 import {projectRun} from './project-run-fixture.mjs';
 import {withManagedProcessProbe} from './fixtures/close-owner-probe.mjs';
 import {recordDirectLaunch,completeDirectLaunch,directProcessIdentity} from '../../stage/terminal-chat/direct-mcp.mjs';
@@ -701,4 +702,181 @@ test('M3-03 detach failure on first matching session does not short-circuit rema
   assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-multi-2'),true);
   assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-m1').length,1);
   assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-m2').length,1);
+});
+
+test('M3-R1-01 archive closing after onTransportLost emits single close and preserves replacement record',async t=>{
+  t.mock.method(process.stderr,'write',()=>true);
+  const child=new EventEmitter();
+  child.stdin=new PassThrough();
+  child.stdout=new PassThrough();
+  child.stderr=new PassThrough();
+  const replacementDetachCommands=[];
+  let spawned=0,closeHeld=deferred();
+  t.mock.method(cp,'spawn',()=>{
+    spawned++;
+    if(spawned===1)return child;
+    const replacement=new EventEmitter();
+    replacement.stdin=new PassThrough();
+    replacement.stdout=new PassThrough();
+    replacement.stderr=new PassThrough();
+    replacement.stdin.on('data',data=>replacementDetachCommands.push(String(data).trim()));
+    replacement.stdin.on('end',()=>replacement.emit('close',0,null));
+    return replacement;
+  });
+  syncBuiltinESMExports();
+  let reopenWork;
+  const connectors=[];
+  globalThis.closeFixture={
+    settings:{},
+    recordArchive:async id=>{
+      if(id==='terminal-old-lost'){
+        queueMicrotask(()=>queueMicrotask(()=>child.emit('close',1,null)));
+      }
+    },
+    makeConnector:(req,sessionEnv,binding,cb)=>{
+      const c=bridgeConnector(req,sessionEnv,binding,cb);
+      connectors.push(c);
+      return c;
+    },
+    sdk:({connector})=>({
+      onEvent:()=>()=>{},
+      close:async()=>{},
+      async send(input){
+        if(input.type==='session.open')await connector();
+        if(input.type==='session.close')await closeHeld.promise;
+      },
+    }),
+  };
+  let provider;
+  contribute({handle(){},registerProvider(value){provider=value;}});
+  const connect=async()=>{
+    const events=[];
+    const connection=await provider.connect({versions:[1],capabilities:['session.archive'],launch:{command:process.execPath,args:[],env:{}}});
+    connection.onEvent(e=>events.push(e));
+    return {connection,events};
+  };
+  const connA=await connect(),connB=await connect();
+  t.after(async()=>{
+    closeHeld.resolve();
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    delete globalThis.closeFixture;
+    await connA.connection.close();
+    await connB.connection.close();
+    await Promise.allSettled(connectors.map(c=>c.shutdown()));
+  });
+  connA.connection.onEvent(event=>{
+    if(event.type==='session.closed'&&!reopenWork){
+      reopenWork=connA.connection.send({
+        type:'session.open',sessionId:event.sessionId,requestId:'open-rep-1',history:'skip',config:config(),
+        persistence:{version:1,data:{sessionId:'terminal-rep-1'}},
+      });
+    }
+  });
+  await connA.connection.send({
+    type:'session.open',sessionId:'sid-lost-race',requestId:'open-old-1',history:'skip',config:config(),
+    persistence:{version:1,data:{sessionId:'terminal-old-lost'}},
+  });
+  await connB.connection.send({
+    type:'session.archive',requestId:'arch-old-1',persistence:{version:1,data:{sessionId:'terminal-old-lost'}},
+  });
+  await reopenWork;
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-lost-race').length,1);
+  await connB.connection.send({
+    type:'session.archive',requestId:'arch-rep-1',persistence:{version:1,data:{sessionId:'terminal-rep-1'}},
+  });
+  assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-rep-1'),true);
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-lost-race').length,2);
+  assert.equal(replacementDetachCommands.length,1);
+});
+
+test('M3-R1-01 overlapping session.close cannot delete replacement after archive releases exited bridge',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
+  t.mock.method(process.stderr,'write',()=>true);
+  const detachStarted=deferred(),closeStarted=deferred(),heldClose=deferred();
+  const child=new EventEmitter();
+  child.stdin=new PassThrough();
+  child.stdout=new PassThrough();
+  child.stderr=new PassThrough();
+  child.stdin.on('data',()=>detachStarted.resolve());
+  let spawned=0,newDetachCommands=0;
+  t.mock.method(cp,'spawn',()=>{
+    spawned++;
+    if(spawned===1)return child;
+    const replacement=new EventEmitter();
+    replacement.stdin=new PassThrough();
+    replacement.stdout=new PassThrough();
+    replacement.stderr=new PassThrough();
+    replacement.stdin.on('data',()=>newDetachCommands++);
+    replacement.stdin.on('end',()=>replacement.emit('close',0,null));
+    return replacement;
+  });
+  syncBuiltinESMExports();
+  const connectors=[];
+  globalThis.closeFixture={
+    settings:{},
+    recordArchive:async()=>{},
+    makeConnector:(req,sessionEnv,binding,cb)=>{
+      const c=bridgeConnector(req,sessionEnv,binding,cb);
+      connectors.push(c);
+      return c;
+    },
+    sdk:({connector})=>({
+      onEvent:()=>()=>{},
+      close:async()=>{},
+      async send(input){
+        if(input.type==='session.open')await connector();
+        if(input.type==='session.close'){closeStarted.resolve();await heldClose.promise;}
+      },
+    }),
+  };
+  let provider;
+  contribute({handle(){},registerProvider(value){provider=value;}});
+  const connect=async()=>{
+    const events=[];
+    const connection=await provider.connect({versions:[1],capabilities:['session.archive'],launch:{command:process.execPath,args:[],env:{}}});
+    connection.onEvent(e=>events.push(e));
+    return {connection,events};
+  };
+  const connA=await connect(),connB=await connect();
+  t.after(async()=>{
+    heldClose.resolve();
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    delete globalThis.closeFixture;
+    await connA.connection.close();
+    await connB.connection.close();
+    await Promise.allSettled(connectors.map(c=>c.shutdown()));
+  });
+  const sid='sid-overlap-close';
+  await connA.connection.send({
+    type:'session.open',sessionId:sid,requestId:'open-old-2',history:'skip',config:config(),
+    persistence:{version:1,data:{sessionId:'terminal-old-overlap'}},
+  });
+  const archiving=connB.connection.send({
+    type:'session.archive',requestId:'arch-old-2',persistence:{version:1,data:{sessionId:'terminal-old-overlap'}},
+  });
+  await detachStarted.promise;
+  const closing=connA.connection.send({type:'session.close',sessionId:sid,requestId:'close-old-2'});
+  await closeStarted.promise;
+  child.emit('close',1,null);
+  await archiving;
+  assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-old-2'),true);
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId===sid).length,1);
+
+  await connA.connection.send({
+    type:'session.open',sessionId:sid,requestId:'open-rep-2',history:'skip',config:config(),
+    persistence:{version:1,data:{sessionId:'terminal-rep-2'}},
+  });
+  heldClose.resolve();
+  await flush();
+  t.mock.timers.tick(5000);
+  await closing;
+
+  await connB.connection.send({
+    type:'session.archive',requestId:'arch-rep-2',persistence:{version:1,data:{sessionId:'terminal-rep-2'}},
+  });
+  assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-rep-2'),true);
+  assert.equal(newDetachCommands,1);
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId===sid).length,2);
 });

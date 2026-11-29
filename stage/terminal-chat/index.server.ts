@@ -237,20 +237,21 @@ export default function contribute(server) {
       let catalog: Promise<ProviderConnection> | undefined;
       let unsubscribeCatalog: (() => void) | undefined;
       async function detachSession(session:NonNullable<ReturnType<typeof sessions.get>>, releaseOnExited = false){
+        if(session.released)return;
         session.steer.close();session.approvals.close();session.binding.close();
         const detached=await closePhase(()=>session.connector.shutdown(true),CLOSE_TOTAL_MS,Date.now()+CLOSE_TOTAL_MS);
         if(detached!=='done'){
           const status = session.connector.exitStatus();
           if (releaseOnExited && status && 'code' in status) {
             emitDiagnostic('PROBE_FAILED');
-            session.unsubscribe();session.release();
-            emit({type:'session.closed',sessionId:session.sessionId});
+            session.unsubscribe();
+            if(session.release())session.emitClosed();
             return;
           }
           throw Error('Terminal detach unavailable');
         }
-        session.unsubscribe();session.release();
-        emit({type:'session.closed',sessionId:session.sessionId});
+        session.unsubscribe();
+        if(session.release())session.emitClosed();
       }
       const aggregate = {
         version: PROVIDER_PROTOCOL_VERSION,
@@ -431,8 +432,7 @@ export default function contribute(server) {
                   onTransportLost:()=>{
                     const lost=sessions.get(openSessionId);
                     if(lost?.binding!==binding||lost.closing.running)return;
-                    lost.release();
-                    emit({type:'session.closed',sessionId:openSessionId});
+                    if(lost.release())lost.emitClosed();
                   }}), approvals), steer);
               opening.add(connector);
               let connection:ProviderConnection;
@@ -490,13 +490,23 @@ export default function contribute(server) {
                 approvals,
                 steer,
                 promptInFlight: 0,
+                released: false,
+                closedEmitted: false,
+                emitClosed: () => {
+                  if (sessionRecord.closedEmitted) return;
+                  sessionRecord.closedEmitted = true;
+                  emit({type: 'session.closed', sessionId});
+                },
                 detach: async () => {
-                  if (sessions.get(sessionId) === sessionRecord) await detachSession(sessionRecord, true);
+                  if (!sessionRecord.released && sessions.get(sessionId) === sessionRecord) await detachSession(sessionRecord, true);
                 },
                 release: () => {
+                  if (sessionRecord.released) return false;
+                  sessionRecord.released = true;
                   activeSessions.delete(sessionRecord);
-                  sessions.delete(sessionId);
-                  closingSessions.delete(sessionId);
+                  if (sessions.get(sessionId) === sessionRecord) sessions.delete(sessionId);
+                  if (closingSessions.get(sessionId) === sessionRecord) closingSessions.delete(sessionId);
+                  return true;
                 },
               };
               sessions.set(sessionId, sessionRecord);
@@ -572,12 +582,15 @@ export default function contribute(server) {
               if(status.code===73)return closeFailed('run');
               if(('code' in status && status.code!==0)||!acknowledged||graceful!=='done')return closeFailed('bridge');
               if(pending){
-                emit({type:'session.closed',sessionId:input.sessionId});
+                session.emitClosed();
                 emit({type:'request.completed',requestId:input.requestId});
               }else{
                 const failure=closing.events.find((event:ProviderEvent)=>event.type==='request.failed');
                 if(failure)emitDiagnostic('PROBE_FAILED');
-                for(const event of closing.events)emit(event);
+                for(const event of closing.events){
+                  if(event.type==='session.closed')session.emitClosed();
+                  else emit(event);
+                }
                 return failure?.error;
               }
             })();
