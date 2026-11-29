@@ -81,6 +81,19 @@ function isDirectory(directory: string): boolean {
   }
 }
 
+type ActiveSessionEntry = {
+  sessionId: string;
+  nativeId?: string;
+  closing: {running?: Promise<unknown>};
+  detach: () => Promise<void>;
+};
+
+function persistentNativeId(persistence: {version?: unknown; data?: unknown} | null | undefined): string | undefined {
+  if (persistence?.version !== undefined && persistence.version !== 1) return undefined;
+  const nativeId = (persistence?.data as {sessionId?: unknown} | null)?.sessionId;
+  return typeof nativeId === 'string' && /^terminal-[a-zA-Z0-9-]+$/.test(nativeId) ? nativeId : undefined;
+}
+
 async function closePhase(work: () => Promise<unknown>, budget: number, deadline: number) {
   const remaining = Math.min(budget, deadline - Date.now());
   if (remaining <= 0) return 'timeout';
@@ -147,6 +160,7 @@ export default function contribute(server) {
     return read.status==='ready' && (read.values as Record<string, unknown>)?.idleCloseTerminal===true;
   }
   const archiving = new Map<string, Promise<void>>();
+  const activeSessions = new Set<ActiveSessionEntry>();
   registerSessionsReadModel(server, resolveTrustedRuntime);
   registerSessionsActions(server, resolveTrustedRuntime);
   registerCleanupReadingsAndActions(server, resolveTrustedRuntime);
@@ -215,7 +229,7 @@ export default function contribute(server) {
       let catalog: Promise<ProviderConnection> | undefined;
       let unsubscribeCatalog: (() => void) | undefined;
       async function detachSession(session:NonNullable<ReturnType<typeof sessions.get>>){
-        session.steer.close();session.approvals.close();
+        session.steer.close();session.approvals.close();session.binding.close();
         const detached=await closePhase(()=>session.connector.shutdown(true),CLOSE_TOTAL_MS,Date.now()+CLOSE_TOTAL_MS);
         if(detached!=='done')throw Error('Terminal detach unavailable');
         session.unsubscribe();session.release();
@@ -248,12 +262,20 @@ export default function contribute(server) {
               operation=(async()=>{
                 const trusted=resolveTrustedRuntime();
                 if(!trusted)throw Error('Trusted runtime unavailable');
-                const attached=[...sessions.values()].find(session=>session.nativeId===nativeId);
-                if(attached?.closing.running)await attached.closing.running;
+                const matching=[...activeSessions].filter(entry=>entry.nativeId===nativeId);
+                for(const entry of matching){
+                  if(entry.closing.running)await entry.closing.running.catch(()=>{});
+                }
                 const currentLaunch=bridgeLaunch(launch,trusted);
                 await archiveProviderSession({...currentLaunch,env:{...currentLaunch.env,
                   TERMINAL_CHAT_RUNTIME:trusted.runtimeFile,TERMINAL_CHAT_REGISTRY:trusted.registry}},nativeId);
-                if(attached&&sessions.get(attached.sessionId)===attached)await detachSession(attached);
+                const remaining=[...activeSessions].filter(entry=>entry.nativeId===nativeId);
+                for(const entry of remaining){
+                  if(entry.closing.running)await entry.closing.running.catch(()=>{});
+                  if(!activeSessions.has(entry))continue;
+                  try{await entry.detach();}
+                  catch(error){emitDiagnostic('PROBE_FAILED');throw error;}
+                }
               })();
               archiving.set(nativeId,operation);
             }
@@ -369,7 +391,8 @@ export default function contribute(server) {
               }
               if(event.type==='session.opened'){
                 const opened=sessions.get(event.sessionId);
-                if(opened)opened.nativeId=(event.persistence?.data as {sessionId?:unknown}|null)?.sessionId;
+                const openedNativeId=persistentNativeId(event.persistence);
+                if(opened&&openedNativeId)opened.nativeId=openedNativeId;
                 const allowed=event.capabilities.filter((cap:string)=>aggregate.capabilities.includes(cap));
                 for(const cap of ['prompt.steer','session.can_stop_runtime','session.archive']){
                   if(aggregate.capabilities.includes(cap) && !allowed.includes(cap))allowed.push(cap);
@@ -385,8 +408,28 @@ export default function contribute(server) {
             });
             if(closingSessions.has(input.sessionId)){unsubscribe();await connection.close();closeFailed();return;}
             const sessionId=input.sessionId;
-            const release=()=>{sessions.delete(sessionId);closingSessions.delete(sessionId);};
-            sessions.set(sessionId, {sessionId,binding, connection, unsubscribe, connector, closing, approvals, steer, release,promptInFlight:0});
+            const sessionRecord = {
+              sessionId,
+              nativeId: persistentNativeId(input.persistence),
+              binding,
+              connection,
+              unsubscribe,
+              connector,
+              closing,
+              approvals,
+              steer,
+              promptInFlight: 0,
+              detach: async () => {
+                if (sessions.get(sessionId) === sessionRecord) await detachSession(sessionRecord);
+              },
+              release: () => {
+                activeSessions.delete(sessionRecord);
+                sessions.delete(sessionId);
+                closingSessions.delete(sessionId);
+              },
+            };
+            sessions.set(sessionId, sessionRecord);
+            activeSessions.add(sessionRecord);
             await connection.send(input);
             return;
           }
@@ -485,6 +528,7 @@ export default function contribute(server) {
           return shutdown=(async()=>{
             const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
             const work=[...sessions.entries()].map(async ([sid,session])=>{
+              activeSessions.delete(session);
               session.steer.close();
               session.approvals.close();
               session.unsubscribe();

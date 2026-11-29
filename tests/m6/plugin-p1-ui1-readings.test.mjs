@@ -143,3 +143,80 @@ test('版本门以只读快照记录最后一次判定，仅在判定时读取�
   assert.equal(lastHostQualification().version,null);
   assert.equal(lastHostQualification().decision,'no_server_info');
 });
+
+test('F-06 readModelCatalogStatus 返回封闭只读诊断且不泄露路径，overview 仍严守 schema', async t => {
+  const {readModelCatalogStatus, registerAdminReadings} = await readings();
+  const {overviewSchema} = await import('../../stage/terminal-chat/shared/admin-contract.ts');
+  assert.deepEqual(readModelCatalogStatus(null), {
+    source: 'vendor',
+    reason: 'not-initialized',
+    paseoVersion: null,
+    claudeVersion: null,
+    manifestCount: null,
+    catalogCount: null,
+  });
+  assert.ok(Object.isFrozen(readModelCatalogStatus(null)));
+
+  const leaked = readModelCatalogStatus({
+    source: 'vendor',
+    reason: 'MODEL_CATALOG_ROOT_INVALID',
+    paseoVersion: '0.18.0.0',
+    claudeVersion: '2.1.330',
+    manifestCount: 5,
+    catalogCount: 3,
+    installRoot: 'C:\\Users\\secret\\AppData\\Local\\Programs\\Paseo',
+    error: 'ENOENT C:\\Users\\secret\\private.txt',
+    entry: '/secret/entry.js',
+    sha256: 'deadbeef',
+  });
+  assert.deepEqual(leaked, {
+    source: 'vendor',
+    reason: 'MODEL_CATALOG_ROOT_INVALID',
+    paseoVersion: '0.18.0',
+    claudeVersion: '2.1.330',
+    manifestCount: 5,
+    catalogCount: 3,
+  });
+  assert.equal(JSON.stringify(leaked).includes('secret'), false);
+
+  const arbitrary = readModelCatalogStatus({
+    source: 'vendor',
+    reason: 'C:\\Users\\secret\\raw error',
+    paseoVersion: 'bad<script>',
+    claudeVersion: '../evil',
+    manifestCount: -1,
+    catalogCount: 'NaN',
+  });
+  assert.deepEqual(arbitrary, {
+    source: 'vendor',
+    reason: 'READ_FAILED',
+    paseoVersion: null,
+    claudeVersion: null,
+    manifestCount: null,
+    catalogCount: null,
+  });
+
+  const installed = readModelCatalogStatus({
+    source: 'installed',
+    reason: 'ignored-reason',
+    paseoVersion: '0.18.0',
+    claudeVersion: '2.1.330',
+    manifestCount: 6,
+    catalogCount: 4,
+    installRoot: 'C:\\Program Files\\Paseo',
+  });
+  assert.deepEqual(installed, {
+    source: 'installed',
+    reason: null,
+    paseoVersion: '0.18.0',
+    claudeVersion: '2.1.330',
+    manifestCount: 6,
+    catalogCount: 4,
+  });
+
+  const {trusted} = fixture(t);
+  const registered = new Map();
+  registerAdminReadings({handle(rpc, call){registered.set(rpc.name, call);}}, () => trusted, {status: async () => ({available: true})});
+  const view = await registered.get('overview')({});
+  assert.deepEqual(overviewSchema.parse(view), view);
+});

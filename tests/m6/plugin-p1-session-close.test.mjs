@@ -19,7 +19,7 @@ const doubles = new Map(Object.entries({
   '@getpaseo/plugin/server/provider': 'export const PROVIDER_PROTOCOL_VERSION=1,negotiateProviderCapabilities=()=>[];',
   './server/host-settings': 'export function registerHostSettings(){return {settings:{read:async()=>({status:"ready",values:globalThis.closeFixture.settings})}}}',
   './server/trusted-bootstrap': 'export const runtime={protectedRoots:[]},resolveTrustedRuntime=()=>({runtimeFile:"fixture",registry:"fixture"});',
-  './server/transport.mjs': 'export const bridgeConnector=(...args)=>globalThis.closeFixture.makeConnector?.(...args)??globalThis.closeFixture.connector;export function readProviderCatalog(){} export async function archiveProviderSession(_,id){globalThis.closeFixture.recordArchive(id)}',
+  './server/transport.mjs': 'export const bridgeConnector=(...args)=>globalThis.closeFixture.makeConnector?.(...args)??globalThis.closeFixture.connector;export function readProviderCatalog(){} export async function archiveProviderSession(_,id){return await globalThis.closeFixture.recordArchive(id)}',
 }));
 const hooks=registerHooks({resolve(specifier,context,next){
   if (specifier === '@getpaseo/plugin' || specifier === 'zod') return next(specifier, {...context,parentURL:new URL('../../deploy/plugin-p1/package.json',import.meta.url).href});
@@ -406,3 +406,175 @@ if(process.platform==='win32')for(const action of ['retry','open']){
     }finally{await fs.writeFile(gate,'');}
   });
 }
+
+async function archiveLifecycleFixture(t,{emitOpened=true,nativeId='terminal-cross',archiveHandler,shutdownHandler,openHandler}={}){
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
+  const calls=[],bindings=new Map();
+  let nextArchive=archiveHandler??(async id=>{calls.push(['archive',id]);});
+  let nextShutdown=shutdownHandler??(async detach=>{calls.push([detach?'detach':'shutdown']);});
+  globalThis.closeFixture={
+    settings:{},
+    recordArchive:id=>nextArchive(id),
+    makeConnector:(_launch,_env,binding)=>{
+      let observed=null;
+      const connector=Object.assign(async()=>{},{
+        exitStatus:()=>observed,
+        waitForExit:async()=>observed??{code:0},
+        async shutdown(detach){
+          await nextShutdown(detach);
+          observed={code:0};
+        },
+        async forceShutdown(){observed={code:1};},
+      });
+      bindings.set(connector,binding);
+      return connector;
+    },
+    sdk:({connector})=>{
+      let notify=()=>{};
+      return {
+        onEvent(fn){notify=fn;return ()=>{notify=()=>{};};},
+        close:async()=>{},
+        async send(input){
+          calls.push(['sdk',input.type,input.sessionId]);
+          if(input.type==='session.open'){
+            if(openHandler)await openHandler(input,notify);
+            else if(emitOpened)notify({type:'session.opened',sessionId:input.sessionId,capabilities:[],persistence:{version:1,data:{sessionId:nativeId}}});
+            return;
+          }
+          if(input.type==='session.close'){
+            notify({type:'session.closed',sessionId:input.sessionId});
+            notify({type:'request.completed',requestId:input.requestId});
+          }
+        },
+      };
+    },
+  };
+  t.after(()=>{delete globalThis.closeFixture;});
+  let provider;
+  contribute({handle(){},registerProvider(value){provider=value;}});
+  const connect=async()=>{
+    const events=[];
+    const connection=await provider.connect({versions:[1],capabilities:['session.archive'],launch:{command:process.execPath,args:[],env:{}}});
+    connection.onEvent(event=>events.push(event));
+    return {connection,events};
+  };
+  return {
+    connect,calls,bindings,
+    setArchive(fn){nextArchive=fn;},
+    setShutdown(fn){nextShutdown=fn;},
+    tick:async ms=>{await flush();t.mock.timers.tick(ms);await flush();},
+  };
+}
+
+test('F-05 cross-connection session.archive awaits in-flight close, archives, and detaches connection A',async t=>{
+  const f=await archiveLifecycleFixture(t);
+  const connA=await f.connect();
+  const connB=await f.connect();
+  await connA.connection.send({type:'session.open',sessionId:'sid-a',requestId:'open-a',history:'skip',config:config()});
+  await connA.connection.send({type:'session.can_stop_runtime',requestId:'probe-a',sessionId:'sid-a'});
+  const detachHold=deferred();
+  f.setShutdown(async detach=>{
+    f.calls.push(['first-detach',detach]);
+    await detachHold.promise;
+  });
+  const closingA=connA.connection.send({type:'session.close',sessionId:'sid-a',requestId:'close-a'});
+  await flush();
+  const archivingB=connB.connection.send({type:'session.archive',requestId:'arch-b',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
+  await flush();
+  assert.equal(f.calls.some(([name])=>name==='archive'),false);
+  detachHold.resolve();
+  await Promise.all([closingA,archivingB]);
+  assert.equal(f.calls.some(([name,id])=>name==='archive'&&id==='terminal-cross'),true);
+  assert.equal(connA.events.filter(e=>e.type==='session.closed'&&e.sessionId==='sid-a').length,1);
+  assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-b'),true);
+
+  const connA2=await f.connect();
+  const connB2=await f.connect();
+  f.calls.length=0;
+  f.setShutdown(async detach=>{f.calls.push([detach?'detach':'shutdown']);});
+  await connA2.connection.send({type:'session.open',sessionId:'sid-a2',requestId:'open-a2',history:'skip',config:config()});
+  await connB2.connection.send({type:'session.archive',requestId:'arch-b2',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
+  assert.deepEqual(f.calls.slice(-2),[['archive','terminal-cross'],['detach']]);
+  assert.equal(connA2.events.some(e=>e.type==='session.closed'&&e.sessionId==='sid-a2'),true);
+  assert.equal(connB2.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-b2'),true);
+});
+
+test('F-05 session.archive hits active session pre-filled from session.open persistence before session.opened',async t=>{
+  const openHold=deferred();
+  const f=await archiveLifecycleFixture(t,{emitOpened:false,openHandler:async()=>{await openHold.promise;}});
+  const connA=await f.connect();
+  const connB=await f.connect();
+  const openWork=connA.connection.send({
+    type:'session.open',sessionId:'sid-prefill',requestId:'open-prefill',history:'skip',config:config(),
+    persistence:{version:1,data:{sessionId:'terminal-prefill'}},
+  });
+  await flush();
+  await connB.connection.send({type:'session.archive',requestId:'arch-prefill',persistence:{version:1,data:{sessionId:'terminal-prefill'}}});
+  assert.equal(f.calls.some(([name,id])=>name==='archive'&&id==='terminal-prefill'),true);
+  assert.equal(f.calls.some(([name])=>name==='detach'),true);
+  assert.equal(connA.events.some(e=>e.type==='session.closed'&&e.sessionId==='sid-prefill'),true);
+  assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-prefill'),true);
+  openHold.resolve();
+  await openWork;
+});
+
+test('F-05 detachSession closes PromptBinding so pending admit() rejects immediately without waiting 30s',async t=>{
+  const f=await archiveLifecycleFixture(t);
+  const connA=await f.connect();
+  const connB=await f.connect();
+  await connA.connection.send({type:'session.open',sessionId:'sid-prompt',requestId:'open-prompt',history:'skip',config:config()});
+  const [binding]=[...f.bindings.values()];
+  let directError=null;
+  const directAdmit=binding.admit('direct-cmsg',()=>{}).catch(err=>{directError=err;});
+  const promptPromise=connA.connection.send({
+    type:'session.prompt',sessionId:'sid-prompt',
+    prompt:{clientMessageId:'cmsg-1',delivery:'auto',input:{type:'message',content:[{type:'text',text:'hello'}]}},
+  });
+  let rejected=false;
+  const caught=promptPromise.catch(err=>{rejected=err;});
+  await flush();
+  assert.equal(directError,null);
+  assert.equal(rejected,false);
+  await connB.connection.send({type:'session.archive',requestId:'arch-prompt',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
+  await Promise.all([directAdmit,caught]);
+  assert.equal(binding.closed,true);
+  assert.ok(directError instanceof Error);
+  assert.match(directError.message,/closed/i);
+  assert.ok(rejected instanceof Error);
+  assert.equal(Date.now(),100);
+});
+
+test('F-05 archive failure keeps active bridge intact; detach failure emits diagnostic and stays retryable',async t=>{
+  const diagnostics=t.mock.method(process.stderr,'write',()=>true);
+  let failArchive=true,failDetach=false;
+  const f=await archiveLifecycleFixture(t,{
+    archiveHandler:async id=>{
+      f.calls.push(['archive',id,failArchive]);
+      if(failArchive)throw Error('archive failed');
+    },
+    shutdownHandler:async detach=>{
+      f.calls.push([detach?'detach':'shutdown',failDetach]);
+      if(failDetach)throw Error('detach failed');
+    },
+  });
+  const connA=await f.connect();
+  const connB=await f.connect();
+  await connA.connection.send({type:'session.open',sessionId:'sid-fail',requestId:'open-fail',history:'skip',config:config()});
+
+  await connB.connection.send({type:'session.archive',requestId:'arch-fail-1',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
+  assert.equal(connB.events.some(e=>e.type==='request.failed'&&e.requestId==='arch-fail-1'),true);
+  assert.equal(connA.events.some(e=>e.type==='session.closed'),false);
+  assert.equal(f.calls.some(([name])=>name==='detach'),false);
+
+  failArchive=false;
+  failDetach=true;
+  await connB.connection.send({type:'session.archive',requestId:'arch-fail-2',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
+  assert.equal(connB.events.some(e=>e.type==='request.failed'&&e.requestId==='arch-fail-2'),true);
+  assert.equal(connA.events.some(e=>e.type==='session.closed'),false);
+  assert.ok(diagnostics.mock.calls.some(call=>String(call.arguments[0]).includes('PROBE_FAILED')));
+
+  failDetach=false;
+  await connB.connection.send({type:'session.archive',requestId:'arch-retry-ok',persistence:{version:1,data:{sessionId:'terminal-cross'}}});
+  assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-retry-ok'),true);
+  assert.equal(connA.events.some(e=>e.type==='session.closed'&&e.sessionId==='sid-fail'),true);
+});
