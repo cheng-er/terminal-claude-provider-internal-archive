@@ -7,7 +7,7 @@ import {matchesSessionAgent, readManagedSession, type ResolveSessionsRuntime} fr
 
 async function hasChildren(agents: PluginHandlerContext['paseo']['agents'], agentId: string) {
   const result = await agents.list({
-    filter:{labels:{'paseo.parent-agent-id':agentId},includeArchived:true,includeBackground:true},
+    filter:{labels:{'paseo.parent-agent-id':agentId},includeArchived:false,includeBackground:true},
     page:{limit:1},
   });
   return result.entries.length > 0 || result.pageInfo.hasMore;

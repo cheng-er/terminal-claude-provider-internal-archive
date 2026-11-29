@@ -9,12 +9,13 @@ import {readCleanupHistory} from './cleanup-history.mjs';
 
 const PREVIEW_TTL_MS = 10000;
 const WORKER_TIMEOUT_MS = 30000;
+const WORKER_EXIT_TIMEOUT_MS = 2000;
 
-function ordinaryFile(file) {
+function ordinaryFile(file, options) {
   const resolved = path.resolve(file);
   if (fs.realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) throw new TypeError();
-  const stat = fs.lstatSync(resolved);
-  if (stat.isSymbolicLink() || !stat.isFile() || stat.nlink !== 1) throw new TypeError();
+  const stat = fs.lstatSync(resolved, options);
+  if (stat.isSymbolicLink() || !stat.isFile() || Number(stat.nlink) !== 1) throw new TypeError();
   return stat;
 }
 
@@ -73,12 +74,24 @@ export function resolveCleanupContext(resolveRuntime) {
 }
 
 function releaseWorkerLocks(pid, registry, stateRoot) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return;
   const targets = [path.join(registry, 'coordinator.lock')];
   if (stateRoot) targets.push(path.join(stateRoot, 'cleanup', 'cleanup.lock'));
   for (const file of targets) {
     try {
-      const row = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (row?.tool === 'plugin-cleanup' && row.pid === pid) fs.unlinkSync(file);
+      const before = ordinaryFile(file, {bigint:true});
+      const matches = stat => stat.dev === before.dev && stat.ino === before.ino &&
+        stat.mtimeNs === before.mtimeNs && stat.size === before.size && stat.isFile() && stat.nlink === 1n;
+      const fd = fs.openSync(file, 'r');
+      let row;
+      try {
+        if (!matches(fs.fstatSync(fd, {bigint:true}))) continue;
+        row = JSON.parse(fs.readFileSync(fd, 'utf8'));
+      } finally {
+        fs.closeSync(fd);
+      }
+      if (row?.tool === 'plugin-cleanup' && row.pid === pid && typeof row.token === 'string' && row.token &&
+          matches(ordinaryFile(file, {bigint:true}))) fs.unlinkSync(file);
     } catch {}
   }
 }
@@ -88,12 +101,31 @@ export function spawnCleanupWorker(input, {timeoutMs = WORKER_TIMEOUT_MS, worker
     let child;
     let timer;
     let settled = false;
-    const finish = value => {
+    const finish = async value => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      try { child?.removeAllListeners(); child?.kill(); } catch {}
-      try { releaseWorkerLocks(child?.pid, input.registry, input.stateRoot); } catch {}
+      let exited = child.exitCode !== null || child.signalCode !== null;
+      if (!exited) {
+        let exitTimer;
+        let onExit;
+        const waiting = new Promise(done => {
+          onExit = () => done(true);
+          child.once('exit', onExit);
+          child.once('close', onExit);
+          exitTimer = setTimeout(() => done(false), WORKER_EXIT_TIMEOUT_MS);
+        });
+        try { child.kill(); } catch {}
+        exited = await waiting;
+        clearTimeout(exitTimer);
+        child.removeListener('exit', onExit);
+        child.removeListener('close', onExit);
+      }
+      if (exited) {
+        try { releaseWorkerLocks(child.pid, input.registry, input.stateRoot); } catch {}
+      } else if (value.ok === true) {
+        value = {ok:false, code:'WORKER_FAILED'};
+      }
       resolve(value);
     };
     try {
@@ -128,69 +160,88 @@ export function spawnCleanupWorker(input, {timeoutMs = WORKER_TIMEOUT_MS, worker
     timer = setTimeout(() => finish({ok: false, code: 'WORKER_TIMEOUT'}), timeoutMs);
     timer.unref?.();
     child.once('message', message => finish(message && typeof message === 'object' ? message : {ok: false, code: 'WORKER_FAILED'}));
-    child.once('error', () => finish({ok: false, code: 'WORKER_FAILED'}));
+    child.on('error', () => finish({ok: false, code: 'WORKER_FAILED'}));
     child.once('exit', () => finish({ok: false, code: 'WORKER_FAILED'}));
     const {pluginRoot: _ignored, ...payload} = input ?? {};
-    try { child.send(payload); } catch { finish({ok: false, code: 'WORKER_FAILED'}); }
+    try {
+      child.send(payload, error => { if (error) finish({ok: false, code: 'WORKER_FAILED'}); });
+    } catch { finish({ok: false, code: 'WORKER_FAILED'}); }
   });
 }
 
 export function createCleanupHandlers({resolveRuntime, spawnWorker = spawnCleanupWorker, now = Date.now}) {
   let cache = null;
   let inflight = null;
+  let currentKey = null;
+  let generation = 0;
+
+  function reset() {
+    generation++;
+    cache = null;
+    inflight = null;
+  }
 
   const context = () => {
     const resolved = resolveCleanupContext(resolveRuntime);
+    const key = resolved ? [resolved.trusted.registry, resolved.agentsRoot, resolved.stateRoot].join('|').toLowerCase() : null;
+    if (key !== currentKey) {
+      currentKey = key;
+      reset();
+    }
     if (!resolved) throw new Error('CLEANUP_UNAVAILABLE');
-    return resolved;
+    return {resolved, key};
   };
-  const keyOf = resolved => [resolved.trusted.registry, resolved.agentsRoot, resolved.stateRoot].join('|').toLowerCase();
-  const withHistory = (resolved, value) => ({...value, history: readCleanupHistory(resolved.stateRoot)});
+  const withHistory = (resolved, value) => ({
+    ...value, history: readCleanupHistory(resolved.stateRoot, {registry:resolved.trusted.registry}),
+  });
 
   async function preview(input = {}) {
-    const resolved = context();
-    const key = keyOf(resolved);
+    const {resolved, key} = context();
     const refresh = input?.refresh === true;
     if (!refresh && cache && cache.key === key && now() - cache.at < PREVIEW_TTL_MS) {
       return withHistory(resolved, cache.value);
     }
-    if (!inflight) {
-      inflight = (async () => {
+    if (refresh) generation++;
+    if (refresh || inflight?.key !== key) {
+      const started = generation;
+      const promise = (async () => {
         const response = await spawnWorker({op: 'preview', pluginRoot: resolved.trusted.pluginRoot, registry: resolved.trusted.registry, agentsRoot: resolved.agentsRoot});
         if (!response?.ok || !response.preview) return null;
-        cache = {key, at: now(), value: response.preview};
+        if (started === generation) cache = {key, at: now(), value: response.preview};
         return response.preview;
-      })().finally(() => { inflight = null; });
+      })().finally(() => { if (started === generation) inflight = null; });
+      inflight = {key, promise};
     }
-    const value = await inflight;
+    const value = await inflight.promise;
     if (!value) throw new Error('CLEANUP_PROBE_FAILED');
     return withHistory(resolved, value);
   }
 
   async function apply(input) {
-    const resolved = context();
-    const key = keyOf(resolved);
+    const {resolved, key} = context();
     if (!cache || cache.key !== key || cache.value?.reviewHash !== input.reviewHash) {
       return {ok: false, code: 'STALE_PREVIEW'};
     }
-    const response = await spawnWorker({
-      op: 'apply',
-      pluginRoot: resolved.trusted.pluginRoot,
-      registry: resolved.trusted.registry,
-      agentsRoot: resolved.agentsRoot,
-      stateRoot: resolved.stateRoot,
-      reviewHash: input.reviewHash,
-      selectedKeys: input.selectedKeys,
-      serviceRunning: cache.value.serviceRunning,
-    });
-    cache = null;
+    let response;
+    try {
+      response = await spawnWorker({
+        op: 'apply',
+        pluginRoot: resolved.trusted.pluginRoot,
+        registry: resolved.trusted.registry,
+        agentsRoot: resolved.agentsRoot,
+        stateRoot: resolved.stateRoot,
+        reviewHash: input.reviewHash,
+        selectedKeys: input.selectedKeys,
+        serviceRunning: cache.value.serviceRunning,
+      });
+    } finally {
+      reset();
+    }
     if (!response || typeof response !== 'object') return {ok: false, code: 'APPLY_FAILED'};
     if (response.ok === true) return response;
     if (typeof response.code === 'string' && cleanupSchemas.apply.output.safeParse(response).success) return response;
     return {ok: false, code: 'APPLY_FAILED'};
   }
-
-  function reset() { cache = null; }
 
   return {preview, apply, reset};
 }

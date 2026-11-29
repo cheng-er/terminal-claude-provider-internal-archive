@@ -12,8 +12,10 @@ const React=req('react'),renderer=req('react-test-renderer');
 const {useRpc,PluginRpcProvider}=await import(pathToFileURL(path.join(dep,'node_modules/@getpaseo/plugin/dist/client/rpc-context.js')).href);
 const external=['@getpaseo/plugin','@getpaseo/plugin/server','@getpaseo/plugin/server/provider','@getpaseo/plugin/server/usage','@getpaseo/plugin/server/acp','@getpaseo/plugin/client','@getpaseo/plugin/client/ui','@getpaseo/plugin/client/react-native','@tanstack/react-query','react','react/jsx-runtime','react-native','zod'];
 const Modal=Object.assign(({children})=>children,{Content:({children})=>children});
+const toasts=[];
 const host={'@getpaseo/plugin':req('@getpaseo/plugin'),'@getpaseo/plugin/server':{},'@getpaseo/plugin/server/provider':{},'@getpaseo/plugin/server/usage':{},'@getpaseo/plugin/server/acp':{},'@getpaseo/plugin/client':{useRpc},'@getpaseo/plugin/client/ui':{Modal,copyText:async()=>{}},'@getpaseo/plugin/client/react-native':{},'@tanstack/react-query':{},react:React,'react/jsx-runtime':req('react/jsx-runtime'),'react-native':{ActivityIndicator:'ActivityIndicator',Image:'Image',Pressable:'Pressable',TextInput:'TextInput',Modal:'Modal',Clipboard:{},ScrollView:'ScrollView',Text:'Text',View:'View'},zod:req('zod')};
 const {build}=req('esbuild');
+host['@getpaseo/plugin/client/ui'].useToast=()=>({show:message=>toasts.push(message)});
 const built=await build({entryPoints:[path.resolve('stage/terminal-chat/index.client.tsx')],bundle:true,format:'cjs',jsx:'automatic',platform:'neutral',target:'es2020',mainFields:['module','main'],external,write:false,logLevel:'silent'});
 const code='(function(require){const module={exports:{}};const exports=module.exports;'+built.outputFiles[0].text+';return module.exports;})';
 const entry=vm.runInThisContext(code)(name=>{assert.ok(Object.hasOwn(host,name),name);return host[name];});
@@ -75,4 +77,46 @@ test('real bundle: a success reply that breaks the apply contract is shown as th
  assert.ok(rendered.includes('清理没能完成，请点「重新检查」看看现在的情况。'),JSON.stringify(rendered));
  assert.ok(!rendered.some(line=>line.includes('已清理')));
  assert.ok(rendered.includes('现在没有要清理的旧记录'),JSON.stringify(rendered));
+});
+
+test('M1 设置页区分实时设置、待部署设置和恢复后沿用运行配置',async()=>{
+ const generatedAt=new Date().toISOString();
+ let values={};
+ const invoke=async(name,input)=>{
+   switch(name){
+     case 'settings.runtime.read': return {status:'ready',revision:'r',values};
+     case 'settings.runtime.write':
+       values=input.values;
+       return {status:'saved',revision:'r',values};
+     case 'settings.runtime.reset':
+       values={};
+       return {status:'saved',revision:'r',values};
+     case 'settings.runtime.candidates': return {status:'none',candidates:[],generatedAt};
+     case 'settings.runtime.diagnostics':
+       return {expectedRevision:'r',pending:{status:'ready',error:null,issues:[]},generatedAt,diagnostics:[],
+         active:{status:values.hiddenTerminal === true ? 'unapplied' : 'applied',revision:'r',appliedAt:null,
+           reason:null,changedFields:values.hiddenTerminal === true ? ['hiddenTerminal'] : [],hiddenTerminal:false}};
+     default: throw Error('Unknown RPC method: '+name);
+   }
+ };
+ const tree=await mount(invoke,'terminal-claude-settings');
+ async function press(label){
+   const button=tree.root.findAllByType('Pressable').find(node=>node.props.accessibilityLabel===label);
+   assert.ok(button,label);
+   await renderer.act(async()=>button.props.onPress());
+ }
+ try{
+   await press('空闲 1 小时后自动关闭后台终端');
+   await press('保存');
+   assert.equal(toasts.at(-1),'已保存，马上生效。');
+   await press('在后台隐藏终端窗口');
+   await press('保存');
+   assert.match(toasts.at(-1),/部署工具重新应用/);
+   assert.ok(texts(tree).includes('待通过部署工具应用'));
+   await press('恢复默认');
+   assert.match(toasts.at(-1),/已清空宿主保存的自定义设置.*沿用运行配置/);
+   assert.ok(texts(tree).includes('无自定义运行设置，沿用运行配置'));
+ }finally{
+   await renderer.act(async()=>tree.unmount());
+ }
 });

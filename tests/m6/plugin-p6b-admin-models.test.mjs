@@ -331,6 +331,29 @@ async function diagnose(t, runtime, values, {resolve = true} = {}) {
   return {result, f};
 }
 
+test('M1 存储无效或读取异常时，有效运行文件也不能证明设置已对齐', async t => {
+  const {registerHostSettings} = await load('server/host-settings.ts');
+  for (const read of [async () => ({status: 'invalid', revision: 'r'}), async () => {throw Error('read failed');}]) {
+    const f = settingsFixture(t, {hiddenTerminal: false}, {});
+    registerHostSettings({...f.server, registerSettings: () => ({read})},
+      {protectedRoots: [f.root], resolveRuntime: () => ({runtimeFile: f.runtimeFile})});
+    const data = await f.handlers.get('settings.runtime.diagnostics')({}, {});
+    assert.equal(data.pending.status, 'invalid');
+    assert.equal(data.active.status, 'unknown');
+  }
+});
+
+test('M1 用户安装的 Paseo 可作展示候选，受保护根目录中的候选仍被滤掉', async t => {
+  const {paseoInstallRootCandidates, registerHostSettings} = await load('server/host-settings.ts');
+  const f = settingsFixture(t, {}, {});
+  const root = path.join(f.root, 'Programs', 'Paseo');
+  const candidates = paseoInstallRootCandidates({env: {LOCALAPPDATA: f.root}, execPath: process.execPath,
+    exists: file => file === path.join(root, 'Paseo.exe')});
+  assert.deepEqual(candidates.map(item => item.value), [root]);
+  registerHostSettings(f.server, {protectedRoots: [f.root], probeCandidates: () => candidates});
+  assert.deepEqual((await f.handlers.get('settings.runtime.candidates')({}, {})).candidates, []);
+});
+
 test('设置都留空或与 runtime.json 一致时真实读出已生效，未填端口不再报噪音诊断', async t => {
   const runtime = {claudePath: 'C:\\Tools\\Claude\\claude.exe', claudeMinVersion: '2.0.0', hookPort: 41000};
   for (const values of [{}, {claudePath: 'c:\\tools\\claude\\CLAUDE.EXE', hiddenTerminal: true, claudeMinVersion: '2.0.0'},
@@ -342,16 +365,23 @@ test('设置都留空或与 runtime.json 一致时真实读出已生效，未填
     assert.equal(result.active.hiddenTerminal, true);
     assert.equal(result.diagnostics.some(item => item.code === 'settings.unapplied' || item.code === 'settings.ports.empty'), false);
   }
+  const {result} = await diagnose(t, {hiddenTerminal: false}, {});
+  assert.equal(result.active.status, 'applied');
+  assert.equal(result.active.hiddenTerminal, false);
 });
 
-test('确有未应用改动时返回 unapplied 并用白话说明生效时机', async t => {
+test('M1 静态设置的诊断和保存文案说明需要通过部署工具应用', async t => {
   const {result} = await diagnose(t, {hiddenTerminal: true, hookPort: 41000}, {hiddenTerminal: false, hookPort: 41001});
   assert.equal(result.active.status, 'unapplied');
   assert.deepEqual(result.active.changedFields, ['hookPort', 'hiddenTerminal']);
-  assert.equal(result.active.reason, '保存后，新开或重启终端时生效。');
+  assert.match(result.active.reason, /部署工具重新应用/);
   const unapplied = result.diagnostics.find(item => item.code === 'settings.unapplied');
-  assert.equal(unapplied.hint, '保存后，新开或重启终端时生效。');
-  assert.doesNotMatch(JSON.stringify(result), /维护窗口|维护工具|回环/);
+  assert.equal(unapplied.hint, result.active.reason);
+  const {describeSaveResult, resetRuntimeSettings} = await load('shared/settings-contract.ts');
+  const saved = {status: 'saved', revision: 'r', values: {}};
+  assert.ok(describeSaveResult(saved).message.includes(result.active.reason));
+  assert.match((await resetRuntimeSettings({reset: async () => saved}, 'old')).message, /已清空宿主保存的自定义设置.*沿用运行配置/);
+  assert.doesNotMatch(JSON.stringify(result), /维护窗口|维护工具|回环|新开或重启终端时生效/);
 });
 
 test('旧配置保留的退役端口 nativeMcpHttpsPort 不参与比对，也不遮蔽当前字段的待生效差异', async t => {

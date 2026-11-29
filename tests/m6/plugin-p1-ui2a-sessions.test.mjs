@@ -50,10 +50,10 @@ function fixture(t) {
   const children = [];
   const context = {paseo:{agents:{async list({filter,page}) {
     assert.deepEqual(filter, {
-      labels:{'paseo.parent-agent-id':'agent-failed'},includeArchived:true,includeBackground:true,
+      labels:{'paseo.parent-agent-id':'agent-failed'},includeArchived:false,includeBackground:true,
     });
     assert.deepEqual(page, {limit:1});
-    return {entries:children.map(agent => ({agent})),pageInfo:{hasMore:false}};
+    return {entries:children.filter(agent => filter.includeArchived || agent.archivedAt == null).map(agent => ({agent})),pageInfo:{hasMore:false}};
   },ref(id) {
     return {
       async refresh() {
@@ -124,7 +124,7 @@ async function archiveFixture(t) {
 
 test('宿主列表有子会话时返回该行并拒绝归档，宿主调用次数为零', async t => {
   const f = await archiveFixture(t);
-  f.children.push({id:'other-provider-child',labels:{'paseo.parent-agent-id':'agent-failed'}});
+  f.children.push({id:'other-provider-child',background:true,labels:{'paseo.parent-agent-id':'agent-failed'}});
   assert.deepEqual(await f.blockers(), {blockedIds:['terminal-failed']});
   assert.deepEqual(await f.archive(), {ok:false,code:'HAS_CHILD_SESSIONS'});
   assert.deepEqual(f.archived, []);
@@ -147,12 +147,40 @@ test('列表检查后和宿主读取期间变为非 failed 的目标均不能归
   assert.deepEqual(f.archived, []);
 });
 
-test('无子会话的 failed 只调用一次宿主归档，插件记录哈希相同', async t => {
+test('M1 只有已归档子会话的 failed 父会话可归档，插件记录哈希相同', async t => {
   const f = await archiveFixture(t);
+  f.children.push({id:'archived-child',archivedAt:f.startedAt});
   const before = f.hash();
+  assert.deepEqual(await f.blockers(), {blockedIds:[]});
   assert.deepEqual(await f.archive(), {ok:true});
   assert.deepEqual(f.archived, ['agent-failed']);
   assert.equal(f.hash(), before);
+});
+
+test('M1 会话列表隔离损坏记录、坏宿主持久化和单条刷新异常', async t => {
+  const {registerSessionsReadModel} = await load('server/sessions-read-model.ts');
+  const f = fixture(t);
+  fs.writeFileSync(path.join(f.root, 'managed/terminal-corrupt.json'), '{');
+  f.write('managed/terminal-invalid.json', {v:0});
+  f.write('managed/terminal-native.json', {...f.rows.failed, acpSessionId:'terminal-native', agentId:'bad-native'});
+  f.write('managed/terminal-refresh.json', {...f.rows.failed, acpSessionId:'terminal-refresh', agentId:'bad-refresh'});
+  const ref = f.context.paseo.agents.ref;
+  f.context.paseo.agents.ref = id => {
+    if (id === 'bad-native') return {refresh: async () => ({agent:{
+      id, provider:'terminal-claude', persistence:{sessionId:'plugin:{'},
+    }})};
+    if (id === 'bad-refresh') return {refresh: async () => {throw Error('refresh failed');}};
+    return ref(id);
+  };
+  registerSessionsReadModel(f.host, f.resolveRuntime);
+  const {callback} = f.handlers.get('sessions.list');
+  const before = f.hash();
+  assert.deepEqual((await callback({}, f.context)).items.map(item => item.id),
+    ['terminal-failed', 'terminal-leftover', 'terminal-running']);
+  assert.equal(f.hash(), before);
+  fs.renameSync(path.join(f.root, 'managed'), path.join(f.root, 'records'));
+  fs.symlinkSync(path.join(f.root, 'records'), path.join(f.root, 'managed'), 'junction');
+  assert.deepEqual(await callback({}, f.context), {code:'TYPE',message:'Invalid input'});
 });
 
 test('宿主列表读取失败时封闭错误，归档调用次数为零', async t => {

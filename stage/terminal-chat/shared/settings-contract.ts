@@ -4,14 +4,14 @@ import { z } from "zod";
 export const RUNTIME_SETTINGS_ID = "runtime";
 export const RUNTIME_SETTINGS_VERSION = 1;
 
-export const RUNTIME_SETTING_FIELDS = [
+export const RUNTIME_STATIC_SETTING_FIELDS = [
   "claudePath",
   "claudeMinVersion",
   "paseoInstallRoot",
   "hookPort",
   "hiddenTerminal",
-  "idleCloseTerminal",
 ] as const;
+export const RUNTIME_SETTING_FIELDS = [...RUNTIME_STATIC_SETTING_FIELDS, "idleCloseTerminal"] as const;
 
 export type RuntimeSettingField = (typeof RUNTIME_SETTING_FIELDS)[number];
 export type SettingsFormField = RuntimeSettingField | "settings";
@@ -85,13 +85,14 @@ export const SettingsFormIssueSchema = z.strictObject({
 });
 export type SettingsFormIssue = z.infer<typeof SettingsFormIssueSchema>;
 
+export const RUNTIME_UNAPPLIED_REASON = "需要通过部署工具重新应用。";
 export const RUNTIME_DIAGNOSTIC_HINTS = {
   "settings.storage.invalid": "保存的设置读不出来了，请点「恢复默认」后重新填写。",
   "settings.read.failed": "暂时读不到保存的设置，请点「刷新」重试。",
   "settings.ports.empty": "端口号不对，请填 1 到 65535 之间的数字，或者留空让它自动分配。",
   "settings.path.missing": "这个位置上找不到文件，请确认后重新保存，或点「自动查找」。",
   "settings.active.unknown": "暂时看不出设置有没有生效，请稍后点「刷新」。",
-  "settings.unapplied": "保存后，新开或重启终端时生效。",
+  "settings.unapplied": RUNTIME_UNAPPLIED_REASON,
   "settings.diagnostics.failed": "暂时读不到设置状态，请稍后点「刷新」。",
   "settings.probe.failed": "自动查找失败，请手动填写。",
 } as const;
@@ -172,7 +173,6 @@ export const ActiveRuntimeSettingsSchema = z.discriminatedUnion("status", [
 
 export type ActiveRuntimeSettings = z.input<typeof ActiveRuntimeSettingsSchema>;
 
-export const RUNTIME_UNAPPLIED_REASON = "保存后，新开或重启终端时生效。";
 
 export const RuntimeActiveSummarySchema = z.strictObject({
   status: z.enum(["applied", "unapplied", "unknown"]),
@@ -372,7 +372,10 @@ export type SettingsSaveOutcome =
   | { kind: "conflict"; message: string; requiresReload: true }
   | { kind: "invalid"; message: string; issues: SettingsFormIssue[] };
 
-export function describeSaveResult(result: SettingsWriteResult): SettingsSaveOutcome {
+export function describeSaveResult(
+  result: SettingsWriteResult,
+  message = "已保存到宿主配置。" + RUNTIME_UNAPPLIED_REASON,
+): SettingsSaveOutcome {
   if (result.status === "saved") {
     const parsed = safeParseRuntimeSettings(result.values);
     if (parsed.ok) {
@@ -380,7 +383,7 @@ export function describeSaveResult(result: SettingsWriteResult): SettingsSaveOut
         kind: "saved",
         revision: result.revision,
         values: parsed.values,
-        message: "已保存。新开或重启终端时生效。",
+        message,
       };
     }
     return {
@@ -418,7 +421,7 @@ export async function resetRuntimeSettings(
   revision: string,
 ): Promise<SettingsSaveOutcome> {
   try {
-    return describeSaveResult(await rpc.reset({ revision }));
+    return describeSaveResult(await rpc.reset({ revision }), "已清空宿主保存的自定义设置（当前仍沿用运行配置）。");
   } catch {
     return { kind: "invalid", message: SAVE_FAILED, issues: [] };
   }

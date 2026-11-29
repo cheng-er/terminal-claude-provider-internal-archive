@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFile, spawn} from 'node:child_process';
+import {ChildProcess, execFile, spawn} from 'node:child_process';
 import {once} from 'node:events';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -433,6 +433,125 @@ test('R4 lock busy reports completed and remaining selections and partial histor
   assert.equal(cleanupSchemas.apply.output.safeParse(result).success, true);
 });
 
+for (const [cause, code] of [['EBUSY', 'APPLY_FAILED'], ['EPERM', 'APPLY_FAILED'], ['EIO', 'APPLY_FAILED'],
+  ['DISPOSE_STATE_DRIFT', 'STATE_DRIFT'], ['DISPOSE_BACKUP_CORRUPT', 'BACKUP_FAILED'],
+  ['DISPOSE_RUN_PROCESS_ALIVE', 'RUN_PROCESS_ALIVE'], ['DISPOSE_LEASE_LOST', 'SERVICE_STATE_CHANGED']]) {
+  test('M1 已落盘动作在 ' + cause + ' 后仍进入清理和版本历史', SLOW, async t => {
+    const h = await mixedClone(t);
+    const trusted = activationFor(h);
+    const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+    const firstKind = cause === 'EIO' ? 'run-not-ended' : 'stale-intent-conflict';
+    const first = preview.groups.find(g => g.kind === firstKind).items[0];
+    const second = preview.groups.find(g => g.kind === 'clear-receipt-residue').items[0];
+    const failedFile = h.registry(second.actions[0].relativePath);
+    const readFile = fs.readFileSync;
+    let result;
+    try {
+      result = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+        reviewHash: preview.reviewHash, selectedKeys: [first.key, second.key], serviceRunning: false,
+        hooks: {afterWrite: ({index}) => {
+          if (index === 0 && cause === 'EIO') throw Object.assign(Error('after delete'), {code: cause});
+        }, beforeWrite: ({index}) => {
+          if (index !== 1) return;
+          if (cause === 'DISPOSE_STATE_DRIFT') {
+            fs.appendFileSync(failedFile, '\n');
+            return;
+          }
+          if (cause === 'EBUSY' || cause === 'EPERM') {
+            fs.readFileSync = (file, ...args) => {
+              if (file === failedFile) throw Object.assign(Error('file busy'), {code: cause});
+              return readFile(file, ...args);
+            };
+          }
+          throw Object.assign(Error('action failed'), {code: cause});
+        }}});
+    } finally {
+      fs.readFileSync = readFile;
+    }
+    assert.equal(result.ok, false);
+    assert.equal(result.code, code);
+    assert.deepEqual(result.cleanedKeys, [first.key]);
+    assert.deepEqual(result.remainingKeys, [second.key]);
+    const partial = path.join(path.dirname(result.backupPath), 'partial.json');
+    assert.deepEqual(readJson(partial).cleanedKeys, [first.key]);
+    const {readCleanupHistory} = await import('../../stage/terminal-chat/server/cleanup-history.mjs');
+    const {collectVersions} = await import('../../stage/terminal-chat/server/versions-read-model.mjs');
+    for (const hasPartial of [true, false]) {
+      if (!hasPartial) fs.unlinkSync(partial);
+      assert.deepEqual(readCleanupHistory(h.s.state, {registry: h.s.registry}).map(row => [row.status, row.cleanedCount]),
+        [['partial', 1]]);
+      assert.deepEqual(collectVersions(trusted).backups.value.map(row => [row.status, row.itemCount]), [['partial', 1]]);
+    }
+  });
+}
+
+test('M1 清理锁建锁写入失败时关闭句柄并删除残留，可立即重试', SLOW, async t => {
+  const h = await mixedClone(t);
+  const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+  const request = {registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, selectedKeys: [preview.groups[0].items[0].key], serviceRunning: false};
+  const lock = path.join(h.s.state, 'cleanup', 'cleanup.lock');
+  const writeFile = fs.writeFileSync;
+  let fd;
+  try {
+    fs.writeFileSync = (file, data, ...args) => {
+      if (typeof file === 'number' && typeof data === 'string' && data.includes('"tool":"plugin-cleanup"')) {
+        fd = file;
+        throw Object.assign(Error('write failed'), {code: 'ENOSPC'});
+      }
+      return writeFile(file, data, ...args);
+    };
+    assert.deepEqual(await disposeApplyOnline(request), {ok: false, code: 'APPLY_FAILED'});
+  } finally {
+    fs.writeFileSync = writeFile;
+  }
+  assert.equal(typeof fd, 'number');
+  assert.throws(() => fs.fstatSync(fd), {code: 'EBADF'});
+  assert.equal(fs.existsSync(lock), false);
+  assert.equal((await disposeApplyOnline(request)).ok, true);
+});
+
+test('M1 新鲜空锁和硬链接保留，过期的损坏及空清理锁可自动回收', SLOW, async t => {
+  const h = await mixedClone(t);
+  const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+  const request = {registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, serviceRunning: false};
+  const lock = path.join(h.s.state, 'cleanup', 'cleanup.lock');
+  fs.mkdirSync(path.dirname(lock), {recursive: true});
+  const [first, second] = keysOf(preview);
+  request.selectedKeys = [first];
+  fs.writeFileSync(lock, '');
+  assert.deepEqual(await disposeApplyOnline(request), {ok:false, code:'LOCK_BUSY'});
+  for (const [index, body] of ['', '{'].entries()) {
+    const current = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+    const old = new Date(Date.now() - 20000);
+    fs.writeFileSync(lock, body);
+    fs.utimesSync(lock, old, old);
+    const alias = lock + '.alias';
+    fs.linkSync(lock, alias);
+    request.reviewHash = current.reviewHash;
+    request.selectedKeys = [index === 0 ? first : second];
+    assert.deepEqual(await disposeApplyOnline(request), {ok:false, code:'LOCK_BUSY'});
+    fs.unlinkSync(alias);
+    const result = await disposeApplyOnline(request);
+    assert.equal(result.ok, true, JSON.stringify(result));
+  }
+});
+
+test('M1 在线清理锁换所有者后拒绝写入并保留替换锁', SLOW, async t => {
+  const h = await mixedClone(t);
+  startService(h);
+  const preview = await disposePreviewOnline({registry: h.s.registry, agentsRoot: h.agentsRoot});
+  const item = preview.groups.find(group => group.kind === 'stale-intent-conflict').items[0];
+  const lock = path.join(h.s.state, 'cleanup', 'cleanup.lock');
+  const result = await disposeApplyOnline({registry: h.s.registry, agentsRoot: h.agentsRoot, stateRoot: h.s.state,
+    reviewHash: preview.reviewHash, serviceRunning: true, selectedKeys: [item.key],
+    hooks: {beforeWrite: () => fs.writeFileSync(lock, JSON.stringify({...readJson(lock), token:'replaced'}))}});
+  assert.deepEqual(result, {ok:false, code:'SERVICE_STATE_CHANGED'});
+  assert.equal(readJson(lock).token, 'replaced');
+  assert.equal(fs.existsSync(h.registry(item.actions[0].relativePath)), true);
+});
+
 test('在线预览在后台运行中只放行 1-5 类，清理按勾选子集完成', SLOW, async t => {
   const h = await mixedClone(t);
   startService(h);
@@ -684,7 +803,7 @@ test('并发预览只启动一个 worker，刷新和清理后缓存立即失效'
   stopService(h);
   let spawns = 0;
   const handlers = handlersFor(h, {spawnWorker: input => { spawns++; return spawnCleanupWorker(input); }});
-  const [left, right] = await Promise.all([handlers.preview({refresh: true}), handlers.preview({refresh: true})]);
+  const [left, right] = await Promise.all([handlers.preview({}), handlers.preview({})]);
   assert.equal(spawns, 1);
   assert.equal(left.reviewHash, right.reviewHash);
   await handlers.preview({});
@@ -699,6 +818,46 @@ test('并发预览只启动一个 worker，刷新和清理后缓存立即失效'
   assert.equal(spawns, 4);
   await handlers.preview({});
   assert.equal(spawns, 5);
+});
+
+test('M1 apply、刷新、重置和上下文切换隔离在途预览', SLOW, async t => {
+  const h = await mixedClone(t);
+  const other = await mixedClone(t);
+  const first = activationFor(h), second = activationFor(other);
+  let trusted = first, clock = 0;
+  const requests = [];
+  const handlers = createCleanupHandlers({resolveRuntime: () => trusted, now: () => clock,
+    spawnWorker: input => input.op === 'apply' ? Promise.resolve({ok: false, code: 'APPLY_FAILED'}) :
+      new Promise(resolve => requests.push({input, reply: label => resolve({ok:true, preview:{reviewHash:label}})}))});
+  const seed = handlers.preview();
+  requests[0].reply('seed');
+  await seed;
+  clock = 20000;
+  const old = handlers.preview();
+  await handlers.apply({reviewHash:'seed', selectedKeys:[]});
+  const refreshed = handlers.preview({refresh:true});
+  assert.equal(requests.length, 3);
+  requests[2].reply('after-apply');
+  assert.equal((await refreshed).reviewHash, 'after-apply');
+  requests[1].reply('before-apply');
+  await old;
+  assert.equal((await handlers.preview()).reviewHash, 'after-apply');
+
+  const resetOld = handlers.preview({refresh:true});
+  handlers.reset();
+  const resetNew = handlers.preview();
+  const manual = handlers.preview({refresh:true});
+  trusted = second;
+  const otherContext = handlers.preview();
+  assert.equal(requests.length, 7);
+  assert.equal(requests[6].input.registry, second.registry);
+  requests[6].reply('other');
+  assert.equal((await otherContext).reviewHash, 'other');
+  requests[5].reply('manual');
+  requests[4].reply('reset');
+  requests[3].reply('before-reset');
+  await Promise.all([resetOld, resetNew, manual]);
+  assert.equal((await handlers.preview()).reviewHash, 'other');
 });
 
 test('worker 超时或崩溃时返回明确错误并清掉半途锁', SLOW, async t => {
@@ -741,6 +900,46 @@ process.once('message', message => {
   assert.equal(fs.existsSync(path.join(h.s.registry, 'coordinator.lock')), false);
   assert.equal(fs.existsSync(path.join(h.s.state, 'cleanup', 'cleanup.lock')), false);
 });
+
+for (const exitInTime of [true, false]) {
+  test('M1 超时 Worker ' + (exitInTime ? '确认退出后才清锁' : '无法确认退出时保留清理锁'), SLOW, async t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ui2b-worker-exit-'));
+    t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+    const workerPath = path.join(root, 'worker.mjs');
+    const lock = path.join(root, 'coordinator.lock');
+    fs.writeFileSync(workerPath, `
+import fs from 'node:fs';
+import path from 'node:path';
+process.once('message', ({registry}) => {
+  fs.writeFileSync(path.join(registry, 'coordinator.lock'), JSON.stringify({tool:'plugin-cleanup', pid:process.pid, token:'worker', startedAt:new Date().toISOString()}));
+  setInterval(() => {}, 1000);
+});
+`);
+    const kill = ChildProcess.prototype.kill;
+    let worker, lockWhileAlive, exited;
+    t.mock.method(ChildProcess.prototype, 'kill', function (...args) {
+      worker = this;
+      exited = once(this, 'exit');
+      if (exitInTime) setTimeout(() => {
+        lockWhileAlive = fs.existsSync(lock);
+        kill.apply(this, args);
+      }, 100);
+      return true;
+    });
+    try {
+      const reply = await spawnCleanupWorker({op:'preview', registry:root}, {workerPath, timeoutMs:600});
+      assert.ok(worker);
+      assert.deepEqual(reply, {ok:false, code:'WORKER_TIMEOUT'});
+      if (exitInTime) assert.equal(lockWhileAlive, true);
+      assert.equal(fs.existsSync(lock), !exitInTime);
+    } finally {
+      if (worker && worker.exitCode === null && worker.signalCode === null) {
+        kill.call(worker);
+        await exited;
+      }
+    }
+  });
+}
 
 test('agentsRoot 缺失或核验不过时预览和清理都不可用且不读不写', SLOW, async t => {
   const h = await mixedClone(t);
@@ -798,7 +997,7 @@ test('打包后的影子目录里 worker 不依赖工作区 deploy 完成预览�
   assert.equal(readJson(path.join(h.s.registry, 'runs', h.meta.rne.runId + '.json')).ended, true);
 });
 
-test('清理历史读取只接受严格 meta 和 done journal', async t => {
+test('M1 历史回退合并 run 和当前指针，区分相同 runId 的两条投递记录', async t => {
   const {readCleanupHistory} = await import('../../stage/terminal-chat/server/cleanup-history.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ui2b-history-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
@@ -814,12 +1013,29 @@ test('清理历史读取只接受严格 meta 和 done journal', async t => {
   const id2 = '20261124-010101-bbbbbbbb';
   const dir2 = make(id2, null);
   fs.writeFileSync(path.join(dir2, 'journal.json'), JSON.stringify({version: 1, reviewHash: 'b'.repeat(64), status: 'done', entries: []}));
-  fs.writeFileSync(path.join(dir2, 'backup', 'preview.json'), JSON.stringify({version: 1, reviewHash: 'b'.repeat(64), actions: [{class: 'RUN_NOT_ENDED', path: 'runs/x.json', id: 'x'}]}));
+  fs.writeFileSync(path.join(dir2, 'backup', 'preview.json'), JSON.stringify({version: 1, reviewHash: 'b'.repeat(64), actions: [
+    {class:'RUN_NOT_ENDED', action:'end-run', path:'runs/x.json', id:'x'},
+    {class:'RUN_NOT_ENDED', action:'end-run-current', path:'pty.json', id:'x', summary:{sameAs:'runs/x.json'}},
+    {class:'ORPHAN_DELIVERY_LEDGER', path:'delivery/x.json', id:'x'},
+    {class:'ORPHAN_DELIVERY_LEDGER', path:'delivery-replay/x.json', id:'x'},
+  ]}));
   const old = new Date('1970-01-01T00:00:00.000Z');
   fs.utimesSync(path.join(dir2, 'journal.json'), old, old);
   const id3 = '20261123-010101-cccccccc';
   make(id3, {v: 1, id: id3, completedAt: 50, cleanedCount: 1, actionCount: 1, reviewHash: 'c'.repeat(64), backupDir: 'C:/elsewhere', mode: 'online-stopped'});
   const history = readCleanupHistory(root);
   assert.deepEqual(history.map(entry => entry.id), [id1, id2]);
-  assert.deepEqual(history[1].cleanedCount, 1);
+  assert.deepEqual(history[1].cleanedCount, 3);
+});
+
+test('M1 仅可在状态页处理的阻塞项提供跳转', SLOW, async t => {
+  const h = await mixedClone(t);
+  startService(h);
+  for (const running of [true, false]) {
+    if (!running) stopService(h);
+    const preview = await disposePreviewOnline({registry:h.s.registry, agentsRoot:h.agentsRoot});
+    const flags = new Map(preview.blocked.map(item => [item.reason, item.canOpenSessions]));
+    assert.equal(flags.get('SESSION_RUNNING'), running);
+    assert.equal(flags.get('PROCESS_ALIVE_OR_UNCONFIRMED'), false);
+  }
 });

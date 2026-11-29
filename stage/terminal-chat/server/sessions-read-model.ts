@@ -49,7 +49,10 @@ export function matchesSessionAgent(agent: Agent, id: string, agentId: string) {
   const {sessionId, metadata} = agent.persistence;
   const native = metadata?.pluginProviderPersistence;
   if (native !== undefined && !matchesNativeSession(native, id)) return false;
-  if (sessionId?.startsWith('plugin:')) return matchesNativeSession(JSON.parse(sessionId.slice(7)), id);
+  if (sessionId?.startsWith('plugin:')) {
+    try { return matchesNativeSession(JSON.parse(sessionId.slice(7)), id); }
+    catch { return false; }
+  }
   return sessionId === id || (!sessionId && native !== undefined);
 }
 
@@ -127,26 +130,30 @@ async function collectSessions(registry: string, agents: Agents) {
   for (const name of fs.readdirSync(directory).sort()) {
     if (!name.endsWith('.json')) continue;
     const id = name.slice(0, -5);
-    const row = readManagedSession(registry, id);
-    if (!row) continue;
-    const agent = (await agents.ref(row.agentId).refresh())?.agent ?? null;
-    if (agent && (!matchesSessionAgent(agent, id, row.agentId) || agent.archivedAt != null)) continue;
-    let state: SessionItem['state'];
-    if (!agent) state = 'leftover';
-    else if (row.state === 'start-failed') state = 'failed';
-    else if (running && ['starting', 'running'].includes(row.state) && liveRegistration(registry, row)) state = 'running';
-    else continue;
-    const startedAt = typeof row.startedAt === 'string' ? Date.parse(row.startedAt) : NaN;
-    const activity = agent as {lastActivityAt?: unknown; updatedAt?: unknown} | null;
-    items.push({
-      id, state, startedAt:Number.isFinite(startedAt) && startedAt >= 0 ? startedAt : null,
-      title:agent ? textField(agent.title) ?? textField(row.title) : null,
-      cwd:textField(agent?.cwd) ?? textField(row.cwd),
-      agentRef:state === 'running' && agent ? {agentId:agent.id} : null,
-      lastActivityAt:timeField(activity?.lastActivityAt, activity?.updatedAt, row.updatedAt),
-      terminalVisible:state === 'running' ? visibleTerminal(registry, row) : null,
-      failureHint:state === 'failed' ? SESSION_FAILURE_HINTS[0] : state === 'leftover' ? SESSION_FAILURE_HINTS[1] : null,
-    });
+    try {
+      const row = readManagedSession(registry, id);
+      if (!row) continue;
+      const agent = (await agents.ref(row.agentId).refresh())?.agent ?? null;
+      if (agent && (!matchesSessionAgent(agent, id, row.agentId) || agent.archivedAt != null)) continue;
+      let state: SessionItem['state'];
+      if (!agent) state = 'leftover';
+      else if (row.state === 'start-failed') state = 'failed';
+      else if (running && ['starting', 'running'].includes(row.state) && liveRegistration(registry, row)) state = 'running';
+      else continue;
+      const startedAt = typeof row.startedAt === 'string' ? Date.parse(row.startedAt) : NaN;
+      const activity = agent as {lastActivityAt?: unknown; updatedAt?: unknown} | null;
+      items.push({
+        id, state, startedAt:Number.isFinite(startedAt) && startedAt >= 0 ? startedAt : null,
+        title:agent ? textField(agent.title) ?? textField(row.title) : null,
+        cwd:textField(agent?.cwd) ?? textField(row.cwd),
+        agentRef:state === 'running' && agent ? {agentId:agent.id} : null,
+        lastActivityAt:timeField(activity?.lastActivityAt, activity?.updatedAt, row.updatedAt),
+        terminalVisible:state === 'running' ? visibleTerminal(registry, row) : null,
+        failureHint:state === 'failed' ? SESSION_FAILURE_HINTS[0] : state === 'leftover' ? SESSION_FAILURE_HINTS[1] : null,
+      });
+    } catch {
+      continue;
+    }
   }
   return {items, checkedAt};
 }

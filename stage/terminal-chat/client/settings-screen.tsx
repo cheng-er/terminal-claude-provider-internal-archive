@@ -7,6 +7,8 @@ import {
   EMPTY_RUNTIME_SETTINGS,
   RUNTIME_DIAGNOSTIC_SEVERITY,
   RUNTIME_SETTING_LABELS,
+  RUNTIME_STATIC_SETTING_FIELDS,
+  RUNTIME_UNAPPLIED_REASON,
   candidateStatusMessage,
   resetRuntimeSettings,
   runtimeCandidatesRpc,
@@ -177,7 +179,7 @@ export default function SettingsScreen({theme, layout}: ScreenProps) {
     return issues.find(issue => issue.field === field)?.message ?? null;
   }
 
-  async function finish(outcome: SettingsSaveOutcome, successText: string) {
+  async function finish(outcome: SettingsSaveOutcome, successText = outcome.message) {
     if (outcome.kind === "saved") {
       adopt(outcome.values, outcome.revision);
       setIssues([]);
@@ -200,9 +202,9 @@ export default function SettingsScreen({theme, layout}: ScreenProps) {
     setBusy(true);
     try {
       const outcome = await saveRuntimeSettings({write}, draft, revision);
-      const liveOnly = (Object.keys(EMPTY_RUNTIME_SETTINGS) as Array<keyof RuntimeSettingsInput>)
-        .every(key => key === "idleCloseTerminal" || (draft[key] ?? null) === (saved[key] ?? null));
-      await finish(outcome, liveOnly ? "已保存，马上生效。" : "已保存。新开或重启终端时生效。");
+      const liveOnly = outcome.kind === "saved" && RUNTIME_STATIC_SETTING_FIELDS
+        .every(key => outcome.values[key] === (saved[key] ?? null));
+      await finish(outcome, liveOnly ? "已保存，马上生效。" : outcome.message);
     } finally {
       setBusy(false);
     }
@@ -212,7 +214,7 @@ export default function SettingsScreen({theme, layout}: ScreenProps) {
     if (revision === null || stale) return;
     setBusy(true);
     try {
-      await finish(await resetRuntimeSettings({reset}, revision), "已恢复默认设置。");
+      await finish(await resetRuntimeSettings({reset}, revision));
     } finally {
       setBusy(false);
     }
@@ -281,8 +283,9 @@ export default function SettingsScreen({theme, layout}: ScreenProps) {
 
   let status;
   if (dirty) status = <Pill tokens={tokens} tone="info" label="有未保存的修改"/>;
-  else if (active?.status === "applied") status = <Pill tokens={tokens} tone="success" label="当前设置已生效"/>;
-  else if (active?.status === "unapplied") status = <Pill tokens={tokens} tone="warning" label="新开或重启终端时生效"/>;
+  else if (active?.status === "applied") status = <Pill tokens={tokens} tone="success"
+    label={RUNTIME_STATIC_SETTING_FIELDS.every(field => saved[field] == null) ? "无自定义运行设置，沿用运行配置" : "当前设置已生效"}/>;
+  else if (active?.status === "unapplied") status = <Pill tokens={tokens} tone="warning" label="待通过部署工具应用"/>;
   else if (diagnostics) status = <Pill tokens={tokens} tone="neutral" label="看不出是否已生效"/>;
 
   const problemNotices = problems.length || diagnosticsFailed ? <View style={{gap: 8}}>
@@ -312,7 +315,7 @@ export default function SettingsScreen({theme, layout}: ScreenProps) {
     </Notice> : null}
     <Section title="基础设置" trailing={status}>
       {wrap(<>
-        {toggle("hiddenTerminal", RUNTIME_SETTING_LABELS.hiddenTerminal, "关闭后可在工作区看到实际 Claude 终端窗口；新开或重启终端时生效", hidden)}
+        {toggle("hiddenTerminal", RUNTIME_SETTING_LABELS.hiddenTerminal, "应用后，关闭此项可在工作区看到 Claude 终端窗口。", hidden)}
         {toggle("idleCloseTerminal", RUNTIME_SETTING_LABELS.idleCloseTerminal, "关闭时空闲仅断开连接、保留后台 Claude 终端，发消息自动接回", draft.idleCloseTerminal === true)}
         {input("claudePath", claudeInput)}
         <View style={{flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingBottom: 14, paddingTop: 2}}>
@@ -345,7 +348,7 @@ export default function SettingsScreen({theme, layout}: ScreenProps) {
       </View> : null}
     </Card>
     {problemNotices}
-    {changed.length && !dirty ? <Notice tokens={tokens} tone="warning" title="有改动还没生效" detail={changed.join("、") + "：保存后，新开或重启终端时生效。"}/> : null}
+    {changed.length && !dirty ? <Notice tokens={tokens} tone="warning" title="有改动还没生效" detail={changed.join("、") + "。" + RUNTIME_UNAPPLIED_REASON}/> : null}
     <View style={{flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8}}>
       <Button tokens={tokens} variant="primary" label="保存" icon="Check" busy={busy && !finding} disabled={stale || revision === null || !dirty} onPress={() => void handleSave()}/>
       <Button tokens={tokens} label="恢复默认" icon="RotateCcw" disabled={busy || stale || revision === null} onPress={() => void handleReset()}/>

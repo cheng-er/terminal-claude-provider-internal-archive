@@ -26,9 +26,11 @@ export const CLEANUP_TITLES: Record<Group["kind"], string> = {
 export function blockedText(item: CleanupBlocked) {
   const name = item.sessionTitle === null ? "有一个会话" : `「${item.sessionTitle}」`;
   switch (item.reason) {
-    case "SESSION_RUNNING": return `${name}还在运行，先在「状态与会话」里关掉它。`;
+    case "SESSION_RUNNING": return item.canOpenSessions
+      ? `${name}还在运行，先在「状态与会话」里关掉它。`
+      : `${name}仍有运行记录。请确认对应终端已经关闭，然后重新检查。`;
     case "SESSION_START_FAILED": return `${name}上次没能启动，先在「状态与会话」里归档它。`;
-    case "PROCESS_ALIVE_OR_UNCONFIRMED": return "有一个会话可能还在运行，先在「状态与会话」里检查并关掉它。";
+    case "PROCESS_ALIVE_OR_UNCONFIRMED": return "暂时无法确认旧终端进程已经退出。请核查对应的终端进程，确认退出后重新检查。";
     case "DELIVERY_UNCONFIRMED": return "有消息还没确认是否送到，先去原会话确认后再处理。";
     case "SERVICE_RUNNING_GLOBAL_LEDGER": return "后台服务还在运行，等会话都关掉、后台停下来后再清理。";
     case "LEGACY_TAKEOVER_PENDING": return "有一个旧终端的切换还没完成，暂时不能清理。";
@@ -37,11 +39,17 @@ export function blockedText(item: CleanupBlocked) {
 }
 
 export function applyMessage(result: unknown): Omit<Outcome, "skipped"> & {skipped?: CleanupBlocked[]} {
-  const value = result as {ok?: boolean; code?: string; cleanedCount?: number; skipped?: CleanupBlocked[]; cleanedKeys?: string[]; remainingKeys?: string[]};
+  const value = result as {ok?: boolean; code?: string; cleanedCount?: number; skipped?: CleanupBlocked[]; cleanedKeys?: string[]; remainingKeys?: string[]; backupPath?: string};
   if (value?.ok === true) {
     const skipped = value.skipped ?? [];
     const count = skipped.reduce((sum, item) => sum + item.count, 0);
     return {tone: "success", text: `已清理 ${value.cleanedCount} 项，备份在下面的清理记录里。${count ? `这次跳过了 ${count} 条：` : ""}`, skipped};
+  }
+  if (value?.code !== "LOCK_BUSY" && value?.cleanedKeys?.length) {
+    return {tone: "warning", text: `已清理 ${value.cleanedKeys.length} 项并生成备份（见下方清理记录），其余 ${value.remainingKeys?.length ?? 0} 项因出错未完成。`};
+  }
+  if (value?.backupPath && value.remainingKeys?.length && !value.cleanedKeys?.length) {
+    return {tone: "warning", text: "部分操作已写入并生成备份（见下方清理记录），请重新检查后再处理。"};
   }
   switch (value?.code) {
     case "SELECTION_INVALID": return {tone: "warning", text: "选中的记录少了要一起清的另一项，请把同一组一起勾上再清理。"};
