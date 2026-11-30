@@ -294,6 +294,51 @@ test('cross-process stream rotation recovers a dead lock and preserves the commi
  assert.ok(names(path.dirname(file)).every(name=>!name.includes('.write.lock')));
 });
 
+async function stressStreamWriters(directory,paddingBytes){
+ fs.mkdirSync(directory,{recursive:true});
+ const workers=[0,1,2,3],perWorker=150;
+ const streamingModule=new URL('../../stage/terminal-chat/streaming.mjs',import.meta.url).href;
+ const writer=`
+  import fs from 'node:fs';
+  import path from 'node:path';
+  import {setTimeout as delay} from 'node:timers/promises';
+  import {appendStream} from ${JSON.stringify(streamingModule)};
+  const [directory,worker]=process.argv.slice(1),workers=${JSON.stringify(workers)};
+  const ready=id=>path.join(directory,'ready-'+id);
+  fs.writeFileSync(ready(worker),'');
+  const deadline=performance.now()+12000;
+  while(!workers.every(id=>fs.existsSync(ready(id)))){
+   if(performance.now()>=deadline)throw Error('Concurrent writers did not reach the start barrier');
+   await delay(10);
+  }
+  const delta='x'.repeat(${paddingBytes});
+  for(let seq=0;seq<${perWorker};seq++){
+   const hook_event_name=seq===${perWorker-1}?'Stop':'MessageDisplay';
+   await appendStream(directory,${JSON.stringify(terminalId)},${JSON.stringify(runId)},{worker:Number(worker),seq,hook_event_name,delta});
+  }
+ `;
+ const outcomes=await Promise.allSettled(workers.map(id=>child(writer,directory,String(id))));
+ const failures=outcomes.filter(result=>result.status==='rejected');
+ assert.equal(failures.length,0,failures.map(result=>String(result.reason)).join('\n'));
+ const file=streamFile(directory,terminalId,runId),rotated=file+'.1';
+ assert.equal(fs.existsSync(rotated),paddingBytes>0);
+ const events=(paddingBytes?[rotated,file]:[file]).flatMap(source=>fs.readFileSync(source,'utf8').trimEnd().split('\n').map(JSON.parse));
+ assert.equal(events.length,600);
+ assert.deepEqual(new Set(events.map(e=>e.worker+':'+e.seq)),new Set(workers.flatMap(id=>Array.from({length:perWorker},(_,seq)=>id+':'+seq))));
+ const stops=events.filter(e=>e.hook_event_name==='Stop');
+ assert.deepEqual(stops.map(e=>e.worker).sort(),workers);
+ assert.ok(stops.every(e=>e.seq===perWorker-1));
+}
+
+test('Windows four-process stream appends preserve all 600 rows and four Stops in three rounds without rotation',{skip:process.platform!=='win32'},async t=>{
+ const root=temp(t);
+ for(let round=0;round<3;round++)await stressStreamWriters(path.join(root,String(round)),0);
+});
+
+test('Windows four-process stream appends preserve all 600 rows and four Stops across rotation',{skip:process.platform!=='win32'},async t=>{
+ await stressStreamWriters(temp(t),12*1024);
+});
+
 test('appendStream recovers stale empty and corrupt write locks and releases only its own lock',async t=>{
  const directory=temp(t),file=streamFile(directory,terminalId,runId),lock=file+'.write.lock';
  fs.mkdirSync(path.dirname(file));
@@ -314,6 +359,14 @@ test('appendStream recovers stale empty and corrupt write locks and releases onl
  assert.deepEqual(JSON.parse(fs.readFileSync(lock,'utf8')),replacement);
  const turns=fs.readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line).turn_id);
  assert.deepEqual(turns,['empty','corrupt','replacement']);
+
+ const errorFile=streamFile(directory,terminalId,'failed-write'),unlink=fs.unlinkSync;
+ const writeError=Object.assign(Error('fixture stream write failed'),{code:'ENOSPC'});
+ const cleanupError=Object.assign(Error('fixture lock cleanup failed'),{code:'EIO'});
+ fs.appendFileSync=(target,...args)=>{if(target===errorFile)throw writeError;return append(target,...args);};
+ fs.unlinkSync=target=>{if(target===errorFile+'.write.lock')throw cleanupError;return unlink(target);};
+ try{await assert.rejects(appendStream(directory,terminalId,'failed-write',row('Stop')),error=>error===writeError);}
+ finally{fs.appendFileSync=append;fs.unlinkSync=unlink;}
 });
 
 test('stream offset remains physical through short reads, an invalid UTF-8 byte and a half line',async t=>{

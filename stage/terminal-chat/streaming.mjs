@@ -1,6 +1,15 @@
 import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
 export const streamMaxBytes=5*1024*1024;
 export function streamFile(directory,terminalId,runId){return path.join(directory,'streams',terminalId+(runId?'.'+runId:'')+'.ndjson');}
+const windowsStreamContention=new Set(['EPERM','EACCES','EBUSY']);
+const streamContention=error=>process.platform==='win32'&&windowsStreamContention.has(error.code);
+const streamBackoff=()=>new Promise(resolve=>setTimeout(resolve,10));
+async function retryStreamContention(work){
+ for(let attempt=0;;attempt++){
+  try{return work();}
+  catch(error){if(!streamContention(error)||attempt>=8)throw error;await streamBackoff();}
+ }
+}
 function unlinkStreamLock(file){
  try{fs.unlinkSync(file);}catch(error){if(error.code!=='ENOENT')throw error;}
 }
@@ -22,37 +31,42 @@ function streamOwnerDead(owner){
  try{process.kill(owner.pid,0);}catch(error){if(error.code==='ESRCH')return true;if(error.code!=='EPERM')throw error;}
  return false;
 }
-function claimStreamLock(lock,ticket,base,token){
- try{fs.linkSync(ticket,lock);return true;}catch(error){if(error.code!=='EEXIST')throw error;}
- const owner=streamLockOwner(lock),stale=owner?undefined:staleStreamLock(lock);
- if(stale||streamOwnerDead(owner)){
-  const recovery=base+(stale?'.reap-corrupt-'+stale:'.reap-'+owner.token);
-  if(claimStreamLock(recovery,ticket,base,token)){
-   try{
-    const current=streamLockOwner(lock);
-    if(owner?current?.token===owner.token:!current&&staleStreamLock(lock)===stale)unlinkStreamLock(lock);
-   }finally{releaseStreamLock(recovery,token);}
+async function claimStreamLock(lock,ticket,base,token){
+ try{
+  try{fs.linkSync(ticket,lock);return true;}catch(error){if(error.code!=='EEXIST')throw error;}
+  const owner=streamLockOwner(lock),stale=owner?undefined:staleStreamLock(lock);
+  if(stale||streamOwnerDead(owner)){
+   const recovery=base+(stale?'.reap-corrupt-'+stale:'.reap-'+owner.token);
+   if(await claimStreamLock(recovery,ticket,base,token)){
+    try{
+     const current=streamLockOwner(lock);
+     if(owner?current?.token===owner.token:!current&&staleStreamLock(lock)===stale)unlinkStreamLock(lock);
+    }finally{await retryStreamContention(()=>releaseStreamLock(recovery,token));}
+   }
   }
- }
+ }catch(error){if(!streamContention(error))throw error;}
  return false;
 }
 export async function appendStream(directory,terminalId,runId,row){
  const file=streamFile(directory,terminalId,runId),lock=file+'.write.lock';
  const token=randomUUID(),ticket=lock+'.'+token,deadline=performance.now()+12000;
  await fs.promises.mkdir(path.dirname(file),{recursive:true});
- let acquired=false;
+ let acquired=false,failed=false;
  try{
   fs.writeFileSync(ticket,JSON.stringify({pid:process.pid,token}),{flag:'wx'});
-  while(!(acquired=claimStreamLock(lock,ticket,lock,token))){
+  while(!(acquired=await claimStreamLock(lock,ticket,lock,token))){
    if(performance.now()>=deadline)throw Error('Stream write lock busy');
-   await new Promise(resolve=>setTimeout(resolve,10));
+   await streamBackoff();
   }
-  unlinkStreamLock(ticket);
-  const stat=fs.statSync(file,{throwIfNoEntry:false});
-  if(stat?.size>streamMaxBytes)fs.renameSync(file,file+'.1');
+  const stat=await retryStreamContention(()=>fs.statSync(file,{throwIfNoEntry:false}));
+  if(stat?.size>streamMaxBytes)await retryStreamContention(()=>fs.renameSync(file,file+'.1'));
   fs.appendFileSync(file,JSON.stringify(row)+'\n');
- }finally{
-  try{if(acquired)releaseStreamLock(lock,token);}finally{unlinkStreamLock(ticket);}
+ }catch(error){failed=true;throw error;}
+ finally{
+  let cleanupError;
+  if(acquired)try{await retryStreamContention(()=>releaseStreamLock(lock,token));}catch(error){cleanupError=error;}
+  try{await retryStreamContention(()=>unlinkStreamLock(ticket));}catch(error){cleanupError??=error;}
+  if(cleanupError&&!failed)throw cleanupError;
  }
 }
 function readStream(file,read){
