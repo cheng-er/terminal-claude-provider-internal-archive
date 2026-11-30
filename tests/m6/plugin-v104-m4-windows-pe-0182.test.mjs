@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import {createRequire, registerHooks} from 'node:module';
@@ -30,7 +31,7 @@ const hostSettingsMod = await import(pathToFileURL(path.join(stageDir, 'server/h
 const adminContractMod = await import(pathToFileURL(path.join(stageDir, 'shared/admin-contract.ts')).href);
 hooks.deregister();
 
-const {assertNoReparsePoint} = trustedPathMod;
+const {assertNoReparsePoint, checkAttributes} = trustedPathMod;
 const {MODEL_MANIFEST_ENTRY, readAsarFile, loadInstalledClaudeManifest} = managedContractMod;
 const {candidateVersion, collectOverview, productVersionFromVersionInfo, readPaseoInstallVersion} = adminReadingsMod;
 const {registerHostSettings} = hostSettingsMod;
@@ -195,6 +196,65 @@ test('M4-1 trusted-path: single transient change retries and succeeds; persisten
     assert.ok(lstatSpy.mock.callCount() > 0, 'defaultStat must call lstatSync');
     assert.equal(statSpy.mock.callCount(), 0, 'defaultStat must not call statSync');
   }
+});
+
+test('M4-1b trusted-path: sibling write in ancestor dir during check passes without false positive, while replacing ancestor with Junction fails closed', {skip: process.platform !== 'win32'}, t => {
+  const root = tempRoot(t, 'm4-tp-anc-');
+  const ancestor = path.join(root, 'ancestor');
+  const leaf = path.join(ancestor, 'leaf');
+  const cfg = path.join(leaf, 'cfg.json');
+  fs.mkdirSync(leaf, {recursive: true});
+  fs.writeFileSync(cfg, '{}');
+
+  const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const realPsCheck = resolved => {
+    const res = spawnSync(ps, ['-NoLogo', '-NonInteractive', '-NoProfile', '-Command', checkAttributes], {
+      input: resolved, stdio: ['pipe', 'ignore', 'ignore'], timeout: 10000, windowsHide: true,
+    });
+    if (res.status !== 0) throw Error('TRUSTED_ROOTS_LINK');
+  };
+
+  const siblingStore = new Map();
+  let siblingChecks = 0;
+  const siblingFile = path.join(ancestor, 'sibling.tmp');
+  const beforeAnc = fs.lstatSync(ancestor, {bigint: true});
+  assertNoReparsePoint(cfg, {
+    store: siblingStore,
+    check: resolved => {
+      siblingChecks++;
+      realPsCheck(resolved);
+      fs.writeFileSync(siblingFile, 'mutated');
+    },
+  });
+  const afterAnc = fs.lstatSync(ancestor, {bigint: true});
+  assert.notEqual(afterAnc.mtimeNs, beforeAnc.mtimeNs);
+  assert.equal(siblingChecks, 1);
+  assert.ok(siblingStore.size > 0);
+  assertNoReparsePoint(cfg, {store: siblingStore, check: () => { siblingChecks++; }});
+  assert.equal(siblingChecks, 1);
+
+  const swapTarget = path.join(root, 'swap-target');
+  const victim = path.join(root, 'victim');
+  const victimLeaf = path.join(victim, 'leaf');
+  const victimCfg = path.join(victimLeaf, 'cfg.json');
+  fs.mkdirSync(path.join(swapTarget, 'leaf'), {recursive: true});
+  fs.writeFileSync(path.join(swapTarget, 'leaf', 'cfg.json'), '{}');
+  fs.mkdirSync(victimLeaf, {recursive: true});
+  fs.writeFileSync(victimCfg, '{}');
+
+  const victimStore = new Map();
+  let junctionChecks = 0;
+  assert.throws(() => assertNoReparsePoint(victimCfg, {
+    store: victimStore,
+    check: resolved => {
+      junctionChecks++;
+      realPsCheck(resolved);
+      fs.rmSync(victim, {recursive: true, force: true});
+      fs.symlinkSync(swapTarget, victim, 'junction');
+    },
+  }), /TRUSTED_ROOTS_LINK/);
+  assert.equal(junctionChecks, 1);
+  assert.equal(victimStore.size, 0);
 });
 
 test('M4-2 managed-contract: readAsarFile handles short reads, rejects premature EOF, enforces FD/noAsar guard, and forwards execPath/env', t => {
