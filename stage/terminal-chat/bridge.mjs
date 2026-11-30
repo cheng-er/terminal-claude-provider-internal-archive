@@ -1029,7 +1029,7 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
   if(!imageBlocks.length&&!parts.some(part=>cleanPromptBody(parseMessage(part).body).trim())){replySteer(false,'没有可插入的消息内容');return;}
   const existing=ctx.delivery.findEntry?.(p.clientMessageId);
   if(existing){
-   if(ctx.activity.active.entries.includes(existing.id)&&['queued','writing','verifying','delivered'].includes(existing.state)){replySteer(true,'');return;}
+   if(ctx.activity.active.entries.includes(existing.id)&&existing.state!=='expired'){replySteer(true,'');return;}
    replySteer(false,'消息编号已使用，无法重复插入');return;
   }
   if(typeof ctx.delivery.inspect==='function'){
@@ -1071,7 +1071,7 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
   let entries;
   try{entries=ctx.delivery.enqueue({prompt:p.prompt.filter(b=>b.type!=='image'),messageId:p.clientMessageId,attachmentPaths},ctx.activity.active.id);}
   catch(error){log('delivery-enqueue-error',{error:String(error)});replySteer(false,'无法保存消息队列，消息未入队');return;}
-  const rejected=entries.find(entry=>entry.state!=='queued');
+  const rejected=entries.find(entry=>entry.state==='expired'||entry.state!=='queued'&&!ctx.activity.active?.entries.includes(entry.id));
   if(!entries.length||rejected){replySteer(false,rejected?.reason||'消息未入队');return;}
   if(entries.some(entry=>entry.attachmentPaths===attachmentPaths))unsentImages=null;
   replySteer(true,'');
@@ -1220,9 +1220,9 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
      let entries;
      try{entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);}
      catch(error){log('delivery-enqueue-error',{error:String(error)});failPrompt(ctx,m.id,'无法保存消息队列，消息未入队');return;}
-     const rejected=entries.find(entry=>entry.state!==undefined&&entry.state!=='queued');
+     const rejected=entries.find(entry=>entry.state==='expired');
      if(rejected){failPrompt(ctx,m.id,rejected.reason||'消息未入队');return;}
-     if(entries.some(entry=>entry.attachmentPaths===attachmentPaths))unsentImages=null;
+     if(entries.some(entry=>entry.state==='queued'&&entry.attachmentPaths===attachmentPaths))unsentImages=null;
      const turnId=typeof p.turnId==='string'&&p.turnId?p.turnId:(typeof p.messageId==='string'&&p.messageId?'acp:'+p.messageId:String(m.id));
      ctx.activity.open(m.id,entries,turnId);holdAnswer(ctx,m);
     }

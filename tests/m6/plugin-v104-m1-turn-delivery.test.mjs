@@ -89,8 +89,8 @@ function bridgeFixture(t){
   await handlers.handleSteer(ctx,{sessionId:sid,expectedTurnId:'turn',clientMessageId:id,prompt},0);
   return frames.at(-1).params;
  };
- const prompt=async(id,promptBlocks)=>{
-  const params={sessionId:sid,messageId:id,prompt:promptBlocks};
+ const prompt=async(messageId,promptBlocks,id=messageId)=>{
+  const params={sessionId:sid,messageId,prompt:promptBlocks};
   await handlers.handleSessionRequest(ctx,{method:'session/prompt',id,params},params,0,()=>{});
  };
  return {...f,ctx,steer,prompt,handlers,errors,results,frames,files:()=>names(path.join(directory,'attachments',agentId)),
@@ -115,6 +115,8 @@ test('Steer enforces the bang prefix, source limit, conversation limit and exist
  const config=path.join(f.directory,'terminal-chat-runtime.json');
  fs.writeFileSync(config,JSON.stringify({sourceLimit:1,conversationLimit:10}));
  assert.equal((await f.steer('peer-1',[text(auto('peer-1'))])).accepted,true);
+ await f.queue.step();f.setTime(1100);await f.queue.step();
+ assert.equal(f.queue.findEntry('peer-1').state,'unverified');
  assert.equal((await f.steer('peer-1',[text(auto('peer-1'))])).accepted,true);
  for(const [id,source] of [['source-limit','peer'],['paused','other']]){
   const result=await f.steer(id,[text(auto(id,source)),png]);
@@ -126,6 +128,31 @@ test('Steer enforces the bang prefix, source limit, conversation limit and exist
  const result=await f.steer('conversation-limit',[text(auto('conversation-limit','different')),png]);
  assert.equal(result.accepted,false);assert.equal(result.reason,'频率保护');assert.deepEqual(f.files(),[]);
  assert.deepEqual(f.queue.state.entries.map(e=>e.id),['peer-1','reset','initial-conversation']);
+});
+
+test('Prompt retry reattaches writing and delivered entries without pasting a second time',async t=>{
+ const f=bridgeFixture(t),messageId='retry',body='send exactly once';
+ const pasted=Promise.withResolvers(),resume=Promise.withResolvers();
+ f.queue.pause=()=>{pasted.resolve();return resume.promise;};
+ await f.prompt(messageId,[text(body)],'original');
+ const original=f.queue.findEntry(messageId),step=f.queue.step();
+ const retry=async state=>{
+  assert.equal(original.state,state);
+  await f.prompt(messageId,[text(body)],state);
+  assert.deepEqual(f.errors,[]);
+  assert.equal(f.ctx.activity.active.id,state);
+  assert.deepEqual(f.ctx.activity.active.entries,[messageId]);
+  assert.equal(f.queue.state.entries.length,1);
+  assert.equal(f.queue.findEntry(messageId),original);
+ };
+ try{
+  await Promise.race([pasted.promise,step.then(()=>assert.fail('Original prompt did not reach its write delay'))]);
+  await retry('writing');
+ }finally{resume.resolve();await step;}
+ assert.equal(f.accept(user('receipt-retry',body,1001)),original);
+ await retry('delivered');
+ await f.queue.step();
+ assert.deepEqual(f.writes,['\x1b[200~'+body+'\x1b[201~','\r']);
 });
 
 test('Steer rejects an entire batch if a later block is limited',async t=>{
@@ -265,6 +292,28 @@ test('cross-process stream rotation recovers a dead lock and preserves the commi
  const submissions=fs.readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line).turn_id);
  assert.deepEqual(submissions.sort(),['a','b']);
  assert.ok(names(path.dirname(file)).every(name=>!name.includes('.write.lock')));
+});
+
+test('appendStream recovers stale empty and corrupt write locks and releases only its own lock',async t=>{
+ const directory=temp(t),file=streamFile(directory,terminalId,runId),lock=file+'.write.lock';
+ fs.mkdirSync(path.dirname(file));
+ for(const [turn,content] of [['empty',''],['corrupt','{"pid":']]){
+  fs.writeFileSync(lock,content);
+  const expired=new Date(Date.now()-20000);
+  fs.utimesSync(lock,expired,expired);
+  await appendStream(directory,terminalId,runId,row('Stop',{turn_id:turn}));
+  assert.ok(names(path.dirname(file)).every(name=>!name.includes('.write.lock')));
+ }
+ const append=fs.appendFileSync,replacement={pid:process.pid,token:randomUUID()};
+ fs.appendFileSync=(target,...args)=>{
+  append(target,...args);
+  if(target===file){fs.unlinkSync(lock);fs.writeFileSync(lock,JSON.stringify(replacement));}
+ };
+ try{await appendStream(directory,terminalId,runId,row('Stop',{turn_id:'replacement'}));}
+ finally{fs.appendFileSync=append;}
+ assert.deepEqual(JSON.parse(fs.readFileSync(lock,'utf8')),replacement);
+ const turns=fs.readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line).turn_id);
+ assert.deepEqual(turns,['empty','corrupt','replacement']);
 });
 
 test('stream offset remains physical through short reads, an invalid UTF-8 byte and a half line',async t=>{

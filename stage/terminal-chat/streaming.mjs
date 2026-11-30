@@ -5,21 +5,33 @@ function unlinkStreamLock(file){
  try{fs.unlinkSync(file);}catch(error){if(error.code!=='ENOENT')throw error;}
 }
 function streamLockOwner(file){
- try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
+ try{
+  const owner=JSON.parse(fs.readFileSync(file,'utf8'));
+  if(Number.isInteger(owner?.pid)&&owner.pid>0&&typeof owner.token==='string'&&/^[a-zA-Z0-9_-]+$/.test(owner.token))return owner;
+ }catch(error){if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))throw error;}
+}
+function staleStreamLock(file){
+ const stat=fs.statSync(file,{bigint:true,throwIfNoEntry:false});
+ if(stat?.isFile()&&Date.now()-Number(stat.mtimeNs/1000000n)>15000)return [stat.dev,stat.ino,stat.birthtimeNs,stat.mtimeNs,stat.size].join('-');
+}
+function releaseStreamLock(file,token){
+ if(streamLockOwner(file)?.token===token)unlinkStreamLock(file);
 }
 function streamOwnerDead(owner){
- if(!Number.isInteger(owner?.pid)||owner.pid<1||!(/^[a-zA-Z0-9_-]+$/).test(owner.token??''))return false;
+ if(!owner)return false;
  try{process.kill(owner.pid,0);}catch(error){if(error.code==='ESRCH')return true;if(error.code!=='EPERM')throw error;}
  return false;
 }
-function claimStreamLock(lock,ticket,base){
+function claimStreamLock(lock,ticket,base,token){
  try{fs.linkSync(ticket,lock);return true;}catch(error){if(error.code!=='EEXIST')throw error;}
- const owner=streamLockOwner(lock);
- if(streamOwnerDead(owner)){
-  const recovery=base+'.reap-'+owner.token;
-  if(claimStreamLock(recovery,ticket,base)){
-   try{if(streamLockOwner(lock)?.token===owner.token)unlinkStreamLock(lock);}
-   finally{unlinkStreamLock(recovery);}
+ const owner=streamLockOwner(lock),stale=owner?undefined:staleStreamLock(lock);
+ if(stale||streamOwnerDead(owner)){
+  const recovery=base+(stale?'.reap-corrupt-'+stale:'.reap-'+owner.token);
+  if(claimStreamLock(recovery,ticket,base,token)){
+   try{
+    const current=streamLockOwner(lock);
+    if(owner?current?.token===owner.token:!current&&staleStreamLock(lock)===stale)unlinkStreamLock(lock);
+   }finally{releaseStreamLock(recovery,token);}
   }
  }
  return false;
@@ -31,7 +43,7 @@ export async function appendStream(directory,terminalId,runId,row){
  let acquired=false;
  try{
   fs.writeFileSync(ticket,JSON.stringify({pid:process.pid,token}),{flag:'wx'});
-  while(!(acquired=claimStreamLock(lock,ticket,lock))){
+  while(!(acquired=claimStreamLock(lock,ticket,lock,token))){
    if(performance.now()>=deadline)throw Error('Stream write lock busy');
    await new Promise(resolve=>setTimeout(resolve,10));
   }
@@ -40,7 +52,7 @@ export async function appendStream(directory,terminalId,runId,row){
   if(stat?.size>streamMaxBytes)fs.renameSync(file,file+'.1');
   fs.appendFileSync(file,JSON.stringify(row)+'\n');
  }finally{
-  try{if(acquired)unlinkStreamLock(lock);}finally{unlinkStreamLock(ticket);}
+  try{if(acquired)releaseStreamLock(lock,token);}finally{unlinkStreamLock(ticket);}
  }
 }
 function readStream(file,read){
