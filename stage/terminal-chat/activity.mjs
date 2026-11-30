@@ -351,11 +351,7 @@ export class Activity{
   if(entry&&target.receiptEntry!==entry){
    target.receiptEntry=entry;
    if(target.submission?.hook&&!target.submission.entry)target.submission.entry=entry;
-   else{
-    target.previousHookTurnId=target.hookTurnId;
-    target.hookTurnId=undefined;
-    target.submission={entry,previous:!!target.submission};
-   }
+   else target.submission={entry,previous:!!target.submission};
   }
   return target.submission;
  }
@@ -439,7 +435,7 @@ export class Activity{
   const turnId=r.turn_id??r.turnId,atRecord=Date.parse(r.timestamp??'');
   const boundary=Number.isFinite(submission?.receiptAt)?submission.receiptAt:submission?.hook?.receivedAt??submission?.entry?.attemptAt;
   if(turnId&&(current.hookTurnId?turnId!==current.hookTurnId:turnId===current.previousHookTurnId)||parent&&parent!==submission)return;
-  const bound=parent===submission&&!!parent||turnId&&turnId===current.hookTurnId;
+  const bound=parent===submission&&!!parent||turnId&&turnId===current.hookTurnId&&!!submission?.hook;
   if(!bound&&Number.isFinite(atRecord)&&Number.isFinite(boundary)&&atRecord<boundary)return;
   if(!bound&&submission?.previous&&!(Number.isFinite(atRecord)&&Number.isFinite(boundary)))return;
   this.finish(this.formal?'cancelled':'end_turn','终端本轮已中断');this.endExternal('已中断');

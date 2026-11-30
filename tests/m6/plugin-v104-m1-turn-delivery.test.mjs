@@ -239,6 +239,19 @@ test('Stop(A) cached at poll receipt cannot finish B confirmed during the awaite
  assert.equal(f.activity.active,null);assert.deepEqual(f.results,[['rpc','end_turn']]);
 });
 
+test('Stop with the same turn_id still finishes a turn that absorbed a steered follow-up without a second UserPromptSubmit',async t=>{
+ const f=turnFixture(t);
+ await f.send('A',true);await f.append(row('UserPromptSubmit',{turn_id:'same-turn',receivedAt:1000}));f.streaming.poll();
+ f.deliver('A',1001);
+ await f.send('B');
+ f.deliver('B',1002);
+ f.accept(user('stale-a-interrupt','[Request interrupted by user]',1001,{turn_id:'same-turn'}));
+ assert.ok(f.activity.active);assert.deepEqual(f.results,[]);
+ await f.append(row('Stop',{turn_id:'same-turn'}));
+ f.streaming.poll();f.streaming.drainLifecycle();
+ assert.equal(f.activity.active,null);assert.deepEqual(f.results,[['rpc','end_turn']]);
+});
+
 test('interruption follows transcript ancestry and the latest hook/receipt boundary, including real cancellation',async t=>{
  const f=turnFixture(t);
  await f.send('A',true);f.activity.hook(row('UserPromptSubmit',{turn_id:'a',receivedAt:1000}));f.deliver('A',1001);
