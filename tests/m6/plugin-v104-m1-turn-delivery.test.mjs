@@ -595,6 +595,10 @@ test('managed autonomous lifecycle and pre-reopen Prompt work publish and clear 
  binding.resolve({state:'running'});
  await pending;
  assert.ok(ctx.requests.held.has('preparation'));assert.equal(f.markers().length,1);
+ handlers.startForeground(ctx);handlers.startForeground(ctx);
+ assert.equal(f.markers().length,1);
  handlers.finishForeground(ctx.requests.held.get('preparation').request);
+ assert.equal(f.markers().length,1);
+ handlers.finishForeground(ctx);
  assert.deepEqual(f.markers(),[]);
 });

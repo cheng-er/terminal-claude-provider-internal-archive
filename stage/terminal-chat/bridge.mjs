@@ -105,6 +105,9 @@ function removeForegroundFile(file){
 }
 function startForeground(request,created){
  if(!directory||!process.env.TERMINAL_CHAT_HOT_STATE_ROOT||fatalExit||transportClosed)return;
+ if(foregroundRecords.has(request))return;
+ const shared=created===undefined?foregroundRecords.values().next().value:undefined;
+ if(shared){foregroundRecords.set(request,shared);return;}
  const file=path.join(directory,'foreground',randomUUID()+'.json');
  const temp=file+'.'+randomUUID()+'.tmp';
  let pending=false;
@@ -127,6 +130,7 @@ function finishForeground(request){
  const record=foregroundRecords.get(request);
  if(!record)return;
  foregroundRecords.delete(request);
+ for(const other of foregroundRecords.values())if(other===record)return;
  clearInterval(record.timer);
  removeForegroundFile(record.file);
 }
