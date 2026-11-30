@@ -152,7 +152,7 @@ async function readOverview(trusted, qualifications = new Map()) {
 
 test('冷启动尚无会话时从 Paseo.exe 版本资源读出 0.18.0，判为已测试且整体正常，读取不改动目录', async t => {
   const {TESTED_PASEO_VERSIONS} = await load('shared/admin-contract.ts');
-  assert.deepEqual([...TESTED_PASEO_VERSIONS], ['0.16.2', '0.17.4', '0.18.0']);
+  assert.deepEqual([...TESTED_PASEO_VERSIONS], ['0.16.2', '0.17.4', '0.18.0', '0.18.2']);
   const f = overviewFixture(t);
   const before = treeHash(f.root);
   const view = await readOverview(f.trusted);

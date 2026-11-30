@@ -36,18 +36,60 @@ function versionOf(file) {
   }
 }
 
+function canonicalPath(value) {
+  let resolved = path.resolve(value);
+  try {
+    resolved = fs.realpathSync.native(resolved);
+  } catch {
+    resolved = path.resolve(value);
+  }
+  return path.normalize(resolved.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''));
+}
+
+function forComparison(value) {
+  return path.normalize(value).replace(/[\\/]+$/, '').toLowerCase();
+}
+
+function isInsideRoot(root, candidate) {
+  const parent = forComparison(root);
+  const child = forComparison(candidate);
+  return child === parent || child.startsWith(parent + path.sep);
+}
+
 export function candidateVersion(selected, entries, protectedRoots) {
   const missing = {version:null, reason:'VERSION_UNAVAILABLE'};
-  if (!protectedRoots || !path.isAbsolute(selected)) return missing;
+  if (!protectedRoots || typeof selected !== 'string' || !path.isAbsolute(selected)) return missing;
   const resolved = path.resolve(selected);
   const name = path.basename(resolved);
   if (!/^claude(?:\.exe|\.cmd|\.bat)?$/i.test(name)) return missing;
-  if (!entries.some(dir => path.isAbsolute(dir) && path.relative(path.resolve(dir),path.dirname(resolved)) === '')) return missing;
-  if (protectedRoots.some(root => {
-    const rel = path.relative(root,resolved);
-    return rel === '' || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..'+path.sep));
+  let selectedStat;
+  try {
+    selectedStat = fs.lstatSync(resolved);
+  } catch {
+    return missing;
+  }
+  if (selectedStat.isSymbolicLink() || !selectedStat.isFile()) return missing;
+  let canonicalSelected;
+  try {
+    canonicalSelected = path.normalize(fs.realpathSync.native(resolved).replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''));
+  } catch {
+    return missing;
+  }
+  if (!/^claude(?:\.exe|\.cmd|\.bat)?$/i.test(path.basename(canonicalSelected))) return missing;
+  const selectedDir = forComparison(path.dirname(canonicalSelected));
+  if (!Array.isArray(entries) || !entries.some(rawDir => {
+    if (typeof rawDir !== 'string') return false;
+    const dir = rawDir.trim().replace(/^"(.*)"$/, '$1');
+    if (!dir || !path.isAbsolute(dir)) return false;
+    try {
+      const canonicalDir = path.normalize(fs.realpathSync.native(path.resolve(dir)).replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''));
+      return forComparison(canonicalDir) === selectedDir;
+    } catch {
+      return false;
+    }
   })) return missing;
-  const version = versionOf(resolved);
+  if (protectedRoots.some(root => typeof root === 'string' && path.isAbsolute(root) && isInsideRoot(canonicalPath(root), canonicalSelected))) return missing;
+  const version = versionOf(canonicalSelected);
   return version ? {version, reason:null} : missing;
 }
 
@@ -204,16 +246,31 @@ function versionNode(data, position, limit) {
   return {key, end, type: data.readUInt16LE(position + 4), valueLength: data.readUInt16LE(position + 2), valueStart};
 }
 
+function allZero(data, from, to) {
+  for (let index = from; index < to; index++) {
+    if (data[index] !== 0) return false;
+  }
+  return true;
+}
+
 function versionChildren(data, start, limit) {
   const children = [];
   let position = align4(start);
+  if (position > limit) return allZero(data, start, limit) ? children : null;
   while (position < limit && children.length < 256) {
+    if (limit - position <= 3) {
+      return allZero(data, position, limit) ? children : null;
+    }
     const child = versionNode(data, position, limit);
     if (!child) return null;
     children.push(child);
-    position = align4(child.end);
+    const next = align4(child.end);
+    const padLimit = Math.min(next, limit);
+    if (!allZero(data, child.end, padLimit)) return null;
+    if (next > limit) return children;
+    position = next;
   }
-  return children;
+  return position === limit ? children : null;
 }
 
 function textValue(data, node) {
@@ -240,10 +297,13 @@ export function productVersionFromVersionInfo(data) {
       if (!/^[\da-fA-F]{8}$/.test(table.key)) continue;
       const strings = versionChildren(data, table.valueStart + table.valueLength, table.end);
       if (!strings) return null;
-      const product = strings.find(entry => entry.key === 'ProductVersion' && entry.type === 1);
-      if (!product) continue;
-      if (!product.valueLength || product.valueStart + product.valueLength * 2 > product.end) return null;
-      return normalizeProductVersion(textValue(data, product));
+      for (const product of strings) {
+        if (product.key !== 'ProductVersion' || product.type !== 1) continue;
+        if (product.valueStart + product.valueLength * 2 > product.end) return null;
+        if (!product.valueLength) continue;
+        const version = normalizeProductVersion(textValue(data, product));
+        if (version) return version;
+      }
     }
   }
   return null;
@@ -399,7 +459,9 @@ export function registerAdminReadings(host, resolveRuntime, provider, qualificat
   registerReadModel(host, candidateVersionRpc, candidateVersionSchema, ({selected}) => {
     const roots=resolveRuntime()?.protectedRoots;
     const protectedRoots=roots ? [...roots,path.join(os.homedir(),'.paseo'),process.env.PASEO_HOME,
-      process.env.TERMINAL_CHAT_INSTALL_ROOT,...(process.env.TERMINAL_CHAT_PROTECTED_ROOTS ?? '').split(path.delimiter)].filter(Boolean) : null;
+      process.env.TERMINAL_CHAT_INSTALL_ROOT,process.env.TERMINAL_CHAT_PRIVATE_ROOT,process.env.TERMINAL_CHAT_REGISTRY,
+      process.env.TERMINAL_CHAT_STATE_DIR,process.env.TERMINAL_CHAT_CERT_DIR,
+      ...(process.env.TERMINAL_CHAT_PROTECTED_ROOTS ?? '').split(path.delimiter)].filter(Boolean) : null;
     return candidateVersion(selected,(process.env.PATH ?? '').split(path.delimiter),protectedRoots);
   });
   return provider;

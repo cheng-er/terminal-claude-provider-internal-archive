@@ -11,12 +11,26 @@ export const DEFAULT_PASEO_INSTALL_ROOT='C:\\Program Files\\Paseo';
 export const MODEL_CATALOG_BUDGET_MS=3500;
 const MODEL_MANIFEST_PROBE=path.join(import.meta.dirname,'model-manifest-probe.mjs');
 const failCatalog=(code,cause)=>{const error=Error(code);error.code=code;if(cause!==undefined)error.cause=cause;return error;};
+function withRawAsar(target,fn){
+ const guard=typeof target==='string'&&/\.asar$/i.test(path.resolve(target)),previous=process.noAsar;
+ try{
+  if(guard)process.noAsar=true;
+  return fn();
+ }finally{
+  if(guard){
+   if(previous===undefined)delete process.noAsar;
+   else process.noAsar=previous;
+  }
+ }
+}
 function rawRealpath(file){return fs.realpathSync.native?fs.realpathSync.native(file):fs.realpathSync(file);}
 function realpath(file){
- const stat=fs.lstatSync(file);
- if(stat.isSymbolicLink())throw Object.assign(Error('SYMLINK_NOT_ALLOWED'),{code:'ERR_SYMLINK'});
- if(stat.isFile()&&stat.nlink!==1)throw Object.assign(Error('HARDLINK_NOT_ALLOWED'),{code:'ERR_HARDLINK'});
- return rawRealpath(file);
+ return withRawAsar(file,()=>{
+  const stat=fs.lstatSync(file);
+  if(stat.isSymbolicLink())throw Object.assign(Error('SYMLINK_NOT_ALLOWED'),{code:'ERR_SYMLINK'});
+  if(stat.isFile()&&stat.nlink!==1)throw Object.assign(Error('HARDLINK_NOT_ALLOWED'),{code:'ERR_HARDLINK'});
+  return rawRealpath(file);
+ });
 }
 function trustedInstallRoot(installRoot){
  const requested=typeof installRoot==='string'&&path.isAbsolute(installRoot)?installRoot:DEFAULT_PASEO_INSTALL_ROOT;
@@ -32,7 +46,7 @@ function trustedAsarPath(installRoot,asarPath){
  return {root,asar};
 }
 function sameRealPath(target){
- try{return rawRealpath(target).toLowerCase()===path.resolve(target).toLowerCase();}
+ try{return withRawAsar(target,()=>rawRealpath(target).toLowerCase()===path.resolve(target).toLowerCase());}
  catch{return false;}
 }
 function isOrdinaryDirectory(dir){
@@ -42,15 +56,17 @@ function isOrdinaryDirectory(dir){
  }catch{return false;}
 }
 function isOrdinarySingleLinkFile(file){
- try{
-  const stat=fs.lstatSync(file);
-  return !stat.isSymbolicLink()&&stat.isFile()&&stat.nlink===1&&sameRealPath(file);
- }catch{return false;}
+ return withRawAsar(file,()=>{
+  try{
+   const stat=fs.lstatSync(file);
+   return !stat.isSymbolicLink()&&stat.isFile()&&stat.nlink===1&&sameRealPath(file);
+  }catch{return false;}
+ });
 }
 function validateRawResources(rootDir,explicitAsarPath){
  if(explicitAsarPath!=null){
   if(typeof explicitAsarPath!=='string'||!explicitAsarPath)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'INVALID_ASAR_PATH'});
-  let stat;try{stat=fs.lstatSync(path.resolve(explicitAsarPath));}catch(error){throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{code:error?.code??'UNKNOWN'});}
+  let stat;try{stat=withRawAsar(explicitAsarPath,()=>fs.lstatSync(path.resolve(explicitAsarPath)));}catch(error){throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{code:error?.code??'UNKNOWN'});}
   if(stat.isSymbolicLink()||!stat.isFile()||stat.nlink!==1)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_ASAR'});
   return;
  }
@@ -129,21 +145,39 @@ function integrityMatches(bytes,integrity){
  const digest=createHash('sha256').update(bytes).digest();
  return digest.toString('hex')===integrity.hash||digest.toString('base64')===integrity.hash;
 }
+function readAsarExact(fd,length,position,reason){
+ const buffer=Buffer.alloc(length);
+ let offset=0;
+ while(offset<length){
+  const read=fs.readSync(fd,buffer,offset,length-offset,position+offset);
+  if(read<=0)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason});
+  offset+=read;
+ }
+ return buffer;
+}
 export function readAsarFile(asarPath,entryPath,{maxHeaderBytes=64*1024*1024,maxEntryBytes=2*1024*1024}={}){
- let fd;
- try{fd=fs.openSync(asarPath,'r');const fileSize=fs.fstatSync(fd).size,prefix=Buffer.alloc(16);if(fs.readSync(fd,prefix,0,16,0)!==16)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'SHORT_HEADER'});
-  if(prefix.readUInt32LE(0)!==4)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_PICKLE'});
-  const headerSize=prefix.readUInt32LE(4),payloadSize=prefix.readUInt32LE(8),jsonSize=prefix.readUInt32LE(12);
-  if(jsonSize>maxHeaderBytes||payloadSize>maxHeaderBytes||16+jsonSize>fileSize||headerSize<payloadSize+4||8+headerSize>fileSize)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_HEADER_SIZE'});
-  const headerBytes=Buffer.alloc(jsonSize);fs.readSync(fd,headerBytes,0,jsonSize,16);let header;try{header=JSON.parse(headerBytes.toString('utf8'));}catch{throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_HEADER_JSON'});}
-  const entry=asarEntry(header,entryPath);const size=Number(entry.size);
-  if(!Number.isSafeInteger(size)||size<0||size>maxEntryBytes)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_ENTRY_SIZE'});
-  let bytes;
-  if(entry.unpacked)throw failCatalog('MODEL_CATALOG_UNPACKED_NOT_ALLOWED',{entry:entryPath});
-  else{const offset=Number(entry.offset);if(!Number.isSafeInteger(offset)||offset<0||8+headerSize+offset+size>fileSize)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_ENTRY_OFFSET'});bytes=Buffer.alloc(size);fs.readSync(fd,bytes,0,size,8+headerSize+offset);}
-  if(bytes.length!==size||!integrityMatches(bytes,entry.integrity))throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'INTEGRITY_MISMATCH'});
-  return bytes;
- }catch(error){if(error?.code)throw error;throw failCatalog('MODEL_CATALOG_READ_FAILED',{code:error?.code??'UNKNOWN'});}finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}
+ return withRawAsar(asarPath,()=>{
+  let fd;
+  try{
+   const resolved=path.resolve(asarPath),expected=fs.lstatSync(resolved);
+   if(expected.isSymbolicLink()||!expected.isFile()||expected.nlink!==1)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_ASAR'});
+   fd=fs.openSync(resolved,'r');
+   const opened=fs.fstatSync(fd);
+   if(!opened.isFile()||opened.nlink!==1||opened.ino!==expected.ino||opened.dev!==expected.dev||opened.size!==expected.size)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_ASAR'});
+   const fileSize=opened.size,prefix=readAsarExact(fd,16,0,'SHORT_HEADER');
+   if(prefix.readUInt32LE(0)!==4)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_PICKLE'});
+   const headerSize=prefix.readUInt32LE(4),payloadSize=prefix.readUInt32LE(8),jsonSize=prefix.readUInt32LE(12);
+   if(jsonSize>maxHeaderBytes||payloadSize>maxHeaderBytes||16+jsonSize>fileSize||headerSize<payloadSize+4||8+headerSize>fileSize)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_HEADER_SIZE'});
+   const headerBytes=readAsarExact(fd,jsonSize,16,'SHORT_HEADER');let header;try{header=JSON.parse(headerBytes.toString('utf8'));}catch{throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_HEADER_JSON'});}
+   const entry=asarEntry(header,entryPath);const size=Number(entry.size);
+   if(!Number.isSafeInteger(size)||size<0||size>maxEntryBytes)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_ENTRY_SIZE'});
+   let bytes;
+   if(entry.unpacked)throw failCatalog('MODEL_CATALOG_UNPACKED_NOT_ALLOWED',{entry:entryPath});
+   else{const offset=Number(entry.offset);if(!Number.isSafeInteger(offset)||offset<0||8+headerSize+offset+size>fileSize)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'BAD_ENTRY_OFFSET'});bytes=readAsarExact(fd,size,8+headerSize+offset,'SHORT_ENTRY');}
+   if(bytes.length!==size||!integrityMatches(bytes,entry.integrity))throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'INTEGRITY_MISMATCH'});
+   return bytes;
+  }catch(error){if(error?.code)throw error;throw failCatalog('MODEL_CATALOG_READ_FAILED',{code:error?.code??'UNKNOWN'});}finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}
+ });
 }
 function validateModelDefinitions(definitions){
  if(!Array.isArray(definitions)||!definitions.length)throw failCatalog('MODEL_CATALOG_INVALID',{reason:'EMPTY'});
@@ -163,10 +197,24 @@ function validateCatalogModels(models){
   if(typeof model.defaultThinkingOptionId!=='string'||!accepted.some(option=>option.id===model.defaultThinkingOptionId))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CATALOG_DEFAULT_EFFORT',id:model.id});
  }
 }
-export function loadInstalledClaudeManifest({installRoot,asarPath,claudeVersion,discoveredModelIds=new Set(),deadline=Date.now()+MODEL_CATALOG_BUDGET_MS,timeoutMs=2500,spawn=spawnSync,maxEntryBytes,execPath=process.execPath,env=process.env,defaultInstallRoot=DEFAULT_PASEO_INSTALL_ROOT,allowUserLocal=true}={}){
+function isNonExecutablePaseo(file){
+ if(typeof file!=='string'||!/^paseo(?:\.exe)?$/i.test(path.basename(file)))return false;
+ let fd;
+ try{
+  const stat=fs.lstatSync(file);
+  if(!stat.isFile()||stat.size<2)return true;
+  fd=fs.openSync(file,'r');
+  const magic=Buffer.alloc(2);
+  return fs.readSync(fd,magic,0,2,0)<2||magic[0]!==0x4d||magic[1]!==0x5a;
+ }catch{return false;}
+ finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}
+}
+export function loadInstalledClaudeManifest({installRoot,asarPath,claudeVersion,discoveredModelIds=new Set(),deadline=Date.now()+MODEL_CATALOG_BUDGET_MS,timeoutMs=2500,spawn=spawnSync,maxEntryBytes,execPath=process.execPath,env=process.env,defaultInstallRoot=DEFAULT_PASEO_INSTALL_ROOT,allowUserLocal=true,childExecPath,childEnv}={}){
  const {root,asar}=resolveTrustedCatalogLocation({installRoot,asarPath,execPath,env,defaultInstallRoot,allowUserLocal}),source=readAsarFile(asar,MODEL_MANIFEST_ENTRY,{maxEntryBytes}).toString('utf8');
  const remaining=deadline-Date.now();if(remaining<=0)throw failCatalog('MODEL_CATALOG_CHILD_TIMEOUT',{timeoutMs:0});
- const child=spawn(process.execPath,[MODEL_MANIFEST_PROBE,claudeVersion==null?'__undefined__':String(claudeVersion)],{input:source,encoding:'utf8',timeout:Math.max(1,Math.min(timeoutMs,remaining)),maxBuffer:4*1024*1024,windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});
+ const spawnExecPath=childExecPath??(spawn===spawnSync&&execPath!==process.execPath&&isNonExecutablePaseo(execPath)?process.execPath:execPath);
+ const spawnEnv={...(childEnv??env??process.env),ELECTRON_RUN_AS_NODE:'1'};
+ const child=spawn(spawnExecPath,[MODEL_MANIFEST_PROBE,claudeVersion==null?'__undefined__':String(claudeVersion)],{input:source,encoding:'utf8',timeout:Math.max(1,Math.min(timeoutMs,remaining)),maxBuffer:4*1024*1024,windowsHide:true,stdio:['pipe','pipe','pipe'],env:spawnEnv});
  if(child?.error?.code==='ETIMEDOUT'||child?.signal)throw failCatalog('MODEL_CATALOG_CHILD_TIMEOUT',{timeoutMs:Math.max(1,Math.min(timeoutMs,remaining))});
  if(child?.error)throw failCatalog('MODEL_CATALOG_CHILD_FAILED',{code:child.error.code});
  if(child?.status!==0)throw failCatalog('MODEL_CATALOG_CHILD_FAILED',{status:child?.status??null});
@@ -198,11 +246,11 @@ function applyModelCatalog(all,visible,status){
  catalog.length=0;catalog.push(...next);
  Object.assign(modelCatalogStatus,status,{manifestCount:manifestModels.length,catalogCount:catalog.length,removedModels});
 }
-export function initializeModelCatalog({installRoot,asarPath,claudePath,claudeVersion,log,readManifest=loadInstalledClaudeManifest,execPath,env,defaultInstallRoot,allowUserLocal}={}){
+export function initializeModelCatalog({installRoot,asarPath,claudePath,claudeVersion,log,readManifest=loadInstalledClaudeManifest,execPath,env,defaultInstallRoot,allowUserLocal,childExecPath,childEnv}={}){
  let version=claudeVersion??null,error=null;
  try{
   if(version===null&&claudePath)version=readClaudePackageVersion(claudePath)??readClaudeFileVersion(claudePath)??null;
-  const installed=readManifest({installRoot,asarPath,claudeVersion:version??undefined,discoveredModelIds:new Set(),deadline:Date.now()+MODEL_CATALOG_BUDGET_MS,execPath,env,defaultInstallRoot,allowUserLocal});
+  const installed=readManifest({installRoot,asarPath,claudeVersion:version??undefined,discoveredModelIds:new Set(),deadline:Date.now()+MODEL_CATALOG_BUDGET_MS,execPath,env,defaultInstallRoot,allowUserLocal,childExecPath,childEnv});
   applyModelCatalog(installed.all,installed.visible,{source:'installed',reason:null,paseoVersion:installed.paseoVersion??null,claudeVersion:version,error:null,installRoot:installed.root??null,entry:installed.entry??MODEL_MANIFEST_ENTRY,sha256:installed.sha256??null});
  }catch(cause){
   error=cause;

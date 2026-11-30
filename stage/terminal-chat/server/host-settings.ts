@@ -83,7 +83,7 @@ function canonicalPath(value: string): string {
   } catch {
     resolved = path.resolve(value);
   }
-  return path.normalize(resolved.replace(/^\\\\\?\\/, ""));
+  return path.normalize(resolved.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\/, ""));
 }
 
 function forComparison(value: string): string {
@@ -237,12 +237,19 @@ export function paseoInstallRootCandidates(
 function defaultProbeCandidates(): ProbeCandidate[] {
   const candidates: ProbeCandidate[] = [];
   const seen = new Set<string>();
-  for (const entry of (process.env.PATH ?? "").split(path.delimiter)) {
-    if (!entry.trim()) continue;
+  for (const rawEntry of (process.env.PATH ?? "").split(path.delimiter)) {
+    const entry = rawEntry.trim().replace(/^"(.*)"$/, "$1");
+    if (!entry || !isWindowsAbsolutePath(entry)) continue;
+    const resolvedDir = canonicalPath(entry);
     for (const executable of CLAUDE_EXECUTABLES) {
-      const candidate = path.normalize(path.join(entry, executable));
-      const key = candidate.toLowerCase();
+      const candidate = path.normalize(path.join(resolvedDir, executable));
+      const key = forComparison(candidate);
       if (seen.has(key) || !existsSync(candidate)) continue;
+      try {
+        if (lstatSync(candidate).isSymbolicLink()) continue;
+      } catch {
+        continue;
+      }
       seen.add(key);
       candidates.push({
         field: "claudePath",
@@ -286,6 +293,9 @@ function normalizeCandidate(
   protectedRoots: string[],
 ): ProbeCandidate | null {
   if (!isWindowsAbsolutePath(candidate.value)) return null;
+  try {
+    if (lstatSync(path.resolve(candidate.value)).isSymbolicLink()) return null;
+  } catch {}
   const value = canonicalPath(candidate.value);
   if (protectedRoots.some((root) => isInsideRoot(root, value))) return null;
   const parsed = ProbeCandidateSchema.safeParse({
@@ -375,9 +385,16 @@ async function buildCandidates(
       generatedAt: (options.now?.() ?? new Date()).toISOString(),
     });
   }
+  const seen = new Set<string>();
   const candidates = probed
     .map((candidate) => normalizeCandidate(candidate, protectedRoots))
-    .filter((candidate): candidate is ProbeCandidate => candidate !== null);
+    .filter((candidate): candidate is ProbeCandidate => {
+      if (candidate === null) return false;
+      const key = `${candidate.field}\0${forComparison(candidate.value)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   return RuntimeCandidatesSchema.parse({
     status: candidates.length > 0 ? "ok" : "none",
     candidates,
