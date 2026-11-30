@@ -14,7 +14,7 @@ import {classifyError} from './server/error-classification.ts';
 import {atomicJson,registrationPath,observeTranscript,hasBindingsEvidence,hasRebuildTrace,identifiesManagedSession,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
 import {DaemonClient} from './sdk.mjs';
 import {localEndpoint} from './readiness.mjs';
-import {DeliveryQueue,terminalState,parseMessage,runtime as deliveryRuntime} from './delivery.mjs';
+import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
 import {cleanPromptBody} from './prompt-text.mjs';
 import {Activity} from './activity.mjs';
 import {Streaming} from './streaming.mjs';
@@ -36,7 +36,6 @@ import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
 import {MCP_UPSTREAM_TIMEOUT} from './native-mcp-observation.mjs';
 import {noticeUpdate} from './server/notice-transformer.mjs';
-import {processCreated} from './process-created.mjs';
 const insideInstall=(p,installDirectory)=>{const rel=path.relative(installDirectory,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
 export function resolveBridgeRegistry(explicit, runtime, installDirectory){
  return explicit?(path.isAbsolute(explicit)&&!insideInstall(explicit,installDirectory)?explicit:null):runtime?.registry??null;
@@ -489,7 +488,7 @@ async function bind(ctx,sid){
  ctx.activity=new Activity({queue:ctx.delivery,formal,lifecycle:event=>{
   if(ctx.retired)return;
   if(event.state!=='started'){if(typeof finishForeground==='function')finishForeground(ctx);}
-  else if(!ctx.delivery.managed&&typeof startForeground==='function')startForeground(ctx);
+  else if(typeof startForeground==='function')startForeground(ctx);
   if(formal)send(ctx,{jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});
  },result:activeCallback(ctx,(id,stopReason)=>result(ctx,id,{stopReason})),fail:activeCallback(ctx,(id,error)=>send(ctx,{jsonrpc:'2.0',id,error:{code:-32001,message:'本轮失败',data:{type:error.type}}})),emit:guardedUpdate,log});
  ctx.activity.trackRecoveredDelivery();
@@ -1026,14 +1025,11 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
   for(const part of parts){
    const parsed=parseMessage(part),cleaned=cleanPromptBody(parsed.body);
    if(routeCommand(parsed.body,{managed:hiddenManaged})||routeCommand(cleaned,{managed:hiddenManaged})||ctx.commands?.route?.(cleaned.trim())||/^\s*\//.test(cleaned)||/^\s*\//.test(parsed.body)||resumeGuard.intercept(ctx.sessionId,parsed.body)||forwardNotice(parsed.body)){replySteer(false,'命令消息不能插入当前轮次');return;}
-   if(Array.from(parsed.human?cleaned:cleaned.slice(cleaned.indexOf('\n')+1)).length>20000){replySteer(false,'消息超过 20000 字，无法插入当前轮次');return;}
-   if(!parsed.human&&!part.trim()){replySteer(false,'没有可插入的消息内容');return;}
-   if(!parsed.human&&directory&&deliveryRuntime(directory).agentMessages==='block'){replySteer(false,'智能体消息已关闭，无法插入当前轮次');return;}
   }
   if(!imageBlocks.length&&!parts.some(part=>cleanPromptBody(parseMessage(part).body).trim())){replySteer(false,'没有可插入的消息内容');return;}
   const existing=ctx.delivery.findEntry?.(p.clientMessageId);
   if(existing){
-   if(ctx.activity.active.entries.includes(existing.id)){replySteer(true,'');return;}
+   if(ctx.activity.active.entries.includes(existing.id)&&['queued','writing','verifying','delivered'].includes(existing.state)){replySteer(true,'');return;}
    replySteer(false,'消息编号已使用，无法重复插入');return;
   }
   if(typeof ctx.delivery.inspect==='function'){
@@ -1072,10 +1068,14 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
    attachmentPaths=unsentImages.paths;
   }
   if(isExpired()){replySteer(false,'插入请求已超时失效，无法插入消息');return;}
-  const entries=ctx.delivery.enqueue({prompt:p.prompt.filter(b=>b.type!=='image'),messageId:p.clientMessageId,attachmentPaths},ctx.activity.active.id);
+  let entries;
+  try{entries=ctx.delivery.enqueue({prompt:p.prompt.filter(b=>b.type!=='image'),messageId:p.clientMessageId,attachmentPaths},ctx.activity.active.id);}
+  catch(error){log('delivery-enqueue-error',{error:String(error)});replySteer(false,'无法保存消息队列，消息未入队');return;}
+  const rejected=entries.find(entry=>entry.state!=='queued');
+  if(!entries.length||rejected){replySteer(false,rejected?.reason||'消息未入队');return;}
   if(entries.some(entry=>entry.attachmentPaths===attachmentPaths))unsentImages=null;
-  ctx.activity.append(entries);
   replySteer(true,'');
+  try{ctx.activity.append(entries);}catch(error){log('steer-projection-error',{error:String(error)});}
  }catch(error){
   log('steer-error',{error:String(error)});
   replySteer(false,'桥接处理插入请求失败');
@@ -1148,6 +1148,7 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
     allowHostWait();
     ctx.nativeTextPromptId=(p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n').trim()?m.id:null;
     promptTask={id:m.id,controller:new AbortController()};currentPrompt=promptTask;const signal=promptTask.controller.signal;throwIfCancelled(signal);
+    if(m.id!==undefined&&typeof startForeground==='function')startForeground(m);
     const body=parseMessage((p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n')).body;
     const isCurrent=()=>!signal.aborted&&!promptRun(ctx).retired;
     const currentBinding=ctx.managed?await ctx.managed.binding({forPrompt:true,isCurrent}):null;
@@ -1213,16 +1214,14 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
       if(!attachmentPaths.length&&!body.trim()){failPrompt(ctx,m.id,'图片无法接收，消息未送出。请重新添加图片后再发。');return;}
       if(unsentImages.rejected.length)notice(ctx,'warning','部分图片无法接收，其余内容将继续发送。请检查附件后再补发。');
      }
-     if(m.id!==undefined&&directory&&process.env.TERMINAL_CHAT_HOT_STATE_ROOT){
-      const created=await processCreated(process.pid,log);
-      throwIfCancelled(signal);
-      if(ctx!==promptRun(ctx)||ctx.retired||fatalExit||transportClosed||ctx.requests.byId.get(m.id)!==m)return;
-      startForeground(m,created);
-     }
      throwIfCancelled(signal);
      if(ctx.retired)return;
      const notice=forwardNotice(body);if(notice)emitUpdate(ctx,noticeUpdate('info',notice));
-     const entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);
+     let entries;
+     try{entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);}
+     catch(error){log('delivery-enqueue-error',{error:String(error)});failPrompt(ctx,m.id,'无法保存消息队列，消息未入队');return;}
+     const rejected=entries.find(entry=>entry.state!==undefined&&entry.state!=='queued');
+     if(rejected){failPrompt(ctx,m.id,rejected.reason||'消息未入队');return;}
      if(entries.some(entry=>entry.attachmentPaths===attachmentPaths))unsentImages=null;
      const turnId=typeof p.turnId==='string'&&p.turnId?p.turnId:(typeof p.messageId==='string'&&p.messageId?'acp:'+p.messageId:String(m.id));
      ctx.activity.open(m.id,entries,turnId);holdAnswer(ctx,m);

@@ -1,41 +1,119 @@
 import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
 export const streamMaxBytes=5*1024*1024;
 export function streamFile(directory,terminalId,runId){return path.join(directory,'streams',terminalId+(runId?'.'+runId:'')+'.ndjson');}
+function unlinkStreamLock(file){
+ try{fs.unlinkSync(file);}catch(error){if(error.code!=='ENOENT')throw error;}
+}
+function streamLockOwner(file){
+ try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
+}
+function streamOwnerDead(owner){
+ if(!Number.isInteger(owner?.pid)||owner.pid<1||!(/^[a-zA-Z0-9_-]+$/).test(owner.token??''))return false;
+ try{process.kill(owner.pid,0);}catch(error){if(error.code==='ESRCH')return true;if(error.code!=='EPERM')throw error;}
+ return false;
+}
+function claimStreamLock(lock,ticket,base){
+ try{fs.linkSync(ticket,lock);return true;}catch(error){if(error.code!=='EEXIST')throw error;}
+ const owner=streamLockOwner(lock);
+ if(streamOwnerDead(owner)){
+  const recovery=base+'.reap-'+owner.token;
+  if(claimStreamLock(recovery,ticket,base)){
+   try{if(streamLockOwner(lock)?.token===owner.token)unlinkStreamLock(lock);}
+   finally{unlinkStreamLock(recovery);}
+  }
+ }
+ return false;
+}
 export async function appendStream(directory,terminalId,runId,row){
- const dir=path.join(directory,'streams');await fs.promises.mkdir(dir,{recursive:true});const file=streamFile(directory,terminalId,runId);
- try{const st=await fs.promises.stat(file);if(st.size>streamMaxBytes){const old=file+'.1';await fs.promises.unlink(old).catch(()=>{});await fs.promises.rename(file,old);}}catch(e){if(e.code!=='ENOENT')throw e;}
- await fs.promises.appendFile(file,JSON.stringify(row)+'\n');
+ const file=streamFile(directory,terminalId,runId),lock=file+'.write.lock';
+ const token=randomUUID(),ticket=lock+'.'+token,deadline=performance.now()+12000;
+ await fs.promises.mkdir(path.dirname(file),{recursive:true});
+ let acquired=false;
+ try{
+  fs.writeFileSync(ticket,JSON.stringify({pid:process.pid,token}),{flag:'wx'});
+  while(!(acquired=claimStreamLock(lock,ticket,lock))){
+   if(performance.now()>=deadline)throw Error('Stream write lock busy');
+   await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  unlinkStreamLock(ticket);
+  const stat=fs.statSync(file,{throwIfNoEntry:false});
+  if(stat?.size>streamMaxBytes)fs.renameSync(file,file+'.1');
+  fs.appendFileSync(file,JSON.stringify(row)+'\n');
+ }finally{
+  try{if(acquired)unlinkStreamLock(lock);}finally{unlinkStreamLock(ticket);}
+ }
+}
+function readStream(file,read){
+ let fd;
+ try{fd=fs.openSync(file,'r');}catch(error){if(error.code==='ENOENT')return;throw error;}
+ try{
+  const {size,dev,ino,birthtimeMs}=fs.fstatSync(fd);
+  return read({fd,size,identity:[dev,ino,birthtimeMs].join(':')});
+ }finally{fs.closeSync(fd);}
+}
+function scanRows({fd,size},start,consume){
+ if(size<=start)return start;
+ const bytes=Buffer.alloc(Math.min(size-start,65536));
+ let pos=start,lineStart=start,parts=[];
+ while(pos<size){
+  const count=fs.readSync(fd,bytes,0,Math.min(bytes.length,size-pos),pos);
+  if(!count)break;
+  let from=0;
+  for(let end=bytes.indexOf(10,from);end>=0&&end<count;end=bytes.indexOf(10,from)){
+   const tail=bytes.subarray(from,end);
+   const line=parts.length?Buffer.concat([...parts,tail]):tail;
+   consume(line.toString('utf8'),lineStart);
+   lineStart=pos+end+1;from=end+1;parts=[];
+  }
+  if(from<count)parts.push(Buffer.from(bytes.subarray(from,count)));
+  pos+=count;
+ }
+ return lineStart;
+}
+function lineBoundary(fd,start){
+ if(start===0)return true;
+ const byte=Buffer.alloc(1);
+ return fs.readSync(fd,byte,0,1,start-1)===1&&byte[0]===10;
 }
 export class Streaming{
- constructor({directory,terminalId,runId,emit,activity,log=()=>{}}){Object.assign(this,{directory,terminalId,runId,emit,activity,log});const perRun=streamFile(directory,terminalId,runId),legacy=path.join(directory,'streams',terminalId+'.ndjson');this.file=fs.existsSync(perRun)||!fs.existsSync(legacy)?perRun:legacy;this.mapFile=path.join(directory,'streams','mapping-'+(runId??terminalId)+'.json');this.offset=undefined;this.identity=null;this.messages=new Map();this.suppressed=new Set();this.resume=0;
+ constructor({directory,terminalId,runId,emit,activity,log=()=>{}}){Object.assign(this,{directory,terminalId,runId,emit,activity,log});const perRun=streamFile(directory,terminalId,runId),legacy=path.join(directory,'streams',terminalId+'.ndjson');this.file=fs.existsSync(perRun)||fs.existsSync(perRun+'.1')||(!fs.existsSync(legacy)&&!fs.existsSync(legacy+'.1'))?perRun:legacy;this.mapFile=path.join(directory,'streams','mapping-'+(runId??terminalId)+'.json');this.offset=undefined;this.identity=null;this.messages=new Map();this.suppressed=new Set();this.resume=0;
   try{const raw=JSON.parse(fs.readFileSync(this.mapFile,'utf8'));if(raw&&raw.v===2&&raw.mapping){this.mapping=raw.mapping;this.resumeIdentity=raw.identity;this.resume=Number.isFinite(raw.pendingStart)?raw.pendingStart:Number.isFinite(raw.checkpoint)?raw.checkpoint:0;}else this.mapping=raw??{};}catch(e){if(e.code!=='ENOENT')throw e;this.mapping={};}
   this.done=new Set();this.transcripts=new Map();this.turns=new Map();this.lifecycle=[];
  }
  rebind({terminalId,runId}){this.save();Object.assign(this,{terminalId,runId,file:streamFile(this.directory,terminalId,runId),mapFile:path.join(this.directory,'streams','mapping-'+runId+'.json'),offset:undefined,identity:null,resumeIdentity:null,resume:0});for(const m of this.messages.values())m.startOffset=0;this.save();}
  save(){fs.mkdirSync(path.dirname(this.mapFile),{recursive:true});const checkpoint=this.offset??this.resume??0;const pending=[...this.messages.values()].filter(m=>!m.confirmed).map(m=>m.startOffset).filter(Number.isFinite);const pendingStart=pending.length?Math.min(...pending):checkpoint;const tmp=this.mapFile+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify({v:2,mapping:this.mapping,checkpoint,pendingStart,identity:this.identity??this.resumeIdentity}));try{fs.renameSync(tmp,this.mapFile);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}}
  finishReplay(){for(const m of this.messages.values())if(m.replay){m.replay=false;if(!m.confirmed)this.update(m,m.replayed);}}
- hasPending(){return [...this.messages.values()].some(m=>!m.confirmed&&!m.failed&&(m.final===null||m.next<=m.final));}
+ hasPending(scope,event){
+  return [...this.messages.values()].some(m=>!m.confirmed&&!m.failed&&(m.final===null||m.next<=m.final)&&(!event||this.sameScope(m,scope,event)));
+ }
+ sameScope(message,scope,event){
+  const turnId=event.turn_id??scope?.turnId;
+  return !message.historical&&!message.agentScoped&&message.scope?.epoch===scope?.epoch&&
+   message.scope?.target===scope?.target&&message.scope?.submission===scope?.submission&&(!turnId||message.turnId===turnId);
+ }
  drainLifecycle(){
-  for(const {event,scope} of this.lifecycle){
-   if(event.hook_event_name!=='StopFailure'||event.turn_id&&scope?.turnId&&event.turn_id!==scope.turnId)continue;
-   for(const m of this.messages.values())if(!m.confirmed&&m.submissionEpoch===scope?.epoch)m.failed=true;
-  }
-  if(this.hasPending())return;
-  const events=this.lifecycle;
-  this.lifecycle=[];
-  for(const {event,scope} of events)this.activity.hook(event,scope);
+  this.lifecycle=this.lifecycle.filter(({event,scope,pendingUntil})=>{
+   const failure=event.hook_event_name==='StopFailure';
+   if(failure||performance.now()>=pendingUntil){
+    for(const message of this.messages.values())if(!message.confirmed&&this.sameScope(message,scope,event))message.failed=true;
+   }
+   if(!failure&&this.hasPending(scope,event))return true;
+   this.activity.hook(event,scope);
+   return false;
+  });
  }
  recoveryActivity(){
   let latest;
-  for(const file of [this.file+'.1',this.file]){
-   let source;try{source=fs.readFileSync(file,'utf8');}catch(error){if(error.code==='ENOENT')continue;throw error;}
-   for(const line of source.split('\n')){
-    if(!line)continue;
-    let event;try{event=JSON.parse(line);}catch{continue;}
-    if(event.runId!==this.runId||!['UserPromptSubmit','Stop','StopFailure'].includes(event.hook_event_name))continue;
+  for(const file of [this.file+'.1',this.file])readStream(file,stream=>{
+   const start=Math.max(0,stream.size-streamMaxBytes);
+   const complete=lineBoundary(stream.fd,start);
+   scanRows(stream,start,(line,offset)=>{
+    if(offset===start&&!complete)return;
+    let event;try{event=JSON.parse(line);}catch{return;}
+    if(event?.runId!==this.runId||event.agent_id||event.agent_type||!['UserPromptSubmit','Stop','StopFailure'].includes(event.hook_event_name))return;
     latest={at:event.receivedAt??0,pending:event.hook_event_name==='UserPromptSubmit',turnId:'recovered-hook-'+this.runId+'-'+event.receivedAt};
-   }
-  }
+   });
+  });
   return latest;
  }
  update(m,text){if(text)this.emit({sessionUpdate:'agent_message_chunk',messageId:'stream-'+m.key,content:{type:'text',text}});m.emitted+=text;}
@@ -43,20 +121,21 @@ export class Streaming{
   let e;try{e=JSON.parse(line);}catch{this.log.count?.('stream-bad-line','parse',{bytes:Buffer.byteLength(line)});return;}
   if(!e||typeof e!=='object'||e.runId!==this.runId)return;
   if(!replay){
-   if(['Stop','StopFailure'].includes(e.hook_event_name))this.lifecycle.push({event:e,scope:this.activity.terminalHookScope?.()});
-   else this.activity.hook(e);
+   if(['Stop','StopFailure'].includes(e.hook_event_name)){
+    if(!e.agent_id&&!e.agent_type)this.lifecycle.push({event:e,scope:this.activity.terminalHookScope?.(),pendingUntil:performance.now()+1000});
+   }else if(e.hook_event_name!=='SubagentStop'&&!e.agent_id&&!e.agent_type)this.activity.hook(e);
   }
   if(e.hook_event_name!=='MessageDisplay')return;
-  const key=e.session_id+':'+e.turn_id+':'+e.message_id;
+  const agentScoped=!!(e.agent_id||e.agent_type),key=e.session_id+':'+e.turn_id+':'+e.message_id+(agentScoped?':'+(e.agent_id??e.agent_type):'');
   if(this.done.has(key))return;
-  let m=this.messages.get(key);if(!m){m={key,turnId:e.turn_id,messageId:e.message_id,sessionId:e.session_id,submissionEpoch:this.activity.submissionEpoch,firstAt:e.receivedAt,startOffset:lineOffset,chunks:new Map(),next:0,emitted:'',final:null,replay,replayed:''};this.messages.set(key,m);}
+  let m=this.messages.get(key);if(!m){m={key,turnId:e.turn_id,messageId:e.message_id,sessionId:e.session_id,scope:this.activity.terminalHookScope?.(),agentScoped,historical:replay,firstAt:e.receivedAt,startOffset:lineOffset,chunks:new Map(),next:0,emitted:'',final:null,replay,replayed:''};this.messages.set(key,m);}
   if(m.chunks.has(e.index)){if(m.chunks.get(e.index)!==e.delta)this.log.count?.('stream-conflicting-batch',key+':'+e.index,{index:e.index});return;}
   m.chunks.set(e.index,e.delta);if(e.final)m.final=e.index;
   while(m.chunks.has(m.next)){const delta=m.chunks.get(m.next);m.chunks.delete(m.next);m.next++;if(!m.confirmed){
    // A canonical transcript can be published before its display hook arrives.
    // Only an unoccupied, unique compatible record in the current transcript
    // turn may consume that late stream. Never replay already published text.
-   if(!m.emitted&&!m.replayed&&delta.trim()){
+   if(!m.agentScoped&&!m.emitted&&!m.replayed&&delta.trim()){
     const used=new Set(Object.keys(this.mapping)),candidates=[...this.transcripts.values()].filter(r=>r.sessionId===m.sessionId&&!used.has(r.id)&&(!r.turnId||r.turnId===m.turnId));
     const exact=candidates.filter(r=>r.value===delta),prefix=candidates.filter(r=>r.value.startsWith(delta)),matches=exact.length?exact:prefix;
     if(matches.length===1){this.mapping[matches[0].id]=key;this.done.add(key);this.messages.delete(key);this.save();return;}
@@ -65,37 +144,27 @@ export class Streaming{
   }}
  }
  scanFile(file,start,replay){
-  let st;try{st=fs.statSync(file);}catch(e){if(e.code==='ENOENT')return start;throw e;}
-  if(st.size<=start)return start;
-  const fd=fs.openSync(file,'r'),bytes=Buffer.alloc(st.size-start);let length;
-  try{length=fs.readSync(fd,bytes,0,bytes.length,start);}finally{fs.closeSync(fd);}
-  const end=bytes.subarray(0,length).lastIndexOf(10);if(end<0)return start;
-  const lines=bytes.subarray(0,end).toString('utf8').split('\n');let pos=start;
-  for(const line of lines){this.process(line,pos,replay);pos+=Buffer.byteLength(line)+1;}
-  return pos;
+  const scan=stream=>scanRows(stream,start,(line,offset)=>this.process(line,offset,replay));
+  return typeof file==='string'?readStream(file,scan)??start:scan(file);
  }
  poll({replay=false}={}){
-  let st;try{st=fs.statSync(this.file);}catch(e){if(e.code==='ENOENT')return;throw e;}
-  const size=st.size,identity=[st.dev,st.ino,st.birthtimeMs].join(':');
-  if(this.offset===undefined){
-   // Offsets belong to a file generation. Older checkpoints have no identity;
-   // when a rotated sibling exists, conservatively replay from a whole line.
-   const rotated=this.resumeIdentity?this.resumeIdentity!==identity:fs.existsSync(this.file+'.1');
-   this.offset=rotated||this.resume>size?0:Math.max(0,this.resume??0);
-   if(this.offset>0){const fd=fs.openSync(this.file,'r'),byte=Buffer.alloc(1);try{fs.readSync(fd,byte,0,1,this.offset-1);}finally{fs.closeSync(fd);}if(byte[0]!==10)this.offset=0;}
-   this.identity=identity;this.checkpoint=this.offset;
-  }
-  if(size<this.offset||(this.identity&&identity!==this.identity)){
-   this.log.count?.('stream-reset',identity!==this.identity?'rotated':'truncated',{offset:this.offset,size});
-   // Rotation moves the previously polled file to .1. Read only the tail that
-   // arrived after the last poll before starting over on the new current file.
-   const old=this.file+'.1';try{const oldStat=fs.statSync(old);if(oldStat.size>this.offset)this.scanFile(old,this.offset,false);}catch(e){if(e.code!=='ENOENT')this.log.count?.('stream-rotate-tail-error',String(e.code??e.message));}
-   for(const m of this.messages.values())m.startOffset=0;
-   this.offset=0;
-  }
-  this.identity=identity;
-  if(size<=this.offset)return;
-  this.offset=this.scanFile(this.file,this.offset,replay);
+  const read=(stream,allowLegacyResume=false)=>{
+   const identity=this.identity??this.resumeIdentity,start=this.offset??this.resume;
+   const sameGeneration=identity===stream.identity||!identity&&allowLegacyResume;
+   const offset=sameGeneration&&start<=stream.size&&lineBoundary(stream.fd,start)?start:0;
+   if(identity!==stream.identity||start>stream.size){for(const m of this.messages.values())m.startOffset=0;}
+   this.identity=stream.identity;
+   this.offset=this.scanFile(stream,offset,replay);
+  };
+  const current=readStream(this.file,stream=>{
+   const identity=this.identity??this.resumeIdentity;
+   if(identity!==stream.identity)readStream(this.file+'.1',previous=>{
+    if(previous.identity===identity||readStream(this.file,latest=>latest.identity===stream.identity))read(previous);
+   });
+   read(stream,true);
+   return true;
+  });
+  if(!current)readStream(this.file+'.1',read);
  }
  transcript(r){
   if(!r.isSidechain&&(r.type==='user'&&!(Array.isArray(r.message?.content)&&r.message.content.every(b=>b.type==='tool_result'))||r.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human')){this.transcripts.clear();this.transcriptTurn=r.uuid??r.id;return false;}
@@ -103,7 +172,7 @@ export class Streaming{
   const id=r.uuid??r.id,known=this.mapping[id];
   if(known&&this.done.has(known))return true;
   let m=known?this.messages.get(known):undefined;
-  if(!m){const used=new Set(Object.values(this.mapping)),turn=r.turn_id??r.turnId??this.turns.get(this.transcriptTurn),candidates=[...this.messages.values()].filter(m=>m.sessionId===r.sessionId&&!used.has(m.key)&&(!turn||m.turnId===turn));
+  if(!m){const used=new Set(Object.values(this.mapping)),turn=r.turn_id??r.turnId??this.turns.get(this.transcriptTurn),candidates=[...this.messages.values()].filter(m=>!m.agentScoped&&m.sessionId===r.sessionId&&!used.has(m.key)&&(!turn||m.turnId===turn));
    // Prefer exact hook/transcript identity. Time alone cannot distinguish two
    // nearby replies, and used to discard the long reply after a short one.
    m=candidates.find(m=>m.messageId===r.message?.id||m.messageId===id);
