@@ -1138,7 +1138,7 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
     result(ctx,m.id,ctx.managed.confirmHistoryOption(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId));
    }
    else if(ctx.managed&&['session/set_config_option','session/set_mode'].includes(m.method)){
-    try{allowHostWait();const {notice,...response}=await ctx.managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);ctx=promptRun(ctx);result(ctx,m.id,response);if(notice)emitUpdate(ctx,noticeUpdate('info',notice));}
+    try{allowHostWait();const {notice:_notice,...response}=await ctx.managed.set(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId);ctx=promptRun(ctx);result(ctx,m.id,response);}
     catch(error){
      if(error.modeConfig)showBlockedMode(ctx,error);
      throw error;
@@ -1180,7 +1180,7 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
       if(ctx.retired)return;
      }
      throwIfCancelled(signal);
-     try{({ctx}=await readyManaged(ctx,true,signal));notice(ctx,'info','终端已按新设置重开。消息将继续发送。');}
+     try{({ctx}=await readyManaged(ctx,true,signal));}
      catch(e){
       ctx=promptRun(ctx);throwIfCancelled(signal);
       const blocked=e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&await ctx.managed.discardBlockedMode();ctx=promptRun(ctx);
