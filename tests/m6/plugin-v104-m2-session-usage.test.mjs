@@ -13,7 +13,6 @@ import {PromptBinding} from '../../stage/terminal-chat/server/prompt-binding.mjs
 import {bridgeConnector} from '../../stage/terminal-chat/server/transport.mjs';
 import {SteerSession} from '../../stage/terminal-chat/server/steer.mjs';
 import {ApprovalCards} from '../../stage/terminal-chat/server/approval.mjs';
-import {commitCurrentPlugin} from '../../stage/terminal-chat/server/plugin-shims.mjs';
 
 const doubles = new Map(Object.entries({
   '@getpaseo/plugin/server/acp': 'export const runAcpProvider = options => ({connect: () => globalThis.m2.sdk(options)});',
@@ -25,6 +24,9 @@ const doubles = new Map(Object.entries({
   './server/usage-source.ts': 'export const createTerminalClaudeUsageSource = () => ({warmup:async()=>{}, close(){}});',
 }));
 const hooks = registerHooks({resolve(specifier, context, next) {
+  if (specifier === './trusted-path.mjs' && context.parentURL?.endsWith('/server/plugin-shims.mjs')) {
+    return {url:'data:text/javascript,export function assertNoReparsePoint(){}', shortCircuit:true};
+  }
   if (doubles.has(specifier)) return {url:'data:text/javascript,' + encodeURIComponent(doubles.get(specifier)), shortCircuit:true};
   if (specifier === '@getpaseo/plugin' || specifier === 'zod') {
     return next(specifier, {...context, parentURL:new URL('../../deploy/plugin-p1/package.json', import.meta.url).href});
@@ -33,6 +35,7 @@ const hooks = registerHooks({resolve(specifier, context, next) {
 }});
 const {default:contribute} = await import('../../stage/terminal-chat/index.server.ts');
 const {createTerminalClaudeUsageSource} = await import('../../stage/terminal-chat/server/usage-source.ts');
+const {commitCurrentPlugin} = await import('../../stage/terminal-chat/server/plugin-shims.mjs');
 hooks.deregister();
 
 test('stop timeout and late terminals cannot settle the next session generation', async t => {
@@ -337,7 +340,8 @@ test('managed release publishes only after successful handoff and awaits startup
     const events = [];
     connection.onEvent(event => events.push(event));
     await connection.send({type:'session.open', sessionId:'s', requestId:'retry', config:{env:{},settings:{}}});
-    assert.equal(events.find(event => event.requestId === 'retry').type, 'session.ready');
+    const retry = events.find(event => event.requestId === 'retry');
+    assert.equal(retry?.type, 'session.ready', JSON.stringify(retry));
     assert.equal(current(), 'G1');
     await dispose();
     await commitCurrentPlugin(stateRoot, pluginRoot, 'previous');
