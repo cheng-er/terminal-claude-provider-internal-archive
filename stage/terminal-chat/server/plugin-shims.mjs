@@ -75,7 +75,7 @@ export function usesManagedShims(pluginRoot) {
   return managedLayout(path, installationRoot(), pluginRoot);
 }
 
-export async function syncCurrentPlugin(stateRoot, pluginRoot, commit) {
+export async function preparePluginShims(stateRoot, pluginRoot, commit) {
   const installRoot = installationRoot();
   if (!managedLayout(path, installRoot, pluginRoot)) throw Error('PLUGIN_SHIM_INVALID_ROOT');
   const hostHome = path.resolve(installRoot, '..', '..');
@@ -102,5 +102,14 @@ export async function syncCurrentPlugin(stateRoot, pluginRoot, commit) {
       if (fs.existsSync(temp)) fs.unlinkSync(temp);
     }
   }
+}
+
+export async function commitCurrentPlugin(stateRoot, pluginRoot, commit, {signal} = {}) {
+  signal?.throwIfAborted();
   await writeUpgradeRecord(path.join(stateRoot, 'current-plugin.json'), {v: 1, pluginRoot, commit, updatedAt: new Date().toISOString()});
+}
+
+export async function syncCurrentPlugin(stateRoot, pluginRoot, commit) {
+  await preparePluginShims(stateRoot, pluginRoot, commit);
+  await commitCurrentPlugin(stateRoot, pluginRoot, commit);
 }

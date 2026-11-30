@@ -45,10 +45,11 @@ export class SteerSession {
     this.lane = Promise.resolve();
   }
 
-  open(nativeSession, send) {
+  open(nativeSession, send, failTransport) {
     this.closing = false;
     this.nativeSession = nativeSession;
     this.send = send;
+    this.failTransport = failTransport;
   }
 
   observeTurn(event) {
@@ -114,14 +115,21 @@ export class SteerSession {
     const admittedTurnId = this.activeTurnId;
     const admittedTurnEpoch = this.turnEpoch;
     const {promise, resolve} = Promise.withResolvers();
-    const entry = {promise, resolve, timer: null, expectedTurnId: admittedTurnId, turnEpoch: admittedTurnEpoch, dispatched: false};
+    const deadline = Date.now() + this.timeoutMs;
+    const entry = {promise, resolve, timer: null, expectedTurnId: admittedTurnId, turnEpoch: admittedTurnEpoch, send: null, written: false, reply: null};
+    const fail = message => this.settle(clientMessageId, {
+      type: 'failed',
+      error: {code: 'STEER_UNAVAILABLE', message},
+    });
+    entry.timer = setTimeout(() => {
+      if (entry.send && !entry.written && entry.send === this.send) {
+        this.failTransport?.(Error('Steer write timed out'));
+        this.close(entry.send, '等待桥接确认插入超时');
+      } else fail('等待桥接确认插入超时');
+    }, this.timeoutMs);
     this.pending.set(clientMessageId, entry);
     const task = this.lane.then(async () => {
-      if (!this.pending.has(clientMessageId)) return;
-      const fail = message => this.settle(clientMessageId, {
-        type: 'failed',
-        error: {code: 'STEER_UNAVAILABLE', message},
-      });
+      if (this.pending.get(clientMessageId) !== entry) return;
       if (!this.enabled) {
         fail('当前宿主未协商 prompt.steer 能力');
         return;
@@ -149,14 +157,16 @@ export class SteerSession {
       }
       const expectedTurnId = entry.expectedTurnId;
       const bridgeMargin = Math.min(250, Math.floor(this.timeoutMs / 4));
-      const ttlMs = Math.max(1, this.timeoutMs - bridgeMargin);
-      const expiresAt = Date.now() + ttlMs;
-      entry.dispatched = true;
-      entry.timer = setTimeout(() => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
         fail('等待桥接确认插入超时');
-      }, this.timeoutMs);
+        return;
+      }
+      const ttlMs = Math.max(1, remaining - bridgeMargin);
+      const expiresAt = Date.now() + ttlMs;
+      entry.send = this.send;
       try {
-        await this.send({
+        const sending = entry.send({
           jsonrpc: '2.0',
           method: STEER_METHOD,
           params: {
@@ -168,23 +178,31 @@ export class SteerSession {
             prompt: converted.blocks,
           },
         });
+        await Promise.race([sending, entry.promise]);
       } catch {
         fail('发送插入请求到桥接失败');
         return;
       }
+      if (this.pending.get(clientMessageId) !== entry) return;
+      entry.written = true;
+      if (entry.reply) this.receive(STEER_RESULT_METHOD, entry.reply, entry.send);
       await entry.promise;
     });
     this.lane = task.catch(() => {});
     return entry.promise;
   }
 
-  receive(method, params) {
+  receive(method, params, owner = this.send) {
     if (method !== STEER_RESULT_METHOD) return false;
     const clientMessageId = params?.clientMessageId;
     if (typeof clientMessageId !== 'string' || !clientMessageId) return true;
     const entry = this.pending.get(clientMessageId);
-    if (!entry || !entry.dispatched) return true;
+    if (!entry?.send || entry.send !== owner || owner !== this.send) return true;
     if (params?.sessionId && this.nativeSession && params.sessionId !== this.nativeSession) return true;
+    if (!entry.written) {
+      entry.reply ??= params;
+      return true;
+    }
     if (params?.accepted === true) {
       this.settle(clientMessageId, {type: 'steer', turnId: entry.expectedTurnId});
     } else {
@@ -204,6 +222,7 @@ export class SteerSession {
     this.closing = true;
     this.nativeSession = null;
     this.send = null;
+    this.failTransport = null;
     for (const id of [...this.pending.keys()]) {
       this.settle(id, {
         type: 'failed',
@@ -219,6 +238,7 @@ export function steerConnector(connect, steer) {
     const reader = stream.readable.getReader();
     const writer = stream.writable.getWriter();
     const send = message => writer.write(message);
+    const failTransport = error => connect.fail?.(error);
     let opening, nativeSession;
     return {
       readable: new ReadableStream({
@@ -234,9 +254,9 @@ export function steerConnector(connect, steer) {
               if (opening !== undefined && value.id === opening && !value.method) {
                 opening = undefined;
                 nativeSession = value.result?.sessionId;
-                if (nativeSession) steer.open(nativeSession, send);
+                if (nativeSession) steer.open(nativeSession, send, failTransport);
               }
-              if (!steer.receive(value.method, value.params)) {
+              if (!steer.receive(value.method, value.params, send)) {
                 controller.enqueue(value);
                 return;
               }
@@ -256,7 +276,7 @@ export function steerConnector(connect, steer) {
           if (message.method === 'session/new') opening = message.id;
           if (message.method === 'session/load') {
             nativeSession = message.params.sessionId;
-            steer.open(nativeSession, send);
+            steer.open(nativeSession, send, failTransport);
           }
           if (message.method === 'session/prompt' && steer.activeTurnId && message.params && !message.params.turnId) {
             return send({...message, params: {...message.params, turnId: steer.activeTurnId}});

@@ -90,7 +90,7 @@ function readLocalDaemonUrl(
     const url = 'url' in parsed ? parsed.url : null;
     if (typeof url !== 'string' || !url) return null;
     const endpoint = new URL(url);
-    if (endpoint.protocol !== 'ws:' || !LOOPBACK_HOSTS.has(endpoint.hostname)) return null;
+    if (endpoint.protocol !== 'ws:' || !LOOPBACK_HOSTS.has(endpoint.hostname) || endpoint.username || endpoint.password) return null;
     return endpoint.toString();
   } catch {
     return null;
@@ -250,8 +250,12 @@ function queryDaemonUsageReports(
   });
 }
 
+function isClaudeReport(entry: ListedUsageReport): boolean {
+  return entry.sourceId === 'claude' && entry.id.startsWith('claude:');
+}
+
 function selectClaudeReport(reports: ListedUsageReport[]): ListedUsageReport | null {
-  const candidates = reports.filter(entry => entry.sourceId === 'claude');
+  const candidates = reports.filter(isClaudeReport);
   if (!candidates.length) return null;
   return candidates.find(entry => entry.report.status === 'available') ?? candidates[0];
 }
@@ -290,8 +294,9 @@ export function createTerminalClaudeUsageSource(
 
   async function ensureTarget(): Promise<ClaudeTarget | null> {
     if (closed || syncingGlobal !== null) return null;
-    const task = (async () => {
+    const task = Promise.resolve().then(async () => {
       const outcome = await runQuery({});
+      if (closed) return null;
       if (!outcome.ok) return cachedTarget;
       const picked = selectClaudeReport(outcome.reports);
       if (!picked) {
@@ -308,7 +313,7 @@ export function createTerminalClaudeUsageSource(
         at: now(),
       };
       return cachedTarget;
-    })();
+    });
     syncingGlobal = task;
     try {
       return await task;
@@ -318,13 +323,23 @@ export function createTerminalClaudeUsageSource(
   }
 
   async function discover(scope: UsageScopeLike): Promise<UsageAccountLike[]> {
+    const deadline = Date.now() + timeoutMs;
     if (closed || scope.kind !== 'session' || scope.provider !== 'terminal-claude') return [];
     if (isForeignAnthropicEnv(scope.env)) return [];
-    if (syncingGlobal !== null) return [];
-    if (!cachedTarget || now() - cachedTarget.at >= TARGET_TTL_MS) {
+    if (syncingGlobal !== null && !cachedTarget) {
+      const remaining = Math.min(1500, deadline - Date.now());
+      if (remaining <= 0) return [];
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<null>(resolve => {timer = setTimeout(() => resolve(null), remaining);});
+      try {
+        if (!await Promise.race([syncingGlobal, timeout])) return [];
+      } finally {
+        clearTimeout(timer);
+      }
+    } else if (!syncingGlobal && (!cachedTarget || now() - cachedTarget.at >= TARGET_TTL_MS)) {
       await ensureTarget();
     }
-    if (!cachedTarget) return [];
+    if (closed || !cachedTarget) return [];
     return [{
       key: cachedTarget.key,
       ...(cachedTarget.label ? {label: cachedTarget.label} : {}),
@@ -336,11 +351,12 @@ export function createTerminalClaudeUsageSource(
 
   async function fetchReport(input: {reportId: string}): Promise<UsageReportPayload> {
     if (closed) return {status: 'error', error: '插件正在关闭'};
+    if (!input.reportId.startsWith('claude:')) return {status: 'error', error: '无效的 Claude 额度报告'};
     const previous = lastFetchedAt.get(input.reportId);
     const forceRefresh = previous !== undefined && now() - previous < FORCE_REFRESH_WINDOW_MS;
     const outcome = await runQuery({reportIds: [input.reportId], forceRefresh});
     if (!outcome.ok) return {status: 'error', error: outcome.error};
-    const matched = outcome.reports.find(entry => entry.id === input.reportId);
+    const matched = outcome.reports.find(entry => entry.id === input.reportId && isClaudeReport(entry));
     if (!matched) {
       if (cachedTarget?.reportId === input.reportId) cachedTarget = null;
       lastFetchedAt.delete(input.reportId);

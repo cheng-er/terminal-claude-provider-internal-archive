@@ -1,108 +1,163 @@
 // The official ACP adapter retains timeline, tools, configuration and permission
 // conversion. This boundary adds unsolicited terminal turns and stop confirmation.
 import {randomUUID} from 'node:crypto';
-export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationFactory=randomUUID} = {}) {
+
+export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationFactory = randomUUID} = {}) {
   const listeners = new Set();
-  const active = new Map();
-  const interrupts = new Map();
   const generations = new Map();
-  const ended = new Set();
-  const ready = new Set();
-  const openingEvents = new Map();
-  const replayTimers = new Set();
+  const opening = new Set();
+  const turns = new Map();
+  const interrupts = new Map();
+  const terminalIds = new Set();
   const emit = event => listeners.forEach(listener => listener(event));
-  function finishInterrupt(sessionId) {
-    const pending = interrupts.get(sessionId);
-    if (!pending?.ack) return;
+
+  function finishInterrupt(pending, event) {
+    if (interrupts.get(pending.sessionId) !== pending) return;
     clearTimeout(pending.timer);
-    interrupts.delete(sessionId);
-    emit(pending.ack);
+    interrupts.delete(pending.sessionId);
+    terminalIds.add(pending.wireId);
+    emit({...event, requestId: pending.requestId});
   }
+
+  function unconfirmed(pending) {
+    finishInterrupt(pending, {
+      type: 'request.failed',
+      error: {message: 'Terminal stop was not confirmed', code: 'STOP_UNCONFIRMED'},
+    });
+  }
+
+  function clearSession(sessionId) {
+    clearTimeout(generations.get(sessionId)?.replay);
+    generations.delete(sessionId);
+    turns.delete(sessionId);
+    const pending = interrupts.get(sessionId);
+    if (pending) unconfirmed(pending);
+  }
+
+  function acceptTurn(event) {
+    const {sessionId, turnId} = event;
+    let state = turns.get(sessionId);
+    if (!state) {
+      state = {active: new Set(), ended: new Set()};
+      turns.set(sessionId, state);
+    }
+    if (event.state === 'started') {
+      if (state.active.has(turnId) || state.ended.has(turnId)) return;
+      state.active.add(turnId);
+    } else {
+      if (!state.active.delete(turnId)) return;
+      state.ended.add(turnId);
+      if (state.ended.size > 512) state.ended.delete(state.ended.values().next().value);
+    }
+    const pending = interrupts.get(sessionId);
+    if (pending?.turnId === turnId && event.state !== 'started' &&
+        pending.generation === generations.get(sessionId)?.generation) pending.confirmed = true;
+    emit(event);
+    if (pending?.confirmed && pending.ack) finishInterrupt(pending, pending.ack);
+  }
+
   function accept(event) {
-    if(event.type==='session.ready'){
-      emit(event);
-      const generation=generations.get(event.sessionId)?.generation;
-      const timer=setTimeout(()=>{
-        replayTimers.delete(timer);
-        if(generations.get(event.sessionId)?.generation!==generation)return;
-        const pending=openingEvents.get(event.sessionId)??[];openingEvents.delete(event.sessionId);
-        ready.add(event.sessionId);
-        for(const item of pending)accept(item);
-      },0);
-      replayTimers.add(timer);return;
-    }
-    if (event.type === 'session.turn') {
-      const key=JSON.stringify([event.sessionId,event.turnId]);
-      if(ended.has(key))return;
-      if (event.state === 'started') active.set(event.sessionId, event.turnId);
-      else {
-        if(active.get(event.sessionId)!==event.turnId)return;
-        active.delete(event.sessionId);
-        ended.add(key);
-        if(ended.size>512)ended.delete(ended.values().next().value);
+    if (event.type === 'session.ready') {
+      const candidate = [...opening].find(entry => entry.sessionId === event.sessionId && entry.requestId === event.requestId);
+      if (candidate) {
+        for (const entry of opening) {
+          if (entry.sessionId === event.sessionId) opening.delete(entry);
+        }
+        clearSession(event.sessionId);
+        generations.set(event.sessionId, candidate);
+        candidate.replay = setTimeout(() => {
+          if (generations.get(event.sessionId) !== candidate) return;
+          const buffered = candidate.buffer;
+          candidate.buffer = null;
+          for (const item of buffered) {
+            if (generations.get(event.sessionId) !== candidate) break;
+            acceptTurn(item);
+          }
+        }, 0);
       }
-      emit(event);
-      if (!active.has(event.sessionId)) finishInterrupt(event.sessionId);
+    } else if (event.type === 'session.closed') {
+      clearSession(event.sessionId);
+    } else if (event.type === 'session.turn') {
+      acceptTurn(event);
       return;
-    }
-    const pending = [...interrupts.values()].find(value => value.requestId === event.requestId);
-    if(pending&&event.type==='request.failed'){
-      clearTimeout(pending.timer);interrupts.delete(pending.sessionId);
-      emit(event);return;
-    }
-    if (pending && event.type === 'request.completed') {
-      pending.ack = event;
-      if (!active.has(pending.sessionId)) finishInterrupt(pending.sessionId);
-      return;
+    } else if (event.type === 'request.completed' || event.type === 'request.failed') {
+      if (terminalIds.has(event.requestId)) return;
+      const pending = [...interrupts.values()].find(entry => entry.wireId === event.requestId);
+      if (pending) {
+        if (event.type === 'request.failed') finishInterrupt(pending, event);
+        else {
+          pending.ack = event;
+          if (pending.confirmed) finishInterrupt(pending, event);
+        }
+        return;
+      }
+      if (event.type === 'request.failed') {
+        for (const candidate of opening) {
+          if (candidate.requestId === event.requestId) opening.delete(candidate);
+        }
+      }
     }
     emit(event);
   }
+
   const unsubscribe = base.onEvent(accept);
   return {
     receive(event) {
       if (!['started', 'completed', 'failed', 'canceled'].includes(event.state) || typeof event.turnId !== 'string' || !Number.isSafeInteger(event.sequence) || typeof event.generation !== 'string') {
         throw Error('Invalid terminal lifecycle event');
       }
-      const previous = generations.get(event.sessionId);
-      if (!previous || previous.generation !== event.generation || event.sequence <= previous.sequence) return;
-      generations.set(event.sessionId, {generation: event.generation, sequence: event.sequence});
-      const turn={type: 'session.turn', sessionId: event.sessionId, turnId: event.turnId, state: event.state, ...(event.error ? {error: event.error} : {})};
-      if(!ready.has(event.sessionId)){
-        const events=openingEvents.get(event.sessionId)??[];events.push(turn);openingEvents.set(event.sessionId,events);return;
-      }
-      accept(turn);
+      const current = generations.get(event.sessionId);
+      const candidate = current?.generation === event.generation ? current :
+        [...opening].find(entry => entry.sessionId === event.sessionId && entry.generation === event.generation);
+      if (!candidate || candidate.generation !== event.generation || event.sequence <= candidate.sequence) return;
+      candidate.sequence = event.sequence;
+      const turn = {type: 'session.turn', sessionId: event.sessionId, turnId: event.turnId, state: event.state, ...(event.error ? {error: event.error} : {})};
+      if (candidate.buffer) candidate.buffer.push(turn);
+      else acceptTurn(turn);
     },
     connection: {
       version: base.version,
       capabilities: base.capabilities,
       onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
       async send(input) {
+        const {sessionId, requestId} = input;
+        let candidate, pending;
         if (input.type === 'session.open') {
-          const generation=generationFactory();
-          ready.delete(input.sessionId);openingEvents.delete(input.sessionId);
-          generations.set(input.sessionId,{generation,sequence:0});
-          input = {...input, config: {...input.config, env: {...input.config.env, TERMINAL_CHAT_FORMAL_PROVIDER: '1',TERMINAL_CHAT_LIFECYCLE_GENERATION:generation}}};
+          const generation = generationFactory();
+          candidate = {sessionId, generation, requestId, sequence: 0, buffer: [], replay: undefined};
+          opening.add(candidate);
+          input = {...input, config: {...input.config, env: {...input.config.env, TERMINAL_CHAT_FORMAL_PROVIDER: '1', TERMINAL_CHAT_LIFECYCLE_GENERATION: generation}}};
+        } else if (input.type === 'session.interrupt') {
+          if (interrupts.has(sessionId)) throw Error('Stop already pending');
+          const turnId = [...(turns.get(sessionId)?.active ?? [])].at(-1);
+          const wireId = terminalIds.has(requestId) ? randomUUID() : requestId;
+          pending = {sessionId, requestId, wireId, turnId, generation: generations.get(sessionId)?.generation, confirmed: turnId === undefined};
+          pending.timer = setTimeout(() => unconfirmed(pending), stopTimeoutMs);
+          interrupts.set(sessionId, pending);
+          input = {...input, requestId: wireId};
         }
-        if (input.type === 'session.interrupt' && active.has(input.sessionId)) {
-          if (interrupts.has(input.sessionId)) throw Error('Stop already pending');
-          const timer = setTimeout(() => {
-            interrupts.delete(input.sessionId);
-            emit({type: 'request.failed', requestId: input.requestId, error: {message: 'Terminal stop was not confirmed', code: 'STOP_UNCONFIRMED'}});
-          }, stopTimeoutMs);
-          interrupts.set(input.sessionId, {requestId: input.requestId, sessionId: input.sessionId, timer});
-        }
-        try {await base.send(input);} catch (error) {
-          const pending = interrupts.get(input.sessionId);
-          if (pending && pending.requestId === input.requestId) {clearTimeout(pending.timer); interrupts.delete(input.sessionId);}
+        try {
+          await base.send(input);
+        } catch (error) {
+          if (candidate) opening.delete(candidate);
+          if (pending && interrupts.get(sessionId) === pending) {
+            clearTimeout(pending.timer);
+            interrupts.delete(sessionId);
+            terminalIds.add(pending.wireId);
+          }
           throw error;
         }
       },
       async close() {
         unsubscribe();
         for (const pending of interrupts.values()) clearTimeout(pending.timer);
-        interrupts.clear(); listeners.clear(); active.clear(); generations.clear();
-        for(const timer of replayTimers)clearTimeout(timer);
-        replayTimers.clear();ready.clear();openingEvents.clear();
+        for (const generation of generations.values()) clearTimeout(generation.replay);
+        interrupts.clear();
+        terminalIds.clear();
+        generations.clear();
+        opening.clear();
+        turns.clear();
+        listeners.clear();
         await base.close();
       },
     },

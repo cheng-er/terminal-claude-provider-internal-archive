@@ -172,6 +172,7 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
   let stopped=false;
   let shutdown=async()=>{};
   let forceShutdown=async()=>{};
+  let failTransport=()=>{};
   let observed=Object.freeze({started:false});
   let completion=Promise.resolve(observed);
   const connect=async () => {
@@ -194,12 +195,14 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
       if(!forcing && !drainFamily)guard?.release();
       resolve(observed);
     }));
-    let reader, closing = false, stderr = '', settled;
+    let reader, readableClosed = false, closing = false, stderr = '', settled;
+    const writeStop = new AbortController();
     const explain = () => stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ');
     const close = (pluginShutdown=false, explicitClose=false) => {
       if(pluginShutdown===true)drainFamily=true;
       if(settled)return settled;
       closing=true;
+      writeStop.abort(Error('Bridge transport is closed'));
       return settled=(async()=>{
         void guard?.capture();
         if (pluginShutdown === true) child.stdin.end('{"jsonrpc":"2.0","method":"_terminal_chat/detach"}\n');
@@ -246,11 +249,18 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
       stderr = `${stderr}${chunk.toString("utf8")}`.slice(-8000);
     });
     const fail = error => {
+      if (closing) return;
       const detail = explain();
       binding.close(detail ? Error(`${error.message}：${detail}`) : error);
-      if (!closing) {reader?.error(error);onTransportLost?.();}
       void close(true).catch(()=>{});
+      if (!readableClosed) {
+        readableClosed = true;
+        reader?.error(error);
+      }
+      onTransportLost?.();
     };
+    failTransport = fail;
+    binding.onFailure = fail;
     child.stdin.on('error', fail);
     child.on('error', fail);
     const stream={
@@ -259,24 +269,47 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
           reader = controller;
           readJsonLines(child.stdout, line => {
             if (closing) return;
-            try {controller.enqueue(JSON.parse(line));} catch (error) {controller.error(error); void close().catch(()=>{});}
+            try {controller.enqueue(JSON.parse(line));} catch (error) {fail(error);}
           });
           child.on('close', () => {
+            if (!readableClosed) {
+              readableClosed = true;
+              controller.close();
+            }
             if (!closing) {
               const detail = explain();
               binding.close(detail ? Error(`终端 Claude 桥接进程退出：${detail}`) : Error('Bridge process exited'));
               closing = true;
-              controller.close();
+              writeStop.abort(Error('Bridge process exited'));
               onTransportLost?.();
             }
           });
         },
-        cancel: close,
+        cancel() {
+          readableClosed = true;
+          return close();
+        },
       }),
       writable: new WritableStream({
-        write(message) {
-          const value = binding.serialize(message);
-          return new Promise((resolve, reject) => child.stdin.write(JSON.stringify(value).replaceAll('\u2028','\\u2028').replaceAll('\u2029','\\u2029') + '\n', error => error ? reject(error) : resolve()));
+        async write(message) {
+          writeStop.signal.throwIfAborted();
+          const {promise, resolve, reject} = Promise.withResolvers();
+          void promise.catch(() => {});
+          const cancel = () => reject(writeStop.signal.reason);
+          writeStop.signal.addEventListener('abort', cancel, {once: true});
+          const timer = setTimeout(() => fail(Error('Bridge write timed out')), binding.timeoutMs);
+          try {
+            const value = binding.serialize(message, promise);
+            child.stdin.write(JSON.stringify(value).replaceAll('\u2028','\\u2028').replaceAll('\u2029','\\u2029') + '\n',
+              error => error ? reject(error) : resolve());
+            await promise;
+          } catch (error) {
+            fail(error);
+            throw error;
+          } finally {
+            clearTimeout(timer);
+            writeStop.signal.removeEventListener('abort', cancel);
+          }
         },
         close,
         abort: close,
@@ -286,6 +319,7 @@ export function bridgeConnector(launch, env, binding, {onHostRejection,onHostQua
     return stream;
   };
   return Object.assign(connect,{
+    fail(error){failTransport(error);},
     shutdown(pluginShutdown=false,explicitClose=false){stopped=true;return shutdown(pluginShutdown,explicitClose);},
     forceShutdown(pluginShutdown=false){stopped=true;return forceShutdown(pluginShutdown);},
     exitStatus:()=>observed,
