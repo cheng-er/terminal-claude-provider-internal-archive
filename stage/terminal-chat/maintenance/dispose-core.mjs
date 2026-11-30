@@ -6,7 +6,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {noLinks,sha} from './no-links.mjs';
 import {isAttachmentAgentId} from '../attachments.mjs';
 import {directExitMatches,directProcessIdentity} from '../direct-mcp.mjs';
-import {atomicJson,freezeRegistration,resetRebuildTraceCache,withRegistrationLock,writeRegistration,fileLockSnapshot,ownsFileLock,publishExclusiveLock,reclaimFileLock,releaseFileLock} from '../registration.mjs';
+import {atomicJson,freezeRegistration,resetRebuildTraceCache,withRegistrationLock,writeRegistration,fileLockSnapshot,interruptedFileLock,lockPid,ownsFileLock,publishExclusiveLock,reclaimFileLock,releaseFileLock} from '../registration.mjs';
 import {recoveryLease} from '../recovery-access.mjs';
 import {classifyMaintenance} from './index.mjs';
 
@@ -676,10 +676,9 @@ export function readServiceState(registry){
   try{
     const snapshot=fileLockSnapshot(file);
     if(!snapshot)return {running:fs.existsSync(file)?null:false};
-    const {owner,stat}=snapshot;
-    if(!owner)return {running:stat.size===0n&&Date.now()-Number(stat.mtimeMs)>=15000?false:null};
+    const {owner}=snapshot;
+    if(!lockPid(owner))return {running:interruptedFileLock(snapshot,{recoverPartial:true})?false:null};
     if(owner.tool==='plugin-cleanup')return {running:false};
-    if(!Number.isSafeInteger(owner.pid)||owner.pid<=0||typeof owner.token!=='string'||!owner.token)return {running:null};
     const alive=confirmOwnerProcessAliveSync(owner);
     return {running:alive?true:owner.tool?null:false};
   }catch{
@@ -713,8 +712,8 @@ async function withFileLock(file,busyCode,work){
     let snapshot;
     try{snapshot=fileLockSnapshot(file);}catch{fail(busyCode);}
     const prior=snapshot?.owner;
-    if(attempt===0&&(!prior?.tool||prior.tool==='plugin-cleanup')&&
-       await reclaimFileLock(file,snapshot,{recoverPartial:path.basename(file)==='cleanup.lock'}))continue;
+    if(attempt===0&&(!lockPid(prior)||!prior.tool||prior.tool==='plugin-cleanup')&&
+       await reclaimFileLock(file,snapshot,{recoverPartial:true}))continue;
     fail(busyCode);
   }
   const assertOwner=async()=>{

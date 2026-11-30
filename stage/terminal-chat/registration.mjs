@@ -1,5 +1,5 @@
 import fsSync from 'node:fs';
-import {confirmOwnerProcessAlive,processCreated} from './process-created.mjs';
+import {cachedProcessCreated,confirmOwnerProcessAlive} from './process-created.mjs';
 import {fileLockSnapshot,mutateLock,releaseFileLock,sameLockFile,sameLockSnapshot} from './server/coordinator-handoff.mjs';
 export {fileLockSnapshot,mutateLock,ownsFileLock,releaseFileLock,sameFileLockOwner,sameLockFile,writeLockRecord}
  from './server/coordinator-handoff.mjs';
@@ -165,7 +165,7 @@ export async function transcriptSnapshot(file){
  catch(e){if(e.code==='ENOENT')return null;throw e;}
 }
 export async function atomicJson(file,record){await fs.mkdir(path.dirname(file),{recursive:true});const temp=file+'.'+randomUUID()+'.tmp';try{await fs.writeFile(temp,JSON.stringify(record)+'\n');for(let i=0;;i++){try{await fs.rename(temp,file);break;}catch(e){if(process.platform!=='win32'||!['EPERM','EACCES','EBUSY'].includes(e.code)||i>=8)throw e;await new Promise(r=>setTimeout(r,5));}}}finally{await fs.unlink(temp).catch(()=>{});}}
-const lockPid=row=>Number.isSafeInteger(row?.pid)&&row.pid>0&&row.pid<=0xffffffff;
+export const lockPid=row=>Number.isSafeInteger(row?.pid)&&row.pid>0&&row.pid<=0xffffffff;
 export function publishExclusiveLock(file,data){
  const handle=fsSync.openSync(file,'wx');
  let stat;
@@ -181,11 +181,13 @@ export function publishExclusiveLock(file,data){
   throw error;
  }
 }
-export async function staleFileLock(snapshot,{emptyAge=15000,recoverPartial=false,log}={}){
- if(!snapshot)return false;
- if(lockPid(snapshot.owner))return !await confirmOwnerProcessAlive(snapshot.owner,log);
- const interruptedPublication=snapshot.stat.size===0n||recoverPartial&&snapshot.owner===undefined;
- return interruptedPublication&&Date.now()-Number(snapshot.stat.mtimeMs)>=emptyAge;
+export function interruptedFileLock(snapshot,{emptyAge=15000,recoverPartial=false}={}){
+ return Boolean(snapshot&&!lockPid(snapshot.owner)&&(snapshot.stat.size===0n||recoverPartial)&&
+  Date.now()-Number(snapshot.stat.mtimeMs)>=emptyAge);
+}
+export async function staleFileLock(snapshot,options={}){
+ if(lockPid(snapshot?.owner))return !await confirmOwnerProcessAlive(snapshot.owner,options.log);
+ return interruptedFileLock(snapshot,options);
 }
 export async function reclaimFileLock(file,snapshot,options){
  if(!await staleFileLock(snapshot,options))return false;
@@ -201,7 +203,8 @@ export async function reclaimFileLock(file,snapshot,options){
 export async function withRegistrationLock(directory,terminalId,work){
  await fs.mkdir(directory,{recursive:true});
  const lock=path.join(directory,terminalId+'.update-lock');
- const owner={pid:process.pid,token:randomUUID(),processCreated:await processCreated(process.pid)};
+ const created=cachedProcessCreated(process.pid);
+ const owner={pid:process.pid,token:randomUUID(),...(created?{processCreated:created}:{})};
  for(let attempt=0;;attempt++){
   try{publishExclusiveLock(lock,JSON.stringify(owner));break;}
   catch(error){if(error.code!=='EEXIST')throw error;}

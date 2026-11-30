@@ -177,6 +177,28 @@ test('coordinator never reclaims an old live PID-only cold lock', {skip:process.
  assert.equal(fs.existsSync(f.entered),false);
 });
 
+for(const [label,data] of [
+ ['empty object','{}'],['null','null'],['array','[]'],['all NUL',Buffer.alloc(32)],
+ ['truncated JSON','{"pid":12'],['empty file',''],
+])test('coordinator reclaims an aged '+label+' lock', {skip:process.platform!=='win32'},async t=>{
+ const f=coordinatorFixture(t);
+ fs.writeFileSync(f.lock,data);
+ assert.deepEqual(readServiceState(f.registry),{running:null});
+ old(f.lock);
+ assert.deepEqual(readServiceState(f.registry),{running:false});
+ const {child,done}=f.start();
+ await until(()=>{
+  assert.equal(child.exitCode,null,'coordinator exited before acquiring the lock');
+  return fs.existsSync(f.entered);
+ });
+ const owner=get(f.lock);
+ assert.equal(owner.pid,child.pid);assert.equal(owner.directMcpReady,true);
+ write(path.join(f.registry,'stop-request.json'),{token:owner.token});
+ write(f.resume,'');
+ assert.equal((await done).code,0);
+ assert.equal(fs.existsSync(f.lock),false);
+});
+
 test('two coordinators serialize stale recovery and a late list/heartbeat leaves the successor untouched', {skip:process.platform!=='win32'},async t=>{
  const f=coordinatorFixture(t),created=await processCreated(process.pid);
  write(f.lock,{pid:process.pid,token:'stale',processCreated:String(BigInt(created)-1n)});
@@ -200,6 +222,65 @@ test('two coordinators serialize stale recovery and a late list/heartbeat leaves
  assert.equal(fs.existsSync(f.calls),false);
 });
 
+test('isolated terminal lease imports alone and acquires a first lock before yielding',async t=>{
+ const directory=temporary(t),copy=path.join(directory,'terminal-lease.mjs');
+ fs.copyFileSync(path.join(stage,'terminal-lease.mjs'),copy);
+ assert.deepEqual(fs.readdirSync(directory),['terminal-lease.mjs']);
+ const lease=await import(pathToFileURL(copy).href);
+ const lock=path.join(directory,'terminal-writes','pty.lock');
+ let entered=false;
+ const pending=lease.withTerminalLease(directory,'pty',()=>{
+  entered=true;
+  const owner=get(lock);
+  assert.equal(owner.pid,process.pid);
+  assert.match(owner.token,/^[a-f0-9-]+$/);
+  return 'owned';
+ });
+ assert.equal(entered,true);
+ assert(fs.existsSync(lock));
+ assert.equal(await pending,'owned');
+ assert.equal(fs.existsSync(lock),false);
+});
+
+test('terminal lease serializes stale recovery across processes',async t=>{
+ const directory=temporary(t),workers=path.join(directory,'worker.mjs'),counter=path.join(directory,'counter.json');
+ const lock=path.join(directory,'terminal-writes','pty.lock');
+ const lease=pathToFileURL(path.join(stage,'terminal-lease.mjs')).href;
+ write(lock,'');old(lock);write(counter,0);
+ fs.writeFileSync(workers,[
+  'import fs from "node:fs";',
+  'import {setTimeout as wait} from "node:timers/promises";',
+  'import {withTerminalLease} from '+JSON.stringify(lease)+';',
+  'const [directory,counter]=process.argv.slice(2);',
+  'for(let i=0;i<8;i++)await withTerminalLease(directory,"pty",async()=>{',
+  ' const value=JSON.parse(fs.readFileSync(counter,"utf8"));await wait(10);',
+  ' fs.writeFileSync(counter,JSON.stringify(value+1));',
+  '});',
+ ].join('\n'));
+ const children=Array.from({length:3},()=>{
+  const child=spawn(process.execPath,[workers,directory,counter],{windowsHide:true,stdio:['ignore','ignore','pipe']});
+  let stderr='';child.stderr.on('data',chunk=>stderr+=chunk);
+  return once(child,'exit').then(([code,signal])=>({code,signal,stderr}));
+ });
+ for(const result of await Promise.all(children))assert.deepEqual(result,{code:0,signal:null,stderr:''});
+ assert.equal(get(counter),24);
+ assert.deepEqual(fs.readdirSync(path.dirname(lock)),[]);
+});
+
+test('terminal lease preserves primitive work failures when release also fails',async t=>{
+ const directory=temporary(t),lock=path.join(directory,'terminal-writes','pty.lock'),unlink=fs.unlinkSync;
+ for(const failure of [undefined,null,0,'work failed']){
+  const fault=t.mock.method(fs,'unlinkSync',file=>{
+   if(file===lock)throw denied();
+   return unlink(file);
+  });
+  try{
+   await assert.rejects(withTerminalLease(directory,'pty',()=>{throw failure;}),error=>Object.is(error,failure));
+   assert.equal(get(lock).pid,process.pid);
+  }finally{fault.mock.restore();unlink(lock);}
+ }
+});
+
 test('terminal and registration locks close a failed publication and preserve a successor on late release',async t=>{
  const directory=temporary(t),lease=path.join(directory,'terminal-writes','pty.lock'),registration=path.join(directory,'pty.update-lock');
  for(const [file,acquire,code] of [
@@ -213,7 +294,10 @@ test('terminal and registration locks close a failed publication and preserve a 
   const original=Error('original work failure');
   const successor={pid:process.pid,token:'successor',processCreated:await processCreated(process.pid)};
   await assert.rejects(acquire(async()=>{
-   assert.match(get(file).processCreated,/^\d+$/);
+   const owner=get(file);
+   assert.equal(owner.pid,process.pid);
+   assert.match(owner.token,/^[a-f0-9-]+$/);
+   if(owner.processCreated!==undefined)assert.match(owner.processCreated,/^\d+$/);
    write(file,successor);
    throw original;
   }),error=>error===original);
@@ -251,7 +335,7 @@ test('cleanup recognizes a live stale-mtime coordinator and leaves live cleanup 
  write(file,{...owner,tool:'plugin-cleanup'});old(file);
  assert.equal((await disposeApply(args)).code,'CLEANUP_SERVICE_STATE_CHANGED');
  assert.equal(get(file).token,owner.token);
- write(file,'');old(file);
+ fs.writeFileSync(file,Buffer.alloc(16));old(file);
  assert.deepEqual(readServiceState(registry),{running:false});
  const fault=failOwnerWrite(t,'ENOSPC');
  assert.equal((await disposeApply(args)).code,'ENOSPC');
@@ -568,4 +652,12 @@ test('rollback accepts valid shim-backed and legacy launch artifacts and validat
  assert.equal(check(job,{[job]:{...spec,runId:'wrong'}}),false);
  for(const [name,row] of [['foreground/invalid.json',mark],[foreground+'.tmp',mark],[foreground,{...mark,processCreated:null}],
   [foreground,{...mark,pid:0}],[foreground,{...mark,extra:true}]])assert.equal(check(name,{[name]:row}),false);
+});
+
+test('rollback rejects a shim-backed launch when its trusted settings omit the state root',t=>{
+ const registry=temporary(t),job='launch/run.json';
+ const launch={registry,shimsDir:path.join(registry,'shims'),runId,agentId,acpSessionId:sid,program:process.execPath,args:[]};
+ const data=Buffer.from(JSON.stringify(launch)),digest=createHash('sha256').update(data).digest('hex');
+ const check=onlineProductChanges({registry,install:stage}, {}, {[job]:digest},()=>null,()=>data);
+ assert.equal(check(job,null,digest),false);
 });

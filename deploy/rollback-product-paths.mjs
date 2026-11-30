@@ -18,7 +18,7 @@ const pid=value=>Number.isSafeInteger(value)&&value>0;
 const epoch=value=>Number.isSafeInteger(value)&&value>=0;
 const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value));
 const absolute=value=>typeof value==='string'&&path.isAbsolute(value);
-const samePath=(a,b)=>absolute(a)&&canonicalPath(a)===canonicalPath(b);
+const samePath=(a,b)=>absolute(a)&&absolute(b)&&canonicalPath(a)===canonicalPath(b);
 const managedStates=new Set(['new','recovery-missing','starting','running','stopped','start-failed','close-timeout','archived']);
 const receiptStates=new Set(['in-flight','unknown','complete']);
 const receiptResults=new Set(['admitted','command-exit','not-started','rejected','writers-terminated-outcome-unknown','mcp-complete']);

@@ -1,5 +1,5 @@
 import {confirmOwnerProcessAlive,processPresence,validPid} from './server/coordinator-handoff.mjs';
-export {confirmOwnerProcessAlive,confirmOwnerProcessAliveSync,createProcessIdentity,ownerProcessAlive,
+export {cachedProcessCreated,confirmOwnerProcessAlive,confirmOwnerProcessAliveSync,createProcessIdentity,ownerProcessAlive,
  processCreated,processPresence,systemPowerShell} from './server/coordinator-handoff.mjs';
 
 export async function foregroundWorkAlive(row,mtimeMs,log){

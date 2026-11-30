@@ -34,7 +34,7 @@ for(;;){
  try{publishExclusiveLock(lock,JSON.stringify(owner));break;}
  catch(error){if(error.code!=='EEXIST')throw error;}
  const snapshot=fileLockSnapshot(lock);
- if(await reclaimFileLock(lock,snapshot,{log}))continue;
+ if(await reclaimFileLock(lock,snapshot,{log,recoverPartial:true}))continue;
  if(Date.now()>=acquireUntil)process.exit(0);
  await new Promise(resolve=>setTimeout(resolve,100));
 }
