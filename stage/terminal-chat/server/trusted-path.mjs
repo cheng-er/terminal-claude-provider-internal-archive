@@ -31,19 +31,25 @@ function ancestors(file) {
 
 function defaultStat(file) {
   try {
-    const info = fs.statSync(file, {bigint: true});
-    return {dev: info.dev, ino: info.ino, mtimeNs: info.mtimeNs, ctimeNs: info.ctimeNs};
+    const info = fs.lstatSync(file, {bigint: true});
+    return {
+      dev: info.dev,
+      ino: info.ino,
+      birthtimeNs: info.birthtimeNs,
+      mtimeNs: info.mtimeNs,
+      ctimeNs: info.ctimeNs,
+      isDir: info.isDirectory(),
+      isSym: info.isSymbolicLink(),
+    };
   } catch {
     return null;
   }
 }
 
 function sameSnapshot(a, b) {
-  return a !== null && b !== null &&
-    a.dev === b.dev &&
-    a.ino === b.ino &&
-    a.mtimeNs === b.mtimeNs &&
-    a.ctimeNs === b.ctimeNs;
+  if (a === null || b === null || a.isSym || b.isSym || a.dev !== b.dev || a.ino !== b.ino) return false;
+  if (a.isDir === true && b.isDir === true) return a.birthtimeNs === b.birthtimeNs;
+  return a.isDir === b.isDir && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 }
 
 function runPowerShell(file) {
@@ -79,18 +85,25 @@ export function assertNoReparsePoint(file, {check = runPowerShell, stat = defaul
     }
   }
   if (hit) return;
-  const pre = chain.map(entry => [keyOf(entry), stat(entry)]);
-  try {
-    check(resolved);
-  } catch (error) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const pre = chain.map(entry => [keyOf(entry), stat(entry)]);
+    if (!pre.length || pre.some(([, snapshot]) => snapshot === null || snapshot.isSym === true)) {
+      for (const [key] of pre) store.delete(key);
+      throw Error('TRUSTED_ROOTS_LINK');
+    }
+    try {
+      check(resolved);
+    } catch (error) {
+      for (const [key] of pre) store.delete(key);
+      throw error;
+    }
+    const post = chain.map(entry => stat(entry));
+    const unchanged = pre.every(([, snapshot], index) => sameSnapshot(snapshot, post[index]));
+    if (unchanged) {
+      for (const [key, snapshot] of pre) store.set(key, snapshot);
+      return;
+    }
     for (const [key] of pre) store.delete(key);
-    throw error;
   }
-  const post = chain.map(entry => stat(entry));
-  const unchanged = pre.every(([, snapshot], index) => sameSnapshot(snapshot, post[index]));
-  if (!unchanged) {
-    for (const [key] of pre) store.delete(key);
-    return;
-  }
-  for (const [key, snapshot] of pre) store.set(key, snapshot);
+  throw Error('TRUSTED_ROOTS_LINK');
 }

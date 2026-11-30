@@ -48,7 +48,7 @@ test('overview 采用封闭字段、真实版本与原因优先级', () => {
   const {overviewRpc, overviewStatus, TESTED_PASEO_VERSIONS} = load('shared/admin-contract.ts', {
     zod: require('zod'), '@getpaseo/plugin': {defineRpc: value => value},
   });
-  assert.deepEqual(TESTED_PASEO_VERSIONS, ['0.16.2', '0.17.4', '0.18.0']);
+  assert.deepEqual(TESTED_PASEO_VERSIONS, ['0.16.2', '0.17.4', '0.18.0', '0.18.2']);
   assert.equal(overviewRpc.name, 'overview');
   assert.equal(overviewStatus([]), 'ok');
   assert.equal(overviewStatus(['PASEO_UNTESTED']), 'attention');

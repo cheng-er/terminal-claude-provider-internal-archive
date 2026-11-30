@@ -1,7 +1,7 @@
 import {defineRpc} from "@getpaseo/plugin";
 import {z} from "zod";
 
-export const TESTED_PASEO_VERSIONS = ["0.16.2", "0.17.4", "0.18.0"] as const;
+export const TESTED_PASEO_VERSIONS = ["0.16.2", "0.17.4", "0.18.0", "0.18.2"] as const;
 const reason = z.enum(["PASEO_UNTESTED", "CLAUDE_UNUSABLE", "SERVICE_DOWN", "SERVICE_STATUS_UNAVAILABLE", "PROVIDER_UNAVAILABLE"]);
 type Reason = z.infer<typeof reason>;
 
