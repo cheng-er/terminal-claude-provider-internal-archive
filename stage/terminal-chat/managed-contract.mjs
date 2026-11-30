@@ -209,11 +209,11 @@ function isNonExecutablePaseo(file){
  }catch{return false;}
  finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}
 }
-export function loadInstalledClaudeManifest({installRoot,asarPath,claudeVersion,discoveredModelIds=new Set(),deadline=Date.now()+MODEL_CATALOG_BUDGET_MS,timeoutMs=2500,spawn=spawnSync,maxEntryBytes,execPath=process.execPath,env=process.env,defaultInstallRoot=DEFAULT_PASEO_INSTALL_ROOT,allowUserLocal=true,childExecPath,childEnv}={}){
+export function loadInstalledClaudeManifest({installRoot,asarPath,claudeVersion,discoveredModelIds=new Set(),deadline=Date.now()+MODEL_CATALOG_BUDGET_MS,timeoutMs=2500,spawn=spawnSync,maxEntryBytes,execPath=process.execPath,env=process.env,defaultInstallRoot=DEFAULT_PASEO_INSTALL_ROOT,allowUserLocal=true}={}){
  const {root,asar}=resolveTrustedCatalogLocation({installRoot,asarPath,execPath,env,defaultInstallRoot,allowUserLocal}),source=readAsarFile(asar,MODEL_MANIFEST_ENTRY,{maxEntryBytes}).toString('utf8');
  const remaining=deadline-Date.now();if(remaining<=0)throw failCatalog('MODEL_CATALOG_CHILD_TIMEOUT',{timeoutMs:0});
- const spawnExecPath=childExecPath??(spawn===spawnSync&&execPath!==process.execPath&&isNonExecutablePaseo(execPath)?process.execPath:execPath);
- const spawnEnv={...(childEnv??env??process.env),ELECTRON_RUN_AS_NODE:'1'};
+ const spawnExecPath=spawn===spawnSync&&execPath!==process.execPath&&isNonExecutablePaseo(execPath)?process.execPath:execPath;
+ const spawnEnv={...(env??process.env),ELECTRON_RUN_AS_NODE:'1'};
  const child=spawn(spawnExecPath,[MODEL_MANIFEST_PROBE,claudeVersion==null?'__undefined__':String(claudeVersion)],{input:source,encoding:'utf8',timeout:Math.max(1,Math.min(timeoutMs,remaining)),maxBuffer:4*1024*1024,windowsHide:true,stdio:['pipe','pipe','pipe'],env:spawnEnv});
  if(child?.error?.code==='ETIMEDOUT'||child?.signal)throw failCatalog('MODEL_CATALOG_CHILD_TIMEOUT',{timeoutMs:Math.max(1,Math.min(timeoutMs,remaining))});
  if(child?.error)throw failCatalog('MODEL_CATALOG_CHILD_FAILED',{code:child.error.code});
@@ -246,11 +246,11 @@ function applyModelCatalog(all,visible,status){
  catalog.length=0;catalog.push(...next);
  Object.assign(modelCatalogStatus,status,{manifestCount:manifestModels.length,catalogCount:catalog.length,removedModels});
 }
-export function initializeModelCatalog({installRoot,asarPath,claudePath,claudeVersion,log,readManifest=loadInstalledClaudeManifest,execPath,env,defaultInstallRoot,allowUserLocal,childExecPath,childEnv}={}){
+export function initializeModelCatalog({installRoot,asarPath,claudePath,claudeVersion,log,readManifest=loadInstalledClaudeManifest,execPath,env,defaultInstallRoot,allowUserLocal}={}){
  let version=claudeVersion??null,error=null;
  try{
   if(version===null&&claudePath)version=readClaudePackageVersion(claudePath)??readClaudeFileVersion(claudePath)??null;
-  const installed=readManifest({installRoot,asarPath,claudeVersion:version??undefined,discoveredModelIds:new Set(),deadline:Date.now()+MODEL_CATALOG_BUDGET_MS,execPath,env,defaultInstallRoot,allowUserLocal,childExecPath,childEnv});
+  const installed=readManifest({installRoot,asarPath,claudeVersion:version??undefined,discoveredModelIds:new Set(),deadline:Date.now()+MODEL_CATALOG_BUDGET_MS,execPath,env,defaultInstallRoot,allowUserLocal});
   applyModelCatalog(installed.all,installed.visible,{source:'installed',reason:null,paseoVersion:installed.paseoVersion??null,claudeVersion:version,error:null,installRoot:installed.root??null,entry:installed.entry??MODEL_MANIFEST_ENTRY,sha256:installed.sha256??null});
  }catch(cause){
   error=cause;

@@ -76,14 +76,39 @@ function logSettingsFailure(
   );
 }
 
+const CONTROL_CHARACTERS = /\p{Cc}/u;
+
+function stripExtendedPrefix(value: string): string {
+  const slashNormalized = value.replace(/\//g, "\\");
+  if (/^\\\\\?\\UNC\\/i.test(slashNormalized)) {
+    return "\\\\" + slashNormalized.slice(8);
+  }
+  if (/^\\\\\?\\[A-Za-z]:\\/.test(slashNormalized)) {
+    return slashNormalized.slice(4);
+  }
+  return value;
+}
+
+function isQualifiedWindowsPath(value: string): boolean {
+  if (typeof value !== "string" || !value || CONTROL_CHARACTERS.test(value)) return false;
+  const stripped = stripExtendedPrefix(value);
+  if (stripped.startsWith("\\\\?\\") || stripped.startsWith("\\\\.\\")) return false;
+  return isWindowsAbsolutePath(stripped);
+}
+
 function canonicalPath(value: string): string {
+  const strippedInput = stripExtendedPrefix(value);
   let resolved = path.resolve(value);
   try {
     resolved = realpathSync.native(resolved);
   } catch {
-    resolved = path.resolve(value);
+    try {
+      resolved = realpathSync.native(path.resolve(strippedInput));
+    } catch {
+      resolved = path.resolve(strippedInput);
+    }
   }
-  return path.normalize(resolved.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\/, ""));
+  return path.normalize(stripExtendedPrefix(resolved));
 }
 
 function forComparison(value: string): string {
@@ -113,7 +138,7 @@ function defaultProtectedRoots(home: string): string[] {
   ];
   return roots.filter(
     (value): value is string =>
-      typeof value === "string" && value.trim() !== "" && isWindowsAbsolutePath(value),
+      typeof value === "string" && value.trim() !== "" && isQualifiedWindowsPath(value),
   );
 }
 
@@ -123,7 +148,7 @@ function resolveProtectedRoots(options: HostSettingsOptions, home: string): stri
     ...(options.protectedRoots ?? []),
   ];
   const canonical = roots
-    .filter((value) => isWindowsAbsolutePath(value))
+    .filter((value) => isQualifiedWindowsPath(value))
     .map((value) => canonicalPath(value));
   return [...new Set(canonical)];
 }
@@ -239,7 +264,7 @@ function defaultProbeCandidates(): ProbeCandidate[] {
   const seen = new Set<string>();
   for (const rawEntry of (process.env.PATH ?? "").split(path.delimiter)) {
     const entry = rawEntry.trim().replace(/^"(.*)"$/, "$1");
-    if (!entry || !isWindowsAbsolutePath(entry)) continue;
+    if (!entry || !isQualifiedWindowsPath(entry)) continue;
     const resolvedDir = canonicalPath(entry);
     for (const executable of CLAUDE_EXECUTABLES) {
       const candidate = path.normalize(path.join(resolvedDir, executable));
@@ -292,7 +317,7 @@ function normalizeCandidate(
   candidate: ProbeCandidate,
   protectedRoots: string[],
 ): ProbeCandidate | null {
-  if (!isWindowsAbsolutePath(candidate.value)) return null;
+  if (!isQualifiedWindowsPath(candidate.value)) return null;
   try {
     if (lstatSync(path.resolve(candidate.value)).isSymbolicLink()) return null;
   } catch {}
@@ -323,7 +348,7 @@ export function registerHostSettings(
 ) {
   const home = options.homeDirectory ?? os.homedir();
   const supplied = options.protectedRoots;
-  const protectedRoots = supplied?.length && supplied.every(isWindowsAbsolutePath)
+  const protectedRoots = supplied?.length && supplied.every(isQualifiedWindowsPath)
     ? resolveProtectedRoots(options, home) : null;
   const settings = server.registerSettings(runtimeSettingsDefinition);
 

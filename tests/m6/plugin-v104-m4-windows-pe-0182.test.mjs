@@ -388,7 +388,7 @@ test('M4-3 PATH canonicalization: Junction/casing candidates match consistently 
   try {
     registerHostSettings(
       {registerSettings: () => ({read: async () => ({status: 'ready', revision: 'r1', values: {}})}), handle(rpc, cb) {handlers.set(rpc.name, cb);}},
-      {protectedRoots: [protectedDir]},
+      {homeDirectory: root, protectedRoots: [protectedDir]},
     );
     const res = await handlers.get('settings.runtime.candidates')({}, {});
     const claudeCandidates = res.candidates.filter(item => item.field === 'claudePath');
@@ -398,31 +398,152 @@ test('M4-3 PATH canonicalization: Junction/casing candidates match consistently 
   }
 });
 
+test('M4-R1 extended UNC and plain UNC behave identically in host-settings PATH/protectedRoots and admin-readings', {skip: process.platform !== 'win32'}, async t => {
+  const root = tempRoot(t, 'm4-r1-unc-');
+  const realBin = path.join(root, 'unc-bin');
+  const protectedDir = path.join(root, 'unc-prot');
+  fs.mkdirSync(realBin, {recursive: true});
+  fs.mkdirSync(protectedDir, {recursive: true});
+
+  const claudeExe = path.join(realBin, 'claude.exe');
+  fs.writeFileSync(claudeExe, 'fixture');
+  fs.writeFileSync(path.join(realBin, 'package.json'), JSON.stringify({name: '@anthropic-ai/claude-code', version: '2.1.331'}));
+
+  const plainUnc = String.raw`\\m4-r1-host.invalid\share\bin`;
+  const extUnc = String.raw`\\?\UNC\m4-r1-host.invalid\share\bin`;
+  const extPrefix = String.raw`\\?` + '\\';
+  const extDrive = extPrefix + realBin;
+  const extProt = extPrefix + protectedDir;
+  const origRealpathNative = fs.realpathSync.native;
+  const mapped = new Map([
+    [plainUnc.toLowerCase(), realBin],
+    [extUnc.toLowerCase(), realBin],
+    [path.join(plainUnc, 'claude.exe').toLowerCase(), claudeExe],
+    [path.join(extUnc, 'claude.exe').toLowerCase(), claudeExe],
+  ]);
+  t.mock.method(fs.realpathSync, 'native', function (target, ...rest) {
+    const hit = typeof target === 'string' ? mapped.get(target.toLowerCase()) : undefined;
+    return hit ?? origRealpathNative.call(this, target, ...rest);
+  });
+
+  const prevPath = process.env.PATH;
+  try {
+    const queryHost = async (pathVal, roots) => {
+      process.env.PATH = pathVal;
+      const handlers = new Map();
+      const handle = registerHostSettings(
+        {registerSettings: () => ({read: async () => ({status: 'ready', revision: 'r1', values: {}})}), handle(rpc, cb) {handlers.set(rpc.name, cb);}},
+        {homeDirectory: root, protectedRoots: roots},
+      );
+      const res = await handlers.get('settings.runtime.candidates')({}, {});
+      return {available: handle.available, status: res.status, claude: res.candidates.filter(c => c.field === 'claudePath').map(c => c.value)};
+    };
+
+    const fromPlain = await queryHost(plainUnc, [protectedDir]);
+    const fromExtUnc = await queryHost(extUnc, [protectedDir]);
+    const fromExtDrive = await queryHost(extDrive, [protectedDir]);
+    const withExtProt = await queryHost(realBin, [extProt]);
+    assert.deepEqual(fromPlain, {available: true, status: 'ok', claude: [claudeExe]});
+    assert.deepEqual(fromExtUnc, fromPlain);
+    assert.deepEqual(fromExtDrive, fromPlain);
+    assert.deepEqual(withExtProt, {available: true, status: 'ok', claude: [claudeExe]});
+
+    const protBlocked = await queryHost(realBin, [extPrefix + realBin]);
+    assert.equal(protBlocked.available, true);
+    assert.deepEqual(protBlocked.claude, []);
+
+    assert.deepEqual(candidateVersion(claudeExe, [plainUnc], [protectedDir]), {version: '2.1.331', reason: null});
+    assert.deepEqual(candidateVersion(claudeExe, [extUnc], [protectedDir]), {version: '2.1.331', reason: null});
+    assert.deepEqual(candidateVersion(claudeExe, [extDrive], [extProt]), {version: '2.1.331', reason: null});
+    assert.deepEqual(candidateVersion(claudeExe, [extUnc], [extPrefix + realBin]), {version: null, reason: 'VERSION_UNAVAILABLE'});
+  } finally {
+    process.env.PATH = prevPath;
+  }
+});
+
+test('M4-R2 admin-readings rejects drive-root-relative \\dir and drive-relative C:dir in both entries and selected', {skip: process.platform !== 'win32'}, t => {
+  const root = tempRoot(t, 'm4-r2-rel-');
+  const binDir = path.join(root, 'bin');
+  const protectedDir = path.join(root, 'prot');
+  fs.mkdirSync(binDir, {recursive: true});
+  fs.mkdirSync(protectedDir, {recursive: true});
+  const claudeExe = path.join(binDir, 'claude.exe');
+  fs.writeFileSync(claudeExe, 'fixture');
+  fs.writeFileSync(path.join(binDir, 'package.json'), JSON.stringify({name: '@anthropic-ai/claude-code', version: '2.1.331'}));
+
+  const parsed = path.parse(binDir);
+  const drive = parsed.root.slice(0, 2);
+  const rootRelativeDir = '\\' + binDir.slice(parsed.root.length);
+  const driveRelativeDir = drive + binDir.slice(parsed.root.length);
+  const rootRelativeExe = path.join(rootRelativeDir, 'claude.exe');
+  const driveRelativeExe = path.join(driveRelativeDir, 'claude.exe');
+
+  const prevCwd = process.cwd();
+  process.chdir(parsed.root);
+  try {
+    assert.deepEqual(candidateVersion(claudeExe, [rootRelativeDir], [protectedDir]), {version: null, reason: 'VERSION_UNAVAILABLE'});
+    assert.deepEqual(candidateVersion(claudeExe, [driveRelativeDir], [protectedDir]), {version: null, reason: 'VERSION_UNAVAILABLE'});
+    assert.deepEqual(candidateVersion(rootRelativeExe, [binDir], [protectedDir]), {version: null, reason: 'VERSION_UNAVAILABLE'});
+    assert.deepEqual(candidateVersion(driveRelativeExe, [binDir], [protectedDir]), {version: null, reason: 'VERSION_UNAVAILABLE'});
+    assert.deepEqual(candidateVersion(claudeExe, [binDir], [protectedDir]), {version: '2.1.331', reason: null});
+  } finally {
+    process.chdir(prevCwd);
+  }
+});
+
 test('M4-4 PE VS_VERSION_INFO: skips empty/non-semver localized StringTables, accepts 1-3 zero tail padding bytes, rejects non-zero/4+ zero/overrun', t => {
   const emptyFirst = versionNode('040704b0', {type: 1, children: [versionString('ProductVersion', '')]});
   const textFirst = versionNode('080404b0', {type: 1, children: [versionString('ProductVersion', '测试版')]});
   const validSecond = versionNode('040904b0', {type: 1, children: [versionString('ProductVersion', '0.18.2.0')]});
+  const validAligned = versionNode('040904b0', {type: 1, children: [versionString('ProductVersion', '10.18.2.0')]});
 
   assert.equal(productVersionFromVersionInfo(makeVersionInfo([emptyFirst, validSecond])), '0.18.2');
   assert.equal(productVersionFromVersionInfo(makeVersionInfo([textFirst, validSecond])), '0.18.2');
 
   for (const padLen of [1, 2, 3]) {
-    const paddedRoot = makeVersionInfo([validSecond], {rootTail: Buffer.alloc(padLen, 0)});
-    assert.equal(productVersionFromVersionInfo(paddedRoot), '0.18.2', `rootTail=${padLen}`);
-    const paddedInfo = makeVersionInfo([validSecond], {stringFileInfoTail: Buffer.alloc(padLen, 0)});
-    assert.equal(productVersionFromVersionInfo(paddedInfo), '0.18.2', `stringFileInfoTail=${padLen}`);
+    const paddedRoot = makeVersionInfo([validAligned], {rootTail: Buffer.alloc(padLen, 0)});
+    assert.equal(productVersionFromVersionInfo(paddedRoot), '10.18.2', `rootTail=${padLen}`);
+    const paddedInfo = makeVersionInfo([validAligned], {stringFileInfoTail: Buffer.alloc(padLen, 0)});
+    assert.equal(productVersionFromVersionInfo(paddedInfo), '10.18.2', `stringFileInfoTail=${padLen}`);
   }
 
-  assert.equal(productVersionFromVersionInfo(makeVersionInfo([validSecond], {rootTail: Buffer.from([0x00, 0x01])})), null);
-  assert.equal(productVersionFromVersionInfo(makeVersionInfo([validSecond], {stringFileInfoTail: Buffer.from([0xff])})), null);
-  assert.equal(productVersionFromVersionInfo(makeVersionInfo([validSecond], {rootTail: Buffer.alloc(4, 0)})), null);
-  assert.equal(productVersionFromVersionInfo(makeVersionInfo([validSecond], {stringFileInfoTail: Buffer.alloc(4, 0)})), null);
+  assert.equal(productVersionFromVersionInfo(makeVersionInfo([validAligned], {rootTail: Buffer.from([0x00, 0x01])})), null);
+  assert.equal(productVersionFromVersionInfo(makeVersionInfo([validAligned], {stringFileInfoTail: Buffer.from([0xff])})), null);
+  assert.equal(productVersionFromVersionInfo(makeVersionInfo([validAligned], {rootTail: Buffer.alloc(4, 0)})), null);
+  assert.equal(productVersionFromVersionInfo(makeVersionInfo([validAligned], {stringFileInfoTail: Buffer.alloc(4, 0)})), null);
+
+  const unalignedNode = (key, {value = Buffer.alloc(0), valueLength = value.length, type = 0, children = [], rawTail = Buffer.alloc(0)} = {}) => {
+    let node = pad4(Buffer.concat([Buffer.alloc(6), Buffer.from(key + '\0', 'utf16le')]));
+    node = Buffer.concat([node, value]);
+    for (const child of children) node = Buffer.concat([pad4(node), child]);
+    node = Buffer.concat([node, rawTail]);
+    node.writeUInt16LE(node.length, 0);
+    node.writeUInt16LE(valueLength, 2);
+    node.writeUInt16LE(type, 4);
+    return node;
+  };
+  assert.equal(validSecond.length % 4, 2);
+  for (let totalZero = 0; totalZero <= 6; totalZero++) {
+    const tail = Buffer.alloc(totalZero, 0);
+    const tableInfo = unalignedNode('StringFileInfo', {type: 1, children: [validSecond], rawTail: tail});
+    const fixed = Buffer.alloc(52);
+    fixed.writeUInt32LE(0xFEEF04BD, 0);
+    fixed.writeUInt32LE(0x10000, 4);
+    const rootBlock = unalignedNode('VS_VERSION_INFO', {value: fixed, children: [tableInfo]});
+    const expected = totalZero <= 3 ? '0.18.2' : null;
+    assert.equal(productVersionFromVersionInfo(rootBlock), expected, `unaligned stringFileInfo totalZero=${totalZero}`);
+
+    const cleanSfi = unalignedNode('StringFileInfo', {type: 1, children: [validSecond]});
+    assert.equal(cleanSfi.length % 4, 2);
+    const rootPadded = unalignedNode('VS_VERSION_INFO', {value: fixed, children: [cleanSfi], rawTail: tail});
+    assert.equal(productVersionFromVersionInfo(rootPadded), expected, `unaligned root totalZero=${totalZero}`);
+  }
 
   const root = tempRoot(t, 'm4-pe-');
   const install = path.join(root, 'Paseo');
   fs.mkdirSync(install);
-  fs.writeFileSync(path.join(install, 'Paseo.exe'), fakeExecutable(makeVersionInfo([emptyFirst, textFirst, validSecond], {rootTail: Buffer.alloc(2, 0)})));
-  assert.equal(readPaseoInstallVersion(install), '0.18.2');
+  fs.writeFileSync(path.join(install, 'Paseo.exe'), fakeExecutable(makeVersionInfo([emptyFirst, textFirst, validAligned], {rootTail: Buffer.alloc(2, 0)})));
+  assert.equal(readPaseoInstallVersion(install), '10.18.2');
 });
 
 test('M4-5 Paseo 0.18.2 is in TESTED_PASEO_VERSIONS and overview marks 0.18.2 as tested and ok', t => {

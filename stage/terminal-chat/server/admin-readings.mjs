@@ -36,14 +36,39 @@ function versionOf(file) {
   }
 }
 
+const CONTROL_CHARACTERS = /\p{Cc}/u;
+
+function stripExtendedPrefix(value) {
+  const slashNormalized = value.replace(/\//g, '\\');
+  if (/^\\\\\?\\UNC\\/i.test(slashNormalized)) {
+    return '\\\\' + slashNormalized.slice(8);
+  }
+  if (/^\\\\\?\\[A-Za-z]:\\/.test(slashNormalized)) {
+    return slashNormalized.slice(4);
+  }
+  return value;
+}
+
+function isQualifiedWindowsPath(value) {
+  if (typeof value !== 'string' || !value || CONTROL_CHARACTERS.test(value)) return false;
+  const stripped = stripExtendedPrefix(value).replace(/\//g, '\\');
+  if (stripped.startsWith('\\\\?\\') || stripped.startsWith('\\\\.\\')) return false;
+  return /^[A-Za-z]:\\/.test(stripped) || /^\\\\[^\\]+\\[^\\]+/.test(stripped);
+}
+
 function canonicalPath(value) {
+  const strippedInput = stripExtendedPrefix(value);
   let resolved = path.resolve(value);
   try {
     resolved = fs.realpathSync.native(resolved);
   } catch {
-    resolved = path.resolve(value);
+    try {
+      resolved = fs.realpathSync.native(path.resolve(strippedInput));
+    } catch {
+      resolved = path.resolve(strippedInput);
+    }
   }
-  return path.normalize(resolved.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''));
+  return path.normalize(stripExtendedPrefix(resolved));
 }
 
 function forComparison(value) {
@@ -58,7 +83,7 @@ function isInsideRoot(root, candidate) {
 
 export function candidateVersion(selected, entries, protectedRoots) {
   const missing = {version:null, reason:'VERSION_UNAVAILABLE'};
-  if (!protectedRoots || typeof selected !== 'string' || !path.isAbsolute(selected)) return missing;
+  if (!protectedRoots || !isQualifiedWindowsPath(selected)) return missing;
   const resolved = path.resolve(selected);
   const name = path.basename(resolved);
   if (!/^claude(?:\.exe|\.cmd|\.bat)?$/i.test(name)) return missing;
@@ -71,7 +96,7 @@ export function candidateVersion(selected, entries, protectedRoots) {
   if (selectedStat.isSymbolicLink() || !selectedStat.isFile()) return missing;
   let canonicalSelected;
   try {
-    canonicalSelected = path.normalize(fs.realpathSync.native(resolved).replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''));
+    canonicalSelected = path.normalize(stripExtendedPrefix(fs.realpathSync.native(resolved)));
   } catch {
     return missing;
   }
@@ -80,15 +105,15 @@ export function candidateVersion(selected, entries, protectedRoots) {
   if (!Array.isArray(entries) || !entries.some(rawDir => {
     if (typeof rawDir !== 'string') return false;
     const dir = rawDir.trim().replace(/^"(.*)"$/, '$1');
-    if (!dir || !path.isAbsolute(dir)) return false;
+    if (!dir || !isQualifiedWindowsPath(dir)) return false;
     try {
-      const canonicalDir = path.normalize(fs.realpathSync.native(path.resolve(dir)).replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, ''));
+      const canonicalDir = path.normalize(stripExtendedPrefix(fs.realpathSync.native(path.resolve(dir))));
       return forComparison(canonicalDir) === selectedDir;
     } catch {
       return false;
     }
   })) return missing;
-  if (protectedRoots.some(root => typeof root === 'string' && path.isAbsolute(root) && isInsideRoot(canonicalPath(root), canonicalSelected))) return missing;
+  if (protectedRoots.some(root => isQualifiedWindowsPath(root) && isInsideRoot(canonicalPath(root), canonicalSelected))) return missing;
   const version = versionOf(canonicalSelected);
   return version ? {version, reason:null} : missing;
 }
@@ -254,23 +279,24 @@ function allZero(data, from, to) {
 }
 
 function versionChildren(data, start, limit) {
+  if (start > limit) return null;
   const children = [];
+  let tailStart = start;
   let position = align4(start);
-  if (position > limit) return allZero(data, start, limit) ? children : null;
-  while (position < limit && children.length < 256) {
-    if (limit - position <= 3) {
-      return allZero(data, position, limit) ? children : null;
+  while (position < limit) {
+    if (limit - tailStart <= 3) {
+      return allZero(data, tailStart, limit) ? children : null;
     }
+    if (children.length >= 256 || position > limit) return null;
+    if (!allZero(data, tailStart, position)) return null;
     const child = versionNode(data, position, limit);
     if (!child) return null;
     children.push(child);
-    const next = align4(child.end);
-    const padLimit = Math.min(next, limit);
-    if (!allZero(data, child.end, padLimit)) return null;
-    if (next > limit) return children;
-    position = next;
+    tailStart = child.end;
+    position = align4(child.end);
   }
-  return position === limit ? children : null;
+  if (limit - tailStart > 3 || !allZero(data, tailStart, limit)) return null;
+  return children;
 }
 
 function textValue(data, node) {
