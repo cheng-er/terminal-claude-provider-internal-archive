@@ -23,7 +23,7 @@ import {registerVersionsReadModel} from './server/versions-read-model.mjs';
 import {createTerminalClaudeUsageSource} from './server/usage-source.ts';
 import {overviewSchema} from './shared/admin-contract.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
-import {syncCurrentPlugin, usesManagedShims} from './server/plugin-shims.mjs';
+import {commitCurrentPlugin, preparePluginShims, usesManagedShims} from './server/plugin-shims.mjs';
 import {handoffCoordinatorIfNeeded} from './server/coordinator-handoff.mjs';
 import {CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS, PLUGIN_SHUTDOWN_MS, PLUGIN_GRACE_MS} from './shared/close-budgets.mjs';
 
@@ -137,14 +137,28 @@ export default function contribute(server) {
   function initializeManagedRelease(trusted: NonNullable<ReturnType<typeof resolveTrustedRuntime>>) {
     if (startup) return startup;
     const currentPromise = (async () => {
-      await syncCurrentPlugin(trusted.stateRoot, trusted.pluginRoot, trusted.pluginCommit);
       upgrade.signal.throwIfAborted();
-      const {url} = JSON.parse(fs.readFileSync(trusted.runtimeFile, 'utf8'));
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(fs.readFileSync(trusted.runtimeFile, 'utf8'));
+      } catch (error) {
+        throw Error(STATUS_CODES.runtimeInvalid, {cause: error});
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+          !('url' in parsed) || typeof parsed.url !== 'string' || !parsed.url.trim()) {
+        throw Error(STATUS_CODES.runtimeInvalid);
+      }
+      const {url} = parsed;
+      await preparePluginShims(trusted.stateRoot, trusted.pluginRoot, trusted.pluginCommit);
+      upgrade.signal.throwIfAborted();
       const handoff = await handoffCoordinatorIfNeeded({...trusted, url, nodePath: process.execPath, signal: upgrade.signal});
       const code = handoff.code;
       if (code === 'COORDINATOR_HANDOFF_TIMEOUT' || code === 'COORDINATOR_PROTOCOL_INCOMPATIBLE') {
         emitDiagnostic(code);
         throw Error(code);
+      }
+      if (!stopping && !upgrade.signal.aborted) {
+        await commitCurrentPlugin(trusted.stateRoot, trusted.pluginRoot, trusted.pluginCommit, {signal: upgrade.signal});
       }
     })().catch(error => {
       if (startup === currentPromise && !stopping) startup = undefined;
@@ -236,28 +250,40 @@ export default function contribute(server) {
       };
       const listeners = new Set();
       const sessions = new Map();
-      const opening=new Set<ReturnType<typeof steerConnector>>();
+      const opening = new Map<string, PendingOpenEntry>();
+      const openingConnectors = new Set<ReturnType<typeof steerConnector>>();
       let closed=false,shutdown:Promise<void>|undefined;
       const emit = event => listeners.forEach(listener => listener(event));
       let catalog: Promise<ProviderConnection> | undefined;
       let unsubscribeCatalog: (() => void) | undefined;
       const unconfirmedBridgeExit={code:'DIRECT_MCP_EXIT_UNCONFIRMED',message:'桥接进程尚未确认退出，请重试关闭。'};
+      function finishDetach(session:NonNullable<ReturnType<typeof sessions.get>>) {
+        session.unsubscribe();
+        if(session.release())session.emitClosed();
+      }
       async function detachSession(session:NonNullable<ReturnType<typeof sessions.get>>, releaseOnExited = false){
         if(session.released)return;
+        if (!session.detaching) {
+          session.detaching = true;
+          closingSessions.set(session.sessionId, session);
+          if (sessions.get(session.sessionId) === session) sessions.delete(session.sessionId);
+          session.unsubscribe();
+          void session.connector.waitForExit().then(() => {
+            if (session.connector.exitStatus()) finishDetach(session);
+          });
+        }
         session.steer.close();session.approvals.close();session.binding.close();
         const detached=await closePhase(()=>session.connector.shutdown(true),CLOSE_TOTAL_MS,Date.now()+CLOSE_TOTAL_MS);
         if(detached!=='done'){
           const status = session.connector.exitStatus();
           if (releaseOnExited && status && 'code' in status) {
             emitDiagnostic('PROBE_FAILED');
-            session.unsubscribe();
-            if(session.release())session.emitClosed();
+            finishDetach(session);
             return;
           }
           throw Error('Terminal detach unavailable');
         }
-        session.unsubscribe();
-        if(session.release())session.emitClosed();
+        finishDetach(session);
       }
       const aggregate = {
         version: PROVIDER_PROTOCOL_VERSION,
@@ -269,7 +295,7 @@ export default function contribute(server) {
           if(input.type==='session.can_stop_runtime'){
             const session=sessions.get(input.sessionId);
             const closeTerminal=await idleCloseTerminal();
-            const canStop=!session||(!session.closing.running&&!session.steer.hasActiveTurn()&&!session.approvals.pending.size&&!session.promptInFlight);
+            const canStop=!closingSessions.has(input.sessionId)&&(!session||(!session.closing.running&&!session.steer.hasActiveTurn()&&!session.approvals.pending.size&&!session.promptInFlight));
             if(session)session.idleCanStopAt=canStop&&!closeTerminal?Date.now():undefined;
             emit({type:'session.can_stop_runtime',requestId:input.requestId,sessionId:input.sessionId,canStop});
             return;
@@ -324,8 +350,11 @@ export default function contribute(server) {
           }
           let pending = 'sessionId' in input && closingSessions.get(input.sessionId);
           if(pending && input.type==='session.open' && pending.connector.exitStatus()){
-            if(pending.closing.running)await pending.closing.running;
-            if(closingSessions.get(input.sessionId)===pending)pending.release();
+            if (pending.detaching) finishDetach(pending);
+            else {
+              if(pending.closing.running)await pending.closing.running;
+              if(closingSessions.get(input.sessionId)===pending)pending.release();
+            }
             pending=closingSessions.get(input.sessionId);
           }
           const closeFailed = (reason:'bridge'|'run'|'pending'='pending') => {
@@ -341,7 +370,10 @@ export default function contribute(server) {
               pending.steer.reject(input.prompt.clientMessageId, '会话正在关闭，无法插入消息');
               return;
             }
-            closeFailed();return;
+            if (pending.detaching) {
+              if ('requestId' in input) emit({type:'request.failed',requestId:input.requestId,error:unconfirmedBridgeExit});
+            } else closeFailed();
+            return;
           }
           if (input.type === 'session.open' || !('sessionId' in input)) {
             if(input.type!=='session.open'){
@@ -373,6 +405,7 @@ export default function contribute(server) {
               return;
             }
             const openNativeId = persistentNativeId(input.persistence);
+            if (opening.has(input.sessionId) || sessions.has(input.sessionId)) throw Error('Session already open');
             const waitForArchive = openNativeId ? archiving.get(openNativeId) : undefined;
             const pendingOpen: PendingOpenEntry = {
               sessionId: input.sessionId,
@@ -380,15 +413,15 @@ export default function contribute(server) {
               waitForArchive,
               archived: false,
             };
+            opening.set(input.sessionId, pendingOpen);
             pendingOpens.add(pendingOpen);
+            const releaseOpening = () => {
+              if (opening.get(pendingOpen.sessionId) === pendingOpen) opening.delete(pendingOpen.sessionId);
+              pendingOpens.delete(pendingOpen);
+            };
             try {
               if(waitForArchive)await waitForArchive.catch(()=>{});
-              if(pendingOpen.archived){
-                emit({type:'request.failed',requestId:input.requestId,error:{message:'会话已归档，无法继续打开'}});
-                return;
-              }
-              const detaching=sessions.get(input.sessionId);
-              if(detaching?.idleDetaching)await detaching.closing.running;
+              if (closed || stopping) throw Error('Provider closed');
               if(pendingOpen.archived){
                 emit({type:'request.failed',requestId:input.requestId,error:{message:'会话已归档，无法继续打开'}});
                 return;
@@ -403,6 +436,7 @@ export default function contribute(server) {
               const managedRelease = usesManagedShims(trusted.pluginRoot);
               if (managedRelease) {
                 const initialized = await closePhase(() => initializeManagedRelease(trusted), 2000, Date.now() + 2000);
+                if (closed || stopping) throw Error('Provider closed');
                 if (initialized !== 'done') {
                   emit({type:'request.failed', requestId:input.requestId,
                     error:{code:'DIRECT_MCP_COORDINATOR_NOT_READY', message:'Coordinator handoff is pending or unavailable'}});
@@ -439,12 +473,20 @@ export default function contribute(server) {
                   onTransportLost:()=>{
                     const lost=sessions.get(openSessionId);
                     if(!opened||lost?.binding!==binding||lost.closing.running)return;
-                    if(lost.release())lost.emitClosed();
+                    if (lost.connector.exitStatus()) {
+                      lost.steer.close();lost.approvals.close();
+                      finishDetach(lost);
+                    }
+                    else void detachSession(lost).catch(() => emitDiagnostic('PROBE_FAILED'));
                   }}), approvals), steer);
-              opening.add(connector);
+              openingConnectors.add(connector);
               let connection:ProviderConnection;
               try{connection=await runAcpProvider({...sessionOptions, connector}).connect({...trustedRequest, capabilities: aggregate.capabilities});}
-              finally{capabilityProbe=false;opening.delete(connector);}
+              catch(error){
+                await closePhase(()=>connector.shutdown(true),CLOSE_TOTAL_MS,Date.now()+CLOSE_TOTAL_MS);
+                throw error;
+              }
+              finally{capabilityProbe=false;openingConnectors.delete(connector);}
               if(closed || pendingOpen.archived){
                 steer.close();approvals.close();binding.close();
                 await closePhase(()=>Promise.allSettled([connection.close(),connector.shutdown(true)]),CLOSE_TOTAL_MS,Date.now()+CLOSE_TOTAL_MS);
@@ -491,6 +533,7 @@ export default function contribute(server) {
                   if(!opened && sessions.get(openSessionId)?.binding===binding){
                     const failure=event;
                     void Promise.resolve(cleanupFailedOpen()).then(()=>{
+                      releaseOpening();
                       if(!closed && !pendingOpen.archived)emit(failure);
                     });
                     return;
@@ -535,6 +578,7 @@ export default function contribute(server) {
                 approvals,
                 steer,
                 promptInFlight: 0,
+                detaching: false,
                 released: false,
                 closedEmitted: false,
                 emitClosed: () => {
@@ -543,7 +587,10 @@ export default function contribute(server) {
                   emit({type: 'session.closed', sessionId});
                 },
                 detach: async () => {
-                  if (!sessionRecord.released && sessions.get(sessionId) === sessionRecord) await detachSession(sessionRecord, true);
+                  if (!sessionRecord.released &&
+                      (sessions.get(sessionId) === sessionRecord || closingSessions.get(sessionId) === sessionRecord)) {
+                    await detachSession(sessionRecord, true);
+                  }
                 },
                 release: () => {
                   if (sessionRecord.released) return false;
@@ -566,7 +613,7 @@ export default function contribute(server) {
               if(closing.failedOpen)await closing.running;
               return;
             } finally {
-              pendingOpens.delete(pendingOpen);
+              releaseOpening();
             }
           }
           const session = pending || sessions.get(input.sessionId);
@@ -594,13 +641,22 @@ export default function contribute(server) {
                !session.steer.hasActiveTurn()&&!session.approvals.pending.size&&!session.promptInFlight&&!archiving.has(session.nativeId)){
               if(closing.running)return aggregate.send(input);
               session.idleCanStopAt=undefined;
-              session.idleDetaching=true;
               closing.requestId=input.requestId;
               closing.running=(async()=>{
-                try{await detachSession(session);}catch{return closeFailed('bridge');}
+                try {await detachSession(session);}
+                catch {return closeFailed(session.connector.exitStatus() ? 'bridge' : 'pending');}
                 emit({type:'request.completed',requestId:input.requestId});
               })();
-              try{await closing.running;}finally{closing.running=undefined;session.idleDetaching=false;}
+              try{await closing.running;}finally{closing.running=undefined;}
+              return;
+            }
+            if (session.detaching) {
+              if (session.connector.exitStatus()) {
+                finishDetach(session);
+                emit({type:'request.completed',requestId:input.requestId});
+              } else if (closing.requestId !== input.requestId) {
+                emit({type:'request.failed',requestId:input.requestId,error:unconfirmedBridgeExit});
+              }
               return;
             }
             if(closing.running)return aggregate.send(input);
@@ -679,7 +735,7 @@ export default function contribute(server) {
               ]);
               await shutdownBridge(session.connector,graceful,deadline);
             });
-            for(const connector of opening)work.push(shutdownBridge(connector,()=>connector.shutdown(true),deadline));
+            for(const connector of openingConnectors)work.push(shutdownBridge(connector,()=>connector.shutdown(true),deadline));
             if(catalog)work.push(closePhase(async()=>{
               const connection=await catalog;
               unsubscribeCatalog?.();
@@ -718,6 +774,7 @@ export default function contribute(server) {
     const deadline=Date.now()+PLUGIN_SHUTDOWN_MS;
     const detached=[...closingSessions.values()].filter(session=>session.disconnected);
     await Promise.all([
+      startup?.catch(() => {}),
       ...[...activeConnections].map(disconnect=>disconnect()),
       ...detached.map(session=>shutdownBridge(session.connector,()=>session.connector.shutdown(true),deadline)),
     ]);

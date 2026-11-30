@@ -38,15 +38,20 @@ export class ApprovalCards {
     this.send = send;
   }
 
-  resolve(id) {
+  resolve(id, error) {
+    const card = this.pending.get(id);
     if (!this.pending.delete(id)) return;
+    if (error) card.answering?.reject(error);
+    else card.answering?.resolve();
+    card.answering = null;
     this.emit({type:'session.permission_resolved', sessionId:this.sessionId, permissionId:id});
   }
 
-  close() {
+  close(owner) {
+    if (owner && this.send && owner !== this.send) return;
     this.nativeSession = null;
     this.send = null;
-    for (const id of this.pending.keys()) this.resolve(id);
+    for (const id of this.pending.keys()) this.resolve(id, Error('Approval transport closed'));
   }
 
   receive(method, params) {
@@ -90,7 +95,7 @@ export class ApprovalCards {
     }
     this.seen.add(id);
     const binding = {sessionId:params.sessionId, runId:params.runId, requestId:params.requestId, questionIndex:params.questionIndex};
-    this.pending.set(id, {binding, options, answering:false});
+    this.pending.set(id, {binding, options, answering:null});
     const built = buildToolDetail(approvalToolName(toolCall), toolCall.rawInput, toolCall.rawOutput);
     const descriptions = toolCall.content?.map(item => item?.content?.text).filter(value => typeof value === 'string');
     const json = built && descriptions?.length ? JSON.stringify(toolCall.rawInput, null, 2) : undefined;
@@ -123,14 +128,21 @@ export class ApprovalCards {
       return;
     }
     const outcome = choice ? {outcome:'selected', optionId:choice.optionId} : {outcome:'cancelled'};
-    card.answering = true;
+    const answering = Promise.withResolvers();
+    card.answering = answering;
     try {
-      await this.send({jsonrpc:'2.0', method:reply, params:{...card.binding, result:{outcome}}});
-    } catch (error) {
-      card.answering = false;
-      throw error;
+      await Promise.race([
+        answering.promise,
+        Promise.resolve().then(() => {
+          if (card.answering === answering) {
+            return this.send({jsonrpc:'2.0', method:reply, params:{...card.binding, result:{outcome}}});
+          }
+        }),
+      ]);
+      if (this.pending.get(permissionId) === card) this.resolve(permissionId);
+    } finally {
+      card.answering = null;
     }
-    this.resolve(permissionId);
   }
 }
 
@@ -149,7 +161,7 @@ export function approvalConnector(connect, cards) {
             for (;;) {
               const {value,done} = await reader.read();
               if (done) {
-                cards.close();
+                cards.close(send);
                 controller.close();
                 return;
               }
@@ -169,12 +181,12 @@ export function approvalConnector(connect, cards) {
               }
             }
           } catch (error) {
-            cards.close();
+            cards.close(send);
             controller.error(error);
           }
         },
         cancel(reason) {
-          cards.close();
+          cards.close(send);
           return reader.cancel(reason);
         },
       }),
@@ -188,17 +200,17 @@ export function approvalConnector(connect, cards) {
           return send(message);
         },
         close() {
-          cards.close();
+          cards.close(send);
           return writer.close();
         },
         abort(reason) {
-          cards.close();
+          cards.close(send);
           return writer.abort(reason);
         },
       }),
     };
   };
-  return Object.assign(wrapped, {shutdown: async (pluginShutdown=false,explicitClose=false) => {
+  return Object.assign(wrapped, {fail:error=>connect.fail?.(error), shutdown: async (pluginShutdown=false,explicitClose=false) => {
     cards.close();
     await connect.shutdown(pluginShutdown,explicitClose);
   },forceShutdown:pluginShutdown=>connect.forceShutdown(pluginShutdown),exitStatus:()=>connect.exitStatus(),waitForExit:()=>connect.waitForExit()});
