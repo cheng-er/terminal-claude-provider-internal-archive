@@ -1,20 +1,19 @@
 // Owns native chat lifecycles; never sends terminal input.
 import fs from 'node:fs/promises';
-import {lstatSync, readFileSync, renameSync, unlinkSync} from 'node:fs';
+import {closeSync,fstatSync,futimesSync,openSync,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {DaemonClient} from './sdk.mjs';
 import {compareVersions} from './vendor-version.mjs';
 import {createLogger,processLogFile} from './logging.mjs';
-import {atomicJson,validRegistrationId,isRegistryDirectory,bindingsEvidence,captureRebuildFiles} from './registration.mjs';
+import {atomicJson,validRegistrationId,isRegistryDirectory,bindingsEvidence,captureRebuildFiles,fileLockSnapshot,mutateLock,ownsFileLock,publishExclusiveLock,reclaimFileLock,releaseFileLock,sameFileLockOwner,sameLockFile,writeLockRecord} from './registration.mjs';
 import {startHookServer} from './hook-server.mjs';
 import {cleanupDeliveryFiles} from './delivery.mjs';
 import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
 import {recoverInteractions} from './interactions.mjs';
 import {directFlag,directProcessIdentity,sweepDirectKeysOnStartup} from './direct-mcp.mjs';
 import {INSTANCE_COMMIT} from './server/build-instance.ts';
-import {confirmOwnerProcessAlive,processCreated} from './process-created.mjs';
-const fileTimeEpochTicks=504911232000000000n;
+import {processCreated} from './process-created.mjs';
 export function resolveCoordinatorRuntimeFile(explicit,directory){
  return explicit??path.join(directory,'terminal-chat-runtime.json');
 }
@@ -28,39 +27,22 @@ const directory=path.resolve(rawDirectory),url=arg('url'),endpoint=new URL(url);
 if(endpoint.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(endpoint.hostname))throw Error('Only local websocket endpoints are supported');
 await fs.mkdir(directory,{recursive:true});
 const lock=path.join(directory,'coordinator.lock'),token=randomUUID(),log=createLogger(processLogFile(directory,'coordinator'));
-let lease,client,clientVerified=false,hookServer,stopped=false,heartbeat,state,offlineSince=null,retryMs=500,idleSince=null,managed;
-const created=await processCreated(process.pid,log);
-async function reclaimCoordinatorLease(){
- const before=lstatSync(lock,{bigint:true});
- if(!before.isFile()||before.nlink!==1n)return false;
- let owner;
- try{owner=JSON.parse(readFileSync(lock,'utf8'));}catch(error){if(!(error instanceof SyntaxError))throw error;}
- const identified=Number.isSafeInteger(owner?.pid)&&owner.pid>0&&typeof owner.token==='string'&&owner.token.length>0;
- const requested=identified&&owner.token===process.env.TERMINAL_CHAT_HANDOFF_DEAD_TOKEN;
- if(!requested&&Date.now()-Number(before.mtimeMs)<15000)return false;
- if(identified){
-  const timestamp=typeof owner.processCreated==='string'&&/^\d+$/.test(owner.processCreated)?owner.processCreated
-   :process.platform==='win32'&&typeof owner.createdAt==='string'&&/^\d{17,18}$/.test(owner.createdAt)
-    ?String(BigInt(owner.createdAt)+fileTimeEpochTicks):undefined;
-  if((timestamp||requested)&&await confirmOwnerProcessAlive({pid:owner.pid,processCreated:timestamp},log))return false;
- }
- const after=lstatSync(lock,{bigint:true});
- if(before.dev!==after.dev||before.ino!==after.ino||before.mtimeNs!==after.mtimeNs||before.size!==after.size)return false;
- const stale=lock+'.stale-'+token;
- renameSync(lock,stale);
- try{unlinkSync(stale);}catch(error){if(error.code!=='ENOENT')throw error;}
- return true;
+let client,clientVerified=false,hookServer,stopped=false,heartbeat,state,offlineSince=null,retryMs=500,idleSince=null,managed;
+let owner={pid:process.pid,token,startedAt:new Date().toISOString(),processCreated:await processCreated(process.pid,log)};
+const acquireUntil=Date.now()+2000;
+for(;;){
+ try{publishExclusiveLock(lock,JSON.stringify(owner));break;}
+ catch(error){if(error.code!=='EEXIST')throw error;}
+ const snapshot=fileLockSnapshot(lock);
+ if(await reclaimFileLock(lock,snapshot,{log}))continue;
+ if(Date.now()>=acquireUntil)process.exit(0);
+ await new Promise(resolve=>setTimeout(resolve,100));
 }
-for(let attempt=0;!lease;attempt++)try{lease=await fs.open(lock,'wx');}catch(e){
- if(e.code!=='EEXIST')throw e;
- try{if(await reclaimCoordinatorLease())continue;}catch(err){if(err.code==='ENOENT')continue;throw err;}
- if(attempt>=20)process.exit(0);
- await new Promise(r=>setTimeout(r,100));
-}
-await lease.writeFile(JSON.stringify({pid:process.pid,token,startedAt:new Date().toISOString(),
- ...(created?{processCreated:created}:{})}));await lease.close();
-const assertRegistryOwner=async()=>{try{const value=JSON.parse(await fs.readFile(lock,'utf8'));return value?.pid===process.pid&&value?.token===token;}catch{return false;}};
-const stateFile=path.join(directory,'bindings.json'),save=()=>atomicJson(stateFile,state);
+const assertRegistryOwner=()=>{try{return ownsFileLock(lock,owner);}catch{return false;}};
+const stateFile=path.join(directory,'bindings.json'),save=()=>{
+ if(!assertRegistryOwner())throw Error('Coordinator lease lost before bindings write');
+ return atomicJson(stateFile,state);
+};
 process.on('SIGTERM',()=>stopped=true);process.on('SIGINT',()=>stopped=true);
 const pause=async ms=>{const until=Date.now()+ms;while(!stopped&&Date.now()<until)await new Promise(r=>setTimeout(r,Math.min(250,until-Date.now())));};
 async function hasLiveRegistration(){
@@ -82,7 +64,17 @@ async function hasLiveRegistration(){
 }
 const idleExitMs=Math.max(1000,Number(process.env.TERMINAL_CHAT_IDLE_EXIT_MS??1800000));
 try{
- heartbeat=setInterval(async()=>{try{if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)throw Error('Coordinator lease replaced');const at=new Date();await fs.utimes(lock,at,at);}catch{stopped=true;}},2000);
+ heartbeat=setInterval(()=>{
+  let fd;
+  try{
+   fd=openSync(lock,'r+');
+   const current=fileLockSnapshot(lock);
+   if(!sameLockFile(fstatSync(fd,{bigint:true}),current?.stat)||
+      !sameFileLockOwner(JSON.parse(readFileSync(fd,'utf8')),owner))throw Error('Coordinator lease replaced');
+   const at=new Date();futimesSync(fd,at,at);
+  }catch{stopped=true;}
+  finally{if(fd!==undefined)closeSync(fd);}
+ },2000);
  let quarantined;
  let scanError;
  let publishRebuild=false;
@@ -130,8 +122,16 @@ try{
    stateRoot:process.env.TERMINAL_CHAT_HOT_STATE_ROOT},log}):null;
   if(runtime.hookPort)hookServer=await startHookServer({directory,port:runtime.hookPort,log});
   recoverInteractions(directory);
-  await atomicJson(lock,{...identity,token,startedAt:new Date().toISOString(),directMcpReady:true,
-   pluginRoot:import.meta.dirname,pluginCommit:INSTANCE_COMMIT,protocolVersion:1});
+  const ready={...owner,...identity,directMcpReady:true,pluginRoot:import.meta.dirname,pluginCommit:INSTANCE_COMMIT,protocolVersion:1};
+  const published=await mutateLock(lock,()=>{
+   if(stopped||!assertRegistryOwner())return false;
+   writeLockRecord(lock,JSON.stringify(ready)+'\n',()=>{
+    if(stopped||!assertRegistryOwner())throw Error('Coordinator lease lost before ready publication');
+   });
+   owner=ready;
+   return true;
+  },{waitMs:1000});
+  if(!published)throw Error('Coordinator lease lost before ready publication');
  }
  let directStartupPending=true;
  for(const [key,row] of Object.entries(state.bindings)){
@@ -148,7 +148,7 @@ try{
   // The coordinator and receiver outlive daemon outages. They exit only on an
   // explicit stop, a replaced lease, or 30 minutes with no valid registration
   // and no unarchived binding.
-  if(JSON.parse(await fs.readFile(lock,'utf8')).token!==token)break;
+  if(!assertRegistryOwner())break;
   try{if(JSON.parse(await fs.readFile(path.join(directory,'stop-request.json'),'utf8')).token===token)break;}catch(e){if(e.code!=='ENOENT')throw e;}
   const activeBindings=Object.values(state.bindings??{}).filter(b=>b?.managed===true&&!b.archived).length;
   if(!activeBindings&&!managed?.stops.size&&!await hasLiveRegistration()){idleSince??=Date.now();if(Date.now()-idleSince>=idleExitMs){log('idle-exit',{idleMs:Date.now()-idleSince});break;}}else idleSince=null;
@@ -163,6 +163,7 @@ try{
     directStartupPending=false;
    }
    const {terminals}=await client.listTerminals();
+   if(stopped||!assertRegistryOwner())break;
    await runRetention();
    if(offlineSince!==null){log('daemon-recovered',{offlineMs:Date.now()-offlineSince});log.flushCounts();offlineSince=null;retryMs=500;}
    if(managed)try{await managed.tick(client,terminals,state,save);}catch(error){
@@ -192,7 +193,7 @@ try{
  try{await managed?.drain();}catch(error){failures.push(error);}
  try{await hookServer?.close();}catch(error){failures.push(error);}
  clearInterval(heartbeat);try{await client?.close();}catch{}
- try{if(JSON.parse(await fs.readFile(lock,'utf8')).token===token)await fs.unlink(lock);}catch{}
+ try{await mutateLock(lock,()=>releaseFileLock(lock,owner),{waitMs:1000});}catch{}
  log('stop',{offlineMs:offlineSince===null?0:Date.now()-offlineSince});await log.flushCounts();
  if(failures.length)throw new AggregateError(failures,'Coordinator shutdown has unresolved resources');
 }

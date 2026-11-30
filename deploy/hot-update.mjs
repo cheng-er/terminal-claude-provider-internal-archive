@@ -5,9 +5,11 @@ import {execFile} from 'node:child_process';
 import {promisify, parseArgs} from 'node:util';
 import {setTimeout as wait} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
-import {atomicJson} from '../stage/terminal-chat/registration.mjs';
+import {fileLockSnapshot,mutateLock,ownsFileLock,releaseFileLock,sameLockFile,staleFileLock,validRegistrationId,writeLockRecord} from '../stage/terminal-chat/registration.mjs';
+import {directExitMatches} from '../stage/terminal-chat/direct-mcp.mjs';
+import {randomUUID} from 'node:crypto';
 import {commandFor} from '../stage/terminal-chat/native-identity.mjs';
-import {confirmOwnerProcessAlive, foregroundWorkAlive, ownerProcessAlive, processCreated} from '../stage/terminal-chat/process-created.mjs';
+import {confirmOwnerProcessAlive, foregroundWorkAlive, processCreated} from '../stage/terminal-chat/process-created.mjs';
 
 const exec = promisify(execFile);
 const defaultId = 'terminal-claude-provider';
@@ -31,6 +33,19 @@ export async function activeUpgradeWork(registry) {
   const foreground = path.join(registry, 'foreground');
   const interactions = path.join(registry, 'interactions');
   const busy = [];
+  const probes=new Map();
+  function alive(owner){
+    const key=JSON.stringify([owner.pid,owner.processCreated,owner.createdAt]);
+    if(!probes.has(key))probes.set(key,confirmOwnerProcessAlive(owner));
+    return probes.get(key);
+  }
+  function readWork(file,kind){
+    try{return read(file,null);}catch(error){
+      if(!(error instanceof SyntaxError))throw error;
+      console.error(JSON.stringify({event:'hot-update-work-invalid',kind,id:path.basename(file)}));
+      return null;
+    }
+  }
   for (const entry of list(foreground)) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
     const file = path.join(foreground, entry.name);
@@ -47,12 +62,38 @@ export async function activeUpgradeWork(registry) {
     const directory = path.join(interactions, run.name);
     for (const entry of list(directory)) {
       if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
-      const card = read(path.join(directory, entry.name), null);
+      const card = readWork(path.join(directory, entry.name), 'approval');
       if (card?.state === 'pending' && !(Number.isFinite(card.deadline) && Date.now() >= card.deadline) &&
-          (!card.owner?.pid || ownerProcessAlive(card.owner))) {
+          (!card.owner?.pid || await alive(card.owner))) {
         busy.push({kind: 'approval', id: entry.name});
       }
     }
+  }
+  const managed=path.join(registry,'managed');
+  const launch=path.join(registry,'launch');
+  for(const entry of list(managed)){
+    if(!entry.isFile()||!/^terminal-[A-Za-z0-9-]+\.json$/.test(entry.name))continue;
+    const row=readWork(path.join(managed,entry.name),'starting');
+    const startedAt=Date.parse(row?.startedAt);
+    if(row?.v!==1||row.state!=='starting'||entry.name!==row.acpSessionId+'.json'||
+       !validRegistrationId(row.runId)||!validRegistrationId(row.agentId)||!Number.isFinite(startedAt))continue;
+    const age=Date.now()-startedAt;
+    if(age<0)continue;
+    const exit=readWork(path.join(launch,row.runId+'.exit.json'),'starting-exit');
+    if(directExitMatches(row,exit))continue;
+    const started=readWork(path.join(launch,row.runId+'.started.json'),'starting-owner');
+    const matching=started?.runId===row.runId&&started.agentId===row.agentId&&
+      (!row.terminalId||started.terminalId===row.terminalId);
+    let pending=age<30000;
+    if(matching){
+      if(started.identityPending===true)pending=pending&&await alive({pid:started.launcherPid});
+      else if(started.pid){
+        const identified=typeof started.processCreated==='string'&&/^\d+$/.test(started.processCreated)||
+          typeof started.createdAt==='string'&&/^\d{17,18}$/.test(started.createdAt);
+        pending=(pending||identified)&&await alive(started);
+      }
+    }
+    if(pending)busy.push({kind:'starting',id:entry.name});
   }
   return busy;
 }
@@ -61,61 +102,26 @@ function failure(code, message, details = {}) {
   return Object.assign(Error(message), {code, ...details});
 }
 
-function sameLock(a, b) {
-  return a?.isFile() && b?.isFile() && a.dev === b.dev && a.ino === b.ino;
-}
-
-function isLockOwnerRecord(row) {
-  return row?.v === 1 && Number.isSafeInteger(row.pid) && row.pid > 0 && /^\d+$/.test(row.processCreated ?? '') &&
-    Number.isFinite(Date.parse(row.at));
-}
-
-async function acquireLock(file, signal) {
-  const created = await processCreated(process.pid);
-  if (!created) throw failure('HOT_UPDATE_IDENTITY_UNAVAILABLE', 'Could not resolve this updater process creation time');
-  for (let attempt = 0; attempt < 5; attempt++) {
+async function acquireLock(file,signal){
+  const processIdentity=await processCreated(process.pid);
+  if(!processIdentity)throw failure('HOT_UPDATE_IDENTITY_UNAVAILABLE','Could not resolve this updater process creation time');
+  const owner={v:1,pid:process.pid,token:randomUUID(),processCreated:processIdentity,at:new Date().toISOString()};
+  const locked=prior=>failure('HOT_UPDATE_LOCKED',
+    'Hot update held by '+(prior?.pid?'PID '+prior.pid:'another updater')+' at '+file+'. Wait for it to finish, then retry.');
+  for(let attempt=0;attempt<5;attempt++){
     signal?.throwIfAborted();
-    let fd;
-    try {fd = fs.openSync(file, 'wx');} catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const first = fs.lstatSync(file, {bigint:true, throwIfNoEntry:false});
-      if (!first) continue;
-      let row;
-      if (first.isFile() && first.nlink === 1n) {
-        try {row = read(file, null);} catch (error) {if (!(error instanceof SyntaxError)) throw error;}
-      }
-      const identified = isLockOwnerRecord(row);
-      const reclaimable = first.isFile() && first.nlink === 1n &&
-        (identified ? !await confirmOwnerProcessAlive(row) : Date.now() - Number(first.mtimeMs) >= 2000);
-      const latest = fs.lstatSync(file, {bigint:true, throwIfNoEntry:false});
-      if (!latest) continue;
-      if (sameLock(first, latest) && first.mtimeNs === latest.mtimeNs && first.size === latest.size) {
-        if (!reclaimable) {
-          const owner = identified ? 'PID ' + row.pid : 'an updater publishing its identity or an unrecognized owner';
-          throw failure('HOT_UPDATE_LOCKED', `Hot update held by ${owner} at ${file}. Wait for it to finish, then retry.`);
-        }
-        signal?.throwIfAborted();
-        try {fs.unlinkSync(file);} catch (error) {if (error.code !== 'ENOENT') throw error;}
-      }
-      continue;
-    }
-    try {
-      fs.writeFileSync(fd, JSON.stringify({v:1,pid:process.pid,processCreated:created,at:new Date().toISOString()})+'\n');
-      return fd;
-    } catch (error) {
-      releaseLock(file, fd);
-      throw error;
-    }
+    const before=fileLockSnapshot(file);
+    if(before&&!await staleFileLock(before,{emptyAge:2000}))throw locked(before.owner);
+    const acquired=await mutateLock(file,()=>{
+      const latest=fileLockSnapshot(file);
+      if(before?(!latest||!sameLockFile(before.stat,latest.stat)||before.stat.mtimeNs!==latest.stat.mtimeNs||
+         !before.raw.equals(latest.raw)):latest||fs.existsSync(file))return false;
+      writeLockRecord(file,JSON.stringify(owner)+'\n');
+      return true;
+    },{signal,waitMs:100});
+    if(acquired)return owner;
   }
-  throw failure('HOT_UPDATE_LOCKED', `Hot update lock at ${file} changed repeatedly. Wait for the active updater, then retry.`);
-}
-
-function releaseLock(file, fd) {
-  try {
-    if (sameLock(fs.fstatSync(fd,{bigint:true}),fs.lstatSync(file,{bigint:true,throwIfNoEntry:false}))) fs.unlinkSync(file);
-  } finally {
-    fs.closeSync(fd);
-  }
+  throw locked();
 }
 
 function runPaseo(program, home, args, options) {
@@ -199,23 +205,27 @@ export async function hotUpdate(options, {signal} = {}) {
     return {action: 'check', busy: await activeUpgradeWork(registry), result: await paseoUpdate(program, home, pluginId, ref, true)};
   }
   const lock = path.join(stateRoot, 'hot-update.lock');
-  const fd = await acquireLock(lock, signal);
+  const owner = await acquireLock(lock, signal);
+  const assertOwner=()=>{
+    if(!ownsFileLock(lock,owner))throw failure('HOT_UPDATE_LOCK_LOST','Hot update lock ownership changed');
+  };
   try {
     const history = read(historyFile, []);
     const ref = resolveRef(history);
+    const before = await installedRevision(program, home, pluginId, signal) ??
+      fallbackRevision(pointer, history.at(-1), options.rollback ? ref : undefined);
+    if (typeof before !== 'string' || !hash.test(before)) throw Error('Current plugin commit is unavailable');
     const deadline = Date.now() + timeoutMs;
     while (!options.force) {
       signal?.throwIfAborted();
-      const busy = await activeUpgradeWork(registry);
+      let busy = await activeUpgradeWork(registry);
+      if (!busy.length) busy = await activeUpgradeWork(registry);
       if (!busy.length) break;
       if (Date.now() >= deadline) throw failure('PLUGIN_BUSY', 'Active turn or pending approval. Retry when idle or use --force.', {busy});
       await wait(Math.min(1000, deadline - Date.now()), undefined, {signal});
     }
     signal?.throwIfAborted();
-    const before = await installedRevision(program, home, pluginId, signal) ??
-      fallbackRevision(pointer, history.at(-1), options.rollback ? ref : undefined);
-    if (typeof before !== 'string' || !hash.test(before)) throw Error('Current plugin commit is unavailable');
-    signal?.throwIfAborted();
+    assertOwner();
     const result = await paseoUpdate(program, home, pluginId, ref, false);
     if (result.outcome === 'current' || result.outcome === 'installed-newer') return {action: 'unchanged', result};
     const after = result.plugin?.installation?.currentRevision;
@@ -225,10 +235,13 @@ export async function hotUpdate(options, {signal} = {}) {
     }
     const row = {at: new Date().toISOString(), action: options.rollback ? 'rollback' : 'update',
       fromCommit: before, toCommit: after, ref: ref ?? null};
-    await atomicJson(historyFile, [...history, row]);
+    assertOwner();
+    const latest=read(historyFile,[]);
+    if(!Array.isArray(latest))throw Error('Invalid hot update history');
+    writeLockRecord(historyFile,JSON.stringify([...latest,row])+'\n',assertOwner);
     return {...row, ...(result.warning ? {warning: result.warning} : {})};
   } finally {
-    releaseLock(lock, fd);
+    releaseFileLock(lock,owner);
   }
 }
 

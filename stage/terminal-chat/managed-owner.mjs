@@ -174,7 +174,7 @@ export class ManagedOwner{
    phase='identity';const currentContext=await validateStop();
    if(entry.ending||entry.finished||this.closed)return;
    if(this.draining&&!stopFinished){await entry.handoff('协调器关闭，停止尚未完成',true);return;}
-   if(!prepared){phase='receipt';try{await persistStop();}catch(e){if(entry.ending||entry.finished)return;this.log('managed-stop-receipt-deferred',{sessionId:sid,runId:b.runId,error:String(e)});if(b.terminalId)beginArchive(this.directory,b.terminalId,b.runId);}prepared=true;}
+   if(!prepared){phase='receipt';try{await persistStop();}catch(e){if(entry.ending||entry.finished)return;this.log('managed-stop-receipt-deferred',{sessionId:sid,runId:b.runId,error:String(e)});if(b.terminalId&&!(b.directMcp&&optionsRestart))beginArchive(this.directory,b.terminalId,b.runId);}prepared=true;}
    if(entry.ending||entry.finished||this.closed)return;
    if(!stopFinished){
     await checkStopOwner();if(this.stopContext!==currentContext||currentContext.client.isConnected!==true)throw stopUnavailable(Error('Stop client changed'));
@@ -207,16 +207,50 @@ export class ManagedOwner{
  retryStops(client,terminals){if(client)this.updateStopContext(client,terminals);for(const [sid,entry]of this.stopRetries){if(this.now()<entry.nextAt)continue;this.stopRetries.delete(sid);this.log('managed-stop-retry-attempt',{sessionId:sid,attempt:entry.attempt});entry.run();}}
  async recoverStops(terminals,state,save){
   const dir=path.join(this.directory,'terminal-writes');let names;try{names=await fs.readdir(dir);}catch(e){if(e.code==='ENOENT')return;throw e;}
-  for(const name of names.filter(n=>/^stop-terminal-[a-zA-Z0-9-]+\.json$/.test(n)).slice(0,32)){
-   const journal=path.join(dir,name);if(this.handoffSeen.has(journal))continue;this.handoffSeen.add(journal);
-   try{const j=await readJson(journal),b=j?.binding;if(j?.v!==1||!b)throw Error('Invalid stop handoff');const file=managedPath(this.directory,b.acpSessionId);
-    await withNativeRunChange({directory:this.directory,sessionId:b.acpSessionId},async()=>{const current=await readJson(file);if(name!=='stop-'+b.acpSessionId+'.json'||!current||!this.matchesIntent(state,j.intent,b.acpSessionId+'.json',current)||!this.matchesIntent(state,b,b.acpSessionId+'.json',current)||current.runId!==b.runId||current.epoch!==b.epoch)return;
-     if(!j.stopped&&!terminals.some(t=>t.id===b.terminalId)){b.state='archived';b.nativeArchived=j.deactivate;b.terminalAt=new Date().toISOString();b.lastActivation=j.intent.activateRequest;b.notice=null;b.error=null;}
+  names=names.filter(name=>/^stop-terminal-[a-zA-Z0-9-]+\.json$/.test(name)&&!this.handoffSeen.has(path.join(dir,name))).sort();
+  const pivot=names.findIndex(name=>name>this.lastStopHandoff);
+  const candidates=pivot>0?[...names.slice(pivot),...names.slice(0,pivot)]:names;
+  for(const name of candidates.slice(0,32)){
+   this.lastStopHandoff=name;
+   const journal=path.join(dir,name);
+   this.handoffSeen.add(journal);
+   try{
+    const j=await readJson(journal),b=j?.binding;
+    if(j?.v!==1||!b)throw Error('Invalid stop handoff');
+    const sid=b.acpSessionId,file=managedPath(this.directory,sid);
+    await withNativeRunChange({directory:this.directory,sessionId:sid},async()=>{
+     const current=await readJson(file);
+     if(name!=='stop-'+sid+'.json'||!current||!this.matchesIntent(state,j.intent,sid+'.json',current)||
+        !this.matchesIntent(state,b,sid+'.json',current)||current.runId!==b.runId||current.epoch!==b.epoch)return;
+     if(!j.stopped&&!terminals.some(t=>t.id===b.terminalId)){
+      b.state='archived';b.nativeArchived=j.deactivate;b.terminalAt=new Date().toISOString();
+      b.lastActivation=j.intent.activateRequest;b.notice=null;b.error=null;
+     }
      if(j.stopped&&b.notice?.kind==='stop-persist-failed')b.notice=null;
-     if(current.runId===b.runId&&!current.recoveryRestart&&b.recoveryRestart?.status!=='failed')delete b.recoveryRestart;
-     if(b.state==='archived')await this.archiveBinding(b,state,save);await this.persist(file,b);const intent=await readJson(path.join(this.directory,'intents',b.acpSessionId+'.json'));if(b.state==='archived'&&j.deactivate&&this.matchesIntent(state,intent,b.acpSessionId+'.json',b)&&intent.activateRequest===j.intent.activateRequest&&intent?.resumeRequest===j.intent.resumeRequest)await this.deactivate(j.intent);await fs.unlink(journal);this.log('managed-stop-handoff-applied',{sessionId:b.acpSessionId,runId:b.runId,state:b.state});
+     if(!current.recoveryRestart&&b.recoveryRestart?.status!=='failed')delete b.recoveryRestart;
+     const intent=await readJson(path.join(this.directory,'intents',sid+'.json'));
+     const deactivate=b.state==='archived'&&j.deactivate&&this.matchesIntent(state,intent,sid+'.json',b)&&
+       intent.activateRequest===j.intent.activateRequest&&intent.resumeRequest===j.intent.resumeRequest;
+     if(b.state==='archived'){
+      if(b.directMcp)await this.archiveTerminalQueue(b);
+      if(deactivate){
+       const root=this.runtime.nativeMcpPrivateRoot;
+       if(b.directMcp&&b.directMcp.path===current.directMcp?.path)removeDirectKey(root,sid,b.directMcp);
+       if(j.intent.directMcp&&j.intent.directMcp.path===intent.directMcp?.path&&
+          j.intent.directMcp.path!==b.directMcp?.path)removeDirectKey(root,sid,j.intent.directMcp);
+       delete b.directMcp;
+      }
+      await this.archiveBinding(b,state,save);
+     }
+     await this.persist(file,b);
+     if(deactivate)await this.deactivate(j.intent);
+     await fs.unlink(journal);
+     this.log('managed-stop-handoff-applied',{sessionId:sid,runId:b.runId,state:b.state});
     },{waitMs:0});
-   }catch(e){this.handoffSeen.delete(journal);this.log('managed-stop-handoff-pending',{journal,error:String(e)});}
+   }catch(error){
+    this.handoffSeen.delete(journal);
+    this.log('managed-stop-handoff-pending',{journal,error:String(error)});
+   }
   }
  }
  cleanupRunInteractions(binding){
@@ -516,7 +550,13 @@ export class ManagedOwner{
     if(job&&['agentId','acpSessionId','runId','epoch'].every(key=>job[key]===b[key])&&job.args?.[job.args.indexOf('--permission-mode')+1]==='bypassPermissions'){
      const frame=await client.captureTerminal(b.terminalId,{stripAnsi:true});
      if(!frame?.error&&Array.isArray(frame?.lines)&&bypassConfirmationPanel(frame.lines)){
-      b.state='start-failed';b.error='\u9690\u85cf\u7ec8\u7aef\u9996\u6b21\u542f\u7528 bypassPermissions \u9700\u8981\u624b\u52a8\u786e\u8ba4\uff0c\u672a\u4ee3\u66ff\u63a5\u53d7\u6743\u9650\u58f0\u660e\u3002\u8bf7\u5728\u53ef\u89c1 Claude \u7ec8\u7aef\u5b8c\u6210\u9996\u6b21\u786e\u8ba4\uff0c\u6216\u5173\u95ed\u6b64\u7ec8\u7aef\u540e\u6539\u7528\u5176\u4ed6\u6743\u9650\u6a21\u5f0f\u3002\u7ec8\u7aef\u7f16\u53f7\uff1a'+b.terminalId;
+      const current=await readJson(file),registered=await readJson(registrationPath(this.directory,b.terminalId));
+      if(registered||!current||current.state!=='starting'||current.terminalVisible===true||
+         !['agentId','acpSessionId','runId','epoch','launchName'].every(key=>current[key]===b[key])||
+         current.terminalId!==null&&current.terminalId!==b.terminalId)return;
+      const closed=await client.killTerminal(b.terminalId);
+      if(closed?.error)throw Error(closed.error);
+      b.state='start-failed';b.terminalAt=new Date().toISOString();b.error='\u9690\u85cf\u7ec8\u7aef\u9996\u6b21\u542f\u7528 bypassPermissions \u9700\u8981\u624b\u52a8\u786e\u8ba4\uff0c\u672a\u4ee3\u66ff\u63a5\u53d7\u6743\u9650\u58f0\u660e\u3002\u8bf7\u5728\u53ef\u89c1 Claude \u7ec8\u7aef\u5b8c\u6210\u9996\u6b21\u786e\u8ba4\uff0c\u6216\u6539\u7528\u5176\u4ed6\u6743\u9650\u6a21\u5f0f\u540e\u91cd\u8bd5\u3002\u7ec8\u7aef\u7f16\u53f7\uff1a'+b.terminalId;
       b.notice={id:randomUUID(),kind:'bypass-confirmation-required',text:b.error};await this.persist(file,b);return;
      }
     }
@@ -577,18 +617,41 @@ export class ManagedOwner{
   if(response.error||!response.terminal?.id)throw Error(response.error??'Terminal creation returned no id');
   b.terminalId=response.terminal.id;if(b.recoveryStart)b.recoveryStart.terminalId=b.terminalId;await this.persist(file,b);const renamed=await client.renameTerminal({terminalId:b.terminalId,title:b.terminalName});if(renamed.error)throw Error(renamed.error);this.log('managed-started',{agentId:b.agentId,terminalId:b.terminalId,runId:b.runId,args:spec.args});
  }
- async stopDirectBinding(client,b,terminals){
+ async archiveTerminalQueue(b,signal){
+  if(!b.terminalId)return;
+  await withTerminalLease(this.directory,b.terminalId,async()=>{
+   beginArchive(this.directory,b.terminalId,b.runId);
+   const pending=new DeliveryQueue({directory:this.directory,terminalId:b.terminalId,runId:b.runId,
+    inspect:async()=>({ready:false}),write:async()=>{throw Error('Archive cancellation cannot write');},emit:()=>{},log:this.log});
+   try{pending.cancelQueued('对话已归档');}finally{await pending.close();}
+  },{signal});
+ }
+ async stopDirectBinding(client,b,terminals,signal){
   await requestDirectExit(this.directory,b);
   const terminal=terminals.find(row=>(row.id===b.terminalId||row.name===b.launchName)&&row.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
   if(terminal){const result=await client.killTerminal(terminal.id);if(result?.error)throw Error('DIRECT_MCP_TERMINAL_CLOSE_FAILED');}
+  await this.archiveTerminalQueue(b,signal);
  }
  async stop(client,b,terminals,{reason='stop',explicitRestart=false,operationId,signal}={}){
-  if(b.directMcp){await this.stopDirectBinding(client,b,terminals);b.state='archived';return;}
-  if(b.terminalId){beginArchive(this.directory,b.terminalId,b.runId);await withTerminalLease(this.directory,b.terminalId,async()=>{const pending=new DeliveryQueue({directory:this.directory,terminalId:b.terminalId,runId:b.runId,inspect:async()=>({ready:false}),write:async()=>{throw Error('Archive cancellation cannot write');},emit:()=>{},log:this.log});pending.cancelQueued('对话已归档');await pending.close();},{signal});}
-  if(!b.terminalId||!terminals.some(t=>t.id===b.terminalId)){b.state='archived';return;}
+  const directOptions=!!b.directMcp&&reason==='options';
+  if(b.directMcp&&!directOptions){await this.stopDirectBinding(client,b,terminals,signal);b.state='archived';return;}
+  if(!directOptions)await this.archiveTerminalQueue(b,signal);
+  if(directOptions&&b.terminalId){
+   const fresh=await client.listTerminals();
+   if(fresh?.error||!Array.isArray(fresh?.terminals))throw Error(fresh?.error??'终端查询失败');
+   terminals=fresh.terminals;
+  }
+  if(!b.terminalId||!terminals.some(t=>t.id===b.terminalId)){
+   if(directOptions)await this.archiveTerminalQueue(b,signal);
+   b.state='archived';return;
+  }
   const reg=await readJson(registrationPath(this.directory,b.terminalId));
-  if(reg?.managedAgentId!==b.agentId||reg.runId!==b.runId){b.state='close-timeout';b.error='终端身份不符，未退出，请手动处理';return;}
-  const forceHidden=explicitRestart&&this.runtime.hiddenTerminal!==false&&b.terminalVisible!==true&&reg.terminalVisible!==true;
+  const matchesDirectRegistration=r=>r?.v===1&&r.terminalId===b.terminalId&&
+   r.workspaceId===(b.terminalWorkspaceId??b.workspaceId)&&r.managedSessionId===b.acpSessionId&&r.sessionId===b.claudeSessionId;
+  if(reg?.managedAgentId!==b.agentId||reg.runId!==b.runId||directOptions&&!matchesDirectRegistration(reg)){
+   b.state='close-timeout';b.error='终端身份不符，未退出，请手动处理';return;
+  }
+  const forceHidden=!directOptions&&explicitRestart&&this.runtime.hiddenTerminal!==false&&b.terminalVisible!==true&&reg.terminalVisible!==true;
   const assertOwned=async()=>{const r=await readJson(registrationPath(this.directory,b.terminalId)),current=await readJson(managedPath(this.directory,b.acpSessionId));if(!r||r.managedAgentId!==b.agentId||r.managedSessionId!==b.acpSessionId||r.runId!==b.runId||r.sessionId!==b.claudeSessionId||r.terminalVisible===true||!current||current.runId!==b.runId||current.terminalId!==b.terminalId||current.agentId!==b.agentId)throw Error('重开前终端身份不符');};
   const closeHidden=()=>withTerminalLease(this.directory,b.terminalId,async()=>{await assertOwned();const response=await client.listTerminals();if(response?.error||!Array.isArray(response?.terminals))throw Error(response?.error??'终端查询失败');const live=response.terminals.find(t=>t.id===b.terminalId);if(live&&live.workspaceId!==(b.terminalWorkspaceId??b.workspaceId))throw Error('重开前终端 workspace 不符');if(live){const r=await client.killTerminal(b.terminalId);if(r?.error)throw Error(r.error);}b.state='archived';b.error=null;b.notice=null;b.pendingRestartNotice={id:randomUUID(),operationId,kind:'forced-restart',text:'终端没有正常退出，已关闭并重开（保留上下文）。'};this.log('managed-restart-closed',{sessionId:b.acpSessionId,runId:b.runId,terminalId:b.terminalId});},{signal});
   const exitIdentity=Object.fromEntries(['agentId','acpSessionId','runId','epoch','terminalId','claudeSessionId'].map(key=>[key,b[key]]));
@@ -596,24 +659,62 @@ export class ManagedOwner{
   const markExitSubmitted=()=>{exitSubmitted=true;b.exitSubmission={...exitIdentity};};
   const end=this.now()+10000;let escaped=false,queued=false,entered=false,inputInvalid=false,exitConfirmed=false,exitCancelled=false;
   const unsubscribeInput=client.subscribeConnectionStatus?.(state=>{if(state.status!=='connected')inputInvalid=true;});
-  const inspect=async()=>{const r=await readJson(registrationPath(this.directory,b.terminalId));if(r&&(r.runId!==b.runId||r.managedAgentId!==b.agentId||r.sessionId!==reg.sessionId||r.ended))inputInvalid=true;if(r?.ended)return {ready:false,reason:'ended',ended:true,present:true};const frame=await client.captureTerminal(b.terminalId,{stripAnsi:true});if(frame?.error||!Array.isArray(frame?.lines))throw Error(frame?.error??'没有终端画面');const f=terminalState({lines:frame.lines});return {...f,exitStopPanel:exitStopPanel(frame.lines),present:true,promptText:promptDraft(frame.lines,f),ready:f.ready&&!f.busy,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,awaitingTranscript:!r.userPromptSeen&&r.sessions?.some(s=>s.sessionId===r.sessionId&&s.awaitingTranscript&&!s.userPromptSeen)===true};};
-  const queue=new DeliveryQueue({directory:this.directory,terminalId:b.terminalId,runId:b.runId+'-exit'+(b.exitCycle?'-'+b.exitCycle:''),lifecycle:true,inspect,inputInvalidated:()=>inputInvalid||client.isConnected===false,write:async(id,data)=>{await client.sendTerminalInput(id,{type:'input',data});if(data==='\x1b[200~/exit\x1b[201~')exitPasted=true;else if(data==='\r'&&exitPasted)markExitSubmitted();},emit:()=>{},log:this.log,pollMs:100});
+  const owned=async()=>{
+   const r=await readJson(registrationPath(this.directory,b.terminalId)),current=await readJson(managedPath(this.directory,b.acpSessionId));
+   return !inputInvalid&&client.isConnected===true&&r?.managedAgentId===b.agentId&&
+    r.managedSessionId===b.acpSessionId&&r.runId===b.runId&&r.sessionId===reg.sessionId&&!r.ended&&
+    (!directOptions||matchesDirectRegistration(r))&&current?.agentId===b.agentId&&current.acpSessionId===b.acpSessionId&&current.runId===b.runId&&
+    current.epoch===b.epoch&&current.terminalId===b.terminalId;
+  };
+  const currentTerminal=async()=>{
+   const response=await client.listTerminals();
+   if(response?.error||!Array.isArray(response?.terminals))throw Error(response?.error??'终端查询失败');
+   const live=response.terminals.find(t=>t.id===b.terminalId);
+   if(directOptions&&live&&live.workspaceId!==(b.terminalWorkspaceId??b.workspaceId))throw Error('重开前终端 workspace 不符');
+   return live;
+  };
+  const inspect=async()=>{
+   const r=await readJson(registrationPath(this.directory,b.terminalId));
+   if(!r||r.runId!==b.runId||r.managedAgentId!==b.agentId||r.sessionId!==reg.sessionId||r.ended)inputInvalid=true;
+   if(!r||r.ended)return {ready:false,reason:'ended',ended:true,present:true};
+   const frame=await client.captureTerminal(b.terminalId,{stripAnsi:true});
+   if(frame?.error||!Array.isArray(frame?.lines))throw Error(frame?.error??'没有终端画面');
+   const f=terminalState({lines:frame.lines});
+   return {...f,exitStopPanel:exitStopPanel(frame.lines),present:true,promptText:promptDraft(frame.lines,f),
+    ready:f.ready&&!f.busy,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,
+    awaitingTranscript:!r.userPromptSeen&&r.sessions?.some(s=>s.sessionId===r.sessionId&&s.awaitingTranscript&&!s.userPromptSeen)===true};
+  };
+  const queue=new DeliveryQueue({directory:this.directory,terminalId:b.terminalId,runId:b.runId+'-exit'+(b.exitCycle?'-'+b.exitCycle:''),lifecycle:true,
+   inspect,inputInvalidated:()=>inputInvalid||client.isConnected===false,write:async(id,data)=>{
+    if(directOptions&&(!await currentTerminal()||!await owned()))throw Error('重开前终端身份不符');
+    await client.sendTerminalInput(id,{type:'input',data});
+    if(data==='\x1b[200~/exit\x1b[201~')exitPasted=true;
+    else if(data==='\r'&&exitPasted)markExitSubmitted();
+   },emit:()=>{},log:this.log,pollMs:100});
   try{while(this.now()<end){if(signal?.aborted)throw signal.reason;
    const exited=await readJson(path.join(this.directory,'launch',b.runId+'.exit.json'));
-   const response=await client.listTerminals();if(response?.error||!Array.isArray(response?.terminals))throw Error(response?.error??'终端查询失败');const live=response.terminals.some(t=>t.id===b.terminalId);
-   if(!live||exited?.runId===b.runId){if(live)await client.killTerminal(b.terminalId);b.state='archived';return;}
+   const live=await currentTerminal();
+   if(!live||exited?.runId===b.runId){
+    if(directOptions)await this.archiveTerminalQueue(b,signal);
+    else if(live)await client.killTerminal(b.terminalId);
+    b.state='archived';return;
+   }
    const frame=await inspect();
    // Only this exact exit panel authorizes Enter. Other panels retain timeout.
    if(exitCancelled||exitSubmitted&&frame.exitStopPanel){
     if(!exitConfirmed)await withTerminalLease(this.directory,b.terminalId,async()=>{
-     const owned=async()=>{const r=await readJson(registrationPath(this.directory,b.terminalId)),current=await readJson(managedPath(this.directory,b.acpSessionId));return !inputInvalid&&client.isConnected===true&&r?.managedAgentId===b.agentId&&r?.managedSessionId===b.acpSessionId&&r?.runId===b.runId&&r?.sessionId===reg.sessionId&&!r?.ended&&current?.agentId===b.agentId&&current?.acpSessionId===b.acpSessionId&&current?.runId===b.runId&&current?.epoch===b.epoch&&current?.terminalId===b.terminalId;};
      if(!await owned())return;
      const response=await client.listTerminals();if(response?.error||!Array.isArray(response?.terminals))throw Error('Terminal query failed');
      if(!response.terminals.some(t=>t.id===b.terminalId&&t.workspaceId===(b.terminalWorkspaceId??b.workspaceId)))return;
      const fresh=await inspect();if(!await owned())return;
      if(exitCancelled){
       if(!fresh.ready||!fresh.box||fresh.promptText?.trim())return;
-      const marker=path.join(this.directory,'terminal-writes',b.terminalId+'.archive');if((await readJson(marker))?.runId!==b.runId)throw Error('Archive run changed');await fs.unlink(marker);delete b.exitSubmission;b.exitCycle=randomUUID();
+      if(!directOptions){
+       const marker=path.join(this.directory,'terminal-writes',b.terminalId+'.archive');
+       if((await readJson(marker))?.runId!==b.runId)throw Error('Archive run changed');
+       await fs.unlink(marker);
+      }
+      delete b.exitSubmission;b.exitCycle=randomUUID();
       b.optionsRestartCancelled={requestId:operationId,runId:b.runId,epoch:b.epoch,requestedOptions:{...b.pendingOptions},effectiveOptions:{...b.effectiveOptions}};
       b.pendingOptions={...b.effectiveOptions};b.state='running';b.error=null;
       b.notice={id:randomUUID(),operationId,kind:'options-restart-blocked',text:'有后台任务在运行，本次未切换选项，后台任务继续运行。请等任务结束后再切换；本条消息尚未送出，请重新发送。'};
@@ -630,7 +731,7 @@ export class ManagedOwner{
     const stable=await withTerminalLease(this.directory,b.terminalId,async()=>{await assertOwned();const f=await stableExitDraft(inspect,{now:this.now,pause:this.pause,assertCurrent:assertOwned});if(f.exitDraftStable){await client.sendTerminalInput(b.terminalId,{type:'input',data:'\r'});entered=true;markExitSubmitted();}return f;},{signal});
     if(!stable.exitDraftStable&&!stable.ended){await closeHidden();return;}
    }
-   if(frame.busy&&!escaped&&(!forceHidden||!entered&&!queued)){escaped=await queue.escape(frame);}
+   if(!directOptions&&frame.busy&&!escaped&&(!forceHidden||!entered&&!queued)){escaped=await queue.escape(frame);}
    if(frame.ready&&!queued&&!entered){queue.enqueue({messageId:'exit-'+b.runId,prompt:[{type:'text',text:'/exit'}]});queued=true;}
    await this.pause(100);
   }}finally{await queue.close();unsubscribeInput?.();}

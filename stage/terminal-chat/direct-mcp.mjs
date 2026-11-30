@@ -7,6 +7,7 @@ import {LAUNCH_STARTUP_BUDGET_MS} from './launch-budgets.mjs';
 import {windowsAcl} from './windows-private-acl.mjs';
 import {atomicJson} from './registration.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
+import {processPresence,systemPowerShell} from './process-created.mjs';
 
 export const directFlag='--terminal-chat-direct-mcp';
 const failure=code=>Object.assign(Error(code),{code});
@@ -27,30 +28,28 @@ const validPid=pid=>Number.isSafeInteger(pid)&&pid>0&&pid<=0xffffffff;
 const validCreation=createdAt=>typeof createdAt==='string'&&/^\d{17,18}$/.test(createdAt);
 function processPresent(pid){
  if(!validPid(pid))throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
- try{process.kill(pid,0);return true;}
- catch(error){if(['ESRCH','EPERM'].includes(error.code))return false;throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');}
+ const present=processPresence(pid);
+ if(present===null)throw Object.assign(failure('DIRECT_MCP_PROCESS_PROBE_FAILED'),{livenessUnknown:true});
+ return present;
 }
-const powershell=()=>path.join(process.env.SystemRoot??'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
 const identityArgs=pid=>['-NoLogo','-NoProfile','-NonInteractive','-Command',`$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $row=Get-Process -Id ${pid} -ErrorAction SilentlyContinue
 if(!$row){'null';exit}
-try{$created=$row.StartTime.ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture)}catch{
- if($_.CategoryInfo.Category -eq 'PermissionDenied'){'null';exit};throw
-}
+$created=$row.StartTime.ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture)
 $image=$null;try{$image=$row.Path}catch{}
 @{createdAt=$created;image=$image} | ConvertTo-Json -Compress`];
 const PROCESS_PROBE_TIMEOUT_MS=3000;
 const probeOptions=timeout=>({encoding:'utf8',windowsHide:true,timeout});
 function readIdentity(pid,output){
  const found=JSON.parse(output);
- if(found===null)return null;
+ if(found===null){if(!processPresent(pid))return null;throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');}
  if(!validCreation(found.createdAt))throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
  return {pid,createdAt:found.createdAt,...(typeof found.image==='string'&&found.image?{image:found.image}:{})};
 }
 export function directProcessIdentity(pid){
  if(!processPresent(pid))return null;
- try{return readIdentity(pid,execFileSync(powershell(),identityArgs(pid),{...probeOptions(PROCESS_PROBE_TIMEOUT_MS),stdio:['ignore','pipe','pipe']}));}
+ try{return readIdentity(pid,execFileSync(systemPowerShell(),identityArgs(pid),{...probeOptions(PROCESS_PROBE_TIMEOUT_MS),stdio:['ignore','pipe','pipe']}));}
  catch{
   if(!processPresent(pid))return null;
   throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
@@ -60,7 +59,7 @@ async function probeProcessIdentity(pid,timeout,signal){
  if(!processPresent(pid))return null;
  try{
   const output=await new Promise((resolve,reject)=>{
-   execFile(powershell(),identityArgs(pid),{...probeOptions(timeout),signal},
+   execFile(systemPowerShell(),identityArgs(pid),{...probeOptions(timeout),signal},
     (error,stdout)=>error?reject(error):resolve(stdout));
   });
   return readIdentity(pid,output);
@@ -71,7 +70,8 @@ async function probeProcessIdentity(pid,timeout,signal){
 }
 export function directProcessAlive(identity){
  if(!validPid(identity?.pid)||!validCreation(identity.createdAt))throw failure('DIRECT_MCP_PROCESS_IDENTITY_INVALID');
- return directProcessIdentity(identity.pid)?.createdAt===identity.createdAt;
+ try{return directProcessIdentity(identity.pid)?.createdAt===identity.createdAt;}
+ catch(error){if(error.code==='DIRECT_MCP_PROCESS_PROBE_FAILED')return true;throw error;}
 }
 function params(root){
  if(!path.isAbsolute(root??'')||path.resolve(root)!==root||!fs.existsSync(path.dirname(root)))throw failure('MCP_PRIVATE_PATH_INVALID');
@@ -215,7 +215,7 @@ export async function requestDirectExit(directory,run,{deadline=Date.now()+10000
    catch(error){
     const final=await read(receipt);
     if(directExitMatches(run,final))return final;
-    if(remaining()<=0)return null;
+    if(error.livenessUnknown||remaining()<=0)return null;
     throw error;
    }
    if(remaining()<=0)return null;
