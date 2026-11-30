@@ -46,18 +46,51 @@ function phaseIndex(phase) {
 }
 
 const histories = new Map();
+const gitDirs = new Map();
+const APPROVED_COMMIT = 'f2f4dc84505376a8ec5d8b816db1a6182909a990';
+function gitDirOf(root) {
+  if (gitDirs.has(root)) return gitDirs.get(root);
+  const dir = git(root, ['rev-parse', '--absolute-git-dir']).toString().trim();
+  gitDirs.set(root, dir);
+  return dir;
+}
+export function objectSizes(root, oids) {
+  const unique = [...new Set(oids)];
+  if (!unique.length) return new Map();
+  const output = git(root, ['cat-file', '--batch-check=%(objectsize)'], unique.join('\n') + '\n').toString('utf8').split('\n');
+  const sizes = new Map();
+  for (let i = 0; i < unique.length; i++) {
+    const line = output[i]?.trim();
+    if (line && /^\d+$/.test(line)) sizes.set(unique[i], Number(line));
+  }
+  return sizes;
+}
 export function history(root) {
-  const head = git(root, ['rev-parse', 'HEAD']).toString().trim();
+  const rev = git(root, ['rev-parse', 'HEAD', '--show-toplevel', '--absolute-git-dir']).toString().trim().split(/\r?\n/);
+  const [head, top, absGitDir] = rev;
+  if (absGitDir) gitDirs.set(root, absGitDir);
   const key = root + ':' + head;
   if (histories.has(key)) return histories.get(key);
-  const top = git(root, ['rev-parse', '--show-toplevel']).toString().trim();
   if (fs.realpathSync(top) !== fs.realpathSync(root)) throw Error('missing checker repository');
   const deadlines = new Map();
   const records=new Map();
-  for (const {ref,value:entries} of revisions(root,head,directory+'must-clear.json')) {
-    const files=[...new Set(entries.map(row=>row.file))];
-    const tree=files.length?git(root,['ls-tree','-rz',ref,'--',...files]).toString().split('\0').filter(Boolean):[];
-    const ids=new Map(tree.map(line=>{const [head,name]=line.split('\t');return [name,head.split(' ')[2]];}));
+  const mustClearRevs = revisions(root, head, directory + 'must-clear.json');
+  const lookupSpecs = [];
+  const revLookups = mustClearRevs.map(({ref, value: entries}) => {
+    const files = [...new Set(entries.map(row => row.file))];
+    const start = lookupSpecs.length;
+    for (const f of files) lookupSpecs.push(ref + ':' + f);
+    return {ref, entries, files, start};
+  });
+  const lookupOids = lookupSpecs.length
+    ? git(root, ['cat-file', '--batch-check=%(objecttype) %(objectname)'], lookupSpecs.join('\n') + '\n').toString('utf8').split('\n')
+    : [];
+  for (const {entries, files, start} of revLookups) {
+    const ids = new Map();
+    for (let i = 0; i < files.length; i++) {
+      const line = lookupOids[start + i]?.trim() ?? '';
+      if (line.startsWith('blob ')) ids.set(files[i], line.slice(5));
+    }
     for (const entry of entries) {
       const id = recordKey(entry);
       const identity=pointKey(entry);
@@ -90,15 +123,36 @@ export function currentPhase(root, prior) {
 }
 
 const baselineFiles = new Map();
+const baselineBlobs = new Map();
+export function readApprovedBlobs(root, names) {
+  let cache = baselineBlobs.get(root);
+  if (!cache) {
+    cache = new Map();
+    baselineBlobs.set(root, cache);
+  }
+  const files = approvedFiles(root);
+  const missing = [];
+  for (const name of names) {
+    if (!cache.has(name) && files.has(name)) missing.push(name);
+  }
+  if (missing.length) {
+    const blobs = readObjects(root, missing.map(name => [...files.get(name)][0]));
+    for (let i = 0; i < missing.length; i++) {
+      if (!blobs[i]) throw Error('approved blob unavailable');
+      cache.set(missing[i], blobs[i]);
+    }
+  }
+  return cache;
+}
 export function withApprovedTree(root,work){
   const files=[...approvedFiles(root)].filter(([name])=>!name.startsWith(directory+'node_modules/'));
-  const bytes=readObjects(root,files.map(([,ids])=>[...ids][0]));
+  const cache=readApprovedBlobs(root,files.map(([name])=>name));
   const target=fs.mkdtempSync(path.join(os.tmpdir(),'p1-approved-'));
   try{
-    for(const [index,[name]] of files.entries()){
+    for(const [name] of files){
       const output=path.join(target,name);
       fs.mkdirSync(path.dirname(output),{recursive:true});
-      fs.writeFileSync(output,bytes[index]);
+      fs.writeFileSync(output,cache.get(name));
     }
     return work(target);
   }finally{fs.rmSync(target,{recursive:true,force:true});}
@@ -106,31 +160,21 @@ export function withApprovedTree(root,work){
 export function approvedFiles(root) {
   if (baselineFiles.has(root)) return baselineFiles.get(root);
   const files = new Map();
-  const commit='f2f4dc84505376a8ec5d8b816db1a6182909a990';
-  const [object]=readObjects(root,[commit],'commit');
-  const tree=/^tree ([0-9a-f]{40})\n/.exec(object?.toString()??'')?.[1];
-  if(!tree)throw Error('approved commit unavailable');
-  let level=[{name:'',oid:tree}];
-  while(level.length){
-    const bytes=readObjects(root,level.map(item=>item.oid),'tree');
-    const next=[];
-    for(const [index,folder] of level.entries()){
-      const buf=bytes[index];
-      if(!buf)throw Error('approved tree unavailable');
-      for(let offset=0;offset<buf.length;){
-        const space=buf.indexOf(32,offset),end=buf.indexOf(0,space+1);
-        if(space<offset||end<=space||end+21>buf.length)throw Error('invalid Git tree');
-        const mode=buf.toString('ascii',offset,space);
-        const name=folder.name+buf.toString('utf8',space+1,end);
-        const oid=buf.toString('hex',end+1,end+21);
-        offset=end+21;
-        if(mode==='40000'){
-          if(name==='stage'||name==='stage/terminal-chat'||name==='deploy'||
-              name.startsWith('stage/terminal-chat/')||name.startsWith('deploy/'))next.push({name:name+'/',oid});
-        }else if(mode==='100644'||mode==='100755')files.set(name,new Set([oid]));
-      }
+  let lines;
+  try {
+    lines = git(root, ['ls-tree', '-rz', APPROVED_COMMIT]).toString('utf8').split('\0').filter(Boolean);
+  } catch {
+    throw Error('approved commit unavailable');
+  }
+  for (const line of lines) {
+    const tab = line.indexOf('\t');
+    if (tab < 0) throw Error('invalid Git tree');
+    const [mode, type, oid] = line.slice(0, tab).split(' ');
+    const name = line.slice(tab + 1);
+    if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) continue;
+    if (!name.includes('/') || /^stage\/[^/]+$/.test(name) || name.startsWith('stage/terminal-chat/') || name.startsWith('deploy/')) {
+      files.set(name, new Set([oid]));
     }
-    level=next;
   }
   baselineFiles.set(root,files);
   return files;
@@ -140,8 +184,80 @@ export function blobId(bytes) {
   return createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
 }
 
+export function batchChangedLineRanges(authorityRoot, root, fileBlobs) {
+  const result = new Map();
+  if (!fileBlobs.length) return result;
+  const approvedMap = approvedFiles(authorityRoot);
+  const names = fileBlobs.map(item => item.file).filter(name => approvedMap.has(name));
+  const approvedBlobs = readApprovedBlobs(authorityRoot, names);
+  const items = [];
+  for (const {file, expectedBlob} of fileBlobs) {
+    const baseBuf = approvedBlobs.get(file);
+    if (!baseBuf) continue;
+    let liveBuf;
+    try {
+      liveBuf = fs.readFileSync(path.join(root, file));
+    } catch {
+      continue;
+    }
+    if (blobId(liveBuf) !== expectedBlob) continue;
+    items.push({file, baseBuf, liveBuf});
+  }
+  if (!items.length) return result;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p1-diff-'));
+  try {
+    const dirA = path.join(tmp, 'a');
+    const dirB = path.join(tmp, 'b');
+    fs.mkdirSync(dirA);
+    fs.mkdirSync(dirB);
+    for (let i = 0; i < items.length; i++) {
+      fs.writeFileSync(path.join(dirA, String(i)), items[i].baseBuf);
+      fs.writeFileSync(path.join(dirB, String(i)), items[i].liveBuf);
+    }
+    const diff = spawnSync('git', [
+      '--no-pager', '--no-replace-objects',
+      '-c', 'core.autocrlf=false', '-c', 'core.quotepath=false',
+      'diff', '--no-index', '--no-ext-diff', '--no-textconv', '--text', '--no-color',
+      '--unified=0', '--inter-hunk-context=0', '--no-indent-heuristic',
+      '--diff-algorithm=myers', '--no-renames', '--', 'a', 'b'
+    ], {cwd: tmp, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024});
+    if (diff.error || (diff.status !== 0 && diff.status !== 1) || diff.stderr) return result;
+    let current = null, sawHunk = false;
+    const finish = () => {
+      if (current && !sawHunk) result.delete(current);
+    };
+    for (const line of String(diff.stdout ?? '').split('\n')) {
+      if (line.startsWith('diff --git ')) {
+        finish();
+        const m = /^diff --git a\/a\/(\d+) b\/b\/(\d+)$/.exec(line.replace(/\r$/, ''));
+        const idx = m && m[1] === m[2] ? Number(m[1]) : -1;
+        current = idx >= 0 && idx < items.length ? items[idx].file : null;
+        sawHunk = false;
+        if (current) result.set(current, []);
+      } else if (current && line.startsWith('@@ ')) {
+        const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@(?: .*|\r)?$/.exec(line);
+        if (m) {
+          sawHunk = true;
+          const begin = Number(m[1]), count = m[2] === undefined ? 1 : Number(m[2]);
+          if (count) result.get(current).push([begin, begin + count]);
+        }
+      }
+    }
+    finish();
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
+  return result;
+}
+
 export function changedLineRanges(authorityRoot,root,file,baseline,expectedBlob) {
-  const [input]=readObjects(authorityRoot,[baseline]);
+  const approved = approvedFiles(authorityRoot).get(file);
+  let input;
+  if (approved?.has(baseline)) {
+    input = readApprovedBlobs(authorityRoot, [file]).get(file);
+  } else {
+    [input] = readObjects(authorityRoot, [baseline]);
+  }
   if(!input)throw Error('approved blob unavailable');
   const target=path.join(root,file);
   const diff=spawnSync('git',['--no-pager','--no-replace-objects','-c','core.autocrlf=false','diff','--no-index',

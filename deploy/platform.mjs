@@ -62,10 +62,15 @@ export function inventory(s,options){
   const rows=ps(`@{rows=@(Get-CimInstance Win32_Process | ForEach-Object {@{pid=[int]$_.ProcessId;createdAt=$_.CreationDate.ToUniversalTime().ToString('o');command=$_.CommandLine;exe=$_.ExecutablePath}})}|ConvertTo-Json -Depth 4`).rows;
   return classifyProcesses(rows,s,options);
 }
+let selfIdentityCache=null;
 export function processIdentity(pid){
+  if(pid===process.pid&&selfIdentityCache)return {...selfIdentityCache};
   const r=ps(`$p=Get-CimInstance Win32_Process -Filter ('ProcessId='+[int]$v.pid);if(!$p){@{found=$false}|ConvertTo-Json;exit};@{found=$true;pid=[int]$p.ProcessId;createdAt=$p.CreationDate.ToUniversalTime().ToString('o');command=$p.CommandLine}|ConvertTo-Json`,{pid});
   if(!r.found)return null;
-  if(!r.createdAt||!r.command)fail('PROCESS_IDENTITY_INCOMPLETE');return {pid:r.pid,createdAt:r.createdAt,commandSha256:sha(r.command)};
+  if(!r.createdAt||!r.command)fail('PROCESS_IDENTITY_INCOMPLETE');
+  const value={pid:r.pid,createdAt:r.createdAt,commandSha256:sha(r.command)};
+  if(pid===process.pid)selfIdentityCache=value;
+  return {...value};
 }
 export function ports(){
   const listening=ps('@{ports=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Select-Object -ExpandProperty LocalPort -Unique)}|ConvertTo-Json').ports;
@@ -98,7 +103,52 @@ export async function withRegistryLock(s,run,{transactionId=randomUUID(),onAcqui
   const health=new SharedArrayBuffer(4),flag=new Int32Array(health);
   const worker=new Worker(`const {workerData,parentPort}=require('node:worker_threads');const fs=require('node:fs');const flag=new Int32Array(workerData.health);setInterval(()=>{try{if(JSON.parse(fs.readFileSync(workerData.file)).token!==workerData.token)throw Error();const now=new Date();fs.utimesSync(workerData.file,now,now);}catch{Atomics.store(flag,0,1);}},2000);parentPort.postMessage('ready');`,{eval:true,workerData:{file,token,health}});
   worker.on('error',()=>Atomics.store(flag,0,1));
-  const assertOwner=async()=>{try{return Atomics.load(flag,0)===0&&JSON.parse(fs.readFileSync(file)).token===token;}catch{return false;}};
+  let ownerStat=null;
+  const assertOwner=async()=>{
+    try{
+      for(let attempt=0;attempt<4;attempt++){
+        if(Atomics.load(flag,0)!==0){ownerStat=null;return false;}
+        const st=fs.lstatSync(file,{bigint:true});
+        if(st.isSymbolicLink()||!st.isFile()||st.nlink!==1n){ownerStat=null;return false;}
+        const now=BigInt(Date.now())*1_000_000n;
+        if(attempt===0&&ownerStat&&st.ino!==0n&&ownerStat.dev===st.dev&&ownerStat.ino===st.ino&&ownerStat.size===st.size&&
+           ownerStat.mtimeNs===st.mtimeNs&&ownerStat.ctimeNs===st.ctimeNs&&
+           ownerStat.cachedAtNs-(st.mtimeNs>st.ctimeNs?st.mtimeNs:st.ctimeNs)>=100_000_000n){
+          return true;
+        }
+        let fd,retry=false;
+        try{
+          fd=fs.openSync(file,'r');
+          const opened=fs.fstatSync(fd,{bigint:true});
+          if(!opened.isFile()||opened.nlink!==1n||
+             opened.dev!==st.dev||opened.ino!==st.ino||opened.size!==st.size||opened.nlink!==st.nlink){
+            ownerStat=null;return false;
+          }
+          if(JSON.parse(fs.readFileSync(fd,'utf8')).token!==token){ownerStat=null;return false;}
+          const afterFd=fs.fstatSync(fd,{bigint:true});
+          const afterVisible=fs.lstatSync(file,{bigint:true});
+          if(Atomics.load(flag,0)!==0||
+             !afterFd.isFile()||afterFd.nlink!==1n||
+             afterVisible.isSymbolicLink()||!afterVisible.isFile()||afterVisible.nlink!==1n||
+             opened.dev!==afterFd.dev||opened.ino!==afterFd.ino||opened.size!==afterFd.size||
+             afterVisible.dev!==afterFd.dev||afterVisible.ino!==afterFd.ino||afterVisible.size!==afterFd.size){
+            ownerStat=null;return false;
+          }
+          if(opened.mtimeNs===st.mtimeNs&&opened.ctimeNs===st.ctimeNs&&
+             opened.mtimeNs===afterFd.mtimeNs&&opened.ctimeNs===afterFd.ctimeNs&&
+             afterVisible.mtimeNs===afterFd.mtimeNs&&afterVisible.ctimeNs===afterFd.ctimeNs){
+            ownerStat={dev:afterFd.dev,ino:afterFd.ino,size:afterFd.size,mtimeNs:afterFd.mtimeNs,ctimeNs:afterFd.ctimeNs,cachedAtNs:now};
+            return true;
+          }
+          ownerStat=null;
+          retry=true;
+        }finally{if(fd!==undefined)fs.closeSync(fd);}
+        if(!retry)return false;
+      }
+      ownerStat=null;
+      return false;
+    }catch{ownerStat=null;return false;}
+  };
   try{await new Promise((resolve,reject)=>{worker.once('message',resolve);worker.once('error',reject);});return await run(assertOwner);}
   finally{await worker.terminate();release();activeLeases.delete(release);updateSignals();}
 }

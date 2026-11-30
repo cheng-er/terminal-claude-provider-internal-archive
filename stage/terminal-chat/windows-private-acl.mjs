@@ -41,6 +41,7 @@ if($v.operation -eq 'init'){
  $proof=Verify $v.root $true
  @{sid=$sid.Value;sddl=$proof} | ConvertTo-Json -Compress;exit
 }
+if($v.init -and ![IO.Directory]::Exists($v.root)){[void][IO.Directory]::CreateDirectory($v.root,(Security $true))}
 $rootProof=Verify $v.root $true`;
 const directAclOperations=String.raw`
 $folder=[IO.Path]::Combine($v.root,$v.id)
@@ -48,6 +49,17 @@ if($v.operation -like 'direct-*'){
  CheckPath $folder
  if($v.operation -eq 'direct-write' -and ![IO.Directory]::Exists($folder)){[void][IO.Directory]::CreateDirectory($folder,(Security $true))}
  [void](Verify $folder $true)
+ if($v.sweepPrefix){
+  $keep=@{}
+  foreach($k in @($v.keepNames)){if($k){$keep[[string]$k]=$true}}
+  $rx='^([a-f0-9]{64}-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}[.]json)(?:[.]pending)?$'
+  foreach($existing in [IO.Directory]::GetFiles($folder)){
+   $bn=[IO.Path]::GetFileName($existing)
+   if($bn.StartsWith([string]$v.sweepPrefix,[StringComparison]::Ordinal) -and $bn -cmatch $rx -and !$keep.ContainsKey($Matches[1])){
+    CheckPath $existing;[void](Verify $existing $false);[IO.File]::Delete($existing)
+   }
+  }
+ }
  if($v.operation -eq 'direct-list'){
   @{names=@([IO.Directory]::GetFiles($folder) | ForEach-Object {[IO.Path]::GetFileName($_)})} | ConvertTo-Json -Compress;exit
  }

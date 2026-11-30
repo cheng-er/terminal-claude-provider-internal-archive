@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {ownRoot,fixture,options,repo,makeReviewedHost,reviewedHostOptions,copyDeployWithRegistry} from './test-support.mjs';
+import {ownRoot,fixture,options,repo,makeReviewedHost,reviewedHostOptions,copyDeployWithRegistry,copyTree} from './test-support.mjs';
 
 const moduleFile = new URL('./engine.mjs', import.meta.url);
 test('D1 部署入口存在且提供离线事务接口', async () => {
@@ -173,7 +173,7 @@ test('candidate manifest rejects old manifest, wrong counts, and tampered source
   assert.equal((await m.preflight(s,options)).ok, true);
 
   const tamperedSource = path.join(s.rehearsalRoot,'stage','terminal-chat');
-  fs.cpSync(s.source, tamperedSource, {recursive:true});
+  await copyTree(s.source, tamperedSource);
   const launcher = path.join(tamperedSource,'managed-launcher.mjs');
   const origLauncher = fs.readFileSync(launcher);
   fs.appendFileSync(launcher,' ');
@@ -219,7 +219,7 @@ for(const drift of ['add','delete','replace','replace during writes','late sourc
   test('R7-1 rejects '+drift+' after approval',async t=>{
     const m=await import(moduleFile),s=fixture(t);
     const source=path.join(s.rehearsalRoot,'candidate');
-    fs.cpSync(s.source,source,{recursive:true});
+    await copyTree(s.source,source);
     s.source=source;
     const receipt='delivery-receipt.mjs',extra='unreviewed.mjs';
     const original=m.tree(s.install),settings=fs.readFileSync(s.settings);

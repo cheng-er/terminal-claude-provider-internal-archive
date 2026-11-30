@@ -53,51 +53,163 @@ function compareVersions(a, b) {
   return aPre.localeCompare(bPre, 'en', {numeric: true});
 }
 
+const RACY_WINDOW_NS = 100_000_000n;
+const hashCache = new Map();
+const registryEntryCache = new Map();
+const registryDirCache = new Map();
+const relocatedHostCache = new Map();
+const nowNs = () => BigInt(Date.now()) * 1_000_000n;
+const sameStat = (cached, stat) =>
+  Boolean(cached) &&
+  stat.ino !== 0n &&
+  cached.dev === stat.dev &&
+  cached.ino === stat.ino &&
+  cached.size === stat.size &&
+  cached.mtimeNs === stat.mtimeNs &&
+  cached.ctimeNs === stat.ctimeNs &&
+  cached.nlink === stat.nlink &&
+  cached.cachedAtNs - (stat.mtimeNs > stat.ctimeNs ? stat.mtimeNs : stat.ctimeNs) >= RACY_WINDOW_NS;
+
+function checkSingleLink(file) {
+  try {
+    const stat = fs.lstatSync(file, {bigint: true});
+    if (stat.isSymbolicLink() || stat.isFile() && stat.nlink !== 1n) fail('LINK_FORBIDDEN');
+    return stat;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+const sameOpenedStat = (a, b) =>
+  Boolean(a && b) &&
+  a.dev === b.dev &&
+  a.ino === b.ino &&
+  a.size === b.size &&
+  a.mtimeNs === b.mtimeNs &&
+  a.ctimeNs === b.ctimeNs &&
+  a.nlink === b.nlink;
+
 export function hashFileSync(file) {
   const previous = process.noAsar;
-  let fd;
   try {
     if (/\.asar$/i.test(file)) process.noAsar = true;
-    const stat = fs.lstatSync(file);
-    if (stat.isSymbolicLink() || stat.nlink !== 1) fail('LINK_FORBIDDEN');
-    if (!stat.isFile()) fail('NON_REGULAR_FILE');
-    fd = fs.openSync(file, 'r');
-    const hasher = createHash('sha256');
-    const buffer = Buffer.allocUnsafe(CHUNK_BYTES);
-    let offset = 0;
-    while (true) {
-      const read = fs.readSync(fd, buffer, 0, buffer.length, offset);
-      if (read <= 0) break;
-      hasher.update(buffer.subarray(0, read));
-      offset += read;
+    const key = canonicalPath(file);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const stat = fs.lstatSync(file, {bigint: true});
+      if (stat.isSymbolicLink() || stat.nlink !== 1n) {
+        hashCache.delete(key);
+        fail('LINK_FORBIDDEN');
+      }
+      if (!stat.isFile()) {
+        hashCache.delete(key);
+        fail('NON_REGULAR_FILE');
+      }
+      if (attempt === 0) {
+        const cached = hashCache.get(key);
+        if (sameStat(cached, stat)) return cached.sha256;
+      }
+      noLinks(file);
+      let fd;
+      let opened;
+      let digest;
+      let afterFd;
+      let afterVisible;
+      try {
+        fd = fs.openSync(file, 'r');
+        opened = fs.fstatSync(fd, {bigint: true});
+        if (!opened.isFile()) {
+          hashCache.delete(key);
+          fail('NON_REGULAR_FILE');
+        }
+        if (opened.nlink !== 1n) {
+          hashCache.delete(key);
+          fail('LINK_FORBIDDEN');
+        }
+        if (!sameOpenedStat(stat, opened)) {
+          hashCache.delete(key);
+          if (opened.dev !== stat.dev || opened.ino !== stat.ino) {
+            const visible = fs.lstatSync(file, {bigint: true, throwIfNoEntry: false});
+            if (visible && (visible.isSymbolicLink() || visible.isFile() && visible.nlink !== 1n)) fail('LINK_FORBIDDEN');
+          }
+          continue;
+        }
+        const hasher = createHash('sha256');
+        const buffer = Buffer.allocUnsafe(CHUNK_BYTES);
+        let offset = 0;
+        while (true) {
+          const read = fs.readSync(fd, buffer, 0, buffer.length, offset);
+          if (read <= 0) break;
+          hasher.update(buffer.subarray(0, read));
+          offset += read;
+        }
+        digest = hasher.digest('hex');
+        afterFd = fs.fstatSync(fd, {bigint: true});
+        afterVisible = fs.lstatSync(file, {bigint: true});
+      } finally {
+        if (fd !== undefined) fs.closeSync(fd);
+      }
+      if (afterVisible.isSymbolicLink() || afterFd.nlink !== 1n || afterVisible.nlink !== 1n) {
+        hashCache.delete(key);
+        fail('LINK_FORBIDDEN');
+      }
+      if (!afterFd.isFile() || !afterVisible.isFile()) {
+        hashCache.delete(key);
+        fail('NON_REGULAR_FILE');
+      }
+      if (sameOpenedStat(opened, afterFd) && sameOpenedStat(opened, afterVisible)) {
+        noLinks(file);
+        if (hashCache.size > 4096) hashCache.clear();
+        hashCache.set(key, {
+          dev: afterFd.dev,
+          ino: afterFd.ino,
+          size: afterFd.size,
+          mtimeNs: afterFd.mtimeNs,
+          ctimeNs: afterFd.ctimeNs,
+          nlink: afterFd.nlink,
+          cachedAtNs: nowNs(),
+          sha256: digest
+        });
+        return digest;
+      }
+      hashCache.delete(key);
     }
-    return hasher.digest('hex');
+    hashCache.delete(key);
+    fail('FILE_CHANGED_DURING_READ');
   } finally {
-    if (fd !== undefined) fs.closeSync(fd);
     if (previous === undefined) delete process.noAsar;
     else process.noAsar = previous;
   }
 }
 
-export function readInstallIdentity(paseoInstallRoot, {includeFileVersion = false} = {}) {
+export function readInstallIdentity(paseoInstallRoot, {includeFileVersion = false, trustedRoot = false} = {}) {
   if (typeof paseoInstallRoot !== 'string' || !path.isAbsolute(paseoInstallRoot)) {
     fail('REVIEWED_HOST_UNKNOWN');
   }
   const root = path.resolve(paseoInstallRoot);
-  noLinks(root);
+  if (!trustedRoot) noLinks(root);
   const rootStat = fs.lstatSync(root, {throwIfNoEntry: false});
   if (!rootStat) fail('REVIEWED_HOST_UNKNOWN');
   if (rootStat.isSymbolicLink()) fail('LINK_FORBIDDEN');
   if (!rootStat.isDirectory()) fail('REVIEWED_HOST_UNKNOWN');
 
   const exePath = path.join(root, 'Paseo.exe');
-  const asarPath = path.join(root, 'resources', 'app.asar');
-  noLinks(exePath);
-  noLinks(asarPath);
+  const resourcesDir = path.join(root, 'resources');
+  const asarPath = path.join(resourcesDir, 'app.asar');
+  const exeStat = checkSingleLink(exePath);
+  checkSingleLink(resourcesDir);
+  const asarStat = checkSingleLink(asarPath);
 
-  for (const target of [exePath, asarPath]) {
-    const stat = fs.lstatSync(target, {throwIfNoEntry: false});
-    if (!stat || !stat.isFile()) fail('REVIEWED_HOST_UNKNOWN');
+  if (!exeStat || !exeStat.isFile() || !asarStat || !asarStat.isFile()) {
+    fail('REVIEWED_HOST_UNKNOWN');
   }
 
   let fileVersion = null;
@@ -166,13 +278,41 @@ export function validateRegistryEntry(entry, expectedVersion) {
   return entry;
 }
 
-export function loadReviewedRegistry({registryDir = DEFAULT_REGISTRY_DIR} = {}) {
+function loadReviewedRegistryInternal({registryDir = DEFAULT_REGISTRY_DIR} = {}) {
   const dir = path.resolve(registryDir);
-  noLinks(dir);
-  const stat = fs.lstatSync(dir, {throwIfNoEntry: false});
-  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) fail('REVIEWED_HOST_REGISTRY_INVALID');
-
-  const names = fs.readdirSync(dir).sort();
+  const dirKey = canonicalPath(dir);
+  let names;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    noLinks(dir);
+    const stat = fs.lstatSync(dir, {bigint: true, throwIfNoEntry: false});
+    if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) fail('REVIEWED_HOST_REGISTRY_INVALID');
+    if (attempt === 0) {
+      const cachedDir = registryDirCache.get(dirKey);
+      if (sameStat(cachedDir, stat)) {
+        names = cachedDir.names;
+        break;
+      }
+    }
+    const readNames = fs.readdirSync(dir).sort();
+    const afterDir = fs.lstatSync(dir, {bigint: true, throwIfNoEntry: false});
+    if (afterDir && !afterDir.isSymbolicLink() && afterDir.isDirectory() && sameOpenedStat(stat, afterDir)) {
+      if (registryDirCache.size > 64) registryDirCache.clear();
+      registryDirCache.set(dirKey, {
+        dev: afterDir.dev,
+        ino: afterDir.ino,
+        size: afterDir.size,
+        mtimeNs: afterDir.mtimeNs,
+        ctimeNs: afterDir.ctimeNs,
+        nlink: afterDir.nlink,
+        cachedAtNs: nowNs(),
+        names: readNames
+      });
+      names = readNames;
+      break;
+    }
+    registryDirCache.delete(dirKey);
+  }
+  if (!names) fail('FILE_CHANGED_DURING_READ');
   if (!names.length) fail('REVIEWED_HOST_REGISTRY_INVALID');
 
   const entries = [];
@@ -180,17 +320,90 @@ export function loadReviewedRegistry({registryDir = DEFAULT_REGISTRY_DIR} = {}) 
   for (const name of names) {
     if (!name.endsWith('.json')) fail('REVIEWED_HOST_REGISTRY_INVALID');
     const file = path.join(dir, name);
-    noLinks(file);
-    const fileStat = fs.lstatSync(file, {throwIfNoEntry: false});
-    if (!fileStat || !fileStat.isFile()) fail('REVIEWED_HOST_REGISTRY_INVALID');
-    let parsed;
-    try {
-      parsed = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-    } catch {
-      fail('REVIEWED_HOST_REGISTRY_INVALID');
-    }
     const expectedVersion = name.slice(0, -5);
-    validateRegistryEntry(parsed, expectedVersion);
+    const cacheKey = canonicalPath(file);
+    let parsed;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const fileStat = checkSingleLink(file);
+      if (!fileStat || !fileStat.isFile()) {
+        registryEntryCache.delete(cacheKey);
+        fail('REVIEWED_HOST_REGISTRY_INVALID');
+      }
+      if (attempt === 0) {
+        const cached = registryEntryCache.get(cacheKey);
+        if (sameStat(cached, fileStat) && cached.expectedVersion === expectedVersion) {
+          parsed = cached.entry;
+          break;
+        }
+      }
+      let fd;
+      let opened;
+      let raw;
+      let afterFd;
+      let afterVisible;
+      try {
+        fd = fs.openSync(file, 'r');
+        opened = fs.fstatSync(fd, {bigint: true});
+        if (!opened.isFile()) {
+          registryEntryCache.delete(cacheKey);
+          fail('REVIEWED_HOST_REGISTRY_INVALID');
+        }
+        if (opened.nlink !== 1n) {
+          registryEntryCache.delete(cacheKey);
+          fail('LINK_FORBIDDEN');
+        }
+        if (!sameOpenedStat(fileStat, opened)) {
+          registryEntryCache.delete(cacheKey);
+          if (opened.dev !== fileStat.dev || opened.ino !== fileStat.ino) checkSingleLink(file);
+          continue;
+        }
+        raw = fs.readFileSync(fd, 'utf8').replace(/^\uFEFF/, '');
+        afterFd = fs.fstatSync(fd, {bigint: true});
+        afterVisible = fs.lstatSync(file, {bigint: true});
+      } catch (error) {
+        if (error?.code === 'LINK_FORBIDDEN') throw error;
+        registryEntryCache.delete(cacheKey);
+        fail('REVIEWED_HOST_REGISTRY_INVALID');
+      } finally {
+        if (fd !== undefined) fs.closeSync(fd);
+      }
+      if (afterVisible.isSymbolicLink() || afterFd.nlink !== 1n || afterVisible.nlink !== 1n) {
+        registryEntryCache.delete(cacheKey);
+        fail('LINK_FORBIDDEN');
+      }
+      if (!afterFd.isFile() || !afterVisible.isFile()) {
+        registryEntryCache.delete(cacheKey);
+        fail('REVIEWED_HOST_REGISTRY_INVALID');
+      }
+      if (!sameOpenedStat(opened, afterFd) || !sameOpenedStat(opened, afterVisible)) {
+        registryEntryCache.delete(cacheKey);
+        continue;
+      }
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        registryEntryCache.delete(cacheKey);
+        fail('REVIEWED_HOST_REGISTRY_INVALID');
+      }
+      validateRegistryEntry(parsed, expectedVersion);
+      if (registryEntryCache.size > 256) registryEntryCache.clear();
+      registryEntryCache.set(cacheKey, {
+        dev: afterFd.dev,
+        ino: afterFd.ino,
+        size: afterFd.size,
+        mtimeNs: afterFd.mtimeNs,
+        ctimeNs: afterFd.ctimeNs,
+        nlink: afterFd.nlink,
+        cachedAtNs: nowNs(),
+        expectedVersion,
+        entry: deepFreeze(structuredClone(parsed))
+      });
+      break;
+    }
+    if (!parsed) {
+      registryEntryCache.delete(cacheKey);
+      fail('FILE_CHANGED_DURING_READ');
+    }
     const pairKey = parsed.installIdentity.paseoExe.sha256 + ':' + parsed.installIdentity.appAsar.sha256;
     if (seenIdentities.has(pairKey)) fail('REVIEWED_HOST_REGISTRY_INVALID');
     seenIdentities.add(pairKey);
@@ -200,16 +413,21 @@ export function loadReviewedRegistry({registryDir = DEFAULT_REGISTRY_DIR} = {}) 
   return entries;
 }
 
+export function loadReviewedRegistry(options = {}) {
+  return loadReviewedRegistryInternal(options).map(entry => structuredClone(entry));
+}
+
 export function listReviewedVersions(options = {}) {
-  return loadReviewedRegistry(options).map(entry => entry.version);
+  return loadReviewedRegistryInternal(options).map(entry => entry.version);
 }
 
 export function getReviewedVersion(version, options = {}) {
   if (typeof version !== 'string' || !version) return null;
-  return loadReviewedRegistry(options).find(entry => entry.version === version) ?? null;
+  const found = loadReviewedRegistryInternal(options).find(entry => entry.version === version);
+  return found ? structuredClone(found) : null;
 }
 
-export function relocateReviewedCli(cli, paseoInstallRoot, rehearsalRoot) {
+function relocateReviewedCliInternal(cli, paseoInstallRoot, rehearsalRoot, {trustedRoots = false} = {}) {
   const original = path.dirname(cli.program);
   const target = path.resolve(paseoInstallRoot);
   if (canonicalPath(original) === canonicalPath(target)) return structuredClone(cli);
@@ -219,8 +437,10 @@ export function relocateReviewedCli(cli, paseoInstallRoot, rehearsalRoot) {
   if (!isStrictSubpath(rehearsalRoot, target)) {
     fail('CLI_PIN_RELOCATION_REQUIRES_REHEARSAL');
   }
-  noLinks(rehearsalRoot);
-  noLinks(target);
+  if (!trustedRoots) {
+    noLinks(rehearsalRoot);
+    noLinks(target);
+  }
   const fromUrl = pathToFileURL(original).href;
   const toUrl = pathToFileURL(target).href;
   const mapValue = value => {
@@ -238,14 +458,19 @@ export function relocateReviewedCli(cli, paseoInstallRoot, rehearsalRoot) {
   return mapValue(cli);
 }
 
+export function relocateReviewedCli(cli, paseoInstallRoot, rehearsalRoot) {
+  return relocateReviewedCliInternal(cli, paseoInstallRoot, rehearsalRoot);
+}
+
 export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, options = {}) {
-  const entries = loadReviewedRegistry(options);
+  const entries = loadReviewedRegistryInternal(options);
   if (typeof paseoInstallRoot !== 'string' || !path.isAbsolute(paseoInstallRoot)) {
     fail('REVIEWED_HOST_UNKNOWN');
   }
   const target = path.resolve(paseoInstallRoot);
   const targetCanon = canonicalPath(target);
   const registeredRoots = new Set(entries.map(entry => canonicalPath(path.dirname(entry.cli.program))));
+  let checkedRehearsal = false;
   if (rehearsalRoot !== undefined && !registeredRoots.has(targetCanon)) {
     if (typeof rehearsalRoot !== 'string' || !path.isAbsolute(rehearsalRoot)) {
       fail('CLI_PIN_RELOCATION_REQUIRES_REHEARSAL');
@@ -254,10 +479,13 @@ export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, opti
       fail('CLI_PIN_RELOCATION_REQUIRES_REHEARSAL');
     }
     noLinks(rehearsalRoot);
+    checkedRehearsal = true;
   }
   noLinks(target);
 
-  const identity = (options.readIdentity ?? readInstallIdentity)(target);
+  const identity = options.readIdentity
+    ? options.readIdentity(target)
+    : readInstallIdentity(target, {trustedRoot: true});
   const match = entries.find(
     entry =>
       entry.installIdentity.paseoExe.sha256 === identity.paseoExe.sha256 &&
@@ -282,10 +510,19 @@ export function resolveReviewedHost({paseoInstallRoot, rehearsalRoot} = {}, opti
     throw Object.assign(Error(code), {code, hostFingerprint});
   }
 
-  const relocatedCli = relocateReviewedCli(match.cli, target, rehearsalRoot);
-  const entry = structuredClone(match);
+  const relocKey = `${match.version}|${match.installIdentity.paseoExe.sha256}|${match.installIdentity.appAsar.sha256}|${canonicalPath(match.cli.program)}|${targetCanon}|${rehearsalRoot ? canonicalPath(rehearsalRoot) : ''}`;
+  const cachedEntry = relocatedHostCache.get(relocKey);
+  if (cachedEntry && cachedEntry.source === match) {
+    return {version: match.version, entry: options.readOnly ? cachedEntry.entry : structuredClone(cachedEntry.entry)};
+  }
+  const relocatedCli = relocateReviewedCliInternal(match.cli, target, rehearsalRoot, {trustedRoots: checkedRehearsal});
+  const {cli: _ignored, ...rest} = match;
+  const entry = structuredClone(rest);
   entry.cli = relocatedCli;
-  return {version: match.version, entry};
+  const frozen = deepFreeze(structuredClone(entry));
+  if (relocatedHostCache.size > 128) relocatedHostCache.clear();
+  relocatedHostCache.set(relocKey, {source: match, entry: frozen});
+  return {version: match.version, entry: options.readOnly ? frozen : entry};
 }
 
 export function reviewedHostPreviewDiagnostic(error) {

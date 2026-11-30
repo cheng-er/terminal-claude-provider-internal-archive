@@ -81,6 +81,7 @@ export function createProcessIdentity({query=queryCreated,kill=pid=>process.kill
  return {
   read:(pid,logger)=>entry(pid,logger).ready,
   cached:(pid,logger)=>entry(pid,logger).value,
+  peek:pid=>cache.get(pid)?.value,
   alive(owner,logger=log){
    const status=present(owner.pid,logger);
    if(status===false){cache.delete(owner.pid);killErrors.delete(owner.pid);return false;}
@@ -103,6 +104,7 @@ export function createProcessIdentity({query=queryCreated,kill=pid=>process.kill
 const identities=createProcessIdentity();
 export const processCreated=(pid,log)=>identities.read(pid,log);
 export const cachedProcessCreated=(pid,log)=>identities.cached(pid,log);
+export const peekProcessCreated=pid=>identities.peek(pid);
 export const ownerProcessAlive=(owner,log)=>identities.alive(owner,log);
 export const confirmOwnerProcessAlive=(owner,log)=>identities.confirm(owner,log);
 

@@ -331,7 +331,7 @@ async function refresh(ctx,{readOnly=false}={}){
   ctx.delivery?.observeInputRegistration?.(reg);
   if(!readOnly)await ctx.interactions?.poll();
   if(ctx.retired)return false;
-  if(!readOnly&&reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',ctx.runId);let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(ctx.notificationSeen.has(n.id))continue;ctx.notificationSeen.add(n.id);if(n.terminalId===ctx.terminalId&&n.runId===ctx.runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,ctx.runId))notice(ctx,'warning',fallbackNotice,undefined,'fallback-permission-'+n.id);fs.unlinkSync(path.join(dir,name));}while(ctx.notificationSeen.size>2000)ctx.notificationSeen.delete(ctx.notificationSeen.values().next().value);}
+  if(!readOnly&&reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',ctx.runId);const dirStat=fs.lstatSync(dir,{bigint:true,throwIfNoEntry:false});const nowMs=Date.now();const skipEmpty=dirStat&&!dirStat.isSymbolicLink()&&dirStat.isDirectory()&&ctx.notificationDirEmpty&&ctx.notificationDirEmpty.dir===dir&&dirStat.ino!==0n&&ctx.notificationDirEmpty.dev===dirStat.dev&&ctx.notificationDirEmpty.ino===dirStat.ino&&ctx.notificationDirEmpty.size===dirStat.size&&ctx.notificationDirEmpty.nlink===dirStat.nlink&&ctx.notificationDirEmpty.mtimeNs===dirStat.mtimeNs&&ctx.notificationDirEmpty.ctimeNs===dirStat.ctimeNs&&nowMs-ctx.notificationDirEmpty.scannedAt<1000&&ctx.notificationDirEmpty.skips<4&&ctx.notificationDirEmpty.cachedAtNs-(dirStat.mtimeNs>dirStat.ctimeNs?dirStat.mtimeNs:dirStat.ctimeNs)>=100_000_000n;if(skipEmpty){ctx.notificationDirEmpty.skips++;}else if(dirStat){let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}if(!names.length&&!dirStat.isSymbolicLink()&&dirStat.isDirectory())ctx.notificationDirEmpty={dir,dev:dirStat.dev,ino:dirStat.ino,size:dirStat.size,nlink:dirStat.nlink,mtimeNs:dirStat.mtimeNs,ctimeNs:dirStat.ctimeNs,cachedAtNs:BigInt(nowMs)*1_000_000n,scannedAt:nowMs,skips:0};else ctx.notificationDirEmpty=null;for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(ctx.notificationSeen.has(n.id))continue;ctx.notificationSeen.add(n.id);if(n.terminalId===ctx.terminalId&&n.runId===ctx.runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,ctx.runId))notice(ctx,'warning',fallbackNotice,undefined,'fallback-permission-'+n.id);fs.unlinkSync(path.join(dir,name));}while(ctx.notificationSeen.size>2000)ctx.notificationSeen.delete(ctx.notificationSeen.values().next().value);}}
   const sessions=reg.sessions??[{sessionId:reg.sessionId,transcriptPath:reg.transcriptPath}];
   const current=ctx.reader.current;
   const index=current?sessions.findIndex(s=>s.sessionId===current.sessionId&&s.transcriptPath===current.path):0;
@@ -729,7 +729,16 @@ async function showMcpTimeouts(ctx,{replay=false}={}){
  const owner=ctx.managed;
  if(!replay&&Date.now()<ctx.mcpTimeoutCheckAt)return;
  ctx.mcpTimeoutCheckAt=Date.now()+1000;
+ const receiptsDir=path.join(directory,'native-send-receipts',owner.sid);
+ const rootStat=fs.lstatSync(path.join(directory,'native-send-receipts'),{bigint:true,throwIfNoEntry:false});
+ if(!rootStat)return;
+ const dirStat=rootStat.isDirectory()&&!rootStat.isSymbolicLink()?fs.lstatSync(receiptsDir,{bigint:true,throwIfNoEntry:false}):null;
+ if(rootStat.isDirectory()&&!rootStat.isSymbolicLink()&&!dirStat)return;
+ const nowMs=Date.now();
+ if(dirStat&&!dirStat.isSymbolicLink()&&dirStat.isDirectory()&&ctx.mcpReceiptsEmpty&&ctx.mcpReceiptsEmpty.dir===receiptsDir&&dirStat.ino!==0n&&ctx.mcpReceiptsEmpty.dev===dirStat.dev&&ctx.mcpReceiptsEmpty.ino===dirStat.ino&&ctx.mcpReceiptsEmpty.size===dirStat.size&&ctx.mcpReceiptsEmpty.nlink===dirStat.nlink&&ctx.mcpReceiptsEmpty.mtimeNs===dirStat.mtimeNs&&ctx.mcpReceiptsEmpty.ctimeNs===dirStat.ctimeNs&&nowMs-ctx.mcpReceiptsEmpty.scannedAt<1000&&ctx.mcpReceiptsEmpty.skips<2&&ctx.mcpReceiptsEmpty.cachedAtNs-(dirStat.mtimeNs>dirStat.ctimeNs?dirStat.mtimeNs:dirStat.ctimeNs)>=100_000_000n){ctx.mcpReceiptsEmpty.skips++;return;}
  const rows=nativeRunStatus({directory,sessionId:ctx.managed.sid});
+ if(dirStat&&!dirStat.isSymbolicLink()&&dirStat.isDirectory()&&!rows.length)ctx.mcpReceiptsEmpty={dir:receiptsDir,dev:dirStat.dev,ino:dirStat.ino,size:dirStat.size,nlink:dirStat.nlink,mtimeNs:dirStat.mtimeNs,ctimeNs:dirStat.ctimeNs,cachedAtNs:BigInt(nowMs)*1_000_000n,scannedAt:nowMs,skips:0};
+ else ctx.mcpReceiptsEmpty=null;
  for(const row of rows){
   if(ctx.retired)return;
   if(row.agentId!==owner.intent.agentId||row.channel!=='mcp'||row.phase!=='unknown'||row.errorCode!==MCP_UPSTREAM_TIMEOUT||ctx.mcpTimeoutNotices.has(row.attemptId))continue;

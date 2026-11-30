@@ -7,7 +7,7 @@ import {LAUNCH_STARTUP_BUDGET_MS} from './launch-budgets.mjs';
 import {windowsAcl} from './windows-private-acl.mjs';
 import {atomicJson} from './registration.mjs';
 import {beginArchive,withTerminalLease} from './terminal-lease.mjs';
-import {processPresence,systemPowerShell} from './process-created.mjs';
+import {peekProcessCreated,processPresence,systemPowerShell} from './process-created.mjs';
 
 export const directFlag='--terminal-chat-direct-mcp';
 const failure=code=>Object.assign(Error(code),{code});
@@ -47,10 +47,32 @@ function readIdentity(pid,output){
  if(!validCreation(found.createdAt))throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
  return {pid,createdAt:found.createdAt,...(typeof found.image==='string'&&found.image?{image:found.image}:{})};
 }
+const FILETIME_EPOCH=504911232000000000n;
+let selfIdentityCache=null;
+function peekSelfIdentity(){
+ if(selfIdentityCache)return selfIdentityCache;
+ const ticks=peekProcessCreated(process.pid);
+ if(typeof ticks==='string'&&/^\d+$/.test(ticks)){
+  const ft=BigInt(ticks)-FILETIME_EPOCH;
+  const createdAt=ft.toString();
+  if(validCreation(createdAt)){
+   selfIdentityCache={pid:process.pid,createdAt,...(process.execPath?{image:process.execPath}:{})};
+   return selfIdentityCache;
+  }
+ }
+ return null;
+}
 export function directProcessIdentity(pid){
  if(!processPresent(pid))return null;
- try{return readIdentity(pid,execFileSync(systemPowerShell(),identityArgs(pid),{...probeOptions(PROCESS_PROBE_TIMEOUT_MS),stdio:['ignore','pipe','pipe']}));}
- catch{
+ if(pid===process.pid){
+  const cached=peekSelfIdentity();
+  if(cached)return {...cached};
+ }
+ try{
+  const identity=readIdentity(pid,execFileSync(systemPowerShell(),identityArgs(pid),{...probeOptions(PROCESS_PROBE_TIMEOUT_MS),stdio:['ignore','pipe','pipe']}));
+  if(pid===process.pid&&identity)selfIdentityCache={...identity};
+  return identity;
+ }catch{
   if(!processPresent(pid))return null;
   throw failure('DIRECT_MCP_PROCESS_PROBE_FAILED');
  }
@@ -82,19 +104,32 @@ function refParams(root,sessionId,ref){
  if(!digest.test(ref?.sha256??'')||!name.startsWith(keyPrefix(sessionId))||keyName.exec(name)?.[1]!==name||ref.path!==path.join(root,options.id,name))throw failure('DIRECT_MCP_KEY_INVALID');
  return {...options,name};
 }
-function verify(root,sessionId,ref){
- const options=refParams(root,sessionId,ref);
- if(windowsAcl({...options,operation:'direct-check'}).sha256!==ref.sha256||fs.lstatSync(ref.path).nlink!==1)throw failure('DIRECT_MCP_KEY_INVALID');
+function assertSingleLinkRegular(file){
+ let stat;
+ try{stat=fs.lstatSync(file);}catch{throw failure('DIRECT_MCP_KEY_INVALID');}
+ if(stat.isSymbolicLink()||!stat.isFile()||stat.nlink!==1)throw failure('DIRECT_MCP_KEY_INVALID');
 }
-export function prepareDirectOpen(root,sessionId,upstream,previous){
- if(!upstream)return previous??null;
+function verify(root,sessionId,ref,extra){
+ const options=refParams(root,sessionId,ref);
+ if(windowsAcl({...options,...extra,operation:'direct-check'}).sha256!==ref.sha256)throw failure('DIRECT_MCP_KEY_INVALID');
+ assertSingleLinkRegular(ref.path);
+}
+export function prepareDirectOpen(root,sessionId,upstream,previous,{sweepKeep}={}){
+ if(!upstream){
+  if(sweepKeep)sweepDirectKeys(root,sessionId,sweepKeep);
+  return previous??null;
+ }
  const options=params(root);
+ const folder=path.join(root,options.id);
  const headers=Object.fromEntries(Object.entries(upstream.headers).map(([name,value])=>[name.toLowerCase(),value]).sort(([left],[right])=>left<right?-1:left>right?1:0));
  const content=JSON.stringify({mcpServers:{paseo:{type:'http',url:upstream.url,headers}}}),sha256=hash(content);
- if(previous?.sha256===sha256){verify(root,sessionId,previous);return previous;}
- windowsAcl({root,operation:'init'});
- const name=keyPrefix(sessionId)+randomUUID()+'.json',ref={path:path.join(root,options.id,name),sha256};
- if(windowsAcl({...options,operation:'direct-write',name,temp:name+'.pending',content}).sha256!==sha256)throw failure('DIRECT_MCP_KEY_INVALID');
+ const sweepPayload=sweepKeep&&fs.existsSync(folder)
+  ?{sweepPrefix:keyPrefix(sessionId),keepNames:[...new Set(sweepKeep.filter(ref=>ref?.path&&path.dirname(ref.path)===folder).map(ref=>path.basename(ref.path)))]}
+  :undefined;
+ if(previous?.sha256===sha256){verify(root,sessionId,previous,sweepPayload);return previous;}
+ const name=keyPrefix(sessionId)+randomUUID()+'.json',ref={path:path.join(folder,name),sha256};
+ if(windowsAcl({...options,...sweepPayload,init:true,operation:'direct-write',name,temp:name+'.pending',content}).sha256!==sha256)throw failure('DIRECT_MCP_KEY_INVALID');
+ assertSingleLinkRegular(ref.path);
  return ref;
 }
 export function directLaunchArgs(root,sessionId,ref,args){
@@ -117,13 +152,19 @@ export function removeDirectKey(root,sessionId,ref,options){
  }
 }
 export function sweepDirectKeys(root,sessionId,keep){
- const options=params(root);
- if(!fs.existsSync(path.join(root,options.id)))return;
+ const options=params(root),folder=path.join(root,options.id);
+ if(!fs.existsSync(folder))return;
  const {names}=windowsAcl({...options,operation:'direct-list'});
+ const obsolete=[];
  for(const name of names){
   const match=keyName.exec(name);
-  if(!match||!name.startsWith(keyPrefix(sessionId))||keep.some(ref=>ref?.path===path.join(root,options.id,match[1])))continue;
-  windowsAcl({...options,operation:'direct-remove',name});
+  if(!match||!name.startsWith(keyPrefix(sessionId))||keep.some(ref=>ref?.path===path.join(folder,match[1])))continue;
+  obsolete.push(name);
+ }
+ if(obsolete.length===1)windowsAcl({...options,operation:'direct-remove',name:obsolete[0]});
+ else if(obsolete.length>1){
+  const result=windowsAcl({...options,operation:'direct-sweep',names:obsolete});
+  if(result.failed)throw failure('MCP_PRIVATE_ACL_FAILED');
  }
 }
 export const withDirectLaunchLease=(directory,work)=>withTerminalLease(directory,'direct-mcp-startup',work);

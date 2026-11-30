@@ -51,6 +51,7 @@ for(const [version,supported] of [['21.9.0',false],['22.17.0',false],['23.5.0',f
   test('bridge executable version '+version,async t=>{
     const s=fixture(t);
     s.nodePath=path.join(s.rehearsalRoot,'bridge-node.exe');
+    fs.writeFileSync(s.nodePath,'');
     const run=t.mock.method(childProcess,'spawnSync',(exe,args)=>{
       assert.equal(exe,s.nodePath);
       assert.deepEqual(args,['--version']);

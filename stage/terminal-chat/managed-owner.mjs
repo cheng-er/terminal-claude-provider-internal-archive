@@ -1,4 +1,4 @@
-import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';
+import fs from 'node:fs/promises';import {closeSync,fstatSync,lstatSync,openSync,readFileSync} from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
 import {identifiesManagedSession,hasRebuildTrace,verifiedMaintenanceRun,atomicJson,registrationPath,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
 import {action} from './managed-contract.mjs';
 import {DeliveryQueue,terminalState} from './delivery.mjs';
@@ -17,6 +17,51 @@ import {visibleRestartTimeoutNotice} from './managed-notice.mjs';
 import {directLaunchArgs,directProgram,removeDirectKey,requestDirectExit} from './direct-mcp.mjs';
 import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 export const managedPath=(dir,sid)=>{if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid))throw Error('Invalid managed session');return path.join(dir,'managed',sid+'.json');};
+const RACY_CLEAN_NS=100_000_000n;
+const jsonCache=new Map();
+const nowNs=()=>BigInt(Date.now())*1_000_000n;
+const isOrdinaryStat=stat=>Boolean(stat)&&stat.ino!==0n&&!stat.isSymbolicLink()&&stat.isFile()&&stat.nlink===1n;
+const statFresh=(cached,stat)=>Boolean(cached)&&isOrdinaryStat(stat)&&cached.dev===stat.dev&&cached.ino===stat.ino&&cached.size===stat.size&&cached.mtimeNs===stat.mtimeNs&&cached.ctimeNs===stat.ctimeNs&&cached.nlink===stat.nlink&&cached.cachedAtNs-(stat.mtimeNs>stat.ctimeNs?stat.mtimeNs:stat.ctimeNs)>=RACY_CLEAN_NS;
+export async function statFile(file){return lstatSync(file,{bigint:true,throwIfNoEntry:false})??null;}
+export function sameStat(a,b){if(!a&&!b)return true;if(!a||!b)return false;return a.ino!==0n&&a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs&&a.nlink===b.nlink;}
+export async function readJsonCached(file){
+ const key=path.resolve(file).toLowerCase();
+ for(let attempt=0;attempt<4;attempt++){
+  const stat=lstatSync(file,{bigint:true,throwIfNoEntry:false});
+  if(!stat){jsonCache.delete(key);return {value:null,stat:null,raw:null,ordinary:false};}
+  if(!isOrdinaryStat(stat)){
+   jsonCache.delete(key);
+   let raw;
+   try{raw=readFileSync(file,'utf8');}catch(e){if(e.code==='ENOENT')return {value:null,stat:null,raw:null,ordinary:false};throw e;}
+   return {value:JSON.parse(raw),stat,raw,ordinary:false};
+  }
+  if(attempt===0){
+   const cached=jsonCache.get(key);
+   if(statFresh(cached,stat))return {value:structuredClone(cached.value),stat,raw:cached.raw,ordinary:true};
+  }
+  let fd,raw,opened,afterFd,afterVisible;
+  try{
+   fd=openSync(file,'r');
+   opened=fstatSync(fd,{bigint:true});
+   raw=readFileSync(fd,'utf8');
+   afterFd=fstatSync(fd,{bigint:true});
+   afterVisible=lstatSync(file,{bigint:true,throwIfNoEntry:false});
+  }catch(e){
+   if(e.code==='ENOENT'){jsonCache.delete(key);return {value:null,stat:null,raw:null,ordinary:false};}
+   throw e;
+  }finally{if(fd!==undefined)closeSync(fd);}
+  const stable=isOrdinaryStat(opened)&&isOrdinaryStat(afterVisible)&&sameStat(opened,stat)&&sameStat(opened,afterFd)&&sameStat(opened,afterVisible);
+  if(stable){
+   const value=JSON.parse(raw);
+   if(jsonCache.size>2048)jsonCache.clear();
+   jsonCache.set(key,{dev:afterFd.dev,ino:afterFd.ino,size:afterFd.size,mtimeNs:afterFd.mtimeNs,ctimeNs:afterFd.ctimeNs,nlink:afterFd.nlink,cachedAtNs:nowNs(),value:structuredClone(value),raw});
+   return {value,stat:afterVisible,raw,ordinary:true};
+  }
+  jsonCache.delete(key);
+ }
+ jsonCache.delete(key);
+ throw Object.assign(Error('JSON_READ_UNSTABLE'),{code:'JSON_READ_UNSTABLE'});
+}
 export async function readJson(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
 export async function managedExit(directory,terminalId,runId){
  if(archived(directory,terminalId,runId))return {kind:'user_closed'};
@@ -55,7 +100,7 @@ export class ManagedOwner{
   this.closed=true;const pending=[...this.stopJobs.values()];
   if(pending.length){this.log('managed-stop-drain-deadline',{pending:pending.length,limitMs:STOP_DRAIN_MS});await Promise.race([Promise.all(pending.map(e=>e.handoff('协调器关闭，停止记录尚未完成'))),new Promise(r=>setTimeout(r,1000))]);}
  }
- async persist(file,b){const old=await readJson(file);if(JSON.stringify(old)!==JSON.stringify(b))await atomicJson(file,b);}
+ async persist(file,b,knownBefore){const old=knownBefore!==undefined?knownBefore:await readJson(file);if(JSON.stringify(old)!==JSON.stringify(b))await atomicJson(file,b);}
  async deactivate(intent,{allowMissing=true}={}){const from=path.join(this.directory,'intents',intent.acpSessionId+'.json'),to=path.join(this.directory,'intents-done',intent.acpSessionId+'.json');await fs.mkdir(path.dirname(to),{recursive:true});try{await fs.rename(from,to);}catch(e){if(!allowMissing||e.code!=='ENOENT')throw e;}}
  deferIntentArchive(intent,reason,key,details={}){
   const sessionId=intent.acpSessionId,previous=this.intentArchiveRetries.get(sessionId);
@@ -206,8 +251,10 @@ export class ManagedOwner{
  updateStopContext(client,terminals){if(this.stopContext?.client===client)this.stopContext.terminals=terminals;else this.stopContext={client,terminals};}
  retryStops(client,terminals){if(client)this.updateStopContext(client,terminals);for(const [sid,entry]of this.stopRetries){if(this.now()<entry.nextAt)continue;this.stopRetries.delete(sid);this.log('managed-stop-retry-attempt',{sessionId:sid,attempt:entry.attempt});entry.run();}}
  async recoverStops(terminals,state,save){
-  const dir=path.join(this.directory,'terminal-writes');let names;try{names=await fs.readdir(dir);}catch(e){if(e.code==='ENOENT')return;throw e;}
+  const dir=path.join(this.directory,'terminal-writes');
+  let names;try{names=await fs.readdir(dir);}catch(e){if(e.code==='ENOENT')return;throw e;}
   names=names.filter(name=>/^stop-terminal-[a-zA-Z0-9-]+\.json$/.test(name)&&!this.handoffSeen.has(path.join(dir,name))).sort();
+  if(!names.length)return;
   const pivot=names.findIndex(name=>name>this.lastStopHandoff);
   const candidates=pivot>0?[...names.slice(pivot),...names.slice(0,pivot)]:names;
   for(const name of candidates.slice(0,32)){
@@ -375,20 +422,86 @@ export class ManagedOwner{
   names=names.filter(n=>n.endsWith('.json')).sort();const offset=(this.cursor??0)%Math.max(names.length,1);const batch=[...names.slice(offset),...names.slice(0,offset)].slice(0,32);this.cursor=offset+batch.length;
   const failures=[];
   try{for(const name of batch){let sessionId;try{
-   let intent=await readJson(path.join(dir,name));if(!this.acceptsIntent(state,intent,name))continue;
-   sessionId=intent.acpSessionId;
-   const file=managedPath(this.directory,intent.acpSessionId);let b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
-   if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);continue;}
-   if(!this.acceptsIntent(state,intent,name,b)||this.stops.has(intent.acpSessionId))continue;
-   try{await bookkeepingLease(this.directory,intent.acpSessionId,async lease=>{
-    intent=await readJson(path.join(dir,name));if(!intent?.agentId)return;
-    b=await readStopHandoff(this.directory,intent.acpSessionId,await readJson(file));
+   const intentFile=path.join(dir,name);
+   let intentRes=null,intent=null,preReadUnstable=false;
+   try{
+    intentRes=await readJsonCached(intentFile);
+    intent=intentRes.value;
+   }catch(error){
+    if(error?.code!=='JSON_READ_UNSTABLE')throw error;
+    const match=/^(terminal-[a-zA-Z0-9-]+)\.json$/.exec(name);
+    if(!match)throw error;
+    sessionId=match[1];
+    preReadUnstable=true;
+   }
+   if(!preReadUnstable){
+    if(!this.acceptsIntent(state,intent,name))continue;
+    sessionId=intent.acpSessionId;
+   }
+   const file=managedPath(this.directory,sessionId);
+   const stopFile=stopHandoffPath(this.directory,sessionId);
+   let bindingRes=null,stopRes=null;
+   if(!preReadUnstable){
+    try{
+     bindingRes=await readJsonCached(file);
+     stopRes=await readJsonCached(stopFile);
+    }catch(error){
+     if(error?.code!=='JSON_READ_UNSTABLE')throw error;
+     preReadUnstable=true;
+    }
+   }
+   let b=bindingRes?.value??null;
+   if(!preReadUnstable){
+    if(stopRes.value&&b&&stopRes.value.v===1&&stopRes.value.binding?.agentId===b.agentId&&stopRes.value.binding.runId===b.runId&&stopRes.value.binding.epoch===b.epoch)b=stopRes.value.binding;
+    if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);continue;}
+    if(!this.acceptsIntent(state,intent,name,b)||this.stops.has(sessionId))continue;
+   }else if(this.stops.has(sessionId)){continue;}
+   if(!preReadUnstable&&intentRes.ordinary&&bindingRes.ordinary&&!stopRes.stat&&!stopRes.value&&b&&b.state==='running'&&!this.intentArchiveRetries.has(sessionId)&&!this.mcpStopWaits.has(sessionId)&&!intent.directClosed&&
+      !b.recoveryStart&&b.recoveryRestart?.status!=='pending'&&!b.pendingRestartNotice&&b.notice?.kind!=='bypass-confirmation-required'&&
+      b.recoverySourceRunId===undefined&&b.previousRunId===undefined&&b.startActivation===undefined&&
+      !(intent.restartRequest&&intent.restartRequest!==b.lastRestartRequest)&&
+      !(intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest)&&
+      !(intent.directMcp&&intent.directRestart===intent.activateRequest&&b.directMcp?.path!==intent.directMcp.path)){
+    const terminal=terminals.find(t=>(t.id===b.terminalId||b.launchName&&t.name===b.launchName)&&t.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
+    if(terminal&&terminal.id===b.terminalId){
+     const regFile=registrationPath(this.directory,b.terminalId);
+     let regRes=null;
+     try{regRes=await readJsonCached(regFile);}catch{}
+     const reg=regRes?.ordinary?regRes.value:null;
+     const identity=reg?.managedAgentId===b.agentId&&reg?.managedSessionId===b.acpSessionId&&reg?.runId===b.runId;
+     if(identity&&!reg.ended){
+      const nextProj={...state.bindings[b.terminalId],agentId:b.agentId,runId:b.runId,lastStartId:reg.startId,workspaceId:b.workspaceId,createdAt:b.startedAt,archived:false,managed:true};
+      if(JSON.stringify(state.bindings[b.terminalId])===JSON.stringify(nextProj)&&(!reg.sessionId||b.claudeSessionId===reg.sessionId)&&b.transcriptPath===reg.transcriptPath){
+       let agent,project,fetched=false;
+       try{const response=await client.fetchAgent({agentId:intent.agentId});if(response?.error)throw Error(response.error);agent=response?.agent;project=response?.project;fetched=true;}catch{}
+       if(fetched&&agent&&!agent.archivedAt&&agent.id===intent.agentId&&agent.provider==='terminal-claude'&&terminalSessionId(agent.persistence)===sessionId){
+        const expectedTitle=agent.title??agent.id.slice(0,20);
+        const expectedWs=project?.workspaceName??b.workspaceName??path.basename(agent.cwd);
+        const expectedOpts=intent.pendingOptions??intent.options;
+        if(b.title===expectedTitle&&b.workspaceName===expectedWs&&JSON.stringify(b.pendingOptions)===JSON.stringify(expectedOpts)&&!legacyOperationBlocks(this.directory,sessionId)){
+         const [iAfter,bAfter,sAfter,rAfter]=await Promise.all([statFile(intentFile),statFile(file),statFile(stopFile),statFile(regFile)]);
+         if(isOrdinaryStat(iAfter)&&isOrdinaryStat(bAfter)&&!sAfter&&isOrdinaryStat(rAfter)&&sameStat(intentRes.stat,iAfter)&&sameStat(bindingRes.stat,bAfter)&&sameStat(stopRes.stat,sAfter)&&sameStat(regRes.stat,rAfter)){
+          this.missingAgents.delete(sessionId);
+          this.skippedIntents.delete(name);
+          continue;
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+   try{await bookkeepingLease(this.directory,sessionId,async lease=>{
+    intent=(await readJsonCached(intentFile)).value;if(!intent?.agentId)return;
+    if(!this.acceptsIntent(state,intent,name)||intent.acpSessionId!==sessionId)return;
+    const freshBinding=(await readJsonCached(file)).value;
+    b=await readStopHandoff(this.directory,sessionId,freshBinding);
     if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);return;}
     if(!this.acceptsIntent(state,intent,name,b))return;
     await this.tickBinding(client,terminals,state,save,intent,file,b,lease);
    });}catch(error){
     if(!blockedRunCodes.has(error.code))throw error;
-    this.log('managed-run-blocked',{sessionId:intent.acpSessionId,code:error.code});
+    this.log('managed-run-blocked',{sessionId,code:error.code});
    }
   }catch(error){if(blockedRunCodes.has(error.code))this.log('managed-run-blocked',{sessionId,code:error.code});else{failures.push({sessionId,file:name,error});this.log('managed-session-error',{sessionId,file:name,code:error.code??'MANAGED_SESSION_ERROR',name:error.name});}}}}
   finally{this.flushPendingStops();}

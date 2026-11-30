@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {isDeepStrictEqual as equal} from 'node:util';
-import {noLinks,sha} from './no-links.mjs';
+import {createMaintenanceIo} from './no-links.mjs';
 import {hasRebuildTrace,identifiesManagedSession} from '../registration.mjs';
 import {terminalSessionId} from '../provider-persistence.mjs';
 
@@ -25,73 +25,22 @@ function sortedCounts(counts){
   return out;
 }
 
-function parseStrictJson(raw){
-  if(raw.length>=3&&raw[0]===0xef&&raw[1]===0xbb&&raw[2]===0xbf)return {ok:false,reason:'UTF8_BOM'};
-  let source,value;
-  try{source=decoder.decode(raw);}catch{return {ok:false,reason:'INVALID_UTF8'};}
-  if(source.startsWith('\uFEFF'))return {ok:false,reason:'UTF8_BOM'};
-  try{value=JSON.parse(source);}catch{return {ok:false,reason:'INVALID_JSON'};}
-  const tokens=source.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\],:]|[^\s{}\[\],:"]+/g);
-  let token=tokens.next().value;
-  const take=()=>{const current=token;token=tokens.next().value;return current;};
-  function checkNode(){
-    const first=take();
-    if(!first)return false;
-    if(first[0]==='{'){
-      const seen=new Set();
-      while(token&&token[0]!=='}'){
-        const key=JSON.parse(take()[0]);
-        take();
-        if(seen.has(key))return false;
-        seen.add(key);
-        if(!checkNode())return false;
-        if(token?.[0]===',')take();
-      }
-      take();
-    }else if(first[0]==='['){
-      while(token&&token[0]!==']'){
-        if(!checkNode())return false;
-        if(token?.[0]===',')take();
-      }
-      take();
+function indexRows(bindingsState,rows,managedRows){
+  const bindingsByRun=new Map(),historyByRun=new Map(),managedByRunList=new Map();
+  const rowsByRun=new Map(),rowsByAgent=new Map(),rowsBySid=new Map(),rowsByTerminal=new Map();
+  const add=(map,key,v)=>{if(key===undefined||key===null)return;let l=map.get(key);if(!l){l=[];map.set(key,l);}l.push(v);};
+  if(object(bindingsState?.bindings))for(const [terminalId,b] of Object.entries(bindingsState.bindings))if(object(b))add(bindingsByRun,b.runId,{terminalId,b});
+  if(Array.isArray(bindingsState?.history))for(const b of bindingsState.history)if(object(b))add(historyByRun,b.runId,b);
+  for(const m of managedRows)add(managedByRunList,m.runId,m);
+  for(const entry of rows){
+    if(object(entry.row)){
+      add(rowsByRun,entry.row.runId,entry);
+      add(rowsByAgent,entry.row.agentId,entry);
+      add(rowsBySid,entry.row.acpSessionId,entry);
     }
-    return true;
+    if(!entry.history)add(rowsByTerminal,entry.terminalId,entry);
   }
-  try{if(!checkNode())return {ok:false,reason:'DUPLICATE_JSON_KEY'};}
-  catch{return {ok:false,reason:'INVALID_JSON'};}
-  return {ok:true,value};
-}
-
-function safeScan(dir){
-  try{
-    noLinks(dir);
-    const entries=fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>compareText(a.name,b.name));
-    return {ok:true,entries};
-  }catch(error){
-    if(error?.code==='ENOENT')return {ok:true,entries:[]};
-    return {ok:false,reason:error?.code==='LINK_FORBIDDEN'?'LINK_FORBIDDEN':'DIR_READ_ERROR'};
-  }
-}
-
-function safeReadBytes(file){
-  try{
-    noLinks(file);
-    const stat=fs.lstatSync(file);
-    if(!stat.isFile())return {ok:false,missing:false,reason:'NON_REGULAR_FILE'};
-    const raw=fs.readFileSync(file);
-    return {ok:true,missing:false,raw,size:stat.size,sha256:sha(raw)};
-  }catch(error){
-    if(error?.code==='ENOENT')return {ok:true,missing:true,raw:null,size:0,sha256:null};
-    return {ok:false,missing:false,reason:error?.code==='LINK_FORBIDDEN'?'LINK_FORBIDDEN':'FILE_READ_ERROR'};
-  }
-}
-
-function safeReadJson(file){
-  const bytesRes=safeReadBytes(file);
-  if(!bytesRes.ok||bytesRes.missing)return {...bytesRes,value:null};
-  const parsed=parseStrictJson(bytesRes.raw);
-  if(!parsed.ok)return {ok:false,missing:false,reason:parsed.reason,sha256:bytesRes.sha256,value:null};
-  return {ok:true,missing:false,raw:bytesRes.raw,value:parsed.value,sha256:bytesRes.sha256};
+  return {bindingsByRun,historyByRun,managedByRunList,rowsByRun,rowsByAgent,rowsBySid,rowsByTerminal};
 }
 
 function checkAgentSid(record,agentId){
@@ -118,7 +67,7 @@ function checkAgentSid(record,agentId){
 
 function isValidOldEpochRow(entry,m,agentId,sid){
   const {row,terminalId,history}=entry;
-  return !history&&terminalId!==m.terminalId&&row.runId!==m.runId&&row.managed===true&&row.archived===true&&
+  return !history&&object(row)&&terminalId!==m.terminalId&&row.runId!==m.runId&&row.managed===true&&row.archived===true&&
     row.agentId===agentId&&(row.acpSessionId===undefined||row.acpSessionId===sid)&&
     (row.terminalId===undefined||row.terminalId===terminalId)&&
     (row.workspaceId===undefined||row.workspaceId===m.workspaceId)&&
@@ -242,7 +191,8 @@ function emitDeliveryUnsettled(items,rel,runId,terminalId,confirmed,ownerTermina
   });
 }
 
-function loadRegistryState(registry,agentsRoot){
+function loadRegistryState(registry,agentsRoot,io){
+  const {safeScan,safeReadJson}=io;
   const managed=new Map();
   const managedByRun=new Map();
   const managedRows=[];
@@ -317,12 +267,15 @@ function loadRegistryState(registry,agentsRoot){
     }
   }
 
-  return {managed,managedByRun,managedRows,ledgerValid,bindingsState,rows,agents,agentsBySid};
+  const idx=indexRows(bindingsState,rows,managedRows);
+  return {managed,managedByRun,managedRows,ledgerValid,bindingsState,rows,agents,agentsBySid,idx};
 }
 
-function createRunLookups(registry,ctx){
+function createRunLookups(registry,ctx,io){
+  const {safeReadJson}=io;
   const runCache=new Map();
   const rootCache=new Map();
+  const ownerCache=new Map();
   const readRun=id=>{
     if(!identifier(id))return null;
     if(!runCache.has(id)){
@@ -341,36 +294,37 @@ function createRunLookups(registry,ctx){
   };
   const archiveConfirmedOwner=runId=>{
     if(!identifier(runId)||!ctx.ledgerValid)return null;
+    if(ownerCache.has(runId))return ownerCache.get(runId);
     let ownerId=runId,reg=readRun(runId);
     if(reg===null&&runId.endsWith('-exit')){
       ownerId=runId.slice(0,-5);
       reg=readRun(ownerId);
     }
-    if(!reg||reg.v!==1||reg.runId!==ownerId||!identifier(reg.terminalId)||reg.ended!==true||
-       typeof reg.endReason!=='string'||!reg.endReason||['clear','resume'].includes(reg.endReason))return null;
-    let confirmed=false;
-    for(const [terminalId,b] of Object.entries(ctx.bindingsState.bindings)){
-      if(b?.runId===ownerId){
-        if(terminalId!==reg.terminalId||b.archived!==true)return null;
+    let result=null;
+    if(reg&&reg.v===1&&reg.runId===ownerId&&identifier(reg.terminalId)&&reg.ended===true&&
+       typeof reg.endReason==='string'&&reg.endReason&&!['clear','resume'].includes(reg.endReason)){
+      let confirmed=false,ok=true;
+      for(const {terminalId,b} of ctx.idx.bindingsByRun.get(ownerId)??[]){
+        if(terminalId!==reg.terminalId||b.archived!==true){ok=false;break;}
         confirmed=true;
       }
-    }
-    for(const b of ctx.bindingsState.history??[]){
-      if(b?.runId===ownerId){
-        if(b.terminalId!==reg.terminalId||b.archived!==true)return null;
+      if(ok)for(const b of ctx.idx.historyByRun.get(ownerId)??[]){
+        if(b.terminalId!==reg.terminalId||b.archived!==true){ok=false;break;}
         confirmed=true;
       }
-    }
-    const current=readRoot(reg.terminalId);
-    if(current&&(current.v!==1||current.terminalId!==reg.terminalId||!current.runId||
-       (current.runId===ownerId&&(current.ended!==true||!current.endReason||['clear','resume'].includes(current.endReason)))))return null;
-    for(const b of ctx.managedRows){
-      if(b.runId===ownerId){
-        if(b.terminalId!==reg.terminalId||b.state!=='archived'||b.nativeArchived!==true)return null;
+      if(ok){
+        const current=readRoot(reg.terminalId);
+        if(current&&(current.v!==1||current.terminalId!==reg.terminalId||!current.runId||
+           (current.runId===ownerId&&(current.ended!==true||!current.endReason||['clear','resume'].includes(current.endReason)))))ok=false;
+      }
+      if(ok)for(const b of ctx.idx.managedByRunList.get(ownerId)??[]){
+        if(b.terminalId!==reg.terminalId||b.state!=='archived'||b.nativeArchived!==true){ok=false;break;}
         confirmed=true;
       }
+      if(ok&&confirmed)result=reg.terminalId;
     }
-    return confirmed?reg.terminalId:null;
+    ownerCache.set(runId,result);
+    return result;
   };
   const findLedgerOrphanInfo=(stem,row)=>{
     if(!identifier(stem))return {orphan:false};
@@ -395,7 +349,9 @@ function createRunLookups(registry,ctx){
     }
     if(ctx.managedByRun.has(ownerId)||ctx.managedByRun.has(stem))return {orphan:false};
     if(ctx.ledgerValid){
-      const matching=ctx.rows.filter(entry=>entry.row.runId===ownerId||entry.row.runId===stem);
+      const a=ctx.idx.rowsByRun.get(ownerId)??[];
+      const bList=stem!==ownerId?(ctx.idx.rowsByRun.get(stem)??[]):[];
+      const matching=bList.length?[...new Set([...a,...bList])]:a;
       if(matching.length){
         if(matching.some(entry=>entry.row.managed!==true))return {orphan:false};
         for(const entry of matching){
@@ -420,8 +376,9 @@ function createRunLookups(registry,ctx){
   return {archiveConfirmedOwner,findLedgerOrphanInfo};
 }
 
-function classifyDeliveryAndOrphans(registry,ctx,items){
-  const {archiveConfirmedOwner,findLedgerOrphanInfo}=createRunLookups(registry,ctx);
+function classifyDeliveryAndOrphans(registry,ctx,items,io){
+  const {safeScan,safeReadJson}=io;
+  const {archiveConfirmedOwner,findLedgerOrphanInfo}=createRunLookups(registry,ctx,io);
   const now=Date.now();
   const deliveryEntrySettled=(item,confirmed)=>settledBase(item?.state)||isDeliveryArchiveConfirmedSettled(item,confirmed,now);
   const replayEntrySettled=(item,confirmed)=>settledBase(item?.state)||isReplayArchiveConfirmedSettled(item,confirmed,now);
@@ -524,7 +481,8 @@ function classifyDeliveryAndOrphans(registry,ctx,items){
   }
 }
 
-function classifyAttachmentRetention(registry,items){
+function classifyAttachmentRetention(registry,items,io){
+  const {safeScan,safeReadJson}=io;
   const res=safeReadJson(path.join(registry,'attachment-retention.json'));
   if(!res.ok||res.missing||!object(res.value)||res.value.v!==1||!object(res.value.agents))return;
   const attScan=safeScan(path.join(registry,'attachments'));
@@ -561,15 +519,22 @@ function isBindingProjectionConflict(intent,b,ctx){
 
 function isBindingOwnerConflict(intent,b,ctx){
   if(!ctx.ledgerValid)return false;
-  for(const {row} of ctx.rows){
-    if(row.acpSessionId!==intent.acpSessionId&&row.agentId!==intent.agentId&&(!b?.runId||row.runId!==b.runId))continue;
-    if(row.managed!==true||row.agentId!==intent.agentId||
-       (row.acpSessionId&&row.acpSessionId!==intent.acpSessionId)||
-       (b?.workspaceId&&row.workspaceId&&row.workspaceId!==b.workspaceId)){
-      return true;
+  const seen=new Set();
+  const check=list=>{
+    if(!list)return false;
+    for(const entry of list){
+      if(seen.has(entry))continue;
+      seen.add(entry);
+      const row=entry.row;
+      if(row.managed!==true||row.agentId!==intent.agentId||
+         (row.acpSessionId&&row.acpSessionId!==intent.acpSessionId)||
+         (b?.workspaceId&&row.workspaceId&&row.workspaceId!==b.workspaceId)){
+        return true;
+      }
     }
-  }
-  return false;
+    return false;
+  };
+  return check(ctx.idx.rowsBySid.get(intent.acpSessionId))||check(ctx.idx.rowsByAgent.get(intent.agentId))||(b?.runId?check(ctx.idx.rowsByRun.get(b.runId)):false);
 }
 
 function isAgentOwnerMismatch(intent,ctx){
@@ -590,7 +555,8 @@ async function isRebuiltIntentUnproven(registry,intent,b,ctx){
   return hasRebuildTrace(registry,ctx.bindingsState.preRebuildFiles,intent,()=>{});
 }
 
-async function classifyStaleIntents(registry,ctx,items){
+async function classifyStaleIntents(registry,ctx,items,io){
+  const {safeScan,safeReadJson}=io;
   const intentsDir=path.join(registry,'intents');
   const intentsScan=safeScan(intentsDir);
   if(!intentsScan.ok)return;
@@ -633,9 +599,13 @@ function hasStricterManagedClass(m,sid,ctx){
   const agent=ctx.agents.get(m.agentId);
   if(!agent||!agent.sidValid||agent.sid!==sid)return true;
   if(ctx.ledgerValid){
-    const related=ctx.rows.filter(({row,terminalId,history})=>row.agentId===m.agentId||row.acpSessionId===sid||
-      row.runId===m.runId||(!history&&terminalId===m.terminalId));
-    const currentMatches=related.filter(({row,terminalId,history})=>!history&&terminalId===m.terminalId&&row.runId===m.runId);
+    const related=[],seen=new Set();
+    const collect=list=>{if(!list)return;for(const e of list)if(!seen.has(e)){seen.add(e);related.push(e);}};
+    collect(ctx.idx.rowsByAgent.get(m.agentId));
+    collect(ctx.idx.rowsBySid.get(sid));
+    collect(ctx.idx.rowsByRun.get(m.runId));
+    collect(ctx.idx.rowsByTerminal.get(m.terminalId));
+    const currentMatches=related.filter(({row,terminalId,history})=>!history&&object(row)&&terminalId===m.terminalId&&row.runId===m.runId);
     if(related.length>0&&currentMatches.length===0&&related.every(entry=>isValidOldEpochRow(entry,m,m.agentId,sid)))return true;
   }
   return false;
@@ -651,11 +621,12 @@ function classifyMcpUnavailableNotice(ctx,items){
   }
 }
 
-export async function classifyAux({registry,agentsRoot}){
+export async function classifyAux({registry,agentsRoot,io=createMaintenanceIo()}){
+  const {safeScan,safeReadBytes}=io;
   const items=[];
   const regScan=safeScan(registry);
   if(!regScan.ok)return items;
-  const ctx=loadRegistryState(registry,agentsRoot);
+  const ctx=loadRegistryState(registry,agentsRoot,io);
 
   if(ctx.ledgerValid&&ctx.bindingsState.unprovenBindings===true){
     emitUnprovenBindings(items,ctx.bindingsState);
@@ -681,14 +652,15 @@ export async function classifyAux({registry,agentsRoot}){
     }
   }
 
-  classifyDeliveryAndOrphans(registry,ctx,items);
-  classifyAttachmentRetention(registry,items);
-  await classifyStaleIntents(registry,ctx,items);
+  classifyDeliveryAndOrphans(registry,ctx,items,io);
+  classifyAttachmentRetention(registry,items,io);
+  await classifyStaleIntents(registry,ctx,items,io);
   classifyMcpUnavailableNotice(ctx,items);
   return items;
 }
 
-export async function deliveryStateStats({registry}){
+export async function deliveryStateStats({registry,io=createMaintenanceIo()}){
+  const {safeScan,safeReadJson}=io;
   const delivery={};
   const replay={};
   let files=0;

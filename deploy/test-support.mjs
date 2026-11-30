@@ -29,6 +29,30 @@ export function ownRoot(t){
     if(fs.existsSync(root))throw Error('TEST_CLEANUP_FAILED');
   });return root;
 }
+export async function copyTree(src,dst){
+  const dirs=[],files=[];
+  function scan(curSrc,curDst){
+    const dirStat=fs.lstatSync(curSrc);
+    if(dirStat.isSymbolicLink()||!dirStat.isDirectory())throw Error('UNSAFE_COPY_TREE_ENTRY');
+    dirs.push(curDst);
+    for(const entry of fs.readdirSync(curSrc,{withFileTypes:true})){
+      const s=path.join(curSrc,entry.name),d=path.join(curDst,entry.name);
+      if(entry.isSymbolicLink())throw Error('UNSAFE_COPY_TREE_ENTRY');
+      const st=fs.lstatSync(s);
+      if(st.isSymbolicLink())throw Error('UNSAFE_COPY_TREE_ENTRY');
+      if(st.isDirectory())scan(s,d);
+      else if(st.isFile())files.push([s,d]);
+      else throw Error('UNSAFE_COPY_TREE_ENTRY');
+    }
+  }
+  scan(src,dst);
+  for(const dir of dirs)fs.mkdirSync(dir,{recursive:true});
+  for(let i=0;i<files.length;i+=32){
+    const settled=await Promise.allSettled(files.slice(i,i+32).map(([s,d])=>fs.promises.copyFile(s,d)));
+    const failed=settled.find(row=>row.status==='rejected');
+    if(failed)throw failed.reason;
+  }
+}
 export function copyDeployWithRegistry(root,registryDir){
   const deploy=path.join(root,'deploy');
   fs.mkdirSync(deploy,{recursive:true});

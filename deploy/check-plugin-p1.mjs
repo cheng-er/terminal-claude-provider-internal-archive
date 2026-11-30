@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export async function main(args) {
   try {
-    const {run, rules} = await import('./plugin-p1/check.mjs');
+    const {runAsync, rules} = await import('./plugin-p1/check.mjs');
     const options = {};
     for (let index = 0; index < args.length; index += 2) {
       const option = args[index], value = args[index + 1];
@@ -12,7 +12,7 @@ export async function main(args) {
       options[option] = value;
     }
     if (options['--rule'] && !rules.includes(options['--rule'])) throw Error('rule');
-    const result = run(path.resolve(options['--root'] ?? fileURLToPath(new URL('..', import.meta.url))), options['--rule'], {
+    const result = await runAsync(path.resolve(options['--root'] ?? fileURLToPath(new URL('..', import.meta.url))), options['--rule'], {
       reportAuthority: authority => console.log(JSON.stringify({authority}))
     });
     for (const row of result.rows) console.log(JSON.stringify(row));

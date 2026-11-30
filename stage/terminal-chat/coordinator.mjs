@@ -9,7 +9,7 @@ import {createLogger,processLogFile} from './logging.mjs';
 import {atomicJson,validRegistrationId,isRegistryDirectory,bindingsEvidence,captureRebuildFiles,fileLockSnapshot,mutateLock,ownsFileLock,publishExclusiveLock,reclaimFileLock,releaseFileLock,sameFileLockOwner,sameLockFile,writeLockRecord} from './registration.mjs';
 import {startHookServer} from './hook-server.mjs';
 import {cleanupDeliveryFiles} from './delivery.mjs';
-import {ManagedOwner,ManagedSessionErrors} from './managed-owner.mjs';
+import {ManagedOwner,ManagedSessionErrors,readJsonCached} from './managed-owner.mjs';
 import {recoverInteractions} from './interactions.mjs';
 import {directFlag,directProcessIdentity,sweepDirectKeysOnStartup} from './direct-mcp.mjs';
 import {INSTANCE_COMMIT} from './server/build-instance.ts';
@@ -52,12 +52,12 @@ async function hasLiveRegistration(){
  for(const name of names){
   if(!/^terminal-[a-zA-Z0-9-]+\.json$/.test(name))continue;
   try{
-   const b=JSON.parse(await fs.readFile(path.join(dir,name),'utf8'));
-   if(name!==b.acpSessionId+'.json'||!['starting','running'].includes(b.state)||!validRegistrationId(b.agentId)||!validRegistrationId(b.runId)||!validRegistrationId(b.terminalId))continue;
+   const b=(await readJsonCached(path.join(dir,name))).value;
+   if(!b||name!==b.acpSessionId+'.json'||!['starting','running'].includes(b.state)||!validRegistrationId(b.agentId)||!validRegistrationId(b.runId)||!validRegistrationId(b.terminalId))continue;
    const projection=state.bindings[b.terminalId];
    if(projection&&(projection.managed!==true||projection.archived))continue;
-   const r=JSON.parse(await fs.readFile(path.join(directory,b.terminalId+'.json'),'utf8'));
-   if(r.v===1&&r.ended===false&&r.terminalId===b.terminalId&&r.runId===b.runId&&r.managedAgentId===b.agentId&&r.managedSessionId===b.acpSessionId&&r.workspaceId===(b.terminalWorkspaceId??b.workspaceId))return true;
+   const r=(await readJsonCached(path.join(directory,b.terminalId+'.json'))).value;
+   if(r&&r.v===1&&r.ended===false&&r.terminalId===b.terminalId&&r.runId===b.runId&&r.managedAgentId===b.agentId&&r.managedSessionId===b.acpSessionId&&r.workspaceId===(b.terminalWorkspaceId??b.workspaceId))return true;
   }catch(e){if(e.code!=='ENOENT'&&!(e instanceof SyntaxError))throw e;}
  }
  return false;

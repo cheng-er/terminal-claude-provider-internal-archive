@@ -1,6 +1,6 @@
 import {confirmOwnerProcessAlive,processPresence,validPid} from './server/coordinator-handoff.mjs';
 export {cachedProcessCreated,confirmOwnerProcessAlive,confirmOwnerProcessAliveSync,createProcessIdentity,ownerProcessAlive,
- processCreated,processPresence,systemPowerShell} from './server/coordinator-handoff.mjs';
+ peekProcessCreated,processCreated,processPresence,systemPowerShell} from './server/coordinator-handoff.mjs';
 
 export async function foregroundWorkAlive(row,mtimeMs,log){
  if(row?.v!==1||row.state!=='foreground'||!validPid(row.pid))return null;

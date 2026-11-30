@@ -4,7 +4,7 @@ import {isBuiltin} from 'node:module';
 import {ts,plugin,visit,dependencies,comments,filesIn,sha} from './scan.mjs';
 import {sdkEdges} from './sdk-edges.mjs';
 import {references,valueReference} from './boundary-references.mjs';
-import {symbols} from './source-model.mjs';
+import {resolveLocal,symbols} from './source-model.mjs';
 import {resourceOrigins} from './resource-origins.mjs';
 import {restricted} from './restricted-primitives.mjs';
 import {earlyVerifierReturns,loaderProof} from './verified-loader.mjs';
@@ -103,7 +103,8 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
   const file=historical?plugin+'sdk.mjs':fixedLoader;
   const model=symbols(sources);
   const rootSymbols=new Set();
-  for(const file of [fixedLoader,plugin+'sdk.mjs',plugin+'sdk-artifact.mjs',plugin+'tools/plugin-files/sdk-artifact.mjs']){
+  const rootFiles=[fixedLoader,plugin+'sdk.mjs',plugin+'sdk-artifact.mjs',plugin+'tools/plugin-files/sdk-artifact.mjs'];
+  for(const file of rootFiles){
     const source=sources.get(file)?.source;
     const module=source && model.checker.getSymbolAtLocation(source);
     for(const exported of module?model.checker.getExportsOfModule(module):[]){
@@ -112,6 +113,28 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
       }
     }
   }
+  const reverseImports=new Map();
+  if(rootSymbols.size){
+    for(const [name,{source}] of sources){
+      for(const {spec} of dependencies(source)){
+        const target=resolveLocal(sources,name,spec);
+        if(!target)continue;
+        if(!reverseImports.has(target))reverseImports.set(target,[]);
+        reverseImports.get(target).push(name);
+      }
+    }
+  }
+  const rootUsers=new Set(rootFiles);
+  const queue=[...rootFiles];
+  while(queue.length){
+    const current=queue.pop();
+    for(const importer of reverseImports.get(current)??[]){
+      if(!rootUsers.has(importer)){rootUsers.add(importer);queue.push(importer);}
+    }
+  }
+  const dynamicOriginRe=/\b(?:eval|Worker|Function|globalThis|vm|worker_threads)\b|\\u/;
+  const requireRe=/\b(?:require|createRequire|module|globalThis|Reflect)\b|\\u/;
+  const fsPathRe=/\b(?:fs|path)\b|\\u/;
   for(const [name,{source}] of sources)if(name.startsWith(plugin)){
     if(!historical && operatorCli?.(name))continue;
     cover(name);
@@ -122,14 +145,13 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
     if(name===cliLoader)continue;
     sdkEdges(sources,name,source,fail,{sdkOnly:true});
     const ref=references(source);
+    const text=source.text;
+    const checkDynamic=dynamicOriginRe.test(text);
+    const checkRequire=requireRe.test(text);
+    const checkFsPath=fsPathRe.test(text);
+    const checkRoots=rootSymbols.size>0 && rootUsers.has(name);
     visit(source,node=>{
       if(restricted(node,ref))fail(node,'RESTRICTED_PRIMITIVE');
-      if(ts.isCallExpression(node)){
-        const callee=node.expression;
-        if((ts.isPropertyAccessExpression(callee)&&callee.name.text==='bind' && ref.imports.requires(callee.expression)) ||
-           (ts.isPropertyAccessExpression(callee)&&node.arguments.some(a=>ref.imports.requires(a)) && !ref.model.declaration(callee)))
-          fail(node,'UNRESOLVED_LOAD_TARGET');
-      }
       if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node)){
         const spec=node.moduleSpecifier?.text;
         if(['vm','node:vm'].includes(spec))fail(node,'DYNAMIC_LOAD_CAPABILITY');
@@ -138,28 +160,35 @@ function s1({root,sources,cover,issue,uncertain,historical,operatorCli}){
         if(spec && [fixedLoader,plugin+'sdk.mjs'].includes(path.posix.normalize(path.posix.join(path.posix.dirname(name),spec))) &&
            (node.importClause?.namedBindings?.elements??node.exportClause?.elements??[]).some(el=>(el.propertyName??el.name).text==='loadSdkFrom'||(el.propertyName??el.name).text==='artifactRoot'))fail(node,'UNBOUND_SDK_ROOT');
       }
-      if(ts.isCallExpression(node)){
-        const required=ref.requireArg(node);
-        const arg=required?required.arg:node.arguments[0];
-        if((required||node.expression.kind===ts.SyntaxKind.ImportKeyword) && (!arg || !ts.isStringLiteralLike(arg)))fail(node,'UNRESOLVED_LOAD_TARGET');
-        if(required && arg && ts.isStringLiteralLike(arg) && /^(?:@getpaseo\/|(?:node:)?vm$)/.test(arg.text))fail(node,'DYNAMIC_LOAD_CAPABILITY');
-      }
-      if(ts.isIdentifier(node) && valueReference(node) || ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node)){
+      if(checkDynamic && (ts.isIdentifier(node) && valueReference(node) || ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node))){
         if([...ref.origins(node)].some(origin=>/^(?:(?:globalThis\.)?(?:eval|Worker|Function)|node:vm(?:\..*)?|node:worker_threads\.Worker)$/.test(origin)))fail(node,'DYNAMIC_LOAD_CAPABILITY');
       }
-      if(ts.isIdentifier(node) && (valueReference(node)||ts.isImportSpecifier(node.parent)||ts.isExportSpecifier(node.parent)) &&
-          rootSymbols.has(model.symbol(node)))fail(node,'SDK_ROOT_OUTSIDE_LOADER');
-      if((ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node)) &&
-          rootSymbols.has(model.symbol(ts.isPropertyAccessExpression(node)?node.name:node.argumentExpression)))fail(node,'SDK_ROOT_OUTSIDE_LOADER');
+      if(checkRoots){
+        if(ts.isIdentifier(node) && (valueReference(node)||ts.isImportSpecifier(node.parent)||ts.isExportSpecifier(node.parent)) &&
+            rootSymbols.has(model.symbol(node)))fail(node,'SDK_ROOT_OUTSIDE_LOADER');
+        if((ts.isPropertyAccessExpression(node)||ts.isElementAccessExpression(node)) &&
+            rootSymbols.has(model.symbol(ts.isPropertyAccessExpression(node)?node.name:node.argumentExpression)))fail(node,'SDK_ROOT_OUTSIDE_LOADER');
+      }
       let paths=[];
       if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node))paths=[node.moduleSpecifier];
       if(ts.isCallExpression(node)){
-        const names=[...ref.origins(node.expression)];
-        const required=ref.requireArg(node);
-        if(node.expression.kind===ts.SyntaxKind.ImportKeyword || names.some(n=>/^node:fs(?:[./]|$)/.test(n)))
-          paths=[node.arguments[0]];
+        const callee=node.expression;
+        if(checkRequire){
+          if((ts.isPropertyAccessExpression(callee)&&callee.name.text==='bind' && ref.imports.requires(callee.expression)) ||
+             (ts.isPropertyAccessExpression(callee)&&node.arguments.some(a=>ref.imports.requires(a)) && !ref.model.declaration(callee)))
+            fail(node,'UNRESOLVED_LOAD_TARGET');
+        }
+        const required=checkRequire?ref.requireArg(node):undefined;
+        const arg=required?required.arg:node.arguments[0];
+        if((required||callee.kind===ts.SyntaxKind.ImportKeyword) && (!arg || !ts.isStringLiteralLike(arg)))fail(node,'UNRESOLVED_LOAD_TARGET');
+        if(required && arg && ts.isStringLiteralLike(arg) && /^(?:@getpaseo\/|(?:node:)?vm$)/.test(arg.text))fail(node,'DYNAMIC_LOAD_CAPABILITY');
+        if(callee.kind===ts.SyntaxKind.ImportKeyword)paths=[node.arguments[0]];
         if(required)paths=[required.arg];
-        if(names.some(n=>/^node:path(?:[./]|$)/.test(n)))paths=[...node.arguments];
+        if(checkFsPath){
+          const names=[...ref.origins(callee)];
+          if(names.some(n=>/^node:fs(?:[./]|$)/.test(n)))paths=[node.arguments[0]];
+          if(names.some(n=>/^node:path(?:[./]|$)/.test(n)))paths=[...node.arguments];
+        }
       }
       if(ts.isNewExpression(node) && node.expression.getText(source)==='URL' && !ref.model.declaration(node.expression))
         paths=[node.arguments?.[0]];
@@ -238,6 +267,7 @@ function s5({root,sources,cover,issue}){
       const digest=files?.[file.slice(vendor.length)];
       if(typeof digest==='string' && sha(fs.readFileSync(path.join(root,file)))===digest)continue;
     }
+    if(!source.text.includes('//')&&!source.text.includes('/*')&&!source.text.startsWith('#!'))continue;
     for(const pos of comments(source))issue(file,pos,'FIRST_PARTY_COMMENT');
   }
 }

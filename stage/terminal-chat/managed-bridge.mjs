@@ -1,5 +1,5 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
-import {atomicJson} from './registration.mjs';import {managedPath,readJson,readStopHandoff} from './managed-owner.mjs';import {defaults,select,configOptions,sessionModes,notice} from './managed-contract.mjs';
+import {atomicJson} from './registration.mjs';import {managedPath,readJson,readJsonCached,readStopHandoff,stopHandoffPath} from './managed-owner.mjs';import {defaults,select,configOptions,sessionModes,notice} from './managed-contract.mjs';
 import {observeOwnState} from './readiness.mjs';
 import {lastHostQualification,qualifyHost} from './runtime/host-version-gate.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
@@ -15,7 +15,7 @@ import {sessionIdentityEnvironment} from './agent-launch-runtime.mjs';
 import {mcpOpenSnapshot} from './native-mcp-open.mjs';
 import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
-import {directFlag,directProcessAlive,prepareDirectOpen,removeDirectKey,requestDirectExit,sweepDirectKeys} from './direct-mcp.mjs';
+import {directFlag,directProcessAlive,prepareDirectOpen,removeDirectKey,requestDirectExit} from './direct-mcp.mjs';
 const hostReasons={
  no_server_info:'未收到宿主的握手信息。',host_unreachable:'无法连接宿主或读取宿主状态。',
  WRONG_IDENTITY:'握手与状态答复中的宿主身份不一致。',MISSING_CAPABILITY:'宿主缺少 daemon.read 权限。',
@@ -106,8 +106,7 @@ export class ManagedBridge{
   }
   const active=old?.directMcp??binding?.directMcp;
   const previous=active&&fs.existsSync(active.path)?active:undefined;
-  sweepDirectKeys(root,sid,[previous,binding?.directMcp]);
-  const next=prepareDirectOpen(root,sid,snapshot.upstream,previous);
+  const next=prepareDirectOpen(root,sid,snapshot.upstream,previous,{sweepKeep:[previous,binding?.directMcp]});
   try{
    if(binding?.runId&&binding.directMcp?.path!==next.path){
     if(!binding.directMcp&&!old?.directClosed)throw Object.assign(Error('DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'),{code:'DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'});
@@ -212,9 +211,9 @@ export class ManagedBridge{
    return modeBlocked(effective,pendingOptions);
   });
  }
- async syncOptionsCancellation(isCurrent=()=>true){
-  const b=await readJson(managedPath(this.directory,this.sid)),cancelled=b?.optionsRestartCancelled;
-  if(!isCurrent()||!cancelled||b.agentId!==this.intent?.agentId||cancelled.runId!==b.runId||cancelled.epoch!==b.epoch||cancelled.requestId===this.optionsCancellationSeen)return;
+ async syncOptionsCancellation(isCurrent=()=>true,preloadedBinding){
+  const b=preloadedBinding!==undefined?preloadedBinding:(await readJsonCached(managedPath(this.directory,this.sid))).value,cancelled=b?.optionsRestartCancelled;
+  if(!isCurrent()||!cancelled||b.agentId!==this.intent?.agentId||cancelled.runId!==b.runId||cancelled.epoch!==b.epoch||cancelled.requestId===this.optionsCancellationSeen)return false;
   await this.bookkeeping(async()=>{
    const current=await readJson(path.join(this.directory,'intents',this.sid+'.json'));
    if(!isCurrent())return;
@@ -222,14 +221,52 @@ export class ManagedBridge{
    if(this.intent.optionsRevision===cancelled.optionsRevision){this.options={...current.pendingOptions};this.intent={...this.intent,...current,pendingOptions:this.options};}
    this.optionsCancellationSeen=cancelled.requestId;
   },isCurrent);
+  return true;
+ }
+ async readCachedCoordinatorLease(){
+  const lockFile=path.join(this.directory,'coordinator.lock');
+  for(let attempt=0;attempt<4;attempt++){
+   const stat=fs.lstatSync(lockFile,{bigint:true,throwIfNoEntry:false});
+   if(!stat){this.coordinatorLeaseCache=null;return {lease:null,mtimeMs:null};}
+   const ordinary=stat.ino!==0n&&!stat.isSymbolicLink()&&stat.isFile()&&stat.nlink===1n;
+   if(!ordinary){
+    this.coordinatorLeaseCache=null;
+    const lease=await readCoordinatorLease(this.directory);
+    return {lease,mtimeMs:Number(stat.mtimeNs/1_000_000n)};
+   }
+   if(attempt===0){
+    const cached=this.coordinatorLeaseCache;
+    if(cached&&cached.dev===stat.dev&&cached.ino===stat.ino&&cached.size===stat.size&&cached.mtimeNs===stat.mtimeNs&&cached.ctimeNs===stat.ctimeNs&&cached.nlink===stat.nlink&&cached.cachedAtNs-(stat.mtimeNs>stat.ctimeNs?stat.mtimeNs:stat.ctimeNs)>=100_000_000n){
+     return {lease:structuredClone(cached.lease),mtimeMs:Number(stat.mtimeNs/1_000_000n)};
+    }
+   }
+   const lease=await readCoordinatorLease(this.directory);
+   const after=fs.lstatSync(lockFile,{bigint:true,throwIfNoEntry:false});
+   if(!lease&&!after){this.coordinatorLeaseCache=null;return {lease:null,mtimeMs:null};}
+   const stable=Boolean(after&&!after.isSymbolicLink()&&after.isFile()&&after.nlink===1n&&after.dev===stat.dev&&after.ino===stat.ino&&after.size===stat.size&&after.mtimeNs===stat.mtimeNs&&after.ctimeNs===stat.ctimeNs);
+   if(stable){
+    this.coordinatorLeaseCache=lease?{dev:after.dev,ino:after.ino,size:after.size,mtimeNs:after.mtimeNs,ctimeNs:after.ctimeNs,nlink:after.nlink,cachedAtNs:BigInt(Date.now())*1_000_000n,lease:structuredClone(lease)}:null;
+    return {lease,mtimeMs:Number(after.mtimeNs/1_000_000n)};
+   }
+   this.coordinatorLeaseCache=null;
+  }
+  throw Object.assign(Error('LEASE_READ_UNSTABLE'),{code:'LEASE_READ_UNSTABLE'});
  }
  async binding({forPrompt=false,isCurrent=()=>true}={}){
   if(forPrompt&&legacyOperationBlocks(this.directory,this.sid))throw Object.assign(Error('TYPE'),{code:'TYPE'});
   if(!isCurrent()||this.unbound||!this.intent?.agentId)return null;
-  await this.syncOptionsCancellation(isCurrent);
+  const bindingFile=managedPath(this.directory,this.sid);
+  const stopFile=stopHandoffPath(this.directory,this.sid);
+  const initialBinding=(await readJsonCached(bindingFile)).value;
   if(!isCurrent())return null;
-  const handoff=await readStopHandoff(this.directory,this.sid);
+  const cancelledSynced=await this.syncOptionsCancellation(isCurrent,initialBinding);
   if(!isCurrent())return null;
+  let currentBinding=cancelledSynced?(await readJsonCached(bindingFile)).value:initialBinding;
+  if(!isCurrent())return null;
+  let stopRecord=(await readJsonCached(stopFile)).value;
+  if(!isCurrent())return null;
+  const resolveHandoff=(rec,b)=>rec&&b&&rec.v===1&&rec.binding?.agentId===b.agentId&&rec.binding.runId===b.runId&&rec.binding.epoch===b.epoch?rec.binding:undefined;
+  const handoff=resolveHandoff(stopRecord,currentBinding);
   const renew=!handoff&&Date.now()-(this.lastTouch??0)>10000;
   if(renew||forPrompt){
    await this.bookkeeping(async()=>{
@@ -239,7 +276,7 @@ export class ManagedBridge{
   }
   if(this.booted){
    try{
-    const lease=await readCoordinatorLease(this.directory);
+    const {lease,mtimeMs}=await this.readCachedCoordinatorLease();
     if(!isCurrent())return null;
     if(!lease){this.booted=false;this.coordinatorVerifiedKey=null;this.coordinatorCheckedAt=0;}
     else{
@@ -247,9 +284,7 @@ export class ManagedBridge{
      if(presence===false){this.booted=false;this.coordinatorVerifiedKey=null;this.coordinatorCheckedAt=0;}
      else if(presence===true){
       const key=`${lease.pid}:${lease.token??''}:${lease.processCreated??lease.createdAt??''}`;
-      let stale=false;
-      try{stale=Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>=15000;}
-      catch{stale=true;}
+      const stale=mtimeMs===null||Date.now()-mtimeMs>=15000;
       const now=Date.now();
       if(this.coordinatorVerifiedKey!==key||stale&&now-(this.coordinatorCheckedAt??0)>=15000){
        const alive=await confirmOwnerProcessAlive(lease,this.log);
@@ -259,7 +294,7 @@ export class ManagedBridge{
       }
      }
     }
-   }catch(error){if(!isCurrent())return null;this.log('coordinator-lease-unavailable',{code:error.code??'LEASE_UNREADABLE'});}
+   }catch(error){if(!isCurrent())return null;this.coordinatorLeaseCache=null;this.log('coordinator-lease-unavailable',{code:error.code??'LEASE_UNREADABLE'});}
   }
   if(!this.booted){
    const c=new DaemonClient({url:this.runtime.url,clientId:'managed-start-check',clientType:'cli',reconnect:{enabled:false}});
@@ -278,7 +313,7 @@ export class ManagedBridge{
    }finally{await c.close();}
    if(!isCurrent())return null;
   }
-  const b=await readJson(managedPath(this.directory,this.sid));
+  const b=(await readJsonCached(bindingFile)).value;
   if(!isCurrent())return null;
   if(!handoff&&b&&b.state!=='recovery-missing'&&(!this.intent.recoveryRequired||this.intent.restartRequest)&&(!this.intent.restartRequest||b.lastRestartRequest===this.intent.restartRequest&&b.state==='running')){
    this.intent.recoveryRequired=true;
@@ -286,7 +321,10 @@ export class ManagedBridge{
    await this.save(isCurrent);
    if(!isCurrent())return null;
   }
-  const stopped=await readStopHandoff(this.directory,this.sid,b);
+  const finalBinding=(await readJsonCached(bindingFile)).value;
+  if(!isCurrent())return null;
+  const finalStop=(await readJsonCached(stopFile)).value;
+  const stopped=resolveHandoff(finalStop,finalBinding)??finalBinding;
   return isCurrent()?stopped:null;
  }
  async requestResume({restart=false,explicit=false,requestId=randomUUID(),signal,onMcpWait}={}){

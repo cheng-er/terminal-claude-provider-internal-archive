@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import test, {before, beforeEach, after} from 'node:test';
-import {fixture, options, reviewedHostOptions} from '../../deploy/test-support.mjs';
+import {copyTree, fixture, options, reviewedHostOptions} from '../../deploy/test-support.mjs';
 import * as engine from '../../deploy/engine.mjs';
 import {migrationApply, migrationPreview, migrationReviewHash} from '../../deploy/plugin-migration.mjs';
 import {cliStepFactory} from '../../deploy/plugin-migration-cli-steps.mjs';
@@ -38,7 +38,7 @@ before(async () => {
   const config = read(spec.config);
   config.agents.providers.other = {env:{apiToken:secret}};
   write(spec.config,config);
-  fs.cpSync(spec.source,spec.install,{recursive:true});
+  await copyTree(spec.source,spec.install);
   const preflight=await engine.preflight(spec,options);
   assert.equal(preflight.ok,true,JSON.stringify(preflight.blockers));
   const preview = await engine.preview(spec,options);
@@ -168,7 +168,7 @@ test('writer timeout leaves the live coordinator running without termination cal
     };`;
   const args=['--import','data:text/javascript;base64,'+Buffer.from(holdAfterLease).toString('base64'),
     path.join(spec.install,'coordinator.mjs'),'--terminal-chat-direct-mcp','--registry',spec.registry,'--url','ws://127.0.0.1:0'];
-  const child=spawn(process.execPath,args,{stdio:['ignore','ignore','inherit','ipc'],windowsHide:true});
+  const child=spawn(process.execPath,args,{env:{...process.env,TERMINAL_CHAT_IDLE_EXIT_MS:'60000'},stdio:['ignore','ignore','inherit','ipc'],windowsHide:true});
   const closed=once(child,'close');
   t.after(async()=>{if(child.connected)child.send('close');await closed;});
   assert.equal((await Promise.race([once(child,'message'),closed]))[0],'ready');

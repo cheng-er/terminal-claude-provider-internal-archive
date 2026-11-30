@@ -6,10 +6,19 @@ import {registerReadModel} from './diagnostic-outlet.ts';
 import {matchesActivationRegistry, readCurrentCommit} from './plugin-version-record.mjs';
 import {candidateVersionRpc, candidateVersionSchema, overviewRpc, overviewSchema, overviewStatus, TESTED_PASEO_VERSIONS} from '../shared/admin-contract.ts';
 
-function ordinary(file, {allowHardlink = false} = {}) {
+const RACY_CLEAN_NS = 100_000_000n;
+const claudeVersions = new Map();
+const nowNs = () => BigInt(Date.now()) * 1_000_000n;
+const sameBigStat = (cached, stat) => Boolean(cached && stat) && stat.ino !== 0n &&
+  cached.dev === stat.dev && cached.ino === stat.ino && cached.size === stat.size &&
+  cached.mtimeNs === stat.mtimeNs && cached.ctimeNs === stat.ctimeNs && cached.nlink === stat.nlink &&
+  cached.cachedAtNs - (stat.mtimeNs > stat.ctimeNs ? stat.mtimeNs : stat.ctimeNs) >= RACY_CLEAN_NS;
+
+function ordinary(file, {allowHardlink = false, bigint = false} = {}) {
   const resolved = path.resolve(file);
-  const stat = fs.lstatSync(resolved);
-  if (stat.isSymbolicLink() || !stat.isFile() || (!allowHardlink && stat.nlink !== 1)) throw new TypeError();
+  const stat = fs.lstatSync(resolved, bigint ? {bigint: true} : undefined);
+  const one = bigint ? 1n : 1;
+  if (stat.isSymbolicLink() || !stat.isFile() || (!allowHardlink && stat.nlink !== one)) throw new TypeError();
   if (fs.realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) throw new TypeError();
   return stat;
 }
@@ -26,11 +35,56 @@ function record(file) {
   }
 }
 
+function packageManifestChain(file) {
+  const chain = [];
+  let dir = path.dirname(file);
+  for (let depth = 0; depth < 5; depth++) {
+    const manifest = path.join(dir, 'package.json');
+    const st = fs.lstatSync(manifest, {bigint: true, throwIfNoEntry: false}) ?? null;
+    chain.push({
+      file: manifest,
+      stat: st ? {dev: st.dev, ino: st.ino, size: st.size, mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, nlink: st.nlink} : null,
+    });
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return chain;
+}
+
+function packageChainMatches(chain, cachedAtNs) {
+  for (const item of chain) {
+    const st = fs.lstatSync(item.file, {bigint: true, throwIfNoEntry: false}) ?? null;
+    if (!item.stat && !st) continue;
+    if (!item.stat || !st) return false;
+    if (!sameBigStat({...item.stat, cachedAtNs}, st)) return false;
+  }
+  return true;
+}
+
 function versionOf(file) {
   if (!file || !path.isAbsolute(file)) return null;
   try {
-    ordinary(file, {allowHardlink: true});
-    return readClaudeFileVersion(file) ?? readClaudePackageVersion(file);
+    const stat = ordinary(file, {allowHardlink: true, bigint: true});
+    const key = path.resolve(file).toLowerCase();
+    const cached = claudeVersions.get(key);
+    if (cached && sameBigStat(cached, stat) && (cached.fromFile || packageChainMatches(cached.pkgChain, cached.cachedAtNs))) {
+      return cached.version;
+    }
+    const fileVersion = readClaudeFileVersion(file);
+    const fromFile = fileVersion !== null;
+    const version = fromFile ? fileVersion : readClaudePackageVersion(file);
+    if (version !== null) {
+      const pkgChain = fromFile ? null : packageManifestChain(file);
+      if (claudeVersions.size > 256) claudeVersions.clear();
+      claudeVersions.set(key, {
+        dev: stat.dev, ino: stat.ino, size: stat.size, mtimeNs: stat.mtimeNs, ctimeNs: stat.ctimeNs, nlink: stat.nlink,
+        cachedAtNs: nowNs(), fromFile, pkgChain, version,
+      });
+    } else {
+      claudeVersions.delete(key);
+    }
+    return version;
   } catch {
     return null;
   }
@@ -404,12 +458,19 @@ export function readPaseoInstallVersion(root) {
   if (typeof root !== 'string' || !path.isAbsolute(root)) return null;
   const file = path.join(path.resolve(root), 'Paseo.exe');
   try {
-    const stat = ordinary(file);
+    const stat = ordinary(file, {bigint: true});
     const key = file.toLowerCase();
     const cached = installVersions.get(key);
-    if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs && cached.ctimeMs === stat.ctimeMs && cached.ino === stat.ino && cached.dev === stat.dev) return cached.version;
-    const version = executableVersion(file, stat);
-    installVersions.set(key, {size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, ino: stat.ino, dev: stat.dev, version});
+    if (cached && sameBigStat(cached, stat)) return cached.version;
+    const version = executableVersion(file, {ino: Number(stat.ino), dev: Number(stat.dev), size: Number(stat.size), nlink: Number(stat.nlink)});
+    if (version !== null) {
+      installVersions.set(key, {
+        size: stat.size, mtimeNs: stat.mtimeNs, ctimeNs: stat.ctimeNs, ino: stat.ino, dev: stat.dev, nlink: stat.nlink,
+        cachedAtNs: nowNs(), version,
+      });
+    } else {
+      installVersions.delete(key);
+    }
     return version;
   } catch {
     return null;

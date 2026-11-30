@@ -37,8 +37,64 @@ export function claudeLinkCheck(file){
   let other;try{other=fs.lstatSync(peer,{bigint:true});}catch(e){if(e.code==='ENOENT')fail('LINK_FORBIDDEN');throw e;}
   if(other.isSymbolicLink()||!other.isFile()||other.nlink!==2n||other.ino===0n||other.ino!==stat.ino||other.dev!==stat.dev)fail('LINK_FORBIDDEN');
 }
+const RACY_WINDOW_NS=100_000_000n;
+const fileDigestCache=new Map();
+const bridgeNodeCache=new Map();
+const reviewedCliCache=new Map();
+const nowNs=()=>BigInt(Date.now())*1_000_000n;
+const sameFileStat=(cached,stat)=>Boolean(cached)&&stat.ino!==0n&&cached.dev===stat.dev&&cached.ino===stat.ino&&cached.size===stat.size&&cached.mtimeNs===stat.mtimeNs&&cached.ctimeNs===stat.ctimeNs&&cached.nlink===stat.nlink&&cached.cachedAtNs-(stat.mtimeNs>stat.ctimeNs?stat.mtimeNs:stat.ctimeNs)>=RACY_WINDOW_NS;
+const sameExactStat=(a,b)=>Boolean(a&&b)&&a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs&&a.nlink===b.nlink;
+function singleLinkStat(file){
+  try{const stat=fs.lstatSync(file,{bigint:true});if(stat.isSymbolicLink()||stat.isFile()&&stat.nlink!==1n)fail('LINK_FORBIDDEN');return stat;}
+  catch(e){if(e.code==='ENOENT')return null;throw e;}
+}
+function fileDigests(file,needBlob=false,existingStat){
+  const key=canonicalPath(file);
+  for(let attempt=0;attempt<3;attempt++){
+    const stat=(attempt===0&&existingStat!==undefined)?existingStat:(noLinks(file),singleLinkStat(file));
+    if(!stat){
+      fileDigestCache.delete(key);
+      if(attempt>0)fail('FILE_CHANGED_DURING_READ');
+      return null;
+    }
+    if(!stat.isFile()){fileDigestCache.delete(key);fail('NON_REGULAR_FILE');}
+    if(attempt===0){
+      const cached=fileDigestCache.get(key);
+      if(sameFileStat(cached,stat)&&(!needBlob||cached.blob!==undefined))return cached;
+    }
+    let fd,opened,data,afterFd,afterVisible;
+    try{
+      fd=fs.openSync(file,'r');
+      opened=fs.fstatSync(fd,{bigint:true});
+      if(!opened.isFile()){fileDigestCache.delete(key);fail('NON_REGULAR_FILE');}
+      if(opened.nlink!==1n){fileDigestCache.delete(key);fail('LINK_FORBIDDEN');}
+      if(!sameExactStat(stat,opened)){
+        fileDigestCache.delete(key);
+        if(opened.dev!==stat.dev||opened.ino!==stat.ino)singleLinkStat(file);
+        continue;
+      }
+      data=fs.readFileSync(fd);
+      afterFd=fs.fstatSync(fd,{bigint:true});
+      afterVisible=singleLinkStat(file);
+    }finally{if(fd!==undefined)fs.closeSync(fd);}
+    if(afterFd.nlink!==1n){fileDigestCache.delete(key);fail('LINK_FORBIDDEN');}
+    if(!afterFd.isFile()){fileDigestCache.delete(key);fail('NON_REGULAR_FILE');}
+    if(!afterVisible){fileDigestCache.delete(key);continue;}
+    if(!afterVisible.isFile()){fileDigestCache.delete(key);fail('NON_REGULAR_FILE');}
+    if(sameExactStat(opened,afterFd)&&sameExactStat(opened,afterVisible)){
+      const entry={dev:afterFd.dev,ino:afterFd.ino,size:afterFd.size,mtimeNs:afterFd.mtimeNs,ctimeNs:afterFd.ctimeNs,nlink:afterFd.nlink,cachedAtNs:nowNs(),sha256:sha(data),blob:needBlob?createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex'):undefined};
+      if(fileDigestCache.size>8192)fileDigestCache.clear();
+      fileDigestCache.set(key,entry);
+      return entry;
+    }
+    fileDigestCache.delete(key);
+  }
+  fileDigestCache.delete(key);
+  fail('FILE_CHANGED_DURING_READ');
+}
 export function visitTree(root,visit,{checkEntry=noLinks,retiredDirectory=()=>false}={}){
   noLinks(root);
+  const fastLink=checkEntry===noLinks;
   function walk(dir){
     let entries;
     try{entries=fs.readdirSync(dir,{withFileTypes:true});}
@@ -49,9 +105,9 @@ export function visitTree(root,visit,{checkEntry=noLinks,retiredDirectory=()=>fa
     }
     for(const entry of entries.sort((a,b)=>a.name.localeCompare(b.name))){
       const file=path.join(dir,entry.name);
-      checkEntry(file,entry);
+      const stat=fastLink?singleLinkStat(file):(checkEntry(file,entry),undefined);
       if(entry.isDirectory())walk(file);
-      else if(entry.isFile())visit(file,path.relative(root,file).split(path.sep).join('/'));
+      else if(entry.isFile())visit(file,path.relative(root,file).split(path.sep).join('/'),stat);
       else fail('NON_REGULAR_FILE');
     }
   }
@@ -59,7 +115,7 @@ export function visitTree(root,visit,{checkEntry=noLinks,retiredDirectory=()=>fa
 }
 export function tree(root){
   const result={};
-  visitTree(root,(file,name)=>{result[name]=hash(bytes(file));});
+  visitTree(root,(file,name,stat)=>{result[name]=fileDigests(file,false,stat).sha256;});
   return result;
 }
 function registryTree(s){const t=tree(s.registry);delete t['coordinator.lock'];delete t['stop-request.json'];return t;}
@@ -97,35 +153,96 @@ export function validate(s,o={}){
   if(process.env.PASEO_TERMINAL_ID||process.env.TERMINAL_CHAT_MANAGED_SESSION)fail('EXTERNAL_POWERSHELL_REQUIRED');
   return s;
 }
-function atomic(file,data,expected=hash(bytes(file))){
-  noLinks(file);if(hash(bytes(file))!==expected)fail('STALE_WRITE');
-  if(data===null){if(fs.existsSync(file))fs.unlinkSync(file);}else{
-    fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.d1-'+randomUUID();
-    try{fs.writeFileSync(tmp,data,{flag:'wx'});if(hash(bytes(file))!==expected)fail('STALE_WRITE');fs.renameSync(tmp,file);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
+function atomic(file,data,expected){
+  noLinks(file);
+  const initialStat=singleLinkStat(file);
+  let current=null,want=expected;
+  if(expected===null){
+    if(initialStat!==null)fail('STALE_WRITE');
+  }else{
+    current=initialStat===null?null:bytes(file);
+    const currentHash=hash(current);
+    want=expected===undefined?currentHash:expected;
+    if(currentHash!==want)fail('STALE_WRITE');
   }
-  if(hash(bytes(file))!==hash(data))fail('READBACK_FAILED');
+  if(data===null){if(current!==null)fs.unlinkSync(file);}else{
+    const dir=path.dirname(file),tmp=file+'.d1-'+randomUUID();
+    let renamed=false;
+    try{
+      try{fs.writeFileSync(tmp,data,{flag:'wx'});}
+      catch(error){if(error.code!=='ENOENT')throw error;fs.mkdirSync(dir,{recursive:true});noLinks(dir);fs.writeFileSync(tmp,data,{flag:'wx'});}
+      noLinks(file);
+      if(want===null?singleLinkStat(file)!==null:hash(bytes(file))!==want)fail('STALE_WRITE');
+      fs.renameSync(tmp,file);
+      renamed=true;
+    }finally{if(!renamed&&fs.existsSync(tmp))fs.unlinkSync(tmp);}
+  }
+  noLinks(file);
+  if(data===null){
+    if(singleLinkStat(file)!==null)fail('READBACK_FAILED');
+  }else{
+    const back=bytes(file);
+    if(!back||!back.equals(data))fail('READBACK_FAILED');
+  }
 }
 function record(s,name,value){fs.mkdirSync(s.evidence,{recursive:true});atomic(path.join(s.evidence,name+'.json'),encode(value));return value;}
 function readRecord(s,name){const b=bytes(path.join(s.evidence,name+'.json'));if(!b)fail('MISSING_'+name.toUpperCase());return json(b);}
-function store(s,b){if(b===null)return null;const h=hash(b),file=path.join(s.backup,'objects',h+'.bin');if(!fs.existsSync(file))atomic(file,b,null);else if(hash(bytes(file))!==h)fail('BACKUP_CORRUPT');return h;}
-function load(s,h){if(h===null)return null;const b=bytes(path.join(s.backup,'objects',h+'.bin'));if(hash(b)!==h)fail('BACKUP_CORRUPT');return b;}
+function store(s,b,preHash){
+  if(b===null)return null;
+  const h=preHash??hash(b),dir=path.join(s.backup,'objects'),file=path.join(dir,h+'.bin');
+  noLinks(file);
+  const stat=singleLinkStat(file);
+  if(!stat)atomic(file,b,null);
+  else if(fileDigests(file,false,stat).sha256!==h)fail('BACKUP_CORRUPT');
+  return h;
+}
+function load(s,h){if(h===null)return null;const file=path.join(s.backup,'objects',h+'.bin');noLinks(file);const b=bytes(file);if(hash(b)!==h)fail('BACKUP_CORRUPT');return b;}
+function verifyBackupObject(s,h){
+  if(h===null)return;
+  const file=path.join(s.backup,'objects',h+'.bin');
+  noLinks(file);
+  const stat=singleLinkStat(file);
+  if(!stat||!stat.isFile()||fileDigests(file,false,stat).sha256!==h)fail('BACKUP_CORRUPT');
+}
 export function checkLegacyCandidate(s,o={}){
   if(!o.rehearsal&&!fs.statSync(path.join(s.source,'provider/index.server.ts'),{throwIfNoEntry:false})?.isFile())fail('LEGACY_APPLY_PLUGIN_CANDIDATE');
 }
 export function checkBridgeNode(s){
+  noLinks(s.nodePath);
+  const stat=singleLinkStat(s.nodePath);
+  if(!stat)return false;
+  if(!stat.isFile())fail('NON_REGULAR_FILE');
+  const real=canonicalPath(fs.realpathSync.native(s.nodePath));
+  const key=canonicalPath(s.nodePath)+'|'+real;
+  const cached=bridgeNodeCache.get(key);
+  if(sameFileStat(cached,stat))return true;
   const result=childProcess.spawnSync(s.nodePath,['--version'],{encoding:'utf8',windowsHide:true,timeout:10000});
   const version=/^v(\d+)\.(\d+)\.\d+$/.exec(result.stdout?.trim());
-  if(result.status!==0||!version)return false;
-  const major=Number(version[1]),minor=Number(version[2]);
-  return major===22&&minor>=18||major===23&&minor>=6||major>=24;
+  const ok=Boolean(result.status===0&&version&&((Number(version[1])===22&&Number(version[2])>=18)||(Number(version[1])===23&&Number(version[2])>=6)||Number(version[1])>=24));
+  noLinks(s.nodePath);
+  const after=singleLinkStat(s.nodePath);
+  if(!after||!after.isFile()||!sameExactStat(stat,after))fail('BRIDGE_NODE_CHANGED');
+  const afterReal=canonicalPath(fs.realpathSync.native(s.nodePath));
+  if(afterReal!==real)fail('BRIDGE_NODE_CHANGED');
+  if(ok){
+    if(bridgeNodeCache.size>64)bridgeNodeCache.clear();
+    bridgeNodeCache.set(key,{dev:after.dev,ino:after.ino,size:after.size,mtimeNs:after.mtimeNs,ctimeNs:after.ctimeNs,nlink:after.nlink,cachedAtNs:nowNs()});
+  }
+  return ok;
 }
 const hostParams=(s,o={})=>({paseoInstallRoot:s.paseoInstallRoot,rehearsalRoot:o.rehearsal?s.rehearsalRoot:undefined});
 const hostOptions=(o={})=>({...(o.registryDir?{registryDir:o.registryDir}:{}),...(o.readIdentity?{readIdentity:o.readIdentity}:{})});
 export function sourceCheck(s,o={}){
   const manifest=json(bytes(path.join(import.meta.dirname,'candidate-manifest.json'))),expected=manifest.files;
   if(manifest.base!==BASE||!expected||typeof expected!=='object'||Array.isArray(expected)||Object.keys(expected).length!==CANDIDATE_FILE_COUNT)fail('CANDIDATE_MANIFEST');
-  const actual=tree(s.source);if(!equal(Object.keys(actual).sort(),Object.keys(expected).sort()))fail('CANDIDATE_FILES');
-  for(const [name,blob]of Object.entries(expected)){const b=bytes(path.join(s.source,name));if(createHash('sha1').update(Buffer.from('blob '+b.length+'\0')).update(b).digest('hex')!==blob)fail('CANDIDATE_HASH');}
+  const actual={},blobs={};
+  visitTree(s.source,(file,name,stat)=>{
+    const d=fileDigests(file,true,stat);
+    actual[name]=d.sha256;
+    blobs[name]=d.blob;
+  });
+  if(!equal(Object.keys(actual).sort(),Object.keys(expected).sort()))fail('CANDIDATE_FILES');
+  for(const [name,blob]of Object.entries(expected)){if(blobs[name]!==blob)fail('CANDIDATE_HASH');}
   const opts=hostOptions(o);
   const v=json(bytes(path.join(s.source,'vendor/VERSION.json')));
   const vendorVersion=typeof v.paseoVersion==='string'&&v.paseoVersion?v.paseoVersion:v.version;
@@ -141,29 +258,77 @@ export function reviewedCliFor(s,o={}){
 export function assertReviewedCli(cli,s,o={}){
   if(!equal(cli,reviewedCliFor(s,o)))fail('CLI_PIN_REVIEW_CHANGED');
 }
-export function cliCheck(s,o={}){
-  const {version,entry}=resolveReviewedHost(hostParams(s,o),hostOptions(o));
-  const cli=json(bytes(s.reviewedCli)),p=cli.admissionPin;
+function readReviewedCliCached(file){
+  const key=canonicalPath(file);
+  for(let attempt=0;attempt<3;attempt++){
+    noLinks(file);
+    const stat=singleLinkStat(file);
+    if(!stat){
+      reviewedCliCache.delete(key);
+      if(attempt>0)fail('FILE_CHANGED_DURING_READ');
+      return {cli:{},fp:null};
+    }
+    if(!stat.isFile()){reviewedCliCache.delete(key);fail('NON_REGULAR_FILE');}
+    if(attempt===0){
+      const cached=reviewedCliCache.get(key);
+      if(sameFileStat(cached,stat))return {cli:cached.cli,fp:cached.fp};
+    }
+    let fd,opened,data,afterFd,afterVisible;
+    try{
+      fd=fs.openSync(file,'r');
+      opened=fs.fstatSync(fd,{bigint:true});
+      if(!opened.isFile()){reviewedCliCache.delete(key);fail('NON_REGULAR_FILE');}
+      if(opened.nlink!==1n){reviewedCliCache.delete(key);fail('LINK_FORBIDDEN');}
+      if(!sameExactStat(stat,opened)){
+        reviewedCliCache.delete(key);
+        if(opened.dev!==stat.dev||opened.ino!==stat.ino)singleLinkStat(file);
+        continue;
+      }
+      data=fs.readFileSync(fd);
+      afterFd=fs.fstatSync(fd,{bigint:true});
+      afterVisible=singleLinkStat(file);
+    }finally{if(fd!==undefined)fs.closeSync(fd);}
+    if(afterFd.nlink!==1n){reviewedCliCache.delete(key);fail('LINK_FORBIDDEN');}
+    if(!afterFd.isFile()){reviewedCliCache.delete(key);fail('NON_REGULAR_FILE');}
+    if(!afterVisible){reviewedCliCache.delete(key);continue;}
+    if(!afterVisible.isFile()){reviewedCliCache.delete(key);fail('NON_REGULAR_FILE');}
+    if(sameExactStat(opened,afterFd)&&sameExactStat(opened,afterVisible)){
+      const parsed=json(data),fp=fingerprint(parsed);
+      if(reviewedCliCache.size>256)reviewedCliCache.clear();
+      reviewedCliCache.set(key,{dev:afterFd.dev,ino:afterFd.ino,size:afterFd.size,mtimeNs:afterFd.mtimeNs,ctimeNs:afterFd.ctimeNs,nlink:afterFd.nlink,cachedAtNs:nowNs(),cli:parsed,fp});
+      return {cli:parsed,fp};
+    }
+    reviewedCliCache.delete(key);
+  }
+  reviewedCliCache.delete(key);
+  fail('FILE_CHANGED_DURING_READ');
+}
+export function cliCheck(s,o={},preResolved=null,{readOnly=false}={}){
+  const {version,entry}=preResolved??resolveReviewedHost(hostParams(s,o),{...hostOptions(o),readOnly});
+  const {cli,fp}=readReviewedCliCached(s.reviewedCli),p=cli.admissionPin;
   if(p?.version!==1||p.program!==cli.program||!equal(p.prefixArgs,cli.args)||p.cliVersion!==version||p.files?.length!==3)fail('CLI_PIN_INVALID');
-  for(const [name,file]of Object.entries({observer:'native-cli-admission.mjs',runGuard:'native-run-guard.mjs',lease:'terminal-lease.mjs'}))if(hash(bytes(path.join(s.source,file)))!==(name==='observer'?p.observerSha256:p.adapterSha256?.[name]))fail('CLI_PIN_LOCAL_CHANGED');
+  for(const [name,file]of Object.entries({observer:'native-cli-admission.mjs',runGuard:'native-run-guard.mjs',lease:'terminal-lease.mjs'})){
+    const digest=fileDigests(path.join(s.source,file))?.sha256??null;
+    if(digest!==(name==='observer'?p.observerSha256:p.adapterSha256?.[name]))fail('CLI_PIN_LOCAL_CHANGED');
+  }
   if(!equal(cli,entry.cli))fail('CLI_PIN_REVIEW_CHANGED');
   const runner=path.join(s.paseoInstallRoot,'resources','app.asar.unpacked','dist','daemon','node-entrypoint-runner.js');
   noLinks(runner);
   const pinned=p.files.find(file=>canonicalPath(file.path)===canonicalPath(runner));
-  if(!pinned||hash(bytes(runner))!==pinned.sha256)fail('CLI_PIN_FILE_CHANGED');
-  return cli;
+  if(!pinned||(fileDigests(runner)?.sha256??null)!==pinned.sha256)fail('CLI_PIN_FILE_CHANGED');
+  return readOnly?{cli,fp}:structuredClone(cli);
 }
-function maintenanceIdentity(s,o={},recovery=false,expected=null,{codeWrite=false}={}){
+function maintenanceIdentity(s,o={},recovery=false,expected=null,{codeWrite=false,knownRecoveryCode=undefined}={}){
   let candidate=s;
   if(recovery){
-    const t=transaction(s);
-    if(t.recoveryCode){
+    const rc=knownRecoveryCode===undefined?transaction(s).recoveryCode:knownRecoveryCode;
+    if(rc){
       const tool=path.join(s.evidence,'recovery-code','tool');
-      if(canonicalPath(import.meta.dirname)!==canonicalPath(path.join(tool,'deploy'))||!equal(t.recoveryCode,plannedRecoveryCode(s)))fail('RECOVERY_CODE_RUNTIME');
+      if(canonicalPath(import.meta.dirname)!==canonicalPath(path.join(tool,'deploy'))||!equal(rc,plannedRecoveryCode(s)))fail('RECOVERY_CODE_RUNTIME');
       candidate={...s,source:path.join(tool,'stage','terminal-chat')};
     }
   }
-  const opts=hostOptions(o);
+  const opts={...hostOptions(o),readOnly:true};
   let resolved;
   try{resolved=resolveReviewedHost(hostParams(candidate,o),opts);}
   catch(error){
@@ -175,7 +340,9 @@ function maintenanceIdentity(s,o={},recovery=false,expected=null,{codeWrite=fals
   }
   const host={version:resolved.version,exe:resolved.entry.installIdentity.paseoExe.sha256,asar:resolved.entry.installIdentity.appAsar.sha256};
   if(expected&&!equal(host,expected.host))fail('REVIEWED_HOST_CHANGED');
-  const source=codeWrite?null:fingerprint(sourceCheck(candidate,o)),cli=fingerprint(cliCheck(candidate,o));
+  const source=codeWrite?null:fingerprint(sourceCheck(candidate,o));
+  const checkedCli=cliCheck(candidate,o,resolved,{readOnly:true});
+  const cli=checkedCli.fp??fingerprint(checkedCli.cli);
   if(expected&&!codeWrite&&source!==expected.source)fail('REVIEWED_SOURCE_CHANGED');
   if(expected&&cli!==expected.cli)fail('REVIEWED_CLI_CHANGED');
   return {host,source,cli};
@@ -250,7 +417,7 @@ async function withLegacyMaintenance(s,o,run,recovery=false,expected=null){
   try{
     guard();
     if(recovered)record(s,'migration-lock-recovery',recovered);
-    const guardCodeWrite=()=>maintenanceIdentity(s,o,recovery,initial,{codeWrite:true});
+    const guardCodeWrite=(knownRecoveryCode)=>maintenanceIdentity(s,o,recovery,initial,{codeWrite:true,knownRecoveryCode});
     return await run(guard,initial,guardCodeWrite);
   }finally{
     releaseFileLock(file,owner);
@@ -630,7 +797,12 @@ function plannedRecoveryCode(s){
   return {file,sha256:sha(data)};
 }
 export function desiredProvider(s,r){return {command:[s.nodePath,path.join(s.install,'bridge.mjs')],env:{TERMINAL_CHAT_RUNTIME:path.join(s.registry,'terminal-chat-runtime.json'),TERMINAL_CHAT_REGISTRY:s.registry,TERMINAL_CHAT_DAEMON_URL:r.url,TERMINAL_CHAT_PASEO_CONFIG:s.config,TERMINAL_CHAT_LOG_DIR:s.registry}};}
-function saveTx(s,t){record(s,'transaction',t);}
+function saveTx(s,t,{compact=false}={}){
+  const file=path.join(s.evidence,'transaction.json');
+  const data=compact?Buffer.from(JSON.stringify(t)+'\n'):encode(t);
+  fs.mkdirSync(s.evidence,{recursive:true});
+  atomic(file,data);
+}
 function lockOptions(s,t,beforeAcquire=()=>{}){return {transactionId:t.transactionId,onAcquire:owner=>{beforeAcquire();t.locks??=[];t.locks.push({...owner,state:'prepared'});saveTx(s,t);},onRelease:owner=>{const row=t.locks.find(x=>x.tokenSha256===owner.tokenSha256);row.state='released';saveTx(s,t);}};}
 function lockRecoveryRefused(){
   throw Object.assign(Error('LOCK_RECOVERY_REFUSED'),{code:'LOCK_RECOVERY_REFUSED',next:'保留 lock 和 transaction.json；按 PID/CreationDate/命令行核对所有权。活进程通过正常产品退出或 stop-request 收拢；身份不全交主会话审查，勿手删锁或按超时推定。'});
@@ -649,11 +821,13 @@ export async function recoverToolLock(s,o={},checkIdentity=()=>{}){
   record(s,'lock-recovery',{ok:true,transactionId:t.transactionId,pid:row.pid,createdAt:row.createdAt,commandSha256:row.commandSha256,reason:expected.recoveryReason});return true;
 }
 export function stopBudgetMs(s){const budget=s.stopTimeoutMs??120000;if(!Number.isSafeInteger(budget)||budget<120000)fail('STOP_TIMEOUT_INVALID');return budget;}
-async function writeOp(s,t,label,file,after,assertOwner,expected=hash(bytes(file))){
+async function writeOp(s,t,label,file,after,assertOwner,expected=hash(bytes(file)),{afterHash=undefined,compactTx=false}={}){
   if(assertOwner&&!(await assertOwner()))fail('LEASE_LOST');
-  const before=bytes(file);if(hash(before)!==expected)fail('STALE_WRITE');
-  const op={label,file,before:store(s,before),after:store(s,after),status:'prepared'};t.ops.push(op);saveTx(s,t);
-  atomic(file,after,op.before);op.status='applied';saveTx(s,t);
+  noLinks(file);
+  const before=expected===null?(singleLinkStat(file)===null?null:bytes(file)):bytes(file);
+  if(hash(before)!==expected)fail('STALE_WRITE');
+  const op={label,file,before:store(s,before,expected??undefined),after:store(s,after,afterHash),status:'prepared'};t.ops.push(op);saveTx(s,t,{compact:compactTx});
+  atomic(file,after,op.before);op.status='applied';saveTx(s,t,{compact:compactTx});
   // Test-only observation boundary; the command-line entry has no injection flag.
   if(t.afterWrite)await t.afterWrite(op);
   return op;
@@ -790,10 +964,13 @@ async function applyHeld(s,o,maintenanceGuard,guardCodeWrite){
       if(!equal(before,p.inputs.install))fail('STALE_INSTALL');
       if(!equal(tree(s.source),approved))fail('STALE_SOURCE');
       // The approved pre-install tree also determines which retired files to remove.
+      const codeWork=[];
       for(const name of new Set([...Object.keys(p.inputs.install),...Object.keys(approved)])){
         const previous=Object.hasOwn(before,name)?before[name]:null;
         const target=Object.hasOwn(approved,name)?approved[name]:null;
-        if(previous===target)continue;
+        if(previous!==target)codeWork.push({name,previous,target});
+      }
+      for(const {name,previous,target} of codeWork){
         await guard(guardCodeWrite);
         let data=null;
         if(target!==null){
@@ -803,8 +980,9 @@ async function applyHeld(s,o,maintenanceGuard,guardCodeWrite){
           if(data===null)fail('CANDIDATE_FILES');
           if(hash(data)!==target)fail('CANDIDATE_HASH');
         }
-        await writeOp(s,t,'code',path.join(s.install,name),data,owner,previous);
+        await writeOp(s,t,'code',path.join(s.install,name),data,owner,previous,{afterHash:target,compactTx:true});
       }
+      saveTx(s,t);
       if(!equal(tree(s.install),approved))fail('CODE_READBACK_FAILED');
       await guard();
       const cli=cliCheck(s,o),newRuntime={...runtime,registry:s.registry,claudePath:s.claudePath,claudeMinVersion:s.claudeMinVersion,paseoInstallRoot:s.paseoInstallRoot,paseoCli:cli,nativeMcpPrivateRoot:s.privateRoot};
@@ -882,16 +1060,22 @@ function reverseOps(s,t,{start=0,settingsRecovery,strictBytes=false}={}){
   const virtual=new Map,changes=[];
   if(settingsRecovery)virtual.set(s.settings,settingsRecovery.current);
   for(let i=t.ops.length-1;i>=start;i--){const op=t.ops[i];if(op.status==='undone')continue;
-    const current=virtual.has(op.file)?virtual.get(op.file):bytes(op.file),before=load(s,op.before),after=load(s,op.after);let restored;
+    const isCode=op.label==='code';
+    const current=virtual.has(op.file)?virtual.get(op.file):bytes(op.file);
+    const currentHash=hash(current);
+    const before=load(s,op.before);
+    let after;
+    if(isCode){verifyBackupObject(s,op.after);}else{after=load(s,op.after);}
+    let restored;
     if(op.label==='config'){
       const b=json(before),a=json(after),c=json(current);
       for(const get of [v=>v.agents?.providers?.['terminal-claude'],v=>v.plugins?.['terminal-claude-provider']])if(!equal(get(c),get(a))&&!equal(get(c),get(b)))fail('OWNED_VALUE_EDITED');
     }
     const recoverSettings=settingsRecovery&&op.file===s.settings;
-    if(strictBytes&&hash(current)!==op.before&&hash(current)!==op.after)fail('OWNED_FILE_EDITED');
+    if(strictBytes&&currentHash!==op.before&&currentHash!==op.after)fail('OWNED_FILE_EDITED');
     if(recoverSettings&&op.before===op.after)restored=current;
-    else if(hash(current)===op.before)restored=current;
-    else if(hash(current)===op.after)restored=before;
+    else if(currentHash===op.before)restored=current;
+    else if(currentHash===op.after)restored=before;
     else if(['config','final-hooks','suspend-hooks','rollback-suspend-hooks','renew-suspend-hooks','renew-restore-hooks'].includes(op.label)){
       let currentJson=null;
       try{currentJson=json(current);}catch{if(op.label==='config')fail('OWNED_FILE_EDITED');}
@@ -910,7 +1094,7 @@ function reverseOps(s,t,{start=0,settingsRecovery,strictBytes=false}={}){
         }
       }
     }else fail('OWNED_FILE_EDITED');
-    virtual.set(op.file,restored);changes.push({index:i,file:op.file,before:hash(current),after:hash(restored),bytes:restored});
+    virtual.set(op.file,restored);changes.push({index:i,file:op.file,before:currentHash,after:hash(restored),bytes:restored});
   }return changes;
 }
 function rollbackManualRequired(t){
@@ -1156,8 +1340,11 @@ async function rollbackHeld(s,o,maintenanceGuard,identity,guardCodeWrite){
     inspectRollbackProgress(s,t,verified,verifiedLaunchEvidence);
     const settingsChanges=changes.filter(c=>c.file===s.settings);
     maintenanceGuard();
-    for(const c of changes.filter(c=>c.file!==s.settings)){
-      if(t.ops[c.index].label==='code')guardCodeWrite();
+    const nonSettings=changes.filter(c=>c.file!==s.settings);
+    const knownRc=t.recoveryCode??null;
+    for(const c of nonSettings){
+      const isCode=t.ops[c.index].label==='code';
+      if(isCode)guardCodeWrite(knownRc);
       else maintenanceGuard();
       if(!await owner())fail('LEASE_LOST');
       const name=registryName(s,c.file);
@@ -1168,7 +1355,8 @@ async function rollbackHeld(s,o,maintenanceGuard,identity,guardCodeWrite){
       atomic(c.file,c.bytes,c.before);
       if(name!==null)setRegistryHash(t.rollbackState,name,c.after);
       delete t.rollbackUndo;
-      t.ops[c.index].status='undone';saveTx(s,t);
+      t.ops[c.index].status='undone';
+      saveTx(s,t,{compact:isCode});
     }
     if(!await owner())fail('ROLLBACK_LEASE_LOST');
     assertStopped();
