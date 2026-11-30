@@ -12,6 +12,8 @@ const CLEAR_LIMIT_NOTICE='输入框里还留着这条消息，下一条消息发
 export class Activity{
  constructor({queue,result,fail,emit,log=()=>{},now=Date.now,pause=ms=>new Promise(r=>setTimeout(r,ms)),windowMs=600,maxMs=21600000,pollMs=1000,fallbackMs=30000,formal=false,lifecycle=()=>{},stopTimeoutMs=10000}){Object.assign(this,{queue,result,fail,emit,log,now,pause,windowMs,maxMs,pollMs,fallbackMs,formal,lifecycle,stopTimeoutMs});this.active=null;this.external=null;this.closed=false;this.pendingIds=new Set();this.transferred=new Set();this.clearController=null;this.clearing=false;this.stopTarget=null;}
  submissionEpoch=0;
+ recordScopes=new Map();
+ project(work){try{work();}catch(error){this.log('activity-projection-error',{error:String(error)});}}
  pending(id){return this.pendingIds.has(id)||this.recoveredIds?.has(id);}
  trackRecoveredDelivery(){
   this.recoveredIds=new Set(this.queue.state.entries.filter(e=>['queued','writing','verifying'].includes(e.state)).map(e=>e.id));
@@ -19,11 +21,11 @@ export class Activity{
  transferredId(id){return this.transferred.has(id);}
  releasedId(id){return !!this.released?.entries.includes(id);}
  open(id,entries,turnId){
-  if(this.released){const released=this.released;this.released=null;this.queue.closeCards?.(released.entries);}
+  if(this.released){const released=this.released;this.released=null;this.project(()=>this.queue.closeCards?.(released.entries));}
   clearTimeout(this.cancelTimer);this.cancelTimer=null;
   const stopping=this.stopConfirmation;
   if(stopping&&stopping.target===(this.active??this.external))stopping.resolve();
-  if(this.active)this.finish('cancelled','前台轮次已被替换');
+  if(this.active)this.project(()=>this.finish('cancelled','前台轮次已被替换'));
   this.endExternal('前台对话接续');
   const transfer=[...this.pendingIds];this.pendingIds.clear();
   if(!this.clearing)this.queue.resumeQueue?.();
@@ -33,9 +35,9 @@ export class Activity{
   if(transfer.length){
    const owner=(entries??[]).at(-1)?.id;
    this.transferred=new Set(transfer);
-   try{this.queue.transfer?.(transfer,owner);}finally{this.transferred.clear();}
+   try{this.project(()=>this.queue.transfer?.(transfer,owner));}finally{this.transferred.clear();}
   }
-  for(const e of all)this.queue.card?.(e);
+  for(const e of all)this.project(()=>this.queue.card?.(e));
   this.kick();this.checkDelivery();
  }
  canSteer(expectedTurnId){return !this.closed&&!this.finishing&&!this.cancelling&&!this.cancelTimer&&!this.stopOperation&&!this.stopConfirmation&&!this.clearing&&!!this.active&&typeof expectedTurnId==='string'&&expectedTurnId.length>0&&this.active.turnId===expectedTurnId;}
@@ -44,11 +46,11 @@ export class Activity{
   const added=[];
   for(const e of entries??[])if(!this.active.entries.includes(e.id)){this.active.entries.push(e.id);added.push(e);}
   this.active.idleSince=null;this.active.noPromptSince=null;this.active.lastRecordAt=this.now();
-  for(const e of added)this.queue.card?.(e);
+  for(const e of added)this.project(()=>this.queue.card?.(e));
   this.kick();this.checkDelivery();
   return true;
  }
- finish(stopReason='end_turn',reason='',{resume=true}={}){const a=this.active;if(!a||this.finishing)return;this.finishing=true;try{this.queue.closeCards?.(a.entries);this.active=null;this.pendingIds.clear();this.transferred.clear();if(resume&&!this.clearing)this.queue.resumeQueue?.();if(reason)this.emit(noticeUpdate('info',reason));this.result(a.id,stopReason);this.log('foreground-finished',{id:a.id,stopReason,reason});}finally{this.finishing=false;}}
+ finish(stopReason='end_turn',reason='',{resume=true}={}){const a=this.active;if(!a||this.finishing)return;this.finishing=true;try{this.project(()=>this.queue.closeCards?.(a.entries));this.active=null;this.pendingIds.clear();this.transferred.clear();if(resume&&!this.clearing)this.queue.resumeQueue?.();if(reason)this.emit(noticeUpdate('info',reason));this.result(a.id,stopReason);this.log('foreground-finished',{id:a.id,stopReason,reason});}finally{this.finishing=false;}}
  checkDelivery(){
   for(const id of this.recoveredIds??[]){
    const entry=this.queue.findEntry(id);
@@ -343,17 +345,38 @@ export class Activity{
   }
  }
  startExternal(value){this.external=value;this.lifecycle({turnId:value.id,state:'started'});}
+ submissionFor(target){
+  if(!target?.entries)return target?.submission;
+  const entry=this.queue.state.entries.findLast(e=>target.entries.includes(e.id)&&e.state==='delivered');
+  if(entry&&target.receiptEntry!==entry){
+   target.receiptEntry=entry;
+   if(target.submission?.hook&&!target.submission.entry)target.submission.entry=entry;
+   else{
+    target.previousHookTurnId=target.hookTurnId;
+    target.hookTurnId=undefined;
+    target.submission={entry,previous:!!target.submission};
+   }
+  }
+  return target.submission;
+ }
  terminalHookScope(){
-  const target=this.active??this.external;
-  return {epoch:this.submissionEpoch,target,turnId:target?.hookTurnId,released:this.released};
+  const target=this.active??this.external,submission=this.submissionFor(target);
+  return {epoch:this.submissionEpoch,target,submission,turnId:target?.hookTurnId,released:this.released};
  }
  hook(event,scope){
   const name=event.hook_event_name;
+  if(event.agent_id||event.agent_type)return;
   if(name==='UserPromptSubmit'){
    const current=this.active??this.external;
    this.submissionEpoch++;
-   if(current)current.hookTurnId=event.turn_id;
-   else this.startExternal({id:'work-'+(event.turn_id??randomUUID()),hookTurnId:event.turn_id,start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()});
+   if(current){
+    const previous=this.submissionFor(current);
+    const following=current.entries&&previous?.entry&&current.entries.indexOf(previous.entry.id)<current.entries.length-1;
+    current.previousHookTurnId=current.hookTurnId;
+    current.hookTurnId=event.turn_id;
+    current.submission=previous?.entry&&!previous.hook&&!following?previous:{previous:!!previous};
+    current.submission.hook=event;
+   }else this.startExternal({id:'work-'+(event.turn_id??randomUUID()),hookTurnId:event.turn_id,submission:{hook:event},start:this.now(),last:0,busySeen:false,lastRecordAt:this.now()});
    if(this.active)this.active.pendingTerminalHook=null;
    this.kick();
    return;
@@ -371,7 +394,10 @@ export class Activity{
   }
   const current=this.active??this.external;
   const sameTarget=scope.target===current||!scope.target&&!this.active&&current?.autonomous;
-  if(scope.epoch!==this.submissionEpoch||!sameTarget||event.turn_id&&scope.turnId&&event.turn_id!==scope.turnId)return;
+  const submission=this.submissionFor(current);
+  if(scope.epoch!==this.submissionEpoch||!sameTarget||
+     submission!==scope.submission&&(scope.submission||submission?.previous)||
+     event.turn_id&&(scope.turnId?event.turn_id!==scope.turnId:event.turn_id===current?.previousHookTurnId))return;
   if(this.formal&&this.active&&!this.active.hookTurnId&&!this.hasSubmittedEntry(this.active))return;
   const activeEntries=this.active?this.queue.state.entries.filter(entry=>this.active.entries.includes(entry.id)):[];
   const activePending=activeEntries.some(entry=>['queued','writing','verifying'].includes(entry.state));
@@ -389,7 +415,7 @@ export class Activity{
   if(confirmation&&confirmation.target===current)confirmation.resolve();
  }
  recordText(content){return typeof content==='string'?content:Array.isArray(content)?content.filter(b=>b?.type==='text').map(b=>b.text??'').join(''):'';}
- record(r,{replay=false}={}){if(r.type==='queue-operation')return;const at=this.now();this.lastRecordAt=at;if(this.active)this.active.lastRecordAt=at;if(this.external)this.external.lastRecordAt=at;
+ record(r,{replay=false}={}){if(r.type==='queue-operation'||r.isSidechain||r.agent_id||r.agent_type)return;const at=this.now();this.lastRecordAt=at;if(this.active)this.active.lastRecordAt=at;if(this.external)this.external.lastRecordAt=at;
   if(replay&&this.formal){this.replayRecord(r);return;}
   // A delivered task notification is evidence of a real autonomous wake-up.
   // ACP has no unsolicited turn-start: show work through the existing external
@@ -398,8 +424,28 @@ export class Activity{
   if(this.external?.autonomous&&r.type==='assistant'&&r.message?.stop_reason==='end_turn')this.endExternal('完成');
   const command=localCommand(r),entryId=this.queue.state.recordMap?.[r.uuid];if(command&&this.active?.entries.includes(entryId))this.active.localCommand={entryId,sessionId:r.sessionId};
   if(localStdout(r)!==null&&this.active?.localCommand?.sessionId===r.sessionId&&this.queue.state.entries.some(e=>e.id===this.active.localCommand.entryId&&e.state==='delivered'))this.finish('end_turn');
-  if(r.type==='user'&&/^\[Request interrupted/.test(this.recordText(r.message?.content??r.content))){if(!(this.formal&&this.active&&!this.active.hookTurnId&&!this.hasSubmittedEntry(this.active)))this.finish(this.formal?'cancelled':'end_turn','终端本轮已中断');this.endExternal('已中断');this.stopConfirmation?.resolve();}}
- endExternal(label){if(!this.external)return;const a=this.external;this.externalCard(label);this.external=null;const state=label==='完成'?'completed':label==='已中断'?'canceled':'failed';this.lifecycle({turnId:a.id,state,...(state==='failed'?{error:{message:label}}:{})});}
+  const current=this.active??this.external,submission=this.submissionFor(current);
+  const parent=this.recordScopes.get(r.parentUuid)??this.recordScopes.get(r.logicalParentUuid);
+  const interrupt=r.type==='user'&&/^\[Request interrupted/.test(this.recordText(r.message?.content??r.content));
+  const ownReceipt=submission?.entry?.recordId&&submission.entry.recordId===r.uuid;
+  const externalPrompt=this.external&&submission&&!submission.promptSeen&&r.type==='user'&&!r.isMeta&&!interrupt&&this.recordText(r.message?.content??r.content).trim();
+  if(ownReceipt||externalPrompt){submission.receiptAt=Date.parse(r.timestamp??'');submission.promptSeen=true;}
+  if(r.uuid&&submission&&!interrupt){
+   this.recordScopes.set(r.uuid,ownReceipt||externalPrompt?submission:parent??submission);
+   if(this.recordScopes.size>2000)this.recordScopes.delete(this.recordScopes.keys().next().value);
+  }
+  if(!interrupt||!current)return;
+  if(this.formal&&this.active&&!this.active.hookTurnId&&!this.hasSubmittedEntry(this.active))return;
+  const turnId=r.turn_id??r.turnId,atRecord=Date.parse(r.timestamp??'');
+  const boundary=Number.isFinite(submission?.receiptAt)?submission.receiptAt:submission?.hook?.receivedAt??submission?.entry?.attemptAt;
+  if(turnId&&(current.hookTurnId?turnId!==current.hookTurnId:turnId===current.previousHookTurnId)||parent&&parent!==submission)return;
+  const bound=parent===submission&&!!parent||turnId&&turnId===current.hookTurnId;
+  if(!bound&&Number.isFinite(atRecord)&&Number.isFinite(boundary)&&atRecord<boundary)return;
+  if(!bound&&submission?.previous&&!(Number.isFinite(atRecord)&&Number.isFinite(boundary)))return;
+  this.finish(this.formal?'cancelled':'end_turn','终端本轮已中断');this.endExternal('已中断');
+  if(this.stopConfirmation?.target===current)this.stopConfirmation.resolve();
+ }
+ endExternal(label){if(!this.external)return;const a=this.external;this.project(()=>this.externalCard(label));this.external=null;const state=label==='完成'?'completed':label==='已中断'?'canceled':'failed';this.lifecycle({turnId:a.id,state,...(state==='failed'?{error:{message:label}}:{})});}
  replayRecord(record){
   const at=Date.parse(record.timestamp??'')||0;
   const text=this.recordText(record.message?.content??record.content);

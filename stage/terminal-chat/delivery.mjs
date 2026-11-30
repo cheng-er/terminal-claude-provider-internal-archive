@@ -214,13 +214,20 @@ export class DeliveryQueue{
   const keys=Object.keys(this.state.recordMap);if(keys.length>this.archiveCount)for(const k of keys.slice(0,keys.length-this.archiveCount))delete this.state.recordMap[k];
  }
  save(){
-  if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))for(const e of this.state.entries.filter(e=>e.state==='queued')){e.state='cancelled';e.reason='对话已归档';e.finishedAt=this.now();this.render(e,{force:true});}
-  fs.mkdirSync(path.dirname(this.file),{recursive:true});const tmp=this.file+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(this.state));
-  try{for(let attempt=0;;attempt++){try{fs.renameSync(tmp,this.file);break;}catch(e){
-   if(process.platform!=='win32'||!['EPERM','EACCES','EBUSY'].includes(e.code)||attempt>=8)throw e;
-   this.log('delivery-store-contention',{attempt:attempt+1,code:e.code});Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5);
-  }}}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
+  const cancelled=new Map();
+  if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))for(const e of this.state.entries.filter(e=>e.state==='queued'))cancelled.set(e,{state:'cancelled',reason:'对话已归档',finishedAt:this.now()});
+  const state=cancelled.size?{...this.state,entries:this.state.entries.map(e=>cancelled.has(e)?{...e,...cancelled.get(e)}:e)}:this.state;
+  fs.mkdirSync(path.dirname(this.file),{recursive:true});const tmp=this.file+'.'+randomUUID()+'.tmp';
+  try{
+   fs.writeFileSync(tmp,JSON.stringify(state));
+   for(let attempt=0;;attempt++){try{fs.renameSync(tmp,this.file);break;}catch(e){
+    if(process.platform!=='win32'||!['EPERM','EACCES','EBUSY'].includes(e.code)||attempt>=8)throw e;
+    this.log('delivery-store-contention',{attempt:attempt+1,code:e.code});Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5);
+   }}
+  }finally{try{fs.unlinkSync(tmp);}catch(error){if(error.code!=='ENOENT')this.log('delivery-temp-cleanup-error',{error:String(error)});}}
+  for(const [entry,changes] of cancelled){Object.assign(entry,changes);this.project(()=>this.render(entry,{force:true}));}
  }
+ project(render){try{render();}catch(error){this.log('delivery-projection-error',{error:String(error)});}}
  progressText(e){
   const ids=e.progressFor??[];
   if(!ids.length)return '';
@@ -281,39 +288,57 @@ export class DeliveryQueue{
   const raw=prompt.filter(b=>b.type==='text').map(b=>b.text??'').join('\n'),image=attachmentPaths.length>0||prompt.some(b=>b.type==='image');
   const parts=raw.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/);
   if(attachmentPaths.length&&parts.length!==1)throw Error('多来源批量消息不能共用一组附件');
-  const result=[];
+  const before=this.state,rate={...before.rate},entries=[...before.entries],result=[],added=[],retried=new Set();
+  const cfg=runtime(this.directory),now=this.now();
+  let rateNotice,pauseUntil;
   for(const [i,part]of parts.entries()){
    const parsed=parseMessage(part),id=parts.length===1?(messageId??randomUUID()):(part.match(/message-id="([^"]+)"/)?.[1]??messageId+'-'+i);
-   const old=this.findEntry(id);
+   const old=entries.find(e=>e.id===id)??this.archived.find(e=>e.id===id);
    const retry=old?.state==='cancelled'&&old.startOffset===undefined&&old.attemptAt===undefined&&
     old.recordId===undefined&&old.reason!=='Claude 已退出';
-   if(old&&!retry){this.card(old);result.push(old);continue;}
-   const cfg=runtime(this.directory),rate=this.state.rate,now=this.now();
-   if(parsed.human){rate.pausedUntil=0;rate.events=[];}
-   if(rate.pausedUntil&&rate.pausedUntil<=now){rate.pausedUntil=0;rate.events=[];}
+   if(old&&!retry){result.push(old);continue;}
+   if(parsed.human||rate.pausedUntil&&rate.pausedUntil<=now){rate.pausedUntil=0;rate.events=[];}
    rate.events=rate.events.filter(x=>now-x.at<cfg.conversationWindowMs);
    const cleaned=cleanPromptBody(parsed.body);
    const body=cleaned.startsWith('!')?' '+cleaned:cleaned;
    const e={...parsed,id,image,textVersion:TEXT_VERSION,echoMissing:false,body:buildPromptText(body,attachmentPaths),attachmentPaths,createdAt:now,state:'queued',reason:'等待检查终端',...(turnId?{turnId}:{})},route=routeCommand(cleaned,{managed:this.managed});
    if(route){e.state='expired';e.reason=commandNotice(route);}
-   else if(Array.from(parsed.human?e.body:e.body.slice(e.body.indexOf('\n')+1)).length>20000){e.state='expired';e.reason='超过 20000 字';}
+   else if(Array.from(e.body).length>20000){e.state='expired';e.reason='超过 20000 字';}
    else if(image&&!attachmentPaths.length){e.state='expired';e.reason='图片尚未保存，不能发送；请重新附图';}
    else if(!e.body.trim()||(!parsed.human&&!part.trim())){e.state='expired';e.reason='没有可发送的文字';}
    else if(!parsed.human&&cfg.agentMessages==='block'){e.state='expired';e.reason='智能体消息已关闭';}
    else if(!parsed.human){
-    if(!rate.pausedUntil&&(rate.events.filter(x=>x.source===e.source&&now-x.at<cfg.sourceWindowMs).length>=cfg.sourceLimit||rate.events.length>=cfg.conversationLimit)){rate.pausedUntil=now+cfg.pauseMs;this.emit(noticeUpdate('warning','自动消息过多，转发已暂停。可以手动发一条消息，或等 30 分钟恢复。',undefined,'rate-'+e.id));}
+    if(!rate.pausedUntil&&(rate.events.filter(x=>x.source===e.source&&now-x.at<cfg.sourceWindowMs).length>=cfg.sourceLimit||rate.events.length>=cfg.conversationLimit)){
+     rate.pausedUntil=pauseUntil=now+cfg.pauseMs;
+     rateNotice=noticeUpdate('warning','自动消息过多，转发已暂停。可以手动发一条消息，或等 30 分钟恢复。',undefined,'rate-'+id);
+    }
     if(rate.pausedUntil){e.state='expired';e.reason='频率保护';}else rate.events.push({source:e.source,at:now});
    }
    if(parsed.human&&!image&&!/^\s*\//.test(e.body)&&e.state==='queued'){
     e.receiptPolicy='defer-text-v1';
-    if(this.state.entries.some(active))e.receiptVisible=true;
+    if(entries.some(active))e.receiptVisible=true;
    }
    if(retry){
-    this.state.entries=this.state.entries.filter(entry=>entry!==old);
-    if(this.archived.includes(old)){this.archived=this.archived.filter(entry=>entry!==old);this.saveArchive();}
+    const index=entries.indexOf(old);if(index>=0)entries.splice(index,1);
+    if(this.archived.includes(old))retried.add(old);
    }
-   this.state.entries.push(e);if(terminalStateName(e))this.prune();this.card(e);result.push(e);
+   entries.push(e);added.push(e);result.push(e);
   }
+  const rejected=result.find(e=>e.state!=='queued');
+  const next=rejected
+   ? rateNotice?{...before,rate:{...before.rate,pausedUntil:pauseUntil}}:before
+   : added.length?{...before,entries,rate}:before;
+  if(next!==before){
+   this.state=next;
+   try{this.save();}catch(error){this.state=before;throw error;}
+  }
+  if(rateNotice)this.project(()=>this.emit(rateNotice));
+  if(rejected){
+   for(const entry of added)if(entry.state==='queued'){entry.state='expired';entry.reason=rejected.reason||'批量消息未通过入队检查';}
+   return result;
+  }
+  if(retried.size){this.archived=this.archived.filter(e=>!retried.has(e));this.project(()=>this.saveArchive());}
+  for(const e of result)this.project(()=>this.card(e));
   this.kick();return result;
  }
  settle(e,state,reason=''){if(state==='delivered'&&active(e)&&e.receiptPolicy==='defer-text-v1'&&this.now()-e.createdAt>=FAST_RECEIPT_MS)e.receiptVisible=true;const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered'||state==='cancelled'&&reason==='Claude 已退出';e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined,force:true,reconciled});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
@@ -341,21 +366,24 @@ export class DeliveryQueue{
    if(e.awaitingTranscript)return [];
    return this.invalidateReceiptWindow(e,'核实期间会话记录消失');
   }
-  let b,identity,end,snapshot;
-  const readStart=Math.max(0,window.start-1);
-  const observed=e.transcriptObservedSize??window.start;
+  const cached=this.receiptRows.get(e),incremental=e.state==='unverified';
+  const observed=Math.max(e.transcriptObservedSize??window.start,cached?.end??0);
+  let b,identity,end,snapshot,rows=[],readStart,offset;
   try{
    // Read from the same descriptor used to check identity, even if the path is replaced.
    const stat=fs.fstatSync(fd,{bigint:true});
    identity=transcriptIdentity(stat);
    if(!stat.isFile()||e.transcriptIdentity&&identity!==e.transcriptIdentity)return this.invalidateReceiptWindow(e,'核实期间会话记录身份已改变');
    if(stat.size<BigInt(observed))return this.invalidateReceiptWindow(e,'核实期间会话记录被截断');
-   const fileSize=Number(stat.size);
-   end=Math.min(window.end,fileSize);
+   const {size,mtimeNs,ctimeNs}=stat;
+   end=Math.min(window.end,Number(size));
+   const sameWindow=cached?.identity===identity&&cached.start===window.start&&cached.limit===window.end&&cached.incremental===incremental;
+   if(sameWindow&&cached.size===size&&cached.mtimeNs===mtimeNs&&cached.ctimeNs===ctimeNs)return cached.rows;
    if(end>window.start){
-    const cached=this.receiptRows.get(e),{size,mtimeNs,ctimeNs}=stat;
-    if(cached?.identity===identity&&cached.size===size&&cached.mtimeNs===mtimeNs&&cached.ctimeNs===ctimeNs&&
-       cached.start===window.start&&cached.end===end)return cached.rows;
+    const appended=incremental&&sameWindow&&size>cached.size&&cached.cursor>=window.start;
+    readStart=appended?cached.cursor:Math.max(0,window.start-1);
+    offset=appended?0:window.start-readStart;
+    if(appended)rows=cached.rows;
     b=Buffer.alloc(end-readStart);
     let length=0;
     while(length<b.length){
@@ -367,28 +395,35 @@ export class DeliveryQueue{
      end=readStart+length;
      if(end<observed)return this.invalidateReceiptWindow(e,'核实期间会话记录被截断');
      b=b.subarray(0,length);
-    }else snapshot={identity,size,mtimeNs,ctimeNs,start:window.start,end};
+    }else snapshot={identity,size,mtimeNs,ctimeNs,start:window.start,end,limit:window.end,incremental};
    }
   }finally{fs.closeSync(fd);}
-  if(e.awaitingTranscript||awaitingReceipt(e)&&end>observed){
-   if(e.awaitingTranscript){e.awaitingTranscript=false;e.transcriptIdentity=identity;}
+  if(e.awaitingTranscript){
+   e.awaitingTranscript=false;e.transcriptIdentity=identity;
    e.transcriptObservedSize=Math.max(observed,end);
    this.save();
+  }else if(awaitingReceipt(e)&&end>observed){
+   e.transcriptObservedSize=end;
+   if(!incremental)this.save();
   }
-  const rows=[];
   if(end<=window.start)return rows;
-  let offset=window.start-readStart;
+  let cursor=readStart+offset;
   if(offset>0&&b[0]!==10){
    const newline=b.indexOf(10,offset);
    offset=newline===-1?b.length:newline+1;
+   if(newline!==-1)cursor=readStart+offset;
+   else cursor=readStart;
   }
   for(let newline=b.indexOf(10,offset);newline!==-1;newline=b.indexOf(10,offset)){
    let record;
    try{record=JSON.parse(receiptDecoder.decode(b.subarray(offset,newline)));}catch{}
-   if(record&&typeof record==='object')rows.push({record,offset:readStart+offset,end:readStart+newline+1});
-   offset=newline+1;
+   const receipt=incremental&&record?.sessionId===e.sessionId&&!record.isSidechain?transcriptReceipt(record):null;
+   if(record&&typeof record==='object'&&(!incremental||receipt&&deliveryReceiptRank(e,receipt)>0)){
+    rows.push({record,offset:readStart+offset,end:readStart+newline+1});
+   }
+   offset=newline+1;cursor=readStart+offset;
   }
-  if(snapshot&&awaitingReceipt(e))this.receiptRows.set(e,{...snapshot,rows});
+  if(snapshot&&awaitingReceipt(e))this.receiptRows.set(e,{...snapshot,cursor,rows});
   return rows;
  }
  match(e,{settle=true,scanAt=this.now()}={}){
@@ -407,7 +442,7 @@ export class DeliveryQueue{
    return other.start===window.start||other.start<window.end&&other.end>window.start?[{entry,window:other}]:[];
   });
   const claimed=new Set([...Object.keys(this.state.recordMap),...all.map(entry=>entry.recordId)]);
-  const candidates=new Map(),queueEvents=new Map(),weakCandidates=[];
+  const candidates=new Map(),queueEvents=new Map(),weakCandidates=[],earlyExact=new Set();
   const checkQueue=e.state==='verifying'||e.state==='unverified'&&e.claudeQueuedAt!==undefined;
   for(const row of this.receipts(e,window)){
    const r=row.record;
@@ -417,12 +452,16 @@ export class DeliveryQueue{
     if(!checkQueue||r.uuid!=null&&!validReceiptId(r.uuid))continue;
    }else if(!validReceiptId(r.uuid)||claimed.has(r.uuid))continue;
    const at=typeof r.timestamp==='string'?Date.parse(r.timestamp):NaN;
-   if((r.timestamp!=null&&!Number.isFinite(at))||precedesWrite(at,e))continue;
+   if(r.timestamp!=null&&!Number.isFinite(at))continue;
    if(enqueue&&!receiptInWindow(e,at))continue;
    const receipt=transcriptReceipt(r);
    if(!receipt)continue;
 
    const rank=deliveryReceiptRank(e,receipt);
+   if(precedesWrite(at,e)){
+    if(enqueue||rank!==EXACT_RECEIPT||!e.transcriptIdentity||previous.some(entry=>entry.body===receipt.raw))continue;
+    earlyExact.add(r.uuid);
+   }
    // A disjoint earlier send may have a late raw receipt. Its stronger match can
    // veto new weak ownership, but never authorizes claiming across byte windows.
    if(rank>0&&rank<EXACT_RECEIPT&&(!e.transcriptIdentity||
@@ -431,11 +470,11 @@ export class DeliveryQueue{
    // Use byte membership to limit possible owners and time to veto stale rows.
    let competingRank=0;
    for(const peer of peers){
-    if(enqueue?!receiptInWindow(peer.entry,at):precedesWrite(at,peer.entry))continue;
+    if(enqueue&&!receiptInWindow(peer.entry,at))continue;
     const overlaps=peer.window.start<=row.offset&&row.end<=peer.window.end;
     if(!overlaps&&peer.window.start!==window.start)continue;
     const peerRank=deliveryReceiptRank(peer.entry,receipt);
-    if(enqueue||peerRank===EXACT_RECEIPT||receiptInWindow(peer.entry,at,{allowQueueExtension:true}))competingRank=Math.max(competingRank,peerRank);
+    if(enqueue||peerRank===EXACT_RECEIPT&&(!precedesWrite(at,peer.entry)||peer.entry.transcriptIdentity)||receiptInWindow(peer.entry,at,{allowQueueExtension:true}))competingRank=Math.max(competingRank,peerRank);
    }
    if(enqueue){
     // UUID-less enqueue records count individually by their JSONL position.
@@ -446,6 +485,8 @@ export class DeliveryQueue{
    }
   }
 
+  const exactRows=[...candidates.values()].filter(candidate=>candidate.rank===EXACT_RECEIPT);
+  if(exactRows.length!==1)for(const uuid of earlyExact)candidates.delete(uuid);
   const exact=preferredReceipt(candidates,{preferExact:true});
   const queued=exact?undefined:preferredReceipt(queueEvents);
   if(!exact&&e.state==='verifying'){
@@ -538,7 +579,13 @@ export class DeliveryQueue{
  }
  async stepOwned(){
   if(this.paused||this.closed)return;
-  const e=this.state.entries.find(active);if(!e)return;
+  const e=this.state.entries.find(active);
+  if(!e){
+   for(const entry of this.state.entries.filter(e=>e.state==='unverified'&&awaitingReceipt(e))){
+    try{this.match(entry);}catch(error){this.log('delivery-verify-error',{error:String(error)});}
+   }
+   return;
+  }
   if(e.receiptPolicy==='defer-text-v1'&&!e.cardSnapshot&&this.now()-e.createdAt>=FAST_RECEIPT_MS)this.card(e);
   if(e.state==='queued'){
    if(this.now()-e.createdAt>=1800000){this.settle(e,'expired','排队超过 30 分钟');return;}

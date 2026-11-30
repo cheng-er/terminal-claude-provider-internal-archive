@@ -36,7 +36,7 @@ export function createHookHandler({directory,log=()=>{},interactions=new HookInt
     if(event.hook_event_name==='PreToolUse'&&event.tool_name!=='AskUserQuestion'){res.writeHead(200,{'Content-Length':'0'}).end();return;}
     await interactions.handle(req,res,event,reg,receivedAt);return;
    }
-   const row={receivedAt:Date.now(),terminalId,runId:reg.runId,hook_event_name:event.hook_event_name,session_id:event.session_id,turn_id:event.turn_id,message_id:event.message_id,index:event.index,final:event.final,delta:event.delta,error:typeof event.error==='string'?event.error:undefined};
+   const row={receivedAt:Date.now(),terminalId,runId:reg.runId,hook_event_name:event.hook_event_name,session_id:event.session_id,turn_id:event.turn_id,message_id:event.message_id,index:event.index,final:event.final,delta:event.delta,agent_id:typeof event.agent_id==='string'?event.agent_id:undefined,agent_type:typeof event.agent_type==='string'?event.agent_type:undefined,error:typeof event.error==='string'?event.error:undefined};
    await appendStream(directory,terminalId,reg.runId,row);
    res.writeHead(200,{'Content-Length':'0'}).end();
   }catch(e){if(!res.headersSent)res.writeHead(e.code==='ENOENT'?404:500).end();log('http-hook-error',{code:e.code??'INVALID_INPUT'});}
