@@ -6,9 +6,11 @@ import {isDeepStrictEqual} from 'node:util';
 import {noLinks,sha} from './no-links.mjs';
 import {isAttachmentAgentId} from '../attachments.mjs';
 import {directExitMatches,directProcessIdentity} from '../direct-mcp.mjs';
-import {atomicJson,freezeRegistration,resetRebuildTraceCache,withRegistrationLock,writeRegistration} from '../registration.mjs';
+import {atomicJson,freezeRegistration,resetRebuildTraceCache,withRegistrationLock,writeRegistration,fileLockSnapshot,interruptedFileLock,lockPid,ownsFileLock,publishExclusiveLock,reclaimFileLock,releaseFileLock} from '../registration.mjs';
 import {recoveryLease} from '../recovery-access.mjs';
 import {classifyMaintenance} from './index.mjs';
+
+import {confirmOwnerProcessAliveSync,processCreated} from '../process-created.mjs';
 
 const digestPattern=/^[a-f0-9]{64}$/;
 const identifierPattern=/^[a-zA-Z0-9_-]{1,128}$/;
@@ -669,25 +671,17 @@ const groupDefinitions=[
 ];
 const removedFieldWhitelist=new Set(['notice','mcpAvailability','unprovenBindings','preRebuildFiles']);
 
-function lockOwnerAlive(pid){
-  if(!Number.isSafeInteger(pid)||pid<=0)return false;
-  try{process.kill(pid,0);return true;}catch(error){return error?.code!=='ESRCH';}
-}
-
 export function readServiceState(registry){
   const file=path.join(registry,'coordinator.lock');
   try{
-    const stat=fs.lstatSync(file);
-    if(stat.isSymbolicLink()||!stat.isFile())return {running:null};
-    const value=JSON.parse(fs.readFileSync(file,'utf8'));
-    if(value?.tool==='plugin-cleanup')return {running:false};
-    const since=Date.parse(value?.startedAt);
-    if(!Number.isSafeInteger(value?.pid)||value.pid<=0||typeof value.token!=='string'||!value.token||
-       !Number.isFinite(since)||since<0||since>Date.now()||stat.mtimeMs<=Date.now()-15000)return {running:null};
-    process.kill(value.pid,0);
-    return {running:true};
-  }catch(error){
-    if(error?.code==='ENOENT')return {running:false};
+    const snapshot=fileLockSnapshot(file);
+    if(!snapshot)return {running:fs.existsSync(file)?null:false};
+    const {owner}=snapshot;
+    if(!lockPid(owner))return {running:interruptedFileLock(snapshot,{recoverPartial:true})?false:null};
+    if(owner.tool==='plugin-cleanup')return {running:false};
+    const alive=confirmOwnerProcessAliveSync(owner);
+    return {running:alive?true:owner.tool?null:false};
+  }catch{
     return {running:null};
   }
 }
@@ -709,105 +703,24 @@ function cleanupRootFor(stateRoot){
   return root;
 }
 
-function lockStat(file){
-  const stat=fs.lstatSync(file,{bigint:true});
-  if(!stat.isFile()||stat.nlink!==1n)throw new TypeError();
-  return stat;
-}
-
-function sameLockIdentity(left,right){
-  return left.dev===right.dev&&left.ino===right.ino;
-}
-
-function sameLockSnapshot(left,right){
-  return sameLockIdentity(left,right)&&left.mtimeNs===right.mtimeNs&&left.size===right.size;
-}
-
-function lockText(file,before){
-  const fd=fs.openSync(file,'r');
-  try{
-    const opened=fs.fstatSync(fd,{bigint:true});
-    if(!opened.isFile()||opened.nlink!==1n||!sameLockSnapshot(before,opened))throw new TypeError();
-    const text=fs.readFileSync(fd,'utf8');
-    if(!sameLockSnapshot(before,lockStat(file)))throw new TypeError();
-    return text;
-  }finally{
-    fs.closeSync(fd);
-  }
-}
-
-function unlinkLock(file,before){
-  if(sameLockSnapshot(before,lockStat(file)))fs.unlinkSync(file);
-}
-
-function reclaimLock(file){
-  try{
-    const stat=lockStat(file);
-    const text=lockText(file,stat);
-    const old=stat.mtimeMs<=BigInt(Date.now()-15000);
-    let stale=false;
-    try{
-      const row=JSON.parse(text);
-      stale=row?.tool==='plugin-cleanup'&&Number.isSafeInteger(row.pid)&&row.pid>0&&
-        typeof row.token==='string'&&row.token.length>0&&(!lockOwnerAlive(row.pid)||old);
-    }catch(error){
-      stale=error instanceof SyntaxError&&path.basename(file)==='cleanup.lock'&&old;
-    }
-    if(!stale)return false;
-    unlinkLock(file,stat);
-    return true;
-  }catch(error){
-    return error?.code==='ENOENT';
-  }
-}
-
 async function withFileLock(file,busyCode,work){
-  const token=randomUUID(),startedAt=new Date().toISOString();
-  let handle;
+  const owner={tool:'plugin-cleanup',pid:process.pid,token:randomUUID(),startedAt:new Date().toISOString(),
+    processCreated:await processCreated(process.pid)};
   for(let attempt=0;;attempt++){
-    try{
-      handle=fs.openSync(file,'wx');
-      break;
-    }catch(error){
-      if(error?.code!=='EEXIST')throw error;
-      if(attempt===0&&reclaimLock(file))continue;
-      fail(busyCode);
-    }
+    try{publishExclusiveLock(file,JSON.stringify(owner));break;}
+    catch(error){if(error.code!=='EEXIST')throw error;}
+    let snapshot;
+    try{snapshot=fileLockSnapshot(file);}catch{fail(busyCode);}
+    const prior=snapshot?.owner;
+    if(attempt===0&&(!lockPid(prior)||!prior.tool||prior.tool==='plugin-cleanup')&&
+       await reclaimFileLock(file,snapshot,{recoverPartial:true}))continue;
+    fail(busyCode);
   }
-  let created;
-  try{
-    created=fs.fstatSync(handle,{bigint:true});
-    fs.writeFileSync(handle,JSON.stringify({tool:'plugin-cleanup',pid:process.pid,token,startedAt}));
-  }catch(error){
-    let residue;
-    try{residue=fs.fstatSync(handle,{bigint:true});}catch{}
-    try{fs.closeSync(handle);}catch{}
-    try{if(residue)unlinkLock(file,residue);}catch{}
-    throw error;
-  }
-  const ownedSnapshot=()=>{
-    const stat=lockStat(file);
-    if(!sameLockIdentity(created,stat))return null;
-    const row=JSON.parse(lockText(file,stat));
-    return row?.tool==='plugin-cleanup'&&row.pid===process.pid&&row.token===token?stat:null;
-  };
-  const timer=setInterval(()=>{
-    try{if(ownedSnapshot()){const now=new Date();fs.futimesSync(handle,now,now);}}catch{}
-  },2000);
-  timer.unref?.();
   const assertOwner=async()=>{
-    try{return Boolean(ownedSnapshot());}catch{return false;}
+    try{return ownsFileLock(file,owner);}catch{return false;}
   };
-  try{
-    return await work(assertOwner);
-  }finally{
-    clearInterval(timer);
-    try{fs.closeSync(handle);}catch{}
-    try{
-      const stat=ownedSnapshot();
-      if(stat)unlinkLock(file,stat);
-    }catch{}
-  }
+  try{return await work(assertOwner);}
+  finally{try{releaseFileLock(file,owner);}catch{}}
 }
 
 function withCleanupSerialLock(stateRoot,work){

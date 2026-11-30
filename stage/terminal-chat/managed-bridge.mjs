@@ -9,6 +9,7 @@ import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
 import {legacyOperationBlocks} from './managed-run.mjs';
 import {archived} from './terminal-lease.mjs';
 import {readCoordinatorLease} from './coordinator-lease.mjs';
+import {confirmOwnerProcessAlive} from './process-created.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {sessionIdentityEnvironment} from './agent-launch-runtime.mjs';
 import {mcpOpenSnapshot} from './native-mcp-open.mjs';
@@ -240,9 +241,10 @@ export class ManagedBridge{
    try{
     const lease=await readCoordinatorLease(this.directory);
     if(!isCurrent())return null;
-    if(!lease)this.booted=false;
-    else{process.kill(lease.pid,0);if(Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>15000)this.booted=false;}
-   }catch{if(!isCurrent())return null;this.booted=false;}
+    const alive=lease&&await confirmOwnerProcessAlive(lease,this.log);
+    if(!isCurrent())return null;
+    if(!alive)this.booted=false;
+   }catch(error){if(!isCurrent())return null;this.log('coordinator-lease-unavailable',{code:error.code??'LEASE_UNREADABLE'});}
   }
   if(!this.booted){
    const c=new DaemonClient({url:this.runtime.url,clientId:'managed-start-check',clientType:'cli',reconnect:{enabled:false}});

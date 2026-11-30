@@ -1,4 +1,8 @@
 import fsSync from 'node:fs';
+import {cachedProcessCreated,confirmOwnerProcessAlive} from './process-created.mjs';
+import {fileLockSnapshot,mutateLock,releaseFileLock,sameLockFile,sameLockSnapshot} from './server/coordinator-handoff.mjs';
+export {fileLockSnapshot,mutateLock,ownsFileLock,releaseFileLock,sameFileLockOwner,sameLockFile,writeLockRecord}
+ from './server/coordinator-handoff.mjs';
 import fs from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';
 export const isRegistryDirectory=value=>typeof value==='string'&&value.trim().length>0&&path.isAbsolute(value);
 export const registrationPath=(directory,terminalId,runId)=>runId?path.join(directory,'runs',runId+'.json'):path.join(directory,terminalId+'.json');
@@ -161,10 +165,54 @@ export async function transcriptSnapshot(file){
  catch(e){if(e.code==='ENOENT')return null;throw e;}
 }
 export async function atomicJson(file,record){await fs.mkdir(path.dirname(file),{recursive:true});const temp=file+'.'+randomUUID()+'.tmp';try{await fs.writeFile(temp,JSON.stringify(record)+'\n');for(let i=0;;i++){try{await fs.rename(temp,file);break;}catch(e){if(process.platform!=='win32'||!['EPERM','EACCES','EBUSY'].includes(e.code)||i>=8)throw e;await new Promise(r=>setTimeout(r,5));}}}finally{await fs.unlink(temp).catch(()=>{});}}
+export const lockPid=row=>Number.isSafeInteger(row?.pid)&&row.pid>0&&row.pid<=0xffffffff;
+export function publishExclusiveLock(file,data){
+ const handle=fsSync.openSync(file,'wx');
+ let stat;
+ try{
+  stat=fsSync.fstatSync(handle,{bigint:true});
+  fsSync.writeFileSync(handle,data);
+  fsSync.closeSync(handle);
+ }catch(error){
+  try{fsSync.closeSync(handle);}catch{}
+  try{
+   if(sameLockFile(stat,fsSync.lstatSync(file,{bigint:true,throwIfNoEntry:false})))fsSync.unlinkSync(file);
+  }catch{}
+  throw error;
+ }
+}
+export function interruptedFileLock(snapshot,{emptyAge=15000,recoverPartial=false}={}){
+ return Boolean(snapshot&&!lockPid(snapshot.owner)&&(snapshot.stat.size===0n||recoverPartial)&&
+  Date.now()-Number(snapshot.stat.mtimeMs)>=emptyAge);
+}
+export async function staleFileLock(snapshot,options={}){
+ if(lockPid(snapshot?.owner))return !await confirmOwnerProcessAlive(snapshot.owner,options.log);
+ return interruptedFileLock(snapshot,options);
+}
+export async function reclaimFileLock(file,snapshot,options){
+ if(!await staleFileLock(snapshot,options))return false;
+ return await mutateLock(file,()=>{
+  const latest=fileLockSnapshot(file);
+  if(!latest)return !fsSync.existsSync(file);
+  if(!sameLockSnapshot(snapshot.stat,latest.stat)||!snapshot.raw.equals(latest.raw))return false;
+  fsSync.unlinkSync(file);
+  return true;
+ })===true;
+}
+
 export async function withRegistrationLock(directory,terminalId,work){
- await fs.mkdir(directory,{recursive:true});const lock=path.join(directory,terminalId+'.update-lock');let handle;
- for(let i=0;i<40;i++){try{handle=await fs.open(lock,'wx');break;}catch(e){if(e.code!=='EEXIST')throw e;try{if(Date.now()-(await fs.stat(lock)).mtimeMs>15000)await fs.unlink(lock);}catch{}await new Promise(r=>setTimeout(r,5));}}
- if(!handle)throw Object.assign(Error('Registration lock busy'),{code:'REGISTER_LOCK_BUSY'});try{return await work();}finally{await handle.close();await fs.unlink(lock).catch(()=>{});}
+ await fs.mkdir(directory,{recursive:true});
+ const lock=path.join(directory,terminalId+'.update-lock');
+ const created=cachedProcessCreated(process.pid);
+ const owner={pid:process.pid,token:randomUUID(),...(created?{processCreated:created}:{})};
+ for(let attempt=0;;attempt++){
+  try{publishExclusiveLock(lock,JSON.stringify(owner));break;}
+  catch(error){if(error.code!=='EEXIST')throw error;}
+  if(await reclaimFileLock(lock,fileLockSnapshot(lock)))continue;
+  if(attempt>=39)throw Object.assign(Error('Registration lock busy'),{code:'REGISTER_LOCK_BUSY'});
+  await new Promise(resolve=>setTimeout(resolve,5));
+ }
+ try{return await work();}finally{try{releaseFileLock(lock,owner);}catch{}}
 }
 export async function writeRegistration(directory,record,isCurrent=()=>true){
  if(record.managedAgentId!==undefined||record.managedSessionId!==undefined){

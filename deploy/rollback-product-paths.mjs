@@ -18,7 +18,7 @@ const pid=value=>Number.isSafeInteger(value)&&value>0;
 const epoch=value=>Number.isSafeInteger(value)&&value>=0;
 const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value));
 const absolute=value=>typeof value==='string'&&path.isAbsolute(value);
-const samePath=(a,b)=>absolute(a)&&canonicalPath(a)===canonicalPath(b);
+const samePath=(a,b)=>absolute(a)&&absolute(b)&&canonicalPath(a)===canonicalPath(b);
 const managedStates=new Set(['new','recovery-missing','starting','running','stopped','start-failed','close-timeout','archived']);
 const receiptStates=new Set(['in-flight','unknown','complete']);
 const receiptResults=new Set(['admitted','command-exit','not-started','rejected','writers-terminated-outcome-unknown','mcp-complete']);
@@ -26,7 +26,12 @@ const queueEntries=entries=>Array.isArray(entries)&&entries.every(entry=>obj(ent
 const registration=row=>row?.v===1&&id(row.terminalId)&&id(row.runId)&&id(row.sessionId)&&absolute(row.transcriptPath);
 const managed=(row,session)=>row?.v===1&&row.acpSessionId===session&&id(row.agentId)&&epoch(row.epoch)&&managedStates.has(row.state);
 const intent=(row,session)=>row?.acpSessionId===session&&id(row.agentId)&&absolute(row.cwd)&&obj(row.pendingOptions??row.options);
-const launch=(row,run,s)=>id(run)&&row?.runId===run&&id(row.agentId)&&sid(row.acpSessionId)&&samePath(row.registry,s.registry)&&absolute(row.program)&&Array.isArray(row.args);
+const ownerStateRoot=s=>s.stateRoot??s.state;
+const trustedShims=s=>absolute(ownerStateRoot(s))?path.join(ownerStateRoot(s),'shims'):null;
+const launch=(row,run,s)=>id(run)&&row?.runId===run&&id(row.agentId)&&sid(row.acpSessionId)&&
+  samePath(row.registry,s.registry)&&absolute(row.program)&&Array.isArray(row.args)&&
+  (row.stateRoot===undefined||samePath(row.stateRoot,ownerStateRoot(s)))&&
+  (row.shimsDir===undefined||samePath(row.shimsDir,trustedShims(s)));
 const match=(name,pattern)=>new RegExp('^'+pattern+'$').exec(name);
 const jsonName=pattern=>pattern+'\\.json';
 const utf8=new TextDecoder('utf-8',{fatal:true});
@@ -129,7 +134,8 @@ function productView(s,source){
         const [,run]=m;
         const job=row('launch/'+run+'.json');
         if(!launch(job,run,s)||!absolute(job.runtimeFile)||!Number.isInteger(job.hookPort)||job.hookPort<1||job.hookPort>65535)return false;
-        const expected=hookSettings({port:job.hookPort,runtimeFile:job.runtimeFile,node:s.nodePath});
+        const expected=hookSettings({port:job.hookPort,runtimeFile:job.runtimeFile,node:s.nodePath,
+          shimsDir:job.shimsDir===undefined?undefined:trustedShims(s)});
         const relocated=JSON.parse(JSON.stringify(expected).replaceAll(
           JSON.stringify(generatorHooks).slice(1,-1),JSON.stringify(path.join(s.install,'hook')).slice(1,-1)));
         return isDeepStrictEqual(r,relocated);
@@ -138,14 +144,20 @@ function productView(s,source){
     }
     if(parts.length!==3)return false;
     const run=match(parts[1],'('+idPattern+')\\.bin')?.[1];
-    if(!run||!launch(row('launch/'+run+'.json'),run,s))return false;
+    const job=run&&row('launch/'+run+'.json');
+    if(!launch(job,run,s))return false;
     const runner=path.join(s.registry,'launch',parts[1],'paseo-runner.mjs'), jobFile=path.join(s.registry,'launch',run+'.json');
     const body=data.toString('utf8');
     switch(parts[2]){
       case 'paseo-command.json':return samePath(r?.program,s.nodePath)&&Array.isArray(r.args)&&r.args.length===1&&
         samePath(r.args[0],runner)&&isDeepStrictEqual(r.env,{ELECTRON_RUN_AS_NODE:'1'});
-      case 'paseo-runner.mjs':return body==='import {runNativeCli} from '+JSON.stringify(pathToFileURL(path.join(s.install,'native-identity.mjs')).href)+
-        ';process.exitCode=1;await runNativeCli('+JSON.stringify(jobFile)+',process.argv.slice(2));\n';
+      case 'paseo-runner.mjs':{
+        const shims=trustedShims(s);
+        const candidates=job.shimsDir===undefined?[path.join(s.install,'native-identity.mjs')]:[];
+        if(shims)candidates.push(path.join(shims,'native-cli-shim.mjs'));
+        return candidates.some(entry=>body==='import {runNativeCli} from '+JSON.stringify(pathToFileURL(entry).href)+
+          ';process.exitCode=1;await runNativeCli('+JSON.stringify(jobFile)+',process.argv.slice(2));\n');
+      }
       case 'paseo-hidden-hook.cmd':return body===':; exit 0\n@exit /b 0\n';
       case 'paseo.cmd':return body==='@echo off\r\n@set "ELECTRON_RUN_AS_NODE=1"\r\n@"'+s.nodePath+'" "'+runner+'" %*\r\n@exit /b %errorlevel%\r\n';
       default:return false;
@@ -164,6 +176,9 @@ function productView(s,source){
       case 'intents':case 'intents-done':return sid(stem)&&intent(r,stem);
       case 'runs':return !!stem&&registration(r)&&r.runId===stem;
       case 'launch':return launchFile(parts,data,r);
+      case 'foreground':return uuid(stem)&&r?.v===1&&r.state==='foreground'&&pid(r.pid)&&r.pid<=0xffffffff&&
+        (r.processCreated===undefined||typeof r.processCreated==='string'&&/^\d+$/.test(r.processCreated))&&
+        Object.keys(r).every(key=>['v','state','pid','processCreated'].includes(key));
       // delivery, recovery access and run-specific records
       case 'delivery':return !!stem&&r?.v===1&&r.runId===stem&&id(r.terminalId)&&queueEntries(r.entries);
       case 'delivery-replay':return !!stem&&r?.v===1&&queueEntries(r.entries)&&

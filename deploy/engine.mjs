@@ -8,6 +8,8 @@ import {userInfo} from 'node:os';
 import {sha,fail,protect,inventory,ports,withRegistryLock,processIdentity,installTransactionSignals,canonicalPath} from './platform.mjs';
 import {describeProjection,rollbackProjectionIO} from './rollback-projection.mjs';
 import {getReviewedVersion,listReviewedVersions,resolveReviewedHost,readInstallIdentity} from './reviewed-paseo.mjs';
+import {fileLockSnapshot,mutateLock,publishExclusiveLock,releaseFileLock,sameLockFile,writeLockRecord} from '../stage/terminal-chat/registration.mjs';
+import {processPresence} from '../stage/terminal-chat/process-created.mjs';
 export {withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
 export const CANDIDATE_FILE_COUNT=648;
@@ -192,6 +194,11 @@ function maintenanceLockTime(value){
   return String(millis)+'/'+(timestamp[1]??'').slice(3).replace(/0+$/,'');
 }
 function maintenanceRecovery(file,raw,o){
+  if(raw.length===0){
+    const stat=fs.lstatSync(file);
+    if(Date.now()-stat.mtimeMs<15000)maintenanceLocked();
+    return {ok:true,lock:path.basename(file),reason:'empty-residue'};
+  }
   let prior;
   try{prior=json(raw);}catch{return maintenanceLocked();}
   if(!Number.isSafeInteger(prior?.pid)||prior.pid<=0||typeof prior.token!=='string'||
@@ -199,6 +206,7 @@ function maintenanceRecovery(file,raw,o){
   const originalTime=maintenanceLockTime(prior.createdAt);
   if(originalTime===null)maintenanceLocked();
   let current;
+  if(!o.boundaries?.processIdentity&&processPresence(prior.pid)===null)maintenanceLocked();
   try{current=(o.boundaries?.processIdentity??processIdentity)(prior.pid);}catch{return maintenanceLocked();}
   if(current!==null){
     const currentTime=maintenanceLockTime(current?.createdAt);
@@ -206,41 +214,46 @@ function maintenanceRecovery(file,raw,o){
   }
   return {ok:true,lock:path.basename(file),pid:prior.pid,createdAt:prior.createdAt,reason:current===null?'owner-dead':'pid-reused'};
 }
-function replaceMaintenanceLock(file,raw,data){
+function clearLegacyRecoveryClaim(file){
   const claim=file+'.recover';
-  try{fs.mkdirSync(claim);}catch(error){if(error.code==='EEXIST')maintenanceLocked();throw error;}
-  try{
-    if(!readMaintenanceLock(file)?.equals(raw))maintenanceLocked();
-    atomic(file,data,hash(raw));
-  }finally{fs.rmdirSync(claim);}
+  const stat=fs.lstatSync(claim,{throwIfNoEntry:false});
+  if(!stat)return;
+  if(!stat.isDirectory()||stat.isSymbolicLink()||Date.now()-stat.mtimeMs<15000)maintenanceLocked();
+  try{fs.rmdirSync(claim);}catch(error){if(error.code!=='ENOENT')maintenanceLocked();}
 }
 async function withLegacyMaintenance(s,o,run,recovery=false,expected=null){
   validate(s,o);
   const initial=maintenanceIdentity(s,o,recovery,expected);
   const file=path.join(s.evidence,'migration.lock');
-  const raw=readMaintenanceLock(file);
-  const recovered=raw?maintenanceRecovery(file,raw,o):null;
+  fs.mkdirSync(s.evidence,{recursive:true});
+  let before;
+  try{before=fileLockSnapshot(file);}catch{return maintenanceLocked();}
+  if(!before&&fs.existsSync(file))maintenanceLocked();
+  const recovered=before?maintenanceRecovery(file,before.raw,o):null;
   const identity=requireToolIdentity(o,{commandDigest:false});
-  const data=Buffer.from(JSON.stringify({pid:identity.pid,createdAt:identity.createdAt,token:randomUUID()}));
+  const owner={pid:identity.pid,createdAt:identity.createdAt,token:randomUUID()};
+  const data=JSON.stringify(owner);
   const guard=()=>maintenanceIdentity(s,o,recovery,initial);
-  if(recovered){
+  const acquired=await mutateLock(file,()=>{
     guard();
-    replaceMaintenanceLock(file,raw,data);
-  }else{
-    fs.mkdirSync(s.evidence,{recursive:true});
-    let fd;
-    try{fd=fs.openSync(file,'wx');}catch(error){if(error.code==='EEXIST')maintenanceLocked();throw error;}
-    try{fs.writeFileSync(fd,data);}catch(error){fs.closeSync(fd);fs.unlinkSync(file);throw error;}
-    fs.closeSync(fd);
-  }
+    const latest=fileLockSnapshot(file);
+    if(before?(!latest||!sameLockFile(before.stat,latest.stat)||before.stat.mtimeNs!==latest.stat.mtimeNs||
+       !before.raw.equals(latest.raw)):latest||fs.existsSync(file))maintenanceLocked();
+    clearLegacyRecoveryClaim(file);
+    if(before)writeLockRecord(file,data);
+    else{
+      try{publishExclusiveLock(file,data);}catch(error){if(error.code==='EEXIST')maintenanceLocked();throw error;}
+    }
+    return true;
+  });
+  if(!acquired)maintenanceLocked();
   try{
     guard();
     if(recovered)record(s,'migration-lock-recovery',recovered);
     const guardCodeWrite=()=>maintenanceIdentity(s,o,recovery,initial,{codeWrite:true});
     return await run(guard,initial,guardCodeWrite);
   }finally{
-    if(!readMaintenanceLock(file)?.equals(data))maintenanceLocked();
-    fs.unlinkSync(file);
+    releaseFileLock(file,owner);
   }
 }
 
