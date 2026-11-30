@@ -23,9 +23,9 @@ export class HookInteractions{
    if(res.writableFinished)return;
    closed=true;disconnected.resolve();controller?.terminalHandled();
   };
-  const requestClosed=()=>{if(!req.complete||req.aborted)abort();};
-  req.on?.('close',requestClosed);req.socket?.on('close',abort);res.on('close',abort);
-  const checkClosed=()=>{if(res.destroyed||req.socket?.destroyed||req.aborted||req.destroyed&&!req.complete)abort();return closed;};
+  const requestClosed=()=>{if(!req?.complete||req?.aborted)abort();};
+  req?.on?.('close',requestClosed);req?.socket?.on?.('close',abort);res.on('close',abort);
+  const checkClosed=()=>{if(res.destroyed||req?.socket?.destroyed||req?.aborted||req?.destroyed&&!req?.complete)abort();return closed;};
   let pendingWrite;
   try{
    if(checkClosed())return;
@@ -90,7 +90,7 @@ export class HookInteractions{
    }else await publishCompletion();
   }finally{
    clearInterval(timer);controller?.cancel('mailbox_error');this.active.delete(controller);
-   req.off?.('close',requestClosed);req.socket?.off('close',abort);res.off('close',abort);
+   req?.off?.('close',requestClosed);req?.socket?.off?.('close',abort);res.off('close',abort);
   }
  }
  close(){clearInterval(this.heartbeat);for(const c of this.active)c.cancel('server_closed');try{fsSync.unlinkSync(this.ownerFile);}catch(e){if(e.code!=='ENOENT')throw e;}}

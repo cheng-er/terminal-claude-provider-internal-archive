@@ -9,7 +9,7 @@ import {setThinkingOption} from './vendor/claude-thinking-rules.mjs';
 import {legacyOperationBlocks} from './managed-run.mjs';
 import {archived} from './terminal-lease.mjs';
 import {readCoordinatorLease} from './coordinator-lease.mjs';
-import {confirmOwnerProcessAlive} from './process-created.mjs';
+import {confirmOwnerProcessAlive,processPresence} from './process-created.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
 import {sessionIdentityEnvironment} from './agent-launch-runtime.mjs';
 import {mcpOpenSnapshot} from './native-mcp-open.mjs';
@@ -241,9 +241,24 @@ export class ManagedBridge{
    try{
     const lease=await readCoordinatorLease(this.directory);
     if(!isCurrent())return null;
-    const alive=lease&&await confirmOwnerProcessAlive(lease,this.log);
-    if(!isCurrent())return null;
-    if(!alive)this.booted=false;
+    if(!lease){this.booted=false;this.coordinatorVerifiedKey=null;this.coordinatorCheckedAt=0;}
+    else{
+     const presence=processPresence(lease.pid);
+     if(presence===false){this.booted=false;this.coordinatorVerifiedKey=null;this.coordinatorCheckedAt=0;}
+     else if(presence===true){
+      const key=`${lease.pid}:${lease.token??''}:${lease.processCreated??lease.createdAt??''}`;
+      let stale=false;
+      try{stale=Date.now()-fs.statSync(path.join(this.directory,'coordinator.lock')).mtimeMs>=15000;}
+      catch{stale=true;}
+      const now=Date.now();
+      if(this.coordinatorVerifiedKey!==key||stale&&now-(this.coordinatorCheckedAt??0)>=15000){
+       const alive=await confirmOwnerProcessAlive(lease,this.log);
+       if(!isCurrent())return null;
+       if(!alive){this.booted=false;this.coordinatorVerifiedKey=null;this.coordinatorCheckedAt=0;}
+       else{this.coordinatorVerifiedKey=key;this.coordinatorCheckedAt=Date.now();}
+      }
+     }
+    }
    }catch(error){if(!isCurrent())return null;this.log('coordinator-lease-unavailable',{code:error.code??'LEASE_UNREADABLE'});}
   }
   if(!this.booted){

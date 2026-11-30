@@ -87,7 +87,7 @@ test('B2 accepts permission mailboxes, answers, owners and attributable corrupt 
   await writeRegistration(directory,reg);
   const hooks=new HookInteractions({directory,recover:false,hookTimeoutSeconds:90,pollMs:60_000});
   const event={hook_event_name:'PermissionRequest',tool_name:'Read',tool_input:{},session_id:reg.sessionId};
-  const response=Object.assign(new EventEmitter(),{destroyed:true}),pending=hooks.handle(null,response,event,reg,Date.now());
+  const response=Object.assign(new EventEmitter(),{destroyed:false,writableFinished:false,writeHead(){},end(){this.writableFinished=true;this.emit('finish');}}),pending=hooks.handle(null,response,event,reg,Date.now());
   const mailboxDir='interactions/'+runId;
   const bridge=new InteractionBridge({directory,terminalId,runId,sessionId:sid,emit(){},
     requestPermission:async()=>({outcome:{outcome:'cancelled'}})});

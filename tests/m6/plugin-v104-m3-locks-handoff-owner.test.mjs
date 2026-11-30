@@ -14,6 +14,7 @@ import {registrationPath,withRegistrationLock} from '../../stage/terminal-chat/r
 import {confirmOwnerProcessAlive,createProcessIdentity,processCreated,systemPowerShell} from '../../stage/terminal-chat/process-created.mjs';
 import {handoffCoordinatorIfNeeded,resolveCoordinatorNodePath} from '../../stage/terminal-chat/server/coordinator-handoff.mjs';
 import {ManagedOwner,managedPath} from '../../stage/terminal-chat/managed-owner.mjs';
+import {ManagedBridge} from '../../stage/terminal-chat/managed-bridge.mjs';
 import {defaults} from '../../stage/terminal-chat/managed-contract.mjs';
 import {directProcessAlive,prepareDirectOpen,requestDirectExit,sweepDirectKeysOnStartup} from '../../stage/terminal-chat/direct-mcp.mjs';
 import {disposeApply,disposePreview,readServiceState} from '../../stage/terminal-chat/maintenance/dispose-core.mjs';
@@ -660,4 +661,34 @@ test('rollback rejects a shim-backed launch when its trusted settings omit the s
  const data=Buffer.from(JSON.stringify(launch)),digest=createHash('sha256').update(data).digest('hex');
  const check=onlineProductChanges({registry,install:stage}, {}, {[job]:digest},()=>null,()=>data);
  assert.equal(check(job,null,digest),false);
+});
+
+test('ManagedBridge caches fresh coordinator liveness and detects dead or reused leases',async t=>{
+ const directory=temporary(t),lock=path.join(directory,'coordinator.lock');
+ const created=await processCreated(process.pid);
+ write(managedPath(directory,sid),{v:1,acpSessionId:sid,agentId,state:'running',runId,terminalId:'term-1',epoch:1});
+ write(lock,{pid:process.pid,token:'live-tok',processCreated:created,startedAt:new Date().toISOString()});
+ const bridge=new ManagedBridge({directMcp:true,directory,runtime:{url:'ws://127.0.0.1:1'},log(){}});
+ bridge.sid=sid;bridge.intent={agentId,acpSessionId:sid};bridge.booted=true;bridge.lastTouch=Date.now();
+ const first=await bridge.binding();
+ assert.equal(first?.state,'running');
+ assert.equal(bridge.booted,true);
+ const checkedAt=bridge.coordinatorCheckedAt;
+ assert(checkedAt>0);
+ for(let i=0;i<5;i++){
+  const row=await bridge.binding();
+  assert.equal(row?.state,'running');
+  assert.equal(bridge.coordinatorCheckedAt,checkedAt);
+ }
+ write(lock,{pid:process.pid,token:'reused-tok',processCreated:String(BigInt(created)-1n),startedAt:new Date().toISOString()});
+ await assert.rejects(()=>bridge.binding());
+ assert.equal(bridge.booted,false);
+ bridge.booted=true;
+ write(lock,{pid:process.pid,token:'live-tok',processCreated:created,startedAt:new Date().toISOString()});
+ assert.equal((await bridge.binding())?.state,'running');
+ const dead=spawn(process.execPath,['-e',''],{stdio:'ignore',windowsHide:true});
+ await once(dead,'exit');
+ write(lock,{pid:dead.pid,token:'dead-tok',processCreated:created,startedAt:new Date().toISOString()});
+ await assert.rejects(()=>bridge.binding());
+ assert.equal(bridge.booted,false);
 });

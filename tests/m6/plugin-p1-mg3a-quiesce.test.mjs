@@ -142,21 +142,29 @@ test('changed stop request reports drift without touching the replacement',async
   assert.deepEqual(hashes(),before);
 });
 test('writer timeout leaves the live coordinator running without termination calls',async t=>{
-  const holdAfterLease=`import fs from 'node:fs/promises';
+  const holdAfterLease=`import fsSync from 'node:fs';
+    import fs from 'node:fs/promises';
     import path from 'node:path';
-    const open=fs.open;
-    fs.open=async(file,flags,...rest)=>{
-      const handle=await open(file,flags,...rest);
-      if(path.basename(file)==='coordinator.lock'&&flags==='wx'){
-        const close=handle.close.bind(handle);
-        handle.close=async()=>{
-          await close();
-          process.on('message',message=>{if(message==='close')process.exit(0);else process.send(message);});
-          process.send('ready');
-          await new Promise(()=>{});
-        };
+    const openSync=fsSync.openSync,closeSync=fsSync.closeSync,readFile=fs.readFile;
+    let lockFd,leased=false;
+    fsSync.openSync=(file,flags,...rest)=>{
+      const fd=openSync(file,flags,...rest);
+      if(path.basename(String(file))==='coordinator.lock'&&flags==='wx')lockFd=fd;
+      return fd;
+    };
+    fsSync.closeSync=fd=>{
+      const result=closeSync(fd);
+      if(fd===lockFd){lockFd=undefined;leased=true;}
+      return result;
+    };
+    fs.readFile=async(...args)=>{
+      if(leased){
+        leased=false;
+        process.on('message',message=>{if(message==='close')process.exit(0);else process.send(message);});
+        process.send('ready');
+        await new Promise(()=>{});
       }
-      return handle;
+      return readFile(...args);
     };`;
   const args=['--import','data:text/javascript;base64,'+Buffer.from(holdAfterLease).toString('base64'),
     path.join(spec.install,'coordinator.mjs'),'--terminal-chat-direct-mcp','--registry',spec.registry,'--url','ws://127.0.0.1:0'];
