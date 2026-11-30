@@ -858,7 +858,7 @@ test('M3-R1-01 overlapping session.close cannot delete replacement after archive
   });
   await detachStarted.promise;
   const closing=connA.connection.send({type:'session.close',sessionId:sid,requestId:'close-old-2'});
-  await closeStarted.promise;
+  await flush();
   child.emit('close',1,null);
   await archiving;
   assert.equal(connB.events.some(e=>e.type==='request.completed'&&e.requestId==='arch-old-2'),true);

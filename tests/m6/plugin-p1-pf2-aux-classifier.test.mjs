@@ -761,7 +761,7 @@ test('PF2: overlap priority resolves stricter disposition (block > user > verify
   await t.test('delivery file matching both DELIVERY_UNSETTLED (block) and ORPHAN_DELIVERY_LEDGER (user) emits only DELIVERY_UNSETTLED block',async st=>{
     const h=createPf1Harness(st);
     const s=await h.startSession({agentId:'ov-del',sid:'terminal-ov-del'});
-    await seedRealDeliveryEntries(h,s,{entries:[{mode:'queued'}],replay:false});
+    await seedRealDeliveryEntries(h,s,{entries:[{mode:'unverified'}],replay:false});
     await h.stopRunningSession(s,{archive:true,pid:25015});
     const managedFile=h.registry('managed/'+s.sid+'.json');
     await atomicJson(managedFile,{...readJson(managedFile),terminalAt:OLD_ARCHIVE_AT});

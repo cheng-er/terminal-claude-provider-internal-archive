@@ -46,7 +46,7 @@ test('P3 registration resolves the exact 0.18.0 fingerprints and refuses each ch
   assert.equal(pin.observerSha256, '8300776afbda8efeba27ac34f0aadb34dd4570403e9249f011c92bc848374f27');
   assert.deepEqual(pin.adapterSha256, {
     runGuard:'c64e0e0a65ea7cc55f151cc14dd8f8baec7179c4d1d9b44b56bda7bdc3bc28ea',
-    lease:'7b04bd38c7196068970414a85e942a8ead7cafb510411e77bfe478394649e45e'
+    lease:'8be797e8a7a6ccba2a94f4d6f00fff42b68c2320241941a2602c2e13cc3445c6'
   }, 'admissionPin.adapterSha256');
   assert.deepEqual(pin.methods, {
     sendAgentMessage:'fea396530d47829c2d486c4023d35174b4d6c9441e310c72a79fabbc1ba59a2a',

@@ -41,12 +41,12 @@ async function sweepFixture(context,{live=false,unrelated=false}={}){
  return {root,directory,key,unknown,started,run:{runId,agentId,acpSessionId:otherId,directMcp:key}};
 }
 
-test('返工1 EPERM is not a live owned process and startup can continue',async context=>{
+test('返工1 EPERM conservatively retains key and does not synthesize exit',async context=>{
  const {sweepDirectKeysOnStartup,requestDirectExit}=await subject(),{root,directory,key,run,started}=await sweepFixture(context);
  await started({pid:4,createdAt:currentIdentity().createdAt});
  await sweepDirectKeysOnStartup(root,directory);
- await assert.rejects(fs.stat(key.path),{code:'ENOENT'});
- await requestDirectExit(directory,run);
+ await fs.access(key.path);
+ await assert.rejects(requestDirectExit(directory,run,{deadline:Date.now()+100}),{code:'DIRECT_MCP_EXIT_UNCONFIRMED'});
 });
 
 test('返工1 a live PID with a different creation time permits rotation and close',async context=>{

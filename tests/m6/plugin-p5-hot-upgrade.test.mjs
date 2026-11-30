@@ -102,14 +102,16 @@ test('a failed managed release is retried by the next session', async () => {
   const end = source.indexOf('  async function shutdownBridge(', start);
   assert(start >= 0 && end > start);
   const definition = stripTypeScriptTypes(source.slice(start,end));
-  let handoffs=0;
-  const load = new Function('fs','syncCurrentPlugin','handoffCoordinatorIfNeeded','emitDiagnostic',
+  let handoffs=0, commits=0;
+  const load = new Function('fs','preparePluginShims','commitCurrentPlugin','handoffCoordinatorIfNeeded','emitDiagnostic',
     'let startup, stopping=false; const upgrade=new AbortController();\n'+definition+'return initializeManagedRelease;');
-  const initialize = load({readFileSync:()=>JSON.stringify({url:'ws://127.0.0.1:1/ws'})},async()=>{},
+  const initialize = load({readFileSync:()=>JSON.stringify({url:'ws://127.0.0.1:1/ws'})},async()=>{},async()=>{commits++;},
     async()=>++handoffs===1 ? {code:'COORDINATOR_HANDOFF_TIMEOUT'} : {status:'current'},()=>{});
   await assert.rejects(initialize({}), /COORDINATOR_HANDOFF_TIMEOUT/);
+  assert.equal(commits,0);
   await initialize({});
   assert.equal(handoffs,2);
+  assert.equal(commits,1);
 });
 
 test('shutdown sends a detach frame on stdin before EOF, and ordinary close sends no frame', async t => {
@@ -182,10 +184,10 @@ fs.readFile=(file,...args)=>file===${JSON.stringify(stop)}&&!existsSync(${JSON.s
   return {registry,lock,stop,runtimeFile,unblock,start,lease,ready,age};
 }
 
-for (const [label, identity] of [['legacy',{}],['reused PID',{createdAt:'100000000000000000'}]]) {
+for (const [label, identity] of [['dead legacy',{pid:4000000}],['reused PID',{pid:process.pid,createdAt:'100000000000000000'}]]) {
   test(`coordinator reclaims an hour-old ${label} lease and removes the stale file`, {skip:process.platform!=='win32'}, async t => {
     const f=coordinatorFixture(t);
-    json(f.lock,{pid:process.pid,token:'previous-lease',...identity});
+    json(f.lock,{token:'previous-lease',...identity});
     f.age();
     const {child,exited}=f.start();
     const outcome=await until(()=>{
@@ -374,7 +376,7 @@ test('coordinator handoff preserves the lease on timeout and boots only after re
   assert.deepEqual(await handoffCoordinatorIfNeeded({...options,timeoutMs:70}),
     {status:'timeout',code:'COORDINATOR_HANDOFF_TIMEOUT'});
   assert.deepEqual(JSON.parse(fs.readFileSync(lock,'utf8')),old);
-  assert(!fs.existsSync(request));
+  assert(fs.existsSync(request));
   fs.writeFileSync(path.join(pluginRoot,'managed-boot.mjs'), `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(lock)}, ${JSON.stringify(JSON.stringify(next))});`);
   const start = Date.now();
   const handoff = handoffCoordinatorIfNeeded(options);
