@@ -11,7 +11,7 @@ export class PromptBinding {
     if (this.closed) return Promise.reject(Error('Prompt transport is closed'));
     const serialized = Promise.withResolvers();
     const done = Promise.withResolvers();
-    const entry = {clientMessageId, serialized, done, timer: undefined};
+    const entry = {clientMessageId, serialized, done, timer: undefined, writeConfirmed: false};
     const finish = () => {
       clearTimeout(entry.timer);
       this.admissions.delete(entry);
@@ -44,16 +44,25 @@ export class PromptBinding {
     if (!this.pending || message.id === undefined) throw Error('ACP prompt has no admitted identity');
     if (message.params.messageId && message.params.messageId !== this.pending.clientMessageId) throw Error('ACP prompt identity conflicts with admission');
     const value = {...message, params: {...message.params, messageId: this.pending.clientMessageId}};
-    this.pending.serialized.resolve(written);
+    const entry = this.pending;
+    if (written) {
+      entry.serialized.resolve(written.then(() => {entry.writeConfirmed = true;}));
+    } else {
+      entry.writeConfirmed = true;
+      entry.serialized.resolve();
+    }
     return value;
   }
   fail(error) {
-    if (this.closed) return;
+    const wasClosed = this.closed;
     this.close(error);
-    this.onFailure?.(error);
+    if (!wasClosed) this.onFailure?.(error);
   }
-  close(error = Error('Prompt transport closed before serialization')) {
+  close(error = undefined) {
     this.closed = true;
-    for (const entry of this.admissions) entry.done.reject(error);
+    const reason = error ?? Error('Prompt transport closed before serialization');
+    for (const entry of this.admissions) {
+      if (error || entry !== this.pending || !entry.writeConfirmed) entry.done.reject(reason);
+    }
   }
 }

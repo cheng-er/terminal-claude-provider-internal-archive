@@ -381,6 +381,7 @@ export function createTerminalClaudeUsageSource(
       id: 'terminal-claude',
       label: '终端 Claude',
       icon: 'provider/icon.svg',
+      defaultEnabled: false,
       providers: ['terminal-claude-session'],
       input: USAGE_INPUT_SCHEMA,
       discover,

@@ -539,7 +539,7 @@ export default function contribute(server) {
                     return;
                   }
                 }
-                if(event.type==='session.ready' && event.sessionId===openSessionId){
+                if((event.type==='session.opened' || event.type==='session.ready') && event.sessionId===openSessionId){
                   opened=true;
                 }
                 if(event.type==='session.opened'){

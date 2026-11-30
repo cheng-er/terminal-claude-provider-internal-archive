@@ -22,6 +22,7 @@ const doubles = new Map(Object.entries({
   './server/trusted-bootstrap': 'export const runtime = {protectedRoots:[]}, resolveTrustedRuntime = () => globalThis.m2.trusted;',
   './server/transport.mjs': 'export const bridgeConnector = (...args) => globalThis.m2.connector(...args); export function readProviderCatalog(){} export async function archiveProviderSession(){}',
   './server/coordinator-handoff.mjs': 'export const handoffCoordinatorIfNeeded = options => globalThis.m2.handoff(options);',
+  './server/usage-source.ts': 'export const createTerminalClaudeUsageSource = () => ({warmup:async()=>{}, close(){}});',
 }));
 const hooks = registerHooks({resolve(specifier, context, next) {
   if (doubles.has(specifier)) return {url:'data:text/javascript,' + encodeURIComponent(doubles.get(specifier)), shortCircuit:true};
@@ -268,6 +269,9 @@ test('concurrent open reserves one bridge and late detach exit unblocks a retry 
   assert.equal(connects, 2);
   assert.equal(events.filter(event => event.requestId === 'close').length, 1);
   assert.equal(events.find(event => event.requestId === 'close').error.code, 'DIRECT_MCP_EXIT_UNCONFIRMED');
+  await send('session.close','close-while-fenced');
+  assert.equal(events.find(event => event.requestId === 'close-while-fenced').error.code, 'DIRECT_MCP_EXIT_UNCONFIRMED');
+  assert.equal(detached.mock.callCount(), 1);
   assert.equal(diagnostics.mock.callCount(), 1);
   observed = {code:0};
   exiting.resolve(observed);
@@ -279,7 +283,7 @@ test('concurrent open reserves one bridge and late detach exit unblocks a retry 
   assert.equal(force.mock.callCount(), 0);
 });
 
-test('managed release publishes only after successful handoff and awaits startup on dispose', {timeout:10000}, async t => {
+test('managed release publishes only after successful handoff and awaits startup on dispose', {timeout:30000}, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'm2-publish-'));
   const paseoHome = process.env.PASEO_HOME;
   process.env.PASEO_HOME = path.join(root, 'home');
@@ -315,10 +319,28 @@ test('managed release publishes only after successful handoff and awaits startup
   for (const code of ['COORDINATOR_HANDOFF_TIMEOUT','COORDINATOR_PROTOCOL_INCOMPATIBLE']) {
     const entered = Promise.withResolvers();
     globalThis.m2.handoff = async () => {entered.resolve(); return {code};};
-    const {dispose} = contributeM2();
+    const {dispose, provider} = contributeM2();
     await entered.promise;
-    await dispose();
+    await flush();
     assert.equal(current(), 'previous');
+    globalThis.m2.handoff = async () => ({status:'current'});
+    globalThis.m2.sdk = async () => ({
+      onEvent(listener) {this.emit = listener;return () => {};},
+      async send(input) {this.emit({type:'session.ready', sessionId:input.sessionId, requestId:input.requestId});},
+      async close() {},
+    });
+    globalThis.m2.connector = () => Object.assign(async () => {}, {
+      exitStatus:() => ({code:0}),
+      async shutdown() {},
+    });
+    const connection = await provider.connect({versions:[1], capabilities:[], launch:{command:process.execPath, args:[], env:{}}});
+    const events = [];
+    connection.onEvent(event => events.push(event));
+    await connection.send({type:'session.open', sessionId:'s', requestId:'retry', config:{env:{},settings:{}}});
+    assert.equal(events.find(event => event.requestId === 'retry').type, 'session.ready');
+    assert.equal(current(), 'G1');
+    await dispose();
+    await commitCurrentPlugin(stateRoot, pluginRoot, 'previous');
   }
   const entered = Promise.withResolvers();
   const held = Promise.withResolvers();
@@ -390,6 +412,7 @@ function usageFixture() {
 test('usage discovery shares cold warmup, serves hot cache and validates report provenance', async t => {
   const {source, warmup, close, requests, setNow} = usageFixture();
   t.after(close);
+  assert.equal(source.defaultEnabled, false);
   assert.deepEqual(await source.discover({kind:'global'}), []);
   assert.deepEqual(await source.discover({...claudeScope, env:{CLAUDE_CODE_USE_BEDROCK:'1'}}), []);
   assert.equal(requests.length, 0);

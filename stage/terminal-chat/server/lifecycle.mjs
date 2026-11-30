@@ -130,7 +130,8 @@ export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationF
         } else if (input.type === 'session.interrupt') {
           if (interrupts.has(sessionId)) throw Error('Stop already pending');
           const turnId = [...(turns.get(sessionId)?.active ?? [])].at(-1);
-          const wireId = terminalIds.has(requestId) ? randomUUID() : requestId;
+          const usedWireId = terminalIds.has(requestId) || [...interrupts.values()].some(entry => entry.wireId === requestId);
+          const wireId = usedWireId ? randomUUID() : requestId;
           pending = {sessionId, requestId, wireId, turnId, generation: generations.get(sessionId)?.generation, confirmed: turnId === undefined};
           pending.timer = setTimeout(() => unconfirmed(pending), stopTimeoutMs);
           interrupts.set(sessionId, pending);
