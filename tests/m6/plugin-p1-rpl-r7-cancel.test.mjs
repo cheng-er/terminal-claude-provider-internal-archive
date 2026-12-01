@@ -285,3 +285,78 @@ test('R7-1 normal EOF logs close errors, exits non-zero, performs best-effort cl
   assert.deepEqual(logs.filter(([e])=>e==='bridge-exit'),[['bridge-exit',{code:73,reason:'transport-close-error'}]]);
  }
 });
+
+test('R7-1 timeout settle persistence failure rolls back memory state, logs error and preserves exit code 73 with unlocked control',{timeout:10000},async()=>{
+ const runCase=async(failSave)=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-settle-73-'));
+  try{
+   const tr=path.join(dir,'transcript.jsonl');fs.writeFileSync(tr,'');
+   const pasted=gate(),resume=gate(),f=fixture(),ctx=f.box.currentSession,logs=[];
+   const q=new DeliveryQueue({directory:dir,runId:'test',terminalId:'terminal',emit(){},inspect:async()=>({ready:true,sessionId:'S',transcriptPath:tr}),pause:async()=>{},write:async(_,s)=>{if(s!=='\r'){pasted.resolve();await resume.promise;}}});
+   q.kick=()=>{};
+   const [entry]=q.enqueue({messageId:'msg',prompt:[{type:'text',text:'test'}]});
+   const running=q.run();await pasted.promise;
+   if(failSave)q.save=()=>{throw Object.assign(Error('simulated ledger lock'),{code:'EPERM'});};
+   ctx.delivery=q;
+   f.box.log=(event,payload)=>logs.push([event,{...payload}]);
+   ctx.managed.closeDirect=async()=>{throw Object.assign(Error('close not confirmed'),{code:'DIRECT_MCP_EXIT_UNCONFIRMED'});};
+   f.send(9,'_terminal_chat/close','terminal-a');
+   let disk,mem;
+   try{
+    await f.eof();await flush();
+    disk=JSON.parse(fs.readFileSync(q.file,'utf8')).entries[0].state;
+    mem=entry.state;
+   }finally{resume.resolve();await running;}
+   return {events:f.events,logs,disk,mem};
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ };
+ const locked=await runCase(true);
+ assert.equal(locked.events.at(-1),'exit:73');
+ assert.equal(locked.disk,'writing');
+ assert.equal(locked.mem,'writing');
+ assert.equal(locked.logs.filter(([e,p])=>e==='bridge-close-error'&&p.code==='EPERM').length,1);
+ assert.deepEqual(locked.logs.filter(([e])=>e==='bridge-exit'),[['bridge-exit',{code:73,reason:'transport-close-timeout'}]]);
+ const unlocked=await runCase(false);
+ assert.equal(unlocked.events.at(-1),'exit:73');
+ assert.equal(unlocked.disk,'unverified');
+ assert.equal(unlocked.mem,'unverified');
+ assert.equal(unlocked.logs.filter(([e])=>e==='bridge-close-error').length,0);
+ assert.deepEqual(unlocked.logs.filter(([e])=>e==='bridge-exit'),[['bridge-exit',{code:73,reason:'transport-close-timeout'}]]);
+});
+
+test('R7-1 hub close error skips reader and childReader so in-flight refresh finishes cleanly while still exiting non-zero',{timeout:6000},async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-hub-watcher-err-'));
+ try{
+  const reg={transcriptPath:path.join(dir,'s.jsonl'),sessionId:'S'};
+  fs.writeFileSync(reg.transcriptPath,'');
+  const f=fixture(),ctx=f.box.currentSession,reader=new TranscriptReader(),logs=[],closed=[];
+  f.box.log=(event,payload)=>logs.push([event,{...payload}]);
+  await reader.poll(reg);
+  const expected=4096;
+  fs.appendFileSync(reg.transcriptPath,(JSON.stringify({type:'user',sessionId:'S',message:{role:'user',content:'a'.repeat(1024)}})+'\n').repeat(expected));
+  const reading=gate(),origRange=reader.range.bind(reader);
+  reader.range=(...args)=>{reading.resolve();return origRange(...args);};
+  let count=0,failure=null;
+  ctx.reader=reader;
+  ctx.childReader={async close(){closed.push('childReader');}};
+  f.box.nativeCommands={async close(){closed.push('nativeCommands');}};
+  ctx.hub=new ChangeHub(async()=>{
+   try{count=(await reader.poll(reg)).records.length;}catch(err){failure=err.code??err.message;}
+  },{watch:false});
+  ctx.hub.watchers.set('broken',{close(){throw Object.assign(Error('injected watcher close error'),{code:'EIO'});}});
+  const refreshing=ctx.hub.flush();
+  await reading.promise;
+  await f.eof();
+  await refreshing;
+  await flush();
+  await reader.close();
+  assert.equal(failure,null);
+  assert.equal(count,expected);
+  assert.deepEqual(closed,['nativeCommands']);
+  assert.deepEqual(f.events,['exit:1']);
+  assert.equal(logs.filter(([e,p])=>e==='bridge-close-error'&&p.code==='EIO').length,1);
+  assert.deepEqual(logs.filter(([e])=>e==='bridge-exit'),[['bridge-exit',{code:1,reason:'transport-close-error'}]]);
+ }finally{
+  fs.rmSync(dir,{recursive:true,force:true});
+ }
+});

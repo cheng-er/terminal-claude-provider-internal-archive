@@ -1569,10 +1569,10 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
  const closeErrors=[];
  const closeOne=target=>Promise.resolve().then(()=>target?.close()).then(()=>true,error=>{closeErrors.push({error:String(error),code:error?.code});return false;});
  const raceClose=work=>{
-  if(typeof setTimeout!=='function')return work.then(()=>true);
+  if(typeof setTimeout!=='function')return work;
   const remaining=Math.max(0,closeEnd-performance.now());
   let timer;
-  return Promise.race([work.then(()=>true),new Promise(resolve=>{timer=setTimeout(()=>{closeTimedOut=true;resolve(false);},remaining);})]).finally(()=>clearTimeout(timer));
+  return Promise.race([work,new Promise(resolve=>{timer=setTimeout(()=>{closeTimedOut=true;resolve(false);},remaining);})]).finally(()=>clearTimeout(timer));
  };
  await raceClose(Promise.all([currentSession.activity,currentSession.delivery].filter(Boolean).map(closeOne)));
  let hubClosed=true;
@@ -1583,8 +1583,11 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
   if(target===currentSession.hub&&!done)hubClosed=false;
  }
  if(closeTimedOut){
-  for(const entry of currentSession.delivery?.state?.entries??[]){
-   if(entry.state==='writing')currentSession.delivery.settle?.(entry,'unverified','连接关闭超时，消息结果待确认。请核对记录后再决定是否重发。');
+  for(const entry of [...(currentSession.delivery?.state?.entries??[])]){
+   if(entry.state!=='writing')continue;
+   const hasReason='reason'in entry,prevReason=entry.reason,hasFinished='finishedAt'in entry,prevFinished=entry.finishedAt;
+   try{currentSession.delivery.settle?.(entry,'unverified','连接关闭超时，消息结果待确认。请核对记录后再决定是否重发。');}
+   catch(error){entry.state='writing';if(hasReason)entry.reason=prevReason;else delete entry.reason;if(hasFinished)entry.finishedAt=prevFinished;else delete entry.finishedAt;closeErrors.push({error:String(error),code:error?.code});}
   }
  }
  if((closeTimedOut||closeErrors.length)&&!closeCode)closeCode=1;
