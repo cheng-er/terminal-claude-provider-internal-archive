@@ -173,7 +173,7 @@ export function missingReplay(replay,entries,{compareDetails=true}={}){
    if(last.index!==i)return [];
    u=last.update;
    const known=tools.get(u.toolCallId),status=({in_progress:'running',pending:'running',completed:'completed',failed:'failed'})[u.status];
-   if(known&&known.status===status&&(!u.rawOutput?.message||containsFields(known.error?.message,u.rawOutput.message)||status!=='failed')&&(!compareDetails||toolDetailsMatch(known,u)))return [];
+   if(known&&known.status===status&&(!compareDetails||(!u.rawOutput?.message||containsFields(known.error?.message,u.rawOutput.message)||status!=='failed')&&toolDetailsMatch(known,u)))return [];
    return [{...u,sessionUpdate:known?'tool_call_update':'tool_call'}];
   }
   if(u.messageId&&u.content?.text&&skip.has(u.messageId)){

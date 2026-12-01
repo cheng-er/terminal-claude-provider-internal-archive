@@ -492,3 +492,17 @@ test('另一份清理页更新预览后，旧确认禁用并提示重新确认',
   await second.press('清理选中的 1 项');
   assert.equal(second.buttons('清理')[0].props.disabled, false);
 });
+
+test('客户端经验契约与服务端对齐：拒绝无样本 blocked、无时间实测项及前导零版本', async () => {
+  const cases = [
+    {...compatibility, checks: {...compatibility.checks, runtime_host: {state: 'blocked', source: 'none', checkedAt: null, code: 'WRONG_IDENTITY'}}},
+    {...compatibility, checks: {...compatibility.checks, runtime_host: {state: 'blocked', source: 'qualification', checkedAt: null, code: 'WRONG_IDENTITY'}}},
+    {...compatibility, paseo: {...compatibility.paseo, runningVersion: '01.2.3'}},
+  ];
+  for (const malformed of cases) {
+    const api = clients(() => good(malformed));
+    assert.deepEqual(await api.compatibility({}), {ok: false, issue: 'invalid'});
+  }
+  const okApi = clients(() => good(compatibility));
+  assert.deepEqual(await okApi.compatibility({}), good(compatibility));
+});

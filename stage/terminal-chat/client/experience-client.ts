@@ -24,15 +24,16 @@ const code = z.enum([
 const instant = z.number().int().min(0).max(8640000000000000);
 const count = z.number().int().min(0).max(1000000).nullable();
 const version = z.string().max(23).regex(/^\d{1,5}(?:\.\d{1,5}){2,3}$/)
-  .refine(value => value.split(".").every(part => Number(part) <= 65535)).nullable();
+  .refine(value => value.split(".").every(part => !/^0\d+$/.test(part) && Number(part) <= 65535)).nullable();
 const commit = z.string().length(40).regex(/^[a-f0-9]{40}$/).nullable();
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 const check = z.strictObject({
   state: z.enum(["pass", "degraded", "blocked", "unverified"]),
   source: z.enum(["rpc", "qualification", "pe", "settings", "session", "catalog", "delivery", "none"]),
   checkedAt: instant.nullable(), code: code.nullable(),
-}).refine(value => (value.source !== "none" || value.checkedAt === null) &&
-  (value.state !== "pass" || (value.checkedAt !== null && value.code === null)));
+}).refine(value => value.source === "none"
+  ? value.state === "unverified" && value.checkedAt === null
+  : value.checkedAt !== null && (value.state !== "pass" || value.code === null));
 const checks = z.strictObject({
   admin_rpc: check, runtime_host: check, claude_version: check, sessions_read: check,
   models: check, terminal_session: check, message_delivery: check,

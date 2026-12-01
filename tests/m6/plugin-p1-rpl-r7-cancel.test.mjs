@@ -170,3 +170,44 @@ test('R7-1 a current-session numbered cancel that finishes within the stop timeo
  assert.equal(closed,true);
  assert.deepEqual(f.events,[reply(1,{}),'exit:0']);
 });
+
+test('R7-1 production topology with shared stuck delivery worker bounds normal EOF, settles writing entry honestly and never answers twice',{timeout:6000},async()=>{
+ const f=fixture(),ctx=f.box.currentSession,stuck=stuckWorker(),settled=[];
+ stuck.queue.state.entries.push({id:'entry-writing',state:'writing'});
+ stuck.queue.settle=(entry,state,reason)=>{entry.state=state;settled.push({id:entry.id,state,reason});};
+ ctx.activity=stuckActivity(stuck,{stopTimeoutMs:400});
+ ctx.delivery=stuck.queue;
+ f.send(1,'session/cancel','terminal-a');await stuck.entered;
+ const began=Date.now();
+ const closing=f.eof();
+ await delay(100);
+ const early=f.events.slice();
+ const closed=await settledWithin(closing,2500);
+ const elapsed=Date.now()-began;
+ const beforeRelease=f.events.slice();
+ await stuck.release();await closing;await flush();
+ assert.deepEqual(early,[]);
+ assert.equal(closed,true,'normal EOF must settle within bounded close budget when shared delivery worker is stuck');
+ assert.ok(elapsed>=350&&elapsed<2400,'EOF closed in '+elapsed+' ms');
+ assert.deepEqual(beforeRelease,[{jsonrpc:'2.0',id:1,error:{code:-32603,message:'停止请求未完成，请先核对当前回复。'}},'exit:1']);
+ assert.deepEqual(f.events,beforeRelease,'late worker release must not emit a duplicate answer');
+ assert.equal(settled.length,1);
+ assert.equal(settled[0].id,'entry-writing');
+ assert.equal(settled[0].state,'unverified');
+});
+
+test('R7-1 normal EOF keeps terminalClient open until delivery drains within grace budget',{timeout:6000},async()=>{
+ const f=fixture(),ctx=f.box.currentSession,order=[];
+ ctx.delivery={
+  state:{entries:[]},
+  async close(){order.push('delivery-start');await delay(60);order.push('delivery-done');},
+ };
+ ctx.terminalClient={
+  async close(){order.push('terminal-close');},
+ };
+ const closed=await settledWithin(f.eof(),1500);
+ await flush();
+ assert.equal(closed,true);
+ assert.deepEqual(order,['delivery-start','delivery-done','terminal-close']);
+ assert.deepEqual(f.events,['exit:0']);
+});

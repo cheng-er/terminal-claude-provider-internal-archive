@@ -1563,9 +1563,25 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
  await queue;await Promise.allSettled(pendingImageSaves.values());await settleAcceptedRequests();
  let closeCode=0;
  if(closeRequested)try{await currentSession.managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
- for(const target of closeTargets(currentSession))await target?.close();
+ const closeEnd=performance.now()+PLUGIN_GRACE_MS;
+ if(currentSession.delivery)currentSession.delivery.drainExpired=()=>performance.now()>=closeEnd;
+ let closeTimedOut=false;
+ const raceClose=work=>{
+  if(typeof setTimeout!=='function')return work;
+  const remaining=Math.max(0,closeEnd-performance.now());
+  let timer;
+  return Promise.race([work,new Promise(resolve=>{timer=setTimeout(()=>{closeTimedOut=true;resolve();},remaining);})]).finally(()=>clearTimeout(timer));
+ };
+ await raceClose(Promise.allSettled([currentSession.activity,currentSession.delivery].map(target=>Promise.resolve().then(()=>target?.close()))));
+ await raceClose(Promise.allSettled(closeTargets(currentSession).slice(2).map(target=>Promise.resolve().then(()=>target?.close()))));
+ if(closeTimedOut){
+  for(const entry of currentSession.delivery?.state?.entries??[]){
+   if(entry.state==='writing')currentSession.delivery.settle?.(entry,'unverified','连接关闭超时，消息结果待确认。请核对记录后再决定是否重发。');
+  }
+  if(!closeCode)closeCode=1;
+ }
  if(fatalExit)return;
- enableProcessLog(currentSession);log('bridge-exit',{code:closeCode,reason:'transport-closed'});
+ enableProcessLog(currentSession);log('bridge-exit',{code:closeCode,reason:closeTimedOut?'transport-close-timeout':'transport-closed'});
  await flushBeforeExit(sink.flushCounts);
  if(!fatalExit)process.exit(closeCode);
 });

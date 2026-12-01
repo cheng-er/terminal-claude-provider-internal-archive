@@ -381,3 +381,47 @@ test('prepare sends the qualification from the observed host over bridge IPC', a
   assert.ok(Number.isSafeInteger(packet.qualifiedAt));
   assert.deepEqual(packet, {hostRejection: '', qualifiedAt: packet.qualifiedAt, version: '0.18.2', decision: 'AVAILABLE'});
 });
+
+test('failed tail tool with stale v1.0.4 empty error still confirms freshness and emits one repair', async () => {
+  const {ReadinessBarrier} = await import('../../stage/terminal-chat/readiness.mjs');
+  const now = Date.now();
+  const staleKnown = [{
+    type: 'tool_call', callId: 'bash-err-tail', status: 'failed',
+    error: {message: ''}, detail: {type: 'shell', command: 'git push', output: ''},
+  }];
+  const alignedKnown = [{
+    type: 'tool_call', callId: 'bash-err-tail', status: 'failed',
+    error: {message: 'fatal: not a git repository'},
+    detail: {type: 'shell', command: 'git push', output: 'fatal: not a git repository'},
+  }];
+  const runCase = async entries => {
+    const emitted = [], logs = [];
+    const barrier = new ReadinessBarrier({
+      agentId: 'a', url: 'ws://127.0.0.1:6960/ws',
+      emit: u => emitted.push(u), log: (...x) => logs.push(x),
+      timeoutMs: 800, reconcileAttempts: 4, reconcileDelayMs: 10,
+      observe: () => ({ready: Promise.resolve(), timeline: async () => entries, close() {}}),
+    });
+    await barrier.prepare();
+    const call = {
+      sessionUpdate: 'tool_call_update', toolCallId: 'bash-err-tail', name: 'Bash', title: 'Bash',
+      status: 'failed', rawInput: {_terminalChatTool: 'Bash', command: 'git push'},
+      rawOutput: {message: 'fatal: not a git repository'},
+      content: [{type: 'content', content: {type: 'text', text: 'fatal: not a git repository'}}],
+    };
+    barrier.push(call);
+    barrier.arm();
+    await barrier.open(true);
+    await barrier.close();
+    return {repairs: emitted.slice(1), logs, now};
+  };
+  const stale = await runCase(staleKnown);
+  assert.equal(stale.repairs.length, 1);
+  assert.equal(stale.repairs[0].toolCallId, 'bash-err-tail');
+  assert.equal(stale.repairs[0].rawOutput.message, 'fatal: not a git repository');
+  assert.ok(stale.logs.some(([ev]) => ev === 'ready-confirmed'));
+  assert.ok(!stale.logs.some(([ev]) => ev === 'ready-timeout'));
+  const aligned = await runCase(alignedKnown);
+  assert.equal(aligned.repairs.length, 0);
+  assert.ok(aligned.logs.some(([ev]) => ev === 'ready-confirmed'));
+});
