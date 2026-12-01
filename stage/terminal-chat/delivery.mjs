@@ -188,6 +188,7 @@ export class DeliveryQueue{
   this.watchWriteConnection=watchWriteConnection;
   this.writeConnections=new WeakMap();
   this.receiptRows=new WeakMap();
+  this.dirtyEntries=new WeakSet();
   this.file=path.join(directory,'delivery',`${runId??terminalId}.json`);this.archiveFile=path.join(directory,'delivery-replay',`${runId??terminalId}.json`);this.closed=false;this.running=false;this.paused=false;this.receiptTimers=new Map();this.queuedChecks=new Map();this.endedChecks=new Map();
   try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
   catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
@@ -237,6 +238,7 @@ export class DeliveryQueue{
    onContention:(attempt,code)=>this.log('delivery-store-contention',{attempt,code}),
    onTempError:error=>this.log('delivery-temp-cleanup-error',{error:String(error)}),
   });
+  this.dirtyEntries=new WeakSet();
   for(const [entry,changes] of cancelled){Object.assign(entry,changes);this.project(()=>this.render(entry,{force:true}));}
  }
  project(render){try{render();}catch(error){this.log('delivery-projection-error',{error:String(error)});}}
@@ -428,12 +430,14 @@ export class DeliveryQueue{
  invalidateReceiptWindow(e,error){
   this.receiptRows.delete(e);
   e.transcriptInvalidated=true;
+  this.dirtyEntries.add(e);
   this.save();
   this.log('delivery-verify-error',{error});
   return [];
  }
  receipts(e,window=this.receiptWindow(e,this.receiptEntries(e))){
-  if(!window||e.transcriptInvalidated)return [];
+  if(!window)return [];
+  if(e.transcriptInvalidated){if(this.dirtyEntries.has(e))this.save();return [];}
   let fd;
   try{fd=fs.openSync(e.transcriptPath,'r');}catch(err){
    if(err.code!=='ENOENT')throw err;
@@ -452,7 +456,7 @@ export class DeliveryQueue{
    const {size,mtimeNs,ctimeNs}=stat;
    end=Math.min(window.end,Number(size));
    const sameWindow=cached?.identity===identity&&cached.start===window.start&&cached.limit===window.end&&cached.incremental===incremental;
-   if(sameWindow&&cached.size===size&&cached.mtimeNs===mtimeNs&&cached.ctimeNs===ctimeNs)return cached.rows;
+   if(sameWindow&&cached.size===size&&cached.mtimeNs===mtimeNs&&cached.ctimeNs===ctimeNs){if(this.dirtyEntries.has(e))this.save();return cached.rows;}
    if(end>window.start){
     const appended=incremental&&sameWindow&&size>cached.size&&cached.cursor>=window.start;
     readStart=appended?cached.cursor:Math.max(0,window.start-1);
@@ -475,10 +479,13 @@ export class DeliveryQueue{
   if(e.awaitingTranscript){
    e.awaitingTranscript=false;e.transcriptIdentity=identity;
    e.transcriptObservedSize=Math.max(observed,end);
+   this.dirtyEntries.add(e);
    this.save();
   }else if(awaitingReceipt(e)&&end>observed){
    e.transcriptObservedSize=end;
-   if(!incremental)this.save();
+   if(!incremental){this.dirtyEntries.add(e);this.save();}
+  }else if(this.dirtyEntries.has(e)){
+   this.save();
   }
   if(end<=window.start)return rows;
   let cursor=readStart+offset;
@@ -501,7 +508,7 @@ export class DeliveryQueue{
   return rows;
  }
  match(e,{settle=true,scanAt=this.now()}={}){
-  if(!awaitingReceipt(e))return false;
+  if(!awaitingReceipt(e)){if(this.dirtyEntries.has(e))this.save();return false;}
   const all=this.allEntries(),entries=this.receiptEntries(e,all),window=this.receiptWindow(e,entries);
   if(!window)return false;
   if(window.end<=window.start){
@@ -663,7 +670,7 @@ export class DeliveryQueue{
   if(this.paused||this.closed)return;
   const e=this.state.entries.find(active);
   if(!e){
-   for(const entry of this.state.entries.filter(e=>e.state==='unverified'&&awaitingReceipt(e))){
+   for(const entry of this.state.entries.filter(e=>e.state==='unverified'&&(awaitingReceipt(e)||this.dirtyEntries.has(e)))){
     try{this.match(entry);}catch(error){this.log('delivery-verify-error',{error:String(error)});}
    }
    return;
@@ -834,5 +841,5 @@ export class DeliveryQueue{
    return finalBox.idle&&finalBox.empty?{cleared:true,steps:maxSteps,writes}:stop('limit',maxSteps,{hitLimit:true});
   },{signal});
  }
- async close(){this.closed=true;for(const timer of this.receiptTimers.values())clearTimeout(timer);this.receiptTimers.clear();clearTimeout(this.timer);this.timer=null;await this.workerDone;}
+ async close(){this.closed=true;for(const timer of this.receiptTimers.values())clearTimeout(timer);this.receiptTimers.clear();clearTimeout(this.timer);this.timer=null;await this.workerDone;if(this.dirtyEntries&&this.state?.entries?.some(e=>this.dirtyEntries.has(e)))this.save();}
 }

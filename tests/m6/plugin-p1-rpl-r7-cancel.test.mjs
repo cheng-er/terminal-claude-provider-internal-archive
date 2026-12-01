@@ -791,3 +791,58 @@ test('R7-1 nextPollDelay uses pollMs past verifyDeadline instead of 1ms busy spi
   await q.close();
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('R7-1 dirty transcript watermarks flush on next unlocked poll and on close so clean reopen rejects replaced receipts',{timeout:10000},async()=>{
+ for(const mode of ['shrink-reload','bind-reload','highwater-reload','close-flush-only']){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-dirty-flush-'+mode+'-'));
+  try{
+   const tr=path.join(dir,'s.jsonl');
+   let now=10000,locked=false,hit=false;
+   const opts={directory:dir,runId:'r',terminalId:'t',now:()=>now,verifyMs:20000,pause:async()=>{},emit(){},write:async()=>{},
+    inspect:async()=>({ready:true,sessionId:'S',transcriptPath:tr,awaitingTranscript:mode==='bind-reload'||mode==='close-flush-only'})};
+   if(mode!=='bind-reload'&&mode!=='close-flush-only')fs.writeFileSync(tr,JSON.stringify({type:'system',sessionId:'S',uuid:'meta'})+'\n');
+   let q=new DeliveryQueue(opts);q.kick=()=>{};
+   let [e]=q.enqueue({messageId:'old',prompt:[{type:'text',text:'same body'}]});
+   await q.step();
+   const origSave=q.save.bind(q);
+   q.save=()=>{if(locked){hit=true;throw Object.assign(Error('locked'),{code:'EPERM'});}return origSave();};
+   if(mode==='shrink-reload'){
+    fs.appendFileSync(tr,JSON.stringify({type:'system',sessionId:'S',uuid:'pad'})+'\n');
+    now+=100;await q.step();
+    fs.truncateSync(tr,e.startOffset+1);
+    locked=true;now+=100;await q.step();
+   }else if(mode==='bind-reload'||mode==='close-flush-only'){
+    fs.writeFileSync(tr,JSON.stringify({type:'system',sessionId:'S',uuid:'first-file'})+'\n');
+    locked=true;now+=100;await q.step();
+   }else{
+    fs.appendFileSync(tr,JSON.stringify({type:'system',sessionId:'S',uuid:'big',pad:'x'.repeat(1024)})+'\n');
+    locked=true;now+=100;await q.step();
+   }
+   assert.equal(hit,true,'fault must trigger for '+mode);
+   locked=false;q.save=origSave;
+   if(mode!=='close-flush-only'){
+    now+=100;await q.step();
+    const diskBeforeClose=JSON.parse(fs.readFileSync(q.file,'utf8')).entries[0];
+    if(mode==='shrink-reload')assert.equal(diskBeforeClose.transcriptInvalidated,true);
+    else if(mode==='bind-reload'){assert.equal(diskBeforeClose.awaitingTranscript,false);assert.ok(diskBeforeClose.transcriptIdentity);}
+    else assert.ok(diskBeforeClose.transcriptObservedSize>1000);
+   }
+   await q.close();
+   const diskClosed=JSON.parse(fs.readFileSync(q.file,'utf8')).entries[0];
+   if(mode==='shrink-reload')assert.equal(diskClosed.transcriptInvalidated,true);
+   else if(mode==='bind-reload'||mode==='close-flush-only'){assert.equal(diskClosed.awaitingTranscript,false);assert.ok(diskClosed.transcriptIdentity);}
+   else assert.ok(diskClosed.transcriptObservedSize>1000);
+   const repl={type:'user',uuid:'replacement-only',sessionId:'S',timestamp:new Date(now+200).toISOString(),message:{role:'user',content:'same body'}};
+   if(mode==='bind-reload'||mode==='close-flush-only'){fs.renameSync(tr,tr+'.old');fs.writeFileSync(tr,JSON.stringify(repl)+'\n');}
+   else{fs.truncateSync(tr,e.startOffset);fs.appendFileSync(tr,JSON.stringify(repl)+'\n');}
+   q=new DeliveryQueue(opts);q.kick=()=>{};e=q.findEntry('old');
+   now+=100;await q.step();now=e.verifyDeadline+1;await q.step();
+   assert.equal(e.state,'unverified');
+   assert.equal(e.recordId,undefined);
+   const reopened=new DeliveryQueue(opts);
+   assert.equal(reopened.findEntry('old').state,'unverified');
+   assert.equal(reopened.displayRecord(repl),undefined);
+   await q.close();await reopened.close();
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ }
+});
