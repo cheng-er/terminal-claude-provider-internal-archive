@@ -1,9 +1,10 @@
 import fs from 'node:fs/promises';import {closeSync,fstatSync,lstatSync,openSync,readFileSync} from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
-import {identifiesManagedSession,hasRebuildTrace,verifiedMaintenanceRun,atomicJson,registrationPath,validRegistrationId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration} from './registration.mjs';
+import {identifiesManagedSession,hasRebuildTrace,verifiedMaintenanceRun,atomicJson,registrationPath,validRegistrationId,validManagedSessionId,stagedRegistrationPath,matchesStartingRegistration,withRegistrationLock,writeRegistration,isOrdinaryStat,nowNs,readdirOrEmpty,sameStat,statFresh,unlinkIfExists} from './registration.mjs';
 import {action} from './managed-contract.mjs';
 import {DeliveryQueue,terminalState} from './delivery.mjs';
+import {promptDraft,stableExitDraft} from './exit-draft.mjs';
 import {archived,beginArchive,withTerminalLease} from './terminal-lease.mjs';
-import {recoveryLease,bookkeepingLease,runChangeLease,assertNativeRunBookkeepingAllowed,inflightMcpReceipts,nativeRunChangeBlocked,readRecoveryAccess,missingRecoveryNotice} from './recovery-access.mjs';
+import {MCP_STOP_WAIT_LIMIT_MS,recoveryLease,bookkeepingLease,runChangeLease,assertNativeRunBookkeepingAllowed,inflightMcpReceipts,nativeRunChangeBlocked,readRecoveryAccess,missingRecoveryNotice} from './recovery-access.mjs';
 import {cleanupInteractions} from './interactions.mjs';
 import {buildLaunchSpec,launchArguments} from './launch-spec.mjs';
 import {terminalSessionId} from './provider-persistence.mjs';
@@ -12,18 +13,12 @@ import {assertNativeRunChangeAllowed,assertNativeRunLease,withNativeRunChange} f
 import {foregroundWorkAlive} from './process-created.mjs';
 import {legacyOperationBlocks} from './managed-run.mjs';
 import {retainedArchives,cleanupAttachments} from './attachment-retention.mjs';
-import {promptDraft,stableExitDraft} from './exit-draft.mjs';
 import {visibleRestartTimeoutNotice} from './managed-notice.mjs';
 import {directLaunchArgs,directProgram,removeDirectKey,requestDirectExit} from './direct-mcp.mjs';
-import {MCP_STOP_WAIT_LIMIT_MS} from './native-mcp-observation.mjs';
-export const managedPath=(dir,sid)=>{if(!/^terminal-[a-zA-Z0-9-]+$/.test(sid))throw Error('Invalid managed session');return path.join(dir,'managed',sid+'.json');};
-const RACY_CLEAN_NS=100_000_000n;
+export {sameStat};
+export const managedPath=(dir,sid)=>{if(!validManagedSessionId(sid))throw Error('Invalid managed session');return path.join(dir,'managed',sid+'.json');};
 const jsonCache=new Map();
-const nowNs=()=>BigInt(Date.now())*1_000_000n;
-const isOrdinaryStat=stat=>Boolean(stat)&&stat.ino!==0n&&!stat.isSymbolicLink()&&stat.isFile()&&stat.nlink===1n;
-const statFresh=(cached,stat)=>Boolean(cached)&&isOrdinaryStat(stat)&&cached.dev===stat.dev&&cached.ino===stat.ino&&cached.size===stat.size&&cached.mtimeNs===stat.mtimeNs&&cached.ctimeNs===stat.ctimeNs&&cached.nlink===stat.nlink&&cached.cachedAtNs-(stat.mtimeNs>stat.ctimeNs?stat.mtimeNs:stat.ctimeNs)>=RACY_CLEAN_NS;
 export async function statFile(file){return lstatSync(file,{bigint:true,throwIfNoEntry:false})??null;}
-export function sameStat(a,b){if(!a&&!b)return true;if(!a||!b)return false;return a.ino!==0n&&a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs&&a.nlink===b.nlink;}
 export async function readJsonCached(file){
  const key=path.resolve(file).toLowerCase();
  for(let attempt=0;attempt<4;attempt++){
@@ -78,8 +73,9 @@ const blockedRunCodes=new Set(['NATIVE_RUN_SEND_UNRESOLVED','NATIVE_RUN_RECEIPT_
 export class ManagedSessionErrors extends AggregateError{
  constructor(failures){super(failures.map(row=>row.error),'Managed session reconciliation failed');this.code='MANAGED_SESSION_ERRORS';this.failures=failures;}
 }
+export const resolveStopHandoff=(j,b)=>b&&j?.v===1&&j.binding?.agentId===b.agentId&&j.binding.runId===b.runId&&j.binding.epoch===b.epoch?j.binding:undefined;
 export const stopHandoffPath=(directory,sid)=>{managedPath(directory,sid);return path.join(directory,'terminal-writes','stop-'+sid+'.json');};
-export async function readStopHandoff(directory,sid,b){const provided=b!==undefined,j=await readJson(stopHandoffPath(directory,sid));if(!j)return b;b??=await readJson(managedPath(directory,sid));return b&&j.v===1&&j.binding?.agentId===b.agentId&&j.binding.runId===b.runId&&j.binding.epoch===b.epoch?j.binding:provided?b:undefined;}
+export async function readStopHandoff(directory,sid,b){const provided=b!==undefined,j=await readJson(stopHandoffPath(directory,sid));if(!j)return b;b??=await readJson(managedPath(directory,sid));return resolveStopHandoff(j,b)??(provided?b:undefined);}
 function exitStopPanel(lines){
  const rows=lines.map(line=>line.trim()).filter(Boolean),tail=['\u276f 1. Exit and stop tasks','2. Move to background and exit','3. Stay','Enter to confirm \u00b7 Esc to cancel'];
  if(terminalState({lines}).box||tail.some((text,i)=>rows[rows.length-tail.length+i]!==text))return false;
@@ -115,14 +111,18 @@ export class ManagedOwner{
   return over?`Claude 的工具调用已经超过 ${Math.round(MCP_STOP_WAIT_LIMIT_MS/60000)} 分钟仍未返回，${label}还没有完成（会话状态：${b.state}）。会话仍在等待，不会自动结束，也不会改动这次调用；可以打开终端手动处理，或等调用返回后自动完成${label}。`
    :`Claude 正在等一个工具调用返回${method}，结束后会自动完成${label}；如需立刻结束，可打开终端手动处理。`;
  }
- countLog(event,key,details){if(typeof this.log.count==='function')return this.log.count(event,key,details);return this.log(event,{...details,key,count:1});}
+ failRecovery(b,fallback='Recovery startup failed'){delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??fallback;}}
+ findTerminal(terminals,b){return terminals.find(t=>(t.id===b.terminalId||b.launchName&&t.name===b.launchName)&&t.workspaceId===(b.terminalWorkspaceId??b.workspaceId));}
+ matchesRunReg(reg,b){return reg?.managedAgentId===b.agentId&&reg?.managedSessionId===b.acpSessionId&&reg?.runId===b.runId;}
+ sameKeys(a,b,keys){return !!a&&!!b&&keys.every(k=>a[k]===b[k]);}
+ async listTerminals(client){const r=await client.listTerminals();if(r?.error||!Array.isArray(r?.terminals))throw Error(r?.error??'终端查询失败');return r.terminals;}
+ clearDirectKeys(sid,...refs){const seen=new Set();for(const ref of refs)if(ref&&!seen.has(ref.path)){seen.add(ref.path);removeDirectKey(this.runtime.nativeMcpPrivateRoot,sid,ref);}}
+ makeStopWait(wait,b,overLimit){return {...(b.stopWait??{}),version:1,since:new Date(wait.since).toISOString(),limitMs:MCP_STOP_WAIT_LIMIT_MS,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,overLimit};}
+ countLog(event,key,details){return typeof this.log.count==='function'?this.log.count(event,key,details):this.log(event,{...details,key,count:1});}
  async deferStopForMcp(b,file,{deactivate=true,rows=inflightMcpReceipts(this.directory,b.acpSessionId)}={}){
   const sid=b.acpSessionId,existing=this.mcpStopWaits.get(sid);
   if(!rows.length){
-   if(!existing){
-    if(b.notice?.kind==='stop-waiting-mcp'){delete b.notice;await this.persist(file,b);}
-    return false;
-   }
+   if(!existing){if(b.notice?.kind==='stop-waiting-mcp'){delete b.notice;await this.persist(file,b);}return false;}
    this.mcpStopWaits.delete(sid);
    if(b.stopWait)b.stopWait.settledAt=new Date(this.now()).toISOString();
    if(b.notice?.kind==='stop-waiting-mcp')delete b.notice;
@@ -130,22 +130,21 @@ export class ManagedOwner{
    this.log('managed-stop-mcp-wait-settled',{sessionId:sid,runId:b.runId,attemptId:existing.attemptId,rpcMethod:existing.rpcMethod,waitedMs:this.now()-existing.since,overLimit:existing.over});
    return false;
   }
-  const key=rows.map(row=>row.attemptId+':'+row.phase).sort().join(','),first=existing??rows[0],persisted=b.stopWait?.attemptId===first.attemptId&&Number.isFinite(Date.parse(b.stopWait.since))?Date.parse(b.stopWait.since):null;
+  const key=rows.map(row=>row.attemptId+':'+row.phase).sort().join(','),first=existing??rows[0];
+  const persisted=b.stopWait?.attemptId===first.attemptId&&Number.isFinite(Date.parse(b.stopWait.since))?Date.parse(b.stopWait.since):null;
   let wait=existing;
   if(!wait){
    wait={since:persisted??this.now(),key,attemptId:first.attemptId,rpcMethod:first.rpcMethod??null,deactivate,over:false,noticeId:'stop-wait-mcp:'+sid+':'+b.runId+':'+first.attemptId};
-   this.mcpStopWaits.set(sid,wait);
-   b.stopWait={version:1,since:new Date(wait.since).toISOString(),limitMs:MCP_STOP_WAIT_LIMIT_MS,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,overLimit:false};
+   this.mcpStopWaits.set(sid,wait);b.stopWait=this.makeStopWait(wait,b,false);
    this.countLog('managed-stop-mcp-wait',sid,{sessionId:sid,runId:b.runId,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,limitMs:MCP_STOP_WAIT_LIMIT_MS});
   }else if(wait.key!==key)wait.key=key;
   const over=this.now()-wait.since>=MCP_STOP_WAIT_LIMIT_MS;
   if(over&&!wait.over){
-   wait.over=true;
-   b.stopWait={...(b.stopWait??{}),version:1,since:new Date(wait.since).toISOString(),limitMs:MCP_STOP_WAIT_LIMIT_MS,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,overLimit:true};
+   wait.over=true;b.stopWait=this.makeStopWait(wait,b,true);
    this.countLog('managed-stop-mcp-wait-over',sid,{sessionId:sid,runId:b.runId,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,waitedMs:this.now()-wait.since});
   }
   const noticeId=wait.noticeId+(over?':over':''),restoreStopWait=!b.stopWait||b.stopWait.attemptId!==wait.attemptId;
-  if(restoreStopWait)b.stopWait={...(b.stopWait??{}),version:1,since:new Date(wait.since).toISOString(),limitMs:MCP_STOP_WAIT_LIMIT_MS,attemptId:wait.attemptId,rpcMethod:wait.rpcMethod,state:b.state,overLimit:over};
+  if(restoreStopWait)b.stopWait=this.makeStopWait(wait,b,over);
   if(b.notice?.id!==noticeId||restoreStopWait){
    b.notice={id:noticeId,kind:'stop-waiting-mcp',text:this.stopWaitText(wait,b,over)};
    await this.persist(file,b);
@@ -234,16 +233,11 @@ export class ManagedOwner{
     }
     if(b.state==='close-timeout'&&!b.notice)b.notice={id:randomUUID(),operationId:!deactivate?intent.restartRequest:undefined,text:b.error??'退出失败，请检查终端'};
    }
-   if(actualStopped&&deactivate){
-    const root=this.runtime.nativeMcpPrivateRoot;
-    if(b.directMcp)removeDirectKey(root,sid,b.directMcp);
-    if(intent.directMcp&&intent.directMcp.path!==b.directMcp?.path)removeDirectKey(root,sid,intent.directMcp);
-    delete b.directMcp;
-   }
+   if(actualStopped&&deactivate){this.clearDirectKeys(sid,b.directMcp,intent.directMcp);delete b.directMcp;}
    phase='finalize';if(actualStopped){if(b.stopWait){this.log('managed-stop-mcp-wait-finished',{sessionId:sid,runId:b.runId,attemptId:b.stopWait.attemptId,rpcMethod:b.stopWait.rpcMethod,waitedMs:this.now()-(Date.parse(b.stopWait.since)||this.now()),overLimit:!!b.stopWait.overLimit});delete b.stopWait;}if(b.notice?.kind==='stop-waiting-mcp')delete b.notice;this.cleanupRunInteractions(b);b.nativeArchived=deactivate;b.terminalAt=terminalAt;b.lastActivation=intent.activateRequest;if(needsSave){await save();needsSave=false;}await this.archiveBinding(b,state,async()=>{needsSave=true;await save();needsSave=false;});}
    phase='persist';await persistStop();if(entry.ending||entry.finished||this.closed)return;
    phase='deactivate';const current=await readJson(path.join(this.directory,'intents',sid+'.json'));if(actualStopped&&deactivate&&current&&current.activateRequest===intent.activateRequest&&current.resumeRequest===intent.resumeRequest)await this.deactivate(intent);
-   try{await fs.unlink(journal);}catch(e){if(e.code!=='ENOENT')throw e;}finish();
+   await unlinkIfExists(journal);finish();
   },{signal:controller.signal});
   const task=new Promise(done=>resolve=done);this.stops.set(sid,task);this.stopJobs.set(sid,entry);if(lease)this.pendingStops.add(entry);else entry.run();
  }
@@ -281,10 +275,7 @@ export class ManagedOwner{
      if(b.state==='archived'){
       if(b.directMcp)await this.archiveTerminalQueue(b);
       if(deactivate){
-       const root=this.runtime.nativeMcpPrivateRoot;
-       if(b.directMcp&&b.directMcp.path===current.directMcp?.path)removeDirectKey(root,sid,b.directMcp);
-       if(j.intent.directMcp&&j.intent.directMcp.path===intent.directMcp?.path&&
-          j.intent.directMcp.path!==b.directMcp?.path)removeDirectKey(root,sid,j.intent.directMcp);
+       this.clearDirectKeys(sid,b.directMcp?.path===current.directMcp?.path?b.directMcp:null,j.intent.directMcp?.path===intent.directMcp?.path?j.intent.directMcp:null);
        delete b.directMcp;
       }
       await this.archiveBinding(b,state,save);
@@ -373,42 +364,45 @@ export class ManagedOwner{
   try{return await locked(0);}catch(error){blocked(error);}
  }
  async cleanupLocked(state,save,terminals=[]){
-  const now=Date.now(),cutoff=now-7*86400000,removedRuns=new Set(),liveRuns=new Set();const entries=async d=>{try{return await fs.readdir(d);}catch(e){if(e.code==='ENOENT')return [];throw e;}};
-  const remove=async f=>{try{await fs.unlink(f);}catch(e){if(e.code!=='ENOENT')throw e;}};
-  const archived=[],retiredAgentIds=[],retiring=new Set();
-  for(const n of await entries(path.join(this.directory,'managed'))){const file=path.join(this.directory,'managed',n),b=await readJson(file);if(!b||b.v!==1||!this.matchesIntent(state,b,n))continue;if(terminals.some(t=>t.id===b.terminalId)){liveRuns.add(b.runId);continue;}if(b.state!=='archived'||b.nativeArchived===false)continue;archived.push({n,file,b,at:b.terminalAt?Date.parse(b.terminalAt):(await fs.stat(file)).mtimeMs});}
+  const now=Date.now(),cutoff=now-7*86400000,removedRuns=new Set(),liveRuns=new Set();
+  const archived=[],retiredAgentIds=[],retiring=new Set(),managedRecords=[];
+  for(const n of await readdirOrEmpty(path.join(this.directory,'managed'))){
+   const file=path.join(this.directory,'managed',n),b=await readJson(file);
+   if(!b||b.v!==1||!this.matchesIntent(state,b,n))continue;
+   managedRecords.push({n,b});
+   if(terminals.some(t=>t.id===b.terminalId)){liveRuns.add(b.runId);continue;}
+   if(b.state!=='archived'||b.nativeArchived===false)continue;
+   archived.push({n,file,b,at:b.terminalAt?Date.parse(b.terminalAt):(await fs.stat(file)).mtimeMs});
+  }
   const retained=new Set(retainedArchives(archived,now).map(r=>r.n));
-  for(const [i,item]of archived.entries()){
+  for(const item of archived){
    if(retained.has(item.n))continue;
    const sid=item.n.slice(0,-5);
    try{
     const access=await readRecoveryAccess(this.directory,sid);if(access.accessedAt&&now-access.accessedAt<30000)continue;
-    // Recheck after taking the same lease used by bridge.open/save.
     const current=await readJson(item.file);if(JSON.stringify(current)!==JSON.stringify(item.b))continue;
     const active=await readJson(path.join(this.directory,'intents',item.n));
     const done=await readJson(path.join(this.directory,'intents-done',item.n));
     if([active,done].some(intent=>intent&&!this.matchesIntent(state,intent,item.n,current)))continue;
     if(current.runId)removedRuns.add(current.runId);if(current.v===1&&current.acpSessionId===sid&&current.nativeArchived===true&&validRegistrationId(current.agentId))retiredAgentIds.push(current.agentId);retiring.add(item.n);
-    // Keep the monotonic counter through this boot/challenge. Revoked same-open
-    // proposals cannot revive the deleted binding; only a new formal issuance can.
     for(const sub of ['intents','intents-done']){
      const target=path.join(this.directory,sub,item.n),intent=await readJson(target);
-     if(intent&&this.matchesIntent(state,intent,item.n,current))await remove(target);
+     if(intent&&this.matchesIntent(state,intent,item.n,current))await unlinkIfExists(target);
     }
-    if(!access.issuedOpen)await remove(path.join(this.directory,'recovery-access',item.n));
+    if(!access.issuedOpen)await unlinkIfExists(path.join(this.directory,'recovery-access',item.n));
    }catch(e){this.log('managed-cleanup-skipped',{sessionId:sid,error:String(e)});}
   }
-  for(const n of await entries(path.join(this.directory,'launch'))){if(!n.endsWith('.json'))continue;const f=path.join(this.directory,'launch',n),j=await readJson(f);const owner=verifiedMaintenanceRun(this.directory,j?.runId);
+  for(const n of await readdirOrEmpty(path.join(this.directory,'launch'))){if(!n.endsWith('.json'))continue;const f=path.join(this.directory,'launch',n),j=await readJson(f);const owner=verifiedMaintenanceRun(this.directory,j?.runId);
    if(!owner||owner.managedAgentId!==j.agentId||j.acpSessionId&&j.acpSessionId!==owner.managedSessionId||
-      !['.json','.exit.json','.started.json'].some(ext=>n===j.runId+ext)||liveRuns.has(j.runId))continue;const receipt=n.endsWith('.exit.json')?j:await readJson(path.join(this.directory,'launch',j.runId+'.exit.json'));if(removedRuns.has(j.runId)||Date.parse(receipt?.exitedAt??j.startedAt)<cutoff){removedRuns.add(j.runId);await remove(f);}}
-  for(const n of await entries(path.join(this.directory,'terminal-writes'))){if(!n.endsWith('.archive'))continue;const f=path.join(this.directory,'terminal-writes',n),a=await readJson(f);const owner=verifiedMaintenanceRun(this.directory,a?.runId);if(owner&&owner.terminalId+'.archive'===n&&!liveRuns.has(a?.runId)&&(removedRuns.has(a?.runId)||(await fs.stat(f)).mtimeMs<cutoff))await remove(f);}
-  for(const n of await entries(path.join(this.directory,'intents-done'))){const f=path.join(this.directory,'intents-done',n);if(!/^terminal-[a-zA-Z0-9-]+\.json$/.test(n)||(await fs.stat(f)).mtimeMs>=cutoff)continue;
+      !['.json','.exit.json','.started.json'].some(ext=>n===j.runId+ext)||liveRuns.has(j.runId))continue;const receipt=n.endsWith('.exit.json')?j:await readJson(path.join(this.directory,'launch',j.runId+'.exit.json'));if(removedRuns.has(j.runId)||Date.parse(receipt?.exitedAt??j.startedAt)<cutoff){removedRuns.add(j.runId);await unlinkIfExists(f);}}
+  for(const n of await readdirOrEmpty(path.join(this.directory,'terminal-writes'))){if(!n.endsWith('.archive'))continue;const f=path.join(this.directory,'terminal-writes',n),a=await readJson(f);const owner=verifiedMaintenanceRun(this.directory,a?.runId);if(owner&&owner.terminalId+'.archive'===n&&!liveRuns.has(a?.runId)&&(removedRuns.has(a?.runId)||(await fs.stat(f)).mtimeMs<cutoff))await unlinkIfExists(f);}
+  for(const n of await readdirOrEmpty(path.join(this.directory,'intents-done'))){const f=path.join(this.directory,'intents-done',n);if(!/^terminal-[a-zA-Z0-9-]+\.json$/.test(n)||(await fs.stat(f)).mtimeMs>=cutoff)continue;
    const owner=await readJson(path.join(this.directory,'managed',n)),intent=await readJson(f);
-   if(owner&&this.matchesIntent(state,intent,n,owner))await remove(f);}
-  const records=[];for(const n of await entries(path.join(this.directory,'managed')))if(n.endsWith('.json')&&!retiring.has(n)){const b=await readJson(path.join(this.directory,'managed',n));if(b?.v===1&&this.matchesIntent(state,b,n))records.push(b);}
+   if(owner&&this.matchesIntent(state,intent,n,owner))await unlinkIfExists(f);}
+  const records=managedRecords.filter(({n})=>n.endsWith('.json')&&!retiring.has(n)).map(({b})=>b);
   await cleanupAttachments(this.directory,{records,bindings:state.bindings,retiredAgentIds,now,log:this.log});
   let changed=false;for(const [id,b]of Object.entries(state.bindings)){if(b?.managed===true&&b.archived&&Date.parse(b.archivedAt)<cutoff&&verifiedMaintenanceRun(this.directory,b.runId)?.terminalId===id){delete state.bindings[id];changed=true;}}if(changed)await save();
-  for(const name of retiring)await remove(path.join(this.directory,'managed',name));
+  for(const name of retiring)await unlinkIfExists(path.join(this.directory,'managed',name));
  }
  async tick(client,terminals,state,save){
   this.updateStopContext(client,terminals);this.retryStops(client,terminals);await this.recoverStops(terminals,state,save);
@@ -452,7 +446,7 @@ export class ManagedOwner{
    }
    let b=bindingRes?.value??null;
    if(!preReadUnstable){
-    if(stopRes.value&&b&&stopRes.value.v===1&&stopRes.value.binding?.agentId===b.agentId&&stopRes.value.binding.runId===b.runId&&stopRes.value.binding.epoch===b.epoch)b=stopRes.value.binding;
+    b=resolveStopHandoff(stopRes.value,b)??b;
     if(await this.rejectsRebuiltIntent(state,b,intent)){this.reportIntentConflict(name);continue;}
     if(!this.acceptsIntent(state,intent,name,b)||this.stops.has(sessionId))continue;
    }else if(this.stops.has(sessionId)){continue;}
@@ -462,13 +456,13 @@ export class ManagedOwner{
       !(intent.restartRequest&&intent.restartRequest!==b.lastRestartRequest)&&
       !(intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest)&&
       !(intent.directMcp&&intent.directRestart===intent.activateRequest&&b.directMcp?.path!==intent.directMcp.path)){
-    const terminal=terminals.find(t=>(t.id===b.terminalId||b.launchName&&t.name===b.launchName)&&t.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
+    const terminal=this.findTerminal(terminals,b);
     if(terminal&&terminal.id===b.terminalId){
      const regFile=registrationPath(this.directory,b.terminalId);
      let regRes=null;
      try{regRes=await readJsonCached(regFile);}catch{}
      const reg=regRes?.ordinary?regRes.value:null;
-     const identity=reg?.managedAgentId===b.agentId&&reg?.managedSessionId===b.acpSessionId&&reg?.runId===b.runId;
+     const identity=this.matchesRunReg(reg,b);
      if(identity&&!reg.ended){
       const nextProj={...state.bindings[b.terminalId],agentId:b.agentId,runId:b.runId,lastStartId:reg.startId,workspaceId:b.workspaceId,createdAt:b.startedAt,archived:false,managed:true};
       if(JSON.stringify(state.bindings[b.terminalId])===JSON.stringify(nextProj)&&(!reg.sessionId||b.claudeSessionId===reg.sessionId)&&b.transcriptPath===reg.transcriptPath){
@@ -618,36 +612,27 @@ export class ManagedOwner{
    // Defer the whole stop round while a live MCP call is still settling. The
    // legacy 5 s stop attempt is still used for every other run change.
    if(decision==='stop'&&!['archived','close-timeout'].includes(b.state)&&await this.deferStopForMcp(b,file,{deactivate:true}))return;
-   // Archive may arrive after the hook staged identity but before publication.
-   // Publish under this recovery lease and the unchanged receipt gate first.
    if(decision==='stop'&&b.state==='starting'){
-    const terminal=terminals.find(t=>(t.id===b.terminalId||b.launchName&&t.name===b.launchName)&&t.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
+    const terminal=this.findTerminal(terminals,b);
     if(terminal){
      b.terminalId=terminal.id;
      const reg=await this.publishStartingRegistration(b,lease);
-     if(reg?.managedAgentId===b.agentId&&reg?.managedSessionId===b.acpSessionId&&reg?.runId===b.runId&&reg.sessionId)b.claudeSessionId=reg.sessionId;
-     // Stop checks its identity against the durable binding, including the PTY.
+     if(this.matchesRunReg(reg,b)&&reg.sessionId)b.claudeSessionId=reg.sessionId;
      await this.persist(file,b);
     }
    }
    if(decision==='stop'){if(!['archived','close-timeout'].includes(b.state))this.scheduleStop(client,b,terminals,state,save,intent,file,true,{lease});else{await this.archiveBinding(b,state,save);await this.deactivate(intent);}return;}
-   // A stop may finish after the coordinator sampled terminals for this tick.
-   // Do not consume this session's request when its fresh query is unavailable.
    if(b.state!=='new'&&(b.state==='archived'||intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest)){
-    try{const response=await client.listTerminals();if(response?.error||!Array.isArray(response?.terminals))throw Error(response?.error??'终端查询失败');terminals=response.terminals;}
+    try{terminals=await this.listTerminals(client);}
     catch(e){this.log('managed-terminal-refresh-skipped',{sessionId:intent.acpSessionId,error:String(e)});return;}
    }
-   const terminal=terminals.find(t=>(t.id===b.terminalId||b.launchName&&t.name===b.launchName)&&t.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
+   const terminal=this.findTerminal(terminals,b);
    if(terminal)b.terminalId=terminal.id;
    const reg=b.terminalId?await readJson(registrationPath(this.directory,b.terminalId))??(terminal?await this.publishStartingRegistration(b,lease):null):null;
-   const identity=reg?.managedAgentId===b.agentId&&reg?.managedSessionId===b.acpSessionId&&reg?.runId===b.runId;
+   const identity=this.matchesRunReg(reg,b);
    if(b.state==='close-timeout'){if(intent.noticeAck===b.notice?.id&&intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest){b.lastResumeRequest=intent.resumeRequest;await this.persist(file,b);this.scheduleStop(client,b,terminals,state,save,intent,file,false,{lease,recoveryResume:true});}else await this.persist(file,b);return;}
    if(identity&&reg.sessionId)b.claudeSessionId=reg.sessionId;
    if(await this.absorbRecoveryRestart(b,intent,terminal,reg)&&!identity){await this.persist(file,b);return;}
-
-
-
-
    if(terminal&&identity&&!reg.ended&&intent.restartRequest&&intent.restartRequest!==b.lastRestartRequest){
     b.lastRestartRequest=intent.restartRequest;
     b.lastResumeRequest=intent.resumeRequest;this.scheduleStop(client,b,terminals,state,save,intent,file,false,{lease});return;
@@ -674,11 +659,13 @@ export class ManagedOwner{
      }
     }
    }
-   if(b.state==='starting'||b.state==='start-uncertain'){if(b.state==='start-uncertain'){delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}}
+   if(b.state==='starting'||b.state==='start-uncertain'){
+    if(b.state==='start-uncertain')this.failRecovery(b);
     const exited=b.runId?await readJson(path.join(this.directory,'launch',b.runId+'.exit.json')):null;
     if(exited?.runId===b.runId){if(terminal)await client.killTerminal(b.terminalId);b.state='start-failed';b.error='启动失败，可重试：'+(exited.error??('退出码 '+exited.code));}
     else if(!terminal||Date.now()-Date.parse(b.startedAt)>30000){b.state='start-failed';b.error='启动失败，可重试：'+(terminal?'30 秒内未收到身份登记；现有终端仍在，检查并关闭后可 /restart-terminal':'未发现启动终端');}
-    if(b.state==='start-failed'){delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}}await this.persist(file,b);return;
+    if(b.state==='start-failed')this.failRecovery(b);
+    await this.persist(file,b);return;
    }
    const directRestart=intent.directMcp&&intent.directRestart===intent.activateRequest&&b.directMcp?.path!==intent.directMcp.path;
    const shouldStart=directRestart||b.state==='new'||decision==='resume'||(intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest);
@@ -688,10 +675,10 @@ export class ManagedOwner{
     if(terminal){b.state='start-failed';b.error='启动失败，可重试：仍有活终端，未重复启动';await this.persist(file,b);return;}
     const gate=nativeRunChangeBlocked(this.directory,b.acpSessionId);
     if(gate){this.log(gate.inflightMcp?'managed-run-deferred':'managed-run-blocked',{sessionId:b.acpSessionId,code:'NATIVE_RUN_SEND_UNRESOLVED',channel:gate.channel,phase:gate.phase});return;}
-
-    try{await this.start(client,b,file,{recoverySourceRunId:b.state==='archived'&&b.nativeArchived!==false?b.runId:undefined,lease,directMcp:intent.directMcp,directRestart});this.loaded.add(b.acpSessionId);}catch(e){b.state='start-failed';b.error='启动失败，可重试：'+String(e.message);b.terminalAt=new Date().toISOString();delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}await this.persist(file,b);this.log('managed-start-error',{agentId:b.agentId,error:b.error});}
+    try{await this.start(client,b,file,{recoverySourceRunId:b.state==='archived'&&b.nativeArchived!==false?b.runId:undefined,lease,directMcp:intent.directMcp,directRestart});this.loaded.add(b.acpSessionId);}
+    catch(e){b.state='start-failed';b.error='启动失败，可重试：'+String(e.message);b.terminalAt=new Date().toISOString();this.failRecovery(b);await this.persist(file,b);this.log('managed-start-error',{agentId:b.agentId,error:b.error});}
    }else if(b.state==='running'){b.state='stopped';b.terminalAt=new Date().toISOString();b.error='终端 Claude 已停止，下次发消息时恢复';await this.archiveBinding(b,state,save);await this.persist(file,b);}
-   if(['stopped','start-failed'].includes(b.state)&&!terminal){delete b.recoveryStart;if(b.recoveryRestart?.status==='pending'){b.recoveryRestart.status='failed';b.recoveryRestart.error=b.error??'Recovery startup failed';}b.terminalAt??=new Date().toISOString();await this.persist(file,b);await this.deactivate(intent);}
+   if(['stopped','start-failed'].includes(b.state)&&!terminal){this.failRecovery(b);b.terminalAt??=new Date().toISOString();await this.persist(file,b);await this.deactivate(intent);}
  }
 
  async start(client,b,file,{recoverySourceRunId,lease,directMcp,directRestart}={}){
@@ -741,7 +728,7 @@ export class ManagedOwner{
  }
  async stopDirectBinding(client,b,terminals,signal){
   await requestDirectExit(this.directory,b);
-  const terminal=terminals.find(row=>(row.id===b.terminalId||row.name===b.launchName)&&row.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
+  const terminal=this.findTerminal(terminals,b);
   if(terminal){const result=await client.killTerminal(terminal.id);if(result?.error)throw Error('DIRECT_MCP_TERMINAL_CLOSE_FAILED');}
   await this.archiveTerminalQueue(b,signal);
  }
@@ -749,24 +736,25 @@ export class ManagedOwner{
   const directOptions=!!b.directMcp&&reason==='options';
   if(b.directMcp&&!directOptions){await this.stopDirectBinding(client,b,terminals,signal);b.state='archived';return;}
   if(!directOptions)await this.archiveTerminalQueue(b,signal);
-  if(directOptions&&b.terminalId){
-   const fresh=await client.listTerminals();
-   if(fresh?.error||!Array.isArray(fresh?.terminals))throw Error(fresh?.error??'终端查询失败');
-   terminals=fresh.terminals;
-  }
-  if(!b.terminalId||!terminals.some(t=>t.id===b.terminalId)){
-   if(directOptions)await this.archiveTerminalQueue(b,signal);
-   b.state='archived';return;
-  }
+  if(directOptions&&b.terminalId)terminals=await this.listTerminals(client);
+  if(!b.terminalId||!terminals.some(t=>t.id===b.terminalId)){if(directOptions)await this.archiveTerminalQueue(b,signal);b.state='archived';return;}
   const reg=await readJson(registrationPath(this.directory,b.terminalId));
-  const matchesDirectRegistration=r=>r?.v===1&&r.terminalId===b.terminalId&&
-   r.workspaceId===(b.terminalWorkspaceId??b.workspaceId)&&r.managedSessionId===b.acpSessionId&&r.sessionId===b.claudeSessionId;
-  if(reg?.managedAgentId!==b.agentId||reg.runId!==b.runId||directOptions&&!matchesDirectRegistration(reg)){
-   b.state='close-timeout';b.error='终端身份不符，未退出，请手动处理';return;
-  }
+  const matchesDirect=r=>r?.v===1&&r.terminalId===b.terminalId&&r.workspaceId===(b.terminalWorkspaceId??b.workspaceId)&&r.managedSessionId===b.acpSessionId&&r.sessionId===b.claudeSessionId;
+  if(reg?.managedAgentId!==b.agentId||reg.runId!==b.runId||directOptions&&!matchesDirect(reg)){b.state='close-timeout';b.error='终端身份不符，未退出，请手动处理';return;}
   const forceHidden=!directOptions&&explicitRestart&&this.runtime.hiddenTerminal!==false&&b.terminalVisible!==true&&reg.terminalVisible!==true;
-  const assertOwned=async()=>{const r=await readJson(registrationPath(this.directory,b.terminalId)),current=await readJson(managedPath(this.directory,b.acpSessionId));if(!r||r.managedAgentId!==b.agentId||r.managedSessionId!==b.acpSessionId||r.runId!==b.runId||r.sessionId!==b.claudeSessionId||r.terminalVisible===true||!current||current.runId!==b.runId||current.terminalId!==b.terminalId||current.agentId!==b.agentId)throw Error('重开前终端身份不符');};
-  const closeHidden=()=>withTerminalLease(this.directory,b.terminalId,async()=>{await assertOwned();const response=await client.listTerminals();if(response?.error||!Array.isArray(response?.terminals))throw Error(response?.error??'终端查询失败');const live=response.terminals.find(t=>t.id===b.terminalId);if(live&&live.workspaceId!==(b.terminalWorkspaceId??b.workspaceId))throw Error('重开前终端 workspace 不符');if(live){const r=await client.killTerminal(b.terminalId);if(r?.error)throw Error(r.error);}b.state='archived';b.error=null;b.notice=null;b.pendingRestartNotice={id:randomUUID(),operationId,kind:'forced-restart',text:'终端没有正常退出，已关闭并重开（保留上下文）。'};this.log('managed-restart-closed',{sessionId:b.acpSessionId,runId:b.runId,terminalId:b.terminalId});},{signal});
+  const assertOwned=async()=>{
+   const r=await readJson(registrationPath(this.directory,b.terminalId)),current=await readJson(managedPath(this.directory,b.acpSessionId));
+   if(!this.matchesRunReg(r,b)||r.sessionId!==b.claudeSessionId||r.terminalVisible===true||current?.runId!==b.runId||current.terminalId!==b.terminalId||current.agentId!==b.agentId)throw Error('重开前终端身份不符');
+  };
+  const closeHidden=()=>withTerminalLease(this.directory,b.terminalId,async()=>{
+   await assertOwned();
+   const live=(await this.listTerminals(client)).find(t=>t.id===b.terminalId);
+   if(live&&live.workspaceId!==(b.terminalWorkspaceId??b.workspaceId))throw Error('重开前终端 workspace 不符');
+   if(live){const r=await client.killTerminal(b.terminalId);if(r?.error)throw Error(r.error);}
+   b.state='archived';b.error=null;b.notice=null;
+   b.pendingRestartNotice={id:randomUUID(),operationId,kind:'forced-restart',text:'终端没有正常退出，已关闭并重开（保留上下文）。'};
+   this.log('managed-restart-closed',{sessionId:b.acpSessionId,runId:b.runId,terminalId:b.terminalId});
+  },{signal});
   const exitIdentity=Object.fromEntries(['agentId','acpSessionId','runId','epoch','terminalId','claudeSessionId'].map(key=>[key,b[key]]));
   let exitSubmitted=!!b.exitSubmission&&Object.keys(exitIdentity).every(key=>b.exitSubmission[key]===exitIdentity[key]),exitPasted=false;
   const markExitSubmitted=()=>{exitSubmitted=true;b.exitSubmission={...exitIdentity};};
@@ -774,15 +762,12 @@ export class ManagedOwner{
   const unsubscribeInput=client.subscribeConnectionStatus?.(state=>{if(state.status!=='connected')inputInvalid=true;});
   const owned=async()=>{
    const r=await readJson(registrationPath(this.directory,b.terminalId)),current=await readJson(managedPath(this.directory,b.acpSessionId));
-   return !inputInvalid&&client.isConnected===true&&r?.managedAgentId===b.agentId&&
-    r.managedSessionId===b.acpSessionId&&r.runId===b.runId&&r.sessionId===reg.sessionId&&!r.ended&&
-    (!directOptions||matchesDirectRegistration(r))&&current?.agentId===b.agentId&&current.acpSessionId===b.acpSessionId&&current.runId===b.runId&&
-    current.epoch===b.epoch&&current.terminalId===b.terminalId;
+   return !inputInvalid&&client.isConnected===true&&this.matchesRunReg(r,b)&&r.sessionId===reg.sessionId&&!r.ended&&
+    (!directOptions||matchesDirect(r))&&current?.agentId===b.agentId&&current.acpSessionId===b.acpSessionId&&
+    current.runId===b.runId&&current.epoch===b.epoch&&current.terminalId===b.terminalId;
   };
   const currentTerminal=async()=>{
-   const response=await client.listTerminals();
-   if(response?.error||!Array.isArray(response?.terminals))throw Error(response?.error??'终端查询失败');
-   const live=response.terminals.find(t=>t.id===b.terminalId);
+   const live=(await this.listTerminals(client)).find(t=>t.id===b.terminalId);
    if(directOptions&&live&&live.workspaceId!==(b.terminalWorkspaceId??b.workspaceId))throw Error('重开前终端 workspace 不符');
    return live;
   };
@@ -856,25 +841,28 @@ export class ManagedOwner{
   if(!marker&&receipt?.status!=='pending')return false;
   const exited=b.runId?await readJson(path.join(this.directory,'launch',b.runId+'.exit.json')):null;
   const invalid=b.state!=='starting'||!terminal||reg?.ended||exited?.runId===b.runId;
-  if(receipt?.status==='pending'&&(invalid&&b.state!=='running'||b.runId!==receipt.runId||b.epoch!==receipt.epoch)){receipt.status='failed';receipt.error=b.error??'Recovery startup failed or became uncertain';}
+  if(receipt?.status==='pending'&&(invalid&&b.state!=='running'||b.runId!==receipt.runId||b.epoch!==receipt.epoch)){
+   receipt.status='failed';receipt.error=b.error??'Recovery startup failed or became uncertain';
+  }
   if(!marker)return false;
-  const sameRun=marker.agentId===b.agentId&&marker.acpSessionId===b.acpSessionId&&marker.runId===b.runId&&marker.epoch===b.epoch&&marker.terminalId===b.terminalId;
   const userTurn=reg?.userPromptSeen||reg?.pendingSessionStart?.userPromptSeen||reg?.sessions?.some(s=>s.userPromptSeen);
-  if(invalid||!sameRun||userTurn){delete b.recoveryStart;return false;}
+  if(invalid||!this.sameKeys(marker,b,['agentId','acpSessionId','runId','epoch','terminalId'])||userTurn){delete b.recoveryStart;return false;}
   if(!intent.restartRequest||intent.restartRequest===b.lastRestartRequest)return false;
   const target=intent.restartTarget;
-  if(!target||target.agentId!==b.agentId||target.acpSessionId!==b.acpSessionId||target.runId!==b.runId||target.epoch!==b.epoch||target.terminalId&&target.terminalId!==b.terminalId)return false;
+  if(!this.sameKeys(target,b,['agentId','acpSessionId','runId','epoch'])||target.terminalId&&target.terminalId!==b.terminalId)return false;
   if(target.provider!==marker.provider||target.resumeSourceRunId!==marker.sourceRunId||target.resumeSessionId!==marker.resumeSessionId)return false;
-  if(reg&&(reg.managedAgentId!==b.agentId||reg.managedSessionId!==b.acpSessionId||reg.runId!==b.runId||!b.freshSession&&reg.sessionId!==marker.resumeSessionId))return false;
+  if(reg&&(!this.matchesRunReg(reg,b)||!b.freshSession&&reg.sessionId!==marker.resumeSessionId))return false;
   if(terminal.id!==b.terminalId||terminal.name!==b.launchName||terminal.workspaceId!==(b.terminalWorkspaceId??b.workspaceId))return false;
   const job=await readJson(path.join(this.directory,'launch',b.runId+'.json'));
-  if(!job||job.runId!==b.runId||job.epoch!==b.epoch||job.agentId!==b.agentId||job.acpSessionId!==b.acpSessionId||job.claudeSessionId!==marker.resumeSessionId||job.program!==marker.program||JSON.stringify(job.args)!==JSON.stringify(marker.args))return false;
+  if(!this.sameKeys(job,b,['runId','epoch','agentId','acpSessionId'])||job.claudeSessionId!==marker.resumeSessionId||job.program!==marker.program||JSON.stringify(job.args)!==JSON.stringify(marker.args))return false;
   if(this.runtime.claudePath!==marker.program||JSON.stringify(launchArguments({directory:this.directory,runtime:this.runtime,effectiveOptions:intent.pendingOptions,sessionId:marker.resumeSessionId}))!==JSON.stringify(marker.args))return false;
   if(JSON.stringify(job.effectiveOptions)!==JSON.stringify(marker.options)||Object.keys(marker.options).some(k=>intent.pendingOptions?.[k]!==marker.options[k]))return false;
   const delivery=await readJson(path.join(this.directory,'delivery',b.runId+'.json'));
   if(delivery?.entries?.some(e=>e.body!=='/exit'&&e.startOffset!==undefined)){delete b.recoveryStart;return false;}
-  b.lastRestartRequest=intent.restartRequest;b.lastResumeRequest=intent.resumeRequest;b.recoveryRestart={requestId:intent.restartRequest,runId:b.runId,epoch:b.epoch,status:'pending'};delete b.recoveryStart;
-  this.log('managed-recovery-restart-pending',{sessionId:b.acpSessionId,requestId:intent.restartRequest,runId:b.runId,epoch:b.epoch});return true;
+  b.lastRestartRequest=intent.restartRequest;b.lastResumeRequest=intent.resumeRequest;
+  b.recoveryRestart={requestId:intent.restartRequest,runId:b.runId,epoch:b.epoch,status:'pending'};delete b.recoveryStart;
+  this.log('managed-recovery-restart-pending',{sessionId:b.acpSessionId,requestId:intent.restartRequest,runId:b.runId,epoch:b.epoch});
+  return true;
  }
 
 }

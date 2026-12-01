@@ -7,9 +7,37 @@ import fs from 'node:fs/promises';import path from 'node:path';import {randomUUI
 export const isRegistryDirectory=value=>typeof value==='string'&&value.trim().length>0&&path.isAbsolute(value);
 export const registrationPath=(directory,terminalId,runId)=>runId?path.join(directory,'runs',runId+'.json'):path.join(directory,terminalId+'.json');
 export const validRegistrationId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value);
+export const validManagedSessionId=value=>typeof value==='string'&&/^terminal-[a-zA-Z0-9-]+$/.test(value);
+export const RACY_CLEAN_NS=100_000_000n;
+export const nowNs=()=>BigInt(Date.now())*1_000_000n;
+export const isOrdinaryStat=stat=>Boolean(stat)&&stat.ino!==0n&&!stat.isSymbolicLink()&&stat.isFile()&&stat.nlink===1n;
+export const statFresh=(cached,stat)=>Boolean(cached)&&isOrdinaryStat(stat)&&
+ cached.dev===stat.dev&&cached.ino===stat.ino&&cached.size===stat.size&&
+ cached.mtimeNs===stat.mtimeNs&&cached.ctimeNs===stat.ctimeNs&&cached.nlink===stat.nlink&&
+ cached.cachedAtNs-(stat.mtimeNs>stat.ctimeNs?stat.mtimeNs:stat.ctimeNs)>=RACY_CLEAN_NS;
+export const sameStat=(a,b)=>!a&&!b?true:!a||!b?false:a.ino!==0n&&a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs&&a.nlink===b.nlink;
+export async function readdirOrEmpty(dir){try{return await fs.readdir(dir);}catch(e){if(e.code==='ENOENT')return [];throw e;}}
+export async function unlinkIfExists(file){try{await fs.unlink(file);}catch(e){if(e.code!=='ENOENT')throw e;}}
+export function capCollection(collection,max){while(collection.size>max)collection.delete(collection.keys().next().value);}
+export function atomicJsonSync(file,value,{newline=false,retry=true,onContention,onTempError}={}){
+ fsSync.mkdirSync(path.dirname(file),{recursive:true});
+ const tmp=file+'.'+randomUUID()+'.tmp';
+ try{
+  fsSync.writeFileSync(tmp,JSON.stringify(value)+(newline?'\n':''));
+  for(let attempt=0;;attempt++){
+   try{fsSync.renameSync(tmp,file);break;}
+   catch(e){
+    if(!retry||process.platform!=='win32'||!['EPERM','EACCES','EBUSY'].includes(e.code)||attempt>=8)throw e;
+    onContention?.(attempt+1,e.code);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5);
+   }
+  }
+ }finally{
+  try{fsSync.unlinkSync(tmp);}catch(e){if(e.code!=='ENOENT')onTempError?.(e);}
+ }
+}
 export async function bindingsEvidence(directory){
- try{return (await fs.readdir(directory)).filter(name=>/^bindings\.json\.corrupt-[a-f0-9-]+$/.test(name)).sort();}
- catch(error){if(error.code==='ENOENT')return [];throw error;}
+ return (await readdirOrEmpty(directory)).filter(name=>/^bindings\.json\.corrupt-[a-f0-9-]+$/.test(name)).sort();
 }
 export async function hasBindingsEvidence(directory){
  return (await bindingsEvidence(directory)).length>0;
@@ -82,10 +110,10 @@ const rebuildTraceCacheLimit=256;
 const rebuildTraceCache=new Map();
 export function resetRebuildTraceCache(){rebuildTraceCache.clear();}
 export async function hasRebuildTrace(directory,files,{agentId,acpSessionId},log){
- if(!Array.isArray(files)||!validRegistrationId(agentId)||!/^terminal-[a-zA-Z0-9-]+$/.test(acpSessionId??''))return true;
+ if(!Array.isArray(files)||!validRegistrationId(agentId)||!validManagedSessionId(acpSessionId))return true;
  const key=JSON.stringify([directory,acpSessionId,agentId]);
  if(!rebuildTraceCache.has(key)){
-  if(rebuildTraceCache.size>=rebuildTraceCacheLimit)rebuildTraceCache.delete(rebuildTraceCache.keys().next().value);
+  capCollection(rebuildTraceCache,rebuildTraceCacheLimit-1);
   rebuildTraceCache.set(key,scanRebuildTrace(directory,files,agentId,acpSessionId,log));
  }
  return rebuildTraceCache.get(key);
@@ -108,7 +136,7 @@ async function scanRebuildTrace(directory,files,agentId,acpSessionId,log){
 }
 export function identifiesManagedSession(binding,intent){
  return binding?.v===1&&validRegistrationId(intent?.agentId)&&binding.agentId===intent.agentId&&
-  /^terminal-[a-zA-Z0-9-]+$/.test(intent.acpSessionId??'')&&binding.acpSessionId===intent.acpSessionId;
+  validManagedSessionId(intent.acpSessionId)&&binding.acpSessionId===intent.acpSessionId;
 }
 export function verifiedMaintenanceRun(directory,id,{lifecycle=false}={}){
  if(!validRegistrationId(id))return null;
@@ -127,7 +155,7 @@ export function verifiedMaintenanceRun(directory,id,{lifecycle=false}={}){
   let run=id,reg=read('runs',run+'.json');
   if(!reg&&lifecycle&&id.endsWith('-exit')){run=id.slice(0,-5);reg=read('runs',run+'.json');}
   if(reg?.v!==1||reg.runId!==run||!validRegistrationId(reg.terminalId)||!validRegistrationId(reg.managedAgentId)||
-     !/^terminal-[a-zA-Z0-9-]+$/.test(reg.managedSessionId??'')||!reg.workspaceId)return null;
+     !validManagedSessionId(reg.managedSessionId)||!reg.workspaceId)return null;
   const state=read('bindings.json');
   if(state&&(state.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings)))return null;
   const sid=reg.managedSessionId,agent=reg.managedAgentId,b=read('managed',sid+'.json');
@@ -247,4 +275,19 @@ export async function freezeRegistration(record){
   try{const stat=await fs.stat(session.transcriptPath);return {...session,endOffset:stat.size,snapshotIdentity:[stat.dev,String(stat.ino),stat.birthtimeMs].join(':')};}
   catch(e){if(e.code==='ENOENT'&&session.awaitingTranscript&&!session.userPromptSeen)return {...session,endOffset:0,snapshotEmpty:true};return {...session,snapshotUnavailable:e.code??'STAT_FAILED'};}
  }));return {...runSnapshot(record),sessions};
+}
+export async function readCoordinatorLease(directory,{timeoutMs=1000,pollMs=10}={}){
+ const file=path.join(directory,'coordinator.lock'),deadline=Date.now()+timeoutMs;
+ for(;;){
+  try{
+   const lease=JSON.parse(await fs.readFile(file,'utf8'));
+   if(!Number.isSafeInteger(lease?.pid)||lease.pid<=0||typeof lease.token!=='string'||!lease.token)throw new SyntaxError('Incomplete owner');
+   return lease;
+  }catch(error){
+   if(error.code==='ENOENT')return null;
+   if(!(error instanceof SyntaxError)&&!(process.platform==='win32'&&['EPERM','EACCES','EBUSY'].includes(error.code)))throw error;
+   if(Date.now()>=deadline)throw Error('Coordinator lease incomplete or unreadable after bounded wait',{cause:error});
+   await new Promise(resolve=>setTimeout(resolve,Math.min(pollMs,Math.max(1,deadline-Date.now()))));
+  }
+ }
 }

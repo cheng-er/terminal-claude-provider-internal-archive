@@ -1,16 +1,59 @@
-import type {ReactNode} from "react";
-import {ActivityIndicator, Pressable, ScrollView, Text, View} from "react-native";
+import {useCallback, useEffect, useRef, useState, type ReactNode} from "react";
+import {ActivityIndicator, Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle} from "react-native";
 import type {PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {Icon, Modal, SettingsCard, SettingsSection} from "@getpaseo/plugin/client/ui";
+import {copyText, useToast} from "@getpaseo/plugin/client/ui";
 import {SCREEN_IDS} from "./admin-icon";
 import {themeTokens, type Tokens, type Tone} from "./theme-tokens";
 
 export type ScreenProps = PluginSurfaceProps & {go?: (screenId: string) => void};
 export {SCREEN_IDS};
+export const isComponent = (v: unknown) => typeof v === "function" || (typeof v === "object" && v !== null);
 
-export function Glyph({name, size = 16, color}: {name: string; size?: number; color: string}) {
-  if (typeof Icon !== "function" && (typeof Icon !== "object" || Icon === null)) return null;
-  return <Icon name={name} size={size} color={color}/>;
+export function useOptionalToast() {
+  const toast = typeof useToast === "function" ? useToast() : null;
+  return toast ?? {show(_m: string, _o?: {variant?: string}) {}, error(_m: string) {}};
+}
+
+export function useCopyWithFallback(failureToast: string) {
+  const toast = useOptionalToast();
+  const [failedIds, setFailedIds] = useState<string[]>([]);
+  const copy = useCallback(async (id: string, value: string, successToast: string) => {
+    try { await copyText(value); toast.show(successToast, {variant: "success"}); }
+    catch { setFailedIds(old => [...old, id]); toast.show(failureToast, {variant: "warning"}); }
+  }, [toast, failureToast]);
+  return {failedIds, copy};
+}
+
+export function useLatestLoad<T, Args extends unknown[]>(loader: (...args: Args) => Promise<T | null>, initialArgs: Args) {
+  const [data, setData] = useState<T | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const request = useRef(0), initialRef = useRef(initialArgs);
+  const load = useCallback(async (...args: Args): Promise<T | null> => {
+    const id = ++request.current;
+    setBusy(true); setFailed(false);
+    try {
+      const next = await loader(...args);
+      if (id === request.current) { setData(next); setFailed(!next); }
+      return next;
+    } catch {
+      if (id === request.current) { setData(null); setFailed(true); }
+      return null;
+    } finally { if (id === request.current) setBusy(false); }
+  }, [loader]);
+  useEffect(() => { void load(...initialRef.current); return () => { request.current++; }; }, [load]);
+  const adopt = useCallback((next: T | null) => { request.current++; setData(next); setFailed(!next); setBusy(false); }, []);
+  return {data, busy, failed, load, adopt};
+}
+
+export const Glyph = ({name, size = 16, color}: {name: string; size?: number; color: string}) =>
+  isComponent(Icon) ? <Icon name={name} size={size} color={color}/> : null;
+
+export function Row({gap = 8, wrap = false, style, children}: {
+  gap?: number; wrap?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode;
+}) {
+  return <View style={[{flexDirection: "row", alignItems: "center", gap, ...(wrap ? {flexWrap: "wrap"} : {})}, style]}>{children}</View>;
 }
 
 export function Frame({theme, layout, children}: Pick<ScreenProps, "theme" | "layout"> & {children: ReactNode}) {
@@ -26,10 +69,8 @@ export function Button({tokens, label, onPress, variant = "secondary", icon, dis
   tokens: Tokens; label: string; onPress: () => void; variant?: ButtonVariant; icon?: string;
   disabled?: boolean; busy?: boolean; accessibilityLabel?: string;
 }) {
-  const {colors} = tokens;
-  const primary = variant === "primary";
-  const foreground = primary ? colors.accentForeground : colors.foreground;
-  const off = disabled || busy;
+  const {colors} = tokens, primary = variant === "primary", off = disabled || busy;
+  const fg = primary ? colors.accentForeground : colors.foreground;
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
     accessibilityState={{disabled: off, busy}} disabled={off} onPress={onPress}
     style={({pressed}) => ({
@@ -39,56 +80,57 @@ export function Button({tokens, label, onPress, variant = "secondary", icon, dis
       borderWidth: variant === "secondary" ? 1 : 0, borderColor: colors.border,
       opacity: off ? 0.5 : pressed && primary ? 0.85 : 1,
     })}>
-    {busy ? <ActivityIndicator size="small" color={foreground}/> : icon ? <Glyph name={icon} size={14} color={foreground}/> : null}
-    {label ? <Text numberOfLines={1} style={{color: foreground, fontSize: tokens.font.small, fontWeight: primary ? "600" : "500"}}>{label}</Text> : null}
+    {busy ? <ActivityIndicator size="small" color={fg}/> : icon ? <Glyph name={icon} size={14} color={fg}/> : null}
+    {label ? <Text numberOfLines={1} style={{color: fg, fontSize: tokens.font.small, fontWeight: primary ? "600" : "500"}}>
+      {label}
+    </Text> : null}
   </Pressable>;
 }
 
 export function Pill({tokens, tone, label, dot = true}: {tokens: Tokens; tone: Tone; label: string; dot?: boolean}) {
-  const style = tokens.tones[tone];
+  const s = tokens.tones[tone];
   return <View style={{flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", flexShrink: 0,
-    paddingHorizontal: 8, paddingVertical: 3, borderRadius: tokens.radius.pill, backgroundColor: style.background}}>
-    {dot ? <View style={{width: 6, height: 6, borderRadius: 3, backgroundColor: style.dot}}/> : null}
-    <Text numberOfLines={1} style={{color: style.foreground, fontSize: tokens.font.tiny, fontWeight: "600"}}>{label}</Text>
+    paddingHorizontal: 8, paddingVertical: 3, borderRadius: tokens.radius.pill, backgroundColor: s.background}}>
+    {dot ? <View style={{width: 6, height: 6, borderRadius: 3, backgroundColor: s.dot}}/> : null}
+    <Text numberOfLines={1} style={{color: s.foreground, fontSize: tokens.font.tiny, fontWeight: "600"}}>{label}</Text>
   </View>;
 }
 
 export function Card({tokens, children, padded = true, tone}: {tokens: Tokens; children: ReactNode; padded?: boolean; tone?: Tone}) {
-  const toneStyle = tone ? tokens.tones[tone] : null;
-  return <View style={{borderWidth: 1, borderColor: toneStyle?.border ?? tokens.colors.border,
-    backgroundColor: toneStyle?.background ?? tokens.colors.surface1, borderRadius: tokens.radius.card,
+  const s = tone ? tokens.tones[tone] : null;
+  return <View style={{borderWidth: 1, borderColor: s?.border ?? tokens.colors.border,
+    backgroundColor: s?.background ?? tokens.colors.surface1, borderRadius: tokens.radius.card,
     padding: padded ? 16 : 0, gap: padded ? 10 : 0, overflow: "hidden"}}>{children}</View>;
 }
 
-export function Section({title, trailing, info, children, testID}: {title: string; trailing?: ReactNode; info?: ReactNode; children: ReactNode; testID?: string}) {
-  if (typeof SettingsSection === "function" || (typeof SettingsSection === "object" && SettingsSection !== null)) {
+export function Section({title, trailing, info, children, testID}: {
+  title: string; trailing?: ReactNode; info?: ReactNode; children: ReactNode; testID?: string;
+}) {
+  if (isComponent(SettingsSection)) {
     return <SettingsSection title={title} trailing={trailing} info={info} testID={testID}>{children}</SettingsSection>;
   }
   return <View testID={testID} style={{gap: 10}}>
-    <View style={{flexDirection: "row", alignItems: "center", gap: 8}}>
-      <Text style={{flex: 1, fontWeight: "600"}}>{title}</Text>{trailing}
-    </View>
-    {children}
+    <Row><Text style={{flex: 1, fontWeight: "600"}}>{title}</Text>{trailing}</Row>{children}
   </View>;
 }
 
-export function NativeCard({tokens, children}: {tokens: Tokens; children: ReactNode}) {
-  if (typeof SettingsCard === "function" || (typeof SettingsCard === "object" && SettingsCard !== null)) return <SettingsCard>{children}</SettingsCard>;
-  return <Card tokens={tokens} padded={false}>{children}</Card>;
-}
+export const NativeCard = ({tokens, children}: {tokens: Tokens; children: ReactNode}) =>
+  isComponent(SettingsCard) ? <SettingsCard>{children}</SettingsCard> : <Card tokens={tokens} padded={false}>{children}</Card>;
 
 export function InfoRow({tokens, label, value, detail, trailing, labelWidth = 104}: {
   tokens: Tokens; label: string; value: ReactNode; detail?: string | null; trailing?: ReactNode; labelWidth?: number;
 }) {
   const {colors} = tokens;
-  return <View style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, minHeight: 48}}>
-    <Text numberOfLines={1} style={{color: colors.foregroundMuted, fontSize: tokens.font.small, width: labelWidth, flexShrink: 0}}>{label}</Text>
-    <View style={{flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8}}>
+  return <Row gap={12} style={{paddingHorizontal: 16, paddingVertical: 12, minHeight: 48}}>
+    <Text numberOfLines={1} style={{color: colors.foregroundMuted, fontSize: tokens.font.small, width: labelWidth, flexShrink: 0}}>
+      {label}
+    </Text>
+    <Row wrap style={{flex: 1, minWidth: 0}}>
       {typeof value === "string" ? <Text style={{color: colors.foreground, fontSize: tokens.font.body}}>{value}</Text> : value}
       {detail ? <Text numberOfLines={1} style={{color: colors.foregroundMuted, fontSize: tokens.font.tiny}}>{detail}</Text> : null}
-    </View>
+    </Row>
     {trailing}
-  </View>;
+  </Row>;
 }
 
 export function Checkbox({tokens, checked, onToggle, label, disabled = false}: {
@@ -118,7 +160,8 @@ export function Disclosure({tokens, title, open, onToggle, trailing, dot}: {
 }
 
 export function LoadingState({tokens, label = "正在读取…"}: {tokens: Tokens; label?: string}) {
-  return <View accessibilityRole="progressbar" style={{flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 20, justifyContent: "center"}}>
+  return <View accessibilityRole="progressbar"
+    style={{flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 20, justifyContent: "center"}}>
     <ActivityIndicator size="small" color={tokens.colors.foregroundMuted}/>
     <Text style={{color: tokens.colors.foregroundMuted, fontSize: tokens.font.small}}>{label}</Text>
   </View>;
@@ -136,42 +179,60 @@ export function EmptyState({tokens, icon = "Inbox", title, detail, action}: {
   </View>;
 }
 
-export function ErrorState({tokens, title, detail, onRetry, retryLabel = "重试"}: {
-  tokens: Tokens; title: string; detail?: string; onRetry?: () => void; retryLabel?: string;
-}) {
-  const tone = tokens.tones.danger;
-  return <View accessibilityRole="alert" style={{flexDirection: "row", alignItems: "center", gap: 12, padding: 14,
-    borderRadius: tokens.radius.card, borderWidth: 1, borderColor: tone.border, backgroundColor: tone.background}}>
-    <Glyph name="CircleAlert" size={18} color={tone.foreground}/>
-    <View style={{flex: 1, minWidth: 0, gap: 2}}>
-      <Text style={{color: tokens.colors.foreground, fontSize: tokens.font.body, fontWeight: "600"}}>{title}</Text>
-      {detail ? <Text style={{color: tokens.colors.foregroundMuted, fontSize: tokens.font.small}}>{detail}</Text> : null}
-    </View>
-    {onRetry ? <Button tokens={tokens} label={retryLabel} icon="RefreshCw" onPress={onRetry}/> : null}
-  </View>;
+export function CardEmpty(props: Parameters<typeof EmptyState>[0]) {
+  return <Card tokens={props.tokens}><EmptyState {...props}/></Card>;
 }
 
-export function Notice({tokens, tone, title, detail, children}: {tokens: Tokens; tone: Tone; title: string; detail?: string; children?: ReactNode}) {
-  const style = tokens.tones[tone];
-  const icon = tone === "success" ? "CircleCheck" : tone === "danger" ? "CircleAlert" : tone === "warning" ? "TriangleAlert" : "Info";
-  return <View accessibilityRole={tone === "danger" ? "alert" : undefined} style={{flexDirection: "row", alignItems: "flex-start", gap: 10, padding: 12,
-    borderRadius: tokens.radius.control + 2, borderWidth: 1, borderColor: style.border, backgroundColor: style.background}}>
-    <View style={{paddingTop: 1}}><Glyph name={icon} size={16} color={style.foreground}/></View>
-    <View style={{flex: 1, minWidth: 0, gap: 4}}>
-      <Text style={{color: tokens.colors.foreground, fontSize: tokens.font.small, fontWeight: "600"}}>{title}</Text>
+const NOTICE_ICONS: Record<Tone, string> = {
+  success: "CircleCheck", danger: "CircleAlert", warning: "TriangleAlert", info: "Info", neutral: "Info",
+};
+
+export function Notice({tokens, tone, title, detail, trailing, children}: {
+  tokens: Tokens; tone: Tone; title: string; detail?: string; trailing?: ReactNode; children?: ReactNode;
+}) {
+  const s = tokens.tones[tone];
+  return <View accessibilityRole={tone === "danger" ? "alert" : undefined}
+    style={{flexDirection: "row", alignItems: trailing ? "center" : "flex-start", gap: trailing ? 12 : 10, padding: trailing ? 14 : 12,
+      borderRadius: trailing ? tokens.radius.card : tokens.radius.control + 2,
+      borderWidth: 1, borderColor: s.border, backgroundColor: s.background}}>
+    <View style={{paddingTop: trailing ? 0 : 1}}><Glyph name={NOTICE_ICONS[tone]} size={trailing ? 18 : 16} color={s.foreground}/></View>
+    <View style={{flex: 1, minWidth: 0, gap: trailing ? 2 : 4}}>
+      <Text style={{color: tokens.colors.foreground, fontSize: trailing ? tokens.font.body : tokens.font.small, fontWeight: "600"}}>
+        {title}
+      </Text>
       {detail ? <Text style={{color: tokens.colors.foregroundMuted, fontSize: tokens.font.small}}>{detail}</Text> : null}
       {children}
     </View>
+    {trailing}
   </View>;
 }
 
-export function ConfirmDialog({tokens, title, onClose, children}: {tokens: Tokens; title: string; onClose: () => void; children: ReactNode}) {
-  const body = <View style={{gap: 16}}>{children}</View>;
+export function ErrorState({tokens, title, detail, onRetry, retryLabel = "重试"}: {
+  tokens: Tokens; title: string; detail?: string; onRetry?: () => void; retryLabel?: string;
+}) {
+  return <Notice tokens={tokens} tone="danger" title={title} detail={detail}
+    trailing={onRetry ? <Button tokens={tokens} label={retryLabel} icon="RefreshCw" onPress={onRetry}/> : undefined}/>;
+}
+
+export function LoadingFrame({theme, layout, tokens, label}: Pick<ScreenProps, "theme" | "layout"> & {tokens: Tokens; label: string}) {
+  return <Frame theme={theme} layout={layout}><Card tokens={tokens}><LoadingState tokens={tokens} label={label}/></Card></Frame>;
+}
+
+export function ConfirmDialog({tokens, title, onClose, confirm, children}: {
+  tokens: Tokens; title: string; onClose: () => void;
+  confirm?: {label: string; icon?: string; busy?: boolean; cancelDisabled?: boolean; onConfirm: () => void};
+  children: ReactNode;
+}) {
+  const body = <View style={{gap: 16}}>
+    {children}
+    {confirm ? <Row style={{justifyContent: "flex-end"}}>
+      <Button tokens={tokens} label="取消" onPress={onClose} disabled={confirm.cancelDisabled}/>
+      <Button tokens={tokens} variant="primary" label={confirm.label} icon={confirm.icon} busy={confirm.busy} onPress={confirm.onConfirm}/>
+    </Row> : null}
+  </View>;
   const Content = Modal && (Modal as {Content?: unknown}).Content;
-  if ((typeof Modal === "function" || (typeof Modal === "object" && Modal !== null)) && Content) {
-    return <Modal title={title} open onOpenChange={open => {if (!open) onClose();}}>
-      <Modal.Content>{body}</Modal.Content>
-    </Modal>;
+  if (isComponent(Modal) && Content) {
+    return <Modal title={title} open onOpenChange={open => { if (!open) onClose(); }}><Modal.Content>{body}</Modal.Content></Modal>;
   }
   return <View accessibilityViewIsModal style={{gap: 12, padding: 16, borderRadius: tokens.radius.card, borderWidth: 1,
     borderColor: tokens.colors.border, backgroundColor: tokens.colors.surface1}}>
@@ -180,35 +241,26 @@ export function ConfirmDialog({tokens, title, onClose, children}: {tokens: Token
   </View>;
 }
 
-export function useTokens(theme: ScreenProps["theme"]) {
-  return themeTokens(theme);
-}
-
-export function monthDay(value: number) {
-  const date = new Date(value);
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
-}
-
-export function clock(value: number) {
-  const date = new Date(value);
-  return [date.getHours(), date.getMinutes()].map(part => String(part).padStart(2, "0")).join(":");
-}
+export const useTokens = (theme: ScreenProps["theme"]) => themeTokens(theme);
+export const monthDay = (v: number) => { const d = new Date(v); return `${d.getMonth() + 1} 月 ${d.getDate()} 日`; };
+export const clock = (v: number) => {
+  const d = new Date(v);
+  return [d.getHours(), d.getMinutes()].map(p => String(p).padStart(2, "0")).join(":");
+};
 
 export function relativeTime(value: number | null | undefined, now: number) {
   if (value == null) return "—";
   const minutes = Math.floor((now - value) / 60000);
   if (minutes < 1) return "刚刚";
   if (minutes < 60) return `${minutes} 分钟前`;
-  const date = new Date(value);
-  if (date.toDateString() === new Date(now).toDateString()) return `今天 ${clock(value)}`;
-  const yesterday = new Date(now);
+  const date = new Date(value), yesterday = new Date(now);
+  if (date.toDateString() === yesterday.toDateString()) return `今天 ${clock(value)}`;
   yesterday.setDate(yesterday.getDate() - 1);
-  if (date.toDateString() === yesterday.toDateString()) return `昨天 ${clock(value)}`;
-  return monthDay(value);
+  return date.toDateString() === yesterday.toDateString() ? `昨天 ${clock(value)}` : monthDay(value);
 }
 
 export function duration(since: number, now: number) {
   const total = Math.max(0, Math.floor((now - since) / 60000));
   const units: Array<[number, string]> = [[Math.floor(total / 1440), "天"], [Math.floor(total % 1440 / 60), "小时"], [total % 60, "分钟"]];
-  return units.filter(([value]) => value > 0).slice(0, 2).map(([value, label]) => value + " " + label).join(" ") || "不到 1 分钟";
+  return units.filter(([v]) => v > 0).slice(0, 2).map(([v, l]) => `${v} ${l}`).join(" ") || "不到 1 分钟";
 }

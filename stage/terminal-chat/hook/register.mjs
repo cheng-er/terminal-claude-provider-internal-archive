@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {createLogger,processLogFile} from '../logging.mjs';
-import {withRegistrationLock,writeRegistration,atomicJson,registrationPath,stagedRegistrationPath,matchesStartingRegistration,validRegistrationId,freezeRegistration,isRegistryDirectory} from '../registration.mjs';
+import {withRegistrationLock,writeRegistration,atomicJson,registrationPath,stagedRegistrationPath,matchesStartingRegistration,validManagedSessionId,validRegistrationId,freezeRegistration,isRegistryDirectory} from '../registration.mjs';
 import {currentManagedRun} from '../managed-run.mjs';
 import {appendStream} from '../streaming.mjs';
 import {assertNativeRunChangeAllowed,withNativeRunChange} from '../native-run-guard.mjs';
@@ -11,8 +11,8 @@ import {isDeepStrictEqual} from 'node:util';
 function managedEvent(env){
  const keys=['TERMINAL_CHAT_MANAGED_SESSION','TERMINAL_CHAT_MANAGED_AGENT','TERMINAL_CHAT_MANAGED_RUN'];
  if(!keys.some(k=>text(env[k])))return false;
- if(!/^terminal-[a-zA-Z0-9-]{1,119}$/.test(env.TERMINAL_CHAT_MANAGED_SESSION??'')||
-    ![env.TERMINAL_CHAT_MANAGED_AGENT,env.TERMINAL_CHAT_MANAGED_RUN,env.PASEO_TERMINAL_ID].every(validRegistrationId)||!text(env.PASEO_WORKSPACE_ID)){
+ if(!validManagedSessionId(env.TERMINAL_CHAT_MANAGED_SESSION)||!text(env.PASEO_WORKSPACE_ID)||
+    ![env.TERMINAL_CHAT_MANAGED_AGENT,env.TERMINAL_CHAT_MANAGED_RUN,env.PASEO_TERMINAL_ID].every(validRegistrationId)){
   throw fail('REGISTER_IDENTITY_INVALID');
  }
  return true;
@@ -35,8 +35,7 @@ async function reportError(directory,terminalId,error,fallback='REGISTER_FAILED'
 
 async function stageStartingRegistration(dir,ident,payload,update){
  const sid=ident.managedSessionId;
- if(!/^terminal-[a-zA-Z0-9-]{1,119}$/.test(sid??'')||
-    !validRegistrationId(ident.runId)||!validRegistrationId(ident.managedAgentId))return null;
+ if(!validManagedSessionId(sid)||!validRegistrationId(ident.runId)||!validRegistrationId(ident.managedAgentId))return null;
  const bindingFile=path.join(dir,'managed',sid+'.json');
  const binding=await readJson(bindingFile);
  if(binding?.state!=='starting'||binding.terminalVisible===true||binding.ownerSuppressed===true)return null;
@@ -62,7 +61,7 @@ async function managedLaunchCwd(dir,env,previous){
  if(!runId)return null;
  if(previous?.runId===runId&&Object.hasOwn(previous,'hookCwd'))return previous.cwd;
  if(text(env.TERMINAL_CHAT_LAUNCH_CWD)&&path.isAbsolute(env.TERMINAL_CHAT_LAUNCH_CWD))return env.TERMINAL_CHAT_LAUNCH_CWD;
- if(!/^[a-zA-Z0-9_-]{1,128}$/.test(runId))return null;
+ if(!validRegistrationId(runId))return null;
  const job=await readJson(path.join(dir,'launch',runId+'.json'));
  if(job?.runId===runId&&job.agentId===env.TERMINAL_CHAT_MANAGED_AGENT&&job.acpSessionId===env.TERMINAL_CHAT_MANAGED_SESSION&&(job.terminalWorkspaceId??job.workspaceId)===env.PASEO_WORKSPACE_ID&&text(job.cwd)&&path.isAbsolute(job.cwd))return job.cwd;
  const sid=env.TERMINAL_CHAT_MANAGED_SESSION;
@@ -73,38 +72,23 @@ async function managedLaunchCwd(dir,env,previous){
 }
 const CLEAR_RECEIPT_TTL_MS=5000;
 const digest=value=>createHash('sha256').update(value).digest('hex');
-
-function bindingMatches(binding,ident){
- return binding?.acpSessionId===ident.managedSessionId&&binding.agentId===ident.managedAgentId&&
-  binding.runId===ident.runId&&binding.terminalId===ident.terminalId&&
-  (binding.terminalWorkspaceId??binding.workspaceId)===ident.workspaceId;
-}
-
+const bindingMatches=(b,i)=>b?.acpSessionId===i.managedSessionId&&b.agentId===i.managedAgentId&&
+ b.runId===i.runId&&b.terminalId===i.terminalId&&(b.terminalWorkspaceId??b.workspaceId)===i.workspaceId;
 function clearGeneration(dir,ident,binding,old){
- if(!bindingMatches(binding,ident)||!Number.isSafeInteger(binding.epoch)||binding.epoch<0||
-    old?.v!==1||old.ended!==false||old.managedSessionId!==ident.managedSessionId||old.managedAgentId!==ident.managedAgentId||
-    old.runId!==ident.runId||old.terminalId!==ident.terminalId||old.workspaceId!==ident.workspaceId||
-    !validRegistrationId(old.startId)||!Number.isSafeInteger(old.generation)||old.generation<1||
-    !text(old.sessionId)||!text(old.transcriptPath)||!path.isAbsolute(old.transcriptPath)||
-    !Array.isArray(old.sessions)||!old.sessions.some(s=>s.sessionId===old.sessionId&&s.transcriptPath===old.transcriptPath))return null;
+ if(!bindingMatches(binding,ident)||!Number.isSafeInteger(binding.epoch)||binding.epoch<0||old?.v!==1||old.ended!==false||
+    old.managedSessionId!==ident.managedSessionId||old.managedAgentId!==ident.managedAgentId||old.runId!==ident.runId||
+    old.terminalId!==ident.terminalId||old.workspaceId!==ident.workspaceId||!validRegistrationId(old.startId)||
+    !Number.isSafeInteger(old.generation)||old.generation<1||!text(old.sessionId)||!text(old.transcriptPath)||
+    !path.isAbsolute(old.transcriptPath)||!Array.isArray(old.sessions)||
+    !old.sessions.some(s=>s.sessionId===old.sessionId&&s.transcriptPath===old.transcriptPath))return null;
  const identity={managedSessionId:old.managedSessionId,managedAgentId:old.managedAgentId,runId:old.runId,
   terminalId:old.terminalId,workspaceId:old.workspaceId,epoch:binding.epoch,sessionId:old.sessionId,
   transcriptPath:old.transcriptPath,startId:old.startId,generation:old.generation};
- const key=digest(JSON.stringify(identity)).slice(0,16);
- return {file:path.join(dir,'launch',old.runId+'.'+old.terminalId+'.clear-'+key+'.json'),identity};
+ return {file:path.join(dir,'launch',`${old.runId}.${old.terminalId}.clear-${digest(JSON.stringify(identity)).slice(0,16)}.json`),identity};
 }
-
-async function registrationBytes(file){
- try{return await fs.readFile(file);}catch(error){if(error.code==='ENOENT')return null;throw error;}
-}
-
-async function clearCopies(dir,ident){
- return Promise.all([undefined,ident.runId].map(run=>registrationBytes(registrationPath(dir,ident.terminalId,run))));
-}
-
-function receiptFor(generation,snapshot,issuedAt){
- return {v:1,...generation.identity,reason:'clear',snapshotSha256:digest(snapshot),issuedAt};
-}
+const registrationBytes=async file=>{try{return await fs.readFile(file);}catch(e){if(e.code==='ENOENT')return null;throw e;}};
+const clearCopies=(dir,ident)=>Promise.all([undefined,ident.runId].map(r=>registrationBytes(registrationPath(dir,ident.terminalId,r))));
+const receiptFor=(generation,snapshot,issuedAt)=>({v:1,...generation.identity,reason:'clear',snapshotSha256:digest(snapshot),issuedAt});
 
 async function issueClearReceipt(dir,ident,p){
  const binding=await readJson(path.join(dir,'managed',ident.managedSessionId+'.json'));

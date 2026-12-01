@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {getClaudeManifestModels as vendorClaudeManifestModels} from './vendor/claude-model-manifest.mjs';
 import {isClaudeThinkingEffort} from './vendor/claude-thinking-rules.mjs';
 import {readClaudePackageVersion,readClaudeFileVersion} from './claude-version.mjs';
+import {isOrdinaryStat,nowNs,statFresh} from './registration.mjs';
 const isCatalogModel=m=>m.isSelectable!==false&&m.thinkingOptions?.some(o=>!['default','off','ultracode'].includes(o.id));
 export const MODEL_MANIFEST_ENTRY='/node_modules/@getpaseo/server/dist/server/server/agent/providers/claude/model-manifest.js';
 export const DEFAULT_PASEO_INSTALL_ROOT='C:\\Program Files\\Paseo';
@@ -45,59 +46,39 @@ function trustedAsarPath(installRoot,asarPath){
  if(relative===''||relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))throw failCatalog('MODEL_CATALOG_ROOT_MISMATCH',{reason:'OUTSIDE_TRUSTED_ROOT'});
  return {root,asar};
 }
-function sameRealPath(target){
- try{return withRawAsar(target,()=>rawRealpath(target).toLowerCase()===path.resolve(target).toLowerCase());}
- catch{return false;}
-}
-function isOrdinaryDirectory(dir){
- try{
-  const stat=fs.lstatSync(dir);
-  return !stat.isSymbolicLink()&&stat.isDirectory()&&sameRealPath(dir);
- }catch{return false;}
-}
-function isOrdinarySingleLinkFile(file){
- return withRawAsar(file,()=>{
+function isOrdinaryPath(target,kind){
+ return withRawAsar(target,()=>{
   try{
-   const stat=fs.lstatSync(file);
-   return !stat.isSymbolicLink()&&stat.isFile()&&stat.nlink===1&&sameRealPath(file);
+   const stat=fs.lstatSync(target);
+   const ok=kind==='dir'?stat.isDirectory():stat.isFile()&&stat.nlink===1;
+   return !stat.isSymbolicLink()&&ok&&rawRealpath(target).toLowerCase()===path.resolve(target).toLowerCase();
   }catch{return false;}
  });
 }
-function validateRawResources(rootDir,explicitAsarPath){
- if(explicitAsarPath!=null){
-  if(typeof explicitAsarPath!=='string'||!explicitAsarPath)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'INVALID_ASAR_PATH'});
-  let stat;try{stat=withRawAsar(explicitAsarPath,()=>fs.lstatSync(path.resolve(explicitAsarPath)));}catch(error){throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{code:error?.code??'UNKNOWN'});}
+function verifyCatalogRoot(rootDir,targetAsar){
+ if(targetAsar!=null){
+  if(typeof targetAsar!=='string'||!targetAsar)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'INVALID_ASAR_PATH'});
+  let stat;try{stat=withRawAsar(targetAsar,()=>fs.lstatSync(path.resolve(targetAsar)));}catch(error){throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{code:error?.code??'UNKNOWN'});}
   if(stat.isSymbolicLink()||!stat.isFile()||stat.nlink!==1)throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_ASAR'});
-  return;
+ }else if(pathExists(path.join(rootDir,'resources'))&&!isOrdinaryPath(path.join(rootDir,'resources'),'dir')){
+  throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_RESOURCES'});
  }
- const resDir=path.join(rootDir,'resources');
- if(pathExists(resDir)&&!isOrdinaryDirectory(resDir))throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_RESOURCES'});
-}
-function validateAsarLocation(pair,explicitAsarPath){
- if(explicitAsarPath==null){
+ const pair=trustedAsarPath(rootDir,targetAsar);
+ if(targetAsar==null){
   const resDir=path.join(pair.root,'resources');
-  if(!isOrdinaryDirectory(resDir))throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_RESOURCES'});
+  if(!isOrdinaryPath(resDir,'dir'))throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_RESOURCES'});
   if(path.dirname(pair.asar).toLowerCase()!==resDir.toLowerCase())throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_ASAR'});
  }
- if(!isOrdinarySingleLinkFile(pair.asar))throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_ASAR'});
+ if(!isOrdinaryPath(pair.asar,'file'))throw failCatalog('MODEL_CATALOG_ASAR_INVALID',{reason:'UNSAFE_ASAR'});
  return pair;
 }
-function systemInstallCandidates({execPath,env,defaultInstallRoot}={}){
- const resolvedExec=execPath??process.execPath,resolvedEnv=env??process.env,resolvedDefault=defaultInstallRoot??DEFAULT_PASEO_INSTALL_ROOT;
+function systemInstallCandidates({execPath=process.execPath,env=process.env,defaultInstallRoot=DEFAULT_PASEO_INSTALL_ROOT}={}){
  const raw=[];
- if(typeof resolvedExec==='string'&&/^paseo(?:\.exe)?$/i.test(path.basename(resolvedExec))&&path.isAbsolute(resolvedExec))raw.push(path.dirname(resolvedExec));
- for(const base of [resolvedEnv?.ProgramFiles,resolvedEnv?.['ProgramFiles(x86)']]){
-  if(typeof base==='string'&&path.isAbsolute(base))raw.push(path.join(base,'Paseo'));
- }
- if(typeof resolvedDefault==='string'&&path.isAbsolute(resolvedDefault))raw.push(resolvedDefault);
- const seen=new Set(),out=[];
- for(const item of raw){
-  const resolved=path.resolve(item),key=resolved.toLowerCase();
-  if(seen.has(key))continue;
-  seen.add(key);
-  out.push(resolved);
- }
- return out;
+ if(typeof execPath==='string'&&/^paseo(?:\.exe)?$/i.test(path.basename(execPath))&&path.isAbsolute(execPath))raw.push(path.dirname(execPath));
+ for(const base of [env?.ProgramFiles,env?.['ProgramFiles(x86)']])if(typeof base==='string'&&path.isAbsolute(base))raw.push(path.join(base,'Paseo'));
+ if(typeof defaultInstallRoot==='string'&&path.isAbsolute(defaultInstallRoot))raw.push(defaultInstallRoot);
+ const seen=new Set();
+ return raw.map(item=>path.resolve(item)).filter(resolved=>{const key=resolved.toLowerCase();return !seen.has(key)&&(seen.add(key),true);});
 }
 function pathExists(target){
  try{fs.lstatSync(target);return true;}
@@ -110,27 +91,24 @@ function resolveTrustedCatalogLocation({installRoot,asarPath,execPath=process.ex
   const resolved=path.resolve(installRoot);
   let stat;try{stat=fs.lstatSync(resolved);}catch(error){throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{code:error?.code??'UNKNOWN'});}
   if(stat.isSymbolicLink()||!stat.isDirectory())throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:stat.isSymbolicLink()?'SYMLINK_NOT_ALLOWED':'NOT_DIRECTORY'});
-  validateRawResources(resolved,targetAsar);
-  return validateAsarLocation(trustedAsarPath(resolved,targetAsar),targetAsar);
+  return verifyCatalogRoot(resolved,targetAsar);
  }
  let anySystemExists=false,firstSystemError=null;
  for(const candidate of systemInstallCandidates({execPath,env:resolvedEnv,defaultInstallRoot})){
   if(!pathExists(candidate))continue;
   anySystemExists=true;
   try{
-   if(!isOrdinaryDirectory(candidate))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'UNSAFE_DIRECTORY'});
-   validateRawResources(candidate,targetAsar);
-   return validateAsarLocation(trustedAsarPath(candidate,targetAsar),targetAsar);
+   if(!isOrdinaryPath(candidate,'dir'))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'UNSAFE_DIRECTORY'});
+   return verifyCatalogRoot(candidate,targetAsar);
   }catch(error){firstSystemError??=error;}
  }
  if(anySystemExists)throw firstSystemError??failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'NO_VALID_ROOT'});
  if(allowLocal&&typeof resolvedEnv?.LOCALAPPDATA==='string'&&path.isAbsolute(resolvedEnv.LOCALAPPDATA)){
   const userRoot=path.resolve(resolvedEnv.LOCALAPPDATA,'Programs','Paseo');
   if(pathExists(userRoot)){
-   if(!isOrdinaryDirectory(userRoot))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'UNSAFE_USER_ROOT'});
-   if(!isOrdinarySingleLinkFile(path.join(userRoot,'Paseo.exe')))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'UNSAFE_USER_EXE'});
-   validateRawResources(userRoot,targetAsar);
-   return validateAsarLocation(trustedAsarPath(userRoot,targetAsar),targetAsar);
+   if(!isOrdinaryPath(userRoot,'dir'))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'UNSAFE_USER_ROOT'});
+   if(!isOrdinaryPath(path.join(userRoot,'Paseo.exe'),'file'))throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{reason:'UNSAFE_USER_EXE'});
+   return verifyCatalogRoot(userRoot,targetAsar);
   }
  }
  throw failCatalog('MODEL_CATALOG_ROOT_INVALID',{code:'ENOENT'});
@@ -155,7 +133,6 @@ function readAsarExact(fd,length,position,reason){
  }
  return buffer;
 }
-const RACY_CLEAN_NS=100_000_000n;
 const manifestCache=new Map();
 function readAsarFiles(asarPath,requests,{maxHeaderBytes=64*1024*1024}={}){
  return withRawAsar(asarPath,()=>{
@@ -201,14 +178,6 @@ function validateModelDefinitions(definitions){
   if(ids.has(model.id))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'DUPLICATE_ID',id:model.id});ids.add(model.id);
  }
 }
-function validateCatalogModels(models){
- if(!Array.isArray(models)||!models.length)throw failCatalog('MODEL_CATALOG_INVALID',{reason:'EMPTY_CATALOG'});
- for(const model of models){
-  const accepted=model.thinkingOptions.filter(option=>isClaudeThinkingEffort(option.id));
-  if(!accepted.length)throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CATALOG_THINKING_OPTIONS',id:model.id});
-  if(typeof model.defaultThinkingOptionId!=='string'||!accepted.some(option=>option.id===model.defaultThinkingOptionId))throw failCatalog('MODEL_CATALOG_INVALID',{reason:'CATALOG_DEFAULT_EFFORT',id:model.id});
- }
-}
 function isNonExecutablePaseo(file){
  if(typeof file!=='string'||!/^paseo(?:\.exe)?$/i.test(path.basename(file)))return false;
  let fd;
@@ -231,12 +200,7 @@ export function loadInstalledClaudeManifest({installRoot,asarPath,claudeVersion,
  if(canCache){
   asarStat=withRawAsar(asar,()=>fs.lstatSync(asar,{bigint:true}));
   const cached=manifestCache.get(cacheKey);
-  if(cached&&asarStat.ino!==0n&&!asarStat.isSymbolicLink()&&asarStat.isFile()&&asarStat.nlink===1n&&
-     cached.dev===asarStat.dev&&cached.ino===asarStat.ino&&cached.size===asarStat.size&&
-     cached.mtimeNs===asarStat.mtimeNs&&cached.ctimeNs===asarStat.ctimeNs&&cached.nlink===asarStat.nlink&&
-     cached.cachedAtNs-(asarStat.mtimeNs>asarStat.ctimeNs?asarStat.mtimeNs:asarStat.ctimeNs)>=RACY_CLEAN_NS){
-   return structuredClone(cached.result);
-  }
+  if(statFresh(cached,asarStat))return structuredClone(cached.result);
  }
  const [manifestEntry,pkgEntry]=readAsarFiles(asar,[
   {entryPath:MODEL_MANIFEST_ENTRY,maxEntryBytes},
@@ -257,12 +221,10 @@ export function loadInstalledClaudeManifest({installRoot,asarPath,claudeVersion,
  if(pkgEntry.error){if(pkgEntry.error?.code==='MODEL_CATALOG_UNPACKED_NOT_ALLOWED')throw pkgEntry.error;}
  else{try{paseoVersion=JSON.parse(pkgEntry.bytes.toString('utf8')).version??null;}catch{}}
  const result={all:parsed.all,visible:parsed.visible,paseoVersion,entry:MODEL_MANIFEST_ENTRY,sha256:createHash('sha256').update(source).digest('hex'),root};
- if(canCache&&asarStat&&asarStat.ino!==0n){
+ if(canCache&&isOrdinaryStat(asarStat)){
   if(manifestCache.size>64)manifestCache.clear();
-  manifestCache.set(cacheKey,{
-   dev:asarStat.dev,ino:asarStat.ino,size:asarStat.size,mtimeNs:asarStat.mtimeNs,ctimeNs:asarStat.ctimeNs,nlink:asarStat.nlink,
-   cachedAtNs:BigInt(Date.now())*1_000_000n,result:structuredClone(result),
-  });
+  const {dev,ino,size,mtimeNs,ctimeNs,nlink}=asarStat;
+  manifestCache.set(cacheKey,{dev,ino,size,mtimeNs,ctimeNs,nlink,cachedAtNs:nowNs(),result:structuredClone(result)});
  }
  return result;
 }
@@ -281,7 +243,6 @@ function applyModelCatalog(all,visible,status){
   else next.push(model);
  }
  if(!next.length)throw failCatalog('MODEL_CATALOG_NO_USABLE_MODELS',{removedModels});
- validateCatalogModels(next);
  manifestModels.length=0;manifestModels.push(...all);
  catalog.length=0;catalog.push(...next);
  Object.assign(modelCatalogStatus,status,{manifestCount:manifestModels.length,catalogCount:catalog.length,removedModels});

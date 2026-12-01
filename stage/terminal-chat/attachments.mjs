@@ -7,6 +7,7 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGES = 8;
 export async function prepareAttachmentRoot(root){root=rootPath(root);await directories(nativeFs,root,true);return root;}
 const extensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+const IMAGE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.(png|jpg|gif|webp)$/;
 const locks = new Map();
 const createdImages = new WeakMap();
 const nofollow = constants.O_NOFOLLOW ?? 0;
@@ -20,12 +21,10 @@ function safeId(id, label = 'agentId') {
   return id;
 }
 export function isAttachmentAgentId(id){try{safeId(id);return true;}catch{return false;}}
-function rootPath(root) {
-  if (typeof root !== 'string' || !path.isAbsolute(root) || /[\x00-\x1f\x7f]/.test(root)) {
-    throw new Error('root 必须是有效的绝对路径');
-  }
-  return path.resolve(root);
+function assertAbsPath(value, message) {
+  if (typeof value !== 'string' || !path.isAbsolute(value) || /[\x00-\x1f\x7f]/.test(value)) throw new Error(message);
 }
+function rootPath(root) { assertAbsPath(root, 'root 必须是有效的绝对路径'); return path.resolve(root); }
 const comparable = value => process.platform === 'win32' ? value.toLowerCase() : value;
 function inside(root, file) {
   const relative = path.relative(comparable(root), comparable(file));
@@ -134,18 +133,32 @@ async function atomicWrite(fs, root, destination, bytes, randomId, created) {
   return checkedFile(fs, root, destination);
 }
 
-/** Promise<{paths: string[], rejected: {index:number, reason:string}[]}>.
- * fs is a node:fs/promises-compatible object; root is absolute and single-writer.
- * I/O/safety errors throw. Only invalid image blocks become rejected entries.
- */
+const validRejected = list => Array.isArray(list) &&
+  !list.some(r => !r || !Number.isInteger(r.index) || r.index < 0 || typeof r.reason !== 'string' || !r.reason);
+async function readManifest(fs, root, file, syntaxMsg, code) {
+  try { return JSON.parse(await readRegular(fs, root, file)); }
+  catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    const err = new Error(syntaxMsg, { cause: error });
+    if (code) err.code = code;
+    throw err;
+  }
+}
+async function unlinkAll(fs, root, files) {
+  const failures = [];
+  for (const file of files) {
+    try { await unlinkChecked(fs, root, file); }
+    catch (error) { failures.push(error); }
+  }
+  return failures;
+}
+
 export async function saveImages({ agentId, messageKey, blocks }, { root, fs = nativeFs, randomId = randomUUID, now = Date.now, signal }) {
   signal?.throwIfAborted();
   safeId(agentId); root = rootPath(root);
   if (typeof messageKey !== 'string' || !messageKey.length || messageKey.length > 4096) throw new Error('messageKey 必须是 1–4096 字符的稳定消息标识');
   if (!Array.isArray(blocks)) throw new Error('blocks 必须是 ACP 内容块数组');
   const imageBlocks = blocks.flatMap((block, index) => block?.type === 'image' ? [{ block, index }] : []);
-  // Check count/encoded size before decoding or serializing. Hash blocks separately;
-  // never stringify a request-sized second copy of all base64 data.
   const images = imageBlocks.map(({block},ordinal)=>ordinal>=MAX_IMAGES?{reason:'单条消息最多 8 张图片'}:decode(block));
   const digest=createHash('sha256');
   for(const [ordinal,{block,index}] of imageBlocks.entries()){
@@ -161,14 +174,16 @@ export async function saveImages({ agentId, messageKey, blocks }, { root, fs = n
     await directories(fs, directory, true);
     const manifest = path.join(directory, '.message-' + hash(messageKey) + '.json');
     if (await statOrNull(fs, manifest)) {
-      let record;try{record=JSON.parse(await readRegular(fs, root, manifest));}catch(error){if(!(error instanceof SyntaxError))throw error;throw new Error('附件清单损坏，请保留现场并由维护者移走该消息清单后重试；不要删除其他消息的图片',{cause:error});}
+      const record = await readManifest(fs, root, manifest, '附件清单损坏，请保留现场并由维护者移走该消息清单后重试；不要删除其他消息的图片');
       if (record.version !== 1 || record.fingerprint !== fingerprint || record.agentId?.toLowerCase() !== agentId.toLowerCase() || record.messageKey !== messageKey) {
         throw new Error('messageKey 已用于不同的图片内容，或附件记录身份无效');
       }
-      if (!Array.isArray(record.files) || !Array.isArray(record.rejected) || record.files.length > MAX_IMAGES || record.rejected.some(r=>!r||!Number.isInteger(r.index)||r.index<0||typeof r.reason!=='string'||!r.reason)) throw new Error('附件重放记录格式无效，请由维护者检查该消息清单');
+      if (!Array.isArray(record.files) || !validRejected(record.rejected) || record.files.length > MAX_IMAGES) {
+        throw new Error('附件重放记录格式无效，请由维护者检查该消息清单');
+      }
       const paths = [];
       for (const name of record.files) {
-        if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.(png|jpg|gif|webp)$/.test(name)) throw new Error('附件重放记录包含无效文件名');
+        if (typeof name !== 'string' || !IMAGE_NAME_RE.test(name)) throw new Error('附件重放记录包含无效文件名');
         const file = path.join(directory, name);
         await checkedFile(fs, root, file); paths.push(file);
       }
@@ -176,7 +191,7 @@ export async function saveImages({ agentId, messageKey, blocks }, { root, fs = n
     }
     const paths = [], rejected = [], created = new Set();
     try {
-      for (const [ordinal, { block, index }] of imageBlocks.entries()) {
+      for (const [ordinal, { index }] of imageBlocks.entries()) {
         const image = images[ordinal];
         if (image.reason) { rejected.push({ index, reason: image.reason }); continue; }
         const file = path.join(directory, safeId(randomId(), 'randomId') + '.' + image.extension);
@@ -193,17 +208,11 @@ export async function saveImages({ agentId, messageKey, blocks }, { root, fs = n
       createdImages.set(result, {root, fs, agentId, manifest, identity, contents, paths: [...paths]});
       return result;
     } catch (error) {
-      const failures = [];
       if (created.delete(manifest)) {
         try { await unlinkChecked(fs, root, manifest); }
-        catch (cleanupError) {
-          throw new AggregateError([error, cleanupError], '附件保存失败，且清单无法移除', {cause: error});
-        }
+        catch (cleanupError) { throw new AggregateError([error, cleanupError], '附件保存失败，且清单无法移除', {cause: error}); }
       }
-      for (const file of created) {
-        try { await unlinkChecked(fs, root, file); }
-        catch (cleanupError) { failures.push(cleanupError); }
-      }
+      const failures = await unlinkAll(fs, root, created);
       if (failures.length) throw new AggregateError([error, ...failures], '附件保存失败，且部分临时文件清理失败', { cause: error });
       throw error;
     }
@@ -231,20 +240,14 @@ export async function rollbackImages(images) {
     }
     await unlinkChecked(fs, root, manifest);
     createdImages.delete(images);
-    const failures = [];
-    for (const file of present) {
-      try { await unlinkChecked(fs, root, file); }
-      catch (error) { failures.push(error); }
-    }
+    const failures = await unlinkAll(fs, root, present);
     if (failures.length) throw new AggregateError(failures, '附件清单已移除，部分图片无法清理');
   });
 }
 
 export function buildPromptText(text, paths) {
   if (typeof text !== 'string' || !Array.isArray(paths)) throw new Error('正文必须是字符串，paths 必须是数组');
-  for (const file of paths) {
-    if (typeof file !== 'string' || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) throw new Error('附图路径必须是有效的绝对路径');
-  }
+  for (const file of paths) assertAbsPath(file, '附图路径必须是有效的绝对路径');
   return paths.length ? (text ? text + (text.endsWith('\n') ? '' : '\n') : '') + paths.map(file => `（附图：${file}）`).join('\n') : text;
 }
 
@@ -253,18 +256,13 @@ async function removeAgent(fs, root, agentId) {
   inside(root, directory);
   if (!await directories(fs, directory)) return false;
   const names = await fs.readdir(directory);
-  // Preflight every entry before deleting anything. Never recurse into unknown trees.
   for (const name of names) await checkedFile(fs, root, path.join(directory, name));
-  for (const name of names) {
-    const file = path.join(directory, name);
-    await checkedFile(fs, root, file); await fs.unlink(file);
-  }
+  for (const name of names) { const file = path.join(directory, name); await checkedFile(fs, root, file); await fs.unlink(file); }
   await directories(fs, directory);
   await fs.rmdir(directory);
   return true;
 }
 
-/** Explicit destructive lifecycle operation; call only after retention policy authorizes removal. */
 export async function cleanupAgent(agentId, { root, fs = nativeFs }) {
   safeId(agentId); root = rootPath(root);
   return serial(lockKey(root, agentId), () => removeAgent(fs, root, agentId));
@@ -274,15 +272,11 @@ export async function readRetentionInputs(root,indexFile) {
   if (!await directories(nativeFs,root)) return null;
   const dirs=await nativeFs.readdir(root,{withFileTypes:true});
   if(dirs.some(entry=>entry.isSymbolicLink()))throw new Error('附件目录不允许符号链接或目录联接');
-  const parent=path.dirname(root);
   const index=await statOrNull(nativeFs,indexFile)
-    ? JSON.parse(await readRegular(nativeFs,parent,indexFile)) : {v:1,agents:{}};
+    ? JSON.parse(await readRegular(nativeFs,path.dirname(root),indexFile)) : {v:1,agents:{}};
   return {dirs,index};
 }
 
-/** Keep list is mandatory: caller owns active/archive state and newest-500 policy.
- * olderThanMs is elapsed age of the agent directory, not an absolute timestamp.
- */
 export async function sweep({ root, eligibleAgentIds, keepAgentIds, olderThanMs, orphanAgeMs=86400000, fs = nativeFs, now = Date.now, log=()=>{} }) {
   root = rootPath(root);
   if (!Array.isArray(keepAgentIds) && !(keepAgentIds instanceof Set)) throw new Error('keepAgentIds 必须显式提供未归档及保留中的 agentId');
@@ -303,17 +297,14 @@ export async function sweep({ root, eligibleAgentIds, keepAgentIds, olderThanMs,
       const directory = path.join(root, agentId);
       if (!await directories(fs, directory)) return;
       const stat = await fs.lstat(directory);
-      // Never touch referenced images, even if old. A corrupt manifest prevents
-      // orphan removal for this agent, because its references cannot be trusted.
       const names=await fs.readdir(directory),referenced=new Set();
       for(const name of names.filter(n=>/^\.message-[a-f0-9]{64}\.json$/.test(n))){
-        let record;try{record=JSON.parse(await readRegular(fs,root,path.join(directory,name)));}catch(error){if(!(error instanceof SyntaxError))throw error;throw Object.assign(new Error('附件清单损坏，暂不能清理该对话的孤立文件：'+name,{cause:error}),{code:'ATTACHMENT_MANIFEST_INVALID'});}
-        if(record?.version!==1||(typeof record.agentId!=='string'||record.agentId.toLowerCase()!==agentId.toLowerCase())||
+        const record=await readManifest(fs,root,path.join(directory,name),'附件清单损坏，暂不能清理该对话的孤立文件：'+name,'ATTACHMENT_MANIFEST_INVALID');
+        if(record?.version!==1||typeof record.agentId!=='string'||record.agentId.toLowerCase()!==agentId.toLowerCase()||
            typeof record.messageKey!=='string'||name!=='.message-'+hash(record.messageKey)+'.json'||
-           !/^[a-f0-9]{64}$/.test(record.fingerprint??'')||!Array.isArray(record.rejected)||
-           record.rejected.some(r=>!r||!Number.isInteger(r.index)||r.index<0||typeof r.reason!=='string'||!r.reason)||
+           !/^[a-f0-9]{64}$/.test(record.fingerprint??'')||!validRejected(record.rejected)||
            !Array.isArray(record.files)||record.files.length>MAX_IMAGES||
-           record.files.some(f=>typeof f!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.(png|jpg|gif|webp)$/.test(f)))throw Object.assign(new Error('附件清单 files 格式无效，暂不能清理该对话的孤立文件：'+name),{code:'ATTACHMENT_MANIFEST_INVALID'});
+           record.files.some(f=>typeof f!=='string'||!IMAGE_NAME_RE.test(f)))throw Object.assign(new Error('附件清单 files 格式无效，暂不能清理该对话的孤立文件：'+name),{code:'ATTACHMENT_MANIFEST_INVALID'});
         for(const file of record.files){
           try{await checkedFile(fs,root,path.join(directory,file));}
           catch(error){if(error.code==='ENOENT'&&!keep.has(agentId.toLowerCase()))continue;

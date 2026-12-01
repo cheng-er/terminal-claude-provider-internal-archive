@@ -1,14 +1,23 @@
-// Foreground ACP lifecycle and conservative cancel/replace discrimination.
 import {randomUUID} from 'node:crypto';
 import {localCommand,localStdout} from './local-command.mjs';
 import {taskNotification} from './task-notifications.mjs';
 import {echoNeedle,pasteEchoSeen} from './prompt-text.mjs';
 import {inputBoxArea} from './delivery.mjs';
 import {noticeUpdate} from './server/notice-transformer.mjs';
-const WITHDRAW_NOTICE='已停止：Claude 还没开始回答，这条消息已撤回。';
-const IDLE_EMPTY_NOTICE='已停止：终端里的 Claude 当前没有在工作，本轮已结束。';
-const IDLE_OTHER_NOTICE='已停止：终端里的 Claude 当前没有在工作，本轮已结束。输入框里有别的内容，没有清除。';
+import {capCollection} from './registration.mjs';
+const IDLE_NOTICES={
+ withdrawn:'已停止：Claude 还没开始回答，这条消息已撤回。',
+ empty:'已停止：终端里的 Claude 当前没有在工作，本轮已结束。',
+ 'other-draft':'已停止：终端里的 Claude 当前没有在工作，本轮已结束。输入框里有别的内容，没有清除。',
+};
 const CLEAR_LIMIT_NOTICE='输入框里还留着这条消息，下一条消息发送前会被拦住，请在终端里手动清掉。';
+const PENDING_STATES=new Set(['queued','writing','verifying']);
+const FAIL_STATES=new Set(['expired','unverified','cancelled']);
+const EXIT_META={
+ user_closed:['info','终端已按操作关闭。下次可重新打开对话。'],
+ process_exited:['error','Claude 进程已退出，结果可能不完整。请核对记录后再继续。'],
+ worker_lost:['error','Paseo 终端宿主连接中断，结果待确认。请重开对话并核对记录。'],
+};
 export class Activity{
  constructor({queue,result,fail,emit,log=()=>{},now=Date.now,pause=ms=>new Promise(r=>setTimeout(r,ms)),windowMs=600,maxMs=21600000,pollMs=1000,fallbackMs=30000,formal=false,lifecycle=()=>{},stopTimeoutMs=10000}){Object.assign(this,{queue,result,fail,emit,log,now,pause,windowMs,maxMs,pollMs,fallbackMs,formal,lifecycle,stopTimeoutMs});this.active=null;this.external=null;this.closed=false;this.pendingIds=new Set();this.transferred=new Set();this.clearController=null;this.clearing=false;this.stopTarget=null;}
  submissionEpoch=0;
@@ -84,14 +93,9 @@ export class Activity{
  terminalEnded(exit){
   if(this.exitReported)return;
   this.exitReported=true;
-  const kind=exit?.kind??'worker_lost';
+  const kind=exit?.kind??'worker_lost',[level,message]=EXIT_META[kind]??EXIT_META.worker_lost;
   this.log('terminal-ended',exit??{kind});
-  const level=kind==='user_closed'?'info':'error';
-  const message=kind==='user_closed'?'终端已按操作关闭。下次可重新打开对话。':
-   kind==='process_exited'?'Claude 进程已退出，结果可能不完整。请核对记录后再继续。':
-   'Paseo 终端宿主连接中断，结果待确认。请重开对话并核对记录。';
-  if(this.active)this.failActive(kind,message,level);
-  else this.emit(noticeUpdate(level,message,kind));
+  if(this.active)this.failActive(kind,message,level);else this.emit(noticeUpdate(level,message,kind));
   this.endExternal('终端已结束');
  }
  async cancel(){
@@ -126,37 +130,28 @@ export class Activity{
   },this.windowMs);
   }finally{this.cancelling=false;}
  }
- hasWrittenEntry(turn){
-  return (turn?.entries??[]).some(id=>this.queue.state.entries.some(e=>e.id===id&&e.state!=='queued'&&e.state!=='cancelled'));
- }
- hasSubmittedEntry(turn){
-  return (turn?.entries??[]).some(id=>this.queue.state.entries.some(e=>e.id===id&&['verifying','delivered','unverified'].includes(e?.state)));
- }
+ turnEntries(turn){return (turn?.entries??[]).map(id=>this.queue.findEntry?.(id)??this.queue.state?.entries?.find(e=>e.id===id)).filter(Boolean);}
+ queuedIds(turn){return (turn?.entries??[]).filter(id=>this.queue.state?.entries?.some(e=>e.id===id&&e.state==='queued'));}
+ hasWrittenEntry(turn){return this.turnEntries(turn).some(e=>e.state!=='queued'&&e.state!=='cancelled');}
+ hasSubmittedEntry(turn){return this.turnEntries(turn).some(e=>['verifying','delivered','unverified'].includes(e.state));}
  confirmedCancel(){
   const target=this.active??this.external;
   if(this.stopOperation&&(this.stopTarget===target||(!target&&this.clearing)))return this.stopOperation;
   if(this.clearing&&this.active&&!this.hasWrittenEntry(this.active)){
-   const a=this.active;
-   const queued=(a.entries??[]).filter(id=>this.queue.state.entries.some(e=>e.id===id&&e.state==='queued'));
-   this.queue.stopPending?.(queued);
+   this.queue.stopPending?.(this.queuedIds(this.active));
    this.finish('cancelled','',{resume:false});
    return Promise.resolve();
   }
-  let op;
-  op=this.performConfirmedCancel(target).finally(()=>{if(this.stopOperation===op){this.stopOperation=null;this.stopTarget=null;}});
-  this.stopOperation=op;
-  this.stopTarget=target;
+  const op=this.performConfirmedCancel(target).finally(()=>{if(this.stopOperation===op){this.stopOperation=null;this.stopTarget=null;}});
+  this.stopOperation=op;this.stopTarget=target;
   return op;
  }
- isIdleFrame(frame){
-  return frame?.box===true&&frame?.busy===false&&(frame?.reason==='ready'||frame?.reason==='draft');
- }
+ isIdleFrame(frame){return frame?.box===true&&frame?.busy===false&&(frame?.reason==='ready'||frame?.reason==='draft');}
  matchesTurnEntry(a,lines){
   const box=inputBoxArea(lines);
   if(!box.length)return null;
-  for(const id of a.entries??[]){
-   const entry=this.queue.findEntry?.(id)??this.queue.state?.entries?.find(e=>e.id===id);
-   if(!entry||typeof entry.body!=='string'||['queued','cancelled','expired'].includes(entry.state))continue;
+  for(const entry of this.turnEntries(a)){
+   if(typeof entry.body!=='string'||['queued','cancelled','expired'].includes(entry.state))continue;
    const seen=pasteEchoSeen(box,echoNeedle(entry.body));
    if(seen)return seen;
   }
@@ -164,21 +159,13 @@ export class Activity{
  }
  classifyIdleFrame(a,frame){
   if(!this.isIdleFrame(frame))return null;
-  if(frame.reason==='draft')return this.matchesTurnEntry(a,frame.lines)?'withdrawn':'other-draft';
-  return 'empty';
+  return frame.reason==='draft'?(this.matchesTurnEntry(a,frame.lines)?'withdrawn':'other-draft'):'empty';
  }
  settleIdleTurn(a,kind){
   if((this.active??this.external)!==a)return false;
-  const notice=kind==='withdrawn'?WITHDRAW_NOTICE:kind==='other-draft'?IDLE_OTHER_NOTICE:IDLE_EMPTY_NOTICE;
-  if(this.active===a){
-   this.finish('cancelled',notice,{resume:false});
-   return true;
-  }
-  if(this.external===a){
-   this.endExternal('已中断');
-   this.emit(noticeUpdate('info',notice));
-   return true;
-  }
+  const notice=IDLE_NOTICES[kind]??IDLE_NOTICES.empty;
+  if(this.active===a){this.finish('cancelled',notice,{resume:false});return true;}
+  if(this.external===a){this.endExternal('已中断');this.emit(noticeUpdate('info',notice));return true;}
   return false;
  }
  async performConfirmedCancel(expectedTarget){
@@ -187,29 +174,36 @@ export class Activity{
   await this.queue.pauseQueue?.();
   const a=this.active??this.external;
   if(this.closed||!a||(expectedTarget&&a!==expectedTarget)){if(!this.clearing)this.queue.resumeQueue?.();return;}
-  const queued=(a.entries??[]).filter(id=>this.queue.state.entries.some(e=>e.id===id&&e.state==='queued'));
-  this.queue.stopPending?.(queued);
+  this.queue.stopPending?.(this.queuedIds(a));
   this.queue.freezeWritten?.(a.entries??[]);
-  let resolve,reject,confirmed=false,expired=false,ownsClearing=false;
+  let resolve,reject,confirmed=false,expired=false,ownsClearing=false,clearTarget=null;
   const promise=new Promise((ok,fail)=>{resolve=()=>{confirmed=true;ok();};reject=fail;});
   const controller=new AbortController();
   const timer=setTimeout(()=>{expired=true;const error=Object.assign(Error('Terminal stop was not confirmed'),{code:'STOP_UNCONFIRMED'});controller.abort(error);reject(error);},this.stopTimeoutMs);
   void promise.catch(()=>{});
   const conf={target:a,promise,resolve,reject,timer};
   this.stopConfirmation=conf;
-  let clearTarget=null;
+  const isAlive=()=>!confirmed&&(this.active??this.external)===a;
+  const clearConf=()=>{clearTimeout(timer);if(this.stopConfirmation===conf)this.stopConfirmation=null;};
   const raceStop=task=>Promise.race([task,promise.then(()=>null)]);
+  const checkStopped=()=>{if(expired)throw Error('Terminal stop inspection timed out');return !isAlive();};
+  const waitChecked=async ms=>{if(ms<=0)return false;await raceStop(this.pause(ms));return checkStopped();};
+  const trySettleIdle=(frame,kind)=>{
+   if(!kind)return false;
+   if(kind==='withdrawn'){ownsClearing=true;this.clearing=true;}
+   if(this.settleIdleTurn(a,kind)){if(kind==='withdrawn')clearTarget=frame;clearConf();resolve();return true;}
+   if(ownsClearing){ownsClearing=false;this.clearing=false;}
+   return false;
+  };
   try{
-   const written=this.hasWrittenEntry(a);
-   if(this.active&&!written){this.finish('cancelled','',{resume:!this.clearing});resolve();}
+   if(this.active&&!this.hasWrittenEntry(a)){this.finish('cancelled','',{resume:!this.clearing});resolve();}
    else{
     let frame,idleCount=0,idleResolved=null,firstIdleStart=null,firstIdleEnd=null;
     for(let attempt=0;attempt<5||(idleCount===1&&attempt<6);attempt++){
      const sampleStart=this.now();
      frame=await raceStop(this.queue.inspect());
      const sampleEnd=this.now();
-     if(expired)throw Error('Terminal stop inspection timed out');
-     if(confirmed||(this.active??this.external)!==a)break;
+     if(checkStopped())break;
      if(this.isIdleFrame(frame)){
       if(sampleEnd>cancelWithdrawDeadline){idleCount=0;break;}
       if(idleCount===1&&firstIdleStart!==null&&sampleStart-firstIdleStart>=50&&sampleStart-firstIdleStart<=100&&sampleEnd-firstIdleEnd>=50&&sampleEnd-firstIdleEnd<=100){
@@ -221,95 +215,49 @@ export class Activity{
       if(frame?.busy&&frame.box&&!['menu','ended'].includes(frame.reason)){
        const remaining=this.queue.escapeCooldownRemainingMs?.()??0;
        if(remaining>0){
-        await raceStop(this.pause(Math.ceil(remaining)));
-        if(expired)throw Error('Terminal stop inspection timed out');
-        if(confirmed||(this.active??this.external)!==a){resolve();break;}
-        cancelWithdrawDeadline+=this.now()-sampleEnd;
-        attempt=-1;
-        continue;
+        if(await waitChecked(Math.ceil(remaining))){resolve();break;}
+        cancelWithdrawDeadline+=this.now()-sampleEnd;attempt=-1;continue;
        }
       }
       if(frame?.busy||['menu','ended'].includes(frame?.reason))break;
      }
-     const hasNext=attempt+1<5||(idleCount===1&&attempt+1<6);
-     if(!hasNext)break;
+     if(!(attempt+1<5||(idleCount===1&&attempt+1<6)))break;
      if(idleCount===1){
-      const targetWait=firstIdleStart+60;
-      const wait=Math.max(0,targetWait-this.now());
-      if(wait>0){
-       await raceStop(this.pause(wait));
-       if(expired)throw Error('Terminal stop inspection timed out');
-       if(confirmed||(this.active??this.external)!==a)break;
-       const rem=Math.ceil(firstIdleStart+50-this.now());
-       if(rem>0){
-        await raceStop(this.pause(rem));
-        if(expired)throw Error('Terminal stop inspection timed out');
-        if(confirmed||(this.active??this.external)!==a)break;
-       }
-      }
-     }else{
-      const wait=Math.max(0,sampleStart+50-this.now());
-      if(wait>0){
-       await raceStop(this.pause(wait));
-       if(expired)throw Error('Terminal stop inspection timed out');
-       if(confirmed||(this.active??this.external)!==a)break;
-      }
-     }
+      const wait=firstIdleStart+60-this.now();
+      if(wait>0&&(await waitChecked(wait)||await waitChecked(Math.ceil(firstIdleStart+50-this.now()))))break;
+     }else if(await waitChecked(sampleStart+50-this.now()))break;
     }
-    if(idleResolved&&!confirmed&&(this.active??this.external)===a){
-     const kind=this.classifyIdleFrame(a,idleResolved);
-     if(kind){
-      if(kind==='withdrawn'){ownsClearing=true;this.clearing=true;}
-      if(this.settleIdleTurn(a,kind)){
-       if(kind==='withdrawn')clearTarget=idleResolved;
-       clearTimeout(timer);
-       if(this.stopConfirmation===conf)this.stopConfirmation=null;
-       resolve();
-      }else if(ownsClearing){ownsClearing=false;this.clearing=false;}
-     }
-    }else if(!confirmed&&(this.active??this.external)===a){
+    if(idleResolved&&isAlive()){
+     trySettleIdle(idleResolved,this.classifyIdleFrame(a,idleResolved));
+    }else if(isAlive()){
      const escaped=await Promise.race([
       this.queue.escape(frame,{signal:controller.signal,isCurrent:()=>!this.closed&&!controller.signal.aborted&&(this.active??this.external)===a}),
       promise.then(()=>true),
      ]);
      if(!escaped)throw Error('Terminal rejected Escape, stop unconfirmed');
-     if(!expired&&!confirmed&&(this.active??this.external)===a){
+     if(!expired&&isAlive()){
       const escAt=this.now(),withdrawDeadline=Math.min(escAt+1500,cancelWithdrawDeadline);
       if(withdrawDeadline>escAt){
-       let idleKind=null,idleFrames=0,firstSampleStart=null,firstSampleEnd=null,withdrawExpired=false,withdrawTimer=null;
+       let idleKind=null,idleFrames=0,firstSampleStart=null,firstSampleEnd=null,withdrawExpired=false,withdrawTimer=null,nextSampleAt=escAt+100;
+       const resetIdle=()=>{idleKind=null;idleFrames=0;firstSampleStart=null;firstSampleEnd=null;};
        const withdrawTimeout=new Promise(done=>{withdrawTimer=setTimeout(()=>{withdrawExpired=true;done(null);},Math.max(0,withdrawDeadline-this.now()));});
        const raceWithdraw=task=>Promise.race([task,promise.then(()=>null),withdrawTimeout]);
-       let nextSampleAt=escAt+100;
        try{
-        while(!expired&&!withdrawExpired&&!confirmed&&(this.active??this.external)===a&&this.now()<withdrawDeadline){
-         const target=Math.min(nextSampleAt,withdrawDeadline),wait=target-this.now();
-         if(wait>0){
-          await raceWithdraw(this.pause(wait));
-          if(expired||withdrawExpired||confirmed||(this.active??this.external)!==a||this.now()>withdrawDeadline)break;
-         }
-         const sampleStart=this.now();
-         nextSampleAt=sampleStart+80;
+        while(!expired&&!withdrawExpired&&isAlive()&&this.now()<withdrawDeadline){
+         const wait=Math.min(nextSampleAt,withdrawDeadline)-this.now();
+         if(wait>0){await raceWithdraw(this.pause(wait));if(expired||withdrawExpired||!isAlive()||this.now()>withdrawDeadline)break;}
+         const sampleStart=this.now();nextSampleAt=sampleStart+80;
          let postFrame;
          try{postFrame=await raceWithdraw(this.queue.inspect());}
-         catch(err){if(expired)throw err;this.log('withdraw-inspect-error',{error:String(err)});idleKind=null;idleFrames=0;firstSampleStart=null;firstSampleEnd=null;continue;}
+         catch(err){if(expired)throw err;this.log('withdraw-inspect-error',{error:String(err)});resetIdle();continue;}
          const sampleEnd=this.now();
-         if(expired||withdrawExpired||confirmed||(this.active??this.external)!==a||sampleEnd>withdrawDeadline)break;
-         if(postFrame?.reason==='ended')break;
+         if(expired||withdrawExpired||!isAlive()||sampleEnd>withdrawDeadline||postFrame?.reason==='ended')break;
          const kind=this.classifyIdleFrame(a,postFrame);
          if(kind){
           if(kind===idleKind&&firstSampleStart!==null&&sampleStart-firstSampleStart<=100&&sampleEnd-firstSampleEnd<=100)idleFrames++;
           else{idleKind=kind;idleFrames=1;firstSampleStart=sampleStart;firstSampleEnd=sampleEnd;}
-          if(idleFrames>=2){
-           if(kind==='withdrawn'){ownsClearing=true;this.clearing=true;}
-           if(this.settleIdleTurn(a,kind)){
-            if(kind==='withdrawn')clearTarget=postFrame;
-            clearTimeout(timer);
-            if(this.stopConfirmation===conf)this.stopConfirmation=null;
-            resolve();
-           }else if(ownsClearing){ownsClearing=false;this.clearing=false;}
-           break;
-          }
-         }else{idleKind=null;idleFrames=0;firstSampleStart=null;firstSampleEnd=null;}
+          if(idleFrames>=2){trySettleIdle(postFrame,kind);break;}
+         }else resetIdle();
         }
        }finally{clearTimeout(withdrawTimer);}
       }
@@ -318,29 +266,18 @@ export class Activity{
    }
    await promise;
    if(clearTarget&&this.queue.clearDraft){
-    clearTimeout(timer);
-    if(this.stopConfirmation===conf)this.stopConfirmation=null;
-    const clearController=new AbortController();
-    this.clearController=clearController;
+    clearConf();
+    const clearController=new AbortController();this.clearController=clearController;
     if(this.closed)clearController.abort(Error('Activity closed'));
     try{
-     const cleared=await this.queue.clearDraft(clearTarget,{
-      signal:clearController.signal,
-      isCurrent:()=>!this.closed&&!clearController.signal.aborted,
-     });
+     const cleared=await this.queue.clearDraft(clearTarget,{signal:clearController.signal,isCurrent:()=>!this.closed&&!clearController.signal.aborted});
      if(cleared?.hitLimit)this.emit(noticeUpdate('warning',CLEAR_LIMIT_NOTICE));
-    }catch(err){
-     this.log('withdraw-clear-error',{error:String(err)});
-    }finally{
-     clearController.abort(Error('Clear operation ended'));
-     if(this.clearController===clearController)this.clearController=null;
-    }
+    }catch(err){this.log('withdraw-clear-error',{error:String(err)});}
+    finally{clearController.abort(Error('Clear operation ended'));if(this.clearController===clearController)this.clearController=null;}
    }
   }catch(error){error.code='STOP_UNCONFIRMED';throw error;}finally{
    if(ownsClearing)this.clearing=false;
-   controller.abort(Error('Stop operation ended'));
-   clearTimeout(timer);
-   if(this.stopConfirmation===conf)this.stopConfirmation=null;
+   controller.abort(Error('Stop operation ended'));clearConf();
    if(!this.clearing&&(!this.stopTarget||this.stopTarget===a))this.queue.resumeQueue?.();
   }
  }
@@ -428,7 +365,7 @@ export class Activity{
   if(ownReceipt||externalPrompt){submission.receiptAt=Date.parse(r.timestamp??'');submission.promptSeen=true;}
   if(r.uuid&&submission&&!interrupt){
    this.recordScopes.set(r.uuid,ownReceipt||externalPrompt?submission:parent??submission);
-   if(this.recordScopes.size>2000)this.recordScopes.delete(this.recordScopes.keys().next().value);
+   capCollection(this.recordScopes,2000);
   }
   if(!interrupt||!current)return;
   if(this.formal&&this.active&&!this.active.hookTurnId&&!this.hasSubmittedEntry(this.active))return;

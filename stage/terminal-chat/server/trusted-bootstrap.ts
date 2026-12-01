@@ -1,19 +1,21 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {isWindowsAbsolutePath} from '../shared/settings-contract';
+import {isWindowsAbsolutePath} from '../shared/settings-contract.ts';
 import {description as file} from './trusted-roots-location';
 import {assertNoReparsePoint} from './trusted-path.mjs';
 import {INSTANCE_COMMIT, INSTANCE_NONCE} from './build-instance.ts';
+import {ordinaryDirStat} from './fs-read.mjs';
 
-function absolute(value: unknown): value is string {
-  return typeof value === 'string' && isWindowsAbsolutePath(value) && path.isAbsolute(value);
-}
+const tlsId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const pluginId = 'terminal-claude-provider';
+const absolute = (value: unknown): value is string =>
+  typeof value === 'string' && isWindowsAbsolutePath(value) && path.isAbsolute(value);
 
-function readOrdinary(file: unknown) {
-  if (!absolute(file)) return null;
-  const full = path.resolve(file);
-  for (let current = full;; current = path.dirname(current)) {
+function readOrdinary(target: unknown) {
+  if (!absolute(target)) return null;
+  const full = path.resolve(target);
+  for (let current = full; ; current = path.dirname(current)) {
     const stat = fs.lstatSync(current, {throwIfNoEntry: false});
     if (!stat && current === full) return null;
     if (!stat) throw Error('TRUSTED_ROOTS_PATH');
@@ -24,8 +26,7 @@ function readOrdinary(file: unknown) {
   assertNoReparsePoint(full);
   const stream = fs.openSync(full, 'r');
   try {
-    const opened = fs.fstatSync(stream);
-    const visible = fs.lstatSync(full);
+    const opened = fs.fstatSync(stream), visible = fs.lstatSync(full);
     if (!opened.isFile() || opened.nlink !== 1 || !visible.isFile() ||
         opened.ino !== visible.ino || opened.dev !== visible.dev ||
         fs.realpathSync.native(full).toLowerCase() !== full.toLowerCase()) return null;
@@ -35,15 +36,10 @@ function readOrdinary(file: unknown) {
   }
 }
 
-const tlsId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const pluginId = 'terminal-claude-provider';
-
 function ordinaryDirectory(directory: unknown) {
   if (!absolute(directory)) return null;
-  const resolved = path.resolve(directory);
-  const stat = fs.lstatSync(resolved);
-  if (!stat.isDirectory() || stat.isSymbolicLink() ||
-      fs.realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) return null;
+  const resolved = ordinaryDirStat(directory);
+  if (!resolved) return null;
   assertNoReparsePoint(resolved);
   return resolved;
 }
@@ -56,7 +52,7 @@ export function resolveCurrentPluginRoot(paseoHome: string, legacyRoot?: unknown
   }
   const installRoot = path.join(paseoHome, 'plugins', pluginId);
   if (!ordinaryDirectory(installRoot)) return null;
-  const matches = [];
+  const matches: string[] = [];
   for (const entry of fs.readdirSync(installRoot, {withFileTypes: true})) {
     if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
     const base = path.join(installRoot, entry.name);
@@ -83,14 +79,13 @@ export function resolveTrustedRuntime() {
     const companion = description.kind === 'terminal-chat-protected-roots';
     if (companion && description.v !== undefined && description.v !== 1 && description.v !== 2) return null;
     const portable = companion && description.v === 2;
+    const legacyRoot = companion ? description.pluginRoot : description.trustedPluginRoot;
     if (!portable) {
-      const legacyRoot = companion ? description.pluginRoot : description.trustedPluginRoot;
       if (!absolute(legacyRoot)) return null;
-      const location = path.join(legacyRoot, 'server', 'trusted-roots-location.ts');
-      if (readOrdinary(location) !== `export const description = ${JSON.stringify(selected)};\n`) return null;
+      if (readOrdinary(path.join(legacyRoot, 'server', 'trusted-roots-location.ts')) !==
+          `export const description = ${JSON.stringify(selected)};\n`) return null;
     }
-    const pluginRoot = resolveCurrentPluginRoot(paseoHome,
-      portable ? undefined : companion ? description.pluginRoot : description.trustedPluginRoot);
+    const pluginRoot = resolveCurrentPluginRoot(paseoHome, portable ? undefined : legacyRoot);
     if (!pluginRoot) return null;
     const runtimeContent = companion ? readOrdinary(description.runtimeFile) : content;
     if (!runtimeContent) return null;
@@ -106,7 +101,8 @@ export function resolveTrustedRuntime() {
       ? path.join(nativeMcpPrivateRoot, nativeMcpTlsRef.id)
       : writer.certificateRoot ?? (companion ? description.certificateRoot : null);
     if (certificates != null && !absolute(certificates)) return null;
-    return {pluginRoot, pluginCommit: INSTANCE_COMMIT, runtimeFile:rtPath as string, registry, stateRoot:state, protectedRoots:Object.freeze([nativeMcpPrivateRoot, registry, state, ...(certificates == null ? [] : [certificates])])};
+    const roots = [nativeMcpPrivateRoot, registry, state, ...(certificates == null ? [] : [certificates])];
+    return {pluginRoot, pluginCommit: INSTANCE_COMMIT, runtimeFile: rtPath as string, registry, stateRoot: state, protectedRoots: Object.freeze(roots)};
   } catch {
     return null;
   }

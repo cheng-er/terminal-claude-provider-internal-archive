@@ -3,9 +3,8 @@ import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {classifyError} from './server/error-classification.ts';
 import {hookSettingsForLaunch} from './hook-settings.mjs';
 import {nativeEnvironment,prepareNativeCli,assertLaunchBinding,assertCurrentBinding,commandFor} from './native-identity.mjs';
-import {completeDirectLaunch,directLaunchArgs,directProgram,recordDirectLaunch,withDirectLaunchLease} from './direct-mcp.mjs';
+import {completeDirectLaunch,directLaunchArgs,directProgram,LAUNCH_STARTUP_BUDGET_MS,recordDirectLaunch,withDirectLaunchLease} from './direct-mcp.mjs';
 import {archived} from './terminal-lease.mjs';
-import {LAUNCH_STARTUP_BUDGET_MS} from './launch-budgets.mjs';
 
 const job=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(!path.isAbsolute(job.registry??'')||!/^[a-zA-Z0-9_-]{1,128}$/.test(job.runId??''))throw Error('Invalid launch receipt location');

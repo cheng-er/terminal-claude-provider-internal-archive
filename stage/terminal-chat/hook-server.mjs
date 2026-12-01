@@ -2,7 +2,14 @@ import http from 'node:http';import fs from 'node:fs/promises';import path from 
 import {appendStream} from './streaming.mjs';
 import {currentManagedRun} from './managed-run.mjs';
 import {HookInteractions} from './hook-interactions.mjs';
-import {classifyHookRequestTarget} from './hook-request-target.mjs';
+const RESERVED_RE=/^\/(?:native-mcp|native-cli)(?:\/|$)/;
+const RESERVED_CI_RE=/^\/(?:native-mcp|native-cli)(?:\/|$)/i;
+function classifyHookRequestTarget(target){
+ if(typeof target!=='string'||!target||/[\\#\x00-\x1f\x7f]/.test(target))return 'invalid';
+ const query=target.indexOf('?'),reqPath=query<0?target:target.slice(0,query);
+ if(!reqPath.startsWith('/')||reqPath.startsWith('//')||!/^[\x21-\x7e]+$/.test(reqPath)||reqPath.includes('%')||reqPath.slice(1).includes('//')||reqPath.split('/').some(s=>s==='.'||s==='..'))return 'invalid';
+ return RESERVED_CI_RE.test(reqPath)?(RESERVED_RE.test(reqPath)?'reserved':'invalid'):'allowed';
+}
 // Reject without reading the body or Authorization. Connection: close lets a
 // still-streaming client receive the answer; resuming discards bounded input
 // instead of buffering it and never waits for EOF before rejecting.

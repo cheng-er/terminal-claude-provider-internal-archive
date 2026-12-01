@@ -1,1 +1,0 @@
-export function compareRows(a,b){const time=r=>{const t=Date.parse(r.at);return Number.isFinite(t)?t:Infinity;};return (a.segment??0)-(b.segment??0)||Number(!!b.boundary)-Number(!!a.boundary)||time(a)-time(b)||(a.order??0)-(b.order??0);}

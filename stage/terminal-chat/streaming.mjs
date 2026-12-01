@@ -1,4 +1,5 @@
 import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
+import {atomicJsonSync,capCollection} from './registration.mjs';
 export const streamMaxBytes=5*1024*1024;
 export function streamFile(directory,terminalId,runId){return path.join(directory,'streams',terminalId+(runId?'.'+runId:'')+'.ndjson');}
 const windowsStreamContention=new Set(['EPERM','EACCES','EBUSY']);
@@ -107,7 +108,7 @@ export class Streaming{
   this.done=new Set();this.transcripts=new Map();this.turns=new Map();this.lifecycle=[];
  }
  rebind({terminalId,runId}){this.save();Object.assign(this,{terminalId,runId,file:streamFile(this.directory,terminalId,runId),mapFile:path.join(this.directory,'streams','mapping-'+runId+'.json'),offset:undefined,identity:null,resumeIdentity:null,resume:0});for(const m of this.messages.values())m.startOffset=0;this.save();}
- save(){fs.mkdirSync(path.dirname(this.mapFile),{recursive:true});const checkpoint=this.offset??this.resume??0;const pending=[...this.messages.values()].filter(m=>!m.confirmed).map(m=>m.startOffset).filter(Number.isFinite);const pendingStart=pending.length?Math.min(...pending):checkpoint;const tmp=this.mapFile+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify({v:2,mapping:this.mapping,checkpoint,pendingStart,identity:this.identity??this.resumeIdentity}));try{fs.renameSync(tmp,this.mapFile);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}}
+ save(){const checkpoint=this.offset??this.resume??0;const pending=[...this.messages.values()].filter(m=>!m.confirmed).map(m=>m.startOffset).filter(Number.isFinite);const pendingStart=pending.length?Math.min(...pending):checkpoint;atomicJsonSync(this.mapFile,{v:2,mapping:this.mapping,checkpoint,pendingStart,identity:this.identity??this.resumeIdentity},{retry:false});}
  finishReplay(){for(const m of this.messages.values())if(m.replay){m.replay=false;if(!m.confirmed)this.update(m,m.replayed);}}
  hasPending(scope,event){
   return [...this.messages.values()].some(m=>!m.confirmed&&!m.failed&&(m.final===null||m.next<=m.final)&&(!event||this.sameScope(m,scope,event)));
@@ -204,16 +205,15 @@ export class Streaming{
    m=candidates.find(m=>m.messageId===r.message?.id||m.messageId===id);
    if(!m){const exact=candidates.filter(m=>(m.replay?m.replayed:m.emitted)===value);const compatible=exact.length?exact:candidates.filter(m=>{const streamed=m.replay?m.replayed:m.emitted;return streamed.trim().length>0&&value.startsWith(streamed);});if(compatible.length===1)m=compatible[0];}
   }
-  if(!m){if(id){this.transcripts.set(id,{id,sessionId:r.sessionId,turnId:r.turn_id??r.turnId,value});while(this.transcripts.size>2000)this.transcripts.delete(this.transcripts.keys().next().value);}return false;}
-  if(this.transcriptTurn){this.turns.set(this.transcriptTurn,m.turnId);while(this.turns.size>2000)this.turns.delete(this.turns.keys().next().value);}
+  if(!m){if(id){this.transcripts.set(id,{id,sessionId:r.sessionId,turnId:r.turn_id??r.turnId,value});capCollection(this.transcripts,2000);}return false;}
+  if(this.transcriptTurn){this.turns.set(this.transcriptTurn,m.turnId);capCollection(this.turns,2000);}
   if(m.confirmed)return true;
   this.mapping[id]=m.key;const keys=Object.keys(this.mapping);if(keys.length>2000)for(const k of keys.slice(0,keys.length-2000))delete this.mapping[k];this.save();
   if(m.replay){this.update(m,value);m.replay=false;}
   else if(value.startsWith(m.emitted))this.update(m,value.slice(m.emitted.length));
   else{let firstDifference=0;while(firstDifference<Math.min(value.length,m.emitted.length)&&value[firstDifference]===m.emitted[firstDifference])firstDifference++;const details={count:1,streamLength:m.emitted.length,transcriptLength:value.length,firstDifference};if(this.log.count)this.log.count('stream-transcript-mismatch','non-prefix',details);else this.log('stream-transcript-mismatch',details);}
   m.confirmed=true;m.chunks.clear();this.done.add(m.key);this.messages.delete(m.key);this.suppressed.add(id);
-  if(this.done.size>4000)this.done.delete(this.done.values().next().value);
-  if(this.suppressed.size>4000)this.suppressed.delete(this.suppressed.values().next().value);
+  capCollection(this.done,4000);capCollection(this.suppressed,4000);
   return true;
  }
  suppress(rowId){return this.suppressed.has(rowId.replace(/:\d+$/,''));}

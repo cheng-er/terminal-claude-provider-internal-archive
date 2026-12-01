@@ -68,3 +68,7 @@ export async function readRecoveryAccess(directory,sid){
 }
 export const touchRecovery=async(directory,sid)=>atomicJson(accessPath(directory,sid),{...await readRecoveryAccess(directory,sid),accessedAt:Date.now()});
 export const missingRecoveryNotice='找不到这个对话原来的 Claude 会话记录，没有启动终端。原上下文无法恢复，请在 Paseo 里新建一个对话。';
+export const MCP_STOP_WAIT_LIMIT_MS=10*60*1000;
+export const MCP_UPSTREAM_TIMEOUT='MCP_UPSTREAM_TIMEOUT';
+export const throwIfCancelled=signal=>{signal?.throwIfAborted();};
+export const pauseControl=(ms,signal)=>{throwIfCancelled(signal);return abortablePause(ms,signal);};

@@ -1,4 +1,4 @@
-import fs from 'node:fs/promises';import path from 'node:path';
+import fs from 'node:fs/promises';import fsSync from 'node:fs';import path from 'node:path';
 import {TranscriptExtras} from '../../transcript-extras.mjs';
 import {taskNotification} from '../../task-notifications.mjs';
 const canonical=r=>['assistant','user','system','ai-title','custom-title'].includes(r?.type)||(r?.type==='queue-operation'&&(['enqueue','dequeue','remove'].includes(r.operation)||!!taskNotification(r)))||(r?.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human');
@@ -79,5 +79,42 @@ export class SubagentReader {
   }
   for(const [id,reader]of this.readers)if(!present.has(id)){try{await reader.close();}catch(e){this.warn(path.join(directory,'agent-'+id+'.jsonl'),e,warnings);}this.readers.delete(id);}
   return {agents,warnings};
+ }
+}
+export class ChangeHub {
+ constructor(refresh,{interval=2000,coalesce=25,watch=true}={}){
+  Object.assign(this,{refresh,interval,coalesce,watchEnabled:watch,watchers:new Map(),closed:false,running:null,timer:null,poll:null,again:false});
+ }
+ start(){if(!this.poll){this.poll=setInterval(()=>this.schedule(),this.interval);void this.flush();}}
+ schedule(){
+  if(this.closed)return;
+  if(this.running){this.again=true;return;}
+  if(!this.timer)this.timer=setTimeout(()=>{this.timer=null;void this.flush();},this.coalesce);
+ }
+ async flush(){
+  if(this.closed)return;
+  if(this.running){this.again=true;return this.running;}
+  this.running=(async()=>{
+   try{await this.refresh();}catch{}
+   finally{this.running=null;if(this.again){this.again=false;this.schedule();}}
+  })();
+  return this.running;
+ }
+ watch(paths){
+  if(!this.watchEnabled)return;
+  const dirs=new Set(paths.map(p=>path.resolve(p)));
+  for(const [d,w]of this.watchers)if(!dirs.has(d)){w.close();this.watchers.delete(d);}
+  for(const d of dirs)if(!this.watchers.has(d)){
+   try{
+    const w=fsSync.watch(d,()=>this.schedule());
+    w.on('error',()=>{w.close();this.watchers.delete(d);});
+    this.watchers.set(d,w);
+   }catch{}
+  }
+ }
+ async close(){
+  this.closed=true;clearInterval(this.poll);clearTimeout(this.timer);
+  for(const w of this.watchers.values())w.close();
+  await this.running;
  }
 }

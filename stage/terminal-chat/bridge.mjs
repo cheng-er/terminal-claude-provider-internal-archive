@@ -1,17 +1,19 @@
 // ACP terminal chat: durable delivery and read-only transcript projection.
 import fs from 'node:fs';
 import path from 'node:path';
-import * as readline from './line-reader.mjs';
 import {randomUUID} from 'node:crypto';
-import {TranscriptReader,SubagentReader,subagentDirectory} from './plugin/server/reader.mjs';
+import {TranscriptReader,SubagentReader,subagentDirectory,ChangeHub} from './plugin/server/reader.mjs';
 import {Normalizer} from './plugin/server/parser.mjs';
-import {ChangeHub} from './plugin/server/changes.mjs';
 import {ReadinessBarrier} from './readiness.mjs';
+import {EventEmitter} from 'node:events';
 import {StringDecoder} from 'node:string_decoder';
 import {createLogger,acpSummary,processLogFile} from './logging.mjs';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
 import {classifyError} from './server/error-classification.ts';
-import {atomicJson,registrationPath,observeTranscript,hasBindingsEvidence,hasRebuildTrace,identifiesManagedSession,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId} from './registration.mjs';
+import {
+ atomicJson,registrationPath,observeTranscript,hasBindingsEvidence,hasRebuildTrace,
+ identifiesManagedSession,withRegistrationLock,writeRegistration,isSessionSwitchEnd,validRegistrationId,sameStat,
+} from './registration.mjs';
 import {DaemonClient} from './sdk.mjs';
 import {localEndpoint} from './readiness.mjs';
 import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
@@ -21,7 +23,7 @@ import {Streaming} from './streaming.mjs';
 import {ManagedBridge} from './managed-bridge.mjs';
 import {managedExit,managedPath,readJson} from './managed-owner.mjs';
 import {directFlag,directOpenError} from './direct-mcp.mjs';
-import {inflightMcpReceipts,missingRecoveryNotice} from './recovery-access.mjs';
+import {inflightMcpReceipts,MCP_UPSTREAM_TIMEOUT,missingRecoveryNotice,pauseControl,throwIfCancelled} from './recovery-access.mjs';
 import {InteractionBridge,pendingInteraction} from './interactions.mjs';
 import {fallbackNotice} from './hook/notify.mjs';
 import {discoverCommands,routeCommand,handleSettingsCommand,commandNotice,forwardNotice,NativeCommands} from './commands.mjs';
@@ -30,12 +32,31 @@ import {legacyOperationBlocks} from './managed-run.mjs';
 
 import {saveImages,rollbackImages,MAX_IMAGES,MAX_IMAGE_BYTES} from './attachments.mjs';
 import os from 'node:os';import {ResumeGuard,readResumePrompt,configOptions,initializeModelCatalog,providerCatalog} from './managed-contract.mjs';
-import {throwIfCancelled,pauseControl} from './control.mjs';
 import {TitleSync} from './title-sync.mjs';
 import {managedNoticeEvent,commandOwnsNotice} from './managed-notice.mjs';
 import {nativeRunStatus} from './native-run-guard.mjs';
-import {MCP_UPSTREAM_TIMEOUT} from './native-mcp-observation.mjs';
 import {noticeUpdate} from './server/notice-transformer.mjs';
+const readline={
+ createInterface({input}){
+  const lines=new EventEmitter(),decoder=new StringDecoder('utf8');
+  let buffer='',closed=false;
+  const emitLine=line=>lines.emit('line',line.endsWith('\r')?line.slice(0,-1):line);
+  input.on('data',chunk=>{
+   buffer+=typeof chunk==='string'?chunk:decoder.write(chunk);
+   let start=0;
+   for(let end=buffer.indexOf('\n');end>=0;end=buffer.indexOf('\n',start)){emitLine(buffer.slice(start,end));start=end+1;}
+   buffer=buffer.slice(start);
+  });
+  input.on('end',()=>{
+   buffer+=decoder.end();
+   if(buffer.length>0){const tail=buffer;buffer='';emitLine(tail);}
+   if(closed)return;
+   closed=true;
+   lines.emit('close');
+  });
+  return lines;
+ },
+};
 const insideInstall=(p,installDirectory)=>{const rel=path.relative(installDirectory,path.resolve(p));return rel===''||(!rel.startsWith('..')&&!path.isAbsolute(rel));};
 export function resolveBridgeRegistry(explicit, runtime, installDirectory){
  return explicit?(path.isAbsolute(explicit)&&!insideInstall(explicit,installDirectory)?explicit:null):runtime?.registry??null;
@@ -319,6 +340,15 @@ function accept(ctx,record){
  // Auxiliary identities follow the same bounded window as the M1 tool cache.
  for(const map of [ctx.outputs,ctx.inputs,ctx.messageIds])while(map.size>1200)map.delete(map.keys().next().value);
 }
+const isEmptyDirCacheHit=(cache,dir,stat,nowMs,maxSkips)=>Boolean(
+ stat&&!stat.isSymbolicLink()&&stat.isDirectory()&&cache&&cache.dir===dir&&stat.ino!==0n&&
+ sameStat(cache,stat)&&nowMs-cache.scannedAt<1000&&cache.skips<maxSkips&&
+ cache.cachedAtNs-(stat.mtimeNs>stat.ctimeNs?stat.mtimeNs:stat.ctimeNs)>=100_000_000n
+);
+const makeEmptyDirCache=(dir,stat,nowMs)=>({
+ dir,dev:stat.dev,ino:stat.ino,size:stat.size,nlink:stat.nlink,mtimeNs:stat.mtimeNs,ctimeNs:stat.ctimeNs,
+ cachedAtNs:BigInt(nowMs)*1_000_000n,scannedAt:nowMs,skips:0,
+});
 async function refresh(ctx,{readOnly=false}={}){
  if(ctx.retired||!ctx.terminalId||!directory||!ctx.regFile)return false;
  try{
@@ -331,7 +361,26 @@ async function refresh(ctx,{readOnly=false}={}){
   ctx.delivery?.observeInputRegistration?.(reg);
   if(!readOnly)await ctx.interactions?.poll();
   if(ctx.retired)return false;
-  if(!readOnly&&reg.managedAgentId&&reg.terminalVisible!==true){const dir=path.join(directory,'notifications',ctx.runId);const dirStat=fs.lstatSync(dir,{bigint:true,throwIfNoEntry:false});const nowMs=Date.now();const skipEmpty=dirStat&&!dirStat.isSymbolicLink()&&dirStat.isDirectory()&&ctx.notificationDirEmpty&&ctx.notificationDirEmpty.dir===dir&&dirStat.ino!==0n&&ctx.notificationDirEmpty.dev===dirStat.dev&&ctx.notificationDirEmpty.ino===dirStat.ino&&ctx.notificationDirEmpty.size===dirStat.size&&ctx.notificationDirEmpty.nlink===dirStat.nlink&&ctx.notificationDirEmpty.mtimeNs===dirStat.mtimeNs&&ctx.notificationDirEmpty.ctimeNs===dirStat.ctimeNs&&nowMs-ctx.notificationDirEmpty.scannedAt<1000&&ctx.notificationDirEmpty.skips<4&&ctx.notificationDirEmpty.cachedAtNs-(dirStat.mtimeNs>dirStat.ctimeNs?dirStat.mtimeNs:dirStat.ctimeNs)>=100_000_000n;if(skipEmpty){ctx.notificationDirEmpty.skips++;}else if(dirStat){let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}if(!names.length&&!dirStat.isSymbolicLink()&&dirStat.isDirectory())ctx.notificationDirEmpty={dir,dev:dirStat.dev,ino:dirStat.ino,size:dirStat.size,nlink:dirStat.nlink,mtimeNs:dirStat.mtimeNs,ctimeNs:dirStat.ctimeNs,cachedAtNs:BigInt(nowMs)*1_000_000n,scannedAt:nowMs,skips:0};else ctx.notificationDirEmpty=null;for(const name of names){if(!/^[a-f0-9-]+\.json$/i.test(name))continue;const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));if(ctx.notificationSeen.has(n.id))continue;ctx.notificationSeen.add(n.id);if(n.terminalId===ctx.terminalId&&n.runId===ctx.runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,ctx.runId))notice(ctx,'warning',fallbackNotice,undefined,'fallback-permission-'+n.id);fs.unlinkSync(path.join(dir,name));}while(ctx.notificationSeen.size>2000)ctx.notificationSeen.delete(ctx.notificationSeen.values().next().value);}}
+  if(!readOnly&&reg.managedAgentId&&reg.terminalVisible!==true){
+   const dir=path.join(directory,'notifications',ctx.runId);
+   const dirStat=fs.lstatSync(dir,{bigint:true,throwIfNoEntry:false}),nowMs=Date.now();
+   if(isEmptyDirCacheHit(ctx.notificationDirEmpty,dir,dirStat,nowMs,4)){ctx.notificationDirEmpty.skips++;}
+   else if(dirStat){
+    let names=[];try{names=fs.readdirSync(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
+    ctx.notificationDirEmpty=!names.length&&!dirStat.isSymbolicLink()&&dirStat.isDirectory()?makeEmptyDirCache(dir,dirStat,nowMs):null;
+    for(const name of names){
+     if(!/^[a-f0-9-]+\.json$/i.test(name))continue;
+     const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
+     if(ctx.notificationSeen.has(n.id))continue;
+     ctx.notificationSeen.add(n.id);
+     if(n.terminalId===ctx.terminalId&&n.runId===ctx.runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,ctx.runId)){
+      notice(ctx,'warning',fallbackNotice,undefined,'fallback-permission-'+n.id);
+     }
+     fs.unlinkSync(path.join(dir,name));
+    }
+    while(ctx.notificationSeen.size>2000)ctx.notificationSeen.delete(ctx.notificationSeen.values().next().value);
+   }
+  }
   const sessions=reg.sessions??[{sessionId:reg.sessionId,transcriptPath:reg.transcriptPath}];
   const current=ctx.reader.current;
   const index=current?sessions.findIndex(s=>s.sessionId===current.sessionId&&s.transcriptPath===current.path):0;
@@ -735,10 +784,9 @@ async function showMcpTimeouts(ctx,{replay=false}={}){
  const dirStat=rootStat.isDirectory()&&!rootStat.isSymbolicLink()?fs.lstatSync(receiptsDir,{bigint:true,throwIfNoEntry:false}):null;
  if(rootStat.isDirectory()&&!rootStat.isSymbolicLink()&&!dirStat)return;
  const nowMs=Date.now();
- if(dirStat&&!dirStat.isSymbolicLink()&&dirStat.isDirectory()&&ctx.mcpReceiptsEmpty&&ctx.mcpReceiptsEmpty.dir===receiptsDir&&dirStat.ino!==0n&&ctx.mcpReceiptsEmpty.dev===dirStat.dev&&ctx.mcpReceiptsEmpty.ino===dirStat.ino&&ctx.mcpReceiptsEmpty.size===dirStat.size&&ctx.mcpReceiptsEmpty.nlink===dirStat.nlink&&ctx.mcpReceiptsEmpty.mtimeNs===dirStat.mtimeNs&&ctx.mcpReceiptsEmpty.ctimeNs===dirStat.ctimeNs&&nowMs-ctx.mcpReceiptsEmpty.scannedAt<1000&&ctx.mcpReceiptsEmpty.skips<2&&ctx.mcpReceiptsEmpty.cachedAtNs-(dirStat.mtimeNs>dirStat.ctimeNs?dirStat.mtimeNs:dirStat.ctimeNs)>=100_000_000n){ctx.mcpReceiptsEmpty.skips++;return;}
+ if(isEmptyDirCacheHit(ctx.mcpReceiptsEmpty,receiptsDir,dirStat,nowMs,2)){ctx.mcpReceiptsEmpty.skips++;return;}
  const rows=nativeRunStatus({directory,sessionId:ctx.managed.sid});
- if(dirStat&&!dirStat.isSymbolicLink()&&dirStat.isDirectory()&&!rows.length)ctx.mcpReceiptsEmpty={dir:receiptsDir,dev:dirStat.dev,ino:dirStat.ino,size:dirStat.size,nlink:dirStat.nlink,mtimeNs:dirStat.mtimeNs,ctimeNs:dirStat.ctimeNs,cachedAtNs:BigInt(nowMs)*1_000_000n,scannedAt:nowMs,skips:0};
- else ctx.mcpReceiptsEmpty=null;
+ ctx.mcpReceiptsEmpty=dirStat&&!dirStat.isSymbolicLink()&&dirStat.isDirectory()&&!rows.length?makeEmptyDirCache(receiptsDir,dirStat,nowMs):null;
  for(const row of rows){
   if(ctx.retired)return;
   if(row.agentId!==owner.intent.agentId||row.channel!=='mcp'||row.phase!=='unknown'||row.errorCode!==MCP_UPSTREAM_TIMEOUT||ctx.mcpTimeoutNotices.has(row.attemptId))continue;
@@ -977,23 +1025,26 @@ async function settleAcceptedRequests(){
 
 const STEER_IMAGE_TYPES=new Set(['image/png','image/jpeg','image/gif','image/webp']);
 async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof performance==='object'&&typeof performance?.now==='function'?performance.now():Date.now()){
+ const frameBlocks={
+  menu:'终端正在显示交互菜单或确认框，无法插入消息',
+  ended:'终端里的 Claude 已退出，无法插入消息',
+  draft:'终端输入框里已有未发送内容，无法插入消息',
+  'transcript-view':'终端正处于详细记录视图，无法插入消息',
+ };
  let imageSave,unsentImages,outcome;
  const replySteer=(accepted,reason='')=>{outcome={accepted,reason};};
+ const dead=()=>transportClosed||process.stdout.destroyed;
+ const stateChanged=()=>retiredMirror||ctx.retired||receivedCancelEpoch!==cancelEpoch||!ctx.activity?.canSteer(p.expectedTurnId)||
+  ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId));
  try{
-  if(transportClosed||process.stdout.destroyed)return;
+  if(dead())return;
   if(retiredMirror||!ctx||ctx.retired){replySteer(false,'会话已退役，无法插入消息');return;}
   if(receivedCancelEpoch!==cancelEpoch){replySteer(false,'当前轮次正在取消，无法插入消息');return;}
   if(!p||typeof p.clientMessageId!=='string'||!p.clientMessageId||typeof p.expectedTurnId!=='string'||!p.expectedTurnId||p.sessionId!==ctx.sessionId){replySteer(false,'插入请求参数或会话身份不匹配');return;}
-  const hasExpiresAt=p.expiresAt!==undefined;
-  const hasTtlMs=p.ttlMs!==undefined;
+  const hasExpiresAt=p.expiresAt!==undefined,hasTtlMs=p.ttlMs!==undefined;
   if((hasExpiresAt&&!Number.isFinite(p.expiresAt))||(hasTtlMs&&(!Number.isFinite(p.ttlMs)||p.ttlMs<=0))){replySteer(false,'插入请求失效时间无效');return;}
   const nowMono=()=>typeof performance==='object'&&typeof performance?.now==='function'?performance.now():Date.now();
-  const remainingMs=()=>{
-   let rem=Infinity;
-   if(hasExpiresAt)rem=Math.min(rem,p.expiresAt-Date.now());
-   if(hasTtlMs)rem=Math.min(rem,receivedMono+p.ttlMs-nowMono());
-   return rem;
-  };
+  const remainingMs=()=>Math.min(hasExpiresAt?p.expiresAt-Date.now():Infinity,hasTtlMs?receivedMono+p.ttlMs-nowMono():Infinity);
   const isExpired=()=>remainingMs()<=0;
   const awaitBeforeExpiry=promise=>{
    if(isExpired()){void Promise.resolve(promise).catch(()=>{});return Promise.resolve({expired:true});}
@@ -1001,39 +1052,39 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
    if(!Number.isFinite(rem))return Promise.resolve(promise).then(value=>({expired:false,value}));
    return new Promise((resolve,reject)=>{
     let done=false;
-    const timer=setTimeout(()=>{
-     if(done)return;
-     done=true;
-     resolve({expired:true});
-    },Math.max(0,rem));
+    const timer=setTimeout(()=>{if(!done){done=true;resolve({expired:true});}},Math.max(0,rem));
     timer.unref?.();
     Promise.resolve(promise).then(
-     value=>{if(done)return;done=true;clearTimeout(timer);resolve({expired:false,value});},
-     error=>{if(done)return;done=true;clearTimeout(timer);reject(error);},
+     value=>{if(!done){done=true;clearTimeout(timer);resolve({expired:false,value});}},
+     error=>{if(!done){done=true;clearTimeout(timer);reject(error);}},
     );
    });
   };
-  if(isExpired()){replySteer(false,'插入请求已超时失效，无法插入消息');return;}
+  const expiredFail=()=>{if(!isExpired())return false;replySteer(false,'插入请求已超时失效，无法插入消息');return true;};
+  if(expiredFail())return;
   if(ctx.managed?.unbound||ctx.managed?.historyGuard||ctx.managed?.openFailed||ctx.managedOpening||ctx.managedPolling||ctx.replaying||!ctx.delivery||!ctx.activity||(ctx.managed&&!ctx.bound)||(directory&&legacyOperationBlocks(directory,ctx.sessionId))){replySteer(false,'终端会话未就绪或处于管理待处理状态，无法插入消息');return;}
   if(ctx.managed?.intent?.restartRequest){replySteer(false,'终端正在等待重启，无法插入消息');return;}
   if(!ctx.activity.canSteer(p.expectedTurnId)){replySteer(false,'当前没有匹配的前台轮次或处于取消状态，无法插入消息');return;}
   if(ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId))){replySteer(false,'当前有待确认的权限卡片或提问，无法插入消息');return;}
   if(!Array.isArray(p.prompt)||!p.prompt.length){replySteer(false,'没有可插入的消息内容');return;}
   if(p.prompt.some(b=>!b||(b.type!=='text'&&b.type!=='image')||(b.type==='text'&&typeof b.text!=='string'))){replySteer(false,'包含不支持的附件或内容块，无法插入消息');return;}
-  const imageBlocks=p.prompt.filter(b=>b.type==='image');
-  const raw=p.prompt.filter(b=>b.type==='text').map(b=>b.text??'').join('\n');
+  const imageBlocks=p.prompt.filter(b=>b.type==='image'),raw=p.prompt.filter(b=>b.type==='text').map(b=>b.text??'').join('\n');
   const parts=raw.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/);
   if(imageBlocks.length&&parts.length!==1){replySteer(false,'多来源批量消息的图片归属不明确，无法插入消息');return;}
+  const checkGuarded=async(promise,onExpired)=>{
+   const res=await awaitBeforeExpiry(promise);
+   if(res.expired&&onExpired)onExpired();
+   ctx=promptRun(ctx);
+   if(dead())return null;
+   if(res.expired||expiredFail()){if(res.expired)replySteer(false,'插入请求已超时失效，无法插入消息');return null;}
+   return res;
+  };
   if(ctx.managed){
-   const pendingCheck=await awaitBeforeExpiry(ctx.managed.hasPendingOptions());
-   if(transportClosed||process.stdout.destroyed)return;
-   if(pendingCheck.expired||isExpired()){replySteer(false,'插入请求已超时失效，无法插入消息');return;}
+   const pendingCheck=await checkGuarded(ctx.managed.hasPendingOptions());
+   if(!pendingCheck)return;
    if(pendingCheck.value){replySteer(false,'有待生效的配置改动需要重启终端，无法插入消息');return;}
-  }
-  ctx=promptRun(ctx);
-  if(transportClosed||process.stdout.destroyed)return;
-  if(isExpired()){replySteer(false,'插入请求已超时失效，无法插入消息');return;}
-  if(retiredMirror||ctx.retired||receivedCancelEpoch!==cancelEpoch||!ctx.activity?.canSteer(p.expectedTurnId)||ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId))){replySteer(false,'终端状态已变化，无法插入消息');return;}
+  }else{ctx=promptRun(ctx);if(dead()||expiredFail())return;}
+  if(stateChanged()){replySteer(false,'终端状态已变化，无法插入消息');return;}
   const hiddenManaged=!!ctx.delivery.managed;
   for(const part of parts){
    const parsed=parseMessage(part),cleaned=cleanPromptBody(parsed.body);
@@ -1041,46 +1092,34 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
   }
   if(!imageBlocks.length&&!parts.some(part=>cleanPromptBody(parseMessage(part).body).trim())){replySteer(false,'没有可插入的消息内容');return;}
   const existing=ctx.delivery.findEntry?.(p.clientMessageId);
-  if(existing){
-   if(ctx.activity.active.entries.includes(existing.id)&&existing.state!=='expired'){replySteer(true,'');return;}
-   replySteer(false,'消息编号已使用，无法重复插入');return;
-  }
+  if(existing){replySteer(ctx.activity.active.entries.includes(existing.id)&&existing.state!=='expired',ctx.activity.active.entries.includes(existing.id)&&existing.state!=='expired'?'':'消息编号已使用，无法重复插入');return;}
   if(typeof ctx.delivery.inspect==='function'){
-   const inspected=await awaitBeforeExpiry(ctx.delivery.inspect());
-   ctx=promptRun(ctx);
-   if(transportClosed||process.stdout.destroyed)return;
-   if(inspected.expired||isExpired()){replySteer(false,'插入请求已超时失效，无法插入消息');return;}
-   const frame=inspected.value;
-   if(retiredMirror||ctx.retired||receivedCancelEpoch!==cancelEpoch||!ctx.activity?.canSteer(p.expectedTurnId)||ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId))){replySteer(false,'终端状态已变化，无法插入消息');return;}
-   if(frame?.reason==='menu'){replySteer(false,'终端正在显示交互菜单或确认框，无法插入消息');return;}
-   if(frame?.reason==='ended'){replySteer(false,'终端里的 Claude 已退出，无法插入消息');return;}
-   if(frame?.reason==='draft'){replySteer(false,'终端输入框里已有未发送内容，无法插入消息');return;}
-   if(frame?.reason==='transcript-view'){replySteer(false,'终端正处于详细记录视图，无法插入消息');return;}
+   const inspected=await checkGuarded(ctx.delivery.inspect());
+   if(!inspected)return;
+   if(stateChanged()){replySteer(false,'终端状态已变化，无法插入消息');return;}
+   const blocked=frameBlocks[inspected.value?.reason];
+   if(blocked){replySteer(false,blocked);return;}
   }
   let attachmentPaths=[];
   if(imageBlocks.length){
    if(!ctx.boundAgentId||imageBlocks.length>MAX_IMAGES){replySteer(false,'图片附件数量或对话身份无效，无法插入消息');return;}
-   for(const img of imageBlocks){
-    if(!STEER_IMAGE_TYPES.has(img.mimeType)||typeof img.data!=='string'||!img.data.length||img.data.length>Math.ceil(MAX_IMAGE_BYTES/3)*4){replySteer(false,'包含不支持或无效的图片附件，无法插入消息');return;}
-   }
+   if(imageBlocks.some(img=>!STEER_IMAGE_TYPES.has(img.mimeType)||typeof img.data!=='string'||!img.data.length||img.data.length>Math.ceil(MAX_IMAGE_BYTES/3)*4)){replySteer(false,'包含不支持或无效的图片附件，无法插入消息');return;}
    const imageContext=ctx,controller=new AbortController();
    imageSave=beginPromptImages({agentId:ctx.boundAgentId,messageKey:p.clientMessageId,blocks:p.prompt},controller.signal);
    const saved=await awaitBeforeExpiry(imageSave.result);
    if(saved.expired){
     controller.abort(Error('Steer attachment save expired'));
-    void imageSave.result.then(discardPromptImages,error=>{
-     if(error!==controller.signal.reason)log('image-rollback-error',{error:String(error)});
-    }).finally(imageSave.finish);
+    void imageSave.result.then(discardPromptImages,error=>{if(error!==controller.signal.reason)log('image-rollback-error',{error:String(error)});}).finally(imageSave.finish);
     imageSave=null;
    }else unsentImages=saved.value;
    ctx=promptRun(ctx);
-   if(transportClosed||process.stdout.destroyed)return;
-   if(saved.expired||isExpired()){replySteer(false,'插入请求已超时失效，无法插入消息');return;}
-   if(ctx!==imageContext||retiredMirror||ctx.retired||receivedCancelEpoch!==cancelEpoch||!ctx.activity?.canSteer(p.expectedTurnId)||ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId))){replySteer(false,'终端状态已变化，无法插入消息');return;}
+   if(dead())return;
+   if(saved.expired||expiredFail()){if(saved.expired)replySteer(false,'插入请求已超时失效，无法插入消息');return;}
+   if(ctx!==imageContext||stateChanged()){replySteer(false,'终端状态已变化，无法插入消息');return;}
    if(unsentImages.rejected.length>0||(!unsentImages.paths.length&&!raw.trim())){replySteer(false,unsentImages.rejected[0]?.reason??'图片附件无效，无法插入消息');return;}
    attachmentPaths=unsentImages.paths;
   }
-  if(isExpired()){replySteer(false,'插入请求已超时失效，无法插入消息');return;}
+  if(expiredFail())return;
   let entries;
   try{entries=ctx.delivery.enqueue({prompt:p.prompt.filter(b=>b.type!=='image'),messageId:p.clientMessageId,attachmentPaths},ctx.activity.active.id);}
   catch(error){log('delivery-enqueue-error',{error:String(error)});replySteer(false,'无法保存消息队列，消息未入队');return;}
@@ -1095,7 +1134,7 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
  }finally{
   if(unsentImages)await discardPromptImages(unsentImages);
   imageSave?.finish();
-  if(outcome&&!transportClosed&&!process.stdout.destroyed){
+  if(outcome&&!dead()){
    const msg={jsonrpc:'2.0',method:'_terminal_chat/steer_result',params:{sessionId:p?.sessionId??ctx?.sessionId??'',clientMessageId:p?.clientMessageId??'',...outcome}};
    process.stdout.write(acpFrame(msg));
    log('out',acpSummary(msg));
@@ -1159,21 +1198,33 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
    }
    else if(m.method==='session/prompt'){
     allowHostWait();
-    ctx.nativeTextPromptId=(p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n').trim()?m.id:null;
-    promptTask={id:m.id,controller:new AbortController()};currentPrompt=promptTask;const signal=promptTask.controller.signal;throwIfCancelled(signal);
+    const rawText=(p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n');
+    ctx.nativeTextPromptId=rawText.trim()?m.id:null;
+    promptTask={id:m.id,controller:new AbortController()};currentPrompt=promptTask;
+    const signal=promptTask.controller.signal;
+    const sync=()=>{throwIfCancelled(signal);ctx=promptRun(ctx);};
+    throwIfCancelled(signal);
     if(m.id!==undefined&&typeof startForeground==='function')startForeground(m);
-    const body=parseMessage((p.prompt??[]).filter(b=>b.type==='text').map(b=>b.text??'').join('\n')).body;
-    const isCurrent=()=>!signal.aborted&&!promptRun(ctx).retired;
+    const body=parseMessage(rawText).body,isCurrent=()=>!signal.aborted&&!promptRun(ctx).retired;
     const currentBinding=ctx.managed?await ctx.managed.binding({forPrompt:true,isCurrent}):null;
-    throwIfCancelled(signal);ctx=promptRun(ctx);
+    sync();
     const hiddenManaged=!!ctx.managed&&ctx.managed.runtime.hiddenTerminal!==false&&currentBinding?.terminalVisible!==true;
     const settingsRoute=routeCommand(body,{managed:hiddenManaged});
-    if(settingsRoute){clearTimeout(ctx.activity?.cancelTimer);if(ctx.activity)ctx.activity.cancelTimer=null;const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,ctx.managed);ctx=promptRun(ctx);if(options)update(ctx,{sessionUpdate:'config_option_update',configOptions:options});emitUpdate(ctx,noticeUpdate(settingsRoute.destination==='resume'||settingsRoute.destination==='menu'?'warning':'info',notice));result(ctx,m.id,{stopReason:'end_turn'});return;}
+    if(settingsRoute){
+     clearTimeout(ctx.activity?.cancelTimer);if(ctx.activity)ctx.activity.cancelTimer=null;
+     const {notice,configOptions:options}=['menu','resume'].includes(settingsRoute.destination)?{notice:commandNotice(settingsRoute)}:await handleSettingsCommand(settingsRoute,ctx.managed);
+     ctx=promptRun(ctx);if(options)update(ctx,{sessionUpdate:'config_option_update',configOptions:options});
+     emitUpdate(ctx,noticeUpdate(['resume','menu'].includes(settingsRoute.destination)?'warning':'info',notice));
+     result(ctx,m.id,{stopReason:'end_turn'});return;
+    }
     if(resumeGuard.intercept(p.sessionId,body)){failPrompt(ctx,m.id,'恢复命令未送出。请继续在当前对话发送消息。');return;}
     if(ctx.managed&&body.trim()==='/restart-terminal'){
      if(ctx.managed.unbound){failPrompt(ctx,m.id,'缺少恢复信息，无法重开终端。请打开新对话。');return;}
-     let restarted;try{({ctx,b:restarted}=await readyManaged(ctx,true,signal,true));}catch(e){ctx=promptRun(ctx);throwIfCancelled(signal);const failed=await ctx.managed.binding({isCurrent});throwIfCancelled(signal);ctx=promptRun(ctx);if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;failPrompt(ctx,m.id,'终端未按时关闭，重开失败。请检查终端后再重试。');return;}
-     throwIfCancelled(signal);if(!await deliverManagedNotice(ctx,restarted))notice(ctx,'info','终端 Claude 已就绪。可以继续发送消息。');result(ctx,m.id,{stopReason:'end_turn'});return;
+     let restarted;
+     try{({ctx,b:restarted}=await readyManaged(ctx,true,signal,true));}
+     catch(e){sync();const failed=await ctx.managed.binding({isCurrent});sync();if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;failPrompt(ctx,m.id,'终端未按时关闭，重开失败。请检查终端后再重试。');return;}
+     throwIfCancelled(signal);if(!await deliverManagedNotice(ctx,restarted))notice(ctx,'info','终端 Claude 已就绪。可以继续发送消息。');
+     result(ctx,m.id,{stopReason:'end_turn'});return;
     }
     if(ctx.managed?.unbound){failPrompt(ctx,m.id,'缺少恢复信息，消息未送出。请打开新对话。');return;}
     if(ctx.managed)({ctx}=await readyManaged(ctx,false,signal));
@@ -1183,62 +1234,54 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
     if(pendingOptions&&!blockedMode){
      clearTimeout(ctx.activity?.cancelTimer);if(ctx.activity)ctx.activity.cancelTimer=null;
      announceMcpWait(ctx,'重启');
-     const end=Date.now()+1800000;
-     for(;;){
+     for(const end=Date.now()+1800000;;){
       const waiting=ctx.activity?.active||pendingInteraction(directory,ctx.runId)||(await ctx.delivery.inspect()).busy;
-      if(ctx.retired)return;
-      if(!waiting)break;
-      throwIfCancelled(signal);
-      if(Date.now()>=end)throw Error('仍在等待本轮结束或审批/提问，请处理后重发');
-      await pauseControl(100,signal);
-      if(ctx.retired)return;
+      if(ctx.retired)return;if(!waiting)break;
+      throwIfCancelled(signal);if(Date.now()>=end)throw Error('仍在等待本轮结束或审批/提问，请处理后重发');
+      await pauseControl(100,signal);if(ctx.retired)return;
      }
      throwIfCancelled(signal);
      try{({ctx}=await readyManaged(ctx,true,signal));}
      catch(e){
-      ctx=promptRun(ctx);throwIfCancelled(signal);
-      const blocked=e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&await ctx.managed.discardBlockedMode();ctx=promptRun(ctx);
+      sync();const blocked=e.code==='NATIVE_RUN_SEND_UNRESOLVED'&&await ctx.managed.discardBlockedMode();ctx=promptRun(ctx);
       if(blocked)showBlockedMode(ctx,blocked);
       else{
-       if(e.code==='OPTIONS_RESTART_CANCELLED'){const b=await ctx.managed.binding({isCurrent});throwIfCancelled(signal);ctx=promptRun(ctx);update(ctx,{sessionUpdate:'config_option_update',configOptions:configOptions(ctx.managed.options)});update(ctx,{sessionUpdate:'current_mode_update',currentModeId:ctx.managed.options.mode});await deliverManagedNotice(ctx,b);}
+       if(e.code==='OPTIONS_RESTART_CANCELLED'){
+        const b=await ctx.managed.binding({isCurrent});sync();
+        update(ctx,{sessionUpdate:'config_option_update',configOptions:configOptions(ctx.managed.options)});
+        update(ctx,{sessionUpdate:'current_mode_update',currentModeId:ctx.managed.options.mode});
+        await deliverManagedNotice(ctx,b);
+       }
        failPrompt(ctx,m.id,'按新设置重开失败，消息未送出。请用 /restart-terminal 重开后再发。');return;
       }
      }
     }
-    throwIfCancelled(signal);if(!ctx.delivery){failPrompt(ctx,m.id,'当前对话未连接终端，消息未送出。请打开新对话。');}
-    else{
-     let attachmentPaths=[];
-     if(p.prompt?.some(b=>b.type==='image')){
-      try{
-       if(!ctx.boundAgentId||typeof p.messageId!=='string'||!p.messageId)throw Error('图片缺少稳定的对话或消息编号，请重新发送');
-       const raw=p.prompt.filter(b=>b.type==='text').map(b=>b.text??'').join('\n');
-       if(raw.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/).length!==1)throw Error('多来源批量消息的图片归属不明确，请分开发送');
-       imageSave=beginPromptImages({agentId:ctx.boundAgentId,messageKey:p.messageId,blocks:p.prompt},signal);
-       unsentImages=await imageSave.result;
-      }catch(error){
-       ctx=promptRun(ctx);
-       throwIfCancelled(signal);
-       log('image-save-error',{error:String(error)});
-       failPrompt(ctx,m.id,'图片无法保存，消息未送出。请重新添加图片后再发。');return;
-      }
-      throwIfCancelled(signal);
-      if(ctx!==promptRun(ctx)||ctx.retired||transportClosed||process.stdout.destroyed)return;
-      attachmentPaths=unsentImages.paths;
-      if(!attachmentPaths.length&&!body.trim()){failPrompt(ctx,m.id,'图片无法接收，消息未送出。请重新添加图片后再发。');return;}
-      if(unsentImages.rejected.length)notice(ctx,'warning','部分图片无法接收，其余内容将继续发送。请检查附件后再补发。');
-     }
+    throwIfCancelled(signal);
+    if(!ctx.delivery){failPrompt(ctx,m.id,'当前对话未连接终端，消息未送出。请打开新对话。');return;}
+    let attachmentPaths=[];
+    if(p.prompt?.some(b=>b.type==='image')){
+     try{
+      if(!ctx.boundAgentId||typeof p.messageId!=='string'||!p.messageId)throw Error('图片缺少稳定的对话或消息编号，请重新发送');
+      if(rawText.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/).length!==1)throw Error('多来源批量消息的图片归属不明确，请分开发送');
+      imageSave=beginPromptImages({agentId:ctx.boundAgentId,messageKey:p.messageId,blocks:p.prompt},signal);
+      unsentImages=await imageSave.result;
+     }catch(error){sync();log('image-save-error',{error:String(error)});failPrompt(ctx,m.id,'图片无法保存，消息未送出。请重新添加图片后再发。');return;}
      throwIfCancelled(signal);
-     if(ctx.retired)return;
-     const notice=forwardNotice(body);if(notice)emitUpdate(ctx,noticeUpdate('info',notice));
-     let entries;
-     try{entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);}
-     catch(error){log('delivery-enqueue-error',{error:String(error)});failPrompt(ctx,m.id,'无法保存消息队列，消息未入队');return;}
-     const rejected=entries.find(entry=>entry.state==='expired');
-     if(rejected){failPrompt(ctx,m.id,rejected.reason||'消息未入队');return;}
-     if(entries.some(entry=>entry.state==='queued'&&entry.attachmentPaths===attachmentPaths))unsentImages=null;
-     const turnId=typeof p.turnId==='string'&&p.turnId?p.turnId:(typeof p.messageId==='string'&&p.messageId?'acp:'+p.messageId:String(m.id));
-     ctx.activity.open(m.id,entries,turnId);holdAnswer(ctx,m);
+     if(ctx!==promptRun(ctx)||ctx.retired||transportClosed||process.stdout.destroyed)return;
+     attachmentPaths=unsentImages.paths;
+     if(!attachmentPaths.length&&!body.trim()){failPrompt(ctx,m.id,'图片无法接收，消息未送出。请重新添加图片后再发。');return;}
+     if(unsentImages.rejected.length)notice(ctx,'warning','部分图片无法接收，其余内容将继续发送。请检查附件后再补发。');
     }
+    throwIfCancelled(signal);if(ctx.retired)return;
+    const note=forwardNotice(body);if(note)emitUpdate(ctx,noticeUpdate('info',note));
+    let entries;
+    try{entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);}
+    catch(error){log('delivery-enqueue-error',{error:String(error)});failPrompt(ctx,m.id,'无法保存消息队列，消息未入队');return;}
+    const rejected=entries.find(entry=>entry.state==='expired');
+    if(rejected){failPrompt(ctx,m.id,rejected.reason||'消息未入队');return;}
+    if(entries.some(entry=>entry.state==='queued'&&entry.attachmentPaths===attachmentPaths))unsentImages=null;
+    const turnId=typeof p.turnId==='string'&&p.turnId?p.turnId:(typeof p.messageId==='string'&&p.messageId?'acp:'+p.messageId:String(m.id));
+    ctx.activity.open(m.id,entries,turnId);holdAnswer(ctx,m);
    }
    else if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Unsupported ACP method'}});
   }catch(e){
@@ -1312,26 +1355,25 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    await dispatchSessionRequest(ctx,m,p,receivedCancelEpoch);
   }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
  });
-}).on('close',async()=>{transportClosed=true;for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);cancelEpoch++;currentPrompt?.controller.abort();for(const record of currentSession.requests.held?.values()??[])record.release();clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);
- clearForeground();
+}).on('close',async()=>{
+ transportClosed=true;
+ for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);
+ cancelEpoch++;currentPrompt?.controller.abort();
+ for(const record of currentSession.requests.held?.values()??[])record.release();
+ clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);clearForeground();
+ const closeTargets=s=>[s.activity,s.delivery,s.terminalClient,s.hub,s.barrier,s.reader,s.childReader,nativeCommands];
  if(detached){
-  const {activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
   const deadline=setTimeout(()=>process.exit(0),350);
-  enableProcessLog(currentSession);
-  log('bridge-exit',{code:0,reason:'plugin-detach'});
-  await Promise.allSettled([activity?.close(),delivery?.close(),terminalClient?.close(),hub?.close(),
-    barrier?.close(),reader.close(),childReader.close(),nativeCommands?.close(),sink.flushCounts(),...pendingImageSaves.values()]);
-  clearTimeout(deadline);
-  process.exit(0);
+  enableProcessLog(currentSession);log('bridge-exit',{code:0,reason:'plugin-detach'});
+  await Promise.allSettled([...closeTargets(currentSession).map(x=>x?.close()),sink.flushCounts(),...pendingImageSaves.values()]);
+  clearTimeout(deadline);process.exit(0);
  }
  await queue;await Promise.allSettled(pendingImageSaves.values());await settleAcceptedRequests();
- const {managed,activity,delivery,terminalClient,hub,barrier,reader,childReader}=currentSession;
  let closeCode=0;
- if(closeRequested)try{await managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
- await activity?.close();await delivery?.close();await terminalClient?.close();await hub?.close();await barrier?.close();await reader.close();await childReader.close();await nativeCommands?.close();
+ if(closeRequested)try{await currentSession.managed?.closeDirect();}catch(error){closeCode=['DIRECT_MCP_EXIT_UNCONFIRMED','DIRECT_MCP_PENDING_LAUNCHER_GONE'].includes(error.code)?73:1;}
+ for(const target of closeTargets(currentSession))await target?.close();
  if(fatalExit)return;
- enableProcessLog(currentSession);
- log('bridge-exit',{code:closeCode,reason:'transport-closed'});
+ enableProcessLog(currentSession);log('bridge-exit',{code:closeCode,reason:'transport-closed'});
  await flushBeforeExit(sink.flushCounts);
  if(!fatalExit)process.exit(closeCode);
 });

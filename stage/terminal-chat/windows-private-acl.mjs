@@ -35,28 +35,25 @@ function Verify([string]$p,[bool]$directory){
  $sddl=$s.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::All)
  return $sddl
 }
+function EnsureDir([string]$p){if(![IO.Directory]::Exists($p)){[void][IO.Directory]::CreateDirectory($p,(Security $true))}}
+function DeleteVerified([string]$p){if([IO.File]::Exists($p)){[void](Verify $p $false);[IO.File]::Delete($p)}}
 CheckPath $v.root
-if($v.operation -eq 'init'){
- if(![IO.Directory]::Exists($v.root)){[void][IO.Directory]::CreateDirectory($v.root,(Security $true))}
- $proof=Verify $v.root $true
- @{sid=$sid.Value;sddl=$proof} | ConvertTo-Json -Compress;exit
-}
-if($v.init -and ![IO.Directory]::Exists($v.root)){[void][IO.Directory]::CreateDirectory($v.root,(Security $true))}
+if($v.operation -eq 'init'){EnsureDir $v.root;@{sid=$sid.Value;sddl=(Verify $v.root $true)} | ConvertTo-Json -Compress;exit}
+if($v.init){EnsureDir $v.root}
 $rootProof=Verify $v.root $true`;
 const directAclOperations=String.raw`
 $folder=[IO.Path]::Combine($v.root,$v.id)
 if($v.operation -like 'direct-*'){
  CheckPath $folder
- if($v.operation -eq 'direct-write' -and ![IO.Directory]::Exists($folder)){[void][IO.Directory]::CreateDirectory($folder,(Security $true))}
+ if($v.operation -eq 'direct-write'){EnsureDir $folder}
  [void](Verify $folder $true)
  if($v.sweepPrefix){
-  $keep=@{}
-  foreach($k in @($v.keepNames)){if($k){$keep[[string]$k]=$true}}
+  $keep=@{};foreach($k in @($v.keepNames)){if($k){$keep[[string]$k]=$true}}
   $rx='^([a-f0-9]{64}-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}[.]json)(?:[.]pending)?$'
   foreach($existing in [IO.Directory]::GetFiles($folder)){
    $bn=[IO.Path]::GetFileName($existing)
    if($bn.StartsWith([string]$v.sweepPrefix,[StringComparison]::Ordinal) -and $bn -cmatch $rx -and !$keep.ContainsKey($Matches[1])){
-    CheckPath $existing;[void](Verify $existing $false);[IO.File]::Delete($existing)
+    CheckPath $existing;DeleteVerified $existing
    }
   }
  }
@@ -66,18 +63,13 @@ if($v.operation -like 'direct-*'){
  if($v.operation -eq 'direct-sweep'){
   $failed=0
   foreach($name in $v.names){
-   try{
-    $obsolete=[IO.Path]::Combine($folder,$name);CheckPath $obsolete
-    if([IO.File]::Exists($obsolete)){[void](Verify $obsolete $false);[IO.File]::Delete($obsolete)}
-   }catch{$failed++}
+   try{$obsolete=[IO.Path]::Combine($folder,$name);CheckPath $obsolete;DeleteVerified $obsolete}catch{$failed++}
   }
   @{failed=$failed} | ConvertTo-Json -Compress;exit
  }
- $file=[IO.Path]::Combine($folder,$v.name)
- CheckPath $file
+ $file=[IO.Path]::Combine($folder,$v.name);CheckPath $file
  if($v.operation -eq 'direct-write'){
-  $temp=[IO.Path]::Combine($folder,$v.temp)
-  CheckPath $temp
+  $temp=[IO.Path]::Combine($folder,$v.temp);CheckPath $temp
   $stream=[IO.FileStream]::new($temp,[IO.FileMode]::CreateNew,[Security.AccessControl.FileSystemRights]::FullControl,[IO.FileShare]::Read,4096,[IO.FileOptions]::WriteThrough,(Security $false))
   try{
    try{
@@ -85,13 +77,11 @@ if($v.operation -like 'direct-*'){
     $bytes=[Text.Encoding]::UTF8.GetBytes([string]$v.content)
     $stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)
    }finally{$stream.Dispose()}
-   [void](Verify $folder $true)
-   [IO.File]::Move($temp,$file)
-  }finally{if([IO.File]::Exists($temp)){[void](Verify $temp $false);[IO.File]::Delete($temp)}}
+   [void](Verify $folder $true);[IO.File]::Move($temp,$file)
+  }finally{DeleteVerified $temp}
  }
- if($v.operation -eq 'direct-remove' -and ![IO.File]::Exists($file)){@{ok=$true} | ConvertTo-Json -Compress;exit}
+ if($v.operation -eq 'direct-remove'){DeleteVerified $file;@{ok=$true} | ConvertTo-Json -Compress;exit}
  [void](Verify $file $false)
- if($v.operation -eq 'direct-remove'){[IO.File]::Delete($file);@{ok=$true} | ConvertTo-Json -Compress;exit}
  $stream=[IO.FileStream]::new($file,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
  try{
   $hasher=[Security.Cryptography.SHA256]::Create()

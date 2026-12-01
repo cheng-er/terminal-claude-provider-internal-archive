@@ -1,4 +1,4 @@
-import {verifiedMaintenanceRun} from './registration.mjs';
+import {atomicJsonSync,validRegistrationId,verifiedMaintenanceRun} from './registration.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -9,6 +9,7 @@ import {noticeUpdate} from './server/notice-transformer.mjs';
 import {cleanPromptBody,echoNeedle,pasteEchoSeen,TEXT_VERSION} from './prompt-text.mjs';
 import {buildPromptText} from './attachments.mjs';
 import {deliveryReceiptRank,EXACT_RECEIPT,isEnqueueReceipt,transcriptReceipt} from './delivery-receipt.mjs';
+const isCompactCmd=e=>/^\/compact(?:\s|$)/.test(e.body?.trim());
 const compactionStarted=e=>e.startOffset!==undefined||e.attemptAt!==undefined||['writing','verifying','delivered','unverified'].includes(e.state);
 
 export const FAST_RECEIPT_MS=3000;
@@ -37,40 +38,49 @@ export function parseMessage(raw){
  }
  return {human:false,kind:'unknown',source:'unknown',body:'【来自 Paseo 智能体：来源不明】\n'+sanitize(raw),display:raw};
 }
+function parsePromptBox(lines){
+ const cleaned=lines.map(l=>String(l).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g,'').trimEnd());
+ while(cleaned.length&&!cleaned.at(-1).trim())cleaned.pop();
+ const tail=cleaned.slice(-30);
+ const borders=tail.map((l,i)=>/^\s*[─━]{8,}\s*$/u.test(l)?i:-1).filter(i=>i>=0),bottom=borders.at(-1),top=borders.at(-2);
+ const area=top===undefined?[]:tail.slice(top+1,bottom),footer=bottom===undefined?tail:tail.slice(bottom+1);
+ const structure=bottom!==undefined&&tail.length-bottom<=8&&area.length>0&&/^\s*❯(?:\s|$)/u.test(area[0]);
+ return {cleaned,tail,top,area,footer,structure};
+}
 export function terminalState({lines,ended=false,present=true}){
  if(ended||!present)return {ready:false,reason:'ended'};
  if(!Array.isArray(lines))return {ready:false,reason:'no-capture'};
- const cleaned=lines.map(l=>String(l).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g,'').trimEnd());while(cleaned.length&&!cleaned.at(-1).trim())cleaned.pop();
- const tail=cleaned.slice(-30);
- const rule=l=>/^\s*[─━]{8,}\s*$/u.test(l);
- const borders=tail.map((l,i)=>rule(l)?i:-1).filter(i=>i>=0),bottom=borders.at(-1),top=borders.at(-2);
- const area=top===undefined?[]:tail.slice(top+1,bottom),footer=bottom===undefined?tail:tail.slice(bottom+1);
- const near=bottom!==undefined&&tail.length-bottom<=8;
- const structure=near&&area.length>0&&/^\s*❯(?:\s|$)/u.test(area[0]);
+ const {tail,top,area,footer,structure}=parsePromptBox(lines);
  const visible=(structure?[...area,...footer]:tail.slice(-16)).join('\n');
  if(/Showing detailed transcript|ctrl\+o to (?:collapse|exit)/i.test(visible))return {ready:false,reason:'transcript-view'};
  const statusBar=/^\s*⏵⏵.*\baccept edits on\b.*\(shift\+tab to cycle\)/i,menuText=visible.split('\n').filter(line=>!statusBar.test(line)).join('\n');
  if(/^\s*❯\s*\d+[.)]/mu.test(menuText)||/Review your answers|Enter to select|Esc to cancel|Allow this|Do you want to proceed|auto-accept edits|^\s*(?:❯\s*)?\d+[.)][^\n]*\baccept edits\b/im.test(menuText))return {ready:false,reason:'menu'};
- if(!structure)return {ready:false,reason:'no-prompt'};
- if(footer.some(l=>/^\s*(?:PS\s+.*>|[A-Za-z]:\\.*>|[$#](?:\s|$))/.test(l)))return {ready:false,reason:'no-prompt'};
- const footerText=footer.join('\n');
+ if(!structure||footer.some(l=>/^\s*(?:PS\s+.*>|[A-Za-z]:\\.*>|[$#](?:\s|$))/.test(l)))return {ready:false,reason:'no-prompt'};
  const above=top===undefined?'':tail.slice(Math.max(0,top-6),top).join(' ');
- const busy=/esc to\b/i.test(footerText)||(/…/.test(above)&&/(?:\b\d+[sm]\b|\bthinking\b|\bthought\b|\btokens\b|\beffort\b)/i.test(above));
+ const busy=/esc to\b/i.test(footer.join('\n'))||(/…/.test(above)&&/(?:\b\d+[sm]\b|\bthinking\b|\bthought\b|\btokens\b|\beffort\b)/i.test(above));
  if(area[0].replace(/^\s*❯\s*/u,'').trim()||area.slice(1).some(l=>l.trim()))return {ready:false,reason:'draft',box:true,busy};
  return {ready:true,reason:'ready',box:true,busy};
 }
 export function inputBoxArea(lines){
  if(!Array.isArray(lines))return [];
- const cleaned=lines.map(l=>String(l).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g,'').trimEnd());
- while(cleaned.length&&!cleaned.at(-1).trim())cleaned.pop();
- const tail=cleaned.slice(-30);
- const borders=tail.map((l,i)=>/^\s*[─━]{8,}\s*$/u.test(l)?i:-1).filter(i=>i>=0);
- const bottom=borders.at(-1),top=borders.at(-2);
- if(top!==undefined&&bottom!==undefined&&tail.length-bottom<=8){
-  const area=tail.slice(top+1,bottom);
-  if(area.length&&/^\s*❯(?:\s|$)/u.test(area[0]))return area;
- }
- return cleaned;
+ const {cleaned,area,structure}=parsePromptBox(lines);
+ return structure?area:cleaned;
+}
+export function promptDraft(lines,frame){
+ if(frame.reason!=='draft')return undefined;
+ const {area}=parsePromptBox(lines);
+ return area.length&&area.slice(1).every(l=>!l.trim())?area[0].replace(/^\s*❯[ \u00a0]?/u,''):undefined;
+}
+export async function stableExitDraft(inspect,{now=Date.now,pause=ms=>new Promise(r=>setTimeout(r,ms)),assertCurrent=async()=>{},timeoutMs=3000}={}){
+ const end=now()+timeoutMs;let count=0,frame;
+ do{
+  await assertCurrent();frame=await inspect();
+  if(frame.ended||frame.processExited||frame.present===false)return {...frame,exitDraftStable:false};
+  count=frame.promptText==='/exit'&&!frame.busy&&!frame.menu?count+1:0;
+  if(count>=3)return {...frame,exitDraftStable:true};
+  if(now()>=end)break;await pause(Math.min(50,end-now()));
+ }while(now()<=end);
+ return {...frame,exitDraftStable:false};
 }
 function inspectInputBox(lines){
  const state=terminalState({lines});
@@ -127,32 +137,28 @@ const label=e=>e.state==='cancelled'&&e.reason==='Claude 已退出'?'Claude 已�
 const progressLabel=e=>({queued:'排队',writing:'送入中',verifying:'送入中',delivered:'已送达',expired:'已作废',cancelled:'已取消',unverified:'未核实'})[e.state]??e.state;
 const preview=e=>Array.from(String(e?.display??e?.body??'').replace(/\s+/g,' ').trim()).slice(0,20).join('');
 const slim=e=>({id:e.id,display:e.display,body:e.body,textVersion:e.textVersion,echoMissing:e.echoMissing,sessionId:e.sessionId,createdAt:e.createdAt,state:e.state,reason:e.reason,finishedAt:e.finishedAt,startOffset:e.startOffset,attemptAt:e.attemptAt,recordId:e.recordId,cardSnapshot:e.cardSnapshot,cardClosed:e.cardClosed,receiptPolicy:e.receiptPolicy,receiptVisible:e.receiptVisible,progressFor:e.progressFor,compactionTitle:e.compactionTitle,compactionRecordId:e.compactionRecordId,compactionIncomplete:e.compactionIncomplete});
-// B3i evidence only: no controller head exists yet. Missing, inconsistent or
-// unreadable evidence is unknown and cannot authorize deletion.
 export function deliveryDeletionEligible(directory,runId){
- if(!/^[a-zA-Z0-9_-]{1,128}$/.test(runId??''))return false;
+ if(!validRegistrationId(runId))return false;
  const read=file=>JSON.parse(fs.readFileSync(path.join(directory,file),'utf8'));
  const optional=file=>{try{return read(file);}catch(e){if(e.code==='ENOENT')return undefined;throw e;}};
  const names=sub=>{try{return fs.readdirSync(path.join(directory,sub)).filter(n=>n.endsWith('.json'));}catch(e){if(e.code==='ENOENT')return [];throw e;}};
+ const endedCleanly=row=>row.ended===true&&typeof row.endReason==='string'&&!!row.endReason&&!['clear','resume'].includes(row.endReason);
  try{
-  // Lifecycle queues have no run registration. Prefer a real run of the same
-  // name; only a missing <run>-exit registration delegates to its owner.
   let ownerId=runId,reg=optional('runs/'+runId+'.json');
   if(reg===undefined&&runId.endsWith('-exit')){ownerId=runId.slice(0,-5);reg=read('runs/'+ownerId+'.json');}
   const state=read('bindings.json');
-  if(!reg||reg.v!==1||reg.runId!==ownerId||!/^[a-zA-Z0-9_-]{1,128}$/.test(reg.terminalId??'')||reg.ended!==true||typeof reg.endReason!=='string'||!reg.endReason||['clear','resume'].includes(reg.endReason))return false;
+  if(!reg||reg.v!==1||reg.runId!==ownerId||!validRegistrationId(reg.terminalId)||!endedCleanly(reg))return false;
   if(state.v!==1||!state.bindings||typeof state.bindings!=='object'||Array.isArray(state.bindings)||state.history!==undefined&&!Array.isArray(state.history))return false;
   let archiveConfirmed=false;
-  for(const [terminalId,b]of Object.entries(state.bindings))if(b.runId===ownerId){if(terminalId!==reg.terminalId||b.archived!==true)return false;archiveConfirmed=true;}
-  for(const b of state.history??[])if(b.runId===ownerId){if(b.terminalId!==reg.terminalId||b.archived!==true)return false;archiveConfirmed=true;}
+  for(const [terminalId,b]of [...Object.entries(state.bindings),...(state.history??[]).map(r=>[r.terminalId,r])]){
+   if(b.runId===ownerId){if(terminalId!==reg.terminalId||b.archived!==true)return false;archiveConfirmed=true;}
+  }
   const current=optional(reg.terminalId+'.json');
-  if(current&&(current.v!==1||current.terminalId!==reg.terminalId||!current.runId||current.runId===ownerId&&(current.ended!==true||!current.endReason||['clear','resume'].includes(current.endReason))))return false;
+  if(current&&(current.v!==1||current.terminalId!==reg.terminalId||!current.runId||current.runId===ownerId&&!endedCleanly(current)))return false;
   for(const name of names('managed')){
    const b=read('managed/'+name);
    if(b.runId===ownerId){if(b.terminalId!==reg.terminalId||b.state!=='archived'||b.nativeArchived!==true)return false;archiveConfirmed=true;}
   }
-  // A replay file has no run identity in v1; its filename owns the entries.
-  // Check both ledgers before deleting either, including cross-run references.
   const ownedIds=new Set([ownerId,runId]);
   if(optional('runs/'+ownerId+'-exit.json')===undefined)ownedIds.add(ownerId+'-exit');
   for(const sub of ['delivery','delivery-replay'])for(const name of names(sub)){
@@ -191,9 +197,7 @@ export class DeliveryQueue{
  }
  allEntries(){return [...this.archived,...this.state.entries];}
  findEntry(id){return this.state.entries.find(e=>e.id===id)??this.archived.find(e=>e.id===id);}
- saveArchive(){
-  try{fs.mkdirSync(path.dirname(this.archiveFile),{recursive:true});const tmp=this.archiveFile+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify({v:1,entries:this.archived}));fs.renameSync(tmp,this.archiveFile);}catch(e){this.log('delivery-archive-error',{error:String(e)});}
- }
+ saveArchive(){try{atomicJsonSync(this.archiveFile,{v:1,entries:this.archived},{retry:false});}catch(e){this.log('delivery-archive-error',{error:String(e)});}}
  prune(){
   const cutoff=this.now()-this.retainMs;
   const terminal=this.state.entries.filter(terminalStateName),keep=[],move=[];
@@ -217,14 +221,10 @@ export class DeliveryQueue{
   const cancelled=new Map();
   if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))for(const e of this.state.entries.filter(e=>e.state==='queued'))cancelled.set(e,{state:'cancelled',reason:'对话已归档',finishedAt:this.now()});
   const state=cancelled.size?{...this.state,entries:this.state.entries.map(e=>cancelled.has(e)?{...e,...cancelled.get(e)}:e)}:this.state;
-  fs.mkdirSync(path.dirname(this.file),{recursive:true});const tmp=this.file+'.'+randomUUID()+'.tmp';
-  try{
-   fs.writeFileSync(tmp,JSON.stringify(state));
-   for(let attempt=0;;attempt++){try{fs.renameSync(tmp,this.file);break;}catch(e){
-    if(process.platform!=='win32'||!['EPERM','EACCES','EBUSY'].includes(e.code)||attempt>=8)throw e;
-    this.log('delivery-store-contention',{attempt:attempt+1,code:e.code});Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5);
-   }}
-  }finally{try{fs.unlinkSync(tmp);}catch(error){if(error.code!=='ENOENT')this.log('delivery-temp-cleanup-error',{error:String(error)});}}
+  atomicJsonSync(this.file,state,{
+   onContention:(attempt,code)=>this.log('delivery-store-contention',{attempt,code}),
+   onTempError:error=>this.log('delivery-temp-cleanup-error',{error:String(error)}),
+  });
   for(const [entry,changes] of cancelled){Object.assign(entry,changes);this.project(()=>this.render(entry,{force:true}));}
  }
  project(render){try{render();}catch(error){this.log('delivery-projection-error',{error:String(error)});}}
@@ -673,46 +673,40 @@ export class DeliveryQueue{
     const aborted=new Promise(resolve=>{onAbort=resolve;signal.addEventListener('abort',onAbort,{once:true});});
     try{await Promise.race([this.pause(ms),aborted]);}finally{signal.removeEventListener('abort',onAbort);}
    };
-   const captureBox=async()=>{
-    const frame=this.echo?await this.captureEcho(this.now()+1000):null;
-    return inspectInputBox(frame?.lines);
-   };
-   if(!allowed())return {cleared:false,stopped:'guard',steps:0,writes:0};
-   const seed=inspectInputBox(initialFrame?.lines);
-   const first=await captureBox();
-   if(!first.idle)return {cleared:false,stopped:'not-idle',steps:0,writes:0};
-   if(first.empty)return {cleared:true,steps:0,writes:0};
-   if(!seed.idle||seed.empty||!sameBoxText(seed,first))return {cleared:false,stopped:'changed',steps:0,writes:0};
-   let prev=first,writes=0,wroteSinceCapture=false;
+   const captureBox=async()=>inspectInputBox((this.echo?await this.captureEcho(this.now()+1000):null)?.lines);
+   let writes=0;
+   const stop=(stopped,steps,extra)=>({cleared:false,stopped,steps,writes,...extra});
+   const checkBox=(box,steps)=>!box.idle?stop('not-idle',steps):box.empty?{cleared:true,steps,writes}:null;
+   if(!allowed())return stop('guard',0);
+   const seed=inspectInputBox(initialFrame?.lines),first=await captureBox();
+   const initialDone=checkBox(first,0);if(initialDone)return initialDone;
+   if(!seed.idle||seed.empty||!sameBoxText(seed,first))return stop('changed',0);
+   let prev=first,wroteSinceCapture=false;
    const maxSteps=2*first.lineCount+2;
    for(let step=0;step<maxSteps;step++){
     const current=step===0?prev:await captureBox();
-    if(!current.idle)return {cleared:false,stopped:'not-idle',steps:step,writes};
-    if(current.empty)return {cleared:true,steps:step,writes};
-    if(step>0&&!(wroteSinceCapture?isMonotonicBoxText(prev.textLines,current.textLines):sameBoxText(prev,current)))return {cleared:false,stopped:'changed',steps:step,writes};
+    const preDone=checkBox(current,step);if(preDone)return preDone;
+    if(step>0&&!(wroteSinceCapture?isMonotonicBoxText(prev.textLines,current.textLines):sameBoxText(prev,current)))return stop('changed',step);
     prev=current;
-    if(!allowed())return {cleared:false,stopped:'guard',steps:step,writes};
+    if(!allowed())return stop('guard',step);
     await this.write(this.terminalId,'\x15');writes++;
     await waitStep(50);
     let afterU=await captureBox();
     if(afterU.idle&&!afterU.empty&&afterU.text===prev.text){
      await waitStep(100);
-     if(!allowed())return {cleared:false,stopped:'guard',steps:step+1,writes};
+     if(!allowed())return stop('guard',step+1);
      afterU=await captureBox();
     }
-    if(!afterU.idle)return {cleared:false,stopped:'not-idle',steps:step+1,writes};
-    if(afterU.empty)return {cleared:true,steps:step+1,writes};
-    if(!isMonotonicBoxText(prev.textLines,afterU.textLines))return {cleared:false,stopped:'changed',steps:step+1,writes};
+    const postDone=checkBox(afterU,step+1);if(postDone)return postDone;
+    if(!isMonotonicBoxText(prev.textLines,afterU.textLines))return stop('changed',step+1);
     if(afterU.text===prev.text){
-     if(!allowed())return {cleared:false,stopped:'guard',steps:step+1,writes};
-     await this.write(this.terminalId,'\x7f');writes++;
-     wroteSinceCapture=true;
+     if(!allowed())return stop('guard',step+1);
+     await this.write(this.terminalId,'\x7f');writes++;wroteSinceCapture=true;
      await waitStep(50);
     }else{prev=afterU;wroteSinceCapture=false;}
    }
    const finalBox=await captureBox();
-   if(finalBox.idle&&finalBox.empty)return {cleared:true,steps:maxSteps,writes};
-   return {cleared:false,hitLimit:true,stopped:'limit',steps:maxSteps,writes};
+   return finalBox.idle&&finalBox.empty?{cleared:true,steps:maxSteps,writes}:stop('limit',maxSteps,{hitLimit:true});
   },{signal});
  }
  async close(){this.closed=true;for(const timer of this.receiptTimers.values())clearTimeout(timer);this.receiptTimers.clear();clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,10));}

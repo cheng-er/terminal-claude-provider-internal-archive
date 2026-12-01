@@ -135,9 +135,7 @@ export class ReadinessBarrier {
     if(current&&current!==previous)await replyToHost('',current);
     return matched;
    });
-   let timer;
-   try{await Promise.race([this.observation.ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('状态订阅建立超时')),this.timeoutMs);})]);}
-   finally{clearTimeout(timer);}
+   await this.withTimeout(this.observation.ready,this.timeoutMs,'状态订阅建立超时');
    this.subscribed=true;
    this.log('ready-subscribed',{agentId:this.agentId});
   }catch(e){this.log('ready-subscription-error',{agentId:this.agentId,error:String(e)});}
@@ -166,9 +164,7 @@ export class ReadinessBarrier {
   for(let attempt=1;attempt<=this.reconcileAttempts;attempt++){
    if(this.closed||this.phase!=='reconciling')throw Error('历史对账已结束');
    const remaining=this.deadline-Date.now();if(remaining<=0)break;
-   let timer,entries;
-   try{entries=await Promise.race([this.observation.timeline(this.loadStartedAt),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('历史快照等待超时')),remaining);})]);}
-   finally{clearTimeout(timer);}
+   const entries=await this.withTimeout(this.observation.timeline(this.loadStartedAt),remaining,'历史快照等待超时');
    if(this.closed||this.phase!=='reconciling')throw Error('历史对账已结束');
    if(!missingReplay(this.replay,entries).some(u=>replayId(u)===replayId(tail.at(-1))))return entries;
    this.log('ready-snapshot-stale',{agentId:this.agentId,attempt,tail:replayId(tail.at(-1))});
@@ -192,6 +188,7 @@ export class ReadinessBarrier {
   if(!confirmed)this.emit(noticeUpdate('warning',incompleteNotice,undefined,'ready-incomplete-'+this.armedAt));
   if(!this.keepAlive)void this.release();
  }
+ async withTimeout(promise,ms,message){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]);}finally{clearTimeout(timer);}}
  async release(){try{await this.observation?.close();}catch(e){this.log('ready-close-error',{error:String(e)});}}
  async close(){this.closed=true;clearTimeout(this.timer);await this.release();this.buffer=[];this.replay=[];}
 }

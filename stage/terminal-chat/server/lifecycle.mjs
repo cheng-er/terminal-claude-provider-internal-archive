@@ -1,30 +1,25 @@
-// The official ACP adapter retains timeline, tools, configuration and permission
-// conversion. This boundary adds unsolicited terminal turns and stop confirmation.
 import {randomUUID} from 'node:crypto';
 
 export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationFactory = randomUUID} = {}) {
-  const listeners = new Set();
-  const generations = new Map();
-  const opening = new Set();
-  const turns = new Map();
-  const interrupts = new Map();
-  const terminalIds = new Set();
+  const listeners = new Set(), generations = new Map(), opening = new Set();
+  const turns = new Map(), interrupts = new Map(), terminalIds = new Set();
   const emit = event => listeners.forEach(listener => listener(event));
 
-  function finishInterrupt(pending, event) {
-    if (interrupts.get(pending.sessionId) !== pending) return;
+  function clearInterrupt(pending) {
+    if (interrupts.get(pending.sessionId) !== pending) return false;
     clearTimeout(pending.timer);
     interrupts.delete(pending.sessionId);
     terminalIds.add(pending.wireId);
-    emit({...event, requestId: pending.requestId});
+    return true;
   }
 
-  function unconfirmed(pending) {
-    finishInterrupt(pending, {
-      type: 'request.failed',
-      error: {message: 'Terminal stop was not confirmed', code: 'STOP_UNCONFIRMED'},
-    });
+  function finishInterrupt(pending, event) {
+    if (clearInterrupt(pending)) emit({...event, requestId: pending.requestId});
   }
+
+  const unconfirmed = pending => finishInterrupt(pending, {
+    type: 'request.failed', error: {message: 'Terminal stop was not confirmed', code: 'STOP_UNCONFIRMED'},
+  });
 
   function clearSession(sessionId) {
     clearTimeout(generations.get(sessionId)?.replay);
@@ -37,10 +32,7 @@ export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationF
   function acceptTurn(event) {
     const {sessionId, turnId} = event;
     let state = turns.get(sessionId);
-    if (!state) {
-      state = {active: new Set(), ended: new Set()};
-      turns.set(sessionId, state);
-    }
+    if (!state) turns.set(sessionId, state = {active: new Set(), ended: new Set()});
     if (event.state === 'started') {
       if (state.active.has(turnId) || state.ended.has(turnId)) return;
       state.active.add(turnId);
@@ -60,9 +52,7 @@ export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationF
     if (event.type === 'session.ready') {
       const candidate = [...opening].find(entry => entry.sessionId === event.sessionId && entry.requestId === event.requestId);
       if (candidate) {
-        for (const entry of opening) {
-          if (entry.sessionId === event.sessionId) opening.delete(entry);
-        }
+        for (const entry of opening) if (entry.sessionId === event.sessionId) opening.delete(entry);
         clearSession(event.sessionId);
         generations.set(event.sessionId, candidate);
         candidate.replay = setTimeout(() => {
@@ -85,16 +75,11 @@ export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationF
       const pending = [...interrupts.values()].find(entry => entry.wireId === event.requestId);
       if (pending) {
         if (event.type === 'request.failed') finishInterrupt(pending, event);
-        else {
-          pending.ack = event;
-          if (pending.confirmed) finishInterrupt(pending, event);
-        }
+        else { pending.ack = event; if (pending.confirmed) finishInterrupt(pending, event); }
         return;
       }
       if (event.type === 'request.failed') {
-        for (const candidate of opening) {
-          if (candidate.requestId === event.requestId) opening.delete(candidate);
-        }
+        for (const candidate of opening) if (candidate.requestId === event.requestId) opening.delete(candidate);
       }
     }
     emit(event);
@@ -103,22 +88,26 @@ export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationF
   const unsubscribe = base.onEvent(accept);
   return {
     receive(event) {
-      if (!['started', 'completed', 'failed', 'canceled'].includes(event.state) || typeof event.turnId !== 'string' || !Number.isSafeInteger(event.sequence) || typeof event.generation !== 'string') {
+      if (!['started', 'completed', 'failed', 'canceled'].includes(event.state) || typeof event.turnId !== 'string' ||
+          !Number.isSafeInteger(event.sequence) || typeof event.generation !== 'string') {
         throw Error('Invalid terminal lifecycle event');
       }
       const current = generations.get(event.sessionId);
-      const candidate = current?.generation === event.generation ? current :
-        [...opening].find(entry => entry.sessionId === event.sessionId && entry.generation === event.generation);
+      const candidate = current?.generation === event.generation
+        ? current : [...opening].find(entry => entry.sessionId === event.sessionId && entry.generation === event.generation);
       if (!candidate || candidate.generation !== event.generation || event.sequence <= candidate.sequence) return;
       candidate.sequence = event.sequence;
-      const turn = {type: 'session.turn', sessionId: event.sessionId, turnId: event.turnId, state: event.state, ...(event.error ? {error: event.error} : {})};
+      const turn = {
+        type: 'session.turn', sessionId: event.sessionId, turnId: event.turnId, state: event.state,
+        ...(event.error ? {error: event.error} : {}),
+      };
       if (candidate.buffer) candidate.buffer.push(turn);
       else acceptTurn(turn);
     },
     connection: {
       version: base.version,
       capabilities: base.capabilities,
-      onEvent(listener) {listeners.add(listener); return () => listeners.delete(listener);},
+      onEvent(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       async send(input) {
         const {sessionId, requestId} = input;
         let candidate, pending;
@@ -126,13 +115,22 @@ export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationF
           const generation = generationFactory();
           candidate = {sessionId, generation, requestId, sequence: 0, buffer: [], replay: undefined};
           opening.add(candidate);
-          input = {...input, config: {...input.config, env: {...input.config.env, TERMINAL_CHAT_FORMAL_PROVIDER: '1', TERMINAL_CHAT_LIFECYCLE_GENERATION: generation}}};
+          input = {
+            ...input,
+            config: {
+              ...input.config,
+              env: {...input.config.env, TERMINAL_CHAT_FORMAL_PROVIDER: '1', TERMINAL_CHAT_LIFECYCLE_GENERATION: generation},
+            },
+          };
         } else if (input.type === 'session.interrupt') {
           if (interrupts.has(sessionId)) throw Error('Stop already pending');
           const turnId = [...(turns.get(sessionId)?.active ?? [])].at(-1);
           const usedWireId = terminalIds.has(requestId) || [...interrupts.values()].some(entry => entry.wireId === requestId);
           const wireId = usedWireId ? randomUUID() : requestId;
-          pending = {sessionId, requestId, wireId, turnId, generation: generations.get(sessionId)?.generation, confirmed: turnId === undefined};
+          pending = {
+            sessionId, requestId, wireId, turnId,
+            generation: generations.get(sessionId)?.generation, confirmed: turnId === undefined,
+          };
           pending.timer = setTimeout(() => unconfirmed(pending), stopTimeoutMs);
           interrupts.set(sessionId, pending);
           input = {...input, requestId: wireId};
@@ -141,11 +139,7 @@ export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationF
           await base.send(input);
         } catch (error) {
           if (candidate) opening.delete(candidate);
-          if (pending && interrupts.get(sessionId) === pending) {
-            clearTimeout(pending.timer);
-            interrupts.delete(sessionId);
-            terminalIds.add(pending.wireId);
-          }
+          if (pending) clearInterrupt(pending);
           throw error;
         }
       },
@@ -153,12 +147,7 @@ export function wrapTerminalConnection(base, {stopTimeoutMs = 15000, generationF
         unsubscribe();
         for (const pending of interrupts.values()) clearTimeout(pending.timer);
         for (const generation of generations.values()) clearTimeout(generation.replay);
-        interrupts.clear();
-        terminalIds.clear();
-        generations.clear();
-        opening.clear();
-        turns.clear();
-        listeners.clear();
+        for (const col of [interrupts, terminalIds, generations, opening, turns, listeners]) col.clear();
         await base.close();
       },
     },

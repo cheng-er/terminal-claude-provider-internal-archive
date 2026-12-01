@@ -8,17 +8,15 @@ import {SCREEN_IDS, adminIcon} from "./client/admin-icon";
 type Icon = string | {svg: string};
 type ScreenComponent = ComponentType<PluginSurfaceProps & {go?: (screenId: string) => void}>;
 
-const StatusScreen = lazy(() => import("./client/status-screen"));
-const SettingsScreen = lazy(() => import("./client/settings-screen"));
-const CleanupScreen = lazy(() => import("./client/maintenance-screens").then(module => ({default: module.CleanupScreen})));
-const VersionsScreen = lazy(() => import("./client/maintenance-screens").then(module => ({default: module.VersionsScreen})));
 const probeContract = {name: "overview", input: z.object({}), output: z.unknown()};
+const loadMaint = (key: "CleanupScreen" | "VersionsScreen") =>
+  lazy(() => import("./client/maintenance-screens").then(m => ({default: m[key]})));
 
 export const SCREENS: ReadonlyArray<{id: string; title: string; icon: Icon; Component: ScreenComponent}> = [
-  {id: SCREEN_IDS.status, title: "状态与会话", icon: adminIcon, Component: StatusScreen},
-  {id: SCREEN_IDS.settings, title: "设置", icon: "SlidersHorizontal", Component: SettingsScreen},
-  {id: SCREEN_IDS.cleanup, title: "清理与维护", icon: "Trash2", Component: CleanupScreen},
-  {id: SCREEN_IDS.versions, title: "版本与更新", icon: "History", Component: VersionsScreen},
+  {id: SCREEN_IDS.status, title: "状态与会话", icon: adminIcon, Component: lazy(() => import("./client/status-screen"))},
+  {id: SCREEN_IDS.settings, title: "设置", icon: "SlidersHorizontal", Component: lazy(() => import("./client/settings-screen"))},
+  {id: SCREEN_IDS.cleanup, title: "清理与维护", icon: "Trash2", Component: loadMaint("CleanupScreen")},
+  {id: SCREEN_IDS.versions, title: "版本与更新", icon: "History", Component: loadMaint("VersionsScreen")},
 ];
 
 class RpcUnavailable extends Error {}
@@ -28,7 +26,9 @@ function RpcProbe({children}: {children: ReactNode}) {
     if (typeof defineRpc !== "function" || typeof defineSettings !== "function" || typeof settingsRpc !== "function" ||
         typeof useRpc !== "function" || typeof useRpc(probeContract) !== "function") throw new RpcUnavailable();
   } catch (error) {
-    if (error instanceof RpcUnavailable || (error instanceof Error && /useRpc.*(?:context|plugin surface)/i.test(error.message))) throw new RpcUnavailable();
+    if (error instanceof RpcUnavailable || (error instanceof Error && /useRpc.*(?:context|plugin surface)/i.test(error.message))) {
+      throw new RpcUnavailable();
+    }
     throw error;
   }
   return children;
@@ -51,8 +51,7 @@ class RpcBoundary extends Component<{children: ReactNode; theme: PluginSurfacePr
     return {unavailable: true};
   }
   render() {
-    if (!this.state.unavailable) return this.props.children;
-    return <RpcUnavailableNotice theme={this.props.theme}/>;
+    return this.state.unavailable ? <RpcUnavailableNotice theme={this.props.theme}/> : this.props.children;
   }
 }
 
@@ -63,22 +62,12 @@ export function protectScreen(Screen: ScreenComponent, go: (screenId: string) =>
 }
 
 export default function contribute(client: PluginClientContext) {
-  const go = (screenId: string) => {
-    try {
-      if (typeof client.openSettings === "function") client.openSettings(screenId);
-    } catch {
-      return;
-    }
-  };
-  const removers = SCREENS.map(({id, title, icon, Component}) => client.addSettingsScreen({
-    id, title, icon, Component: protectScreen(Component, go),
-  }));
+  const go = (screenId: string) => { try { if (typeof client.openSettings === "function") client.openSettings(screenId); } catch {} };
+  const removers = SCREENS.map(({id, title, icon, Component: Screen}) =>
+    client.addSettingsScreen({id, title, icon, Component: protectScreen(Screen, go)}));
   const removeCommand = client.addCommandCenterItem({
     id: SCREEN_IDS.status, title: "终端 Claude", icon: "Settings", context: "global",
     onSelect({openSettings}) { openSettings(SCREEN_IDS.status); },
   });
-  return () => {
-    removeCommand?.();
-    for (const remove of [...removers].reverse()) remove?.();
-  };
+  return () => { removeCommand?.(); for (const remove of [...removers].reverse()) remove?.(); };
 }

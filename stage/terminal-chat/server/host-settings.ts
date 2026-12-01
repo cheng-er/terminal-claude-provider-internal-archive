@@ -3,27 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
-  ActiveRuntimeSettingsSchema,
-  ProbeCandidateSchema,
-  RUNTIME_STATIC_SETTING_FIELDS,
-  RUNTIME_UNAPPLIED_REASON,
-  RuntimeCandidatesSchema,
-  RuntimeDiagnosticsSchema,
-  isWindowsAbsolutePath,
-  runtimeCandidatesRpc,
-  runtimeDiagnostic,
-  runtimeDiagnosticsRpc,
-  runtimeSettingsDefinition,
-  safeParseRuntimeSettings,
-  type ActiveRuntimeSettings,
-  type ProbeCandidate,
-  type RuntimeActiveSummary,
-  type RuntimeDiagnostic,
-  type RuntimeDiagnosticCode,
-  type RuntimeSettingField,
-  type RuntimeSettings,
-  type SettingsFormField,
-  type SettingsFormIssue,
+  ActiveRuntimeSettingsSchema, ProbeCandidateSchema, RUNTIME_STATIC_SETTING_FIELDS, RUNTIME_UNAPPLIED_REASON,
+  RuntimeCandidatesSchema, RuntimeDiagnosticsSchema, isQualifiedWindowsPath, runtimeCandidatesRpc,
+  runtimeDiagnostic, runtimeDiagnosticsRpc, runtimeSettingsDefinition, safeParseRuntimeSettings,
+  stripExtendedPrefix, type ActiveRuntimeSettings, type ProbeCandidate, type RuntimeActiveSummary,
+  type RuntimeDiagnostic, type RuntimeDiagnosticCode, type RuntimeSettingField, type RuntimeSettings,
+  type SettingsFormField, type SettingsFormIssue,
 } from "../shared/settings-contract";
 
 export type { ActiveRuntimeSettings, ProbeCandidate };
@@ -37,29 +22,25 @@ export type HostSettingsOptions = {
   now?: () => Date;
 };
 
-const CLAUDE_EXECUTABLES =
-  process.platform === "win32"
-    ? ["claude.exe", "claude.cmd", "claude.bat", "claude"]
-    : ["claude"];
+const CLAUDE_EXECUTABLES = process.platform === "win32" ? ["claude.exe", "claude.cmd", "claude.bat", "claude"] : ["claude"];
+const ERROR_CLASSES = new Set([
+  "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError",
+]);
+const CANDIDATE_SOURCE_NOTES: Record<ProbeCandidate["source"], string> = {
+  path: "来自 PATH", env: "来自环境变量", default: "默认位置", registered: "已登记",
+};
+const RUNTIME_FILE_LIMIT = 1024 * 1024;
+const APPLIED_FIELDS = [...RUNTIME_STATIC_SETTING_FIELDS, "nativeMcpHttpsPort"] as const;
+type AppliedField = (typeof APPLIED_FIELDS)[number];
+const ACTIVE_UNKNOWN = "暂时看不出设置有没有生效。";
+const unknownActive = (): RuntimeActiveSummary => ({
+  status: "unknown", revision: null, appliedAt: null, reason: ACTIVE_UNKNOWN, changedFields: [], hiddenTerminal: null,
+});
 
-const ERROR_CLASS_NAMES = [
-  "Error",
-  "TypeError",
-  "RangeError",
-  "SyntaxError",
-  "ReferenceError",
-  "EvalError",
-  "URIError",
-  "AggregateError",
-] as const;
-
-type ErrorClassName = (typeof ERROR_CLASS_NAMES)[number] | "Other" | "NonError";
-
-function errorClassName(error: unknown): ErrorClassName {
+function errorClassName(error: unknown): string {
   try {
     if (!(error instanceof Error)) return "NonError";
-    const name: unknown = error.name;
-    return ERROR_CLASS_NAMES.find((known) => known === name) ?? "Other";
+    return typeof error.name === "string" && ERROR_CLASSES.has(error.name) ? error.name : "Other";
   } catch {
     return "Other";
   }
@@ -76,37 +57,12 @@ function logSettingsFailure(
   );
 }
 
-const CONTROL_CHARACTERS = /\p{Cc}/u;
-
-function stripExtendedPrefix(value: string): string {
-  const slashNormalized = value.replace(/\//g, "\\");
-  if (/^\\\\\?\\UNC\\/i.test(slashNormalized)) {
-    return "\\\\" + slashNormalized.slice(8);
-  }
-  if (/^\\\\\?\\[A-Za-z]:\\/.test(slashNormalized)) {
-    return slashNormalized.slice(4);
-  }
-  return value;
-}
-
-function isQualifiedWindowsPath(value: string): boolean {
-  if (typeof value !== "string" || !value || CONTROL_CHARACTERS.test(value)) return false;
-  const stripped = stripExtendedPrefix(value);
-  if (stripped.startsWith("\\\\?\\") || stripped.startsWith("\\\\.\\")) return false;
-  return isWindowsAbsolutePath(stripped);
-}
-
 function canonicalPath(value: string): string {
   const strippedInput = stripExtendedPrefix(value);
   let resolved = path.resolve(value);
-  try {
-    resolved = realpathSync.native(resolved);
-  } catch {
-    try {
-      resolved = realpathSync.native(path.resolve(strippedInput));
-    } catch {
-      resolved = path.resolve(strippedInput);
-    }
+  try { resolved = realpathSync.native(resolved); } catch {
+    try { resolved = realpathSync.native(path.resolve(strippedInput)); }
+    catch { resolved = path.resolve(strippedInput); }
   }
   return path.normalize(stripExtendedPrefix(resolved));
 }
@@ -116,54 +72,24 @@ function forComparison(value: string): string {
 }
 
 function isInsideRoot(root: string, candidate: string): boolean {
-  const parent = forComparison(root);
-  const child = forComparison(candidate);
-  return child === parent || child.startsWith(parent + "\\");
+  const parent = forComparison(root), child = forComparison(candidate);
+  return child === parent || child.startsWith(parent + path.sep);
 }
 
 function defaultProtectedRoots(home: string): string[] {
   const env = process.env;
-  const configured = env.TERMINAL_CHAT_PROTECTED_ROOTS
-    ? env.TERMINAL_CHAT_PROTECTED_ROOTS.split(path.delimiter)
-    : [];
   const roots = [
-    ...configured,
-    env.TERMINAL_CHAT_PRIVATE_ROOT,
-    env.TERMINAL_CHAT_REGISTRY,
-    env.TERMINAL_CHAT_STATE_DIR,
-    env.TERMINAL_CHAT_CERT_DIR,
-    env.TERMINAL_CHAT_INSTALL_ROOT,
-    env.PASEO_HOME,
-    path.join(home, ".paseo"),
+    ...(env.TERMINAL_CHAT_PROTECTED_ROOTS ? env.TERMINAL_CHAT_PROTECTED_ROOTS.split(path.delimiter) : []),
+    env.TERMINAL_CHAT_PRIVATE_ROOT, env.TERMINAL_CHAT_REGISTRY, env.TERMINAL_CHAT_STATE_DIR,
+    env.TERMINAL_CHAT_CERT_DIR, env.TERMINAL_CHAT_INSTALL_ROOT, env.PASEO_HOME, path.join(home, ".paseo"),
   ];
-  return roots.filter(
-    (value): value is string =>
-      typeof value === "string" && value.trim() !== "" && isQualifiedWindowsPath(value),
-  );
+  return roots.filter((value): value is string => typeof value === "string" && value.trim() !== "" && isQualifiedWindowsPath(value));
 }
 
 function resolveProtectedRoots(options: HostSettingsOptions, home: string): string[] {
-  const roots = [
-    ...defaultProtectedRoots(home),
-    ...(options.protectedRoots ?? []),
-  ];
-  const canonical = roots
-    .filter((value) => isQualifiedWindowsPath(value))
-    .map((value) => canonicalPath(value));
-  return [...new Set(canonical)];
+  const roots = [...defaultProtectedRoots(home), ...(options.protectedRoots ?? [])];
+  return [...new Set(roots.filter(isQualifiedWindowsPath).map(canonicalPath))];
 }
-
-const CANDIDATE_SOURCE_NOTES: Record<ProbeCandidate["source"], string> = {
-  path: "来自 PATH",
-  env: "来自环境变量",
-  default: "默认位置",
-  registered: "已登记",
-};
-
-const RUNTIME_FILE_LIMIT = 1024 * 1024;
-const APPLIED_FIELDS = [...RUNTIME_STATIC_SETTING_FIELDS, "nativeMcpHttpsPort"] as const;
-type AppliedField = (typeof APPLIED_FIELDS)[number];
-const ACTIVE_UNKNOWN = "暂时看不出设置有没有生效。";
 
 export function readRuntimeRecord(file: string): Record<string, unknown> | null {
   if (typeof file !== "string" || !path.isAbsolute(file)) return null;
@@ -194,29 +120,22 @@ export function compareWithRuntime(pending: RuntimeSettings | null, runtime: Rec
   const changedFields: RuntimeSettingField[] = [];
   for (const field of RUNTIME_STATIC_SETTING_FIELDS) {
     const saved = pending?.[field] ?? null;
-    if (saved === null) continue;
-    if (!sameSetting(field, saved, effectiveValue(field, runtime))) changedFields.push(field);
+    if (saved !== null && !sameSetting(field, saved, effectiveValue(field, runtime))) changedFields.push(field);
   }
-  if (changedFields.length) {
-    return { status: "unapplied", revision, reason: RUNTIME_UNAPPLIED_REASON, changedFields };
-  }
+  if (changedFields.length) return { status: "unapplied", revision, reason: RUNTIME_UNAPPLIED_REASON, changedFields };
   const values = Object.fromEntries(APPLIED_FIELDS.map(field => [field, effectiveValue(field, runtime)]));
   const parsed = safeParseRuntimeSettings({ ...values, idleCloseTerminal: pending?.idleCloseTerminal ?? null });
   return {
-    status: "applied",
-    revision,
+    status: "applied", revision, appliedAt: null,
     values: parsed.ok ? parsed.values : { hiddenTerminal: runtime.hiddenTerminal !== false },
-    appliedAt: null,
   };
 }
 
 function runtimeReader(options: HostSettingsOptions) {
   return (pending: RuntimeSettings | null, revision: string): ActiveRuntimeSettings => {
     const runtime = options.resolveRuntime?.() ?? null;
-    if (!runtime) return { status: "unknown", revision: null, reason: ACTIVE_UNKNOWN };
-    const record = readRuntimeRecord(runtime.runtimeFile);
-    if (!record) return { status: "unknown", revision: null, reason: ACTIVE_UNKNOWN };
-    return compareWithRuntime(pending, record, revision);
+    const record = runtime ? readRuntimeRecord(runtime.runtimeFile) : null;
+    return record ? compareWithRuntime(pending, record, revision) : { status: "unknown", revision: null, reason: ACTIVE_UNKNOWN };
   };
 }
 
@@ -226,37 +145,23 @@ export type PaseoInstallRootOptions = {
   exists?: (file: string) => boolean;
 };
 
-export function paseoInstallRootCandidates(
-  options: PaseoInstallRootOptions = {},
-): ProbeCandidate[] {
+export function paseoInstallRootCandidates(options: PaseoInstallRootOptions = {}): ProbeCandidate[] {
   const execPath = options.execPath ?? process.execPath;
   const env = options.env ?? process.env;
   const exists = options.exists ?? existsSync;
   const roots: string[] = [];
   const seen = new Set<string>();
   const add = (value: string) => {
-    const normalized = path.normalize(value);
-    const key = normalized.toLowerCase();
-    if (seen.has(key)) return;
-    if (!exists(path.join(normalized, "Paseo.exe"))) return;
+    const normalized = path.normalize(value), key = normalized.toLowerCase();
+    if (seen.has(key) || !exists(path.join(normalized, "Paseo.exe"))) return;
     seen.add(key);
     roots.push(normalized);
   };
-  if (/^paseo(?:\.exe)?$/i.test(path.basename(execPath))) {
-    add(path.dirname(execPath));
-  }
-  for (const base of [env.ProgramFiles, env["ProgramFiles(x86)"]]) {
-    if (base) add(path.join(base, "Paseo"));
-  }
+  if (/^paseo(?:\.exe)?$/i.test(path.basename(execPath))) add(path.dirname(execPath));
+  for (const base of [env.ProgramFiles, env["ProgramFiles(x86)"]]) if (base) add(path.join(base, "Paseo"));
   if (env.LOCALAPPDATA) add(path.join(env.LOCALAPPDATA, "Programs", "Paseo"));
   add("C:\\Program Files\\Paseo");
-  return roots.map((value) => ({
-    field: "paseoInstallRoot",
-    value,
-    source: "default",
-    exists: true,
-    note: "包含 Paseo.exe",
-  }));
+  return roots.map(value => ({ field: "paseoInstallRoot", value, source: "default", exists: true, note: "包含 Paseo.exe" }));
 }
 
 function defaultProbeCandidates(): ProbeCandidate[] {
@@ -270,19 +175,9 @@ function defaultProbeCandidates(): ProbeCandidate[] {
       const candidate = path.normalize(path.join(resolvedDir, executable));
       const key = forComparison(candidate);
       if (seen.has(key) || !existsSync(candidate)) continue;
-      try {
-        if (lstatSync(candidate).isSymbolicLink()) continue;
-      } catch {
-        continue;
-      }
+      try { if (lstatSync(candidate).isSymbolicLink()) continue; } catch { continue; }
       seen.add(key);
-      candidates.push({
-        field: "claudePath",
-        value: candidate,
-        source: "path",
-        exists: true,
-        note: "来自 PATH",
-      });
+      candidates.push({ field: "claudePath", value: candidate, source: "path", exists: true, note: "来自 PATH" });
     }
   }
   return candidates.concat(paseoInstallRootCandidates());
@@ -290,62 +185,41 @@ function defaultProbeCandidates(): ProbeCandidate[] {
 
 function normalizeActive(state: ActiveRuntimeSettings): RuntimeActiveSummary {
   const parsed = ActiveRuntimeSettingsSchema.safeParse(state);
-  if (!parsed.success) {
-    return { status: "unknown", revision: null, appliedAt: null, reason: ACTIVE_UNKNOWN, changedFields: [], hiddenTerminal: null };
-  }
+  if (!parsed.success) return unknownActive();
   if (parsed.data.status === "applied") {
     return {
-      status: "applied",
-      revision: parsed.data.revision,
-      appliedAt: parsed.data.appliedAt ?? null,
-      reason: null,
-      changedFields: [],
-      hiddenTerminal: parsed.data.values.hiddenTerminal,
+      status: "applied", revision: parsed.data.revision, appliedAt: parsed.data.appliedAt ?? null,
+      reason: null, changedFields: [], hiddenTerminal: parsed.data.values.hiddenTerminal,
     };
   }
+  const unapplied = parsed.data.status === "unapplied";
   return {
-    status: parsed.data.status,
-    revision: parsed.data.revision ?? null,
-    appliedAt: null,
-    reason: parsed.data.status === "unapplied" ? RUNTIME_UNAPPLIED_REASON : ACTIVE_UNKNOWN,
-    changedFields: parsed.data.status === "unapplied" ? parsed.data.changedFields : [],
-    hiddenTerminal: null,
+    status: parsed.data.status, revision: parsed.data.revision ?? null, appliedAt: null,
+    reason: unapplied ? RUNTIME_UNAPPLIED_REASON : ACTIVE_UNKNOWN,
+    changedFields: unapplied ? parsed.data.changedFields : [], hiddenTerminal: null,
   };
 }
 
-function normalizeCandidate(
-  candidate: ProbeCandidate,
-  protectedRoots: string[],
-): ProbeCandidate | null {
+function normalizeCandidate(candidate: ProbeCandidate, protectedRoots: string[]): ProbeCandidate | null {
   if (!isQualifiedWindowsPath(candidate.value)) return null;
-  try {
-    if (lstatSync(path.resolve(candidate.value)).isSymbolicLink()) return null;
-  } catch {}
+  try { if (lstatSync(path.resolve(candidate.value)).isSymbolicLink()) return null; } catch {}
   const value = canonicalPath(candidate.value);
-  if (protectedRoots.some((root) => isInsideRoot(root, value))) return null;
-  const parsed = ProbeCandidateSchema.safeParse({
-    ...candidate,
-    value,
-    note: CANDIDATE_SOURCE_NOTES[candidate.source] ?? null,
-  });
+  if (protectedRoots.some(root => isInsideRoot(root, value))) return null;
+  const parsed = ProbeCandidateSchema.safeParse({ ...candidate, value, note: CANDIDATE_SOURCE_NOTES[candidate.source] ?? null });
   return parsed.success ? parsed.data : null;
 }
 
-function pathExists(value: string | null): boolean | null {
+const pathExists = (value: string | null): boolean | null => {
   if (!value) return null;
-  try {
-    return existsSync(value);
-  } catch {
-    return null;
-  }
-}
+  try { return existsSync(value); } catch { return null; }
+};
 
 type SettingsHandle = ReturnType<PluginServerContext["registerSettings"]>;
+const probeFailed = (options: HostSettingsOptions) => RuntimeCandidatesSchema.parse({
+  status: "probe_failed", candidates: [], generatedAt: (options.now?.() ?? new Date()).toISOString(),
+});
 
-export function registerHostSettings(
-  server: PluginServerContext,
-  options: HostSettingsOptions,
-) {
+export function registerHostSettings(server: PluginServerContext, options: HostSettingsOptions) {
   const home = options.homeDirectory ?? os.homedir();
   const supplied = options.protectedRoots;
   const protectedRoots = supplied?.length && supplied.every(isQualifiedWindowsPath)
@@ -359,17 +233,8 @@ export function registerHostSettings(
       logSettingsFailure("settings.diagnostics.failed", null, error);
       return RuntimeDiagnosticsSchema.parse({
         expectedRevision: "missing",
-        pending: {
-          status: "invalid",
-          error: "settings.diagnostics.failed",
-          issues: [],
-        },
-        active: {
-          status: "unknown",
-          revision: null,
-          appliedAt: null,
-          reason: ACTIVE_UNKNOWN,
-        },
+        pending: { status: "invalid", error: "settings.diagnostics.failed", issues: [] },
+        active: { status: "unknown", revision: null, appliedAt: null, reason: ACTIVE_UNKNOWN },
         diagnostics: [runtimeDiagnostic("settings.diagnostics.failed")],
         generatedAt: new Date().toISOString(),
       });
@@ -383,20 +248,13 @@ export function registerHostSettings(
     } catch (error) {
       logSettingsFailure("settings.probe.failed", null, error);
     }
-    return RuntimeCandidatesSchema.parse({
-      status: "probe_failed",
-      candidates: [],
-      generatedAt: (options.now?.() ?? new Date()).toISOString(),
-    });
+    return probeFailed(options);
   });
 
   return { settings, available: Boolean(protectedRoots) };
 }
 
-async function buildCandidates(
-  options: HostSettingsOptions,
-  protectedRoots: string[],
-) {
+async function buildCandidates(options: HostSettingsOptions, protectedRoots: string[]) {
   let probed: ProbeCandidate[];
   try {
     const result = await (options.probeCandidates?.() ?? defaultProbeCandidates());
@@ -404,15 +262,11 @@ async function buildCandidates(
     probed = result;
   } catch (error) {
     logSettingsFailure("settings.probe.failed", null, error);
-    return RuntimeCandidatesSchema.parse({
-      status: "probe_failed",
-      candidates: [],
-      generatedAt: (options.now?.() ?? new Date()).toISOString(),
-    });
+    return probeFailed(options);
   }
   const seen = new Set<string>();
   const candidates = probed
-    .map((candidate) => normalizeCandidate(candidate, protectedRoots))
+    .map(candidate => normalizeCandidate(candidate, protectedRoots))
     .filter((candidate): candidate is ProbeCandidate => {
       if (candidate === null) return false;
       const key = `${candidate.field}\0${forComparison(candidate.value)}`;
@@ -427,11 +281,7 @@ async function buildCandidates(
   });
 }
 
-async function buildDiagnostics(
-  settings: SettingsHandle,
-  options: HostSettingsOptions,
-  rootsAvailable: boolean,
-) {
+async function buildDiagnostics(settings: SettingsHandle, options: HostSettingsOptions, rootsAvailable: boolean) {
   const diagnostics: RuntimeDiagnostic[] = [];
   const issues: SettingsFormIssue[] = [];
   let expectedRevision = "missing";
@@ -439,36 +289,29 @@ async function buildDiagnostics(
   let pendingStatus: "ready" | "invalid" | "missing" = "missing";
   let pendingError: RuntimeDiagnosticCode | null = null;
 
+  const markPendingInvalid = (code: RuntimeDiagnosticCode) => {
+    pendingStatus = "invalid";
+    pendingError = code;
+    diagnostics.push(runtimeDiagnostic(code, "settings"));
+  };
   try {
     const read = await settings.read();
     expectedRevision = read.revision;
     if (read.status === "ready") {
       const parsed = safeParseRuntimeSettings(read.values);
-      if (parsed.ok) {
-        pendingValues = parsed.values;
-        pendingStatus = "ready";
-      } else {
-        pendingStatus = "invalid";
-        issues.push(...parsed.issues);
-        pendingError = "settings.storage.invalid";
-        diagnostics.push(runtimeDiagnostic("settings.storage.invalid", "settings"));
-      }
+      if (parsed.ok) { pendingValues = parsed.values; pendingStatus = "ready"; }
+      else { issues.push(...parsed.issues); markPendingInvalid("settings.storage.invalid"); }
     } else {
-      pendingStatus = "invalid";
-      pendingError = "settings.storage.invalid";
-      diagnostics.push(runtimeDiagnostic("settings.storage.invalid", "settings"));
+      markPendingInvalid("settings.storage.invalid");
     }
   } catch (error) {
-    pendingStatus = "invalid";
-    pendingError = "settings.read.failed";
-    diagnostics.push(runtimeDiagnostic("settings.read.failed", "settings"));
+    markPendingInvalid("settings.read.failed");
     logSettingsFailure("settings.read.failed", "settings", error);
   }
 
   if (pendingStatus === "ready" && pendingValues) {
     for (const field of ["claudePath", "paseoInstallRoot"] as const) {
-      const value = pendingValues[field];
-      if (value && pathExists(value) === false) {
+      if (pendingValues[field] && pathExists(pendingValues[field]) === false) {
         diagnostics.push(runtimeDiagnostic("settings.path.missing", field));
       }
     }
@@ -479,28 +322,21 @@ async function buildDiagnostics(
     const readActive = options.readActive ?? runtimeReader(options);
     active = normalizeActive(await readActive(pendingStatus === "ready" ? pendingValues : null, expectedRevision));
   } catch (error) {
-    active = {status:"unknown", revision:null, appliedAt:null, reason:ACTIVE_UNKNOWN, changedFields:[], hiddenTerminal:null};
+    active = unknownActive();
     diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
     logSettingsFailure("settings.active.unknown", null, error);
   }
   if (!rootsAvailable || pendingStatus !== "ready") {
-    active = {status:"unknown", revision:null, appliedAt:null, reason:ACTIVE_UNKNOWN, changedFields:[], hiddenTerminal:null};
+    active = unknownActive();
     if (!diagnostics.some(item => item.code === "settings.active.unknown")) {
       diagnostics.push(runtimeDiagnostic("settings.active.unknown"));
     }
   }
-
-  if (active.status === "unapplied") {
-    diagnostics.push(runtimeDiagnostic("settings.unapplied"));
-  }
+  if (active.status === "unapplied") diagnostics.push(runtimeDiagnostic("settings.unapplied"));
 
   return RuntimeDiagnosticsSchema.parse({
     expectedRevision,
-    pending: {
-      status: pendingStatus,
-      error: pendingError,
-      issues,
-    },
+    pending: { status: pendingStatus, error: pendingError, issues },
     active,
     diagnostics,
     generatedAt: (options.now?.() ?? new Date()).toISOString(),

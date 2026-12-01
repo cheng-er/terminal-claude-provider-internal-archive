@@ -1,8 +1,11 @@
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {writeUpgradeRecord} from './upgrade-record.mjs';
+import {setTimeout as wait} from 'node:timers/promises';
+import {writeLockRecord} from './coordinator-handoff.mjs';
+import {ordinaryDirStat, ordinaryFileStat} from './fs-read.mjs';
 import {assertNoReparsePoint} from './trusted-path.mjs';
 
 const targets = {
@@ -26,8 +29,7 @@ export function checkShimEntry(fsApi, pathApi, file) {
   for (let entry = resolved; ; entry = pathApi.dirname(entry)) {
     const stat = fsApi.lstatSync(entry);
     const wrongType = entry === resolved ? !stat.isFile() || stat.nlink !== 1 : !stat.isDirectory();
-    if (stat.isSymbolicLink() || wrongType ||
-        fsApi.realpathSync.native(entry).toLowerCase() !== entry.toLowerCase()) {
+    if (stat.isSymbolicLink() || wrongType || fsApi.realpathSync.native(entry).toLowerCase() !== entry.toLowerCase()) {
       throw Error('PLUGIN_SHIM_INVALID_PATH');
     }
     if (entry === pathApi.dirname(entry)) return resolved;
@@ -36,11 +38,10 @@ export function checkShimEntry(fsApi, pathApi, file) {
 
 function ordinary(file, directory = false) {
   const resolved = path.resolve(file);
-  const stat = fs.lstatSync(resolved);
-  if ((directory ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1) ||
-      stat.isSymbolicLink() || fs.realpathSync.native(resolved).toLowerCase() !== resolved.toLowerCase()) {
-    throw Error('PLUGIN_SHIM_INVALID_PATH');
-  }
+  try {
+    if (directory) { if (!ordinaryDirStat(resolved)) throw Error(); }
+    else ordinaryFileStat(resolved);
+  } catch { throw Error('PLUGIN_SHIM_INVALID_PATH'); }
   assertNoReparsePoint(resolved);
 }
 
@@ -67,13 +68,10 @@ ${forward}
 `;
 }
 
-function installationRoot(paseoHome = process.env.PASEO_HOME || path.join(os.homedir(), '.paseo')) {
-  return path.resolve(paseoHome, 'plugins', 'terminal-claude-provider');
-}
+const installationRoot = (paseoHome = process.env.PASEO_HOME || path.join(os.homedir(), '.paseo')) =>
+  path.resolve(paseoHome, 'plugins', 'terminal-claude-provider');
 
-export function usesManagedShims(pluginRoot) {
-  return managedLayout(path, installationRoot(), pluginRoot);
-}
+export const usesManagedShims = pluginRoot => managedLayout(path, installationRoot(), pluginRoot);
 
 export async function preparePluginShims(stateRoot, pluginRoot, commit) {
   const installRoot = installationRoot();
@@ -85,7 +83,7 @@ export async function preparePluginShims(stateRoot, pluginRoot, commit) {
   for (const entry of ['sdk/manifest.json', 'bridge.mjs']) ordinary(path.join(pluginRoot, entry));
   ordinary(stateRoot, true);
   const shims = path.join(stateRoot, 'shims');
-  try {fs.mkdirSync(shims);} catch (error) {if (error.code !== 'EEXIST') throw error;}
+  try { fs.mkdirSync(shims); } catch (error) { if (error.code !== 'EEXIST') throw error; }
   ordinary(shims, true);
   for (const [name, target] of Object.entries(targets)) {
     const file = path.join(shims, name);
@@ -94,19 +92,27 @@ export async function preparePluginShims(stateRoot, pluginRoot, commit) {
       ordinary(file);
       if (fs.readFileSync(file, 'utf8') === source) continue;
     }
-    const temp = file + '.' + randomUUID() + '.tmp';
-    try {
-      fs.writeFileSync(temp, source, {flag: 'wx'});
-      fs.renameSync(temp, file);
-    } finally {
-      if (fs.existsSync(temp)) fs.unlinkSync(temp);
-    }
+    writeLockRecord(file, source);
   }
 }
 
 export async function commitCurrentPlugin(stateRoot, pluginRoot, commit, {signal} = {}) {
   signal?.throwIfAborted();
-  await writeUpgradeRecord(path.join(stateRoot, 'current-plugin.json'), {v: 1, pluginRoot, commit, updatedAt: new Date().toISOString()});
+  const file = path.join(stateRoot, 'current-plugin.json');
+  const data = {v: 1, pluginRoot, commit, updatedAt: new Date().toISOString()};
+  await fsp.mkdir(path.dirname(file), {recursive: true});
+  const temp = file + '.' + randomUUID() + '.tmp';
+  try {
+    await fsp.writeFile(temp, JSON.stringify(data) + '\n', {flag: 'wx'});
+    for (let attempt = 0; ; attempt++) {
+      try { await fsp.rename(temp, file); return; } catch (error) {
+        if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= 8) throw error;
+        await wait(5);
+      }
+    }
+  } finally {
+    try { await fsp.unlink(temp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
 }
 
 export async function syncCurrentPlugin(stateRoot, pluginRoot, commit) {
