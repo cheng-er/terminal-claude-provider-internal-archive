@@ -11,11 +11,17 @@ export function managedNoticeEvent(binding){
  if(!text)return null;
  const originalId=notice?.id??JSON.stringify([binding.runId,binding.epoch,binding.state,binding.lastVisibleRestartRequest??binding.lastRestartRequest,text]);
  const level=binding.error||visibleFailure?'error':notice?.kind==='options-restart-blocked'?'warning':'info';
- const message=visibleTimeout?'终端未按时退出，重开未完成。请确认 Claude 已退出，再用 /restart-terminal 重试。':
-  visibleFailure?'无法确认原终端状态，重开未完成。请核对终端后再试。':
-  binding.error?'终端运行异常。请检查终端，或用 /restart-terminal 重开。':
-  notice?.kind==='options-restart-blocked'?'上一次操作结果待确认，终端未重开。请核对结果后再试。':
-  '终端已重开并保留上下文。可以继续发送消息。';
+ const message=binding.stopFailure?.stage==='identity'&&binding.state==='close-timeout'?'无法确认旧终端，未执行关闭。请先核对工作区里的终端。':
+  visibleTimeout||notice?.kind==='close-timeout'?'旧终端还开着，没能重开。确认 Claude 退出后，再输入 /restart-terminal。':
+  notice?.kind==='stop-waiting-mcp'?(binding.stopWait?.overLimit?'工具结果还没确认。请先核对，再决定是否重试。':'工具还在运行，请等结果。'):
+  notice?.kind==='options-restart-blocked'?'设置未切换，本条消息未发出。请等后台任务结束，再切换设置并重新发送。':
+  notice?.kind==='bypass-confirmation-required'?'终端没启动。请先在 Claude 终端确认权限提示，再重试。':
+  notice?.kind==='stop-persist-failed'?'终端已停止，关闭记录还没更新。请在「状态与会话」里重新检查。':
+  binding.state==='close-timeout'?'关闭是否完成还未确认。请先在工作区核对旧终端。':
+  binding.recoveryRestart?.status==='failed'?'上次会话没能接回。请核对旧终端，或在 Paseo 新建会话。':
+  binding.error?'终端没能就绪。请检查工作区里的终端，再用 /restart-terminal 重试。':
+  notice?.kind==='forced-restart'?'终端已重开，可以继续发消息。':
+  '终端状态已更新。如遇异常，请输入 /restart-terminal。';
  return {id:originalId,level,message,
   operationId:notice?.operationId,text,commandResult:visibleFailure||notice?.kind==='forced-restart'||notice?.kind==='options-restart-blocked'};
 }

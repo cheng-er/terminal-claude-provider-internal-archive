@@ -68,15 +68,15 @@ test('real bundle: cleanup finishing after the host switches screens shows the r
  assert.equal(disabled,true);
  assert.equal(calls.filter(([name])=>name==='cleanup.apply').length,1);
  assert.deepEqual(calls.filter(([name])=>name==='cleanup.preview').at(-1)[1],{refresh:true});
- assert.ok(rendered.includes('已清理 1 项，备份在下面的清理记录里。'),JSON.stringify(rendered));
- assert.ok(rendered.includes('现在没有要清理的旧记录'),JSON.stringify(rendered));
+ assert.ok(rendered.includes('已清理 1 项。'),JSON.stringify(rendered));
+ assert.ok(rendered.includes('本次没发现可清理的旧记录'),JSON.stringify(rendered));
 });
 
 test('real bundle: a success reply that breaks the apply contract is shown as the fixed failure text, list still refreshed',async()=>{
  const {rendered}=await switchAway({ok:true,cleanedCount:1,skipped:[]});
- assert.ok(rendered.includes('清理没能完成，请点「重新检查」看看现在的情况。'),JSON.stringify(rendered));
+ assert.ok(rendered.includes('清理结果尚未确认。请先核对清理记录和最新检查结果，再决定是否重试。'),JSON.stringify(rendered));
  assert.ok(!rendered.some(line=>line.includes('已清理')));
- assert.ok(rendered.includes('现在没有要清理的旧记录'),JSON.stringify(rendered));
+ assert.ok(rendered.includes('本次没发现可清理的旧记录'),JSON.stringify(rendered));
 });
 
 test('M1 设置页区分实时设置、待部署设置和恢复后沿用运行配置',async()=>{
@@ -108,14 +108,14 @@ test('M1 设置页区分实时设置、待部署设置和恢复后沿用运行�
  try{
    await press('空闲 1 小时后自动关闭后台终端');
    await press('保存');
-   assert.equal(toasts.at(-1),'已保存，马上生效。');
+   assert.equal(toasts.at(-1),'空闲关闭设置已更新。');
    await press('在后台隐藏终端窗口');
    await press('保存');
-   assert.match(toasts.at(-1),/部署工具重新应用/);
-   assert.ok(texts(tree).includes('待通过部署工具应用'));
+   assert.match(toasts.at(-1),/部署选项已保存，需重新部署/);
+   assert.ok(texts(tree).includes('部署选项需重新部署'));
    await press('恢复默认');
-   assert.match(toasts.at(-1),/已清空宿主保存的自定义设置.*沿用运行配置/);
-   assert.ok(texts(tree).includes('无自定义运行设置，沿用运行配置'));
+   assert.match(toasts.at(-1),/已清除自定义设置.*运行中的部署选项仍沿用原值/);
+   assert.ok(texts(tree).includes('部署选项已生效'));
  }finally{
    await renderer.act(async()=>tree.unmount());
  }

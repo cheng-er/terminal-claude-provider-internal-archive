@@ -68,6 +68,7 @@ function statusScreen(rpc, props) {
     'react-native':{ActivityIndicator:'ActivityIndicator', Pressable:'Pressable', ScrollView:'ScrollView', Text:'Text', View:'View'},
     '@getpaseo/plugin/client':{useRpc}, '@getpaseo/plugin/client/ui':{Modal},
     './admin-icon':adminIcon, './theme-tokens':themeTokens, ...contracts};
+  common['./experience-client'] = load('client/experience-client.ts', {...common, ...sharedDeps});
   const Screen = load('client/status-screen.tsx', {...common, './ui-kit':load('client/ui-kit.tsx', common)}).default;
   function render() {
     for (let pass = 0; pass < 20; pass++) {
@@ -119,7 +120,7 @@ test('概览和会话一起发起，概览先显示不等清理预览，预览�
   assert.ok(h.render().texts.includes('正在检查…'));
   h.pending.overview[0].resolve(data);
   let view = await h.settle();
-  assert.ok(view.texts.includes('运行正常'));
+  assert.ok(view.texts.includes('后台服务已停止'));
   assert.ok(view.texts.includes('没有运行'));
   assert.equal(h.cleanable(view), '—');
   assert.equal(view.button('去清理'), undefined);
@@ -181,12 +182,14 @@ test('清理屏自己读取预览，进入时不强制重扫，重新检查才�
   const Modal = Object.assign(function Modal() {}, {Content:'ModalContent'});
   const jsx = (type, values) => typeof type === 'function' && type !== Modal ? type(values) : {type, ...values};
   const preview = async input => {calls.push(input); return {code:'PROBE_FAILED', message:'Probe failed'};};
+  const unused = async () => ({});
   const common = {react, 'react/jsx-runtime':{jsx, jsxs:jsx, Fragment:'Fragment'},
     'react-native':{ActivityIndicator:'ActivityIndicator', Pressable:'Pressable', ScrollView:'ScrollView', Text:'Text', View:'View'},
-    '@getpaseo/plugin/client':{useRpc:definition => definition.name === 'cleanup.preview' ? preview : async () => ({})},
+    '@getpaseo/plugin/client':{useRpc:definition => definition.name === 'cleanup.preview' ? preview : unused},
     '@getpaseo/plugin/client/ui':{Modal, copyText:async () => {}},
     './admin-icon':adminIcon, './theme-tokens':themeTokens, ...contracts,
     '../shared/versions-contract':load('shared/versions-contract.ts', sharedDeps)};
+  common['./experience-client'] = load('client/experience-client.ts', {...common, ...sharedDeps});
   const {CleanupScreen} = load('client/maintenance-screens.tsx', {...common, './ui-kit':load('client/ui-kit.tsx', common)});
   const render = () => {for (;;) {cursor = 0; const tree = CleanupScreen({theme, layout:{compact:false}}); const effects = queued.splice(0); if (!effects.length) return flat(tree); effects.forEach(effect => effect());}};
   render();

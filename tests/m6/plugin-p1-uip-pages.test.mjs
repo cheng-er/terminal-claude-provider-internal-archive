@@ -69,6 +69,7 @@ function mountScreen(t, {file, pick, rpc, props = {}, ui = {}}) {
     'react-native': {ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {useRpc}, '@getpaseo/plugin/client/ui': host,
     './admin-icon': adminIcon, './theme-tokens': themeTokens, ...contracts};
+  common['./experience-client'] = load('client/experience-client.ts', {...common, ...sharedDeps});
   const module = load(file, {...common, './ui-kit': load('client/ui-kit.tsx', common)});
   const Screen = module[pick];
   const merged = {theme, layout: {compact: true}, ...props};
@@ -115,18 +116,18 @@ function statusScreen(t, {data = overview, items = [], fail = false} = {}) {
   }});
 }
 const row = (view, label) => view.texts.slice(view.texts.indexOf(label) + 1, view.texts.indexOf(label) + 3);
-const untestedReason = '读不到 Paseo 的版本号，目前可以正常使用。';
+const untestedReason = '读不到 Paseo 版本';
 
-test('UIP-1 概览读到数据但安装时间为空时显示破折号，整体读取失败才提示读取失败', async t => {
+test('UIP-1 概览把版本证据收进技术详情，读失败有单独提示', async t => {
   t.mock.timers.enable({apis: ['Date', 'setInterval'], now});
-  const installedNull = await statusScreen(t, {data: {...overview, plugin: {commit: null, installedAt: null}}}).settle();
-  assert.equal(row(installedNull, '插件版本')[0], '—');
-  const withCommit = await statusScreen(t, {data: {...overview, plugin: {commit, installedAt: now}}}).settle();
-  assert.deepEqual(row(withCommit, '插件版本'), ['11 月 24 日版', 'a1b2c3d']);
+  const screen = statusScreen(t, {data: {...overview, plugin: {commit, installedAt: now}}});
+  const withCommit = await screen.settle();
+  assert.doesNotMatch(withCommit.text, /a1b2c3d/);
+  withCommit.button('查看技术详情').onPress();
+  assert.ok(screen.render().text.includes(commit));
   const failed = await statusScreen(t, {fail: true}).settle();
-  assert.equal(row(failed, '插件版本')[0], '读取失败');
   assert.equal(row(failed, 'Paseo')[0], '读取失败');
-  assert.ok(failed.texts.includes('读不到运行状态'));
+  assert.ok(failed.texts.includes('暂时读不到运行状态'));
 });
 
 test('UIP-2 后台服务持续时间按分钟小时天显示，零级省略且最多两级', async t => {
@@ -138,36 +139,36 @@ test('UIP-2 后台服务持续时间按分钟小时天显示，零级省略且�
   t.mock.timers.enable({apis: ['Date', 'setInterval'], now});
   const shown = await statusScreen(t, {data: {...overview, service: {running: true, since: now - 125 * 60000}}}).settle();
   assert.deepEqual(row(shown, '后台服务'), ['运行中', '已持续 2 小时 5 分钟']);
-  assert.ok(shown.texts.some(text => text.startsWith('后台服务已运行 2 小时 5 分钟 · 检查于 ')));
+  assert.ok(shown.texts.includes('后台服务正在运行'));
 });
 
-test('UIP-3 概览仅有未测试提醒且版本缺失时，提醒条只出现一次对应原因并沿用需要留意标题', async t => {
+test('UIP-3 读不到 Paseo 版本时只显示一次并可查看兼容情况', async t => {
   t.mock.timers.enable({apis: ['Date', 'setInterval'], now});
   const data = {...overview, status: 'attention', reasons: ['PASEO_UNTESTED'], paseo: {version: null, tested: false}};
   const view = await statusScreen(t, {data}).settle();
   const {module: {healthSummary}} = statusScreen(t);
-  assert.deepEqual(healthSummary(data, false), {tone: 'warning', title: '需要留意', lines: [untestedReason]});
+  assert.deepEqual(healthSummary(data, false), {tone: 'warning', title: untestedReason, action: 'compatibility', compatibility: null});
   assert.equal(view.texts.filter(text => text === untestedReason).length, 1);
-  assert.ok(view.texts.indexOf('需要留意') < view.texts.indexOf(untestedReason));
-  assert.equal(row(view, 'Paseo')[0], '读不到版本');
+  assert.ok(view.button('查看兼容情况'));
+  assert.equal(row(view, 'Paseo')[0], '版本待验证');
   assert.ok(!view.texts.includes('未测试'));
   assert.ok(!view.texts.includes('终端 Claude 暂时用不了'));
 });
 
-test('UIP-3b 未测试提醒叠加其他原因且版本缺失时标题在前、原因按顺序且各出现一次', async t => {
+test('UIP-3b 已证实的停机在首屏优先，未知版本提醒只出现一次', async t => {
   t.mock.timers.enable({apis: ['Date', 'setInterval'], now});
   const data = {...overview, status: 'unavailable', reasons: ['PASEO_UNTESTED', 'SERVICE_DOWN'],
     paseo: {version: null, tested: false}, service: {running: false, since: null}};
   const view = await statusScreen(t, {data}).settle();
-  const other = '后台服务没有运行';
-  assert.ok(view.texts.indexOf('暂时不可用') < view.texts.indexOf(untestedReason));
-  assert.ok(view.texts.indexOf(untestedReason) < view.texts.indexOf(other));
+  const other = '后台服务已停止';
+  assert.ok(view.texts.indexOf(other) < view.texts.indexOf(untestedReason));
+  assert.ok(view.button('重新检查'));
   assert.equal(view.texts.filter(text => text === untestedReason).length, 1);
   assert.equal(view.texts.filter(text => text === other).length, 1);
-  assert.deepEqual(row(view, '后台服务'), ['没有运行', '停止']);
+  assert.equal(row(view, '后台服务')[0], '没有运行');
 });
 
-test('UIP-4 版本屏当前版本与更新记录都按七位短提交号显示，缺提交号时不显示', async t => {
+test('UIP-4 版本与更新记录的完整提交号仅在技术详情显示', async t => {
   t.mock.timers.enable({apis: ['Date'], now});
   const installed = new Date(2026, 10, 23, 19, 5).getTime();
   const older = 'f9e8d7c' + '1'.repeat(33);
@@ -179,21 +180,25 @@ test('UIP-4 版本屏当前版本与更新记录都按七位短提交号显示�
     backups: {value: [], reason: null},
     history: {value: [{at: installed, action: 'update', fromCommit: older, toCommit: value}, {at: installed - 60000, action: 'rollback', fromCommit: null, toCommit: older}], reason: null},
   });
-  const render = model => mountScreen(t, {file: 'client/maintenance-screens.tsx', pick: 'VersionsScreen', rpc: {versions: async () => model}}).settle();
-  const withCommit = await render(make(commit));
-  assert.ok(withCommit.texts.includes('11 月 23 日版'));
-  const pill = withCommit.nodes.find(item => item.type === 'Text' && item.children === 'a1b2c3d');
-  assert.ok(pill);
-  assert.equal(pill.style.fontSize, 12);
-  assert.ok(withCommit.texts.includes('更新到 a1b2c3d'));
-  assert.ok(withCommit.texts.includes('从 f9e8d7c'));
-  assert.ok(withCommit.texts.includes('退回到 f9e8d7c'));
-  assert.ok(withCommit.texts.includes('从 未知版本'));
-  assert.ok(!withCommit.text.includes(commit) && !withCommit.text.includes(older));
-  const withoutCommit = await render(make(null));
-  assert.ok(withoutCommit.texts.includes('11 月 23 日版'));
-  assert.ok(!withoutCommit.texts.includes('a1b2c3d'));
-  assert.ok(withoutCommit.texts.includes('更新到 未知版本'));
+  const render = model => mountScreen(t, {file: 'client/maintenance-screens.tsx', pick: 'VersionsScreen', rpc: {versions: async () => model}});
+  const screen = render(make(commit));
+  const withCommit = await screen.settle();
+  assert.ok(withCommit.texts.includes('已安装版本（' + commit.slice(0, 7) + '）'));
+  assert.ok(withCommit.texts.includes('更新插件版本'));
+  assert.ok(withCommit.texts.includes('退回插件版本'));
+  assert.doesNotMatch(withCommit.text, /f9e8d7c/);
+  assert.ok(!withCommit.text.includes(commit));
+  withCommit.buttons('查看技术详情').forEach(button => button.onPress());
+  const details = screen.render().text;
+  assert.ok(details.includes('当前提交 ' + commit));
+  assert.ok(details.includes('从 ' + older));
+  assert.ok(details.includes('从 未知'));
+  const missing = render(make(null));
+  const withoutCommit = await missing.settle();
+  assert.ok(withoutCommit.texts.includes('版本号暂不可读'));
+  withoutCommit.button('查看技术详情').onPress();
+  assert.ok(missing.render().text.includes('COMMIT_UNAVAILABLE'));
+  assert.doesNotMatch(missing.render().text, /a1b2c3d/);
 });
 
 test('UIP-5 会话状态徽章的文字和圆点使用同一状态色调', async t => {
@@ -205,7 +210,7 @@ test('UIP-5 会话状态徽章的文字和圆点使用同一状态色调', async
   ];
   const shown = await statusScreen(t, {items}).settle();
   const tones = themeTokens.themeTokens(theme).tones;
-  for (const [label, tone] of [['运行中', 'success'], ['没能启动', 'danger'], ['旧记录', 'warning']]) {
+  for (const [label, tone] of [['运行中', 'success'], ['终端没启动', 'danger'], ['已移走', 'warning']]) {
     const index = shown.nodes.findIndex(item => item.type === 'Text' && item.children === label);
     assert.ok(index > 0, label);
     const dot = shown.nodes[index - 1];

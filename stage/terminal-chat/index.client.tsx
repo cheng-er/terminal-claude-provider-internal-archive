@@ -1,12 +1,13 @@
-import {Component, Suspense, lazy, type ComponentType, type ReactNode} from "react";
-import {ScrollView, Text, View} from "react-native";
+import {Component, Suspense, lazy, useState, type ComponentType, type ReactNode} from "react";
+import {Pressable, ScrollView, Text, View} from "react-native";
 import {useRpc, type PluginClientContext, type PluginSurfaceProps} from "@getpaseo/plugin/client";
 import {defineRpc, defineSettings, settingsRpc} from "@getpaseo/plugin";
 import {z} from "zod";
 import {SCREEN_IDS, adminIcon} from "./client/admin-icon";
+import type {ScreenProps} from "./client/ui-kit";
 
 type Icon = string | {svg: string};
-type ScreenComponent = ComponentType<PluginSurfaceProps & {go?: (screenId: string) => void}>;
+type ScreenComponent = ComponentType<ScreenProps>;
 
 const probeContract = {name: "overview", input: z.object({}), output: z.unknown()};
 const loadMaint = (key: "CleanupScreen" | "VersionsScreen") =>
@@ -34,35 +35,43 @@ function RpcProbe({children}: {children: ReactNode}) {
   return children;
 }
 
-export function RpcUnavailableNotice({theme}: {theme: PluginSurfaceProps["theme"]}) {
+export function RpcUnavailableNotice({theme, layout}: Pick<PluginSurfaceProps, "theme" | "layout">) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const {foreground, foregroundMuted, surface0, surface1, border} = theme.colors;
-  return <ScrollView style={{flex: 1, backgroundColor: surface0}} contentContainerStyle={{paddingVertical: 8}}>
-    <View accessibilityRole="alert" style={{gap: 6, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: border, backgroundColor: surface1}}>
-      <Text style={{color: foreground, fontWeight: "600", fontSize: 15}}>设置和诊断暂时读不到：宿主 RPC 不可用</Text>
-      <Text style={{color: foregroundMuted, fontSize: 13}}>请重启 Paseo，并检查终端 Claude 插件是否已启用。如果仍无法读取，请检查宿主和插件的运行状态。</Text>
+  return <ScrollView style={{flex: 1, backgroundColor: surface0}} contentContainerStyle={{paddingTop: layout?.compact ? 8 : 4, paddingBottom: 32}}>
+    <View accessibilityRole="alert" style={{maxWidth: 960, gap: 6, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: border, backgroundColor: surface1}}>
+      <Text style={{color: foreground, fontWeight: "600"}}>插件页面连不上 Paseo</Text>
+      <Text style={{color: foregroundMuted}}>重开 Paseo，再打开「终端 Claude」设置。</Text>
+      <Pressable accessibilityRole="button" accessibilityState={{expanded: detailsOpen}} onPress={() => setDetailsOpen(!detailsOpen)}>
+        <Text style={{color: foreground}}>查看技术详情</Text>
+      </Pressable>
+      {detailsOpen ? <Text selectable style={{color: foregroundMuted}}>客户端接口缺失</Text> : null}
     </View>
   </ScrollView>;
 }
 
-class RpcBoundary extends Component<{children: ReactNode; theme: PluginSurfaceProps["theme"]}, {unavailable: boolean}> {
+class RpcBoundary extends Component<Pick<PluginSurfaceProps, "theme" | "layout"> & {children: ReactNode}, {unavailable: boolean}> {
   state = {unavailable: false};
   static getDerivedStateFromError(error: unknown) {
     if (!(error instanceof RpcUnavailable)) throw error;
     return {unavailable: true};
   }
   render() {
-    return this.state.unavailable ? <RpcUnavailableNotice theme={this.props.theme}/> : this.props.children;
+    return this.state.unavailable ? <RpcUnavailableNotice theme={this.props.theme} layout={this.props.layout}/> : this.props.children;
   }
 }
 
-export function protectScreen(Screen: ScreenComponent, go: (screenId: string) => void) {
+export function protectScreen(Screen: ScreenComponent, go?: ScreenProps["go"]) {
   return function ProtectedScreen(props: PluginSurfaceProps) {
-    return <RpcBoundary theme={props.theme}><RpcProbe><Suspense fallback={null}><Screen {...props} go={go}/></Suspense></RpcProbe></RpcBoundary>;
+    return <RpcBoundary theme={props.theme} layout={props.layout}><RpcProbe><Suspense fallback={null}><Screen {...props} go={go}/></Suspense></RpcProbe></RpcBoundary>;
   };
 }
 
 export default function contribute(client: PluginClientContext) {
-  const go = (screenId: string) => { try { if (typeof client.openSettings === "function") client.openSettings(screenId); } catch {} };
+  const go = typeof client.openSettings === "function" ? (screenId: string) => {
+    if (typeof client.openSettings !== "function") return false;
+    try { client.openSettings(screenId); return true; } catch { return false; }
+  } : undefined;
   const removers = SCREENS.map(({id, title, icon, Component: Screen}) =>
     client.addSettingsScreen({id, title, icon, Component: protectScreen(Screen, go)}));
   const removeCommand = client.addCommandCenterItem({

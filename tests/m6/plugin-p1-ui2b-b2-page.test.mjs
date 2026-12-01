@@ -70,6 +70,7 @@ function cleanupScreen({previews, apply, copyText = async () => {}, withModal = 
     '@getpaseo/plugin/client':{useRpc:definition => handlers[definition.name]},
     '@getpaseo/plugin/client/ui':{Modal:withModal ? Modal : undefined, copyText:async value => {calls.push(['copy', value]); return copyText(value);}, useToast:() => toast},
     './admin-icon':adminIcon, './theme-tokens':themeTokens, ...contracts};
+  common['./experience-client'] = load('client/experience-client.ts', {...common, ...sharedDeps});
   const {CleanupScreen} = load('client/maintenance-screens.tsx', {...common, './ui-kit':load('client/ui-kit.tsx', common)});
   const props = {theme, layout:{compact:false}, go:id => went.push(id)};
   function render() {
@@ -119,7 +120,7 @@ async function open(t, {data = initial, result = {ok:true, cleanedCount:3, skipp
 async function confirm(h, view) {
   view.starting('清理选中的 ').onPress();
   view = h.render();
-  assert.match(view.modal.title, /^清理选中的 \d+ 项？$/);
+  assert.match(view.modal.title, /^本次清理 \d+ 项？$/);
   assert.equal(view.modal.open, true);
   assert.equal(view.modal.children.type, 'ModalContent');
   view.button('清理').onPress();
@@ -131,23 +132,26 @@ test('按组选择、详情、宿主弹窗确认，清理传入当前预览的�
   const {h, view: first} = await open(t);
   let view = first;
   assert.ok(view.button('清理选中的 3 项'));
-  assert.ok(view.texts.includes('有 3 项旧记录可以清理'));
-  assert.ok(view.texts.includes('2 条 · 今天 12:00'));
+  assert.ok(view.texts.includes('发现 3 项可清理的旧记录'));
+  assert.ok(view.texts.includes('2 项 · 今天 12:00 · 会更新记录、会删除记录'));
   assert.deepEqual(view.checkboxes.map(node => [node.accessibilityLabel, node.accessibilityState.checked]),
-    [['全选', true], ['会话已结束，但没收尾', true], ['旧会话残留的状态提示', true]]);
+    [['全选', true], ['已结束的旧会话记录', true], ['旧会话提示', true]]);
   view.checkboxes[2].onPress();
   view = h.render();
   assert.ok(view.button('清理选中的 2 项'));
   assert.equal(view.checkboxes[0].accessibilityState.checked, false);
   assert.ok(view.texts.includes('已选 2 项'));
-  view.buttons('详情')[0].onPress();
+  view.buttons('查看本次变化')[1].onPress();
   view = h.render();
-  assert.ok(view.texts.includes('会修改 runs/a.json'));
-  assert.ok(view.texts.includes('会删除 runs/b.json'));
-  assert.ok(!view.texts.includes('会修改 runs/c.json'));
+  assert.doesNotMatch(view.text, /runs\/[ab]\.json/);
+  view.buttons('查看技术详情')[0].onPress();
+  view = h.render();
+  assert.match(view.text, /update · end-run · runs\/a\.json/);
+  assert.match(view.text, /delete · end-run · runs\/b\.json/);
+  assert.doesNotMatch(view.text, /runs\/c\.json/);
   view.button('清理选中的 2 项').onPress();
   view = h.render();
-  assert.ok(view.texts.includes('清理前会自动备份，可以恢复。'));
+  assert.ok(view.texts.includes('计划更新 1 处，删除 1 处。清理前会保存受影响的记录，供恢复前核对。'));
   assert.deepEqual(h.calls, [['preview', {}]]);
   view.button('取消').onPress();
   assert.equal(h.render().modal, undefined);
@@ -158,10 +162,10 @@ test('按组选择、详情、宿主弹窗确认，清理传入当前预览的�
 test('M1 无落盘的备份失败和各类部分完成分别显示准确结果并刷新', async t => {
   const partial = {cleanedKeys:['a'], remainingKeys:['b', 'c']};
   for (const [result, message] of [
-    [{ok:false, code:'BACKUP_FAILED'}, '备份没能完成，清理已停下，什么都没改。'],
-    [{ok:false, code:'LOCK_BUSY', cleanedKeys:['a'], remainingKeys:['b', 'c']}, '已清理 1 项，还有 2 项因为别的操作在进行没做，稍后再点一次清理。'],
+    [{ok:false, code:'BACKUP_FAILED'}, '这次未清理。请先检查备份位置是否可用。'],
+    [{ok:false, code:'LOCK_BUSY', cleanedKeys:['a'], remainingKeys:['b', 'c']}, '已清理 1 项。剩 2 项未完成。'],
     ...['APPLY_FAILED', 'BACKUP_FAILED', 'STATE_DRIFT'].map(code => [
-      {ok:false, code, ...partial}, '已清理 1 项并生成备份（见下方清理记录），其余 2 项因出错未完成。',
+      {ok:false, code, ...partial}, '已清理 1 项。剩 2 项未完成。',
     ]),
   ]) {
     const h = screen(t, {previews:[initial], apply:result});
@@ -176,21 +180,24 @@ test('预览变更后用新分组项目，阻塞提示可回状态屏，记录�
   const {h, view: first} = await open(t, {refreshed});
   let view = first;
   assert.ok(view.texts.includes('另有 1 条暂时不能清理'));
-  assert.ok(!view.texts.includes('「测试会话」还在运行，先在「状态与会话」里关掉它。'));
+  assert.ok(!view.texts.includes('「测试会话」正在使用这项记录，暂时不能清理。请在 Paseo 结束对应会话后重新检查。'));
   view.starting('另有 ').onPress();
   view = h.render();
-  assert.ok(view.texts.includes('「测试会话」还在运行，先在「状态与会话」里关掉它。'));
-  view.button('去处理').onPress();
-  assert.deepEqual(h.went, ['terminal-claude-status']);
-  view.button('复制备份位置').onPress();
+  assert.ok(view.texts.includes('「测试会话」正在使用这项记录，暂时不能清理。请在 Paseo 结束对应会话后重新检查。'));
+  assert.equal(view.button('状态与会话'), undefined);
+  assert.deepEqual(h.went, []);
+  view.button('复制本机位置').onPress();
   await h.settle();
   assert.deepEqual(h.calls.filter(call => call[0] === 'copy'), [['copy', 'C:/backup']]);
   assert.deepEqual(h.toasts, [['已复制备份位置', 'success']]);
   view = h.render();
-  view.button('预览变更').onPress();
+  view.button('查看本次变化').onPress();
   view = await h.settle();
   assert.deepEqual(h.calls.filter(call => call[0] === 'preview'), [['preview', {}], ['preview', {refresh:true}]]);
-  assert.ok(view.texts.includes('会删除 runs/new.json'));
+  assert.match(view.text, /会删除记录/);
+  view.buttons('查看技术详情')[0].onPress();
+  view = h.render();
+  assert.match(view.text, /runs\/new\.json/);
   await confirm(h, view);
   assert.deepEqual(h.calls.find(call => call[0] === 'apply')[1].selectedKeys, ['new']);
 });
@@ -200,19 +207,19 @@ test('读取失败不提供清理，空态显示无记录', async t => {
   assert.ok(missing.view.texts.includes('暂时读不到要清理的记录'));
   assert.equal(missing.view.starting('清理选中的 '), undefined);
   const empty = await screen(t, {previews:[{...initial, cleanableCount:0, groups:[], blocked:[], history:[]}], apply:null}).settle();
-  assert.ok(empty.texts.includes('现在没有要清理的旧记录'));
-  assert.ok(empty.texts.includes('还没有清理记录'));
+  assert.ok(empty.texts.includes('本次没发现可清理的旧记录'));
+  assert.ok(empty.texts.includes('还没有读到清理记录'));
   assert.equal(empty.starting('清理选中的 '), undefined);
 });
 
 test('每类失败均显示固定文案并重新预览，不暴露错误代码或详情', async t => {
   const messages = [
-    ['SELECTION_INVALID', '选中的记录少了要一起清的另一项，请把同一组一起勾上再清理。'],
-    ...['STALE_PREVIEW', 'STATE_DRIFT', 'SERVICE_STATE_CHANGED'].map(code => [code, '记录在这期间有变化，已经重新检查，请再确认一次。']),
-    ['RUN_PROCESS_ALIVE', '有会话还没完全退出，已经重新检查，请稍后再试。'],
-    ['LOCK_BUSY', '有别的操作在进行，稍后再试。'],
-    ['APPLY_FAILED', '清理没能完成，请点「重新检查」看看现在的情况。'],
-    ...['TYPE', 'PROBE_FAILED', 'unknown'].map(code => [code, '清理没能完成，请点「重新检查」看看现在的情况。']),
+    ['SELECTION_INVALID', '有几项记录需要一起清理。请重新检查，再确认选中的记录。'],
+    ...['STALE_PREVIEW', 'STATE_DRIFT', 'SERVICE_STATE_CHANGED'].map(code => [code, '记录已有变化，请重新检查并确认这次要清理的内容。']),
+    ['RUN_PROCESS_ALIVE', '有会话还没完全退出。请确认它已结束，再重新检查。'],
+    ['LOCK_BUSY', '另一项操作正在使用这些记录，请稍后重新检查。'],
+    ['APPLY_FAILED', '清理结果尚未确认。请先核对清理记录和最新检查结果，再决定是否重试。'],
+    ...['TYPE', 'PROBE_FAILED', 'unknown'].map(code => [code, '清理结果尚未确认。请先核对清理记录和最新检查结果，再决定是否重试。']),
   ];
   for (const [code, message] of messages) {
     const result = ['TYPE', 'PROBE_FAILED', 'unknown'].includes(code) ? {code, message:'secret error'} : {ok:false, code};
@@ -272,22 +279,25 @@ test('跳过项、全部阻塞原因和清理记录不显示内部字段', async
   assert.ok(view.texts.includes('另有 10 条暂时不能清理'));
   view.starting('另有 ').onPress();
   view = h.render();
-  for (const phrase of ['有一个会话还在运行，先在「状态与会话」里关掉它。',
-    '「已停服」仍有运行记录。请确认对应终端已经关闭，然后重新检查。',
-    '暂时无法确认旧终端进程已经退出。请核查对应的终端进程，确认退出后重新检查。',
-    '有一个会话上次没能启动，先在「状态与会话」里归档它。', '有消息还没确认是否送到，先去原会话确认后再处理。',
-    '后台服务还在运行，等会话都关掉、后台停下来后再清理。', '有一个旧终端的切换还没完成，暂时不能清理。', '有 3 条异常旧记录需要人工核查，这里不能自动清理。']) {
+  for (const phrase of ['有一个会话正在使用这项记录，暂时不能清理。请在 Paseo 结束对应会话后重新检查。',
+    '「已停服」正在使用这项记录，暂时不能清理。请在 Paseo 结束对应会话后重新检查。',
+    '还不能确认旧终端已退出。请在工作区核对，再重新检查。',
+    '有一个会话上次没能启动，请先收起失败会话，再重新检查。', '有消息还没确认送到，请回原会话核对，再重新检查。',
+    '后台服务还在用这项记录。等后台停止后再检查。', '旧终端还在切换，请等切换完成后重新检查。', '有 3 项旧记录需要人工核对，请复制诊断摘要。']) {
     assert.ok(view.texts.includes(phrase), phrase);
   }
-  assert.equal(view.buttons('去处理').length, 2);
+  assert.equal(view.buttons('状态与会话').length, 1);
+  view.button('状态与会话').onPress();
+  assert.deepEqual(h.went, ['terminal-claude-status']);
+  assert.ok(view.button('复制诊断摘要'));
   assert.ok(view.texts.indexOf('清理 1 项') < view.texts.indexOf('清理 2 项'));
   assert.ok(view.texts.includes('部分完成'));
-  view.buttons('复制备份位置')[0].onPress();
+  view.buttons('复制本机位置')[0].onPress();
   view = await h.settle();
   assert.ok(view.nodes.some(node => node?.type === 'Text' && node.selectable && node.children === 'D:/backup'));
-  assert.deepEqual(h.toasts, [['复制失败，下面显示了完整位置，可以手动选中', 'warning']]);
+  assert.deepEqual(h.toasts, [['请选中并复制备份位置', 'warning']]);
   view = await confirm(h, view);
-  assert.ok(view.texts.includes('已清理 1 项，备份在下面的清理记录里。这次跳过了 10 条：'));
+  assert.ok(view.texts.includes('已清理 1 项。这次跳过了 10 项。'));
   for (const secret of ['secret-key', 'a'.repeat(64), 'end-run', 'C:/backup', 'denied']) assert.equal(view.text.includes(secret), false, secret);
 });
 
@@ -308,13 +318,13 @@ test('读取中及诊断错误禁止提交并允许重新检查', async t => {
 
 test('复制成功给出宿主提示，预览失败仍保留清理结果与重新检查入口', async t => {
   const {h, view} = await open(t);
-  view.button('复制备份位置').onPress();
+  view.button('复制本机位置').onPress();
   const after = await h.settle();
   assert.deepEqual(h.toasts, [['已复制备份位置', 'success']]);
   assert.ok(!after.nodes.some(node => node?.selectable));
   const failing = screen(t, {previews:[initial, diag], apply:{ok:false, code:'BACKUP_FAILED'}});
   const result = await confirm(failing, await failing.settle());
-  assert.ok(result.texts.includes('备份没能完成，清理已停下，什么都没改。'));
+  assert.ok(result.texts.includes('这次未清理。请先检查备份位置是否可用。'));
   assert.ok(result.texts.includes('暂时读不到要清理的记录'));
   assert.ok(result.button('重新检查'));
 });
@@ -322,16 +332,16 @@ test('复制成功给出宿主提示，预览失败仍保留清理结果与重�
 test('复制失败只展开对应那条记录的完整位置，可手动选中', async t => {
   const data = {...initial, history:[...initial.history, {id:'new', completedAt:now + 60000, cleanedCount:1, backupPath:'D:/backup', status:'done'}]};
   const {h, view} = await open(t, {data, copyText:async value => {if (value === 'C:/backup') throw Error('denied');}});
-  view.buttons('复制备份位置')[1].onPress();
+  view.buttons('复制本机位置')[1].onPress();
   const after = await h.settle();
   assert.deepEqual(after.nodes.filter(node => node?.selectable).map(node => node.children), ['C:/backup']);
-  assert.deepEqual(h.toasts, [['复制失败，下面显示了完整位置，可以手动选中', 'warning']]);
+  assert.deepEqual(h.toasts, [['请选中并复制备份位置', 'warning']]);
 });
 
 test('清理确认用宿主弹窗，勾选框是原生组件而不是字符', () => {
   const source = readFileSync(new URL('client/maintenance-screens.tsx', product), 'utf8');
   const kit = readFileSync(new URL('client/ui-kit.tsx', product), 'utf8');
-  assert.match(source, /<ConfirmDialog tokens=\{tokens\} title=\{`清理选中的 \$\{keys\.length\} 项？`\} onClose=/);
+  assert.match(source, /<ConfirmDialog tokens=\{tokens\} title=\{`本次清理 \$\{confirm\.selectedKeys\.length\} 项？`\} onClose=/);
   assert.match(kit, /import \{Icon, Modal, SettingsCard, SettingsSection\} from "@getpaseo\/plugin\/client\/ui"/);
   assert.match(kit, /<Modal title=\{title\} open onOpenChange=/);
   assert.match(kit, /<Modal\.Content>/);
@@ -341,7 +351,7 @@ test('清理确认用宿主弹窗，勾选框是原生组件而不是字符', ()
 });
 
 const cleaned = {...initial, cleanableCount:0, groups:[], blocked:[]};
-const done = '已清理 3 项，备份在下面的清理记录里。';
+const done = '已清理 3 项。';
 
 test('清理进行中离开再回来，按钮仍为忙碌且不会重复提交，完成后在新页面显示结果并刷新列表', async t => {
   let resolve;
@@ -361,7 +371,7 @@ test('清理进行中离开再回来，按钮仍为忙碌且不会重复提交�
   assert.equal(h.calls.filter(call => call[0] === 'apply').length, 1);
   assert.deepEqual(h.calls.filter(call => call[0] === 'preview').at(-1), ['preview', {refresh:true}]);
   assert.ok(view.texts.includes(done), view.text);
-  assert.ok(view.texts.includes('现在没有要清理的旧记录'), view.text);
+  assert.ok(view.texts.includes('本次没发现可清理的旧记录'), view.text);
   assert.equal(view.starting('清理选中的 '), undefined);
 });
 
@@ -379,11 +389,11 @@ test('清理在离开期间完成，回到清理屏时显示一次结果和最�
   h.remount();
   let view = await h.settle();
   assert.ok(view.texts.includes(done), view.text);
-  assert.ok(view.texts.includes('现在没有要清理的旧记录'), view.text);
+  assert.ok(view.texts.includes('本次没发现可清理的旧记录'), view.text);
   h.remount();
   view = await h.settle();
   assert.ok(!view.texts.includes(done), view.text);
-  assert.ok(view.texts.includes('现在没有要清理的旧记录'), view.text);
+  assert.ok(view.texts.includes('本次没发现可清理的旧记录'), view.text);
 });
 
 test('宿主没有弹窗组件时，确认框退回为页内确认区，仍可取消和确认', async t => {
@@ -394,7 +404,7 @@ test('宿主没有弹窗组件时，确认框退回为页内确认区，仍可�
   assert.equal(view.modal, undefined);
   const inline = view.nodes.find(node => node?.accessibilityViewIsModal);
   assert.ok(inline);
-  assert.ok(view.texts.includes('清理选中的 3 项？'));
+  assert.ok(view.texts.includes('本次清理 3 项？'));
   view.button('取消').onPress();
   view = h.render();
   assert.equal(view.nodes.find(node => node?.accessibilityViewIsModal), undefined);

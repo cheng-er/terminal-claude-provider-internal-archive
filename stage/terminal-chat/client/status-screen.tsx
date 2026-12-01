@@ -1,71 +1,69 @@
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState, type ReactNode} from "react";
 import {Pressable, Text, View} from "react-native";
 import {useRpc} from "@getpaseo/plugin/client";
 import {overviewRpc, type OverviewData} from "../shared/admin-contract";
 import {cleanupPreviewRpc} from "../shared/cleanup-contract";
 import {runtimeDiagnosticsRpc, runtimeSettingsRpc} from "../shared/settings-contract";
 import {sessionsArchiveBlockersRpc, sessionsArchiveRpc, sessionsListRpc, type SessionItem} from "../shared/sessions-contract";
+import {useCompatibility} from "./experience-client";
 import type {Tokens, Tone} from "./theme-tokens";
 import {
-  Button, Card, CardEmpty, ConfirmDialog, ErrorState, Frame, InfoRow, LoadingState, NativeCard,
-  Pill, Row, SCREEN_IDS, Section, duration, monthDay, relativeTime, useTokens, type ScreenProps,
+  Button, Card, CardEmpty, CompatibilityPanel, ConfirmDialog, ConnectionError, DiagnosticCopy, ErrorState, Frame,
+  InfoRow, LoadingState, NativeCard, Notice, PageLink, Pill, Row, SCREEN_IDS, Section, TechnicalDetails, duration,
+  relativeTime, useDiagnosticCopy, useRequested, useTokens, type ScreenProps,
 } from "./ui-kit";
 
-const HEALTH: Record<OverviewData["status"], {tone: Tone; title: string}> = {
-  ok: {tone: "success", title: "运行正常"},
-  attention: {tone: "warning", title: "需要留意"},
-  unavailable: {tone: "danger", title: "暂时不可用"},
-};
-const REASONS: Record<string, string> = {
-  SERVICE_STATUS_UNAVAILABLE: "读不到后台服务的状态",
-  SERVICE_DOWN: "后台服务没有运行",
-  CLAUDE_UNUSABLE: "找不到能用的 Claude，请到「设置」里确认 Claude 程序位置",
-  PROVIDER_UNAVAILABLE: "终端 Claude 的运行文件或目录不可用",
-};
+const FAULTS = [
+  ["SERVICE_DOWN", "后台服务已停止", "refresh"],
+  ["PROVIDER_UNAVAILABLE", "插件文件缺失或读不到", "repair"],
+  ["CLAUDE_UNUSABLE", "Claude 未就绪", "settings"],
+  ["SERVICE_STATUS_UNAVAILABLE", "暂时读不到后台状态", "refresh"],
+] as const;
 const FILTERS = {all: "全部", running: "运行中", problems: "有问题"} as const;
 type Filter = keyof typeof FILTERS;
 const FILTER_KEYS: readonly Filter[] = ["all", "running", "problems"];
 const STATES: Record<SessionItem["state"], {tone: Tone; label: string}> = {
   running: {tone: "success", label: "运行中"},
-  failed: {tone: "danger", label: "没能启动"},
-  leftover: {tone: "warning", label: "旧记录"},
+  failed: {tone: "danger", label: "终端没启动"},
+  leftover: {tone: "warning", label: "已移走"},
 };
-const titleOf = (item: SessionItem) => item.title ?? "原会话已不在";
+const titleOf = (item: SessionItem) => item.title ?? (item.state === "leftover" ? "会话已移走" : "未命名会话");
 
 export function healthSummary(data: OverviewData | null, failed: boolean) {
-  if (!data) return {tone: "danger" as Tone, title: failed ? "读不到运行状态" : "正在检查…", lines: failed ? ["请点「重新检查」再试一次。"] : []};
-  const health = HEALTH[data.status];
-  const lines = data.reasons.map(r => r !== "PASEO_UNTESTED" ? REASONS[r]
-    : data.paseo.version ? `Paseo 已升级到 ${data.paseo.version}，这个版本还没测试过，目前可以正常使用。`
-    : "读不到 Paseo 的版本号，目前可以正常使用。");
-  return {tone: health.tone, title: health.title, lines};
+  const untested = data && (data.paseo.version === null || !data.paseo.tested || data.reasons.includes("PASEO_UNTESTED"));
+  const compatibility = untested ? (data.paseo.version ? "这个 Paseo 版本还在验证" : "读不到 Paseo 版本") : null;
+  const fault = FAULTS.find(([code]) => data?.reasons.includes(code));
+  if (fault) return {tone: "danger" as const, title: fault[1], action: fault[2], compatibility};
+  if (!data) return {tone: failed ? "danger" as const : "neutral" as const, title: failed ? "暂时读不到运行状态" : "正在检查…", action: "refresh" as const, compatibility: null};
+  if (data.service.running !== true) return {tone: "danger" as const,
+    title: data.service.running === false ? "后台服务已停止" : "暂时读不到后台状态", action: "refresh" as const, compatibility};
+  if (compatibility) return {tone: "warning" as const, title: compatibility, action: "compatibility" as const, compatibility: null};
+  return {tone: "success" as const, title: "后台服务正在运行", action: "refresh" as const, compatibility: null};
 }
 
-function HealthStrip({tokens, data, failed, busy, reload, now, go, compact}: {
-  tokens: Tokens; data: OverviewData | null; failed: boolean; busy: boolean; reload: () => void; now: number;
-  go?: (id: string) => void; compact: boolean;
+function HealthStrip({tokens, data, failed, readCode, busy, reload, go, inspectCompatibility}: {
+  tokens: Tokens; data: OverviewData | null; failed: boolean; readCode: string | null; busy: boolean; reload: () => void;
+  go?: ScreenProps["go"]; inspectCompatibility: () => void;
 }) {
-  const summary = healthSummary(data, failed), tone = tokens.tones[summary.tone], service = data?.service;
-  const meta = [
-    service?.running ? (service.since === null ? "后台服务运行中" : "后台服务已运行 " + duration(service.since, now)) : null,
-    data ? "检查于 " + relativeTime(data.checkedAt, now) : null,
-  ].filter(Boolean).join(" · ");
-  const tinted = Boolean(data || failed);
-  return <View accessibilityRole="summary" style={{flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16,
-    paddingVertical: 14, borderRadius: tokens.radius.card, borderWidth: 1,
-    borderColor: tinted ? tone.border : tokens.colors.border, backgroundColor: tinted ? tone.background : tokens.colors.surface1}}>
-    <View style={{width: 10, height: 10, borderRadius: 5, backgroundColor: tinted ? tone.dot : tokens.colors.foregroundMuted}}/>
-    <View style={{flex: 1, minWidth: 0, gap: 3}}>
-      <Text style={{color: tokens.colors.foreground, fontSize: tokens.font.title, fontWeight: "600"}}>{summary.title}</Text>
-      {summary.lines.map(line => <Text key={line} style={{color: tokens.colors.foreground, fontSize: tokens.font.small}}>{line}</Text>)}
-      {meta ? <Text style={{color: tokens.colors.foregroundMuted, fontSize: tokens.font.tiny}}>{meta}</Text> : null}
-      {data?.reasons.includes("PASEO_UNTESTED") && go ? <Pressable accessibilityRole="link" onPress={() => go(SCREEN_IDS.versions)}>
-        <Text style={{color: tone.foreground, fontSize: tokens.font.small, fontWeight: "500"}}>出问题时怎么退回 ›</Text>
-      </Pressable> : null}
-    </View>
-    <Button tokens={tokens} label={compact ? "" : busy ? "检查中" : "重新检查"} accessibilityLabel="重新检查"
-      icon="RefreshCw" busy={busy} onPress={reload}/>
-  </View>;
+  const summary = healthSummary(data, failed);
+  const [repairOpen, setRepairOpen] = useState(false);
+  return <Notice tokens={tokens} tone={summary.tone} title={summary.title}>
+    {summary.compatibility ? <Text style={{color: tokens.colors.foregroundMuted}}>{summary.compatibility}</Text> : null}
+    <Row wrap>
+      {summary.action === "compatibility" ? <Button tokens={tokens} label="查看兼容情况" onPress={inspectCompatibility}/>
+        : summary.action === "settings" ? <PageLink tokens={tokens} go={go} id={SCREEN_IDS.settings} page="设置" label="打开设置"/>
+        : summary.action === "repair" ? <Button tokens={tokens} label="查看修复步骤" onPress={() => setRepairOpen(!repairOpen)}/>
+        : <Button tokens={tokens} label="重新检查" icon="RefreshCw" busy={busy} onPress={reload}/>}
+    </Row>
+    {summary.action === "repair" && repairOpen ? <Text style={{color: tokens.colors.foreground}}>
+      重开 Paseo 后重新检查。仍然报错时，请在「版本与更新」核对安装记录，或复制诊断摘要交给维护人员。
+    </Text> : null}
+    <TechnicalDetails tokens={tokens} lines={data ? [
+      ...data.reasons, `概览状态 ${data.status}`, `Paseo 版本 ${data.paseo.version ?? "未知"}（来自运行概览）`,
+      `Claude 版本 ${data.claude.version ?? "未知"}`, `插件提交 ${data.plugin.commit ?? "未知"}`,
+      `检查时间 ${new Date(data.checkedAt).toLocaleString()}`,
+    ] : readCode ? [readCode] : []}/>
+  </Notice>;
 }
 
 function FilterChips({tokens, filter, setFilter, counts}: {
@@ -88,23 +86,26 @@ function FilterChips({tokens, filter, setFilter, counts}: {
 
 type RowActions = {
   tokens: Tokens; now: number; blockedIds: Set<string> | null; archiving: boolean;
-  open: ((item: SessionItem) => void) | null; archive: (item: SessionItem) => void; clean: (() => void) | null;
+  open: ((item: SessionItem) => void) | null; archive: (item: SessionItem) => void; go?: ScreenProps["go"];
 };
 
-function Actions({item, tokens, blockedIds, archiving, open, archive, clean}: RowActions & {item: SessionItem}) {
+function Actions({item, tokens, blockedIds, archiving, open, archive, go}: RowActions & {item: SessionItem}) {
   if (item.state === "running") {
     return open && item.agentRef ? <Button tokens={tokens} label="打开" icon="ExternalLink" onPress={() => open(item)}/> : null;
   }
-  if (item.state === "failed") return <Button tokens={tokens} label="归档" icon="Archive" onPress={() => archive(item)}
+  if (item.state === "failed") return <Button tokens={tokens} label="收起失败会话" icon="Archive" onPress={() => archive(item)}
     disabled={archiving || !blockedIds || blockedIds.has(item.id)}/>;
-  return clean ? <Button tokens={tokens} label="去清理" icon="Trash2" onPress={clean}/> : null;
+  return <PageLink tokens={tokens} go={go} id={SCREEN_IDS.cleanup} page="清理与维护" label="去清理"/>;
 }
 
-const rowHint = (item: SessionItem, blockedIds: Set<string> | null) =>
-  blockedIds?.has(item.id) ? "下面还有子会话，请先在 Paseo 里处理"
-    : item.state === "running" ? (item.terminalVisible === true ? "终端窗口可见" : null) : (item.failureHint ?? null);
+const rowHint = (item: SessionItem, {blockedIds, open}: RowActions) =>
+  blockedIds?.has(item.id) ? "请先在 Paseo 处理这个会话的子会话。"
+    : item.state === "running" ? (!open || !item.agentRef ? "请在 Paseo 会话列表里打开。" : item.terminalVisible === true ? "终端窗口可见" : null)
+    : item.state === "leftover" ? "会话已移走，仍留有旧记录。" : null;
 
-function SessionList({items, compact, tokens, now, ...actions}: RowActions & {items: SessionItem[]; compact: boolean}) {
+function SessionList({items, compact, tokens, now, confirmingId, confirmation, ...actions}: RowActions & {
+  items: SessionItem[]; compact: boolean; confirmingId?: string; confirmation: ReactNode;
+}) {
   const {colors} = tokens, muted = (size: number) => ({color: colors.foregroundMuted, fontSize: size});
   const titleStyle = (item: SessionItem, weight: "500" | "600") => ({
     color: item.title ? colors.foreground : colors.foregroundMuted, fontSize: tokens.font.body, fontWeight: weight,
@@ -112,18 +113,19 @@ function SessionList({items, compact, tokens, now, ...actions}: RowActions & {it
   if (compact) {
     return <View style={{gap: 10}}>
       {items.map(item => {
-        const state = STATES[item.state], hint = rowHint(item, actions.blockedIds);
+        const state = STATES[item.state], hint = rowHint(item, {...actions, tokens, now});
         return <Card key={item.id} tokens={tokens}>
           <Row>
             <Text numberOfLines={1} style={{flex: 1, ...titleStyle(item, "600")}}>{titleOf(item)}</Text>
             <Pill tokens={tokens} tone={state.tone} label={state.label}/>
           </Row>
-          {item.cwd ? <Text numberOfLines={1} style={muted(tokens.font.tiny)}>{item.cwd}</Text> : null}
+          <TechnicalDetails tokens={tokens} lines={[item.state, ...(item.cwd ? [item.cwd] : [])]}/>
           {hint ? <Text style={muted(tokens.font.tiny)}>{hint}</Text> : null}
-          <Row>
+          <Row wrap>
             <Text style={{flex: 1, ...muted(tokens.font.small)}}>最近活动 {relativeTime(item.lastActivityAt ?? item.startedAt, now)}</Text>
             <Actions item={item} tokens={tokens} now={now} {...actions}/>
           </Row>
+          {confirmingId === item.id ? confirmation : null}
         </Card>;
       })}
     </View>;
@@ -134,53 +136,43 @@ function SessionList({items, compact, tokens, now, ...actions}: RowActions & {it
       <Text style={{...head, flex: 1}}>会话</Text>
       <Text style={{...head, width: 96}}>状态</Text>
       <Text style={{...head, width: 108}}>最近活动</Text>
-      <Text style={{...head, width: 104, textAlign: "right"}}>操作</Text>
+      <Text style={{...head, width: 144, textAlign: "right"}}>操作</Text>
     </Row>
     {items.map(item => {
-      const state = STATES[item.state], hint = rowHint(item, actions.blockedIds);
-      return <Row key={item.id} gap={12}
-        style={{paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderColor: colors.border, minHeight: 60}}>
-        <View style={{flex: 1, minWidth: 0, gap: 3}}>
-          <Text numberOfLines={1} style={titleStyle(item, "500")}>{titleOf(item)}</Text>
-          {item.cwd ? <Text numberOfLines={1} style={muted(tokens.font.tiny)}>{item.cwd}</Text> : null}
-          {hint ? <Text numberOfLines={1} style={muted(tokens.font.tiny)}>{hint}</Text> : null}
-        </View>
-        <View style={{width: 96}}><Pill tokens={tokens} tone={state.tone} label={state.label}/></View>
-        <Text numberOfLines={1} style={{width: 108, ...muted(tokens.font.small)}}>
-          {relativeTime(item.lastActivityAt ?? item.startedAt, now)}
-        </Text>
-        <View style={{width: 104, alignItems: "flex-end"}}><Actions item={item} tokens={tokens} now={now} {...actions}/></View>
-      </Row>;
+      const state = STATES[item.state], hint = rowHint(item, {...actions, tokens, now});
+      return <View key={item.id}>
+        <Row gap={12} style={{paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderColor: colors.border, minHeight: 60}}>
+          <View style={{flex: 1, minWidth: 0, gap: 3}}>
+            <Text numberOfLines={1} style={titleStyle(item, "500")}>{titleOf(item)}</Text>
+            {hint ? <Text style={muted(tokens.font.tiny)}>{hint}</Text> : null}
+            <TechnicalDetails tokens={tokens} lines={[item.state, ...(item.cwd ? [item.cwd] : [])]}/>
+          </View>
+          <View style={{width: 96}}><Pill tokens={tokens} tone={state.tone} label={state.label}/></View>
+          <Text numberOfLines={1} style={{width: 108, ...muted(tokens.font.small)}}>
+            {relativeTime(item.lastActivityAt ?? item.startedAt, now)}
+          </Text>
+          <View style={{width: 144, alignItems: "flex-end"}}><Actions item={item} tokens={tokens} now={now} {...actions}/></View>
+        </Row>
+        {confirmingId === item.id ? confirmation : null}
+      </View>;
     })}
   </View></NativeCard>;
 }
 
 function Environment({tokens, data, busy, cleanable, now, go, compact}: {
   tokens: Tokens; data: OverviewData | null; busy: boolean; cleanable: number | null; now: number;
-  go?: (id: string) => void; compact: boolean;
+  go?: ScreenProps["go"]; compact: boolean;
 }) {
   const labelWidth = compact ? 72 : 104, dash = busy ? "—" : "读取失败";
-  const service = data?.service, installed = data?.plugin.installedAt ?? null, paseo = data?.paseo, claude = data?.claude;
-  const navBtn = (label: string, onPress: () => void) => (
-    <Button tokens={tokens} variant="ghost" label={compact ? "" : label}
-      accessibilityLabel={label} icon="ChevronRight" onPress={onPress}/>
-  );
+  const service = data?.service, paseo = data?.paseo, claude = data?.claude;
   const rows = [
-    {label: "Paseo", value: paseo?.version ?? (data ? "读不到版本" : dash),
-      trailing: paseo?.version
-        ? <Pill tokens={tokens} tone={paseo.tested ? "success" : "warning"} label={paseo.tested ? "已测试" : "未测试"}/>
-        : null},
-    {label: "Claude", value: claude?.version ?? (data ? "读不到版本" : dash),
-      trailing: data ? <Pill tokens={tokens} tone={claude?.usable ? "success" : "danger"} label={claude?.usable ? "可以使用" : "用不了"}/> : null},
+    {label: "Paseo", value: paseo ? paseo.tested ? "版本已测试" : "版本待验证" : dash},
+    {label: "Claude", value: claude ? claude.usable ? "程序已就绪" : "程序未就绪" : dash},
     {label: "后台服务", value: !service ? dash : service.running === null ? "读不到状态" : !service.running ? "没有运行" : "运行中",
-      detail: service?.running && service.since !== null ? "已持续 " + duration(service.since, now) : null,
-      trailing: service ? <Pill tokens={tokens} tone={service.running ? "success" : service.running === null ? "neutral" : "danger"}
-        label={service.running ? "正常" : service.running === null ? "未知" : "停止"}/> : null},
-    {label: "插件版本", value: installed !== null ? monthDay(installed) + "版" : data ? "—" : dash,
-      detail: data?.plugin.commit?.slice(0, 7) ?? null,
-      trailing: go ? navBtn("版本与更新", () => go(SCREEN_IDS.versions)) : null},
+      detail: service?.running && service.since !== null ? "已持续 " + duration(service.since, now) : null},
+    {label: "插件版本", value: <PageLink tokens={tokens} go={go} id={SCREEN_IDS.versions} page="版本与更新"/>},
     {label: "待清理", value: cleanable === null ? "—" : cleanable === 0 ? "没有" : cleanable + " 项",
-      trailing: go && cleanable ? navBtn("去清理", () => go(SCREEN_IDS.cleanup)) : null},
+      trailing: cleanable ? <PageLink tokens={tokens} go={go} id={SCREEN_IDS.cleanup} page="清理与维护" label="去清理"/> : null},
   ];
   return <NativeCard tokens={tokens}>
     {rows.map(r => (
@@ -195,10 +187,13 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
   const readOverview = useRpc(overviewRpc), list = useRpc(sessionsListRpc), readBlockers = useRpc(sessionsArchiveBlockersRpc);
   const archiveRpc = useRpc(sessionsArchiveRpc), preview = useRpc(cleanupPreviewRpc);
   const readSettings = useRpc(runtimeSettingsRpc.read), readDiagnostics = useRpc(runtimeDiagnosticsRpc);
+  const compatibility = useRequested(useCompatibility());
+  const diagnostic = useDiagnosticCopy();
   const [rpcDown, setRpcDown] = useState(false);
   const [data, setData] = useState<OverviewData | null>(null);
   const [overviewBusy, setOverviewBusy] = useState(true);
   const [overviewFailed, setOverviewFailed] = useState(false);
+  const [overviewCode, setOverviewCode] = useState<string | null>(null);
   const [items, setItems] = useState<SessionItem[] | null>(null);
   const [sessionsBusy, setSessionsBusy] = useState(true);
   const [blockedIds, setBlockedIds] = useState<Set<string> | null>(null);
@@ -206,21 +201,26 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<SessionItem | null>(null);
   const [archiving, setArchiving] = useState(false);
-  const [archiveError, setArchiveError] = useState(false);
+  const [archiveFeedback, setArchiveFeedback] = useState<{ok: boolean; code?: string} | null>(null);
+  const [openFailed, setOpenFailed] = useState(false);
   const [now, setNow] = useState(Date.now);
   const overviewReq = useRef(0), sessionsReq = useRef(0), pending = useRef(false);
 
   const reloadOverview = useCallback(async (fresh = false) => {
     const id = ++overviewReq.current;
-    setOverviewBusy(true); setOverviewFailed(false);
-    const previewWork = Promise.resolve().then(() => preview(fresh ? {refresh: true} : {}));
+    setOverviewBusy(true); setOverviewFailed(false); setOverviewCode(null);
+    const previewWork = Promise.resolve().then(() => preview(fresh ? {refresh: true} : {})).catch(() => null);
     try {
       const m = await readOverview({});
-      if (id === overviewReq.current) { setData("status" in m ? m : null); setOverviewFailed(!("status" in m)); }
+      if (id === overviewReq.current) {
+        setData(m && "status" in m ? m : null); setOverviewFailed(!m || !("status" in m));
+        if (m && "code" in m) setOverviewCode(m.code);
+        else if (!m) setOverviewCode("客户端调用无返回");
+      }
     } catch { if (id === overviewReq.current) { setData(null); setOverviewFailed(true); } }
     finally { if (id === overviewReq.current) { setOverviewBusy(false); setNow(Date.now()); } }
-    try { const m = await previewWork; if (id === overviewReq.current) setCleanable("groups" in m ? m.cleanableCount : null); }
-    catch { if (id === overviewReq.current) setCleanable(null); }
+    const m = await previewWork;
+    if (id === overviewReq.current) setCleanable(m && "groups" in m ? m.cleanableCount : null);
   }, [readOverview, preview]);
 
   const reloadSessions = useCallback(async () => {
@@ -251,20 +251,25 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
   const sessionsFailed = !sessionsBusy && items === null;
   useEffect(() => {
     let active = true;
-    if (!overviewFailed || !sessionsFailed) setRpcDown(false);
+    if (!overviewFailed || !sessionsFailed || overviewCode && overviewCode !== "客户端调用无返回") setRpcDown(false);
     else {
-      void Promise.allSettled([readSettings({}), readDiagnostics({})]).then(r => {
+      void Promise.allSettled([Promise.resolve().then(() => readSettings({})), Promise.resolve().then(() => readDiagnostics({}))]).then(r => {
         if (active) setRpcDown(r.every(x => x.status === "rejected"));
       });
     }
     return () => { active = false; };
-  }, [overviewFailed, sessionsFailed, readSettings, readDiagnostics]);
+  }, [overviewFailed, overviewCode, sessionsFailed, readSettings, readDiagnostics]);
 
+  const canArchive = (item: SessionItem) => !sessionsBusy && !!blockedIds && !blockedIds.has(item.id) &&
+    items?.some(row => row.id === item.id && row.state === "failed");
   async function confirmArchive() {
-    if (!selected || pending.current) return;
-    pending.current = true; setArchiving(true); setArchiveError(false);
-    try { const r = await archiveRpc({id: selected.id}); setArchiveError(!("ok" in r && r.ok)); }
-    catch { setArchiveError(true); }
+    if (!selected || !canArchive(selected) || pending.current) return;
+    pending.current = true; setArchiving(true); setArchiveFeedback(null);
+    try {
+      const r = await archiveRpc({id: selected.id});
+      if ("ok" in r && r.ok) setArchiveFeedback({ok: true});
+      else setArchiveFeedback({ok: false, code: ["HAS_CHILD_SESSIONS", "NOT_FAILED", "ARCHIVE_IN_PROGRESS", "SESSIONS_UNAVAILABLE", "TYPE", "PROBE_FAILED", "unknown"].includes(r.code) ? r.code : "OTHER"});
+    } catch { setArchiveFeedback({ok: false}); }
     finally { pending.current = false; setArchiving(false); setSelected(null); await reloadSessions(); }
   }
 
@@ -273,17 +278,25 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
     all, running: all.filter(i => i.state === "running"), problems: all.filter(i => i.state !== "running"),
   };
   const counts = {all: groups.all.length, running: groups.running.length, problems: groups.problems.length};
-  const visible = groups[filter], openAgent = navigation?.openAgent;
+  const visible = groups[filter];
   const rowActions: RowActions = {
-    tokens, now, blockedIds, archiving, archive: setSelected, clean: go ? () => go(SCREEN_IDS.cleanup) : null,
-    open: typeof openAgent === "function" ? item => item.agentRef && openAgent({agentId: item.agentRef.agentId}) : null,
+    tokens, now, blockedIds, archiving, archive: setSelected, go,
+    open: typeof navigation?.openAgent === "function" && !openFailed ? item => {
+      if (!item.agentRef) return;
+      try { void Promise.resolve(navigation.openAgent({agentId: item.agentRef.agentId})).catch(() => setOpenFailed(true)); }
+      catch { setOpenFailed(true); }
+    } : null,
   };
   const refreshAll = () => { void reloadOverview(true); void reloadSessions(); };
+  const showCompatibility = () => { if (!compatibility.busy) void compatibility.load(compatibility.result ? {refresh: true} : {}); };
+  const confirmation = selected ? <ConfirmDialog tokens={tokens} title="收起这个失败会话？" onClose={() => { if (!pending.current) setSelected(null); }}
+    confirm={{label: "收起会话", busy: archiving, disabled: !canArchive(selected), cancelDisabled: archiving, onConfirm: () => void confirmArchive()}}>
+    <Text style={{color: tokens.colors.foreground, fontSize: tokens.font.body}}>{`「${titleOf(selected)}」会从列表移开，对话记录保留。`}</Text>
+  </ConfirmDialog> : null;
 
   if (rpcDown) {
     return <Frame theme={theme} layout={layout}>
-      <ErrorState tokens={tokens} title="设置和诊断暂时读不到：宿主 RPC 不可用"
-        detail="请重启 Paseo，并检查终端 Claude 插件是否已启用。如果仍无法读取，请检查宿主和插件的运行状态。" onRetry={refreshAll}/>
+      <ConnectionError tokens={tokens} onRetry={refreshAll}/>
     </Frame>;
   }
   const sessionBody = sessionsBusy && !items
@@ -292,29 +305,38 @@ export default function StatusScreen({theme, layout, navigation, go}: ScreenProp
     : !visible.length ? <CardEmpty tokens={tokens} icon={all.length ? "ListFilter" : "MessageSquare"}
       title={all.length ? "这个分组里没有会话" : "还没有终端 Claude 会话"}
       detail={all.length ? undefined : "在 Paseo 里新建一个用「终端 Claude」的会话，它就会出现在这里。"}/>
-    : <SessionList items={visible} compact={compact} {...rowActions}/>;
+    : <SessionList items={visible} compact={compact} confirmingId={selected?.id} confirmation={confirmation} {...rowActions}/>;
 
   return <Frame theme={theme} layout={layout}>
-    <HealthStrip tokens={tokens} data={data} failed={overviewFailed} busy={overviewBusy}
-      reload={refreshAll} now={now} go={go} compact={compact}/>
+    <HealthStrip tokens={tokens} data={data} failed={overviewFailed} readCode={overviewCode} busy={overviewBusy}
+      reload={refreshAll} go={go} inspectCompatibility={showCompatibility}/>
+    <Section title="兼容情况">
+      {!compatibility.busy && !compatibility.result && healthSummary(data, overviewFailed).action !== "compatibility"
+        ? <Row wrap><Button tokens={tokens} label="查看兼容情况" onPress={showCompatibility}/></Row> : null}
+      <CompatibilityPanel tokens={tokens} request={compatibility} refresh={showCompatibility}
+        recovery={<PageLink tokens={tokens} go={go} id={SCREEN_IDS.versions} page="版本与更新" label="查看恢复选择"/>}/>
+      <DiagnosticCopy tokens={tokens} action={diagnostic}/>
+    </Section>
     <Section title="会话" trailing={<Button tokens={tokens} variant="ghost" label={compact ? "" : "刷新"} accessibilityLabel="刷新会话"
       icon="RefreshCw" busy={sessionsBusy} onPress={() => void reloadSessions()}/>}>
       <View style={{gap: 12}}>
-        {items && all.length ? <FilterChips tokens={tokens} filter={filter} setFilter={setFilter} counts={counts}/> : null}
+        {items && all.length ? <FilterChips tokens={tokens} filter={filter}
+          setFilter={next => { if (!pending.current) setSelected(null); setFilter(next); }} counts={counts}/> : null}
         {sessionBody}
-        {archiveError ? <ErrorState tokens={tokens} title="归档没成功" detail="会话可能已经变了，列表已刷新，请再看一下。"/> : null}
+        {archiveFeedback?.ok ? <Notice tokens={tokens} tone="success" title="失败会话已收起，对话记录已保留。"/>
+          : archiveFeedback ? <ErrorState tokens={tokens} title="没能收起这个会话"
+            detail={archiveFeedback.code === "HAS_CHILD_SESSIONS" ? "请先在 Paseo 处理这个会话的子会话。" : "会话可能已经变了，请刷新会话再看。"}
+            retryLabel="刷新会话" onRetry={() => void reloadSessions()}>
+            <TechnicalDetails tokens={tokens} lines={[archiveFeedback.code ?? "客户端调用失败或无返回"]}/>
+          </ErrorState> : null}
         {!sessionsBusy && items && !blockedIds && groups.problems.some(i => i.state === "failed") ?
           <Text accessibilityRole="alert" style={{color: tokens.colors.foregroundMuted, fontSize: tokens.font.small}}>
-            暂时确认不了能不能归档，请点「刷新」。
+            暂时不能确认能否收起，请点「刷新会话」。
           </Text> : null}
       </View>
     </Section>
     <Section title="运行环境">
       <Environment tokens={tokens} data={data} busy={overviewBusy} cleanable={cleanable} now={now} go={go} compact={compact}/>
     </Section>
-    {selected ? <ConfirmDialog tokens={tokens} title="归档这个会话？" onClose={() => { if (!pending.current) setSelected(null); }}
-      confirm={{label: "归档", busy: archiving, cancelDisabled: archiving, onConfirm: () => void confirmArchive()}}>
-      <Text style={{color: tokens.colors.foreground, fontSize: tokens.font.body}}>{`「${titleOf(selected)}」会被关掉，对话记录会留着。`}</Text>
-    </ConfirmDialog> : null}
   </Frame>;
 }

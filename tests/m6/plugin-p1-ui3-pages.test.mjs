@@ -69,6 +69,7 @@ function mountScreen(t, {file, pick, rpc, props = {}, ui = {}}) {
     'react-native': {ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {useRpc}, '@getpaseo/plugin/client/ui': host,
     './admin-icon': adminIcon, './theme-tokens': themeTokens, ...contracts};
+  common['./experience-client'] = load('client/experience-client.ts', {...common, ...sharedDeps});
   const module = load(file, {...common, './ui-kit': load('client/ui-kit.tsx', common)});
   const Screen = module[pick];
   const merged = {theme, layout: {compact: true}, ...props};
@@ -105,64 +106,56 @@ const statusRpc = data => ({overview: async () => data, 'sessions.list': async (
 const versions = (patch = {}) => ({commit: {value: commit, reason: null}, installedAt: {value: installed, reason: null},
   rollback: {value: 'available', reason: null}, latestChange: {value: 'updated', reason: null},
   backups: {value: [], reason: null}, history: {value: [], reason: null}, hotUpgradeReady: true, ...patch});
-const versionsScreen = (t, data, ui) => mountScreen(t, {file: 'client/maintenance-screens.tsx', pick: 'VersionsScreen', ui,
-  rpc: {versions: typeof data === 'function' ? data : async () => data}});
 
-test('状态屏的未测试提醒和插件版本一行都通往版本与更新，缺少跳转回调时不显示入口', async t => {
+const targetCommit = 'b'.repeat(40);
+const rollback = (state = 'candidate') => ({ok: true, data: {
+  schemaVersion: 1, checkedAt: installed, currentCommit: commit, targetCommit: state === 'already_target' ? commit : targetCommit,
+  state, source: state === 'offline_only' ? 'offline_transaction' : state === 'unknown' || state === 'unavailable' ? 'none' : 'hot_history', code: null,
+}});
+const versionsScreen = (t, data, ui, experience = {}) => mountScreen(t, {file: 'client/maintenance-screens.tsx', pick: 'VersionsScreen', ui,
+  rpc: {versions: typeof data === 'function' ? data : async () => data, ...experience}});
+
+test('未知 Paseo 版本的主动作读取兼容区，版本跳转缺失时显示页名', async t => {
   t.mock.timers.enable({apis: ['Date', 'setInterval'], now: installed});
   const went = [];
   const data = overview({status: 'attention', reasons: ['PASEO_UNTESTED'], paseo: {version: '0.18.1', tested: false}});
-  const view = await mountScreen(t, {file: 'client/status-screen.tsx', pick: 'default', rpc: statusRpc(data), props: {go: id => went.push(id)}}).settle();
-  assert.ok(view.texts.includes('需要留意'));
-  assert.ok(view.texts.includes('Paseo 已升级到 0.18.1，这个版本还没测试过，目前可以正常使用。'));
-  assert.equal(view.texts[view.texts.indexOf('Paseo') + 1], '0.18.1');
-  assert.ok(view.texts.includes('未测试'));
-  const link = view.nodes.find(node => node?.type === 'Pressable' && node.accessibilityRole === 'link');
-  assert.equal(words(link.children), '出问题时怎么退回 ›');
-  link.onPress();
-  view.button('版本与更新').onPress();
-  assert.deepEqual(went, [adminIcon.SCREEN_IDS.versions, adminIcon.SCREEN_IDS.versions]);
+  const screen = mountScreen(t, {file: 'client/status-screen.tsx', pick: 'default', rpc: statusRpc(data), props: {go: id => went.push(id)}});
+  const view = await screen.settle();
+  assert.ok(view.texts.includes('这个 Paseo 版本还在验证'));
+  assert.ok(!view.text.includes('0.18.1'));
+  assert.doesNotMatch(view.text, /目前可以正常使用|PASEO_UNTESTED/);
+  view.button('查看兼容情况').onPress();
+  const unavailable = await screen.settle();
+  assert.ok(unavailable.texts.includes('暂时读不到兼容情况'));
+  assert.ok(unavailable.texts.includes('还没有终端 Claude 会话'));
+  assert.deepEqual(screen.calls.filter(([name]) => name === 'compatibility.v1'), [['compatibility.v1', {}]]);
+  unavailable.button('版本与更新').onPress();
+  assert.deepEqual(went, [adminIcon.SCREEN_IDS.versions]);
   const alone = await mountScreen(t, {file: 'client/status-screen.tsx', pick: 'default', rpc: statusRpc(data)}).settle();
-  assert.ok(alone.texts.includes('Paseo 已升级到 0.18.1，这个版本还没测试过，目前可以正常使用。'));
-  assert.ok(!alone.nodes.some(node => node?.accessibilityRole === 'link'));
+  assert.ok(alone.button('查看兼容情况'));
+  assert.match(alone.text, /请在「终端 Claude」设置里打开「版本与更新」/);
   assert.equal(alone.button('版本与更新'), undefined);
-  const source = readFileSync(new URL('client/status-screen.tsx', root), 'utf8');
-  assert.doesNotMatch(source, /查看办法|去版本与备份|知道了/);
 });
 
-test('版本卡片显示本地日期、短提交号、相对安装时间、在线更新状态和三种退回提示', async t => {
+test('安装时间、在线更新和退回证据分开显示，旧接口的退回线索不能显示命令', async t => {
   t.mock.timers.enable({apis: ['Date'], now: installed});
-  const {module: {ROLLBACK_COMMAND}} = versionsScreen(t, versions());
-  const cases = [
-    [{}, '新版本有问题时，可以在终端 Claude 的源码目录运行下面的命令，几秒内退回上一个版本。', true, '已支持在线更新'],
-    [{hotUpgradeReady: false}, '可以用部署工具退回上一个版本。', false, '需要先关掉 Paseo 再更新'],
-    [{rollback: {value: 'switched', reason: null}}, '现在还没有可以退回的上一个版本。', false, '已支持在线更新'],
-    [{rollback: {value: null, reason: 'ROLLBACK_UNDETERMINED'}, hotUpgradeReady: undefined}, '现在还没有可以退回的上一个版本。', false, '需要先关掉 Paseo 再更新'],
-  ];
-  for (const [patch, rollback, command, pill] of cases) {
-    t.mock.timers.setTime(installed);
-    const screen = versionsScreen(t, versions(patch));
-    const sameDay = await screen.settle();
-    assert.ok(sameDay.texts.includes('11 月 23 日版'));
-    assert.ok(sameDay.texts.includes('a1b2c3d'));
-    assert.ok(!sameDay.text.includes(commit));
-    assert.ok(sameDay.texts.includes('刚刚 装上'));
-    assert.ok(sameDay.texts.includes(rollback), rollback);
-    assert.ok(sameDay.texts.includes(pill), pill);
-    assert.equal(sameDay.texts.includes(ROLLBACK_COMMAND), command);
-    assert.equal(!!sameDay.button('复制'), command);
-    assert.ok(sameDay.texts.includes('还没有更新记录'));
-    assert.ok(sameDay.texts.includes('11 月 23 日 装上之后还没有更新过。'));
-    assert.ok(sameDay.texts.includes('还没有备份'));
-    t.mock.timers.setTime(new Date(2026, 10, 24, 8, 0).getTime());
-    assert.ok(screen.render().texts.includes('昨天 19:05 装上'));
-    t.mock.timers.setTime(new Date(2026, 10, 26, 8, 0).getTime());
-    assert.ok(screen.render().texts.includes('11 月 23 日 装上'));
+  for (const [ready, message] of [[true, '可在 Paseo 插件页点「更新」。'], [false, '在线更新暂不可用。请关闭 Paseo 后，通过部署工具更新。']]) {
+    const screen = versionsScreen(t, versions({hotUpgradeReady: ready}));
+    const view = await screen.settle();
+    assert.ok(view.texts.includes('已安装版本（' + commit.slice(0, 7) + '）'));
+    assert.ok(!view.texts.includes('版本号暂不可读'));
+    assert.ok(view.texts.includes('安装于 ' + new Date(installed).toLocaleString()));
+    assert.ok(!view.text.includes(commit));
+    assert.ok(view.texts.includes(message));
+    assert.ok(view.button('查看退回目标'));
+    assert.equal(view.button('复制检查命令'), undefined);
+    assert.ok(view.texts.includes('还没有更新记录'));
+    assert.ok(view.texts.includes('11 月 23 日 装上之后还没有更新过。'));
+    assert.ok(view.texts.includes('还没有备份'));
   }
-  t.mock.timers.setTime(installed);
   const unknown = await versionsScreen(t, versions({installedAt: {value: null, reason: 'INSTALL_TIME_UNAVAILABLE'}, history: {value: null, reason: 'HISTORY_UNAVAILABLE'},
     backups: {value: null, reason: 'BACKUP_RECORDS_UNAVAILABLE'}})).settle();
-  assert.ok(unknown.texts.includes('a1b2c3d'));
+  assert.ok(unknown.texts.includes('已安装版本（' + commit.slice(0, 7) + '）'));
   assert.ok(unknown.texts.includes('读不到安装时间'));
   assert.ok(unknown.texts.includes('读不到更新记录'));
   assert.ok(unknown.texts.includes('读不到备份记录'));
@@ -176,44 +169,43 @@ test('版本卡片显示本地日期、短提交号、相对安装时间、在�
   assert.ok(absent.button('重试'));
 });
 
-test('提醒条文案由 healthSummary 生成：未测试原因按出现顺序与其他原因并列，不再弹出查看办法', () => {
+test('状态首屏优先显示可执行的真实故障，保留未验证提醒', () => {
   const {module: {healthSummary}} = mountScreen({after() {}}, {file: 'client/status-screen.tsx', pick: 'default', rpc: {}});
-  assert.deepEqual(healthSummary(null, false), {tone: 'danger', title: '正在检查…', lines: []});
-  assert.deepEqual(healthSummary(null, true), {tone: 'danger', title: '读不到运行状态', lines: ['请点「重新检查」再试一次。']});
-  assert.deepEqual(healthSummary(overview(), false), {tone: 'success', title: '运行正常', lines: []});
+  assert.deepEqual(healthSummary(null, false), {tone: 'neutral', title: '正在检查…', action: 'refresh', compatibility: null});
+  assert.deepEqual(healthSummary(null, true), {tone: 'danger', title: '暂时读不到运行状态', action: 'refresh', compatibility: null});
+  assert.deepEqual(healthSummary(overview(), false), {tone: 'success', title: '后台服务正在运行', action: 'refresh', compatibility: null});
   assert.deepEqual(healthSummary(overview({status: 'attention', reasons: ['PASEO_UNTESTED'], paseo: {version: '0.17.9', tested: false}}), false),
-    {tone: 'warning', title: '需要留意', lines: ['Paseo 已升级到 0.17.9，这个版本还没测试过，目前可以正常使用。']});
+    {tone: 'warning', title: '这个 Paseo 版本还在验证', action: 'compatibility', compatibility: null});
   assert.deepEqual(healthSummary(overview({status: 'unavailable', reasons: ['PASEO_UNTESTED', 'SERVICE_DOWN'], paseo: {version: null, tested: false}}), false),
-    {tone: 'danger', title: '暂时不可用', lines: ['读不到 Paseo 的版本号，目前可以正常使用。', '后台服务没有运行']});
-  assert.deepEqual(healthSummary(overview({status: 'unavailable', reasons: ['SERVICE_STATUS_UNAVAILABLE', 'CLAUDE_UNUSABLE', 'PROVIDER_UNAVAILABLE']}), false).lines,
-    ['读不到后台服务的状态', '找不到能用的 Claude，请到「设置」里确认 Claude 程序位置', '终端 Claude 的运行文件或目录不可用']);
+    {tone: 'danger', title: '后台服务已停止', action: 'refresh', compatibility: '读不到 Paseo 版本'});
+  for (const [reasons, action] of [[['SERVICE_STATUS_UNAVAILABLE', 'CLAUDE_UNUSABLE', 'PROVIDER_UNAVAILABLE'], 'repair'],
+    [['SERVICE_STATUS_UNAVAILABLE', 'CLAUDE_UNUSABLE'], 'settings'], [['SERVICE_STATUS_UNAVAILABLE'], 'refresh']]) {
+    assert.equal(healthSummary(overview({status: 'unavailable', reasons}), false).action, action);
+  }
 });
 
-test('恢复步骤可复制并给出宿主提示，失败时提示手动选中且原文一直可选', async t => {
+test('候选退回的检查命令可复制，失败时显示同一句可选命令', async t => {
   let rejected = false;
   let copied;
   const screen = versionsScreen(t, versions(), {async copyText(text) {
     if (rejected) throw new Error('private fixture detail');
     copied = text;
-  }});
+  }}, {'versions.rollback-preview.v1': async () => rollback()});
   let view = await screen.settle();
-  assert.equal(view.button('复制恢复步骤'), undefined);
-  view.starting('高级恢复指引').onPress();
-  view = screen.render();
-  const steps = view.nodes.find(item => item.type === 'Text' && item.selectable === true && typeof item.children === 'string' && item.children.includes('robocopy'));
-  assert.ok(steps);
-  view.button('复制恢复步骤').onPress();
-  await screen.settle();
-  assert.equal(copied, steps.children);
-  assert.match(copied, /关掉 Paseo[\s\S]+robocopy[\s\S]+terminal-chat-state[\s\S]+\/MIR[\s\S]+config\.json[\s\S]+settings\.json[\s\S]+重新打开 Paseo/);
-  assert.match(copied, /<备份目录>/);
-  assert.doesNotMatch(copied, /[a-z]:[\\/]|\.paseo|20261123|agent|归档/i);
-  assert.deepEqual(screen.toasts, [['已复制恢复步骤', 'success']]);
+  assert.equal(view.button('复制检查命令'), undefined);
+  view.button('查看退回目标').onPress();
+  view = await screen.settle();
+  assert.ok(view.texts.includes('已找到上一版插件'));
+  assert.ok(!view.text.includes(targetCommit));
+  view.button('复制检查命令').onPress();
+  view = await screen.settle();
+  assert.equal(copied, 'node deploy/hot-update.mjs --check --rollback');
+  assert.deepEqual(screen.toasts, [['已复制检查命令', 'success']]);
+  assert.ok(view.texts.includes('已复制检查命令'));
   rejected = true;
-  screen.render().button('复制恢复步骤').onPress();
+  view.button('复制检查命令').onPress();
   const failure = await screen.settle();
-  assert.deepEqual(screen.toasts.at(-1), ['复制失败，下面显示了完整内容，可以手动选中', 'warning']);
+  assert.deepEqual(screen.toasts.at(-1), ['请选中并复制退回命令', 'warning']);
   assert.ok(failure.nodes.some(item => item.selectable === true && item.children === copied));
-  assert.ok(!failure.text.includes('private fixture detail'));
-  assert.ok(!screen.toasts.some(([text]) => text.includes('private fixture detail')));
+  assert.doesNotMatch(failure.text, /private fixture detail|robocopy|config\.json|settings\.json/);
 });

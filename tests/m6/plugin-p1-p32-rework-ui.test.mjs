@@ -20,7 +20,7 @@ const entry=vm.runInThisContext(code)(name=>{assert.ok(Object.hasOwn(host,name),
 const Screens=new Map();entry.default({addSettingsScreen(value){Screens.set(value.id,value.Component);return ()=>{};},addCommandCenterItem(){return ()=>{};}});
 const theme={colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff',surface1:'#eee',surface2:'#eee',border:'#ccc',accent:'#333',accentForeground:'#fff',destructive:'#900'}};
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-const notice='设置和诊断暂时读不到：宿主 RPC 不可用';
+const notice='插件页面连不上 Paseo';
 const writes=calls=>calls.filter(name=>/\.(?:write|reset|apply|archive)$/.test(name));
 const texts=tree=>tree.root.findAllByType('Text').map(node=>node.children.filter(child=>typeof child==='string'||typeof child==='number').join(''));
 async function mount(invoke,id){
@@ -36,7 +36,7 @@ test('four settings screens are registered from the real bundle',()=>{
 
 test('all read RPC requests rejected show the static diagnosis without writes',async()=>{
  const calls=[];const tree=await mount(async name=>{calls.push(name);throw Error('Unknown RPC method: '+name);},'terminal-claude-status');
- try{const text=texts(tree);assert.ok(text.includes(notice),JSON.stringify({calls,text}));assert.ok(text.some(t=>t.includes('重启 Paseo')));
+ try{const text=texts(tree);assert.ok(text.includes(notice),JSON.stringify({calls,text}));assert.ok(text.some(t=>t.includes('重开 Paseo')));
    for(const name of ['overview','sessions.list','settings.runtime.read','settings.runtime.diagnostics'])assert.ok(calls.includes(name),name);
    assert.deepEqual(writes(calls),[]);}
  finally{await renderer.act(async()=>tree.unmount());}
@@ -44,7 +44,7 @@ test('all read RPC requests rejected show the static diagnosis without writes',a
 
 test('failing overview and cleanup alone do not hide available settings or report all RPC down',async()=>{
  const calls=[];const tree=await mount(async name=>{calls.push(name);if(name==='settings.runtime.read')return {status:'ready',revision:'fixture',values:{hiddenTerminal:true}};throw Error('Unknown RPC method: '+name);},'terminal-claude-status');
- try{const text=texts(tree);assert.ok(!text.includes(notice),JSON.stringify(calls));assert.ok(text.includes('读不到运行状态'));assert.ok(text.includes('读不到会话列表'));
+ try{const text=texts(tree);assert.ok(!text.includes(notice),JSON.stringify(calls));assert.ok(text.includes('暂时读不到运行状态'));assert.ok(text.includes('读不到会话列表'));
    assert.ok(calls.includes('settings.runtime.read'));assert.deepEqual(writes(calls),[]);}
  finally{await renderer.act(async()=>tree.unmount());}
 });
@@ -65,7 +65,7 @@ async function settingsCase(failure){
 
 test('missing candidates retains successful applied diagnosis and explains candidate failure',async()=>{
  const {tree,calls}=await settingsCase('settings.runtime.candidates');
- try{const text=texts(tree);assert.ok(text.includes('当前设置已生效'),JSON.stringify(text));assert.ok(text.includes('自动查找失败，请手动填写。'));
+ try{const text=texts(tree);assert.ok(text.includes('部署选项已生效'),JSON.stringify(text));assert.ok(text.includes('自动查找失败，请手动填写。'));
    assert.ok(!text.includes('暂时读不到设置状态，请稍后点「刷新」。'));assert.deepEqual(writes(calls),[]);}
  finally{await renderer.act(async()=>tree.unmount());}
 });
@@ -73,13 +73,13 @@ test('missing candidates retains successful applied diagnosis and explains candi
 test('missing diagnostics leaves successful candidates and marks only diagnosis unavailable',async()=>{
  const {tree,calls}=await settingsCase('settings.runtime.diagnostics');
  try{const text=texts(tree);assert.ok(text.includes('fixture-claude'),JSON.stringify(text));assert.ok(text.includes('暂时读不到设置状态，请稍后点「刷新」。'));
-   assert.ok(!text.includes('当前设置已生效'));assert.ok(!text.includes('自动查找失败，请手动填写。'));assert.ok(!text.includes(notice));assert.deepEqual(writes(calls),[]);}
+   assert.ok(!text.includes('部署选项已生效'));assert.ok(!text.includes('自动查找失败，请手动填写。'));assert.ok(!text.includes(notice));assert.deepEqual(writes(calls),[]);}
  finally{await renderer.act(async()=>tree.unmount());}
 });
 
 test('missing saved settings still requests read-only diagnostics and offers retry without writes',async()=>{
  const {tree,calls}=await settingsCase('settings.runtime.read');
- try{const text=texts(tree);assert.ok(text.includes('读不到设置'),JSON.stringify(text));assert.ok(text.includes('重试'));assert.ok(!text.includes(notice));
+ try{const text=texts(tree);assert.ok(text.includes('暂时读不到设置'),JSON.stringify(text));assert.ok(text.includes('刷新'));assert.ok(!text.includes(notice));
    assert.ok(calls.includes('settings.runtime.diagnostics'));assert.ok(calls.includes('settings.runtime.candidates'));assert.deepEqual(writes(calls),[]);}
  finally{await renderer.act(async()=>tree.unmount());}
 });
@@ -87,7 +87,7 @@ test('missing saved settings still requests read-only diagnostics and offers ret
 test('first load failing for settings, diagnostics and candidates still explains each part',async()=>{
  const calls=[];
  const tree=await mount(async name=>{calls.push(name);throw Error('Unknown RPC method: '+name);},'terminal-claude-settings');
- try{const text=texts(tree);assert.ok(text.includes('读不到设置'),JSON.stringify(text));assert.ok(text.includes('暂时读不到设置状态，请稍后点「刷新」。'));
+ try{const text=texts(tree);assert.ok(text.includes('暂时读不到设置'),JSON.stringify(text));assert.ok(text.includes('暂时读不到设置状态，请稍后点「刷新」。'));
    assert.ok(text.includes('自动查找失败，请手动填写。'));assert.ok(!text.some(t=>t.includes('Unknown RPC')));assert.deepEqual(writes(calls),[]);}
  finally{await renderer.act(async()=>tree.unmount());}
 });

@@ -69,6 +69,7 @@ function mountScreen(t, {file, pick, rpc, props = {}, ui = {}}) {
     'react-native': {ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client': {useRpc}, '@getpaseo/plugin/client/ui': host,
     './admin-icon': adminIcon, './theme-tokens': themeTokens, ...contracts};
+  common['./experience-client'] = load('client/experience-client.ts', {...common, ...sharedDeps});
   const module = load(file, {...common, './ui-kit': load('client/ui-kit.tsx', common)});
   const Screen = module[pick];
   const merged = {theme, layout: {compact: true}, ...props};
@@ -98,6 +99,14 @@ function mountScreen(t, {file, pick, rpc, props = {}, ui = {}}) {
 
 const now = new Date(2026, 10, 24, 12, 0).getTime();
 
+
+const version = {commit: {value: null, reason: 'COMMIT_UNAVAILABLE'}, installedAt: {value: null, reason: 'INSTALL_TIME_UNAVAILABLE'},
+  rollback: {value: 'available', reason: null}, latestChange: {value: null, reason: 'CHANGE_RECORD_UNAVAILABLE'},
+  backups: {value: [], reason: null}, hotUpgradeReady: true};
+const candidate = {ok: true, data: {schemaVersion: 1, checkedAt: now, currentCommit: 'a'.repeat(40), targetCommit: 'b'.repeat(40),
+  state: 'candidate', source: 'hot_history', code: null}};
+const versionRpc = {versions: async () => version, 'versions.rollback-preview.v1': async () => candidate};
+
 test('missing host Modal.Content leaves the warning strip and navigation readable', async t => {
   t.mock.timers.enable({apis: ['Date', 'setInterval'], now});
   let destination;
@@ -110,39 +119,35 @@ test('missing host Modal.Content leaves the warning strip and navigation readabl
     'cleanup.preview': async () => ({code: 'PROBE_FAILED', message: 'Probe failed'}),
   }});
   const expanded = await screen.settle();
-  assert.ok(expanded.texts.includes('Paseo 已升级到 0.18.1，这个版本还没测试过，目前可以正常使用。'));
-  assert.ok(expanded.texts.includes('后台服务没有运行'));
+  assert.ok(expanded.texts.includes('这个 Paseo 版本还在验证'));
+  assert.ok(expanded.texts.includes('后台服务已停止'));
+  assert.ok(expanded.button('重新检查'));
   assert.ok(!expanded.nodes.some(item => item && typeof item === 'object' && item.type === undefined));
   assert.ok(!expanded.nodes.some(item => item?.type === 'Modal'));
-  expanded.nodes.find(item => item.type === 'Pressable' && item.accessibilityRole === 'link').onPress();
+  expanded.button('版本与更新').onPress();
   assert.equal(destination, 'terminal-claude-versions');
   assert.deepEqual(screen.calls.filter(([name]) => /\.(?:write|reset|apply|archive)$/.test(name)), []);
 });
 
-test('rejected clipboard keeps selectable recovery steps and reports failure', async t => {
-  const screen = mountScreen(t, {file: 'client/maintenance-screens.tsx', pick: 'VersionsScreen', ui: {copyText: async () => {throw Error('denied');}}, rpc: {
-    versions: async () => ({commit: {value: null, reason: 'COMMIT_UNAVAILABLE'}, installedAt: {value: null, reason: 'INSTALL_TIME_UNAVAILABLE'},
-      rollback: {value: null, reason: 'ROLLBACK_UNDETERMINED'}, latestChange: {value: null, reason: 'CHANGE_RECORD_UNAVAILABLE'},
-      backups: {value: null, reason: 'BACKUP_RECORDS_UNAVAILABLE'}}),
-  }});
-  (await screen.settle()).starting('高级恢复指引').onPress();
-  screen.render().button('复制恢复步骤').onPress();
+test('rejected clipboard leaves the exact check command selectable and reports failure', async t => {
+  const screen = mountScreen(t, {file: 'client/maintenance-screens.tsx', pick: 'VersionsScreen',
+    ui: {copyText: async () => {throw Error('denied');}}, rpc: versionRpc});
+  (await screen.settle()).button('查看退回目标').onPress();
+  (await screen.settle()).button('复制检查命令').onPress();
   const view = await screen.settle();
-  assert.deepEqual(screen.toasts, [['复制失败，下面显示了完整内容，可以手动选中', 'warning']]);
-  assert.ok(view.nodes.some(item => item?.selectable === true && typeof item.children === 'string' && item.children.includes('robocopy')));
+  assert.deepEqual(screen.toasts, [['请选中并复制退回命令', 'warning']]);
+  assert.ok(view.nodes.some(item => item?.selectable === true && item.children === screen.module.ROLLBACK_COMMAND));
   assert.ok(!view.text.includes('denied'));
 });
 
-test('missing host toast keeps copy working without feedback crashes', async t => {
+test('missing host toast leaves successful clipboard feedback in the page', async t => {
   let copied;
-  const screen = mountScreen(t, {file: 'client/maintenance-screens.tsx', pick: 'VersionsScreen', ui: {useToast: undefined, copyText: async text => {copied = text;}}, rpc: {
-    versions: async () => ({commit: {value: null, reason: 'COMMIT_UNAVAILABLE'}, installedAt: {value: null, reason: 'INSTALL_TIME_UNAVAILABLE'},
-      rollback: {value: 'available', reason: null}, latestChange: {value: null, reason: 'CHANGE_RECORD_UNAVAILABLE'},
-      backups: {value: [], reason: null}, hotUpgradeReady: true}),
-  }});
+  const screen = mountScreen(t, {file: 'client/maintenance-screens.tsx', pick: 'VersionsScreen',
+    ui: {useToast: undefined, copyText: async text => {copied = text;}}, rpc: versionRpc});
+  (await screen.settle()).button('查看退回目标').onPress();
+  (await screen.settle()).button('复制检查命令').onPress();
   const view = await screen.settle();
-  view.button('复制').onPress();
-  await screen.settle();
   assert.equal(copied, screen.module.ROLLBACK_COMMAND);
+  assert.ok(view.texts.includes('已复制检查命令'));
   assert.deepEqual(screen.toasts, []);
 });

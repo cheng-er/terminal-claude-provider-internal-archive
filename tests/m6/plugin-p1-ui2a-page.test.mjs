@@ -68,6 +68,7 @@ function statusScreen(rpc, props) {
     'react-native':{ActivityIndicator:'ActivityIndicator', Pressable:'Pressable', ScrollView:'ScrollView', Text:'Text', View:'View'},
     '@getpaseo/plugin/client':{useRpc}, '@getpaseo/plugin/client/ui':{Modal},
     './admin-icon':adminIcon, './theme-tokens':themeTokens, ...contracts};
+  common['./experience-client'] = load('client/experience-client.ts', {...common, ...sharedDeps});
   const Screen = load('client/status-screen.tsx', {...common, './ui-kit':load('client/ui-kit.tsx', common)}).default;
   function render() {
     for (let pass = 0; pass < 20; pass++) {
@@ -123,24 +124,26 @@ test('三个筛选显示计数，打开只在宿主提供 openAgent 且有引用
   const screen = mount(t, sessionsRpc(items), {navigation:{openAgent:ref => opened.push(ref)}});
   const full = await screen.settle();
   for (const chip of ['全部 4', '运行中 2', '有问题 2']) assert.equal(full.button(chip)?.accessibilityRole, 'tab', chip);
-  for (const value of ['今天 09:05', '5 分钟前', '昨天 09:09', '—', '原会话已不在', '终端窗口可见', '终端没能启动，归档后可以重新开始。']) {
+  for (const value of ['今天 09:05', '5 分钟前', '昨天 09:09', '—', '会话已移走', '终端窗口可见', '终端没启动']) {
     assert.ok(full.texts.includes(value), value);
   }
   assert.equal(full.buttons('打开').length, 1);
   full.button('打开').onPress();
   assert.deepEqual(opened, [{agentId:'run'}]);
   assert.equal(full.button('去清理'), undefined);
+  assert.match(full.text, /请在「终端 Claude」设置里打开「清理与维护」/);
   full.button('运行中 2').onPress();
   let view = screen.render();
   assert.equal(view.button('运行中 2').accessibilityState.selected, true);
-  assert.doesNotMatch(view.text, /昨日启动|原会话已不在/);
+  assert.doesNotMatch(view.text, /昨日启动|会话已移走/);
   view.button('有问题 2').onPress();
   view = screen.render();
   assert.doesNotMatch(view.text, /正在处理|引用缺失/);
-  assert.match(view.text, /昨日启动[\s\S]*原会话已不在/);
+  assert.match(view.text, /昨日启动[\s\S]*会话已移走/);
 
   const plain = await mount(t, sessionsRpc(items), {navigation:{}}).settle();
   assert.equal(plain.buttons('打开').length, 0);
+  assert.match(plain.text, /请在 Paseo 会话列表里打开/);
   const linked = await mount(t, sessionsRpc(items), {go:id => went.push(id)}).settle();
   assert.equal(linked.buttons('去清理').length, 1);
   linked.button('去清理').onPress();
@@ -153,7 +156,7 @@ test('状态屏的跳转只经由 go 并且只用已注册的设置屏编号', a
   for (const name of readdirSync(new URL('client/', product)).filter(file => file.endsWith('.tsx'))) {
     const source = readFileSync(new URL('client/' + name, product), 'utf8');
     assert.doesNotMatch(source, /onSwitchTab|hasCleanupTab|"概览"/, name);
-    for (const match of source.matchAll(/\bgo\(([^()]*)\)/g)) targets.push(match[1]);
+    for (const match of source.matchAll(/<PageLink[^>]*\bid=\{([^}]+)\}/g)) targets.push(match[1]);
   }
   assert.ok(targets.length >= 4, String(targets.length));
   for (const target of targets) assert.match(target, new RegExp('^SCREEN_IDS\\.(?:' + ids.join('|') + ')$'), target);
@@ -173,24 +176,24 @@ test('归档先用宿主弹窗确认，取消不发请求，成功后刷新列�
   let view = await screen.settle();
   const archives = () => screen.calls.filter(call => call[0] === 'sessions.archive');
   assert.equal(view.modal, undefined);
-  view.button('归档').onPress();
+  view.button('收起失败会话').onPress();
   view = screen.render();
-  assert.equal(view.modal.title, '归档这个会话？');
+  assert.equal(view.modal.title, '收起这个失败会话？');
   assert.equal(view.modal.open, true);
   assert.equal(view.modal.children.type, 'ModalContent');
-  assert.ok(view.texts.includes('「昨日启动」会被关掉，对话记录会留着。'));
+  assert.ok(view.texts.includes('「昨日启动」会从列表移开，对话记录保留。'));
   assert.deepEqual(archives(), []);
   view.button('取消').onPress();
   view = screen.render();
   assert.equal(view.modal, undefined);
   assert.deepEqual(archives(), []);
-  view.button('归档').onPress();
+  view.button('收起失败会话').onPress();
   view = screen.render();
   view.modal.onOpenChange(false);
   assert.equal(screen.render().modal, undefined);
-  screen.render().button('归档').onPress();
+  screen.render().button('收起失败会话').onPress();
   view = screen.render();
-  const confirm = view.buttons('归档').at(-1);
+  const confirm = view.button('收起会话');
   confirm.onPress();
   confirm.onPress();
   view = await screen.settle();
@@ -204,14 +207,14 @@ test('有子会话的归档按钮置灰并展示裁定文案，确认不了时�
   t.mock.timers.enable({apis:['Date', 'setInterval'], now});
   const screen = mount(t, sessionsRpc([items[2]], {blockedIds:['bad']}), {});
   const view = await screen.settle();
-  assert.equal(view.button('归档').disabled, true);
-  assert.ok(view.texts.includes('下面还有子会话，请先在 Paseo 里处理'));
+  assert.equal(view.button('收起失败会话').disabled, true);
+  assert.ok(view.texts.includes('请先在 Paseo 处理这个会话的子会话。'));
   assert.ok(!view.texts.includes('终端没能启动，归档后可以重新开始。'));
   assert.deepEqual(screen.calls.find(call => call[0] === 'sessions.archive-blockers'), ['sessions.archive-blockers', {ids:['bad']}]);
   assert.deepEqual(screen.calls.filter(call => call[0] === 'sessions.archive'), []);
   const unknown = await mount(t, sessionsRpc([items[2]], {blockers:async () => {throw Error('private');}}), {}).settle();
-  assert.equal(unknown.button('归档').disabled, true);
-  assert.ok(unknown.texts.includes('暂时确认不了能不能归档，请点「刷新」。'));
+  assert.equal(unknown.button('收起失败会话').disabled, true);
+  assert.ok(unknown.texts.includes('暂时不能确认能否收起，请点「刷新会话」。'));
   assert.doesNotMatch(unknown.text, /private/);
 });
 

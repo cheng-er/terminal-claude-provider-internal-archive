@@ -29,6 +29,7 @@ const contract = load(compile('shared/cleanup-contract.ts'), sharedDeps);
 const versions = load(compile('shared/versions-contract.ts'), sharedDeps);
 const themeTokens = load(compile('client/theme-tokens.ts'), {});
 const adminIcon = load(compile('client/admin-icon.ts'), {});
+const experienceCode = compile('client/experience-client.ts');
 const kitCode = compile('client/ui-kit.tsx');
 const screensCode = compile('client/maintenance-screens.tsx');
 const theme = {colors: {foreground: '#111111', foregroundMuted: '#71717a', border: '#cccccc', surface0: '#fafafa', surface1: '#ffffff', surface2: '#eeeeee', accent: '#20744a', accentForeground: '#ffffff'}};
@@ -88,6 +89,7 @@ function harness(t, {previews, applyReply = {ok: false, code: 'APPLY_FAILED'}}) 
     '../shared/cleanup-contract': contract, '../shared/versions-contract': versions,
     './admin-icon': adminIcon, './theme-tokens': themeTokens,
   };
+  common['./experience-client'] = load(experienceCode, {...common, ...sharedDeps});
   const {CleanupScreen} = load(screensCode, {...common, './ui-kit': load(kitCode, common)});
   const flat = node => node == null || typeof node === 'boolean' ? [] : Array.isArray(node) ? node.flatMap(flat) :
     typeof node === 'object' ? [node, ...flat(node.children)] : [node];
@@ -128,7 +130,7 @@ for (const state of ['预览不可用', '清理结果']) {
     const h = harness(t, {previews: state === '预览不可用' ? [diag, preview(2)] : [preview(2), preview(2), preview(2)]});
     let page = await open(h);
     if (state === '预览不可用') assert.match(page.text, /暂时读不到要清理的记录/);
-    if (state === '清理结果') { apply(h, page, 2); await tick(); page = h.render(); assert.match(page.text, /清理没能完成/); }
+    if (state === '清理结果') { apply(h, page, 2); await tick(); page = h.render(); assert.match(page.text, /清理结果尚未确认/); }
     const start = h.calls.length;
     page.button('重新检查').onPress();
     await tick();
@@ -148,16 +150,17 @@ test('apply 在途时清理按钮保持禁用，即使再次确认也只提交�
   finish({ok: false, code: 'LOCK_BUSY'});
   await tick();
   assert.equal(h.calls.filter(call => call[0] === 'apply').length, 1);
-  assert.match(h.render().text, /有别的操作在进行，稍后再试。/);
+  assert.match(h.render().text, /另一项操作正在使用这些记录，请稍后重新检查。/);
 });
 test('刷新后从同一份预览取新哈希、新键和新按钮数字', async t => {
   const h = harness(t, {previews: [preview(3), preview(1, 'b')]});
   const page = await open(h);
   assert.ok(page.button('清理选中的 3 项'));
-  page.button('预览变更').onPress();
+  page.button('查看本次变化').onPress();
   await tick();
   const current = h.render();
-  assert.match(current.text, /会修改 runs\/0.json/);
+  assert.match(current.text, /会更新记录/);
+  assert.doesNotMatch(current.text, /runs\/0.json/);
   assert.equal(current.button('清理选中的 3 项'), undefined);
   apply(h, current, 1);
   const input = h.calls.find(call => call[0] === 'apply')[1];
@@ -167,7 +170,7 @@ test('刷新后从同一份预览取新哈希、新键和新按钮数字', async
 test('预览允许一个分组有 501 项，确认生成的请求必须符合 apply 契约', async t => {
   const h = harness(t, {previews: [preview(501)]});
   const page = await open(h);
-  apply(h, page, 501);
+  apply(h, page, 500);
   const input = h.calls.find(call => call[0] === 'apply')[1];
   const checked = contract.cleanupApplyInputSchema.safeParse(input);
   await tick();
@@ -190,14 +193,14 @@ test('R2 在途切页保持禁用，成功结果在重挂载后仍显示且列�
   h.remount();
   let page = await open(h);
   assert.equal(page.button('清理选中的 2 项').disabled, true);
-  assert.equal(page.button('预览变更').disabled, true);
+  assert.equal(page.button('查看本次变化').disabled, true);
   assert.equal(h.calls.filter(call => call[0] === 'apply').length, 1);
   finish({ok: true, cleanedCount: 2, skipped: []});
   await tick();
   page = h.render();
   assert.equal(h.calls.filter(call => call[0] === 'apply').length, 1);
-  assert.match(page.text, /已清理 2 项，备份在下面的清理记录里。/);
-  assert.match(page.text, /现在没有要清理的旧记录/);
+  assert.match(page.text, /已清理 2 项。/);
+  assert.match(page.text, /本次没发现可清理的旧记录/);
   assert.equal(page.button('清理选中的 2 项'), undefined);
   assert.deepEqual(h.calls.at(-1), ['preview', {refresh: true}]);
 });
@@ -209,13 +212,13 @@ test('R2 在途期间保持禁用，成功结果在刷新后的列表上方仍�
   apply(h, await open(h), 2);
   let page = h.render();
   assert.equal(page.button('清理选中的 2 项').disabled, true);
-  assert.equal(page.button('预览变更').disabled, true);
+  assert.equal(page.button('查看本次变化').disabled, true);
   assert.equal(h.calls.filter(call => call[0] === 'apply').length, 1);
   finish({ok: true, cleanedCount: 2, skipped: []});
   await tick();
   page = h.render();
-  assert.match(page.text, /已清理 2 项，备份在下面的清理记录里。/);
-  assert.match(page.text, /现在没有要清理的旧记录/);
+  assert.match(page.text, /已清理 2 项。/);
+  assert.match(page.text, /本次没发现可清理的旧记录/);
   assert.deepEqual(h.calls.at(-1), ['preview', {refresh: true}]);
 });
 
@@ -230,10 +233,11 @@ test('R3 多组按顺序截到 500，单组 501 与 500 边界确认提示正确
   ]) {
     const h = harness(t, {previews: [input, preview(0)]});
     const page = await open(h);
-    page.button('清理选中的 ' + count + ' 项').onPress();
+    page.button('清理选中的 ' + Math.min(500, count) + ' 项').onPress();
     const confirm = h.render();
-    const notice = '一次最多清理 500 项，这次先清前 500 项，剩下的清完后再点一次。';
-    assert.equal(confirm.text.includes(notice), count > 500);
+    assert.equal(confirm.nodes.find(node => node?.type === 'Modal')?.title, '本次清理 500 项？');
+    assert.equal(confirm.text.includes('剩 ' + (count - 500) + ' 项待重新检查。'), count > 500);
+    assert.match(confirm.text, /计划更新 500 处，删除 0 处/);
     confirm.button('清理').onPress();
     const sent = h.calls.find(call => call[0] === 'apply')[1];
     assert.deepEqual(sent.selectedKeys, expected);
@@ -250,11 +254,11 @@ test('R4 界面颜色全部来自宿主主题和主题令牌，不写死渲染�
     assert.doesNotMatch(source, /#ecf6f0|#fff6dc|#fff0ed|#1b6340|#20744A/i, path.basename(file));
     assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|rgba?\(/i, path.basename(file));
   }
-  const blocked = [{key: 'k', reason: 'SESSION_RUNNING', sessionTitle: null, canOpenSessions: true, count: 1}];
+  const blocked = [{key: 'k', reason: 'SESSION_START_FAILED', sessionTitle: null, canOpenSessions: true, count: 1}];
   const h = harness(t, {previews: [preview(2, 'a', blocked)]});
   const page = await open(h);
-  page.nodes.find(node => node?.accessibilityRole === 'button' && node.accessibilityState?.expanded === false && !node.accessibilityLabel).onPress();
-  const link = h.render().button('去处理');
+  page.button('另有 1 条暂时不能清理').onPress();
+  const link = h.render().button('状态与会话');
   const text = link.children.find(node => node?.type === 'Text');
   assert.equal(text.style.color, theme.colors.foreground);
   assert.equal(link.style({pressed: false}).backgroundColor, 'transparent');
@@ -276,7 +280,7 @@ test('R2 返回失败或抛错后解除在途状态并保留提示', async t => 
     await tick();
     const page = h.render();
     assert.equal(page.button('清理选中的 2 项').disabled, false);
-    assert.match(page.text, /清理没能完成，请点「重新检查」看看现在的情况。/);
+    assert.match(page.text, /清理结果尚未确认。请先核对清理记录和最新检查结果，再决定是否重试。/);
     assert.doesNotMatch(page.text, /private failure/);
     assert.deepEqual(h.calls.at(-1), ['preview', {refresh: true}]);
   }
@@ -285,7 +289,7 @@ test('R2 返回失败或抛错后解除在途状态并保留提示', async t => 
 test('R3 首批 500 后刷新并可用新预览清理剩余一项', async t => {
   const remainder = preview(1, 'b');
   const h = harness(t, {previews: [preview(501), remainder, preview(0)], applyReply: {ok: true, cleanedCount: 1, skipped: []}});
-  apply(h, await open(h), 501);
+  apply(h, await open(h), 500);
   await tick();
   let page = h.render();
   assert.ok(page.button('清理选中的 1 项'));

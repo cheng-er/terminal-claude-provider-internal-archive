@@ -44,8 +44,8 @@ const adminIcon=loader({})('client/admin-icon.ts');
 const theme={colors:{foreground:'#000',foregroundMuted:'#555',surface0:'#fff',surface1:'#eee',border:'#ccc'}};
 function contribute(deps) {
   const screens=new Map();
-  loader({'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView'},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
-    zod:require('zod'),'./client/admin-icon':adminIcon,...deps})('index.client.tsx').default({
+  loader({'react-native':{Text:'Text',View:'View',ScrollView:'ScrollView',Pressable:'Pressable'},'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
+    zod:require('zod'),'./client/admin-icon':adminIcon,...deps,react:{useState:initial=>[initial,()=>{}],...deps.react}})('index.client.tsx').default({
     addSettingsScreen(value){screens.set(value.id,value.Component);},addCommandCenterItem(){},
   });
   assert.deepEqual([...screens.keys()],SCREEN_IDS);
@@ -62,8 +62,8 @@ test('missing RPC export or surface context opens static diagnostic on every scr
       '@getpaseo/plugin/client':{useRpc},'@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}}});
     for(const [id,screen] of screens){
       const text=draw(screen);
-      assert.ok(text.includes('设置和诊断暂时读不到：宿主 RPC 不可用'),id);
-      assert.ok(text.some(s=>typeof s==='string' && s.includes('重启 Paseo')),id);
+      assert.ok(text.includes('插件页面连不上 Paseo'),id);
+      assert.ok(text.includes('重开 Paseo，再打开「终端 Claude」设置。'),id);
     }
   }
   assert.deepEqual(writes,[]);
@@ -74,12 +74,12 @@ test('healthy RPC opens the existing screen and unrelated render failures are no
   for(const fail of [false,true]){
     let calls=0;
     const seen=[];
-    const screens=contribute({react:{Component,lazy:()=>props=>{seen.push(typeof props.go);if(fail)throw Error('unexpected failure');return element('Text',{children:'screen available'});},Suspense:'Suspense'},
+    const screens=contribute({react:{Component,lazy:()=>props=>{seen.push(props.go);if(fail)throw Error('unexpected failure');return element('Text',{children:'screen available'});},Suspense:'Suspense'},
       '@getpaseo/plugin/client':{useRpc:()=>()=>{calls++;}},'@getpaseo/plugin':{defineRpc(){},defineSettings(){},settingsRpc(){}}});
     for(const screen of screens.values()){
       if(fail)assert.throws(()=>draw(screen),/unexpected failure/);else assert.ok(draw(screen).includes('screen available'));
     }
-    assert.deepEqual(seen,['function','function','function','function']);
+    assert.deepEqual(seen,[undefined,undefined,undefined,undefined]);
     assert.equal(calls,0);
   }
 });
@@ -91,7 +91,7 @@ test('missing defineRpc, defineSettings or settingsRpc export renders static dia
     delete sdk[missing];
     const registered=contribute({react:{Component,lazy:()=>()=>{screens++;return null;},Suspense:'Suspense'},
       '@getpaseo/plugin':sdk,'@getpaseo/plugin/client':{useRpc:()=>()=>{}}});
-    for(const screen of registered.values())assert.ok(draw(screen).includes('设置和诊断暂时读不到：宿主 RPC 不可用'),missing);
+    for(const screen of registered.values())assert.ok(draw(screen).includes('插件页面连不上 Paseo'),missing);
     assert.equal(screens,0,missing);
   }
 });

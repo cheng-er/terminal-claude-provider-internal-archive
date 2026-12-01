@@ -115,9 +115,14 @@ test('设置区与命令面板进入同一状态屏，切屏走宿主 openSettin
   cleanup();
   assert.deepEqual(removed, ['command', ...[...SCREEN_IDS].reverse()]);
   client.openSettings = () => {throw Error('host navigation failed');};
-  assert.doesNotThrow(() => gos[0]('terminal-claude-versions'));
+  assert.equal(gos[0]('terminal-claude-versions'), false);
   delete client.openSettings;
-  assert.doesNotThrow(() => gos[0]('terminal-claude-versions'));
+  assert.equal(gos[0]('terminal-claude-versions'), false);
+  settings.length = 0;
+  const withoutNavigation = contribute(client);
+  const probe = settings[0].Component({theme: {colors: {}}, layout: {compact: true}}).props.children;
+  assert.equal(probe.type(probe.props).props.children.props.go, undefined);
+  withoutNavigation();
 });
 
 function statusScreen({overview}) {
@@ -150,7 +155,6 @@ function statusScreen({overview}) {
     'react-native': {ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View'},
     '@getpaseo/plugin/client/ui': {Modal: {Content: 'ModalContent'}}};
   const themeTokens = load('client/theme-tokens.ts', {});
-  const kit = load('client/ui-kit.tsx', {...common, './admin-icon': iconModule, './theme-tokens': themeTokens});
   const contract = {zod: require('zod'), '@getpaseo/plugin': require('@getpaseo/plugin')};
   const handlers = {
     overview: async () => overview(),
@@ -159,8 +163,10 @@ function statusScreen({overview}) {
     'settings.runtime.read': async () => ({status: 'ready', revision: 'r', values: {}}),
     'settings.runtime.diagnostics': async () => ({}),
   };
+  common['@getpaseo/plugin/client'] = {useRpc: rpc => handlers[rpc.name] ?? (handlers[rpc.name] = async () => ({}))};
+  common['./experience-client'] = load('client/experience-client.ts', {...common, ...contract});
+  const kit = load('client/ui-kit.tsx', {...common, './admin-icon': iconModule, './theme-tokens': themeTokens});
   const {default: Screen} = load('client/status-screen.tsx', {...common,
-    '@getpaseo/plugin/client': {useRpc: rpc => handlers[rpc.name] ?? (handlers[rpc.name] = async () => ({}))},
     '../shared/admin-contract': load('shared/admin-contract.ts', contract),
     '../shared/cleanup-contract': load('shared/cleanup-contract.ts', contract),
     '../shared/settings-contract': load('shared/settings-contract.ts', contract),
@@ -207,6 +213,6 @@ test('后台服务一行分别显示停机、读不到状态、运行时长与�
   const text = failed.render();
   failed.unmount();
   assert.equal(text[text.indexOf('后台服务') + 1], '读取失败');
-  assert.ok(text.includes('读不到运行状态'));
+  assert.ok(text.includes('暂时读不到运行状态'));
   assert.ok(!text.some(line => line.includes('private')));
 });
