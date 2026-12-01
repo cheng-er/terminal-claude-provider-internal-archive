@@ -217,8 +217,8 @@ export class DeliveryQueue{
    if(old||over>0){if(!old)over--;move.push(e);}else keep.push(e);
   }
   if(move.length){
-   const nextArchived=[...this.archived],known=new Set(nextArchived.map(e=>e.id));
-   for(const e of move)if(!known.has(e.id)){nextArchived.push(slim(e));known.add(e.id);}
+   const moveIds=new Set(move.map(e=>e.id));
+   const nextArchived=[...this.archived.filter(e=>!moveIds.has(e.id)),...move.map(slim)];
    const trimmed=nextArchived.length>this.archiveCount?nextArchived.slice(-this.archiveCount):nextArchived;
    if(this.saveArchive(trimmed)){
     this.archived=trimmed;
@@ -354,6 +354,7 @@ export class DeliveryQueue{
   this.kick();return result;
  }
  settle(e,state,reason=''){
+  this._lastSettleCommitted=false;
   const prev={
    state:e.state,
    hasReason:'reason'in e,reason:e.reason,
@@ -370,12 +371,13 @@ export class DeliveryQueue{
   try{
    this.render(e,{silent,force:true,reconciled});
    for(const owner of this.state.entries){
-    if(!owner.cardClosed&&owner.progressFor?.includes(e.id)){
+    if(owner!==e&&!owner.cardClosed&&owner.progressFor?.includes(e.id)){
      owners.push({owner,hasCard:'cardSnapshot'in owner,cardSnapshot:owner.cardSnapshot,hasReceipt:'receiptVisible'in owner,receiptVisible:owner.receiptVisible});
      this.render(owner);
     }
    }
    this.save();
+   this._lastSettleCommitted=true;
   }catch(error){
    e.state=prev.state;
    if(prev.hasReason)e.reason=prev.reason;else delete e.reason;
@@ -575,10 +577,21 @@ export class DeliveryQueue{
   // from the transcript at closure without claiming or persisting a provisional UUID.
   const windowClosed=e.state!=='writing'&&(receiptDeadlinePassed(e,scanAt)||Number.isFinite(window.end));
   if(selected&&(selected.rank===EXACT_RECEIPT||windowClosed)){
+   const hadMap=Object.hasOwn(this.state.recordMap,selected.uuid),prevMap=this.state.recordMap[selected.uuid];
+   const hadRecord='recordId'in e,prevRecord=e.recordId;
    Object.defineProperty(this.state.recordMap,selected.uuid,{value:e.id,enumerable:true,configurable:true,writable:true});
    e.recordId=selected.uuid;
    this.receiptRows.delete(e);
-   if(settle)this.settle(e,'delivered');else this.save();
+   try{
+    if(settle)this.settle(e,'delivered');else this.save();
+   }catch(error){
+    if(!settle||!this._lastSettleCommitted){
+     if(hadMap)Object.defineProperty(this.state.recordMap,selected.uuid,{value:prevMap,enumerable:true,configurable:true,writable:true});
+     else delete this.state.recordMap[selected.uuid];
+     if(hadRecord)e.recordId=prevRecord;else delete e.recordId;
+    }
+    throw error;
+   }
    return true;
   }
   return false;
@@ -708,19 +721,19 @@ export class DeliveryQueue{
   if(this.closed)return;
   if(e.state==='verifying'){
    if(this.writeConnections.get(e)?.()){
-    try{if(this.match(e,{scanAt:this.now()}))return;}catch(error){this.log('delivery-verify-error',{error:String(error)});}
+    try{if(this.match(e,{scanAt:this.now()}))return;}catch(error){this.log('delivery-verify-error',{error:String(error)});if(e.state!=='verifying')return;}
     this.settle(e,'unverified','终端连接中断，消息结果待确认。请核对记录后再决定是否重发。');return;
    }
    if(e.claudeQueuedAt!==undefined&&this.now()<(this.queuedChecks.get(e.id)??0)&&this.now()<e.verifyDeadline)return;
    const inspectDue=this.now()>=(this.endedChecks.get(e.id)??0)||this.now()>=e.verifyDeadline;
    if(inspectDue){this.endedChecks.set(e.id,this.now()+2000);if(await this.closeDirectMenu(e))return;}
    const scanAt=this.now();
-   try{if(this.match(e,{scanAt}))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});}
+   try{if(this.match(e,{scanAt}))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});if(e.state!=='verifying')return;}
    if(e.claudeQueuedAt!==undefined)this.queuedChecks.set(e.id,this.now()+5000);
    let frame;if(inspectDue)try{frame=await this.inspect();}catch(err){frame={error:String(err)};this.log('delivery-inspect-error',{error:String(err)});}if(frame?.reason==='ended'){this.terminalEnded();return;}
    // A caller may explicitly request no verification wait.
    const zeroWait=this.verifyMs===0&&e.claudeQueuedAt===undefined&&scanAt===e.verifyDeadline;
-   if(zeroWait||receiptDeadlinePassed(e,scanAt)){this.log('delivery-unverified',{id:e.id,capture:frame});this.settle(e,'unverified',e.claudeQueuedAt!==undefined?'排队等待超过 30 分钟，尚未核实；请检查对话记录后再决定是否重发':'会话记录中未找到对应用户记录');}
+   if(e.state==='verifying'&&(zeroWait||receiptDeadlinePassed(e,scanAt))){this.log('delivery-unverified',{id:e.id,capture:frame});this.settle(e,'unverified',e.claudeQueuedAt!==undefined?'排队等待超过 30 分钟，尚未核实；请检查对话记录后再决定是否重发':'会话记录中未找到对应用户记录');}
   }
  }
  kick(){if(this.closed||this.running||this.timer||this.paused||!this.state.entries.some(active))return;this.timer=setTimeout(()=>{this.timer=null;void this.run();},0);}

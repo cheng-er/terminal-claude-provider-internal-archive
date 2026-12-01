@@ -477,3 +477,104 @@ test('R7-1 settle updates entry and linked progress card atomically and rolls ba
  assert.equal(ok.ownerMem,ok.ownerReplayed);
  assert.match(ok.ownerMem,/未核实/);
 });
+
+test('R7-1 exact receipt primary save failure rolls back recordId and recordMap so unlock converges to delivered',{timeout:10000},async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-receipt-rollback-'));
+ try{
+  const tr=path.join(dir,'transcript.jsonl');fs.writeFileSync(tr,'');
+  let now=10000;const logs=[];
+  const opts={directory:dir,runId:'test',terminalId:'terminal',emit(){},log:(e,d)=>logs.push([e,d]),now:()=>now,verifyMs:5000,inspect:async()=>({ready:true,sessionId:'S',transcriptPath:tr}),pause:async()=>{},write:async()=>{}};
+  const q=new DeliveryQueue(opts);q.kick=()=>{};
+  const [e]=q.enqueue({messageId:'m',prompt:[{type:'text',text:'hello exact'}]});
+  await q.step();
+  assert.equal(e.state,'verifying');
+  fs.appendFileSync(tr,JSON.stringify({type:'user',uuid:'receipt-1',sessionId:'S',timestamp:new Date(now+100).toISOString(),message:{role:'user',content:'hello exact'}})+'\n');
+  const origSave=q.save.bind(q);
+  q.save=()=>{throw Object.assign(Error('locked primary'),{code:'EPERM'});};
+  now+=500;await q.step();
+  assert.equal(e.state,'verifying');
+  assert.equal(e.recordId,undefined);
+  assert.equal(Object.hasOwn(q.state.recordMap,'receipt-1'),false);
+  q.save=origSave;
+  now+=10000;await q.step();
+  assert.equal(e.state,'delivered');
+  assert.equal(e.recordId,'receipt-1');
+  assert.equal(q.state.recordMap['receipt-1'],'m');
+  const reopened=new DeliveryQueue(opts);
+  const loaded=reopened.findEntry('m');
+  assert.equal(loaded.state,'delivered');
+  assert.equal(loaded.recordId,'receipt-1');
+  await q.close();await reopened.close();
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('R7-1 prune compaction save failure after delivered commit never overwrites delivered with unverified past deadline',{timeout:10000},async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-prune-delivered-'));
+ try{
+  const tr=path.join(dir,'transcript.jsonl');fs.writeFileSync(tr,'');
+  let now=10000;const logs=[];
+  const opts={directory:dir,runId:'test',terminalId:'terminal',emit(){},log:(e,d)=>logs.push([e,d]),now:()=>now,verifyMs:5000,inspect:async()=>({ready:true,sessionId:'S',transcriptPath:tr}),pause:async()=>{},write:async()=>{}};
+  const seed=new DeliveryQueue(opts);seed.kick=()=>{};
+  for(let i=0;i<500;i++)seed.state.entries.push({id:'history-'+i,display:'h'+i,body:'h'+i,source:'user',human:true,createdAt:now-10000+i,finishedAt:now-5000+i,state:'delivered'});
+  seed.save();await seed.close();
+  const q=new DeliveryQueue(opts);q.kick=()=>{};
+  const [e]=q.enqueue({messageId:'m501',prompt:[{type:'text',text:'hello 501'}]});
+  await q.step();
+  fs.appendFileSync(tr,JSON.stringify({type:'user',uuid:'actual-receipt',sessionId:'S',timestamp:new Date(now+100).toISOString(),message:{role:'user',content:'hello 501'}})+'\n');
+  const origSave=q.save.bind(q);let tripped=false;
+  q.save=()=>{if(!tripped&&e.state==='delivered'&&q.state.entries.length===500){tripped=true;throw Object.assign(Error('locked compaction'),{code:'EPERM'});}return origSave();};
+  now=e.verifyDeadline+10;
+  await q.step();
+  q.save=origSave;
+  assert.equal(tripped,true);
+  assert.equal(e.state,'delivered');
+  assert.equal(e.recordId,'actual-receipt');
+  assert.equal(logs.filter(([ev,d])=>ev==='delivery-prune-save-error'&&d.code==='EPERM').length,1);
+  const reopened=new DeliveryQueue(opts);
+  assert.equal(reopened.findEntry('m501').state,'delivered');
+  assert.equal(reopened.findEntry('m501').recordId,'actual-receipt');
+  assert.equal(reopened.allEntries().filter(x=>x.id==='history-0').length,1);
+  assert.equal(reopened.allEntries().length,501);
+  await q.close();await reopened.close();
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('R7-1 read-only history merge deduplicates stale archived card in favor of live ledger entry',{timeout:6000},async()=>{
+ const mergeLine=source.split('\n').find(l=>l.includes('archived.filter')&&l.includes('ledger.entries'));
+ assert.ok(mergeLine,'read-only bridge load must deduplicate archived against live ledger entries');
+ const fn=new Function('archived','ledger',mergeLine+'\nreturn {entries,byId};');
+ const stale={id:'m1',state:'unverified',cardSnapshot:{status:'failed',title:'送入终端 · 未核实'}};
+ const live={id:'m1',state:'delivered',cardSnapshot:{status:'completed',title:'送入终端 · 已送达'}};
+ const older={id:'h0',state:'delivered',cardSnapshot:{status:'completed',title:'送入终端 · 已送达'}};
+ const {entries,byId}=fn([older,stale],{entries:[live]});
+ assert.deepEqual(entries.map(x=>[x.id,x.state]),[['h0','delivered'],['m1','delivered']]);
+ assert.equal(byId('m1').cardSnapshot.title,'送入终端 · 已送达');
+});
+
+test('R7-1 self-referencing owner rollback restores in_progress card before subsequent enqueue saves',{timeout:10000},async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-self-owner-'));
+ try{
+  const tr=path.join(dir,'transcript.jsonl');fs.writeFileSync(tr,'');
+  const emitted=[];
+  const opts={directory:dir,runId:'test',terminalId:'terminal',emit:u=>emitted.push(u),inspect:async()=>({ready:false,reason:'ended'}),pause:async()=>{},write:async()=>{}};
+  const q=new DeliveryQueue(opts);q.kick=()=>{};
+  const [first]=q.enqueue({messageId:'first',prompt:[{type:'text',text:'first'}]}),[owner]=q.enqueue({messageId:'owner',prompt:[{type:'text',text:'owner'}]});
+  q.transfer([first.id],owner.id);
+  first.state='delivered';q.save();
+  assert.equal(owner.cardSnapshot.status,'in_progress');
+  const origSave=q.save.bind(q);
+  q.save=()=>{throw Object.assign(Error('locked primary'),{code:'EPERM'});};
+  await assert.rejects(()=>q.step(),{code:'EPERM'});
+  assert.equal(owner.state,'queued');
+  assert.equal(owner.cardSnapshot.status,'in_progress');
+  q.save=origSave;
+  q.enqueue({messageId:'third',prompt:[{type:'text',text:'third'}]});
+  const reopened=new DeliveryQueue(opts);emitted.length=0;
+  const loadedOwner=reopened.findEntry('owner');
+  assert.equal(loadedOwner.state,'queued');
+  assert.equal(loadedOwner.cardSnapshot.status,'in_progress');
+  reopened.replayEntry(loadedOwner);
+  assert.match(emitted.at(-1).title,/排队中/);
+  await q.close();await reopened.close();
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

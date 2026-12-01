@@ -898,7 +898,7 @@ async function replayLoadHistory(ctx,binding){
  try{const archive=JSON.parse(await fs.promises.readFile(path.join(directory,'delivery-replay',binding.runId+'.json'),'utf8'));if(!Array.isArray(archive.entries))throw Error('DELIVERY_ARCHIVE_INVALID');archived=archive.entries;}
  catch(error){if(ctx.retired)return;if(error.code!=='ENOENT')throw error;}
  if(ctx.retired)return;
- const entries=[...archived,...ledger.entries],byId=id=>entries.find(e=>e.id===id);
+ const liveIds=new Set(ledger.entries.map(e=>e.id)),entries=[...archived.filter(e=>!liveIds.has(e.id)),...ledger.entries],byId=id=>entries.find(e=>e.id===id);
  const view=makeSession(ctx.sessionId,{sid,intent:{agentId}});
  Object.defineProperty(view,'retired',{get:()=>ctx.retired});
  Object.assign(view,{terminalId,runId,regFile:candidate,boundOptions:effectiveOptions,projectionOutput:[],readOnlyProjection:true,replaying:true,replayingCards:true});
