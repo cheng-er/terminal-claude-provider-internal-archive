@@ -36,10 +36,12 @@ test('lifecycle skips junk directories and initializer advertises image capabili
 });
 test('delivery appends image paths after parsing source envelope, deduplicates replay and preserves exact verification',async t=>{
  const {dir,root}=await fixture(t),{paths}=await saveImages(request(),{root}),file=path.join(dir,'transcript.jsonl');await fs.writeFile(file,'');let now=1000;const writes=[];
- const q=new DeliveryQueue({directory:dir,terminalId:'t',runId:'r',lifecycle:true,now:()=>now,verifyMs:20,inspect:async()=>({ready:true,sessionId:'s',transcriptPath:file}),write:async(_,s)=>writes.push(s),emit(){},pause:async()=>{}});t.after(()=>q.close());
- const prompt=[{type:'text',text:'<paseo-system version="1" kind="user-message" message-id="m">\nhello\n</paseo-system>'}],p={prompt,messageId:'m',attachmentPaths:paths},e=q.enqueue(p)[0];assert.equal(e.human,true);assert.equal(e.body,'hello\n（附图：'+paths[0]+'）');await q.step();
- await fs.appendFile(file,JSON.stringify({type:'user',uuid:'receipt',sessionId:'s',message:{content:e.body}})+'\n');await q.step();assert.equal(e.state,'delivered');q.enqueue(p);assert.equal(q.state.entries.length,1);assert.equal(writes.length,2);
- const next=q.enqueue({...p,messageId:'m2'})[0];await q.step();await fs.appendFile(file,JSON.stringify({type:'user',uuid:'rewrite',sessionId:'s',message:{content:[{type:'text',text:'hello'},{type:'image',source:{type:'file',path:paths[0]}}]}})+'\n');now+=21;await q.step();assert.equal(next.state,'unverified');assert.equal(writes.length,4,'must not auto retry image rewrite mismatch');
+ const q=new DeliveryQueue({directory:dir,terminalId:'t',runId:'r',lifecycle:true,now:()=>now,verifyMs:20,inspect:async()=>({ready:true,sessionId:'s',transcriptPath:file}),write:async(_,s)=>writes.push(s),emit(){},pause:async()=>{}});
+ try {
+  const prompt=[{type:'text',text:'<paseo-system version="1" kind="user-message" message-id="m">\nhello\n</paseo-system>'}],p={prompt,messageId:'m',attachmentPaths:paths},e=q.enqueue(p)[0];assert.equal(e.human,true);assert.equal(e.body,'hello\n（附图：'+paths[0]+'）');await q.step();
+  await fs.appendFile(file,JSON.stringify({type:'user',uuid:'receipt',sessionId:'s',message:{content:e.body}})+'\n');await q.step();assert.equal(e.state,'delivered');q.enqueue(p);assert.equal(q.state.entries.length,1);assert.equal(writes.length,2);
+  const next=q.enqueue({...p,messageId:'m2'})[0];await q.step();await fs.appendFile(file,JSON.stringify({type:'user',uuid:'rewrite',sessionId:'s',message:{content:[{type:'text',text:'hello'},{type:'image',source:{type:'file',path:paths[0]}}]}})+'\n');now+=21;await q.step();assert.equal(next.state,'unverified');assert.equal(writes.length,4,'must not auto retry image rewrite mismatch');
+ } finally {await q.close();}
 });
 test('delivery final gate enforces hidden menu policy but lets visible terminal commands queue',async t=>{
  const {dir}=await fixture(t);for(const managed of [true,false]){const q=new DeliveryQueue({directory:dir,terminalId:String(managed),runId:String(managed),managed,inspect:async()=>({ready:false}),emit(){}});try{for(const name of ['resume','export','config','agents','mcp','hooks','permissions','memory']){const e=q.enqueue({messageId:name,prompt:[{type:'text',text:'/'+name}]})[0];assert.equal(e.state,managed?'expired':'queued');}}finally{await q.close();}}

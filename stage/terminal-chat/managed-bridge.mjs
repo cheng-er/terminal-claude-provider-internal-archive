@@ -1,5 +1,5 @@
 import fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';import {randomUUID} from 'node:crypto';
-import {atomicJson,isOrdinaryStat,nowNs,sameStat,statFresh} from './registration.mjs';import {readCoordinatorLease} from './coordinator-lease.mjs';import {managedPath,readJson,readJsonCached,resolveStopHandoff,stopHandoffPath} from './managed-owner.mjs';import {defaults,select,configOptions,sessionModes,notice} from './managed-contract.mjs';
+import {atomicJson,registrationPath,isOrdinaryStat,nowNs,sameStat,statFresh} from './registration.mjs';import {readCoordinatorLease} from './coordinator-lease.mjs';import {managedPath,readJson,readJsonCached,resolveStopHandoff,stopHandoffPath} from './managed-owner.mjs';import {defaults,select,configOptions,sessionModes,notice} from './managed-contract.mjs';
 import {observeOwnState} from './readiness.mjs';
 import {lastHostQualification,qualifyHost} from './runtime/host-version-gate.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
@@ -35,7 +35,7 @@ async function checkStartupHost(agentId,url){
  if(decision==='slow')return;
  const message=decision==='AVAILABLE'?'':hostReasons[decision];
  if(message)emitDiagnostic('PROBE_FAILED');
- await observation.replyToHost(message,qualification);
+ await observation.replyToHost(message,{...qualification,decision});
  if(message)throw Object.assign(Error(message),{code:'DIRECT_MCP_COORDINATOR_NOT_READY'});
 }
 function modeBlocked(effective,options){
@@ -279,8 +279,52 @@ export class ManagedBridge{
   }
   throw Object.assign(Error('LEASE_READ_UNSTABLE'),{code:'LEASE_READ_UNSTABLE'});
  }
+ async waitingForFolderTrust(binding,isCurrent,observe=observeOwnState){
+  const file=managedPath(this.directory,this.sid);
+  const matches=value=>value?.state==='starting'&&value.terminalVisible!==true&&this.runtime.hiddenTerminal!==false&&
+   value.agentId===this.intent.agentId&&value.acpSessionId===this.sid&&
+   ['runId','epoch','terminalId','workspaceId','launchName'].every(key=>value[key]===binding[key]);
+  const waiting=async()=>matches(await readJson(file))&&!(await readJson(registrationPath(this.directory,binding.terminalId,binding.runId)))?.sessionStart;
+  if(!isCurrent()||!matches(binding)||!await waiting()||!isCurrent())return false;
+  const observation=observe(binding.agentId,this.runtime.url,()=>{}),client=observation.client;
+  let timer,active=true;
+  const current=()=>active&&isCurrent();
+  const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(false),2500);});
+  const capture=async()=>{
+   await observation.ready;
+   if(!current()||!await waiting())return false;
+   const {terminals}=await client.listTerminals();
+   if(!current()||!terminals?.some(t=>t.id===binding.terminalId&&t.workspaceId===(binding.terminalWorkspaceId??binding.workspaceId)))return false;
+   const frame=await client.captureTerminal(binding.terminalId,{stripAnsi:true});
+   if(frame?.error||!Array.isArray(frame?.lines)||!current())return false;
+   const text=frame.lines.join(' ').replace(/\s+/g,' ');
+   return /Quick safety check:/i.test(text)&&/Yes, I trust this folder/i.test(text)&&await waiting()&&current();
+  };
+  try{return await Promise.race([capture(),timeout]);}
+  finally{active=false;clearTimeout(timer);await observation.close();}
+ }
  async binding({forPrompt=false,isCurrent=()=>true}={}){
   if(forPrompt&&legacyOperationBlocks(this.directory,this.sid))throw Object.assign(Error('TYPE'),{code:'TYPE'});
+  if(!isCurrent()||this.unbound||!this.intent?.agentId)return null;
+  const generation=this.intent.activateRequest,sid=this.sid,waiter={isCurrent};
+  const sameOpen=()=>this.sid===sid&&this.intent?.activateRequest===generation;
+  let work=this.bindingWork;
+  if(work?.generation!==generation||work?.sid!==sid)work=null;
+  if(!work){
+   work={sid,generation,forPrompt,waiters:new Set([waiter])};
+   this.bindingWork=work;
+   const needed=()=>this.bindingWork===work&&sameOpen()&&[...work.waiters].some(caller=>caller.isCurrent());
+   work.promise=this.readBinding({forPrompt,isCurrent:needed}).finally(()=>{
+    if(this.bindingWork===work)this.bindingWork=null;
+   });
+  }else work.waiters.add(waiter);
+  try{
+   if(forPrompt&&!work.forPrompt)await this.bookkeeping(()=>{},()=>sameOpen()&&isCurrent());
+   const binding=await work.promise;
+   return sameOpen()&&isCurrent()?binding:null;
+  }finally{work.waiters.delete(waiter);}
+ }
+ async readBinding({forPrompt,isCurrent}){
   if(!isCurrent()||this.unbound||!this.intent?.agentId)return null;
   const bindingFile=managedPath(this.directory,this.sid),stopFile=stopHandoffPath(this.directory,this.sid);
   const initialBinding=(await readJsonCached(bindingFile)).value;

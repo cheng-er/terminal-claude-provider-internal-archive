@@ -14,7 +14,7 @@ test('M5-5a parameter forms pass and bare menus explain alternatives',()=>{
  assert.equal(commands.routeCommand('/model opus',{managed:true}).destination,'settings');assert.equal(commands.routeCommand('/effort high',{managed:true}).destination,'settings');
 });
 test('M5-5a usage resume and fast global notice follow native contract',async()=>{
- assert.deepEqual(commands.APPROVED_BUILTINS,['compact','context','usage']);assert.equal(commands.RESUME_NOTICE,'请从 Paseo 历史对话里打开要继续的对话，发一条消息就会接着聊。');assert.match(commands.forwardNotice('/fast on'),/会改全局设置/);
+ assert.deepEqual(commands.APPROVED_BUILTINS,['compact','context','usage']);assert.equal(commands.RESUME_NOTICE,'请从 Paseo 历史对话里打开要继续的对话，发一条消息就会接着聊。');assert.match(commands.forwardNotice('/fast on'),/会修改全局设置/);
  const menu=await commands.discoverCommands();assert(menu.commands.some(c=>c.name==='usage'));assert(!menu.commands.some(c=>c.name==='cost'));
 });
 test('M5-5a native cache uses cwd TTL dedup background replacement and safe fallback',async t=>{

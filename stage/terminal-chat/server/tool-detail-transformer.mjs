@@ -1,5 +1,89 @@
+import {StringDecoder} from 'node:string_decoder';
+
 const str = value => typeof value === 'string' ? value : undefined;
 const num = value => Number.isFinite(value) ? value : undefined;
+
+function shellStreams(stdout, stderr) {
+  const out = str(stdout), err = str(stderr);
+  if (!err) return out ?? err;
+  if (!out) return err;
+  return out + (out.endsWith('\n') || err.startsWith('\n') ? '' : '\n') + err;
+}
+
+function boundedText(value, limit = 16000) {
+  const bytes = Buffer.byteLength(value);
+  if (bytes <= limit) return value;
+  const prefix = new StringDecoder('utf8').write(Buffer.from(value.slice(0, limit)).subarray(0, limit));
+  return prefix + `\n…（已截断，共 ${(bytes / 1024).toFixed(1)} KB，完整输出请看终端）`;
+}
+
+function patchText(hunks) {
+  if (!Array.isArray(hunks) || !hunks.length) return undefined;
+  const sections = [];
+  for (const hunk of hunks) {
+    if (![hunk?.oldStart,hunk?.oldLines,hunk?.newStart,hunk?.newLines].every(n => Number.isSafeInteger(n) && n >= 0) ||
+        !Array.isArray(hunk.lines) || !hunk.lines.every(line => typeof line === 'string' &&
+          (/^[ +-]/.test(line) || line === '\\ No newline at end of file') && !/[\r\n]/.test(line))) return undefined;
+    const oldCount = hunk.lines.filter(line => line.startsWith(' ') || line.startsWith('-')).length;
+    const newCount = hunk.lines.filter(line => line.startsWith(' ') || line.startsWith('+')).length;
+    if (oldCount !== hunk.oldLines || newCount !== hunk.newLines) return undefined;
+    sections.push(`@@ -${hunk.oldStart},${oldCount} +${hunk.newStart},${newCount} @@\n` + hunk.lines.join('\n'));
+  }
+  return sections.join('\n');
+}
+
+export function projectToolResult(block, record, resultCount) {
+  const body = Array.isArray(block.content) ? block.content.flatMap(item =>
+    item?.type === 'image' ? ['[图片]'] : item?.type === 'text' && typeof item.text === 'string' ? [item.text] : []).join('\n') : str(block.content);
+  const id = block.tool_use_id;
+  const sources = [];
+  if (typeof id === 'string' && id) {
+    for (const owner of [block, record]) {
+      const candidates = [owner, owner.toolUseResult, owner.tool_use_result];
+      const ids = candidates.flatMap(value => [value?.tool_use_id, value?.toolUseId, value?.toolUseID]).filter(key => key !== undefined);
+      if (ids.some(key => key !== id)) continue;
+      if (owner === record && resultCount !== 1 && !ids.length) continue;
+      if (owner === block) sources.push(block);
+      sources.push(...candidates.slice(1).filter(value => value && typeof value === 'object' && !Array.isArray(value)));
+    }
+  }
+  const fields = key => sources.find(value => Object.hasOwn(value,key))?.[key];
+  const streams = body ? undefined : shellStreams(fields('stdout'), fields('stderr'));
+  const text = boundedText(body || streams || '');
+  const output = {};
+  for (const [key, alias] of [['exitCode','exit_code'], ['numFiles'], ['numMatches'], ['code'], ['bytes'], ['durationMs']]) {
+    const value = num(fields(key) ?? (alias && fields(alias)));
+    if (value !== undefined) output[key] = value;
+  }
+  let remaining = 16000;
+  for (const [key, alias] of [['unifiedDiff','diff'], ['result'], ['stdout'], ['codeText']]) {
+    const value = (key === 'stdout' && !body ? streams : str(fields(key) ?? (alias && fields(alias)))) ??
+      (key === 'unifiedDiff' ? patchText(fields('structuredPatch')) : undefined);
+    if (value === undefined) continue;
+    if (remaining === 0) {
+      output.truncated = true;
+      continue;
+    }
+    if (key === 'stdout' && body) continue;
+    output[key] = boundedText(value, remaining);
+    remaining = Math.max(0, remaining - Buffer.byteLength(value));
+  }
+  for (const [key, list] of [['filePaths',fields('filePaths') ?? fields('filenames')], ['results',fields('results')]]) {
+    if (!Array.isArray(list)) continue;
+    output[key] = [];
+    for (const item of list) {
+      const entry = key === 'filePaths' ? str(item) :
+        typeof item?.title === 'string' && typeof item.url === 'string' ? {title:item.title, url:item.url} : undefined;
+      if (entry === undefined) continue;
+      const size = Buffer.byteLength(JSON.stringify(entry)) + 1;
+      if (size > remaining) { output.truncated = true; break; }
+      output[key].push(entry);
+      remaining -= size;
+    }
+  }
+  if (block.is_error) output.message = text || output.stdout || '工具执行失败';
+  return {text, output:Object.keys(output).length ? output : undefined};
+}
 
 function contentText(content) {
   if (!Array.isArray(content)) return str(content);
@@ -11,7 +95,8 @@ export function buildToolDetail(toolName, input, output, content) {
   const name = str(toolName)?.match(/^\w+/)?.[0];
   const filePath = str(input?.file_path);
   const locations = filePath ? [filePath] : [];
-  const text = str(output) ?? str(output?.content) ?? str(output?.stdout) ?? contentText(content);
+  const rendered = contentText(content);
+  const text = str(output) ?? str(output?.content) ?? str(output?.stdout) ?? rendered;
   let detail;
   if (name === 'Read' && filePath) {
     detail = {type: 'read', filePath, content: text, offset: num(input.offset), limit: num(input.limit)};
@@ -20,12 +105,14 @@ export function buildToolDetail(toolName, input, output, content) {
     const unifiedDiff = str(output?.unifiedDiff) ?? str(output?.diff);
     if (name === 'Write') {
       detail = {type: 'write', filePath, content: str(input.content) ?? text};
+    } else if (unifiedDiff) {
+      detail = {type: 'edit', filePath, unifiedDiff};
     } else if (name === 'MultiEdit' && Array.isArray(input.edits)) {
       const edits = input.edits.filter(e => typeof e?.old_string === 'string' && typeof e?.new_string === 'string');
-      detail = {
-        type: 'edit', filePath, unifiedDiff,
-        oldString: edits.map(e => e.old_string).join('\n'), newString: edits.map(e => e.new_string).join('\n'),
-      };
+      detail = edits.length === 1
+        ? {type:'edit', filePath, oldString:edits[0].old_string, newString:edits[0].new_string}
+        : {type:'plain_text', label:filePath, text:text || boundedText(edits.map((e,i) =>
+          `修改 ${i + 1}\n原文：${e.old_string}\n替换为：${e.new_string}`).join('\n\n'))};
     } else {
       detail = {
         type: 'edit', filePath, unifiedDiff,
@@ -33,7 +120,8 @@ export function buildToolDetail(toolName, input, output, content) {
       };
     }
   } else if (['Bash', 'PowerShell'].includes(name) && typeof input?.command === 'string') {
-    detail = {type: 'shell', command: input.command, cwd: str(input.cwd), output: text, exitCode: num(output?.exitCode ?? output?.exit_code)};
+    const shellOutput = str(output) ?? str(output?.content) ?? (rendered || shellStreams(output?.stdout, output?.stderr));
+    detail = {type: 'shell', command: input.command, cwd: str(input.cwd), output: shellOutput ?? text, exitCode: num(output?.exitCode ?? output?.exit_code)};
   } else if (['Grep', 'Glob', 'WebSearch'].includes(name)) {
     const query = str(name === 'WebSearch' ? input?.query : input?.pattern);
     if (query !== undefined) {
@@ -44,6 +132,7 @@ export function buildToolDetail(toolName, input, output, content) {
       detail = {
         type: 'search', query, toolName: name === 'WebSearch' ? 'web_search' : name.toLowerCase(),
         content: text, filePaths, webResults, numFiles: num(output?.numFiles), numMatches: num(output?.numMatches),
+        truncated: output?.truncated === true ? true : undefined,
         mode: ['content', 'files_with_matches', 'count'].includes(input.output_mode) ? input.output_mode : undefined,
       };
       if (typeof input.path === 'string') locations.push(input.path);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import {PLUGIN_GRACE_MS} from '../../stage/terminal-chat/shared/close-budgets.mjs';
 import {noticeUpdate} from '../../stage/terminal-chat/server/notice-transformer.mjs';
 
 const read=file=>fs.readFileSync(new URL('../../stage/terminal-chat/'+file,import.meta.url),'utf8').replaceAll('\r\n','\n');
@@ -34,7 +35,7 @@ function model({open=async()=>({accepted:true}),closeDirect,rejectsOpen=async()=
   return ctx;
  };
  const sandbox={
-  detached:false,directory:null,clearForeground(){},
+  performance,PLUGIN_GRACE_MS,detached:false,directory:null,clearForeground(){},
   makeSession,currentSession:makeSession('terminal-a'),retiredMirror:false,managedTimer:null,nativeCommands:null,fatalExit:false,eof:false,
   enableProcessLog(){},log(){},acpSummary:value=>value,acpFrame:value=>JSON.stringify(value),rejectsOpen,randomUUID:()=> 'fresh',
   watchManaged(){},async pollManaged(){},promptRun(ctx){while(ctx.successor)ctx=ctx.successor;return ctx;},

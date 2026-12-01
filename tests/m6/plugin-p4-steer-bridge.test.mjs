@@ -101,6 +101,7 @@ async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null, hiddenTer
         return {lines};
       }
       sendTerminalInput(terminalId, payload) {
+        if (process.env.STEER_REJECT_IMAGE_WRITE && String(payload.data).includes(root)) throw Error('private transport detail '+root);
         fs.appendFileSync(path.join(root, 'terminal-writes.ndjson'), JSON.stringify({terminalId, data: payload.data, at: Date.now()}) + '\\n');
         const data = String(payload.data ?? '');
         if (data.startsWith('\\x1b[200~') && data.endsWith('\\x1b[201~')) {
@@ -125,6 +126,7 @@ async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null, hiddenTer
     NODE_OPTIONS: '',
     HOME: root,
     USERPROFILE: root,
+    PASEO_HOME: process.env.PASEO_HOME || root,
     STEER_FIXTURE_ROOT: root,
     TERMINAL_CHAT_SDK_DIST: dist,
     TERMINAL_CHAT_RUNTIME: runtimeFile,
@@ -181,6 +183,10 @@ async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null, hiddenTer
   });
 
   const send = row => child.stdin.write(JSON.stringify({jsonrpc: '2.0', ...row}) + '\n');
+  send({id: 'init', method: 'initialize', params: {protocolVersion: 1}});
+  const initialized = await waitFor(() => messages.find(m => m.id === 'init'), 'ACP initialize reply');
+  assert.equal(initialized.result?.protocolVersion, 1);
+  assert.equal(initialized.result.agentCapabilities.loadSession, true);
   const writes = () => fs.readFileSync(writesFile, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
   const setScreen = lines => fs.writeFileSync(screenFile, JSON.stringify(lines));
   const appendTranscript = record => fs.appendFileSync(transcriptPath, JSON.stringify(record) + '\n');
@@ -207,12 +213,16 @@ async function spawnSteerBridge(t, {extraEnv = {}, screenLines = null, hiddenTer
   };
 }
 
-async function openAndStartTurn(b, {promptId = 10, messageId = 'msg-main', turnId = 'acp:msg-main', text = '初始主任务'} = {}) {
+async function loadBoundSession(b) {
   b.send({id: 1, method: 'session/load', params: {sessionId: b.sid, cwd: b.root, mcpServers: directServers(b.run.runtime.url, b.agentId)}});
-  await waitFor(() => b.messages.find(m => m.id === 1), 'session/load reply');
+  const loaded = await waitFor(() => b.messages.find(m => m.id === 1), 'session/load reply');
+  assert.ok(loaded.result);
   await waitFor(() => b.messages.find(m => m.method === '_terminal_chat/permission_bind' && m.params.runId === b.initial.runId), 'permission_bind');
   await waitFor(() => b.messages.find(m => m.method === 'session/update' && m.params?.update?.sessionUpdate === 'available_commands_update'), 'bound');
+}
 
+async function openAndStartTurn(b, {promptId = 10, messageId = 'msg-main', turnId = 'acp:msg-main', text = '初始主任务'} = {}) {
+  await loadBoundSession(b);
   b.send({
     id: promptId,
     method: 'session/prompt',
@@ -607,11 +617,53 @@ test('partially rejected Steer images roll back their manifest and do not remove
   assert.equal(original.paths.length, 1);
   assert.equal(retained.length, 2);
   for (const id of ['existing', 'new-rejected']) {
-    assert.equal((await waitFor(sendSteer(b, turnId, id, {prompt}), id)).accepted, false);
+    const result = await waitFor(sendSteer(b, turnId, id, {prompt}), id);
+    assert.equal(result.accepted, false);
+    assert.match(result.reason, /已接受 0 张图片.*第 2 张.*整条消息未送出/);
+    assert.ok(!result.reason.includes(root) && !result.reason.includes(fixtureImage.data));
     assert.deepEqual(files(), retained);
     await checkSweep();
   }
   assert(!b.readDelivery().entries.some(e => ['existing', 'new-rejected'].includes(e.id)));
+});
+
+test('one image warning reports exact ordinals after normal prompt enqueue', {timeout: 20000}, async t => {
+  const b = await spawnSteerBridge(t);
+  await loadBoundSession(b);
+  const prompt = [];
+  for (let ordinal = 1; ordinal <= 9; ++ordinal) {
+    const image = ordinal === 5 ? rejectedImage : ordinal === 2 ? {...fixtureImage, mimeType:b.root} : fixtureImage;
+    prompt.push({type:'text', text:'图 '+ordinal}, image);
+  }
+  b.send({id:2, method:'session/prompt', params:{sessionId:b.sid, messageId:'mixed-nine', prompt}});
+  const warnings = () => b.messages.filter(m => m.method === '_terminal_chat/notice' && m.params?.id === 'image-rejection-mixed-nine');
+  const warning = await waitFor(() => warnings()[0], 'partial image warning');
+  await waitFor(() => b.writes().some(w => w.data === '\r'), 'partial image paste and enter');
+  assert.equal(warnings().length, 1);
+  assert.equal(warning.params.level, 'warning');
+  assert.match(warning.params.message, /已接受 6 张图片.*第 2 张.*第 5 张.*第 9 张.*其余内容会继续尝试发送.*只补发/);
+  assert.ok(!warning.params.message.includes(b.root) && !warning.params.message.includes(fixtureImage.data));
+  assert.equal(b.readDelivery().entries.filter(e => e.id === 'mixed-nine').length, 1);
+  assert.equal(b.readDelivery().entries.find(e => e.id === 'mixed-nine').attachmentPaths.length, 6);
+  assert.equal(b.writes().length, 2);
+});
+
+test('an uncertain image write keeps the transport path out of its host card and delivery diagnostic', {timeout: 20000}, async t => {
+  const b = await spawnSteerBridge(t, {extraEnv:{STEER_REJECT_IMAGE_WRITE:'1'}});
+  await loadBoundSession(b);
+  b.send({id:2, method:'session/prompt', params:{sessionId:b.sid, messageId:'uncertain', prompt:imagePrompt}});
+  const card = await waitFor(() => b.messages.find(m => m.params?.update?.toolCallId === 'delivery-uncertain' && m.params.update.status === 'failed'), 'unconfirmed image card');
+  assert.match(card.params.update.title, /送达待核实/);
+  assert.match(card.params.update.content[0].content.text, /先核对/);
+  assert.ok(!JSON.stringify(card).includes('private transport detail'));
+  const diagnostic = await waitFor(() => {
+    const file = fs.readdirSync(b.root).find(n => n.startsWith('terminal-chat-bridge-') && n.endsWith('.ndjson'));
+    if (!file) return undefined;
+    const rows = fs.readFileSync(path.join(b.root, file),'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
+    return rows.find(row => row.event === 'delivery-state' && row.id === 'uncertain' && row.state === 'unverified');
+  }, 'unconfirmed image diagnostic');
+  assert.ok(!JSON.stringify(diagnostic).includes('private transport detail'));
+  assert.equal(b.writes().length, 0);
 });
 
 for (const reason of ['ttl', 'turn ended', 'permission', 'transport closed', 'cancelled prompt', 'empty prompt']) {

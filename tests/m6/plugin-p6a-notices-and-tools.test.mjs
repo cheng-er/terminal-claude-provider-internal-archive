@@ -5,7 +5,8 @@ import path from 'node:path';
 import {registerHooks} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {noticeTransformer, noticeUpdate} from '../../stage/terminal-chat/server/notice-transformer.mjs';
-import {buildToolDetail, toolDetailTransformer} from '../../stage/terminal-chat/server/tool-detail-transformer.mjs';
+import {buildToolDetail, projectToolResult, toolDetailTransformer} from '../../stage/terminal-chat/server/tool-detail-transformer.mjs';
+import {missingReplay} from '../../stage/terminal-chat/readiness.mjs';
 import {ApprovalCards} from '../../stage/terminal-chat/server/approval.mjs';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
 
@@ -28,7 +29,7 @@ const cases = [
     {type:'edit', filePath:'demo.mjs', oldString:'before', newString:'after'}],
   ['Write', {file_path:'demo.mjs', content:''}, null, {type:'write', filePath:'demo.mjs', content:''}],
   ['MultiEdit', {file_path:'demo.mjs', edits:[{old_string:'a',new_string:'b'},{old_string:'c',new_string:'d'}]}, null,
-    {type:'edit', filePath:'demo.mjs', oldString:'a\nc', newString:'b\nd'}],
+    {type:'plain_text', label:'demo.mjs', text:'修改 1\n原文：a\n替换为：b\n\n修改 2\n原文：c\n替换为：d'}],
   ['Bash', {command:'echo hello', cwd:'project'}, {stdout:'hello', exit_code:0},
     {type:'shell', command:'echo hello', cwd:'project', output:'hello', exitCode:0}],
   ['Grep', {pattern:'hello', output_mode:'count', path:'project'}, {numMatches:2},
@@ -49,6 +50,38 @@ for (const [name, input, output, detail] of cases) {
     assert.deepEqual(toolDetailTransformer().toolCall(snapshot), {...snapshot, detail, locations:['existing', ...locations]});
   });
 }
+
+for (const [label, blockText, stdout, stderr, exitCode, expected] of [
+  ['successful stderr', '切换到新分支', '', '切换到新分支', 0, '切换到新分支'],
+  ['failed stderr', 'Exit code 128\nfatal: fixture', '', 'fatal: fixture', 128, 'Exit code 128\nfatal: fixture'],
+  ['interleaved streams', 'start\nwarning\nend', 'start\nend', 'warning', 0, 'start\nwarning\nend'],
+  ['stderr metadata only', '', '', 'fatal: fixture', 1, 'fatal: fixture'],
+  ['both streams in metadata only', '', 'start\n', 'warning', 1, 'start\nwarning'],
+]) {
+  test(`U4b shell output preserves ${label} and reopens without repair`, () => {
+    const id='shell', rawInput={command:'fixture',_terminalChatTool:'Bash'};
+    const {text,output} = projectToolResult({tool_use_id:id,content:blockText,is_error:exitCode!==0},
+      {toolUseResult:{stdout,stderr,exitCode}},1);
+    const content=[{type:'content',content:{type:'text',text}}];
+    assert.equal(output.stdout,blockText ? undefined : expected);
+    assert.equal(buildToolDetail('Bash',rawInput,{stdout:''},content).detail.output,expected);
+    const {detail}=toolDetailTransformer().toolCall({input:rawInput,output,content,locations:[]});
+    assert.deepEqual(detail,{type:'shell',command:'fixture',output:expected,exitCode});
+    if(exitCode!==0)assert.equal(output.message,expected);
+    const status=exitCode===0?'completed':'failed';
+    const item={type:'tool_call',callId:id,status,detail,error:exitCode===0?null:output};
+    const update={toolCallId:id,status,rawInput,rawOutput:output,content};
+    assert.deepEqual(missingReplay([update],[item]),[]);
+    assert.equal(missingReplay([update],[{...item,detail:{...detail,output:''}}]).length,1);
+  });
+}
+
+test('U4b zero remaining metadata budget omits subsequent text fields', () => {
+  const unifiedDiff='🦊'.repeat(4000);
+  const {output}=projectToolResult({tool_use_id:'edit',content:'edited'},
+    {toolUseResult:{unifiedDiff,result:'more',stdout:'next',codeText:'ok'}},1);
+  assert.deepEqual(output,{unifiedDiff,truncated:true});
+});
 
 test('approval cards reuse edit and shell details', () => {
   const events = [];

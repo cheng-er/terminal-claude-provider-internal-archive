@@ -2,7 +2,7 @@
 import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
 import {isRegistryDirectory,atomicJson} from '../registration.mjs';
 import {pendingInteraction} from '../interactions.mjs';
-export const fallbackNotice='终端里在等一个审批，但对话这边没接上。可以输入 /restart-terminal 重开（会保留上下文）。';
+export const fallbackNotice='Claude 正在等你审批。请先到终端处理；如果看不到终端，请输入 /restart-terminal 重开后再试。';
 export async function notifyPermission(input,{directory,terminalId,managedRun,managedAgent}){
  if(!isRegistryDirectory(directory)||!/^[a-zA-Z0-9_-]{1,128}$/.test(terminalId??''))return false;
  if(input?.hook_event_name!=='Notification'||input.notification_type!=='permission_prompt')return false;

@@ -1,9 +1,9 @@
 // ACP terminal chat: durable delivery and read-only transcript projection.
 import fs from 'node:fs';
 import path from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {TranscriptReader,SubagentReader,subagentDirectory,ChangeHub} from './plugin/server/reader.mjs';
-import {Normalizer} from './plugin/server/parser.mjs';
+import {Normalizer,collectLocalCommandOutputs} from './plugin/server/parser.mjs';
 import {ReadinessBarrier} from './readiness.mjs';
 import {EventEmitter} from 'node:events';
 import {StringDecoder} from 'node:string_decoder';
@@ -28,7 +28,8 @@ import {inflightMcpReceipts,MCP_UPSTREAM_TIMEOUT,missingRecoveryNotice,pauseCont
 import {InteractionBridge,pendingInteraction} from './interactions.mjs';
 import {fallbackNotice} from './hook/notify.mjs';
 import {discoverCommands,routeCommand,handleSettingsCommand,commandNotice,forwardNotice,NativeCommands} from './commands.mjs';
-import {LocalOutputChoices} from './local-command.mjs';
+import {LocalOutputChoices,queueLocalOutput} from './local-command.mjs';
+import {projectToolResult} from './server/tool-detail-transformer.mjs';
 import {legacyOperationBlocks} from './managed-run.mjs';
 
 import {saveImages,rollbackImages,MAX_IMAGES,MAX_IMAGE_BYTES} from './attachments.mjs';
@@ -215,11 +216,13 @@ const result=(ctx,id,value)=>send(ctx,{jsonrpc:'2.0',id,result:value});
 const lifecycleGeneration=process.env.TERMINAL_CHAT_LIFECYCLE_GENERATION??randomUUID();let lifecycleSequence=0;
 const permissionKey=({requestId,questionIndex})=>requestId+':'+questionIndex;
 const permissionNotice=(ctx,method,params)=>send(ctx,{jsonrpc:'2.0',method,params});
-function closePermissionRun(ctx){
- for(const entry of ctx.permissionReplies.values()){
-  permissionNotice(ctx,'_terminal_chat/permission_resolved',entry.binding);
-  entry.resolve({outcome:{outcome:'cancelled'}});
+function closePermissionRun(ctx,successor){
+ for(const [key,binding] of ctx.publishedPermissions){
+  if(successor&&binding.runId===ctx.runId&&!ctx.permissionReplies.has(key))successor.publishedPermissions.set(key,binding);
+  else permissionNotice(ctx,'_terminal_chat/permission_resolved',binding);
  }
+ ctx.publishedPermissions.clear();
+ for(const entry of ctx.permissionReplies.values())entry.resolve({outcome:{outcome:'cancelled'}});
  ctx.permissionReplies.clear();
 }
 function requestPermission(ctx,params,sid,cardRun){
@@ -227,7 +230,9 @@ function requestPermission(ctx,params,sid,cardRun){
  const binding={sessionId:sid,runId:cardRun,requestId:_meta['terminal-chat/request-id'],questionIndex:_meta['terminal-chat/question-index']};
  if(sid!==ctx.sessionId||cardRun!==ctx.runId||transportClosed)return Promise.resolve({outcome:{outcome:'cancelled'}});
  return new Promise(resolve=>{
-  ctx.permissionReplies.set(permissionKey(binding),{binding,resolve});
+  const key=permissionKey(binding);
+  ctx.publishedPermissions.set(key,binding);
+  ctx.permissionReplies.set(key,{binding,resolve});
   permissionNotice(ctx,'_terminal_chat/permission_requested',{...binding,toolCall,options});
  });
 }
@@ -277,14 +282,22 @@ function replayBefore(ctx,at){
  while(ctx.replayPending.length&&ctx.replayPending[0].createdAt<=t){const entry=ctx.replayPending.shift();replayCompletionsBefore(ctx,entry.createdAt);replayDelivery(ctx,entry);}
  replayCompletionsBefore(ctx,t);
 }
+function imageDeliveryCard(queue,update){
+ const entry=update.status==='failed'&&update.rawInput?.messageId&&queue?.findEntry(update.rawInput.messageId);
+ if(entry?.state!=='unverified')return update;
+ const image=entry.image??entry.body?.split('\n').at(-1)?.startsWith('（附图：'+path.join(directory,'attachments')+path.sep);
+ if(!image)return update;
+ const message='图片消息送达待核实。请先核对对话记录和终端，再决定是否补发。';
+ return {...update,title:'图片消息送达待核实',content:[{type:'content',content:{type:'text',text:message}}]};
+}
 const deliveryUpdate=(ctx,u)=>{if(!ctx.replayingCards&&!u.rawInput?.compaction&&!u.rawInput?.reconciled&&!u.rawInput?.claudeQueued&&u.sessionUpdate==='tool_call_update'&&!ctx.activity?.active?.entries.includes(u.rawInput?.messageId)&&!ctx.activity?.pending(u.rawInput?.messageId)&&!ctx.activity?.transferredId(u.rawInput?.messageId)&&!ctx.activity?.releasedId(u.rawInput?.messageId))return;forward(ctx,u);ctx.activity?.checkDelivery();};
 const text=(ctx,messageId,value,user=false)=>update(ctx,{sessionUpdate:user?'user_message_chunk':'agent_message_chunk',messageId,content:{type:'text',text:value}});
-function publish(ctx){
+function publish(ctx,localBatch){
  const delta=ctx.normalizer.delta(ctx.version);ctx.version=delta.version;
  for(const row of delta.rows){
   if(ctx.replaying)replayBefore(ctx,row.at);
-  if(row.localOutput){if(!ctx.localOutputSent.has(row.id)){if(localOutputChoices?.read(row.id))showLocalOutput(ctx,row);else{const pending=ctx.localOutputs.get(row.id);if(pending&&Date.now()-pending.at>=1500)flushLocalOutputs(ctx);if(!ctx.localOutputSent.has(row.id)){const timer=pending?.timer??setTimeout(()=>flushLocalOutputs(ctx),1500);ctx.localOutputs.set(row.id,{row,at:pending?.at??Date.now(),timer});flushLocalOutputs(ctx);}}}continue;}
-  flushLocalOutputs(ctx,{force:true});
+  if(row.localOutput){queueLocalOutput(ctx,localBatch?.get(row.commandId)??row,localOutputChoices,showLocalOutput,flushLocalOutputs);continue;}
+  if(row.kind==='user'||row.kind==='compaction'||row.kind==='divider')flushLocalOutputs(ctx,{force:true});
   if(row.kind==='compaction'){
    const entry=ctx.delivery?.findEntry(ctx.delivery?.state.recordMap[row.commandId])??ctx.delivery?.allEntries().find(e=>e.compactionRecordId===row.id.replace(/^compact:/,''));
    if(entry&&ctx.replaying)replayDelivery(ctx,entry);
@@ -303,12 +316,12 @@ function publish(ctx){
   }
   else if(row.kind==='tool'){
    const known=ctx.sentTools.has(row.toolId);ctx.sentTools.add(row.toolId);
-   const unknown=row.state==='unknown';
+   const unknown=row.state==='unknown',result=ctx.outputs.get(row.toolId);
    const toolUpdate={sessionUpdate:known?'tool_call_update':'tool_call',toolCallId:row.toolId,
     title:row.description+(unknown?'（状态未知）':'')+(ctx.interactionCompletions.has(row.toolId)?' · '+ctx.interactionCompletions.get(row.toolId).title:''),kind:ctx.interactionCompletions.get(row.toolId)?.kind??({Bash:'execute',PowerShell:'execute',Read:'read',Edit:'edit',Write:'edit',Grep:'search',Glob:'search'})[row.name]??'other',
     status:({running:'in_progress',complete:'completed',failed:'failed',unknown:'failed'})[row.state],
-    rawOutput:unknown?{message:'状态未知：没有收到工具结束记录'}:row.state==='failed'?{message:ctx.outputs.get(row.toolId)??'工具执行失败'}:undefined,
-    rawInput:{...ctx.inputs.get(row.toolId),_terminalChatTool:row.name},content:[...(ctx.interactionCompletions.get(row.toolId)?.content??[]),...(ctx.exitPlans.has(row.toolId)?[{type:'content',content:{type:'text',text:ctx.exitPlans.get(row.toolId)}}]:unknown?[{type:'content',content:{type:'text',text:'状态未知：没有收到工具结束记录'}}]:row.notificationText?[{type:'content',content:{type:'text',text:row.notificationText}}]:ctx.outputs.has(row.toolId)?[{type:'content',content:{type:'text',text:ctx.outputs.get(row.toolId)}}]:[]),...(row.subagentText?[{type:'content',content:{type:'text',text:row.subagentText}}]:[])]};
+    rawOutput:unknown?{message:'状态未知：没有收到工具结束记录'}:row.state==='failed'?{...result?.output,message:result?.output?.message||result?.text||'工具执行失败'}:result?.output,
+    rawInput:{...ctx.inputs.get(row.toolId),_terminalChatTool:row.name},content:[...(ctx.interactionCompletions.get(row.toolId)?.content??[]),...(ctx.exitPlans.has(row.toolId)?[{type:'content',content:{type:'text',text:ctx.exitPlans.get(row.toolId)}}]:unknown?[{type:'content',content:{type:'text',text:'状态未知：没有收到工具结束记录'}}]:row.notificationText?[{type:'content',content:{type:'text',text:row.notificationText}}]:result?[{type:'content',content:{type:'text',text:result.text}}]:[]),...(row.subagentText?[{type:'content',content:{type:'text',text:row.subagentText}}]:[])]};
    update(ctx,toolUpdate);
    if(ctx.replaying&&ctx.interactionCompletions.has(row.toolId)&&!ctx.replayProjectedInteractions.has(row.toolId)){ctx.replayProjectedInteractions.add(row.toolId);if(!['complete','failed'].includes(row.state))update(ctx.interactionCompletions.get(row.toolId));}
   }
@@ -320,21 +333,16 @@ function accept(ctx,record){
  ctx.delivery?.observeCompaction(record);
  if(!ctx.readOnlyProjection)ctx.activity?.record(record,{replay:ctx.replaying});
  if(ctx.replaying&&(!ctx.activity||ctx.readOnlyProjection)&&ctx.replayActivity&&record.type!=='queue-operation')ctx.replayActivity.replayRecord(record);
- if(!ctx.readOnlyProjection)ctx.streaming?.transcript(record);
- for(const u of ctx.reader.extras.observe(record)){if(u.sessionUpdate==='session_info_update')ctx.pendingTitle=u.title;if(u.sessionUpdate==='tool_call'){if(ctx.sentTools.has(u.toolCallId))continue;ctx.sentTools.add(u.toolCallId);ctx.exitPlans.set(u.toolCallId,u.rawInput.plan);}update(ctx,u);}
+ if(!ctx.readOnlyProjection)ctx.streaming?.reconcileTranscript(record);
+ for(const u of ctx.reader.extras.observe(record,{onConflict:detail=>log('thinking-snapshot-conflict',detail)})){if(u.sessionUpdate==='session_info_update')ctx.pendingTitle=u.title;if(u.sessionUpdate==='tool_call'){if(ctx.sentTools.has(u.toolCallId))continue;ctx.sentTools.add(u.toolCallId);ctx.exitPlans.set(u.toolCallId,u.rawInput.plan);}update(ctx,u);}
  if(record.type==='assistant')ctx.messageIds.set(record.uuid??record.id,record.message?.id??record.uuid??record.id);
  const blocks=Array.isArray(record.message?.content)?record.message.content:[];
  const unsupported=blocks.filter(b=>!['text','thinking','tool_use','tool_result','image'].includes(b.type)).length;
  if(unsupported)log.count('unsupported-blocks','blocks',{count:unsupported});
+ const resultCount=blocks.filter(block=>block.type==='tool_result').length;
  for(const b of blocks){
   if(b.type==='tool_use')ctx.inputs.set(b.id,b.input);
-  if(b.type==='tool_result'){
-   const raw=typeof b.content==='string'?b.content:Array.isArray(b.content)?b.content.flatMap(c=>c.type==='text'?[c.text??'']:c.type==='image'?['[图片]']:[]).join('\n'):'';
-   const buf=Buffer.from(raw);
-   const output=buf.length<=16000?raw:new StringDecoder('utf8').write(buf.subarray(0,16000))+
-    `\n…（已截断，共 ${(buf.length / 1024).toFixed(1)} KB，完整输出请看终端）`;
-   ctx.outputs.set(b.tool_use_id,output);
-  }
+  if(b.type==='tool_result'&&typeof b.tool_use_id==='string')ctx.outputs.set(b.tool_use_id,projectToolResult(b,record,resultCount));
  }
  const before=ctx.normalizer.version;ctx.normalizer.accept(record);
  if(ctx.normalizer.version===before)log.count('skipped-record',record.type,{type:record.type});
@@ -353,12 +361,18 @@ const makeEmptyDirCache=(dir,stat,nowMs)=>({
 async function refresh(ctx,{readOnly=false}={}){
  if(ctx.retired||!ctx.terminalId||!directory||!ctx.regFile)return false;
  try{
-  if(!readOnly)ctx.streaming?.poll();
   if(!/^[a-zA-Z0-9_-]{1,128}$/.test(ctx.terminalId))throw Error('终端绑定无效');
   const reg=JSON.parse(await fs.promises.readFile(ctx.regFile,'utf8'));
   if(ctx.retired)return false;
   if(reg.v!==1||reg.terminalId!==ctx.terminalId||!reg.sessionId||!path.isAbsolute(reg.transcriptPath)||reg.managedAgentId!==ctx.managed.intent?.agentId||reg.managedSessionId!==ctx.managed.sid)throw Error('登记文件无效或工作区身份不符');
   if(readOnly&&(reg.runId!==ctx.runId||reg.managedAgentId!==ctx.managed.intent.agentId||reg.managedSessionId!==ctx.managed.sid))throw Error('终端历史登记身份不符');
+  const stream=!readOnly&&reg.runId===ctx.runId&&ctx.streaming;
+  if(stream){
+   stream.sessionId=ctx.reader.current?.sessionId??reg.sessionId;
+   if(stream.sessionId!==reg.sessionId)stream.switchCursor??={identity:stream.identity,offset:stream.offset};
+   else stream.switchCursor=null;
+   stream.poll();
+  }
   ctx.delivery?.observeInputRegistration?.(reg);
   if(!readOnly)await ctx.interactions?.poll();
   if(ctx.retired)return false;
@@ -373,10 +387,11 @@ async function refresh(ctx,{readOnly=false}={}){
      if(!/^[a-f0-9-]+\.json$/i.test(name))continue;
      const n=JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
      if(ctx.notificationSeen.has(n.id))continue;
-     ctx.notificationSeen.add(n.id);
      if(n.terminalId===ctx.terminalId&&n.runId===ctx.runId&&n.sessionId===reg.sessionId&&!pendingInteraction(directory,ctx.runId)){
-      notice(ctx,'warning',fallbackNotice,undefined,'fallback-permission-'+n.id);
+      await displayNotice(ctx,'fallback-permission-'+n.id,'warning',fallbackNotice);
+      if(ctx.retired)return false;
      }
+     ctx.notificationSeen.add(n.id);
      fs.unlinkSync(path.join(dir,name));
     }
     while(ctx.notificationSeen.size>2000)ctx.notificationSeen.delete(ctx.notificationSeen.values().next().value);
@@ -405,17 +420,34 @@ async function refresh(ctx,{readOnly=false}={}){
    // Buffer history before parent declarations, as native sidechain replay does.
    // Completed parent cards can leave the ordinary window later in this pass.
    if(!polled.rotated||!switching)acceptChildren();
-   for(let i=0;i<polled.records.length;i++){
-    if(polled.rotated&&switching&&i===polled.previousCount){boundary();acceptChildren();}
-    accept(ctx,polled.records[i]);publish(ctx);
-   }
-   if(polled.rotated&&switching&&polled.records.length===polled.previousCount)boundary();
+   const publishBatch=records=>{
+    if(!records.length)return;
+    const seen=new Set();
+    const localBatch=collectLocalCommandOutputs(records.filter(record=>{
+     const id=record.uuid??record.id;
+     if(!id||record.isSidechain||ctx.normalizer.seen.has('record:'+id)||seen.has(id))return false;
+     seen.add(id);return true;
+    }),ctx.normalizer.local);
+    for(const record of records){accept(ctx,record);publish(ctx,localBatch);}
+   };
+   if(polled.rotated&&switching){
+    publishBatch(polled.records.slice(0,polled.previousCount));
+    flushLocalOutputs(ctx,{force:true});boundary();ctx.normalizer.local=null;
+    if(stream&&stream.sessionId!==session.sessionId){
+     if(stream.switchCursor)Object.assign(stream,stream.switchCursor);
+     stream.sessionId=session.sessionId;
+     stream.poll();
+     if(session.sessionId===reg.sessionId)stream.switchCursor=null;
+    }
+    acceptChildren();
+    publishBatch(polled.records.slice(polled.previousCount));
+   }else publishBatch(polled.records);
    acceptChildren();
    ctx.publishedCursor=projectionCursor(ctx);
    for(const w of children.warnings)log('warning',{warning:w});
    for(const w of polled.warnings)log.count('warning',String(w).replace(/\d+/g,'#'),{warning:w});
   }
-  publish(ctx);flushLocalOutputs(ctx,{force:ctx.replaying});if(!readOnly){flushTools(ctx);flushTitle(ctx);ctx.streaming?.drainLifecycle();}
+  publish(ctx);flushLocalOutputs(ctx,{force:ctx.replaying||reg.ended});if(!readOnly){flushTools(ctx);flushTitle(ctx);ctx.streaming?.drainLifecycle();}
   if(reg.ended&&!isSessionSwitchEnd(reg.endReason)&&!ctx.registration?.ended){ctx.normalizer.endUnresolved();publish(ctx);if(ctx.activity)ctx.activity.terminalEnded(await managedExit(directory,ctx.terminalId,ctx.runId));}
   ctx.registration=reg;ctx.warning=null;
   if(!readOnly)ctx.hub?.watch([directory,path.dirname(ctx.regFile),path.dirname(reg.transcriptPath),subagentDirectory(reg.transcriptPath),path.join(directory,'streams'),...(ctx.runId?[path.join(directory,'interactions',ctx.runId)]:[])]);
@@ -516,7 +548,7 @@ async function bind(ctx,sid){
  const continuous=!!(valid&&ctx.projectedSid===sid&&owner?.sid===sid&&owner.agentId===ctx.managed.intent.agentId&&cursor&&sessions.some(item=>item.sessionId===cursor.sessionId&&item.transcriptPath===cursor.path));
  const preserve=continuous&&owner.terminalId===ctx.terminalId&&owner.runId===ctx.runId&&ctx.reader.current;
  if(!preserve)ctx.interactionCompletions.clear();
- ctx.interactions?.close();ctx.interactions=null;closePermissionRun(ctx);
+ if(ctx.interactions){ctx.interactions.close();ctx.interactions=null;closePermissionRun(ctx);}
  for(const item of ctx.deferredTools.values())emitUpdate(ctx,item);
  ctx.deferredTools.clear();ctx.streaming=null;ctx.replaying=false;ctx.replayingCards=false;ctx.replaySeen=new Set();ctx.replayPending=[];ctx.replayInteractionUpdates=[];ctx.replayProjectedInteractions.clear();
  if(typeof finishForeground==='function')finishForeground(ctx);
@@ -546,7 +578,13 @@ async function bind(ctx,sid){
   if(formal)send(ctx,{jsonrpc:'2.0',method:'_terminal_chat/turn',params:{...event,generation:lifecycleGeneration,sequence:++lifecycleSequence}});
  },result:activeCallback(ctx,(id,stopReason)=>result(ctx,id,{stopReason})),fail:activeCallback(ctx,(id,error)=>send(ctx,{jsonrpc:'2.0',id,error:{code:-32001,message:'本轮失败',data:{type:error.type}}})),emit:guardedUpdate,log});
  ctx.activity.trackRecoveredDelivery();
- ctx.streaming=new Streaming({directory,terminalId:ctx.terminalId,runId:ctx.runId,emit:guardedUpdate,activity:ctx.activity,log});ctx.streaming.poll({replay:true});
+ const conflictTurns=new Set();
+ ctx.streaming=new Streaming({directory,terminalId:ctx.terminalId,runId:ctx.runId,sessionId:nextReg.sessionId,emit:guardedUpdate,activity:ctx.activity,log,onConflict:({runId,sessionId,turnId})=>{
+  const id=JSON.stringify([runId,sessionId,turnId]);
+  if(ctx.retired||conflictTurns.has(id))return;
+  conflictTurns.add(id);
+  notice(ctx,'warning','本轮实时回复可能不完整，请重新打开对话查看完整内容。',undefined,'stream-conflict-'+id);
+ }});ctx.streaming.poll({replay:true});
  const loadHandoff=ctx.projectedOwner?.sid===sid&&ctx.projectedOwner.agentId===ctx.managed.intent.agentId&&ctx.projectedOwner.terminalId===ctx.terminalId&&ctx.projectedOwner.runId===ctx.runId;
  if(loadHandoff){for(const id of ctx.loadSeen)ctx.replaySeen.add(id);for(const id of ctx.projectedCards.get(projectionKey(ctx))??[])ctx.replaySeen.add(id);}else ctx.loadTextSeen.clear();
  if(loadHandoff&&ctx.replayActivity?.recoveryRecord&&formal)ctx.activity.recoveryRecord=ctx.replayActivity.recoveryRecord;
@@ -594,36 +632,26 @@ async function connectRun(ctx,sid){
  });
  if(ctx.retired)return false;
  const cardRun=ctx.runId;
- permissionNotice(ctx,'_terminal_chat/permission_bind',{sessionId:sid,runId:cardRun});
- ctx.interactions=new InteractionBridge({directory,terminalId:ctx.terminalId,runId:ctx.runId,sessionId:sid,requestPermission:params=>currentRun()?requestPermission(ctx,params,sid,cardRun):Promise.resolve({outcome:{outcome:'cancelled'}}),withdrawPermission:async row=>{
+ const resolvePublished=row=>{
   if(!currentRun())return;
   const binding={sessionId:sid,runId:cardRun,requestId:row.id,questionIndex:row.questionIndex};
-  const key=permissionKey(binding),pending=ctx.permissionReplies.get(key);
-  if(!pending||pending.binding.sessionId!==sid||pending.binding.runId!==cardRun)return;
+  const key=permissionKey(binding);
+  if(!ctx.publishedPermissions.delete(key))return;
+  const pending=ctx.permissionReplies.get(key);
   ctx.permissionReplies.delete(key);
   permissionNotice(ctx,'_terminal_chat/permission_resolved',binding);
-  pending.resolve({outcome:{outcome:'cancelled'}});
- },emit:(u,meta)=>{if(!currentRun())return;if(meta?.completion&&u.sessionUpdate==='tool_call_update')ctx.interactionCompletions.set(u.toolCallId,u);if(ctx.replaying&&meta?.completion)ctx.replayInteractionUpdates.push({update:u,at:meta?.at??-Infinity});else update(ctx,u);},log});
- const commandCwd=registration.cwd;
+  pending?.resolve({outcome:{outcome:'cancelled'}});
+ };
+ permissionNotice(ctx,'_terminal_chat/permission_bind',{sessionId:sid,runId:cardRun,confirmResolution:true});
+ ctx.publishedPermissions.clear();
+ ctx.interactions=new InteractionBridge({directory,terminalId:ctx.terminalId,runId:ctx.runId,sessionId:sid,
+  requestPermission:params=>currentRun()?requestPermission(ctx,params,sid,cardRun):Promise.resolve({outcome:{outcome:'cancelled'}}),
+  withdrawPermission:resolvePublished,onDecisionState:(previous,state)=>{
+   if(state==='consumed'||state==='withdrawn')resolvePublished(previous);
+  },emit:(u,meta)=>{if(!currentRun())return;if(meta?.completion&&u.sessionUpdate==='tool_call_update')ctx.interactionCompletions.set(u.toolCallId,u);if(ctx.replaying&&meta?.completion)ctx.replayInteractionUpdates.push({update:u,at:meta?.at??-Infinity});else update(ctx,u);},log});
  const hidden=registration.terminalVisible!==true&&owner.runtime.hiddenTerminal!==false;
- let fallbackCommands;
- try{
-  fallbackCommands=await discoverCommands({homeDir:os.homedir(),cwd:commandCwd,managed:hidden});
- }catch(error){
-  if(typeof log==='function')log('commands-discover-warning',{error:String(error)});
-  fallbackCommands=await discoverCommands({managed:hidden});
- }
+ await startCommandMenu(ctx,registration.cwd,hidden);
  if(ctx.retired)return false;
- const commandErrors=fallbackCommands.errors;
- if(commandErrors?.length){
-  if(typeof log==='function')log('commands-discover-warning',{errors:commandErrors});
-  if(typeof notice==='function'){
-   const sample=commandErrors.slice(0,3).map(({file,name,code,message})=>file.split(/[\\/]/).at(-1)+' ('+(code===name?message:code)+')');
-   const more=commandErrors.length>sample.length?'，另有 '+(commandErrors.length-sample.length)+' 项':'';
-   notice(ctx,'warning','已跳过自定义命令文件或目录：'+sample.join('、')+more);
-  }
- }
- ctx.commands=nativeCommands&&commandCwd?nativeCommands.open(commandCwd,{fresh:ctx.freshCommands,fallback:fallbackCommands,onUpdate:(u,next)=>{if(!ctx.retired&&ctx.sessionId===sid&&!transportClosed){ctx.commands=next;update(ctx,u);}}}):fallbackCommands;ctx.freshCommands=false;
  const agentId=ctx.managed.intent.agentId;
  ctx.boundAgentId=agentId;
  if(agentId){ctx.titleSync=new TitleSync({directory,agentId,log});await ctx.titleSync.ready;}
@@ -656,7 +684,12 @@ async function connectRun(ctx,sid){
   })();
   try{return await connecting;}finally{connecting=undefined;}
  }
- ctx.delivery=new DeliveryQueue({directory,terminalId:ctx.terminalId,runId:ctx.runId,managed:hidden,log,emit:activeCallback(ctx,value=>deliveryUpdate(ctx,value)),
+ const deliveryLog=(event,detail)=>{
+  const entry=detail.id?ctx.delivery?.findEntry(detail.id):detail.error&&ctx.delivery?.state.entries.find(row=>['queued','writing','verifying'].includes(row.state));
+  if(entry?.image&&(event==='delivery-unverified'||detail.reason||detail.error)){log(event,{id:entry.id,state:entry.state});return;}
+  log(event,detail);
+ };
+ ctx.delivery=new DeliveryQueue({directory,terminalId:ctx.terminalId,runId:ctx.runId,managed:hidden,log:deliveryLog,emit:activeCallback(ctx,value=>deliveryUpdate(ctx,imageDeliveryCard(ctx.delivery,value))),
   echo:()=>{if(!currentRun())throw Error('STALE_SESSION');return inputBinding.client.captureTerminal(boundTerminalId,{stripAnsi:true});},
   watchWriteConnection:()=>{const binding=inputBinding;return ()=>connectionLost(binding);},
   inputInvalidated:()=>{
@@ -712,13 +745,45 @@ async function connectRun(ctx,sid){
  return true;
 }
 
+async function startCommandMenu(ctx,cwd,hidden){
+ const generation=ctx.managed.intent.activateRequest,key=JSON.stringify([ctx.sessionId,generation,cwd,hidden]);
+ const previous=ctx.commandMenu;
+ if(previous?.key===key&&(previous.runId===undefined||previous.runId===ctx.runId)){
+  previous.runId=ctx.runId;
+  return previous.base;
+ }
+ const menu={key,runId:ctx.runId,base:discoverCommands({managed:hidden})};
+ ctx.commandMenu=menu;
+ const current=()=>!ctx.retired&&ctx.commandMenu===menu&&(menu.runId===undefined||ctx.runId===menu.runId)&&ctx.managed.intent.activateRequest===generation&&!transportClosed;
+ const base=await menu.base;
+ if(!current())return;
+ ctx.commands=base;
+ update(ctx,base.update);
+ const fresh=ctx.freshCommands;
+ ctx.freshCommands=false;
+ const publish=(u,next)=>{if(current()){ctx.commands=next;update(ctx,u);}};
+ ctx.commandDiscovery=(async()=>{
+  if(!cwd)return;
+  let fallback=base;
+  try{fallback=await discoverCommands({homeDir:os.homedir(),cwd,managed:hidden});}
+  catch(error){if(current())log('commands-discover-warning',{code:error.code??'SCAN_FAILED'});}
+  if(!current())return;
+  const count=fallback.errors?.length;
+  if(count){
+   log('commands-discover-warning',{count});
+   notice(ctx,'warning','已跳过 '+count+' 项自定义命令，请检查用户或项目的 .claude/commands 目录。',undefined,'commands-skipped-'+createHash('sha256').update(JSON.stringify([ctx.sessionId,generation,cwd])).digest('hex'));
+  }
+  const next=nativeCommands?nativeCommands.open(cwd,{fresh,fallback,onUpdate:publish}):fallback;
+  publish(next.update,next);
+ })().catch(error=>{if(current())log('commands-discover-warning',{code:error.code??'MENU_FAILED'});});
+}
 const managedRuntime=process.env.TERMINAL_CHAT_RUNTIME;
 const makeManaged=()=>directory&&managedRuntime?new ManagedBridge({directory,runtimeFile:managedRuntime,log,directMcp:process.argv.includes(directFlag)}):null;
 function makeSession(sessionId,managed=makeManaged()){
  const ctx={
   sessionId,managed,retired:false,bound:false,managedPolling:false,managedOpening:false,freshCommands:false,
   sessionWork:Promise.resolve(),requests:{pending:null},
-  nativeTextPromptId:null,permissionReplies:new Map(),deferredTools:new Map(),
+  nativeTextPromptId:null,permissionReplies:new Map(),publishedPermissions:new Map(),deferredTools:new Map(),
   childReader:new SubagentReader(),normalizer:new Normalizer(),version:0,readerTasks:new Map(),
   localOutputs:new Map(),localOutputSent:new Set(),sentTools:new Set(),outputs:new Map(),inputs:new Map(),messageIds:new Map(),exitPlans:new Map(),
   clearPending:false,projectedSid:null,projectedOwner:null,projectedCards:new Map(),loadSeen:new Set(),loadTextSeen:new Set(),
@@ -731,10 +796,12 @@ function makeSession(sessionId,managed=makeManaged()){
  return ctx;
 }
 let currentSession=makeSession(),managedTimer;
-function switchSession(ctx,next){
+function switchSession(ctx,next,replacementRun){
  for(const item of ctx.deferredTools.values())emitUpdate(ctx,item);
- closePermissionRun(ctx);
+ closePermissionRun(ctx,replacementRun&&replacementRun!==ctx.runId?next:null);
  ctx.retired=true;
+ ctx.bindingWatcher?.close();
+ ctx.bindingChanged?.resolve();
  if(typeof finishForeground==='function')finishForeground(ctx);
  ctx.interactions?.close();
  for(const item of ctx.localOutputs.values())clearTimeout(item.timer);
@@ -758,7 +825,7 @@ function selectRun(ctx,binding){
   next.nativeTextPromptId=ctx.nativeTextPromptId;
   next.requests=ctx.requests;
   ctx.successor=next;
-  ctx=switchSession(ctx,next);
+  ctx=switchSession(ctx,next,runId);
   for(const record of ctx.requests.held?.values()??[])if(record.owner.retired)record.retire();
  }
  ctx.terminalId=terminalId;ctx.runId=runId;ctx.regFile=registrationPath(directory,terminalId,runId);ctx.boundOptions=effectiveOptions;
@@ -786,7 +853,7 @@ function announceMcpWait(ctx,action,row){
  const id='mcp-wait-'+action+'-'+row.attemptId;
  if(ctx.mcpWaitNotices.has(id))return;
  ctx.mcpWaitNotices.add(id);
- notice(ctx,'info',action==='停止'?'工具仍在运行，本轮正在停止。请等待结果，避免重复调用。':'工具仍在运行，终端需等待结果后才能重开。请稍候。',undefined,id);
+ notice(ctx,'info',action==='停止'?'工具还在运行，本轮正在停止。请先等工具返回结果。':'工具还在运行，请等结果返回后再重开终端。',undefined,id);
 }
 async function showMcpTimeouts(ctx,{replay=false}={}){
  if(ctx.retired)return;
@@ -805,7 +872,7 @@ async function showMcpTimeouts(ctx,{replay=false}={}){
  for(const row of rows){
   if(ctx.retired)return;
   if(row.agentId!==owner.intent.agentId||row.channel!=='mcp'||row.phase!=='unknown'||row.errorCode!==MCP_UPSTREAM_TIMEOUT||ctx.mcpTimeoutNotices.has(row.attemptId))continue;
-  await displayNotice(ctx,'paseo-mcp-timeout-'+row.attemptId,'warning','工具等待超时，结果待确认。请到 Paseo 核对结果后再决定是否重试。');
+  await displayNotice(ctx,'paseo-mcp-timeout-'+row.attemptId,'warning','工具等待超时，结果待确认。请先核对工具结果，再决定是否重试。');
   if(ctx.retired)return;ctx.mcpTimeoutNotices.add(row.attemptId);
  }
 }
@@ -835,7 +902,7 @@ async function replayLoadHistory(ctx,binding){
  const view=makeSession(ctx.sessionId,{sid,intent:{agentId}});
  Object.defineProperty(view,'retired',{get:()=>ctx.retired});
  Object.assign(view,{terminalId,runId,regFile:candidate,boundOptions:effectiveOptions,projectionOutput:[],readOnlyProjection:true,replaying:true,replayingCards:true});
- view.delivery={state:ledger,allEntries:()=>entries,findEntry:byId,displayRecord(){},observeCompaction(){},observeInputRegistration(){},replayEntry(e){text(view,e.id,e.display,true);text(view,'flush-delivery-'+e.id,'');if(e.cardSnapshot)update(view,e.cardSnapshot);}};
+ view.delivery={state:ledger,allEntries:()=>entries,findEntry:byId,displayRecord(){},observeCompaction(){},observeInputRegistration(){},replayEntry(e){text(view,e.id,e.display,true);text(view,'flush-delivery-'+e.id,'');if(e.cardSnapshot)update(view,imageDeliveryCard(view.delivery,e.cardSnapshot));}};
  const key=projectionKey(view);
  view.replaySeen=new Set(ctx.projectedCards.get(key)??[]);
  view.replayPending=entries.filter(e=>!recorded(view,e)).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
@@ -882,6 +949,13 @@ function runSessionWork(ctx,work){
  return task;
 }
 async function pollManaged(ctx){
+ const owner=ctx.managed;
+ if(!owner)return;
+ if(owner.pollTask)return owner.pollTask;
+ owner.pollTask=pollManagedOnce(ctx);
+ try{return await owner.pollTask;}finally{owner.pollTask=null;}
+}
+async function pollManagedOnce(ctx){
  if(transportClosed||ctx.retired||!ctx.managed?.sid||ctx.managed.unbound||!ctx.managed.intent?.agentId||ctx.managedPolling||ctx.managedOpening)return;
  ctx.managedPolling=true;
  const owner=ctx.managed;
@@ -891,6 +965,9 @@ async function pollManaged(ctx){
   if(!isCurrent())return;
   const b=await owner.binding({isCurrent});
   if(!isCurrent()||!b)return;
+  if(b.state==='starting'&&b.terminalVisible!==true&&owner.runtime.hiddenTerminal!==false&&b.agentId===owner.intent.agentId&&b.acpSessionId===owner.sid&&validRegistrationId(b.runId)&&validRegistrationId(b.terminalId)){
+   void probeDirectoryTrust(ctx,b);
+  }
   const event=managedNoticeEvent(b);
   if(event&&!commandOwnsNotice(event,currentPrompt,transportClosed)){
    const displayed=await deliverManagedNotice(ctx,b);
@@ -898,16 +975,20 @@ async function pollManaged(ctx){
    if(displayed)update(ctx,{sessionUpdate:'available_commands_update',availableCommands:[{name:'restart-terminal',description:'核验终端状态并重试失败的启动'}]});
   }
   if(b.state==='running'&&b.terminalId&&(!ctx.bound||ctx.terminalId!==b.terminalId||ctx.runId!==b.runId)){
+   const before=ctx;
    ctx=selectRun(ctx,b);
+   if(ctx!==before)observeManagedBinding(ctx);
    ctx.managedPolling=true;
    // Managed binding exists only after daemon registration and configured overrides.
    // Unlike terminal-first load, that commit has already happened before bind().
    await runSessionWork(ctx,async()=>{
-    if(!await bind(ctx,owner.sid)||ctx.retired)return;
+    try{if(!await bind(ctx,owner.sid)||ctx.retired)return;}
+    finally{if(!ctx.retired&&!ctx.interactions&&ctx.publishedPermissions.size)closePermissionRun(ctx);}
     ctx.barrier?.arm();
     await ctx.barrier?.open(true);
     if(ctx.retired)return;
     ctx.bound=true;
+    ctx.bindingChanged?.resolve();
     if(b.effectiveOptions)update(ctx,{sessionUpdate:'config_option_update',configOptions:configOptions(b.effectiveOptions)});
     if(ctx.commands)update(ctx,ctx.commands.update);
    });
@@ -915,9 +996,46 @@ async function pollManaged(ctx){
  }catch(e){if(!ctx.retired)log.count('managed-poll-error',(e.code??'ERROR')+':'+String(e.message??e).slice(0,160),{error:String(e)});}
  finally{if(!ctx.retired)ctx.managedPolling=false;}
 }
+async function probeDirectoryTrust(ctx,b){
+ if(ctx.trustProbe||ctx.trustNotified===b.runId||Date.now()<(ctx.nextTrustProbe??0))return;
+ ctx.trustProbe=true;ctx.nextTrustProbe=Date.now()+3000;
+ try{
+  const current=()=>!transportClosed&&!ctx.retired&&ctx.managed.sid===b.acpSessionId;
+  if(await ctx.managed.waitingForFolderTrust(b,current)&&current()){
+   await displayNotice(ctx,'folder-trust-'+b.runId,'warning','Claude Code 尚未信任这个目录。请在终端进入该目录，运行 claude 并手动确认信任，再继续对话。');
+   ctx.trustNotified=b.runId;
+  }
+ }catch(error){if(!ctx.retired)log('folder-trust-probe-error',{code:error.code??'CAPTURE_FAILED'});}
+ finally{ctx.trustProbe=false;}
+}
+function observeManagedBinding(ctx){
+ if(ctx.bindingWatcher||ctx.retired||!ctx.managed?.sid||process.env.TERMINAL_CHAT_NO_WATCH==='1')return;
+ const file=managedPath(directory,ctx.managed.sid),folder=path.dirname(file);
+ const parent=!fs.existsSync(folder);
+ try{
+  const watcher=fs.watch(parent?path.dirname(folder):folder,{persistent:false},(_,name)=>{
+   if(ctx.retired||transportClosed||name&&name!==(parent?path.basename(folder):path.basename(file)))return;
+   if(parent){watcher.close();ctx.bindingWatcher=null;observeManagedBinding(ctx);}
+   ctx.bindingRevision=(ctx.bindingRevision??0)+1;
+   ctx.bindingChanged?.resolve();
+   if(ctx.managed.pollTask){
+    const revision=ctx.bindingRevision;
+    void ctx.managed.pollTask.then(()=>{if(!ctx.retired&&ctx.bindingRevision===revision)void pollManaged(ctx);});
+   }else void pollManaged(ctx);
+  });
+  watcher.on('error',error=>{watcher.close();if(ctx.bindingWatcher===watcher)ctx.bindingWatcher=null;log('managed-watch-error',{code:error.code});});
+  ctx.bindingWatcher=watcher;
+  if(parent&&fs.existsSync(folder)){watcher.close();ctx.bindingWatcher=null;observeManagedBinding(ctx);}
+ }catch(error){if(error.code!=='ENOENT')log('managed-watch-error',{code:error.code});}
+}
 function watchManaged(ctx){
  if(ctx.retired||ctx.managed.unbound||!ctx.managed.intent?.agentId)return;
- if(!managedTimer)managedTimer=setInterval(()=>{void pollManaged(currentSession);},250);
+ if(ctx.openMenuGeneration!==ctx.managed.intent.activateRequest||!ctx.commandMenu){
+  ctx.openMenuGeneration=ctx.managed.intent.activateRequest;
+  void startCommandMenu(ctx,ctx.managed.intent.cwd,ctx.managed.runtime.hiddenTerminal!==false&&ctx.managed.loadedBinding?.terminalVisible!==true);
+ }
+ observeManagedBinding(ctx);
+ if(!managedTimer)managedTimer=setInterval(()=>{observeManagedBinding(currentSession);void pollManaged(currentSession);},1000);
  void pollManaged(ctx);
 }
 function promptRun(ctx){
@@ -945,15 +1063,25 @@ async function readyManaged(ctx,restart=false,signal,explicit=false){
  const restartFromRunId=owner.intent.restartTarget?.runId??before?.runId;
  const end=Date.now()+40000;
  while(Date.now()<end){
+  const checkedCtx=ctx,checkedRevision=ctx.bindingRevision??0;
   throwIfCancelled(signal);
   await pollManaged(ctx);
   ctx=promptRun(ctx);
   b=await owner.binding({isCurrent});
   ctx=promptRun(ctx);
   if(b?.state==='recovery-missing'&&!restart)throw Error(b.error);
+  throwIfCancelled(signal);
+  if(ctx.retired)throw Error('STALE_SESSION');
   const restartReady=!restart||owner.restartReady(b,restartRequest,restartFromRunId);
   if(!ctx.managedPolling&&ctx.bound&&b?.state==='running'&&ctx.activity&&ctx.delivery&&ctx.runId===b.runId&&restartReady)return {ctx,b};
-  await pauseControl(100,signal);
+  if(checkedCtx===ctx&&checkedRevision===(ctx.bindingRevision??0)){
+   const wait=Promise.withResolvers();
+   ctx.bindingChanged=wait;
+   const timer=setTimeout(wait.resolve,Math.min(1000,Math.max(0,end-Date.now())));
+   signal?.addEventListener('abort',wait.resolve,{once:true});
+   try{throwIfCancelled(signal);await wait.promise;}
+   finally{clearTimeout(timer);signal?.removeEventListener('abort',wait.resolve);if(ctx.bindingChanged===wait)ctx.bindingChanged=null;}
+  }
   ctx=promptRun(ctx);
  }
  throw Error('终端尚未就绪，请检查启动日志后重试');
@@ -974,7 +1102,7 @@ async function fastCancel(message){
   await ctx.activity?.cancel();
   if(ctx.retired)return;
   if(message.id!==undefined&&ctx.requests.byId.get(message.id)===message)result(ctx,message.id,{});
- }catch(e){if(ctx.retired)return;log('cancel-error',{error:String(e)});if(message.id!==undefined&&ctx.requests.byId.get(message.id)===message)send(ctx,{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:String(e)}});}
+ }catch(e){if(ctx.retired)return;log('cancel-error',{error:String(e)});if(message.id!==undefined&&ctx.requests.byId.get(message.id)===message)send(ctx,{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:'停止请求未完成，请先核对当前回复。'}});}
 }
 function openSessionContext(ctx,sid,fresh){
  ctx=promptRun(ctx);
@@ -1053,7 +1181,7 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
   ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId));
  try{
   if(dead())return;
-  if(retiredMirror||!ctx||ctx.retired){replySteer(false,'会话已退役，无法插入消息');return;}
+  if(retiredMirror||!ctx||ctx.retired){replySteer(false,'这个会话已关闭，请打开当前对话再发。');return;}
   if(receivedCancelEpoch!==cancelEpoch){replySteer(false,'当前轮次正在取消，无法插入消息');return;}
   if(!p||typeof p.clientMessageId!=='string'||!p.clientMessageId||typeof p.expectedTurnId!=='string'||!p.expectedTurnId||p.sessionId!==ctx.sessionId){replySteer(false,'插入请求参数或会话身份不匹配');return;}
   const hasExpiresAt=p.expiresAt!==undefined,hasTtlMs=p.ttlMs!==undefined;
@@ -1075,11 +1203,11 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
     );
    });
   };
-  const expiredFail=()=>{if(!isExpired())return false;replySteer(false,'插入请求已超时失效，无法插入消息');return true;};
+  const expiredFail=()=>{if(!isExpired())return false;replySteer(false,'插入请求已超时失效，等当前回复结束后再发');return true;};
   if(expiredFail())return;
-  if(ctx.managed?.unbound||ctx.managed?.historyGuard||ctx.managed?.openFailed||ctx.managedOpening||ctx.managedPolling||ctx.replaying||!ctx.delivery||!ctx.activity||(ctx.managed&&!ctx.bound)||(directory&&legacyOperationBlocks(directory,ctx.sessionId))){replySteer(false,'终端会话未就绪或处于管理待处理状态，无法插入消息');return;}
+  if(ctx.managed?.unbound||ctx.managed?.historyGuard||ctx.managed?.openFailed||ctx.managedOpening||ctx.managedPolling||ctx.replaying||!ctx.delivery||!ctx.activity||(ctx.managed&&!ctx.bound)||(directory&&legacyOperationBlocks(directory,ctx.sessionId))){replySteer(false,'终端还没准备好，暂时无法插入消息。请等当前操作结束后再发。');return;}
   if(ctx.managed?.intent?.restartRequest){replySteer(false,'终端正在等待重启，无法插入消息');return;}
-  if(!ctx.activity.canSteer(p.expectedTurnId)){replySteer(false,'当前没有匹配的前台轮次或处于取消状态，无法插入消息');return;}
+  if(!ctx.activity.canSteer(p.expectedTurnId)){replySteer(false,'当前回复已结束或正在取消，无法插入消息。请在对话中重新发送。');return;}
   if(ctx.permissionReplies?.size>0||(directory&&ctx.runId&&pendingInteraction(directory,ctx.runId))){replySteer(false,'当前有待确认的权限卡片或提问，无法插入消息');return;}
   if(!Array.isArray(p.prompt)||!p.prompt.length){replySteer(false,'没有可插入的消息内容');return;}
   if(p.prompt.some(b=>!b||(b.type!=='text'&&b.type!=='image')||(b.type==='text'&&typeof b.text!=='string'))){replySteer(false,'包含不支持的附件或内容块，无法插入消息');return;}
@@ -1091,7 +1219,7 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
    if(res.expired&&onExpired)onExpired();
    ctx=promptRun(ctx);
    if(dead())return null;
-   if(res.expired||expiredFail()){if(res.expired)replySteer(false,'插入请求已超时失效，无法插入消息');return null;}
+   if(res.expired||expiredFail()){if(res.expired)replySteer(false,'插入请求已超时失效，等当前回复结束后再发');return null;}
    return res;
   };
   if(ctx.managed){
@@ -1117,35 +1245,39 @@ async function handleSteer(ctx,p,receivedCancelEpoch,receivedMono=typeof perform
   }
   let attachmentPaths=[];
   if(imageBlocks.length){
-   if(!ctx.boundAgentId||imageBlocks.length>MAX_IMAGES){replySteer(false,'图片附件数量或对话身份无效，无法插入消息');return;}
-   if(imageBlocks.some(img=>!STEER_IMAGE_TYPES.has(img.mimeType)||typeof img.data!=='string'||!img.data.length||img.data.length>Math.ceil(MAX_IMAGE_BYTES/3)*4)){replySteer(false,'包含不支持或无效的图片附件，无法插入消息');return;}
+   if(!ctx.boundAgentId){replySteer(false,'图片缺少对话编号，整条消息未送出。');return;}
+   const invalid=imageBlocks.flatMap((img,i)=>{
+    const reason=i>=MAX_IMAGES?'单条消息最多 8 张图片':!STEER_IMAGE_TYPES.has(img.mimeType)?'图片格式不支持':typeof img.data!=='string'||!img.data.length?'缺少图片数据':img.data.length>Math.ceil(MAX_IMAGE_BYTES/3)*4?'单张图片超过 10 MB':'';
+    return reason?[{index:i+1,reason}]:[];
+   });
+   if(invalid.length){replySteer(false,imageRejectionMessage(0,invalid,'unsent'));return;}
    const imageContext=ctx,controller=new AbortController();
    imageSave=beginPromptImages({agentId:ctx.boundAgentId,messageKey:p.clientMessageId,blocks:p.prompt},controller.signal);
    const saved=await awaitBeforeExpiry(imageSave.result);
    if(saved.expired){
     controller.abort(Error('Steer attachment save expired'));
-    void imageSave.result.then(discardPromptImages,error=>{if(error!==controller.signal.reason)log('image-rollback-error',{error:String(error)});}).finally(imageSave.finish);
+    void imageSave.result.then(discardPromptImages,error=>{if(error!==controller.signal.reason)log('image-rollback-error',imageFailureCode(error));}).finally(imageSave.finish);
     imageSave=null;
    }else unsentImages=saved.value;
    ctx=promptRun(ctx);
    if(dead())return;
-   if(saved.expired||expiredFail()){if(saved.expired)replySteer(false,'插入请求已超时失效，无法插入消息');return;}
+   if(saved.expired||expiredFail()){if(saved.expired)replySteer(false,'插入请求已超时失效，等当前回复结束后再发');return;}
    if(ctx!==imageContext||stateChanged()){replySteer(false,'终端状态已变化，无法插入消息');return;}
-   if(unsentImages.rejected.length>0||(!unsentImages.paths.length&&!raw.trim())){replySteer(false,unsentImages.rejected[0]?.reason??'图片附件无效，无法插入消息');return;}
+   if(unsentImages.rejected.length>0||(!unsentImages.paths.length&&!raw.trim())){replySteer(false,imageRejectionMessage(0,unsentImages.rejected,'unsent'));return;}
    attachmentPaths=unsentImages.paths;
   }
   if(expiredFail())return;
   let entries;
   try{entries=ctx.delivery.enqueue({prompt:p.prompt.filter(b=>b.type!=='image'),messageId:p.clientMessageId,attachmentPaths},ctx.activity.active.id);}
-  catch(error){log('delivery-enqueue-error',{error:String(error)});replySteer(false,'无法保存消息队列，消息未入队');return;}
+  catch(error){log('delivery-enqueue-error',imageSave?imageFailureCode(error):{error:String(error)});replySteer(false,'无法保存消息队列，消息未入队');return;}
   const rejected=entries.find(entry=>entry.state==='expired'||entry.state!=='queued'&&!ctx.activity.active?.entries.includes(entry.id));
   if(!entries.length||rejected){replySteer(false,rejected?.reason||'消息未入队');return;}
   if(entries.some(entry=>entry.attachmentPaths===attachmentPaths))unsentImages=null;
   replySteer(true,'');
-  try{ctx.activity.append(entries);}catch(error){log('steer-projection-error',{error:String(error)});}
+  try{ctx.activity.append(entries);}catch(error){log('steer-projection-error',imageSave?imageFailureCode(error):{error:String(error)});}
  }catch(error){
-  log('steer-error',{error:String(error)});
-  replySteer(false,'桥接处理插入请求失败');
+  log('steer-error',imageSave?imageFailureCode(error):{error:String(error)});
+  replySteer(false,imageSave?'图片保存失败，整条消息未送出。请重新添加图片再发。':'插入消息失败，请检查对话记录。');
  }finally{
   if(unsentImages)await discardPromptImages(unsentImages);
   imageSave?.finish();
@@ -1245,8 +1377,8 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
      if(ctx.managed.unbound){failPrompt(ctx,m.id,'缺少恢复信息，无法重开终端。请打开新对话。');return;}
      let restarted;
      try{({ctx,b:restarted}=await readyManaged(ctx,true,signal,true));}
-     catch(e){sync();const failed=await ctx.managed.binding({isCurrent});sync();if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;failPrompt(ctx,m.id,'终端未按时关闭，重开失败。请检查终端后再重试。');return;}
-     throwIfCancelled(signal);if(!await deliverManagedNotice(ctx,restarted))notice(ctx,'info','终端 Claude 已就绪。可以继续发送消息。');
+     catch(e){sync();const failed=await ctx.managed.binding({isCurrent});sync();if(failed?.state!=='close-timeout'||failed.terminalVisible!==true)throw e;failPrompt(ctx,m.id,'旧终端还开着，没能重开。确认 Claude 退出后，再输入 /restart-terminal。');return;}
+     throwIfCancelled(signal);if(!await deliverManagedNotice(ctx,restarted))notice(ctx,'info','终端已重开，可以继续发消息。');
      result(ctx,m.id,{stopReason:'end_turn'});return;
     }
     if(ctx.managed?.unbound){failPrompt(ctx,m.id,'缺少恢复信息，消息未送出。请打开新对话。');return;}
@@ -1288,20 +1420,23 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
       if(rawText.split(/(?<=<\/paseo-system>)\n+(?=<paseo-system )/).length!==1)throw Error('多来源批量消息的图片归属不明确，请分开发送');
       imageSave=beginPromptImages({agentId:ctx.boundAgentId,messageKey:p.messageId,blocks:p.prompt},signal);
       unsentImages=await imageSave.result;
-     }catch(error){sync();log('image-save-error',{error:String(error)});failPrompt(ctx,m.id,'图片无法保存，消息未送出。请重新添加图片后再发。');return;}
+     }catch(error){sync();log('image-save-error',imageFailureCode(error));failPrompt(ctx,m.id,'图片无法保存，消息未送出。请重新添加图片后再发。');return;}
      throwIfCancelled(signal);
      if(ctx!==promptRun(ctx)||ctx.retired||transportClosed||process.stdout.destroyed)return;
      attachmentPaths=unsentImages.paths;
-     if(!attachmentPaths.length&&!body.trim()){failPrompt(ctx,m.id,'图片无法接收，消息未送出。请重新添加图片后再发。');return;}
-     if(unsentImages.rejected.length)notice(ctx,'warning','部分图片无法接收，其余内容将继续发送。请检查附件后再补发。');
+     if(!attachmentPaths.length&&!body.trim()){failPrompt(ctx,m.id,imageRejectionMessage(0,unsentImages.rejected,'unsent'));return;}
     }
     throwIfCancelled(signal);if(ctx.retired)return;
     const note=forwardNotice(body);if(note)emitUpdate(ctx,noticeUpdate('info',note));
     let entries;
     try{entries=ctx.delivery.enqueue({...p,prompt:p.prompt?.filter(b=>b.type!=='image'),attachmentPaths},m.id);}
-    catch(error){log('delivery-enqueue-error',{error:String(error)});failPrompt(ctx,m.id,'无法保存消息队列，消息未入队');return;}
+    catch(error){log('delivery-enqueue-error',imageSave?imageFailureCode(error):{error:String(error)});failPrompt(ctx,m.id,'无法保存消息队列，消息未入队');return;}
     const rejected=entries.find(entry=>entry.state==='expired');
-    if(rejected){failPrompt(ctx,m.id,rejected.reason||'消息未入队');return;}
+    if(rejected){failPrompt(ctx,m.id,unsentImages?.rejected.length?imageRejectionMessage(0,unsentImages.rejected,'unsent')+' '+(rejected.reason||'消息未入队'):rejected.reason||'消息未入队');return;}
+    if(unsentImages?.rejected.length){
+     const state=entries.some(entry=>['writing','verifying','unverified','delivered'].includes(entry.state))?'verify':'partial';
+     notice(ctx,'warning',imageRejectionMessage(attachmentPaths.length,unsentImages.rejected,state),undefined,'image-rejection-'+p.messageId);
+    }
     if(entries.some(entry=>entry.state==='queued'&&entry.attachmentPaths===attachmentPaths))unsentImages=null;
     const turnId=typeof p.turnId==='string'&&p.turnId?p.turnId:(typeof p.messageId==='string'&&p.messageId?'acp:'+p.messageId:String(m.id));
     ctx.activity.open(m.id,entries,turnId);holdAnswer(ctx,m);
@@ -1313,7 +1448,7 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
    if(ctx.managed?.directMcp&&(m?.method==='session/new'||m?.method==='session/load')){
     const code=directOpenError(e);
     log('error',{code});
-    if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:code==='NATIVE_RUN_SEND_UNRESOLVED'?'工具调用结果未确认':code,data:{code}}});
+    if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:code==='NATIVE_RUN_SEND_UNRESOLVED'?'工具调用结果未确认，请先核对工具结果。':'暂时无法打开终端，请查看状态与兼容情况。',data:{code}}});
     return;
    }
    if(promptTask?.controller.signal.aborted){if(m.id!==undefined)result(ctx,m.id,{stopReason:'cancelled'});return;}
@@ -1323,7 +1458,7 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
      e.code==='NATIVE_RUN_SEND_UNRESOLVED'?'上一次操作结果待确认，本条消息未送出。请核对后再发。':
      '终端处理消息时出错。请检查终端和对话记录后再决定是否重发。';
     failPrompt(ctx,m.id,message);
-   }else if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(e),...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});
+   }else if(m.id!==undefined)send(ctx,{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:e.modeConfig?'工具结果待确认，权限模式未切换。':'终端操作未完成，请核对终端状态后再试。',...(e.code==='NATIVE_RUN_SEND_UNRESOLVED'?{data:{code:e.code}}:{})}});
   }
   finally{
    if(typeof finishForeground==='function'&&promptRun(ctx).requests.held?.get(m.id)?.request!==m)finishForeground(m);
@@ -1333,10 +1468,19 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
    if(currentPrompt===promptTask){currentPrompt=null;if(ctx.managed&&!transportClosed)void pollManaged(ctx);}
   }
 }
+function imageFailureCode(error){
+ const code=error?.code;
+ return {code:['EBUSY','EPERM','EAGAIN','ENOENT','EEXIST','ENOSPC','EACCES','EROFS','EIO','ABORT_ERR'].includes(code)?code:'IMAGE_IO_FAILED'};
+}
+function imageRejectionMessage(accepted,rejected,state){
+ const failures=rejected.map(({index,reason})=>'第 '+index+' 张（'+reason+'）').join('、');
+ const next=state==='partial'?'其余内容会继续尝试发送。请只补发失败的图片。':state==='verify'?'送达情况请先核对原消息记录，再决定补发哪些图片。':'整条消息未送出。请修正这些图片后重新发送。';
+ return '已接受 '+accepted+' 张图片。'+(failures?'无法接收'+failures+'。':'')+next;
+}
 async function discardPromptImages(images){
  if(!images)return;
  try{await rollbackImages(images);}
- catch(error){log('image-rollback-error',{error:String(error)});}
+ catch(error){log('image-rollback-error',imageFailureCode(error));}
 }
 const pendingImageSaves=new Map();
 function beginPromptImages(input,signal){
@@ -1376,7 +1520,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
    }
    ctx=opening?openSessionContext(ctx,freshSid??p.sessionId,!!freshSid):promptRun(ctx);
    await dispatchSessionRequest(ctx,m,p,receivedCancelEpoch);
-  }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
+  }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:'终端操作未完成，请核对终端状态后再试。'}});}
  });
 }).on('close',async()=>{
  const detachAt=performance.now();
@@ -1387,7 +1531,7 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
  for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);
  cancelEpoch++;currentPrompt?.controller.abort();
  for(const record of currentSession.requests.held?.values()??[])record.release();
- clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);clearForeground();
+ clearInterval(managedTimer);currentSession.bindingWatcher?.close();currentSession.interactions?.close();closePermissionRun(currentSession);clearForeground();
  const closeTargets=s=>[s.activity,s.delivery,s.terminalClient,s.hub,s.barrier,s.reader,s.childReader,nativeCommands];
  if(detached){
   const delivery=currentSession.delivery,activity=currentSession.activity;

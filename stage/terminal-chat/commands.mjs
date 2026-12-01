@@ -76,16 +76,25 @@ export async function readFrontmatterDescription(lines) {
   return description;
 }
 
-async function* fileLines(filename) {
-  const handle = await open(filename, 'r'), byte = Buffer.alloc(1);
-  let line = [], total = 0;
+async function* fileLines(filename, openFile) {
+  const handle = await openFile(filename, 'r'), chunk = Buffer.alloc(4096);
+  let parts = [], total = 0;
   try {
-    while (true) {
-      const { bytesRead } = await handle.read(byte, 0, 1, null);
-      if (!bytesRead) { if (line.length) yield Buffer.from(line).toString('utf8').replace(/\r$/, ''); break; }
-      if (++total > 65536) throw new RangeError('Frontmatter exceeds 64 KiB');
-      if (byte[0] === 10) { yield Buffer.from(line).toString('utf8').replace(/\r$/, ''); line = []; }
-      else line.push(byte[0]);
+    while (total <= 65536) {
+      const {bytesRead} = await handle.read(chunk, 0, Math.min(chunk.length, total < 65536 ? 65536 - total : 1), null);
+      if (!bytesRead) {
+        if (parts.length) yield Buffer.concat(parts).toString('utf8').replace(/\r$/, '');
+        break;
+      }
+      total += bytesRead;
+      if (total > 65536) throw new RangeError('Frontmatter exceeds 64 KiB');
+      let start = 0;
+      for (let i = 0; i < bytesRead; i++) if (chunk[i] === 10) {
+        parts.push(chunk.subarray(start, i));
+        yield Buffer.concat(parts).toString('utf8').replace(/\r$/, '');
+        parts = []; start = i + 1;
+      }
+      if (start < bytesRead) parts.push(Buffer.from(chunk.subarray(start, bytesRead)));
     }
   } finally { await handle.close(); }
 }
@@ -94,7 +103,7 @@ const listEntries = async dir => (await readdir(dir, { withFileTypes: true }))
   .map(e => ({ name: e.name, kind: e.isSymbolicLink() ? 'symlink' : e.isDirectory() ? 'directory' : e.isFile() ? 'file' : 'other' }));
 
 export async function discoverCommands({ userCommandsDir, projectCommandsDir, homeDir, cwd, managed = false, approvedBuiltins = APPROVED_BUILTINS } = {}, deps = {}) {
-  const list = deps.listEntries ?? listEntries, read = deps.readDescription ?? (file => readFrontmatterDescription(fileLines(file)));
+  const list = deps.listEntries ?? listEntries, read = deps.readDescription ?? (file => readFrontmatterDescription(fileLines(file, deps.openFile ?? open)));
   if (!Array.isArray(approvedBuiltins) || approvedBuiltins.some(name => !APPROVED_BUILTINS.includes(name))) {
     throw new TypeError('Built-in command is not in the approved documented subset');
   }
@@ -125,15 +134,27 @@ export async function discoverCommands({ userCommandsDir, projectCommandsDir, ho
       } catch (error) { report(file, error); }
     }
   }
+  const scanned = new Set();
   for (const [dir, explicit] of [
     [userCommandsDir ?? (homeDir ? path.join(homeDir, '.claude', 'commands') : undefined), userCommandsDir],
     [projectCommandsDir ?? (cwd ? path.join(cwd, '.claude', 'commands') : undefined), projectCommandsDir],
-  ]) if (dir) await scan(dir, '', 0, explicit == null && list === listEntries);
+  ]) if (dir && !scanned.has(path.resolve(dir))) {
+    scanned.add(path.resolve(dir));
+    await scan(dir, '', 0, explicit == null && list === listEntries);
+  }
   const listValue = [...commands.values()];
+  const recommend = ({name,description}) => {
+    const route = managed && routeCommand('/'+name,{managed});
+    if (!route) return {name,description};
+    const hint = PARAMETER_FORMS[route.command]?.slice(route.command.length+2) ?? ({model:'模型名称',effort:'思考强度'})[route.command];
+    return hint ? {name,description,input:{hint}} : null;
+  };
   return {
+    recommend,
+    get customRecommendations() { return managed ? listValue.filter(c=>c.source && path.isAbsolute(c.source)).map(recommend).filter(Boolean) : []; },
     get commands() { return structuredClone(listValue); },
     get errors() { return structuredClone(errors); },
-    get update() { return { sessionUpdate: 'available_commands_update', availableCommands: listValue.map(({ name, description }) => ({ name, description })) }; },
+    get update() { return { sessionUpdate: 'available_commands_update', availableCommands: listValue.map(recommend).filter(Boolean) }; },
     route(text) {
       const settings = routeCommand(text, { managed });
       if (settings) return settings;

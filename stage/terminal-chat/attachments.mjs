@@ -1,6 +1,7 @@
 import nativeFs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import { createHash, randomUUID } from 'node:crypto';
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -115,6 +116,9 @@ function decode(block) {
   return { bytes, extension: extensions[block.mimeType] };
 }
 
+class UncommittedRename extends Error {}
+const sameFile = (left, right) => left && right && left.ino !== 0 && left.ino === right.ino && left.dev === right.dev && left.birthtimeMs === right.birthtimeMs;
+
 async function atomicWrite(fs, root, destination, bytes, randomId, created) {
   const directory = path.dirname(destination);
   await directories(fs, directory);
@@ -125,10 +129,25 @@ async function atomicWrite(fs, root, destination, bytes, randomId, created) {
   created.add(temporary);
   try { await handle.writeFile(bytes); await handle.sync(); }
   finally { await handle.close(); }
-  await checkedFile(fs, root, temporary);
+  const source = await checkedFile(fs, root, temporary);
   await directories(fs, directory);
   if (await statOrNull(fs, destination)) throw new Error('附件目标文件已存在，拒绝覆盖');
-  await fs.rename(temporary, destination);
+  try { await fs.rename(temporary, destination); }
+  catch (error) {
+    if (!['EBUSY', 'EPERM', 'EAGAIN'].includes(error.code)) throw error;
+    await directories(fs, directory);
+    const staged = await statOrNull(fs, temporary), result = await statOrNull(fs, destination);
+    if (staged && !sameFile(staged, source)) created.delete(temporary);
+    if (!result && sameFile(staged, source)) {
+      regular(staged);
+      throw new UncommittedRename(error.message, {cause: error});
+    }
+    if (staged || !sameFile(result, source)) throw error;
+    regular(result);
+    if (typeof bytes === 'string' && await readRegular(fs, root, destination, source) !== bytes) {
+      throw new Error('已写入的附件清单与原消息不符，请保留记录并检查后再发');
+    }
+  }
   created.delete(temporary); created.add(destination);
   return checkedFile(fs, root, destination);
 }
@@ -167,7 +186,10 @@ export async function saveImages({ agentId, messageKey, blocks }, { root, fs = n
     if(within)digest.update(hash(data));
   }
   const fingerprint=digest.digest('hex');
-  return serial(lockKey(root, agentId), async () => {
+  const failuresByImage = images.flatMap((image, ordinal) => image.reason ? [{
+    index: ordinal + 1, reason: image.reason.startsWith('不支持图片格式') ? '格式不支持，请转换为 PNG、JPEG、GIF 或 WebP' : image.reason
+  }] : []);
+  async function attempt() {
     signal?.throwIfAborted();
     const directory = path.join(root, agentId);
     inside(root, directory);
@@ -187,11 +209,12 @@ export async function saveImages({ agentId, messageKey, blocks }, { root, fs = n
         const file = path.join(directory, name);
         await checkedFile(fs, root, file); paths.push(file);
       }
-      return { paths, rejected: record.rejected };
+      return { paths, rejected: failuresByImage };
     }
     const paths = [], rejected = [], created = new Set();
     try {
       for (const [ordinal, { index }] of imageBlocks.entries()) {
+        signal?.throwIfAborted();
         const image = images[ordinal];
         if (image.reason) { rejected.push({ index, reason: image.reason }); continue; }
         const file = path.join(directory, safeId(randomId(), 'randomId') + '.' + image.extension);
@@ -202,9 +225,10 @@ export async function saveImages({ agentId, messageKey, blocks }, { root, fs = n
       if (!Number.isFinite(createdAt)) throw new Error('now 必须返回有效的毫秒时间戳');
       const contents = JSON.stringify({ version: 1, agentId, messageKey, fingerprint,
         createdAt, files: paths.map(file => path.basename(file)), rejected });
+      signal?.throwIfAborted();
       const identity = await atomicWrite(fs, root, manifest, contents, randomId, created);
       signal?.throwIfAborted();
-      const result = { paths, rejected };
+      const result = { paths, rejected: failuresByImage };
       createdImages.set(result, {root, fs, agentId, manifest, identity, contents, paths: [...paths]});
       return result;
     } catch (error) {
@@ -214,7 +238,19 @@ export async function saveImages({ agentId, messageKey, blocks }, { root, fs = n
       }
       const failures = await unlinkAll(fs, root, created);
       if (failures.length) throw new AggregateError([error, ...failures], '附件保存失败，且部分临时文件清理失败', { cause: error });
+      signal?.throwIfAborted();
       throw error;
+    }
+  }
+  return serial(lockKey(root, agentId), async () => {
+    const delays = [50, 150];
+    for (;;) {
+      try { return await attempt(); }
+      catch (error) {
+        if (!(error instanceof UncommittedRename)) throw error;
+        if (failuresByImage.length === images.length || !delays.length) throw error.cause;
+        await delay(delays.shift(), undefined, {signal});
+      }
     }
   });
 }

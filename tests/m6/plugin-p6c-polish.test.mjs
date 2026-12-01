@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {registerHooks} from 'node:module';
-import {StringDecoder} from 'node:string_decoder';
+import {projectToolResult} from '../../stage/terminal-chat/server/tool-detail-transformer.mjs';
 import test from 'node:test';
 import {argv, configOptions, defaults, providerCatalog, select, sessionModes} from '../../stage/terminal-chat/managed-contract.mjs';
 import {incompleteNotice, ReadinessBarrier} from '../../stage/terminal-chat/readiness.mjs';
@@ -13,12 +13,12 @@ test('tool output preserves the 16000-byte boundary and reports UTF-8 truncation
   const first = source.indexOf('function accept(ctx,record)');
   const last = source.indexOf('async function refresh(', first);
   assert.ok(first >= 0 && last > first);
-  const accept = new Function('StringDecoder', source.slice(first, last) + '\nreturn accept;')(StringDecoder);
+  const accept = new Function('projectToolResult', source.slice(first, last) + '\nreturn accept;')(projectToolResult);
   const ctx = {inputs:new Map(), outputs:new Map(), messageIds:new Map(), reader:{extras:{observe:()=>[]}},
     normalizer:{version:0, accept(){this.version++;}}};
   const readOutput = content => {
     accept(ctx, {type:'user', message:{content:[{type:'tool_result', tool_use_id:'tool', content}]}});
-    return ctx.outputs.get('tool');
+    return ctx.outputs.get('tool').text;
   };
   const exact = '中'.repeat(5332) + '😀';
   assert.equal(Buffer.byteLength(exact), 16000);

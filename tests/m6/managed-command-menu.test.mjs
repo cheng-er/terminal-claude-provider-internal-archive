@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import {createHash} from 'node:crypto';
 import {discoverCommands,NativeCommands,readFrontmatterDescription} from '../../stage/terminal-chat/commands.mjs';
 
 test('retired terminal commands stay absent across project discovery, cache hits and menu refresh',async t=>{
@@ -105,27 +106,30 @@ test('real connectRun binds normal chat with malformed commands and with a disco
  class Barrier{async prepare(){this.prepared=true;}}
  class Queue{constructor({terminalId}){this.terminalId=terminalId;}}
  const bind=async discover=>{
-  const ctx={terminalId:'terminal',runId:'run',regFile:'registration',managed:{intent:{agentId:'agent'},runtime:{}}};
+  const ctx={terminalId:'terminal',runId:'run',regFile:'registration',publishedPermissions:new Map(),managed:{intent:{agentId:'agent'},runtime:{}}};
   const bound=await vm.runInNewContext(connect+'\nconnectRun(ctx,"sid")',{
    ctx,fs:{promises:{readFile:async()=>JSON.stringify(registration)}},directory:cwd,
    withRegistrationLock:(_dir,_terminal,work)=>work(),registrationPath:()=>ctx.regFile,writeRegistration:async()=>{},
-   permissionNotice(){},InteractionBridge:class{},os:{homedir:()=>cwd},path,discoverCommands:discover,
+   permissionNotice(){},InteractionBridge:class{},os:{homedir:()=>cwd},path,createHash,discoverCommands:discover,
    log:(...args)=>logs.push(args),notice:(_,level,message)=>notices.push([level,message]),
    nativeCommands:null,TitleSync:class{},ReadinessBarrier:Barrier,activeCallback:(_ctx,fn)=>fn,process:{env:{}},
-   DeliveryQueue:Queue,
+   transportClosed:false,update(){},DeliveryQueue:Queue,
   });
   assert.equal(bound,true);
   assert.ok(ctx.barrier instanceof Barrier && ctx.barrier.prepared);
   assert.ok(ctx.delivery instanceof Queue && ctx.delivery.terminalId==='terminal');
   assert.ok(ctx.commands.route('/restart-terminal'));
+  await ctx.commandDiscovery;
   return ctx.commands;
  };
  assert.equal((await bind(discoverCommands)).route('/bad'),null);
  assert.equal(logs[0][0],'commands-discover-warning');
- assert.match(JSON.stringify(logs[0]),/bad\.md.*Invalid quoted description/);
+ assert.equal(logs[0][1].count,1);
+ assert.doesNotMatch(JSON.stringify(logs[0]),/bad\.md/);
  assert.equal(notices.length,1);
  assert.equal(notices[0][0],'warning');
- assert.match(notices[0][1],/bad\.md.*Invalid quoted description/);
+ assert.match(notices[0][1],/已跳过 1 项.*\.claude\/commands/);
+ assert.doesNotMatch(notices[0][1],/bad\.md/);
  assert.ok(!notices[0][1].includes(cwd));
  await fs.writeFile(file,'---\ndescription: repaired\n---\n');
  assert.ok((await bind(discoverCommands)).route('/bad'));
@@ -136,5 +140,42 @@ test('real connectRun binds normal chat with malformed commands and with a disco
   return discoverCommands(options);
  });
  assert.deepEqual(fallback.commands.map(command=>command.name),['restart-terminal','compact','context','usage']);
- assert.ok(logs.some(([event,details])=>event==='commands-discover-warning'&&JSON.stringify(details).includes('unexpected directory I/O')));
+ assert.ok(logs.some(([event,details])=>event==='commands-discover-warning'&&details.code==='EIO'));
+});
+
+test('M2 short reads preserve closing frontmatter within the 64 KiB limit', async () => {
+ const directory=path.resolve('frontmatter-short-read');
+ for(const limit of [65000,65536,65537]){
+  const header='---\ndescription: command\n#',end='\n---\n';
+  const bytes=Buffer.from(header+'a'.repeat(limit-header.length-end.length)+end+'body'.repeat(2048));
+  const requests=[];
+  let offset=0,closed=false;
+  const menu=await discoverCommands({projectCommandsDir:directory},{
+   listEntries:async()=>[{name:'short.md',kind:'file'}],
+   openFile:async()=>({
+    async read(target,start,length){
+     requests.push({offset,length});
+     const count=Math.min(requests.length===1?3000:length,length,bytes.length-offset);
+     bytes.copy(target,start,offset,offset+count);
+     offset+=count;
+     return {bytesRead:count};
+    },
+    close:async()=>{closed=true;},
+   }),
+  });
+  assert.equal(closed,true);
+  assert.ok(requests.filter(r=>r.offset<65536).every(r=>r.length===Math.min(4096,65536-r.offset)));
+  if(limit<=65536){
+   assert.ok(requests.length<=17);
+   assert.ok(requests.every(r=>r.offset+r.length<=65536));
+   assert.deepEqual(menu.errors,[]);
+   assert.match(menu.commands.find(command=>command.name==='short').description,/command$/);
+  }else{
+   assert.equal(requests.length,18);
+   assert.deepEqual(requests.at(-1),{offset:65536,length:1});
+   assert.equal(menu.errors.length,1);
+   assert.equal(menu.errors[0].code,'RangeError');
+   assert.equal(menu.route('/short'),null);
+  }
+ }
 });
