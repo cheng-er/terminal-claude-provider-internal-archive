@@ -409,12 +409,13 @@ export class DeliveryQueue{
   }
  }
  terminalEnded(){
+  let retry=false;
   for(const e of this.state.entries.filter(e=>e.state==='verifying')){
-   const matched={found:false};
-   try{if(this.match(e,{scanAt:this.now(),matched}))continue;}
-   catch(error){this.log('delivery-verify-error',{error:String(error)});if(e.state!=='verifying'||matched.found)continue;}
+   try{if(this.match(e,{scanAt:this.now()}))continue;}
+   catch(error){this.log('delivery-verify-error',{error:String(error)});if(e.state==='verifying')retry=true;continue;}
    this.settle(e,e.claudeQueuedAt===undefined?'cancelled':'unverified',e.claudeQueuedAt===undefined?'Claude 已退出':'Claude 已退出，排队消息尚未核实；请检查对话记录');
   }
+  if(retry)this.kick();
  }
  receiptEntries(e,entries=this.allEntries()){
   return entries.filter(x=>x.sessionId===e.sessionId&&x.transcriptPath===e.transcriptPath&&hasWriteOffset(x)&&
@@ -426,8 +427,9 @@ export class DeliveryQueue{
  }
  invalidateReceiptWindow(e,error){
   this.receiptRows.delete(e);
+  const had='transcriptInvalidated'in e,prev=e.transcriptInvalidated;
   e.transcriptInvalidated=true;
-  this.save();
+  try{this.save();}catch(err){if(had)e.transcriptInvalidated=prev;else delete e.transcriptInvalidated;throw err;}
   this.log('delivery-verify-error',{error});
   return [];
  }
@@ -472,12 +474,22 @@ export class DeliveryQueue{
    }
   }finally{fs.closeSync(fd);}
   if(e.awaitingTranscript){
+   const prevAwaiting=e.awaitingTranscript,hadId='transcriptIdentity'in e,prevId=e.transcriptIdentity,hadObs='transcriptObservedSize'in e,prevObs=e.transcriptObservedSize;
    e.awaitingTranscript=false;e.transcriptIdentity=identity;
    e.transcriptObservedSize=Math.max(observed,end);
-   this.save();
+   try{this.save();}catch(err){
+    e.awaitingTranscript=prevAwaiting;
+    if(hadId)e.transcriptIdentity=prevId;else delete e.transcriptIdentity;
+    if(hadObs)e.transcriptObservedSize=prevObs;else delete e.transcriptObservedSize;
+    throw err;
+   }
   }else if(awaitingReceipt(e)&&end>observed){
+   const hadObs='transcriptObservedSize'in e,prevObs=e.transcriptObservedSize;
    e.transcriptObservedSize=end;
-   if(!incremental)this.save();
+   if(!incremental)try{this.save();}catch(err){
+    if(hadObs)e.transcriptObservedSize=prevObs;else delete e.transcriptObservedSize;
+    throw err;
+   }
   }
   if(end<=window.start)return rows;
   let cursor=readStart+offset;
@@ -499,7 +511,7 @@ export class DeliveryQueue{
   if(snapshot&&awaitingReceipt(e))this.receiptRows.set(e,{...snapshot,cursor,rows});
   return rows;
  }
- match(e,{settle=true,scanAt=this.now(),matched}={}){
+ match(e,{settle=true,scanAt=this.now()}={}){
   if(!awaitingReceipt(e))return false;
   const all=this.allEntries(),entries=this.receiptEntries(e,all),window=this.receiptWindow(e,entries);
   if(!window)return false;
@@ -583,7 +595,6 @@ export class DeliveryQueue{
   // from the transcript at closure without claiming or persisting a provisional UUID.
   const windowClosed=e.state!=='writing'&&(receiptDeadlinePassed(e,scanAt)||Number.isFinite(window.end));
   if(selected&&(selected.rank===EXACT_RECEIPT||windowClosed)){
-   if(matched)matched.found=true;
    const hadMap=Object.hasOwn(this.state.recordMap,selected.uuid),prevMap=this.state.recordMap[selected.uuid];
    const hadRecord='recordId'in e,prevRecord=e.recordId;
    const rollback=()=>{
@@ -725,23 +736,21 @@ export class DeliveryQueue{
   if(this.closed)return;
   if(e.state==='verifying'){
    if(this.writeConnections.get(e)?.()){
-    const matched={found:false};
-    try{if(this.match(e,{scanAt:this.now(),matched}))return;}catch(error){this.log('delivery-verify-error',{error:String(error)});if(e.state!=='verifying'||matched.found)return;}
+    try{if(this.match(e,{scanAt:this.now()}))return;}catch(error){this.log('delivery-verify-error',{error:String(error)});return;}
     this.settle(e,'unverified','终端连接中断，消息结果待确认。请核对记录后再决定是否重发。');return;
    }
    if(e.claudeQueuedAt!==undefined&&this.now()<(this.queuedChecks.get(e.id)??0)&&this.now()<e.verifyDeadline)return;
    const inspectDue=this.now()>=(this.endedChecks.get(e.id)??0)||this.now()>=e.verifyDeadline;
    if(inspectDue){this.endedChecks.set(e.id,this.now()+2000);if(await this.closeDirectMenu(e))return;}
-   const scanAt=this.now(),matched={found:false};
+   const scanAt=this.now();
    let matchErrored=false;
-   try{if(this.match(e,{scanAt,matched}))return;}catch(err){matchErrored=true;this.log('delivery-verify-error',{error:String(err)});if(e.state!=='verifying')return;}
+   try{if(this.match(e,{scanAt}))return;}catch(err){matchErrored=true;this.log('delivery-verify-error',{error:String(err)});if(e.state!=='verifying')return;}
    if(e.claudeQueuedAt!==undefined)this.queuedChecks.set(e.id,this.now()+5000);
    let frame;if(inspectDue)try{frame=await this.inspect();}catch(err){frame={error:String(err)};this.log('delivery-inspect-error',{error:String(err)});}if(frame?.reason==='ended'){this.terminalEnded();return;}
-   if(matched.found||matchErrored&&inspectDue){
+   if(matchErrored){
     if(!inspectDue)return;
-    const retryMatched={found:false};
-    try{if(this.match(e,{scanAt,matched:retryMatched}))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});}
-    if(e.state!=='verifying'||retryMatched.found)return;
+    try{if(this.match(e,{scanAt}))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});return;}
+    if(e.state!=='verifying')return;
    }
    // A caller may explicitly request no verification wait.
    const zeroWait=this.verifyMs===0&&e.claudeQueuedAt===undefined&&scanAt===e.verifyDeadline;

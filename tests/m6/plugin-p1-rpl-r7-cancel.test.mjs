@@ -603,7 +603,7 @@ test('R7-1 exact receipt primary save failure followed by terminal end or deadli
    const row={type:'user',uuid:'receipt-one',sessionId:'s',timestamp:new Date(now+50).toISOString(),message:{content:e.body}};
    fs.appendFileSync(tr,JSON.stringify(row)+'\n');
    const origSave=q.save.bind(q);
-   q.save=()=>{if(locked){if(e.state==='delivered'&&e.recordId==='receipt-one')hitClaim=true;throw Object.assign(Error('locked'),{code:'EPERM'});}return origSave();};
+   q.save=()=>{if(locked&&(hitClaim||e.state==='delivered'&&e.recordId==='receipt-one')){hitClaim=true;throw Object.assign(Error('locked'),{code:'EPERM'});}return origSave();};
    locked=true;now+=100;await q.step();
    now=mode==='ended'?18000:e.verifyDeadline+1;started=true;
    await q.run();
@@ -664,4 +664,57 @@ test('R7-1 synchronous nested settle failure during emit never rolls back outer 
   assert.equal(reopened.displayRecord(row)?.id,'one');
   await act.close();await q.close();await reopened.close();
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('R7-1 incomplete receipt scan on terminal end or disconnect preserves verifying for retry while empty end cancels',{timeout:10000},async()=>{
+ for(const mode of ['observed-ended','observed-disconnect','claim-then-grow-ended','empty-ended']){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-scan-err-'+mode+'-'));
+  try{
+   const tr=path.join(dir,'s.jsonl');fs.writeFileSync(tr,'');
+   let now=10000,phase='ready',locked=false,grown=false,hitFault=false,kicked=0;
+   const opts={directory:dir,runId:'r',terminalId:'t',now:()=>now,verifyMs:5000,pause:async()=>{},emit(){},write:async()=>{},
+    watchWriteConnection:()=>()=>phase!=='ready'&&mode==='observed-disconnect',
+    inspect:async()=>{
+     if(phase==='ended'){
+      if(mode==='claim-then-grow-ended'&&!grown){fs.appendFileSync(tr,JSON.stringify({type:'system',sessionId:'S',subtype:'turn_duration',uuid:'sys-row'})+'\n');grown=true;}
+      return {ready:false,reason:'ended'};
+     }
+     return {ready:true,sessionId:'S',transcriptPath:tr};
+    }};
+   const q=new DeliveryQueue(opts);q.kick=()=>{kicked++;};
+   const act=new Activity({queue:q,formal:true,now:()=>now,result(){},fail(){},emit(){},log(){}});act.kick=()=>{};
+   const [e]=q.enqueue({messageId:'one',prompt:[{type:'text',text:'one'}]});
+   act.open('rpc',[e]);await q.step();assert.equal(e.state,'verifying');
+   now+=650;
+   const row={sessionId:'S',uuid:'ack-one',type:'user',timestamp:new Date(now).toISOString(),message:{role:'user',content:'one'}};
+   if(mode!=='empty-ended')fs.appendFileSync(tr,JSON.stringify(row)+'\n');
+   const size=fs.statSync(tr).size,origSave=q.save.bind(q);
+   q.save=()=>{
+    if(locked){
+     if(mode==='claim-then-grow-ended'&&(e.state==='delivered'&&e.recordId==='ack-one'||grown&&e.transcriptObservedSize>size)){hitFault=true;throw Object.assign(Error('locked'),{code:'EPERM'});}
+     if((mode==='observed-ended'||mode==='observed-disconnect')&&e.state==='verifying'&&e.transcriptObservedSize===size){hitFault=true;throw Object.assign(Error('locked'),{code:'EPERM'});}
+    }
+    return origSave();
+   };
+   locked=mode!=='empty-ended';phase='ended';
+   if(mode==='observed-ended'||mode==='empty-ended')await act.poll();
+   else{now=e.verifyDeadline+1;await q.run();}
+   if(mode==='empty-ended'){
+    assert.equal(e.state,'cancelled');
+   }else{
+    assert.equal(hitFault,true,'fault must trigger for '+mode);
+    assert.equal(e.state,'verifying');
+    if(mode==='observed-ended')assert.ok(kicked>0,'terminalEnded must schedule retry after scan error');
+    else assert.equal(!!q.timer,true,'worker must schedule retry timer after scan error');
+    locked=false;q.save=origSave;
+    await q.step();
+    assert.equal(e.state,'delivered');
+    assert.equal(e.recordId,'ack-one');
+    const reopened=new DeliveryQueue(opts);
+    assert.equal(reopened.displayRecord(row)?.id,'one');
+    await reopened.close();
+   }
+   await act.close();await q.close();
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ }
 });
