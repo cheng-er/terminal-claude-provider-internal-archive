@@ -1566,22 +1566,30 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
  const closeEnd=performance.now()+PLUGIN_GRACE_MS;
  if(currentSession.delivery)currentSession.delivery.drainExpired=()=>performance.now()>=closeEnd;
  let closeTimedOut=false;
+ const closeErrors=[];
+ const closeOne=target=>Promise.resolve().then(()=>target?.close()).then(()=>true,error=>{closeErrors.push({error:String(error),code:error?.code});return false;});
  const raceClose=work=>{
-  if(typeof setTimeout!=='function')return work;
+  if(typeof setTimeout!=='function')return work.then(()=>true);
   const remaining=Math.max(0,closeEnd-performance.now());
   let timer;
-  return Promise.race([work,new Promise(resolve=>{timer=setTimeout(()=>{closeTimedOut=true;resolve();},remaining);})]).finally(()=>clearTimeout(timer));
+  return Promise.race([work.then(()=>true),new Promise(resolve=>{timer=setTimeout(()=>{closeTimedOut=true;resolve(false);},remaining);})]).finally(()=>clearTimeout(timer));
  };
- await raceClose(Promise.allSettled([currentSession.activity,currentSession.delivery].map(target=>Promise.resolve().then(()=>target?.close()))));
- await raceClose(Promise.allSettled(closeTargets(currentSession).slice(2).map(target=>Promise.resolve().then(()=>target?.close()))));
+ await raceClose(Promise.all([currentSession.activity,currentSession.delivery].filter(Boolean).map(closeOne)));
+ let hubClosed=true;
+ for(const target of closeTargets(currentSession).slice(2)){
+  if(!target)continue;
+  if(!hubClosed&&(target===currentSession.reader||target===currentSession.childReader))continue;
+  const done=await raceClose(closeOne(target));
+  if(target===currentSession.hub&&!done)hubClosed=false;
+ }
  if(closeTimedOut){
   for(const entry of currentSession.delivery?.state?.entries??[]){
    if(entry.state==='writing')currentSession.delivery.settle?.(entry,'unverified','连接关闭超时，消息结果待确认。请核对记录后再决定是否重发。');
   }
-  if(!closeCode)closeCode=1;
  }
+ if((closeTimedOut||closeErrors.length)&&!closeCode)closeCode=1;
  if(fatalExit)return;
- enableProcessLog(currentSession);log('bridge-exit',{code:closeCode,reason:closeTimedOut?'transport-close-timeout':'transport-closed'});
+ enableProcessLog(currentSession);for(const error of closeErrors)log('bridge-close-error',error);log('bridge-exit',{code:closeCode,reason:closeTimedOut?'transport-close-timeout':closeErrors.length?'transport-close-error':'transport-closed'});
  await flushBeforeExit(sink.flushCounts);
  if(!fatalExit)process.exit(closeCode);
 });

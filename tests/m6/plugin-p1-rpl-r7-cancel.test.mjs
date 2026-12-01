@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import vm from 'node:vm';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
+import {ChangeHub,TranscriptReader} from '../../stage/terminal-chat/plugin/server/reader.mjs';
 import {PLUGIN_GRACE_MS} from '../../stage/terminal-chat/shared/close-budgets.mjs';
 const root=path.resolve(import.meta.dirname,'../..');
 const source=fs.readFileSync(path.join(root,'stage/terminal-chat/bridge.mjs'),'utf8').replaceAll('\r\n','\n');
@@ -210,4 +212,76 @@ test('R7-1 normal EOF keeps terminalClient open until delivery drains within gra
  assert.equal(closed,true);
  assert.deepEqual(order,['delivery-start','delivery-done','terminal-close']);
  assert.deepEqual(f.events,['exit:0']);
+});
+
+test('R7-1 normal EOF waits for in-flight ChangeHub refresh before closing TranscriptReader',{timeout:6000},async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-eof-live-read-'));
+ try{
+  const reg={transcriptPath:path.join(dir,'s.jsonl'),sessionId:'S'};
+  fs.writeFileSync(reg.transcriptPath,'');
+  const f=fixture(),ctx=f.box.currentSession,reader=new TranscriptReader(),logs=[];
+  f.box.log=(event,payload)=>logs.push([event,{...payload}]);
+  await reader.poll(reg);
+  const expected=4096;
+  fs.appendFileSync(reg.transcriptPath,(JSON.stringify({type:'user',sessionId:'S',message:{role:'user',content:'a'.repeat(1024)}})+'\n').repeat(expected));
+  const reading=gate(),origRange=reader.range.bind(reader);
+  reader.range=(...args)=>{reading.resolve();return origRange(...args);};
+  let count=0,failure=null;
+  ctx.reader=reader;
+  ctx.hub=new ChangeHub(async()=>{
+   try{count=(await reader.poll(reg)).records.length;}catch(err){failure=err.code??err.message;}
+  },{watch:false});
+  const refreshing=ctx.hub.flush();
+  await reading.promise;
+  await f.eof();
+  await refreshing;
+  await flush();
+  assert.equal(failure,null);
+  assert.equal(count,expected);
+  assert.equal(reader.current,null);
+  assert.deepEqual(f.events,['exit:0']);
+  assert.deepEqual(logs.filter(([e])=>e==='bridge-exit'),[['bridge-exit',{code:0,reason:'transport-closed'}]]);
+ }finally{
+  fs.rmSync(dir,{recursive:true,force:true});
+ }
+});
+
+test('R7-1 normal EOF logs close errors, exits non-zero, performs best-effort cleanup and preserves exit code 73',{timeout:6000},async()=>{
+ {
+  const f=fixture(),ctx=f.box.currentSession,logs=[],cleaned=[];
+  f.box.log=(event,payload)=>logs.push([event,{...payload}]);
+  ctx.delivery.close=()=>{throw Error('injected delivery close failure');};
+  ctx.terminalClient={async close(){cleaned.push('terminalClient');}};
+  ctx.reader={async close(){cleaned.push('reader');}};
+  await f.eof();await flush();
+  assert.deepEqual(cleaned,['terminalClient','reader']);
+  assert.deepEqual(f.events,['exit:1']);
+  assert.equal(logs.filter(([e])=>e==='bridge-close-error').length,1);
+  assert.deepEqual(logs.filter(([e])=>e==='bridge-exit'),[['bridge-exit',{code:1,reason:'transport-close-error'}]]);
+ }
+ {
+  const f=fixture(),ctx=f.box.currentSession,logs=[],cleaned=[];
+  f.box.log=(event,payload)=>logs.push([event,{...payload}]);
+  ctx.reader=new TranscriptReader();
+  ctx.reader.current={handle:{async close(){throw Object.assign(Error('injected reader close failure'),{code:'EIO'});}}};
+  ctx.childReader={async close(){cleaned.push('childReader');}};
+  await f.eof();await flush();
+  assert.deepEqual(cleaned,['childReader']);
+  assert.deepEqual(f.events,['exit:1']);
+  const errs=logs.filter(([e])=>e==='bridge-close-error');
+  assert.equal(errs.length,1);
+  assert.equal(errs[0][1].code,'EIO');
+  assert.deepEqual(logs.filter(([e])=>e==='bridge-exit'),[['bridge-exit',{code:1,reason:'transport-close-error'}]]);
+ }
+ {
+  const f=fixture(),ctx=f.box.currentSession,logs=[];
+  f.box.log=(event,payload)=>logs.push([event,{...payload}]);
+  ctx.managed.closeDirect=async()=>{throw Object.assign(Error('unconfirmed'),{code:'DIRECT_MCP_EXIT_UNCONFIRMED'});};
+  ctx.delivery.close=()=>{throw Error('close boom after 73');};
+  f.send(9,'_terminal_chat/close','terminal-a');
+  await f.eof();await flush();
+  assert.equal(f.events.at(-1),'exit:73');
+  assert.equal(logs.filter(([e])=>e==='bridge-close-error').length,1);
+  assert.deepEqual(logs.filter(([e])=>e==='bridge-exit'),[['bridge-exit',{code:73,reason:'transport-close-error'}]]);
+ }
 });
