@@ -12,7 +12,7 @@ import {fileLockSnapshot,mutateLock,publishExclusiveLock,releaseFileLock,sameLoc
 import {processPresence} from '../stage/terminal-chat/process-created.mjs';
 export {withRegistryLock};
 export const BASE='4abf9f6f4595beaa188a7adc8162af8201e0243d';
-export const CANDIDATE_FILE_COUNT=638;
+export const CANDIDATE_FILE_COUNT=641;
 const commandEvents=['SessionStart','UserPromptSubmit','SessionEnd'];
 const httpEvents=['MessageDisplay','Stop','StopFailure'];
 const requiredPaths=['home','source','state','registry','install','backup','evidence','privateRoot','paseoInstallRoot','oldRuntime','settings','config','legacyManifest','reviewedCli','nodePath','claudePath'];
