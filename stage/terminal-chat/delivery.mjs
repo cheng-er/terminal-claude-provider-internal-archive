@@ -353,8 +353,7 @@ export class DeliveryQueue{
   for(const e of result)this.project(()=>this.card(e));
   this.kick();return result;
  }
- settle(e,state,reason=''){
-  this._lastSettleCommitted=false;
+ settle(e,state,reason='',{onRollback}={}){
   const prev={
    state:e.state,
    hasReason:'reason'in e,reason:e.reason,
@@ -377,7 +376,6 @@ export class DeliveryQueue{
     }
    }
    this.save();
-   this._lastSettleCommitted=true;
   }catch(error){
    e.state=prev.state;
    if(prev.hasReason)e.reason=prev.reason;else delete e.reason;
@@ -388,6 +386,7 @@ export class DeliveryQueue{
     if(item.hasCard)item.owner.cardSnapshot=item.cardSnapshot;else delete item.owner.cardSnapshot;
     if(item.hasReceipt)item.owner.receiptVisible=item.receiptVisible;else delete item.owner.receiptVisible;
    }
+   onRollback?.();
    throw error;
   }finally{
    this.emit=prevEmit;
@@ -409,7 +408,14 @@ export class DeliveryQueue{
    }
   }
  }
- terminalEnded(){for(const e of this.state.entries.filter(e=>e.state==='verifying'))this.settle(e,e.claudeQueuedAt===undefined?'cancelled':'unverified',e.claudeQueuedAt===undefined?'Claude 已退出':'Claude 已退出，排队消息尚未核实；请检查对话记录');}
+ terminalEnded(){
+  for(const e of this.state.entries.filter(e=>e.state==='verifying')){
+   const matched={found:false};
+   try{if(this.match(e,{scanAt:this.now(),matched}))continue;}
+   catch(error){this.log('delivery-verify-error',{error:String(error)});if(e.state!=='verifying'||matched.found)continue;}
+   this.settle(e,e.claudeQueuedAt===undefined?'cancelled':'unverified',e.claudeQueuedAt===undefined?'Claude 已退出':'Claude 已退出，排队消息尚未核实；请检查对话记录');
+  }
+ }
  receiptEntries(e,entries=this.allEntries()){
   return entries.filter(x=>x.sessionId===e.sessionId&&x.transcriptPath===e.transcriptPath&&hasWriteOffset(x)&&
    (!x.transcriptIdentity||!e.transcriptIdentity||x.transcriptIdentity===e.transcriptIdentity));
@@ -493,7 +499,7 @@ export class DeliveryQueue{
   if(snapshot&&awaitingReceipt(e))this.receiptRows.set(e,{...snapshot,cursor,rows});
   return rows;
  }
- match(e,{settle=true,scanAt=this.now()}={}){
+ match(e,{settle=true,scanAt=this.now(),matched}={}){
   if(!awaitingReceipt(e))return false;
   const all=this.allEntries(),entries=this.receiptEntries(e,all),window=this.receiptWindow(e,entries);
   if(!window)return false;
@@ -577,21 +583,19 @@ export class DeliveryQueue{
   // from the transcript at closure without claiming or persisting a provisional UUID.
   const windowClosed=e.state!=='writing'&&(receiptDeadlinePassed(e,scanAt)||Number.isFinite(window.end));
   if(selected&&(selected.rank===EXACT_RECEIPT||windowClosed)){
+   if(matched)matched.found=true;
    const hadMap=Object.hasOwn(this.state.recordMap,selected.uuid),prevMap=this.state.recordMap[selected.uuid];
    const hadRecord='recordId'in e,prevRecord=e.recordId;
+   const rollback=()=>{
+    if(hadMap)Object.defineProperty(this.state.recordMap,selected.uuid,{value:prevMap,enumerable:true,configurable:true,writable:true});
+    else delete this.state.recordMap[selected.uuid];
+    if(hadRecord)e.recordId=prevRecord;else delete e.recordId;
+   };
    Object.defineProperty(this.state.recordMap,selected.uuid,{value:e.id,enumerable:true,configurable:true,writable:true});
    e.recordId=selected.uuid;
    this.receiptRows.delete(e);
-   try{
-    if(settle)this.settle(e,'delivered');else this.save();
-   }catch(error){
-    if(!settle||!this._lastSettleCommitted){
-     if(hadMap)Object.defineProperty(this.state.recordMap,selected.uuid,{value:prevMap,enumerable:true,configurable:true,writable:true});
-     else delete this.state.recordMap[selected.uuid];
-     if(hadRecord)e.recordId=prevRecord;else delete e.recordId;
-    }
-    throw error;
-   }
+   if(settle)this.settle(e,'delivered','',{onRollback:rollback});
+   else try{this.save();}catch(error){rollback();throw error;}
    return true;
   }
   return false;
@@ -721,16 +725,24 @@ export class DeliveryQueue{
   if(this.closed)return;
   if(e.state==='verifying'){
    if(this.writeConnections.get(e)?.()){
-    try{if(this.match(e,{scanAt:this.now()}))return;}catch(error){this.log('delivery-verify-error',{error:String(error)});if(e.state!=='verifying')return;}
+    const matched={found:false};
+    try{if(this.match(e,{scanAt:this.now(),matched}))return;}catch(error){this.log('delivery-verify-error',{error:String(error)});if(e.state!=='verifying'||matched.found)return;}
     this.settle(e,'unverified','终端连接中断，消息结果待确认。请核对记录后再决定是否重发。');return;
    }
    if(e.claudeQueuedAt!==undefined&&this.now()<(this.queuedChecks.get(e.id)??0)&&this.now()<e.verifyDeadline)return;
    const inspectDue=this.now()>=(this.endedChecks.get(e.id)??0)||this.now()>=e.verifyDeadline;
    if(inspectDue){this.endedChecks.set(e.id,this.now()+2000);if(await this.closeDirectMenu(e))return;}
-   const scanAt=this.now();
-   try{if(this.match(e,{scanAt}))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});if(e.state!=='verifying')return;}
+   const scanAt=this.now(),matched={found:false};
+   let matchErrored=false;
+   try{if(this.match(e,{scanAt,matched}))return;}catch(err){matchErrored=true;this.log('delivery-verify-error',{error:String(err)});if(e.state!=='verifying')return;}
    if(e.claudeQueuedAt!==undefined)this.queuedChecks.set(e.id,this.now()+5000);
    let frame;if(inspectDue)try{frame=await this.inspect();}catch(err){frame={error:String(err)};this.log('delivery-inspect-error',{error:String(err)});}if(frame?.reason==='ended'){this.terminalEnded();return;}
+   if(matched.found||matchErrored&&inspectDue){
+    if(!inspectDue)return;
+    const retryMatched={found:false};
+    try{if(this.match(e,{scanAt,matched:retryMatched}))return;}catch(err){this.log('delivery-verify-error',{error:String(err)});}
+    if(e.state!=='verifying'||retryMatched.found)return;
+   }
    // A caller may explicitly request no verification wait.
    const zeroWait=this.verifyMs===0&&e.claudeQueuedAt===undefined&&scanAt===e.verifyDeadline;
    if(e.state==='verifying'&&(zeroWait||receiptDeadlinePassed(e,scanAt))){this.log('delivery-unverified',{id:e.id,capture:frame});this.settle(e,'unverified',e.claudeQueuedAt!==undefined?'排队等待超过 30 分钟，尚未核实；请检查对话记录后再决定是否重发':'会话记录中未找到对应用户记录');}

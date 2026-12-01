@@ -490,8 +490,13 @@ test('R7-1 exact receipt primary save failure rolls back recordId and recordMap 
   assert.equal(e.state,'verifying');
   fs.appendFileSync(tr,JSON.stringify({type:'user',uuid:'receipt-1',sessionId:'S',timestamp:new Date(now+100).toISOString(),message:{role:'user',content:'hello exact'}})+'\n');
   const origSave=q.save.bind(q);
-  q.save=()=>{throw Object.assign(Error('locked primary'),{code:'EPERM'});};
+  let hitClaimSave=false;
+  q.save=()=>{
+   if(!hitClaimSave&&e.state==='delivered'&&e.recordId==='receipt-1'){hitClaimSave=true;throw Object.assign(Error('locked primary'),{code:'EPERM'});}
+   return origSave();
+  };
   now+=500;await q.step();
+  assert.equal(hitClaimSave,true,'fault must hit settle primary save after receipt UUID claim');
   assert.equal(e.state,'verifying');
   assert.equal(e.recordId,undefined);
   assert.equal(Object.hasOwn(q.state.recordMap,'receipt-1'),false);
@@ -576,5 +581,87 @@ test('R7-1 self-referencing owner rollback restores in_progress card before subs
   reopened.replayEntry(loadedOwner);
   assert.match(emitted.at(-1).title,/排队中/);
   await q.close();await reopened.close();
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('R7-1 exact receipt primary save failure followed by terminal end or deadline converges to delivered without cancelling',{timeout:10000},async()=>{
+ for(const mode of ['ended','deadline','still-locked']){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-exact-end-'+mode+'-'));
+  try{
+   const tr=path.join(dir,'t.jsonl');fs.writeFileSync(tr,'');
+   let now=10000,locked=false,hitClaim=false,started=false;
+   const opts={directory:dir,runId:'r',terminalId:'t',now:()=>now,pause:async()=>{},emit(){},write:async()=>{},inspect:async()=>{
+    if(started){
+     if(mode!=='still-locked')locked=false;
+     return mode==='ended'?{ready:false,reason:'ended'}:{ready:true,sessionId:'s',transcriptPath:tr};
+    }
+    return {ready:true,sessionId:'s',transcriptPath:tr};
+   }};
+   const q=new DeliveryQueue(opts);q.kick=()=>{};
+   const [e]=q.enqueue({messageId:'m',prompt:[{type:'text',text:'hello'}]});
+   await q.step();now=14000;await q.step();
+   const row={type:'user',uuid:'receipt-one',sessionId:'s',timestamp:new Date(now+50).toISOString(),message:{content:e.body}};
+   fs.appendFileSync(tr,JSON.stringify(row)+'\n');
+   const origSave=q.save.bind(q);
+   q.save=()=>{if(locked){if(e.state==='delivered'&&e.recordId==='receipt-one')hitClaim=true;throw Object.assign(Error('locked'),{code:'EPERM'});}return origSave();};
+   locked=true;now+=100;await q.step();
+   now=mode==='ended'?18000:e.verifyDeadline+1;started=true;
+   await q.run();
+   assert.equal(hitClaim,true,'must hit claim save EPERM for '+mode);
+   if(mode==='still-locked'){
+    assert.equal(e.state,'verifying');
+    assert.equal(!!q.timer,true,'queue must keep polling while lock persists');
+    locked=false;await q.step();
+   }
+   assert.equal(e.state,'delivered');
+   assert.equal(e.recordId,'receipt-one');
+   const reopened=new DeliveryQueue(opts);
+   assert.equal(reopened.findEntry('m').state,'delivered');
+   assert.equal(reopened.findEntry('m').recordId,'receipt-one');
+   await q.close();await reopened.close();
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ }
+});
+
+test('R7-1 synchronous nested settle failure during emit never rolls back outer committed receipt claim',{timeout:10000},async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-nested-settle-'));
+ try{
+  const tr=path.join(dir,'t.jsonl');fs.writeFileSync(tr,'');
+  let now=10000,locked=false;const out=[],logs=[];
+  const opts={directory:dir,runId:'r',terminalId:'t',now:()=>now,verifyMs:1000,pause:async()=>{},write:async()=>{},emit:u=>out.push(u),log:ev=>logs.push(ev),inspect:async()=>({ready:true,sessionId:'s',transcriptPath:tr})};
+  const q=new DeliveryQueue(opts);q.kick=()=>{};
+  for(let i=0;i<500;i++)q.state.entries.push({id:'history-'+i,body:'history',display:'history',state:'delivered',finishedAt:9999,createdAt:5000});
+  q.save();
+  const [one]=q.enqueue({messageId:'one',prompt:[{type:'text',text:'one'}]}),[two]=q.enqueue({messageId:'two',prompt:[{type:'text',text:'two'}]});
+  const act=new Activity({queue:q,formal:true,pollMs:60000,result(){},emit(){},log:ev=>logs.push(ev)});act.kick=()=>{};
+  const i=source.indexOf('const deliveryUpdate='),j=source.indexOf('const text=',i);
+  const update=vm.runInNewContext(source.slice(i,j)+'\ndeliveryUpdate',{forward:(_ctx,u)=>out.push(u)});
+  q.emit=u=>update({activity:act},u);
+  act.open('rpc',[one,two]);await q.step();
+  const row={type:'user',uuid:'receipt-one',sessionId:'s',message:{role:'user',content:'one'},timestamp:new Date(10500).toISOString()};
+  fs.appendFileSync(tr,JSON.stringify(row)+'\n');
+  act.release('rpc');act.hook({hook_event_name:'Stop'});
+  assert.ok(act.released.pendingTerminalHook);
+  now=15000;
+  const origSave=q.save.bind(q);
+  q.save=()=>{
+   if(locked)throw Object.assign(Error('locked after outer commit'),{code:'EPERM'});
+   const res=origSave();
+   if(one.state==='delivered'&&one.recordId==='receipt-one')locked=true;
+   return res;
+  };
+  await q.step();
+  locked=false;q.save=origSave;
+  assert.equal(one.state,'delivered');
+  assert.equal(one.recordId,'receipt-one');
+  assert.equal(q.state.recordMap['receipt-one'],'one');
+  assert.ok(logs.includes('delivery-prune-save-error'));
+  await q.step();
+  const disk=JSON.parse(fs.readFileSync(q.file,'utf8'));
+  assert.equal(disk.entries.find(x=>x.id==='one')?.recordId,'receipt-one');
+  assert.equal(disk.recordMap['receipt-one'],'one');
+  const reopened=new DeliveryQueue(opts);
+  assert.equal(reopened.displayRecord(row)?.id,'one');
+  await act.close();await q.close();await reopened.close();
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
