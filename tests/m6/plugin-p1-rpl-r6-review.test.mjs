@@ -7,6 +7,7 @@ import readline from 'node:readline';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import vm from 'node:vm';
+import {PLUGIN_GRACE_MS} from '../../stage/terminal-chat/shared/close-budgets.mjs';
 const root=path.resolve(import.meta.dirname,'../..');
 const bridge='stage/terminal-chat/bridge.mjs';
 const norm=source=>source.replaceAll('\r\n','\n');
@@ -42,7 +43,7 @@ function fixture({open,close,set,onHandoff,onCancel,onPermission,project,realPro
  };
  const processMock=realProcess?process:{argv:[],env:{},stdin:{},stdout:{write(frame,cb){events.push(JSON.parse(frame));cb?.();}},exit(code){events.push('exit:'+code);}};
  const box={
-  detached:false,directory:null,clearForeground(){},
+  performance,PLUGIN_GRACE_MS,detached:false,directory:null,clearForeground(){},
   makeSession,currentSession:makeSession('terminal-a'),managedTimer:null,fatalExit:false,retiredMirror:false,nativeCommands:null,currentPrompt:undefined,
   switchSession(ctx,next){ctx.retired=true;box.currentSession=next;return next;},promptRun:c=>c,
   async rejectsOpen(){return false;},enableProcessLog(){},log(){},acpSummary:m=>({id:m.id}),closePermissionRun(){},

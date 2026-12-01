@@ -23,7 +23,7 @@ function fixture(overrides={}){
     async prepare(){this.observation={client:null};}
   }
   class Delivery { constructor(options){Object.assign(this,options);this.state={entries:[]};} }
-  return {retired:false,readerTasks:new Map(),sessionId:'sid-a',terminalId:'terminal-a',runId:'run-a',regFile:'A.run',directory:'fixture',
+  return {retired:false,transportClosed:false,update(){},readerTasks:new Map(),publishedPermissions:new Map(),sessionId:'sid-a',terminalId:'terminal-a',runId:'run-a',regFile:'A.run',directory:'fixture',
     managed:{sid:'sid-a',intent:{agentId:'agent'},runtime:{}},process:{env:{}},os:{homedir:()=> 'fixture'},
     fs:{promises:{readFile:async()=>JSON.stringify(base)},readFileSync:()=>JSON.stringify(base)},terminalClient:null,log:quiet,
     withRegistrationLock:async(_dir,_terminal,work)=>work(),writeRegistration:async()=>{},registrationPath:()=> 'A.terminal',

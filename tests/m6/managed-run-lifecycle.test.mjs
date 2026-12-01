@@ -118,7 +118,7 @@ test('close-timeout still accepts a hook and keeps its card until answered',asyn
  assert.ok(file);
  await wait(90);
  const card=await read(path.join(dir,file));assert.equal(card.state,'pending');
- await atomicJson(path.join(dir,card.id+'.answer'),{id:card.id,context:card.context,response:{outcome:{outcome:'selected',optionId:'allow_once'}}});
+ await atomicJson(path.join(dir,card.id+'.answer'),{id:card.id,ownerToken:card.owner.token,questionIndex:card.questionIndex,context:card.context,response:{outcome:{outcome:'selected',optionId:'allow_once'}}});
  assert.equal((await (await response).json()).hookSpecificOutput.decision.behavior,'allow');
 });
 

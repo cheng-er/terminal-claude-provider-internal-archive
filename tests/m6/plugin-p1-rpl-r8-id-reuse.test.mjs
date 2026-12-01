@@ -6,6 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import vm from 'node:vm';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
+import {PLUGIN_GRACE_MS} from '../../stage/terminal-chat/shared/close-budgets.mjs';
 const root=path.resolve(import.meta.dirname,'../..');
 const source=fs.readFileSync(path.join(root,'stage/terminal-chat/bridge.mjs'),'utf8').replaceAll('\r\n','\n');
 function slice(text,from,to){
@@ -39,7 +40,7 @@ function fixture(){
   return ctx;
  };
  const box={
-  detached:false,clearForeground(){},
+  performance,PLUGIN_GRACE_MS,detached:false,clearForeground(){},
   makeSession,currentSession:null,managedTimer:null,fatalExit:false,retiredMirror:false,nativeCommands:null,currentPrompt:undefined,
   promptRun(ctx){while(ctx.successor)ctx=ctx.successor;return ctx;},
   registrationPath:(_directory,terminal,run)=>terminal+'/'+run,directory:'fixture',emitUpdate(){},
@@ -67,6 +68,12 @@ function stuckWorker(){
  const worker=DeliveryQueue.prototype.run.call(queue);
  return {queue,entered:entered.promise,worker,async release(){release.resolve();await worker;await Promise.all(pauses);await flush();}};
 }
+function stuckActivity(stuck){
+ stuck.queue.state.entries.push({id:'entry-active',state:'queued'});
+ const activity=new Activity({queue:stuck.queue,formal:true,result(){},emit(){},log(){}});
+ activity.open('turn-active',['entry-active']);
+ return activity;
+}
 function runSwitch(box,ctx){
  ctx.runId??='run-a';ctx.terminalId??='terminal';
  return box.selectRun(ctx,{terminalId:'terminal',runId:'run-b',effectiveOptions:{}});
@@ -78,7 +85,7 @@ for(const method of ['session/cancel','session/set_mode']){
  for(const reuse of [true,false]){
   test('a late old-run cancel does not write into later '+method+' with '+(reuse?'reused':'distinct')+' id',{timeout:5000},async()=>{
    const f=fixture(),old=f.box.currentSession,previous=stuckWorker();
-   old.activity=new Activity({queue:previous.queue,formal:true});old.delivery=previous.queue;
+   old.activity=stuckActivity(previous);old.delivery=previous.queue;
    f.send(7,'session/cancel','terminal-a');await previous.entered;
    const next=runSwitch(f.box,old);await flush();
    assert.equal(f.box.currentSession,next);

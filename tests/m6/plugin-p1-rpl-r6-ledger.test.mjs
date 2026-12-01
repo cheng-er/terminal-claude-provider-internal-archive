@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
+import {PLUGIN_GRACE_MS} from '../../stage/terminal-chat/shared/close-budgets.mjs';
 const root=path.resolve(import.meta.dirname,'../..');
 const source=fs.readFileSync(path.join(root,'stage/terminal-chat/bridge.mjs'),'utf8').replaceAll('\r\n','\n');
 function slice(text,from,to){
@@ -35,7 +36,7 @@ function fixture({open,onHandoff,onCancel,activity}={}){
   return ctx;
  };
  const box={
-  detached:false,clearForeground(){},
+  performance,PLUGIN_GRACE_MS,detached:false,clearForeground(){},
   makeSession,currentSession:null,managedTimer:null,fatalExit:false,retiredMirror:false,nativeCommands:null,currentPrompt:undefined,
   switchSession(ctx,next){ctx.retired=true;box.currentSession=next;return next;},promptRun(ctx){while(ctx.successor)ctx=ctx.successor;return ctx;},
   registrationPath:(_directory,terminal,run)=>terminal+'/'+run,directory:'fixture',

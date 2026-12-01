@@ -47,7 +47,7 @@ test('RPL2 repeated load preserves binding and does not touch live collaborators
 });
 test('RPL8 read-only recovery uses Activity semantics only for formal sessions',async()=>{
  const {Activity}=await import('../../stage/terminal-chat/activity.mjs');
- const from=source.indexOf(' if(ctx.replaying&&(!ctx.activity||ctx.readOnlyProjection)&&ctx.replayActivity&&'),to=source.indexOf('\n if(!ctx.readOnlyProjection)ctx.streaming?.transcript(record);',from);
+ const from=source.indexOf(' if(ctx.replaying&&(!ctx.activity||ctx.readOnlyProjection)&&ctx.replayActivity&&'),to=source.indexOf('\n if(!ctx.readOnlyProjection)ctx.streaming?.reconcileTranscript(record);',from);
  assert.ok(from>=0&&to>from);
  const collect=source.slice(from,to);
  for(const record of [

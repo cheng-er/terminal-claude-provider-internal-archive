@@ -6,6 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import vm from 'node:vm';
 import {Activity} from '../../stage/terminal-chat/activity.mjs';
 import {DeliveryQueue} from '../../stage/terminal-chat/delivery.mjs';
+import {PLUGIN_GRACE_MS} from '../../stage/terminal-chat/shared/close-budgets.mjs';
 const root=path.resolve(import.meta.dirname,'../..');
 const source=fs.readFileSync(path.join(root,'stage/terminal-chat/bridge.mjs'),'utf8').replaceAll('\r\n','\n');
 function slice(text,from,to){
@@ -39,7 +40,7 @@ function fixture(){
   return ctx;
  };
  const box={
-  detached:false,clearForeground(){},
+  performance,PLUGIN_GRACE_MS,detached:false,clearForeground(){},
   makeSession,currentSession:null,managedTimer:null,fatalExit:false,retiredMirror:false,nativeCommands:null,currentPrompt:undefined,
   promptRun(ctx){while(ctx.successor)ctx=ctx.successor;return ctx;},
   registrationPath:(_directory,terminal,run)=>terminal+'/'+run,directory:'fixture',emitUpdate(){},
@@ -67,6 +68,12 @@ function stuckWorker(){
  const worker=DeliveryQueue.prototype.run.call(queue);
  return {queue,entered:entered.promise,worker,async release(){release.resolve();await worker;await Promise.all(pauses);await flush();}};
 }
+function stuckActivity(stuck,extra={}){
+ stuck.queue.state.entries.push({id:'entry-active',state:'queued'});
+ const activity=new Activity({queue:stuck.queue,formal:true,result(){},emit(){},log(){},...extra});
+ activity.open('turn-active',['entry-active']);
+ return activity;
+}
 function runSwitch(box,ctx){
  ctx.runId??='run-a';ctx.terminalId??='terminal';
  return box.selectRun(ctx,{terminalId:'terminal',runId:'run-b',effectiveOptions:{}});
@@ -77,7 +84,7 @@ for(const id of [1,undefined]){
  const kind=id===undefined?'an unnumbered':'a numbered';
  test('R7-1 '+kind+' cancel of a switched-away session is settled at the switch and never holds EOF on the old delivery worker',{timeout:6000},async()=>{
   const f=fixture(),old=f.box.currentSession,stuck=stuckWorker();
-  old.activity=new Activity({queue:stuck.queue,formal:true});old.delivery=stuck.queue;
+  old.activity=stuckActivity(stuck);old.delivery=stuck.queue;
   f.send(id,'session/cancel','terminal-a');await stuck.entered;
   f.send(2,'session/load','terminal-b');await flush();
   const atSwitch=f.events.slice();
@@ -97,7 +104,7 @@ for(const id of [1,undefined]){
 
 test('R7-1 a numbered cancel of a replaced run gets one stale reply at the run switch and EOF does not wait for the old worker',{timeout:6000},async()=>{
  const f=fixture(),first=f.box.currentSession,stuck=stuckWorker();
- first.activity=new Activity({queue:stuck.queue,formal:true});first.delivery=stuck.queue;
+ first.activity=stuckActivity(stuck);first.delivery=stuck.queue;
  f.send(1,'session/cancel','terminal-a');await stuck.entered;
  const next=runSwitch(f.box,first);await flush();
  const atSwitch=f.events.slice();
@@ -116,7 +123,7 @@ test('R7-1 a numbered cancel of a replaced run gets one stale reply at the run s
 
 test('R7-1 an unnumbered cancel of the current session is not part of the EOF wait',{timeout:6000},async()=>{
  const f=fixture(),ctx=f.box.currentSession,stuck=stuckWorker();
- ctx.activity=new Activity({queue:stuck.queue,formal:true});
+ ctx.activity=stuckActivity(stuck);
  f.send(undefined,'session/cancel','terminal-a');await stuck.entered;
  const closing=f.eof();
  const closed=await settledWithin(closing,1500);
@@ -130,7 +137,7 @@ test('R7-1 an unnumbered cancel of the current session is not part of the EOF wa
 
 test('R7-1 EOF waits for a stuck numbered cancel of the current session only up to the Activity stop timeout',{timeout:6000},async()=>{
  const f=fixture(),ctx=f.box.currentSession,stuck=stuckWorker();
- ctx.activity=new Activity({queue:stuck.queue,formal:true,stopTimeoutMs:400});
+ ctx.activity=stuckActivity(stuck,{stopTimeoutMs:400});
  f.send(1,'session/cancel','terminal-a');await stuck.entered;
  const began=Date.now();
  const closing=f.eof();
@@ -144,13 +151,13 @@ test('R7-1 EOF waits for a stuck numbered cancel of the current session only up 
  assert.deepEqual(early,[]);
  assert.equal(closed,true);
  assert.ok(elapsed>=350,'EOF closed after '+elapsed+' ms, before the stop timeout');
- assert.deepEqual(beforeRelease,[stale(1),'exit:0']);
+ assert.deepEqual(beforeRelease,[{jsonrpc:'2.0',id:1,error:{code:-32603,message:'停止请求未完成，请先核对当前回复。'}},'exit:0']);
  assert.deepEqual(f.events,beforeRelease,'the late cancel completion must not answer again');
 });
 
 test('R7-1 a current-session numbered cancel that finishes within the stop timeout keeps its normal reply before close',{timeout:6000},async()=>{
  const f=fixture(),ctx=f.box.currentSession,stuck=stuckWorker();
- ctx.activity=new Activity({queue:stuck.queue,formal:true,stopTimeoutMs:2000});
+ ctx.activity=stuckActivity(stuck,{stopTimeoutMs:2000});
  f.send(1,'session/cancel','terminal-a');await stuck.entered;
  const closing=f.eof();
  await delay(100);

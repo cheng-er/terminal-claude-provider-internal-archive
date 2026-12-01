@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import path from 'node:path';
+import {PLUGIN_GRACE_MS} from '../../stage/terminal-chat/shared/close-budgets.mjs';
 const root=path.resolve(import.meta.dirname,'../..');
 const file='stage/terminal-chat/bridge.mjs';
 const normalize=value=>String(value).replaceAll('\r\n','\n');
@@ -23,7 +24,7 @@ function model(code,{open=async()=>({}),activity,onEnqueue}={}){
   managed:{directMcp:true,runtime:{},historyBinding:null,loadedBinding:null,async binding(){return {};},async hasPendingOptions(){return false;},async finishPrompt(){},async open(...args){return open(...args);},async closeDirect(){events.push('close');}},
   reader:{async close(){}},childReader:{async close(){}}});
  const sandbox={
-  detached:false,directory:null,clearForeground(){},
+  performance,PLUGIN_GRACE_MS,detached:false,directory:null,clearForeground(){},
   currentSession:makeSession('terminal-a'),makeSession,transportClosed:false,retiredMirror:false,managedTimer:null,nativeCommands:null,fatalExit:false,
   enableProcessLog(){},log(){},acpSummary:x=>x,async rejectsOpen(){return false;},promptRun:c=>c,randomUUID:()=> 'fresh',watchManaged(){},async pollManaged(){},
   switchSession(old,next){old.retired=true;sandbox.currentSession=next;return next;},

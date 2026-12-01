@@ -59,7 +59,7 @@ test('same-sid read-only load must preserve delivery installed by a bind already
     reader:{current:null},delivery:null,managed:{sid:'sid',intent:{agentId:'agent'},binding:async()=>binding,
       async open(){this.loadedBinding=binding;return {}; }},
     retired:false,bound:false,managedOpening:false,managedPolling:false,sessionWork:Promise.resolve(),projectedOwner:null,loadTextSeen:new Set(),
-    projectedCards:new Map(),process:{env:{}}};
+    projectedCards:new Map(),publishedPermissions:new Map(),process:{env:{}}};
   const sandbox={ctx,process:{env:{}},Map,Set,path,directory:'fixture',
     fs:{promises:{async readFile(filename){if (filename.includes('delivery-replay')) throw Object.assign(Error('no archive'),{code:'ENOENT'});
       return JSON.stringify({v:1,terminalId:binding.terminalId,runId:binding.runId,entries:[],recordMap:{}});}}},

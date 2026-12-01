@@ -18,7 +18,7 @@ function fixture(overrides={}){
  class Barrier{async prepare(){this.observation={client:null};}}
  class Delivery{constructor(options){Object.assign(this,options);this.state={entries:[]};}}
  return {
-  retired:false,sessionId:'sid-a',terminalId:base.terminalId,runId:base.runId,regFile:'A.run',readerTasks:new Map(),
+  retired:false,transportClosed:false,update(){},sessionId:'sid-a',terminalId:base.terminalId,runId:base.runId,regFile:'A.run',readerTasks:new Map(),publishedPermissions:new Map(),
   managed:{sid:'sid-a',intent:{agentId:'agent'},runtime:{}},process:{env:{}},os:{homedir:()=> 'fixture'},directory:'fixture',
   fs:{promises:{readFile:async()=>JSON.stringify(base)}},path:{isAbsolute:()=>true},terminalClient:null,log,
   withRegistrationLock:async(_dir,_terminal,work)=>work(),writeRegistration:async()=>{},registrationPath:()=> 'A.terminal',
