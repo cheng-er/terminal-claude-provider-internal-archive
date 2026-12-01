@@ -10,7 +10,7 @@ type ListedUsageReport = {id: string; sourceId: string; account?: {label?: strin
 type UsageSocketLike = {addEventListener: (event: string, listener: (ev: unknown) => void) => void; send: (data: string) => void; close: () => void};
 type UsageSocketFactory = (url: string) => UsageSocketLike;
 type UsageSourceDeps = {now?: () => number; timeoutMs?: number; createSocket?: UsageSocketFactory; readRuntimeFile?: (file: string) => string};
-type ClaudeTarget = {reportId: string; key: string; label?: string; at: number};
+type ClaudeTarget = {url: string; reportId: string; key: string; label?: string; at: number};
 type QueryOutcome = {ok: true; reports: ListedUsageReport[]} | {ok: false; error: string};
 
 const TARGET_TTL_MS = 300_000;
@@ -141,54 +141,57 @@ export function createTerminalClaudeUsageSource(resolveTrusted: () => TrustedRun
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const createSocket = deps.createSocket ?? defaultSocketFactory;
   const readRuntimeFile = deps.readRuntimeFile ?? ((file: string) => fs.readFileSync(file, 'utf8'));
+  const endpoint = () => readLocalDaemonUrl(resolveTrusted, readRuntimeFile);
+  const inFlight = new Map<string, Promise<UsageReportPayload>>();
   const activeControllers = new Set<AbortController>();
   const lastFetchedAt = new Map<string, number>();
   let cachedTarget: ClaudeTarget | null = null;
-  let syncingGlobal: Promise<ClaudeTarget | null> | null = null;
+  let syncingGlobal: {url: string; task: Promise<ClaudeTarget | null>} | null = null;
   let closed = false;
 
-  async function runQuery(options: {reportIds?: string[]; forceRefresh?: boolean}): Promise<QueryOutcome> {
+  async function runQuery(url: string, options: {reportIds?: string[]; forceRefresh?: boolean}): Promise<QueryOutcome> {
     if (closed) return {ok: false, error: '插件正在关闭'};
-    const url = readLocalDaemonUrl(resolveTrusted, readRuntimeFile);
-    if (!url) return {ok: false, error: '终端 Claude 运行时未就绪'};
     const controller = new AbortController();
     activeControllers.add(controller);
     try { return await queryDaemonUsageReports(url, {...options, timeoutMs, signal: controller.signal, createSocket}); }
     finally { activeControllers.delete(controller); }
   }
 
-  async function ensureTarget(): Promise<ClaudeTarget | null> {
-    if (closed || syncingGlobal !== null) return null;
-    const task = Promise.resolve().then(async () => {
-      const outcome = await runQuery({});
-      if (closed) return null;
-      if (!outcome.ok) return cachedTarget;
+  async function ensureTarget(url = endpoint()): Promise<ClaudeTarget | null> {
+    if (closed || !url) return null;
+    if (syncingGlobal?.url === url) return syncingGlobal.task;
+    const task: Promise<ClaudeTarget | null> = Promise.resolve().then(async () => {
+      const outcome = await runQuery(url, {});
+      if (closed || syncingGlobal?.task !== task) return null;
+      if (!outcome.ok) return cachedTarget?.url === url ? cachedTarget : null;
       const candidates = outcome.reports.filter(isClaudeReport);
       const picked = candidates.find(entry => entry.report.status === 'available') ?? candidates[0] ?? null;
       if (!picked) { cachedTarget = null; return null; }
       const label = typeof picked.account?.label === 'string' && picked.account.label ? picked.account.label : undefined;
       return cachedTarget = {
-        reportId: picked.id, key: sanitizeUsageAccountKey(picked.id), ...(label ? {label} : {}), at: now(),
+        url, reportId: picked.id, key: sanitizeUsageAccountKey(picked.id), ...(label ? {label} : {}), at: now(),
       };
     });
-    syncingGlobal = task;
-    try { return await task; } finally { if (syncingGlobal === task) syncingGlobal = null; }
+    syncingGlobal = {url, task};
+    try { return await task; } finally { if (syncingGlobal?.task === task) syncingGlobal = null; }
   }
 
   async function discover(scope: UsageScopeLike): Promise<UsageAccountLike[]> {
     const deadline = Date.now() + timeoutMs;
     if (closed || scope.kind !== 'session' || scope.provider !== 'terminal-claude' || isForeignAnthropicEnv(scope.env)) return [];
-    if (syncingGlobal !== null && !cachedTarget) {
+    const url = endpoint();
+    if (!url) return [];
+    if (syncingGlobal?.url === url && cachedTarget?.url !== url) {
       const remaining = Math.min(1500, deadline - Date.now());
       if (remaining <= 0) return [];
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        if (!await Promise.race([syncingGlobal, new Promise<null>(r => { timer = setTimeout(() => r(null), remaining); })])) return [];
+        if (!await Promise.race([syncingGlobal.task, new Promise<null>(r => { timer = setTimeout(() => r(null), remaining); })])) return [];
       } finally { clearTimeout(timer); }
-    } else if (!syncingGlobal && (!cachedTarget || now() - cachedTarget.at >= TARGET_TTL_MS)) {
-      await ensureTarget();
+    } else if (syncingGlobal?.url !== url && (cachedTarget?.url !== url || now() - cachedTarget.at >= TARGET_TTL_MS)) {
+      await ensureTarget(url);
     }
-    if (closed || !cachedTarget) return [];
+    if (closed || cachedTarget?.url !== url) return [];
     return [{
       key: cachedTarget.key, ...(cachedTarget.label ? {label: cachedTarget.label} : {}),
       harness: 'Claude', provider: 'terminal-claude-session', input: {reportId: cachedTarget.reportId},
@@ -198,18 +201,30 @@ export function createTerminalClaudeUsageSource(resolveTrusted: () => TrustedRun
   async function fetchReport(input: {reportId: string}): Promise<UsageReportPayload> {
     if (closed) return {status: 'error', error: '插件正在关闭'};
     if (!input.reportId.startsWith('claude:')) return {status: 'error', error: '无效的 Claude 额度报告'};
-    const previous = lastFetchedAt.get(input.reportId);
-    const outcome = await runQuery({
-      reportIds: [input.reportId], forceRefresh: previous !== undefined && now() - previous < FORCE_REFRESH_WINDOW_MS,
-    });
+    const url = endpoint();
+    if (!url) return {status: 'error', error: '终端 Claude 运行时未就绪'};
+    const {reportId} = input;
+    const accountKey = JSON.stringify([url, reportId]);
+    const previous = lastFetchedAt.get(accountKey);
+    const forceRefresh = previous !== undefined && now() - previous < FORCE_REFRESH_WINDOW_MS;
+    const requestKey = JSON.stringify([url, reportId, forceRefresh]);
+    const pending = inFlight.get(requestKey);
+    if (pending) return pending;
+    const task = readReport(url, reportId, accountKey, forceRefresh);
+    inFlight.set(requestKey, task);
+    try { return await task; } finally { inFlight.delete(requestKey); }
+  }
+
+  async function readReport(url: string, reportId: string, accountKey: string, forceRefresh: boolean): Promise<UsageReportPayload> {
+    const outcome = await runQuery(url, {reportIds: [reportId], forceRefresh});
     if (!outcome.ok) return {status: 'error', error: outcome.error};
-    const matched = outcome.reports.find(entry => entry.id === input.reportId && isClaudeReport(entry));
+    const matched = outcome.reports.find(entry => entry.id === reportId && isClaudeReport(entry));
     if (!matched) {
-      if (cachedTarget?.reportId === input.reportId) cachedTarget = null;
-      lastFetchedAt.delete(input.reportId);
+      if (cachedTarget?.url === url && cachedTarget.reportId === reportId) cachedTarget = null;
+      lastFetchedAt.delete(accountKey);
       return {status: 'error', error: '未找到对应的 Claude 额度报告，请刷新重试'};
     }
-    lastFetchedAt.set(input.reportId, now());
+    lastFetchedAt.set(accountKey, now());
     return matched.report;
   }
 

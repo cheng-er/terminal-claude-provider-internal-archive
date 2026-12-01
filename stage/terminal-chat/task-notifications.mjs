@@ -1,6 +1,18 @@
 import {createHash} from 'node:crypto';
 const text=c=>typeof c==='string'?c:Array.isArray(c)?c.flatMap(b=>[b?.text,b?.input].filter(x=>typeof x==='string')).join('\n\n'):'';
 const tag=(s,n)=>s.match(new RegExp('<'+n+'>\\s*([\\s\\S]*?)\\s*</'+n+'>','i'))?.[1]?.trim()??null;
+const failureStates=new Set(['failed','error','stopped','canceled','cancelled']);
+export function notificationState(value){
+ const status=typeof value==='string'?value.trim().toLowerCase():'';
+ if(status==='completed')return 'complete';
+ return failureStates.has(status)?'failed':null;
+}
+export function notificationDisplay(n){
+ const status=typeof n.status==='string'&&n.status.trim()?n.status.trim():'未知';
+ const lines=[n.summary,'状态：'+status,tag(n.raw,'result')??(n.raw.trimStart().startsWith('<task-notification>')?null:n.raw),n.output].filter(s=>typeof s==='string'&&s.trim());
+ const detail=[...new Set(lines)].join('\n');
+ return detail.length>24000?detail.slice(0,24000)+'\n[通知内容已截断]':detail;
+}
 export function taskNotification(record){
  const raw=text(record.message?.content??record.content),system=record.type==='system'&&record.subtype==='task_notification';
  const queue=record.type==='queue-operation'&&record.operation==='enqueue';

@@ -1,7 +1,8 @@
+import {stripVTControlCharacters} from 'node:util';
 import {localCommand,localStdout,compactionTitle} from '../../local-command.mjs';
 import {SubagentProgress} from '../../subagents.mjs';
 import {userContentText} from '../../pasted-content.mjs';
-import {taskNotification,TaskNotifications} from '../../task-notifications.mjs';
+import {taskNotification,TaskNotifications,notificationState,notificationDisplay} from '../../task-notifications.mjs';
 
 const timeOf=r=>{const t=Date.parse(r.at);return Number.isFinite(t)?t:Infinity;};
 const compareRows=(a,b)=>(a.segment??0)-(b.segment??0)||
@@ -68,6 +69,52 @@ const tag=(s,n)=>s.match(new RegExp('<'+n+'>([\\s\\S]*?)</'+n+'>'))?.[1]?.trim()
 const short=s=>String(s??'未知').slice(0,8);
 const json=s=>{try{return JSON.parse(s);}catch{return {};}};
 
+function localOutputRow(command,record,stdout){
+  if(!command||command.name==='/compact'||record.isSidechain)return null;
+  const clean=text=>stripVTControlCharacters(text).replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,'');
+  let format,text;
+  if(stdout!==null){
+    if(/^Compacted \(ctrl\+o/.test(stdout))return null;
+    const body=clean(stdout);
+    let width=3;
+    for(const match of body.matchAll(/`+/g))width=Math.max(width,match[0].length+1);
+    const fence='`'.repeat(width);
+    format='plain';text=fence+'\n'+body+'\n'+fence;
+  }else{
+    const content=record.message?.content??record.content;
+    if(record.type!=='user'||!record.isMeta||typeof content!=='string')return null;
+    text=clean(content);
+    if(!/^(?:#{1,6}\s|\|[^\n]+\||\*\*)/.test(text))return null;
+    format='markdown';
+  }
+  return {id:'local-output:'+command.id,kind:'assistant',localOutput:true,commandId:command.id,format,text,at:command.at};
+}
+
+export function collectLocalCommandOutputs(records,initialCommand=null){
+  const outputs=new Map();
+  let current=initialCommand;
+  for(const record of records){
+    if(record.isSidechain)continue;
+    const command=localCommand(record);
+    if(command){
+      const id=record.uuid??record.id;
+      current=id?{...command,id,at:record.timestamp}:null;
+      continue;
+    }
+    if(!current)continue;
+    const stdout=localStdout(record),row=localOutputRow(current,record,stdout);
+    if(row){
+      if(row.format==='markdown'||outputs.get(current.id)?.format!=='markdown')outputs.set(current.id,row);
+    }else if(stdout===null&&(
+      (record.type==='user'&&!record.isMeta&&!record.isCompactSummary&&
+        (!record.origin||record.origin.kind==='human')&&!taskNotification(record)&&
+        userContentText(record.message?.content??record.content))||
+      (record.type==='attachment'&&record.attachment?.type==='queued_command'&&record.attachment.origin?.kind==='human')
+    ))current=null;
+  }
+  return outputs;
+}
+
 export function jsonOutputs(s){
   const out=[];let start=-1,depth=0,quoted=false,escape=false;
   for(let i=0;i<s.length;i++){
@@ -114,6 +161,12 @@ export class Normalizer {
   }
   touchTool(row){
     const prev=this.toolRows.get(row.id);
+    if(isSubagent(row.name)){
+      row.taskName??=row.description;
+      const phase=row.state==='running'?(row.subagentPhase??'进行中'):
+        ({complete:'已完成',failed:'已失败'})[row.state];
+      row.description=phase?row.taskName+' · '+phase:row.taskName;
+    }
     row.order=prev?.order??++this.order;row.segment??=prev?.segment??this.segment;
     this.toolRows.set(row.id,row);this.#log({row:structuredClone(row)});
     while(this.toolRows.size>this.limit){
@@ -158,22 +211,24 @@ export class Normalizer {
     const entry=this.tools.get(toolId),row=this.toolRows.get(entry?.statusId);
     if(!row||row.segment!==this.segment||!isSubagent(entry.name))return;
     const subagentText=this.subagents.render(state);
-    if(subagentText!==row.subagentText)this.touchTool({...row,subagentText});
+    if(subagentText!==row.subagentText||state.phase!==row.subagentPhase)this.touchTool({...row,subagentText,subagentPhase:state.phase});
   }
   notification(record,envelope){
     const n=this.notifications.observe(record,envelope);if(!n)return;
-    const entry=this.tools.get(n.toolUseId),parent=isSubagent(entry?.name)?this.toolRows.get(entry.statusId):null;
-    const state=['failed','error','stopped','canceled','cancelled'].includes(n.status?.toLowerCase())?'failed':'complete';
-    const at=record.timestamp,raw=n.raw||n.summary||'';
-    const notificationText=raw.length>24000?raw.slice(0,24000)+'\n[通知内容已截断]':raw;
+    const alias=this.subagents.agents.get(n.taskId)?.toolUseId,toolId=n.toolUseId??alias;
+    const entry=this.tools.get(toolId),parent=isSubagent(entry?.name)&&(!alias||alias===toolId)?this.toolRows.get(entry.statusId):null;
+    const state=notificationState(n.status),at=record.timestamp,notificationText=notificationDisplay(n);
     if(parent){
-      entry.runtimeState=state;this.active.delete(entry.activeKey);
-      this.touchTool({...parent,state,endedAt:at,notificationText});
-      this.groupState(n.toolUseId);
+      if(['complete','failed'].includes(parent.state)&&state!==parent.state)return;
+      if(state){
+        entry.runtimeState=state;this.active.delete(entry.activeKey);
+        this.groupState(toolId);
+      }
+      this.touchTool({...parent,state:state??parent.state,endedAt:state?(parent.endedAt??at):parent.endedAt,notificationText});
     }else{
       this.touchTool({
         id:n.id,kind:'tool',toolId:n.id,name:'task_notification',
-        description:n.summary??'后台任务通知',state,at,endedAt:at,notificationText,
+        description:n.summary??'后台任务通知',state:state??'running',at,endedAt:state?at:null,notificationText,
       });
     }
   }
@@ -198,25 +253,14 @@ export class Normalizer {
       return;
     }
     const stdout=localStdout(record);
-    if(stdout!==null){
-      if(this.local&&this.local.name!=='/compact'&&!/^Compacted \(ctrl\+o/.test(stdout)){
-        const fence='`'.repeat(Math.max(3,...[...stdout.matchAll(/`+/g)].map(m=>m[0].length+1)));
-        this.touch({
-          id:'local-output:'+this.local.id,kind:'assistant',localOutput:true,commandId:this.local.id,
-          format:'plain',text:fence+'\n'+stdout+'\n'+fence,at:this.local.at,
-        });
-      }
-      return;
+    const output=localOutputRow(this.local,record,stdout);
+    if(output && (output.format==='markdown'||this.local.format!=='markdown')){
+      this.local.format=output.format;
+      this.touch(output);
     }
-    if(this.local&&this.local.name!=='/compact'&&record.type==='user'&&record.isMeta&&
-       typeof content==='string'&&/^(?:#{1,6}\s|\|[^\n]+\||\*\*)/.test(content)){
-      this.touch({
-        id:'local-output:'+this.local.id,kind:'assistant',localOutput:true,commandId:this.local.id,
-        format:'markdown',text:content,at:this.local.at,
-      });
-      return;
-    }
+    if(stdout!==null||output)return;
     if(queued){
+      this.local=null;
       this.last={type:'user',at:Date.parse(at)};
       this.touch({id:rid,kind:'user',text:record.attachment.prompt,queued:true,at});
       return;
@@ -324,14 +368,17 @@ export class Normalizer {
     const blocks=Array.isArray(content)?content:[];
     if(blocks.some(b=>b.type==='tool_result')){
       this.last={type:'user',at:Date.parse(at),tool:true};
-      blocks.filter(b=>b.type==='tool_result').forEach((b,i)=>{
-        const entry=this.tools.get(b.tool_use_id),meta=record.toolUseResult??{};
+      const results=blocks.filter(b=>b.type==='tool_result');
+      results.forEach((b,i)=>{
+        const entry=this.tools.get(b.tool_use_id),agent=isSubagent(entry?.name);
+        const meta=agent&&results.length>1?{}:record.toolUseResult??{};
         const outputs=jsonOutputs(textOf(b.content)),parsed=outputs.at(-1)??{};
         const taskId=entry?.dispatch
           ?outputs.find(o=>typeof o.agentId==='string')?.agentId
           :meta.taskId??meta.agentId??parsed.taskId??parsed.agentId;
-        const launched=isSubagent(entry?.name)&&(meta.isAsync===true||meta.status==='async_launched');
-        if(!launched||b.is_error)this.finishTool(b.tool_use_id,b.is_error?'failed':'complete',at);
+        const end=agent?notificationState(meta.status):null;
+        const launched=agent&&!end&&(entry.background||meta.isAsync===true||typeof meta.status==='string');
+        if(!launched||b.is_error)this.finishTool(b.tool_use_id,b.is_error?'failed':end??'complete',at);
         if(isSubagent(entry?.name)&&meta.agentId){
           this.aliases.set(meta.agentId,b.tool_use_id);
           this.acceptSubagent(null,{agentId:meta.agentId,toolUseId:b.tool_use_id});
@@ -349,7 +396,7 @@ export class Normalizer {
             }
           }
         }
-        if(b.is_error){
+        if(b.is_error||end==='failed'){
           if(entry?.undo){
             for(const u of [...entry.undo].reverse())u.previous?this.active.set(u.key,u.previous):this.active.delete(u.key);
           }else if(entry?.activeKey)this.active.delete(entry.activeKey);
@@ -369,7 +416,7 @@ export class Normalizer {
               }
             }
           }
-          if(entry?.activeKey&&!entry.background&&!entry.dispatch&&!launched){
+          if(entry?.activeKey&&(!entry.background||end)&&!entry.dispatch&&!launched){
             this.touch({id:rid+':done:'+i,...this.complete(entry.activeKey,'',at)});
           }
         }

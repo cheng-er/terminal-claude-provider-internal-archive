@@ -13,25 +13,54 @@ test('closing one session withdraws only its cards', async () => {
   first.cards.close();
   assert.deepEqual(first.events.map(e => e.type), ['session.permission','session.permission_resolved']);
   assert.deepEqual(second.events.map(e => e.type), ['session.permission']);
-  await second.cards.answer({sessionId:'boundary', permissionId:second.events[0].request.id, response:{behavior:'allow',selectedActionId:'yes'}});
+  const accepting = second.cards.answer({sessionId:'boundary', permissionId:second.events[0].request.id, response:{behavior:'allow',selectedActionId:'yes'}});
+  await Promise.resolve();
+  assert.equal(second.events.length, 1);
+  second.cards.receive(withdraw, card);
+  await accepting;
   assert.equal(first.replies.length, 0);
   assert.equal(second.replies.length, 1);
 });
 
-async function fixture() {
+async function fixture(capabilities = {confirmResolution:true}, overrides) {
   const {ApprovalCards} = await import(new URL('server/approval.mjs', root));
   const events = [], replies = [], diagnostics = [];
-  const cards = new ApprovalCards('boundary', event => events.push(event), code => diagnostics.push(code));
+  const cards = new ApprovalCards('boundary', event => events.push(event), code => diagnostics.push(code), overrides);
   cards.open('native', message => replies.push(message));
-  cards.receive('_terminal_chat/permission_bind', card);
+  cards.receive('_terminal_chat/permission_bind', {...card, ...capabilities});
   cards.receive(show, {...card, toolCall, options});
   return {cards, events, replies, diagnostics};
+}
+
+for (const [label, capabilities, overrides, waits] of [
+  ['legacy bind', {}, undefined, false],
+  ['confirming bind', {confirmResolution:true}, undefined, true],
+  ['legacy override', {confirmResolution:true}, {confirmResolution:false}, false],
+  ['confirming override', {}, {confirmResolution:true}, true],
+]) {
+  test(label + ' settles once at the negotiated boundary', async () => {
+    const {cards, events, replies} = await fixture(capabilities, overrides);
+    const id = events[0].request.id;
+    const answering = cards.answer({sessionId:'boundary', permissionId:id, response:{behavior:'allow'}});
+    await new Promise(setImmediate);
+    assert.equal(replies.length, 1);
+    assert.equal(cards.pending.has(id), waits);
+    assert.equal(events.length, waits ? 1 : 2);
+    cards.receive(withdraw, card);
+    await answering;
+    assert.equal(cards.pending.size, 0);
+    assert.equal(events.length, 2);
+  });
 }
 
 for (const [name, action, replyCount] of [
   ['normal choice and duplicate click', async ({cards, events}) => {
     const answer = {sessionId:'boundary', permissionId:events[0].request.id, response:{behavior:'allow',selectedActionId:'yes'}};
-    await Promise.all([cards.answer(answer), cards.answer(answer)]);
+    const accepting = Promise.all([cards.answer(answer), cards.answer(answer)]);
+    await Promise.resolve();
+    assert.equal(events.length, 1);
+    cards.receive(withdraw, card);
+    await accepting;
   }, 1],
   ['timeout and late click', async ({cards, events}) => {
     cards.receive(withdraw, card);
@@ -86,8 +115,12 @@ test('deny cancels the original question and invalid actions leave it pending', 
   const input = {sessionId:'boundary', permissionId:events[0].request.id};
   await cards.answer({...input,response:{behavior:'deny',selectedActionId:'yes'}});
   assert.equal(events.length,1);
-  await cards.answer({...input,response:{behavior:'deny'}});
+  const accepting = cards.answer({...input,response:{behavior:'deny'}});
+  await Promise.resolve();
   assert.deepEqual(replies[0].params.result,{outcome:{outcome:'cancelled'}});
+  assert.equal(events.length,1);
+  cards.receive(withdraw,card);
+  await accepting;
   assert.equal(events[1].type,'session.permission_resolved');
 });
 

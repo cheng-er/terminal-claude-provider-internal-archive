@@ -559,7 +559,7 @@ test('AskUserQuestion still sends the chosen answer through the managed hook',as
  const [request]=await until(()=>f.rows().length&&f.rows());
  assert.equal(request.state,'pending');
  const {id,context,questionIndex,params}=request;
- await fsp.writeFile(path.join(f.dir,id+'.answer'),JSON.stringify({id,context,questionIndex,
+ await fsp.writeFile(path.join(f.dir,id+'.answer'),JSON.stringify({id,context,ownerToken:request.owner.token,questionIndex,
   response:{outcome:{outcome:'selected',optionId:params.options[1].optionId}}}));
  await handler;
  assert.deepEqual(JSON.parse(f.res.body).hookSpecificOutput.updatedInput.answers,{Choose:'B'});

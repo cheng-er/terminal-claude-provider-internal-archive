@@ -10,7 +10,7 @@ import {processCreated} from './process-created.mjs';
 import {createPermissionRequest as makePermissionRequest} from './permission.mjs';
 import {createQuestionRequest as makeQuestionRequest} from './question.mjs';
 
-export const TERMINAL_NOTICE='Claude 的提问含自由填写或无法显示的格式，已请它改在正文里问。';
+export const TERMINAL_NOTICE='已请 Claude 在正文中重新提问，请在对话输入框中继续回复。';
 export const QUESTION_DENY_REASON='这个界面不支持自由填写或无法显示的提问格式。请改为在回复正文里写出问题和选项，用户会在下一条消息里回答。';
 
 export function denyHook(event,reason){
@@ -106,7 +106,7 @@ export class Interaction{
       content:[textContent(statusText+(detail?'\n'+detail:''))],
     };
     const notice=reason==='unsupported_question'
-      ?noticeUpdate('warning','聊天无法显示这个多选问题。请到终端回答后再继续。',undefined,'notice:'+this.requestId)
+      ?noticeUpdate('warning',TERMINAL_NOTICE,undefined,'notice:'+this.requestId)
       :undefined;
     this.#completion=Object.freeze({
       requestId:this.requestId,state,reason,body,statusText,update,
@@ -137,17 +137,22 @@ class PermissionRequest extends Interaction{
     const {hook}=options;
     this.#suggestions=Array.isArray(hook.permission_suggestions)
       ?structuredClone(hook.permission_suggestions.filter(isPermissionUpdate)):[];
+    let ruleCount=0,emptyUpdates=0;
     const rules=this.#suggestions.flatMap(s=>{
       const scope=RULE_DESTINATIONS.get(s.destination)??`未知存储位置（${s.destination}）`;
       const action=RULE_ACTIONS.get(s.type),behavior=RULE_BEHAVIORS.get(s.behavior)??s.behavior;
-      return (s.rules.length?s.rules:[null]).map(rule=>{
-        const name=rule===null?'（空规则列表）':rule&&typeof rule.toolName==='string'
+      if(!s.rules.length){
+        emptyUpdates++;
+        return [`${action}${behavior}规则：（空规则列表） → ${scope}`];
+      }
+      return s.rules.map(rule=>{
+        const name=rule&&typeof rule.toolName==='string'
           ?rule.toolName+(typeof rule.ruleContent==='string'?`(${rule.ruleContent})`:'')
           :JSON.stringify(rule);
-        return `${action}${behavior}规则：${name} → ${scope}`;
+        return `${++ruleCount}. ${action}${behavior}规则：${name} → ${scope}`;
       });
     });
-    this.#rulesText=rules.map((rule,i)=>`${i+1}. ${rule}`).join('\n');
+    this.#rulesText=rules.join('\n');
     const title=typeof hook.tool_input.description==='string'?hook.tool_input.description:hook.tool_name;
     const original=hook.tool_name==='ExitPlanMode'&&typeof hook.tool_input.plan==='string'
       ?hook.tool_input.plan:JSON.stringify(hook.tool_input,null,2);
@@ -167,9 +172,13 @@ class PermissionRequest extends Interaction{
       ],
     };
     if(this.#suggestions.length){
-      this.#params.toolCall.content.push(textContent(`总是允许将保存以下 ${rules.length} 条规则：\n${this.#rulesText}`));
+      const actions=[...new Set(this.#suggestions.map(s=>RULE_ACTIONS.get(s.type)+(RULE_BEHAVIORS.get(s.behavior)??s.behavior)))];
+      const scopes=[...new Set(this.#suggestions.map(s=>RULE_DESTINATIONS.get(s.destination)??`未知存储位置（${s.destination}）`))];
+      const summary=[ruleCount&&`${ruleCount} 条规则`,emptyUpdates&&`${emptyUpdates} 项空列表操作`].filter(Boolean).join('、');
+      this.#params.toolCall.title=`${hook.tool_name} · ${actions.join('、')}规则 · ${scopes.join('、')} · ${summary}${title===hook.tool_name?'':' · '+title}`;
+      this.#params.toolCall.content.push(textContent(`总是允许将${emptyUpdates?'应用':'保存'}以下 ${summary}：\n${this.#rulesText}`));
       this.#params.options.splice(1,0,{
-        optionId:'allow_always',name:`总是允许（见上方 ${rules.length} 条规则）`,kind:'allow_always',
+        optionId:'allow_always',name:`总是允许（见上方 ${summary}）`,kind:'allow_always',
       });
     }
   }
@@ -226,14 +235,14 @@ class QuestionRequest extends Interaction{
     const q=this.#input.questions?.[this.#index];
     if(!q||this.state!=='pending')return null;
     const picked=q.options.filter((_,i)=>this.#selected.has(i)).map(o=>o.label).join('、')||'无';
-    const title=q.question+(q.multiSelect?'\n已选：'+picked:'');
+    const title=`第 ${this.#index+1} 题 / 共 ${this.#input.questions.length} 题 · ${q.question}\n已选：${picked}${q.multiSelect?'':' · 选择后提交本题'}`;
     const choices=q.options.map((o,i)=>({
       optionId:`${this.requestId}:${this.#revision}:${i}`,
       name:(q.multiSelect?(this.#selected.has(i)?'取消 ':'选 '):'')+o.label,
       kind:'allow_once',
     }));
     if(q.multiSelect&&this.#selected.size){
-      choices.push({optionId:`${this.requestId}:${this.#revision}:submit`,name:'提交',kind:'allow_once'});
+      choices.push({optionId:`${this.requestId}:${this.#revision}:submit`,name:'提交本题',kind:'allow_once'});
     }
     const descriptions=q.options.filter(o=>o.description).map(o=>`· ${o.label}：${o.description}`).join('\n');
     const detail=descriptions||(q.multiSelect?'选择所需选项后提交。':'请选择下方选项。');
@@ -343,6 +352,7 @@ export class HookInteractions{
       if(!context.sessionId)throw Error('ACP session binding is not ready');
       const id=randomUUID(),dir=interactionDir(this.directory,reg.runId);
       const file=path.join(dir,id+'.json'),answerFile=path.join(dir,id+'.answer');
+      const ownsRow=row=>row.id===id&&row.owner?.token===this.owner.token&&sameIdentity(row.context,context);
       let live=context,lastIndex=-1,lastParams=null,checking=false,published=false,invalidated=false;
       const factory=event.hook_event_name==='PreToolUse'?makeQuestionRequest:makePermissionRequest;
       controller=factory(
@@ -369,22 +379,30 @@ export class HookInteractions{
         try{
           const fresh=JSON.parse(await fs.readFile(path.join(this.directory,reg.terminalId+'.json'),readOptions));
           if(!writable())return;
-          live=fresh.runId===reg.runId&&fresh.sessionId===reg.sessionId&&!fresh.ended?context:null;
+          live=fresh.runId===reg.runId&&fresh.sessionId===reg.sessionId&&fresh.terminalId===reg.terminalId&&
+            fresh.managedSessionId===reg.managedSessionId&&!fresh.ended?context:null;
           controller.refresh();
           if(!writable())return;
           const row=JSON.parse(await fs.readFile(file,readOptions));
           if(!writable())return;
-          if(row.invalidated||!currentManagedRun(this.directory,fresh)){
+          if(row.state!=='pending'||row.invalidated||!ownsRow(row)||!currentManagedRun(this.directory,fresh)){
             invalidated=!!row.invalidated;
             controller.cancel('owner_replaced');
             return;
           }
           let answer;
-          try{answer=JSON.parse(await fs.readFile(answerFile,readOptions));await fs.unlink(answerFile);}
+          try{answer=JSON.parse(await fs.readFile(answerFile,readOptions));}
           catch(e){if(e.code!=='ENOENT')throw e;}
           if(!writable())return;
-          if(answer?.id===id)controller.answer(answer.response,answer.context,answer.questionIndex);
+          if(answer?.id===id&&answer.ownerToken===this.owner.token&&answer.questionIndex===(controller.questionIndex??0)){
+            const latest=JSON.parse(fsSync.readFileSync(file,'utf8'));
+            if(!ownsRow(latest)||latest.state!=='pending'||latest.invalidated||latest.questionIndex!==answer.questionIndex){
+              controller.cancel('owner_replaced');return;
+            }
+            controller.answer(answer.response,answer.context,answer.questionIndex);
+          }
           if(writable()&&lastIndex!==(controller.questionIndex??0))await writePending();
+          if(answer&&writable())await fs.unlink(answerFile);
         }catch(e){
           if(writable()){
             controller.cancel('mailbox_error',String(e));
@@ -403,6 +421,10 @@ export class HookInteractions{
         });
       }
       const publishCompletion=async()=>{
+        if(published){
+          const latest=JSON.parse(await fs.readFile(file,'utf8'));
+          if(!ownsRow(latest)||latest.state!=='pending')return;
+        }
         if(published||!closed){
           await atomicJson(file,{
             id,context,owner:this.owner,state:completion.state,httpFinished:!closed,

@@ -23,9 +23,10 @@ function approvalToolName({name, title, rawInput}) {
 }
 
 export class ApprovalCards {
-  constructor(sessionId, emit, diagnostic) {
+  constructor(sessionId, emit, diagnostic, {confirmResolution} = {}) {
     this.sessionId = sessionId;
     this.emit = emit;
+    this.confirmResolutionOverride = confirmResolution;
     this.diagnostics = new Map();
     this.diagnostic = code => {
       this.diagnostics.set(code, (this.diagnostics.get(code) ?? 0) + 1);
@@ -35,9 +36,11 @@ export class ApprovalCards {
     this.pending = new Map();
     this.retiredRuns = new Set();
     this.seen = new Set();
+    this.latestRevision = new Map();
   }
 
   open(nativeSession, send) {
+    if (this.send && (this.send !== send || this.nativeSession !== nativeSession)) this.close(this.send);
     this.nativeSession = nativeSession;
     this.send = send;
   }
@@ -55,7 +58,11 @@ export class ApprovalCards {
     if (owner && this.send && owner !== this.send) return;
     this.nativeSession = null;
     this.send = null;
-    for (const id of this.pending.keys()) this.resolve(id, Error('Approval transport closed'));
+    this.confirmResolution = false;
+    for (const id of this.pending.keys()) {
+      this.seen.delete(id);
+      this.resolve(id, Error('Approval transport closed'));
+    }
   }
 
   receive(method, params) {
@@ -67,9 +74,13 @@ export class ApprovalCards {
     if (method === bind) {
       if (this.retiredRuns.has(params.runId)) {
         this.diagnostic('APPROVAL_RETIRED_RUN');
-      } else if (params.runId !== this.runId) {
+        return true;
+      }
+      this.confirmResolution = params.confirmResolution === true;
+      if (params.runId !== this.runId) {
         if (this.runId) this.retiredRuns.add(this.runId);
         for (const id of this.pending.keys()) this.resolve(id);
+        this.latestRevision.clear();
         this.runId = params.runId;
       }
       return true;
@@ -82,6 +93,7 @@ export class ApprovalCards {
     const id = cardId(params);
     if (method === withdraw) {
       if (!this.seen.has(id)) this.diagnostic('APPROVAL_UNKNOWN_REQUEST');
+      this.seen.add(id);
       this.resolve(id);
       return true;
     }
@@ -92,13 +104,25 @@ export class ApprovalCards {
       this.diagnostic('APPROVAL_INVALID_CARD');
       return true;
     }
-    if (this.seen.has(id)) {
-      if (!this.pending.has(id)) this.diagnostic('APPROVAL_SETTLED_REPLAY');
+    const previous = this.latestRevision.get(params.requestId);
+    const pending = this.pending.get(id);
+    const failureId = toolCall._meta?.['terminal-chat/answer-failure'];
+    if (this.seen.has(id) || (previous !== undefined && params.questionIndex < previous)) {
+      if (!pending) this.diagnostic('APPROVAL_SETTLED_REPLAY');
+      else if (key(failureId) && !pending.failures.has(failureId)) {
+        pending.failures.add(failureId);
+        pending.answering?.reject(Error('答复未能写入，请在原卡片重试。'));
+        pending.answering = null;
+      }
       return true;
     }
+    if (previous !== undefined && previous < params.questionIndex) {
+      this.resolve(cardId({...params, questionIndex: previous}));
+    }
+    this.latestRevision.set(params.requestId, params.questionIndex);
     this.seen.add(id);
     const binding = {sessionId: params.sessionId, runId: params.runId, requestId: params.requestId, questionIndex: params.questionIndex};
-    this.pending.set(id, {binding, options, answering: null});
+    this.pending.set(id, {binding, options, answering: null, failures: new Set(key(failureId) ? [failureId] : [])});
     const built = buildToolDetail(approvalToolName(toolCall), toolCall.rawInput, toolCall.rawOutput);
     const descriptions = toolCall.content?.map(item => item?.content?.text).filter(value => typeof value === 'string');
     const json = built && descriptions?.length ? JSON.stringify(toolCall.rawInput, null, 2) : undefined;
@@ -123,7 +147,8 @@ export class ApprovalCards {
       this.diagnostic('APPROVAL_UNKNOWN_REQUEST');
       throw Error('Unknown ACP permission');
     }
-    if (!card || !this.send || card.answering) return;
+    if (!card || !this.send) return;
+    if (card.answering) return card.answering.promise;
     const choice = response.selectedActionId === undefined
       ? card.options.find(o => behavior(o) === response.behavior)
       : card.options.find(o => o.optionId === response.selectedActionId && behavior(o) === response.behavior);
@@ -133,34 +158,42 @@ export class ApprovalCards {
     }
     const outcome = choice ? {outcome: 'selected', optionId: choice.optionId} : {outcome: 'cancelled'};
     const answering = Promise.withResolvers();
+    const send = this.send;
+    const confirmResolution = this.confirmResolutionOverride ?? this.confirmResolution;
     card.answering = answering;
     try {
-      await Promise.race([
-        answering.promise,
-        Promise.resolve().then(() => card.answering === answering
-          ? this.send({jsonrpc: '2.0', method: reply, params: {...card.binding, result: {outcome}}})
-          : undefined),
-      ]);
-      if (this.pending.get(permissionId) === card) this.resolve(permissionId);
+      Promise.resolve().then(async () => {
+        if (card.answering === answering && this.send === send) {
+          await send({jsonrpc: '2.0', method: reply, params: {...card.binding, result: {outcome}}});
+          if (!confirmResolution && card.answering === answering) this.resolve(permissionId);
+        }
+      }).catch(answering.reject);
+      await answering.promise;
     } finally {
-      card.answering = null;
+      if (card.answering === answering) card.answering = null;
     }
   }
 }
 
 export function approvalConnector(connect, cards) {
+  let generation = 0, active = 0;
   return wrapSessionConnector(connect, {
     forwardFail: true,
-    onConnect: () => [],
-    onOpen(nativeSession, send, _fail, fromNew, early) {
-      if (!fromNew || nativeSession) cards.open(nativeSession, send);
-      if (fromNew) for (const notice of early.splice(0)) cards.receive(notice.method, notice.params);
+    onConnect: () => ({generation: ++generation, early: []}),
+    onOpen(nativeSession, send, _fail, fromNew, state) {
+      if (state.generation < active || (fromNew && !nativeSession)) return;
+      active = state.generation;
+      cards.open(nativeSession, send);
+      if (fromNew) for (const notice of state.early.splice(0)) cards.receive(notice.method, notice.params);
     },
-    onInbound(value, {opening, nativeSession, state: early}) {
-      if (!nativeSession && opening !== undefined && methods.has(value.method)) {
-        if (early.length < 128) early.push(value);
+    onInbound(value, {opening, nativeSession, send, state}) {
+      if (!methods.has(value.method)) return false;
+      if (state.generation < active) return true;
+      if (!nativeSession && opening !== undefined) {
+        if (state.early.length < 128) state.early.push(value);
         return true;
       }
+      if (send !== cards.send) return true;
       return cards.receive(value.method, value.params);
     },
     onClose(send) { cards.close(send); },
