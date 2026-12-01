@@ -10,5 +10,5 @@ test('M5-6 R20 equal text without matching provider and client IDs cannot establ
 `));
 test('M5-6 R20 submitted user never substitutes for fresh tool watermark',t=>readinessCase(t,`
  const replay=[chunk('trigger','restore-runtime','user_message_chunk'),chunk('answer','answer-r20'),{sessionUpdate:'tool_call_update',toolCallId:'delivery-trigger',status:'completed'}];const old=replay.map(u=>env(u,true));old[0].item.clientMessageId='trigger';snapshots([old]);
- for(const u of replay)b.push(u);b.arm();await b.open(true);assert(fetches()>=2);assert(!logs.some(x=>x[0]==='ready-confirmed'));assert(!logs.some(x=>x[0]==='ready-reconciled'));assert.equal(out.filter(u=>u.content?.text===incompleteNotice).length,1);assert.equal(out.filter(u=>u.content?.text==='answer-r20').length,1);
+ for(const u of replay)b.push(u);b.arm();await b.open(true);assert(fetches()>=2);assert(!logs.some(x=>x[0]==='ready-confirmed'));assert(!logs.some(x=>x[0]==='ready-reconciled'));assert.equal(out.filter(u=>u.params?.message===incompleteNotice).length,1);assert.equal(out.filter(u=>u.content?.text==='answer-r20').length,1);
 `));

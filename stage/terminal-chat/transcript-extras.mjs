@@ -13,22 +13,43 @@ function resultValue(record, block, count) {
 
 export class ThinkingMapper {
   #blocks = new Map();
-  observe(record) {
-    if (record?.type !== 'assistant' || record.isSidechain || !Array.isArray(record.message?.content)) return [];
-    const id = record.message.id ?? record.uuid;
+  #owners = new Map();
+  #turns = new Map();
+  observe(record, {onConflict, sessionId, turnId} = {}) {
+    if (!record || record.isSidechain || record.agent_id != null || record.agent_type ||
+        sessionId && sessionId !== record.sessionId || turnId && record.turn_id && turnId !== record.turn_id) return [];
+    const session = record.sessionId ?? sessionId;
+    const content = record.message?.content;
+    const human = record.type === 'user' && !record.isMeta && !(Array.isArray(content) && content.some(b => b?.type === 'tool_result'));
+    if (human || record.type === 'attachment' && record.attachment?.type === 'queued_command' && record.attachment?.origin?.kind === 'human') {
+      this.#turns.set(session, {boundary: record.uuid ?? record.id ?? record.turn_id, turnId: record.turn_id});
+    }
+    if (record.type !== 'assistant' || !Array.isArray(content)) return [];
+    const id = record.message.id ?? record.uuid ?? record.id;
     if (!id) return [];
+    const current = this.#turns.get(session), previousOwner = this.#owners.get(id);
+    const observedTurn = record.turn_id ?? turnId ?? current?.turnId;
+    if (current?.turnId && observedTurn !== current.turnId) return [];
+    if (previousOwner && (previousOwner.session !== session || previousOwner.boundary !== current?.boundary ||
+        previousOwner.turnId && observedTurn && previousOwner.turnId !== observedTurn)) return [];
+    const owner = {session, boundary: current?.boundary, turnId: observedTurn ?? previousOwner?.turnId};
     const updates = [];
     for (const [index, block] of record.message.content.entries()) {
-      if (block?.type !== 'thinking' || typeof block.thinking !== 'string' || !block.thinking) continue;
+      if (block?.type !== 'thinking' || block.display === 'omitted' || block.hidden === true || typeof block.thinking !== 'string' || !block.thinking) continue;
       const key = `${id}:${(record.apiBlockIndex ?? 0) + index}`, previous = this.#blocks.get(key) ?? '';
-      if (!block.thinking.startsWith(previous)) continue;
+      this.#owners.set(id, owner);
+      if (!block.thinking.startsWith(previous)) {
+        onConflict?.({reason: 'non-prefix', sessionId: session, turnId: record.turn_id ?? turnId, messageId: id,
+          blockIndex: (record.apiBlockIndex ?? 0) + index, previousLength: previous.length, snapshotLength: block.thinking.length});
+        continue;
+      }
       this.#blocks.set(key, block.thinking);
       const text = block.thinking.slice(previous.length);
       if (text) updates.push({sessionUpdate: 'agent_thought_chunk', messageId: `thought:${key}`, content: {type: 'text', text}});
     }
     return updates;
   }
-  reset() { this.#blocks.clear(); }
+  reset() { this.#blocks.clear(); this.#owners.clear(); this.#turns.clear(); }
 }
 
 export class PlanMapper {
@@ -67,7 +88,7 @@ export class PlanMapper {
 export class TranscriptExtras {
   thinking = new ThinkingMapper(); plan = new PlanMapper(); usage; #exitPlans = new Set(); #title; #customTitle;
   constructor(options = {}) { this.usage = new UsageMapper(options); }
-  observe(record) {
+  observe(record, options) {
     if (!record || record.isSidechain) return [];
     if (record.type === 'ai-title' || record.type === 'custom-title') {
       const raw = record.type === 'custom-title' ? record.customTitle : record.aiTitle;
@@ -78,7 +99,7 @@ export class TranscriptExtras {
       this.#title = title;
       return [{sessionUpdate: 'session_info_update', title}];
     }
-    const updates = [...this.thinking.observe(record), ...this.plan.observe(record)];
+    const updates = [...this.thinking.observe(record, options), ...this.plan.observe(record)];
     if (record.type === 'assistant' && Array.isArray(record.message?.content)) {
       for (const b of record.message.content) {
         if (b?.type !== 'tool_use' || b.name !== 'ExitPlanMode' || !b.id || typeof b.input?.plan !== 'string' || this.#exitPlans.has(b.id)) continue;

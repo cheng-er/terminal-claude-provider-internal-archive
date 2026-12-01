@@ -4,7 +4,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 function check(t,scenario){
  const dir=fs.mkdtempSync(path.join(process.env.TEMP,'m5-6-rw2-r12-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  fs.writeFileSync(dir+'/package.json','{"type":"module"}');fs.writeFileSync(dir+'/index.js',`export const createPaseoApi=()=>({agents:{subscribe(){},list:async()=>[]},dispose:async()=>{}});`);
- fs.writeFileSync(dir+'/daemon-client.js',`import fs from 'node:fs';export class DaemonClient{async connect(){}async close(){}getLastServerInfoMessage(){return {version:'0.15.2'};}async fetchAgentTimeline(){return {entries:JSON.parse(fs.readFileSync(new URL('./timeline.json',import.meta.url))),hasOlder:false,hasNewer:false};}}`);
+ fs.writeFileSync(dir+'/daemon-client.js',`import fs from 'node:fs';export class DaemonClient{async connect(){}async close(){}getLastServerInfoMessage(){return {version:'0.18.2',serverId:'fixture',permissions:['daemon.read'],protocolVersion:1};}async getDaemonStatus(){return {serverId:'fixture'};}async fetchAgentTimeline(){return {entries:JSON.parse(fs.readFileSync(new URL('./timeline.json',import.meta.url))),hasOlder:false,hasNewer:false};}}`);
  const worker=`import assert from 'node:assert/strict';import fs from 'node:fs';import {pathToFileURL} from 'node:url';
  const {ReadinessBarrier,incompleteNotice}=await import(pathToFileURL(process.env.M5_SUT+'/readiness.mjs'));
  const scenario=${JSON.stringify(scenario)},out=[],logs=[],b=new ReadinessBarrier({agentId:'a',url:'ws://127.0.0.1:6960/ws',emit:u=>out.push(u),log:(...x)=>logs.push(x),timeoutMs:500,reconcileDelayMs:1});await b.prepare();
@@ -18,8 +18,8 @@ function check(t,scenario){
  for(const u of current){const next=env(u,false),at=entries.findIndex(e=>u.toolCallId&&e.item.callId===u.toolCallId);if(at<0)entries.push(next);else entries[at]={...entries[at],item:next.item,timestamp:next.timestamp,seqEnd:next.seqEnd};}fs.writeFileSync(new URL('./timeline.json',import.meta.url),JSON.stringify(entries));
  for(const u of replay)b.push(u);b.arm();await b.open(true);await b.open(true);
  const repairs=out.slice(replay.length),expected=scenario==='lost-thought'?[replay[1]]:scenario==='lost-message'?[replay[0]]:[];
- if(scenario==='stale'){assert(logs.some(x=>x[0]==='ready-timeout'));assert(logs.some(x=>x[0]==='ready-snapshot-stale'));assert(!logs.some(x=>x[0]==='ready-reconcile-error'&&!String(x[1]?.error).includes('快照')));assert.equal(repairs.filter(u=>u.content?.text===incompleteNotice).length,1);}
- else{assert(logs.some(x=>x[0]==='ready-confirmed'),JSON.stringify(logs));assert.deepEqual(repairs,expected);assert(!out.some(u=>u.content?.text===incompleteNotice));}
+ if(scenario==='stale'){assert(logs.some(x=>x[0]==='ready-timeout'));assert(logs.some(x=>x[0]==='ready-snapshot-stale'));assert(!logs.some(x=>x[0]==='ready-reconcile-error'&&!String(x[1]?.error).includes('快照')));assert.equal(repairs.filter(u=>u.params?.message===incompleteNotice).length,1);}
+ else{assert(logs.some(x=>x[0]==='ready-confirmed'),JSON.stringify(logs));assert.deepEqual(repairs,expected);assert(!out.some(u=>u.params?.message===incompleteNotice));}
  await b.close();console.log(JSON.stringify({scenario,copies,repairs,logs}));`;
  fs.writeFileSync(dir+'/worker.mjs',worker);const r=spawnSync(process.execPath,[dir+'/worker.mjs'],{env:{...process.env,TERMINAL_CHAT_SDK_DIST:dir},encoding:'utf8',windowsHide:true});console.log(r.stdout);assert.equal(r.status,0,r.stderr);
 }

@@ -103,15 +103,28 @@ function lineBoundary(fd,start){
  return fs.readSync(fd,byte,0,1,start-1)===1&&byte[0]===10;
 }
 export class Streaming{
- constructor({directory,terminalId,runId,emit,activity,log=()=>{}}){Object.assign(this,{directory,terminalId,runId,emit,activity,log});const perRun=streamFile(directory,terminalId,runId),legacy=path.join(directory,'streams',terminalId+'.ndjson');this.file=fs.existsSync(perRun)||fs.existsSync(perRun+'.1')||(!fs.existsSync(legacy)&&!fs.existsSync(legacy+'.1'))?perRun:legacy;this.mapFile=path.join(directory,'streams','mapping-'+(runId??terminalId)+'.json');this.offset=undefined;this.identity=null;this.messages=new Map();this.suppressed=new Set();this.resume=0;
+ constructor({directory,terminalId,runId,sessionId,emit,activity,onConflict,log=()=>{}}){Object.assign(this,{directory,terminalId,runId,sessionId,emit,activity,onConflict,log});const perRun=streamFile(directory,terminalId,runId),legacy=path.join(directory,'streams',terminalId+'.ndjson');this.file=fs.existsSync(perRun)||fs.existsSync(perRun+'.1')||(!fs.existsSync(legacy)&&!fs.existsSync(legacy+'.1'))?perRun:legacy;this.mapFile=path.join(directory,'streams','mapping-'+(runId??terminalId)+'.json');this.offset=undefined;this.identity=null;this.messages=new Map();this.suppressed=new Set();this.resume=0;
   try{const raw=JSON.parse(fs.readFileSync(this.mapFile,'utf8'));if(raw&&raw.v===2&&raw.mapping){this.mapping=raw.mapping;this.resumeIdentity=raw.identity;this.resume=Number.isFinite(raw.pendingStart)?raw.pendingStart:Number.isFinite(raw.checkpoint)?raw.checkpoint:0;}else this.mapping=raw??{};}catch(e){if(e.code!=='ENOENT')throw e;this.mapping={};}
-  this.done=new Set();this.transcripts=new Map();this.turns=new Map();this.lifecycle=[];
+  this.mapping=Object.assign(Object.create(null),this.mapping);
+  this.childKeys=new Set();this.done=new Set();this.transcripts=new Map();this.turns=new Map();this.lifecycle=[];
  }
- rebind({terminalId,runId}){this.save();Object.assign(this,{terminalId,runId,file:streamFile(this.directory,terminalId,runId),mapFile:path.join(this.directory,'streams','mapping-'+runId+'.json'),offset:undefined,identity:null,resumeIdentity:null,resume:0});for(const m of this.messages.values())m.startOffset=0;this.save();}
- save(){const checkpoint=this.offset??this.resume??0;const pending=[...this.messages.values()].filter(m=>!m.confirmed).map(m=>m.startOffset).filter(Number.isFinite);const pendingStart=pending.length?Math.min(...pending):checkpoint;atomicJsonSync(this.mapFile,{v:2,mapping:this.mapping,checkpoint,pendingStart,identity:this.identity??this.resumeIdentity},{retry:false});}
- finishReplay(){for(const m of this.messages.values())if(m.replay){m.replay=false;if(!m.confirmed)this.update(m,m.replayed);}}
- hasPending(scope,event){
-  return [...this.messages.values()].some(m=>!m.confirmed&&!m.failed&&(m.final===null||m.next<=m.final)&&(!event||this.sameScope(m,scope,event)));
+ rebind({terminalId,runId,sessionId=this.sessionId}){
+  this.save();
+  Object.assign(this,{terminalId,runId,sessionId,file:streamFile(this.directory,terminalId,runId),
+   mapFile:path.join(this.directory,'streams','mapping-'+runId+'.json'),offset:undefined,identity:null,resumeIdentity:null,resume:0});
+  for(const m of this.messages.values())m.startOffset=0;
+  this.save();
+ }
+ save(){const checkpoint=this.offset??this.resume??0;const pending=[...this.messages.values()].filter(m=>!m.agentScoped&&!m.confirmed).map(m=>m.startOffset).filter(Number.isFinite);const pendingStart=pending.length?Math.min(...pending):checkpoint;atomicJsonSync(this.mapFile,{v:2,mapping:this.mapping,checkpoint,pendingStart,identity:this.identity??this.resumeIdentity},{retry:false});}
+ finishReplay(){
+  for(const m of this.messages.values())if(m.replay){
+   m.replay=false;
+   if(!m.confirmed)this.update(m,m.replayed+m.held);
+   m.held='';
+  }
+ }
+ hasPending(scope=this.activity.terminalHookScope?.(),event={}){
+  return [...this.messages.values()].some(m=>!m.agentScoped&&!m.confirmed&&!m.failed&&(m.final===null||m.next<=m.final)&&this.sameScope(m,scope,event));
  }
  sameScope(message,scope,event){
   const turnId=event.turn_id??scope?.turnId;
@@ -146,28 +159,56 @@ export class Streaming{
  update(m,text){if(text)this.emit({sessionUpdate:'agent_message_chunk',messageId:'stream-'+m.key,content:{type:'text',text}});m.emitted+=text;}
  process(line,lineOffset,replay){
   let e;try{e=JSON.parse(line);}catch{this.log.count?.('stream-bad-line','parse',{bytes:Buffer.byteLength(line)});return;}
-  if(!e||typeof e!=='object'||e.runId!==this.runId)return;
+  if(!e||typeof e!=='object'||e.runId!==this.runId||this.sessionId&&this.sessionId!==e.session_id)return;
+  if(e.agent_id!=null||e.agent_type){
+   if(e.hook_event_name==='MessageDisplay'){
+    const childKey=encodeURIComponent(JSON.stringify([e.session_id,e.turn_id,e.message_id,e.agent_id,e.agent_type]));
+    this.childKeys.add(childKey);
+    this.messages.set(childKey,{agentScoped:true,turnId:e.turn_id,messageId:e.message_id});
+    if(this.childKeys.size>2000){
+     const oldest=this.childKeys.values().next().value;
+     this.childKeys.delete(oldest);this.messages.delete(oldest);
+    }
+   }
+   return;
+  }
   if(!replay){
    if(['Stop','StopFailure'].includes(e.hook_event_name)){
-    if(!e.agent_id&&!e.agent_type)this.lifecycle.push({event:e,scope:this.activity.terminalHookScope?.(),pendingUntil:performance.now()+1000});
-   }else if(e.hook_event_name!=='SubagentStop'&&!e.agent_id&&!e.agent_type)this.activity.hook(e);
+    this.lifecycle.push({event:e,scope:this.activity.terminalHookScope?.(),pendingUntil:performance.now()+1000});
+   }else if(e.hook_event_name!=='SubagentStop')this.activity.hook(e);
   }
   if(e.hook_event_name!=='MessageDisplay')return;
-  const agentScoped=!!(e.agent_id||e.agent_type),key=e.session_id+':'+e.turn_id+':'+e.message_id+(agentScoped?':'+(e.agent_id??e.agent_type):'');
-  if(this.done.has(key))return;
-  let m=this.messages.get(key);if(!m){m={key,turnId:e.turn_id,messageId:e.message_id,sessionId:e.session_id,scope:this.activity.terminalHookScope?.(),agentScoped,historical:replay,firstAt:e.receivedAt,startOffset:lineOffset,chunks:new Map(),next:0,emitted:'',final:null,replay,replayed:''};this.messages.set(key,m);}
+  if(![e.session_id,e.turn_id,e.message_id].every(id=>typeof id==='string'&&id.length)||
+   !Number.isSafeInteger(e.index)||e.index<0||typeof e.delta!=='string')return;
+  const key=[e.session_id,e.turn_id,e.message_id].map(id=>id.replaceAll('%','%25').replaceAll(':','%3A')).join(':');
+  const scope=this.activity.terminalHookScope?.();
+  if(this.done.has(key)||!replay&&scope?.turnId&&scope.turnId!==e.turn_id)return;
+  let m=this.messages.get(key);
+  if(!m){
+   m={key,turnId:e.turn_id,messageId:e.message_id,sessionId:e.session_id,scope,historical:replay,firstAt:e.receivedAt,startOffset:lineOffset,chunks:new Map(),next:0,emitted:'',final:null,replay,replayed:'',held:''};
+   this.messages.set(key,m);
+  }
+  if(m.failed||e.index<m.next||m.final!==null&&e.index>m.final||!replay&&!m.historical&&(m.scope?.epoch!==scope?.epoch||m.scope?.target!==scope?.target))return;
   if(m.chunks.has(e.index)){if(m.chunks.get(e.index)!==e.delta)this.log.count?.('stream-conflicting-batch',key+':'+e.index,{index:e.index});return;}
   m.chunks.set(e.index,e.delta);if(e.final)m.final=e.index;
-  while(m.chunks.has(m.next)){const delta=m.chunks.get(m.next);m.chunks.delete(m.next);m.next++;if(!m.confirmed){
-   // A canonical transcript can be published before its display hook arrives.
-   // Only an unoccupied, unique compatible record in the current transcript
-   // turn may consume that late stream. Never replay already published text.
-   if(!m.agentScoped&&!m.emitted&&!m.replayed&&delta.trim()){
-    const used=new Set(Object.keys(this.mapping)),candidates=[...this.transcripts.values()].filter(r=>r.sessionId===m.sessionId&&!used.has(r.id)&&(!r.turnId||r.turnId===m.turnId));
-    const exact=candidates.filter(r=>r.value===delta),prefix=candidates.filter(r=>r.value.startsWith(delta)),matches=exact.length?exact:prefix;
-    if(matches.length===1){this.mapping[matches[0].id]=key;this.done.add(key);this.messages.delete(key);this.save();return;}
+  while((m.final===null||m.next<=m.final)&&m.chunks.has(m.next)){const delta=m.chunks.get(m.next);m.chunks.delete(m.next);m.next++;if(!m.confirmed){
+   const text=m.held+delta;
+   if(this.transcripts.size&&!m.emitted&&!m.replayed){
+    const candidates=[...this.transcripts.values()].filter(r=>r.sessionId===m.sessionId&&(!r.turnId||r.turnId===m.turnId)&&
+     (!this.mapping[r.id]||this.mapping[r.id]===key)&&r.scope?.epoch===scope?.epoch&&
+     r.scope?.target===scope?.target&&r.scope?.submission===scope?.submission);
+    const identified=candidates.find(r=>r.id===m.messageId||r.messageId===m.messageId);
+    const compatible=candidates.filter(r=>text&&r.value.startsWith(text));
+    const exact=compatible.filter(r=>r.value===text);
+    const match=identified??(m.final!==null&&m.next===m.final+1&&exact.length===1?exact[0]:undefined);
+    if(match){
+     this.remember(match.id,key);this.transcripts.delete(match.id);this.done.add(key);capCollection(this.done,4000);
+     this.messages.delete(key);this.save();return;
+    }
+    if(compatible.length&&(m.final===null||m.next<=m.final)){m.held=text;continue;}
    }
-   if(m.replay)m.replayed+=delta;else this.update(m,delta);
+   m.held='';
+   if(m.replay)m.replayed+=text;else this.update(m,text);
   }}
  }
  scanFile(file,start,replay){
@@ -193,28 +234,74 @@ export class Streaming{
   });
   if(!current)readStream(this.file+'.1',read);
  }
- transcript(r){
-  if(!r.isSidechain&&(r.type==='user'&&!(Array.isArray(r.message?.content)&&r.message.content.every(b=>b.type==='tool_result'))||r.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human')){this.transcripts.clear();this.transcriptTurn=r.uuid??r.id;return false;}
-  if(r.type!=='assistant'||r.isSidechain)return false;const blocks=r.message?.content;if(!Array.isArray(blocks))return false;const value=blocks.filter(b=>b.type==='text').map(b=>b.text??'').join('');if(!value)return false;
-  const id=r.uuid??r.id,known=this.mapping[id];
-  if(known&&this.done.has(known))return true;
-  let m=known?this.messages.get(known):undefined;
-  if(!m){const used=new Set(Object.values(this.mapping)),turn=r.turn_id??r.turnId??this.turns.get(this.transcriptTurn),candidates=[...this.messages.values()].filter(m=>!m.agentScoped&&m.sessionId===r.sessionId&&!used.has(m.key)&&(!turn||m.turnId===turn));
-   // Prefer exact hook/transcript identity. Time alone cannot distinguish two
-   // nearby replies, and used to discard the long reply after a short one.
-   m=candidates.find(m=>m.messageId===r.message?.id||m.messageId===id);
-   if(!m){const exact=candidates.filter(m=>(m.replay?m.replayed:m.emitted)===value);const compatible=exact.length?exact:candidates.filter(m=>{const streamed=m.replay?m.replayed:m.emitted;return streamed.trim().length>0&&value.startsWith(streamed);});if(compatible.length===1)m=compatible[0];}
+ remember(id,key){
+  this.mapping[id]=key;
+  const ids=Object.keys(this.mapping);
+  for(const expired of ids.slice(0,Math.max(0,ids.length-2000)))delete this.mapping[expired];
+ }
+ transcript(record){
+  const result=this.reconcileTranscript(record);
+  return result.suppress||result.match==='mapped';
+ }
+ reconcileTranscript(r){
+  const unmatched={suppress:false,match:'unmatched'};
+  if(r.isSidechain||r.agent_id!=null||r.agent_type||this.sessionId&&r.sessionId!==this.sessionId)return unmatched;
+  if(r.type==='user'&&!(Array.isArray(r.message?.content)&&r.message.content.every(b=>b.type==='tool_result'))||
+     r.type==='attachment'&&r.attachment?.type==='queued_command'&&r.attachment?.origin?.kind==='human'){
+   this.transcripts.clear();this.transcriptTurn=r.uuid??r.id;return unmatched;
   }
-  if(!m){if(id){this.transcripts.set(id,{id,sessionId:r.sessionId,turnId:r.turn_id??r.turnId,value});capCollection(this.transcripts,2000);}return false;}
+  if(r.type!=='assistant'||!Array.isArray(r.message?.content))return unmatched;
+  const blocks=r.message.content.filter(b=>b?.type==='text'&&typeof b.text==='string');
+  const value=blocks.map(b=>b.text).join('');
+  const id=r.uuid??r.id??r.message.id;
+  if(!value||!id)return unmatched;
+  const known=this.mapping[id],turn=r.turn_id??r.turnId??this.turns.get(this.transcriptTurn);
+  if(known&&this.done.has(known))return {suppress:this.suppressed.has(id),match:'mapped'};
+  let m=this.messages.get(known),match='mapped';
+  if(m&&(m.sessionId!==r.sessionId||turn&&m.turnId!==turn))m=undefined;
+  if(known&&!m){
+   const legacy=[...this.messages.values()].filter(candidate=>!candidate.agentScoped&&candidate.sessionId===r.sessionId&&
+    (!turn||candidate.turnId===turn)&&[candidate.sessionId,candidate.turnId,candidate.messageId].join(':')===known);
+   if(legacy.length===1)m=legacy[0];
+  }
+  if(!m){
+   const used=new Set(Object.values(this.mapping));
+   const candidates=[...this.messages.values()].filter(candidate=>!candidate.agentScoped&&candidate.sessionId===r.sessionId&&!used.has(candidate.key)&&
+    (!turn||candidate.turnId===turn));
+   const identified=candidates.filter(candidate=>candidate.messageId===r.message.id||candidate.messageId===id);
+   if(identified.length===1){m=identified[0];match='identity';}
+   if(!identified.length){
+    const textOf=candidate=>(candidate.replay?candidate.replayed:candidate.emitted)||candidate.held;
+    const exact=candidates.filter(candidate=>textOf(candidate)===value);
+    const compatible=exact.length?exact:candidates.filter(candidate=>textOf(candidate).trim()&&value.startsWith(textOf(candidate)));
+    if(compatible.length===1){m=compatible[0];match=exact.length?'exact-text':'unique-prefix';}
+   }
+  }
+  if(!m){
+   const scope=this.activity.terminalHookScope?.();
+   this.transcripts.set(id,{id,sessionId:r.sessionId,turnId:turn??scope?.turnId,messageId:r.message.id,scope,value});
+   capCollection(this.transcripts,2000);return unmatched;
+  }
   if(this.transcriptTurn){this.turns.set(this.transcriptTurn,m.turnId);capCollection(this.turns,2000);}
-  if(m.confirmed)return true;
-  this.mapping[id]=m.key;const keys=Object.keys(this.mapping);if(keys.length>2000)for(const k of keys.slice(0,keys.length-2000))delete this.mapping[k];this.save();
-  if(m.replay){this.update(m,value);m.replay=false;}
+  const ledgerKey=m.key;
+  if(match==='mapped'&&m.replay)m.key=known;
+  this.remember(id,m.key);this.save();
+  let conflict;
+  if(m.replay)this.update(m,value);
   else if(value.startsWith(m.emitted))this.update(m,value.slice(m.emitted.length));
-  else{let firstDifference=0;while(firstDifference<Math.min(value.length,m.emitted.length)&&value[firstDifference]===m.emitted[firstDifference])firstDifference++;const details={count:1,streamLength:m.emitted.length,transcriptLength:value.length,firstDifference};if(this.log.count)this.log.count('stream-transcript-mismatch','non-prefix',details);else this.log('stream-transcript-mismatch',details);}
-  m.confirmed=true;m.chunks.clear();this.done.add(m.key);this.messages.delete(m.key);this.suppressed.add(id);
+  else{
+   let firstDifference=0;
+   while(firstDifference<Math.min(value.length,m.emitted.length)&&value[firstDifference]===m.emitted[firstDifference])firstDifference++;
+   const details={count:1,streamLength:m.emitted.length,transcriptLength:value.length,firstDifference};
+   conflict={reason:'non-prefix',runId:this.runId,sessionId:m.sessionId,turnId:m.turnId,messageId:m.messageId,recordId:id,...details};
+   if(this.log.count)this.log.count('stream-transcript-mismatch','non-prefix',details);
+   else this.log('stream-transcript-mismatch',details);
+  }
+  this.done.add(ledgerKey);this.done.add(m.key);
+  this.messages.delete(ledgerKey);this.suppressed.add(id);
   capCollection(this.done,4000);capCollection(this.suppressed,4000);
-  return true;
+  if(conflict)this.onConflict?.(conflict);
+  return conflict?{suppress:true,match:'conflict',conflict}:{suppress:true,match};
  }
  suppress(rowId){return this.suppressed.has(rowId.replace(/:\d+$/,''));}
 }

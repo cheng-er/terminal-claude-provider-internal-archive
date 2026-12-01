@@ -1,3 +1,4 @@
+import {buildToolDetail} from './server/tool-detail-transformer.mjs';
 import {noticeUpdate} from './server/notice-transformer.mjs';
 import {DaemonClient,createPaseoApi} from './sdk.mjs';
 import {compareVersions} from './vendor-version.mjs';
@@ -9,9 +10,15 @@ export function localEndpoint(value){
  if(url.protocol!=='ws:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('就绪状态连接只接受本机 websocket');
  return url.href;
 }
+const qualificationDecisions=new Set(['AVAILABLE','MISSING_CAPABILITY','MISSING_STATUS_METHOD','WRONG_IDENTITY','UNKNOWN_ABI','no_server_info','host_unreachable']);
+export function hostReplyPacket(hostRejection,qualification){
+ const packet={hostRejection,version:qualification?.version??null,qualifiedAt:qualification?.checkedAt??null};
+ if(qualificationDecisions.has(qualification?.decision))packet.decision=qualification.decision;
+ return packet;
+}
 async function replyToHost(hostRejection,qualification){
  if(!process.connected||process.env.TERMINAL_CHAT_HOST_REPLY!=='1')return;
- const packet={hostRejection,version:qualification?.version??null,qualifiedAt:qualification?.checkedAt??null};
+ const packet=hostReplyPacket(hostRejection,qualification);
  if(!hostRejection){
   await new Promise(resolve=>process.send(packet,error=>{if(error)emitDiagnostic('PROBE_FAILED');resolve();}));
   return;
@@ -37,21 +44,94 @@ export function observeOwnState(agentId,url,onState,onVersion){
   // observed after arm() can acknowledge this particular new/load operation.
   await api.agents.list({subscribe:{}});
  })();
- const timeline=async(loadStartedAt)=>{
-  const entries=[];let cursor;
-  // Each before-page is older than everything already collected.
-  do{const page=await client.fetchAgentTimeline(agentId,{limit:1000,...(cursor?{direction:'before',cursor}:{})});entries.unshift(...page.entries.filter(e=>{
-   // Merged tools keep their position but take the new entry's timestamp.
-   // Old tools/cards must not acknowledge this load before its replay arrives.
-   if(loadStartedAt===undefined)return true;
-   const at=Date.parse(e.timestamp);if(!Number.isFinite(at))throw Error('历史条目缺少有效时间戳，无法划分本次加载');
-   return at>=loadStartedAt;
-  }).map(e=>e.item));if(!page.hasOlder)break;const next=page.startCursor;if(!next||JSON.stringify(next)===JSON.stringify(cursor))throw Error('历史分页游标没有推进');cursor=next;}while(!closed);
-  return entries;
- };
+ const timeline=loadStartedAt=>readTimeline((options)=>client.fetchAgentTimeline(agentId,options),loadStartedAt,()=>closed);
  return {ready,close,timeline,client,replyToHost};
 }
-export function missingReplay(replay,entries){
+function pageWatermark(entries,upper){
+ if(!entries.length)return null;
+ const ranges=[],timestamps=[];
+ let lastStart=-1;
+ for(const row of entries){
+  const parts=row.sourceSeqRanges;
+  if(!Array.isArray(parts)||!parts.length||parts[0]?.startSeq!==row.seqStart||parts.at(-1)?.endSeq!==row.seqEnd||
+   row.seqStart<=lastStart)return null;
+  lastStart=row.seqStart;
+  let previousEnd=-1;
+  for(const part of parts){
+   if(!Number.isSafeInteger(part?.startSeq)||!Number.isSafeInteger(part.endSeq)||part.startSeq<=previousEnd||
+    part.endSeq<part.startSeq)return null;
+   ranges.push(part);previousEnd=part.endSeq;
+  }
+  timestamps.push({seq:row.seqEnd,at:Date.parse(row.timestamp)});
+ }
+ let next=upper.seq;
+ for(const range of ranges.sort((a,b)=>b.endSeq-a.endSeq)){
+  if(range.endSeq!==next)return null;
+  next=range.startSeq-1;
+ }
+ let earliest=upper.at;
+ for(const {at} of timestamps.sort((a,b)=>b.seq-a.seq)){
+  if(!Number.isFinite(at)||at>earliest)return null;
+  earliest=at;
+ }
+ return {seq:next,at:earliest};
+}
+export async function readTimeline(fetchPage,loadStartedAt,isClosed=()=>false){
+ const pages=[],seen=new Set();
+ let cursor,epoch,maxSeq,watermark,invalidTime=false;
+ do{
+  const page=await fetchPage({limit:1000,...(cursor?{direction:'before',cursor}:{})});
+  if(!cursor){
+   epoch=page.epoch;maxSeq=page.window?.maxSeq;
+   if(Number.isFinite(loadStartedAt)&&typeof epoch==='string'&&Number.isSafeInteger(maxSeq))watermark={seq:maxSeq,at:Infinity};
+  }
+  const items=[];
+  for(const row of page.entries){
+   const at=Date.parse(row.timestamp);
+   if(loadStartedAt!==undefined&&!Number.isFinite(at))invalidTime=true;
+   if(loadStartedAt===undefined||at>=loadStartedAt)items.push(row.item);
+  }
+  pages.push(items);
+  if(!page.hasOlder)break;
+  const next=page.startCursor,token=JSON.stringify(next);
+  if(!next||seen.has(token))throw Error('历史分页游标没有推进');
+  seen.add(token);
+  if(watermark){
+   const stable=!invalidTime&&!page.reset&&!page.gap&&!page.staleCursor&&page.epoch===epoch&&page.window?.maxSeq===maxSeq&&
+    next.epoch===epoch&&next.seq===page.entries[0]?.seqStart;
+   watermark=stable?pageWatermark(page.entries,watermark):null;
+   if(watermark&&watermark.at<loadStartedAt)break;
+  }
+  cursor=next;
+ }while(!isClosed());
+ if(invalidTime)throw Error('历史条目缺少有效时间戳，无法划分本次加载');
+ return pages.reverse().flat();
+}
+function matchesTruncatedText(actual,expected){
+ const marker=/…\[truncated (\d+ B|\d+\.\d (?:KB|MB))\]$/.exec(actual);
+ if(!marker||!expected.startsWith(actual.slice(0,marker.index))||!marker.index&&!expected.startsWith('data:'))return false;
+ const units=expected.length-marker.index;
+ const size=units<1024?units+' B':units<1024*1024?(units/1024).toFixed(1)+' KB':(units/(1024*1024)).toFixed(1)+' MB';
+ return units>0&&marker[1]===size;
+}
+function containsFields(actual,expected){
+ if(actual===expected)return true;
+ if(typeof actual==='string'&&typeof expected==='string')return matchesTruncatedText(actual,expected);
+ if(!actual||!expected||typeof actual!=='object'||typeof expected!=='object')return false;
+ if(Array.isArray(actual)!==Array.isArray(expected)||Array.isArray(actual)&&actual.length!==expected.length)return false;
+ return Object.keys(expected).every(key=>expected[key]===undefined||Object.hasOwn(actual,key)&&containsFields(actual[key],expected[key]));
+}
+function toolDetailsMatch(known,update){
+ const output=update.rawOutput;
+ const detail=update.detail??buildToolDetail(update.name??update.rawInput?._terminalChatTool??update.title,update.rawInput,output,update.content)?.detail;
+ if(detail&&!containsFields(known.detail,detail))return false;
+ if(output===undefined)return true;
+ const actual=known.rawOutput??known.output??(known.detail?.type==='unknown'?known.detail.output:undefined);
+ if(actual!==undefined)return containsFields(actual,output);
+ if(known.detail?.type==='unknown')return containsFields(known.detail.output,output);
+ return !!detail||known.status==='completed'||containsFields(known.error,output);
+}
+export function missingReplay(replay,entries,{compareDetails=true}={}){
  const messages=new Map(entries.filter(i=>['user_message','assistant_message'].includes(i.type)).map(i=>[i.messageId,i.text]));
  const desired=new Map();
  for(const u of replay)if(u.messageId&&u.content?.text)desired.set(u.messageId,(desired.get(u.messageId)??'')+u.content.text);
@@ -80,12 +160,20 @@ export function missingReplay(replay,entries){
   skip.set(id,cached.length);
  }
  const tools=new Map(entries.filter(i=>i.type==='tool_call').map(i=>[i.callId,i]));
- const lastTool=new Map();for(let i=0;i<replay.length;i++)if(replay[i].toolCallId)lastTool.set(replay[i].toolCallId,i);
+ const lastTool=new Map();
+ for(const [index,update] of replay.entries()){
+  if(!update.toolCallId)continue;
+  const previous=lastTool.get(update.toolCallId)?.update;
+  const fields=Object.fromEntries(Object.entries(update).filter(([,value])=>value!==undefined));
+  lastTool.set(update.toolCallId,{index,update:{...previous,...fields}});
+ }
  return replay.flatMap((u,i)=>{
   if(u.toolCallId){
-   if(lastTool.get(u.toolCallId)!==i)return [];
+   const last=lastTool.get(u.toolCallId);
+   if(last.index!==i)return [];
+   u=last.update;
    const known=tools.get(u.toolCallId),status=({in_progress:'running',pending:'running',completed:'completed',failed:'failed'})[u.status];
-   if(known?.status===status&&(!u.rawOutput?.message||known.error?.message===u.rawOutput.message))return [];
+   if(known&&known.status===status&&(!u.rawOutput?.message||containsFields(known.error?.message,u.rawOutput.message)||status!=='failed')&&(!compareDetails||toolDetailsMatch(known,u)))return [];
    return [{...u,sessionUpdate:known?'tool_call_update':'tool_call'}];
   }
   if(u.messageId&&u.content?.text&&skip.has(u.messageId)){
@@ -130,9 +218,13 @@ export class ReadinessBarrier {
    localEndpoint(this.url);
    this.observation=this.observe(this.agentId,this.url,state=>this.state(state),async client=>{
     const previous=lastHostQualification();
-    const matched=await compareVersions(client,this.log,notice=>{this.versionNotice=notice;});
-    const current=lastHostQualification();
-    if(current&&current!==previous)await replyToHost('',current);
+    let qualification;
+    const matched=await compareVersions(client,(event,details)=>{
+     const current=lastHostQualification();
+     if(current&&current!==previous&&current.decision===details.decision)qualification=current;
+     return this.log(event,details);
+    },notice=>{this.versionNotice=notice;});
+    if(qualification)await replyToHost('',qualification);
     return matched;
    });
    await this.withTimeout(this.observation.ready,this.timeoutMs,'状态订阅建立超时');
@@ -166,7 +258,7 @@ export class ReadinessBarrier {
    const remaining=this.deadline-Date.now();if(remaining<=0)break;
    const entries=await this.withTimeout(this.observation.timeline(this.loadStartedAt),remaining,'历史快照等待超时');
    if(this.closed||this.phase!=='reconciling')throw Error('历史对账已结束');
-   if(!missingReplay(this.replay,entries).some(u=>replayId(u)===replayId(tail.at(-1))))return entries;
+   if(!missingReplay(this.replay,entries,{compareDetails:false}).some(u=>replayId(u)===replayId(tail.at(-1))))return entries;
    this.log('ready-snapshot-stale',{agentId:this.agentId,attempt,tail:replayId(tail.at(-1))});
    if(attempt<this.reconcileAttempts){const delay=Math.min(this.reconcileDelayMs,this.deadline-Date.now());if(delay<=0)break;await new Promise(resolve=>setTimeout(resolve,delay));}
   }
