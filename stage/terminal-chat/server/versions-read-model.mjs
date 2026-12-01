@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import {versionsRpc, versionsSchema} from '../shared/versions-contract.ts';
 import {readCleanupHistory} from './cleanup-history.mjs';
@@ -12,6 +13,12 @@ const RECORD_LIMIT = 1024 * 1024;
 const LIST_LIMIT = 20;
 const MAX_TS = 8640000000000000;
 const commitPattern = /^[a-f0-9]{40}$/;
+const preSwitch = ['export-settings', 'disable-old-plugin', 'stop-daemon', 'verify-writers-exited', 'snapshot-and-mark-maintenance'];
+const postSwitch = ['verify-revision', 'import-settings', 'publish-projections', 'stop-management-daemon', 'commit-activation'];
+const migrationSteps = new Map([
+  ['migrate-plugin', [...preSwitch, 'clear-provider-override', 'start-management-daemon', 'remove-directory-plugin', 'install-git-plugin', ...postSwitch]],
+  ['update-plugin', [...preSwitch, 'start-management-daemon', 'update-git-plugin', ...postSwitch]],
+]);
 
 const readBytes = file => readOrdinaryFdBytes(file, {maxBytes: RECORD_LIMIT}).bytes;
 const readJson = file => readOrdinaryJson(file, {maxBytes: RECORD_LIMIT}).value;
@@ -109,4 +116,77 @@ export function collectVersions(trusted) {
 
 export function registerVersionsReadModel(host, resolveRuntime) {
   registerReadModel(host, versionsRpc, versionsSchema, () => collectVersions(resolveRuntime()));
+}
+
+function readActivation(trusted, stateRoot) {
+  const file = path.join(stateRoot, 'terminal-chat-activation.json');
+  const record = readOrdinaryFdBytes(file, {optional: true, maxBytes: RECORD_LIMIT});
+  if (!record) return null;
+  const permit = JSON.parse(record.bytes.toString('utf8'));
+  if (!matchesActivationRegistry(trusted, permit) || !commitOrNull(permit.commit) ||
+      typeof permit.installPath !== 'string' || !path.isAbsolute(permit.installPath) ||
+      path.relative(permit.installPath, trusted.pluginRoot) !== '' || !['migrate-plugin', 'update-plugin'].includes(permit.operation) ||
+      typeof permit.evidence !== 'string' || !path.isAbsolute(permit.evidence) ||
+      typeof permit.reviewHash !== 'string' || !/^[a-f0-9]{64}$/.test(permit.reviewHash)) throw new TypeError();
+  return {permit, sha256: createHash('sha256').update(record.bytes).digest('hex')};
+}
+
+function offlineRollbackEvidence(activation, stateRoot, currentCommit) {
+  const {permit, sha256} = activation;
+  if (permit.commit !== currentCommit) return false;
+  const marker = readBytes(path.join(stateRoot, 'terminal-chat-maintenance.json'));
+  if (createHash('sha256').update(marker).digest('hex') !== permit.markerSha256) return false;
+  const tx = readJson(path.join(permit.evidence, 'migration-transaction.json'));
+  const steps = migrationSteps.get(permit.operation);
+  return tx?.version === 1 && tx.status === 'applied' && tx.operation === permit.operation && tx.reviewHash === permit.reviewHash &&
+    Array.isArray(tx.steps) && tx.steps.length === steps.length &&
+    tx.steps.every((step, index) => step?.name === steps[index] && step.state === 'verified') &&
+    tx.steps.at(-1).journal?.permitSha256 === sha256 &&
+    !fs.lstatSync(path.join(permit.evidence, 'migration-rollback.json'), {throwIfNoEntry: false});
+}
+
+export function readRollbackPreview(trusted, checkedAt) {
+  const stateRoot = trusted?.protectedRoots?.[2];
+  let currentCommit = readCurrentCommit(trusted, readJson);
+  const result = (state, source, code, targetCommit = null) => ({
+    schemaVersion: 1, checkedAt, currentCommit, targetCommit, state, source, code,
+  });
+  const unknown = (source = 'none', code = 'HISTORY_UNAVAILABLE') => result('unknown', source, code);
+  if (!stateRoot) return unknown('none', 'COMMIT_UNAVAILABLE');
+  try {
+    let activation;
+    if (!currentCommit) {
+      activation = readActivation(trusted, stateRoot);
+      currentCommit = activation?.permit.commit ?? null;
+      if (!currentCommit) return unknown('none', 'COMMIT_UNAVAILABLE');
+    }
+    if (fs.lstatSync(path.join(stateRoot, 'hot-update.lock'), {throwIfNoEntry: false})) return unknown('hot_history', 'HOT_UPDATE_LOCKED');
+    const history = readOrdinaryJson(path.join(stateRoot, 'hot-update-history.json'), {optional: true, maxBytes: RECORD_LIMIT});
+    const rows = history?.value;
+    if (history && !Array.isArray(rows)) return unknown('hot_history');
+    if (rows?.length) {
+      const pointerCommit = readCurrentCommit({...trusted, pluginCommit: null}, readJson);
+      if (!pointerCommit || pointerCommit !== currentCommit) return unknown('hot_history', 'HISTORY_TARGET_MISMATCH');
+      let previous = null, targetCommit = null;
+      for (const row of rows) {
+        const from = commitOrNull(row?.fromCommit), to = commitOrNull(row?.toCommit);
+        const at = typeof row?.at === 'string' ? Date.parse(row.at) : NaN;
+        if (!['update', 'rollback'].includes(row?.action) || !from || !to || !Number.isSafeInteger(at) || at < 0) {
+          return unknown('hot_history');
+        }
+        if (previous && previous !== from) return unknown('hot_history', 'HISTORY_TARGET_MISMATCH');
+        if (row.action === 'update') targetCommit = from;
+        previous = to;
+      }
+      if (previous !== pointerCommit) return unknown('hot_history', 'HISTORY_TARGET_MISMATCH');
+      if (targetCommit === currentCommit) return result('already_target', 'hot_history', 'CURRENT_ALREADY_TARGET', targetCommit);
+      if (targetCommit) return result('candidate', 'hot_history', null, targetCommit);
+    }
+    activation ??= readActivation(trusted, stateRoot);
+    if (activation) return offlineRollbackEvidence(activation, stateRoot, currentCommit)
+      ? result('offline_only', 'offline_transaction', null) : unknown('offline_transaction');
+    return history ? result('unavailable', 'hot_history', 'ROLLBACK_UNAVAILABLE') : unknown();
+  } catch {
+    return unknown();
+  }
 }

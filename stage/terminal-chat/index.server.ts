@@ -1,24 +1,28 @@
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {runAcpProvider} from '@getpaseo/plugin/server/acp';
 import {negotiateProviderCapabilities, PROVIDER_PROTOCOL_VERSION} from '@getpaseo/plugin/server/provider';
 import type {
   ProviderCatalogOptions, ProviderConnection, ProviderConnectRequest,
-  ProviderEvent, ProviderInput, ProviderStatus, ProviderStatusRequest,
+  ProviderEvent, ProviderInput, ProviderLaunch, ProviderRegistration, ProviderStatus, ProviderStatusRequest,
 } from '@getpaseo/plugin/server/provider';
 import type {AcpTransformer} from '@getpaseo/plugin/server/acp';
+import type {PluginServerContext} from '@getpaseo/plugin/server';
 import {registerHostSettings} from './server/host-settings';
+import * as hostSettingsModule from './server/host-settings';
 import {wrapTerminalConnection} from './server/lifecycle.mjs';
 import {PromptBinding} from './server/prompt-binding.mjs';
-import {archiveProviderSession, bridgeConnector, readProviderCatalog} from './server/transport.mjs';
+import {archiveProviderSession, bridgeConnector as connectBridge, readProviderCatalog} from './server/transport.mjs';
 import {bridgeLaunch} from './server/bridge-launch.mjs';
 import {noticeTransformer} from './server/notice-transformer.mjs';
 import {toolDetailTransformer} from './server/tool-detail-transformer.mjs';
 import {ApprovalCards, approvalConnector} from './server/approval.mjs';
 import {SteerSession, steerConnector} from './server/steer.mjs';
-import {resolveTrustedRuntime, runtime} from './server/trusted-bootstrap';
-import {registerAdminReadings} from './server/admin-readings.mjs';
+import {resolveTrustedRuntime, resolveTrustedRuntime as resolveRuntime, runtime} from './server/trusted-bootstrap';
+import {registerAdminReadings as registerReadings} from './server/admin-readings.mjs';
+import {createExperienceEvidence, legacyQualificationReply, registerAdminExperience} from './server/admin-experience.ts';
 import {registerSessionsReadModel} from './server/sessions-read-model.ts';
 import {registerSessionsActions} from './server/sessions-actions.ts';
 import {registerCleanupReadingsAndActions} from './server/cleanup-service.mjs';
@@ -26,7 +30,7 @@ import {registerVersionsReadModel} from './server/versions-read-model.mjs';
 import {createTerminalClaudeUsageSource} from './server/usage-source.ts';
 import {overviewSchema} from './shared/admin-contract.ts';
 import {emitDiagnostic} from './server/diagnostic-outlet.ts';
-import {commitCurrentPlugin, preparePluginShims, usesManagedShims} from './server/plugin-shims.mjs';
+import {commitCurrentPlugin as publishCurrentPlugin, preparePluginShims, usesManagedShims} from './server/plugin-shims.mjs';
 import {handoffCoordinatorIfNeeded} from './server/coordinator-handoff.mjs';
 import {
   CLOSE_ACK_MS, CLOSE_EXIT_MS, CLOSE_FORCE_MS, CLOSE_TOTAL_MS, PLUGIN_SHUTDOWN_MS, PLUGIN_GRACE_MS,
@@ -113,6 +117,45 @@ const closeWithin = (work: () => Promise<unknown>, budget: number) => closePhase
 const isSessionIdle = (s: SessionRecord) => !s.closing.running && !s.steer.hasActiveTurn() && !s.approvals.pending.size && !s.promptInFlight;
 
 export default function contribute(server) {
+  const experience = createExperienceEvidence();
+  const resolveTrustedRuntime = () => {
+    const trusted = resolveRuntime();
+    const home = path.resolve(process.env.PASEO_HOME || path.join(os.homedir(), '.paseo'));
+    experience.rememberRuntime(trusted, home);
+    return trusted;
+  };
+  const commitCurrentPlugin = async (stateRoot: string, pluginRoot: string, commit: string | null, options: {signal: AbortSignal}) => {
+    const observed = experience.peek();
+    await publishCurrentPlugin(stateRoot, pluginRoot, commit, options);
+    if (!options.signal.aborted) experience.currentPluginPublished(observed);
+  };
+  const registerAdminReadings = (
+    host: PluginServerContext, resolve: () => TrustedRuntime | null, provider: ProviderRegistration, observed: typeof qualifications,
+  ) => registerReadings(host, resolve, provider, observed, experience.observeOverview);
+  const bridgeConnector = (launch: ProviderLaunch, env: Record<string, string>, binding: PromptBinding, callbacks: {
+    onHostRejection?: (message: string) => void;
+    onHostQualification?: (bridge: symbol, message: unknown) => void;
+    isCapabilityProbe?: () => boolean;
+    onTransportLost?: () => void;
+  }) => {
+    const active = experience.current(), bridges = new Set<symbol>();
+    let disconnected = false;
+    return connectBridge(launch, env, binding, {...callbacks,
+      onHostQualification(bridge: symbol, message: unknown) {
+        callbacks.onHostQualification?.(bridge, legacyQualificationReply(message));
+        if (disconnected) return;
+        if (message === null) bridges.delete(bridge);
+        else bridges.add(bridge);
+        experience.qualification(active, bridge, message);
+      },
+      onTransportLost() {
+        disconnected = true;
+        for (const bridge of bridges) experience.qualification(active, bridge, null);
+        bridges.clear();
+        callbacks.onTransportLost?.();
+      },
+    });
+  };
   const qualifications = new Map<symbol, {version: string | null; qualifiedAt: number}>();
   function rememberQualification(bridge: symbol, message: unknown) {
     const reply = overviewSchema.hostQualificationReply.safeParse(message);
@@ -187,10 +230,11 @@ export default function contribute(server) {
   const archiving = new Map<string, Promise<void>>();
   const activeSessions = new Set<SessionRecord>();
   const pendingOpens = new Set<PendingOpenEntry>();
-  registerSessionsReadModel(server, resolveTrustedRuntime);
+  registerSessionsReadModel(server, resolveTrustedRuntime, experience.observeSessions);
   registerSessionsActions(server, resolveTrustedRuntime);
-  registerCleanupReadingsAndActions(server, resolveTrustedRuntime);
+  registerCleanupReadingsAndActions(experience.cleanupObserver(server), resolveTrustedRuntime);
   registerVersionsReadModel(server, resolveTrustedRuntime);
+  registerAdminExperience(server, experience, undefined, {hostSettings, compareWithRuntime: hostSettingsModule.compareWithRuntime});
   const usageSource = createTerminalClaudeUsageSource(resolveTrustedRuntime);
   if (typeof server.registerUsageSource === 'function') server.registerUsageSource(usageSource.source);
 
@@ -205,19 +249,19 @@ export default function contribute(server) {
     async status(_request?: ProviderStatusRequest): Promise<ProviderStatus> {
       const unavailable = (diagnostic: string) => ({available: false, diagnostic});
       const trusted = resolveTrustedRuntime();
-      if (!trusted) return unavailable(`受信运行目录不可用（${STATUS_CODES.unavailable}）`);
+      if (!trusted) return unavailable(`暂时开不了终端，请查看兼容情况（${STATUS_CODES.unavailable}）`);
       try {
         const parsed: unknown = JSON.parse(fs.readFileSync(trusted.runtimeFile, 'utf8'));
-        if (!isPlainObject(parsed)) return unavailable(`受信运行时配置格式无效（${STATUS_CODES.runtimeInvalid}）`);
+        if (!isPlainObject(parsed)) return unavailable(`终端运行配置格式无效，请查看修复步骤（${STATUS_CODES.runtimeInvalid}）`);
       } catch {
-        return unavailable(`受信运行时配置不可读或不是合法 JSON（${STATUS_CODES.runtimeInvalid}）`);
+        return unavailable(`读不到终端运行配置，请查看修复步骤（${STATUS_CODES.runtimeInvalid}）`);
       }
-      if (!isKind(trusted.registry, 'dir')) return unavailable(`受信登记目录不存在（${STATUS_CODES.registryMissing}）`);
+      if (!isKind(trusted.registry, 'dir')) return unavailable(`终端登记目录不可用，请查看修复步骤（${STATUS_CODES.registryMissing}）`);
       for (const [relative, category] of PATH_SPAWNED_OR_READ_ARTIFACTS) {
         const file = path.join(trusted.pluginRoot, relative);
-        if (!isKind(file, 'file')) return unavailable(`插件运行时工件缺失或不可用：${category}（${STATUS_CODES.artifactMissing}）`);
+        if (!isKind(file, 'file')) return unavailable(`插件文件缺失或读不到（${category}，${STATUS_CODES.artifactMissing}），请查看修复步骤`);
         if (relative === 'sdk/manifest.json' && !hasValidSdkManifestEntries(file)) {
-          return unavailable(`插件运行时工件缺失或不可用：SDK 入口（${STATUS_CODES.artifactMissing}）`);
+          return unavailable(`插件文件缺失或读不到（SDK 入口，${STATUS_CODES.artifactMissing}），请查看修复步骤`);
         }
       }
       return {available: true, diagnostic: '就绪'};

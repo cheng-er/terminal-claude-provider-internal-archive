@@ -6,6 +6,8 @@ import {align4, locatePeResourceSection, readAt, readResDirEntries, readVersionN
 const fail = (code, cause) => Object.assign(Error(code), {code, ...(cause !== undefined ? {cause} : {})});
 const versionPattern = /^\d+(?:\.\d+){1,3}$/;
 const PE_MAX_NODES = 256;
+const RESOURCE_LIMIT = 32 * 1024 * 1024;
+const minimumPattern = /^\d+\.\d+\.\d+(?:\.\d+)?$/;
 
 function powershell(script, timeoutMs) {
   const exe = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -79,6 +81,31 @@ function parsePeVersionInfo(data) {
   return {done: true, value: parseVersion(parts.join('.'))?.text ?? null};
 }
 
+function readClaudeResource(loc, read) {
+  const {rsrcRva, rsrcSize, rsrcBase, rsrcEnd} = loc;
+  const budget = {nodes: 0, max: PE_MAX_NODES};
+  const readDir = off => readResDirEntries((p, len) => read(p, len), off, rsrcBase, rsrcEnd, {maxCount: 64, budget});
+  const types = readDir(rsrcBase);
+  if (!types) return {done: false};
+  const verTypes = types.filter(entry => entry.id === 16 && entry.dir);
+  if (!verTypes.length) return {done: true, value: null};
+  if (verTypes.length !== 1) return {done: false};
+  const names = readDir(rsrcBase + verTypes[0].offset);
+  if (!names || names.length !== 1 || !names[0].dir) return {done: false};
+  const langs = readDir(rsrcBase + names[0].offset);
+  if (!langs || langs.length !== 1 || langs[0].dir) return {done: false};
+  const entryOff = rsrcBase + langs[0].offset;
+  if (entryOff < rsrcBase || entryOff + 16 > rsrcEnd) return {done: false};
+  const dataEntry = read(entryOff, 16);
+  if (!dataEntry) return {done: false};
+  const dataRva = dataEntry.readUInt32LE(0), dataSize = dataEntry.readUInt32LE(4);
+  if (!dataSize || dataSize > 1024 * 1024 || dataSize > rsrcSize || dataRva < rsrcRva) return {done: false};
+  const rel = dataRva - rsrcRva, dataOff = rsrcBase + rel;
+  if (rel + dataSize > rsrcSize || dataOff < rsrcBase || dataOff + dataSize > rsrcEnd) return {done: false};
+  const info = read(dataOff, dataSize);
+  return info ? parsePeVersionInfo(info) : {done: false};
+}
+
 function readPeFileVersionNative(file) {
   let fd;
   try {
@@ -88,28 +115,7 @@ function readPeFileVersionNative(file) {
     const loc = locatePeResourceSection(fd, st.size, {minOptional: 96});
     if (loc.status === 'none') return {done: true, value: null};
     if (loc.status !== 'ok') return {done: false};
-    const {rsrcRva, rsrcSize, rsrcBase, rsrcEnd} = loc;
-    const budget = {nodes: 0, max: PE_MAX_NODES};
-    const readDir = off => readResDirEntries((p, len) => readAt(fd, p, len), off, rsrcBase, rsrcEnd, {maxCount: 64, budget});
-    const types = readDir(rsrcBase);
-    if (!types) return {done: false};
-    const verTypes = types.filter(entry => entry.id === 16 && entry.dir);
-    if (!verTypes.length) return {done: true, value: null};
-    if (verTypes.length !== 1) return {done: false};
-    const names = readDir(rsrcBase + verTypes[0].offset);
-    if (!names || names.length !== 1 || !names[0].dir) return {done: false};
-    const langs = readDir(rsrcBase + names[0].offset);
-    if (!langs || langs.length !== 1 || langs[0].dir) return {done: false};
-    const entryOff = rsrcBase + langs[0].offset;
-    if (entryOff < rsrcBase || entryOff + 16 > rsrcEnd) return {done: false};
-    const dataEntry = readAt(fd, entryOff, 16);
-    if (!dataEntry) return {done: false};
-    const dataRva = dataEntry.readUInt32LE(0), dataSize = dataEntry.readUInt32LE(4);
-    if (!dataSize || dataSize > 1024 * 1024 || dataSize > rsrcSize || dataRva < rsrcRva) return {done: false};
-    const rel = dataRva - rsrcRva, dataOff = rsrcBase + rel;
-    if (rel + dataSize > rsrcSize || dataOff < rsrcBase || dataOff + dataSize > rsrcEnd) return {done: false};
-    const info = readAt(fd, dataOff, dataSize);
-    return info ? parsePeVersionInfo(info) : {done: false};
+    return readClaudeResource(loc, (position, length) => readAt(fd, position, length));
   } catch (error) {
     return error?.code === 'ENOENT' || error?.code === 'EISDIR' ? {done: true, value: null} : {done: false};
   } finally {
@@ -134,12 +140,16 @@ export function readClaudeFileVersion(file, {fileVersionReader, timeoutMs = 5000
   } catch { return null; }
 }
 
-export function readClaudePackageVersion(file, {packageVersionReader} = {}) {
+export function readClaudeFileVersionNode(file) {
+  return readPeFileVersionNative(file).value ?? null;
+}
+
+export function readClaudePackageVersion(file, {packageVersionReader, readManifest = file => JSON.parse(fs.readFileSync(file, 'utf8'))} = {}) {
   if (packageVersionReader) return parseVersion(packageVersionReader(file))?.text ?? null;
   let dir = path.dirname(file);
   for (let depth = 0; depth < 5; depth++) {
     try {
-      const data = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      const data = readManifest(path.join(dir, 'package.json'));
       if (data?.name === '@anthropic-ai/claude-code') return parseVersion(data.version)?.text ?? null;
     } catch (error) { if (error?.code !== 'ENOENT') return null; }
     const parent = path.dirname(dir);
@@ -147,4 +157,110 @@ export function readClaudePackageVersion(file, {packageVersionReader} = {}) {
     dir = parent;
   }
   return null;
+}
+
+function meetsMinimum(actual, minimum) {
+  const a = actual.split('.').map(Number), b = minimum.split('.').map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff) return diff > 0;
+  }
+  return true;
+}
+
+export async function readScanFile(file, signal, read, allowHardlink = false) {
+  if (typeof file !== 'string' || !path.isAbsolute(file)) return null;
+  const resolved = path.resolve(file), disk = fs.promises;
+  const stat = await disk.lstat(resolved, {bigint: true});
+  if (!stat.isFile() || (!allowHardlink && stat.nlink !== 1n) ||
+      (await disk.realpath(resolved)).toLowerCase() !== resolved.toLowerCase()) return null;
+  const matches = current => current.isFile() && ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs', 'nlink'].every(key => current[key] === stat[key]);
+  signal.throwIfAborted();
+  const handle = await disk.open(resolved, 'r');
+  try {
+    if (!matches(await handle.stat({bigint: true}))) return null;
+    const readBytes = async (position, length) => {
+      signal.throwIfAborted();
+      const buffer = Buffer.allocUnsafe(length);
+      for (let offset = 0; offset < length;) {
+        const {bytesRead} = await handle.read(buffer, offset, length - offset, position + offset);
+        signal.throwIfAborted();
+        if (bytesRead <= 0) return null;
+        offset += bytesRead;
+      }
+      return buffer;
+    };
+    const value = await read(readBytes, Number(stat.size));
+    return matches(await handle.stat({bigint: true})) && matches(await disk.lstat(resolved, {bigint: true})) &&
+      (await disk.realpath(resolved)).toLowerCase() === resolved.toLowerCase() ? value : null;
+  } finally {
+    await handle.close();
+  }
+}
+
+export function scanResourceSection(header, size, paseo) {
+  if (!header || header.length < 64 || header.readUInt16LE(0) !== 0x5a4d) return null;
+  const pe = header.readUInt32LE(0x3c);
+  if (pe < 64 || pe + 24 > header.length || header.readUInt32LE(pe) !== 0x4550) return null;
+  const sections = header.readUInt16LE(pe + 6), optional = pe + 24, optionalSize = header.readUInt16LE(pe + 20);
+  const table = optional + optionalSize;
+  if (!sections || sections > 96 || optionalSize < (paseo ? 2 : 96) || table + sections * 40 > header.length) return null;
+  const magic = header.readUInt16LE(optional), directories = magic === 0x20b ? 108 : magic === 0x10b ? 92 : -1;
+  if (directories < 0 || directories + 28 > optionalSize) return null;
+  const count = header.readUInt32LE(optional + directories);
+  const rsrcRva = header.readUInt32LE(optional + directories + 20), rsrcSize = header.readUInt32LE(optional + directories + 24);
+  if (count <= 2 || (paseo && count > 16) || !rsrcRva || !rsrcSize || rsrcSize > RESOURCE_LIMIT) return null;
+  for (let index = 0; index < sections; index++) {
+    const entry = table + index * 40;
+    const va = header.readUInt32LE(entry + 12), rawSize = header.readUInt32LE(entry + 16), ptr = header.readUInt32LE(entry + 20);
+    if (rsrcRva < va || rsrcRva >= va + Math.max(rawSize, header.readUInt32LE(entry + 8))) continue;
+    const rsrcRel = rsrcRva - va;
+    if (!rawSize || ptr > size || rsrcRel >= rawSize ||
+        (paseo && (rawSize > RESOURCE_LIMIT || ptr + rawSize > size || rsrcRel + rsrcSize > rawSize))) return null;
+    const rsrcBase = ptr + rsrcRel, rsrcEnd = Math.min(rsrcBase + rsrcSize, ptr + rawSize, size);
+    return rsrcEnd >= rsrcBase + 16 ? {sec: {va, ptr, rawSize}, rsrcRva, rsrcRel, rsrcSize, rsrcBase, rsrcEnd} : null;
+  }
+  return null;
+}
+
+async function scanExecutable(file, signal) {
+  return readScanFile(file, signal, async (read, size) => {
+    if (size < 64) return null;
+    const loc = scanResourceSection(await read(0, Math.min(size, 128 * 1024)), size, false);
+    if (!loc) return null;
+    const resource = await read(loc.rsrcBase, loc.rsrcEnd - loc.rsrcBase);
+    const slice = (start, length) => resource?.subarray(start - loc.rsrcBase, start - loc.rsrcBase + length);
+    return resource ? readClaudeResource(loc, slice).value ?? null : null;
+  }, true);
+}
+
+export const scanJson = (file, signal, maxBytes) => readScanFile(file, signal, async (read, size) => {
+  const bytes = size > 0 && size <= maxBytes ? await read(0, size) : null;
+  return bytes ? JSON.parse(bytes.toString('utf8')) : null;
+});
+
+export async function scanClaude(file, minimum, signal) {
+  if (typeof file !== 'string' || !path.isAbsolute(file)) return {version: null, usable: null, source: null};
+  let version = await scanExecutable(file, signal).catch(() => null);
+  let source = version ? 'pe' : null;
+  if (!version && !signal.aborted) {
+    const canonical = await fs.promises.realpath(file).catch(() => null);
+    if (canonical?.toLowerCase() === path.resolve(file).toLowerCase() && (await fs.promises.lstat(file)).isFile()) {
+      let dir = path.dirname(file);
+      for (let depth = 0; depth < 5; depth++) {
+        try {
+          const manifest = await scanJson(path.join(dir, 'package.json'), signal, 1024 * 1024);
+          if (!manifest || manifest.name === '@anthropic-ai/claude-code') {
+            version = parseVersion(manifest?.version)?.text ?? null;
+            source = version ? 'settings' : null;
+            break;
+          }
+        } catch (error) { if (error?.code !== 'ENOENT') break; }
+        const parent = path.dirname(dir);
+        if (parent === dir) break;
+        dir = parent;
+      }
+    }
+  }
+  return {version, source, usable: version && typeof minimum === 'string' && minimumPattern.test(minimum) ? meetsMinimum(version, minimum) : null};
 }

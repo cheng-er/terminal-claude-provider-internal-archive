@@ -537,7 +537,7 @@ test('status() reports TRUSTED_ROOTS_UNAVAILABLE when resolveTrustedRuntime retu
   const status = await f.provider.status({});
   assert.deepEqual(status, {
     available: false,
-    diagnostic: '受信运行目录不可用（TRUSTED_ROOTS_UNAVAILABLE）',
+    diagnostic: '暂时开不了终端，请查看兼容情况（TRUSTED_ROOTS_UNAVAILABLE）',
   });
 });
 

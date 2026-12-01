@@ -77,21 +77,29 @@ function visibleTerminal(registry: string, row: Record<string, unknown>, binding
   }
 }
 
-async function collectSessions(registry: string, agents: Agents) {
+type SessionObservation = (result: 'pass' | 'degraded' | 'unverified', running: number | null) => void;
+
+async function collectSessions(registry: string, agents: Agents, observe?: SessionObservation) {
   const checkedAt = Date.now();
   const directory = path.join(registry, 'managed');
   const items: SessionItem[] = [];
   if (!ordinaryDirStat(registry)) throw new Error();
-  if (!fs.lstatSync(directory, {throwIfNoEntry: false})) return {items, checkedAt};
+  if (!fs.lstatSync(directory, {throwIfNoEntry: false})) {
+    observe?.('unverified', null);
+    return {items, checkedAt};
+  }
   if (!ordinaryDirStat(directory)) throw new TypeError();
   const running = liveCoordinator(registry, checkedAt);
+  let verified = false, hostReadFailed = false;
   for (const name of fs.readdirSync(directory).sort()) {
     if (!name.endsWith('.json')) continue;
     const id = name.slice(0, -5);
     try {
       const row = readManagedSession(registry, id);
       if (!row) continue;
-      const agent = (await agents.ref(row.agentId).refresh())?.agent ?? null;
+      let agent: Agent | null;
+      try { agent = (await agents.ref(row.agentId).refresh())?.agent ?? null; }
+      catch { hostReadFailed = true; continue; }
       if (agent && (!matchesSessionAgent(agent, id, row.agentId) || agent.archivedAt != null)) continue;
       let state: SessionItem['state'];
       let bindings: Record<string, Record<string, unknown>> | null | undefined;
@@ -113,17 +121,20 @@ async function collectSessions(registry: string, agents: Agents) {
         terminalVisible: state === 'running' ? visibleTerminal(registry, row, bindings) : null,
         failureHint: state === 'failed' ? SESSION_FAILURE_HINTS[0] : state === 'leftover' ? SESSION_FAILURE_HINTS[1] : null,
       });
+      if (agent) verified = true;
     } catch {
       continue;
     }
   }
+  observe?.(hostReadFailed ? 'degraded' : verified ? 'pass' : 'unverified',
+    verified && !hostReadFailed ? items.filter(item => item.state === 'running').length : null);
   return {items, checkedAt};
 }
 
-export function registerSessionsReadModel(host: PluginServerContext, resolveRuntime: ResolveSessionsRuntime) {
+export function registerSessionsReadModel(host: PluginServerContext, resolveRuntime: ResolveSessionsRuntime, observe?: () => SessionObservation) {
   registerReadModel(host, sessionsListRpc, sessionsListSchema, (_input, {paseo}: PluginHandlerContext) => {
     const runtime = resolveRuntime();
     if (!runtime) throw new Error();
-    return collectSessions(runtime.registry, paseo.agents);
+    return collectSessions(runtime.registry, paseo.agents, observe?.());
   });
 }

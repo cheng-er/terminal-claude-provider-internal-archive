@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {readClaudeFileVersion, readClaudePackageVersion} from './claude-version.mjs';
+import {
+  readClaudeFileVersionNode, readClaudePackageVersion, readScanFile, scanClaude, scanJson, scanResourceSection,
+} from './claude-version.mjs';
 import {registerReadModel} from './diagnostic-outlet.ts';
 import {
   canonicalPath, defaultProtectedRoots, forComparison, isInsideRoot,
@@ -57,9 +59,9 @@ function versionOf(file) {
     if (cached && sameBigStat(cached, stat) && (cached.fromFile || packageChainMatches(cached.pkgChain, cached.cachedAtNs))) {
       return cached.version;
     }
-    const fileVersion = readClaudeFileVersion(file);
+    const fileVersion = readClaudeFileVersionNode(file);
     const fromFile = fileVersion !== null;
-    const version = fromFile ? fileVersion : readClaudePackageVersion(file);
+    const version = fromFile ? fileVersion : readClaudePackageVersion(file, {readManifest: file => readOrdinaryJson(file, {maxBytes: 1024 * 1024}).value});
     if (version !== null) {
       if (claudeVersions.size > 256) claudeVersions.clear();
       claudeVersions.set(key, {
@@ -115,7 +117,7 @@ function meetsMinimum(actual, minimum) {
 
 function readClaude(trusted) {
   try {
-    const {value} = readOrdinaryJson(trusted.runtimeFile);
+    const {value} = readOrdinaryJson(trusted.runtimeFile, {maxBytes: 1024 * 1024});
     const version = versionOf(value.claudePath);
     return {version, usable: meetsMinimum(version, value.claudeMinVersion)};
   } catch {
@@ -253,6 +255,26 @@ export function productVersionFromVersionInfo(data) {
   return null;
 }
 
+function readPaseoResource(loc, section, options) {
+  const base = loc.rsrcRel, limit = loc.rsrcRel + loc.rsrcSize, rva = loc.sec.va;
+  const slice = (off, len) => section.subarray(off, off + len);
+  const readDir = offset => readResDirEntries(slice, offset, base, limit, options);
+  const versions = readDir(base)?.find(entry => entry.id === 16 && entry.dir);
+  if (!versions) return null;
+  for (const name of readDir(base + versions.offset) ?? []) {
+    if (!name.dir) continue;
+    for (const lang of readDir(base + name.offset) ?? []) {
+      const at = base + lang.offset;
+      if (lang.dir || at + 16 > limit) continue;
+      const start = section.readUInt32LE(at) - rva, size = section.readUInt32LE(at + 4);
+      if (start < base || !size || start + size > limit) continue;
+      const version = productVersionFromVersionInfo(section.subarray(start, start + size));
+      if (version) return version;
+    }
+  }
+  return null;
+}
+
 function executableVersion(file, stat) {
   const fd = fs.openSync(file, 'r');
   try {
@@ -266,22 +288,7 @@ function executableVersion(file, stat) {
         loc.sec.ptr + loc.sec.rawSize > stat.size || loc.rsrcRel + loc.rsrcSize > loc.sec.rawSize) return null;
     const section = readAt(fd, loc.sec.ptr, loc.sec.rawSize);
     if (!section) return null;
-    const base = loc.rsrcRel, limit = loc.rsrcRel + loc.rsrcSize, rva = loc.sec.va;
-    const slice = (off, len) => section.subarray(off, off + len);
-    const versions = readResDirEntries(slice, base, base, limit)?.find(entry => entry.id === 16 && entry.dir);
-    if (!versions) return null;
-    for (const name of readResDirEntries(slice, base + versions.offset, base, limit) ?? []) {
-      if (!name.dir) continue;
-      for (const lang of readResDirEntries(slice, base + name.offset, base, limit) ?? []) {
-        const at = base + lang.offset;
-        if (lang.dir || at + 16 > limit) continue;
-        const start = section.readUInt32LE(at) - rva, size = section.readUInt32LE(at + 4);
-        if (start < base || !size || start + size > limit) continue;
-        const version = productVersionFromVersionInfo(section.subarray(start, start + size));
-        if (version) return version;
-      }
-    }
-    return null;
+    return readPaseoResource(loc, section);
   } finally {
     fs.closeSync(fd);
   }
@@ -339,7 +346,7 @@ export function readModelCatalogStatus(status) {
   });
 }
 
-export function registerAdminReadings(host, resolveRuntime, provider, qualifications = new Map()) {
+export function registerAdminReadings(host, resolveRuntime, provider, qualifications = new Map(), observeOverview) {
   registerReadModel(host, overviewRpc, overviewSchema, async () => {
     const {available} = await provider.status();
     let latest;
@@ -347,7 +354,9 @@ export function registerAdminReadings(host, resolveRuntime, provider, qualificat
       if (!latest || sample.qualifiedAt >= latest.qualifiedAt) latest = sample;
     }
     const trusted = resolveRuntime();
-    return collectOverview(trusted, latest?.version ?? fallbackPaseoVersion(trusted), available);
+    const reading = collectOverview(trusted, latest?.version ?? fallbackPaseoVersion(trusted), available);
+    observeOverview?.(reading);
+    return reading;
   });
   registerReadModel(host, candidateVersionRpc, candidateVersionSchema, ({selected}) => {
     const roots = resolveRuntime()?.protectedRoots;
@@ -355,4 +364,31 @@ export function registerAdminReadings(host, resolveRuntime, provider, qualificat
     return candidateVersion(selected, (process.env.PATH ?? '').split(path.delimiter), protectedRoots);
   });
   return provider;
+}
+
+async function scanPaseo(configured, signal) {
+  const roots = /^paseo(?:\.exe)?$/i.test(path.basename(process.execPath)) ? [path.dirname(process.execPath)] : [];
+  if (typeof configured === 'string' && path.isAbsolute(configured)) roots.push(configured);
+  for (const root of new Set(roots.map(root => path.resolve(root)))) {
+    const version = await readScanFile(path.join(root, 'Paseo.exe'), signal, async (read, size) => {
+      if (size < 4096) return null;
+      const loc = scanResourceSection(await read(0, 4096), size, true);
+      if (!loc) return null;
+      const section = await read(loc.sec.ptr, loc.sec.rawSize);
+      return section ? readPaseoResource(loc, section, {maxCount: 64, budget: {nodes: 0, max: 256}}) : null;
+    }).catch(() => null);
+    if (version) return version;
+  }
+  return null;
+}
+
+export async function sampleManagementVersions(trusted, signal) {
+  const runtime = await scanJson(trusted.runtimeFile, signal, 1024 * 1024).catch(() => null);
+  signal.throwIfAborted();
+  const [claude, installedVersion, manifest] = await Promise.all([
+    scanClaude(runtime?.claudePath, runtime?.claudeMinVersion, signal).catch(() => ({version: null, usable: null, source: null})),
+    scanPaseo(runtime?.paseoInstallRoot, signal),
+    scanJson(path.join(trusted.pluginRoot, 'package.json'), signal, 65536).catch(() => null),
+  ]);
+  return {claude, installedVersion, pluginVersion: manifest?.name === 'terminal-claude-paseo-plugin' ? manifest.version : null};
 }
