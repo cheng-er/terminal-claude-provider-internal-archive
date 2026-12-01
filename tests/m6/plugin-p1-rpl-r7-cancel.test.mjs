@@ -360,3 +360,120 @@ test('R7-1 hub close error skips reader and childReader so in-flight refresh fin
   fs.rmSync(dir,{recursive:true,force:true});
  }
 });
+
+test('R7-1 retention boundary preserves exactly one copy per ID across unlocked, main-lock, archive-lock and prune-compaction failures',{timeout:15000},async()=>{
+ const runRetention=async(mode)=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-retention-'+mode+'-'));
+  try{
+   const tr=path.join(dir,'transcript.jsonl');fs.writeFileSync(tr,'');
+   const now=Date.now(),qLogs=[];
+   const opts={directory:dir,runId:'test',terminalId:'terminal',emit(){},log:(ev,data)=>qLogs.push([ev,data]),inspect:async()=>({ready:true,sessionId:'S',transcriptPath:tr}),pause:async()=>{},write:async()=>{}};
+   const seed=new DeliveryQueue(opts);seed.kick=()=>{};
+   for(let i=0;i<500;i++)seed.state.entries.push({id:'history-'+i,display:'h'+i,body:'h'+i,source:'user',human:true,createdAt:now-10000+i,finishedAt:now-5000+i,state:'delivered'});
+   seed.save();await seed.close();
+   const pasted=gate(),resume=gate(),f=fixture(),ctx=f.box.currentSession,bLogs=[];
+   const q=new DeliveryQueue({...opts,write:async(_,s)=>{if(s!=='\r'){pasted.resolve();await resume.promise;}}});
+   q.kick=()=>{};
+   const [entry]=q.enqueue({messageId:'inflight',prompt:[{type:'text',text:'inflight'}]});
+   const running=q.run();await pasted.promise;
+   const origSave=q.save.bind(q),origSaveArchive=q.saveArchive.bind(q);
+   let saveCalls=0;
+   if(mode==='main-lock')q.save=()=>{throw Object.assign(Error('locked main'),{code:'EPERM'});};
+   else if(mode==='archive-lock')q.saveArchive=()=>{q.log('delivery-archive-error',{error:'Error: EPERM',code:'EPERM'});return false;};
+   else if(mode==='prune-save-lock')q.save=()=>{saveCalls++;if(saveCalls===2)throw Object.assign(Error('locked compaction'),{code:'EPERM'});return origSave();};
+   ctx.delivery=q;
+   f.box.log=(event,payload)=>bLogs.push([event,{...payload}]);
+   ctx.managed.closeDirect=async()=>{throw Object.assign(Error('close not confirmed'),{code:'DIRECT_MCP_EXIT_UNCONFIRMED'});};
+   f.send(9,'_terminal_chat/close','terminal-a');
+   let memState,mainDisk,archDisk,copies,uniqueIds,totalReopened;
+   try{
+    await f.eof();await flush();
+    memState=entry.state;
+    mainDisk=JSON.parse(fs.readFileSync(q.file,'utf8')).entries;
+    archDisk=fs.existsSync(q.archiveFile)?JSON.parse(fs.readFileSync(q.archiveFile,'utf8')).entries:[];
+    const reopened=new DeliveryQueue(opts);
+    copies=reopened.allEntries().filter(x=>x.id==='history-0').length;
+    uniqueIds=new Set(reopened.allEntries().map(x=>x.id)).size;
+    totalReopened=reopened.allEntries().length;
+    await reopened.close();
+   }finally{q.save=origSave;q.saveArchive=origSaveArchive;resume.resolve();await running;}
+   return {events:f.events,bLogs,qLogs,memState,mainRows:mainDisk.length,archiveRows:archDisk.length,oldestInMain:mainDisk.filter(x=>x.id==='history-0').length,oldestInArchive:archDisk.filter(x=>x.id==='history-0').length,currentDisk:mainDisk.find(x=>x.id==='inflight')?.state,copies,uniqueIds,totalReopened};
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ };
+ const unlocked=await runRetention('unlocked');
+ assert.equal(unlocked.events.at(-1),'exit:73');
+ assert.equal(unlocked.mainRows,500);assert.equal(unlocked.archiveRows,1);
+ assert.equal(unlocked.oldestInMain,0);assert.equal(unlocked.oldestInArchive,1);
+ assert.equal(unlocked.copies,1);assert.equal(unlocked.totalReopened,501);assert.equal(unlocked.uniqueIds,501);
+ assert.equal(unlocked.currentDisk,'unverified');assert.equal(unlocked.memState,'unverified');
+
+ const mainLock=await runRetention('main-lock');
+ assert.equal(mainLock.events.at(-1),'exit:73');
+ assert.equal(mainLock.mainRows,501);assert.equal(mainLock.archiveRows,0);
+ assert.equal(mainLock.oldestInMain,1);assert.equal(mainLock.oldestInArchive,0);
+ assert.equal(mainLock.copies,1);assert.equal(mainLock.totalReopened,501);assert.equal(mainLock.uniqueIds,501);
+ assert.equal(mainLock.currentDisk,'writing');assert.equal(mainLock.memState,'writing');
+ assert.equal(mainLock.bLogs.filter(([e,p])=>e==='bridge-close-error'&&p.code==='EPERM').length,1);
+
+ const archLock=await runRetention('archive-lock');
+ assert.equal(archLock.events.at(-1),'exit:73');
+ assert.equal(archLock.mainRows,501);assert.equal(archLock.archiveRows,0);
+ assert.equal(archLock.oldestInMain,1);assert.equal(archLock.oldestInArchive,0);
+ assert.equal(archLock.copies,1);assert.equal(archLock.totalReopened,501);assert.equal(archLock.uniqueIds,501);
+ assert.equal(archLock.currentDisk,'unverified');assert.equal(archLock.memState,'unverified');
+ assert.equal(archLock.qLogs.filter(([e])=>e==='delivery-archive-error').length,1);
+
+ const pruneLock=await runRetention('prune-save-lock');
+ assert.equal(pruneLock.events.at(-1),'exit:73');
+ assert.equal(pruneLock.copies,1);assert.equal(pruneLock.totalReopened,501);assert.equal(pruneLock.uniqueIds,501);
+ assert.equal(pruneLock.currentDisk,'unverified');assert.equal(pruneLock.memState,'unverified');
+ assert.equal(pruneLock.qLogs.filter(([e])=>e==='delivery-prune-save-error').length,1);
+ assert.equal(pruneLock.bLogs.filter(([e,p])=>e==='bridge-close-error'&&p.code==='EPERM').length,1);
+});
+
+test('R7-1 settle updates entry and linked progress card atomically and rolls back both card snapshots on save failure',{timeout:10000},async()=>{
+ const runLinked=async(failPrimary)=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-linked-progress-'));
+  try{
+   const tr=path.join(dir,'transcript.jsonl');fs.writeFileSync(tr,'');
+   const pasted=gate(),resume=gate(),f=fixture(),ctx=f.box.currentSession,logs=[],emitted=[];
+   const opts={directory:dir,runId:'test',terminalId:'terminal',emit:u=>emitted.push(u),inspect:async()=>({ready:true,sessionId:'S',transcriptPath:tr}),pause:async()=>{},write:async(_,s)=>{if(s!=='\r'){pasted.resolve();await resume.promise;}}};
+   const q=new DeliveryQueue(opts);q.kick=()=>{};
+   const [e]=q.enqueue({messageId:'one',prompt:[{type:'text',text:'one'}]}),[owner]=q.enqueue({messageId:'two',prompt:[{type:'text',text:'two'}]});
+   q.transfer([e.id],owner.id);
+   const running=q.run();await pasted.promise;
+   const origSave=q.save.bind(q);let saveCount=0;
+   q.save=()=>{saveCount++;if(failPrimary)throw Object.assign(Error('locked primary'),{code:'EPERM'});return origSave();};
+   ctx.delivery=q;
+   f.box.log=(event,payload)=>logs.push([event,{...payload}]);
+   ctx.managed.closeDirect=async()=>{throw Object.assign(Error('close not confirmed'),{code:'DIRECT_MCP_EXIT_UNCONFIRMED'});};
+   f.send(9,'_terminal_chat/close','terminal-a');
+   let memEntry,memCard,ownerMem,diskEntry,ownerReplayed;
+   try{
+    await f.eof();await flush();
+    memEntry=e.state;memCard=e.cardSnapshot?.status;ownerMem=owner.cardSnapshot?.content?.[0]?.content?.text;
+    diskEntry=JSON.parse(fs.readFileSync(q.file,'utf8')).entries.find(r=>r.id===e.id);
+    const reopened=new DeliveryQueue(opts);emitted.length=0;
+    reopened.replayEntry(reopened.findEntry(owner.id));
+    ownerReplayed=emitted.at(-1)?.content?.[0]?.content?.text;
+    await reopened.close();
+   }finally{q.save=origSave;resume.resolve();await running;}
+   return {events:f.events,logs,saveCount,disk:[diskEntry.state,diskEntry.cardSnapshot?.status],mem:[memEntry,memCard],ownerMem,ownerReplayed};
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ };
+ const failed=await runLinked(true);
+ assert.equal(failed.events.at(-1),'exit:73');
+ assert.deepEqual(failed.disk,['writing','completed']);
+ assert.deepEqual(failed.mem,['writing','completed']);
+ assert.equal(failed.ownerMem,failed.ownerReplayed);
+ assert.match(failed.ownerMem,/排队/);
+ assert.equal(failed.logs.filter(([e,p])=>e==='bridge-close-error'&&p.code==='EPERM').length,1);
+
+ const ok=await runLinked(false);
+ assert.equal(ok.events.at(-1),'exit:73');
+ assert.equal(ok.saveCount,1);
+ assert.deepEqual(ok.disk,['unverified','failed']);
+ assert.deepEqual(ok.mem,['unverified','failed']);
+ assert.equal(ok.ownerMem,ok.ownerReplayed);
+ assert.match(ok.ownerMem,/未核实/);
+});

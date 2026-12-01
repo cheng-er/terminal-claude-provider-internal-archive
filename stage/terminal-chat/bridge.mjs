@@ -1585,9 +1585,8 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
  if(closeTimedOut){
   for(const entry of [...(currentSession.delivery?.state?.entries??[])]){
    if(entry.state!=='writing')continue;
-   const hasReason='reason'in entry,prevReason=entry.reason,hasFinished='finishedAt'in entry,prevFinished=entry.finishedAt;
    try{currentSession.delivery.settle?.(entry,'unverified','连接关闭超时，消息结果待确认。请核对记录后再决定是否重发。');}
-   catch(error){entry.state='writing';if(hasReason)entry.reason=prevReason;else delete entry.reason;if(hasFinished)entry.finishedAt=prevFinished;else delete entry.finishedAt;closeErrors.push({error:String(error),code:error?.code});}
+   catch(error){closeErrors.push({error:String(error),code:error?.code});}
   }
  }
  if((closeTimedOut||closeErrors.length)&&!closeCode)closeCode=1;

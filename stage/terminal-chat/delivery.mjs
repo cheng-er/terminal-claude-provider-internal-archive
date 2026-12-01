@@ -192,12 +192,21 @@ export class DeliveryQueue{
   try{this.state=JSON.parse(fs.readFileSync(this.file,'utf8'));if(this.state.v!==1||this.state.terminalId!==terminalId||this.state.runId!==runId||!Array.isArray(this.state.entries))throw Error('队列身份无效');}
   catch(e){if(e.code!=='ENOENT')throw e;this.state={v:1,terminalId,runId,entries:[],recordMap:{},rate:{events:[],pausedUntil:0}};}
   try{const a=JSON.parse(fs.readFileSync(this.archiveFile,'utf8'));this.archived=Array.isArray(a.entries)?a.entries:[];}catch(e){if(e.code!=='ENOENT')throw e;this.archived=[];}
+  const liveIds=new Set(this.state.entries.map(e=>e.id));
+  if(liveIds.size&&this.archived.length)this.archived=this.archived.filter(e=>!liveIds.has(e.id));
   for(const e of this.state.entries){if(['writing','verifying'].includes(e.state)){e.state='verifying';e.recovered=true;if(e.claudeQueuedAt===undefined)e.verifyDeadline=this.now()+verifyMs;}delete e.cardSeq;}
   this.prune();
  }
- allEntries(){return [...this.archived,...this.state.entries];}
+ allEntries(){
+  if(!this.archived.length)return [...this.state.entries];
+  const live=new Set(this.state.entries.map(e=>e.id));
+  return [...this.archived.filter(e=>!live.has(e.id)),...this.state.entries];
+ }
  findEntry(id){return this.state.entries.find(e=>e.id===id)??this.archived.find(e=>e.id===id);}
- saveArchive(){try{atomicJsonSync(this.archiveFile,{v:1,entries:this.archived},{retry:false});}catch(e){this.log('delivery-archive-error',{error:String(e)});}}
+ saveArchive(entries=this.archived){
+  try{atomicJsonSync(this.archiveFile,{v:1,entries},{retry:false});return true;}
+  catch(e){this.log('delivery-archive-error',{error:String(e),code:e?.code});return false;}
+ }
  prune(){
   const cutoff=this.now()-this.retainMs;
   const terminal=this.state.entries.filter(terminalStateName),keep=[],move=[];
@@ -208,12 +217,15 @@ export class DeliveryQueue{
    if(old||over>0){if(!old)over--;move.push(e);}else keep.push(e);
   }
   if(move.length){
-   const known=new Set(this.archived.map(e=>e.id));
-   for(const e of move)if(!known.has(e.id)){this.archived.push(slim(e));known.add(e.id);}
-   if(this.archived.length>this.archiveCount)this.archived=this.archived.slice(-this.archiveCount);
-   this.state.entries=keep;this.saveArchive();
+   const nextArchived=[...this.archived],known=new Set(nextArchived.map(e=>e.id));
+   for(const e of move)if(!known.has(e.id)){nextArchived.push(slim(e));known.add(e.id);}
+   const trimmed=nextArchived.length>this.archiveCount?nextArchived.slice(-this.archiveCount):nextArchived;
+   if(this.saveArchive(trimmed)){
+    this.archived=trimmed;
+    this.state.entries=keep;
+   }
   }
-  const valid=new Set([...keep,...this.archived].map(e=>e.id));
+  const valid=new Set([...this.state.entries,...this.archived].map(e=>e.id));
   for(const [uuid,id]of Object.entries(this.state.recordMap))if(!valid.has(id))delete this.state.recordMap[uuid];
   const keys=Object.keys(this.state.recordMap);if(keys.length>this.archiveCount)for(const k of keys.slice(0,keys.length-this.archiveCount))delete this.state.recordMap[k];
  }
@@ -341,7 +353,60 @@ export class DeliveryQueue{
   for(const e of result)this.project(()=>this.card(e));
   this.kick();return result;
  }
- settle(e,state,reason=''){if(state==='delivered'&&active(e)&&e.receiptPolicy==='defer-text-v1'&&this.now()-e.createdAt>=FAST_RECEIPT_MS)e.receiptVisible=true;const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered'||state==='cancelled'&&reason==='Claude 已退出';e.state=state;e.reason=reason;e.finishedAt=this.now();this.render(e,{silent:e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined,force:true,reconciled});if(terminalStateName(e)&&!wasTerminal)this.prune();this.save();this.refreshProgress(e.id);this.log('delivery-state',{id:e.id,state,reason});}
+ settle(e,state,reason=''){
+  const prev={
+   state:e.state,
+   hasReason:'reason'in e,reason:e.reason,
+   hasFinished:'finishedAt'in e,finishedAt:e.finishedAt,
+   hasReceipt:'receiptVisible'in e,receiptVisible:e.receiptVisible,
+   hasCard:'cardSnapshot'in e,cardSnapshot:e.cardSnapshot,
+  };
+  const wasTerminal=terminalStateName(e),reconciled=e.state==='unverified'&&state==='delivered'||state==='cancelled'&&reason==='Claude 已退出';
+  const silent=e.cardClosed&&!reconciled&&e.claudeQueuedAt===undefined;
+  if(state==='delivered'&&active(e)&&e.receiptPolicy==='defer-text-v1'&&this.now()-e.createdAt>=FAST_RECEIPT_MS)e.receiptVisible=true;
+  e.state=state;e.reason=reason;e.finishedAt=this.now();
+  const emitted=[],owners=[],prevEmit=this.emit;
+  this.emit=u=>emitted.push(u);
+  try{
+   this.render(e,{silent,force:true,reconciled});
+   for(const owner of this.state.entries){
+    if(!owner.cardClosed&&owner.progressFor?.includes(e.id)){
+     owners.push({owner,hasCard:'cardSnapshot'in owner,cardSnapshot:owner.cardSnapshot,hasReceipt:'receiptVisible'in owner,receiptVisible:owner.receiptVisible});
+     this.render(owner);
+    }
+   }
+   this.save();
+  }catch(error){
+   e.state=prev.state;
+   if(prev.hasReason)e.reason=prev.reason;else delete e.reason;
+   if(prev.hasFinished)e.finishedAt=prev.finishedAt;else delete e.finishedAt;
+   if(prev.hasReceipt)e.receiptVisible=prev.receiptVisible;else delete e.receiptVisible;
+   if(prev.hasCard)e.cardSnapshot=prev.cardSnapshot;else delete e.cardSnapshot;
+   for(const item of owners){
+    if(item.hasCard)item.owner.cardSnapshot=item.cardSnapshot;else delete item.owner.cardSnapshot;
+    if(item.hasReceipt)item.owner.receiptVisible=item.receiptVisible;else delete item.owner.receiptVisible;
+   }
+   throw error;
+  }finally{
+   this.emit=prevEmit;
+  }
+  for(const u of emitted)this.project(()=>this.emit(u));
+  this.log('delivery-state',{id:e.id,state,reason});
+  if(terminalStateName(e)&&!wasTerminal){
+   const prevEntries=this.state.entries,prevRecordMap={...this.state.recordMap},prevArchived=this.archived;
+   this.prune();
+   if(this.state.entries!==prevEntries){
+    try{this.save();}
+    catch(error){
+     this.state.entries=prevEntries;
+     this.state.recordMap=prevRecordMap;
+     this.archived=prevArchived;
+     this.log('delivery-prune-save-error',{error:String(error),code:error?.code});
+     throw error;
+    }
+   }
+  }
+ }
  terminalEnded(){for(const e of this.state.entries.filter(e=>e.state==='verifying'))this.settle(e,e.claudeQueuedAt===undefined?'cancelled':'unverified',e.claudeQueuedAt===undefined?'Claude 已退出':'Claude 已退出，排队消息尚未核实；请检查对话记录');}
  receiptEntries(e,entries=this.allEntries()){
   return entries.filter(x=>x.sessionId===e.sessionId&&x.transcriptPath===e.transcriptPath&&hasWriteOffset(x)&&
