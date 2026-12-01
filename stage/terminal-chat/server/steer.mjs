@@ -38,6 +38,7 @@ export class SteerSession {
   }
 
   open(nativeSession, send, failTransport) {
+    if (this.send && (this.send !== send || this.nativeSession !== nativeSession)) this.close(this.send);
     this.closing = false;
     this.nativeSession = nativeSession;
     this.send = send;
@@ -75,9 +76,15 @@ export class SteerSession {
 
   reject(clientMessageId, message) {
     if (typeof clientMessageId !== 'string' || !clientMessageId || this.settled.has(clientMessageId)) return;
-    const outcome = steerFailed(message);
-    if (this.pending.has(clientMessageId)) this.settle(clientMessageId, outcome);
-    else this.recordSettled(clientMessageId, outcome);
+    const entry = this.pending.get(clientMessageId);
+    if (entry) this.interrupted(clientMessageId, entry, message);
+    else this.recordSettled(clientMessageId, steerFailed(message));
+  }
+
+  interrupted(id, entry, reason) {
+    if (this.pending.get(id) !== entry) return;
+    const status = entry.send ? '结果待确认，请检查原消息记录' : '消息未插入';
+    this.settle(id, steerFailed(reason + '。' + status));
   }
 
   submit(input) {
@@ -88,7 +95,7 @@ export class SteerSession {
     if (this.settled.has(clientMessageId)) return Promise.resolve();
     const admittedActive = this.hasActiveTurn();
     const {promise, resolve} = Promise.withResolvers();
-    const deadline = Date.now() + this.timeoutMs;
+    const deadline = performance.now() + this.timeoutMs;
     const entry = {
       promise, resolve, timer: null, expectedTurnId: this.activeTurnId,
       turnEpoch: this.turnEpoch, send: null, written: false, reply: null,
@@ -98,7 +105,7 @@ export class SteerSession {
       if (entry.send && !entry.written && entry.send === this.send) {
         this.failTransport?.(Error('Steer write timed out'));
         this.close(entry.send, '等待桥接确认插入超时');
-      } else fail('等待桥接确认插入超时');
+      } else this.interrupted(clientMessageId, entry, '等待桥接确认插入超时');
     }, this.timeoutMs);
     this.pending.set(clientMessageId, entry);
     const task = this.lane.then(async () => {
@@ -111,9 +118,9 @@ export class SteerSession {
         : this.hasPendingPermissions() ? '当前有待确认的权限或提问卡片，无法插入消息'
         : converted.error ? converted.error
         : (!this.send || !this.nativeSession) ? '桥接连接尚未就绪或已关闭，无法插入消息'
-        : (deadline - Date.now() <= 0) ? '等待桥接确认插入超时' : null;
+        : (deadline <= performance.now()) ? '插入请求已超时，消息未插入' : null;
       if (rejectReason) { fail(rejectReason); return; }
-      const remaining = deadline - Date.now();
+      const remaining = Math.ceil(deadline - performance.now());
       const ttlMs = Math.max(1, remaining - Math.min(250, Math.floor(this.timeoutMs / 4)));
       entry.send = this.send;
       try {
@@ -128,7 +135,7 @@ export class SteerSession {
           entry.promise,
         ]);
       } catch {
-        fail('发送插入请求到桥接失败');
+        this.interrupted(clientMessageId, entry, '桥接写入未获确认');
         return;
       }
       if (this.pending.get(clientMessageId) !== entry) return;
@@ -146,9 +153,9 @@ export class SteerSession {
     if (typeof clientMessageId !== 'string' || !clientMessageId) return true;
     const entry = this.pending.get(clientMessageId);
     if (!entry?.send || entry.send !== owner || owner !== this.send) return true;
-    if (params?.sessionId && this.nativeSession && params.sessionId !== this.nativeSession) return true;
+    if (params.sessionId !== this.nativeSession || typeof params.accepted !== 'boolean') return true;
     if (!entry.written) { entry.reply ??= params; return true; }
-    if (params?.accepted === true) {
+    if (params.accepted === true) {
       this.settle(clientMessageId, {type: 'steer', turnId: entry.expectedTurnId});
     } else {
       const reason = typeof params?.reason === 'string' && params.reason.trim() ? params.reason : '当前状态无法插入消息';
@@ -157,13 +164,13 @@ export class SteerSession {
     return true;
   }
 
-  close(owner, message = '桥接连接已关闭，无法插入消息') {
+  close(owner, message = '桥接连接已关闭') {
     if (owner && this.send && owner !== this.send) return;
     this.closing = true;
     this.nativeSession = null;
     this.send = null;
     this.failTransport = null;
-    for (const id of [...this.pending.keys()]) this.settle(id, steerFailed(message));
+    for (const [id, entry] of [...this.pending]) this.interrupted(id, entry, message);
   }
 }
 

@@ -52,6 +52,15 @@ export class ManagedBridge{
   try{return await recoveryLease(this.directory,sid,async lease=>{
   this.sid=sid;const old=await readJson(path.join(this.directory,'intents',sid+'.json'))??await readJson(path.join(this.directory,'intents-done',sid+'.json'));const b=await readJson(managedPath(this.directory,sid));
   assertCurrent();
+  if(this.promoting){
+   const guard=this.promoting,original=guard.historyBinding;
+   guard.assertHistoryEvidence();
+   if(!b||b.state!=='running'||!old?.activateRequest||old.directClosed||old.activateRequest!==guard.historyLoad.generation||
+      legacyOperationBlocks(this.directory,sid)||
+      ['agentId','acpSessionId','runId','epoch','terminalId','workspaceId','claudeSessionId'].some(key=>b[key]!==original[key])||
+      archived(this.directory,b.terminalId,b.runId)||resolveStopHandoff(await readJson(stopHandoffPath(this.directory,sid)),b))throw guard.historyGuard;
+   assertCurrent();
+  }
   if(old&&old.agentId!==process.env.PASEO_AGENT_ID)throw Object.assign(Error('MANAGED_IDENTITY_CONFLICT'),{code:'MANAGED_IDENTITY_CONFLICT'});
   if(b&&b.agentId!==process.env.PASEO_AGENT_ID)throw Error('此终端会话已属于另一个 agent；请恢复原对话，不要重复导入');
   this.options=old?.pendingOptions??b?.pendingOptions??old?.options??b?.options??defaults();
@@ -65,13 +74,14 @@ export class ManagedBridge{
   this.runtime=runtime;
    const snapshot=mcpOpenSnapshot({servers:mcpServers,agentId:this.intent.agentId,sessionId:sid,generation:this.intent.activateRequest,daemonUrl:runtime.url});
    if(!snapshot)throw Object.assign(Error('DIRECT_MCP_OPEN_REQUIRED'),{code:'DIRECT_MCP_OPEN_REQUIRED'});
-   if(!this.unbound)await this.prepareDirectOpen(snapshot,b,old,{allowHostWait,assertCurrent});
+   if(!this.unbound)await this.prepareDirectOpen(snapshot,b,old,{allowHostWait,assertCurrent,isCurrent:this.promoting?isCurrent:undefined});
    assertCurrent();
    this.loadedBinding=load&&b&&b.agentId===this.intent.agentId&&b.acpSessionId===sid?b:null;
    this.openFailed=false;
    return {modes:sessionModes(b?.effectiveOptions??this.options),configOptions:configOptions(this.options)};
-  },{onWait:allowHostWait});}catch(error){
+  },{onWait:allowHostWait,signal:this.promotionSignal});}catch(error){
    assertCurrent();
+   if(this.promoting)throw error;
    if(!load||error.code!=='NATIVE_RUN_SEND_UNRESOLVED'||error.pending?.channel!=='mcp'||!['unknown','in-flight'].includes(error.pending.phase))throw error;
    const agentId=process.env.PASEO_AGENT_ID,b=await readJson(managedPath(this.directory,sid));
    if(!agentId||b?.agentId!==agentId||b.acpSessionId!==sid)throw error;
@@ -83,11 +93,12 @@ export class ManagedBridge{
    // History may be projected from the old binding without opening MCP,
    // publishing an intent, booting an owner or acquiring a terminal writer.
    this.sid=sid;this.intent={agentId,acpSessionId:sid};this.committed=false;this.historyBinding=b;this.historyGuard=error;
+   this.historyLoad={cwd,mcpServers:structuredClone(mcpServers),generation:old?.activateRequest,pending};
    this.options=old?.pendingOptions??b.pendingOptions??old?.options??b.effectiveOptions??defaults();
    return {modes:sessionModes(this.options),configOptions:configOptions(this.options)};
   }
  }
- async prepareDirectOpen(snapshot,binding,old,{allowHostWait=()=>{},assertCurrent=()=>{}}={}){
+ async prepareDirectOpen(snapshot,binding,old,{allowHostWait=()=>{},assertCurrent=()=>{},isCurrent}={}){
   const root=this.runtime.nativeMcpPrivateRoot,sid=this.sid;
   const deadline=Date.now()+25000;
   let nextBoot=0,qualified=false;
@@ -107,6 +118,7 @@ export class ManagedBridge{
   const next=prepareDirectOpen(root,sid,snapshot.upstream,previous,{sweepKeep:[previous,binding?.directMcp]});
   try{
    if(binding?.runId&&binding.directMcp?.path!==next.path){
+    if(this.promoting)throw this.promoting.historyGuard;
     if(!binding.directMcp&&!old?.directClosed)throw Object.assign(Error('DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'),{code:'DIRECT_MCP_PREVIOUS_RUN_UNVERIFIED'});
     if(binding.directMcp){
      allowHostWait();
@@ -119,7 +131,7 @@ export class ManagedBridge{
    delete this.intent.nativeMcpOpen;
    delete this.intent.directClosed;
    assertCurrent();
-   await this.writeIntent({...this.intent,directMcp:next});
+   await this.writeIntent({...this.intent,directMcp:next},isCurrent);
    assertCurrent();
    this.committed=true;
    if(previous&&previous.path!==next.path&&previous.path!==binding?.directMcp?.path)removeDirectKey(root,sid,previous);
@@ -195,6 +207,31 @@ export class ManagedBridge{
   // Paseo reapplies the stored options while loading, including equal values.
   if(!Object.hasOwn(this.options,id)||this.options[id]!==value)throw this.historyGuard;
   return {configOptions:configOptions(this.options)};
+ }
+ assertHistoryEvidence(){
+  const rows=nativeRunStatus({directory:this.directory,sessionId:this.sid});
+  const keys=['attemptId','channel','sessionId','agentId','runId','epoch','generation','requestRef','ownerPid','httpMethod','rpcMethod','startedAt'];
+  if(rows.some(row=>row.phase!=='complete')||!this.historyLoad.pending.every(original=>
+   original.runId===this.historyBinding.runId&&original.epoch===this.historyBinding.epoch&&rows.some(row=>
+    row.result==='mcp-complete'&&keys.every(key=>row[key]===original[key]))))throw this.historyGuard;
+ }
+ async promoteHistory({signal,allowHostWait,isCurrent}){
+  this.assertHistoryEvidence();
+  const candidate=new ManagedBridge({directory:this.directory,runtimeFile:this.runtimeFile,log:this.log,directMcp:this.directMcp});
+  candidate.promoting=this;candidate.promotionSignal=signal;
+  try{
+   const {cwd,mcpServers}=this.historyLoad;
+   await candidate.open(this.sid,cwd,true,{mcpServers,allowHostWait,isCurrent});
+   await candidate.assertCurrentOpen();
+   if(!isCurrent())throw this.historyGuard;
+   return candidate;
+  }catch(error){
+   if(signal.aborted&&candidate.intent?.activateRequest){
+    const file=this.sid+'.json',current=await readJson(path.join(this.directory,'intents',file))??await readJson(path.join(this.directory,'intents-done',file));
+    if(current?.activateRequest===candidate.intent.activateRequest)this.historyLoad.generation=current.activateRequest;
+   }
+   throw error;
+  }finally{delete candidate.promoting;delete candidate.promotionSignal;}
  }
  async hasPendingOptions(){const b=await readJson(managedPath(this.directory,this.sid));return !!b?.effectiveOptions&&Object.keys(this.options).some(k=>this.options[k]!==b.effectiveOptions[k]);}
  async discardBlockedMode(){

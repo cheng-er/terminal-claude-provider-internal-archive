@@ -628,11 +628,19 @@ export class DeliveryQueue{
     }else await this.pause(enterDelayMs);
     // Paste is the write boundary: finish the submission even during cancel.
     // Only cached positive identity/connection invalidation may stop this unit.
+    if(this.drainBudget)await this.drainBudget;
+    if(this.drainExpired&&this.echo){
+     const lines=(await this.echo())?.lines;
+     const box=terminalState({lines});
+     if(e.echoMissing||box.reason!=='draft'||!pasteEchoSeen(lines,echoNeedle(e.body)))throw Error('卸载时输入框内容待核对');
+    }
+    if(this.drainExpired&&(this.drainExpired()||!this.lifecycle&&archived(this.directory,this.terminalId,this.runId)||this.detachedInputCurrent?.(e)===false))throw Error('卸载时终端输入状态未确认');
     if(this.inputInvalidated())throw Error('正文可能留在原终端输入框，提交未确认：连接或身份已失效');
     await this.write(this.terminalId,'\r');
     if(e.state==='writing'){e.state='verifying';this.save();this.card(e);}
    }catch(err){if(e.state==='queued')throw err;this.settle(e,'unverified','终端写入未核实：'+String(err));}
   }
+  if(this.closed)return;
   if(e.state==='verifying'){
    if(this.writeConnections.get(e)?.()){
     try{if(this.match(e,{scanAt:this.now()}))return;}catch(error){this.log('delivery-verify-error',{error:String(error)});}
@@ -657,12 +665,40 @@ export class DeliveryQueue{
   const interval=e.claudeQueuedAt!==undefined?5000:this.pollMs;
   return Math.min(interval,Math.max(1,e.verifyDeadline-this.now()+1));
  }
- async run(){if(this.running||this.closed)return;this.running=true;try{await this.step();}catch(e){this.log('delivery-worker-error',{error:String(e)});}finally{this.running=false;if(!this.closed&&!this.paused&&this.state.entries.some(active))this.timer=setTimeout(()=>{this.timer=null;void this.run();},this.nextPollDelay());}}
- async pauseQueue(){this.paused=true;clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,5));}
+ async run(){
+  if(this.running||this.closed)return;
+  this.running=true;
+  try{
+   this.workerDone=this.step().catch(error=>this.log('delivery-worker-error',{error:String(error)}));
+   await this.workerDone;
+  }finally{
+   this.running=false;this.workerDone=null;
+   if(!this.closed&&!this.paused&&this.state.entries.some(active))this.timer=setTimeout(()=>{this.timer=null;void this.run();},this.nextPollDelay());
+  }
+ }
+ async pauseQueue(){this.paused=true;clearTimeout(this.timer);this.timer=null;await this.workerDone;}
  resumeQueue(){if(!this.paused)return;this.paused=false;this.kick();}
  cancel(){for(const e of this.state.entries.filter(e=>e.state==='queued'))this.settle(e,'cancelled');}
  escapeCooldownRemainingMs(){return Math.max(0,2000-(this.now()-(this.state.lastEscAt??-Infinity)));}
- async escape(frame,{signal,isCurrent}={}){return withTerminalLease(this.directory,this.terminalId,async()=>{if(signal?.aborted||isCurrent&&isCurrent()!==true)return false;if(!this.lifecycle&&archived(this.directory,this.terminalId,this.runId))return false;if(!frame?.box||!frame.busy||frame.reason==='menu'||frame.reason==='ended'||this.escapeCooldownRemainingMs()>0)return false;this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');return true;},{signal});}
+ async escape(frame,{signal,isCurrent}={}){
+  const formal=!!isCurrent,loss=formal?this.watchWriteConnection?.():null;
+  const busy=f=>f?.box&&f.busy&&!['menu','ended'].includes(f.reason);
+  const allowed=()=>!this.closed&&!signal?.aborted&&(!formal||isCurrent()&&!loss?.()&&!this.inputInvalidated())&&(this.lifecycle||!archived(this.directory,this.terminalId,this.runId));
+  return withTerminalLease(this.directory,this.terminalId,async()=>{
+   if(!busy(frame)||!allowed()||this.escapeCooldownRemainingMs()>0)return false;
+   if(formal){
+    let abort;
+    const stopped=signal&&new Promise(resolve=>{abort=()=>resolve(null);signal.addEventListener('abort',abort,{once:true});});
+    try{
+     const sample=this.inspect({signal});
+     const fresh=stopped?await Promise.race([sample,stopped]):await sample;
+     if(!busy(fresh)||fresh.sessionId!==frame.sessionId||fresh.transcriptPath!==frame.transcriptPath||
+        !allowed()||this.controlInputCurrent?.(frame,fresh)===false)return false;
+    }finally{if(abort)signal.removeEventListener('abort',abort);}
+   }
+   this.state.lastEscAt=this.now();this.save();await this.write(this.terminalId,'\x1b');return true;
+  },{signal});
+ }
  async clearDraft(initialFrame,{signal,isCurrent}={}){
   return withTerminalLease(this.directory,this.terminalId,async()=>{
    const allowed=()=>!this.closed&&!signal?.aborted&&(!isCurrent||isCurrent()===true)&&!this.inputInvalidated()&&(this.lifecycle||!archived(this.directory,this.terminalId,this.runId));
@@ -709,5 +745,5 @@ export class DeliveryQueue{
    return finalBox.idle&&finalBox.empty?{cleared:true,steps:maxSteps,writes}:stop('limit',maxSteps,{hitLimit:true});
   },{signal});
  }
- async close(){this.closed=true;for(const timer of this.receiptTimers.values())clearTimeout(timer);this.receiptTimers.clear();clearTimeout(this.timer);this.timer=null;while(this.running)await new Promise(r=>setTimeout(r,10));}
+ async close(){this.closed=true;for(const timer of this.receiptTimers.values())clearTimeout(timer);this.receiptTimers.clear();clearTimeout(this.timer);this.timer=null;await this.workerDone;}
 }

@@ -18,6 +18,7 @@ import {DaemonClient} from './sdk.mjs';
 import {localEndpoint} from './readiness.mjs';
 import {DeliveryQueue,terminalState,parseMessage} from './delivery.mjs';
 import {cleanPromptBody} from './prompt-text.mjs';
+import {PLUGIN_GRACE_MS} from './shared/close-budgets.mjs';
 import {Activity} from './activity.mjs';
 import {Streaming} from './streaming.mjs';
 import {ManagedBridge} from './managed-bridge.mjs';
@@ -632,6 +633,7 @@ async function connectRun(ctx,sid){
  if(ctx.retired)return false;
  ctx.terminalClient=ctx.barrier.observation?.client??null;
  const boundTerminalId=ctx.terminalId,boundRunId=ctx.runId;
+ const stopSamples=new WeakMap();
  let inputBinding;
  const connectionEvidence=new WeakMap();
  let connecting, retryAt=0;
@@ -687,11 +689,24 @@ async function connectRun(ctx,sid){
    // An inspect already awaiting RPCs can finish after paste. Keep the binding
    // fixed for the whole writing unit, including its latched loss evidence.
    if(ctx.delivery?.state.entries.some(e=>e.state==='writing'))return {ready:false,reason:'writing'};
-   inputBinding={client,connection,losses,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,observedRegistration:ctx.registration};
+   inputBinding={client,connection,losses,workspaceId:reg.workspaceId,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,observedRegistration:ctx.registration};
+   if(Array.isArray(capture.lines))stopSamples.set(capture.lines,inputBinding);
    return {...terminalState({lines:capture.lines,present}),lines:capture.lines,sessionId:reg.sessionId,transcriptPath:reg.transcriptPath,awaitingTranscript:!reg.userPromptSeen&&reg.sessions?.some(s=>s.sessionId===reg.sessionId&&s.transcriptPath===reg.transcriptPath&&s.awaitingTranscript&&!s.userPromptSeen)===true};
   },
   write:async(target,data)=>{if(!currentRun()||target!==ctx.terminalId)throw Error('终端写入绑定不符');ctx.terminalClient.sendTerminalInput(ctx.terminalId,{type:'input',data});}
  });
+ const registeredInput=frame=>{
+  const r=JSON.parse(fs.readFileSync(ctx.regFile,'utf8'));
+  return currentRun()&&!r.ended&&r.v===1&&r.terminalId===boundTerminalId&&r.runId===boundRunId&&
+   r.managedAgentId===ctx.managed.intent.agentId&&r.managedSessionId===ctx.managed.sid&&
+   !!r.workspaceId&&r.workspaceId===inputBinding?.workspaceId&&validRegistrationId(r.sessionId)&&r.sessionId===frame.sessionId&&
+   typeof r.transcriptPath==='string'&&path.isAbsolute(r.transcriptPath)&&r.transcriptPath===frame.transcriptPath;
+ };
+ ctx.delivery.controlInputCurrent=(first,latest)=>{
+  const original=stopSamples.get(first.lines),fresh=stopSamples.get(latest.lines);
+  return !!original&&!!fresh&&original.workspaceId===fresh.workspaceId&&original.client===fresh.client&&ctx.terminalClient===fresh.client&&!original.invalidated&&!connectionLost(original)&&registeredInput(latest);
+ };
+ ctx.delivery.detachedInputCurrent=registeredInput;
  ctx.delivery.canCloseMenu=()=>!ctx.retired&&!pendingInteraction(directory,ctx.runId)&&!ctx.activity?.active?.busySeen;
  ctx.delivery.observeInputRegistration=r=>{if(!ctx.retired&&inputBinding&&(r.terminalId!==boundTerminalId||r.runId!==boundRunId||r.sessionId!==inputBinding.sessionId||r.transcriptPath!==inputBinding.transcriptPath||r.ended&&!isSessionSwitchEnd(r.endReason)))inputBinding.invalidated=true;};
  return true;
@@ -1185,7 +1200,7 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
     if(watchAfterLoad)watchManaged(ctx);
    }
    else if(m.method==='session/close'&&ctx.managed?.directMcp&&p.sessionId===ctx.sessionId){allowHostWait();await ctx.managed.closeDirect();ctx=promptRun(ctx);ctx.activity?.terminalEnded({kind:'user_closed'});result(ctx,m.id,{});}
-   else if(ctx.managed?.historyGuard){
+   else if(ctx.managed?.historyGuard&&(m.method!=='session/prompt'||p.sessionId!==ctx.sessionId)){
     if(!['session/set_config_option','session/set_mode'].includes(m.method)||p.sessionId!==ctx.sessionId)throw ctx.managed.historyGuard;
     result(ctx,m.id,ctx.managed.confirmHistoryOption(m.method==='session/set_mode'?'mode':p.configId,p.value??p.modeId));
    }
@@ -1206,6 +1221,14 @@ async function handleSessionRequest(ctx,m,p,_receivedCancelEpoch,allowHostWait){
     throwIfCancelled(signal);
     if(m.id!==undefined&&typeof startForeground==='function')startForeground(m);
     const body=parseMessage(rawText).body,isCurrent=()=>!signal.aborted&&!promptRun(ctx).retired;
+    if(ctx.managed?.historyGuard){
+     const guarded=ctx.managed;
+     const owns=()=>!signal.aborted&&!transportClosed&&!ctx.retired&&ctx.managed===guarded&&_receivedCancelEpoch===cancelEpoch;
+     const promoted=await guarded.promoteHistory({signal,allowHostWait,isCurrent:owns});
+     if(!owns())throw guarded.historyGuard;
+     ctx.managed=promoted;
+     watchManaged(ctx);
+    }
     const currentBinding=ctx.managed?await ctx.managed.binding({forPrompt:true,isCurrent}):null;
     sync();
     const hiddenManaged=!!ctx.managed&&ctx.managed.runtime.hiddenTerminal!==false&&currentBinding?.terminalVisible!==true;
@@ -1356,6 +1379,10 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
   }catch(error){log('error',{error:String(error),code:error.code});if(m?.id!==undefined)send(promptRun(ctx),{jsonrpc:'2.0',id:m.id,error:{code:-32603,message:String(error)}});}
  });
 }).on('close',async()=>{
+ const detachAt=performance.now();
+ let drainEnd=detachAt+PLUGIN_GRACE_MS;
+ const expire=()=>{emitDiagnostic('PROBE_FAILED');process.exit(1);};
+ let deadline=detached?setTimeout(expire,PLUGIN_GRACE_MS):null;
  transportClosed=true;
  for(const item of currentSession.localOutputs.values())clearTimeout(item.timer);
  cancelEpoch++;currentPrompt?.controller.abort();
@@ -1363,9 +1390,30 @@ else readline.createInterface({input:process.stdin}).on('line',line=>{
  clearInterval(managedTimer);currentSession.interactions?.close();closePermissionRun(currentSession);clearForeground();
  const closeTargets=s=>[s.activity,s.delivery,s.terminalClient,s.hub,s.barrier,s.reader,s.childReader,nativeCommands];
  if(detached){
-  const deadline=setTimeout(()=>process.exit(0),350);
-  enableProcessLog(currentSession);log('bridge-exit',{code:0,reason:'plugin-detach'});
-  await Promise.allSettled([...closeTargets(currentSession).map(x=>x?.close()),sink.flushCounts(),...pendingImageSaves.values()]);
+  const delivery=currentSession.delivery,activity=currentSession.activity;
+  if(delivery)delivery.drainExpired=()=>performance.now()>=drainEnd;
+  if(process.env.TERMINAL_CHAT_DRAIN_BUDGET==='1'&&delivery?.state.entries.some(e=>e.state==='writing')){
+   delivery.drainBudget=new Promise(resolve=>{
+    const grant=ms=>{
+     process.off('message',receive);process.off('disconnect',lost);
+     drainEnd=Math.min(drainEnd,detachAt+ms);
+     clearTimeout(deadline);deadline=setTimeout(expire,Math.max(0,drainEnd-performance.now()));
+     resolve();
+    };
+    const lost=()=>grant(0);
+    const receive=message=>{
+     if(Number.isSafeInteger(message?.drainRemainingMs)&&message.drainRemainingMs>=0)grant(message.drainRemainingMs);
+    };
+    if(!process.connected){lost();return;}
+    process.on('message',receive);process.once('disconnect',lost);
+    process.send({draining:true},error=>{if(error)lost();});
+   });
+  }
+  enableProcessLog(currentSession);
+  await Promise.all([activity?.close(),delivery?.close()]);
+  await Promise.allSettled([...closeTargets(currentSession).slice(2).map(x=>x?.close()),...pendingImageSaves.values()]);
+  log('bridge-exit',{code:0,reason:'plugin-detach'});
+  await sink.flushCounts();
   clearTimeout(deadline);process.exit(0);
  }
  await queue;await Promise.allSettled(pendingImageSaves.values());await settleAcceptedRequests();

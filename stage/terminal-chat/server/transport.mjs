@@ -181,6 +181,8 @@ export async function archiveProviderSession(launch, sessionId) {
   } catch { throw Error('Terminal archive unavailable'); }
 }
 
+import {PLUGIN_GRACE_MS, bridgeDrainDeadlines} from '../shared/close-budgets.mjs';
+
 export function bridgeConnector(launch, env, binding, {onHostRejection, onHostQualification, isCapabilityProbe, onTransportLost} = {}) {
   let stopped = false, shutdown = async () => {}, forceShutdown = async () => {}, failTransport = () => {};
   let observed = Object.freeze({started: false}), completion = Promise.resolve(observed);
@@ -188,12 +190,18 @@ export function bridgeConnector(launch, env, binding, {onHostRejection, onHostQu
     if (stopped) throw Error('DIRECT_MCP_BRIDGE_CLOSE_FAILED');
     const source = Symbol();
     const child = spawn(launch.command, [...launch.args, '--terminal-chat-direct-mcp'], {
-      env: {...launch.env, ...env, TERMINAL_CHAT_HOST_REPLY: '1'},
+      env: {...launch.env, ...env, TERMINAL_CHAT_HOST_REPLY: '1', TERMINAL_CHAT_DRAIN_BUDGET: '1'},
       stdio: ['pipe', 'pipe', 'pipe', 'ipc'], windowsHide: true, detached: process.platform !== 'win32',
     });
     const guard = process.platform === 'win32' && child.pid ? pinWindowsBridge(child) : null;
-    let forcing = false, drainFamily = false;
+    let forcing = false, drainFamily = false, drainDeadline;
     child.on('message', message => {
+      if (message?.draining === true && drainDeadline !== undefined && child.connected) {
+        const end = Math.min(drainDeadline, bridgeDrainDeadlines.get(exit) ?? Infinity);
+        const drainRemainingMs = Math.max(0, Math.floor(end - performance.now()));
+        child.send({drainRemainingMs}, error => { if (error && !observed) emitDiagnostic('PROBE_FAILED'); });
+        return;
+      }
       if (typeof message?.hostRejection !== 'string') return;
       onHostQualification?.(source, message);
       if (!message.hostRejection && Object.hasOwn(message, 'qualifiedAt')) return;
@@ -207,17 +215,23 @@ export function bridgeConnector(launch, env, binding, {onHostRejection, onHostQu
       if (!forcing && !drainFamily) guard?.release();
       resolve(observed);
     }));
+    const exit = completion;
     let reader, readableClosed = false, closing = false, stderr = '', settled;
     const writeStop = new AbortController();
     const explain = () => stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ');
     const close = (pluginShutdown = false, explicitClose = false) => {
-      if (pluginShutdown === true) drainFamily = true;
+      if (pluginShutdown === true) {
+        drainFamily = true;
+        drainDeadline ??= performance.now() + PLUGIN_GRACE_MS;
+      }
       if (settled) return settled;
       closing = true;
       writeStop.abort(Error('Bridge transport is closed'));
       return settled = (async () => {
         void guard?.capture();
-        if (pluginShutdown === true) child.stdin.end('{"jsonrpc":"2.0","method":"_terminal_chat/detach"}\n');
+        if (pluginShutdown === true) {
+          child.stdin.end('{"jsonrpc":"2.0","method":"_terminal_chat/detach"}\n');
+        }
         else if (explicitClose) child.stdin.end('{"jsonrpc":"2.0","method":"_terminal_chat/close"}\n');
         else child.stdin.end();
         const {code} = await completion;

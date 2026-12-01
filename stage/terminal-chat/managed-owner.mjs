@@ -501,7 +501,45 @@ export class ManagedOwner{
   finally{this.flushPendingStops();}
   if(failures.length)throw new ManagedSessionErrors(failures);
  }
+ async #createStartingTerminal(client,b,file,job,spec){
+  await atomicJson(job,spec);await this.persist(file,b);
+  let response;
+  try{
+   response=await client.createTerminal(b.cwd,b.launchName,undefined,{workspaceId:b.terminalWorkspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-launcher.mjs'),job]});
+  }catch(error){
+   this.log('managed-create-unconfirmed',{agentId:b.agentId,runId:b.runId,code:error?.code});return;
+  }
+  if(response?.error||!validRegistrationId(response?.terminal?.id)){this.log('managed-create-unconfirmed',{agentId:b.agentId,runId:b.runId});return;}
+  b.terminalId=response.terminal.id;if(b.recoveryStart)b.recoveryStart.terminalId=b.terminalId;
+  await this.persist(file,b);await this.#renameStartedTerminal(client,b);
+  this.log('managed-started',{agentId:b.agentId,terminalId:b.terminalId,runId:b.runId,args:spec.args});
+ }
+ async #renameStartedTerminal(client,b){
+  try{
+   const response=await client.renameTerminal({terminalId:b.terminalId,title:b.terminalName});if(response?.error)throw Error(response.error);
+  }catch(error){this.log('managed-rename-unconfirmed',{agentId:b.agentId,runId:b.runId,terminalId:b.terminalId,code:error?.code});}
+ }
+ acceptsStartupRecord(b,reg){
+  return reg?.v===1&&reg.terminalId===b.terminalId&&matchesStartingRegistration(b,reg)&&reg.sessionStart&&!reg.ended&&
+   typeof reg.sessionId==='string'&&typeof reg.transcriptPath==='string'&&path.isAbsolute(reg.transcriptPath)&&
+   Array.isArray(reg.sessions)&&reg.sessions.some(s=>s?.sessionId===reg.sessionId&&s.transcriptPath===reg.transcriptPath)&&
+   (b.freshSession||b.claudeSessionId===reg.sessionId);
+ }
+ async matchesStartupJob(b){
+  const job=await readJson(path.join(this.directory,'launch',b.runId+'.json'));
+  return this.sameKeys(job,b,['agentId','acpSessionId','runId','epoch','cwd','workspaceId','terminalWorkspaceId']);
+ }
+ async startupExit(b){
+  const receipt=await readJson(path.join(this.directory,'launch',b.runId+'.exit.json'));
+  return receipt&&(await import('./direct-mcp.mjs')).directExitMatches(b,receipt)?receipt:null;
+ }
+ startupDiagnostic(b){return '终端创建结果待确认，正在等待原运行登记：'+b.runId;}
+ registrationTimedOut(b){
+  return b?.state==='start-failed'&&!!b.terminalId&&
+   (b.error===this.startupDiagnostic(b)||b.error==='启动失败，可重试：30 秒内未收到身份登记；现有终端仍在，检查并关闭后可 /restart-terminal');
+ }
  async publishStartingRegistration(binding,lease){
+  if(this.registrationTimedOut(binding))binding={...binding,state:'starting'};
   const terminalId=binding.terminalId;
   if(binding.state!=='starting'||binding.terminalVisible===true||binding.ownerSuppressed===true||
      !validRegistrationId(binding.runId)||!validRegistrationId(terminalId))return null;
@@ -519,13 +557,15 @@ export class ManagedOwner{
    }
    if(!entry)return null;
    const canonical=await readJson(registrationPath(this.directory,terminalId));
-   if(canonical)return canonical;
-   const record=entry.record, persisted=await readJson(managedPath(this.directory,binding.acpSessionId));
+   if(canonical)return await this.matchesStartupJob(binding)?canonical:null;
+   const record=entry.record, saved=await readJson(managedPath(this.directory,binding.acpSessionId));
+   const persisted=this.registrationTimedOut(saved)?{...saved,state:'starting'}:saved;
    if(entry.v!==1||entry.runId!==binding.runId||entry.epoch!==binding.epoch||entry.epoch!==persisted?.epoch||
       record?.v!==1||record.terminalId!==terminalId||!matchesStartingRegistration(binding,record)||
       !matchesStartingRegistration(persisted,record,{allowUnassignedTerminal:true})||
       !record.sessionStart||typeof record.sessionId!=='string'||typeof record.transcriptPath!=='string'||
       !path.isAbsolute(record.transcriptPath)||!Array.isArray(record.sessions))return reject('REGISTER_STAGED_IDENTITY_MISMATCH');
+   if(!persisted.terminalId&&!this.acceptsStartupRecord(binding,record))return reject('REGISTER_STAGED_IDENTITY_MISMATCH');
    await writeRegistration(this.directory,record);
    await fs.unlink(candidate);
    return record;
@@ -622,13 +662,47 @@ export class ManagedOwner{
     }
    }
    if(decision==='stop'){if(!['archived','close-timeout'].includes(b.state))this.scheduleStop(client,b,terminals,state,save,intent,file,true,{lease});else{await this.archiveBinding(b,state,save);await this.deactivate(intent);}return;}
-   if(b.state!=='new'&&(b.state==='archived'||intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest)){
+   const missingError='启动失败，可重试：未发现启动终端';
+   const missing=b.state==='start-failed'&&!!b.terminalId&&b.error===missingError;
+   const verifyAbsent=b.terminalId&&(b.state==='starting'||this.registrationTimedOut(b)||missing)&&!terminals.some(row=>row.id===b.terminalId);
+   if(verifyAbsent||b.state!=='new'&&(b.state==='archived'||intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest)){
     try{terminals=await this.listTerminals(client);}
     catch(e){this.log('managed-terminal-refresh-skipped',{sessionId:intent.acpSessionId,error:String(e)});return;}
    }
-   const terminal=this.findTerminal(terminals,b);
-   if(terminal)b.terminalId=terminal.id;
-   const reg=b.terminalId?await readJson(registrationPath(this.directory,b.terminalId))??(terminal?await this.publishStartingRegistration(b,lease):null):null;
+   if(b.state==='start-failed'&&b.terminalId===null&&validRegistrationId(b.runId)&&b.launchName&&
+      await this.matchesStartupJob(b)&&!await this.startupExit(b)){
+    b.state='starting';b.error=null;await this.persist(file,b);
+   }
+   let awaiting=b.state==='starting'||this.registrationTimedOut(b);
+   let terminal=awaiting||missing?terminals.find(row=>row.id===b.terminalId&&row.workspaceId===(b.terminalWorkspaceId??b.workspaceId)):this.findTerminal(terminals,b);
+   if(missing){
+    if(terminal){awaiting=true;b.state='starting';b.error=null;await this.persist(file,b);}
+    else if(terminals.some(row=>row.id===b.terminalId))return;
+   }else if(!awaiting&&terminal)b.terminalId=terminal.id;
+   let reg=b.terminalId?await readJson(registrationPath(this.directory,b.terminalId)):null;
+   if(b.state==='starting'&&!b.terminalId){
+    const candidates=terminals.filter(row=>row.name===b.launchName&&row.workspaceId===(b.terminalWorkspaceId??b.workspaceId));
+    if(candidates.length===1&&validRegistrationId(candidates[0].id)){
+     const proposed={...b,terminalId:candidates[0].id};
+     assertNativeRunLease({directory:this.directory,sessionId:sid},lease);
+     assertNativeRunChangeAllowed({directory:this.directory,sessionId:sid});
+     reg=await readJson(registrationPath(this.directory,proposed.terminalId));
+     if(reg){if(!await this.matchesStartupJob(b))reg=null;}
+     else reg=await this.publishStartingRegistration(proposed,lease);
+     if(this.acceptsStartupRecord(proposed,reg)){
+      terminal=candidates[0];b.terminalId=terminal.id;
+      if(b.recoveryStart)b.recoveryStart.terminalId=terminal.id;
+      await this.persist(file,b);
+     }
+    }
+    if(!terminal){
+     const exit=!candidates.length&&await this.startupExit(b);
+     if(exit){
+      b.state='start-failed';b.error='启动失败，可重试：'+(exit.error??('退出码 '+exit.code));this.failRecovery(b);
+     }else if(Date.now()-Date.parse(b.startedAt)>30000)b.error=this.startupDiagnostic(b);
+     await this.persist(file,b);return;
+    }
+   }else if(!reg&&terminal)reg=await this.publishStartingRegistration(b,lease);
    const identity=this.matchesRunReg(reg,b);
    if(b.state==='close-timeout'){if(intent.noticeAck===b.notice?.id&&intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest){b.lastResumeRequest=intent.resumeRequest;await this.persist(file,b);this.scheduleStop(client,b,terminals,state,save,intent,file,false,{lease,recoveryResume:true});}else await this.persist(file,b);return;}
    if(identity&&reg.sessionId)b.claudeSessionId=reg.sessionId;
@@ -639,6 +713,7 @@ export class ManagedOwner{
    }
    if(terminal&&identity&&!reg.ended){
     const wasRunning=b.state==='running';b.state='running';delete b.recoveryStart;if(b.recoveryRestart?.status==='pending')b.recoveryRestart.status='ready';if(!wasRunning)b.error=null;if(b.notice?.kind==='bypass-confirmation-required')delete b.notice;b.transcriptPath=reg.transcriptPath;
+    if(!wasRunning&&terminal.name===b.launchName&&terminal.title!==b.terminalName)await this.#renameStartedTerminal(client,b);
     if(b.pendingRestartNotice){b.notice={...b.pendingRestartNotice,runId:b.runId};delete b.pendingRestartNotice;}
     const next={...state.bindings[b.terminalId],agentId:b.agentId,runId:b.runId,lastStartId:reg.startId,workspaceId:b.workspaceId,createdAt:b.startedAt,archived:false,managed:true};
     if(JSON.stringify(state.bindings[b.terminalId])!==JSON.stringify(next)){state.bindings[b.terminalId]=next;await save();}await this.persist(file,b);return;
@@ -659,17 +734,43 @@ export class ManagedOwner{
      }
     }
    }
-   if(b.state==='starting'||b.state==='start-uncertain'){
+   if(awaiting||b.state==='start-uncertain'){
     if(b.state==='start-uncertain')this.failRecovery(b);
-    const exited=b.runId?await readJson(path.join(this.directory,'launch',b.runId+'.exit.json')):null;
-    if(exited?.runId===b.runId){if(terminal)await client.killTerminal(b.terminalId);b.state='start-failed';b.error='启动失败，可重试：'+(exited.error??('退出码 '+exited.code));}
-    else if(!terminal||Date.now()-Date.parse(b.startedAt)>30000){b.state='start-failed';b.error='启动失败，可重试：'+(terminal?'30 秒内未收到身份登记；现有终端仍在，检查并关闭后可 /restart-terminal':'未发现启动终端');}
+    const exited=b.runId&&await this.startupExit(b);
+    if(exited){
+     let gone=!terminals.some(row=>row.id===b.terminalId);
+     if(terminal&&b.terminalId){
+      const started=await readJson(path.join(this.directory,'launch',b.runId+'.started.json'));
+      if(this.sameKeys(started,b,['agentId','runId','terminalId'])&&started.pid===exited.pid&&Number.isSafeInteger(started.pid)&&started.pid>0){
+       const live=(await this.listTerminals(client)).find(row=>row.id===b.terminalId);
+       if(live?.workspaceId===(b.terminalWorkspaceId??b.workspaceId)){
+        const closed=await client.killTerminal(b.terminalId);if(closed?.error)throw Error(closed.error);
+       }
+       gone=!(await this.listTerminals(client)).some(row=>row.id===b.terminalId);
+      }
+     }
+     if(gone){b.state='start-failed';b.error='启动失败，可重试：'+(exited.error??('退出码 '+exited.code));}
+    }else if(b.terminalId&&!terminals.some(row=>row.id===b.terminalId)){
+     const started=await readJson(path.join(this.directory,'launch',b.runId+'.started.json'));
+     if(started?this.sameKeys(started,b,['agentId','runId','terminalId']):Date.now()-Date.parse(b.startedAt)>30000){
+      b.state='start-failed';b.error=missingError;
+     }
+    }
+    if(b.state!=='start-failed'&&Date.now()-Date.parse(b.startedAt)>30000){
+     if(terminal)b.state='start-failed';
+     b.error=this.startupDiagnostic(b);
+    }
     if(b.state==='start-failed')this.failRecovery(b);
     await this.persist(file,b);return;
    }
    const directRestart=intent.directMcp&&intent.directRestart===intent.activateRequest&&b.directMcp?.path!==intent.directMcp.path;
    const shouldStart=directRestart||b.state==='new'||decision==='resume'||(intent.resumeRequest&&intent.resumeRequest!==b.lastResumeRequest);
    if(shouldStart){
+    if(missing){
+     if(!b.directMcp)return;
+     const started=await readJson(path.join(this.directory,'launch',b.runId+'.started.json'));
+     if(started&&!this.sameKeys(started,b,['agentId','runId','terminalId']))return;
+    }
     b.lastResumeRequest=intent.resumeRequest;
     if(intent.restartRequest)b.lastRestartRequest=intent.restartRequest;
     if(terminal){b.state='start-failed';b.error='启动失败，可重试：仍有活终端，未重复启动';await this.persist(file,b);return;}
@@ -712,10 +813,7 @@ export class ManagedOwner{
    spec.stateRoot=this.runtime.stateRoot;
    spec.shimsDir=path.join(spec.stateRoot,'shims');
   }
-  await atomicJson(job,spec);await this.persist(file,b);
-  const response=await client.createTerminal(b.cwd,b.launchName,undefined,{workspaceId:b.terminalWorkspaceId,command:process.execPath,args:[path.join(import.meta.dirname,'managed-launcher.mjs'),job]});
-  if(response.error||!response.terminal?.id)throw Error(response.error??'Terminal creation returned no id');
-  b.terminalId=response.terminal.id;if(b.recoveryStart)b.recoveryStart.terminalId=b.terminalId;await this.persist(file,b);const renamed=await client.renameTerminal({terminalId:b.terminalId,title:b.terminalName});if(renamed.error)throw Error(renamed.error);this.log('managed-started',{agentId:b.agentId,terminalId:b.terminalId,runId:b.runId,args:spec.args});
+  await this.#createStartingTerminal(client,b,file,job,spec);
  }
  async archiveTerminalQueue(b,signal){
   if(!b.terminalId)return;

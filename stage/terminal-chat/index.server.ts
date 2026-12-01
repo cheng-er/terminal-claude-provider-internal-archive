@@ -159,14 +159,25 @@ export default function contribute(server) {
     return currentPromise;
   }
   async function shutdownBridge(connector:ReturnType<typeof steerConnector>,graceful:()=>Promise<unknown>,deadline:number){
-    const normal = await closePhase(graceful, PLUGIN_GRACE_MS, deadline);
+    const remaining = Math.max(0, Math.min(PLUGIN_SHUTDOWN_MS, deadline - Date.now()));
+    const finalizationMs = 100;
+    const finishBy = performance.now() + remaining;
+    const phase = (work: () => Promise<unknown>, reserve: number) =>
+      closePhase(work, Math.max(0, finishBy - performance.now() - reserve), deadline);
+    const drainReserve = PLUGIN_SHUTDOWN_MS - PLUGIN_GRACE_MS + finalizationMs;
+    const normal = await phase(async () => {
+      const {bridgeDrainDeadlines} = await import('./shared/close-budgets.mjs');
+      const exit = connector.waitForExit();
+      bridgeDrainDeadlines.set(exit, Math.min(bridgeDrainDeadlines.get(exit) ?? Infinity, finishBy - drainReserve));
+      await graceful();
+    }, drainReserve);
     if (connector.exitStatus()) {
-      if (normal === 'timeout' && await closePhase(() => connector.shutdown(true), PLUGIN_SHUTDOWN_MS, deadline) === 'timeout') {
+      if (normal === 'timeout' && await phase(() => connector.shutdown(true), finalizationMs) === 'timeout') {
         emitDiagnostic('PROBE_FAILED');
       }
       return;
     }
-    if (await closePhase(() => connector.forceShutdown(true), PLUGIN_SHUTDOWN_MS, deadline) !== 'done') emitDiagnostic('PROBE_FAILED');
+    if (await phase(() => connector.forceShutdown(true), finalizationMs) !== 'done') emitDiagnostic('PROBE_FAILED');
   }
   const hostSettings = registerHostSettings(server, {protectedRoots: runtime.protectedRoots, resolveRuntime: resolveTrustedRuntime});
   const idleCloseTerminal = async () => {
