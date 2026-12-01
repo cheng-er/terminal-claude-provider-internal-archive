@@ -696,7 +696,7 @@ test('R7-1 incomplete receipt scan on terminal end or disconnect preserves verif
     }
     return origSave();
    };
-   locked=mode!=='empty-ended';phase='ended';
+   locked=mode!=='empty-ended';phase='ended';kicked=0;
    if(mode==='observed-ended'||mode==='empty-ended')await act.poll();
    else{now=e.verifyDeadline+1;await q.run();}
    if(mode==='empty-ended'){
@@ -704,7 +704,7 @@ test('R7-1 incomplete receipt scan on terminal end or disconnect preserves verif
    }else{
     assert.equal(hitFault,true,'fault must trigger for '+mode);
     assert.equal(e.state,'verifying');
-    if(mode==='observed-ended')assert.ok(kicked>0,'terminalEnded must schedule retry after scan error');
+    if(mode==='observed-ended')assert.equal(kicked,1,'terminalEnded must schedule retry after scan error');
     else assert.equal(!!q.timer,true,'worker must schedule retry timer after scan error');
     locked=false;q.save=origSave;
     await q.step();
@@ -717,4 +717,77 @@ test('R7-1 incomplete receipt scan on terminal end or disconnect preserves verif
    await act.close();await q.close();
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
  }
+});
+
+test('R7-1 monotonic transcript watermarks survive save EPERM to reject replaced receipts while intact history still delivers',{timeout:10000},async()=>{
+ for(const mode of ['shrink-invalidated','bind-replaced','highwater-shrink','intact-control']){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-watermark-'+mode+'-'));
+  try{
+   const tr=path.join(dir,'s.jsonl');
+   let now=10000,locked=false,hit=false;
+   const opts={directory:dir,runId:'r',terminalId:'t',now:()=>now,verifyMs:5000,pause:async()=>{},emit(){},write:async()=>{},
+    inspect:async()=>({ready:true,sessionId:'S',transcriptPath:tr,awaitingTranscript:mode==='bind-replaced'})};
+   if(mode!=='bind-replaced')fs.writeFileSync(tr,JSON.stringify({type:'system',sessionId:'S',uuid:'meta'})+'\n');
+   const q=new DeliveryQueue(opts);q.kick=()=>{};
+   const [e]=q.enqueue({messageId:'old',prompt:[{type:'text',text:'same body'}]});
+   await q.step();
+   const origSave=q.save.bind(q);
+   q.save=()=>{if(locked){hit=true;throw Object.assign(Error('locked'),{code:'EPERM'});}return origSave();};
+   const repl={type:'user',uuid:'replacement-only',sessionId:'S',timestamp:new Date(now+200).toISOString(),message:{role:'user',content:'same body'}};
+   if(mode==='shrink-invalidated'){
+    fs.appendFileSync(tr,JSON.stringify({type:'system',sessionId:'S',uuid:'pad'})+'\n');
+    now+=100;await q.step();
+    fs.truncateSync(tr,e.startOffset+1);
+    locked=true;now+=100;await q.step();
+    assert.equal(hit,true);assert.equal(e.transcriptInvalidated,true);
+    fs.truncateSync(tr,e.startOffset);fs.appendFileSync(tr,JSON.stringify(repl)+'\n');
+   }else if(mode==='bind-replaced'){
+    fs.writeFileSync(tr,JSON.stringify({type:'system',sessionId:'S',uuid:'first-file'})+'\n');
+    locked=true;now+=100;await q.step();
+    assert.equal(hit,true);assert.equal(e.awaitingTranscript,false);assert.ok(e.transcriptIdentity);
+    fs.renameSync(tr,tr+'.old');fs.writeFileSync(tr,JSON.stringify(repl)+'\n');
+   }else if(mode==='highwater-shrink'){
+    fs.appendFileSync(tr,JSON.stringify({type:'system',sessionId:'S',uuid:'big',pad:'x'.repeat(1024)})+'\n');
+    locked=true;now+=100;await q.step();
+    assert.equal(hit,true);assert.ok(e.transcriptObservedSize>1000);
+    fs.truncateSync(tr,e.startOffset);fs.appendFileSync(tr,JSON.stringify(repl)+'\n');
+   }else{
+    fs.appendFileSync(tr,JSON.stringify({type:'system',sessionId:'S',uuid:'pad'})+'\n');
+    locked=true;now+=100;await q.step();
+    assert.equal(hit,true);
+    fs.appendFileSync(tr,JSON.stringify(repl)+'\n');
+   }
+   locked=false;q.save=origSave;
+   now=e.verifyDeadline+1;await q.step();
+   const reopened=new DeliveryQueue(opts);
+   if(mode==='intact-control'){
+    assert.equal(e.state,'delivered');
+    assert.equal(reopened.findEntry('old').state,'delivered');
+    assert.equal(reopened.displayRecord(repl)?.id,'old');
+   }else{
+    assert.equal(e.state,'unverified');
+    assert.equal(e.recordId,undefined);
+    assert.equal(reopened.findEntry('old').state,'unverified');
+    assert.equal(reopened.displayRecord(repl),undefined);
+   }
+   await q.close();await reopened.close();
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ }
+});
+
+test('R7-1 nextPollDelay uses pollMs past verifyDeadline instead of 1ms busy spin while still converging on unlock',{timeout:6000},async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'r7-poll-delay-'));
+ try{
+  const tr=path.join(dir,'s.jsonl');fs.writeFileSync(tr,'');
+  let now=10000;
+  const opts={directory:dir,runId:'r',terminalId:'t',now:()=>now,pollMs:1000,verifyMs:5000,pause:async()=>{},emit(){},write:async()=>{},inspect:async()=>({ready:true,sessionId:'S',transcriptPath:tr})};
+  const q=new DeliveryQueue(opts);q.kick=()=>{};
+  const [e]=q.enqueue({messageId:'m',prompt:[{type:'text',text:'hello'}]});
+  await q.step();
+  now=e.verifyDeadline-40;
+  assert.equal(q.nextPollDelay(),41);
+  now=e.verifyDeadline+500;
+  assert.equal(q.nextPollDelay(),1000);
+  await q.close();
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

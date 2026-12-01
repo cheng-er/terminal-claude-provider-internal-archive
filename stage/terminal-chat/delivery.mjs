@@ -427,9 +427,8 @@ export class DeliveryQueue{
  }
  invalidateReceiptWindow(e,error){
   this.receiptRows.delete(e);
-  const had='transcriptInvalidated'in e,prev=e.transcriptInvalidated;
   e.transcriptInvalidated=true;
-  try{this.save();}catch(err){if(had)e.transcriptInvalidated=prev;else delete e.transcriptInvalidated;throw err;}
+  this.save();
   this.log('delivery-verify-error',{error});
   return [];
  }
@@ -474,22 +473,12 @@ export class DeliveryQueue{
    }
   }finally{fs.closeSync(fd);}
   if(e.awaitingTranscript){
-   const prevAwaiting=e.awaitingTranscript,hadId='transcriptIdentity'in e,prevId=e.transcriptIdentity,hadObs='transcriptObservedSize'in e,prevObs=e.transcriptObservedSize;
    e.awaitingTranscript=false;e.transcriptIdentity=identity;
    e.transcriptObservedSize=Math.max(observed,end);
-   try{this.save();}catch(err){
-    e.awaitingTranscript=prevAwaiting;
-    if(hadId)e.transcriptIdentity=prevId;else delete e.transcriptIdentity;
-    if(hadObs)e.transcriptObservedSize=prevObs;else delete e.transcriptObservedSize;
-    throw err;
-   }
+   this.save();
   }else if(awaitingReceipt(e)&&end>observed){
-   const hadObs='transcriptObservedSize'in e,prevObs=e.transcriptObservedSize;
    e.transcriptObservedSize=end;
-   if(!incremental)try{this.save();}catch(err){
-    if(hadObs)e.transcriptObservedSize=prevObs;else delete e.transcriptObservedSize;
-    throw err;
-   }
+   if(!incremental)this.save();
   }
   if(end<=window.start)return rows;
   let cursor=readStart+offset;
@@ -762,7 +751,8 @@ export class DeliveryQueue{
   const e=this.state.entries.find(active);
   if(e?.state!=='verifying')return this.pollMs;
   const interval=e.claudeQueuedAt!==undefined?5000:this.pollMs;
-  return Math.min(interval,Math.max(1,e.verifyDeadline-this.now()+1));
+  const remaining=e.verifyDeadline-this.now()+1;
+  return remaining>0?Math.min(interval,remaining):interval;
  }
  async run(){
   if(this.running||this.closed)return;
